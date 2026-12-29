@@ -1,0 +1,158 @@
+/// The shape of the endless world: where the sea is, which region you stand in, and how high the ground is.
+///
+/// Everything is a pure function of the world seed and a position, so any piece of the world can be
+/// made at any time, at any detail, on any machine, and always comes out the same.
+namespace wilds
+
+pub const SEA: f32 = 0.0
+
+@overflow(wrap)
+pub fn hash(x: i64, y: i64, seed: u32) -> u32 {
+    let a: u32 = (x & 0xffffffff).to_u32() * 0x27d4eb2d
+    let b: u32 = (y & 0xffffffff).to_u32() * 0x165667b1
+    let k = (a ^ (b >> 15) ^ (b << 17) ^ (seed * 0x9e3779b1)) * 0x85ebca6b
+    let m = (k ^ (k >> 13)) * 0xc2b2ae35
+    m ^ (m >> 16)
+}
+
+/// Uniform in `[0, 1)`, fixed for a lattice point.
+pub fn rnd(x: i64, y: i64, seed: u32) -> f32 { (hash(x, y, seed) >> 8).to_f32() / 16777216.0 }
+
+priv fn grad(x: i64, y: i64, seed: u32, fx: f32, fy: f32) -> f32 {
+    let h = hash(x, y, seed)
+    let a = (h >> 8).to_f32() * (std.f32.TAU / 16777216.0)
+    let (s, c) = std.f32.sin_cos(a)
+    c * fx + s * fy
+}
+
+/// Gradient noise in about `[-1, 1]`.
+pub fn noise2(x: f64, y: f64, seed: u32) -> f32 {
+    let bx = std.f64.floor(x)
+    let by = std.f64.floor(y)
+    let ix = bx.to_i64()
+    let iy = by.to_i64()
+    let fx = (x - bx).to_f32()
+    let fy = (y - by).to_f32()
+    let u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    let v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    let a = grad(ix, iy, seed, fx, fy)
+    let b = grad(ix + 1, iy, seed, fx - 1.0, fy)
+    let c = grad(ix, iy + 1, seed, fx, fy - 1.0)
+    let d = grad(ix + 1, iy + 1, seed, fx - 1.0, fy - 1.0)
+    mix(mix(a, b, u), mix(c, d, u), v) * 1.5
+}
+
+/// Summed octaves, in about `[-1, 1]`.
+pub fn fbm(x: f64, y: f64, octaves: u32, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let total: f32 = 0.0
+    let px = x
+    let py = y
+    for i in 0..octaves {
+        sum += noise2(px, py, seed + i * 31) * amp
+        total += amp
+        amp *= 0.5
+        // Each octave is turned a little so the lattice never lines up.
+        let qx = px * 1.62 + py * 1.18
+        py = py * 1.62 - px * 1.18
+        px = qx
+    }
+    sum / total
+}
+
+/// Sharp crests, in `[0, 1]`.
+pub fn ridged(x: f64, y: f64, octaves: u32, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let total: f32 = 0.0
+    let px = x
+    let py = y
+    let carry: f32 = 1.0
+    for i in 0..octaves {
+        let n = 1.0 - noise2(px, py, seed + i * 17).abs()
+        let r = n * n * carry
+        sum += r * amp
+        total += amp
+        carry = sat(r * 1.6)
+        amp *= 0.5
+        let qx = px * 1.71 + py * 1.05
+        py = py * 1.71 - px * 1.05
+        px = qx
+    }
+    sum / total
+}
+
+/// How much of each region a place belongs to. The four weights sum to one.
+@derive(Copy)
+pub struct Climate {
+    pub forest: f32
+    pub desert: f32
+    pub ice: f32
+    pub storm: f32
+    /// Below zero is open sea, above is land; about `[-1, 1]`.
+    pub land: f32
+}
+
+pub fn Climate.lerp(a: Climate, b: Climate, t: f32) -> Climate {
+    Climate { forest: mix(a.forest, b.forest, t), desert: mix(a.desert, b.desert, t), ice: mix(a.ice, b.ice, t), storm: mix(a.storm, b.storm, t), land: mix(a.land, b.land, t) }
+}
+
+/// The region weights at a place. Regions are a few kilometres across.
+pub fn climate(x: f64, z: f64, seed: u32) -> Climate {
+    let wx = x + (fbm(x / 900.0, z / 900.0, 2, seed + 91) * 260.0).to_f64()
+    let wz = z + (fbm(x / 900.0 + 37.0, z / 900.0 - 11.0, 2, seed + 92) * 260.0).to_f64()
+    let heat = fbm(wx / 2300.0 + 3.3, wz / 2300.0 - 7.1, 2, seed + 101) * 1.9
+    let wet = fbm(wx / 2000.0 - 19.4, wz / 2000.0 + 5.7, 2, seed + 102) * 1.9
+    let ice = step01(-0.16, -0.36, heat)
+    let desert = step01(0.20, 0.40, heat) * step01(0.16, -0.04, wet) * (1.0 - ice)
+    let storm = step01(0.10, 0.30, wet) * (1.0 - ice) * (1.0 - desert)
+    let forest = std.f32.max(0.0, 1.0 - ice - desert - storm)
+    // The storm coast is broken into islands and inlets.
+    let land = fbm(wx / 2600.0 + 0.37, wz / 2600.0 + 0.61, 3, seed + 103) * 1.7 + 0.30 - storm * 0.34
+    Climate { forest, desert, ice, storm, land }
+}
+
+/// Ground height at a place whose climate is already known. `fine` adds the smallest bumps.
+pub fn height_in(x: f64, z: f64, c: Climate, seed: u32, fine: bool) -> f32 {
+    let inland = step01(0.0, 0.45, c.land)
+    let shelf = if c.land < 0.0 { c.land * 60.0 } else { c.land * 9.0 }
+    let h = shelf
+    let small: u32 = if fine { 5 } else { 3 }
+    if c.forest > 0.001 {
+        let hills = fbm(x / 210.0, z / 210.0, small, seed + 1) * 16.0
+        let mask = step01(0.05, 0.55, fbm(x / 1300.0 + 9.0, z / 1300.0, 2, seed + 2))
+        let peaks = ridged(x / 620.0, z / 620.0, small, seed + 3)
+        h += c.forest * (hills * (0.35 + 0.65 * inland) + peaks * peaks * 190.0 * mask * inland + 2.0 * inland)
+    }
+    if c.desert > 0.001 {
+        let bend = (fbm(x / 170.0, z / 170.0, 2, seed + 11) * 34.0).to_f64()
+        let dunes = ridged((x + bend) / 95.0, (z - bend * 0.6) / 150.0, 2, seed + 12)
+        let table = fbm(x / 520.0, z / 520.0, 3, seed + 13)
+        let mesa = step01(0.14, 0.20, table) * 34.0 + step01(0.30, 0.34, table) * 26.0
+        let ripple = if fine { fbm(x / 9.0, z / 9.0, 2, seed + 14) * 0.5 } else { 0.0 }
+        h += c.desert * ((dunes * 13.0 + ripple) * (0.3 + 0.7 * inland) + mesa * inland + 3.0 * inland)
+    }
+    if c.ice > 0.001 {
+        let peaks = ridged(x / 430.0, z / 430.0, small + 1, seed + 21)
+        let flat = step01(0.18, 0.5, fbm(x / 800.0, z / 800.0, 2, seed + 22) + 0.2)
+        let drift = fbm(x / 60.0, z / 60.0, small - 1, seed + 23) * 3.0
+        h += c.ice * (std.f32.pow(peaks, 1.6) * 260.0 * flat * inland + drift * (0.4 + 0.6 * inland) + 4.0 * inland)
+    }
+    if c.storm > 0.001 {
+        let n = fbm(x / 260.0, z / 260.0, small, seed + 31) * 0.5 + 0.5
+        // Cliffs: the ground rises in steps.
+        let steps = n * 4.0
+        let tread = std.f32.floor(steps)
+        let rise = tread + step01(0.62, 0.90, steps - tread)
+        let crag = ridged(x / 75.0, z / 75.0, small - 1, seed + 32)
+        h += c.storm * ((rise * 15.0 + crag * 9.0 - 14.0) * (0.25 + 0.75 * inland) + 5.0 * inland)
+    }
+    h
+}
+
+/// Ground height at a place, in metres above the sea.
+pub fn height(x: f64, z: f64, seed: u32) -> f32 { height_in(x, z, climate(x, z, seed), seed, true) }
+
+/// The direction the sunlight comes from.
+pub fn sun() -> math.Vec3 { unit3(v3(0.58, 0.50, 0.42)) }

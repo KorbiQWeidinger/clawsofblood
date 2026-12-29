@@ -1,0 +1,305 @@
+/// The GLSL programs. They live here so that the page holds no artwork of its own.
+namespace wilds
+
+const COMMON: str = """
+precision highp float;
+precision highp int;
+uniform vec4 U[32];
+#define PX U[4].w
+#define SUN U[8].xyz
+#define TIME U[8].w
+#define SUNCOL U[9].xyz
+#define WIND U[9].w
+#define ZENITH U[10].xyz
+#define FOGK U[10].w
+#define HORIZON U[11].xyz
+#define CLOUD U[11].w
+#define BOUNCE U[12].xyz
+#define FLASH U[12].w
+#define EYEW U[13].xyz
+#define DEEP U[14].xyz
+mat4 VP(){ return mat4(U[0],U[1],U[2],U[3]); }
+float sat(float x){ return clamp(x,0.,1.); }
+// Bright values are squeezed before the multisample resolve so hot edges stay smooth.
+vec4 pack(vec3 c,float a){ c=max(c,0.); return vec4(c/(1.+max(c.r,max(c.g,c.b))),a); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 sky(vec3 d){
+  vec3 c=mix(HORIZON,ZENITH,pow(sat(d.y),.42));
+  float s=sat(dot(d,SUN));
+  return c+SUNCOL*(pow(s,5.)*.05+pow(s,40.)*.22)*(1.-.8*CLOUD);
+}
+// Distance fades everything into the sky it stands against, so far land and horizon meet without a line.
+vec3 fogged(vec3 c,vec3 rel){
+  float dist=length(rel); vec3 d=rel/max(dist,1e-3);
+  float k=FOGK*exp(-max(EYEW.y+rel.y*.5,0.)*.004);
+  float f=1.-exp(-dist*k);
+  return mix(c,sky(normalize(vec3(d.x,abs(d.y)*.3+.03,d.z))),f);
+}
+vec3 light(vec3 alb,vec3 n,float sun,float open,float glow){
+  float ndl=sat(dot(n,SUN)*.8+.2);
+  vec3 amb=mix(BOUNCE,mix(HORIZON,ZENITH,.65),n.y*.5+.5)*open;
+  return alb*(SUNCOL*sun*ndl+amb+FLASH*vec3(.6,.75,1.)*(n.y*.5+.5)*open)+alb*glow*7.;
+}
+"""
+
+const VERT: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aTip;
+layout(location=2) in float aWide;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec3 aNor;
+layout(location=5) in uint aKind;
+layout(location=6) in vec4 aMisc;
+out vec3 vCol; out vec2 vUv;
+uniform float uThin;
+#ifdef BODY
+uniform mat4 uBone[12];
+uniform vec4 uTint;
+void place(out vec3 p,out vec3 tip,out vec3 n,out vec3 w){
+  mat4 m=uBone[int(aMisc.y*255.+.5)];
+  p=(m*vec4(aPos,1.)).xyz; tip=mat3(m)*(aTip*8.); n=normalize(mat3(m)*aNor); w=vec3(0.);
+}
+float spots(vec3 p){ return 1.; }
+vec3 tint(vec3 c){ return mix(c,uTint.rgb,uTint.a); }
+#else
+uniform vec3 uOrigin;
+uniform vec2 uWorld;
+uniform vec4 uSpot[8];
+vec3 gust(vec3 w){
+  float a=sin(w.x*.21+w.z*.13+TIME*1.6)+.5*sin(w.x*.53-w.z*.71+TIME*2.7)+.25*sin(w.x*1.9+w.z*1.3+TIME*4.1);
+  float g=sin(w.x*.031+TIME*.4)*sin(w.z*.027-TIME*.3);
+  return vec3(.8,0.,.6)*(a*.45+g*.9+.35)*WIND;
+}
+void place(out vec3 p,out vec3 tip,out vec3 n,out vec3 w){
+  p=aPos+uOrigin; tip=aTip*8.; n=normalize(aNor);
+  w=gust(aPos+vec3(uWorld.x,0.,uWorld.y))*aMisc.y;
+}
+// Soft round shadows under creatures, thrown along the sunlight.
+float spots(vec3 p){
+  float s=1.;
+  for(int i=0;i<8;i++){
+    vec4 c=uSpot[i]; if(c.w<=0.) continue;
+    float up=c.y-p.y; if(up<-.3) continue;
+    vec2 q=p.xz+SUN.xz*(up/SUN.y)-c.xz;
+    s*=1.-.78*smoothstep(c.w,c.w*.35,length(q))*smoothstep(c.w*9.,c.w*2.,up);
+  }
+  return s;
+}
+vec3 tint(vec3 c){ return c; }
+#endif
+"""
+
+const DISC_VS: str = """
+void main(){
+  vec3 p,tip,n,w; place(p,tip,n,w);
+  uint k=aKind;
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  float r=aWide*64.;
+  vec3 alb=aCol.rgb*aCol.rgb;
+  float sun=aCol.a;
+  vec3 face=n;
+  if(k==2u){ p+=w*.22; face=normalize(n+normalize(-p)*.55); }
+  if(k==4u){
+    // Surf: it breathes in and out along the shore.
+    float ph=TIME*.7+aMisc.x*6.283;
+    r*=.55+.45*sin(ph); alb=vec3(.85,.92,1.)*(.6+.4*sin(ph));
+  }
+  if(k<2u||k==4u) sun*=spots(p);
+  float dist=length(p);
+  r=max(r,.75*dist/PX);
+  vec3 t=normalize(cross(face,abs(face.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+  vec3 b=cross(face,t);
+  vec3 P=p+(t*q.x+b*q.y)*r;
+  vec3 c=light(alb,n,sun,aMisc.z,aMisc.w);
+  if(k==6u){ vec3 v=normalize(-p); c+=SUNCOL*pow(sat(dot(reflect(-SUN,n),v)),40.)*2.; }
+  vCol=fogged(tint(c),p);
+  vUv=q;
+  gl_Position=VP()*vec4(P,1.);
+}
+"""
+
+const DISC_FS: str = """
+precision highp float;
+in vec3 vCol; in vec2 vUv; out vec4 o;
+void main(){
+  float d=dot(vUv,vUv);
+  float a=clamp((1.-d)/max(fwidth(d),1e-4),0.,1.);
+  if(a<.02) discard;
+  vec3 c=max(vCol*(1.-.16*d),0.);
+  o=vec4(c/(1.+max(c.r,max(c.g,c.b))),a);
+}
+"""
+
+const STRAND_VS: str = """
+void main(){
+  vec3 p,tip,n,w; place(p,tip,n,w);
+  uint k=aKind;
+  float t=float(gl_VertexID>>1)*.5;
+  float side=float(gl_VertexID&1)*2.-1.;
+  float len=length(tip);
+  vec3 bend=w*len*.9;
+  vec3 P=p+tip*t+bend*t*t;
+  vec3 dir=tip+2.*bend*t;
+  float dist=length(P);
+  vec3 v=-P/max(dist,1e-3);
+  vec3 across=normalize(cross(dir,v)+vec3(1e-5));
+  float taper=k==3u?1.-t*t:(k==1u?1.-.8*t:1.-.88*t);
+  float wide=max(aWide*64.*uThin,.9*dist/PX);
+  P+=across*side*wide*.5*taper;
+  vec3 alb=aCol.rgb*aCol.rgb;
+  float sun=aCol.a;
+  float open=aMisc.z;
+  if(k==0u){ alb*=.38+.62*t; open*=.55+.45*t; sun*=spots(p); }
+  if(k==1u){ alb*=.55+.45*t; }
+  vec3 c=light(alb,n,sun,open,aMisc.w);
+  // Light coming through thin blades and fur when you look toward the sun.
+  if(k<=2u) c+=alb*SUNCOL*sun*.35*pow(sat(dot(v,-SUN)),3.)*t;
+  if(k==3u) c+=alb*(.5+2.5*t*t)*(.7+.3*sin(TIME*1.3+aMisc.x*40.));
+  vCol=fogged(tint(c),P);
+  vUv=vec2(side,t);
+  gl_Position=VP()*vec4(P,1.);
+}
+"""
+
+const STRAND_FS: str = """
+precision highp float;
+in vec3 vCol; in vec2 vUv; out vec4 o;
+void main(){
+  float e=abs(vUv.x);
+  float a=clamp((1.-e)/max(fwidth(e),1e-4),0.,1.);
+  if(a<.02) discard;
+  vec3 c=max(vCol,0.);
+  o=vec4(c/(1.+max(c.r,max(c.g,c.b))),a);
+}
+"""
+
+const FULL_VS: str = """
+out vec2 uv;
+void main(){
+  vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  uv=p*.5+.5; gl_Position=vec4(p,1.,1.);
+}
+"""
+
+const SKY_FS: str = """
+in vec2 uv; out vec4 o;
+float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float fb(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec2(17.,9.); a*=.5; } return s; }
+void main(){
+  vec2 q=uv*2.-1.;
+  vec3 d=normalize(-U[7].xyz+U[5].xyz*q.x*U[5].w+U[6].xyz*q.y*U[6].w);
+  vec3 c=sky(d);
+  c+=SUNCOL*smoothstep(.99935,.9998,dot(d,SUN))*14.*(1.-CLOUD*.95);
+  if(d.y>0.){
+    vec2 p=d.xz/(d.y+.09)*1.3+EYEW.xz*.0003+TIME*vec2(.010,.005)*(.5+WIND);
+    float n=fb(p), m=fb(p*2.7+n);
+    float e=1.-CLOUD*.95;
+    float cov=smoothstep(e-.12,e+.34,n*.72+m*.38);
+    float lit=sat(.5+(n-fb(p+SUN.xz*.16))*3.);
+    vec3 cc=mix(HORIZON*.45+ZENITH*.18,SUNCOL*.30+HORIZON*.55,lit)*(1.-.55*CLOUD*cov);
+    cc+=FLASH*vec3(.7,.8,1.)*2.5*m;
+    c=mix(c,cc,cov*smoothstep(0.,.16,d.y));
+  }
+  o=pack(c,1.);
+}
+"""
+
+const SEA_VS: str = """
+out vec3 rel;
+void main(){
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  rel=vec3(q.x*30000.,-EYEW.y,q.y*30000.);
+  gl_Position=VP()*vec4(rel,1.);
+}
+"""
+
+const SEA_FS: str = """
+in vec3 rel; out vec4 o;
+void main(){
+  vec3 w=rel+vec3(EYEW.x,0.,EYEW.z);
+  float dist=length(rel);
+  vec3 v=-rel/dist;
+  // Ripples flatten with distance so the far sea does not shimmer.
+  float calm=1./(1.+dist*.012);
+  vec2 g=vec2(0.);
+  vec2 dirs[4]=vec2[4](vec2(.8,.6),vec2(-.5,.86),vec2(.95,-.3),vec2(.2,.98));
+  float f=.35, a=.16;
+  for(int i=0;i<4;i++){
+    float ph=dot(w.xz,dirs[i])*f+TIME*(1.1+.35*float(i))*sqrt(f);
+    g+=dirs[i]*cos(ph)*a*f;
+    f*=1.9; a*=.62;
+  }
+  g+=vec2(cos(w.x*3.1+TIME*2.),cos(w.z*2.7-TIME*1.7))*.05;
+  vec3 n=normalize(vec3(-g.x*calm*(.6+WIND),1.,-g.y*calm*(.6+WIND)));
+  float fres=.03+.97*pow(1.-sat(dot(n,v)),5.);
+  vec3 r=reflect(-v,n); r.y=abs(r.y);
+  vec3 c=mix(DEEP*(.5+.5*sat(dot(n,SUN))),sky(r),fres);
+  c+=SUNCOL*pow(sat(dot(r,SUN)),350.)*18.*(1.-CLOUD);
+  c+=FLASH*vec3(.3,.4,.5)*fres;
+  o=pack(fogged(c,rel),1.);
+}
+"""
+
+const DOWN_FS: str = """
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first;
+vec3 g(vec2 d){ vec3 c=texture(tex,uv+d*px).rgb; if(first>.5) c/=max(.06,1.-max(c.r,max(c.g,c.b))); return c; }
+void main(){
+  vec3 c=g(vec2(0))*.25+(g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)))*.125
+    +(g(vec2(-2,0))+g(vec2(2,0))+g(vec2(0,-2))+g(vec2(0,2)))*.0625;
+  if(first>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(1.1,3.2,l); }
+  o=vec4(c,1.);
+}
+"""
+
+const UP_FS: str = """
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float gain;
+void main(){
+  vec3 c=vec3(0);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ float w=float((2-abs(x))*(2-abs(y)))/16.; c+=w*texture(tex,uv+vec2(x,y)*px*1.2).rgb; }
+  o=vec4(c*gain,1.);
+}
+"""
+
+const GRADE_FS: str = """
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex; uniform sampler2D glow; uniform vec2 size; uniform float time; uniform float hurt;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){
+  vec3 c=texture(tex,uv).rgb; c/=max(.04,1.-max(c.r,max(c.g,c.b)));
+  c+=texture(glow,uv).rgb*.5;
+  vec2 q=(uv-.5)*vec2(min(size.x/size.y,1.6)/1.5,1.);
+  float edge=smoothstep(.35,.9,length(q));
+  c*=mix(1.,.66,edge);
+  c=mix(c,vec3(.9,.05,.03)*(.4+c),hurt*edge);
+  c=film(c*.62);
+  c=pow(c,vec3(1./2.2));
+  c=mix(c,c*c*(3.-2.*c),.22);
+  c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*.012;
+  o=vec4(c,1.);
+}
+"""
+
+/// The complete source of program half `id`.
+pub fn shader(id: u32) -> str {
+    let head = "#version 300 es\n"
+    let body = "#version 300 es\n#define BODY\n"
+    match id {
+        0 => "$head$COMMON\n$VERT\n$DISC_VS",
+        1 => "$head$DISC_FS",
+        2 => "$head$COMMON\n$VERT\n$STRAND_VS",
+        3 => "$head$STRAND_FS",
+        4 => "$body$COMMON\n$VERT\n$DISC_VS",
+        5 => "$body$COMMON\n$VERT\n$STRAND_VS",
+        6 => "$head$FULL_VS",
+        7 => "$head$COMMON\n$SKY_FS",
+        8 => "$head$COMMON\n$SEA_VS",
+        9 => "$head$COMMON\n$SEA_FS",
+        10 => "$head$DOWN_FS",
+        11 => "$head$UP_FS",
+        12 => "$head$GRADE_FS",
+        _ => "",
+    }
+}
