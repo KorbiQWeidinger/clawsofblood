@@ -1,0 +1,38 @@
+namespace wilds
+
+test "zapray stays inside the creature contract" {
+    let c = zapray_grow()
+    let t = zapray_traits()
+    assert(c.discs.len() + c.strands.len() <= 400_000)
+    assert(c.discs.len() > 100_000)
+    let lo = v3(9.0, 9.0, 9.0)
+    let hi = v3(-9.0, -9.0, -9.0)
+    for d in c.discs {
+        assert(d.bone.to_u32() < t.joints)
+        assert(d.blend == 0.0 || d.bone.to_u32() + 1 < t.joints)
+        lo = lo.min(d.pos)
+        hi = hi.max(d.pos)
+    }
+    for s in c.strands {
+        assert(s.bone.to_u32() < t.joints)
+        assert(s.fx >= 1 && s.fx <= 3)
+    }
+    // A swimmer is centred on the origin and mirrored left to right.
+    assert((lo.x + hi.x).abs() < 0.02)
+    assert(hi.z - lo.z > 0.6 && hi.z - lo.z <= 3.0)
+}
+
+test "zapray's pose is whole and its lightning goes dark between surges" {
+    let dark = false
+    let lit = false
+    for i in 0..120 {
+        let r = zapray_pose(Motion { t: i.to_f32() * 0.1, stride: i.to_f32() * 0.3, speed: 3.0, turn: 0.4, medium: 2 })
+        assert(r.joints.len() == ZAPRAY_JOINTS)
+        for m in r.joints { assert(m.is_finite()) }
+        if r.effects[1] == 0.0 && r.effects[2] == 0.0 && r.effects[3] == 0.0 { dark = true }
+        if r.effects[1] > 0.8 { lit = true }
+    }
+    assert(dark && lit)
+    let full = zapray_pose(Motion { t: 1.0, charge: 1.0 })
+    assert(full.effects[1] > 0.7 && full.effects[2] > 0.7)
+}
