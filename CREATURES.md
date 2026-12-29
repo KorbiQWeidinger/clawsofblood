@@ -1,4 +1,4 @@
-# Creature contract
+# Creature contract (Wildbeat)
 
 How a creature plugs into the game. Provisional but stable enough to build against; changes will be announced.
 
@@ -49,8 +49,19 @@ pub fn <name>_pose(m: Motion) -> Rig        // called every frame for every visi
 `keep × count` particles and widens them by `keep^-0.6`. So: no ordering work for you, but do not rely on any
 single particle being drawn, and keep important small features (eyes, markings) as several particles, not one.
 
-Budget per creature at full detail: **60,000 particles at most**, discs plus strands (about 2 MB). The game shows
-roughly 100% within 12 m, 25% to 40 m, 6% beyond, aiming at 50 creatures on screen. Legendaries may use 120,000.
+Budget per creature at full detail: **up to 400,000 particles**, discs plus strands (about 13 MB). That full
+detail is what the player's own animal and a creature at arm's length are drawn with, so spend it on matching the
+concept image up close. Everything else is a prefix of the same buffer, so the creature must also read well at:
+
+| Where | Share drawn | Of 400,000 |
+|---|---|---|
+| The player's animal, and others within 6 m | 100% | 400,000 |
+| To 14 m | 35% | 140,000 |
+| To 40 m | 12% | 48,000 |
+| Beyond | 3% | 12,000 |
+
+The aim is 50 creatures on screen, most of them in the last two rows. Check your creature at 12% and 3% as well
+as at 100%: silhouette and main colours must survive. Legendaries may use 600,000.
 
 ## Pose
 
@@ -62,7 +73,8 @@ roughly 100% within 12 m, 25% to 40 m, 6% beyond, aiming at 50 creatures on scre
   The game then places the whole creature in the world (position, heading, pitch, roll); do not do that yourself.
 - Joint 0 is the root body. Order chains so that `bone + 1` is the next segment along.
 - Inputs are in `Motion`: time, distance travelled (`stride`: drive gait cycles from it so feet do not slide),
-  speed, turn rate, climb rate, medium (ground, air, water), seconds into an attack or dodge, a hurt pulse, charge.
+  speed, turn rate, climb rate, medium (ground, air, water), seconds into an attack or dodge, a hurt pulse, charge,
+  `still` (seconds since it last moved) and `going` (seconds since it last stood still), for coiling up or sitting down.
   Blinking, breathing and idle fidgets come from `Motion.t`.
 
 ## Effects that come and go

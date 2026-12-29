@@ -4,6 +4,7 @@ namespace wilds
 /// A colour given the way a painter would name it, turned into light.
 pub fn paint(r: f32, g: f32, b: f32) -> math.Vec3 { v3(std.f32.pow(r, 2.2), std.f32.pow(g, 2.2), std.f32.pow(b, 2.2)) }
 
+@derive(Copy)
 pub struct Soil {
     pub color: math.Vec3
     /// How readily plants grow here, 0 to 1.
@@ -25,7 +26,7 @@ pub fn soil(c: Climate, h: f32, ny: f32, x: f64, z: f64, r: f32, seed: u32) -> S
         lush += c.forest * (1.0 - k) * (1.0 - snow)
     }
     if c.desert > 0.001 {
-        let sand = paint(0.83, 0.60, 0.36).lerp(paint(0.93, 0.74, 0.47), n)
+        let sand = paint(0.74, 0.54, 0.33).lerp(paint(0.84, 0.66, 0.42), n)
         // Rock walls show their layers.
         let band = std.f32.sin(h * 0.9 + n * 3.0) * 0.5 + 0.5
         let rock = paint(0.62, 0.31, 0.20).lerp(paint(0.78, 0.47, 0.28), band)
@@ -33,7 +34,7 @@ pub fn soil(c: Climate, h: f32, ny: f32, x: f64, z: f64, r: f32, seed: u32) -> S
         lush += c.desert * (1.0 - steep) * 0.10
     }
     if c.ice > 0.001 {
-        let snow = paint(0.90, 0.94, 1.0).lerp(paint(0.72, 0.84, 0.97), n * 0.7)
+        let snow = paint(0.80, 0.85, 0.93).lerp(paint(0.62, 0.74, 0.90), n * 0.7)
         let rock = paint(0.25, 0.27, 0.32).lerp(paint(0.36, 0.40, 0.47), r)
         color = color.add(snow.lerp(rock, steep * 0.85).scale(c.ice))
         lush += c.ice * (1.0 - steep) * 0.06
@@ -88,7 +89,7 @@ pub fn Patch.pave(p: Patch, mut c: Cloud, shades: Vec<Shade>) {
             if h < SEA - 1.0 - p.step { continue }
             let n = p.normal(lx, lz)
             let s = soil(p.climate(lx, lz), h, n.y, p.ox + lx.to_f64(), p.oz + lz.to_f64(), c.unit(), p.seed)
-            let width = p.step * 0.86 * std.f32.min(2.2, 1.0 / std.f32.max(0.3, n.y))
+            let width = p.step * 1.12 * std.f32.min(2.2, 1.0 / std.f32.max(0.3, n.y))
             c.disc(Particle { pos: v3(lx, h, lz), width, color: s.color, normal: n, kind: GROUND, sun: p.sunlit(lx, lz) * shaded(shades, lx, lz), sky: p.open(lx, lz) })
             if h.abs() < 0.22 + p.step * 0.10 && p.level < 4 {
                 c.disc(Particle { pos: v3(lx, SEA + 0.04, lz), width: p.step * 1.1, color: v3(0.9, 0.95, 1.0), kind: FOAM, sun: p.sunlit(lx, lz) })

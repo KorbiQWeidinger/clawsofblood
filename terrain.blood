@@ -98,6 +98,17 @@ pub fn Climate.lerp(a: Climate, b: Climate, t: f32) -> Climate {
     Climate { forest: mix(a.forest, b.forest, t), desert: mix(a.desert, b.desert, t), ice: mix(a.ice, b.ice, t), storm: mix(a.storm, b.storm, t), land: mix(a.land, b.land, t) }
 }
 
+/// The same place with its strongest region made stronger still. Used when choosing what grows on a
+/// spot, so a stray tuft of the neighbouring region does not turn up a kilometre from the border.
+pub fn Climate.keen(c: Climate) -> Climate {
+    let f = c.forest * c.forest * c.forest
+    let d = c.desert * c.desert * c.desert
+    let i = c.ice * c.ice * c.ice
+    let s = c.storm * c.storm * c.storm
+    let k = 1.0 / (f + d + i + s + 1.0e-9)
+    Climate { forest: f * k, desert: d * k, ice: i * k, storm: s * k, land: c.land }
+}
+
 /// The region weights at a place. Regions are a few kilometres across.
 pub fn climate(x: f64, z: f64, seed: u32) -> Climate {
     let wx = x + (fbm(x / 900.0, z / 900.0, 2, seed + 91) * 260.0).to_f64()

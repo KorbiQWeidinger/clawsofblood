@@ -53,14 +53,20 @@ layout(location=6) in vec4 aMisc;
 out vec3 vCol; out vec2 vUv;
 uniform float uThin;
 #ifdef BODY
-uniform mat4 uBone[12];
+uniform mat4 uBone[32];
 uniform vec4 uTint;
+uniform vec4 uFx;
 void place(out vec3 p,out vec3 tip,out vec3 n,out vec3 w){
-  mat4 m=uBone[int(aMisc.y*255.+.5)];
+  int b=int(aMisc.y*255.+.5);
+  mat4 m=uBone[b];
+  // A particle may lean toward the next joint, which is how tails and snakes bend.
+  if(aMisc.x>0.) m=m*(1.-aMisc.x)+uBone[min(b+1,31)]*aMisc.x;
   p=(m*vec4(aPos,1.)).xyz; tip=mat3(m)*(aTip*8.); n=normalize(mat3(m)*aNor); w=vec3(0.);
 }
 float spots(vec3 p){ return 1.; }
 vec3 tint(vec3 c){ return mix(c,uTint.rgb,uTint.a); }
+float level(){ uint ch=aKind>>4; return ch==0u?1.:uFx[int(ch)]; }
+float thin(){ return uThin; }
 #else
 uniform vec3 uOrigin;
 uniform vec2 uWorld;
@@ -86,22 +92,25 @@ float spots(vec3 p){
   return s;
 }
 vec3 tint(vec3 c){ return c; }
+float level(){ return 1.; }
+float thin(){ return 1.; }
 #endif
 """
 
 const DISC_VS: str = """
 void main(){
   vec3 p,tip,n,w; place(p,tip,n,w);
-  uint k=aKind;
+  uint k=aKind&15u;
+  float lv=level();
   vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
-  float r=aWide*64.;
+  float r=aWide*64.*lv*thin();
   vec3 alb=aCol.rgb*aCol.rgb;
   float sun=aCol.a;
   vec3 face=n;
   if(k==2u){ p+=w*.22; face=normalize(n+normalize(-p)*.55); }
   if(k==4u){
     // Surf: it breathes in and out along the shore.
-    float ph=TIME*.7+aMisc.x*6.283;
+    float ph=TIME*.7+hash(vec2(float(gl_InstanceID),3.))*6.283;
     r*=.55+.45*sin(ph); alb=vec3(.85,.92,1.)*(.6+.4*sin(ph));
   }
   if(k<2u||k==4u) sun*=spots(p);
@@ -110,7 +119,7 @@ void main(){
   vec3 t=normalize(cross(face,abs(face.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.)));
   vec3 b=cross(face,t);
   vec3 P=p+(t*q.x+b*q.y)*r;
-  vec3 c=light(alb,n,sun,aMisc.z,aMisc.w);
+  vec3 c=light(alb,n,sun,aMisc.z,aMisc.w*lv);
   if(k==6u){ vec3 v=normalize(-p); c+=SUNCOL*pow(sat(dot(reflect(-SUN,n),v)),40.)*2.; }
   vCol=fogged(tint(c),p);
   vUv=q;
@@ -133,7 +142,8 @@ void main(){
 const STRAND_VS: str = """
 void main(){
   vec3 p,tip,n,w; place(p,tip,n,w);
-  uint k=aKind;
+  uint k=aKind&15u;
+  float lv=level(); tip*=lv;
   float t=float(gl_VertexID>>1)*.5;
   float side=float(gl_VertexID&1)*2.-1.;
   float len=length(tip);
@@ -144,17 +154,17 @@ void main(){
   vec3 v=-P/max(dist,1e-3);
   vec3 across=normalize(cross(dir,v)+vec3(1e-5));
   float taper=k==3u?1.-t*t:(k==1u?1.-.8*t:1.-.88*t);
-  float wide=max(aWide*64.*uThin,.9*dist/PX);
+  float wide=max(aWide*64.*uThin,.9*dist/PX)*lv;
   P+=across*side*wide*.5*taper;
   vec3 alb=aCol.rgb*aCol.rgb;
   float sun=aCol.a;
   float open=aMisc.z;
   if(k==0u){ alb*=.38+.62*t; open*=.55+.45*t; sun*=spots(p); }
   if(k==1u){ alb*=.55+.45*t; }
-  vec3 c=light(alb,n,sun,open,aMisc.w);
+  vec3 c=light(alb,n,sun,open,aMisc.w*lv);
   // Light coming through thin blades and fur when you look toward the sun.
   if(k<=2u) c+=alb*SUNCOL*sun*.35*pow(sat(dot(v,-SUN)),3.)*t;
-  if(k==3u) c+=alb*(.5+2.5*t*t)*(.7+.3*sin(TIME*1.3+aMisc.x*40.));
+  if(k==3u) c+=alb*(.5+2.5*t*t)*(.7+.3*sin(TIME*1.3+float(gl_InstanceID)));
   vCol=fogged(tint(c),P);
   vUv=vec2(side,t);
   gl_Position=VP()*vec4(P,1.);
@@ -240,6 +250,87 @@ void main(){
 }
 """
 
+const BAR_VS: str = """
+// A bar made of motes that stream along it. The lit part is as long as the bar is full.
+uniform vec4 uBar;
+uniform vec4 uLook;
+uniform vec3 uHue;
+out vec3 vCol; out vec2 vUv;
+void main(){
+  float id=float(gl_InstanceID);
+  float a=hash(vec2(id,uLook.z)), b=hash(vec2(id,uLook.z+7.)), c=hash(vec2(id,uLook.z+13.));
+  float u=fract(a+uLook.y*(.02+.05*b));
+  float v=(b-.5)*.9+.16*sin(u*17.+uLook.y*2.3+c*6.283);
+  float on=step(u,uLook.x);
+  float size=uBar.w*(.22+.5*c)*(on>.5?1.:.5);
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  vec2 p=uBar.xy+vec2(u*uBar.z,v*uBar.w)+q*vec2(size/uLook.w,size);
+  float head=on*exp(-(uLook.x-u)*26.);
+  vCol=on>.5?uHue*(.10+.16*c+.5*head):vec3(.012,.015,.018);
+  vUv=q; gl_Position=vec4(p,0.,1.);
+}
+"""
+
+const GLOW_FS: str = """
+precision highp float;
+in vec3 vCol; in vec2 vUv; out vec4 o;
+void main(){
+  float a=exp(-dot(vUv,vUv)*3.2)-.04;
+  if(a<=0.) discard;
+  o=vec4(vCol*a,1.);
+}
+"""
+
+const BURST_VS: str = """
+// A burst of sparks: thrown out from one point, slowed by the air, pulled down, and gone in a moment.
+uniform vec4 uAt;
+uniform vec4 uHow;
+uniform vec3 uHue;
+out vec3 vCol; out vec2 vUv;
+void main(){
+  float id=float(gl_InstanceID);
+  float a=hash(vec2(id,uHow.w)), b=hash(vec2(id,uHow.w+5.)), c=hash(vec2(id,uHow.w+11.));
+  float y=b*2.-1., r=sqrt(1.-y*y), ang=a*6.283;
+  vec3 d=vec3(r*cos(ang),y*.7+uHow.z,r*sin(ang));
+  float age=uAt.w, life=uHow.y*(.5+.5*c);
+  float t=min(age,life);
+  vec3 p=uAt.xyz+d*uHow.x*(1.-exp(-t*3.))/3.*(.4+.6*c)+vec3(0.,-2.5*t*t*(1.-uHow.z),0.);
+  float fade=max(0.,1.-age/life);
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  float size=(.03+.05*b)*fade*(1.+uHow.x*.04);
+  vec3 P=p+(U[5].xyz*q.x+U[6].xyz*q.y)*size;
+  vCol=uHue*(.25+.5*c)*fade;
+  vUv=q; gl_Position=VP()*vec4(P,1.);
+}
+"""
+
+const MOTE_VS: str = """
+// Weather: pollen, dust, snow or rain, in a box that travels with the camera.
+out vec3 vCol; out vec2 vUv;
+void main(){
+  float id=float(gl_InstanceID);
+  vec3 h=vec3(hash(vec2(id,1.)),hash(vec2(id,2.)),hash(vec2(id,3.)));
+  float forest=U[15].x, desert=U[15].y, ice=U[15].z, storm=U[15].w;
+  // Which kind of mote this one is depends on where you stand.
+  float pick=hash(vec2(id,9.));
+  float kind=pick<forest?0.:(pick<forest+desert?1.:(pick<forest+desert+ice?2.:3.));
+  float fall=kind==0.?.05:(kind==1.?.15:(kind==2.?1.1:13.));
+  vec3 drift=vec3(.8,0.,.6)*(.4+WIND*2.5)*(kind==3.?2.5:1.)+vec3(0.,-fall,0.);
+  float box=kind==3.?26.:34.;
+  vec3 w=h*box+drift*TIME+vec3(sin(TIME*.7+id),sin(TIME*.5+id*1.7),cos(TIME*.6+id*.3))*(kind<1.5?.6:.15);
+  vec3 p=mod(w-EYEW,box)-box*.5;
+  float dist=length(p);
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  vec3 col=kind==0.?vec3(1.,.95,.6):(kind==1.?vec3(1.,.8,.55):(kind==2.?vec3(.95,.97,1.):vec3(.6,.7,.85)));
+  float size=kind==0.?.012:(kind==1.?.016:(kind==2.?.022:.012));
+  float glint=kind==0.?(.3+.7*pow(.5+.5*sin(TIME*2.+id),8.)):(kind==3.?.5:.9);
+  vec3 P=p+U[5].xyz*q.x*size+(kind==3.?normalize(drift)*q.y*.35:U[6].xyz*q.y*size);
+  float fade=smoothstep(box*.5,box*.35,dist)*smoothstep(.4,1.5,dist);
+  vCol=col*(SUNCOL*.06+ZENITH*.12+.02)*glint*fade*(id<uCount?1.:0.);
+  vUv=q; gl_Position=VP()*vec4(P,1.);
+}
+"""
+
 const DOWN_FS: str = """
 precision highp float;
 in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first;
@@ -300,6 +391,10 @@ pub fn shader(id: u32) -> str {
         10 => "$head$DOWN_FS",
         11 => "$head$UP_FS",
         12 => "$head$GRADE_FS",
+        13 => "$head$COMMON\n$BAR_VS",
+        14 => "$head$GLOW_FS",
+        15 => "$head$COMMON\n$BURST_VS",
+        16 => "$head$COMMON\nuniform float uCount;\n$MOTE_VS",
         _ => "",
     }
 }

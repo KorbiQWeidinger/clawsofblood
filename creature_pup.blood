@@ -1,0 +1,145 @@
+/// A stand-in creature: a small furred four-legged runner with a glowing brow stone.
+///
+/// It exists so the game can be played before the real creatures arrive, and as the worked example
+/// of the contract in CREATURES.md: rest pose in `pup_grow`, joints in `pup_pose`.
+namespace wilds
+
+priv const PUP_BODY: u8 = 0
+priv const PUP_HEAD: u8 = 1
+priv const PUP_LEG: u8 = 2
+priv const PUP_TAIL: u8 = 6
+priv const PUP_EAR: u8 = 8
+
+/// The colours of one kind of pup.
+@derive(Copy)
+pub struct PupCoat {
+    pub main: math.Vec3
+    pub belly: math.Vec3
+    pub stone: math.Vec3
+}
+
+pub fn pup_traits() -> Traits { Traits { name: "Pup", moves: WALKS, length: 1.0, height: 0.9, joints: 10, pace: 4.6, dash: 8.2 } }
+
+/// Fur over an ellipsoid, with skin beneath so the coat has no holes.
+priv fn pup_fur(mut c: Cloud, mid: math.Vec3, radii: math.Vec3, bone: u8, n: u64, coat: PupCoat, len: f32, lay: math.Vec3) {
+    for i in 0..n {
+        let d = c.dir()
+        let pos = mid.add(d.mul(radii))
+        let nrm = unit3(d.div(radii))
+        let under = step01(-0.15, -0.75, nrm.y)
+        let col = coat.main.lerp(coat.belly, under).scale(c.range(0.72, 1.12))
+        let lit = step01(-0.35, 0.45, nrm.dot(sun()))
+        let sky = 0.30 + 0.70 * sat(nrm.y * 0.5 + 0.5)
+        if i % 4 == 0 { c.disc(Particle { pos: pos.sub(nrm.scale(0.012)), width: 0.034, color: col.scale(0.5), normal: nrm, kind: SKIN, bone, sun: lit, sky: sky * 0.7 }) }
+        let dir = unit3(nrm.scale(0.55).add(lay).add(c.dir().scale(0.22)))
+        c.strand(Particle { pos, width: 0.024, tip: dir.scale(len * c.range(0.7, 1.3)), color: col, normal: nrm, kind: FUR, bone, sun: lit, sky })
+    }
+}
+
+/// Grows a pup in the given colours.
+pub fn pup_grow_in(coat: PupCoat) -> Cloud {
+    let c = Cloud.new(4242)
+    let back = v3(0.0, -0.2, -0.9)
+    pup_fur(mut c, v3(0.0, 0.46, 0.0), v3(0.21, 0.20, 0.36), PUP_BODY, 9000, coat, 0.085, back)
+    pup_fur(mut c, v3(0.0, 0.50, 0.24), v3(0.20, 0.20, 0.18), PUP_BODY, 3000, coat, 0.10, back)
+    pup_fur(mut c, v3(0.0, 0.70, 0.40), v3(0.185, 0.175, 0.19), PUP_HEAD, 5200, coat, 0.07, v3(0.0, 0.1, -0.8))
+    let pale = PupCoat { main: coat.belly, belly: coat.belly, stone: coat.stone }
+    pup_fur(mut c, v3(0.0, 0.64, 0.56), v3(0.085, 0.07, 0.10), PUP_HEAD, 1300, pale, 0.03, v3(0.0, -0.1, -0.6))
+    for side in 0..2 {
+        let sx: f32 = if side == 0 { -1.0 } else { 1.0 }
+        for end in 0..2 {
+            let z: f32 = if end == 0 { 0.25 } else { -0.25 }
+            let bone = PUP_LEG + (end * 2 + side).to_u8()
+            pup_fur(mut c, v3(sx * 0.13, 0.20, z), v3(0.062, 0.21, 0.07), bone, 1400, coat, 0.05, v3(0.0, -0.8, -0.2))
+            for _ in 0..90 {
+                let d = c.dir()
+                c.disc(Particle { pos: v3(sx * 0.13, 0.035, z + 0.03).add(d.mul(v3(0.07, 0.035, 0.09))), width: 0.03, color: paint(0.12, 0.10, 0.10), normal: d, kind: ROCK, bone, sun: step01(-0.3, 0.4, d.dot(sun())), sky: 0.5 })
+            }
+        }
+        // Ears: a fan of fur rising to a point.
+        for _ in 0..700 {
+            let u = c.unit()
+            let a = c.range(-1.0, 1.0)
+            let pos = v3(sx * (0.10 + 0.03 * u) + a * 0.05 * (1.0 - u), 0.83 + u * 0.17, 0.36 - 0.04 * u)
+            let n = unit3(v3(sx * 0.3, 0.2, if c.unit() < 0.5 { 1.0 } else { -1.0 }))
+            c.strand(Particle { pos, width: 0.026, tip: v3(sx * 0.01, 0.05, -0.01), color: coat.main.lerp(coat.stone, u * u * 0.5).scale(c.range(0.6, 1.0)), normal: n, kind: FUR, bone: PUP_EAR + side.to_u8(), sun: step01(-0.3, 0.4, n.dot(sun())), sky: 0.9 })
+        }
+        // Eyes: dark and wet, with a spark.
+        let eye = v3(sx * 0.088, 0.725, 0.555)
+        let look = unit3(v3(sx * 0.45, 0.1, 1.0))
+        for _ in 0..40 {
+            let off = c.dir().scale(0.022)
+            c.disc(Particle { pos: eye.add(off.sub(look.scale(off.dot(look)))).add(look.scale(0.012)), width: 0.022, color: v3(0.01, 0.01, 0.012), normal: look, kind: EYE, bone: PUP_HEAD, sky: 1.0 })
+        }
+        for _ in 0..6 {
+            c.disc(Particle { pos: eye.add(look.scale(0.02)).add(v3(sx * 0.012, 0.014, 0.0)).add(c.dir().scale(0.003)), width: 0.008, color: v3(1.0, 1.0, 1.0), normal: look, kind: LAMP, bone: PUP_HEAD, glow: 0.5 })
+        }
+    }
+    for _ in 0..50 {
+        let d = c.dir()
+        c.disc(Particle { pos: v3(0.0, 0.655, 0.66).add(d.mul(v3(0.03, 0.022, 0.02))), width: 0.016, color: v3(0.015, 0.012, 0.012), normal: d, kind: EYE, bone: PUP_HEAD })
+    }
+    // The tail: one chain that bends, thick in the middle, tipped in the belly colour.
+    for _ in 0..3200 {
+        let u = c.unit()
+        let d = c.dir()
+        let r = 0.03 + 0.085 * std.f32.sin(std.f32.min(u * 1.15, 1.0) * std.f32.PI)
+        let spine = v3(0.0, 0.52 + 0.20 * u, -0.34 - 0.42 * u)
+        let pos = spine.add(d.scale(r))
+        let col = coat.main.lerp(coat.belly, step01(0.72, 0.9, u)).scale(c.range(0.72, 1.12))
+        c.strand(Particle { pos, width: 0.024, tip: unit3(d.add(v3(0.0, 0.3, -0.8))).scale(0.09), color: col, normal: d, kind: FUR, bone: PUP_TAIL, sun: step01(-0.35, 0.45, d.dot(sun())), sky: 0.4 + 0.6 * sat(d.y * 0.5 + 0.5), blend: u })
+    }
+    // The brow stone: it brightens as the pup gathers itself to strike.
+    for _ in 0..60 {
+        let d = c.dir()
+        c.disc(Particle { pos: v3(0.0, 0.80, 0.545).add(d.mul(v3(0.028, 0.034, 0.012))), width: 0.014, color: coat.stone, normal: unit3(d.add(v3(0.0, 0.3, 1.0))), kind: LAMP, bone: PUP_HEAD, glow: 0.22 })
+    }
+    for _ in 0..40 {
+        c.strand(Particle { pos: v3(0.0, 0.80, 0.55), width: 0.03, tip: unit3(c.dir().add(v3(0.0, 0.5, 0.6))).scale(c.range(0.08, 0.2)), color: coat.stone, normal: math.Vec3.Z, kind: CRYSTAL, bone: PUP_HEAD, glow: 0.5, fx: 1 })
+    }
+    c
+}
+
+pub fn pup_grow() -> Cloud { pup_grow_in(PupCoat { main: paint(0.92, 0.50, 0.16), belly: paint(0.98, 0.92, 0.80), stone: v3(0.2, 0.9, 1.0) }) }
+
+/// The wild cousin the player fights until real monsters arrive.
+pub fn wildpup_grow() -> Cloud { pup_grow_in(PupCoat { main: paint(0.30, 0.24, 0.42), belly: paint(0.62, 0.56, 0.70), stone: v3(1.0, 0.25, 0.15) }) }
+
+pub fn pup_pose(m: Motion) -> Rig {
+    let r = Rig.new(10)
+    let run = sat(m.speed.abs() / 4.0)
+    let phase = m.stride * 5.2
+    let (s, co) = std.f32.sin_cos(phase)
+    let breath = std.f32.sin(m.t * 2.3)
+    let strike = pulse(m.attack, 0.42)
+    let roll = if m.dodge >= 0.0 { m.dodge / 0.32 * std.f32.TAU } else { 0.0 }
+    let air = sat(m.rise.abs() / 6.0)
+    // The body bounds, leans into turns, lunges when it strikes, and spins once in a dodge.
+    let body = math.Mat3.from_rotation_z(-m.turn * 0.05 * run + roll)
+        .mul(math.Mat3.from_rotation_x(-0.10 * co * run + 0.5 * strike - 0.25 * sat(m.rise / 6.0) + 0.25 * m.hurt))
+    let lift = v3(0.0, 0.035 * s.abs() * run + 0.006 * breath - 0.05 * m.hurt, 0.38 * strike)
+    r.joint(0, body, v3(0.0, 0.46, 0.0), lift)
+    let glance = std.f32.clamp(m.turn * 0.12, -0.5, 0.5)
+    let nod = math.Mat3.from_rotation_y(glance + 0.08 * std.f32.sin(m.t * 0.7) * (1.0 - run))
+        .mul(math.Mat3.from_rotation_x(0.06 * s * run + 0.03 * breath - 0.35 * strike + 0.3 * m.hurt))
+    r.child(1, 0, nod, v3(0.0, 0.60, 0.26), math.Vec3.ZERO)
+    for i in 0..4 {
+        // Diagonal pairs move together. In the air all four tuck.
+        let lead: f32 = if i == 0 || i == 3 { 1.0 } else { -1.0 }
+        let front = i < 2
+        let hip = v3(if i % 2 == 0 { -0.13 } else { 0.13 }, 0.40, if front { 0.25 } else { -0.25 })
+        let swing = lead * s * 0.75 * run + (if front { -0.7 } else { 0.7 }) * (air + strike * 0.8)
+        r.child(2 + i, 0, math.Mat3.from_rotation_x(swing), hip, v3(0.0, 0.04 * std.f32.max(0.0, lead * co) * run, 0.0))
+    }
+    let wag = std.f32.sin(m.t * 7.0 + phase) * (0.25 + 0.2 * run)
+    let root = v3(0.0, 0.52, -0.34)
+    r.child(6, 0, math.Mat3.from_rotation_y(wag * 0.5).mul(math.Mat3.from_rotation_x(0.35 * run - 0.1 * breath)), root, math.Vec3.ZERO)
+    r.child(7, 6, math.Mat3.from_rotation_y(wag * 1.3).mul(math.Mat3.from_rotation_x(0.55 * run - 0.3)), root, math.Vec3.ZERO)
+    for i in 0..2 {
+        let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+        let flick = 0.12 * std.f32.sin(m.t * 1.3 + side) - 0.5 * run - 0.6 * m.hurt
+        r.child(8 + i, 1, math.Mat3.from_rotation_x(flick), v3(side * 0.10, 0.83, 0.36), math.Vec3.ZERO)
+    }
+    r.fx(1, std.f32.max(m.charge, strike))
+    r
+}

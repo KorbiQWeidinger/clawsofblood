@@ -28,34 +28,42 @@
         out = x.blood_alloc(CAP * 32, 16) >>> 0; cnt = x.blood_alloc(16, 16) >>> 0;
         postMessage({ ready: 1 }); return;
       }
+      if (d.sound) {
+        const cap = d.rate * 40, at = x.blood_alloc(cap * 4, 16) >>> 0, n = x.wilds_sound(d.sound, at, cap, d.rate);
+        const wave = new Float32Array(x.memory.buffer, at, n).slice(); x.blood_free(at, cap * 4);
+        postMessage({ sound: d.sound, wave }, [wave.buffer]); return;
+      }
       const ok = x.wilds_tile(out, CAP * 8, cnt, 4, d.tx, d.tz, d.level);
       const c = new Uint32Array(x.memory.buffer, cnt, 4), f = new Float32Array(x.memory.buffer, cnt, 4);
       const nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
       const buf = x.memory.buffer.slice(out, out + (nd + ns) * 32);
       postMessage({ key: d.key, nd, ns, lo: f[2], hi: f[3], buf }, [buf]);
     };`;
-  const workers = [], idle = []; let arrive = () => {};
-  let inline = null;
-  try {
-    const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-    const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
-    for (let i = 0; i < n; i++) {
-      const w = new Worker(url);
-      w.onmessage = e => { if (e.data.ready) { idle.push(w); return; } idle.push(w); arrive(e.data); };
-      w.onerror = e => console.error('world worker', e.message);
-      w.postMessage({ module });
-      workers.push(w);
-    }
-  } catch (e) {
-    // No workers here: make one tile a frame on the main thread instead.
+  const workers = [], idle = []; let arrive = () => {}, heard = () => {};
+  // Where workers cannot run, or never answer, the world is made a tile a frame on the main thread.
+  let inline = null, answered = 0;
+  const here = () => {
     const out = alloc(CAP * STRIDE), cnt = alloc(16);
+    workers.length = 0; idle.length = 0;
     inline = d => {
       const ok = x.wilds_tile(out, CAP * WORDS, cnt, 4, d.tx, d.tz, d.level);
       const c = new Uint32Array(x.memory.buffer, cnt, 4), f = new Float32Array(x.memory.buffer, cnt, 4);
       const nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
       arrive({ key: d.key, nd, ns, lo: f[2], hi: f[3], buf: x.memory.buffer.slice(out, out + (nd + ns) * STRIDE) });
     };
-  }
+  };
+  try {
+    const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+    const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+    for (let i = 0; i < n; i++) {
+      const w = new Worker(url);
+      w.onmessage = e => { if (inline) return; answered++; idle.push(w); if (e.data.ready) return; if (e.data.sound) heard(e.data); else arrive(e.data); };
+      w.onerror = e => console.error('world worker', e.message);
+      w.postMessage({ module });
+      workers.push(w);
+    }
+    setTimeout(() => { if (!answered && !inline) here(); }, 4000);
+  } catch (e) { here(); }
 
   // Shaders.
   const textAt = alloc(65536);
@@ -75,7 +83,8 @@
 
   try {
     const discs = program(0, 1), strands = program(2, 3), bodyDiscs = program(4, 1), bodyStrands = program(5, 3),
-      sky = program(6, 7), sea = program(8, 9), down = program(6, 10), up = program(6, 11), grade = program(6, 12);
+      sky = program(6, 7), sea = program(8, 9), down = program(6, 10), up = program(6, 11), grade = program(6, 12),
+      bars = program(13, 14), bursts = program(15, 14), motes = program(16, 14);
     const none = gl.createVertexArray();
 
     const layout = (vbo, base) => {
@@ -170,9 +179,9 @@
     };
 
     const Q = { split: 1.15, grass: 1, scale: 1 };
-    const cam = { x: 0, y: 30, z: 0, yaw: 0.6, pitch: -0.12 };
+    const cam = { x: 0, y: 30, z: 0, yaw: 0.6, pitch: -0.12, reach: 5.5, free: false };
     const drawn = [];
-    let stats = { tiles: 0, parts: 0 };
+    let stats = { tiles: 0, parts: 0, fps: 0 };
 
     const pick = (l, tx, tz) => {
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z;
@@ -192,26 +201,82 @@
       return true;
     };
 
-    const spots = new Float32Array(32);
     const world = (p, strand) => {
-      use(p); gl.uniform4fv(p.u('uSpot[0]'), spots);
+      use(p); gl.uniform4fv(p.u('uSpot[0]'), uni().subarray(64, 96));
       const uo = p.u('uOrigin'), uw = p.u('uWorld'), ut = p.u('uThin');
+      const keep = Math.max(.25, Math.min(1, Q.grass));
+      gl.uniform1f(ut, strand ? Math.pow(1 / keep, .6) : 1);
       for (const t of drawn) {
         const n = strand ? t.ns : t.nd; if (!n) continue;
         const s = TILE * 2 ** t.l, ox = t.tx * s, oz = t.tz * s;
         gl.uniform3f(uo, ox - cam.x, -cam.y, oz - cam.z);
         gl.uniform2f(uw, ((ox % 16384) + 16384) % 16384, ((oz % 16384) + 16384) % 16384);
-        let count = n;
-        if (strand) { const keep = Math.max(.25, Math.min(1, Q.grass)); count = Math.floor(n * keep); gl.uniform1f(ut, Math.pow(1 / keep, .6)); }
+        const count = strand ? Math.floor(n * keep) : n;
         gl.bindVertexArray(strand ? t.vb : t.va);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, count);
         stats.parts += count;
       }
     };
 
-    const draw = (w, h, time) => {
-      size(w, h); frame++;
-      x.wilds_view(uniAt, NU * 4, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, time);
+    // The game itself lives in Blood as one array of numbers.
+    const NS = x.wilds_state_size(), stateAt = alloc(NS * 8), MAXE = 24, SHOWN = 528, shownAt = alloc(MAXE * SHOWN * 4), eyeAt = alloc(24);
+    const state = () => new Float64Array(x.memory.buffer, stateAt, NS);
+    const shown = () => new Float32Array(x.memory.buffer, shownAt, MAXE * SHOWN);
+    x.wilds_begin(stateAt, NS, 20261229);
+
+    // Creatures: grown once each, drawn many times with different joints.
+    const kinds = [];
+    {
+      const CC = 640000, out = alloc(CC * STRIDE), cnt = alloc(16);
+      for (let id = 0; id < x.wilds_species(); id++) {
+        if (!x.wilds_creature(out, CC * WORDS, cnt, 4, id)) throw Error('creature ' + id + ' is too large');
+        const [nd, ns] = new Uint32Array(x.memory.buffer, cnt, 2);
+        const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(x.memory.buffer, out, (nd + ns) * STRIDE), gl.STATIC_DRAW);
+        kinds.push({ nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) });
+      }
+      x.blood_free(out, CC * STRIDE);
+    }
+    const creatures = (p, strand) => {
+      use(p);
+      const S = shown();
+      for (let i = 0; i < MAXE; i++) {
+        const at = i * SHOWN; if (!S[at]) continue;
+        const k = kinds[S[at + 1] | 0], d = S[at + 9];
+        const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]);
+        const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
+        gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
+        gl.uniform4f(p.u('uTint'), 3, 3, 3, S[at + 3] * .55);
+        gl.uniform4f(p.u('uFx'), S[at + 4], S[at + 5], S[at + 6], S[at + 7]);
+        gl.uniform1f(p.u('uThin'), Math.min(4, Math.pow(1 / keep, strand ? .6 : .5)));
+        gl.bindVertexArray(strand ? k.vb : k.va);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, n);
+        stats.parts += n;
+      }
+    };
+
+    // Sparks thrown by blows, landings and levelling up.
+    const sparks = [];
+    const HUES = { 1: [.5, .45, .3], 3: [1, .75, .3], 4: [1, .2, .15], 5: [.7, .5, 1], 6: [.4, 1, .9], 7: [.6, .8, 1], 9: [.5, .45, .3], 11: [.6, .8, 1] };
+    const spark = (kind, wx, wy, wz) => {
+      const hue = HUES[kind]; if (!hue) return;
+      const big = kind === 6 ? 3 : kind === 5 ? 2 : kind === 3 || kind === 4 ? 1 : 0;
+      sparks.push({ wx, wy: wy + (big ? .5 : .05), wz, age: 0, hue, n: [14, 90, 260, 500][big], speed: [3, 9, 7, 12][big], life: [.35, .5, .9, 1.6][big], rise: [.2, .3, .6, .9][big], seed: Math.random() * 99 });
+      if (sparks.length > 16) sparks.shift();
+    };
+
+    const bar = (x0, y0, w, h, fill, hue, seed, n, time, aspect) => {
+      gl.uniform4f(bars.u('uBar'), x0, y0, w, h); gl.uniform4f(bars.u('uLook'), fill, time, seed, aspect);
+      gl.uniform3fv(bars.u('uHue'), hue); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    };
+
+    const plan = (w, h) => {
+      frame++;
+      if (cam.free) x.wilds_view(uniAt, NU * 4, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, cam.time || 0);
+      else {
+        x.wilds_present(stateAt, NS, uniAt, NU * 4, shownAt, MAXE * SHOWN, eyeAt, 3, cam.yaw, cam.pitch, cam.reach, w, h);
+        const e = new Float64Array(x.memory.buffer, eyeAt, 3); cam.x = e[0]; cam.y = e[1]; cam.z = e[2];
+      }
       frustum(uni());
       drawn.length = 0; stats.parts = 0;
       const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs);
@@ -219,19 +284,53 @@
       drawn.sort((a, b) => a.d - b.d);
       stats.tiles = drawn.length;
       pump(); if (frame % 120 === 0) sweep();
+    };
 
+    const draw = (w, h) => {
+      size(w, h); plan(w, h);
+      const U = uni(), time = U[35], aspect = w / h;
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      if (!cam.free) { creatures(bodyDiscs, false); creatures(bodyStrands, true); }
       world(discs, false); world(strands, true);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none);
       use(sea); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.depthFunc(gl.LEQUAL); gl.depthMask(false); use(sky); full();
+      // Glowing things: weather and sparks add their light on top.
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      use(motes); gl.uniform1f(motes.u('uCount'), 5000 * Q.grass); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.floor(5000 * Q.grass));
+      use(bursts);
+      for (const s of sparks) {
+        gl.uniform4f(bursts.u('uAt'), s.wx - cam.x, s.wy - cam.y, s.wz - cam.z, s.age);
+        gl.uniform4f(bursts.u('uHow'), s.speed, s.life, s.rise, s.seed); gl.uniform3fv(bursts.u('uHue'), s.hue);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.n);
+      }
+      gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.tex[0].f);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.disable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0);
+      // Bars of streaming motes: the player's, then one over each roused creature.
+      if (!cam.free) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+        use(bars);
+        const hp = U[96], hurt = U[100];
+        bar(-.94, -.80, .52, .030, hp, hp < .3 ? [1, .12 + .1 * Math.sin(time * 9), .1] : [1, .30 + hurt, .32], 1, 520, time, aspect);
+        bar(-.94, -.87, .40, .020, U[97], [.25, .85, 1], 2, 340, time, aspect);
+        bar(-.94, -.93, .40, .010, U[98], [.75, .5, 1], 3, 200, time, aspect);
+        const S = shown(), m = U;
+        for (let i = 1; i < MAXE; i++) {
+          const at = i * SHOWN; if (S[at] !== 1 || !S[at + 14] || S[at + 9] > 45) continue;
+          const px = S[at + 10], py = S[at + 11], pz = S[at + 12];
+          const cw = m[3] * px + m[7] * py + m[11] * pz + m[15]; if (cw < .5) continue;
+          const cx = (m[0] * px + m[4] * py + m[8] * pz + m[12]) / cw, cy = (m[1] * px + m[5] * py + m[9] * pz + m[13]) / cw;
+          const wd = Math.min(.22, 1.1 / cw);
+          bar(cx - wd / 2, cy, wd, wd * .09, S[at + 8], [1, .25, .2], 10 + i, 120, time, aspect);
+        }
+        gl.disable(gl.BLEND);
+      }
       // Bloom.
       gl.useProgram(down.p);
       for (let i = 1; i <= LEVELS; i++) {
@@ -248,27 +347,166 @@
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p);
       gl.bindTexture(gl.TEXTURE_2D, T.tex[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.tex[1].t); gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1i(grade.u('tex'), 0); gl.uniform1i(grade.u('glow'), 1); gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), time); gl.uniform1f(grade.u('hurt'), 0); full();
+      gl.uniform1i(grade.u('tex'), 0); gl.uniform1i(grade.u('glow'), 1); gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), time);
+      gl.uniform1f(grade.u('hurt'), cam.free ? 0 : Math.max(U[100] * .8, U[103], U[96] < .3 ? .35 + .15 * Math.sin(time * 6) : 0)); full();
+    };
+
+    // Hands: keyboard and mouse, or a controller.
+    const keys = new Set(); let taps = 0, mouseHeld = 0;
+    const BIT = { attack: 1, dodge: 2, sprint: 4, jump: 8 };
+    const KEY = { KeyJ: 'attack', KeyF: 'attack', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyQ: 'dodge', KeyK: 'dodge', ControlLeft: 'dodge', KeyE: 'dodge' };
+    addEventListener('keydown', e => {
+      if (e.repeat) return; keys.add(e.code);
+      if (KEY[e.code]) { taps |= BIT[KEY[e.code]]; e.preventDefault(); }
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      sound.wake();
+    });
+    addEventListener('keyup', e => keys.delete(e.code));
+    addEventListener('blur', () => { keys.clear(); mouseHeld = 0; });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    let dragged = 0;
+    canvas.addEventListener('mousedown', e => {
+      sound.wake(); canvas.focus();
+      if (e.button === 2) { taps |= 2; return; }
+      if (document.pointerLockElement !== canvas) {
+        // Where the pointer cannot be captured, dragging looks around and a plain click strikes.
+        try { const r = canvas.requestPointerLock?.(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
+        mouseHeld = 1; dragged = 0; return;
+      }
+      if (e.button === 0) taps |= 1;
+    });
+    addEventListener('mouseup', () => { if (mouseHeld && dragged < 6 && document.pointerLockElement !== canvas) taps |= 1; mouseHeld = 0; });
+    addEventListener('mousemove', e => {
+      dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (document.pointerLockElement !== canvas && !mouseHeld) return;
+      cam.yaw -= e.movementX * .0032; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - e.movementY * .0026));
+    });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); cam.reach = Math.max(2.2, Math.min(16, cam.reach * Math.exp(e.deltaY * .001))); }, { passive: false });
+    // Touch: left half steers, right half looks, a tap on the right strikes.
+    const touches = new Map(); let stick = [0, 0];
+    canvas.addEventListener('touchstart', e => { sound.wake(); for (const t of e.changedTouches) touches.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, left: t.clientX < innerWidth / 2, at: performance.now() }); e.preventDefault(); }, { passive: false });
+    canvas.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        const o = touches.get(t.identifier); if (!o) continue;
+        if (o.left) stick = [Math.max(-1, Math.min(1, (t.clientX - o.x0) / 60)), Math.max(-1, Math.min(1, (o.y0 - t.clientY) / 60))];
+        else { cam.yaw -= (t.clientX - o.x) * .006; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - (t.clientY - o.y) * .005)); }
+        o.x = t.clientX; o.y = t.clientY;
+      }
+      e.preventDefault();
+    }, { passive: false });
+    const lift = e => { for (const t of e.changedTouches) { const o = touches.get(t.identifier); if (!o) continue; if (o.left) stick = [0, 0]; else if (performance.now() - o.at < 220 && Math.hypot(o.x - o.x0, o.y - o.y0) < 12) taps |= 1; touches.delete(t.identifier); } };
+    canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
+    let padHeld = 0;
+    const hands = dt => {
+      let mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + stick[0], mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + stick[1];
+      let held = 0;
+      for (const [code, name] of Object.entries(KEY)) if (keys.has(code)) held |= BIT[name];
+      const turn = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), tilt = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+      cam.yaw -= turn * dt * 2.2; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch + tilt * dt * 1.4));
+      for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
+        if (!g || !g.connected) continue;
+        const dead = v => Math.abs(v) < .15 ? 0 : v, b = i => g.buttons[i] && g.buttons[i].pressed;
+        mx += dead(g.axes[0] || 0); mz -= dead(g.axes[1] || 0);
+        cam.yaw -= dead(g.axes[2] || 0) * dt * 3; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - dead(g.axes[3] || 0) * dt * 2));
+        let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) || b(4) ? 4 : 0) | (b(0) ? 8 : 0);
+        held |= now; if (now) sound.wake();
+        break;
+      }
+      return [Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, mz)), held];
+    };
+
+    // Sound: every wave is synthesised by Blood, then handed to the browser to play.
+    const sound = (() => {
+      let ctx = null, bank = {}, wind = null, tune = null, master = null;
+      const make = id => {
+        const rate = ctx.sampleRate, cap = rate * 40, at = alloc(cap * 4);
+        const n = x.wilds_sound(id, at, cap, rate);
+        if (!n) { x.blood_free(at, cap * 4); return null; }
+        const b = ctx.createBuffer(1, n, rate); b.copyToChannel(new Float32Array(x.memory.buffer, at, n), 0);
+        x.blood_free(at, cap * 4); return b;
+      };
+      const begin = (b, gain) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = gain; s.connect(g).connect(master); s.start(); return g; };
+      // Long pieces are made off the main thread when there is a worker to make them.
+      const loops = {};
+      heard = m => { const b = ctx.createBuffer(1, m.wave.length, ctx.sampleRate); b.copyToChannel(m.wave, 0); loops[m.sound](b); };
+      const loop = (id, gain, got) => {
+        loops[id] = b => got(begin(b, gain));
+        const send = () => { if (idle.length) idle.pop().postMessage({ sound: id, rate: ctx.sampleRate }); else setTimeout(send, 100); };
+        if (workers.length) send(); else setTimeout(() => { const b = make(id); if (b) loops[id](b); }, 200);
+      };
+      return {
+        wake() {
+          if (ctx || !x.wilds_sound) { if (ctx && ctx.state === 'suspended') ctx.resume(); return; }
+          try {
+            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            master = ctx.createGain(); master.gain.value = .8; master.connect(ctx.destination);
+            for (let id = 1; id <= 11; id++) bank[id] = make(id);
+            bank[14] = make(14);
+            loop(12, 0, g => wind = g); loop(13, .34, g => tune = g);
+          } catch (e) { console.error('sound', e); ctx = null; }
+        },
+        play(id, gain = 1, rate = 1, pan = 0) {
+          if (!ctx || !bank[id]) return;
+          const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bank[id]; s.playbackRate.value = rate; g.gain.value = gain;
+          if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(g).connect(p).connect(master); } else s.connect(g).connect(master);
+          s.start();
+        },
+        air(level) { if (wind) wind.gain.setTargetAtTime(level, ctx.currentTime, .5); },
+      };
+    })();
+
+    const events = () => {
+      const S = state(), n = S[4] | 0, base = 32 + MAXE * 30, px = S[32 + 2], pz = S[32 + 4];
+      const rx = -Math.cos(cam.yaw), rz = Math.sin(cam.yaw);
+      for (let i = 0; i < n; i++) {
+        const k = S[base + i * 4], ex = S[base + i * 4 + 1], ey = S[base + i * 4 + 2], ez = S[base + i * 4 + 3];
+        const d = Math.hypot(ex - px, ez - pz), gain = 1 / (1 + d * .12), pan = d > .5 ? ((ex - px) * rx + (ez - pz) * rz) / d * Math.min(1, d / 6) : 0;
+        spark(k, ex, ey, ez);
+        sound.play(k, gain * (k === 1 ? .35 : 1), .92 + Math.random() * .16, pan);
+      }
     };
 
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
-      cam, Q, tiles, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
+      sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
-      settle: async (w, h) => { for (let i = 0; i < 4000; i++) { draw(w, h, 0); if (!queue.length && idle.length === workers.length && i > 3) return i; await new Promise(r => setTimeout(r, 4)); } return -1; },
-      shot(w, h, t = 0) { canvas.width = w; canvas.height = h; draw(w, h, t); return canvas.toDataURL('image/png'); },
+      step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 & ~8 : buttons, 1 / 60); },
+      settle: async (w, h) => { for (let i = 0; i < 8000; i++) { plan(w, h); if (!queue.length && idle.length === workers.length && i > 3) return i; await new Promise(r => setTimeout(r, 4)); } return -1; },
+      shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    let last = 0, time = 0;
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too.';
+    let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
-      const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
+      const gap = Math.min(250, now - last), dt = Math.min(.1, gap / 1000); last = now;
+      const [mx, mz, held] = hands(dt);
+      lag += dt;
+      while (lag >= 1 / 60) {
+        x.wilds_step(stateAt, NS, mx, mz, cam.yaw, held | (taps & 15), 1 / 60); taps = 0; lag -= 1 / 60;
+        events();
+      }
+      for (const s of sparks) s.age += dt;
+      while (sparks.length && sparks[0].age > 2) sparks.shift();
+      // Trade resolution, then grass, for a steady frame rate.
+      if (++seen > 30) {
+        slow = gap > 24 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
+        if (slow > 20) { if (Q.scale > .75) Q.scale *= .9; else if (Q.grass > .4) Q.grass *= .85; else if (Q.split > .8) Q.split *= .93; else if (Q.scale > .5) Q.scale *= .9; slow = 0; seen = 10; }
+        if (quick > 600) { if (Q.split < 1.15) Q.split = Math.min(1.15, Q.split * 1.07); else if (Q.grass < 1) Q.grass = Math.min(1, Q.grass * 1.1); else if (Q.scale < 1) Q.scale = Math.min(1, Q.scale * 1.08); quick = 0; }
+      }
       const r = Math.min(2, devicePixelRatio || 1) * Q.scale;
       const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      draw(w, h, time);
-      if (frame === 2) { note.style.opacity = 0; window.wilds.ready = true; }
+      draw(w, h);
+      const U = uni();
+      sound.air(.05 + .22 * U[39]);
+      if (U[51] > .5 && flashWas <= .5) sound.play(14, .7, .8 + Math.random() * .3);
+      flashWas = U[51];
+      frames++; since += gap;
+      if (since > 500) { shownFps = Math.round(frames * 1000 / since); frames = 0; since = 0; stats.fps = shownFps;
+        $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
+      if (frame === 3) { note.style.opacity = 0; window.wilds.ready = true; }
     };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     requestAnimationFrame(tick);
