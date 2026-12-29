@@ -1,0 +1,80 @@
+/// Checks Tortree's particles and its rig, which the shaders trust blindly.
+namespace wilds
+
+priv fn tor_sound(v: math.Vec3, reach: f32) -> bool { v.x.abs() <= reach && v.y.abs() <= reach && v.z.abs() <= reach }
+
+priv fn tor_moved(m: math.Mat4, p: math.Vec3) -> math.Vec3 { m.mul_vec4(p.extend(1.0)).truncate() }
+
+test "tortree at a coarse grain is sound: finite, in budget, on known joints, above the ground" {
+    let c = tortree_cloud(0.02)
+    let joints = tortree_traits().joints.to_u64()
+    assert c.discs.len() > 20_000 && c.discs.len() + c.strands.len() < 400_000
+    for p in c.discs {
+        assert tor_sound(p.pos, 3.0) && p.pos.y > -0.01
+        assert p.width > 0.0 && p.width < 0.2
+        assert (p.normal.length_sq() - 1.0).abs() < 0.02
+        assert p.bone.to_u64() < joints && p.fx <= 3
+        // A particle that leans on the next joint must have one.
+        assert p.blend >= 0.0 && p.blend <= 1.0 && (p.blend == 0.0 || p.bone.to_u64() + 1 < joints)
+        assert p.sun >= 0.0 && p.sun <= 1.0 && p.sky >= 0.0 && p.sky <= 1.0
+    }
+    for p in c.strands {
+        assert tor_sound(p.pos, 3.0) && tor_sound(p.tip, 1.0) && p.width > 0.0
+        assert p.bone.to_u64() < joints
+    }
+}
+
+test "the same grain grows the same tortree" {
+    let a = tortree_cloud(0.03)
+    let b = tortree_cloud(0.03)
+    assert a.discs.len() == b.discs.len() && a.strands.len() == b.strands.len()
+    assert a.discs[a.discs.len() / 2].pos == b.discs[b.discs.len() / 2].pos
+}
+
+test "standing still at the start, the body is where it was sculpted" {
+    let r = tortree_pose(Motion {})
+    let rigid: [u64; 6] = [0, 3, 6, 9, 12, 15]
+    for j in rigid {
+        let p = tor_moved(r.joints[j], v3(0.3, 0.5, 0.2))
+        assert p.sub(v3(0.3, 0.5, 0.2)).length() < 0.02
+    }
+}
+
+test "a planted foot does not slide" {
+    // The front left foot is planted for the first 0.6 of a cycle.
+    let cycle: f32 = 0.80 * TOR_SCALE
+    let foot = tor_foot(0).scale(TOR_SCALE)
+    let a = tor_moved(tortree_pose(Motion { stride: 0.10 * cycle, speed: 0.9 }).joints[5], foot)
+    let b = tor_moved(tortree_pose(Motion { stride: 0.45 * cycle, speed: 0.9 }).joints[5], foot)
+    // The body moved 0.35 of a cycle forward, so in its own space the foot went that far back.
+    assert (a.z - b.z - 0.35 * cycle).abs() < 0.002
+    assert a.y.abs() < 0.002 && b.y.abs() < 0.002
+    // Mid-swing it is off the ground.
+    let up = tor_moved(tortree_pose(Motion { stride: 0.80 * cycle, speed: 0.9 }).joints[5], foot)
+    assert up.y > 0.04
+}
+
+/// How far the upper left lid has carried the middle of the eye's front, compared with the head alone.
+priv fn tor_lid_travel(m: Motion) -> f32 {
+    let front = tor_eye(1.0).add(tor_eye_axis(1.0).scale(TOR_EYE_R)).scale(TOR_SCALE)
+    let r = tortree_pose(m)
+    tor_moved(r.joints[18], front).sub(tor_moved(r.joints[2], front)).length()
+}
+
+test "eyelids close in a blink and when struck, and stay open otherwise" {
+    assert tor_lid_travel(Motion { t: 2.0 }) < 0.012
+    assert tor_lid_travel(Motion { t: 0.13 }) > 0.04
+    assert tor_lid_travel(Motion { t: 2.0, hurt: 1.0 }) > 0.04
+}
+
+test "the seam light comes and goes, and a charge brings it at once" {
+    assert tortree_pose(Motion { t: 0.0 }).effects[1] < 0.05
+    assert tortree_pose(Motion { t: 2.2 }).effects[1] > 0.7
+    assert tortree_pose(Motion { t: 7.5 }).effects[1] < 0.05
+    assert tortree_pose(Motion { t: 7.5, charge: 1.0 }).effects[1] > 0.95
+    for i in 0..200 {
+        let r = tortree_pose(Motion { t: i.to_f32() * 0.37, stride: i.to_f32() * 0.11, speed: 0.9, turn: 0.4, attack: std.f32.rem_euclid(i.to_f32() * 0.05, 1.2), hurt: 0.5 })
+        for k in 0..4 { assert r.effects[k] >= 0.0 && r.effects[k] <= 1.0 }
+        for m in r.joints { assert m.is_finite() }
+    }
+}
