@@ -316,10 +316,14 @@
       if (!cam.free) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         use(bars);
+        // A dark backing first, so the player's bars read against a bright sky.
+        gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
+        bar(.42, .90, .52, .030, 1, [1.25, 1.25, 1.25], 21, 700, 0, aspect);
+        bar(.54, .835, .40, .021, 1, [1.25, 1.25, 1.25], 22, 500, 0, aspect);
+        gl.blendFunc(gl.ONE, gl.ONE);
         const hp = U[96], hurt = U[100];
-        bar(-.94, -.80, .52, .030, hp, hp < .3 ? [1, .12 + .1 * Math.sin(time * 9), .1] : [1, .30 + hurt, .32], 1, 520, time, aspect);
-        bar(-.94, -.87, .40, .020, U[97], [.25, .85, 1], 2, 340, time, aspect);
-        bar(-.94, -.93, .40, .010, U[98], [.75, .5, 1], 3, 200, time, aspect);
+        bar(.42, .90, .52, .026, hp, hp < .3 ? [1, .12 + .1 * Math.sin(time * 9), .1] : [1, .30 + hurt, .32], 1, 520, time, aspect);
+        bar(.54, .835, .40, .017, U[97], [.25, .85, 1], 2, 340, time, aspect);
         const S = shown(), m = U;
         for (let i = 1; i < MAXE; i++) {
           const at = i * SHOWN; if (S[at] !== 1 || !S[at + 14] || S[at + 9] > 45) continue;
@@ -364,7 +368,8 @@
     addEventListener('keyup', e => keys.delete(e.code));
     addEventListener('blur', () => { keys.clear(); mouseHeld = 0; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
-    let dragged = 0;
+    let dragged = 0, showStats = location.hash === '#stats';
+    addEventListener('keydown', e => { if (e.code === 'F3' || e.code === 'Backquote') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
       if (e.button === 2) { taps |= 2; return; }
@@ -461,8 +466,9 @@
       for (let i = 0; i < n; i++) {
         const k = S[base + i * 4], ex = S[base + i * 4 + 1], ey = S[base + i * 4 + 2], ez = S[base + i * 4 + 3];
         const d = Math.hypot(ex - px, ez - pz), gain = 1 / (1 + d * .12), pan = d > .5 ? ((ex - px) * rx + (ez - pz) * rz) / d * Math.min(1, d / 6) : 0;
-        spark(k, ex, ey, ez);
-        sound.play(k, gain * (k === 1 ? .35 : 1), .92 + Math.random() * .16, pan);
+        // A change of creature (12) borrows the level-up sparks and the dodge's rush of air for now.
+        spark(k === 12 ? 6 : k, ex, ey, ez);
+        sound.play(k === 12 ? 7 : k, gain * (k === 1 ? .35 : 1), .92 + Math.random() * .16, pan);
       }
     };
 
@@ -470,13 +476,15 @@
     window.wilds = {
       sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
+      swap: k => x.wilds_swap(stateAt, NS, k),
       step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 & ~8 : buttons, 1 / 60); },
       settle: async (w, h) => { for (let i = 0; i < 8000; i++) { plan(w, h); if (!queue.length && idle.length === workers.length && i > 3) return i; await new Promise(r => setTimeout(r, 4)); } return -1; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too.';
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. F3 shows speed.';
+    setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
@@ -505,7 +513,7 @@
       flashWas = U[51];
       frames++; since += gap;
       if (since > 500) { shownFps = Math.round(frames * 1000 / since); frames = 0; since = 0; stats.fps = shownFps;
-        $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
+        if (showStats) $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
       if (frame === 3) { note.style.opacity = 0; window.wilds.ready = true; }
     };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });

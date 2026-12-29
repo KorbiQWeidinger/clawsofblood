@@ -75,6 +75,7 @@ as at 100%: silhouette and main colours must survive. Legendaries may use 600,00
 - Inputs are in `Motion`: time, distance travelled (`stride`: drive gait cycles from it so feet do not slide),
   speed, turn rate, climb rate, medium (ground, air, water), seconds into an attack or dodge, a hurt pulse, charge,
   `still` (seconds since it last moved) and `going` (seconds since it last stood still), for coiling up or sitting down.
+  `rest` is the smooth version of the two: the game eases it to 1 over about 1.5 s of standing still and back to 0 over about 0.4 s of moving, so a pose driven by it never jumps.
   Blinking, breathing and idle fidgets come from `Motion.t`.
 
 ## Effects that come and go
