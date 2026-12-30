@@ -208,20 +208,26 @@
       return true;
     };
 
+    // Most of a frame's cost is corners, so far grass is thinned (and widened to cover) and drawn as plain triangles.
     const world = (p, strand) => {
       use(p); gl.uniform4fv(p.u('uSpot[0]'), uni().subarray(64, 96));
-      const uo = p.u('uOrigin'), uw = p.u('uWorld'), ut = p.u('uThin');
-      const keep = Math.max(.25, Math.min(1, Q.grass));
-      gl.uniform1f(ut, strand ? Math.pow(1 / keep, .6) : 1);
+      const uo = p.u('uOrigin'), uw = p.u('uWorld'), ut = p.u('uThin'), us = p.u('uStep');
+      const base = Math.max(.2, Math.min(1, Q.grass));
+      if (!strand) gl.uniform1f(ut, 1);
       for (const t of drawn) {
         const n = strand ? t.ns : t.nd; if (!n) continue;
         const s = TILE * 2 ** t.l, ox = t.tx * s, oz = t.tz * s;
         gl.uniform3f(uo, ox - cam.x, -cam.y, oz - cam.z);
         gl.uniform2f(uw, ((ox % 16384) + 16384) % 16384, ((oz % 16384) + 16384) % 16384);
-        const count = strand ? Math.floor(n * keep) : n;
+        let count = n, corners = 4;
+        if (strand) {
+          const full = t.l ? s * .9 : 12, keep = base * Math.max(.4, Math.min(1, full / Math.max(t.d, 1)));
+          count = Math.floor(n * keep); corners = t.l || t.d > 9 ? 3 : 6;
+          gl.uniform1f(ut, Math.pow(1 / keep, .6)); gl.uniform1f(us, corners === 3 ? 1 : .5);
+        }
         gl.bindVertexArray(strand ? t.vb : t.va);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, count);
-        stats.parts += count;
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, count);
+        stats.parts += count; stats.corners += count * corners;
       }
     };
 
@@ -267,10 +273,10 @@
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
         gl.uniform4f(p.u('uTint'), 3, 3, 3, S[at + 3] * .55);
         gl.uniform4f(p.u('uFx'), S[at + 4], S[at + 5], S[at + 6], S[at + 7]);
-        gl.uniform1f(p.u('uThin'), Math.min(6, Math.pow(1 / keep, strand ? .6 : .5)));
+        gl.uniform1f(p.u('uThin'), Math.min(6, Math.pow(1 / keep, strand ? .6 : .5))); if (strand) gl.uniform1f(p.u('uStep'), .5);
         gl.bindVertexArray(strand ? k.vb : k.va);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, n);
-        stats.parts += n;
+        stats.parts += n; stats.corners += n * (strand ? 6 : 4);
       }
     };
 
@@ -297,7 +303,7 @@
         const e = new Float64Array(x.memory.buffer, eyeAt, 3); cam.x = e[0]; cam.y = e[1]; cam.z = e[2];
       }
       frustum(uni());
-      drawn.length = 0; stats.parts = 0;
+      drawn.length = 0; stats.parts = 0; stats.corners = 0;
       const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs);
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) pick(ROOT, rx + i, rz + j);
       drawn.sort((a, b) => a.d - b.d);
@@ -507,7 +513,7 @@
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. P shows speed.';
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 8 change into one. P shows speed.';
     setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
@@ -524,7 +530,7 @@
       // Trade resolution, then grass, for a steady frame rate.
       if (++seen > 30) {
         slow = gap > 24 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
-        if (slow > 20) { if (Q.scale > .75) Q.scale *= .9; else if (Q.grass > .4) Q.grass *= .85; else if (Q.split > .8) Q.split *= .93; else if (Q.scale > .5) Q.scale *= .9; slow = 0; seen = 10; }
+        if (slow > 20) { if (Q.grass > .55) Q.grass *= .85; else if (Q.split > .85) Q.split *= .93; else if (Q.grass > .3) Q.grass *= .85; else if (Q.scale > .6) Q.scale *= .9; slow = 0; seen = 10; }
         if (quick > 600) { if (Q.split < 1.15) Q.split = Math.min(1.15, Q.split * 1.07); else if (Q.grass < 1) Q.grass = Math.min(1, Q.grass * 1.1); else if (Q.scale < 1) Q.scale = Math.min(1, Q.scale * 1.08); quick = 0; }
       }
       const r = Math.min(2, devicePixelRatio || 1) * Q.scale;
@@ -537,7 +543,7 @@
       flashWas = U[51];
       frames++; since += gap;
       if (since > 500) { shownFps = Math.round(frames * 1000 / since); frames = 0; since = 0; stats.fps = shownFps;
-        if (showStats) $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
+        if (showStats) $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles  ${(stats.corners / 1e6).toFixed(1)}M corners\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
       if (frame === 3) { note.style.opacity = 0; window.wilds.ready = true; }
     };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
