@@ -1,0 +1,129 @@
+/// The moves one by one, for the page that shows them: each is flown again and again by a fixed player in calm air. The
+/// page asks for a move by its number, lets time pass, and reads how his body is placed and what his joints do.
+namespace hoozap_moves
+
+/// What `see` writes: his left, crown and chest in the world and how far a stroke lifts him, three and one number each;
+/// then the joints; then his speed, how fast he rises and how he is flown: beating his wings, tucked in, stalled.
+const SEEN: u64 = 48
+
+@derive(Copy)
+priv struct Show { which: u32 = 0, time: f32 = 0.0, bird: Bird = Bird {}, pose: Pose = Pose {} }
+
+/// Which way the player steers in move `which`, `t` seconds into it, and how fast the air rises. Its number is its place in
+/// the list in moves.ts.
+priv fn part(which: u32, t: f32) -> (Wish, f32) {
+    let calm: f32 = 0.0
+    match which {
+        // Flap: a few beats, then a rest.
+        1 => (Wish { flap: if t % 4.0 < 2.4 { 1.0 } else { 0.0 } }, calm),
+        // Climb.
+        2 => (Wish { climb: 0.8, flap: 1.0 }, calm),
+        // Turn: to one side, level, to the other side.
+        3 => {
+            let k = t % 8.0
+            (Wish { turn: if k < 3.0 { 1.0 } else if k < 4.0 { 0.0 } else if k < 7.0 { -1.0 } else { 0.0 } }, calm)
+        }
+        // Dive, and turn the speed into height again.
+        4 => {
+            let k = t % 7.0
+            (if k < 2.2 { Wish { dive: 1.0 } } else if k < 4.4 { Wish { climb: 0.9 } } else { Wish {} }, calm)
+        }
+        // Too slow: he pulls up without beating his wings until they no longer carry him.
+        5 => (Wish { climb: if t % 7.0 < 4.0 { 1.0 } else { 0.0 } }, calm),
+        // Rising air.
+        6 => (Wish { turn: 0.45 }, 3.6),
+        // Glide.
+        _ => (Wish {}, calm),
+    }
+}
+
+priv fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let d = std.f32.min(left, 1.0 / 60.0)
+        let (wish, rise) = part(s.which, s.time)
+        // There is no world here: he always flies in the middle of an endless sky, and never tires.
+        s.bird.x = 0.0
+        s.bird.y = 0.0
+        s.bird.z = 0.0
+        s.bird.stamina = 1.0
+        s.bird.step(wish, Around { air: math.Vec3.new(0.0, rise, 0.0), ground: -500.0, ahead: [-500.0; 6] }, d)
+        s.pose.follow(s.bird, wish, d)
+        s.time += d
+        left -= d
+    }
+}
+
+/// Starts to show move `which`. Returns a handle, 0 when there is no room.
+@export("hoozap_moves_start")
+pub fn start(which: u32) -> u64 {
+    let s = Show { which }
+    // The first second is on the way, so that he does not begin with a jerk.
+    for _ in 0..60 {
+        s.go(1.0 / 60.0)
+        s.time = 0.0
+    }
+    match std.hot.try_box_new(s) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+
+@export("hoozap_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("hoozap_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how he looks right now, see `SEEN`. Which way he flies is left out: he always flies away along -z.
+@export("hoozap_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some((b, p)) = std.hot.try_with_box<Show, (Bird, Pose)>(id) { s => (s.bird, s.pose) } else { return 0 }
+    let axes = [p.left, p.crown, p.chest]
+    for i in 0..3 {
+        let v = turned(axes[i], math.Vec3.new(0.0, 1.0, 0.0), b.yaw)
+        out[i * 4] = v.x
+        out[i * 4 + 1] = v.y
+        out[i * 4 + 2] = v.z
+        out[i * 4 + 3] = 0.0
+    }
+    out[3] = p.heave / SIZE
+    for i in 0..JOINTS { out[12 + i] = p.joints[i] }
+    out[44] = b.speed
+    out[45] = b.way().y * b.speed + b.air.y
+    out[46] = if b.beating { 1.0 } else { 0.0 }
+    out[47] = if b.stalled { 1.0 } else { 0.0 }
+    1
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("hoozap_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let id = start(0)
+    end(start(1))
+    go(id, 0.0) + see(id, mut nums)
+}
+
+priv fn shown(which: u32, seconds: f32) -> Show {
+    let s = Show { which }
+    for _ in 0..(seconds * 60.0).to_u64() { s.go(1.0 / 60.0) }
+    s
+}
+
+test "every move shows what its name says" {
+    assert !shown(0, 3.0).bird.beating
+    assert shown(1, 1.0).bird.beating
+    assert shown(2, 3.0).bird.climb > 0.2
+    assert shown(3, 2.0).bird.bank > 0.3 && shown(3, 6.0).bird.bank < -0.3
+    assert shown(4, 2.0).bird.tuck > 0.8 && shown(4, 2.0).bird.speed > 14.0
+    assert shown(5, 4.0).bird.stalled
+}
