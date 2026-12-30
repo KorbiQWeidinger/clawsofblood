@@ -1,0 +1,295 @@
+/// Serpyre, the fire snake: a desert serpent with a blazing sun frill and a flame on its hooked tail.
+///
+/// It is designed in "snake units" (the thickest part of the body is 0.8 across) and scaled to metres
+/// when a particle is laid. The rest pose is a straight snake along Z; [[serpyre_pose]] coils it.
+namespace wilds
+
+/// Metres per snake unit.
+pub const SP_K: f32 = 0.16
+/// Body length from the back of the skull to the tail tip, in units.
+pub const SP_L: f32 = 18.0
+/// Height of the spine in the rest pose, in units.
+pub const SP_YC: f32 = 0.33
+/// Rest-pose Z of the first joint, in units: the creature's origin lies this far behind the skull.
+pub const SP_Z0: f32 = 2.2
+/// How far a resting belly is squashed toward the ground.
+pub const SP_SQUASH: f32 = 0.82
+
+/// Spine joints from the head to the tail tip; joint 31 turns the eyelids.
+pub const SP_SPINE: u64 = 31
+pub const SP_LIDS: u8 = 31
+/// The joint the tail flame rides on.
+pub const SP_FLAME: u64 = 28
+
+/// Effects: glowing cracks between the scales, the frill's blaze, the tail flame.
+pub const SP_FX_CRACKS: u8 = 1
+pub const SP_FX_FRILL: u8 = 2
+pub const SP_FX_FLAME: u8 = 3
+
+/// Distance of each spine joint from the head joint, in units. Joints crowd where the body bends hardest:
+/// the neck and the tail's hook.
+pub const SP_D: [f32; 31] = [
+    0.0, 0.4857, 0.9714, 1.4571, 1.9429, 2.4286, 2.9143, 3.4,
+    4.1846, 4.9692, 5.7538, 6.5385, 7.3231, 8.1077, 8.8923, 9.6769, 10.4615, 11.2462, 12.0308, 12.8154, 13.6,
+    14.22, 14.78, 15.28, 15.74, 16.16, 16.56, 16.94, 17.30, 17.66, 18.0,
+]
+
+/// Where the tail leaves the ground.
+pub const SP_TAIL: f32 = 14.3
+
+const SP_RADIUS: [f32; 11] = [0.30, 0.335, 0.38, 0.40, 0.40, 0.40, 0.385, 0.34, 0.26, 0.16, 0.05]
+
+/// Samples an evenly spaced table at `t` in `[0, 1]`, smoothly.
+pub fn sp_table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}
+
+/// Body radius `d` units behind the head joint.
+pub fn sp_radius(d: f32) -> f32 { std.f32.max(0.03, sp_table(SP_RADIUS, d / SP_L)) }
+
+/// How far the tail has pitched up `d` units behind the head: it rises, arches over and hooks down.
+pub fn sp_tail_pitch(d: f32) -> f32 {
+    let a = std.f32.max(0.0, d - SP_TAIL)
+    0.6 * a + 0.181 * a * a
+}
+
+/// The spine segment that holds distance `d`, and how far along it.
+pub fn sp_bind(d: f32) -> (u8, f32) {
+    if d <= 0.0 { return (0, 0.0) }
+    for i in 0..(SP_SPINE - 1) {
+        if d < SP_D[i + 1] { return (i.to_u8(), (d - SP_D[i]) / (SP_D[i + 1] - SP_D[i])) }
+    }
+    ((SP_SPINE - 2).to_u8(), 1.0)
+}
+
+/// A point of the rest pose: `d` behind the head joint, `phi` around the body from the top, `h` above the skin.
+pub fn sp_surf(d: f32, phi: f32, h: f32) -> math.Vec3 {
+    let r = sp_radius(d) + h
+    let (sn, cs) = std.f32.sin_cos(phi)
+    v3(r * sn, SP_YC + r * cs * (if cs < 0.0 { SP_SQUASH } else { 1.0 }), SP_Z0 - d)
+}
+
+/// Lays a disc given in units, bound to the spine by where it lies along the body.
+pub fn sp_disc(mut c: Cloud, p: math.Vec3, n: math.Vec3, w: f32, color: math.Vec3, kind: u8, glow: f32, fx: u8) {
+    let (bone, blend) = sp_bind(SP_Z0 - p.z)
+    c.disc(Particle { pos: p.scale(SP_K), width: w * SP_K, color, normal: unit3(n), kind, bone, blend, glow, fx })
+}
+
+/// Lays a disc given in units that follows one joint rigidly.
+pub fn sp_rigid(mut c: Cloud, p: math.Vec3, n: math.Vec3, w: f32, color: math.Vec3, kind: u8, glow: f32, fx: u8, bone: u8) {
+    c.disc(Particle { pos: p.scale(SP_K), width: w * SP_K, color, normal: unit3(n), kind, bone, glow, fx })
+}
+
+@overflow(wrap)
+priv fn sp_hash3(x: i64, y: i64, z: i64) -> u32 { hash(x + z * 7919, y - z * 104729, 0x5e2b_9e11) }
+
+priv fn sp_rnd3(x: i64, y: i64, z: i64, k: u32) -> f32 { ((sp_hash3(x, y, z) >> (k * 8)) & 255).to_f32() / 255.0 }
+
+/// Plates: the gap between the nearest and second nearest cell centres at `p`, and a number for the plate.
+pub fn sp_plates(p: math.Vec3, size: f32) -> (f32, f32) {
+    let q = p.scale(1.0 / size)
+    let bx = std.f32.floor(q.x).to_i64()
+    let by = std.f32.floor(q.y).to_i64()
+    let bz = std.f32.floor(q.z).to_i64()
+    let near: f32 = 9.0
+    let next: f32 = 9.0
+    let id: f32 = 0.0
+    for i in 0..27 {
+        let cx = bx + (i % 3).to_i64() - 1
+        let cy = by + ((i / 3) % 3).to_i64() - 1
+        let cz = bz + (i / 9).to_i64() - 1
+        let f = v3(cx.to_f32() + sp_rnd3(cx, cy, cz, 0), cy.to_f32() + sp_rnd3(cx, cy, cz, 1), cz.to_f32() + sp_rnd3(cx, cy, cz, 2))
+        let dist = std.f32.sqrt(f.sub(q).length_sq())
+        if dist < near {
+            next = near
+            near = dist
+            id = sp_rnd3(cx, cy, cz, 3)
+        } else if dist < next {
+            next = dist
+        }
+    }
+    ((next - near) * size, id)
+}
+
+const SP_BRONZE: math.Vec3 = math.Vec3 { x: 0.155, y: 0.058, z: 0.026 }
+const SP_UMBER: math.Vec3 = math.Vec3 { x: 0.060, y: 0.022, z: 0.012 }
+const SP_COPPER: math.Vec3 = math.Vec3 { x: 0.46, y: 0.19, z: 0.07 }
+const SP_BELLY: math.Vec3 = math.Vec3 { x: 0.43, y: 0.19, z: 0.075 }
+pub const SP_MOLTEN: math.Vec3 = math.Vec3 { x: 1.0, y: 0.30, z: 0.035 }
+
+/// The dark, faintly glowing hide under the scales, so that no gap ever shows through.
+priv fn sp_hide(mut c: Cloud) {
+    let n: u64 = 9000
+    for i in 0..n {
+        let d = mix(0.1, SP_L - 0.05, (i.to_f32() + 0.5) / n.to_f32())
+        let phi = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+        let r = sp_radius(d)
+        if c.unit() > r / 0.40 + 0.25 { continue }
+        let p = sp_surf(d, phi, -0.02 * r)
+        if sp_in_skull(p) { continue }
+        let out = sp_surf(d, phi, 0.2).sub(p)
+        sp_disc(mut c, p, out, 0.035 + 0.09 * r, v3(0.10, 0.018, 0.006), SKIN, 0.05, 0)
+    }
+}
+
+/// One keeled, pointed scale rooted at `(d0, phi0)`, `wide` across and `long` from root to tip, overlapping the rows behind.
+///
+/// A scale is one broad disc, so it reads as a single plate, with smaller discs laid on it: two rows that
+/// lean apart to make the keel's two faces, and a point at the free end.
+priv fn sp_scale(mut c: Cloud, d0: f32, phi0: f32, wide: f32, long: f32, tone: f32, dark: f32) {
+    let r = sp_radius(std.f32.max(d0, 0.0))
+    let mid = sp_scale_at(d0, phi0, wide, long, r, 0.52, 0.0)
+    if sp_in_skull(mid) { return }
+    let along = unit3(sp_scale_at(d0, phi0, wide, long, r, 0.9, 0.0).sub(sp_scale_at(d0, phi0, wide, long, r, 0.15, 0.0)))
+    let across = unit3(sp_scale_at(d0, phi0, wide, long, r, 0.5, 0.5).sub(sp_scale_at(d0, phi0, wide, long, r, 0.5, -0.5)))
+    let up = unit3(across.cross(along))
+    let up = if up.dot(mid.sub(v3(0.0, SP_YC, mid.z))) < 0.0 { up.neg() } else { up }
+    let base = SP_BRONZE.lerp(SP_UMBER, dark).scale(tone)
+    sp_disc(mut c, mid.sub(up.scale(0.012)), up, wide * 0.60, base.scale(0.62), SKIN, 0.0, 0)
+    for j in 0..3 {
+        let a = 0.36 + 0.19 * j.to_f32()
+        for k in 0..2 {
+            let side: f32 = if k == 0 { -1.0 } else { 1.0 }
+            let p = sp_scale_at(d0, phi0, wide, long, r, a, side * mix(0.46, 0.30, j.to_f32() * 0.5))
+            // The two faces of the keel lean away from each other.
+            let n = unit3(up.add(across.scale(side * 0.60)).add(along.scale(0.10)))
+            let color = base.lerp(SP_COPPER.scale(tone), 0.10 + 0.14 * j.to_f32())
+            sp_disc(mut c, p, n, wide * mix(0.33, 0.25, j.to_f32() * 0.5), color, SKIN, 0.0, 0)
+        }
+    }
+    // The worn ridge of the keel, and the point.
+    for j in 0..4 {
+        let a = 0.40 + 0.16 * j.to_f32()
+        let p = sp_scale_at(d0, phi0, wide, long, r, a, 0.0).add(up.scale(0.006))
+        sp_disc(mut c, p, unit3(up.add(along.scale(0.15))), wide * 0.075, base.lerp(SP_COPPER.scale(tone), 0.40), if j == 1 { EYE } else { SKIN }, 0.0, 0)
+    }
+    let tip = sp_scale_at(d0, phi0, wide, long, r, 0.97, 0.0)
+    sp_disc(mut c, tip, unit3(up.add(along.scale(0.25))), wide * 0.19, base.lerp(SP_COPPER.scale(tone), 0.30), SKIN, 0.0, 0)
+    // Heat shows under the free edges, from the flanks of the scale round to its point.
+    for k in 0..14 {
+        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let a = 0.40 + 0.64 * ((k / 2).to_f32() + 0.5) / 7.0
+        let p = sp_scale_at(d0, phi0, wide, long, r, a, side * 1.06)
+        let out = unit3(p.sub(v3(0.0, SP_YC, p.z)))
+        let q = p.sub(out.scale(0.018 * r / 0.4))
+        sp_disc(mut c, q, out.add(across.scale(side * 0.5)).add(along.scale(0.5)), wide * 0.125, SP_MOLTEN, LAMP, c.range(0.50, 0.80), SP_FX_CRACKS)
+    }
+}
+
+/// A point of a scale: `a` from root (0) to tip (1), `b` across from -1 to 1.
+priv fn sp_scale_at(d0: f32, phi0: f32, wide: f32, long: f32, r: f32, a: f32, b: f32) -> math.Vec3 {
+    let aa = sat(a)
+    let shape = (0.70 + 0.30 * step01(0.0, 0.3, aa)) * std.f32.sqrt(std.f32.max(0.0, 1.0 - aa * aa * aa))
+    let half = 0.58 * wide * (if a > 1.0 { 0.25 } else { shape })
+    let keel = 0.075 * r * (1.0 - b.abs()) * step01(0.0, 0.5, aa)
+    let h = r * (0.02 + 0.22 * std.f32.pow(std.f32.max(a, 0.0), 1.5)) + keel - 0.03 * r * b * b
+    sp_surf(d0 + a * long, phi0 + b * half / r, h)
+}
+
+/// The back and flanks: rows of overlapping scales, each row set half a scale off the last.
+priv fn sp_scales(mut c: Cloud) {
+    let d: f32 = -0.25
+    let row: u64 = 0
+    let arc: f32 = 2.18
+    while d < SP_L - 0.12 {
+        let r = sp_radius(std.f32.max(d, 0.0))
+        let n = std.num.clamp(std.f32.round(8.0 * std.f32.sqrt(r / 0.40)).to_u64(), 4, 8)
+        let wide = 2.0 * arc * r / n.to_f32()
+        let step = std.f32.max(0.055, 0.62 * wide)
+        // Dark saddles cross the back every so often.
+        let saddle = step01(0.25, 0.85, std.f32.cos(d * 3.4) * 0.5 + 0.5 + c.range(-0.15, 0.15))
+        for k in 0..n {
+            let u = (k.to_f32() + (if row % 2 == 0 { 0.5 } else { 0.0 })) / n.to_f32()
+            if row % 2 == 1 && k == 0 { continue }
+            let phi = (u * 2.0 - 1.0) * arc
+            let top = step01(1.25, 0.5, phi.abs())
+            sp_scale(mut c, d, phi, wide * 1.12, step * 2.55, c.range(0.80, 1.18), sat(saddle * top * 0.85 + 0.10))
+        }
+        d += step
+        row += 1
+    }
+}
+
+/// The belly: broad plates from throat to tail, with heat in the seams.
+priv fn sp_scutes(mut c: Cloud) {
+    let d: f32 = 0.05
+    while d < SP_L - 0.4 {
+        let r = sp_radius(d)
+        let long = std.f32.max(0.12, 0.66 * r)
+        let tone = c.range(0.88, 1.10)
+        for i in 0..6 {
+            let a = (i.to_f32() + 0.5) / 6.0
+            for k in 0..16 {
+                let b = (k.to_f32() + 0.5) / 16.0 * 2.0 - 1.0
+                let phi = std.f32.PI + b * 1.04
+                let h = r * (0.012 + 0.085 * a)
+                let p = sp_surf(d + a * long * 1.25, phi, h)
+                if sp_in_skull(p) { continue }
+                let out = unit3(sp_surf(d + a * long * 1.25, phi, h + 0.3).sub(p)).add(v3(0.0, 0.0, 0.10))
+                let color = SP_BELLY.scale(tone * mix(0.50, 1.15, a) * mix(1.0, 0.66, b * b))
+                sp_disc(mut c, p, out, 0.085 * r + 0.008, color, if i == 4 && k % 3 == 0 { EYE } else { SKIN }, 0.0, 0)
+            }
+        }
+        for k in 0..14 {
+            let b = (k.to_f32() + 0.5) / 14.0 * 2.0 - 1.0
+            let phi = std.f32.PI + b * 1.0
+            let p = sp_surf(d + long * 1.30, phi, 0.025 * r)
+            if sp_in_skull(p) { continue }
+            let out = unit3(sp_surf(d, phi, 0.3).sub(sp_surf(d, phi, 0.0))).add(v3(0.0, 0.0, -0.6))
+            sp_disc(mut c, p, out, 0.060 * r + 0.006, SP_MOLTEN, LAMP, c.range(0.45, 0.70), SP_FX_CRACKS)
+        }
+        d += long
+    }
+}
+
+/// A curved, tapering horn made of discs. `base`, `dir` and `bend` are in rest-pose units.
+pub fn sp_horn(mut c: Cloud, base: math.Vec3, dir: math.Vec3, bend: math.Vec3, length: f32, radius: f32, count: u64, root: math.Vec3, point: math.Vec3, glow: f32, bone: u8) {
+    let axis = unit3(dir)
+    let side = side_of(axis)
+    let over = axis.cross(side)
+    for i in 0..count {
+        let t = std.f32.pow((i.to_f32() + 0.5) / count.to_f32(), 0.72)
+        let a = i.to_f32() * 2.39996
+        let (sn, cs) = std.f32.sin_cos(a)
+        let rr = radius * std.f32.pow(1.0 - t, 0.75) + 0.004
+        let lean = unit3(axis.add(bend.scale(2.0 * t)))
+        let out = side.scale(cs).add(over.scale(sn))
+        let out = unit3(out.sub(lean.scale(out.dot(lean))))
+        let p = base.add(axis.scale(t * length)).add(bend.scale(t * t * length)).add(out.scale(rr))
+        let color = root.lerp(point, step01(0.15, 0.95, t)).scale(c.range(0.9, 1.1))
+        sp_rigid(mut c, p, out.add(lean.scale(0.35)), std.f32.max(0.018, rr * 0.62), color, ROCK, glow * t, 0, bone)
+    }
+}
+
+/// The tail's end: a pale, hooked horn with an ember-hot point.
+priv fn sp_hook(mut c: Cloud) {
+    let base = v3(0.0, SP_YC, SP_Z0 - SP_L + 0.12)
+    sp_horn(mut c, base, v3(0.0, 0.0, -1.0), v3(0.0, -0.55, 0.0), 0.60, 0.075, 260, v3(0.30, 0.13, 0.05), v3(0.95, 0.42, 0.10), 0.30, (SP_SPINE - 1).to_u8())
+}
+
+/// What Serpyre is.
+pub fn serpyre_traits() -> Traits {
+    Traits { name: "Serpyre", moves: SLITHERS, length: SP_L * SP_K + 0.25, height: 0.56, joints: 32, pace: 2.2, dash: 5.5 }
+}
+
+/// Grows every particle of Serpyre in its rest pose.
+pub fn serpyre_grow() -> Cloud {
+    let c = Cloud.new(0x5e2b_f12e)
+    sp_hide(mut c)
+    sp_scales(mut c)
+    sp_scutes(mut c)
+    sp_hook(mut c)
+    sp_head(mut c)
+    sp_frill(mut c)
+    sp_flame(mut c)
+    sp_bake(mut c)
+    c
+}
