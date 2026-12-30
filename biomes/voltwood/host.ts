@@ -19,7 +19,7 @@
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
   const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const floats = (at: number, n: number) => new Float32Array(x.memory.buffer, at, n);
-  const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, VEINS = 2, FALLS = 4;
+  const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, CLUSTER = 17, VEINS = 2, FALLS = 4;
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
 
   // The forest is carved off the main thread, so moving never waits for it.
@@ -29,15 +29,15 @@
       const d = e.data;
       if (d.module) {
         x = (await WebAssembly.instantiate(d.module, {})).exports; if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-        const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(64); props = a(22400);
+        const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(1100); props = a(22400);
         postMessage({ ready: 1 }); return;
       }
       if (d.grove) { const m = x.voltwood_props(props, 2800, d.i, d.j, d.size), uprights = x.memory.buffer.slice(props, props + m * 56); postMessage({ grove: d.grove, uprights }, [uprights]); return; }
-      const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 14, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
+      const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 275, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
       const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 14)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
       if (!ok) { postMessage({ key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, failed: 1 }); return; }
       const count = n[1] + n[2] + n[12] + n[13], idx = b.slice(index, index + count * 4);
-      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
+      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32), glass: d.level < 2 ? new Float32Array(b.slice(counts + 60, counts + 60 + new Uint32Array(b, counts, 15)[14] * 16)) : undefined };
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
   const workers: Worker[] = [], idle: Worker[] = [], errands: Forest.Form[] = [];
@@ -248,7 +248,9 @@
       if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d } as Form; tiles.set(k, t); errands.push(t); wanted++; }
       t.seen = frame; t.d = d; t.rank = -t.l * 1e4 + d; return t;
     };
-    arrive = m => { have++; if (m.gallery) return stage!.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod!], m); const t = tiles.get(m.key); if (t) settle(t, m); };
+    // Counts the squares with crystals that came up close by, so that whoever keeps a list knows when to ask again.
+    let sprung = 0;
+    arrive = m => { have++; if (m.gallery) return stage!.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod!], m); const t = tiles.get(m.key); if (t) { settle(t, m); (t as Form).glass = m.glass; if (m.glass?.length && t.l < 2 && Math.hypot((t.tx + .5) * TILE * 2 ** t.l - cam.x, (t.tz + .5) * TILE * 2 ** t.l - cam.z) < 80) sprung++; } };
     const pump = () => {
       // Trees come before the ground: without them nothing tells where a square of forest is.
       if (groves.length) groves.sort((a, b) => a.d - b.d);
@@ -498,8 +500,14 @@
       return .22 + 1.05 * g * g;
     };
     // What stands around a place, from the same lists that are drawn.
-    const standing = (a: number, b: number, reach: number) => { const at = (v: number) => Math.floor(v / CHUNK), all: Forest.Upright[] = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
-    await flyer?.open({ gl, near: standing, Q, small, push });
+    const standing = (a: number, b: number, reach: number) => { const at = (v: number) => Math.floor(v / CHUNK), all: Forest.Upright[] = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list);
+      // Crystals grow with the ground, so the squares that are there know them.
+      for (const t of tiles.values()) if (t.glass?.length && t.state === 2 && (t.l === 0 || !t.split)) {
+        const s = TILE * 2 ** t.l, x0 = t.tx * s, z0 = t.tz * s; if (x0 > a + reach || x0 + s < a - reach || z0 > b + reach || z0 + s < b - reach) continue;
+        for (let q = 0; q < t.glass.length; q += 4) all.push({ x: x0 + t.glass[q], y: t.glass[q + 1], z: z0 + t.glass[q + 2], shape: CLUSTER, turn: 0, c: 1, s: 0, size: t.glass[q + 3], beat: 0 });
+      }
+      return all; };
+    await flyer?.open({ gl, near: standing, sprung: () => sprung, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
     const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + groves.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && !groves.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },

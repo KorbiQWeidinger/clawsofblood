@@ -60,7 +60,7 @@ A new rule gets its test first. When Korbi finds something wrong, ask which rule
 - **Air:** the wind at a place, the same one that moves the leaves.
 - **A push:** wing beats and later blows push the air at a place, and leaves answer (`voltwood.push` on the page).
 
-A biome never knows which creature is in it. `play/land.blood` puts the two together, see `docs/creatures.md`. It also repeats two things from the biome: how thick each trunk is at a height, and the wind. Change them there as well when you change them here.
+A biome never knows which creature is in it. `play/land.blood` puts the two together, see `docs/creatures.md`. It also repeats two things from the biome: how thick each trunk and crystal is at a height, and the wind. Change them there as well when you change them here.
 
 ## Shapes
 
