@@ -42,9 +42,60 @@ pub fn niches() -> [Niche; 6] {
         // Vines hold on to the edge close to a tree or to water.
         niche(VINES, BY_EDGE, 0.0, 1.1, 0.50, 0.7, 1.2, 3.4),
         // Ferns in the shade around a trunk, mushrooms on its roots and beside dead wood.
-        niche(FERNS, BY_TREE, -1.5, 4.0, 0.22, 0.6, 0.45, 1.1),
-        niche(CAPS, BY_TREE, -1.0, 3.0, 0.10, 0.5, 0.30, 0.65),
+        niche(FERNS, BY_TREE, -1.5, 5.0, 0.30, 0.8, 0.45, 1.1),
+        niche(CAPS, BY_TREE, -1.0, 4.0, 0.16, 0.8, 0.30, 0.65),
     ]
+}
+
+/// One line of the second table: plants that also spread on open ground, away from any tree, but only as a colony.
+@derive(Copy)
+pub struct Kind {
+    pub plant: u32
+    /// What grows between them, the same plant where a colony is pure.
+    pub guest: u32
+    /// How many of all colonies are of this kind.
+    pub share: f32
+    /// How far a colony spreads from its heart, from the smallest to the largest.
+    pub small: f32
+    pub large: f32
+    /// How far its plants stand from each other.
+    pub apart: f32
+}
+
+/// Colonies stand on a grid this wide, with their hearts at least [[HEARTS]] apart, whatever their kind.
+pub const COLONY: f64 = 8.5
+pub const HEARTS: f64 = 5.5
+
+pub fn kinds() -> [Kind; 4] {
+    [
+        Kind { plant: FERNS, guest: FERNS, share: 0.36, small: 1.4, large: 3.0, apart: 1.05 },
+        Kind { plant: FERNS, guest: CAPS, share: 0.26, small: 1.6, large: 3.0, apart: 1.05 },
+        Kind { plant: CAPS, guest: CAPS, share: 0.24, small: 0.9, large: 1.9, apart: 0.80 },
+        Kind { plant: CAPS, guest: FERNS, share: 0.14, small: 1.2, large: 2.2, apart: 0.90 },
+    ]
+}
+
+/// A colony: its heart, how far it reaches, and its line in [[kinds]].
+@derive(Copy)
+pub struct Colony {
+    pub x: f64
+    pub z: f64
+    pub r: f32
+    pub kind: u64
+}
+
+/// The colony of a field of the grid. Wide stretches are lush, others are clearings with hardly any.
+pub fn colony(i: i64, j: i64) -> Option<Colony> {
+    let s = WORLD + 660
+    let lush = noise2(i.to_f64() / 3.3, j.to_f64() / 3.3, s + 7)
+    if rnd(i, j, s) > 0.72 + 0.7 * lush { return .None }
+    let slack = 1.0 - HEARTS / COLONY
+    let pick = rnd(i, j, s + 3)
+    let table = kinds()
+    let kind: u64 = 0
+    for q in 0..table.len() { if pick >= 0.0 { kind = q; pick -= table[q].share } }
+    let roll = rnd(i, j, s + 4)
+    .Some(Colony { x: (i.to_f64() + 0.5 + slack * (rnd(i, j, s + 1).to_f64() - 0.5)) * COLONY, z: (j.to_f64() + 0.5 + slack * (rnd(i, j, s + 2).to_f64() - 0.5)) * COLONY, r: mix(table[kind].small, table[kind].large, roll), kind })
 }
 
 /// How far a place is from everything a plant may want to be close to, in metres.
@@ -107,6 +158,8 @@ pub struct Sprout {
     pub z: f32
     pub size: f32
     pub seed: u32
+    /// The colony it belongs to, 0 for none: mushrooms of one colony are all of one kind.
+    pub home: u32
 }
 
 /// Everything that grows in a tile, each for a reason in [[niches]].
@@ -137,11 +190,56 @@ pub fn Tile.sprouts(t: Tile) -> Vec<Sprout> {
                     let crowd = noise2(wx / 4.5 + c.to_f64() * 3.1, wz / 4.5, s + 5) * 0.5 + 0.5
                     if rnd(i + c, j - c, s + 9 + k.to_u32()) >= line.likes(spot, crowd) { continue }
                     let roll = rnd(i + c, j - c, s + 17)
-                    out.push(Sprout { plant: line.plant, layer: k, x, z, size: mix(line.small, line.large, roll * roll), seed: hash(i, j, s + 4 + k.to_u32() + line.plant * 5) | 1 })
+                    out.push(Sprout { plant: line.plant, layer: k, x, z, size: mix(line.small, line.large, roll * roll), seed: hash(i, j, s + 4 + k.to_u32() + line.plant * 5) | 1, home: 0 })
                     break
                 }
             }
         }
     }
+    t.settle(mut out)
     out
 }
+
+/// The colonies on open ground: the oldest and largest plants at the heart, the young ones around them.
+priv fn Tile.settle(t: Tile, mut out: Vec<Sprout>) {
+    let table = kinds()
+    let sizes = niches()
+    let s = WORLD + 680
+    let i0 = std.f64.floor((t.ox - 4.0) / COLONY).to_i64()
+    let j0 = std.f64.floor((t.oz - 4.0) / COLONY).to_i64()
+    let i1 = std.f64.floor((t.ox + t.size.to_f64() + 4.0) / COLONY).to_i64()
+    let j1 = std.f64.floor((t.oz + t.size.to_f64() + 4.0) / COLONY).to_i64()
+    let others = out.len()
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let c = match colony(i, j) { .Some(c) => c, .None => continue }
+            let kind = table[c.kind]
+            let many = std.f32.max(3.0, 2.2 * (c.r / kind.apart) * (c.r / kind.apart)).to_u64()
+            let turn = rnd(i, j, s) * std.f32.TAU
+            for q in 0..many {
+                let id = i * 64 + q.to_i64()
+                let far = std.f32.sqrt((q.to_f32() + 0.3) / many.to_f32())
+                let to = around(turn + q.to_f32() * 2.39996).scale(far * c.r)
+                let x = (c.x - t.ox).to_f32() + to.x + 0.5 * kind.apart * (rnd(id, j, s + 1) - 0.5)
+                let z = (c.z - t.oz).to_f32() + to.z + 0.5 * kind.apart * (rnd(id, j, s + 2) - 0.5)
+                if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size { continue }
+                let plant = if rnd(id, j, s + 3) < 0.30 { kind.guest } else { kind.plant }
+                let size: f32 = 0.0
+                for n in sizes { if n.plant == plant { size = mix(n.small, n.large, sat(1.15 - far) * mix(0.45, 1.0, rnd(id, j, s + 4))) } }
+                for k in 0..LAYERS {
+                    if !t.sheets[k].some { continue }
+                    let f = read(t, t.sheets[k].f, x, z)
+                    if f < 0.9 { continue }
+                    let spot = t.spot(k, x, z, f)
+                    if !welcome(spot) { continue }
+                    let taken = false
+                    for o in 0..others { if out[o].layer == k && (out[o].x - x) * (out[o].x - x) + (out[o].z - z) * (out[o].z - z) < 0.5 { taken = true } }
+                    if !taken { out.push(Sprout { plant, layer: k, x, z, size, seed: hash(id, j, s + 5 + k.to_u32()) | 1, home: hash(i, j, s + 90) | 1 }) }
+                }
+            }
+        }
+    }
+}
+
+/// Whether a colony can spread to a place: dry, clear of walls and not on top of a trunk's roots.
+pub fn welcome(s: Spot) -> bool { s.by[BY_WATER.to_u64()] >= 0.35 && s.by[BY_WALL.to_u64()] >= 1.0 && s.by[BY_TREE.to_u64()] >= -1.0 }

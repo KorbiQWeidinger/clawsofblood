@@ -20,8 +20,8 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
-- **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
-- **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Touch controls are invisible.
+- **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
+- **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
