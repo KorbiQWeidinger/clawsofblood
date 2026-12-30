@@ -2,6 +2,11 @@
 
 How a biome is made, using Voltwood as the example. The steps to follow are in the skill `build-biome`.
 
+A second biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` with its own package, pages and assets. It is not in the game yet. Its rules are in `land_tests.blood`:
+- The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
+- Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
+- Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
+
 ## Folders
 
     biomes/voltwood/          one Blood package and the page of the endless forest
