@@ -1,0 +1,209 @@
+/// Wild Hoozaps stay in the air and out of rock, rare ones are as rare as they should be, and they can be caught.
+namespace play
+
+priv fn Flock.see_trees(mut f: Flock) {
+    for i in 0..f.all.len() {
+        let b = f.all[i].bird
+        if (b.x - f.all[i].looked[0]).abs() < 14.0 && (b.z - f.all[i].looked[1]).abs() < 14.0 { continue }
+        let w = Wood {}
+        for p in voltwood.props_in(b.x - REACH, b.z - REACH, b.x + REACH, b.z + REACH) { w.plant(p) }
+        f.all[i].wood = w
+        f.all[i].looked = [b.x, b.z]
+    }
+}
+
+/// A flock around the start, with every nest near it.
+priv fn begun(clock: f64) -> Flock {
+    let f = Flock {}
+    for p in voltwood.props_in(-260.0, -300.0, 270.0, 320.0) { if p.shape == voltwood.NEST { f.nest(p) } }
+    f.gather(0.0, 34.0, clock, true)
+    f
+}
+const FAR_OFF: hoozap_moves.Bird = hoozap_moves.Bird { x: 0.0, y: 300.0, z: 34.0 }
+
+test "eggs hatch at the same moment for everyone, and one after the other" {
+    let f = begun(5000.0)
+    assert f.nests.len() > 2
+    for n in f.nests {
+        let eggs: u32 = 0
+        let nights: u32 = 0
+        for t in 0..300u64 {
+            let clock = 1.8e9 + t.to_f64() * 10.0
+            let lying: u32 = 0
+            for k in 0..PLACES {
+                let p = n.place(k, clock)
+                assert p.age >= -BREED && p.age < ROUND - BREED && p.seed > 0
+                if p.age < 0.0 { lying += 1 }
+                if n.place(k, clock + ROUND).seed == p.seed { nights += 1 }
+            }
+            assert lying < 4
+            eggs += lying
+        }
+        // One or two eggs lie in a nest most of the time, and never the same Hoozap twice.
+        assert eggs > 300 && eggs < 540 && nights == 0
+    }
+}
+
+test "a young one hatches in the nest, takes off and joins his family" {
+    let f = begun(5000.0)
+    let n = f.nests[0].clone()
+    let wait = ROUND
+    for k in 0..PLACES { let age = n.place(k, 5000.0).age
+        if age < 0.0 { wait = std.f64.min(wait, -age) } }
+    assert wait < ROUND
+    f.all = []
+    f.gather(n.x + 20.0, n.z + 20.0, 5000.0 + wait + 0.01, false)
+    let young: Vec<u64> = []
+    for i in 0..f.all.len() { if f.all[i].age < 1.0 { young.push(i) } }
+    assert young.len() == 1
+    let i = young[0]
+    assert f.all[i].size() < 0.5 && f.all[i].family == n.family()
+    let start = f.all[i].bird
+    for k in 0..600u64 {
+        if k % 5 == 0 { f.see_trees() }
+        f.step(FAR_OFF, 1.0 / 30.0, k.to_f64() / 30.0)
+        let b = f.all[i].bird
+        assert !voltwood.within(b.x, b.y, b.z)
+        if k == 100 { assert gap(b.x, b.z, n.x, n.z) < 1.5 && f.win(b) == 0 }
+    }
+    let b = f.all[i].bird
+    assert b.y > start.y + 2.0 && gap(b.x, b.z, n.x, n.z) < 110.0
+}
+
+test "those of one nest are friends, everybody else is a stranger" {
+    let f = begun(5000.0)
+    let at_home: u32 = 0
+    for i in 0..f.all.len() {
+        if f.all[i].family != 0 { at_home += 1 }
+        for k in 0..f.all.len() { assert friends(f.all[i], f.all[k]) == (f.all[i].family != 0 && f.all[i].family == f.all[k].family) }
+    }
+    assert at_home > 3 && at_home * 4 >= f.all.len().to_u32() * 3
+}
+
+test "levels stay close to those of the players around" {
+    let same: u32 = 0
+    for seed in 1u32..1000 {
+        assert level_of(seed, 1.0) >= 1 && level_of(seed, 1.0) <= 3
+        assert level_of(seed, 20.0) >= 19 && level_of(seed, 20.0) <= 22
+        if level_of(seed, 20.0) == 20 { same += 1 }
+    }
+    assert same > 350 && same < 510
+}
+
+test "the same place at the same time is home to the same ones, and later to others" {
+    let same: u32 = 0
+    let homes: u32 = 0
+    for i in -20i64..20 {
+        for j in -20i64..20 {
+            assert lives_in(i, j, 5) == lives_in(i, j, 5)
+            if lives_in(i, j, 5) > 0 {
+                homes += 1
+                if lives_in(i, j, 5) == lives_in(i, j, 6) { same += 1 }
+            }
+        }
+    }
+    assert same == 0 && homes > 70 && homes < 160
+}
+
+test "they roam for a minute without getting into rock, falling into the mist or standing still" {
+    let f = begun(2700.0)
+    let far = FAR_OFF
+    assert f.all.len() > 4
+    let low: u32 = 0
+    for k in 0..1800u64 {
+        f.see_trees()
+        f.step(far, 1.0 / 30.0, k.to_f64() / 30.0)
+        for w in f.all {
+            assert !voltwood.within(w.bird.x, w.bird.y, w.bird.z)
+            assert w.bird.speed > 4.0 && w.bird.y < 110.0
+            if w.bird.y.to_f32() < SEA + 3.0 { low += 1 }
+        }
+    }
+    // Hardly ever just above the mist.
+    assert low * 50 < 1800 * f.all.len().to_u32()
+}
+
+test "a player who goes after one catches him before long, and gets exactly that one" {
+    let caught: u32 = 0
+    for n in 0..6u64 {
+        let f = begun(n.to_f64() * 700.0 + 9000.0)
+        let aim = f.all[0].seed
+        let start = f.all[0].bird
+        let me = hoozap_moves.Bird { x: start.x + 30.0, y: start.y + 6.0, z: start.z + 30.0, yaw: -0.8 }
+        let sky = Sky {}
+        for k in 0..1200u64 {
+            f.step(me, 1.0 / 30.0, k.to_f64() / 30.0)
+            let won = f.win(me)
+            if won > 0 {
+                assert f.won.contains(won) && f.caught == won
+                for w in f.all { assert w.seed != won }
+                caught += 1
+                break
+            }
+            // A plain pilot: turns toward the one he is after, and rests his wings in tight bends and when they are tired.
+            let to = me
+            for w in f.all { if w.seed == aim { to = w.bird } }
+            let dx = (to.x - me.x).to_f32()
+            let dz = (to.z - me.z).to_f32()
+            let turn = std.f32.clamp(around(me.yaw, std.f32.atan2(dx, -dz)) * 1.6, -1.0, 1.0)
+            let climb = std.f32.clamp((to.y - me.y).to_f32() * 0.12, -1.0, 1.0)
+            sky.near(me.x, me.z)
+            me.step(hoozap_moves.Wish { turn, climb, flap: if me.worn || turn.abs() > 0.8 { 0.0 } else { 1.0 } }, sky.around(me, k.to_f64() / 30.0), 1.0 / 30.0)
+        }
+    }
+    assert caught >= 4
+}
+
+test "whoever was caught does not come back" {
+    let f = begun(2700.0)
+    let gone = f.all[0].seed
+    f.won.push(gone)
+    f.all = []
+    for i in 0..f.nests.len() { f.nests[i].flown = [-1.0; 5] }
+    f.gather(0.0, 34.0, 2700.0, true)
+    assert f.all.len() > 2
+    for w in f.all { assert w.seed != gone }
+}
+
+test "the collection keeps its order, takes nobody twice and lets one wear only what was won" {
+    let k = kept_from([], 0)
+    assert k.add(Won { species: HOOZAP, seed: 24, time: 1000.0 }) && k.add(Won { species: HOOZAP, seed: 7, time: 900.0 })
+    assert !k.add(Won { species: HOOZAP, seed: 24, time: 2000.0 })
+    assert k.all.len() == 2 && k.all[1].seed == 7 && k.all[1].time == 1000.0
+    assert !k.wear(5) && k.worn == 0 && k.wear(7) && k.worn == 7
+    let again = kept_from(k.numbers(), 0)
+    assert again.all.len() == 2 && again.worn == 7 && again.all[0].seed == 24
+    assert again.wear(0) && again.worn == 0
+}
+
+test "a damaged note never stops the game" {
+    assert kept_from([9.0, 1.0, 2.0], 0).all.len() == 0
+    let k = kept_from([1.0, 77.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 0)
+    assert k.all.len() == 1 && k.all[0].seed == 12 && k.worn == 0
+}
+
+test "while the menu is open he flies by himself, stays up and near, and wins nobody" {
+    let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
+    let flock = wild_open([])
+    let at: [f64; 5] = [0.0; 5]
+    for i in 0..3600u64 {
+        let k = std.f32.min(1.0, i.to_f32() / 33.0)
+        front(id, k, 0.0, 0.4, 1.9, 0.8)
+        alone(id, flock, k)
+        fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, i.to_f64() / 60.0, 1.6)
+        // One right beside him.
+        if i % 200 == 100 { where_(id, mut at); wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0) }
+        assert wild_step(flock, id, 1.0 / 60.0, i.to_f64() / 60.0, 1000.0) == 0
+        where_(id, mut at)
+        assert at[1].to_f32() > height(at[0], at[2], SEA) + 1.0
+        assert gap(at[0], at[2], 0.0, 34.0) < 160.0
+    }
+    // Then the player has him back, and touching one counts again.
+    alone(id, flock, 0.0)
+    wild_clear(flock)
+    wild_step(flock, id, 0.0, 60.0, 1000.0)
+    wild_clear(flock)
+    wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0)
+    assert wild_step(flock, id, 1.0 / 60.0, 60.0, 1000.0) == 5
+    end(id)
+}

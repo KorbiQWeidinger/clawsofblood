@@ -1,0 +1,119 @@
+/// The egg a Hoozap comes from: a shell in sixteen pieces, each cracked along its edge and thrown off when he hatches.
+/// The pieces at the bottom stay lying where they are. How far it has come is one number, the seconds since hatching, and
+/// below zero those until then, so the egg looks the same to everyone who sees it at that time.
+namespace hoozap
+
+/// `f32` numbers to one corner: the place, the direction the shell faces, and the middle of the piece it belongs to.
+pub const EGG_WORDS: u64 = 9
+const EGG_ROWS: u64 = 20
+const EGG_COLS: u64 = 28
+/// How many corners it has, three to a triangle.
+pub const EGG_CORNERS: u64 = EGG_COLS * (EGG_ROWS - 1) * 6
+
+const PIECES: u64 = 16
+/// The middle of piece `i`, on a ball. The shader's `piece` does the same.
+priv fn piece(i: u64) -> math.Vec3 {
+    let k = i.to_f32()
+    let y = 1.0 - (2.0 * k + 1.0) / PIECES.to_f32()
+    let (s, c) = std.f32.sin_cos(k * 2.39996 + 0.5 * std.f32.sin(k * 5.1))
+    let r = std.f32.sqrt(1.0 - y * y)
+    v3(c * r, y, s * r)
+}
+
+/// The shell in direction `d` from its middle: 1 high to the top, blunt below, three quarters as wide as high.
+priv fn shell_at(d: math.Vec3) -> math.Vec3 {
+    let slim = 0.76 * (1.0 - 0.17 * d.y)
+    v3(d.x * slim, d.y, d.z * slim)
+}
+
+priv fn shell_way(row: u64, col: u64) -> math.Vec3 {
+    let (su, cu) = std.f32.sin_cos(row.to_f32() / EGG_ROWS.to_f32() * std.f32.PI)
+    let (sa, ca) = std.f32.sin_cos((col % EGG_COLS).to_f32() / EGG_COLS.to_f32() * std.f32.TAU)
+    v3(ca * su, cu, sa * su)
+}
+
+/// Writes the egg's corners and returns how many, or 0 when `out` is too small.
+@export("hoozap_egg")
+pub fn egg(mut out: [f32]) -> u32 {
+    if out.len() < EGG_CORNERS * EGG_WORDS { return 0 }
+    let n: u64 = 0
+    for r in 0..EGG_ROWS {
+        for k in 0..EGG_COLS {
+            let q = [shell_way(r, k), shell_way(r, k + 1), shell_way(r + 1, k + 1), shell_way(r + 1, k)]
+            for t in 0u64..2 {
+                // At the poles one of the two has no size.
+                if r == 0 && t == 0 || r + 1 == EGG_ROWS && t == 1 { continue }
+                let tri = if t == 0 { [q[0], q[1], q[2]] } else { [q[0], q[2], q[3]] }
+                let mid = tri[0].add(tri[1]).add(tri[2])
+                let best = piece(0)
+                for i in 1..PIECES { if piece(i).dot(mid) > best.dot(mid) { best = piece(i) } }
+                for d in tri {
+                    let p = shell_at(d)
+                    let f = unit3(v3(d.x / 0.76, d.y, d.z / 0.76))
+                    let all = [p, f, best]
+                    for i in 0u64..3 {
+                        out[n * EGG_WORDS + i * 3] = all[i].x
+                        out[n * EGG_WORDS + i * 3 + 1] = all[i].y
+                        out[n * EGG_WORDS + i * 3 + 2] = all[i].z
+                    }
+                    n += 1
+                }
+            }
+        }
+    }
+    n.to_u32()
+}
+
+const EGG_V: str = """
+#version 300 es
+precision highp float;
+layout(location=0) in vec3 aAt; layout(location=1) in vec3 aOut; layout(location=2) in vec3 aPiece;
+uniform mat4 lens;
+// Its middle from the camera and half its height; how it is turned, and the seconds since hatching.
+uniform vec4 at; uniform vec2 egg;
+out vec3 vD; out vec3 vN; out vec3 vP; out float vGone;
+void main(){
+  float age=egg.y, s=sin(egg.x), c=cos(egg.x); vec3 p=aAt, n=aOut; vD=aAt; vGone=0.;
+  // It stirs now and then in the last twenty seconds, and harder toward the end.
+  float near=smoothstep(-20.,-1.,age)*step(age,0.), rock=near*near*.20*sin(age*19.)*smoothstep(.1,.7,sin(age*1.9+egg.x));
+  if(age>0.){
+    // The pieces are thrown off, fall and lie. Those below stay as a cup.
+    float low=smoothstep(-.10,-.45,aPiece.y), k=fract(sin(dot(aPiece,vec3(12.9,78.2,37.7)))*4375.5), t=min(age,1.1+.4*k), a=(1.-low)*t*(5.+6.*k);
+    vec3 x=normalize(cross(aPiece,vec3(.3,1.,.2))), m=aPiece*.8, q=p-m; q=q*cos(a)+cross(x,q)*sin(a)+x*dot(x,q)*(1.-cos(a)); n=n*cos(a)+cross(x,n)*sin(a)+x*dot(x,n)*(1.-cos(a));
+    p=m+q+(1.-low)*(vec3(aPiece.x,0.,aPiece.z)*2.2*t+vec3(0.,(2.4+2.*k)*t-4.2*t*t,0.)); p.y=max(p.y,-.86); vGone=smoothstep(14.,18.,age); p=mix(p,m*vec3(1.,.0,1.)-vec3(0.,1.1,0.),vGone);
+  }
+  p.xy=vec2(p.x*cos(rock)-(p.y+1.)*sin(rock),p.x*sin(rock)+(p.y+1.)*cos(rock)-1.);
+  p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s); vN=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  vP=at.xyz+p*at.w; gl_Position=lens*vec4(vP,1.);
+}
+"""
+
+const EGG_F: str = """
+#version 300 es
+precision highp float;
+in vec3 vD; in vec3 vN; in vec3 vP; in float vGone; out vec4 o;
+// The colour of the lightning of the one inside, and the time.
+uniform vec3 tint; uniform float clock; uniform vec2 egg;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 piece(float k){ float y=1.-(2.*k+1.)/16., a=k*2.39996+.5*sin(k*5.1), r=sqrt(1.-y*y); return vec3(cos(a)*r,y,sin(a)*r); }
+void main(){
+  vec3 d=normalize(vD), n=normalize(vN), e=normalize(-vP); bool in_=dot(n,e)<0.; if(in_) n=-n; float age=egg.y;
+  // Painted like him: dusk blue, lighter from above, warm from the nest below, with a bright edge.
+  float up=n.y*.5+.5, rim=pow(1.-max(dot(n,e),0.),3.);
+  vec3 c=mix(vec3(.10,.09,.21),vec3(.30,.34,.62),smoothstep(.15,.95,up))+vec3(.42,.20,.06)*smoothstep(.55,.0,up)*.55;
+  // Broad brush strokes round it, and dark freckles.
+  float a=atan(d.z,d.x); c*=.90+.16*step(.5,fract(d.y*3.5+.10*sin(a*5.)+.05*sin(a*11.)));
+  float spots=0.; for(int i=0;i<9;i++){ float k=float(i); vec3 q=normalize(vec3(hash(vec2(k,3.)),hash(vec2(k,7.)),hash(vec2(k,9.)))*2.-1.); spots=max(spots,smoothstep(.03,.0,length(d-q)-.07-.10*hash(vec2(k,1.)))); } c=mix(c,vec3(.07,.07,.17),spots*.75);
+  // Three bolts run down it. They beat slowly, and faster when he is about to come.
+  float bolt=0.; for(int i=0;i<3;i++){ float k=float(i), w=a-k*2.0944-.30*(abs(fract(d.y*1.7+k*.37)*2.-1.)*2.-1.)-.10*(abs(fract(d.y*5.3+k*.61)*2.-1.)*2.-1.); w=abs(w-6.28319*floor(w/6.28319+.5))*sqrt(max(0.,1.-d.y*d.y)); bolt=max(bolt,smoothstep(.055,.025,w)*smoothstep(.93,.70,abs(d.y))+.35*exp(-w*13.)); }
+  float soon=smoothstep(-22.,0.,age), beat=.55+.45*sin(clock*2.2+egg.x*3.+soon*soon*9.*sin(clock*.9)); vec3 glow=tint*bolt*(.40+.30*beat+.8*soon*beat);
+  // The seams between the pieces open from the top.
+  float one=9., two=9.; for(int i=0;i<16;i++){ float q=distance(d,piece(float(i))); if(q<one){ two=one; one=q; } else two=min(two,q); }
+  float open=smoothstep(-9.,-.5,age), seam=smoothstep(.030+.035*open,.012,two-one)*smoothstep(1.-2.2*open,1.15-2.2*open,d.y+.25*hash(floor(d.xz*9.)))*step(.001,open); glow+=mix(tint,vec3(1.),.45)*seam*1.5;
+  c=c+rim*vec3(.30,.55,.80)*.8;
+  if(in_){ c=mix(vec3(.55,.50,.62),tint,.25)*(.35+.65*up); glow*=.0; }
+  if(age>0.) glow*=exp(-age*.8);
+  // The forest wants measured light with its bright values squeezed, see `squeeze` in biomes/voltwood/shaders.blood.
+  c=c*c*.62+glow*.55; o=vec4(c/(1.+max(c.r,max(c.g,c.b))),1.);
+}
+"""
