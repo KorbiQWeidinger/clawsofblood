@@ -62,17 +62,21 @@ fn Node.tagged(mut n: Node, from: u64, b: [u8]) {
     n.tags.push(t)
 }
 
-/// Metres to the closest player in the world, -1 when there is none.
-pub fn Node.closest(n: Node) -> f64 {
-    let best: f64 = -1.0
-    if !n.me.here { return best }
+/// The closest player in the world: his id, where he is, and how many metres that is.
+pub fn Node.closest(n: Node) -> Option<(u64, Place, f64)> {
+    if !n.me.here { return .None }
+    let best: Option<(u64, Place, f64)> = .None
+    let least = 1.0e18
     for q in n.known {
         if !q.card.here { continue }
         let at = q.card.at
         // Whom I see fly I know better than from his cards.
         for s in n.seen { if s.pose.id == q.card.id { at = s.pose.at } }
         let far = at.far(n.me.at)
-        if best < 0.0 || far < best { best = far }
+        if far < least {
+            least = far
+            best = .Some((q.card.id, at, far))
+        }
     }
     best
 }

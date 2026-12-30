@@ -206,6 +206,19 @@ interface Window {
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b);
     ring.style.transform = place(b.numbers, b.at[3]);
   };
+  // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
+  // ahead, at the bottom behind. Once his name stands in the picture, or his circle, it is not needed.
+  const edge = document.createElement('div'); edge.className = 'toward'; edge.setAttribute('aria-hidden', 'true'); edge.innerHTML = '<i></i>'.repeat(4); document.body.append(edge);
+  const lights = [...edge.children] as HTMLElement[], FAR = -9999;
+  const point = () => {
+    const to = Menu.closest && !Menu.isOpen && Title.over ? Together.nearest : null, on = !!to && !labels.has(to.id) && !(ring.classList.contains('on') && rivals.some(r => r.id === to.id && r.who === foe.seed)); edge.classList.toggle('on', on); if (!on) return;
+    const turn = Math.atan2(to.x - cam.x - seen[0], cam.z + seen[2] - to.z) - cam.yaw, sin = Math.sin(turn), cos = Math.cos(turn), wide = innerWidth, high = innerHeight, far = Math.min(wide / 2 / Math.abs(sin), high / 2 / Math.abs(cos));
+    const px = wide / 2 + sin * far, py = high / 2 - cos * far, side = Math.abs(sin) * high > Math.abs(cos) * wide;
+    // One light for each side: top, bottom, left, right. Near a corner it goes on round it, as if the edge were one line.
+    const lies = (own: boolean, along: number, off: boolean, back: number, end: boolean, long: number) => own ? along : off ? FAR : end ? long + back : -back;
+    const across = [py, high - py].map((back, k) => lies(!side && (k ? cos < 0 : cos > 0), px, !side, back, sin > 0, wide)), down = [px, wide - px].map((back, k) => lies(side && (k ? sin > 0 : sin < 0), py, side, back, cos < 0, high));
+    across.forEach((v, k) => { lights[k].style.transform = `translateX(${v.toFixed(1)}px)`; }); down.forEach((v, k) => { lights[2 + k].style.transform = `translateY(${v.toFixed(1)}px)`; });
+  };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); Rings.steady = [['Attack', s.values[5]], ['Speed', s.values[4]]]; };
   const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); };
@@ -228,7 +241,7 @@ interface Window {
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     if (caught && (caught.since += dt) > 1.4) caught = null;
     if (w && WILD) hunt(dt, now);
-    see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); } controls.afoot = v[140] > 1.5;
+    see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); point(); } controls.afoot = v[140] > 1.5;
     // The number of the attack counts up with each one.
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3 && v[120] === 1) window.Sound?.play('hoozap.jump'); }
     // Each wing beat is a gust for whatever hangs around him.
