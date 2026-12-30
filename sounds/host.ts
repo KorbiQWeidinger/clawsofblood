@@ -6,33 +6,9 @@
   const metres = (v: number) => v < 1000 ? `${Math.round(v)} m` : `${(v / 1000).toFixed(1)} km`;
   const strength: Dial = { name: 'Strength', from: 0, to: 1, start: .7, curve: 1, unit: percent };
   // `first` is the number of the group's first sound in root.blood.
-  // To choose from: three options for one certain thing, exactly as it would sound there. Each option names its own sound,
-  // and a gain that makes all three equally loud.
+  // Something that gets its sound next comes first, with three options as they would sound there: `as` fixes strength and
+  // distance, and each option names its own sound and a gain that makes all three equally loud.
   const groups: Group[] = [
-    {
-      title: 'Choose: lightning in the sky', first: 0, as: { strength: .7, metres: 500 },
-      options: [
-        ['A. Real storm', 'Thunder from a grown bolt, rolling away.', 0, .85],
-        ['B. Far roll', 'No crack, only deep waves of thunder from different sides.', 9, 1.13],
-        ['C. Sky tear', 'The sky rips open from one side to the other, then the blow.', 10, .78],
-      ],
-    },
-    {
-      title: 'Choose: Hoozap charges', first: 1, as: { strength: .7, metres: 5 },
-      options: [
-        ['A. Electric arc', 'A sudden zap with crackle and glow.', 1, .45],
-        ['B. Rising purr', 'A purr in his chest that climbs, with sparks that come faster.', 11, .82],
-        ['C. Gathering light', 'A breath drawn in while notes of glass run upwards.', 12, .9],
-      ],
-    },
-    {
-      title: 'Choose: Hoozap appears', first: 7, as: { strength: .7, metres: 4 },
-      options: [
-        ['A. Hoo-zap', 'He says his name and bursts into sparks.', 7, .93],
-        ['B. Lightning landing', 'A small bolt, three wing beats, then a soft hello.', 13, 1.03],
-        ['C. Out of sparks', 'Sparks whirl around you, a soft burst, two bright little hoots.', 14, .9],
-      ],
-    },
     {
       title: 'Lightning', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
       options: [
@@ -57,6 +33,18 @@
         ['C. Storm spirit', 'One long, deep call with thunder in the chest and an echo.'],
       ],
     },
+    {
+      title: 'Hoozap charges', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
+    },
+    {
+      title: 'Waterfall', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
+      options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
+    },
+    {
+      title: 'Wind in the leaves', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
+      options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
+    },
   ];
 
   const note = document.getElementById('note')!;
@@ -75,7 +63,7 @@
     const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
     // Taken from the one place that decides it, so it is always true.
-    const used = [...Object.values(Sound.events), ...Object.values(Sound.scenes)].filter(e => !group.as && e.id === id && e.when);
+    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].filter(e => !group.title.startsWith('Next') && e.id === id && e.when);
     const list = (later: boolean) => used.filter(e => !!e.later === later).map(e => e.when).join('; ');
     uses.textContent = [list(false) && `Used for: ${list(false)}.`, list(true) && `Planned for: ${list(true)}.`].filter(Boolean).join(' ');
     let voice: Voice | null = null, shape: number[] = [], ask = 0, kept: Promise<AudioBuffer> | null = null;

@@ -53,8 +53,8 @@ never `/favicon.png`.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
-  a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three options each;
-  `picks.blood` holds options for one certain thing each, until one is chosen. `root.blood` is the
+  a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.

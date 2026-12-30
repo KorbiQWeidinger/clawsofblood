@@ -1,0 +1,32 @@
+/// The wind in the leaves, a loop. The forest lets its level follow the gusts that move the leaves.
+namespace sounds
+
+/// How hard the wind blows at `u`, from 0 to 1 through the loop. `depth` 0 gives an even wind: a game that knows its own
+/// gusts takes that and lets the level follow them.
+priv fn gust(u: f32, side: f32, depth: f32) -> f32 {
+    let a = 0.5 + 0.5 * std.f32.sin((u * 2.0 + side * 0.05) * TAU)
+    let b = 0.5 + 0.5 * std.f32.sin((u * 3.0 + 0.37 + side * 0.08) * TAU)
+    let c = 0.5 + 0.5 * std.f32.sin((u * 7.0 + 0.11) * TAU)
+    let g = a * (0.55 + 0.45 * b) * (0.85 + 0.15 * c)
+    mix(0.6, 0.12 + 0.95 * g, depth)
+}
+
+/// The whole wood breathes: a deep, wide rush through the crowns, with only a veil of leaves on top. `depth` is that of its own gusts.
+pub fn leaves(depth: f32, rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        let low = Filter.new()
+        let high = Filter.new()
+        for round in 0..2 {
+            let dice = Dice.new(780 + side.to_u32())
+            for i in 0..d.n {
+                let g = gust(i.to_f32() / d.n.to_f32(), side.to_f32() * 2.0, depth)
+                let white = dice.white()
+                let x = low.around(white, 210.0 + 480.0 * g, 0.75, rate) * 1.5 * g + high.around(white, 2300.0 + 900.0 * g, 1.2, rate) * 0.16 * g * g
+                if round == 1 { d.add(i, x, side.to_f32() * 1.8 - 0.9, 0.35) }
+            }
+        }
+    }
+    d.hall(2.8, 1.6, 2400.0)
+    d
+}

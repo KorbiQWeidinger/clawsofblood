@@ -1,0 +1,47 @@
+/// A thin, tall waterfall, close by. It is a loop: a page makes it quieter and duller with distance while it plays.
+namespace sounds
+
+/// How long the loops of water and wind are, in seconds.
+pub const ROUND: f32 = 12.0
+
+/// A drop or a bubble: a short tone whose pitch climbs as it closes.
+priv fn drop(mut d: Desk, at: f32, hz: f32, long: f32, gain: f32, pan: f32, hall: f32) {
+    let first = d.count(at)
+    let phase: f32 = 0.0
+    for i in 0..d.count(long) {
+        let u = i.to_f32() / (long * d.rate)
+        phase += hz * (1.0 + 0.35 * u * u) / d.rate
+        if phase >= 1.0 { phase -= 1.0 }
+        d.add(first + i, std.f32.sin(phase * TAU) * ramp(0.0, 0.06, u) * std.f32.exp(-u * 4.5) * ramp(1.0, 0.8, u) * gain, pan, hall)
+    }
+}
+
+/// A thin fall: a bright, fine rush high up, and single drops that land in the pool.
+pub fn waterfall(strength: f32, rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        let top = Filter.new()
+        let mid = Filter.new()
+        let slow = Filter.new()
+        let soft = Filter.new()
+        for round in 0..2 {
+            // The same noise both rounds: the first only sets the filters ringing.
+            let dice = Dice.new(700 + side.to_u32())
+            for i in 0..d.n {
+                let white = dice.white()
+                slow.feed(dice.white(), 3.0, 1.0, rate)
+                let live = std.f32.clamp(1.0 + 12.0 * slow.low, 0.4, 1.8)
+                let rush = top.around(white, 3000.0 + 500.0 * live, 1.1, rate) * 0.42 * live + mid.around(white, 1300.0, 0.8, rate) * 0.45
+                let x = soft.below(rush, 4800.0, rate)
+                if round == 1 { d.add(i, x * mix(0.5, 1.0, strength), side.to_f32() * 1.4 - 0.7, 0.12) }
+            }
+        }
+    }
+    let dice = Dice.new(711)
+    for _ in 0..330 {
+        let hz = 700.0 * std.f32.pow(5.0, dice.white() * 0.5 + 0.5)
+        drop(mut d, dice.between(0.0, ROUND), hz, dice.between(0.02, 0.07), dice.between(0.03, 0.22), dice.white() * 0.8, 0.5)
+    }
+    d.hall(1.8, 1.0, 5000.0)
+    d
+}
