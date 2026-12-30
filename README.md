@@ -1,7 +1,8 @@
 # Wildbeat
 
-A 3D action game in the browser, made of particles and written in [Blood](https://github.com/anomalyco/blood).
-`DESIGN.md` describes the game it is meant to become.
+A 3D action game in the browser, written in [Blood](https://github.com/anomalyco/blood).
+`DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
+made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for Claude.
 
 The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome, Voltwood, and flying.
 The first version, with its world, nine creatures and menus, is on the branch
