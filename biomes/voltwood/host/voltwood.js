@@ -18,6 +18,21 @@
   // The forest grows off the main thread, so moving never waits for it.
   const workerSource = `
     let x, cnt; const room = {};
+    // A large shape is sorted into rooms of a few metres, so that only its near parts are drawn finely and
+    // parts out of sight not at all. A first sixteenth stays a mix of the whole, for seeing it from afar.
+    const sortRooms = (buf, from, n, wide) => {
+      const f = new Float32Array(buf, from * 32, n * 8), w = new Uint32Array(buf, from * 32, n * 8), head = n >> 4, rooms = new Map(), of = new Array(n);
+      for (let i = head; i < n; i++) {
+        const X = f[i * 8], Y = f[i * 8 + 1], Z = f[i * 8 + 2], k = Math.floor(X / wide) + ',' + Math.floor(Y / wide) + ',' + Math.floor(Z / wide);
+        let r = rooms.get(k); if (!r) rooms.set(k, r = { n: 0, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] });
+        r.n++; of[i] = r; [X, Y, Z].forEach((v, a) => { r.lo[a] = Math.min(r.lo[a], v); r.hi[a] = Math.max(r.hi[a], v); });
+      }
+      let at = head; const list = [...rooms.values()];
+      for (const r of list) { r.at = r.next = at; at += r.n; }
+      const old = w.slice();
+      for (let i = head; i < n; i++) { const to = of[i].next++ * 8, was = i * 8; for (let k = 0; k < 8; k++) w[to + k] = old[was + k]; }
+      return { head, list: list.map(r => ({ at: r.at, n: r.n, mid: r.lo.map((v, a) => (v + r.hi[a]) / 2), half: Math.hypot(...r.lo.map((v, a) => r.hi[a] - v)) / 2 })) };
+    };
     const grab = n => { if (!room[n]) room[n] = x.blood_alloc(n * 32, 16) >>> 0; return room[n]; };
     onmessage = async e => {
       const d = e.data;
@@ -34,7 +49,8 @@
       const n = Array.from(new Uint32Array(x.memory.buffer, cnt, 5)), f = new Float32Array(x.memory.buffer, cnt, 7);
       const total = ok ? n.reduce((a, b) => a + b, 0) : 0;
       const buf = x.memory.buffer.slice(at, at + total * 32);
-      postMessage({ key: d.key, shape: d.shape, n, lo: f[5], hi: f[6], buf }, [buf]);
+      const rooms = d.rooms && total ? [0, 1].map(g => sortRooms(buf, g ? n[0] : 0, n[g], d.rooms)) : null;
+      postMessage({ key: d.key, shape: d.shape, n, lo: f[5], hi: f[6], buf, rooms }, [buf]);
     };`;
   const workers = [], idle = [], errands = [];
   let arrive = () => {};
@@ -95,9 +111,17 @@
     let bytesLive = 0;
     const settle = (t, m) => {
       t.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, t.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.buf), gl.STATIC_DRAW);
-      t.n = m.n; t.lo = m.lo; t.hi = m.hi; t.bytes = m.buf.byteLength; t.va = []; bytesLive += t.bytes;
+      t.n = m.n; t.rooms = m.rooms; t.at = [0, m.n[0]]; t.lo = m.lo; t.hi = m.hi; t.bytes = m.buf.byteLength; t.va = []; bytesLive += t.bytes;
       for (let g = 0, at = 0; g < GROUPS; at += m.n[g] * STRIDE, g++) t.va.push(m.n[g] ? layout(t.vbo, at) : null);
       t.state = 2;
+    };
+    // Points the bound layout of a shape at a later particle.
+    const from = (t, group, first) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, t.vbo); const at = (t.at[group] + first) * STRIDE;
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, at); gl.vertexAttribPointer(1, 3, gl.SHORT, true, STRIDE, at + 12);
+      gl.vertexAttribPointer(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, at + 18); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 20);
+      gl.vertexAttribPointer(4, 3, gl.BYTE, true, STRIDE, at + 24); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, at + 27);
+      gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 28);
     };
     const discard = t => { gl.deleteBuffer(t.vbo); t.va.forEach(a => a && gl.deleteVertexArray(a)); bytesLive -= t.bytes; };
     // Eight plain numbers an instance: puffs of cloud and mist, blades of lightning.
@@ -169,7 +193,7 @@
       errands.sort((a, b) => a.rank - b.rank);
       while (idle.length && errands.length) {
         const t = errands.shift();
-        if (t.shape !== undefined) { shapes[t.shape].state = 1; idle.pop().postMessage({ shape: t.shape }); continue; }
+        if (t.shape !== undefined) { shapes[t.shape].state = 1; idle.pop().postMessage({ shape: t.shape, rooms: world && (t.shape < 5 || t.shape === 9) ? (t.shape === 3 || t.shape === 4 ? 5 : 8) : 0 }); continue; }
         if (frame - t.seen > 30) { tiles.delete(t.k); wanted--; continue; }
         t.state = 1; idle.pop().postMessage({ key: t.k, tx: t.tx, tz: t.tz, level: t.l });
       }
@@ -274,8 +298,9 @@
           if (p.shape >= 5 && p.shape < 9 && d > 420) continue;
           if (!visible(a - r, b - 2, c - r, a + r, b + t, c + r)) continue;
           // Far shapes need fewer, wider particles: about one for every few pixels.
-          const near = gap * p.size * px / (fine / Q.detail) / d;
-          stands.push({ p, g, a, b, c, d, keep: Math.max(1 / 110, Math.min(1, near * near)) });
+          // Within the distance `full` every particle counts.
+          const full = gap * p.size * px * Q.detail / fine, near = full / d;
+          stands.push({ p, g, a, b, c, d, full, keep: Math.max(1 / 110, Math.min(1, near * near)) });
         }
       }
       list.sort((a, b) => a.d - b.d); stands.sort((a, b) => a.d - b.d);
@@ -306,7 +331,19 @@
         gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat);
         if (group !== VEINS) gl.uniform1f(p.u('uThin'), Math.min(10, Math.sqrt(1 / s.keep)));
         if (group === BLADES) gl.uniform1f(p.u('uStep'), s.d < 26 ? .5 : 1);
-        gl.bindVertexArray(s.g.va[group]); strip(group === BLADES && s.d < 26 ? 6 : corners, n);
+        gl.bindVertexArray(s.g.va[group]);
+        const rooms = s.keep > 1 / 16 && s.g.rooms && group < VEINS ? s.g.rooms[group] : null;
+        if (!rooms) { strip(group === BLADES && s.d < 26 ? 6 : corners, n); continue; }
+        strip(corners, rooms.head);
+        for (const r of rooms.list) {
+          const { c, s: q, size } = s.p, [X, Y, Z] = r.mid, a = (X * c + Z * q) * size + s.a, b = Y * size + s.b, e = (Z * c - X * q) * size + s.c, h = r.half * size + 1.5;
+          if (!visible(a - h, b - h, e - h, a + h, b + h, e + h)) continue;
+          const d = Math.max(.5, Math.hypot(a, b, e) - h), k = Math.min(1, (s.full / d) ** 2);
+          const m = Math.floor(r.n * (k - 1 / 16) * 16 / 15); if (m < 1) continue;
+          gl.uniform1f(p.u('uThin'), Math.sqrt(1 / k)); if (group === BLADES) gl.uniform1f(p.u('uStep'), d < 26 ? .5 : 1);
+          from(s.g, group, r.at); strip(group === BLADES && d < 26 ? 6 : corners, m);
+        }
+        from(s.g, group, 0);
       }
     };
 
@@ -334,7 +371,7 @@
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       standing(discs, DISCS, 4); ground(discs, DISCS, 4, 0);
-      standing(blades, BLADES, 4); ground(blades, BLADES, 4, 1.3 * Q.detail);
+      standing(blades, BLADES, 4); ground(blades, BLADES, 4, .9 * Q.detail);
       standing(veins, VEINS, 4); ground(veins, VEINS, 4, 0);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); use(sky); full();
@@ -443,7 +480,7 @@
       slow = ema > 18.4 ? slow + 1 : Math.max(0, slow - 1);
       if (slow < 90) return;
       trial = { was: ema, left: 80, scale: Q.scale, detail: Q.detail };
-      if (Q.detail > .62) Q.detail *= .85; else if (Q.scale > .55) Q.scale *= .85; else if (Q.detail > .45) Q.detail *= .85; else { trial = null; rest = 1e9; }
+      if (Q.scale * (devicePixelRatio || 1) > 1.6) Q.scale *= .85; else if (Q.detail > .62) Q.detail *= .85; else if (Q.scale > .55) Q.scale *= .85; else if (Q.detail > .45) Q.detail *= .85; else { trial = null; rest = 1e9; }
     };
     let last = 0, gaps = [], work = 0, renewed = 0, shown = false;
     const show = () => {
