@@ -33,7 +33,7 @@ window.Moves = (async () => {
   const LIST: { key: string; name: string; id?: number }[] = [
     { key: 'rest', name: 'Rest pose' }, { key: 'glide', name: 'Glide', id: 0 }, { key: 'flap', name: 'Flap', id: 1 }, { key: 'climb', name: 'Climb', id: 2 },
     { key: 'turn', name: 'Turn', id: 3 }, { key: 'dive', name: 'Dive', id: 4 }, { key: 'stall', name: 'Too slow', id: 5 }, { key: 'wind', name: 'Rising air', id: 6 },
-    { key: 'land', name: 'Land', id: 7 }, { key: 'stand', name: 'Stand', id: 8 }, { key: 'walk', name: 'Walk', id: 9 }, { key: 'run', name: 'Run', id: 10 }, { key: 'leap', name: 'Leap', id: 11 },
+    { key: 'land', name: 'Land', id: 7 }, { key: 'stand', name: 'Stand', id: 8 }, { key: 'walk', name: 'Walk', id: 9 }, { key: 'run', name: 'Run', id: 10 }, { key: 'leap', name: 'Leap', id: 11 }, { key: 'tired', name: 'Out of stamina', id: 12 },
     { key: 'thunder-jump', name: 'Thunder Jump', id: 20 }, { key: 'thunder-jump-moving', name: 'Jump at a moving target', id: 21 }, { key: 'thunder-jump-aside', name: 'Jump aside', id: 22 },
   ];
   const SEEN = 85, TEXT = 32768, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
