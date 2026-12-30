@@ -7,9 +7,14 @@ namespace play
 pub const HEART_X: f64 = 2.6
 pub const HEART_Z: f64 = -0.6
 
-/// One bar holds two beats at its head, 66 to the minute, as the start screen's music has it.
-pub const BAR: f64 = 3.63636
-pub const SECOND: f64 = 0.382
+/// One bar holds two double beats, 66 to the minute, as the start screen's music has them. Mirrored in look.blood and in
+/// biomes/voltwood/shaders.blood.
+pub const BAR: f32 = 3.63636
+/// Seconds: the way into the stroke after the press, how long sparks gather before he is there, and how long the camera
+/// then takes to get behind him while the night clears.
+pub const DIVE: f32 = 0.85
+pub const GATHER: f32 = 1.15
+pub const CLEAR: f32 = 2.7
 
 /// Numbers per piece of a vessel or stroke: from where, how wide, how far to, and how far from the heart along the way.
 /// A stroke's pieces have -1 minus their brightness there.
@@ -142,4 +147,99 @@ pub fn watch(id: u64, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, a
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
+}
+
+priv fn throb(s: f32) -> f32 { if s < 0.0 { 0.0 } else { hoozap_moves.smooth(0.0, 0.05, s) * (std.f32.exp(-s * 5.0) + 0.30 * std.f32.exp(-s * 1.1)) } }
+
+/// How bright the heart itself is, `s` seconds after a bar began.
+pub fn pulse(s: f32) -> f32 {
+    let s = std.f32.rem_euclid(s, BAR)
+    throb(s) + 0.7 * throb(s - 0.30) + 0.5 * throb(s - BAR / 2.0) + 0.35 * throb(s - BAR / 2.0 - 0.30)
+}
+
+/// What one moment of the title and of the spawning looks like.
+@derive(Copy)
+pub struct Moment {
+    /// Where one watches from; only for the first two stages.
+    pub x: f32 = 5.0, pub y: f32 = 6.5, pub z: f32 = 23.0, pub yaw: f32 = 0.0, pub pitch: f32 = 0.10, pub wide: f32 = 0.52
+    /// Seconds since the first bar began, how dark the forest is, how red its veins, how bright the stroke.
+    pub time: f32 = 0.0, pub night: f32 = 1.0, pub red: f32 = 1.0, pub stroke: f32 = 1.0
+    /// How brightly the name glows, how much of the picture is covered, how far the camera stands round in front of him.
+    pub glow: f32 = 0.0, pub veil: f32 = 0.0, pub swing: f32 = 0.0
+    /// Seconds since he appeared, below 0 before that.
+    pub born: f32 = -9.0
+}
+
+/// The title, `t` seconds after the forest was there. `calm` is for people who asked for less motion: no flashes, no ride.
+pub fn waiting(t: f32, aspect: f32, calm: bool) -> Moment {
+    let sway = if calm { 0.0 } else { 1.0 }
+    let x = 5.0 + 0.7 * sway * std.f32.sin(t * 0.17)
+    let y = 6.5 + 0.35 * sway * std.f32.sin(t * 0.13 + 1.0)
+    let z = 23.0 + 0.6 * sway * std.f32.cos(t * 0.11)
+    // The heart stays in the middle, between the two halves of the name. Held upright, a phone sees more sky and more ground.
+    let tall = hoozap_moves.smooth(1.1, 0.5, aspect)
+    let yaw = std.f32.atan2(HEART_X.to_f32() - x, z - HEART_Z.to_f32())
+    Moment { x, y, z, yaw, pitch: 0.10 - 0.02 * tall, wide: 0.52 + 0.30 * tall, time: t, stroke: if calm { 0.0 } else { 1.0 }, glow: std.f32.min(1.0, pulse(t)) * (if calm { 0.4 } else { 1.0 }), veil: 1.0 - hoozap_moves.smooth(0.0, 1.4, t) }
+}
+
+/// The ride into the stroke, `t` seconds after the press, which came `since` seconds into the title.
+pub fn diving(t: f32, since: f32, aspect: f32, calm: bool) -> Moment {
+    let m = waiting(since, aspect, calm)
+    let k = hoozap_moves.sat(t / DIVE)
+    let go = if calm { 0.0 } else { k * k * k * 0.88 }
+    m.x += (HEART_X.to_f32() - m.x) * go
+    m.z += (HEART_Z.to_f32() - m.z) * go
+    m.y += (3.4 - m.y) * go
+    m.time = t
+    m.glow = 1.0 - k
+    m.veil = hoozap_moves.smooth(0.45, 1.0, k)
+    m
+}
+
+/// He comes: sparks gather, a stroke falls through them, and he flies out of it, `t` seconds after his place was ready.
+pub fn arriving(t: f32, calm: bool) -> Moment {
+    let born = t - GATHER
+    let clear = hoozap_moves.smooth(0.15, CLEAR * 0.85, born)
+    Moment { time: std.f32.max(born, -1.0), night: 1.0 - clear, red: 1.0 - clear, stroke: if calm { 0.0 } else { 1.0 }, veil: 1.0 - hoozap_moves.smooth(0.0, 0.45, t), swing: if calm { 0.0 } else { 1.0 - hoozap_moves.smooth(0.1, CLEAR, born) }, born }
+}
+
+/// Numbers [[show]] writes, in the order of [[Moment]].
+pub const MOMENT: u64 = 14
+
+/// Writes moment `t` of a stage: 0 the title, 1 the ride, 2 he comes. Returns 1 once the stage is over.
+@export("play_show")
+pub fn show(mut out: [f32], stage: u32, t: f32, since: f32, aspect: f32, calm: u32) -> u32 {
+    if out.len() < MOMENT { return 0 }
+    let m = match stage {
+        0 => waiting(t, aspect, calm != 0),
+        1 => diving(t, since, aspect, calm != 0),
+        _ => arriving(t, calm != 0),
+    }
+    let all = [m.x, m.y, m.z, m.yaw, m.pitch, m.wide, m.time, m.night, m.red, m.stroke, m.glow, m.veil, m.swing, m.born]
+    for i in 0..MOMENT { out[i] = all[i] }
+    if stage == 1 && t >= DIVE || stage == 2 && t >= GATHER + CLEAR { 1 } else { 0 }
+}
+
+/// How far the camera stands round in front of him, from 1 to 0, where it follows him as always. [[fly]] applies it.
+@export("play_swing")
+pub fn swing(id: u64, much: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        f.swing = much
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Takes the camera from behind him round to his front.
+pub fn swung(mut c: hoozap_moves.Camera, b: hoozap_moves.Bird, much: f32) {
+    if much <= 0.0 { return }
+    let (s, k) = std.f32.sin_cos(much * 2.55)
+    let turn = { v: math.Vec3 => math.Vec3.new(v.x * k - v.z * s, v.y, v.x * s + v.z * k) }
+    let to = turn(math.Vec3.new((c.x - b.x).to_f32(), (c.y - b.y).to_f32(), (c.z - b.z).to_f32())).scale(1.0 + 0.55 * much)
+    c.back = turn(c.back)
+    c.right = turn(c.right)
+    c.up = turn(c.up)
+    c.x = b.x + to.x.to_f64()
+    c.y = b.y + to.y.to_f64()
+    c.z = b.z + to.z.to_f64()
 }
