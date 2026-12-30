@@ -58,8 +58,8 @@ test "a small push walks, a full one runs, and he goes where he is asked to" {
 }
 
 test "a foot on the ground stays where it is" {
-    for go in [0.3f32, 0.7, 1.0] {
-        let b = walked(stood(), Wish { go }, FIELD, 2.0)
+    for (go, swift) in [(0.3f32, 1.0f32), (0.7, 1.0), (1.0, 1.0), (0.3, 0.8), (1.0, 0.8)] {
+        let b = walked(Bird { swift, ..stood() }, Wish { go }, FIELD, 2.0)
         for _ in 0..240 {
             let c = b
             c.step(Wish { go }, FIELD, 1.0 / 60.0)
@@ -77,8 +77,8 @@ test "a foot on the ground stays where it is" {
 }
 
 test "he leaps off the ground from standing and from a run, and flies on" {
-    for go in [0.0f32, 1.0] {
-        let b = walked(stood(), Wish { go }, FIELD, 1.5)
+    for (go, swift) in [(0.0f32, 1.0f32), (1.0, 1.0), (0.0, 0.8), (1.0, 0.8)] {
+        let b = walked(Bird { swift, ..stood() }, Wish { go }, FIELD, 1.5)
         let last = b.y
         for i in 0..240 {
             b.step(Wish { flap: 1.0, climb: 0.4 }, FIELD, 1.0 / 60.0)
@@ -86,7 +86,7 @@ test "he leaps off the ground from standing and from a run, and flies on" {
             last = b.y
             if i > 2 { assert b.on == .Air && !b.stalled }
         }
-        assert b.y > 5.0 && b.speed > 6.5
+        assert b.y > 5.0 * swift.to_f64() && b.own() > 6.5
     }
 }
 

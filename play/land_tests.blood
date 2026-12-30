@@ -33,13 +33,15 @@ pub fn Trip.stuck(q: Trip) -> bool {
 }
 
 test "he never gets into rock or wood, low over the mist, in every direction, with and without help" {
-    for i in 0..12u64 {
-        for help in [true, false] {
-            let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
-            for k in 0..900u64 {
-                q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
-                assert !q.stuck()
-                assert q.b.on != .Air || q.b.speed > 3.0
+    for swift in [1.0f32, SWIFT] {
+        for i in 0..12u64 {
+            for help in [true, false] {
+                let q = Trip { b: hoozap_moves.Bird { swift, x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
+                for k in 0..900u64 {
+                    q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
+                    assert !q.stuck()
+                    assert q.b.on != .Air || q.b.speed > 3.0
+                }
             }
         }
     }
@@ -74,49 +76,53 @@ test "the wind is never still and never a storm" {
 }
 
 test "gliding down he lands on the islands, runs about without getting into anything, and takes off again" {
-    let landed: u32 = 0
-    let ran: f32 = 0.0
-    for i in 0..10u64 {
-        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 3.6, z: 16.0, yaw: i.to_f32() * 0.6283 - 3.1 }, wood: Wood {} }
-        for _ in 0..420 {
-            if q.b.on == .Ground { break }
-            q.on(hoozap_moves.Wish {}, true)
-            assert !q.stuck()
+    for swift in [1.0f32, SWIFT] {
+        let landed: u32 = 0
+        let ran: f32 = 0.0
+        for i in 0..10u64 {
+            let q = Trip { b: hoozap_moves.Bird { swift, x: 0.0, y: 3.6, z: 16.0, yaw: i.to_f32() * 0.6283 - 3.1 }, wood: Wood {} }
+            for _ in 0..420 {
+                if q.b.on == .Ground { break }
+                q.on(hoozap_moves.Wish {}, true)
+                assert !q.stuck()
+            }
+            if q.b.on != .Ground { continue }
+            landed += 1
+            for k in 0..900u64 {
+                let x = q.b.x
+                let y = q.b.y
+                let z = q.b.z
+                q.on(hoozap_moves.Wish { go: 1.0, aim: q.b.yaw + 0.9 * std.f32.sin(k.to_f32() * 0.02) }, true)
+                if q.b.on != .Ground { break }
+                assert !q.stuck()
+                // Steady over the ground: no jumps, up or down.
+                assert (q.b.y - y).abs() < 0.16
+                let feet = q.b.y.to_f32() - hoozap_moves.STAND
+                let s = q.floor.at(q.b.x, feet + 0.2, q.b.z)
+                assert !s.some || (s.high - feet).abs() < 0.35
+                ran += std.f64.sqrt((q.b.x - x) * (q.b.x - x) + (q.b.z - z) * (q.b.z - z)).to_f32()
+            }
+            for _ in 0..30 { if q.b.on == .Ground { q.on(hoozap_moves.Wish {}, true) } }
+            for _ in 0..240 { q.on(hoozap_moves.Wish { flap: 1.0, climb: 0.5 }, true) }
+            assert q.b.on == .Air
         }
-        if q.b.on != .Ground { continue }
-        landed += 1
-        for k in 0..900u64 {
-            let x = q.b.x
-            let y = q.b.y
-            let z = q.b.z
-            q.on(hoozap_moves.Wish { go: 1.0, aim: q.b.yaw + 0.9 * std.f32.sin(k.to_f32() * 0.02) }, true)
-            if q.b.on != .Ground { break }
-            assert !q.stuck()
-            // Steady over the ground: no jumps, up or down.
-            assert (q.b.y - y).abs() < 0.16
-            let feet = q.b.y.to_f32() - hoozap_moves.STAND
-            let s = q.floor.at(q.b.x, feet + 0.2, q.b.z)
-            assert !s.some || (s.high - feet).abs() < 0.35
-            ran += std.f64.sqrt((q.b.x - x) * (q.b.x - x) + (q.b.z - z) * (q.b.z - z)).to_f32()
-        }
-        for _ in 0..30 { if q.b.on == .Ground { q.on(hoozap_moves.Wish {}, true) } }
-        for _ in 0..240 { q.on(hoozap_moves.Wish { flap: 1.0, climb: 0.5 }, true) }
-        assert q.b.on == .Air
+        assert landed >= 5 && ran > 150.0
     }
-    assert landed >= 5 && ran > 150.0
 }
 
 test "gliding down steeply and fast he lands too" {
-    let landed: u32 = 0
-    for i in 0..8u64 {
-        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.785 }, wood: Wood {} }
-        for _ in 0..600 {
-            if q.b.on == .Ground { break }
-            q.on(hoozap_moves.Wish { climb: -0.6 }, true)
+    for swift in [1.0f32, SWIFT] {
+        let landed: u32 = 0
+        for i in 0..8u64 {
+            let q = Trip { b: hoozap_moves.Bird { swift, x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.785 }, wood: Wood {} }
+            for _ in 0..600 {
+                if q.b.on == .Ground { break }
+                q.on(hoozap_moves.Wish { climb: -0.6 }, true)
+            }
+            if q.b.on == .Ground { landed += 1 }
         }
-        if q.b.on == .Ground { landed += 1 }
+        assert landed >= 6
     }
-    assert landed >= 6
 }
 
 test "a Thunder Jump never ends inside rock or below the mist" {
