@@ -8,9 +8,9 @@
 type Friends = {
   /** The player said yes to being connected, now or on an earlier visit. */
   agreed: boolean; invited: boolean; words: string; total: number;
-  join(): unknown; leave(): void; enter(): void; changed(tell: () => void): void;
+  join(): unknown; leave(): void; enter(): void; head(at: { x: number; y: number; z: number }): void; contested(): boolean; changed(tell: () => void): void;
   /** Where others are, and a place next to the friend whose invite was opened. */
-  places(): Promise<{ x: number; z: number }[]>; landing(): Promise<{ x: number; y: number; z: number } | null>;
+  places(quick?: boolean): Promise<{ x: number; z: number }[]>; landing(): Promise<{ x: number; y: number; z: number } | null>;
 };
 /** What the title needs of the page that flies him. */
 type Stage = {
@@ -84,13 +84,14 @@ const Title = (() => {
   // ---- where he appears
 
   let spot: number[] | null = null;
+  /** The place he comes from after a defeat, when he told the others where he goes, whether that is next to a friend, and how often he had to choose again. */
+  let away: { x: number; z: number } | undefined, said = 0, visits = false, tries = 0, seeking = false;
   const seed = () => Math.floor(Math.random() * 1e6);
-  /** `not` is a place to stay away from as from another player. */
-  const choose = async (not?: { x: number; z: number }) => {
+  const choose = async (quick = false) => {
     const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 3500))]);
     let friend: { x: number; y: number; z: number } | null = null, places: { x: number; z: number }[] = [];
-    if (f?.agreed) { if (f.invited) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(), []); }
-    places = places.slice(0, 199); if (not) places.push(not); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
+    if (f?.agreed) { if (f.invited) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(quick), []); }
+    places = places.slice(0, 199); visits = !!friend; if (away) places.push(away); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
     if (!at) throw Error('out of memory');
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
     new Float64Array(x.memory.buffer, all, n * 2).set(places.flatMap(p => [p.x, p.z]));
@@ -99,7 +100,15 @@ const Title = (() => {
   };
 
   /** Finds the place, and waits until whoever is born there has grown. */
-  const arrive = (not?: { x: number; z: number }) => { void Promise.all([choose(not), next]).then(([s]) => s, e => { console.error(e); return HOME; }).then(s => { spot = s; }); };
+  const arrive = (from?: typeof away) => { away = from; tries = 0; seeking = false; void Promise.all([choose(), next]).then(([s]) => s, e => { console.error(e); return HOME; }).then(head); };
+  const head = (s: number[]) => { spot = s; said = t; const f = friends(); if (f?.agreed) f.head({ x: s[0], y: s[1], z: s[2] }); };
+  const place = (s: number[]) => { placed = t; frames = 0; stage.start(s[0], s[1], s[2], s[3]); };
+  /** Two who set out at the same moment do not know of each other yet when they choose. So everyone tells where he goes, waits
+   *  for a second whether somebody else is going there, and then one of the two chooses again. */
+  const free = () => {
+    const f = friends(); if (!f?.agreed || visits) return true; if (seeking || t - said < 1) return false; if (tries >= 3 || !f.contested()) return true;
+    tries++; seeking = true; choose(true).catch(e => { console.error(e); return spot!; }).then(s => { if (!seeking) return; seeking = false; head(s); place(s); }); return false;
+  };
 
   // ---- the page around it
 
@@ -142,10 +151,10 @@ const Title = (() => {
       const over = ask(t, opened);
       if (placed < 0) {
         if (again) stage.gone(dt); else { since += dt; stage.title(since, dt, calm); }
-        if (ride[1] >= 1 && spot) { placed = t; frames = 0; stage.start(spot[0], spot[1], spot[2], spot[3]); forest(false); }
+        if (ride[1] >= 1 && spot) { place(spot); forest(false); }
       } else {
         // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
-        if (opened < 0 && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE)) {
+        if (opened < 0 && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
           opened = 0; forest(true); const [a, b, c, yaw] = spot!;
           born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
         }

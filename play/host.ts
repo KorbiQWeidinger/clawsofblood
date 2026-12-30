@@ -107,7 +107,7 @@ interface Window {
     name(people);
     for (const k of coming.keys()) if (!now.has(k)) coming.delete(k);
   };
-  const WOODS = 400;
+  const WOODS = 400; let sprung = 0;
   /** Writes down what stands around a place, for Blood, and returns how many numbers that is. */
   const woods = (bx: number, bz: number) => {
     const all = forest.near(bx, bz, REACH).filter(p => Math.abs(p.x - bx) < REACH + 12 && Math.abs(p.z - bz) < REACH + 12).slice(0, WOODS);
@@ -206,8 +206,8 @@ interface Window {
   const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     // The trees and stones around him, whenever he has gone some way.
-    if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
-      wood = [bx, bz]; x.play_wood(id, woodAt, woods(bx, bz));
+    if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12 || forest.sprung() !== sprung) {
+      wood = [bx, bz]; sprung = forest.sprung(); x.play_wood(id, woodAt, woods(bx, bz));
     }
     if (w?.attack) x.play_attack(id, w.attack);
     // While the menu is open the camera is at his front, and the computer flies him.

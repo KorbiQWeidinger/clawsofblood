@@ -73,6 +73,8 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
       if (!x.hoozap_build_form(seed, form, out, CAP, count, 3)) throw Error('mesh buffer too small');
       const [nv, ni, nh] = new Uint32Array(x.memory.buffer, count, 3), end = out + nv * ${WORDS * 4};
       const corners = x.memory.buffer.slice(out, end), index = x.memory.buffer.slice(end, end + (ni + nh) * 4);
+      // The first corner of a triangle decides, as in the forest: see WEBGL_provoking_vertex in biomes/voltwood/host.ts.
+      const i = new Uint32Array(index); if (${!!gl.getExtension('WEBGL_provoking_vertex')}) for (let k = 0; k < i.length; k += 3) { const last = i[k + 2]; i[k + 2] = i[k + 1]; i[k + 1] = i[k]; i[k] = last; }
       postMessage({ key, form, ni, nh, corners, index }, [corners, index]);
     };`], { type: 'text/javascript' })));
   worker.onerror = e => console.error('flock', e.message);

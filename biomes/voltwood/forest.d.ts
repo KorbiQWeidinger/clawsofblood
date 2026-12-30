@@ -23,7 +23,7 @@ declare namespace Forest {
     state: number;
     /** The lowest is carved first. */
     rank: number;
-    shape?: number; lod: number;
+    shape?: number; lod: number; glass?: Float32Array;
     /** What a stage orders, as voltwood_gallery takes it. */
     gallery?: number[];
     /** The square of land: its level and place, and how far it is moved from there. */
@@ -36,7 +36,7 @@ declare namespace Forest {
   /** What comes back from carving. When it `failed`, only what names the form is there. */
   interface Carved {
     key: string; gallery?: number[]; shape?: number; lod?: number; failed?: number;
-    n: number[]; lo: number; hi: number; out: ArrayBuffer; index: ArrayBuffer; loose: ArrayBuffer;
+    n: number[]; lo: number; hi: number; out: ArrayBuffer; index: ArrayBuffer; loose: ArrayBuffer; /** Crystals of a square: x, y, z from its corner, and size. */ glass?: Float32Array;
   }
 
   interface Quality { scale: number; detail: number; keep: number }
@@ -65,8 +65,8 @@ declare namespace Forest {
     /** Called once the forest has grown. */
     ready(): void;
   }
-  /** What a flyer may use. `near` lists what stands around a place, `push` is a gust of air there. */
-  interface Ground { gl: WebGL2RenderingContext; near(x: number, z: number, reach: number): Upright[]; Q: Quality; small: boolean; push: Push }
+  /** What a flyer may use. `near` lists what stands around a place, `sprung` changes when crystals have been added to that, `push` is a gust of air there. */
+  interface Ground { gl: WebGL2RenderingContext; near(x: number, z: number, reach: number): Upright[]; sprung(): number; Q: Quality; small: boolean; push: Push }
 
   /** A page that says itself what is carved and where it stands. */
   interface Stage {

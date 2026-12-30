@@ -248,7 +248,11 @@ var Together = (() => {
     /** Disconnects for this visit only. */
     stop: end,
     /** He is in the world now, so others see him; or he is gone after a defeat. */
-    enter(on = true) { inWorld = on; },
+    enter(on = true) { inWorld = on; if (!on) stand.x = stand.y = stand.z = 0; },
+    /** He is on his way to this place, so that nobody else chooses one close to it. The others hear of it at once. */
+    head(at: { x: number; y: number; z: number }) { Object.assign(stand, at); if (x) { tick(); x.net_call(id); } },
+    /** Somebody else has that place, so he needs another. */
+    contested: () => !!x && x.net_contested(id) === 1,
     /** Where he is and how he flies, in every picture. */
     fly(at: { x: number; y: number; z: number }, look: number, form: ArrayLike<number>) { stand.x = at.x; stand.y = at.y; stand.z = at.z; stand.look = look; stand.form = [form[0], form[1], form[2]]; },
     /** What is heard of the others, ten numbers each, for `play_others_step`. */
@@ -263,11 +267,11 @@ var Together = (() => {
       for (let i = 0; i + 11 <= n; i += 11 + b[i + 10]) all.set(hex(look.getBigUint64(i, true)), { level: look.getUint16(i + 8, true), name: Player.tidy(new TextDecoder().decode(b.subarray(i + 11, i + 11 + b[i + 10]))) }); return all;
     },
     changed(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; },
-    /** Where other players are, a few of them, within three seconds. */
-    async places(): Promise<{ x: number; z: number }[]> {
+    /** Where other players are or are about to appear, a few of them: within three seconds, or at once. */
+    async places(quick = false): Promise<{ x: number; z: number }[]> {
       if (!agreed) return []; const from = now(); void join();
       // Once the first are known, half a second more brings those close to them.
-      await until(3, () => places().length > 3 && now() - Math.max(from, since) > 1 ? true : null); return places().map(p => ({ x: p.x, z: p.z }));
+      if (!quick) await until(3, () => places().length > 3 && now() - Math.max(from, since) > 1 ? true : null); return places().map(p => ({ x: p.x, z: p.z }));
     },
     /** Where the friend is who sent the invite, or null. */
     async landing(): Promise<{ x: number; y: number; z: number } | null> {

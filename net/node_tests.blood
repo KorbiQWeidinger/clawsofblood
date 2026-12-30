@@ -196,3 +196,27 @@ test "a name reaches everybody who can see its owner, also after a change" {
     }
     assert seen > 50 && missing == 0
 }
+
+test "of two who head for the same place one has to choose again" {
+    let there = Place { x: 5000, y: 0, z: 0 }
+    let near = Place { x: 45000, y: 0, z: 0 }
+    let a = Node.new(3, 1, 1, 0.0)
+    let b = Node.new(8, 1, 2, 0.0)
+    a.stand(there, false, 0, [0; 3])
+    b.stand(near, false, 0, [0; 3])
+    assert !a.contested() && !b.contested()
+    a.hear(8, true, door_bytes(HELLO, b.me, b.tree, []))
+    b.hear(3, true, door_bytes(HELLO, a.me, a.tree, []))
+    assert !a.contested() && b.contested()
+    // Whoever is there already keeps his place.
+    let c = Node.new(5, 1, 2, 0.0)
+    c.stand(Place { x: 30000, y: 0, z: 0 }, true, 0, [0; 3])
+    a.hear(5, true, door_bytes(HELLO, c.me, c.tree, []))
+    assert a.contested()
+    // Somebody who only looks at the title is nowhere.
+    let d = Node.new(9, 1, 2, 0.0)
+    let e = Node.new(4, 1, 2, 0.0)
+    d.stand(Place { x: 100, y: 0, z: 0 }, false, 0, [0; 3])
+    d.hear(4, true, door_bytes(HELLO, e.me, e.tree, []))
+    assert !d.contested()
+}
