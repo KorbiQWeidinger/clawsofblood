@@ -7,6 +7,8 @@ namespace voltwood
 priv const STEM: f32 = 0.2
 priv const GILL: f32 = 0.5
 priv const TOP: f32 = 0.9
+/// A hair of sway that moves nothing and tells the shader that this glass is a crystal: dark inside, bright at its edges.
+priv const CRYSTAL: f32 = 0.02
 
 /// One cap on its stem, laid ring by ring: radius, height, glow and part. `x` along and `up` across lean it as a whole.
 priv fn cap(mut c: Cloud, foot: math.Vec3, tall: f32, wide: f32, lean: math.Vec3, sides: u64, rings: Vec<(f32, f32, f32, f32)>, skin: math.Vec3, flesh: math.Vec3) {
@@ -166,12 +168,12 @@ pub fn crystals(mut c: Cloud, at: math.Vec3, size: f32) {
                 let (sn, cs) = std.f32.sin_cos(-a)
                 // Its shoulders are cut at a slant.
                 let cut = if h > 0.5 && h < 0.9 { 0.10 * std.f32.cos(a + slant) } else { 0.0 }
-                c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * (h + cut))).add(u.scale(cs).add(w.scale(sn)).scale(r * wide)), color: hue.scale(mix(1.5, 0.8, light)), kind: GLASS, volt: 0.62 * light, sky: 0.9 })
+                c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * (h + cut))).add(u.scale(cs).add(w.scale(sn)).scale(r * wide)), color: hue.scale(mix(1.0, 0.6, light)), kind: GLASS, volt: 0.62 * light, sky: 0.9, sway: CRYSTAL })
             }
         }
         c.clay.weave(from, sides, 3, true)
         let tip = c.clay.dots.len()
-        c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * 1.03)), color: hue.scale(1.6), kind: GLASS, volt: 0.08, sky: 1.0 })
+        c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * 1.03)), color: hue.scale(1.1), kind: GLASS, volt: 0.08, sky: 1.0, sway: CRYSTAL })
         for k in 0..sides { c.clay.face(tip - sides + k, tip, tip - sides + (k + 1) % sides) }
     }
 }
