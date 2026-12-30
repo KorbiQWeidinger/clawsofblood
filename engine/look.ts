@@ -109,7 +109,9 @@ const Look = (() => {
     // Safari does not focus a button that is tapped, so that is done here.
     box.addEventListener('pointerdown', e => { const b = of(e.target); if (!b) return; to(b); if (b !== document.activeElement && !b.closest('.faces')) b.focus({ preventScroll: true }); if (!b.closest('.faces')) down(true); });
     for (const k of ['pointerup', 'pointercancel', 'pointerleave'] as const) box.addEventListener(k, e => { down(false); if (!keep && k === 'pointerup' && (e as PointerEvent).pointerType !== 'mouse') to(null); });
-    box.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !e.buttons) { const b = of(e.target); if (b) to(b); else if (!keep) to(null); } });
+    // Only a mouse that moves selects. One that rests must not take the selection when the page changes under it.
+    let mouse = '';
+    box.addEventListener('pointermove', e => { const spot = `${e.clientX} ${e.clientY}`; if (e.pointerType !== 'mouse' || spot === mouse) return; mouse = spot; if (e.buttons) return; const b = of(e.target); if (b ? b !== at : !keep) to(b); });
     box.addEventListener('focusin', e => { const b = of(e.target); if (b && (keep || b.matches(':focus-visible'))) to(b); });
     if (!keep) for (const k of ['focusout', 'pointerleave'] as const) box.addEventListener(k, () => to(null));
     // What cannot be done now says so with a shake.

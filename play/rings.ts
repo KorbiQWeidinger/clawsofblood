@@ -12,6 +12,8 @@ type RingValue = {
   /** Used up: it has to fill before it can be used again. */
   worn?: boolean;
 };
+/** One of the six values a point can go into. Only health and stamina run low, so only they have a circle. */
+type Value = { name: string; on: Power; ring?: Ring; value: number; end: number };
 
 const Rings = (() => {
   const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {}, calm: Partial<Record<Ring, number>> = {};
@@ -26,16 +28,23 @@ const Rings = (() => {
   };
   /** Something was asked for that there is too little left for: the circle shakes and is red for a moment. */
   const deny = (k: Ring) => { const e = at(k); e.classList.remove('denied'); void e.offsetWidth; e.classList.add('denied'); clearTimeout(calm[k]); calm[k] = window.setTimeout(() => e.classList.remove('denied'), 600); };
-  /** Attack and speed never run low, so they only have a bar in the menu and no circle. */
-  let steady: [name: string, value: number][] = [];
-  /** The bars for the menu, with the numbers of this moment. */
-  const bars = () => {
+  /**
+   * The bars for the menu, with the numbers of this moment: the level, then each of `values`. While there are `points` to
+   * spend they stand beside the level, and every value that can still grow is a button that puts one into it.
+   */
+  const bars = (values: Value[], points: number, spend: (on: Power) => void) => {
     const box = document.createElement('div'); box.className = 'bars';
-    for (const k of Object.keys(NAMES) as Ring[]) {
-      const v = now[k]; if (!v) continue; const e = document.createElement('div'), [a, b] = v.of ?? [percent(v), 100];
-      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = k !== 'level' ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
+    const bar = (e: HTMLElement, look: string, name: string, k?: Ring, value = 0) => {
+      const v = k && now[k], [a, b] = v?.of ?? [value, 0]; e.className = `bar ${look}`; e.innerHTML = '<span></span><b></b><i></i>';
+      e.children[0].textContent = v && k === 'level' ? `${name} ${v.shown}` : name; e.children[1].textContent = b ? `${Math.round(a)}/${Math.round(b)}` : String(value);
+      e.style.setProperty('--part', String(v ? percent(v) : value)); if (v) drawn[k] = e; box.append(e);
+    };
+    const level = document.createElement('div'); bar(level, 'level', NAMES.level, 'level');
+    if (points) { const left = document.createElement('em'); left.textContent = points > 1 ? `${points} points` : '1 point'; level.append(left); }
+    for (const { name, on, ring, value, end } of values) {
+      const more = points > 0 && value < end, e = more ? Look.button('', '', () => spend(on)) : document.createElement('div'); if (more) e.setAttribute('aria-label', `Raise ${name}`);
+      bar(e, `${ring ?? 'steady'}${more ? ' more' : ''}`, name, ring, value);
     }
-    for (const [name, value] of steady) { const e = document.createElement('div'); e.className = 'bar steady'; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = name; e.children[1].textContent = String(value); e.style.setProperty('--part', String(value)); box.append(e); }
     return box;
   };
   /** A small circle to put beside somebody else: the number is the level, the ring what is left of the health, 0 to 1. */
@@ -49,5 +58,5 @@ const Rings = (() => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
     return { e, set(level: number, name: string, health: number) { if (b.textContent !== name) b.textContent = name; ring.set(level, health); } };
   };
-  return { set, deny, bars, foe, person, set steady(v: typeof steady) { steady = v; } };
+  return { set, deny, bars, foe, person };
 })();

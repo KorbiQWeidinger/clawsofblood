@@ -154,7 +154,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Beating an enemy gives 10 times its level as experience. Two enemies of your own level make level 2, and each further level takes half an enemy more.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
-- You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
+- You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 10 and 25.
 
 ## Fighting

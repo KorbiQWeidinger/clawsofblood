@@ -1,4 +1,4 @@
-// The menu, one screen: your creature with what it has left and its looks, and below that the few rows there are. Nothing
+// The menu, one screen: your creature with its values and its looks, and below that the few rows there are. Nothing
 // belongs here that Korbi has not asked for. The game goes on while it is open: Hoozap turns to you and
 // flies by himself. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
@@ -44,6 +44,11 @@ const Menu = (() => {
   const known = () => faces.known.get(Collection.worn());
   /** The name under the creature. */
   const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b>Hoozap</b><span></span>'; if (k) { const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k.kind)]; d.lastElementChild!.append(LOOK_NAMES[k.kind], em); } return d; };
+  // A level gives two points. Where they go is chosen on the first screen, whenever the player likes.
+  const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Health', 0, 'health'], ['Attack', 5], ['Speed', 4], ['Stamina recovery', 3], ['Health recovery', 2]];
+  let points = 0;
+  /** A point was spent or won: the first screen is built again. */
+  const counted = () => { if (!menu.open || now !== 'home' || Collection.strength().points === points) return; redraw(); };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const home: MenuPage = {
     key: 'home', name: 'Menu',
@@ -52,12 +57,9 @@ const Menu = (() => {
       // With only one there is nothing to choose from.
       const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
-      page.append(who(), Rings.bars(), looks.box, pane(
+      const s = Collection.strength(); points = s.points;
+      page.append(who(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
-        toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
-        toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
-        ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
-        toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
       ));
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;
@@ -91,19 +93,19 @@ const Menu = (() => {
   };
   const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
 
-  // A level gives two points. Where they go is chosen here, whenever the player likes; without one there is no row for it.
-  const GROWS: [string, Power][] = [['Health', 0], ['Stamina', 1], ['Attack', 5], ['Speed', 4], ['Health recovery', 2], ['Stamina recovery', 3]];
-  const growth: MenuPage = {
-    key: 'growth', name: 'Level up',
-    says: () => { const n = Collection.strength().points; return n ? n > 1 ? `Level up ×${n}` : 'Level up' : ''; },
+  // Every switch there is.
+  const settings: MenuPage = {
+    key: 'settings', name: 'Settings',
     build(page) {
-      const s = Collection.strength(), list = pane(...GROWS.map(([name, i]) => {
-        const b = row(name, () => { if (Collection.spend(i)) { if (Collection.strength().points) redraw(); else go('home'); } }), t = document.createElement('i'), full = s.values[i] >= s.ends[i];
-        t.textContent = full ? String(s.values[i]) : `${s.values[i]} → ${s.values[i] + 1}`; b.disabled = full; b.append(t); return b;
-      })); list.classList.add('grows'); page.append(list);
+      page.append(pane(
+        toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
+        toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+        ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
+        toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
+      ));
     },
   };
-  pages.push(growth, guide);
+  pages.push(guide, settings);
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {
@@ -114,7 +116,12 @@ const Menu = (() => {
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
   // Being on a tile puts its look on, so it begins on the one that is worn.
   const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
-  const redraw = () => { if (!menu.open) return; const at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; const e = at < 0 ? null : body.querySelectorAll<HTMLElement>('button,a,input,textarea')[at]; if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } };
+  const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
+  // On the first screen buttons come and go, so there the selection stays on what it was on by its name. By its place it could land on a look and put that on.
+  const redraw = () => {
+    if (!menu.open) return; const was = glide.at, at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; if (at < 0) return;
+    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home') start();
+  };
   const go = (key: string) => { if (now !== key) page(now).left?.(); if (now === 'home' || page(key).under === now) places[now] = key; now = key; draw(); body.scrollTop = 0; start(); };
   const open = (key = 'home') => {
     if (menu.open) { if (key !== now) go(key); return; }
@@ -140,7 +147,7 @@ const Menu = (() => {
     get isOpen() { return menu.open; },
     /** Whether the light on the side of the closest player is wanted. */
     get closest() { return closest; },
-    begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
+    begin(c: typeof controls) { controls = c; Collection.changed(() => { counted(); void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
       button.hidden = controls.now() !== 'touch';
