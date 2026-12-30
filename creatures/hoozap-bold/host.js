@@ -106,6 +106,12 @@
       Inspect.held = held; return best;
     };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
+    // The light of a charge climbs as long as its sound does.
+    let since = null;
+    const rise = view => {
+      if (!(view.charge > .1)) { since = null; return view.charge; }
+      const k = Math.min(1, (view.time - (since ??= view.time)) / 2.1); return view.charge * (.15 + .85 * k * k);
+    };
     // Sounds: the chest crackles, the charge builds up, and Hoozap answers a tap.
     let charged = false, sparked = false, down = null;
     const listen = view => {
@@ -121,7 +127,7 @@
     });
     Inspect({
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
-      draw: (view, w, h) => { draw({ ...view, alive: still.matches ? 0 : 1 }, w, h); listen(view); },
+      draw: (view, w, h) => { draw({ ...view, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view); },
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]].map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],
