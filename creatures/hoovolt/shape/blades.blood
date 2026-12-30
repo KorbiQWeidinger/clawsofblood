@@ -31,11 +31,15 @@ priv fn strayed(line: [[f32; 2]], root: [f32; 2], tip: [f32; 2], way: Way, k: u6
     let slide: f32 = if k == 0 { 0.0 } else { 0.008 * len }
     let notch: f32 = if k == 0 || way.seed == 0 { 0.0 } else { 0.024 * len }
     let out: Vec<[f32; 2]> = Vec.new()
+    let top: f32 = -1.0e9
     for q in line {
         let x = q[0] - root[0]
         let y = q[1] - root[1]
         let s = (x * dx + y * dy) / len
         let u = sat(s / len)
+        // The notches of Hoozap's feathers would grow into square holes in a broad one.
+        if way.full > 0.0 && s < top { continue }
+        top = s
         let moved = slide * std.f32.sin(u * 7.0 + 6.28 * luck(id, 77 + k)) + notch * std.f32.sin(u * 7.0 + 3.14 * stray(way.seed, way.id, 8 + k))
         let s = (s + 4.0 * u * (1.0 - u) * moved) * long
         let w = (y * dx - x * dy) / len * (if k == 0 { 1.0 } else { mix(1.0, wide, sat(4.0 * u)) * (1.0 + way.full * step01(0.45, 0.80, u)) }) + bend * 4.0 * u * (1.0 - u)
@@ -304,10 +308,10 @@ pub fn Mesh.blades(mut c: Mesh, seed: u64) {
             let tip = wing[i].quill[wing[i].quill.len() - 1]
             let long = (tip[0] - root[0]) * (tip[0] - root[0]) + (tip[1] - root[1]) * (tip[1] - root[1])
             let first = c.verts.len()
-            c.blade(wing[i], Lay { ridge: 0.034, part: WINGS, kind: FLIGHT, seed: own + n / 25.0 }, { x, y, z =>
+            c.blade(wing[i], Lay { ridge: 0.022, part: WINGS, kind: FLIGHT, seed: own + n / 25.0 }, { x, y, z =>
                 // It bows: a little forward in the middle, back at the tip.
                 let s = ((x - root[0]) * (x - root[0]) + (y - root[1]) * (y - root[1])) / long
-                beside(m, x, y, sheet(x) - 0.03 - 0.024 * n + z + 0.10 * std.f32.sqrt(s) - 0.20 * s)
+                beside(m, x, y, sheet(x) - 0.03 - 0.032 * n + z + 0.06 * std.f32.sqrt(s) - 0.12 * s)
             })
             let start = beside(1.0, root[0], root[1], 0.0)
             c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - root[1], root[0] - tip[0]) * 180.0 / std.f32.PI)
