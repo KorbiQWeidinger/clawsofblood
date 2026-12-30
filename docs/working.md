@@ -77,5 +77,7 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 ## Git
 
 - A branch and a pull request per step. The preview link is at the top of its description.
+- `main` is protected: changes only through a pull request, merged as **squash**, once the job `check` has passed. No force push, no deletion. Renaming that job would block every merge until the ruleset is changed too.
+- A squash gives the whole pull request one new commit on `main`. A branch that contained the merged one doesn't know that commit, so merge `main` into it next and expect conflicts where both changed the same lines. Never go on working on a merged branch; start it again from `main`.
 - Never merge a pull request titled "do not merge", nor the branches of the first version (`existing-game`, `claude/particle-monster-game`, `claude/creature-*`, `claude/multiplayer`). Copy what you need out of them.
 - One person changes one file at a time: before you restructure what another thread works on, ask it.
