@@ -263,15 +263,15 @@ test "whoever has turned into lightning can't be hit" {
 }
 
 test "the strike takes the most, and the more an attack does the more it costs" {
-    assert hurt(STRIKE) > hurt(THUNDER) && hurt(THUNDER) > hurt(VOLLEY)
+    assert hurt(STRIKE) > hurt(THUNDER) && hurt(SHOCK) > hurt(THUNDER) && hurt(THUNDER) > hurt(VOLLEY)
     assert cost(STRIKE) > cost(THUNDER) && cost(THUNDER) > cost(VOLLEY)
-    assert cost(VOLLEY) + cost(SHOCK) + cost(STRIKE) < 1.0
 }
 
 /// Presses `buttons`, `gap` seconds after each other, and returns the attacks that came of it, as digits.
-priv fn pressed(buttons: [u32], gap: f32) -> u32 {
+priv fn pressed(buttons: [u32], gap: f32) -> u32 { pressed_at(buttons, gap, 0.6) }
+priv fn pressed_at(buttons: [u32], gap: f32, swift: f32) -> u32 {
     let s = Strikes {}
-    let b = Bird {}
+    let b = Bird { swift }
     let all: u32 = 0
     let time: f32 = 0.0
     let next: u64 = 0
@@ -291,16 +291,37 @@ priv fn pressed(buttons: [u32], gap: f32) -> u32 {
     all
 }
 
-test "two buttons make four attacks, quickly pressed or slowly" {
+test "each combination is one attack, quickly pressed or slowly" {
     assert pressed([1], 0.2) == VOLLEY
     assert pressed([2], 0.2) == THUNDER
-    for gap in [0.12f32, 0.25, 0.45] {
-        assert pressed([1, 1], gap) == VOLLEY * 10 + SHOCK
-        assert pressed([1, 1, 2], gap) == VOLLEY * 100 + SHOCK * 10 + STRIKE
+    for gap in [0.05f32, 0.12, 0.25] {
+        assert pressed([1, 1], gap) == SHOCK
+        assert pressed([1, 1, 2], gap) == STRIKE
+        assert pressed([1, 1, 1], gap) == SHOCK
+        // Evading can't wait, so it takes the place of the feathers.
+        assert pressed([1, 2], gap) == THUNDER
     }
-    assert pressed([1, 2], 0.3) == VOLLEY * 10 + THUNDER
+    // The quicker he is, the sooner he stops waiting.
+    assert pressed_at([1, 1], 0.22, 0.75) == SHOCK && pressed_at([1, 1], 0.28, 0.75) == VOLLEY * 10 + VOLLEY
     // Too late for a combination: each stands alone.
     assert pressed([1, 1], 0.7) == VOLLEY * 10 + VOLLEY
+}
+
+test "a combination costs what its one attack costs, and the jump begins at once" {
+    for (buttons, price) in [([1u32, 0, 0], cost(VOLLEY)), ([1, 1, 0], cost(SHOCK)), ([1, 1, 2], cost(STRIKE))] {
+        let s = Strikes {}
+        let b = Bird { swift: 0.6 }
+        for i in 0..60 {
+            if i % 12 == 0 && i / 12 < 3 && buttons[i / 12] != 0 { s.press(buttons[i / 12]) }
+            let kind = s.wants()
+            if kind != 0 { let _ = s.begin(mut b, s.now.plan(kind, b, Wish {}, []), 0, 100.0) }
+            let _ = s.step(mut b, 1.0 / 60.0)
+        }
+        assert (1.0 - b.stamina - price).abs() < 0.001
+    }
+    let s = Strikes {}
+    s.press(2)
+    assert s.wants() == THUNDER
 }
 
 test "whoever turns toward an enemy and jumps means him, and whoever turns away jumps away" {
@@ -325,38 +346,6 @@ test "the target he keeps is found further to the side, but whoever is closer in
     }
     assert a.plan_at(VOLLEY, Bird {}, Wish {}, [aside, front], 7).aimed == 8
     assert a.plan_at(THUNDER, Bird {}, Wish { turn: -1.0 }, [aside], 7).aimed == 0
-}
-
-/// The strength left after pressing `buttons` quickly, beginning with `has`, and the last attack that came.
-priv fn after(buttons: [u32], has: f32) -> (f32, u32) {
-    let s = Strikes {}
-    let b = Bird { stamina: has }
-    let last: u32 = 0
-    for i in 0..60 {
-        if i % 15 == 0 && i / 15 < buttons.len() { s.press(buttons[i / 15]) }
-        if s.wants() != 0 {
-            if s.tired(b) { s.forget() } else {
-                let kind = s.wants()
-                if s.begin(mut b, s.now.plan(kind, b, Wish {}, []), 0, 100.0) { last = kind }
-            }
-        }
-        let _ = s.step(mut b, 1.0 / 60.0)
-    }
-    (b.stamina, last)
-}
-
-test "a combination costs what its last attack costs, and two single ones cost both" {
-    for (buttons, price) in [([1u32, 0, 0], cost(VOLLEY)), ([1, 1, 0], cost(SHOCK)), ([1, 1, 2], cost(STRIKE)), ([1, 2, 0], cost(VOLLEY) + cost(THUNDER))] {
-        let n: u64 = 0
-        while n < 3 && buttons[n] != 0 { n += 1 }
-        let (left, _) = after(buttons[0..n], 1.0)
-        assert (1.0 - left - price).abs() < 0.001
-    }
-    // 38 are enough for the strike, 30 end with the shock.
-    let (_, last) = after([1, 1, 2], 0.39)
-    assert last == STRIKE
-    let (_, last) = after([1, 1, 2], 0.30)
-    assert last == SHOCK
 }
 
 test "feathers and the strike go to the closest one in the picture, wherever his beak points" {
