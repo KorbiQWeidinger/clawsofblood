@@ -49,7 +49,7 @@ never `/favicon.png`.
 - `public/`: files copied as they are, such as the icons
 - `creatures/hoozap/`: Hoozap, the thunder owl, alone. `shape/` grows its particles, `look/` holds the shaders and `rig/` the joints and
   the camera. Only its right half is grown; the page draws it twice and lets each side differ a little.
-- `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.js` says what it needs.
+- `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `sounds/`: the page to try sounds on, at `/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three options each. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
