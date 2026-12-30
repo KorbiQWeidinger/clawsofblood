@@ -146,7 +146,7 @@ var Together = (() => {
   const meet = async (who: bigint, l: Line, b: Bytes) => { if (b.length === 97 && !l.who && await Player.signed(b.slice(1, 33), oath(who, me), b.slice(33))) l.who = text(b.subarray(1, 33)); };
 
   // The public service
-  const topic = (to: string) => `wildbeat/net${x!.net_version()}/${to}`;
+  const topic = (to: string) => `q7hx2/${x!.net_version()}/${to}`;
   const knock = (data: Bytes) => {
     // The same message comes from every service, once is enough.
     if (data.length < 9 || data.length > 12000) return; let h = data.length; for (const v of data) h = Math.imul(h ^ v, 16777619); const key = `${h}`, t = now();
