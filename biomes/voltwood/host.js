@@ -159,8 +159,10 @@
     //   seen      where they are, from the camera, and how wide the leaves in between make room
     //   lines     adds to the readout; ready is called once the forest has grown
     const flyer = window.Flyer;
-    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
+    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); const q = p.u('HEART'); if (q) gl.uniform4fv(q, heart.at); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
+    // The title screen's heart, see HEART in shaders.blood; `bolt` is the number of the stroke it sends down, or -1.
+    const heart = { at: new Float32Array(8), bolt: -1, drawn: -1 };
     const pushes = new Float32Array(16), gusts = [];
     const push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
     const target = (w, h, kind = gl.R11F_G11F_B10F) => {
@@ -381,7 +383,7 @@
       else for (let k = 0; k < s.n; k++) { gl.drawArraysInstanced(gl.TRIANGLES, s.first[k], s.count[k], s.times[k]); drawn.calls++; }
     };
 
-    const shedAt = alloc(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
+    const shedAt = alloc(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW), redBolt = instances(gl.STATIC_DRAW);
     // A tree nearby lets a leaf go now and then.
     const falling = () => {
       let n = 0;
@@ -425,6 +427,10 @@
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
       if (U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
+      if (heart.bolt >= 0) {
+        if (heart.drawn !== heart.bolt) redBolt.fill(boltAt, x.voltwood_bolt(boltAt, 9600, heart.drawn = heart.bolt));
+        const age = Math.min(...[heart.at[4], heart.at[5]].filter(a => a >= 0), 9); use(bolt); gl.uniform4f(bolt.u('uAt'), heart.at[0], heart.at[1], heart.at[2], 1 + age); gl.bindVertexArray(redBolt.va); strip(4, redBolt.n); gl.uniform4f(bolt.u('uAt'), 0, 0, 0, 0);
+      }
       if (parts.sparks) { use(motes); gl.bindVertexArray(none); strip(4, small ? 400 : 900); } gl.disable(gl.BLEND);
       if (parts.bloom) {
         gl.useProgram(down.p);
@@ -460,7 +466,7 @@
     const standing = (a, b, reach) => { const at = v => Math.floor(v / CHUNK), all = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
     await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
-    window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+    window.voltwood = { cam, heart, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
