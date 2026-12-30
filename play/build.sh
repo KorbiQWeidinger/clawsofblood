@@ -13,10 +13,10 @@ module ../biomes/voltwood voltwood
 module ../creatures/hoozap hoozap
 ../scripts.sh compile
 js=../build/js
-cp "$js/play/controls.js" "$js/play/menu.js" "$js/play/collection.js" "$js/play/flock.js" "$build/"
+cp "$js/play/controls.js" "$js/play/collection.js" "$js/play/flock.js" "$js/play/rings.js" "$js/play/menu.js" "$js/creatures/hoozap/looks.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"
-files="play.wasm voltwood.wasm hoozap.wasm collection.js flock.js controls.js menu.js play.js forest.js"
+files="play.wasm voltwood.wasm hoozap.wasm controls.js looks.js collection.js flock.js rings.js menu.js play.js forest.js"
 mark=$(cd "$build" && cat $files | cksum | cut -d' ' -f1)
 # The page with an address of its own is the game; the other one is an empty forest to try moves in.
 if [ "$base" = ./ ]; then wild=true; (cd "$build" && cp $files "$out/"); else wild=false; fi

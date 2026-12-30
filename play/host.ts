@@ -41,15 +41,13 @@ interface Window {
   const say = (words: string, then?: string) => { if (!started) return; hint.textContent = words; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { if (then) say(then); else hint.style.opacity = '0'; }, 7000); };
   const CHASE = 'Sparks lead to wild Hoozaps. Touch one in the air to catch it.';
   const tell = (d: Device) => say(HINTS[d], WILD && !Collection.list().length ? CHASE : undefined);
-  /** What a look is called, by the numbers of shape/looks.blood. */
-  const RARITY = ['Common', 'Rare', 'Rare', 'Epic', 'Epic', 'Legendary'];
-  const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => start(...HOME) });
+  const controls = Controls(canvas, tell); Menu.begin(controls, { again: () => start(...HOME) });
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90, WILDS = 14, SHOWN = 72, SPARKS = 34, BURST = 150;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
-  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9], seat = '';
+  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
   let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, me = 0, birds: Flock, owl: HoozapModule;
@@ -76,19 +74,21 @@ interface Window {
     x.play_wild_spot(flock, camAt, 3); caught = { at: [...new Float64Array(x.memory.buffer, camAt, 3)], since: 0, tint: birds.tint(won) };
     if (!HELD) Collection.add(won);
     const n = Collection.list().length;
-    say(`${RARITY[owl.hoozap_kind(won)]} Hoozap caught. ${n > 1 ? `You have ${n} now.` : 'Your first one.'}`);
+    say(`${RARITIES[rarityOf(owl.hoozap_kind(won))]} Hoozap caught. ${n > 1 ? `You have ${n} now.` : 'Your first one.'}`);
     forest.push(caught.at[0], caught.at[1], caught.at[2], 2.2);
   };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
     wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + 64), at: all.subarray(i * SHOWN + 64, i * SHOWN + 68), way: all.subarray(i * SHOWN + 68, i * SHOWN + 72) }));
   };
-  const move = (w: Asked | null, dt: number, now: number) => {
+  const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     // The trees and stones around him, whenever he has gone some way.
     if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
       wood = [bx, bz]; x.play_wood(id, woodAt, woods(bx, bz));
     }
+    // While the menu shows him the camera is at his front.
+    if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     if (caught && (caught.since += dt) > 1.4) caught = null;
     if (w && WILD) hunt(dt, now);
@@ -96,10 +96,8 @@ interface Window {
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
-    const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
-    $('stamina').classList.toggle('worn', v[96] > .5);
+    Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
   };
-  const bar = document.querySelector('#stamina .left') as SVGPathElement;
 
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
@@ -168,7 +166,7 @@ interface Window {
     view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
+    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; tell(controls.device); },
   };
   let held = 0;
   window.flight = {
@@ -180,7 +178,9 @@ interface Window {
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
     async picture(w, h, a) {
-      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);
+      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
+      else { const f = Menu.front(9); if (f) x.play_front(id, f.k, f.x, f.y, f.wide, f.high, 1, w / h); }
+      see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);
     },
     wild(seed, ahead, side, up) {
