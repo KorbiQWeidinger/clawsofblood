@@ -93,6 +93,9 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.health = std.num.min(f.most, f.health + whole.to_i32())
 }
 
+/// How brightly static runs over him while he is paralyzed, from 0 to 1. It dies away at the end.
+pub fn Fighter.crackles(f: Fighter) -> f32 { if f.alive() { hoozap_moves.smooth(0.0, 0.35, f.stunned) } else { 0.0 } }
+
 /// Keeps his health from coming back for now.
 pub fn Fighter.wear(mut f: Fighter) { f.mended = 0.0 }
 
@@ -124,13 +127,17 @@ pub fn jolt(mut b: hoozap_moves.Bird, way: math.Vec3) {
 /// For how long nobody can paralyze him again after he could move, in seconds.
 const PROOF: f32 = 4.0
 
+/// Paralyzes him for `stun` seconds, if anything can.
+pub fn Fighter.stun(mut f: Fighter, stun: f32) {
+    if stun <= 0.0 || f.proof > 0.0 { return }
+    f.stunned = stun
+    f.proof = stun + PROOF
+    f.wind = -1.0
+}
+
 /// Throws him along `push`, in metres a second, and paralyzes him for `stun` seconds. Either can be nothing.
 pub fn shove(mut f: Fighter, mut b: hoozap_moves.Bird, push: math.Vec3, stun: f32) {
-    if stun > 0.0 && f.proof <= 0.0 {
-        f.stunned = stun
-        f.proof = stun + PROOF
-        f.wind = -1.0
-    }
+    f.stun(stun)
     if push.length() < 0.01 { return }
     f.wind = -1.0
     let v = b.way().scale(b.speed).add(push)

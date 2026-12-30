@@ -66,7 +66,11 @@ const AWAY: f32 = 4.0
 /// Tries the attack he was asked for.
 pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
     let kind = f.strikes.wants()
-    if kind == 0 || f.me.stunned > 0.0 { return }
+    if f.me.stunned > 0.0 {
+        f.strikes.forget()
+        return
+    }
+    if kind == 0 { return }
     if f.bird.tired(kind) {
         f.bird.fail(true)
         f.strikes.forget()
@@ -245,7 +249,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 let k = f.alone
                 wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
-            if f.alone <= 0.0 {
+            if f.alone <= 0.0 && f.me.stunned <= 0.0 {
                 let foe: Option<hoozap_moves.Bird> = .None
                 for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
                 if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
@@ -273,6 +277,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
             f.pose.act(f.strikes)
+            f.pose.stiffen(f.me.stunned > 0.0, d)
             f.camera.follow(f.looked_at(), [look_x * d / whole, look_y * d / whole], aspect, d)
             f.time += d.to_f64()
             left -= d
@@ -409,10 +414,11 @@ pub fn strength(id: u64, level: u32, health: u32, heal: f32) -> u32 {
 
 /// How the player stands in his fights. Writes his health and his full health; the seconds since he was beaten, below zero
 /// until then, and since he was hit; how far the glow before a strike of the computer has come, from 0 to 1; the level of
-/// whoever hit him last, 0 when nobody did; and 1 while he is in a fight, with wild ones or with players.
+/// whoever hit him last, 0 when nobody did; 1 while he is in a fight, with wild ones or with players; and
+/// how brightly static runs over him.
 @export("play_state")
 pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
-    if out.len() < 7 { return 0 }
+    if out.len() < 8 { return 0 }
     let .Some(g) = guest(id) else { return 0 }
     let .Some((level, quiet)) = std.hot.try_with_box<Flock, (u32, f32)>(flock) { f =>
         let level: u32 = 0
@@ -426,6 +432,7 @@ pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
     out[4] = std.f32.max(0.0, g.me.wind / g.me.glows())
     out[5] = level.to_f32()
     out[6] = if quiet < FIGHTS || (std.hot.try_with_box<Others, bool>(people) { q => q.fights() } ?? false) { 1.0 } else { 0.0 }
+    out[7] = g.me.crackles()
     1
 }
 
@@ -704,8 +711,9 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 }
 
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
-/// the way he flies and his speed, then his level, his health from 0 to 1 and two spare ones.
-pub const SHOWN: u64 = 116
+/// the way he flies and his speed, then his level, his health from 0 to 1, the glow
+/// before a strike and the seconds since he was hit, then his attack, and last how brightly static runs over him.
+pub const SHOWN: u64 = 117
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
@@ -739,6 +747,7 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         a.show(b, mut out, o + DRAWN + 12)
         row(mut out, o + DRAWN + 40, p.inside(a.way), me.gone)
         out[o + DRAWN + 23] = me.burst(a)
+        out[o + DRAWN + 44] = me.crackles()
         seeds[n] = seed
         n += 1
     }
@@ -979,7 +988,7 @@ pub fn kept_note(id: u64, mut out: [f64]) -> u32 {
 /// `seed` began, below 0 once he flies.
 @export("play_form")
 pub fn form(id: u64, age: f32, seed: u32, mut out: [u32]) -> u32 {
-    let .Some((b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Stand)>(id) { f => (f.bird, Stand { part: if f.me.alive() { f.me.health.to_f32() / f.me.most.to_f32() } else { 0.0 }, level: f.level, calm: f.calm > 0.0, most: f.me.most }) } else { return 0 }
+    let .Some((b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Stand)>(id) { f => (f.bird, Stand { part: if f.me.alive() { f.me.health.to_f32() / f.me.most.to_f32() } else { 0.0 }, level: f.level, calm: f.calm > 0.0, most: f.me.most, stunned: f.me.stunned > 0.0 && f.me.alive() }) } else { return 0 }
     if out.len() < 4 { return 0 }
     let f = pack(b, s, Coming { age, seed })
     for i in 0..4 { out[i] = f[i] }
@@ -1055,7 +1064,10 @@ pub fn others_step(people: u64, id: u64, news: [f64], dt: f32) -> u32 {
     let who = std.hot.try_with_box<Flight, u32>(id) { f => f.number } ?? PLAYER
     let ok = std.hot.try_with_box_mut<Others, bool>(people) { q =>
         q.step(news, std.f32.clamp(dt, 0.0, 0.1))
-        for d in blows { q.hurt(d.who, d.mark, d.hurt) }
+        for d in blows {
+            q.hurt(d.who, d.mark, d.hurt)
+            q.stun(d.who, d.stun)
+        }
         q.strike(mut me.me, mut me.bird, me.attack, who, me.ready)
     }
     if ok is .Some(true) {
@@ -1137,8 +1149,8 @@ pub fn wounded(id: u64, part: f32) -> u32 {
 const FAR_BIRD: f64 = 450.0
 /// Numbers for each of the others: `DRAWN`, how far he has come apart with its way in his own axes, his place from the
 /// camera, his level, the part of his health that is left, the seconds since he was hit, how much of a charge can be seen in
-/// him, and the seconds since he was beaten, below 0 until then.
-const OTHER: u64 = DRAWN + 12
+/// him, the seconds since he was beaten, below 0 until then, and how brightly static runs over him.
+const OTHER: u64 = DRAWN + 13
 /// Writes `OTHER` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
 /// he is being born, the number of the birth, and his number in a fight; and `births` his place x, y, z, the yaw, how long ago
 /// it began, and his id in two halves. The nearest come first. Returns how many.
@@ -1166,6 +1178,7 @@ pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u
             row(mut all, at + DRAWN, o.pose.inside(o.attack.way), o.burst())
             row(mut all, at + DRAWN + 4, math.Vec3.new((o.bird.x - c.x).to_f32(), (o.bird.y - c.y).to_f32(), (o.bird.z - c.z).to_f32()), o.me.level.to_f32())
             row(mut all, at + DRAWN + 8, math.Vec3.new(o.me.health.to_f32() / o.me.most.to_f32(), o.me.since, o.attack.charge()), o.me.gone)
+            all[at + DRAWN + 12] = o.me.crackles()
             for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed, o.me.who] { seeds.push(n) }
             for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64(), o.id[0], o.id[1]] { places.push(n) }
         }
