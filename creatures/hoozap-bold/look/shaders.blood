@@ -151,7 +151,9 @@ void main(){
     solid=sat((end-vLeaf.x)/max(fwidth(vLeaf.x-end)*step(abs(fract(x)-.5),.46)+.022,.022)+.5);
     // Its root is ragged as well, so that it grows out of the coat instead of lying on it.
     solid*=smoothstep(0.,.05,vLeaf.x-.16*hash(vec2(i,vSeed*41.))*step(.5,float(vKind-10))+.02);
-    if(solid<.04) discard;
+    // No feather grows into the open beak.
+    vec2 q=vec2(vRest.x,vRest.y-1.025)*216.; float jut=1.-q.x*q.x/1190.;
+    if(solid<.04||(vRest.z>.6&&jut>0.&&q.y+7.*(1.-jut)<-43.&&q.y>-54.-17.*jut)) discard;
     lone=(h-.5)*mix(.12,1.,fray); hair=(h-.5)*.8*smoothstep(.1,.5,vLeaf.x)+strands(vLeaf.y*34.+vSeed*90.,vLeaf.x*3.)*mix(.7,1.5,fray)+(strands(vLeaf.y*80.+vSeed*50.,vLeaf.x*3.)*1.5+strands(vLeaf.y*150.+vSeed*20.,vLeaf.x*4.)*1.2)*(1.-fray);
   }
   vec3 V=normalize(EYE-vP), N=normalize(vN);
@@ -196,7 +198,7 @@ void main(){
     carve=smoothstep(-.012,.012,bib)*smoothstep(.12,.02,vHead); pale=white;
     if(!tuft){ float face_=smoothstep(.45,.62,p.y)*smoothstep(.0,.25,p.z), g=mix(mix(.34,.82,face_),mix(.62,.94,face_),white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
       // Behind the open beak it is dark.
-      float jut=1.-q.x*q.x/1190., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-39.,-43.,q.y)*smoothstep(-55.-17.*jut,-52.-17.*jut,q.y);
+      float jut=1.-q.x*q.x/1190., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-41.,-44.,q.y+7.*(1.-jut))*smoothstep(-55.-17.*jut,-52.-17.*jut,q.y);
       dark*=1.-.95*maw; mid*=1.-.95*maw; light*=1.-.95*maw; rim*=1.-maw;
       // The lids are black out to both corners of the eye.
       vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.605)*.287,p.y-1.025)/.305; float l=max(length(e),1e-4); vec2 d=e/l;
