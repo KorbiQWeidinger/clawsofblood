@@ -224,3 +224,20 @@ test "a shock hurts and stuns everyone around, and feathers all count" {
     f.hurt(who, PLAYER, 1000, 3, s.now.way, s.now.way, 0.0)
     assert f.all[0].me.health == before - 6
 }
+
+test "somebody who stands on the ground is no safer: a jump down at him takes the straight way" {
+    let tried: u32 = 0
+    for i in 0..60u32 {
+        let x = (i % 10).to_f64() * 9.0
+        let z = (i / 10).to_f64() * 9.0
+        let ground = height(x, z, SEA)
+        if ground < SEA + 3.0 || (height(x, z + 6.0, SEA) - ground).abs() > 0.6 || (height(x, z + 3.0, SEA) - ground).abs() > 0.6 { continue }
+        let b = hoozap_moves.Bird { x, y: ground.to_f64() + 4.0, z: z + 6.0, speed: 9.0 }
+        let life = Fighter { who: 5 }.life(hoozap_moves.Bird { x, y: ground.to_f64() + 0.8, z, speed: 0.0 }, hoozap_moves.Attack {})
+        let plan = first_attack(6, 1.0).plan(hoozap_moves.THUNDER, b, at_foe(b, hoozap_moves.Bird { x, y: life.y, z, speed: 0.0 }), [life])
+        let (k, room) = free_way(plan, b, Wood {}, [life])
+        assert plan.aimed == 5 && k == 0 && room > 4.0
+        tried += 1
+    }
+    assert tried > 3
+}
