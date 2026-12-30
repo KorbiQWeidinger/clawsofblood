@@ -230,7 +230,8 @@
     const NS = x.wilds_state_size(), stateAt = alloc(NS * 8), MAXE = 24, SHOWN = 528, shownAt = alloc(MAXE * SHOWN * 4), eyeAt = alloc(24);
     const state = () => new Float64Array(x.memory.buffer, stateAt, NS);
     const shown = () => new Float32Array(x.memory.buffer, shownAt, MAXE * SHOWN);
-    x.wilds_begin(stateAt, NS, 20261229);
+    // The world is the same for everyone; which animal you wake as is not.
+    x.wilds_begin(stateAt, NS, location.hash === '#hold' ? 20261229 : (Math.random() * 2 ** 31) | 0);
 
     // Creatures: grown once each, drawn many times with different joints.
     // Each kind grows off the main thread and is missing from `kinds` until it arrives.
@@ -254,9 +255,8 @@
       send();
     };
     // The player's own kind first, then the rest.
-    growHere(0);
-    asked.add(0);
-    for (let id = 1; id < x.wilds_species(); id++) grow(id);
+    { const mine = state()[32 + 1] | 0; growHere(mine); asked.add(mine); }
+    for (let id = 0; id < x.wilds_species(); id++) grow(id);
     const creatures = (p, strand) => {
       use(p);
       const S = shown();

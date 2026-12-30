@@ -12,7 +12,9 @@ priv const HEAD: u64 = 32
 priv const SLOT: u64 = 30
 priv const EVENTS: u64 = 16
 /// Length of the state array.
-pub const STATE: u64 = 32 + 24 * 30 + 16 * 4
+/// After the events: each kind's own level and experience, kept while the player is another kind.
+priv const KEPT: u64 = 32 + 24 * 30 + 16 * 4
+pub const STATE: u64 = 32 + 24 * 30 + 16 * 4 + 96
 
 priv const H_TIME: u64 = 0
 priv const H_RNG: u64 = 1
@@ -158,9 +160,10 @@ pub fn begin(mut s: [f64], seed: u32) {
     }
     s[H_HOME_X] = x
     s[H_HOME_Z] = z
-    s[H_UNLOCKED] = 1.0
     s[H_SWAP] = -1.0
-    spawn(mut s, 0, 0.0, x, z, 1.0)
+    let kind = first_kind(mut s)
+    s[H_UNLOCKED] = (1 << kind).to_f64()
+    spawn(mut s, 0, kind.to_f64(), x, z, 1.0)
 }
 
 priv fn turn_toward(from: f64, to: f64, most: f64) -> f64 {
@@ -215,6 +218,65 @@ priv fn travel(mut s: [f64], i: u64, dt: f64) {
 }
 
 /// `i` strikes whatever stands before it. Returns how many it hit.
+/// Puts the level and experience the player has now away under `kind`.
+priv fn keep(mut s: [f64], kind: u32) {
+    if kind >= 32 { return }
+    s[KEPT + kind.to_u64()] = s[H_LEVEL]
+    s[KEPT + 32 + kind.to_u64()] = s[H_XP]
+    // Its share of life, plus one so that zero means never played.
+    s[KEPT + 64 + kind.to_u64()] = 1.0 + s[e(0, HP)] / s[e(0, HP_MAX)]
+}
+
+/// Makes the player's body `kind`, with the level that kind has earned. Life keeps its share.
+priv fn become(mut s: [f64], kind: u32) {
+    let had = s[KEPT + 64 + kind.to_u64()]
+    let share = if had >= 1.0 { std.f64.min(1.0, had - 1.0) } else { 1.0 }
+    s[e(0, KIND)] = kind.to_f64()
+    s[H_LEVEL] = std.f64.max(1.0, s[KEPT + kind.to_u64()])
+    s[H_XP] = s[KEPT + 32 + kind.to_u64()]
+    // PLACEHOLDER: life grows with level.
+    s[e(0, HP_MAX)] = 100.0 + 10.0 * (s[H_LEVEL] - 1.0)
+    s[e(0, HP)] = s[e(0, HP_MAX)] * share
+}
+
+/// Korbi: a defeat costs the animal that fell, and nothing else. The player goes on as one of the others,
+/// or as a new random animal at level 1 when none is left. (Which of the others: a random one, unconfirmed.)
+priv fn fallen(mut s: [f64]) {
+    let lost = s[e(0, KIND)].to_u32()
+    let left = s[H_UNLOCKED].to_u64().to_u32() & ~(1 << lost)
+    s[KEPT + lost.to_u64()] = 0.0
+    s[KEPT + 32 + lost.to_u64()] = 0.0
+    s[KEPT + 64 + lost.to_u64()] = 0.0
+    let count: u32 = 0
+    for k in 0..SPECIES { if (left >> k) & 1 == 1 { count += 1 } }
+    let next = first_kind(mut s)
+    if count > 0 {
+        let pick = (roll(mut s) * count.to_f32()).to_u32()
+        let seen: u32 = 0
+        for k in 0..SPECIES {
+            if (left >> k) & 1 == 1 {
+                if seen == pick || seen + 1 == count { next = k; break }
+                seen += 1
+            }
+        }
+    }
+    s[H_UNLOCKED] = (left | (1 << next)).to_f64()
+    let deaths = s[H_DEATHS] + 1.0
+    let hx = s[H_HOME_X]
+    let hz = s[H_HOME_Z]
+    spawn(mut s, 0, next.to_f64(), hx, hz, 1.0)
+    become(mut s, next)
+    s[H_SWAP] = -1.0
+    s[H_DEATHS] = deaths
+}
+
+/// A random animal to start as. The two stand-in pups (kinds 0 and 1) are left out once real ones exist.
+priv fn first_kind(mut s: [f64]) -> u32 {
+    if SPECIES <= 2 { return 0 }
+    let pick = 2 + (roll(mut s) * (SPECIES - 2).to_f32()).to_u32()
+    if pick >= SPECIES { SPECIES - 1 } else { pick }
+}
+
 priv fn unlock(mut s: [f64], kind: u32) {
     if kind < 32 { s[H_UNLOCKED] = (s[H_UNLOCKED].to_u64().to_u32() | (1 << kind)).to_f64() }
 }
@@ -253,7 +315,8 @@ priv fn strike(mut s: [f64], i: u64, reach: f64, harm: f64) {
         if d > 0.3 && (dx * fx + dz * fz) / d < 0.2 { continue }
         // A dodge in flight cannot be hit.
         if s[e(j, DODGE)] >= 0.0 { continue }
-        s[e(j, HP)] = s[e(j, HP)] - harm
+        let edge = element_edge(species_element(s[e(i, KIND)].to_u32()), species_element(s[e(j, KIND)].to_u32()))
+        s[e(j, HP)] = s[e(j, HP)] - harm * edge.to_f64()
         s[e(j, HURT)] = 1.0
         s[e(j, VX)] = fx * 7.0
         s[e(j, VZ)] = fz * 7.0
@@ -290,13 +353,7 @@ priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
         s[e(0, VZ)] = 0.0
         travel(mut s, 0, dt)
         if s[e(0, MIND_T)] > 2.2 {
-            // PLACEHOLDER: defeat. Korbi's rule (a new random animal, unlocks kept) arrives with real creatures.
-            let deaths = s[H_DEATHS] + 1.0
-            let hx = s[H_HOME_X]
-            let hz = s[H_HOME_Z]
-            spawn(mut s, 0, 0.0, hx, hz, 1.0)
-            s[H_SWAP] = -1.0
-            s[H_DEATHS] = deaths
+            fallen(mut s)
         }
         return
     }
@@ -481,7 +538,10 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
     if s[H_SWAP] >= 0.0 {
         let before = s[H_SWAP]
         s[H_SWAP] = before + d
-        if before < SWAP_TIME * 0.5 && s[H_SWAP] >= SWAP_TIME * 0.5 { s[e(0, KIND)] = s[H_SWAP_TO] }
+        if before < SWAP_TIME * 0.5 && s[H_SWAP] >= SWAP_TIME * 0.5 {
+            keep(mut s, s[e(0, KIND)].to_u32())
+            become(mut s, s[H_SWAP_TO].to_u32())
+        }
         if s[H_SWAP] >= SWAP_TIME { s[H_SWAP] = -1.0 }
     }
     // UI> hushed: the sky and the player's breathing go on, a change of creature finishes, nothing else moves.
@@ -495,6 +555,11 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
         return
     }
     // <UI
+    // PLACEHOLDER: animals the player is not being heal slowly, so changing is no free heal.
+    for k in 0..32 {
+        let had = s[KEPT + 64 + k]
+        if had >= 1.0 && had < 2.0 { s[KEPT + 64 + k] = std.f64.min(2.0, had + 0.01 * d) }
+    }
     player(mut s, mx, mz, cam_yaw, buttons, d)
     for i in 1..MAX_ENTITIES {
         if s[e(i, ALIVE)] != 0.0 { wild(mut s, i, d) }
@@ -551,6 +616,7 @@ pub fn present(s: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: 
         shown[at + 11] = rel.y + species_traits(kind).height * size + 0.25
         shown[at + 12] = rel.z
         shown[at + 13] = s[e(i, LEVEL)].to_f32()
+        shown[at + 15] = species_element(kind).to_f32()
         shown[at + 14] = if s[e(i, MIND)] > 0.5 || s[e(i, HP)] < s[e(i, HP_MAX)] { 1.0 } else { 0.0 }
         let place = math.Mat4.from_translation(rel).mul(math.Mat4.from_rotation_y(s[e(i, YAW)].to_f32())).mul(math.Mat4.from_scale(v3(size, size * (0.25 + 0.75 * fall), size)))
         for j in 0..rig.joints.len() {
@@ -582,6 +648,7 @@ pub fn present(s: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: 
     out[108] = s[e(0, KIND)].to_f32()
     out[109] = s[e(0, HP)].to_f32()
     out[110] = s[e(0, HP_MAX)].to_f32()
+    out[111] = species_element(s[e(0, KIND)].to_u32()).to_f32()
 }
 
 priv fn out_mat(mut o: [f32], at: u64, m: math.Mat4) {

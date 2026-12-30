@@ -124,15 +124,29 @@ priv fn way(moves: u8) -> str {
     }
 }
 
+priv fn element_name(el: u32) -> str {
+    match el {
+        FIRE => "Fire",
+        ICE => "Ice",
+        WATER => "Water",
+        NATURE => "Nature",
+        STORM => "Storm",
+        SHADOW => "Shadow",
+        LIGHT => "Light",
+        _ => "",
+    }
+}
+
 /// What the character screen says about creature `kind`, one fact per line: name, how it moves, length,
-/// height, easy pace and flat-out pace. Then one line per ability, as `+name|what it does|which button`,
+/// height, easy pace, flat-out pace, its element's number, its element and the element that one beats. Then one line per ability, as `+name|what it does|which button`,
 /// and one per ability it has not learned yet, as `-name|what it takes`.
 /// PLACEHOLDER: every creature has the same four abilities and two open places until Korbi decides what each can learn.
 /// Returns the length written, or 0 if `out` is too small.
 @export("wilds_sheet")
 pub fn sheet(kind: u32, mut out: [u8]) -> u32 {
     let t = species_traits(kind)
-    let text = "${t.name}\n${way(t.moves)}\n${t.length}\n${t.height}\n${t.pace}\n${t.dash}\n"
+    let el = species_element(kind)
+    let text = "${t.name}\n${way(t.moves)}\n${t.length}\n${t.height}\n${t.pace}\n${t.dash}\n$el\n${element_name(el)}\n${element_name(element_beats(el))}\n"
     text.push("+Strike|A quick blow at whatever stands in front of you.|attack\n")
     text.push("+Dodge|A burst of speed that nothing can hit.|dodge\n")
     text.push("+Sprint|Flat out, for as long as your stamina lasts.|sprint\n")
