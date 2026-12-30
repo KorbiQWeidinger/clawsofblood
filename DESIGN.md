@@ -163,7 +163,8 @@ These are stand-ins in the first playable build, not decisions. They are listed 
 
 - While playing, the screen shows only your health and stamina, at the top right.
 - They are two slim curved bars made of particles, red for health and gold for stamina, that crumble into sparks as they empty.
-- A separate, carefully designed screen shows your level, your abilities and the rest. It is made of particles, not of ordinary menu panels.
+- A separate, carefully designed screen shows your level, your abilities and the rest. It is made of particles, without panels.
+- On that screen your animal floats in the middle, and each ability circles it as a small particle sculpture. Locked abilities are dim and half formed.
 
 **Proposed**
 
@@ -176,7 +177,11 @@ These are stand-ins in the first playable build, not decisions. They are listed 
 
 *The chosen direction for the bars. This is a mood image, not the game.*
 
-**Open**: [the design of the level and abilities screen](#open-questions) (question 1).
+![A thunder owl made of glowing grains, circled by a lightning bolt, wings, a claw and a half-formed storm cloud](design/images/look-level.jpg)
+
+*The chosen direction for the level and abilities screen. This is a mood image, not the game.*
+
+**Open**: [how evolutions appear on that screen](#open-questions) (question 1).
 
 ## The world
 
@@ -276,7 +281,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 
 | | Question | Default until answered |
 |---|---|---|
-| 1 | What does the level and abilities screen look like? The first options were turned down, and new ones made of particles are being drawn. | Waits for Korbi's pick |
+| 1 | How do evolutions appear on the level and abilities screen? | The next form stands behind your animal as a faint outline of particles |
 | 2 | Which element beats which? | The table under [Fighting](#fighting) |
 | 3 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
 | 4 | What does a swimmer such as Zapray do on land? | It glides just above the ground, slower than in water |
@@ -305,6 +310,7 @@ All decisions were made by Korbi on 29 and 30 December 2026.
 | Overall look | Cinematic storm | Bright storybook; world of light points |
 | Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Health and stamina | Two curved particle bars | Heart ring; heartbeat line |
+| Level and abilities screen | Abilities circling your animal as particle sculptures | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Going public | Only after Korbi has seen the game | Going live on the night of 30 December |
 | Beaten monsters | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
