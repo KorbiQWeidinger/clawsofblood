@@ -396,7 +396,7 @@ void main(){
 const WATER_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uScene; uniform sampler2D uDepth; uniform vec2 uSize;
 #ifdef MESH
-in vec3 vP; in vec3 vW; in vec4 vLit; in float vDeep; in float vFoam; out vec4 o;
+in vec3 vP; in vec3 vW; in vec4 vLit; in float vDeep; in float vFoam; in vec2 vRun; out vec4 o;
 #else
 in vec3 vP; in vec3 vW; flat in vec4 vLit; flat in float vDeep; out vec4 o;
 #endif
@@ -407,13 +407,34 @@ void main(){
   float dist=length(vP); vec3 v=-vP/dist;
   float calm=1./(1.+dist*.03);
   vec3 g1=texture(uGrain,vec3(vW.xz*.16+TIME*vec2(.010,.006),TIME*.030)).rgb-.5, g2=texture(uGrain,vec3(vW.zx*.55-TIME*vec2(.013,.02),TIME*.05+.4)).rgb-.5;
-  vec3 n=normalize(vec3((g1.x*.050+g2.x*.030)*calm,1.,(g1.y*.050+g2.y*.030)*calm));
+  vec2 dent=(g1.xy*.050+g2.xy*.030)*calm; float froth=0., crest=0.;
+#ifdef MESH
+  // A stream carries its surface along: two pictures of it take turns, each starting anew while the other is seen.
+  float run=length(vRun); run=run<.06?0.:run;
+  if(run>0.){
+    float a=fract(TIME*.45), b=fract(a+.5), m=abs(a*2.-1.); vec2 q=vRun*1.5;
+    vec3 s1=texture(uGrain,vec3((vW.xz-q*a)*vec2(.42),.21)).rgb, s2=texture(uGrain,vec3((vW.xz-q*b)*vec2(.42)+.37,.63)).rgb;
+    vec3 s=mix(s1,s2,m)-.5; dent+=s.xy*.30*run*calm; froth+=smoothstep(.10,.20,s.z+.10*run*run)*.75*smoothstep(.15,.8,run);
+  }
+  // Waves run outward from where a fall lands.
+  if(vFoam>.01){
+    float far=(1.-vFoam)*7.; vec2 way=vec2(dFdx(vFoam),dFdy(vFoam)); vec2 wx=dFdx(vW.xz), wy=dFdy(vW.xz); float det=wx.x*wy.y-wx.y*wy.x;
+    vec2 grad=abs(det)>1e-9?vec2(way.x*wy.y-way.y*wx.y,way.y*wx.x-way.x*wy.x)/det:vec2(0.); grad/=max(length(grad),1e-4);
+    float w=sin(far*5.2-TIME*6.5+(g1.z+g2.z)*3.), fade=exp(-far*.55);
+    dent+=grad*w*.17*fade; crest=smoothstep(.55,.95,w)*fade*smoothstep(-.12,.10,g2.x+g1.y);
+    froth+=smoothstep(.30,.62,exp(-far*.75)+(g2.x+g1.x)*.75);
+  }
+  // Now and then a drop falls from the leaves and draws a ring.
+  { vec2 cell=floor(vW.xz/1.7); float id=hash(cell), beat=TIME*.17+id*7., age=fract(beat)*5.9; vec2 mid=(cell+.5+(vec2(hash(cell+floor(beat)+3.1),hash(cell+floor(beat)+7.7))-.5)*.35)*1.7, d=vW.xz-mid;
+    float r=length(d), ring=(r-age*.34); if(age<1.8&&id>.35){ float w=exp(-ring*ring*900./(1.+dist*.4))*(1.-age/1.8)*smoothstep(.85,.6,r); dent+=d/max(r,.01)*w*.35*calm; crest+=w*.30; } }
+#endif
+  vec3 n=normalize(vec3(dent.x,1.,dent.y));
   // What lies under the surface, bent a little and drowned with depth.
   float gap=max(0.,back-here);
   vec2 bent=px+n.xz*.35*min(1.,gap*2.)*calm;
   vec3 under=loosen(texture(uScene,bent).rgb);
   under*=exp(-gap*vec3(1.5,1.0,.85)*1.1);
-  under+=vec3(.0025,.0060,.0075)*(1.-exp(-gap*2.));
+  under+=vec3(.0030,.0105,.0135)*(1.-exp(-gap*1.6));
   // Follow the mirrored ray across the picture; where it leaves it, use the sky.
   vec3 r=reflect(-v,n); r.y=max(r.y,.01);
   vec3 mirror=heavens(r,false);
@@ -446,11 +467,14 @@ void main(){
   // The film of water thins out to nothing at its edge.
   c=mix(loosen(texelFetch(uScene,ivec2(px*vec2(textureSize(uScene,0))),0).rgb)*.8,c,smoothstep(0.,.05,gap+.004));
   // A thin bright line where it touches the shore.
-  float edge=gap+(g2.x+g1.y)*.05; c+=MOONLIGHT*.05*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
+  float edge=gap+(g2.x+g1.y)*.05+.012*sin(TIME*1.1+g1.z*20.); c+=MOONLIGHT*.05*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
 #ifdef MESH
-  // Foam where a fall lands: rings that run outward and break up.
-  float froth=vFoam+(g2.x+g1.x)*.9; float ring=.5+.5*sin(vFoam*22.+TIME*5.+g2.y*9.);
-  c=mix(c,vec3(.24,.33,.37)*(1.+2.*FLASH),smoothstep(.45,.95,froth)*.85+smoothstep(.05,.6,froth)*ring*ring*.30);
+  // White water: thick where a fall lands, in torn streaks where a stream runs, a line on the crest of a wave.
+  float lace=smoothstep(-.10,.16,g2.y+g1.z*.6);
+  c=mix(c,vec3(.27,.37,.41)*(1.+2.*FLASH),sat(froth*(.45+.55*lace))*.85*smoothstep(0.,.04,gap));
+  c+=vec3(.10,.16,.19)*crest*(1.-sat(froth));
+  // The moon breaks on every small slope that faces it.
+  float glint=pow(sat(dot(normalize(v+MOON),normalize(vec3(dent.x*9.+(g2.z)*.10,1.,dent.y*9.+(g1.z)*.10)))),420.); c+=MOONLIGHT*smoothstep(.10,.95,glint)*.13*vLit.y;
 #endif
   vec4 a=air(vP);
   o=vec4(squeeze(mix(c,a.rgb,a.a)),1.);
@@ -548,6 +572,49 @@ const LAY_FS: str = """
 precision highp float;
 in vec2 uv; out vec4 o; uniform sampler2D tex;
 void main(){ o=texture(tex,uv); }
+"""
+
+// The mist is drawn small. Where something stands before it, only those of its pixels count that lie as far away as
+// what is seen here, so that no edge turns to steps.
+const DRAPE_FS: str = """
+uniform sampler2D tex; uniform sampler2D uDepth; uniform vec2 uScale;
+in vec2 uv; out vec4 o;
+void main(){
+  vec2 size=vec2(textureSize(tex,0)), p=uv*size-.5, b=floor(p), f=p-b;
+  float here=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); vec4 sum=vec4(0.); float all=0.;
+  ivec2 most=textureSize(uDepth,0)-1, top=ivec2(size)-1;
+  for(int i=0;i<4;i++){
+    ivec2 q=clamp(ivec2(b)+ivec2(i&1,i>>1),ivec2(0),top); vec2 e=mix(1.-f,f,vec2(i&1,i>>1));
+    float there=depthOf(texelFetch(uDepth,min(ivec2((vec2(q)+.5)*uScale),most),0).r);
+    float w=(e.x*e.y+.02)/(.02+abs(there-here)/(min(here,there)+1.)); sum+=w*texelFetch(tex,q,0); all+=w;
+  }
+  o=sum/all;
+}
+"""
+
+// Leaves that let go: each a small folded blade that turns as it sails down.
+const SHED_VS: str = """
+layout(location=0) in vec4 aA;
+layout(location=1) in vec4 aB;
+out vec2 vUv; out vec3 vN; out vec3 vP; flat out float vTone;
+void main(){
+  int q=gl_VertexID/6, k=gl_VertexID%6; vec2 g=vec2(k==1||k==2||k==4?1.:0.,k==2||k==4||k==5?1.:0.); g.x=float(q)-1.+g.x;
+  vec3 p=vec3(g.x*.24,abs(g.x)*.09,g.y-.5)*aA.w, n=normalize(vec3(-sign(float(q)-.5)*.35,1.,0.));
+  float s=sin(aB.y),c=cos(aB.y); mat3 X=mat3(1.,0.,0.,0.,c,s,0.,-s,c); s=sin(aB.z);c=cos(aB.z); mat3 Z=mat3(c,s,0.,-s,c,0.,0.,0.,1.); s=sin(aB.x);c=cos(aB.x); mat3 Y=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
+  mat3 M=Y*X*Z; vP=aA.xyz+M*p; vN=M*n; vUv=g; vTone=aB.w; gl_Position=VP()*vec4(vP,1.);
+}
+"""
+
+const SHED_FS: str = """
+in vec2 vUv; in vec3 vN; in vec3 vP; flat in float vTone; out vec4 o;
+void main(){
+  float side=abs(vUv.x), t=vUv.y, wide=pow(sin(3.1416*pow(t*.92+.04,.75)),.8), cut=wide-side; if(cut<0.) discard;
+  vec3 v=normalize(-vP), n=normalize(vN); if(dot(n,v)<0.) n=-n;
+  vec3 alb=mix(vec3(.018,.026,.095),vec3(.62,.30,.075),smoothstep(.30,.06,cut)*(.35+.65*t)+.35*vTone); alb*=1.-.4*smoothstep(.10,.0,side);
+  float m=smoothstep(-.1,.1,dot(n,MOON))*.5+smoothstep(.35,.5,dot(n,MOON))*.5;
+  vec3 c=alb*(dome(n)*2.5+MOONLIGHT*(.15+.85*m)+vec3(.12,.18,.23)+FLASH*vec3(.8,1.1,1.4))+vec3(1.,.44,.10)*.04*smoothstep(.2,.0,cut);
+  vec4 f=air(vP); o=vec4(squeeze(mix(c,f.rgb,f.a)),1.);
+}
 """
 
 // Sparks adrift around the camera: gold ones that wander, and blue ones that jump.
@@ -664,7 +731,7 @@ layout(location=6) in vec4 aPlace;
 layout(location=7) in vec4 aTurn;
 #define uOrigin aPlace.xyz
 #define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
-out vec3 vP; out vec3 vW; out vec3 vN; out vec4 vCol; out vec4 vMisc; out vec2 vLeaf; flat out uint vKind; out vec4 vAir; flat out float vFade;
+out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vLeaf; flat out mediump uint vKind; out mediump vec4 vAir; flat out float vFade;
 vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
 void main(){
   vFade=aTurn.w;
@@ -694,8 +761,9 @@ layout(location=1) in vec4 aCol;
 layout(location=4) in vec4 aMisc;
 layout(location=5) in vec2 aLeaf;
 uniform vec3 uOrigin; uniform vec3 uWorld;
-out vec3 vP; out vec3 vW; out vec4 vLit; out float vDeep; out float vFoam;
+out vec3 vP; out vec3 vW; out vec4 vLit; out float vDeep; out float vFoam; out vec2 vRun;
 void main(){
+  vRun=aCol.rg*aCol.rg*2.-1.;
   vP=aPos+uOrigin; vW=aPos+uWorld; vLit=vec4(1.,aCol.a,aMisc.x,aMisc.y); vDeep=aMisc.z; vFoam=aLeaf.x;
   gl_Position=VP()*vec4(vP,1.);
 }
@@ -707,27 +775,35 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aCol;
 layout(location=5) in vec2 aLeaf;
 uniform vec3 uOrigin; uniform vec3 uWorld;
-out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out float vZ;
+out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out float vZ; out float vFoot;
+layout(location=4) in vec4 aMisc;
 void main(){
-  vP=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vAir=air(vP);
+  vP=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vFoot=aMisc.x; vAir=air(vP);
   gl_Position=VP()*vec4(vP,1.); vZ=gl_Position.w;
 }
 """
 
 const SHEET_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uDepth;
-in vec3 vP; in vec2 vUv; in vec4 vCol; in vec4 vAir; in float vZ; out vec4 o;
+in vec3 vP; in vec2 vUv; in vec4 vCol; in vec4 vAir; in float vZ; in float vFoot; out vec4 o;
 void main(){
   float back=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); if(back<vZ) discard;
-  float wide=vCol.r*vCol.r*4., t=vUv.y, born=t-TIME, seed=vCol.g*7.;
-  float a=texture(uGrain,vec3(vUv.x*wide*.55+seed,born*.42,seed)).a, b=texture(uGrain,vec3(vUv.x*wide*1.7+seed,born*.75,seed+.4)).a;
-  float thread=a*.55+b*.45, tear=smoothstep(.1,1.6,t);
-  float body=smoothstep(.40+.10*tear,.60,thread+.16*(1.-tear));
-  float side=1.-smoothstep(.62,1.,abs(vUv.x)+(a-.5)*.9);
-  float k=(.22+.68*body)*side*smoothstep(0.,.12,t)*vCol.a*(1.-.25*tear);
-  // It sinks into the pool instead of being cut off by it.
-  k*=sat((back-vZ)*2.5+.15);
-  vec3 c=mix(vec3(.050,.085,.105),vec3(.30,.40,.45),body*body)*(1.+2.*FLASH);
+  float wide=vCol.r*vCol.r*2., t=vUv.y, seed=vCol.g*7.; bool veil=vCol.b<.1;
+  // Every strand has its own speed, and is torn longer the further it has fallen.
+  float born=t-TIME*(veil?.9:.85+.45*vCol.b*vCol.b), x=vUv.x*wide;
+  vec4 g=texture(uGrain,vec3(x*1.3+seed,born*.55,seed)), h=texture(uGrain,vec3(x*3.4+seed*1.7+g.r*.10,born*1.5,seed+.4));
+  float thread=g.a*.5+h.a*.5, tear=smoothstep(.15,1.7,t);
+  float lip=smoothstep(.34,.02,t), foot=vFoot*vFoot;
+  float body=smoothstep(.38+.12*tear,.62,thread+.14*(1.-tear)+.10*lip);
+  // The sides fray; no edge is a line.
+  float edge=1.-abs(vUv.x)-(g.r*.55+h.r*.40)*(.45+.5*tear), side=smoothstep(0.,.34,edge);
+  float k=(veil?.05+.22*body:.07+.55*body)*side*smoothstep(0.,.07,t)*vCol.a*(1.-.30*tear);
+  // White where it breaks over the lip and where it lands.
+  float white=sat(lip*.40*smoothstep(.42,.6,h.a)+foot*smoothstep(.30,.6,h.a+foot*.2)); k=max(k,white*side*.75*vCol.a);
+  // It sinks into the pool instead of being cut off by it, and never fills the view.
+  k*=sat((back-vZ)*2.5+.15)*smoothstep(.25,1.6,vZ);
+  vec3 c=mix(vec3(.040,.085,.110),vec3(.22,.33,.38),max(body*body*(veil?.55:.9),white))*(1.+2.*FLASH);
+  c+=MOONLIGHT*.10*smoothstep(.62,.80,thread)*(1.-tear*.5);
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c)*k,k);
 }
@@ -735,7 +811,7 @@ void main(){
 
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
-in vec3 vP; in vec3 vW; in vec3 vN; in vec4 vCol; in vec4 vMisc; in vec2 vLeaf; flat in uint vKind; in vec4 vAir; flat in float vFade; out vec4 o;
+in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; out vec4 o;
 // Light in three tones with short, soft edges, as if painted.
 float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
 void main(){
@@ -862,6 +938,9 @@ pub fn shader(id: u32) -> str {
         36 => "$full$SHEET_FS",
         37 => "$head#define FADE\n$COMMON\n$CARVED_FS",
         38 => "$head#define FADE\n#define LEAF\n$COMMON\n$CARVED_FS",
+        40 => "$full$SHED_VS",
+        41 => "$full$SHED_FS",
+        39 => "$head$COMMON\n$DRAPE_FS",
         _ => "",
     }
 }

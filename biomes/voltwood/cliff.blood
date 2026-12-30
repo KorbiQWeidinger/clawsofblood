@@ -1,0 +1,95 @@
+/// How rock breaks: into angular blocks with flat faces, cracks between them, and level ledges.
+namespace voltwood
+
+/// The block of broken rock a place belongs to: its number and its heart.
+@derive(Copy)
+pub struct Block {
+    pub i: i64
+    pub j: i64
+    pub x: f64
+    pub z: f64
+}
+
+/// Blocks about `w` metres wide that fill the plane with straight sides.
+pub fn block_at(x: f64, z: f64, w: f64, seed: u32) -> Block {
+    let i = std.f64.floor(x / w).to_i64()
+    let j = std.f64.floor(z / w).to_i64()
+    let best = Block { i, j, x, z }
+    let near: f64 = 1.0e18
+    for b in j - 1..=j + 1 {
+        for a in i - 1..=i + 1 {
+            let cx = (a.to_f64() + 0.12 + 0.76 * rnd(a, b, seed).to_f64()) * w
+            let cz = (b.to_f64() + 0.12 + 0.76 * rnd(a, b, seed + 1).to_f64()) * w
+            let d = (x - cx) * (x - cx) + (z - cz) * (z - cz)
+            if d < near {
+                near = d
+                best = Block { i: a, j: b, x: cx, z: cz }
+            }
+        }
+    }
+    best
+}
+
+priv const SHARD: f64 = 3.6
+
+/// What is known about the blocks along the edges of a layer, so that each is looked at only once.
+pub struct Shards { seen: Map<(i64, i64), (f32, f32, f32)> }
+
+pub fn Shards.new() -> Shards { Shards { seen: Map.new() } }
+
+/// How far inside layer `k` a place is once its edge has broken into straight faces and sharp corners.
+/// `f` is what [[inside]] says; the edge moves by less than a metre, and not at all where water runs over it.
+pub fn Shards.cut(mut m: Shards, k: u64, x: f64, z: f64, f: f32, brooks: Vec<Brook>) -> f32 {
+    if f < -2.2 || f > 3.0 { return f }
+    let q = block_at(x, z, SHARD, WORLD + 640 + k.to_u32() * 3)
+    let (at, gx, gz) = m.seen.get((q.i, q.j)) ?? (-99.0f32, 0.0f32, 0.0f32)
+    if at < -90.0 {
+        at = inside(k, q.x, q.z)
+        gx = (inside(k, q.x + 0.9, q.z) - inside(k, q.x - 0.9, q.z)) / 1.8
+        gz = (inside(k, q.x, q.z + 0.9) - inside(k, q.x, q.z - 0.9)) / 1.8
+        // Each block has slipped a little, and its face is turned a little.
+        at += 0.9 * (rnd(q.i, q.j, WORLD + 650) - 0.5)
+        let turn = 0.7 * (rnd(q.i, q.j, WORLD + 651) - 0.5)
+        let ax = gx - gz * turn
+        gz += gx * turn
+        gx = ax
+        m.seen.insert((q.i, q.j), (at, gx, gz))
+    }
+    let flat = at + gx * (x - q.x).to_f32() + gz * (z - q.z).to_f32()
+    let calm = step01(-0.6, -2.4, wetness(brooks, k, x, z)) * step01(-2.2, -1.4, f) * step01(3.0, 2.0, f)
+    // Breaking never makes land where there was only air.
+    let broken = mix(f, std.f32.clamp(flat, f - 0.95, f + 0.95), calm)
+    if f < -0.7 { std.f32.min(broken, -0.05) } else { broken }
+}
+
+/// The depths at which a cliff is measured: pairs close together, so that a ledge between them is level and sharp.
+pub const ROWS: u64 = 13
+pub fn row_depth(k: u64, r: u64) -> f32 {
+    let d: [f32; 9] = [0.0, 0.85, 1.1, 2.6, 2.9, 5.0, 5.35, 8.8, 9.2]
+    // The last lies where the mist lets nothing through.
+    let rest = base(k) + 26.0 - 9.2
+    if r < 9 { d[r] } else { 9.2 + rest * [0.36f32, 0.40, 0.72, 1.0][r - 9] }
+}
+
+/// How far the rock lies behind the edge at depth `y` of a layer, for a mesh of cells `step` wide.
+///
+/// Between two ledges the wall is made of blocks. Each stands forward or back as a whole, with a flat face that
+/// leans its own way; where a block stands back, its neighbours show their sides.
+pub fn wall_back(p: math.Vec3, y: f32, k: u64, s: u32, step: f32) -> f32 {
+    let r: u64 = 1
+    while r + 2 < ROWS && y > 0.5 * (row_depth(k, r) + row_depth(k, r + 1)) { r += 2 }
+    let band = r / 2
+    let w = [2.3f32, 2.6, 3.1, 4.2, 5.5, 7.0][band]
+    let out = [0.30f32, 1.0, 1.5, 2.0, 2.6, 3.2][band]
+    // Far away a block smaller than a cell is only its average.
+    let clear = step01(w * 1.4, w * 0.6, step)
+    let back = 0.60 * undercut(y) + out * 0.5
+    if clear <= 0.0 { return back }
+    let q = block_at(p.x.to_f64(), p.z.to_f64(), w.to_f64(), s + band.to_u32() * 17)
+    let v = rnd(q.i, q.j, s + 3 + band.to_u32())
+    let lean = around(rnd(q.i, q.j, s + 5 + band.to_u32()) * std.f32.TAU).scale(0.30)
+    let tilt = lean.x * (p.x - q.x.to_f32()) + lean.z * (p.z - q.z.to_f32()) + 0.10 * (y - row_depth(k, r)) * (v - 0.3)
+    // Now and then a block has fallen out and left a hole behind.
+    let gone = if rnd(q.i, q.j, s + 7 + band.to_u32()) > 0.86 { 0.9 } else { 0.0 }
+    back + ((v - 0.5) * out + tilt + gone) * clear
+}

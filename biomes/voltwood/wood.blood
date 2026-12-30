@@ -1,0 +1,280 @@
+/// Wood in other states: broad trees with flat clouds of leaves, dead ones, fallen ones, stumps, and twigs woven into a nest.
+namespace voltwood
+
+/// A broad tree of the smaller islands: one bending stem to the top, boughs of uneven length leaving it at different
+/// heights, and flat clouds of leaves at their ends.
+pub fn grow_umbrella(mut c: Cloud, seed: u32) {
+    let b = Bark { seed, gap: 0.058, rough: 0.9, moss: 0.8 }
+    let trunk = Limb.new()
+    let tall = c.range(8.6, 9.8)
+    let lean = around(c.range(0.0, std.f32.TAU))
+    let phase = c.range(0.0, 6.0)
+    for i in 0..=11 {
+        let y = -0.5 + (tall + 0.5) * i.to_f32() / 11.0
+        let up = std.f32.max(y, 0.0)
+        let r = 0.92 * (0.50 + 0.65 * std.f32.exp(-up / 0.9)) * (1.0 - 0.84 * step01(tall * 0.35, tall, y))
+        let side = v3(-lean.z, 0.0, lean.x)
+        trunk.to(lean.scale(0.018 * y * up + 0.34 * std.f32.sin(up * 0.75) * sat(up / 3.0)).add(side.scale(0.38 * std.f32.sin(up * 0.62 + phase) * sat(up / 4.0))).add(v3(0.0, y, 0.0)), r)
+    }
+    rooted(mut c, mut trunk, b, 0.98, 6, 2.3, 0.27, 0.0)
+    wrap_limb(mut c, trunk, b)
+    for i in 0..4 { charge(mut c, trunk, b, 0.3, c.range(4.0, 7.4), i.to_f32() * 1.6 + c.unit(), 0.04, 2) }
+    let skin = Bark { seed: seed + 30, gap: 0.058, rough: 0.8, moss: 0.4 }
+    let boughs: u64 = 9
+    let turn = c.range(0.0, std.f32.TAU)
+    for i in 0..boughs {
+        let t = i.to_f32() / (boughs - 1).to_f32()
+        let s = mix(0.40, 0.95, t) * trunk.length() + c.range(-0.25, 0.25)
+        let (p, r, _, _) = trunk.at(s)
+        let out = around(turn + i.to_f32() * 2.39996 + c.range(-0.35, 0.35))
+        let long = mix(5.4, 2.3, t) * c.range(0.72, 1.18)
+        branch(mut c, p, out.add(v3(0.0, mix(0.55, 1.0, t), 0.0)), long, std.f32.min(mix(0.34, 0.20, t), r * 0.66), 1, Habit { rise: 0.1, tassels: 0.0, long: 0.0, flat: true }, skin, Seat { on: trunk.clone(), bark: b, s, r })
+    }
+    let (top_, _, _, _) = trunk.at(trunk.length())
+    cushion(mut c, top_.add(v3(0.0, 0.1, 0.0)), 1.5)
+    shine(mut c)
+}
+
+/// How far a splinter stands up at angle `a` of a break.
+priv fn splinter(a: f32, seed: u32) -> f32 {
+    let k = std.f32.floor(std.f32.rem_euclid(a / std.f32.TAU, 1.0) * 24.0 + 0.5).to_i64() % 24
+    let wide = rnd(k / 6, 2, seed)
+    0.25 + 1.5 * wide * wide + 0.8 * std.f32.pow(rnd(k, 1, seed), 2.0)
+}
+
+/// Covers a piece of broken wood: its far end, and if `both` its near end too, is torn into splinters around a hollow.
+priv fn wrap_broken(mut c: Cloud, l: Limb, b: Bark, both: bool, burnt: f32) {
+    let from = c.clay.dots.len()
+    wrap_limb(mut c, l, b)
+    if c.clay.dots.len() == from { return }
+    let (cols, rows) = l.grid(c.lod)
+    for side in 0..(if both { 2u64 } else { 1 }) {
+        let far = side == 0
+        let ring = from + (if far { (rows - 1) * cols } else { 0 })
+        let (mid, r, axis, _) = l.at(if far { l.length() } else { 0.0 })
+        let way = if far { axis } else { axis.neg() }
+        for i in 0..cols {
+            let d = c.clay.dots[ring + i]
+            d.pos = d.pos.add(way.scale(r * splinter(i.to_f32() / cols.to_f32() * std.f32.TAU, b.seed + side.to_u32()))).lerp(mid.add(way.scale(r)), 0.12)
+            d.color = paint(0.46, 0.38, 0.30)
+            c.clay.dots[ring + i] = d
+        }
+        // The heart of the break: pale wood, or embers where lightning went in.
+        let heart = c.clay.dots[ring]
+        heart.pos = mid.sub(way.scale(r * 0.5))
+        heart.color = paint(0.40, 0.31, 0.23).scale(1.0 - 0.8 * burnt)
+        heart.gold = 0.85 * burnt
+        heart.sky = 0.35
+        if far && c.clay.dots.len() == from + rows * cols + 1 { c.clay.dots[from + rows * cols] = heart }
+        else {
+            c.clay.dots.push(heart)
+            let n = c.clay.dots.len() - 1
+            for i in 0..cols {
+                let q = (i + 1) % cols
+                if far { c.clay.face(ring + i, n, ring + q) } else { c.clay.face(ring + q, n, ring + i) }
+            }
+        }
+    }
+}
+
+/// Bleaches wood, or chars it from height `burn` up.
+priv fn weather(mut c: Cloud, from: u64, burn: f32) {
+    for i in from..c.clay.dots.len() {
+        let d = c.clay.dots[i]
+        if d.kind != BARK { continue }
+        let black = step01(burn - 1.6, burn + 1.2, d.pos.y + 1.4 * noise3(d.pos.scale(0.8), 611))
+        d.color = d.color.scale(0.55).add(paint(0.33, 0.33, 0.34).scale(0.55)).lerp(paint(0.07, 0.065, 0.07), black)
+        d.moss *= 1.0 - black
+        c.clay.dots[i] = d
+    }
+}
+
+/// A dead tree still standing: bare, torn off at the top, one kind of it struck by lightning.
+pub fn dead_tree(seed: u32, lod: u32, burnt: bool) -> Cloud {
+    let c = Cloud.new(seed)
+    c.carved = true
+    c.lod = lod
+    c.bare = true
+    let b = Bark { seed, gap: 0.07, rough: 1.15, moss: 0.7 }
+    let tall = if burnt { 9.5 } else { 12.5 }
+    let trunk = Limb.new()
+    let lean = around(c.range(0.0, std.f32.TAU))
+    for i in 0..=10 {
+        let y = -0.6 + (tall + 0.6) * i.to_f32() / 10.0
+        let up = std.f32.max(y, 0.0)
+        trunk.to(lean.scale(0.012 * up * up + 0.25 * std.f32.sin(up * 0.6)).add(v3(0.0, y, 0.0)), 1.05 * (0.46 + 0.6 * std.f32.exp(-up / 1.1)) * (1.0 - 0.45 * sat(up / tall)))
+    }
+    rooted(mut c, mut trunk, b, 1.05, 6, 2.0, 0.27, 0.0)
+    let from = c.clay.dots.len()
+    wrap_broken(mut c, trunk, b, false, if burnt { 1.0 } else { 0.0 })
+    let n: u64 = if burnt { 4 } else { 7 }
+    for i in 0..n {
+        let t = i.to_f32() / n.to_f32()
+        let s = mix(0.34, 0.90, t) * trunk.length()
+        let (p, r, _, _) = trunk.at(s)
+        let out = around(i.to_f32() * 2.39996 + c.range(-0.3, 0.3))
+        let seat = Seat { on: trunk.clone(), bark: b, s, r }
+        let thick = std.f32.min(0.26, r * 0.6) * c.range(0.7, 1.0)
+        if i % 3 == 1 {
+            // Only a stump of this bough is left.
+            let l = Limb.new()
+            let way = unit3(out.add(v3(0.0, 0.5, 0.0)))
+            c.clay.joints.push((0.0, thick * 0.8, r))
+            for k in 0..5 { l.to(p.add(way.scale(k.to_f32() * 0.45)), thick * (1.0 - 0.08 * k.to_f32())) }
+            wrap_on(mut c, l, b, seat)
+        } else { branch(mut c, p, out.add(v3(0.0, c.range(0.2, 0.9), 0.0)), c.range(2.4, 4.6) * (1.2 - 0.5 * t), thick, 1, Habit { rise: 0.5, tassels: -1.0, long: 0.0 }, b, seat) }
+    }
+    weather(mut c, from, if burnt { tall * 0.45 } else { 99.0 })
+    if burnt { for i in 0..3 { charge(mut c, trunk, b, tall * 0.5, tall * 0.98, i.to_f32() * 2.1, 0.035, 2) } }
+    for i in 0..c.veins.len() { c.veins[i].sway *= 0.6 }
+    if burnt { shine(mut c) }
+    c
+}
+
+/// A trunk that fell long ago and lies in the moss, with the plate of roots it tore out or broken at both ends.
+pub fn fallen_trunk(seed: u32, lod: u32, roots: bool) -> Cloud {
+    let c = Cloud.new(seed)
+    c.carved = true
+    c.lod = lod
+    c.bare = true
+    let b = Bark { seed, gap: 0.07, rough: 1.1, moss: 1.0 }
+    let l = Limb.new()
+    let half: f32 = if roots { 3.7 } else { 3.0 }
+    let bend = c.range(0.25, 0.6)
+    for i in 0..=7 {
+        let t = i.to_f32() / 7.0
+        let r = (if roots { 0.62 } else { 0.52 }) * (1.0 - 0.34 * t)
+        l.to(v3(mix(-half, half, t), r * 0.72 - 0.10, bend * std.f32.sin(t * 3.0)), r)
+    }
+    wrap_broken(mut c, l, b, true, 0.0)
+    for i in 0..4 {
+        let s = c.range(0.35, 0.9) * l.length()
+        let (p, r, _, _) = l.at(s)
+        let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let way = v3(c.range(0.2, 0.8), c.range(0.5, 1.2), side * c.range(0.4, 1.0))
+        branch(mut c, p, way, c.range(0.9, 2.3), r * 0.36, 0, Habit { rise: 0.4, tassels: -1.0, long: 0.0 }, b, Seat { on: l.clone(), bark: b, s, r })
+    }
+    if roots {
+        for i in 0..9 {
+            let a = i.to_f32() / 9.0 * std.f32.TAU + c.range(-0.2, 0.2)
+            let q = Limb.new()
+            let long = c.range(0.8, 1.7)
+            let out = v3(-0.35, std.f32.cos(a), std.f32.sin(a))
+            for k in 0..5 {
+                let t = k.to_f32() / 4.0
+                q.to(v3(-half + 0.25, 0.42, 0.0).add(out.scale(long * t)).add(v3(0.35 * t * t - 0.2 * t, 0.0, 0.0)).add(c.dir().scale(0.12 * t)), 0.20 * (1.0 - 0.8 * t))
+            }
+            wrap_limb(mut c, q, b)
+        }
+    } else {
+        // The piece that broke off lies a step further on.
+        let q = Limb.new()
+        for k in 0..4 { q.to(v3(half + 1.0 + 0.55 * k.to_f32(), 0.17, 0.35 + 0.24 * k.to_f32()), 0.33 - 0.02 * k.to_f32()) }
+        wrap_broken(mut c, q, Bark { seed: seed + 5, gap: 0.07, rough: 1.1, moss: 1.0 }, true, 0.0)
+    }
+    weather(mut c, 0, 99.0)
+    // Life moves in: mushrooms along its flank and ferns leaning over it.
+    let had = c.state
+    if lod < 2 {
+        for i in 0..4 {
+            let (p, r, _, _) = l.at(c.range(0.15, 0.85) * l.length())
+            let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+            if i < 2 { caps(mut c, p.add(v3(0.0, r * 0.86, 0.0)), 0.26, if lod == 0 { 8 } else { 4 }) }
+            else { fern_carved(mut c, v3(p.x, 0.02, side * (r + 0.35)), 0.7) }
+        }
+    }
+    c.state = had
+    c
+}
+
+/// What is left where a tree broke off.
+pub fn stump(seed: u32, lod: u32) -> Cloud {
+    let c = Cloud.new(seed)
+    c.carved = true
+    c.lod = lod
+    let b = Bark { seed, gap: 0.07, rough: 1.0, moss: 1.0 }
+    let l = Limb.new()
+    for i in 0..=4 {
+        let y = -0.5 + 1.7 * i.to_f32() / 4.0
+        l.to(v3(0.05 * y, y, 0.0), 0.80 * (0.72 + 0.45 * std.f32.exp(-std.f32.max(y, 0.0) / 0.6)))
+    }
+    rooted(mut c, mut l, b, 0.85, 6, 1.9, 0.27, 0.0)
+    let from = c.clay.dots.len()
+    wrap_broken(mut c, l, b, false, 0.0)
+    weather(mut c, from, 99.0)
+    c
+}
+
+/// A twig: a thin three-sided stick along a few points.
+priv fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, d: Dot) {
+    let from = c.clay.dots.len()
+    let n = p.len()
+    for j in 0..n {
+        let ahead = unit3(p[std.num.min(j + 1, n - 1)].sub(p[std.num.max(j, 1) - 1]))
+        let u = side_of(ahead)
+        let w = ahead.cross(u)
+        let t = j.to_f32() / (n - 1).to_f32()
+        for i in 0..3 {
+            let (sn, cs) = std.f32.sin_cos(-i.to_f32() / 3.0 * std.f32.TAU)
+            let q = d
+            q.pos = p[j].add(u.scale(cs).add(w.scale(sn)).scale(r * (1.0 - 0.75 * t)))
+            c.clay.dots.push(q)
+        }
+    }
+    c.clay.weave(from, 3, n, true)
+}
+
+/// A nest woven from twigs and branches around a hollow wide enough for its owner, `r` metres from its middle to its rim.
+pub fn weave_nest(mut c: Cloud, at: math.Vec3, r: f32, high: f32) {
+    let had = c.state
+    let lod = c.lod
+    // A dark bowl beneath the weave, so that nothing shows through it.
+    let cols: u64 = if lod < 2 { 20 } else { 10 }
+    let from = c.clay.dots.len()
+    let shape: [(f32, f32, f32); 6] = [(0.78, -0.55, 0.0), (1.00, 0.02, 0.04), (0.94, 0.44, 0.12), (0.78, 0.54, 0.40), (0.56, 0.16, 0.95), (0.0, 0.02, 1.0)]
+    for j in 0..6 {
+        let (far, y, g) = shape[j]
+        for i in 0..cols {
+            let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            c.clay.dots.push(Dot { pos: at.add(d.scale(far * r)).add(v3(0.0, y * high, 0.0)), color: paint(0.20, 0.14, 0.10), kind: BARK, sky: 0.35, gold: 0.55 * g })
+        }
+    }
+    c.clay.weave(from, cols, 6, true)
+    let n: u64 = 230
+    let keep = [1u64, 2, 8, 23][lod.to_u64()]
+    for i in 0..n {
+        let a = c.range(0.0, std.f32.TAU)
+        let span = c.range(0.45, 1.15) * (if c.unit() < 0.5 { 1.0 } else { -1.0 })
+        // Around the ring's own section: low outside, over the rim, down into the hollow.
+        let v0 = c.range(-0.9, 3.5)
+        let v1 = v0 + c.range(-1.3, 1.3)
+        let loose = if i % 5 == 0 { c.range(0.15, 0.55) } else { c.range(0.0, 0.10) }
+        let thick = c.range(0.020, 0.055) * (if i % 9 == 0 { 1.9 } else { 1.0 })
+        let tone = c.range(0.55, 1.35)
+        let warm = c.unit()
+        if i % keep != 0 { continue }
+        let steps: u64 = if lod == 0 { 6 } else if lod == 1 { 4 } else { 3 }
+        let p: Vec<math.Vec3> = []
+        let mid: f32 = 0.0
+        for k in 0..steps {
+            let t = k.to_f32() / (steps - 1).to_f32()
+            let v = mix(v0, v1, t)
+            // Its ends stand off from the weave.
+            let off = 1.0 + loose * std.f32.pow((t * 2.0 - 1.0).abs(), 2.0)
+            let far = r * (0.82 + 0.30 * std.f32.cos(v) * off)
+            mid = v
+            p.push(at.add(around(a + span * t).scale(far)).add(v3(0.0, high * (0.18 + 0.58 * std.f32.sin(v) * off), 0.0)))
+        }
+        let inner = sat(0.5 - 0.6 * std.f32.cos(mid))
+        stick(mut c, p, thick * (if lod > 1 { 1.8 } else { 1.0 }), Dot { pos: at, color: paint(0.40, 0.31, 0.24).lerp(paint(0.27, 0.22, 0.22), warm).scale(tone), kind: BARK, sky: 0.75, gold: 0.10 + 0.55 * inner })
+    }
+    // Down and leaves line the hollow.
+    if lod < 2 {
+        for i in 0..22 {
+            let a = i.to_f32() * 2.39996
+            let q = std.f32.sqrt((i.to_f32() + 0.5) / 22.0) * 0.55 * r
+            leaf(mut c, at.add(around(a).scale(q)).add(v3(0.0, high * (0.08 + 0.22 * q / r), 0.0)), around(a + 1.9 + c.range(-0.6, 0.6)).add(v3(0.0, 0.25, 0.0)), r * 0.30, r * 0.07, 0.7, if lod == 0 { 2 } else { 1 }, Dot { pos: at, color: paint(0.45, 0.36, 0.28), kind: FEATHER, sky: 0.6, gold: 0.75 })
+        }
+    }
+    c.state = had ^ 0x51
+}

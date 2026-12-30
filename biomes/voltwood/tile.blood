@@ -68,6 +68,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
         let peaks: Vec<f32> = Vec.with_capacity(edge * edge)
         let f: Vec<f32> = Vec.with_capacity(edge * edge)
         let some = false
+        let shards = Shards.new()
         for j in 0..edge {
             for i in 0..edge {
                 let px = ox + (i.to_f64() - 1.0) * d
@@ -75,7 +76,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
                 let raw = inside(k, px, pz)
                 let m = peak(k, px, pz, raw)
                 peaks.push(m)
-                let v = sturdy(raw, m)
+                let v = sturdy(if cells == CELLS { raw } else { shards.cut(k, px, pz, raw, brooks) }, m)
                 if v > 0.0 { some = true }
                 f.push(v)
             }
@@ -100,6 +101,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
         lamps.push(if p.shape < PARASOL { Lamp { x, y: p.y, z, volt: 0.26, gold: 0.0, reach: 3.4 * s, shade: 12.0 * s, dark: 0.62 } }
             else if p.shape < STONE { Lamp { x, y: p.y, z, volt: 0.28, gold: 0.0, reach: 1.6 * s, shade: 6.5 * s, dark: 0.5 } }
             else if p.shape < NEST { Lamp { x, y: p.y, z, volt: 0.42, gold: 0.0, reach: 1.3 * s, shade: 1.1 * s, dark: 0.55 } }
+            else if p.shape > NEST { Lamp { x, y: p.y, z, volt: if p.shape == DEAD + 1 { 0.2 } else { 0.0 }, gold: 0.0, reach: 1.6 * s, shade: 1.7 * s, dark: 0.5 } }
             else { Lamp { x: x + std.f32.sin(p.turn) * 6.0 * s, y: p.y + 1.5, z: z + std.f32.cos(p.turn) * 6.0 * s, volt: 0.0, gold: 0.7, reach: 5.0 * s, shade: 9.0 * s, dark: 0.4 } })
     }
     Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, lamps }
@@ -339,7 +341,7 @@ pub fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
                 let hq = std.f32.max(read(t, t.sheets[k].h, q.x, q.z), base(k) - WATER - 0.03) + 0.012
                 let along = std.f64.rem_euclid((wx + wz * 0.7) / 23.0, 1.0).to_f32()
                 let bite = 0.35 + 0.65 * sat(0.5 + noise2(wx / 2.1, wz / 2.1, WORLD + 830))
-                c.veins.push(Particle { pos: v3(p.x, hp, p.z), width: (0.012 + 0.026 * bite) * (if kin { 0.7 } else { 1.0 }) * std.f32.max(1.0, t.step / 0.33), tip: v3(q.x - p.x, hq - hp, q.z - p.z).scale(1.15), color: paint(1.0, 0.70, 0.30), volt: along, gold: 1.0, sway: life * bite })
+                c.veins.push(Particle { pos: v3(p.x, hp, p.z), width: (0.012 + 0.026 * bite) * step01(0.05, 0.40, life) * (if kin { 0.7 } else { 1.0 }) * std.f32.max(1.0, t.step / 0.33), tip: v3(q.x - p.x, hq - hp, q.z - p.z).scale(1.15), color: paint(1.0, 0.70, 0.30), volt: along, gold: 1.0, sway: life * bite })
             }
         }
         row = next

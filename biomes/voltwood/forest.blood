@@ -48,27 +48,13 @@ priv fn carved_nest(seed: u32, lod: u32) -> Cloud {
     }
     wrap_limb(mut c, spire, sb)
     charge(mut c, spire, sb, 2.0, 17.0, 0.6, 0.06, 2)
-    // The nest: a woven ring around the light.
-    let nest = v3(-0.05, 1.35, 2.7)
-    let cols: u64 = if lod == 0 { 24 } else { 12 }
-    let had = c.state
-    let from = c.clay.dots.len()
-    for j in 0..7 {
-        let v = j.to_f32() / 6.0 * std.f32.TAU
-        for i in 0..cols {
-            let a = -i.to_f32() / cols.to_f32() * std.f32.TAU
-            let r = 2.15 - 0.55 * std.f32.cos(v) + c.range(-0.12, 0.12)
-            c.clay.dots.push(Dot { pos: nest.add(around(a).scale(r)).add(v3(0.0, 0.5 * std.f32.sin(v) + 0.2 + c.range(-0.08, 0.08), 0.0)), color: paint(0.42, 0.30, 0.20), kind: BARK, sky: 0.5, gold: 0.25 + 0.65 * sat(std.f32.cos(v)) })
-        }
-    }
-    c.clay.weave(from, cols, 7, true)
-    c.state = had ^ 0x51
+    weave_nest(mut c, v3(-0.05, 1.15, 2.9), 2.35, 1.15)
     let twigs = Bark { seed: seed + 40, gap: 0.12, rough: 0.85, moss: 0.5 }
     for i in 0..9 {
         let t = i.to_f32() / 9.0
         let (p, r, _, _) = trunk.at(mix(19.0, 36.0, t))
         let out = around(i.to_f32() * 2.39996 + 0.4)
-        branch(mut c, p, out.add(v3(0.0, mix(0.4, 1.4, t), 0.0)), mix(13.0, 9.0, t), mix(0.85, 0.6, t), 2, Habit { rise: 0.5, tassels: 3.0, long: 2.6 }, twigs, r)
+        branch(mut c, p, out.add(v3(0.0, mix(0.4, 1.4, t), 0.0)), mix(13.0, 9.0, t), mix(0.85, 0.6, t), 2, Habit { rise: 0.5, tassels: 3.0, long: 2.6 }, twigs, Seat { on: trunk.clone(), bark: b, s: mix(19.0, 36.0, t), r })
     }
     shine(mut c)
     c
@@ -81,20 +67,14 @@ pub fn carved_shape(id: u32, lod: u32) -> Cloud {
         let c = Cloud.new(WORLD + 200 + id * 7)
         c.carved = true
         c.lod = lod
-        grow_parasol(mut c, WORLD + 200 + id * 7)
+        grow_umbrella(mut c, WORLD + 200 + id * 7)
         c
     }
     else if id < NEST { carved_stone(WORLD + 304 + id * 7, 3.8 + 0.25 * (id - STONE).to_f32(), lod) }
-    else { carved_nest(WORLD + 401, lod) }
-}
-
-/// How far the rock lies behind the edge at depth `y`: slabs that only ever step inward, so nothing hangs over.
-priv fn wall_back(p: math.Vec3, y: f32, s: u32) -> f32 {
-    let slab = noise3(v3(p.x * 0.12, p.y * 0.035, p.z * 0.12), s)
-    let block = noise3(v3(p.x * 0.23, p.y * 0.12, p.z * 0.23), s + 1)
-    let chip = noise3(v3(p.x * 0.46, p.y * 0.20, p.z * 0.46), s + 2)
-    let cut = 2.0 * step01(-0.06, 0.06, slab) + 1.1 * step01(-0.05, 0.05, block) + 0.9 * chip.abs()
-    0.60 * undercut(y) + cut * step01(0.0, 3.2, y) + 0.10 * step01(0.0, 0.8, y)
+    else if id == NEST { carved_nest(WORLD + 401, lod) }
+    else if id < FALLEN { dead_tree(WORLD + 500 + id * 7, lod, id == DEAD + 1) }
+    else if id < STUMP { fallen_trunk(WORLD + 520 + id * 7, lod, id == FALLEN) }
+    else { stump(WORLD + 540, lod) }
 }
 
 /// How much of its width an island may lose on the way down.
@@ -112,20 +92,15 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
         let slope = std.f32.clamp(std.f64.sqrt(dx * dx + dz * dz).to_f32(), 0.25, 1.3)
         let p = v3(std.f64.rem_euclid(x, 4096.0).to_f32(), y.to_f32(), std.f64.rem_euclid(z, 4096.0).to_f32())
         let high = peak(k, x, z, f)
-        if sturdy(f, high) > std.f32.min(wall_back(p, d, WORLD + 600 + k.to_u32() * 11) * slope, CARRIES * high) - 0.8 { return true }
+        if sturdy(f, high) > std.f32.min(wall_back(p, d, k, WORLD + 600 + k.to_u32() * 11, 0.5) * slope, CARRIES * high) - 0.8 { return true }
     }
     false
 }
 
-/// Depths of the layers a cliff is made of, the same at every distance so that it keeps its shape.
-priv const ROWS: u64 = 9
-priv fn Tile.rows(t: Tile) -> u64 { if t.level < 2 { ROWS } else { (ROWS + 1) / 2 } }
-/// Far away every second layer is enough.
-priv fn Tile.deep(t: Tile, r: u64) -> f32 { if t.level < 2 { depth_of(r) } else { depth_of(r * 2) } }
-priv fn depth_of(r: u64) -> f32 {
-    let d: [f32; 9] = [0.0, 1.1, 2.6, 4.6, 7.2, 10.8, 16.0, 23.0, 34.0]
-    d[r]
-}
+/// Far away every second layer is enough, and at the horizon every fourth.
+priv fn Tile.skip(t: Tile) -> u64 { if t.level < 1 { 1 } else if t.level < 3 { 2 } else { 4 } }
+priv fn Tile.rows(t: Tile) -> u64 { (ROWS - 1) / t.skip() + 1 }
+priv fn Tile.deep(t: Tile, k: u64, r: u64) -> f32 { row_depth(k, r * t.skip()) }
 
 /// The rock of one layer as a solid: a grid of samples that are above zero inside it, two cells wider than the tile.
 priv struct Crust {
@@ -141,7 +116,7 @@ priv fn Crust.at(m: Crust, i: u64, j: u64, r: u64) -> u64 { (r * m.wide + j) * m
 
 /// Where a sample lies in the tile.
 priv fn Crust.pos(m: Crust, t: Tile, k: u64, i: u64, j: u64, r: u64) -> math.Vec3 {
-    let d = t.deep(r)
+    let d = t.deep(k, r)
     v3((i.to_f32() - 2.0) * t.step, mix(m.h[j * m.wide + i], base(k), step01(0.0, 5.0, d)) - d, (j.to_f32() - 2.0) * t.step)
 }
 
@@ -154,6 +129,7 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
     let wz = std.f64.rem_euclid(t.oz, 4096.0).to_f32()
     let f: Vec<f32> = Vec.with_capacity(g * g)
     let peaks: Vec<f32> = Vec.with_capacity(g * g)
+    let shards = Shards.new()
     for j in 0..g {
         for i in 0..g {
             let x = (i.to_f32() - 2.0) * t.step
@@ -165,7 +141,7 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
             } else {
                 let raw = inside(k, t.ox + x.to_f64(), t.oz + z.to_f64())
                 let m = peak(k, t.ox + x.to_f64(), t.oz + z.to_f64(), raw)
-                f.push(sturdy(raw, m))
+                f.push(sturdy(shards.cut(k, t.ox + x.to_f64(), t.oz + z.to_f64(), raw, t.brooks), m))
                 peaks.push(m)
             }
             let ci = std.num.min(std.num.max(i, 1), e) - 1
@@ -186,7 +162,7 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
                     let j1 = std.num.min(j + 1, g - 1)
                     let dx = (f[j * g + i1] - f[j * g + i0]) / ((i1 - i0).to_f32() * t.step)
                     let dz = (f[j1 * g + i] - f[j0 * g + i]) / ((j1 - j0).to_f32() * t.step)
-                    let back = wall_back(v3(p.x + wx, p.y, p.z + wz), t.deep(r), s) * std.f32.clamp(std.f32.sqrt(dx * dx + dz * dz), 0.25, 1.3)
+                    let back = wall_back(v3(p.x + wx, p.y, p.z + wz), t.deep(k, r), k, s, t.step) * std.f32.clamp(std.f32.sqrt(dx * dx + dz * dz), 0.25, 1.3)
                     v -= std.f32.min(back, CARRIES * peaks[j * g + i])
                 }
                 m.v.push(v)
@@ -220,13 +196,14 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
                 }
                 if n == 0.0 { continue }
                 let p = sum.scale(1.0 / n)
-                let d = 0.5 * (t.deep(r) + t.deep(r + 1))
+                let d = 0.5 * (t.deep(k, r) + t.deep(k, r + 1))
                 let l = t.light(k, p)
                 // Moss creeps over the edge and hangs down in tongues.
                 let long = 0.5 + 5.0 * noise3(v3((p.x + wx) / 2.7, 0.0, (p.z + wz) / 2.7), s + 9) + 2.0 * noise3(v3((p.x + wx) / 7.0, 0.0, (p.z + wz) / 7.0), s + 8)
                 let tongue = step01(-0.8, 0.8, long - d)
                 let hang = if tongue > 0.0 { 1.0 - 0.9 * step01(12.0, 2.0, d) + 0.7 * tongue } else { 0.0 }
-                let shade = noise3(v3(p.x + wx, p.y, p.z + wz).scale(0.4), s + 5)
+                let q = block_at((p.x + wx).to_f64(), (p.z + wz).to_f64(), 2.6, s + 17 * std.num.min(r * t.skip() / 2, 5).to_u32())
+                let shade = 0.5 * noise3(v3(p.x + wx, p.y, p.z + wz).scale(0.4), s + 5) + 0.9 * (rnd(q.i, q.j, s + 21) - 0.4)
                 m.dot[m.at(i, j, r)] = c.clay.dots.len()
                 c.clay.dots.push(Dot { pos: p, color: paint(0.23, 0.26, 0.31).lerp(paint(0.10, 0.14, 0.21), sat(d / 22.0)).scale(0.85 + 0.6 * shade), kind: ROCK, moss: 0.9 * step01(12.0, 2.0, d) + hang, sky: l.sky * (0.85 - 0.45 * sat(d / 34.0)), volt: l.volt * step01(6.0, 0.0, d), gold: l.gold * step01(6.0, 0.0, d) })
             }
@@ -445,17 +422,53 @@ priv fn Tile.fill(t: Tile, mut c: Cloud, k: u64, level: f32, tri: [u64; 3]) {
     for q in from..c.clay.dots.len() { c.clay.dots[q] = t.wave(k, c.clay.dots[q].pos, c.clay.dots[q].sway) }
 }
 
-/// One dot of water: `u` is foam from a fall that lands nearby, `v` how fast the water runs.
+/// One dot of water: `u` tells how close a fall lands, 1 where it does and 0 from 7 metres on; red and green
+/// hold the way the water runs, from none at 0.5.
 priv fn Tile.wave(t: Tile, k: u64, p: math.Vec3, deep: f32) -> Dot {
     let l = t.light(k, p)
-    let foam: f32 = 0.0
+    let near: f32 = 0.0
+    let run = math.Vec3.ZERO
     for b in t.brooks {
-        if b.layer != k || !b.fed { continue }
+        if b.layer != k { continue }
         let dx = p.x - (b.x - t.ox).to_f32()
         let dz = p.z - (b.z - t.oz).to_f32()
-        foam = std.f32.max(foam, sat(1.0 - (std.f32.sqrt(dx * dx + dz * dz) - b.width * 0.35) / 1.7))
+        let far = std.f32.sqrt(dx * dx + dz * dz)
+        if b.fed { near = std.f32.max(near, sat(1.0 - std.f32.max(0.0, far - b.width * 0.30) / 7.0)) }
+        // From the pool to the lip, faster and faster.
+        let sx = (b.lx - b.x).to_f32()
+        let sz = (b.lz - b.z).to_f32()
+        let long = std.f32.sqrt(sx * sx + sz * sz) + 0.01
+        let along = (dx * sx + dz * sz) / long
+        let off = (dx * sz - dz * sx).abs() / long
+        let pull = step01(0.0, long, along) * step01(b.width * 0.5 + 1.6, b.width * 0.3, off)
+        run = run.add(v3(sx / long, 0.0, sz / long).scale(pull))
     }
-    Dot { pos: p, color: v3(0.0, 0.0, 0.0), kind: STILL, sky: l.sky, volt: l.volt, gold: l.gold, sway: sat(deep), u: foam }
+    Dot { pos: p, color: v3(sat(0.5 + 0.5 * run.x), sat(0.5 + 0.5 * run.z), 0.0), kind: STILL, sky: l.sky, volt: l.volt, gold: l.gold, sway: sat(deep), u: near }
+}
+
+/// A dead bough on the ground, with a side twig or two, following the ground it fell on.
+priv fn Tile.twig(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, long: f32) {
+    let way = c.range(0.0, std.f32.TAU)
+    let from = c.clay.dots.len()
+    let start = at
+    let fork = at
+    for b in 0..3 {
+        let l = Limb.new()
+        let a = way + [0.0f32, 0.75, -0.65][b] + c.range(-0.15, 0.15)
+        let p = start
+        let reach = long * [1.0f32, 0.45, 0.35][b]
+        let thick = 0.035 * long * [1.0f32, 0.6, 0.5][b]
+        for i in 0..5 {
+            let v = i.to_f32() / 4.0
+            let h = read(t, t.sheets[k].h, p.x, p.z)
+            l.to(v3(p.x, h + thick * 0.5 + (if b > 0 { 0.16 * long * v } else { 0.05 * v }), p.z), thick * (1.0 - 0.75 * v))
+            if b == 0 && i == 1 { fork = p }
+            p = p.add(around(a + 0.35 * std.f32.sin(v * 4.0 + way)).scale(reach / 4.0))
+        }
+        start = fork
+        wrap_limb(mut c, l, Bark { seed: 700 + b.to_u32(), gap: 0.06, rough: 0.8, moss: 0.8 })
+    }
+    for q in from..c.clay.dots.len() { c.clay.dots[q].color = c.clay.dots[q].color.scale(0.6).add(paint(0.33, 0.30, 0.28).scale(0.6)) }
 }
 
 /// Rocks, ferns, mushrooms and grass, on the same lattice as in the forest of particles.
@@ -466,45 +479,67 @@ priv fn Tile.plant(t: Tile, mut c: Cloud) {
     let i0 = std.f64.floor(t.ox / grid).to_i64()
     let j0 = std.f64.floor(t.oz / grid).to_i64()
     let n = (t.size.to_f64() / grid).to_i64() + 2
-    for j in j0..j0 + n {
-        for i in i0..i0 + n {
-            let s = WORLD + 500
-            let wx = (i.to_f64() + rnd(i, j, s).to_f64()) * grid
-            let wz = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * grid
-            let x = (wx - t.ox).to_f32()
-            let z = (wz - t.oz).to_f32()
-            if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || wx * wx + wz * wz < 4.0 { continue }
-            let pick = rnd(i, j, s + 2)
-            let roll = rnd(i, j, s + 3)
-            for k in 0..LAYERS {
-                if !t.sheets[k].some { continue }
-                let f = read(t, t.sheets[k].f, x, z)
-                if f < 0.8 || wetness(t.brooks, k, wx, wz) > -0.35 { continue }
-                let h = read(t, t.sheets[k].h, x, z)
-                let wet = h < base(k) - WATER + 0.04
-                let pos = v3(x, h, z)
-                let lush = noise2(wx / 9.0, wz / 9.0, s + 7) * 0.5 + 0.5
-                // Broken rock lies at the foot of every cliff.
-                let foot = false
-                for q in 0..LAYERS { if base(q) > base(k) && t.sheets[q].some { let e = read(t, t.sheets[q].f, x, z); if e > -2.4 && e < 1.2 { foot = true } } }
-                let from = c.clay.dots.len()
-                let had = c.state
-                c.state = hash(i, j, s + 4 + k.to_u32()) | 1
-                if foot {
-                    let size = 0.35 + 1.05 * roll * roll
-                    if pick < 0.75 && (t.level < 2 || size > 0.6) { boulder_carved(mut c, pos.add(v3(0.0, -0.25 * size, 0.0)), size, hash(i, j, 77)) }
-                } else if pick < 0.055 + 0.06 * step01(2.5, 0.5, f) {
-                    let size = 0.22 + 0.75 * roll * roll
-                    if t.level < 2 || size > 0.45 { boulder_carved(mut c, pos.add(v3(0.0, -0.25 * size, 0.0)), size, hash(i, j, 77)) }
-                } else if !wet && pick < 0.12 + 0.13 * step01(0.4, 0.75, lush) { fern_carved(mut c, pos.add(v3(0.0, -0.04, 0.0)), 0.45 + 0.65 * roll) }
-                else if !wet && pick > 0.955 - 0.05 * step01(0.55, 0.3, lush) { caps(mut c, pos.add(v3(0.0, 0.03, 0.0)), 0.30 + 0.35 * roll, [8u64, 4, 4][t.level.to_u64()]) }
-                c.state = had
-                if c.clay.dots.len() == from { continue }
-                let l = t.light(k, pos)
-                for q in from..c.clay.dots.len() {
-                    c.clay.dots[q].sky *= l.sky
-                    c.clay.dots[q].volt = std.f32.max(c.clay.dots[q].volt, l.volt)
-                    c.clay.dots[q].gold = std.f32.max(c.clay.dots[q].gold, l.gold)
+    // Stones come first; what grows keeps clear of them and of everything large.
+    let solids: Vec<(f32, f32, f32)> = []
+    for l in t.lamps { solids.push((l.x, l.z, if l.gold > 0.0 { 0.0 } else { l.reach * 0.62 })) }
+    for pass in 0..2 {
+        for j in j0 - 1..=j0 + n {
+            for i in i0 - 1..=i0 + n {
+                let s = WORLD + 500
+                let wx = (i.to_f64() + rnd(i, j, s).to_f64()) * grid
+                let wz = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * grid
+                let x = (wx - t.ox).to_f32()
+                let z = (wz - t.oz).to_f32()
+                let mine = x >= 0.0 && z >= 0.0 && x < t.size && z < t.size
+                if pass == 1 && !mine || wx * wx + wz * wz < 4.0 { continue }
+                let pick = rnd(i, j, s + 2)
+                let roll = rnd(i, j, s + 3)
+                for k in 0..LAYERS {
+                    if !t.sheets[k].some { continue }
+                    let f = read(t, t.sheets[k].f, x, z)
+                    if f < 0.8 || wetness(t.brooks, k, wx, wz) > -0.35 { continue }
+                    let h = read(t, t.sheets[k].h, x, z)
+                    let wet = h < base(k) - WATER + 0.04
+                    let pos = v3(x, h, z)
+                    let lush = noise2(wx / 9.0, wz / 9.0, s + 7) * 0.5 + 0.5
+                    // Broken rock lies at the foot of every cliff.
+                    let foot = false
+                    for q in 0..LAYERS { if base(q) > base(k) && t.sheets[q].some { let e = read(t, t.sheets[q].f, x, z); if e > -2.4 && e < 1.2 { foot = true } } }
+                    let from = c.clay.dots.len()
+                    let had = c.state
+                    c.state = hash(i, j, s + 4 + k.to_u32()) | 1
+                    let stone = foot && pick < 0.75 || !foot && pick < 0.055 + 0.06 * step01(2.5, 0.5, f)
+                    if pass == 0 {
+                        if stone {
+                            let size = if foot { 0.35 + 1.05 * roll * roll } else { 0.22 + 0.75 * roll * roll }
+                            solids.push((x, z, size * 1.1))
+                            if mine && (t.level < 2 || size > 0.55) { boulder_carved(mut c, pos.add(v3(0.0, -0.25 * size, 0.0)), size, hash(i, j, 77)) }
+                        }
+                    } else if !stone && !foot && !wet {
+                        let room: f32 = 9.0
+                        for o in solids { let (ox, oz, r) = o; room = std.f32.min(room, std.f32.sqrt((ox - x) * (ox - x) + (oz - z) * (oz - z)) - r) }
+                        if pick < 0.12 + 0.13 * step01(0.4, 0.75, lush) {
+                            let size = std.f32.min(0.45 + 0.65 * roll, room * 1.3)
+                            if size > 0.35 { fern_carved(mut c, pos.add(v3(0.0, -0.03, 0.0)), size) }
+                            // A frond rests on the ground where it comes down to it, and never dips into it.
+                            for q in from..c.clay.dots.len() {
+                                let d = c.clay.dots[q]
+                                let ground = read(t, t.sheets[k].h, d.pos.x, d.pos.z) + 0.02 + 0.06 * d.v
+                                if d.pos.y < ground { d.pos.y = ground }
+                                c.clay.dots[q] = d
+                            }
+                        } else if pick > 0.955 - 0.05 * step01(0.55, 0.3, lush) {
+                            if room > 0.3 { caps(mut c, pos.add(v3(0.0, 0.03, 0.0)), 0.30 + 0.35 * roll, [8u64, 4, 4][t.level.to_u64()]) }
+                        } else if pick > 0.30 && pick < 0.33 && t.level < 2 && room > 0.8 { t.twig(mut c, k, pos, 0.8 + 1.6 * roll) }
+                    }
+                    c.state = had
+                    if c.clay.dots.len() == from { continue }
+                    let l = t.light(k, pos)
+                    for q in from..c.clay.dots.len() {
+                        c.clay.dots[q].sky *= l.sky
+                        c.clay.dots[q].volt = std.f32.max(c.clay.dots[q].volt, l.volt)
+                        c.clay.dots[q].gold = std.f32.max(c.clay.dots[q].gold, l.gold)
+                    }
                 }
             }
         }
@@ -551,9 +586,12 @@ priv fn Tile.plant(t: Tile, mut c: Cloud) {
     }
 }
 
+/// Cells along a side of a tile of a level: the horizon needs fewer.
+pub fn patch_of(level: u32) -> u64 { if level < 3 { PATCH } else if level < 4 { 24 } else { 18 } }
+
 /// A square of forest at a level of detail, as triangles.
 pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud {
-    let t = Tile.survey(tx, tz, level, if level < 4 { PATCH } else { 24 })
+    let t = Tile.survey(tx, tz, level, patch_of(level))
     let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
     c.carved = true
     c.clay.off = v3(std.f64.rem_euclid(t.ox, 4096.0).to_f32(), 0.0, std.f64.rem_euclid(t.oz, 4096.0).to_f32())
@@ -564,7 +602,9 @@ pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud {
     for b in t.brooks {
         let x = (b.lx - t.ox).to_f32()
         let z = (b.lz - t.oz).to_f32()
-        if x >= 0.0 && z >= 0.0 && x < t.size && z < t.size { cascade(mut c, b, v3(x, base(b.layer) - WATER, z), level < 3) }
+        // From afar an island may be too small to be seen; its fall must not hang in the air alone.
+        if level > 2 && read(t, t.sheets[b.layer].f, x - b.ox * 0.5 * t.step, z - b.oz * 0.5 * t.step) <= 0.0 { continue }
+        if x >= 0.0 && z >= 0.0 && x < t.size && z < t.size { cascade(mut c, b, v3(x, base(b.layer) - WATER, z), level) }
     }
     c
 }

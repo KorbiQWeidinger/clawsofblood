@@ -41,7 +41,8 @@
   }
 
   const textAt = alloc(65536);
-  const source = id => new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, x.voltwood_shader(id, textAt, 65536))).replace('i<26', small ? 'i<15' : 'i<26');
+  // Making the text may grow the memory, so its buffer is only looked up afterwards.
+  const source = id => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)).replace('i<26', small ? 'i<15' : 'i<26'); };
   const program = (v, f) => {
     const p = gl.createProgram();
     for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
@@ -57,11 +58,11 @@
 
   try {
     const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(4, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
-      mist = program(14, 15), lay = program(6, 16), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
+      mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
     const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
     const strip = (corners, n) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
     const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
-    for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, motes, bolt, down, up, grade]) {
+    for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, drape, motes, bolt, down, up, grade]) {
       gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
     }
     const bind = (unit, tex, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
@@ -164,10 +165,12 @@
     const Q = { scale: 1, detail: small ? .8 : 1, keep: small ? 90e6 : 300e6 };
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
+    // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
+    const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 34], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
     const tiles = new Map(), chunks = new Map(), shapes = [];
     let frame = 0, wanted = 0, have = 0;
     if (island) { tiles.set(island.k, island); errands.push(island); wanted++; }
-    for (let i = 0; i < 10; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!island || STAGE.some(p => p.shape === i)) { errands.push(s); wanted++; } return s; }).reverse());
+    for (let i = 0; i < REACH.length; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!island || STAGE.some(p => p.shape === i)) { errands.push(s); wanted++; } return s; }).reverse());
     const want = (l, tx, tz, d) => {
       const k = l + '/' + tx + '/' + tz; let t = tiles.get(k);
       if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d }; tiles.set(k, t); errands.push(t); wanted++; }
@@ -217,8 +220,6 @@
       t.split = false; chosen.add(t);
       return true;
     };
-    // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
-    const REACH = [[17, 37, 30], [17, 37, 30], [17, 37, 30], [8, 13, 17], [8, 13, 17], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 42]];
     // A form never jumps into another: over half a second the new one takes over, pixel by pixel.
     let clock = 0, then = 0, instant = location.hash === '#hold';
     const plan = () => {
@@ -229,7 +230,7 @@
       const stand = p => {
         const [wide, tall, first] = REACH[p.shape], a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, r = wide * p.size, t = tall * p.size;
         const d = Math.hypot(Math.max(0, Math.hypot(a, c) - r * .5), Math.max(0, b, -(b + t)));
-        if (p.shape >= 5 && p.shape < 9 && d > 420 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
+        if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
         // Once in a form it stays there a little longer, so that small moves change nothing.
         const f = first * p.size * Q.detail, stay = l => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
         let lod = d < f * stay(1) ? 0 : d < f * 2.6 * stay(2) ? 1 : d < f * 7 * stay(3) ? 2 : 3;
@@ -301,11 +302,18 @@
       const p = veins; use(p);
       for (const s of stands) {
         const l = shapes[s.p.shape][s.g.lod].loose[VEINS]; if (!l.n || s.ghost || s.d > (small ? 170 : 260)) continue;
-        gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat); gl.bindVertexArray(l.a); strip(4, Math.ceil(l.n * Math.max(.25, Math.min(1, 60 / s.d))));
+        gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat); gl.bindVertexArray(l.a); strip(4, Math.ceil(l.n * Math.max(.07, Math.min(1, 26 / s.d))));
       }
     };
 
-    const mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
+    const shedAt = alloc(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
+    // A tree nearby lets a leaf go now and then.
+    const falling = () => {
+      let n = 0;
+      for (const s of stands) { if (n >= 64 || s.d > 75) break; if (s.p.shape < 5 && !s.ghost) n += x.voltwood_shed(shedAt + n * 32, 8, cam.x, cam.y, cam.z, s.p.x, s.p.y, s.p.z, s.p.shape, s.p.size, s.p.beat, clock); }
+      if (!n) return;
+      blades.fill(shedAt, n); use(shed); gl.bindVertexArray(blades.va); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, n); drawn.triangles += 4 * n; drawn.calls++;
+    };
     let struck = -1;
     const parts = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
     const draw = (w, h) => {
@@ -317,7 +325,7 @@
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) surfaces(leaves, leavesFade, 'leaves'); if (parts.veins) { charges(); loose(veins, VEINS, 4); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } if (parts.veins) { charges(); loose(veins, VEINS, 4); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(sky); full(); }
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -336,7 +344,7 @@
       if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); flowing(water, 'water'); bind(5, null); }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (parts.water) { flowing(sheets, 'sheets'); loose(falls, FALLS, 4); }
-      if (parts.mist) { gl.useProgram(lay.p); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
+      if (parts.mist) { use(drape); gl.uniform2f(drape.u('uScale'), w / T.mist.w, h / T.mist.h); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
       if (U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
@@ -351,7 +359,7 @@
       gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), clock % 100); full(); bind(1, null); bind(4, null);
     };
 
-    window.voltwood = { cam, Q, push, set instant(v) { instant = v; }, live, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+    window.voltwood = { cam, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
@@ -392,6 +400,20 @@
     };
     if (location.hash === '#costs') { costs(); return; }
     let last = 0, gaps = [], work = 0, renewed = 0;
+    // Thunder follows its flash as late as its distance asks for; a tree close by crackles when its lightning passes.
+    let rolled = -1, near = false;
+    const hear = () => {
+      if (!window.Sound || !shown) return;
+      const U = uni(), side = (a, b, c) => a * U[20] + b * U[21] + c * U[22];
+      if (U[40] !== rolled && U[41] >= 0) {
+        rolled = U[40];
+        const metres = U[42], pan = side(U[16], U[17], U[18]);
+        setTimeout(() => window.Sound.play('forest.thunder', { metres, pan }), metres / 343 * 1000);
+      }
+      const s = stands.find(s => s.d < 12 && !s.ghost && s.p.shape < 9), pulse = s ? (((.08 - clock * .21 + s.p.beat) % 1) + 1) % 1 < .12 : false;
+      if (pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
+      near = pulse;
+    };
     const tick = now => {
       requestAnimationFrame(tick);
       const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt);
@@ -399,9 +421,9 @@
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {
         if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
-        else { shown = true; note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
+        else { shown = true; window.Sound?.scene('forest'); note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
       }
-      draw(w, h); work += performance.now() - start; gaps.push(gap); judge(gap);
+      draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); judge(gap);
       if (now - renewed > 500) {
         const sum = gaps.reduce((a, b) => a + b, 0), n = gaps.length;
         readout.textContent = [`${(1000 * n / sum).toFixed(0)} fps`, `frame      ${(sum / n).toFixed(1)} ms, longest ${Math.max(...gaps).toFixed(1)} ms`, `cpu work   ${(work / n).toFixed(2)} ms`,

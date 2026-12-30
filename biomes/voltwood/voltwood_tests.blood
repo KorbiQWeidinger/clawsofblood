@@ -83,7 +83,7 @@ priv fn sound(c: Cloud, most: u32) -> bool {
 
 test "carved shapes are sound and get simpler with distance" {
     let most: [u32; 4] = [100_000, 45_000, 8_500, 1_500]
-    for id in [0u32, 3, 5, 9] { for lod in 0..4 { assert(sound(carved_shape(id, lod.to_u32()), most[lod])) } }
+    for id in [0u32, 3, 5, 9, 10, 11, 12, 13, 14] { for lod in 0..4 { assert(sound(carved_shape(id, lod.to_u32()), most[lod])) } }
 }
 
 test "carved land is sound at every level" {
@@ -174,7 +174,9 @@ test "everything large stands on firm, dry ground" {
             for k in 0..LAYERS {
                 if inside(k, p.x, p.z) < 0.3 { continue }
                 let g = footing(brooks, k, p.x, p.z, foot(p.shape) * p.size)
-                if (g.y - p.y).abs() < 0.02 && (g.firm || glade(p.x, p.z) > 0.3) { held = true }
+                // What lies along the ground rests on the highest places beneath it.
+                let lies = p.shape == FALLEN || p.shape == FALLEN + 1
+                if (if lies { p.y > g.y - 0.3 && p.y < g.y + 1.1 } else { (g.y - p.y).abs() < 0.02 }) && (g.firm || glade(p.x, p.z) > 0.3) { held = true }
             }
             assert held
         }
@@ -183,7 +185,7 @@ test "everything large stands on firm, dry ground" {
 }
 
 test "every branch starts inside its parent and is thinner than it" {
-    for id in [0u32, 1, 2, 3, 4, 9] {
+    for id in [0u32, 1, 2, 3, 4, 9, 10, 11] {
         let c = carved_shape(id, 0)
         assert c.clay.joints.len() > 5
         for j in c.clay.joints {
@@ -237,7 +239,8 @@ test "a shape keeps its outline at every distance" {
         for lod in 1..4 {
             let (a, b) = reach(carved_shape(id, lod.to_u32()))
             // The horizon form keeps one leaf in three, so its rim may be a leaf's length off.
-            let slack = if lod == 1 { 0.75 } else if lod == 2 { 1.6 } else { 0.05 * (hi.y - lo.y) + 0.8 }
+            // The caps and ferns on a fallen trunk are left out from afar.
+            let slack = if id == FALLEN || id == FALLEN + 1 { 1.0 } else if lod == 1 { 0.75 } else if lod == 2 { 1.6 } else { 0.05 * (hi.y - lo.y) + 0.8 }
             assert (a.y - lo.y).abs() < 1.5 && (b.y - hi.y).abs() < slack
             assert (a.x - lo.x).abs() < slack * 1.6 && (b.x - hi.x).abs() < slack * 1.6 && (a.z - lo.z).abs() < slack * 1.6 && (b.z - hi.z).abs() < slack * 1.6
         }
@@ -282,4 +285,59 @@ test "no rock hovers: the top of every island stands on a column of its own rock
         }
     }
     assert tops > 3
+}
+
+test "nothing that grows dips into the ground or through a stone" {
+    let fronds: u64 = 0
+    for (tx, tz) in PLACES {
+        let c = carved_tile(tx, tz, 0)
+        let t = Tile.survey(tx, tz, 0, PATCH)
+        for i in c.clay.leaves {
+            let d = c.clay.dots[i.to_u64()]
+            if d.kind != FERN || t.rim(d.pos, 0.6) { continue }
+            fronds += 1
+            let clear = false
+            for k in 0..LAYERS { if t.sheets[k].some && d.pos.y >= read(t, t.sheets[k].h, d.pos.x, d.pos.z) && d.pos.y < read(t, t.sheets[k].h, d.pos.x, d.pos.z) + 3.0 { clear = true } }
+            assert clear
+        }
+    }
+    assert fronds > 200
+}
+
+test "a stone is closed at its top and sides, and faces outward" {
+    let c = Cloud.new(5)
+    c.carved = true
+    boulder_carved(mut c, math.Vec3.ZERO, 1.0, 11)
+    let first = c.clay.faces.len()
+    pebble(mut c, v3(9.0, 0.0, 0.0), 1.0, 12)
+    let i: u64 = 0
+    while i + 2 < c.clay.faces.len() {
+        let mid = if i < first { math.Vec3.ZERO } else { v3(9.0, -0.2, 0.0) }
+        let a = c.clay.dots[c.clay.faces[i].to_u64()].pos
+        let n = c.clay.dots[c.clay.faces[i + 1].to_u64()].pos.sub(a).cross(c.clay.dots[c.clay.faces[i + 2].to_u64()].pos.sub(a))
+        assert n.length() < 1.0e-4 || n.dot(a.sub(mid)) > -0.02
+        i += 3
+    }
+}
+
+test "a loose leaf sails down from its tree and comes to rest on the ground" {
+    let out: [f32; 8] = [0.0; 8]
+    let seen: u64 = 0
+    let rested: u64 = 0
+    let props = props_in(0.0, -128.0, 128.0, 0.0)
+    for p in props {
+        let last: f32 = 1.0e6
+        for i in 0..400 {
+            let t = 1000.0 + i.to_f64() * 0.25
+            if shed(mut out, (0.0, 0.0, 0.0), p, t) == 0 { last = 1.0e6; continue }
+            assert p.shape < STONE
+            seen += 1
+            // Higher than before: the tree has let the next one go.
+            if out[1] > last + 0.5 { last = 1.0e6 }
+            let ground = floor_under(out[0].to_f64(), out[1].to_f64(), out[2].to_f64())
+            if last < 1.0e5 && (out[1] - last).abs() < 0.001 { rested += 1; assert (out[1] - ground).abs() < 1.5 || out[1] < p.y - 20.0 }
+            last = out[1]
+        }
+    }
+    assert seen > 500 && rested > 50
 }

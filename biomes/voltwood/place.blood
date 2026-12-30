@@ -22,10 +22,14 @@ pub const PARASOLS: u32 = 2
 pub const STONE: u32 = 5
 pub const STONES: u32 = 4
 pub const NEST: u32 = 9
-pub const SHAPES: u32 = 10
+/// Dead trees still standing, the second one struck by lightning; trunks on the ground; a stump.
+pub const DEAD: u32 = 10
+pub const FALLEN: u32 = 12
+pub const STUMP: u32 = 14
+pub const SHAPES: u32 = 15
 
 /// How far from its middle a shape of size 1 stands on the ground.
-pub fn foot(shape: u32) -> f32 { if shape < PARASOL { 3.6 } else if shape < STONE { 1.8 } else if shape < NEST { 1.0 } else { 6.5 } }
+pub fn foot(shape: u32) -> f32 { if shape < PARASOL { 3.6 } else if shape < STONE { 1.8 } else if shape < NEST { 1.0 } else if shape == NEST { 6.5 } else if shape < FALLEN { 1.9 } else if shape < STUMP { 3.4 } else { 1.6 } }
 
 @derive(Copy)
 pub struct Ground {
@@ -33,6 +37,8 @@ pub struct Ground {
     pub y: f32
     /// Whether solid, dry and nearly level ground reaches all the way around.
     pub firm: bool
+    /// How much higher its highest point lies than its lowest.
+    pub uneven: f32
 }
 
 /// The rule of standing: what stands on a circle of ground must touch it everywhere.
@@ -52,7 +58,20 @@ pub fn footing(brooks: Vec<Brook>, k: u64, x: f64, z: f64, r: f32) -> Ground {
         hi = std.f32.max(hi, h)
     }
     if hi - lo > 0.35 + 0.30 * r { firm = false }
-    Ground { y: mix(mid, lo, 0.75), firm }
+    Ground { y: mix(mid, lo, 0.75), firm, uneven: hi - lo }
+}
+
+/// The height at which something long lies on the ground: on the highest places beneath it, sunk in a little.
+priv fn laid(brooks: Vec<Brook>, k: u64, x: f64, z: f64, turn: f32, half: f32) -> f32 {
+    let hi: f32 = -1.0e6
+    for i in 0..9 {
+        let t = (i.to_f32() / 4.0 - 1.0) * half
+        // The shape lies along x and is turned the way the page turns it.
+        let px = x + (std.f32.cos(turn) * t).to_f64()
+        let pz = z - (std.f32.sin(turn) * t).to_f64()
+        hi = std.f32.max(hi, top(k, px, pz, inside(k, px, pz), brooks, 0.5))
+    }
+    hi - 0.10
 }
 
 priv const WOOD: f64 = 27.0
@@ -89,20 +108,20 @@ priv fn cells(step: f64, lo: f64, hi: f64) -> (i64, i64) { (std.f64.floor(lo / s
 /// Everything large whose foot lies within a rectangle.
 pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
     let out: Vec<Prop> = []
-    let brooks = brooks_in(x0 - 9.0, z0 - 9.0, x1 + 9.0, z1 + 9.0)
+    let brooks = brooks_in(x0 - 18.0, z0 - 18.0, x1 + 18.0, z1 + 18.0)
     let r = Span { x0, z0, x1, z1 }
     for q in hand_placed() {
         if r.has(q.x, q.z) { out.push(Prop { x: q.x, y: footing(brooks, q.layer, q.x, q.z, foot(q.shape) * q.size).y, z: q.z, shape: q.shape, turn: q.turn, size: q.size, beat: rnd(q.x.to_i64(), q.z.to_i64(), WORLD + 5) }) }
     }
     // One roost to a great square of forest, where an upper island is wide enough to carry it.
-    let (i0, i1) = cells(WOOD, x0, x1)
-    let (j0, j1) = cells(WOOD, z0, z1)
+    let (i0, i1) = cells(WOOD, x0 - 9.0, x1 + 9.0)
+    let (j0, j1) = cells(WOOD, z0 - 9.0, z1 + 9.0)
     for j in j0..=j1 {
         for i in i0..=i1 {
             let s = WORLD + 900
             let x = (i.to_f64() + 0.12 + 0.76 * rnd(i, j, s).to_f64()) * WOOD
             let z = (j.to_f64() + 0.12 + 0.76 * rnd(i, j, s + 1).to_f64()) * WOOD
-            if !r.has(x, z) || glade(x, z) > 0.55 { continue }
+            if glade(x, z) > 0.55 { continue }
             let pick = rnd(i, j, s + 2)
             let turn = rnd(i, j, s + 3) * std.f32.TAU
             let beat = rnd(i, j, s + 4)
@@ -119,7 +138,24 @@ pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
                     else if f > 5.5 && pick < 0.50 && k != 1 { (ELDER + kind % ELDERS, 0.72 + 0.42 * roll) }
                     else { (PARASOL + kind % PARASOLS, 0.7 + 0.6 * roll) }
                 let g = footing(brooks, k, x, z, foot(shape) * size)
-                if pick < 0.92 && g.firm { out.push(Prop { x, y: g.y, z, shape, turn, size, beat }) }
+                // Some trees have died where they stood.
+                let gone = shape != NEST && pick > 0.80
+                if gone {
+                    let old = if kind % 5 == 0 { STUMP } else { DEAD + kind % 2 }
+                    let size = 0.8 + 0.4 * roll
+                    let g = footing(brooks, k, x, z, foot(old) * size)
+                    if r.has(x, z) && pick < 0.97 && g.firm { out.push(Prop { x, y: g.y, z, shape: old, turn, size, beat }) }
+                } else if r.has(x, z) && g.firm { out.push(Prop { x, y: g.y, z, shape, turn, size, beat }) }
+                // And here and there a trunk lies on the ground between them.
+                if rnd(i, j, s + 7) < 0.42 && shape != NEST {
+                    let away = around(rnd(i, j, s + 8) * std.f32.TAU).scale(foot(shape) * size + 4.6 + 3.0 * beat)
+                    let lx = x + away.x.to_f64()
+                    let lz = z + away.z.to_f64()
+                    let big = 0.7 + 0.45 * beat
+                    let g = footing(brooks, k, lx, lz, 3.4 * big)
+                    // It lies along the ground, so that has to be level.
+                    if r.has(lx, lz) && glade(lx, lz) < 0.55 && g.firm && g.uneven < 0.75 && inside(k, lx, lz) > 3.0 { out.push(Prop { x: lx, y: laid(brooks, k, lx, lz, beat * 40.0, 3.4 * big), z: lz, shape: FALLEN + kind % 2, turn: beat * 40.0, size: big, beat }) }
+                }
                 break
             }
         }
