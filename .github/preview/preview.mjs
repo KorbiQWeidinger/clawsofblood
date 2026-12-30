@@ -44,34 +44,38 @@ async function all(path, key) {
   }
 }
 
-// Every folder with an index.html is a page: "creatures/hoozap" for dist/creatures/hoozap/index.html.
+// The pages of a built site as [{ address, folder, name }]: build.sh lists them in pages.json. A build from before that
+// file existed has a page in every folder with an index.html, at the path of its own code.
 export function pagesIn(folder) {
+  const list = join(folder, "pages.json");
+  if (existsSync(list)) return JSON.parse(readFileSync(list, "utf8")).filter((page) => page.address !== ".");
+  const word = (text) => text[0].toUpperCase() + text.slice(1).replaceAll("-", " ");
   return readdirSync(folder, { recursive: true })
     .filter((file) => basename(file) === "index.html" && file !== "index.html")
     .map((file) => dirname(file).replaceAll("\\", "/"))
-    .sort();
+    .sort()
+    .map((address) => ({ address, folder: address, name: word(basename(address)) }));
 }
 
-// A pull request about Hoozap opens Hoozap: pages whose folder holds a changed file come first, the most specific one leading.
+const START_PAGE = { address: "", folder: "", name: "Start page" };
+
+// A pull request about Hoozap opens Hoozap: pages made from a folder with a changed file come first, then the start page
+// and the list of everything.
 export function order(pages, files) {
-  const changed = pages.filter((page) => files.some((file) => `/${file}`.includes(`/${page}/`)));
-  changed.sort((a, b) => b.split("/").length - a.split("/").length);
-  const rest = pages.filter((page) => !changed.includes(page));
-  return [...changed, "", ...rest];
+  const changed = pages.filter((page) => files.some((file) => file.startsWith(`${page.folder}/`)));
+  return [...changed, START_PAGE, ...pages.filter((page) => page.address === "assets")];
 }
 
-export function block(state, { pr, sha, main, build, pages = [""] }) {
+export function block(state, { pr, sha, main, build, pages = [START_PAGE] }) {
   const image = `https://raw.githubusercontent.com/${REPO}/${GITHUB_WORKFLOW_SHA}/.github/preview/${state}.svg`;
   const log = `https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID}`;
-  const address = (page) => `${SITE}${baseOf(pr)}${page && `${page}/`}?v=${build}`; // a new build is never taken from the cache
-  const word = (text) => text[0].toUpperCase() + text.slice(1).replaceAll("-", " ");
-  const name = (page) => (page ? word(basename(page)) : "Start page");
+  const address = ({ address: at }) => `${SITE}${baseOf(pr)}${at && `${at}/`}?v=${build}`; // a new build is never taken from the cache
   const time = new Date().toLocaleString("en-GB", {
     timeZone: "Europe/Berlin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   });
   const commit = (id) => `<code>${id.slice(0, 7)}</code>`;
   const facts = [main ? `${commit(sha)} with main ${commit(main)}` : commit(sha), time, `<a href="${log}">Log</a>`];
-  const links = state === "live" ? pages.map((page) => `<a href="${address(page)}"><b>${name(page)}</b></a>`) : [];
+  const links = state === "live" ? pages.map((page) => `<a href="${address(page)}"><b>${page.name}</b></a>`) : [];
   return [
     START,
     `<a href="${state === "live" ? address(pages[0]) : log}"><img src="${image}" alt="${ALT[state]}" width="720"></a>`,
