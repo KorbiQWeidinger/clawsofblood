@@ -13,8 +13,13 @@ const int PIECES=72;
 uniform mat4 lens; uniform vec3 eye, from, to, way; uniform float unit;
 // Seconds since the attack began, how bright the bolt is, a number for its shape, the smallest width in parts of the distance.
 uniform vec4 now;
-// 0 the bolt, 1 the sparks, 2 a crystal, 3 the ring of its health.
+// 0 a bolt, 1 the sparks, 2 a crystal, 3 the ring of its health, 4 feathers, 5 what they trail and leave, 6 the rings of a
+// shock and its rays, 7 the shell around them.
 uniform int kind;
+// How much larger than that of a jump the bolt is.
+uniform float big;
+// The feathers: which of them end at the goal, one bit each, and how long they fly. A shock: how far its shell has grown.
+uniform vec4 more;
 // A crystal: its place and size; health from 0 to 1, seconds since it was hit, since it was missed, and since it grew.
 uniform vec4 gem, state;
 out vec2 vK; out float vA; flat out int vKind; out vec3 vN; out vec3 vP;
@@ -25,17 +30,26 @@ vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),h
 // A jagged line: corners far apart, and smaller ones between them.
 vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.,f=1.; for(int i=0;i<4;i++){ float y=x*f, k=floor(y); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),y-k)*a; a*=.50; f*=2.6; } return v; }
 // One heart and three thinner strands that wind round it and meet it at both ends.
-vec3 strand(int n,float t,float s,float far){ float calm=smoothstep(0.,.12,t)*smoothstep(1.,.90,t); return mix(from,to,t)+unit*calm*jag(t*far*(n==0?.5:.4),s+float(n)*31.)*(n==0?.36:.75); }
+vec3 strand(int n,float t,float s,float far){ float calm=smoothstep(0.,.12,t)*smoothstep(1.,.90,t); return mix(from,to,t)+unit*calm*jag(t*far*(n==0?.5:.4)/big,s+float(n)*31.)*(n==0?.36:.75)*big; }
 vec3 path(int n,float t,float s,vec3 u,vec3 v,float len){
   float far=len/unit; if(n<4) return strand(n,t,s,far);
   if(n<16){
     // Branches leave the heart and run out into the air.
     float at=hash(vec2(float(n),s))*.92; vec3 root=strand(0,at,s,far), out_=normalize(rnd3(float(n),s+2.)+way*.7);
-    return root+unit*(out_*t*mix(1.1,3.6,hash(vec2(float(n),s+4.)))+jag(t*4.,s+float(n)*13.)*.42*t);
+    return root+unit*big*(out_*t*mix(1.1,3.6,hash(vec2(float(n),s+4.)))+jag(t*4.,s+float(n)*13.)*.42*t);
   }
   // A ring opens where he set off, and one where he comes out.
   bool last=n==17; float age=since(last?.34:.10), r=mix(.5,2.6,1.-exp(-age*9.)), w=6.2832*t+s;
-  return (last?to:from)+unit*(r*(u*cos(w)+v*sin(w))+jag(fract(t)*22.,s)*.20*smoothstep(0.,.05,t)*smoothstep(1.,.95,t));
+  return (last?to:from)+unit*sqrt(big)*(r*(u*cos(w)+v*sin(w))+jag(fract(t)*22.,s)*.20*smoothstep(0.,.05,t)*smoothstep(1.,.95,t));
+}
+// Feather `i` of a volley, `x` seconds after it left him: they spread out from both wings and meet at the goal. One that
+// misses goes past.
+vec3 dart(int i,float x,vec3 u,vec3 v){
+  float side=float(i&1)*2.-1., k=float(i>>1), fly=more.y, s=clamp(x/fly,0.,1.), len=length(to-from); s=mix(s,s*s,.35);
+  bool ends=((int(more.x)>>i)&1)==1; float w=6.2832*hash(vec2(float(i),now.z+3.));
+  vec3 a=from+unit*(u*side*(.35+.22*k)+v*.12), b=to+(ends?vec3(0.):unit*(1.3+.9*hash(vec2(float(i),now.z)))*(u*cos(w)+v*sin(w)));
+  vec3 bulge=min(len*.13,unit*2.6)*(u*side*(.45+.45*k)+v*(.85-.42*k));
+  return mix(a,b,s)+sin(3.14159*s)*bulge+(normalize(b-a)*len*1.35-3.14159*bulge*.6)*max(0.,x-fly)/fly;
 }
 void main(){
   int c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k; vKind=kind; vN=vec3(0.); vP=vec3(0.); vA=0.;
@@ -54,7 +68,7 @@ void main(){
     else if(n>=4){ if(hash(vec2(float(n),s+8.))<.25) return; wide*=1.-.8*x; alive*=1.-.6*x; }
     // As it dies it breaks into pieces.
     alive*=step(1.-now.y,.25+hash(vec2(floor(x*14.),float(n)+now.z)));
-    wide=clamp(wide*unit*mix(.35,1.,now.y),d*now.w,d*.012); vA=alive*(n==0?1.:n<4?.75:.6);
+    wide=clamp(wide*unit*big*mix(.35,1.,now.y),d*now.w,d*.012); vA=alive*(n==0?1.:n<4?.75:.6);
     // The light around the heart needs room, so the ribbon is four times as wide as what is white.
     vec3 side=normalize(cross(go,p)+1e-6); gl_Position=lens*vec4(a+side*k.x*wide*4.,1.); vK=vec2(k.x,0.); return;
   }
@@ -66,6 +80,50 @@ void main(){
     vec3 p=(last>.5?to:from)+unit*(g*(1.-exp(-age*5.))/5.+vec3(0.,-3.2,0.)*age*age), fly=normalize(g*exp(-age*5.)+vec3(0.,-6.4,0.)*age);
     float d=length(p-eye), w=max(.016*unit,d*now.w), l=max(.20*unit*(1.-age/live),w*1.5);
     vA=(1.-age/live)*(.5+.5*hash(vec2(floor(now.x*30.),n))); p+=normalize(cross(fly,p-eye))*k.x*w+fly*k.y*l; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(kind==4||kind==5){
+    // Six feathers of ten pieces. Then for each what it trails, 24 pieces, and the sparks where it ends, 24.
+    int id=gl_VertexID/6, n=kind==4?10:48, i=id/n, j=id%n; float x=now.x-.10-.035*float(i), fly=more.y; bool ends=((int(more.x)>>i)&1)==1;
+    if(x<0.) return;
+    if(kind==4){
+      float gone=ends?step(fly,x):smoothstep(fly+.10,fly+.38,x); if(gone>=1.) return;
+      vec3 p=dart(i,x,u,v), go=normalize(dart(i,x+.012,u,v)-dart(i,x-.012+.012*step(x,.012),u,v)); float grown=smoothstep(0.,.07,x), t=(float(j)+k.y*.5+.5)/10.;
+      vec3 a=normalize(cross(go,vec3(.13,1.,.07))), b=cross(a,go); float w=x*13.+float(i)*2.1; vec3 out_=a*cos(w)+b*sin(w), flat_=cross(out_,go);
+      // The quill flies ahead, and the vane bends a little.
+      p+=unit*grown*(go*(.45-1.05*t)+out_*k.x*.125+flat_*(.10*t*t-.03*abs(k.x)));
+      vK=vec2(k.x,t); vA=1.-gone; vN=flat_; vP=p-eye; gl_Position=lens*vec4(p,1.); return;
+    }
+    if(j<24){
+      float back=.15, t=(float(j)+k.y*.5+.5)/24., y=x-back*t; if(x-back>fly&&ends) return;
+      y=ends?min(y,fly):y; y=max(y,0.); vec3 q=dart(i,y,u,v), go=normalize(dart(i,y+.01,u,v)-q), s_=jag(y*30.,now.z+float(i)*9.+floor(now.x*20.))*.09*t*unit, p=q+s_; float d=length(p-eye), w=max(.028*unit*(1.-.6*t),d*now.w);
+      float late=ends?1.-smoothstep(fly,fly+back,x):1.-smoothstep(fly+.10,fly+.38,x);
+      vA=(1.-t)*(1.-t)*late*.8; vK=vec2(k.x,0.); vKind=0; gl_Position=lens*vec4(p+normalize(cross(go,p-eye))*k.x*w*4.,1.); return;
+    }
+    float age=(x-fly)*.8, m=float(j), live=.16+.30*hash(vec2(m,now.z+float(i))); if(!ends||age<0.||age>live) return;
+    vec3 come=normalize(dart(i,fly,u,v)-dart(i,fly-.02,u,v)), dir=normalize(rnd3(m,now.z+float(i)*5.)-come*.5), g=dir*mix(3.,10.,hash(vec2(m,now.z+7.)));
+    vec3 p=to+unit*(g*(1.-exp(-age*6.))/6.+vec3(0.,-3.,0.)*age*age); float d=length(p-eye), w=max(.013*unit,d*now.w), l=max(.15*unit*(1.-age/live),w*1.5);
+    vKind=1; vA=1.-age/live; p+=normalize(cross(g,p-eye))*k.x*w+dir*k.y*l; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(kind==6){
+    // Three rings of 96 pieces, each tilted another way, and twelve rays of 24 that run out ahead of the shell.
+    int id=gl_VertexID/6; float r=more.z*unit, s=now.z+floor(now.x*20.)*3.; if(r<=0.) return; vec3 a, b; float wide=.030;
+    if(id<288){
+      int n=id/96; float t=6.2832/96.*(float(id%96)+k.y*.5+.5), e=6.2832/96., f=float(n), tilt=n==0?.10:n==1?.95:-.85;
+      vec3 X=vec3(cos(f*1.3+now.z),0.,sin(f*1.3+now.z)), Z=vec3(-X.z,0.,X.x), Y=Z*cos(tilt)+vec3(0.,1.,0.)*sin(tilt); float turn=now.x*2.5*(n==1?-1.:1.);
+      #define ON(T) (from+(r+unit*.11*jag((T)*7.,s+f*17.).x*min(1.,more.z))*(X*cos((T)+turn)+Y*sin((T)+turn))+unit*.11*jag((T)*7.,s+f*17.+4.))
+      float T=t>6.2831?0.:t; a=ON(T); b=ON(T+e*.5)-ON(T-e*.5); wide=n==0?.055:.035; vA=now.y*now.y*(n==0?1.:.75);
+    } else {
+      int n=(id-288)/24, i=(id-288)%24; float t=(float(i)+k.y*.5+.5)/24., f=float(n); vec3 dir=normalize(rnd3(f,now.z+2.)*vec3(1.,.7,1.));
+      #define RAY(T) (from+dir*r*mix(.35,1.05,(T))+unit*.30*jag((T)*5.,s+f*11.)*smoothstep(0.,.2,(T)))
+      a=RAY(t); b=RAY(t+.02)-RAY(t-.02); wide=.022*(1.-.7*t); vA=now.y*now.y*now.y*step(.3,hash(vec2(f,s)))*(1.-.5*t);
+    }
+    vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit*mix(.4,1.,now.y),d*now.w,d*.02);
+    vKind=0; vK=vec2(k.x,0.); gl_Position=lens*vec4(a+normalize(cross(b,p)+1e-6)*k.x*wide*4.,1.); return;
+  }
+  if(kind==7){
+    // 32 by 16 pieces of a sphere.
+    int id=gl_VertexID/6; float w=6.2832*(float(id%32)+k.x*.5+.5)/32., h=3.14159*(float(id/32)+k.y*.5+.5)/16.; vec3 n=vec3(sin(h)*cos(w),cos(h),sin(h)*sin(w));
+    vec3 p=from+n*more.z*unit; vN=n; vP=p-eye; vA=now.y*now.y*step(.01,more.z); gl_Position=lens*vec4(p,1.); return;
   }
   vec3 at=gem.xyz-eye; float d=length(at), size=gem.w*unit;
   if(kind==3){
@@ -101,6 +159,17 @@ void main(){
   float a=abs(vK.x);
   if(vKind==0){ float g=1.-a; give((mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow)*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA); return; }
   if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); give((zap(vec3(.10,.70,.95))+mix(vec3(.7),vec3(.6,.4,.1),snow)*g*g)*g*vA*1.4); return; }
+  if(vKind==4){
+    // A blade: a bright quill, vanes in his dark blue with a few notches, and a burning edge.
+    float t=vK.y, half_=smoothstep(0.,.16,t)*sqrt(max(0.,1.-pow(t,5.)))*(.62+.38*t), barb=sin((t*46.-a*9.)*1.6), notch=smoothstep(.80,.95,sin(t*17.+vK.x*3.+2.*step(0.,vK.x)))*smoothstep(.25,1.,a)*.55;
+    float edge=half_-a-notch*half_; float quill=smoothstep(.10,.03,a)*smoothstep(1.,.90,t); if(edge<0.&&quill<.05) discard;
+    vec3 c=zap(vec3(.03,.11,.26))*(1.+.35*barb)+zap(vec3(.10,.75,1.))*(exp(-max(edge,0.)*9.)*.9+.25*t*t)+vec3(.85,1.,1.)*quill*.9; c=mix(c,vec3(1.,.78,.35)*dot(c,vec3(.5)),snow*.6);
+    give(c*vA); o.a=vA; return;
+  }
+  if(vKind==7){
+    float rim=1.-abs(dot(normalize(vN),normalize(vP))); vec3 q=vN*5.; float n=abs(sin(q.x*2.1+sin(q.y*3.+now.x*9.)*1.3)+sin(q.z*2.7+sin(q.x*2.3-now.x*7.)*1.4)), vein=smoothstep(.16,.0,n);
+    give((zap(vec3(.04,.42,.70))*(pow(rim,3.)*.9+.05)+zap(vec3(.25,.85,1.))*vein*.35*(.3+rim))*vA); return;
+  }
   // Hurt, the crystals and their rings turn from pale green to red.
   vec3 hue=mix(vec3(1.,.26,.16),vec3(.36,.95,.62),smoothstep(.2,.8,state.x));
   if(vKind==3){ give(hue*vA*(1.-a*a)*.7); return; }
@@ -118,16 +187,27 @@ pub fn bolt_shader(id: u32) -> str {
     }
 }
 
-/// How many numbers `Attack.show` writes: from where he is, the place where the jump began and the one where it has come
-/// to; the way it goes; the seconds since it began, how bright the bolt is, how far he has come apart, and the attack's
-/// number; then how far he is ahead of the camera.
-pub const SHOWN: u64 = 16
+/// How many numbers `Attack.show` writes. From where he is: the place where it left him and the one where it goes or has
+/// come to. The way it goes; the seconds since it began, how bright its lightning is, how far he has come apart, and the
+/// attack's number; how far he is ahead of the camera. Then which attack it is, which feathers end at the goal, one bit
+/// each, how long they fly, how far, how much of a charge can be seen in him, how far
+/// the shell of a shock has grown, and two numbers that are free.
+pub const SHOWN: u64 = 24
 
 pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     for i in 0..3 {
         let here = if i == 0 { b.x } else if i == 1 { b.y } else { b.z }
         out[at + i] = (a.from[i] - here).to_f32()
         out[at + 3 + i] = (a.now[i] - here).to_f32()
+    }
+    if a.kind == STRIKE {
+        // It falls from the clouds, a little from the side. A miss comes down beside its target.
+        let side = math.Vec3.new(-a.way.z, 0.0, a.way.x)
+        if a.missed { for i in 0..3 { out[at + 3 + i] += [side.x, 0.0, side.z][i] * 3.2 } }
+        let lean = (dice(a.mark, 5) - 0.5) * 16.0
+        out[at] = out[at + 3] + side.x * lean + a.way.x * 5.0
+        out[at + 1] = out[at + 4] + 46.0
+        out[at + 2] = out[at + 5] + side.z * lean + a.way.z * 5.0
     }
     out[at + 6] = a.way.x
     out[at + 7] = a.way.y
@@ -139,4 +219,12 @@ pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     out[at + 13] = a.ahead.x
     out[at + 14] = a.ahead.y
     out[at + 15] = a.ahead.z
+    out[at + 16] = a.kind.to_f32()
+    out[at + 17] = (if a.walled { (1u32 << FEATHERS) - 1 } else { a.finds }).to_f32()
+    out[at + 18] = a.flies()
+    out[at + 19] = a.far
+    out[at + 20] = a.charge()
+    out[at + 21] = if a.kind == SHOCK { shell(a.time) } else { 0.0 }
+    out[at + 22] = 0.0
+    out[at + 23] = 0.0
 }

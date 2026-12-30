@@ -1,0 +1,107 @@
+/// The attacks of one fighter. A new one may begin while the last is still under way: feathers fly on while the shock
+/// bursts. Whoever steers him, a player or a computer, presses one of two buttons, and short combinations of them pick the
+/// attack: one is the volley, one-one the shock, one-one-two the strike, and two alone the jump. Every press strikes at
+/// once, and the next one within half a second carries the combination on.
+namespace hoozap_moves
+
+/// Seconds in which the next press still belongs to the combination, and how long a press waits for its turn. So one that
+/// comes a moment too early still counts.
+const CHAIN: f32 = 0.5
+const PATIENCE: f32 = 0.45
+
+@derive(Copy)
+pub struct Strikes {
+    pub now: Attack = Attack {}
+    /// The ones before, as long as something of them is under way.
+    past: [Attack; 2] = [Attack {}; 2]
+    /// What he still wants to do, the next one first, and for how long he tries it.
+    asked: [u32; 3] = [0; 3]
+    tries: f32 = 0.0
+    /// How often button one was pressed in this combination, and the seconds since.
+    chain: u32 = 0
+    since: f32 = 100.0
+}
+
+/// Presses button 1 or 2.
+pub fn Strikes.press(mut s: Strikes, button: u32) {
+    let n = if s.since > CHAIN { 0u32 } else { s.chain }
+    s.since = 0.0
+    if button == 1 {
+        s.chain = if n == 1 { 2 } else { 1 }
+        s.ask(if n == 1 { SHOCK } else { VOLLEY })
+    } else {
+        s.chain = 0
+        s.ask(if n == 2 { STRIKE } else { LEAP })
+    }
+}
+
+/// Asks for attack `kind`, after those he was asked for before.
+pub fn Strikes.ask(mut s: Strikes, kind: u32) {
+    if s.asked[0] == 0 { s.tries = PATIENCE }
+    for i in 0..3 {
+        if s.asked[i] == 0 {
+            s.asked[i] = kind
+            return
+        }
+    }
+}
+
+/// The attack to begin now, 0 for none. The caller plans it, looks how far its ways are free and calls `begin`.
+pub fn Strikes.wants(s: Strikes) -> u32 { s.asked[0] }
+
+/// Begins what was planned, if he can.
+pub fn Strikes.begin(mut s: Strikes, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
+    let next = s.now
+    if !next.start(mut b, p, k, room) { return false }
+    if !s.now.over() {
+        // The one that is nearly over makes room.
+        let i: u64 = if s.past[0].over() || (!s.past[1].over() && s.past[0].mark < s.past[1].mark) { 0 } else { 1 }
+        s.past[i] = s.now
+    }
+    s.now = next
+    s.asked = [s.asked[1], s.asked[2], 0]
+    s.tries = PATIENCE
+    true
+}
+
+/// Lets `dt` seconds pass, see `Attack.step`. Returns the seconds that are left for his flight.
+pub fn Strikes.step(mut s: Strikes, mut b: Bird, dt: f32) -> f32 {
+    s.since += dt
+    if s.asked[0] != 0 {
+        s.tries -= dt
+        if s.tries <= 0.0 { s.asked = [0; 3] }
+    }
+    for i in 0..2 {
+        let still = b
+        let _ = s.past[i].step(mut still, dt)
+    }
+    s.now.step(mut b, dt)
+}
+
+/// Lets all of them reach `l`, see `Attack.strike`.
+pub fn Strikes.strike(mut s: Strikes, mut l: Life) -> Struck {
+    let all = Struck.Nothing
+    for i in 0..3 {
+        let one = if i < 2 { s.past[i].strike(mut l) } else { s.now.strike(mut l) }
+        all = match one {
+            .Nothing => all,
+            .Missed => match all { .Nothing => one, _ => all },
+            .Hit { hurt, push, stun } => match all {
+                .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
+                _ => one,
+            },
+        }
+    }
+    all
+}
+
+/// Writes all that can be seen of them, `SHOWN` numbers each, and returns how many there are. `out` has room for three.
+pub fn Strikes.show(s: Strikes, b: Bird, mut out: [f32], at: u64) -> u32 {
+    let n: u32 = 0
+    for a in [s.past[0], s.past[1], s.now] {
+        if a.over() { continue }
+        a.show(b, mut out, at + n.to_u64() * SHOWN)
+        n += 1
+    }
+    n
+}

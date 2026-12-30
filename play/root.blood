@@ -19,9 +19,7 @@ priv struct Flight {
     /// How far back the camera stands, in parts of where it would like to be.
     room: f32 = 1.0
     touched: bool = false
-    attack: hoozap_moves.Attack = hoozap_moves.Attack {}
-    /// For how many more seconds he tries the attack he was asked for. So a press a moment too early still counts.
-    asked: f32 = 0.0
+    strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}
     /// Crystals to practise on, at most `CRYSTALS`. There are none unless the page asks for them.
     crystals: Vec<hoozap_moves.Target> = []
     planted: u32 = 0
@@ -30,22 +28,28 @@ priv struct Flight {
 }
 
 const CRYSTALS: u64 = 4
-const PATIENCE: f32 = 0.18
 
-/// Begins the Thunder Jump, bent toward a target and round what stands in the way.
-priv fn Flight.jump(mut f: Flight, wish: hoozap_moves.Wish) {
+/// Tries the attack he was asked for: a jump goes round what stands in the way, the others find their target.
+priv fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
+    let kind = f.strikes.wants()
+    if kind == 0 { return }
     // The count starts somewhere else each time, or every visit would begin with the same luck.
-    if f.attack.mark == 0 { f.attack.mark = 1 + (std.f64.max(f.time, 0.0) * 1000.0).to_u64() * 256 }
+    if f.strikes.now.mark == 0 { f.strikes.now.mark = 1 + (std.f64.max(f.time, 0.0) * 1000.0).to_u64() * 256 }
     let lives: Vec<hoozap_moves.Life> = []
     for t in f.crystals { lives.push(t.life) }
-    let plan = f.attack.plan(f.bird, wish, lives)
+    let plan = f.strikes.now.plan(kind, f.bird, wish, lives)
+    if kind != hoozap_moves.LEAP {
+        let room = if kind == hoozap_moves.VOLLEY { f.wood.room(f.bird, plan.ways[0], plan.far) } else { plan.far }
+        let _ = f.strikes.begin(mut f.bird, plan, 0, room)
+        return
+    }
     let room: [f32; 4] = [0.0; 4]
     for i in 0..4 {
-        room[i] = f.wood.room(f.bird, plan.ways[i])
+        room[i] = f.wood.room(f.bird, plan.ways[i], plan.far)
         if room[i] >= hoozap_moves.JUMP { break }
     }
     let k = hoozap_moves.best(room)
-    if f.attack.jump(mut f.bird, plan, k, room[k]) { f.asked = 0.0 }
+    let _ = f.strikes.begin(mut f.bird, plan, k, room[k])
 }
 
 /// Keeps crystals ahead of him: a new one grows where one was broken or left far behind.
@@ -111,20 +115,18 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
             f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), climb, flap, dive }
-            if f.asked > 0.0 {
-                f.asked -= d
-                f.jump(hoozap_moves.Wish { turn, climb })
-            }
+            f.fight(hoozap_moves.Wish { turn, climb })
             // While an attack holds him it moves him. What is left of the time he flies.
-            let fly = f.attack.step(mut f.bird, d)
+            let fly = f.strikes.step(mut f.bird, d)
             if fly > 0.0 { f.bird.step(f.wish, f.sky.around(f.bird, f.time), fly) }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
-                let _ = f.crystals[i].meet(f.attack)
+                let _ = f.crystals[i].meet(mut f.strikes)
             }
             f.plant()
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
+            f.pose.act(f.strikes.now)
             f.camera.follow(f.left_behind(), [look_x, look_y], aspect, d)
             f.time += d.to_f64()
             left -= d
@@ -141,17 +143,17 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
 /// Where the camera thinks he is: when he jumps it stays behind for a moment, so that one sees the bolt leave.
 priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
     let b = f.bird
-    b.x -= f.attack.ahead.x.to_f64()
-    b.y -= f.attack.ahead.y.to_f64()
-    b.z -= f.attack.ahead.z.to_f64()
+    b.x -= f.strikes.now.ahead.x.to_f64()
+    b.y -= f.strikes.now.ahead.y.to_f64()
+    b.z -= f.strikes.now.ahead.z.to_f64()
     b
 }
 
-/// Asks for an attack: 1 is the Thunder Jump. It goes where he is steered.
+/// Presses attack button 1 or 2. What comes of it stands in `Strikes.press`.
 @export("play_attack")
-pub fn attack(id: u64, which: u32) -> u32 {
+pub fn attack(id: u64, button: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        if which == 1 { f.asked = PATIENCE }
+        f.strikes.press(button)
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -232,7 +234,7 @@ pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
 /// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
 /// joints, then what `Seen` in host.ts names. From 104 on the attack: what `Attack.show` writes, the way he goes in his own
 /// axes, how many crystals there are, and what `Target.show` writes for each.
-pub const VIEW: u64 = 156
+pub const VIEW: u64 = 168
 
 priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
     for k in 0..4 {
@@ -255,7 +257,7 @@ priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) 
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     if out.len() < VIEW || at.len() < 5 { return 0 }
-    let .Some((c, b, p, aspect, touched, swerve, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.attack, f.crystals.clone()) } else { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.strikes.now, f.crystals.clone()) } else { return 0 }
     at[0] = c.x
     at[1] = c.y
     at[2] = c.z
@@ -274,13 +276,21 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
     a.show(b, mut out, 104)
-    row(mut out, 120, p.inside(a.way), crystals.len().to_f32())
-    for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 124 + i * hoozap_moves.TARGET) }
+    row(mut out, 128, p.inside(a.way), crystals.len().to_f32())
+    for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 132 + i * hoozap_moves.TARGET) }
     let below = std.f32.max(SEA - 3.0, voltwood.floor_under(b.x, b.y, b.z))
     row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
     row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
     row(mut out, 100, math.Vec3.new(b.beat, if touched { 1.0 } else { 0.0 }, swerve), if b.beating { 1.0 } else { 0.0 })
     1
+}
+
+/// Writes every attack that can be seen, `Attack.show` for each, with places counted from him. Returns how many.
+@export("play_strikes")
+pub fn strikes(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < hoozap_moves.SHOWN * 3 { return 0 }
+    let .Some((s, b)) = std.hot.try_with_box<Flight, (hoozap_moves.Strikes, hoozap_moves.Bird)>(id) { f => (f.strikes, f.bird) } else { return 0 }
+    s.show(b, mut out, 0)
 }
 
 /// The bird's own place: x, y, z, and which way he flies as yaw and climb.
@@ -305,5 +315,5 @@ pub fn root(flag: u32) -> u32 {
     let text: [u8; 1] = [0]
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + shader_text(0, mut text) + attack(id, 0) + practise(id)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id)
 }

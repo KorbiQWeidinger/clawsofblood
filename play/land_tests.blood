@@ -81,12 +81,12 @@ test "a Thunder Jump never ends inside rock or below the mist" {
         if rock(x, y.to_f64(), z) { continue }
         let b = hoozap_moves.Bird { x, y: y.to_f64(), z, yaw: voltwood.rnd(i, 4, 901) * 6.28 }
         let a = hoozap_moves.Attack {}
-        let p = a.plan(b, hoozap_moves.Wish { climb: voltwood.rnd(i, 5, 901) * 2.0 - 1.0 }, [])
+        let p = a.plan(hoozap_moves.LEAP, b, hoozap_moves.Wish { climb: voltwood.rnd(i, 5, 901) * 2.0 - 1.0 }, [])
         let room: [f32; 4] = [0.0; 4]
-        for k in 0..4 { room[k] = w.room(b, p.ways[k]) }
+        for k in 0..4 { room[k] = w.room(b, p.ways[k], hoozap_moves.JUMP) }
         let k = hoozap_moves.best(room)
         tried += 1
-        if !a.jump(mut b, p, k, room[k]) { continue }
+        if !a.start(mut b, p, k, room[k]) { continue }
         if a.far >= hoozap_moves.JUMP { whole += 1 }
         while a.holds() { let _ = a.step(mut b, 1.0 / 60.0) }
         assert !rock(b.x, b.y, b.z)

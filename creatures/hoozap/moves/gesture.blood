@@ -1,0 +1,39 @@
+/// What his body does for an attack, on top of how he flies: he throws his feathers with both wings, folds himself up
+/// before a shock and flings himself open, and raises his wings to the sky to call the lightning down.
+namespace hoozap_moves
+
+/// Rises from 0 to 1 between `a` and `b`, and falls again between `c` and `d`.
+priv fn hump(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { smooth(a, b, t) * (1.0 - smooth(c, d, t)) }
+
+/// Call it after `Pose.follow`, which sets all joints anew.
+pub fn Pose.act(mut p: Pose, a: Attack) {
+    let t = a.time
+    match a.kind {
+        VOLLEY => {
+            p.wings(hump(t, 0.0, 0.08, 0.10, 0.17), 0.95, 0.25, 0.0, -0.1)
+            p.wings(hump(t, 0.10, 0.18, 0.26, 0.55), -0.50, -0.45, 0.0, 0.55)
+        }
+        SHOCK => {
+            p.wings(hump(t, 0.0, 0.14, 0.18, 0.24), 0.15, -0.30, 0.95, 0.0)
+            p.wings(hump(t, 0.18, 0.25, 0.42, 0.80), 0.35, 0.20, 0.0, -0.5)
+            p.joints[17] += 0.45 * hump(t, 0.18, 0.25, 0.42, 0.80)
+        }
+        STRIKE => {
+            p.wings(hump(t, 0.0, 0.26, 0.40, 0.46), 1.05, 0.35, 0.0, -0.2)
+            p.wings(hump(t, 0.40, 0.48, 0.58, 0.95), -0.60, -0.35, 0.0, 0.6)
+            p.joints[17] += 0.35 * hump(t, 0.0, 0.26, 0.58, 0.95)
+        }
+        _ => {}
+    }
+}
+
+/// Brings both wings `k` of the way to: raised at the shoulder, more toward the wrist, tucked in, tips bent up.
+priv fn Pose.wings(mut p: Pose, k: f32, raised: f32, wrist: f32, tuck: f32, bent: f32) {
+    if k <= 0.0 { return }
+    for o in [0u64, 8] {
+        p.joints[o] = mix(p.joints[o], raised, k)
+        p.joints[o + 1] = mix(p.joints[o + 1], wrist, k)
+        p.joints[o + 4] = mix(p.joints[o + 4], tuck, k)
+        p.joints[o + 5] = mix(p.joints[o + 5], bent, k)
+    }
+}

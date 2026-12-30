@@ -34,8 +34,9 @@ window.Moves = (async () => {
     { key: 'stand', name: 'Stand' }, { key: 'glide', name: 'Glide', id: 0 }, { key: 'flap', name: 'Flap', id: 1 }, { key: 'climb', name: 'Climb', id: 2 },
     { key: 'turn', name: 'Turn', id: 3 }, { key: 'dive', name: 'Dive', id: 4 }, { key: 'stall', name: 'Too slow', id: 5 }, { key: 'wind', name: 'Rising air', id: 6 },
     { key: 'thunder-jump', name: 'Thunder Jump', id: 20 }, { key: 'thunder-jump-moving', name: 'Jump at a moving target', id: 21 }, { key: 'thunder-jump-aside', name: 'Jump aside', id: 22 },
+    { key: 'feather-volley', name: 'Feather Volley', id: 23 }, { key: 'thunder-shock', name: 'Thunder Shock', id: 24 }, { key: 'lightning-strike', name: 'Lightning Strike', id: 25 },
   ];
-  const SEEN = 77, TEXT = 32768, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+  const SEEN = 86, TEXT = 32768, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
   let now = LIST[1], id = 0n, slow = false, seen = new Float32Array(SEEN);
   const textAt = (x.blood_alloc(TEXT, 16) >>> 0) as At<Uint8Array>; if (!textAt) throw Error('out of memory');
   const text = (half: number) => { const n = x.hoozap_moves_shader(half, textAt, TEXT); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
@@ -53,7 +54,7 @@ window.Moves = (async () => {
     if (!x.hoozap_moves_see(id, at, SEEN)) throw Error('the move is gone');
     seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
     return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), head: [seen[40], seen[41], seen[42]], fold: 0,
-      burst: new Float32Array([seen[59], seen[64], seen[65], seen[66]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: seen.subarray(48, 64), targets: seen.subarray(69, seen[68] ? 77 : 69) } };
+      burst: new Float32Array([seen[59], seen[72], seen[73], seen[74]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: seen.subarray(48, 72), targets: seen.subarray(77, seen[76] ? 86 : 77) } };
   };
   const controls = () => {
     const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
@@ -66,7 +67,7 @@ window.Moves = (async () => {
     box.append(...all); Look.one(box);
     document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
   };
-  const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[68] && Math.min(seen[74], seen[75]) < 2 ? [[seen[74] < seen[75] ? 'hit' : 'missed', `${Math.round(seen[73] * 100)} health left`] as Line] : [])] : [];
+  const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[76] && Math.min(seen[82], seen[83]) < 2 ? [[seen[82] < seen[83] ? 'hit' : 'missed', `${Math.round(seen[81] * 100)} health left`] as Line] : [])] : [];
   const attacks = () => (LIST.find(m => m.key === new URLSearchParams(location.search).get('move'))?.id ?? 0) >= 20;
   return { scene, controls, stats, attacks, shaders: [text(0), text(1)], at: (key, seconds) => { start(key); return scene(seconds); } };
 })();
