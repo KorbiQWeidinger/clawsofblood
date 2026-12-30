@@ -37,11 +37,11 @@ test "eggs hatch at the same moment for everyone, and one after the other" {
                 if p.age < 0.0 { lying += 1 }
                 if n.place(k, clock + ROUND).seed == p.seed { nights += 1 }
             }
-            assert lying < 4
+            assert lying < 3
             eggs += lying
         }
-        // One or two eggs lie in a nest most of the time, and never the same Hoozap twice.
-        assert eggs > 300 && eggs < 540 && nights == 0
+        // An egg lies in a nest most of the time, and never the same Hoozap twice.
+        assert eggs > 200 && eggs < 320 && nights == 0
     }
 }
 
@@ -117,7 +117,7 @@ test "they roam for a minute without getting into rock, falling into the mist or
         f.step(mut far, 1.0 / 30.0, k.to_f64() / 30.0)
         for w in f.all {
             assert !voltwood.within(w.bird.x, w.bird.y, w.bird.z)
-            assert w.bird.speed > 4.0 && w.bird.y < 110.0
+            assert (w.bird.speed > 4.0 || w.bird.on != .Air || w.bird.launch > 0.0) && w.bird.y < 110.0
             if w.bird.y.to_f32() < SEA + 3.0 { low += 1 }
         }
     }
@@ -130,7 +130,7 @@ test "whoever was caught does not come back" {
     let gone = f.all[0].seed
     f.won.push(gone)
     f.all = []
-    for i in 0..f.nests.len() { f.nests[i].flown = [-1.0; 5] }
+    for i in 0..f.nests.len() { f.nests[i].flown = [-1.0; 3] }
     f.gather(0.0, 34.0, 2700.0, true)
     assert f.all.len() > 2
     for w in f.all { assert w.seed != gone }
@@ -153,4 +153,56 @@ test "while the menu is open he flies by himself, stays up and near, and fights 
         assert at[1].to_f32() > height(at[0], at[2], SEA) + 1.0
     }
     end(id)
+}
+
+/// Nobody starts a fight, for tests about anything else.
+priv fn Flock.peace(mut f: Flock) { for i in 0..f.all.len() { f.all[i].mind.calm = 1.0 } }
+
+test "they come down, walk about on the ground and take off again" {
+    let f = begun(2700.0)
+    let far = nobody()
+    let grounded: u32 = 0
+    let steps: u32 = 0
+    let landed: u32 = 0
+    let left: u32 = 0
+    let was: Vec<bool> = Vec.filled(f.all.len(), false)
+    for k in 0..3600u64 {
+        f.see_trees()
+        f.peace()
+        f.step(mut far, 1.0 / 30.0, k.to_f64() / 30.0)
+        for i in 0..f.all.len() {
+            let w = f.all[i]
+            let on = w.bird.on == .Ground
+            steps += 1
+            if on { grounded += 1 }
+            if on && !was[i] { landed += 1 }
+            if !on && was[i] { left += 1 }
+            was[i] = on
+            assert !voltwood.within(w.bird.x, w.bird.y, w.bird.z)
+        }
+    }
+    assert landed > 5 && left > 3
+    assert grounded * 10 > steps * 2 && grounded * 10 < steps * 7
+}
+
+test "one on the ground leaps up when a player comes close, unless he is bold" {
+    let f = begun(2700.0)
+    let far = nobody()
+    let gone: u32 = 0
+    for k in 0..5400u64 {
+        f.see_trees()
+        f.peace()
+        f.step(mut far, 1.0 / 30.0, k.to_f64() / 30.0)
+        for i in 0..f.all.len() {
+            if bold(f.all[i].seed) || f.all[i].bird.on != .Ground || f.all[i].pilot.fright > -CALM { continue }
+            let b = f.all[i].bird
+            let close = Guest { bird: hoozap_moves.Bird { x: b.x + 8.0, y: b.y + 5.0, z: b.z }, ready: false }
+            for q in 0..45u64 { f.step(mut close, 1.0 / 30.0, (k + q).to_f64() / 30.0) }
+            assert f.all[i].bird.on == .Air && f.all[i].bird.y > b.y + 1.0
+            gone += 1
+            break
+        }
+        if gone > 3 { return }
+    }
+    assert false
 }
