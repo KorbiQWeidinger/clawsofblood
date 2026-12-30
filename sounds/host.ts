@@ -10,6 +10,22 @@
   // distance, and each option names its own sound and a gain that makes all three equally loud.
   const groups: Group[] = [
     {
+      title: 'Next: the waterfall', first: 10, loop: true, about: 'Pick one. This is how it sounds right beside it; further away it gets quieter and duller.', as: { strength: 1, metres: 0 },
+      options: [
+        ['A. Silver thread', 'A thin, bright rush with single drops that land in the pool.'],
+        ['B. Deep curtain', 'A wide, soft roar with a slow churn, dissolving into mist.'],
+        ['C. Singing water', 'A quiet rush full of bubbles that ring on the notes of the forest music.'],
+      ],
+    },
+    {
+      title: 'Next: wind in the leaves', first: 13, loop: true, about: 'Pick one. In the forest it will follow the gusts that move the leaves.', as: { strength: 1, metres: 0 },
+      options: [
+        ['A. Soft rustle', 'Leaves close by: thousands of tiny touches, more of them in a gust.'],
+        ['B. Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.'],
+        ['C. Whisper', 'Soft leaves, and thin tones of air that almost sing.'],
+      ],
+    },
+    {
       title: 'Lightning', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
       options: [
         ['A. Real storm', 'A sharp crack, then thunder that rolls away over the land.'],
