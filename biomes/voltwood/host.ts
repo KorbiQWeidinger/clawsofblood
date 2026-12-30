@@ -2,6 +2,14 @@
 (async () => {
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, note = $('note'), readout = $('stats');
   const fail = (m: string) => { note.textContent = m; note.style.opacity = '1'; };
+  if (location.hash === '#log') {
+    // Only what matters: the seconds that were slow or changed something, and those around them.
+    let all: string[] = []; try { all = (localStorage.getItem('voltwood.log') || '').split('\n').filter(Boolean); } catch {}
+    const odd = all.map(l => l.startsWith('- ') || +l.slice(9, 12) < 52), lines = all.filter((_, i) => odd.slice(Math.max(0, i - 1), i + 2).some(Boolean));
+    fail(''); readout.hidden = false; readout.style.cssText += ';display:block;font-size:11px;line-height:1.25;overflow:auto;max-height:100vh;pointer-events:auto;z-index:9';
+    readout.textContent = [`${all.filter(l => !l.startsWith('- ')).length} seconds, ${odd.filter((o, i) => o && !all[i].startsWith('- ')).length} of them below 52 fps`, 'time     fps  longest chip res triangles calls waiting grown place', ...lines.slice(-60)].join('\n');
+    return;
+  }
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
@@ -16,14 +24,15 @@
 
   // The forest is carved off the main thread, so moving never waits for it.
   const workerSource = `
-    let x, out, index, loose, counts; const V = 400000, I = 1200000, L = 60000;
+    let x, out, index, loose, counts, props; const V = 400000, I = 1200000, L = 60000;
     onmessage = async e => {
       const d = e.data;
       if (d.module) {
         x = (await WebAssembly.instantiate(d.module, {})).exports; if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-        const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(64);
+        const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(64); props = a(22400);
         postMessage({ ready: 1 }); return;
       }
+      if (d.grove) { const m = x.voltwood_props(props, 2800, d.i, d.j, d.size), uprights = x.memory.buffer.slice(props, props + m * 56); postMessage({ grove: d.grove, uprights }, [uprights]); return; }
       const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 14, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
       const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 14)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
       if (!ok) { postMessage({ key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, failed: 1 }); return; }
@@ -32,10 +41,12 @@
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
   const workers: Worker[] = [], idle: Worker[] = [], errands: Forest.Form[] = [];
-  let arrive = (_m: Forest.Carved) => {};
+  let arrive = (_m: Forest.Carved) => {}, planted = (_k: string, _uprights: ArrayBuffer) => {};
+  // Squares of the forest whose trees and stones are still to be worked out.
+  const groves: { k: string; i: number; j: number; d: number }[] = [];
   const hire = Math.max(1, Math.min(small ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1)), url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
   for (let i = 0; i < hire; i++) {
-    const w = new Worker(url); w.onmessage = e => { idle.push(w); if (!e.data.ready) arrive(e.data); };
+    const w = new Worker(url); w.onmessage = e => { idle.push(w); if (e.data.grove) planted(e.data.grove, e.data.uprights); else if (!e.data.ready) arrive(e.data); };
     w.onerror = e => console.error('worker', e.message); w.postMessage({ module }); workers.push(w);
   }
 
@@ -234,6 +245,9 @@
     };
     arrive = m => { have++; if (m.gallery) return stage!.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod!], m); const t = tiles.get(m.key); if (t) settle(t, m); };
     const pump = () => {
+      // Trees come before the ground: without them nothing tells where a square of forest is.
+      if (groves.length) groves.sort((a, b) => a.d - b.d);
+      while (idle.length && groves.length) { const g = groves.shift()!; idle.pop()!.postMessage({ grove: g.k, i: g.i * CHUNK, j: g.j * CHUNK, size: CHUNK }); }
       if (!errands.length || !idle.length) return;
       errands.sort((a, b) => a.rank - b.rank);
       while (idle.length && errands.length) {
@@ -245,18 +259,22 @@
       }
     };
     const sweep = () => {
+      if (chunks.size > 1600) for (const [k, c] of chunks) if (frame - c.seen > 600) chunks.delete(k);
       if (bytes < Q.keep) return;
       for (const t of [...tiles.values()].filter(t => t.state === 2 && frame - t.seen! > 120 && !live.has(t) && t.l < ROOT).sort((a, b) => a.seen! - b.seen!)) { discard(t); tiles.delete(t.k); if (bytes < Q.keep * .8) break; }
-      if (chunks.size > 1600) for (const [k, c] of chunks) if (frame - c.seen > 600) chunks.delete(k);
     };
     const propsAt = alloc<Float64Array>(400 * 56);
+    const plant = (k: string, f: Float64Array) => {
+      const list: Forest.Upright[] = [];
+      for (let q = 0; q + 7 <= f.length; q += 7) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q, q + 7); list.push({ x: px, y: py, z: pz, shape, turn, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
+      const c = { list, seen: frame }; chunks.set(k, c); asked.delete(k); return c;
+    };
+    // Working out what stands in a square takes as long as a whole picture, so the workers do it, ahead of time. Only who cannot wait does it here.
+    const asked = new Set<string>();
+    planted = (k, uprights) => { if (!chunks.has(k)) plant(k, new Float64Array(uprights)); };
     const chunkOf = (i: number, j: number) => {
       const k = i + '/' + j; let c = chunks.get(k);
-      if (!c) {
-        const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list: Forest.Upright[] = [];
-        for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, turn, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
-        chunks.set(k, c = { list, seen: frame });
-      }
+      if (!c) { const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK); c = plant(k, new Float64Array(x.memory.buffer, propsAt, n * 7)); }
       c.seen = frame; return c;
     };
     const planes = new Float32Array(24);
@@ -268,11 +286,13 @@
     type Shown = { p: Stood; g: Form; a: number; b: number; c: number; d: number; fade: number; ghost?: number };
     type Group = { g: Form; fade: number; d: number; at: number[] };
     const list: Form[] = [], stands: Shown[] = [], groups: Group[] = [], chosen = new Set<Form>(), live = new Set<Form>();
+    // `ease` lets simpler forms take over nearer while pictures come late, and with `snap` they do so at once.
     const pick = (l: number, tx: number, tz: number): boolean => {
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z, t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
       if (t.state !== 2) return false;
       const d = t.d = Math.hypot(t.d, Math.max(t.lo + 25 - cam.y, 0, cam.y - t.hi));
-      if (l > 0 && d < s * (t.split ? 1.12 : 1.05) * Q.detail) {
+      // On a phone the finest ground, with every blade and frond, ends sooner than the rest would ask for.
+      if (l > 0 && d < s * (t.split ? 1.12 : 1.05) * Q.detail * ease * (small && l === 1 ? .76 : 1)) {
         const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => { const a = (tx * 2 + i) * s / 2 - cam.x, b = (tz * 2 + j) * s / 2 - cam.z; return want(l - 1, tx * 2 + i, tz * 2 + j, Math.hypot(Math.max(a, 0, -(a + s / 2)), Math.max(b, 0, -(b + s / 2)))); });
         if (kids.every(k => k.state === 2)) { t.split = true; for (const k of kids) pick(k.l, k.tx, k.tz); return true; }
       }
@@ -280,9 +300,9 @@
       return true;
     };
     // A form never jumps into another: over half a second the new one takes over, pixel by pixel.
-    let clock = 0, then = 0, instant = location.hash === '#hold';
+    let clock = 0, then = 0, instant = location.hash === '#hold', ease = 1, snap = false;
     const plan = () => {
-      const step = instant ? 1 : Math.min(.1, Math.max(0, clock - then)) / .5; then = clock;
+      const step = instant || snap ? 1 : Math.min(.1, Math.max(0, clock - then)) / .5; then = clock;
       for (const g of gusts) g.power *= Math.exp(-step * 1.4);
       pushes.fill(0); gusts.forEach((g, i) => pushes.set([g.x - cam.x, g.y - cam.y, g.z - cam.z, g.power], i * 4));
       frame++; list.length = stands.length = groups.length = 0; chosen.clear();
@@ -293,7 +313,7 @@
         const veil = small && p.shape !== 9 ? (540 - d) / 90 : 1;
         if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || veil <= 0 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
         // Once in a form it stays there a little longer, so that small moves change nothing.
-        const f = first * p.size * Q.detail, stay = (l: number) => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
+        const f = first * p.size * Q.detail * ease, stay = (l: number) => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
         let lod = d < f * stay(1) ? 0 : d < f * 2.6 * stay(2) ? 1 : d < f * 7 * stay(3) ? 2 : 3;
         while (lod < 3 && shapes[p.shape][lod].state !== 2) lod++;
         if (shapes[p.shape][lod].state !== 2) return;
@@ -311,12 +331,15 @@
       } else {
         const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs), R = 3;
         for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= R + .3) pick(ROOT, rx + i, rz + j);
-        const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = 11; let fresh = 0;
+        const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = 11;
         for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
           if (i * i + j * j > C * C) continue;
           const X = (ci + i) * CHUNK - cam.x, Z = (cj + j) * CHUNK - cam.z;
-          if (!visible(X - 20, -60 - cam.y, Z - 20, X + CHUNK + 20, 75 - cam.y, Z + CHUNK + 20) || (!chunks.has((ci + i) + '/' + (cj + j)) && ++fresh > (frame < 30 || instant ? 6 : 1))) continue;
-          chunkOf(ci + i, cj + j).list.forEach(stand);
+          const seen = visible(X - 20, -60 - cam.y, Z - 20, X + CHUNK + 20, 75 - cam.y, Z + CHUNK + 20), close = Math.abs(i) < 3 && Math.abs(j) < 3;
+          if (!seen && !close) continue;
+          const k = (ci + i) + '/' + (cj + j), c = chunks.get(k);
+          if (c) { c.seen = frame; if (seen) c.list.forEach(stand); }
+          else if (!asked.has(k)) { asked.add(k); groves.push({ k, i: ci + i, j: cj + j, d: i * i + j * j }); }
         }
       }
       for (const t of chosen) live.add(t);
@@ -473,35 +496,61 @@
     const standing = (a: number, b: number, reach: number) => { const at = (v: number) => Math.floor(v / CHUNK), all: Forest.Upright[] = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
     await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
-    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
-      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
+    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + groves.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && !groves.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); world.ready = true; return; }
 
-    // Resolution is the only thing that gives way, and only if that makes frames shorter: a phone that saves
-    // power holds a steady 30 frames a second, which fewer pixels cannot change. When frames have been steady
-    // for a while it climbs back, waiting longer each time a step up turned out too much.
-    let ema = 0, trial: { up?: number; was: number; left: number; scale: number } | null = null, rest = 120, failed = 0, slow = 0, calm = 0, patience = 240;
+    // Resolution gives way when pictures come late, and only if that helps: a phone that saves power holds a steady 30
+    // pictures a second, which fewer pixels cannot change. A screen shows a picture that is a hair too late a whole turn
+    // later, and a phone that then has twice the time settles into being slow. So a small step down shows nothing: first
+    // a short, deep cut brings the full rate back, then the resolution returns to just below where it broke.
+    const DEEP = .55, OFTEN = 18.4;
+    let ema = 0, time = 0, slow = 0, calm = 0, patience = 8000, idleUntil = 0, vain = 0, quick = false;
+    let cut: { from: number; since: number; sum: number; n: number; was: number; ease: number; both: boolean } | null = null, rose: { from: number; at: number } | null = null;
     const judge = (gap: number) => {
-      if (gap > 250) return;
-      ema = ema ? ema + (gap - ema) * .08 : gap;
-      if (errands.length > 3 || rest-- > 0) return;
-      if (trial) {
-        if (--trial.left > 0) return;
-        if (trial.up) { if (ema > trial.was * 1.12) { Q.scale = trial.scale; patience = Math.min(7200, patience * 3); rest = 60; } }
-        else if (ema > trial.was * .92) { Q.scale = trial.scale; rest = 1200 * ++failed * failed; } else failed = 0;
-        trial = null; slow = calm = 0; return;
+      if (gap > 250) { ema = slow = calm = 0; return; }
+      time += gap; ema = ema ? ema + (gap - ema) * .08 : gap; if (ema < OFTEN) quick = true;
+      if (cut) {
+        // The first pictures after a change are spent on the change itself.
+        if (time - cut.since > 600) { cut.sum += gap; cut.n++; }
+        if (time - cut.since < 1000) return;
+        const now = cut.sum / Math.max(1, cut.n), { from, was, both, ease: old } = cut, helped = now < OFTEN + 1.5; slow = calm = 0; ema = now;
+        // Fewer pixels were not enough: for a moment also fewer triangles.
+        if (!helped && !both) { cut = { from, was, ease: old, both: true, since: time, sum: 0, n: 0 }; ease = old * .55; snap = true; return; }
+        cut = null; snap = false; ease = both ? Math.max(.6, old * .85) : old;
+        if (helped) { Q.scale = Math.max(DEEP, from * .88); vain = 0; idleUntil = time + 600; mark('back at the full rate'); }
+        else if (now < was * .85) { idleUntil = time + 6000; mark('faster, stays low'); }
+        else { Q.scale = from; ease = old; vain++; idleUntil = time + (quick ? 3000 : 30000) * Math.min(quick ? 40 : 4, 2 ** vain); mark('no help, held from outside'); }
+        return;
       }
-      slow = ema > 18.4 ? slow + 1 : Math.max(0, slow - 1); calm = ema < 17.4 ? calm + 1 : 0;
-      if (slow >= 40 && Q.scale > .5) { trial = { was: ema, left: 45, scale: Q.scale }; Q.scale *= .88; }
-      else if (Q.scale < 1 && calm > patience) { trial = { up: 1, was: ema, left: 60, scale: Q.scale }; Q.scale = Math.min(1, Q.scale / .88); }
+      if (time < idleUntil) return;
+      slow = ema > OFTEN ? slow + gap : Math.max(0, slow - 2 * gap); calm = ema < 17.4 ? calm + gap : 0;
+      if (slow > 500) {
+        // Going up was too much: back to where it held, and wait longer before the next try.
+        if (rose && time - rose.at < 4000) patience = Math.min(120000, patience * 2);
+        cut = { from: rose && time - rose.at < 4000 ? Math.min(1, rose.from / .88) : Q.scale, since: time, sum: 0, n: 0, was: ema, ease, both: false }; rose = null;
+        Q.scale = Math.min(Q.scale, DEEP); mark('too slow');
+      } else if (ease < 1 && calm > patience) { ease = Math.min(1, ease / .85); calm = 0; }
+      else if (Q.scale < 1 && calm > patience) { rose = { from: Q.scale, at: time }; Q.scale = Math.min(1, Q.scale / .88); calm = 0; }
+    };
+
+    // The last ten minutes, a line for each second, for finding out what went on when it was slow. It never leaves the device: #log in the address shows it.
+    const diary: string[] = []; let busy = 0, probe: WebGLSync | null = null, came = 0;
+    const mark = (what: string) => { diary.push('- ' + what); };
+    const keepDiary = () => { try { localStorage.setItem('voltwood.log', diary.slice(-600).join('\n')); } catch {} };
+    // How long the graphics chip takes for one picture, seen from here, once a second.
+    const watch = () => {
+      if (probe) return; const from = performance.now(); probe = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      const ask = () => { if (!probe) return; const done = gl.getSyncParameter(probe, gl.SYNC_STATUS) === gl.SIGNALED, spent = performance.now() - from; if (!done && spent < 200) { setTimeout(ask, 1); return; } gl.deleteSync(probe); probe = null; busy = spent; };
+      setTimeout(ask, 1);
     };
 
     // With #costs in the address the page draws the same picture again and again, leaving out one thing at a time.
     const costs = async () => {
       const r = Math.min(small ? 2 : 3, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r), px = new Uint8Array(4), lines: string[] = [];
       canvas.width = w; canvas.height = h; note.textContent = 'Measuring, about 20 seconds'; note.style.opacity = '1';
-      while (errands.length || idle.length < workers.length || frame < 20) { draw(w, h); await new Promise(r => setTimeout(r, 30)); }
+      while (errands.length || groves.length || idle.length < workers.length || frame < 20) { draw(w, h); await new Promise(r => setTimeout(r, 30)); }
       const time = async (a: number, b: number) => {
         let best = 1e9;
         for (let k = 0; k < 4; k++) { const t = performance.now(); for (let i = 0; i < 6; i++) { clock += .016; draw(a, b); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, (performance.now() - t) / 6); await new Promise(requestAnimationFrame); }
@@ -513,7 +562,7 @@
       note.textContent = 'Done. A screenshot of the numbers is all I need.';
     };
     if (location.hash === '#costs') { costs(); return; }
-    let last = 0, gaps: number[] = [], work = 0, renewed = 0;
+    let last = 0, second = 0, worst = 0, count = 0, gaps: number[] = [], work = 0, renewed = 0;
     // Thunder follows its flash as late as its distance asks for; a tree close by crackles when its lightning passes.
     let rolled = -1, near = false;
     const hear = () => {
@@ -535,13 +584,22 @@
     const tick = (now: number) => {
       requestAnimationFrame(tick);
       const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt, clock);
-      const r = Math.min(small ? 2 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
+      const r = Math.min(small ? 1.76 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {
-        if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
+        if (errands.length || groves.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
         else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = ''; }
       }
-      draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); judge(gap);
+      draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); if (shown) judge(gap);
+      count++; worst = Math.max(worst, gap);
+      if (now - second > 1000) {
+        if (shown && second) {
+          if (diary.length > 1200) diary.splice(0, 600);
+          diary.push(`${new Date().toTimeString().slice(0, 8)} ${String(Math.round(1000 * count / (now - second))).padStart(3)} fps ${worst.toFixed(0).padStart(4)} ms ${busy.toFixed(0).padStart(3)} ms ${Math.round(Q.scale * 100)}% ${Math.round(drawn.triangles / 1000)}k ${drawn.calls} ${errands.length} ${have - came} ${cam.x.toFixed(0)},${cam.z.toFixed(0)}`);
+          watch(); if (diary.length % 15 === 0) keepDiary();
+        }
+        second = now; worst = count = 0; came = have;
+      }
       if (now - renewed > 500) {
         const sum = gaps.reduce((a, b) => a + b, 0), n = gaps.length;
         readout.textContent = [`${(1000 * n / sum).toFixed(0)} fps`, `frame      ${(sum / n).toFixed(1)} ms, longest ${Math.max(...gaps).toFixed(1)} ms`, `cpu work   ${(work / n).toFixed(2)} ms`,
@@ -552,7 +610,11 @@
       }
     };
     let shown = false;
-    document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });
+    document.addEventListener('visibilitychange', () => {
+      last = second = 0; gaps = []; work = 0; ema = slow = calm = 0; idleUntil = time + 2000; if (cut) { Q.scale = cut.from; ease = cut.ease; snap = false; cut = null; }
+      mark(document.hidden ? 'away' : 'here again'); if (document.hidden) keepDiary();
+    });
+    addEventListener('pagehide', keepDiary);
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     requestAnimationFrame(tick);
   } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + (e as Error).message); }
