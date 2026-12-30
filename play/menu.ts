@@ -8,7 +8,7 @@ const Menu = (controls: ReturnType<typeof Controls>, act: { again(): void }) => 
   const row = (m: Move) => { const tr = document.createElement('tr'), th = document.createElement('th'), td = document.createElement('td'); th.scope = 'row'; th.textContent = m.name; td.textContent = m[shown]; tr.append(th, td); return tr; };
   const show = (device: Device) => {
     shown = device; for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.device === device));
-    $('moves').replaceChildren(...MOVES.map(row)); $('combos').replaceChildren(...COMBOS.map(row)); $('no-combos').hidden = COMBOS.length > 0;
+    $('moves').replaceChildren(...MOVES.filter(m => m[shown]).map(row)); $('combos').replaceChildren(...COMBOS.map(row)); $('no-combos').hidden = COMBOS.length > 0;
   };
   for (const t of tabs) t.addEventListener('click', () => show(t.dataset.device as Device));
   invert.addEventListener('change', () => controls.invert(invert.checked));

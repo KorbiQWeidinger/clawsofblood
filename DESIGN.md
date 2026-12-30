@@ -21,7 +21,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
-- **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. A controls menu shows them, and later the attack combos.
+- **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. **Nothing on the screen explains them**, the menu does, for the device used last. As few keys as possible, and the ones players know from other games.
 - **One look for all menus and buttons**, which Korbi picks before it is built.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
@@ -146,6 +146,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
 - Hoozap gets four attacks: one that evades and strikes at once (the Thunder Jump), one from a distance, one direct hit with a lot of damage, and a fourth that is still open. They are built and tested one after the other. **Proposed**: Feather Volley, Lightning Strike and Thunder Shock.
+- **All attacks lie on two buttons**, as short combinations of presses such as one, one-one, one-one-two and two.
 - **Attacks aim by themselves, and each has a chance to hit or miss.** Evading makes an attack more likely to miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
@@ -168,6 +169,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
 - The Thunder Jump goes 15 metres in 0.3 seconds, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 

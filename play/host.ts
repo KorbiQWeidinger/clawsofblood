@@ -13,7 +13,7 @@ interface Window {
 }
 
 (() => {
-  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, hint = $('hint');
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement;
   const load = async <M extends BloodModule>(file: string) => {
     const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
     x.__wasm_call_ctors?.(); return x;
@@ -21,15 +21,8 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
-  // Short words at the start and when another device is picked up. The menu has the whole list.
-  const HINTS: Record<Device, string> = {
-    keys: 'Space beats the wings, the arrow keys steer, Shift dives. Esc shows all controls.',
-    touch: 'Left thumb steers. Hold the right thumb to beat the wings, pull it down to dive.',
-    pad: 'Left stick steers, A beats the wings, B dives. Options shows all controls.',
-  };
-  let quiet = 0, started = false;
-  const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
-  const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => start(...HOME) });
+  let started = false;
+  const controls = Controls(canvas), menu = Menu(controls, { again: () => start(...HOME) });
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 156, REACH = 44;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
@@ -148,7 +141,7 @@ interface Window {
     view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
+    ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; },
   };
   let held = 0;
   window.flight = {
