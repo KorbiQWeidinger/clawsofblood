@@ -111,8 +111,6 @@ const Controls = (canvas: HTMLCanvasElement) => {
         if (a.some(Boolean) || flap || dive || y) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
-      // On foot up is always ahead.
-      if (me.inverted && !me.afoot) w.climb = -w.climb;
       w.attack = attack; attack = 0;
       // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On the ground up is always
       // away from the camera.
