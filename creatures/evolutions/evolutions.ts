@@ -32,8 +32,7 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
     // `free` is the part of the picture above the buttons, in whose middle he stands.
     const draw = (view: View, w: number, h: number, free = 1) => {
       const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow, tallOld, tallNew] = m.subarray(96), kin = now.old.kin(seed);
-      // An upright phone comes closer than the width asks for: he is slimmer than the picture allows for.
-      const near = far * view.far / FAR / Math.max(.75, free) * (w < h ? .9 : 1), low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
+      const near = far * view.far / FAR / Math.max(.75, free), low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
       // The camera stays above the ground.
       const l = lensAt(view.yaw + round, Math.max(low, view.pitch + above), near, [0, high, 0], w, h, 1 - free), clock = 2 + t + after, was = { old: true, tall: tallOld }, is = { tall: tallNew };
       const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform3f(p.u('now'), t, glow, h); gl.uniform4fv(p.u('kin'), kin); gl.uniform4fv(p.u('fx'), m.subarray(104, 136)); gl.bindVertexArray(none); };
