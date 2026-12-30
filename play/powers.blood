@@ -11,9 +11,10 @@ pub const HEAL: f32 = 1.0
 pub const REFILL: f32 = 8.0
 /// What one point adds to each of these four.
 pub const MORE: [f32; 4] = [10.0, 10.0, 0.2, 0.8]
-/// Speed at level 1, in parts of the fastest there can be, and what is left of the way there after each point. So every
-/// point adds a little less than the one before, and nobody ever gets all the way.
-pub const SWIFT: f32 = 0.80
+/// Speed at level 1 and the most that points make of it, in parts of the full speed that flight.blood is written for, and
+/// what is left of the way there after each point. So every point adds a little less than the one before.
+pub const SWIFT: f32 = 0.60
+pub const SWIFTEST: f32 = 0.75
 pub const LEFT: f32 = 0.90
 /// How many things a point can go into.
 pub const THINGS: u32 = 5
@@ -44,7 +45,7 @@ pub fn Powers.most_stamina(p: Powers) -> f32 { STAMINA + MORE[1] * p.stamina.to_
 pub fn Powers.health_back(p: Powers) -> f32 { HEAL + MORE[2] * p.heal.to_f32() }
 pub fn Powers.stamina_back(p: Powers) -> f32 { REFILL + MORE[3] * p.refill.to_f32() }
 /// How fast he is, see `Bird.swift`.
-pub fn Powers.speed(p: Powers) -> f32 { 1.0 - (1.0 - SWIFT) * std.f32.pow(LEFT, p.swift.to_f32()) }
+pub fn Powers.speed(p: Powers) -> f32 { SWIFTEST - (SWIFTEST - SWIFT) * std.f32.pow(LEFT, p.swift.to_f32()) }
 /// All five in their order, speed as a percentage.
 pub fn Powers.all(p: Powers) -> [f32; 5] { [p.most_health(), p.most_stamina(), p.health_back(), p.stamina_back(), 100.0 * p.speed()] }
 
@@ -52,7 +53,7 @@ pub fn Powers.all(p: Powers) -> [f32; 5] { [p.most_health(), p.most_stamina(), p
 pub fn Powers.arm(p: Powers, mut b: hoozap_moves.Bird) {
     b.reserve = p.most_stamina() / STAMINA
     b.refill = p.stamina_back() / REFILL
-    b.swift = p.speed()
+    b.quicken(p.speed())
 }
 
 /// The points of a wild one, spread by his number.

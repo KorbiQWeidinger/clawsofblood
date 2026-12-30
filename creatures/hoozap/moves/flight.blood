@@ -72,8 +72,7 @@ pub struct Bird {
     /// How much he can have and how fast it comes back, both in parts of what everybody begins with. Levels raise them.
     pub reserve: f32 = 1.0
     pub refill: f32 = 1.0
-    /// How fast he is, in parts of the fastest there can be. All speeds in this file are those of the fastest one. Levels
-    /// raise it.
+    /// How fast he is, in parts of the full speed. All speeds in this file are those of the full speed. Levels raise it.
     pub swift: f32 = 1.0
     pub worn: bool = false
     pub stalled: bool = false
@@ -121,8 +120,13 @@ pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t
 /// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
 pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
 
-/// His speed in his own measure: what the fastest one would fly in his place.
+/// His speed in his own measure: what one with the full speed would fly in his place.
 pub fn Bird.own(b: Bird) -> f32 { b.speed / b.swift }
+/// Makes him faster or slower for good, and what he has of speed right now as well.
+pub fn Bird.quicken(mut b: Bird, swift: f32) {
+    b.speed *= swift / b.swift
+    b.swift = swift
+}
 
 /// The direction he flies in.
 pub fn Bird.way(b: Bird) -> math.Vec3 {
@@ -163,7 +167,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     b.low += (HIGH - b.low) * ease(1.6, dt)
     let ask = sat(wish.flap)
     let dive = sat(wish.dive)
-    b.air = b.air.add(near.air.sub(b.air).scale(ease(2.5, dt)))
+    b.air = b.air.add(near.air.scale(b.swift).sub(b.air).scale(ease(2.5, dt)))
     b.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - b.lean) * ease(6.0, dt)
 
     // Wing beats come whole: a tap gives one, and one that has begun is finished.

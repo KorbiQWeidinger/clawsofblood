@@ -34,7 +34,7 @@ test "a point goes into one of five, and nobody has more than the levels gave" {
     for i in 0..5u32 { assert k.spend(i) }
     assert !k.spend(0) && k.points() == 0
     let p = k.powers
-    assert p.most_health() == 110.0 && p.most_stamina() == 110.0 && (p.health_back() - 1.2).abs() < 1.0e-5 && (p.stamina_back() - 8.8).abs() < 1.0e-5 && (p.speed() - 0.82).abs() < 1.0e-5
+    assert p.most_health() == 110.0 && p.most_stamina() == 110.0 && (p.health_back() - 1.2).abs() < 1.0e-5 && (p.stamina_back() - 8.8).abs() < 1.0e-5 && (p.speed() - 0.615).abs() < 1.0e-5
 }
 
 test "a wild one is as strong as his level, and always the same" {
@@ -66,7 +66,7 @@ test "more stamina lasts longer, and faster recovery fills it sooner" {
     assert ((d.stamina - 0.2) - 2.0 * (c.stamina - 0.2)).abs() < 0.02
 }
 
-test "every point makes him a little faster, and nobody reaches the full speed" {
+test "every point makes him a little faster, up to three quarters of the full speed" {
     let around = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: -900.0, ahead: [-900.0; 6] }
     let wish = hoozap_moves.Wish { flap: 1.0, turn: 0.2 }
     let full = hoozap_moves.Bird {}
@@ -75,9 +75,8 @@ test "every point makes him a little faster, and nobody reaches the full speed" 
     for n in 0..40u32 {
         let b = hoozap_moves.Bird {}
         Powers { swift: n }.arm(mut b)
-        assert b.swift >= SWIFT && b.swift < 1.0 && b.swift > last
+        assert b.swift >= SWIFT && b.swift < SWIFTEST && b.swift > last
         last = b.swift
-        b.speed *= b.swift
         for i in 0..360 { b.step(wish, around, 1.0 / 60.0) }
         // The same flight, only shorter: as high a part of it, turned as far, as much stamina left.
         assert (b.speed / full.speed - b.swift).abs() < 1.0e-3 && (b.yaw - full.yaw).abs() < 1.0e-3

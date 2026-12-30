@@ -475,7 +475,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         } else if foe is .Some(o) && mind.fear <= 0.0 {
             let ground = near.ground
             for h in near.ahead { ground = std.f32.max(ground, h) }
-            wish = mind.chase(b, o, ground + (if o.speed < 6.0 && mind.pause < 0.9 { 2.0 } else if me.wind >= 0.0 { 4.0 } else { HIGH }), f.all[i].me.wind >= 0.0)
+            wish = mind.chase(b, o, ground + (if o.own() < 6.0 && mind.pause < 0.9 { 2.0 } else if me.wind >= 0.0 { 4.0 } else { HIGH }), f.all[i].me.wind >= 0.0)
             f.all[i].pilot.over_to(b)
             f.all[i].pilot.down = false
         } else {
@@ -607,7 +607,7 @@ priv fn Wild.wake(mut w: Wild, d: f32) {
     w.bird.x = w.bed[0]
     w.bird.y = w.bed[1] + (0.12 * tries * std.f32.sin(t * 9.0).abs()).to_f64()
     w.bird.z = w.bed[2]
-    w.bird.speed = 6.0
+    w.bird.speed = 6.0 * w.bird.swift
     w.bird.climb = 0.45 + 0.10 * std.f32.sin(t * 2.3)
     w.bird.bank = 0.16 * std.f32.sin(t * 5.0) * (1.0 - tries)
     w.bird.lean = 0.7 * std.f32.sin(t * 1.4)
@@ -617,7 +617,7 @@ priv fn Wild.wake(mut w: Wild, d: f32) {
     w.bird.beat -= std.f32.floor(w.bird.beat)
     w.pose.follow(w.bird, hoozap_moves.Wish { turn: w.bird.lean, climb: 0.3, flap: tries }, d)
     if t + d >= CRADLE {
-        w.bird = hoozap_moves.Bird { climb: 0.55, speed: 9.5, bank: 0.0, lean: 0.0, stamina: 1.0, ..w.bird }
+        w.bird = hoozap_moves.Bird { climb: 0.55, speed: 9.5 * w.bird.swift, bank: 0.0, lean: 0.0, stamina: 1.0, ..w.bird }
         w.pilot.keep = w.bird.y.to_f32() + 6.0
     }
 }

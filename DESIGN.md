@@ -137,14 +137,14 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
-- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly, and everyone begins slower than the Hoozap Korbi flew before levels existed (Korbi, 30 December 2026).
+- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
 **Proposed**
 
-- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a tenth of the way that is missing to the full speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
-- Speed begins at 80% of the full speed, the one from before levels, and one point makes it 82%. Nobody quite reaches 100%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks are equally fast for everyone.
+- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a little speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
+- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks are equally fast for everyone.
 - Two enemies of your own level make level 2, and each further level takes half an enemy more.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the five values is [open](#open-questions) (question 5).
