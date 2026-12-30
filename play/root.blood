@@ -1,0 +1,210 @@
+/// The doors of the game page: Hoozap flying in Voltwood. One flight is kept behind a handle; the page asks it to move and
+/// then reads what to draw.
+namespace play
+
+priv struct Flight {
+    bird: flight.Bird = flight.Bird {}
+    pose: flight.Pose = flight.Pose {}
+    camera: flight.Camera = flight.Camera {}
+    wish: flight.Wish = flight.Wish {}
+    wood: Wood = Wood {}
+    sky: Sky = Sky {}
+    /// The forest's clock.
+    time: f64 = 0.0
+    aspect: f32 = 1.5
+    /// Where he turns to by himself to miss something, and the seconds until he looks again.
+    steer: f32 = 0.0
+    swerve: f32 = 0.0
+    look: f32 = 0.0
+    /// How far back the camera stands, in parts of where it would like to be.
+    room: f32 = 1.0
+    touched: bool = false
+}
+
+/// Starts a flight at a place, looking along `yaw`. Returns its handle, 0 when there is no room.
+@export("play_start")
+pub fn start(x: f64, y: f64, z: f64, yaw: f32, aspect: f32) -> u64 {
+    let bird = flight.Bird { x, y, z, yaw }
+    let f = Flight { bird, camera: flight.Camera.behind(bird, aspect), aspect }
+    f.pose.follow(bird, flight.Wish {}, 0.1)
+    f.sky.near(x, z)
+    match std.hot.try_box_new(f) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+
+/// Moves everything by `dt` seconds up to the forest's time `now`. Turn and climb go from -1 to 1, flap and dive from 0
+/// to 1; `look` turns the camera.
+@export("play_fly")
+pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, look_y: f32, dt: f32, now: f64, aspect: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        let left = std.f32.clamp(dt, 0.0, 0.1)
+        f.aspect = aspect
+        f.time = now - left.to_f64()
+        f.sky.near(f.bird.x, f.bird.z)
+        while left > 1.0e-6 {
+            let d = std.f32.min(left, 1.0 / 60.0)
+            f.look -= d
+            if f.look <= 0.0 {
+                f.steer = f.wood.steer(f.bird, turn, f.steer)
+                f.look = 0.05
+            }
+            f.swerve += (f.steer - f.swerve) * flight.ease(9.0, d)
+            f.wish = flight.Wish { turn: flight.mix(turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), climb, flap, dive }
+            f.bird.step(f.wish, f.sky.around(f.bird, f.time), d)
+            f.touched = f.wood.hold(mut f.bird)
+            f.pose.follow(f.bird, f.wish, d)
+            f.camera.follow(f.bird, [look_x, look_y], aspect, d)
+            f.time += d.to_f64()
+            left -= d
+        }
+        // The camera comes closer where rock or wood would stand between it and him: at once, and slowly back.
+        let c = f.camera
+        let room = f.wood.sight(f.bird, c.x, c.y, c.z)
+        f.room += (room - f.room) * flight.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
+        f.camera.x = f.bird.x + (c.x - f.bird.x) * f.room.to_f64()
+        f.camera.y = f.bird.y + (c.y - f.bird.y) * f.room.to_f64()
+        f.camera.z = f.bird.z + (c.z - f.bird.z) * f.room.to_f64()
+        let low = (std.f32.max(SEA + 0.6, voltwood.floor_under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
+        if f.camera.y < low { f.camera.y = low }
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Tells which trees and stones stand around him, as the forest's `voltwood_props` writes them: x, y, z, shape, turn, size
+/// and beat for each. They should reach `REACH` metres in every direction.
+@export("play_wood")
+pub fn wood(id: u64, props: [f64]) -> u32 {
+    let w = Wood {}
+    for i in 0..props.len() / 7 {
+        let o = i * 7
+        w.plant(voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: props[o + 3].to_u32(), turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 })
+    }
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        f.wood = w.clone()
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// For pictures: puts the camera round the bird, `yaw` and `up` from behind him, `far` metres away.
+@export("play_turn_camera")
+pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        let b = f.bird
+        let (sy, cy) = std.f32.sin_cos(b.yaw + yaw)
+        let (su, cu) = std.f32.sin_cos(up)
+        f.camera.back = math.Vec3.new(-sy * cu, su, cy * cu)
+        f.camera.right = math.Vec3.new(cy, 0.0, sy)
+        f.camera.up = f.camera.back.cross(f.camera.right)
+        f.camera.wide = wide
+        f.camera.x = b.x + (f.camera.back.x * far).to_f64()
+        f.camera.y = b.y + (f.camera.back.y * far).to_f64()
+        f.camera.z = b.z + (f.camera.back.z * far).to_f64()
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
+/// joints, then what `Seen` in host.ts names.
+pub const VIEW: u64 = 104
+
+priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
+    for k in 0..4 {
+        let c = if k == 0 { m.x_axis } else if k == 1 { m.y_axis } else if k == 2 { m.z_axis } else { m.w_axis }
+        out[o + k * 4] = c.x
+        out[o + k * 4 + 1] = c.y
+        out[o + k * 4 + 2] = c.z
+        out[o + k * 4 + 3] = c.w
+    }
+}
+priv fn row(mut out: [f32], o: u64, v: math.Vec3, w: f32) {
+    out[o] = v.x
+    out[o + 1] = v.y
+    out[o + 2] = v.z
+    out[o + 3] = w
+}
+priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) }
+
+/// Writes what the page draws, and the place of the camera into `at`: x, y, z and the way it looks, as yaw and pitch.
+@export("play_see")
+pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
+    if out.len() < VIEW || at.len() < 5 { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve)) = std.hot.try_with_box<Flight, (flight.Camera, flight.Bird, flight.Pose, f32, bool, f32)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve) } else { return 0 }
+    at[0] = c.x
+    at[1] = c.y
+    at[2] = c.z
+    at[3] = std.f32.atan2(-c.back.x, c.back.z).to_f64()
+    at[4] = std.f32.asin(std.f32.clamp(-c.back.y, -1.0, 1.0)).to_f64()
+    let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
+    put(mut out, 0, lens)
+    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave, (b.z - c.z).to_f32())
+    put(mut out, 16, lens.mul(math.Mat4.from_cols(v4(p.left.scale(flight.SIZE), 0.0), v4(p.crown.scale(flight.SIZE), 0.0), v4(p.chest.scale(flight.SIZE), 0.0), v4(from, 1.0))))
+    row(mut out, 32, p.inside(from.neg()).scale(1.0 / flight.SIZE), c.wide * aspect)
+    row(mut out, 36, p.inside(c.right), c.wide)
+    row(mut out, 40, p.inside(c.up), high)
+    row(mut out, 44, p.inside(c.back), 0.0)
+    for i in 0..flight.JOINTS { out[48 + i] = p.joints[i] }
+    row(mut out, 80, c.right, c.wide * aspect)
+    row(mut out, 84, c.up, c.wide)
+    row(mut out, 88, c.back, high / (2.0 * c.wide))
+    let below = std.f32.max(SEA - 3.0, voltwood.floor_under(b.x, b.y, b.z))
+    row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
+    row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
+    row(mut out, 100, math.Vec3.new(b.beat, if touched { 1.0 } else { 0.0 }, swerve), if b.beating { 1.0 } else { 0.0 })
+    1
+}
+
+/// The bird's own place: x, y, z, and which way he flies as yaw and climb.
+@export("play_where")
+pub fn where_(id: u64, mut at: [f64]) -> u32 {
+    let .Some(b) = std.hot.try_with_box<Flight, flight.Bird>(id) { f => f.bird } else { return 0 }
+    if at.len() < 5 { return 0 }
+    at[0] = b.x
+    at[1] = b.y
+    at[2] = b.z
+    at[3] = b.yaw.to_f64()
+    at[4] = b.climb.to_f64()
+    1
+}
+
+/// The columns of rising air around him, six numbers each: the foot from the camera and the width, how fast it rises, and
+/// how high. Returns how many.
+@export("play_lifts")
+pub fn lifts(id: u64, mut out: [f32]) -> u32 {
+    let .Some((all, x, y, z)) = std.hot.try_with_box<Flight, (Vec<Lift>, f64, f64, f64)>(id) { f => (f.sky.all.clone(), f.camera.x, f.camera.y, f.camera.z) } else { return 0 }
+    let n: u64 = 0
+    for l in all {
+        let dx = (l.x - x).to_f32()
+        let dz = (l.z - z).to_f32()
+        if n * 6 + 6 > out.len() || dx * dx + dz * dz > 57600.0 { continue }
+        row(mut out, n * 6, math.Vec3.new(dx, SEA - 4.0 - y.to_f32(), dz), l.wide)
+        out[n * 6 + 4] = l.fast
+        out[n * 6 + 5] = l.top - SEA + 4.0
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("play_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("play_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let wide: [f64; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + lifts(id, mut nums) + shader_text(0, mut text)
+}

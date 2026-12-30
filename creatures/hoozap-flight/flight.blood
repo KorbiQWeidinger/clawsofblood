@@ -40,9 +40,10 @@ const STEP: f32 = 1.0 / 120.0
 @derive(Copy)
 pub struct Wish { pub turn: f32 = 0.0, pub climb: f32 = 0.0, pub flap: f32 = 0.0, pub dive: f32 = 0.0 }
 
-/// The world where he is: how the air moves, the ground under him, and the ground where he will be after each of `AHEAD`.
+/// The world where he is: how the air moves, the ground under him, the ground where he will be after each of `AHEAD`, and
+/// the heights between which the air grows too thin to climb in by beating his wings.
 @derive(Copy)
-pub struct Around { pub air: math.Vec3, pub ground: f32, pub ahead: [f32; 6] }
+pub struct Around { pub air: math.Vec3, pub ground: f32, pub ahead: [f32; 6], pub roof: [f32; 2] = [260.0, 420.0] }
 
 @derive(Copy)
 pub struct Bird {
@@ -148,7 +149,6 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     if b.stalled { goal = std.f32.min(goal, -0.60) }
 
     // Until he can land he pulls up by himself: he looks along his way and steers clear of whatever rises there.
-    let height = b.y.to_f32() - near.ground
     let over = std.f32.max(b.speed * std.f32.cos(b.climb), 3.0)
     let clear: f32 = -1.6
     for i in 0..AHEAD.len() {
@@ -179,7 +179,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let drag = SMOOTH * mix(1.0, 0.60, b.tuck) * q * (1.0 + 0.06 * q) + CARRY * load * load / std.f32.max(q, 0.2) + 0.10 * strain
     // Strong when he is slow, weaker the faster the air already is.
     let thin = std.f32.min(1.0, std.f32.pow(CRUISE / std.f32.max(b.speed, 1.0), 1.5))
-    let high = 1.0 - smooth(260.0, 420.0, height)
+    let high = 1.0 - smooth(near.roof[0], near.roof[1], b.y.to_f32())
     b.speed += (PUSH * push * thin * high - drag - std.f32.sin(b.climb)) * GRAVITY * dt
     b.speed = std.f32.clamp(b.speed, if guard { STALL + 0.6 } else { 3.0 }, 42.0)
 
