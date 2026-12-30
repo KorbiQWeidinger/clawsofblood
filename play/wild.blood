@@ -227,6 +227,15 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if f.all.len() >= (if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
             if f.won.contains(p.seed) { continue }
+            // He has come back out of a fight: he only gets his place in the nest again.
+            let there = false
+            for q in 0..f.all.len() {
+                if f.all[q].seed != p.seed { continue }
+                f.all[q].place = k
+                f.all[q].round = p.round
+                there = true
+            }
+            if there { continue }
             let level = level_of(p.seed, f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
             if !young { w.age = p.age.to_f32() }

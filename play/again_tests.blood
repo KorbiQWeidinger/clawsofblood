@@ -1,0 +1,45 @@
+/// Whoever leaves a fight comes back into the same one, as he was.
+namespace play
+
+test "a fight goes on after it was written down" {
+    let id = start(0.0, 40.0, 34.0, 0.5, 1.5)
+    let flock = wild_open()
+    let _ = strength(id, 3, 120, 1.0) + wild_put(flock, 4294967290, 6.0, 41.0, 20.0, 1.0) + wild_put(flock, 78, 200.0, 41.0, 20.0, 1.0)
+    let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+        f.all[0].mind.come(PLAYER, 0.5)
+        f.all[0].me.health = 31
+        true
+    }
+    let _ = wounded(id, 0.4)
+    let note: Vec<f64> = Vec.filled(SELF + 5 * FOE, 0.0)
+    // Only the one who fights him is written down.
+    let n = leave(id, flock, mut note)
+    assert n.to_u64() == SELF + FOE
+    note.truncate(n.to_u64())
+    let next = start(500.0, 40.0, 34.0, 0.0, 1.5)
+    let other = wild_open()
+    let _ = strength(next, 3, 120, 1.0) + wild_put(other, 4294967290, 0.0, 41.0, 20.0, 1.0)
+    assert rejoin(next, other, note) == 1
+    let again: Vec<f64> = Vec.filled(SELF + 5 * FOE, 0.0)
+    assert leave(next, other, mut again) == n
+    for i in 0..n.to_u64() { if i != 8 { assert (again[i] - note[i]).abs() < 0.001 } }
+    assert again[8] <= 7.0
+    let _ = std.hot.try_with_box<Flock, bool>(other) { f =>
+        assert f.all.len() == 1 && f.all[0].seed == 4294967290
+        true
+    }
+    end(id)
+    end(next)
+}
+
+test "a damaged note does no harm" {
+    let id = start(0.0, 40.0, 34.0, 0.5, 1.5)
+    let flock = wild_open()
+    let odd: Vec<f64> = Vec.filled(SELF + FOE + 3, 0.0 / 0.0)
+    assert rejoin(id, flock, odd) == 0 && rejoin(id, flock, [1.0, 2.0]) == 0
+    let huge: Vec<f64> = Vec.filled(SELF + FOE + 3, 4.0e9)
+    let _ = rejoin(id, flock, huge)
+    let minus: Vec<f64> = Vec.filled(SELF + FOE + 3, -5.0)
+    assert rejoin(id, flock, minus) == 1
+    end(id)
+}

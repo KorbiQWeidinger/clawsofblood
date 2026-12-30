@@ -11,7 +11,7 @@ type Power = 0 | 1 | 2 | 3 | 4;
  * keeps its own under names of its own. Trying one out never changes what is live. */
 const Saved = (() => {
   const own = /\/pr-preview\/[^/]+/.exec(location.pathname)?.[0] ?? '';
-  return { get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
+  return { own, get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
 })();
 
 /** How strong the player is, see `kept_state` in play/root.blood. `now` and `next` hold most health, most stamina, how much of each comes back in a second, and speed in percent; `next` with one more point. */
@@ -32,7 +32,7 @@ const Collection = (() => {
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
-  const own = first(), notes = [saved(), [] as number[]]; let side = 0, turning = { from() {}, to() {} };
+  const own = first(), notes = [saved(), [] as number[]]; let side = 0, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
   const wears = () => { const n = notes[side][1]; return seed(n) ? n : own; }; let worn = wears();
   /** Room for `bytes` during one call. */
   const lent = <A, R>(m: PlayModule, bytes: number, use: (at: At<A>) => R) => {
@@ -52,6 +52,11 @@ const Collection = (() => {
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
     m = module; keep();
   };
+  // A defeat that others could have signed counts, also when the page was closed before they did. The device remembers how
+  // many there have been, and how many Hoozaps he had before the last one.
+  const OWED = 'wildbeat.defeats', settle = () => { if (!real || !side) return; for (let i = 0; i < 9; i++) { let n = 0, had = 0; try { [n, had] = (Saved.get(OWED) ?? '').split(' ').map(Number); } catch { /* Then it is forgotten. */ }
+    // Whoever had others then does not lose his last one now.
+    if (notes[1].length && notes[1][2] < n && (list.length > 1 || had < 2)) turning.owed(); else return; } };
   return {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
@@ -63,11 +68,19 @@ const Collection = (() => {
     lose(met: (seed: number) => number) {
       if (!m) return; const n = list.length, left = list; lent<Float32Array, void>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); m!.play_kept_lose(id, at, n, Date.now()); });
       keep(); if (side && !left.includes(worn)) remember(worn);
+      if (side && real && Together.links) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
     },
     /** Puts one point into one of the five. */
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
     /** Everything he has online, as others keep it, and back again. */
-    note: () => [...notes[1]], take(note: number[]) { notes[1] = [...note]; if (seed(note[1])) remember(note[1]); if (!side) return; worn = wears(); if (m) begin(m); },
+    note: () => [...notes[1]], take(note: number[]) {
+      notes[1] = [...note]; if (seed(note[1])) remember(note[1]); if (!side) return; worn = wears(); if (!m) return; begin(m); settle();
+    },
+    /** The same for when the page is loaded again: also what nobody has signed yet, on top of which stone that is, and what
+     * a new player began with. With an argument it is what the page before had. */
+    carry(from?: typeof carried) { if (from) carried = from; return from ?? (notes[1].length ? { number: Chain.number, first: Chain.first, note: [...notes[1]] } : null); },
+    /** What was carried here, if it follows the stone with this number. */
+    carried(number: number) { const c = carried; carried = null; return c?.number === number && Array.isArray(c.note) && c.note.every(v => typeof v === 'number') ? c : null; },
     /** Goes on with what he has online, or with what he has offline. */
     online(on: boolean) { if (side === +on) return; turning.from(); side = +on; worn = wears(); turning.to(); if (m) begin(m); },
     /** What the page does right before that, and as soon as `worn` is the other one. */
@@ -78,5 +91,9 @@ const Collection = (() => {
     },
     changed(tell: () => void) { listeners.push(tell); },
     open(module: PlayModule) { begin(module); },
+    /** 0 offline, 1 online. */
+    get side() { return side; }, settle,
+    /** Another player goes on here. */
+    forget() { Saved.set(OWED, ''); },
   };
 })();
