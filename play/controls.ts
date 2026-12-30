@@ -9,8 +9,8 @@ const MOVES: Move[] = [
   { name: 'Dive', pad: 'B or left trigger', touch: 'Pull the right thumb down and hold it', keys: 'Shift or right mouse button' },
   { name: 'Glide', pad: 'Let go', touch: 'Let go', keys: 'Let go' },
   { name: 'Land', pad: 'Glide close to the ground', touch: 'Glide close to the ground', keys: 'Glide close to the ground' },
-  { name: 'Run', pad: 'Left stick, a little to walk', touch: 'Left thumb, a little to walk', keys: 'Arrow keys or WASD, with Shift to walk' },
-  { name: 'Leap into the air', pad: 'A or right trigger', touch: 'Tap or hold the right thumb', keys: 'Space or left mouse button' },
+  { name: 'Run', pad: 'Left stick, a little to walk', touch: 'Left thumb, a little to walk', keys: 'Arrow keys or WASD' },
+  { name: 'Leap into the air', pad: 'A', touch: 'Hold the right thumb', keys: 'Space' },
   { name: 'Look around', pad: 'Right stick', touch: 'Right thumb to the side', keys: 'Q and E' },
   { name: 'Menu', pad: 'Options', touch: 'The three lines at the top right', keys: 'Esc' },
 ];
