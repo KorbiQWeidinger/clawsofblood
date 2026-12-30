@@ -7,7 +7,7 @@ test "everything that is said is understood again, and nonsense is refused" {
     let r = std.bytes.Reader.new(bytes)
     assert (r.u8() ?? 0) == BEAT
     let .Some(b) = read_beat(mut r) else { assert false; return }
-    assert b.me.at == me.at && b.me.age == 2.5 && b.cards.len() == 2 && b.tree.all == 1000 && b.yours && b.want && b.below == 12
+    assert b.me.at == me.at && b.me.age == 2.75 && b.cards.len() == 2 && b.tree.all == 1000 && b.yours && b.want && b.below == 12
     // Cut off anywhere, it is no message any more, and never a crash.
     for n in 0..bytes.len() {
         let a = Node.new(1, 1, 1, 0.0)
@@ -43,6 +43,15 @@ test "two hundred stay in one piece while they come and go" {
     assert r.right > 0.8
     assert r.links_most <= MOST + 1
     assert r.sends < 20000.0
+}
+
+test "whoever is gone is forgotten by all" {
+    let c = Crowd.new(Weather { players: 40, arrive: 5.0, groups: 1, hard: 0.0, doom: 40.0, share: 0.5 }, 9)
+    c.run(39.0)
+    let left: u64 = 0
+    c.run(62.0)
+    for s in c.souls { if s.on { left += 1 } }
+    for s in c.souls { if s.on { assert s.node.close() == left - 1 && s.node.all.to_u64() == left } }
 }
 
 test "two networks that never met become one" {

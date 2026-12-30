@@ -530,7 +530,7 @@ priv fn Node.grow(mut n: Node) {
     // Whoever is changing his parent is missing or counted twice for a moment, so neither the most nor
     // the least of the last counts is right.
     n.counts.push(n.count())
-    if n.counts.len() > 8 { let _ = n.counts.try_remove(0) }
+    if n.counts.len() > 6 { let _ = n.counts.try_remove(0) }
     let sorted = n.counts.clone()
     sorted.sort()
     let count = sorted[sorted.len() - std.num.min(sorted.len(), 2)]
@@ -728,6 +728,12 @@ priv fn Node.doorway(mut n: Node) {
         let bytes = door_bytes(HELLO, n.me, n.tree, [])
         n.task(CALL_ONE, n.friend, bytes)
     }
+}
+
+/// Lets him call at the door with the next beat.
+pub fn Node.call(mut n: Node) {
+    n.called = -100.0
+    n.beat_at = std.f64.min(n.beat_at, n.now + 0.1)
 }
 
 /// Shows my flight to whoever is in sight, and now and then that of others he may not be connected to.

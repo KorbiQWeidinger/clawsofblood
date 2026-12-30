@@ -1,0 +1,66 @@
+/// The other players fly as they do on their own screens.
+namespace play
+
+test "a flight survives the way through the network" {
+    let b = hoozap_moves.Bird { x: 5.0, yaw: -2.5, climb: 0.3, bank: -0.9, speed: 17.0, effort: 0.8, tuck: 0.0, beat: 0.4, beating: true, load: 1.3, lean: -0.6 }
+    let (c, waits) = unpack(pack(b, true), 5.0, 6.0, 7.0)
+    assert waits && c.beating && c.y == 6.0
+    assert (c.yaw - b.yaw).abs() < 0.001 && (c.climb - b.climb).abs() < 0.001 && (c.bank - b.bank).abs() < 0.01
+    assert (c.speed - b.speed).abs() < 0.1 && (c.effort - b.effort).abs() < 0.01 && (c.beat - b.beat).abs() < 0.01
+    assert (c.load - b.load).abs() < 0.02 && (c.lean - b.lean).abs() < 0.01
+}
+
+/// Flies a bird and shows it to somebody else who hears of him only every `every` frames, `late` frames later.
+priv fn watched(every: u64, late: u64) -> (f64, f64) {
+    let b = hoozap_moves.Bird { y: 60.0 }
+    let q = Others {}
+    let news: Vec<Vec<f64>> = []
+    let told: Vec<f64> = []
+    let worst = 0.0f64
+    let jump = 0.0f64
+    for i in 0..1200u64 {
+        let t = i.to_f32() / 60.0
+        let wish = hoozap_moves.Wish { turn: std.f32.sin(t * 0.7), climb: 0.4 * std.f32.sin(t * 0.4), flap: if i % 240 < 120 { 1.0 } else { 0.0 } }
+        b.step(wish, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, 1.0 / 60.0)
+        let f = pack(b, false)
+        news.push([1.0, 2.0, 24.0, b.x, b.y, b.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), i.to_f64()])
+        if i >= late && (i - late) % every == 0 { told = news[i - late].clone() }
+        let before = if q.all.len() > 0 { q.all[0].bird } else { b }
+        q.step(told, 1.0 / 60.0)
+        if i < 120 || q.all.len() == 0 { continue }
+        let o = q.all[0].bird
+        worst = std.f64.max(worst, (o.x - b.x).abs() + (o.y - b.y).abs() + (o.z - b.z).abs())
+        let dx = o.x - before.x
+        let dy = o.y - before.y
+        let dz = o.z - before.z
+        jump = std.f64.max(jump, std.f64.sqrt(dx * dx + dy * dy + dz * dz) * 60.0 / b.speed.to_f64())
+    }
+    (worst, jump)
+}
+
+test "he is shown near his place and moves smoothly, also with little news" {
+    let (off, jump) = watched(6, 6)
+    assert off < 4.0
+    assert jump < 1.6
+    let (off, jump) = watched(20, 9)
+    assert off < 7.0
+    assert jump < 2.2
+}
+
+test "whose player is in the menu circles instead of standing still" {
+    let b = hoozap_moves.Bird { x: 100.0, y: 40.0, z: 3.0, yaw: 1.0 }
+    let f = pack(b, true)
+    let news: Vec<f64> = [1.0, 2.0, 0.0, b.x, b.y, b.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), 1.0]
+    let q = Others {}
+    let last = b
+    for i in 0..900u64 {
+        q.step(news, 1.0 / 60.0)
+        let o = q.all[0].bird
+        assert (o.x - b.x).abs() < 24.0 && (o.z - b.z).abs() < 24.0
+        if i > 60 { assert (o.x - last.x).abs() + (o.z - last.z).abs() > 0.05 }
+        last = o
+    }
+    let none: Vec<f64> = []
+    q.step(none, 1.0 / 60.0)
+    assert q.all.len() == 0
+}

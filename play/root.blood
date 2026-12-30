@@ -150,6 +150,20 @@ priv fn row(mut out: [f32], o: u64, v: math.Vec3, w: f32) {
 }
 priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) }
 
+/// Numbers that draw one bird: his matrix, the camera as his shaders want it, his joints.
+pub const BODY: u64 = 64
+
+/// Writes them for any bird from slot `o` on.
+pub fn body(mut out: [f32], o: u64, b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera, aspect: f32, high: f32) {
+    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave, (b.z - c.z).to_f32())
+    put(mut out, o, c.lens(aspect, voltwood.NEAR, voltwood.FAR).mul(math.Mat4.from_cols(v4(p.left.scale(hoozap_moves.SIZE), 0.0), v4(p.crown.scale(hoozap_moves.SIZE), 0.0), v4(p.chest.scale(hoozap_moves.SIZE), 0.0), v4(from, 1.0))))
+    row(mut out, o + 16, p.inside(from.neg()).scale(1.0 / hoozap_moves.SIZE), c.wide * aspect)
+    row(mut out, o + 20, p.inside(c.right), c.wide)
+    row(mut out, o + 24, p.inside(c.up), high)
+    row(mut out, o + 28, p.inside(c.back), 0.0)
+    for i in 0..hoozap_moves.JOINTS { out[o + 32 + i] = p.joints[i] }
+}
+
 /// Writes what the page draws, and the place of the camera into `at`: x, y, z and the way it looks, as yaw and pitch.
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
@@ -162,13 +176,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     at[4] = std.f32.asin(std.f32.clamp(-c.back.y, -1.0, 1.0)).to_f64()
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     put(mut out, 0, lens)
-    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave, (b.z - c.z).to_f32())
-    put(mut out, 16, lens.mul(math.Mat4.from_cols(v4(p.left.scale(hoozap_moves.SIZE), 0.0), v4(p.crown.scale(hoozap_moves.SIZE), 0.0), v4(p.chest.scale(hoozap_moves.SIZE), 0.0), v4(from, 1.0))))
-    row(mut out, 32, p.inside(from.neg()).scale(1.0 / hoozap_moves.SIZE), c.wide * aspect)
-    row(mut out, 36, p.inside(c.right), c.wide)
-    row(mut out, 40, p.inside(c.up), high)
-    row(mut out, 44, p.inside(c.back), 0.0)
-    for i in 0..hoozap_moves.JOINTS { out[48 + i] = p.joints[i] }
+    body(mut out, 16, b, p, c, aspect, high)
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
@@ -210,6 +218,64 @@ pub fn lifts(id: u64, mut out: [f32]) -> u32 {
     n.to_u32()
 }
 
+/// How he flies, for the network, see others.blood. `waits` says that the player is in the menu.
+@export("play_form")
+pub fn form(id: u64, waits: u32, mut out: [u32]) -> u32 {
+    let .Some(b) = std.hot.try_with_box<Flight, hoozap_moves.Bird>(id) { f => f.bird } else { return 0 }
+    if out.len() < 3 { return 0 }
+    let f = pack(b, waits == 1)
+    for i in 0..3 { out[i] = f[i] }
+    1
+}
+
+/// The other players, behind a handle of their own, 0 when there is no room.
+@export("play_others")
+pub fn others() -> u64 {
+    match std.hot.try_box_new(Others {}) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+/// Takes the news of the network and lets everybody fly on by `dt` seconds.
+@export("play_others_step")
+pub fn others_step(id: u64, news: [f64], dt: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Others, bool>(id) { q =>
+        q.step(news, std.f32.clamp(dt, 0.0, 0.1))
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+/// Metres up to which another player is drawn.
+const FAR_BIRD: f64 = 450.0
+/// Writes `BODY` numbers for each of the others as the camera of `flight` sees him, and his look into `looks`. The
+/// nearest come first. Returns how many.
+@export("play_others_see")
+pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u32]) -> u32 {
+    let .Some((c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, f32)>(flight) { f => (f.camera, f.aspect) } else { return 0 }
+    let room = std.num.min(out.len() / BODY, looks.len())
+    let .Some((all, seeds)) = std.hot.try_with_box<Others, (Vec<f32>, Vec<u32>)>(id) { q =>
+        let near: Vec<(f64, u64)> = []
+        for i in 0..q.all.len() {
+            let b = q.all[i].bird
+            let d = std.f64.sqrt((b.x - c.x) * (b.x - c.x) + (b.y - c.y) * (b.y - c.y) + (b.z - c.z) * (b.z - c.z))
+            if d < FAR_BIRD { near.push((d, i)) }
+        }
+        near.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else if a.0 > b.0 { std.Ordering.Greater } else { std.Ordering.Equal } }
+        near.truncate(room)
+        let all: Vec<f32> = Vec.filled(near.len() * BODY, 0.0)
+        let seeds: Vec<u32> = []
+        for k in 0..near.len() {
+            let o = q.all[near[k].1]
+            body(mut all, k * BODY, o.bird, o.pose, c, aspect, high)
+            seeds.push(o.look)
+        }
+        (all, seeds)
+    } else { return 0 }
+    for i in 0..all.len() { out[i] = all[i] }
+    for i in 0..seeds.len() { looks[i] = seeds[i] }
+    seeds.len().to_u32()
+}
+
 /// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
 @export("play_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
@@ -226,7 +292,12 @@ pub fn root(flag: u32) -> u32 {
     let nums: [f32; 1] = [0.0]
     let wide: [f64; 1] = [0.0]
     let text: [u8; 1] = [0]
+    let words: [u32; 1] = [0]
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
+    let all = others()
+    form(id, 0, mut words)
+    others_step(all, wide, 0.0)
+    others_see(all, id, 1.0, mut nums, mut words)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
     fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + lifts(id, mut nums) + shader_text(0, mut text)
 }

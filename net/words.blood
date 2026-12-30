@@ -12,6 +12,8 @@ pub const MAIL: u8 = 3
 pub const HELLO: u8 = 4
 pub const WELCOME: u8 = 5
 pub const BYE: u8 = 6
+/// Who somebody is for good, signed. Only the page reads it, see play/together.ts.
+pub const WHO: u8 = 32
 
 /// What a letter is for. A direct connection takes three: "please call me", the offer, the answer. No device tells its
 /// internet address before both have agreed.
@@ -119,7 +121,8 @@ priv fn put_card(mut b: Vec<u8>, c: Card) {
     b.push_u64_le(c.id)
     put_place(mut b, c.at)
     b.push(if c.here { 1 } else { 0 })
-    b.push(std.f64.clamp(c.age * 4.0, 0.0, 255.0).to_u8())
+    // Rounded up and with a bit for the way: news that got younger as they travel would never die.
+    b.push(std.f64.clamp(std.f64.ceil(c.age * 4.0) + 1.0, 0.0, 255.0).to_u8())
 }
 priv fn put_cards(mut b: Vec<u8>, all: Vec<Tip>) {
     b.push(all.len().to_u8())

@@ -1,0 +1,167 @@
+/// The other players' Hoozaps. The network tells several times a second how each of them flies. Here every one gets a bird
+/// of his own that flies on by itself in between and is drawn to where the news say he is, so that he moves smoothly.
+namespace play
+
+/// How somebody flies, in three numbers of 32 bits, as the network carries it.
+///
+/// a: yaw in the low 16 bits, climb in the high ones. b: lean, speed, effort, tuck, 8 bits each from the lowest.
+/// c: where in the beat he is, what his wings carry, how far he is asked to turn, then the flags.
+const BEATING: u32 = 1
+const WAITS: u32 = 2
+
+priv fn part(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
+priv fn whole(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
+
+/// `waits` says that his player is in the menu.
+pub fn pack(b: hoozap_moves.Bird, waits: bool) -> [u32; 3] {
+    let flags = (if b.beating { BEATING } else { 0u32 }) | (if waits { WAITS } else { 0u32 })
+    [
+        part(b.yaw, -std.f32.PI, std.f32.PI, 65535.0) | (part(b.climb, -1.6, 1.6, 65535.0) << 16),
+        part(b.bank, -1.6, 1.6, 255.0) | (part(b.speed, 0.0, 42.5, 255.0) << 8) | (part(b.effort, 0.0, 1.0, 255.0) << 16) | (part(b.tuck, 0.0, 1.0, 255.0) << 24),
+        part(b.beat, 0.0, 1.0, 255.0) | (part(b.load, -0.5, 3.6, 255.0) << 8) | (part(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
+    ]
+}
+
+pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, bool) {
+    let (a, b, c) = (form[0], form[1], form[2])
+    (hoozap_moves.Bird {
+        x, y, z
+        yaw: whole(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0), climb: whole(a >> 16, -1.6, 1.6, 65535.0)
+        bank: whole(b & 0xff, -1.6, 1.6, 255.0), speed: whole((b >> 8) & 0xff, 0.0, 42.5, 255.0)
+        effort: whole((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: whole(b >> 24, 0.0, 1.0, 255.0)
+        beat: whole(c & 0xff, 0.0, 1.0, 255.0), load: whole((c >> 8) & 0xff, -0.5, 3.6, 255.0)
+        lean: whole((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: (c >> 24) & BEATING != 0
+    }, (c >> 24) & WAITS != 0)
+}
+
+pub struct Other {
+    /// The id in its two halves, as the page has it.
+    pub id: [f64; 2]
+    pub look: u32
+    pub bird: hoozap_moves.Bird
+    pub pose: hoozap_moves.Pose = hoozap_moves.Pose {}
+    /// What was heard last, moved on since then, and his clock at that time.
+    goal: hoozap_moves.Bird
+    stamp: f64 = -1.0
+    waits: bool = false
+    round: f32 = 0.0
+    here: bool = true
+}
+
+/// How wide he circles while his player is in the menu, and how fast he goes then.
+const CIRCLE: f32 = 9.0
+const STROLL: f32 = 9.5
+
+priv fn nearest_turn(from: f32, to: f32) -> f32 {
+    let d = to - from
+    d - std.f32.round(d / std.f32.TAU) * std.f32.TAU
+}
+
+/// Lets him fly on by `dt` seconds.
+pub fn Other.step(mut o: Other, dt: f32) {
+    let goal = o.goal
+    if o.waits {
+        // Nobody can stand still in the air, so he circles where his player left him.
+        o.round += STROLL / CIRCLE * dt
+        if o.round > std.f32.TAU { o.round -= std.f32.TAU }
+        let (s, c) = std.f32.sin_cos(goal.yaw + o.round)
+        let (s0, c0) = std.f32.sin_cos(goal.yaw)
+        // The middle lies to his right, and he comes by the place where he was left.
+        goal.x += ((c0 - c) * CIRCLE).to_f64()
+        goal.z += ((s0 - s) * CIRCLE).to_f64()
+        goal.yaw += o.round
+        goal.speed = STROLL
+        goal.climb = 0.0
+        goal.bank = 0.78
+        goal.lean = 0.5
+        goal.load = 1.4
+        goal.beating = false
+    } else {
+        // He goes on as he was going, for as long as no news come.
+        let v = goal.way().scale(goal.speed * dt)
+        o.goal.x += v.x.to_f64()
+        o.goal.y += v.y.to_f64()
+        o.goal.z += v.z.to_f64()
+        goal.x = o.goal.x
+        goal.y = o.goal.y
+        goal.z = o.goal.z
+    }
+    let b = o.bird
+    let v = b.way().scale(b.speed * dt)
+    b.x += v.x.to_f64()
+    b.y += v.y.to_f64()
+    b.z += v.z.to_f64()
+    let far = (goal.x - b.x).abs() + (goal.y - b.y).abs() + (goal.z - b.z).abs()
+    let k = if far > 60.0 { 1.0 } else { hoozap_moves.ease(5.0, dt).to_f64() }
+    b.x += (goal.x - b.x) * k
+    b.y += (goal.y - b.y) * k
+    b.z += (goal.z - b.z) * k
+    let q = hoozap_moves.ease(9.0, dt)
+    b.yaw += nearest_turn(b.yaw, goal.yaw) * q
+    if b.yaw > std.f32.PI { b.yaw -= std.f32.TAU }
+    if b.yaw < -std.f32.PI { b.yaw += std.f32.TAU }
+    b.climb += (goal.climb - b.climb) * q
+    b.bank += (goal.bank - b.bank) * q
+    b.speed += (goal.speed - b.speed) * q
+    b.effort += (goal.effort - b.effort) * q
+    b.tuck += (goal.tuck - b.tuck) * q
+    b.load += (goal.load - b.load) * q
+    b.lean += (goal.lean - b.lean) * q
+    // His wings beat on their own clock, which is pulled gently towards his.
+    if goal.beating && !b.beating {
+        b.beating = true
+        b.beat = 0.0
+    }
+    if b.beating {
+        let rate = 2.5 * hoozap_moves.mix(0.82, 1.0, b.effort) * hoozap_moves.mix(1.18, 0.92, hoozap_moves.smooth(6.0, 16.0, b.speed))
+        o.goal.beat += rate * dt
+        if o.goal.beat >= 1.0 { o.goal.beat -= 1.0 }
+        let off = o.goal.beat - b.beat
+        off -= std.f32.round(off)
+        b.beat += rate * dt * (1.0 + (if goal.beating { std.f32.clamp(off * 2.0, -0.4, 0.4) } else { 0.0 }))
+        if b.beat >= 1.0 {
+            b.beat -= 1.0
+            if !goal.beating {
+                b.beating = false
+                b.beat = 0.0
+            }
+        }
+    }
+    o.bird = b
+    o.pose.follow(b, hoozap_moves.Wish { turn: b.lean, climb: 0.0, flap: if goal.beating { 1.0 } else { 0.0 }, dive: b.tuck }, dt)
+}
+
+/// Everyone I see.
+pub struct Others { pub all: Vec<Other> = [] }
+
+/// Numbers for each player in `news`, as `net_seen` in net/root.blood writes them.
+const NEWS: u64 = 10
+
+pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
+    for i in 0..q.all.len() { q.all[i].here = false }
+    for k in 0..news.len() / NEWS {
+        let n = k * NEWS
+        let form = [news[n + 6].to_u32_sat(), news[n + 7].to_u32_sat(), news[n + 8].to_u32_sat()]
+        let (b, waits) = unpack(form, news[n + 3], news[n + 4], news[n + 5])
+        let found = false
+        for i in 0..q.all.len() {
+            if q.all[i].id[0] != news[n] || q.all[i].id[1] != news[n + 1] { continue }
+            found = true
+            q.all[i].here = true
+            if q.all[i].stamp == news[n + 9] { break }
+            q.all[i].stamp = news[n + 9]
+            q.all[i].goal = b
+            q.all[i].look = news[n + 2].to_u32_sat()
+            if waits && !q.all[i].waits { q.all[i].round = 0.0 }
+            q.all[i].waits = waits
+            break
+        }
+        if !found {
+            let o = Other { id: [news[n], news[n + 1]], look: news[n + 2].to_u32_sat(), bird: b, goal: b, stamp: news[n + 9], waits }
+            o.pose.follow(b, hoozap_moves.Wish {}, 0.1)
+            q.all.push(o)
+        }
+    }
+    q.all.retain { o => o.here }
+    for i in 0..q.all.len() { q.all[i].step(dt) }
+}
