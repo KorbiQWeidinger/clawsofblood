@@ -69,9 +69,27 @@ vec3 gust(vec3 w){
 }
 """
 
+// What a particle hands to its pixels, packed tightly: millions of them pass through the graphics memory each frame.
+const HAND: str = """
+flat out uvec4 vA; flat out uvec4 vB;
+void hand(vec3 n,uint kind,vec3 alb,vec4 lit,vec4 fog,float seed){
+  vA=uvec4(packSnorm2x16(n.xy),packSnorm2x16(vec2(n.z,float(kind)/8.)),packUnorm2x16(alb.rg),packUnorm2x16(vec2(alb.b,lit.x)));
+  vB=uvec4(packHalf2x16(lit.yz),packHalf2x16(vec2(lit.w,fog.a)),packHalf2x16(fog.rg),packHalf2x16(vec2(fog.b,seed)));
+}
+"""
+
+const TAKE: str = """
+flat in uvec4 vA; flat in uvec4 vB;
+vec3 vN, vAlb; vec4 vLit, vAir; uint vKind; float vSeed;
+void take(){
+  vec2 a=unpackSnorm2x16(vA.x), b=unpackSnorm2x16(vA.y), c=unpackUnorm2x16(vA.z), d=unpackUnorm2x16(vA.w);
+  vec2 e=unpackHalf2x16(vB.x), f=unpackHalf2x16(vB.y), g=unpackHalf2x16(vB.z), h=unpackHalf2x16(vB.w);
+  vN=normalize(vec3(a,b.x)+1e-5); vKind=uint(b.y*8.+.5); vAlb=vec3(c,d.x); vLit=vec4(d.y,e,f.x); vAir=vec4(g,h.x,f.y); vSeed=h.y;
+}
+"""
+
 const DISC_VS: str = """
-flat out vec3 vN; flat out vec3 vAlb; flat out vec4 vLit; flat out uint vKind; flat out vec4 vAir;
-out vec3 vP; out vec3 vW; out vec2 vUv;
+out vec3 vP; out vec2 vUv;
 void main(){
   vec3 p=stand(aPos)*uStand.z+uOrigin;
   vec3 n=normalize(stand(aNor));
@@ -84,25 +102,26 @@ void main(){
   vec3 t=normalize(cross(face,abs(face.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.)));
   vec3 b=cross(face,t);
   vP=p+(t*q.x+b*q.y)*r;
-  vW=uStand.w<0.?vP-uOrigin+uWorld:aPos+(vP-p);
-  vN=n; vAlb=aCol.rgb*aCol.rgb; vKind=aKind;
-  vLit=vec4(aCol.a,aMisc.z,aMisc.x*power(aPos.y),aMisc.y);
-  vAir=air(p); vUv=q;
+  hand(n,aKind,aCol.rgb*aCol.rgb,vec4(aCol.a,aMisc.z,aMisc.x*power(aPos.y),aMisc.y),air(p),0.);
+  vUv=q;
   gl_Position=VP()*vec4(vP,1.);
 }
 """
 
 const DISC_FS: str = """
 uniform sampler3D uGrain;
-flat in vec3 vN; flat in vec3 vAlb; flat in vec4 vLit; flat in uint vKind; flat in vec4 vAir;
-in vec3 vP; in vec3 vW; in vec2 vUv; out vec4 o;
+in vec3 vP; in vec2 vUv; out vec4 o;
+uniform vec3 uOrigin; uniform vec3 uWorld; uniform vec4 uStand;
 void main(){
   float d=dot(vUv,vUv);
   // Whole until the last pixel of the rim: small discs that overlap must add up to a solid surface.
   float a=clamp((1.-d)/max(fwidth(d),1e-4)+.5,0.,1.);
   if(a<.02) discard;
+  take();
   vec3 v=normalize(-vP);
   vec3 c;
+  // Its place on the ground, or on the shape it belongs to, for the grain.
+  vec3 w=vP-uOrigin, vW=uStand.w<0.?w+uWorld:vec3(w.x*uStand.x-w.z*uStand.y,w.y,w.z*uStand.x+w.x*uStand.y)/uStand.z;
   if(vKind==5u){ c=vAlb*vLit.w*9.*(1.-d)*(1.-d); }
   else {
     vec4 g=texture(uGrain,vW*2.3), h=texture(uGrain,vW.zxy*.47+.37);
@@ -139,7 +158,6 @@ void main(){
 """
 
 const BLADE_VS: str = """
-flat out vec3 vN; flat out vec3 vAlb; flat out vec4 vLit; flat out uint vKind; flat out vec4 vAir; flat out float vSeed;
 out vec3 vP; out vec2 vUv;
 uniform float uStep;
 void main(){
@@ -159,18 +177,18 @@ void main(){
   float wide=max(aWide*64.*uStand.z*(uStand.w<0.&&aKind==2u?1.:uThin),(flat_?1.1:.8)*dist/PX);
   float taper=flat_?1.:(aKind==3u?1.-.35*t:1.-.88*t);
   P+=across*side*wide*.5*taper;
-  vN=flat_&&dot(n,v)<0.?-n:n; vAlb=aCol.rgb*aCol.rgb; vKind=aKind;
-  if(aKind==0u) vAlb*=.45+.95*t;
-  vLit=vec4(aCol.a,aMisc.z*(aKind==0u?.45+.55*t:1.),aMisc.x*(aKind==2u?1.:power(aPos.y)),aMisc.y);
-  vAir=air(P); vP=P; vUv=vec2(side,t); vSeed=fract(float(gl_InstanceID)*.61803);
+  vec3 alb=aCol.rgb*aCol.rgb;
+  if(aKind==0u) alb*=.45+.95*t;
+  hand(flat_&&dot(n,v)<0.?-n:n,aKind,alb,vec4(aCol.a,aMisc.z*(aKind==0u?.45+.55*t:1.),aMisc.x*(aKind==2u?1.:power(aPos.y)),aMisc.y),air(P),fract(float(gl_InstanceID)*.61803));
+  vP=P; vUv=vec2(side,t);
   gl_Position=VP()*vec4(P,1.);
 }
 """
 
 const BLADE_FS: str = """
-flat in vec3 vN; flat in vec3 vAlb; flat in vec4 vLit; flat in uint vKind; flat in vec4 vAir; flat in float vSeed;
 in vec3 vP; in vec2 vUv; out vec4 o;
 void main(){
+  take();
   float e=abs(vUv.x), t=vUv.y, a;
   vec3 v=normalize(-vP), n=vN, alb=vAlb, glow=vec3(0.);
   if(vKind==1u){
@@ -602,10 +620,10 @@ pub fn shader(id: u32) -> str {
     let head = "#version 300 es\n"
     let full = "$head$COMMON\n"
     match id {
-        0 => "$full$VERT\n$DISC_VS",
-        1 => "$full$DISC_FS",
-        2 => "$full$VERT\n$BLADE_VS",
-        3 => "$full$BLADE_FS",
+        0 => "$full$VERT\n$HAND\n$DISC_VS",
+        1 => "$full$TAKE\n$DISC_FS",
+        2 => "$full$VERT\n$HAND\n$BLADE_VS",
+        3 => "$full$TAKE\n$BLADE_FS",
         4 => "$full$VERT\n$VEIN_VS",
         5 => "$full$VEIN_FS",
         6 => "$head$FULL_VS",
