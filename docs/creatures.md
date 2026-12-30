@@ -83,6 +83,17 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
 - What a move has to feel like is written as tests: "gliding sinks slowly", "he never stands still in the air", "a tap gives one whole beat", "he turns the way he is asked, and right is right".
 - Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`.
 
+## Attacks
+
+An attack is a move that takes over the body. `attack.blood` holds its rules, next to the flight and as ignorant of the world.
+
+- **Taking over and giving back.** While `Attack.holds`, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`.
+- **The same result everywhere.** Places follow from the time since the attack began, a hit is searched along the whole way of a step, damage is a whole number, and the dice are a hash of the attack's number and the target's. A test runs each fight at 20, 30, 60 and 144 frames a second.
+- **Aiming.** Whoever is near the way he is steered is aimed at. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
+- **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one.
+- **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over. In the forest `level` keeps it from bleeding into a white blot.
+- **To try it:** `?move=thunder-jump` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`).
+
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Later: landing close to the ground, walking, running, jumping back into the air.
 
 ## Tests every creature needs

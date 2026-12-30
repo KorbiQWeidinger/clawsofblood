@@ -69,3 +69,29 @@ test "the wind is never still and never a storm" {
         assert g > 0.2 && g < 1.3
     }
 }
+
+test "a Thunder Jump never ends inside rock or below the mist" {
+    let w = Wood {}
+    let whole: u32 = 0
+    let tried: u32 = 0
+    for i in 0..400i64 {
+        let x = (voltwood.rnd(i, 1, 901).to_f64() - 0.5) * 500.0
+        let z = (voltwood.rnd(i, 2, 901).to_f64() - 0.5) * 500.0
+        let y = height(x, z, SEA) + 2.0 + 12.0 * voltwood.rnd(i, 3, 901)
+        if rock(x, y.to_f64(), z) { continue }
+        let b = hoozap_moves.Bird { x, y: y.to_f64(), z, yaw: voltwood.rnd(i, 4, 901) * 6.28 }
+        let a = hoozap_moves.Attack {}
+        let p = a.plan(b, hoozap_moves.Wish { climb: voltwood.rnd(i, 5, 901) * 2.0 - 1.0 }, [])
+        let room: [f32; 4] = [0.0; 4]
+        for k in 0..4 { room[k] = w.room(b, p.ways[k]) }
+        let k = hoozap_moves.best(room)
+        tried += 1
+        if !a.jump(mut b, p, k, room[k]) { continue }
+        if a.far >= hoozap_moves.JUMP { whole += 1 }
+        while a.holds() { let _ = a.step(mut b, 1.0 / 60.0) }
+        assert !rock(b.x, b.y, b.z)
+        assert b.y.to_f32() > SEA && b.y.to_f32() > voltwood.floor_under(b.x, b.y, b.z)
+    }
+    // Nearly always there is a way for a whole jump.
+    assert tried > 300 && whole * 10 > tried * 9
+}

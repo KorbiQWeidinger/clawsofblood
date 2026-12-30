@@ -145,7 +145,8 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
-- Hoozap gets four attacks. Three are named: lightning dodge, thunder shock from its body, and a called lightning strike. **Proposed** as the fourth: a volley of feathers.
+- Hoozap gets four attacks: one that evades and strikes at once (the Thunder Jump), one from a distance, one direct hit with a lot of damage, and a fourth that is still open. They are built and tested one after the other. **Proposed**: Feather Volley, Lightning Strike and Thunder Shock.
+- **Attacks aim by themselves, and each has a chance to hit or miss.** Evading makes an attack more likely to miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.**
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
@@ -166,6 +167,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
+- The Thunder Jump goes 15 metres in 0.3 seconds, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 
 ## Creatures

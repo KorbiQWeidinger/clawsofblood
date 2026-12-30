@@ -90,17 +90,20 @@ in vec2 vK; in float vA; flat in int vKind; in vec3 vN; in vec3 vP; out vec4 o;
 uniform vec4 state, now;
 // His own light: what becomes of green and of blue in it. The last number is 1 for the white bird, whose bolts are gold.
 uniform vec4 dye[2]; uniform float snow;
+// How bright it may get. Voltwood squeezes its bright values and lets them bleed, so there it takes less.
+uniform float level;
+void give(vec3 c){ o=vec4(level<1.?min(c*level,vec3(level*1.15)):c,1.); }
 vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*dye[0].xyz+(c.b-w)*dye[1].xyz); }
 void main(){
   if(vA<=.002) discard;
   float a=abs(vK.x);
-  if(vKind==0){ float g=1.-a; o=vec4((mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow)*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA,1.); return; }
-  if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); o=vec4((zap(vec3(.10,.70,.95))+mix(vec3(.7),vec3(.6,.4,.1),snow)*g*g)*g*vA*1.4,1.); return; }
+  if(vKind==0){ float g=1.-a; give((mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow)*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA); return; }
+  if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); give((zap(vec3(.10,.70,.95))+mix(vec3(.7),vec3(.6,.4,.1),snow)*g*g)*g*vA*1.4); return; }
   // Hurt, the crystals and their rings turn from pale green to red.
   vec3 hue=mix(vec3(1.,.26,.16),vec3(.36,.95,.62),smoothstep(.2,.8,state.x));
-  if(vKind==3){ o=vec4(hue*vA*(1.-a*a)*.9,1.); return; }
+  if(vKind==3){ give(hue*vA*(1.-a*a)*.7); return; }
   float edge=min(vK.x,min(vK.y,1.-vK.x-vK.y)), rim=1.-abs(dot(normalize(vN),normalize(vP)));
-  o=vec4(hue*(.10+.55*rim*rim+.9*smoothstep(.05,.0,edge))*vA*.75,1.);
+  give(hue*(.10+.55*rim*rim+.9*smoothstep(.05,.0,edge))*vA*.6);
 }
 """
 

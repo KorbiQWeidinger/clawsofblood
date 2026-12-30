@@ -16,6 +16,8 @@ interface Mover {
   scene(dt: number): Moved;
   controls(): void;
   stats(): Line[];
+  /** Whether the address asks for an attack. */
+  attacks(): boolean;
   /** The two halves of the program that draws attacks. */
   shaders: [string, string];
   /** For pictures and tests: how he looks `seconds` into a move. */
@@ -51,7 +53,7 @@ window.Moves = (async () => {
     if (!x.hoozap_moves_see(id, at, SEEN)) throw Error('the move is gone');
     seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
     return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), head: [seen[40], seen[41], seen[42]], fold: 0,
-      burst: new Float32Array([seen[59], seen[64], seen[65], seen[66]]), ahead: [seen[61], seen[62], seen[63]], strike: { shown: seen.subarray(48, 64), targets: seen.subarray(69, seen[68] ? 77 : 69) } };
+      burst: new Float32Array([seen[59], seen[64], seen[65], seen[66]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: seen.subarray(48, 64), targets: seen.subarray(69, seen[68] ? 77 : 69) } };
   };
   const controls = () => {
     const style = document.createElement('style');
@@ -66,6 +68,7 @@ window.Moves = (async () => {
     box.append(...all);
     document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
   };
-  const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)]] : [];
-  return { scene, controls, stats, shaders: [text(0), text(1)], at: (key, seconds) => { start(key); return scene(seconds); } };
+  const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[68] && Math.min(seen[74], seen[75]) < 2 ? [[seen[74] < seen[75] ? 'hit' : 'missed', `${Math.round(seen[73] * 100)} health left`] as Line] : [])] : [];
+  const attacks = () => (LIST.find(m => m.key === new URLSearchParams(location.search).get('move'))?.id ?? 0) >= 20;
+  return { scene, controls, stats, attacks, shaders: [text(0), text(1)], at: (key, seconds) => { start(key); return scene(seconds); } };
 })();

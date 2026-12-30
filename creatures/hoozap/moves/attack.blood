@@ -85,9 +85,8 @@ pub struct Attack {
 
 /// Whether the attack moves him right now.
 pub fn Attack.holds(a: Attack) -> bool { a.time < APART + GONE }
-/// Whether nothing can hit him.
-pub fn Attack.safe(a: Attack) -> bool { a.time < APART + GONE + 0.05 }
-/// How far he has turned into lightning: 0 is a bird, 1 is gone.
+/// How far he has turned into lightning: 0 is a bird, 1 is gone. Whoever writes his `Life` for the attacks of others sets
+/// `evade` to 1 while this is above 0.
 pub fn Attack.burst(a: Attack) -> f32 {
     if a.time < APART { a.time / APART } else if a.time < APART + GONE { 1.0 } else { sat(1.0 - (a.time - APART - GONE) / TOGETHER) }
 }
@@ -119,6 +118,9 @@ priv fn mix_up(n: u64) -> u64 {
     h ^ (h >> 31)
 }
 
+/// Where the jump really starts, seen from where he is when he is asked: he drifts on while he comes apart.
+pub fn sets_off(b: Bird) -> math.Vec3 { b.way().scale(b.speed * APART * 0.5) }
+
 /// Plans the jump that `wish` asks for, among `lives`.
 pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
     let yaw = b.yaw + std.f32.clamp(wish.turn, -1.0, 1.0) * ASIDE
@@ -132,7 +134,7 @@ pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
         if l.health <= 0 { continue }
         // Where it will be when he comes by, seen from where he will be when he sets off.
         let soon = APART + GONE * 0.4
-        let start = b.way().scale(b.speed * APART * 0.5)
+        let start = sets_off(b)
         let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32()).add(l.go.scale(soon)).sub(start)
         let far = to.length()
         if far < 0.5 || far > JUMP { continue }
@@ -197,7 +199,7 @@ priv fn along(t: f32) -> f32 {
 /// Lets `dt` seconds pass and moves him while the attack holds him. Returns the seconds that are left for his flight.
 pub fn Attack.step(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
     let end = APART + GONE
-    if a.time >= end {
+    if !a.holds() {
         a.time = std.f32.min(a.time + dt, 1000.0)
         a.ahead = a.ahead.scale(std.f32.exp(-7.0 * dt))
         a.was = a.now
@@ -235,6 +237,7 @@ priv fn Bird.fly_on(mut b: Bird, way: math.Vec3) {
 }
 
 /// What an attack did to somebody in the last step.
+@derive(Copy)
 pub enum Struck { Nothing, Missed, Hit { hurt: i32 } }
 
 /// Hits `l` when he came through it in the last step, or misses it. Each is told once for every attack.

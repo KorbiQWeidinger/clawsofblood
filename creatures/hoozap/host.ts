@@ -170,14 +170,15 @@ interface Window {
         // The places it holds are from him, in metres.
         const move = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] = a[o + k] * METRE + ahead[k]; }, shown = view.strike.shown.slice(), targets = view.strike.targets.slice();
         move(shown, 0); move(shown, 3); for (let i = 0; i < targets.length; i += 8) move(targets, i);
-        strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h });
+        strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h, level: 1 });
       }
       gl.disable(gl.BLEND); gl.depthMask(true);
     };
 
     // The page of his moves is this one with a list of moves in place of the birds, see moves/moves.ts.
     const moves = await window.Moves, strike = moves && Bolt(gl, compiled(moves.shaders).p); let moved = 0;
-    const home = { yaw: moves ? Math.PI : 0, pitch: moves ? .12 : 0, far: moves ? 14 : 12, focus: [0, 0, 0] as Vec3 };
+    // A move is seen from the front, an attack from behind, because it leads far away.
+    const home = { yaw: moves ? moves.attacks() ? .45 : Math.PI : 0, pitch: moves ? .12 : 0, far: moves ? moves.attacks() ? 18 : 14 : 12, focus: [0, 0, 0] as Vec3 };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
     // For pictures and tests: draws one view at any size and hands it back.
     window.shot = (view: Partial<Scene>, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };

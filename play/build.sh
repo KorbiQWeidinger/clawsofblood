@@ -14,9 +14,10 @@ module ../creatures/hoozap hoozap
 ../scripts.sh compile
 js=../build/js
 cp "$js/play/controls.js" "$js/play/menu.js" "$build/"
+cp "$js/creatures/hoozap/moves/bolt.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"
-files="play.wasm voltwood.wasm hoozap.wasm controls.js menu.js play.js forest.js"
+files="play.wasm voltwood.wasm hoozap.wasm bolt.js controls.js menu.js play.js forest.js"
 mark=$(cd "$build" && cat $files | cksum | cut -d' ' -f1)
 if [ "$base" = ./ ]; then (cd "$build" && cp $files "$out/"); fi
 sed -e "s|@@MARK@@|$mark|g" -e "s|@@BASE@@|$base|g" page.html > "$out/index.html"
