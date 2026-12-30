@@ -174,7 +174,7 @@ interface Window {
   const FALLEN = 2.2; let stateAt: At<Float32Array>, state = new Float32Array(7), down = false, falls: { who: number; at: number[]; since: number; seed: number }[] = []; const struck = new Map<number, number>();
   const fight = (dt: number) => {
     x.play_state(id, flock, others, stateAt, 7); state = new Float32Array(x.memory.buffer, stateAt, 7).slice(); const [health, most, gone, , , , on] = state;
-    Rings.set('health', { part: health / most, shown: Math.ceil(health / most * 100), of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Fights.on = on > 0;
+    Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Fights.on = on > 0;
     falls = falls.filter(f => (f.since += dt) < 1.4);
     const begin = (who: number, seed: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play('hoozap.jump', { metres: Math.hypot(at[0], at[1], at[2]) }); } };
     for (const b of wild) {
