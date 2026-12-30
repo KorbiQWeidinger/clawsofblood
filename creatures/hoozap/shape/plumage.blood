@@ -81,8 +81,8 @@ pub struct Feather {
     pub bone: u8
     /// Where the gold starts, 1 for none.
     pub gold: f32 = 1.0
-    /// Strength of the cyan charge along the trailing edge.
-    pub charge: f32 = 0.0
+    /// Above 0, lightning veins branch along the shaft, and the number sets when they flicker.
+    pub vein: f32 = 0.0
     /// Strength of iridescent cyan flecks.
     pub fleck: f32 = 0.0
     pub cup: f32 = 0.10
@@ -166,7 +166,7 @@ priv fn Feather.barb(f: Feather, u: f32, trailing: bool, reach: f32) -> Barb {
 
 pub fn Cloud.feather(mut c: Cloud, f: Feather) {
     let len = f.root.distance(f.tip)
-    let gold = rgb(222.0, 152.0, 88.0)
+    let gold = GOLD
     for s in 0..2 {
         let trailing = s == 1
         // A dense bed on both faces, then fine tonal lines over it.
@@ -183,8 +183,8 @@ pub fn Cloud.feather(mut c: Cloud, f: Feather) {
                 let v = b.to.sub(b.from)
                 let blen = std.f32.sqrt(v.length_sq())
                 if blen < 0.004 { continue }
-                let hot0 = if f.gold < 1.0 { step01(f.gold, 1.02, u) } else { 0.0 }
-                let hot1 = if f.gold < 1.0 { step01(f.gold - 0.03, 1.0, b.end) } else { 0.0 }
+                let hot0 = if f.gold < 1.0 { step01(f.gold - 0.10, 0.96, u) } else { 0.0 }
+                let hot1 = if f.gold < 1.0 { step01(f.gold - 0.14, 0.98, b.end) } else { 0.0 }
                 let depth = if f.cut == .Leaf { mix(0.26, 1.18, step01(0.02, 0.80, u)) } else { mix(0.42, 1.12, step01(0.0, 0.66, u)) }
                 let wavy = if f.cut == .Leaf || f.soft { 0.75 } else { 0.5 + 0.5 * std.f32.sin(u * 46.0 + bundle) * std.f32.sin(u * 17.0 + bundle * 2.0) }
                 let line = c.unit()
@@ -215,18 +215,17 @@ pub fn Cloud.feather(mut c: Cloud, f: Feather) {
             let u = i.to_f32() / m.to_f32()
             let b = f.barb(u, trailing, 1.0)
             let to = if i == m { f.tip } else { b.to }
-            let hot = if f.gold < 1.0 { step01(f.gold - 0.16, f.gold + 0.10, b.end) } else { 0.0 }
-            let zap = if trailing { f.charge * step01(0.14, 0.34, b.end) * (1.0 - step01(0.44, 0.70, b.end)) } else { 0.0 }
+            let hot = if f.gold < 1.0 { step01(f.gold - 0.18, f.gold + 0.22, b.end) } else { 0.0 }
             let pale = f.streak.scale(1.15).lerp(rgb(176.0, 178.0, 205.0), if f.cut == .Leaf { 0.42 * step01(0.12, 0.7, b.end) } else { 0.62 * step01(0.25, 0.7, b.end) })
             c.strand(Particle {
                 pos: prev
-                width: (if f.cut == .Leaf { 0.0050 } else { 0.0056 }) * (1.0 + hot * 0.7) + zap * 0.017
+                width: (if f.cut == .Leaf { 0.0050 } else { 0.0056 }) * (1.0 + hot * 0.7)
                 tip: to.sub(prev)
-                color: pale.lerp(rgb(255.0, 178.0, 84.0), hot).lerp(rgb(40.0, 220.0, 236.0), sat(zap * 1.6))
+                color: pale.lerp(GILT, hot)
                 normal: f.normal
                 kind: EDGE
                 bone: f.bone
-                glow: std.f32.max(hot * 0.60, zap)
+                glow: hot * 0.10
             })
             prev = to
         }
@@ -249,8 +248,71 @@ pub fn Cloud.feather(mut c: Cloud, f: Feather) {
                 normal: f.normal.scale(face)
                 kind: EDGE
                 bone: f.bone
-                glow: hot * 0.18
+                glow: hot * 0.04
             })
         }
+    }
+    if f.vein > 0.0 { c.veins(f, len) }
+}
+
+/// Hair-thin lightning that runs up beside the shaft and forks into both vanes.
+priv fn Cloud.veins(mut c: Cloud, f: Feather, len: f32) {
+    let first: f32 = 0.10
+    let last = std.f32.min(0.80, f.gold + 0.10)
+    c.bolt(f, len, first, 0.0, last, 0.05, 0.0062)
+    for i in 0..9 {
+        let u = mix(first + 0.08, last - 0.12, (i.to_f32() + c.range(0.1, 0.9)) / 9.0)
+        let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let far = c.range(0.40, 0.78) * side
+        let end = std.f32.min(0.92, u + c.range(0.10, 0.17))
+        c.bolt(f, len, u, 0.0, end, far, 0.0044)
+        // A finer twig leaves most of them halfway.
+        if c.unit() < 0.75 { c.bolt(f, len, mix(u, end, 0.5), far * 0.5, std.f32.min(0.95, end + 0.05), far * c.range(0.25, 0.6), 0.0032) }
+    }
+}
+
+/// A place on the vane: `u` along the shaft, `v` half widths across it, just above one face.
+priv fn Feather.on(f: Feather, u: f32, v: f32, face: f32) -> math.Vec3 {
+    // Never past the edge of the vane at this height.
+    let edge: f32 = 0.0
+    for i in 0..40 {
+        let (end, w) = f.cut.trace(v > 0.0, i.to_f32() / 40.0)
+        if end <= u { edge = w }
+    }
+    let across = std.f32.clamp(v, -0.82 * edge, 0.82 * edge)
+    let stem = bezier(f.root, f.mid, f.tip, u)
+    let along = unit3(bezier(f.root, f.mid, f.tip, std.f32.min(1.0, u + 0.02)).sub(bezier(f.root, f.mid, f.tip, std.f32.max(0.0, u - 0.02))))
+    let side = unit3(f.normal.cross(along)).scale(f.hand)
+    let out = across * (if v > 0.0 { f.trail } else { f.lead })
+    stem.add(side.scale(out)).sub(f.normal.scale(f.cup * out.abs() * 0.9)).add(f.normal.scale(face * 0.0125))
+}
+
+/// One jagged line on a feather, from a place along the shaft and across the vane to another.
+priv fn Cloud.bolt(mut c: Cloud, f: Feather, len: f32, u0: f32, v0: f32, u1: f32, v1: f32, width: f32) {
+    let steps = std.num.max((u1 - u0) * len / 0.045, 3.0).to_u64()
+    let pu = u0
+    let pv = v0
+    for i in 1..=steps {
+        let t = i.to_f32() / steps.to_f32()
+        let loose = if i == steps { 0.0 } else { 1.0 }
+        let u = mix(u0, u1, t) + loose * c.range(-0.006, 0.006)
+        let v = mix(v0, v1, t) + loose * c.range(-0.055, 0.055)
+        for k in 0..2 {
+            let face: f32 = if k == 0 { 1.0 } else { -1.0 }
+            let a = f.on(pu, pv, face)
+            c.strand(Particle {
+                pos: a
+                width: width * mix(1.0, 0.45, t)
+                tip: f.on(u, v, face).sub(a)
+                color: REST_VEIN
+                normal: f.normal.scale(face)
+                kind: VEIN
+                bone: f.bone
+                glow: u
+                heat: f.vein
+            })
+        }
+        pu = u
+        pv = v
     }
 }

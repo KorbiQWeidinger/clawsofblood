@@ -107,7 +107,7 @@ pub fn Cloud.feet(mut c: Cloud) {
         }
         // Every twentieth disc is a wide one just below the surface, so nothing shows through between scales.
         if made % 20 == 0 {
-            c.disc(Particle { pos: ANKLE.add(q).sub(n.scale(0.014)), width: 0.020, color: rgb(34.0, 66.0, 114.0), normal: n, kind: SCALE, bone: FEET, tip: n })
+            c.disc(Particle { pos: ANKLE.add(q).sub(n.scale(0.014)), width: 0.020, color: CREASE, normal: n, kind: SCALE, bone: FEET, tip: n })
             continue
         }
         // The relief tilts the skin as well as lifting it, so light catches the lip of every scale.
@@ -120,7 +120,7 @@ pub fn Cloud.feet(mut c: Cloud) {
         let tilt = unit3(n.sub(side.scale(gx * 0.0062)).sub(other.scale(gy * 0.0062)))
         // Blue skin: deep in the creases, paler and a little warm where it is worn on top.
         let worn = sat(n.y * 0.5 + 0.35) * h
-        let paint = rgb(40.0, 74.0, 118.0).lerp(rgb(72.0, 122.0, 168.0), step01(0.0, 0.8, h)).lerp(rgb(130.0, 172.0, 202.0), worn * 0.42)
+        let paint = CREASE.lerp(HIDE, step01(0.0, 0.8, h)).lerp(WORN, worn * 0.42)
         let mottle = 1.0 + 0.10 * noise(v3(std.f32.floor(q.x * 22.0), std.f32.floor(q.y * 22.0), std.f32.floor(q.z * 22.0)), 7.0)
         c.disc(Particle { pos: ANKLE.add(q).add(n.scale(0.0085 * h)), width: 0.0046, color: paint.scale(mottle), normal: tilt, kind: SCALE, bone: FEET, tip: n })
     }
@@ -137,7 +137,7 @@ pub fn Cloud.feet(mut c: Cloud) {
             radius: 0.046
             count: 80
             width: 0.0042
-            color: rgb(74.0, 80.0, 112.0).scale(c.range(0.84, 1.16))
+            color: INDIGO.scale(1.08).scale(c.range(0.84, 1.16))
             bone: FEET
             gather: 0.92
             glow: 0.25
@@ -167,7 +167,7 @@ priv fn Cloud.claw(mut c: Cloud, toe: u64) {
     }, { u =>
         let (sn, cs) = std.f32.sin_cos(u * std.f32.TAU)
         spot.add(across.scale(cs * 0.043 * size)).add(over.scale(sn * 0.053 * size))
-    }, { _, v => rgb(56.0, 98.0, 144.0).lerp(rgb(84.0, 132.0, 174.0), 0.5 + 0.5 * std.f32.sin(v * std.f32.TAU)) })
+    }, { _, v => CREASE.lerp(HIDE, 0.6).lerp(HIDE.lerp(WORN, 0.3), 0.5 + 0.5 * std.f32.sin(v * std.f32.TAU)) })
     c.shell(9000, 0.0062, FEET, HORN, { u, v =>
         let along = unit3(bezier(root, knee, tip, sat(u + 0.02)).sub(bezier(root, knee, tip, sat(u - 0.02))))
         let up = along.cross(across)
@@ -177,6 +177,6 @@ priv fn Cloud.claw(mut c: Cloud, toe: u64) {
         bezier(root, knee, tip, u).add(across.scale(cs * r * 0.82)).add(up.scale(sn * r * 1.06))
     }, { u => bezier(root, knee, tip, u) }, { u, v =>
         let line = 0.94 + 0.06 * std.f32.sin(v * std.f32.TAU * 9.0 + u * 3.0)
-        rgb(96.0, 62.0, 22.0).lerp(rgb(172.0, 128.0, 40.0), step01(0.0, 0.22, u)).lerp(rgb(190.0, 154.0, 74.0), step01(0.35, 0.8, u) * 0.6).lerp(rgb(84.0, 52.0, 24.0), step01(0.78, 1.0, u) * 0.7).scale(line)
+        CLAW_ROOT.lerp(CLAW, step01(0.0, 0.22, u)).lerp(CLAW_PALE, step01(0.35, 0.8, u) * 0.6).lerp(CLAW_ROOT, step01(0.78, 1.0, u) * 0.7).scale(line)
     })
 }
