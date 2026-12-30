@@ -117,12 +117,9 @@ const Controls = (canvas: HTMLCanvasElement) => {
         if (a.some(Boolean) || flap || dive || one || two) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
-      // On foot up is always ahead.
+      // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On foot forward is always ahead.
       if (!me.inverted && !me.afoot) w.climb = -w.climb;
       w.attack = pressed.shift() ?? 0;
-      // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On the ground up is always
-      // away from the camera.
-      if (!me.inverted && !me.afoot) w.climb = -w.climb;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

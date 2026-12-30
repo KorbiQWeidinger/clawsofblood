@@ -302,3 +302,16 @@ test "two buttons make four attacks, quickly pressed or slowly" {
     // Too late for a combination: each stands alone.
     assert pressed([1, 1], 0.7) == VOLLEY * 10 + VOLLEY
 }
+
+test "a jump finds the one ahead even while he turns, but not one he steers away from" {
+    let b = Bird { x: 0.0, y: 0.0, z: 0.0 }
+    let ahead = Life { x: 0.0, y: 0.0, z: -9.0, wide: 0.6, who: 7, health: 100 }
+    let left = Life { x: -4.5, y: 0.0, z: -8.0, wide: 0.6, who: 8, health: 100 }
+    let a = Attack {}
+    assert a.plan(THUNDER, b, Wish { turn: 1.0 }, [ahead]).aimed == 7
+    assert a.plan(THUNDER, b, Wish { turn: -1.0 }, [ahead]).aimed == 7
+    assert a.plan(THUNDER, b, Wish { turn: 1.0 }, [left]).aimed == 0
+    // Whoever is where he steers comes first.
+    let right = Life { x: 8.0, y: 0.0, z: -3.0, wide: 0.6, who: 9, health: 100 }
+    assert a.plan(THUNDER, b, Wish { turn: 1.0 }, [ahead, right]).aimed == 9
+}
