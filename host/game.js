@@ -93,6 +93,7 @@
       sky = program(6, 7), sea = program(8, 9), down = program(6, 10), up = program(6, 11), grade = program(6, 12),
       bars = program(13, 14), bursts = program(15, 14), motes = program(16, 14);
     const none = gl.createVertexArray();
+    let ui = null; // UI> <UI
 
     const layout = (vbo, base) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -265,12 +266,12 @@
       send();
     };
     // The player's own kind first, then the rest.
-    { const mine = state()[32 + 1] | 0; growHere(mine); asked.add(mine); }
-    const creatures = (p, strand) => {
+    grow(state()[32 + 1] | 0);
+    const creatures = (p, strand, only) => {
       use(p);
       const S = shown();
       for (let i = 0; i < MAXE; i++) {
-        const at = i * SHOWN; if (!S[at]) continue;
+        const at = i * SHOWN; if (!S[at] || (only && i)) continue;
         const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
         const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body * Q.body; // title: the body gathers during the spawn
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
@@ -329,6 +330,13 @@
       gl.bindVertexArray(none);
       use(sea); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.depthFunc(gl.LEQUAL); gl.depthMask(false); use(sky); full();
+      // UI> the character screen darkens the world and then draws the player's animal again, lit, on top of it.
+      if (ui && !cam.free && ui.stage(w, h)) {
+        gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LESS); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        creatures(bodyDiscs, false, true); creatures(bodyStrands, true, true);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.depthMask(false); gl.bindVertexArray(none);
+      }
+      // <UI
       // Glowing things: weather and sparks add their light on top.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       use(motes); gl.uniform1f(motes.u('uCount'), 5000 * Q.grass); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.floor(5000 * Q.grass));
@@ -347,14 +355,6 @@
       if (!cam.free && title.hud > 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         use(bars);
-        // A dark backing first, so the player's bars read against a bright sky.
-        gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-        bar(.42, .90, .52, .030, 1, [1.25, 1.25, 1.25], 21, 700, 0, aspect);
-        bar(.54, .835, .40, .021, 1, [1.25, 1.25, 1.25], 22, 500, 0, aspect);
-        gl.blendFunc(gl.ONE, gl.ONE);
-        const hp = U[96], hurt = U[100];
-        bar(.42, .90, .52, .026, hp, hp < .3 ? [1, .12 + .1 * Math.sin(time * 9), .1] : [1, .30 + hurt, .32], 1, 520, time, aspect);
-        bar(.54, .835, .40, .017, U[97], [.25, .85, 1], 2, 340, time, aspect);
         const S = shown(), m = U;
         for (let i = 1; i < MAXE; i++) {
           const at = i * SHOWN; if (S[at] !== 1 || !S[at + 14] || S[at + 9] > 45) continue;
@@ -364,6 +364,10 @@
           const wd = Math.min(.22, 1.1 / cw);
           bar(cx - wd / 2, cy, wd, wd * .09, S[at + 8], [1, .25, .2], 10 + i, 120, time, aspect);
         }
+        // UI> the player's own health and stamina, top right, and nothing else.
+        gl.viewport(0, 0, w, h);
+        if (ui) ui.hud(w, h, U);
+        // <UI
         gl.disable(gl.BLEND);
       }
       // Bloom.
@@ -400,23 +404,8 @@
     addEventListener('blur', () => { keys.clear(); mouseHeld = 0; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     let dragged = 0, showStats = location.hash === '#stats';
-    let padWay = 0;
-    const cycle = way => {
-      const S = state(), n = x.wilds_species(); S[13] = 2 ** n - 1;
-      const next = 2 + (((S[33] | 0) - 2 + way) % (n - 2) + (n - 2)) % (n - 2);
-      grow(next); x.wilds_swap(stateAt, NS, next);
-    };
-    if (small) {
-      // For review on a phone without a controller: a corner button that changes creature.
-      const b = document.createElement('button'); b.textContent = 'Change';
-      b.style.cssText = 'position:fixed;left:12px;bottom:12px;padding:10px 14px;border-radius:10px;border:1px solid #fff5;background:#0006;color:#fff;font:14px system-ui;z-index:5';
-      b.addEventListener('click', () => cycle(1)); document.body.appendChild(b);
-    }
-    // For review until the menus land: U unlocks every kind, the number keys change into one.
-    addEventListener('keydown', e => {
-      if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1;
-      const m = /^Digit([1-9])$/.exec(e.code); if (m && +m[1] <= x.wilds_species()) { grow(+m[1] - 1); x.wilds_swap(stateAt, NS, +m[1] - 1); }
-    });
+    // For review: U unlocks every kind, so the wheel can be tried without beating each one first.
+    addEventListener('keydown', e => { if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1; });
     addEventListener('keydown', e => { if (e.code === 'KeyP') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
@@ -463,10 +452,6 @@
         cam.yaw -= dead(g.axes[2] || 0) * dt * 3; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - dead(g.axes[3] || 0) * dt * 2));
         let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) || b(4) ? 4 : 0) | (b(0) ? 8 : 0);
         held |= now; if (now) sound.wake();
-        // For review until the wheel lands: left and right on the pad change into the previous or next creature.
-        const way = (b(15) ? 1 : 0) - (b(14) ? 1 : 0);
-        if (way && !padWay) cycle(way);
-        padWay = way;
         break;
       }
       return [Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, mz)), held];
@@ -518,18 +503,22 @@
       for (let i = 0; i < n; i++) {
         const k = S[base + i * 4], ex = S[base + i * 4 + 1], ey = S[base + i * 4 + 2], ez = S[base + i * 4 + 3];
         const d = Math.hypot(ex - px, ez - pz), gain = 1 / (1 + d * .12), pan = d > .5 ? ((ex - px) * rx + (ez - pz) * rz) / d * Math.min(1, d / 6) : 0;
+        if (ui && ui.event(k, ex, ey, ez)) continue; // UI> a change of creature has its own sparks and sound <UI
         // A change of creature (12) borrows the level-up sparks and the dodge's rush of air for now.
         spark(k === 12 ? 6 : k, ex, ey, ez);
         sound.play(k === 12 ? 7 : k, gain * (k === 1 ? .35 : 1), .92 + Math.random() * .16, pan);
       }
     };
 
+    // UI> the heads-up display and the menus live in host/ui.js.
+    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw });
+    // <UI
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
-      title,
+      title, ui,
       sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
-      swap: k => x.wilds_swap(stateAt, NS, k), grow, cycle, small,
+      swap: k => x.wilds_swap(stateAt, NS, k), grow, small,
       step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 & ~8 : buttons, 1 / 60); },
       settle: async (w, h) => { for (let i = 0; i < 8000; i++) { plan(w, h); if (!queue.length && idle.length === workers.length && i > 3) return i; await new Promise(r => setTimeout(r, 4)); } return -1; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
@@ -538,7 +527,7 @@
 
     // title: the hint waits until play begins.
     const hint = () => {
-      $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 8 change into one (on a controller: left and right on the pad). P shows speed.';
+      $('help').textContent = small ? 'Left thumb moves, right thumb looks, tap to strike. A controller works too: stick to move, A jumps or flies, X strikes, B dodges, hold Y to change animal.' : 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. Hold Tab to change animal, C shows your animal. A controller works too.';
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;
@@ -546,9 +535,12 @@
     const tick = now => {
       requestAnimationFrame(tick);
       const gap = Math.min(250, now - last), dt = Math.min(.1, gap / 1000); last = now;
-      const [mx, mz, held] = hands(dt);
+      let [mx, mz, held] = hands(dt);
       // title: the game stands still until the spawn has landed.
       title.tick(dt);
+      // UI> the menus take the hands while they are open, and hush the world (button bit 16).
+      if (ui) { const g = ui.frame(dt, mx, mz, held | (taps & 15)); mx = g[0]; mz = g[1]; if (g[2] !== (held | (taps & 15))) { held = g[2]; taps = 0; } }
+      // <UI
       if (title.phase !== 'play') { taps = 0; lag = 0; } else lag += dt;
       while (lag >= 1 / 60) {
         x.wilds_step(stateAt, NS, mx, mz, cam.yaw, held | (taps & 15), 1 / 60); taps = 0; lag -= 1 / 60;
