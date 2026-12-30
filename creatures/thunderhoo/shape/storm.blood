@@ -1,0 +1,207 @@
+/// The storm that Thunderhoo carries: see-through cloud that drifts round his neck with lightning in it, four stones with
+/// a rune that float beside him, and what breaks off his feathers of lightning.
+///
+/// The cloud has no surface. It is a stack of sheets that face the camera, and `look/storm.blood` works out how thick the
+/// cloud is at every place on them. It moves and paints everything else here, too.
+namespace thunderhoo
+
+/// The middle of the ring of cloud, how far it lies from the neck and how thick it is. Mirrored in `look/storm.blood`.
+const RING: math.Vec3 = math.Vec3 { x: 0.0, y: 1.00, z: -0.05 }
+const RING_FAR: f32 = 1.04
+const RING_FAT: f32 = 0.56
+/// How much higher it lies behind him than in front.
+const RING_RISE: f32 = 0.03
+/// The mark on the chest, where two of the bolts end.
+const MARK: [f32; 2] = [0.20, 0.58]
+
+/// Where the four stones float: beside the head and beside the thighs, first the one on the side of positive x.
+pub const STONES: [math.Vec3; 4] = [
+    math.Vec3 { x: 1.30, y: 2.16, z: 0.42 }, math.Vec3 { x: -1.30, y: 2.16, z: 0.42 },
+    math.Vec3 { x: 1.62, y: -0.52, z: 0.46 }, math.Vec3 { x: -1.62, y: -0.52, z: 0.46 },
+]
+/// Half the height, half the width and half the depth of a stone.
+const STONE: [f32; 3] = [0.40, 0.150, 0.085]
+
+/// Which part of the wing's long feathers ends in lightning, counted from the outermost. The last one only half does.
+const BOLT_FEATHERS: f32 = 0.42
+
+/// A place in the ring of cloud: `turn` radians round from straight ahead, then `round` radians round the ring's own middle
+/// from its outside upward, `out` of its thickness away from there.
+priv fn in_ring(turn: f32, round: f32, out: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(turn)
+    let far = RING_FAR + RING_FAT * out * std.f32.cos(round)
+    RING.add(v3(sn * far, RING_FAT * out * std.f32.sin(round) - RING_RISE * cs, cs * far))
+}
+
+/// The sheets of the cloud, from the back to the front. All corners stand in the middle, `spot` tells them apart.
+priv fn Mesh.cloud(mut c: Mesh) {
+    let n = c.pick(12, 9, 6)
+    for i in 0..n {
+        let ids: [u32; 4] = [0, 0, 0, 0]
+        for k in 0..4 {
+            let side: f32 = if k % 2 == 1 { 1.0 } else { -1.0 }
+            let up: f32 = if k > 1 { 1.0 } else { -1.0 }
+            ids[k] = c.vertex(Vertex { pos: RING, normal: v3(0.0, 0.0, 1.0), spot: v3(side, up, ((i.to_f32() + 0.5) / n.to_f32()) * 2.0 - 1.0), kind: CLOUD, part: BODY, seed: 1.0 / n.to_f32() })
+        }
+        for q in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[q]) }
+    }
+}
+
+/// How a thread of lightning is drawn: how far it strays from its line, a number of its own, which stone hangs on it,
+/// or 0; 1 when it runs in the cloud, 0.5 when it ends there.
+@derive(Copy)
+priv struct Thread { wild: f32, seed: f32, stone: f32, lies: f32 }
+
+/// A thread of lightning through `line`. Both sides of it lie in one place until the shader spreads them.
+priv fn Mesh.thread(mut c: Mesh, line: [math.Vec3], t: Thread) {
+    let last = line.len() - 1
+    let first = c.verts.len().to_u32()
+    for i in 0..=last {
+        let way = line[std.num.min(i + 1, last)].sub(line[if i == 0 { 0 } else { i - 1 }])
+        for side in [-1.0f32, 1.0] {
+            let _ = c.vertex(Vertex {
+                pos: line[i], normal: way, spot: v3(side, i.to_f32() / last.to_f32(), t.lies), kind: THREAD, part: BODY
+                seed: t.seed, leaf: [t.wild, t.stone]
+            })
+        }
+    }
+    for i in 0..last.to_u32() { for k in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + i * 2 + k) } }
+}
+
+/// Bolts that run round the neck in the cloud: `front` those which nothing of it hides.
+priv fn Mesh.bolts(mut c: Mesh, front: bool) {
+    for i in 0..24 {
+        if (i % 3 == 0) != front { continue }
+        let id = 1400 + i
+        let m: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        // Most of them are in front, where he is looked at.
+        let from = mix(0.45, 2.7, std.f32.pow(luck(id, 1), 1.8))
+        let to = from + mix(0.55, 1.10, luck(id, 2)) * (if luck(id, 3) < 0.3 { -1.0 } else { 1.0 })
+        let round = mix(-0.9, 1.5, luck(id, 4))
+        let line: Vec<math.Vec3> = Vec.new()
+        for k in 0..28 {
+            let t = k.to_f32() / 27.0
+            line.push(in_ring(m * mix(from, to, t), round + mix(-0.9, 0.9, luck(id, 5)) * t, if front { 0.95 } else { mix(0.35, 0.80, luck(id, 6)) }))
+        }
+        c.thread(line, Thread { wild: 0.13, seed: luck(id, 7), stone: 0.0, lies: 1.0 })
+    }
+}
+
+/// Two bolts that leap from the cloud to the mark on the chest.
+priv fn Mesh.leaps(mut c: Mesh, skin: Skin) {
+    for m in [1.0f32, -1.0] {
+        let line: Vec<math.Vec3> = Vec.new()
+        for k in 0..14 {
+            let t = k.to_f32() / 13.0
+            let (p, n) = skin.land(v3(m * mix(MARK[0], 0.66, t), MARK[1] + 0.14 * t * t, 0.80))
+            line.push(p.add(n.scale(0.13)))
+        }
+        c.thread(line, Thread { wild: 0.10, seed: 0.30 + 0.2 * m, stone: 0.0, lies: 1.0 })
+    }
+}
+
+/// The outline of a stone from its top round to the right, as parts of its half height and half width, how thick it is
+/// there, and how far its flat face reaches toward that corner.
+const CUT: [[f32; 4]; 10] = [
+    [0.02, 1.00, 0.10, 0.70], [0.62, 0.62, 0.55, 0.60], [0.95, 0.30, 0.70, 0.62], [1.00, -0.18, 0.75, 0.58], [0.70, -0.66, 0.60, 0.66],
+    [0.06, -1.00, 0.10, 0.72], [-0.58, -0.70, 0.55, 0.62], [-0.96, -0.24, 0.72, 0.58], [-0.98, 0.26, 0.70, 0.64], [-0.55, 0.70, 0.55, 0.60],
+]
+
+/// Corner `k` of stone `i`: `ring` 0 is its outline, 1 the middle of the slanted rim and 2 the edge of the flat face.
+priv fn cut_at(i: u64, k: u64, ring: u64, f: f32) -> math.Vec3 {
+    let q = CUT[k % CUT.len()]
+    let id = 1500 + i * 40 + k % CUT.len()
+    let a = 1.0 + 0.16 * (luck(id, ring + 1) - 0.5)
+    let far: f32 = if ring == 0 { 1.0 } else if ring == 1 { mix(q[3], 1.0, 0.52) } else { q[3] }
+    let deep: f32 = if ring == 0 { 0.12 * q[2] * (luck(id, 7) - 0.5) } else if ring == 1 { f * (0.45 + 0.35 * q[2]) * a } else { f }
+    v3(q[0] * STONE[1] * far * a, q[1] * STONE[0] * far * (if ring == 0 { 1.0 } else { a }), deep * STONE[2])
+}
+
+/// Stone `i`: a flat face in front and behind, each with a rim of slanted facets, and every facet its own flat light.
+/// `spot` is the place on the stone, so that the shader can turn it round its middle.
+priv fn Mesh.stone(mut c: Mesh, i: u64) {
+    let mid = STONES[i]
+    let n = CUT.len()
+    for f in [1.0f32, -1.0] {
+        for k in 0..n {
+            let rim: [math.Vec3; 6] = [cut_at(i, k, 0, f), cut_at(i, k + 1, 0, f), cut_at(i, k, 1, f), cut_at(i, k + 1, 1, f), cut_at(i, k, 2, f), cut_at(i, k + 1, 2, f)]
+            for t in [[0u64, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]] { c.facet(mid, [rim[t[0]], rim[t[1]], rim[t[2]]], i, 0.0) }
+            c.facet(mid, [rim[4], rim[5], v3(0.0, 0.0, f * STONE[2])], i, 1.0)
+        }
+    }
+}
+
+/// One flat facet of stone `i`. `face` is 1 on the side that carries the rune.
+priv fn Mesh.facet(mut c: Mesh, mid: math.Vec3, p: [math.Vec3; 3], i: u64, face: f32) {
+    let n = unit3(p[1].sub(p[0]).cross(p[2].sub(p[0])))
+    let n = if face > 0.0 { v3(0.0, 0.0, if p[2].z > 0.0 { 1.0 } else { -1.0 }) } else if n.dot(p[0].add(p[1]).add(p[2])) < 0.0 { n.neg() } else { n }
+    let ids: [u32; 3] = [0, 0, 0]
+    for k in 0..3 { ids[k] = c.vertex(Vertex { pos: mid.add(p[k]), normal: n, spot: p[k], kind: STONE_FACET, part: BODY, seed: i.to_f32() / 3.0, leaf: [face, luck(c.verts.len() / 3, 8)] }) }
+    c.tri(ids[0], ids[1], ids[2])
+}
+
+/// Everything of the storm that does not hang on a wing.
+pub fn Mesh.storm(mut c: Mesh, skin: Skin) {
+    if c.form == 0 { c.bolts(false) }
+    c.cloud()
+    if c.form == 0 {
+        c.bolts(true)
+        c.leaps(skin)
+    }
+    for i in 0..4 {
+        c.stone(i)
+        if c.form == 2 { continue }
+        // A thread reaches from the stone into the cloud.
+        for k in 0..2 {
+            let id = 1450 + i * 2 + k
+            let to = STONES[i]
+            let turn: f32 = if to.y > RING.y { 1.35 } else { 1.10 }
+            let end = in_ring(if to.x > 0.0 { turn } else { -turn }, if to.y > RING.y { 1.2 } else { -0.9 }, 0.7)
+            // The second one runs out into the air on the other side.
+            let end = if k == 0 { end } else { to.add(to.sub(end).scale(0.55)) }
+            let line: Vec<math.Vec3> = Vec.new()
+            for q in 0..28 { line.push(to.lerp(end, q.to_f32() / 27.0)) }
+            c.thread(line, Thread { wild: if k == 0 { 0.16 } else { 0.12 }, seed: luck(id, 3), stone: (i + 1).to_f32() / 4.0, lies: if k == 0 { 0.5 } else { 0.0 } })
+        }
+    }
+}
+
+/// How much feather `i` of `n`, counted from the outermost, is lightning, from 0 to 1.
+pub fn charged(i: u64, n: u64) -> f32 { 1.0 - step01(BOLT_FEATHERS - 0.10, BOLT_FEATHERS + 0.14, (i.to_f32() + 0.5) / n.to_f32()) }
+
+/// Makes the feather whose vertices start at `first` end in lightning, and adds the shards that break off it.
+pub fn Mesh.kindle(mut c: Mesh, first: u64, charge: f32, root: math.Vec3, tip: math.Vec3) {
+    if charge < 0.02 { return }
+    let last = c.verts.len()
+    let way = unit3(tip.sub(root))
+    let rim: Vec<u64> = Vec.new()
+    for i in first..last {
+        c.verts[i].leaf = [charge, 0.0]
+        if c.verts[i].kind == HALO && c.verts[i].spot.y == 1.0 {
+            // Its shine begins further in, so that it fills the gaps of the torn edge.
+            let off = c.verts[i].pos.sub(root)
+            let side = off.sub(way.scale(off.dot(way)))
+            c.verts[i].pos = c.verts[i].pos.sub(side.scale(std.f32.min(0.6, 0.09 / std.f32.sqrt(side.length_sq() + 1.0e-6)) * charge))
+        }
+        let p = c.verts[i]
+        if p.kind == FLIGHT && p.spot.y == 1.0 && p.spot.x > 0.66 && p.normal.z > 0.0 { rim.push(i) }
+    }
+    if rim.len() == 0 { return }
+    for k in 0..c.pick(9, 5, 0) {
+        let id = 1600 + k + (c.verts[first].seed * 640.0).to_u64()
+        let p = c.verts[rim[(luck(id, 1) * rim.len().to_f32()).to_u64() % rim.len()]]
+        // Away from the quill, within the sheet of the feather.
+        let off = p.pos.sub(root)
+        let side = unit3(off.sub(way.scale(off.dot(way))).add(v3(0.0, 1.0e-4, 0.0)))
+        let long = mix(0.07, 0.20, luck(id, 2)) * charge
+        let ends: [math.Vec3; 3] = [p.pos.sub(way.scale(long * 0.4)), p.pos.add(way.scale(long)), p.pos.add(side.scale(long * mix(0.22, 0.42, luck(id, 3)))).add(way.scale(long * 0.1))]
+        let ids: [u32; 3] = [0, 0, 0]
+        for q in 0..3 {
+            ids[q] = c.vertex(Vertex {
+                pos: ends[q], normal: way.add(side.scale(mix(0.2, 0.9, luck(id, 4)))), spot: v3(p.spot.x, luck(id, 5), luck(id, 6)), kind: SHARD, part: WINGS
+                seed: p.seed, leaf: [if q == 0 { 1.0 } else { 0.0 }, if q == 1 { 1.0 } else { 0.0 }]
+            })
+        }
+        c.tri(ids[0], ids[1], ids[2])
+    }
+}

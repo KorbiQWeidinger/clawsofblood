@@ -1,0 +1,164 @@
+/// Checks the built bird and its packed form, which the shaders trust blindly.
+namespace thunderhoo
+
+test "every vertex is finite, of a known material and part, and has a direction to be lit by" {
+    let c = grow(0, 0)
+    for p in c.verts {
+        assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 3.0
+        assert p.kind <= SHARD && p.part <= FEET
+        assert (p.normal.length_sq() - 1.0).abs() < 0.01
+        assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+    }
+}
+
+test "every index points at a vertex, three to a triangle" {
+    let c = grow(0, 0)
+    assert c.index.len() > 0 && c.index.len() % 3 == 0
+    for i in c.index { assert !shines(c.verts[i.to_u64()].kind) }
+    assert c.halo.len() > 0 && c.halo.len() % 3 == 0
+    for i in c.halo { assert shines(c.verts[i.to_u64()].kind) }
+}
+
+test "the skin lies on the masses, looks outward and is the same on both sides" {
+    let skin = Skin.new(0)
+    let c = Mesh.new()
+    let _ = c.skin(skin)
+    assert c.index.len() / 3 > 20000 && c.index.len() / 3 < 60000
+    let right: u64 = 0
+    let left: u64 = 0
+    for p in c.verts {
+        assert skin.off(p.pos).abs() < 0.03
+        assert skin.off(p.pos.add(p.normal.scale(0.02))) > skin.off(p.pos.sub(p.normal.scale(0.02)))
+        if p.pos.x > 0.0 { right += 1 }
+        if p.pos.x < 0.0 { left += 1 }
+    }
+    assert right == left
+}
+
+test "both sides wear about equally many feathers, and none grows through a foot" {
+    for seed in [0u64, 4821, 9999] {
+        let c = grow(seed, 0)
+        let skin = Skin.new(seed)
+        let count: [u64; 2] = [0, 0]
+        for p in c.verts {
+            assert p.pos.x.abs() < 6.0 && p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+            if p.kind != HEAD_TUFT && p.kind != BODY_TUFT { continue }
+            count[if p.pos.x < 0.0 { 1 } else { 0 }] += 1
+            assert p.part == TAIL || p.leaf[1] != 0.5 || skin.foot(p.pos) > 0.0
+        }
+        assert count[0] * 20 > count[1] * 19 && count[1] * 20 > count[0] * 19
+    }
+}
+
+test "he stands on a level, with a head of about a third of his height" {
+    let low: [f32; 2] = [9.0, 9.0]
+    let top: f32 = -9.0
+    let chin: f32 = 9.0
+    for p in grow(0, 0).verts {
+        if p.part == FEET { low[if p.pos.x < 0.0 { 1 } else { 0 }] = std.f32.min(low[if p.pos.x < 0.0 { 1 } else { 0 }], p.pos.y) }
+        assert p.pos.y > -1.32
+        if p.kind == EAR { top = std.f32.max(top, p.pos.y) }
+        if p.kind == HEAD_COAT { chin = std.f32.min(chin, p.pos.y) }
+    }
+    assert (low[0] - low[1]).abs() < 0.001 && (low[0] + 1.29).abs() < 0.03
+    let share = (top - chin) / (top - low[0])
+    assert share > 0.30 && share < 0.42
+}
+
+test "a seed grows the same bird every time, and another seed one that differs a little" {
+    let a = grow(4821, 0)
+    let b = grow(4821, 0)
+    let c = grow(0, 0)
+    assert a.verts.len() == b.verts.len() && a.index.len() == b.index.len()
+    let same = true
+    for i in 0..a.verts.len() { if a.verts[i].pos != b.verts[i].pos { same = false } }
+    assert same
+    assert a.verts.len() * 50 > c.verts.len() * 49 && a.verts.len() * 49 < c.verts.len() * 50
+    let own: [f32; 28] = [0.0; 28]
+    let plain: [f32; 28] = [0.0; 28]
+    assert traits(4821, -1.0, mut own) == 1 && traits(0, -1.0, mut plain) == 1
+    assert plain[0] == 1.0 && plain[1] == 0.0 && plain[6] == 1.0
+    assert own != plain && own[0] > 0.93 && own[0] < 1.07
+}
+
+test "looks are as rare as the table says" {
+    let seen: [u64; 6] = [0; 6]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..6 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert kind_of(0) == COMMON_LOOK && (met(0) - 0.879).abs() < 0.001 && met(1594) == 0.001 && met(7) == 0.05
+}
+
+test "these birds keep their features for ever" {
+    assert feature(1, "size") == 2052044463 && feature(1, "tone") == 675194097
+    assert feature(4821, "size") == 1728496207 && feature(4821, "tone") == 1310131744
+    assert feature(9999, "size") == 644469580 && feature(9999, "tone") == 504761021
+    // The first bird of every look.
+    for pair in [[7u64, VIOLET], [24, LONG_EARS], [70, BLACK_RED], [5, TWIN_BOLTS], [1594, WHITE_GOLD], [4821, COMMON_LOOK]] { assert kind_of(pair[0]) == pair[1] }
+}
+
+test "a rounded line passes through its points and keeps its corners" {
+    let line = smooth([[0.0f32, 0.0], [10.0, 0.0], [10.0, 10.0], [20.0, 10.0]], 4)
+    assert line.len() == 13
+    assert line[4] == [10.0, 0.0] && line[8] == [10.0, 10.0]
+    for p in line { assert p[0] >= -0.01 && p[0] <= 20.01 && p[1] >= -0.01 && p[1] <= 10.01 }
+}
+
+test "a buffer that is too small is refused, with the counts still reported" {
+    let words: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
+    assert build(0, mut words, mut counts) == 0
+    assert counts[0] > 0 && counts[1] > 0
+}
+
+/// How many triangles of the kinds from `low` to `high` a bird has.
+fn many(c: Mesh, low: u8, high: u8) -> u64 {
+    let n: u64 = 0
+    for i in c.index { if c.verts[i.to_u64()].kind >= low && c.verts[i.to_u64()].kind <= high { n += 1 } }
+    for i in c.halo { if c.verts[i.to_u64()].kind >= low && c.verts[i.to_u64()].kind <= high { n += 1 } }
+    n / 3
+}
+
+test "the storm costs no more than it may, and less in the simpler forms" {
+    let full = many(grow(0, 0), CLOUD, SHARD)
+    assert full < 3000 && many(grow(0, 1), CLOUD, SHARD) < full && many(grow(0, 2), CLOUD, SHARD) < 1000
+    // Every sheet of the cloud is paid for by every pixel it covers.
+    assert many(grow(0, 0), CLOUD, CLOUD) == 24 && many(grow(0, 2), CLOUD, CLOUD) == 12
+}
+
+test "the bolts in the cloud run round the neck and cover no eye" {
+    for p in grow(4821, 0).verts {
+        if p.kind != THREAD || p.leaf[1] > 0.0 { continue }
+        assert p.pos.y > 0.35 && p.pos.y < 1.55
+        assert v3(p.pos.x.abs(), p.pos.y, p.pos.z).sub(head(eye_center(1.0))).length_sq() > (EYE_R * HEAD_SIZE + 0.05) * (EYE_R * HEAD_SIZE + 0.05)
+    }
+}
+
+test "the stones keep clear of him wherever they drift" {
+    let skin = Skin.new(0)
+    let seen: u64 = 0
+    for p in grow(0, 0).verts {
+        if p.kind != STONE_FACET { continue }
+        seen += 1
+        // As far as `drift` in look/storm.blood carries them, and a little for their turning.
+        for x in [-0.12f32, 0.12] { for y in [-0.07f32, 0.07] { for z in [-0.20f32, 0.20] {
+            assert skin.off(p.pos.add(v3(x, y, z))) > 0.02
+        } } }
+    }
+    assert seen > 4 * 200
+}
+
+test "the outermost feathers end in lightning, the others stay gold" {
+    assert charged(0, 13) == 1.0 && charged(3, 13) == 1.0 && charged(5, 13) > 0.2 && charged(7, 13) == 0.0
+    for p in grow(0, 0).verts {
+        if p.kind == SHARD { assert p.part == WINGS && p.pull[1] > 0.5 }
+        if p.kind == TAIL_BLADE || p.kind == EAR { assert p.leaf[0] == 0.0 }
+    }
+}
+
+test "all shaders exist and nothing past them" {
+    for i in 0..5 { assert shader(i.to_u32()).len() > 100 && shader(i.to_u32()).len() < 60000 }
+    assert shader(5).len() == 0
+}
