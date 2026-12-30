@@ -31,7 +31,7 @@ interface Window {
   const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
   const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => start(...HOME) });
 
-  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44;
+  const HOME = [0, 17, 34, 0] as const, VIEW = 124, REACH = 44;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
@@ -52,7 +52,7 @@ interface Window {
       new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wood(id, woodAt, all.length * 7);
     }
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
-    see(canvas.height);
+    see(canvas.height); controls.afoot = v[112] > 1.5;
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
@@ -72,7 +72,7 @@ interface Window {
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
 
-    const TEXT = 65536, textO = room<Uint8Array>(owl, TEXT);
+    const TEXT = 65536, textX = room<Uint8Array>(x, TEXT), textO = room<Uint8Array>(owl, TEXT);
     const program = (vs: string, fs: string) => {
       const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
       for (const [t, code] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
@@ -84,8 +84,8 @@ interface Window {
     };
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
-    const coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
-    const bird = program(coat(0), coat(1));
+    const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); }, coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
+    const shade = program(own(0), own(1)), bird = program(coat(0), coat(1));
 
     // The bird's mesh, as creatures/hoozap/host.ts reads it.
     const buffer = (kind: number, data: ArrayBufferView<ArrayBuffer>) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
@@ -94,7 +94,7 @@ interface Window {
     if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
     owl.hoozap_traits(seed, -1, kinAt, 28); const kin = new Float32Array(owl.memory.buffer, kinAt, 28).slice();
-    const body = gl.createVertexArray(); gl.bindVertexArray(body);
+    const body = gl.createVertexArray(), none = gl.createVertexArray(); gl.bindVertexArray(body);
     buffer(gl.ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt, nv * WORDS));
     buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt + nv * WORDS * 4, ni + nh));
     const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
@@ -108,14 +108,16 @@ interface Window {
     solid = clock => {
       const t = clock % 1000;
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .86);
-      gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
+      gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('feet'), v.subarray(104, 112)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
       gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35);
       gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t)); gl.uniform3fv(bird.u('turn'), v.subarray(76, 79)); gl.uniform2f(bird.u('gaze'), 0, 0);
       gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); return (ni + nh) / 3;
     };
-    // Light is added after the sky: the shine of his feathers.
+    // After the sky: first the shade he throws on the ground, then the shine of his feathers, which is added as light.
     light = () => {
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.enable(gl.BLEND);
+      if (v[122] > .01) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u('lens'), false, v.subarray(0, 16)); gl.uniform4fv(shade.u('spot'), v.subarray(116, 120)); gl.uniform4fv(shade.u('lie'), v.subarray(120, 124)); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(bird.p); gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4); gl.bindVertexArray(null); gl.disable(gl.BLEND);
     };
   };
@@ -125,7 +127,7 @@ interface Window {
     cam, open, seen,
     view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: () => light(),
-    lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
+    lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[112] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
   };
   let held = 0;
@@ -135,7 +137,7 @@ interface Window {
     fly(seconds, w = {}) {
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
-      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
+      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102], on: v[112] };
     },
     async picture(w, h, a) {
       canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);

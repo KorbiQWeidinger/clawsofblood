@@ -9,6 +9,9 @@ priv struct Flight {
     wish: hoozap_moves.Wish = hoozap_moves.Wish {}
     wood: Wood = Wood {}
     sky: Sky = Sky {}
+    floor: Floor = Floor {}
+    /// The ground below him: its height and how it slopes.
+    below: [f32; 3] = [-1000.0, 0.0, 0.0]
     /// The forest's clock.
     time: f64 = 0.0
     aspect: f32 = 1.5
@@ -50,13 +53,19 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         while left > 1.0e-6 {
             let d = std.f32.min(left, 1.0 / 60.0)
             f.look -= d
+            let foot = f.bird.on != .Air
             if f.look <= 0.0 {
-                f.steer = f.wood.steer(f.bird, turn, f.steer)
+                f.steer = if foot { 0.0 } else { f.wood.steer(f.bird, turn, f.steer) }
                 f.look = 0.05
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
-            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), climb, flap, dive }
-            f.bird.step(f.wish, f.sky.around(f.bird, f.time), d)
+            // On the ground the same stick says where he runs in the picture.
+            let go = std.f32.min(1.0, std.f32.sqrt(turn * turn + climb * climb))
+            let aim = f.camera.ahead() + std.f32.atan2(turn, climb)
+            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), climb, flap, dive, go, aim }
+            let near = f.floor.meet(f.sky.around(f.bird, f.time), f.wood, f.bird)
+            f.below = [near.ground, near.tilt[0], near.tilt[1]]
+            f.bird.step(f.wish, near, d)
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
             f.camera.follow(f.bird, [look_x, look_y], aspect, d)
@@ -82,12 +91,16 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
 @export("play_wood")
 pub fn wood(id: u64, props: [f64]) -> u32 {
     let w = Wood {}
+    let all: Vec<voltwood.Prop> = []
     for i in 0..props.len() / 7 {
         let o = i * 7
-        w.plant(voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: props[o + 3].to_u32(), turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 })
+        let p = voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: props[o + 3].to_u32(), turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 }
+        w.plant(p)
+        all.push(p)
     }
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.wood = w.clone()
+        f.floor.plant(all.clone())
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -114,7 +127,7 @@ pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
 
 /// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
 /// joints, then what `Seen` in host.ts names.
-pub const VIEW: u64 = 104
+pub const VIEW: u64 = 124
 
 priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
     for k in 0..4 {
@@ -137,7 +150,7 @@ priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) 
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     if out.len() < VIEW || at.len() < 5 { return 0 }
-    let .Some((c, b, p, aspect, touched, swerve)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve) } else { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve, ground)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, [f32; 3])>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.below) } else { return 0 }
     at[0] = c.x
     at[1] = c.y
     at[2] = c.z
@@ -151,7 +164,13 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     row(mut out, 36, p.inside(c.right), c.wide)
     row(mut out, 40, p.inside(c.up), high)
     row(mut out, 44, p.inside(c.back), 0.0)
-    for i in 0..hoozap_moves.JOINTS { out[48 + i] = p.joints[i] }
+    for i in 0..hoozap_moves.FEET { out[48 + i] = p.joints[i] }
+    for i in 0..8 { out[104 + i] = p.joints[hoozap_moves.FEET + i] }
+    row(mut out, 112, math.Vec3.new(if b.on == .Ground { 2.0 } else if b.on == .Landing { 1.0 } else { 0.0 }, b.pace, b.low), b.launch)
+    let above = std.f32.max(b.y.to_f32() - ground[0] - hoozap_moves.STAND, 0.0)
+    let open = hoozap_moves.smooth(0.05, 0.8, above)
+    row(mut out, 116, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
+    row(mut out, 120, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), 0.0)
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
@@ -175,13 +194,23 @@ pub fn where_(id: u64, mut at: [f64]) -> u32 {
     1
 }
 
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("play_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
 /// Keeps every export reachable from the module's entry.
 @export("play_root")
 pub fn root(flag: u32) -> u32 {
     if flag != 0x0b1d { return 0 }
     let nums: [f32; 1] = [0.0]
     let wide: [f64; 1] = [0.0]
+    let text: [u8; 1] = [0]
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + shader_text(0, mut text)
 }

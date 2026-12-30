@@ -1,0 +1,122 @@
+/// What landing, running and leaping have to feel like, as rules.
+namespace hoozap_moves
+
+const FIELD: Around = Around { air: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, ground: 0.0, ahead: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], land: true }
+
+/// Hoozap standing in a field.
+priv fn stood() -> Bird {
+    let b = Bird { y: 2.0 }
+    for _ in 0..240 { b.step(Wish {}, FIELD, 1.0 / 60.0) }
+    b
+}
+priv fn walked(from: Bird, wish: Wish, near: Around, seconds: f32) -> Bird {
+    let b = from
+    for _ in 0..(seconds * 60.0).to_u64() { b.step(wish, near, 1.0 / 60.0) }
+    b
+}
+
+test "gliding low over good ground he lands softly, and then he stands still" {
+    let b = Bird { y: 9.0 }
+    let fell: f32 = 9.0
+    let last = b.y
+    for _ in 0..1500 {
+        b.step(Wish {}, FIELD, 1.0 / 60.0)
+        assert b.y > 0.3
+        // No jump on the way down.
+        assert (b.y - last).abs() < 0.12
+        last = b.y
+        if b.on == .Ground { fell = std.f32.min(fell, b.fell) }
+    }
+    assert b.on == .Ground && b.speed < 0.01 && fell < 1.8
+    assert (b.y - STAND.to_f64()).abs() < 0.01
+}
+
+test "he does not land while he beats his wings, wants to climb, is too fast, or where he may not" {
+    for wish in [Wish { flap: 1.0 }, Wish { climb: 0.5, flap: 0.5 }] {
+        let b = Bird { y: 3.0 }
+        for _ in 0..300 {
+            b.step(wish, FIELD, 1.0 / 60.0)
+            assert b.on == .Air
+        }
+    }
+    let b = Bird { y: 3.0, speed: 24.0 }
+    b.step(Wish {}, FIELD, 1.0 / 60.0)
+    assert b.on == .Air
+    assert walked(Bird { y: 3.0 }, Wish {}, Around { land: false, ..FIELD }, 10.0).on == .Air
+}
+
+test "a small push walks, a full one runs, and he goes where he is asked to" {
+    let slow = walked(stood(), Wish { go: 0.4, aim: 1.2 }, FIELD, 2.0)
+    assert slow.speed > 0.8 && slow.speed <= WALK + 0.01
+    let fast = walked(stood(), Wish { go: 1.0, aim: 1.2 }, FIELD, 2.0)
+    assert fast.speed > RUN - 0.2 && (fast.yaw - 1.2).abs() < 0.05
+    // Turned round he slows down first, and is soon on his way back.
+    let back = walked(fast, Wish { go: 1.0, aim: -1.94 }, FIELD, 1.4)
+    assert (back.yaw + 1.94).abs() < 0.1 && back.speed > RUN - 1.0
+    let still = walked(fast, Wish {}, FIELD, 0.6)
+    assert still.speed == 0.0
+}
+
+test "a foot on the ground stays where it is" {
+    for go in [0.3f32, 0.7, 1.0] {
+        let b = walked(stood(), Wish { go }, FIELD, 2.0)
+        for _ in 0..240 {
+            let c = b
+            c.step(Wish { go }, FIELD, 1.0 / 60.0)
+            for k in 0..2u64 {
+                let (a, high, s) = b.foot(k)
+                let (e, _, t) = c.foot(k)
+                if s > 0.0 || t > 0.0 { continue }
+                assert high == 0.0
+                // He runs along -z.
+                assert ((c.z.to_f32() - e) - (b.z.to_f32() - a)).abs() < 0.004
+            }
+            b = c
+        }
+    }
+}
+
+test "he leaps off the ground from standing and from a run, and flies on" {
+    for go in [0.0f32, 1.0] {
+        let b = walked(stood(), Wish { go }, FIELD, 1.5)
+        let last = b.y
+        for i in 0..240 {
+            b.step(Wish { flap: 1.0, climb: 0.4 }, FIELD, 1.0 / 60.0)
+            assert (b.y - last).abs() < 0.25
+            last = b.y
+            if i > 2 { assert b.on == .Air && !b.stalled }
+        }
+        assert b.y > 5.0 && b.speed > 6.5
+    }
+}
+
+test "worn out he can still hop, and lands again" {
+    let b = stood()
+    b.stamina = 0.0
+    b.worn = true
+    b.step(Wish { flap: 1.0 }, FIELD, 1.0 / 60.0)
+    assert b.on == .Air && !b.beating
+    let top = b.y
+    for _ in 0..600 {
+        b.step(Wish {}, FIELD, 1.0 / 60.0)
+        top = std.f64.max(top, b.y)
+    }
+    assert b.on == .Ground && top > 0.9
+}
+
+test "over an edge he opens his wings" {
+    let b = walked(stood(), Wish { go: 1.0 }, FIELD, 1.0)
+    let deep = Around { ground: -80.0, ahead: [-80.0; 6], land: false, ..FIELD }
+    let c = walked(b, Wish { go: 1.0 }, deep, 0.1)
+    assert c.on == .Air
+    let d = walked(c, Wish {}, deep, 2.0)
+    assert d.y > -12.0 && d.speed > 6.0
+}
+
+test "he rests faster on the ground than in the air, and an attack takes its price only when he can pay" {
+    let b = stood()
+    b.stamina = 0.3
+    assert walked(b, Wish {}, FIELD, 3.0).stamina > 0.3 + 3.0 * REST
+    assert !b.spend(0.4) && b.stamina == 0.3
+    assert b.spend(0.2) && b.stamina < 0.11
+}

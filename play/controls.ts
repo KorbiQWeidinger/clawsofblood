@@ -8,6 +8,9 @@ const MOVES: Move[] = [
   { name: 'Beat the wings', pad: 'A or right trigger', touch: 'Hold the right thumb, tap for a single beat', keys: 'Space or left mouse button' },
   { name: 'Dive', pad: 'B or left trigger', touch: 'Pull the right thumb down and hold it', keys: 'Shift or right mouse button' },
   { name: 'Glide', pad: 'Let go', touch: 'Let go', keys: 'Let go' },
+  { name: 'Land', pad: 'Glide close to the ground', touch: 'Glide close to the ground', keys: 'Glide close to the ground' },
+  { name: 'Run', pad: 'Left stick, a little to walk', touch: 'Left thumb, a little to walk', keys: 'Arrow keys or WASD, with Shift to walk' },
+  { name: 'Leap into the air', pad: 'A or right trigger', touch: 'Tap or hold the right thumb', keys: 'Space or left mouse button' },
   { name: 'Look around', pad: 'Right stick', touch: 'Right thumb to the side', keys: 'Q and E' },
   { name: 'Menu', pad: 'Options', touch: 'The three lines at the top right', keys: 'Esc' },
 ];
@@ -18,7 +21,7 @@ type Asked = { turn: number; climb: number; flap: number; dive: number; lookX: n
 
 const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-  const me = { device: (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys') as Device, inverted: false, held: false };
+  const me = { device: (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys') as Device, inverted: false, held: false, afoot: false };
   try { me.inverted = localStorage.getItem('fly-inverted') === '1'; } catch {}
   const used = (d: Device) => { if (me.device !== d) { me.device = d; changed(d); } };
 
@@ -78,7 +81,7 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
     invert(v: boolean) { me.inverted = v; try { localStorage.setItem('fly-inverted', v ? '1' : '0'); } catch {} },
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: (on('KeyE') - on('KeyQ')) * 2, lookY: 0 };
-      if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += mouse.x; w.climb += mouse.y; w.flap = Math.max(w.flap, +mouse.flap); w.dive = Math.max(w.dive, +mouse.dive); }
+      if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += me.afoot && !w.climb ? 0 : mouse.x; w.climb += me.afoot ? 0 : mouse.y; w.flap = Math.max(w.flap, +mouse.flap); w.dive = Math.max(w.dive, +mouse.dive); }
       w.turn += bent(stick.x); w.climb += bent(stick.y);
       if (tapped > 0) { tapped--; w.flap = 1; }
       for (const t of thumbs.values()) if (!t.left) {
@@ -94,7 +97,8 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
         if (a.some(Boolean) || flap || dive) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
-      if (me.inverted) w.climb = -w.climb;
+      // On the ground up is always away from the camera.
+      if (me.inverted && !me.afoot) w.climb = -w.climb;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

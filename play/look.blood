@@ -1,0 +1,34 @@
+/// The shade he throws on the ground, drawn into the forest's own picture.
+namespace play
+
+/// The shade he throws on the ground below him. It shows how high he is and where he will land.
+const SHADE_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// The place on the ground from the camera and the size; how the ground slopes and how dark it is.
+uniform vec4 spot, lie;
+out vec2 vK;
+void main(){
+  vK=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vec2 k=vK*spot.w; vec3 p=spot.xyz+vec3(k.x,dot(k,lie.xy),k.y);
+  // A little toward the camera, so that small bumps of the ground do not cut into it.
+  p*=1.-.07/max(length(p),.5); gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const SHADE_F: str = """
+#version 300 es
+precision highp float;
+uniform vec4 lie;
+in vec2 vK; out vec4 o;
+void main(){ float d=dot(vK,vK), a=max(0.,1.-d); o=vec4(vec3(1.-lie.z*a*sqrt(a)),1.); }
+"""
+
+/// The complete source of program half `id`.
+pub fn shader(id: u32) -> str {
+    match id {
+        0 => SHADE_V,
+        1 => SHADE_F,
+        _ => "",
+    }
+}

@@ -9,6 +9,7 @@ type Scene = View & {
   turn?: [yaw: number, up: number, side: number];
   /** The joints, as rig/rig.blood writes them. */
   rig?: Float32Array;
+  feet?: Float32Array;
   /** How his body is placed: where his left, his crown and his chest point, four numbers each, the fourth of the first one how far he is lifted. */
   body?: Float32Array;
   /** The turn of the head as an axis as long as its angle, in place of `turn`. */
@@ -139,7 +140,7 @@ interface Window {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body) : U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body) : U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); if (view.feet) gl.uniform4fv(bird.u('feet'), view.feet); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
       const set = (b: typeof ready[number], own: Grown, i: number) => {
