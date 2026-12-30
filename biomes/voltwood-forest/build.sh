@@ -9,4 +9,4 @@ mkdir -p "$out" ../voltwood/build
 js=../../build/js
 cp ../voltwood/build/voltwood.wasm "$js/biomes/voltwood-forest/host.js" "$js/engine/fly.js" "$out/"
 mark=$(cat "$out/voltwood.wasm" "$out/host.js" "$out/fly.js" | cksum | cut -d' ' -f1)
-sed -e "s|@@MARK@@|$mark|g" -e 's|Voltwood · Wildbeat|Voltwood forest from triangles · Wildbeat|' -e 's|voltwood.js|host.js|' -e 's|<script src="fly.js|<script src="../../sounds/sound.js"></script>\n-e 's|voltwood.js|host.js|'|' ../voltwood/host/page.html > "$out/index.html"
+sed -e "s|@@MARK@@|$mark|g" -e 's|Voltwood · Wildbeat|Voltwood forest from triangles · Wildbeat|' -e 's|voltwood.js|host.js|' -e 's|<script src="fly.js|<script src="../../sounds/sound.js"></script><script src="fly.js|' ../voltwood/host/page.html > "$out/index.html"

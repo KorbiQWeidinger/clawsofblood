@@ -310,14 +310,17 @@ test "a stone is closed at its top and sides, and faces outward" {
     boulder_carved(mut c, math.Vec3.ZERO, 1.0, 11)
     let first = c.clay.faces.len()
     pebble(mut c, v3(9.0, 0.0, 0.0), 1.0, 12)
+    assert first > 0 && c.clay.faces.len() > first
+    let wrong: u64 = 0
     let i: u64 = 0
     while i + 2 < c.clay.faces.len() {
         let mid = if i < first { math.Vec3.ZERO } else { v3(9.0, -0.2, 0.0) }
         let a = c.clay.dots[c.clay.faces[i].to_u64()].pos
         let n = c.clay.dots[c.clay.faces[i + 1].to_u64()].pos.sub(a).cross(c.clay.dots[c.clay.faces[i + 2].to_u64()].pos.sub(a))
-        assert n.length() < 1.0e-4 || n.dot(a.sub(mid)) > -0.02
+        if n.length() > 1.0e-4 && n.dot(a.sub(mid)) < -0.02 { wrong += 1 }
         i += 3
     }
+    assert wrong == 0
 }
 
 test "a loose leaf sails down from its tree and comes to rest on the ground" {
