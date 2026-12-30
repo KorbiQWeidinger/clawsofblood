@@ -22,6 +22,8 @@ declare namespace Reef {
     cut?: [number, number, number];
     /** Behind everything it is see-through. */
     clear?: boolean;
+    /** How much finer than usual the ground is. */
+    fine?: number;
     /** The best form to use, 0 to 2. */
     from?: number;
   }
@@ -30,10 +32,14 @@ declare namespace Reef {
     drawn: { triangles: number; calls: number };
     /** How many pieces are still being made, and how much of what was wanted is there, 0 to 1. */
     readonly growing: number; readonly grown: number;
+    /** The last picture had no hole in it, though some of it may still have been coarse. */
+    readonly whole: boolean;
     /** Things take their form at once instead of fading into it. */
     instant: boolean;
     alloc<A>(bytes: number): At<A>;
     form(shape: number, lod: number): Form;
+    /** What `look` in sky.blood says about the last picture. */
+    uni(): Float32Array;
     draw(w: number, h: number, scene?: Scene): void;
     /** Waits until everything in the picture is there. */
     settle(w: number, h: number, scene?: Scene): Promise<void>;
@@ -189,7 +195,7 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     for (let i = 0; i < 20; i += 4) { const a = planes[i], b = planes[i + 1], c = planes[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + planes[i + 3] < 0) return false; }
     return true;
   };
-  let clock = 0, then = 0, instant = clear;
+  let clock = 0, then = 0, instant = clear, whole = false, fine = 1;
   const chosen = new Set<Form>(), live = new Set<Form>(), ground: { f: Form; fade: number }[] = [];
   type Group = { f: Form; fade: boolean; at: number[]; d: number };
   const groups: Group[] = [];
@@ -198,8 +204,8 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     const f = order(`${l}/${tx}/${tz}`, [tx, tz, l], -l * 1e4 + d); f.rank = -l * 1e4 + d; f.d = d; f.x = tx * s; f.z = tz * s; return f;
   };
   const pick = (l: number, tx: number, tz: number) => {
-    const f = square(l, tx, tz), s = TILE * 2 ** l; if (f.state !== 2) return;
-    if (l > 0 && f.d < s * (f.split ? 1.15 : 1.05) * Q.detail) {
+    const f = square(l, tx, tz), s = TILE * 2 ** l; if (f.state !== 2) { whole = false; return; }
+    if (l > 0 && f.d < s * (f.split ? 1.15 : 1.05) * Q.detail * fine) {
       const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => square(l - 1, tx * 2 + i, tz * 2 + j));
       if (kids.every(k => k.state === 2)) { f.split = true; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([i, j]) => pick(l - 1, tx * 2 + i, tz * 2 + j)); return; }
     }
@@ -221,7 +227,7 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   };
   const plan = (scene: Reef.Scene) => {
     const step = instant ? 1 : Math.min(.1, Math.max(0, clock - then)) / .5; then = clock; frame++;
-    chosen.clear(); ground.length = groups.length = 0; const by = new Map<string, Group>();
+    chosen.clear(); ground.length = groups.length = 0; whole = true; fine = scene.fine ?? 1; const by = new Map<string, Group>();
     if (scene.only) scene.only.forEach(p => stand(p, 1, scene.from ?? 0, by));
     else {
       const s = TILE * 2 ** TOP, R = scene.cut ? 0 : 2, [mx, mz] = scene.cut ?? [cam.x, cam.z], rx = Math.floor(mx / s), rz = Math.floor(mz / s), near = scene.cut?.[2];
@@ -232,8 +238,8 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
         for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
           const X = (ci + i) * wide, Z = (cj + j) * wide, d = i * i + j * j; if (!inside(X, Z, wide, reach)) continue;
           if (d > 2 && !visible(X - cam.x - 26, -50 - cam.y, Z - cam.z - 26, X - cam.x + wide + 26, 60 - cam.y, Z - cam.z + wide + 26)) continue;
-          const k = `${wide}/${ci + i}/${cj + j}`, c = chunks.get(k); if (!c) { chunks.set(k, { list: null, seen: frame }); groves.push({ k, ask: [X, Z, wide, large], d: d * wide }); continue; }
-          c.seen = frame; if (c.list) for (const p of c.list) if (!near || Math.hypot(p.x - mx, p.z - mz) < near - 1) stand(p, step, scene.from ?? 0, by);
+          const k = `${wide}/${ci + i}/${cj + j}`, c = chunks.get(k); if (!c) { chunks.set(k, { list: null, seen: frame }); groves.push({ k, ask: [X, Z, wide, large], d: d * wide }); whole = false; continue; }
+          c.seen = frame; if (!c.list) whole = false; else for (const p of c.list) if (!near || Math.hypot(p.x - mx, p.z - mz) < near - 1) stand(p, step, scene.from ?? 0, by);
         }
       }
       for (const f of chosen) live.add(f);
@@ -282,7 +288,7 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.both); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.scene.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.color.f); bind(2, T.scene.t); bind(3, T.depth);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      use(sea); gl.uniform1f(sea.u('uEdge'), scene.cut ? 1e4 : 0); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, SEA); drawn.calls++; drawn.triangles += SEA / 3;
+      use(sea); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, SEA); drawn.calls++; drawn.triangles += SEA / 3;
       squares(pools, 'water', false);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); squares(falling, 'falls', false); gl.disable(gl.BLEND);
     }
@@ -292,9 +298,10 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   };
 
   const world: Reef.World = {
-    module: x, cam, Q, drawn, alloc,
+    module: x, cam, Q, drawn, alloc, uni,
     get clock() { return clock; }, set clock(v) { clock = v; }, get instant() { return instant; }, set instant(v) { instant = v; },
     get growing() { return errands.length + groves.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; },
+    get whole() { return whole; },
     form: (shape, lod) => order(`s/${shape}/${lod}`, [shape, lod], -1e6), draw,
     async settle(w, h, scene = {}) {
       const was = instant; instant = true;
