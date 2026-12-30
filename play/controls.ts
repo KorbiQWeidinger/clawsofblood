@@ -25,7 +25,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
-  const me = { held: false };
+  const me = { held: false, inverted: false }, TURNED = 'wildbeat.invert'; try { me.inverted = localStorage.getItem(TURNED) === '1'; } catch {}
 
   // A finger anywhere counts, also on the title or the menu.
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') used('touch'); }, true);
@@ -83,6 +83,8 @@ const Controls = (canvas: HTMLCanvasElement) => {
 
   return Object.assign(me, {
     pad, release, used, now: () => device,
+    /** Up and down the other way round, a switch in the menu. */
+    invert(on: boolean) { me.inverted = on; try { localStorage.setItem(TURNED, on ? '1' : ''); } catch {} },
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: (on('KeyE') - on('KeyQ')) * 2, lookY: 0 };
       if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += mouse.x; w.climb += mouse.y; w.flap = Math.max(w.flap, +mouse.flap); w.dive = Math.max(w.dive, +mouse.dive); }
@@ -101,6 +103,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
         if (a.some(Boolean) || flap || dive) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
+      if (me.inverted) w.climb = -w.climb;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },
