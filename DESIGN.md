@@ -234,7 +234,7 @@ Every player's device grows the same world from the same starting number, so no 
 - **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
 - Accounts are built after flying together works.
 - Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
-- For fights: whoever leaves in the middle of one is steered by the computer until it is over, and the result reaches him when he returns (Korbi's rule). If nobody else is near, the fight waits for him.
+- For fights that go on without their player: if nobody else is near, the fight waits for him.
 
 ### How progress survives
 
