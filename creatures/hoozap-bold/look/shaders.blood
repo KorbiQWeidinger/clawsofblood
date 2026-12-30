@@ -60,6 +60,10 @@ float veins(float u,float a,float id){
   return max(l,smoothstep(.055,.015,a)*smoothstep(.72,.45,u)*smoothstep(.02,.1,u));
 }
 void main(){
+  if(vKind==14){
+    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y);
+    o=vec4(vec3(.60,.38,.17)*k*g*g*g*.60,1.); return;
+  }
   vec3 V=normalize(EYE-vP), N=normalize(vN);
   vec3 W=N, R=U[5].xyz, L=normalize(vec3(U[7].x,0.,U[7].z)), Vw=V;
   // The lights ride with the camera, so every angle keeps its warm and its cyan side.
@@ -81,8 +85,8 @@ void main(){
     float white=smoothstep(-2.5,2.5,w);
     float crown=smoothstep(.0,.75,vSpot.y);
     dark=mix(vec3(.050,.066,.130),vec3(.33,.35,.47),white);
-    mid=mix(mix(vec3(.108,.138,.275),vec3(.140,.195,.375),crown),vec3(.64,.65,.74),white);
-    light=mix(mix(vec3(.180,.235,.430),vec3(.250,.350,.590),crown),vec3(.90,.90,.95),white);
+    mid=mix(mix(vec3(.100,.125,.235),vec3(.135,.180,.325),crown),vec3(.64,.65,.74),white);
+    light=mix(mix(vec3(.170,.215,.375),vec3(.255,.335,.525),crown),vec3(.90,.90,.95),white);
     // The hollow round each eye is the darkest blue.
     float hollow=smoothstep(105.,62.,gap)*(1.-white)*step(.02,vSpot.z); mid=mix(mid,vec3(.085,.115,.235),hollow*.75); light=mix(light,vec3(.17,.22,.40),hollow*.7);
     if(!tuft){ float g=1.+(grain-.5)*.42; dark*=g; mid*=g; light*=g; } open*=mix(1.,.55,smoothstep(74.,56.,gap)*step(.02,vSpot.z));
@@ -92,8 +96,8 @@ void main(){
     float w=vSpot.z>0.?wide-abs(q.x)+(tuft?0.:(vn(vSpot.xy*11.)-.5)*.07):-9.; w=min(w,(q.y+.66)*.8);
     float white=smoothstep(-.012,.012,w), fall=smoothstep(.6,-1.0,vSpot.y);
     dark=mix(mix(vec3(.055,.072,.140),vec3(.036,.046,.092),fall),vec3(.36,.38,.50),white);
-    mid=mix(mix(vec3(.110,.145,.275),vec3(.082,.108,.210),fall),vec3(.62,.64,.73),white);
-    light=mix(mix(vec3(.190,.250,.430),vec3(.150,.195,.345),fall),vec3(.86,.87,.93),white);
+    mid=mix(mix(vec3(.115,.145,.250),vec3(.060,.076,.138),fall),vec3(.62,.64,.73),white);
+    light=mix(mix(vec3(.205,.255,.405),vec3(.110,.140,.235),fall),vec3(.86,.87,.93),white);
     // The circle and line of the standing stones.
     vec2 m=vP.xy-vec2(0.,.14); float r=length(m), d=min(abs(r-.062),max(abs(m.x),max(abs(m.y)-.19,.062-r)));
     float e=fwidth(vP.y)+.002, mark=smoothstep(.010+e,.010-e*.3,d)*white;
@@ -102,8 +106,10 @@ void main(){
     float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
     float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
     dark=mix(vec3(.030,.075,.140),vec3(.030,.040,.085),smoothstep(.45,1.,a));
-    mid=mix(vec3(.085,.175,.325),vec3(.075,.098,.180),smoothstep(.35,1.,a)); mid=mix(mid,vec3(.055,.250,.360),teal*.6)*.88;
-    light=mix(mid*1.6,vec3(.16,.56,.70),teal*.6); rim=1.0;
+    mid=mix(vec3(.075,.135,.245),vec3(.052,.066,.118),smoothstep(.35,1.,a)); mid=mix(mid,vec3(.055,.250,.360),teal*.32);
+    // Teal glints sit in the heart of a small feather, not all over it.
+    float heart=tuft?exp(-pow((vLeaf.x-.55)/.22,2.))*exp(-pow((vLeaf.y-.5)/.17,2.))*(.35+.9*vSeed):0.;
+    mid+=vec3(.01,.15,.19)*heart*teal; light=mix(mid*1.6,vec3(.16,.60,.72),teal*heart*.7); rim=1.0;
   } else if(blade){
     float u=vSpot.x, a=vSpot.y, v=a*vSpot.z, tip=vKind==5?smoothstep(.38,.62,u):vKind==4?smoothstep(.62,.95,u):smoothstep(.56,.93,u+.05*a);
     vec3 root=vKind==5?vec3(.150,.190,.370):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
@@ -162,7 +168,7 @@ void main(){
     // Two or three painted strokes along it.
     shade*=1.+(kind==2?.05:.07)*sin(v*9.+vSeed*40.+u*1.5)*smoothstep(.15,.5,u);
     dark*=shade; mid*=shade; light*=shade; float px=(1.-a)/max(fwidth(v),1e-4);
-    add+=light*(kind==2?.34:kind==1?.12:.20)*smoothstep(2.2,.5,px)*smoothstep(.25,.7,u);
+    add+=light*(kind==2?.75:kind==1?.12:.20)*smoothstep(2.2,.5,px)*smoothstep(.25,.7,u);
     rim*=mix(.7,1.05,u);
   }
   lit*=mix(.35,1.,open);
@@ -194,9 +200,9 @@ void main(){
   // Tip the view up, so that the horizon lies low.
   vec3 L=normalize(vec3(U[7].x,0.,U[7].z)); d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float x=dot(d,U[5].xyz), y=d.y, round_=atan(d.x,-d.z);
   vec2 q=vec2(round_*3.2,y*6.5); float n=fbm(q+fbm(q*.9+2.)*1.6), m=fbm(q*2.2+9.+n);
-  vec3 c=mix(vec3(.105,.255,.295),vec3(.030,.120,.160),smoothstep(.02,.34,y));
+  vec3 c=mix(vec3(.080,.200,.235),vec3(.026,.092,.122),smoothstep(.02,.34,y));
   float bank=smoothstep(.38,.74,n*.75+m*.3);
-  c+=vec3(.12,.24,.26)*bank*smoothstep(.36,.02,y)*(.35+.65*smoothstep(-.05,.25,abs(x-.02)));
+  c+=vec3(.13,.27,.29)*bank*smoothstep(.36,.02,y)*(.35+.65*smoothstep(-.05,.25,abs(x-.02)));
   c+=vec3(.36,.31,.25)*pow(smoothstep(.36,.0,length(vec2(x+.34,(y-.40)*.9))),1.6)*(.55+.9*n);
   c*=mix(1.,.72,smoothstep(.12,.36,x)*smoothstep(.05,.35,y));
   if(y<0.){

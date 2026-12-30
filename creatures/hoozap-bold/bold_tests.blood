@@ -5,7 +5,7 @@ test "every vertex is finite, of a known material and part, and has a direction 
     let c = grow()
     for p in c.verts {
         assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 3.0
-        assert p.kind <= ARM_TUFT && p.part <= FEET
+        assert p.kind <= HALO && p.part <= FEET
         assert (p.normal.length_sq() - 1.0).abs() < 0.01
         assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
     }
@@ -14,7 +14,9 @@ test "every vertex is finite, of a known material and part, and has a direction 
 test "every index points at a vertex, three to a triangle" {
     let c = grow()
     assert c.index.len() > 0 && c.index.len() % 3 == 0
-    for i in c.index { assert i.to_u64() < c.verts.len() }
+    for i in c.index { assert c.verts[i.to_u64()].kind != HALO }
+    assert c.halo.len() > 0 && c.halo.len() % 3 == 0
+    for i in c.halo { assert c.verts[i.to_u64()].kind == HALO }
 }
 
 test "a rounded line passes through its points and keeps its corners" {
@@ -26,7 +28,7 @@ test "a rounded line passes through its points and keeps its corners" {
 
 test "a buffer that is too small is refused, with the counts still reported" {
     let words: [u32; 2] = [0, 0]
-    let counts: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
     assert build(mut words, mut counts) == 0
     assert counts[0] > 0 && counts[1] > 0
 }

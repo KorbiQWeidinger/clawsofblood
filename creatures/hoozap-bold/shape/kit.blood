@@ -19,6 +19,8 @@ pub const CLAW: u8 = 10
 pub const HEAD_TUFT: u8 = 11
 pub const BODY_TUFT: u8 = 12
 pub const ARM_TUFT: u8 = 13
+/// A soft shine around golden tips, added over everything else.
+pub const HALO: u8 = 14
 
 /// Parts that can be shown alone.
 pub const BODY: u8 = 0
@@ -44,9 +46,10 @@ pub struct Vertex {
     pub leaf: [f32; 2] = [0.0, 0.0]
 }
 
-pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32> }
+/// `index` holds the bird itself, `halo` the shine that is added on top. Both take three to a triangle.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32> }
 
-pub fn Mesh.new() -> Mesh { Mesh { verts: Vec.new(), index: Vec.new() } }
+pub fn Mesh.new() -> Mesh { Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new() } }
 
 pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
     c.verts.push(Vertex { normal: unit3(v.normal), ..v })
@@ -59,6 +62,12 @@ pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
     let q = c.verts[j.to_u64()].pos
     let r = c.verts[k.to_u64()].pos
     if q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-14 { return }
+    if c.verts[i.to_u64()].kind == HALO {
+        c.halo.push(i)
+        c.halo.push(j)
+        c.halo.push(k)
+        return
+    }
     c.index.push(i)
     c.index.push(j)
     c.index.push(k)
