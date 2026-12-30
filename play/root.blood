@@ -62,7 +62,7 @@ const AWAY: f32 = 4.0
 pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
     let kind = f.strikes.wants()
     if kind == 0 || f.me.stunned > 0.0 { return }
-    if f.bird.tired(kind) {
+    if f.strikes.tired(f.bird) {
         f.bird.fail(true)
         f.strikes.forget()
         return
@@ -85,6 +85,7 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     if f.strikes.now.mark == 0 { f.strikes.now = first_attack(PLAYER, f.time) }
     let lives = f.foes.clone()
     for t in f.crystals { lives.push(t.life) }
+    for i in 0..lives.len() { lives[i].seen = f.camera.sees(lives[i].x, lives[i].y, lives[i].z, f.aspect) }
     let plan = f.strikes.now.plan_at(kind, b, ask, lives, f.hold.who)
     let (k, room) = free_way(plan, b, f.wood, lives)
     if f.strikes.begin(mut b, plan, k, room) {
@@ -225,8 +226,9 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 let foe: Option<hoozap_moves.Bird> = .None
                 for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
                 if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
-                wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, d)
+                wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, f.camera.wide * aspect, d)
             } else { f.hold.look([0.0, 0.0], d) }
+            f.camera.fights = f.alone <= 0.0 && f.hold.who != 0
             // Stunned he only falls.
             if f.me.stunned > 0.0 && !foot { wants = hoozap_moves.Wish { climb: -0.4 } }
             if f.look <= 0.0 {
