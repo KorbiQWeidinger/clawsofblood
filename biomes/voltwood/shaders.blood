@@ -259,9 +259,11 @@ void main(){
   bool gold=aMisc.y>.5;
   vec3 P=p+tip*t;
   float dist=length(P); vec3 v=-P/max(dist,1e-3);
-  float w=max(aWide*64.*uStand.z,1.3*dist/PX);
+  // Far ground draws its gold broader to keep it visible; seen close while the finer ground still grows, it must stay a vein.
+  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.045+.005*dist);
+  float w=max(wide,1.3*dist/PX);
   // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
-  float keep=min(1.,aWide*64.*uStand.z/w*2.2);
+  float keep=min(1.,wide/w*2.2);
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
   float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
@@ -783,9 +785,11 @@ void main(){
   bool gold=aMisc.y>.5;
   vec3 P=p+tip*t;
   float dist=length(P); vec3 v=-P/max(dist,1e-3);
-  float w=max(aWide*64.*uStand.z,1.3*dist/PX);
+  // Far ground draws its gold broader to keep it visible; seen close while the finer ground still grows, it must stay a vein.
+  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.045+.005*dist);
+  float w=max(wide,1.3*dist/PX);
   // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
-  float keep=min(1.,aWide*64.*uStand.z/w*2.2);
+  float keep=min(1.,wide/w*2.2);
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
   float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
