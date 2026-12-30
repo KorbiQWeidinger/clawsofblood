@@ -1,0 +1,96 @@
+# Creatures
+
+How a creature is made, using Hoozap as the example. The steps to follow are in the skill `build-creature`.
+
+## Folders
+
+    creatures/hoozap/         one Blood package: the bird standing still
+      shape/                  grows the mesh from a seed
+      look/shaders.blood      paints it
+      rig/rig.blood           its joints, moved by the graphics card
+      host                    the page that shows it alone
+      inspiration.png         the picture Korbi approved
+    creatures/hoozap/moves/   a second package: how he moves
+    play/                     the game, where creature and biome meet
+
+A second creature gets the same folders and changes nothing in the first one. Its addresses are lines in `site/pages.txt`:
+
+    assets/creatures/x | creatures/x | X | What it shows. |
+
+Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds on them.
+
+## Shape
+
+The bird is a mesh of about 100,000 triangles, grown in Blood in this order:
+
+1. **Masses** (`shape/bodywork.blood`): torso, thighs, arms, feet as rounded limbs, with sizes traced from the inspiration picture.
+2. **One skin** (`shape/skin.blood`): a closed net of nearly even squares round all masses. It bends well, and every point still knows which mass it lies on.
+3. **Hard parts** (`shape/face.blood`): eyes, lids, beak, claws.
+4. **Long blades** (`shape/blades.blood`): wing and tail feathers and ears, traced from the picture.
+5. **Coat** (`shape/tufts.blood`): one stream of feathers from beak to tail, each overlapping the next like roof tiles.
+6. **Effects** (`shape/arcs.blood`): small bolts between feathers, drawn last and added on top.
+
+`shape/kit.blood` holds the mesh, the materials, the hashes and the small geometry helpers.
+
+The rest pose is straight and symmetric, like a figure modelled for a rig. A pose from the picture is an extra, never the base.
+
+## Look
+
+Light is painted, not measured: soft gradients between chosen colours and strong coloured rims, all in the fragment shader. There are no textures and nothing is drawn over the finished picture. Colours are picked as they appear on the screen.
+
+What glows does so for a reason. At rest the wings are dark; charging adds a few bolts and a subtle glow at their lower edges.
+
+## One seed, one bird
+
+`grow(seed)` always gives the same bird. Seed 0 is the standard one.
+
+- `feature(seed, name)` in `shape/kit.blood` gives each feature its own number, `trait_of` the same from -1 to 1.
+- **Masses and joints are the same for every bird**, so one rig and one set of moves fit all. A seed reaches only plumage, markings, colour and size, and size stays within 6%.
+- Rare looks and their odds are one table, `ONE_IN` in `shape/looks.blood`. They change the look, never the strength.
+- Colour, size and markings are a few numbers for the shader and cost nothing. Another plumage is another mesh: about 140 ms and 3.5 MB, so a crowd shares a few.
+
+## Rig
+
+`rig/rig.blood` holds the joints as GLSL. They get their numbers in the uniform `rig`, and the top of the file says what each one means.
+
+- One number says how much the creature moves at all. At 0 it is the rest pose, and its picture is the same pixel by pixel as without a rig. That check is what lets the look and the moves be worked on separately.
+- Each vertex carries in `pull` how far it goes along with a joint.
+- A solid part turns as one piece: the head turns whole and only the neck twists. Feathers never stretch.
+- Joints and proportions are fixed once moves exist. Changing them changes every move.
+
+## Moves
+
+A move is three things, each in its own file:
+
+| File | What it does | What it does not know |
+|---|---|---|
+| the rules, such as `flight.blood` | turns a wish (turn, climb, flap, dive) into movement | which world it is in, how it is drawn |
+| `pose.blood` | turns the movement into numbers for the joints | the rules' inside |
+| `camera.blood` | follows | |
+
+The rules are told about the world in `Around`: how the air moves there, and how high the ground is now and a little ahead. **Whoever puts a creature into a biome fills `Around` and changes neither.** So every creature works in every biome.
+
+- Time is cut into small fixed steps inside the rules, so the frame rate hardly matters.
+- What a move has to feel like is written as tests: "gliding sinks slowly", "he never stands still in the air", "a tap gives one whole beat", "he turns the way he is asked, and right is right".
+- Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish.
+
+What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Later: landing close to the ground, walking, running, jumping back into the air.
+
+## Tests every creature needs
+
+`bold_tests.blood` has them to copy:
+
+- every vertex is finite, of a known material, and has a direction to be lit by
+- every index names a vertex
+- the skin lies on the masses, faces outward, and is the same on both sides
+- a seed grows the same creature twice, and another seed one that differs a little
+- the odds of the rare looks match their table, and a few pinned seeds keep their features
+- a buffer that is too small is refused
+- every shader exists
+
+## Traps
+
+- A helper written for the right side gets a negative `x` on the left. Use `x.abs()`.
+- A feather too close to a joint stretches when it turns. Give the whole piece one value of `pull`.
+- Feathers grow through feet and claws unless the coat asks where they are.
+- A finer version of the same feathers on the head was not what "finer" meant. Look at the picture again before you change a scale.
