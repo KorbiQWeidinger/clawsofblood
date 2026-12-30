@@ -193,6 +193,8 @@ pub struct Seen {
     /// The attack he has just begun, 0 when there is none, and whom it is aimed at.
     pub mark: u64 = 0
     pub aimed: u32 = 0
+    /// Whether he is a beginner, who gets more time between two strikes.
+    pub green: bool = false
 }
 
 /// What the computer does next beside flying.
@@ -241,7 +243,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         m.dull = 0.0
         if !m.lost_heart && me.health.to_f32() < FAINT * me.most.to_f32() {
             m.lost_heart = true
-            if luck(me.who, beat, 1) < 0.6 {
+            if luck(me.who, beat, 1) < 0.4 {
                 m.fear = RUNS
                 m.foe = me.by
             }
@@ -282,7 +284,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     if m.pause > 0.0 || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
     let kind = choose(b, o.bird, luck(me.who, beat, 6))
     if kind == 0 || b.stamina < hoozap_moves.cost(kind) / b.reserve { return .Fly }
-    m.pause = hoozap_moves.mix(PAUSES[0], PAUSES[1], luck(me.who, beat, 3))
+    m.pause = hoozap_moves.mix(PAUSES[0], PAUSES[1], luck(me.who, beat, 3)) + (if o.green { 2.5 } else { 0.0 })
     m.side = if luck(me.who, beat, 4) < 0.5 { -1.0 } else { 1.0 }
     .Strike { kind }
 }
@@ -293,7 +295,7 @@ priv fn choose(b: hoozap_moves.Bird, o: hoozap_moves.Bird, k: f32) -> u32 {
     let far = to.length()
     let ahead = to.dot(b.way()) / std.f32.max(far, 0.1)
     // Feathers from afar, now and then on the way to him. The other attacks when he is close.
-    if far > STRIKES + 2.0 && far < 24.0 { return if ahead > 0.9 && k < 0.05 { hoozap_moves.VOLLEY } else { 0 } }
+    if far > STRIKES + 2.0 && far < 24.0 { return if ahead > 0.9 && k < 0.12 { hoozap_moves.VOLLEY } else { 0 } }
     if far > STRIKES { return 0 }
     if far < 5.0 && k < 0.25 { return hoozap_moves.SHOCK }
     if far < CLOSE || ahead < AHEAD_OF { return 0 }
@@ -373,7 +375,7 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
         turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
         want = o.speed * std.f32.max(along, 0.6) + hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far))
     }
-    let want = std.f32.clamp(want, 7.8, 17.0)
+    let want = std.f32.clamp(want + 5.0 * hoozap_moves.smooth(30.0, 60.0, far), 7.8, 22.0)
     // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
     let brake = if b.y < o.y + 6.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.speed) } else { 0.0 }
     if side.abs() < 0.9 { brake *= 0.4 }
