@@ -30,7 +30,9 @@ type SoundEvent = {
   later?: boolean;
 };
 type SoundLasting = {
-  id: number; when: string; level: number; later?: boolean;
+  id: number; when: string; level: number;
+  /** Not chosen yet: calls are welcome, but it stays silent. */
+  later?: boolean;
   /** What the loop itself is calculated with. For a wind, 0 leaves the gusts to whoever calls. */
   strength: number;
   /** From how many metres on it is silent. */
@@ -57,8 +59,8 @@ var Sound = (() => {
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
   const lasting: Record<string, SoundLasting> = {
-    'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70, later: true },
-    'forest.wind': { id: 14, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70, later: true },
+    'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
+    'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
@@ -157,7 +159,7 @@ var Sound = (() => {
     begin();
     const it = lasting[name];
     if (!it) return complain(`there is no lasting sound "${name}"`);
-    if (!allowed()) return;
+    if (it.later || !allowed()) return;
     const k = kept[name], metres = how?.metres ?? 0, near = how ? Math.max(0, 1 - metres / it.reach) : 0, strength = Math.max(0, Math.min(1, how?.strength ?? 1));
     if (!k) {
       if (!near) return;

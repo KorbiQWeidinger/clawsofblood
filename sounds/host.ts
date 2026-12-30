@@ -10,22 +10,6 @@
   // distance, and each option names its own sound and a gain that makes all three equally loud.
   const groups: Group[] = [
     {
-      title: 'Next: the waterfall', first: 10, loop: true, about: 'Pick one. This is how it sounds right beside it; further away it gets quieter and duller.', as: { strength: 1, metres: 0 },
-      options: [
-        ['A. Silver thread', 'A thin, bright rush with single drops that land in the pool.'],
-        ['B. Deep curtain', 'A wide, soft roar with a slow churn, dissolving into mist.'],
-        ['C. Singing water', 'A quiet rush full of bubbles that ring on the notes of the forest music.'],
-      ],
-    },
-    {
-      title: 'Next: wind in the leaves', first: 13, loop: true, about: 'Pick one. In the forest it will follow the gusts that move the leaves.', as: { strength: 1, metres: 0 },
-      options: [
-        ['A. Soft rustle', 'Leaves close by: thousands of tiny touches, more of them in a gust.'],
-        ['B. Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.'],
-        ['C. Whisper', 'Soft leaves, and thin tones of air that almost sing.'],
-      ],
-    },
-    {
       title: 'Lightning', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
       options: [
         ['A. Real storm', 'A sharp crack, then thunder that rolls away over the land.'],
@@ -53,6 +37,14 @@
       title: 'Hoozap charges', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
+    {
+      title: 'Waterfall', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
+      options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
+    },
+    {
+      title: 'Wind in the leaves', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
+      options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
+    },
   ];
 
   const note = document.getElementById('note')!;
@@ -71,7 +63,7 @@
     const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
     // Taken from the one place that decides it, so it is always true.
-    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].filter(e => !group.as && e.id === id && e.when);
+    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].filter(e => !group.title.startsWith('Next') && e.id === id && e.when);
     const list = (later: boolean) => used.filter(e => !!e.later === later).map(e => e.when).join('; ');
     uses.textContent = [list(false) && `Used for: ${list(false)}.`, list(true) && `Planned for: ${list(true)}.`].filter(Boolean).join(' ');
     let voice: Voice | null = null, shape: number[] = [], ask = 0, kept: Promise<AudioBuffer> | null = null;
