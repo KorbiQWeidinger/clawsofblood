@@ -45,6 +45,21 @@ float surge(float along,float beat){
   float s=fract(along-TIME*.21+beat);
   return .55+1.7*exp(-s*8.)*smoothstep(0.,.07,s)+.10*sin(TIME*37.+along*50.)*sin(TIME*23.+beat*9.);
 }
+// The one wind of the forest. Gusts travel over the land; whatever beats the air adds itself to PUSH:
+// a place seen from the camera, and how hard it pushes away from there. Everything that bends asks here.
+uniform vec4 PUSH[4];
+vec3 wind(vec3 rel){
+  vec2 w=rel.xz+EYE.xz; vec2 way=vec2(.86,.51);
+  float s=dot(w,way), c=dot(w,vec2(-way.y,way.x));
+  float gust=.5+.5*sin(s*.085-TIME*1.05+1.3*sin(c*.045+TIME*.21)); gust*=.6+.4*sin(s*.021-TIME*.37+c*.03);
+  float flow=.22+1.05*max(gust,0.)*max(gust,0.);
+  vec3 v=vec3(way.x,0.,way.y)*flow+vec3(-way.y,0.,way.x)*.22*sin(TIME*.8+s*.13+c*.21);
+  for(int i=0;i<4;i++){ vec3 d=rel-PUSH[i].xyz; float q=dot(d,d); v+=PUSH[i].w*d/(sqrt(q)+.5)/(1.+q*.02); }
+  return v;
+}
+// How far a point of a tree bends: the trunk stands, boughs swing more the further out they reach. `p` is in the shape's own metres.
+float bough(vec3 p){ float r=length(p.xz); return smoothstep(2.6,13.,r)*smoothstep(1.,6.,p.y); }
+vec3 swing(vec3 p,vec3 rel){ float b=bough(p); if(b<=0.) return vec3(0.); vec3 w=wind(rel); return b*(w*.42+vec3(0.,.16*sin(TIME*1.35+p.x*.5+p.z*.4)*(.4+length(w)),0.)); }
 """
 
 const VERT: str = """
@@ -239,6 +254,7 @@ const VEIN_VS: str = """
 out vec3 vC; out vec2 vUv; flat out vec4 vAir;
 void main(){
   vec3 p=stand(aPos)*uStand.z+uOrigin, tip=stand(aTip*8.)*uStand.z;
+  if(uStand.w>=0.) p+=swing(aPos,p);
   float t=float(gl_VertexID>>1), side=float(gl_VertexID&1)*2.-1.;
   bool gold=aMisc.y>.5;
   vec3 P=p+tip*t;
@@ -379,7 +395,11 @@ void main(){
 
 const WATER_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uScene; uniform sampler2D uDepth; uniform vec2 uSize;
+#ifdef MESH
+in vec3 vP; in vec3 vW; in vec4 vLit; in float vDeep; in float vFoam; out vec4 o;
+#else
 in vec3 vP; in vec3 vW; flat in vec4 vLit; flat in float vDeep; out vec4 o;
+#endif
 void main(){
   vec2 px=gl_FragCoord.xy/uSize;
   float here=1./gl_FragCoord.w, back=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r);
@@ -399,7 +419,7 @@ void main(){
   vec3 mirror=heavens(r,false);
   float lowair=smoothstep(.20,-.02,r.y); vec4 f=air(r*700.); mirror=mix(mirror,f.rgb,lowair*f.a);
   mat4 M=VP();
-  float t=.12, stepLen=.22, jig=hash(gl_FragCoord.xy+fract(TIME)*17.);
+  float t=.12, stepLen=.22, jig=.35*hash(gl_FragCoord.xy);
   t+=stepLen*jig; vec2 hit=vec2(-1.); float last=t;
   for(int i=0;i<26;i++){
     vec4 c=M*vec4(vP+r*t,1.);
@@ -427,6 +447,11 @@ void main(){
   c=mix(loosen(texelFetch(uScene,ivec2(px*vec2(textureSize(uScene,0))),0).rgb)*.8,c,smoothstep(0.,.05,gap+.004));
   // A thin bright line where it touches the shore.
   float edge=gap+(g2.x+g1.y)*.05; c+=MOONLIGHT*.05*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
+#ifdef MESH
+  // Foam where a fall lands: rings that run outward and break up.
+  float froth=vFoam+(g2.x+g1.x)*.9; float ring=.5+.5*sin(vFoam*22.+TIME*5.+g2.y*9.);
+  c=mix(c,vec3(.24,.33,.37)*(1.+2.*FLASH),smoothstep(.45,.95,froth)*.85+smoothstep(.05,.6,froth)*ring*ring*.30);
+#endif
   vec4 a=air(vP);
   o=vec4(squeeze(mix(c,a.rgb,a.a)),1.);
 }
@@ -436,6 +461,16 @@ const FALL_VS: str = """
 out vec2 vUv; out float vA; flat out vec4 vAir; out float vZ;
 void main(){
   float t=float(gl_VertexID>>1), side=float(gl_VertexID&1)*2.-1.;
+  if(aCol.r>.99){
+    // Spray: drops leap in arcs, clouds of it rise slowly and thin out.
+    float cloud=aMisc.w, rate=mix(1.3,.42,cloud)*(.8+.4*aMisc.y), k=fract(TIME*rate+aMisc.x), age=k/rate;
+    vec3 p=aPos+uOrigin+aTip*8.*age+vec3(0.,-mix(4.9,.15,cloud)*age*age,0.);
+    float dist=length(p); vec3 v=-p/dist, x=normalize(cross(vec3(0.,1.,0.),v)), y=cross(v,x);
+    float w=max(aWide*64.*mix(1.,.6+1.1*k,cloud),.8*dist/PX);
+    p+=(x*side+y*(t*2.-1.))*w*.5;
+    vUv=vec2(side,t); vA=mix(.75,.13,cloud)*smoothstep(0.,.12,k)*(1.-k); vAir=air(p);
+    gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w; return;
+  }
   float speed=.42+.12*aMisc.y;
   float k=fract(TIME*speed+aMisc.x), age=k/speed;
   // It leaves the lip slowly, then falls; the air holds it back a little.
@@ -629,14 +664,20 @@ layout(location=6) in vec4 aPlace;
 layout(location=7) in vec4 aTurn;
 #define uOrigin aPlace.xyz
 #define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
-out vec3 vP; out vec3 vW; out vec3 vN; out vec4 vCol; out vec4 vMisc; out vec2 vLeaf; flat out uint vKind; out vec4 vAir;
+out vec3 vP; out vec3 vW; out vec3 vN; out vec4 vCol; out vec4 vMisc; out vec2 vLeaf; flat out uint vKind; out vec4 vAir; flat out float vFade;
 vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
 void main(){
+  vFade=aTurn.w;
   vec3 p=stand(aPos)*uStand.z+uOrigin;
+  if(aTurn.z>=0.) p+=swing(aPos,p);
   if(aMisc.z>0.){
-    vec3 w=p+EYE;
-    float a=sin(w.x*.31+w.z*.23+TIME*1.1)+.5*sin(w.x*.83-w.z*.71+TIME*1.9), g=sin(w.x*.041+TIME*.3)*sin(w.z*.037-TIME*.23);
-    p+=vec3(.8,.12,.5)*(a*.30+g*.7)*aMisc.z*.45;
+    // Fixed at its root, freest at its tip.
+    vec3 w=wind(p); float f=aMisc.z*aMisc.z, id=dot(floor(aPos*3.),vec3(1.7,2.3,3.1));
+    float flutter=sin(TIME*(3.1+fract(id*.37)*1.8)+id)*(.25+.75*length(w));
+    if(aKind==13u) p+=(w*.13+vec3(.03,0.,.02)*flutter)*f;
+    else if(aKind==4u) p+=vec3(sin(TIME*1.7+id*.1),0.,cos(TIME*1.4+id*.1))*.05*aMisc.z*(.4+length(w))+w*.05*f;
+    else if(aKind==8u) p+=(w*.30+vec3(.05,.07,.04)*flutter)*f;
+    else p+=(w*.55+vec3(.10,.09,.08)*flutter)*f*1.6;
   }
   vP=p; vW=aPos; vN=stand(aNor); vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=aMisc; vLeaf=aLeaf; vKind=aKind;
   // Lightning in the wood comes and goes in surges.
@@ -646,18 +687,69 @@ void main(){
 }
 """
 
+// Water as a mesh that ends where the ground comes up through it.
+const STREAM_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec2 aLeaf;
+uniform vec3 uOrigin; uniform vec3 uWorld;
+out vec3 vP; out vec3 vW; out vec4 vLit; out float vDeep; out float vFoam;
+void main(){
+  vP=aPos+uOrigin; vW=aPos+uWorld; vLit=vec4(1.,aCol.a,aMisc.x,aMisc.y); vDeep=aMisc.z; vFoam=aLeaf.x;
+  gl_Position=VP()*vec4(vP,1.);
+}
+"""
+
+// Falling water: threads that are torn longer the further they fall.
+const SHEET_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aCol;
+layout(location=5) in vec2 aLeaf;
+uniform vec3 uOrigin; uniform vec3 uWorld;
+out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out float vZ;
+void main(){
+  vP=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vAir=air(vP);
+  gl_Position=VP()*vec4(vP,1.); vZ=gl_Position.w;
+}
+"""
+
+const SHEET_FS: str = """
+uniform sampler3D uGrain; uniform sampler2D uDepth;
+in vec3 vP; in vec2 vUv; in vec4 vCol; in vec4 vAir; in float vZ; out vec4 o;
+void main(){
+  float back=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); if(back<vZ) discard;
+  float wide=vCol.r*vCol.r*4., t=vUv.y, born=t-TIME, seed=vCol.g*7.;
+  float a=texture(uGrain,vec3(vUv.x*wide*.55+seed,born*.42,seed)).a, b=texture(uGrain,vec3(vUv.x*wide*1.7+seed,born*.75,seed+.4)).a;
+  float thread=a*.55+b*.45, tear=smoothstep(.1,1.6,t);
+  float body=smoothstep(.40+.10*tear,.60,thread+.16*(1.-tear));
+  float side=1.-smoothstep(.62,1.,abs(vUv.x)+(a-.5)*.9);
+  float k=(.22+.68*body)*side*smoothstep(0.,.12,t)*vCol.a*(1.-.25*tear);
+  // It sinks into the pool instead of being cut off by it.
+  k*=sat((back-vZ)*2.5+.15);
+  vec3 c=mix(vec3(.050,.085,.105),vec3(.30,.40,.45),body*body)*(1.+2.*FLASH);
+  c=mix(c,vAir.rgb,vAir.a);
+  o=vec4(squeeze(c)*k,k);
+}
+"""
+
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
-in vec3 vP; in vec3 vW; in vec3 vN; in vec4 vCol; in vec4 vMisc; in vec2 vLeaf; flat in uint vKind; in vec4 vAir; out vec4 o;
+in vec3 vP; in vec3 vW; in vec3 vN; in vec4 vCol; in vec4 vMisc; in vec2 vLeaf; flat in uint vKind; in vec4 vAir; flat in float vFade; out vec4 o;
 // Light in three tones with short, soft edges, as if painted.
 float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
 void main(){
+#ifdef FADE
+  // Two forms of one thing trade places pixel by pixel; what one leaves the other takes.
+  float grainy=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+  if(vFade>0.?grainy>=vFade:grainy<1.+vFade) discard;
+#endif
   vec3 v=normalize(-vP), n=normalize(vN), alb=vCol.rgb, glow=vec3(0.);
   float ao=vCol.a, a=1., thin=0.;
 #ifdef LEAF
   float t=vLeaf.y, u=vLeaf.x;
   bool feather=vKind==7u||vKind>8u;
-  if(vKind>=7u){
+  if(vKind>=7u&&vKind<13u){
     // Leaflets sweep forward from the rib; each is a slim blade.
     float many=vKind==7u?9.:vKind==8u?13.:vKind==9u?6.:12., side=abs(u);
     float q=t*many-side*(vKind==7u?1.55:vKind==8u?.9:vKind==9u?1.15:2.1)+(u<0.?.5:0.), id=floor(q), f=fract(q)-.5;
@@ -682,29 +774,33 @@ void main(){
   } else thin=.6;
   if(dot(n,v)<0.) n=-n;
 #endif
-  vec3 stretch=vKind==1u?vec3(1.5,.22,1.5):vec3(.75);
+  float moss=vKind==2u||vKind==13u?1.:0., wet=0., dab=0.;
+#ifndef LEAF
+  // Bark runs along the wood, rock lies in layers.
+  vec3 stretch=vKind==1u?vec3(1.5,.22,1.5):vKind==0u?vec3(.75,1.35,.75):vec3(.75);
   vec4 g=texture(uGrain,vW*stretch*.3333333), h=texture(uGrain,vW.zxy*stretch.zxy*1.1666667+.37);
-  float moss=vKind==2u?1.:0., wet=0.;
-  float dab=(g.a-.5)*.65+(h.a-.5)*.45;
+  dab=(g.a-.5)*.65+(h.a-.5)*.45;
+  // Close by, a finer brush.
+  float near=smoothstep(9.,2.,length(vP));
+  if(near>0.&&vKind!=4u){ vec4 q=texture(uGrain,vW*stretch*4.); dab+=(q.a-.5)*.42*near; h.rgb+=(q.rgb-.5)*.8*near; }
   if(thin<.5&&vKind!=4u){
     // Brush marks: broad patches of slightly different paint, and a slightly wandering light edge.
     n=normalize(n+(g.rgb-.5)*.42+(h.rgb-.5)*.26);
     float patch_=smoothstep(-.05,.02,dab)*.5+smoothstep(.10,.16,dab)*.5;
     alb*=mix(.74,1.30,patch_);
-#ifndef LEAF
     // Moss lies over the stone in painted patches, with a dark edge where it ends.
     float lies=vLeaf.x+dab*.85; moss=smoothstep(.43,.53,lies);
     alb*=1.-.55*smoothstep(.18,.44,lies)*(1.-moss);
     alb=mix(alb,mix(vec3(.0085,.0150,.0075),vec3(.0400,.0480,.0150),sat(.38+dab*1.6))*mix(.8,1.2,patch_),moss);
     // Toward the water everything grows dark and wet.
     wet=smoothstep(.20,.40,vLeaf.y+dab*.16); alb*=1.-.55*wet;
-#endif
     float strokes=smoothstep(.16,.02,abs(h.a-.47));
     alb*=1.-.40*strokes*mix(1.,.3,moss);
     // Edges wear light, folds stay dark.
     float worn=smoothstep(.22,.60,vMisc.w+dab*.35);
-    alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*mix(.85,.35,moss));
+    alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*mix(vKind==0u?.55:.85,.35,moss));
   }
+#endif
   float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
   vec3 e=dome(n)*2.3*ao+MOONLIGHT*moon*.85*ao+vec3(.115,.185,.235)*fill*(.35+.65*ao);
   // A leaf lets the moon shine through.
@@ -715,6 +811,8 @@ void main(){
   // The rim: a clear cyan line of sky along every edge.
   float f=1.-sat(dot(n,v));
   float rim=smoothstep(.62,.80,f+dab*.10)*sat(n.y*.45+.62)*ao*(1.-thin)*(1.-.92*smoothstep(.45,.85,n.y));
+  // A whole flat face seen from the side is no edge: on stone and bark only worn edges catch the line.
+  if(vKind<4u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
   c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
   if(vKind==3u||vKind==0u){
     // Wet stone: one broad, clean highlight.
@@ -758,6 +856,12 @@ pub fn shader(id: u32) -> str {
         30 => "$full$CARVED_VS",
         31 => "$full$CARVED_FS",
         32 => "$head#define LEAF\n$COMMON\n$CARVED_FS",
+        33 => "$full$STREAM_VS",
+        34 => "$head#define MESH\n$COMMON\n$SKYLOOK\n$WATER_FS",
+        35 => "$full$SHEET_VS",
+        36 => "$full$SHEET_FS",
+        37 => "$head#define FADE\n$COMMON\n$CARVED_FS",
+        38 => "$head#define FADE\n#define LEAF\n$COMMON\n$CARVED_FS",
         _ => "",
     }
 }

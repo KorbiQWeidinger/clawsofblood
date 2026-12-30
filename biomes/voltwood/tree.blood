@@ -244,13 +244,18 @@ pub struct Habit {
 }
 
 /// Grows a branch and everything on it.
-pub fn branch(mut c: Cloud, from: math.Vec3, dir: math.Vec3, long: f32, radius: f32, depth: u32, h: Habit, b: Bark) {
+pub fn branch(mut c: Cloud, from: math.Vec3, dir: math.Vec3, long: f32, radius: f32, depth: u32, h: Habit, b: Bark, host: f32) {
     let l = Limb.new()
     let p = from
     let d = unit3(dir)
     let steps: u64 = if depth >= 2 { 7 } else { 5 }
-    // A carved branch grows out of the wood with a collar.
-    l.to(p, radius * (if c.carved { 1.5 } else { 1.0 }))
+    if c.carved {
+        // The rule of growing: a branch starts in the middle of its parent, thinner than it, and swells where it leaves the bark.
+        let start = std.f32.min(radius * 0.75, host * 0.6)
+        c.clay.joints.push((0.0, start, host))
+        l.to(p, start)
+        l.to(p.add(d.scale(std.f32.min(host * 1.1, long / steps.to_f32() * 0.8))), std.f32.max(start, std.f32.min(radius * 1.25, host * 0.85)))
+    } else { l.to(p, radius) }
     let kids: Vec<(math.Vec3, math.Vec3, f32)> = []
     for i in 0..steps {
         let t = (i.to_f32() + 1.0) / steps.to_f32()
@@ -278,7 +283,7 @@ pub fn branch(mut c: Cloud, from: math.Vec3, dir: math.Vec3, long: f32, radius: 
         for _ in 0..(if depth >= 2 { 1 + (c.unit() * 1.7).to_u64() } else { 1 }) {
             let side = unit3(way.cross(c.dir()))
             let go = unit3(way.scale(0.55).add(side.mul(v3(1.0, 0.55, 1.0)).scale(0.95)))
-            branch(mut c, at, go, long * c.range(0.36, 0.58) * (1.15 - 0.35 * t), radius * (1.0 - 0.72 * t) * 0.62, depth - 1, h, b)
+            branch(mut c, at, go, long * c.range(0.36, 0.58) * (1.15 - 0.35 * t), radius * (1.0 - 0.72 * t) * 0.62, depth - 1, h, b, radius * (1.0 - 0.78 * t) + 0.006)
         }
     }
 }
@@ -350,7 +355,7 @@ pub fn grow_elder(mut c: Cloud, seed: u32) {
         let y = mix(tall * 0.36, tall * 0.98, std.f32.pow(t, 0.8))
         let (p, r, _, _) = trunk.at(y + 0.8)
         let out = around(i.to_f32() * 2.39996 + c.range(-0.3, 0.3))
-        branch(mut c, p.add(out.scale(r * 0.5)), out.add(v3(0.0, mix(0.35, 1.3, t), 0.0)), mix(12.5, 7.5, t), mix(0.62, 0.42, t), 2, Habit { rise: 0.55, tassels: 3.4, long: 2.3 }, twigs)
+        branch(mut c, p.add(out.scale(if c.carved { 0.0 } else { r * 0.5 })), out.add(v3(0.0, mix(0.35, 1.3, t), 0.0)), mix(12.5, 7.5, t), mix(0.62, 0.42, t), 2, Habit { rise: 0.55, tassels: 3.4, long: 2.3 }, twigs, r)
     }
     shine(mut c)
 }
@@ -375,13 +380,14 @@ pub fn grow_parasol(mut c: Cloud, seed: u32) {
     clothe(mut c, trunk, b)
     for i in 0..(if c.carved { 0u64 } else { 6 }) { root(mut c, i.to_f32() * 1.05 + c.range(-0.2, 0.2), 0.95, c.range(1.4, 2.8), 0.24, Bark { seed: seed + 11 + i.to_u32(), gap: 0.06, rough: 1.0, moss: 1.0 }, false) }
     for i in 0..4 { charge(mut c, trunk, b, 0.3, c.range(4.0, 6.4), i.to_f32() * 1.6 + c.unit(), 0.04, 2) }
-    let (crown, _, _, _) = trunk.at(tall + 0.5)
+    let (crown, neck, _, _) = trunk.at(tall + 0.5)
     let arms: u64 = 8
     for i in 0..arms {
         let out = around((i.to_f32() + c.range(-0.25, 0.25)) / arms.to_f32() * std.f32.TAU)
         let far = c.range(3.0, 5.6)
         let end = crown.add(out.scale(far)).add(v3(0.0, 3.3 - far * 0.18, 0.0))
         let l = Limb.new()
+        c.clay.joints.push((0.0, 0.34, neck))
         for k in 0..=6 {
             let t = k.to_f32() / 6.0
             let way = crown.lerp(end, t)
@@ -509,7 +515,7 @@ pub fn nest_tree(seed: u32) -> Cloud {
         let t = i.to_f32() / 9.0
         let (p, r, _, _) = trunk.at(mix(19.0, tall, t))
         let out = around(i.to_f32() * 2.39996 + 0.4)
-        branch(mut c, p.add(out.scale(r * 0.55)), out.add(v3(0.0, mix(0.4, 1.4, t), 0.0)), mix(13.0, 9.0, t), mix(0.85, 0.6, t), 2, Habit { rise: 0.5, tassels: 3.0, long: 2.6 }, twigs)
+        branch(mut c, p.add(out.scale(r * 0.55)), out.add(v3(0.0, mix(0.4, 1.4, t), 0.0)), mix(13.0, 9.0, t), mix(0.85, 0.6, t), 2, Habit { rise: 0.5, tassels: 3.0, long: 2.6 }, twigs, r)
     }
     shine(mut c)
     c

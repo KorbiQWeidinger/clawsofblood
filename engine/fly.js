@@ -3,10 +3,11 @@
 //   const fly = Fly(canvas, { x, y, z, yaw, pitch });
 //   fly.step(seconds)   moves the camera; read fly.x, fly.y, fly.z, fly.yaw, fly.pitch afterwards
 //   fly.floor = (x, y, z) => height   keeps the camera above the ground
+//   fly.solid = (x, y, z) => boolean  keeps it out of rock; it slides along instead
 //
 // At yaw 0 the camera looks along -z; a positive yaw turns right, a positive pitch looks up.
 const Fly = (canvas, start = {}) => {
-  const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, pace: 6, rush: 5, clearance: 1.1, lowest: -1e9, touched: false, device: '', floor: null, ...start };
+  const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, pace: 6, rush: 5, clearance: 1.1, lowest: -1e9, touched: false, device: '', floor: null, solid: null, ...start };
   const v = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   const keys = new Set(), clamp = (a, lo, hi) => Math.max(lo, Math.min(hi, a));
   const used = device => { cam.touched = true; cam.device = device; };
@@ -77,7 +78,11 @@ const Fly = (canvas, start = {}) => {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     const want = { x: (sy * cp * ahead + cy * side) * speed, y: (sp * ahead + rise * .8) * speed, z: (-cy * cp * ahead + sy * side) * speed };
     const k = 1 - Math.exp(-dt * 5.5);
-    for (const a of ['x', 'y', 'z']) { v[a] += (want[a] - v[a]) * k; cam[a] += v[a] * dt; }
+    const free = !cam.solid || !cam.solid(cam.x, cam.y, cam.z);
+    for (const a of ['x', 'y', 'z']) {
+      const had = cam[a]; v[a] += (want[a] - v[a]) * k; cam[a] += v[a] * dt;
+      if (free && cam.solid && cam.solid(cam.x, cam.y, cam.z)) { cam[a] = had; v[a] = 0; }
+    }
     if (cam.y < cam.lowest) { cam.y = cam.lowest; v.y = Math.max(0, v.y); }
     if (cam.floor) {
       const low = cam.floor(cam.x, cam.y, cam.z) + cam.clearance;

@@ -28,6 +28,8 @@ pub struct Sheet {
     f: Vec<f32>
     h: Vec<f32>
     some: bool
+    /// The [[peak]] each sample belongs to.
+    peaks: Vec<f32>
 }
 
 pub struct Tile {
@@ -40,7 +42,7 @@ pub struct Tile {
     ox: f64
     oz: f64
     sheets: Vec<Sheet>
-    falls: Vec<Fall>
+    brooks: Vec<Brook>
     lamps: Vec<Lamp>
 }
 
@@ -59,15 +61,21 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
     let ox = tx.to_f64() * size.to_f64()
     let oz = tz.to_f64() * size.to_f64()
     let wide = size.to_f64()
-    let falls = falls_in(ox - 11.0, oz - 11.0, ox + wide + 11.0, oz + wide + 11.0)
+    let brooks = brooks_in(ox - 4.0, oz - 4.0, ox + wide + 4.0, oz + wide + 4.0)
     let sheets: Vec<Sheet> = []
     let d = step.to_f64()
     for k in 0..LAYERS {
+        let peaks: Vec<f32> = Vec.with_capacity(edge * edge)
         let f: Vec<f32> = Vec.with_capacity(edge * edge)
         let some = false
         for j in 0..edge {
             for i in 0..edge {
-                let v = inside(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d)
+                let px = ox + (i.to_f64() - 1.0) * d
+                let pz = oz + (j.to_f64() - 1.0) * d
+                let raw = inside(k, px, pz)
+                let m = peak(k, px, pz, raw)
+                peaks.push(m)
+                let v = sturdy(raw, m)
                 if v > 0.0 { some = true }
                 f.push(v)
             }
@@ -78,11 +86,11 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
             for j in 0..edge {
                 for i in 0..edge {
                     let v = f[j * edge + i]
-                    h.push(if v > -1.0 - step * 2.0 { top(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d, v, falls, level < 3) } else { base(k) })
+                    h.push(if v > -1.0 - step * 2.0 { top(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d, v, brooks, step) } else { base(k) })
                 }
             }
         }
-        sheets.push(Sheet { f, h, some })
+        sheets.push(Sheet { f, h, some, peaks })
     }
     let lamps: Vec<Lamp> = []
     for p in props_in(ox - 14.0, oz - 14.0, ox + wide + 14.0, oz + wide + 14.0) {
@@ -94,7 +102,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
             else if p.shape < NEST { Lamp { x, y: p.y, z, volt: 0.42, gold: 0.0, reach: 1.3 * s, shade: 1.1 * s, dark: 0.55 } }
             else { Lamp { x: x + std.f32.sin(p.turn) * 6.0 * s, y: p.y + 1.5, z: z + std.f32.cos(p.turn) * 6.0 * s, volt: 0.0, gold: 0.7, reach: 5.0 * s, shade: 9.0 * s, dark: 0.4 } })
     }
-    Tile { cells, edge, level, size, step, ox, oz, sheets, falls, lamps }
+    Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, lamps }
 }
 
 pub fn read(t: Tile, v: Vec<f32>, lx: f32, lz: f32) -> f32 {
@@ -297,7 +305,7 @@ pub fn differ(a: f32, b: f32) -> bool { (a > 0.0) != (b > 0.0) }
 /// Gold in the ground, laid as short glowing blades wherever [[seam]] changes sign.
 pub fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
     if t.level > 3 { return }
-    let n: u64 = if t.level == 0 { 160 } else { 96 }
+    let n: u64 = if t.level == 0 { 160 } else if t.level == 1 || !(c.carved) { 96 } else { 64 }
     let d = t.size / n.to_f32()
     let row: Vec<f32> = Vec.with_capacity(n + 1)
     for i in 0..=n { row.push(vein(kin, t.ox + (i.to_f32() * d).to_f64(), t.oz)) }
@@ -539,9 +547,9 @@ pub fn tile_cloud(tx: i32, tz: i32, level: u32) -> Cloud {
     t.gild(mut c, true)
     t.grow(mut c)
     if level < 4 {
-        for f in t.falls {
-            let lx = (f.x - t.ox).to_f32()
-            let lz = (f.z - t.oz).to_f32()
+        for f in t.brooks {
+            let lx = (f.lx - t.ox).to_f32()
+            let lz = (f.lz - t.oz).to_f32()
             if lx < 0.0 || lz < 0.0 || lx >= t.size || lz >= t.size { continue }
             pour(mut c, f, v3(lx, base(f.layer) - WATER, lz), level)
         }
@@ -550,14 +558,14 @@ pub fn tile_cloud(tx: i32, tz: i32, level: u32) -> Cloud {
 }
 
 /// Falling water: streaks that drop from the lip and turn to spray.
-pub fn pour(mut c: Cloud, f: Fall, lip: math.Vec3, level: u32) {
+pub fn pour(mut c: Cloud, f: Brook, lip: math.Vec3, level: u32) {
     let n: u64 = if level == 0 { 1500 } else if level == 1 { 900 } else if level == 2 { 420 } else { 160 }
     let fat = std.f32.sqrt(1500.0 / n.to_f32())
     let out = v3(f.ox, 0.0, f.oz)
     let side = v3(-f.oz, 0.0, f.ox)
     for _ in 0..n {
         let u = c.range(-0.5, 0.5)
-        let strand = noise2((u * 5.0).to_f64(), f.x, WORLD + 77)
+        let strand = noise2((u * 5.0).to_f64(), f.lx, WORLD + 77)
         c.falls.push(Particle {
             pos: lip.add(side.scale(u * f.width)).sub(out.scale(0.4)).add(v3(0.0, c.range(-0.03, 0.03), 0.0)), width: c.range(0.02, 0.06) * fat,
             tip: out.scale(c.range(1.0, 1.6) + strand * 0.3).add(side.scale(u * 0.35 + c.range(-0.08, 0.08))), color: v3(0.55, 0.72, 0.85), normal: out,

@@ -62,7 +62,7 @@ priv fn laid_out(k: u64, x: f32, z: f32) -> f32 {
 /// How many metres inside an island of layer `k` a place is. Below zero is open air.
 pub fn inside(k: u64, x: f64, z: f64) -> f32 {
     let s = WORLD + k.to_u32() * 977
-    let rough = noise2(x / 5.3, z / 5.3, s + 5) * 1.1 + noise2(x / 1.9, z / 1.9, s + 6) * 0.35
+    let rough = noise2(x / 8.5, z / 8.5, s + 5) * 1.6
     let g = glade(x, z)
     let wild: f32 = -30.0
     if g < 1.0 {
@@ -84,20 +84,66 @@ pub fn inside(k: u64, x: f64, z: f64) -> f32 {
     f + rough
 }
 
-/// Water running over an edge.
+/// The height of the hill of [[inside]] a place lies on, which tells how wide the land around it is.
+/// Rock never steps back further than this can carry, and what is too narrow to stand is no land at all.
+pub fn peak(k: u64, x: f64, z: f64, f: f32) -> f32 {
+    if f <= -0.8 { return 8.0 }
+    if f >= 6.0 { return f + 8.0 }
+    let best = f
+    let px = x
+    let pz = z
+    for i in 0..9 {
+        let gx = inside(k, px + 0.7, pz) - inside(k, px - 0.7, pz)
+        let gz = inside(k, px, pz + 0.7) - inside(k, px, pz - 0.7)
+        let g = std.f32.sqrt(gx * gx + gz * gz) + 1.0e-4
+        // Long steps first, short ones to settle on the top.
+        let go = if i < 6 { 1.7 } else { 0.6 }
+        px += (gx / g * go).to_f64()
+        pz += (gz / g * go).to_f64()
+        best = std.f32.max(best, inside(k, px, pz))
+        if best > 7.0 { break }
+    }
+    best
+}
+
+/// How far inside land a place is once scraps too narrow to stand are gone, where the hill it lies on is `peak` high.
+pub fn sturdy(f: f32, peak: f32) -> f32 { if peak < 1.6 { std.f32.min(f, 0.0) - 1.5 } else { f } }
+
+/// Water on its way down: a pool, the stream that leaves it, and the lip where the stream falls off its island.
+/// It lands in the pool of the next brook, or is lost in the mist. All water of a layer stands at one height.
 @derive(Copy)
-pub struct Fall {
+pub struct Brook {
+    pub layer: u64
+    /// The middle of the pool and its radius.
     pub x: f64
     pub z: f64
-    /// The way it falls.
+    pub r: f32
+    /// The lip, the way the water falls there, and its width.
+    pub lx: f64
+    pub lz: f64
     pub ox: f32
     pub oz: f32
     pub width: f32
-    pub layer: u64
+    /// How far the stream wanders to its sides.
+    pub bend: f32
+    /// How far it falls, and whether it lands in a pool.
+    pub drop: f32
+    pub lands: bool
+    /// Whether another fall feeds the pool.
+    pub fed: bool
+}
+
+/// A place on the edge of an island and the way out from there.
+@derive(Copy)
+priv struct Lip {
+    x: f64
+    z: f64
+    ox: f32
+    oz: f32
 }
 
 /// Moves from a place to the nearest edge of layer `k`, if there is one close by.
-priv fn edge_near(k: u64, x: f64, z: f64) -> Option<Fall> {
+priv fn edge_near(k: u64, x: f64, z: f64) -> Option<Lip> {
     let px = x
     let pz = z
     for _ in 0..9 {
@@ -105,7 +151,7 @@ priv fn edge_near(k: u64, x: f64, z: f64) -> Option<Fall> {
         let gx = (inside(k, px + 0.8, pz) - inside(k, px - 0.8, pz)) / 1.6
         let gz = (inside(k, px, pz + 0.8) - inside(k, px, pz - 0.8)) / 1.6
         let g = std.f32.sqrt(gx * gx + gz * gz) + 0.05
-        if f.abs() < 0.12 { return .Some(Fall { x: px, z: pz, ox: -gx / g, oz: -gz / g, width: 1.0, layer: k }) }
+        if f.abs() < 0.12 { return .Some(Lip { x: px, z: pz, ox: -gx / g, oz: -gz / g }) }
         let go = std.f32.clamp(-f / g, -6.0, 6.0) * 0.8 / g
         px += (gx * go).to_f64()
         pz += (gz * go).to_f64()
@@ -124,86 +170,213 @@ pub struct Span {
 
 pub fn Span.has(s: Span, x: f64, z: f64) -> bool { x >= s.x0 && z >= s.z0 && x < s.x1 && z < s.z1 }
 
-priv const SPRING: f64 = 34.0
+priv const SPRING: f64 = 44.0
+/// No chain of brooks reaches further than this from where it springs.
+priv const COURSE: f64 = 95.0
 
-/// The waterfalls whose edge lies within a rectangle.
-pub fn falls_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Fall> {
-    let out: Vec<Fall> = []
-    let r = Span { x0, z0, x1, z1 }
-    let set: [(u64, f64, f64, f32); 7] = [(2, 11.0, -55.0, 1.0), (2, 19.0, -54.0, 1.5), (2, 27.0, -55.0, 0.9), (1, 24.0, -33.0, 1.1), (1, 3.0, -45.0, 0.7), (1, -16.0, -42.0, 0.9), (2, 66.0, -52.0, 1.3)]
-    if glade((x0 + x1) * 0.5, (z0 + z1) * 0.5) > 0.0 || x0 * x1 < 0.0 {
-        for (k, x, z, w) in set {
-            if x < x0 - 12.0 || x > x1 + 12.0 || z < z0 - 12.0 || z > z1 + 12.0 { continue }
-            if edge_near(k, x, z) is .Some(f) && r.has(f.x, f.z) { out.push(Fall { x: f.x, z: f.z, ox: f.ox, oz: f.oz, width: w, layer: k }) }
-        }
+/// Seconds that water falls for before it is `drop` metres down. The shaders use the same curve.
+pub fn fall_time(drop: f32) -> f32 { (0.22 * drop + std.f32.sqrt(0.0484 * drop * drop + 18.4 * drop)) / 9.2 }
+/// How far water has moved away from the lip after `t` seconds.
+pub fn fall_out(t: f32) -> f32 { 0.95 * t + 0.15 }
+
+/// How many metres inside the water of brook `b` a place is; below zero it is dry.
+pub fn Brook.wet(b: Brook, x: f64, z: f64) -> f32 {
+    let dx = (x - b.x).to_f32()
+    let dz = (z - b.z).to_f32()
+    let far = std.f32.sqrt(dx * dx + dz * dz)
+    let pool = b.r * (1.0 + 0.22 * noise2(x / 2.6, z / 2.6, WORLD + 720)) - far
+    // The stream runs on past the lip, so that its bed is open there.
+    let sx = (b.lx - b.x).to_f32()
+    let sz = (b.lz - b.z).to_f32()
+    let long = std.f32.sqrt(sx * sx + sz * sz) + 1.0e-3
+    let ux = sx / long
+    let uz = sz / long
+    let along = std.f32.clamp(dx * ux + dz * uz, 0.0, long + 1.6)
+    let off = b.bend * std.f32.sin(sat(along / long) * std.f32.TAU) 
+    let qx = dx - ux * along + uz * off
+    let qz = dz - uz * along - ux * off
+    let bed = b.width * 0.5 + 0.35 - std.f32.sqrt(qx * qx + qz * qz)
+    std.f32.max(pool, bed)
+}
+
+/// Whether solid ground closes in the whole of a brook, up to its lip.
+priv fn Brook.held(b: Brook) -> bool {
+    for i in 0..8 {
+        let d = around(i.to_f32() / 8.0 * std.f32.TAU).scale(b.r * 1.15 + 1.2)
+        if inside(b.layer, b.x + d.x.to_f64(), b.z + d.z.to_f64()) < 0.4 { return false }
     }
-    let i0 = std.f64.floor((x0 - 14.0) / SPRING).to_i64()
-    let j0 = std.f64.floor((z0 - 14.0) / SPRING).to_i64()
-    let i1 = std.f64.floor((x1 + 14.0) / SPRING).to_i64()
-    let j1 = std.f64.floor((z1 + 14.0) / SPRING).to_i64()
+    let sx = b.lx - b.x
+    let sz = b.lz - b.z
+    let long = std.f64.sqrt(sx * sx + sz * sz)
+    let side = (b.width * 0.5 + 0.9).to_f64()
+    let t = b.r.to_f64()
+    while t < long {
+        let u = t / long
+        let off = (b.bend * std.f32.sin(u.to_f32() * std.f32.TAU)).to_f64()
+        let x = b.x + sx * u - sz / long * off
+        let z = b.z + sz * u + sx / long * off
+        let need = std.f64.min(0.5, (long - t) * 0.3 - 0.6).to_f32()
+        for q in [-1.0f64, 1.0] { if inside(b.layer, x - sz / long * side * q, z + sx / long * side * q) < need { return false } }
+        t += 1.3
+    }
+    true
+}
+
+/// Lets water run from a pool at `(x, z)` to an edge of layer `k`, roughly toward `(ox, oz)`.
+priv fn outflow(k: u64, x: f64, z: f64, ox: f32, oz: f32, r: f32, width: f32, bend: f32) -> Option<Brook> {
+    for turn in [0.0f32, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6] {
+        let (sn, cs) = std.f32.sin_cos(turn)
+        let dx = (ox * cs - oz * sn).to_f64()
+        let dz = (ox * sn + oz * cs).to_f64()
+        let t = r.to_f64() + 2.0
+        let had = t
+        while t < 30.0 && inside(k, x + dx * t, z + dz * t) > 0.0 {
+            had = t
+            t += 1.5
+        }
+        if t >= 30.0 || t == had { continue }
+        for _ in 0..8 {
+            let m = (had + t) * 0.5
+            if inside(k, x + dx * m, z + dz * m) > 0.0 { had = m } else { t = m }
+        }
+        let lx = x + dx * had
+        let lz = z + dz * had
+        let gx = inside(k, lx + 0.8, lz) - inside(k, lx - 0.8, lz)
+        let gz = inside(k, lx, lz + 0.8) - inside(k, lx, lz - 0.8)
+        let g = std.f32.sqrt(gx * gx + gz * gz) + 0.01
+        // It must meet the edge squarely.
+        if -(gx * dx.to_f32() + gz * dz.to_f32()) / g < 0.55 { continue }
+        let b = Brook { layer: k, x, z, r, lx, lz, ox: dx.to_f32(), oz: dz.to_f32(), width, bend, drop: 0.0, lands: false, fed: false }
+        if b.held() { return .Some(b) }
+    }
+    .None
+}
+
+/// Follows water from a pool of layer `k` down to the mist. Empty where the land cannot carry it all the way.
+priv fn course(k: u64, x: f64, z: f64, ox: f32, oz: f32, r: f32, width: f32, bend: f32) -> Vec<Brook> {
+    let out: Vec<Brook> = []
+    let none: Vec<Brook> = []
+    let next = outflow(k, x, z, ox, oz, r, width, bend)
+    for _ in 0..LAYERS {
+        if next is .Some(start) {
+            let b = start
+            b.fed = out.len() > 0
+            b.drop = base(b.layer) + 24.0
+            let lower: [u64; 4] = [3, 2, 0, 1]
+            let found: Option<Brook> = .None
+            for q in lower {
+                if base(q) >= base(b.layer) { continue }
+                let fall = base(b.layer) - base(q)
+                let far = fall_out(fall_time(fall)).to_f64()
+                let px = b.lx + b.ox.to_f64() * far
+                let pz = b.lz + b.oz.to_f64() * far
+                let f = inside(q, px, pz)
+                if f < -2.6 { continue }
+                b.drop = fall
+                b.lands = true
+                found = outflow(q, px, pz, b.ox, b.oz, 1.7 + b.width, b.width * 1.15, b.bend * -0.8)
+                if found is .None { return none }
+                break
+            }
+            out.push(b)
+            if !b.lands { return out }
+            next = found
+        } else { return none }
+    }
+    out
+}
+
+/// All brooks that touch a rectangle.
+pub fn brooks_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Brook> {
+    let out: Vec<Brook> = []
+    let r = Span { x0: x0 - 8.0, z0: z0 - 8.0, x1: x1 + 8.0, z1: z1 + 8.0 }
+    // In the glade the springs lie behind chosen places on the edges.
+    let set: [(u64, f64, f64, f32); 7] = [(2, 11.0, -55.0, 1.0), (2, 19.0, -54.0, 1.5), (2, 27.0, -55.0, 0.9), (1, 24.0, -33.0, 1.1), (1, 3.0, -45.0, 0.7), (1, -16.0, -42.0, 0.9), (2, 66.0, -52.0, 1.3)]
+    for (k, x, z, w) in set {
+        if x + COURSE < x0 || x - COURSE > x1 || z + COURSE < z0 || z - COURSE > z1 { continue }
+        spring(mut out, r, k, x, z, w, 0.35)
+    }
+    let (i0, i1) = (std.f64.floor((x0 - COURSE) / SPRING).to_i64(), std.f64.floor((x1 + COURSE) / SPRING).to_i64())
+    let (j0, j1) = (std.f64.floor((z0 - COURSE) / SPRING).to_i64(), std.f64.floor((z1 + COURSE) / SPRING).to_i64())
     for j in j0..=j1 {
         for i in i0..=i1 {
             for k in 0..LAYERS {
                 let s = WORLD + 700 + k.to_u32() * 13
-                if rnd(i, j, s) > 0.42 { continue }
+                if rnd(i, j, s) > 0.62 { continue }
                 let x = (i.to_f64() + rnd(i, j, s + 1).to_f64()) * SPRING
                 let z = (j.to_f64() + rnd(i, j, s + 2).to_f64()) * SPRING
                 if glade(x, z) > 0.4 || inside(k, x, z).abs() > 9.0 { continue }
-                let e = edge_near(k, x, z)
-                if e is .Some(f) {
-                    let ex = f.x - x
-                    let ez = f.z - z
-                    // A short walk only, so that every tile finds the same falls.
-                    if ex * ex + ez * ez < 180.0 && r.has(f.x, f.z) { out.push(Fall { x: f.x, z: f.z, ox: f.ox, oz: f.oz, width: 0.6 + 1.1 * rnd(i, j, s + 3), layer: k }) }
-                }
+                spring(mut out, r, k, x, z, 0.8 + 1.0 * rnd(i, j, s + 3), 1.1 * (rnd(i, j, s + 4) - 0.5))
             }
         }
     }
     out
 }
 
+/// Finds the edge near a place, puts a spring behind it, and keeps the brooks that touch `r`.
+priv fn spring(mut out: Vec<Brook>, r: Span, k: u64, x: f64, z: f64, width: f32, bend: f32) {
+    if edge_near(k, x, z) is .Some(e) {
+        let ex = e.x - x
+        let ez = e.z - z
+        if ex * ex + ez * ez > 180.0 { return }
+        for back in [13.0f64, 10.0, 7.5, 5.5] {
+            let wide = std.f32.min(1.4 + width, back.to_f32() * 0.36)
+            let run = course(k, e.x - e.ox.to_f64() * back, e.z - e.oz.to_f64() * back, e.ox, e.oz, wide, width, bend)
+            if run.len() == 0 { continue }
+            for b in run {
+                let m = b.r.to_f64() + 1.0
+                if std.f64.max(b.x + m, b.lx) >= r.x0 && std.f64.min(b.x - m, b.lx) < r.x1 && std.f64.max(b.z + m, b.lz) >= r.z0 && std.f64.min(b.z - m, b.lz) < r.z1 { out.push(b) }
+            }
+            return
+        }
+    }
+}
+
+/// How many metres inside any water of layer `k` a place is.
+pub fn wetness(brooks: Vec<Brook>, k: u64, x: f64, z: f64) -> f32 {
+    let w: f32 = -30.0
+    for b in brooks { if b.layer == k { w = std.f32.max(w, b.wet(x, z)) } }
+    if k == 0 && x * x + z * z < 900.0 {
+        // The pools in front of where a visit starts.
+        let lx = x.to_f32()
+        let lz = z.to_f32()
+        let rough = 0.5 * noise2(x / 1.9, z / 1.9, WORLD + 721)
+        w = std.f32.max(w, std.f32.max(blob(lx, lz, 2.4, -8.6, 7.4, 4.6), blob(lx, lz, -4.2, -13.0, 4.0, 2.0)) + 0.5 + rough)
+    }
+    w
+}
+
 /// Water stands this far below the height an island is built around.
 pub const WATER: f32 = 0.12
 
-/// Height of the top of layer `k` at a place that lies `f` metres inside it.
-pub fn top(k: u64, x: f64, z: f64, f: f32, falls: Vec<Fall>, fine: bool) -> f32 {
+/// Height of the top of layer `k` at a place that lies `f` metres inside it, for a mesh of cells `step` wide.
+///
+/// The rule of water: the ground lies below the water's level exactly where [[wetness]] is above zero.
+/// So water never stands anywhere else, and its banks always close it in.
+pub fn top(k: u64, x: f64, z: f64, f: f32, brooks: Vec<Brook>, step: f32) -> f32 {
     let s = WORLD + 300 + k.to_u32() * 53
-    let broad = fbm(x / 27.0, z / 27.0, 2, s) * 1.9 + 0.30
-    let h = broad + noise2(x / 6.1, z / 6.1, s + 3) * 0.32
-    if fine {
-        // Slabs: the rock breaks in flat steps with sharp edges.
-        let q = noise2(x / 2.3, z / 2.3, s + 4)
-        let gap = 1.0 - noise2(x / 1.9 + 5.0, z / 1.9, s + 8).abs() * 5.0
-        h += step01(-0.05, 0.08, q) * 0.20 - 0.17 * sat(gap) + noise2(x / 0.8, z / 0.8, s + 5) * 0.13 + noise2(x / 0.33, z / 0.33, s + 6) * 0.03
-    }
+    let h = fbm(x / 27.0, z / 27.0, 2, s) * 1.9 + 0.30 + noise2(x / 6.1, z / 6.1, s + 3) * 0.32
+    // Slabs with sharp edges, and roughness, only where the mesh is fine enough to carry them.
+    if step < 1.5 { h += step01(-0.05, 0.08, noise2(x / 2.3, z / 2.3, s + 4)) * 0.20 - 0.10 }
+    if step < 0.6 { h += noise2(x / 0.9, z / 0.9, s + 5) * 0.11 - 0.17 * sat(1.0 - noise2(x / 1.9 + 5.0, z / 1.9, s + 8).abs() * 5.0) }
+    if step < 0.2 { h += noise2(x / 0.33, z / 0.33, s + 6) * 0.03 }
     // The land swells away from the edges of the larger islands.
     h += step01(8.0, 30.0, f) * 1.6
-    if k == 0 {
-        let g = glade(x, z)
-        if g > 0.0 {
-            // The pools in front of where a visit starts.
-            let lx = x.to_f32()
-            let lz = z.to_f32()
-            let a = blob(lx, lz, 2.4, -8.6, 7.4, 4.6)
-            let b = blob(lx, lz, -4.2, -13.0, 4.0, 2.0)
-            let dip = step01(-1.6, 0.9, std.f32.max(a, b))
-            let calm = (h - broad) * 1.2 + 0.22 + 0.55 * step01(4.0, 12.0, std.f32.sqrt((lx + 9.5) * (lx + 9.5) + (lz + 9.5) * (lz + 9.5)) * -1.0 + 14.0)
-            h = mix(h, mix(calm, (h - broad) - 0.42, dip), g * step01(34.0, 20.0, std.f32.sqrt(lx * lx + lz * lz)))
-        }
+    if k == 0 && x * x + z * z < 1200.0 {
+        // Low land around the first pools, rising to the great tree.
+        let lx = x.to_f32()
+        let lz = z.to_f32()
+        let calm = (h - 0.30) * 0.35 + 0.22 + 0.55 * step01(4.0, 12.0, 14.0 - std.f32.sqrt((lx + 9.5) * (lx + 9.5) + (lz + 9.5) * (lz + 9.5)))
+        h = mix(h, calm, step01(34.0, 20.0, std.f32.sqrt(lx * lx + lz * lz)))
     }
     h -= 0.55 * std.f32.exp(-std.f32.max(f, 0.0) / 0.5)
-    for w in falls {
-        if w.layer != k { continue }
-        // A stream leads to every fall.
-        let dx = (x - w.x).to_f32()
-        let dz = (z - w.z).to_f32()
-        let back = -(dx * w.ox + dz * w.oz)
-        if back < -3.0 || back > 9.0 { continue }
-        let off = (dx * w.oz - dz * w.ox + std.f32.sin(back * 0.9) * 0.5).abs()
-        let bed = step01(w.width * 0.5 + 1.1, w.width * 0.5, off) * step01(9.0, 5.0, back)
-        h = mix(h, -0.38, bed)
-    }
-    base(k) + h
+    // Dry ground always stays a little above the water's level.
+    let over = h + WATER - 0.10
+    let dry = 0.10 + (if over > 0.3 { over } else { 0.3 * std.f32.exp((over - 0.3) / 0.3) })
+    // Far away brooks are narrower than a cell and are left out.
+    let w = if step > 2.5 { -30.0 } else { wetness(brooks, k, x, z) }
+    if w > 0.0 { return base(k) - WATER - 0.05 - 0.55 * step01(0.0, 1.8, w) * step01(-0.5, 2.5, f) }
+    base(k) - WATER + mix(0.03 + 0.07 * step01(0.0, 0.5, -w), dry, step01(0.0, 3.4, -w))
 }
 
 /// How close a place is to a golden vein in the ground: the sign changes at the vein. In metres, roughly.
@@ -231,11 +404,11 @@ pub fn seam_life(x: f64, z: f64) -> f32 {
 /// The highest solid ground below or at `y`, for a camera that must not sink into the rock.
 pub fn floor_under(x: f64, y: f64, z: f64) -> f32 {
     let best: f32 = -1.0e6
-    let none: Vec<Fall> = []
+    let none: Vec<Brook> = []
     for k in 0..LAYERS {
         let f = inside(k, x, z)
-        if f <= -0.3 { continue }
-        let h = std.f32.max(top(k, x, z, f, none, true), base(k) - WATER)
+        if f <= -0.3 || f < 1.6 && sturdy(f, peak(k, x, z, f)) <= -0.3 { continue }
+        let h = std.f32.max(top(k, x, z, f, none, 0.5), base(k) - WATER)
         // Standing a little inside the rock still counts as standing on it.
         if h.to_f64() < y + 2.5 { best = std.f32.max(best, h) }
     }

@@ -43,6 +43,10 @@ pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
 @export("voltwood_floor")
 pub fn floor_at(x: f64, y: f64, z: f64) -> f32 { floor_under(x, y, z) }
 
+/// 1 where a place lies within a cliff.
+@export("voltwood_within")
+pub fn within_rock(x: f64, y: f64, z: f64) -> u32 { if within(x, y, z) { 1 } else { 0 } }
+
 /// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
 @export("voltwood_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
@@ -93,8 +97,8 @@ pub fn land(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32
 pub fn standing(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { hand_over(carved_shape(id, lod), mut out, mut index, mut loose, mut counts) }
 
 priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32]) -> u32 {
-    if counts.len() < 12 { return 0 }
-    let sums: [u32; 3] = [0, 0, 0]
+    if counts.len() < 14 { return 0 }
+    let sums: [u32; 5] = [0, 0, 0, 0, 0]
     if c.clay.bake(mut out, mut index, mut sums) == 0 { return 0 }
     // The particles nothing carved uses are left behind.
     let rest = Cloud.new(1)
@@ -111,6 +115,8 @@ priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], 
         lo = std.f32.min(lo, d.pos.y)
         hi = std.f32.max(hi, d.pos.y)
     }
+    counts[12] = sums[3]
+    counts[13] = sums[4]
     counts[10] = std.f32.to_bits(lo)
     counts[11] = std.f32.to_bits(hi)
     1
