@@ -159,11 +159,13 @@ priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) 
 pub const DRAWN: u64 = 64
 
 /// Writes what `flock.ts` needs to draw one bird, whoever steers him: his matrix, then the eye, right, up and back of the
-/// camera as his shaders want them, then his joints. `lens` is `Camera.lens`, `high` the height of the picture in pixels.
-pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera, lens: math.Mat4, aspect: f32, high: f32, mut out: [f32], o: u64) {
-    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave, (b.z - c.z).to_f32())
-    put(mut out, o, lens.mul(math.Mat4.from_cols(v4(p.left.scale(hoozap_moves.SIZE), 0.0), v4(p.crown.scale(hoozap_moves.SIZE), 0.0), v4(p.chest.scale(hoozap_moves.SIZE), 0.0), v4(from, 1.0))))
-    row(mut out, o + 16, p.inside(from.neg()).scale(1.0 / hoozap_moves.SIZE), c.wide * aspect)
+/// camera as his shaders want them, then his joints. `lens` is `Camera.lens`, `high` the height of the picture in pixels,
+/// `size` 1 for a grown one.
+pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera, lens: math.Mat4, aspect: f32, high: f32, size: f32, mut out: [f32], o: u64) {
+    let unit = hoozap_moves.SIZE * size
+    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave * size, (b.z - c.z).to_f32())
+    put(mut out, o, lens.mul(math.Mat4.from_cols(v4(p.left.scale(unit), 0.0), v4(p.crown.scale(unit), 0.0), v4(p.chest.scale(unit), 0.0), v4(from, 1.0))))
+    row(mut out, o + 16, p.inside(from.neg()).scale(1.0 / unit), c.wide * aspect)
     row(mut out, o + 20, p.inside(c.right), c.wide)
     row(mut out, o + 24, p.inside(c.up), high)
     row(mut out, o + 28, p.inside(c.back), 0.0)
@@ -182,7 +184,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     at[4] = std.f32.asin(std.f32.clamp(-c.back.y, -1.0, 1.0)).to_f64()
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     put(mut out, 0, lens)
-    drawn(b, p, c, lens, aspect, high, mut out, 16)
+    drawn(b, p, c, lens, aspect, high, 1.0, mut out, 16)
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
@@ -245,7 +247,7 @@ pub fn wild_open(won: [u32]) -> u64 {
 pub fn wild_step(flock: u64, id: u64, dt: f32, now: f64, clock: f64) -> u32 {
     let .Some((bird, _, _)) = seen_by(id) else { return 0 }
     let won = std.hot.try_with_box_mut<Flock, u32>(flock) { f =>
-        f.gather(bird.x, bird.z, (clock / STRETCH).to_u64(), f.squares.len() == 0)
+        f.gather(bird.x, bird.z, clock, f.squares.len() == 0)
         f.step(bird, dt, now)
         if dt > 0.0 { f.win(bird) } else { 0 }
     }
@@ -258,6 +260,7 @@ pub fn wild_clear(flock: u64) -> u32 {
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         f.all = []
         f.squares = []
+        f.nests = []
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -296,52 +299,132 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
     if ok is .Some(true) { 1 } else { 0 }
 }
 
-/// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his number, then
-/// the way he flies and his speed.
-pub const SHOWN: u64 = 72
+/// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
+/// the way he flies and his speed, then his level and three spare ones.
+pub const SHOWN: u64 = 76
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
 @export("play_wild_see")
 pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]) -> u32 {
     let .Some((_, c, aspect)) = seen_by(id) else { return 0 }
-    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose)>>(flock) { f =>
-        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose)> = []
-        for w in f.all { all.push((w.seed, w.bird, w.pose)) }
+    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32)>>(flock) { f =>
+        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32)> = []
+        for w in f.all { all.push((w.seed, w.bird, w.pose, w.size(), w.level)) }
         all
     } else { return 0 }
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     let n: u64 = 0
-    for (seed, b, p) in all {
+    for (seed, b, p, size, level) in all {
         if (n + 1) * SHOWN > out.len() || n + 1 > seeds.len() { break }
         let o = n * SHOWN
-        drawn(b, p, c, lens, aspect, high, mut out, o)
-        row(mut out, o + DRAWN, math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32()), 0.0)
+        drawn(b, p, c, lens, aspect, high, size, mut out, o)
+        row(mut out, o + DRAWN, math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32()), size)
         row(mut out, o + DRAWN + 4, b.way(), b.speed)
+        row(mut out, o + DRAWN + 8, math.Vec3.new(level.to_f32(), 0.0, 0.0), 0.0)
         seeds[n] = seed
         n += 1
     }
     n.to_u32()
 }
 
-/// Where the last one was won: x, y, z.
+/// Where the last one was won: x, y, z, and his level.
 @export("play_wild_spot")
 pub fn wild_spot(flock: u64, mut at: [f64]) -> u32 {
-    let .Some(p) = std.hot.try_with_box<Flock, [f64; 3]>(flock) { f => f.spot } else { return 0 }
-    if at.len() < 3 { return 0 }
-    for i in 0..3 { at[i] = p[i] }
+    let .Some(p) = std.hot.try_with_box<Flock, [f64; 4]>(flock) { f => [f.spot[0], f.spot[1], f.spot[2], f.rank.to_f64()] } else { return 0 }
+    if at.len() < 4 { return 0 }
+    for i in 0..4 { at[i] = p[i] }
+    1
+}
+
+/// Tells which nest trees stand around, as the forest's `voltwood_props` writes them. Everything else in the list is passed over.
+@export("play_wild_nests")
+pub fn wild_nests(flock: u64, props: [f64]) -> u32 {
+    let n = std.hot.try_with_box_mut<Flock, u32>(flock) { f =>
+        for i in 0..props.len() / 7 {
+            let o = i * 7
+            if props[o + 3].to_u32() == voltwood.NEST { f.nest(voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: voltwood.NEST, turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 }) }
+        }
+        f.nests.len().to_u32()
+    }
+    n ?? 0
+}
+
+/// `f32` numbers to one egg: its middle from the camera and half its height, how it is turned, and the seconds since it
+/// hatched, below zero until then.
+pub const EGG: u64 = 6
+
+/// Writes the eggs and broken shells in the nests around, as the player of flight `id` sees them, and into `seeds` who is
+/// inside. Returns how many.
+@export("play_wild_eggs")
+pub fn wild_eggs(flock: u64, id: u64, mut out: [f32], mut seeds: [u32]) -> u32 {
+    let .Some((_, c, _)) = seen_by(id) else { return 0 }
+    let .Some(all) = std.hot.try_with_box<Flock, Vec<(f64, f64, f64, f32, f32, f64, u32)>>(flock) { f =>
+        let all: Vec<(f64, f64, f64, f32, f32, f64, u32)> = []
+        for n in f.nests {
+            for k in 0..PLACES {
+                let p = n.place(k, f.clock)
+                let (x, y, z) = n.bed(k)
+                // A new egg grows into its place within a moment.
+                if p.age < SHELL { all.push((x, y, z, 0.44 * hoozap_moves.smooth(0.0, 5.0, (p.age + BREED).to_f32()), (p.seed % 628).to_f32() * 0.01, p.age, p.seed)) }
+            }
+        }
+        all
+    } else { return 0 }
+    let n: u64 = 0
+    for (x, y, z, size, turn, age, seed) in all {
+        let from = math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32())
+        // Further away nobody can tell it from the twigs.
+        if (n + 1) * EGG > out.len() || n + 1 > seeds.len() || from.dot(from) > 8100.0 { continue }
+        row(mut out, n * EGG, from, size)
+        out[n * EGG + 4] = turn
+        out[n * EGG + 5] = age.to_f32()
+        seeds[n] = seed
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// For pictures and for trying out: the nest next to the player of flight `id` and when something happens there. Writes
+/// its x, y, z, the way that leads out of it, and the seconds until the next egg hatches after `clock`.
+@export("play_wild_nest")
+pub fn wild_nest(flock: u64, id: u64, clock: f64, mut at: [f64]) -> u32 {
+    if at.len() < 5 { return 0 }
+    let .Some((b, _, _)) = seen_by(id) else { return 0 }
+    let .Some((x, y, z, yaw, wait)) = std.hot.try_with_box<Flock, (f64, f64, f64, f64, f64)>(flock) { f =>
+        let best = 1.0e18f64
+        let found: (f64, f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0, -1.0)
+        for n in f.nests {
+            let d = (n.x - b.x) * (n.x - b.x) + (n.z - b.z) * (n.z - b.z)
+            if d >= best { continue }
+            best = d
+            let wait = ROUND
+            for k in 0..PLACES {
+                let age = n.place(k, clock).age
+                wait = std.f64.min(wait, if age < 0.0 { -age } else { ROUND - age })
+            }
+            found = (n.x, n.y, n.z, n.out().to_f64(), wait)
+        }
+        found
+    } else { return 0 }
+    if wait < 0.0 { return 0 }
+    at[0] = x
+    at[1] = y
+    at[2] = z
+    at[3] = yaw
+    at[4] = wait
     1
 }
 
 /// For pictures and tests: puts wild one `seed` at a place, looking along `yaw`.
 @export("play_wild_put")
 pub fn wild_put(flock: u64, seed: u32, x: f64, y: f64, z: f64, yaw: f32) -> u32 {
-    let w = settle(std.f64.floor(x / HOME).to_i64(), std.f64.floor(z / HOME).to_i64(), seed)
+    let w = settle(seed, (x, z), 1.0, level_of(seed, 1.0))
     w.bird.x = x
     w.bird.y = y
     w.bird.z = z
     w.bird.yaw = yaw
-    w.level = y.to_f32()
+    w.keep = y.to_f32()
     w.pose.follow(w.bird, hoozap_moves.Wish {}, 0.1)
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         f.all.push(w.clone())
@@ -401,7 +484,7 @@ pub fn root(flag: u32) -> u32 {
     let seeds: [u32; 1] = [0]
     let f = wild_open(seeds)
     let k = kept_open(wide, 0)
-    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide)
+    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide) + wild_nests(f, wide) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
     let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_add(k, 1, 0.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
