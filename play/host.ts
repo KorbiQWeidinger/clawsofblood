@@ -26,7 +26,7 @@ interface Window {
     /** Lets time pass for the wild ones and the eggs while he and the camera stay. */
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
-    wilds(): { seed: number; level: number; size: number; metres: number; health: number; numbers: Float32Array }[];
+    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; numbers: Float32Array }[];
   };
 }
 
@@ -368,6 +368,6 @@ interface Window {
     },
     wait(seconds) { for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; hunt(1 / 60, held); } window.voltwood!.clock = held; },
     form: form => birds.only(form),
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, numbers: b.numbers })),
   };
 })();
