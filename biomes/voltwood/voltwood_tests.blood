@@ -351,6 +351,7 @@ test "every plant grows where the table of niches lets it, and most of the groun
     let seen: [u64; 6] = [0; 6]
     let land: u64 = 0
     let free: u64 = 0
+    let open: u64 = 0
     for i in 0..110 {
         let (tx, tz) = spread(i)
         let t = Tile.survey(tx, tz, 0, PATCH)
@@ -358,11 +359,14 @@ test "every plant grows where the table of niches lets it, and most of the groun
         for g in all {
             let f = read(t, t.sheets[g.layer].f, g.x, g.z)
             let s = t.spot(g.layer, g.x, g.z, f)
+            let home = in_colony(g.plant, t.ox + g.x.to_f64(), t.oz + g.z.to_f64())
             for line in table {
                 if line.plant != g.plant { continue }
                 let d = s.by[line.by.to_u64()]
-                assert d >= line.from && d <= line.to
+                assert d >= line.from && d <= line.to || home && welcome(s)
                 assert g.size >= line.small && g.size <= line.large
+                // Alone on open ground nothing grows.
+                if home && d > line.to { open += 1 }
             }
             seen[g.plant.to_u64()] += 1
         }
@@ -380,7 +384,39 @@ test "every plant grows where the table of niches lets it, and most of the groun
         }
     }
     for n in seen { assert n > 3 }
-    assert free * 10 > land * 6
+    // Not bare either: Korbi found four plants in five by a tree too empty.
+    assert open * 2 > seen[FERNS.to_u64()]
+    assert free * 100 > land * 55 && free * 100 < land * 78
+}
+
+/// Whether a colony with this plant reaches to a place.
+priv fn in_colony(plant: u32, x: f64, z: f64) -> bool {
+    let ci = std.f64.floor(x / COLONY).to_i64()
+    let cj = std.f64.floor(z / COLONY).to_i64()
+    for j in cj - 1..=cj + 1 {
+        for i in ci - 1..=ci + 1 {
+            let c = match colony(i, j) { .Some(c) => c, .None => continue }
+            let kind = kinds()[c.kind]
+            let reach = (c.r + kind.apart).to_f64()
+            if (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < reach * reach && (kind.plant == plant || kind.guest == plant) { return true }
+        }
+    }
+    false
+}
+
+test "colonies keep their distance from each other" {
+    let some: u64 = 0
+    for j in -40i64..40 {
+        for i in -40i64..40 {
+            let a = match colony(i, j) { .Some(c) => c, .None => continue }
+            some += 1
+            for (di, dj) in [(1i64, 0i64), (0, 1), (1, 1), (1, -1)] {
+                let b = match colony(i + di, j + dj) { .Some(c) => c, .None => continue }
+                assert (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) >= HEARTS * HEARTS * 0.999
+            }
+        }
+    }
+    assert some > 2500 && some < 5800
 }
 
 test "nothing that grows dips into the ground or through a stone" {
