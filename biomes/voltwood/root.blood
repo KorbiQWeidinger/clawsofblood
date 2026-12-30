@@ -122,6 +122,18 @@ priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], 
         lo = std.f32.min(lo, d.pos.y)
         hi = std.f32.max(hi, d.pos.y)
     }
+    // Who asks for more numbers is told where the crystals are, from the corner of the square: x, y, z and size as float bits.
+    if counts.len() > 14 {
+        let n = std.num.min(c.glass.len(), (counts.len() - 15) / 4)
+        counts[14] = n.to_u32()
+        for i in 0..n {
+            let (p, size) = c.glass[i]
+            counts[15 + i * 4] = std.f32.to_bits(p.x)
+            counts[16 + i * 4] = std.f32.to_bits(p.y)
+            counts[17 + i * 4] = std.f32.to_bits(p.z)
+            counts[18 + i * 4] = std.f32.to_bits(size)
+        }
+    }
     counts[12] = sums[3]
     counts[13] = sums[4]
     counts[10] = std.f32.to_bits(lo)
