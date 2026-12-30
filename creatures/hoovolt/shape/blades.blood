@@ -54,17 +54,19 @@ priv fn strayed(line: [[f32; 2]], root: [f32; 2], tip: [f32; 2], way: Way, k: u6
 priv fn wing_on(m: f32, seed: u64) -> Vec<Blade> {
     let drawn = wing_blades()
     let out: Vec<Blade> = Vec.new()
-    for i in 0..drawn.len() {
-        out.push(grown(drawn[i], Way { id: i, m, seed, wild: 1.0, long: REACH[i], broad: 1.22, full: 0.55 }))
+    for k in 0..REACH.len() {
         // The feathers that Hoozap does not have yet grow between his.
-        if i <= 5 { out.push(grown(between(drawn[i], drawn[i + 1]), Way { id: 100 + i, m, seed, wild: 1.0, long: (REACH[i] + REACH[i + 1]) * 0.49, broad: 1.22, full: 0.55 })) }
+        let i = k / 2
+        let blade = if k % 2 == 0 { drawn[i].clone() } else { between(drawn[i], drawn[i + 1]) }
+        out.push(grown(blade, Way { id: i + 100 * (k % 2), m, seed, wild: 1.0, long: REACH[k], broad: mix(0.85, 1.22, sat(k.to_f32() / 3.0)), full: 0.55 }))
     }
+    out.push(grown(drawn[7], Way { id: 7, m, seed, wild: 1.0, long: 1.25, broad: 1.22, full: 0.55 }))
     out
 }
 
-/// How much longer than Hoozap's his feathers are. The first ones are short and lie along the front edge like slats, so that
-/// the tips of all of them make one round fan.
-const REACH: [f32; 8] = [0.86, 1.08, 1.24, 1.30, 1.30, 1.28, 1.24, 1.20]
+/// How much longer than Hoozap's his feathers are, from the wrist inward. The front edge begins with three short ones, each
+/// longer than the one before, and then come the long ones.
+const REACH: [f32; 13] = [0.66, 0.82, 1.02, 1.34, 1.46, 1.48, 1.46, 1.44, 1.42, 1.40, 1.36, 1.32, 1.28]
 
 /// A blade half way between two neighbours, with the outline of the first.
 priv fn between(a: Blade, b: Blade) -> Blade {
