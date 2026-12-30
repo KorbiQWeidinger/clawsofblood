@@ -67,7 +67,11 @@ pub struct Bird {
     /// How hard he beats, eased.
     pub effort: f32 = 0.0
     pub tuck: f32 = 0.0
+    /// What is left, in parts of all he can have.
     pub stamina: f32 = 1.0
+    /// How much he can have and how fast it comes back, both in parts of what everybody begins with. Levels raise them.
+    pub reserve: f32 = 1.0
+    pub refill: f32 = 1.0
     pub worn: bool = false
     pub stalled: bool = false
     /// Seconds since the last beat.
@@ -149,7 +153,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
             let s = std.f32.sin(b.beat / DOWN * std.f32.PI)
             push = b.effort * s * s * 2.0 / DOWN
         }
-        b.stamina = std.f32.max(0.0, b.stamina - COST * b.effort * dt)
+        b.stamina = std.f32.max(0.0, b.stamina - COST / b.reserve * b.effort * dt)
         b.rest = 0.0
         if b.beat >= 1.0 {
             b.beat -= 1.0
@@ -161,7 +165,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     } else {
         b.effort += (0.0 - b.effort) * ease(6.0, dt)
         b.rest += dt
-        if b.rest > PAUSE { b.stamina = std.f32.min(1.0, b.stamina + REST * dt) }
+        if b.rest > PAUSE { b.stamina = std.f32.min(1.0, b.stamina + REST * b.refill / b.reserve * dt) }
     }
     b.tuck += (dive - b.tuck) * ease(if dive > b.tuck { 7.0 } else { 4.5 }, dt)
 
