@@ -22,7 +22,13 @@ const Player = (() => {
     } catch { return null; } // An old browser without Ed25519 plays without a name.
   };
   const keys = () => made ??= make();
+  const NAME = 'wildbeat.name'; let name = ''; try { name = localStorage.getItem(NAME) ?? ''; } catch { /* Without one. */ }
+  // Nothing that is invisible, turns the direction of writing, or makes a line high.
+  const tidy = (s: string) => [...s.replace(/[\p{C}\p{Zl}\p{Zp}]|\p{M}{3,}/gu, '')].slice(0, 16).join('');
   return {
+    tidy,
+    /** The name he has chosen, '' for none. It is no proof of who he is. */
+    get name() { return tidy(name).trim(); }, set name(s: string) { name = tidy(s); try { localStorage.setItem(NAME, name.trim()); } catch { /* For this visit only. */ } },
     /** His twelve words. */
     words: () => Twelve.say(had ??= bits()),
     /** Becomes the player of these bits. The page has to be loaded again. */

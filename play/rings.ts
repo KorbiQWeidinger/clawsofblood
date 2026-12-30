@@ -40,5 +40,10 @@ const Rings = (() => {
     const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b>';
     return { e, set(level: number, health: number) { const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.lastElementChild!.textContent = String(level); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
   };
-  return { set, deny, bars, foe };
+  /** What stands above another person: the name, if there is one, and the level. */
+  const person = () => {
+    const e = document.createElement('div'), b = document.createElement('b'), ring = document.createElement('i'); e.className = 'person'; ring.className = 'ring'; e.append(b, ring);
+    return { e, set(level: number, name: string) { if (b.textContent !== name) b.textContent = name; if (ring.textContent !== String(level)) ring.textContent = String(level); } };
+  };
+  return { set, deny, bars, foe, person };
 })();

@@ -118,6 +118,9 @@ pub struct Node {
     pub card_key: Vec<u8> = []
     /// What I keep for others, see keep.blood.
     pub keep: Keep = Keep {}
+    /// What I show, and what others show, see tag.blood.
+    pub tag: Tag = Tag { id: 0, change: 0, level: 0, name: [] }
+    pub tags: Vec<Tag> = []
 }
 
 pub fn Node.new(id: u64, born: u32, seed: u64, now: f64) -> Node {
@@ -363,6 +366,7 @@ pub fn Node.up(mut n: Node, id: u64) {
     n.links[i].heard = n.now
     n.links[i].talk = 200
     n.greet(i)
+    n.introduce(id)
     n.share(id)
 }
 pub fn Node.down(mut n: Node, id: u64) {
@@ -409,6 +413,11 @@ pub fn Node.hear(mut n: Node, from: u64, door: bool, bytes: [u8]) {
             if n.links[i].talk == 0 { return }
             n.links[i].talk -= 1
             n.stones(from, bytes)
+        }
+        TAG => {
+            if n.links[i].talk == 0 { return }
+            n.links[i].talk -= 1
+            n.tagged(from, bytes)
         }
         BYE => {
             n.task(CLOSE_LINK, from, [])

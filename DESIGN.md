@@ -98,7 +98,8 @@ flowchart LR
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
-- The title screen shows how many players are online in total. In the game you see only how many are close.
+- The title screen shows how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
+- People have a name they choose and a yellow level above them, Hoozaps of the computer only a grey level.
 
 **Proposed**
 
