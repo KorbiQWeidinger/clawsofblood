@@ -89,7 +89,7 @@ flowchart LR
 
 *The chosen direction for the title screen. This is a mood image, not the game.*
 
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 12).
+**Open**: [a "Made with Blood" line before the title](#open-questions) (question 13).
 
 ## Health, stamina and level
 
@@ -111,19 +111,21 @@ This replaces the two curved particle bars.
 
 This replaces the wheel and switching in the middle of a fight.
 
-**Proposed**: each animal keeps its own health, and resting animals heal slowly. Otherwise switching would be a free way to heal.
+**Proposed**: each species keeps its own health, and resting animals heal slowly. Otherwise switching would be a free way to heal.
 
 ## Levelling up
 
 **Decided**
 
-- Every creature levels on its own.
-- You do both: you pick abilities as you level, and your animal evolves at a few big milestones.
+- **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
+- At a level-up you choose what grows: health, stamina, how fast health recovers, or how fast stamina recovers.
+- An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
 **Proposed**
 
-- At each level you choose one of three abilities: a new attack, or an upgrade to one you have.
+- A level-up can give several points to spend. Korbi said "maybe".
+- New attacks still come with levels, as decided on 29 December. How they fit with the four values is [open](#open-questions) (question 5).
 - You choose when you are ready. A level-up during a fight never interrupts it.
 - An animal evolves at levels 10 and 25.
 
@@ -132,6 +134,7 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
+- Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
 - Hoozap gets four attacks. Three are named: lightning dodge, thunder shock from its body, and a called lightning strike. **Proposed** as the fourth: a volley of feathers.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
@@ -175,7 +178,7 @@ Hoozap's picture is the older particle version, the other eight are concept imag
 
 **Decided**: there is only one of each legendary in the world. One player at a time can be it, and when that player falls, it roams free again for others to hunt.
 
-No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 9).
+No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 10).
 
 ## The world
 
@@ -257,14 +260,15 @@ None of these blocks what is being built now.
 | 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Not chosen; Korbi has been asked |
 | 3 | What happens to a species' level when its lives run out? | It is kept, and the next defeated enemy of that species makes it playable again |
 | 4 | How many lives does the species you start with have? | One |
-| 5 | Which element beats which? | The table under [Fighting](#fighting) |
-| 6 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
-| 7 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
-| 8 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
-| 9 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
-| 10 | Are the names Chillynx and Flambat final? | Used as working names |
-| 11 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
-| 12 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
+| 5 | Do you still pick new attacks when you level, next to the four values? | Yes, at some levels, each designed when its attack is |
+| 6 | Which element beats which? | The table under [Fighting](#fighting) |
+| 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
+| 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
+| 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
+| 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
+| 11 | Are the names Chillynx and Flambat final? | Used as working names |
+| 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
+| 13 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
@@ -283,7 +287,8 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Fights | Real-time action | Turn-based; real-time with slow motion |
 | Players | Single-player first, then multiplayer without a server | Single-player only; multiplayer from the start |
 | World | Many regions | One stormy or one bright style |
-| Levelling | Abilities and evolution; every creature on its own | Only one of the two |
+| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |
+| Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
 | Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
