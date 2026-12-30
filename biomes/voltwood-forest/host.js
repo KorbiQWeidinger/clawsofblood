@@ -24,12 +24,12 @@
         const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(64);
         postMessage({ ready: 1 }); return;
       }
-      const ok = d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 14, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
+      const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 14, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
       const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 14)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
-      if (!ok) { postMessage({ key: d.key, shape: d.shape, lod: d.lod, failed: 1 }); return; }
+      if (!ok) { postMessage({ key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, failed: 1 }); return; }
       // Small pieces count their corners in two bytes.
       const wide = n[0] > 65535, count = n[1] + n[2] + n[12] + n[13], idx = wide ? b.slice(index, index + count * 4) : new Uint16Array(new Uint32Array(b, index, count)).buffer;
-      const r = { key: d.key, shape: d.shape, lod: d.lod, n, wide, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
+      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, wide, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
   const workers = [], idle = [], errands = [];
@@ -160,28 +160,31 @@
     // The page with one island shows the same things on a small stage, to look at them closely.
     const island = document.documentElement.dataset.world === 'island' ? { k: 'island', tx: 0, tz: 0, island: 1, state: 0, rank: -9e9, d: 0 } : null;
     const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]) => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
-    const cam = Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
-    if (!island) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
-    const Q = { scale: 1, detail: small ? .8 : 1, keep: small ? 90e6 : 300e6 };
+    // A page with a stage of its own, such as biomes/voltwood-assets, brings its camera and says what is carved and where it stands.
+    const stage = window.Stage;
+    const cam = stage ? stage.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
+    if (!island && !stage) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
+    const Q = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
     // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
-    const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 34], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
+    const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 26], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
     const tiles = new Map(), chunks = new Map(), shapes = [];
     let frame = 0, wanted = 0, have = 0;
     if (island) { tiles.set(island.k, island); errands.push(island); wanted++; }
-    for (let i = 0; i < REACH.length; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!island || STAGE.some(p => p.shape === i)) { errands.push(s); wanted++; } return s; }).reverse());
+    for (let i = 0; i < REACH.length; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!stage && (!island || STAGE.some(p => p.shape === i))) { errands.push(s); wanted++; } return s; }).reverse());
     const want = (l, tx, tz, d) => {
       const k = l + '/' + tx + '/' + tz; let t = tiles.get(k);
       if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d }; tiles.set(k, t); errands.push(t); wanted++; }
       t.seen = frame; t.d = d; t.rank = -t.l * 1e4 + d; return t;
     };
-    arrive = m => { have++; if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod], m); const t = tiles.get(m.key); if (t) settle(t, m); };
+    arrive = m => { have++; if (m.gallery) return stage.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod], m); const t = tiles.get(m.key); if (t) settle(t, m); };
     const pump = () => {
       if (!errands.length || !idle.length) return;
       errands.sort((a, b) => a.rank - b.rank);
       while (idle.length && errands.length) {
         const t = errands.shift();
+        if (t.gallery) { t.state = 1; idle.pop().postMessage({ key: t.k, gallery: t.gallery, shape: t.shape }); continue; }
         if (t.shape !== undefined) { t.state = 1; idle.pop().postMessage({ shape: t.shape, lod: t.lod }); continue; }
         if (!t.island && frame - t.seen > 30) { tiles.delete(t.k); wanted--; continue; }
         t.state = 1; idle.pop().postMessage({ key: t.k, island: t.island, tx: t.tx, tz: t.tz, level: t.l });
@@ -230,7 +233,9 @@
       const stand = p => {
         const [wide, tall, first] = REACH[p.shape], a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, r = wide * p.size, t = tall * p.size;
         const d = Math.hypot(Math.max(0, Math.hypot(a, c) - r * .5), Math.max(0, b, -(b + t)));
-        if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
+        // On a phone the last trees sink into the mist, where little of them is left to see anyway.
+        const veil = small && p.shape !== 9 ? (540 - d) / 90 : 1;
+        if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || veil <= 0 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
         // Once in a form it stays there a little longer, so that small moves change nothing.
         const f = first * p.size * Q.detail, stay = l => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
         let lod = d < f * stay(1) ? 0 : d < f * 2.6 * stay(2) ? 1 : d < f * 7 * stay(3) ? 2 : 3;
@@ -240,10 +245,11 @@
         if (p.mix < 1) p.mix = Math.min(1, p.mix + step);
         else if (p.lod !== lod) { p.old = p.lod; p.lod = lod; p.mix = step < 1 ? .001 : 1; }
         p.seen = frame;
-        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix < 1 ? p.mix : 0 });
+        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix < 1 ? p.mix : veil < 1 ? veil : 0 });
         if (p.mix < 1) stands.push({ p, g: shapes[p.shape][p.old], a, b, c, d, fade: p.mix - 1, ghost: 1 });
       };
-      if (island) {
+      if (stage) stage.plan(stand, chosen);
+      else if (island) {
         if (island.state === 2) chosen.add(island);
         STAGE.forEach(stand);
       } else {
@@ -261,9 +267,9 @@
       for (const t of live) {
         t.shown = chosen.has(t) ? Math.min(1, t.shown + step) : t.shown - step;
         if (t.shown <= 0 || t.state !== 2) { live.delete(t); t.shown = 0; continue; }
-        const s = t.island ? 0 : TILE * 2 ** t.l; t.X = t.tx * s; t.Z = t.tz * s; t.seen = frame;
+        const s = t.island ? 0 : TILE * 2 ** t.l; t.X = t.tx * s + (t.dx || 0); t.Y = t.dy || 0; t.Z = t.tz * s + (t.dz || 0); t.seen = frame;
         const X = t.X - cam.x, Z = t.Z - cam.z;
-        if (t.solid && (t.island || visible(X - 3, t.lo - cam.y - 1, Z - 3, X + s + 3, t.hi - cam.y + 1, Z + s + 3))) list.push(t);
+        if (t.solid && (t.island || visible(X - 3, t.Y + t.lo - cam.y - 1, Z - 3, X + s + 3, t.Y + t.hi - cam.y + 1, Z + s + 3))) list.push(t);
         t.fade = t.shown >= 1 ? 0 : chosen.has(t) ? t.shown : -t.shown;
       }
       list.sort((a, b) => a.d - b.d); stands.sort((a, b) => a.d - b.d);
@@ -283,25 +289,25 @@
         }
         for (const t of list) {
           const n = t[which]; if (!n || !t.fade === !!fade) continue;
-          gl.vertexAttrib4f(6, t.X - cam.x, -cam.y, t.Z - cam.z, 1); gl.vertexAttrib4f(7, 1, 0, -1, t.fade); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++;
+          gl.vertexAttrib4f(6, t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1); gl.vertexAttrib4f(7, 1, 0, -1, t.fade); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++;
         }
       }
     };
     // Still or falling water of every tile.
     const flowing = (p, which) => {
       use(p);
-      for (const t of list) { const n = t[which]; if (!n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, -cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++; }
+      for (const t of list) { const n = t[which]; if (!n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++; }
     };
-    const wrap = a => ((a % 4096) + 4096) % 4096;
+    const wrap = a => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
     const loose = (p, group, corners) => {
       use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
-      for (const t of list) { const l = t.loose[group]; if (!l.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, -cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(l.a); strip(corners, l.n); }
+      for (const t of list) { const l = t.loose[group]; if (!l.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(l.a); strip(corners, l.n); }
     };
     // Lightning in the wood: far away only its widest strokes.
     const charges = () => {
       const p = veins; use(p);
       for (const s of stands) {
-        const l = shapes[s.p.shape][s.g.lod].loose[VEINS]; if (!l.n || s.ghost || s.d > (small ? 170 : 260)) continue;
+        const l = s.g.loose[VEINS]; if (!l.n || s.ghost || s.d > (small ? 170 : 260)) continue;
         gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat); gl.bindVertexArray(l.a); strip(4, Math.ceil(l.n * Math.max(.07, Math.min(1, 26 / s.d))));
       }
     };
@@ -379,6 +385,7 @@
       const g = Math.max(0, (.5 + .5 * Math.sin(s * .085 - clock * 1.05 + 1.3 * Math.sin(c * .045 + clock * .21))) * (.6 + .4 * Math.sin(s * .021 - clock * .37 + c * .03)));
       return .22 + 1.05 * g * g;
     };
+    stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
     window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
@@ -456,7 +463,7 @@
         gaps = []; work = 0; renewed = now;
       }
     };
-    const help = small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
+    const help = stage ? '' : small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
     let shown = false;
     addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
     document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });

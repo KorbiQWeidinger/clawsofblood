@@ -84,31 +84,31 @@ pub fn inside(k: u64, x: f64, z: f64) -> f32 {
     f + rough
 }
 
-/// The height of the hill of [[inside]] a place lies on, which tells how wide the land around it is.
+/// How far inside land one gets from a place without crossing a gap, which tells how wide the land around it is.
 /// Rock never steps back further than this can carry, and what is too narrow to stand is no land at all.
 pub fn peak(k: u64, x: f64, z: f64, f: f32) -> f32 {
     if f <= -0.8 { return 8.0 }
-    if f >= 6.0 { return 18.0 }
+    if f >= 11.0 { return 23.0 }
     let best = f
-    let px = x
-    let pz = z
-    for i in 0..9 {
-        let gx = inside(k, px + 0.7, pz) - inside(k, px - 0.7, pz)
-        let gz = inside(k, px, pz + 0.7) - inside(k, px, pz - 0.7)
-        let g = std.f32.sqrt(gx * gx + gz * gz) + 1.0e-4
-        // Long steps first, short ones to settle on the top.
-        let go = if i < 6 { 1.7 } else { 0.6 }
-        px += (gx / g * go).to_f64()
-        pz += (gz / g * go).to_f64()
-        best = std.f32.max(best, inside(k, px, pz))
-        if best > 6.0 { break }
+    // Look around as far as land reaches without a gap. Every look changes smoothly from place to place, so that no
+    // single spot is taken for wide land while its neighbours are not.
+    for d in 0..8 {
+        let (sn, cs) = std.f32.sin_cos(d.to_f32() * std.f32.TAU / 8.0)
+        let way: f32 = 9.0
+        for r in [2.0f32, 4.0, 6.5, 9.0] {
+            let there = inside(k, x + (cs * r).to_f64(), z + (sn * r).to_f64())
+            best = std.f32.max(best, std.f32.min(there, 3.5 + 4.0 * way))
+            way = std.f32.min(way, there)
+            if way < -0.8 { break }
+        }
+        if best > 11.0 { break }
     }
     // Wide land carries whatever the weather leaves of it.
-    std.f32.min(best, 6.0) + 12.0 * step01(2.5, 6.0, best)
+    std.f32.min(best, 11.0) + 12.0 * step01(7.0, 11.0, best)
 }
 
-/// How far inside land a place is once scraps too narrow to stand are gone, where the hill it lies on is `peak` high.
-pub fn sturdy(f: f32, peak: f32) -> f32 { if peak < 0.45 { std.f32.min(f, 0.0) - 1.5 } else { f } }
+/// How far inside land a place is once scraps too narrow to stand are gone, where [[peak]] says how wide the land around it is.
+pub fn sturdy(f: f32, peak: f32) -> f32 { f - (peak + 1.5) * step01(3.5, 1.9, peak) }
 
 /// Water on its way down: a pool, the stream that leaves it, and the lip where the stream falls off its island.
 /// It lands in the pool of the next brook, or is lost in the mist. All water of a layer stands at one height.
@@ -408,10 +408,10 @@ pub fn floor_under(x: f64, y: f64, z: f64) -> f32 {
     let none: Vec<Brook> = []
     for k in 0..LAYERS {
         let f = inside(k, x, z)
-        if f <= -0.3 || f < 0.45 && sturdy(f, peak(k, x, z, f)) <= -0.3 { continue }
+        if f <= -1.2 || f < 3.0 && shore(k, x, z) <= -0.1 { continue }
         let h = std.f32.max(top(k, x, z, f, none, 0.5), base(k) - WATER)
-        // Standing a little inside the rock still counts as standing on it.
-        if h.to_f64() < y + 2.5 { best = std.f32.max(best, h) }
+        // A foot that has sunk in a little still stands on it; anything lower is inside or below.
+        if h.to_f64() < y + 1.1 { best = std.f32.max(best, h) }
     }
     best
 }

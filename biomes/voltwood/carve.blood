@@ -165,7 +165,9 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             if f >= real { continue }
             let sum = math.Vec3.ZERO
-            let crease: f32 = if dot.kind == WICKER { -0.2 } else { 0.74 }
+            let crease: f32 = if dot.kind == WICKER { -0.2 } else if dot.kind == CAP { 0.35 } else { 0.74 }
+            // Ground that a foot could stand on flows; only walls and stones keep their edges.
+            if dot.kind == ROCK && way[f].y > 0.45 { crease = 0.40 }
             for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > crease { sum = sum.add(flat[meets[r]]) } }
             let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
             let which = seen.len()
@@ -242,7 +244,7 @@ priv fn write_corner(mut out: [u32], i: u64, d: Dot, n: math.Vec3, bulge: f32, u
     let patch = noise3(q.scale(0.55), 77) * 0.35 + noise3(q.scale(1.9), 78) * 0.20
     let color = d.color
     // How much moss lies here; the shader paints its edge.
-    let moss = std.f32.max(std.f32.min(d.moss, 1.0) * step01(0.46, 0.96, up + patch * 1.5 - 0.12), d.moss - 1.0)
+    let moss = if d.kind == CAP { d.moss } else { std.f32.max(std.f32.min(d.moss, 1.0) * step01(0.46, 0.96, up + patch * 1.5 - 0.12), d.moss - 1.0) }
     let shade = sat(d.sky * (1.0 - 2.4 * std.f32.max(0.0, -bulge)))
     out[at] = std.f32.to_bits(d.pos.x)
     out[at + 1] = std.f32.to_bits(d.pos.y)
@@ -577,7 +579,7 @@ pub fn hang_frond(mut c: Cloud, from: math.Vec3, long: f32, sky: f32) {
     let old = c.unit()
     let shape = c.unit()
     let had = c.state
-    if pick < [0.31f32, 0.31, 0.24, 0.10][i] {
+    if pick < [0.31f32, 0.28, 0.17, 0.06][i] {
         let blue = paint(0.12, 0.17, 0.33).lerp(paint(0.20, 0.15, 0.30), c.unit()).lerp(paint(0.24, 0.20, 0.20), 0.8 * step01(0.80, 1.0, old))
         for k in 0..count {
             // The first leaf hangs longest; the others part to its sides, each a little shorter.
@@ -590,7 +592,7 @@ pub fn hang_frond(mut c: Cloud, from: math.Vec3, long: f32, sky: f32) {
             let tone = c.range(0.6, 1.4)
             let open = sky * c.range(0.6, 1.0)
             if i == 3 && k > 0 { break }
-            let more = [1.0f32, 1.0, 1.15, 1.8][i]
+            let more = [1.0f32, 1.08, 1.5, 2.6][i]
             // Three kinds of leaf: broad, common and fine.
             let kind = if shape < 0.40 { BROAD } else if shape < 0.80 { FEATHER } else { FINE }
             leaf(mut c, from, way, size * mix(1.0, more, 0.35), size * slim * 0.78 * more * (if kind == BROAD { 1.22 } else { 1.0 }), bend, [4u64, 2, 1, 1][i], Dot { pos: from, color: blue.scale(tone), kind, sky: open, sway: 0.6 })
@@ -684,8 +686,8 @@ priv fn on_top(x: f32, z: f32) -> math.Vec3 { v3(x, island_top(x, z), z) }
 
 /// A chipped rock.
 pub fn boulder_carved(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
-    let cols: u64 = if c.lod < 2 { 8 } else { 4 }
-    let rows: u64 = if c.lod < 2 { 5 } else { 3 }
+    let cols: u64 = [8u64, 6, 4, 4][c.lod.to_u64()]
+    let rows: u64 = [5u64, 4, 3, 3][c.lod.to_u64()]
     let from = c.clay.dots.len()
     let off = c.dir().scale(20.0)
     let turn = c.range(0.0, 6.0)
@@ -710,39 +712,6 @@ pub fn boulder_carved(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
         }
     }
     c.clay.weave(from, cols, rows, true)
-}
-
-/// A few mushrooms with glowing caps.
-pub fn caps(mut c: Cloud, at: math.Vec3, size: f32, sides: u64) {
-    let count = 3 + (c.unit() * 3.0).to_u64()
-    for m in 0..count {
-        let foot = at.add(around(m.to_f32() * 2.4 + c.unit()).scale(size * 0.45 * std.f32.sqrt(m.to_f32())))
-        let y0 = at.y - 0.10
-        let tall = size * c.range(0.5, 1.15)
-        let wide = size * c.range(0.24, 0.40)
-        let lean = around(c.range(0.0, 6.28)).scale(tall * 0.18)
-        let from = c.clay.dots.len()
-        let prof: [(f32, f32, f32); 7] = [(0.20, 0.0, 0.25), (0.15, 0.55, 0.45), (0.17, 0.92, 0.9), (0.92, 0.86, 1.0), (1.0, 0.94, 0.55), (0.72, 1.16, 0.34), (0.0, 1.27, 0.26)]
-        let rings: u64 = if c.lod == 0 { 7 } else { 3 }
-        for q in 0..rings {
-            // From afar a stem, a rim and a tip will do.
-            let (r, h, g) = prof[if rings == 7 { q } else { [0u64, 3, 6][q] }]
-            for i in 0..sides {
-                let d = around(i.to_f32() / sides.to_f32() * std.f32.TAU)
-                c.clay.dots.push(Dot { pos: v3(foot.x, y0 + tall * h, foot.z).add(lean.scale(h * h)).add(d.scale(wide * r)), color: paint(0.93, 0.76, 0.52), kind: CAP, gold: g, sway: 0.22 * sat(h) })
-            }
-        }
-        c.clay.weave(from, sides, rings, true)
-    }
-}
-
-pub fn fern_carved(mut c: Cloud, at: math.Vec3, size: f32) {
-    let n = 6 + (c.unit() * 3.0).to_u64()
-    let turn = c.unit() * 6.28
-    for i in 0..n {
-        let out = around(turn + (i.to_f32() + c.range(-0.25, 0.25)) / n.to_f32() * std.f32.TAU)
-        leaf(mut c, at, out.scale(0.8).add(v3(0.0, c.range(1.0, 2.3), 0.0)), size * c.range(0.8, 1.25), size * 0.19, 1.75, [4u64, 2, 1, 1][c.lod.to_u64()], Dot { pos: at, color: paint(0.16, 0.45, 0.66), kind: FERN, volt: 0.4, sway: 0.5 })
-    }
 }
 
 /// Molten gold that wanders over the ground, forking on its way.
@@ -875,42 +844,46 @@ pub fn carved(id: u32) -> Cloud {
     }
 }
 
-/// Water falling from the lip of a brook: a thin veil, strands before it that part, thin out and end at their own
-/// heights, and the spray where it lands.
+/// Water falling from the lip of a brook: a rounded body of water, ropes that part from it and stand out before it,
+/// the foam it heaps up where it lands, and the spray above that. The shader makes the lumps in it travel down.
 pub fn cascade(mut c: Cloud, b: Brook, lip: math.Vec3, level: u32) {
     let near = level < 2
     let out = v3(b.ox, 0.0, b.oz)
     let side = v3(-b.oz, 0.0, b.ox)
     let whole = fall_time(b.drop)
-    let rows: u64 = if near { 19 } else if level < 3 { 10 } else { 7 }
+    let rows: u64 = if level == 0 { 17 } else if near { 11 } else { 7 }
     let had = c.state
     c.state = hash(b.lx.to_i64(), b.lz.to_i64(), 9) | 1
-    let strands: u64 = if near { 7 } else if level < 3 { 4 } else { 0 }
-    for w in 0..=strands {
-        let veil = w == 0
-        let cols: u64 = if level > 2 { 2 } else if veil { 5 } else { 3 }
+    let ropes: u64 = if near { 5 } else if level < 3 { 3 } else { 0 }
+    for w in 0..=ropes {
+        let body = w == 0
+        let cols: u64 = if level > 2 { 3 } else if body { if near { 7 } else { 4 } } else if level == 0 { 5 } else { 3 }
         let from = c.clay.dots.len()
         let seed = c.unit()
-        // Where it leaves the lip, how wide it is, how far it stands before the veil, how it drifts aside, where it ends.
-        let at = if veil { 0.0 } else { ((w - 1).to_f32() + c.range(0.2, 0.8)) / strands.to_f32() * 2.0 - 1.0 }
-        let half = if veil { 0.5 } else { c.range(0.07, 0.17) * (if near { 1.0 } else { 1.7 }) } * b.width
-        let ahead = if veil { 0.0 } else { c.range(0.03, 0.34) }
-        let drift = if veil { 0.0 } else { at * 0.16 + c.range(-0.10, 0.10) }
-        let end = if veil || c.unit() < 0.5 { 1.0 } else { c.range(0.45, 0.9) }
+        // Where it leaves the lip, how wide it is, how it drifts aside, where it ends.
+        let at = if body { 0.0 } else { ((w - 1).to_f32() + c.range(0.25, 0.75)) / ropes.to_f32() * 2.0 - 1.0 }
+        let half = if body { 0.5 } else { c.range(0.08, 0.17) * (if near { 1.0 } else { 1.5 }) } * b.width
+        let drift = if body { 0.0 } else { at * 0.20 + c.range(-0.08, 0.08) }
+        let end = if body || c.unit() < 0.5 { 1.0 } else { c.range(0.5, 0.95) }
         let quick = c.unit()
+        // The body draws together as it speeds up, while the ropes come loose from it.
+        let thick = if body { 0.34 } else { 1.0 }
         for j in 0..rows {
             let k = j.to_f32() / (rows - 1).to_f32()
             // Rows lie closer together at the lip, where the water bends most.
             let t = whole * end * std.f32.pow(k, 1.25)
             let y = -4.6 * t * t / (1.0 + 0.22 * t)
+            let wide = half * (if body { 1.0 - 0.25 * step01(0.0, 0.8, t) + 0.26 * t } else { sat(0.35 + 1.4 * t) * (1.0 + 0.45 * t) })
+            // Before the lip it lies flat on the stream.
+            let swell = step01(0.0, 0.45, t)
             for i in 0..cols {
                 let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
-                let wide = half * (1.0 + (if veil { 0.18 } else { 0.7 }) * t)
-                let across = at * b.width * 0.42 + u * wide + drift * t * b.width
-                let round = (1.0 - u * u) * sat(t * 2.0) * (if veil { 0.18 } else { half })
-                let pos = lip.add(out.scale(fall_out(t) - 0.55 * std.f32.exp(-t * 4.0) + ahead * sat(t * 1.6) + round)).add(side.scale(across)).add(v3(0.0, y + 0.02 + (if veil { 0.0 } else { 0.015 }), 0.0))
+                let (sn, cs) = std.f32.sin_cos(u * 0.5 * std.f32.PI)
+                let across = at * b.width * 0.36 * (1.0 - 0.15 * swell) + sn * wide + drift * t * b.width
+                let ahead = (if body { cs * thick } else { 0.34 * std.f32.sqrt(1.0 - at * at) * b.width * 0.5 / half + cs * 0.9 }) * half * swell
+                let pos = lip.add(out.scale(fall_out(t) - 0.55 * std.f32.exp(-t * 4.0) + ahead)).add(side.scale(across)).add(v3(0.0, y + 0.02 + 0.10 * (1.0 - swell) * cs * b.width * 0.5, 0.0))
                 let gone = if b.lands && end == 1.0 { 1.0 } else { step01(1.0, 0.60, k) }
-                c.clay.dots.push(Dot { pos, color: v3(sat(half / 2.0), seed, if veil { 0.0 } else { 0.3 + 0.7 * quick }), kind: SHEET, sky: gone, volt: if b.lands { sat(1.0 - (b.drop + y) / 1.6) } else { 0.0 }, u, v: t / 8.0 })
+                c.clay.dots.push(Dot { pos, color: v3(sat(half / 2.0), seed, if body { 0.0 } else { 0.3 + 0.7 * quick }), kind: SHEET, sky: gone, volt: if b.lands { sat(1.0 - (b.drop + y) / 1.6) } else { 0.0 }, gold: 0.5 + 0.5 * b.ox, sway: 0.5 + 0.5 * b.oz, u, v: t / 8.0 })
             }
         }
         for j in 0..rows - 1 {
@@ -921,6 +894,28 @@ pub fn cascade(mut c: Cloud, b: Brook, lip: math.Vec3, level: u32) {
         }
     }
     c.state = had
+    if b.lands && level < 3 {
+        // Foam heaps up around the place where it lands. `v` of 1 tells the shader.
+        let mid = lip.add(out.scale(fall_out(whole) + 0.12 * b.width)).add(v3(0.0, -b.drop + 0.02, 0.0))
+        let cols: u64 = if near { 14 } else { 8 }
+        let from = c.clay.dots.len()
+        for j in 0..4 {
+            let r = j.to_f32() / 3.0
+            for i in 0..cols {
+                let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+                let reach = r * (1.0 + 0.16 * std.f32.sin(i.to_f32() * 2.4)) * (0.45 + 0.42 * b.width)
+                let pos = mid.add(side.scale(d.x * reach * 1.35)).add(out.scale(d.z * reach)).add(v3(0.0, 0.34 * (1.0 - r * r), 0.0))
+                c.clay.dots.push(Dot { pos, color: v3(0.5, rnd(i.to_i64(), j.to_i64(), 3), 1.0), kind: SHEET, sky: 1.0, volt: 1.0, gold: 0.5 + 0.5 * b.ox, sway: 0.5 + 0.5 * b.oz, u: r, v: 1.0 })
+            }
+        }
+        for j in 0..3 {
+            for i in 0..cols {
+                let a = from + j * cols + i
+                let e = from + j * cols + (i + 1) % cols
+                for q in [a, a + cols, e + cols, a, e + cols, e] { c.clay.sheets.push(q.to_u32()) }
+            }
+        }
+    }
     if !b.lands || level > 2 { return }
     let foot = lip.add(out.scale(fall_out(whole))).add(v3(0.0, -b.drop + 0.03, 0.0))
     for i in 0..96 {
