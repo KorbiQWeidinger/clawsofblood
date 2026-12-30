@@ -275,3 +275,17 @@ test "a wild one of level 1 has less health and never jumps aside" {
     assert settle(77, (0.0, 0.0), 1.0, 1).me.most < 70 && settle(77, (0.0, 0.0), 1.0, 5).me.most >= 100
     assert awake(1) == 0.0 && awake(2) > 0.0 && awake(3) > awake(2) && awake(40) < 0.3
 }
+
+test "a beginner is left alone by the bold ones of a higher level" {
+    for level in [1u32, 3] {
+        let f = Flock { squares: [(0, 0)] }
+        meet_at(mut f, seed_of(1000, true), 7, 0.0, -14.0, 3.1)
+        f.all[0].me.level = level
+        let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 } }
+        for k in 0..30u64 {
+            f.clock = 100.0 + k.to_f64() / 60.0
+            f.step(mut g, 1.0 / 60.0, k.to_f64() / 60.0)
+        }
+        assert (f.all[0].mind.foe == PLAYER) == (level == 1)
+    }
+}

@@ -137,16 +137,17 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
-- At a level-up you choose what grows: health, stamina, how fast health recovers, or how fast stamina recovers.
+- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
 **Proposed**
 
-- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
+- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a little speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
+- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks are equally fast for everyone.
 - Two enemies of your own level make level 2, and each further level takes half an enemy more.
 - Wild creatures have the points of their level too, spread at random.
-- New attacks still come with levels, as decided on 29 December. How they fit with the four values is [open](#open-questions) (question 5).
+- New attacks still come with levels, as decided on 29 December. How they fit with the five values is [open](#open-questions) (question 5).
 - You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 10 and 25.
 
@@ -186,9 +187,9 @@ This replaces the wheel and switching in the middle of a fight.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
-- **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. From level 4 on it has all of it, and it dodges and flees more often with each level.
+- **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. Until you are level 3, those of a higher level than yours only fight back. From level 4 on a wild one has all its health, and it dodges and flees more often with each level.
 - **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its circle stays on, the camera looks toward it, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges.
-- When nobody has fought you for 20 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
+- When nobody has fought you for 12 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
 - At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes, 4 to 6 seconds, an enemy flies calmly on ahead of you, a little slower than you, so that you get your chance. They fight about 12 metres above the ground, so that nobody has to beat his wings all the time.
 - Health comes back by itself, 10 seconds after the last hit for you and 40 seconds after it for the wild ones.
 - Whoever loses all health is struck by lightning and falls apart into light. The one you beat joins your collection. One beaten by another wild one is nobody's.
@@ -301,7 +302,7 @@ None of these blocks what is being built now.
 | 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Common ones more often, by the spawn rates |
 | 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
-| 5 | Do you still pick new attacks when you level, next to the four values? | Yes, at some levels, each designed when its attack is |
+| 5 | Do you still pick new attacks when you level, next to the five values? | Yes, at some levels, each designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
@@ -335,7 +336,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Leaving during a fight | The computer plays on for you, and the result counts | Escaping by reloading the page |
 | Teaming up | Made hard: ranged attacks hit the closest enemy | |
 | World | Many regions | One stormy or one bright style |
-| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |
+| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina, how fast either recovers or speed; evolution at milestones | Only abilities; only evolution |
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |

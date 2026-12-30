@@ -4,14 +4,14 @@
 /// When the last one is gone the player begins again as somebody new. All looks of a species share one level.
 ///
 /// It is written down as plain numbers: which way of writing it is, the one worn, how often the player has died, all the
-/// experience, the points in the four of `Powers`, then three for every creature: its species, its number and when it was
+/// experience, the points in the five of `Powers`, then three for every creature: its species, its number and when it was
 /// won in milliseconds since 1970. The level and the points still to spend follow from that. Every step from one note to
 /// the next follows from the note and what happened, so others can check it.
 namespace play
 
 /// The way of writing. It changes when the meaning of the numbers does.
-const FORM: f64 = 2.0
-const HEAD: u64 = 8
+const FORM: f64 = 3.0
+const HEAD: u64 = 9
 /// Species. There is one so far.
 pub const HOOZAP: u32 = 0
 
@@ -58,9 +58,9 @@ pub fn Kept.points(k: Kept) -> u64 {
     if spent < all { all - spent } else { 0 }
 }
 
-/// Puts one point into one of the four, see `Powers.plus`.
+/// Puts one point into one of the five, see `Powers.plus`.
 pub fn Kept.spend(mut k: Kept, which: u32) -> bool {
-    if which > 3 || k.points() == 0 { return false }
+    if which >= THINGS || k.points() == 0 { return false }
     k.powers = k.powers.plus(which)
     true
 }
@@ -116,7 +116,7 @@ pub fn Kept.lose(mut k: Kept, met: [f32], time: f64) -> u32 {
 
 pub fn Kept.numbers(k: Kept) -> Vec<f64> {
     let p = k.powers
-    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.deaths.to_f64(), k.experience.to_f64(), p.health.to_f64(), p.stamina.to_f64(), p.heal.to_f64(), p.refill.to_f64()]
+    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.deaths.to_f64(), k.experience.to_f64(), p.health.to_f64(), p.stamina.to_f64(), p.heal.to_f64(), p.refill.to_f64(), p.swift.to_f64()]
     for w in k.all {
         out.push(w.species.to_f64())
         out.push(w.seed.to_f64())
@@ -129,8 +129,17 @@ pub fn Kept.numbers(k: Kept) -> Vec<f64> {
 priv fn whole(x: f64) -> Option<u32> { if x >= 0.0 && x < 4294967296.0 && std.f64.floor(x) == x { .Some(x.to_u32()) } else { .None } }
 
 /// Reads it again. What makes no sense is left out, so a damaged note never stops the game. With nobody in it the player
-/// begins as `own`.
+/// begins as `own`. In form 2 there were no points for speed.
 pub fn kept_from(n: [f64], own: u32) -> Kept {
+    if n.len() >= HEAD - 1 && n[0] == 2.0 {
+        let now: Vec<f64> = [FORM]
+        for i in 1..n.len() {
+            if i == HEAD - 1 { now.push(0.0) }
+            now.push(n[i])
+        }
+        if n.len() == HEAD - 1 { now.push(0.0) }
+        return kept_from(now, own)
+    }
     if n.len() < HEAD || n[0] != FORM { return begin(own) }
     let k = Kept {}
     for i in 0..(n.len() - HEAD) / 3 {
@@ -145,7 +154,7 @@ pub fn kept_from(n: [f64], own: u32) -> Kept {
     if whole(n[1]) is .Some(seed) { let _ = k.wear(seed) }
     k.deaths = whole(n[2]) ?? 0
     k.experience = (whole(n[3]) ?? 0).to_u64()
-    let p = Powers { health: whole(n[4]) ?? 0, stamina: whole(n[5]) ?? 0, heal: whole(n[6]) ?? 0, refill: whole(n[7]) ?? 0 }
+    let p = Powers { health: whole(n[4]) ?? 0, stamina: whole(n[5]) ?? 0, heal: whole(n[6]) ?? 0, refill: whole(n[7]) ?? 0, swift: whole(n[8]) ?? 0 }
     // Nobody has spent more than the level gives.
     if p.spent() <= (k.level() - 1).to_u64() * POINTS.to_u64() { k.powers = p }
     k
@@ -183,5 +192,5 @@ pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
     if fresh + deaths - lost > wins + (if anew { 1 } else { 0 }) || deaths > wins { return false }
     if b.experience < a.experience + worth(1) * fresh || b.experience > a.experience + wins * worth(a.level() + ABOVE) { return false }
     let (p, q) = (a.powers, b.powers)
-    q.health >= p.health && q.stamina >= p.stamina && q.heal >= p.heal && q.refill >= p.refill
+    q.health >= p.health && q.stamina >= p.stamina && q.heal >= p.heal && q.refill >= p.refill && q.swift >= p.swift
 }

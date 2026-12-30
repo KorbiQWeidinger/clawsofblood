@@ -117,14 +117,14 @@ priv fn Pose.settle(mut p: Pose, b: Bird, dt: f32) {
 }
 
 priv fn Pose.fly(mut p: Pose, b: Bird, wish: Wish, dt: f32) {
-    let fast = smooth(8.0, 22.0, b.speed)
+    let fast = smooth(8.0, 22.0, b.own())
     p.deep += ((if b.beating { b.effort } else { 0.0 }) - p.deep) * ease(if b.beating { 14.0 } else { 7.0 }, dt)
     // The crown of his head points this far above his path: he sits up when slow or working hard, and lies flat when fast.
-    let _ = p.lean.go(mix(mix(0.66, 0.36, fast) + 0.16 * p.deep + 0.20 * (1.0 - smooth(6.0, 9.0, b.speed)), 0.10, b.tuck), 7.0, 0.9, dt)
+    let _ = p.lean.go(mix(mix(0.66, 0.36, fast) + 0.16 * p.deep + 0.20 * (1.0 - smooth(6.0, 9.0, b.own())), 0.10, b.tuck), 7.0, 0.9, dt)
     let _ = p.roll.go(b.bank, 13.0, 0.85, dt)
     let _ = p.press.go(std.f32.clamp(0.17 * b.load, -0.1, 0.6) * (1.0 - b.tuck) + 0.05 * std.f32.clamp(b.air.y, -3.0, 6.0) * (1.0 - b.tuck), 15.0, 0.45, dt)
     let _ = p.lift.go(std.f32.clamp(0.06 * (b.load - 1.0) + 0.015 * b.air.y, -0.15, 0.25), 9.0, 0.5, dt)
-    let slow = 1.0 - smooth(6.5, 11.0, b.speed)
+    let slow = 1.0 - smooth(6.5, 11.0, b.own())
     let _ = p.spread.go(mix(0.12 + 0.34 * slow + 0.16 * b.lean.abs() + 0.10 * std.f32.max(wish.climb, 0.0), -0.12, b.tuck), 8.0, 0.8, dt)
     let _ = p.pitch.go(std.f32.clamp(0.30 * wish.climb + 0.22 * (b.load - 1.0), -0.4, 0.5) - 0.12 * slow, 9.0, 0.6, dt)
     let _ = p.side.go(b.lean, 7.0, 0.6, dt)
@@ -170,7 +170,7 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
         p.joints[o + 2] = std.f32.min(e, 0.70) - 0.09 * open - 0.05 * std.f32.max(b.load - 1.0, 0.0) + deep * (0.16 * falling - 0.22 * rising)
         // To roll, one wing bites into the air and the other lets go.
         p.joints[o + 3] = open * (0.04 + 0.13 * m * change) + deep * (0.34 * falling - 0.30 * rising)
-        p.joints[o + 4] = sat(p.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.speed) + deep * 0.42 * rising + 0.42 * weak))
+        p.joints[o + 4] = sat(p.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.own()) + deep * 0.42 * rising + 0.42 * weak))
         p.joints[o + 5] = p.press.at + deep * (0.62 * falling - 0.42 * rising)
     }
     p.joints[16] = p.pitch.at - 0.10 + 0.10 * deep * (falling - rising)

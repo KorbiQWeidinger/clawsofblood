@@ -857,10 +857,11 @@ pub fn kept_spend(id: u64, which: u32) -> u32 {
 }
 
 /// How many numbers [[kept_state]] writes.
-pub const STATE: u64 = 12
+pub const STATE: u64 = 14
 
 /// Writes how strong the player is: the level, the experience for the next one so far and in all, the points to spend; then
-/// most health, most stamina, and how much of each comes back in a second; then the same four with one more point.
+/// most health, most stamina, how much of each comes back in a second, and speed as a percentage of the full speed;
+/// then the same five, each with one more point.
 @export("play_kept_state")
 pub fn kept_state(id: u64, mut out: [f32]) -> u32 {
     if out.len() < STATE { return 0 }
@@ -870,21 +871,22 @@ pub fn kept_state(id: u64, mut out: [f32]) -> u32 {
     out[1] = so_far.to_f32()
     out[2] = needed(level).to_f32()
     out[3] = points.to_f32()
-    let now = [p.most_health(), p.most_stamina(), p.health_back(), p.stamina_back()]
-    for i in 0..4 {
-        out[4 + i] = now[i]
-        out[8 + i] = now[i] + MORE[i]
+    let now = p.all()
+    for i in 0..THINGS {
+        out[4 + i.to_u64()] = now[i.to_u64()]
+        out[9 + i.to_u64()] = p.plus(i).all()[i.to_u64()]
     }
     1
 }
 
-/// Gives the player's flight his stamina: how much he can have and how much comes back in a second. What is left stays the
-/// same part of it.
+/// Gives the player's flight his stamina, how much he can have and how much comes back in a second, and his speed as a
+/// percentage. What is left of his stamina stays the same part of it.
 @export("play_reserve")
-pub fn reserve(id: u64, most: f32, back: f32) -> u32 {
+pub fn reserve(id: u64, most: f32, back: f32, speed: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.bird.reserve = most / STAMINA
         f.bird.refill = back / REFILL
+        f.bird.quicken(speed / 100.0)
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -999,7 +1001,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()

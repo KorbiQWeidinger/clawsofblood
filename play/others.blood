@@ -25,6 +25,9 @@ priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from
 @derive(Copy)
 pub struct Coming { pub age: f32 = -1.0, pub seed: u32 = 0 }
 
+/// Nobody hears how fast somebody else can be, only how fast he is. For the way he moves his body the middle will do.
+const ABOUT: f32 = (SWIFT + SWIFTEST) * 0.5
+
 /// A Thunder Jump as others hear of it.
 @derive(Copy)
 pub struct Leap { pub mark: u32, pub way: math.Vec3, pub far: f32, pub speed: f32 }
@@ -52,11 +55,11 @@ pub fn pack(b: hoozap_moves.Bird, a: hoozap_moves.Attack, birth: Coming) -> [u32
 pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Coming, Option<Leap>) {
     let (a, b, c) = (form[0], form[1], form[2])
     let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
-    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, .None) }
+    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG * ABOUT, swift: ABOUT }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, .None) }
     let flags = c >> 24
     if flags & JUMPS != 0 {
         let up = widen(a >> 16, -1.6, 1.6, 65535.0)
-        let b_ = hoozap_moves.Bird { x, y, z, yaw, climb: up * 0.6, speed: 13.0 }
+        let b_ = hoozap_moves.Bird { x, y, z, yaw, climb: up * 0.6, speed: 13.0 * ABOUT, swift: ABOUT }
         let (sy, cy) = std.f32.sin_cos(yaw)
         let (su, cu) = std.f32.sin_cos(up)
         return (b_, Coming {}, .Some(Leap { mark: c & 0xffff, way: math.Vec3.new(sy * cu, su, -cy * cu), far: widen(b & 0xff, 0.0, hoozap_moves.JUMP, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0) }))
@@ -70,7 +73,7 @@ pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Com
         effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: if foot { 0.0 } else { widen(b >> 24, 0.0, 1.0, 255.0) }
         slope: if foot { widen(b >> 24, -1.0, 1.0, 255.0) } else { 0.0 }, on: if foot { .Ground } else if flags & LANDS != 0 { .Landing } else { .Air }
         beat: if foot { 0.0 } else { part }, pace: if foot { part } else { 0.0 }, load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
-        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0
+        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0, swift: ABOUT
     }, Coming {}, .None)
 }
 
@@ -136,6 +139,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.climb += (goal.climb - b.climb) * q
     b.bank += (goal.bank - b.bank) * q
     b.speed += (goal.speed - b.speed) * q
+    b.swift = goal.swift
     b.effort += (goal.effort - b.effort) * q
     b.tuck += (goal.tuck - b.tuck) * q
     b.load += (goal.load - b.load) * q
@@ -158,7 +162,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
         b.beat = 0.0
     }
     if b.beating {
-        let rate = 2.5 * hoozap_moves.mix(0.82, 1.0, b.effort) * hoozap_moves.mix(1.18, 0.92, hoozap_moves.smooth(6.0, 16.0, b.speed))
+        let rate = 2.5 * hoozap_moves.mix(0.82, 1.0, b.effort) * hoozap_moves.mix(1.18, 0.92, hoozap_moves.smooth(6.0, 16.0, b.own()))
         o.goal.beat += rate * dt
         if o.goal.beat >= 1.0 { o.goal.beat -= 1.0 }
         let off = o.goal.beat - b.beat
