@@ -1,0 +1,98 @@
+/// Soft self-shadowing for Serpyre. The rest pose is splatted into a density grid, which is swept along
+/// the six axis directions with a widening blur, so each particle learns how open it is to each side.
+namespace wilds
+
+const SP_NX: u64 = 66
+const SP_NY: u64 = 66
+const SP_NZ: u64 = 330
+const SP_CELL: f32 = 0.0098
+const SP_GRID_X: f32 = -0.3234
+const SP_GRID_Y: f32 = -0.215
+const SP_GRID_Z: f32 = -2.67
+
+priv fn sp_grid_at(p: math.Vec3) -> math.Vec3 {
+    v3(
+        std.f32.clamp((p.x - SP_GRID_X) / SP_CELL - 0.5, 0.0, 63.9),
+        std.f32.clamp((p.y - SP_GRID_Y) / SP_CELL - 0.5, 0.0, 63.9),
+        std.f32.clamp((p.z - SP_GRID_Z) / SP_CELL - 0.5, 0.0, 327.9),
+    )
+}
+
+/// Light arriving from the `positive` or negative end of an axis at every cell.
+priv fn sp_sweep(g: Vec<f32>, mut out: Vec<f32>, axis: u64, positive: bool) {
+    let dims: [u64; 3] = [SP_NX, SP_NY, SP_NZ]
+    let strides: [u64; 3] = [1, SP_NX, SP_NX * SP_NY]
+    let b = (axis + 1) % 3
+    let d = (axis + 2) % 3
+    let n = dims[axis]
+    let nb = dims[b]
+    let nd = dims[d]
+    let sb = strides[b]
+    let sd = strides[d]
+    let front: Vec<f32> = Vec.filled(nb * nd, 1.0)
+    let next: Vec<f32> = Vec.filled(nb * nd, 1.0)
+    for step in 0..n {
+        let layer = (if positive { n - 1 - step } else { step }) * strides[axis]
+        for j in 0..nd {
+            let j0 = if j == 0 { 0 } else { j - 1 }
+            let j1 = std.num.min(j + 1, nd - 1)
+            for i in 0..nb {
+                let i0 = if i == 0 { 0 } else { i - 1 }
+                let i1 = std.num.min(i + 1, nb - 1)
+                let soft = front[i + nb * j] * 0.44 + 0.14 * (front[i0 + nb * j] + front[i1 + nb * j] + front[i + nb * j0] + front[i + nb * j1])
+                let cell = layer + i * sb + j * sd
+                out[cell] = soft
+                let through = soft / (1.0 + 0.85 * g[cell] + 0.30 * g[cell] * g[cell])
+                next[i + nb * j] = 1.0 - (1.0 - through) * 0.93
+            }
+        }
+        std.mem.swap(mut front, mut next)
+    }
+}
+
+priv fn sp_sample(g: Vec<f32>, p: math.Vec3) -> f32 {
+    let q = sp_grid_at(p)
+    let i = q.x.to_u64()
+    let j = q.y.to_u64()
+    let k = q.z.to_u64()
+    let fx = q.x - i.to_f32()
+    let fy = q.y - j.to_f32()
+    let fz = q.z - k.to_f32()
+    let o = i + SP_NX * (j + SP_NY * k)
+    let a = mix(mix(g[o], g[o + 1], fx), mix(g[o + SP_NX], g[o + SP_NX + 1], fx), fy)
+    let s = o + SP_NX * SP_NY
+    let b = mix(mix(g[s], g[s + 1], fx), mix(g[s + SP_NX], g[s + SP_NX + 1], fx), fy)
+    mix(a, b, fz)
+}
+
+/// Fills in `sun` and `sky` for every disc. Fire neither casts nor takes shade.
+pub fn sp_bake(mut c: Cloud) {
+    let g: Vec<f32> = Vec.filled(SP_NX * SP_NY * SP_NZ, 0.0)
+    for p in c.discs {
+        if p.fx != 0 || p.kind == LAMP { continue }
+        let q = sp_grid_at(p.pos)
+        let i = std.f32.round(q.x).to_u64() + SP_NX * (std.f32.round(q.y).to_u64() + SP_NY * std.f32.round(q.z).to_u64())
+        g[i] += p.width * p.width * 2.4 / (SP_CELL * SP_CELL)
+    }
+    let light: Vec<f32> = Vec.filled(SP_NX * SP_NY * SP_NZ, 1.0)
+    let n = c.discs.len()
+    let all: Vec<f32> = Vec.filled(n, 0.0)
+    let face: Vec<f32> = Vec.filled(n, 0.0)
+    let weight: [f32; 6] = [0.17, 0.17, 0.30, 0.08, 0.14, 0.14]
+    for side in 0..6 {
+        sp_sweep(g, mut light, side / 2, side % 2 == 0)
+        for i in 0..n {
+            let p = c.discs[i]
+            let open = sp_sample(light, p.pos.add(p.normal.scale(SP_CELL * 1.6)))
+            all[i] += weight[side] * open
+            let axis = if side / 2 == 0 { p.normal.x } else if side / 2 == 1 { p.normal.y } else { p.normal.z }
+            let toward = if side % 2 == 0 { std.f32.max(axis, 0.0) } else { std.f32.max(-axis, 0.0) }
+            face[i] += toward * toward * open
+        }
+    }
+    for i in 0..n {
+        let p = c.discs[i]
+        if p.fx != 0 || p.kind == LAMP { continue }
+        c.discs[i] = Particle { sun: step01(0.10, 0.80, face[i]), sky: sat(0.12 + 1.05 * step01(0.05, 0.95, all[i])), ..p }
+    }
+}
