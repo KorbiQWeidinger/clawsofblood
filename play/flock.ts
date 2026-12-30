@@ -12,6 +12,8 @@ type InFlock = {
   me?: boolean;
   /** How much of him is there while he is born, 0 to 1, and the light on the edge of it. */
   whole?: number; tint?: readonly number[];
+  /** How far an attack has taken him apart, 0 to 1, and the way he goes in his own axes. */
+  burst?: readonly [number, number, number, number];
   /** Somebody else's: comes before the wild ones when the limit is tight. */
   player?: boolean;
 };
@@ -116,8 +118,10 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
   const metres = (m: Float32Array) => Math.hypot(m[16], m[17], m[18]) * .30;
 
   let last: { b: InFlock; g: Grown }[] = [], time = 0;
+  const NONE = [0, 0, 0, 0] as const;
   const pose = (b: InFlock) => {
     const whole = b.whole ?? 1, bird = whole < 1 ? half : full; gl.useProgram(bird.p); if (whole < 1) gl.uniform4f(bird.u('born'), whole, b.tint![0], b.tint![1], b.tint![2]);
+    gl.uniform4f(bird.u('burst'), ...(b.burst ?? NONE));
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
     gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('kin'), kin(b.seed));
     gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t));

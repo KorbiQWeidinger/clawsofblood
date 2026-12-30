@@ -44,13 +44,13 @@ interface Window {
   // The page for trying his moves is this one too, but without the title.
   const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
-  const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0 };
-  const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
+  const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, attack: 0 };
+  const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, attack: 0 };
+  const HOME = [0, 17, 34, 0] as const, VIEW = 156, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
-  let v = new Float32Array(VIEW), beating = false, wood = [1e9, 1e9];
+  let v = new Float32Array(VIEW), beating = false, jump = 0, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
   let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
@@ -133,17 +133,35 @@ interface Window {
     if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
       wood = [bx, bz]; x.play_wood(id, woodAt, woods(bx, bz));
     }
+    if (w?.attack) x.play_attack(id, w.attack);
     // While the menu is open the camera is at his front, and the computer flies him.
     x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2); x.play_alone(id, flock, front?.k ?? 0);
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     if (caught && (caught.since += dt) > 1.4) caught = null;
     if (w && WILD) hunt(dt, now);
     see(canvas.height); if (w) greet(dt);
+    // The number of the attack counts up with each one.
+    if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) window.Sound?.play('hoozap.jump'); }
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
   };
 
+  const burst = () => [v[115], v[120], v[121], v[122]] as const; // how far he has come apart, and the way he goes in his own axes
+  // Beside each crystal: what a hit took from it, or that it was missed.
+  const practise = new URLSearchParams(location.search).has('practise'), words: HTMLElement[] = [], places: [number, number][] = [];
+  const say = (targets: Float32Array) => {
+    for (let i = 0; i < targets.length / 8; i++) {
+      const t = targets.subarray(i * 8, i * 8 + 8), hit = t[5] < t[6], age = Math.min(t[5], t[6]);
+      const word = words[i] ??= document.body.appendChild(Object.assign(document.createElement('span'), { className: 'struck' }));
+      const at = [0, 1, 3].map(r => v[r] * t[0] + v[4 + r] * t[1] + v[8 + r] * t[2] + v[12 + r]);
+      word.hidden = age > 1.1; if (word.hidden) continue;
+      word.textContent = hit ? '−25' : 'Miss'; word.style.opacity = String(Math.min(1, (1.1 - age) * 2.5));
+      // He soon flies past it. Then the word stays where it was last seen, inside the picture.
+      const inside = (k: number) => Math.min(88, Math.max(12, k * 100)); if (at[2] > 3) places[i] = [inside(at[0] / at[2] * .5 + .5), inside(.5 - at[1] / at[2] * .5) - 6];
+      const [left, top] = places[i] ?? [50, 35]; word.style.left = `${left}%`; word.style.top = `${top - age * 5}%`;
+    }
+  };
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
@@ -164,7 +182,7 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9));
+    const air = program(own(8), own(9)), strike = Bolt(gl, program(own(100), own(101)).p);
 
     // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
     const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
@@ -186,7 +204,7 @@ interface Window {
       return { p, va, n };
     })();
 
-    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
+    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); if (practise) x.play_practise(id); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
     start(...HOME); see(canvas.height);
     // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
     // in creatures/hoozap/look/shaders.blood, brought to full strength.
@@ -195,7 +213,7 @@ interface Window {
       return Math.max(0, own + (gold[k] - own) * kin[19]);
     }), full = Math.max(...shine), tint = shine.map(v => v / full) as [number, number, number];
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
-    Births.open(gl, x, paint, space);
+    Births.open(gl, x, paint, space); window.Sound?.prepare('hoozap.jump');
     await Title.open(gl, x, paint, space, {
       start, aspect, pad: () => controls.pad(),
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
@@ -214,7 +232,7 @@ interface Window {
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
         gl.bindVertexArray(null);
       }
-      return eggs.length * egg.n / 3 + birds.solid(Title.hidden ? wild : [{ seed: me, numbers: v.subarray(16, 80), me: true, whole: Title.whole, tint: Title.tint }, ...wild], clock);
+      return eggs.length * egg.n / 3 + birds.solid(Title.hidden || burst()[0] >= 1 ? wild : [{ seed: me, numbers: v.subarray(16, 80), me: true, whole: Title.whole, tint: Title.tint, burst: burst() }, ...wild], clock);
     };
     // Light is added after the sky: the shine of their feathers and their sparks.
     light = clock => {
@@ -232,7 +250,12 @@ interface Window {
         const [a, b, c] = caught.at; gl.uniform1i(air.u('kind'), 3); gl.uniform4f(air.u('at'), a - cam.x, b - cam.y, c - cam.z, caught.since); gl.uniform4f(air.u('way'), seen[0], seen[1], seen[2], 2.4);
         gl.uniform3f(air.u('tint'), caught.tint[0], caught.tint[1], caught.tint[2]); gl.drawArrays(gl.TRIANGLES, 0, BURST * 6);
       }
-      gl.bindVertexArray(null); gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+      // An attack and the crystals. Their places are counted from him, here they are needed from the camera.
+      const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, shown = v.slice(104, 120), targets = v.slice(124, 124 + v[123] * 8);
+      from(shown, 0); from(shown, 3); for (let i = 0; i < targets.length; i += 8) from(targets, i);
+      strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets, kin: birds.kin(me), clock: clock % 1000, high: canvas.height, level: .5 }); say(targets);
+      gl.disable(gl.BLEND);
     };
   };
 
@@ -251,9 +274,9 @@ interface Window {
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();
-      for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
+      for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, attack: 0, ...w, ...(i ? { attack: 0 } : {}) }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
-      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
+      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102], attacking: v[113], crystals: v[123], crystalX: v[124], crystalY: v[125], crystalZ: v[126] };
     },
     async title(w, h, stage, t, at) {
       canvas.width = w; canvas.height = h;

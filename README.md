@@ -62,6 +62,7 @@ never `/favicon.png`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
+  `attack.blood` holds the rules of his attacks, `bolt.blood` and `bolt.ts` their light, `target.blood` the crystals to practise on.
   A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
@@ -77,6 +78,7 @@ never `/favicon.png`.
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
+  `?practise` puts crystals ahead of him to try attacks on.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
@@ -85,7 +87,7 @@ never `/favicon.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.
