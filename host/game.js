@@ -34,11 +34,11 @@
         postMessage({ sound: d.sound, wave }, [wave.buffer]); return;
       }
       if ('creature' in d) {
-        const CC = 640000, at = x.blood_alloc(CC * 32, 16) >>> 0;
-        const ok = at && x.wilds_creature(at, CC * 8, cnt, 4, d.creature);
+        const CC = d.fine ? 1150000 : 640000, at = x.blood_alloc(CC * 32, 16) >>> 0;
+        const ok = at && (d.fine ? x.wilds_creature_fine : x.wilds_creature)(at, CC * 8, cnt, 4, d.creature);
         const c = new Uint32Array(x.memory.buffer, cnt, 2), nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
         const buf = x.memory.buffer.slice(at, at + (nd + ns) * 32); if (at) x.blood_free(at, CC * 32);
-        postMessage({ creature: d.creature, nd, ns, buf }, [buf]); return;
+        postMessage({ creature: d.creature, fine: d.fine, nd, ns, buf }, [buf]); return;
       }
       const ok = x.wilds_tile(out, CAP * 8, cnt, 4, d.tx, d.tz, d.level);
       const c = new Uint32Array(x.memory.buffer, cnt, 4), f = new Float32Array(x.memory.buffer, cnt, 4);
@@ -259,7 +259,21 @@
       kinds[id] = { nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) };
       title.sample(id, nd, ns, buf); // title
     };
-    born = d => grown(d.creature, d.nd, d.ns, d.buf);
+    // The player's own animal may have a fine version on a computer. It is asked for once the plain one is
+    // there, shown when it arrives, and only one is kept at a time.
+    let fine = null; const askedFine = new Set();
+    const refine = id => {
+      if (small || askedFine.has(id) || !workers.length || inline) return; askedFine.add(id);
+      const send = () => { if (idle.length) idle.pop().postMessage({ creature: id, fine: 1 }); else setTimeout(send, 80); };
+      send();
+    };
+    born = d => {
+      if (!d.fine) return grown(d.creature, d.nd, d.ns, d.buf);
+      if (!d.nd && !d.ns) return;
+      if (fine) { gl.deleteBuffer(fine.vbo); gl.deleteVertexArray(fine.va); gl.deleteVertexArray(fine.vb); askedFine.delete(fine.id); }
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(d.buf), gl.STATIC_DRAW);
+      fine = { id: d.creature, vbo, nd: d.nd, ns: d.ns, va: layout(vbo, 0), vb: layout(vbo, d.nd * STRIDE) };
+    };
     const growHere = id => {
       const CC = 640000, out = alloc(CC * STRIDE), cnt = alloc(16);
       const ok = x.wilds_creature(out, CC * WORDS, cnt, 4, id), [nd, ns] = new Uint32Array(x.memory.buffer, cnt, 2);
@@ -278,7 +292,8 @@
       const S = shown();
       for (let i = 0; i < MAXE; i++) {
         const at = i * SHOWN; if (!S[at] || (only && i)) continue;
-        const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
+        let k = kinds[S[at + 1] | 0]; const d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
+        if (i === 0) { if (fine && fine.id === (S[at + 1] | 0)) k = fine; else refine(S[at + 1] | 0); }
         const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body * Q.body; // title: the body gathers during the spawn
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
@@ -537,6 +552,7 @@
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;
+    let ema = 16, trial = null, rest = 0, failed = 0; const top = { ...Q };
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
@@ -554,11 +570,27 @@
       }
       for (const s of sparks) s.age += dt;
       while (sparks.length && sparks[0].age > 2) sparks.shift();
-      // Trade resolution, then grass, for a steady frame rate.
+      // Trade grass and land detail, then resolution, for a steady frame rate. Each step down is a trial:
+      // if frames do not get shorter, something else sets the pace (a browser's frame cap, a hidden tab),
+      // so the step is taken back and the ladder rests.
+      ema += (Math.min(gap, 100) - ema) * .05;
       if (++seen > 30) {
-        slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
-        if (slow > 20) { if (Q.grass > .55) Q.grass *= .85; else if (Q.split > .85) Q.split *= .93; else if (Q.grass > .3) Q.grass *= .85; else if (Q.scale > .6) Q.scale *= .9; slow = 0; seen = 10; }
-        if (quick > 600) { if (Q.split < 1.15) Q.split = Math.min(1.15, Q.split * 1.07); else if (Q.grass < 1) Q.grass = Math.min(1, Q.grass * 1.1); else if (Q.scale < 1) Q.scale = Math.min(1, Q.scale * 1.08); quick = 0; }
+        if (trial) {
+          if (--trial.left <= 0) {
+            if (ema > trial.was * .93) { Q.grass = trial.grass; Q.split = trial.split; Q.scale = trial.scale; rest = 900 * ++failed; }
+            else failed = 0;
+            trial = null; slow = 0;
+          }
+        } else if (rest > 0) rest--;
+        else {
+          slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
+          if (slow > 20) {
+            trial = { was: ema, left: 90, grass: Q.grass, split: Q.split, scale: Q.scale };
+            if (Q.grass > .55) Q.grass *= .8; else if (Q.split > .85) Q.split *= .9; else if (Q.grass > .3) Q.grass *= .8; else if (Q.scale > .6) Q.scale *= .85; else trial = null;
+            slow = 0;
+          }
+          if (quick > 600) { if (Q.split < top.split) Q.split = Math.min(top.split, Q.split * 1.07); else if (Q.grass < top.grass) Q.grass = Math.min(top.grass, Q.grass * 1.1); else if (Q.scale < top.scale) Q.scale = Math.min(top.scale, Q.scale * 1.08); quick = 0; }
+        }
       }
       const r = Math.min(2, devicePixelRatio || 1) * Q.scale;
       const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));

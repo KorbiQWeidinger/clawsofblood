@@ -87,3 +87,10 @@ the level over time in `<name>_pose`. Always-on parts keep `fx: 0`.
 ## Not settled yet
 
 Elements, abilities and attack shapes are Korbi's decisions and will be added to `Traits` when made.
+
+## A fine version (optional)
+
+A creature may also offer `<name>_grow_fine() -> Cloud`: up to about 1,000,000 particles, used only for the
+player's own animal on a computer. It must use the same joints, blends and effect channels as `<name>_grow()`,
+so the same pose drives both. The game shows the plain version first and swaps to the fine one when it has
+grown in a worker; phones never ask for it. The game thread wires it into `species_grow_fine` in `species.blood`.
