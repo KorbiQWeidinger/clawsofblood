@@ -26,11 +26,18 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
 
+**Being added now**, on Korbi's word of 30 December:
+
+- the shared menu look, in the game and on all pages
+- the [title screen and spawning](#title-screen-and-spawning)
+- [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
+- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being.
+
 **The order after that**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
 
 ## Rare looks
 
-**Decided**: a number decides how your Hoozap looks. Differences are subtle, and some features are rarer than others. They change looks only, never strength.
+**Decided**: a number decides how your Hoozap looks. Differences are subtle, and some features are rarer than others. They change looks only, never strength. Players see the kind of rarity, never the odds.
 
 **Proposed**, and built:
 
@@ -79,17 +86,20 @@ flowchart LR
 - Red lightning strikes a dark valley. Each strike is a heartbeat, and its branches spread through the ground like blood vessels. The red is a nod to Bloodlang.
 - Enter, A or a touch starts the game.
 - You are spawned into the world through a particle animation.
+- **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
+- The title screen shows how many players are online in total. In the game you see only how many are close.
 
 **Proposed**
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
 - The world loads behind the title animation, so there is no separate loading screen.
+- You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
 ![Red lightning striking a dark valley, its branches spreading through the ground](design/images/look-title.jpg)
 
 *The chosen direction for the title screen. This is a mood image, not the game.*
 
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 13).
+**Open**: [a "Made with Blood" line before the title](#open-questions) (question 14).
 
 ## Health, stamina and level
 
@@ -137,6 +147,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
 - Hoozap gets four attacks. Three are named: lightning dodge, thunder shock from its body, and a called lightning strike. **Proposed** as the fourth: a volley of feathers.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
+- **Teaming up should be hard: a ranged attack hits the closest enemy.**
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
 **Proposed**
@@ -153,6 +164,7 @@ This replaces the wheel and switching in the middle of a fight.
 | Shadow | Light | it swallows it |
 | Light | Shadow | it drives it away |
 
+- Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 
@@ -205,24 +217,28 @@ Every player's device grows the same world from the same starting number, so no 
 
 **Decided**
 
-- Single-player comes first, then multiplayer without a game server.
+- Multiplayer works without a game server. A first version is being built now; it no longer waits for a finished single-player game.
 - There is one connected world for everyone. Players connect directly to each other, and only when they are close.
 - A free public service introduces players to each other.
 - A friend's link brings you together.
+- It should work for 1,000 players and more, each with only a few direct connections.
+- A player can use the same account on several devices, but cannot be logged in twice.
+- Nobody should be able to cheat: results are checked by others while someone is online.
 - Progress is never stored on your own device. The devices of other online players hold it and give it back when you return, somewhat like a blockchain.
 - If nobody is playing, everyone starts from scratch.
 
 **Proposed**
 
-- A friend's link takes you to where they are.
-- New players start near others, because people would rarely meet by chance in an endless world.
+- An account is a secret key, made on your device when you first enter. **Twelve words**, or a QR code, bring it to another device. The twelve words are Korbi's idea.
+- **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
+- Accounts are built after flying together works.
 - About 10 to 20 players can be connected in one spot. That is an estimate to be tested.
 
 ### How progress survives
 
 This is the least proven part of the design, so it gets a small test of its own before the game depends on it. All of it is **Proposed**.
 
-1. Your browser creates a secret key the first time you play. The key proves who you are. It is the only thing kept on your device, and it contains no progress.
+1. Your key, the twelve words, proves who you are. It is the only thing kept on your device, and it contains no progress.
 2. When something important happens, such as a level-up, players nearby confirm it and sign it.
 3. Several other online players each keep a copy of your signed record.
 4. When you return, your device asks for the copies and takes the newest one that carries valid signatures.
@@ -234,7 +250,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 
 - **Playing alone means losing everything when you close the page.** Nobody else holds a copy. Until multiplayer exists, this is true of every session.
 - **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also needs a few light connections to distant players, used only for safekeeping.
-- **Losing your browser data loses your character**, because the key goes with it.
+- **Without your twelve words, losing your browser data loses your character.** Nobody can reset them, and whoever knows them can play as you.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
@@ -268,7 +284,8 @@ None of these blocks what is being built now.
 | 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
 | 11 | Are the names Chillynx and Flambat final? | Used as working names |
 | 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
-| 13 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
+| 13 | Can players fight each other, and does beating one give you anything? | Yes to fighting; what it gives is decided when fights are built |
+| 14 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
@@ -278,14 +295,18 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 |---|---|---|
 | Name | Wildbeat, without a subtitle | "Heartbeat of the Wild" as name or subtitle, and many others |
 | Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
-| Scope now | One creature, one biome, some basic moves | |
+| Scope now | One creature, one biome, some basic moves; then also menus, title screen, spawning, flying together, collecting | |
 | Building method | Triangles, particles only for effects | ~~Everything made of particles~~ |
 | Hoozap's style | Bold, simple and comic-like | Realistic feathers |
 | Rest pose | Straight and symmetric, for the rig | The pose of the picture |
 | Flying | Flap, glide, rising wind; no hovering | |
 | Touch controls | Invisible, explained in a controls menu | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
-| Players | Single-player first, then multiplayer without a server | Single-player only; multiplayer from the start |
+| Players | Multiplayer without a server, first version now | ~~Single-player first~~; single-player only |
+| Start in the world | Close to others but at least about 500 m away, about 50 m with a friend's link | |
+| Player count | Players close in the game, the total only on the title screen | ~~Total in the game~~ |
+| Accounts | One account on several devices, never logged in twice | |
+| Teaming up | Made hard: ranged attacks hit the closest enemy | |
 | World | Many regions | One stormy or one bright style |
 | Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
