@@ -715,7 +715,7 @@ void main(){
 
 const GRADE_FS: str = """
 precision highp float;
-in vec2 uv; out vec4 o; uniform sampler2D tex; uniform sampler2D glow; uniform vec2 size; uniform float time;
+in vec2 uv; out vec4 o; uniform sampler2D tex; uniform sampler2D glow; uniform vec2 size; uniform float time; uniform sampler2D uDepth;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
@@ -728,8 +728,13 @@ void main(){
   float l=dot(c,vec3(.2126,.7152,.0722));
   c+=vec3(-.006,.002,.008)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
   c=mix(c,c*c*(3.-2.*c),.42);
-  c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*.011;
-  o=vec4(c,1.);
+  float there=1.;
+#ifdef ALONE
+  // Without a sky: where nothing stands it is see-through, except for what glows.
+  there=0.; for(int i=0;i<4;i++) there+=.25*step(texelFetch(uDepth,max(ivec2(gl_FragCoord.xy)-ivec2(i&1,i>>1),0),0).r,.9999999);
+#endif
+  c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*.011*there;
+  o=vec4(c,max(there,max(c.r,max(c.g,c.b))));
 }
 """
 
@@ -1087,6 +1092,7 @@ pub fn shader(id: u32) -> str {
         20 => "$head$DOWN_FS",
         21 => "$head$UP_FS",
         22 => "$head$GRADE_FS",
+        43 => "$head#define ALONE\n$GRADE_FS",
         30 => "$full$FIND\n$CARVED_VS",
         31 => "$full$CARVED_FS",
         32 => "$head#define LEAF\n$COMMON\n$CARVED_FS",

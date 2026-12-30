@@ -26,7 +26,7 @@ folder a `build.sh` and add a line; folders never have to move when an address c
 run from its own folder. It writes an `index.html` as if the page were served at the path of its folder; the site's build corrects
 the way to the icons, the look and `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
 
-`site/look.css` and `engine/look.ts` are the look of all menus, buttons and pages, see `docs/menus.md`. `site/list.awk` writes the lists, `site/moved.html` is what an
+`site/look.css` and `engine/look.ts` are the look of all menus, buttons and pages, see `docs/menus.md`. `site/list.awk` writes the index of creatures, biomes and assets, `site/moved.html` is what an
 old address answers and `site/404.html` what a wrong one does.
 
 ## Blood and the browser
@@ -60,6 +60,7 @@ never `/tab.png`.
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
 - `creatures/hoovolt/`: what Hoozap becomes. `creatures/evolutions/`: how one form turns into the next, one file for each step, and the pages of the later forms, see `docs/creatures.md`.
+- `site/live.ts` with `creatures/live.ts` and `biomes/voltwood/parts/tiles.ts`: draws everything in the index live, see `docs/menus.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
@@ -67,7 +68,7 @@ never `/tab.png`.
   A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
-  What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there. `island/` is a small piece of the land.
+  What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index. `island/` is a small piece of the land.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
@@ -80,6 +81,7 @@ never `/tab.png`.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `drip.blood` the blood on its letters, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
+  `facts.blood` prints the base values, attacks and assets that the index shows.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.

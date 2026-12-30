@@ -6,6 +6,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## Rules
 
+- **Never a screenshot** (Korbi, 30 December 2026: "in the pages never use screenshots, always render something real"). What a page shows of a creature, a plant or a place is drawn live by its own code. Where that is not built yet there is only the name. The approved concept picture under "Compare" is the one exception, because it is what the real thing is held against.
 - **Minimal** (Korbi, 30 December 2026). A menu holds only what Korbi asked for: no second way to do the same, no explaining sentence, no row that cannot be pressed. Something new needs Korbi's word first.
 - **Nothing on the screen explains the controls.** They stand in the menu, only for the device last used.
 - **Press everything yourself before showing it**: every button of every page, at its place on the screen, with mouse, touch, keys and controller. Asking the page to click a button proves nothing. Once an invisible box lay over the buttons and only a real press showed it.
@@ -14,7 +15,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 - **Colours follow the creature.** Never write a colour into a page; use `--ink`, `--soft`, `--accent`, `--deep`. Only stamina (green), level (yellow) and health (red) keep theirs, a little see-through like everything else.
 - **Text stays readable over anything.** `Look.reads(traits)` gives the weakest contrast with pure white behind the glass. It must not fall below 4.3; check it after changing `--veil`, `--pane` or the theme.
 - **Touch, mouse, keys and controller do everything**, in both directions of the screen. On a wide screen the panel stands beside the creature, on a tall one below it.
-- Font: Geist, in `site/fonts/` with its licence. It and the pictures of the lists in `site/pictures/` are the only things loaded that are not made by code; nothing in the game uses the pictures.
+- Font: Geist, in `site/fonts/` with its licence. It is the only thing loaded that is not made by code.
 - Players see rarity names (Common, Rare, Epic, Legendary), never "1 in 20" and never the number of a Hoozap. The asset pages show the number in the readout, for feedback.
 
 ## Pieces
@@ -57,6 +58,29 @@ The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200
 
 `engine/inspect/`. Give it a `panel` and `acts` as `creatures/hoozap/host.ts` does, and `fits`, so that the object stands in the free part of the page. The buttons for angles and parts then wait behind "Tools". Without a panel they are simply at the bottom.
 
-## Lists
+## The index
 
-`site/pages.txt`, last column: the picture, a file in `site/pictures/` as `.webp` with a transparent ground, cut out of a picture of the page itself. Make a new one when the thing has changed visibly. Every entry has one. The lists show names and pictures, no texts. What is in `earlier/` gets no page.
+Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30 December 2026: "One uniform asset UI that is simple to use and understand"). Do not give a new kind of thing a page of another make.
+
+- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid. Creatures that evolve into each other share a pane.
+- **An entry:** number and kind, name, a large live picture, a sentence or two, then what there is of it, such as versions, evolution, base values and attacks, and at the end "Look closer" with its 3D pages. Only what is built is there.
+- The entry of a biome also holds the grid of its assets.
+- Back always leads one step up: 3D page, entry, index, `/assets/`.
+
+What is in `earlier/` gets no page.
+
+**To add something, write one line:**
+
+| New | Where |
+|---|---|
+| creature or biome | `site/pages.txt`, with `creature` or `biome` in place of the folder, and a line for each of its pages below that address |
+| asset of a biome | `ASSETS` in the biome's `gallery.blood` |
+| sound | `groups` in `sounds/host.ts` |
+
+`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1, and also hands the assets of the biomes to the build. A second biome gets its line there.
+
+`site/live.ts` draws every `<canvas class="live" data-show="creature:hoozap">`. The word before the first colon names a painter: `creatures/live.ts` for all creatures (each needs the doors of `creatures/evolutions/form.ts` and its depth in `SOLES`), `biomes/voltwood/parts/tiles.ts` for `voltwood:fern:4`, an asset and the number of a version. That one lets the forest's own `host.ts` draw, one thing at a time and without the sky.
+
+- One graphics context for each painter, which copies every picture into its own canvas: a phone allows a page only a few contexts, and the canvases scroll with the page.
+- Tiles use a light form: a creature with a quarter of its triangles, a tree with its first simpler form. The large picture of an entry (`whole`) has all of them.
+- Only what is on the screen is drawn. Of the small ones at most six creatures or three assets come in one frame, and take turns. A biome is only loaded when its first tile comes near the screen. With reduced motion each is one still picture.

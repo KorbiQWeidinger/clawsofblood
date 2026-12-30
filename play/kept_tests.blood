@@ -18,14 +18,48 @@ test "everybody begins at level 1 with one Hoozap, and two equals make level 2" 
 test "each level takes more, and what is over counts for the next one" {
     let all: u64 = 0
     for level in 1..60u32 {
-        assert needed(level + 1) > needed(level) && worth(level + 1) > worth(level)
+        assert needed(level + 1) > needed(level) && worth(level + 1, 1) >= worth(level, 1)
         all += needed(level)
         assert level_from(all) == (level + 1, 0) && level_from(all - 1).0 == level && level_from(all + 3) == (level + 1, 3)
     }
-    // A stronger one gives more than one level at once.
-    let k = begin(7)
-    k.beat(won(8), 9, false)
-    assert k.level() == 3 && k.points() == 4
+}
+
+test "a stronger one gives a fifth more for each level he is above, up to three times as much" {
+    assert worth(5, 5) == 50 && worth(5, 9) == 50 && worth(6, 5) == 72 && worth(10, 5) == 200 && worth(15, 5) == 450
+    // Further above counts as ten levels.
+    assert worth(16, 5) == 450 && worth(100, 5) == 450
+    // One win lifts by three levels at most, also when it was a player.
+    for own in 1..98u32 {
+        let e: u64 = 0
+        for l in 1..own { e += needed(l) }
+        for over in [0u64, needed(own) / 2, needed(own) - 1] {
+            for person in [false, true] { assert level_from(e + over + gain(e + over, 100, person)).0 <= own + AT_ONCE }
+        }
+    }
+    assert level_from(gain(0, 11, false)).0 == 4
+    // At the top it still counts, so that others accept a new life.
+    assert gain(9999999, 100, false) == 1000
+}
+
+test "about a thousand wins over wild ones make level 100, and nobody loses a level by the new way of counting" {
+    let sums: [u64; 3] = [0, 0, 0]
+    for s in 0..20u32 {
+        let k: u64 = 0
+        let e: u64 = 0
+        while level_from(e).0 < 100 {
+            let own = level_from(e).0
+            e += gain(e, level_of(s * 5000 + k.to_u32(), own.to_f32()), false)
+            k += 1
+            let now = level_from(e).0
+            if own < 15 && now >= 15 { sums[0] += k }
+            if own < 40 && now >= 40 { sums[1] += k }
+        }
+        sums[2] += k
+    }
+    assert sums[0] / 20 >= 20 && sums[0] / 20 <= 26 && sums[1] / 20 >= 120 && sums[1] / 20 <= 145
+    assert sums[2] / 20 >= 950 && sums[2] / 20 <= 1080
+    // What a level took before.
+    for level in 1..101u32 { assert needed(level) <= 5 * level.to_u64() * (level.to_u64() + 3) }
 }
 
 test "the highest level is 100, and nothing goes beyond it" {
@@ -50,7 +84,7 @@ test "the highest level is 100, and nothing goes beyond it" {
 test "a point is one more of one of six, and nobody has more than the levels gave" {
     let k = begin(7)
     assert !k.spend(0)
-    k.experience = 20 + 50 + 90
+    k.experience = needed(1) + needed(2) + needed(3)
     assert k.level() == 4 && k.points() == 6 && !k.spend(6)
     for i in 0..6u32 { assert k.spend(i) }
     assert !k.spend(0) && k.points() == 0
@@ -226,7 +260,7 @@ test "two who look the same are two lives, and nobody is lifted up by one win" {
     let a = begin(7)
     let first = a.numbers()
     a.beat(won(9), 400, false)
-    assert a.experience == 110 && fair(first, a.numbers(), 1.0)
+    assert a.level() == 4 && fair(first, a.numbers(), 1.0)
 }
 
 test "beating a player gives twice the experience, and the others accept that" {
@@ -234,7 +268,7 @@ test "beating a player gives twice the experience, and the others accept that" {
     let duel = begin(7)
     wild.beat(won(8), 1, false)
     duel.beat(won(8), 1, true)
-    assert wild.experience == worth(1) && duel.experience == 2 * worth(1)
+    assert wild.experience == worth(1, 1) && duel.experience == 2 * worth(1, 1)
     // Also for one far above, and not for more than that.
     let far = begin(7)
     far.beat(won(8), 11, true)
