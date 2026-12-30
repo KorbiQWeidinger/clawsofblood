@@ -31,6 +31,7 @@ Stop after each step, show it (skill `check-look`) and wait for the verdict. Don
 
 ## Before you show it
 
+- Nothing is in it that Korbi did not ask for. Further ideas go into your reply, in words.
 - You have tried it by hand on every page it appears on, the game too: "Try it by hand" in the skill `check-look`.
 - `./check.sh` passes, with the tests listed in `docs/creatures.md`.
 - Close-ups of face, neck, limb joints, feet and back next to the picture, and seeds 0, 24, 70 and 4821 without a fault.

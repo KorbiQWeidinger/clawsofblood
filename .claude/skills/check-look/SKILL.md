@@ -44,6 +44,8 @@ Do this for everything that can be used, before you say it is ready. Pictures an
 5. For touch, also press near the edges of the control, and drag and scroll where the page allows it. For a controller, give the page a stand-in for `navigator.getGamepads` and walk through every item.
 6. Watch the page's errors while you do it.
 
+7. For every button, option and text you see: did Korbi ask for it? If not, take it out and suggest it in your reply instead.
+
 Say in your reply what you tried and what you could not, such as a real phone or a real controller.
 
 ## Film of a biome

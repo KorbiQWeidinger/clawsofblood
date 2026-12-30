@@ -20,6 +20,7 @@ A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is t
 ## Rules that always hold
 
 - **Small steps.** Build one thing, show it, wait for Korbi's verdict, then go on. The first version was thrown away because it moved too fast.
+- **Keep everything minimal. Add nothing Korbi did not ask for:** no extra feature, button, option, switch or text. Have an idea? Suggest it in one sentence and wait. Take out what is no longer needed.
 - **Korbi's newest words win** over documents, notes and older picks. When they change a rule, change the document in the same pull request.
 - **The game is Blood.** Shapes, rules, movement, physics and sounds are calculated in `.blood`. Shaders are GLSL kept in `.blood` files. TypeScript only draws, reads input and shows buttons.
 - **Everything is made by code.** No meshes, textures, images or recordings are loaded. A reference picture is for comparing.
