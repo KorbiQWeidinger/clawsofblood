@@ -113,12 +113,17 @@ test "a portal never leads into water or a wall, but over water it does" {
 test "of the two pictures of a snake in a portal each shows what the other leaves out" {
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
     let a = Attack {}.open(s, 0.0, 25.0, 0.0)
+    let good: u32 = 0
+    let frames: u32 = 0
     while a.on() {
-        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
         let p = a.plane(s, false)
         let q = a.plane(s, true)
-        if a.on() { assert p[2] == -q[2] && p[3] == -q[3] && p[2].abs() == 1.0 } else { assert p == [0.0; 4] }
+        if p[2] == -q[2] && p[3] == -q[3] && p[2].abs() == 1.0 { good += 1 }
+        frames += 1
+        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
     }
+    assert good == frames && frames > 60
+    assert a.plane(s, false) == [0.0; 4]
 }
 
 test "every attack has its place and its facts, and all begin with the same four" {

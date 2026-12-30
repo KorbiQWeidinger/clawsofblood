@@ -68,16 +68,17 @@ declare const SLITHER: string;
 
     const bar = document.getElementById('bar')!, box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
     const button = (to: HTMLElement, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); to.append(b); return b; };
-    const kinds = box('Form'), moves = box('Moves'), pace = box('Pace');
+    const kinds = box('Form'), moves = box('Moves'), pace = box('Pace'); moves.classList.add('long');
     const tell = () => {
       which.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
       LIST.forEach((m, i) => { all[i].hidden = !open(m, stage); all[i].setAttribute('aria-pressed', String(m === move)); });
+      const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
       history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
     };
     const which = NAMES.map((name, i) => button(kinds, name[0].toUpperCase() + name.slice(1), () => { formOf(i).then(f => { form = f; stage = i; start(); go(1 / 60); tell(); Inspect.renew?.(); }, e => { console.error(e); Inspect.fail(`${name} could not be drawn: ${(e as Error).message}`); }); }));
     const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
     const calm = button(pace, 'Slow motion', () => { slow = !slow; calm.setAttribute('aria-pressed', String(slow)); }); calm.setAttribute('aria-pressed', 'false');
-    tell(); bar.prepend(kinds, moves); Look.one(kinds); Look.one(moves);
+    bar.prepend(kinds, moves); tell(); Look.one(kinds); Look.one(moves);
     const dock = document.getElementById('dock')!; let last = 0;
     Inspect({
       title: 'Moves', home, near: 3.5, distant: 22,
