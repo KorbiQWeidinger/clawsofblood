@@ -1,0 +1,142 @@
+/// Flambat's baked light. The cloud is splatted into a grid of density; each particle then learns how
+/// much of the sky it can see and whether the sun reaches it past the rest of the body.
+namespace wilds
+
+priv const FB_NX: u64 = 140
+priv const FB_NY: u64 = 92
+priv const FB_NZ: u64 = 60
+priv const FB_CELL: f32 = 0.0125
+
+priv fn fb_grid_origin() -> math.Vec3 { v3(-0.875, -0.575, -0.375) }
+
+priv fn fb_cell(p: math.Vec3) -> math.Vec3 {
+    let o = fb_grid_origin()
+    v3(
+        std.f32.clamp((p.x - o.x) / FB_CELL - 0.5, 0.0, 137.9),
+        std.f32.clamp((p.y - o.y) / FB_CELL - 0.5, 0.0, 89.9),
+        std.f32.clamp((p.z - o.z) / FB_CELL - 0.5, 0.0, 57.9),
+    )
+}
+
+priv fn fb_splat(mut g: Vec<f32>, ps: Vec<Particle>, strands: bool) {
+    for p in ps {
+        // Effects are not there most of the time, so they shade nothing.
+        if p.fx != 0 || p.bone >= FB_DROP { continue }
+        let area = if strands { p.width * p.tip.length() * 0.55 } else { p.width * p.width * 3.1 }
+        let mass = area / (FB_CELL * FB_CELL)
+        let n: u64 = if strands { 3 } else { 1 }
+        for k in 0..n {
+            let q = fb_cell(p.pos.add(p.tip.scale((k.to_f32() + 0.5) / n.to_f32())))
+            let i = std.f32.round(q.x).to_u64() + FB_NX * (std.f32.round(q.y).to_u64() + FB_NY * std.f32.round(q.z).to_u64())
+            g[i] += mass / n.to_f32()
+        }
+    }
+}
+
+priv fn fb_sample(g: Vec<f32>, p: math.Vec3) -> f32 {
+    let q = fb_cell(p)
+    let i = q.x.to_u64()
+    let j = q.y.to_u64()
+    let k = q.z.to_u64()
+    let fx = q.x - i.to_f32()
+    let fy = q.y - j.to_f32()
+    let fz = q.z - k.to_f32()
+    let o = i + FB_NX * (j + FB_NY * k)
+    let a = mix(mix(g[o], g[o + 1], fx), mix(g[o + FB_NX], g[o + FB_NX + 1], fx), fy)
+    let s = o + FB_NX * FB_NY
+    let b = mix(mix(g[s], g[s + 1], fx), mix(g[s + FB_NX], g[s + FB_NX + 1], fx), fy)
+    mix(a, b, fz)
+}
+
+/// Light arriving from one end of an axis at every cell, spreading sideways as it goes so shadows are soft.
+priv fn fb_sweep(g: Vec<f32>, mut out: Vec<f32>, axis: u64, positive: bool) {
+    let dims: [u64; 3] = [FB_NX, FB_NY, FB_NZ]
+    let strides: [u64; 3] = [1, FB_NX, FB_NX * FB_NY]
+    let b = (axis + 1) % 3
+    let d = (axis + 2) % 3
+    let n = dims[axis]
+    let nb = dims[b]
+    let nd = dims[d]
+    let front: Vec<f32> = Vec.filled(nb * nd, 1.0)
+    let next: Vec<f32> = Vec.filled(nb * nd, 1.0)
+    for step in 0..n {
+        let layer = (if positive { n - 1 - step } else { step }) * strides[axis]
+        for j in 0..nd {
+            let j0 = if j == 0 { 0 } else { j - 1 }
+            let j1 = std.num.min(j + 1, nd - 1)
+            for i in 0..nb {
+                let i0 = if i == 0 { 0 } else { i - 1 }
+                let i1 = std.num.min(i + 1, nb - 1)
+                let soft = front[i + nb * j] * 0.40 + 0.15 * (front[i0 + nb * j] + front[i1 + nb * j] + front[i + nb * j0] + front[i + nb * j1])
+                let cell = layer + i * strides[b] + j * strides[d]
+                out[cell] = soft
+                next[i + nb * j] = 1.0 - (1.0 - soft / (1.0 + 0.9 * g[cell])) * 0.985
+            }
+        }
+        std.mem.swap(mut front, mut next)
+    }
+}
+
+/// Where a particle samples the light around it.
+priv fn fb_probe(p: Particle, strands: bool) -> math.Vec3 {
+    let n = unit3(p.normal)
+    if strands { p.pos.add(p.tip.scale(0.6)).add(n.scale(0.012)) } else { p.pos.add(n.scale(0.016)) }
+}
+
+/// Adds what each particle sees of the light from side `s` to its running sums, which start at `base`.
+/// `sum` and `weight` are for the sky; `shine` and `reach` are for the sun, which may stand on any side
+/// of a creature that turns, so it is taken as coming from wherever the particle faces, and from above.
+priv fn fb_gather(ps: Vec<Particle>, light: Vec<f32>, s: u64, strands: bool, base: u64, mut sum: Vec<f32>, mut weight: Vec<f32>, mut shine: Vec<f32>, mut reach: Vec<f32>) {
+    let dirs: [math.Vec3; 6] = [math.Vec3.X, math.Vec3.NEG_X, math.Vec3.Y, math.Vec3.NEG_Y, math.Vec3.Z, math.Vec3.NEG_Z]
+    for i in 0..ps.len() {
+        let p = ps[i]
+        if p.fx != 0 || p.bone >= FB_DROP { continue }
+        let open = fb_sample(light, fb_probe(p, strands))
+        let facing = std.f32.max(0.0, unit3(p.normal).dot(dirs[s]))
+        // The sky above counts most, and the side a particle faces more than the side behind it.
+        let k = facing + 0.12 + (if s == 2 { 0.35 } else { 0.0 })
+        sum[base + i] += k * open
+        weight[base + i] += k
+        let q = if s == 3 { 0.0 } else { facing * facing + (if s == 2 { 0.45 } else { 0.02 }) }
+        shine[base + i] += q * open
+        reach[base + i] += q
+    }
+}
+
+priv fn fb_settle(mut ps: Vec<Particle>, strands: bool, base: u64, sum: Vec<f32>, weight: Vec<f32>, shine: Vec<f32>, reach: Vec<f32>) {
+    for i in 0..ps.len() {
+        let p = ps[i]
+        if p.fx != 0 || p.bone >= FB_DROP { continue }
+        let lamp = !strands && p.kind == LAMP
+        // Lava and other lamps shine by themselves; sunlight on them would only wash them out.
+        ps[i].sky = sat(sum[base + i] / weight[base + i] * 1.12) * (if lamp { 0.25 } else { 1.0 })
+        let lit = sat(shine[base + i] / reach[base + i])
+        ps[i].sun = if lamp { 0.0 } else { sat(lit * std.f32.sqrt(lit) * 1.15) }
+        // Lids rest tucked inside the brow, where it is dark; they must not carry that dark out with them.
+        if p.bone == FB_LID_UP || p.bone == FB_LID_LOW {
+            ps[i].sky = 0.75
+            ps[i].sun = 0.8
+        }
+    }
+}
+
+pub fn fb_bake(mut c: Cloud) {
+    let cells = FB_NX * FB_NY * FB_NZ
+    let g: Vec<f32> = Vec.filled(cells, 0.0)
+    fb_splat(mut g, c.discs, false)
+    fb_splat(mut g, c.strands, true)
+    let nd = c.discs.len()
+    let all = nd + c.strands.len()
+    let sum: Vec<f32> = Vec.filled(all, 0.0)
+    let weight: Vec<f32> = Vec.filled(all, 0.0)
+    let shine: Vec<f32> = Vec.filled(all, 0.0)
+    let reach: Vec<f32> = Vec.filled(all, 0.0)
+    let light: Vec<f32> = Vec.filled(cells, 1.0)
+    for side in 0..6 {
+        fb_sweep(g, mut light, side / 2, side % 2 == 0)
+        fb_gather(c.discs, light, side, false, 0, mut sum, mut weight, mut shine, mut reach)
+        fb_gather(c.strands, light, side, true, nd, mut sum, mut weight, mut shine, mut reach)
+    }
+    fb_settle(mut c.discs, false, 0, sum, weight, shine, reach)
+    fb_settle(mut c.strands, true, nd, sum, weight, shine, reach)
+}
