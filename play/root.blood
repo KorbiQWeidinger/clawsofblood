@@ -21,6 +21,8 @@ priv struct Flight {
     touched: bool = false
     /// How far the camera stands round in front of him, see title.blood.
     swing: f32 = 0.0
+    /// How far the menu took the camera round to his front since the last `fly`.
+    faced: f32 = 0.0
 }
 
 /// Starts a flight at a place, looking along `yaw`. Returns its handle, 0 when there is no room.
@@ -68,18 +70,20 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         // Without a step the camera is still the turned one of the last call: put it back before turning it again.
         if dt <= 1.0e-6 && f.swing > 0.0 { f.camera.follow(f.bird, [look_x, look_y], aspect, 0.0) }
         swung(mut f.camera, f.bird, f.swing)
-        keep_clear(mut f, dt)
+        // With the menu open, `front` places the camera after this.
+        if f.faced <= 0.0 { keep_clear(mut f, dt) }
+        f.faced = 0.0
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
 
-/// For the menu, while he waits: takes the camera round to his front, see `Camera.front`. Only his wings go on moving.
+/// For the menu, after `fly`: takes the camera round to his front, see `Camera.front`.
 @export("play_front")
 pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32, dt: f32, aspect: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.aspect = aspect
-        f.pose.follow(f.bird, hoozap_moves.Wish { turn: 0.0, climb: 0.0, flap: 0.0, dive: 0.0 }, std.f32.clamp(dt, 0.0, 0.05))
+        f.faced = k
         f.camera.front(f.bird, k, hoozap_moves.Free { x, y, wide, high }, aspect)
         keep_clear(mut f, dt)
         true
