@@ -42,21 +42,21 @@ const Title = (() => {
 
   // ---- what is drawn
 
-  /** How much higher the letters are than the font has them, the room around them in their own heights, and `WELLS` of drip.blood. */
-  const HIGH = 1.3, ROOM = .16, RUNS = 30;
+  /** How much higher the letters are than the font has them, the room around them in their own heights, and what drip.blood calls so. */
+  const HIGH = 1.3, ROOM = .16, WELLS = 12, DRIP = 12;
   /** Seconds the blood has been running. */
   let wet = calm * 20;
 
   const become = (comer: Comer) => { who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' ')); };
   /** A word as the distances to the edge of its letters, with some room around them, and the places its blood wells up at. */
   const word = (gl: WebGL2RenderingContext, room: <A>(bytes: number) => At<A>, text: string, i: number) => {
-    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, big = 250, font = `600 ${big}px Geist, system-ui, sans-serif`, set = () => { g.font = font; g.letterSpacing = `${-.012 * big}px`; };
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, big = 250, font = `600 ${big}px Geist, system-ui, sans-serif`, set = () => { g.font = font; g.letterSpacing = `${.02 * big}px`; };
     // Higher than the font draws them, which makes them heavy and narrow.
     set(); const box = g.measureText(text), high = Math.round(box.actualBoundingBoxAscent * HIGH), pad = Math.round(high * ROOM), wide = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight);
     c.width = wide + 2 * pad; c.height = high + 2 * pad; set(); g.setTransform(1, 0, 0, HIGH, 0, 0); g.fillText(text, pad + box.actualBoundingBoxLeft, (pad + high) / HIGH);
-    const n = c.width * c.height, seen = g.getImageData(0, 0, c.width, c.height).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, from = room<Float32Array>(16 * RUNS); if (!at) throw Error('out of memory');
+    const n = c.width * c.height, seen = g.getImageData(0, 0, c.width, c.height).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, from = room<Float32Array>(8 * WELLS); if (!at) throw Error('out of memory');
     const near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
-    x.play_field(at, n, c.width, c.height, high); const wells = x.play_wells(from, 4 * RUNS, at, n, c.width, c.height, pad, i);
+    x.play_field(at, n, c.width, c.height, high); const wells = x.play_wells(from, 2 * WELLS, at, n, c.width, c.height, pad, i);
     const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, c.width, c.height, 0, gl.RED, gl.FLOAT, new Float32Array(x.memory.buffer, at >>> 0, n));
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
     x.blood_free(at as At<unknown>, n * 4); return { tex, from, wells, wide: wide / high };
@@ -65,7 +65,7 @@ const Title = (() => {
     x = module; stage = on; become(comer);
     const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(56);
     await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
-    const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(32 * RUNS);
+    const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(4 * DRIP * WELLS);
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
     draw = (lens, axes) => {
       if (kind === 'play' || kind === 'birth') return;
@@ -76,9 +76,9 @@ const Title = (() => {
         gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
         gl.uniform1f(letters.u('far'), 3 + tall); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
           gl.uniform1f(letters.u('shown'), (.3 + .7 * full) * shown); gl.uniform1f(letters.u('broken'), broken); gl.uniform1f(letters.u('clock'), wet); gl.uniform1f(letters.u('room'), ROOM);
-          x.play_drips(blood, 8 * RUNS, w.from, 4 * RUNS, w.wells, wet, i); const b = new Float32Array(x.memory.buffer, blood, 8 * w.wells), half = (from: number) => Float32Array.from({ length: 4 * w.wells }, (_, k) => b[(k >> 2) * 8 + (k & 3) + from]);
-          gl.uniform1i(letters.u('count'), broken < 0 ? w.wells : 0); if (w.wells) { gl.uniform4fv(letters.u('runs'), half(0)); gl.uniform4fv(letters.u('drops'), half(4)); }
-          gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArrays(gl.TRIANGLES, 0, 300); });
+          x.play_drips(blood, DRIP * WELLS, w.from, 2 * WELLS, w.wells, wet, i); const drips = new Float32Array(x.memory.buffer, blood, DRIP * w.wells); let low = 1.3; for (let k = 6; k < drips.length; k += DRIP) low = Math.max(low, drips[k] + .1);
+          gl.uniform1i(letters.u('count'), broken < 0 ? w.wells : 0); gl.uniform1f(letters.u('low'), low); if (w.wells) gl.uniform4fv(letters.u('drips'), drips);
+          gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) { gl.uniform1i(letters.u('stain'), 1); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(letters.u('stain'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } else gl.drawArrays(gl.TRIANGLES, 0, 300); });
       }
       if (kind === 'ride' && ride[1] > 0) {
         gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint);

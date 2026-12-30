@@ -91,7 +91,7 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the name, over the real Voltwood. The letters are dark metal with blood running down and dripping from them, in the colour of his lightning, and the metal shimmers faintly in it. The only buttons are the choice between offline and online.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
 - While the forest loads, only the name stands there. Then he comes flying out of the mist, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
@@ -354,7 +354,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
-| Title screen | Your own Hoozap, eye to eye, in front of the name, whose letters bleed in his colour | ~~See-through letters~~;  ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Title screen | Your own Hoozap, eye to eye, in front of the name, whose glass letters bleed in his colour | ~~Dark metal letters~~; ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
