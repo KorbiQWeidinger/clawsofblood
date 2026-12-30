@@ -33,7 +33,8 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - [flying together](#playing-together) with other players and [accounts](#how-progress-survives) whose progress the players keep for each other; no fights between players yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
+- [fighting](#fighting) wild Hoozaps, with health for both sides
+- collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -109,7 +110,7 @@ flowchart LR
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon. Stamina is built; health and level appear once they exist:
+**Decided**, inspired by Pokémon:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
@@ -183,7 +184,12 @@ This replaces the wheel and switching in the middle of a fight.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
-- Creatures always show a glow before they strike. That is your cue to dodge.
+- Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
+- A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
+- When nobody has fought you for 20 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
+- At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes an enemy flies in front of you, so that you get your chance.
+- Health comes back by itself, 10 seconds after the last hit for you and 40 seconds after it for the wild ones.
+- Whoever loses all health is struck by lightning and falls apart into light. The one you beat joins your collection. One beaten by another wild one is nobody's.
 
 ## Creatures
 

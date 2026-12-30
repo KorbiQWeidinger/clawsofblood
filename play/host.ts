@@ -26,7 +26,7 @@ interface Window {
     /** Lets time pass for the wild ones and the eggs while he and the camera stay. */
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
-    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; numbers: Float32Array }[];
+    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
 
@@ -144,7 +144,7 @@ interface Window {
     const begin = (who: number, seed: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play('hoozap.jump', { metres: Math.hypot(at[0], at[1], at[2]) }); } };
     for (const b of wild) {
       if (b.gone >= 0) begin(b.seed, b.seed, b.at);
-      const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3) window.Sound?.play('hoozap.jump', { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }
+      const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3 && b.shown[16] === 1) window.Sound?.play('hoozap.jump', { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }
     }
     if (struck.size > 60) for (const seed of struck.keys()) if (!wild.some(b => b.seed === seed)) struck.delete(seed);
     if (gone < 0) down = false; else if (gone < 1) begin(-1, me, seen);
@@ -330,7 +330,7 @@ interface Window {
       gl.bindVertexArray(null);
       // The jumps of the others, and the lightning that strikes whoever is beaten.
       const flash = (shown: Float32Array, seed: number) => strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets: NONE, kin: birds.kin(seed), clock: clock % 1000, high: canvas.height, level: .5 });
-      for (const b of wild) if (b.shown[9] < 1.2) { const s = b.shown.slice(); for (let k = 0; k < 3; k++) { s[k] += b.at[k]; s[k + 3] += b.at[k]; s[k + 24] += b.at[k]; } flash(s, b.seed); }
+      for (const b of wild) if (b.shown[9] < 1.9) { const s = b.shown.slice(); for (let k = 0; k < 3; k++) { s[k] += b.at[k]; s[k + 3] += b.at[k]; s[k + 24] += b.at[k]; } flash(s, b.seed); }
       for (const l of leaps) flash(l.shown, l.seed);
       for (const f of falls) { const [a, b, c] = [f.at[0] - cam.x, f.at[1] - cam.y, f.at[2] - cam.z]; if (f.since < 1.1) flash(new Float32Array([a + 1.5, b + 13, c - 1, a, b, c, 0, -1, 0, f.since + .1, Math.max(0, 1 - f.since / .8), 1, f.seed % 997, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, a, b, c, 0]), f.seed); }
       // An attack and the crystals. Their places are counted from him, here they are needed from the camera.
@@ -383,6 +383,6 @@ interface Window {
     },
     wait(seconds) { for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; hunt(1 / 60, held); } window.voltwood!.clock = held; },
     form: form => birds.only(form),
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();

@@ -72,7 +72,9 @@ never `/favicon.png`.
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
   `wild.blood` steers the wild Hoozaps. Most live in families at the nests: `nests.blood` says from the nest and the time of day who hatches when, so
   every player sees the same. Its `Pilot` also flies the player's bird while the menu is open. `friends` tells who belongs together, and `Flock.beaten` is the one place that
-  says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds what a player keeps: collection, experience and points, what a death takes, and the note all this is written as; `powers.blood` how experience becomes levels and strength;
+  says how one is won. `fight.blood` holds the rules of a fight for everybody in it, player or not: health, whom somebody
+  goes for, when he strikes, dodges or flees. `fights.ts` tells the rest of the page whether the player is in one.
+  `kept.blood` holds what a player keeps: collection, experience and points, what a death takes, and the note all this is written as; `powers.blood` how experience becomes levels and strength;
   `collection.ts` holds that note for the page, `chain.ts` has other players sign it and keeps it. `flock.ts` draws every Hoozap in the picture.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
