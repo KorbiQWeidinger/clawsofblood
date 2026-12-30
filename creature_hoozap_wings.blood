@@ -1,0 +1,247 @@
+/// Hoozap's wings and tail, laid out from the pixels of its drawing and then given depth.
+namespace wilds
+
+/// Root x, root y, mid x, mid y, tip x, tip y, leading width, trailing width (all px).
+const HOOZAP_LEFT: [[f32; 8]; 9] = [
+    [408.0, 276.0, 262.0, 158.0, 103.0, 20.0, 34.0, 66.0],
+    [440.0, 302.0, 262.0, 256.0, 52.0, 177.0, 34.0, 56.0],
+    [472.0, 338.0, 250.0, 348.0, 67.0, 307.0, 32.0, 54.0],
+    [500.0, 368.0, 330.0, 432.0, 122.0, 443.0, 32.0, 50.0],
+    [532.0, 392.0, 390.0, 508.0, 227.0, 541.0, 30.0, 45.0],
+    [560.0, 408.0, 462.0, 542.0, 338.0, 598.0, 28.0, 40.0],
+    [586.0, 420.0, 530.0, 550.0, 448.0, 623.0, 24.0, 33.0],
+    [604.0, 430.0, 574.0, 545.0, 528.0, 614.0, 20.0, 28.0],
+    [622.0, 436.0, 612.0, 530.0, 580.0, 596.0, 18.0, 24.0],
+]
+/// The leading edge of each arm, wrist first, and the tips of the outermost covert row.
+const HOOZAP_ARM_L: [[f32; 2]; 9] = [
+    [388.0, 196.0], [412.0, 222.0], [436.0, 256.0], [464.0, 292.0], [496.0, 320.0], [528.0, 344.0], [562.0, 366.0], [596.0, 386.0], [622.0, 402.0],
+]
+const HOOZAP_COVERT_L: [[f32; 2]; 9] = [
+    [298.0, 128.0], [320.0, 184.0], [322.0, 238.0], [342.0, 298.0], [376.0, 354.0], [408.0, 406.0], [462.0, 456.0], [514.0, 492.0], [566.0, 504.0],
+]
+
+/// Mirrors a pixel of the bird's right wing to its left.
+priv fn hoozap_flip(px: f32, keep: bool) -> f32 { if keep { px } else { 1552.0 - px } }
+
+/// Depth of the wing sheet under a pixel: it bows forward at the wrist and sweeps back at the tips.
+priv fn hoozap_sheet(px: f32) -> f32 {
+    let s = std.f32.max(0.0, (px - 776.0).abs() - 170.0) / 530.0
+    -0.16 + 0.62 * s - 0.98 * s * s
+}
+
+pub fn HoozapNest.wing(mut c: HoozapNest, left: bool) {
+    let rows = HOOZAP_LEFT
+    let bone = if left { HOOZAP_WING_L } else { HOOZAP_WING_R }
+    let hand: f32 = if left { 1.0 } else { -1.0 }
+    let m = hand
+    for i in 0..9 {
+        let r = rows[i]
+        let layer = -0.030 * i.to_f32()
+        let root = hoozap_at(hoozap_flip(r[0], left), r[1], hoozap_sheet(r[0]) - 0.03)
+        let mid = hoozap_at(hoozap_flip(r[2], left), r[3], hoozap_sheet(r[2]) + 0.02 + layer)
+        let tip = hoozap_at(hoozap_flip(r[4], left), r[5], hoozap_sheet(r[4]) - 0.06 + layer)
+        let grow = unit3(tip.sub(root))
+        // Each vane is pitched like a slat, so neighbours overlap instead of intersecting.
+        let flat = unit3(v3(-m * 0.34, 0.10, 1.0))
+        let side = flat.cross(grow).scale(hand)
+        let normal = hoozap_tangent_out(unit3(flat.add(side.scale(0.24))), grow)
+        let inner = i.to_f32() / 8.0
+        c.feather(HoozapFeather {
+            root, mid, tip, normal
+            lead: r[6] / 200.0 * 1.0
+            trail: r[7] / 200.0 * 0.98
+            hand
+            cut: .Storm
+            barbs: (150.0 - 60.0 * inner).to_u64()
+            full: 460.0 - 200.0 * inner
+            color: hoozap_rgb(37.0, 37.0, 44.0).lerp(hoozap_rgb(34.0, 40.0, 58.0), inner)
+            streak: hoozap_rgb(90.0, 86.0, 93.0).lerp(hoozap_rgb(78.0, 86.0, 110.0), inner)
+            bone
+            gold: 0.74 + 0.20 * step01(0.55, 0.95, inner)
+            charge: 0.95
+            cup: 0.16
+        })
+    }
+    // Coverts on both faces of the wing, greater to lesser, then a fringe along the leading edge.
+    let arm = HOOZAP_ARM_L
+    let rim = HOOZAP_COVERT_L
+    for face in 0..2 {
+        let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+        for row in 0..4 {
+            let k = row.to_f32()
+            let n: u64 = 8 + row * 2
+            let far = 1.0 - k * 0.265
+            for i in 0..n {
+                let t = (i.to_f32() + 0.5 + 0.5 * (row % 2).to_f32() + c.range(-0.12, 0.12)) / n.to_f32()
+                let a = hoozap_path(arm, t)
+                let g = hoozap_path(rim, t)
+                let gx = mix(a.x, g.x, far) + c.range(-4.0, 4.0)
+                let gy = mix(a.y, g.y, far) + c.range(-4.0, 4.0)
+                let near = std.f32.max(-0.04, far - 0.86 + k * 0.10)
+                let ax = mix(a.x, g.x, near)
+                let ay = mix(a.y, g.y, near)
+                let thick = 0.050 + 0.036 * k + 0.012 * (i % 2).to_f32()
+                let root = hoozap_at(hoozap_flip(ax, left), ay, hoozap_sheet(ax) + f * thick)
+                let tip = hoozap_at(hoozap_flip(gx, left), gy, hoozap_sheet(gx) + f * (thick * 0.80 + 0.030))
+                let bend = tip.sub(root)
+                let len = std.f32.sqrt(bend.length_sq())
+                let mid = root.lerp(tip, 0.5).add(v3(0.0, len * 0.05, f * len * 0.13))
+                let normal = hoozap_tangent_out(unit3(v3(-m * 0.30 * f, 0.22 + 0.10 * k, f)), unit3(bend))
+                // Cyan iridescence gathers around the middle of the arm.
+                let shine = step01(0.12, 0.42, t) * (1.0 - step01(0.72, 1.0, t)) * step01(-0.6, 1.4, k)
+                let outer = step01(0.4, 0.0, k / 3.0)
+                let color = hoozap_rgb(26.0, 42.0, 66.0).lerp(hoozap_rgb(26.0, 29.0, 42.0), outer * 0.9).scale(c.range(0.82, 1.15))
+                c.feather(HoozapFeather {
+                    root, mid, tip, normal
+                    lead: 0.165 * mix(1.0, 0.70, k / 3.0)
+                    trail: 0.175 * mix(1.0, 0.70, k / 3.0)
+                    hand: hand * f
+                    cut: .Leaf
+                    barbs: 17
+                    full: 105.0
+                    color
+                    streak: hoozap_rgb(48.0, 74.0, 106.0).lerp(hoozap_rgb(56.0, 58.0, 76.0), outer * 0.9)
+                    bone
+                    fleck: 0.50 * shine * c.range(0.10, 1.15)
+                    cup: 0.30
+                })
+            }
+        }
+    }
+    // Leading edge: soft spikes that wrap the arm.
+    for i in 0..230 {
+        let t = (i.to_f32() + c.unit()) / 230.0
+        let a = hoozap_path(arm, t)
+        let b = hoozap_path(arm, std.f32.max(0.0, t - 0.05))
+        let e = hoozap_path(arm, std.f32.min(1.0, t + 0.05))
+        let along = unit3(v3((b.x - e.x) * m, e.y - b.y, 0.0))
+        let up = unit3(v3(-along.y * -m, along.x * -m, 0.0))
+        let turn = c.range(-1.5, 1.5)
+        let out = up.scale(std.f32.cos(turn)).add(v3(0.0, 0.0, std.f32.sin(turn)))
+        let ring = 0.085 * mix(0.75, 1.25, t)
+        let root = hoozap_at(hoozap_flip(a.x, left), a.y, hoozap_sheet(a.x)).sub(up.scale(0.05)).add(out.scale(ring))
+        let dir = unit3(along.add(out.scale(0.22)).add(v3(0.0, 0.0, -0.05)))
+        c.lock(HoozapLock {
+            root
+            normal: out
+            dir
+            length: c.range(0.26, 0.46) * mix(1.1, 0.8, t)
+            radius: 0.040
+            count: 11
+            width: 0.0200
+            color: hoozap_rgb(42.0, 72.0, 106.0).lerp(hoozap_rgb(50.0, 62.0, 92.0), t).scale(c.range(0.8, 1.2))
+            bone
+            gather: 0.9
+        })
+    }
+}
+
+/// `n` made perpendicular to `along`.
+priv fn hoozap_tangent_out(n: math.Vec3, along: math.Vec3) -> math.Vec3 { hoozap_tangent(n, along) }
+
+pub fn HoozapNest.tail(mut c: HoozapNest) {
+    let rows: [[f32; 9]; 5] = [
+        // root, mid, tip, width, depth at the tip, order
+        [742.0, 630.0, 700.0, 742.0, 650.0, 890.0, 40.0, -0.72, 0.0],
+        [810.0, 630.0, 852.0, 742.0, 902.0, 890.0, 40.0, -0.72, 0.0],
+        [776.0, 640.0, 776.0, 800.0, 776.0, 985.0, 48.0, -0.52, 1.0],
+        [758.0, 640.0, 736.0, 760.0, 720.0, 850.0, 34.0, -0.92, 2.0],
+        [794.0, 640.0, 816.0, 770.0, 832.0, 850.0, 34.0, -0.92, 2.0],
+    ]
+    for r in rows {
+        let root = hoozap_at(r[0], r[1], -0.24 - 0.05 * r[8])
+        let mid = hoozap_at(r[2], r[3], -0.34 - 0.10 * r[8])
+        let tip = hoozap_at(r[4], r[5], r[7])
+        let grow = unit3(tip.sub(root))
+        let normal = hoozap_tangent_out(unit3(v3((r[2] - 776.0) * 0.0035, 0.1, 1.0)), grow)
+        c.feather(HoozapFeather {
+            root, mid, tip, normal
+            lead: r[6] / 200.0
+            trail: r[6] / 200.0
+            hand: 1.0
+            cut: .Tail
+            barbs: 130
+            full: 420.0
+            color: hoozap_rgb(42.0, 50.0, 74.0)
+            streak: hoozap_rgb(76.0, 85.0, 118.0)
+            bone: HOOZAP_TAIL
+            gold: if r[8] > 1.5 { 1.2 } else { 0.68 }
+            charge: 0.0
+            cup: 0.22
+        })
+    }
+    // Coverts overlap down the root of the tail on every side, so the rump runs into it.
+    let spine = unit3(hoozap_at(776.0, 800.0, -0.40).sub(hoozap_at(776.0, 640.0, -0.24)))
+    let across = unit3(spine.cross(v3(0.0, 0.0, 1.0)))
+    let depth = across.cross(spine)
+    for row in 0..3 {
+        let k = row.to_f32()
+        for i in 0..13 {
+            let a = (i.to_f32() + 0.5 * k) * std.f32.TAU / 13.0
+            let (sn, cs) = std.f32.sin_cos(a)
+            let out = across.scale(cs).add(depth.scale(sn * 0.8))
+            let root = hoozap_at(776.0, 612.0, -0.22).add(spine.scale(0.16 * (2.0 - k) - 0.12)).add(out.scale(0.21 + 0.045 * k))
+            let tip = root.add(spine.scale(c.range(0.44, 0.60) - 0.05 * k)).add(out.scale(0.03 - 0.02 * k)).add(across.scale(cs * 0.09))
+            let n = hoozap_tangent_out(unit3(out), unit3(tip.sub(root)))
+            c.feather(HoozapFeather {
+                root, tip
+                mid: root.lerp(tip, 0.5).add(n.scale(0.055))
+                normal: n
+                lead: 0.125
+                trail: 0.125
+                hand: 1.0
+                cut: .Leaf
+                barbs: 18
+                full: 120.0
+                color: hoozap_rgb(38.0, 45.0, 68.0)
+                streak: hoozap_rgb(66.0, 74.0, 102.0)
+                bone: HOOZAP_TAIL
+                cup: 0.35
+            })
+        }
+    }
+}
+
+/// A jagged bolt through `ps`. It belongs to effect 1.
+priv fn HoozapNest.bolt(mut c: HoozapNest, ps: [[f32; 3]], left: bool, width: f32, rough: f32) {
+    for pass in 0..2 {
+        let prev = hoozap_at(hoozap_flip(ps[0][0], left), ps[0][1], ps[0][2])
+        for i in 1..ps.len() {
+            let a = hoozap_at(hoozap_flip(ps[i - 1][0], left), ps[i - 1][1], ps[i - 1][2])
+            let b = hoozap_at(hoozap_flip(ps[i][0], left), ps[i][1], ps[i][2])
+            for k in 1..=3 {
+                let t = k.to_f32() / 3.0
+                let j = if k == 3 { 0.0 } else { rough }
+                let q = a.lerp(b, t).add(v3(c.range(-j, j), c.range(-j, j), c.range(-j, j)))
+                let end = i.to_f32() / ps.len().to_f32()
+                let w = width * (1.0 - 0.5 * end) * (if pass == 0 { 1.0 } else { 0.42 })
+                c.strand(HoozapMote {
+                    pos: prev
+                    width: w
+                    tip: q.sub(prev).scale(1.6)
+                    color: if pass == 0 { hoozap_rgb(30.0, 210.0, 240.0) } else { hoozap_rgb(214.0, 255.0, 255.0) }
+                    normal: v3(0.0, 0.0, 1.0)
+                    kind: HOOZAP_BOLT
+                    bone: if left { HOOZAP_WING_L } else { HOOZAP_WING_R }
+                    glow: if pass == 0 { 0.55 } else { 1.0 }
+                    fx: 1
+                })
+                if pass == 0 && c.unit() < 0.16 {
+                    let d = v3(c.range(-1.0, 1.0), c.range(-1.0, 1.0), c.range(-0.6, 0.6)).scale(c.range(0.05, 0.16))
+                    c.strand(HoozapMote { pos: q, width: w * 0.4, tip: d, color: hoozap_rgb(60.0, 226.0, 246.0), normal: v3(0.0, 0.0, 1.0), kind: HOOZAP_BOLT, bone: if left { HOOZAP_WING_L } else { HOOZAP_WING_R }, glow: 0.6, fx: 1 })
+                }
+                prev = q
+            }
+        }
+    }
+}
+
+/// Strikes that jump across the wings.
+pub fn HoozapNest.storm(mut c: HoozapNest) {
+    for left in [true, false] {
+        c.bolt([[392.0, 407.0, 0.10], [372.0, 406.0, 0.11], [348.0, 398.0, 0.12], [316.0, 367.0, 0.10], [274.0, 352.0, 0.07], [241.0, 326.0, 0.02], [211.0, 294.0, -0.02]], left, 0.036, 0.016)
+        c.bolt([[372.0, 226.0, 0.12], [320.0, 208.0, 0.10], [284.0, 180.0, 0.06], [232.0, 168.0, -0.04], [196.0, 120.0, -0.16]], left, 0.028, 0.02)
+        c.bolt([[480.0, 470.0, 0.14], [450.0, 500.0, 0.12], [420.0, 496.0, 0.08], [380.0, 536.0, 0.02], [340.0, 540.0, -0.06]], left, 0.024, 0.02)
+    }
+}
