@@ -22,7 +22,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
 - **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. A controls menu shows them, and later the attack combos.
-- **One look for all menus and buttons**, which Korbi picks before it is built.
+- **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
 
@@ -103,11 +103,11 @@ flowchart LR
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon, and not built yet:
+**Decided**, inspired by Pokémon. Stamina is built; health and level appear once they exist:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
-- The circles show only the current number, never "x of y".
+- The number in a circle goes up to 100, so it is a percentage. It never reads "x of y".
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 
 This replaces the two curved particle bars.

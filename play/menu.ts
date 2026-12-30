@@ -42,7 +42,7 @@ const Menu = (() => {
   const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b>Hoozap</b><span></span>'; if (k) { const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k.kind)]; d.lastElementChild!.append(LOOK_NAMES[k.kind], em); } return d; };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const hoozaps: MenuPage = {
-    key: 'hoozaps', name: 'Hoozaps', about: called,
+    key: 'hoozaps', get name() { return Collection.list().length ? 'Hoozaps' : 'Hoozap'; }, about: called,
     build(page) {
       looks ??= Looks(faces, { counts: true, wear: seed => {
         const ok = Collection.wear(seed), say = body.querySelector('.say'); if (say) say.textContent = ok ? '' : 'You can change once no wild Hoozap is near.';
@@ -50,7 +50,9 @@ const Menu = (() => {
       } });
       const say = document.createElement('p'); say.className = 'small say'; say.setAttribute('role', 'status');
       page.append(who(), Rings.bars(), looks.box, say, acts(big('Controls', () => go('controls')), big('Fly', close)));
-      const mine = ++asked, seeds = all();
+      // With nobody won yet there is nothing to choose from.
+      looks.box.hidden = !Collection.list().length;
+      const mine = ++asked, seeds = all(); if (looks.box.hidden) return;
       void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;
         const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[rarityOf(faces.known.get(s)!.kind)].push(s);
