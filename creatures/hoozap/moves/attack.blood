@@ -355,10 +355,15 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
     true
 }
 
-/// The same jump on the screen of another player, who has heard of it and lets it begin where he sees him.
-pub fn Attack.heard(b: Bird, mark: u64, way: math.Vec3, far: f32, speed: f32) -> Attack {
+/// What others have to hear of an attack to see the same one.
+@derive(Copy)
+pub struct Heard { pub kind: u32, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false }
+
+/// The same attack on the screen of another player, who has heard of it and lets it begin where he sees him.
+pub fn Attack.heard(b: Bird, h: Heard) -> Attack {
     let at = [b.x, b.y, b.z]
-    Attack { kind: THUNDER, mark, time: 0.0, before: 0.0, way, far, speed, from: at, was: at, now: at }
+    let goal = if h.kind == VOLLEY || h.kind == STRIKE { [b.x + (h.way.x * h.far).to_f64(), b.y + (h.way.y * h.far).to_f64(), b.z + (h.way.z * h.far).to_f64()] } else { at }
+    Attack { kind: h.kind, mark: h.mark, time: 0.0, before: 0.0, way: h.way, far: h.far, speed: h.speed, aimed: h.aimed, missed: h.missed, finds: h.finds, walled: h.walled, from: at, was: at, now: goal }
 }
 /// How fast he was when it began.
 pub fn Attack.began(a: Attack) -> f32 { a.speed }
