@@ -615,6 +615,101 @@ void main(){
 }
 """
 
+const CARVED_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aCol;
+layout(location=2) in vec3 aNor;
+layout(location=3) in uint aKind;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec2 aLeaf;
+uniform vec3 uOrigin; uniform vec4 uStand;
+out vec3 vP; out vec3 vW; out vec3 vN; out vec4 vCol; out vec4 vMisc; out vec2 vLeaf; flat out uint vKind; out vec4 vAir;
+vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
+void main(){
+  vec3 p=stand(aPos)*uStand.z+uOrigin;
+  if(aMisc.z>0.){
+    vec3 w=p+EYE;
+    float a=sin(w.x*.31+w.z*.23+TIME*1.1)+.5*sin(w.x*.83-w.z*.71+TIME*1.9), g=sin(w.x*.041+TIME*.3)*sin(w.z*.037-TIME*.23);
+    p+=vec3(.8,.12,.5)*(a*.30+g*.7)*aMisc.z*.45;
+  }
+  vP=p; vW=aPos; vN=stand(aNor); vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=aMisc; vLeaf=aLeaf; vKind=aKind;
+  // Lightning in the wood comes and goes in surges.
+  if(aKind!=3u) vMisc.x*=surge(aPos.y/26.,uStand.w);
+  vAir=air(p);
+  gl_Position=VP()*vec4(p,1.);
+}
+"""
+
+const CARVED_FS: str = """
+uniform sampler3D uGrain;
+in vec3 vP; in vec3 vW; in vec3 vN; in vec4 vCol; in vec4 vMisc; in vec2 vLeaf; flat in uint vKind; in vec4 vAir; out vec4 o;
+// Light in three tones with short, soft edges, as if painted.
+float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
+void main(){
+  vec3 v=normalize(-vP), n=normalize(vN), alb=vCol.rgb, glow=vec3(0.);
+  float ao=vCol.a, a=1., thin=0.;
+#ifdef LEAF
+  float t=vLeaf.y, u=vLeaf.x;
+  if(vKind==7u||vKind==8u){
+    // Leaflets sweep forward from the rib; each is a slim blade.
+    float many=vKind==7u?9.:13., side=abs(u);
+    float q=t*many-side*(vKind==7u?1.55:.9)+(u<0.?.5:0.), id=floor(q), f=fract(q)-.5;
+    float slim=(vKind==7u?.50:.40)*pow(max(0.,1.-side*.98),.45)*(.72+.28*smoothstep(0.,.3,side));
+    float cut=slim-abs(f), rib=(vKind==7u?.055:.04)*(1.2-t)-side;
+    float px=max(fwidth(q),1e-4);
+    // Far away the gaps close to a soft average instead of flickering.
+    a=max(clamp(cut/px+.5,0.,1.),clamp(rib/max(fwidth(u),1e-4)+.5,0.,1.));
+    a=mix(a,.80,smoothstep(.5,1.4,px));
+    if(a<.35) discard;
+    float rim=smoothstep(.17,.05,cut)*smoothstep(1.2,.4,px)*step(0.,cut);
+    float vein=smoothstep(.07,.02,abs(f));
+    if(vKind==7u){
+      float g=max(rim*.45,smoothstep(.55,1.,side))*smoothstep(.25,.9,t+side*.35);
+      alb*=.70+.75*side+.35*vein; alb=mix(alb,vec3(.62,.30,.075),g);
+      glow=vec3(1.,.44,.10)*g*.05;
+    } else {
+      alb*=.4+.9*side; glow=vec3(.07,.50,.78)*(.10+.75*t*t+.35*rim+.25*vein)*(.55+.45*side)*.75;
+    }
+    thin=1.;
+  } else thin=.6;
+  if(dot(n,v)<0.) n=-n;
+#endif
+  vec3 stretch=vKind==1u?vec3(1.5,.22,1.5):vec3(.75);
+  vec4 g=texture(uGrain,vW*stretch*.32), h=texture(uGrain,vW.zxy*stretch.zxy*1.15+.37);
+  float dab=(g.a-.5)*.65+(h.a-.5)*.45;
+  if(thin<.5&&vKind!=4u){
+    // Brush marks: broad patches of slightly different paint, and a slightly wandering light edge.
+    n=normalize(n+(g.rgb-.5)*.42+(h.rgb-.5)*.26);
+    float patch_=smoothstep(-.05,.02,dab)*.5+smoothstep(.10,.16,dab)*.5;
+    alb*=mix(.74,1.30,patch_);
+    float strokes=smoothstep(.16,.02,abs(h.a-.47));
+    alb*=1.-.40*strokes*(vKind==2u?.3:1.);
+    // Edges wear light, folds stay dark.
+    float worn=smoothstep(.22,.60,vMisc.w+dab*.35);
+    alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*(vKind==2u?.35:.85));
+  }
+  float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
+  vec3 e=dome(n)*2.3*ao+MOONLIGHT*moon*.85*ao+vec3(.115,.185,.235)*fill*(.35+.65*ao);
+  // A leaf lets the moon shine through.
+  e+=thin*MOONLIGHT*.30*pow(sat(dot(-v,MOON)),3.)*ao;
+  e+=FLASH*vec3(.55,.75,1.)*1.6*tones(dot(n,FLASHDIR))*ao;
+  e+=VOLT*(vMisc.x*vMisc.x*6.+vMisc.x*1.3)+GOLD*(vMisc.y*vMisc.y*4.2+vMisc.y*.6)*(vKind==4u?.1:1.);
+  vec3 c=alb*e+glow;
+  // The rim: a clear cyan line of sky along every edge.
+  float f=1.-sat(dot(n,v));
+  float rim=smoothstep(.62,.80,f+dab*.10)*sat(n.y*.45+.62)*ao*(1.-thin)*(1.-.92*smoothstep(.45,.85,n.y));
+  c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*(vKind==2u?.7:1.);
+  if(vKind==3u||vKind==0u){
+    // Wet stone: one broad, clean highlight.
+    float s=smoothstep(.90,.97,dot(n,normalize(v+MOON))+dab*.06);
+    c+=MOONLIGHT*s*(vKind==3u?.10:.05)*ao;
+  }
+  if(vKind==4u) c+=alb*vec3(1.,.46,.12)*(.15+1.5*vMisc.y*vMisc.y)*(.75+.6*f);
+  c=mix(c,vAir.rgb,vAir.a);
+  o=vec4(squeeze(c),a);
+}
+"""
+
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     let head = "#version 300 es\n"
@@ -643,6 +738,9 @@ pub fn shader(id: u32) -> str {
         20 => "$head$DOWN_FS",
         21 => "$head$UP_FS",
         22 => "$head$GRADE_FS",
+        30 => "$full$CARVED_VS",
+        31 => "$full$CARVED_FS",
+        32 => "$head#define LEAF\n$COMMON\n$CARVED_FS",
         _ => "",
     }
 }

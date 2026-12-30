@@ -77,3 +77,19 @@ pub fn clouds(mut out: [f32]) -> u32 { clouds_into(mut out) }
 /// Writes a stroke of lightning as blades of eight numbers. Returns how many blades.
 @export("voltwood_bolt")
 pub fn bolt(mut out: [f32], seed: u32) -> u32 { bolt_into(mut out, seed) }
+
+/// Carves thing `id` from triangles: corners of [[CORNER]] words into `out`, corner numbers into `index`, and its
+/// particles (lightning, water, falls) into `loose`. `counts` gets corners, surface and leaf indices, then what
+/// [[Cloud.pack_into]] writes. Returns 0 when a buffer is too small.
+@export("voltwood_carve")
+pub fn carve(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32) -> u32 {
+    if counts.len() < 10 { return 0 }
+    let c = carved(id)
+    let sums: [u32; 3] = [0, 0, 0]
+    if c.clay.bake(mut out, mut index, mut sums) == 0 { return 0 }
+    let more: [u32; 7] = [0, 0, 0, 0, 0, 0, 0]
+    if c.pack_into(mut loose, mut more, false) == 0 { return 0 }
+    for i in 0..3 { counts[i] = sums[i] }
+    for i in 0..7 { counts[3 + i] = more[i] }
+    1
+}

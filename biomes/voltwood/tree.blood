@@ -2,7 +2,7 @@
 namespace voltwood
 
 /// A bending, tapering piece of wood: a trunk, a root or a branch.
-priv struct Limb {
+pub struct Limb {
     p: Vec<math.Vec3>
     r: Vec<f32>
     /// A direction across the wood at each node, carried along so the bark does not twist by itself.
@@ -12,7 +12,7 @@ priv struct Limb {
 }
 
 @derive(Copy)
-priv struct Skin {
+pub struct Skin {
     pos: math.Vec3
     out: math.Vec3
     /// How deep in a groove, 0 to 1.
@@ -20,7 +20,7 @@ priv struct Skin {
 }
 
 @derive(Copy)
-priv struct Bark {
+pub struct Bark {
     seed: u32
     /// Distance between particles, in metres.
     gap: f32
@@ -32,9 +32,9 @@ priv struct Bark {
     hollow: f32 = 0.0
 }
 
-priv fn Limb.new() -> Limb { Limb { p: [], r: [], u: [], s: [] } }
+pub fn Limb.new() -> Limb { Limb { p: [], r: [], u: [], s: [] } }
 
-priv fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
+pub fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
     let n = l.p.len()
     if n == 0 {
         l.s.push(0.0)
@@ -51,10 +51,10 @@ priv fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
     l.r.push(r)
 }
 
-priv fn Limb.length(l: Limb) -> f32 { l.s[l.s.len() - 1] }
+pub fn Limb.length(l: Limb) -> f32 { l.s[l.s.len() - 1] }
 
 /// The middle of the wood at length `s`, its radius, the way it runs and a direction across it.
-priv fn Limb.at(l: Limb, s: f32) -> (math.Vec3, f32, math.Vec3, math.Vec3) {
+pub fn Limb.at(l: Limb, s: f32) -> (math.Vec3, f32, math.Vec3, math.Vec3) {
     let n = l.p.len()
     let i: u64 = 0
     while i + 2 < n && l.s[i + 1] < s { i += 1 }
@@ -76,7 +76,7 @@ priv fn Limb.at(l: Limb, s: f32) -> (math.Vec3, f32, math.Vec3, math.Vec3) {
 }
 
 /// A point on the bark: `a` is the angle around the wood, `s` the length along it.
-priv fn Limb.skin(l: Limb, s: f32, a: f32, b: Bark) -> Skin {
+pub fn Limb.skin(l: Limb, s: f32, a: f32, b: Bark) -> Skin {
     let (p, r, axis, u) = l.at(s)
     let (sn, cs) = std.f32.sin_cos(a)
     let out = u.scale(cs).add(axis.cross(u).scale(sn))
@@ -111,6 +111,10 @@ priv fn wood_color(r: f32, groove: f32) -> math.Vec3 { paint(0.36, 0.31, 0.28).l
 
 /// Covers a limb in bark.
 priv fn clothe(mut c: Cloud, l: Limb, b: Bark) {
+    if c.carved {
+        wrap_limb(mut c, l, b)
+        return
+    }
     let long = l.length()
     let s: f32 = 0.0
     while s < long {
@@ -186,12 +190,17 @@ priv fn shine(mut c: Cloud) {
         let i = std.f32.clamp(v.pos.y + 3.0, 0.0, 63.0).to_u64()
         shelves[i].push(v.pos)
     }
+    for i in 0..c.clay.dots.len() { c.clay.dots[i].volt = std.f32.max(c.clay.dots[i].volt, glow(shelves, c.clay.dots[i].pos)) }
     for i in 0..c.discs.len() { c.discs[i].volt = std.f32.max(c.discs[i].volt, glow(shelves, c.discs[i].pos)) }
     for i in 0..c.blades.len() { c.blades[i].volt = std.f32.max(c.blades[i].volt, glow(shelves, c.blades[i].pos)) }
 }
 
 /// A hanging string of feather-shaped leaves, blue-black with golden edges.
 priv fn tassel(mut c: Cloud, from: math.Vec3, long: f32, sky: f32) {
+    if c.carved {
+        hang_frond(mut c, from, long, sky)
+        return
+    }
     let sway = c.dir().mul(v3(0.16, 0.0, 0.16))
     let n = std.num.max((long / 0.12).to_u64(), 4)
     let last = from
@@ -285,6 +294,11 @@ priv fn fork_root(mut c: Cloud, from: math.Vec3, way: math.Vec3, long: f32, thic
 /// An old tree, about 34 metres tall: roots like walls, bark in deep folds, leaves hanging in strings.
 pub fn elder(seed: u32) -> Cloud {
     let c = Cloud.new(seed)
+    grow_elder(mut c, seed)
+    c
+}
+
+priv fn grow_elder(mut c: Cloud, seed: u32) {
     let b = Bark { seed, gap: 0.078, rough: 1.0, moss: 0.95 }
     let r0 = c.range(2.5, 3.0)
     let tall = c.range(25.0, 29.0)
@@ -318,7 +332,6 @@ pub fn elder(seed: u32) -> Cloud {
         branch(mut c, p.add(out.scale(r * 0.5)), out.add(v3(0.0, mix(0.35, 1.3, t), 0.0)), mix(12.5, 7.5, t), mix(0.62, 0.42, t), 2, Habit { rise: 0.55, tassels: 3.4, long: 2.3 }, twigs)
     }
     shine(mut c)
-    c
 }
 
 /// A wide, flat-crowned tree that stands on the smaller islands, about 11 metres tall.

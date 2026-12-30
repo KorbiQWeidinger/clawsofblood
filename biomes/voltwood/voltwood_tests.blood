@@ -49,3 +49,20 @@ test "a buffer that is too small is refused" {
     let counts: [u32; 8] = [0; 8]
     assert shape_into(mut words, mut counts, 5) == 0
 }
+
+test "carved shapes only join corners that exist, and point every corner somewhere" {
+    let out: Vec<u32> = []
+    for _ in 0..400_000 * CORNER { out.push(0) }
+    let index: Vec<u32> = []
+    for _ in 0..1_200_000 { index.push(0) }
+    for id in 0..3 {
+        let c = carved(id)
+        let counts: [u32; 3] = [0, 0, 0]
+        assert c.clay.bake(mut out, mut index, mut counts) == 1
+        assert counts[1] > 300 && counts[1] % 3 == 0 && counts[2] % 3 == 0
+        for i in 0..(counts[1] + counts[2]).to_u64() { assert index[i] < counts[0] }
+        for i in 0..counts[0].to_u64() { assert out[i * CORNER + 4] & 0xffffff != 0 }
+        // Few triangles is the point of carving.
+        assert (counts[1] + counts[2]) / 3 < 90_000
+    }
+}
