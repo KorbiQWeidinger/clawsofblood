@@ -144,7 +144,7 @@ This replaces the wheel and switching in the middle of a fight.
 **Proposed**
 
 - One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a little speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
-- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks are equally fast for everyone.
+- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
 - Two enemies of your own level make level 2, and each further level takes half an enemy more.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the five values is [open](#open-questions) (question 5).
@@ -158,7 +158,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
-- **A combination costs what its last attack costs**, not the sum: Lightning Strike takes 38 stamina with everything before it.
+- **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
+- **An attack comes after a slight delay**, in which a combination can go on. The quicker your creature, the shorter the delay.
 - **In a fight you never lose the enemy.** The view turns to him by itself, and soon again after you looked around by hand.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
@@ -185,7 +186,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and experience as for a wild one. How it works between two devices: `docs/together.md`.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
-- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
+- Feather Volley takes 18 of 100 health for 15 stamina, Thunder Shock 30 for 24, and Lightning Strike 55 for 38.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
