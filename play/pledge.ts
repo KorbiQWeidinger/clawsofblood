@@ -14,7 +14,7 @@ const Pledge = (() => {
   const now = () => Math.floor(Date.now() / 1000), equal = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]), bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], v => parseInt(v, 16));
   /** Pledges of others by the id of this visit, and with which number of mine I have pledged to whom. */
   const held = new Map<string, Bytes>(), given = new Map<string, number>(), closed = new Set<Bytes>(), settled = new Set<number>();
-  let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: { x: number; y: number; z: number; part: number; at: number } | null = null, does = { lost() {}, won(_look: number, _level: number) {} };
+  let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: { x: number; y: number; z: number; part: number; at: number } | null = null, again = false, does = { lost() {}, won(_look: number, _level: number) {}, hurt: (_part: number) => false };
   // The device remembers when he last fought, so that a page that is loaded again waits for what the others say about it.
   const KEEP = 'wildbeat.fight'; let left = false, told = false, marked = 0; try { left = Date.now() - Number(localStorage.getItem(KEEP) ?? 0) < FRESH * 1000; } catch { /* Then he is not waited for. */ }
   const written = async (his: Bytes, end: Bytes) => { const sign = await Player.sign(said('end', end.slice(0, BODY))); if (!sign || closed.has(his) && end[HEAD] === GOES_ON) return null; end.set(sign, BODY); return end; };
@@ -30,7 +30,7 @@ const Pledge = (() => {
 
   return {
     GOES_ON, LOST, WON, OVER, KIND,
-    /** What the page does when a fight he had left has ended for him. */
+    /** What the page does when a fight he had left has ended for him, and when one still goes on and only this part of his health is left. `hurt` tells whether he is in the world already. */
     on(f: typeof does) { does = f; },
     /** For somebody he fights: sent directly, once, and again when there is a newer stone. */
     async give(id: string, his: string) {
@@ -57,13 +57,13 @@ const Pledge = (() => {
     ended(e: Bytes) {
       const v = new DataView(e.buffer, e.byteOffset, e.length); told = true; if (e[HEAD] !== GOES_ON) { waiting.push(v); return; }
       if (v.getUint32(2 * KEY, true) < Chain.number || Math.abs(now() - v.getUint32(HEAD + 7, true)) > 600) return;
-      const [x, y, z] = [0, 1, 2].map(i => v.getInt32(HEAD + 11 + 4 * i, true) / 100); back = { x, y, z, part: e[HEAD + 23] / 255, at: performance.now() };
+      if (does.hurt(e[HEAD + 23] / 255) || again) return; const [x, y, z] = [0, 1, 2].map(i => v.getInt32(HEAD + 11 + 4 * i, true) / 100); back = { x, y, z, part: e[HEAD + 23] / 255, at: performance.now() };
     },
     /** The fight that waits for him, as long as it is news. */
     get back() { return back && performance.now() - back.at < FRESH * 1000 ? back : null; },
     /** Whether the page was closed in a fight a moment ago, until it is known how that stands. */
     get left() { return left; }, set left(on: boolean) { left = on; }, get told() { return told; },
     /** He comes into the world here. Back in his fight he has only the part of his health that was left, elsewhere all of it. */
-    returned(x: number, z: number) { const b = this.back; if (!b || Math.hypot(b.x - x, b.z - z) > 200) return 1; back = null; return b.part; },
+    returned(x: number, z: number) { const b = this.back; if (!b || Math.hypot(b.x - x, b.z - z) > 200) return 1; back = null; again = true; return b.part; },
   };
 })();

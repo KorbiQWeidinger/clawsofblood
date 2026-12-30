@@ -331,7 +331,7 @@ interface Window {
     };
     fall = () => { lose(); leave(true); };
     // How a fight ended that he had left. In the world he comes apart like anybody who is beaten.
-    Pledge.on({ lost() { if (Title.over && state[2] < 0) x.play_wounded(id, 0); else fall(); }, won: (seed, level) => Collection.beat(seed, level) });
+    Pledge.on({ lost() { if (Title.over && state[2] < 0) x.play_wounded(id, 0); else fall(); }, won: (seed, level) => Collection.beat(seed, level), hurt: part => { x.play_wounded(id, part); return Title.over; } });
     // Behind another window nothing is drawn, but the others still see him. The computer flies him on, so that nobody hides there.
     let behind = 0; setInterval(() => {
       const now = performance.now(), gone = behind ? Math.min(1.5, (now - behind) / 1000) : 0; behind = document.hidden ? now : 0; if (!document.hidden || !started || !Together.on || !Title.over || HELD) return;
