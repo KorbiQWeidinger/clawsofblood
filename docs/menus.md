@@ -6,8 +6,11 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## Rules
 
+- **Minimal** (Korbi, 30 December 2026). A menu holds only what Korbi asked for: no second way to do the same, no explaining sentence, no row that cannot be pressed. Something new needs Korbi's word first.
+- **Nothing on the screen explains the controls.** They stand in the menu, only for the device last used.
+- **Press everything yourself before showing it**: every button of every page, at its place on the screen, with mouse, touch, keys and controller. Asking the page to click a button proves nothing. Once an invisible box lay over the buttons and only a real press showed it.
 - **The world stays visible and sharp.** A pane is a tint of 50 %, the world behind a menu gets a veil of 50 %. **No `backdrop-filter`**: blurring a moving picture costs the phone its frames.
-- **One thing glows**: the selection, with a thin edge in the accent colour. It glides from button to button. Pressed is the solid accent. What cannot be done now is dim and shakes.
+- **One thing glows**: the selection, with a thin edge in the accent colour. It glides from button to button. Pressed is the solid accent.
 - **Colours follow the creature.** Never write a colour into a page; use `--ink`, `--soft`, `--accent`, `--deep`. Only stamina (yellow) and health (red) keep theirs.
 - **Text stays readable over anything.** `Look.reads(traits)` gives the weakest contrast with pure white behind the glass. It must not fall below 4.3; check it after changing `--veil`, `--pane` or the theme.
 - **Touch, mouse, keys and controller do everything**, in both directions of the screen. On a wide screen the panel stands beside the creature, on a tall one below it.
@@ -21,6 +24,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `glass` | a pane; on a button, a button that stands alone |
 | `row` | a line in a pane: `<button class="row"><span><b>Name</b><i>small text</i></span></button>`, with a picture in front if it has one |
 | `row` with `role="switch"` | a switch; `aria-checked` turns it on, the knob draws itself |
+| `row on-to` | a row that leads to another page, with an arrow |
 | `act` | a large button, several of them in `acts` |
 | `tabs` | choices beside each other; `aria-pressed` marks the chosen ones. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
@@ -37,15 +41,15 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. A script loaded after it adds a page:
+`play/menu.ts`. One screen beside or below your creature, which turns to you: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound and Show fps. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
-    Menu.add({ key: 'together', name: 'Play together', about: () => '3 online', build(page) { page.append(...) } });
+    Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
-`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key, `{hold}` as a gesture. Combos go into `COMBOS` there.
+`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. The number inside is a percentage, for the level it is the level; the menu shows the real numbers.
 
-`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won.
+`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have.
 
 ## A 3D page
 
@@ -53,4 +57,4 @@ The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200
 
 ## Lists
 
-`site/pages.txt`, last column: the picture, a file in `site/pictures/` as `.webp` with a transparent ground, cut out of a picture of the page itself. Make a new one when the thing has changed visibly. `later` in place of a folder makes an entry that cannot be opened yet.
+`site/pages.txt`, last column: the picture, a file in `site/pictures/` as `.webp` with a transparent ground, cut out of a picture of the page itself. Make a new one when the thing has changed visibly. Every entry has one. The lists show names and pictures, no texts. What is in `earlier/` gets no page.

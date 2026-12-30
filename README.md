@@ -22,7 +22,7 @@ Open `dist/index.html` to run the game.
 lead there. The start page is the game, and `/assets/` lists everything else, made from the same file. To add a page, give its
 folder a `build.sh` and add a line; folders never have to move when an address changes.
 
-`build.sh` in a folder below `creatures/`, `biomes/` or `earlier/`, in `play/` or in `sounds/` gets the output folder as its argument and is
+`build.sh` in a folder below `creatures/` or `biomes/`, in `play/` or in `sounds/` gets the output folder as its argument and is
 run from its own folder. It writes an `index.html` as if the page were served at the path of its folder; the site's build corrects
 the way to the icons, the look and `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
 
@@ -75,7 +75,7 @@ never `/favicon.png`.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
-- `earlier/`: first versions, kept only to compare: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
+- `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
   particles and a mix of both. Nothing new builds on them. The particle Voltwood still uses the module of the biome.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.

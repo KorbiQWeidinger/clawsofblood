@@ -15,7 +15,7 @@ interface Window {
 }
 
 (() => {
-  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, hint = $('hint');
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement;
   const load = async <M extends BloodModule>(file: string) => {
     const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
     x.__wasm_call_ctors?.(); return x;
@@ -23,18 +23,12 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
-  // Short words at the start and when another device is picked up. The menu has the whole list.
-  const HINTS: Record<Device, string> = {
-    keys: 'Space beats the wings, the arrow keys steer, Shift dives. Esc shows all controls.',
-    touch: 'Left thumb steers. Hold the right thumb to beat the wings, pull it down to dive.',
-    pad: 'Left stick steers, A beats the wings, B dives. Options shows all controls.',
-  };
-  let quiet = 0, started = false, clock = 0;
-  const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
-  const controls = Controls(canvas, tell); Menu.begin(controls);
+  // Nothing on the screen explains the controls. They stand in the menu.
+  let started = false, clock = 0;
+  const controls = Controls(canvas); Menu.begin(controls);
 
   // The page for trying his moves is this one too, but without the title.
-  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; tell(controls.device); };
+  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44;
