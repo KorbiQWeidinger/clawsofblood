@@ -115,11 +115,22 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
   much of each is there, the camera, and 32 numbers for its own shaders. So it runs backward too, and can be tested moment by moment. `evolutions.blood` explains the format, in metres.
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
-- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`.
+- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The water dragon does so, see [Puddrake](#puddrake-wavern-and-tsunagon).
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
 - At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
+
+## Puddrake, Wavern and Tsunagon
+
+The water dragon is one package, `creatures/puddrake/`, that grows all three forms. It is not in the game yet.
+
+- **`shape/plan.blood` is one table of sizes per form.** Skin, fins, wings, horns and joints all follow from it, so a change to a form is a change of its numbers.
+- **`shape/skin.blood` is a field**: every point of space knows how far it is from the body, and the net of the skin is found where that is 0. Limbs melt into the body without seams. Points beside the mouth are moved onto its two lips, or it would open in teeth.
+- **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
+- **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `Wish`) and says where the dragon is. `creature.blood` holds the facts of each form as data: speeds, ceiling, points. Wavern flies up to 25 m above whatever is below it.
+- **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
+- **One page shows the moves of all three forms**; the form comes from its address.
 
 ## Attacks
 

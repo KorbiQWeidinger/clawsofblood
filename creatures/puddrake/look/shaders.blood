@@ -116,6 +116,8 @@ void paint(){
       // The line of the mouth. Mirrored in `Plan.mouth`.
       float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=c.y+n.y*(-.42+.95*u*u*u), corner=MARK[stage].z, front=smoothstep(corner-.10*size,corner+.04*size,rest.z);
       float low=line-max(0.,corner-rest.z)*.75-.02*size; belly=smoothstep(.020*size,-.020*size,rest.y-low-n.y*.30*front+.03*size*(vn(rest.xz*9.)-.5)*(1.-front));
+      // Under the chin the pearl goes on into the throat.
+      belly=max(belly,smoothstep(-.35,-.60,q.y/r.y)*smoothstep(.75,.55,abs(q.x)/r.x)*smoothstep(-.80,-.50,q.z/r.z));
       ink=smoothstep(.020*size,.006*size,abs(rest.y-line))*front;
       // The nostrils.
       vec2 h=vec2(abs(rest.x)-n.x*.40,rest.y-c.y-n.y*(.50))/(n.x*vec2(.13,.13)); h.x+=h.y*.35; float hole=length(h*vec2(1.,1.5)); ink=max(ink,smoothstep(1.05,.75,hole)*step(c.z,rest.z)); add+=vec3(.10,.20,.26)*smoothstep(1.7,1.2,hole)*smoothstep(.9,1.2,hole)*step(c.z,rest.z)*step(h.y,.0);
@@ -125,8 +127,8 @@ void paint(){
       float l=length(k/vec2(.90,k.y>0.?.80:.82)); float on=step(.05,z); ink=max(ink,on*smoothstep(mix(1.13,1.20,smoothstep(-.3,.5,k.y)),1.04,l));
       // The lid above it catches the light, and the hollow round both is a darker blue.
       add+=vec3(.16,.30,.40)*on*smoothstep(1.18,1.26,l)*smoothstep(1.50,1.30,l)*smoothstep(-.1,.7,k.y); back*=1.-.6*on*smoothstep(2.2,1.3,l);
-      // Between the jaws it is dark.
-      float maw=smoothstep(.10,.25,vJaw)*smoothstep(.92,.75,vJaw)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.6); ink=max(ink,maw);
+      // Between the lips it is dark. Their edges are `LIP` in shape/skin.blood away from the line.
+      float maw=smoothstep(.10,.25,vJaw)*smoothstep(.92,.75,vJaw)*step(abs(rest.y-line),.012)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.6); ink=max(ink,maw);
     }
     float deep_=smoothstep(.2,-1.2,rest.y); vec3 teal=vec3(.055,.250,.370);
     dark=mix(vec3(.018,.034,.095),vec3(.020,.075,.125),back); mid=mix(vec3(.048,.098,.245),teal*.82,back*.65); light=mix(vec3(.150,.285,.530),vec3(.160,.470,.600),back);
@@ -190,7 +192,7 @@ void paint(){
     vec3 l3=vec3(k,s.z); c=mix(c,vec3(.98,.99,1.),smoothstep(1.12,.88,length((q-vec2(-.17*m*sign(1.),.20))/vec2(.135,.115)))); c+=vec3(.5,.72,.85)*smoothstep(1.2,.2,length((q-vec2(.17*m,-.22))/vec2(.085,.060)))*.55;
     c+=vec3(.12,.40,.50)*smoothstep(.14,.0,abs(length(k)-.80))*smoothstep(-.1,-.7,k.y)*.5;
     c*=mix(.35,1.,smoothstep(1.0,.80,length(k/vec2(.90,k.y>0.?.80:.82))));
-    vec3 lid=dyed(mix(vec3(.050,.105,.240),vec3(.140,.300,.480),lit)); lid=mix(vec3(.012,.016,.035),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
+    vec3 lid=dyed(mix(vec3(.085,.175,.370),vec3(.175,.350,.600),lit)); lid=mix(vec3(.012,.016,.035),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
   }
   dark=mix(dark,dyed(dark),dye); mid=mix(mid,dyed(mid),dye); light=mix(light,dyed(light),dye);
   float shade=mix(.45,1.,open); vec3 c=mix(dark,mid,smoothstep(.0,.52,lit*shade)); c=mix(c,light,smoothstep(.45,1.,lit)*shade*.85); c*=mix(.62,1.,open);

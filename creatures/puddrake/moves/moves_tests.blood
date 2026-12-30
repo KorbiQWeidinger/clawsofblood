@@ -2,9 +2,9 @@
 namespace puddrake_moves
 
 priv fn after(d: Dragon, wish: Wish, near: Around, seconds: f32, fps: f32) -> Dragon {
-    let d = d
-    for _ in 0..(seconds * fps).to_u64() { d.step(wish, near, 1.0 / fps) }
-    d
+    let e = d
+    for _ in 0..(seconds * fps).to_u64() { e.step(wish, near, 1.0 / fps) }
+    e
 }
 const LAND: Around = Around { water: -1000.0 }
 const SEA: Around = Around { ground: -30.0, water: 0.0 }
@@ -85,13 +85,18 @@ test "a foot that stands does not slide" {
             let d = after(Dragon { form: which }, Wish { go }, LAND, 3.0, 120.0)
             for k in 0..4u64 {
                 let e = d
+                let stood: u32 = 0
                 for _ in 0..120 {
                     let (a, high) = e.foot(k)
                     let z = e.z
                     e.step(Wish { go }, LAND, 1.0 / 120.0)
                     let (b, higher) = e.foot(k)
-                    if high == 0.0 && higher == 0.0 { assert ((z - e.z).to_f32() + b - a).abs() < 0.03 * f.unit }
+                    if high == 0.0 && higher == 0.0 {
+                        assert ((z - e.z).to_f32() + b - a).abs() < 0.03 * f.unit
+                        stood += 1
+                    }
                 }
+                assert stood > 20
             }
         }
     }
@@ -166,17 +171,16 @@ test "every move of every form can be shown for a while with finite numbers and 
             if !can(which, m) || m > TOUCH_DOWN && m < FIRST { continue }
             let s = Show.new(which, m)
             let out: [f32; 80] = [0.0; 80]
-            let bad: u64 = 0
             let old: [f32; 36] = s.pose.joints
             for i in 0..600 {
                 s.go(1.0 / 60.0)
                 s.write(mut out)
                 for x in out { assert x.abs() < 5000.0 }
                 let new = s.pose.joints
-                if s.time > 0.05 { for k in 0..28 { if k != 17 && (new[k] - old[k]).abs() >= 0.42 { bad = bad * 100000 + which.to_u64() * 10000 + m.to_u64() * 100 + k }  } }
+                // 17 is where the wave in the tail is, which goes round.
+                if s.time > 0.05 { for k in 0..28 { assert k == 17 || (new[k] - old[k]).abs() < 0.42 } }
                 old = new
             }
-            assert bad == 0
         }
     }
 }

@@ -256,14 +256,20 @@ pub fn Plan.corner(p: Plan) -> f32 { p.snout[2] - p.snout_r[2] * 0.62 }
 priv fn Skin.hang(s: Skin, area: u64, p: math.Vec3) -> Pull {
     if area == ON_HEAD {
         let z = s.plan.corner()
-        let low = step01(0.022, -0.022, p.y - s.plan.mouth(p.z)) * step01(z - 0.10, z + 0.16, p.z)
+        let low = step01(LIP * 0.8, -LIP * 0.8, p.y - s.plan.mouth(p.z)) * step01(z - 0.10, z + 0.16, p.z) * step01(0.02, 0.22, s.limb_off(s.limbs[0], p).0)
         return Pull { a: SKULL, b: JAW, k: low }
     }
     if area == ON_FORE_PAW { return Pull { a: FORELEG + 2, b: FORELEG + 2 } }
     if area == ON_HIND_PAW { return Pull { a: HINDLEG + 2, b: HINDLEG + 2 } }
     let (d, _, _) = s.limb_off(s.limbs[area], p)
     let (u, _, _, _, _) = s.beside(s.limbs[area], p)
-    if area == ON_SPINE { return s.plan.on_spine(u) }
+    if area == ON_SPINE {
+        let at = s.plan.on_spine(u)
+        // Where it goes over into the head it turns with the head all round, or the skin would tear there.
+        let near = step01(0.16, 0.01, s.skull_off(p))
+        if near == 0.0 { return at }
+        return Pull { a: NECK_HIGH, b: SKULL, k: std.f32.max(near, if at.b == SKULL { at.k } else { 0.0 }) }
+    }
     let first = if area == ON_FORE { FORELEG } else if area == ON_HIND { HINDLEG } else { ARM }
     let home = if area == ON_HIND { ROOT } else { CHEST }
     if area == ON_ARM {
@@ -323,6 +329,25 @@ pub fn Skin.land(s: Skin, p: math.Vec3) -> (math.Vec3, math.Vec3) {
     }
     (q, unit3(s.slope(q)))
 }
+
+/// The mouth opens along a line that the net of the skin does not know. Points beside it are moved onto one of two edges just
+/// above and below, so that the lips are smooth when they part.
+priv fn Skin.lip(s: Skin, p: math.Vec3, n: math.Vec3, cell: f32) -> (math.Vec3, math.Vec3) {
+    let line = s.plan.mouth(p.z)
+    let off = p.y - line
+    if p.z < s.plan.corner() || off.abs() > cell * 2.0 || s.area(p) != ON_HEAD { return (p, n) }
+    let away = std.f32.max(LIP, (off.abs() - cell) * 2.0)
+    let q = p
+    for _ in 0..3 {
+        q = v3(q.x, s.plan.mouth(q.z) + (if off < 0.0 { -away } else { away }), q.z)
+        let g = s.slope(q)
+        let flat = v3(if p.x == 0.0 { 0.0 } else { g.x }, 0.0, g.z)
+        q = q.sub(flat.scale(std.f32.clamp(s.off(q), -0.08, 0.08) / std.f32.max(flat.length_sq(), 0.15)))
+    }
+    (q, unit3(s.slope(q)))
+}
+/// How far the two lips are from the line between them.
+const LIP: f32 = 0.006
 
 /// The grid the skin is found on. Its first row of cells holds the middle of the body.
 @derive(Copy)
@@ -393,6 +418,7 @@ pub fn Mesh.skin(mut c: Mesh, s: Skin, cell: f32) {
                 let (p, n) = s.land(start)
                 // Where the skin is sharply bent the way onto it may overshoot.
                 let (p, n) = if p.distance_sq(start) > cell * cell { (start, n) } else { (p, n) }
+                let (p, n) = s.lip(p, n, cell)
                 let (p, n) = if i == 0 { (v3(0.0, p.y, p.z), unit3(v3(0.0, n.y, n.z))) } else { (p, n) }
                 point[here] = spots.len().to_u32()
                 spots.push(p)
@@ -442,8 +468,10 @@ priv fn Mesh.square(mut c: Mesh, s: Skin, spots: [math.Vec3], ways: [math.Vec3],
                 let p = spots[q]
                 let n = ways[q]
                 let spot = s.paint(area, p, n)
-                let pull = s.hang(area, p)
-                let pull = if side == 1 && area != ON_HEAD && area != ON_SPINE { Pull { a: if pull.a < FORELEG { pull.a } else { twin(pull.a) }, b: twin(pull.b), k: pull.k } } else { pull }
+                // It moves with the mass it lies on, whichever square it is a corner of, or the skin would tear between two areas.
+                let on = s.area(p)
+                let pull = s.hang(on, p)
+                let pull = if side == 1 && on != ON_HEAD && on != ON_SPINE { Pull { a: if pull.a < FORELEG { pull.a } else { twin(pull.a) }, b: twin(pull.b), k: pull.k } } else { pull }
                 made[slot] = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: if area == ON_HEAD { mirrored(spot, m) } else if area == ON_SPINE { spot } else { v3(spot.x, spot.y, spot.z * m) }, kind, part, leaf: [if area == ON_SPINE { s.apart(p) } else { 1.0 }, 0.0], pull })
             }
             ids[i] = made[slot]
