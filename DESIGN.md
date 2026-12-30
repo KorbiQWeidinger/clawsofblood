@@ -31,7 +31,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
 - [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being.
+- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 **The order after that**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
 

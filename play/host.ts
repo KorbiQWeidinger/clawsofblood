@@ -47,18 +47,18 @@ interface Window {
   const tell = (d: Device) => say(HINTS[d], WILD && !Collection.list().length ? CHASE : undefined);
   const controls = Controls(canvas, tell); Menu.begin(controls, { again: () => start(...HOME) });
 
-  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
+  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
-  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9];
+  let v = new Float32Array(VIEW), beating = false, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
   let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
-  let ahead = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch'), tag = $('tag');
+  let ahead = 0, turns = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch'), tag = $('tag');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
-  let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, liftAt: At<Float32Array>;
+  let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
     if (!x.play_see(id, high, viewAt, VIEW, camAt, 5)) throw Error('the flight is gone');
@@ -73,14 +73,21 @@ interface Window {
     new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); return all.length * 7;
   };
   const clock = (now: number) => (HELD ? 1.8e9 + now : Date.now() / 1000) + ahead;
-  /** Tells the wild ones where the nests around a place are. */
-  const roosts = (bx: number, bz: number) => {
-    nested = [bx, bz]; const all = forest.near(bx, bz, 340).filter(p => p.shape === 9).slice(0, WOODS);
+  // Where nests are is found out square by square, the nearest first, because looking at a new piece of land takes a while.
+  const PLOT = 64; let plots: [number, number][] = [];
+  const survey = (a: number, b: number) => {
+    const all = forest.near(a + PLOT / 2, b + PLOT / 2, 1).slice(0, WOODS); if (!all.length) return;
     new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wild_nests(flock, woodAt, all.length * 7);
+  };
+  /** Tells the wild ones of all nests up to `now` metres around a place, and of those up to 340 one by one in the next pictures. */
+  const roosts = (bx: number, bz: number, now: number) => {
+    nested = [bx, bz]; plots = []; const far = (p: [number, number]) => Math.hypot(p[0] + PLOT / 2 - bx, p[1] + PLOT / 2 - bz);
+    for (let i = Math.floor((bx - 340) / PLOT); i * PLOT < bx + 340; i++) for (let j = Math.floor((bz - 340) / PLOT); j * PLOT < bz + 340; j++) if (x.play_wild_nesting(i * PLOT, j * PLOT, PLOT)) plots.push([i * PLOT, j * PLOT]);
+    plots.sort((p, q) => far(q) - far(p)); while (plots.length && far(plots[plots.length - 1]) < now) survey(...plots.pop()!);
   };
   const nextEgg = (now: number) => { if (!x.play_wild_nest(flock, id, clock(now), camAt, 5)) return null; const [a, b, c, yaw, wait] = new Float64Array(x.memory.buffer, camAt, 5); return { x: a, y: b, z: c, yaw, wait }; };
   const hunt = (dt: number, now: number) => {
-    x.play_where(id, camAt, 5); const [px, , pz] = new Float64Array(x.memory.buffer, camAt, 3); if (Math.hypot(px - nested[0], pz - nested[1]) > 40) roosts(px, pz);
+    x.play_where(id, camAt, 5); const [px, , pz] = new Float64Array(x.memory.buffer, camAt, 3); if (Math.hypot(px - nested[0], pz - nested[1]) > 40) roosts(px, pz, HELD ? 400 : nested[0] > 1e8 ? 150 : 0); else if (plots.length && ++turns % 3 === 0) survey(...plots.pop()!);
     // To try it out the clock of the nests jumps ahead, so that nobody has to wait long for an egg.
     if (HATCH) { const e = nextEgg(now); if (e && e.wait > 12 && e.wait < 745) ahead += e.wait - 8; }
     const won = x.play_wild_step(flock, id, dt, now, clock(now));
@@ -122,14 +129,13 @@ interface Window {
     see(canvas.height);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
-    breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
     Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
   };
 
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); camAt = room(x, 40); woodAt = room(x, WOODS * 56); liftAt = room(x, LIFTS * 24); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); camAt = room(x, 40); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
 
@@ -167,12 +173,10 @@ interface Window {
       for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12); } gl.bindVertexArray(null);
       return { p, va, n };
     })();
-    const dust = gl.createVertexArray(), spots = gl.createBuffer(); gl.bindVertexArray(dust); gl.bindBuffer(gl.ARRAY_BUFFER, spots);
-    for (const [i, n, off] of [[0, 4, 0], [1, 2, 16]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 24, off); gl.vertexAttribDivisor(i, 1); }
-    gl.bindVertexArray(null);
 
     start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
     start(...HOME); see(canvas.height);
+    if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
 
     solid = clock => {
       if (eggs.length) {
@@ -182,15 +186,11 @@ interface Window {
       }
       return eggs.length * egg.n / 3 + birds.solid([{ seed: me, numbers: v.subarray(16, 80), me: true }, ...wild], clock);
     };
-    // Light is added after the sky: the shine of his feathers, dust in rising air, streaks in the wind.
+    // Light is added after the sky: the shine of their feathers and their sparks.
     light = clock => {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       birds.light();
-      const wrap = (a: number, b: number) => (a % b + b) % b;
-      gl.useProgram(air.p); gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.uniform4f(air.u('eye'), wrap(cam.x, 56), wrap(cam.y, 36), wrap(cam.z, 56), clock % 1000); gl.uniform4f(air.u('drift'), drift[0], drift[1], breeze, 0);
-      const n = x.play_lifts(id, liftAt, LIFTS * 6); gl.uniform1i(air.u('kind'), 0);
-      if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, spots); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(x.memory.buffer as ArrayBuffer, liftAt, n * 6), gl.DYNAMIC_DRAW); gl.bindVertexArray(dust); gl.drawArraysInstanced(gl.TRIANGLES, 0, DUST * 6, n); }
-      gl.uniform1i(air.u('kind'), 1); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, STREAKS * 6);
+      gl.useProgram(air.p); gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(air.u('time'), clock % 1000); gl.bindVertexArray(none);
       // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar.
       gl.uniform1i(air.u('kind'), 2);
       for (const b of wild) { gl.uniform4fv(air.u('at'), b.at); gl.uniform4fv(air.u('way'), b.way); gl.uniform3f(air.u('tint'), ...birds.tint(b.seed)); gl.drawArrays(gl.TRIANGLES, 0, SPARKS * 6); }
@@ -234,7 +234,7 @@ interface Window {
       x.play_wild_put(flock, seed, a + s * ahead + k * side, b + up, c - k * ahead + s * side, yaw); see(canvas.height);
     },
     nest(far, wait) {
-      x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); roosts(a, c);
+      x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); roosts(a, c, 400);
       const e = nextEgg(held); if (!e) throw Error('no nest near'); ahead += e.wait - wait;
       start(e.x + Math.sin(e.yaw) * far, e.y + 3, e.z - Math.cos(e.yaw) * far, e.yaw + Math.PI); see(canvas.height); return e;
     },

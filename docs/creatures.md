@@ -54,6 +54,10 @@ further away. A lighter form has fewer and larger feathers from the same feature
 adds feathers asks `Mesh.pick(full, light, far)` for its numbers. `play/flock.ts` draws all birds of a picture, chooses their form by
 distance and keeps the sum below a limit; players come before wild ones. A mesh grows in a worker and appears when it is ready.
 
+**The egg** is in `creatures/hoozap/egg.blood`: a shell in sixteen pieces and its own small shader. One number, the seconds since hatching, moves
+all of it, so an egg looks the same to everyone. `?hatch` behind the game's address starts at a nest where an egg hatches every few seconds. For
+pictures with `#hold`: `flight.nest(metres, seconds)` goes to the next nest, `flight.wait(seconds)` lets time pass while the camera stays.
+
 ## Rig
 
 `rig/rig.blood` holds the joints as GLSL. They get their numbers in the uniform `rig`, and the top of the file says what each one means.
