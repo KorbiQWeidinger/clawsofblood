@@ -30,22 +30,22 @@ void aloft(inout vec3 p,inout vec3 n,float t,float turn_,float root,float u){
   // Angles count from straight out toward the tail.
   float arm=on*(.713-mix(.24,.42,tuck)), rest=2.0246-3.14159*turn_, fan=mix(.05+(rest+.70)*.74,1.40+(rest+.70)*.10,tuck);
   float turned=mix(arm*soft,on*(fan-rest),feather);
-  vec2 seat=vec2(-.654,.757)*root, axis=swing(ARMWAY,arm)*t*mix(1.,.50,on*tuck);
+  vec2 seat=vec2(-.654,.757)*root*1.22, axis=swing(ARMWAY,arm)*t*mix(1.,.50,on*tuck);
   vec2 q=swing(p.xy-SHOULDER-ARMWAY*t-seat,turned)+swing(seat,arm);
-  vec3 o=vec3(q,-.10-p.z), w=vec3(swing(n.xy,turned),-n.z);
+  vec3 o=vec3(q,-.08-p.z), w=vec3(swing(n.xy,turned),-n.z);
   // From here on z points up, out of his back. The air bends the long feathers, most at the tip.
-  o.z+=on*b.y*u*u*.55; w.x-=on*b.y*u*.6;
+  o.z+=on*b.y*u*u*.72; w.x-=on*b.y*u*.6;
   float twist=on*a.w*t; o.yz=lifted(o.yz,-twist); w.yz=lifted(w.yz,-twist);
   // The arm bows evenly from the shoulder to the wrist.
   float up=on*(a.x+a.y*t*t), i=on*(a.x+a.y*t*t*.0447), j=on*(a.x+a.y*t*t*.6220);
   o.xz=lifted(o.xz,up*soft)+axis.x*.5*vec2(cos(i)+cos(j),sin(i)+sin(j)); w.xz=lifted(w.xz,up*soft);
   o.y+=axis.y;
   float lean=-on*a.z*mix(smoothstep(0.,.30,t),1.,feather); o.yz=lifted(o.yz,lean); w.yz=lifted(w.yz,lean);
-  p=vec3((SHOULDER.x+o.x)*m,SHOULDER.y+o.y,-.10-o.z); n=vec3(w.x*m,w.y,-w.z);
+  p=vec3((SHOULDER.x+o.x)*m,SHOULDER.y+o.y,-.08-o.z); n=vec3(w.x*m,w.y,-w.z);
 }
 // The feet trail behind in the air: they turn at the ankle and the toes close.
 void trailing(inout vec3 p,inout vec3 n){
-  float on=rig[5].w, w=on*smoothstep(-.98,-1.16,p.y); vec3 k=vec3(p.x<0.?-.45:.45,-1.20,-.02), o=p-k;
+  float on=rig[5].w, w=on*smoothstep(-1.60,-1.84,p.y); vec3 k=vec3(p.x<0.?-.45:.45,-1.893,-.02), o=p-k;
   float far=length(o.xz), bow=(rig[5].y+feet[p.x<0.?1:0].w)*w*far*2.2; vec2 way=far>1e-4?o.xz/far:vec2(0.,1.);
   o.x*=1.-.45*w*smoothstep(.0,.2,far); way=normalize(vec2(o.x,o.z)+vec2(0.,1e-4));
   vec2 c=lifted(vec2(far,o.y),-bow), h=lifted(vec2(dot(n.xz,way),n.y),-bow);
@@ -54,15 +54,15 @@ void trailing(inout vec3 p,inout vec3 n){
 }
 // A step: the foot goes where it is told to, and the leg between it and the hip follows. `at` is the place in the rest pose.
 void stepped(inout vec3 p,inout vec3 n,vec3 at){
-  vec2 go=rig[5].w*feet[at.x<0.?1:0].xy; if(at.y>-.40||go==vec2(0.)) return;
-  float t=sat((-.36-at.y)/.70), core=length(vec2(abs(at.x)-mix(.30,.45,t),at.z-mix(.08,-.02,t)));
+  vec2 go=rig[5].w*feet[at.x<0.?1:0].xy; if(at.y>-.45||go==vec2(0.)) return;
+  float t=sat((-.39-at.y)/.80), core=length(vec2(abs(at.x)-mix(.27,.45,t),at.z-mix(.08,-.02,t)));
   // The belly between the legs stays where it is.
-  float k=smoothstep(-.42,-1.12,at.y)*max(smoothstep(-.98,-1.08,at.y),smoothstep(.62,.22,core));
+  float k=smoothstep(-.45,-1.78,at.y)*max(smoothstep(-1.15,-1.30,at.y),smoothstep(.62,.22,core));
   p.zy+=go*k;
 }
 // The tail. `side` is where across it a feather sits, from -1 to 1.
 void steered(inout vec3 p,inout vec3 n,float far,float side){
-  float on=rig[5].w*far; vec3 k=vec3(0.,-.64,-.60); p-=k;
+  float on=rig[5].w*far; vec3 k=vec3(0.,-.71,-.45); p-=k;
   float a=on*(rig[4].y*side+rig[4].w); p.xy=lifted(p.xy,a); n.xy=lifted(n.xy,a);
   a=on*rig[4].z; p.xz=lifted(p.xz,a); n.xz=lifted(n.xz,a);
   a=on*rig[4].x; p.yz=lifted(p.yz,a); n.yz=lifted(n.yz,a); p+=k;
