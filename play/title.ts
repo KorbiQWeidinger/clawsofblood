@@ -7,7 +7,7 @@
 /** How a species appears: the shader that draws its particles (play/look.blood), how many there are, and what is heard. */
 type Way = { shader: number; count: number; sound: string };
 // A new species adds a line here and its shader; `arriving` in title.blood keeps the time.
-const WAYS: Record<string, Way> = { hoozap: { shader: 4, count: 1100, sound: 'hoozap.hello' } };
+const WAYS: Record<string, Way> = { hoozap: { shader: 2, count: 1100, sound: 'hoozap.hello' } };
 /** Who comes: the species, and the colour of its light, 0 to 1. */
 type Comer = { species: string; tint: [number, number, number] };
 
@@ -50,7 +50,7 @@ const Title = (() => {
   type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
   const open = (gl: WebGL2RenderingContext, module: PlayModule, paint: (v: number, f: number) => Paint, room: <A>(bytes: number) => At<A>, on: Stage, who: Comer) => {
     x = module; stage = on; way = WAYS[who.species]; tint = who.tint; page.style.setProperty('--tint', tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' '));
-    const line = paint(2, 3), spark = paint(way.shader, 3), bed = room<Float32Array>(PIECES * 32), momentAt = room<Float32Array>(MOMENT * 4), none = gl.createVertexArray();
+    const line = paint(0, 1), spark = paint(way.shader, 1), bed = room<Float32Array>(PIECES * 32), momentAt = room<Float32Array>(MOMENT * 4), none = gl.createVertexArray();
     show = (k, at) => { const over = x.play_show(momentAt, MOMENT, k, at, since, stage.aspect(), calm); m = new Float32Array(x.memory.buffer, momentAt, MOMENT).slice(); return over; };
     const ribbons = () => {
       const va = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
