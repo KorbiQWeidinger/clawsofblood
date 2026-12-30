@@ -148,6 +148,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Hoozap gets four attacks: one that evades and strikes at once (the Thunder Jump), one from a distance, one direct hit with a lot of damage, and a fourth that is still open. They are built and tested one after the other. **Proposed**: Feather Volley, Lightning Strike and Thunder Shock.
 - **Attacks aim by themselves, and each has a chance to hit or miss.** Evading makes an attack more likely to miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
+- **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.**
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
@@ -256,6 +257,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
+- **With nobody else online, a fight cannot go on after you close the page.** The computer can only play for you on another player's device.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 
@@ -308,6 +310,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Start in the world | Close to others but at least about 500 m away, about 50 m with a friend's link | |
 | Player count | Players close in the game, the total only on the title screen | ~~Total in the game~~ |
 | Accounts | One account on several devices, never logged in twice | |
+| Leaving during a fight | The computer plays on for you, and the result counts | Escaping by reloading the page |
 | Teaming up | Made hard: ranged attacks hit the closest enemy | |
 | World | Many regions | One stormy or one bright style |
 | Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |

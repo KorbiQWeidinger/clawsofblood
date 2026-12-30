@@ -20,10 +20,13 @@ A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is t
 ## Rules that always hold
 
 - **Small steps.** Build one thing, show it, wait for Korbi's verdict, then go on. The first version was thrown away because it moved too fast.
+- **Keep everything minimal. Add nothing Korbi did not ask for:** no extra feature, button, option, switch or text. Have an idea? Suggest it in one sentence and wait. Take out what is no longer needed.
 - **Korbi's newest words win** over documents, notes and older picks. When they change a rule, change the document in the same pull request.
 - **The game is Blood.** Shapes, rules, movement, physics and sounds are calculated in `.blood`. Shaders are GLSL kept in `.blood` files. TypeScript only draws, reads input and shows buttons.
 - **Everything is made by code.** No meshes, textures, images or recordings are loaded. A reference picture is for comparing.
 - **Triangles for shapes, particles for sparks, spray, mist and lightning.** The same bird took 39 ms from particles and 10 ms from triangles, and Korbi likes the look better.
 - **The same number always gives the same thing**, on every device: worlds, creatures and sounds follow from seeds.
 - **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.
+- **Try everything by hand before you call it ready.** Open the built page in a real browser and click, touch and press every control you changed, on every screen it appears on, and look at what happens. Passing tests are not enough. How: skill `check-look`.
+- **Korbi tests every step on its preview before it goes into the live game.** Don't merge a change to the game before Korbi's OK, even when all checks are green.
 - Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.
