@@ -225,7 +225,7 @@
         let count = n, corners = 4;
         if (strand) {
           const full = t.l ? s * .9 : 12, keep = base * Math.max(.4, Math.min(1, full / Math.max(t.d, 1)));
-          count = Math.floor(n * keep); corners = t.l || t.d > 9 ? 3 : 6;
+          count = Math.floor(n * keep); corners = t.l || t.d > 9 ? 3 : 5;
           gl.uniform1f(ut, Math.pow(1 / keep, .6)); gl.uniform1f(us, corners === 3 ? 1 : .5);
         }
         gl.bindVertexArray(strand ? t.vb : t.va);
@@ -550,7 +550,7 @@
       while (sparks.length && sparks[0].age > 2) sparks.shift();
       // Trade resolution, then grass, for a steady frame rate.
       if (++seen > 30) {
-        slow = gap > 24 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
+        slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
         if (slow > 20) { if (Q.grass > .55) Q.grass *= .85; else if (Q.split > .85) Q.split *= .93; else if (Q.grass > .3) Q.grass *= .85; else if (Q.scale > .6) Q.scale *= .9; slow = 0; seen = 10; }
         if (quick > 600) { if (Q.split < 1.15) Q.split = Math.min(1.15, Q.split * 1.07); else if (Q.grass < 1) Q.grass = Math.min(1, Q.grass * 1.1); else if (Q.scale < 1) Q.scale = Math.min(1, Q.scale * 1.08); quick = 0; }
       }
