@@ -1,0 +1,478 @@
+/// The title: red lightning that strikes like a heartbeat and runs through the ground like blood through
+/// veins, and the way that light becomes the animal you play.
+///
+/// The page shows nothing but this until the player presses a key. Each beat a bolt comes down on the
+/// spot where the player will stand, its light runs outward along veins in the ground, the land and
+/// clouds flush with it, and far off other storms answer. On start the veins drain back to the middle,
+/// rise as a vortex and gather into the player's creature while the camera dives to its place behind it
+/// and the night clears.
+///
+/// Everything is timed here; the page only carries numbers. To change the colour, change [[PULSE]].
+namespace wilds
+
+/// Floats per title particle.
+pub const TITLE_WORDS: u64 = 8
+pub const VEIN_N: u64 = 240_000
+pub const SPARK_N: u64 = 9_000
+pub const MOTE_N: u64 = 90_000
+pub const STAR_N: u64 = 5_000
+/// Lightning comes in a few fixed shapes; each is this many particles.
+pub const BOLT_SHAPES: u64 = 6
+pub const BOLT_N: u64 = 4352
+/// Floats the page must offer [[title_present]] for the title's own uniforms.
+pub const TITLE_UNIFORMS: u64 = 64
+
+/// One bar of the theme: the heart beats twice at its head.
+priv const BAR: f32 = 3.63636
+priv const DUB: f32 = 0.382
+/// Seconds the spawn takes from the key press to play.
+priv const SPAWN: f32 = 4.2
+/// How high the clouds are that the lightning comes from, in metres.
+priv const ALOFT: f32 = 300.0
+/// The colour of the pulse.
+priv fn pulse_hue() -> math.Vec3 { v3(1.0, 0.035, 0.06) }
+/// How fast the light runs along the veins, in metres per second.
+pub const FLOW: f32 = 46.0
+
+@derive(Copy)
+priv struct Vein {
+    x: f32
+    z: f32
+    heading: f32
+    left: f32
+    whole: f32
+    run: f32
+    wide: f32
+    level: u32
+}
+/// How far the waves of light run over the land.
+priv const REACH: f32 = 420.0
+
+priv fn put8(mut out: [f32], at: u64, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32) {
+    out[at] = a
+    out[at + 1] = b
+    out[at + 2] = c
+    out[at + 3] = d
+    out[at + 4] = e
+    out[at + 5] = f
+    out[at + 6] = g
+    out[at + 7] = h
+}
+
+/// A rough bell curve in about `[-1, 1]`.
+priv fn bell(mut c: Cloud) -> f32 { (c.unit() + c.unit() + c.unit() - 1.5) * 0.8 }
+
+/// One lightning shape in a unit frame: it runs from `y = 0` down to `y = 1`, wandering sideways.
+priv fn bolt_into(mut out: [f32], start: u64, seed: u32) {
+    let c = Cloud.new(seed)
+    let xs: [f32; 65] = [0.0; 65]
+    let zs: [f32; 65] = [0.0; 65]
+    let step: u64 = 32
+    let amp: f32 = 0.085
+    for level in 0..6 {
+        let n = 32 / step
+        for k in 0..n {
+            let i = step + k * 2 * step
+            xs[i] = (xs[i - step] + xs[i + step]) * 0.5 + c.range(-amp, amp)
+            zs[i] = (zs[i - step] + zs[i + step]) * 0.5 + c.range(-amp, amp)
+        }
+        step = step / 2
+        amp = amp * 0.47
+        if level > 8 { break }
+    }
+    let at = start
+    // The channel itself, and a soft sheath of light around it.
+    for i in 0..64 {
+        for k in 0..40 {
+            let f = (k.to_f32() + c.unit()) / 40.0
+            let x = mix(xs[i], xs[i + 1], f)
+            let z = mix(zs[i], zs[i + 1], f)
+            let u = (i.to_f32() + f) / 64.0
+            put8(mut out, at, x + bell(mut c) * 0.0012, u, z + bell(mut c) * 0.0012, c.unit(), 0.0022, u, 0.0, 0.0)
+            at += TITLE_WORDS
+        }
+        for k in 0..10 {
+            let f = c.unit()
+            let u = (i.to_f32() + f) / 64.0
+            put8(mut out, at, mix(xs[i], xs[i + 1], f) + bell(mut c) * 0.008, u, mix(zs[i], zs[i + 1], f) + bell(mut c) * 0.008, c.unit(), 0.007, u, 2.0, 0.0)
+            at += TITLE_WORDS
+        }
+    }
+    // Forks: they leave the channel and die out sideways and downward.
+    for b in 0..6 {
+        let from = 6 + (c.bits() % 46).to_u64()
+        let turn = c.range(0.0, std.f32.TAU)
+        let (sa, ca) = std.f32.sin_cos(turn)
+        let long = c.range(0.10, 0.30)
+        let px = xs[from]
+        let pz = zs[from]
+        let py = from.to_f32() / 64.0
+        let wx: f32 = 0.0
+        let wz: f32 = 0.0
+        for j in 0..16 {
+            let nx = wx + c.range(-0.012, 0.012)
+            let nz = wz + c.range(-0.012, 0.012)
+            for k in 0..12 {
+                let f = (j.to_f32() + c.unit()) / 16.0
+                let g = f * long
+                let w = mix(wx, nx, c.unit())
+                let v = mix(wz, nz, c.unit())
+                put8(mut out, at, px + ca * g * 0.75 + w, py + g * 0.8, pz + sa * g * 0.75 + v, c.unit(), 0.0008 * (1.0 - 0.6 * f), py + g, 1.0, f)
+                at += TITLE_WORDS
+            }
+            wx = nx
+            wz = nz
+        }
+    }
+}
+
+/// Where the player stands, from the game's state.
+priv fn stand(state: [f64]) -> (f64, f64, f64) { (state[e(0, X)], state[e(0, Y)], state[e(0, Z)]) }
+
+/// Fills `out` with every particle the title uses, eight floats each, in this order: the veins, the
+/// sparks, the motes on the land, the stars, then each lightning shape. `counts` receives the five
+/// section sizes (the last is the size of one lightning shape) and the number of shapes.
+/// Returns 0 when `out` is too small.
+@export("wilds_title_cloud")
+pub fn title_cloud(mut out: [f32], mut counts: [u32], state: [f64]) -> u32 {
+    let total = VEIN_N + SPARK_N + MOTE_N + STAR_N + BOLT_SHAPES * BOLT_N
+    if out.len() < total * TITLE_WORDS || counts.len() < 6 || state.len() < STATE { return 0 }
+    counts[0] = VEIN_N.to_u32()
+    counts[1] = SPARK_N.to_u32()
+    counts[2] = MOTE_N.to_u32()
+    counts[3] = STAR_N.to_u32()
+    counts[4] = BOLT_N.to_u32()
+    counts[5] = BOLT_SHAPES.to_u32()
+    let c = Cloud.new(0x51ed270b)
+    let (px, py, pz) = stand(state)
+    let at: u64 = 0
+    let end = VEIN_N * TITLE_WORDS
+    // Veins: each wanders outward over the ground from where the bolt lands, forking as it thins.
+    let stack: Vec<Vein> = []
+    for round in 0..4000 {
+        if at >= end { break }
+        let first = round < 9
+        let turn = if first { round.to_f32() * 0.698 + c.range(-0.2, 0.2) } else { c.range(0.0, std.f32.TAU) }
+        let long = if first { c.range(55.0, 95.0) } else { c.range(30.0, 80.0) }
+        stack.push(Vein { x: 0.0, z: 0.0, heading: turn, left: long, whole: long, run: 0.0, wide: if first { 0.17 } else { 0.10 }, level: 0 })
+        for guard in 0..100000 {
+            if stack.is_empty() || at >= end { break }
+            let v = stack.pop() ?? Vein { x: 0.0, z: 0.0, heading: 0.0, left: 0.0, whole: 1.0, run: 0.0, wide: 0.0, level: 9 }
+            let h0 = std.f32.max(height(px + v.x.to_f64(), pz + v.z.to_f64(), WORLD), SEA)
+            for hop in 0..400 {
+                if v.left <= 0.0 || at >= end { break }
+                let pace: f32 = 0.7
+                // It wanders, but leans away from the middle.
+                let away = std.f32.atan2(v.z, v.x)
+                let lean = std.f32.sin(away - v.heading)
+                v.heading += c.range(-0.30, 0.30) + (if v.run > 3.0 { lean * 0.07 } else { 0.0 })
+                let (sh, ch) = std.f32.sin_cos(v.heading)
+                let nx = v.x + ch * pace
+                let nz = v.z + sh * pace
+                let h1 = std.f32.max(height(px + nx.to_f64(), pz + nz.to_f64(), WORLD), SEA)
+                let wide = v.wide * (0.30 + 0.70 * v.left / v.whole)
+                let many = 10 + (wide * 420.0).to_u64()
+                for k in 0..many {
+                    if at >= end { break }
+                    let f = (k.to_f32() + c.unit()) / many.to_f32()
+                    let side = bell(mut c)
+                    let core = c.unit() < 0.8
+                    let off = side * wide * (if core { 0.22 } else { 1.5 })
+                    put8(mut out, at, mix(v.x, nx, f) - sh * off, mix(h0, h1, f) - py.to_f32() + 0.42 + c.unit() * 0.14, mix(v.z, nz, f) + ch * off, c.unit(),
+                        (if core { 0.045 } else { 0.060 }) * (0.6 + wide * 5.0), v.run + f * pace, if core { 0.0 } else { 1.0 }, v.level.to_f32())
+                    at += TITLE_WORDS
+                }
+                v.x = nx
+                v.z = nz
+                v.run += pace
+                v.left -= pace
+                h0 = h1
+                if v.level < 4 && v.run > 2.5 && c.unit() < 0.055 {
+                    let fork = c.range(0.35, 0.95) * (if c.unit() < 0.5 { 1.0 } else { -1.0 })
+                    let rest = v.left * c.range(0.35, 0.75)
+                    stack.push(Vein { x: v.x, z: v.z, heading: v.heading + fork, left: rest, whole: rest, run: v.run, wide: wide * 0.75, level: v.level + 1 })
+                }
+            }
+        }
+    }
+    // Sparks thrown up where the bolt lands.
+    for i in 0..SPARK_N {
+        let d = c.dir()
+        put8(mut out, at, d.x, std.f32.abs(d.y) * 1.3 + 0.15, d.z, c.unit(), c.range(0.02, 0.06), c.range(0.25, 1.0), c.unit(), 0.0)
+        at += TITLE_WORDS
+    }
+    // Motes lying on the land, lit as each wave of light passes over them.
+    for i in 0..MOTE_N {
+        let far = REACH * std.f32.pow(c.unit(), 0.72) + 2.0
+        let turn = c.range(0.0, std.f32.TAU)
+        let (sa, ca) = std.f32.sin_cos(turn)
+        let x = ca * far
+        let z = sa * far
+        let h = std.f32.max(height(px + x.to_f64(), pz + z.to_f64(), WORLD), SEA)
+        put8(mut out, at, x, h - py.to_f32() + c.range(0.05, 0.6), z, c.unit(), c.range(0.05, 0.12) * (1.0 + far / 160.0), far, c.unit(), 0.0)
+        at += TITLE_WORDS
+    }
+    // Stars, as directions.
+    for i in 0..STAR_N {
+        let d = c.dir()
+        let big = std.f32.pow(c.unit(), 6.0)
+        put8(mut out, at, d.x, std.f32.abs(d.y) * 0.96 + 0.04, d.z, c.unit(), 0.0006 + 0.0012 * big, c.unit(), big, 0.0)
+        at += TITLE_WORDS
+    }
+    for k in 0..BOLT_SHAPES {
+        bolt_into(mut out, at, 0x7a11 + k.to_u32() * 977)
+        at += BOLT_N * TITLE_WORDS
+    }
+    1
+}
+
+priv fn put4(mut out: [f32], slot: u64, v: math.Vec3, w: f32) {
+    out[slot * 4] = v.x
+    out[slot * 4 + 1] = v.y
+    out[slot * 4 + 2] = v.z
+    out[slot * 4 + 3] = w
+}
+
+/// Moves the colour in `slot` toward `to` by `k`, then adds `plus`.
+priv fn tint3(mut out: [f32], slot: u64, to: math.Vec3, k: f32, plus: math.Vec3) {
+    out[slot * 4] = mix(out[slot * 4], to.x, k) + plus.x
+    out[slot * 4 + 1] = mix(out[slot * 4 + 1], to.y, k) + plus.y
+    out[slot * 4 + 2] = mix(out[slot * 4 + 2], to.z, k) + plus.z
+}
+
+/// The light a lightning stroke throws, `age` seconds after it began.
+priv fn stroke(age: f32) -> f32 {
+    if age < 0.0 { return 0.0 }
+    std.f32.exp(-age * 5.5) * (0.72 + 0.28 * std.f32.cos(age * 46.0))
+}
+
+/// The glow a beat leaves in the land and clouds, which lingers longer than the bolt.
+priv fn flush(age: f32) -> f32 { if age < 0.0 { 0.0 } else { std.f32.exp(-age * 1.5) } }
+
+priv fn chance(n: i64, salt: u32) -> f32 { rnd(n, 7, 0x71e + salt) }
+
+/// Draw-time numbers for the title or the spawn.
+///
+/// `t` is seconds since the page opened and `s` is seconds since the player pressed start, negative
+/// before that. `yaw`, `pitch` and `reach` are where the game's own camera will be when play begins.
+/// Fills the frame's uniforms, the creatures' joints and the camera position as [[present]] does, with
+/// the title's camera and night sky, and writes the title's own uniforms to `tt`:
+///
+/// - 0: the colour of the pulse, and the time
+/// - 1: how fast light runs along the veins; the rest is spare
+/// - 2: seconds since the two beats, the lightning's light, and `s`
+/// - 3: the ground where the bolt lands, from the camera, and how much of the title is left (1 to 0)
+/// - 4: spare
+/// - 5: how dark the night is, how much of the player's creature is there, how much of the HUD, and 1 once play may begin
+/// - 6 to 13: four lightning strokes, each a top with its age and a foot with its shape number
+@export("wilds_title_present")
+pub fn title_present(state: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], mut tt: [f32], t: f32, s: f32, yaw: f32, pitch: f32, reach: f32, wide: f32, high: f32) {
+    if state.len() < STATE || shown.len() < MAX_ENTITIES * SHOWN || out.len() < 128 || tt.len() < TITLE_UNIFORMS || eye.len() < 3 { return }
+    let going = s >= 0.0
+    // The camera drifts slowly round the place the bolt lands, low in the grass; on start it dives to the player's back.
+    let dive = if going { step01(0.3, 3.7, s) } else { 0.0 }
+    let far = 32.0 * (if wide < high { 1.0 + 0.5 * (1.0 - wide / high) } else { 1.0 })
+    let cam_yaw = mix(yaw - 2.4 + (t - std.f32.max(s, 0.0)) * 0.035, yaw, dive)
+    let cam_pitch = mix(-0.24 + 0.015 * std.f32.sin(t * 0.21), pitch, dive)
+    let cam_reach = far * std.f32.pow(reach / far, dive)
+    present(state, mut out, mut shown, mut eye, cam_yaw, cam_pitch, cam_reach, wide, high)
+
+    let (px, py, pz) = stand(state)
+    let foot = v3((px - eye[0]).to_f32(), (py - eye[1]).to_f32(), (pz - eye[2]).to_f32())
+
+    // The beat.
+    let since = t - 1.2
+    let n = std.f32.floor(since / BAR).to_i64()
+    let lub = if going { if s < 3.0 { s } else { s - 3.0 } } else { if since < 0.0 { -1.0 } else { since - n.to_f32() * BAR } }
+    let dub = if lub < 0.0 || (going && s < 3.0) { -1.0 } else { lub - DUB }
+
+    // Lightning: on the spot on both beats, and other storms far off.
+    let none = v3(0.0, 0.0, 0.0)
+    let tops: [math.Vec3; 4] = [none; 4]
+    let feet: [math.Vec3; 4] = [none; 4]
+    let ages: [f32; 4] = [-1.0; 4]
+    let shapes: [f32; 4] = [0.0; 4]
+    let beat = if going { if s < 3.0 { 9001 } else { 9002 } } else { n }
+    if lub >= 0.0 && !(going && s >= 3.0) {
+        let lean = v3(90.0 * (chance(beat, 1) - 0.5), ALOFT, 90.0 * (chance(beat, 2) - 0.5))
+        tops[0] = foot.add(lean)
+        feet[0] = foot
+        ages[0] = lub
+        shapes[0] = std.f32.floor(chance(beat, 4) * 5.99)
+        tops[1] = tops[0]
+        feet[1] = foot
+        ages[1] = dub
+        shapes[1] = shapes[0]
+    }
+    if !going && lub >= 0.0 {
+        for k in 0..2 {
+            let salt = 10 + k.to_u32() * 10
+            let wait = 0.9 + 2.2 * chance(n, salt)
+            if lub < wait || chance(n, salt + 1) < 0.25 { continue }
+            let turn = cam_yaw + (chance(n, salt + 2) - 0.5) * 1.7
+            let out_by = 260.0 + 620.0 * chance(n, salt + 3)
+            let x = px + (std.f32.sin(turn) * out_by).to_f64()
+            let z = pz + (std.f32.cos(turn) * out_by).to_f64()
+            let h = std.f32.max(height(x, z, WORLD), SEA)
+            let base = v3((x - eye[0]).to_f32(), h - eye[1].to_f32(), (z - eye[2]).to_f32())
+            tops[2 + k] = base.add(v3(80.0 * (chance(n, salt + 4) - 0.5), ALOFT, 80.0 * (chance(n, salt + 5) - 0.5)))
+            feet[2 + k] = base
+            ages[2 + k] = lub - wait
+            shapes[2 + k] = std.f32.floor(chance(n, salt + 6) * 5.99)
+        }
+    }
+    let hard = if going { 1.6 } else { 1.0 }
+    let bolt = sat(stroke(ages[0]) * hard + stroke(ages[1]) * 0.55)
+    let distant = stroke(ages[2]) + stroke(ages[3])
+    let glow = sat((flush(lub) * hard + flush(dub) * 0.5) * 0.8 + bolt + distant * 0.22)
+
+    // The night: the title's own sky, which flushes with each beat and clears into the game's as you land.
+    let gloom = if going { 1.0 - step01(2.3, SPAWN, s) } else { 1.0 }
+    let hue = pulse_hue()
+    let red = hue.scale(glow * gloom)
+    out[35] = t
+    tint3(mut out, 9, v3(0.07, 0.10, 0.19), gloom, none)
+    tint3(mut out, 10, v3(0.004, 0.006, 0.018), gloom, red.scale(0.025))
+    tint3(mut out, 11, v3(0.020, 0.026, 0.055), gloom, red.scale(0.14))
+    out[47] = mix(out[47], 0.80, gloom)
+    tint3(mut out, 12, v3(0.010, 0.010, 0.016), gloom, red.scale(0.16))
+    out[51] = std.f32.max(out[51] * (1.0 - gloom), bolt * (if going { 0.28 } else { 0.10 }))
+    tint3(mut out, 14, v3(0.004, 0.008, 0.016), gloom, red.scale(0.05))
+
+    put4(mut tt, 0, hue, t)
+    put4(mut tt, 1, none, FLOW)
+    tt[8] = lub
+    tt[9] = dub
+    tt[10] = bolt
+    tt[11] = s
+    put4(mut tt, 3, foot, if going { 1.0 - step01(3.0, 3.9, s) } else { step01(0.0, 1.5, t) })
+    put4(mut tt, 4, none, 0.0)
+    tt[20] = gloom
+    tt[21] = if going { step01(2.75, 3.55, s) } else { 0.0 }
+    tt[22] = if going { step01(3.5, SPAWN, s) } else { 0.0 }
+    tt[23] = if going && s >= SPAWN { 1.0 } else { 0.0 }
+    for k in 0..4 {
+        put4(mut tt, 6 + k * 2, tops[k], ages[k])
+        put4(mut tt, 7 + k * 2, feet[k], shapes[k])
+    }
+}
+
+/// Hands the title's clock to the game as play begins, so clouds, grass and water carry on without a jump.
+@export("wilds_title_done")
+pub fn title_done(mut state: [f64], t: f32) { if state.len() >= STATE { state[H_TIME] = t.to_f64() } }
+
+const TITLE_VS: str = """
+layout(location=0) in vec4 aA;
+layout(location=1) in vec4 aB;
+layout(location=2) in vec4 aGoal;
+layout(location=3) in vec4 aTint;
+uniform vec4 T[6];
+uniform vec4 uBolt[2];
+uniform int uMode;
+uniform mat4 uBone[32];
+uniform float uGain;
+out vec3 vCol; out vec2 vUv;
+// Light running out along a vein: a bright head, and a glow left behind it that dies away.
+float run(float age,float d){
+  if(age<0.) return 0.;
+  float at=age*T[1].w-d;
+  return (at>0.?exp(-at*.035):0.)*exp(-age*.55)+1.6*exp(-at*at*.12)*exp(-age*.3);
+}
+void main(){
+  float t=T[0].w, seed=aA.w, s=T[2].w, left=T[3].w, gloom=T[5].x;
+  vec3 hue=T[0].xyz, white=vec3(1.,.82,.80), cold=vec3(.55,.9,1.);
+  vec3 foot=T[3].xyz;
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  vec3 p=vec3(0.), col=vec3(0.); float size=0.;
+  if(uMode==0){
+    float d=aB.y, soft=aB.z;
+    p=foot+aA.xyz;
+    float w=run(T[2].x,d)+.5*run(T[2].y,d);
+    // Between beats the veins smoulder, and a slow flow creeps outward along them.
+    float ember=.20+.16*pow(.5+.5*sin(d*.45-t*2.6+seed*.6),3.);
+    float thin=1./(1.+d*.012);
+    col=mix(hue,white,sat(w-.9)*.5*(1.-soft))*(ember+w)*(soft>.5?.06:.34)*thin*(d/(d+14.));
+    size=aB.x*(1.+.5*sat(w));
+    if(s>=0.){
+      // Start: the veins are drawn back into the middle, keeping their shape as they shrink, then
+      // rise in a spiral and gather into the creature.
+      float h=hash(vec2(seed,8.));
+      float k=sat((s-.12-seed*.32)/2.), e=k*k*(3.-2.*k);
+      float ang=e*e*3.2, cs=cos(ang), sn=sin(ang);
+      vec3 o=aA.xyz*(1.-e);
+      vec3 m=foot+vec3(cs*o.x-sn*o.z,o.y+e*(1.-e)*(1.5+5.*h),sn*o.x+cs*o.z);
+      int b=int(aGoal.w+.5);
+      vec3 g=(uBone[b]*vec4(aGoal.xyz,1.)).xyz;
+      float home=smoothstep(.70,1.,k);
+      p=mix(m,g,home);
+      size=mix(size,.007+.005*h,home);
+      vec3 own=aTint.rgb*aTint.rgb*.018+.001;
+      float landed=step(3.,s)*exp(-max(s-3.,0.)*4.);
+      col=mix(col*(1.+2.*exp(-s*2.))*(1.-.55*e),mix(hue*.03,own,.8)*(1.+1.5*landed),home)*left;
+    } else col*=left;
+  } else if(uMode==1){
+    float age=T[2].x;
+    float life=.5+1.3*aB.z;
+    float a=max(age,0.);
+    vec3 d=normalize(aA.xyz);
+    p=foot+d*aB.y*13.*(1.-exp(-a*2.2))/2.2+vec3(0.,.2-3.2*a*a,0.);
+    p.y=max(p.y,foot.y+.05);
+    float fade=age<0.?0.:max(0.,1.-a/life);
+    col=mix(hue,white,fade*fade*.6)*fade*fade*.45*left;
+    size=aB.x*(.4+.6*fade);
+  } else if(uMode==2){
+    float d=aB.y;
+    p=foot+aA.xyz;
+    float rad=T[2].x*T[1].w*1.25;
+    float w=T[2].x<0.?0.:exp(-pow((d-rad)/(6.+d*.05),2.))*exp(-T[2].x*.5);
+    float tw=pow(.5+.5*sin(t*(.6+aB.z)+seed*90.),12.);
+    col=(mix(hue,white,.2)*w*.9+cold*tw*.22/(1.+d*.01))*gloom*gloom;
+    size=aB.x*(.7+.8*w+.5*tw);
+  } else if(uMode==3){
+    p=normalize(aA.xyz)*9000.;
+    float tw=.6+.4*sin(t*(1.+2.*aB.y)+seed*100.);
+    col=mix(vec3(.7,.8,1.),vec3(1.,.85,.7),aB.y)*(.2+1.5*aB.z)*tw*gloom*gloom;
+    size=9000.*aB.x;
+  } else {
+    vec3 top=uBolt[0].xyz, base=uBolt[1].xyz; float age=uBolt[0].w;
+    vec3 ax=base-top; float len=length(ax);
+    vec3 s1=normalize(cross(ax,vec3(.31,.1,.9))), s2=normalize(cross(ax,s1));
+    p=top+ax*aA.y+(s1*aA.x+s2*aA.z)*len;
+    float there=age<0.?0.:step(aB.y*.05,age);
+    float fork=aB.z==1.?1.:0., sheath=aB.z==2.?1.:0.;
+    float glow=exp(-max(age-.05,0.)*(4.5+7.*fork))*(.68+.32*cos(age*46.+seed*1.5*fork));
+    col=mix(mix(white,hue,.35+.4*fork),hue,sheath)*there*glow*(1.-.55*fork*aB.w)*(sheath>.5?.06:.5)*uBolt[1].w;
+    size=aB.x*len*(.45+.55*glow);
+  }
+  // Nothing is drawn smaller than a pixel; what would be is dimmed instead.
+  float dist=length(p), least=.8*dist/PX;
+  if(size<least){ col*=(size*size)/(least*least); size=least; }
+  vec3 P=p+(U[5].xyz*q.x+U[6].xyz*q.y)*size;
+  vCol=col*uGain; vUv=q;
+  gl_Position=VP()*vec4(P,1.);
+}
+"""
+
+const TITLE_FS: str = """
+precision highp float;
+in vec3 vCol; in vec2 vUv; out vec4 o;
+void main(){
+  float a=exp(-dot(vUv,vUv)*3.2)-.04;
+  if(a<=0.) discard;
+  o=vec4(vCol*a,1.);
+}
+"""
+
+/// The title's own program: 0 is the vertex half, 1 the fragment half.
+@export("wilds_title_shader")
+pub fn title_shader(id: u32, mut out: [u8]) -> u32 {
+    let s = match id {
+        0 => "#version 300 es\n$COMMON\n$TITLE_VS",
+        1 => "#version 300 es\n$TITLE_FS",
+        _ => "",
+    }
+    let b = std.bytes.of_str(s)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}

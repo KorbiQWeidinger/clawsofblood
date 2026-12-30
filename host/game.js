@@ -230,6 +230,8 @@
     const state = () => new Float64Array(x.memory.buffer, stateAt, NS);
     const shown = () => new Float32Array(x.memory.buffer, shownAt, MAXE * SHOWN);
     x.wilds_begin(stateAt, NS, 20261229);
+    // title: the title screen and the spawn own the camera and the clock until play begins.
+    const title = Title({ gl, x, alloc, cam, canvas, use: p => use(p), uniAt, NU, stateAt, NS, shownAt, shownLen: MAXE * SHOWN, eyeAt, state, shown, sound: () => sound });
 
     // Creatures: grown once each, drawn many times with different joints.
     // Each kind grows off the main thread and is missing from `kinds` until it arrives.
@@ -239,6 +241,7 @@
       const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf), gl.STATIC_DRAW);
       kinds[id] = { nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) };
+      title.sample(id, nd, ns, buf); // title
     };
     born = d => grown(d.creature, d.nd, d.ns, d.buf);
     const growHere = id => {
@@ -262,7 +265,7 @@
       for (let i = 0; i < MAXE; i++) {
         const at = i * SHOWN; if (!S[at]) continue;
         const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) continue;
-        const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]);
+        const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body; // title: the body gathers during the spawn
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
         gl.uniform4f(p.u('uTint'), 3, 3, 3, S[at + 3] * .55);
@@ -291,7 +294,8 @@
 
     const plan = (w, h) => {
       frame++;
-      if (cam.free) x.wilds_view(uniAt, NU * 4, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, cam.time || 0);
+      if (title.phase !== 'play') title.present(w, h); // title
+      else if (cam.free) x.wilds_view(uniAt, NU * 4, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, cam.time || 0);
       else {
         x.wilds_present(stateAt, NS, uniAt, NU * 4, shownAt, MAXE * SHOWN, eyeAt, 3, cam.yaw, cam.pitch, cam.reach, w, h);
         const e = new Float64Array(x.memory.buffer, eyeAt, 3); cam.x = e[0]; cam.y = e[1]; cam.z = e[2];
@@ -312,7 +316,7 @@
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      if (!cam.free) { creatures(bodyDiscs, false); creatures(bodyStrands, true); }
+      if (!cam.free && title.body > 0) { creatures(bodyDiscs, false); creatures(bodyStrands, true); }
       world(discs, false); world(strands, true);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none);
@@ -327,12 +331,13 @@
         gl.uniform4f(bursts.u('uHow'), s.speed, s.life, s.rise, s.seed); gl.uniform3fv(bursts.u('uHue'), s.hue);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.n);
       }
+      title.draw(); // title
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.tex[0].f);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.disable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0);
       // Bars of streaming motes: the player's, then one over each roused creature.
-      if (!cam.free) {
+      if (!cam.free && title.hud > 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         use(bars);
         // A dark backing first, so the player's bars read against a bright sky.
@@ -371,7 +376,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p);
       gl.bindTexture(gl.TEXTURE_2D, T.tex[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.tex[1].t); gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(grade.u('tex'), 0); gl.uniform1i(grade.u('glow'), 1); gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), time);
-      gl.uniform1f(grade.u('hurt'), cam.free ? 0 : Math.max(U[100] * .8, U[103], U[96] < .3 ? .35 + .15 * Math.sin(time * 6) : 0)); full();
+      gl.uniform1f(grade.u('hurt'), cam.free || title.phase !== 'play' ? 0 : Math.max(U[100] * .8, U[103], U[96] < .3 ? .35 + .15 * Math.sin(time * 6) : 0)); full();
     };
 
     // Hands: keyboard and mouse, or a controller.
@@ -498,6 +503,7 @@
 
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
+      title,
       sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
       swap: k => x.wilds_swap(stateAt, NS, k),
@@ -507,14 +513,20 @@
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
-    setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
+    // title: the hint waits until play begins.
+    const hint = () => {
+      $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
+      setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
+    };
+    if (title.phase === 'play') hint(); else title.onplay = hint;
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
       const gap = Math.min(250, now - last), dt = Math.min(.1, gap / 1000); last = now;
       const [mx, mz, held] = hands(dt);
-      lag += dt;
+      // title: the game stands still until the spawn has landed.
+      title.tick(dt);
+      if (title.phase !== 'play') { taps = 0; lag = 0; } else lag += dt;
       while (lag >= 1 / 60) {
         x.wilds_step(stateAt, NS, mx, mz, cam.yaw, held | (taps & 15), 1 / 60); taps = 0; lag -= 1 / 60;
         events();
