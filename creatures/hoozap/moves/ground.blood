@@ -1,0 +1,181 @@
+/// How Hoozap comes down, walks, runs and leaps back into the air. Like flight.blood it knows nothing of the world: `Around`
+/// says how high the ground is, how it slopes and whether he may land there.
+///
+/// Gliding low over ground that carries him he lands by himself. On the ground he goes where `Wish.aim` points, as fast as
+/// `Wish.go` says, and beating his wings throws him into the air again.
+namespace hoozap_moves
+
+/// How high the middle of his body is above the ground when he stands.
+pub const STAND: f32 = 0.385
+/// Metres a second.
+pub const WALK: f32 = 1.5
+pub const RUN: f32 = 6.6
+/// From this height he comes down when he glides, from further up the faster he sinks, and faster than this he does not.
+const NEAR: f32 = 3.0
+const SOONER: f32 = 0.22
+const FAST: f32 = 27.0
+/// How fast he touches down at most, over the ground.
+const TOUCHDOWN: f32 = 5.0
+/// A step down deeper than this throws him into the air.
+const DROP: f32 = 0.5
+/// How fast he leaves the ground upward.
+const LEAP: f32 = 4.6
+/// The speed the first strokes of his wings bring him to.
+const OFF: f32 = 8.8
+
+@derive(Copy, Eq)
+pub enum Mode { Air, Landing, Ground }
+
+/// Steps a second of one foot and the part of a step it stands on the ground, at `speed`. With both, a foot that stands
+/// stays where it is: see `Bird.foot`.
+pub fn gait(speed: f32) -> (f32, f32) {
+    let run = smooth(WALK, RUN * 0.8, speed)
+    (mix(mix(1.5, 2.3, sat(speed / WALK)), 3.7, run), mix(0.62, 0.30, run))
+}
+
+/// Where foot `k` is, 0 the left one: how far in front of his middle, how high above the ground, and how far through its
+/// swing it is, 0 while it stands.
+pub fn Bird.foot(b: Bird, k: u64) -> (f32, f32, f32) {
+    let (rate, stands) = gait(b.speed)
+    let long = b.speed * stands / rate
+    let u = b.pace + 0.5 * k.to_f32()
+    let u = u - std.f32.floor(u)
+    if u < stands { return (long * (0.5 - u / stands), 0.0, 0.0) }
+    let t = (u - stands) / (1.0 - stands)
+    let high = mix(0.05, 0.13, smooth(WALK, RUN, b.speed)) * std.f32.max(smooth(0.05, 0.6, b.speed), smooth(0.4, 2.0, b.spin.abs()))
+    (long * (smooth(0.0, 1.0, t) - 0.5), high * std.f32.sin(t * std.f32.PI), t)
+}
+
+/// Puts him into flight from whatever he was doing, at `speed` along his way and `climb`.
+pub fn Bird.airborne(mut b: Bird, speed: f32, climb: f32) {
+    if b.on != .Air { b.low = STAND }
+    b.on = .Air
+    b.speed = speed
+    b.climb = climb
+    b.stalled = false
+    b.launch = if speed < OFF { 1.0 } else { 0.0 }
+}
+
+/// How much room he needs around his middle.
+pub fn Bird.girth(b: Bird) -> f32 { mix(0.36, 0.95, smooth(STAND, HIGH, b.low)) }
+
+/// Whether he comes down now: low over good ground, gliding, not too fast and not asked to climb.
+pub fn Bird.settles(b: Bird, wish: Wish, near: Around) -> bool { b.may_settle(wish, near) && b.climb < 0.35 && b.y.to_f32() - near.ground < NEAR + SOONER * std.f32.max(-b.speed * std.f32.sin(b.climb), 0.0) }
+/// The same without the height: then he does not pull up before the ground either.
+pub fn Bird.may_settle(b: Bird, wish: Wish, near: Around) -> bool { near.land && b.launch <= 0.0 && !b.beating && wish.flap <= 0.05 && wish.climb < 0.3 && b.speed < FAST }
+
+/// Turns him toward `aim`, at most `most` radians a second.
+priv fn Bird.face(mut b: Bird, aim: f32, most: f32, dt: f32) -> f32 {
+    let off = aim - b.yaw
+    let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
+    let spin = std.f32.clamp(off * 9.0, -most, most)
+    b.spin += (spin - b.spin) * ease(16.0, dt)
+    b.veer(b.spin * dt)
+    off
+}
+
+priv fn Bird.veer(mut b: Bird, by: f32) {
+    b.yaw += by
+    if b.yaw > std.f32.PI { b.yaw -= std.f32.TAU }
+    if b.yaw < -std.f32.PI { b.yaw += std.f32.TAU }
+}
+
+/// Coming down: he brakes with his wings, sinks more and more softly and keeps his way until his feet touch.
+pub fn Bird.descend(mut b: Bird, wish: Wish, near: Around, dt: f32) {
+    let high = b.y.to_f32() - near.ground - STAND
+    if wish.flap > 0.05 && !b.worn {
+        b.airborne(std.f32.max(b.speed, 6.0), 0.25)
+        return
+    }
+    if !near.land && high > 0.4 {
+        b.airborne(std.f32.max(b.speed, 6.0), std.f32.min(b.climb, 0.0))
+        return
+    }
+    let over = b.speed * std.f32.cos(b.climb)
+    let rise = b.speed * std.f32.sin(b.climb)
+    over += std.f32.clamp(TOUCHDOWN - 0.6 - over, -std.f32.max(8.0, (over - TOUCHDOWN) * 1.9) * dt, 4.0 * dt)
+    rise += (-std.f32.min(0.7 + 1.9 * std.f32.max(high, 0.0), 4.2) - rise) * ease(7.0, dt)
+    b.speed = std.f32.sqrt(over * over + rise * rise)
+    b.climb = std.f32.atan2(rise, over)
+    b.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - b.lean) * ease(6.0, dt)
+    b.bank += (0.45 * b.lean - b.bank) * ease(5.0, dt)
+    b.veer(b.lean * 2.0 * dt)
+    b.air = b.air.scale(1.0 - ease(4.0, dt))
+    b.tuck += (0.0 - b.tuck) * ease(8.0, dt)
+    b.load += (1.3 - b.load) * ease(6.0, dt)
+    // A few quick strokes against his way. They cost nothing.
+    b.beating = true
+    b.effort += (0.62 - b.effort) * ease(8.0, dt)
+    b.beat += 3.1 * dt
+    if b.beat >= 1.0 { b.beat -= 1.0 }
+    let (sy, cy) = std.f32.sin_cos(b.yaw)
+    b.x += (sy * over * dt).to_f64()
+    b.z -= (cy * over * dt).to_f64()
+    b.y += (rise * dt).to_f64()
+    b.low = STAND
+    if b.y.to_f32() <= near.ground + STAND {
+        b.on = .Ground
+        b.y = (near.ground + STAND).to_f64()
+        b.speed = over
+        b.climb = 0.0
+        b.load = 1.0
+        b.beating = false
+        b.beat = 0.0
+        b.fell = -rise
+        b.spin = 0.0
+    }
+}
+
+/// On his feet.
+pub fn Bird.walk(mut b: Bird, wish: Wish, near: Around, dt: f32) {
+    b.rest += dt
+    b.effort += (0.0 - b.effort) * ease(8.0, dt)
+    b.tuck += (0.0 - b.tuck) * ease(8.0, dt)
+    b.air = b.air.scale(1.0 - ease(4.0, dt))
+    if b.rest > PAUSE * 0.5 { b.stamina = std.f32.min(1.0, b.stamina + REST * 1.5 * dt) }
+    if b.stamina >= READY { b.worn = false }
+
+    let go = sat(wish.go)
+    let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN, smooth(0.45, 0.95, go)) }
+    asked *= 1.0 - 0.45 * sat(near.wet / 0.2)
+    // Uphill is slower.
+    asked *= mix(1.0, 0.65, sat(b.slope * 1.2))
+    let off: f32 = 0.0
+    if go > 0.05 { off = b.face(wish.aim, mix(10.0, 5.0, sat(b.speed / RUN)), dt) } else { off = b.face(b.yaw, 1.0, dt) }
+    // He slows down to turn round.
+    asked *= smooth(2.4, 0.9, off.abs())
+    b.speed += std.f32.clamp(asked - b.speed, -17.0 * dt, 13.0 * dt)
+    b.lean += (std.f32.clamp(b.spin / 3.0, -1.0, 1.0) - b.lean) * ease(8.0, dt)
+    b.bank += (std.f32.clamp(b.spin * b.speed / GRAVITY * 0.55, -0.42, 0.42) - b.bank) * ease(9.0, dt)
+
+    let (sy, cy) = std.f32.sin_cos(b.yaw)
+    let slope = near.tilt[0] * sy - near.tilt[1] * cy
+    b.slope += (std.f32.clamp(slope, -0.8, 0.8) - b.slope) * ease(10.0, dt)
+    let (rate, _) = gait(b.speed)
+    b.pace += rate * std.f32.max(smooth(0.0, 0.25, b.speed), smooth(0.5, 2.0, b.spin.abs())) * dt
+    if b.pace >= 1.0 { b.pace -= 1.0 }
+    b.x += (sy * b.speed * dt).to_f64()
+    b.z -= (cy * b.speed * dt).to_f64()
+
+    let floor = near.ground + STAND
+    let high = b.y.to_f32() - floor
+    if high > DROP {
+        // Over an edge: the wings open and carry him off.
+        b.airborne(std.f32.max(b.speed, 4.0), -0.10)
+        return
+    }
+    b.y += (-high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
+    // Nobody leaps by holding on from before: the wish has to be new.
+    if wish.flap <= 0.05 { b.ready = true }
+    if wish.flap > 0.05 && b.ready {
+        let over = std.f32.max(b.speed, 2.2)
+        b.airborne(std.f32.sqrt(over * over + LEAP * LEAP), std.f32.atan2(LEAP, over))
+        b.launch = 1.0
+        b.ready = false
+        if !b.worn {
+            b.beating = true
+            b.beat = 0.0
+            b.effort = 1.0
+        }
+    }
+}

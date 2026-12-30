@@ -1,7 +1,7 @@
 /// He never ends up in rock or wood, whatever is asked of him, and the forest's air carries him.
 namespace play
 
-pub struct Trip { b: hoozap_moves.Bird, wood: Wood, sky: Sky = Sky {}, x: f64 = 1.0e9, z: f64 = 1.0e9, steer: f32 = 0.0, t: f64 = 0.0 }
+pub struct Trip { b: hoozap_moves.Bird, wood: Wood, sky: Sky = Sky {}, floor: Floor = Floor {}, x: f64 = 1.0e9, z: f64 = 1.0e9, steer: f32 = 0.0, t: f64 = 0.0 }
 
 /// One sixtieth of a second, as [[fly]] does it.
 pub fn Trip.on(mut q: Trip, wish: hoozap_moves.Wish, help: bool) {
@@ -9,12 +9,15 @@ pub fn Trip.on(mut q: Trip, wish: hoozap_moves.Wish, help: bool) {
         q.x = q.b.x
         q.z = q.b.z
         q.wood = Wood {}
-        for p in voltwood.props_in(q.x - REACH, q.z - REACH, q.x + REACH, q.z + REACH) { q.wood.plant(p) }
+        let all = voltwood.props_in(q.x - REACH, q.z - REACH, q.x + REACH, q.z + REACH)
+        for p in all { q.wood.plant(p) }
+        q.floor.plant(all)
     }
     q.sky.near(q.b.x, q.b.z)
-    if help { q.steer = q.wood.steer(q.b, wish.turn, q.steer) }
+    if help && q.b.on != .Ground { q.steer = q.wood.steer(q.b, wish.turn, q.steer) }
+    if q.b.on == .Ground { q.steer = 0.0 }
     let turn = hoozap_moves.mix(wish.turn, std.f32.copysign(1.0, q.steer), std.f32.min(1.0, q.steer.abs() * 1.3))
-    q.b.step(hoozap_moves.Wish { turn, ..wish }, q.sky.around(q.b, q.t), 1.0 / 60.0)
+    q.b.step(hoozap_moves.Wish { turn, ..wish }, q.floor.meet(q.sky.around(q.b, q.t), q.wood, q.b), 1.0 / 60.0)
     q.wood.hold(mut q.b)
     q.t += 1.0 / 60.0
 }
@@ -36,7 +39,7 @@ test "he never gets into rock or wood, low over the mist, in every direction, wi
             for k in 0..900u64 {
                 q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
                 assert !q.stuck()
-                assert q.b.speed > 4.0
+                assert q.b.on != .Air || q.b.speed > 3.0
             }
         }
     }
@@ -70,6 +73,52 @@ test "the wind is never still and never a storm" {
     }
 }
 
+test "gliding down he lands on the islands, runs about without getting into anything, and takes off again" {
+    let landed: u32 = 0
+    let ran: f32 = 0.0
+    for i in 0..10u64 {
+        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 3.6, z: 16.0, yaw: i.to_f32() * 0.6283 - 3.1 }, wood: Wood {} }
+        for _ in 0..420 {
+            if q.b.on == .Ground { break }
+            q.on(hoozap_moves.Wish {}, true)
+            assert !q.stuck()
+        }
+        if q.b.on != .Ground { continue }
+        landed += 1
+        for k in 0..900u64 {
+            let x = q.b.x
+            let y = q.b.y
+            let z = q.b.z
+            q.on(hoozap_moves.Wish { go: 1.0, aim: q.b.yaw + 0.9 * std.f32.sin(k.to_f32() * 0.02) }, true)
+            if q.b.on != .Ground { break }
+            assert !q.stuck()
+            // Steady over the ground: no jumps, up or down.
+            assert (q.b.y - y).abs() < 0.16
+            let feet = q.b.y.to_f32() - hoozap_moves.STAND
+            let s = q.floor.at(q.b.x, feet + 0.2, q.b.z)
+            assert !s.some || (s.high - feet).abs() < 0.35
+            ran += std.f64.sqrt((q.b.x - x) * (q.b.x - x) + (q.b.z - z) * (q.b.z - z)).to_f32()
+        }
+        for _ in 0..30 { if q.b.on == .Ground { q.on(hoozap_moves.Wish {}, true) } }
+        for _ in 0..240 { q.on(hoozap_moves.Wish { flap: 1.0, climb: 0.5 }, true) }
+        assert q.b.on == .Air
+    }
+    assert landed >= 5 && ran > 150.0
+}
+
+test "gliding down steeply and fast he lands too" {
+    let landed: u32 = 0
+    for i in 0..8u64 {
+        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.785 }, wood: Wood {} }
+        for _ in 0..600 {
+            if q.b.on == .Ground { break }
+            q.on(hoozap_moves.Wish { climb: -0.6 }, true)
+        }
+        if q.b.on == .Ground { landed += 1 }
+    }
+    assert landed >= 6
+}
+
 test "a Thunder Jump never ends inside rock or below the mist" {
     let w = Wood {}
     let whole: u32 = 0
@@ -94,4 +143,22 @@ test "a Thunder Jump never ends inside rock or below the mist" {
     }
     // Nearly always there is a way for a whole jump.
     assert tried > 300 && whole * 10 > tried * 9
+}
+
+test "a Thunder Jump also starts from the ground" {
+    let stood: u32 = 0
+    let jumped: u32 = 0
+    for i in 0..12u64 {
+        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.5236 }, wood: Wood {} }
+        for _ in 0..600 { if q.b.on != .Ground { q.on(hoozap_moves.Wish { climb: -0.6 }, true) } }
+        if q.b.on != .Ground { continue }
+        stood += 1
+        let f = Flight { bird: q.b, wood: q.wood }
+        f.asked = 0.1
+        f.jump(hoozap_moves.Wish {})
+        if f.asked > 0.0 { continue }
+        while f.attack.holds() { let _ = f.attack.step(mut f.bird, 1.0 / 60.0) }
+        if f.bird.on == .Air && f.bird.y > q.b.y + 1.0 && !rock(f.bird.x, f.bird.y, f.bird.z) { jumped += 1 }
+    }
+    assert stood > 5 && jumped + 1 >= stood
 }

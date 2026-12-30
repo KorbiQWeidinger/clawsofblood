@@ -7,9 +7,10 @@
  */
 type Move = { name: string; pad: string; touch: string; keys: string };
 const MOVES: Move[] = [
-  { name: 'Steer', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D} or mouse' },
-  { name: 'Beat wings', pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
+  { name: 'Steer, run', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D} or mouse' },
+  { name: 'Beat wings, leap', pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
   { name: 'Dive', pad: '{B}', touch: '{down} Right thumb down', keys: '{Shift}' },
+  { name: 'Land', pad: 'Glide low', touch: 'Glide low', keys: 'Glide low' },
   { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: '' },
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
@@ -29,8 +30,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
-  const me = { held: false };
-
+  const me = { held: false, afoot: false };
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });
@@ -89,7 +89,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     pad, release, used, now: () => device,
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: 0, lookY: 0, attack: 0 };
-      if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += mouse.x; w.climb += mouse.y; }
+      if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += me.afoot && !w.climb ? 0 : mouse.x; w.climb += me.afoot ? 0 : mouse.y; }
       w.turn += bent(stick.x); w.climb += bent(stick.y);
       for (const t of thumbs.values()) if (!t.left) {
         const side = Math.abs(t.x) > PULL && Math.abs(t.x) > Math.abs(t.y);

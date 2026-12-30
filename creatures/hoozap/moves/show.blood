@@ -4,10 +4,15 @@ namespace hoozap_moves
 
 /// What `see` writes: his left, crown and chest in the world and how far a stroke lifts him, three and one number each;
 /// then the joints; then his speed, how fast he rises and how he is flown: beating his wings, tucked in, stalled. After
-/// that what `Attack.show` writes, how many crystals there are, and what `Target.show` writes for each.
-const SEEN: u64 = 77
+/// that what `Attack.show` writes, how many crystals there are, and what `Target.show` writes for each, and last the joints of his feet.
+const SEEN: u64 = 85
 /// The numbers of the attacks begin here, so that the moves can go on counting.
 const ATTACKS: u32 = 20
+/// The moves from here to `AFOOT` are flown, the ones after it happen on the ground.
+const LANDS: u32 = 7
+const AFOOT: u32 = 12
+/// Seconds after which landing starts anew, high up.
+const AGAIN: f32 = 6.0
 
 @derive(Copy)
 priv struct Show { which: u32 = 0, time: f32 = 0.0, bird: Bird = Bird {}, pose: Pose = Pose {}, attack: Attack = Attack {}, target: Target = Target {}, next: f32 = 0.0, view: f32 = 0.0 }
@@ -35,10 +40,22 @@ priv fn part(which: u32, t: f32) -> (Wish, f32) {
         5 => (Wish { climb: if t % 7.0 < 4.0 { 1.0 } else { 0.0 } }, calm),
         // Rising air.
         6 => (Wish { turn: 0.45 }, 3.6),
+        // Land: he glides down and stands.
+        7 => (Wish {}, calm),
+        // Stand.
+        8 => (Wish {}, calm),
+        // Walk, and run.
+        9 => (Wish { go: 0.45 }, calm),
+        10 => (Wish { go: 1.0 }, calm),
+        // Leap: from standing, and back down.
+        11 => (Wish { flap: if t % 5.0 > 1.0 && t % 5.0 < 1.5 { 1.0 } else { 0.0 } }, calm),
         // Glide.
         _ => (Wish {}, calm),
     }
 }
+
+/// Where a move begins.
+priv fn placed(which: u32) -> Bird { if which < LANDS || which >= AFOOT { Bird {} } else if which == LANDS { Bird { y: 3.7 } } else { Bird { y: STAND.to_f64(), speed: 0.0, on: .Ground } } }
 
 priv fn Show.go(mut s: Show, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
@@ -49,14 +66,20 @@ priv fn Show.go(mut s: Show, dt: f32) {
         // An attack may take him away from it, then all that is there moves back together.
         if s.which < ATTACKS {
             s.bird.x = 0.0
-            s.bird.y = 0.0
             s.bird.z = 0.0
+            if s.which < LANDS || s.which >= AFOOT { s.bird.y = 0.0 }
         }
         s.bird.stamina = 1.0
+        let near = Around { air: math.Vec3.new(0.0, rise, 0.0), ground: -500.0, ahead: [-500.0; 6] }
+        if s.which >= LANDS && s.which < AFOOT { near = Around { ground: 0.0, ahead: [0.0; 6], land: true, ..near } }
         let fly = if s.which < ATTACKS { d } else { s.fight(d) }
-        s.bird.step(wish, Around { air: math.Vec3.new(0.0, rise, 0.0), ground: -500.0, ahead: [-500.0; 6] }, fly)
+        s.bird.step(wish, near, fly)
         s.pose.follow(s.bird, wish, d)
         s.time += d
+        if s.which == LANDS && s.time > AGAIN {
+            s.bird = Bird { y: 3.7 }
+            s.time = 0.0
+        }
         // The page looks the way he flies. After a jump to the side it turns there without a jerk.
         let off = s.bird.yaw - s.view
         s.view += (off - std.f32.round(off / std.f32.TAU) * std.f32.TAU) * (if s.which < ATTACKS { 1.0 } else { ease(3.6, d) })
@@ -93,8 +116,9 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
 @export("hoozap_moves_start")
 pub fn start(which: u32) -> u64 {
     // The first second is on the way, so that he does not begin with a jerk. Before an attack he glides.
-    let s = Show { which: if which < ATTACKS { which } else { 0 } }
-    for _ in 0..60 {
+    let s = Show { which: if which < ATTACKS { which } else { 0 }, bird: placed(which) }
+    let ahead: u64 = if which == LANDS { 1 } else { 60 }
+    for _ in 0..ahead {
         s.go(1.0 / 60.0)
         s.time = 0.0
     }
@@ -130,8 +154,10 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
         out[i * 4 + 2] = v.z
         out[i * 4 + 3] = 0.0
     }
-    out[3] = p.heave / SIZE
-    for i in 0..JOINTS { out[12 + i] = p.joints[i] }
+    // On the ground he is shown as high as he is above it, less and less the higher he is, so that he stays in the picture.
+    let high = if b.y != 0.0 { b.y.to_f32() - STAND } else { 0.0 }
+    out[3] = p.heave / SIZE + 2.6 * (1.0 - std.f32.exp(-high / SIZE / 2.6))
+    for i in 0..FEET { out[12 + i] = p.joints[i] }
     out[44] = b.speed
     out[45] = b.way().y * b.speed + b.air.y
     out[46] = if b.beating { 1.0 } else { 0.0 }
@@ -151,6 +177,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
         out[at + 1] = v.y
         out[at + 2] = v.z
     }
+    for i in 0..8 { out[77 + i] = p.joints[FEET + i] }
     1
 }
 
@@ -175,7 +202,7 @@ pub fn root(flag: u32) -> u32 {
 }
 
 priv fn shown(which: u32, seconds: f32) -> Show {
-    let s = Show { which }
+    let s = Show { which, bird: placed(which) }
     for _ in 0..(seconds * 60.0).to_u64() { s.go(1.0 / 60.0) }
     s
 }
@@ -187,6 +214,13 @@ test "every move shows what its name says" {
     assert shown(3, 2.0).bird.bank > 0.3 && shown(3, 6.0).bird.bank < -0.3
     assert shown(4, 2.0).bird.tuck > 0.8 && shown(4, 2.0).bird.speed > 14.0
     assert shown(5, 4.0).bird.stalled
+    assert shown(7, 1.2).bird.on == .Landing
+    assert shown(7, 5.0).bird.on == .Ground
+    assert shown(8, 3.0).bird.speed == 0.0
+    assert shown(9, 3.0).bird.speed < WALK + 0.1
+    assert shown(10, 3.0).bird.speed > RUN - 0.1
+    assert shown(11, 1.6).bird.on == .Air
+    assert shown(11, 0.9).bird.on == .Ground
     assert shown(ATTACKS, 2.0).attack.mark == 1 && shown(ATTACKS, 2.0).target.life.struck == 1
     assert shown(ATTACKS + 1, 16.0).attack.mark == 6
     assert shown(ATTACKS + 2, 2.0).bird.x > 8.0
