@@ -32,7 +32,10 @@ Players see each other fly in Voltwood, and keep each other's progress. There is
 
 ## Accounts and progress
 
-Korbi, 30 December 2026: a code of twelve words, one account on several devices but never logged in twice, progress held by the other players, kept on the own device as well only if cheating stays hard: "let us say make it hard to cheat".
+Korbi, 30 December 2026: a code of twelve words, one account on several devices but never logged in twice, progress held by the other players, kept on the own device as well only if cheating stays hard: "let us say make it hard to cheat". And: "The offline state and progress is independent and isolated from the online state and levels".
+
+- **Offline and online are two separate states** (`Collection.online` in `play/collection.ts`): the Hoozaps, the level, its points and the lives. Nothing goes from one to the other. Which one counts follows from the player's choice, on the title or with "Play together" and "Leave" in the menu, not from whether the connection works at the moment. Changing it in the menu leads through the tunnel to a new place. Both begin with the same first Hoozap. Everything below is about the online one.
+- **Offline** is written down on this device only (`wildbeat.offline`), at every change. Nobody checks it, so it can be edited, and it never counts online. The twelve words don't bring it to another device.
 
 - **The key** is made on the first visit from 128 random bits. The twelve words under "Your code" are those bits (BIP 39). Whoever has the words is that player; nobody can give them back.
 - **A stone** is everything a player has at one moment (`Collection.note`), numbered, with the mark of the stone before, signed by him. So each player has a small chain of his own. Only its newest stone is kept, because each one holds everything.
@@ -40,7 +43,7 @@ Korbi, 30 December 2026: a code of twelve words, one account on several devices 
 - **Keeping.** A finished stone goes to about 40 players and to the player's own device. Everyone keeps up to 1,000, passes one on now and then, and gives some to every new neighbour, so that copies outlive those who leave.
 - **Coming back.** The device's own stone counts at once, also alone. In the network the page asks everybody; the longest chain wins. So putting back an older copy does not undo a defeat, as long as somebody who knows better is online.
 - **The newest login wins.** The same question carries the signed moment of the login. The older window disconnects and offers "Play here".
-- **What nobody has seen is not saved.** Progress made alone lasts for that visit. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
+- **What nobody has seen is not saved.** Whoever chose online while nobody else is there keeps the progress for that visit only. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
 
 ### What this does not prevent
 

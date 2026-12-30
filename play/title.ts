@@ -37,7 +37,7 @@ const Title = (() => {
   type Kind = 'grow' | 'title' | 'ride' | 'birth' | 'play';
   let kind: Kind = 'grow', t = 0, since = 0, full = 0, stage: Stage, x: PlayModule, who: Comer, placed = -1, frames = 0, opened = -1;
   /** The numbers of `Ride` in title.blood. */
-  let ride = new Float32Array(5), again = false, born: ReturnType<typeof Births.begin> | null = null;
+  let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
   let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
@@ -98,6 +98,9 @@ const Title = (() => {
     const found = [...new Float64Array(x.memory.buffer, out, 4)]; x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
 
+  /** Finds the place, and waits until whoever is born there has grown. */
+  const arrive = (not?: { x: number; z: number }) => { void Promise.all([choose(not), next]).then(([s]) => s, e => { console.error(e); return HOME; }).then(s => { spot = s; }); };
+
   // ---- the page around it
 
   // Two buttons, and with a press on one of them it begins. "Online" is the player's yes to being connected, "Offline" takes
@@ -108,9 +111,10 @@ const Title = (() => {
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
+    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null;
     const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
-    kind = 'ride'; t = 0; placed = opened = -1; spot = null; page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
-    choose().catch(e => { console.error(e); return HOME; }).then(s => { spot = s; });
+    page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
+    arrive();
   };
   online.addEventListener('click', () => go(true)); offline.addEventListener('click', () => go(false));
   // Before anything else on the page hears of a key.
@@ -156,16 +160,19 @@ const Title = (() => {
   };
   return {
     open, step,
-    /** After a defeat: the same journey, to a new place away from the old one, where `comer` is born once `ready`. */
-    again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>) {
-      become(comer); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; page.classList.add('cover');
-      Promise.all([choose(old), ready]).then(([s]) => s, e => { console.error(e); return HOME; }).then(s => { spot = s; });
+    /** The same journey, to a new place away from the old one, where `comer` is born once `ready`: after a defeat, or because
+     *  he goes on as somebody else. Whoever is about to leave the title only becomes that one. */
+    again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>, beaten: boolean) {
+      become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
+      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); arrive(old);
     },
+    /** On the way, and not seen any more or soon not: the new look is put on at the new place. */
+    get leaving() { return kind === 'ride' && placed < 0; },
     glow(lens: Float32Array, axes: Float32Array) { draw(lens, axes); },
     /** The forest behind the title has grown. */
     grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },
     /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
-    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again ? 0 : ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
+    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again && !alive ? 0 : ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
     /** His birth, while it goes on. */
     get birth() { return born; },
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
