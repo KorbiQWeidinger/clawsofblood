@@ -51,6 +51,14 @@ pub fn creature(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
     c.pack_into(mut out, mut counts, true)
 }
 
+/// Like [[creature]], for the fine version of creature `id`. Returns 0 when it has none or `out` is too small.
+@export("wilds_creature_fine")
+pub fn creature_fine(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
+    let c = species_grow_fine(id)
+    if c.discs.len() + c.strands.len() == 0 { return 0 }
+    c.pack_into(mut out, mut counts, true)
+}
+
 /// How many kinds of creature there are.
 @export("wilds_species")
 pub fn species_count() -> u32 { SPECIES }
@@ -112,6 +120,7 @@ pub fn root(flag: u32) -> u32 {
     game_step(mut st, 0.0, 0.0, 0.0, 0, 0.016)
     if game_swap(mut st, 0) > 1 { return 0 }
     if game_pick(mut st, 0) > 1 { return 0 }
+    if creature_fine(mut w, mut n, 0) > 1 { return 0 }
     if game_ability(0, 0, mut t) > 99 { return 0 }
     let g: [f32; 1] = [0.0]
     if hud_shader(9, mut t) + sheet(0, mut t) > 1 { return 0 } // UI> <UI
