@@ -118,7 +118,7 @@ priv fn room(p: math.Vec3) -> f32 {
     let q = p.sub(SKULL)
     let size = mix(0.105, 0.120, step01(0.9, 0.2, p.y))
     if q.z > 0.15 && q.y > -0.75 {
-        size = mix(size, 0.074, step01(0.25, 0.50, q.z))
+        size = mix(size, 0.062, step01(0.25, 0.50, q.z))
         // The corners of the eye stay free as well.
         let y = q.y - EYE_Y
         let x = q.x - EYE_X
@@ -134,7 +134,7 @@ priv fn room(p: math.Vec3) -> f32 {
         size = std.f32.min(size, std.f32.min(mix(0.028, 0.105, step01(0.0, 0.42, rim)), mix(0.036, 0.105, step01(0.0, 0.45, beak))))
     }
     // Shorter in the hollow of the neck, so that it stays visible.
-    size = std.f32.min(size, mix(0.068, 0.12, step01(0.10, 0.32, (p.y - 0.42).abs())))
+    size = std.f32.min(size, mix(0.064, 0.12, step01(0.15, 0.42, (p.y - 0.46).abs())))
     if p.z > 0.2 {
         let y = (p.y - 0.13) / 1.5
         size = std.f32.min(size, mix(0.046, 0.12, step01(0.16, 0.42, std.f32.sqrt(p.x * p.x + y * y))))
@@ -157,7 +157,7 @@ pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
     let total = net.spots.len()
     for k in 0..total * 4 {
         // A stride that shares no factor with the count visits every point once, in no visible order.
-        let id = (k * 12289) % (total * 4)
+        let id = (k * 7919) % (total * 4)
         let i = id / 4
         let n = net.ways[i]
         let side = tangent(v3(0.3, 0.2, 1.0), n)
@@ -203,10 +203,10 @@ const PLUME: [f32; 5] = [0.70, 1.0, 1.0, 0.80, 0.34]
 priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let middle = s.p.x == 0.0
     let fine = step01(0.105, 0.045, s.size)
-    // They are longer on the neck, so that it stays covered when the head turns, and grow longer from the rump into the tail.
+    // They are longer on the neck, so that it stays covered when the head turns.
     let turned = skin.head_pull(s.p)
     let rump = step01(-0.72, -1.10, s.p.y) * step01(-0.50, -0.74, s.p.z) * step01(0.62, 0.36, s.p.x)
-    let long = s.size * mix(3.5, 3.0, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 1.7, rump) * (1.0 + 0.45 * sat(4.0 * turned * (1.0 - turned)))
+    let long = s.size * mix(3.5, 3.0, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
     let sway = v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.55, 0.30, fine))
     let first = tangent(unit3(flow(s.p)).add(sway), s.n)
     let first = if middle { unit3(flat(first)) } else { first }
@@ -214,14 +214,12 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let next = tangent(unit3(flow(b)).add(sway), bn)
     let next = if middle { unit3(flat(next)) } else { next }
     let (d, dn) = skin.land(b.add(next.scale(long * 0.5)))
-    let half = s.size * mix(0.80, 0.84, fine) * mix(0.90, 1.15, luck(i, 7))
+    let half = s.size * mix(0.80, 0.84, fine) * mix(0.90, 1.15, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
     let lift = s.size * mix(0.52, 0.30, fine) * mix(0.6, 1.5, luck(i, 8))
     let low = s.p.y < 0.62 && !(s.p.z > 0.0 && s.p.y > 0.50)
     let edge = s.p.x > 1.10
-    // Root, middle and tip go along with the skin under them, so that a feather neither sinks in nor sticks out.
-    let there = if edge { 0.0 } else { skin.head_pull(b) }
-    let end = if edge { 0.0 } else { skin.head_pull(d) }
-    let turned = if edge { 0.0 } else { turned }
+    // The whole feather goes along with the skin under its middle: it turns, but keeps its length and shape.
+    let turned = if edge { 0.0 } else { skin.head_pull(b) }
     let wing = [skin.wing(s.p), skin.wing(b), skin.wing(d)]
     let seed = luck(i, 9)
     let sides: u64 = if middle { 1 } else { 2 }
@@ -250,7 +248,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
                     part: if edge { WINGS } else if low { BODY } else { HEAD }
                     seed
                     leaf: [u, v * 0.5 + 0.5]
-                    pull: [sat(turned * (1.0 - u) * (1.0 - 2.0 * u) + there * 4.0 * u * (1.0 - u) + end * u * (2.0 * u - 1.0)), if out > 0.0 { on_wing(out) } else { on_tail(if edge { 0.0 } else { rump }) }]
+                    pull: [turned, if out > 0.0 { on_wing(out) } else { on_tail(if edge { 0.0 } else { rump }) }]
                 })
             }
         }
@@ -365,7 +363,10 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
 
 /// Rows of small feathers over the roots of the tail: how many, how far down the tail, their length, half their width
 /// per length, and half the width of the row. The lowest row comes first, the others lie over it.
-const TAIL_ROWS: [[f32; 5]; 4] = [[10.0, 0.43, 0.38, 0.190, 0.53], [11.0, 0.36, 0.36, 0.185, 0.51], [11.0, 0.28, 0.34, 0.185, 0.46], [10.0, 0.18, 0.32, 0.190, 0.38]]
+const TAIL_ROWS: [[f32; 5]; 6] = [
+    [12.0, 0.42, 0.25, 0.235, 0.55], [13.0, 0.36, 0.24, 0.235, 0.53], [13.0, 0.29, 0.23, 0.235, 0.50],
+    [12.0, 0.22, 0.22, 0.240, 0.46], [12.0, 0.15, 0.21, 0.240, 0.41], [11.0, 0.08, 0.20, 0.250, 0.36],
+]
 
 /// Which way the small feathers point from the wrist to the shoulder, in degrees below straight out. Read off the image.
 const FAN: [f32; 9] = [-46.0, -42.0, -30.0, -8.0, 18.0, 38.0, 54.0, 66.0, 76.0]

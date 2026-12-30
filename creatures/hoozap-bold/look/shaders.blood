@@ -170,14 +170,18 @@ void main(){
     // The bib grows out of the white chin and ends in a point.
     vec2 k=p.xy-vec2(0.,.42); float wide=.48*pow(sat(1.+k.y/.66),.62);
     float bib=p.z>.1&&k.y<.16?min(wide-abs(k.x),(k.y+.66)*.8)-(tuft?0.:.035):-9.;
+    // A thin line of blue feathers under the chin keeps face and chest apart.
+    float jaw=.470+.10*p.x*p.x; w=min(w,(p.y-jaw-.042)*216.); bib=min(bib,jaw-.040-p.y);
+    float band=smoothstep(.10,.03,abs(p.y-jaw))*step(.1,p.z)*smoothstep(.80,.45,abs(p.x));
     // Single strands reach over the border of the markings.
-    w+=lone*15.; bib+=lone*.055; float white=max(smoothstep(-4.,4.,w),smoothstep(-.016,.016,bib));
+    w+=lone*15.; bib+=lone*.055; float soft=tuft?1.:.45, white=max(smoothstep(-4.*soft,4.*soft,w),smoothstep(-.016*soft,.016*soft,bib));
     float crown=smoothstep(1.1,1.9,p.y), body=smoothstep(.95,.35,p.y), fall=smoothstep(.6,-1.,p.y);
     dark=mix(mix(vec3(.030,.040,.092),vec3(.020,.026,.056),fall),vec3(.23,.26,.38),white);
     mid=mix(mix(vec3(.112,.142,.262),vec3(.140,.185,.335),crown),vec3(.140,.180,.315),body); mid=mix(mix(mid,vec3(.078,.102,.186),fall),vec3(.62,.64,.73),white);
     light=mix(mix(vec3(.205,.260,.440),vec3(.265,.345,.540),crown),vec3(.290,.365,.565),body); light=mix(mix(light,vec3(.170,.220,.360),fall),vec3(.95,.955,.985),white);
     // The hollow round each eye is the darkest blue.
     float hollow=smoothstep(112.,62.,gap)*(1.-white)*step(.12,p.z); mid=mix(mid,vec3(.095,.130,.265),hollow*.75); light=mix(light,vec3(.250,.320,.560),hollow*.7); fine=hollow;
+    mid=mix(mid,vec3(.115,.160,.330),band*(1.-white)*.8); light=mix(light,vec3(.285,.380,.680),band*(1.-white)*.8);
     // Toward the wing it takes on the wing's darker blue.
     float arm=smoothstep(mix(.85,.98,smoothstep(.7,1.,p.y)),1.20,abs(p.x)); mid=mix(mid,vec3(.052,.100,.170),arm); light=mix(light,vec3(.12,.20,.31),arm); rim=mix(1.,.35,arm);
     // The head throws a soft shadow on the neck.
@@ -223,9 +227,27 @@ void main(){
     add+=vec3(.45,.36,.26)*smoothstep(.030,.0,a)*smoothstep(.1,.3,u)*(1.-tip*.6)*.35;
     rim=.32; lit=mix(lit,.55,.45);
   } else if(vKind==6){
-    float a=vSpot.y; vec2 h=vec2((abs(sin(a*3.14159))-.66)/.15,(vSpot.x-.31)/.075); float hole=abs(a)>.5?smoothstep(1.15,.85,length(h)):0.;
-    if(vSpot.z>.5) hole=smoothstep(.20,.07,abs(vSpot.y-.18+.10*vSpot.x*vSpot.x))*smoothstep(1.,.93,abs(vSpot.x));
-    dark=vec3(.20,.105,.050); mid=mix(vec3(.62,.42,.20),vec3(.08,.05,.04),hole); light=mix(vec3(.97,.80,.50),vec3(.12,.08,.06),hole); gloss=.55*(1.-hole); rim=.5;
+    // Polished like old brass: it mirrors a pale sky above, a dark shore, and a warm glow from below.
+    float mirror=dot(reflect(-V,N),normalize(vec3(0.,1.,0.)-.35*R)), sky=smoothstep(-.10,.55,mirror), shore=smoothstep(.45,.0,abs(mirror+.22)), glow=smoothstep(-.35,-.95,mirror);
+    if(vSpot.z>.5){
+      // The mouth: a dark gap between two golden lips, widest at the beak and closed in the corners.
+      float x=abs(vSpot.x), y=vSpot.y-.06+.10*x, w=.50*(1.-pow(x,2.4)), e=max(fwidth(y),.02), gap=smoothstep(w+e,w-e,abs(y))*smoothstep(.97,.90,x);
+      dark=mix(vec3(.17,.085,.040),vec3(.010,.006,.008),gap); mid=mix(vec3(.50,.32,.145),vec3(.045,.022,.022),gap); light=mix(vec3(.90,.68,.38),vec3(.085,.040,.038),gap);
+      float jaw=mix(.52,1.,smoothstep(-.1,.1,y)); dark*=jaw; mid*=jaw; light*=jaw; add+=vec3(.42,.30,.16)*smoothstep(w+.16+e,w+.04,abs(y))*(1.-gap)*smoothstep(.98,.7,x)*(.35+.65*lit)*jaw; gloss=.35*(1.-gap); rim=.35*(1.-gap);
+    } else {
+      // Brass: a paler cere with the nostrils at its lower corners, a seam, then polished horn that glows amber toward the hook.
+      float u=vSpot.x, s=abs(sin(vSpot.y*3.14159)), up=step(.5,abs(vSpot.y)), seam=.20+.20*s*s, cere=smoothstep(.05,-.05,u-seam);
+      vec2 h=vec2((s-.66-.75*(u-.285))/.130,(u-.285)/.052); float l=length(h), hole=up*smoothstep(1.06,.90,l), lip=up*smoothstep(1.55,1.15,l)*(1.-hole);
+      dark=mix(vec3(.140,.062,.026),vec3(.170,.088,.050),cere); mid=mix(mix(vec3(.470,.285,.115),vec3(.500,.295,.110),smoothstep(.45,.95,u)),vec3(.470,.315,.180),cere); light=mix(vec3(.93,.700,.380),vec3(.80,.62,.42),cere);
+      // Fine growth lines, and a worn shine along the ridge.
+      float k=1.+strands(s*26.,u*3.)*.16+(vn(vec2(s*40.,u*50.))-.5)*.10; k*=1.-.14*smoothstep(.03,.0,abs(u-seam)); dark*=k; mid*=k; light*=k;
+      add+=vec3(.50,.38,.22)*up*smoothstep(.13,.0,s)*smoothstep(.20,.34,u)*smoothstep(1.,.72,u)*.62;
+      // The cutting edge is thin and catches the light.
+      add+=vec3(.55,.42,.27)*smoothstep(.95,1.,s)*smoothstep(.40,.60,u)*.45;
+      mid=mix(mid,light*.86,lip*.55); dark=mix(dark,vec3(.012,.008,.010),hole); mid=mix(mid,vec3(.030,.018,.018),hole); light=mix(light,vec3(.055,.035,.032),hole);
+      // The feathers shade its root.
+      float root=mix(.55,1.,smoothstep(.0,.16,u)); mid*=root; light*=root; add*=1.-hole; k=(1.-.52*shore*(1.-.5*cere))*(.86+.34*sky); mid*=k; light*=k; add+=(vec3(.34,.29,.22)*sky*sky+vec3(.17,.105,.045)*glow)*mix(1.,.45,cere)*(1.-hole)*root; gloss=mix(.75,.25,cere)*(1.-hole); rim=.55*(1.-hole);
+    }
   } else if(vKind==7){
     dark=vec3(.015,.018,.035); mid=vec3(.040,.045,.080); light=vec3(.10,.11,.17); gloss=.30*(1.-vSpot.x); rim=.16;
   } else if(vKind==8){
@@ -250,13 +272,15 @@ void main(){
     // The stormy sky and the horizon mirrored in the wet front.
     c+=vec3(.10,.20,.25)*smoothstep(.62,.10,length((s.xy-vec2(-.10,.36))/vec2(1.25,.62)))*.75*smoothstep(-.05,.12,s.y);
     c+=vec3(.16,.42,.50)*smoothstep(.10,.0,abs(length(s.xy-vec2(0.,.03))-.66))*smoothstep(-.15,-.62,s.y)*.50;
-    c*=mix(.30,1.,smoothstep(.0,.30,top-k.y));
+    c*=mix(.22,1.,smoothstep(.0,.34,top-k.y));
     // One clear window light, a small one across from it, and a wet line on the lower lid.
     vec2 w=s.xy-vec2(-.05,.330); w=mat2(.95,.31,-.31,.95)*w;
     c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.135,.100))));
     c+=vec3(.55,.75,.85)*smoothstep(1.2,.2,length((s.xy-vec2(.23,-.29))/vec2(.075,.055)))*.50;
     float brim=rim_-l;
     c+=vec3(.75,.85,.90)*smoothstep(.022,.006,abs(brim-.028))*smoothstep(-.25,-.55,s.y)*(.25+.55*smoothstep(.35,.0,abs(k.x+.12)));
+    // It lies deep between the lids, which shade it all round.
+    c*=mix(.30,1.,smoothstep(-.01,.13,brim));
     // The corners are dark.
     c=mix(c,vec3(.020,.022,.038),smoothstep(-.02,.03,l-rim_));
     // Lids: glossy, with a fine bright edge.
