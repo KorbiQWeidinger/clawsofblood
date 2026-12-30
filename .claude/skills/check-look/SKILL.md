@@ -1,6 +1,6 @@
 ---
 name: check-look
-description: Try Wildbeat pages by hand in a real browser, take pictures and fly-through films of them, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any change, before calling anything ready, and whenever speed is discussed.
+description: Try Claws of Blood pages by hand in a real browser, take pictures and fly-through films of them, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any change, before calling anything ready, and whenever speed is discussed.
 ---
 
 # Check how it looks and how fast it is

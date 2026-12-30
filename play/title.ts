@@ -1,5 +1,5 @@
 // The title screen and the journey into the world. The name stands in the forest while it grows. Then your own Hoozap comes
-// out of the mist and pushes the two halves aside, and one chooses to play offline or online. He turns into light, one rides through a
+// out of the mist and smashes the OF in its middle, and one chooses to play offline or online. He turns into light, one rides through a
 // tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
 // stages in order and draws the name and the tunnel.
@@ -57,19 +57,19 @@ const Title = (() => {
   };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(32);
-    await document.fonts.load('600 100px Geist', 'WILDBEAT').catch(() => []);
-    const words = [word(gl, 'WILD'), word(gl, 'BEAT')];
+    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(56);
+    await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
+    const words = [word(gl, 'CLAWS'), word(gl, 'OF'), word(gl, 'BLOOD')];
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
     draw = (lens, axes) => {
       if (kind === 'play' || kind === 'birth') return;
       gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (placed < 0 && !again) {
-        x.play_name(out, 8, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, calm); const at = new Float32Array(x.memory.buffer, out, 8), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
+        x.play_name(out, 14, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, words[2].wide, calm); const at = new Float32Array(x.memory.buffer, out, 14), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
         gl.useProgram(letters.p); gl.uniform1i(letters.u('uDepth'), 4); gl.uniform1i(letters.u('letters'), 9); gl.uniformMatrix4fv(letters.u('lens'), false, lens); gl.uniform3fv(letters.u('tint'), who.tint);
         gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
-        gl.uniform1f(letters.u('far'), 3 + tall); gl.uniform1f(letters.u('shown'), .3 + .7 * full);
-        words.forEach((w, i) => { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); });
+        gl.uniform1f(letters.u('far'), 3 + tall); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
+          gl.uniform1f(letters.u('shown'), (.3 + .7 * full) * shown); gl.uniform1f(letters.u('broken'), broken); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArrays(gl.TRIANGLES, 0, 300); });
       }
       if (kind === 'ride' && ride[1] > 0) {
         gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint);

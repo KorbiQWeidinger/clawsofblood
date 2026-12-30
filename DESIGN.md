@@ -1,8 +1,8 @@
-# Wildbeat design
+# Claws of Blood design
 
-Wildbeat is a 3D action game played in the browser. You are an animal in an endless world, fight wild creatures in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
+Claws of Blood is a 3D action game played in the browser. You are an animal in an endless world, fight wild creatures in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
 
-The name carries the ideas behind the game: the wild keeps beating while people play, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
+The name carries the idea behind the game, wild animals that fight, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
 
 ## How to read this document
 
@@ -92,7 +92,7 @@ flowchart LR
 **Decided**
 
 - The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. The only buttons are the choice between offline and online.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. Then two buttons appear: **Offline** and **Online**.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist, smashes the OF to pieces and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
@@ -321,7 +321,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 
 | Topic | Decision | Not chosen |
 |---|---|---|
-| Name | Wildbeat, without a subtitle | "Heartbeat of the Wild" as name or subtitle, and many others |
+| Name | Claws of Blood | ~~Wildbeat~~; "Heartbeat of the Wild" as name or subtitle, and many others |
 | Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
 | Scope now | One creature, one biome, some basic moves; then also menus, title screen, spawning, flying together, collecting | |
 | Building method | Triangles, particles only for effects | ~~Everything made of particles~~ |

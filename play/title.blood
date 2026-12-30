@@ -4,7 +4,7 @@ namespace play
 /// Where he is on the title: over the mist beside the glade a visit starts in.
 pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
 
-/// Seconds: his way in from the mist, and when he is so close that the name gives way.
+/// Seconds: his way in from the mist, and when he is so close that he breaks through the name.
 pub const SWOOP: f32 = 1.9
 pub const PUSH: f32 = 1.45
 
@@ -49,36 +49,43 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     1
 }
 
-/// Where the two halves of the name stand, `t` as in [[title]], as x, y, width and height of each, seen from the camera one
-/// metre ahead. `wild` and `beat` are how wide the words are for their height. Together until he comes; then he pushes them to
-/// the sides, or where the screen is too narrow for that, up and down.
+/// Where the three words of the name stand, `t` as in [[title]], as x, y, width and height of each, seen from the camera one
+/// metre ahead. `claws`, `of` and `blood` are how wide the words are for their height. The name is whole until he comes; then he
+/// smashes OF and stays in its place, and the others give way to the sides, or where the screen is too narrow for that, up and
+/// down. Behind the places stand the seconds since OF broke, below 0 while it is whole, and how much of it is still seen.
 @export("play_name")
-pub fn name(mut out: [f32], t: f32, aspect: f32, wild: f32, beat: f32, calm: u32) -> u32 {
-    if out.len() < 8 { return 0 }
+pub fn name(mut out: [f32], t: f32, aspect: f32, claws: f32, of: f32, blood: f32, calm: u32) -> u32 {
+    if out.len() < 14 { return 0 }
     let tall = hoozap_moves.smooth(1.25, 0.5, aspect)
     let half = 0.50 + 0.16 * tall
     let s = t - PUSH
     // Struck, they swing a little too far and come to rest.
     let apart = if calm != 0 { hoozap_moves.smooth(0.0, 0.4, t) } else if s <= 0.0 { 0.0 } else { 1.0 - std.f32.exp(-s * 5.5) * std.f32.cos(s * 9.0) }
+    // Who asked for less motion sees it fade instead of break.
+    out[12] = if calm != 0 { -1.0 } else { s }
+    out[13] = if calm != 0 { 1.0 - apart } else { 1.0 - hoozap_moves.smooth(0.5, 1.5, s) }
     if aspect < 1.05 {
         let w = 1.70 * aspect
-        let (a, b) = (w / wild, w / beat)
-        let close = 0.56 * a
-        write_word(mut out, 0, half, 0.0, hoozap_moves.mix(close, 0.66, apart), w, a)
-        write_word(mut out, 4, half, 0.0, hoozap_moves.mix(-close, -0.40, apart), w, b)
+        let (a, c) = (w / claws, w / blood)
+        let step = 1.12 * a
+        write_word(mut out, 0, half, 0.0, hoozap_moves.mix(step, 0.66, apart), w, a)
+        write_word(mut out, 4, half, 0.0, 0.0, a * of, a)
+        write_word(mut out, 8, half, 0.0, hoozap_moves.mix(-step, -0.40, apart), w, c)
         return 1
     }
-    // The room beside his head, and one line of the same height.
+    // The room beside his head, and before he comes one line across the picture.
     let head = 0.47
-    let room = aspect - head - 0.09
-    let h = std.f32.min(room / std.f32.max(wild, beat), 0.62)
-    let gap = 0.06 * h
-    let (a, b) = (h * wild, h * beat)
-    let whole = a + b + gap
+    let rest = std.f32.min((aspect - head - 0.09) / std.f32.max(claws, blood), 0.62)
+    let gap = 0.24
+    let long = claws + of + blood + 2.0 * gap
+    let line = std.f32.min((2.0 * aspect - 0.20) / long, rest)
+    let h = hoozap_moves.mix(line, rest, apart)
+    let left = -0.5 * line * long
     // Up over his wings, so that they do not hide it.
     let y = hoozap_moves.mix(0.10, 0.52, apart)
-    write_word(mut out, 0, half, hoozap_moves.mix(-0.5 * whole + 0.5 * a, -head - 0.5 * a, apart), y, a, h)
-    write_word(mut out, 4, half, hoozap_moves.mix(0.5 * whole - 0.5 * b, head + 0.5 * b, apart), y, b, h)
+    write_word(mut out, 0, half, hoozap_moves.mix(left + 0.5 * line * claws, -head - 0.5 * rest * claws, apart), y, h * claws, h)
+    write_word(mut out, 4, half, left + line * (claws + gap + 0.5 * of), 0.10, line * of, line)
+    write_word(mut out, 8, half, hoozap_moves.mix(-left - 0.5 * line * blood, head + 0.5 * rest * blood, apart), y, h * blood, h)
     1
 }
 

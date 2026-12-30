@@ -1,4 +1,4 @@
-# Wildbeat
+# Claws of Blood
 
 A 3D action game in the browser, written in [Blood](https://github.com/anomalyco/blood).
 `DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are

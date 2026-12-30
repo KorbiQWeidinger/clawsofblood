@@ -315,7 +315,7 @@ var Together = (() => {
   const share = async () => {
     const url = Together.invite();
     try {
-      if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ title: 'Wildbeat', url }); note = ''; }
+      if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ title: 'Claws of Blood', url }); note = ''; }
       else { await navigator.clipboard.writeText(url); note = 'Link copied. It works for as long as you play.'; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; note = url; }
     Menu.redraw();
