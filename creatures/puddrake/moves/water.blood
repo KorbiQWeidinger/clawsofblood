@@ -1,0 +1,221 @@
+/// The water outside its body, as GLSL: the ground and the sea that its moves are shown on, and what each attack throws.
+///
+/// All of it is made in the vertex shader from the corner's number and the seconds since the attack began; nothing is kept
+/// between two pictures. Sheets of water are nets of `WIDE` by `LONG` squares that a rule bends, drops are small squares that
+/// face the camera. water.ts says which are drawn when. Places are in metres, seen from below the dragon, which looks along +z.
+namespace puddrake_moves
+
+const HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens; uniform vec3 eye; uniform float clock; uniform vec4 kin[7];
+// What an attack writes, see `Attack.show`, with its places turned into this picture.
+uniform float A[16];
+#define TIME A[1]
+#define WAY vec3(A[2],A[3],A[4])
+#define FAR A[5]
+#define FROM vec3(A[7],A[8],A[9])
+#define LAND A[10]
+#define UNIT (A[11]/.30)
+#define WINDUP A[13]
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[5].xyz+(c.b-w)*kin[6].xyz); }
+// Bright lines between cells that wander, as light draws them under water.
+float net(vec2 p,float t){
+  vec2 i=floor(p), f=p-i; float a=9., b=9.;
+  for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), c=g+.5+.40*sin(t+6.2832*vec2(hash(i+g),hash(i+g+31.)))-f; float d=dot(c,c); if(d<a){ b=a; a=d; } else if(d<b) b=d; }
+  return sqrt(b)-sqrt(a);
+}
+"""
+
+const PLACE_V: str = """
+// A round piece of ground, or of the sea if `wet`, at the height `high`. `at` is where the dragon is and which way the picture is turned.
+uniform float high, wide; uniform int wet; uniform vec4 at;
+out vec3 vW; out vec2 vG; out float vFar;
+const int AROUND=96, RINGS=56;
+vec2 ground(vec2 p){ return at.xy+vec2(-p.x*at.w+p.y*at.z,-p.x*at.z-p.y*at.w); }
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; ivec2 k=ivec2(id%AROUND,id/AROUND)+ivec2(c==1||c==2||c==4?1:0,c==2||c==4||c==5?1:0);
+  float t=float(k.y)/float(RINGS), r=wide*t*(.30+.70*t), a=6.2832*float(k.x%AROUND)/float(AROUND); vec2 p=vec2(sin(a),cos(a))*r; vG=ground(p); vFar=t;
+  float y=wet==1?.050*sin(vG.x*1.3+clock*1.7)+.040*sin(vG.y*1.9-clock*1.4+vG.x*.6):-.10*(1.-smoothstep(.30,.55,vn(vG*.9)))-.035*vn(vG*3.1);
+  vW=vec3(p.x,high+y,p.y); gl_Position=lens*vec4(vW,1.);
+}
+"""
+
+const PLACE_F: str = """
+uniform int wet; uniform float speed, unit, there;
+in vec3 vW; in vec2 vG; in float vFar; out vec4 o;
+void main(){
+  float fade=smoothstep(1.,.45,vFar)*there; vec3 V=normalize(eye-vW);
+  if(wet==0){
+    // Stone that has just been under water, with sand in its hollows.
+    vec3 n=normalize(cross(dFdx(vW),dFdy(vW))); if(n.y<0.) n=-n; float fine=vn(vG*21.)*.6+vn(vG*47.)*.4, low=1.-smoothstep(.30,.55,vn(vG*.9)); n=normalize(n+vec3(vn(vG*13.)-.5,0.,vn(vG*13.+7.)-.5)*.40*(1.-low));
+    float lit=.5+.5*dot(n,normalize(vec3(-.5,.8,.35))), crack=smoothstep(.10,.0,net(vG*.85+.3*vn(vG*2.),1.));
+    vec3 c=mix(vec3(.030,.066,.090),vec3(.190,.290,.330),lit*lit)*(.65+.6*fine)*(1.-.55*crack*(1.-low)); c=mix(c,vec3(.250,.300,.290)*(.70+.45*fine),low*.70);
+    c+=vec3(.16,.34,.38)*pow(sat(dot(n,normalize(V+normalize(vec3(-.5,.8,.35))))),30.)*.8*(1.-low*.6);
+    float s=unit*1.5; c*=1.-.62*exp(-(vW.x*vW.x*1.8+(vW.z+.35*unit)*(vW.z+.35*unit)*.55)/(s*s)); o=vec4(c,1.)*fade; return;
+  }
+  float t=clock, n1=net(vG*1.15,t*.8), n2=net(vG*2.7+9.,t*1.1), line=smoothstep(.16,.0,n1)*.8+smoothstep(.12,.0,n2)*.35, face=abs(V.y);
+  vec3 c=mix(vec3(.010,.085,.140),vec3(.020,.270,.350),smoothstep(.15,.9,vn(vG*.5+t*.1)*.6+face*.5)); c=zap(c)+zap(vec3(.10,.42,.46))*line*(.25+.75*face)*smoothstep(1.2,.3,length(fwidth(vG)));
+  // White water where the body cuts it, and two lines that run away behind.
+  vec2 p=vec2(abs(vW.x),vW.z)/unit; float run=sat(speed/5.), churn=vn(vG*5.-t*.6)*.5+vn(vG*13.+t)*.5, near=length(vec2(p.x,(p.y+.18)*.55)), back=max(0.,.55-p.y);
+  float ring=smoothstep(.13,.0,abs(near-.33-.05*sin(t*3.+vG.x*4.)))*(.35+.45*run), arm=smoothstep(.07+.10*back,.0,abs(p.x-.26-back*.30))*exp(-back*.42)*run*step(p.y,.55), wake=smoothstep(.55,.0,p.x)*exp(-back*.45)*run*smoothstep(-.7,-1.3,p.y)*.75;
+  float foam=smoothstep(.34,.95,max(ring,max(arm,wake))*(.30+1.15*churn))*step(.01,unit); c=mix(c,vec3(.70,.92,.97),foam*.85);
+  float a=mix(.52,.86,1.-face); a=max(a,foam); c+=vec3(.40,.62,.70)*pow(1.-face,4.)*.35; o=vec4(c*a,a)*fade;
+}
+"""
+
+const THROWN_V: str = """
+uniform int what; uniform ivec2 net_;
+out vec3 vW; out vec3 vN; out vec2 vK; out float vA; out float vFoam; flat out float vOwn;
+const float PI=3.14159;
+vec3 UP=vec3(0.,1.,0.);
+vec3 side(){ return normalize(cross(UP,WAY)+vec3(1e-5,0.,0.)); }
+bool finds(int i){ return (int(A[6]+.5)>>i&1)==1; }
+// Mirrored in drop_shot.blood: ball `i`, `t` seconds after it left. One that misses goes past.
+vec3 ballAt(int i,float t){
+  float go=t*27., k=go/max(FAR,.1), s=float(i)-1.; vec3 q=FROM+WAY*go+side()*s*.55*sin(PI*min(k,1.))+UP*.35*sin(PI*min(k,1.))*(1.-abs(s)*.5);
+  return finds(i)?q:q+(side()*(s==0.?1.3:s*1.2)+UP*.5)*k*k;
+}
+float ballLeaves(int i){ return WINDUP+.13*float(i); }
+float ballLands(int i){ return ballLeaves(i)+max(FAR/27.,.12)*(finds(i)?1.:1.6); }
+// Mirrored in ring_wave.blood and tsunami.blood.
+float ringAt(float t){ float u=1.-sat((t-WINDUP)/.55); return 7.*(1.-u*u); }
+float wallAt(float t){ return -4.+17.*max(0.,t-WINDUP); }
+vec2 poly(float v){
+  vec2 q[9]=vec2[9](vec2(-1.1,0.),vec2(-.42,.50),vec2(-.06,.93),vec2(.32,1.02),vec2(.60,.82),vec2(.40,.84),vec2(.20,.62),vec2(.16,.30),vec2(.42,0.));
+  float x=v*8.; int i=min(int(x),7); float t=x-float(i); vec2 b=q[i], c=q[i+1], a=i>0?q[i-1]:2.*b-c, d=i<7?q[i+2]:2.*c-b;
+  return b+.5*t*(c-a+t*(2.*a-5.*b+4.*c-d+t*(3.*(b-c)+d-a)));
+}
+// The sheet `what` at (u, v), both from 0 to 1. `lit` is how much of it is there, `foam` how white it is.
+vec3 sheet(vec2 k,int n,out float lit,out float foam){
+  float t=TIME, u=k.x, v=k.y, a=u*2.*PI; lit=1.; foam=0.;
+  if(what==0){
+    // A ball of water with a tail.
+    float x=t-ballLeaves(n); lit=x>0.&&t<ballLands(n)?1.:0.; vec3 q=ballAt(n,x), w=normalize(ballAt(n,x+.01)-q), s=normalize(cross(UP,w)), h=cross(w,s); float r=.17*sqrt(UNIT)*smoothstep(0.,.05,x), z=cos(v*PI), wob=1.+.10*sin(a*2.+t*31.)*sin(v*PI)+.06*sin(v*9.-t*40.);
+    float back=z<0.?1.+1.9*z*z:1.; foam=smoothstep(-.2,-1.,z)*.8; return q+(s*cos(a)+h*sin(a))*sin(v*PI)*r*wob*(z<0.?1.-.55*z*z:1.)+w*z*r*back;
+  }
+  if(what==1){
+    // The wave that runs out on all sides, curling outward.
+    float x=t-WINDUP, R=ringAt(t), h=(1.05+.35*UNIT)*smoothstep(0.,.16,x)*smoothstep(1.20,.45,x)*(.80+.34*vn(vec2(sin(a),cos(a))*3.+x*2.)); lit=step(0.,x)*smoothstep(1.25,.75,x); vec2 q=poly(v)*h; foam=smoothstep(.30,.46,v)*smoothstep(.72,.55,v)+.35*smoothstep(.92,1.,v);
+    float r=max(.05,R-.62*h+q.x); return vec3(sin(a)*r+FROM.x,LAND-.03+q.y,cos(a)*r+FROM.z);
+  }
+  if(what==2){
+    // The jet: a hard tube that widens and shivers.
+    float x=t-WINDUP, to=min(x*48.,FAR), from=max(0.,(x-.85)*48.); lit=x>0.&&from<to?1.:0.; float s=mix(min(from,to),to,u), th=v*2.*PI; vec3 S=side(), H=cross(WAY,S); float r=sqrt(UNIT)*mix(.055,.21,sat(s/14.))*(1.+.16*sin(s*5.-t*70.+th)+.10*sin(s*11.-t*95.)); r*=1.+.9*smoothstep(FAR-.7,FAR,s);
+    foam=.35+.4*smoothstep(FAR-1.5,FAR,s); return FROM+WAY*s+(S*cos(th)+H*sin(th))*r+(S*sin(s*.9-t*9.)+H*cos(s*.7-t*8.))*.05*sat(s*.4);
+  }
+  if(what==3){
+    // The wave it rides: high in front, with two walls that trail behind.
+    float x=t-WINDUP, on=smoothstep(-.12,.06,x)*smoothstep(.95,.50,x), b=mix(-2.75,2.75,u), s=UNIT*.62, tail=smoothstep(1.2,2.75,abs(b)); vec3 S=side(), W=normalize(vec3(WAY.x,0.,WAY.z)); lit=on;
+    float h=s*1.55*on*(.62+.38*cos(b*.8))*(.82+.36*vn(vec2(b*2.4,t*7.))); vec2 q=poly(v)*h*vec2(.8,1.); vec3 d=W*cos(b)+S*sin(b); foam=smoothstep(.30,.48,v)*smoothstep(.74,.56,v)+tail*.40;
+    return vec3(0.,LAND-.04,0.)+d*(s*1.25+q.x)-W*tail*s*3.2*smoothstep(0.,.35,x)+UP*q.y;
+  }
+  if(what==4){
+    // The pool turns: low in its middle, with a rim that rises.
+    float x=t-WINDUP, on=smoothstep(-.10,.45,x)*smoothstep(2.75,2.25,x), r=v*4.5*(.35+.65*on); vec3 mid=vec3(FROM.x,LAND,FROM.z)+WAY*FAR; lit=smoothstep(0.,.15,on);
+    float y=.06+on*(1.35*pow(v,2.6)*(.85+.25*sin(a*3.-t*7.))-.0*v); foam=smoothstep(.86,1.,v); return mid+vec3(sin(a)*r,y,cos(a)*r);
+  }
+  if(what==5){
+    // And a spout stands over its middle.
+    float x=t-WINDUP, on=smoothstep(.05,.55,x)*smoothstep(2.65,2.2,x), y=v*3.8*on, r=(.20+.85*pow(v,1.7))*(.6+.4*on)*(1.+.16*sin(a*3.+v*9.-t*14.)); vec3 mid=vec3(FROM.x,LAND,FROM.z)+WAY*FAR+vec3(sin(t*3.+v*3.),0.,cos(t*2.6+v*2.7))*.28*v; lit=smoothstep(0.,.2,on);
+    foam=smoothstep(.80,1.,v)*.9; return mid+vec3(sin(a)*r,y,cos(a)*r);
+  }
+  // The wall of water.
+  float D=wallAt(t), x=(u-.5)*15., e=abs(u*2.-1.), on=smoothstep(.20,WINDUP,t)*(1.-smoothstep(FAR-3.,FAR+3.5,D)), H=5.2*on*(1.-.55*e*e*e)*(.90+.20*vn(vec2(x*.5,t*1.3))); vec2 q=poly(v)*H; lit=smoothstep(0.,.12,on);
+  foam=smoothstep(.34,.52,v)*smoothstep(.72,.56,v)+.55*smoothstep(.93,1.,v)+smoothstep(.75,1.,e)*.5; return vec3(FROM.x,LAND-.05,FROM.z)+side()*x+WAY*(D+q.x-e*e*1.2)+UP*q.y;
+}
+// Drop `i`: where it is; how large and how bright.
+vec3 dropAt(int i,out float big,out float lit){
+  float f=float(i), a=hash(vec2(f,1.)), b=hash(vec2(f,2.)), c=hash(vec2(f,3.)), d=hash(vec2(f,4.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5); vec3 S=side(), p=vec3(0.), v=vec3(0.); float born=0., lasts=.5+.5*d; big=.022+.040*c*c; lit=0.;
+  if(t<w&&what==9){
+    // Before an attack water gathers at its mouth, or round it.
+    float own=fract(a+t*2.4), r=(kind==16||kind==19?.55:1.5)*UNIT*(1.-own*own); vec3 mid=kind==16||kind==19?FROM:vec3(0.,LAND+.25,0.); float g=6.2832*b+own*4.; lit=smoothstep(0.,.3,own)*sat(t/w*2.); big*=1.-.5*own;
+    return mid+(S*cos(g)+cross(WAY,S)*sin(g)*(kind==16||kind==19?1.:.25))*r+WAY*(c-.5)*r;
+  }
+  if(what==9) return p;
+  if(kind==16){ int n=i%3; bool trail=i%5<2; if(trail){ float x=a*max(FAR/27.,.12); born=ballLeaves(n)+x; p=ballAt(n,x); v=(vec3(b,c,d)-.5)*1.6; lasts=.35; } else { if(!finds(n)) return p; born=ballLands(n); p=ballAt(n,max(FAR/27.,.12)); v=(vec3(a,c,b)*2.-1.)*4.2-WAY*2.2+UP*2.6; } }
+  else if(kind==17){ born=w+a*.55; float x=t-born; p=vec3(0.,LAND+.25,0.)-WAY*21.*max(0.,min(x,w+.55-born))*.9; v=S*(b<.5?-1.:1.)*(1.+3.*c)*UNIT*.7+UP*(1.5+3.2*d); p+=S*(b<.5?-1.:1.)*.45*UNIT; }
+  else if(kind==18){ born=w+a*.42; float g=6.2832*b, r=ringAt(born); vec3 e=vec3(sin(g),0.,cos(g)); p=vec3(FROM.x,LAND+1.1,FROM.z)+e*r; v=e*(3.+3.*c)+UP*(1.+3.6*d); }
+  else if(kind==19){ if(i%3==0){ born=w+a*.85; p=FROM+WAY*FAR*b; v=WAY*9.+(vec3(c,d,a)-.5)*3.; lasts=.3; } else { born=w+FAR/48.+a*.85; p=FROM+WAY*FAR; v=(vec3(b,c,d)*2.-1.)*5.-WAY*3.5+UP*2.6; lasts=.45+.35*d; } }
+  else if(kind==20){ float on=smoothstep(w,w+.5,t)*smoothstep(w+2.6,w+2.2,t), g=6.2832*a-t*(3.+3.*b), r=4.6*sqrt(b), y=.3+1.7*c*(1.-b)+fract(d+t*.8)*2.4; lit=on*(1.-abs(fract(d+t*.8)*2.-1.)); return vec3(FROM.x,LAND+y,FROM.z)+WAY*FAR+vec3(sin(g),0.,cos(g))*r; }
+  else { born=mix(.45,w+(FAR+4.)/17.,a); float D=wallAt(born); p=vec3(FROM.x,LAND+4.3*smoothstep(.2,w,born),FROM.z)+S*(b-.5)*14.+WAY*(D+2.4*smoothstep(.2,w,born)); v=WAY*(9.*step(w,born)+3.*c)+UP*(1.+3.5*d); big*=1.7; lasts=.6+.6*c; }
+  float x=t-born; if(x<0.||x>lasts) return p; lit=smoothstep(0.,.04,x)*smoothstep(lasts,lasts*.6,x); p+=v*x-UP*4.9*x*x; if(p.y<LAND+.01){ p.y=LAND+.01; lit*=.5; } return p;
+}
+void main(){
+  int c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.); vOwn=0.; gl_Position=vec4(2.,2.,2.,1.); vN=vec3(0.,0.,1.); vFoam=0.;
+  if(what>=8){
+    float big, lit; vec3 p=dropAt(gl_VertexID/6,big,lit), f=normalize(eye-p), r=normalize(cross(UP,f)); vK=q*2.-1.; vA=lit; vOwn=1.; if(lit<=.01) return;
+    big*=sqrt(UNIT); vW=p+(r*vK.x+cross(f,r)*vK.y)*big; gl_Position=lens*vec4(vW,1.); return;
+  }
+  int id=gl_VertexID/6; vec2 k=(vec2(id%net_.x,id/net_.x)+q)/vec2(net_); float lit, foam, x, y; vec3 p=sheet(k,gl_InstanceID,lit,foam); vA=lit; vFoam=foam; vK=k; if(lit<=.01) return;
+  float e=.004; vec3 du=sheet(k+vec2(e,0.),gl_InstanceID,x,y)-sheet(k-vec2(e,0.),gl_InstanceID,x,y), dv=sheet(vec2(k.x,min(1.,k.y+e)),gl_InstanceID,x,y)-sheet(vec2(k.x,max(0.,k.y-e)),gl_InstanceID,x,y); vN=cross(du,dv); vN=dot(vN,vN)>0.?normalize(vN):UP;
+  vW=p; gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const THROWN_F: str = """
+uniform int what; in vec3 vW; in vec3 vN; in vec2 vK; in float vA; in float vFoam; flat in float vOwn; out vec4 o;
+void main(){
+  vec3 V=normalize(eye-vW), cyan=zap(vec3(.10,.74,.92));
+  if(vOwn>.5){ float r=length(vK); if(r>1.) discard; float a=vA*smoothstep(1.,.75,r); vec3 c=mix(zap(vec3(.10,.50,.66)),vec3(.86,.98,1.),smoothstep(.55,.95,r)*.55+smoothstep(.45,.0,length(vK-vec2(-.3,.35)))); o=vec4(c*a,a*.9); return; }
+  vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N; float f=1.-sat(dot(N,V)), t=TIME; vec2 g; float streak=0.;
+  if(what==0) g=vK*vec2(5.,4.); else if(what==1) g=vec2(vK.x*34.,vK.y*3.-t*2.); else if(what==2){ g=vec2(vK.x*FAR*1.6-t*42.,vK.y*3.); streak=.5; } else if(what==3) g=vec2(vK.x*12.,vK.y*3.-t*5.);
+  else if(what==4){ float a=vK.x*6.2832, r=vK.y*4.5; g=vec2(vK.x*14.+r*.9+t*2.2,r*1.1); streak=.5+.5*sin(a*3.+9.*log(max(r,.15))+t*9.); streak=smoothstep(.62,.98,streak+.35*(vn(vec2(a*6.,r*4.-t))-.5)); }
+  else if(what==5){ float a=vK.x*6.2832; g=vec2(vK.x*7.+vK.y*2.+t*2.,vK.y*6.+t*1.5); streak=smoothstep(.60,.97,.5+.5*sin(a*2.-vK.y*11.+t*13.)); }
+  else { g=vec2(vK.x*17.,vK.y*8.+t*2.4); streak=smoothstep(.55,.95,vn(vec2(vK.x*46.,vK.y*3.+t*3.)))*.55; }
+  float line=smoothstep(.16,.0,net(g,t*2.))*.7, churn=vn(g*2.3+t*3.)*.55+vn(g*5.1-t*4.)*.45, fine=vn(vW.xz*7.+vW.y*5.-t*2.)*.5+vn(vW.xy*17.+vW.z*9.+t*3.)*.5, foam=smoothstep(.42,.82,vFoam*.90+(churn-.5)*1.0+(fine-.5)*.5+streak*.40);
+  float lit=.5+.5*dot(N,normalize(vec3(-.45,.75,.4)));
+  vec3 c=mix(zap(vec3(.010,.130,.270)),zap(vec3(.025,.400,.540)),lit*.70+.15*vK.y); c+=zap(vec3(.12,.40,.44))*(line+.4*streak)*(.4+.6*lit)+cyan*f*f*.30; c+=vec3(.7,.9,.95)*pow(sat(dot(N,normalize(V+normalize(vec3(-.45,.75,.4))))),70.)*.6;
+  c=mix(c,mix(zap(vec3(.30,.66,.78)),vec3(.90,.99,1.),smoothstep(.25,.70,fine*.7+churn*.3))*(.58+.46*lit),foam); float a=vA*max(mix(.78,.94,f),foam);
+  // It breaks up along its ends.
+  if(what==6) a*=smoothstep(0.,.05,min(vK.x,1.-vK.x)*(.4+1.2*churn)); if(what==3) a*=smoothstep(0.,.09,min(vK.x,1.-vK.x)*(.4+1.2*churn)); o=vec4(c*a,a);
+}
+"""
+
+/// What is seen below the surface, behind everything: the surface from underneath, light that falls through it, and the dark.
+const DEEP_V: str = """
+uniform mat4 back; out vec3 vRay;
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.; vRay=mat3(back)*vec3(p,1.); gl_Position=vec4(p,1.,1.); }
+"""
+const DEEP_F: str = """
+uniform float high; uniform vec4 at; in vec3 vRay; out vec4 o;
+void main(){
+  vec3 d=normalize(vRay); float t=clock; vec3 c=mix(vec3(.004,.030,.060),vec3(.020,.200,.270),smoothstep(-.7,.6,d.y));
+  if(d.y>.01){ float far=(high-eye.y)/d.y; vec2 p=eye.xz+d.xz*far, g=at.xy+vec2(-p.x*at.w+p.y*at.z,-p.x*at.z-p.y*at.w); float n=smoothstep(.22,.0,net(g*.9,t*1.1))+.5*smoothstep(.16,.0,net(g*2.1+5.,t*1.4)); c=mix(c,vec3(.070,.420,.480)+vec3(.45,.75,.72)*n,exp(-far*.085)*.85); }
+  // Shafts of light, slanted, that wander.
+  float a=atan(d.x,-d.z)*7.+d.y*2.2, s=vn(vec2(a,t*.25))*vn(vec2(a*2.3+4.,t*.35)); c+=vec3(.10,.42,.44)*smoothstep(.22,.62,s)*smoothstep(-.6,.5,d.y)*.55; o=vec4(zap(c),1.);
+}
+"""
+
+/// A crystal of coral to practise on. It flashes when it is hit and is gone when it has broken.
+const GEM_V: str = """
+uniform vec4 gem, state; out vec3 vW; flat out vec3 vN; out float vB;
+void main(){
+  int i=gl_VertexID/3, c=gl_VertexID%3, n=i%6; float s=i<6?1.:-1., a=6.2832*(float(n)+float(c==1))/6., live=state.x>0.?1.:max(0.,1.-state.y*4.), pop=1.+.22*exp(-state.y*7.)*sin(state.y*34.); vec3 P[3]; 
+  for(int k=0;k<3;k++){ float b=6.2832*(float(n)+float(k==1))/6.+clock*.5; P[k]=k==2?vec3(0.,s*(s>0.?1.25:.75),0.):vec3(sin(b)*.62,.12,cos(b)*.62); }
+  vN=normalize(cross(P[1]-P[0],P[2]-P[0]))*s; vW=gem.xyz+P[c]*gem.w*live*pop*smoothstep(0.,.35,state.w)+vec3(.10*sin(state.z*40.)*exp(-state.z*8.),.05*sin(clock*1.6),0.); vB=c==2?1.:0.; gl_Position=lens*vec4(vW,1.);
+}
+"""
+const GEM_F: str = """
+uniform vec4 gem, state; in vec3 vW; flat in vec3 vN; in float vB; out vec4 o;
+void main(){ vec3 V=normalize(eye-vW); float l=.5+.5*dot(vN,normalize(vec3(-.45,.75,.4))), f=1.-abs(dot(vN,V)); vec3 c=mix(vec3(.34,.10,.09),vec3(1.,.56,.36),l*l)+vec3(.9,.45,.30)*f*f*.5+vec3(.25,.10,.05)*vB; o=vec4(c+vec3(.7,.95,1.)*exp(-state.y*9.),1.); }
+"""
+
+/// Half `id` of a program: 0 and 1 draw the ground or the sea, 2 and 3 what attacks throw, 4 and 5 the crystal, 6 and 7 what is seen under water.
+pub fn water_shader(id: u32) -> str {
+    match id {
+        0 => "$HEAD\n$PLACE_V",
+        1 => "$HEAD\n$PLACE_F",
+        2 => "$HEAD\n$THROWN_V",
+        3 => "$HEAD\n$THROWN_F",
+        4 => "$HEAD\n$GEM_V",
+        5 => "$HEAD\n$GEM_F",
+        6 => "$HEAD\n$DEEP_V",
+        7 => "$HEAD\n$DEEP_F",
+        _ => "",
+    }
+}
