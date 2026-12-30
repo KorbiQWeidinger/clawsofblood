@@ -1,0 +1,285 @@
+/// Shadeleon's surface: black scale plates with cracks of violet light between them, spikes, claws,
+/// the big turret eyes and the lids that close over them.
+namespace wilds
+
+/// How far the lids turn about the eye to close, in radians.
+pub const SHADE_LID_UP_TURN: f32 = 1.42
+pub const SHADE_LID_LOW_TURN: f32 = 0.86
+/// Where the two lids meet, as an angle below the middle of the eye.
+priv const SHADE_LID_SPLIT: f32 = -0.30
+/// Skin points to the square metre.
+priv const SHADE_DENSITY: f32 = 132000.0
+
+/// The nearest scale to a point: how far to its middle and to the next one, where its middle is, and a number of its own.
+@derive(Copy)
+pub struct ShadeCell {
+    pub f1: f32
+    pub f2: f32
+    pub near: math.Vec3
+    pub id: f32
+}
+
+@overflow(wrap)
+priv fn shade_hash(ix: i32, iy: i32, iz: i32, salt: u32) -> u32 {
+    let x = (ix.to_i64() & 0xffffffff).to_u32()
+    let y = (iy.to_i64() & 0xffffffff).to_u32()
+    let z = (iz.to_i64() & 0xffffffff).to_u32()
+    let h = x * 374761393 + y * 668265263 + z * 2147483647 + salt * 974711
+    let h = (h ^ (h >> 13)) * 1274126177
+    h ^ (h >> 16)
+}
+
+priv fn shade_frac(h: u32) -> f32 { (h >> 8).to_f32() / 16777216.0 }
+
+/// Finds the scale that `p` lies on, for scales about `size` metres across.
+pub fn shade_cells(p: math.Vec3, size: f32, salt: u32) -> ShadeCell {
+    let q = p.scale(1.0 / size)
+    let bx = std.f32.floor(q.x).to_i32()
+    let by = std.f32.floor(q.y).to_i32()
+    let bz = std.f32.floor(q.z).to_i32()
+    let out = ShadeCell { f1: 9.0, f2: 9.0, near: p, id: 0.0 }
+    for dx in 0..3 {
+        for dy in 0..3 {
+            for dz in 0..3 {
+                let ix = bx + dx.to_i32() - 1
+                let iy = by + dy.to_i32() - 1
+                let iz = bz + dz.to_i32() - 1
+                let h = shade_hash(ix, iy, iz, salt)
+                let f = v3(ix.to_f32() + shade_frac(h), iy.to_f32() + shade_frac(shade_hash(ix, iy, iz, salt + 1)), iz.to_f32() + shade_frac(shade_hash(ix, iy, iz, salt + 2)))
+                let d = std.f32.sqrt(q.sub(f).length_sq())
+                if d < out.f1 {
+                    out.f2 = out.f1
+                    out.f1 = d
+                    out.near = f.scale(size)
+                    out.id = shade_frac(shade_hash(ix, iy, iz, salt + 3))
+                } else if d < out.f2 {
+                    out.f2 = d
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn shade_flip(p: math.Vec3, s: f32) -> math.Vec3 { v3(p.x * s, p.y, p.z) }
+
+/// The angle between the nearer eye's gaze and the line from that eye to `p`, and how far `p` is from the eye.
+priv fn shade_eye_angle(p: math.Vec3) -> (f32, f32) {
+    let v = v3(p.x.abs(), p.y, p.z).sub(SHADE_EYE)
+    let far = std.f32.sqrt(v.length_sq() + 1.0e-9)
+    (std.f32.acos(std.f32.clamp(v.dot(shade_gaze()) / far, -1.0, 1.0)), far)
+}
+
+/// The top of the body above `(0, z)`, or its underside when `under`.
+priv fn shade_edge(parts: Vec<ShadePart>, z: f32, under: bool) -> f32 {
+    let y: f32 = if under { 0.12 } else { 0.95 }
+    let step: f32 = if under { 0.003 } else { -0.003 }
+    for _ in 0..300 {
+        if shade_body(parts, v3(0.0, y, z)) < 0.0 { break }
+        y += step
+    }
+    y
+}
+
+/// A cone of horn: `n` discs from a dark root at `base` to a bright tip `high` metres along `dir`.
+priv fn shade_spike(mut c: Cloud, parts: Vec<ShadePart>, base: math.Vec3, dir: math.Vec3, high: f32, wide: f32, n: u64, root: math.Vec3, tip: math.Vec3) {
+    let (bone, blend) = shade_bind(parts, base)
+    let side = side_of(dir)
+    let other = dir.cross(side)
+    let lit = shade_sunlit(parts, base.add(dir.scale(high * 0.6)), dir)
+    for _ in 0..n {
+        let t = 1.0 - std.f32.sqrt(c.unit())
+        let a = c.range(0.0, std.f32.TAU)
+        let (sa, ca) = std.f32.sin_cos(a)
+        let out = side.scale(ca).add(other.scale(sa))
+        let hook = dir.scale(t * high).add(out.scale(wide * (1.0 - t)))
+        let nrm = unit3(out.add(dir.scale(wide / high)))
+        let col = root.lerp(tip, step01(0.05, 0.85, t)).scale(c.range(0.85, 1.15))
+        c.disc(Particle { pos: base.add(hook), width: mix(0.0052, 0.0034, t), color: col, normal: nrm, kind: ROCK, bone, sun: lit * step01(-0.4, 0.4, nrm.dot(sun())), sky: mix(0.6, 1.0, t), glow: 0.10 * t * t, blend })
+    }
+}
+
+/// Lays the scales: every point of the surface becomes a disc of plate, groove or glowing crack.
+priv fn shade_scales(mut c: Cloud, parts: Vec<ShadePart>, spots: Vec<ShadeSpot>) {
+    let coal = paint(0.10, 0.09, 0.125)
+    let plate = paint(0.30, 0.28, 0.37)
+    let belly = paint(0.36, 0.32, 0.44)
+    let halo = paint(0.34, 0.13, 0.56)
+    let violet = paint(0.72, 0.30, 1.0)
+    for s in spots {
+        let q = parts[s.part]
+        let p = s.pos
+        let (gap, far) = shade_eye_angle(p)
+        let socket = far < 0.125
+        if socket && gap < SHADE_EYE_OPEN { continue }
+        let size: f32 = if q.on == SHADE_ON_TRUNK { 0.030 } else if q.on == SHADE_ON_HEAD { 0.017 } else { 0.022 }
+        let wide: f32 = if q.on == SHADE_ON_TRUNK { 0.15 } else if q.on == SHADE_ON_HEAD { 0.12 } else if q.on == SHADE_ON_TAIL { 0.075 } else { 0.095 }
+        let cell = shade_cells(p, size, 11)
+        let edge = (cell.f2 - cell.f1) * 0.5 * size
+        let dome = step01(0.0005, 0.0065, edge)
+        // The cracks follow a larger, wandering net.
+        let warp = v3(std.f32.sin(p.y * 37.0 + p.z * 19.0), std.f32.sin(p.z * 41.0 + p.x * 23.0), std.f32.sin(p.x * 43.0 + p.y * 29.0)).scale(0.012)
+        let net = shade_cells(p.add(warp), wide, 57)
+        // The net is broken: whole stretches of it stay dark.
+        let dark = std.f32.sin(p.x * 17.0 + p.y * 13.0) * std.f32.sin(p.y * 19.0 + p.z * 11.0 + 1.3)
+        let rift = (net.f2 - net.f1) * 0.5 * wide + 0.02 * step01(-0.15, 0.35, dark) * (if q.on == SHADE_ON_TAIL { 0.3 } else { 1.0 })
+        let along = if q.on == SHADE_ON_TAIL { shade_tail_along(p) } else { 0.0 }
+        if q.on == SHADE_ON_TURRET { rift = 1.0 }
+        if socket {
+            // Rings of fine scale round the eye, and a bright rim where the lids come out.
+            let ring = std.f32.fract(gap * 7.5)
+            dome = step01(0.0, 0.22, ring) * step01(1.0, 0.86, ring)
+            rift = std.f32.min(rift, (gap - SHADE_EYE_OPEN - 0.03).abs() * 0.12)
+        }
+        if q.on == SHADE_ON_HEAD {
+            // The line of the mouth, and the ridge up the back of the casque.
+            rift += 0.006 * step01(0.30, 0.42, p.z)
+            if p.z > 0.335 { rift = std.f32.min(rift, (p.y - shade_lip(p.z)).abs() * 0.75) }
+            if p.y > 0.52 && p.z < 0.30 { rift = std.f32.min(rift, p.x.abs() * 0.9 + 0.001) }
+        }
+        let under = step01(-0.2, -0.8, s.normal.y) * step01(0.40, 0.30, p.y) * (if q.on == SHADE_ON_LEG { 0.4 } else { 1.0 })
+        let lean = p.sub(cell.near)
+        let tilt = lean.sub(s.normal.scale(lean.dot(s.normal))).scale(0.9 / size)
+        let nrm = unit3(s.normal.add(tilt))
+        let glare = 1.0 - step01(0.002, 0.009, rift)
+        let col = coal.lerp(plate, dome * (0.45 + 0.55 * cell.id)).lerp(belly, under * 0.7 * dome)
+        // The spiral end of the tail is steeped in the light it carries.
+        let steep = step01(0.25, 0.95, along)
+        col = col.lerp(halo, std.f32.max(glare * 0.6, steep * 0.35 * dome))
+        c.disc(Particle {
+            pos: p.add(s.normal.scale(0.0022 * dome - 0.0012)), width: 0.0047, color: col.scale(c.range(0.9, 1.1)), normal: nrm, kind: SKIN,
+            bone: s.bone, sun: s.sun, sky: s.sky * mix(0.45, 1.0, dome), glow: 0.03 * glare + 0.015 * steep * dome, blend: s.blend,
+        })
+        let width = 0.0026 + 0.0012 * steep
+        if rift < width {
+            c.disc(Particle {
+                pos: p.add(s.normal.scale(0.0018)), width: 0.0056, color: violet.scale(c.range(0.8, 1.2)), normal: s.normal, kind: LAMP,
+                bone: s.bone, sun: s.sun, sky: s.sky, glow: 0.42 + 0.25 * steep, blend: s.blend, fx: 1,
+            })
+        }
+    }
+}
+
+/// One eye: a glossy ball with a dark pupil in a burning iris, and the two lids folded away above and below it.
+priv fn shade_eyeball(mut c: Cloud, s: f32) {
+    let e = shade_flip(SHADE_EYE, s)
+    let g = shade_flip(shade_gaze(), s)
+    let u = shade_flip(shade_eye_up(), s)
+    let axis = g.cross(u)
+    let eye = if s > 0.0 { SHADE_EYE_L } else { SHADE_EYE_R }
+    let up = if s > 0.0 { SHADE_LID_UP_L } else { SHADE_LID_UP_R }
+    let low = if s > 0.0 { SHADE_LID_LOW_L } else { SHADE_LID_LOW_R }
+    let night = v3(0.004, 0.003, 0.008)
+    let hot = paint(1.0, 0.62, 1.0)
+    let iris = paint(0.78, 0.22, 1.0)
+    let deep = paint(0.25, 0.07, 0.45)
+    let white = paint(0.13, 0.08, 0.20)
+    for _ in 0..9500 {
+        let d = c.dir()
+        let a = std.f32.acos(std.f32.clamp(d.dot(g), -1.0, 1.0))
+        if a > 1.75 { continue }
+        let spin = std.f32.atan2(d.dot(u), d.dot(axis))
+        let streak = 0.75 + 0.25 * std.f32.sin(spin * 23.0 + 3.0 * std.f32.sin(spin * 7.0))
+        let col = night
+        let glow: f32 = 0.0
+        if a > 0.33 {
+            let t = step01(0.36, 0.80, a)
+            col = hot.lerp(iris, step01(0.33, 0.50, a)).lerp(deep, t).scale(mix(1.0, streak, step01(0.36, 0.5, a)))
+            glow = mix(0.38, 0.06, t)
+        }
+        if a > 0.80 {
+            let t = step01(0.80, 0.90, a)
+            col = col.lerp(white, t)
+            glow = glow * (1.0 - t)
+        }
+        c.disc(Particle { pos: e.add(d.scale(SHADE_EYE_RADIUS)), width: 0.0042, color: col, normal: d, kind: EYE, bone: eye, sun: 0.9, sky: 0.9, glow })
+    }
+    // Two glints that stay put while the eye turns beneath them.
+    for k in 0..2 {
+        let at: math.Vec3 = if k == 0 { unit3(g.add(u.scale(0.34)).add(v3(0.0, 0.0, 0.26))) } else { unit3(g.sub(u.scale(0.27)).sub(v3(0.0, 0.0, 0.22))) }
+        let size: f32 = if k == 0 { 0.0085 } else { 0.004 }
+        let many: u64 = if k == 0 { 60 } else { 24 }
+        for _ in 0..many {
+            let off = c.dir().scale(size * std.f32.sqrt(c.unit()))
+            let d = unit3(at.scale(SHADE_EYE_RADIUS).add(off))
+            c.disc(Particle { pos: e.add(d.scale(SHADE_EYE_RADIUS + 0.0012)), width: 0.0028, color: v3(1.0, 0.95, 1.0), normal: d, kind: LAMP, bone: SHADE_HEAD, glow: 0.3 })
+        }
+    }
+    // Lids: grown where they rest when the eye is open, tucked under the rim of the turret.
+    let coal = paint(0.10, 0.09, 0.125)
+    let plate = paint(0.19, 0.17, 0.23)
+    let rim = paint(0.40, 0.16, 0.62)
+    for _ in 0..12000 {
+        let d = c.dir()
+        let a = std.f32.acos(std.f32.clamp(d.dot(g), -1.0, 1.0))
+        if a > SHADE_EYE_OPEN + 0.07 { continue }
+        let el = std.f32.atan2(d.dot(u), d.dot(g))
+        let upper = el > SHADE_LID_SPLIT
+        let turn: f32 = if upper { SHADE_LID_UP_TURN } else { -SHADE_LID_LOW_TURN }
+        let r = math.Mat3.from_axis_angle(axis, turn).mul_vec3(d)
+        let seam = (el - SHADE_LID_SPLIT).abs()
+        let ring = std.f32.fract(seam * 9.0)
+        let dome = step01(0.0, 0.25, ring)
+        let edge = 1.0 - step01(0.015, 0.05, seam)
+        let col = coal.lerp(plate, dome).lerp(rim, edge)
+        c.disc(Particle { pos: e.add(r.scale(SHADE_LID_RADIUS)), width: 0.0044, color: col, normal: r, kind: SKIN, bone: if upper { up } else { low }, sun: 0.8, sky: mix(0.6, 0.95, dome), glow: 0.06 * edge })
+    }
+}
+
+/// Grows Shadeleon in its rest pose: standing square, mouth shut, tongue out at full stretch (the pose reels it in).
+pub fn shadeleon_grow() -> Cloud {
+    let c = Cloud.new(1404)
+    let parts = shade_parts()
+    let spots = shade_scatter(mut c, parts, SHADE_DENSITY)
+    shade_scales(mut c, parts, spots)
+    shade_eyeball(mut c, 1.0)
+    shade_eyeball(mut c, -1.0)
+    let dusk = paint(0.16, 0.10, 0.24)
+    let lilac = paint(0.80, 0.42, 1.0)
+    // A row of thorns down the back, tallest over the shoulders, and a few on the root of the tail.
+    for k in 0..12 {
+        let t = k.to_f32() / 11.0
+        let z = mix(0.165, -0.275, t)
+        let high = mix(0.10, 0.04, t) * (if k % 2 == 0 { 1.0 } else { 0.78 })
+        let base = v3(0.0, shade_edge(parts, z, false) - 0.008, z)
+        shade_spike(mut c, parts, base, unit3(v3(0.0, 1.0, -0.42)), high, high * 0.34, (high * 14000.0).to_u64(), dusk, lilac)
+    }
+    for k in 0..4 {
+        let u = 0.035 + 0.05 * k.to_f32()
+        let p = shade_tail_at(u)
+        let d = unit3(shade_tail_at(u + 0.01).sub(p))
+        let up = unit3(v3(0.0, -d.z, d.y))
+        let high = 0.032 - 0.005 * k.to_f32()
+        shade_spike(mut c, parts, p.add(up.scale(shade_tail_girth(u) - 0.008)), unit3(up.add(d.scale(0.4))), high, high * 0.36, 420, dusk, lilac)
+    }
+    // Small bright thorns under the chin.
+    for k in 0..9 {
+        let z = 0.365 + 0.022 * k.to_f32()
+        let high = 0.030 - 0.012 * ((k.to_f32() - 3.0) / 6.0).abs()
+        let base = v3(0.0, shade_edge(parts, z, true) + 0.006, z)
+        shade_spike(mut c, parts, base, unit3(v3(0.0, -1.0, 0.12)), high, high * 0.36, 330, paint(0.35, 0.14, 0.55), lilac)
+    }
+    // Claws.
+    for s in [1.0f32, -1.0] {
+        for hind in [false, true] {
+            for k in 0..3 {
+                let (a, b) = shade_toe(s, k, hind)
+                let dir = unit3(b.sub(a).add(v3(0.0, -0.022, 0.0)))
+                shade_spike(mut c, parts, b.add(v3(0.0, 0.002, 0.004)), dir, 0.040, 0.0125, 380, paint(0.10, 0.07, 0.15), paint(0.62, 0.42, 0.80))
+            }
+        }
+    }
+    // The inside of the mouth: a roof that stays with the head and a floor that drops with the jaw.
+    for _ in 0..9000 {
+        let z = c.range(0.35, 0.68)
+        let p = v3(c.range(-0.11, 0.11), shade_lip(z), z)
+        if shade_body(parts, p) > -0.010 { continue }
+        let col = paint(0.36, 0.10, 0.50).scale(c.range(0.6, 1.0) * step01(0.33, 0.50, z))
+        let w = step01(SHADE_JAW_HINGE.z - 0.035, SHADE_JAW_HINGE.z + 0.05, z)
+        c.disc(Particle { pos: p, width: 0.006, color: col, normal: math.Vec3.NEG_Y, kind: SKIN, bone: SHADE_HEAD, sun: 0.0, sky: 0.5, glow: 0.05 })
+        c.disc(Particle { pos: p, width: 0.006, color: col, normal: math.Vec3.Y, kind: SKIN, bone: SHADE_HEAD, sun: 0.0, sky: 0.5, glow: 0.05, blend: w })
+    }
+    shade_tongue(mut c)
+    shade_smoke(mut c)
+    c
+}

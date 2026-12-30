@@ -1,0 +1,95 @@
+/// What comes and goes on Shadeleon: the smoke that rises off its casque and back, and the tongue it shoots.
+///
+/// Smoke is grown in two interleaved sets, on effect channels 2 and 3. The pose swells one as the other
+/// thins, so the smoke seems to roll upward, and lets both die away between breaths.
+namespace wilds
+
+/// How far the tongue reaches at full stretch, in metres.
+pub const SHADE_TONGUE_REACH: f32 = 1.0
+/// How tall the plume over the casque stands, in metres.
+pub const SHADE_PLUME_HEIGHT: f32 = 0.52
+
+/// The tongue at full stretch: a thin cord from the mouth with a sticky club on the end.
+pub fn shade_tongue(mut c: Cloud) {
+    let cord = paint(0.62, 0.22, 0.85)
+    let club = paint(0.90, 0.45, 1.0)
+    for _ in 0..1700 {
+        let t = c.unit()
+        let d = c.dir()
+        let out = unit3(v3(d.x, d.y, 0.0))
+        let pos = SHADE_MOUTH.add(v3(0.0, 0.0, t * SHADE_TONGUE_REACH)).add(out.scale(0.011))
+        c.disc(Particle { pos, width: 0.0075, color: cord.scale(c.range(0.8, 1.1)), normal: out, kind: SKIN, bone: SHADE_TONGUE, sun: 0.8, sky: 0.9, glow: 0.14 })
+    }
+    for _ in 0..1300 {
+        let d = c.dir()
+        let pos = SHADE_MOUTH.add(v3(0.0, 0.0, SHADE_TONGUE_REACH)).add(d.mul(v3(0.036, 0.028, 0.05)))
+        c.disc(Particle { pos, width: 0.006, color: club.scale(c.range(0.8, 1.1)), normal: unit3(d.div(v3(0.036, 0.028, 0.05))), kind: SKIN, bone: SHADE_TONGUE, sun: 0.8, sky: 0.9, glow: 0.22 })
+    }
+}
+
+/// The middle of the plume at height `h` (0 at the tip of the casque, 1 at the top): it leans back and winds.
+priv fn shade_plume_at(h: f32) -> math.Vec3 {
+    let root = SHADE_CASQUE_TIP.sub(v3(0.0, 0.05, -0.015))
+    root.add(v3(0.05 * std.f32.sin(6.5 * h + 0.5) * std.f32.sqrt(h), SHADE_PLUME_HEIGHT * h + 0.05, -0.20 * h - 0.05 * std.f32.sin(4.2 * h)))
+}
+
+/// One mote of smoke at `pos`: a tiny soot disc that turns to the viewer. Motes are small and far apart,
+/// so the sky shows between them and the smoke reads as thin.
+priv fn shade_mote(mut c: Cloud, pos: math.Vec3, out: math.Vec3, size: f32, warm: f32, bone: u8, blend: f32, fx: u8) {
+    let soot = paint(0.10, 0.09, 0.135)
+    let ash = paint(0.30, 0.26, 0.40)
+    let ember = paint(0.45, 0.17, 0.70)
+    let lit = sat(0.5 + 0.5 * out.dot(sun()))
+    let col = soot.lerp(ash, lit * c.range(0.2, 1.0)).lerp(ember, warm * 0.6)
+    c.disc(Particle { pos, width: size * c.range(0.6, 1.5), color: col, normal: out, kind: LEAF, bone, sun: lit, sky: 0.9, glow: 0.05 * warm, blend, fx })
+}
+
+/// All the smoke: tendrils winding up off the casque, licks of violet flame at their foot, and streamers off the back.
+pub fn shade_smoke(mut c: Cloud) {
+    let flame = paint(0.66, 0.26, 1.0)
+    // The plume: six tendrils that wind round one another as they rise, spreading and thinning.
+    for j in 0..6 {
+        let turn = j.to_f32() * 1.047 + c.range(-0.3, 0.3)
+        let wind: f32 = if j % 2 == 0 { 8.0 } else { -6.0 }
+        let reach = c.range(0.72, 1.0)
+        for _ in 0..4200 {
+            let h = std.f32.pow(c.unit(), 0.75) * reach
+            let ang = turn + wind * h + 0.8 * std.f32.sin(h * 13.0 + turn)
+            let wide = 0.010 + 0.115 * std.f32.pow(h, 0.85)
+            let mid = shade_plume_at(h).add(v3(std.f32.cos(ang) * wide, 0.02 * std.f32.sin(ang * 1.7), std.f32.sin(ang) * wide))
+            // Most motes keep to their tendril; the rest drift off it as haze.
+            let loose: f32 = if c.unit() < 0.3 { 2.6 } else { 1.0 }
+            let lump = (0.020 + 0.075 * h) * (0.6 + 0.4 * std.f32.sin(17.0 * h + turn * 3.0)) * (1.0 - 0.5 * step01(0.75, 1.0, h / reach)) * loose
+            let d = c.dir()
+            let r = c.unit()
+            let band = std.f32.floor(h * 7.0 + j.to_f32() * 0.5).to_u64()
+            shade_mote(mut c, mid.add(d.scale(lump * r)), d, mix(0.0034, 0.0056, h) / loose, 1.0 - step01(0.0, 0.3, h), SHADE_PLUME, h, 2 + (band % 2).to_u8())
+        }
+    }
+    // Flame licking up from the casque into the foot of the plume.
+    for _ in 0..700 {
+        let h = c.unit() * c.unit() * 0.3
+        let ring = c.dir().mul(v3(0.03, 0.0, 0.03)).scale(1.0 - h * 1.6)
+        let pos = shade_plume_at(h).add(ring).sub(v3(0.0, 0.045, 0.0))
+        let up = unit3(v3(c.range(-0.3, 0.3), 1.0, c.range(-0.5, 0.1)))
+        c.strand(Particle { pos, width: 0.007, tip: up.scale(c.range(0.03, 0.09)), color: flame.scale(c.range(0.6, 1.1)), normal: unit3(ring.add(v3(0.0, 0.3, 0.0))), kind: CRYSTAL, bone: SHADE_PLUME, glow: 0.3, blend: h, fx: 2 + (c.bits() & 1).to_u8() })
+    }
+    // Streamers off the back: each rises from the spine and trails toward the tail.
+    for k in 0..10 {
+        let z = mix(0.13, -0.26, k.to_f32() / 9.0)
+        let root = v3(c.range(-0.04, 0.04), 0.52, z)
+        let long = c.range(0.30, 0.55)
+        let lift = c.range(0.10, 0.26)
+        let sway = c.range(0.0, std.f32.TAU)
+        let lean = step01(-0.12, 0.10, z)
+        for _ in 0..1300 {
+            let t = std.f32.pow(c.unit(), 0.8)
+            let mid = root.add(v3(0.06 * std.f32.sin(sway + 5.0 * t) * t, lift * std.f32.sqrt(t) + 0.035 * std.f32.sin(sway * 2.0 + 8.0 * t) * t, -long * t))
+            let loose: f32 = if c.unit() < 0.3 { 2.4 } else { 1.0 }
+            let lump = (0.014 + 0.055 * t) * (0.6 + 0.4 * std.f32.sin(15.0 * t + sway)) * (1.0 - 0.5 * step01(0.75, 1.0, t)) * loose
+            let d = c.dir()
+            let band = std.f32.floor(t * 4.0).to_u64() + k
+            shade_mote(mut c, mid.add(d.scale(lump * c.unit())), d, mix(0.003, 0.0045, t) / loose, 1.0 - step01(0.0, 0.25, t), SHADE_PELVIS, lean * (1.0 - step01(0.0, 0.5, t)), 2 + (band % 2).to_u8())
+        }
+    }
+}

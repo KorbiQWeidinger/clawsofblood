@@ -1,0 +1,390 @@
+/// Shadeleon, the shadow chameleon: a slow-stalking lizard of cracked black scale that breathes dark
+/// smoke, with turret eyes that look about on their own and a tail wound into a spiral.
+///
+/// Its body is one smooth surface, the blend of a few dozen rounded cones, so the neck, legs and tail
+/// grow out of the trunk without a seam. This file holds the anatomy; the scales, eyes and spikes are in
+/// `creature_shadeleon_skin.blood`, the smoke and tongue in `creature_shadeleon_smoke.blood` and the
+/// movement in `creature_shadeleon_pose.blood`.
+namespace wilds
+
+/// Joints. Trunk and head lean into each other along the chain; a leg is four in a row
+/// (where it meets the trunk, upper, lower, foot); the tail is three.
+pub const SHADE_PELVIS: u8 = 0
+pub const SHADE_CHEST: u8 = 1
+pub const SHADE_HEAD: u8 = 2
+pub const SHADE_JAW: u8 = 3
+pub const SHADE_EYE_L: u8 = 4
+pub const SHADE_EYE_R: u8 = 5
+pub const SHADE_LID_UP_L: u8 = 6
+pub const SHADE_LID_UP_R: u8 = 7
+pub const SHADE_LID_LOW_L: u8 = 8
+pub const SHADE_LID_LOW_R: u8 = 9
+pub const SHADE_TONGUE: u8 = 10
+pub const SHADE_PLUME: u8 = 11
+pub const SHADE_PLUME_TOP: u8 = 12
+pub const SHADE_FORE_L: u8 = 13
+pub const SHADE_FORE_R: u8 = 17
+pub const SHADE_HIND_L: u8 = 21
+pub const SHADE_HIND_R: u8 = 25
+pub const SHADE_TAIL_ROOT: u8 = 29
+pub const SHADE_TAIL: u8 = 30
+pub const SHADE_TAIL_CURL: u8 = 31
+pub const SHADE_JOINTS: u64 = 32
+
+/// Which scale pattern a part wears.
+pub const SHADE_ON_TRUNK: u8 = 0
+pub const SHADE_ON_LEG: u8 = 1
+pub const SHADE_ON_HEAD: u8 = 2
+pub const SHADE_ON_TAIL: u8 = 3
+pub const SHADE_ON_TURRET: u8 = 4
+
+/// Rest-pose landmarks the skin and the pose both need. Left is `+x`; mirror `x` for the right.
+pub const SHADE_SHOULDER: math.Vec3 = math.Vec3 { x: 0.105, y: 0.33, z: 0.15 }
+pub const SHADE_ELBOW: math.Vec3 = math.Vec3 { x: 0.185, y: 0.20, z: 0.06 }
+pub const SHADE_WRIST: math.Vec3 = math.Vec3 { x: 0.185, y: 0.075, z: 0.175 }
+pub const SHADE_FORE_PAD: math.Vec3 = math.Vec3 { x: 0.185, y: 0.0, z: 0.20 }
+pub const SHADE_HIP: math.Vec3 = math.Vec3 { x: 0.105, y: 0.33, z: -0.20 }
+pub const SHADE_KNEE: math.Vec3 = math.Vec3 { x: 0.195, y: 0.21, z: -0.10 }
+pub const SHADE_ANKLE: math.Vec3 = math.Vec3 { x: 0.195, y: 0.08, z: -0.215 }
+pub const SHADE_HIND_PAD: math.Vec3 = math.Vec3 { x: 0.195, y: 0.0, z: -0.185 }
+pub const SHADE_SPINE: math.Vec3 = math.Vec3 { x: 0.0, y: 0.40, z: -0.03 }
+pub const SHADE_NECK: math.Vec3 = math.Vec3 { x: 0.0, y: 0.39, z: 0.24 }
+pub const SHADE_SKULL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.405, z: 0.40 }
+pub const SHADE_CASQUE_TIP: math.Vec3 = math.Vec3 { x: 0.0, y: 0.80, z: 0.19 }
+pub const SHADE_JAW_HINGE: math.Vec3 = math.Vec3 { x: 0.0, y: 0.385, z: 0.33 }
+pub const SHADE_MOUTH: math.Vec3 = math.Vec3 { x: 0.0, y: 0.362, z: 0.50 }
+pub const SHADE_EYE: math.Vec3 = math.Vec3 { x: 0.112, y: 0.44, z: 0.435 }
+pub const SHADE_EYE_RADIUS: f32 = 0.072
+pub const SHADE_LID_RADIUS: f32 = 0.0755
+/// Half the angle of the opening in the turret that the eye shows through, in radians.
+pub const SHADE_EYE_OPEN: f32 = 0.96
+pub const SHADE_TAIL_BASE: math.Vec3 = math.Vec3 { x: 0.0, y: 0.40, z: -0.30 }
+pub const SHADE_COIL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.39, z: -0.76 }
+pub const SHADE_COIL_RADIUS: f32 = 0.165
+/// How much of the tail's length is the run from the body to the spiral.
+pub const SHADE_TAIL_RUN: f32 = 0.26
+priv const SHADE_TAIL_PARTS: u64 = 30
+
+/// One rounded cone of the body: a ball of radius `ra` at `a` swept to a ball of radius `rb` at `b`.
+@derive(Copy)
+pub struct ShadePart {
+    pub a: math.Vec3
+    pub b: math.Vec3
+    pub ra: f32
+    pub rb: f32
+    pub bone: u8
+    /// How softly it melts into its neighbours, in metres.
+    pub melt: f32 = 0.035
+    pub on: u8 = 0
+}
+
+/// A point on the body's surface.
+@derive(Copy)
+pub struct ShadeSpot {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    /// Index of the part it belongs to.
+    pub part: u64
+    pub bone: u8
+    pub blend: f32
+    pub sun: f32
+    pub sky: f32
+}
+
+/// The way the left eye looks at rest: out to the side and a little forward.
+pub fn shade_gaze() -> math.Vec3 { unit3(v3(0.86, 0.06, 0.50)) }
+
+/// "Up" across the left eye, at right angles to its gaze.
+pub fn shade_eye_up() -> math.Vec3 {
+    let g = shade_gaze()
+    unit3(math.Vec3.Y.sub(g.scale(g.y)))
+}
+
+/// The line the left eye's lids turn about. Turning by a positive angle lifts.
+pub fn shade_eye_axis() -> math.Vec3 { shade_gaze().cross(shade_eye_up()) }
+
+/// The middle line of the tail at `u` (0 at the body, 1 at the tip of the spiral).
+pub fn shade_tail_at(u: f32) -> math.Vec3 {
+    let entry = SHADE_COIL.add(v3(0.0, -SHADE_COIL_RADIUS, 0.0))
+    if u < SHADE_TAIL_RUN {
+        let t = u / SHADE_TAIL_RUN
+        let bend = v3(0.0, 0.235, -0.56)
+        let a = SHADE_TAIL_BASE.lerp(bend, t)
+        let b = bend.lerp(entry, t)
+        return a.lerp(b, t)
+    }
+    let s = (u - SHADE_TAIL_RUN) / (1.0 - SHADE_TAIL_RUN)
+    // From the bottom of the spiral: back, up, forward over the top and down inside.
+    let ang = -0.25 * std.f32.TAU - s * 1.9 * std.f32.TAU
+    let r = mix(SHADE_COIL_RADIUS, 0.022, s)
+    SHADE_COIL.add(v3(0.0, std.f32.sin(ang) * r, std.f32.cos(ang) * r))
+}
+
+/// How thick the tail is at `u`: its radius in metres.
+pub fn shade_tail_girth(u: f32) -> f32 {
+    if u < SHADE_TAIL_RUN { return mix(0.088, 0.047, step01(0.0, 1.0, u / SHADE_TAIL_RUN)) }
+    mix(0.047, 0.012, (u - SHADE_TAIL_RUN) / (1.0 - SHADE_TAIL_RUN))
+}
+
+/// How far along the tail the point `p` is, 0 to 1.
+pub fn shade_tail_along(p: math.Vec3) -> f32 {
+    let best: f32 = 9.0
+    let at: f32 = 0.0
+    let n = SHADE_TAIL_PARTS * 3
+    for i in 0..=n {
+        let u = i.to_f32() / n.to_f32()
+        let d = p.sub(shade_tail_at(u)).length_sq()
+        if d < best {
+            best = d
+            at = u
+        }
+    }
+    at
+}
+
+/// Where toe `k` (0 to 2) of a foot starts and ends.
+pub fn shade_toe(s: f32, k: u64, hind: bool) -> (math.Vec3, math.Vec3) {
+    let fan = k.to_f32() - 1.0
+    let x = (if hind { SHADE_HIND_PAD.x } else { SHADE_FORE_PAD.x }) * s
+    let z: f32 = if hind { SHADE_HIND_PAD.z + 0.045 } else { SHADE_FORE_PAD.z + 0.035 }
+    let reach = 0.062 - 0.012 * fan.abs()
+    (v3(x + fan * 0.026, 0.026, z), v3(x + fan * 0.052, 0.020, z + reach))
+}
+
+priv fn shade_leg(mut out: Vec<ShadePart>, s: f32) {
+    let m = v3(s, 1.0, 1.0)
+    let fore = if s > 0.0 { SHADE_FORE_L } else { SHADE_FORE_R }
+    let hind = if s > 0.0 { SHADE_HIND_L } else { SHADE_HIND_R }
+    out.push(ShadePart { a: SHADE_SHOULDER.mul(m), b: SHADE_ELBOW.mul(m), ra: 0.066, rb: 0.044, bone: fore + 1, on: SHADE_ON_LEG })
+    out.push(ShadePart { a: SHADE_ELBOW.mul(m), b: SHADE_WRIST.mul(m), ra: 0.042, rb: 0.033, bone: fore + 2, melt: 0.025, on: SHADE_ON_LEG })
+    out.push(ShadePart { a: v3(SHADE_WRIST.x * s, 0.052, SHADE_WRIST.z + 0.005), b: v3(SHADE_FORE_PAD.x * s, 0.036, SHADE_FORE_PAD.z + 0.03), ra: 0.038, rb: 0.034, bone: fore + 3, melt: 0.02, on: SHADE_ON_LEG })
+    out.push(ShadePart { a: SHADE_HIP.mul(m), b: SHADE_KNEE.mul(m), ra: 0.078, rb: 0.048, bone: hind + 1, on: SHADE_ON_LEG })
+    out.push(ShadePart { a: SHADE_KNEE.mul(m), b: SHADE_ANKLE.mul(m), ra: 0.045, rb: 0.035, bone: hind + 2, melt: 0.025, on: SHADE_ON_LEG })
+    out.push(ShadePart { a: v3(SHADE_ANKLE.x * s, 0.054, SHADE_ANKLE.z + 0.005), b: v3(SHADE_HIND_PAD.x * s, 0.036, SHADE_HIND_PAD.z + 0.04), ra: 0.040, rb: 0.035, bone: hind + 3, melt: 0.02, on: SHADE_ON_LEG })
+    for k in 0..3 {
+        let (fa, fb) = shade_toe(s, k, false)
+        let (ha, hb) = shade_toe(s, k, true)
+        out.push(ShadePart { a: fa, b: fb, ra: 0.025, rb: 0.017, bone: fore + 3, melt: 0.012, on: SHADE_ON_LEG })
+        out.push(ShadePart { a: ha, b: hb, ra: 0.026, rb: 0.018, bone: hind + 3, melt: 0.012, on: SHADE_ON_LEG })
+    }
+}
+
+/// Every part of the body, in the rest pose.
+pub fn shade_parts() -> Vec<ShadePart> {
+    let out: Vec<ShadePart> = Vec.with_capacity(96)
+    // Trunk: a spine line over a deeper belly line, so it is taller than it is wide, with a keel on top.
+    out.push(ShadePart { a: v3(0.0, 0.425, -0.27), b: v3(0.0, 0.445, 0.02), ra: 0.100, rb: 0.118, bone: SHADE_PELVIS })
+    out.push(ShadePart { a: v3(0.0, 0.350, -0.25), b: v3(0.0, 0.345, 0.02), ra: 0.095, rb: 0.112, bone: SHADE_PELVIS })
+    out.push(ShadePart { a: v3(0.0, 0.445, 0.02), b: v3(0.0, 0.44, 0.17), ra: 0.118, rb: 0.112, bone: SHADE_CHEST })
+    out.push(ShadePart { a: v3(0.0, 0.345, 0.02), b: v3(0.0, 0.345, 0.17), ra: 0.112, rb: 0.110, bone: SHADE_CHEST })
+    out.push(ShadePart { a: v3(0.0, 0.528, -0.27), b: v3(0.0, 0.560, 0.0), ra: 0.024, rb: 0.030, bone: SHADE_PELVIS, melt: 0.05 })
+    out.push(ShadePart { a: v3(0.0, 0.560, 0.0), b: v3(0.0, 0.548, 0.18), ra: 0.030, rb: 0.028, bone: SHADE_CHEST, melt: 0.05 })
+    // Neck, short and thick: it belongs to the head and leans back into the chest.
+    out.push(ShadePart { a: v3(0.0, 0.385, 0.20), b: v3(0.0, 0.395, 0.31), ra: 0.122, rb: 0.118, bone: SHADE_HEAD, on: SHADE_ON_HEAD })
+    // Head: skull, snout, jaw, brow ridges and the tall casque leaning back.
+    out.push(ShadePart { a: SHADE_SKULL, b: SHADE_SKULL.add(v3(0.0, 0.0, 0.01)), ra: 0.128, rb: 0.126, bone: SHADE_HEAD, melt: 0.03, on: SHADE_ON_HEAD })
+    out.push(ShadePart { a: v3(0.0, 0.405, 0.47), b: v3(0.0, 0.390, 0.615), ra: 0.100, rb: 0.054, bone: SHADE_HEAD, melt: 0.03, on: SHADE_ON_HEAD })
+    out.push(ShadePart { a: v3(0.0, 0.335, 0.38), b: v3(0.0, 0.345, 0.60), ra: 0.092, rb: 0.048, bone: SHADE_HEAD, melt: 0.025, on: SHADE_ON_HEAD })
+    out.push(ShadePart { a: v3(0.0, 0.49, 0.37), b: v3(0.0, 0.62, 0.29), ra: 0.105, rb: 0.076, bone: SHADE_HEAD, melt: 0.04, on: SHADE_ON_HEAD })
+    out.push(ShadePart { a: v3(0.0, 0.62, 0.29), b: SHADE_CASQUE_TIP.sub(v3(0.0, 0.02, -0.01)), ra: 0.076, rb: 0.018, bone: SHADE_HEAD, melt: 0.03, on: SHADE_ON_HEAD })
+    for s in [1.0f32, -1.0] {
+        let m = v3(s, 1.0, 1.0)
+        // A ridge from the snout over each eye to the casque, and the turret the eye sits in.
+        out.push(ShadePart { a: v3(0.040 * s, 0.445, 0.60), b: v3(0.085 * s, 0.525, 0.455), ra: 0.020, rb: 0.030, bone: SHADE_HEAD, melt: 0.03, on: SHADE_ON_HEAD })
+        out.push(ShadePart { a: v3(0.085 * s, 0.515, 0.455), b: v3(0.050 * s, 0.63, 0.30), ra: 0.030, rb: 0.026, bone: SHADE_HEAD, melt: 0.03, on: SHADE_ON_HEAD })
+        let turret = SHADE_EYE.sub(shade_gaze().scale(0.020)).mul(m)
+        out.push(ShadePart { a: turret, b: turret.add(v3(0.0, 0.0, 0.002)), ra: 0.094, rb: 0.094, bone: SHADE_HEAD, melt: 0.022, on: SHADE_ON_TURRET })
+    }
+    // Tail: a run back from the hips, then the spiral. Coils lie close, so they melt very little.
+    for i in 0..SHADE_TAIL_PARTS {
+        let u0 = i.to_f32() / SHADE_TAIL_PARTS.to_f32()
+        let u1 = (i + 1).to_f32() / SHADE_TAIL_PARTS.to_f32()
+        let melt: f32 = if u0 < 0.12 { 0.035 } else { 0.006 }
+        out.push(ShadePart { a: shade_tail_at(u0), b: shade_tail_at(u1), ra: shade_tail_girth(u0), rb: shade_tail_girth(u1), bone: SHADE_TAIL, melt, on: SHADE_ON_TAIL })
+    }
+    shade_leg(mut out, 1.0)
+    shade_leg(mut out, -1.0)
+    out
+}
+
+/// Distance from `p` to one rounded cone; negative inside.
+pub fn ShadePart.reach(q: ShadePart, p: math.Vec3) -> f32 {
+    let ba = q.b.sub(q.a)
+    let l2 = ba.length_sq()
+    let rr = q.ra - q.rb
+    let a2 = l2 - rr * rr
+    let il2 = 1.0 / l2
+    let pa = p.sub(q.a)
+    let y = pa.dot(ba)
+    let z = y - l2
+    let x2 = pa.scale(l2).sub(ba.scale(y)).length_sq()
+    let y2 = y * y * l2
+    let z2 = z * z * l2
+    let k = std.f32.signum(rr) * rr * rr * x2
+    if std.f32.signum(z) * a2 * z2 > k { return std.f32.sqrt(x2 + z2) * il2 - q.rb }
+    if std.f32.signum(y) * a2 * y2 < k { return std.f32.sqrt(x2 + y2) * il2 - q.ra }
+    (std.f32.sqrt(x2 * a2 * il2) + y * rr) * il2 - q.ra
+}
+
+priv fn shade_melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(k - (a - b).abs(), 0.0) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+
+/// Distance from `p` to the whole body; negative inside.
+pub fn shade_body(parts: Vec<ShadePart>, p: math.Vec3) -> f32 {
+    let d: f32 = 9.0
+    for q in parts {
+        // A part too far to matter is skipped on a cheap test.
+        let mid = q.a.add(q.b).scale(0.5)
+        let far = std.f32.sqrt(p.sub(mid).length_sq()) - std.f32.sqrt(q.b.sub(q.a).length_sq()) * 0.5 - std.f32.max(q.ra, q.rb)
+        if far > d + q.melt { continue }
+        d = shade_melt(d, q.reach(p), q.melt)
+    }
+    d
+}
+
+/// The outward slope of the body's distance at `p`, not yet of unit length.
+pub fn shade_slope(parts: Vec<ShadePart>, p: math.Vec3) -> math.Vec3 {
+    let e: f32 = 0.0015
+    let a = shade_body(parts, p.add(v3(e, -e, -e)))
+    let b = shade_body(parts, p.add(v3(-e, -e, e)))
+    let c = shade_body(parts, p.add(v3(-e, e, -e)))
+    let d = shade_body(parts, p.add(v3(e, e, e)))
+    v3(a - b - c + d, -a - b + c + d, -a + b - c + d).scale(1.0 / (4.0 * e))
+}
+
+/// The part `p` is nearest to.
+pub fn shade_owner(parts: Vec<ShadePart>, p: math.Vec3) -> u64 {
+    let best: f32 = 9.0
+    let at: u64 = 0
+    for i in 0..parts.len() {
+        let d = parts[i].reach(p)
+        if d < best {
+            best = d
+            at = i
+        }
+    }
+    at
+}
+
+priv fn shade_lean(parent: f32, child: f32, soft: f32) -> f32 { step01(-soft, soft, parent - child) }
+
+/// Where the lips part, as a height: level along the snout, curling up toward the corner of the mouth.
+pub fn shade_lip(z: f32) -> f32 { 0.366 + 0.030 * step01(0.47, 0.335, z) }
+
+/// How much of the lower jaw's swing a point of the head takes: 1 below the lips, 0 above and behind the hinge.
+pub fn shade_jaw_share(p: math.Vec3) -> f32 {
+    if p.y > shade_lip(p.z) { return 0.0 }
+    step01(SHADE_JAW_HINGE.z - 0.035, SHADE_JAW_HINGE.z + 0.05, p.z)
+}
+
+/// Which joint moves a point of the body, and how far it leans toward the next joint.
+/// Around every joint the lean runs smoothly from 0 to 1, so skin stretches instead of tearing.
+pub fn shade_bind(parts: Vec<ShadePart>, p: math.Vec3) -> (u8, f32) {
+    let d: [f32; 32] = [9.0; 32]
+    for q in parts {
+        let i = q.bone.to_u64()
+        d[i] = std.f32.min(d[i], q.reach(p))
+    }
+    let near: u64 = 0
+    for i in 1..SHADE_JOINTS {
+        if d[i] < d[near] { near = i }
+    }
+    let trunk = std.f32.min(d[0], d[1])
+    let head = SHADE_HEAD.to_u64()
+    let tail = SHADE_TAIL.to_u64()
+    if near <= 1 {
+        for leg in [SHADE_FORE_L, SHADE_FORE_R, SHADE_HIND_L, SHADE_HIND_R] {
+            let w = shade_lean(trunk, d[leg.to_u64() + 1], 0.035)
+            if w > 0.01 { return (leg, w) }
+        }
+        let w = shade_lean(trunk, d[tail], 0.04)
+        if w > 0.01 { return (SHADE_TAIL_ROOT, w) }
+        let w = shade_lean(trunk, d[head], 0.05)
+        if w > 0.01 { return (SHADE_CHEST, w) }
+        return (SHADE_PELVIS, step01(-0.12, 0.10, p.z))
+    }
+    if near == head {
+        let w = shade_lean(trunk, d[head], 0.05)
+        if w < 0.99 { return (SHADE_CHEST, w) }
+        return (SHADE_HEAD, shade_jaw_share(p))
+    }
+    if near == tail {
+        let w = shade_lean(trunk, d[tail], 0.04)
+        if w < 0.99 { return (SHADE_TAIL_ROOT, w) }
+        return (SHADE_TAIL, step01(0.10, 1.0, shade_tail_along(p)))
+    }
+    for leg in [SHADE_FORE_L, SHADE_FORE_R, SHADE_HIND_L, SHADE_HIND_R] {
+        let l = leg.to_u64()
+        if near <= l || near > l + 3 { continue }
+        let before = if near == l + 1 { trunk } else { d[near - 1] }
+        let w = shade_lean(before, d[near], 0.03)
+        if w < 0.99 { return ((near - 1).to_u8(), w) }
+        if near == l + 3 { return (near.to_u8(), 0.0) }
+        return (near.to_u8(), shade_lean(d[near], d[near + 1], 0.03))
+    }
+    (near.to_u8(), 0.0)
+}
+
+/// How open a point is to the sky: 1 in the clear, less in the folds between parts and near the ground.
+pub fn shade_open(parts: Vec<ShadePart>, p: math.Vec3, n: math.Vec3) -> f32 {
+    let shut: f32 = 0.0
+    let weight: f32 = 1.0
+    for h in [0.018f32, 0.045, 0.09, 0.16] {
+        let q = p.add(n.scale(h))
+        let d = std.f32.min(shade_body(parts, q), q.y + 0.01)
+        shut += std.f32.max(0.0, h - d) / h * weight
+        weight *= 0.72
+    }
+    sat(1.0 - 0.62 * shut)
+}
+
+/// How much sun reaches a point past the rest of the body, with soft edges.
+pub fn shade_sunlit(parts: Vec<ShadePart>, p: math.Vec3, n: math.Vec3) -> f32 {
+    let s = sun()
+    let lit: f32 = 1.0
+    let t: f32 = 0.02
+    let from = p.add(n.scale(0.012))
+    for _ in 0..18 {
+        let d = shade_body(parts, from.add(s.scale(t)))
+        lit = std.f32.min(lit, 0.5 + 9.0 * d / t)
+        if lit <= 0.0 || t > 0.7 { break }
+        t += std.f32.clamp(d, 0.012, 0.08)
+    }
+    sat(lit)
+}
+
+/// Scatters points evenly over the body's surface, `density` to the square metre.
+pub fn shade_scatter(mut c: Cloud, parts: Vec<ShadePart>, density: f32) -> Vec<ShadeSpot> {
+    let skin: f32 = 0.004
+    let out: Vec<ShadeSpot> = Vec.with_capacity(262_144)
+    for i in 0..parts.len() {
+        let q = parts[i]
+        // Where parts melt together the surface swells past either of them, so the search box is generous.
+        let pad = std.f32.max(q.ra, q.rb) + skin + 0.03
+        let lo = q.a.min(q.b).sub(math.Vec3.splat(pad))
+        let hi = q.a.max(q.b).add(math.Vec3.splat(pad))
+        let size = hi.sub(lo)
+        let tries = (density * size.x * size.y * size.z / (2.0 * skin)).to_u64()
+        for _ in 0..tries {
+            let p = v3(c.range(lo.x, hi.x), c.range(lo.y, hi.y), c.range(lo.z, hi.z))
+            if q.reach(p).abs() > 0.07 { continue }
+            let d = shade_body(parts, p)
+            if d.abs() > skin * 2.5 { continue }
+            let g = shade_slope(parts, p)
+            let steep = std.f32.sqrt(g.length_sq() + 1.0e-9)
+            if d.abs() > skin * steep { continue }
+            if shade_owner(parts, p) != i { continue }
+            let n = g.scale(1.0 / steep)
+            let pos = p.sub(n.scale(d / steep))
+            let (bone, blend) = shade_bind(parts, pos)
+            out.push(ShadeSpot { pos, normal: n, part: i, bone, blend, sun: shade_sunlit(parts, pos, n), sky: shade_open(parts, pos, n) })
+        }
+    }
+    out
+}
+
+pub fn shadeleon_traits() -> Traits {
+    Traits { name: "Shadeleon", moves: WALKS, length: 1.6, height: 0.76, joints: SHADE_JOINTS.to_u32(), pace: 2.2, dash: 5.4 }
+}

@@ -244,6 +244,12 @@
     const title = Title({ gl, x, alloc, cam, canvas, use: p => use(p), uniAt, NU, stateAt, NS, shownAt, shownLen: MAXE * SHOWN, eyeAt, state, shown, sound: () => sound });
 
     // Creatures: grown once each, drawn many times with different joints.
+    // The test link (#all): every animal unlocked, starting as Hoozap.
+    if (location.hash === '#all') {
+      const S = state(); S[13] = 2 ** x.wilds_species() - 4;
+      if (x.wilds_swap(stateAt, NS, 9)) for (let i = 0; i < 40; i++) x.wilds_step(stateAt, NS, 0, 0, 0, 0, 1 / 60);
+      S[32 + 11] = 100;
+    }
     // Each kind grows off the main thread and is missing from `kinds` until it arrives.
     const kinds = [], asked = new Set();
     const grown = (id, nd, ns, buf) => {
@@ -405,7 +411,7 @@
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     let dragged = 0, showStats = location.hash === '#stats';
     // For review: U unlocks every kind, so the wheel can be tried without beating each one first.
-    addEventListener('keydown', e => { if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1; });
+    addEventListener('keydown', e => { if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 4; });
     addEventListener('keydown', e => { if (e.code === 'KeyP') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
