@@ -450,24 +450,27 @@
       cam.yaw -= e.movementX * .0032; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - e.movementY * .0026));
     });
     canvas.addEventListener('wheel', e => { e.preventDefault(); cam.reach = Math.max(2.2, Math.min(16, cam.reach * Math.exp(e.deltaY * .001))); }, { passive: false });
-    // Touch: left half steers, right half looks, a tap on the right strikes.
-    const touches = new Map(); let stick = [0, 0];
-    canvas.addEventListener('touchstart', e => { sound.wake(); for (const t of e.changedTouches) touches.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, left: t.clientX < innerWidth / 2, at: performance.now() }); e.preventDefault(); }, { passive: false });
+    // Touch: left half steers (pushed all the way, it runs), right half looks, a tap on the right strikes.
+    // A quick flick up on the right jumps, and flies for as long as that thumb stays down; a flick down dodges.
+    const touches = new Map(); let stick = [0, 0], touchHeld = 0;
+    canvas.addEventListener('touchstart', e => { sound.wake(); for (const t of e.changedTouches) touches.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, left: t.clientX < innerWidth / 2, at: performance.now(), t0: e.timeStamp }); e.preventDefault(); }, { passive: false });
     canvas.addEventListener('touchmove', e => {
       for (const t of e.changedTouches) {
         const o = touches.get(t.identifier); if (!o) continue;
         if (o.left) stick = [Math.max(-1, Math.min(1, (t.clientX - o.x0) / 60)), Math.max(-1, Math.min(1, (o.y0 - t.clientY) / 60))];
+        else if (o.flick === 8) {}
+        else if (!o.flick && e.timeStamp - o.t0 < 200 && Math.abs(t.clientY - o.y0) > 34 && Math.abs(t.clientY - o.y0) > 1.5 * Math.abs(t.clientX - o.x0)) { o.flick = t.clientY < o.y0 ? 8 : 2; taps |= o.flick; if (o.flick === 8) touchHeld |= 8; }
         else { cam.yaw -= (t.clientX - o.x) * .006; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - (t.clientY - o.y) * .005)); }
         o.x = t.clientX; o.y = t.clientY;
       }
       e.preventDefault();
     }, { passive: false });
-    const lift = e => { for (const t of e.changedTouches) { const o = touches.get(t.identifier); if (!o) continue; if (o.left) stick = [0, 0]; else if (performance.now() - o.at < 220 && Math.hypot(o.x - o.x0, o.y - o.y0) < 12) taps |= 1; touches.delete(t.identifier); } };
+    const lift = e => { for (const t of e.changedTouches) { const o = touches.get(t.identifier); if (!o) continue; if (o.flick === 8) touchHeld &= ~8; if (o.left) stick = [0, 0]; else if (performance.now() - o.at < 220 && Math.hypot(o.x - o.x0, o.y - o.y0) < 12) taps |= 1; touches.delete(t.identifier); } };
     canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
     let padHeld = 0;
     const hands = dt => {
       let mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + stick[0], mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + stick[1];
-      let held = 0;
+      let held = touchHeld | (Math.hypot(stick[0], stick[1]) > .97 ? 4 : 0);
       for (const [code, name] of Object.entries(KEY)) if (keys.has(code)) held |= BIT[name];
       const turn = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), tilt = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
       cam.yaw -= turn * dt * 2.2; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch + tilt * dt * 1.4));
@@ -545,7 +548,7 @@
       sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
       swap: k => x.wilds_swap(stateAt, NS, k), grow, small,
-      step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 & ~8 : buttons, 1 / 60); },
+      step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 : buttons, 1 / 60); },
       settle: async (w, h) => { for (let i = 0; i < 8000; i++) { plan(w, h); if (!queue.length && idle.length === workers.length && i > 3) return i; await new Promise(r => setTimeout(r, 4)); } return -1; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
     };
@@ -553,7 +556,7 @@
 
     // title: the hint waits until play begins.
     const hint = () => {
-      $('help').textContent = small ? 'Left thumb moves, right thumb looks, tap to strike. A controller works too: stick to move, A jumps or flies, X strikes, B dodges, hold Y to change animal.' : 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. Hold Tab to change animal, C shows your animal. A controller works too.';
+      $('help').textContent = small ? 'Left thumb moves, pushed far it runs. Right thumb looks, tap strikes, double tap is your special move, flick up jumps or flies, flick down dodges. Hold the bars top right to change animal, tap them for your animal.' : 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. Hold Tab to change animal, C shows your animal. A controller works too.';
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;

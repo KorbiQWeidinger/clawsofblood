@@ -253,7 +253,7 @@ const WildsUI = env => {
       el.ability.textContent = a ? a.name : ''; el.what.textContent = a ? a.what : '';
       el.rank.innerHTML = a ? [1, 2, 3].map(r => `<i class="${r <= a.rank ? 'is-on' : ''}"></i>`).join('') : '';
       el.rank.setAttribute('aria-label', a ? `Rank ${a.rank} of 3` : '');
-      el.key.textContent = a && i === 3 && a.rank > 0 ? { keys: 'R', pad: 'LB', touch: 'Double tap' }[device] || 'R' : '';
+      el.key.textContent = a && i === 3 ? ({ keys: 'R', pad: 'LB', touch: 'Double tap' }[device] || 'R') + (a.rank > 0 ? '' : ' · once learned') : '';
       el.pick.classList.toggle('is-locked', !!a && a.rank === 0);
       el.learn.hidden = offer < 0;
       el.learn.innerHTML = `${device === 'touch' ? '' : `<span class="ui-key">${device === 'pad' ? 'A' : 'Enter'}</span> `}${a && a.rank ? 'Strengthen' : 'Learn'}`;
@@ -345,6 +345,8 @@ const WildsUI = env => {
   // ---- Hands --------------------------------------------------------------------------------------------
   const stop = e => { e.stopImmediatePropagation(); e.preventDefault(); };
   // The special move: asked for by a key, a shoulder button or a double tap, and held long enough for the rules to see it.
+  const hint = document.createElement('p'); hint.className = 'ui-hint'; hint.setAttribute('aria-live', 'polite'); document.body.appendChild(hint);
+  let hints = 0, hintFor = 0, told = false;
   let special = 0, keyR = false, lastTap = 0; const fingers = new Map();
   addEventListener('keydown', e => {
     if (e.code === 'KeyP') return;
@@ -485,6 +487,9 @@ const WildsUI = env => {
     if (open < .01 && want === null && clock - madeAt > .2 && u[107] === 0 && u[103] === 0 && s[14] < 0) { madeAt = clock; for (const k of pack) if (unlocked(k) && portraits[k] === undefined) { if (env.kinds && !env.kinds[k]) { if (env.grow) env.grow(k); } else portrait(k); break; } }
     // Buttons still held from the menu do nothing until they are let go.
     const fire = special > 0 || keyR; if (special > 0) special -= dt;
+    // Asked for before it is learned: say so, a few times at most, so a new player knows the button exists.
+    if (fire && quiet <= 0 && !told && ranks(3) === 0 && u[103] === 0 && hints < 3) { hints++; clearTimeout(hintFor); hintFor = setTimeout(() => hint.classList.remove('on'), 3200); hint.textContent = 'Special move: learn it at your first level-up'; hint.classList.add('on'); }
+    told = fire;
     return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons | (fire ? 32 : 0)];
   };
   // Darkens the world behind the character screen. The game then draws the player's animal again on top.
