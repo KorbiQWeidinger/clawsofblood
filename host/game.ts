@@ -1,11 +1,11 @@
 // Runs the Blood module, draws a frame at every screen refresh and shows how that is going.
 (async () => {
-  const canvas = document.getElementById('view'), readout = document.getElementById('stats');
+  const canvas = document.getElementById('view') as HTMLCanvasElement, readout = document.getElementById('stats')!;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) { readout.textContent = 'This game needs WebGL 2, which this browser does not offer.'; return; }
 
   const bytes = Uint8Array.from(atob(WASM), c => c.charCodeAt(0));
-  const x = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+  const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as WildbeatModule;
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
 
   // What the frame being drawn contains. Whatever draws adds to these.
@@ -21,8 +21,9 @@
   };
 
   // The readout: always on while the game is in development, renewed twice a second.
-  const MOST = 1024, gapsAt = x.blood_alloc(MOST * 4, 16) >>> 0, paceAt = x.blood_alloc(12, 16) >>> 0;
-  let gaps = [], work = 0, last = 0, renewed = 0;
+  const MOST = 1024, room = (bytes: number) => (x.blood_alloc(bytes, 16) >>> 0) as At<Float32Array>;
+  const gapsAt = room(MOST * 4), paceAt = room(12);
+  let gaps: number[] = [], work = 0, last = 0, renewed = 0;
   const show = () => {
     new Float32Array(x.memory.buffer, gapsAt, gaps.length).set(gaps);
     if (!x.wildbeat_pace(gapsAt, gaps.length, paceAt, 3)) return;
@@ -38,7 +39,7 @@
     ].join('\n');
   };
 
-  const frame = now => {
+  const frame = (now: number) => {
     requestAnimationFrame(frame);
     const start = performance.now();
     draw();
