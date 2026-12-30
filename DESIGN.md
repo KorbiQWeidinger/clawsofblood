@@ -20,7 +20,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
-- **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
+- **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
@@ -172,6 +172,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
+- The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 
 ## Creatures

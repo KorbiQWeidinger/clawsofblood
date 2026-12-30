@@ -38,6 +38,10 @@
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
     {
+      title: 'Thunder Jump', first: 12, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
+    },
+    {
       title: 'Waterfall', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },

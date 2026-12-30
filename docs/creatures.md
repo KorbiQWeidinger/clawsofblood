@@ -58,23 +58,26 @@ What glows does so for a reason. At rest the wings are dark; charging adds a few
 - A solid part turns as one piece: the head turns whole and only the neck twists. Feathers never stretch.
 - Joints and proportions are fixed once moves exist. Changing them changes every move.
 
+- Feet go to places, not angles: `feet` says where each foot is, and the leg follows. A standing foot moves back under him exactly as fast as he runs (`gait` and `Bird.foot` in `ground.blood`), so it never slides. A test holds that.
+
 ## Moves
 
 A move is three things, each in its own file:
 
 | File | What it does | What it does not know |
 |---|---|---|
-| the rules, such as `flight.blood` | turns a wish (turn, climb, flap, dive) into movement | which world it is in, how it is drawn |
+| the rules, `flight.blood` in the air and `ground.blood` for landing, walking, running and leaping | turns a wish (turn, climb, flap, dive; on the ground how fast and which way) into movement | which world it is in, how it is drawn |
 | `pose.blood` | turns the movement into numbers for the joints | the rules' inside |
 | `camera.blood` | follows | |
 
 **Every move can be seen alone** at `/assets/creatures/hoozap/moves`, one of them with `?move=dive`, also in slow motion. `show.blood` flies each with a fixed player in calm air, `moves.ts` lists them. A new move needs one arm in `part` (`show.blood`) and one line in `LIST` (`moves.ts`) whose `id` is the number of that arm.
 
-The rules are told about the world in `Around`: how the air moves there, and how high the ground is now and a little ahead. **Whoever puts a creature into a biome fills `Around` and changes neither.**
+The rules are told about the world in `Around`: how the air moves there, how high the ground is now and a little ahead, how it slopes, and whether he may land. **Whoever puts a creature into a biome fills `Around` and changes neither.**
 
 That happens in one file, `play/land.blood`, the only place where creature and biome meet:
 
 - `Sky.around` fills `Around` from the biome's ground and wind, and adds rising air.
+- `Floor.meet` (`play/floor.blood`) adds the ground exactly as the forest draws it, the slope, the water and whether he can land.
 - `Wood.steer` turns him away from walls and trunks ahead, `Wood.hold` pushes him out of them, `Wood.sight` keeps the camera's view free.
 
 Today `play/` holds exactly one creature and one biome. **A second creature** brings its own rules, pose and rig. **A second biome** needs its own version of `land.blood` with the same functions, and a page that offers the `window.Flyer` hook as the forest's `host` does. `play/` has to learn to choose between them when that day comes; don't prepare it earlier.
@@ -84,9 +87,20 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
 - How a species is born is its own: a line in `WAYS` in `play/birth.ts` names its shaders in `play/look.blood`, how many particles there are and its call. `birth` in
   `play/birth.blood` keeps the time. The colour comes from the creature's own lightning, see `tint` in `play/host.ts`. Its body shader needs the `BORN` part
   that Hoozap's has (`creatures/hoozap/look/shaders.blood`): it leaves out what is not there yet and lights the edge.
-- Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`.
+- Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`. All attacks share two buttons, and new ones become combinations of them (`DESIGN.md`, Fighting), never new keys. The game's screen explains no controls.
 
-What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Later: landing close to the ground, walking, running, jumping back into the air.
+## Attacks
+
+An attack is a move that takes over the body. `attack.blood` holds its rules, next to the flight and as ignorant of the world.
+
+- **Taking over and giving back.** While `Attack.holds`, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`.
+- **The same result everywhere.** Places follow from the time since the attack began, a hit is searched along the whole way of a step, damage is a whole number, and the dice are a hash of the attack's number and the target's. A test runs each fight at 20, 30, 60 and 144 frames a second.
+- **Aiming.** Whoever is near the way he is steered is aimed at. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
+- **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one.
+- **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over. In the forest `level` keeps it from bleeding into a white blot.
+- **To try it:** `?move=thunder-jump` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`).
+
+What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Gliding close to the ground lands; there he walks, runs and jumps back into the air.
 
 ## Tests every creature needs
 

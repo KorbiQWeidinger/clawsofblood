@@ -6,7 +6,7 @@ namespace play
 pub const SEA: f32 = -11.0
 /// The air grows thin between these heights, so that he stays with the forest.
 const ROOF: [f32; 2] = [85.0, 125.0]
-/// How much room his body needs around it. His wings give way.
+/// How much room his body needs around it in the air. His wings give way.
 const GIRTH: f32 = 0.95
 
 /// How far the ground of an island rises above the height it is built around, at most.
@@ -46,8 +46,15 @@ pub struct Wood { pub all: Vec<Trunk> = [] }
 pub const REACH: f64 = 44.0
 
 pub fn Wood.plant(mut w: Wood, p: voltwood.Prop) {
-    // Trunks on the ground lie lower than he flies.
-    if p.shape >= voltwood.FALLEN && p.shape < voltwood.STUMP { return }
+    if p.shape >= voltwood.FALLEN && p.shape < voltwood.STUMP {
+        // A trunk that lies on the ground is a row of low ones, closer together than he is wide.
+        let (s, c) = std.f32.sin_cos(p.turn)
+        for i in 0..9 {
+            let a = (i.to_f32() / 4.0 - 1.0) * (if p.shape == voltwood.FALLEN { 3.6 } else { 2.9 }) * p.size
+            w.all.push(Trunk { x: p.x + (a * c).to_f64(), z: p.z - (a * s).to_f64(), foot: p.y, size: p.size, shape: p.shape })
+        }
+        return
+    }
     w.all.push(Trunk { x: p.x, z: p.z, foot: p.y, size: p.size, shape: p.shape })
     if p.shape == voltwood.NEST {
         // The nest tree is split: a spire stands beside its trunk.
@@ -73,6 +80,8 @@ pub fn Trunk.wide(t: Trunk, y: f32) -> f32 {
         if h > 36.0 { 0.0 } else { 5.4 * (0.42 + 0.42 * std.f32.exp(-h / 13.0) + 0.30 * std.f32.exp(-h / 1.8)) + 0.04 * h }
     } else if t.shape < voltwood.FALLEN {
         if h > 8.5 { 0.0 } else { 0.95 }
+    } else if t.shape < voltwood.STUMP {
+        if h > 1.0 { 0.0 } else { 0.55 }
     } else if t.shape == voltwood.STUMP {
         if h > 2.0 { 0.0 } else { 1.3 }
     } else {
@@ -81,15 +90,16 @@ pub fn Trunk.wide(t: Trunk, y: f32) -> f32 {
     r * t.size
 }
 
-/// Whether a place at height `y` is taken by a wall or a trunk. `over` is how much higher ground he can still clear.
-pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32) -> bool {
+/// Whether a place at height `y` is taken by a wall or a trunk. `over` is how much higher ground he can still clear,
+/// `girth` how much room he needs.
+pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32, girth: f32) -> bool {
     for t in w.all {
         let dx = (t.x - x).to_f32()
         let dz = (t.z - z).to_f32()
         let d = dx * dx + dz * dz
         if d > 81.0 { continue }
         let r = t.wide(y)
-        if r > 0.0 && d < (r + GIRTH) * (r + GIRTH) { return true }
+        if r > 0.0 && d < (r + girth) * (r + girth) { return true }
     }
     height(x, z, y + over) > y + over || rock(x, (y + over).to_f64(), z)
 }
@@ -101,9 +111,40 @@ priv fn Wood.free(w: Wood, b: hoozap_moves.Bird, yaw: f32, far: f32, over: f32) 
     let rise = std.f32.clamp(std.f32.tan(b.climb), -0.6, 0.6)
     for i in 1..=steps {
         let d = far * i.to_f32() / steps.to_f32()
-        if w.taken(b.x + (s * d).to_f64(), std.f32.max(b.y.to_f32() + rise * d, SEA + 1.5), b.z - (c * d).to_f64(), over) { return d }
+        if w.taken(b.x + (s * d).to_f64(), std.f32.max(b.y.to_f32() + rise * d, SEA + 1.5), b.z - (c * d).to_f64(), over, GIRTH) { return d }
     }
     far * 1.2
+}
+
+/// How far an attack can carry him along `way`: up to a whole jump, and short of whatever he would run into.
+pub fn Wood.room(w: Wood, b: hoozap_moves.Bird, way: math.Vec3) -> f32 {
+    let most = hoozap_moves.JUMP + 1.5
+    let from = hoozap_moves.sets_off(b)
+    let flat = std.f32.max(std.f32.sqrt(way.x * way.x + way.z * way.z), 0.05)
+    let d: f32 = 0.0
+    while d <= most {
+        let x = b.x + (from.x + way.x * d).to_f64()
+        let y = b.y.to_f32() + from.y + way.y * d
+        let z = b.z + (from.z + way.z * d).to_f64()
+        // He needs as much room below him as he does when he flies, and some on either side. He may start from the ground.
+        let below = std.f32.min(0.1 + 0.23 * d, hoozap_moves.LOW * 0.5)
+        let shut = y < SEA + 1.0 || w.taken(x, y - below, z, 0.0, GIRTH) || rock(x, y.to_f64(), z)
+        let sx = (-way.z / flat * GIRTH).to_f64()
+        let sz = (way.x / flat * GIRTH).to_f64()
+        if shut || rock(x + sx, y.to_f64(), z + sz) || rock(x - sx, y.to_f64(), z - sz) { return d - 1.5 }
+        d += 0.75
+    }
+    most
+}
+
+/// A place for a crystal to practise on, `far` metres ahead of him and to one side, if there is room for it.
+pub fn Wood.perch(w: Wood, b: hoozap_moves.Bird, far: f32, side: f32, up: f32) -> Option<[f64; 3]> {
+    let (s, c) = std.f32.sin_cos(b.yaw + side)
+    let x = b.x + (s * far).to_f64()
+    let z = b.z - (c * far).to_f64()
+    let y = std.f32.max(b.y.to_f32() + up, height(x, z, SEA) + 4.0)
+    if w.taken(x, y - 1.5, z, 0.0, GIRTH) || w.taken(x + 2.0, y - 1.5, z, 0.0, GIRTH) || w.taken(x - 2.0, y - 1.5, z, 0.0, GIRTH) { return .None }
+    .Some([x, y.to_f64(), z])
 }
 
 /// How much height he can win from his speed without beating his wings.
@@ -135,6 +176,8 @@ pub fn Wood.steer(w: Wood, b: hoozap_moves.Bird, ask: f32, last: f32) -> f32 {
 /// Pushes him out of walls and trunks, along which he slides. Returns whether he touched something.
 pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     let y = b.y.to_f32()
+    let girth = b.girth()
+    let foot = b.on == .Ground
     let out = math.Vec3.new(0.0, 0.0, 0.0)
     for t in w.all {
         let r = t.wide(y)
@@ -142,16 +185,16 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let dx = (b.x - t.x).to_f32()
         let dz = (b.z - t.z).to_f32()
         let d = std.f32.max(std.f32.sqrt(dx * dx + dz * dz), 0.001)
-        if d < r + GIRTH { out = out.add(math.Vec3.new(dx / d, 0.0, dz / d).scale(r + GIRTH - d)) }
+        if d < r + girth { out = out.add(math.Vec3.new(dx / d, 0.0, dz / d).scale(r + girth - d)) }
     }
     // Eight feelers around him.
     let push = math.Vec3.new(0.0, 0.0, 0.0)
     let hits: f32 = 0.0
     for i in 0..8 {
         let (s, c) = std.f32.sin_cos(i.to_f32() * 0.7853982)
-        let px = b.x + (s * GIRTH).to_f64()
-        let pz = b.z + (c * GIRTH).to_f64()
-        if !rock(px, b.y, pz) { continue }
+        let px = b.x + (s * girth).to_f64()
+        let pz = b.z + (c * girth).to_f64()
+        if !rock(px, if foot { b.y + 0.4 } else { b.y }, pz) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }
@@ -168,7 +211,9 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     let nx = out.x / far
     let nz = out.z / far
     let into = -(sy * nx - cy * nz)
-    if into > 0.0 {
+    if into > 0.0 && b.on != .Air {
+        b.speed *= 1.0 - 0.35 * into
+    } else if into > 0.0 {
         let right = cy * nx + sy * nz
         b.yaw += (if right >= 0.0 { 1.0 } else { -1.0 }) * into * 0.09
         b.speed = std.f32.max(b.speed * (1.0 - 0.03 * into), hoozap_moves.STALL + 0.8)
@@ -179,10 +224,12 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
 /// How far the camera may stand from him, in parts of the way from him to where it would like to be.
 pub fn Wood.sight(w: Wood, b: hoozap_moves.Bird, x: f64, y: f64, z: f64) -> f32 {
     let steps: u64 = 7
+    // On the ground it looks over his head, not along the ground.
+    let from = b.y + (if b.on == .Ground { 0.55 } else { 0.0 })
     for i in 1..=steps {
         let t = i.to_f64() / steps.to_f64()
         let px = b.x + (x - b.x) * t
-        let py = b.y + (y - b.y) * t
+        let py = from + (y - from) * t
         let pz = b.z + (z - b.z) * t
         let low = py.to_f32() - 0.35
         let shut = false
