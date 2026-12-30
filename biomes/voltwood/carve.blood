@@ -321,14 +321,17 @@ pub fn rooted(mut c: Cloud, mut trunk: Limb, b: Bark, r0: f32, n: u64, far: f32,
         let lift = c.range(0.42, 0.55)
         let off = std.f32.rem_euclid(a - std.f32.PI * 0.5 + std.f32.PI, std.f32.TAU) - std.f32.PI
         if off.abs() < open { continue }
-        trunk.toes.push((a, w / r0 * 1.0, w * 1.35, high))
+        // Every third root is a long thin one. The trunk swells out to meet each root, so that it grows from the wood instead of leaning on it.
+        let (slim, reach) = if i % 3 == 1 { (0.72f32, 1.0f32) } else { (1.0f32, 0.86f32) }
+        let (w, long) = (w * slim, long * reach)
+        trunk.toes.push((a, w / r0 * 1.15, w * 1.9, high * 1.3))
         let l = Limb.new()
         for k in 0..=9 {
             let t = k.to_f32() / 9.0
-            let out = around(a + bend * t * t + 0.12 * std.f32.sin(phase + t * 7.0) * t)
-            let y = high * (lift + 0.12) * std.f32.pow(1.0 - t, 3.4) + 0.20 * w * std.f32.sin(phase + t * 9.0) * t + mix(0.05, -0.80, t * t)
-            let r = w * (0.12 + 0.88 * step01(0.0, 0.30, t)) * (0.92 * std.f32.pow(1.0 - t, 0.75) + 0.10)
-            l.to(out.scale(r0 * 0.36 + (long + 0.26 * r0) * t).add(v3(0.0, y, 0.0)), r)
+            let out = around(a + bend * t * t + 0.20 * std.f32.sin(phase + t * 7.0) * t)
+            let y = high * (lift + 0.12) * std.f32.pow(1.0 - t, 2.4) + 0.20 * w * std.f32.sin(phase + t * 9.0) * t + mix(0.05, -0.80, t * t)
+            let r = w * (0.12 + 0.88 * step01(0.0, 0.50, t)) * (0.92 * std.f32.pow(1.0 - t, 0.75) + 0.10)
+            l.to(out.scale(r0 * 0.27 + (long + 0.26 * r0) * t).add(v3(0.0, y, 0.0)), r)
             // Whatever simpler forms leave out must not change the chances of what follows, or another tree would grow.
             let had = c.state
             if k == 4 && i % 2 == 0 && c.lod < 2 { fork_root(mut c, l.p[4], out, long * 0.55, w * 0.42, b) }
