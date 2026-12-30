@@ -244,6 +244,8 @@
     const title = Title({ gl, x, alloc, cam, canvas, use: p => use(p), uniAt, NU, stateAt, NS, shownAt, shownLen: MAXE * SHOWN, eyeAt, state, shown, sound: () => sound });
 
     // Creatures: grown once each, drawn many times with different joints.
+    // Playing together: other players nearby are told where we are and shown where they are.
+    const net = Net({ x, stateAt, NS, state, quiet: location.hash === '#hold' });
     // The test link (#all): every animal unlocked, starting as Hoozap.
     if (location.hash === '#all') {
       const S = state(); S[13] = 2 ** x.wilds_species() - 4;
@@ -536,7 +538,7 @@
     // <UI
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
-      title, ui,
+      title, ui, net,
       sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
       swap: k => x.wilds_swap(stateAt, NS, k), grow, small,
@@ -563,7 +565,7 @@
       // UI> the menus take the hands while they are open, and hush the world (button bit 16).
       if (ui) { const g = ui.frame(dt, mx, mz, held | (taps & 15)); mx = g[0]; mz = g[1]; if (g[2] !== (held | (taps & 15))) { held = g[2]; taps = 0; } }
       // <UI
-      if (title.phase !== 'play') { taps = 0; lag = 0; } else lag += dt;
+      if (title.phase !== 'play') { taps = 0; lag = 0; } else { lag += dt; net.tick(performance.now()); }
       while (lag >= 1 / 60) {
         x.wilds_step(stateAt, NS, mx, mz, cam.yaw, held | (taps & 15), 1 / 60); taps = 0; lag -= 1 / 60;
         events();

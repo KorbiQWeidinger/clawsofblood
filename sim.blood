@@ -8,6 +8,9 @@
 namespace wilds
 
 pub const MAX_ENTITIES: u64 = 24
+/// The last places hold other players, set from outside by [[peer]]. Their ALIVE is 3.
+pub const PEERS: u64 = 4
+priv const FIRST_PEER: u64 = 20
 priv const HEAD: u64 = 32
 priv const SLOT: u64 = 30
 priv const EVENTS: u64 = 16
@@ -644,7 +647,7 @@ priv fn populate(mut s: [f64], dt: f64) {
     s[H_SPAWN] = 1.2
     let free: u64 = 0
     let count: u64 = 0
-    for i in 1..MAX_ENTITIES {
+    for i in 1..FIRST_PEER {
         if s[e(i, ALIVE)] == 0.0 { if free == 0 { free = i } } else { count += 1 }
     }
     if free == 0 || count >= 9 { return }
@@ -656,6 +659,41 @@ priv fn populate(mut s: [f64], dt: f64) {
     let level = std.f64.floor(1.0 + far / 350.0 + roll(mut s).to_f64() * 1.5)
     let kind = native(mut s, x, z)
     spawn(mut s, free, kind.to_f64(), x, z, level)
+}
+
+/// Places another player in peer place `n` (0 to 3), or clears it when `there` is false.
+/// `acts` has bit 1 while that player strikes and bit 2 while it dodges.
+pub fn peer(mut s: [f64], n: u64, there: bool, kind: u32, x: f64, y: f64, z: f64, yaw: f64, vx: f64, vz: f64, acts: u32) {
+    if n >= PEERS { return }
+    let i = FIRST_PEER + n
+    if !there || kind >= SPECIES {
+        s[e(i, ALIVE)] = 0.0
+        return
+    }
+    if s[e(i, ALIVE)] != 3.0 {
+        for f in 0..SLOT { s[e(i, f)] = 0.0 }
+        s[e(i, ALIVE)] = 3.0
+        s[e(i, HP)] = 1.0
+        s[e(i, HP_MAX)] = 1.0
+        s[e(i, SCALE)] = 1.0
+        s[e(i, LEVEL)] = 1.0
+        s[e(i, ATTACK)] = -1.0
+        s[e(i, DODGE)] = -1.0
+        s[e(i, GROUNDED)] = 1.0
+        s[e(i, X)] = x
+        s[e(i, Z)] = z
+    }
+    s[e(i, KIND)] = kind.to_f64()
+    // Ease toward where it says it is, so late messages do not make it jump.
+    s[e(i, X)] = s[e(i, X)] + (x - s[e(i, X)]) * 0.5
+    s[e(i, Z)] = s[e(i, Z)] + (z - s[e(i, Z)]) * 0.5
+    s[e(i, Y)] = y
+    s[e(i, TURN)] = (yaw - s[e(i, YAW)]) * 4.0
+    s[e(i, YAW)] = yaw
+    s[e(i, VX)] = vx
+    s[e(i, VZ)] = vz
+    if (acts & 1) != 0 && s[e(i, ATTACK)] < 0.0 { s[e(i, ATTACK)] = 0.0 }
+    if (acts & 2) != 0 && s[e(i, DODGE)] < 0.0 { s[e(i, DODGE)] = 0.0 }
 }
 
 /// Advances the game by `dt` seconds. `mx`, `mz` are the stick, seen from a camera turned `cam_yaw`.
@@ -690,7 +728,15 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
     }
     player(mut s, mx, mz, cam_yaw, buttons, d)
     for i in 1..MAX_ENTITIES {
-        if s[e(i, ALIVE)] != 0.0 { wild(mut s, i, d) }
+        if s[e(i, ALIVE)] == 3.0 {
+            // Another player: it is moved by its own game; here it only keeps walking between messages.
+            s[e(i, X)] = s[e(i, X)] + s[e(i, VX)] * d
+            s[e(i, Z)] = s[e(i, Z)] + s[e(i, VZ)] * d
+            s[e(i, STRIDE)] = s[e(i, STRIDE)] + std.f64.hypot(s[e(i, VX)], s[e(i, VZ)]) * d
+            s[e(i, AGE)] = s[e(i, AGE)] + d
+            if s[e(i, ATTACK)] >= 0.0 { s[e(i, ATTACK)] = s[e(i, ATTACK)] + d; if s[e(i, ATTACK)] > 0.42 { s[e(i, ATTACK)] = -1.0 } }
+            if s[e(i, DODGE)] >= 0.0 { s[e(i, DODGE)] = s[e(i, DODGE)] + d; if s[e(i, DODGE)] > 0.32 { s[e(i, DODGE)] = -1.0 } }
+        } else if s[e(i, ALIVE)] != 0.0 { wild(mut s, i, d) }
     }
     populate(mut s, d)
 }
