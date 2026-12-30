@@ -109,10 +109,13 @@ pub struct Attack {
     /// Whom it is aimed at, 0 for nobody, and whether it goes past.
     pub aimed: u32 = 0
     pub missed: bool = false
-    /// The feathers that find their target, one bit each.
+    /// The feathers that find their target, one bit each. For a chain the ones of `more` that are hit.
     pub finds: u32 = 0
     /// Whom it goes on to after the one it is aimed at, 0 for nobody.
     pub more: [u32; 2] = [0; 2]
+    /// Where those are, as `now` for the first one, and whether they are there on this device at all.
+    spots: [[f64; 3]; 2] = [[0.0; 3]; 2]
+    known: [bool; 2] = [false; 2]
     /// Whether something stands in the feathers' way, so that all of them end there.
     pub walled: bool = false
     /// How fast he was when it began.
@@ -399,7 +402,7 @@ pub enum Struck { Nothing, Missed, Hit { hurt: i32, push: math.Vec3, stun: f32 }
 
 const STILL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
 
-priv fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
+fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
     let hurt = std.num.min(most, l.health)
     l.health -= hurt
     .Hit { hurt, push, stun }

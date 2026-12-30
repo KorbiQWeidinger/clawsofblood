@@ -110,12 +110,17 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
         let to = math.Vec3.new((b.x - o.bird.x).to_f32(), (b.y - o.bird.y).to_f32(), (b.z - o.bird.z).to_f32()).sub(from)
         if h.kind == hoozap_moves.THUNDER { to = to.add(b.way().scale(b.speed * soon)) }
         let far = to.length()
-        if far > hoozap_moves.reach(h.kind) + DRIFT { h.aimed = 0; h.finds = 0 } else if h.kind == hoozap_moves.THUNDER && !h.missed && far > 0.5 {
+        if far > hoozap_moves.reach(h.kind) + DRIFT { h.aimed = 0; h.finds = 0; h.more = [0; 2] } else if h.kind == hoozap_moves.THUNDER && !h.missed && far > 0.5 {
             // News are late, so on my screen he does not stand quite where he does on his. What was aimed well comes at me here too.
             h.way = to.scale(1.0 / far)
             h.far = std.f32.max(h.far, std.f32.min(far, hoozap_moves.JUMP + DRIFT))
         }
         o.angry = 0.0
+    }
+    // The same for whoever a chain goes on to. Those before him may not be there on my screen, so it counts from the first one on.
+    for i in 0..2u64 {
+        if h.aimed == me || h.more[i] != me { continue }
+        if apart(b, o.bird) > hoozap_moves.reach(h.kind) + hoozap_moves.LINK * (i + 1).to_f32() + DRIFT { h.more[i] = 0 } else { o.angry = 0.0 }
     }
     if !o.attack.over() {
         let i: u64 = if o.past[0].over() || !o.past[1].over() && o.past[0].mark < o.past[1].mark { 0 } else { 1 }
@@ -161,7 +166,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
             // Feathers and lightning follow whom they are meant for, on every screen.
             for l in all {
                 let there = l
-                if l.who == a.aimed { let _ = a.strike(mut there) }
+                if l.who == a.aimed || a.linked(l.who) < 3 { let _ = a.strike(mut there) }
             }
             if ready && me.alive() {
                 let l = hoozap_moves.Life { who, ..me.life(b, mine) }

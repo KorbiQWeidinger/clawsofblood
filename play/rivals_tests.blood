@@ -1,7 +1,7 @@
 /// Two players on two devices, each with his own calculation, and news that take their time.
 namespace play
 
-priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
+priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, level: u32 = 1, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
 
 priv fn sides(gap: f64) -> [Side; 2] {
     let a = Side { bird: hoozap_moves.Bird { y: 60.0, speed: 7.0, swift: 0.6 }, half: 77 }
@@ -23,8 +23,8 @@ priv fn Side.asks(mut s: Side, kind: u32, at: u64, late: u64, wish: hoozap_moves
     done
 }
 
-/// One frame of one side; `from` is the other one.
-priv fn Side.frame(mut s: Side, from: Side, at: u64, late: u64) {
+/// One frame of one side; `from` are the other ones.
+priv fn Side.frame(mut s: Side, from: [Side], at: u64, late: u64) {
     let d: f32 = 1.0 / 60.0
     let who = number(s.half)
     s.me.rest(d)
@@ -43,12 +43,16 @@ priv fn Side.frame(mut s: Side, from: Side, at: u64, late: u64) {
             .Hit { hurt, push, stun } => { s.others.hurt(lives[i].who, lives[i].struck, hurt) }
         }
     }
-    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 } }, Coming {})
+    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 }, level: s.level }, Coming {})
     if at % 6 == 0 { s.told.push((at + late, [s.half.to_f64(), 5.0, 24.0, s.bird.x, s.bird.y, s.bird.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), f[3].to_f64(), at.to_f64()])) }
     let news: Vec<f64> = []
-    for t in from.told { if t.0 <= at { news = t.1.clone() } }
+    for o in from {
+        let last: Vec<f64> = []
+        for t in o.told { if t.0 <= at { last = t.1.clone() } }
+        for v in last { news.push(v) }
+    }
     s.others.step(news, d)
-    for m in from.mail { if m.0 == at { if s.others.deed([from.half.to_f64(), 5.0], m.1, who, s.bird) { s.won = true } } }
+    for o in from { for m in o.mail { if m.0 == at { if s.others.deed([o.half.to_f64(), 5.0], m.1, who, s.bird) { s.won = true } } } }
     let _ = s.others.strike(mut s.me, mut s.bird, s.strikes.now, who, true)
 }
 
@@ -56,8 +60,8 @@ priv fn run(mut two: [Side; 2], from: u64, frames: u64, late: u64) {
     for t in from..from + frames {
         let a = two[0].clone()
         let b = two[1].clone()
-        two[0].frame(b, t, late)
-        two[1].frame(a, t, late)
+        two[0].frame([b], t, late)
+        two[1].frame([a], t, late)
     }
 }
 
@@ -198,5 +202,62 @@ test "a higher attack value counts on the other's screen, but only as much as th
         a.missed = true
         let .Some(h) = heard_attack(5, level, told_attack(a)) else { assert false; continue }
         assert (h.might * 20.0 - counts.to_f32()).abs() < 0.01 && h.kind == hoozap_moves.STRIKE && h.missed && !h.walled && h.aimed == 9
+    }
+}
+
+test "a chain hits each player on his own device as the one who strikes sees it, also past somebody only he knows" {
+    for late in [2u64, 6, 12] {
+        // With a wild one of his in it, which has the first, the second or no place in the chain.
+        for wild in 0..3u32 {
+            let same: u32 = 0
+            let both: u32 = 0
+            for k in 0..14u64 {
+                let two = sides(6.0)
+                let a = two[0].clone()
+                let b = two[1].clone()
+                let c = Side { bird: hoozap_moves.Bird { x: 4.0, y: 60.0, z: -11.0, speed: 7.0, swift: 0.6 }, half: 4242, level: 30 }
+                c.strikes.now = first_attack(number(c.half), 5.0)
+                a.level = 30
+                b.level = 30
+                let guess = [100i32, 100]
+                for t in 0..110u64 {
+                    if t == 40 {
+                        a.strikes.now.mark += k
+                        let lives = a.others.lives()
+                        assert lives.len() == 2
+                        let w = if wild == 1 { b.bird.z + 2.0 } else { b.bird.z - 2.0 }
+                        if wild > 0 { lives.push(hoozap_moves.Life { x: a.bird.x, y: 60.0, z: w, who: 55 }) }
+                        let plan = a.strikes.now.plan_at(hoozap_moves.CHAIN_LIGHTNING, a.bird, hoozap_moves.Wish {}, lives, 0)
+                        assert plan.aimed == (if wild == 1 { 55 } else { number(b.half) })
+                        assert a.strikes.begin(mut a.bird, plan, 0, plan.far)
+                        a.mail.push((t + late, told_attack(a.strikes.now)))
+                    }
+                    let (x, y, z) = (a.clone(), b.clone(), c.clone())
+                    a.frame([y.clone(), z.clone()], t, late)
+                    b.frame([x.clone(), z], t, late)
+                    c.frame([x, y], t, late)
+                    for o in a.others.all { let i: u64 = if o.me.who == number(b.half) { 0 } else { 1 }
+                        guess[i] = std.num.min(guess[i], o.me.health) }
+                }
+                if guess[0] == b.me.health && guess[1] == c.me.health { same += 1 }
+                if b.me.health < 100 && c.me.health < 100 { both += 1 }
+                // The one who strikes never hits himself.
+                assert a.me.health == 100
+            }
+            assert both >= 5 && same >= 13
+        }
+    }
+}
+
+test "a chain that is told of from too far away does nothing" {
+    for gap in [30.0f64, 50.0] {
+        let two = sides(gap)
+        two[0].level = 30
+        run(mut two, 0, 40, 6)
+        // 16 metres to the first, 20 more to me at most, and a little for late news.
+        let w: [u32; 7] = [1 | (hoozap_moves.CHAIN_LIGHTNING << 8) | (20 << 16) | (3 << 24), 9999, 77, 0x7fff7fff, 5000, 78, number(two[1].half)]
+        let _ = two[1].others.deed([two[0].half.to_f64(), 5.0], w, number(two[1].half), two[1].bird)
+        run(mut two, 40, 90, 6)
+        assert two[1].me.health == (if gap < 40.0 { 100 - hoozap_moves.SHARES[2] } else { 100 })
     }
 }

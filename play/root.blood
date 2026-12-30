@@ -171,15 +171,18 @@ priv fn Flight.plant(mut f: Flight) {
         if !t.over() && dx * dx + dz * dz < 4900.0 { continue }
         f.planted += 1
         let n = f.planted.to_u64()
-        let side = (hoozap_moves.dice(n, 11) - 0.5) * 1.1
-        let far = 22.0 + 20.0 * hoozap_moves.dice(n, 12)
+        // For a chain three grow next to each other, or it would never find a second one.
+        let chain = f.strikes.set[hoozap_moves.BLOW.to_u64()] == hoozap_moves.CHAIN_LIGHTNING
+        let group = if chain { n / 3 } else { n }
+        let side = (hoozap_moves.dice(group, 11) - 0.5) * 1.1 + (if chain { ((n % 3).to_f32() - 1.0) * 0.26 } else { 0.0 })
+        let far = 22.0 + 20.0 * hoozap_moves.dice(group, 12) * (if chain { 0.3 } else { 1.0 })
         let .Some(home) = f.wood.perch(f.bird, far, side, (hoozap_moves.dice(n, 13) - 0.3) * 6.0) else { continue }
         // They keep apart, so that a jump meets one at a time.
         let close = false
         for o in f.crystals {
             let ox = o.life.x - home[0]
             let oz = o.life.z - home[2]
-            if ox * ox + oz * oz < 144.0 { close = true }
+            if ox * ox + oz * oz < (if chain { 16.0 } else { 144.0 }) { close = true }
         }
         if close { continue }
         // Every other one drifts to and fro, which makes it harder to hit.
