@@ -56,7 +56,7 @@ type Form = {
 };
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 1.36, thunderhoo: 1.36 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.36 };
 
 /** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
 const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {

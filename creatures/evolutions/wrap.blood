@@ -22,6 +22,8 @@ uniform vec4 evolve;
 uniform float aura;
 void main(){
   vec3 n=normalize(vN), v=normalize(EYE-vP); float face=abs(dot(n,v));
+  // Folded skin may have lost its direction.
+  if(!(face>=0.&&face<=1.)) face=.6;
   // The new one comes from the mark on his chest outward, and the old one goes the same way, so together they are one body.
   float far=length((vRest-vec3(0.,.15,.75))*vec3(.80,1.,1.))+(vn(vRest.xy*7.+vRest.z*5.)-.5)*.42, edge=evolve.x*4.4-.22;
   if(evolve.z>.5) edge=(1.-evolve.x)*4.4-.22;
@@ -30,6 +32,7 @@ void main(){
   if(aura>0.){ o=vec4(zap(vec3(.05,.42,.62))*face*face*heat*(1.-smoothstep(.0,.5,aura))*.55,1.); return; }
   body_();
   if(vKind>=14){ o.rgb*=1.-heat; return; }
+  if(any(isnan(o.rgb))||any(isinf(o.rgb))) o.rgb=vec3(.1);
   float hot=exp(-ends*4.5);
   // Light has no shadows, but it has depth: white where it faces us, the colour of the lightning toward the outline, and
   // what was dark in his plumage stays a little darker. Slow waves run up through it.
@@ -38,10 +41,13 @@ void main(){
   // White plumage has only its shadows to tell its feathers apart.
   if(SNOW>.5){ l=smoothstep(.45,1.,l)*.5; thick=smoothstep(.25,1.,face); }
   vec3 light=mix(mix(deep,mid,smoothstep(0.,.55,thick)),white,smoothstep(.35,1.,thick)*(.52+.30*wave)+.20*smoothstep(.10,.55,l));
-  light*=.80+.30*smoothstep(.02,.35,l);
+  // Dark parts turn bluer, never grey. The bare skin is as bright as the plumage that is leaving it.
+  if(vKind==1) l=max(l,.30);
+  light*=mix(zap(vec3(.55,.98,1.18)),vec3(1.1),smoothstep(.0,.30,l));
   // It wells up from the mark: the chest first, the tips of the wings last.
   float full=smoothstep(0.,.45,heat*1.45-far*.22); o.rgb=mix(o.rgb,light,full)+mid*full*(1.-full)*1.2;
-  if(evolve.x<1.) o.rgb=mix(o.rgb,mid,.6*hot)+vec3(.35)*hot*hot*hot;
+  // Where one gives way to the other a broad band of light hides that both are not equally wide, and what is inside.
+  if(evolve.x<1.){ float band=exp(-ends*2.2); if(!gl_FrontFacing&&vKind<3) o.rgb=max(o.rgb,mid); o.rgb=mix(o.rgb,white,.85*band)+mid*.25*hot; }
 }
 """
 

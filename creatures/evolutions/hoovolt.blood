@@ -10,16 +10,19 @@ const HOOVOLT_SECONDS: f32 = 8.6
 const SMALL: f32 = 0.30
 const LARGE: f32 = 0.55
 /// How much taller than Hoozap Hoovolt is in units of the mesh: both are stretched to the same height where they change places.
-const TALLER: f32 = 1.0
+const TALLER: f32 = 1.18
 /// Where the ankles are below the middle of the mesh, by which the feet stay on the ground when the body bends.
 const ANKLE_OLD: f32 = 1.20
-const ANKLE_NEW: f32 = 1.20
+const ANKLE_NEW: f32 = 1.893
 /// How far the tail is raised so that it does not go through the ground.
 const TAIL_OLD: f32 = 0.56
 const TAIL_NEW: f32 = 0.56
 /// Where Hoovolt's feet stand: aside and how far his toes reach, in units of the mesh.
 const FOOT_ASIDE: f32 = 0.45
-const TOES_REACH: f32 = 0.40
+const TOES_REACH: f32 = 0.50
+/// How high the middle of each body is above its soles, in units of the mesh.
+const MIDDLE_OLD: f32 = 1.45
+const MIDDLE_NEW: f32 = 2.05
 
 /// The moments of the story, in seconds.
 const FLICKER: f32 = 1.2
@@ -99,8 +102,8 @@ priv fn hoovolt(t: f32) -> Moment {
     let open = std.f32.clamp(burst, 0.0, 1.0)
     let wings = Wings {
         fold: 1.0 - ramp(0.0, 0.85, open)
-        tuck: 1.0 - open * mix(0.95, 0.52, calm)
-        raise: mix(0.05, mix(0.30 * (burst - 1.0) + 0.06, -0.10, calm), open) + 0.012 * std.f32.sin(t * 2.3) * open
+        tuck: 1.0 - open * mix(0.95, 0.60, calm)
+        raise: mix(0.05, mix(0.30 * (burst - 1.0) + 0.06, 0.05, calm), open) + 0.012 * std.f32.sin(t * 2.3) * open
         bend: 0.8 * (1.0 - burst) * ramp(0.0, 0.5, open)
     }
     // He lands with his head low and lifts it to look at us.
@@ -118,7 +121,7 @@ priv fn hoovolt(t: f32) -> Moment {
     fx[2] = t - STRIKE
     fx[3] = std.f32.max(0.8 * stutter, ramp(GATHER, GATHER + 0.5, t) * (1.0 - ramp(RISE + 0.2, PULLS[0], t))) + 0.6 * ramp(LAND, LAND + 0.2, t) * (1.0 - ramp(LAND + 1.0, LAND + 1.9, t))
     // His middle and how large he is, in metres, how hard he is being pulled, and how bright his claws spark.
-    fx[4] = lift + size * 1.45
+    fx[4] = lift + size * mix(MIDDLE_OLD, MIDDLE_NEW, g)
     fx[5] = size
     fx[6] = pull
     fx[7] = ramp(LAND - 0.08, LAND, t) * mix(1.0, 0.22, ramp(LAND + 0.4, LAND + 1.6, t))
@@ -130,8 +133,8 @@ priv fn hoovolt(t: f32) -> Moment {
         old
         new
         tall: [mix(1.0, TALLER, g) * (1.0 + 0.10 * pull), mix(1.0 / TALLER, 1.0, g) * (1.0 + 0.10 * pull)]
-        far: mix(5.0, 7.7, away)
-        high: mix(0.50, 0.84, away) + 0.25 * high
+        far: mix(5.2, 9.8, away)
+        high: mix(0.50, 1.12, away) + 0.25 * high
         round: mix(-0.10, 0.12, ramp(0.0, HOOVOLT_SECONDS, t))
         above: mix(0.10, 0.03, away)
         glow: std.f32.max(0.22 * charge * (1.0 - change), 0.75 * heat) + 0.30 * pull + (if t > STRIKE { 0.8 * std.f32.exp(-(t - STRIKE) * 3.5) } else { 0.8 * ramp(STRIKE - 0.08, STRIKE, t) }) + 0.10 * fx[7]
