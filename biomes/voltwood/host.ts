@@ -272,7 +272,8 @@
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z, t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
       if (t.state !== 2) return false;
       const d = t.d = Math.hypot(t.d, Math.max(t.lo + 25 - cam.y, 0, cam.y - t.hi));
-      if (l > 0 && d < s * (t.split ? 1.12 : 1.05) * Q.detail) {
+      // On a phone the finest ground, with every blade and frond, ends sooner than the rest would ask for.
+      if (l > 0 && d < s * (t.split ? 1.12 : 1.05) * Q.detail * (small && l === 1 ? .76 : 1)) {
         const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => { const a = (tx * 2 + i) * s / 2 - cam.x, b = (tz * 2 + j) * s / 2 - cam.z; return want(l - 1, tx * 2 + i, tz * 2 + j, Math.hypot(Math.max(a, 0, -(a + s / 2)), Math.max(b, 0, -(b + s / 2)))); });
         if (kids.every(k => k.state === 2)) { t.split = true; for (const k of kids) pick(k.l, k.tx, k.tz); return true; }
       }
