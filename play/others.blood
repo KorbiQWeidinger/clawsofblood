@@ -97,6 +97,8 @@ pub struct Other {
     guess: f32 = 0.0
     /// Seconds since one of us two struck at the other.
     pub angry: f32 = 1000.0
+    /// How far away from me he was, in metres.
+    far: f32 = 0.0
     /// The stamina he can have at most, by what I have seen him do.
     pub purse: f32 = 1.0
 }
@@ -227,8 +229,8 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
             q.all.push(o)
         }
     }
-    // Whoever vanishes in the middle of a fight has left it.
-    for o in q.all { if !o.here && o.angry < WALKS_OUT && o.me.alive() && !o.calm && o.birth.age < 0.0 { q.lost.push(o.clone()) } }
+    // Whoever vanishes in the middle of a fight has left it. Once he has flown away from me he may go.
+    for o in q.all { if !o.here && o.angry < WALKS_OUT && o.far < NOTICE && o.me.alive() && !o.calm && o.birth.age < 0.0 { q.lost.push(o.clone()) } }
     q.all.retain { o => o.here }
     for i in 0..q.all.len() { q.all[i].step(dt) }
 }

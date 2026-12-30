@@ -1,10 +1,14 @@
 // The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
+// ?step=all puts all forms side by side, as large as they are.
 // What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
 
 /** The steps, in the order of evolutions.blood. */
 const STEPS: { key: string; name: string; from: string; to: string }[] = [
   { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
+  { key: 'thunderhoo', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
 ];
+/** How far each form stands to the side when all are shown, in metres. */
+const PLACES = [-1.56, -.72, .80];
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -23,14 +27,37 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
       const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
       return { step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
     };
+    // All forms side by side, each as the steps leave him, with his wings drawn in: his place across, and how he stands.
+    type Beside = { form: Form; x: number; s: Stance };
+    const beside = async (): Promise<Beside[]> => {
+      const all = [{ name: STEPS[0].from, s: see(0, 0).subarray(0, 48) }, ...STEPS.map((e, i) => ({ name: e.to, s: see(i, x.evolutions_seconds(i)).subarray(48, 96) }))];
+      return Promise.all(all.map(async ({ name, s }, i) => {
+        // Who uses his joints folds his wings by them, the others by one number.
+        if (s[Stance.rig + 23]) { s[Stance.rig + 4] = s[Stance.rig + 12] = s[Stance.rig + 22] = 1; } else s[Stance.fold] = 1;
+        const it = await form(name); it.grow(seed); return { form: it, x: PLACES[i], s };
+      }));
+    };
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
     // Who asks a device for less motion gets the first moment, and starts it by hand.
-    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), t = 0, after = 0, running = !still;
+    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), row: Beside[] | null = q.get('step') === 'all' ? await beside() : null, t = 0, after = 0, running = !still;
 
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
+    const drawRow = (all: Beside[], view: View, w: number, h: number, free: number) => {
+      const l = lensAt(view.yaw - home.yaw, Math.max(-.02, view.pitch + .03), 7.1 * view.far / FAR / Math.max(.75, free), [0, 1.02, 0], w, h, 1 - free), kin = all[0].form.kin(seed), clock = 2 + after;
+      // The same camera for one who stands `x` metres aside.
+      const aside = (x: number): Lens => { const lens = l.lens.slice(); for (let r = 0; r < 4; r++) lens[12 + r] += lens[r] * x; return { ...l, lens, eye: [l.eye[0] - x, l.eye[1], l.eye[2]] }; };
+      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      // The rock, wide enough for all of them.
+      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8;
+      gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.u('lens'), false, wide); gl.uniform3f(ground.u('eye'), l.eye[0] / 1.9, l.eye[1], l.eye[2]); gl.uniform3f(ground.u('now'), 0, 0, h); gl.uniform4fv(ground.u('kin'), kin); gl.uniform4fv(ground.u('fx'), fx); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, GROUND);
+      all[0].form.sky(l);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, true); gl.depthMask(true); gl.disable(gl.BLEND);
+    };
     // `free` is the part of the picture above the buttons, in whose middle he stands.
     const draw = (view: View, w: number, h: number, free = 1) => {
+      if (row) return drawRow(row, view, w, h, free);
       const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow, tallOld, tallNew] = m.subarray(96), kin = now.old.kin(seed);
       const near = far * view.far / FAR / Math.max(.75, free), low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
       // The camera stays above the ground.
@@ -65,6 +92,7 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
     document.head.append(style);
     const bar = document.getElementById('bar')!, box = (cls: string, label: string) => { const b = document.createElement('div'); b.className = `glass ${cls}`; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
     const button = (to: HTMLElement, name: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', act); to.append(b); return b; };
+    const again = box('tabs', 'Play');
     const play = () => { t = 0; running = true; };
     // The moment: a finger, the mouse, the arrow keys or the cross of a controller take hold of it, and it stops there.
     const time = box('time', 'Moment'), slide = document.createElement('input'); time.append(slide);
@@ -83,20 +111,22 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
       try { const g = [...navigator.getGamepads()].find(p => p?.connected && p.mapping === 'standard'), way = g ? Number(g.buttons[15].pressed) - Number(g.buttons[14].pressed) : 0; if (way) go(t + way * dt * 1.5); } catch { /* Not allowed here. */ }
     };
     // Which one, and again. The last one picked wins, however long the others take to load.
-    let wish = now.step;
+    const ALL = STEPS.length;
+    let wish = row ? ALL : now.step;
     const which = box('tabs', 'Evolutions'), tabs = STEPS.map((s, i) => button(which, s.name, () => {
-      wish = i; if (i === now.step) return play();
+      wish = i; row = null; if (i === now.step) { tell(); return play(); }
       tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
     }));
-    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish].key}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
-    const again = box('tabs', 'Play'); button(again, 'Again', play);
-    tell(); bar.prepend(time, ...(STEPS.length > 1 ? [which] : []), again); Look.one(which);
+    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside().then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? 'all'}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    button(again, 'Again', play);
+    tell(); bar.prepend(time, which, again); Look.one(which);
 
     let last = 0; const dock = document.getElementById('dock')!;
     Inspect({
       title: 'Evolutions', home, near: 4, distant: 20,
-      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; cross(dt); if (running) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = t < now.seconds ? 0 : after + (still ? 0 : dt); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
-      stats: () => [['s', t.toFixed(1)], ['triangles', [now.old, now.new].reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
+      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; if (!row) cross(dt); if (running && !row) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = !row && t < now.seconds ? 0 : after + (still ? 0 : dt); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
+      stats: () => [...(row ? [] : [['s', t.toFixed(1)] as [string, string]]), ['triangles', (row ? row.map(e => e.form) : [now.old, now.new]).reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
     });
     // One turns him by hand here, and the picture needs the room.
     bar.querySelector('[aria-label=Angle]')?.remove();

@@ -171,7 +171,7 @@ This replaces the wheel and switching in the middle of a fight.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
-- **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
+- **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
@@ -288,7 +288,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
-- **With nobody near, a fight cannot go on after you close the page.** The computer plays for you on the device of the player you fight. A fight with wild ones only ends without a result.
+- **With nobody near, a fight goes on only when you are back.** The computer plays for you on the device of the player you fight. A fight with wild ones is written down on your own device. Online, up to half a minute of it is played by the computer the moment you return; offline it waits. Whoever deletes the browser's data, or opens another device, gets out of a fight with wild ones.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 
