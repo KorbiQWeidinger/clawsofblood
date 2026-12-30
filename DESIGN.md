@@ -215,7 +215,7 @@ This replaces the wheel and switching in the middle of a fight.
 | ![Splotter, a teal otter holding a ball of water](design/images/creature-splotter.jpg) **Splotter**<br>Water otter. Water, runs and swims. | ![Zapray, a dark ray with lightning in its fins](design/images/creature-zapray.jpg) **Zapray**<br>Volt ray. Storm, swims. | ![Chillynx, a dark lynx with a mane of ice](design/images/creature-chillynx.jpg) **Chillynx** (working name)<br>Ice lynx. Ice, runs. |
 | ![Flambat, a black bat with cracked lava wings](design/images/creature-flambat.jpg) **Flambat** (working name)<br>Lava bat. Fire, flies. | ![Shadeleon, a black chameleon trailing purple smoke](design/images/creature-shadeleon.jpg) **Shadeleon**<br>Shadow chameleon. Shadow, walks. | ![Glowlotl, a glowing axolotl](design/images/creature-glowlotl.jpg) **Glowlotl**<br>Light axolotl. Light, glides through water and air. |
 
-Hoozap's picture is the older particle version, the other eight are concept images. The first versions of all nine, made of particles, are on the branch [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game).
+Hoozap's picture is the older particle version, the other eight are concept images. The first versions of all nine, made of particles, are on the branch [`existing-game`](https://github.com/KorbiQWeidinger/clawsofblood/tree/existing-game).
 
 ### Legendaries
 

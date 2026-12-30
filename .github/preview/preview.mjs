@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const SITE = "https://wildbeat.korbis.dev";
+const SITE = "https://clawsofblood.com";
 const LIMIT = 900e6; // GitHub Pages takes sites up to 1 GB
 const COLLECTED = "collected-previews.json";
 const { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN, GITHUB_RUN_ID, GITHUB_WORKFLOW_SHA } = process.env;
