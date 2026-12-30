@@ -7,13 +7,32 @@ The game is being rebuilt in small steps. Right now it is an empty page that dra
 The first version, with its world, nine creatures and menus, is on the branch
 [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game).
 
-Open `docs/index.html` to run it. It is one self-contained file, and GitHub Pages serves it at https://wildbeat.korbis.dev.
-
 Build with Blood 0.0.26:
 
-    blood check && blood lint && blood test --release
+    ./check.sh
     ./build.sh
+
+`check.sh` checks, lints and tests every package. `build.sh` writes the whole site into `dist/`, which is not committed.
+Each page is one self-contained `index.html` in the folder of its address, so `dist/creatures/hoozap/index.html` is `/creatures/hoozap/`. Open `dist/index.html` to run the game.
+A folder below `creatures/` or `biomes/` becomes a page by having a `build.sh`, which gets the output folder as its argument and
+is run from its own folder. A `package.blood` there is checked and tested as its own package.
+
+## Deploys and previews
+
+Every push to `main` is tested, built and put online at https://wildbeat.korbis.dev by `.github/workflows/pages.yml`. When a
+test or the build fails, the site stays as it was.
+
+Every open pull request is online at `https://wildbeat.korbis.dev/pr-preview/pr-<number>/` until it is closed. The top of its
+description shows the link and whether it is ready. A preview is the pull request merged with `main`, and it is built again
+when either changes. Pull requests from forks get no preview, and those with "do not merge" in the title are not
+built again when `main` changes.
+
+A preview lives in a folder, not at the root, so pages may only use relative addresses: `favicon.png` or `../../favicon.png`,
+never `/favicon.png`.
+
+## Files
 
 - `root.blood`: what the page may ask of the game
 - `host/`: the page, the frame loop and the readout, which stays visible while the game is in development
-- `bundle.blood`: folds everything into `docs/index.html`
+- `bundle.blood`: folds everything into one page
+- `public/`: files copied as they are, such as the icons

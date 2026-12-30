@@ -1,0 +1,47 @@
+name: Deploy to Pages
+# Tests and builds main, adds the newest build of every open pull request and puts it all online.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # also started by preview.yml when a preview is ready or closed
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: read # the builds of open pull requests
+  pull-requests: write # their status
+concurrency: pages
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main # always the newest main, also when an old run is started again
+      - uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+      - run: ./check.sh
+      - run: ./build.sh
+      - run: node .github/preview/preview.mjs collect dist
+        continue-on-error: true
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v5
+        id: deploy
+        continue-on-error: true
+      # Now and then GitHub does not find the upload of a second ago. Once more, a little later.
+      - run: sleep 20
+        if: steps.deploy.outcome == 'failure'
+      - uses: actions/deploy-pages@v5
+        id: again
+        if: steps.deploy.outcome == 'failure'
+      - run: node .github/preview/preview.mjs announce live
+        continue-on-error: true
+      - if: failure()
+        run: node .github/preview/preview.mjs announce failed
