@@ -53,7 +53,7 @@ pub fn Bird.airborne(mut b: Bird, speed: f32, climb: f32) {
     b.speed = speed
     b.climb = climb
     b.stalled = false
-    b.launch = if speed < OFF { 1.0 } else { 0.0 }
+    b.launch = if speed < OFF * b.swift { 1.0 } else { 0.0 }
 }
 
 /// How much room he needs around his middle.
@@ -84,11 +84,11 @@ priv fn Bird.veer(mut b: Bird, by: f32) {
 pub fn Bird.descend(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let high = b.y.to_f32() - near.ground - STAND
     if wish.flap > 0.05 && !b.worn {
-        b.airborne(std.f32.max(b.speed, 6.0), 0.25)
+        b.airborne(std.f32.max(b.speed, 6.0 * b.swift), 0.25)
         return
     }
     if !near.land && high > 0.4 {
-        b.airborne(std.f32.max(b.speed, 6.0), std.f32.min(b.climb, 0.0))
+        b.airborne(std.f32.max(b.speed, 6.0 * b.swift), std.f32.min(b.climb, 0.0))
         return
     }
     let over = b.speed * std.f32.cos(b.climb)
@@ -136,7 +136,7 @@ pub fn Bird.walk(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     if b.stamina >= READY { b.worn = false }
 
     let go = sat(wish.go)
-    let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN, smooth(0.45, 0.95, go)) }
+    let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN * b.swift, smooth(0.45, 0.95, go)) }
     asked *= 1.0 - 0.45 * sat(near.wet / 0.2)
     // Uphill is slower.
     asked *= mix(1.0, 0.65, sat(b.slope * 1.2))
@@ -161,7 +161,7 @@ pub fn Bird.walk(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let high = b.y.to_f32() - floor
     if high > DROP {
         // Over an edge: the wings open and carry him off.
-        b.airborne(std.f32.max(b.speed, 4.0), -0.10)
+        b.airborne(std.f32.max(b.speed, 4.0 * b.swift), -0.10)
         return
     }
     b.y += (-high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
@@ -169,7 +169,9 @@ pub fn Bird.walk(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     if wish.flap <= 0.05 { b.ready = true }
     if wish.flap > 0.05 && b.ready {
         let over = std.f32.max(b.speed, 2.2)
-        b.airborne(std.f32.sqrt(over * over + LEAP * LEAP), std.f32.atan2(LEAP, over))
+        // A slower one falls more slowly too, so this takes him just as high.
+        let up = LEAP * std.f32.sqrt(b.swift)
+        b.airborne(std.f32.sqrt(over * over + up * up), std.f32.atan2(up, over))
         b.launch = 1.0
         b.ready = false
         if !b.worn {

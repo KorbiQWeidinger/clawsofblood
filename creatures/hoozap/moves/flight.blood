@@ -67,7 +67,13 @@ pub struct Bird {
     /// How hard he beats, eased.
     pub effort: f32 = 0.0
     pub tuck: f32 = 0.0
+    /// What is left, in parts of all he can have.
     pub stamina: f32 = 1.0
+    /// How much he can have and how fast it comes back, both in parts of what everybody begins with. Levels raise them.
+    pub reserve: f32 = 1.0
+    pub refill: f32 = 1.0
+    /// How fast he is, in parts of the full speed. All speeds in this file are those of the full speed. Levels raise it.
+    pub swift: f32 = 1.0
     pub worn: bool = false
     pub stalled: bool = false
     /// Seconds since the last beat.
@@ -114,6 +120,14 @@ pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t
 /// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
 pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
 
+/// His speed in his own measure: what one with the full speed would fly in his place.
+pub fn Bird.own(b: Bird) -> f32 { b.speed / b.swift }
+/// Makes him faster or slower for good, and what he has of speed right now as well.
+pub fn Bird.quicken(mut b: Bird, swift: f32) {
+    b.speed *= swift / b.swift
+    b.swift = swift
+}
+
 /// The direction he flies in.
 pub fn Bird.way(b: Bird) -> math.Vec3 {
     let (sy, cy) = std.f32.sin_cos(b.yaw)
@@ -146,12 +160,14 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
         b.beat = 0.0
         return
     }
+    // All that follows is reckoned in his own measure, so a slower one flies the same way and only covers less ground.
+    let own = b.own()
     let launch = sat(b.launch)
     b.launch = std.f32.max(0.0, b.launch - dt / 0.9)
     b.low += (HIGH - b.low) * ease(1.6, dt)
     let ask = sat(wish.flap)
     let dive = sat(wish.dive)
-    b.air = b.air.add(near.air.sub(b.air).scale(ease(2.5, dt)))
+    b.air = b.air.add(near.air.scale(b.swift).sub(b.air).scale(ease(2.5, dt)))
     b.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - b.lean) * ease(6.0, dt)
 
     // Wing beats come whole: a tap gives one, and one that has begun is finished.
@@ -169,12 +185,12 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     if b.beating {
         if can { b.effort += (mix(0.45, 1.0, ask) - b.effort) * ease(9.0, dt) }
         // A slow bird beats faster.
-        b.beat += dt * BEATS * mix(0.82, 1.0, b.effort) * mix(1.18, 0.92, smooth(6.0, 16.0, b.speed))
+        b.beat += dt * BEATS * mix(0.82, 1.0, b.effort) * mix(1.18, 0.92, smooth(6.0, 16.0, own))
         if b.beat < DOWN {
             let s = std.f32.sin(b.beat / DOWN * std.f32.PI)
             push = b.effort * s * s * 2.0 / DOWN
         }
-        b.stamina = std.f32.max(0.0, b.stamina - COST * b.effort * dt)
+        b.stamina = std.f32.max(0.0, b.stamina - COST / b.reserve * b.effort * dt)
         b.rest = 0.0
         if b.beat >= 1.0 {
             b.beat -= 1.0
@@ -186,7 +202,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     } else {
         b.effort += (0.0 - b.effort) * ease(6.0, dt)
         b.rest += dt
-        if b.rest > PAUSE { b.stamina = std.f32.min(1.0, b.stamina + REST * dt) }
+        if b.rest > PAUSE { b.stamina = std.f32.min(1.0, b.stamina + REST * b.refill / b.reserve * dt) }
     }
     b.tuck += (dive - b.tuck) * ease(if dive > b.tuck { 7.0 } else { 4.5 }, dt)
 
@@ -195,10 +211,10 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let rest = mix(-0.085, 0.16, sat(b.effort * 1.2))
     let goal = if up > 0.0 { mix(rest, 0.80, up) } else { mix(rest, -0.95, -up) }
     // While he beats his wings he climbs only as steeply as he can without losing the air under them.
-    if goal > 0.0 { goal *= mix(1.0, smooth(6.6, 9.4, b.speed), sat(b.effort * 1.5)) }
+    if goal > 0.0 { goal *= mix(1.0, smooth(6.6, 9.4, own), sat(b.effort * 1.5)) }
     goal = mix(goal, std.f32.min(goal, -1.05 - 0.30 * std.f32.max(-up, 0.0)), b.tuck)
-    if b.speed < STALL && launch <= 0.0 { b.stalled = true }
-    if b.speed > CAUGHT { b.stalled = false }
+    if own < STALL && launch <= 0.0 { b.stalled = true }
+    if own > CAUGHT { b.stalled = false }
     if b.stalled { goal = std.f32.min(goal, -0.60) }
 
     if launch > 0.0 { goal = std.f32.max(goal, 0.42 * launch - 0.12) }
@@ -218,19 +234,19 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     if clear > goal { goal = std.f32.min(clear + 0.05, 1.2) }
 
     // The wings carry more the faster he is. More than they can carry, he cannot be asked for.
-    let q = b.speed * b.speed / (CRUISE * CRUISE)
+    let q = own * own / (CRUISE * CRUISE)
     let most = std.f32.min(3.6, q * 1.95 + 0.7 * b.effort) * mix(1.0, 0.30, b.tuck)
     if guard { most = std.f32.max(most, 3.0) }
     if launch > 0.0 { most = std.f32.max(most, 1.2 + 0.6 * launch) }
-    b.bank += (b.lean * mix(mix(0.85, 1.15, smooth(11.0, 17.0, b.speed)), 0.70, b.tuck) * (if b.stalled { 0.5 } else { 1.0 }) - b.bank) * ease(4.2, dt)
+    b.bank += (b.lean * mix(mix(0.85, 1.15, smooth(11.0, 17.0, own)), 0.70, b.tuck) * (if b.stalled { 0.5 } else { 1.0 }) - b.bank) * ease(4.2, dt)
     let (sb, cb) = std.f32.sin_cos(b.bank)
     let bend = std.f32.clamp((goal - b.climb) * 3.2, -1.7, 1.7)
-    let need = (bend * b.speed / GRAVITY + std.f32.cos(b.climb)) / std.f32.max(cb, 0.35)
+    let need = (bend * own / GRAVITY + std.f32.cos(b.climb)) / std.f32.max(cb, 0.35)
     let load = std.f32.clamp(need, -0.5, most)
     b.load += (load - b.load) * ease(14.0, dt)
-    b.climb += (load * cb - std.f32.cos(b.climb)) * GRAVITY / std.f32.max(b.speed, 4.0) * dt
+    b.climb += (load * cb - std.f32.cos(b.climb)) * GRAVITY / std.f32.max(own, 4.0) * dt
     b.climb = std.f32.clamp(b.climb, -1.45, 1.3)
-    b.yaw += load.abs() * sb * GRAVITY / (std.f32.max(b.speed, 5.0) * std.f32.max(std.f32.cos(b.climb), 0.4)) * dt
+    b.yaw += load.abs() * sb * GRAVITY / (std.f32.max(own, 5.0) * std.f32.max(std.f32.cos(b.climb), 0.4)) * dt
     if b.yaw > std.f32.PI { b.yaw -= std.f32.TAU }
     if b.yaw < -std.f32.PI { b.yaw += std.f32.TAU }
 
@@ -238,12 +254,13 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let strain = sat((need - most) * 0.8) * (1.0 - b.tuck)
     let drag = SMOOTH * mix(1.0, 0.60, b.tuck) * q * (1.0 + 0.06 * q) + CARRY * load * load / std.f32.max(q, 0.2) + 0.10 * strain
     // Strong when he is slow, weaker the faster the air already is.
-    let thin = std.f32.min(1.0, std.f32.pow(CRUISE / std.f32.max(b.speed, 1.0), 1.5))
+    let thin = std.f32.min(1.0, std.f32.pow(CRUISE / std.f32.max(own, 1.0), 1.5))
     let high = 1.0 - smooth(near.roof[0], near.roof[1], b.y.to_f32())
-    b.speed += (PUSH * push * thin * high - drag - std.f32.sin(b.climb)) * GRAVITY * dt
-    if launch > 0.0 && b.speed < OFF { b.speed += (OFF - b.speed) * ease(4.5, dt) }
-    b.speed = std.f32.clamp(b.speed, if guard && launch <= 0.0 { STALL + 0.6 } else { 3.0 }, 42.0)
+    own += (PUSH * push * thin * high - drag - std.f32.sin(b.climb)) * GRAVITY * dt
+    if launch > 0.0 && own < OFF { own += (OFF - own) * ease(4.5, dt) }
+    own = std.f32.clamp(own, if guard && launch <= 0.0 { STALL + 0.6 } else { 3.0 }, 42.0)
 
+    b.speed = own * b.swift
     let v = b.way().scale(b.speed).add(b.air)
     b.x += (v.x * dt).to_f64()
     b.y += (v.y * dt).to_f64()
