@@ -128,10 +128,10 @@ const Menu = (() => {
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
-  // Being on a tile puts its look on, so it begins on the one that is worn.
+  // It begins on the look that is worn.
   const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
-  // On the first screen buttons come and go, so there the selection stays on what it was on by its name. By its place it could land on a look and put that on.
+  // On the first screen buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
     if (!menu.open) return; const was = glide.at, at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; if (at < 0) return;
     const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home') start();
