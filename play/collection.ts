@@ -7,11 +7,11 @@
 
 /** The five things a level can go into, in the order of `Powers.plus` in play/powers.blood. */
 type Power = 0 | 1 | 2 | 3 | 4;
-/** Progress on this device. A preview has the same storage as the live game, so it begins with a copy of what is there and
+/** Progress on this device, and which world the page belongs to. A preview has the same storage as the live game, so it begins with a copy of what is there and
  * keeps its own under names of its own. Trying one out never changes what is live. */
 const Saved = (() => {
   const own = /\/pr-preview\/[^/]+/.exec(location.pathname)?.[0] ?? '';
-  return { get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
+  return { /** The number of the preview, '' for the live game. */ world: own.replace(/\D/g, ''), get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
 })();
 
 /** How strong the player is, see `kept_state` in play/root.blood. `now` and `next` hold most health, most stamina, how much of each comes back in a second, and speed in percent; `next` with one more point. */
