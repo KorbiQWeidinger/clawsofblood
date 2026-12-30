@@ -209,7 +209,7 @@ priv fn travel(mut s: [f64], i: u64, dt: f64) {
     let ground = floor_at(x, z) + lift(s[e(i, KIND)], x, z)
     let y = s[e(i, Y)] + s[e(i, VY)] * dt
     let was = s[e(i, GROUNDED)] > 0.5
-    if y <= ground + 0.02 || (was && s[e(i, VY)] <= 0.0 && y < ground + 0.45) {
+    if (y <= ground + 0.02 && (s[e(i, VY)] <= 0.0 || y < ground - 0.05)) || (was && s[e(i, VY)] <= 0.0 && y < ground + 0.45) {
         if !was && s[e(i, VY)] < -4.0 { emit(mut s, if ground < 0.0 { EV_SPLASH } else { EV_LAND }, i) }
         s[e(i, Y)] = ground
         s[e(i, VY)] = 0.0
@@ -464,7 +464,7 @@ priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
     }
     // PLACEHOLDER: fliers climb while jump is held, up to 40 m over the ground, and glide down when it is let go.
     if traits.moves == FLIES && (buttons & B_JUMP) != 0 && s[e(0, Y)] < floor_at(s[e(0, X)], s[e(0, Z)]) + 40.0 {
-        s[e(0, VY)] = s[e(0, VY)] + (6.0 - s[e(0, VY)]) * std.f64.min(1.0, 6.0 * dt)
+        s[e(0, VY)] = s[e(0, VY)] + (6.0 - s[e(0, VY)]) * std.f64.min(1.0, 6.0 * dt) + 20.0 * dt
         s[e(0, GROUNDED)] = 0.0
     } else if (pressed & B_JUMP) != 0 && grounded && !swimming {
         s[e(0, VY)] = 7.2
