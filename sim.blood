@@ -110,13 +110,8 @@ priv fn emit(mut s: [f64], kind: f64, i: u64) {
 /// Where a creature can stand: the ground, or the surface of the sea it swims in.
 priv fn floor_at(x: f64, z: f64) -> f64 { std.f64.max(height(x, z, WORLD).to_f64(), SEA.to_f64() - 0.30) }
 
-/// PLACEHOLDER: how far above its floor a kind rides. Swimmers glide low over land, fliers ride higher.
-priv fn lift(kind: f64, x: f64, z: f64) -> f64 {
-    let moves = species_traits(kind.to_u32()).moves
-    if moves == FLIES { return 1.8 }
-    if moves == SWIMS && height(x, z, WORLD) > SEA { return 0.7 }
-    0.0
-}
+/// How far above its floor a kind rides at a place.
+priv fn lift(kind: f64, x: f64, z: f64) -> f64 { species_ride(kind.to_u32(), height(x, z, WORLD) <= SEA - 0.30).to_f64() }
 
 priv fn spawn(mut s: [f64], i: u64, kind: f64, x: f64, z: f64, level: f64) {
     for f in 0..SLOT { s[e(i, f)] = 0.0 }
@@ -524,7 +519,7 @@ pub fn present(s: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: 
         let m = Motion {
             t: s[e(i, AGE)].to_f32() + i.to_f32() * 1.7, stride: s[e(i, STRIDE)].to_f32() / size, speed: facing / size,
             turn: s[e(i, TURN)].to_f32(), rise: if s[e(i, GROUNDED)] > 0.5 { 0.0 } else { s[e(i, VY)].to_f32() },
-            medium: if s[e(i, Y)] < 0.0 { 2 } else if lift(s[e(i, KIND)], s[e(i, X)], s[e(i, Z)]) > 0.0 { 1 } else { 0 }, attack: s[e(i, ATTACK)].to_f32(), dodge: s[e(i, DODGE)].to_f32(),
+            medium: if height(s[e(i, X)], s[e(i, Z)], WORLD) <= SEA - 0.30 && s[e(i, Y)] < 0.6 { 2 } else if species_hovers(kind) { 1 } else { 0 }, attack: s[e(i, ATTACK)].to_f32(), dodge: s[e(i, DODGE)].to_f32(),
             hurt: s[e(i, HURT)].to_f32(), charge: s[e(i, CHARGE)].to_f32(), still: s[e(i, STILL)].to_f32(), going: s[e(i, GOING)].to_f32(),
             rest: s[e(i, REST)].to_f32(),
         }
