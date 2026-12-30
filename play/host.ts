@@ -1,17 +1,8 @@
-// The game page: Hoozap flying in Voltwood. The forest draws itself (biomes/voltwood/host.js) and asks `Flyer`, made
+// The game page: Hoozap flying in Voltwood. The forest draws itself (biomes/voltwood/host.ts) and asks `Flyer`, made
 // here, for the camera and for Hoozap. Everything that happens is calculated in Blood: play/root.blood moves him, his
 // joints and the camera. This file hands over the controls and carries his mesh and numbers to the graphics card.
 
-/** Where the page's files are: next to it, or next to the page that shares them. MARK changes with their contents. */
-declare const BASE: string;
-declare const MARK: string;
-
-/** What stands in the forest, as its host lists it. */
-type Upright = { x: number; y: number; z: number; shape: number; turn: number; size: number; beat: number };
-type Forest = { gl: WebGL2RenderingContext; near(x: number, z: number, reach: number): Upright[]; Q: { detail: number }; small: boolean; push(x: number, y: number, z: number, power: number): void };
-
 interface Window {
-  Flyer: unknown;
   /** For pictures and tests, with #hold in the address. */
   flight: {
     ready: boolean;
@@ -22,8 +13,6 @@ interface Window {
 }
 
 (() => {
-  /** The forest, once its host has set it up. */
-  const world = () => (window as unknown as { voltwood?: { wind(): number; clock: number; settle(w: number, h: number): Promise<number>; shot(w: number, h: number): string } }).voltwood;
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, hint = $('hint');
   const load = async <M extends BloodModule>(file: string) => {
     const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
@@ -44,7 +33,7 @@ interface Window {
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
-  let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest;
+  let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9], seat = '';
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, liftAt: At<Float32Array>;
@@ -66,7 +55,7 @@ interface Window {
     see(canvas.height);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
-    breeze = world()?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
+    breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
     const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
     $('stamina').classList.toggle('worn', v[96] > .5);
   };
@@ -78,7 +67,7 @@ interface Window {
   const surge = (t: number) => { const n = Math.floor((t + 2) / 4.6), at = t + 2 - n * 4.6 - .5 - 2.6 * chance(n + 300), last = .45 + .5 * chance(n + 400); return at < 0 || at > last ? 0 : (1 - .75 * at / last) * (chance(Math.floor(t * 21) * 1.7 + n) < .36 ? .25 : 1); };
 
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
-  const open = async (f: Forest) => {
+  const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; let owl: HoozapModule; [x, owl] = await modules;
     viewAt = room(x, VIEW * 4); camAt = room(x, 40); woodAt = room(x, WOODS * 56); liftAt = room(x, LIFTS * 24);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
@@ -142,8 +131,8 @@ interface Window {
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    view(U: Float32Array, w: number, h: number) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
-    solid: (clock: number) => solid(clock), light: (clock: number) => light(clock),
+    view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
+    solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
   };
@@ -153,12 +142,12 @@ interface Window {
     start(...a) { start(...a); },
     fly(seconds, w = {}) {
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
-      world()!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
+      window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
     async picture(w, h, a) {
       canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);
-      await world()!.settle(w, h); return world()!.shot(w, h);
+      const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
     },
   };
 })();

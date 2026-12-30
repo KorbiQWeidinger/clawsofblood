@@ -1,30 +1,15 @@
 // The stage of the asset page: which versions of which asset are carved, where they stand and where the camera is.
-// All carving, drawing and choosing of simpler forms is the forest's own, in biomes/voltwood/host.js; what there
+// All carving, drawing and choosing of simpler forms is the forest's own, in biomes/voltwood/host.ts; what there
 // is to see comes from biomes/voltwood/gallery.blood.
 //
 //   ?fern=4821              one version alone
 //   ?fern=4821,77,1203      several side by side
 //   nothing                 one of everything, each shown equally large
 
-/** Something carved: a shape made for one distance, or a square of land. The host adds what it needs to draw it. */
-interface Form {
-  k: string; gallery: number[]; shape?: number; lod: number; state: number; rank: number; shown: number;
-  loose: unknown[]; solid?: number; leaves?: number; water?: number; sheets?: number;
-  l: number; tx: number; tz: number; dx?: number; dy?: number; dz?: number; d: number;
-}
-interface Carved { key: string; failed?: number; out: ArrayBuffer; lo: number; hi: number }
-/** Something standing somewhere, as the host's `stand` takes it. */
-interface Standing { shape: number; x: number; y: number; z: number; c: number; s: number; size: number; beat: number }
-interface Host {
-  x: VoltwoodModule; alloc(bytes: number): number; uni(): Float32Array; errands: object[];
-  shapes: Form[][]; reach: number[][]; settle(form: Form, m: Carved): void; discard(form: Form): void;
-}
-interface Window {
-  Stage: { cam: object; open(h: Host): void; arrive(m: Carved): void; plan(stand: (p: Standing) => void, chosen: Set<Form>): void };
-  voltwood: { Q: { detail: number }; parts: { mist: number }; drawn: { triangles: number } };
-}
-
 {
+  type Form = Forest.Form;
+  type Carved = Forest.Carved;
+  type Standing = Forest.Standing;
   interface Asset { id: number; word: string; name: string; wide: number; tall: number; how: string; own: number[] }
   /** One version of an asset. `r`, `lo` and `hi` are its reach sideways and up, guessed until it has been carved. */
   interface Piece { asset: Asset; number: number; forms: Form[]; slot: number; r: number; lo: number; hi: number; triangles: number; seen: number; stand?: Standing; isle?: Isle }
@@ -36,14 +21,14 @@ interface Window {
   const START = { yaw: 2.35, tilt: .3, zoom: 1 };
   const cam = { x: 0, y: 2, z: 0, yaw: START.yaw, pitch: 0, step };
   const eye = { ...START };
-  let host: Host, assets: Asset[] = [], all: Asset, asset: Asset, numbers: number[] = [], pieces: Piece[] = [], many = false;
+  let host: Forest.Workshop, assets: Asset[] = [], all: Asset, asset: Asset, numbers: number[] = [], pieces: Piece[] = [], many = false;
   const kept = new Map<string, Piece>(), forms = new Map<string, Form>();
   let frame = 0;
 
   // Carving
 
   const order = (k: string, gallery: number[], rank: number, shape?: number): Form => {
-    const f: Form = { k, gallery, shape, lod: gallery[2], state: 0, rank, shown: 0, loose: [], l: gallery[2], tx: gallery[3], tz: gallery[4], d: 0 };
+    const f: Form = { k, gallery, shape, lod: gallery[2], state: 0, rank, shown: 0, l: gallery[2], tx: gallery[3], tz: gallery[4], d: 0 };
     forms.set(k, f); host.errands.push(f); return f;
   };
   const drop = (f: Form) => {
@@ -52,7 +37,7 @@ interface Window {
     f.state = 3; forms.delete(f.k);
   };
   const isleOf = (a: Asset, number: number): Isle | undefined => {
-    const { x } = host, at = host.alloc(56 * 60) as At<Float64Array>;
+    const { x } = host, at = host.alloc<Float64Array>(56 * 60);
     if (!x.voltwood_isle(at, 7, a.id, number)) return;
     const [mx, y, mz, x0, z0, x1, z1] = new Float64Array(x.memory.buffer, at, 7);
     const n = x.voltwood_isle_props(at, 7 * 60, a.id, number), f = new Float64Array(x.memory.buffer, at, n * 7), props: Standing[] = [];
@@ -147,7 +132,7 @@ interface Window {
   const plan = (stand: (p: Standing) => void, chosen: Set<Form>) => {
     frame++;
     // Drifting mist would hide what is to be judged here.
-    window.voltwood.parts.mist = 0;
+    window.voltwood!.parts.mist = 0;
     for (const s of spots) {
       const p = s.p; p.seen = frame;
       if (p.isle) { land(s, p.isle, stand, chosen); continue; }
@@ -172,7 +157,7 @@ interface Window {
       const f = tile(l, tx, tz); if (f.state !== 2) return;
       const w = TILE * 2 ** l, a = tx * w + dx - cam.x, b = tz * w + dz - cam.z;
       f.d = Math.hypot(Math.max(a, 0, -(a + w)), Math.max(b, 0, -(b + w)), Math.max(0, cam.y - s.y - 25));
-      if (l > 0 && f.d < w * 1.05 * window.voltwood.Q.detail) {
+      if (l > 0 && f.d < w * 1.05 * window.voltwood!.Q.detail) {
         const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([p, q]) => [tx * 2 + p, tz * 2 + q]).filter(([p, q]) => covers(l - 1, p, q));
         if (kids.map(([p, q]) => tile(l - 1, p, q)).every(q => q.state === 2)) { kids.forEach(([p, q]) => pick(l - 1, p, q)); return; }
       }
@@ -199,7 +184,7 @@ interface Window {
     if (now - renewed < 500 || !gaps.length) return;
     renewed = now;
     const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b, 0); gaps = [];
-    const facts = [`${fps.toFixed(0)} fps`, `${count(window.voltwood.drawn.triangles)} triangles in view`];
+    const facts = [`${fps.toFixed(0)} fps`, `${count(window.voltwood!.drawn.triangles)} triangles in view`];
     const p = pieces[0];
     if (pieces.length === 1) {
       if (p.triangles) facts.push(`${count(p.triangles)} for it alone${p.stand!.beat < 0 ? '' : ', up close'}`, p.asset.how === 'hang' ? `${metres(p.hi - p.lo)} long` : `${metres(p.hi)} tall`);
@@ -256,7 +241,7 @@ interface Window {
     }
     show(all, [], false);
   };
-  const open = (h: Host) => {
+  const open = (h: Forest.Workshop) => {
     host = h;
     const { x } = h, at = h.alloc(8192) as At<Uint8Array>, n = x.voltwood_assets(at, 8192);
     assets = new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)).trim().split('\n').map(line => {
