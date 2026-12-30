@@ -266,7 +266,7 @@
       send();
     };
     // The player's own kind first, then the rest.
-    { const mine = state()[32 + 1] | 0; growHere(mine); asked.add(mine); }
+    grow(state()[32 + 1] | 0);
     const creatures = (p, strand, only) => {
       use(p);
       const S = shown();
