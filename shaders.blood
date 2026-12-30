@@ -367,11 +367,16 @@ void main(){
   c+=texture(glow,uv).rgb*.5;
   vec2 q=(uv-.5)*vec2(min(size.x/size.y,1.6)/1.5,1.);
   float edge=smoothstep(.35,.9,length(q));
-  c*=mix(1.,.66,edge);
+  c*=mix(1.,.50,edge);
   c=mix(c,vec3(.9,.05,.03)*(.4+c),hurt*edge);
-  c=film(c*.62);
+  // The film look: colour pulled back, teal in the shadows, warmth in the lights, a firmer curve.
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(l),c,.80);
+  c=film(c*.60);
   c=pow(c,vec3(1./2.2));
-  c=mix(c,c*c*(3.-2.*c),.22);
+  l=dot(c,vec3(.2126,.7152,.0722));
+  c+=vec3(-.020,.012,.026)*(1.-l)*(1.-l)+vec3(.022,.008,-.022)*l*l;
+  c=mix(c,c*c*(3.-2.*c),.42);
   c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*.012;
   o=vec4(c,1.);
 }
