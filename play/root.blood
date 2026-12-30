@@ -856,11 +856,11 @@ pub fn kept_fair(before: [f64], after: [f64], seconds: f64) -> u32 { if fair(bef
 @export("play_kept_close")
 pub fn kept_close(id: u64) { std.hot.box_drop<Kept>(id) }
 
-/// The player has beaten the Hoozap `seed` of this level, at `time` in milliseconds since 1970.
+/// The player has beaten the Hoozap `seed` of this level, at `time` in milliseconds since 1970. `person` is 1 when it was another player.
 @export("play_kept_beat")
-pub fn kept_beat(id: u64, seed: u32, level: u32, time: f64) -> u32 {
+pub fn kept_beat(id: u64, seed: u32, level: u32, person: u32, time: f64) -> u32 {
     let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k =>
-        k.beat(Won { species: HOOZAP, seed, time }, level)
+        k.beat(Won { species: HOOZAP, seed, time }, level, person == 1)
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -1183,7 +1183,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()

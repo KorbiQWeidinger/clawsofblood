@@ -115,7 +115,7 @@ flowchart LR
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
-- The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
+- The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
 - A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
@@ -188,7 +188,7 @@ This replaces the wheel and switching in the middle of a fight.
 | Shadow | Light | it swallows it |
 | Light | Shadow | it drives it away |
 
-- Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and experience as for a wild one. How it works between two devices: `docs/together.md`.
+- Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
@@ -318,7 +318,7 @@ None of these blocks what is being built now.
 | 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
 | 11 | Are the names Chillynx and Flambat final? | Used as working names |
 | 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
-| 13 | Can players fight each other, and does beating one give you anything? | Yes, online; it gives the Hoozap the other one was wearing, as one more life, and experience |
+| 13 | Can players fight each other, and does beating one give you anything? | Yes, online; it gives the Hoozap the other one was wearing, as one more life, and twice the experience of a wild one |
 
 ## Decision log
 
