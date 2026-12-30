@@ -116,7 +116,7 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 
 ### Current numbers
 
-These are stand-ins in the first playable build, not decisions. They are listed so that they can be judged while playing.
+These are stand-ins in the current build, not decisions. They are listed so that they can be judged while playing.
 
 | Rule | Now |
 |---|---|
@@ -125,6 +125,7 @@ These are stand-ins in the first playable build, not decisions. They are listed 
 | Strike | costs 12 stamina, does 11 damage plus 3 per level |
 | Dodge | costs 22 stamina; nothing can hit you for about a third of a second |
 | Sprint | costs 14 stamina a second |
+| Switching animals | costs 20 stamina and takes half a second; resting animals heal 1% of their health a second |
 | Wild monster | 26 health plus 10 per level; hits for 6 plus 2.5 per level, after a 0.55-second warning |
 | Monster level | rises by about one for every 350 metres from the start |
 
