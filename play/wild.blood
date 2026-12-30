@@ -566,6 +566,7 @@ pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
 /// Lets the attack of wild one `i` hit whoever it comes by.
 priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let a = f.all[i].attack
+    let _ = g.me.shield.follow(f.all[i].seed, f.all[i].bird)
     if a.over() { return }
     let me = f.all[i].me
     let hit = false
@@ -587,7 +588,11 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
             .Nothing => {}
             .Missed => { let _ = g.me.suffer(me.who, a.mark, 0) }
             .Hit { hurt, push, stun } => {
-                let _ = g.me.suffer(me.who, a.mark, hurt)
+                let (kept, back) = g.me.shield.meet(a.mark, hurt, me.who, f.all[i].bird)
+                let _ = g.me.suffer(me.who, a.mark, kept)
+                // Whoever is to win against the computer in the player's place is not finished off by this either.
+                if g.alone && f.all[i].wins() { back = std.num.min(back, f.all[i].me.health - 1) }
+                thrown_back(mut f.all[i].me, mut f.all[i].bird, g.me.who, back, a.way.neg())
                 jolt(mut g.bird, a.way)
                 shove(mut g.me, mut g.bird, push, stun)
                 f.quiet = 0.0

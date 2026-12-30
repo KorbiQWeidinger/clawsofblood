@@ -40,6 +40,9 @@ const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
       if (kind === 2) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(4, FEATHERS); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); draw(5, TRAILS); }
       if (kind === 3 && glow > 0) { draw(7, SHELL); draw(6, RINGS); }
       if (kind === 8 && a[23] >= 0) { gl.uniform4f(u('more'), a[22], a[23], ends, 0); draw(50, LINK); }
+      // The shell of a shield while it stands, and what it throws back: a[17] are the seconds since then, below 0 when it does not.
+      if (kind === 40 && glow > 0) { draw(40, 4800); draw(41, 1200); }
+      if (kind === 40 && ends >= 0) { draw(42, 4800); draw(43, 2160); }
       // Where lightning comes down a small shell bursts as well.
       if (kind === 4 && t > .36) { const x = t - .36; gl.uniform3fv(u('from'), a.subarray(3, 6)); gl.uniform4f(u('now'), time, Math.exp(-x * 5), mark, thin); gl.uniform4f(u('more'), 0, 0, 3.4 * (1 - Math.exp(-x * 11)), 0); draw(7, SHELL); draw(6, RINGS); }
     }

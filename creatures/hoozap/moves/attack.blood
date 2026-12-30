@@ -85,6 +85,8 @@ pub struct Life {
     pub health: i32 = 100
     /// The attack that hit it last. One attack hits only once.
     pub struck: u64 = 0
+    /// The attack that took something from it last. Feathers count here too.
+    pub last: u64 = 0
     /// Whether whoever plans an attack has it in his picture right now.
     pub seen: bool = false
 }
@@ -411,7 +413,7 @@ fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
 /// Lets it reach `l` in the last step, if it does. Call it for everyone else after each step: it also keeps feathers and
 /// lightning on their way to whom they are aimed at.
 pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
-    match a.kind {
+    let done = match a.kind {
         THUNDER => a.strike_through(mut l),
         VOLLEY => a.strike_feathers(mut l),
         SHOCK => a.strike_around(mut l),
@@ -422,6 +424,8 @@ pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
         CHAIN_LIGHTNING => a.strike_chain(mut l),
         _ => .Nothing,
     }
+    if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
+    done
 }
 
 /// What it takes with the strength of whoever began it.

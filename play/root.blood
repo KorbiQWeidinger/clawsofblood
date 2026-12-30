@@ -110,7 +110,7 @@ priv fn Flight.hits(mut f: Flight) {
         let done: Option<Dealt> = match f.strikes.strike(mut f.foes[i]) {
             .Nothing => .None,
             .Missed => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt: 0, way: f.strikes.now.way, push: f.strikes.now.way, stun: 0.0 }),
-            .Hit { hurt, push, stun } => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt, way: f.strikes.now.way, push, stun }),
+            .Hit { hurt, push, stun } => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].last, hurt, way: f.strikes.now.way, push, stun }),
         }
         let .Some(d) = done else { continue }
         if d.hurt > 0 { f.mind.cheer() }
@@ -266,6 +266,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, go, aim })
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
+            f.me.shield.rise(f.strikes.now)
             if fly > 0.0 { f.bird.step(f.wish, near, fly) }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
@@ -592,8 +593,11 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
 @export("play_strikes")
 pub fn strikes(id: u64, mut out: [f32]) -> u32 {
     if out.len() < hoozap_moves.SHOWN * hoozap_moves.RECORDS { return 0 }
-    let .Some((s, b)) = std.hot.try_with_box<Flight, (hoozap_moves.Strikes, hoozap_moves.Bird)>(id) { f => (f.strikes, f.bird) } else { return 0 }
-    s.show(b, mut out, 0)
+    let .Some((s, b, me)) = std.hot.try_with_box<Flight, (hoozap_moves.Strikes, hoozap_moves.Bird, Fighter)>(id) { f => (f.strikes, f.bird, f.me) } else { return 0 }
+    let n = s.show(b, mut out, 0)
+    if !me.shield.seen() { return n }
+    me.shield.show(b, me.burst(s.now), mut out, n.to_u64() * hoozap_moves.SHOWN)
+    n + 1
 }
 
 /// The bird's own place: x, y, z, and which way he flies as yaw and climb.
@@ -1058,8 +1062,14 @@ pub fn others_step(people: u64, id: u64, news: [f64], dt: f32) -> u32 {
     let who = std.hot.try_with_box<Flight, u32>(id) { f => f.number } ?? PLAYER
     let ok = std.hot.try_with_box_mut<Others, bool>(people) { q =>
         q.step(news, std.f32.clamp(dt, 0.0, 0.1))
-        for d in blows { q.hurt(d.who, d.mark, d.hurt) }
-        q.strike(mut me.me, mut me.bird, me.attack, who, me.ready)
+        let hit = false
+        for d in blows {
+            let back = q.hurt(d.who, d.mark, d.hurt, me.bird)
+            if back <= 0 { continue }
+            thrown_back(mut me.me, mut me.bird, d.who, back, d.way.neg())
+            hit = true
+        }
+        q.strike(mut me.me, mut me.bird, me.attack, who, me.ready) || hit
     }
     if ok is .Some(true) {
         let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
@@ -1190,10 +1200,14 @@ pub fn others_strikes(id: u64, flight: u64, mut out: [f32], mut looks: [u32]) ->
         let all: Vec<f32> = Vec.filled(room * hoozap_moves.SHOWN, 0.0)
         let seeds: Vec<u32> = []
         for o in q.all {
-            for a in [o.past[0], o.past[1], o.attack] {
-                if a.over() || seeds.len() + hoozap_moves.PARTS > room { continue }
-                let from = [(o.bird.x - c.x).to_f32(), (o.bird.y - c.y).to_f32(), (o.bird.z - c.z).to_f32()]
-                for _ in 0..a.show_all(o.bird, mut all, seeds.len() * hoozap_moves.SHOWN) {
+            let from = [(o.bird.x - c.x).to_f32(), (o.bird.y - c.y).to_f32(), (o.bird.z - c.z).to_f32()]
+            // His attacks, and last the shell around him.
+            for k in 0..4u64 {
+                let a = if k < 2 { o.past[k] } else { o.attack }
+                if (if k < 3 { a.over() } else { !o.me.shield.seen() }) || seeds.len() + hoozap_moves.PARTS > room { continue }
+                let n: u64 = 1
+                if k < 3 { n = a.show_all(o.bird, mut all, seeds.len() * hoozap_moves.SHOWN) } else { o.me.shield.show(o.bird, o.burst(), mut all, seeds.len() * hoozap_moves.SHOWN) }
+                for _ in 0..n {
                     let at = seeds.len() * hoozap_moves.SHOWN
                     for i in 0..6 { all[at + i] += from[i % 3] }
                     for i in 0..3 { all[at + 24 + i] += from[i] }

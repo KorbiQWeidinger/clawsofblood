@@ -1,15 +1,269 @@
 /// Static Shield, a burst from level 20 on: a shell of static stands around him, and the next hit is thrown back by half.
+///
+/// The attack itself hits nobody. When it leaves him the [[Shield]] of its fighter rises and stands for `STANDS` seconds,
+/// whatever else he does meanwhile. The first attack that takes something from him uses it up: he bears one half, the
+/// larger one when it is odd, and the other half goes back to whoever hit him. A miss does not touch it, and a second
+/// shield only makes it stand anew.
+///
+/// All feathers of a volley are one hit. The shell is gone with the first of them, but it remembers the number of that
+/// attack and goes on halving what comes under the same number. The halves are taken from the sum so far, so it does not
+/// matter how many feathers arrive within one step.
+///
+/// What is thrown back goes past the shell of whoever gets it, or two of them would throw it to and fro.
 namespace hoozap_moves
 
-pub const SHIELD_FACTS: Facts = Facts { place: BURST, level: 20, cost: 0.24, hurt: 0, reach: 1.8, windup: 0.15, busy: 0.40 }
+/// `lasts` is only his own movement: the shell belongs to the fighter, not to the attack.
+pub const SHIELD_FACTS: Facts = Facts { place: BURST, level: 20, cost: 0.24, hurt: 0, reach: 1.2, windup: 0.15, busy: 0.40, lasts: 1.0 }
+/// How long the shell stands when nothing hits it.
+pub const STANDS: f32 = 5.0
+/// How long one sees it throw back.
+const THROWS: f32 = 0.70
+/// All that belongs to one hit arrives within this time.
+const ONE_HIT: f32 = 0.35
 
-/// What his body does for it, `t` seconds after it began, see `Pose.act`.
-pub fn Pose.act_shield(mut p: Pose, t: f32) {}
+@derive(Copy)
+pub struct Shield {
+    /// Seconds it still stands, and the attack that raised it.
+    left: f32 = 0.0
+    raised: u64 = 0
+    /// The attack it throws back, what that has done so far, and the seconds since its first hit.
+    hit: u64 = 0
+    sum: i32 = 0
+    since: f32 = 1000.0
+    /// Who gets it back, 0 for somebody unknown, and where he is.
+    to: u32 = 0
+    at: [f64; 3] = [0.0; 3]
+}
 
-/// How it looks, see `bolt_shader` in bolt.blood. Kinds 40 to 49 are its own.
+/// Raises it when `a` is a shield that has left him. Call it after each step: it is raised once for each attack, and stands
+/// as long at any frame rate.
+pub fn Shield.rise(mut s: Shield, a: Attack) {
+    let t = a.time - SHIELD_FACTS.windup
+    if a.kind != STATIC_SHIELD || t < 0.0 || a.mark == s.raised { return }
+    s.raised = a.mark
+    s.left = STANDS - t
+}
+
+pub fn Shield.wait(mut s: Shield, dt: f32) {
+    s.left -= dt
+    s.since += dt
+}
+
+pub fn Shield.stands(s: Shield) -> bool { s.left > 0.0 }
+/// Whether a hit may be halved now: it stands, or is just throwing one back.
+pub fn Shield.halves(s: Shield) -> bool { s.left > 0.0 || s.since < ONE_HIT }
+
+/// Attack `mark` of `who`, who is at `from`, takes `hurt` from him. Returns what is left for him, and what goes back.
+pub fn Shield.meet(mut s: Shield, mark: u64, hurt: i32, who: u32, from: Bird) -> (i32, i32) {
+    if hurt <= 0 { return (hurt, 0) }
+    if s.since >= ONE_HIT || s.hit != mark {
+        if !s.stands() { return (hurt, 0) }
+        s.burst()
+        s.hit = mark
+        s.sum = 0
+        s.to = who
+        s.follow(who, from)
+    }
+    let back = (s.sum + hurt) / 2 - s.sum / 2
+    s.sum += hurt
+    (hurt - back, back)
+}
+
+/// It is used up by something unknown.
+pub fn Shield.burst(mut s: Shield) {
+    s.left = 0.0
+    s.since = 0.0
+    s.hit = 0
+    s.to = 0
+}
+/// It is gone without a burst, because he is.
+pub fn Shield.end(mut s: Shield) { s.left = 0.0 }
+
+/// Tells where `who` is now, so that the arc runs to him and not to where he was. Returns whether that matters.
+pub fn Shield.follow(mut s: Shield, who: u32, b: Bird) -> bool {
+    if s.to != who || who == 0 || s.since >= THROWS { return false }
+    s.at = [b.x, b.y, b.z]
+    true
+}
+
+/// Whether there is anything to see of it.
+pub fn Shield.seen(s: Shield) -> bool { s.left > 0.0 || s.since < THROWS }
+
+/// What stands in the place of the attack's number for the shell, so that it is told from the attack. Mirrored in bolt.ts.
+const SHELL_KIND: f32 = 40.0
+
+/// Writes `SHOWN` numbers as `Attack.show` does. `gone` is how far he has turned into lightning: then nothing stands
+/// around him. In place of an attack's numbers: the seconds since it rose, how much of it stands, the seconds since it
+/// began to throw back, below 0 when it does not, and 1 when it is known to whom.
+pub fn Shield.show(s: Shield, b: Bird, gone: f32, mut out: [f32], at: u64) {
+    for i in 0..SHOWN { out[at + i] = 0.0 }
+    let way = b.way()
+    if s.to != 0 {
+        let to = math.Vec3.new((s.at[0] - b.x).to_f32(), (s.at[1] - b.y).to_f32(), (s.at[2] - b.z).to_f32())
+        if to.length() > 0.1 { way = to.scale(1.0 / to.length()) }
+        out[at + 3] = to.x
+        out[at + 4] = to.y
+        out[at + 5] = to.z
+    }
+    out[at + 6] = way.x
+    out[at + 7] = way.y
+    out[at + 8] = way.z
+    out[at + 9] = STANDS - s.left
+    out[at + 10] = smooth(0.0, 0.5, s.left) * (1.0 - sat(gone * 2.0))
+    out[at + 12] = (s.raised % 997).to_f32()
+    out[at + 16] = SHELL_KIND
+    out[at + 17] = if s.since < THROWS { s.since } else { -1.0 }
+    out[at + 18] = if s.to != 0 { 1.0 } else { 0.0 }
+}
+
+/// What his body does for it, `t` seconds after it began, see `Pose.act`: he draws his wings around himself and opens them
+/// wide, without the snap of a shock.
+pub fn Pose.act_shield(mut p: Pose, t: f32) {
+    p.wings(hump(t, 0.0, 0.13, 0.15, 0.30), 0.10, -0.30, 0.90, 0.0)
+    p.wings(hump(t, 0.15, 0.36, 0.50, 0.95), 0.30, 0.15, 0.0, -0.35)
+    p.joints[17] += 0.25 * hump(t, 0.15, 0.36, 0.50, 0.95)
+}
+
+/// How it looks, see `bolt_shader` in bolt.blood. Kinds 40 to 49 are its own: 40 the shell, 41 the arcs that crawl over it,
+/// 42 the burst toward whoever hit it, 43 the bolt and the rays that go back to him.
+/// `now` holds the seconds since it rose and how much of it stands; `more` the seconds since it began to throw back, and
+/// whether it is known to whom.
 pub const SHIELD_V: str = """
-void shieldV(vec2 k,vec3 u,vec3 v){}
+const float SHELL=1.20; // Mirrored in SHIELD_FACTS: reach
+// A ribbon along `go` through `a`, painted as the bolts are.
+void shieldLine(vec3 a,vec3 go,float x,float wide){ vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit,d*now.w,d*.010); vKind=0; vK=vec2(x,0.); gl_Position=lens*vec4(a+normalize(cross(go,p)+1e-6)*x*wide*4.,1.); }
+// Arc `n` lies on the shell, a new one each time the old one has faded.
+vec3 crawl(float n,float beat,float t){
+  vec3 c=normalize(rnd3(n+5.,beat+now.z)), q=normalize(cross(c,normalize(rnd3(n+9.,beat+now.z+3.))+1e-4)); float w=(t-.5)*1.5;
+  return from+unit*SHELL*1.01*normalize(c*cos(w)+q*sin(w)+jag(t*4.,n*7.+beat)*.13);
+}
+vec3 thrown(int n,float t,float s){
+  float len=length(to-from), a=min(SHELL*unit,len*.5); vec3 b=from+way*a; float far=(len-a)/unit, calm=smoothstep(0.,.10,t)*smoothstep(1.,.88,t);
+  return mix(b,to,t)+unit*calm*jag(t*far*.5,s+float(n)*31.)*(n==0?.30:.48);
+}
+void shieldV(vec2 k,vec3 u,vec3 v){
+  int id=gl_VertexID/6; float s=more.x;
+  if(kind==40||kind==42){
+    // 40 by 20 pieces of a sphere. It opens from his body, and swells as it bursts.
+    float w=6.2832*(float(id%40)+k.x*.5+.5)/40., h=3.14159*(float(id/40)+k.y*.5+.5)/20., open=1.-pow(1.-min(now.x/.30,1.),3.);
+    vec3 n=vec3(sin(h)*cos(w),cos(h),sin(h)*sin(w)); float r=SHELL*(kind==40?mix(.35,1.,open):1.+.55*(1.-exp(-s*7.)));
+    vec3 p=from+n*r*unit; vN=n; vP=p-eye; vK=vec2(dot(n,way),0.);
+    vA=kind==40?now.y*open:pow(max(0.,1.-s/.50),2.); gl_Position=lens*vec4(p,1.); return;
+  }
+  if(kind==41){
+    // Ten arcs of 20 pieces. Each comes and goes softly in its own time.
+    int m=id/20; float n=float(m), pace=now.x*1.25+n*.37, beat=floor(pace), x=pace-beat, t=(float(id%20)+k.y*.5+.5)/20.;
+    // Before and behind him they are faint, so that he can be seen well.
+    vec3 a=crawl(n,beat,t); float face=dot(normalize(a-from),normalize(a-eye));
+    vA=now.y*smoothstep(0.,.25,x)*smoothstep(1.,.55,x)*smoothstep(.1,.3,now.x)*mix(.85,.22,face*face);
+    shieldLine(a,crawl(n,beat,t+.03)-crawl(n,beat,t-.03),k.x,.010*smoothstep(0.,.2,t)*smoothstep(1.,.8,t)+.003); return;
+  }
+  // First three strands of 48 pieces that run to him, then 24 rays of 6 from the shell and 12 from where he is hit.
+  if(id<144){
+    if(more.y<.5) return;
+    int n=id/48; float t=(float(id%48)+k.y*.5+.5)/48., q=now.z+floor(s*11.)*7., run=smoothstep(0.,.10,s); if(t>run+.02) return;
+    float a=max(0.,1.-s/.62); vA=a*(n==0?1.:.7)*smoothstep(0.,.06,t)*step(1.-a*1.6,.2+hash(vec2(floor(t*14.),float(n)+now.z)));
+    shieldLine(thrown(n,t,q),thrown(n,min(t+.012,1.),q)-thrown(n,max(t-.012,0.),q),k.x,(n==0?.060:.018)*mix(.4,1.,a)); return;
+  }
+  id-=144; int n=id/6; float f=float(n), t=(float(id%6)+k.y*.5+.5)/6.; bool there=n>=24; float x=there?s-.10:s; if(n>=36||x<0.||there&&more.y<.5) return;
+  // Toward him they are many. When nobody knows who it was they fly to all sides.
+  vec3 dir=normalize(rnd3(f,now.z+4.)*(there?1.:.75)+way*(there?-.35:more.y>.5?1.:0.)); float out_=1.-exp(-x*9.), long_=mix(.5,1.3,hash(vec2(f,now.z+8.)));
+  vec3 base=there?to:from, a=base+unit*dir*((there?.25:SHELL)+long_*(out_*1.2+t*.7*exp(-x*5.)));
+  vA=pow(max(0.,1.-x/.45),1.5)*sin(3.14159*t)*(there?.7:1.); shieldLine(a,dir,k.x,there?.011:.014);
+}
 """
 pub const SHIELD_F: str = """
-void shieldF(){ discard; }
+// Goes up and down in straight lines, so that the veins have corners.
+vec3 fold(vec3 x){ return abs(fract(x)-.5)*4.-1.; }
+void shieldF(){
+  vec3 n=normalize(vN); float rim=1.-abs(dot(n,normalize(vP)));
+  if(vKind==42){ float to_=smoothstep(-.35,1.,vK.x); give((zap(vec3(.06,.60,.95))*(rim*rim*.9+.10*to_)+zap(vec3(.55,.97,1.))*pow(to_,7.)*.35)*(.25+.75*to_)*vA); return; }
+  // Veins of static that wander slowly over it, brighter toward its edge, where one looks through more of it.
+  float t=now.x*.55; vec3 q=n*2.6+vec3(0.,t*.35,0.); q+=.62*fold(q.yzx*.55+t*.16)+.34*fold(q.zxy*1.3-t*.2);
+  float vein=min(abs(sin(q.x*1.7+q.y)),abs(sin(q.z*1.9-q.y*.7))), line=smoothstep(.075,.0,vein);
+  give((zap(vec3(.04,.46,.78))*(pow(rim,3.6)*.75+.02)+zap(vec3(.30,.90,1.))*line*(.06+.40*rim))*vA);
+}
 """
+
+const FOE: Bird = Bird { x: 0.0, y: 60.0, z: -12.0 }
+
+/// A shell that has stood for `age` seconds, raised by an attack in steps of `rate` a second.
+priv fn standing(age: f32, rate: f32) -> Shield {
+    let b = Bird {}
+    let a = Attack {}
+    let s = Shield {}
+    assert a.start(mut b, a.plan(STATIC_SHIELD, b, Wish {}, []), 0, 100.0)
+    for _ in 0..std.f32.round((SHIELD_FACTS.windup + age) * rate).to_u64() {
+        s.wait(1.0 / rate)
+        let _ = a.step(mut b, 1.0 / rate)
+        s.rise(a)
+    }
+    s
+}
+
+test "the shell stands for five seconds at any frame rate, and runs out by itself" {
+    for rate in [20.0f32, 30.0, 60.0, 144.0] {
+        assert !standing(-0.05, rate).stands()
+        assert standing(0.1, rate).stands() && standing(STANDS - 0.1, rate).stands()
+        let old = standing(STANDS + 0.1, rate)
+        assert !old.stands() && !old.seen() && old.meet(9, 30, 7, FOE) == (30, 0)
+    }
+}
+
+test "it halves one hit, and the halves together are the hit" {
+    for hurt in 1..80i32 {
+        let s = standing(1.0, 60.0)
+        // A miss does not use it up.
+        assert s.meet(8, 0, 7, FOE) == (0, 0) && s.stands()
+        let (kept, back) = s.meet(9, hurt, 7, FOE)
+        assert kept + back == hurt && back == hurt / 2 && !s.stands()
+        assert s.meet(10, hurt, 7, FOE) == (hurt, 0)
+    }
+}
+
+test "all feathers of a volley are one hit, at any frame rate" {
+    for mark in 0..40u64 {
+        let first: (i32, i32) = (0, 0)
+        for rate in [60.0f32, 20.0, 30.0, 144.0] {
+            let s = standing(1.0, 60.0)
+            let foe = FOE
+            let me = Life { x: 0.0, y: 60.0, z: 0.0, who: 3, health: 1000 }
+            let a = Attack { mark: 4294967296 + mark }
+            foe.yaw = std.f32.PI
+            foe.might = 1.35
+            assert a.start(mut foe, a.plan(VOLLEY, foe, Wish {}, [me]), 0, 100.0)
+            let all: (i32, i32) = (0, 0)
+            for _ in 0..rate.to_u64() {
+                s.wait(1.0 / rate)
+                let _ = a.step(mut foe, 1.0 / rate)
+                if a.strike(mut me) is .Hit { hurt, push: _, stun: _ } {
+                    assert me.last == a.mark
+                    let (kept, back) = s.meet(a.mark, hurt, 7, foe)
+                    all = (all.0 + kept, all.1 + back)
+                }
+            }
+            assert all.0 + all.1 == 1000 - me.health && all.1 == (all.0 + all.1) / 2
+            if rate == 60.0 { first = all }
+            assert all == first
+        }
+        assert first.0 > 0 && first.1 > 0
+    }
+}
+
+test "a second shield lets it stand anew, and he may do other things under it" {
+    let b = Bird {}
+    let s = Strikes {}
+    let shell = Shield {}
+    for i in 0..480u64 {
+        let kind = match i { 0 => STATIC_SHIELD, 60 => VOLLEY, 90 => THUNDER, 150 => VOLLEY, 180 => STATIC_SHIELD, _ => 0u32 }
+        b.stamina = 1.0
+        if kind != 0 { assert s.begin(mut b, s.now.plan(kind, b, Wish {}, []), 0, 100.0) }
+        shell.wait(1.0 / 60.0)
+        let _ = s.step(mut b, 1.0 / 60.0)
+        shell.rise(s.now)
+        // It rises at 0.15 seconds, and once more at 3.15.
+        assert shell.stands() == (i >= 9) || i == 8 || i == 9
+    }
+    for _ in 0..12 { shell.wait(0.1) }
+    assert !shell.stands()
+}
