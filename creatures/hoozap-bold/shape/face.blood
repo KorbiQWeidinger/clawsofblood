@@ -75,13 +75,21 @@ priv fn gape(u: f32, v: f32) -> math.Vec3 {
 priv fn socket_axis(m: f32) -> math.Vec3 { unit3(v3(m * 0.30, 0.01, 1.0)) }
 priv fn eye_center(m: f32) -> math.Vec3 { v3(m * EYE_X, EYE_Y, EYE_Z) }
 
-/// The opening between the lids at angle `a`, as a fraction of the ball, with a corner toward the beak.
+/// Where the corners of the eye point, away from the beak and toward it, on the right side.
+const CORNERS: [[f32; 2]; 2] = [[0.972, 0.235], [-0.905, -0.425]]
+/// How close direction `(x, y)` from the middle of the eye is to one of its corners: 1 in the corner, with a sharp peak.
+priv fn cornered(x: f32, y: f32) -> f32 {
+    let near = std.f32.max(x * CORNERS[0][0] + y * CORNERS[0][1], x * CORNERS[1][0] + y * CORNERS[1][1])
+    std.f32.exp(-5.0 * std.f32.sqrt(std.f32.max(0.0, 2.0 - 2.0 * near)))
+}
+
+/// The opening between the lids at angle `a`, as a fraction of the ball. It is almost round, flatter on top, and drawn out to both corners.
 priv fn opening(m: f32, a: f32) -> f32 {
     let (sn, cs) = std.f32.sin_cos(a)
     let x = cs * m
     let q = x / 0.80
-    let w = sn / (if sn > 0.0 { 0.63 } else { 0.745 })
-    1.0 / std.f32.sqrt(q * q + w * w) + 0.090 * std.f32.pow(std.f32.max(0.0, -x * 0.93 - sn * 0.37), 14.0)
+    let w = sn / (if sn > 0.0 { 0.60 } else { 0.735 })
+    1.0 / std.f32.sqrt(q * q + w * w) + 0.10 * cornered(x, sn)
 }
 
 /// A point on the eyelid ring: angle `a`, `r` out from the opening, `z` above the ball.
@@ -102,7 +110,21 @@ priv fn ball(u: f32, v: f32) -> math.Vec3 {
     v3(sa * cb, sa * sb, ca)
 }
 
-pub fn Mesh.face(mut c: Mesh) {
+/// A point of the lids at angle `a`, `v` round their section. At both corners of the eye they run out to a dark point that lies on the skin.
+priv fn lid(skin: Skin, m: f32, a: f32, v: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+    let (y, x) = std.f32.sin_cos(a)
+    let fat = 0.012 + 0.011 * std.f32.max(0.0, y)
+    let p = head(lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
+    let near = cornered(x * m, y)
+    if cs <= 0.0 || near < 0.04 { return p }
+    let far = p.add(p.sub(head(eye_center(m))).mul(v3(1.0, 1.0, 0.0)).scale(0.31 * near * cs))
+    let (q, n) = skin.land(v3(far.x.abs(), far.y, far.z))
+    let q = q.add(n.scale(0.010 + 0.020 * (1.0 - cs) + 0.012 * (1.0 - near) + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn })))
+    p.lerp(v3(q.x * m, q.y, q.z), step01(0.04, 0.30, near) * step01(0.0, 0.4, cs))
+}
+
+pub fn Mesh.face(mut c: Mesh, skin: Skin) {
     c.shell(14, 16, HEAD, HORN, { u, v => head(beak_skin(u, v)) }, { u => head(beak_core(u)) }, { u, v => v3(u, v * 2.0 - 1.0, 0.0) })
     c.shell(20, 12, HEAD, HORN, { u, v => head(gape(u, v)) }, { u => head(gape(u, 0.0).lerp(gape(u, 0.5), 0.5)) }, { u, v => v3(u * 2.0 - 1.0, std.f32.cos(v * std.f32.TAU), 1.0) })
     for s in 0..2 {
@@ -114,11 +136,6 @@ pub fn Mesh.face(mut c: Mesh) {
         let up = gaze.cross(right)
         c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R)) }, { _ => mid }, { u, v => ball(u, v) })
         // Dark, glossy lids.
-        c.shell(36, 6, HEAD, LID, { u, v =>
-            let a = u * std.f32.TAU
-            let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
-            let fat = 0.012 + 0.011 * std.f32.max(0.0, std.f32.sin(a))
-            head(lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
-        }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
+        c.shell(80, 8, HEAD, LID, { u, v => lid(skin, m, u * std.f32.TAU, v) }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
     }
 }

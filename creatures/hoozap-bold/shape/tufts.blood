@@ -116,8 +116,12 @@ priv fn room(p: math.Vec3) -> f32 {
     let q = p.sub(SKULL)
     let size = mix(0.105, 0.120, step01(0.9, 0.2, p.y))
     if q.z > 0.15 && q.y > -0.75 {
-        let rim = brim(q)
-        if rim < 0.014 { return 0.0 }
+        // The corners of the eye stay free as well.
+        let y = q.y - EYE_Y
+        let x = q.x - EYE_X
+        let far = std.f32.sqrt(x * x + y * y) + 1.0e-4
+        let rim = brim(q) - 0.085 * cornered(x / far, y / far)
+        if rim < 0.012 { return 0.0 }
         let a = q.x / 0.105
         let b = (q.y + 0.29) / 0.20
         let c = q.x / 0.215
@@ -176,7 +180,7 @@ pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
         }
         if !free { continue }
         let area = skin.area(p)
-        if area >= ON_SHANK { continue }
+        if area >= ON_SHANK || skin.on_ear(p) { continue }
         // On the wing only its front edge, which the rows of small feathers leave free.
         if p.x > 1.10 && area == ON_ARM {
             let (_, along, across) = skin.arm_off(p)

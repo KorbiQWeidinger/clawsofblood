@@ -161,7 +161,11 @@ void main(){
     // The head throws a soft shadow on the neck.
     float under=1.-mix(.38,.30,white)*smoothstep(.0,.40,p.y)*smoothstep(.66,.44,p.y)*(1.-arm); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool;
     carve=smoothstep(-.012,.012,bib); pale=white;
-    if(!tuft){ float g=mix(.74,.95,white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25; }
+    if(!tuft){ float g=mix(.74,.95,white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
+      // The lids are black out to both corners of the eye.
+      vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.605)*.287,p.y-1.025)/.305; float l=max(length(e),1e-4); vec2 d=e/l;
+      float near=exp(-5.*sqrt(max(0.,2.-2.*max(dot(d,vec2(.972,.235)),dot(d,vec2(-.905,-.425)))))), out_=(1./length(d/vec2(.80,d.y>0.?.60:.735))+.10*near+.06)*(1.+.30*near);
+      float ink=smoothstep(.03,-.03,l-out_)*step(.3,p.z); dark=mix(dark,vec3(.012,.014,.028),ink); mid=mix(mid,vec3(.026,.030,.055),ink); light=mix(light,vec3(.06,.07,.11),ink); rim*=1.-ink; }
   } else if(kind==2){
     float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
     float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
@@ -201,14 +205,14 @@ void main(){
     if(vSpot.z>.5) hole=smoothstep(.20,.07,abs(vSpot.y-.18+.10*vSpot.x*vSpot.x))*smoothstep(1.,.93,abs(vSpot.x));
     dark=vec3(.20,.105,.050); mid=mix(vec3(.62,.42,.20),vec3(.08,.05,.04),hole); light=mix(vec3(.97,.80,.50),vec3(.12,.08,.06),hole); gloss=.55*(1.-hole); rim=.5;
   } else if(vKind==7){
-    dark=vec3(.015,.018,.035); mid=vec3(.040,.045,.080); light=vec3(.10,.11,.17); gloss=.30*(1.-vSpot.x); rim=.35;
+    dark=vec3(.015,.018,.035); mid=vec3(.040,.045,.080); light=vec3(.10,.11,.17); gloss=.30*(1.-vSpot.x); rim=.16;
   } else if(vKind==8){
     vec3 s=normalize(vSpot); float m=vP.x<0.?-1.:1.;
     // Nothing of the ball shows past its lids.
-    vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l;
-    if(l>1./length(vec2(ex/.80,ey/(ey>0.?.63:.745)))+.09*pow(max(0.,-ex*.93-ey*.37),14.)+.035) discard;
+    vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l, rim_=1./length(vec2(ex/.80,ey/(ey>0.?.60:.735)));
+    if(l>rim_+.10*exp(-5.*sqrt(max(0.,2.-2.*max(ex*.972+ey*.235,-ex*.905-ey*.425))))+.035) discard;
     // The black lids: the upper one rests a little over the iris and comes down when the eye shuts.
-    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.61,-.50,shut)+.02-.03*k.x, low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
+    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.565,-.50,shut)+.02-.03*k.x, low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
     float over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // The iris lies behind the clear front of the eye, so it shifts as you walk round it.
     vec2 q=s.xy-gaze-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
@@ -229,8 +233,10 @@ void main(){
     vec2 w=s.xy-vec2(-.05,.330); w=mat2(.95,.31,-.31,.95)*w;
     c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.135,.100))));
     c+=vec3(.55,.75,.85)*smoothstep(1.2,.2,length((s.xy-vec2(.23,-.29))/vec2(.075,.055)))*.50;
-    float brim=1./length(vec2(ex/.80,ey/(ey>0.?.63:.745)))-l;
+    float brim=rim_-l;
     c+=vec3(.75,.85,.90)*smoothstep(.022,.006,abs(brim-.028))*smoothstep(-.25,-.55,s.y)*(.25+.55*smoothstep(.35,.0,abs(k.x+.12)));
+    // The corners are dark.
+    c=mix(c,vec3(.020,.022,.038),smoothstep(-.02,.03,l-rim_));
     // Lids: glossy, with a fine bright edge.
     float glow=pow(sat(dot(normalize(W+vec3(0.,.10,0.)),normalize(key+Vw))),18.);
     vec3 skin_=vec3(.022,.026,.050)+vec3(.075,.085,.135)*lit+vec3(.20,.23,.30)*glow+CYAN*cold*pow(f,2.)*.5;
