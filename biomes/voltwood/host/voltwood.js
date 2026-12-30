@@ -64,7 +64,7 @@
   }
 
   const textAt = alloc(65536);
-  const source = id => new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, x.voltwood_shader(id, textAt, 65536)));
+  const source = id => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
   const program = (v, f) => {
     const p = gl.createProgram();
     for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
