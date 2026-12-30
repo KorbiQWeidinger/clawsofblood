@@ -36,3 +36,6 @@ never `/favicon.png`.
 - `host/`: the page, the frame loop and the readout, which stays visible while the game is in development
 - `bundle.blood`: folds everything into one page
 - `public/`: files copied as they are, such as the icons
+- `creatures/hoozap/`: Hoozap, the thunder owl, alone. `shape/` grows its particles, `look/` holds the shaders and `rig/` the joints and
+  the camera. Only its right half is grown; the page draws it twice and lets each side differ a little.
+- `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.js` says what it needs.

@@ -1,0 +1,182 @@
+/// The feet: supple blue skin with a bird's scales, and curved yellow claws.
+namespace hoozap
+
+/// The bones of the foot from its ankle's root, as start, end and the two radii: the stout ankle, three
+/// splayed toes in two pieces each, and the short toe behind.
+const FOOT: [[f32; 8]; 8] = [
+    [0.02, 0.10, -0.06, 0.0, -0.32, 0.05, 0.098, 0.096],
+    [-0.03, -0.33, 0.07, -0.160, -0.355, 0.24, 0.088, 0.072], [-0.160, -0.355, 0.24, -0.225, -0.435, 0.32, 0.075, 0.068],
+    [0.0, -0.32, 0.09, 0.005, -0.345, 0.32, 0.092, 0.074], [0.005, -0.345, 0.32, 0.01, -0.44, 0.43, 0.077, 0.070],
+    [0.03, -0.33, 0.07, 0.160, -0.355, 0.23, 0.088, 0.072], [0.160, -0.355, 0.23, 0.220, -0.435, 0.31, 0.075, 0.068],
+    [0.0, -0.33, 0.02, 0.01, -0.42, -0.18, 0.084, 0.060],
+]
+/// Which bones end in a claw.
+const CLAWED: [u64; 4] = [2, 4, 6, 7]
+/// How long each toe's scales have run before its second piece starts.
+const RUN: [f32; 8] = [0.0, 0.0, 0.216, 0.0, 0.232, 0.0, 0.206, 0.0]
+/// Where the ankle leaves the belly.
+pub const ANKLE: math.Vec3 = math.Vec3 { x: 0.39, y: -0.60, z: 0.34 }
+
+/// Distance from `p` to the smooth form of the foot, with the bones melted into each other, and the
+/// nearest bone with how far along it `p` lies.
+priv fn foot(p: math.Vec3) -> (f32, u64, f32) {
+    let d: f32 = 9.0
+    let near: f32 = 9.0
+    let bone: u64 = 0
+    let at: f32 = 0.0
+    for i in 0..8 {
+        let b = FOOT[i]
+        let a = v3(b[0], b[1], b[2])
+        let ab = v3(b[3], b[4], b[5]).sub(a)
+        let t = sat(p.sub(a).dot(ab) / ab.length_sq())
+        let e = std.f32.sqrt(p.sub(a.add(ab.scale(t))).length_sq()) - mix(b[6], b[7], t)
+        if e < near {
+            near = e
+            bone = i
+            at = RUN[i] + t * std.f32.sqrt(ab.length_sq())
+        }
+        let k: f32 = 0.036
+        let m = std.f32.max(k - (d - e).abs(), 0.0) / k
+        d = std.f32.min(d, e) - m * m * k * 0.25
+    }
+    (d, bone, at)
+}
+
+priv fn foot_normal(p: math.Vec3) -> math.Vec3 {
+    let e: f32 = 0.004
+    let (d, _, _) = foot(p)
+    let (x, _, _) = foot(p.add(v3(e, 0.0, 0.0)))
+    let (y, _, _) = foot(p.add(v3(0.0, e, 0.0)))
+    let (z, _, _) = foot(p.add(v3(0.0, 0.0, e)))
+    unit3(v3(x - d, y - d, z - d))
+}
+
+/// Height of the skin's relief at a point of the smooth form, from 0 in a crease to 1 on a scale: broad
+/// plates across the top of each toe and the front of the ankle, and small pebbles everywhere else.
+priv fn relief(p: math.Vec3, n: math.Vec3) -> f32 {
+    let (_, bone, at) = foot(p)
+    let top = if bone == 0 { step01(0.15, 0.60, n.z) } else if bone == 7 { step01(0.15, 0.60, n.y) } else { step01(0.10, 0.50, n.y + 0.35 * n.z) }
+    let pitch: f32 = if bone == 0 { 0.062 } else { 0.046 }
+    let u = std.f32.rem_euclid(at / pitch, 1.0)
+    // Each plate rises slowly and ends in a lip over the next.
+    let plate = step01(0.0, 0.16, u) * step01(1.0, 0.90, u) * (0.72 + 0.28 * u)
+    mix(pebble(p.scale(27.0)), plate, top)
+}
+
+/// Rounded cells: 1 in the middle of each, falling to 0 where neighbours meet.
+priv fn pebble(p: math.Vec3) -> f32 {
+    let first: f32 = 9.0
+    let second: f32 = 9.0
+    let base = v3(std.f32.floor(p.x), std.f32.floor(p.y), std.f32.floor(p.z))
+    for i in 0..27 {
+        let cell = base.add(v3((i % 3).to_f32() - 1.0, (i / 3 % 3).to_f32() - 1.0, (i / 9).to_f32() - 1.0))
+        let mid = cell.add(v3(0.5, 0.5, 0.5)).add(v3(noise(cell, 1.0), noise(cell, 2.0), noise(cell, 3.0)).scale(0.38))
+        let d = std.f32.sqrt(mid.sub(p).length_sq())
+        if d < first {
+            second = first
+            first = d
+        } else if d < second { second = d }
+    }
+    step01(0.02, 0.34, second - first)
+}
+
+/// A repeatable number in `[-1, 1]` for a lattice cell.
+priv fn noise(cell: math.Vec3, k: f32) -> f32 {
+    let s = std.f64.sin((cell.x * 127.1 + cell.y * 311.7 + cell.z * 74.7 + k * 53.3).to_f64()) * 43758.5453
+    (std.f64.rem_euclid(s, 1.0) * 2.0 - 1.0).to_f32()
+}
+
+pub fn Cloud.feet(mut c: Cloud) {
+    let made: u64 = 0
+    // Bones get their share of skin by size.
+    let share: [f32; 8] = [0.13, 0.27, 0.42, 0.56, 0.71, 0.82, 0.92, 1.0]
+    while made < 170000 {
+        let pick = c.unit()
+        let i: u64 = 0
+        while i < 7 && share[i] < pick { i += 1 }
+        let b = FOOT[i]
+        let round = unit3(v3(c.range(-1.0, 1.0), c.range(-1.0, 1.0), c.range(-1.0, 1.0)))
+        let q = v3(b[0], b[1], b[2]).lerp(v3(b[3], b[4], b[5]), sat(c.range(-0.12, 1.30))).add(round.scale(mix(b[6], b[7], 0.5)))
+        made += 1
+        let (deep, _, _) = foot(q)
+        if deep < -0.030 { continue }
+        let n = foot_normal(q)
+        for _ in 0..2 {
+            let (d, _, _) = foot(q)
+            q = q.sub(n.scale(d))
+        }
+        // Every twentieth disc is a wide one just below the surface, so nothing shows through between scales.
+        if made % 20 == 0 {
+            c.disc(Particle { pos: ANKLE.add(q).sub(n.scale(0.014)), width: 0.020, color: rgb(34.0, 66.0, 114.0), normal: n, kind: SCALE, bone: FEET, tip: n })
+            continue
+        }
+        // The relief tilts the skin as well as lifting it, so light catches the lip of every scale.
+        let h = relief(q, n)
+        let side = unit3(n.cross(if n.y.abs() < 0.8 { math.Vec3.Y } else { math.Vec3.X }))
+        let other = n.cross(side)
+        let e: f32 = 0.004
+        let gx = (relief(q.add(side.scale(e)), n) - h) / e
+        let gy = (relief(q.add(other.scale(e)), n) - h) / e
+        let tilt = unit3(n.sub(side.scale(gx * 0.0062)).sub(other.scale(gy * 0.0062)))
+        // Blue skin: deep in the creases, paler and a little warm where it is worn on top.
+        let worn = sat(n.y * 0.5 + 0.35) * h
+        let paint = rgb(40.0, 74.0, 118.0).lerp(rgb(72.0, 122.0, 168.0), step01(0.0, 0.8, h)).lerp(rgb(130.0, 172.0, 202.0), worn * 0.42)
+        let mottle = 1.0 + 0.10 * noise(v3(std.f32.floor(q.x * 22.0), std.f32.floor(q.y * 22.0), std.f32.floor(q.z * 22.0)), 7.0)
+        c.disc(Particle { pos: ANKLE.add(q).add(n.scale(0.0085 * h)), width: 0.0046, color: paint.scale(mottle), normal: tilt, kind: SCALE, bone: FEET, tip: n })
+    }
+    for j in CLAWED { c.claw(j) }
+    // A cuff of coat falls over the ankle.
+    for i in 0..90 {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.3999632)
+        let row = i.to_f32() / 90.0
+        c.lock(Lock {
+            root: ANKLE.add(v3(sn * 0.100, 0.12 - 0.22 * row, cs * 0.100 - 0.04))
+            normal: unit3(v3(sn, 0.15, cs))
+            dir: unit3(v3(sn * 0.32, -1.0, cs * 0.32 + 0.12))
+            length: c.range(0.17, 0.25)
+            radius: 0.046
+            count: 80
+            width: 0.0042
+            color: rgb(74.0, 80.0, 112.0).scale(c.range(0.84, 1.16))
+            bone: FEET
+            gather: 0.92
+            glow: 0.25
+        })
+    }
+}
+
+/// A talon that grows out of the end of a toe and hooks down to a sharp point.
+priv fn Cloud.claw(mut c: Cloud, toe: u64) {
+    let b = FOOT[toe]
+    let end = v3(b[3], b[4], b[5])
+    let ahead = unit3(v3(b[3] - b[0], 0.0, b[5] - b[2]))
+    let size: f32 = if toe == 7 { 0.80 } else { 1.0 }
+    let root = ANKLE.add(end).add(ahead.scale(0.026 * size)).add(v3(0.0, 0.012, 0.0))
+    let knee = root.add(ahead.scale(0.150 * size)).add(v3(0.0, 0.040 * size, 0.0))
+    let tip = root.add(ahead.scale(0.165 * size)).add(v3(0.0, -0.205 * size, 0.0))
+    let across = v3(ahead.z, 0.0, -ahead.x)
+    // A soft fold of skin closes round the root of the claw.
+    let spot = bezier(root, knee, tip, 0.13)
+    let lead = unit3(bezier(root, knee, tip, 0.16).sub(bezier(root, knee, tip, 0.10)))
+    let over = lead.cross(across)
+    c.shell(5000, 0.0052, FEET, SCALE, { u, v =>
+        let (sn, cs) = std.f32.sin_cos(u * std.f32.TAU)
+        let (sm, cm) = std.f32.sin_cos(v * std.f32.TAU)
+        let r = size * (0.050 + 0.009 * cm)
+        spot.add(across.scale(cs * r * 0.86)).add(over.scale(sn * r * 1.06)).add(lead.scale(sm * 0.024 * size))
+    }, { u =>
+        let (sn, cs) = std.f32.sin_cos(u * std.f32.TAU)
+        spot.add(across.scale(cs * 0.043 * size)).add(over.scale(sn * 0.053 * size))
+    }, { _, v => rgb(56.0, 98.0, 144.0).lerp(rgb(84.0, 132.0, 174.0), 0.5 + 0.5 * std.f32.sin(v * std.f32.TAU)) })
+    c.shell(9000, 0.0062, FEET, HORN, { u, v =>
+        let along = unit3(bezier(root, knee, tip, sat(u + 0.02)).sub(bezier(root, knee, tip, sat(u - 0.02))))
+        let up = along.cross(across)
+        let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+        let r = 0.056 * size * std.f32.pow(sat(1.0 - u), 0.70) + 0.0015
+        // Narrower than it is deep, with a keel on top.
+        bezier(root, knee, tip, u).add(across.scale(cs * r * 0.82)).add(up.scale(sn * r * 1.06))
+    }, { u => bezier(root, knee, tip, u) }, { u, v =>
+        let line = 0.94 + 0.06 * std.f32.sin(v * std.f32.TAU * 9.0 + u * 3.0)
+        rgb(96.0, 62.0, 22.0).lerp(rgb(172.0, 128.0, 40.0), step01(0.0, 0.22, u)).lerp(rgb(190.0, 154.0, 74.0), step01(0.35, 0.8, u) * 0.6).lerp(rgb(84.0, 52.0, 24.0), step01(0.78, 1.0, u) * 0.7).scale(line)
+    })
+}

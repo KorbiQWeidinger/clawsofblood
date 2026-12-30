@@ -1,0 +1,194 @@
+/// The particle model and the small geometry kit everything else is built from.
+///
+/// Every visible part of the bird but its eyeballs is a [[Particle]]: either a tapered, curved filament (fur, feather
+/// barbs, edges, embers) or a tiny oriented disc (skin, beak, claws, eyelids).
+namespace hoozap
+
+/// Only the half with x >= 0, the bird's own left, is ever grown. The shaders draw it a second time as
+/// its mirror image and let each side differ a little, so nothing here may assume which side it is on.
+/// Filament materials, read by the shaders in `look/shaders.blood`.
+pub const FUR: u8 = 0
+pub const BARB: u8 = 1
+pub const EDGE: u8 = 2
+pub const EMBER: u8 = 3
+/// Disc materials.
+pub const SKIN: u8 = 0
+pub const HORN: u8 = 1
+pub const SCALE: u8 = 2
+pub const LID: u8 = 3
+pub const EMBERGLASS: u8 = 4
+
+/// Which part of the bird a particle belongs to, and so which joint moves it.
+pub const BODY: u8 = 0
+pub const HEAD: u8 = 1
+pub const WING: u8 = 2
+pub const TAIL: u8 = 3
+pub const FEET: u8 = 4
+
+/// The reference frame is 1536 x 1024 with 200 px to one unit at depth zero, seen from 12 units.
+pub const EYE_DISTANCE: f32 = 12.0
+
+pub struct Particle {
+    pub pos: math.Vec3
+    pub width: f32
+    /// Offset from `pos` to the far end. Discs of `SCALE` keep the way they lie here, apart from the normal that shades them.
+    pub tip: math.Vec3 = math.Vec3.ZERO
+    /// How far the middle of the filament bows away from the straight line.
+    pub bow: math.Vec3 = math.Vec3.ZERO
+    pub color: math.Vec3
+    pub normal: math.Vec3
+    pub kind: u8 = 0
+    pub bone: u8 = 0
+    pub glow: f32 = 0.0
+    /// Blend toward molten gold at the far end.
+    pub heat: f32 = 0.0
+    pub seed: f32 = 0.0
+}
+
+pub struct Cloud {
+    pub strands: Vec<Particle>
+    pub discs: Vec<Particle>
+    priv state: u32
+}
+
+pub fn Cloud.new(seed: u32) -> Cloud {
+    Cloud { strands: Vec.with_capacity(900_000), discs: Vec.with_capacity(260_000), state: seed | 1 }
+}
+
+@overflow(wrap)
+pub fn Cloud.bits(mut c: Cloud) -> u32 {
+    c.state = c.state * 1664525 + 1013904223
+    let x = c.state
+    let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737
+    (y >> 22) ^ y
+}
+
+/// Uniform in `[0, 1)`.
+pub fn Cloud.unit(mut c: Cloud) -> f32 { (c.bits() >> 8).to_f32() / 16777216.0 }
+
+/// Uniform in `[a, b)`.
+pub fn Cloud.range(mut c: Cloud, a: f32, b: f32) -> f32 { a + (b - a) * c.unit() }
+
+/// Adds a filament, unless its middle lies on the half that the mirror provides.
+pub fn Cloud.strand(mut c: Cloud, p: Particle) {
+    if p.pos.x + p.tip.x * 0.5 < -0.004 { return }
+    let s = c.unit()
+    c.strands.push(Particle { seed: s, normal: unit3(p.normal), ..p })
+}
+
+pub fn Cloud.disc(mut c: Cloud, p: Particle) {
+    if p.pos.x < -0.004 { return }
+    let s = c.unit()
+    c.discs.push(Particle { seed: s, normal: unit3(p.normal), ..p })
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn rgb(r: f32, g: f32, b: f32) -> math.Vec3 { v3(r / 255.0, g / 255.0, b / 255.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+
+/// Turns `d` toward the plane whose normal is `n`.
+pub fn tangent(d: math.Vec3, n: math.Vec3) -> math.Vec3 { unit3(d.sub(n.scale(d.dot(n)))) }
+
+/// The world point at depth `z` that the reference camera sees at pixel `(px, py)`.
+pub fn at(px: f32, py: f32, z: f32) -> math.Vec3 {
+    let k = (EYE_DISTANCE - z) / EYE_DISTANCE / 200.0
+    v3((px - 768.0) * k, (512.0 - py) * k, z)
+}
+
+/// The same point of the wing on the left of the picture, brought over to the half that is grown.
+pub fn over(px: f32, py: f32, z: f32) -> math.Vec3 { let p = at(px, py, z); v3(MIDDLE - p.x, p.y, p.z) }
+/// The bird's middle in the picture lies a little right of the frame's.
+const MIDDLE: f32 = 0.04
+
+/// Where `p` lands in the reference frame.
+pub fn project(p: math.Vec3) -> math.Vec2 {
+    let k = 200.0 * EYE_DISTANCE / (EYE_DISTANCE - p.z)
+    math.Vec2.new(768.0 + p.x * k, 512.0 - p.y * k)
+}
+
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }
+
+/// Samples an evenly spaced table at `t` in `[0, 1]`.
+pub fn table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    // Catmull-Rom, so tables describe smooth profiles without creases at the knots.
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}
+
+pub fn path(ps: [[f32; 2]], t: f32) -> math.Vec2 {
+    let n = ps.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    math.Vec2.new(mix(ps[i][0], ps[i + 1][0], u), mix(ps[i][1], ps[i + 1][1], u))
+}
+
+/// Even-odd point in polygon.
+pub fn inside(ps: [[f32; 2]], x: f32, y: f32) -> bool {
+    let hit = false
+    let j = ps.len() - 1
+    for i in 0..ps.len() {
+        let a = ps[i]
+        let b = ps[j]
+        if (a[1] > y) != (b[1] > y) {
+            if x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] { hit = !hit }
+        }
+        j = i
+    }
+    hit
+}
+
+/// Distance from a point to the closed outline `ps`.
+pub fn outline_distance(ps: [[f32; 2]], x: f32, y: f32) -> f32 {
+    let best: f32 = 1.0e9
+    let j = ps.len() - 1
+    for i in 0..ps.len() {
+        let ax = ps[j][0]
+        let ay = ps[j][1]
+        let dx = ps[i][0] - ax
+        let dy = ps[i][1] - ay
+        let t = sat(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy + 1.0e-6))
+        let ex = x - ax - dx * t
+        let ey = y - ay - dy * t
+        best = std.f32.min(best, std.f32.sqrt(ex * ex + ey * ey))
+        j = i
+    }
+    best
+}
+
+const PUFF: f32 = 2.25
+
+/// Pushes the unit direction `s` out to a slightly boxy ellipsoid.
+pub fn puff(s: math.Vec3, radii: math.Vec3) -> math.Vec3 {
+    let k = std.f32.pow(s.x.abs(), PUFF) + std.f32.pow(s.y.abs(), PUFF) + std.f32.pow(s.z.abs(), PUFF)
+    s.scale(std.f32.pow(k, -1.0 / PUFF)).mul(radii)
+}
+
+/// The outward normal at a point made by [[puff]].
+pub fn puff_normal(p: math.Vec3, radii: math.Vec3) -> math.Vec3 {
+    let q = p.div(radii)
+    let f = PUFF - 1.0
+    unit3(v3(
+        std.f32.copysign(std.f32.pow(q.x.abs(), f), q.x),
+        std.f32.copysign(std.f32.pow(q.y.abs(), f), q.y),
+        std.f32.copysign(std.f32.pow(q.z.abs(), f), q.z),
+    ).div(radii))
+}
+
+/// The `i`-th of `n` evenly spread directions on the unit sphere.
+pub fn spread(i: u64, n: u64) -> math.Vec3 {
+    let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+    let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+    let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+    v3(r * std.f32.cos(a), y, r * std.f32.sin(a))
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Builds Hoozap's page into the folder given as the only argument.
+set -eu
+out=$1
+cd "$(dirname "$0")"
+mkdir -p "$out" ../../build
+blood build hoozap.root -o ../../build/hoozap.wasm --emit cdylib --target wasm32-unknown-unknown
+blood run hoozap.bundle.main -- ../../build/hoozap.wasm "$out/index.html"
+cp inspiration.png "$out/inspiration.png"
