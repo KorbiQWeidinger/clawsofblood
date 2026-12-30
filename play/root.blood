@@ -83,17 +83,8 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     let lives = f.foes.clone()
     for t in f.crystals { lives.push(t.life) }
     let plan = f.strikes.now.plan(kind, b, ask, lives)
-    let k: u64 = 0
-    let room: [f32; 4] = [plan.far; 4]
-    if kind == hoozap_moves.VOLLEY { room[0] = f.wood.room(b, plan.ways[0], plan.far) }
-    if kind == hoozap_moves.THUNDER {
-        for i in 0..4 {
-            room[i] = f.wood.room(b, plan.ways[i], plan.far)
-            if room[i] >= hoozap_moves.JUMP { break }
-        }
-        k = hoozap_moves.best(room)
-    }
-    if f.strikes.begin(mut b, plan, k, room[k]) {
+    let (k, room) = free_way(plan, b, f.wood, lives)
+    if f.strikes.begin(mut b, plan, k, room) {
         f.bird = b
         f.me.wind = -1.0
     }
