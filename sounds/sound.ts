@@ -1,0 +1,212 @@
+// Plays sounds by the name of what happens. Pages load it with one line, `<script src="../../sounds/sound.js"></script>`, and call:
+//
+//   Sound.scene('forest')                 starts a place: its music, and what is heard there now and then
+//   Sound.play('forest.thunder', { ... }) something happens
+//       strength   0 to 1
+//       metres     how far away it is; far things are quieter, duller and echo more
+//       pan        -1 for left to 1 for right
+//       wait       true: when sound is not allowed yet, play it at the first tap instead of dropping it
+//
+// Which sound belongs to what is decided in one place, `Sound.events` and `Sound.scenes` below.
+// Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
+// workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
+type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number };
+type SoundMade = { left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; ms: number };
+type SoundHow = { strength?: number; metres?: number; pan?: number; wait?: boolean };
+type SoundEvent = {
+  /** The sound's number in root.blood. */
+  id: number;
+  /** When it is heard, in words. The sound page shows this. */
+  when: string;
+  level: number; strength: number; metres: number;
+  /** Seconds that have to pass before it is heard again. */
+  gap: number;
+  /** Not used by any page yet. */
+  later?: boolean;
+};
+type SoundScene = {
+  id?: number; when?: string; level?: number; later?: boolean;
+  /** An event that happens by itself, after a pause of between `from` and `to` seconds. */
+  often?: { event: string; from: number; to: number; metres?: [number, number] };
+};
+
+// Declared with var, so that it is also `window.Sound`.
+var Sound = (() => {
+  const events: Record<string, SoundEvent> = {
+    'forest.thunder': { id: 0, when: 'Lightning in the forest sky', level: .8, strength: .7, metres: 500, gap: 11 },
+    'forest.vein': { id: 1, when: 'Lightning in a tree trunk close to you', level: .22, strength: .15, metres: 12, gap: 7 },
+    'forest.owl': { id: 6, when: 'A far owl in the forest', level: .8, strength: .8, metres: 60, gap: 10 },
+    'hoozap.idle': { id: 6, when: 'Hoozap, now and then, while nothing happens', level: .6, strength: .35, metres: 6, gap: 10 },
+    'hoozap.hello': { id: 7, when: 'Hoozap appears, or you tap him', level: .8, strength: .65, metres: 4, gap: 1.2 },
+    'hoozap.charge': { id: 1, when: 'Hoozap charges up', level: .4, strength: .4, metres: 5, gap: 1 },
+    'hoozap.chest': { id: 1, when: 'Hoozap’s chest mark flickers', level: .12, strength: .1, metres: 6, gap: 9 },
+    'hoozap.dodge': { id: 1, when: 'Lightning dodge', level: .6, strength: .8, metres: 5, gap: .3, later: true },
+    'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
+    'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
+  };
+  const scenes: Record<string, SoundScene> = {
+    forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
+    hoozap: { often: { event: 'hoozap.idle', from: 18, to: 45 } },
+    start: { id: 4, when: 'Start screen', level: .7, later: true },
+    fight: { id: 5, when: 'Fights', level: .65, later: true },
+  };
+
+  const WASM = '@@SOUNDS@@';
+  // Runs in a worker, so it can only use what is inside it.
+  const craft = async (text: string) => {
+    const x = (await WebAssembly.instantiate(Uint8Array.from(atob(text), c => c.charCodeAt(0)), {})).instance.exports as unknown as SoundsModule;
+    if (x.__wasm_call_ctors) x.__wasm_call_ctors();
+    let at = 0 as At<Float32Array>, held = 0;
+    return (o: SoundOrder): SoundMade => {
+      const start = performance.now(), size = x.sounds_room(o.id, o.rate) * 2;
+      if (size > held) { at = (x.blood_alloc(size * 4, 16) >>> 0) as At<Float32Array>; held = size; }
+      if (!at) throw Error('out of memory');
+      const n = x.sounds_render(o.id, o.strength, o.metres, o.seed, o.rate, at, size);
+      if (!n) throw Error(`sound ${o.id} was refused`);
+      const side = (k: number) => new Float32Array(x.memory.buffer as ArrayBuffer, at + k * n * 4, n).slice();
+      return { left: side(0), right: side(1), ms: performance.now() - start };
+    };
+  };
+  /** A worker of its own that calculates sounds one after the other. */
+  const workshop = () => {
+    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=(await ready)(e.data);postMessage(r,[r.left.buffer,r.right.buffer])}catch(e){postMessage({error:e.message})}}`;
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), w = new Worker(url);
+    const waiting: { done: (m: SoundMade) => void; no: (e: Error) => void }[] = [];
+    w.onmessage = e => { const f = waiting.shift()!; if (e.data.error) f.no(Error(e.data.error)); else f.done(e.data); };
+    w.onerror = e => { e.preventDefault(); for (const f of waiting.splice(0)) f.no(Error(e.message || 'the worker stopped')); };
+    return {
+      make: (o: SoundOrder) => new Promise<SoundMade>((done, no) => { waiting.push({ done, no }); w.postMessage(o); }),
+      close: () => { w.terminate(); URL.revokeObjectURL(url); },
+    };
+  };
+
+  // The way to the speakers, made when it is first needed.
+  let audio: AudioContext | null = null, out: DynamicsCompressorNode;
+  const speakers = () => {
+    if (audio) return { audio, out };
+    // Without this, an iPhone with its silent switch on plays nothing. Safari 17 and later.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+    audio = new AudioContext();
+    // Each sound stays below the limit alone. This only acts when several together would go over it.
+    out = audio.createDynamicsCompressor();
+    out.threshold.value = -3; out.knee.value = 0; out.ratio.value = 20; out.attack.value = .002; out.release.value = .15;
+    // The browser's limiter raises everything a little by itself; this takes it back.
+    const level = audio.createGain(); level.gain.value = 10 ** (-1.71 / 20);
+    out.connect(level).connect(audio.destination);
+    return { audio, out };
+  };
+  /** Hands over a finished sound in small portions, so that even minutes of music never hold up a frame. */
+  const buffer = async (m: SoundMade) => {
+    const { audio } = speakers(), n = m.left.length, PORTION = 1 << 18, b = audio.createBuffer(2, n, audio.sampleRate);
+    for (let at = 0; at < n; at += PORTION) {
+      b.copyToChannel(m.left.subarray(at, at + PORTION), 0, at); b.copyToChannel(m.right.subarray(at, at + PORTION), 1, at);
+      if (at + PORTION < n) await new Promise(r => setTimeout(r, 20));
+    }
+    return b;
+  };
+
+  // Everything below is for `play` and `scene`. The sound page only uses what is above.
+  let shop: ReturnType<typeof workshop> | null = null, open = false, muted = false, place = '', turn = 0, busy = 0;
+  let music: { gain: GainNode; source: AudioBufferSourceNode } | null = null, timer = 0;
+  const heard: Record<string, number> = {}, postponed = new Map<string, SoundHow>();
+  const complain = (e: unknown) => console.error('sound', e);
+  const allowed = () => open && !muted && !document.hidden && audio?.state === 'running';
+
+  const play = (name: string, how: SoundHow = {}) => {
+    begin();
+    const it = events[name];
+    if (!it) return complain(`there is no event "${name}"`);
+    if (!allowed()) { if (how.wait && !muted) postponed.set(name, how); return; }
+    // Never more than a few at once: on a phone, sound must not get in the way of the picture.
+    const now = performance.now() / 1000;
+    if (now - (heard[name] ?? -1e9) < it.gap || busy > 5) return;
+    heard[name] = now; busy++;
+    sound(it, how).catch(complain).finally(() => { busy--; });
+  };
+  const sound = async (it: SoundEvent, how: SoundHow) => {
+    const { audio, out } = speakers();
+    shop ??= workshop();
+    const b = await buffer(await shop.make({ id: it.id, strength: how.strength ?? it.strength, metres: how.metres ?? it.metres, seed: 1 + Math.floor(Math.random() * 65000), rate: audio.sampleRate }));
+    if (!allowed()) return;
+    const source = audio.createBufferSource(), gain = audio.createGain(), side = audio.createStereoPanner();
+    source.buffer = b; gain.gain.value = it.level; side.pan.value = Math.max(-1, Math.min(1, how.pan ?? 0)) * .8;
+    source.connect(gain).connect(side).connect(out); source.start();
+    await new Promise<void>(done => { source.onended = () => { side.disconnect(); done(); }; });
+  };
+
+  const scene = (name: string) => {
+    begin();
+    if (!scenes[name]) return complain(`there is no scene "${name}"`);
+    if (name === place) return;
+    place = name; if (open) enter();
+  };
+  const enter = async () => {
+    const mine = ++turn, it = scenes[place];
+    clearTimeout(timer);
+    if (music && audio) { const old = music; music = null; old.gain.gain.setTargetAtTime(0, audio.currentTime, .8); old.source.stop(audio.currentTime + 5); }
+    if (!it) return;
+    const { often } = it;
+    if (often) {
+      const next = () => {
+        timer = window.setTimeout(() => {
+          const [near, far] = often.metres ?? [events[often.event].metres, events[often.event].metres];
+          play(often.event, { metres: near + Math.random() * (far - near), pan: often.metres ? Math.random() * 2 - 1 : 0 });
+          next();
+        }, 1000 * (often.from + Math.random() * (often.to - often.from)));
+      };
+      next();
+    }
+    if (it.id === undefined) return;
+    // Music takes a worker of its own for a few seconds, which then gives its memory back.
+    const own = workshop();
+    try {
+      const { audio, out } = speakers(), b = await buffer(await own.make({ id: it.id, strength: 1, metres: 0, seed: 1, rate: audio.sampleRate }));
+      if (mine !== turn) return;
+      const source = audio.createBufferSource(), gain = audio.createGain(), level = it.level ?? 1;
+      source.buffer = b; source.loop = true; gain.gain.value = 0; gain.gain.setTargetAtTime(level, audio.currentTime, 1.5);
+      source.connect(gain).connect(out); source.start(); music = { gain, source };
+    } catch (e) { complain(e); } finally { own.close(); }
+  };
+
+  // The first tap opens the sound. While muted or out of sight nothing runs at all.
+  const settle = async () => {
+    if (!audio || !open) return;
+    try { if (muted || document.hidden) await audio.suspend(); else if (audio.state !== 'running') await audio.resume(); } catch (e) { complain(e); }
+    catchUp();
+  };
+  const catchUp = () => { if (allowed()) for (const [name, how] of [...postponed]) { postponed.delete(name); play(name, how); } };
+  const tapped = () => {
+    if (muted) return;
+    // The browser may start the sound a moment after the tap, so what waits for it listens for that.
+    speakers().audio.onstatechange = catchUp;
+    if (!open) { open = true; if (place) enter(); }
+    if (audio!.state !== 'running') settle();
+  };
+  const mute = (on: boolean) => {
+    muted = on; postponed.clear();
+    try { localStorage.setItem('wildbeat.muted', on ? '1' : ''); } catch { /* A page without storage forgets it. */ }
+    show(); if (!on) tapped(); settle();
+  };
+  let button: HTMLButtonElement | null = null;
+  const show = () => {
+    if (!button) return;
+    button.setAttribute('aria-pressed', String(muted)); button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); button.title = `${muted ? 'Sound on' : 'Sound off'} (M)`;
+    button.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="${muted ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a8 8 0 0 1 0 11'}"/></svg>`;
+  };
+  // Runs at the first call of `play` or `scene`, so a page that only borrows the workshop gets no button.
+  const begin = () => {
+    if (button) return;
+    try { muted = localStorage.getItem('wildbeat.muted') === '1'; } catch { /* See above. */ }
+    button = document.createElement('button'); button.type = 'button'; button.id = 'mute';
+    button.style.cssText = 'position:fixed;z-index:9;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:#12292ecc;color:#dcecef;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent';
+    button.addEventListener('click', () => mute(!muted));
+    show(); document.body.append(button);
+    // Safari counts the end of a touch as a tap, others the press of a key or a button.
+    for (const kind of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(kind, tapped, { capture: true, passive: true });
+    addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) mute(!muted); });
+    document.addEventListener('visibilitychange', settle);
+  };
+
+  return { events, scenes, play, scene, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+})();
