@@ -21,7 +21,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
-- **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Touch controls are invisible.
+- **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. In the air up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
@@ -33,7 +33,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being.
+- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -76,7 +76,7 @@ flowchart LR
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
-- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone.
+- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
@@ -111,6 +111,8 @@ flowchart LR
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit.
 
 This replaces the two curved particle bars.
 
@@ -147,6 +149,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
+- Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.

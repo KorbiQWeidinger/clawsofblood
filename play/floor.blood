@@ -5,7 +5,7 @@
 namespace play
 
 /// The side of a square. Mirrored in biomes/voltwood: a tile of `TILE` metres has `PATCH` of them up close.
-const SQUARE: f64 = voltwood.TILE.to_f64() / voltwood.PATCH.to_f64()
+const PAVING: f64 = voltwood.TILE.to_f64() / voltwood.PATCH.to_f64()
 /// He sinks into water no deeper than this.
 const WADE: f32 = 0.22
 /// How far around him brooks have to be known, and after how many metres they are looked for again.
@@ -50,11 +50,11 @@ pub fn Floor.near(mut g: Floor, x: f64, z: f64) {
 priv fn Floor.corner(mut g: Floor, k: u64, i: i64, j: i64) -> Corner {
     let known = g.corners.get((k, i, j)) ?? Corner { f: UNKNOWN, h: 0.0 }
     if known.f != UNKNOWN { return known }
-    let x = i.to_f64() * SQUARE
-    let z = j.to_f64() * SQUARE
+    let x = i.to_f64() * PAVING
+    let z = j.to_f64() * PAVING
     let raw = voltwood.inside(k, x, z)
     let f = if raw < -4.0 { raw } else { g.shards[k].cut(x, z, raw, g.brooks) }
-    let step = SQUARE.to_f32()
+    let step = PAVING.to_f32()
     let h = if f > -1.0 - step * 2.0 { voltwood.seated(g.props, k, x, z, voltwood.top(k, x, z, f, g.brooks, step)) } else { voltwood.base(k) }
     if g.corners.len() > MANY { g.corners = Map.new() }
     let c = Corner { f, h }
@@ -66,8 +66,8 @@ priv fn Floor.corner(mut g: Floor, k: u64, i: i64, j: i64) -> Corner {
 pub fn Floor.at(mut g: Floor, x: f64, y: f32, z: f64) -> Step {
     let best = Step {}
     if g.shards.len() == 0 { return best }
-    let fx = x / SQUARE
-    let fz = z / SQUARE
+    let fx = x / PAVING
+    let fz = z / PAVING
     let i = std.f64.floor(fx).to_i64()
     let j = std.f64.floor(fz).to_i64()
     let u = (fx - i.to_f64()).to_f32()

@@ -1,0 +1,73 @@
+/// The nests of Voltwood and the families that live there. A nest has three places. In each an egg lies for a while and then
+/// hatches, and the one who came out of it belongs to this nest until, some time later, the next egg lies in his place.
+///
+/// All of it follows from the nest and the time of day: who comes out of which egg and when, his level and his look. So
+/// everyone who passes sees the same eggs hatch at the same moment, and a nest fills up again after somebody was taken.
+namespace play
+
+/// How many places a nest has.
+pub const PLACES: u64 = 3
+/// How long one egg after the other takes in the same place, in seconds, and how long of that it lies there unhatched.
+pub const ROUND: f64 = 750.0
+pub const BREED: f64 = 210.0
+/// The broken shell is gone after this.
+pub const SHELL: f64 = 18.0
+/// How long a young one stays in the nest before he takes off, in seconds, and when he is fully grown.
+pub const CRADLE: f32 = 5.5
+pub const GROWN: f32 = 150.0
+
+pub struct Nest {
+    /// The metre it stands on tells it from every other nest.
+    i: i64
+    j: i64
+    /// The middle of its hollow, how far it is turned, and how large its tree is.
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub turn: f32
+    pub size: f32
+    /// Which round of each place has already sent its Hoozap into the air here.
+    flown: [f64; 3] = [-1.0; 3]
+}
+
+/// The nest at the foot of nest tree `p`. The numbers are those of `carved_nest` in biomes/voltwood/forest.blood.
+pub fn nest_of(p: voltwood.Prop) -> Nest {
+    let (s, c) = std.f32.sin_cos(p.turn)
+    let (a, b) = (-0.05 * p.size, 2.9 * p.size)
+    Nest { i: std.f64.floor(p.x).to_i64(), j: std.f64.floor(p.z).to_i64(), x: p.x + (a * c + b * s).to_f64(), y: (p.y + 1.22 * p.size).to_f64(), z: p.z + (b * c - a * s).to_f64(), turn: p.turn, size: p.size }
+}
+
+/// Which way leads out of it, away from the trunk, as he flies.
+pub fn Nest.out(n: Nest) -> f32 { let (s, c) = std.f32.sin_cos(n.turn)
+    std.f32.atan2(s, -c) }
+
+/// The number of a family. 0 is nobody's.
+pub fn Nest.family(n: Nest) -> u32 { voltwood.hash(n.i, n.j, voltwood.WORLD + 7601) | 1 }
+
+/// What a place of a nest holds at one time: the round it is in, the seconds since its egg hatched, or below zero until
+/// then, and the number of the Hoozap.
+@derive(Copy)
+pub struct Place { pub round: f64, pub age: f64, pub seed: u32 }
+
+pub fn Nest.place(n: Nest, k: u64, clock: f64) -> Place {
+    let s = voltwood.WORLD + 7610 + k.to_u32()
+    // The places take turns, so that hardly ever two hatch together.
+    let t = clock + (k.to_f64() + 0.6 * voltwood.rnd(n.i, n.j, s).to_f64()) / PLACES.to_f64() * ROUND
+    let round = std.f64.floor(t / ROUND)
+    let part = (round - std.f64.floor(round / 1000003.0) * 1000003.0).to_u32()
+    Place { round, age: t - round * ROUND - BREED, seed: voltwood.hash(n.i, n.j, s + part * 8) % 2147483646 + 1 }
+}
+
+/// Where the egg in place `k` lies: its middle.
+pub fn Nest.bed(n: Nest, k: u64) -> (f64, f64, f64) {
+    let (s, c) = std.f32.sin_cos(k.to_f32() / PLACES.to_f32() * std.f32.TAU * 2.0 + 0.5)
+    let r = 0.60 * n.size
+    (n.x + (c * r).to_f64(), n.y + 0.46, n.z + (s * r).to_f64())
+}
+
+/// The level of Hoozap `seed` when the players around are at level `near`: most often theirs, sometimes one less or up to
+/// two more, and never below 1. It is given once, when he comes into the world.
+pub fn level_of(seed: u32, near: f32) -> u32 {
+    let step = [-1.0f32, 0.0, 0.0, 0.0, 1.0, 1.0, 2.0][(voltwood.hash(seed.to_i64(), 1, voltwood.WORLD + 7603) % 7).to_u64()]
+    std.f32.max(1.0, std.f32.round(near) + step).to_u32()
+}

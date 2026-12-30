@@ -160,6 +160,9 @@ pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
     p
 }
 
+/// Whether he has too little strength left for a jump.
+pub fn Bird.tired(b: Bird) -> bool { b.worn || b.stamina < JUMP_COST }
+
 /// Which way of a plan to take when each is free for `room` metres: the first with a whole jump, else the longest.
 pub fn best(room: [f32; 4]) -> u64 {
     let k: u64 = 0
@@ -174,7 +177,7 @@ pub fn best(room: [f32; 4]) -> u64 {
 /// he can't: he is still jumping, too tired, or walled in.
 pub fn Attack.jump(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
     let far = std.f32.min(room, JUMP)
-    if a.time < APART + GONE + TOGETHER * 0.5 || far < SHORT || b.worn || b.stamina < JUMP_COST { return false }
+    if a.time < APART + GONE + TOGETHER * 0.5 || far < SHORT || b.tired() { return false }
     b.stamina -= JUMP_COST
     b.rest = 0.0
     a.mark += 1
