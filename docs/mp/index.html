@@ -798,8 +798,52 @@ const Net = env => {
   let sent = 0, got = 0, direct = 0, relayed = 0, cellX = 0, cellZ = 0;
 
   const note = document.createElement('div');
-  note.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font:11px system-ui,sans-serif;color:#cfd8e6;opacity:.7;pointer-events:none;text-align:center;z-index:5;text-shadow:0 1px 2px #000';
+  note.style.cssText = 'position:fixed;right:10px;bottom:6px;max-width:42%;font:11px system-ui,sans-serif;color:#cfd8e6;opacity:.7;pointer-events:none;text-align:right;z-index:5;text-shadow:0 1px 2px #000';
   document.body.appendChild(note);
+
+  // Nothing is contacted before the player says yes to this.
+  let agreed = false, box = null, boxPub = '';
+  const keys = new Map(), sealKeys = new Map(), ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+  const begin = async () => {
+    try {
+      box = await crypto.subtle.generateKey(ECDH, false, ['deriveKey']);
+      boxPub = b64(new Uint8Array(await crypto.subtle.exportKey('raw', box.publicKey)));
+    } catch (e) { note.textContent = 'Playing together needs a secure page (https).'; return; }
+    try { local = new BroadcastChannel('wildbeat-3'); local.onmessage = e => take(e.data); } catch (e) {}
+    agreed = true; identity(); open();
+  };
+  if (env.agree) begin();
+  else if (!env.quiet) {
+    const ask = document.createElement('div');
+    ask.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50;background:rgba(4,6,12,.72);font:15px/1.5 system-ui,sans-serif;color:#e8edf5';
+    ask.innerHTML = '<div style="max-width:440px;margin:20px;padding:22px 24px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:rgba(14,18,28,.94)"><b style="font-size:17px">Multiplayer test</b><p style="margin:10px 0 16px">This page connects your browser directly to other players nearby. A free public service introduces you to each other. <b>That service and the players you connect to can see your internet address (IP).</b> No name or account is sent. A key that marks you as the same player next time is kept in this browser.</p><button data-go="1" style="font:inherit;padding:8px 16px;margin-right:10px;border-radius:8px;border:0;background:#e8edf5;color:#0c1018;cursor:pointer">Play together</button><button data-go="0" style="font:inherit;padding:8px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:none;color:inherit;cursor:pointer">Play alone</button></div>';
+    for (const t of ['mousedown', 'mouseup', 'touchstart', 'touchend', 'pointerdown', 'keydown']) ask.addEventListener(t, e => e.stopPropagation());
+    ask.addEventListener('click', e => { e.stopPropagation(); const go = e.target && e.target.dataset && e.target.dataset.go; if (go === undefined) return; ask.remove(); if (go === '1') begin(); else note.textContent = 'Playing alone'; });
+    document.body.appendChild(ask);
+  }
+  // The few messages that set up a direct connection are sealed for the one player they are meant for.
+  const sealKey = async theirs => {
+    let k = sealKeys.get(theirs); if (k) return k;
+    const pk = await crypto.subtle.importKey('raw', unb64(theirs), ECDH, false, []);
+    k = await crypto.subtle.deriveKey({ name: 'ECDH', public: pk }, box.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    if (sealKeys.size > 200) sealKeys.clear(); sealKeys.set(theirs, k); return k;
+  };
+  const signal = async (to, m) => {
+    const theirs = keys.get(to); if (!theirs) return;
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(theirs), enc.encode(JSON.stringify(m))));
+      let t = ''; for (let i = 0; i < c.length; i += 4096) t += String.fromCharCode(...c.subarray(i, i + 4096));
+      const d = { to, from: me, k: boxPub, iv: b64(iv), c: btoa(t) };
+      if (local) local.postMessage(d); if (up) pub('wildbeat/3/to/' + to, d);
+    } catch (e) {}
+  };
+  const unseal = async d => {
+    if (typeof d.k !== 'string' || d.k.length > 100 || typeof d.iv !== 'string' || typeof d.c !== 'string' || d.c.length > 40000 || typeof d.from !== 'string' || d.from.length > 16) return;
+    try {
+      const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(d.iv) }, await sealKey(d.k), unb64(d.c))));
+      keys.set(d.from, d.k); onSignal(d.from, m);
+    } catch (e) {}
+  };
 
   // Where another player is: [id, kind, x, y, z, yaw, vx, vz, acts].
   const hear = (m, how) => {
@@ -866,14 +910,14 @@ const Net = env => {
   const records = new Map(); let key = null, myKey = '', mine = null, lastSaved = '', lastSave = 0, restored = false;
   const b64 = u => btoa(String.fromCharCode(...u)), unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
   const signed = r => enc.encode(r.k + '|' + r.n + '|' + JSON.stringify(r.d));
-  (async () => {
+  const identity = async () => {
     try {
       const name = env.keyName || 'wildbeat-key'; let jwk = null;
       try { jwk = JSON.parse(localStorage.getItem(name)); } catch (e) {}
       if (!jwk || !jwk.d) { const pair = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']); jwk = await crypto.subtle.exportKey('jwk', pair.privateKey); try { localStorage.setItem(name, JSON.stringify(jwk)); } catch (e) {} }
       key = await crypto.subtle.importKey('jwk', jwk, ALG, false, ['sign']); myKey = jwk.x + '.' + jwk.y;
     } catch (e) { key = null; }
-  })();
+  };
   const valid = async r => {
     if (!r || typeof r.k !== 'string' || r.k.length > 100 || typeof r.s !== 'string' || r.s.length > 120 || !num(r.n) || !Array.isArray(r.d) || r.d.length !== 163 || !r.d.every(num)) return false;
     try { const [kx, ky] = r.k.split('.'); const k = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: kx, y: ky }, ALG, false, ['verify']); return await crypto.subtle.verify(SIG, k, unb64(r.s), signed(r)); } catch (e) { return false; }
@@ -935,21 +979,20 @@ const Net = env => {
   // A call-out: [id, cell x, cell z]. Anyone in a neighbouring cell that hears it may connect.
   const onHello = m => {
     if (!Array.isArray(m) || typeof m[0] !== 'string' || m[0] === me || m[0].length > 16) return;
-    if (Math.abs(m[1] - cellX) > 1 || Math.abs(m[2] - cellZ) > 1) return;
+    if (Math.abs(m[1] - cellX) > 1 || Math.abs(m[2] - cellZ) > 1 || typeof m[3] !== 'string' || m[3].length > 100) return;
+    if (keys.size > 500) keys.clear(); keys.set(m[0], m[3]);
     const p = peers.get(m[0]);
     if (p && !(p.dc && p.dc.readyState === 'open') && performance.now() - p.at > 20000) drop(m[0]);
     if (!peers.has(m[0]) && me < m[0]) call(m[0]);
   };
-  const take = d => { if (!d || typeof d !== 'object') return; if (d.h) onHello(d.h); else if (d.to === me && typeof d.from === 'string' && d.s) onSignal(d.from, d.s); else if (d.p) hear(d.p, 0); };
-  try { local = new BroadcastChannel('wildbeat-2'); local.onmessage = e => take(e.data); } catch (e) {}
+  const take = d => { if (!d || typeof d !== 'object') return; if (d.h) onHello(d.h); else if (d.to === me && d.c) unseal(d); else if (d.p) hear(d.p, 0); };
 
   // A very small MQTT 3.1.1 client: connect, subscribe, publish, ping. Nothing is kept by the broker.
   const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
   const packet = (head, body) => { const len = []; let n = body.length; do { const d = n % 128; n = Math.floor(n / 128); len.push(n ? d | 128 : d); } while (n); const out = new Uint8Array(1 + len.length + body.length); out[0] = head; out.set(len, 1); out.set(body, 1 + len.length); return out; };
   const put = (head, body) => { if (ws && ws.readyState === 1) ws.send(packet(head, body)); };
   const pub = (t, d) => put(0x30, [...str(t), ...enc.encode(JSON.stringify(d))]);
-  const topic = (cx, cz) => `wildbeat/2/${cx}/${cz}`;
-  const signal = (to, s) => { const d = { to, from: me, s }; if (local) local.postMessage(d); if (up) pub('wildbeat/2/to/' + to, d); };
+  const topic = (cx, cz) => `wildbeat/3/${cx}/${cz}`;
   const open = () => {
     if (ws || typeof WebSocket === 'undefined') return;
     try { ws = new WebSocket(env.broker || BROKERS[tries++ % BROKERS.length], 'mqtt'); } catch (e) { ws = null; return; }
@@ -960,16 +1003,16 @@ const Net = env => {
       while (at < b.length) {
         const type = b[at] >> 4; let len = 0, mul = 1, i = at + 1;
         for (; i < b.length; i++) { len += (b[i] & 127) * mul; mul *= 128; if (!(b[i] & 128)) { i++; break; } }
-        if (type === 2) { up = true; subs = new Set(); put(0x82, [0, 1, ...str('wildbeat/2/to/' + me), 0]); }
+        if (type === 2) { up = true; subs = new Set(); put(0x82, [0, 1, ...str('wildbeat/3/to/' + me), 0]); }
         if (type === 3 && i + 2 <= b.length) { const tl = (b[i] << 8) | b[i + 1]; try { take(JSON.parse(dec.decode(b.subarray(i + 2 + tl, i + len)))); } catch (err) {} }
         at = i + len;
       }
     };
     ws.onclose = ws.onerror = () => { if (ws) { ws.onclose = ws.onerror = null; try { ws.close(); } catch (e) {} } ws = null; up = false; setTimeout(open, 4000); };
   };
-  if (!env.quiet) open();
 
   const tick = now => {
+    if (!agreed) return;
     const S = state(), px = S[34], py = S[35], pz = S[36];
     cellX = Math.floor(px / CELL); cellZ = Math.floor(pz / CELL);
     if (up) {
@@ -979,7 +1022,7 @@ const Net = env => {
       for (const t of subs) if (!want.has(t)) { put(0xA2, [0, 2, ...str(t)]); subs.delete(t); }
       if (now - lastPing > 30000) { lastPing = now; put(0xC0, []); }
     }
-    if (now - lastHello > 2000) { lastHello = now; const d = { h: [me, cellX, cellZ] }; if (local) local.postMessage(d); if (up) pub(topic(cellX, cellZ), d); }
+    if (now - lastHello > 2000) { lastHello = now; const d = { h: [me, cellX, cellZ, boxPub] }; if (local) local.postMessage(d); if (up) pub(topic(cellX, cellZ), d); }
     if (now - lastSend > 100 && S[32] === 1) {
       lastSend = now; sent++;
       const r = v => Math.round(v * 100) / 100;
@@ -999,8 +1042,8 @@ const Net = env => {
       let n = places.indexOf(id); if (n < 0) { n = places.indexOf(null); if (n < 0) continue; places[n] = id; }
       x.wilds_peer(stateAt, NS, n, 1, o.kind, o.x, o.y, o.z, o.yaw, o.vx, o.vz, o.acts); o.acts = 0;
     }
-    const k = places.filter(Boolean).length;
-    note.textContent = 'Test page: connects to other players through a public service. ' + (k ? k + (k > 1 ? ' players' : ' player') + ' nearby' : up ? 'Nobody nearby' : 'Looking for others');
+    const k = places.filter(Boolean).length, n = open_();
+    note.textContent = 'Multiplayer test. ' + (n ? 'Connected directly to ' + n + (n > 1 ? ' players.' : ' player.') : k ? 'A player is nearby, but no direct connection has come up: you see each other, creatures and progress are not shared.' : up ? 'Nobody nearby.' : 'Looking for others.');
   };
   const link = () => { const S = state(); return location.origin + location.pathname + '#at=' + Math.round(S[34]) + ',' + Math.round(S[36]); };
   const open_ = () => [...peers.values()].filter(p => p.dc && p.dc.readyState === 'open').length;
