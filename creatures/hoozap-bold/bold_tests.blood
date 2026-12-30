@@ -35,6 +35,20 @@ test "the skin lies on the masses, looks outward and is the same on both sides" 
     assert right == left
 }
 
+test "the two sides wear different feathers, about equally many" {
+    let c = grow()
+    let sum: [f32; 2] = [0.0, 0.0]
+    let count: [u64; 2] = [0, 0]
+    for p in c.verts {
+        if p.kind != HEAD_TUFT && p.kind != BODY_TUFT { continue }
+        let side: u64 = if p.pos.x < 0.0 { 1 } else { 0 }
+        count[side] += 1
+        sum[side] += p.seed
+    }
+    assert count[0] != count[1] && count[0] * 10 > count[1] * 9 && count[1] * 10 > count[0] * 9
+    assert sum[0] != sum[1]
+}
+
 test "a rounded line passes through its points and keeps its corners" {
     let line = smooth([[0.0f32, 0.0], [10.0, 0.0], [10.0, 10.0], [20.0, 10.0]], 4)
     assert line.len() == 13

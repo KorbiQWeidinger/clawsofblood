@@ -4,7 +4,47 @@ namespace bold
 /// A blade: its quill and its two edges, all drawn from the root to the tip they share.
 priv struct Blade { quill: Vec<[f32; 2]>, upper: Vec<[f32; 2]>, lower: Vec<[f32; 2]> }
 
-/// The wing on the left of the picture. The other one is its mirror image.
+/// A blade as it grew on one side: no two are quite alike. `id` decides its length, its lean, its bend, its width and where
+/// its notches sit. Its root stays in place, so a wing keeps its fan.
+priv fn grown(b: Blade, id: u64) -> Blade {
+    let root = b.quill[0]
+    let tip = b.quill[b.quill.len() - 1]
+    Blade { quill: strayed(b.quill, root, tip, id, 0), upper: strayed(b.upper, root, tip, id, 1), lower: strayed(b.lower, root, tip, id, 2) }
+}
+
+/// Line `k` of blade `id`: its quill is 0, its edges are 1 and 2.
+priv fn strayed(line: [[f32; 2]], root: [f32; 2], tip: [f32; 2], id: u64, k: u64) -> Vec<[f32; 2]> {
+    let dx = tip[0] - root[0]
+    let dy = tip[1] - root[1]
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    let (sn, cs) = std.f32.sin_cos(0.075 * (luck(id, 71) - 0.5))
+    let long = mix(0.94, 1.05, luck(id, 72))
+    let bend = 0.07 * (luck(id, 73) - 0.5) * len
+    let wide = mix(0.86, 1.12, luck(id, 74 + k))
+    let slide: f32 = if k == 0 { 0.0 } else { 0.045 * len }
+    let out: Vec<[f32; 2]> = Vec.new()
+    for q in line {
+        let x = q[0] - root[0]
+        let y = q[1] - root[1]
+        let s = (x * dx + y * dy) / len
+        let u = sat(s / len)
+        let s = (s + slide * 4.0 * u * (1.0 - u) * std.f32.sin(u * 7.0 + 6.28 * luck(id, 77 + k))) * long
+        let w = (y * dx - x * dy) / len * (if k == 0 { 1.0 } else { mix(1.0, wide, sat(4.0 * u)) }) + bend * 4.0 * u * (1.0 - u)
+        let a = s * cs - w * sn
+        let b = s * sn + w * cs
+        out.push([root[0] + (a * dx - b * dy) / len, root[1] + (a * dy + b * dx) / len])
+    }
+    out
+}
+
+/// The long feathers of the wing on side `m`.
+priv fn wing_on(m: f32) -> Vec<Blade> {
+    let out: Vec<Blade> = Vec.new()
+    for b in wing_blades() { out.push(grown(b, out.len() + (if m > 0.0 { 20 } else { 60 }))) }
+    out
+}
+
+/// The wing as it is drawn on the left of the picture.
 priv fn wing_blades() -> Vec<Blade> {
     [
         Blade {
@@ -90,7 +130,12 @@ const PLAIN: f32 = 0.97
 
 /// The ear stands freer of the coat than in the picture, so it is drawn a little larger round its root.
 priv fn ear_place(m: f32, x: f32, y: f32, z: f32) -> math.Vec3 {
-    ear_at(m, 700.0 + (x - 700.0) * 1.12 - 4.0, 212.0 + (y - 212.0) * 1.20 - 3.0, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z)
+    // One ear stands a little higher than the other.
+    let (sn, cs) = std.f32.sin_cos(if m > 0.0 { 0.085 } else { -0.050 })
+    let long: f32 = if m > 0.0 { 1.04 } else { 0.98 }
+    let dx = (x - 700.0) * 1.12 * long
+    let dy = (y - 212.0) * 1.20 * long
+    ear_at(m, 696.0 + dx * cs - dy * sn, 209.0 + dx * sn + dy * cs, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z)
 }
 
 /// How high a blade's quill stands over its edges, and what it is made of.
@@ -198,8 +243,9 @@ pub fn sheet(px: f32) -> f32 {
 }
 
 pub fn Mesh.blades(mut c: Mesh) {
-    let wing = wing_blades()
     for m in [1.0f32, -1.0] {
+        let wing = wing_on(m)
+        let id: u64 = if m > 0.0 { 40 } else { 80 }
         let own = 0.25 + 0.25 * m
         for i in 0..wing.len() {
             let n = i.to_f32()
@@ -231,11 +277,11 @@ pub fn Mesh.blades(mut c: Mesh) {
             // They have no size yet, so they go past the check for empty triangles.
             for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
         }
-        c.blade(outer_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z + 0.03) })
-        c.blade(ear_blade(), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_place(m, x, y, z) })
-        c.blade(ear_leaf(), Lay { ridge: 0.050, part: HEAD, kind: EAR, seed: PLAIN }, { x, y, z => ear_place(m, x, y, 0.075 + 0.6 * z - 0.05 * sat((640.0 - x) / 80.0)) })
+        c.blade(grown(outer_tail(), id), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z + 0.03) })
+        c.blade(grown(ear_blade(), id + 1), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_place(m, x, y, z) })
+        c.blade(grown(ear_leaf(), id + 2), Lay { ridge: 0.050, part: HEAD, kind: EAR, seed: PLAIN }, { x, y, z => ear_place(m, x, y, 0.075 + 0.6 * z - 0.05 * sat((640.0 - x) / 80.0)) })
     }
-    c.blade(middle_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
+    c.blade(grown(middle_tail(), 90), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
 }
 
 /// The tail leaves the rump toward the back and bends down. Its sides hang lower than its middle, like a roof.

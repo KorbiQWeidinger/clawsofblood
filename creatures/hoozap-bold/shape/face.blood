@@ -147,10 +147,12 @@ priv fn lid(skin: Skin, m: f32, a: f32, v: f32) -> math.Vec3 {
     let p = head(lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
     let near = cornered(x * m, y)
     if cs <= 0.0 || near < 0.04 { return p }
-    let far = p.add(p.sub(head(eye_center(m))).mul(v3(1.0, 1.0, 0.0)).scale(0.31 * near * cs))
+    let far = p.add(p.sub(head(eye_center(m))).mul(v3(1.0, 1.0, 0.0)).scale(0.31 * near))
     let (q, n) = skin.land(v3(far.x.abs(), far.y, far.z))
-    let q = q.add(n.scale(0.010 + 0.020 * (1.0 - cs) + 0.012 * (1.0 - near) + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn })))
-    p.lerp(v3(q.x * m, q.y, q.z), step01(0.04, 0.30, near) * step01(0.0, 0.4, cs))
+    let q = q.add(n.scale(0.010 + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn })))
+    // From the ring out to the corner it arches over the skin, so that nothing shows through between them.
+    let t = step01(0.0, 1.0, cs)
+    p.lerp(v3(q.x * m, q.y, q.z), t * step01(0.04, 0.30, near)).add(socket_axis(m).scale((if x * m > 0.0 { 0.060 } else { 0.078 }) * 4.0 * t * (1.0 - t) * near * (if sn > 0.0 { 1.0 } else { 0.2 })))
 }
 
 pub fn Mesh.face(mut c: Mesh, skin: Skin) {
@@ -165,6 +167,6 @@ pub fn Mesh.face(mut c: Mesh, skin: Skin) {
         let up = gaze.cross(right)
         c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R)) }, { _ => mid }, { u, v => ball(u, v) })
         // Dark, glossy lids.
-        c.shell(80, 8, HEAD, LID, { u, v => lid(skin, m, u * std.f32.TAU, v) }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
+        c.shell(80, 14, HEAD, LID, { u, v => lid(skin, m, u * std.f32.TAU, v) }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
     }
 }

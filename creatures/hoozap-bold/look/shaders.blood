@@ -117,9 +117,11 @@ const vec3 CYAN=vec3(.10,.72,.92), WARM=vec3(1.,.80,.62), GOLD=vec3(.93,.72,.44)
 // The white markings of the face, over a face drawing in pixels: 1 inside, soft at the border.
 float seg(vec2 p,vec3 a,vec3 b){ vec2 d=b.xy-a.xy; float t=sat(dot(p-a.xy,d)/dot(d,d)); return mix(a.z,b.z,t)-length(p-a.xy-d*t); }
 float mask(vec2 q){
+  // The two halves of the face have the same drawing, but not the same border.
+  q+=(vec2(vn(q*.021+3.),vn(q*.021+40.))-.5)*30.*smoothstep(35.,90.,length(q));
   vec2 p=vec2(abs(q.x),q.y);
   float b=max(max(seg(p,vec3(5.,-34.,20.),vec3(12.,0.,18.)),seg(p,vec3(12.,0.,18.),vec3(28.,36.,22.))),
-    max(max(seg(p,vec3(28.,36.,22.),vec3(54.,68.,25.)),seg(p,vec3(54.,68.,25.),vec3(88.,87.,21.))),max(seg(p,vec3(88.,87.,21.),vec3(122.,88.,13.)),seg(p,vec3(122.,88.,13.),vec3(168.,62.,0.)))));
+    max(max(seg(p,vec3(28.,36.,22.),vec3(56.,67.,24.)),seg(p,vec3(56.,67.,24.),vec3(90.,82.,21.))),max(seg(p,vec3(90.,82.,21.),vec3(128.,89.,14.)),seg(p,vec3(128.,89.,14.),vec3(180.,87.,0.)))));
   float disc=(1.-length((p-vec2(0.,-4.))/vec2(182.,137.)))*137.;
   float patch_=(length((p-vec2(110.,8.))/vec2(88.,66.))-1.)*66.;
   float low=20.-(p.y-(p.x-60.)*.10);
@@ -147,7 +149,7 @@ void main(){
     // The face is painted a little softer than the body.
     fray=.6*max(step(12.5,float(vKind)),max(smoothstep(.45,.62,vSpot.y)*smoothstep(-.20,.05,vSpot.z),.75*smoothstep(1.80,1.87,vSpot.y)*step(abs(abs(vSpot.x)-.5),.002)));
     // A feather of the coat is a curved leaf: a full belly, and a point that sweeps to one side.
-    float u_=vLeaf.x, bent=sat((u_-.25)/.75); mid_=(.80*bent*bent-.17*sin(3.1416*u_))*smoothstep(.0,.20,abs(vSpot.x));
+    float u_=vLeaf.x, bent=sat((u_-.25)/.75); mid_=.80*bent*bent-.17*sin(3.1416*u_);
     // Toward the tip it parts into strands, each of its own length.
     float rel=v-mid_, lock_=rel*mix(10.,6.,fray)+vSeed*50., one=hash(vec2(floor(lock_),vSeed*83.)), part_=smoothstep(.30,.95,u_);
     float late=sat((u_+(mix(.17,.26,fray)*one-.07)*part_-.38)/.62);
@@ -183,7 +185,7 @@ void main(){
     float w=p.z>.12?mask(q)+(grain-.5)*24.*smoothstep(20.,70.,far):-99.;
     float gap=length(vec2(abs(q.x)-88.,q.y*1.1)); w=min(w,gap-70.)-(tuft?0.:7.);
     // The bib grows out of the white chin and ends in a point.
-    vec2 k=p.xy-vec2(0.,.42); float wide=.55*pow(sat(1.+k.y/.70),.62);
+    vec2 k=p.xy-vec2(0.,.42); k.x+=.17*smoothstep(-.15,-.72,k.y); float wide=.55*pow(sat(1.+k.y/.70),.62)+(vn(vec2(k.y*7.+20.,sign(k.x)*3.))-.5)*.16*smoothstep(.05,-.10,k.y);
     float bib=p.z>.1&&k.y<.16?min(wide-abs(k.x),(k.y+.70)*.8)-(tuft?0.:.13):-9.;
     // A thin line of blue feathers under the chin keeps face and chest apart.
     float jaw=.470+.10*p.x*p.x; w=min(w,(p.y-jaw-.042)*216.); bib=min(bib,jaw-(tuft?.040:.075)-p.y);
