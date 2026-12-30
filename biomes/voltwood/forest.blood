@@ -429,7 +429,9 @@ priv fn Tile.lay(t: Tile, mut c: Cloud, k: u64, level: f32, x: f32, z: f32) -> u
     let dry = step01(level + 0.02, level + 0.20, h)
     let life = seam_life(wx, wz)
     let g = if life > 0.01 { std.f32.exp(-seam(wx, wz).abs() / 0.40) * life * 0.42 } else { 0.0 }
-    c.clay.dots.push(Dot { pos, color: paint(0.24, 0.26, 0.29).scale(0.85 + 0.5 * noise2(wx / 3.1, wz / 3.1, WORLD + 402)), kind: ROCK, moss: dry * step01(0.10, 0.55, mossy(wx, wz)), sky: l.sky * mix(0.62, 1.0, dry), volt: l.volt, gold: l.gold + g, v: sat(0.5 - (h - level) * 1.25) })
+    // Glowing plants light the dry ground they stand on.
+    let (cold, warm) = t.glow(x, z)
+    c.clay.dots.push(Dot { pos, color: paint(0.24, 0.26, 0.29).scale(0.85 + 0.5 * noise2(wx / 3.1, wz / 3.1, WORLD + 402)), kind: ROCK, moss: dry * step01(0.10, 0.55, mossy(wx, wz)), sky: l.sky * mix(0.62, 1.0, dry), volt: l.volt + cold * dry, gold: l.gold + g + warm * dry, v: sat(0.5 - (h - level) * 1.25) })
     c.clay.dots.len() - 1
 }
 

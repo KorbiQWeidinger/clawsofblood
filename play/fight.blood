@@ -48,6 +48,7 @@ pub struct Fighter {
     pub stunned: f32 = 0.0
     /// Seconds since he was defeated, below zero until then.
     pub gone: f32 = -1.0
+    pub level: u32 = 5
 }
 
 /// The attacks of fighter `who` before his first one. They are counted from his own number, so that no two in the world are
@@ -170,26 +171,35 @@ pub const TURNS: f32 = 2.5
 pub const NOTICE: f32 = 26.0
 const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
-const PATIENT: f32 = 22.0
+const PATIENT: f32 = 40.0
 /// How long one who comes from far away may take.
 const ARRIVES: f32 = 30.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 6.0
 /// The seconds between two strikes of the same one.
-const PAUSES: [f32; 2] = [3.4, 5.0]
+const PAUSES: [f32; 2] = [4.2, 6.0]
 /// Below this part of his health he may lose heart, and he flees this long.
 const FAINT: f32 = 0.25
 const RUNS: f32 = 5.0
 /// The distances he strikes from.
 const CLOSE: f32 = 3.5
 const STRIKES: f32 = 9.0
-/// Where he waits for his next strike: so far ahead of the other one, and so far beside his way.
-const FRONT: f32 = 8.0
-const BESIDE: f32 = 3.0
+/// Between two strikes: how far ahead of the other one he likes to be, the fastest he flies there, how hard he turns, and how
+/// far his way bends aside.
+const AWAY_FROM: f32 = 11.0
+const LEADS: f32 = 10.5
+const CALMLY: f32 = 0.6
+const WEAVE: f32 = 0.25
 /// How far to the side one may be to be struck at, as a cosine. A jump can be steered as far as that.
 const AHEAD_OF: f32 = 0.45
-/// How often he sees a strike coming and jumps aside.
-const AWAKE: f32 = 0.20
+/// How often he sees a strike coming and jumps aside, and how often he flees when he has lost heart: never at level 1, more
+/// with each level up to the most.
+const AWAKE: [f32; 2] = [0.05, 0.25]
+const FLEES: [f32; 2] = [0.10, 0.40]
+pub fn awake(level: u32) -> f32 { std.f32.min(AWAKE[1], AWAKE[0] * (std.num.max(level, 1) - 1).to_f32()) }
+priv fn flees(level: u32) -> f32 { std.f32.min(FLEES[1], FLEES[0] * (std.num.max(level, 1) - 1).to_f32()) }
+/// The part of his health a wild one of the first levels has.
+pub fn frail(level: u32) -> f32 { std.f32.min(1.0, 0.45 + 0.15 * level.to_f32()) }
 
 /// One of those around him, as [[Mind]] sees them.
 @derive(Copy)
@@ -257,7 +267,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         m.dull = 0.0
         if !m.lost_heart && me.health.to_f32() < FAINT * me.most.to_f32() {
             m.lost_heart = true
-            if luck(me.who, beat, 1) < 0.4 {
+            if luck(me.who, beat, 1) < flees(me.level) {
                 m.fear = RUNS
                 m.foe = me.by
             }
@@ -366,14 +376,18 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
     let want: f32 = 9.0
     let up: f32 = 0.0
     let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
-    if !aims && m.pause > 0.9 && far < 40.0 {
-        // His place is ahead of the other one and a little to the side.
-        let (s, c) = std.f32.sin_cos(o.yaw)
-        let place = to.add(math.Vec3.new(s * FRONT + c * m.side * BESIDE, 0.0, -c * FRONT + s * m.side * BESIDE))
-        let past = place.x * s - place.z * c
-        side = around(b.yaw, std.f32.atan2(place.x + s * 9.0, -place.z - c * 9.0))
-        turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
-        want = if side.abs() > 0.9 { 8.6 } else { o.speed + std.f32.clamp(past * 0.5, -3.0, 6.0) }
+    if !aims && m.pause > 0.9 && far < 22.0 {
+        // Between his strikes he flies on ahead of the other one, away from him in a calm bend, a little slower than he is, so
+        // that whoever turns to him has him in front of himself and catches up.
+        if to.dot(o.way()) < -0.4 * far {
+            side = around(b.yaw, std.f32.atan2(-to.x, to.z) + m.side * WEAVE)
+            turn = std.f32.clamp(side * 1.2, -CALMLY, CALMLY)
+            want = std.f32.min(o.speed, LEADS) + std.f32.clamp((AWAY_FROM - far) * 0.35, -2.5, 2.0)
+        } else {
+            // Not in front of him yet: he flies straight on, so that whoever turns round finds him ahead. If both turned they
+            // would circle round each other.
+            want = 8.6
+        }
         up = 1.0
     } else if side.abs() > 0.9 && along > 0.7 && far < 16.0 {
         // Just ahead of him on the same way: turning back would only make them rush past each other. He brakes, weaves and
@@ -392,7 +406,7 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
         turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
         want = o.speed * std.f32.max(along, 0.6) + hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far))
     }
-    let want = std.f32.clamp(want + 5.0 * hoozap_moves.smooth(30.0, 60.0, far), 7.8, 22.0)
+    let want = std.f32.clamp(want + 5.0 * hoozap_moves.smooth(30.0, 60.0, far), 7.8, hoozap_moves.mix(13.0, 22.0, hoozap_moves.smooth(30.0, 60.0, far)))
     // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
     let brake = if b.y < o.y + 6.0 && turn != 0.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.speed) } else { 0.0 }
     if side.abs() < 0.9 { brake *= 0.4 }

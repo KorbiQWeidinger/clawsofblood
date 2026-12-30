@@ -26,6 +26,7 @@ interface Window {
     /** Lets time pass for the wild ones and the eggs while he and the camera stay. */
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
+    target(): number;
     wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
@@ -161,7 +162,9 @@ interface Window {
     const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => inView(b.numbers);
     for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
-    if (!Menu.isOpen) {
+    // The one the player has as his target keeps it.
+    const held = Menu.isOpen ? 0 : x.play_target(id) >>> 0; if (held && wild.some(b => b.seed === held)) { foe.seed = held; foe.left = SHOWS; const b = wild.find(b => b.seed === held)!; met.set(held, b.health); tell(b.level, b.health); }
+    else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
         const last = met.get(b.seed), hit = last !== undefined && b.health < last, d = far(b); if (hit) met.set(b.seed, b.health);
@@ -172,7 +175,7 @@ interface Window {
         met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health);
       }
     }
-    const b = foe.left > -FADES ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
+    const b = foe.left > -FADES && state[2] < 0 ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
     if (!on) foe.left = Math.min(foe.left, -FADES);
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
     ring.style.transform = over(b.numbers, b.at[3]);
@@ -323,9 +326,9 @@ interface Window {
       gl.blendFunc(gl.ONE, gl.ONE);
       birds.light();
       gl.useProgram(air.p); gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(air.u('time'), clock % 1000); gl.bindVertexArray(none);
-      // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar.
+      // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar. On the ground there are none.
       gl.uniform1i(air.u('kind'), 2);
-      for (const b of wild) { gl.uniform4fv(air.u('at'), b.at); gl.uniform4fv(air.u('way'), b.way); gl.uniform3f(air.u('tint'), ...birds.tint(b.seed)); gl.drawArrays(gl.TRIANGLES, 0, SPARKS * 6); }
+      for (const b of wild) { const k = Math.min(1, (b.way[3] - 2) / 4), [r, g, l] = birds.tint(b.seed); if (k <= 0) continue; gl.uniform4fv(air.u('at'), b.at); gl.uniform4fv(air.u('way'), b.way); gl.uniform3f(air.u('tint'), r * k, g * k, l * k); gl.drawArrays(gl.TRIANGLES, 0, SPARKS * 6); }
       // The light that breaks out of an egg goes over to the young one.
       for (const e of eggs) if (e.age > 0 && e.age < 1.6) {
         gl.uniform1i(air.u('kind'), 3); gl.uniform4f(air.u('at'), e.at[0], e.at[1], e.at[2], e.age); gl.uniform4f(air.u('way'), e.at[0], e.at[1] + .3, e.at[2], .3); gl.uniform3f(air.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, BURST * 6);
@@ -393,6 +396,7 @@ interface Window {
     },
     wait(seconds) { for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; hunt(1 / 60, held); } window.voltwood!.clock = held; },
     form: form => birds.only(form),
+    target: () => x.play_target(id) >>> 0,
     wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();
