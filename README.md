@@ -7,15 +7,25 @@ The game is being rebuilt in small steps. Right now it is an empty page that dra
 The first version, with its world, nine creatures and menus, is on the branch
 [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game).
 
-Build with Blood 0.0.26:
+Build with Blood 0.0.26 and Node.js, which only runs the TypeScript compiler:
 
     ./check.sh
     ./build.sh
 
-`check.sh` checks, lints and tests every package. `build.sh` writes the whole site into `dist/`, which is not committed.
+`check.sh` checks, lints and tests every package and checks the types of the browser side. `build.sh` writes the whole site into `dist/`, which is not committed.
 Each page is one self-contained `index.html` in the folder of its address, so `dist/creatures/hoozap/index.html` is `/creatures/hoozap/`. Open `dist/index.html` to run the game.
 A folder below `creatures/` or `biomes/` becomes a page by having a `build.sh`, which gets the output folder as its argument and
 is run from its own folder. A `package.blood` there is checked and tested as its own package.
+
+## Blood and the browser
+
+The game is Blood. Only what the browser itself has to be told, such as drawing calls, buttons and input, is TypeScript.
+There is no framework and no bundler: each `.ts` file becomes one plain script at the same path below `build/js/`, and a page
+takes its scripts from there. What a file declares outside of any function is known in every other file.
+
+The types of a module's exports are made from its Blood code on every `./check.sh`. A page loads its module as `HoozapModule`
+for the package `hoozap`, so a call that no longer fits the Blood function is an error. `engine/blood.d.ts` holds what all
+modules share. `.js` files still work and are compiled along unchecked, but new browser code should be TypeScript.
 
 ## Deploys and previews
 
@@ -34,6 +44,7 @@ never `/favicon.png`.
 
 - `root.blood`: what the page may ask of the game
 - `host/`: the page, the frame loop and the readout, which stays visible while the game is in development
+- `scripts.sh`: compiles the TypeScript of all pages into `build/js/`, or checks its types
 - `bundle.blood`: folds everything into one page
 - `public/`: files copied as they are, such as the icons
 - `creatures/hoozap/`: Hoozap, the thunder owl, alone. `shape/` grows its particles, `look/` holds the shaders and `rig/` the joints and
