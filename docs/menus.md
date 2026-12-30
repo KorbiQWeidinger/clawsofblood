@@ -28,7 +28,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `act` | a large button, several of them in `acts` |
 | `tabs` | choices beside each other; `aria-pressed` marks the chosen ones. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
-| `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu |
+| `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu. Speed and attack have only the bar |
 | `kbd`, `gesture` | keys and thumbs |
 | `wordmark` | large words of glass that stand alone, such as the name of the game |
 | `small` | quiet text |

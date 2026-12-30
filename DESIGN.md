@@ -137,17 +137,21 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
-- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
+- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, speed, or attack. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
+- **Everyone begins with the same small values. Each level gives two points to spend, health and stamina end at 100, and the highest level is 100** (Korbi, 30 December 2026). The menu shows the speed too.
+- **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
 **Proposed**
 
-- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a little speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
-- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
-- Two enemies of your own level make level 2, and each further level takes half an enemy more.
+- The values at level 1 are 20 health, 20 stamina, 20 health recovery, 20 stamina recovery, 20 attack and 60 speed, 160 together. One point adds one. Speed ends at 75, the others at 100, so level 100 has 358 of the 575 there are, and nobody is the best in everything.
+- 20 and not 5, so that one point is a twentieth more at first and not a fifth: with 5, somebody of level 3 would already be almost twice as strong as a beginner.
+- Feather Volley does 18% of the attack value, Thunder Jump 25%, Thunder Shock 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
+- Speed is in percent of the speed from before levels existed. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
+- Beating an enemy gives 10 times its level as experience. Two enemies of your own level make level 2, and each further level takes half an enemy more.
 - Wild creatures have the points of their level too, spread at random.
-- New attacks still come with levels, as decided on 29 December. How they fit with the five values is [open](#open-questions) (question 5).
+- New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
 - You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 10 and 25.
 
@@ -187,8 +191,8 @@ This replaces the wheel and switching in the middle of a fight.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
-- Feather Volley takes 18 of 100 health for 15 stamina, Thunder Shock 30 for 24, and Lightning Strike 55 for 38.
-- The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
+- Of the 20 stamina at level 1 Feather Volley costs 3, Thunder Shock 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
+- The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again and does 25% of the attack value as damage. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
 - **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. Until you are level 3, those of a higher level than yours only fight back. From level 4 on a wild one has all its health, and it dodges and flees more often with each level.
@@ -305,7 +309,7 @@ None of these blocks what is being built now.
 | 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Common ones more often, by the spawn rates |
 | 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
-| 5 | Do you still pick new attacks when you level, next to the five values? | Yes, at some levels, each designed when its attack is |
+| 5 | Do you still pick new attacks when you level, next to the six values? | Yes, at some levels, each designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
@@ -339,7 +343,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Leaving during a fight | The computer plays on for you, and the result counts | Escaping by reloading the page |
 | Teaming up | Made hard: ranged attacks hit the closest enemy | |
 | World | Many regions | One stormy or one bright style |
-| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina, how fast either recovers or speed; evolution at milestones | Only abilities; only evolution |
+| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina, how fast either recovers, speed or attack; evolution at milestones | Only abilities; only evolution |
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
