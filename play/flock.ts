@@ -1,5 +1,5 @@
 // Draws every Hoozap in the picture, whoever steers him: the player, the wild ones, and other players. Each one is a number,
-// which decides how he looks, and the 64 numbers `drawn` in play/root.blood writes for him.
+// which decides how he looks, and the 72 numbers `drawn` in play/root.blood writes for him.
 //
 // He exists in three forms, see `Mesh` in creatures/hoozap/shape/kit.blood. The nearest get the fuller ones, as long as
 // all together stay below a limit. Meshes are grown in a worker: until his own is there he is drawn in a simpler form, or
@@ -123,7 +123,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
     const whole = b.whole ?? 1, bird = whole < 1 ? half : full; gl.useProgram(bird.p); if (whole < 1) gl.uniform4f(bird.u('born'), whole, b.tint![0], b.tint![1], b.tint![2]);
     gl.uniform4f(bird.u('burst'), ...(b.burst ?? NONE));
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
-    gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('kin'), kin(b.seed));
+    gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('feet'), n.subarray(64, 72)); gl.uniform4fv(bird.u('kin'), kin(b.seed));
     gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t));
     gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
     gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35); gl.uniform2f(bird.u('gaze'), 0, 0);

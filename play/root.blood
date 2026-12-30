@@ -2,13 +2,16 @@
 /// then reads what to draw.
 namespace play
 
-priv struct Flight {
+pub struct Flight {
     bird: hoozap_moves.Bird = hoozap_moves.Bird {}
     pose: hoozap_moves.Pose = hoozap_moves.Pose {}
     camera: hoozap_moves.Camera = hoozap_moves.Camera {}
     wish: hoozap_moves.Wish = hoozap_moves.Wish {}
     wood: Wood = Wood {}
     sky: Sky = Sky {}
+    floor: Floor = Floor {}
+    /// The ground below him: its height and how it slopes.
+    below: [f32; 3] = [-1000.0, 0.0, 0.0]
     /// The forest's clock.
     time: f64 = 0.0
     aspect: f32 = 1.5
@@ -38,21 +41,34 @@ priv struct Flight {
 
 const CRYSTALS: u64 = 4
 const PATIENCE: f32 = 0.18
+/// How fast he drifts while he comes apart on the ground.
+const AWAY: f32 = 4.0
 
 /// Begins the Thunder Jump, bent toward a target and round what stands in the way.
-priv fn Flight.jump(mut f: Flight, wish: hoozap_moves.Wish) {
+pub fn Flight.jump(mut f: Flight, wish: hoozap_moves.Wish) {
+    // From the ground he jumps up and to where the stick points.
+    let b = f.bird
+    let ask = wish
+    if b.on != .Air {
+        b.airborne(std.f32.max(b.speed, AWAY), 0.0)
+        if wish.go > 0.1 { b.yaw = wish.aim }
+        ask = hoozap_moves.Wish { climb: 0.45 }
+    }
     // The count starts somewhere else each time, or every visit would begin with the same luck.
     if f.attack.mark == 0 { f.attack.mark = 1 + (std.f64.max(f.time, 0.0) * 1000.0).to_u64() * 256 }
     let lives: Vec<hoozap_moves.Life> = []
     for t in f.crystals { lives.push(t.life) }
-    let plan = f.attack.plan(f.bird, wish, lives)
+    let plan = f.attack.plan(b, ask, lives)
     let room: [f32; 4] = [0.0; 4]
     for i in 0..4 {
-        room[i] = f.wood.room(f.bird, plan.ways[i])
+        room[i] = f.wood.room(b, plan.ways[i])
         if room[i] >= hoozap_moves.JUMP { break }
     }
     let k = hoozap_moves.best(room)
-    if f.attack.jump(mut f.bird, plan, k, room[k]) { f.asked = 0.0 }
+    if f.attack.jump(mut b, plan, k, room[k]) {
+        f.bird = b
+        f.asked = 0.0
+    }
 }
 
 /// Keeps crystals ahead of him: a new one grows where one was broken or left far behind.
@@ -112,9 +128,15 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         while left > 1.0e-6 {
             let d = std.f32.min(left, 1.0 / 60.0)
             f.look -= d
-            let near = f.sky.around(f.bird, f.time)
-            let wants = hoozap_moves.Wish { turn, climb, flap, dive }
-            if f.alone > 0.0 {
+            let foot = f.bird.on != .Air
+            let near = f.floor.meet(f.sky.around(f.bird, f.time), f.wood, f.bird)
+            f.below = [near.ground, near.tilt[0], near.tilt[1]]
+            // On the ground the same stick says where he runs in the picture.
+            let go = std.f32.min(1.0, std.f32.sqrt(turn * turn + climb * climb))
+            let aim = f.camera.ahead() + std.f32.atan2(turn, climb)
+            let wants = hoozap_moves.Wish { turn, climb, flap, dive, go, aim }
+            // On the ground he stands and waits for the player.
+            if f.alone > 0.0 && !foot {
                 f.pilot.time += d
                 let other = f.other ?? f.bird
                 let alarm: f32 = if f.other is .Some(_) { SHY } else { -1.0 }
@@ -123,14 +145,14 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
             if f.look <= 0.0 {
-                f.steer = f.wood.steer(f.bird, wants.turn, f.steer)
+                f.steer = if foot { 0.0 } else { f.wood.steer(f.bird, wants.turn, f.steer) }
                 f.look = 0.05
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
             f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..wants }
             if f.asked > 0.0 {
                 f.asked -= d
-                f.jump(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb })
+                f.jump(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, go, aim })
             }
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.attack.step(mut f.bird, d)
@@ -227,12 +249,18 @@ fn keep_clear(mut f: Flight, dt: f32) {
     if f.camera.y < low { f.camera.y = low }
 }
 
-priv fn woods(props: [f64]) -> Wood {
-    let w = Wood {}
+/// The trees and stones the page writes down as `voltwood_props` does: x, y, z, shape, turn, size and beat for each.
+priv fn standing(props: [f64]) -> Vec<voltwood.Prop> {
+    let all: Vec<voltwood.Prop> = []
     for i in 0..props.len() / 7 {
         let o = i * 7
-        w.plant(voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: props[o + 3].to_u32(), turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 })
+        all.push(voltwood.Prop { x: props[o], y: props[o + 1].to_f32(), z: props[o + 2], shape: props[o + 3].to_u32(), turn: props[o + 4].to_f32(), size: props[o + 5].to_f32(), beat: 0.0 })
     }
+    all
+}
+priv fn woods(all: Vec<voltwood.Prop>) -> Wood {
+    let w = Wood {}
+    for p in all { w.plant(p) }
     w
 }
 
@@ -240,9 +268,11 @@ priv fn woods(props: [f64]) -> Wood {
 /// and beat for each. They should reach `REACH` metres in every direction.
 @export("play_wood")
 pub fn wood(id: u64, props: [f64]) -> u32 {
-    let w = woods(props)
+    let all = standing(props)
+    let w = woods(all)
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.wood = w.clone()
+        f.floor.plant(all.clone())
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -269,8 +299,9 @@ pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
 
 /// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
 /// joints, then what `Seen` in host.ts names. From 104 on the attack: what `Attack.show` writes, the way he goes in his own
-/// axes, how many crystals there are, and what `Target.show` writes for each.
-pub const VIEW: u64 = 156
+/// axes, how many crystals there are, and what `Target.show` writes for each. From 156 on his feet, whether he is on the ground, and
+/// the shade below him.
+pub const VIEW: u64 = 176
 
 priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
     for k in 0..4 {
@@ -290,7 +321,7 @@ priv fn row(mut out: [f32], o: u64, v: math.Vec3, w: f32) {
 priv fn v4(v: math.Vec3, w: f32) -> math.Vec4 { math.Vec4.new(v.x, v.y, v.z, w) }
 
 /// How many numbers [[drawn]] writes.
-pub const DRAWN: u64 = 64
+pub const DRAWN: u64 = 72
 
 /// Writes what `flock.ts` needs to draw one bird, whoever steers him: his matrix, then the eye, right, up and back of the
 /// camera as his shaders want them, then his joints. `lens` is `Camera.lens`, `high` the height of the picture in pixels,
@@ -310,7 +341,7 @@ pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera,
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     if out.len() < VIEW || at.len() < 5 { return 0 }
-    let .Some((c, b, p, aspect, touched, swerve, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.attack, f.crystals.clone()) } else { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve, ground, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, [f32; 3], hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.below, f.attack, f.crystals.clone()) } else { return 0 }
     at[0] = c.x
     at[1] = c.y
     at[2] = c.z
@@ -318,7 +349,15 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     at[4] = std.f32.asin(std.f32.clamp(-c.back.y, -1.0, 1.0)).to_f64()
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     put(mut out, 0, lens)
-    drawn(b, p, c, lens, aspect, high, 1.0, mut out, 16)
+    let own: Vec<f32> = Vec.filled(DRAWN, 0.0)
+    drawn(b, p, c, lens, aspect, high, 1.0, mut own, 0)
+    for i in 0..64 { out[16 + i] = own[i] }
+    for i in 0..8 { out[156 + i] = own[64 + i] }
+    row(mut out, 164, math.Vec3.new(if b.on == .Ground { 2.0 } else if b.on == .Landing { 1.0 } else { 0.0 }, b.pace, b.low), b.launch)
+    let above = std.f32.max(b.y.to_f32() - ground[0] - hoozap_moves.STAND, 0.0)
+    let open = hoozap_moves.smooth(0.05, 0.8, above)
+    row(mut out, 168, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
+    row(mut out, 172, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), 0.0)
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
@@ -408,7 +447,7 @@ pub fn wild_asks(flock: u64, mut at: [f64]) -> u32 {
 /// Tells wild one `which`, counted from 1, what stands around him: see [[wood]].
 @export("play_wild_wood")
 pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
-    let w = woods(props)
+    let w = woods(standing(props))
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         if which == 0 || which.to_u64() > f.all.len() { false } else {
             let i = which.to_u64() - 1
@@ -422,7 +461,7 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
 /// the way he flies and his speed, then his level, his health from 0 to 1 and two spare ones.
-pub const SHOWN: u64 = 76
+pub const SHOWN: u64 = 84
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
