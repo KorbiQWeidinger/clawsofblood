@@ -1,10 +1,10 @@
 /// He never ends up in rock or wood, whatever is asked of him, and the forest's air carries him.
 namespace play
 
-priv struct Trip { b: flight.Bird, wood: Wood, sky: Sky = Sky {}, x: f64 = 1.0e9, z: f64 = 1.0e9, steer: f32 = 0.0, t: f64 = 0.0 }
+priv struct Trip { b: hoozap_moves.Bird, wood: Wood, sky: Sky = Sky {}, x: f64 = 1.0e9, z: f64 = 1.0e9, steer: f32 = 0.0, t: f64 = 0.0 }
 
 /// One sixtieth of a second, as [[fly]] does it.
-priv fn Trip.on(mut q: Trip, wish: flight.Wish, help: bool) {
+priv fn Trip.on(mut q: Trip, wish: hoozap_moves.Wish, help: bool) {
     if (q.b.x - q.x).abs() > 12.0 || (q.b.z - q.z).abs() > 12.0 {
         q.x = q.b.x
         q.z = q.b.z
@@ -13,8 +13,8 @@ priv fn Trip.on(mut q: Trip, wish: flight.Wish, help: bool) {
     }
     q.sky.near(q.b.x, q.b.z)
     if help { q.steer = q.wood.steer(q.b, wish.turn, q.steer) }
-    let turn = flight.mix(wish.turn, std.f32.copysign(1.0, q.steer), std.f32.min(1.0, q.steer.abs() * 1.3))
-    q.b.step(flight.Wish { turn, ..wish }, q.sky.around(q.b, q.t), 1.0 / 60.0)
+    let turn = hoozap_moves.mix(wish.turn, std.f32.copysign(1.0, q.steer), std.f32.min(1.0, q.steer.abs() * 1.3))
+    q.b.step(hoozap_moves.Wish { turn, ..wish }, q.sky.around(q.b, q.t), 1.0 / 60.0)
     q.wood.hold(mut q.b)
     q.t += 1.0 / 60.0
 }
@@ -32,9 +32,9 @@ priv fn Trip.stuck(q: Trip) -> bool {
 test "he never gets into rock or wood, low over the mist, in every direction, with and without help" {
     for i in 0..12u64 {
         for help in [true, false] {
-            let q = Trip { b: flight.Bird { x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
+            let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
             for k in 0..900u64 {
-                q.on(flight.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
+                q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
                 assert !q.stuck()
                 assert q.b.speed > 4.0
             }
@@ -45,9 +45,9 @@ test "he never gets into rock or wood, low over the mist, in every direction, wi
 test "he turns away before he touches a cliff" {
     let touched: u32 = 0
     for i in 0..12u64 {
-        let q = Trip { b: flight.Bird { x: 0.0, y: 8.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
+        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 8.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
         for _ in 0..600 {
-            q.on(flight.Wish {}, true)
+            q.on(hoozap_moves.Wish {}, true)
             let b = q.b
             if q.wood.hold(mut b) { touched += 1 }
         }

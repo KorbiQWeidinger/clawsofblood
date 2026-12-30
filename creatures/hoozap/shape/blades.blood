@@ -1,0 +1,304 @@
+/// Wing and tail feathers and the ears: clean blades traced from the inspiration image, in its pixels.
+namespace hoozap
+
+/// A blade: its quill and its two edges, all drawn from the root to the tip they share.
+priv struct Blade { quill: Vec<[f32; 2]>, upper: Vec<[f32; 2]>, lower: Vec<[f32; 2]> }
+
+/// How a blade strays from its drawing: its number `id`, its side, its bird, and how much that bird may differ.
+@derive(Copy)
+priv struct Way { id: u64, m: f32, seed: u64, wild: f32, long: f32 = 1.0 }
+priv fn Way.off(w: Way, k: u64) -> f32 { w.wild * stray(w.seed, w.id, k) }
+
+/// A blade as it grew on one side of one bird. Its length, its lean, its bend, its width and the places of its notches
+/// differ by a hair from side to side and a little more from bird to bird. Its root stays in place, so a wing keeps its fan.
+priv fn grown(b: Blade, w: Way) -> Blade {
+    let root = b.quill[0]
+    let tip = b.quill[b.quill.len() - 1]
+    Blade { quill: strayed(b.quill, root, tip, w, 0), upper: strayed(b.upper, root, tip, w, 1), lower: strayed(b.lower, root, tip, w, 2) }
+}
+
+/// Line `k` of a blade: its quill is 0, its edges are 1 and 2.
+priv fn strayed(line: [[f32; 2]], root: [f32; 2], tip: [f32; 2], way: Way, k: u64) -> Vec<[f32; 2]> {
+    let dx = tip[0] - root[0]
+    let dy = tip[1] - root[1]
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    let id = way.id + (if way.m > 0.0 { 20 } else { 60 })
+    let (sn, cs) = std.f32.sin_cos(0.016 * (luck(id, 71) - 0.5) + 0.026 * way.off(1))
+    let long = mix(0.990, 1.008, luck(id, 72)) * (1.0 + 0.034 * way.off(2)) * way.long
+    let bend = (0.014 * (luck(id, 73) - 0.5) + 0.020 * way.off(3)) * len
+    let wide = mix(0.975, 1.02, luck(id, 74 + k)) * (1.0 + 0.050 * way.off(4 + k))
+    let slide: f32 = if k == 0 { 0.0 } else { 0.008 * len }
+    let notch: f32 = if k == 0 || way.seed == 0 { 0.0 } else { 0.024 * len }
+    let out: Vec<[f32; 2]> = Vec.new()
+    for q in line {
+        let x = q[0] - root[0]
+        let y = q[1] - root[1]
+        let s = (x * dx + y * dy) / len
+        let u = sat(s / len)
+        let moved = slide * std.f32.sin(u * 7.0 + 6.28 * luck(id, 77 + k)) + notch * std.f32.sin(u * 7.0 + 3.14 * stray(way.seed, way.id, 8 + k))
+        let s = (s + 4.0 * u * (1.0 - u) * moved) * long
+        let w = (y * dx - x * dy) / len * (if k == 0 { 1.0 } else { mix(1.0, wide, sat(4.0 * u)) }) + bend * 4.0 * u * (1.0 - u)
+        let a = s * cs - w * sn
+        let b = s * sn + w * cs
+        out.push([root[0] + (a * dx - b * dy) / len, root[1] + (a * dy + b * dx) / len])
+    }
+    out
+}
+
+/// The long feathers of the wing on side `m` of bird `seed`.
+priv fn wing_on(m: f32, seed: u64) -> Vec<Blade> {
+    let out: Vec<Blade> = Vec.new()
+    for b in wing_blades() { out.push(grown(b, Way { id: out.len(), m, seed, wild: 1.0 })) }
+    out
+}
+
+/// The wing as it is drawn on the left of the picture.
+priv fn wing_blades() -> Vec<Blade> {
+    [
+        Blade {
+            quill: [[340.0, 215.0], [262.0, 156.0], [185.0, 105.0], [104.0, 19.0]]
+            upper: [[350.0, 180.0], [298.0, 140.0], [262.0, 112.0], [213.0, 87.0], [216.0, 95.0], [200.0, 82.0], [150.0, 52.0], [104.0, 19.0]]
+            lower: [[330.0, 235.0], [262.0, 219.0], [225.0, 195.0], [205.0, 175.0], [189.0, 157.0], [206.0, 161.0], [192.0, 140.0], [178.0, 118.0], [177.0, 154.0], [158.0, 133.0], [143.0, 110.0], [134.0, 94.0], [153.0, 108.0], [146.0, 85.0], [130.0, 55.0], [104.0, 19.0]]
+        },
+        Blade {
+            quill: [[370.0, 290.0], [250.0, 253.0], [150.0, 222.0], [52.0, 176.0]]
+            upper: [[380.0, 250.0], [280.0, 220.0], [220.0, 208.0], [160.0, 202.0], [100.0, 192.0], [52.0, 176.0]]
+            lower: [[380.0, 310.0], [310.0, 310.0], [255.0, 302.0], [215.0, 290.0], [185.0, 275.0], [163.0, 267.0], [182.0, 264.0], [148.0, 240.0], [151.0, 261.0], [125.0, 240.0], [95.0, 210.0], [52.0, 176.0]]
+        },
+        Blade {
+            quill: [[410.0, 338.0], [230.0, 341.0], [150.0, 332.0], [67.0, 306.0]]
+            upper: [[420.0, 315.0], [300.0, 308.0], [230.0, 309.0], [167.0, 314.0], [110.0, 315.0], [67.0, 306.0]]
+            lower: [[410.0, 372.0], [330.0, 390.0], [280.0, 400.0], [230.0, 398.0], [205.0, 391.0], [183.0, 380.0], [209.0, 367.0], [166.0, 351.0], [177.0, 367.0], [163.0, 370.0], [130.0, 345.0], [100.0, 326.0], [67.0, 306.0]]
+        },
+        Blade {
+            quill: [[440.0, 405.0], [320.0, 430.0], [200.0, 443.0], [123.0, 443.0]]
+            upper: [[450.0, 385.0], [370.0, 393.0], [310.0, 400.0], [250.0, 415.0], [200.0, 430.0], [165.0, 440.0], [123.0, 443.0]]
+            lower: [[450.0, 430.0], [400.0, 457.0], [350.0, 478.0], [290.0, 487.0], [262.0, 485.0], [243.0, 481.0], [268.0, 460.0], [228.0, 460.0], [242.0, 466.0], [223.0, 476.0], [190.0, 466.0], [155.0, 452.0], [123.0, 443.0]]
+        },
+        Blade {
+            quill: [[490.0, 430.0], [370.0, 490.0], [290.0, 525.0], [225.0, 540.0]]
+            upper: [[480.0, 410.0], [410.0, 445.0], [350.0, 477.0], [300.0, 507.0], [260.0, 530.0], [225.0, 540.0]]
+            lower: [[500.0, 470.0], [462.0, 490.0], [430.0, 522.0], [385.0, 545.0], [350.0, 551.0], [329.0, 552.0], [349.0, 525.0], [330.0, 538.0], [314.0, 549.0], [270.0, 545.0], [225.0, 540.0]]
+        },
+        Blade {
+            quill: [[540.0, 445.0], [450.0, 530.0], [395.0, 570.0], [339.0, 598.0]]
+            upper: [[510.0, 440.0], [450.0, 498.0], [400.0, 545.0], [365.0, 578.0], [339.0, 598.0]]
+            lower: [[560.0, 480.0], [512.0, 518.0], [490.0, 550.0], [460.0, 575.0], [430.0, 588.0], [407.0, 596.0], [414.0, 582.0], [395.0, 593.0], [370.0, 596.0], [339.0, 598.0]]
+        },
+        Blade {
+            quill: [[570.0, 455.0], [500.0, 560.0], [478.0, 595.0], [449.0, 624.0]]
+            upper: [[545.0, 445.0], [500.0, 520.0], [478.0, 560.0], [462.0, 600.0], [449.0, 624.0]]
+            lower: [[590.0, 490.0], [557.0, 530.0], [540.0, 565.0], [520.0, 592.0], [505.0, 605.0], [488.0, 614.0], [492.0, 606.0], [470.0, 616.0], [449.0, 624.0]]
+        },
+        Blade {
+            quill: [[600.0, 460.0], [560.0, 545.0], [528.0, 615.0]]
+            upper: [[580.0, 450.0], [555.0, 520.0], [540.0, 575.0], [528.0, 615.0]]
+            lower: [[618.0, 490.0], [592.0, 535.0], [585.0, 565.0], [565.0, 595.0], [545.0, 607.0], [528.0, 615.0]]
+        },
+    ]
+}
+
+/// The tail, hanging straight: an outer feather, drawn on both sides, and the middle one that lies on top.
+priv fn outer_tail() -> Blade {
+    Blade {
+        quill: [[790.0, 640.0], [822.0, 765.0], [858.0, 835.0], [885.0, 915.0]]
+        upper: [[812.0, 640.0], [850.0, 705.0], [866.0, 745.0], [876.0, 790.0], [866.0, 778.0], [884.0, 818.0], [887.0, 845.0], [875.0, 832.0], [888.0, 872.0], [885.0, 915.0]]
+        lower: [[768.0, 640.0], [788.0, 735.0], [802.0, 785.0], [826.0, 832.0], [830.0, 848.0], [834.0, 838.0], [858.0, 872.0], [885.0, 915.0]]
+    }
+}
+
+priv fn middle_tail() -> Blade {
+    Blade {
+        quill: [[768.0, 640.0], [768.0, 780.0], [768.0, 900.0], [768.0, 1010.0]]
+        upper: [[744.0, 640.0], [724.0, 740.0], [718.0, 790.0], [717.0, 832.0], [725.0, 822.0], [728.0, 850.0], [735.0, 886.0], [744.0, 868.0], [752.0, 920.0], [762.0, 970.0], [768.0, 1010.0]]
+        lower: [[792.0, 640.0], [812.0, 740.0], [818.0, 790.0], [819.0, 832.0], [811.0, 822.0], [808.0, 850.0], [801.0, 886.0], [792.0, 868.0], [784.0, 920.0], [774.0, 970.0], [768.0, 1010.0]]
+    }
+}
+
+/// An ear starts as a tuft of the coat and ends in golden lightning. Traced from the ear on the left of the picture.
+priv fn ear_blade() -> Blade {
+    Blade {
+        quill: [[745.0, 240.0], [630.0, 202.0], [560.0, 185.0], [540.0, 158.0], [505.0, 139.0], [464.0, 132.0]]
+        upper: [[750.0, 185.0], [660.0, 176.0], [612.0, 178.0], [584.0, 181.0], [560.0, 176.0], [546.0, 158.0], [570.0, 151.0], [535.0, 140.0], [500.0, 133.0], [464.0, 132.0]]
+        lower: [[720.0, 290.0], [640.0, 240.0], [590.0, 220.0], [567.0, 215.0], [579.0, 212.0], [548.0, 199.0], [524.0, 181.0], [551.0, 184.0], [532.0, 158.0], [505.0, 144.0], [464.0, 132.0]]
+    }
+}
+
+/// The broad blue feather that lies over the root of the ear.
+priv fn ear_leaf() -> Blade {
+    Blade {
+        quill: [[752.0, 236.0], [690.0, 208.0], [635.0, 188.0], [574.0, 164.0]]
+        upper: [[752.0, 200.0], [705.0, 180.0], [655.0, 166.0], [634.0, 163.0], [637.0, 169.0], [606.0, 163.0], [574.0, 164.0]]
+        lower: [[735.0, 252.0], [690.0, 238.0], [652.0, 222.0], [630.0, 214.0], [638.0, 208.0], [608.0, 194.0], [612.0, 187.0], [574.0, 164.0]]
+    }
+}
+
+/// The seed of a blade that stays blue to its tip and does not shine.
+const PLAIN: f32 = 0.97
+
+/// The ear stands freer of the coat than in the picture, so it is drawn a little larger round its root.
+priv fn ear_place(m: f32, x: f32, y: f32, z: f32) -> math.Vec3 {
+    // One ear stands a hair higher than the other.
+    let (sn, cs) = std.f32.sin_cos(if m > 0.0 { 0.012 } else { -0.010 })
+    let long: f32 = if m > 0.0 { 1.006 } else { 0.996 }
+    let dx = (x - 700.0) * 1.12 * long
+    let dy = (y - 212.0) * 1.20 * long
+    ear_at(m, 696.0 + dx * cs - dy * sn, 209.0 + dx * sn + dy * cs, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z)
+}
+
+/// How high a blade's quill stands over its edges, and what it is made of.
+@derive(Copy)
+priv struct Lay { ridge: f32, part: u8, kind: u8, seed: f32 }
+
+/// Adds a blade, front and back. `place` puts a pixel of the drawing, raised by some depth, on the bird.
+priv fn Mesh.blade(mut c: Mesh, b: Blade, lay: Lay, place: (f32, f32, f32) -> math.Vec3) {
+    let quill = smooth(b.quill, 4)
+    // Both edges fall back behind the quill, and meet it again at the tip.
+    let fold = lay.ridge * 1.3
+    let last = quill.len() - 1
+    for half in 0..2 {
+        let way: f32 = if half == 0 { 1.0 } else { -1.0 }
+        let edge = if half == 0 { smooth(b.upper, 2) } else { smooth(b.lower, 2) }
+        // Where along the quill every point of the edge belongs, never stepping back.
+        let where: Vec<f32> = Vec.new()
+        let far: f32 = 0.0
+        for e in edge {
+            let best: f32 = 1.0e9
+            let u: f32 = 0.0
+            for i in 0..last {
+                let (d, t) = to_line(e[0], e[1], quill[i], quill[i + 1])
+                if d < best {
+                    best = d
+                    u = (i.to_f32() + t) / last.to_f32()
+                }
+            }
+            far = std.f32.max(far, u)
+            where.push(far)
+        }
+        // Evened out, so that the barbs run in clean lines.
+        for _ in 0..3 {
+            let before = where[0]
+            for i in 1..where.len() - 1 {
+                let own = where[i]
+                where[i] = (before + 2.0 * own + where[i + 1]) * 0.25
+                before = own
+            }
+        }
+        let mid = quill[last / 2]
+        let next = quill[last / 2 + 1]
+        let ax = next[0] - mid[0]
+        let ay = next[1] - mid[1]
+        let long = std.f32.sqrt(ax * ax + ay * ay)
+        let some = edge[edge.len() / 3]
+        // Away from the quill toward this edge, in pixels of the picture.
+        let turn: f32 = if ax * (some[1] - mid[1]) - ay * (some[0] - mid[0]) > 0.0 { 1.0 } else { -1.0 }
+        let here = place(mid[0], mid[1], 0.0)
+        let out = unit3(place(mid[0] - ay / long * turn, mid[1] + ax / long * turn, 0.0).sub(here))
+        let toward = unit3(place(mid[0], mid[1], 0.01).sub(here))
+        // The shine: a band outward from the golden part of the edge that fades to nothing.
+        let band = c.verts.len().to_u32()
+        for i in 0..edge.len() {
+            let e = edge[i]
+            let p = edge[if i == 0 { 0 } else { i - 1 }]
+            let q = edge[std.num.min(i + 1, edge.len() - 1)]
+            let x = q[0] - p[0]
+            let y = q[1] - p[1]
+            let l = std.f32.sqrt(x * x + y * y) + 1.0e-4
+            let wide: f32 = 22.0
+            for far in [0.0f32, 1.0] {
+                let at_edge = place(e[0] - y / l * turn * wide * far, e[1] + x / l * turn * wide * far, -0.02 - fold * (1.0 - step01(0.70, 1.0, where[i])))
+                let _ = c.vertex(Vertex { pos: at_edge, normal: toward, spot: v3(where[i], 1.0 - far, way), kind: HALO, part: lay.part, seed: if lay.kind == EAR { 1.0 } else if lay.kind == TAIL_BLADE { 0.5 } else { 0.0 } })
+            }
+        }
+        for i in 0..(if lay.seed == PLAIN { 0 } else { edge.len() - 1 }) {
+            let a = band + i.to_u32() * 2
+            c.tri(a, a + 1, a + 2)
+            c.tri(a + 1, a + 3, a + 2)
+        }
+        for face in 0..2 {
+            let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+            let stem = c.verts.len().to_u32()
+            for i in 0..=last {
+                let u = i.to_f32() / last.to_f32()
+                let q = quill[i]
+                // A feather is a folded sheet. An ear is solid: its back bulges out past both edges.
+                let body = lay.ridge * (1.0 - 0.8 * u) * (1.0 - step01(0.80, 1.0, u))
+                let high = if face == 0 { body } else if lay.kind == EAR { -fold * (1.0 - step01(0.70, 1.0, u)) - 1.1 * body } else { -body }
+                let _ = c.vertex(Vertex { pos: place(q[0], q[1], high), normal: toward.scale(f).add(out.scale(0.30)), spot: v3(u, 0.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
+            }
+            let rim = c.verts.len().to_u32()
+            for i in 0..edge.len() {
+                let e = edge[i]
+                let _ = c.vertex(Vertex { pos: place(e[0], e[1], -fold * (1.0 - step01(0.70, 1.0, where[i]))), normal: toward.scale(f).add(out.scale(0.62)), spot: v3(where[i], 1.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
+            }
+            let i: u64 = 0
+            let k: u64 = 0
+            while i < last || k + 1 < edge.len() {
+                let quill_first = k + 1 >= edge.len() || (i < last && (i + 1).to_f32() / last.to_f32() <= where[k + 1])
+                if quill_first {
+                    c.tri(stem + i.to_u32(), stem + i.to_u32() + 1, rim + k.to_u32())
+                    i += 1
+                } else {
+                    c.tri(stem + i.to_u32(), rim + k.to_u32() + 1, rim + k.to_u32())
+                    k += 1
+                }
+            }
+        }
+    }
+}
+
+/// Depth of the wing under a pixel of the picture's left half: it bows forward past the shoulder and sweeps back.
+pub fn sheet(px: f32) -> f32 {
+    let s = std.f32.max(0.0, 608.0 - px) / 530.0
+    -0.16 + 0.62 * s - 0.98 * s * s
+}
+
+pub fn Mesh.blades(mut c: Mesh, seed: u64) {
+    let tall: f32 = if kind_of(seed) == LONG_EARS { 1.34 } else { 1.0 }
+    for m in [1.0f32, -1.0] {
+        let wing = wing_on(m, seed)
+        let own = 0.25 + 0.25 * m
+        for i in 0..wing.len() {
+            let n = i.to_f32()
+            // Each feather lies behind the one above it, like slats.
+            let root = wing[i].quill[0]
+            let tip = wing[i].quill[wing[i].quill.len() - 1]
+            let long = (tip[0] - root[0]) * (tip[0] - root[0]) + (tip[1] - root[1]) * (tip[1] - root[1])
+            let first = c.verts.len()
+            c.blade(wing[i], Lay { ridge: 0.034, part: WINGS, kind: FLIGHT, seed: own + n / 17.0 }, { x, y, z =>
+                // It bows: a little forward in the middle, back at the tip.
+                let s = ((x - root[0]) * (x - root[0]) + (y - root[1]) * (y - root[1])) / long
+                beside(m, x, y, sheet(x) - 0.03 - 0.035 * n + z + 0.10 * std.f32.sqrt(s) - 0.20 * s)
+            })
+            let start = beside(1.0, root[0], root[1], 0.0)
+            c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - root[1], root[0] - tip[0]) * 180.0 / std.f32.PI)
+        }
+        for i in 0..32 {
+            let b = wing[i % 8]
+            let tip = b.quill[b.quill.len() - 1]
+            let own_seed = (i.to_f32() + 0.5) / 32.0
+            let ids: [u32; 4] = [0, 0, 0, 0]
+            let first = c.verts.len()
+            for k in 0..4 {
+                let spot = v3(if k & 1 == 0 { -1.0 } else { 1.0 }, if k < 2 { -1.0 } else { 1.0 }, 0.0)
+                ids[k] = c.vertex(Vertex { pos: beside(m, tip[0], tip[1], sheet(tip[0]) - 0.05), normal: v3(0.0, 0.0, 1.0), spot, kind: EMBER, part: WINGS, seed: own_seed })
+            }
+            let start = beside(1.0, b.quill[0][0], b.quill[0][1], 0.0)
+            c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - b.quill[0][1], b.quill[0][0] - tip[0]) * 180.0 / std.f32.PI)
+            // They have no size yet, so they go past the check for empty triangles.
+            for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
+        }
+        c.blade(grown(outer_tail(), Way { id: 10, m, seed, wild: 1.0 }), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z + 0.03) })
+        c.blade(grown(ear_blade(), Way { id: 11, m, seed, wild: 2.2, long: tall }), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_place(m, x, y, z) })
+        c.blade(grown(ear_leaf(), Way { id: 12, m, seed, wild: 1.6, long: 0.5 + 0.5 * tall }), Lay { ridge: 0.050, part: HEAD, kind: EAR, seed: PLAIN }, { x, y, z => ear_place(m, 700.0 + (x - 700.0) * 0.90, y, 0.075 + 0.6 * z - 0.05 * sat((640.0 - x) / 80.0)) })
+    }
+    c.blade(grown(middle_tail(), Way { id: 13, m: 1.0, seed, wild: 1.0 }), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
+}
+
+/// The tail leaves the rump toward the back and bends down. Its sides hang lower than its middle, like a roof.
+pub fn hang(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 {
+    let p = at(px, py, 0.0)
+    let down = py - 640.0
+    let s = down / 370.0
+    v3(p.x * m, -0.60 - 1.70 * s, -0.56 - 1.10 * s + 0.56 * s * s + 0.55 * p.x.abs() + z)
+}

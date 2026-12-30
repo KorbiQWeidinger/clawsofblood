@@ -1,4 +1,4 @@
-// The game page: Hoozap flying in Voltwood. The forest draws itself (biomes/voltwood-forest/host.js) and asks `Flyer`, made
+// The game page: Hoozap flying in Voltwood. The forest draws itself (biomes/voltwood/host.js) and asks `Flyer`, made
 // here, for the camera and for Hoozap. Everything that happens is calculated in Blood: play/root.blood moves him, his
 // joints and the camera. This file hands over the controls and carries his mesh and numbers to the graphics card.
 
@@ -30,7 +30,7 @@ interface Window {
     x.__wasm_call_ctors?.(); return x;
   };
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
-  const modules = Promise.all([load<PlayModule>('play.wasm'), load<BoldModule>('bold.wasm')]);
+  const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
   // Short words at the start and when another device is picked up. The menu has the whole list.
   const HINTS: Record<Device, string> = {
@@ -79,7 +79,7 @@ interface Window {
 
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest) => {
-    forest = f; const gl = f.gl; let owl: BoldModule; [x, owl] = await modules;
+    forest = f; const gl = f.gl; let owl: HoozapModule; [x, owl] = await modules;
     viewAt = room(x, VIEW * 4); camAt = room(x, 40); woodAt = room(x, WOODS * 56); liftAt = room(x, LIFTS * 24);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -96,16 +96,16 @@ interface Window {
     };
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
-    const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); }, coat = (i: number) => { const n = owl.bold_shader(i, textO, TEXT); return read(owl, textO, n); };
+    const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); }, coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
     const air = program(own(0), own(1)), bird = program(coat(0), coat(1));
 
-    // The bird's mesh, as creatures/hoozap-bold/host.ts reads it.
+    // The bird's mesh, as creatures/hoozap/host.ts reads it.
     const buffer = (kind: number, data: ArrayBufferView<ArrayBuffer>) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
     const seed = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
     const CAP = 1500000, WORDS = 8, meshAt = room<Uint32Array>(owl, CAP * 4), countAt = room<Uint32Array>(owl, 12), kinAt = room<Float32Array>(owl, 112);
-    if (!owl.bold_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+    if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
-    owl.bold_traits(seed, -1, kinAt, 28); const kin = new Float32Array(owl.memory.buffer, kinAt, 28).slice();
+    owl.hoozap_traits(seed, -1, kinAt, 28); const kin = new Float32Array(owl.memory.buffer, kinAt, 28).slice();
     const body = gl.createVertexArray(), none = gl.createVertexArray(); gl.bindVertexArray(body);
     buffer(gl.ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt, nv * WORDS));
     buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt + nv * WORDS * 4, ni + nh));

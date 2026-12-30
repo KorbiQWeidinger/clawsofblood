@@ -1,72 +1,138 @@
-/// Hoozap, the thunder owl. This file grows the bird, packs it for the graphics card and holds the doors
-/// the page may use; `rig/rig.blood` holds the other two.
+/// Hoozap from few, large, clean shapes under painted light, in a mirrored rest pose. Its masses are mirrored for the rig, its plumage is not.
+/// This file builds the bird, packs it for the graphics card, sets the camera and holds the doors the page may use.
 namespace hoozap
 
-/// `u32` words per packed particle.
-pub const WORDS: u64 = 11
+/// `u32` words per packed vertex.
+pub const WORDS: u64 = 8
 
-/// Grows the half of the bird that is stored.
-pub fn grow() -> Cloud {
-    let c = Cloud.new(0x0b1d_0b1d)
-    c.body()
-    c.head()
-    c.wing()
-    c.tail()
-    c.feet()
+/// Bird 0 is the standard Hoozap. Any other `seed` grows one that differs a little, the same one every time.
+pub fn grow(seed: u64) -> Mesh {
+    let c = Mesh.new()
+    let skin = Skin.new(seed)
+    let net = c.skin(skin)
+    c.claws()
+    c.face(skin)
+    c.coat(skin, net)
+    c.tufts(skin)
+    c.blades(seed)
+    c.arcs(seed)
+    // The skin asks its masses, hard parts go along with what they belong to.
+    for i in 0..c.verts.len() {
+        let p = c.verts[i]
+        if p.kind <= ARM {
+            c.verts[i].pull = [skin.head_pull(p.pos), on_wing(skin.wing(p.pos))]
+        } else if p.part != WINGS && (p.kind < HEAD_TUFT || p.kind >= HALO) {
+            c.verts[i].pull = [if p.part == HEAD { 1.0 } else { 0.0 }, on_tail(if p.part == TAIL { 1.0 } else { 0.0 })]
+        }
+    }
     c
 }
 
-priv fn snorm16(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 32767.0) + 65536.0).to_u32()) & 0xffff }
+/// Round stand-ins for the big masses, which shade whatever is close to them: middle and size.
+priv fn masses() -> [[f32; 4]; 4] { [[0.0, 1.13, 0.05, 0.84], [0.0, -0.10, -0.05, 0.84], [0.5, 1.05, 0.0, 0.4], [-0.5, 1.05, 0.0, 0.4]] }
 
-priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
-
-priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
-
-priv fn unorm16(x: f32) -> u32 { std.f32.round(sat(x) * 65535.0).to_u32() }
-
-priv fn pack(mut out: [u32], o: u64, p: Particle, a: [f32; 6]) {
-    out[o] = p.pos.x.to_bits()
-    out[o + 1] = p.pos.y.to_bits()
-    out[o + 2] = p.pos.z.to_bits()
-    out[o + 3] = unorm16(p.width / 0.125) | (unorm16(p.seed) << 16)
-    out[o + 4] = snorm16(p.tip.x * 0.5) | (snorm16(p.tip.y * 0.5) << 16)
-    out[o + 5] = snorm16(p.tip.z * 0.5) | (snorm16(p.bow.x * 2.0) << 16)
-    out[o + 6] = snorm16(p.bow.y * 2.0) | (snorm16(p.bow.z * 2.0) << 16)
-    out[o + 7] = unorm8(p.color.x) | (unorm8(p.color.y) << 8) | (unorm8(p.color.z) << 16) | (p.kind.to_u32() << 24)
-    out[o + 8] = snorm8(p.normal.x) | (snorm8(p.normal.y) << 8) | (snorm8(p.normal.z) << 16) | (p.bone.to_u32() << 24)
-    out[o + 9] = unorm8(a[0]) | (unorm8(a[1]) << 8) | (unorm8(a[2]) << 16) | (unorm8(a[3]) << 24)
-    out[o + 10] = unorm8(a[4]) | (unorm8(a[5]) << 8) | (unorm8(p.glow) << 16) | (unorm8(p.heat) << 24)
+/// How much open sky a point sees past the big masses.
+priv fn openness(p: Vertex) -> f32 {
+    let shut: f32 = 0.0
+    for m in masses() {
+        let to = v3(m[0], m[1], m[2]).sub(p.pos)
+        let d = std.f32.sqrt(to.length_sq())
+        // A mass does not shade its own skin.
+        if d < m[3] * 1.02 && p.kind != ARM && p.kind != ARM_TUFT && p.kind != FLIGHT && p.kind != TAIL_BLADE { continue }
+        let r = m[3] / std.f32.max(d, m[3])
+        shut += std.f32.max(0.0, p.normal.dot(to.scale(1.0 / d)) + 0.25) * r * r * 1.0
+    }
+    sat(1.0 - shut)
 }
 
-/// Packs the filaments, then the discs, each in shuffled order, so that any prefix is an even thinning.
-/// Writes both counts and returns 1, or 0 when `out` is too small.
+priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
+priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+priv fn unorm16(x: f32) -> u32 { std.f32.round(sat(x) * 65535.0).to_u32() }
+/// `[-2, 2]` in 16 bits.
+priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_u32() }
+
+/// Packs the vertices into `out`, then the indices of the bird and of its shine. Writes the three counts and returns 1, or 0 when `out` is too small.
 @export("hoozap_build")
-pub fn build(mut out: [u32], mut counts: [u32]) -> u32 {
-    let c = grow()
-    let ns = c.strands.len()
-    let nd = c.discs.len()
-    counts[0] = ns.to_u32()
-    counts[1] = nd.to_u32()
-    if (ns + nd) * WORDS > out.len() { return 0 }
-    let order: Vec<u32> = Vec.with_capacity(ns + nd)
-    for i in 0..ns + nd { order.push(i.to_u32()) }
-    let open = openness(c)
-    shuffle(mut order, mut c, 0, ns)
-    shuffle(mut order, mut c, ns, ns + nd)
-    for i in 0..ns + nd {
-        let k = order[i].to_u64()
-        pack(mut out, i * WORDS, if k < ns { c.strands[k] } else { c.discs[k - ns] }, open[k])
+pub fn build(seed: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    let c = grow(seed.to_u64())
+    let n = c.verts.len()
+    counts[0] = n.to_u32()
+    counts[1] = c.index.len().to_u32()
+    counts[2] = c.halo.len().to_u32()
+    if n * WORDS + c.index.len() + c.halo.len() > out.len() { return 0 }
+    for i in 0..n {
+        let p = c.verts[i]
+        let o = i * WORDS
+        out[o] = p.pos.x.to_bits()
+        out[o + 1] = p.pos.y.to_bits()
+        out[o + 2] = p.pos.z.to_bits()
+        out[o + 3] = snorm8(p.normal.x) | (snorm8(p.normal.y) << 8) | (snorm8(p.normal.z) << 16)
+        out[o + 4] = wide16(p.spot.x) | (wide16(p.spot.y) << 16)
+        out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (unorm8(openness(p)) << 24)
+        out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8) | (unorm8(p.leaf[0]) << 16) | (unorm8(p.leaf[1]) << 24)
+        out[o + 7] = unorm16(p.pull[0]) | (unorm16(p.pull[1]) << 16)
     }
+    for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
+    for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
     1
 }
 
-priv fn shuffle(mut order: Vec<u32>, mut c: Cloud, lo: u64, hi: u64) {
-    for i in lo + 1..hi {
-        let j = lo + c.bits().to_u64() % (i - lo + 1)
-        let a = order[i]
-        order[i] = order[j]
-        order[j] = a
+/// Which look `seed` has, and one in how many birds has look `kind`: see `shape/looks.blood`.
+@export("hoozap_kind")
+pub fn kind(seed: u32) -> u32 { kind_of(seed.to_u64()).to_u32() }
+@export("hoozap_one_in")
+pub fn one_in(kind: u32) -> u32 { if kind.to_u64() < ONE_IN.len() { ONE_IN[kind.to_u64()].to_u32() } else { 0 } }
+
+/// Writes what sets bird `seed` apart without a feather of its own, `TRAITS` numbers that the shaders take as `kin`.
+/// `shade` is a place on the scale of colours from 0 to 1, 2 for white and gold, or less than 0 for the bird's own.
+@export("hoozap_traits")
+pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
+    if out.len() < TRAITS { return 0 }
+    let all = traits_of(seed.to_u64(), shade)
+    for i in 0..TRAITS { out[i] = all[i] }
+    1
+}
+
+/// `f32` slots of a frame: the matrix, then the eye, right, up and back of the camera, four numbers each.
+pub const FRAME: u64 = 32
+const TAN_HALF: f32 = 0.21333
+/// The sky is hung this much lower than the camera would see it, which puts the horizon low as in the inspiration image.
+const LOOK_UP: f32 = 0.148
+
+priv fn put(mut out: [f32], slot: u64, v: math.Vec3, w: f32) {
+    out[slot * 4] = v.x
+    out[slot * 4 + 1] = v.y
+    out[slot * 4 + 2] = v.z
+    out[slot * 4 + 3] = w
+}
+
+/// Sets the camera from `view`: yaw, pitch, distance, the point looked at, then the picture's width and height.
+@export("hoozap_frame")
+pub fn frame(mut out: [f32], view: [f32]) -> u32 {
+    if out.len() < FRAME || view.len() < 8 { return 0 }
+    let aspect = view[6] / std.f32.max(view[7], 1.0)
+    // A narrow picture steps back until the wings fit.
+    let tan_y = TAN_HALF * std.f32.max(1.0, 1.5 / aspect)
+    let (sy, cy) = std.f32.sin_cos(view[0])
+    let (sp, cp) = std.f32.sin_cos(view[1])
+    let back = v3(sy * cp, sp, cy * cp)
+    let right = v3(cy, 0.0, -sy)
+    let up = back.cross(right)
+    let eye = v3(view[3], view[4], view[5]).add(back.scale(view[2]))
+    let vp = math.Mat4.perspective_rh_no(2.0 * std.f32.atan(tan_y), aspect, std.f32.max(0.2, view[2] - 5.0), view[2] + 6.0)
+        .mul(math.Mat4.look_to_rh(eye, back.neg(), up))
+    for k in 0..4 {
+        let col = if k == 0 { vp.x_axis } else if k == 1 { vp.y_axis } else if k == 2 { vp.z_axis } else { vp.w_axis }
+        out[k * 4] = col.x
+        out[k * 4 + 1] = col.y
+        out[k * 4 + 2] = col.z
+        out[k * 4 + 3] = col.w
     }
+    put(mut out, 4, eye, tan_y * aspect)
+    put(mut out, 5, right, tan_y)
+    put(mut out, 6, up, view[7])
+    put(mut out, 7, back, LOOK_UP)
+    1
 }
 
 /// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
@@ -83,8 +149,8 @@ pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
 pub fn root(flag: u32) -> u32 {
     if flag != 0x0b1d { return 0 }
     let words: [u32; 2] = [0, 0]
-    let counts: [u32; 2] = [0, 0]
-    let numbers: [f32; 1] = [0.0]
+    let counts: [u32; 3] = [0, 0, 0]
     let text: [u8; 1] = [0]
-    build(mut words, mut counts) + frame(mut numbers, []) + joint_places(mut numbers) + shader_text(0, mut text)
+    let nums: [f32; 1] = [0.0]
+    build(0, mut words, mut counts) + traits(0, 0.0, mut nums) + kind(0) + one_in(0) + shader_text(0, mut text) + frame(mut nums, [0.0f32])
 }
