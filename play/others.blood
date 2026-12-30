@@ -9,8 +9,14 @@ namespace play
 ///
 /// While he is being born and hangs in the air, `BORN` is set, a holds the number of his birth in place of the climb, and
 /// b how long ago it began, in hundredths of a second.
+///
+/// On the ground, with `GROUND`, the place in a step stands in c instead of the beat and how steep his way is in b instead
+/// of the tuck. During a Thunder Jump, with `JUMPS`, a says its way, b how far it goes and how fast he was, and c its number.
 const BEATING: u32 = 1
 const BORN: u32 = 2
+const LANDS: u32 = 4
+const GROUND: u32 = 8
+const JUMPS: u32 = 16
 
 priv fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
 priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
@@ -19,29 +25,53 @@ priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from
 @derive(Copy)
 pub struct Coming { pub age: f32 = -1.0, pub seed: u32 = 0 }
 
-pub fn pack(b: hoozap_moves.Bird, birth: Coming) -> [u32; 3] {
+/// A Thunder Jump as others hear of it.
+@derive(Copy)
+pub struct Leap { pub mark: u32, pub way: math.Vec3, pub far: f32, pub speed: f32 }
+
+pub fn pack(b: hoozap_moves.Bird, a: hoozap_moves.Attack, birth: Coming) -> [u32; 3] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
     if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), BORN << 24] }
-    let flags = if b.beating { BEATING } else { 0u32 }
+    if a.holds() {
+        let up = std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0))
+        return [
+            narrow(std.f32.atan2(a.way.x, -a.way.z), -std.f32.PI, std.f32.PI, 65535.0) | (narrow(up, -1.6, 1.6, 65535.0) << 16),
+            narrow(a.far, 0.0, hoozap_moves.JUMP, 255.0) | (narrow(a.began(), 0.0, 42.5, 255.0) << 8),
+            (a.mark % 65536).to_u32() | (JUMPS << 24),
+        ]
+    }
+    let foot = b.on == .Ground
+    let flags = (if b.beating { BEATING } else { 0u32 }) | (if foot { GROUND } else if b.on == .Landing { LANDS } else { 0u32 })
     [
         yaw | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
-        narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (narrow(b.tuck, 0.0, 1.0, 255.0) << 24),
-        narrow(b.beat, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
+        narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (if foot { narrow(b.slope, -1.0, 1.0, 255.0) } else { narrow(b.tuck, 0.0, 1.0, 255.0) } << 24),
+        narrow(if foot { b.pace } else { b.beat }, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
     ]
 }
 
-pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Coming) {
+pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Coming, Option<Leap>) {
     let (a, b, c) = (form[0], form[1], form[2])
     let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
-    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }) }
+    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, .None) }
+    let flags = c >> 24
+    if flags & JUMPS != 0 {
+        let up = widen(a >> 16, -1.6, 1.6, 65535.0)
+        let b_ = hoozap_moves.Bird { x, y, z, yaw, climb: up * 0.6, speed: 13.0 }
+        let (sy, cy) = std.f32.sin_cos(yaw)
+        let (su, cu) = std.f32.sin_cos(up)
+        return (b_, Coming {}, .Some(Leap { mark: c & 0xffff, way: math.Vec3.new(sy * cu, su, -cy * cu), far: widen(b & 0xff, 0.0, hoozap_moves.JUMP, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0) }))
+    }
+    let foot = flags & GROUND != 0
+    let part = widen(c & 0xff, 0.0, 1.0, 255.0)
     (hoozap_moves.Bird {
         x, y, z, yaw
         climb: widen(a >> 16, -1.6, 1.6, 65535.0)
         bank: widen(b & 0xff, -1.6, 1.6, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0)
-        effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: widen(b >> 24, 0.0, 1.0, 255.0)
-        beat: widen(c & 0xff, 0.0, 1.0, 255.0), load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
-        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: (c >> 24) & BEATING != 0
-    }, Coming {})
+        effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: if foot { 0.0 } else { widen(b >> 24, 0.0, 1.0, 255.0) }
+        slope: if foot { widen(b >> 24, -1.0, 1.0, 255.0) } else { 0.0 }, on: if foot { .Ground } else if flags & LANDS != 0 { .Landing } else { .Air }
+        beat: if foot { 0.0 } else { part }, pace: if foot { part } else { 0.0 }, load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
+        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0
+    }, Coming {}, .None)
 }
 
 /// The speed his body moves by while he hangs in the air at his birth, as in `hang` in title.blood.
@@ -58,6 +88,7 @@ pub struct Other {
     stamp: f64 = -1.0
     pub birth: Coming = Coming {}
     here: bool = true
+    pub attack: hoozap_moves.Attack = hoozap_moves.Attack {}
 }
 
 priv fn nearest_turn(from: f32, to: f32) -> f32 {
@@ -83,6 +114,12 @@ pub fn Other.step(mut o: Other, dt: f32) {
     goal.y = o.goal.y
     goal.z = o.goal.z
     let b = o.bird
+    let dt = o.attack.step(mut b, dt)
+    if o.attack.holds() {
+        o.bird = b
+        o.pose.follow(b, hoozap_moves.Wish {}, dt)
+        return
+    }
     let v = b.way().scale(b.speed * dt)
     b.x += v.x.to_f64()
     b.y += v.y.to_f64()
@@ -103,6 +140,18 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.tuck += (goal.tuck - b.tuck) * q
     b.load += (goal.load - b.load) * q
     b.lean += (goal.lean - b.lean) * q
+    b.slope += (goal.slope - b.slope) * q
+    b.on = goal.on
+    if b.on == .Ground {
+        // His steps go on with his speed, and are pulled gently towards his.
+        let rate = hoozap_moves.gait(b.speed).0 * hoozap_moves.smooth(0.0, 0.25, b.speed)
+        o.goal.pace += rate * dt
+        o.goal.pace -= std.f32.floor(o.goal.pace)
+        let off = o.goal.pace - b.pace
+        off -= std.f32.round(off)
+        b.pace += rate * dt + off * hoozap_moves.ease(4.0, dt)
+        b.pace -= std.f32.floor(b.pace)
+    }
     // His wings beat on their own clock, which is pulled gently towards his.
     if goal.beating && !b.beating {
         b.beating = true
@@ -138,7 +187,7 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
     for k in 0..news.len() / NEWS {
         let n = k * NEWS
         let form = [news[n + 6].to_u32_sat(), news[n + 7].to_u32_sat(), news[n + 8].to_u32_sat()]
-        let (b, birth) = unpack(form, news[n + 3], news[n + 4], news[n + 5])
+        let (b, birth, leap) = unpack(form, news[n + 3], news[n + 4], news[n + 5])
         let found = false
         for i in 0..q.all.len() {
             if q.all[i].id[0] != news[n] || q.all[i].id[1] != news[n + 1] { continue }
@@ -147,6 +196,7 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
             if q.all[i].stamp == news[n + 9] { break }
             q.all[i].stamp = news[n + 9]
             q.all[i].goal = b
+            if leap is .Some(l) { if l.mark.to_u64() != q.all[i].attack.mark { q.all[i].attack = hoozap_moves.Attack.heard(q.all[i].bird, l.mark.to_u64(), l.way, l.far, l.speed) } }
             q.all[i].look = news[n + 2].to_u32_sat()
             // The first news of a birth sets its clock, which then runs by itself, evenly.
             if (birth.age >= 0.0) != (q.all[i].birth.age >= 0.0) { q.all[i].birth = birth }
@@ -154,6 +204,7 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
         }
         if !found {
             let o = Other { id: [news[n], news[n + 1]], look: news[n + 2].to_u32_sat(), bird: b, goal: b, stamp: news[n + 9], birth }
+            if leap is .Some(l) { o.attack.mark = l.mark.to_u64() }
             o.pose.follow(b, hoozap_moves.Wish {}, 0.1)
             q.all.push(o)
         }

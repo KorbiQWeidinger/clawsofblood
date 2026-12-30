@@ -2,7 +2,7 @@
 
 A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is the architect and makes the game decisions; Claude proposes and builds.
 
-**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online, and collecting wild Hoozaps. **Nothing else until Korbi says so.**
+**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online with accounts and kept progress, and collecting wild Hoozaps. **Nothing else until Korbi says so.**
 `DESIGN.md` separates that from the ideas for later. An idea written down there is not a task.
 
 ## Read before you start
@@ -13,7 +13,7 @@ A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is t
 | build or change a biome, or anything that grows or stands in it | skill `build-biome`, then `docs/worlds.md` |
 | show something to Korbi, or judge how it looks or how fast it is | skill `check-look` |
 | build or change a menu, a button or a page around an asset | `docs/menus.md` |
-| change how players find, see or count each other | `docs/together.md` |
+| change how players find, see or count each other, or how progress is kept | `docs/together.md` |
 | give something a sound | skill `add-sound` |
 | anything else | `docs/working.md`: how we work, and the traps of Blood and the browser |
 

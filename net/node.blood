@@ -68,6 +68,8 @@ pub struct Link {
     pub way: Vec<u32> = []
     /// How many letters he may still have passed on this second.
     pub post: u32 = 0
+    /// The same for stones and what belongs to them.
+    pub talk: u32 = 0
 }
 
 /// A player I have heard of, the way to him, and until when it is no use to call him. No way means that he is my
@@ -114,6 +116,8 @@ pub struct Node {
     turns: u32 = 0
     /// The public key others need to seal a letter for me. It means nothing to the rules.
     pub card_key: Vec<u8> = []
+    /// What I keep for others, see keep.blood.
+    pub keep: Keep = Keep {}
 }
 
 pub fn Node.new(id: u64, born: u32, seed: u64, now: f64) -> Node {
@@ -136,7 +140,7 @@ priv fn Node.find(n: Node, id: u64) -> Option<u64> {
     for i in 0..n.known.len() { if n.known[i].card.id == id { return .Some(i) } }
     .None
 }
-priv fn Node.task(mut n: Node, kind: u8, to: u64, move body: Vec<u8>) { n.todo.push(Task { kind, to, body }) }
+fn Node.task(mut n: Node, kind: u8, to: u64, move body: Vec<u8>) { n.todo.push(Task { kind, to, body }) }
 
 /// How many players are within [[CLOSE]], as far as I have heard.
 pub fn Node.close(n: Node) -> u64 {
@@ -357,7 +361,9 @@ pub fn Node.up(mut n: Node, id: u64) {
     n.links[i].stage = .Open
     n.links[i].since = n.now
     n.links[i].heard = n.now
+    n.links[i].talk = 200
     n.greet(i)
+    n.share(id)
 }
 pub fn Node.down(mut n: Node, id: u64) {
     let .Some(i) = n.link(id) else { return }
@@ -398,6 +404,11 @@ pub fn Node.hear(mut n: Node, from: u64, door: bool, bytes: [u8]) {
             if read_mail(mut r) is .Some(m) {
                 if m.trail.len() > 0 && m.trail[m.trail.len() - 1] == half(from) { n.letter(m) }
             }
+        }
+        STONE | CRY | TALE | ASK | VOUCH => {
+            if n.links[i].talk == 0 { return }
+            n.links[i].talk -= 1
+            n.stones(from, bytes)
         }
         BYE => {
             n.task(CLOSE_LINK, from, [])
@@ -570,6 +581,7 @@ pub fn Node.tick(mut n: Node, now: f64) {
         n.move_at = std.f64.max(n.move_at + 0.1, now + 0.05)
         n.turns += 1
         n.show()
+        n.keeping()
     }
 }
 
@@ -639,7 +651,10 @@ priv fn Node.tidy(mut n: Node) {
     n.known.retain { q => q.card.age < STALE }
     n.seen.retain { s => now - s.heard < 2.5 }
     n.guests.retain { g => now - g.heard < VISIT }
-    for i in 0..n.links.len() { n.links[i].post = 40 }
+    for i in 0..n.links.len() {
+        n.links[i].post = 40
+        n.links[i].talk = 200
+    }
 }
 
 /// Asks somebody to connect. The page puts its key into the letter, see [[MAKE_OFFER]].

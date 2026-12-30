@@ -30,10 +30,10 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
-- [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
+- [flying together](#playing-together) with other players and [accounts](#how-progress-survives) whose progress the players keep for each other; no fights between players yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
+- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -238,32 +238,30 @@ Every player's device grows the same world from the same starting number, so no 
 - A friend's link brings you together.
 - It should work for 1,000 players and more, each with only a few direct connections.
 - A player can use the same account on several devices, but cannot be logged in twice.
-- Nobody should be able to cheat: results are checked by others while someone is online.
-- Progress is never stored on your own device. The devices of other online players hold it and give it back when you return, somewhat like a blockchain.
-- If nobody is playing, everyone starts from scratch.
+- Cheating should be hard, not impossible: progress is a chain of signed steps, somewhat like a blockchain, and other players check and sign each step.
+- The devices of other players hold your progress and give it back when you return. Your own device keeps a copy that is worthless if changed.
+- An account is a secret key, made on your device when you first enter. **Twelve words** bring it to another device.
+- The newest login wins: the older device stops as soon as it hears of it.
 
 **Proposed**
 
-- An account is a secret key, made on your device when you first enter. **Twelve words**, or a QR code, bring it to another device. The twelve words are Korbi's idea.
-- **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
-- Accounts are built after flying together works.
 - Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
 - For fights that go on without their player: if nobody else is near, the fight waits for him.
 
 ### How progress survives
 
-This is the least proven part of the design, so it gets a small test of its own before the game depends on it. All of it is **Proposed**.
+How it is built, what it prevents and what not: `docs/together.md`.
 
-1. Your key, the twelve words, proves who you are. It is the only thing kept on your device, and it contains no progress.
-2. When something important happens, such as a level-up, players nearby confirm it and sign it.
-3. Several other online players each keep a copy of your signed record.
+1. Your key, the twelve words, proves who you are.
+2. When something changes, a few players check that it can be true and sign it.
+3. About 40 other players each keep a copy of your signed record, and so does your device.
 4. When you return, your device asks for the copies and takes the newest one that carries valid signatures.
-5. If nobody answers, there is no world to return to, and a new one begins.
+5. If nobody answers, the copy on your own device counts.
 
 ### What Korbi's rules lead to
 
-- **Playing alone means losing everything when you close the page.** Nobody else holds a copy. Until multiplayer exists, this is true of every session.
-- **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also needs a few light connections to distant players, used only for safekeeping.
+- **What you win while nobody else is online is lost when you close the page.** Nobody has signed it.
+- **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also has two connections to distant players.
 - **Without your twelve words, losing your browser data loses your character.** Nobody can reset them, and whoever knows them can play as you.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
@@ -342,5 +340,5 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
 | Beaten creatures | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
-| Saved progress | Held by other online players, never on your own device | |
+| Saved progress | Signed by other players and held by them and by your own device; hard to cheat, not impossible | Only with other players, never on your own device |
 | Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat, chameleon, axolotl | Fox, ram, moth, hare, pangolin, stag, octopus, wolf, lemur, beetle |

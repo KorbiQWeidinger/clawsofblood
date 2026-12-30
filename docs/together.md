@@ -1,12 +1,12 @@
 # Playing together
 
-Players see each other fly in Voltwood. There is no game server: browsers connect directly, each to a few others, and pass the news on. **Not built:** accounts, fights between players, saved progress. DESIGN.md has the ideas for those.
+Players see each other fly in Voltwood, and keep each other's progress. There is no game server: browsers connect directly, each to a few others, and pass the news on. **Not built:** fights between players. DESIGN.md has the ideas for those.
 
 ## Rules
 
 - **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`). The device remembers the answer; "Leave" takes it back.
 - **In the game you see how many are close** (within 1 km). How many are online in total is only for the title screen: `Together.total`.
-- **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. His key is only told, signed, to players he is directly connected to.
+- **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. Among the players his key travels with his progress.
 - Whatever comes from another player can be wrong or hostile. Every message is read with limits and thrown away if it does not fit; `net/node_tests.blood` feeds noise to the reader.
 
 ## How it works
@@ -16,8 +16,10 @@ Players see each other fly in Voltwood. There is no game server: browsers connec
 | Who connects to whom, what is passed on, how many are online | `net/node.blood`, the messages in `net/words.blood` |
 | A crowd without graphics to test this | `net/crowd.blood` |
 | Connections, the public service, the menu page and the dot | `play/together.ts` |
-| The player's key | `play/player.ts` |
-| The others' flight, packed into 12 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
+| The player's key and its twelve words | `play/player.ts`, `play/words.ts` |
+| Progress: writing, signing and checking it | `play/chain.ts`, what a step may contain: `fair` in `play/kept.blood` |
+| Who keeps whose progress, and how it is found again | `net/keep.blood` |
+| The others' flight, steps and Thunder Jump, packed into 12 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
 
 `net/` knows nothing about creatures or worlds. A flight is three numbers it carries and never looks into.
 
@@ -26,7 +28,28 @@ Players see each other fly in Voltwood. There is no game server: browsers connec
 3. **News.** Once a second everyone passes on where the players he knows of are. Those within 400 m send how they fly, up to 10 times a second, directly or through one player in between.
 4. **Counting.** The player who has been there longest is the root of a tree over all connections; each adds up those below him and the total goes back down. It takes about 10 s to settle and is an estimate.
 
-Someone whose player is in the menu circles on the spot, because a Hoozap does not hover.
+## Accounts and progress
+
+Korbi, 30 December 2026: a code of twelve words, one account on several devices but never logged in twice, progress held by the other players, kept on the own device as well only if cheating stays hard: "let us say make it hard to cheat".
+
+- **The key** is made on the first visit from 128 random bits. The twelve words under "Your code" are those bits (BIP 39). Whoever has the words is that player; nobody can give them back.
+- **A stone** is everything a player has at one moment (`Collection.note`), numbered, with the mark of the stone before, signed by him. So each player has a small chain of his own. Only its newest stone is kept, because each one holds everything.
+- **Others vouch.** At most every 8 seconds, when something has changed, the page asks up to 6 neighbours to sign the new stone. They sign only if every signature is right, its time is close to their own clock, they know no newer one, and it can honestly follow the last one in the time between. One signature of somebody else is enough, up to 3 are kept. The friend from an invite is asked last.
+- **Keeping.** A finished stone goes to about 40 players and to the player's own device. Everyone keeps up to 1,000, passes one on now and then, and gives some to every new neighbour, so that copies outlive those who leave.
+- **Coming back.** The device's own stone counts at once, also alone. In the network the page asks everybody; the longest chain wins. So putting back an older copy does not undo a defeat, as long as somebody who knows better is online.
+- **The newest login wins.** The same question carries the signed moment of the login. The older window disconnects and offers "Play here".
+- **What nobody has seen is not saved.** Progress made alone lasts for that visit. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
+
+### What this does not prevent
+
+Editing what the browser has stored does nothing, and a changed page gets no signature for an impossible step. But:
+
+- **Somebody who writes a program with two keys can sign for himself** and invent a whole chain. Others see only that the signatures are right. Recomputing fights from their number and the recorded inputs would close most of this; it needs fights that come out the same on every device, and is a project of its own (roughly as large as this whole part).
+- `fair` allows what a very good player could do, one win every 5 seconds. A changed page can claim that pace all the time.
+- A program that plays by itself looks like a player.
+- An unlucky fight can be repeated by closing the page before anybody has signed the result, up to about 10 seconds.
+- When everybody who knew the newer chain is gone, an older copy counts again.
+- What a player begins with is his own word, so he can choose the look of his first Hoozap.
 
 ## What the simulation says
 
@@ -34,12 +57,22 @@ Someone whose player is in the menu circles on the spot, because a Hoozap does n
 
 | Scene | In one piece | Direct connections, average and most | Sends, average and most | Online number typically off by | Sees of his 4 nearest within 200 m |
 |---|---|---|---|---|---|
-| 100 players | all | 8.8 / 10 | 8 / 16 kB/s | 0 to 10 % | 95 to 100 % |
-| 1,000, each staying 5 minutes | 909 of 910 at worst | 7.7 / 11 | 11 / 20 kB/s | 2 to 4 % | 81 to 86 % |
-| 1,000, a third vanishes at once | 636 of 638 after 11 s, all after 30 s | 8.0 / 10 | 11 / 19 kB/s | 48 % after 11 s, 1 % after 30 s | 62 %, then 87 % |
-| 1,000 within 160 m | 912 of 913 | 5.7 / 11 | 9 / 20 kB/s | 7 % | **24 to 35 %** |
-| Two halves that could not find each other | one after 50 s | 8.1 / 10 | 11 / 19 kB/s | 2 % | 84 % |
-| 3,000 | all | 7.8 / 11 | 11 / 22 kB/s | 7 to 9 % | 82 to 86 % |
+| 100 players | all | 8.5 / 10 | 10 / 17 kB/s | 1 % | 100 % |
+| 1,000, each staying 5 minutes | all | 7.7 / 11 | 20 / 32 kB/s | 1 to 5 % | 77 to 83 % |
+| 1,000, a third vanishes at once | all | 8.1 / 10 | 11 / 19 kB/s | 43 % after 11 s, 1 % after 30 s | 70 %, then 89 % |
+| 1,000 within 160 m | all | 5.7 / 11 | 12 / 26 kB/s | 12 to 16 % | **20 to 33 %** |
+| Two halves that could not find each other | one after 50 s | 8.2 / 11 | 11 / 20 kB/s | 3 to 6 % | 81 to 86 % |
+| 3,000, each staying 5 minutes | all | 7.7 / 11 | 38 / 55 kB/s | 6 % | 82 % |
+
+Coming and going costs more than being there: everyone who comes is announced to all, so that an older login hears of it.
+
+Progress, when half of those who arrive have played before and bring nothing but their key:
+
+| Scene | Came back | Got their progress | After, typically and slowest 5 % | Sends, average and most |
+|---|---|---|---|---|
+| 10 players, 10 minutes | 22 | all | 2 / 3 s | 12 / 14 kB/s |
+| 300 players, 15 minutes | 377 | all | 5 / 8 s | 17 / 29 kB/s |
+| 1,000 players, 7 minutes | 558 | all | 4 / 9 s | 26 / 41 kB/s |
 
 The weak spot is a very dense crowd: everyone still sees some around him, but not all. The 5 % without any direct connection are not part of these numbers. They would need a relay server; without one they play alone and the menu says "No connection to other players".
 
@@ -51,7 +84,7 @@ Triangles in one view, others within 60 m: phone 265,000 alone, 291,000 with 3 o
 
 ## Trying it
 
-- `?door=local` in the address finds other windows of the same browser without any internet service. `?door=9001` uses an MQTT service at that port of your own computer.
+- `?door=local` in the address finds other windows of the same browser without any internet service. Those are the same player, so the older one stops; a second player needs another browser or a private window, and those find each other only through a service. `?door=9001` uses an MQTT service at that port of your own computer.
 - `Together` in the console: `total`, `near`, `links`, `who()`.
 - With `#hold` nobody joins by himself, use `Together.join()`.
 - Test by hand in two windows: agree, see each other, invite, arrive next to the friend, leave, come back.
