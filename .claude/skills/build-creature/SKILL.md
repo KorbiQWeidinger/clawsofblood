@@ -31,6 +31,7 @@ Stop after each step, show it (skill `check-look`) and wait for the verdict. Don
 
 ## Before you show it
 
+- You have tried it by hand on every page it appears on, the game too: "Try it by hand" in the skill `check-look`.
 - `./check.sh` passes, with the tests listed in `docs/creatures.md`.
 - Close-ups of face, neck, limb joints, feet and back next to the picture, and seeds 0, 24, 70 and 4821 without a fault.
 - The number of triangles, compared with before. The creature shares its budget with the biome.
