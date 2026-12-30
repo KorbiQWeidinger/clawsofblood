@@ -14,7 +14,7 @@ priv const EVENTS: u64 = 16
 /// Length of the state array.
 /// After the events: each kind's own level and experience, kept while the player is another kind.
 priv const KEPT: u64 = 32 + 24 * 30 + 16 * 4
-pub const STATE: u64 = 32 + 24 * 30 + 16 * 4 + 64
+pub const STATE: u64 = 32 + 24 * 30 + 16 * 4 + 96
 
 priv const H_TIME: u64 = 0
 priv const H_RNG: u64 = 1
@@ -220,11 +220,14 @@ priv fn keep(mut s: [f64], kind: u32) {
     if kind >= 32 { return }
     s[KEPT + kind.to_u64()] = s[H_LEVEL]
     s[KEPT + 32 + kind.to_u64()] = s[H_XP]
+    // Its share of life, plus one so that zero means never played.
+    s[KEPT + 64 + kind.to_u64()] = 1.0 + s[e(0, HP)] / s[e(0, HP_MAX)]
 }
 
 /// Makes the player's body `kind`, with the level that kind has earned. Life keeps its share.
 priv fn become(mut s: [f64], kind: u32) {
-    let share = if s[e(0, HP_MAX)] > 0.0 { s[e(0, HP)] / s[e(0, HP_MAX)] } else { 1.0 }
+    let had = s[KEPT + 64 + kind.to_u64()]
+    let share = if had >= 1.0 { std.f64.min(1.0, had - 1.0) } else { 1.0 }
     s[e(0, KIND)] = kind.to_f64()
     s[H_LEVEL] = std.f64.max(1.0, s[KEPT + kind.to_u64()])
     s[H_XP] = s[KEPT + 32 + kind.to_u64()]
@@ -240,6 +243,7 @@ priv fn fallen(mut s: [f64]) {
     let left = s[H_UNLOCKED].to_u64().to_u32() & ~(1 << lost)
     s[KEPT + lost.to_u64()] = 0.0
     s[KEPT + 32 + lost.to_u64()] = 0.0
+    s[KEPT + 64 + lost.to_u64()] = 0.0
     let count: u32 = 0
     for k in 0..SPECIES { if (left >> k) & 1 == 1 { count += 1 } }
     let next = first_kind(mut s)
@@ -536,6 +540,11 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
             become(mut s, s[H_SWAP_TO].to_u32())
         }
         if s[H_SWAP] >= SWAP_TIME { s[H_SWAP] = -1.0 }
+    }
+    // PLACEHOLDER: animals the player is not being heal slowly, so changing is no free heal.
+    for k in 0..32 {
+        let had = s[KEPT + 64 + k]
+        if had >= 1.0 && had < 2.0 { s[KEPT + 64 + k] = std.f64.min(2.0, had + 0.01 * d) }
     }
     player(mut s, mx, mz, cam_yaw, buttons, d)
     for i in 1..MAX_ENTITIES {
