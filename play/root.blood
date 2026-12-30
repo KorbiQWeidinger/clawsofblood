@@ -38,6 +38,7 @@ pub struct Flight {
     others: Vec<Seen> = []
     /// What his attacks did to them and what they do not know yet.
     dealt: Vec<Dealt> = []
+    hold: Hold = Hold {}
     /// How far the camera has gone round to his front, and where he stands in the picture then.
     turned: f32 = 0.0
     free: hoozap_moves.Free = hoozap_moves.Free { x: 0.0, y: 0.0, wide: 2.0, high: 2.0 }
@@ -76,13 +77,15 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     if kind == hoozap_moves.THUNDER && b.on != .Air {
         // From the ground he jumps up and to where the stick points.
         b.airborne(std.f32.max(b.speed, AWAY), 0.0)
-        if wish.go > 0.1 { b.yaw = wish.aim }
+        if wish.go > 0.1 { b.yaw = wish.aim } else {
+            for o in f.others { if o.who == f.hold.who { b.yaw += to_foe(b, o.bird) } }
+        }
         ask = hoozap_moves.Wish { climb: 0.45 }
     }
     if f.strikes.now.mark == 0 { f.strikes.now = first_attack(PLAYER, f.time) }
     let lives = f.foes.clone()
     for t in f.crystals { lives.push(t.life) }
-    let plan = f.strikes.now.plan(kind, b, ask, lives)
+    let plan = f.strikes.now.plan_at(kind, b, ask, lives, f.hold.who)
     let (k, room) = free_way(plan, b, f.wood, lives)
     if f.strikes.begin(mut b, plan, k, room) {
         f.bird = b
@@ -200,7 +203,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 let still = f.bird
                 let _ = f.strikes.step(mut still, d)
                 f.strikes.now.ahead = f.strikes.now.ahead.scale(1.0 - hoozap_moves.ease(7.0, d))
-                f.camera.follow(f.left_behind(), [0.0, 0.0], aspect, d)
+                f.camera.follow(f.looked_at(), [0.0, 0.0], aspect, d)
                 f.time += d.to_f64()
                 left -= d
                 continue
@@ -218,6 +221,12 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 let k = f.alone
                 wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
+            if f.alone <= 0.0 {
+                let foe: Option<hoozap_moves.Bird> = .None
+                for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
+                if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
+                wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, d)
+            } else { f.hold.look([0.0, 0.0], d) }
             // Stunned he only falls.
             if f.me.stunned > 0.0 && !foot { wants = hoozap_moves.Wish { climb: -0.4 } }
             if f.look <= 0.0 {
@@ -239,13 +248,13 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
             f.pose.act(f.strikes.now)
-            f.camera.follow(f.left_behind(), [look_x * d / whole, look_y * d / whole], aspect, d)
+            f.camera.follow(f.looked_at(), [look_x * d / whole, look_y * d / whole], aspect, d)
             f.time += d.to_f64()
             left -= d
         }
         // Without a step the camera is still the turned one of the last call: put it back before turning it again.
         if dt > 1.0e-6 || f.swing > 0.0 || f.turned > 0.0 {
-            if dt <= 1.0e-6 { f.camera.follow(f.left_behind(), [0.0, 0.0], aspect, 0.0) }
+            if dt <= 1.0e-6 { f.camera.follow(f.looked_at(), [0.0, 0.0], aspect, 0.0) }
             swung(mut f.camera, f.left_behind(), f.swing)
             if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
             keep_clear(mut f, dt)
@@ -270,6 +279,16 @@ priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
     b.x -= f.strikes.now.ahead.x.to_f64()
     b.y -= f.strikes.now.ahead.y.to_f64()
     b.z -= f.strikes.now.ahead.z.to_f64()
+    b
+}
+
+/// The same with his head toward his target, for the camera to look that way.
+priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
+    let b = f.left_behind()
+    b.yaw += f.hold.glance[0]
+    b.climb += f.hold.glance[1]
+    // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
+    if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
     b
 }
 
@@ -301,8 +320,7 @@ pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32) -> u32 {
 pub fn alone(id: u64, flock: u64, k: f32) -> u32 {
     let .Some(g) = guest(id) else { return 0 }
     let .Some((other, lives, others)) = std.hot.try_with_box<Flock, (Option<hoozap_moves.Bird>, Vec<hoozap_moves.Life>, Vec<Seen>)>(flock) { f =>
-        let none: Vec<Seen> = []
-        (f.nearest_to(g.bird), f.lives(g.me), if k > 0.0 { f.others(g, g.me, g.bird) } else { none })
+        (f.nearest_to(g.bird), f.lives(g.me), f.others(g, g.me, g.bird))
     } else { return 0 }
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         if k > 0.0 && f.alone <= 0.0 {
@@ -313,10 +331,15 @@ pub fn alone(id: u64, flock: u64, k: f32) -> u32 {
         f.other = other
         f.foes = lives.clone()
         f.others = others.clone()
+        f.hold.choose(f.bird, others, if f.strikes.now.time < 1.0 { f.strikes.now.aimed } else { 0 })
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
+
+/// The number of the enemy the player keeps as his target, 0 for nobody.
+@export("play_target")
+pub fn target(id: u64) -> u32 { std.hot.try_with_box<Flight, u32>(id) { f => if f.me.alive() { f.hold.who } else { 0 } } ?? 0 }
 
 /// The player of flight `id` as the wild ones meet him.
 priv fn guest(id: u64) -> Option<Guest> {

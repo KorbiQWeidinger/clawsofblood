@@ -1,0 +1,92 @@
+/// In a fight the player keeps one enemy as his target, because on a phone it is hard to follow somebody by hand. Hoozap
+/// turns toward him by himself, the camera looks that way, and attacks find him further to the side, see `Attack.plan_at`.
+/// The hand always wins: as soon as the player steers, nothing helps him until he lets go.
+namespace play
+
+/// So close an enemy has to be to become the target, and so far away he is let go, in metres.
+const TAKES: f32 = 36.0
+const LEAVES: f32 = 55.0
+/// A stick pushed this far steers alone. The help comes back softly over so many seconds after it was let go.
+const HAND: f32 = 0.35
+const SOFT: [f32; 2] = [0.15, 0.7]
+/// The most he turns, climbs and sinks by himself.
+const HELPS: f32 = 1.0
+const LIFTS: [f32; 2] = [-0.35, 0.35]
+/// Slower than this he does not climb after anybody.
+const SLOW: f32 = 8.6
+/// How far it looks up from the ground.
+const SKYWARD: f32 = 0.9
+/// How fast he turns on his feet toward his target while he stands, in radians a second.
+const FACES: f32 = 2.5
+/// How far the camera looks past his own way toward the target, to the side and up or down, as angles.
+const GLANCE: [f32; 2] = [0.80, 0.45]
+
+@derive(Copy)
+pub struct Hold {
+    /// The number of the target, 0 for nobody.
+    pub who: u32 = 0
+    /// Seconds since the player steered.
+    free: f32 = 10.0
+    /// How far the camera looks to the side and up now.
+    pub glance: [f32; 2] = [0.0, 0.0]
+}
+
+/// Chooses the target of `b` among `all`: whom he strikes at, else the one he has, else the closest one who goes for him.
+pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u32) {
+    let best = TAKES
+    let next: u32 = 0
+    let has = false
+    for o in all {
+        if !o.ready { continue }
+        if o.who == strikes_at && o.far < LEAVES {
+            h.who = o.who
+            return
+        }
+        if o.who == h.who && o.far < LEAVES { has = true }
+        if o.foe == PLAYER && o.far < best {
+            best = o.far
+            next = o.who
+        }
+    }
+    if !has { h.who = next }
+}
+
+/// Helps the wish `w` of the player toward his target `o`. `room` is how high he is above the ground.
+pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Option<hoozap_moves.Bird>, room: f32, d: f32) -> hoozap_moves.Wish {
+    h.free = if std.f32.max(w.turn.abs(), w.climb.abs()) > HAND || w.dive > 0.1 { 0.0 } else { h.free + d }
+    let aside: [f32; 2] = [0.0; 2]
+    let wish = w
+    if o is .Some(o) && b.on == .Air {
+        let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32()).add(o.way().scale(o.speed * 0.3)).sub(b.way().scale(b.speed * 0.3))
+        let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
+        let k = hoozap_moves.smooth(SOFT[0], SOFT[1], h.free)
+        let up = std.f32.clamp(to.y * 0.06, LIFTS[0], if b.speed < SLOW || b.stamina < 0.15 { 0.0 } else { LIFTS[1] })
+        // Slow is tight: to come round he pulls up, which brakes.
+        if side.abs() > 0.9 && b.speed > 10.5 { up = std.f32.max(up, 0.3) }
+        if room < 6.0 { up = std.f32.max(up, 0.0) }
+        wish = hoozap_moves.Wish { turn: w.turn + (std.f32.clamp(side * 1.5, -HELPS, HELPS) - w.turn) * k, climb: w.climb + (up - w.climb) * k, ..w }
+        // Behind him there is nothing to look at: the camera waits until he has come round.
+        let ahead = hoozap_moves.smooth(2.8, 2.0, side.abs())
+        let high = std.f32.atan2(to.y, std.f32.sqrt(to.x * to.x + to.z * to.z)) - b.climb
+        aside = [std.f32.clamp(side * 0.7, -GLANCE[0], GLANCE[0]) * ahead, std.f32.clamp(high * 0.7, -GLANCE[1], GLANCE[1]) * ahead]
+    }
+    if o is .Some(o) && b.on == .Ground {
+        // On his feet he turns round as a whole, see [[face]], so the camera only has to look up.
+        let flat = std.f32.sqrt(((o.x - b.x) * (o.x - b.x) + (o.z - b.z) * (o.z - b.z)).to_f32())
+        aside = [0.0, std.f32.clamp(std.f32.atan2((o.y - b.y).to_f32(), flat), 0.0, SKYWARD)]
+    }
+    h.look(aside, d)
+    wish
+}
+
+/// On the ground, while he stands: how far he turns toward his target `o` in `d` seconds.
+pub fn face(b: hoozap_moves.Bird, o: hoozap_moves.Bird, d: f32) -> f32 {
+    let side = to_foe(b, o)
+    std.f32.clamp(side, -FACES * d, FACES * d)
+}
+
+/// How far to his right `o` is, as an angle.
+pub fn to_foe(b: hoozap_moves.Bird, o: hoozap_moves.Bird) -> f32 { around(b.yaw, std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32())) }
+
+/// Turns the camera's head softly that way.
+pub fn Hold.look(mut h: Hold, way: [f32; 2], d: f32) { for i in 0..2 { h.glance[i] += (way[i] - h.glance[i]) * hoozap_moves.ease(4.0, d) } }
