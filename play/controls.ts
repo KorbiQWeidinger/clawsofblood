@@ -44,20 +44,21 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
   addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { mouse.x = clamp(mouse.x + e.movementX * .0045, -1, 1); mouse.y = clamp(mouse.y - e.movementY * .0045, -1, 1); } });
 
   // Touch: the left thumb steers from wherever it lands. The right one beats the wings while it is held, dives when it is
-  // pulled down, looks to the side it is pushed to, and a quick flick up is the Thunder Jump.
+  // pulled down, looks to the side it is pushed to, and a quick flick up is the Thunder Jump. Times are those of the
+  // touches themselves: after a slow frame they arrive late, and a flick would seem slow.
   type Thumb = { left: boolean; x0: number; y0: number; x: number; y: number; since: number; moved: boolean; flicked: boolean };
   const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, WAIT = 70, FLICK = 260;
   let tapped = 0;
   canvas.addEventListener('touchstart', e => {
     e.preventDefault(); if (me.held) return; used('touch');
-    for (const t of e.changedTouches) thumbs.set(t.identifier, { left: t.clientX < innerWidth * .5 && ![...thumbs.values()].some(o => o.left), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: performance.now(), moved: false, flicked: false });
+    for (const t of e.changedTouches) thumbs.set(t.identifier, { left: t.clientX < innerWidth * .5 && ![...thumbs.values()].some(o => o.left), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: e.timeStamp, moved: false, flicked: false });
   }, { passive: false });
   canvas.addEventListener('touchmove', e => {
     e.preventDefault();
     for (const t of e.changedTouches) {
       const o = thumbs.get(t.identifier); if (!o) continue;
       const dx = t.clientX - o.x0, dy = o.y0 - t.clientY, d = Math.hypot(dx, dy) || 1; o.x = dx; o.y = dy; if (d > 14) o.moved = true;
-      if (!o.left && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && performance.now() - o.since < FLICK) { o.flicked = true; attack = 1; }
+      if (!o.left && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && e.timeStamp - o.since < FLICK) { o.flicked = true; attack = 1; }
       if (!o.left) continue;
       const k = Math.min(1, d / REACH) / d; stick.x = dx * k; stick.y = dy * k;
       // The middle follows a thumb that wanders off, so that turning back is always quick.
@@ -68,7 +69,7 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
     for (const t of e.changedTouches) {
       const o = thumbs.get(t.identifier); if (!o) continue; thumbs.delete(t.identifier);
       if (o.left) stick.x = stick.y = 0;
-      else if (!o.moved && performance.now() - o.since < WAIT + 30) tapped = 5; // so short that no frame may have seen it
+      else if (!o.moved && e.timeStamp - o.since < WAIT + 30) tapped = 5; // so short that no frame may have seen it
     }
   };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
