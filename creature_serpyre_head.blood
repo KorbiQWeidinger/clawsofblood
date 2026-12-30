@@ -1,0 +1,314 @@
+/// Serpyre's head, eyes and lids, horns, sun frill and tail flame.
+namespace wilds
+
+/// Half width, height above and depth below the head's axis, from the back of the skull to the snout.
+const SP_SKULL_A: [f32; 10] = [0.27, 0.45, 0.54, 0.56, 0.53, 0.47, 0.41, 0.35, 0.28, 0.17]
+const SP_SKULL_T: [f32; 10] = [0.25, 0.39, 0.45, 0.46, 0.42, 0.34, 0.27, 0.22, 0.18, 0.11]
+const SP_SKULL_B: [f32; 10] = [0.25, 0.31, 0.34, 0.35, 0.34, 0.32, 0.29, 0.25, 0.20, 0.12]
+const SP_SKULL_BACK: f32 = -0.50
+const SP_SKULL_LONG: f32 = 1.45
+
+/// Eyes, in head units: centre (mirrored in x), radius, and the way the socket faces.
+pub const SP_EYE_X: f32 = 0.385
+pub const SP_EYE_Y: f32 = 0.115
+pub const SP_EYE_Z: f32 = 0.37
+pub const SP_EYE_R: f32 = 0.205
+/// How far the lids are rolled back when the eye is open, in radians.
+pub const SP_LID_OPEN: f32 = 1.62
+
+/// Head units to rest-pose units.
+pub fn sp_head_at(p: math.Vec3) -> math.Vec3 { v3(p.x, SP_YC + 0.05 + p.y, SP_Z0 + p.z) }
+
+priv fn sp_cap(t: f32) -> f32 {
+    if t > 0.86 { std.f32.sqrt(std.f32.max(0.0, 1.0 - (t - 0.86) * (t - 0.86) / 0.0196)) } else { 1.0 }
+}
+
+/// Whether a rest-pose point lies inside the skull, where scales would only poke through the face.
+pub fn sp_in_skull(p: math.Vec3) -> bool {
+    let q = v3(p.x, p.y - SP_YC - 0.05, p.z - SP_Z0)
+    let t = (q.z - SP_SKULL_BACK) / SP_SKULL_LONG
+    if t < 0.0 || t > 1.0 { return false }
+    let cap = sp_cap(t)
+    let a = sp_table(SP_SKULL_A, t) * cap + 0.001
+    let h = (if q.y > 0.0 { sp_table(SP_SKULL_T, t) } else { sp_table(SP_SKULL_B, t) }) * cap + 0.001
+    std.f32.pow(q.x.abs() / a, 2.5) + std.f32.pow(q.y.abs() / h, 2.5) < 1.0
+}
+
+/// A point of the skull in head units: `t` from back (0) to snout (1), `th` around, `lift` above the bone.
+priv fn sp_skull(t: f32, th: f32, lift: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(th)
+    let cx = std.f32.copysign(std.f32.pow(cs.abs(), 0.8), cs)
+    let sy = std.f32.copysign(std.f32.pow(sn.abs(), 0.8), sn)
+    let cap = sp_cap(t)
+    let z = SP_SKULL_BACK + SP_SKULL_LONG * t
+    let x = (sp_table(SP_SKULL_A, t) * cap + lift) * cx
+    let y = ((if sy > 0.0 { sp_table(SP_SKULL_T, t) } else { sp_table(SP_SKULL_B, t) }) * cap + lift) * sy
+    // A heavy brow over each eye.
+    let bx = (x.abs() - 0.34) / 0.15
+    let bz = (z - 0.36) / 0.24
+    let brow = if sy > 0.0 { 0.085 * std.f32.exp(-bx * bx - bz * bz) * sy } else { 0.0 }
+    v3(x, y + brow, z)
+}
+
+priv fn sp_eye(side: f32) -> math.Vec3 { v3(side * SP_EYE_X, SP_EYE_Y, SP_EYE_Z) }
+priv fn sp_socket(side: f32) -> math.Vec3 { unit3(v3(side * 0.84, 0.10, 0.53)) }
+
+pub fn sp_head(mut c: Cloud) {
+    let n: u64 = 26000
+    for i in 0..n {
+        let t = (i.to_f32() + 0.5) / n.to_f32()
+        let th = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+        if c.unit() > sp_table(SP_SKULL_A, t) * sp_cap(t) / 0.56 + 0.12 { continue }
+        let bare = sp_skull(t, th, 0.0)
+        let (gap, id) = sp_plates(bare, 0.21)
+        let raised = step01(0.0, 0.055, gap)
+        let p = sp_skull(t, th, 0.028 * raised)
+        let side: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+        let from_eye = std.f32.sqrt(p.sub(sp_eye(side)).length_sq())
+        if from_eye < SP_EYE_R * 0.97 { continue }
+        let du = sp_skull(std.f32.min(1.0, t + 0.01), th, 0.0).sub(sp_skull(std.f32.max(0.0, t - 0.01), th, 0.0))
+        let dv = sp_skull(t, th + 0.03, 0.0).sub(sp_skull(t, th - 0.03, 0.0))
+        let nn = unit3(du.cross(dv))
+        let nn = if nn.dot(v3(bare.x, bare.y, 0.0)) < 0.0 && t < 0.97 { nn.neg() } else { nn }
+        let nn = if t >= 0.97 && nn.z < 0.0 { nn.neg() } else { nn }
+        // Bronze above, pale under the chin, each plate its own shade with dark seams between.
+        let under = step01(0.05, -0.55, nn.y)
+        let color = SP_BRONZE.scale(1.15).lerp(SP_BELLY.scale(0.95), under).scale(mix(0.90, 1.14, id))
+        let color = color.lerp(SP_COPPER, 0.30 * step01(0.55, 0.95, t) * (1.0 - under))
+        let color = color.lerp(SP_COPPER.scale(0.8), 0.25 * step01(0.3, 0.9, p.z) * step01(-0.1, 0.2, nn.y)).scale(mix(0.50, 1.0, raised))
+        // The mouth: a dark line along the jaw that turns up at the corner.
+        let lip = -0.075 - 0.10 * (p.z - 0.55) * (p.z - 0.55) + 0.03 * step01(0.2, -0.1, p.z)
+        let mouth = if p.z > -0.08 && p.x.abs() > 0.04 { step01(0.030, 0.012, (p.y - lip).abs()) } else { 0.0 }
+        // Nostrils glow like banked embers.
+        let nx = p.x.abs() - 0.105
+        let nz = p.z - 0.80
+        let nostril = if p.y > 0.0 { step01(0.055, 0.030, std.f32.sqrt(nx * nx + nz * nz)) } else { 0.0 }
+        let rim = step01(SP_EYE_R * 1.28, SP_EYE_R * 1.02, from_eye)
+        let color = color.scale((1.0 - 0.80 * mouth) * (1.0 - 0.50 * rim)).lerp(v3(0.50, 0.10, 0.02), nostril)
+        let kind: u8 = if raised > 0.9 && id > 0.72 && i % 3 == 0 { EYE } else { SKIN }
+        // Heat in the seams, with the rest of the body's cracks.
+        if raised < 0.25 && under < 0.5 && mouth < 0.2 && i % 3 == 0 {
+            sp_rigid(mut c, sp_head_at(p), nn, 0.016, SP_MOLTEN, LAMP, 0.38, SP_FX_CRACKS, 0)
+            continue
+        }
+        sp_rigid(mut c, sp_head_at(p), nn, 0.024, color, kind, 0.30 * nostril, 0, 0)
+    }
+    // The back of the skull is closed, so nothing shows through the middle of the frill.
+    for i in 0..500 {
+        let far = std.f32.sqrt((i.to_f32() + 0.5) / 500.0)
+        let a = i.to_f32() * 2.39996
+        let p = v3(0.40 * far * std.f32.cos(a), 0.34 * far * std.f32.sin(a), SP_SKULL_BACK + 0.10 - 0.14 * far * far)
+        sp_rigid(mut c, sp_head_at(p), v3(p.x, p.y, -0.6), 0.04, SP_UMBER, SKIN, 0.0, 0, 0)
+    }
+    for s in 0..2 {
+        let side: f32 = if s == 0 { -1.0 } else { 1.0 }
+        sp_eyeball(mut c, side)
+        sp_lid(mut c, side)
+        // Two swept-back horns on the crown, a row of spikes along each brow, three on each cheek and a few on the chin.
+        let horn = v3(0.30, 0.12, 0.05)
+        let pale = v3(0.72, 0.42, 0.17)
+        sp_horn(mut c, sp_head_at(v3(side * 0.27, 0.36, -0.20)), v3(side * 0.30, 0.82, -0.50), v3(side * 0.10, -0.10, -0.42), 0.66, 0.125, 300, horn, pale, 0.0, 0)
+        for k in 0..4 {
+            let f = k.to_f32()
+            let base = sp_skull(0.60 - 0.13 * f, std.f32.PI * 0.5 - side * (0.62 + 0.05 * f), -0.02)
+            sp_horn(mut c, sp_head_at(base), v3(side * 0.45, 0.62, -0.62), v3(0.0, -0.08, -0.30), 0.19 + 0.045 * f, 0.062, 70, horn, pale, 0.0, 0)
+        }
+        for k in 0..3 {
+            let f = k.to_f32()
+            let base = sp_skull(0.20 + 0.10 * f, std.f32.PI * 0.5 - side * (1.62 + 0.20 * f), -0.03)
+            sp_horn(mut c, sp_head_at(base), v3(side * 0.80, -0.16 - 0.12 * f, -0.55), v3(side * -0.12, 0.0, -0.30), 0.40 - 0.08 * f, 0.085, 110, horn, pale, 0.0, 0)
+        }
+        let chin = sp_skull(0.50, -std.f32.PI * 0.5 + side * 0.42, -0.02)
+        sp_horn(mut c, sp_head_at(chin), v3(side * 0.20, -0.80, -0.50), v3(0.0, 0.10, -0.25), 0.17, 0.055, 60, horn, pale, 0.0, 0)
+    }
+}
+
+/// An amber eye with a wide, dark pupil and a bright window of light in it.
+priv fn sp_eyeball(mut c: Cloud, side: f32) {
+    let axis = sp_socket(side)
+    let gaze = unit3(axis.add(v3(0.0, 0.02, 0.30)))
+    let centre = sp_eye(side)
+    let n: u64 = 1500
+    for i in 0..n {
+        let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+        let rr = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+        let a = i.to_f32() * 2.39996
+        let s = v3(rr * std.f32.cos(a), y, rr * std.f32.sin(a))
+        if s.dot(axis) < 0.05 { continue }
+        let off = std.f32.acos(std.f32.clamp(s.dot(gaze), -1.0, 1.0))
+        // Light pools in the lower half of the iris, as it does in a real eye.
+        let pool = mix(0.78, 1.40, step01(0.35, -0.55, s.y - gaze.y))
+        let iris = v3(1.0, 0.44, 0.03).lerp(v3(0.62, 0.11, 0.008), step01(0.50, 0.95, off)).scale(pool)
+        let color = if off < 0.37 { v3(0.004, 0.003, 0.003) } else if off < 0.97 { iris } else { v3(0.035, 0.012, 0.006) }
+        let glow: f32 = if off >= 0.37 && off < 0.97 { 0.14 } else { 0.0 }
+        sp_rigid(mut c, sp_head_at(centre.add(s.scale(SP_EYE_R))), s, 0.021, color, EYE, glow, 0, 0)
+    }
+    let up = unit3(v3(0.0, 1.0, 0.0).sub(gaze.scale(gaze.y)))
+    let fore = unit3(v3(0.0, 0.0, 1.0).sub(gaze.scale(gaze.z)))
+    let spot = unit3(gaze.add(up.scale(0.40)).add(fore.scale(0.26)))
+    for i in 0..7 {
+        let a = i.to_f32() * 0.9
+        let s = unit3(spot.add(up.scale(0.05 * std.f32.sin(a))).add(fore.scale(0.06 * std.f32.cos(a))))
+        sp_rigid(mut c, sp_head_at(centre.add(s.scale(SP_EYE_R * 1.03))), s, 0.026, v3(1.0, 0.97, 0.90), LAMP, 0.55, 0, 0)
+    }
+}
+
+/// The upper lid: a cap that lies rolled back under the brow and turns down over the eye to blink.
+priv fn sp_lid(mut c: Cloud, side: f32) {
+    let axis = sp_socket(side)
+    let (sn, cs) = std.f32.sin_cos(-SP_LID_OPEN)
+    let home = v3(axis.x, axis.y * cs - axis.z * sn, axis.y * sn + axis.z * cs)
+    let n: u64 = 2600
+    for i in 0..n {
+        let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+        let rr = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+        let a = i.to_f32() * 2.39996
+        let s = v3(rr * std.f32.cos(a), y, rr * std.f32.sin(a))
+        let near = s.dot(home)
+        if near < 0.60 { continue }
+        let color = SP_BRONZE.scale(mix(0.55, 1.15, step01(0.60, 0.80, near)))
+        sp_rigid(mut c, sp_head_at(sp_eye(side).add(s.scale(SP_EYE_R * 1.075))), s, 0.026, color, SKIN, 0.0, 0, SP_LIDS)
+    }
+}
+
+const SP_RAYS: [f32; 9] = [1.02, 1.24, 1.38, 1.50, 1.62, 1.50, 1.38, 1.24, 1.02]
+const SP_RAY_STEP: f32 = 0.6545
+const SP_FRILL_FROM: f32 = 0.40
+
+/// How far the frill reaches at angle `th` from straight up, and how near that is to a ray (0 on it, 1 between).
+priv fn sp_frill_reach(th: f32) -> (f32, f32) {
+    let f = th / SP_RAY_STEP + 4.0
+    if f <= 0.0 || f >= 8.0 {
+        // Below the lowest rays the membrane runs in to the throat.
+        let past = (if f <= 0.0 { -f } else { f - 8.0 }) * SP_RAY_STEP
+        return (mix(1.02, 0.44, step01(0.0, 0.40, past)), std.f32.min(1.0, past * 5.0))
+    }
+    let i = std.num.min(f.to_u64(), 7)
+    let u = f - i.to_f32()
+    let web = std.f32.pow(std.f32.sin(u * std.f32.PI), 0.85)
+    (mix(SP_RAYS[i], SP_RAYS[i + 1], u) * (1.0 - 0.33 * web), web)
+}
+
+/// A point of the frill in head units: a shallow cone behind the head whose rim cups forward.
+priv fn sp_frill_at(rho: f32, th: f32, web: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(th)
+    v3(rho * sn, 0.02 + rho * cs, -0.26 - 0.30 * rho + 0.13 * rho * rho - 0.07 * rho * web)
+}
+
+/// The sun frill: nine bony rays with a leathery membrane between them, and the fire that blazes over it.
+pub fn sp_frill(mut c: Cloud) {
+    let n: u64 = 34000
+    let made: u64 = 0
+    while made < n {
+        let th = c.range(-3.02, 3.02)
+        let (reach, web) = sp_frill_reach(th)
+        let rho = std.f32.sqrt(c.unit()) * 1.65
+        if rho < SP_FRILL_FROM || rho > reach { continue }
+        made += 1
+        let q = (rho - SP_FRILL_FROM) / (reach - SP_FRILL_FROM)
+        let p = sp_frill_at(rho, th, web)
+        let dr = sp_frill_at(rho + 0.03, th, web).sub(sp_frill_at(rho - 0.03, th, web))
+        let dt = sp_frill_at(rho, th + 0.03, web).sub(sp_frill_at(rho, th - 0.03, web))
+        let nn = unit3(dr.cross(dt))
+        let nn = if nn.z < 0.0 { nn.neg() } else { nn }
+        // Dark and leathery at the root, orange through the middle, burnt red toward a bright rim.
+        let grain = 0.5 + 0.5 * std.f32.sin(th * 23.0 + rho * 7.0 + 2.0 * std.f32.sin(th * 9.0))
+        let flesh = v3(0.11, 0.022, 0.008).lerp(v3(0.80, 0.21, 0.025), step01(0.05, 0.55, q))
+        let flesh = flesh.lerp(v3(1.0, 0.50, 0.07), 0.55 * grain * step01(0.25, 0.6, q) * step01(1.0, 0.7, q))
+        let flesh = flesh.lerp(v3(0.55, 0.075, 0.012), 0.6 * step01(0.72, 0.93, q)).lerp(v3(1.0, 0.36, 0.04), step01(0.93, 1.0, q))
+        let vein = step01(0.22, 0.0, web)
+        let color = flesh.scale(mix(1.0, 0.38, vein)).scale(c.range(0.9, 1.1))
+        sp_rigid(mut c, sp_head_at(p), nn, 0.017, color, SKIN, 0.05 + 0.10 * step01(0.9, 1.0, q), 0, 0)
+        // Fire over the membrane: it swells from the middle outward when the frill blazes.
+        if made % 50 == 0 && q > 0.12 {
+            let heat = step01(0.1, 0.5, q)
+            let fire = v3(1.0, 0.62, 0.10).lerp(v3(1.0, 0.24, 0.02), step01(0.45, 1.0, q))
+            let face: f32 = if made % 2 == 0 { 1.0 } else { -1.0 }
+            sp_rigid(mut c, sp_head_at(p.add(nn.scale(0.020 * face))), nn.scale(face), 0.075, fire.lerp(v3(1.0, 0.30, 0.03), 0.5), LAMP, mix(0.10, 0.30, heat * grain), SP_FX_FRILL, 0)
+        }
+    }
+    for i in 0..9 {
+        let th = (i.to_f32() - 4.0) * SP_RAY_STEP
+        let reach = SP_RAYS[i]
+        // Each ray is a row of beads, so that it thins evenly with distance.
+        for k in 0..46 {
+            let u = (k.to_f32() + 0.5) / 46.0
+            let rho = mix(0.30, reach * 1.04, u)
+            let p = sp_frill_at(rho, th, 0.0)
+            let wide = mix(0.058, 0.016, u)
+            let color = v3(0.16, 0.045, 0.016).lerp(v3(0.80, 0.30, 0.06), step01(0.6, 1.0, u))
+            for face in 0..2 {
+                let z: f32 = if face == 0 { 1.0 } else { -1.0 }
+                sp_rigid(mut c, sp_head_at(p.add(v3(0.0, 0.0, z * wide * 0.6))), v3(0.0, 0.0, z), wide, color, ROCK, 0.25 * step01(0.8, 1.0, u), 0, 0)
+            }
+        }
+        // A tongue of flame stands on the point of every ray while the frill blazes.
+        for k in 0..14 {
+            let tip = sp_frill_at(reach * c.range(0.90, 1.02), th + c.range(-0.05, 0.05), 0.0)
+            let (sn, cs) = std.f32.sin_cos(th + c.range(-0.35, 0.35))
+            let out = v3(sn, cs, c.range(-0.25, 0.25))
+            let long = c.range(0.14, 0.40) * (if k < 4 { 1.3 } else { 1.0 })
+            c.strand(Particle {
+                pos: sp_head_at(tip).scale(SP_K), width: c.range(0.030, 0.055) * SP_K, tip: out.scale(long * SP_K),
+                color: v3(1.0, c.range(0.30, 0.62), 0.05), normal: v3(0.0, 0.0, 1.0), kind: CRYSTAL, bone: 0, glow: c.range(0.5, 0.9), fx: SP_FX_FRILL,
+            })
+        }
+    }
+    // Flames lick along the rim between the rays.
+    for _ in 0..260 {
+        let th = c.range(-2.9, 2.9)
+        let (reach, _) = sp_frill_reach(th)
+        let p = sp_frill_at(reach * c.range(0.90, 1.0), th, 0.5)
+        let (sn, cs) = std.f32.sin_cos(th + c.range(-0.5, 0.5))
+        c.strand(Particle {
+            pos: sp_head_at(p).scale(SP_K), width: c.range(0.025, 0.045) * SP_K, tip: v3(sn, cs + 0.25, c.range(-0.3, 0.3)).scale(c.range(0.10, 0.30) * SP_K),
+            color: v3(1.0, c.range(0.26, 0.5), 0.04), normal: v3(0.0, 0.0, 1.0), kind: CRYSTAL, bone: 0, glow: c.range(0.4, 0.8), fx: SP_FX_FRILL,
+        })
+    }
+}
+
+
+/// The tail flame. It is laid so that it stands upright when the tail is hooked over, and rides joint [[SP_FLAME]].
+pub fn sp_flame(mut c: Cloud) {
+    let d = SP_D[SP_FLAME]
+    let pitch = sp_flame_pitch()
+    let up = v3(0.0, std.f32.cos(pitch), -std.f32.sin(pitch))
+    let across = v3(1.0, 0.0, 0.0)
+    let along = up.cross(across)
+    let base = v3(0.0, SP_YC, SP_Z0 - d).add(up.scale(sp_radius(d) * 0.7))
+    let bone = SP_FLAME.to_u8()
+    for _ in 0..560 {
+        let far = std.f32.sqrt(c.unit())
+        let a = c.range(0.0, std.f32.TAU)
+        let out = across.scale(std.f32.cos(a)).add(along.scale(std.f32.sin(a)))
+        let root = base.add(out.scale(0.24 * far)).add(up.scale(c.range(-0.03, 0.22) * (1.0 - far)))
+        let tall = (0.40 + 1.15 * std.f32.pow(1.0 - far, 1.4)) * c.range(0.55, 1.10)
+        let lean = out.scale(-0.20 * far + c.range(-0.10, 0.10)).add(along.scale(c.range(-0.12, 0.12)))
+        let color = v3(1.0, 0.80, 0.26).lerp(v3(1.0, 0.25, 0.025), step01(0.15, 0.9, far + c.range(-0.15, 0.15)))
+        c.strand(Particle {
+            pos: root.scale(SP_K), width: c.range(0.05, 0.10) * SP_K, tip: up.add(lean).scale(tall * SP_K),
+            color, normal: up, kind: CRYSTAL, bone, glow: c.range(0.6, 1.0), fx: SP_FX_FLAME,
+        })
+    }
+    // A bright heart, and a bed of embers that stays lit when the flame dies down.
+    for i in 0..300 {
+        let h = std.f32.pow(c.unit(), 1.5)
+        let wide = 0.20 * std.f32.sin(std.f32.PI * std.f32.pow(h, 0.55)) + 0.02
+        let a = c.range(0.0, std.f32.TAU)
+        let out = across.scale(std.f32.cos(a)).add(along.scale(std.f32.sin(a)))
+        let p = base.add(up.scale(h * 0.95)).add(out.scale(wide * std.f32.sqrt(c.unit())))
+        let color = v3(1.0, 0.86, 0.36).lerp(v3(1.0, 0.36, 0.04), step01(0.1, 0.8, h))
+        sp_rigid(mut c, p, out.add(up.scale(0.6)), mix(0.060, 0.030, h), color, LAMP, 0.85, SP_FX_FLAME, bone)
+        if i < 70 {
+            let q = base.add(out.scale(0.16 * std.f32.sqrt(c.unit()))).add(up.scale(c.range(-0.08, 0.02)))
+            sp_rigid(mut c, q, up, 0.035, v3(1.0, 0.22, 0.02), LAMP, c.range(0.15, 0.40), 0, bone)
+        }
+    }
+}
+
+/// The pitch of the joint that carries the flame, when the tail is at rest.
+pub fn sp_flame_pitch() -> f32 {
+    let before = sp_tail_pitch((SP_D[SP_FLAME - 1] + SP_D[SP_FLAME]) * 0.5)
+    let after = sp_tail_pitch((SP_D[SP_FLAME] + SP_D[SP_FLAME + 1]) * 0.5)
+    (before + after) * 0.5
+}

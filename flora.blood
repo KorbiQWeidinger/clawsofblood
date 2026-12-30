@@ -1,0 +1,356 @@
+/// Everything that stands on the ground: trees, cacti, rock, basalt columns, ice crystals and grass.
+///
+/// Each is drawn at whatever detail its tile asks for. Fewer, larger particles cover the same area,
+/// so a tree a kilometre away is two discs and the same tree at your feet is thousands of leaves.
+namespace wilds
+
+priv fn leaf_light(dir: math.Vec3) -> f32 { step01(-0.35, 0.35, dir.dot(sun())) }
+
+priv fn trunk(mut c: Cloud, base: math.Vec3, top: math.Vec3, radius: f32, lod: u32, color: math.Vec3) {
+    if lod > 2 { return }
+    let rings: u64 = if lod == 0 { 16 } else if lod == 1 { 7 } else { 3 }
+    let around: u64 = if lod == 0 { 9 } else if lod == 1 { 5 } else { 3 }
+    let lean = c.range(0.0, std.f32.TAU)
+    for k in 0..rings {
+        let t = (k.to_f32() + 0.5) / rings.to_f32()
+        let r = radius * (1.25 - 0.6 * t)
+        let mid = base.lerp(top, t).add(v3(std.f32.cos(lean + t * 2.0), 0.0, std.f32.sin(lean + t * 2.0)).scale(radius * 0.6 * std.f32.sin(t * 3.0)))
+        for a in 0..around {
+            let ang = (a.to_f32() + c.unit()) / around.to_f32() * std.f32.TAU
+            let n = v3(std.f32.cos(ang), 0.0, std.f32.sin(ang))
+            c.disc(Particle { pos: mid.add(n.scale(r)), width: r * 5.2 / around.to_f32() + 0.03, color: color.scale(c.range(0.7, 1.15)), normal: n, kind: BARK, sun: leaf_light(n), sky: 0.6 + 0.3 * t })
+        }
+    }
+}
+
+/// A round-crowned tree. `s` is its height in metres.
+pub fn broadleaf(mut c: Cloud, base: math.Vec3, s: f32, lod: u32, hue: f32) {
+    let crown = base.add(v3(0.0, s * 0.62, 0.0))
+    let green = paint(0.20, 0.42, 0.12).lerp(paint(0.46, 0.52, 0.14), hue).lerp(paint(0.10, 0.30, 0.16), sat(hue * 2.0 - 1.2))
+    if lod >= 4 {
+        c.disc(Particle { pos: crown, width: s * 0.42, color: green.scale(0.62), normal: unit3(v3(0.3, 1.0, 0.2)), kind: LEAF, sun: 0.8, sky: 0.8 })
+        return
+    }
+    trunk(mut c, base.sub(v3(0.0, 0.2, 0.0)), base.add(v3(0.0, s * 0.5, 0.0)), s * 0.028 + 0.07, lod, paint(0.42, 0.31, 0.22))
+    let blobs: u64 = if lod >= 3 { 1 } else { 6 }
+    let leaves: u64 = if lod == 0 { 520 } else if lod == 1 { 120 } else if lod == 2 { 26 } else { 14 }
+    let width = s / 8.0 * (if lod == 0 { 0.17 } else if lod == 1 { 0.36 } else if lod == 2 { 0.78 } else { 1.7 })
+    for b in 0..blobs {
+        let off = if blobs == 1 { math.Vec3.ZERO } else { c.dir().mul(v3(0.26, 0.15, 0.26)).scale(s) }
+        let mid = crown.add(off)
+        let r = if blobs == 1 { s * 0.36 } else { s * c.range(0.17, 0.25) }
+        for _ in 0..leaves {
+            let d = c.dir()
+            let pos = mid.add(d.mul(v3(r, r * 0.78, r)).scale(c.range(0.80, 1.0)))
+            // Leaves deep in the crown or on its underside see less sky.
+            let out = unit3(pos.sub(crown))
+            let depth = sat(pos.sub(crown).length() / (s * 0.40))
+            let sky = sat(0.42 + 0.45 * depth * depth + 0.25 * out.y)
+            let n = unit3(d.add(out).add(c.dir().scale(0.35)))
+            c.disc(Particle { pos, width: width * c.range(0.75, 1.25), color: green.scale(c.range(0.55, 1.2)), normal: n, kind: LEAF, bone: 150, sun: leaf_light(out) * sat(depth * 1.6), sky })
+        }
+    }
+}
+
+/// A conifer, heavy with snow where `snowy` is high.
+pub fn pine(mut c: Cloud, base: math.Vec3, s: f32, lod: u32, snowy: f32) {
+    let green = paint(0.10, 0.26, 0.17)
+    if lod >= 4 {
+        c.disc(Particle { pos: base.add(v3(0.0, s * 0.5, 0.0)), width: s * 0.30, color: green.lerp(v3(0.8, 0.85, 0.9), snowy * 0.5).scale(0.7), normal: unit3(v3(0.4, 0.8, 0.3)), kind: LEAF, sun: 0.7, sky: 0.8 })
+        return
+    }
+    trunk(mut c, base.sub(v3(0.0, 0.2, 0.0)), base.add(v3(0.0, s * 0.8, 0.0)), s * 0.014 + 0.06, lod, paint(0.25, 0.17, 0.13))
+    let tiers: u64 = if lod == 0 { 10 } else if lod == 1 { 7 } else if lod == 2 { 4 } else { 2 }
+    let per: u64 = if lod == 0 { 170 } else if lod == 1 { 42 } else if lod == 2 { 12 } else { 5 }
+    let width = s / 10.0 * (if lod == 0 { 0.17 } else if lod == 1 { 0.36 } else if lod == 2 { 0.75 } else { 1.5 })
+    for k in 0..tiers {
+        let t = k.to_f32() / tiers.to_f32()
+        let y = s * (0.16 + 0.84 * t)
+        let reach = s * 0.25 * (1.0 - t) + 0.12
+        for _ in 0..per {
+            let a = c.range(0.0, std.f32.TAU)
+            let u = std.f32.sqrt(c.unit())
+            let out = v3(std.f32.cos(a), 0.0, std.f32.sin(a))
+            let pos = base.add(out.scale(reach * u)).add(v3(0.0, y + (0.55 - u) * reach * 0.75, 0.0))
+            let n = unit3(out.scale(0.7).add(v3(0.0, 0.75, 0.0)).add(c.dir().scale(0.25)))
+            let white = snowy * step01(0.35, 0.8, u) * step01(0.3, 0.7, c.unit() + snowy * 0.4)
+            c.disc(Particle { pos, width: width * c.range(0.7, 1.2), color: green.scale(c.range(0.55, 1.15)).lerp(v3(0.86, 0.90, 0.96), white), normal: n, kind: LEAF, bone: 70, sun: leaf_light(out) * (0.3 + 0.7 * u), sky: 0.25 + 0.75 * u * u })
+            if lod == 0 && u > 0.7 && c.unit() < 0.35 {
+                c.strand(Particle { pos, width: 0.035, tip: unit3(out.add(v3(0.0, -0.35, 0.0)).add(c.dir().scale(0.4))).scale(c.range(0.25, 0.5)), color: green.scale(c.range(0.8, 1.5)), normal: n, kind: NEEDLE, bone: 70, sun: leaf_light(out), sky: 0.8 })
+            }
+        }
+    }
+}
+
+priv fn column(mut c: Cloud, base: math.Vec3, up: math.Vec3, radius: f32, lod: u32, color: math.Vec3, ribs: f32) {
+    let len = up.length()
+    let axis = unit3(up)
+    let a0 = side_of(axis)
+    let b0 = axis.cross(a0)
+    let gap = if lod == 0 { 0.15 } else if lod == 1 { 0.34 } else { 0.9 }
+    let rings = std.num.max((len / gap).to_u64(), 1)
+    let around = std.num.max((radius * std.f32.TAU / gap).to_u64(), 3)
+    for k in 0..=rings {
+        let t = k.to_f32() / rings.to_f32()
+        for a in 0..around {
+            let ang = (a.to_f32() + 0.5 * (k % 2).to_f32()) / around.to_f32() * std.f32.TAU
+            let n = a0.scale(std.f32.cos(ang)).add(b0.scale(std.f32.sin(ang)))
+            let rib = 0.75 + 0.25 * std.f32.cos(ang * ribs)
+            c.disc(Particle { pos: base.add(up.scale(t)).add(n.scale(radius * (0.93 + 0.07 * rib))), width: gap * 1.05, color: color.scale(rib * c.range(0.85, 1.1)), normal: n, kind: ROCK, sun: leaf_light(n), sky: 0.5 + 0.4 * t })
+        }
+    }
+    c.disc(Particle { pos: base.add(up), width: radius * 1.02, color, normal: axis, kind: ROCK, sky: 1.0 })
+}
+
+/// A branching desert cactus.
+pub fn cactus(mut c: Cloud, base: math.Vec3, s: f32, lod: u32) {
+    let green = paint(0.28, 0.45, 0.24)
+    if lod >= 3 {
+        c.disc(Particle { pos: base.add(v3(0.0, s * 0.5, 0.0)), width: s * 0.3, color: green.scale(0.7), normal: unit3(v3(0.5, 0.5, 0.4)), kind: ROCK })
+        return
+    }
+    column(mut c, base.sub(v3(0.0, 0.2, 0.0)), v3(0.0, s + 0.2, 0.0), s * 0.065, lod, green, 9.0)
+    let arms = (c.unit() * 3.0).to_u64()
+    for i in 0..arms {
+        let a = c.range(0.0, std.f32.TAU)
+        let out = v3(std.f32.cos(a), 0.0, std.f32.sin(a))
+        let y = s * c.range(0.35, 0.6)
+        let elbow = base.add(v3(0.0, y, 0.0)).add(out.scale(s * 0.2))
+        column(mut c, base.add(v3(0.0, y, 0.0)), out.scale(s * 0.2), s * 0.045, lod, green, 7.0)
+        column(mut c, elbow, v3(0.0, s * c.range(0.2, 0.35), 0.0), s * 0.045, lod, green, 7.0)
+    }
+    if lod == 0 {
+        for _ in 0..6 {
+            c.disc(Particle { pos: base.add(v3(0.0, s + 0.03, 0.0)).add(c.dir().scale(s * 0.03)), width: 0.07, color: paint(1.0, 0.45, 0.6), normal: unit3(c.dir().add(v3(0.0, 1.5, 0.0))), kind: LEAF, glow: 0.15 })
+        }
+    }
+}
+
+/// A boulder, half buried.
+pub fn boulder(mut c: Cloud, base: math.Vec3, s: f32, lod: u32, color: math.Vec3, moss: math.Vec3) {
+    if lod >= 4 { return }
+    let radii = v3(s * c.range(0.7, 1.3), s * c.range(0.5, 0.9), s * c.range(0.7, 1.3))
+    let n: u64 = if lod == 0 { 300 } else if lod == 1 { 70 } else if lod == 2 { 14 } else { 3 }
+    let width = s * (if lod == 0 { 0.17 } else if lod == 1 { 0.36 } else if lod == 2 { 0.8 } else { 1.5 })
+    let k1 = c.range(1.5, 3.5)
+    let k2 = c.range(0.0, 6.0)
+    for _ in 0..n {
+        let d = c.dir()
+        // Lumps and flats, so no two boulders match.
+        let lump = 1.0 + 0.16 * std.f32.sin(d.x * k1 * 2.0 + k2) * std.f32.sin(d.y * k1 * 1.7 + k2 * 0.7) + 0.10 * std.f32.sin(d.z * k1 * 3.1 - k2)
+        let pos = base.add(v3(0.0, radii.y * 0.35, 0.0)).add(d.mul(radii).scale(lump))
+        if pos.y < base.y - 0.3 { continue }
+        let nrm = unit3(d.div(radii).add(c.dir().scale(0.18 / s)))
+        let top = step01(0.45, 0.85, nrm.y)
+        c.disc(Particle { pos, width: width * c.range(0.8, 1.2), color: color.scale(c.range(0.75, 1.15)).lerp(moss, top * 0.75), normal: nrm, kind: ROCK, sun: leaf_light(nrm), sky: 0.45 + 0.55 * sat(nrm.y * 0.5 + 0.5) })
+    }
+}
+
+/// A cluster of six-sided basalt columns, as on a storm coast.
+pub fn basalt(mut c: Cloud, base: math.Vec3, s: f32, lod: u32) {
+    let dark = paint(0.15, 0.16, 0.20)
+    if lod >= 3 {
+        if lod == 3 { c.disc(Particle { pos: base.add(v3(0.0, s * 0.4, 0.0)), width: s * 0.6, color: dark, normal: unit3(v3(0.5, 0.6, 0.4)), kind: ROCK, sun: 0.7 }) }
+        return
+    }
+    let count = 5 + (c.unit() * 5.0).to_u64()
+    for i in 0..count {
+        let a = i.to_f32() * 2.4
+        let d = 0.42 * s * std.f32.sqrt(i.to_f32() / count.to_f32())
+        let r = s * c.range(0.10, 0.16)
+        let tall = s * (1.0 - 0.75 * i.to_f32() / count.to_f32()) * c.range(0.8, 1.1)
+        let foot = base.add(v3(std.f32.cos(a) * d, -0.5, std.f32.sin(a) * d))
+        let gap = if lod == 0 { 0.2 } else if lod == 1 { 0.45 } else { 1.0 }
+        let rings = std.num.max(((tall + 0.5) / gap).to_u64(), 1)
+        let per = std.num.max((r * 1.05 / gap).to_u64(), 1)
+        for k in 0..=rings {
+            let y = (tall + 0.5) * k.to_f32() / rings.to_f32()
+            for f in 0..6 {
+                let fa = f.to_f32() * (std.f32.TAU / 6.0) + a
+                let n = v3(std.f32.cos(fa), 0.0, std.f32.sin(fa))
+                let along = v3(-n.z, 0.0, n.x)
+                for q in 0..per {
+                    let u = ((q.to_f32() + 0.5) / per.to_f32() - 0.5) * r * 1.05
+                    c.disc(Particle { pos: foot.add(v3(0.0, y, 0.0)).add(n.scale(r * 0.87)).add(along.scale(u)), width: gap * 1.05, color: dark.scale(c.range(0.7, 1.2)), normal: n, kind: ROCK, sun: leaf_light(n), sky: 0.35 + 0.6 * y / (tall + 0.5) })
+                }
+            }
+        }
+        c.disc(Particle { pos: foot.add(v3(0.0, tall + 0.5, 0.0)), width: r * 1.02, color: paint(0.22, 0.30, 0.18).scale(c.range(0.7, 1.2)), normal: math.Vec3.Y, kind: ROCK })
+    }
+}
+
+/// A spray of glowing ice shards.
+pub fn crystals(mut c: Cloud, base: math.Vec3, s: f32, lod: u32) {
+    let blue = v3(0.35, 0.75, 1.0)
+    if lod >= 2 {
+        if lod < 4 { c.disc(Particle { pos: base.add(v3(0.0, s * 0.4, 0.0)), width: s * 0.35, color: blue, normal: unit3(v3(0.3, 0.8, 0.3)), kind: LAMP, glow: 0.8 }) }
+        return
+    }
+    let shards = 5 + (c.unit() * 6.0).to_u64()
+    for _ in 0..shards {
+        let d = unit3(c.dir().mul(v3(0.55, 0.0, 0.55)).add(v3(0.0, 1.0, 0.0)))
+        let len = s * c.range(0.35, 1.0)
+        let foot = base.add(c.dir().mul(v3(0.3, 0.0, 0.3)).scale(s)).sub(v3(0.0, 0.1, 0.0))
+        // Each shard is a few stacked filaments, so it reads as a solid blade from every side.
+        for k in 0..3 {
+            c.strand(Particle { pos: foot.add(side_of(d).scale((k.to_f32() - 1.0) * 0.05 * s)), width: s * c.range(0.14, 0.24), tip: d.scale(len), color: blue.scale(c.range(0.6, 1.1)), normal: unit3(d.add(c.dir())), kind: CRYSTAL, glow: c.range(0.10, 0.28), sky: 1.0 })
+        }
+    }
+    c.disc(Particle { pos: base.add(v3(0.0, 0.15, 0.0)), width: s * 0.5, color: blue, normal: math.Vec3.Y, kind: LAMP, glow: 0.10 })
+}
+
+/// Something that stands at a fixed place in the world.
+@derive(Copy)
+pub struct Prop {
+    pub x: f32
+    pub z: f32
+    pub kind: u8
+    pub size: f32
+    pub roll: f32
+}
+
+pub const TREE: u8 = 0
+pub const PINE: u8 = 1
+pub const CACTUS: u8 = 2
+pub const BOULDER: u8 = 3
+pub const BASALT: u8 = 4
+pub const CRYSTALS: u8 = 5
+
+priv const PLOT: f32 = 7.0
+
+/// The props whose feet are on this tile. A prop belongs to the world, not to the tile, so every
+/// level of detail agrees on where it stands.
+pub fn Patch.props(p: Patch) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    if p.level > 4 { return out }
+    let x0 = std.f64.floor(p.ox / PLOT.to_f64()).to_i64()
+    let z0 = std.f64.floor(p.oz / PLOT.to_f64()).to_i64()
+    let n = (p.size / PLOT).to_i64() + 2
+    for j in 0..n {
+        for i in 0..n {
+            let cx = x0 + i
+            let cz = z0 + j
+            let wx = (cx.to_f64() + rnd(cx, cz, p.seed + 401).to_f64()) * PLOT.to_f64()
+            let wz = (cz.to_f64() + rnd(cx, cz, p.seed + 402).to_f64()) * PLOT.to_f64()
+            let lx = (wx - p.ox).to_f32()
+            let lz = (wz - p.oz).to_f32()
+            if lx < 0.0 || lz < 0.0 || lx >= p.size || lz >= p.size { continue }
+            let h = p.ground(lx, lz)
+            if h < 0.8 { continue }
+            let c = p.climate(lx, lz).keen()
+            let level = p.normal(lx, lz).y
+            let pick = rnd(cx, cz, p.seed + 403)
+            let chance = rnd(cx, cz, p.seed + 404)
+            let roll = rnd(cx, cz, p.seed + 405)
+            let grove = step01(-0.25, 0.30, fbm(wx / 150.0, wz / 150.0, 2, p.seed + 406))
+            // Where regions meet, each plot belongs to one of them.
+            if pick < c.forest {
+                if level > 0.80 && h < 120.0 && chance < 0.62 * grove {
+                    let high = step01(55.0, 95.0, h)
+                    out.push(Prop { x: lx, z: lz, kind: if roll < high { PINE } else { TREE }, size: 6.0 + 6.0 * roll, roll })
+                } else if chance > 0.955 { out.push(Prop { x: lx, z: lz, kind: BOULDER, size: 0.5 + 1.6 * roll, roll }) }
+            } else if pick < c.forest + c.desert {
+                if level > 0.85 && chance < 0.09 { out.push(Prop { x: lx, z: lz, kind: CACTUS, size: 2.2 + 3.2 * roll, roll }) }
+                else if chance > 0.93 { out.push(Prop { x: lx, z: lz, kind: BOULDER, size: 0.6 + 2.4 * roll, roll }) }
+            } else if pick < c.forest + c.desert + c.ice {
+                if level > 0.78 && chance < 0.30 * grove && h < 90.0 { out.push(Prop { x: lx, z: lz, kind: PINE, size: 7.0 + 7.0 * roll, roll }) }
+                else if chance > 0.93 && level > 0.7 { out.push(Prop { x: lx, z: lz, kind: CRYSTALS, size: 1.2 + 2.6 * roll, roll }) }
+                else if chance > 0.89 { out.push(Prop { x: lx, z: lz, kind: BOULDER, size: 0.6 + 1.8 * roll, roll }) }
+            } else {
+                if chance < 0.07 && level > 0.75 { out.push(Prop { x: lx, z: lz, kind: BASALT, size: 1.6 + 3.2 * roll * roll, roll }) }
+                else if chance > 0.86 { out.push(Prop { x: lx, z: lz, kind: BOULDER, size: 0.5 + 2.2 * roll, roll }) }
+            }
+        }
+    }
+    out
+}
+
+/// The shadows the props throw, for the ground and grass beneath them.
+pub fn shades_of(props: Vec<Prop>) -> Vec<Shade> {
+    let out: Vec<Shade> = []
+    let l = sun()
+    for q in props {
+        let lift = if q.kind == TREE { q.size * 0.6 } else if q.kind == PINE { q.size * 0.4 } else { q.size * 0.3 }
+        let radius = if q.kind == TREE { q.size * 0.50 } else if q.kind == PINE { q.size * 0.30 } else if q.kind == CRYSTALS { 0.0 } else { q.size * 0.45 }
+        if radius > 0.0 { out.push(Shade { x: q.x - l.x / l.y * lift, z: q.z - l.z / l.y * lift, radius: radius * 1.25, depth: 0.72 }) }
+    }
+    out
+}
+
+/// Builds every prop of the tile into `c`.
+pub fn Patch.raise(p: Patch, mut c: Cloud, props: Vec<Prop>) {
+    let lod = p.level
+    for q in props {
+        let base = v3(q.x, p.ground(q.x, q.z), q.z)
+        let cl = p.climate(q.x, q.z)
+        if q.kind == TREE { broadleaf(mut c, base, q.size, lod, q.roll) }
+        else if q.kind == PINE { pine(mut c, base, q.size, lod, sat(cl.ice * 1.6 + step01(120.0, 170.0, base.y))) }
+        else if q.kind == CACTUS { cactus(mut c, base, q.size, lod) }
+        else if q.kind == BASALT { basalt(mut c, base, q.size, lod) }
+        else if q.kind == CRYSTALS { crystals(mut c, base, q.size, lod) }
+        else {
+            let rock = paint(0.42, 0.41, 0.40).scale(cl.forest).add(paint(0.66, 0.36, 0.22).scale(cl.desert)).add(paint(0.34, 0.37, 0.44).scale(cl.ice)).add(paint(0.14, 0.15, 0.19).scale(cl.storm))
+            let moss = paint(0.25, 0.36, 0.14).scale(cl.forest + cl.storm).add(paint(0.74, 0.44, 0.26).scale(cl.desert)).add(v3(0.85, 0.9, 0.97).scale(cl.ice))
+            boulder(mut c, base, q.size, lod, rock, moss)
+        }
+    }
+}
+
+/// Grass, heather, dry tufts, flowers and pebbles. Only the two finest levels carry any.
+pub fn Patch.sow(p: Patch, mut c: Cloud, shades: Vec<Shade>) {
+    if p.level > 1 { return }
+    let near = p.level == 0
+    let tries: u64 = if near { 120_000 } else { 40_000 }
+    for _ in 0..tries {
+        let lx = c.unit() * p.size
+        let lz = c.unit() * p.size
+        let h = p.ground(lx, lz)
+        if h < 0.5 { continue }
+        let wide_cl = p.climate(lx, lz)
+        let cl = wide_cl.keen()
+        let n = p.normal(lx, lz)
+        let wx = p.ox + lx.to_f64()
+        let wz = p.oz + lz.to_f64()
+        let s = soil(wide_cl, h, n.y, wx, wz, 0.5, p.seed)
+        let patchy = step01(-0.5, 0.2, fbm(wx / 23.0, wz / 23.0, 2, p.seed + 501))
+        if c.unit() > s.lush * (0.25 + 0.75 * patchy) { continue }
+        let lit = p.sunlit(lx, lz) * shaded(shades, lx, lz)
+        let sky = p.open(lx, lz)
+        let pos = v3(lx, h - 0.03, lz)
+        let pick = c.unit()
+        let tall = c.range(0.5, 1.25) * (if near { 0.72 } else { 0.95 })
+        let wide = if near { 0.042 } else { 0.13 }
+        let lean = c.dir().mul(v3(0.35, 0.0, 0.35))
+        if pick < cl.forest {
+            let tip = unit3(n.add(lean)).scale(0.52 * tall)
+            let green = paint(0.30, 0.50, 0.14).lerp(paint(0.52, 0.60, 0.18), c.unit())
+            c.strand(Particle { pos, width: wide, tip, color: green.scale(c.range(0.7, 1.1)), normal: n, kind: GRASS, bone: 255, sun: lit, sky })
+            if near && c.unit() < 0.006 {
+                let bloom = if c.unit() < 0.5 { paint(1.0, 0.86, 0.25) } else if c.unit() < 0.5 { paint(0.95, 0.95, 1.0) } else { paint(0.85, 0.35, 0.75) }
+                c.disc(Particle { pos: pos.add(tip.scale(1.05)), width: 0.042, color: bloom.scale(0.7), normal: unit3(n.add(lean)), kind: LEAF, bone: 255, sun: lit, sky })
+            }
+        } else if pick < cl.forest + cl.storm {
+            // Heather and tussock: short, dark, some of it in flower.
+            let flower = c.unit() < 0.10
+            let tip = unit3(n.add(lean.scale(1.6))).scale((if flower { 0.34 } else { 0.62 }) * tall)
+            let col = if flower { paint(0.55, 0.30, 0.56) } else { paint(0.26, 0.36, 0.17).lerp(paint(0.52, 0.50, 0.26), c.unit() * c.unit()) }
+            c.strand(Particle { pos, width: wide, tip, color: col.scale(c.range(0.6, 1.1)), normal: n, kind: GRASS, bone: 255, sun: lit, sky })
+        } else if pick < cl.forest + cl.storm + cl.desert {
+            let tip = unit3(n.add(lean.scale(2.2))).scale(0.42 * tall)
+            c.strand(Particle { pos, width: wide * 0.8, tip, color: paint(0.80, 0.68, 0.36).scale(c.range(0.6, 1.1)), normal: n, kind: GRASS, bone: 255, sun: lit, sky })
+        } else {
+            let tip = unit3(n.add(lean)).scale(0.30 * tall)
+            c.strand(Particle { pos, width: wide * 0.7, tip, color: v3(0.55, 0.66, 0.78).scale(c.range(0.7, 1.0)), normal: n, kind: GRASS, bone: 180, sun: lit, sky })
+        }
+    }
+    if !near { return }
+    for _ in 0..2200 {
+        let lx = c.unit() * p.size
+        let lz = c.unit() * p.size
+        let h = p.ground(lx, lz)
+        if h < -0.3 { continue }
+        let n = p.normal(lx, lz)
+        let s = soil(p.climate(lx, lz), h, 0.5, p.ox + lx.to_f64(), p.oz + lz.to_f64(), c.unit(), p.seed)
+        c.disc(Particle { pos: v3(lx, h + 0.02, lz), width: c.range(0.03, 0.11), color: s.color.scale(c.range(0.55, 1.25)), normal: unit3(n.add(c.dir().scale(0.5))), kind: ROCK, sun: p.sunlit(lx, lz) * shaded(shades, lx, lz), sky: p.open(lx, lz) })
+    }
+}

@@ -1,0 +1,105 @@
+/// The module's doors: what the page may ask of the world.
+namespace wilds
+
+/// Fills `out` with the particles of tile `(tx, tz)` at `level`: discs, then filaments.
+/// `counts` receives the two counts, then the lowest and highest point as float bits.
+/// Returns 0 when `out` is too small.
+@export("wilds_tile")
+pub fn tile(mut out: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
+    let p = Patch.sample(tx, tz, level, WORLD)
+    let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
+    let props = p.props()
+    let shades = if level <= 2 { shades_of(props) } else { [] }
+    p.pave(mut c, shades)
+    p.raise(mut c, props)
+    p.sow(mut c, shades)
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for d in c.discs {
+        lo = std.f32.min(lo, d.pos.y)
+        hi = std.f32.max(hi, d.pos.y + d.width)
+    }
+    counts[2] = std.f32.to_bits(std.f32.min(lo, SEA))
+    counts[3] = std.f32.to_bits(std.f32.max(hi, SEA))
+    c.pack_into(mut out, mut counts, false)
+}
+
+/// Ground height at a world position, in metres above the sea.
+@export("wilds_height")
+pub fn height_at(x: f64, z: f64) -> f32 { height(x, z, WORLD) }
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("wilds_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let s = shader(id)
+    let b = std.bytes.of_str(s)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Fills the frame's uniforms for a free camera.
+@export("wilds_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f32) {
+    look(mut out, x, y, z, yaw, pitch, wide, high, t)
+}
+
+/// Fills `out` with the particles of creature `id` in its rest pose: discs, then filaments.
+@export("wilds_creature")
+pub fn creature(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
+    let c = species_grow(id)
+    c.pack_into(mut out, mut counts, true)
+}
+
+/// How many kinds of creature there are.
+@export("wilds_species")
+pub fn species_count() -> u32 { SPECIES }
+
+/// Length of the game's state array, in doubles.
+@export("wilds_state_size")
+pub fn state_size() -> u32 { STATE.to_u32() }
+
+/// Starts a new game in `state`.
+@export("wilds_begin")
+pub fn game_begin(mut state: [f64], seed: u32) { if state.len() >= STATE { begin(mut state, seed) } }
+
+/// Advances the game one step.
+@export("wilds_step")
+pub fn game_step(mut state: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f32) {
+    if state.len() >= STATE { advance(mut state, mx, mz, cam_yaw, buttons, dt) }
+}
+
+/// Asks to become creature `kind`; returns 1 if the change began (see [[swap]]).
+@export("wilds_swap")
+pub fn game_swap(mut state: [f64], kind: u32) -> u32 { if state.len() >= STATE && swap(mut state, kind) { 1 } else { 0 } }
+
+/// Fills the uniforms, the creatures' joints and the camera position for drawing the game as it stands.
+@export("wilds_present")
+pub fn game_present(state: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: f32, pitch: f32, reach: f32, wide: f32, high: f32) {
+    if state.len() >= STATE && shown.len() >= MAX_ENTITIES * SHOWN && out.len() >= 128 { present(state, mut out, mut shown, mut eye, yaw, pitch, reach, wide, high) }
+}
+
+/// Synthesises sound `id` at `rate` samples a second. Returns how many samples were written.
+@export("wilds_sound")
+pub fn sound_into(id: u32, mut out: [f32], rate: f32) -> u32 { sound(id, mut out, rate).to_u32() }
+
+/// Keeps every export reachable from the module's entry.
+@export("wilds_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let w: [u32; 8] = [0; 8]
+    let n: [u32; 4] = [0; 4]
+    if height_at(0.0, 0.0) > 1.0e6 { return 0 }
+    let f: [f32; 128] = [0.0; 128]
+    let t: [u8; 1] = [0]
+    view(mut f, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 2.0, 0.0)
+    let st: [f64; 1] = [0.0]
+    let e3: [f64; 3] = [0.0; 3]
+    game_begin(mut st, 1)
+    game_step(mut st, 0.0, 0.0, 0.0, 0, 0.016)
+    if game_swap(mut st, 0) > 1 { return 0 }
+    let g: [f32; 1] = [0.0]
+    game_present(st, mut f, mut g, mut e3, 0.0, 0.0, 1.0, 3.0, 2.0)
+    if species_count() + state_size() + creature(mut w, mut n, 0) + sound_into(1, mut g, 8000.0) == 0 { return 0 }
+    tile(mut w, mut n, 0, 0, 0) + shader_text(0, mut t)
+}

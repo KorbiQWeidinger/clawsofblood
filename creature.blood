@@ -1,0 +1,91 @@
+/// What every creature has in common: how it is described, moved and posed.
+///
+/// A creature is a [[Cloud]] grown once in its rest pose, plus a function that turns a [[Motion]] into
+/// a [[Rig]] each frame. See CREATURES.md for the whole contract.
+namespace wilds
+
+/// The most joints a creature may have.
+pub const JOINTS: u64 = 32
+
+/// How a creature gets about.
+pub const WALKS: u8 = 0
+pub const FLIES: u8 = 1
+pub const SWIMS: u8 = 2
+pub const SLITHERS: u8 = 3
+
+/// What a creature is.
+pub struct Traits {
+    pub name: str
+    pub moves: u8
+    /// Nose to tail, in metres.
+    pub length: f32
+    /// Ground to the top of the head, in metres.
+    pub height: f32
+    pub joints: u32
+    /// Metres per second at an easy pace and flat out.
+    pub pace: f32 = 3.0
+    pub dash: f32 = 7.0
+}
+
+/// How a creature is moving right now: everything a pose may depend on.
+@derive(Copy)
+pub struct Motion {
+    /// Seconds it has been alive, for breathing and blinking.
+    pub t: f32 = 0.0
+    /// Metres travelled so far. Drive the walk, wing or tail cycle from this so feet never slide.
+    pub stride: f32 = 0.0
+    /// Forward speed in metres per second.
+    pub speed: f32 = 0.0
+    /// Turning speed in radians per second, positive toward its left.
+    pub turn: f32 = 0.0
+    /// Climbing speed in metres per second.
+    pub rise: f32 = 0.0
+    /// 0 on the ground, 1 in the air, 2 in water.
+    pub medium: u8 = 0
+    /// Seconds into an attack, or negative when not attacking.
+    pub attack: f32 = -1.0
+    /// Seconds into a dodge, or negative.
+    pub dodge: f32 = -1.0
+    /// 1 at the moment it is struck, fading to 0.
+    pub hurt: f32 = 0.0
+    /// 0 to 1: how charged its element is, for glows that build.
+    pub charge: f32 = 0.0
+    /// Seconds since it last moved; 0 while moving. For settling, coiling, sitting down.
+    pub still: f32 = 0.0
+    /// Seconds since it last stood still; 0 while still. For uncoiling and getting up to speed.
+    pub going: f32 = 0.0
+    /// Eased by the game: rises to 1 over about 1.5 s of standing still, falls to 0 over about 0.4 s of moving.
+    /// Use it for coiling, sitting and folding wings; unlike `still` and `going` it never jumps.
+    pub rest: f32 = 0.0
+}
+
+/// A pose: one transform per joint, and the strength of up to three effects.
+pub struct Rig {
+    pub joints: Vec<math.Mat4>
+    pub effects: [f32; 4]
+}
+
+pub fn Rig.new(joints: u64) -> Rig { Rig { joints: Vec.filled(joints, math.Mat4.IDENTITY), effects: [1.0, 0.0, 0.0, 0.0] } }
+
+/// Turns joint `i` by `turn` about the point `pivot` (given in the rest pose), then moves it by `shift`.
+pub fn Rig.joint(mut r: Rig, i: u64, turn: math.Mat3, pivot: math.Vec3, shift: math.Vec3) {
+    let at = pivot.sub(turn.mul_vec3(pivot)).add(shift)
+    r.joints[i] = math.Mat4.from_cols(turn.x_axis.extend(0.0), turn.y_axis.extend(0.0), turn.z_axis.extend(0.0), at.extend(1.0))
+}
+
+/// Sets how strong effect `channel` (1 to 3) is, 0 to 1. Particles with that `fx` shrink and dim with it.
+pub fn Rig.fx(mut r: Rig, channel: u64, level: f32) { r.effects[channel] = sat(level) }
+
+/// Joint `i` rides on joint `parent`: its own turn about `pivot` happens first, then the parent's motion.
+pub fn Rig.child(mut r: Rig, i: u64, parent: u64, turn: math.Mat3, pivot: math.Vec3, shift: math.Vec3) {
+    let at = pivot.sub(turn.mul_vec3(pivot)).add(shift)
+    let own = math.Mat4.from_cols(turn.x_axis.extend(0.0), turn.y_axis.extend(0.0), turn.z_axis.extend(0.0), at.extend(1.0))
+    r.joints[i] = r.joints[parent].mul(own)
+}
+
+/// A smooth pulse: rises from 0 at `t = 0` to 1 at the middle of `length` and falls back. 0 outside.
+pub fn pulse(t: f32, length: f32) -> f32 {
+    if t < 0.0 || t > length { return 0.0 }
+    let s = std.f32.sin(t / length * std.f32.PI)
+    s * s
+}

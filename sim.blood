@@ -1,0 +1,669 @@
+/// The rules of the game: how creatures move, fight, tire and grow.
+///
+/// The whole game is one flat array of numbers stepped at a fixed rate from a small set of inputs.
+/// Nothing here reads a clock or the page, so the same inputs always give the same game. That is what
+/// lets other players' machines run the same world later.
+///
+/// Every number marked PLACEHOLDER is a stand-in until Korbi sets the real rule.
+namespace wilds
+
+pub const MAX_ENTITIES: u64 = 24
+priv const HEAD: u64 = 32
+priv const SLOT: u64 = 30
+priv const EVENTS: u64 = 16
+/// Length of the state array.
+/// After the events: each kind's own level and experience, kept while the player is another kind.
+priv const KEPT: u64 = 32 + 24 * 30 + 16 * 4
+pub const STATE: u64 = 32 + 24 * 30 + 16 * 4 + 96
+
+priv const H_TIME: u64 = 0
+priv const H_RNG: u64 = 1
+priv const H_XP: u64 = 2
+priv const H_LEVEL: u64 = 3
+priv const H_EVENTS: u64 = 4
+priv const H_KILLS: u64 = 5
+priv const H_DEATHS: u64 = 6
+priv const H_SPAWN: u64 = 7
+priv const H_REST: u64 = 8
+priv const H_HELD: u64 = 9
+priv const H_LEVELUP: u64 = 10
+priv const H_HOME_X: u64 = 11
+priv const H_HOME_Z: u64 = 12
+/// One bit per kind of creature the player may become.
+priv const H_UNLOCKED: u64 = 13
+/// Seconds into a change of creature, or below zero when none is under way.
+priv const H_SWAP: u64 = 14
+priv const H_SWAP_TO: u64 = 15
+/// How long a change of creature takes; the kind changes at the midpoint.
+priv const SWAP_TIME: f64 = 0.5
+
+priv const ALIVE: u64 = 0
+priv const KIND: u64 = 1
+priv const X: u64 = 2
+priv const Y: u64 = 3
+priv const Z: u64 = 4
+priv const VX: u64 = 5
+priv const VY: u64 = 6
+priv const VZ: u64 = 7
+priv const YAW: u64 = 8
+priv const HP: u64 = 9
+priv const HP_MAX: u64 = 10
+priv const STAMINA: u64 = 11
+priv const STRIDE: u64 = 12
+priv const ATTACK: u64 = 13
+priv const DODGE: u64 = 14
+priv const HURT: u64 = 15
+priv const WAIT: u64 = 16
+priv const MIND: u64 = 17
+priv const MIND_T: u64 = 18
+priv const HEADING: u64 = 19
+priv const LEVEL: u64 = 20
+priv const SCALE: u64 = 21
+priv const AGE: u64 = 22
+priv const TURN: u64 = 23
+priv const GROUNDED: u64 = 24
+priv const STRUCK: u64 = 25
+priv const CHARGE: u64 = 26
+priv const STILL: u64 = 27
+priv const GOING: u64 = 28
+/// Eased 0..1: rises while it stands still (about 1.5 s), falls while it moves (about 0.4 s).
+priv const REST: u64 = 29
+
+/// Things that happened in a step, for sound and sparks.
+pub const EV_STEP: f64 = 1.0
+pub const EV_SWING: f64 = 2.0
+pub const EV_HIT: f64 = 3.0
+pub const EV_HURT: f64 = 4.0
+pub const EV_FALL: f64 = 5.0
+pub const EV_LEVEL: f64 = 6.0
+pub const EV_DODGE: f64 = 7.0
+pub const EV_JUMP: f64 = 8.0
+pub const EV_LAND: f64 = 9.0
+pub const EV_GROWL: f64 = 10.0
+pub const EV_SPLASH: f64 = 11.0
+pub const EV_SWAP: f64 = 12.0
+
+/// Buttons, as bits of the input word.
+pub const B_ATTACK: u32 = 1
+pub const B_DODGE: u32 = 2
+pub const B_SPRINT: u32 = 4
+pub const B_JUMP: u32 = 8
+
+priv fn e(i: u64, f: u64) -> u64 { HEAD + i * SLOT + f }
+
+@overflow(wrap)
+priv fn roll(mut s: [f64]) -> f32 {
+    let k = s[H_RNG].to_u64().to_u32() * 1664525 + 1013904223
+    s[H_RNG] = k.to_f64()
+    (k >> 8).to_f32() / 16777216.0
+}
+
+priv fn emit(mut s: [f64], kind: f64, i: u64) {
+    let n = s[H_EVENTS].to_u64()
+    if n >= EVENTS { return }
+    let at = HEAD + MAX_ENTITIES * SLOT + n * 4
+    s[at] = kind
+    s[at + 1] = s[e(i, X)]
+    s[at + 2] = s[e(i, Y)]
+    s[at + 3] = s[e(i, Z)]
+    s[H_EVENTS] = (n + 1).to_f64()
+}
+
+/// Where a creature can stand: the ground, or the surface of the sea it swims in.
+priv fn floor_at(x: f64, z: f64) -> f64 { std.f64.max(height(x, z, WORLD).to_f64(), SEA.to_f64() - 0.30) }
+
+/// How far above its floor a kind rides at a place.
+priv fn lift(kind: f64, x: f64, z: f64) -> f64 { species_ride(kind.to_u32(), height(x, z, WORLD) <= SEA - 0.30).to_f64() }
+
+priv fn spawn(mut s: [f64], i: u64, kind: f64, x: f64, z: f64, level: f64) {
+    for f in 0..SLOT { s[e(i, f)] = 0.0 }
+    s[e(i, ALIVE)] = 1.0
+    s[e(i, KIND)] = kind
+    s[e(i, X)] = x
+    s[e(i, Z)] = z
+    s[e(i, Y)] = floor_at(x, z) + lift(kind, x, z)
+    s[e(i, YAW)] = (roll(mut s) * std.f32.TAU).to_f64()
+    // PLACEHOLDER: life grows with level.
+    let life = if i == 0 { 100.0 } else { 26.0 + 10.0 * level }
+    s[e(i, HP)] = life
+    s[e(i, HP_MAX)] = life
+    s[e(i, STAMINA)] = 100.0
+    s[e(i, ATTACK)] = -1.0
+    s[e(i, DODGE)] = -1.0
+    s[e(i, LEVEL)] = level
+    s[e(i, SCALE)] = if i == 0 { 1.0 } else { 0.9 + 0.08 * level + 0.2 * roll(mut s).to_f64() }
+    s[e(i, HEADING)] = s[e(i, YAW)]
+    s[e(i, GROUNDED)] = 1.0
+}
+
+/// Starts a new game: the player wakes on the nearest gentle land to the world's middle.
+pub fn begin(mut s: [f64], seed: u32) {
+    for i in 0..STATE { s[i] = 0.0 }
+    s[H_RNG] = (seed | 1).to_f64()
+    s[H_LEVEL] = 1.0
+    let x: f64 = 400.0
+    let z: f64 = -600.0
+    for k in 0..400 {
+        let a = k.to_f64() * 2.399963
+        let d = 6.0 * std.f64.sqrt(k.to_f64())
+        let px = 400.0 + std.f64.cos(a) * d
+        let pz = -600.0 + std.f64.sin(a) * d
+        let h = height(px, pz, WORLD)
+        if h > 2.5 && h < 60.0 {
+            x = px
+            z = pz
+            break
+        }
+    }
+    s[H_HOME_X] = x
+    s[H_HOME_Z] = z
+    s[H_SWAP] = -1.0
+    let kind = first_kind(mut s)
+    s[H_UNLOCKED] = (1 << kind).to_f64()
+    spawn(mut s, 0, kind.to_f64(), x, z, 1.0)
+}
+
+priv fn turn_toward(from: f64, to: f64, most: f64) -> f64 {
+    let d = std.f64.rem_euclid(to - from + std.f64.PI, std.f64.TAU) - std.f64.PI
+    from + std.f64.clamp(d, -most, most)
+}
+
+/// Moves a creature by its velocity, keeps it on the ground or afloat, and counts its strides.
+priv fn travel(mut s: [f64], i: u64, dt: f64) {
+    let x = s[e(i, X)] + s[e(i, VX)] * dt
+    let z = s[e(i, Z)] + s[e(i, VZ)] * dt
+    let ground = floor_at(x, z) + lift(s[e(i, KIND)], x, z)
+    let y = s[e(i, Y)] + s[e(i, VY)] * dt
+    let was = s[e(i, GROUNDED)] > 0.5
+    if y <= ground + 0.02 || (was && s[e(i, VY)] <= 0.0 && y < ground + 0.45) {
+        if !was && s[e(i, VY)] < -4.0 { emit(mut s, if ground < 0.0 { EV_SPLASH } else { EV_LAND }, i) }
+        s[e(i, Y)] = ground
+        s[e(i, VY)] = 0.0
+        s[e(i, GROUNDED)] = 1.0
+    } else {
+        s[e(i, Y)] = y
+        s[e(i, VY)] = s[e(i, VY)] - 24.0 * dt
+        // Wings hold the air: a flier sinks gently.
+        if species_traits(s[e(i, KIND)].to_u32()).moves == FLIES && s[e(i, HURT)] < 0.3 { s[e(i, VY)] = std.f64.max(s[e(i, VY)], -2.5) }
+        s[e(i, GROUNDED)] = 0.0
+    }
+    s[e(i, X)] = x
+    s[e(i, Z)] = z
+    let pace = std.f64.hypot(s[e(i, VX)], s[e(i, VZ)])
+    if s[e(i, GROUNDED)] > 0.5 {
+        let before = std.f64.floor(s[e(i, STRIDE)] * 0.83)
+        s[e(i, STRIDE)] = s[e(i, STRIDE)] + pace * dt
+        if std.f64.floor(s[e(i, STRIDE)] * 0.83) != before && i == 0 { emit(mut s, EV_STEP, i) }
+    }
+    s[e(i, AGE)] = s[e(i, AGE)] + dt
+    if pace > 0.3 {
+        s[e(i, STILL)] = 0.0
+        s[e(i, GOING)] = s[e(i, GOING)] + dt
+        s[e(i, REST)] = std.f64.max(0.0, s[e(i, REST)] - dt / 0.4)
+    } else {
+        s[e(i, GOING)] = 0.0
+        s[e(i, STILL)] = s[e(i, STILL)] + dt
+        s[e(i, REST)] = std.f64.min(1.0, s[e(i, REST)] + dt / 1.5)
+    }
+    s[e(i, HURT)] = std.f64.max(0.0, s[e(i, HURT)] - dt * 3.5)
+    if s[e(i, ATTACK)] >= 0.0 {
+        s[e(i, ATTACK)] = s[e(i, ATTACK)] + dt
+        if s[e(i, ATTACK)] > 0.42 { s[e(i, ATTACK)] = -1.0 }
+    }
+    if s[e(i, DODGE)] >= 0.0 {
+        s[e(i, DODGE)] = s[e(i, DODGE)] + dt
+        if s[e(i, DODGE)] > 0.32 { s[e(i, DODGE)] = -1.0 }
+    }
+}
+
+/// `i` strikes whatever stands before it. Returns how many it hit.
+/// Puts the level and experience the player has now away under `kind`.
+priv fn keep(mut s: [f64], kind: u32) {
+    if kind >= 32 { return }
+    s[KEPT + kind.to_u64()] = s[H_LEVEL]
+    s[KEPT + 32 + kind.to_u64()] = s[H_XP]
+    // Its share of life, plus one so that zero means never played.
+    s[KEPT + 64 + kind.to_u64()] = 1.0 + s[e(0, HP)] / s[e(0, HP_MAX)]
+}
+
+/// Makes the player's body `kind`, with the level that kind has earned. Life keeps its share.
+priv fn become(mut s: [f64], kind: u32) {
+    let had = s[KEPT + 64 + kind.to_u64()]
+    let share = if had >= 1.0 { std.f64.min(1.0, had - 1.0) } else { 1.0 }
+    s[e(0, KIND)] = kind.to_f64()
+    s[H_LEVEL] = std.f64.max(1.0, s[KEPT + kind.to_u64()])
+    s[H_XP] = s[KEPT + 32 + kind.to_u64()]
+    // PLACEHOLDER: life grows with level.
+    s[e(0, HP_MAX)] = 100.0 + 10.0 * (s[H_LEVEL] - 1.0)
+    s[e(0, HP)] = s[e(0, HP_MAX)] * share
+}
+
+/// Korbi: a defeat costs the animal that fell, and nothing else. The player goes on as one of the others,
+/// or as a new random animal at level 1 when none is left. (Which of the others: a random one, unconfirmed.)
+priv fn fallen(mut s: [f64]) {
+    let lost = s[e(0, KIND)].to_u32()
+    let left = s[H_UNLOCKED].to_u64().to_u32() & ~(1 << lost)
+    s[KEPT + lost.to_u64()] = 0.0
+    s[KEPT + 32 + lost.to_u64()] = 0.0
+    s[KEPT + 64 + lost.to_u64()] = 0.0
+    let count: u32 = 0
+    for k in 0..SPECIES { if (left >> k) & 1 == 1 { count += 1 } }
+    let next = first_kind(mut s)
+    if count > 0 {
+        let pick = (roll(mut s) * count.to_f32()).to_u32()
+        let seen: u32 = 0
+        for k in 0..SPECIES {
+            if (left >> k) & 1 == 1 {
+                if seen == pick || seen + 1 == count { next = k; break }
+                seen += 1
+            }
+        }
+    }
+    s[H_UNLOCKED] = (left | (1 << next)).to_f64()
+    let deaths = s[H_DEATHS] + 1.0
+    let hx = s[H_HOME_X]
+    let hz = s[H_HOME_Z]
+    spawn(mut s, 0, next.to_f64(), hx, hz, 1.0)
+    become(mut s, next)
+    s[H_SWAP] = -1.0
+    s[H_DEATHS] = deaths
+}
+
+/// A random animal to start as. The two stand-in pups (kinds 0 and 1) are left out once real ones exist.
+priv fn first_kind(mut s: [f64]) -> u32 {
+    if SPECIES <= 2 { return 0 }
+    let pick = 2 + (roll(mut s) * (SPECIES - 2).to_f32()).to_u32()
+    if pick >= SPECIES { SPECIES - 1 } else { pick }
+}
+
+priv fn unlock(mut s: [f64], kind: u32) {
+    if kind < 32 { s[H_UNLOCKED] = (s[H_UNLOCKED].to_u64().to_u32() | (1 << kind)).to_f64() }
+}
+
+/// Asks to become another kind of creature. Refused unless that kind is unlocked, the player is alive,
+/// and no change is under way. The body dissolves, changes at the midpoint, and forms again.
+pub fn swap(mut s: [f64], kind: u32) -> bool {
+    if kind >= 32 || kind >= SPECIES || s[e(0, ALIVE)] != 1.0 || s[H_SWAP] >= 0.0 { return false }
+    if (s[H_UNLOCKED].to_u64().to_u32() >> kind) & 1 == 0 || s[e(0, KIND)].to_u32() == kind { return false }
+    // Korbi: changing works at any time, even mid-fight, and costs stamina. PLACEHOLDER: how much.
+    if s[e(0, STAMINA)] < 20.0 { return false }
+    s[e(0, STAMINA)] = s[e(0, STAMINA)] - 20.0
+    s[H_SWAP] = 0.0
+    s[H_SWAP_TO] = kind.to_f64()
+    emit(mut s, EV_SWAP, 0)
+    true
+}
+
+/// 1 when the player's body is whole, 0 at the midpoint of a change of creature.
+priv fn swap_fade(s: [f64]) -> f32 {
+    if s[H_SWAP] < 0.0 { return 1.0 }
+    sat((s[H_SWAP] / SWAP_TIME * 2.0 - 1.0).abs().to_f32())
+}
+
+priv fn strike(mut s: [f64], i: u64, reach: f64, harm: f64) {
+    let fx = std.f64.sin(s[e(i, YAW)])
+    let fz = std.f64.cos(s[e(i, YAW)])
+    let first: u64 = if i == 0 { 1 } else { 0 }
+    let last: u64 = if i == 0 { MAX_ENTITIES } else { 1 }
+    for j in first..last {
+        if s[e(j, ALIVE)] != 1.0 { continue }
+        let dx = s[e(j, X)] - s[e(i, X)]
+        let dz = s[e(j, Z)] - s[e(i, Z)]
+        let d = std.f64.hypot(dx, dz)
+        if d > reach + 0.4 * s[e(j, SCALE)] || (s[e(j, Y)] - s[e(i, Y)]).abs() > 1.6 { continue }
+        if d > 0.3 && (dx * fx + dz * fz) / d < 0.2 { continue }
+        // A dodge in flight cannot be hit.
+        if s[e(j, DODGE)] >= 0.0 { continue }
+        let edge = element_edge(species_element(s[e(i, KIND)].to_u32()), species_element(s[e(j, KIND)].to_u32()))
+        s[e(j, HP)] = s[e(j, HP)] - harm * edge.to_f64()
+        s[e(j, HURT)] = 1.0
+        s[e(j, VX)] = fx * 7.0
+        s[e(j, VZ)] = fz * 7.0
+        s[e(j, VY)] = 3.0
+        s[e(j, GROUNDED)] = 0.0
+        s[e(j, STRUCK)] = 0.0
+        emit(mut s, if j == 0 { EV_HURT } else { EV_HIT }, j)
+        if s[e(j, HP)] <= 0.0 {
+            s[e(j, ALIVE)] = 2.0
+            s[e(j, MIND_T)] = 0.0
+            emit(mut s, EV_FALL, j)
+            if j != 0 {
+                // PLACEHOLDER: experience and the level curve.
+                s[H_KILLS] = s[H_KILLS] + 1.0
+                unlock(mut s, s[e(j, KIND)].to_u32())
+                s[H_XP] = s[H_XP] + 14.0 * s[e(j, LEVEL)]
+                while s[H_XP] >= 40.0 * s[H_LEVEL] {
+                    s[H_XP] = s[H_XP] - 40.0 * s[H_LEVEL]
+                    s[H_LEVEL] = s[H_LEVEL] + 1.0
+                    s[H_LEVELUP] = 2.5
+                    s[e(0, HP_MAX)] = s[e(0, HP_MAX)] + 10.0
+                    s[e(0, HP)] = s[e(0, HP_MAX)]
+                    emit(mut s, EV_LEVEL, 0)
+                }
+            }
+        }
+    }
+}
+
+priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f64) {
+    if s[e(0, ALIVE)] != 1.0 {
+        s[e(0, MIND_T)] = s[e(0, MIND_T)] + dt
+        s[e(0, VX)] = 0.0
+        s[e(0, VZ)] = 0.0
+        travel(mut s, 0, dt)
+        if s[e(0, MIND_T)] > 2.2 {
+            fallen(mut s)
+        }
+        return
+    }
+    let traits = species_traits(s[e(0, KIND)].to_u32())
+    let pressed = buttons & ~s[H_HELD].to_u64().to_u32()
+    s[H_HELD] = buttons.to_f64()
+    let (sy, cy) = std.f32.sin_cos(cam_yaw)
+    let len = std.f32.max(1.0, std.f32.hypot(mx, mz))
+    let dx = ((sy * mz - cy * mx) / len).to_f64()
+    let dz = ((cy * mz + sy * mx) / len).to_f64()
+    let push = std.f64.hypot(dx, dz)
+    let swimming = s[e(0, Y)] < SEA.to_f64() - 0.05
+    let grounded = s[e(0, GROUNDED)] > 0.5
+    let sprint = (buttons & B_SPRINT) != 0 && s[e(0, STAMINA)] > 1.0 && push > 0.1
+    // Each in its own way: swimmers are quick in water where the rest wade.
+    let fish = traits.moves == SWIMS
+    let top = (if swimming && !fish { std.f32.min(2.6, traits.pace) } else if sprint { traits.dash } else { traits.pace }).to_f64()
+    let spent: f64 = 0.0
+    if sprint && (!swimming || fish) { spent += 14.0 * dt }
+    if s[e(0, DODGE)] < 0.0 {
+        let grip = if grounded { 12.0 } else { 3.0 } * dt
+        s[e(0, VX)] = s[e(0, VX)] + (dx * top - s[e(0, VX)]) * std.f64.min(1.0, grip)
+        s[e(0, VZ)] = s[e(0, VZ)] + (dz * top - s[e(0, VZ)]) * std.f64.min(1.0, grip)
+        let before = s[e(0, YAW)]
+        if push > 0.1 { s[e(0, YAW)] = turn_toward(before, std.f64.atan2(dx, dz), 11.0 * dt) }
+        s[e(0, TURN)] = s[e(0, TURN)] + ((s[e(0, YAW)] - before) / dt - s[e(0, TURN)]) * std.f64.min(1.0, 10.0 * dt)
+    }
+    // PLACEHOLDER: fliers climb while jump is held, up to 40 m over the ground, and glide down when it is let go.
+    if traits.moves == FLIES && (buttons & B_JUMP) != 0 && s[e(0, Y)] < floor_at(s[e(0, X)], s[e(0, Z)]) + 40.0 {
+        s[e(0, VY)] = s[e(0, VY)] + (6.0 - s[e(0, VY)]) * std.f64.min(1.0, 6.0 * dt)
+        s[e(0, GROUNDED)] = 0.0
+    } else if (pressed & B_JUMP) != 0 && grounded && !swimming {
+        s[e(0, VY)] = 7.2
+        s[e(0, GROUNDED)] = 0.0
+        emit(mut s, EV_JUMP, 0)
+    }
+    // PLACEHOLDER: what a dodge and a strike cost.
+    if (pressed & B_DODGE) != 0 && s[e(0, DODGE)] < 0.0 && s[e(0, STAMINA)] >= 22.0 {
+        s[e(0, DODGE)] = 0.0
+        s[e(0, ATTACK)] = -1.0
+        spent += 22.0
+        let fx = if push > 0.1 { dx / push } else { std.f64.sin(s[e(0, YAW)]) }
+        let fz = if push > 0.1 { dz / push } else { std.f64.cos(s[e(0, YAW)]) }
+        s[e(0, VX)] = fx * 13.0
+        s[e(0, VZ)] = fz * 13.0
+        s[e(0, YAW)] = std.f64.atan2(fx, fz)
+        emit(mut s, EV_DODGE, 0)
+    }
+    if (pressed & B_ATTACK) != 0 && s[e(0, ATTACK)] < 0.0 && s[e(0, DODGE)] < 0.0 && s[e(0, STAMINA)] >= 12.0 {
+        s[e(0, ATTACK)] = 0.0
+        s[e(0, STRUCK)] = 1.0
+        spent += 12.0
+        s[e(0, VX)] = s[e(0, VX)] + std.f64.sin(s[e(0, YAW)]) * 5.0
+        s[e(0, VZ)] = s[e(0, VZ)] + std.f64.cos(s[e(0, YAW)]) * 5.0
+        emit(mut s, EV_SWING, 0)
+    }
+    if s[e(0, ATTACK)] >= 0.16 && s[e(0, STRUCK)] > 0.5 {
+        s[e(0, STRUCK)] = 0.0
+        // PLACEHOLDER: how hard the player hits.
+        strike(mut s, 0, 1.7, 11.0 + 3.0 * s[H_LEVEL])
+    }
+    if spent > 0.0 {
+        s[e(0, STAMINA)] = std.f64.max(0.0, s[e(0, STAMINA)] - spent)
+        s[H_REST] = 0.7
+    } else if s[H_REST] > 0.0 {
+        s[H_REST] = s[H_REST] - dt
+    } else {
+        s[e(0, STAMINA)] = std.f64.min(100.0, s[e(0, STAMINA)] + 30.0 * dt)
+    }
+    // PLACEHOLDER: slow healing.
+    s[e(0, HP)] = std.f64.min(s[e(0, HP_MAX)], s[e(0, HP)] + 1.5 * dt)
+    s[H_LEVELUP] = std.f64.max(0.0, s[H_LEVELUP] - dt)
+    travel(mut s, 0, dt)
+}
+
+/// A wild creature: it wanders, notices the player, closes in, gathers itself, and strikes.
+priv fn wild(mut s: [f64], i: u64, dt: f64) {
+    if s[e(i, ALIVE)] == 2.0 {
+        s[e(i, MIND_T)] = s[e(i, MIND_T)] + dt
+        s[e(i, VX)] = s[e(i, VX)] * (1.0 - 4.0 * dt)
+        s[e(i, VZ)] = s[e(i, VZ)] * (1.0 - 4.0 * dt)
+        travel(mut s, i, dt)
+        if s[e(i, MIND_T)] > 0.9 { s[e(i, ALIVE)] = 0.0 }
+        return
+    }
+    let dx = s[e(0, X)] - s[e(i, X)]
+    let dz = s[e(0, Z)] - s[e(i, Z)]
+    let d = std.f64.hypot(dx, dz)
+    if d > 110.0 {
+        s[e(i, ALIVE)] = 0.0
+        return
+    }
+    let awake = s[e(0, ALIVE)] == 1.0
+    let mind = s[e(i, MIND)]
+    let speed: f64 = 0.0
+    s[e(i, MIND_T)] = s[e(i, MIND_T)] - dt
+    s[e(i, WAIT)] = std.f64.max(0.0, s[e(i, WAIT)] - dt)
+    s[e(i, CHARGE)] = 0.0
+    if mind == 0.0 {
+        if s[e(i, MIND_T)] <= 0.0 {
+            s[e(i, HEADING)] = (roll(mut s) * std.f32.TAU).to_f64()
+            s[e(i, MIND_T)] = 1.5 + 3.0 * roll(mut s).to_f64()
+            s[e(i, STRUCK)] = if roll(mut s) < 0.35 { 0.0 } else { 1.0 }
+        }
+        speed = species_traits(s[e(i, KIND)].to_u32()).pace.to_f64() * 0.6 * s[e(i, STRUCK)]
+        if awake && d < 15.0 {
+            s[e(i, MIND)] = 1.0
+            emit(mut s, EV_GROWL, i)
+        }
+    } else if mind == 1.0 {
+        s[e(i, HEADING)] = std.f64.atan2(dx, dz)
+        speed = if d > 1.5 { species_traits(s[e(i, KIND)].to_u32()).dash.to_f64() * 0.8 } else { 0.0 }
+        if !awake || d > 28.0 { s[e(i, MIND)] = 0.0 }
+        else if d < 1.9 && s[e(i, WAIT)] <= 0.0 && s[e(i, HURT)] <= 0.0 {
+            s[e(i, MIND)] = 2.0
+            s[e(i, MIND_T)] = 0.55
+        }
+    } else if mind == 2.0 {
+        // Gathering: the brow stone flares, which is the player's cue to dodge.
+        s[e(i, CHARGE)] = 1.0 - s[e(i, MIND_T)] / 0.55
+        if s[e(i, MIND_T)] <= 0.0 {
+            s[e(i, MIND)] = 3.0
+            s[e(i, MIND_T)] = 0.16
+            s[e(i, ATTACK)] = 0.0
+            s[e(i, VX)] = std.f64.sin(s[e(i, YAW)]) * 6.0
+            s[e(i, VZ)] = std.f64.cos(s[e(i, YAW)]) * 6.0
+            emit(mut s, EV_SWING, i)
+        }
+    } else {
+        if s[e(i, MIND_T)] <= 0.0 {
+            // PLACEHOLDER: how hard monsters hit.
+            strike(mut s, i, 1.8, 6.0 + 2.5 * s[e(i, LEVEL)])
+            s[e(i, MIND)] = 1.0
+            s[e(i, WAIT)] = 1.3
+        }
+    }
+    let before = s[e(i, YAW)]
+    if mind < 2.0 { s[e(i, YAW)] = turn_toward(before, s[e(i, HEADING)], 6.0 * dt) }
+    s[e(i, TURN)] = s[e(i, TURN)] + ((s[e(i, YAW)] - before) / dt - s[e(i, TURN)]) * std.f64.min(1.0, 10.0 * dt)
+    if s[e(i, GROUNDED)] > 0.5 && mind < 3.0 && s[e(i, HURT)] <= 0.2 {
+        let grip = std.f64.min(1.0, 8.0 * dt)
+        s[e(i, VX)] = s[e(i, VX)] + (std.f64.sin(s[e(i, YAW)]) * speed - s[e(i, VX)]) * grip
+        s[e(i, VZ)] = s[e(i, VZ)] + (std.f64.cos(s[e(i, YAW)]) * speed - s[e(i, VZ)]) * grip
+    }
+    // They keep a little apart from each other.
+    for j in 1..MAX_ENTITIES {
+        if j == i || s[e(j, ALIVE)] != 1.0 { continue }
+        let ox = s[e(i, X)] - s[e(j, X)]
+        let oz = s[e(i, Z)] - s[e(j, Z)]
+        let o = std.f64.hypot(ox, oz)
+        if o < 1.1 && o > 0.01 {
+            s[e(i, VX)] = s[e(i, VX)] + ox / o * 6.0 * dt
+            s[e(i, VZ)] = s[e(i, VZ)] + oz / o * 6.0 * dt
+        }
+    }
+    travel(mut s, i, dt)
+}
+
+/// Keeps a handful of wild creatures around the player. PLACEHOLDER: who lives where.
+priv fn populate(mut s: [f64], dt: f64) {
+    s[H_SPAWN] = s[H_SPAWN] - dt
+    if s[H_SPAWN] > 0.0 { return }
+    s[H_SPAWN] = 1.2
+    let free: u64 = 0
+    let count: u64 = 0
+    for i in 1..MAX_ENTITIES {
+        if s[e(i, ALIVE)] == 0.0 { if free == 0 { free = i } } else { count += 1 }
+    }
+    if free == 0 || count >= 9 { return }
+    let a = (roll(mut s) * std.f32.TAU).to_f64()
+    let d = 32.0 + 30.0 * roll(mut s).to_f64()
+    let x = s[e(0, X)] + std.f64.cos(a) * d
+    let z = s[e(0, Z)] + std.f64.sin(a) * d
+    let far = std.f64.hypot(x - s[H_HOME_X], z - s[H_HOME_Z])
+    let level = std.f64.floor(1.0 + far / 350.0 + roll(mut s).to_f64() * 1.5)
+    // PLACEHOLDER: which kinds live where. Each region has its own animal, the water has swimmers,
+    // and now and then a stranger wanders in.
+    let h = height(x, z, WORLD)
+    let c = climate(x, z, WORLD)
+    let kind: u32 = if c.ice >= c.forest && c.ice >= c.desert && c.ice >= c.storm { 6 } else if c.desert >= c.forest && c.desert >= c.storm { 5 } else if c.storm >= c.forest { 2 } else { 3 }
+    if h < 0.3 { kind = if roll(mut s) < 0.5 { 4 } else { 2 } } else if h < 3.0 && roll(mut s) < 0.5 { kind = 4 }
+    if h >= 0.3 && roll(mut s) < 0.15 { kind = 2 + (roll(mut s) * 4.99).to_u32() }
+    if kind >= SPECIES { kind = SPECIES - 1 }
+    spawn(mut s, free, kind.to_f64(), x, z, level)
+}
+
+/// Advances the game by `dt` seconds. `mx`, `mz` are the stick, seen from a camera turned `cam_yaw`.
+pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f32) {
+    let d = dt.to_f64()
+    s[H_TIME] = s[H_TIME] + d
+    s[H_EVENTS] = 0.0
+    if s[H_SWAP] >= 0.0 {
+        let before = s[H_SWAP]
+        s[H_SWAP] = before + d
+        if before < SWAP_TIME * 0.5 && s[H_SWAP] >= SWAP_TIME * 0.5 {
+            keep(mut s, s[e(0, KIND)].to_u32())
+            become(mut s, s[H_SWAP_TO].to_u32())
+        }
+        if s[H_SWAP] >= SWAP_TIME { s[H_SWAP] = -1.0 }
+    }
+    // PLACEHOLDER: animals the player is not being heal slowly, so changing is no free heal.
+    for k in 0..32 {
+        let had = s[KEPT + 64 + k]
+        if had >= 1.0 && had < 2.0 { s[KEPT + 64 + k] = std.f64.min(2.0, had + 0.01 * d) }
+    }
+    player(mut s, mx, mz, cam_yaw, buttons, d)
+    for i in 1..MAX_ENTITIES {
+        if s[e(i, ALIVE)] != 0.0 { wild(mut s, i, d) }
+    }
+    populate(mut s, d)
+}
+
+/// Floats written per creature by [[present]]: a header of 16, then its joints.
+pub const SHOWN: u64 = 16 + 32 * 16
+
+/// Fills the frame's uniforms and every creature's joints, seen from a camera that follows the player.
+/// `eye` receives the camera's world position.
+pub fn present(s: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: f32, pitch: f32, reach: f32, wide: f32, high: f32) {
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let (sp, cp) = std.f32.sin_cos(pitch)
+    let ahead = v3(sy * cp, sp, cy * cp)
+    let scale = s[e(0, SCALE)].to_f32()
+    let ex = s[e(0, X)] - (ahead.x * reach).to_f64()
+    let ez = s[e(0, Z)] - (ahead.z * reach).to_f64()
+    // The camera never sinks into a hillside or the sea.
+    let ey = std.f64.max(s[e(0, Y)] + (0.85 * scale - ahead.y * reach).to_f64(), floor_at(ex, ez) + 0.55)
+    eye[0] = ex
+    eye[1] = ey
+    eye[2] = ez
+    look(mut out, ex, ey, ez, yaw, pitch, wide, high, s[H_TIME].to_f32())
+    let spot: u64 = 0
+    for i in 0..MAX_ENTITIES {
+        let at = i * SHOWN
+        let state = s[e(i, ALIVE)]
+        shown[at] = state.to_f32()
+        if state == 0.0 { continue }
+        let kind = s[e(i, KIND)].to_u32()
+        let rel = v3((s[e(i, X)] - ex).to_f32(), (s[e(i, Y)] - ey).to_f32(), (s[e(i, Z)] - ez).to_f32())
+        let size = s[e(i, SCALE)].to_f32()
+        let whole = if i == 0 { swap_fade(s) } else { 1.0 }
+        let fall = if state == 2.0 { sat(1.0 - s[e(i, MIND_T)].to_f32() / (if i == 0 { 1.6 } else { 0.9 })) } else { 1.0 }
+        let fade = whole * fall
+        let facing = std.f32.sin(s[e(i, YAW)].to_f32()) * s[e(i, VX)].to_f32() + std.f32.cos(s[e(i, YAW)].to_f32()) * s[e(i, VZ)].to_f32()
+        let m = Motion {
+            t: s[e(i, AGE)].to_f32() + i.to_f32() * 1.7, stride: s[e(i, STRIDE)].to_f32() / size, speed: facing / size,
+            turn: s[e(i, TURN)].to_f32(), rise: if s[e(i, GROUNDED)] > 0.5 { 0.0 } else { s[e(i, VY)].to_f32() },
+            medium: if height(s[e(i, X)], s[e(i, Z)], WORLD) <= SEA - 0.30 && s[e(i, Y)] < 0.6 { 2 } else if species_hovers(kind) { 1 } else { 0 }, attack: s[e(i, ATTACK)].to_f32(), dodge: s[e(i, DODGE)].to_f32(),
+            hurt: s[e(i, HURT)].to_f32(), charge: s[e(i, CHARGE)].to_f32(), still: s[e(i, STILL)].to_f32(), going: s[e(i, GOING)].to_f32(),
+            rest: s[e(i, REST)].to_f32(),
+        }
+        let rig = species_pose(kind, m)
+        shown[at + 1] = kind.to_f32()
+        shown[at + 2] = fade
+        shown[at + 3] = m.hurt
+        for k in 0..4 { shown[at + 4 + k] = rig.effects[k] }
+        shown[at + 8] = sat((s[e(i, HP)] / s[e(i, HP_MAX)]).to_f32())
+        shown[at + 9] = rel.length()
+        shown[at + 10] = rel.x
+        shown[at + 11] = rel.y + species_traits(kind).height * size + 0.25
+        shown[at + 12] = rel.z
+        shown[at + 13] = s[e(i, LEVEL)].to_f32()
+        shown[at + 15] = species_element(kind).to_f32()
+        shown[at + 14] = if s[e(i, MIND)] > 0.5 || s[e(i, HP)] < s[e(i, HP_MAX)] { 1.0 } else { 0.0 }
+        let place = math.Mat4.from_translation(rel).mul(math.Mat4.from_rotation_y(s[e(i, YAW)].to_f32())).mul(math.Mat4.from_scale(v3(size, size * (0.25 + 0.75 * fall), size)))
+        for j in 0..rig.joints.len() {
+            let w = place.mul(rig.joints[j])
+            let o = at + 16 + j * 16
+            out_mat(mut shown, o, w)
+        }
+        if spot < 8 && rel.length() < 60.0 {
+            out[(16 + spot) * 4] = rel.x
+            out[(16 + spot) * 4 + 1] = rel.y + 0.4 * size
+            out[(16 + spot) * 4 + 2] = rel.z
+            out[(16 + spot) * 4 + 3] = 0.42 * size * fade
+            spot += 1
+        }
+    }
+    for k in spot..8 { out[(16 + k) * 4 + 3] = 0.0 }
+    out[96] = sat((s[e(0, HP)] / s[e(0, HP_MAX)]).to_f32())
+    out[97] = (s[e(0, STAMINA)] / 100.0).to_f32()
+    out[98] = (s[H_XP] / (40.0 * s[H_LEVEL])).to_f32()
+    out[99] = s[H_LEVEL].to_f32()
+    out[100] = s[e(0, HURT)].to_f32()
+    out[101] = s[H_LEVELUP].to_f32()
+    out[102] = s[H_KILLS].to_f32()
+    out[103] = if s[e(0, ALIVE)] == 1.0 { 0.0 } else { 1.0 }
+    out[104] = s[H_XP].to_f32()
+    out[105] = (40.0 * s[H_LEVEL]).to_f32()
+    out[106] = s[H_UNLOCKED].to_f32()
+    out[107] = if s[H_SWAP] < 0.0 { 0.0 } else { (s[H_SWAP] / SWAP_TIME).to_f32() }
+    out[108] = s[e(0, KIND)].to_f32()
+    out[109] = s[e(0, HP)].to_f32()
+    out[110] = s[e(0, HP_MAX)].to_f32()
+    out[111] = species_element(s[e(0, KIND)].to_u32()).to_f32()
+}
+
+priv fn out_mat(mut o: [f32], at: u64, m: math.Mat4) {
+    o[at] = m.x_axis.x
+    o[at + 1] = m.x_axis.y
+    o[at + 2] = m.x_axis.z
+    o[at + 3] = m.x_axis.w
+    o[at + 4] = m.y_axis.x
+    o[at + 5] = m.y_axis.y
+    o[at + 6] = m.y_axis.z
+    o[at + 7] = m.y_axis.w
+    o[at + 8] = m.z_axis.x
+    o[at + 9] = m.z_axis.y
+    o[at + 10] = m.z_axis.z
+    o[at + 11] = m.z_axis.w
+    o[at + 12] = m.w_axis.x
+    o[at + 13] = m.w_axis.y
+    o[at + 14] = m.w_axis.z
+    o[at + 15] = m.w_axis.w
+}
