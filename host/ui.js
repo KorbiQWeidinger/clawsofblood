@@ -484,8 +484,8 @@ const WildsUI = env => {
     // leaves the frame's numbers describing the portrait until the game draws the real picture again.
     if (open < .01 && want === null && clock - madeAt > .2 && u[107] === 0 && u[103] === 0 && s[14] < 0) { madeAt = clock; for (const k of pack) if (unlocked(k) && portraits[k] === undefined) { if (env.kinds && !env.kinds[k]) { if (env.grow) env.grow(k); } else portrait(k); break; } }
     // Buttons still held from the menu do nothing until they are let go.
-    if (special > 0) special -= dt;
-    return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons | (special > 0 || keyR ? 32 : 0)];
+    const fire = special > 0 || keyR; if (special > 0) special -= dt;
+    return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons | (fire ? 32 : 0)];
   };
   // Darkens the world behind the character screen. The game then draws the player's animal again on top.
   const stage = (w, h) => {
