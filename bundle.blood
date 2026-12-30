@@ -1,7 +1,7 @@
 /// Folds the compiled module and the host page into one self-contained HTML file.
 ///
-/// `blood run wilds.bundle.main -- build/wilds.wasm docs/index.html`
-namespace wilds.bundle
+/// `blood run wildbeat.bundle.main -- build/wildbeat.wasm docs/index.html`
+namespace wildbeat.bundle
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
@@ -12,10 +12,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         }
         let module = std.enc.base64_str(std.sys.Fs.read(args[0])?, .Standard)
         let page = std.sys.Fs.read_text("host/page.html")?
-        let title = std.sys.Fs.read_text("host/title.js")?
-        let host = "$title\n${std.sys.Fs.read_text("host/game.js")?}"
-        let ui = std.sys.Fs.read_text("host/ui.js")?
-        let css = std.sys.Fs.read_text("host/ui.css")?
-        std.sys.write_text(args[1], page.replace("@@UICSS@@", css).replace("@@UI@@", ui).replace("@@HOST@@", host).replace("@@WASM@@", module))?
+        let game = std.sys.Fs.read_text("host/game.js")?
+        std.sys.write_text(args[1], page.replace("@@GAME@@", game).replace("@@WASM@@", module))?
     }
 }
