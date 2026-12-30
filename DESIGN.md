@@ -156,7 +156,7 @@ This replaces the wheel and switching in the middle of a fight.
 - The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
-- You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
+- You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 15 and 40.
 
 ## Fighting
