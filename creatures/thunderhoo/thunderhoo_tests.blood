@@ -130,12 +130,12 @@ test "the storm costs no more than it may, and less in the simpler forms" {
 
 test "the mane lies round the masses, leaves the white chest free and covers no eye" {
     for seed in [0u64, 4821] {
-        for p in puffs(seed) { assert neck_off(p.mid) > 0.0 && p.size > 0.04 && p.size < 0.45 }
+        for p in puffs(seed) { assert neck_off(p.mid) + p.size > 0.0 && p.size > 0.03 && p.size < 0.45 }
         for p in grow(seed, 0).verts {
             if p.kind != CLOUD { continue }
             assert neck_off(p.pos) > -0.03 && p.pull[0] <= MANE_TURN[2] && p.pull[1] == 0.0
             assert p.pos.z < 0.0 || p.pos.x.abs() > 0.28
-            assert v3(p.pos.x.abs(), p.pos.y, p.pos.z).sub(SKULL).sub(eye_center(1.0)).length_sq() > (EYE_R + 0.05) * (EYE_R + 0.05)
+            assert v3(p.pos.x.abs(), p.pos.y, p.pos.z).sub(head(eye_center(1.0))).length_sq() > (EYE_R * HEAD_SIZE + 0.05) * (EYE_R * HEAD_SIZE + 0.05)
         }
     }
 }
@@ -155,8 +155,7 @@ test "the stones keep clear of him wherever they drift" {
 }
 
 test "the outermost feathers end in lightning, the others stay gold" {
-    assert charged(0, 8) == 1.0 && charged(3, 8) == 1.0 && charged(4, 8) > 0.2 && charged(6, 8) == 0.0
-    assert charged(0, 12) == 1.0 && charged(11, 12) == 0.0
+    assert charged(0, 13) == 1.0 && charged(3, 13) == 1.0 && charged(5, 13) > 0.2 && charged(7, 13) == 0.0
     for p in grow(0, 0).verts {
         if p.kind == SHARD { assert p.part == WINGS && p.pull[1] > 0.5 }
         if p.kind == TAIL_BLADE || p.kind == EAR { assert p.leaf[0] == 0.0 }

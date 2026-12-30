@@ -7,30 +7,30 @@ namespace thunderhoo
 /// The rows of puffs from the bottom to the top: how high the row lies, where it begins, in radians from straight ahead,
 /// where it ends, how large its puffs are, how far their middles stand off the masses, and how many there are on a side.
 const MANE: [[f32; 6]; 5] = [
-    [-0.30, 1.05, 2.80, 0.180, 0.05, 6.0],
-    [0.00, 0.86, 3.05, 0.250, 0.13, 8.0],
-    [0.30, 0.80, 3.05, 0.270, 0.20, 8.0],
-    [0.60, 0.98, 3.05, 0.255, 0.18, 8.0],
-    [0.88, 1.45, 3.05, 0.210, 0.10, 6.0],
+    [0.26, 1.18, 2.80, 0.170, 0.03, 6.0],
+    [0.52, 0.92, 3.05, 0.235, 0.08, 8.0],
+    [0.82, 0.80, 3.05, 0.270, 0.14, 8.0],
+    [1.10, 0.84, 3.05, 0.260, 0.17, 8.0],
+    [1.36, 1.30, 3.05, 0.205, 0.12, 7.0],
 ]
 /// The middle of the neck, seen from above, and how much higher a row lies behind him than in front.
 const NECK_Z: f32 = -0.05
 const MANE_RISE: f32 = 0.10
 /// Between these heights the mane begins to go along with the head, and how far it does at most.
-const MANE_TURN: [f32; 3] = [0.35, 1.10, 0.45]
+const MANE_TURN: [f32; 3] = [0.80, 1.50, 0.45]
 /// The mark on the chest, where two of the bolts end.
-const MARK: [f32; 2] = [0.105, 0.13]
+const MARK: [f32; 2] = [0.20, 0.58]
 
 /// Where the four stones float: beside the head and beside the thighs, first the one on the side of positive x.
 pub const STONES: [math.Vec3; 4] = [
-    math.Vec3 { x: 1.52, y: 1.98, z: 0.30 }, math.Vec3 { x: -1.52, y: 1.98, z: 0.30 },
-    math.Vec3 { x: 1.62, y: -1.12, z: 0.36 }, math.Vec3 { x: -1.62, y: -1.12, z: 0.36 },
+    math.Vec3 { x: 1.30, y: 2.16, z: 0.42 }, math.Vec3 { x: -1.30, y: 2.16, z: 0.42 },
+    math.Vec3 { x: 1.62, y: -0.52, z: 0.46 }, math.Vec3 { x: -1.62, y: -0.52, z: 0.46 },
 ]
 /// Half the height, half the width and half the depth of a stone.
 const STONE: [f32; 3] = [0.40, 0.150, 0.085]
 
 /// Which part of the wing's long feathers ends in lightning, counted from the outermost. The last one only half does.
-const BOLT_FEATHERS: f32 = 0.56
+const BOLT_FEATHERS: f32 = 0.42
 
 /// A puff: its middle, its size, and the way out of the mane there.
 @derive(Copy)
@@ -53,9 +53,10 @@ priv fn puffs(seed: u64) -> Vec<Puff> {
                 let t = (i.to_f32() + 0.60 * (luck(id, 1) - 0.5)) / (row[5] - 1.0)
                 let way = outward(m * mix(row[1], row[2], t))
                 let y = row[0] + MANE_RISE * t + 0.17 * (luck(id, 2) - 0.5) + 0.02 * stray(seed, id, 1)
-                let size = row[3] * mix(0.72, 1.24, luck(id, 3)) * (1.0 + 0.06 * stray(seed, id, 2))
+                // Behind him it lies flatter than on his shoulders.
+                let size = row[3] * mix(1.06, 0.80, t) * mix(0.72, 1.24, luck(id, 3)) * (1.0 + 0.06 * stray(seed, id, 2))
                 let far: f32 = 0.2
-                while far < 1.6 && neck_off(way.scale(far).add(v3(0.0, y, NECK_Z))) < row[4] { far += 0.02 }
+                while far < 1.6 && neck_off(way.scale(far).add(v3(0.0, y, NECK_Z))) < row[4] * mix(1.0, 0.5, t) + 0.01 { far += 0.02 }
                 let mid = way.scale(far).add(v3(0.0, y, NECK_Z))
                 all.push(Puff { mid, size, out: way })
                 for k in 0..14 {
@@ -240,7 +241,7 @@ priv fn Mesh.crawls(mut c: Mesh, skin: Skin, s: Cloud) {
         // Most of them lie in front, where he is looked at.
         let from = mix(0.80, 2.7, std.f32.pow(luck(id, 1), 2.2))
         let to = from + mix(0.35, 0.75, luck(id, 2)) * (if luck(id, 3) < 0.3 { -1.0 } else { 1.0 })
-        let low = mix(-0.10, 0.62, luck(id, 4))
+        let low = mix(0.45, 1.15, luck(id, 4))
         let high = low + mix(-0.45, 0.45, luck(id, 5))
         let line: Vec<math.Vec3> = Vec.new()
         for k in 0..28 {
@@ -254,7 +255,7 @@ priv fn Mesh.crawls(mut c: Mesh, skin: Skin, s: Cloud) {
         let line: Vec<math.Vec3> = Vec.new()
         for k in 0..14 {
             let t = k.to_f32() / 13.0
-            let (p, n) = skin.land(v3(m * mix(MARK[0], 0.66, t), MARK[1] + 0.10 * t * t, 0.80))
+            let (p, n) = skin.land(v3(m * mix(MARK[0], 0.66, t), MARK[1] + 0.14 * t * t, 0.80))
             line.push(p.add(n.scale(0.13)))
         }
         c.thread(line, Thread { wild: 0.10, seed: 0.30 + 0.2 * m, stone: 0.0, lies: 1.0 })

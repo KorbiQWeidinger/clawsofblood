@@ -5,9 +5,15 @@ namespace thunderhoo
 
 /// For both halves of the program.
 const STORM: str = """
+uniform vec4 rig[7];
 uniform float life;
 // The storm's own clock. When he must not move it stands at a moment that looks good.
 #define CLOCK (life>0.?pulse.x:2.6)
+// How much of the storm is held back while he comes into the world, see rig[6].w. As it falls from 1 to 0 the mane thickens
+// first, then the outer feathers catch fire from the outermost inward. The stones are there as soon as it begins to fall.
+#define HELD rig[6].w
+#define MANED smoothstep(1.,.70,HELD)
+float lit_(float seed){ float n=floor(fract(seed*2.)*15.+.5); return smoothstep(.62-.07*n,.52-.07*n,HELD); }
 // How far the shards of a feather have drifted off, from 0 to 1 and back again.
 float broken(float n){ float wait=8.+5.*fract(n*7.31), x=mod(CLOCK+n*41.,wait); return smoothstep(0.,2.4,x)*(1.-smoothstep(3.,5.4,x)); }
 // Light inside the cloud: it wakes at a place round the neck, flickers twice and dies away.
@@ -15,7 +21,7 @@ float flash(vec3 p){
   float sum=0.;
   for(int i=0;i<3;i++){
     float n=float(i), wait=5.2+n*1.7, t=CLOCK+n*2.1+.6, k=floor(t/wait), x=t-k*wait, a=mix(.75,2.7,hash(vec2(k,n+3.)))*(hash(vec2(k,n+9.))<.5?-1.:1.);
-    vec3 at=vec3(sin(a)*.95,mix(-.1,.75,hash(vec2(k,n+5.))),cos(a)*.85);
+    vec3 at=vec3(sin(a)*.95,mix(.45,1.30,hash(vec2(k,n+5.))),cos(a)*.85);
     sum+=smoothstep(0.,.10,x)*(exp(-x*1.5)+.8*smoothstep(.45,.55,x)*exp(-max(0.,x-.55)*1.2))*exp(-dot(p-at,p-at)*4.5);
   }
   return sum;
@@ -30,7 +36,7 @@ void storm(inout vec3 p,inout vec3 n,out float fire){
   if(aKind.x==17u||aKind.x==19u&&aSpot.z>.7){
     // The cloud rolls in itself. What lies on it goes along.
     vec3 q=aPos; float w=sin(q.x*4.6+t*.41+1.3*sin(q.y*3.7-t*.27))*sin(q.z*4.3-t*.33+q.y*2.9), v=sin(q.y*8.+q.x*6.-t*.52)*sin(q.z*8.+t*.47);
-    vec3 out_=normalize(vec3(q.x,.35*(q.y-.3),q.z+.05)); p+=out_*(.030*w+.012*v)*(aKind.x==17u?1.:1.1);
+    vec3 out_=normalize(vec3(q.x,.35*(q.y-.85),q.z+.05)); p-=out_*.34*(1.-MANED); p+=out_*(.030*w+.012*v)*(aKind.x==17u?1.:1.1);
   }
   if(aKind.x==18u){
     // A stone turns round its middle.
@@ -42,7 +48,7 @@ void storm(inout vec3 p,inout vec3 n,out float fire){
   if(aKind.x==19u){
     // A thread of lightning: it lives for a moment on a path that jumps now and then.
     float own=aMore.x*91., stone=floor(aLeaf.y*4.+.5), wait=5.+5.*hash(vec2(own,2.)), x=mod(t+own*2.9,wait), live=stone>0.?1.5:1.1, step_=floor(t*7.+own);
-    fire=smoothstep(0.,.05,x)*(1.-smoothstep(live*.35,live,x))*(.65+.35*hash(vec2(step_,own))); if(life<=0.) fire=.8*step(.45,hash(vec2(own,6.)));
+    fire=smoothstep(0.,.05,x)*(1.-smoothstep(live*.35,live,x))*(.65+.35*hash(vec2(step_,own))); if(life<=0.) fire=.8*step(.45,hash(vec2(own,6.))); fire*=stone>0.?step(HELD,.4):step(HELD,.7);
     float u=aSpot.y*4.-2., k=floor(u*27.+.5); if(stone>0.){ p=aPos+drift(stone-1.)*(1.-u); if(aSpot.z<.55) fire*=1.-u; }
     vec3 way=normalize(n), side=normalize(cross(way,(EYE-place)/kin[0].x-p));
     #define JAG(X,N) (mix(hash(vec2(floor(X),N)),hash(vec2(floor(X)+1.,N)),fract(X))-.5)
@@ -53,7 +59,7 @@ void storm(inout vec3 p,inout vec3 n,out float fire){
   if(aKind.x==20u){
     // A shard comes loose, floats outward and finds its way back.
     vec3 s=(aSpot*2.-1.)*2.; float b=broken(aMore.x), far=b*(.10+.42*s.y*s.y);
-    p+=normalize(n)*far+vec3(0.,.05,.10)*sin(b*3.+s.z*20.)*far; fire=smoothstep(.0,.12,b); n=vec3(0.,0.,1.);
+    p+=normalize(n)*far+vec3(0.,.05,.10)*sin(b*3.+s.z*20.)*far; fire=smoothstep(.0,.12,b)*lit_(aMore.x); n=vec3(0.,0.,1.);
   }
 }
 """
@@ -88,7 +94,8 @@ void cloud(){
   float home=smoothstep(.50,.80,vn(vRest.xy*2.3+vec2(CLOCK*.05,vRest.z*2.)))*(.85+.15*sin(CLOCK*.7+vRest.x*3.)), glow=flash(vRest)+home*.80, deep=fold_*(.55+.9*wisp);
   col+=zap(vec3(.10,.33,.74))*glow*(.12+deep*1.15+thin*thin*.20)+core(vec3(.72,.88,1.))*glow*deep*deep*.75;
   // Wisps instead of an edge, but no gaps in the folds.
-  o=vec4(col,sat((nv-.14+(wisp-.5)*.50)*4.+smoothstep(.98,.72,open)*2.5));
+  o=vec4(col,sat((nv-.14+(wisp-.5)*.50)*4.+smoothstep(.98,.72,open)*2.5)*MANED);
+  if(HELD>0.&&wisp>MANED*1.3-.1) discard;
 }
 // The sign of the stones: how far a point lies outside its stroke.
 float rune(vec2 m){ float r=length(m); return min(abs(r-.060),max(abs(m.x),max(abs(m.y)-.245,.060-r))); }
@@ -108,17 +115,18 @@ void rock(){
 float surged(float u){ return .84+.16*sin(CLOCK*.8-u*5.+vSeed*30.); }
 // Turns the outer half of a long feather into lightning. `u` runs from root to tip, `a` from the quill to the edge.
 void kindled(inout vec3 c,inout float solid){
-  float u=vSpot.x, a=vSpot.y, side=vSpot.z, k=vSeed*70.+side*3., begins=mix(1.05,.44,vLeaf.x);
+  float much=vLeaf.x*lit_(vSeed); if(much<=0.) return;
+  float u=vSpot.x, a=vSpot.y, side=vSpot.z, k=vSeed*70.+side*3., begins=mix(1.05,.44,much);
   // Its edge is torn into teeth that point to the tip, and the tip is what breaks off.
   float x=(u-.55*a)*12.+k, tooth=fract(x)*(.05+.17*hash(vec2(floor(x),k)))+.04*vn(vec2(u*90.,k)), zone=smoothstep(begins,begins+.22,u+.10*(vn(vec2(u*26.,a*4.+k))-.5)+.05*a);
-  float rim=1.-tooth*zone*smoothstep(1.,.90,u), e=rim-a, px=fwidth(a)+.004, gone=1.-.17*broken(vSeed)*vLeaf.x+.05*(vn(vec2(a*7.+k,3.))-.5)*zone-u;
+  float rim=1.-tooth*zone*smoothstep(1.,.90,u), e=rim-a, px=fwidth(a)+.004, gone=1.-.17*broken(vSeed)*much+.05*(vn(vec2(a*7.+k,3.))-.5)*zone-u;
   if(e<0.||gone<0.&&u>begins) discard;
   // Veins: one along the quill, and branches that leave it like the ribs of a leaf, each with a kink.
   float bent=zig(u*30.,k)*.10, y=(u-.30*a)*13.+k, id=floor(y), some=hash(vec2(id,k+5.)), reach=mix(.45,1.05,some);
   float quill=abs(a*step(0.,side+2.)+bent*.35), rib=abs(fract(y)-.5+zig(a*7.,id+k)*.55+zig(a*19.,id+k)*.22)/13.*2.6, far=smoothstep(reach,reach*.4,a)*step(.25,some);
   float w=.009+.6*fwidth(u), line=max(smoothstep(.035+px,.008,quill),smoothstep(w,w*.25,rib)*far), soft_=exp(-quill*11.)*.6+exp(-rib*30.)*far*.6;
   // They reach back into the dark root of the feather.
-  float root=smoothstep(begins-.34,begins,u)*vLeaf.x, live=surged(u);
+  float root=smoothstep(begins-.34,begins,u)*much, live=surged(u);
   c+=(CYAN*(soft_*.40+line*.75)+core(vec3(.55,.9,1.))*line*.25)*root*(1.-zone)*live;
   // Bright glass, with darker clouds of it between the veins, white toward edge and tip.
   float hot=smoothstep(begins+.05,1.,u), smoke=vn(vec2(u*11.+k,a*2.6)+1.6*vn(vec2(u*17.,a*4.+k))), bright=exp(-e*3.2)*.85+hot*.55+(smoke-.5)*.80+.25;
@@ -129,11 +137,11 @@ void kindled(inout vec3 c,inout float solid){
 // Everything that shines or belongs to the storm alone.
 void storm(){
   if(vKind==17){ cloud(); return; }
-  if(vKind==18){ rock(); return; }
+  if(vKind==18){ if(HELD>=1.) discard; rock(); return; }
   if(vKind==19){ float a=abs(vSpot.x), g=sat(1.-a); o=vec4((core(vec3(.85,.97,1.))*smoothstep(.24,.08,a)+zap(vec3(.08,.42,.95))*g*g*.65)*vHead,1.); return; }
   if(vKind==20){ float a=vLeaf.x, b=vLeaf.y, e=min(a,min(b,1.-a-b)); o=vec4((zap(vec3(.08,.50,.78))+core(vec3(.80,.97,1.))*smoothstep(.16,.02,e)*.8)*vHead*.9,1.); return; }
   // The band round the edge of a feather of lightning.
-  float u=vSpot.x, begins=mix(1.05,.44,vLeaf.x), g=sat(vSpot.y), left=1.-.17*broken(vSeed)-u;
+  float u=vSpot.x, begins=mix(1.05,.44,vLeaf.x*smoothstep(.55,.15,HELD)), g=sat(vSpot.y), left=1.-.17*broken(vSeed)-u;
   o=vec4(zap(vec3(.05,.46,.80))*smoothstep(begins,begins+.25,u)*smoothstep(.0,.13,left)*g*g*(.35+.65*g)*.95*surged(u),1.);
 }
 """

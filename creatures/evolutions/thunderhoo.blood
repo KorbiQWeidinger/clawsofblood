@@ -1,22 +1,208 @@
-/// Hoovolt becomes Thunderhoo. A stand-in: he glows, grows and is there.
+/// Hoovolt becomes Thunderhoo. Clouds gather and wind up above him while the stones of the forest rise around him. A first
+/// thin bolt feels its way down, then the strike hits him. In its light he grows, the cloud comes down to him as his mane,
+/// he opens his wings, and his outer feathers catch fire one after another. A last quiet thunder, and he looks at you.
 namespace evolutions
 
-const THUNDERHOO_SECONDS: f32 = 6.0
+const THUNDERHOO_SECONDS: f32 = 7.6
+/// When the strike hits him, and when he has reached his size. Mirrored in the shaders below as `HIT` and `FULL`.
+const STRUCK: f32 = 3.2
+const FULL: f32 = 4.4
+
+/// Rises from 0 to 1 between `a` and `b` and falls back between `c` and `d`.
+priv fn swell(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { ramp(a, b, t) * (1.0 - ramp(c, d, t)) }
 
 priv fn thunderhoo(t: f32) -> Moment {
-    let size = mix(0.55, 1.05, ramp(2.0, 3.6, t))
-    let heat = ramp(1.0, 2.2, t) * (1.0 - ramp(3.8, 5.0, t))
-    let both = Stance { size, heat, charge: ramp(0.0, 1.0, t) * (1.0 - ramp(4.5, 6.0, t)) }
+    let size = mix(0.55, 1.05, ramp(STRUCK + 0.1, FULL, t))
+    // White-hot at once, and slow to cool.
+    let heat = std.f32.max(0.35 * ramp(2.4, STRUCK, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - ramp(4.9, 6.0, t))
+    // He looks up at the clouds and shuts his eyes before it comes.
+    let old = Stance {
+        there: 1.0 - ramp(3.45, 3.85, t), heat, size, charge: ramp(0.8, 2.8, t), blink: ramp(2.7, 3.0, t)
+        head: [-0.42 * ramp(0.5, 1.5, t), 0.0, 0.0]
+        fold: 0.45 + 0.55 * ramp(0.3, 1.6, t)
+    }
+    // His storm comes last: first the mane, then feather by feather. See rig[6].w in his rig/rig.blood.
+    let held = 1.0 - 0.32 * ramp(4.6, 5.5, t) - 0.68 * std.f32.clamp((t - 5.3) / 1.2, 0.0, 1.0)
+    let rig: [f32; 28] = [0.0; 28]
+    rig[27] = held
+    let new = Stance {
+        there: ramp(3.35, 3.75, t), heat, size, charge: 0.9 * swell(6.1, 6.4, 6.7, 7.5, t), blink: 1.0 - ramp(5.9, 6.3, t)
+        head: [mix(-0.42, 0.24, ramp(3.4, 4.3, t)) * (1.0 - ramp(5.6, 6.6, t)), 0.0, 0.0]
+        fold: 1.0 - ramp(4.2, 5.5, t)
+        rig
+    }
+    let shake = if t < STRUCK { 0.0 } else { std.f32.exp((STRUCK - t) * 5.0) * std.f32.sin((t - STRUCK) * 55.0) }
     Moment {
-        old: Stance { there: 1.0 - ramp(2.8, 3.4, t), ..both }
-        new: Stance { there: ramp(2.6, 3.2, t), ..both }
-        far: size * 13.0
-        high: size * 1.5
-        glow: heat
+        old
+        new
+        // From close by back to where the clouds are in sight, and in again when he stands there.
+        far: mix(mix(7.6, 19.0, ramp(0.5, 2.6, t)), 14.0, ramp(4.6, 7.0, t))
+        high: mix(mix(1.0, 3.3, ramp(0.5, 2.6, t)), 2.15, ramp(4.6, 7.0, t)) + 0.10 * shake
+        round: 0.30 * ramp(0.4, 4.0, t) * (1.0 - ramp(4.2, 7.0, t))
+        above: mix(0.06, 0.03, ramp(0.5, 2.6, t))
+        glow: std.f32.max(0.25 * ramp(1.6, 3.0, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - 0.85 * ramp(3.6, 5.8, t))
         ..Moment {}
     }
 }
 
-/// What surrounds him: no shapes yet.
-priv fn thunderhoo_corners(pass: u32) -> u32 { let _ = pass; 0 }
-priv fn thunderhoo_shader(half: u32) -> str { let _ = half; "" }
+/// Nine stones. Then the ring of the strike on the ground and the clouds. Then the column of light, the bolts and the sparks.
+priv fn thunderhoo_corners(pass: u32) -> u32 { match pass { 0 => 648, 1 => 576 + 1260, _ => 240 + 4032 + 960 } }
+priv fn thunderhoo_shader(half: u32) -> str {
+    match half {
+        0 => "$STAGE_V\n$STONES_V",
+        1 => "$STAGE_F\n$STONES_F",
+        2 => "$STAGE_V\n$CLOUDS_V",
+        3 => "$STAGE_F\n$CLOUDS_F",
+        4 => "$STAGE_V\n$BOLTS_V",
+        5 => "$STAGE_F\n$BOLTS_F",
+        _ => "",
+    }
+}
+
+const STAGE_V: str = """
+out vec3 vK; out vec3 vP; out vec4 vA; flat out int vKind; flat out float vSeed; out vec3 vF;
+const float GROUND=-1.29, SKY=5.6, HIT=3.2, FULL=4.4;
+// Where the four stones float that stay with him, `STONES` in creatures/thunderhoo/shape/storm.blood.
+const vec3 SEAT=vec3(1.30,2.16,.42), LOW=vec3(1.62,-.52,.46);
+// Places are in his own units, as he is when fully grown. This brings them into the world.
+#define METRE (1.05*kin[0].x)
+#define LENS(P) (lens*vec4(((P)-vec3(0.,GROUND,0.))*METRE,1.))
+#define EYE (eye/METRE+vec3(0.,GROUND,0.))
+float run(float a,float b){ float x=clamp((now.x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }
+vec3 rnd(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.; for(int i=0;i<4;i++){ float k=floor(x); v+=mix(rnd(k,s+float(i)*7.),rnd(k+1.,s+float(i)*7.),x-k)*a; a*=.5; x*=2.6; } return v; }
+// How bright the whole storm is lit: the strike, and a last quiet thunder.
+float blaze(){ float x=now.x-HIT, y=now.x-6.35; return (x<0.?0.:exp(-x*2.2)*(.75+.25*step(.5,fract(x*9.))))+(y<0.?0.:.35*smoothstep(0.,.12,y)*exp(-y*3.)); }
+"""
+
+const STAGE_F: str = """
+in vec3 vK; in vec3 vP; in vec4 vA; flat in int vKind; flat in float vSeed; in vec3 vF; out vec4 o;
+const float GROUND=-1.29;
+// Places are in his own units, as he is when fully grown. This brings them into the world.
+#define METRE (1.05*kin[0].x)
+#define LENS(P) (lens*vec4(((P)-vec3(0.,GROUND,0.))*METRE,1.))
+#define EYE (eye/METRE+vec3(0.,GROUND,0.))
+float fbm(vec2 p){ return vn(p)*.5+vn(p*2.1+3.)*.28+vn(p*4.3+9.)*.22; }
+// The light in his own colour, and its heart: pale gold for the white bird.
+#define tint zap(vec3(.10,.62,.95))
+#define WHITE mix(vec3(.86,.97,1.),vec3(1.,.80,.38),kin[4].w)
+"""
+
+const STONES_V: str = """
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.);
+  vKind=0; vK=vec3(k,0.); vP=vec3(0.); vA=vec4(0.); vSeed=0.; vF=vec3(0.); gl_Position=vec4(2.,2.,2.,1.);
+  vec3 to=normalize(EYE-vec3(0.,1.,0.)), right=normalize(cross(vec3(0.,1.,0.),to)), up=cross(to,right);
+
+  // Nine stones: the first four stay with him, the others hang around the strike and sink back. Six sides, two rings, two points.
+  int n=gl_VertexID/72, t=(gl_VertexID%72)/3, q=gl_VertexID%3, side=t%6, band=t/6; float s=float(n), h=hash(vec2(s,3.));
+  int a=band==0?(q==2?0:1):band==1?(q==0?1:q==1?1:2):band==2?(q==0?1:2):(q==2?3:2), j=side+(band==0?(q==1?1:0):band==1?(q==1?1:0):band==2?(q==0?1:q==2?1:0):(q==1?1:0));
+  float w=6.28319*float(j%6)/6., r=(a==1?1.:a==2?.82:0.)*(.85+.3*hash(vec2(float(j%6),s))); vec3 p=vec3(cos(w)*r*.17,a==0?.42:a==1?.16:a==2?-.18:-.42,sin(w)*r*.10);
+  float begin=.9+.16*s, rise=run(begin,begin+1.3), sink=n<4?0.:run(4.3+.1*s,5.6+.1*s), away=6.28319*(s-3.5)/5.;
+  vec3 seat=n<4?vec3(n%2==0?SEAT.x:-SEAT.x,n<2?SEAT.y:LOW.y,n<2?SEAT.z:LOW.z):vec3(sin(away)*(3.1+.6*h),-.4+1.6*h,cos(away)*2.2-.9), low=vec3(n<4?(n%2==0?1.:-1.)*(n<2?2.3:1.7):seat.x,GROUND-.5,n<2?.9:seat.z);
+  // They shiver in the ground first, then come up, a little too far, and settle.
+  float shake=smoothstep(begin-.35,begin,now.x)*(1.-rise); vec3 at=mix(low,seat,rise*(1.-sink)); at.y+=.28*sin(3.14159*rise)*(1.-sink)+(n<4?0.:.05*sin(now.x*.9+s*2.)*rise); at.x+=.03*shake*sin(now.x*47.+s);
+  float lean=(h-.5)*1.1*(1.-rise)+.08*sin(now.x*.5+s*2.), yaw=(1.-rise)*3.+(n<4?0.:s);
+  // The four that stay hand over to his own when he has reached his size: `drift` and `storm` in creatures/thunderhoo/look/storm.blood.
+  if(n<4){ if(now.x>=FULL) return; float c_=2.+now.x, m=n%2==0?1.:-1.; at+=rise*vec3(.09*cos(c_*.32+s*1.9),.055*sin(c_*.7+s*2.3),.20*sin(c_*.32+s*1.9)); lean=mix(lean,(n<2?-.03:-.17)*m+.07*sin(c_*.45+s*2.),rise); yaw=(1.-rise)*3.-(m*.22+.30*sin(c_*.23+s*1.6)); }
+  p.xy=mat2(cos(lean),sin(lean),-sin(lean),cos(lean))*p.xy; vK=vec3(p.xy,p.z);
+  p.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*p.xz; p*=n<4?1.:.7+.7*h; vP=p+at; vSeed=s;
+  // The runes light up one after another.
+  vA=vec4(smoothstep(0.,.35,now.x-1.9-.13*s)*(1.-sink),blaze(),0.,1.); gl_Position=LENS(vP); return;
+  
+}
+"""
+
+const STONES_F: str = """
+void main(){
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP))), V=normalize(EYE-vP); if(dot(N,V)<0.) N=-N; if(vP.y<GROUND) discard;
+  float lit=clamp(N.y*.5+.5,0.,1.), grain=vn(vK.xy*40.+vSeed*9.)*.6+vn(vK.xy*90.)*.4; vec3 c=mix(vec3(.016,.022,.034),vec3(.14,.17,.21),lit*lit)*(.5+grain);
+  vec2 m=vK.xy; float r=length(m), d=min(abs(r-.060),max(abs(m.x),max(abs(m.y)-.245,.060-r))), e=fwidth(d)*.8+.001, face=step(0.,vK.z)*vA.x;
+  c+=face*(WHITE*smoothstep(.008+e,.008-e,d)+tint*(.6*exp(-d*70.)+.2*exp(-d*16.)))+(tint*.6+.25)*vA.y*pow(clamp(dot(N,normalize(vec3(0.,1.5,0.)-vP)),0.,1.),2.);
+  o=vec4(c,1.); return;
+  
+}
+"""
+
+const CLOUDS_V: str = """
+void main(){
+  int kind=gl_VertexID<576?1:2, at_=gl_VertexID<576?0:576, id=(gl_VertexID-at_)/6, c=(gl_VertexID-at_)%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.);
+  vKind=kind; vK=vec3(k,0.); vP=vec3(0.); vA=vec4(0.); vSeed=0.; vF=vec3(0.); gl_Position=vec4(2.,2.,2.,1.);
+  vec3 to=normalize(EYE-vec3(0.,1.,0.)), right=normalize(cross(vec3(0.,1.,0.),to)), up=cross(to,right);
+
+  if(kind==1){
+    float x=now.x-HIT; if(x<0.||x>1.6) return; float w=6.28319*(float(id)+k.x*.5+.5)/96., far=7.*(1.-exp(-x*2.4)), wide=.35+.9*x;
+    vP=vec3(cos(w)*(far+k.y*wide),GROUND+.03+.10*(1.-k.y*k.y),sin(w)*(far+k.y*wide)); vK=vec3(w,k.y,0.); vA=vec4(pow(1.-x/1.6,1.6)); gl_Position=LENS(vP); return;
+  }
+  if(kind==2){
+    float s=float(id), h=hash(vec2(s,1.)), g=hash(vec2(s,2.)), in_=run(.2+1.0*h,1.7+1.1*h); vSeed=s;
+    // A slow vortex: the further in, the faster. A quarter of it is pulled down and closes round his neck.
+    float r=mix(9.,.5+4.6*sqrt(h),in_), w=6.28319*g+(.25+1.3/(.7+r))*max(0.,now.x-.3)*.9+run(.8,3.)*2.5/(.6+r); vec3 at=vec3(cos(w)*r,SKY+(g-.5)*.9-1.5*exp(-r*r*.45)*run(1.4,3.),sin(w)*r*.8);
+    float size=mix(.7,1.25,hash(vec2(s,4.)))*(.75+.12*r), here=in_;
+    if(id%4==0){ float d=run(3.75+.35*h,4.75+.35*h), a=6.28319*g+d*7.*(1.-.4*h); vec3 neck=vec3(sin(a)*1.0,.95+.6*(h-.5),cos(a)*.80-.1);
+      float loose=(1.-d)*mix(length(at.xz),1.,d); at=mix(at,neck,d)+vec3(sin(a),0.,cos(a))*loose*d*1.4; size=mix(size,.40,d); here*=1.-run(5.0,5.7); }
+    else here*=1.-run(4.4+h,6.2+.6*h);
+    vec3 p=at; vP=at; vK=vec3(k,0.); float turn=now.x*.12*(g-.5)*4.+s; vec2 o=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*k; p+=(right*k.x+up*k.y*.72)*size; vF=vec3(o,s);
+    // The light inside wanders through it, then the strike fills it all.
+    float n=floor(now.x*1.7+h*3.), wink=exp(-3.*fract(now.x*1.7+h*3.))*step(.62,hash(vec2(n,floor(g*5.)+7.)))*run(.9,1.6);
+    vA=vec4(here*.62,clamp(wink*.7+blaze()*1.1/(1.+.10*r*r)+.35*exp(-r*r*.5)*run(1.6,3.),0.,1.5),0.,0.); gl_Position=LENS(p); return;
+  }
+}
+"""
+
+const CLOUDS_F: str = """
+void main(){
+  if(vA.x<=0.) discard;
+  if(vKind==1){ float y=vK.y, rag=fbm(vec2(vK.x*9.,now.x*3.)), g=exp(-pow((y-.35+(rag-.5)*.9)/.22,2.)), dust=smoothstep(-1.,.3,y)*smoothstep(1.,.3,y)*rag; o=vec4((tint*g*1.2+WHITE*g*g*.7+vec3(.10,.14,.18)*dust)*vA.x,dust*.35*vA.x); return; }
+
+    float r=length(vK.xy), n=fbm(vF.xy*1.7+vSeed*7.3+now.x*.05), a=smoothstep(1.,.25,r+(n-.5)*1.1); if(a<.01) discard;
+    // Round light from above, dark folds, and the lightning behind it.
+    float h=vK.y*.55+(n-.5)*1.7; vec3 c=mix(vec3(.022,.032,.060),vec3(.21,.27,.38),smoothstep(-.6,.9,h)), glow=tint*vA.y*(.35+.9*(1.-n))+WHITE*vA.y*vA.y*.35*smoothstep(.75,.2,n);
+    a*=vA.x; o=vec4((c+glow)*a,a); return;
+}
+"""
+
+const BOLTS_V: str = """
+void main(){
+  int kind=gl_VertexID<240?3:gl_VertexID<4272?4:5, at_=gl_VertexID<240?0:gl_VertexID<4272?240:4272, id=(gl_VertexID-at_)/6, c=(gl_VertexID-at_)%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.);
+  vKind=kind; vK=vec3(k,0.); vP=vec3(0.); vA=vec4(0.); vSeed=0.; vF=vec3(0.); gl_Position=vec4(2.,2.,2.,1.);
+  vec3 to=normalize(EYE-vec3(0.,1.,0.)), right=normalize(cross(vec3(0.,1.,0.),to)), up=cross(to,right);
+
+  if(kind==3){
+    // One soft sheet that faces the camera, wide at the foot and at the clouds.
+    float x=now.x-HIT; if(x<0.||x>2.1) return; float y=(float(id)+k.y*.5+.5)/40., wide=(.55+1.25*run(3.25,4.1))*(1.-.65*run(4.3,5.3)); wide*=1.+.7*pow(1.-y,6.)+.5*pow(y,5.);
+    vec3 side=normalize(cross(vec3(0.,1.,0.),EYE*vec3(1.,0.,1.))); vP=vec3(0.,mix(GROUND,SKY,y),0.)+side*k.x*wide*1.9; vK=vec3(k.x,y,0.);
+    vA=vec4(smoothstep(0.,.05,x)*(1.-run(4.1,5.3))); gl_Position=LENS(vP); return;
+  }
+  if(kind==4){
+    int n=id/48, i=id%48; float f=float(n), lead=smoothstep(2.55,3.15,now.x), x=now.x-HIT, y=(float(i)+k.y*.5+.5)/48., e=.5/48., mid_=(float(i)+.5)/48.; bool struck=x>=0.;
+    // The leader feels its way down thin and in steps. What strikes takes the same way, three times, and stays for a while.
+    if(now.x<2.55||x>1.3) return; float s=struck?floor(min(x,.5)*8.)*3.+40.:40., down=floor(lead*9.)/9.; if(!struck&&n>5) return;
+    vec3 top=vec3(.12,SKY+.3,-.2), foot=vec3(0.,mix(.75,2.1,run(3.2,FULL)),0.); vec3 a,b; float wide=.05, live=struck?exp(-x*2.6)*(.6+.4*step(.4,fract(x*8.))):.8;
+    #define MAIN(T) (mix(top,foot,(T))+vec3(1.,.25,.6)*jag((T)*4.5,s)*.50*smoothstep(0.,.1,T)*smoothstep(1.,.93,T))
+    if(n==0){ a=MAIN(y-e); b=MAIN(y+e); wide=struck?.085*exp(-x*1.6)+.03:.022; if(!struck&&mid_>down) return; }
+    else if(struck&&n<4){ vec3 o_=.32*smoothstep(0.,.2,y)*smoothstep(1.,.8,y)*vec3(1.,.2,1.); a=MAIN(y-e)+o_*jag((y-e)*7.,s+f*31.); b=MAIN(y+e)+o_*jag((y+e)*7.,s+f*31.); wide=.028; live*=.8; }
+    else {
+      float at=hash(vec2(f,struck?s:3.))*.85; vec3 d=normalize(rnd(f,s)*vec3(1.,.3,.6)+vec3(0.,-.55,0.)); float len=mix(.7,2.2,hash(vec2(f,s+4.))); if(!struck&&at+mid_*.2>down) return;
+      a=MAIN(at)+d*(y-e)*len+jag(y*4.-e*4.,s+f*13.)*.30*y; b=MAIN(at)+d*(y+e)*len+jag(y*4.+e*4.,s+f*13.)*.30*y; wide=(struck?.035:.013)*(1.-.8*y); live*=1.-.6*y;
+    }
+    vec3 p=(a+b)*.5; float d=length(p-EYE); wide=max(wide,d*.0009); p+=normalize(cross(b-a,p-EYE)+1e-6)*k.x*wide*4.; vK=vec3(k.x,y,0.); vA=vec4(live); gl_Position=LENS(p); return;
+  }
+  if(kind==5){
+    // Sparks that rise with the stones, and those that burst from the strike.
+    float s=float(id), h=hash(vec2(s,8.)), begin=id<60?.9+1.9*h:HIT+.05*h, live=id<60?1.4:.5+1.1*h, x=now.x-begin; if(x<0.||x>live) return; vec3 p, go;
+    if(id<60){ float w=s*2.4; go=vec3(0.,1.1,0.); p=vec3(cos(w)*(1.2+2.*hash(vec2(s,9.))),GROUND+x*1.1,sin(w)*(1.+1.4*hash(vec2(s,9.)))); }
+    else { go=normalize(rnd(s,2.)+vec3(0.,.35,0.))*(3.+7.*hash(vec2(s,5.))); p=vec3(0.,.4,0.)+go*(1.-exp(-x*3.))/3.; p.y-=1.6*x*x; go=go*exp(-x*3.)-vec3(0.,3.2,0.)*x; }
+    float d=length(p-EYE), w=max(.014,d*.0008), l=w*(1.5+3.*min(1.,length(go)*.3)); p+=normalize(cross(go,p-EYE))*k.x*w+normalize(go)*k.y*l; vK=vec3(k,0.); vA=vec4(1.-x/live); gl_Position=LENS(p); return;
+  }
+}
+"""
+
+const BOLTS_F: str = """
+void main(){
+  if(vA.x<=0.) discard;
+  if(vKind==3){ float x=abs(vK.x), run_=fbm(vec2(vK.x*7.,vK.y*3.-now.x*5.)), g=exp(-x*x*7.)*(.65+.6*run_), heart=exp(-x*x*40.); float end=smoothstep(1.,.86,vK.y)*smoothstep(0.,.07,vK.y); o=vec4((tint*g*.85+WHITE*(heart*.8+g*g*.35))*vA.x*end,0.); return; }
+  if(vKind==4){ float a=abs(vK.x), g=clamp(1.-a,0.,1.); o=vec4((WHITE*smoothstep(.28,.12,a)*1.2+tint*g*g*.8)*vA.x,0.); return; }
+  float r=length(vK.xy); o=vec4((WHITE*smoothstep(.5,.0,r)+tint*max(0.,1.-r))*vA.x,0.);
+}
+"""
