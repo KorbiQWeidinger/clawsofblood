@@ -70,7 +70,7 @@ var Together = (() => {
 
   let x: NetModule | null = null, me = 0n, id = 0n, visit = 0, timer = 0, box: CryptoKeyPair, open: Bytes, bytesAt: At<Uint8Array>, outAt: At<Uint8Array>, numbersAt: At<Float64Array>;
   let doors: ReturnType<typeof DoorTo>[] = [], local: BroadcastChannel | null = null, atDoor = false, inWorld = false, hosting = false, tried = 0, since = 0;
-  let total = 0, near = 0, links = 0, state = '', busy: Promise<void> | null = null;
+  let total = 0, near = 0, links = 0, closest = -1, shows = { level: 1, name: '' }, state = '', busy: Promise<void> | null = null;
   const lines = new Map<bigint, Line>(), heard = new Map<string, number>(), listeners = new Set<() => void>(), stand = { x: 0, y: 0, z: 0, look: 0, form: [0, 0, 0] };
   const now = () => performance.now() / 1000, hex = (n: bigint) => n.toString(16).padStart(16, '0');
   const put = (data: Uint8Array) => { new Uint8Array(x!.memory.buffer, bytesAt, data.length).set(data); return data.length; };
@@ -167,6 +167,9 @@ var Together = (() => {
     for (const d of doors) d.listen(mine);
   };
 
+  /** Tells the others his name and level. */
+  const wear = () => { if (x) x.net_wear(id, shows.level, bytesAt, put(new TextEncoder().encode(shows.name))); };
+
   /** Does what the rules have laid out. */
   const work = () => {
     // A task can end the visit.
@@ -188,10 +191,10 @@ var Together = (() => {
   const tick = () => {
     if (!x) return; const s = stand;
     x.net_stand(id, s.x, s.y, s.z, inWorld ? 1 : 0, s.look, s.form[0], s.form[1], s.form[2]); x.net_tick(id, now()); work();
-    x.net_numbers(id, numbersAt, 4); const [all, close, lined, porter] = new Float64Array(x.memory.buffer, numbersAt, 4);
+    x.net_numbers(id, numbersAt, 5); const [all, close, lined, porter, metres] = new Float64Array(x.memory.buffer, numbersAt, 5); closest = metres < 0 ? -1 : metres < 100 ? Math.round(metres) : Math.round(metres / 10) * 10;
     door(porter === 1); if (lined) tried = now();
     total = lined ? Math.max(all, 1) : now() - since > 8 && doors.some(d => d.up) || local ? Math.max(all, 1) : 0; near = close; links = lined;
-    const fresh = `${total} ${near} ${links} ${blocked()}`; if (fresh !== state) { state = fresh; for (const f of listeners) f(); }
+    const fresh = `${total} ${near} ${closest} ${links} ${blocked()}`; if (fresh !== state) { state = fresh; for (const f of listeners) f(); }
   };
   /** Connected to nobody, although nobody has been found for a while and the public service can't be reached. */
   const blocked = () => !!x && !links && now() - Math.max(tried, since) > 12 && !local && !doors.some(d => d.up);
@@ -204,7 +207,7 @@ var Together = (() => {
     const room = <A>(n: number) => { const p = m.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     bytesAt = room(ROOM); outAt = room(ROOM); numbersAt = room(CROWD * SEEN * 8); box = pair; open = key; me = name; x = m; put(key);
     id = m.net_start(me, Math.floor(Date.now() / 1000), crypto.getRandomValues(new BigUint64Array(1))[0], now(), bytesAt, KEY); if (!id) throw Error('no room for the network');
-    since = now(); tried = 0; if (friend && friend !== me) m.net_friend(id, friend); if (hosting) m.net_host(id, 1);
+    since = now(); tried = 0; wear(); if (friend && friend !== me) m.net_friend(id, friend); if (hosting) m.net_host(id, 1);
     // Ten times a second also while the page is in the background, so that the others do not lose him.
     timer = window.setInterval(tick, 100); tick();
     const mind = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { if (mine !== visit) return; f(...a); work(); };
@@ -220,7 +223,7 @@ var Together = (() => {
   };
   const end = () => {
     visit++; clearInterval(timer); busy = null; Chain.end(); if (!x) return;
-    x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; state = ''; heard.clear(); for (const f of listeners) f();
+    x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; state = ''; heard.clear(); for (const f of listeners) f();
   };
   addEventListener('pagehide', () => { if (x) { x.net_leave(id); work(); } });
   const until = async <T>(seconds: number, ask: () => T | null): Promise<T | null> => { const to = now() + seconds; for (;;) { const got = ask(); if (got !== null || now() > to) return got; await new Promise(f => setTimeout(f, 100)); } };
@@ -249,6 +252,15 @@ var Together = (() => {
     fly(at: { x: number; y: number; z: number }, look: number, form: ArrayLike<number>) { stand.x = at.x; stand.y = at.y; stand.z = at.z; stand.look = look; stand.form = [form[0], form[1], form[2]]; },
     /** What is heard of the others, ten numbers each, for `play_others_step`. */
     news() { if (!x) return new Float64Array(0); const n = x.net_seen(id, numbersAt, CROWD * SEEN); return new Float64Array(x.memory.buffer as ArrayBuffer, numbersAt, n * SEEN).slice(); },
+    /** What the others see above him. */
+    show(level: number, name: string) { if (level === shows.level && name === shows.name) return; shows = { level, name }; wear(); work(); },
+    /** Metres to the closest player, -1 without one. */
+    get closest() { return closest; },
+    /** What the others show, by the id of this visit. */
+    shown() {
+      const all = new Map<string, { level: number; name: string }>(); if (!x) return all; const n = x.net_tags(id, outAt, ROOM), b = new Uint8Array(x.memory.buffer as ArrayBuffer, outAt, n).slice(), look = new DataView(b.buffer);
+      for (let i = 0; i + 11 <= n; i += 11 + b[i + 10]) all.set(hex(look.getBigUint64(i, true)), { level: look.getUint16(i + 8, true), name: Player.tidy(new TextDecoder().decode(b.subarray(i + 11, i + 11 + b[i + 10]))) }); return all;
+    },
     changed(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; },
     /** Where other players are, a few of them, within three seconds. */
     async places(): Promise<{ x: number; z: number }[]> {
@@ -271,7 +283,7 @@ var Together = (() => {
 
 // The dot at the top left, and the page in the menu.
 (() => {
-  const dot = document.createElement('button'), count = document.createElement('b'); dot.id = 'online'; dot.type = 'button'; dot.hidden = true; dot.append(count, ' close'); document.body.append(dot);
+  const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.type = 'button'; dot.hidden = true; dot.append(count, metres); document.body.append(dot);
   dot.addEventListener('click', () => Menu.open('together'));
   const many = (n: number, one: string, more: string) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
   const status = () => {
@@ -281,6 +293,7 @@ var Together = (() => {
     return `${many(Together.near, 'player', 'players')} close`;
   };
   let note = '', other = '', sure = false;
+  const tell = () => Together.show(Collection.strength().level, Player.name); Collection.changed(tell); tell();
   const button = (name: string, go: () => void, look = 'act glass') => { const b = document.createElement('button'); b.type = 'button'; b.className = look; b.textContent = name; b.addEventListener('click', go); return b; };
   const share = async () => {
     const url = Together.invite();
@@ -295,9 +308,11 @@ var Together = (() => {
     build(page) {
       const pane = document.createElement('div'), p = document.createElement('p'), acts = document.createElement('div'); pane.className = 'glass pane words'; acts.className = 'acts'; p.setAttribute('role', 'status');
       p.textContent = Together.on ? note || `${status()}.` : Together.words; pane.append(p);
-      if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); }), button('Invite a friend', () => { void share(); }));
+      const name = document.createElement('input'); name.className = 'code'; name.placeholder = 'Your name'; name.setAttribute('aria-label', 'Your name'); name.value = Player.name; name.maxLength = 16; name.setAttribute('autocorrect', 'off'); name.autocomplete = 'off'; name.spellcheck = false;
+      name.addEventListener('input', () => { Player.name = name.value; tell(); }); name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+      if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); }), button('Invite', () => { void share(); }));
       else acts.append(button('Play together', () => { void Together.join().then(() => Menu.redraw()); }));
-      const code = button('Your code', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); page.append(pane, acts);
+      const code = button('Your code', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); page.append(pane, name, acts);
     },
   });
   // His twelve words, and the way to go on as the player of other ones.
@@ -319,5 +334,5 @@ var Together = (() => {
       more.append(use); page.append(pane, acts, text, more);
     },
   });
-  Together.changed(() => { dot.hidden = !Together.on; count.textContent = String(Together.near); dot.classList.toggle('alone', !Together.links); dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea')) Menu.redraw(); });
+  Together.changed(() => { dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `close, ${Together.closest} m` : 'close'; dot.classList.toggle('alone', !Together.links); dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
 })();

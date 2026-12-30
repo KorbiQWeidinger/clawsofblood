@@ -70,6 +70,15 @@ interface Window {
   // The other players, from the network to the picture.
   const OTHERS = 24, OTHER = DRAWN + 32; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
   let friends: InFlock[] = [], leaps: { seed: number; shown: Float32Array }[] = []; const coming = new Map<string, ReturnType<typeof Births.begin>>();
+  // Above every person near stand the name and the level.
+  const NAMED = 60, labels = new Map<string, ReturnType<typeof Rings.person>>(), over = (n: Float32Array, size: number) => {
+    const w = n[15], up = 1.15 * size / (n[23] * w); return `translate(${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+  }, inView = (n: Float32Array) => { const w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
+  const name = (people: { id: string; numbers: Float32Array; far: number }[]) => {
+    const near = people.filter(p => p.far < NAMED && inView(p.numbers)), shown = near.length ? Together.shown() : null;
+    for (const [id, l] of labels) if (!near.some(p => p.id === id)) { l.e.remove(); labels.delete(id); }
+    for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(s.level, s.name); l.e.style.transform = over(p.numbers, .7); }
+  };
   const meet = (dt: number, high: number) => {
     if (!Together.on && !friends.length) return;
     // He hangs in the air until he flies off by himself; until then the others are told of his birth.
@@ -77,19 +86,21 @@ interface Window {
     x.play_where(id, camAt, 5); const [a, b, c] = new Float64Array(x.memory.buffer, camAt, 5);
     if (x.play_form(id, age, born?.seed ?? 0, looksAt, 3)) Together.fly({ x: a, y: b, z: c }, me, new Uint32Array(x.memory.buffer, looksAt, 3));
     const news = Together.news(); new Float64Array(x.memory.buffer, newsAt, news.length).set(news); x.play_others_step(others, newsAt, news.length, dt);
-    const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 3, birthsAt, OTHERS * 5), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 3).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 5).slice();
-    const now = new Set<string>(); friends = []; leaps = [];
+    const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 3, birthsAt, OTHERS * 7), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 3).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 7).slice();
+    const now = new Set<string>(); friends = []; leaps = []; const people: { id: string; numbers: Float32Array; far: number }[] = [];
     for (let i = 0; i < n; i++) {
       const [seed, isBorn, birth] = looks.subarray(i * 3, i * 3 + 3), f: InFlock = { seed, numbers: all.subarray(i * OTHER, i * OTHER + DRAWN), player: true }, [wx, wy, wz, apart] = all.subarray(i * OTHER + DRAWN + 28, (i + 1) * OTHER), shown = all.subarray(i * OTHER + DRAWN, i * OTHER + DRAWN + 28);
       if (shown[9] < 1.2) leaps.push({ seed, shown }); if (apart >= 1) continue; f.burst = [apart, wx, wy, wz];
       if (isBorn) {
         // The same words as his own page used, so everybody near sees the same birth.
-        const [bx, by, bz, yaw, age] = births.subarray(i * 5, i * 5 + 5), key = `${birth} ${bx.toFixed(1)} ${bz.toFixed(1)}`; now.add(key);
+        const [bx, by, bz, yaw, age] = births.subarray(i * 7, i * 7 + 5), key = `${birth} ${bx.toFixed(1)} ${bz.toFixed(1)}`; now.add(key);
         let b = coming.get(key); if (!b) coming.set(key, b = Births.begin({ species: 'hoozap', tint: birds.tint(seed), seed: birth, x: bx, y: by, z: bz, yaw, at: Births.clock - age }));
         f.whole = b.whole; f.tint = b.tint; if (b.whole <= 0) continue;
       }
       friends.push(f);
+      const [px, py, pz] = births.subarray(i * 7, i * 7 + 3); if (!isBorn) people.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), numbers: f.numbers, far: Math.hypot(px - cam.x, py - cam.y, pz - cam.z) });
     }
+    name(people);
     for (const k of coming.keys()) if (!now.has(k)) coming.delete(k);
   };
   const WOODS = 400;
@@ -144,7 +155,7 @@ interface Window {
   // circle covers another.
   const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(); document.body.append(ring);
   const greet = (dt: number) => {
-    const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => { const n = b.numbers, w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
+    const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => inView(b.numbers);
     for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     if (!Menu.isOpen) {
@@ -161,8 +172,7 @@ interface Window {
     const b = foe.left > -FADES ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
     if (!on) foe.left = Math.min(foe.left, -FADES);
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
-    const n = b.numbers, w = n[15], up = 1.15 * b.at[3] / (n[23] * w);
-    ring.style.transform = `translate(${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+    ring.style.transform = over(b.numbers, b.at[3]);
   };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
@@ -212,7 +222,7 @@ interface Window {
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
     viewAt = room(x, VIEW * 4); strikesAt = room(x, 336); camAt = room(x, 40); stateAt = room(x, 28); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
-    others = x.play_others(); newsAt = room(x, 64 * 80); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 12); birthsAt = room(x, OTHERS * 40);
+    others = x.play_others(); newsAt = room(x, 64 * 80); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 12); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
 

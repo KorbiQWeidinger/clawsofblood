@@ -905,13 +905,13 @@ const FAR_BIRD: f64 = 450.0
 /// and how far he has come apart with its way in his own axes.
 const OTHER: u64 = DRAWN + 32
 /// Writes `OTHER` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
-/// he is being born, and the number of the birth, and `births` its place x, y, z, the yaw and how long ago it began. The
+/// he is being born, and the number of the birth, and `births` its place x, y, z, the yaw, how long ago it began, and his id in two halves. The
 /// nearest come first. Returns how many.
 @export("play_others_see")
 pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u32], mut births: [f64]) -> u32 {
     let .Some((c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, f32)>(flight) { f => (f.camera, f.aspect) } else { return 0 }
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
-    let room = std.num.min(out.len() / OTHER, std.num.min(looks.len() / 3, births.len() / 5))
+    let room = std.num.min(out.len() / OTHER, std.num.min(looks.len() / 3, births.len() / 7))
     let .Some((all, seeds, places)) = std.hot.try_with_box<Others, (Vec<f32>, Vec<u32>, Vec<f64>)>(id) { q =>
         let near: Vec<(f64, u64)> = []
         for i in 0..q.all.len() {
@@ -934,7 +934,7 @@ pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u
             for i in 0..3 { all[at + DRAWN + 24 + i] += from[i] }
             row(mut all, at + DRAWN + 28, o.pose.inside(o.attack.way), o.attack.burst())
             for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed] { seeds.push(n) }
-            for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64()] { places.push(n) }
+            for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64(), o.id[0], o.id[1]] { places.push(n) }
         }
         (all, seeds, places)
     } else { return 0 }

@@ -5,7 +5,8 @@ Players see each other fly in Voltwood, and keep each other's progress. There is
 ## Rules
 
 - **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`). The device remembers the answer; "Leave" takes it back.
-- **In the game you see how many are close** (within 1 km). How many are online in total is only for the title screen: `Together.total`.
+- **People can be told from the computer's Hoozaps** (Korbi, 30 December 2026): within 60 m a person has the name they chose and a yellow level above them, a wild one shows a grey level for a moment. The name is typed on the page "Play together" and can be left empty. It is no proof of who somebody is; the level is what their own page says.
+- **In the game you see how many are close** (within 1 km) and how many metres it is to the closest. How many are online in total is only for the title screen: `Together.total`.
 - **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. Among the players his key travels with his progress.
 - Whatever comes from another player can be wrong or hostile. Every message is read with limits and thrown away if it does not fit; `net/node_tests.blood` feeds noise to the reader.
 
@@ -18,6 +19,7 @@ Players see each other fly in Voltwood, and keep each other's progress. There is
 | Connections, the public service, the menu page and the dot | `play/together.ts` |
 | The player's key and its twelve words | `play/player.ts`, `play/words.ts` |
 | Progress: writing, signing and checking it | `play/chain.ts`, what a step may contain: `fair` in `play/kept.blood` |
+| Name and level, metres to the closest | `net/tag.blood` |
 | Who keeps whose progress, and how it is found again | `net/keep.blood` |
 | The others' flight, steps and Thunder Jump, packed into 12 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
 
