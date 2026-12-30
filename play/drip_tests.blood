@@ -1,0 +1,39 @@
+/// The blood on the title.
+namespace play
+
+/// A bar of 20 x 60 points with 10 points of room around it.
+priv fn bar() -> Vec<f32> {
+    let a = Vec.filled<f32>(40 * 80, 0.0)
+    for y in 10..70u64 { for x in 10..30u64 { a[y * 40 + x] = 1.0 } }
+    a
+}
+
+test "the field knows how far the edge is" {
+    let a = bar()
+    assert field(mut a, 40, 80, 60.0) == 1
+    assert (a[40 * 40 + 20] * 60.0 - 10.0).abs() < 1.1
+    assert (a[40 * 40 + 0] * 60.0 + 10.0).abs() < 1.1
+    assert a[40 * 40 + 11] > 0.0 && a[40 * 40 + 8] < 0.0
+}
+
+test "drops only tear off below the letters, and every run stays with its well" {
+    let a = Vec.filled<f32>(420 * 80, 0.0)
+    for y in 10..70u64 { for x in 10..410u64 { a[y * 420 + x] = 1.0 } }
+    field(mut a, 420, 80, 60.0)
+    let from = Vec.filled<f32>(4 * WELLS, 0.0)
+    let n = wells(mut from, a, 420, 80, 10, 0)
+    assert n > 10 && n.to_u64() <= WELLS
+    let out = Vec.filled<f32>(8 * WELLS, 0.0)
+    let torn: u32 = 0
+    for s in 0..200u64 {
+        assert drips(mut out, from, n, s.to_f32() * 0.1, 0) == 1
+        for i in 0..n.to_u64() {
+            assert out[i * 8 + 2] > 0.0 && out[i * 8 + 2] < 2.0
+            if out[i * 8 + 5] > 0.0 {
+                torn += 1
+                assert out[i * 8 + 4] > 0.95
+            }
+        }
+    }
+    assert torn > 20
+}

@@ -118,20 +118,23 @@ void main(){
 }
 """
 
-/// The name on the title: glass letters that stand in the forest behind him. He comes through the OF and breaks it.
+/// The name on the title: heavy letters in the forest behind him, with blood in his colour running down and dripping from them.
+/// He comes through the OF and breaks it.
 const NAME_V: str = """
 #version 300 es
 precision highp float;
 // The camera's lens and its three directions; where the word stands, as `play_name` says; how far away; and the seconds since it
 // broke, below 0 for a whole word. A whole one is a strip of 4 corners, a broken one 10 x 5 fields of two splinters each.
 uniform mat4 lens; uniform vec3 right, up, back; uniform vec4 word; uniform float far, broken;
-out vec2 vK; out float vZ, vGlint; out vec3 vSide;
+// The point on the word in heights of a letter, y down from the top of the letters.
+out vec2 vP; out float vZ, vGlint, vDrop; out vec3 vSide;
 float dice(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 const vec2 MANY=vec2(10.,5.);
 vec2 crack(vec2 g){ vec2 inside=step(.5,g)*step(g,MANY-.5); return (g+inside*.8*(vec2(dice(g),dice(g+31.))-.5))/MANY; }
 vec3 stand(vec2 k){ return far*(right*(word.x+(k.x-.5)*word.z)+up*(word.y+(k.y-.5)*word.w)-back); }
 void main(){
-  vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); vec3 p=stand(k); vSide=vec3(1.); vGlint=0.;
+  // Around a whole word there is room for its edge, and below it for the drops.
+  float wide=word.z/word.w; vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); k=mix(vec2(-.10/wide,-1.05),vec2(1.+.10/wide,1.10),k); vec3 p=stand(k); vSide=vec3(1.); vGlint=vDrop=0.;
   if(broken>=0.){
     int tri=gl_VertexID/3, field=tri/2, one=gl_VertexID%3; vec2 g=vec2(field%10,field/10), n=vec2(tri,7.);
     vec2 a=tri%2==0?vec2(0.):vec2(1.), b=vec2(1.,0.), c=vec2(0.,1.); if(dice(g+5.)<.5){ a.x=1.-a.x; b.x=0.; c.x=1.; }
@@ -142,24 +145,66 @@ void main(){
     vec3 axis=normalize(vec3(dice(n+3.),dice(n+4.),dice(n+5.))-.5+1e-4), d=stand(k)-stand(m); float turn=broken*(3.+9.*dice(n+6.));
     d=d*cos(turn)+cross(axis,d)*sin(turn)+axis*dot(axis,d)*(1.-cos(turn)); vec3 face=back*cos(turn)+cross(axis,back)*sin(turn)+axis*dot(axis,back)*(1.-cos(turn));
     p=stand(m)+d+way*slow-up*2.2*broken*broken; vGlint=pow(abs(dot(face,normalize(up+back))),12.);
+    // A third of it is blood.
+    vDrop=step(dice(n+8.),.34);
   }
-  vK=vec2(k.x,1.-k.y); gl_Position=lens*vec4(p,1.); vZ=gl_Position.w;
+  vP=vec2(k.x*wide,1.-k.y); gl_Position=lens*vec4(p,1.); vZ=gl_Position.w;
 }
 """
 
 const NAME_F: str = """
 #version 300 es
 precision highp float;
-uniform highp sampler2D uDepth; uniform sampler2D letters; uniform vec3 tint; uniform float shown, broken;
-in vec2 vK; in float vZ, vGlint; in vec3 vSide; out vec4 o;
+// The letters are a field of distances to their edge, `room` around them. The blood is described in drip.blood: `runs` and `drops`.
+uniform highp sampler2D uDepth, letters; uniform vec3 tint; uniform float shown, broken, clock, room; uniform vec4 runs[30], drops[30]; uniform int count;
+in vec2 vP; in float vZ, vGlint, vDrop; in vec3 vSide; out vec4 o;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float noise(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+// Every shape is a distance to its edge, above 0 inside, and the direction in which it grows.
+vec3 letter(vec2 p){
+  vec2 size=vec2(textureSize(letters,0)); float tall=size.y/(1.+2.*room); vec2 most=size/tall-room, c=clamp(p,vec2(-room+.01),most-.01), k=tall/size, e=3./size;
+  vec2 u=(c+room)*k; float l=texture(letters,u-vec2(e.x,0.)).r, r=texture(letters,u+vec2(e.x,0.)).r, a=texture(letters,u-vec2(0.,e.y)).r, b=texture(letters,u+vec2(0.,e.y)).r;
+  return vec3((l+r+a+b)*.25-length(p-c),vec2(r-l,b-a)*tall/6.);
+}
+vec3 both(vec3 a,vec3 b){ return a.x<b.x?a:b; }
+vec3 melt(vec3 a,vec3 b,float k){ float h=clamp(.5+.5*(a.x-b.x)/k,0.,1.); vec3 m=mix(b,a,h); m.x+=k*h*(1.-h); return m; }
+vec3 ball(vec2 p,float r){ float l=length(p); return vec3(r-l,-p/max(l,1e-4)); }
 void main(){
   float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)), free=smoothstep(-.05,.10,back-vZ);
-  // Red holds the letters, green their rim. Thin glass, lit from above, with his light at its foot.
-  vec2 t=texture(letters,vK).rg; float h=1.-vK.y; vec3 pane=mix(tint,vec3(.80,.92,1.),.35+.5*h);
-  vec3 c=pane*(t.r*mix(.05,.13,h)+t.g*.55); float a=t.r*.17+t.g*.34;
-  // Broken, every splinter has a bright edge, and flashes as it turns.
-  if(broken>=0.){ vec3 e=vSide/max(fwidth(vSide),1e-4); c+=t.r*mix(tint,vec3(1.),.5)*(.55*(1.-smoothstep(.4,1.6,min(e.x,min(e.y,e.z))))+.8*vGlint); }
-  c=c/(1.+max(c.r,max(c.g,c.b))); o=vec4(c,a)*free*shown;
+  vec2 p=vP; float px=length(vec2(dFdx(p.x),dFdy(p.y)));
+  // Cut rather than printed: the edge is a little rough.
+  vec3 body=letter(p); body.x+=.026+.022*(noise(p*vec2(13.,9.))-.5)+.007*(noise(p*31.)-.5);
+  // Blood lies on everything that looks up, thicker here and thinner there.
+  float thick=.045+.13*noise(vec2(p.x*5.5,3.))*noise(vec2(p.x*13.,8.))+.03*noise(p*7.); vec3 above=letter(p-vec2(0.,thick)); above.x+=.024; vec3 wet=both(body+vec3(.012,0.,0.),-above);
+  for(int i=0;i<count;i++){
+    vec4 r=runs[i], d=drops[i]; vec2 q=p-r.xy; if(abs(q.x)>.16) continue;
+    float at=clamp(q.y/max(r.z,.01),0.,1.); vec3 run=melt(ball(q-vec2(0.,at*r.z),r.w*mix(1.15,.60,smoothstep(0.,.75,at))),ball(q-vec2(0.,r.z),r.w*1.12),.02);
+    if(d.w>.5) run=both(run,body+vec3(.014,0.,0.));
+    wet=melt(wet,run,d.w>.5?.045:.06);
+    if(d.y>0.){ vec2 f=p-vec2(r.x,d.x); f.y*=f.y<0.?1./(1.+d.z):1.; f.x*=1.+.5*clamp(-f.y/d.y,0.,1.); wet=melt(wet,ball(f,d.y),.02); }
+  }
+  if(broken<0.&&max(body.x,wet.x)<-.30){ o=vec4(0.); return; }
+  // ---- the letter: dark polished metal with a round edge, and a slow shimmer of his colour in it
+  float grey=dot(tint,vec3(.3,.5,.2)); vec3 dye=max(vec3(.015),mix(vec3(grey),tint,1.12)); dye=pow(dye,vec3(.84));
+  float s=smoothstep(.052,.040,body.x); vec2 g=body.yz/max(length(body.yz),.2); vec3 n=normalize(vec3(-g*s*1.1+.05*(vec2(noise(p*vec2(60.,7.)),noise(p*vec2(7.,50.)))-.5),1.));
+  float sweep=p.x*1.1+p.y*.7+.5*noise(p*2.2+clock*.15), band=pow(.5+.5*sin(sweep*2.6-clock*.9),10.), silk=noise(vec2(p.x*3.+p.y*2.-clock*.22,p.y*5.+clock*.1));
+  vec3 face=mix(vec3(.74,.79,.83),vec3(.25,.29,.34),smoothstep(0.,1.,p.y+.25*(silk-.5)));
+  vec2 cut=vec2(p.x*.94+p.y*.34,p.y*.94-p.x*.34); face*=.72+.40*noise(cut*vec2(70.,3.5))+.22*noise(p*5.); face=mix(face,face*(.45+dye*.9),.10+.45*silk*silk)+dye*(.50*band);
+  face*=.62+.55*clamp(dot(n,normalize(vec3(-.35,-.8,.55)))*1.25,0.,1.); face+=vec3(.75,.88,1.)*pow(max(0.,dot(n,normalize(vec3(-.25,-.75,.75)))),22.)*.45*s; face*=mix(1.,.55,s*smoothstep(0.,.6,n.y));
+  // ---- the blood: thick, dark where it is deep, with hard lights of the sky on it
+  float w=1.-clamp(wet.x/.034,0.,1.); vec2 f=wet.yz/max(length(wet.yz),.2); vec3 m=normalize(vec3(-f*w+.10*(vec2(noise(p*9.-vec2(0.,clock*.3)),noise(p*9.+40.))-.5),sqrt(max(.02,1.-w*w*.97))));
+  vec3 blood=mix(dye*.92,mix(dye,dye*dye,.5)*.62,smoothstep(.0,.05,wet.x)); blood*=.50+.60*clamp(dot(m,normalize(vec3(-.4,-.7,.6))),0.,1.);
+  blood+=vec3(1.)*(smoothstep(.955,.99,dot(m,normalize(vec3(-.42,-.52,.74))))*.52)+mix(dye,vec3(1.),.35)*pow(1.-m.z,3.)*.45*max(0.,m.y+.35);
+  float solid=smoothstep(-px,px,body.x), over=smoothstep(-px,px,wet.x);
+  // What runs over the letter throws a thin shadow on it.
+  face*=1.-.65*smoothstep(-.035,.0,wet.x);
+  vec3 c=mix(face,blood,over); float a=max(solid*.94,over);
+  // Around it all a faint light of his colour, so that it stands out from the forest.
+  float halo=.20*exp(-max(0.,-max(body.x,wet.x))*17.)*(1.-a);
+  if(broken>=0.){ vec3 e=vSide/max(fwidth(vSide),1e-4); c+=mix(dye,vec3(1.),.5)*(.55*(1.-smoothstep(.4,1.6,min(e.x,min(e.y,e.z))))+.25*vGlint); halo=0.;
+    float drop=27.*vSide.x*vSide.y*vSide.z; if(vDrop>.5){ a=smoothstep(.22,.30,drop); c=dye*mix(.95,.55,drop)+.7*smoothstep(.05,.0,length(vSide.xy-vec2(.42,.36))-.03); } }
+  // The picture is developed afterwards, so light is counted here, not colour.
+  c=c*c*.34; o=vec4(c*a+dye*halo*.05,a+halo*.25)*free*shown;
 }
 """
 
