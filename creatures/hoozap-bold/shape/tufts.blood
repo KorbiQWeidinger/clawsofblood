@@ -1,0 +1,218 @@
+/// Large, bold tufts of fur, each a fan of three curved leaves, and the leaf feathers of the wing arms.
+namespace bold
+
+/// A tuft: a pointed leaf with a ridge, `long` and at most `2 * half` wide, that lies along `way` and lifts off its hull.
+@derive(Copy)
+priv struct Tuft {
+    root: math.Vec3
+    normal: math.Vec3
+    way: math.Vec3
+    long: f32
+    half: f32
+    /// How far the tip stands off, and how far it swings to the side.
+    lift: f32
+    curl: f32
+    kind: u8
+    part: u8
+    /// Where the hull's paint is looked up, for the whole tuft at once, so that every tuft is one clean colour.
+    spot: math.Vec3
+    seed: f32
+}
+
+/// Half the width of a leaf from root to tip: the point of a tuft, and the rounder small feather.
+const LOCK: [f32; 6] = [0.45, 0.88, 1.0, 0.86, 0.52, 0.0]
+const LEAF: [f32; 6] = [0.50, 0.86, 1.0, 0.98, 0.70, 0.0]
+
+priv fn Mesh.leaf(mut c: Mesh, t: Tuft, shape: [f32; 6], round: f32) {
+    let n = unit3(t.normal)
+    let way = tangent(t.way, n)
+    let side = way.cross(n)
+    let first = c.verts.len().to_u32()
+    for r in 0..6 {
+        let u = r.to_f32() / 5.0
+        let reach = t.long * u
+        // It hugs the round hull at first and then lifts away from it.
+        let mid = t.root.add(way.scale(reach)).add(n.scale(t.lift * u * u - 0.32 * reach * reach - 0.02 * (1.0 - u))).add(side.scale(t.curl * t.long * u * u))
+        let wide = t.half * shape[r]
+        for k in 0..3 {
+            let v = k.to_f32() - 1.0
+            let pos = mid.add(side.scale(v * wide)).add(n.scale(if k == 1 { t.half * 0.30 * (1.0 - u) } else { -t.half * 0.12 }))
+            let _ = c.vertex(Vertex { pos, normal: n.add(side.scale(v * round * u)).add(way.scale(0.20 * u)), spot: t.spot, kind: t.kind, part: t.part, seed: t.seed, leaf: [u, v * 0.5 + 0.5] })
+        }
+    }
+    for r in 0..5u32 {
+        for k in 0..2u32 {
+            let a = first + r * 3 + k
+            c.tri(a, a + 1, a + 3)
+            c.tri(a + 1, a + 4, a + 3)
+        }
+    }
+}
+
+/// A long leaf between two shorter ones, spread a little.
+priv fn Mesh.tuft(mut c: Mesh, t: Tuft) {
+    let side = tangent(t.way, unit3(t.normal)).cross(unit3(t.normal))
+    for k in [-1.0f32, 1.0] {
+        c.leaf(Tuft {
+            root: t.root.add(side.scale(k * t.half * 0.62))
+            way: unit3(t.way).add(side.scale(k * 0.20))
+            long: t.long * (0.80 - 0.07 * k)
+            half: t.half * 0.66
+            lift: t.lift * 0.75
+            curl: t.curl + 0.10 * k
+            ..t
+        }, LOCK, 0.45)
+    }
+    c.leaf(Tuft { half: t.half * 0.80, ..t }, LOCK, 0.45)
+}
+
+/// Adds a tuft and its mirror image. One that grows on the middle line is added once and laid straight.
+priv fn Mesh.pair(mut c: Mesh, t: Tuft) {
+    if t.root.x.abs() < 0.035 {
+        c.tuft(Tuft { root: flat(t.root), normal: flat(t.normal), way: flat(t.way), curl: 0.0, spot: flat(t.spot), ..t })
+        return
+    }
+    c.tuft(t)
+    c.tuft(Tuft { root: flip(t.root), normal: flip(t.normal), way: flip(t.way), curl: -t.curl, spot: flip(t.spot), ..t })
+}
+
+priv fn flat(p: math.Vec3) -> math.Vec3 { v3(0.0, p.y, p.z) }
+priv fn flip(p: math.Vec3) -> math.Vec3 { v3(-p.x, p.y, p.z) }
+
+/// A steady stand-in for chance: the `k`-th number of piece `i`, in `[0, 1)`.
+priv fn luck(i: u64, k: u64) -> f32 { let x = std.f32.sin(i.to_f32() * 12.9898 + k.to_f32() * 78.233) * 437.585; x - std.f32.floor(x) }
+
+/// The `i`-th of `n` evenly spread directions.
+priv fn spread(i: u64, n: u64) -> math.Vec3 {
+    let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+    let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+    let (sn, cs) = std.f32.sin_cos(std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32())
+    v3(r * sn, y, r * cs)
+}
+
+pub fn Mesh.tufts(mut c: Mesh) {
+    // Head: the face stays smooth round the eyes and the beak, tufts grow longer toward the crown, cheeks and nape.
+    let n: u64 = 330
+    for i in 0..n {
+        let s = spread(i, n)
+        if s.x < 0.0 { continue }
+        let p = skull(s)
+        let normal = unit3(p.div(HEAD_R.mul(HEAD_R)))
+        let front = step01(-0.05, 0.35, p.z)
+        let gap = if p.z > 0.0 { eye_gap(p.x, p.y) } else { 9.0 }
+        let beak = std.f32.sqrt(p.x * p.x + (p.y + 0.27) * (p.y + 0.27)) + (if p.z > 0.0 { 0.0 } else { 9.0 })
+        if gap < 0.365 || beak < 0.21 || (p.z > 0.52 && p.y < 0.52 && p.y > -0.52 && !(p.x.abs() < 0.20 && p.y > 0.30)) { continue }
+        let near = std.f32.min(step01(0.20, 0.62, beak), step01(0.34, 0.62, gap))
+        // They stream away from the beak, ring the eyes and fall down the back.
+        let away = unit3(p.sub(v3(0.0, -0.22, 0.75)))
+        let ring = unit3(v3(p.x - EYE_X, p.y - EYE_Y, 0.0)).scale(0.8 * step01(0.62, 0.36, gap))
+        let fall = v3(p.x * 0.3, -1.0, -0.2).scale(1.7 * step01(0.30, -0.40, p.z))
+        let long = mix(0.22, mix(0.50, 0.40, front), near) * mix(0.85, 1.2, luck(i, 1))
+        c.pair(Tuft {
+            root: head(p.sub(normal.scale(0.012)))
+            normal
+            way: away.add(ring).add(fall).add(v3(luck(i, 2) - 0.5, luck(i, 3) - 0.5, 0.0).scale(0.30))
+            long
+            half: long * 0.27
+            lift: mix(0.035, 0.10, near) * mix(0.7, 1.4, luck(i, 4))
+            curl: (luck(i, 5) - 0.5) * 0.30
+            kind: HEAD_TUFT
+            part: HEAD
+            spot: p
+            seed: luck(i, 6)
+        })
+    }
+    // Body: broad overlapping tufts that run down and a little outward.
+    let n: u64 = 150
+    for i in 0..n {
+        let u = (i.to_f32() + 0.5) / n.to_f32()
+        let v = std.f64.rem_euclid(i.to_f64() * 0.6180339887498949, 1.0).to_f32()
+        if v > 0.5 { continue }
+        // Even over the height, where the rings of the hull bunch at the ends.
+        let h = mix(0.10, 0.90, u)
+        let ring = std.f32.acos(1.0 - 2.0 * h) / std.f32.PI
+        let p = torso(ring, v)
+        let core = torso(ring, 0.0).lerp(torso(ring, 0.5), 0.5)
+        let below = torso(std.f32.min(1.0, ring + 0.02), v).sub(p)
+        let out = p.sub(core)
+        let normal = tangent(out, unit3(below))
+        let bib = step01(0.35, 0.60, p.z) * step01(-0.30, 0.10, p.y) * step01(0.50, 0.30, p.x)
+        let long = mix(mix(0.40, 0.50, h), 0.36, bib) * mix(0.85, 1.18, luck(i, 11))
+        c.pair(Tuft {
+            root: p.sub(normal.scale(0.015))
+            normal
+            way: unit3(below).add(v3(p.x * 0.30, 0.0, 0.0)).add(v3((luck(i, 12) - 0.5) * 0.35, 0.0, 0.0))
+            long
+            half: long * 0.34
+            lift: mix(0.06, 0.12, h) * mix(0.7, 1.4, luck(i, 13)) + 0.05 * bib
+            curl: (luck(i, 14) - 0.5) * 0.30
+            kind: BODY_TUFT
+            part: BODY
+            spot: p.add(v3(0.0, -long * 0.35, 0.0))
+            seed: luck(i, 15)
+        })
+    }
+    // Thighs: the same coat, growing shorter toward the shank.
+    let n: u64 = 84
+    for i in 0..n {
+        let u = mix(0.16, 0.90, (i.to_f32() + 0.5) / n.to_f32())
+        let v = std.f64.rem_euclid(i.to_f64() * 0.6180339887498949, 1.0).to_f32()
+        let p = thigh(1.0, u, v)
+        // What lies inside the belly or between the legs needs none.
+        if p.x < 0.06 { continue }
+        let below = unit3(thigh(1.0, std.f32.min(1.0, u + 0.02), v).sub(p))
+        let normal = tangent(p.sub(thigh_core(1.0, u)), below)
+        let long = mix(0.46, 0.22, u) * mix(0.85, 1.15, luck(i, 31))
+        c.pair(Tuft {
+            root: p.sub(normal.scale(0.015))
+            normal
+            way: below.add(v3((luck(i, 32) - 0.5) * 0.3, 0.0, 0.0))
+            long
+            half: long * 0.34
+            lift: mix(0.05, 0.075, u) * mix(0.7, 1.3, luck(i, 33))
+            curl: (luck(i, 34) - 0.5) * 0.25
+            kind: BODY_TUFT
+            part: BODY
+            spot: p
+            seed: luck(i, 35)
+        })
+    }
+    // Wing arms: rows of leaf feathers on both faces, the longest underneath, over the roots of the long feathers.
+    let rows: [[f32; 5]; 4] = [[7.0, 0.58, 0.62, 0.120, 0.0], [8.0, 0.36, 0.50, 0.108, 0.5], [9.0, 0.16, 0.36, 0.095, 0.0], [11.0, 0.01, 0.27, 0.072, 0.5]]
+    for m in [1.0f32, -1.0] {
+        for face in 0..2 {
+            let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+            for k in 0..4 {
+                let row = rows[k]
+                for i in 0..row[0].to_u64() {
+                    let id = k * 20 + i
+                    let t = sat((i.to_f32() + 0.15 + row[4] * 0.6) / row[0])
+                    // Down the arm and out toward the wrist, as the long feathers run.
+                    let root = arm_at(m, t, row[1], f)
+                    let goal = arm_at(m, sat(t - 0.05), row[1] + 0.5, f)
+                    let outward = unit3(arm_at(m, sat(t - 0.06), row[1], f).sub(arm_at(m, sat(t + 0.06), row[1], f)))
+                    let way = unit3(goal.sub(root)).add(outward.scale(mix(1.1, 0.25, t)))
+                    c.leaf(Tuft {
+                        root: root.add(v3(0.0, 0.0, f * 0.022 * k.to_f32()))
+                        normal: v3(0.0, 0.20, f)
+                        way
+                        long: row[2] * mix(0.80, 1.05, t) * mix(0.92, 1.10, luck(id, 21))
+                        half: row[3] * 1.25 * mix(0.80, 1.05, t)
+                        lift: 0.05
+                        curl: 0.0
+                        kind: ARM_TUFT
+                        part: WINGS
+                        spot: v3(t, row[1] + 0.12, 0.0)
+                        seed: luck(id, 22)
+                    }, LEAF, 0.55)
+                }
+            }
+        }
+    }
+}
+
+/// A point on one face of the arm: `t` from wrist to shoulder, `a` from the upper edge to the rim.
+priv fn arm_at(m: f32, t: f32, a: f32, face: f32) -> math.Vec3 {
+    let around = std.f32.acos(std.f32.clamp(1.0 - 2.0 * std.f32.pow(sat(a), 0.8), -1.0, 1.0)) / std.f32.TAU
+    arm(m, t, if face > 0.0 { around } else { 1.0 - around })
+}

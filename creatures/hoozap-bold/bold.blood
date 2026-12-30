@@ -9,6 +9,7 @@ pub fn grow() -> Mesh {
     let c = Mesh.new()
     c.bodywork()
     c.face()
+    c.tufts()
     c.blades()
     c
 }
@@ -23,7 +24,7 @@ priv fn openness(p: Vertex) -> f32 {
         let to = v3(m[0], m[1], m[2]).sub(p.pos)
         let d = std.f32.sqrt(to.length_sq())
         // A mass does not shade its own skin.
-        if d < m[3] * 1.02 && p.kind != ARM && p.kind != FLIGHT && p.kind != TAIL_BLADE { continue }
+        if d < m[3] * 1.02 && p.kind != ARM && p.kind != ARM_TUFT && p.kind != FLIGHT && p.kind != TAIL_BLADE { continue }
         let r = m[3] / std.f32.max(d, m[3])
         shut += std.f32.max(0.0, p.normal.dot(to.scale(1.0 / d)) + 0.25) * r * r * 0.8
     }
@@ -52,7 +53,7 @@ pub fn build(mut out: [u32], mut counts: [u32]) -> u32 {
         out[o + 3] = snorm8(p.normal.x) | (snorm8(p.normal.y) << 8) | (snorm8(p.normal.z) << 16)
         out[o + 4] = wide16(p.spot.x) | (wide16(p.spot.y) << 16)
         out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (unorm8(openness(p)) << 24)
-        out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8)
+        out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8) | (unorm8(p.leaf[0]) << 16) | (unorm8(p.leaf[1]) << 24)
     }
     for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
     1

@@ -30,7 +30,7 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni), gl.STATIC_DRAW);
     const f = (i, n, t, norm, off) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
-    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24);
+    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26);
 
     let far = null;
     const backdrop = (w, h) => {
@@ -63,6 +63,17 @@
     // For pictures and tests: draws one view at any size and hands it back.
     window.shot = (view, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, ...view }, w, h); return canvas.toDataURL('image/png'); };
     window.counts = { triangles: ni / 3, vertices: nv, bytes: nv * WORDS * 4 + ni * 4, ms };
+    // Milliseconds for one finished picture: a pixel is read back each time, so the graphics card has really ended.
+    window.measure = async (view, w, h, rounds = 6) => {
+      const held = Inspect.held, pixel = new Uint8Array(4); let best = 1e9; Inspect.held = true; canvas.width = w; canvas.height = h;
+      for (let r = 0; r < rounds; r++) {
+        await new Promise(r => setTimeout(r, 30));
+        let n = 0; const t = performance.now();
+        do { draw({ ...home, part: -1, ...view }, w, h); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); n++; } while (performance.now() - t < 120);
+        best = Math.min(best, (performance.now() - t) / n);
+      }
+      Inspect.held = held; return best;
+    };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Inspect({
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, draw,

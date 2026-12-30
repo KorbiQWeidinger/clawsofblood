@@ -4,7 +4,7 @@ namespace bold
 /// The torso from the neck down: half its width in pixels, then its depth in front and behind, at even heights.
 const TORSO_TOP: f32 = 330.0
 const TORSO_LOW: f32 = 696.0
-const TORSO_HALF: [f32; 9] = [60.0, 135.0, 164.0, 176.0, 179.0, 175.0, 158.0, 116.0, 20.0]
+const TORSO_HALF: [f32; 9] = [60.0, 135.0, 164.0, 176.0, 179.0, 172.0, 153.0, 112.0, 24.0]
 const TORSO_FRONT: [f32; 9] = [0.20, 0.48, 0.62, 0.69, 0.69, 0.62, 0.50, 0.26, -0.18]
 const TORSO_BACK: [f32; 9] = [-0.40, -0.66, -0.78, -0.82, -0.82, -0.79, -0.70, -0.54, -0.28]
 
@@ -34,18 +34,33 @@ priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
     beside(m, x, y, sheet(x) + 0.02 + sn * table(ARM_FAT, u))
 }
 
+/// How thick the leg is from the hip to where the bare shank comes out of the plumage.
+const THIGH: [f32; 6] = [0.20, 0.285, 0.290, 0.235, 0.160, 0.095]
+
+/// The feathered thigh on side `m`: it starts inside the belly, swells and then tapers toward the foot.
+priv fn thigh(m: f32, u: f32, v: f32) -> math.Vec3 {
+    let mid = thigh_core(m, u)
+    let axis = unit3(thigh_core(m, std.f32.min(1.0, u + 0.02)).sub(thigh_core(m, std.f32.max(0.0, u - 0.02))))
+    let side = tangent(v3(1.0, 0.0, 0.0), axis)
+    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+    mid.add(side.scale(sn).add(side.cross(axis).scale(cs)).scale(table(THIGH, u) * std.f32.sqrt(sat((1.0 - u) * 14.0))))
+}
+
+priv fn thigh_core(m: f32, u: f32) -> math.Vec3 { bezier(v3(0.24 * m, -0.36, 0.04), v3(0.40 * m, -0.78, 0.12), v3(0.45 * m, -1.06, -0.02), u) }
+
 pub fn Mesh.bodywork(mut c: Mesh) {
     c.shell(28, 40, BODY, BODY_COAT, { u, v => torso(u, v) }, { u => torso(u, 0.0).lerp(torso(u, 0.5), 0.5) }, { u, v => torso(u, v) })
     for m in [1.0f32, -1.0] {
         c.shell(20, 14, WINGS, ARM, { u, v => arm(m, u, v) }, { u => arm(m, u, 0.0).lerp(arm(m, u, 0.5), 0.5) }, { u, v => v3(u, 0.5 - 0.5 * std.f32.cos(v * std.f32.TAU), 0.0) })
+        c.shell(14, 20, BODY, BODY_COAT, { u, v => thigh(m, u, v) }, { u => thigh_core(m, u) }, { u, v => thigh(m, u, v) })
         c.foot(m)
     }
 }
 
-/// A short leg that stands clear of the belly, three toes in front, one behind, and a claw on each.
+/// A short bare shank below the thigh, three toes in front, one behind, and a claw on each.
 priv fn Mesh.foot(mut c: Mesh, m: f32) {
-    let ankle = v3(0.45 * m, -1.13, -0.02)
-    c.limb(FEET, SKIN, v3(0.34 * m, -0.62, 0.0), v3(0.40 * m, -0.92, -0.06), ankle.add(v3(0.0, -0.03, 0.03)), [0.13, 0.115, 0.095, 0.095, 0.0])
+    let ankle = v3(0.45 * m, -1.20, -0.02)
+    c.limb(FEET, SKIN, v3(0.44 * m, -0.90, 0.0), v3(0.45 * m, -1.02, -0.02), ankle.add(v3(0.0, -0.03, 0.03)), [0.105, 0.098, 0.092, 0.095, 0.0])
     // Which way each toe points, in turns from straight ahead, and how long it is.
     for toe in [[0.0f32, 0.40], [0.105, 0.35], [-0.095, 0.35], [0.5, 0.25]] {
         let (sn, cs) = std.f32.sin_cos((toe[0] + 0.02) * m * std.f32.TAU)

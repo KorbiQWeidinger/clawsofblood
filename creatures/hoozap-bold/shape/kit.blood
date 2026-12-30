@@ -16,6 +16,9 @@ pub const LID: u8 = 7
 pub const EYE: u8 = 8
 pub const SKIN: u8 = 9
 pub const CLAW: u8 = 10
+pub const HEAD_TUFT: u8 = 11
+pub const BODY_TUFT: u8 = 12
+pub const ARM_TUFT: u8 = 13
 
 /// Parts that can be shown alone.
 pub const BODY: u8 = 0
@@ -37,6 +40,8 @@ pub struct Vertex {
     pub part: u8
     /// A number of its own for every piece, in `[0, 1]`.
     pub seed: f32 = 0.0
+    /// On a tuft: from root to tip and from side to side, both in `[0, 1]`.
+    pub leaf: [f32; 2] = [0.0, 0.0]
 }
 
 pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32> }
@@ -102,6 +107,8 @@ pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
 pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
 pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+/// Turns `d` toward the plane whose normal is `n`.
+pub fn tangent(d: math.Vec3, n: math.Vec3) -> math.Vec3 { unit3(d.sub(n.scale(d.dot(n)))) }
 pub fn bell(x: f32) -> f32 { std.f32.exp(-x * x) }
 
 /// The point at depth `z` that the reference camera sees at pixel `(px, py)`.
