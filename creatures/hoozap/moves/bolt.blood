@@ -19,6 +19,8 @@ uniform int kind;
 uniform vec4 gem, state;
 out vec2 vK; out float vA; flat out int vKind; out vec3 vN; out vec3 vP;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+// Seconds since `begin`, slowed down: rings and sparks take their time.
+float since(float begin){ return (now.x-begin)*.7; }
 vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
 // A jagged line: corners far apart, and smaller ones between them.
 vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.,f=1.; for(int i=0;i<4;i++){ float y=x*f, k=floor(y); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),y-k)*a; a*=.50; f*=2.6; } return v; }
@@ -32,7 +34,7 @@ vec3 path(int n,float t,float s,vec3 u,vec3 v,float len){
     return root+unit*(out_*t*mix(1.1,3.6,hash(vec2(float(n),s+4.)))+jag(t*4.,s+float(n)*13.)*.42*t);
   }
   // A ring opens where he set off, and one where he comes out.
-  bool last=n==17; float age=now.x-(last?.27:.07), r=mix(.5,2.6,1.-exp(-age*9.)), w=6.2832*t+s;
+  bool last=n==17; float age=since(last?.34:.10), r=mix(.5,2.6,1.-exp(-age*9.)), w=6.2832*t+s;
   return (last?to:from)+unit*(r*(u*cos(w)+v*sin(w))+jag(fract(t)*22.,s)*.20*smoothstep(0.,.05,t)*smoothstep(1.,.95,t));
 }
 void main(){
@@ -43,12 +45,12 @@ void main(){
     int id=gl_VertexID/6, n=id/PIECES, i=id%PIECES; float len=length(to-from);
     if(n<16&&len<.3*unit) return;
     // It strikes a new path many times a second, and holds the last one longer while it fades.
-    float s=now.z+floor(min(now.x,.34)*26.)*7.+floor(max(0.,now.x-.34)*11.)*3., t=float(i)/float(PIECES), e=1./float(PIECES), x=t+e*(k.y*.5+.5);
+    float s=now.z+floor(min(now.x,.41)*18.)*7.+floor(max(0.,now.x-.41)*8.)*3., t=float(i)/float(PIECES), e=1./float(PIECES), x=t+e*(k.y*.5+.5);
     vec3 a=path(n,x,s,u,v,len), p=a-eye; float d=length(p);
     // Both pieces that meet at a corner lean the same way there, so that the ribbon has no gaps.
     vec3 go=path(n,min(x+e*.6,1.),s,u,v,len)-path(n,max(x-e*.6,0.),s,u,v,len);
     float alive=now.y*now.y, wide=n==0?.050*(.25+.75*smoothstep(0.,.08,x)*smoothstep(1.,.85,x))*(.7+.6*hash(vec2(floor(x*9.),s))):n<4?.015:.018;
-    if(n>=16){ float age=now.x-(n==17?.27:.07); if(age<0.) return; alive=exp(-age*8.); wide=.022; }
+    if(n>=16){ float age=since(n==17?.34:.10); if(age<0.) return; alive=exp(-age*8.); wide=.022; }
     else if(n>=4){ if(hash(vec2(float(n),s+8.))<.25) return; wide*=1.-.8*x; alive*=1.-.6*x; }
     // As it dies it breaks into pieces.
     alive*=step(1.-now.y,.25+hash(vec2(floor(x*14.),float(n)+now.z)));
@@ -57,7 +59,7 @@ void main(){
     vec3 side=normalize(cross(go,p)+1e-6); gl_Position=lens*vec4(a+side*k.x*wide*4.,1.); vK=vec2(k.x,0.); return;
   }
   if(kind==1){
-    float n=float(gl_VertexID/6), h=hash(vec2(n,now.z)), last=step(.45,hash(vec2(n,now.z+1.))), age=now.x-(last>.5?.27+.05*h:.03+.07*h), live=.25+.55*h;
+    float n=float(gl_VertexID/6), h=hash(vec2(n,now.z)), last=step(.45,hash(vec2(n,now.z+1.))), age=since(last>.5?.34+.05*h:.04+.13*h), live=.25+.55*h;
     if(age<0.||age>live) return;
     vec3 dir=normalize(rnd3(n,now.z+5.)+way*mix(.9,.5,last)), g=dir*mix(5.,15.,hash(vec2(n,now.z+7.)));
     // They are braked by the air and fall.

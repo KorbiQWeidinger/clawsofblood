@@ -14,7 +14,7 @@ priv fn jumped(there: Life, mark: u64, rate: f32) -> (Bird, Life, u32, u32) {
     let missed: u32 = 0
     let p = a.plan(b, Wish {}, [l])
     assert a.jump(mut b, p, 0, 100.0)
-    for _ in 0..(rate * 0.6).to_u64() {
+    for _ in 0..(rate * 0.8).to_u64() {
         let left = a.step(mut b, 1.0 / rate)
         match a.strike(mut l) {
             .Hit { hurt: _ } => { hit += 1 }
@@ -36,7 +36,7 @@ priv fn score(l: Life) -> u32 {
     n
 }
 
-test "a jump goes 15 metres in a third of a second and ends in flight" {
+test "a jump goes 10.5 metres, takes him 0.37 seconds and ends in flight" {
     let b = Bird {}
     let a = Attack {}
     let p = a.plan(b, Wish {}, [])
@@ -45,8 +45,8 @@ test "a jump goes 15 metres in a third of a second and ends in flight" {
     while a.holds() {
         time += 1.0 / 240.0 - a.step(mut b, 1.0 / 240.0)
     }
-    assert (time - 0.3).abs() < 0.001
-    assert b.z < -JUMP.to_f64() && b.z > -JUMP.to_f64() - 1.0
+    assert (time - APART - GONE).abs() < 0.001
+    assert b.z < -JUMP.to_f64() && b.z > -JUMP.to_f64() - 1.2
     assert b.speed > CRUISE && !b.stalled
     assert a.burst() > 0.95
     let _ = a.step(mut b, 1.0)
@@ -55,7 +55,7 @@ test "a jump goes 15 metres in a third of a second and ends in flight" {
 
 test "every jump tells once whether it hit, the same at any frame rate" {
     for mark in 0..60u64 {
-        let l = Life { x: 2.5, go: math.Vec3 { x: 6.0, y: 0.0, z: 0.0 }, ..THERE }
+        let l = Life { x: 1.8, go: math.Vec3 { x: 6.0, y: 0.0, z: 0.0 }, ..THERE }
         let first = jumped(l, mark, 60.0)
         assert first.2 + first.3 == 1
         assert first.1.health == 100 - (if first.2 == 1 { JUMP_HURT } else { 0 })
@@ -88,7 +88,7 @@ test "a miss goes past, a hit goes through" {
 test "distance, speed across and evading make a miss more likely" {
     let still = score(THERE)
     assert still > 325 && still < 372
-    assert score(Life { z: -14.5, ..THERE }) < still
+    assert score(Life { z: -10.5, ..THERE }) < still
     assert score(Life { x: -3.0, go: math.Vec3 { x: 14.0, y: 0.0, z: 0.0 }, ..THERE }) < still - 80
     assert score(Life { evade: 0.5, ..THERE }) < still - 100
     assert score(Life { evade: 1.0, ..THERE }) == 0
@@ -102,7 +102,7 @@ test "the dice are fair" {
 
 test "he aims at the closest one in front of him and at nobody behind or too far to the side" {
     let near = Life { x: 1.0, y: 60.0, z: -6.0, who: 1 }
-    let far = Life { x: -1.0, y: 60.0, z: -13.0, who: 2 }
+    let far = Life { x: -1.0, y: 60.0, z: -10.0, who: 2 }
     let behind = Life { x: 0.0, y: 60.0, z: 5.0, who: 3 }
     let aside = Life { x: 8.0, y: 60.0, z: -4.0, who: 4 }
     let a = Attack {}
@@ -150,5 +150,5 @@ test "right is right, and up is up" {
     assert a.plan(b, Wish { climb: 1.0 }, []).ways[0].y > 0.5
     assert a.jump(mut b, r, 0, 100.0)
     while a.holds() { let _ = a.step(mut b, 1.0 / 60.0) }
-    assert b.x > 12.0 && b.yaw > 0.9
+    assert b.x > 8.4 && b.yaw > 0.9
 }
