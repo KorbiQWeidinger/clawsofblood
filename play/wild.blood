@@ -39,7 +39,7 @@ const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
-const LULL: f32 = 20.0
+const LULL: f32 = 12.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
 const EASY: f32 = 3.0
 /// How high above the ground they fight, so that nobody has to beat his wings all the time.
@@ -383,10 +383,13 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.too_strong(me) { HUNTERS } else if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
     }
     all
 }
+
+/// Whether he leaves a beginner alone, because he is of a higher level. Hit first he fights back all the same.
+priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool { f.near < EASY && me.level.to_f32() > f.near + 0.5 }
 
 /// How many go for `who`.
 priv fn Flock.hunters(f: Flock, g: Guest, who: u32) -> u32 {
@@ -502,7 +505,7 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
     for i in 0..f.all.len() {
         let w = f.all[i]
         let far = apart(w.bird, g.bird)
-        if far < best && bold(w.seed) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+        if far < best && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
             best = far
             next = .Some(i)
         }
