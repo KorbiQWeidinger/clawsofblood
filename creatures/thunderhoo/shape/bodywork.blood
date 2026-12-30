@@ -5,7 +5,7 @@ namespace thunderhoo
 /// The torso from the neck down to between the legs: half its width, then its depth in front and behind, at even heights.
 const TORSO_TOP: f32 = 1.26
 const TORSO_LOW: f32 = -0.52
-const TORSO_HALF: [f32; 9] = [0.44, 0.70, 0.90, 0.95, 0.93, 0.86, 0.75, 0.57, 0.24]
+const TORSO_HALF: [f32; 9] = [0.46, 0.72, 0.91, 0.95, 0.91, 0.81, 0.67, 0.49, 0.20]
 const TORSO_FRONT: [f32; 9] = [0.40, 0.58, 0.74, 0.82, 0.81, 0.73, 0.58, 0.38, 0.04]
 const TORSO_BACK: [f32; 9] = [-0.40, -0.52, -0.65, -0.73, -0.76, -0.75, -0.70, -0.60, -0.34]
 
@@ -24,10 +24,10 @@ priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
 }
 
 /// How thick the leg is from the hip to where the bare shank comes out of the plumage.
-const THIGH: [f32; 6] = [0.30, 0.330, 0.310, 0.250, 0.180, 0.110]
+const THIGH: [f32; 6] = [0.30, 0.320, 0.295, 0.240, 0.175, 0.110]
 
 /// The hip, the knee and the lower end of the thigh, on the right side.
-const LEG: [math.Vec3; 3] = [math.Vec3 { x: 0.35, y: -0.08, z: 0.0 }, math.Vec3 { x: 0.46, y: -0.36, z: 0.10 }, math.Vec3 { x: 0.400, y: -0.60, z: -0.01 }]
+const LEG: [math.Vec3; 3] = [math.Vec3 { x: 0.32, y: -0.06, z: 0.0 }, math.Vec3 { x: 0.42, y: -0.32, z: 0.10 }, math.Vec3 { x: 0.400, y: -0.54, z: -0.01 }]
 
 /// A round limb: where it starts, bends and ends, and how thick it is there.
 @derive(Copy)
@@ -43,17 +43,17 @@ priv fn toe_way(k: u64) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(TOES[k][0]
 priv fn toe(k: u64) -> Bone {
     let way = toe_way(k)
     let long = TOES[k][1]
-    Bone { a: ANKLE, b: ANKLE.add(way.scale(long * 0.60)).add(v3(0.0, 0.070, 0.0)), d: ANKLE.add(way.scale(long)).add(v3(0.0, -0.095, 0.0)), fat: [0.112, 0.106, 0.096, 0.092, 0.088, 0.070] }
+    Bone { a: ANKLE, b: ANKLE.add(way.scale(long * 0.60)).add(v3(0.0, 0.070, 0.0)), d: ANKLE.add(way.scale(long)).add(v3(0.0, -0.095, 0.0)), fat: [0.112, 0.104, 0.092, 0.096, 0.100, 0.080] }
 }
 
 /// The thigh, the shank, the toes, the root of the tail and the root of the ear, on the right side.
 priv fn bones() -> [Bone; 8] {
     [
         Bone { a: LEG[0], b: LEG[1], d: LEG[2], fat: THIGH },
-        Bone { a: v3(0.400, -0.48, 0.0), b: v3(0.400, -0.82, -0.05), d: ANKLE.add(v3(0.0, 0.0, 0.01)), fat: [0.120, 0.110, 0.102, 0.100, 0.110, 0.124] },
+        Bone { a: v3(0.400, -0.42, 0.0), b: v3(0.400, -0.82, -0.05), d: ANKLE.add(v3(0.0, 0.0, 0.01)), fat: [0.120, 0.108, 0.097, 0.092, 0.100, 0.122] },
         toe(0), toe(1), toe(2), toe(3),
-        Bone { a: v3(0.0, -0.10, -0.46), b: v3(0.03, -0.42, -0.62), d: v3(0.05, -0.74, -0.72), fat: [0.34, 0.33, 0.27, 0.19, 0.11, 0.04] },
-        Bone { a: head(v3(0.44, 0.52, 0.04)), b: head(v3(0.66, 0.74, 0.0)), d: head(v3(0.88, 0.98, -0.04)), fat: [0.150, 0.145, 0.125, 0.100, 0.070, 0.035] },
+        Bone { a: v3(0.0, 0.04, -0.44), b: v3(0.02, -0.26, -0.64), d: v3(0.04, -0.56, -0.80), fat: [0.36, 0.32, 0.25, 0.17, 0.10, 0.04] },
+        Bone { a: head(v3(0.44, 0.52, 0.04)), b: head(v3(0.64, 0.70, 0.0)), d: head(v3(0.82, 0.86, -0.04)), fat: [0.150, 0.140, 0.115, 0.085, 0.060, 0.030] },
     ]
 }
 
@@ -65,7 +65,7 @@ pub fn Mesh.claws(mut c: Mesh) {
             let way = v3(way.x * m, 0.0, way.z)
             let end = toe(k).d
             let end = v3(end.x * m, end.y, end.z)
-            c.limb(FEET, CLAW, end.sub(way.scale(0.03)).add(v3(0.0, 0.018, 0.0)), end.add(way.scale(0.20)).add(v3(0.0, 0.100, 0.0)), end.add(way.scale(0.275)).add(v3(0.0, -0.115, 0.0)), [0.068, 0.072, 0.058, 0.036, 0.0])
+            c.limb(FEET, CLAW, end.sub(way.scale(0.03)).add(v3(0.0, 0.018, 0.0)), end.add(way.scale(0.20)).add(v3(0.0, 0.100, 0.0)), end.add(way.scale(0.275)).add(v3(0.0, -0.115, 0.0)), [0.060, 0.062, 0.050, 0.031, 0.0])
         }
     }
 }

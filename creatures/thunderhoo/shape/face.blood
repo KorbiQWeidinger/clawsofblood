@@ -66,10 +66,13 @@ const EDGE_X: [f32; 11] = [3.0, 10.5, 15.5, 19.5, 25.0, 34.5, 23.0, 14.4, 8.6, 4
 const EDGE_Y: [f32; 11] = [0.0, -9.0, -20.0, -32.0, -41.0, -47.0, -54.0, -64.0, -77.0, -89.5, -99.0]
 const EDGE_Z: [f32; 11] = [-0.030, -0.026, -0.024, -0.026, -0.024, -0.016, 0.052, 0.088, 0.106, 0.114, 0.119]
 
+/// His beak is small for his face: it keeps its tip and its proportions.
+priv fn beak_point(x: f32, y: f32, lift: f32) -> math.Vec3 { face_point(x * 0.80, y * 0.74 - 25.0, lift * 0.86) }
+
 /// How much of the way round the beak is its outside. The rest is the roof of the mouth.
 const OUTSIDE: f32 = 0.75
 
-priv fn beak_core(u: f32) -> math.Vec3 { face_point(0.0, table(CHEEK_Y, u), 0.4 * table(RIDGE_Z, u) + 0.6 * table(EDGE_Z, u) + 0.004) }
+priv fn beak_core(u: f32) -> math.Vec3 { beak_point(0.0, table(CHEEK_Y, u), 0.4 * table(RIDGE_Z, u) + 0.6 * table(EDGE_Z, u) + 0.004) }
 
 priv fn beak_skin(u: f32, v: f32) -> math.Vec3 {
     let ex = table(EDGE_X, u)
@@ -79,7 +82,7 @@ priv fn beak_skin(u: f32, v: f32) -> math.Vec3 {
         // From the right edge back to the left. It sags like a tongue, which closes the mouth from side to side.
         let t = 1.0 - 2.0 * (v - OUTSIDE) / (1.0 - OUTSIDE)
         let sag = (1.0 - t * t * t * t * t * t) * step01(0.38, 0.50, u) * (1.0 - step01(0.66, 0.92, u))
-        return face_point(ex * t, ey - 11.0 * sag, ez - 0.022 * (1.0 - t * t) * (1.0 - u) - 0.010 * sag)
+        return beak_point(ex * t, ey - 11.0 * sag, ez - 0.022 * (1.0 - t * t) * (1.0 - u) - 0.010 * sag)
     }
     let t = v / OUTSIDE * 2.0 - 1.0
     // A little round on the ridge, so that it carries a line of light.
@@ -89,7 +92,7 @@ priv fn beak_skin(u: f32, v: f32) -> math.Vec3 {
     let e = a * (2.0 * a - 1.0)
     let m: f32 = if t < 0.0 { -1.0 } else { 1.0 }
     let x = (c * table(CHEEK_X, u) + e * ex) * m * sat(t.abs() * 20.0)
-    face_point(x, r * table(RIDGE_Y, u) + c * table(CHEEK_Y, u) + e * ey, r * table(RIDGE_Z, u) + c * table(CHEEK_Z, u) + e * ez)
+    beak_point(x, r * table(RIDGE_Y, u) + c * table(CHEEK_Y, u) + e * ey, r * table(RIDGE_Z, u) + c * table(CHEEK_Z, u) + e * ez)
 }
 
 /// The lower beak: a slim scoop from one corner of the mouth to the other that follows the cutting edge at a small distance.
@@ -102,7 +105,7 @@ priv fn gape(u: f32, v: f32) -> math.Vec3 {
     let y = -48.0 - 18.5 * std.f32.pow(full, 0.85)
     let z = -0.022 + 0.112 * std.f32.pow(full, 0.80)
     let thick = 0.6 + 6.4 * round
-    face_point(34.0 * x * (1.0 - 0.06 * round * (1.0 - cs) * 0.5), y - thick + thick * cs, (z - 0.06) * 0.5 + (z + 0.06) * 0.5 * sn - 0.018 * round * (0.5 - 0.5 * cs))
+    beak_point(34.0 * x * (1.0 - 0.06 * round * (1.0 - cs) * 0.5), y - thick + thick * cs, (z - 0.06) * 0.5 + (z + 0.06) * 0.5 * sn - 0.018 * round * (0.5 - 0.5 * cs))
 }
 
 priv fn socket_axis(m: f32) -> math.Vec3 { unit3(v3(m * 0.30, 0.01, 1.0)) }

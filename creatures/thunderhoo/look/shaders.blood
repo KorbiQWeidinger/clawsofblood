@@ -162,10 +162,10 @@ float mask(vec2 q){
   vec2 a=p; a.y-=kin[1].x*smoothstep(10.,60.,p.x);
   // The brow is one steep V that starts at the root of the beak and thins out below the ears.
   float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(0.,-24.,15.),vec3(14.,8.,20.)),seg(a,vec3(14.,8.,20.),vec3(44.,52.,24.))),
-    max(seg(a,vec3(44.,52.,24.),vec3(88.,90.,21.)),seg(a,vec3(88.,90.,21.),vec3(146.,126.,0.))));
+    max(seg(a,vec3(44.,52.,24.),vec3(90.,98.,22.)),seg(a,vec3(90.,98.,22.),vec3(146.,148.,0.))));
   float disc=(1.-length((p-vec2(0.,-4.))/vec2(190.,140.)))*140.;
   float patch_=(length((p-vec2(110.,8.))/vec2(88.,62.))-1.)*62.;
-  float low=-14.-(p.y-(p.x-60.)*.06), gap=length(vec2(p.x-88.,q.y*1.1));
+  float low=-8.-(p.y-max(0.,p.x-60.)*.12), gap=length(vec2(p.x-88.,q.y*1.1));
   return max(min(b,gap-48.),min(min(min(disc,patch_),low),gap-58.));
 }
 // A jagged line: the offset at `x`.
@@ -173,13 +173,13 @@ float zig(float x,float id){ float i=floor(x); return mix(hash(vec2(i,id)),hash(
 // Lightning in the quill of a long feather: a jagged line along it that throws branches toward the tip, on one side and the
 // other. `v` goes from edge to edge, -1 to 1; seven times that is about the feather's length.
 vec3 veins(float u,float v){
-  float n=floor(vSeed*30.+.5), d=abs(v-zig(u*15.,n)*.20)+4.*max(0.,abs(u-.56)-.30), thin=mix(.050,.018,smoothstep(.3,.86,u));
-  for(int i=0;i<5;i++){
-    float k=float(i), from=.34+.095*k+.05*hash(vec2(n,k)), s=v*(mod(k+n,2.)<.5?1.:-1.), far=.45+.35*hash(vec2(k,n));
+  float n=floor(vSeed*30.+.5), d=abs(v-zig(u*15.,n)*.24)+4.*max(0.,abs(u-.56)-.30), thin=mix(.026,.010,smoothstep(.3,.86,u));
+  for(int i=0;i<4;i++){
+    float k=float(i), from=.33+.115*k+.05*hash(vec2(n,k)), s=v*(mod(k+n,2.)<.5?1.:-1.), far=.45+.35*hash(vec2(k,n));
     d=min(d,.72*abs(u*7.-from*7.-1.25*s-zig(s*7.,n+k*3.)*.55)+3.*max(0.,max(-s,s-far))+.02*s);
   }
   float px=max(fwidth(v),1e-3);
-  return core(vec3(.70,.96,1.))*smoothstep(thin+px,thin*.3,d)+zap(vec3(.04,.52,.78))*(exp(-d*14.)*.75+exp(-d*4.)*.14)*smoothstep(.18,.34,u)*smoothstep(.95,.80,u);
+  return core(vec3(.70,.96,1.))*smoothstep(thin+px,thin*.3,d)+zap(vec3(.04,.52,.78))*(exp(-d*22.)*.70+exp(-d*5.)*.12)*smoothstep(.18,.34,u)*smoothstep(.95,.80,u);
 }
 // The circle and line of the standing stones: how far a point of the chest lies outside the stroke.
 float mark(vec2 m){ float r=length(m); return min(abs(r-.170),max(abs(m.x),max(abs(m.y)-.555,.170-r)))-.0190*smoothstep(.60,.20,abs(m.y))-.003; }
@@ -199,7 +199,7 @@ void paint(){
   if(vKind==15){ float r=length(vSpot.xy); o=vec4(vec3(1.,.62,.22)*sat(1.-r)*(.7+.5*hash(vec2(floor(pulse.x*9.),vSeed*77.)))*1.5*kin[2].w,1.); return; }
   if(vKind==14){
     float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y)*smoothstep(.995,.86,vSpot.x);
-    o=vec4(vec3(.60,.38,.17)*k*g*g*g*.60,1.); return;
+    o=vec4(vec3(.60,.38,.17)*k*g*g*g*(vSeed>.75?.25:.50),1.); return;
   }
   float hair=0., lone=0., fray=0., mid_=0., wide_=1.;
   if(vKind==11||vKind==12){
@@ -218,8 +218,8 @@ void paint(){
     // Its root is ragged as well, so that it grows out of the coat instead of lying on it.
     solid*=smoothstep(0.,.05,vLeaf.x-.16*hash(vec2(i,vSeed*41.))*step(.5,float(vKind-10))+.02);
     // No feather grows into the open beak.
-    vec2 q=vec2(vRest.x,vRest.y-1.025)*216.; float jut=1.-q.x*q.x/1190.;
-    if(solid<.04||(vRest.z>.6&&jut>0.&&q.y+7.*(1.-jut)<-43.&&q.y>-54.-17.*jut)) discard;
+    vec2 q=vec2(vRest.x,vRest.y-1.591)*327.; float jut=1.-q.x*q.x/760.;
+    if(solid<.04||(vRest.z>.5&&vRest.y>1.2&&jut>0.&&q.y+5.*(1.-jut)<-57.&&q.y>-65.-12.5*jut)) discard;
     lone=mix(hash(vec2(vSeed*91.,3.))-.5,h-.5,step(.3,fray))*mix(.9,.10,step(.3,fray)); hair=(h-.5)*mix(.35,.55,fray)*smoothstep(.1,.5,vLeaf.x)+strands(s_*mix(26.,30.,fray)+vSeed*90.,vLeaf.x*2.5)*mix(.5,.9,fray)+(strands(s_*62.+vSeed*50.,vLeaf.x*3.)*1.6+strands(s_*120.+vSeed*20.,vLeaf.x*4.)*2.2+strands(s_*200.+vSeed*70.,vLeaf.x*5.)*1.9)*mix(1.,.8,fray)+(one-.5)*.35*part_;
   }
   vec3 V=normalize(EYE-vP), N=normalize(vN);
@@ -248,10 +248,10 @@ void paint(){
     float band=smoothstep(.10,.03,abs(p.y-jaw))*step(.1,p.z)*smoothstep(.80,.45,abs(p.x));
     // Single strands reach over the border of the markings.
     w+=lone*15.; bib+=lone*.055; float soft=tuft?mix(.12,1.,fray):.4, white=max(smoothstep(-4.*soft,4.*soft,w),smoothstep(-.016*soft,.016*soft,bib));
-    float crown=smoothstep(1.1,1.9,p.y), body=smoothstep(.95,.35,p.y), fall=smoothstep(.6,-1.,p.y);
+    vec3 deep=mix(vec3(.60,.72,.80),vec3(1.),white); float crown=smoothstep(1.1,1.9,p.y), body=smoothstep(.95,.35,p.y), fall=smoothstep(.6,-1.,p.y);
     dark=mix(mix(vec3(.030,.040,.092),vec3(.020,.026,.056),fall),vec3(.23,.26,.38),white);
-    mid=mix(mix(vec3(.112,.142,.262),vec3(.136,.174,.306),crown),vec3(.140,.180,.315),body); mid=mix(mix(mid,vec3(.092,.118,.208),fall),vec3(.555,.565,.645),white);
-    light=mix(mix(vec3(.205,.260,.440),vec3(.268,.342,.525),crown),vec3(.290,.365,.565),body); light=mix(mix(light,vec3(.195,.248,.395),fall),vec3(.755,.765,.83),white);
+    mid=mix(mix(vec3(.112,.142,.262),vec3(.136,.174,.306),crown),vec3(.140,.180,.315),body); mid=mix(mix(mid,vec3(.092,.118,.208),fall),vec3(.600,.595,.650),white)*deep;
+    light=mix(mix(vec3(.205,.260,.440),vec3(.268,.342,.525),crown),vec3(.290,.365,.565),body); light=mix(mix(light,vec3(.195,.248,.395),fall),vec3(.82,.81,.85),white)*deep;
     // The hollow round each eye is the darkest blue.
     float hollow=smoothstep(112.,62.,gap)*(1.-white)*step(.12,p.z); mid=mix(mid,vec3(.095,.130,.265),hollow*.75); light=mix(light,vec3(.250,.320,.560),hollow*.7); fine=hollow;
     mid=mix(mid,vec3(.115,.160,.330),band*(1.-white)*.8); light=mix(light,vec3(.285,.380,.680),band*(1.-white)*.8);
@@ -262,7 +262,7 @@ void paint(){
     carve=smoothstep(-.012,.012,bib)*smoothstep(.12,.02,vHead); pale=white; dye=max(1.-white,SNOW);
     if(!tuft){ float face_=smoothstep(.45,.62,p.y)*smoothstep(.0,.25,p.z), g=mix(mix(.34,.82,face_),mix(.62,.94,face_),white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
       // Behind the open beak it is dark.
-      float jut=1.-q.x*q.x/1190., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-41.,-44.,q.y+7.*(1.-jut))*smoothstep(-55.-17.*jut,-52.-17.*jut,q.y);
+      float jut=1.-q.x*q.x/760., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-55.,-58.,q.y+5.*(1.-jut))*smoothstep(-66.-12.5*jut,-63.-12.5*jut,q.y);
       dark*=1.-.95*maw; mid*=1.-.95*maw; light*=1.-.95*maw; rim*=1.-maw;
       // The lids are black out to both corners of the eye.
       vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.635)*.287,p.y-1.025)/.262; float l=max(length(e),1e-4); vec2 d=e/l;
@@ -272,7 +272,7 @@ void paint(){
     float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
     float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
     dark=mix(vec3(.030,.075,.140),vec3(.030,.040,.085),smoothstep(.45,1.,a));
-    mid=mix(vec3(.075,.135,.245),vec3(.052,.066,.118),smoothstep(.35,1.,a)); mid=mix(mid,vec3(.055,.250,.360),teal*.32);
+    mid=mix(vec3(.075,.135,.245),vec3(.052,.066,.118),smoothstep(.35,1.,a)); mid=mix(mid,vec3(.055,.250,.360),teal*.32)*.72;
     // A turquoise shimmer lies on some feathers in soft patches. It wanders over them as the view turns, broken by fine barbs.
     float a_=abs(vLeaf.y*2.-1.), way_=vLeaf.x-.55*a_, comb=strands(way_*70.+vSeed*40.,vLeaf.y*7.+vSeed*30.)*.9+strands(way_*150.,vLeaf.y*9.+vSeed*70.)*.9+strands(vLeaf.y*30.+vSeed*20.,vLeaf.x*3.)*.7;
     float some=smoothstep(.30,.85,.62*vn(vec2(t*7.+3.,a*3.5+5.))+.50*fract(vSeed*7.31)), lean=.5+.5*sin(dot(V,vec3(5.,3.,2.))+vSeed*9.);
@@ -284,8 +284,8 @@ void paint(){
     mid+=mix(vec3(.010,.060,.075),zap(vec3(.015,.27,.30)),pulse.y)*heart; light=mix(mid*1.55,mix(vec3(.13,.34,.42),zap(vec3(.20,.86,.88)),pulse.y),sat(heart*.70)); add+=zap(vec3(.02,.22,.23))*heart*pulse.y; rim=tuft?1.:0.; dye=1.-pulse.y*sat(heart*.70);
   } else if(blade){
     float u=vSpot.x, a=vSpot.y, v=a*vSpot.z, lap=vKind==5?step(.95,vSeed):0., tip=vKind==5?mix(smoothstep(.56,.74,u+.20*a*a),smoothstep(.62,1.25,u+.22*a*a),lap):vKind==4?smoothstep(.62,.95,u):smoothstep(.64,.95,u+.10*a*a);
-    vec3 root=vKind==5?vec3(.085,.110,.225):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
-    vec3 body=vKind==5?vec3(.150,.190,.320):vKind==4?vec3(.140,.180,.320):vec3(.125,.138,.215);
+    vec3 root=vKind==5?vec3(.050,.072,.165):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
+    vec3 body=vKind==5?vec3(.090,.125,.270):vKind==4?vec3(.140,.180,.320):vec3(.125,.138,.215);
     mid=mix(root,body,smoothstep(.10,.62,u));
     // Each half is a clean facet: the upper one catches the light.
     mid*=vSpot.z>0.?1.16:.86; mid=mix(mid,mid*1.35+.02,a*a*.8);
@@ -298,12 +298,12 @@ void paint(){
     dark=mid*.55; light=mid*1.30;
     float px=(1.-a)/max(fwidth(a),1e-4);
     float line=smoothstep(2.6,.6,px)*smoothstep(.02,.2,u)*(1.-smoothstep(.985,1.,u));
-    vec3 trim=mix(vKind==4?vec3(.42,.52,.72):vec3(.52,.55,.70),vec3(1.,.90,.70),smoothstep(.2,.8,tip));
+    vec3 trim=mix(vec3(.30,.36,.54),vec3(1.,.90,.70),smoothstep(.2,.8,tip))*(1.-.75*lap);
     // While charging, a sliver of light lies along the lower edge: bright and full in its middle, thinning out to both ends.
     float at=(u-.31)/(u<.31?.13:.19), swell=exp(-at*at), in_=(1.-a)/max(.22*swell,.004), edge=v<0.?swell*exp(-in_*in_*2.2):0., core=v<0.?swell*swell*exp(-in_*in_*16.):0.;
     if(vKind==5){ edge=core=0.;
       // The ear grows out of the head's coat: its colour at the root, warm light along the lower fringe.
-      float home=smoothstep(.62,.10,u); mid=mix(mid,vec3(.120,.155,.262)*(1.+tone*1.3),home*.95); light=mid*1.22; dark=mid*.6;
+      float home=smoothstep(.62,.10,u); mid=mix(mid,vec3(.080,.120,.250)*(1.+tone*1.3),home*.95); light=mid*1.22; dark=mid*.6;
       add+=vec3(.42,.30,.22)*smoothstep(.45,1.,a)*(v<0.?1.:.35)*smoothstep(.12,.45,u)*(1.-tip*.7)*.55; }
     add+=(CYAN*edge*.62+zap(vec3(.55,.88,.92))*core*.80)*pulse.y+trim*line*.55;
     if(vKind==3) add+=veins(u,v)*(.62+.18*sin(pulse.x*1.1-u*4.+vSeed*60.)+.9*pulse.y);
@@ -371,10 +371,11 @@ void paint(){
     c=mix(c,skin_,smoothstep(-px,px,over));
     o=vec4(c,1.); return;
   } else if(vKind==9){
-    // Slate-blue skin: broad plates over the toes, small scales on the shank and pads underneath.
+    // Slate-blue skin: broad plates over the toes, rings round the shank and pads underneath.
     float top=smoothstep(-.25,.35,vSpot.y), toe=smoothstep(.22,.34,vSpot.x), knuckle=smoothstep(.96,.84,vSpot.x);
     float x=vSpot.x*13.+.35*vSpot.z*vSpot.z, d=abs(fract(x)-.5)*2., plate=mix(1.,smoothstep(1.,.72,d),knuckle);
-    vec2 g=vec2(atan(vSpot.z,vSpot.y)*3.2,vP.y*30.); g.x+=.5*step(1.,mod(g.y,2.)); vec2 e=abs(fract(g)-.5)*2.; float scale_=smoothstep(1.02,.60,max(e.x,e.y));
+    // Rings run round the front of the shank, and break up into scales behind.
+    float around=atan(vSpot.z,vSpot.y), ring=abs(fract(vRest.y*17.+.16*cos(around)*step(vSpot.x,0.))-.5)*2.; vec2 e=vec2(abs(fract(around*1.6+.5*step(1.,mod(vRest.y*17.,2.)))-.5)*2.*smoothstep(1.3,1.9,abs(around)),ring); float scale_=smoothstep(1.02,.55,max(e.x,e.y));
     float sole=smoothstep(-.35,-.70,N.y); scale_=mix(scale_,vn(vP.xz*46.)*.5+.5,sole); float seam=mix(scale_,mix(vn(vP.xz*70.)*.5+.5,plate,top),toe), tilt=toe*top*(fract(x)-.5);
     lit=sat(lit+tilt*.42-.10*(1.-seam)); float k=mix(.50,1.05,seam)*(.90+.22*vn(vP.xz*38.+vP.y*31.));
     dark=vec3(.040,.080,.130)*k; mid=vec3(.150,.265,.375)*k; light=vec3(.430,.600,.710)*k; gloss=.22*seam; rim=.7; dye=1.;
@@ -398,8 +399,10 @@ void paint(){
     shade*=mix(1.,mix(.78,1.18,u),fine); shade=mix(shade,1.04+(shade-1.)*.62,pale);
     dark*=shade; mid*=shade; light*=shade; float px=(1.-a)/max(fwidth(v),1e-4);
     // A faint quill.
-    if(kind==2) add+=light*.07*smoothstep(.05,.01,a)*smoothstep(.05,.3,u)*smoothstep(1.,.7,u);
+    if(kind==2) add+=light*.10*smoothstep(.05,.01,a)*smoothstep(.05,.3,u)*smoothstep(1.,.7,u);
     add+=light*(kind==2?.55:mix(.05,.02,fray))*smoothstep(2.2,.5,px)*smoothstep(.25,.7,u);
+    // A thin line of old gold runs round the tips on wing, flank and thigh.
+    add+=vec3(.42,.29,.15)*(kind==2?.55:.40*smoothstep(.30,.0,vSpot.y))*(1.-pale)*(1.-SNOW)*smoothstep(3.,.6,px)*smoothstep(.45,.85,u);
     rim*=kind==2?.55:mix(.25,mix(.80,1.05,fray),u)*(1.+hair);
   }
   lit*=mix(.35,1.,open);
@@ -428,7 +431,9 @@ void paint(){
       // It always glows, slowly brighter and darker.
       float live=max(surge,mix(.62+.12*sin(pulse.x*1.1),.80+.20*sin(pulse.x*31.),pulse.y));
       {
-        c=mix(c,core(vec3(.84,1.,1.)),in_*min(1.,live*1.25)); add+=CYAN*live*carve*(1.-in_*.7)*(.60*exp(-max(d,0.)*36.)+.13*exp(-max(d,0.)*7.));
+        // The plumage round it takes on its colour, so that the light stands out from the white.
+        float near=live*carve*(1.-in_)*(.75*exp(-max(d,0.)*20.)+.22*exp(-max(d,0.)*4.)); c=mix(c,c*zap(vec3(.10,.62,.86)),min(near,1.)); add+=CYAN*near*.55;
+        c=mix(c,core(vec3(.84,1.,1.)),in_*min(1.,live*1.6));
         // Short arcs jump out of the ring into the fur.
         float beat=floor(pulse.x*17.);
         if(max(surge,pulse.y)>.01) for(int i=0;i<4;i++){
