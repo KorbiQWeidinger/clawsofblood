@@ -12,4 +12,6 @@ interface BloodModule {
   __wasm_call_ctors?(): void;
   /** Returns 0 when there is no room. The address comes as a signed number: `>>> 0` makes it usable. */
   blood_alloc(bytes: number, align: number): number;
+  /** Gives back what `blood_alloc` gave, with the same number of bytes. */
+  blood_free(at: number, bytes: number): void;
 }

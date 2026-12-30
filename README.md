@@ -65,6 +65,9 @@ never `/favicon.png`.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
+- `biomes/voltwood-assets/`: each asset of Voltwood alone or six versions side by side. A version is a
+  number: `?fern=4821` always grows the same fern with the forest's own code, drawn by the forest's own `host.js`. What there is
+  to see is listed in `biomes/voltwood/gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
