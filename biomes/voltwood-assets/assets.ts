@@ -21,7 +21,7 @@ interface Host {
 }
 interface Window {
   Stage: { cam: object; open(h: Host): void; arrive(m: Carved): void; plan(stand: (p: Standing) => void, chosen: Set<Form>): void };
-  voltwood: { parts: { mist: number }; drawn: { triangles: number } };
+  voltwood: { Q: { detail: number }; parts: { mist: number }; drawn: { triangles: number } };
 }
 
 {
@@ -69,7 +69,7 @@ interface Window {
         if (i) { p.r = Math.max(Math.hypot(i.x1 - i.x0, i.z1 - i.z0) * .42, 8); p.lo = -14; p.hi = Math.max(4, ...i.props.map(q => host.reach[q.shape][1] * q.size * .9)); }
       } else {
         let slot = host.shapes.findIndex(s => !s); if (slot < 0) slot = host.shapes.length;
-        const own = a.how !== 'tile'; p.slot = slot;
+        const own = /^\d/.test(a.how); p.slot = slot;
         // A shared shape has four forms, for four distances. What is part of the ground comes in one here.
         p.forms = own ? [0, 1, 2, 3].map(lod => order(k + '/' + lod, [a.id, number, lod, 0, 0], -lod, slot)) : Array(4).fill(order(k, [a.id, number, 0, 0, 0], -5, slot));
         host.shapes[slot] = p.forms;
@@ -108,7 +108,7 @@ interface Window {
   const arrange = () => {
     const rel = asset === all, wide = canvas.clientWidth > canvas.clientHeight, n = pieces.length;
     const size = (p: Piece) => rel ? 1 / Math.max(p.r, (p.hi - p.lo) * .55) : 1;
-    const lift = (p: Piece) => Math.max(0, p.isle ? -p.lo : p.r * .55);
+    const lift = (p: Piece) => p.isle ? -p.lo : Math.max(p.r * .55, -p.lo);
     box.r = Math.max(...pieces.map(p => p.r * size(p))); box.hi = Math.max(...pieces.map(p => p.hi * size(p))); box.lo = Math.max(...pieces.map(p => lift(p) * size(p)));
     box.cols = n === 1 ? 1 : rel ? (wide ? 7 : 4) : canvas.clientWidth > canvas.clientHeight * 1.8 ? 6 : wide ? 3 : 2; box.rows = Math.ceil(n / box.cols);
     const t = eye.tilt, sn = Math.sin(t), cs = Math.cos(t), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
@@ -150,7 +150,8 @@ interface Window {
       const p = s.p; p.seen = frame;
       if (p.isle) { land(s, p.isle, stand, chosen); continue; }
       Object.assign(p.stand!, { x: s.x, y: s.y, z: s.z, size: s.size }); stand(p.stand!);
-      // Everything stands on a piece of ground, as wide as it needs.
+      if (p.asset.how === 'hang') continue;
+      // Everything else stands on a piece of ground, as wide as it needs.
       const under = grow(ground, Math.max(2, Math.round(p.r * 112)));
       stand({ ...under.stand!, x: s.x, y: s.y, z: s.z, size: s.size });
     }
@@ -169,7 +170,7 @@ interface Window {
       const f = tile(l, tx, tz); if (f.state !== 2) return;
       const w = TILE * 2 ** l, a = tx * w + dx - cam.x, b = tz * w + dz - cam.z;
       f.d = Math.hypot(Math.max(a, 0, -(a + w)), Math.max(b, 0, -(b + w)), Math.max(0, cam.y - s.y - 25));
-      if (l > 0 && f.d < w * 1.05) {
+      if (l > 0 && f.d < w * 1.05 * window.voltwood.Q.detail) {
         const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([p, q]) => [tx * 2 + p, tz * 2 + q]).filter(([p, q]) => covers(l - 1, p, q));
         if (kids.map(([p, q]) => tile(l - 1, p, q)).every(q => q.state === 2)) { kids.forEach(([p, q]) => pick(l - 1, p, q)); return; }
       }
@@ -199,7 +200,7 @@ interface Window {
     const facts = [`${fps.toFixed(0)} fps`, `${count(window.voltwood.drawn.triangles)} triangles in view`];
     const p = pieces[0];
     if (pieces.length === 1) {
-      if (p.triangles) facts.push(`${count(p.triangles)} for it alone${p.stand!.beat < 0 ? '' : ', up close'}`, `${metres(p.hi)} tall`);
+      if (p.triangles) facts.push(`${count(p.triangles)} for it alone${p.stand!.beat < 0 ? '' : ', up close'}`, p.asset.how === 'hang' ? `${metres(p.hi - p.lo)} long` : `${metres(p.hi)} tall`);
       if (p.isle) facts.push(`${metres(Math.max(p.isle.x1 - p.isle.x0, p.isle.z1 - p.isle.z0))} wide`, `in the forest at ${p.isle.x.toFixed(0)}, ${p.isle.z.toFixed(0)}`);
     }
     const sharp = canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 3); if (sharp < .98) facts.push(`${Math.round(sharp * 100)}% resolution`);
@@ -223,7 +224,7 @@ interface Window {
   const address = () => asset === all ? location.pathname : `?${asset.word}=${numbers.join(',')}`;
   const show = (a: Asset, list: number[], push = true) => {
     const other = a !== asset;
-    asset = a; numbers = list; many = list.length > 1;
+    asset = a; numbers = list; many = list.length > 1; tags.className = a === all ? 'names' : '';
     if (push) history.pushState({ deep: (history.state?.deep ?? 0) + 1 }, '', address() + location.hash);
     pieces = a === all ? assets.filter(q => q.how !== 'isle').map(q => grow(q, q.own[0] ?? 4)) : list.map(n => grow(a, n));
     if (other) Object.assign(eye, START, { tilt: a.how === 'isle' ? .42 : .3 });

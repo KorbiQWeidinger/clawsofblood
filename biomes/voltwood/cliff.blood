@@ -30,10 +30,43 @@ pub fn block_at(x: f64, z: f64, w: f64, seed: u32) -> Block {
     best
 }
 
+/// The three corners of the triangle a place lies in, on a grid of triangles with sides `w` long, and how much each counts.
+///
+/// Whatever is known only at the corners becomes flat faces that meet in straight edges, without a gap anywhere.
+priv fn corners_of(x: f64, z: f64, w: f64) -> [(i64, i64, f32); 3] {
+    let v = z / (w * 0.8660254)
+    let u = x / w - 0.5 * v
+    let i = std.f64.floor(u)
+    let j = std.f64.floor(v)
+    let a = (u - i).to_f32()
+    let b = (v - j).to_f32()
+    let p = i.to_i64()
+    let q = j.to_i64()
+    if a + b < 1.0 { [(p, q, 1.0 - a - b), (p + 1, q, a), (p, q + 1, b)] }
+    else { [(p + 1, q + 1, a + b - 1.0), (p, q + 1, 1.0 - a), (p + 1, q, 1.0 - b)] }
+}
+
+/// A landscape of flat faces between 0 and 1.
+pub fn facet(x: f64, z: f64, w: f64, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    for c in corners_of(x, z, w) {
+        let (i, j, much) = c
+        sum += much * rnd(i, j, seed)
+    }
+    sum
+}
+
 priv const SHARD: f64 = 3.6
 
-/// What is known about the blocks along the edges of a layer, so that each is looked at only once.
-pub struct Shards { seen: Map<(i64, i64), (f32, f32, f32)> }
+/// How far inside a layer a corner of the grid lies: the outline of an island as straight breaks, each a little off.
+priv fn stake(k: u64, i: i64, j: i64) -> f32 {
+    let z = j.to_f64() * SHARD * 0.8660254
+    let x = (i.to_f64() + 0.5 * j.to_f64()) * SHARD
+    inside(k, x, z) + 1.3 * (rnd(i, j, WORLD + 650 + k.to_u32()) - 0.5)
+}
+
+/// What is known about the corners along the edges of a layer, so that each is looked at only once.
+pub struct Shards { seen: Map<(i64, i64), f32> }
 
 pub fn Shards.new() -> Shards { Shards { seen: Map.new() } }
 
@@ -41,25 +74,37 @@ pub fn Shards.new() -> Shards { Shards { seen: Map.new() } }
 /// `f` is what [[inside]] says; the edge moves by less than a metre, and not at all where water runs over it.
 pub fn Shards.cut(mut m: Shards, k: u64, x: f64, z: f64, f: f32, brooks: Vec<Brook>) -> f32 {
     if f < -2.2 || f > 3.0 { return f }
-    let q = block_at(x, z, SHARD, WORLD + 640 + k.to_u32() * 3)
-    let (at, gx, gz) = m.seen.get((q.i, q.j)) ?? (-99.0f32, 0.0f32, 0.0f32)
-    if at < -90.0 {
-        at = inside(k, q.x, q.z)
-        gx = (inside(k, q.x + 0.9, q.z) - inside(k, q.x - 0.9, q.z)) / 1.8
-        gz = (inside(k, q.x, q.z + 0.9) - inside(k, q.x, q.z - 0.9)) / 1.8
-        // Each block has slipped a little, and its face is turned a little.
-        at += 0.9 * (rnd(q.i, q.j, WORLD + 650) - 0.5)
-        let turn = 0.7 * (rnd(q.i, q.j, WORLD + 651) - 0.5)
-        let ax = gx - gz * turn
-        gz += gx * turn
-        gx = ax
-        m.seen.insert((q.i, q.j), (at, gx, gz))
+    let flat: f32 = 0.0
+    for c in corners_of(x, z, SHARD) {
+        let (i, j, much) = c
+        let at = m.seen.get((i, j)) ?? -99.0
+        if at < -90.0 {
+            at = stake(k, i, j)
+            m.seen.insert((i, j), at)
+        }
+        flat += much * at
     }
-    let flat = at + gx * (x - q.x).to_f32() + gz * (z - q.z).to_f32()
-    let calm = step01(-0.6, -2.4, wetness(brooks, k, x, z)) * step01(-2.2, -1.4, f) * step01(3.0, 2.0, f)
-    // Breaking never makes land where there was only air.
-    let broken = mix(f, std.f32.clamp(flat, f - 0.95, f + 0.95), calm)
-    if f < -0.7 { std.f32.min(broken, -0.05) } else { broken }
+    broken(f, flat, step01(-0.6, -2.4, wetness(brooks, k, x, z)))
+}
+
+priv fn broken(f: f32, flat: f32, calm: f32) -> f32 {
+    mix(f, std.f32.clamp(flat, f - 0.95, f + 0.78), calm * step01(-2.2, -1.4, f) * step01(3.0, 2.0, f))
+}
+
+/// How far inside the solid ground of layer `k` a place is, exactly as the land is drawn: for whoever walks or flies there.
+pub fn shore(k: u64, x: f64, z: f64) -> f32 {
+    let f = inside(k, x, z)
+    if f < -2.2 { return f }
+    let g = f
+    if f <= 3.0 {
+        let flat: f32 = 0.0
+        for c in corners_of(x, z, SHARD) {
+            let (i, j, much) = c
+            flat += much * stake(k, i, j)
+        }
+        g = broken(f, flat, 1.0)
+    }
+    sturdy(g, peak(k, x, z, f))
 }
 
 /// The depths at which a cliff is measured: pairs close together, so that a ledge between them is level and sharp.
@@ -71,25 +116,25 @@ pub fn row_depth(k: u64, r: u64) -> f32 {
     if r < 9 { d[r] } else { 9.2 + rest * [0.36f32, 0.40, 0.72, 1.0][r - 9] }
 }
 
+/// How deep the ledges of layer `k` lie at a place, compared to [[row_depth]]: the rock dips and rises gently.
+pub fn dip(k: u64, x: f64, z: f64) -> f32 { 1.0 + 0.42 * noise2(x / 13.0, z / 13.0, WORLD + 641 + k.to_u32() * 11) }
+
 /// How far the rock lies behind the edge at depth `y` of a layer, for a mesh of cells `step` wide.
 ///
-/// Between two ledges the wall is made of blocks. Each stands forward or back as a whole, with a flat face that
-/// leans its own way; where a block stands back, its neighbours show their sides.
-pub fn wall_back(p: math.Vec3, y: f32, k: u64, s: u32, step: f32) -> f32 {
-    let r: u64 = 1
-    while r + 2 < ROWS && y > 0.5 * (row_depth(k, r) + row_depth(k, r + 1)) { r += 2 }
-    let band = r / 2
-    let w = [2.3f32, 2.6, 3.1, 4.2, 5.5, 7.0][band]
-    let out = [0.30f32, 1.0, 1.5, 2.0, 2.6, 3.2][band]
-    // Far away a block smaller than a cell is only its average.
-    let clear = step01(w * 1.4, w * 0.6, step)
-    let back = 0.60 * undercut(y) + out * 0.5
-    if clear <= 0.0 { return back }
-    let q = block_at(p.x.to_f64(), p.z.to_f64(), w.to_f64(), s + band.to_u32() * 17)
-    let v = rnd(q.i, q.j, s + 3 + band.to_u32())
-    let lean = around(rnd(q.i, q.j, s + 5 + band.to_u32()) * std.f32.TAU).scale(0.30)
-    let tilt = lean.x * (p.x - q.x.to_f32()) + lean.z * (p.z - q.z.to_f32()) + 0.10 * (y - row_depth(k, r)) * (v - 0.3)
-    // Now and then a block has fallen out and left a hole behind.
-    let gone = if rnd(q.i, q.j, s + 7 + band.to_u32()) > 0.86 { 0.9 } else { 0.0 }
-    back + ((v - 0.5) * out + tilt + gone) * clear
+/// One mass of stone with large flat faces: every value belongs to a corner that all faces around it share, so the wall
+/// never comes apart. Only here and there a long ledge breaks it.
+pub fn wall_back(x: f64, z: f64, y: f32, k: u64, s: u32, step: f32) -> f32 {
+    let at = y / 6.5
+    let n = std.f32.floor(at)
+    let big = mix(facet(x, z, 8.0, s + n.to_u32() * 7), facet(x, z, 8.0, s + n.to_u32() * 7 + 7), at - n)
+    let back = 0.60 * undercut(y) + 4.6 * big * step01(0.0, 3.0, y)
+    let clear = step01(8.0, 3.4, step)
+    if clear > 0.0 {
+        let q = y / 3.1
+        let m = std.f32.floor(q)
+        back += 1.3 * clear * step01(0.0, 1.2, y) * mix(facet(x, z, 3.3, s + 300 + m.to_u32() * 5), facet(x, z, 3.3, s + 305 + m.to_u32() * 5), q - m)
+    }
+    // A ledge runs out where the rock around it is whole.
+    let long = facet(x, z, 15.0, s + 900)
+    back + 1.5 * step01(0.52, 0.72, long) * step01(5.0, 5.35, y) - 1.3 * step01(0.50, 0.30, long) * step01(2.6, 2.9, y)
 }

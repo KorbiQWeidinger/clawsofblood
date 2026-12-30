@@ -414,7 +414,7 @@ void main(){
   if(run>0.){
     float a=fract(TIME*.45), b=fract(a+.5), m=abs(a*2.-1.); vec2 q=vRun*1.5;
     vec3 s1=texture(uGrain,vec3((vW.xz-q*a)*vec2(.42),.21)).rgb, s2=texture(uGrain,vec3((vW.xz-q*b)*vec2(.42)+.37,.63)).rgb;
-    vec3 s=mix(s1,s2,m)-.5; dent+=s.xy*.30*run*calm; froth+=smoothstep(.10,.20,s.z+.10*run*run)*.75*smoothstep(.15,.8,run);
+    vec3 s=mix(s1,s2,m)-.5; dent+=s.xy*.30*run*calm; froth+=smoothstep(.13,.30,s.z+.08*run*run)*.55*smoothstep(.15,.8,run); crest+=smoothstep(.05,.09,s.z)*smoothstep(.15,.10,s.z)*.35*run;
   }
   // Waves run outward from where a fall lands.
   if(vFoam>.01){
@@ -765,45 +765,74 @@ out vec3 vP; out vec3 vW; out vec4 vLit; out float vDeep; out float vFoam; out v
 void main(){
   vRun=aCol.rg*aCol.rg*2.-1.;
   vP=aPos+uOrigin; vW=aPos+uWorld; vLit=vec4(1.,aCol.a,aMisc.x,aMisc.y); vDeep=aMisc.z; vFoam=aLeaf.x;
+  // The surface itself rises and falls: a slow swell where it is deep, and rings that run out from a fall.
+  float far=(1.-aLeaf.x)*7.;
+  vP.y+=vDeep*(.030*sin(vW.x*1.3+TIME*1.1)+.025*sin(vW.z*1.7-TIME*1.3+vW.x*.6))+(aLeaf.x>.01?.085*sin(far*5.2-TIME*6.5)*exp(-far*.5)*smoothstep(0.,.25,vDeep):0.);
   gl_Position=VP()*vec4(vP,1.);
 }
 """
 
-// Falling water: threads that are torn longer the further they fall.
+// Falling water is a body: round ropes with lumps in them that travel down, torn apart the further they fall.
 const SHEET_VS: str = """
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
 layout(location=5) in vec2 aLeaf;
 uniform vec3 uOrigin; uniform vec3 uWorld;
-out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out float vZ; out float vFoot;
-layout(location=4) in vec4 aMisc;
+out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out vec3 vN; out float vZ; out float vFoot;
 void main(){
-  vP=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vFoot=aMisc.x; vAir=air(vP);
-  gl_Position=VP()*vec4(vP,1.); vZ=gl_Position.w;
+  vec3 p=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vFoot=aMisc.x;
+  vec3 ahead=vec3(aMisc.y*2.-1.,0.,aMisc.z*2.-1.); ahead=normalize(ahead+1e-4); vec3 side=vec3(-ahead.z,0.,ahead.x);
+  if(aLeaf.y>.9){
+    // The heap of foam boils.
+    float id=aCol.g*40.; p.y+=(sin(TIME*7.+id)*.10+sin(TIME*4.3+id*1.7)*.10)*(1.-aLeaf.x*.8); vN=vec3(0.,1.,0.);
+  } else {
+    float t=vUv.y, half_=aCol.r*aCol.r*2., born=t-TIME*(.85+.35*aCol.b), a=aLeaf.x*1.5708, seed=aCol.g*30.;
+    vN=side*sin(a)+ahead*cos(a);
+    float lump=sin(born*6.5+seed+aLeaf.x*1.3)*.55+sin(born*12.1+seed*1.7-aLeaf.x*2.1)*.45;
+    p+=vN*lump*half_*(aCol.b<.1?.24:.55)*smoothstep(.05,.8,t);
+    p+=side*(sin(born*4.1+seed*3.)*.6+sin(born*7.3+seed)*.4)*half_*(aCol.b<.1?.12:.85)*smoothstep(.2,1.4,t);
+    // The slopes of the lumps catch the light.
+    vN.y+=(cos(born*6.5+seed+aLeaf.x*1.3)*.5+cos(born*12.1+seed*1.7-aLeaf.x*2.1)*.6)*.55*smoothstep(.05,.5,t)+smoothstep(.45,.0,t)*1.2;
+    p.xz+=wind(p).xz*.05*t*t;
+  }
+  vP=p; vAir=air(p); gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
 """
 
 const SHEET_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uDepth;
-in vec3 vP; in vec2 vUv; in vec4 vCol; in vec4 vAir; in float vZ; in float vFoot; out vec4 o;
+in vec3 vP; in vec2 vUv; in vec4 vCol; in vec4 vAir; in vec3 vN; in float vZ; in float vFoot; out vec4 o;
 void main(){
   float back=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r); if(back<vZ) discard;
-  float wide=vCol.r*vCol.r*2., t=vUv.y, seed=vCol.g*7.; bool veil=vCol.b<.1;
-  // Every strand has its own speed, and is torn longer the further it has fallen.
-  float born=t-TIME*(veil?.9:.85+.45*vCol.b*vCol.b), x=vUv.x*wide;
-  vec4 g=texture(uGrain,vec3(x*1.3+seed,born*.55,seed)), h=texture(uGrain,vec3(x*3.4+seed*1.7+g.r*.10,born*1.5,seed+.4));
-  float thread=g.a*.5+h.a*.5, tear=smoothstep(.15,1.7,t);
-  float lip=smoothstep(.34,.02,t), foot=vFoot*vFoot;
-  float body=smoothstep(.38+.12*tear,.62,thread+.14*(1.-tear)+.10*lip);
-  // The sides fray; no edge is a line.
-  float edge=1.-abs(vUv.x)-(g.r*.55+h.r*.40)*(.45+.5*tear), side=smoothstep(0.,.34,edge);
-  float k=(veil?.05+.22*body:.07+.55*body)*side*smoothstep(0.,.07,t)*vCol.a*(1.-.30*tear);
-  // White where it breaks over the lip and where it lands.
-  float white=sat(lip*.40*smoothstep(.42,.6,h.a)+foot*smoothstep(.30,.6,h.a+foot*.2)); k=max(k,white*side*.75*vCol.a);
+  float dist=length(vP); vec3 v=-vP/dist, n=normalize(vN);
+  if(vUv.y>7.){
+    vec4 g=texture(uGrain,vP*.9+EYE*.9+vec3(0.,-TIME*.35,TIME*.12)), h=texture(uGrain,vP*2.6+EYE*2.6+vec3(TIME*.2,-TIME*.8,0.));
+    float bub=g.a*.6+h.a*.4, r=vUv.x, k=smoothstep(r*r*.75+.12,r*r*.75+.30,bub+.18);
+    n=normalize(vec3(0.,.8,0.)+(g.rgb-.5)*2.2+(h.rgb-.5)*1.4);
+    vec3 c=vec3(.17,.26,.31)*(.45+.55*sat(n.y))+MOONLIGHT*.16*smoothstep(.2,.8,dot(n,MOON))+FLASH*vec3(.2,.3,.4);
+    k*=sat((back-vZ)*3.+.35)*smoothstep(.2,1.2,vZ)*.92; c=mix(c,vAir.rgb,vAir.a); o=vec4(squeeze(c)*k,k); return;
+  }
+  float wide=vCol.r*vCol.r*2., t=vUv.y, seed=vCol.g*7.; bool body_=vCol.b<.1;
+  // Every rope has its own speed, and is torn longer the further it has fallen.
+  float born=t-TIME*(.85+.35*vCol.b), x=vUv.x*wide;
+  vec4 g=texture(uGrain,vec3(x*.9+seed,born*.42,seed)), h=texture(uGrain,vec3(x*2.8+seed*1.7+g.r*.12,born*1.05,seed+.4));
+  float strand=g.a*.5+h.a*.5, tear=smoothstep(.35,2.2,t), foot=vFoot*vFoot, lip=smoothstep(.30,.0,t);
+  vec3 side=normalize(cross(vec3(0.,1.,0.),n)+1e-4);
+  n=normalize(n+side*((g.r-.5)*1.3+(h.r-.5)*1.1)+vec3(0.,(h.g-.5)*.9,0.));
+  float f=1.-sat(abs(dot(n,v)));
+  // Clear and dark where it is whole, white where it is torn, on its crests and where it lands.
+  float white=smoothstep(.50,.68,strand+.13*tear+.22*foot+.05*lip);
+  vec3 c=mix(vec3(.012,.040,.058),vec3(.040,.105,.135),smoothstep(-.2,.9,n.y+f*.5));
+  c=mix(c,vec3(.19,.28,.33)*(.55+.45*smoothstep(-.4,.6,n.y+dot(n,MOON)*.6)),white*.9);
+  c+=dome(reflect(-v,n))*2.*(.05+.55*f*f*f)*(1.-white*.6);
+  c+=MOONLIGHT*(.55*smoothstep(.93,.985,dot(n,normalize(v+MOON)))+.07*smoothstep(.1,.7,dot(n,MOON)));
+  c+=FLASH*vec3(.25,.36,.45)*(.3+white);
+  // Holes open in it on the way down, and its sides fray.
+  float hole=smoothstep(.16+.36*tear,.30+.36*tear,strand+.20*(1.-tear)), edge=smoothstep(0.,.22,1.-abs(vUv.x)-(h.r*.35)*(.25+.75*tear));
+  float k=hole*edge*(body_?.90:.94)*vCol.a*(1.-.30*tear)*smoothstep(0.,.10,t);
   // It sinks into the pool instead of being cut off by it, and never fills the view.
-  k*=sat((back-vZ)*2.5+.15)*smoothstep(.25,1.6,vZ);
-  vec3 c=mix(vec3(.040,.085,.110),vec3(.22,.33,.38),max(body*body*(veil?.55:.9),white))*(1.+2.*FLASH);
-  c+=MOONLIGHT*.10*smoothstep(.62,.80,thread)*(1.-tear*.5);
+  k*=sat((back-vZ)*3.+.25)*smoothstep(.25,1.6,vZ);
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c)*k,k);
 }
@@ -812,14 +841,6 @@ void main(){
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
 in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; flat in float vWall; out vec4 o;
-#ifndef LEAF
-// Cuts a line into uneven pieces about 1 long: the number of the piece, and how far it is to its start and end.
-vec3 pieces(float x,float s){
-  float i=floor(x), a=i+.86*(hash(vec2(i,s))-.5), b=i+1.+.86*(hash(vec2(i+1.,s))-.5);
-  if(x<a){ b=a; i-=1.; a=i+.86*(hash(vec2(i,s))-.5); } else if(x>b){ a=b; i+=1.; b=i+1.+.86*(hash(vec2(i+1.,s))-.5); }
-  return vec3(i,x-a,b-x);
-}
-#endif
 // Light in three tones with short, soft edges, as if painted.
 float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
 void main(){
@@ -852,7 +873,7 @@ void main(){
       alb*=.70+.75*side+.35*vein; alb=mix(alb,vec3(.62,.30,.075),g);
       glow=vec3(1.,.44,.10)*g*.05;
     } else {
-      alb*=.4+.9*side; glow=vec3(.05,.42,.78)*(.05+.55*t*t+.55*rim+.45*vein*side)*(.35+.65*side)*.42;
+      alb*=(.35+.8*side)*(.45+.65*t); glow=mix(vec3(.05,.42,.78),vCol.rgb*4.,.35)*(.02+.62*t*t+.50*rim+.35*vein*side)*(.35+.65*side)*(.10+.32*t);
     }
     thin=1.;
   } else thin=.6;
@@ -872,21 +893,18 @@ void main(){
     n=normalize(n+(g.rgb-.5)*.42+(h.rgb-.5)*.26);
     float patch_=smoothstep(-.05,.02,dab)*.5+smoothstep(.10,.16,dab)*.5;
     alb*=mix(.74,1.30,patch_);
-    // A cliff is made of beds, and every bed of blocks that stand out or sit deep.
-    float up=vWall*smoothstep(.72,.45,abs(n.y));
-    if(up>0.){
-      vec3 at=vP+EYE; bool east=abs(vN.x)>abs(vN.z); float s=east?at.z:at.x;
-      float y=at.y+1.7*sin(s*.10+at.y*.09)+.8*sin(s*.27+2.-at.y*.13)+(g.r-.5)*.22; vec3 bed=pieces(y/2.7,3.), row=pieces((s+(hash(vec2(bed.x,5.))-.5)*bed.y*4.+.35*sin(at.y*1.9))/(2.4+7.*pow(hash(vec2(bed.x,7.)),2.))+(g.g-.5)*.07+hash(vec2(bed.x,9.))*5.,bed.x+20.);
-      vec2 id=vec2(row.x,bed.x); float out_=hash(id+.5), turn=hash(id+31.5)-.5, lean=hash(id+77.5)-.4;
-      // Metres to the bed above, the bed below and the nearest side.
-      float top=bed.z*2.7, foot=bed.y*2.7, flank=min(row.y,row.z)*3.2, soft=max(.05,length(vP)*.004);
-      n=normalize(n+up*((east?vec3(0.,0.,1.):vec3(1.,0.,0.))*turn*1.1+vec3(0.,lean*.75,0.)));
-      float deep=(1.-out_)*(.75*exp(-top*1.5)+.30*exp(-flank*2.2)), crack=max(smoothstep(.05+soft,.0,top),smoothstep(.05+soft,0.,flank)*step(.30,out_));
-      // Broad calm faces: less of the speckle, more of the shape.
-      alb=mix(alb,vCol.rgb*mix(.92,1.12,patch_)*1.5,up*.75);
-      alb*=mix(1.,mix(.70,1.45,out_)*(1.-.80*deep)*(1.-.75*crack),up); ao*=1.-up*(.70*deep+.45*crack);
-      // The upper edge of a block that stands out catches the light.
-      alb+=up*vec3(.045,.065,.080)*smoothstep(.20+soft,.07,top)*smoothstep(.0,.05,top)*smoothstep(.35,.7,out_)*(.4+.6*patch_);
+    // Stone is one mass: broad soft changes of tone, water marks running down steep faces, and here and there a long crack.
+    if(vKind==0u){
+      vec3 at=vWall>0.?vP+EYE:vW; float steep=smoothstep(.75,.35,abs(n.y));
+      vec4 far=texture(uGrain,at*vec3(.043,.060,.043)), run=texture(uGrain,at*vec3(.23,.021,.23)+far.bga*.09+.21);
+      float tone=(far.a-.5)*1.5+(g.a-.5)*.45, soft=.010+length(vP)*.0006;
+      alb=vCol.rgb*(1.02+1.1*tone)*mix(1.,mix(.62,1.28,smoothstep(.30,.68,run.a)),steep*.8);
+      float crack=smoothstep(soft,0.,abs(far.r-.5+(g.g-.5)*.05))*smoothstep(.56,.66,far.b)*vWall;
+      alb*=1.-.55*crack; ao*=1.-.35*crack;
+      // The faces of a wall are flat and meet in edges; the mist below throws light back up at them.
+      if(steep*vWall>0.){ vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face+(g.rgb-.5)*.30,.75*steep)+(far.rgb-.5)*.40); }
+      glow+=alb*vec3(.10,.155,.185)*steep*vWall*smoothstep(4.,-14.,at.y)*(1.1-.8*n.y);
+      alb*=1.+steep*vWall*.75*dot(n,vec3(.66,.52,.54)); if(vWall>0.) dab*=mix(1.,.35,steep);
     }
     // Moss lies over the stone in painted patches, with a dark edge where it ends.
     float lies=vLeaf.x+dab*.85; moss=smoothstep(.43,.53,lies);
@@ -895,10 +913,21 @@ void main(){
     // Toward the water everything grows dark and wet.
     wet=smoothstep(.20,.40,vLeaf.y+dab*.16); alb*=1.-.55*wet;
     float strokes=smoothstep(.16,.02,abs(h.a-.47));
-    alb*=1.-.40*strokes*mix(1.,.3,moss);
+    alb*=1.-(vKind==0u?.13:.40)*strokes*mix(1.,.3,moss);
     // Edges wear light, folds stay dark.
     float worn=smoothstep(.22,.60,vMisc.w+dab*.35);
     alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*mix(vKind==0u?.55:.85,.35,moss));
+  }
+#endif
+#ifndef LEAF
+  if(vKind==4u){
+    // A mushroom: folds of light beneath the cap, a darker skin with pale flecks above it.
+    float part=vLeaf.y, gill=smoothstep(.35,.45,part)*smoothstep(.72,.58,part), top=smoothstep(.62,.80,part);
+    float turn=vLeaf.x*44., fold=mix(.5,smoothstep(.15,.85,abs(fract(turn)*2.-1.)),smoothstep(.8,.3,fwidth(turn)));
+    alb*=mix(1.,.55+.75*fold,gill)*mix(1.,.80+.5*smoothstep(-.1,.1,dab),top);
+    vec4 q=texture(uGrain,vW*2.6); float fleck=smoothstep(.60,.66,q.r)*top*smoothstep(14.,5.,length(vP));
+    alb=mix(alb,vec3(.55,.47,.36)*(.4+dot(vCol.rgb,vec3(1.))),fleck*.8);
+    ao*=mix(1.,.55,gill);
   }
 #endif
   float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
@@ -919,7 +948,7 @@ void main(){
     float s=smoothstep(.90,.97,dot(n,normalize(v+MOON))+dab*.06);
     c+=MOONLIGHT*s*((vKind==3u?.10:.05)*(1.-moss)+.10*wet)*ao;
   }
-  if(vKind==4u) c+=alb*vec3(1.,.52,.19)*(.10+1.05*vMisc.y*vMisc.y)*(.75+.5*f);
+  if(vKind==4u) c+=alb*(vCol.r>vCol.b?vec3(1.,.56,.24):vec3(.38,.80,1.))*(.03+1.15*vMisc.y*vMisc.y)*(.8+.4*f);
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c),a);
 }

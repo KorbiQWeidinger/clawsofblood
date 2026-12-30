@@ -126,6 +126,17 @@ pub fn dead_tree(seed: u32, lod: u32, burnt: bool) -> Cloud {
     }
     weather(mut c, from, if burnt { tall * 0.45 } else { 99.0 })
     if burnt { for i in 0..3 { charge(mut c, trunk, b, tall * 0.5, tall * 0.98, i.to_f32() * 2.1, 0.035, 2) } }
+    if !burnt && lod < 2 {
+        // Shelves climb one side of it.
+        let had = c.state
+        let a = c.range(0.0, std.f32.TAU)
+        for i in 0..4 {
+            let (p, r, _, _) = trunk.at(1.7 + 1.0 * i.to_f32())
+            let out = around(a + 0.5 * i.to_f32())
+            shelves(mut c, p.add(out.scale(r * 0.92)), out, 0.42 - 0.05 * i.to_f32())
+        }
+        c.state = had
+    }
     for i in 0..c.veins.len() { c.veins[i].sway *= 0.6 }
     if burnt { shine(mut c) }
     c
@@ -176,6 +187,11 @@ pub fn fallen_trunk(seed: u32, lod: u32, roots: bool) -> Cloud {
     // Life moves in: mushrooms along its flank and ferns leaning over it.
     let had = c.state
     if lod < 2 {
+        for i in 0..3 {
+            let (p, r, _, _) = l.at(c.range(0.2, 0.8) * l.length())
+            let out = v3(0.0, 0.15, if i % 2 == 0 { -1.0 } else { 1.0 })
+            shelves(mut c, p.add(unit3(out).scale(r * 0.92)), unit3(out), 0.30)
+        }
         for i in 0..4 {
             let (p, r, _, _) = l.at(c.range(0.15, 0.85) * l.length())
             let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
@@ -202,12 +218,16 @@ pub fn stump(seed: u32, lod: u32) -> Cloud {
     let from = c.clay.dots.len()
     wrap_broken(mut c, l, b, false, 0.0)
     weather(mut c, from, 99.0)
+    for i in 0..3 {
+        let out = around(0.8 + 1.9 * i.to_f32())
+        shelves(mut c, v3(0.0, 0.75, 0.0).add(out.scale(0.63)), out, 0.34)
+    }
     c
 }
 
 /// A twig: a thin three-sided stick along a few points.
 /// A twig of `sides` sides through the points `p`, thinning toward its end and closed to a point at both.
-priv fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, sides: u64, d: Dot) {
+pub fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, sides: u64, d: Dot) {
     let from = c.clay.dots.len()
     let n = p.len()
     for j in 0..n {
@@ -242,7 +262,7 @@ pub fn weave_nest(mut c: Cloud, at: math.Vec3, r: f32, high: f32) {
     }
     c.clay.weave(from, cols, 6, true)
     // Coils of thicker twigs, packed side by side from the foot over the rim down into the hollow.
-    let coils: u64 = [17u64, 11, 6, 3][lod.to_u64()]
+    let coils: u64 = [15u64, 11, 6, 3][lod.to_u64()]
     let turns: u64 = [28u64, 18, 10, 6][lod.to_u64()]
     let round: u64 = [6u64, 5, 3, 3][lod.to_u64()]
     for q in 0..coils {

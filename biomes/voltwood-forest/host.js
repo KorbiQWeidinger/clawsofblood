@@ -164,11 +164,11 @@
     const stage = window.Stage;
     const cam = stage ? stage.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
     if (!island && !stage) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
-    const Q = { scale: 1, detail: small ? .8 : 1, keep: small ? 90e6 : 300e6 };
+    const Q = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
     // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
-    const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 34], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
+    const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 26], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
     const tiles = new Map(), chunks = new Map(), shapes = [];
     let frame = 0, wanted = 0, have = 0;
     if (island) { tiles.set(island.k, island); errands.push(island); wanted++; }
@@ -233,7 +233,9 @@
       const stand = p => {
         const [wide, tall, first] = REACH[p.shape], a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, r = wide * p.size, t = tall * p.size;
         const d = Math.hypot(Math.max(0, Math.hypot(a, c) - r * .5), Math.max(0, b, -(b + t)));
-        if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
+        // On a phone the last trees sink into the mist, where little of them is left to see anyway.
+        const veil = small && p.shape !== 9 ? (540 - d) / 90 : 1;
+        if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || veil <= 0 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
         // Once in a form it stays there a little longer, so that small moves change nothing.
         const f = first * p.size * Q.detail, stay = l => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
         let lod = d < f * stay(1) ? 0 : d < f * 2.6 * stay(2) ? 1 : d < f * 7 * stay(3) ? 2 : 3;
@@ -243,7 +245,7 @@
         if (p.mix < 1) p.mix = Math.min(1, p.mix + step);
         else if (p.lod !== lod) { p.old = p.lod; p.lod = lod; p.mix = step < 1 ? .001 : 1; }
         p.seen = frame;
-        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix < 1 ? p.mix : 0 });
+        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix < 1 ? p.mix : veil < 1 ? veil : 0 });
         if (p.mix < 1) stands.push({ p, g: shapes[p.shape][p.old], a, b, c, d, fade: p.mix - 1, ghost: 1 });
       };
       if (stage) stage.plan(stand, chosen);
@@ -296,7 +298,7 @@
       use(p);
       for (const t of list) { const n = t[which]; if (!n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++; }
     };
-    const wrap = a => ((a % 4096) + 4096) % 4096;
+    const wrap = a => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
     const loose = (p, group, corners) => {
       use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
       for (const t of list) { const l = t.loose[group]; if (!l.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(l.a); strip(corners, l.n); }

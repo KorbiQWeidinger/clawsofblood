@@ -6,12 +6,17 @@
 namespace voltwood
 
 /// One line an asset: its number, its word in links, its name, its rough width and height in metres, then how the
-/// forest draws it: the first of its shared shapes in [[place]], `tile` for what is part of the ground, or `isle` for
+/// forest draws it: the first of its shared shapes in [[place]], `tile` for what is part of the ground, `hang` for that with an edge of its own to hang from, or `isle` for
 /// the land itself. Last come the numbers the forest uses, where they are only a few.
 const ASSETS: str = """
 1|mushrooms|Mushrooms|0.8|0.7|tile|
 2|fern|Fern|1.6|0.8|tile|
 3|grass|Grass|0.35|0.3|tile|
+17|reeds|Reeds|1|1.3|tile|
+18|bellflowers|Bellflowers|1.2|0.9|tile|
+19|shelf-mushrooms|Shelf mushrooms|1|1.6|tile|
+20|vines|Vines|2|2.5|hang|
+16|crystals|Crystals|1.4|1.2|tile|
 4|boulder|Boulder|1.6|1|tile|
 5|pebble|Small stone|0.4|0.3|tile|
 6|great-tree|Great tree|34|37|0|100,107,114
@@ -25,6 +30,8 @@ const ASSETS: str = """
 14|island|Island|40|20|isle|
 15|water-island|Island with water|40|20|isle|
 """
+/// The side the page looks at first.
+const FRONT: math.Vec3 = math.Vec3 { x: -0.70710678, y: 0.0, z: -0.70710678 }
 const ISLE: u32 = 14
 const WET_ISLE: u32 = 15
 
@@ -64,6 +71,20 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
     let roll = rnd(number.to_i64(), 2, WORLD)
     match kind {
         0 => clod(mut c, number.to_f32() / 100.0),
+        16 => crystals(mut c, math.Vec3.ZERO, 0.45 + 1.75 * roll * roll),
+        17 => reeds(mut c, math.Vec3.ZERO, 0.8 + 0.9 * roll),
+        18 => bells(mut c, math.Vec3.ZERO, 0.75 + 0.55 * roll),
+        19 => {
+            // A piece of dead wood carries them.
+            let l = Limb.new()
+            for i in 0..=5 { l.to(v3(0.03 * i.to_f32(), 0.34 * i.to_f32() - 0.2, 0.0), 0.34 - 0.02 * i.to_f32()) }
+            wrap_limb(mut c, l, Bark { seed, gap: 0.07, rough: 0.8, moss: 0.8 })
+            shelves(mut c, v3(0.07, 0.75, 0.0).add(FRONT.scale(0.28)), FRONT, 0.27 + 0.15 * roll)
+        },
+        20 => {
+            clod(mut c, 1.2)
+            vines(mut c, FRONT.scale(1.2 * clod_edge(FRONT, 0.0) * 0.98), FRONT, 1.2 + 2.2 * roll)
+        },
         1 => caps(mut c, v3(0.0, 0.03, 0.0), 0.30 + 0.35 * roll, 8),
         2 => {
             fern_carved(mut c, v3(0.0, -0.03, 0.0), 0.45 + 0.65 * roll)
@@ -85,6 +106,9 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
     c
 }
 
+/// How far out the edge of a [[clod]] lies in a direction, `down` below its top, for one of radius 1.
+priv fn clod_edge(d: math.Vec3, down: f32) -> f32 { 1.0 + 0.16 * noise3(d.scale(1.6).add(v3(0.0, down * 3.0, 0.0)), 611) + 0.10 * noise3(d.scale(5.0).add(v3(0.0, down * 5.0, 0.0)), 612) }
+
 /// A flat piece of mossy ground, `r` metres from its middle to its edge, on a cone of rock.
 priv fn clod(mut c: Cloud, r: f32) {
     let cols: u64 = 40
@@ -94,7 +118,7 @@ priv fn clod(mut c: Cloud, r: f32) {
         let (far, down, moss) = rings[j]
         for i in 0..cols {
             let d = around(-(i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU)
-            let k = 1.0 + 0.16 * noise3(d.scale(1.6).add(v3(0.0, down * 3.0, 0.0)), 611) + 0.10 * noise3(d.scale(5.0).add(v3(0.0, down * 5.0, 0.0)), 612)
+            let k = clod_edge(d, down)
             let deep = down * r * (1.0 + 0.5 * noise3(d.scale(2.4).add(v3(0.0, down, 0.0)), 613))
             c.clay.dots.push(Dot { pos: v3(d.x * r * far * k, -deep, d.z * r * far * k), color: paint(0.24, 0.26, 0.29).lerp(paint(0.12, 0.16, 0.22), sat(down * 1.6)), kind: ROCK, moss, sky: 1.0 - 0.6 * sat(down * 1.4) })
         }
