@@ -221,26 +221,27 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     true
 }
 
-/// How far the camera may stand from him, in parts of the way from him to where it would like to be.
-pub fn Wood.sight(w: Wood, b: hoozap_moves.Bird, x: f64, y: f64, z: f64) -> f32 {
-    let steps: u64 = 7
-    // On the ground it looks over his head, not along the ground.
-    let from = b.y + (if b.on == .Ground { 0.55 } else { 0.0 })
+/// Whether the camera would stand in wood, rock or the ground at a place.
+pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool {
+    let low = y.to_f32() - 0.35
+    for q in w.all {
+        let dx = (q.x - x).to_f32()
+        let dz = (q.z - z).to_f32()
+        let r = q.wide(low) + 0.3
+        if r > 0.3 && dx * dx + dz * dz < r * r { return true }
+    }
+    let h = height(x, z, low)
+    h > low && h < low + 1.2 || rock(x, y, z)
+}
+
+/// How far the camera may stand from him, in parts of the way from `up` metres above him to where it would like to be.
+pub fn Wood.sight(w: Wood, b: hoozap_moves.Bird, up: f64, x: f64, y: f64, z: f64) -> f32 {
+    let from = b.y + up
+    let far = std.f64.sqrt((x - b.x) * (x - b.x) + (y - from) * (y - from) + (z - b.z) * (z - b.z)).to_f32()
+    let steps = std.f32.clamp(std.f32.ceil(far / 0.65), 7.0, 26.0).to_u64()
     for i in 1..=steps {
         let t = i.to_f64() / steps.to_f64()
-        let px = b.x + (x - b.x) * t
-        let py = from + (y - from) * t
-        let pz = b.z + (z - b.z) * t
-        let low = py.to_f32() - 0.35
-        let shut = false
-        for q in w.all {
-            let dx = (q.x - px).to_f32()
-            let dz = (q.z - pz).to_f32()
-            let r = q.wide(low) + 0.3
-            if r > 0.3 && dx * dx + dz * dz < r * r { shut = true }
-        }
-        let h = if shut { low } else { height(px, pz, low) }
-        if shut || h > low && h < low + 1.2 || rock(px, py, pz) { return std.f32.max(0.28, (i.to_f32() - 1.0) / steps.to_f32()) }
+        if w.solid(b.x + (x - b.x) * t, from + (y - from) * t, b.z + (z - b.z) * t) { return std.f32.min(1.0, std.f32.max(1.0 / far, (i.to_f32() - 1.0) / steps.to_f32())) }
     }
     1.0
 }

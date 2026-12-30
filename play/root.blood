@@ -190,7 +190,7 @@ pub fn start(x: f64, y: f64, z: f64, yaw: f32, aspect: f32) -> u64 {
 pub fn end(id: u64) { std.hot.box_drop<Flight>(id) }
 
 /// Moves everything by `dt` seconds up to the forest's time `now`. Turn and climb go from -1 to 1, flap and dive from 0
-/// to 1; `look` turns the camera.
+/// to 1; `look` turns the view, to the right and up, as angles for the whole time that passes.
 @export("play_fly")
 pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, look_y: f32, dt: f32, now: f64, aspect: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
@@ -198,6 +198,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         f.aspect = aspect
         f.time = now - left.to_f64()
         f.sky.near(f.bird.x, f.bird.z)
+        let whole = std.f32.max(left, 1.0e-6)
         while left > 1.0e-6 {
             let d = std.f32.min(left, 1.0 / 60.0)
             f.look -= d
@@ -247,18 +248,29 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
             f.pose.act(f.strikes.now)
-            f.camera.follow(f.left_behind(), [look_x, look_y], aspect, d)
+            f.camera.follow(f.left_behind(), [look_x * d / whole, look_y * d / whole], aspect, d)
             f.time += d.to_f64()
             left -= d
         }
         // Without a step the camera is still the turned one of the last call: put it back before turning it again.
-        if dt <= 1.0e-6 && f.swing > 0.0 { f.camera.follow(f.left_behind(), [look_x, look_y], aspect, 0.0) }
-        swung(mut f.camera, f.left_behind(), f.swing)
-        if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
-        keep_clear(mut f, dt)
+        if dt > 1.0e-6 || f.swing > 0.0 || f.turned > 0.0 {
+            if dt <= 1.0e-6 { f.camera.follow(f.left_behind(), [0.0, 0.0], aspect, 0.0) }
+            swung(mut f.camera, f.left_behind(), f.swing)
+            if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
+            keep_clear(mut f, dt)
+        }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// How far away the player wants the camera, in parts of the usual distance. Returns what it became within the limits.
+@export("play_zoom")
+pub fn zoom(id: u64, far: f32) -> f32 {
+    std.hot.try_with_box_mut<Flight, f32>(id) { f =>
+        f.camera.zoom = std.f32.clamp(far, hoozap_moves.ZOOM[0], hoozap_moves.ZOOM[1])
+        f.camera.zoom
+    } ?? 1.0
 }
 
 /// Where the camera thinks he is: when he jumps it stays behind for a moment, so that one sees the bolt leave.
@@ -379,11 +391,17 @@ fn keep_clear(mut f: Flight, dt: f32) {
     // The camera comes closer where rock or wood would stand between it and him: at once, and slowly back.
     let c = f.camera
     let seat = f.left_behind()
-    let room = f.wood.sight(seat, c.x, c.y, c.z)
+    // On the ground it looks over his head, not along the ground.
+    let over = 0.55 * c.foot.to_f64()
+    let head = seat.y + over
+    let room = f.wood.sight(seat, over, c.x, c.y, c.z)
     f.room += (room - f.room) * hoozap_moves.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
-    f.camera.x = seat.x + (c.x - seat.x) * f.room.to_f64()
-    f.camera.y = seat.y + (c.y - seat.y) * f.room.to_f64()
-    f.camera.z = seat.z + (c.z - seat.z) * f.room.to_f64()
+    let to = [c.x - seat.x, c.y - head, c.z - seat.z]
+    // While it still comes closer it may pass behind something, but never through the inside of it.
+    while f.room > room && f.wood.solid(seat.x + to[0] * f.room.to_f64(), head + to[1] * f.room.to_f64(), seat.z + to[2] * f.room.to_f64()) { f.room = std.f32.max(room, f.room - 0.04) }
+    f.camera.x = seat.x + to[0] * f.room.to_f64()
+    f.camera.y = head + to[1] * f.room.to_f64()
+    f.camera.z = seat.z + to[2] * f.room.to_f64()
     let low = (std.f32.max(SEA + 0.6, voltwood.floor_under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
 }
@@ -976,5 +994,5 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + strength(id, 1, 100, 1.0) + state(id, f, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + strength(id, 1, 100, 1.0) + state(id, f, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }
