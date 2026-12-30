@@ -1,0 +1,78 @@
+namespace wilds
+
+test "Shadeleon fits its budget and every particle follows a real joint" {
+    let c = shadeleon_grow()
+    let count = c.discs.len() + c.strands.len()
+    assert count > 150_000 && count <= 400_000
+    let low: f32 = 1.0
+    let effects: u64 = 0
+    for kind in 0..2 {
+        let ps = if kind == 0 { c.discs } else { c.strands }
+        for p in ps {
+            assert p.bone.to_u64() < SHADE_JOINTS
+            assert p.blend == 0.0 || p.bone.to_u64() + 1 < SHADE_JOINTS
+            assert p.pos.is_finite() && p.tip.is_finite() && p.normal.is_finite()
+            assert p.fx <= 3
+            if p.fx == 0 { low = std.f32.min(low, std.f32.min(p.pos.y, p.pos.y + p.tip.y)) } else { effects += 1 }
+        }
+    }
+    // It stands on the ground, and has something to show on its effect channels.
+    assert low > -0.03 && low < 0.03
+    assert effects > 5000
+}
+
+test "standing still, Shadeleon's feet are where they were grown and its tongue is put away" {
+    let r = shadeleon_pose(Motion { t: 0.0 })
+    assert r.joints.len() == SHADE_JOINTS
+    for leg in [SHADE_FORE_L, SHADE_FORE_R, SHADE_HIND_L, SHADE_HIND_R] {
+        let s: f32 = if leg == SHADE_FORE_L || leg == SHADE_HIND_L { 1.0 } else { -1.0 }
+        let pad = if leg < SHADE_HIND_L { SHADE_FORE_PAD } else { SHADE_HIND_PAD }
+        let at = v3(pad.x * s, pad.y, pad.z)
+        assert r.joints[leg.to_u64() + 3].transform_point3(at).distance(at) < 0.01
+    }
+    let end = SHADE_MOUTH.add(v3(0.0, 0.0, SHADE_TONGUE_REACH))
+    assert r.joints[SHADE_TONGUE.to_u64()].transform_point3(end).distance(SHADE_MOUTH) < 0.05
+    let hit = shadeleon_pose(Motion { t: 0.0, attack: 0.2 })
+    assert hit.joints[SHADE_TONGUE.to_u64()].transform_point3(end).z > SHADE_MOUTH.z + 0.8
+}
+
+test "walking and running, a planted foot stays on the ground and does not slide" {
+    for fast in [false, true] {
+        let cycle = if fast { SHADE_RUN } else { SHADE_WALK }
+        let duty = if fast { SHADE_RUN_DUTY } else { SHADE_WALK_DUTY }
+        let speed: f32 = if fast { 5.0 } else { 1.2 }
+        // The left hind foot lands half way through the cycle.
+        let a = shadeleon_pose(Motion { t: 1.0, stride: cycle * (0.5 + 0.2 * duty), speed })
+        let b = shadeleon_pose(Motion { t: 1.0, stride: cycle * (0.5 + 0.6 * duty), speed })
+        let foot = SHADE_HIND_L.to_u64() + 3
+        let pa = a.joints[foot].transform_point3(SHADE_HIND_PAD)
+        let pb = b.joints[foot].transform_point3(SHADE_HIND_PAD)
+        assert pa.y.abs() < 0.02 && pb.y.abs() < 0.02
+        // The body went forward, so in its own space the foot went back by the same.
+        assert ((pa.z - pb.z) - cycle * 0.4 * duty).abs() < 0.02
+        for m in a.joints { assert m.is_finite() }
+    }
+}
+
+test "Shadeleon's lids close in a blink, and its light and smoke come and go" {
+    let open = shadeleon_pose(Motion { t: 2.0 })
+    let shut = shadeleon_pose(Motion { t: 4.81 })
+    let lid = SHADE_EYE.add(shade_gaze().scale(SHADE_LID_RADIUS))
+    let up = SHADE_LID_UP_L.to_u64()
+    let head = SHADE_HEAD.to_u64()
+    // Measured against the head, which is free to look about.
+    assert open.joints[up].transform_point3(lid).distance(open.joints[head].transform_point3(lid)) < 0.002
+    assert shut.joints[up].transform_point3(lid).distance(shut.joints[head].transform_point3(lid)) > 0.03
+    // Charged, the cracks are full; in the middle of a dodge they are out and the smoke pours.
+    assert shadeleon_pose(Motion { t: 1.0, charge: 1.0 }).effects[1] == 1.0
+    let gone = shadeleon_pose(Motion { t: 1.0, dodge: 0.12 })
+    assert gone.effects[1] < 0.05 && gone.effects[2] + gone.effects[3] > 1.0
+    let least: f32 = 1.0
+    let most: f32 = 0.0
+    for i in 0..400 {
+        let e = shadeleon_pose(Motion { t: i.to_f32() * 0.1 }).effects
+        least = std.f32.min(least, e[2] + e[3])
+        most = std.f32.max(most, e[2] + e[3])
+    }
+    assert least < 0.05 && most > 1.2
+}
