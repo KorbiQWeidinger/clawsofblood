@@ -1,0 +1,172 @@
+/// The head: a skull with sockets and a muzzle, which the skin runs over, the beak, the eyes and their lids.
+///
+/// It looks straight ahead. Points are given from the middle of the skull.
+namespace hoovolt
+
+const HEAD_R: math.Vec3 = math.Vec3 { x: 1.000, y: 0.790, z: 0.810 }
+const EYE_X: f32 = 0.408
+const EYE_Y: f32 = -0.105
+const EYE_Z: f32 = 0.478
+const EYE_R: f32 = 0.305
+/// The ball lies this much behind the lids.
+const EYE_DEEP: f32 = 0.024
+/// Pixels of the face drawing per unit.
+const FACE: f32 = 216.0
+const BOXY: f32 = 2.12
+
+const SKULL: math.Vec3 = math.Vec3 { x: 0.0, y: 1.13, z: 0.10 }
+
+pub fn head(p: math.Vec3) -> math.Vec3 { SKULL.add(p) }
+
+/// Where a pixel of the picture's left ear goes on side `m`: the picture's head is cocked, this undoes it.
+pub fn ear_at(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 {
+    let cocked = math.Mat3.from_rotation_z(0.415).mul(math.Mat3.from_rotation_y(0.12)).mul(math.Mat3.from_rotation_x(-0.02))
+    let q = cocked.transpose().mul_vec3(at(px, py, z).sub(at(792.0, 281.0, 0.80)))
+    head(v3(-q.x * m, q.y + EYE_Y, q.z + 0.70))
+}
+
+/// Distance in the face plane from the nearer eye.
+priv fn eye_gap(x: f32, y: f32) -> f32 {
+    let dx = x.abs() - EYE_X
+    let dy = (y - EYE_Y) * 1.10
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+
+/// How far the face stands out over a plain skull under `p`: muzzle and brow, less the sockets of the eyes.
+priv fn relief(p: math.Vec3) -> f32 {
+    let gap = eye_gap(p.x, p.y)
+    let front = step01(0.0, 0.35, p.z)
+    let socket = 0.075 * bell(gap / 0.34) + 0.22 * step01(0.235, 0.18, gap)
+    let muzzle = 0.075 * bell(p.x / 0.27) * bell((p.y + 0.34) / 0.24)
+    let brow = 0.045 * bell((p.x.abs() - 0.20 - 0.55 * (p.y - 0.12)) / 0.13) * bell((p.y - 0.22) / 0.26)
+    front * (muzzle + brow - socket)
+}
+
+/// A point over the front of the skull under face pixel `(x, y)`, measured from between the eyes.
+priv fn face_point(x: f32, y: f32, lift: f32) -> math.Vec3 {
+    let px = x / FACE
+    let py = y / FACE + EYE_Y
+    let k = 1.0 - std.f32.pow(px.abs() / HEAD_R.x, BOXY) - std.f32.pow(py.abs() / (HEAD_R.y * 1.06), BOXY)
+    v3(px, py, HEAD_R.z * std.f32.pow(std.f32.max(k, 0.0), 1.0 / BOXY) + 0.045 + lift)
+}
+
+/// The upper beak hangs between three lines on its right side, from the root to the tip: the ridge, the widest part of the
+/// cheek and the cutting edge, which runs out into the corner of the mouth and back in to the hook. Across and down are in
+/// pixels of the face drawing, the height over the face in units.
+const RIDGE_Y: [f32; 11] = [4.0, -2.0, -9.0, -18.0, -28.0, -39.0, -51.0, -63.0, -75.0, -87.0, -99.0]
+const RIDGE_Z: [f32; 11] = [-0.010, 0.066, 0.118, 0.157, 0.185, 0.203, 0.211, 0.208, 0.194, 0.166, 0.120]
+const CHEEK_X: [f32; 11] = [2.0, 7.5, 11.8, 15.0, 17.0, 17.8, 16.8, 14.0, 10.2, 5.8, 0.3]
+const CHEEK_Y: [f32; 11] = [2.0, -5.5, -14.0, -23.5, -33.0, -42.0, -51.5, -62.5, -74.5, -87.0, -99.0]
+const CHEEK_Z: [f32; 11] = [-0.012, 0.028, 0.060, 0.084, 0.102, 0.116, 0.130, 0.142, 0.146, 0.138, 0.120]
+const EDGE_X: [f32; 11] = [3.0, 10.5, 15.5, 19.5, 25.0, 34.5, 23.0, 14.4, 8.6, 4.2, 0.2]
+const EDGE_Y: [f32; 11] = [0.0, -9.0, -20.0, -32.0, -41.0, -47.0, -54.0, -64.0, -77.0, -89.5, -99.0]
+const EDGE_Z: [f32; 11] = [-0.030, -0.026, -0.024, -0.026, -0.024, -0.016, 0.052, 0.088, 0.106, 0.114, 0.119]
+
+/// How much of the way round the beak is its outside. The rest is the roof of the mouth.
+const OUTSIDE: f32 = 0.75
+
+priv fn beak_core(u: f32) -> math.Vec3 { face_point(0.0, table(CHEEK_Y, u), 0.4 * table(RIDGE_Z, u) + 0.6 * table(EDGE_Z, u) + 0.004) }
+
+priv fn beak_skin(u: f32, v: f32) -> math.Vec3 {
+    let ex = table(EDGE_X, u)
+    let ey = table(EDGE_Y, u)
+    let ez = table(EDGE_Z, u)
+    if v > OUTSIDE {
+        // From the right edge back to the left. It sags like a tongue, which closes the mouth from side to side.
+        let t = 1.0 - 2.0 * (v - OUTSIDE) / (1.0 - OUTSIDE)
+        let sag = (1.0 - t * t * t * t * t * t) * step01(0.38, 0.50, u) * (1.0 - step01(0.66, 0.92, u))
+        return face_point(ex * t, ey - 11.0 * sag, ez - 0.022 * (1.0 - t * t) * (1.0 - u) - 0.010 * sag)
+    }
+    let t = v / OUTSIDE * 2.0 - 1.0
+    // A little round on the ridge, so that it carries a line of light.
+    let a = std.f32.sqrt(t * t + 0.0036) - 0.06 * (1.0 - t.abs())
+    let r = (1.0 - a) * (1.0 - 2.0 * a)
+    let c = 4.0 * a * (1.0 - a)
+    let e = a * (2.0 * a - 1.0)
+    let m: f32 = if t < 0.0 { -1.0 } else { 1.0 }
+    let x = (c * table(CHEEK_X, u) + e * ex) * m * sat(t.abs() * 20.0)
+    face_point(x, r * table(RIDGE_Y, u) + c * table(CHEEK_Y, u) + e * ey, r * table(RIDGE_Z, u) + c * table(CHEEK_Z, u) + e * ez)
+}
+
+/// The lower beak: a slim scoop from one corner of the mouth to the other that follows the cutting edge at a small distance.
+priv fn gape(u: f32, v: f32) -> math.Vec3 {
+    let x = u * 2.0 - 1.0
+    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+    let round = std.f32.sqrt(sat(1.0 - x * x))
+    let full = sat(1.0 - x * x)
+    // Its rim, then the middle of the section behind and below it.
+    let y = -48.0 - 18.5 * std.f32.pow(full, 0.85)
+    let z = -0.022 + 0.112 * std.f32.pow(full, 0.80)
+    let thick = 0.6 + 6.4 * round
+    face_point(34.0 * x * (1.0 - 0.06 * round * (1.0 - cs) * 0.5), y - thick + thick * cs, (z - 0.06) * 0.5 + (z + 0.06) * 0.5 * sn - 0.018 * round * (0.5 - 0.5 * cs))
+}
+
+priv fn socket_axis(m: f32) -> math.Vec3 { unit3(v3(m * 0.30, 0.01, 1.0)) }
+priv fn eye_center(m: f32) -> math.Vec3 { v3(m * EYE_X, EYE_Y, EYE_Z) }
+
+/// Where the corners of the eye point, away from the beak and toward it, on the right side.
+const CORNERS: [[f32; 2]; 2] = [[0.972, 0.235], [-0.905, -0.425]]
+/// How close direction `(x, y)` from the middle of the eye is to one of its corners: 1 in the corner, with a sharp peak.
+priv fn cornered(x: f32, y: f32) -> f32 {
+    let near = std.f32.max(x * CORNERS[0][0] + y * CORNERS[0][1], x * CORNERS[1][0] + y * CORNERS[1][1])
+    std.f32.exp(-5.0 * std.f32.sqrt(std.f32.max(0.0, 2.0 - 2.0 * near)))
+}
+
+/// The opening between the lids at angle `a`, as a fraction of the ball. It is almost round, flatter on top, and drawn out to both corners.
+priv fn opening(m: f32, a: f32) -> f32 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    let x = cs * m
+    let q = x / 0.80
+    let w = sn / (if sn > 0.0 { 0.60 } else { 0.735 })
+    1.0 / std.f32.sqrt(q * q + w * w) + 0.10 * cornered(x, sn)
+}
+
+/// A point on the eyelid ring: angle `a`, `r` out from the opening, `z` above the ball.
+priv fn lid_ring(m: f32, a: f32, r: f32, z: f32) -> math.Vec3 {
+    let axis = socket_axis(m)
+    let right = unit3(v3(0.0, 1.0, 0.0).cross(axis))
+    let up = axis.cross(right)
+    let (sn, cs) = std.f32.sin_cos(a)
+    let q = opening(m, a) * EYE_R + r
+    let rise = std.f32.sqrt(std.f32.max(0.0, EYE_R * EYE_R - q * q))
+    eye_center(m).add(right.scale(cs * q)).add(up.scale(sn * q)).add(axis.scale(rise + z))
+}
+
+/// The front of a unit ball, `u` out from the middle of the gaze.
+priv fn ball(u: f32, v: f32) -> math.Vec3 {
+    let (sa, ca) = std.f32.sin_cos(std.f32.PI * 0.62 * u)
+    let (sb, cb) = std.f32.sin_cos(std.f32.TAU * v)
+    v3(sa * cb, sa * sb, ca)
+}
+
+/// A point of the lids at angle `a`, `v` round their section. At both corners of the eye they run out to a dark point that lies on the skin.
+priv fn lid(skin: Skin, m: f32, a: f32, v: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+    let (y, x) = std.f32.sin_cos(a)
+    let fat = 0.012 + 0.011 * std.f32.max(0.0, y)
+    let p = head(lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
+    let near = cornered(x * m, y)
+    if cs <= 0.0 || near < 0.04 { return p }
+    let far = p.add(p.sub(head(eye_center(m))).mul(v3(1.0, 1.0, 0.0)).scale(0.31 * near))
+    let (q, n) = skin.land(v3(far.x.abs(), far.y, far.z))
+    let q = q.add(n.scale(0.010 + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn })))
+    // From the ring out to the corner it arches over the skin, so that nothing shows through between them.
+    let t = step01(0.0, 1.0, cs)
+    p.lerp(v3(q.x * m, q.y, q.z), t * step01(0.04, 0.30, near)).add(socket_axis(m).scale((if x * m > 0.0 { 0.060 } else { 0.078 }) * 4.0 * t * (1.0 - t) * near * (if sn > 0.0 { 1.0 } else { 0.2 })))
+}
+
+pub fn Mesh.face(mut c: Mesh, skin: Skin) {
+    c.shell(30, 32, HEAD, HORN, { u, v => head(beak_skin(u, v)) }, { u => head(beak_core(u)) }, { u, v => if v > OUTSIDE { v3(u, 1.0, 1.0) } else { v3(u, v / OUTSIDE * 2.0 - 1.0, 0.0) } })
+    c.shell(22, 14, HEAD, HORN, { u, v => head(gape(u, v)) }, { u => head(gape(u, 0.0).lerp(gape(u, 0.5), 0.5)) }, { _, v => v3(std.f32.sin(v * std.f32.TAU), std.f32.cos(v * std.f32.TAU), 2.0) })
+    for s in 0..2 {
+        let m: f32 = if s == 0 { -1.0 } else { 1.0 }
+        // The balls look straight ahead, turned out by a hair as the sockets are.
+        let mid = head(eye_center(m).sub(v3(0.0, 0.0, EYE_DEEP)))
+        let gaze = unit3(v3(0.0, 0.0, 1.0).add(socket_axis(m).scale(0.25)))
+        let right = unit3(v3(0.0, 1.0, 0.0).cross(gaze))
+        let up = gaze.cross(right)
+        c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R)) }, { _ => mid }, { u, v => ball(u, v) })
+        // Dark, glossy lids.
+        c.shell(80, 14, HEAD, LID, { u, v => lid(skin, m, u * std.f32.TAU, v) }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
+    }
+}
