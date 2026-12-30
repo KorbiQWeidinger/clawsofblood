@@ -9,7 +9,12 @@
 //                        and `time` in seconds
 //   bones(view, w, h)    joints as [{ x, y, name, parent }] in pixels of a w by h picture, if it has any
 //   toggles              [{ name, key }], buttons that run view[key] smoothly between 0 and 1
-//   tidy                 true puts the title and the readout on a small dark plate, clear to read over anything
+//   panel                what stands below the object, or beside it on a wide screen, such as its name and its looks;
+//                        the buttons for angles and the like then wait behind "Tools"
+//   acts                 [{ name, go }], large buttons to other pages; `go` gives the address
+//   fits                 how to show the object in the part of the page the panel leaves free: tan(aspect), half the
+//                        height of the picture at one metre, and half the width and height to keep in sight at home.far
+//   whole()              true while the whole page is needed instead, such as for several of them
 //   stats()              extra lines for the readout, as [name, value]
 const Inspect = ((it: Shown) => {
   type Eased = 'yaw' | 'pitch' | 'far' | Toggle;
@@ -18,14 +23,13 @@ const Inspect = ((it: Shown) => {
   const home = { pitch: 0, focus: [0, 0, 0] as Vec3, ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
   const now: View = { ...home, focus: [...home.focus], part: -1, time: 0 }, goal: Pick<View, Eased> = { yaw: home.yaw, pitch: home.pitch, far: home.far };
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), STEEP = 1.5;
-  if (it.tidy) body.classList.add('tidy');
   const zoom = (k: number) => { goal.far = clamp(goal.far * k, near, distant); };
   const turn = (x: number, y: number) => { goal.yaw -= x; goal.pitch = clamp(goal.pitch + y, -STEEP, STEEP); for (const b of angles) press(b, false); };
 
   // Buttons.
   const press = (b: HTMLButtonElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
   const row = (name: string, entries: Button[]) => {
-    const box = document.createElement('div'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); $('bar').append(box);
+    const box = document.createElement('div'); box.className = 'glass tabs'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); $('bar').append(box);
     return entries.map(([label, act]) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; press(b, false);
       b.addEventListener('click', () => act(b)); box.append(b); return b;
@@ -39,7 +43,7 @@ const Inspect = ((it: Shown) => {
     goal.pitch = pitch ? pitch : home.pitch; goal.far = home.far;
     for (const a of angles) press(a, a === b);
   }]));
-  press(angles[0], true);
+  press(angles[0], true); Look.one(angles[0].parentElement!);
   let rigged = false, shown = -1;
   const extra: Button[] = [], { bones, parts, inspiration } = it;
   if (bones) extra.push(['Rig', b => { rigged = !rigged; press(b, rigged); if (!rigged) svg.replaceChildren(); }]);
@@ -56,7 +60,26 @@ const Inspect = ((it: Shown) => {
   }]);
   if (extra.length) row('Show', extra);
 
-  // Finger, mouse, keyboard and controller.
+  // The panel, and the large buttons below everything.
+  const dock = $('dock'), { panel, fits } = it;
+  if (panel) { body.classList.add('panel'); const veil = document.createElement('div'); veil.id = 'veil'; $('stage').after(veil); dock.prepend(...panel); }
+  if (it.acts || panel) {
+    const acts = document.createElement('div'); acts.className = 'acts'; dock.append(acts);
+    for (const { name, go } of it.acts ?? []) { const a = document.createElement('a'); a.className = 'act glass'; a.textContent = name; a.href = go(); a.addEventListener('click', () => { a.href = go(); }); acts.append(a); }
+    if (panel) { const b = Look.button('act glass', 'Tools', () => Inspect.tools!(!body.classList.contains('tools'))); acts.append(b); Inspect.tools = on => { body.classList.toggle('tools', on); b.textContent = on ? 'Done' : 'Tools'; }; }
+  }
+  const glide = Look.glide(dock);
+  // The object stands in the middle of what the panel leaves free, and as large as it fits there.
+  const placed = (w: number, h: number): View => {
+    if (!panel || !fits || it.whole?.() || body.classList.contains('compare')) return now;
+    const r = dock.getBoundingClientRect(), W = canvas.clientWidth, H = canvas.clientHeight, beside = r.left > W * .3, top = 56 / H;
+    const x = beside ? r.left / W - 1 : 0, y = beside ? 0 : 1 - r.top / H - top, wide = beside ? r.left / W : 1, tall = beside ? .94 : Math.max(.2, r.top / H - top);
+    const tan = fits.tan(w / h), k = Math.max(fits.wide / (tan * w / h * home.far * wide), fits.tall / (tan * home.far * tall)), far = now.far * k, a = -x * tan * w / h * far, b = -y * tan * far;
+    const sy = Math.sin(now.yaw), cy = Math.cos(now.yaw), sp = Math.sin(now.pitch), cp = Math.cos(now.pitch), [p, q, s] = now.focus;
+    return { ...now, far, focus: [p + cy * a - sp * sy * b, q + cp * b, s - sy * a - sp * cy * b] };
+  };
+
+  // Finger, mouse, keyboard and controller. On a controller the sticks turn it, the cross and A use the buttons.
   const held = new Map<number, [x: number, y: number]>();
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, [e.clientX, e.clientY]); });
   canvas.addEventListener('pointermove', e => {
@@ -78,6 +101,7 @@ const Inspect = ((it: Shown) => {
     if (e.key === '-') zoom(1.087);
   });
   const pad = (dt: number) => {
+    for (const k of Look.pad(false)) if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press(); else if (k === 'back') ($('back') as HTMLAnchorElement).click();
     let g; try { g = [...navigator.getGamepads()].find(g => g?.connected && g.mapping === 'standard'); } catch { return; }
     if (!g) return;
     const axis = (i: number) => { const v = g.axes[i] || 0, a = Math.abs(v); return a < .14 ? 0 : Math.sign(v) * (a - .14) / .86; };
@@ -88,7 +112,7 @@ const Inspect = ((it: Shown) => {
 
   const line = (a: Joint, b: Joint) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); for (const [k, v] of [['x1', a.x], ['y1', a.y], ['x2', b.x], ['y2', b.y]] as const) l.setAttribute(k, String(v)); return l; };
   const skeleton = (bones: NonNullable<Shown['bones']>) => {
-    const w = canvas.clientWidth, h = canvas.clientHeight, js = bones(now, w, h), out: SVGElement[] = [];
+    const w = canvas.clientWidth, h = canvas.clientHeight, js = bones(placed(w, h), w, h), out: SVGElement[] = [];
     for (const [i, j] of js.entries()) if (j.parent !== i) { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.append(line(js[j.parent], j), line(js[j.parent], j)); out.push(g); }
     for (const j of js) {
       const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('cx', String(j.x)); c.setAttribute('cy', String(j.y)); c.setAttribute('r', '5');
@@ -116,7 +140,7 @@ const Inspect = ((it: Shown) => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
     const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
       `${canvas.width} x ${canvas.height}${scale < 1 ? `, lowered to ${Math.round(scale * 100)}%` : ''}`];
-    $('stats').textContent = lines.join(it.tidy ? ' · ' : '\n');
+    $('stats').textContent = lines.join('\n');
     return mean;
   };
   let beats = 0;
@@ -131,7 +155,7 @@ const Inspect = ((it: Shown) => {
     const r = Math.min(2, devicePixelRatio || 1) * scale;
     const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    it.draw(now, w, h);
+    it.draw(placed(w, h), w, h);
     if (rigged && bones) skeleton(bones);
     if (++beats > 10) gaps.push(gap);
     if (gaps.length && t - renewed > 700) { const mean = show(); renewed = t; if (gaps.length > 8 || mean > 80) adapt(mean); gaps = []; }

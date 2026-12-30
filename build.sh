@@ -17,7 +17,7 @@ up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # t
 table=build/site/pages.txt
 grep -v '^#' site/pages.txt | while IFS= read -r row; do
   folder=$(field "$row" 2)
-  case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
+  case $folder in list | link | later) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
   printf '%s\n' "$row"
 done > "$table"
 for script in $(find play creatures biomes sounds earlier -name build.sh 2>/dev/null | sort); do
@@ -30,7 +30,7 @@ done
 while IFS= read -r row <&3; do
   address=$(field "$row" 1) folder=$(field "$row" 2)
   case $folder in
-  link) continue ;;
+  link | later) continue ;;
   list)
     mkdir -p "dist/$address"
     awk -v here="$address" -f site/list.awk "$table" > "dist/$address/index.html"
@@ -61,5 +61,5 @@ done 3< "$table"
 # What the previews of pull requests link to.
 awk -F'|' 'function t(s) { gsub(/^ +| +$/, "", s); gsub(/["\\]/, "", s); return s }
   BEGIN { printf "[" }
-  t($2) != "link" { printf "%s\n  {\"address\": \"%s\", \"folder\": \"%s\", \"name\": \"%s\"}", n++ ? "," : "", t($1), t($2), t($3) }
+  t($2) != "link" && t($2) != "later" { printf "%s\n  {\"address\": \"%s\", \"folder\": \"%s\", \"name\": \"%s\"}", n++ ? "," : "", t($1), t($2), t($3) }
   END { print "\n]" }' "$table" > dist/pages.json

@@ -150,7 +150,14 @@ const Look = (() => {
   /** Moves a selection by a direction's name, as `pad` and the arrow keys have it. */
   const WAYS: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+  /** A whole page of buttons and links: the arrow keys and a controller move the selection, B goes back. */
+  const page = (box: HTMLElement) => {
+    const g = glide(box);
+    addEventListener('keydown', e => { const w = WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.('input')) return; e.preventDefault(); g.step(...w); });
+    const see = () => { for (const k of pad()) if (WAYS[k]) g.step(...WAYS[k]); else if (k === 'do') g.press(); else if (k === 'back') box.querySelector<HTMLElement>('.back')?.click(); requestAnimationFrame(see); };
+    addEventListener('gamepadconnected', see, { once: true }); return g;
+  };
   /** A button. `html` is the page's own, never anything from outside. */
   const button = (cls: string, html: string, act?: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (act) b.addEventListener('click', act); return b; };
-  return { theme, wear, reads, glide, one, pad, WAYS, button };
+  return { theme, wear, reads, glide, one, page, pad, WAYS, button };
 })();
