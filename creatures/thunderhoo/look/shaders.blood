@@ -494,12 +494,16 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=ve
 const SKY: str = """
 in vec2 uv; out vec4 o;
 float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+vec2 clouds(vec2 q){ float n=fbm(q+fbm(q*.9+2.)*1.6); return vec2(n,fbm(q*2.2+9.+n)); }
 void main(){
   vec2 p=uv*2.-1.;
   vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[4].w+U[6].xyz*p.y*U[5].w);
   // Tip the view up, so that the horizon lies low.
   vec3 L=normalize(vec3(U[7].x,0.,U[7].z)); d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float x=dot(d,U[5].xyz), y=d.y, round_=atan(d.x,-d.z);
-  vec2 q=vec2(round_*3.2,y*6.5); float n=fbm(q+fbm(q*.9+2.)*1.6), m=fbm(q*2.2+9.+n);
+  vec2 nm=clouds(vec2(round_*3.2,y*6.5));
+  // Behind him the round closes: there the two ends of the clouds melt into each other.
+  float end_=abs(round_)-2.4; if(end_>0.) nm=mix(nm,clouds(vec2((round_-sign(round_)*6.28319)*3.2,y*6.5)),.5*smoothstep(0.,.7416,end_));
+  float n=nm.x, m=nm.y;
   vec3 c=mix(vec3(.080,.200,.235),vec3(.026,.092,.122),smoothstep(.02,.34,y));
   float bank=smoothstep(.38,.74,n*.75+m*.3);
   c+=vec3(.13,.27,.29)*bank*smoothstep(.36,.02,y)*(.35+.65*smoothstep(-.05,.25,abs(x-.02)));
