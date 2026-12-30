@@ -112,9 +112,12 @@ interface Window {
     if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
     owl.hoozap_traits(seed, -1, kinAt, 28); const kin = new Float32Array(owl.memory.buffer, kinAt, 28).slice();
+    // As the forest does, see WEBGL_provoking_vertex in biomes/voltwood/host.ts.
+    const corners = new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt + nv * WORDS * 4, ni + nh);
+    if (gl.getExtension('WEBGL_provoking_vertex')) for (let i = 0; i < corners.length; i += 3) { const last = corners[i + 2]; corners[i + 2] = corners[i + 1]; corners[i + 1] = corners[i]; corners[i] = last; }
     const body = gl.createVertexArray(); gl.bindVertexArray(body);
     buffer(gl.ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt, nv * WORDS));
-    buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt + nv * WORDS * 4, ni + nh));
+    buffer(gl.ELEMENT_ARRAY_BUFFER, corners);
     const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); part(5, 2, gl.UNSIGNED_BYTE, true, 26); part(6, 2, gl.UNSIGNED_SHORT, true, 28);
