@@ -3,7 +3,7 @@
   const canvas = document.getElementById('view');
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
-  const WORDS = 7, CAP = 1500000, FRAME = 32;
+  const WORDS = 8, CAP = 1500000, FRAME = 32;
   try {
     const x = (await WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), {})).instance.exports;
     if (x.__wasm_call_ctors) x.__wasm_call_ctors();
@@ -30,7 +30,7 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh), gl.STATIC_DRAW);
     const f = (i, n, t, norm, off) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
-    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26);
+    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
 
     // How far the eyes are shut: a quick blink every few seconds, now and then two in a row.
     const chance = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -44,6 +44,12 @@
     const glance = (t, span) => {
       const n = Math.floor(t / 2.7), at = t - n * 2.7 - .9 * chance(n + 90), k = Math.min(1, Math.max(0, at / span)), e = k * k * (3 - 2 * k), a = target(n - 1), b = target(n);
       return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+    };
+    // Turns of the head to the right, up and to the side as one turn: its axis, as long as its angle.
+    const turned = (yaw, up, side) => {
+      const [a, b, c] = [yaw / 2, -up / 2, side / 2].map(Math.sin), [d, e, f] = [yaw / 2, -up / 2, side / 2].map(Math.cos);
+      const v = [d * b * f + a * e * c, a * e * f - d * b * c, d * e * c - a * b * f], w = d * e * f + a * b * c, s = Math.hypot(...v), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s;
+      return v.map(n => n * k);
     };
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let far = null;
@@ -69,7 +75,7 @@
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform3f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0, view.blink ?? blink(view.time ?? 0));
       const alive = view.alive ?? 0, eyes = alive ? glance(view.time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(view.time - .08, .85) : view.neck ?? [0, 0];
-      gl.uniform3f(bird.u('life'), alive || (view.neck ? 1e-6 : 0), neck[0] * .16, neck[1] * .09); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
+      gl.uniform1f(bird.u('life'), alive); gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
       gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.

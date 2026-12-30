@@ -22,43 +22,43 @@ layout(location=2) in vec3 aSpot;
 layout(location=3) in vec2 aMore;
 layout(location=4) in uvec2 aKind;
 layout(location=5) in vec2 aLeaf;
+// How far a point goes along with the head and the tail.
+layout(location=6) in vec2 aPull;
 uniform int only;
 // How far the bird takes the pose of the inspiration image: 0 is the rest pose.
 uniform float pose;
-// How much it lives, 0 or 1, and where the head has turned: right and up.
-uniform vec3 life;
+// How much it lives, 0 or 1.
+uniform float life;
+// The turn of the head: the axis, as long as the angle.
+uniform vec3 turn;
+vec3 spin(vec3 v,vec3 axis,float a){ float c=cos(a); return v*c+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-c); }
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
-// How far a point moves with the head: the skin is one piece, so the neck twists softly between head and chest.
-float neck(vec3 p){ return smoothstep(.15,.75,p.y)*(aKind.y==1u&&p.y>1.?1.:smoothstep(1.45,1.08,length((p-vec3(0.,1.13,.1))/vec3(1.,.84,.88)))); }
-out vec3 vP; out vec3 vN; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
+out vec3 vP; out vec3 vN; out vec3 vRest; out float vHead; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
-  vP=aPos; vN=aNor;
+  vP=aPos; vN=aNor; vRest=aPos; vHead=aPull.x;
   // Idle life. All of it follows from the place in the rest pose, so the skin stays whole.
-  if(life.x>0.){
+  if(life>0.){
     float side=abs(aPos.x), n=aMore.x*40., breath=sin(pulse.x*1.75), t=pulse.x;
     float chest=exp(-pow((aPos.y-.02)/.48,2.))*smoothstep(1.3,.7,side);
-    vP.xz*=1.+.020*(.5+.5*breath)*chest*life.x;
+    vP.xz*=1.+.020*(.5+.5*breath)*chest*life;
     float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55);
-    if(aKind.y!=1u) vP.y+=life.x*.022*beat*out_*out_;
+    if(aKind.y!=1u) vP.y+=life*.022*beat*out_*out_;
     // Every long feather gives a little in the air, most at its tip.
     if(aKind.x==3u||aKind.x==14u&&aKind.y==2u||aKind.x==15u){
       float u=aKind.x==15u?1.:aSpot.x*4.-2., s=aKind.x==3u?n:floor(aPos.y*5.);
-      vP.z+=life.x*u*u*(.040*sin(t*1.75-1.3-aPos.y*1.2)+.012*sin(t*4.3+aPos.y*5.));
-      vP.y+=life.x*u*u*.010*sin(t*2.6+aPos.y*4.);
+      vP.z+=life*u*u*(.040*sin(t*1.75-1.3-aPos.y*1.2)+.012*sin(t*4.3+aPos.y*5.));
+      vP.y+=life*u*u*.010*sin(t*2.6+aPos.y*4.);
     }
-    if(aKind.y==3u){ float d=max(0.,-.6-aPos.y); vP.x+=life.x*.05*d*d*sin(t*.9); vP.z+=life.x*.05*d*d*sin(t*1.75-1.); }
-    float up=neck(aPos);
-    if(aKind.y!=3u&&aKind.y!=4u&&up>0.){
-      float a=life.y*up, b=-life.z*up, s=sin(a), c=cos(a), e=sin(b), f=cos(b);
-      mat3 m=mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,f,e,0.,-e,f); vec3 k=vec3(0.,.55,0.);
-      vP=m*(vP-k)+k+vec3(0.,.012*breath*up*life.x,0.); vN=m*vN;
-    }
+    if(aPull.y>0.){ float d=max(0.,-.6-aPos.y)*aPull.y; vP.x+=life*.05*d*d*sin(t*.9); vP.z+=life*.05*d*d*sin(t*1.75-1.); }
+    vP.y+=.012*breath*aPull.x;
   }
-  if(pose>0.&&aKind.y!=3u&&aKind.y!=4u){
-    float t=pose*neck(aPos);
-    mat3 m=roll(.40*t); vec3 k=vec3(0.,.62,.10); vP=m*(vP-k)+k+vec3(.16,.02,0.)*t; vN=m*vN;
+  // The head turns as one solid piece round the base of the skull. Every place on the neck takes a part of the angle, so nothing shears.
+  float angle=length(turn);
+  if(angle>1e-5&&aPull.x>0.){
+    vec3 axis=turn/angle, k=vec3(0.,.56,-.04); float a=angle*aPull.x;
+    vP=spin(vP-k,axis,a)+k+vec3(0.,.06*(1.-axis.y*axis.y)*sin(angle)*aPull.x,0.); vN=spin(vN,axis,a);
   }
-  if(aKind.y==3u){ mat3 m=roll(-.33*pose); vec3 k=vec3(0.,-.64,-.44); vP=m*(vP-k)+k; vN=m*vN; }
+  if(pose>0.&&aPull.y>0.){ mat3 m=roll(-.33*pose*aPull.y); vec3 k=vec3(0.,-.64,-.60); vP=m*(vP-k)+k; vN=m*vN; }
   if(aKind.x==15u){
     // An ember leaves its tip, drifts outward and up, and burns out.
     float n=aMore.x*31.7+(aPos.x<0.?.5:0.), t=fract(pulse.x*(.10+.12*fract(n*3.7))+n*5.3), a=6.2832*fract(n*9.1);
@@ -74,7 +74,7 @@ void main(){
 """
 
 const FRAG: str = """
-in vec3 vP; in vec3 vN; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
+in vec3 vP; in vec3 vN; in vec3 vRest; in float vHead; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
 // Where the eyes look: right and up.
 uniform vec2 gaze;
 out vec4 o;
@@ -161,7 +161,7 @@ void main(){
     float arm=smoothstep(mix(.85,.98,smoothstep(.7,1.,p.y)),1.20,abs(p.x)); mid=mix(mid,vec3(.052,.100,.170),arm); light=mix(light,vec3(.12,.20,.31),arm); rim=mix(1.,.35,arm);
     // The head throws a soft shadow on the neck.
     float under=1.-mix(.38,.30,white)*smoothstep(.0,.40,p.y)*smoothstep(.66,.44,p.y)*(1.-arm); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool;
-    carve=smoothstep(-.012,.012,bib); pale=white;
+    carve=smoothstep(-.012,.012,bib)*smoothstep(.12,.02,vHead); pale=white;
     if(!tuft){ float g=mix(.74,.95,white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
       // The lids are black out to both corners of the eye.
       vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.605)*.287,p.y-1.025)/.305; float l=max(length(e),1e-4); vec2 d=e/l;
@@ -208,7 +208,7 @@ void main(){
   } else if(vKind==7){
     dark=vec3(.015,.018,.035); mid=vec3(.040,.045,.080); light=vec3(.10,.11,.17); gloss=.30*(1.-vSpot.x); rim=.16;
   } else if(vKind==8){
-    vec3 s=normalize(vSpot); float m=vP.x<0.?-1.:1.;
+    vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.;
     // Nothing of the ball shows past its lids.
     vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l, rim_=1./length(vec2(ex/.80,ey/(ey>0.?.60:.735)));
     if(l>rim_+.10*exp(-5.*sqrt(max(0.,2.-2.*max(ex*.972+ey*.235,-ex*.905-ey*.425))))+.035) discard;
@@ -277,9 +277,9 @@ void main(){
   float edge=pow(f,tuft?3.2:2.6), glow=pow(f,1.2)*(tuft?.10:.20);
   c+=CYAN*cold*(edge*1.45+glow*.6)*rim*mix(.4,1.,open)+WARM*warm*(tuft?.95:1.)*(edge*.85+glow*.6)*rim*mix(.4,1.,open);
   if(gloss>0.){ vec3 H=normalize(key+Vw); float nh=sat(dot(W,H)); c+=gloss*(pow(nh,70.)*1.2+pow(nh,12.)*.30)*vec3(1.,.95,.86); }
-  if(carve>0.&&vP.z>.2){
+  if(carve>0.&&vRest.z>.2){
     // The mark is cut into the plumage: a dark floor, one wall in shadow, one in the light, and a worn lip.
-    vec2 m=vP.xy-vec2(0.,.13); float d=mark(m), e=fwidth(vP.y)*.8+.0006;
+    vec2 m=vRest.xy-vec2(0.,.13); float d=mark(m), e=fwidth(vP.y)*.8+.0006;
     if(d<.6){
       vec2 h=vec2(.0015,0.), g=vec2(mark(m+h.xy)-mark(m-h.xy),mark(m+h.yx)-mark(m-h.yx))/.003, sun=vec2(-.55,.83);
       float in_=smoothstep(e,-e,d)*carve, deep=mark(m-Vw.xy/max(Vw.z,.35)*.034), floor_=smoothstep(.006,-.006,deep+.012), side=dot(g,-sun);

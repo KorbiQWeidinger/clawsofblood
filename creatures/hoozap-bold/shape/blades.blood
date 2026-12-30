@@ -83,7 +83,7 @@ priv struct Lay { ridge: f32, part: u8, kind: u8, seed: f32 }
 /// Adds a blade, front and back. `place` puts a pixel of the drawing, raised by some depth, on the bird.
 priv fn Mesh.blade(mut c: Mesh, b: Blade, lay: Lay, place: (f32, f32, f32) -> math.Vec3) {
     let quill = smooth(b.quill, 4)
-    // Both edges fall back behind the quill.
+    // Both edges fall back behind the quill, and meet it again at the tip.
     let fold = lay.ridge * 1.3
     let last = quill.len() - 1
     for half in 0..2 {
@@ -136,7 +136,7 @@ priv fn Mesh.blade(mut c: Mesh, b: Blade, lay: Lay, place: (f32, f32, f32) -> ma
             let l = std.f32.sqrt(x * x + y * y) + 1.0e-4
             let wide: f32 = 22.0
             for far in [0.0f32, 1.0] {
-                let at_edge = place(e[0] - y / l * turn * wide * far, e[1] + x / l * turn * wide * far, -0.02 - fold)
+                let at_edge = place(e[0] - y / l * turn * wide * far, e[1] + x / l * turn * wide * far, -0.02 - fold * (1.0 - step01(0.70, 1.0, where[i])))
                 let _ = c.vertex(Vertex { pos: at_edge, normal: toward, spot: v3(where[i], 1.0 - far, way), kind: HALO, part: lay.part, seed: if lay.kind == EAR { 1.0 } else if lay.kind == TAIL_BLADE { 0.5 } else { 0.0 } })
             }
         }
@@ -151,12 +151,12 @@ priv fn Mesh.blade(mut c: Mesh, b: Blade, lay: Lay, place: (f32, f32, f32) -> ma
             for i in 0..=last {
                 let u = i.to_f32() / last.to_f32()
                 let q = quill[i]
-                let _ = c.vertex(Vertex { pos: place(q[0], q[1], f * lay.ridge * (1.0 - 0.8 * u)), normal: toward.scale(f).add(out.scale(0.30)), spot: v3(u, 0.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
+                let _ = c.vertex(Vertex { pos: place(q[0], q[1], f * lay.ridge * (1.0 - 0.8 * u) * (1.0 - step01(0.80, 1.0, u))), normal: toward.scale(f).add(out.scale(0.30)), spot: v3(u, 0.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
             }
             let rim = c.verts.len().to_u32()
             for i in 0..edge.len() {
                 let e = edge[i]
-                let _ = c.vertex(Vertex { pos: place(e[0], e[1], -fold), normal: toward.scale(f).add(out.scale(0.62)), spot: v3(where[i], 1.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
+                let _ = c.vertex(Vertex { pos: place(e[0], e[1], -fold * (1.0 - step01(0.70, 1.0, where[i]))), normal: toward.scale(f).add(out.scale(0.62)), spot: v3(where[i], 1.0, way), kind: lay.kind, part: lay.part, seed: lay.seed })
             }
             let i: u64 = 0
             let k: u64 = 0
@@ -208,15 +208,16 @@ pub fn Mesh.blades(mut c: Mesh) {
             // They have no size yet, so they go past the check for empty triangles.
             for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
         }
-        c.blade(outer_tail(), Lay { ridge: 0.040, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z - 0.05) })
+        c.blade(outer_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z + 0.03) })
         c.blade(ear_blade(), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_at(m, x, y, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z) })
     }
-    c.blade(middle_tail(), Lay { ridge: 0.040, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
+    c.blade(middle_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
 }
 
-/// The tail leaves the rump at a slant to the back.
-priv fn hang(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 {
+/// The tail leaves the rump toward the back and bends down. Its sides hang lower than its middle, like a roof.
+pub fn hang(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 {
     let p = at(px, py, 0.0)
     let down = py - 640.0
-    v3(p.x * m, -0.64 - down * 0.0046, -0.44 - down * 0.0019 + z)
+    let s = down / 370.0
+    v3(p.x * m, -0.60 - 1.70 * s, -0.56 - 1.10 * s + 0.56 * s * s + 0.55 * p.x.abs() + z)
 }

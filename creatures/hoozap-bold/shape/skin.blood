@@ -24,7 +24,7 @@ pub struct Skin { pieces: Vec<Piece>, limbs: Vec<Limb>, top: Vec<[f32; 2]>, rim:
 pub fn Skin.new() -> Skin {
     let pieces: Vec<Piece> = Vec.new()
     let limbs: Vec<Limb> = Vec.new()
-    let soft: [f32; 8] = [0.26, 0.07, 0.055, 0.055, 0.055, 0.055, 0.16, 0.10]
+    let soft: [f32; 8] = [0.26, 0.07, 0.055, 0.055, 0.055, 0.055, 0.22, 0.10]
     let area: [u64; 8] = [ON_BODY, ON_SHANK, 4, 5, 6, 7, ON_BODY, ON_HEAD]
     let k: u64 = 0
     for b in bones() {
@@ -164,7 +164,8 @@ priv fn Skin.limb_off(s: Skin, l: Limb, p: math.Vec3) -> (f32, f32) {
 pub fn Skin.off(s: Skin, at: math.Vec3) -> f32 {
     let p = v3(at.x.abs(), at.y, at.z)
     let (arm, _, _) = s.arm_off(p)
-    let d = melt(melt(skull_off(p), torso_off(p), 0.24), arm, 0.36)
+    // The arm grows out of the chest. Where it passes the cheek a crease stays, so that the head can turn freely.
+    let d = melt(skull_off(p), melt(torso_off(p), arm, 0.36), 0.18)
     let foot: f32 = 9.0
     for l in s.limbs {
         let (e, _) = s.limb_off(l, p)
@@ -196,6 +197,16 @@ pub fn Skin.area(s: Skin, at: math.Vec3) -> u64 {
         }
     }
     area
+}
+
+/// How far a place on the skin goes along with the head: all of the way on the head, not at all on chest and shoulders.
+/// The turn is spread over the neck between them.
+pub fn Skin.head_pull(s: Skin, at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    if p.y > 1.45 && p.x < 1.0 { return 1.0 }
+    let (arm, _, _) = s.arm_off(p)
+    let nearer = std.f32.min(torso_off(p), arm - 0.12) - skull_off(p)
+    step01(-0.27, 0.15, nearer) * step01(0.36, 0.72, p.y)
 }
 
 /// Whether `p` lies on the root of the ear, which grows its own long locks.

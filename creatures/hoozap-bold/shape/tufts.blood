@@ -16,6 +16,7 @@ priv struct Tuft {
     /// Where the hull's paint is looked up, for the whole tuft at once, so that every tuft is one clean colour.
     spot: math.Vec3
     seed: f32
+    pull: [f32; 2] = [0.0, 0.0]
 }
 
 /// Half the width of a leaf from root to tip: a tuft, whose ragged point the shader cuts out, and the small feather.
@@ -38,7 +39,7 @@ priv fn Mesh.leaf(mut c: Mesh, t: Tuft, shape: [f32; 6], round: f32) {
         for k in 0..3 {
             let v = k.to_f32() - 1.0
             let pos = mid.add(side.scale(v * wide)).add(n.scale(if k == 1 { t.half * ridge * (1.0 - 0.6 * u) } else { -t.half * ridge * 0.45 }))
-            let _ = c.vertex(Vertex { pos, normal: n.add(side.scale(v * round * u)).add(way.scale(0.20 * u)), spot: t.spot, kind: t.kind, part: t.part, seed: t.seed, leaf: [u, v * 0.5 + 0.5] })
+            let _ = c.vertex(Vertex { pos, normal: n.add(side.scale(v * round * u)).add(way.scale(0.20 * u)), spot: t.spot, kind: t.kind, part: t.part, seed: t.seed, leaf: [u, v * 0.5 + 0.5], pull: t.pull })
         }
     }
     for r in 0..5u32 {
@@ -97,7 +98,8 @@ priv fn flow(p: math.Vec3) -> math.Vec3 {
     let ring = unit3(v3(q.x - EYE_X, q.y - EYE_Y, 0.0)).scale(2.2 * face * step01(0.62, 0.32, gap) * step01(0.0, 0.18, q.x))
     let fall = v3(q.x * 0.30, -1.0, -0.25 * step01(-0.5, -1.2, p.y)).scale(mix(1.8, 0.10, face))
     let wing = v3(1.0, mix(-0.15, 0.90, step01(1.0, 1.4, p.x)), 0.0).scale((if p.x > 1.05 { 6.0 } else { 3.0 }) * step01(0.80, 1.20, p.x) * step01(-0.35, 0.10, p.y))
-    away.add(ring).add(fall).add(wing)
+    let tail = v3(p.x * 0.8, -1.0, -0.55).scale(3.0 * step01(-0.55, -0.90, p.y) * step01(-0.40, -0.65, p.z) * step01(0.50, 0.25, p.x))
+    away.add(ring).add(fall).add(wing).add(tail)
 }
 
 /// How far a point of the face lies outside the opening of the lids.
@@ -132,7 +134,7 @@ priv fn room(p: math.Vec3) -> f32 {
         size = std.f32.min(size, std.f32.min(mix(0.028, 0.105, step01(0.0, 0.42, rim)), mix(0.036, 0.105, step01(0.0, 0.45, beak))))
     }
     // Shorter in the hollow of the neck, so that it stays visible.
-    size = std.f32.min(size, mix(0.075, 0.12, step01(0.10, 0.32, (p.y - 0.42).abs())))
+    size = std.f32.min(size, mix(0.068, 0.12, step01(0.10, 0.32, (p.y - 0.42).abs())))
     if p.z > 0.2 {
         let y = (p.y - 0.13) / 1.5
         size = std.f32.min(size, mix(0.046, 0.12, step01(0.16, 0.42, std.f32.sqrt(p.x * p.x + y * y))))
@@ -201,7 +203,10 @@ const PLUME: [f32; 5] = [0.70, 1.0, 1.0, 0.80, 0.34]
 priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let middle = s.p.x == 0.0
     let fine = step01(0.105, 0.045, s.size)
-    let long = s.size * mix(3.5, 3.0, fine) * mix(0.88, 1.22, luck(i, 3))
+    // They are longer on the neck, so that it stays covered when the head turns, and grow longer from the rump into the tail.
+    let turned = skin.head_pull(s.p)
+    let rump = step01(-0.72, -1.10, s.p.y) * step01(-0.50, -0.74, s.p.z) * step01(0.42, 0.20, s.p.x)
+    let long = s.size * mix(3.5, 3.0, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 1.7, rump) * (1.0 + 0.45 * sat(4.0 * turned * (1.0 - turned)))
     let sway = v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.55, 0.30, fine))
     let first = tangent(unit3(flow(s.p)).add(sway), s.n)
     let first = if middle { unit3(flat(first)) } else { first }
@@ -213,6 +218,10 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let lift = s.size * mix(0.52, 0.30, fine) * mix(0.6, 1.5, luck(i, 8))
     let low = s.p.y < 0.62 && !(s.p.z > 0.0 && s.p.y > 0.50)
     let edge = s.p.x > 1.10
+    // Root, middle and tip go along with the skin under them, so that a feather neither sinks in nor sticks out.
+    let there = if edge { 0.0 } else { skin.head_pull(b) }
+    let end = if edge { 0.0 } else { skin.head_pull(d) }
+    let turned = if edge { 0.0 } else { turned }
     let seed = luck(i, 9)
     let sides: u64 = if middle { 1 } else { 2 }
     for m in 0..sides {
@@ -239,6 +248,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
                     part: if edge { WINGS } else if low { BODY } else { HEAD }
                     seed
                     leaf: [u, v * 0.5 + 0.5]
+                    pull: [sat(turned * (1.0 - u) * (1.0 - 2.0 * u) + there * 4.0 * u * (1.0 - u) + end * u * (2.0 * u - 1.0)), if edge { 0.0 } else { rump }]
                 })
             }
         }
@@ -279,7 +289,41 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             part: HEAD
             spot: v3(0.5, 1.88, 0.0)
             seed: luck(i, 44)
+            pull: [1.0, 0.0]
         })
+    }
+    // Tail: rows of small feathers on both faces, longer from row to row, which lead the coat over into the long feathers.
+    for f in [1.0f32, -1.0] {
+        for k in 0..TAIL_ROWS.len() {
+            let row = TAIL_ROWS[k]
+            for i in 0..row[0].to_u64() {
+                let id = 300 + k * 20 + i
+                let x = (i.to_f32() + 0.5) / row[0] * 2.0 - 1.0
+                let py = 640.0 + row[1] * 370.0 + 8.0 * (luck(id, 1) - 0.5) - 16.0 * x * x
+                let px = 768.0 + x * row[4] * 200.0
+                // Outward along the fan.
+                let here = hang(1.0, px, py, 0.0)
+                let way = hang(1.0, px + 9.0 * x, py + 20.0, 0.0).sub(here)
+                let side = hang(1.0, px + (if x < 0.0 { -5.0 } else { 5.0 }), py, 0.0).sub(here).scale(if x < 0.0 { -1.0 } else { 1.0 })
+                let n = unit3(way.cross(side))
+                let n = n.scale(if n.z * f < 0.0 { -1.0 } else { 1.0 })
+                let long = row[2] * mix(0.92, 1.10, luck(id, 2))
+                c.leaf(Tuft {
+                    root: here.add(n.scale(if f > 0.0 { 0.085 } else { 0.120 }))
+                    normal: n
+                    way
+                    long
+                    half: long * row[3]
+                    lift: 0.015 + 0.02 * luck(id, 3)
+                    curl: 0.05 * x * f
+                    kind: BODY_TUFT
+                    part: TAIL
+                    spot: v3(here.x, mix(-0.75, -0.25, row[1] * 1.7), here.z)
+                    seed: luck(id, 4)
+                    pull: [0.0, 1.0]
+                }, LOCK, 0.50)
+            }
+        }
     }
     // Wing arms: rows of slim feathers on both faces, the longest underneath, over the roots of the long feathers.
     for m in [1.0f32, -1.0] {
@@ -314,6 +358,10 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
         }
     }
 }
+
+/// Rows of small feathers over the roots of the tail: how many, how far down the tail, their length, half their width
+/// per length, and half the width of the row. The lowest row comes first, the others lie over it.
+const TAIL_ROWS: [[f32; 5]; 4] = [[10.0, 0.43, 0.38, 0.190, 0.53], [11.0, 0.36, 0.36, 0.185, 0.51], [11.0, 0.28, 0.34, 0.185, 0.46], [10.0, 0.18, 0.32, 0.190, 0.38]]
 
 /// Which way the small feathers point from the wrist to the shoulder, in degrees below straight out. Read off the image.
 const FAN: [f32; 9] = [-46.0, -42.0, -30.0, -8.0, 18.0, 38.0, 54.0, 66.0, 76.0]

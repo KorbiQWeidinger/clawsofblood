@@ -3,7 +3,7 @@
 namespace bold
 
 /// `u32` words per packed vertex.
-pub const WORDS: u64 = 7
+pub const WORDS: u64 = 8
 
 pub fn grow() -> Mesh {
     let c = Mesh.new()
@@ -14,6 +14,15 @@ pub fn grow() -> Mesh {
     c.coat(skin, net)
     c.tufts(skin)
     c.blades()
+    // The skin asks its masses, hard parts go along with what they belong to.
+    for i in 0..c.verts.len() {
+        let p = c.verts[i]
+        if p.kind <= ARM {
+            c.verts[i].pull = [skin.head_pull(p.pos), 0.0]
+        } else if p.kind < HEAD_TUFT || p.kind >= HALO {
+            c.verts[i].pull = [if p.part == HEAD { 1.0 } else { 0.0 }, if p.part == TAIL { 1.0 } else { 0.0 }]
+        }
+    }
     c
 }
 
@@ -36,6 +45,7 @@ priv fn openness(p: Vertex) -> f32 {
 
 priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
 priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+priv fn unorm16(x: f32) -> u32 { std.f32.round(sat(x) * 65535.0).to_u32() }
 /// `[-2, 2]` in 16 bits.
 priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_u32() }
 
@@ -58,6 +68,7 @@ pub fn build(mut out: [u32], mut counts: [u32]) -> u32 {
         out[o + 4] = wide16(p.spot.x) | (wide16(p.spot.y) << 16)
         out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (unorm8(openness(p)) << 24)
         out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8) | (unorm8(p.leaf[0]) << 16) | (unorm8(p.leaf[1]) << 24)
+        out[o + 7] = unorm16(p.pull[0]) | (unorm16(p.pull[1]) << 16)
     }
     for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
     for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
