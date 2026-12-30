@@ -257,9 +257,8 @@ interface Window {
     const dress = async (seed: number) => { await birds.ready(seed); if (seed === Collection.worn() || seed === asked) me = seed; };
     await dress(asked || Collection.worn());
     let worn = Collection.worn(); level();
-    Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); void dress(worn); } });
-    const won = Collection.list(), wonAt = room<Uint32Array>(x, won.length * 4 + 4); new Uint32Array(x.memory.buffer, wonAt, won.length).set(won);
-    flock = x.play_wild_open(wonAt, HELD ? 0 : won.length); if (!flock) throw Error('no room for the wild ones');
+    Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); if (!Title.leaving) void dress(worn); } });
+    flock = x.play_wild_open(); if (!flock) throw Error('no room for the wild ones');
 
     const none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
@@ -271,7 +270,11 @@ interface Window {
       return { p, va, n };
     })();
 
-    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); x.play_zoom(id, far); arm(); if (practise) x.play_practise(id); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
+    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); x.play_zoom(id, far); arm(); if (practise) x.play_practise(id); wood = [1e9, 1e9]; nested = [1e9, 1e9];
+      // Whoever he has does not come any more.
+      const won = HELD ? [] : Collection.list(), at = room<Uint32Array>(x, won.length * 4 + 4); new Uint32Array(x.memory.buffer, at, won.length).set(won); x.play_wild_clear(flock, at, won.length); x.blood_free(at, won.length * 4 + 4);
+      const who = asked || Collection.worn(); if (who !== me) void dress(who);
+    };
     start(...HOME); see(canvas.height);
     // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
     // in creatures/hoozap/look/shaders.blood, brought to full strength.
@@ -282,7 +285,7 @@ interface Window {
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); window.Sound?.prepare('hoozap.jump');
     await Title.open(gl, x, paint, space, {
-      start, aspect, pad: () => controls.pad(),
+      start, aspect,
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -295,10 +298,13 @@ interface Window {
     if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
 
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    fall = () => {
-      x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); Together.enter(false);
-      Collection.lose(seed => owl.hoozap_met(seed)); const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next));
+    const lose = () => Collection.lose(seed => owl.hoozap_met(seed)), leave = (beaten: boolean) => {
+      x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
+      const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next), beaten);
     };
+    fall = () => { lose(); leave(true); };
+    // Between offline and online he is somebody else with a world of his own. Whoever has just been beaten has lost first.
+    Collection.turn({ from() { if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) lose(); Fights.on = false; }, to() { leave(false); } });
 
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };

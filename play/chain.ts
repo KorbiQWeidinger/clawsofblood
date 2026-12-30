@@ -70,8 +70,8 @@ const Chain = (() => {
     laid = { print: p, at: performance.now() }; n.lay(old?.whole ?? NONE, fresh.whole, p.slice(0, MARK));
   };
   if (real) setInterval(() => {
-    const note = Collection.note(); if (!note.length) return; first ??= note;
     if (give && last) { give = false; Collection.take(last.note); return; }
+    const note = Collection.note(); if (!note.length) return; first ??= note;
     since = net?.links() ? since + 1 : Math.min(since, 0); if (laid && performance.now() - laid.at > GIVEN_UP * 1000) laid = null; void lay();
   }, 1000);
 

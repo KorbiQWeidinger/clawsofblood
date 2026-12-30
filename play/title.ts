@@ -1,5 +1,5 @@
 // The title screen and the journey into the world. The name stands in the forest while it grows. Then your own Hoozap comes
-// out of the mist and pushes the two halves aside, and "join" may be pressed. He turns into light, one rides through a
+// out of the mist and pushes the two halves aside, and one chooses to play offline or online. He turns into light, one rides through a
 // tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
 // stages in order and draws the name and the tunnel.
@@ -8,7 +8,7 @@
 type Friends = {
   /** The player said yes to being connected, now or on an earlier visit. */
   agreed: boolean; invited: boolean; words: string; total: number;
-  join(): unknown; enter(): void; changed(tell: () => void): void;
+  join(): unknown; leave(): void; enter(): void; changed(tell: () => void): void;
   /** Where others are, and a place next to the friend whose invite was opened. */
   places(): Promise<{ x: number; z: number }[]>; landing(): Promise<{ x: number; y: number; z: number } | null>;
 };
@@ -23,21 +23,21 @@ type Stage = {
   gone(dt: number): void;
   /** He is there: the page may show what belongs to flying. */
   arrived(): void;
-  pad(): Gamepad | null; aspect(): number;
+  aspect(): number;
 };
 
 const Title = (() => {
   const $ = (id: string) => document.getElementById(id)!, page = document.documentElement;
   const friends = () => (window as unknown as { Together?: Friends }).Together;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
-  // He has come to rest and "join" may appear, seconds after he set out. How long a slow device rides at most.
+  // He has come to rest and the choice may appear, seconds after he set out. How long a slow device rides at most.
   const RESTED = calm ? .6 : 2.7, PATIENCE = 15;
   /** HOME of spawn.blood, should the search fail. */
   const HOME = [-52.08, 13.39, -256.22, 2.45];
   type Kind = 'grow' | 'title' | 'ride' | 'birth' | 'play';
   let kind: Kind = 'grow', t = 0, since = 0, full = 0, stage: Stage, x: PlayModule, who: Comer, placed = -1, frames = 0, opened = -1;
   /** The numbers of `Ride` in title.blood. */
-  let ride = new Float32Array(5), again = false, born: ReturnType<typeof Births.begin> | null = null;
+  let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
   let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
@@ -98,35 +98,37 @@ const Title = (() => {
     const found = [...new Float64Array(x.memory.buffer, out, 4)]; x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
 
+  /** Finds the place, and waits until whoever is born there has grown. */
+  const arrive = (not?: { x: number; z: number }) => { void Promise.all([choose(not), next]).then(([s]) => s, e => { console.error(e); return HOME; }).then(s => { spot = s; }); };
+
   // ---- the page around it
 
-  const foot = $('together') as HTMLButtonElement, pane = $('ask') as HTMLDialogElement;
-  let asked = false;
+  // Two buttons, and with a press on one of them it begins. "Online" is the player's yes to being connected, "Offline" takes
+  // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
+  const box = $('choose'), told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const count = () => { const f = friends(); foot.hidden = !f || !ready() || f.agreed && !f.total; if (f) foot.textContent = f.agreed ? `${f.total.toLocaleString('en')} online` : 'Play together'; foot.disabled = !!f?.agreed; };
-  const question = () => { const f = friends(); if (!f) return; $('words').textContent = f.words; pane.showModal(); };
-  const press = () => {
-    if (!ready() || pane.open) return;
-    const f = friends(); if (f?.invited && !f.agreed && !asked) { asked = true; question(); return; }
-    kind = 'ride'; t = 0; placed = opened = -1; spot = null; page.classList.remove('ready'); count();
-    choose().catch(e => { console.error(e); return HOME; }).then(s => { spot = s; });
+  const tell = () => { const f = friends(); told.textContent = !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
+  const go = (together: boolean) => {
+    if (!ready()) return;
+    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null;
+    const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
+    page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
+    arrive();
   };
-  $('cover').addEventListener('click', press); foot.addEventListener('click', e => { e.stopPropagation(); asked = true; question(); });
-  $('yes').addEventListener('click', () => { friends()?.join(); pane.close(); count(); if (friends()?.invited) press(); });
-  $('no').addEventListener('click', () => { pane.close(); if (friends()?.invited) press(); });
+  online.addEventListener('click', () => go(true)); offline.addEventListener('click', () => go(false));
   // Before anything else on the page hears of a key.
   addEventListener('keydown', e => {
     if (kind === 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (pane.open || e.code === 'KeyM' || e.key === 'Tab' || e.key === 'Shift') return;
-    if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === foot) return;
+    if (document.querySelector('dialog[open]') || e.code === 'KeyM' || e.key === 'Tab' || e.key === 'Shift') return;
     // Once the player steers, the keys are theirs.
     if (kind === 'birth' && born && born.phase > 1 && e.key !== 'Escape') return;
-    e.stopImmediatePropagation(); if (e.key !== 'Escape' && !e.repeat) { e.preventDefault(); press(); }
+    e.stopImmediatePropagation(); if (e.key === 'Escape') return; e.preventDefault(); if (!ready() || e.repeat) return;
+    const way = Look.WAYS[e.key]; if (way) glide.step(...way); else if (e.key === 'Enter' || e.key === ' ') glide.press();
   }, true);
-  let down = true;
   const pad = () => {
-    const g = stage.pad(), now = !!g && [0, 1, 2, 3, 9].some(i => g.buttons[i]?.pressed), first = now && !down; down = now; if (!first) return;
-    if (pane.open) (g!.buttons[0].pressed ? (document.activeElement as HTMLElement) : $('no')).click(); else press();
+    const pressed = Look.pad(ready()), over = document.querySelector('dialog[open]'); if (over) { if (pressed.has('do') && over.contains(document.activeElement)) (document.activeElement as HTMLElement).click(); return; }
+    for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press();
   };
 
   /** Moves the title on. Returns false once the game has taken over. */
@@ -134,7 +136,7 @@ const Title = (() => {
     Births.step(dt); if (kind === 'play') return false;
     pad(); t += dt;
     if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
-    if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) { page.classList.add('ready'); count(); } return true; }
+    if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
       if (opened >= 0) opened += dt;
       const over = ask(t, opened);
@@ -158,22 +160,25 @@ const Title = (() => {
   };
   return {
     open, step,
-    /** After a defeat: the same journey, to a new place away from the old one, where `comer` is born once `ready`. */
-    again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>) {
-      become(comer); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; page.classList.add('cover');
-      Promise.all([choose(old), ready]).then(([s]) => s, e => { console.error(e); return HOME; }).then(s => { spot = s; });
+    /** The same journey, to a new place away from the old one, where `comer` is born once `ready`: after a defeat, or because
+     *  he goes on as somebody else. Whoever is about to leave the title only becomes that one. */
+    again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>, beaten: boolean) {
+      become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
+      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); arrive(old);
     },
+    /** On the way, and not seen any more or soon not: the new look is put on at the new place. */
+    get leaving() { return kind === 'ride' && placed < 0; },
     glow(lens: Float32Array, axes: Float32Array) { draw(lens, axes); },
     /** The forest behind the title has grown. */
-    grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(count); },
+    grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },
     /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
-    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again ? 0 : ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
+    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again && !alive ? 0 : ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
     /** His birth, while it goes on. */
     get birth() { return born; },
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
     /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
     pose(k: number, at: number, place: number[]) {
-      full = 1; page.classList.toggle('ready', !k && at >= RESTED); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
+      full = 1; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
       if (!k) { kind = at < 0 ? 'grow' : 'title'; since = at; for (let i = Math.min(90, Math.max(1, Math.round(at * 60))); i--;) stage.title(at < 0 ? at : at - i / 60, 1 / 60, calm); return; }
       const over = at - 3.4; if (k === 1) { kind = 'ride'; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
       stage.start(place[0], place[1], place[2], place[3]);

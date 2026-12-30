@@ -30,7 +30,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
-- [flying together](#playing-together) with other players and [accounts](#how-progress-survives) whose progress the players keep for each other; no fights between players yet
+- [flying together](#playing-together) with other players and [accounts](#how-online-progress-survives) whose progress the players keep for each other; no fights between players yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
 - [fighting](#fighting) wild Hoozaps, with health for both sides
@@ -91,9 +91,9 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. No buttons.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. A blinking "join" says that it can start.
-- Enter, A or a touch starts the game. Only then does the spawning begin.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. Then two buttons appear: **Offline** and **Online**.
+- A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
@@ -253,13 +253,14 @@ Every player's device grows the same world from the same starting number, so no 
 - The devices of other players hold your progress and give it back when you return. Your own device keeps a copy that is worthless if changed.
 - An account is a secret key, made on your device when you first enter. **Twelve words** bring it to another device.
 - The newest login wins: the older device stops as soon as it hears of it.
+- Offline and online are independent: each has its own Hoozaps, level and lives, and nothing goes from one to the other.
 
 **Proposed**
 
 - Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
 - For fights that go on without their player: if nobody else is near, the fight waits for him.
 
-### How progress survives
+### How online progress survives
 
 How it is built, what it prevents and what not: `docs/together.md`.
 
@@ -271,7 +272,8 @@ How it is built, what it prevents and what not: `docs/together.md`.
 
 ### What Korbi's rules lead to
 
-- **What you win while nobody else is online is lost when you close the page.** Nobody has signed it.
+- **What you win online while nobody else is there is lost when you close the page.** Nobody has signed it. Offline progress stays on your device.
+- **Offline progress stays on the device it was made on.** The twelve words do not bring it along.
 - **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also has two connections to distant players.
 - **Without your twelve words, losing your browser data loses your character.** Nobody can reset them, and whoever knows them can play as you.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
@@ -351,5 +353,6 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
 | Beaten creatures | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
-| Saved progress | Signed by other players and held by them and by your own device; hard to cheat, not impossible | Only with other players, never on your own device |
+| Offline and online | Two separate states with their own Hoozaps, level and lives | |
+| Saved progress online | Signed by other players and held by them and by your own device; hard to cheat, not impossible | Only with other players, never on your own device |
 | Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat, chameleon, axolotl | Fox, ram, moth, hare, pangolin, stag, octopus, wolf, lemur, beetle |

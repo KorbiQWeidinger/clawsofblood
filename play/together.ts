@@ -65,6 +65,7 @@ var Together = (() => {
   type Line = { pc: RTCPeerConnection; sure: RTCDataChannel; fast: RTCDataChannel; up: boolean; who?: string };
 
   let agreed = false; try { agreed = localStorage.getItem(KEEP) === '1'; } catch { /* Asked again next time. */ }
+  Collection.online(agreed);
   // An invite: whom to look for, and where he was when he sent it.
   const asked = /^#with=([0-9a-f]{16})(?:\.(-?\d{1,8})\.(-?\d{1,8}))?/.exec(location.hash), friend = asked ? BigInt('0x' + asked[1]) : 0n;
 
@@ -228,7 +229,7 @@ var Together = (() => {
   addEventListener('pagehide', () => { if (x) { x.net_leave(id); work(); } });
   const until = async <T>(seconds: number, ask: () => T | null): Promise<T | null> => { const to = now() + seconds; for (;;) { const got = ask(); if (got !== null || now() > to) return got; await new Promise(f => setTimeout(f, 100)); } };
   const places = () => { if (!x) return []; const n = x.net_places(id, numbersAt, CROWD * SEEN), a = new Float64Array(x.memory.buffer, numbersAt, n * PLACE); return Array.from({ length: n }, (_, i) => ({ id: BigInt(a[i * PLACE]) | BigInt(a[i * PLACE + 1]) << 32n, x: a[i * PLACE + 2], y: a[i * PLACE + 3], z: a[i * PLACE + 4] })); };
-  const join = () => { agreed = true; try { localStorage.setItem(KEEP, '1'); } catch { /* Asked again next time. */ } return busy ??= begin().catch(e => { busy = null; console.error('together', e); }); };
+  const join = () => { agreed = true; try { localStorage.setItem(KEEP, '1'); } catch { /* Asked again next time. */ } Collection.online(true); return busy ??= begin().catch(e => { busy = null; console.error('together', e); }); };
 
   return {
     /** What a player has to know before he says yes. */
@@ -243,7 +244,7 @@ var Together = (() => {
     /** Says yes and connects. */
     join,
     /** Takes the yes back and disconnects. */
-    leave() { agreed = false; try { localStorage.removeItem(KEEP); } catch { /* Nothing was kept. */ } end(); },
+    leave() { agreed = false; try { localStorage.removeItem(KEEP); } catch { /* Nothing was kept. */ } end(); Collection.online(false); },
     /** Disconnects for this visit only. */
     stop: end,
     /** He is in the world now, so others see him; or he is gone after a defeat. */

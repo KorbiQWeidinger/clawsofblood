@@ -567,13 +567,10 @@ pub fn where_(id: u64, mut at: [f64]) -> u32 {
 /// The player's bird and camera, and the picture's shape.
 priv fn seen_by(id: u64) -> Option<(hoozap_moves.Bird, hoozap_moves.Camera, f32)> { std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Camera, f32)>(id) { f => (f.bird, f.camera, f.aspect) } }
 
-/// Opens a flock of wild Hoozaps. `won` are the numbers of those that will not come any more. Returns its handle, 0 when
-/// there is no room.
+/// Opens a flock of wild Hoozaps. Returns its handle, 0 when there is no room.
 @export("play_wild_open")
-pub fn wild_open(won: [u32]) -> u64 {
-    let f = Flock {}
-    for s in won { f.won.push(s) }
-    match std.hot.try_box_new(f) {
+pub fn wild_open() -> u64 {
+    match std.hot.try_box_new(Flock {}) {
         .Ok(h) => h,
         .Err(_) => 0,
     }
@@ -612,13 +609,16 @@ pub fn wild_step(flock: u64, id: u64, dt: f32, now: f64, clock: f64) -> u32 {
     won ?? 0
 }
 
-/// Forgets all that fly, so that the next step finds everyone at home around the player.
+/// Forgets all that fly, so that the next step finds everyone at home around the player. `won` are the numbers of those
+/// that do not come any more.
 @export("play_wild_clear")
-pub fn wild_clear(flock: u64) -> u32 {
+pub fn wild_clear(flock: u64, won: [u32]) -> u32 {
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         f.all = []
         f.squares = []
         f.nests = []
+        f.won = []
+        for s in won { f.won.push(s) }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -998,9 +998,9 @@ pub fn root(flag: u32) -> u32 {
     let wide: [f64; 1] = [0.0]
     let text: [u8; 1] = [0]
     let seeds: [u32; 1] = [0]
-    let f = wild_open(seeds)
+    let f = wild_open()
     let k = kept_open(wide, 0)
-    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
+    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
     let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
