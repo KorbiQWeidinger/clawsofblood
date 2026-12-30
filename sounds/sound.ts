@@ -199,7 +199,7 @@ var Sound = (() => {
     if (button) return;
     try { muted = localStorage.getItem('wildbeat.muted') === '1'; } catch { /* See above. */ }
     button = document.createElement('button'); button.type = 'button'; button.id = 'mute';
-    button.style.cssText = 'position:fixed;z-index:9;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:#12292ecc;color:#dcecef;cursor:pointer;touch-action:manipulation';
+    button.style.cssText = 'position:fixed;z-index:9;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:#12292ecc;color:#dcecef;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent';
     button.addEventListener('click', () => mute(!muted));
     show(); document.body.append(button);
     // Safari counts the end of a touch as a tap, others the press of a key or a button.
