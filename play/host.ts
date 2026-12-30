@@ -78,7 +78,7 @@ interface Window {
     const n = x.play_others_see(others, id, high, bodyAt, OTHERS * DRAWN, looksAt, OTHERS * 3, birthsAt, OTHERS * 5), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * DRAWN).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 3).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 5).slice();
     const now = new Set<string>(); friends = [];
     for (let i = 0; i < n; i++) {
-      const [seed, isBorn, birth] = looks.subarray(i * 3, i * 3 + 3), f: InFlock = { seed, numbers: all.subarray(i * DRAWN, (i + 1) * BODY), player: true };
+      const [seed, isBorn, birth] = looks.subarray(i * 3, i * 3 + 3), f: InFlock = { seed, numbers: all.subarray(i * DRAWN, (i + 1) * DRAWN), player: true };
       if (isBorn) {
         // The same words as his own page used, so everybody near sees the same birth.
         const [bx, by, bz, yaw, age] = births.subarray(i * 5, i * 5 + 5), key = `${birth} ${bx.toFixed(1)} ${bz.toFixed(1)}`; now.add(key);
