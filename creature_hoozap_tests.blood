@@ -1,0 +1,55 @@
+namespace wilds
+
+test "hoozap stays inside the creature contract" {
+    let c = hoozap_grow()
+    let t = hoozap_traits()
+    assert(c.discs.len() + c.strands.len() <= 400_000)
+    assert(c.discs.len() > 50_000)
+    let lo = v3(9.0, 9.0, 9.0)
+    let hi = v3(-9.0, -9.0, -9.0)
+    let seen: [bool; 19] = [false; 19]
+    for d in c.discs {
+        assert(d.pos.is_finite() && d.bone.to_u32() < t.joints)
+        assert(d.blend == 0.0 || d.bone.to_u32() + 1 < t.joints)
+        seen[d.bone.to_u64()] = true
+    }
+    for s in c.strands {
+        assert(s.pos.is_finite() && s.tip.is_finite() && s.tip.length() < TIP_RANGE)
+        assert(s.bone.to_u32() < t.joints && s.fx <= 3)
+        assert(s.blend == 0.0 || s.bone.to_u32() + 1 < t.joints)
+        if s.fx > 0 { continue }
+        lo = lo.min(s.pos)
+        hi = hi.max(s.pos)
+    }
+    // Lids and feet each hang on joints of their own.
+    for j in [2u64, 3, 4, 5, 8, 9] { assert(seen[j]) }
+    // A flyer is centred on the origin, as wide to the left as to the right.
+    assert((lo.x + hi.x).abs() < 0.05)
+    assert(hi.x - lo.x > 1.8 && hi.x - lo.x < 2.6)
+}
+
+test "hoozap's pose is whole, and its wing lightning comes and goes" {
+    let dark: u64 = 0
+    let lit: u64 = 0
+    for i in 0..600 {
+        let k = i.to_f32()
+        let r = hoozap_pose(Motion { t: k * 0.05, stride: k * 0.3, speed: 0.02 * k, turn: 0.4, rise: 1.0, medium: 1 })
+        assert(r.joints.len() == HOOZAP_JOINTS)
+        for m in r.joints { assert(m.is_finite()) }
+        assert(r.effects[2] == 0.0 && r.effects[3] == 0.0)
+        if r.effects[1] == 0.0 { dark += 1 }
+        if r.effects[1] > 0.5 { lit += 1 }
+    }
+    assert(lit > 0 && dark > lit * 4)
+}
+
+test "hoozap's attack begins and ends in the resting pose" {
+    let calm = hoozap_pose(Motion { t: 2.0 })
+    let first = hoozap_pose(Motion { t: 2.0, attack: 0.0 })
+    let last = hoozap_pose(Motion { t: 2.0, attack: 0.42 })
+    for j in 0..HOOZAP_JOINTS {
+        assert(calm.joints[j].w_axis.sub(first.joints[j].w_axis).length() < 0.01)
+        assert(calm.joints[j].w_axis.sub(last.joints[j].w_axis).length() < 0.01)
+    }
+    assert(hoozap_pose(Motion { t: 2.0, attack: 0.16 }).effects[2] > 0.3)
+}

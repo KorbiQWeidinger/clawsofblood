@@ -1,0 +1,697 @@
+/// Hoozap itself: body, head, face, beak, ears, eyes and feet.
+namespace wilds
+
+/// Where the head sits and how it is cocked.
+@derive(Copy)
+pub struct HoozapPose { pub center: math.Vec3, pub turn: math.Mat3 }
+
+const HOOZAP_HEAD_R: math.Vec3 = math.Vec3 { x: 0.855, y: 0.735, z: 0.745 }
+pub const HOOZAP_EYE_X: f32 = 0.408
+pub const HOOZAP_EYE_Y: f32 = -0.105
+pub const HOOZAP_EYE_Z: f32 = 0.535
+pub const HOOZAP_EYE_R: f32 = 0.285
+/// How far above and below the middle of the eye the open lids' edges wait, in radians.
+pub const HOOZAP_LID_REST_UP: f32 = 1.20
+pub const HOOZAP_LID_REST_LOW: f32 = 1.20
+/// Pixels of the face drawing per head unit.
+const HOOZAP_FACE: f32 = 216.0
+
+pub fn HoozapPose.rest() -> HoozapPose {
+    let turn = math.Mat3.from_rotation_x(-0.02)
+    let between = turn.mul_vec3(v3(0.0, HOOZAP_EYE_Y, 0.70))
+    HoozapPose { center: hoozap_at(776.0, 281.0, 0.92).sub(between), turn }
+}
+
+/// How the head sat in the original drawing, where the ears were laid out.
+priv fn HoozapPose.drawn() -> HoozapPose {
+    let turn = math.Mat3.from_rotation_z(0.392).mul(math.Mat3.from_rotation_y(0.12)).mul(math.Mat3.from_rotation_x(-0.02))
+    let between = turn.mul_vec3(v3(0.0, HOOZAP_EYE_Y, 0.70))
+    HoozapPose { center: hoozap_at(792.0, 281.0, 0.92).sub(between), turn }
+}
+
+pub fn HoozapPose.point(h: HoozapPose, p: math.Vec3) -> math.Vec3 { h.center.add(h.turn.mul_vec3(p)) }
+pub fn HoozapPose.dir(h: HoozapPose, d: math.Vec3) -> math.Vec3 { h.turn.mul_vec3(d) }
+
+/// Whether a point lies inside the head, where a coat would only poke through the face.
+priv fn HoozapPose.swallows(h: HoozapPose, p: math.Vec3) -> bool {
+    let q = h.turn.transpose().mul_vec3(p.sub(h.center))
+    let r = hoozap_chin(q.y)
+    std.f32.pow(q.x.abs() / r.x, 2.25) + std.f32.pow(q.y.abs() / r.y, 2.25) + std.f32.pow(q.z.abs() / r.z, 2.25) < 1.06
+}
+
+/// The skull: a boxy ellipsoid with a deeper chin.
+priv fn hoozap_skull(s: math.Vec3) -> math.Vec3 { hoozap_puff(s, hoozap_chin(s.y)) }
+
+priv fn hoozap_chin(y: f32) -> math.Vec3 { v3(HOOZAP_HEAD_R.x, HOOZAP_HEAD_R.y * (if y < 0.0 { 1.10 } else { 1.0 }), HOOZAP_HEAD_R.z) }
+
+priv fn hoozap_skull_normal(p: math.Vec3) -> math.Vec3 { hoozap_puff_normal(p, hoozap_chin(p.y)) }
+
+/// Points on the front of the skull under face pixel `(x, y)`, measured from between the eyes.
+priv fn hoozap_face_point(x: f32, y: f32, lift: f32) -> math.Vec3 {
+    let px = x / HOOZAP_FACE
+    let py = y / HOOZAP_FACE + HOOZAP_EYE_Y
+    let k = 1.0 - std.f32.pow(px.abs() / HOOZAP_HEAD_R.x, 2.25) - std.f32.pow(py.abs() / hoozap_chin(py).y, 2.25)
+    v3(px, py, HOOZAP_HEAD_R.z * std.f32.pow(std.f32.max(k, 0.0), 0.4444) + lift)
+}
+
+const HOOZAP_BROW: [[f32; 3]; 8] = [
+    [6.0, -34.0, 16.0], [11.0, -4.0, 15.0], [25.0, 32.0, 19.0], [50.0, 66.0, 23.0],
+    [84.0, 86.0, 21.0], [120.0, 88.0, 15.0], [150.0, 76.0, 8.0], [172.0, 58.0, 2.0],
+]
+
+/// How white the face is at a face pixel, before the fur breaks up the border.
+priv fn hoozap_mask(x: f32, y: f32) -> f32 {
+    let ax = x.abs()
+    let best: f32 = -99.0
+    for i in 0..7 {
+        let a = HOOZAP_BROW[i]
+        let b = HOOZAP_BROW[i + 1]
+        let dx = b[0] - a[0]
+        let dy = b[1] - a[1]
+        let t = sat(((ax - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))
+        let ex = ax - a[0] - dx * t
+        let ey = y - a[1] - dy * t
+        best = std.f32.max(best, mix(a[2], b[2], t) - std.f32.sqrt(ex * ex + ey * ey))
+    }
+    let brow = step01(-5.0, 5.0, best)
+    let dx = ax / 182.0
+    let dy = (y + 4.0) / 137.0
+    let disc = step01(1.03, 0.97, std.f32.sqrt(dx * dx + dy * dy))
+    let ex = (ax - 110.0) / 86.0
+    let ey = (y - 8.0) / 62.0
+    let patch = step01(0.97, 1.04, std.f32.sqrt(ex * ex + ey * ey))
+    let low = step01(20.0, -20.0, y - (ax - 60.0) * 0.10)
+    std.f32.max(brow, disc * patch * low)
+}
+
+const HOOZAP_NAVY: math.Vec3 = math.Vec3 { x: 0.235, y: 0.275, z: 0.400 }
+const HOOZAP_WHITE: math.Vec3 = math.Vec3 { x: 0.745, y: 0.750, z: 0.795 }
+
+pub fn HoozapNest.head(mut c: HoozapNest, h: HoozapPose) {
+    // Skin under the fur, so no gap ever shows through.
+    for i in 0..4200 {
+        let s = hoozap_spread(i, 9000)
+        let p = hoozap_skull(s).scale(0.985)
+        if p.z > 0.0 && hoozap_eye_gap(p.x, p.y) < 0.255 { continue }
+        let n = hoozap_skull_normal(p)
+        let white = if p.z > 0.1 { hoozap_mask(p.x * HOOZAP_FACE, (p.y - HOOZAP_EYE_Y) * HOOZAP_FACE) * step01(0.33, 0.39, hoozap_eye_gap(p.x, p.y)) } else { 0.0 }
+        c.disc(HoozapMote { pos: h.point(p), width: 0.030, color: HOOZAP_NAVY.lerp(HOOZAP_WHITE, white).scale(0.34), normal: h.dir(n), kind: HOOZAP_SKIN, bone: HOOZAP_HEAD })
+    }
+    // The whole head wears overlapping feathers in clean, sculpted shapes: tiny round the beak and the
+    // eyes, broad over the cheeks and brow, long down the nape.
+    let n: u64 = 3300
+    for i in 0..n {
+        let s = unit3(hoozap_spread(i, n).add(v3(c.range(-0.012, 0.012), c.range(-0.012, 0.012), c.range(-0.012, 0.012))))
+        let p = hoozap_skull(s)
+        let nn = hoozap_skull_normal(p)
+        let front = step01(-0.10, 0.30, p.z)
+        let gap = if p.z > 0.0 { hoozap_eye_gap(p.x, p.y) } else { 9.0 }
+        if gap < 0.232 || (front < 0.6 && i % 3 == 0) { continue }
+        let fx = p.x * HOOZAP_FACE
+        let fy = (p.y - HOOZAP_EYE_Y) * HOOZAP_FACE
+        // Beak footprint.
+        if p.z > 0.0 && fx.abs() < 14.0 && fy < -20.0 && fy > -52.0 { continue }
+        let snout = std.f32.sqrt(fx * fx + (fy + 30.0) * (fy + 30.0))
+        // Each feather is all white or all blue, so the markings have crisp, feathered borders.
+        let white = p.z > 0.05 && gap > 0.285 && hoozap_mask(fx, fy) > 0.5
+        // They stream away from the bridge of the beak, ring the eyes, and fall down the back.
+        let away = p.sub(v3(0.0, -0.31, 0.72))
+        let around = v3(p.x - HOOZAP_EYE_X * std.f32.signum(p.x), p.y - HOOZAP_EYE_Y, 0.0)
+        let ring = step01(0.40, 0.25, gap)
+        let fall = v3(p.x * 0.35, -1.0, -0.15).scale(step01(0.30, -0.45, p.z))
+        let flow = hoozap_tangent(unit3(away).add(unit3(around).scale(ring * 1.1)).add(fall.scale(1.6)), nn)
+        let crown = step01(0.25, 0.62, p.y) * step01(-0.5, 0.1, p.z)
+        let rear = 1.0 - front
+        let small = std.f32.min(step01(12.0, 90.0, snout), step01(0.22, 0.42, gap))
+        let length = mix(0.150, mix(0.29, 0.42, std.f32.max(rear, crown * 0.6)), small) * c.range(0.90, 1.12)
+        let half = mix(0.040, mix(0.078, 0.105, rear), small)
+        let lift = 0.10 + 0.10 * crown + 0.03 * rear + c.range(-0.02, 0.03)
+        let dir = unit3(flow.add(nn.scale(lift)).add(nn.cross(flow).scale(c.range(-0.10, 0.10))))
+        let deep = hoozap_rgb(50.0, 60.0, 92.0).lerp(hoozap_rgb(56.0, 72.0, 108.0), sat(crown + c.range(-0.3, 0.3)))
+        let blue = deep.lerp(hoozap_rgb(35.0, 42.0, 70.0), ring * 0.8).scale(c.range(0.86, 1.14))
+        let root = h.point(p.add(nn.scale(0.004)))
+        let color = if white { HOOZAP_WHITE.scale(c.range(0.98, 1.10)) } else { blue }
+        c.tuft(root, h.dir(nn), h.dir(dir), length, half, color, HOOZAP_HEAD)
+    }
+    // A short crest breaks up the crown.
+    for i in 0..34 {
+        let s = unit3(v3(c.range(-0.42, 0.42), 0.86, c.range(-0.35, 0.35)))
+        let p = hoozap_skull(s)
+        let nn = hoozap_skull_normal(p)
+        let flow = hoozap_tangent(v3(p.x * 0.8, 0.2, -1.0), nn)
+        c.tuft(h.point(p), h.dir(nn), h.dir(unit3(flow.add(nn.scale(c.range(0.35, 0.65))))), c.range(0.30, 0.44), 0.075, hoozap_rgb(56.0, 72.0, 110.0).scale(0.9 + 0.006 * i.to_f32()), HOOZAP_HEAD)
+    }
+    // The ears are laid out on the cocked head of the drawing, then set on this one.
+    let was = HoozapPose.drawn()
+    let (nd, ns) = (c.discs.len(), c.strands.len())
+    c.ears(was)
+    let back = h.turn.mul(was.turn.transpose())
+    for i in nd..c.discs.len() {
+        let p = c.discs[i]
+        let at = h.center.add(back.mul_vec3(p.pos.sub(was.center)))
+        c.discs[i] = HoozapMote { pos: at, hinge: at, normal: back.mul_vec3(p.normal), ..p }
+    }
+    for i in ns..c.strands.len() {
+        let p = c.strands[i]
+        let at = h.center.add(back.mul_vec3(p.pos.sub(was.center)))
+        c.strands[i] = HoozapMote { pos: at, hinge: at, tip: back.mul_vec3(p.tip), normal: back.mul_vec3(p.normal), ..p }
+    }
+    c.beak(h)
+    c.lids(h)
+    c.eyes(h)
+}
+
+/// Distance in the face plane from the nearer eye.
+priv fn hoozap_eye_gap(x: f32, y: f32) -> f32 {
+    let dx = x.abs() - HOOZAP_EYE_X
+    let dy = (y - HOOZAP_EYE_Y) * (if y > HOOZAP_EYE_Y { 1.20 } else { 1.06 })
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+
+/// The bib's roots, in reference pixels.
+const HOOZAP_BIB: [[f32; 2]; 11] = [
+    [708.0, 345.0], [710.0, 398.0], [726.0, 414.0], [744.0, 430.0], [762.0, 448.0], [776.0, 460.0],
+    [792.0, 448.0], [812.0, 430.0], [830.0, 414.0], [842.0, 398.0], [840.0, 345.0],
+]
+
+/// The torso from inside the head down to the root of the tail, every 50 reference pixels from y = 300:
+/// centre x, depth and radius. One continuous form, so neck and rump have no seams.
+const HOOZAP_SPINE_X: f32 = 776.0
+const HOOZAP_SPINE_Z: [f32; 9] = [0.10, 0.05, 0.01, 0.0, 0.0, -0.01, -0.05, -0.13, -0.25]
+const HOOZAP_SPINE_R: [f32; 9] = [0.58, 0.65, 0.70, 0.750, 0.785, 0.775, 0.690, 0.49, 0.15]
+
+priv fn hoozap_torso(t: f32, a: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    let r = hoozap_table(HOOZAP_SPINE_R, t)
+    hoozap_at(HOOZAP_SPINE_X, 300.0 + 400.0 * t, 0.0).add(v3(sn * r, 0.0, cs * r * 0.90 + hoozap_table(HOOZAP_SPINE_Z, t)))
+}
+
+priv fn hoozap_torso_normal(t: f32, a: f32) -> math.Vec3 {
+    let down = hoozap_torso(sat(t + 0.02), a).sub(hoozap_torso(sat(t - 0.02), a))
+    let round = hoozap_torso(t, a + 0.02).sub(hoozap_torso(t, a - 0.02))
+    unit3(down.cross(round))
+}
+
+/// `p`, or if it lies within `clear` of the torso's side, the nearest point that clears it. Long feathers
+/// of the nape rest on the coat this way instead of piercing it.
+priv fn hoozap_off_torso(p: math.Vec3, clear: f32) -> math.Vec3 {
+    let t = (hoozap_project(p).y - 300.0) / 400.0
+    let axis = hoozap_torso(t, 0.0).sub(v3(0.0, 0.0, hoozap_table(HOOZAP_SPINE_R, t) * 0.90))
+    if t < 0.0 || t > 0.6 || p.z > axis.z + 0.12 { return p }
+    let r = hoozap_table(HOOZAP_SPINE_R, t) + clear
+    let x = (p.x - axis.x) / r
+    let z = (p.z - axis.z) / (r * 0.92)
+    let d = std.f32.sqrt(x * x + z * z)
+    if d >= 1.0 || d < 0.05 { return p }
+    let k = mix(1.0, 1.0 / d, step01(0.0, 0.10, t))
+    v3(axis.x + x * r * k, p.y, axis.z + z * r * 0.92 * k)
+}
+
+/// The front of the torso under a reference pixel, as `(t, angle)`.
+priv fn hoozap_chest(x: f32, y: f32) -> (f32, f32) {
+    let t = (y - 300.0) / 400.0
+    let q = std.f32.clamp((x - HOOZAP_SPINE_X) / 200.0 / hoozap_table(HOOZAP_SPINE_R, t), -0.98, 0.98)
+    (t, std.f32.asin(q))
+}
+
+/// The body and its soft, feathered coat.
+pub fn HoozapNest.body(mut c: HoozapNest) {
+    let h = HoozapPose.rest()
+    for i in 0..4200 {
+        let t = (i.to_f32() + 0.5) / 9000.0
+        let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+        c.disc(HoozapMote { pos: hoozap_torso(t, a), width: 0.036, color: HOOZAP_NAVY.scale(0.36), normal: hoozap_torso_normal(t, a), kind: HOOZAP_SKIN, bone: HOOZAP_BODY })
+    }
+    // Two coats: a dense short one, then larger overlapping leaf-like tufts.
+    for coat in 0..2 {
+        let big = coat == 1
+        let n: u64 = if big { 1150 } else { 2300 }
+        for i in 0..n {
+            let t = mix(0.02, 0.985, (i.to_f32() + c.unit()) / n.to_f32())
+            let r = hoozap_table(HOOZAP_SPINE_R, t)
+            if c.unit() > r / 0.85 + 0.1 { continue }
+            let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32() + c.range(-0.05, 0.05)
+            let root = hoozap_torso(t, a)
+            if h.swallows(root) { continue }
+            let nn = hoozap_torso_normal(t, a)
+            let seen = hoozap_project(root)
+            let pale = std.f32.cos(a) > 0.2 && hoozap_inside(HOOZAP_BIB, seen.x, seen.y + 8.0)
+            let low = step01(0.62, 0.92, t)
+            let neck = step01(0.42, 0.16, t)
+            let down = unit3(hoozap_torso(sat(t + 0.02), a).sub(hoozap_torso(sat(t - 0.02), a)))
+            let lift = (if big { 0.17 } else { 0.13 }) + 0.10 * neck + 0.16 * low + c.range(-0.03, 0.06)
+            // Tufts part around the chest and sweep outward, as on the painted coat.
+            let sweep = 0.24 * std.f32.sin(a) * (1.0 - low)
+            let round = unit3(nn.cross(down))
+            let dir = unit3(down.add(nn.scale(lift)).add(round.scale(-sweep + c.range(-0.24, 0.24))))
+            let tone = c.range(0.84, 1.14)
+            let blue = hoozap_rgb(51.0, 61.0, 90.0).lerp(hoozap_rgb(50.0, 56.0, 78.0), low * 0.7).scale(tone)
+            let paint = if pale { HOOZAP_WHITE.scale(c.range(0.9, 1.0)) } else { blue }
+            if big {
+                c.tuft(root.add(nn.scale(0.012)), nn, dir, c.range(0.40, 0.62) * mix(1.0, 0.80, low), 0.125, paint, HOOZAP_BODY)
+                continue
+            }
+            c.lock(HoozapLock {
+                root
+                normal: nn
+                dir
+                length: 0.25 * c.range(0.8, 1.2) * mix(1.0, 0.80, low)
+                radius: 0.058
+                count: 6
+                width: 0.0290
+                curl: c.range(-0.26, 0.26)
+                color: paint.scale(0.8)
+                bone: HOOZAP_BODY
+                gather: 0.90
+                glow: 0.45
+            })
+        }
+    }
+    // The white bib hangs in long pointed locks, in the shade of the chin at the top.
+    let made: u64 = 0
+    while made < 170 {
+        let x = c.range(682.0, 864.0)
+        let y = c.range(352.0, 512.0)
+        if !hoozap_inside(HOOZAP_BIB, x, y) { continue }
+        made += 1
+        let (t, a) = hoozap_chest(x, y)
+        let nn = hoozap_torso_normal(t, a)
+        let flow = hoozap_tangent(v3((776.0 - x) * 0.0040, -1.0, 0.0), nn)
+        let shade = c.range(0.98, 1.10) * mix(0.66, 1.0, step01(385.0, 440.0, y))
+        c.tuft(hoozap_torso(t, a).add(nn.scale(0.045)), nn, unit3(flow.add(nn.scale(c.range(0.12, 0.26))).add(v3(c.range(-0.22, 0.22), 0.0, 0.0))), c.range(0.38, 0.62), 0.115, HOOZAP_WHITE.scale(shade * 0.92), HOOZAP_BODY)
+    }
+    for i in 0..700 {
+        let t = mix(0.15, 0.95, c.unit())
+        let a = c.range(0.0, std.f32.TAU)
+        let nn = hoozap_torso_normal(t, a)
+        let p = hoozap_torso(t, a)
+        if h.swallows(p) || i == 0 { continue }
+        let down = unit3(hoozap_torso(sat(t + 0.02), a).sub(hoozap_torso(sat(t - 0.02), a)))
+        let len = c.range(0.14, 0.32)
+        c.strand(HoozapMote {
+            pos: p, width: 0.0060, tip: unit3(down.add(nn.scale(c.range(0.25, 0.6)))).scale(len)
+            color: hoozap_rgb(72.0, 84.0, 116.0).scale(c.range(0.7, 1.2)), normal: nn, kind: HOOZAP_FUR, bone: HOOZAP_BODY
+        })
+    }
+    c.collar(h)
+    c.shoulders()
+    c.feet()
+}
+
+/// How far a point lies out from the head's surface: 1 on it, more outside.
+priv fn HoozapPose.depth(h: HoozapPose, p: math.Vec3) -> f32 {
+    let q = h.turn.transpose().mul_vec3(p.sub(h.center))
+    let r = hoozap_chin(q.y)
+    std.f32.pow(std.f32.pow(q.x.abs() / r.x, 2.25) + std.f32.pow(q.y.abs() / r.y, 2.25) + std.f32.pow(q.z.abs() / r.z, 2.25), 0.4444)
+}
+
+/// A ruff that fills the crease where the head meets the back and the sides.
+priv fn HoozapNest.collar(mut c: HoozapNest, h: HoozapPose) {
+    for i in 0..420 {
+        let a = 0.75 + (std.f32.TAU - 1.5) * (i.to_f32() + c.unit()) / 420.0
+        // Walk down the torso to where it leaves the head.
+        let t: f32 = 0.0
+        while t < 0.7 && h.depth(hoozap_torso(t, a)) < 0.97 { t += 0.01 }
+        let t = std.f32.min(0.6, t + c.range(-0.03, 0.05))
+        let root = hoozap_torso(t, a)
+        let nn = hoozap_torso_normal(t, a)
+        let down = unit3(hoozap_torso(t + 0.02, a).sub(hoozap_torso(t - 0.02, a)))
+        let dir = unit3(down.add(nn.scale(c.range(0.16, 0.42))).add(nn.cross(down).scale(c.range(-0.22, 0.22))))
+        c.tuft(root, nn, dir, c.range(0.34, 0.48), 0.105, hoozap_rgb(50.0, 61.0, 91.0).scale(c.range(0.90, 1.14)), HOOZAP_BODY)
+    }
+}
+
+/// One soft, leaf-shaped tuft lying along `dir`, gently swept to one side.
+priv fn HoozapNest.tuft(mut c: HoozapNest, root: math.Vec3, n: math.Vec3, dir: math.Vec3, length: f32, half: f32, color: math.Vec3, bone: u8) {
+    let side = unit3(n.cross(dir))
+    let sweep = c.range(-0.16, 0.16) * length
+    let tip = root.add(dir.scale(length)).add(side.scale(sweep)).sub(n.scale(length * 0.06))
+    let mid = root.add(dir.scale(length * 0.52)).sub(side.scale(sweep * 0.35)).add(n.scale(length * 0.10))
+    let over = bone == HOOZAP_HEAD
+    let tip = if over { hoozap_off_torso(tip, 0.115) } else { tip }
+    let mid = if over { hoozap_off_torso(mid, 0.120) } else { mid }
+    c.feather(HoozapFeather {
+        root, tip, mid
+        normal: hoozap_tangent(n, unit3(tip.sub(root)))
+        lead: half * c.range(0.85, 1.15)
+        trail: half * c.range(0.85, 1.15)
+        hand: 1.0
+        cut: .Tuft
+        barbs: 8
+        full: 46.0
+        color: color.scale(0.80)
+        streak: color.scale(1.10)
+        bone
+        cup: 0.50
+        soft: true
+    })
+}
+
+/// Feathers that carry the coat of the back and breast out onto the arms.
+priv fn HoozapNest.shoulders(mut c: HoozapNest) {
+    for s in 0..2 {
+        let left = s == 0
+        let m: f32 = if left { -1.0 } else { 1.0 }
+        let joint = if left { hoozap_at(631.0, 396.0, -0.12) } else { hoozap_at(921.0, 396.0, -0.12) }
+        let along = unit3(v3(m * 0.80, 0.42, 0.0))
+        for i in 0..190 {
+            let u = c.unit()
+            let turn = c.range(0.0, std.f32.TAU)
+            let (sn, cs) = std.f32.sin_cos(turn)
+            let up = v3(-along.y * m, along.x * m, 0.0)
+            let out = up.scale(cs).add(v3(0.0, 0.0, sn))
+            let thick = mix(0.26, 0.10, u)
+            let root = joint.add(along.scale(mix(-0.24, 0.34, u))).add(out.scale(thick))
+            let hang = v3(m * 0.30, -0.55, 0.0).scale(step01(0.4, -0.8, cs))
+            let k = i.to_f32() / 190.0
+            c.tuft(root, out, unit3(along.scale(0.75).add(out.scale(0.12)).add(hang)), c.range(0.36, 0.54), 0.110,
+                hoozap_rgb(51.0, 60.0, 83.0).lerp(hoozap_rgb(40.0, 56.0, 81.0), u).scale(c.range(0.8, 1.12) * mix(0.96, 1.04, k)), HOOZAP_BODY)
+        }
+    }
+}
+
+const HOOZAP_EAR_R: [[f32; 2]; 12] = [
+    [846.0, 92.0], [864.0, 76.0], [873.0, 53.0], [841.0, 54.0], [878.0, 32.0], [918.0, 12.0],
+    [896.0, 38.0], [885.0, 53.0], [883.0, 71.0], [903.0, 62.0], [896.0, 90.0], [874.0, 108.0],
+]
+const HOOZAP_EAR_L: [[f32; 2]; 15] = [
+    [600.0, 200.0], [588.0, 218.0], [556.0, 204.0], [525.0, 181.0], [552.0, 186.0], [542.0, 171.0], [531.0, 157.0], [508.0, 143.0],
+    [468.0, 132.0], [502.0, 131.0], [540.0, 140.0], [569.0, 151.0], [547.0, 157.0], [558.0, 172.0], [580.0, 186.0],
+]
+
+priv fn HoozapNest.ears(mut c: HoozapNest, h: HoozapPose) {
+    let _ = h
+    c.blade(HOOZAP_EAR_R, 3000, 0.42, -0.10, 0.052, HOOZAP_HEAD, [862.0, 108.0], [900.0, 22.0])
+    c.blade(HOOZAP_EAR_L, 3000, 0.42, -0.10, 0.052, HOOZAP_HEAD, [600.0, 204.0], [488.0, 134.0])
+    // Each tuft is a sheaf of soft feathers around a core of long locks, turning to gold as it nears the blade.
+    for ear in 0..2 {
+        let right = ear == 0
+        let base = if right { hoozap_at(822.0, 182.0, 0.42) } else { hoozap_at(688.0, 224.0, 0.42) }
+        let goal = if right { hoozap_at(884.0, 70.0, 0.36) } else { hoozap_at(556.0, 184.0, 0.36) }
+        let axis = goal.sub(base)
+        let reach = std.f32.sqrt(axis.length_sq())
+        let along = unit3(axis)
+        let across = unit3(along.cross(v3(0.0, 0.0, 1.0)))
+        let depth = across.cross(along)
+        for i in 0..11 {
+            let a = i.to_f32() * std.f32.TAU / 11.0
+            let (sn, cs) = std.f32.sin_cos(a)
+            let out = across.scale(cs).add(depth.scale(sn))
+            let far = c.range(0.86, 1.10)
+            let root = base.add(out.scale(0.075)).sub(along.scale(0.10))
+            let tip = base.add(along.scale(reach * far)).add(out.scale(0.060))
+            c.feather(HoozapFeather {
+                root, tip
+                mid: root.lerp(tip, 0.5).add(out.scale(0.115))
+                normal: hoozap_tangent(out, along)
+                lead: 0.10
+                trail: 0.10
+                hand: 1.0
+                cut: .Leaf
+                barbs: 20
+                full: 130.0
+                color: hoozap_rgb(54.0, 60.0, 90.0)
+                streak: hoozap_rgb(90.0, 94.0, 130.0)
+                bone: HOOZAP_HEAD
+                gold: 0.74
+                cup: 0.35
+            })
+        }
+        for i in 0..40 {
+            let a = i.to_f32() * 2.39996
+            let r = std.f32.sqrt((i.to_f32() + 0.5) / 40.0)
+            let out = across.scale(std.f32.cos(a)).add(depth.scale(std.f32.sin(a)))
+            let start = base.add(out.scale(r * 0.15)).add(along.scale(c.range(-0.22, 0.02) * reach))
+            let n = unit3(out.add(v3(0.0, 0.0, 0.25)))
+            c.lock(HoozapLock {
+                root: start
+                normal: n
+                dir: unit3(along.add(out.scale(0.12)))
+                length: reach * c.range(0.42, 0.66)
+                radius: 0.060
+                count: 12
+                width: 0.0230
+                color: hoozap_rgb(62.0, 72.0, 108.0).scale(c.range(0.85, 1.12))
+                bone: HOOZAP_HEAD
+                gather: 0.9
+                glow: 0.4
+            })
+        }
+    }
+}
+
+const HOOZAP_BEAK_W: [f32; 9] = [4.0, 13.0, 18.5, 22.5, 24.0, 21.5, 15.5, 8.0, 0.6]
+const HOOZAP_BEAK_H: [f32; 9] = [4.0, 20.0, 34.0, 45.0, 52.0, 54.0, 49.0, 39.0, 30.0]
+
+priv fn hoozap_beak_core(u: f32) -> math.Vec3 { hoozap_face_point(0.0, mix(-10.0, -102.0, u), 0.0) }
+
+priv fn hoozap_beak_skin(u: f32, v: f32) -> math.Vec3 {
+    let a = v * std.f32.TAU
+    let (sn, cs) = std.f32.sin_cos(a)
+    let w = hoozap_table(HOOZAP_BEAK_W, u) / HOOZAP_FACE
+    let h = hoozap_table(HOOZAP_BEAK_H, u) / HOOZAP_FACE
+    // Slightly pinched ridge on top, hollow underside.
+    let ridge = std.f32.pow(cs.abs(), 0.82)
+    // Toward the end the underside rises to meet the ridge in a hooked point.
+    let floor = h * 0.94 * std.f32.pow(sat((u - 0.52) / 0.48), 1.6)
+    let z = if cs > 0.0 { floor + (h - floor) * (0.80 * std.f32.pow(cs, 0.95) + 0.20 * (1.0 - sn.abs())) } else { floor - (h - floor) * 0.10 * ridge }
+    let y = -(1.0 - cs) * 0.012 * (1.0 - u)
+    hoozap_beak_core(u).add(v3(sn * w, y, z - 0.01))
+}
+
+priv fn hoozap_beak_paint(u: f32, v: f32) -> math.Vec3 {
+    let a = v * std.f32.TAU
+    let base = hoozap_rgb(126.0, 86.0, 47.0).lerp(hoozap_rgb(104.0, 66.0, 36.0), step01(0.55, 1.0, u) * 0.6)
+    let sn = std.f32.sin(a)
+    // Nostrils sit either side of the ridge.
+    let nx = (sn.abs() - 0.66) / 0.15
+    let ny = (u - 0.31) / 0.075
+    let hole = if std.f32.cos(a) > 0.0 { step01(1.08, 0.92, std.f32.sqrt(nx * nx + ny * ny)) } else { 0.0 }
+    let under = if std.f32.cos(a) < 0.1 { 0.55 } else { 0.0 }
+    // The cere: a duller band where the beak meets the fur.
+    let cere = step01(0.24, 0.17, u - 0.10 * sn.abs())
+    base.lerp(hoozap_rgb(112.0, 82.0, 60.0), cere * 0.8).lerp(hoozap_rgb(96.0, 60.0, 34.0), under).lerp(hoozap_rgb(9.0, 6.0, 6.0), hole)
+}
+
+/// The lip line on side `m`, from the beak at 0 to the corner of the mouth at 1.
+priv fn hoozap_lip(m: f32, low: bool, u: f32, sink: f32) -> math.Vec3 {
+    let a = if low { hoozap_face_point(m * -1.0, -84.0, 0.075 - sink) } else { hoozap_face_point(m * 14.0, -54.0, 0.070 - sink) }
+    let b = if low { hoozap_face_point(m * 24.0, -76.0, 0.080 - sink) } else { hoozap_face_point(m * 28.0, -55.0, 0.110 - sink) }
+    hoozap_bezier(a, b, hoozap_face_point(m * 41.0, -56.0, 0.030 - sink), u)
+}
+
+priv fn HoozapNest.beak(mut c: HoozapNest, h: HoozapPose) {
+    c.shell(7000, 0.0150, HOOZAP_HEAD, HOOZAP_HORN, { u, v => h.point(hoozap_beak_skin(u, v)) }, { u => h.point(hoozap_beak_core(u)) }, { u, v => hoozap_beak_paint(u, v) })
+    // Upper and lower lips run from the beak to each corner of the mouth.
+    for s in 0..4 {
+        let m: f32 = if s % 2 == 0 { 1.0 } else { -1.0 }
+        let low = s >= 2
+        let fat: f32 = if low { 0.022 } else { 0.018 }
+        c.shell(900, 0.0160, HOOZAP_HEAD, HOOZAP_HORN, { u, v =>
+            let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+            let r = fat * std.f32.sqrt(sat(1.02 - u)) * std.f32.sqrt(sat(u * 6.0 + 0.02))
+            h.point(hoozap_lip(m, low, u, 0.0).add(v3(0.0, cs * r, sn * r)))
+        }, { u => h.point(hoozap_lip(m, low, u, 0.0)) }, { _, _ => hoozap_rgb(112.0, 76.0, 44.0) })
+        // The dark of the mouth between them.
+        if low {
+            c.shell(700, 0.0170, HOOZAP_HEAD, HOOZAP_SKIN, { u, v => h.point(hoozap_lip(m, true, u, 0.012).lerp(hoozap_lip(m, false, u, 0.012), v)) }, { u => h.point(hoozap_lip(m, true, u, 0.3)) }, { _, _ => hoozap_rgb(20.0, 11.0, 11.0) })
+        }
+    }
+}
+
+/// The direction an eye socket faces, in head space. `side` is 1 or -1.
+pub fn hoozap_socket_axis(side: f32) -> math.Vec3 { unit3(v3(side * 0.34, 0.01, 1.0)) }
+
+pub fn hoozap_eye_center(side: f32) -> math.Vec3 { v3(side * HOOZAP_EYE_X, HOOZAP_EYE_Y, HOOZAP_EYE_Z) }
+
+/// The opening between the lids at angle `a`, as a fraction of the ball. 
+priv fn hoozap_opening(m: f32, a: f32) -> f32 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    let x = cs * m
+    let q = x / 0.80
+    let w = sn / (if sn > 0.0 { 0.64 } else { 0.745 })
+    1.0 / std.f32.sqrt(q * q + w * w) + 0.070 * std.f32.pow(std.f32.max(0.0, -x * 0.93 - sn * 0.37), 14.0) + 0.045 * std.f32.pow(std.f32.max(0.0, x * 0.88 + sn * 0.47), 12.0)
+}
+
+/// A point on the eyelid ring: angle `a`, `r` out from the opening, `z` above the ball.
+priv fn hoozap_lid_ring(m: f32, a: f32, r: f32, z: f32) -> math.Vec3 {
+    let axis = hoozap_socket_axis(m)
+    let right = unit3(v3(0.0, 1.0, 0.0).cross(axis))
+    let up = axis.cross(right)
+    let (sn, cs) = std.f32.sin_cos(a)
+    let q = hoozap_opening(m, a) * HOOZAP_EYE_R + r
+    let rise = std.f32.sqrt(std.f32.max(0.0, HOOZAP_EYE_R * HOOZAP_EYE_R - q * q))
+    hoozap_eye_center(m).add(right.scale(cs * q)).add(up.scale(sn * q)).add(axis.scale(rise + z))
+}
+
+/// Dark, glossy eyelids with a thin lit waterline, under a soft fold.
+priv fn HoozapNest.lids(mut c: HoozapNest, h: HoozapPose) {
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        c.shell(4200, 0.0130, HOOZAP_HEAD, HOOZAP_LID, { u, v =>
+            let a = u * std.f32.TAU
+            let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+            let fat = 0.010 + 0.009 * std.f32.max(0.0, std.f32.sin(a))
+            h.point(hoozap_lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
+        }, { u => h.point(hoozap_lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v =>
+            let b = std.f32.cos(v * std.f32.TAU + 0.6)
+            hoozap_rgb(20.0, 19.0, 30.0).lerp(hoozap_rgb(128.0, 112.0, 118.0), step01(0.90, 1.0, b) * 0.30)
+        })
+        // Skin from the lids out to the fur.
+        c.shell(3000, 0.0160, HOOZAP_HEAD, HOOZAP_SKIN, { u, v =>
+            let a = u * std.f32.TAU
+            h.point(hoozap_lid_ring(m, a, mix(0.010, 0.085, v), mix(0.004, -0.012, v)))
+        }, { _ => h.point(hoozap_eye_center(m)) }, { _, v => hoozap_rgb(20.0, 22.0, 36.0).lerp(hoozap_rgb(30.0, 36.0, 60.0), v) })
+    }
+}
+
+/// The bones of a left foot from its ankle's root, as start, end and the two radii: the stout ankle,
+/// three splayed toes in two pieces each, and the short toe behind. The right foot is its mirror.
+const HOOZAP_FOOT: [[f32; 8]; 8] = [
+    [0.02, 0.10, -0.06, 0.0, -0.32, 0.05, 0.104, 0.100],
+    [-0.03, -0.33, 0.07, -0.155, -0.355, 0.22, 0.090, 0.076], [-0.155, -0.355, 0.22, -0.225, -0.435, 0.29, 0.080, 0.078],
+    [0.0, -0.32, 0.09, 0.005, -0.345, 0.30, 0.094, 0.078], [0.005, -0.345, 0.30, 0.01, -0.44, 0.40, 0.082, 0.080],
+    [0.03, -0.33, 0.07, 0.155, -0.355, 0.21, 0.090, 0.076], [0.155, -0.355, 0.21, 0.215, -0.435, 0.275, 0.080, 0.078],
+    [0.0, -0.33, 0.02, 0.01, -0.42, -0.16, 0.084, 0.066],
+]
+/// Which bones end in a claw.
+const HOOZAP_CLAWED: [u64; 4] = [2, 4, 6, 7]
+/// Where each ankle leaves the belly, and which way the foot is mirrored.
+const HOOZAP_ANKLES: [[f32; 4]; 2] = [[698.0, 635.0, 0.34, 1.0], [854.0, 635.0, 0.34, -1.0]]
+/// The spacing of the glowing grains the feet are made of.
+const HOOZAP_GRAIN: f32 = 0.0190
+
+/// Distance from `p` to the skin of the foot, with the bones melted into each other.
+priv fn hoozap_foot(p: math.Vec3) -> f32 {
+    let d: f32 = 9.0
+    for b in HOOZAP_FOOT {
+        let a = v3(b[0], b[1], b[2])
+        let ab = v3(b[3], b[4], b[5]).sub(a)
+        let t = sat(p.sub(a).dot(ab) / ab.length_sq())
+        let e = std.f32.sqrt(p.sub(a.add(ab.scale(t))).length_sq()) - mix(b[6], b[7], t)
+        let k: f32 = 0.030
+        let m = std.f32.max(k - (d - e).abs(), 0.0) / k
+        d = std.f32.min(d, e) - m * m * k * 0.25
+    }
+    d
+}
+
+priv fn hoozap_foot_normal(p: math.Vec3) -> math.Vec3 {
+    let e: f32 = 0.004
+    let d = hoozap_foot(p)
+    unit3(v3(hoozap_foot(p.add(v3(e, 0.0, 0.0))) - d, hoozap_foot(p.add(v3(0.0, e, 0.0))) - d, hoozap_foot(p.add(v3(0.0, 0.0, e))) - d))
+}
+
+priv fn hoozap_mirrored(p: math.Vec3, m: f32) -> math.Vec3 { v3(p.x * m, p.y, p.z) }
+
+/// Short, chunky feet poured from glowing golden grains, with hooked claws of dark blue ones.
+priv fn HoozapNest.feet(mut c: HoozapNest) {
+    for side in HOOZAP_ANKLES {
+        let base = hoozap_at(side[0], side[1], side[2])
+        // Grains keep their distance from each other, so they pack like beads instead of clumping.
+        let kept: Vec<math.Vec3> = Vec.new()
+        for i in 0..20000 {
+            let b = HOOZAP_FOOT[i % 8]
+            let t = c.unit()
+            let round = unit3(v3(c.range(-1.0, 1.0), c.range(-1.0, 1.0), c.range(-1.0, 1.0)))
+            let q = v3(b[0], b[1], b[2]).lerp(v3(b[3], b[4], b[5]), t).add(round.scale(mix(b[6], b[7], t)))
+            if hoozap_foot(q) < -0.03 { continue }
+            for _ in 0..3 { q = q.sub(hoozap_foot_normal(q).scale(hoozap_foot(q))) }
+            let near = for k in kept { if k.sub(q).length_sq() < HOOZAP_GRAIN * HOOZAP_GRAIN { break true } } else { false }
+            if near { continue }
+            kept.push(q)
+            let n = hoozap_foot_normal(q)
+            // The gold rises out of the blue coat grain by grain.
+            let gold = step01(-0.10, -0.24, q.y + c.range(-0.06, 0.06))
+            let warm = hoozap_rgb(150.0, 96.0, 48.0).lerp(hoozap_rgb(255.0, 212.0, 142.0), std.f32.pow(c.unit(), 1.2))
+            let blue = hoozap_rgb(40.0, 62.0, 130.0).lerp(hoozap_rgb(96.0, 150.0, 226.0), std.f32.pow(c.unit(), 3.0))
+            let paint = if gold > c.unit() { warm } else { blue }
+            c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q.sub(n.scale(0.010)), side[3])), width: 0.022, color: paint.scale(0.30), normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_SKIN, bone: HOOZAP_FEET })
+            c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: HOOZAP_GRAIN * c.range(0.54, 0.70), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: c.range(0.25, 0.75) })
+        }
+        for j in HOOZAP_CLAWED {
+            let b = HOOZAP_FOOT[j]
+            let tip = v3(b[3], b[4], b[5])
+            let ahead = unit3(v3(b[3] - b[0], 0.0, b[5] - b[2]))
+            let size: f32 = if j == 7 { 0.75 } else { 1.0 }
+            // Each claw sits on top of the toe's end like a thimble, then hooks down.
+            let root = tip.add(ahead.scale(0.035 * size)).add(v3(0.0, 0.022, 0.0))
+            let knee = root.add(ahead.scale(0.090 * size))
+            let end = root.add(ahead.scale(0.090 * size)).add(v3(0.0, -0.165 * size, 0.0))
+            let across = v3(ahead.z, 0.0, -ahead.x)
+            for i in 0..420 {
+                let u = std.f32.pow((i.to_f32() + 0.5) / 420.0, 1.25)
+                let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32() + c.range(-0.16, 0.16)
+                let along = unit3(hoozap_bezier(root, knee, end, sat(u + 0.02)).sub(hoozap_bezier(root, knee, end, sat(u - 0.02))))
+                let up = along.cross(across)
+                let (sn, cs) = std.f32.sin_cos(a)
+                let n = unit3(across.scale(cs).add(up.scale(sn)))
+                let r = 0.052 * size * std.f32.pow(sat(1.0 - u), 0.62) + 0.003
+                let q = hoozap_bezier(root, knee, end, u).add(n.scale(r))
+                let lit = std.f32.pow(c.unit(), 4.0)
+                let paint = hoozap_rgb(20.0, 28.0, 58.0).lerp(hoozap_rgb(96.0, 126.0, 196.0), lit)
+                c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: HOOZAP_GRAIN * mix(0.60, 0.44, u), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: 0.10 + 0.4 * lit })
+            }
+        }
+        // A cuff of coat feathers falls over the ankle.
+        for i in 0..46 {
+            let a = i.to_f32() * 2.3999632
+            let (sn, cs) = std.f32.sin_cos(a)
+            let row = i.to_f32() / 46.0
+            let n = unit3(v3(sn, 0.15, cs))
+            let root = base.add(v3(sn * 0.105, 0.14 - 0.10 * row, cs * 0.105 - 0.04))
+            let dir = unit3(v3(sn * 0.32, -1.0, cs * 0.32 + 0.12))
+            c.tuft(root, n, dir, c.range(0.17, 0.24), 0.058, hoozap_rgb(50.0, 58.0, 86.0).scale(c.range(0.84, 1.14)), HOOZAP_FEET)
+        }
+    }
+}
+
+/// The eyeballs: a black pupil in a streaked golden iris, a glint, and the black lids that slide over them.
+priv fn HoozapNest.eyes(mut c: HoozapNest, h: HoozapPose) {
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let axis = hoozap_socket_axis(m)
+        let right = unit3(v3(0.0, 1.0, 0.0).cross(axis))
+        let up = axis.cross(right)
+        for i in 0..6500 {
+            let far = std.f32.sqrt((i.to_f32() + 0.5) / 6500.0) * 0.97
+            let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+            let (sn, cs) = std.f32.sin_cos(a)
+            let n = unit3(right.scale(cs * far).add(up.scale(sn * far)).add(axis.scale(std.f32.sqrt(1.0 - far * far))))
+            // The iris: burning at its inner edge, streaked outward, closed by a dark ring.
+            let streak = 0.5 + 0.28 * std.f32.sin(a * 23.0 + 2.0 * std.f32.sin(a * 7.0)) + 0.22 * std.f32.sin(a * 41.0)
+            let gold = hoozap_rgb(255.0, 178.0, 40.0).lerp(hoozap_rgb(206.0, 104.0, 12.0), step01(0.46, 0.76, far)).scale(mix(0.80, 1.10, streak))
+            let ring = step01(0.445, 0.475, far) * step01(0.80, 0.74, far)
+            let paint = hoozap_rgb(5.0, 6.0, 9.0).lerp(gold, ring)
+            c.disc(HoozapMote { pos: h.point(hoozap_eye_center(m).add(n.scale(HOOZAP_EYE_R))), width: 0.0085, color: paint, normal: h.dir(n), kind: HOOZAP_BALL, bone: HOOZAP_HEAD, glow: 0.10 * ring })
+        }
+        // Two glints, the way a lamp above the lens would leave them.
+        for i in 0..150 {
+            let big = i < 120
+            let r = (if big { 0.115 } else { 0.05 }) * std.f32.sqrt((if big { i.to_f32() } else { (i - 120).to_f32() }) / (if big { 120.0 } else { 30.0 }))
+            let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.3999632)
+            let x = (if big { -0.17 } else { 0.24 }) + cs * r - axis.x * 0.35
+            let y = (if big { 0.27 } else { -0.24 }) + sn * r
+            let n = unit3(right.scale(x).add(up.scale(y)).add(axis.scale(std.f32.sqrt(std.f32.max(0.05, 1.0 - x * x - y * y)))))
+            c.disc(HoozapMote { pos: h.point(hoozap_eye_center(m).add(n.scale(HOOZAP_EYE_R * 1.012))), width: 0.010, color: hoozap_rgb(250.0, 252.0, 255.0), normal: h.dir(n), kind: HOOZAP_GLINT, bone: HOOZAP_HEAD, glow: if big { 0.42 } else { 0.10 } })
+        }
+        // Each lid is half a shell, waiting behind the dark rim. The pose turns it down, or up, over the ball.
+        for low in [false, true] {
+            let edge: f32 = if low { -HOOZAP_LID_REST_LOW } else { HOOZAP_LID_REST_UP }
+            let (se, ce) = std.f32.sin_cos(edge)
+            let pole = if low { up.scale(-ce).add(axis.scale(se)) } else { up.scale(ce).sub(axis.scale(se)) }
+            let front = axis.scale(ce).add(up.scale(se))
+            for i in 0..4000 {
+                let y = (i.to_f32() + 0.5) / 4000.0
+                let r = std.f32.sqrt(1.0 - y * y)
+                let (sn, cs) = std.f32.sin_cos(std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32())
+                let n = unit3(pole.scale(y).add(right.scale(cs * r)).add(front.scale(sn * r)))
+                let shine = step01(0.05, 0.0, y)
+                c.disc(HoozapMote {
+                    pos: h.point(hoozap_eye_center(m).add(n.scale(HOOZAP_EYE_R * (if low { 1.030 } else { 1.045 })))), width: 0.0125, normal: h.dir(n)
+                    color: hoozap_rgb(19.0, 19.0, 30.0).lerp(hoozap_rgb(70.0, 64.0, 78.0), shine), kind: HOOZAP_LID, bone: if low { HOOZAP_LID_LOW } else { HOOZAP_LID_UP }
+                })
+            }
+        }
+    }
+}
