@@ -1,0 +1,394 @@
+/// The workshop every sound is made in: noise, filters, a voice made of harmonics, a hall and the final polish.
+///
+/// Nothing is recorded or loaded. Times are in seconds, distances in metres, pitches in hertz.
+namespace sounds
+
+pub const TAU: f32 = 6.2831853
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+
+pub fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+/// Rises smoothly from 0 at `a` to 1 at `b`; falls when `a` is above `b`.
+pub fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let u = sat((x - a) / (b - a))
+    u * u * (3.0 - 2.0 * u)
+}
+
+pub fn fall(t: f32, rate: f32) -> f32 { if t < 0.0 { 0.0 } else { std.f32.exp(-t * rate) } }
+
+/// The pitch `semitones` above D2, the ground note of everything tuned.
+pub fn note(semitones: f32) -> f32 { 73.416 * std.f32.pow(2.0, semitones / 12.0) }
+
+@derive(Copy)
+pub struct Dice { pub state: u32 }
+
+@overflow(wrap)
+pub fn Dice.new(seed: u32) -> Dice {
+    let d = Dice { state: seed * 2654435761 + 1013904223 }
+    d.white()
+    d.white()
+    d
+}
+
+/// An even draw from -1 to 1: white noise when drawn once per sample.
+@overflow(wrap)
+pub fn Dice.white(mut d: Dice) -> f32 {
+    d.state = d.state * 1664525 + 1013904223
+    (d.state >> 8).to_f32() / 8388608.0 - 1.0
+}
+
+pub fn Dice.between(mut d: Dice, a: f32, b: f32) -> f32 { mix(a, b, d.white() * 0.5 + 0.5) }
+
+/// A two-pole filter that stays stable while its pitch is swept.
+@derive(Copy)
+pub struct Filter {
+    pub low: f32
+    pub band: f32
+}
+
+pub fn Filter.new() -> Filter { Filter { low: 0.0, band: 0.0 } }
+
+/// Takes in one sample. Afterwards `low` and `band` hold what is below and around `hz`; a small `width` rings.
+pub fn Filter.feed(mut f: Filter, x: f32, hz: f32, width: f32, rate: f32) {
+    let w = 3.1415927 * std.f32.min(hz / rate, 0.45)
+    let g = std.f32.sin(w) / std.f32.cos(w)
+    let a = 1.0 / (1.0 + g * (g + width))
+    let v = x - f.low
+    let band = a * (f.band + g * v)
+    let low = f.low + g * band
+    f.band = 2.0 * band - f.band
+    f.low = 2.0 * low - f.low
+}
+
+/// The band around the filter's pitch, at the level it had going in.
+pub fn Filter.around(mut f: Filter, x: f32, hz: f32, width: f32, rate: f32) -> f32 {
+    f.feed(x, hz, width, rate)
+    f.band * width
+}
+
+pub fn Filter.below(mut f: Filter, x: f32, hz: f32, rate: f32) -> f32 {
+    f.feed(x, hz, 1.4, rate)
+    f.low
+}
+
+/// What a sound is mixed on: the direct sound in stereo, and what is sent to the hall.
+pub struct Desk {
+    pub rate: f32
+    pub n: u64
+    /// A loop's notes ring on past its end into its start.
+    pub loops: bool
+    pub left: Vec<f32>
+    pub right: Vec<f32>
+    pub hall_left: Vec<f32>
+    pub hall_right: Vec<f32>
+}
+
+pub fn Desk.new(seconds: f32, rate: f32, loops: bool) -> Desk {
+    let n = (seconds * rate).to_u64()
+    Desk {
+        rate: rate
+        n: n
+        loops: loops
+        left: Vec.filled(n, 0.0)
+        right: Vec.filled(n, 0.0)
+        hall_left: Vec.filled(n, 0.0)
+        hall_right: Vec.filled(n, 0.0)
+    }
+}
+
+pub fn Desk.count(d: Desk, seconds: f32) -> u64 { (std.f32.max(seconds, 0.0) * d.rate).to_u64() }
+
+/// Adds one sample. `pan` runs from -1, left, to 1, right.
+pub fn Desk.add(mut d: Desk, at: u64, x: f32, pan: f32, hall: f32) {
+    let i = at
+    if i >= d.n {
+        if !d.loops { return }
+        i = i % d.n
+    }
+    let l = x * (1.0 - 0.7 * std.f32.max(pan, 0.0))
+    let r = x * (1.0 + 0.7 * std.f32.min(pan, 0.0))
+    d.left[i] = d.left[i] + l
+    d.right[i] = d.right[i] + r
+    d.hall_left[i] = d.hall_left[i] + l * hall
+    d.hall_right[i] = d.hall_right[i] + r * hall
+}
+
+/// A held or struck note, built from the first harmonics of its pitch, so it never has any above what can be heard.
+@derive(Copy)
+pub struct Tone {
+    pub at: f32
+    pub hold: f32
+    pub attack: f32
+    pub release: f32
+    pub hz: f32
+    pub gain: f32
+    pub pan: f32
+    pub hall: f32
+    /// How much weaker each harmonic is: 1 is a bright string, 3 almost a pure tone.
+    pub slope: f32
+    /// A cutoff in hertz above which harmonics fade.
+    pub cutoff: f32
+    /// How fast the note fades by itself, and how much faster each higher harmonic does.
+    pub fade: f32
+    pub dull: f32
+    /// 1 gives the harmonics the resonances of a singing throat.
+    pub throat: f32
+    pub vibrato: f32
+    /// Players slightly out of tune with each other, spread to both sides.
+    pub players: u64
+    pub seed: u32
+}
+
+pub fn Tone.new(at: f32, hold: f32, hz: f32, gain: f32) -> Tone {
+    Tone {
+        at: at, hold: hold, attack: 0.01, release: 0.1, hz: hz, gain: gain, pan: 0.0, hall: 0.3, slope: 1.5, cutoff: 6000.0
+        fade: 0.0, dull: 0.0, throat: 0.0, vibrato: 0.0, players: 1, seed: 1
+    }
+}
+
+priv const HARMONICS: u64 = 20
+priv const BLOCK: u64 = 64
+
+priv fn bump(x: f32, at: f32, wide: f32) -> f32 {
+    let u = (x - at) / wide
+    std.f32.exp(-u * u)
+}
+
+pub fn Desk.play(mut d: Desk, t: Tone) {
+    let dice = Dice.new(t.seed + (t.at * 977.0).to_u32() + (t.hz * 13.0).to_u32())
+    let first = d.count(t.at)
+    let n = d.count(t.hold + t.release)
+    for p in 0..t.players {
+        let aside = if t.players == 1 { 0.0 } else { p.to_f32() / (t.players - 1).to_f32() * 2.0 - 1.0 }
+        let hz = t.hz * (1.0 + aside * 0.0035 + (if t.players > 1 { dice.white() * 0.0012 } else { 0.0 }))
+        let weight: [f32; 20] = [0.0; 20]
+        let most: u64 = 0
+        let power: f32 = 0.0
+        for k in 0..HARMONICS {
+            let h = (k + 1).to_f32()
+            let f = hz * h
+            if f > d.rate * 0.42 { break }
+            let w = std.f32.pow(h, -t.slope) / (1.0 + (f / t.cutoff) * (f / t.cutoff) * (f / t.cutoff))
+            let sung = bump(f, 430.0, 170.0) + 0.55 * bump(f, 850.0, 190.0) + 0.16 * bump(f, 2600.0, 400.0) + 0.05
+            weight[k] = w * mix(1.0, sung * 1.6, t.throat)
+            power += weight[k] * weight[k]
+            if weight[k] > 0.0015 { most = k + 1 }
+        }
+        let gain = t.gain / std.f32.sqrt(power * t.players.to_f32() + 1.0e-9)
+        let phase = dice.white() * 0.5 + 0.5
+        let sway = dice.between(4.4, 5.6)
+        let late = dice.white()
+        let pan = std.f32.clamp(t.pan + aside * 0.7, -1.0, 1.0)
+        let dull = std.f32.exp(-t.dull / d.rate)
+        let fade = std.f32.exp(-t.fade / d.rate)
+        let shade: f32 = 1.0
+        let loud: f32 = gain
+        // Sines are only looked up once per block; in between, one turn after the other leads from sample to sample.
+        let i: u64 = 0
+        while i < n {
+            let begun = i.to_f32() / d.rate
+            let bend = if t.vibrato > 0.0 { t.vibrato * std.f32.sin(std.f32.rem_euclid(begun * sway + late, 1.0) * TAU) * ramp(0.2, 1.2, begun) } else { 0.0 }
+            let step = hz * (1.0 + bend) / d.rate
+            let sine = std.f32.sin(phase * TAU)
+            let cosine = std.f32.cos(phase * TAU)
+            let turn_sine = std.f32.sin(step * TAU)
+            let turn_cosine = std.f32.cos(step * TAU)
+            phase = std.f32.rem_euclid(phase + step * BLOCK.to_f32(), 1.0)
+            for j in i..std.num.min(i + BLOCK, n) {
+                let s = j.to_f32() / d.rate
+                let env = ramp(0.0, t.attack, s) * ramp(t.hold + t.release, t.hold, s)
+                // Each harmonic follows from the two before it.
+                let before: f32 = 0.0
+                let now = sine
+                let left = shade
+                let x: f32 = 0.0
+                for k in 0..most {
+                    x += now * weight[k] * left
+                    left = left * shade
+                    let next = 2.0 * cosine * now - before
+                    before = now
+                    now = next
+                }
+                d.add(first + j, x * env * loud, pan, t.hall)
+                shade = shade * dull
+                loud = loud * fade
+                let turned = sine * turn_cosine + cosine * turn_sine
+                cosine = cosine * turn_cosine - sine * turn_sine
+                sine = turned
+            }
+            i += BLOCK
+        }
+    }
+}
+
+/// A bell of glass: a few partials that are no harmonics of each other, each dying at its own pace.
+pub fn Desk.bell(mut d: Desk, at: f32, hz: f32, gain: f32, pan: f32, hall: f32, long: f32) {
+    let ratio: [f32; 5] = [1.0, 2.003, 2.756, 5.404, 8.933]
+    let part: [f32; 5] = [1.0, 0.32, 0.30, 0.12, 0.05]
+    let first = d.count(at)
+    let n = d.count(long)
+    for p in 0..5 {
+        let f = hz * ratio[p]
+        if f > d.rate * 0.42 { continue }
+        let less = std.f32.exp(-(3.5 + 3.0 * p.to_f32()) / long / d.rate)
+        let turn_sine = std.f32.sin(f / d.rate * TAU) * less
+        let turn_cosine = std.f32.cos(f / d.rate * TAU) * less
+        let sine: f32 = 0.0
+        let cosine = gain * part[p]
+        for i in 0..n {
+            let s = i.to_f32() / d.rate
+            d.add(first + i, sine * ramp(0.0, 0.004, s) * ramp(long, long * 0.6, s), pan, hall)
+            let turned = sine * turn_cosine + cosine * turn_sine
+            cosine = cosine * turn_cosine - sine * turn_sine
+            sine = turned
+        }
+    }
+}
+
+/// A drum skin: its pitch drops from `high` to `low` right after the hit. `snap` is the stick.
+pub fn Desk.drum(mut d: Desk, at: f32, high: f32, low: f32, long: f32, gain: f32, snap: f32, pan: f32, hall: f32) {
+    let first = d.count(at)
+    let n = d.count(long)
+    let dice = Dice.new((at * 1000.0).to_u32() + (high * 7.0).to_u32())
+    let skin = Filter.new()
+    let phase: f32 = 0.0
+    for i in 0..n {
+        let s = i.to_f32() / d.rate
+        phase += mix(low, high, std.f32.exp(-s * 22.0)) / d.rate
+        if phase >= 1.0 { phase -= 1.0 }
+        let body = std.f32.tanh(1.8 * std.f32.sin(phase * TAU)) * std.f32.exp(-s * 5.0 / long)
+        let stick = skin.around(dice.white(), 1400.0, 1.2, d.rate) * std.f32.exp(-s * 55.0) * snap
+        d.add(first + i, (body + stick) * gain * ramp(0.0, 0.002, s) * ramp(long, long * 0.7, s), pan, hall)
+    }
+}
+
+/// One discharge: a click whose colour is `hz`, over in a few thousandths of a second.
+pub fn Desk.spark(mut d: Desk, at: f32, hz: f32, long: f32, gain: f32, pan: f32, hall: f32, seed: u32) {
+    let first = d.count(at)
+    let n = d.count(long)
+    let dice = Dice.new(seed)
+    let f = Filter.new()
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let x = if i < 3 { 1.5 } else { dice.white() * (1.0 - u) * (1.0 - u) }
+        d.add(first + i, f.around(x, hz, 0.8, d.rate) * ramp(1.0, 0.6, u) * gain, pan, hall)
+    }
+}
+
+/// What the way through the air does to a sound: it gets quieter and duller. `near` is where half the level is left.
+pub fn Desk.travel(mut d: Desk, metres: f32, near: f32) {
+    let level = 1.0 / (1.0 + metres / near)
+    let hz = std.f32.max(20000.0 / (1.0 + metres / 90.0), 220.0)
+    let l = Filter.new()
+    let r = Filter.new()
+    // The hall loses less than the direct sound, so far sounds seem to come from everywhere.
+    let echo = std.f32.sqrt(level)
+    let hl = Filter.new()
+    let hr = Filter.new()
+    for i in 0..d.n {
+        d.left[i] = l.below(d.left[i], hz, d.rate) * level
+        d.right[i] = r.below(d.right[i], hz, d.rate) * level
+        d.hall_left[i] = hl.below(d.hall_left[i], hz, d.rate) * level * echo * 1.4
+        d.hall_right[i] = hr.below(d.hall_right[i], hz, d.rate) * level * echo * 1.4
+    }
+}
+
+priv const LINES: u64 = 8
+priv const LINE: u64 = 16384
+
+/// Lets everything sent to the hall ring in it. `seconds` is how long the hall answers, `size` its width (1 is large),
+/// `dark` the pitch above which its walls swallow sound.
+///
+/// Eight delay lines feed each other. Their lengths sway a little, which keeps the ringing from sounding like metal.
+pub fn Desk.hall(mut d: Desk, seconds: f32, size: f32, dark: f32) {
+    let ms: [f32; 8] = [37.1, 41.3, 47.9, 53.7, 61.3, 67.1, 73.9, 83.3]
+    let long: [f32; 8] = [0.0; 8]
+    let keep: [f32; 8] = [0.0; 8]
+    let damp: [f32; 8] = [0.0; 8]
+    let got: [f32; 8] = [0.0; 8]
+    for k in 0..LINES {
+        long[k] = std.f32.min(ms[k] * size * 0.001 * d.rate, 16000.0)
+        keep[k] = std.f32.pow(10.0, -3.0 * long[k] / d.rate / seconds)
+    }
+    let soft = 1.0 - std.f32.exp(-TAU * dark / d.rate)
+    let line: Vec<f32> = Vec.filled(LINES * LINE, 0.0)
+    let blur: Vec<f32> = Vec.filled(4 * 1024, 0.0)
+    let step: [u64; 4] = [d.count(0.0048), d.count(0.0036), d.count(0.0093), d.count(0.0081)]
+    // A loop is run twice: the first round only leaves its echoes for the second.
+    let rounds: u64 = if d.loops { 2 } else { 1 }
+    let sways = std.f32.max(std.f32.round(d.n.to_f32() / d.rate * 0.31), 1.0)
+    let w: u64 = 0
+    for round in 0..rounds {
+        for i in 0..d.n {
+            let l = d.hall_left[i]
+            let r = d.hall_right[i]
+            for k in 0..4 {
+                let at = k * 1024
+                let old = blur[at + ((w + 1024 - step[k]) & 1023)]
+                let x = if k % 2 == 0 { l } else { r }
+                let y = x + old * 0.6
+                blur[at + (w & 1023)] = y
+                if k % 2 == 0 { l = old - 0.6 * y } else { r = old - 0.6 * y }
+            }
+            let turn = std.f32.rem_euclid(i.to_f32() / d.n.to_f32() * sways, 1.0) * TAU
+            let a = std.f32.sin(turn) * 7.0
+            let b = std.f32.cos(turn) * 7.0
+            let sum: f32 = 0.0
+            for k in 0..LINES {
+                let sway = match k % 4 {
+                    0 => a,
+                    1 => b,
+                    2 => -a,
+                    _ => -b,
+                }
+                let back = long[k] + sway
+                let whole = back.to_u64()
+                let part = back - whole.to_f32()
+                let p = line[k * LINE + ((w + LINE - whole) & (LINE - 1))]
+                let q = line[k * LINE + ((w + LINE - whole - 1) & (LINE - 1))]
+                damp[k] = damp[k] + (mix(p, q, part) - damp[k]) * soft
+                got[k] = damp[k] * keep[k]
+                sum += got[k]
+            }
+            for k in 0..LINES {
+                line[k * LINE + (w & (LINE - 1))] = got[k] - sum * 0.25 + (if k % 2 == 0 { l } else { r }) * 0.5
+            }
+            w += 1
+            if round + 1 == rounds {
+                d.left[i] = d.left[i] + got[0] - got[2] + got[4] - got[6]
+                d.right[i] = d.right[i] + got[1] - got[3] + got[5] - got[7]
+            }
+        }
+    }
+}
+
+/// The highest level a finished sound reaches.
+pub const CEILING: f32 = 0.86
+
+/// Bends peaks round instead of cutting them off.
+pub fn soften(x: f32) -> f32 {
+    let a = x.abs()
+    if a <= 0.5 { return x }
+    let y = 0.5 + (CEILING - 0.5) * std.f32.tanh((a - 0.5) / (CEILING - 0.5))
+    if x < 0.0 { -y } else { y }
+}
+
+/// Removes what no speaker can play, sets the level and writes left, then right, into `out`. Returns samples per side.
+pub fn Desk.finish(d: Desk, mut out: [f32], gain: f32) -> u64 {
+    if d.n * 2 > out.len() { return 0 }
+    let rounds: u64 = if d.loops { 2 } else { 1 }
+    for side in 0..2 {
+        let f = Filter.new()
+        for _ in 0..rounds {
+            for i in 0..d.n {
+                let x = if side == 0 { d.left[i] } else { d.right[i] }
+                f.feed(x, 28.0, 1.4, d.rate)
+                let y = soften((x - f.low - 1.4 * f.band) * gain)
+                let edge = if d.loops { 1.0 } else { ramp(0.0, d.rate * 0.0008, i.to_f32()) * ramp(d.n.to_f32() - 1.0, d.n.to_f32() * 0.82, i.to_f32()) }
+                out[side * d.n + i] = y * edge
+            }
+        }
+    }
+    d.n
+}
