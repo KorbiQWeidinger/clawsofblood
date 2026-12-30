@@ -165,13 +165,18 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             if f >= real { continue }
             let sum = math.Vec3.ZERO
-            let crease: f32 = if dot.kind == WICKER { -0.2 } else if dot.kind == CAP { 0.35 } else { 0.74 }
+            let crease: f32 = if dot.kind == WICKER { -0.2 } else if dot.kind == CAP { 0.35 } else if dot.kind == ROCK { 0.68 } else { 0.74 }
             // Ground that a foot could stand on flows; only walls and stones keep their edges.
             if dot.kind == ROCK && way[f].y > 0.45 { crease = 0.40 }
-            for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > crease { sum = sum.add(flat[meets[r]]) } }
+            // On rock an edge fades out along its length instead of ending from one face to the next.
+            let soft: f32 = if dot.kind == ROCK { 0.24 } else { 0.0005 }
+            for r in first[d]..first[d + 1] {
+                let much = step01(crease - soft, crease + soft, way[meets[r]].dot(way[f]))
+                if much > 0.0 { sum = sum.add(flat[meets[r]].scale(much)) }
+            }
             let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
             let which = seen.len()
-            for s in 0..seen.len() { if seen[s].dot(nrm) > 0.9995 { which = s } }
+            for s in 0..seen.len() { if seen[s].dot(nrm) > 0.997 { which = s } }
             if which == seen.len() {
                 seen.push(nrm)
                 if (made + 1) * CORNER > out.len() { return 0 }
@@ -615,10 +620,11 @@ pub fn carved_stone(seed: u32, tall: f32, lod: u32) -> Cloud {
     let c = Cloud.new(seed)
     c.carved = true
     c.lod = lod
-    let thick = tall / 5.4
+    // A stone is rock too: a metre through at half its height, and only narrower towards its top.
+    let thick = tall / 3.3
     let sides: u64 = 4
     let foot: Vec<math.Vec3> = []
-    for i in 0..sides { foot.push(around(std.f32.PI * (0.25 + 0.5 * i.to_f32()) + c.range(-0.08, 0.08)).mul(v3(1.12, 0.0, 0.80)).scale(thick * c.range(0.94, 1.08))) }
+    for i in 0..sides { foot.push(around(std.f32.PI * (0.25 + 0.5 * i.to_f32()) + c.range(-0.08, 0.08)).mul(v3(1.10, 0.0, 0.92)).scale(thick * c.range(0.94, 1.08))) }
     let pinch: f32 = 0.56
     let slant = v3(0.62, 0.0, -0.25)
     let marks: [f32; 5] = [0.07, 0.28, 0.50, 0.72, 0.93]
@@ -650,7 +656,7 @@ pub fn carved_stone(seed: u32, tall: f32, lod: u32) -> Cloud {
         }
     }
     c.clay.weave(0, cols, rows + 2, true)
-    mound(mut c, 0.55 * thick, 2.3 * thick, 0.42 * thick, 5, 0.0)
+    mound(mut c, 0.60 * thick, 1.7 * thick, 0.30 * thick, 5, 0.0)
     c
 }
 

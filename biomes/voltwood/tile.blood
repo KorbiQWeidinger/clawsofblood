@@ -28,8 +28,8 @@ pub struct Sheet {
     f: Vec<f32>
     h: Vec<f32>
     some: bool
-    /// The [[peak]] each sample belongs to.
-    peaks: Vec<f32>
+    /// How far a wall may step back there.
+    room: Vec<f32>
 }
 
 pub struct Tile {
@@ -43,6 +43,7 @@ pub struct Tile {
     oz: f64
     sheets: Vec<Sheet>
     brooks: Vec<Brook>
+    props: Vec<Prop>
     lamps: Vec<Lamp>
 }
 
@@ -62,21 +63,31 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
     let oz = tz.to_f64() * size.to_f64()
     let wide = size.to_f64()
     let brooks = brooks_in(ox - 4.0, oz - 4.0, ox + wide + 4.0, oz + wide + 4.0)
+    let props = props_in(ox - 14.0, oz - 14.0, ox + wide + 14.0, oz + wide + 14.0)
     let sheets: Vec<Sheet> = []
     let d = step.to_f64()
     for k in 0..LAYERS {
-        let peaks: Vec<f32> = Vec.with_capacity(edge * edge)
+        let room: Vec<f32> = Vec.with_capacity(edge * edge)
         let f: Vec<f32> = Vec.with_capacity(edge * edge)
         let some = false
-        let shards = Shards.new()
-        for j in 0..edge {
-            for i in 0..edge {
-                let px = ox + (i.to_f64() - 1.0) * d
-                let pz = oz + (j.to_f64() - 1.0) * d
+        let shards = Shards.new(k)
+        // Up close a rim of two more samples shows which corners are thinner than a metre; those are cut off.
+        let rim: u64 = if cells != CELLS && step < 0.8 { 2 } else { 0 }
+        let e = edge + 2 * rim
+        let all: Vec<f32> = Vec.with_capacity(e * e)
+        for j in 0..e {
+            for i in 0..e {
+                let px = ox + (i.to_f64() - 1.0 - rim.to_f64()) * d
+                let pz = oz + (j.to_f64() - 1.0 - rim.to_f64()) * d
                 let raw = inside(k, px, pz)
-                let m = peak(k, px, pz, raw)
-                peaks.push(m)
-                let v = sturdy(if cells == CELLS { raw } else { shards.cut(k, px, pz, raw, brooks) }, m)
+                if i >= rim && j >= rim && i < e - rim && j < e - rim { room.push(shards.room(px, pz, raw)) }
+                all.push(if cells == CELLS { shards.trim(px, pz, raw) } else { shards.cut(px, pz, raw, brooks) })
+            }
+        }
+        if rim > 0 { opened(mut all, e, true) }
+        for j in rim..rim + edge {
+            for i in rim..rim + edge {
+                let v = all[j * e + i]
                 if v > 0.0 { some = true }
                 f.push(v)
             }
@@ -87,14 +98,16 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
             for j in 0..edge {
                 for i in 0..edge {
                     let v = f[j * edge + i]
-                    h.push(if v > -1.0 - step * 2.0 { top(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d, v, brooks, step) } else { base(k) })
+                    let px = ox + (i.to_f64() - 1.0) * d
+                    let pz = oz + (j.to_f64() - 1.0) * d
+                    h.push(if v > -1.0 - step * 2.0 { seated(props, k, px, pz, top(k, px, pz, v, brooks, step)) } else { base(k) })
                 }
             }
         }
-        sheets.push(Sheet { f, h, some, peaks })
+        sheets.push(Sheet { f, h, some, room })
     }
     let lamps: Vec<Lamp> = []
-    for p in props_in(ox - 14.0, oz - 14.0, ox + wide + 14.0, oz + wide + 14.0) {
+    for p in props {
         let x = (p.x - ox).to_f32()
         let z = (p.z - oz).to_f32()
         let s = p.size
@@ -104,7 +117,30 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
             else if p.shape > NEST { Lamp { x, y: p.y, z, volt: if p.shape == DEAD + 1 { 0.2 } else { 0.0 }, gold: 0.0, reach: 1.6 * s, shade: 1.7 * s, dark: 0.5 } }
             else { Lamp { x: x + std.f32.sin(p.turn) * 6.0 * s, y: p.y + 1.5, z: z + std.f32.cos(p.turn) * 6.0 * s, volt: 0.0, gold: 0.7, reach: 5.0 * s, shade: 9.0 * s, dark: 0.4 } })
     }
-    Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, lamps }
+    Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, props, lamps }
+}
+
+/// Takes away what is thinner than a metre from `g` by `g` samples that are above zero inside something: what is left can
+/// be covered by squares of samples, two cells wide up close and one from afar, where a cell is wider than that.
+pub fn opened(mut v: [f32], g: u64, two: bool) {
+    let least: Vec<f32> = Vec.with_capacity(g * g)
+    for j in 0..g {
+        for i in 0..g {
+            let m: f32 = 1.0e6
+            let (a, b) = if two { (std.num.max(i, 1) - 1, std.num.max(j, 1) - 1) } else { (i, j) }
+            for q in b..=std.num.min(j + 1, g - 1) { for p in a..=std.num.min(i + 1, g - 1) { m = std.f32.min(m, v[q * g + p]) } }
+            least.push(m)
+        }
+    }
+    for j in 0..g {
+        for i in 0..g {
+            if v[j * g + i] <= 0.0 { continue }
+            let m: f32 = -1.0e6
+            let (a, b) = if two { (std.num.min(i + 1, g - 1), std.num.min(j + 1, g - 1)) } else { (i, j) }
+            for q in std.num.max(j, 1) - 1..=b { for p in std.num.max(i, 1) - 1..=a { m = std.f32.max(m, least[q * g + p]) } }
+            if m <= 0.0 { v[j * g + i] = std.f32.min(m, -0.02) }
+        }
+    }
 }
 
 pub fn read(t: Tile, v: Vec<f32>, lx: f32, lz: f32) -> f32 {

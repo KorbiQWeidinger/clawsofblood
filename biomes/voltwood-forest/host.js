@@ -27,9 +27,8 @@
       const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 14, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
       const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 14)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
       if (!ok) { postMessage({ key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, failed: 1 }); return; }
-      // Small pieces count their corners in two bytes.
-      const wide = n[0] > 65535, count = n[1] + n[2] + n[12] + n[13], idx = wide ? b.slice(index, index + count * 4) : new Uint16Array(new Uint32Array(b, index, count)).buffer;
-      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, wide, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
+      const count = n[1] + n[2] + n[12] + n[13], idx = b.slice(index, index + count * 4);
+      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
   const workers = [], idle = [], errands = [];
@@ -53,17 +52,17 @@
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('link ' + v + ': ' + gl.getProgramInfoLog(p));
     const at = {};
-    return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
+    return { p, u: n => at[n] !== undefined ? at[n] : (at[n] = gl.getUniformLocation(p, n)) };
   };
 
   try {
-    const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(4, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
+    const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(42, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
       mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
     const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
     const strip = (corners, n) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
     const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
     for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, drape, motes, bolt, down, up, grade]) {
-      gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
+      gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5], ['uPages', 6], ['uStands', 7], ['uVeins', 8]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
     }
     const bind = (unit, tex, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
     const grainAt = alloc(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
@@ -75,38 +74,77 @@
     // A carved shape: corners and triangles, then its loose particles.
     let bytes = 0;
     const attr = (i, n, t, norm, stride, off, div) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, stride, off); gl.vertexAttribDivisor(i, div); };
+    // All carved pieces share a few large blocks of graphics memory, so that one call can draw many of them. Corners are
+    // dealt out in pages of 256, and a table tells the shaders which piece a page belongs to; see FIND in shaders.blood.
+    const multi = gl.getExtension('WEBGL_multi_draw'), PAGE = 256, DOTS = 1024 * PAGE, EDGES = DOTS * 3, ROW = 512, FIRST = 60000;
+    const table = (kind, w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
+    const rows = small ? 640 : 1536, pages = table(gl.R16UI, 128, 512), places = table(gl.RGBA32F, 256, 40), strokes = table(gl.RGBA32UI, 1024, rows), blocks = [], slots = [];
+    for (let i = 2047; i >= 0; i--) slots.push(i);
+    // Room of a fixed length, handed out from the first gap that is wide enough.
+    const shelf = length => {
+      const gaps = [[0, length]];
+      return {
+        take(n) { const g = gaps.find(g => g[1] >= n); if (!g) return -1; const at = g[0]; g[0] += n; g[1] -= n; if (!g[1]) gaps.splice(gaps.indexOf(g), 1); return at; },
+        give(at, n) { let i = gaps.findIndex(g => g[0] > at); if (i < 0) i = gaps.length; gaps.splice(i, 0, [at, n]); for (const j of [i, i - 1]) if (gaps[j] && gaps[j + 1] && gaps[j][0] + gaps[j][1] === gaps[j + 1][0]) { gaps[j][1] += gaps[j + 1][1]; gaps.splice(j + 1, 1); } },
+        get empty() { return gaps.length === 1 && gaps[0][1] === length; },
+      };
+    };
+    const lines = shelf(rows);
+    // Marks a run of pages as belonging to a piece.
+    const claim = (from, n, slot) => {
+      const ids = new Uint16Array(128).fill(slot); gl.bindTexture(gl.TEXTURE_2D, pages); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
+      for (let at = from; at < from + n;) { const x0 = at % 128, w = Math.min(128 - x0, from + n - at); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, at >> 7, w, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT, ids, 0); at += w; }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    };
+    const block = () => {
+      let i = blocks.findIndex(b => !b); if (i < 0) i = blocks.length;
+      const va = gl.createVertexArray(), corners = gl.createBuffer(), list = gl.createBuffer(); gl.bindVertexArray(va);
+      gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, DOTS * CORNER, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, list); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, EDGES * 4, gl.STATIC_DRAW);
+      attr(0, 3, gl.FLOAT, false, CORNER, 0, 0); attr(1, 4, gl.UNSIGNED_BYTE, true, CORNER, 12, 0); attr(2, 3, gl.BYTE, true, CORNER, 16, 0);
+      gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_BYTE, CORNER, 19);
+      attr(4, 4, gl.UNSIGNED_BYTE, true, CORNER, 20, 0); attr(5, 2, gl.SHORT, true, CORNER, 24, 0);
+      gl.bindVertexArray(null); return blocks[i] = { i, va, corners, list, dots: shelf(1024), edges: shelf(EDGES) };
+    };
     const settle = (t, m) => {
-      const va = gl.createVertexArray(); gl.bindVertexArray(va);
-      const corners = gl.createBuffer(), list = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, m.out, gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, list); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.STATIC_DRAW);
-      const frame_ = () => { attr(0, 3, gl.FLOAT, false, CORNER, 0, 0); attr(1, 4, gl.UNSIGNED_BYTE, true, CORNER, 12, 0); attr(2, 3, gl.BYTE, true, CORNER, 16, 0);
-              gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_BYTE, CORNER, 19);
-              attr(4, 4, gl.UNSIGNED_BYTE, true, CORNER, 20, 0); attr(5, 2, gl.SHORT, true, CORNER, 24, 0); };
-      frame_();
-      // Many of one shape are drawn at once, each with its own place.
-      // Those that are changing form have a list of their own.
-      const seats = [];
-      if (m.shape !== undefined) for (let q = 0; q < 2; q++) {
-        const a = q ? gl.createVertexArray() : va, spots = gl.createBuffer();
-        if (q) { gl.bindVertexArray(a); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, list); gl.bindBuffer(gl.ARRAY_BUFFER, corners); frame_(); }
-        gl.bindBuffer(gl.ARRAY_BUFFER, spots); attr(6, 4, gl.FLOAT, false, 32, 0, 1); attr(7, 4, gl.FLOAT, false, 32, 16, 1); seats.push({ a, spots });
+      gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
+      const dots = m.n[0], edges = m.n[1] + m.n[2] + m.n[12] + m.n[13], need = Math.ceil(dots / PAGE);
+      let home = null, at = -1, from = -1;
+      for (const b of [...blocks, null]) {
+        if (b === null && home) break;
+        const q = b ?? (home ? null : block()); if (!q) continue;
+        at = q.dots.take(need); if (at < 0) continue;
+        from = q.edges.take(edges); if (from < 0) { q.dots.give(at, need); continue; }
+        home = q; break;
       }
-      gl.bindVertexArray(null);
-      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.loose, gl.STATIC_DRAW);
-      const loose = []; let at = 0;
-      for (let g = 0; g < 5; g++) {
-        const n = m.n[3 + g], a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        attr(0, 3, gl.FLOAT, false, STRIDE, at, 1); attr(1, 3, gl.SHORT, true, STRIDE, at + 12, 1); attr(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, at + 18, 1);
-        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 20, 1); attr(4, 3, gl.BYTE, true, STRIDE, at + 24, 1);
-        gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, at + 27); gl.vertexAttribDivisor(5, 1);
-        attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 28, 1); gl.bindVertexArray(null);
-        loose.push({ a, n }); at += n * STRIDE;
+      const slot = slots.pop(), idx = new Uint32Array(m.index); for (let i = 0; i < edges; i++) idx[i] += at * PAGE;
+      gl.bindBuffer(gl.ARRAY_BUFFER, home.corners); gl.bufferSubData(gl.ARRAY_BUFFER, at * PAGE * CORNER, m.out);
+      gl.bindVertexArray(home.va); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx); gl.bindVertexArray(null);
+      claim(home.i * 1024 + at, need, slot);
+      // Its lightning lies in rows of a picture, its falling drops in a buffer of their own.
+      const skip = g => { let n = 0; for (let i = 0; i < g; i++) n += m.n[3 + i]; return n * STRIDE; }, many = m.n[3 + VEINS], tall = Math.ceil(many / ROW), line = many ? lines.take(tall) : -1;
+      if (line >= 0) {
+        const px = new Uint32Array(tall * ROW * 8); px.set(new Uint32Array(m.loose, skip(VEINS), many * 8));
+        gl.bindTexture(gl.TEXTURE_2D, strokes); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, line, 1024, tall, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); claim(FIRST + line, tall, slot);
+      }
+      const spray = { n: m.n[3 + FALLS] };
+      if (spray.n) {
+        spray.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spray.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.loose, skip(FALLS), spray.n * STRIDE), gl.STATIC_DRAW);
+        spray.a = gl.createVertexArray(); gl.bindVertexArray(spray.a);
+        attr(0, 3, gl.FLOAT, false, STRIDE, 0, 1); attr(1, 3, gl.SHORT, true, STRIDE, 12, 1); attr(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, 18, 1);
+        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 20, 1); attr(4, 3, gl.BYTE, true, STRIDE, 24, 1);
+        gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, 27); gl.vertexAttribDivisor(5, 1);
+        attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
       }
       const size = m.out.byteLength + m.index.byteLength + m.loose.byteLength; bytes += size;
-      Object.assign(t, { va, solid: m.n[1], leaves: m.n[2], type: m.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, wide: m.wide ? 4 : 2, water: m.n[12], sheets: m.n[13], at: { solid: 0, leaves: m.n[1], water: m.n[1] + m.n[2], sheets: m.n[1] + m.n[2] + m.n[12] }, shown: 0, loose, lo: m.lo, hi: m.hi, seats, bytes: size, held: [corners, list, vbo], state: 2 });
+      Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[12], sheets: m.n[13], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[12] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 });
     };
-    const discard = t => { t.held.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(t.va); (t.seats || []).slice(1).forEach(q => gl.deleteVertexArray(q.a)); t.loose.forEach(l => gl.deleteVertexArray(l.a)); bytes -= t.bytes; };
+    const discard = t => {
+      const b = t.block; b.dots.give(...t.dots); b.edges.give(...t.edges); slots.push(t.slot); if (t.line) lines.give(...t.line);
+      if (t.spray.n) { gl.deleteBuffer(t.spray.vbo); gl.deleteVertexArray(t.spray.a); }
+      if (b.dots.empty && blocks.filter(Boolean).length > 1) { gl.deleteVertexArray(b.va); gl.deleteBuffer(b.corners); gl.deleteBuffer(b.list); blocks[b.i] = null; }
+      bytes -= t.bytes;
+    };
     const instances = usage => {
       const vbo = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       for (let i = 0; i < 2; i++) attr(i, 4, gl.FLOAT, false, 32, i * 16, 1);
@@ -274,42 +312,65 @@
       }
       list.sort((a, b) => a.d - b.d); stands.sort((a, b) => a.d - b.d);
       const by = [new Map(), new Map()];
-      for (const s of stands) { const m = by[s.fade ? 1 : 0]; let g = m.get(s.g); if (!g) { m.set(s.g, g = { g: s.g, fade: s.fade ? 1 : 0, at: [] }); groups.push(g); } g.at.push(s.a, s.b, s.c, s.p.size, s.p.c, s.p.s, s.p.beat, s.fade); }
-      for (const g of groups) { gl.bindBuffer(gl.ARRAY_BUFFER, g.g.seats[g.fade].spots); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g.at), gl.STREAM_DRAW); }
+      for (const s of stands) { const m = by[s.fade ? 1 : 0]; let g = m.get(s.g); if (!g) { m.set(s.g, g = { g: s.g, fade: s.fade ? 1 : 0, d: 0, at: [] }); g.d = s.d; groups.push(g); } g.at.push(s.a, s.b, s.c, s.p.size, s.p.c, s.p.s, s.p.beat, s.fade); }
+      gather();
       pump(); if (frame % 60 === 0) sweep();
     };
-    // The surfaces of everything in sight, or its leaves.
-    const surfaces = (sure, fading, which) => {
-      for (const fade of [0, 1]) {
-        if (fade && !groups.some(g => g.fade) && !list.some(t => t.fade)) break;
-        use(fade ? fading : sure);
-        for (const g of groups) {
-          const n = g.g[which], many = g.at.length / 8; if (!n || g.fade !== fade) continue;
-          gl.bindVertexArray(g.g.seats[fade].a); gl.drawElementsInstanced(gl.TRIANGLES, n, g.g.type, g.g.at[which] * g.g.wide, many); drawn.triangles += n / 3 * many; drawn.calls++;
-        }
-        for (const t of list) {
-          const n = t[which]; if (!n || !t.fade === !!fade) continue;
-          gl.vertexAttrib4f(6, t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1); gl.vertexAttrib4f(7, 1, 0, -1, t.fade); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++;
-        }
-      }
-    };
-    // Still or falling water of every tile.
-    const flowing = (p, which) => {
-      use(p);
-      for (const t of list) { const n = t[which]; if (!n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, t.at[which] * t.wide); drawn.triangles += n / 3; drawn.calls++; }
-    };
-    const wrap = a => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
-    const loose = (p, group, corners) => {
-      use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
-      for (const t of list) { const l = t.loose[group]; if (!l.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(l.a); strip(corners, l.n); }
+    // What one call after the other draws: per block of memory and kind of surface, which runs of corners and how often.
+    const spots = new Float32Array(40 * 1024), runs = { solid: [[], []], leaves: [[], []], water: [[]], sheets: [[]] }, sparks_ = { n: 0, first: new Int32Array(2048), count: new Int32Array(2048), times: new Int32Array(2048), total: 0 };
+    let filled = 0;
+    const run = (which, fade, t, many) => {
+      const n = t[which]; if (!n) return;
+      const a = runs[which][fade], b = a[t.block.i] ??= { n: 0, total: 0, count: new Int32Array(2048), at: new Int32Array(2048), times: new Int32Array(2048) };
+      b.count[b.n] = n; b.at[b.n] = t.at[which] * 4; b.times[b.n++] = many; b.total += n / 3 * many;
     };
     // Lightning in the wood: far away only its widest strokes.
-    const charges = () => {
-      const p = veins; use(p);
-      for (const s of stands) {
-        const l = s.g.loose[VEINS]; if (!l.n || s.ghost || s.d > (small ? 170 : 260)) continue;
-        gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat); gl.bindVertexArray(l.a); strip(4, Math.ceil(l.n * Math.max(.07, Math.min(1, 26 / s.d))));
+    const flash = (t, share, many) => { if (!t.veins) return; const s = sparks_, n = Math.ceil(t.veins * share); s.first[s.n] = t.line[0] * ROW * 6; s.count[s.n] = n * 6; s.times[s.n++] = many; s.total += n * many; };
+    const gather = () => {
+      for (const k in runs) for (const a of runs[k]) for (const b of a) if (b) b.n = b.total = 0;
+      sparks_.n = sparks_.total = 0;
+      let at = 0; const put = (...v) => { spots.set(v, 8192 + at++ * 8); };
+      const all = [...groups.map(g => ({ g, d: g.d })), ...list.map(t => ({ t, d: t.d }))].sort((a, b) => a.d - b.d);
+      for (const { g, t } of all) {
+        if (at > 3900) break;
+        if (t) {
+          spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1, 1, 0, -1, t.fade);
+          for (const w of ['solid', 'leaves']) run(w, t.fade ? 1 : 0, t, 1);
+          if (t.fade >= 0) { run('water', 0, t, 1); run('sheets', 0, t, 1); flash(t, 1, 1); }
+          continue;
+        }
+        const f = g.fade, n = g.at.length / 8, s = g.g; spots[s.slot * 4 + f] = at; spots.set(g.at, 8192 + at * 8); at += n;
+        for (const w of ['solid', 'leaves']) run(w, f, s, n);
+        // Those that are leaving for another form take their lightning along at once.
+        if (!f && g.d < (small ? 170 : 260)) flash(s, [1, .45, .12, .07][s.lod], n);
       }
+      filled = Math.ceil(at * 2 / 256);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, places);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 8 + filled, gl.RGBA, gl.FLOAT, spots); gl.activeTexture(gl.TEXTURE0);
+    };
+    const pour = (p, which, fade = 0) => {
+      use(p); gl.uniform1i(p.u('uPass'), fade);
+      runs[which][fade].forEach((b, i) => {
+        if (!b?.n || !blocks[i]) return;
+        gl.uniform1i(p.u('uBlock'), i); gl.bindVertexArray(blocks[i].va); drawn.triangles += b.total;
+        if (multi) { multi.multiDrawElementsInstancedWEBGL(gl.TRIANGLES, b.count, 0, gl.UNSIGNED_INT, b.at, 0, b.times, 0, b.n); drawn.calls++; }
+        else for (let k = 0; k < b.n; k++) { gl.drawElementsInstanced(gl.TRIANGLES, b.count[k], gl.UNSIGNED_INT, b.at[k], b.times[k]); drawn.calls++; }
+      });
+    };
+    // The surfaces of everything in sight, or its leaves.
+    const surfaces = (sure, fading, which) => { pour(sure, which); if (runs[which][1].some(b => b?.n)) pour(fading, which, 1); };
+    const wrap = a => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
+    // Drops of falling water.
+    const spray = p => {
+      if (!list.some(t => t.spray.n)) return;
+      use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
+      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.spray.a); strip(4, t.spray.n); }
+    };
+    const charges = () => {
+      const s = sparks_; if (!s.n) return;
+      use(veins); gl.uniform1i(veins.u('uPass'), 0); gl.bindVertexArray(none); drawn.particles += s.total;
+      if (multi) { multi.multiDrawArraysInstancedWEBGL(gl.TRIANGLES, s.first, 0, s.count, 0, s.times, 0, s.n); drawn.calls++; }
+      else for (let k = 0; k < s.n; k++) { gl.drawArraysInstanced(gl.TRIANGLES, s.first[k], s.count[k], s.times[k]); drawn.calls++; }
     };
 
     const shedAt = alloc(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
@@ -326,12 +387,12 @@
       drawn.triangles = drawn.particles = drawn.calls = 0;
       size(w, h); x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock);
       frustum(uni()); plan();
-      bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t);
+      bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(6, pages); bind(7, places); bind(8, strokes);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } if (parts.veins) { charges(); loose(veins, VEINS, 4); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(sky); full(); }
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -347,9 +408,9 @@
       const c = T.tex[1], wet = parts.water && list.some(t => t.water);
       if (wet) { gl.bindVertexArray(none); gl.bindFramebuffer(gl.FRAMEBUFFER, c.f); gl.viewport(0, 0, c.w, c.h); gl.useProgram(lay.p); bind(0, T.tex[0].t); full(); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.viewport(0, 0, w, h);
-      if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); flowing(water, 'water'); bind(5, null); }
+      if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); pour(water, 'water'); bind(5, null); }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      if (parts.water) { flowing(sheets, 'sheets'); loose(falls, FALLS, 4); }
+      if (parts.water) { pour(sheets, 'sheets'); spray(falls); }
       if (parts.mist) { use(drape); gl.uniform2f(drape.u('uScale'), w / T.mist.w, h / T.mist.h); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
