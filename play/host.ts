@@ -8,6 +8,8 @@ interface Window {
     ready: boolean;
     start(x: number, y: number, z: number, yaw: number): void;
     fly(seconds: number, wish?: Partial<Asked>): Record<string, number>;
+    /** A moment on the way in: stage 0 is the title, 1 the journey, 2 the birth at a place. */
+    title(w: number, h: number, stage: number, t: number, at?: [number, number, number, number]): Promise<string>;
     picture(w: number, h: number, around?: { yaw: number; up: number; far: number; wide?: number }): Promise<string>;
   };
 }
@@ -22,11 +24,15 @@ interface Window {
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
   // Nothing on the screen explains the controls. They stand in the menu.
-  let started = false;
+  let started = false, clock = 0;
   const controls = Controls(canvas); Menu.begin(controls);
 
+  // The page for trying his moves is this one too, but without the title.
+  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
+  // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
+  const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, wood = [1e9, 1e9];
@@ -66,7 +72,7 @@ interface Window {
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
 
-    const TEXT = 65536, textO = room<Uint8Array>(owl, TEXT);
+    const TEXT = 65536, textX = room<Uint8Array>(x, TEXT), textO = room<Uint8Array>(owl, TEXT);
     const program = (vs: string, fs: string) => {
       const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
       for (const [t, code] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
@@ -78,12 +84,12 @@ interface Window {
     };
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
-    const coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
-    const bird = program(coat(0), coat(1));
+    const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); }, coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
+    const bird = program(coat(0), coat(1)), half = program(coat(0), coat(1).replace(/(#version.*\n)/, '$1#define BORN\n'));
 
     // The bird's mesh, as creatures/hoozap/host.ts reads it.
     const buffer = (kind: number, data: ArrayBufferView<ArrayBuffer>) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
-    const seed = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
+    const seed = Collection.worn();
     const CAP = 1500000, WORDS = 8, meshAt = room<Uint32Array>(owl, CAP * 4), countAt = room<Uint32Array>(owl, 12), kinAt = room<Float32Array>(owl, 112);
     if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
@@ -98,10 +104,31 @@ interface Window {
 
     start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); wood = [1e9, 1e9]; };
     start(...HOME); see(canvas.height);
+    // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
+    // in creatures/hoozap/look/shaders.blood, brought to full strength.
+    const plain = [.05, .55, 1], gold = [1, .62, .14], shine = plain.map((_, k) => {
+      const own = plain[0] + (plain[1] - plain[0]) * kin[20 + k] + (plain[2] - plain[0]) * kin[24 + k];
+      return Math.max(0, own + (gold[k] - own) * kin[19]);
+    }), full = Math.max(...shine), tint = shine.map(v => v / full) as [number, number, number];
+    const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
+    Births.open(gl, x, paint, space);
+    await Title.open(gl, x, paint, space, {
+      start, aspect, pad: () => controls.pad(),
+      title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
+      born(phase, swing, dt) {
+        x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); see(canvas.height); return; }
+        clock += dt; move(phase === 1 ? LEAVE : controls.asked(dt), dt, clock);
+      },
+      arrived() { x.play_swing(id, 0); shown(); },
+    }, { species: 'hoozap', tint });
+    if (TRY) Title.skip();
 
+    // While only a part of him is there, a shader that leaves out the rest and lights the edge.
+    const coated = () => { const k = Title.whole, p = k < 1 ? half : bird; gl.useProgram(p.p); if (k < 1) gl.uniform4f(p.u('born'), k, ...Title.tint); return p; };
     solid = clock => {
-      const t = clock % 1000;
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .86);
+      if (Title.hidden) return 0;
+      const t = clock % 1000, bird = coated();
+      gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .86);
       gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
       gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35);
       gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t)); gl.uniform3fv(bird.u('turn'), v.subarray(76, 79)); gl.uniform2f(bird.u('gaze'), 0, 0);
@@ -110,28 +137,37 @@ interface Window {
     // Light is added after the sky: the shine of his feathers.
     light = () => {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.useProgram(bird.p); gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4); gl.bindVertexArray(null); gl.disable(gl.BLEND);
+      if (!Title.hidden) { coated(); gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4); }
+      gl.bindVertexArray(null); gl.disable(gl.BLEND);
     };
   };
 
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
+    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
+    view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: () => light(),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; },
+    ready() { window.flight.ready = true; if (TRY) shown(); else Title.grown(); },
   };
   let held = 0;
   window.flight = {
     ready: false,
-    start(...a) { start(...a); },
+    start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
+      Title.skip();
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
+    async title(w, h, stage, t, at) {
+      canvas.width = w; canvas.height = h;
+      Title.pose(stage, t, at ?? [-52.08, 13.39, -256.22, 2.45]); see(h);
+      const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
+    },
     async picture(w, h, a) {
+      Title.skip();
       canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
       else { const f = Menu.front(9); if (f) x.play_front(id, f.k, f.x, f.y, f.wide, f.high, 1, w / h); }
       see(h);
