@@ -49,8 +49,8 @@ description shows the link and whether it is ready. A preview is the pull reques
 when either changes. Pull requests from forks get no preview, and those with "do not merge" in the title are not
 built again when `main` changes.
 
-A preview lives in a folder, not at the root, so pages may only use relative addresses: `favicon.png` or `../../favicon.png`,
-never `/favicon.png`.
+A preview lives in a folder, not at the root, so pages may only use relative addresses: `tab.png` or `../../tab.png`,
+never `/tab.png`.
 
 ## Files
 
@@ -81,7 +81,7 @@ never `/favicon.png`.
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on.
-  `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. See `docs/together.md`.
+  `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
 - `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.

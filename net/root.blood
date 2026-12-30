@@ -33,9 +33,9 @@ priv fn cm(v: f64) -> i32 { (std.f64.clamp(v, -21_000_000.0, 21_000_000.0) * 100
 
 /// Where he is, in metres, whether he is in the world yet, and how he looks and flies.
 @export("net_stand")
-pub fn stand(id: u64, x: f64, y: f64, z: f64, here: u32, look: u32, a: u32, b: u32, c: u32) -> u32 {
+pub fn stand(id: u64, x: f64, y: f64, z: f64, here: u32, look: u32, a: u32, b: u32, c: u32, d: u32) -> u32 {
     let at = Place { x: cm(x), y: cm(y), z: cm(z) }
-    with_(id) { n => n.stand(at, here == 1, look, [a, b, c]) }
+    with_(id) { n => n.stand(at, here == 1, look, [a, b, c, d]) }
 }
 /// Has to be called about ten times a second, with seconds that only grow.
 @export("net_tick")
@@ -87,6 +87,32 @@ pub fn tags(id: u64, mut out: [u8]) -> u32 {
     for i in 0..all.len() { out[i] = all[i] }
     all.len().to_u32()
 }
+
+/// Tells everyone who sees him of something he has done, see deed.blood.
+@export("net_did")
+pub fn did(id: u64, what: [u8]) -> u32 { with_(id) { n => n.did(what) } }
+/// What others have done since the last call: for each the id, the length in one byte, and the deed. Returns the number of
+/// bytes.
+@export("net_deeds")
+pub fn deeds(id: u64, mut out: [u8]) -> u32 {
+    let room = out.len()
+    let all = std.hot.try_with_box_mut<Node, Vec<u8>>(id) { n =>
+        let b: Vec<u8> = []
+        for d in n.deeds.new {
+            if b.len() + 9 + d.body.len() > room { break }
+            b.push_u64_le(d.id)
+            b.push(d.body.len().to_u8())
+            b.push_bytes(d.body)
+        }
+        n.deeds.new.clear()
+        b
+    } ?? []
+    for i in 0..all.len() { out[i] = all[i] }
+    all.len().to_u32()
+}
+/// How it goes on with somebody who has left a fight with him, see end.blood.
+@export("net_judge")
+pub fn judge(id: u64, end: [u8]) -> u32 { with_(id) { n => n.judge(end) } }
 
 /// The lasting key, when he came in, and his signature on both.
 @export("net_name")
@@ -152,9 +178,9 @@ priv fn put_id(mut out: [f64], o: u64, id: u64) {
     out[o] = (id & 0xffffffff).to_f64()
     out[o + 1] = (id >> 32).to_f64()
 }
-/// Numbers for each player [[seen]] writes: id in two halves, look, the place in metres, the three of his flight, and
+/// Numbers for each player [[seen]] writes: id in two halves, look, the place in metres, the four of his flight, and
 /// his own clock.
-pub const SEEN: u64 = 10
+pub const SEEN: u64 = 11
 @export("net_seen")
 pub fn seen(id: u64, mut out: [f64]) -> u32 {
     let .Some(all) = std.hot.try_with_box<Node, Vec<Seen>>(id) { n => n.seen.clone() } else { return 0 }
@@ -167,8 +193,8 @@ pub fn seen(id: u64, mut out: [f64]) -> u32 {
         out[o + 3] = s.pose.at.x.to_f64() * 0.01
         out[o + 4] = s.pose.at.y.to_f64() * 0.01
         out[o + 5] = s.pose.at.z.to_f64() * 0.01
-        for i in 0..3 { out[o + 6 + i] = s.pose.form[i].to_f64() }
-        out[o + 9] = s.pose.stamp.to_f64()
+        for i in 0..4 { out[o + 6 + i] = s.pose.form[i].to_f64() }
+        out[o + 10] = s.pose.stamp.to_f64()
         k += 1
     }
     k.to_u32()
@@ -211,5 +237,5 @@ pub fn root(flag: u32) -> u32 {
     let nums: [f64; 1] = [0.0]
     let id = start(1, 0, 0, 0.0, bytes)
     end(start(1, 0, 0, 0.0, bytes))
-    stand(id, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0) + tick(id, 0.0) + hear(id, 0, 0, bytes) + up(id, 0) + down(id, 0) + say(id, 0, 0, bytes) + leave(id) + friend(id, 0) + host(id, 0) + call(id) + name(id, bytes, 0, bytes) + wear(id, 0, bytes) + tags(id, mut bytes) + own(id, bytes) + lay(id, bytes, bytes, bytes) + trust(id, 0, bytes, bytes) + todo(id, mut bytes) + numbers(id, mut nums) + seen(id, mut nums) + places(id, mut nums) + contested(id) + version()
+    stand(id, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0, 0) + tick(id, 0.0) + hear(id, 0, 0, bytes) + up(id, 0) + down(id, 0) + say(id, 0, 0, bytes) + leave(id) + friend(id, 0) + host(id, 0) + call(id) + name(id, bytes, 0, bytes) + wear(id, 0, bytes) + tags(id, mut bytes) + own(id, bytes) + lay(id, bytes, bytes, bytes) + trust(id, 0, bytes, bytes) + todo(id, mut bytes) + numbers(id, mut nums) + seen(id, mut nums) + places(id, mut nums) + did(id, bytes) + deeds(id, mut bytes) + judge(id, bytes) + contested(id) + version()
 }
