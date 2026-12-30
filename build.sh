@@ -6,8 +6,9 @@ set -eu
 rm -rf dist build/pages build/site
 mkdir -p build/pages build/site dist
 cp -R public/. dist/
-cp site/look.css site/404.html dist/
+cp -R site/look.css site/404.html site/fonts site/pictures dist/
 ./scripts.sh compile
+cp build/js/engine/look.js dist/
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
@@ -46,7 +47,7 @@ while IFS= read -r row <&3; do
   (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
     here=$address${below:+/$below} file=$out${below:+/$below}/index.html
     root=$(up "$here")
-    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
     for old in $(field "$row" 5); do
       old=$old${below:+/$below}

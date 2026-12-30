@@ -29,13 +29,13 @@ interface Window {
   };
   let quiet = 0, started = false;
   const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
-  const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => start(...HOME) });
+  const controls = Controls(canvas, tell); Menu.begin(controls, { again: () => start(...HOME) });
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
-  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9], seat = '';
+  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9];
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, liftAt: At<Float32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
@@ -44,22 +44,22 @@ interface Window {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5); seen.set([bx - cam.x, by - cam.y, bz - cam.z, 1.9]);
   };
   const WOODS = 400;
-  const move = (w: Asked | null, dt: number, now: number) => {
+  const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     // The trees and stones around him, whenever he has gone some way.
     if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
       wood = [bx, bz]; const all = forest.near(bx, bz, REACH).filter(p => Math.abs(p.x - bx) < REACH + 12 && Math.abs(p.z - bz) < REACH + 12).slice(0, WOODS);
       new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wood(id, woodAt, all.length * 7);
     }
+    // While the menu shows him the camera is at his front.
+    if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     see(canvas.height);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
-    const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
-    $('stamina').classList.toggle('worn', v[96] > .5);
+    Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
   };
-  const bar = document.querySelector('#stamina .left') as SVGPathElement;
 
   // A quick blink every few seconds, and now and then a charge that crackles through the chest.
   const chance = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -134,7 +134,7 @@ interface Window {
     view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
+    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; tell(controls.device); },
   };
   let held = 0;
   window.flight = {
@@ -146,7 +146,9 @@ interface Window {
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
     async picture(w, h, a) {
-      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);
+      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
+      else { const f = Menu.front(9); if (f) x.play_front(id, f.k, f.x, f.y, f.wide, f.high, 1, w / h); }
+      see(h);
       const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
     },
   };
