@@ -78,16 +78,16 @@ priv fn flip(p: math.Vec3) -> math.Vec3 { v3(-p.x, p.y, p.z) }
 /// A steady stand-in for chance: the `k`-th number of piece `i`, in `[0, 1)`.
 priv fn luck(i: u64, k: u64) -> f32 { let x = std.f32.sin(i.to_f32() * 12.9898 + k.to_f32() * 78.233) * 437.585; x - std.f32.floor(x) }
 
-/// Where a feather of the coat grows: `size` is the space it keeps to its neighbours.
-@derive(Copy)
-priv struct Seat { p: math.Vec3, n: math.Vec3, size: f32, next: u32 }
+/// The same on side `m` of the bird: twins on both sides differ by no more than `far`, so that he looks even at a glance
+/// and grown when seen up close.
+priv fn twin(i: u64, k: u64, m: f32, far: f32) -> f32 { if m > 0.0 { luck(i, k) } else { sat(luck(i, k) + 2.0 * far * (luck(i + 9001, k) - 0.5)) } }
 
-/// Which way the coat runs at `p`. The stream is the same on both sides, but the white chest sweeps over to one.
-priv fn flow(p: math.Vec3) -> math.Vec3 {
-    let chest = step01(0.62, 0.25, p.x.abs()) * step01(0.2, 0.5, p.z) * step01(-0.75, -0.35, p.y) * step01(0.42, 0.20, p.y)
-    let way = if p.x < 0.0 { flip(stream(flip(p))) } else { stream(p) }
-    way.add(v3(-0.75 * chest, 0.0, 0.0))
-}
+/// Where a feather of the coat grows: `size` is the space it keeps to its neighbours, `m` its side.
+@derive(Copy)
+priv struct Seat { p: math.Vec3, n: math.Vec3, size: f32, next: u32, m: f32 }
+
+/// Which way the coat runs at `p`, on both sides.
+priv fn flow(p: math.Vec3) -> math.Vec3 { if p.x < 0.0 { flip(stream(flip(p))) } else { stream(p) } }
 
 /// The stream on the right side: out of the beak and the eyes, over the head, down the neck and the body to the feet and
 /// the tail, and out into the wing.
@@ -172,24 +172,26 @@ const ACROSS: u64 = 56
 priv fn box_of(p: math.Vec3) -> (u64, u64, u64) { (((p.x + 3.3) / BOX).to_u64() + 1, ((p.y + 1.6) / BOX).to_u64() + 1, ((p.z + 1.2) / BOX).to_u64() + 1) }
 
 /// The coat: feathers spread evenly over the whole skin, each longer than the space to the next, so that every root lies
-/// under the feathers above it like a roof tile. The two sides grow on their own, and feathers cross the middle freely,
-/// so that no seam shows.
+/// under the feathers above it like a roof tile. Every feather has a twin on the other side that lies a
+/// little differently. Those in the middle stand a little off the line and lean either way, so that no seam shows.
 pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
     let none: u32 = 0xffffffff
     let heads: Vec<u32> = Vec.with_capacity(ACROSS * 36 * 28)
     for _ in 0..ACROSS * 36 * 28 { heads.push(none) }
     let seats: Vec<Seat> = Vec.new()
     let total = net.spots.len()
-    for k in 0..total * 16 {
+    for k in 0..total * 8 {
         // A stride that shares no factor with the count visits every point once, in no visible order.
-        let id = (k * 7919) % (total * 16)
-        let i = id / 16
-        let left = (id / 8) % 2 == 1
-        let n = if left { flip(net.ways[i]) } else { net.ways[i] }
+        let id = (k * 7919) % (total * 8)
+        let i = id / 8
+        let n = net.ways[i]
         let side = tangent(v3(0.3, 0.2, 1.0), n)
-        let p = (if left { flip(net.spots[i]) } else { net.spots[i] }).add(side.scale((luck(id, 1) - 0.5) * CELL)).add(side.cross(n).scale((luck(id, 2) - 0.5) * CELL))
+        let p = net.spots[i].add(side.scale((luck(id, 1) - 0.5) * CELL)).add(side.cross(n).scale((luck(id, 2) - 0.5) * CELL))
+        if p.x < 0.0 { continue }
         let size = room(p)
         if size == 0.0 { continue }
+        if p.x > 0.30 * size && p.x < 0.50 * size { continue }
+        let p = if p.x <= 0.30 * size { v3(0.0, p.y, p.z) } else { p }
         let (x, y, z) = box_of(p)
         let free = true
         for a in x - 1..=x + 1 {
@@ -213,10 +215,20 @@ pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
             if (across > 0.26 && (across < 0.80 || along < 0.55)) || along < 0.04 { continue }
         }
         let slot = (z * 36 + y) * ACROSS + x
-        seats.push(Seat { p, n, size, next: heads[slot] })
+        seats.push(Seat { p, n, size, next: heads[slot], m: 1.0 })
         heads[slot] = (seats.len() - 1).to_u32()
     }
-    for i in 0..seats.len() { c.plume(skin, seats[i], i, 1.0) }
+    for i in 0..seats.len() {
+        let s = seats[i]
+        if s.p.x == 0.0 {
+            let (p, n) = skin.land(v3(0.40 * s.size * (luck(i, 14) - 0.5), s.p.y, s.p.z))
+            c.plume(skin, Seat { p, n, ..s }, i, 1.0)
+            continue
+        }
+        c.plume(skin, s, i, 1.0)
+        let aside = tangent(v3(luck(i, 15) - 0.5, luck(i, 16) - 0.5, luck(i, 17) - 0.5), s.n).scale(0.09 * s.size)
+        c.plume(skin, Seat { p: flip(s.p.add(aside)), n: flip(s.n), m: -1.0, ..s }, i, 1.0)
+    }
 }
 
 /// Half the width of a feather along it. The shader cuts the outline out of this.
@@ -225,16 +237,18 @@ priv fn girth(u: f32) -> f32 { if u < 0.35 { mix(0.70, 1.05, u / 0.35) } else { 
 /// One feather of the coat. It follows the skin and the stream, and lifts off toward its tip.
 priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
     let x = s.p.x.abs()
+    let m = s.m
     let fine = step01(0.105, 0.045, s.size) * step01(0.30, 0.70, s.p.y)
     // The white chest hangs in long tufts.
     let bib = step01(0.55, 0.30, x) * step01(0.2, 0.5, s.p.z) * step01(-0.55, -0.25, s.p.y) * step01(0.45, 0.30, s.p.y)
     // They are longer on the neck, so that it stays covered when the head turns.
     let turned = skin.head_pull(s.p)
     let rump = step01(-0.72, -1.10, s.p.y) * step01(-0.50, -0.74, s.p.z) * step01(0.62, 0.36, x)
-    let long = short * s.size * mix(mix(3.5, 4.0, step01(0.4, 1.0, s.p.y)), 4.6, fine) * mix(0.86, 1.24, luck(i, 3)) * (1.0 + 0.14 * bib) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
+    let long = short * s.size * mix(mix(3.5, 4.0, step01(0.4, 1.0, s.p.y)), 4.6, fine) * mix(0.86, 1.24, twin(i, 3, m, 0.16)) * (1.0 + 0.14 * bib) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
     // Neighbours lean the same way for a stretch, so that they lie in loose clumps.
-    let clump = v3(std.f32.sin(s.p.y * 9.0 + s.p.x * 6.0 + 1.0), std.f32.sin(s.p.x * 11.0 - s.p.z * 6.0), std.f32.sin(s.p.z * 8.0 + s.p.y * 7.0)).scale(0.24 * (1.0 - fine))
-    let sway = clump.add(v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.40, 0.30, fine)))
+    let clump = v3(std.f32.sin(s.p.y * 9.0 + x * 6.0 + 1.0), std.f32.sin(x * 11.0 - s.p.z * 6.0), std.f32.sin(s.p.z * 8.0 + s.p.y * 7.0)).scale(0.24 * (1.0 - fine))
+    let sway = clump.add(v3(twin(i, 4, m, 0.16) - 0.5, twin(i, 5, m, 0.16) - 0.5, twin(i, 6, m, 0.16) - 0.5).scale(mix(0.40, 0.30, fine)))
+    let sway = if m < 0.0 { flip(sway) } else { sway }
     let first = tangent(unit3(flow(s.p)).add(sway), s.n)
     let (b, bn) = skin.land(s.p.add(first.scale(long * 0.5)))
     let next = tangent(unit3(flow(b)).add(sway), bn)
@@ -251,24 +265,24 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
         if short > 0.35 { c.plume(skin, s, i, short * 0.80) }
         return
     }
-    let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, s.p.y)), 0.88, fine) * mix(mix(0.86, 0.90, fine), 1.18, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
+    let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, s.p.y)), 0.88, fine) * mix(mix(0.86, 0.90, fine), 1.18, twin(i, 7, m, 0.16)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
     let over = first.cross(s.n)
     // Every feather runs outward and then bends down in an arc, some more and some less. Near the middle of the bird they go either way.
-    let sweep = mix(0.34, 0.80, luck(i, 10)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, s.p.y)) * (if s.p.y > 0.6 { 1.0 } else { mix(0.60, 1.0, sat(over.y.abs() * 1.7)) })
-    let m: f32 = if s.p.x < 0.0 { -1.0 } else { 1.0 }
-    let m = if luck(i, 13) < 0.5 * step01(0.30, 0.05, x) { -m } else { m }
-    let out_ = if 0.35 * over.x * m - over.y < 0.0 { -1.0 } else { 1.0 }
+    let sweep = mix(0.34, 0.80, twin(i, 10, m, 0.16)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, s.p.y)) * (if s.p.y > 0.6 { 1.0 } else { mix(0.60, 1.0, sat(over.y.abs() * 1.7)) })
+    let turn = if luck(i, 13) < 0.5 * step01(0.30, 0.05, x) { -m } else { m }
+    let out_ = if 0.35 * over.x * turn - over.y < 0.0 { -1.0 } else { 1.0 }
     let hook = if sweep * out_ < 0.0 { -1.0 } else { 1.0 }
     let bow = sweep * out_ * long * (1.0 - 0.7 * sat(4.0 * turned * (1.0 - turned)))
     // At the sides of the head the tips stand off, so that the outline is soft.
     let loose = step01(0.62, 0.85, x) * step01(0.55, 0.75, s.p.y) * step01(0.45, 0.15, s.p.z) * step01(-0.45, -0.10, s.p.z)
-    let lift = s.size * (mix(0.52, 0.30, fine) * mix(0.6, 1.5, luck(i, 8)) + 0.55 * loose * luck(i, 12))
+    let lift = s.size * (mix(0.52, 0.30, fine) * mix(0.6, 1.5, twin(i, 8, m, 0.16)) + 0.55 * loose * twin(i, 12, m, 0.16))
     let low = s.p.y < 0.62 && !(s.p.z > 0.0 && s.p.y > 0.50)
     let edge = x > 1.10
     // The whole feather goes along with the skin under its middle: it turns, but keeps its length and shape.
     let turned = if edge { 0.0 } else { skin.head_pull(b) }
     let wing = [skin.wing(s.p), skin.wing(b), skin.wing(d)]
-    let seed = luck(i, 9)
+    // Where the white markings end, twins share their paint, so that both sides keep one outline.
+    let seed = luck(if m < 0.0 && (s.p.z < 0.1 || s.p.y < -0.60) { i + 9001 } else { i }, 9)
     let rows: u64 = if fine > 0.75 { 4 } else { 6 }
     let start = c.verts.len().to_u32()
     for r in 0..rows + 1 {
@@ -309,8 +323,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
 
 pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
     for m in [1.0f32, -1.0] {
-        let own: u64 = if m > 0.0 { 0 } else { 400 }
-        // Ears: long locks from the root of the ear toward its golden end.
+    // Ears: long locks from the root of the ear toward its golden end.
         for i in 0..22 {
             let t = mix(0.25, 1.0, (i.to_f32() + 0.5) / 22.0)
             let around = 2.4 * i.to_f32()
@@ -327,21 +340,21 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             c.tuft_on(m, Tuft {
                 root
                 normal
-                way: way.add(v3(0.0, 0.0, 0.15 * (luck(own + i, 42) - 0.5)))
+                way: way.add(v3(0.0, 0.0, 0.15 * (twin(i, 42, m, 0.12) - 0.5)))
                 long: mix(0.50, 0.36, t)
                 half: mix(0.095, 0.055, t)
                 lift: 0.02
-                curl: (luck(own + i, 43) - 0.5) * 0.2
+                curl: (twin(i, 43, m, 0.12) - 0.5) * 0.2
                 kind: HEAD_TUFT
                 part: HEAD
                 spot: v3(0.5, 1.88, 0.0)
-                seed: luck(own + i, 44)
+                seed: twin(i, 44, m, 0.12)
                 pull: [1.0, 0.0]
             })
         }
         // Shorter locks lap over the roots of the ear's broad feathers, so that the ear grows out of the coat.
         for i in 0..30 {
-            let u = luck(own + i, 61)
+            let u = twin(i, 61, m, 0.12)
             let w = (i.to_f32() + 0.5) / 30.0
             let from = ear_at(1.0, mix(712.0, 640.0, u), mix(128.0, 208.0, w), 0.68)
             let to = ear_at(1.0, 560.0, mix(140.0, 200.0, w), 0.70)
@@ -350,15 +363,15 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             c.tuft_on(m, Tuft {
                 root
                 normal
-                way: unit3(to.sub(from)).add(v3(0.12 * (luck(own + i, 62) - 0.5), 0.0, 0.10))
-                long: mix(0.24, 0.42, luck(own + i, 63))
-                half: mix(0.062, 0.088, luck(own + i, 64))
+                way: unit3(to.sub(from)).add(v3(0.12 * (twin(i, 62, m, 0.12) - 0.5), 0.0, 0.10))
+                long: mix(0.24, 0.42, twin(i, 63, m, 0.12))
+                half: mix(0.062, 0.088, twin(i, 64, m, 0.12))
                 lift: 0.05
-                curl: (luck(own + i, 65) - 0.5) * 0.25
+                curl: (twin(i, 65, m, 0.12) - 0.5) * 0.25
                 kind: HEAD_TUFT
                 part: HEAD
                 spot: v3(0.5, 1.88, 0.0)
-                seed: luck(own + i, 66)
+                seed: twin(i, 66, m, 0.12)
                 pull: [1.0, 0.0]
             })
         }
@@ -402,11 +415,11 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             for k in 0..COVERTS.len() {
                 let row = COVERTS[k]
                 for i in 0..row[0].to_u64() {
-                    let id = k * 20 + i + (if m > 0.0 { 0 } else { 500 })
-                    let t = sat((i.to_f32() + 0.10 + row[4] * 0.55 + 0.45 * luck(id, 23) - 0.10) / row[0])
+                    let id = k * 20 + i
+                    let t = sat((i.to_f32() + 0.10 + row[4] * 0.55 + 0.25 * twin(id, 23, m, 0.15)) / row[0])
                     // The top row hugs the edge and points along it, the others fan like the long feathers.
-                    let (sn, cs) = std.f32.sin_cos((table(FAN, t) - row[5] + 13.0 * (luck(id, 24) - 0.5)) * std.f32.PI / 180.0)
-                    let long = row[2] * mix(0.95, 1.0, t) * mix(0.80, 1.20, luck(id, 21))
+                    let (sn, cs) = std.f32.sin_cos((table(FAN, t) - row[5] + 8.0 * (twin(id, 24, m, 0.20) - 0.5)) * std.f32.PI / 180.0)
+                    let long = row[2] * mix(0.95, 1.0, t) * mix(0.86, 1.16, twin(id, 21, m, 0.12))
                     let (root, out) = skin.land(arm_at(m, t, row[1], f))
                     // Past the shoulder the coat of the body takes over.
                     if root.x.abs() < 1.04 && skin.area(root) != ON_ARM { continue }
