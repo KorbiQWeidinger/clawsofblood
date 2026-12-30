@@ -77,7 +77,7 @@ A move is three things, each in its own file:
 |---|---|---|
 | the rules, `flight.blood` in the air and `ground.blood` for landing, walking, running and leaping | turns a wish (turn, climb, flap, dive; on the ground how fast and which way) into movement | which world it is in, how it is drawn |
 | `pose.blood` | turns the movement into numbers for the joints | the rules' inside |
-| `camera.blood` | follows | |
+| `camera.blood` | follows softly, turns and zooms as the player asks, stays where it was turned and drifts back only while he moves on | |
 
 **Every move can be seen alone** at `/assets/creatures/hoozap/moves`, one of them with `?move=dive`, also in slow motion. `show.blood` flies each with a fixed player in calm air, `moves.ts` lists them. A new move needs one arm in `part` (`show.blood`) and one line in `LIST` (`moves.ts`) whose `id` is the number of that arm.
 
