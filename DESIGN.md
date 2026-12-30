@@ -24,7 +24,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. A controls menu shows them, and later the attack combos.
 - **One look for all menus and buttons**, which Korbi picks before it is built.
 - **Every asset has its own page**, and one list leads to all of them.
-- The frame rate and a few other numbers stay visible while the game is in development.
+- In the game, the frame rate is off by default and can be turned on in the menu.
 
 **The order after that**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
 
@@ -60,7 +60,9 @@ flowchart LR
 - You start as a randomly selected animal, once there is more than one.
 - Beating a creature unlocks its species as one you can play.
 - **Lives are counted per species.** Each enemy you defeat gives you one life for its species, and each death costs one. Whoever has defeated 10 Hoozaps may die 10 times as Hoozap.
-- **Looks are a collection.** The variants of a species, such as the violet or the white Hoozap, are there to be collected.
+- **The variants you beat are your collection, and the collection is your lives.** Beating a white Hoozap with golden lightning adds exactly that one. You can change to the look of any you have.
+- **Dying removes a random one** from the collection of that species. Rarity plays a part in which one; how is [open](#open-questions) (question 2).
+- The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
 - A few computer-controlled creatures are around you at the start.
 - The game should be something to play forever, and the best in its category.
@@ -252,8 +254,8 @@ None of these blocks what is being built now.
 | | Question | Default until answered |
 |---|---|---|
 | 1 | How close is an enemy when a fight begins, and when is it over? | Within 40 metres; over when nobody has been that close for 5 seconds |
-| 2 | Does defeating a variant add exactly that look to your collection? | Yes |
-| 3 | What happens to a species' level and looks when its lives run out? | Both are kept, and the next defeated enemy of that species makes it playable again |
+| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Not chosen; Korbi has been asked |
+| 3 | What happens to a species' level when its lives run out? | It is kept, and the next defeated enemy of that species makes it playable again |
 | 4 | How many lives does the species you start with have? | One |
 | 5 | Which element beats which? | The table under [Fighting](#fighting) |
 | 6 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
@@ -286,14 +288,14 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Joining friends | By link | Swapping long invite codes |
 | Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
 | Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
-| Variants | A collection | |
+| Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
 | Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
-| Speed readout | Always visible during development | Shown with a key |
+| Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
 | Beaten creatures | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |

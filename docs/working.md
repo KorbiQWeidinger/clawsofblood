@@ -35,7 +35,7 @@ What building the first creature and the first biome taught us. `docs/creatures.
 - A Mac, a processor-only browser in the cloud and an emulated phone say nothing about the phone's speed. They only count triangles and draw calls, which is still worth doing before each push.
 - Read the readout for `fps`, triangles, draw calls and resolution. If the resolution dropped, the speed was bought with it.
 - Give way in this order: things nobody can see, simpler forms further away, fewer draw calls, then resolution. The outline and the creature's face never.
-- The readout stays visible while the game is in development.
+- In the game the readout is a switch in the menu, off by default. The asset pages show it, because they are for judging.
 
 ## Blood
 

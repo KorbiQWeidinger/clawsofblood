@@ -43,7 +43,7 @@ It flies at places 0, 1 and 2 for two seconds each, which takes about a minute, 
 
 - Compare triangles and draw calls at the same places before and after. That is the most this machine can say.
 - `window.measure(view, w, h)` on a creature's page and `#costs` on the forest's page time the device that opens them.
-- Only Korbi's iPhone decides. Ask for a screenshot of the readout at one or two named places. It needs normal power mode: a steady 30 fps means Low Power Mode.
+- Only Korbi's iPhone decides. Ask for a screenshot of the readout at one or two named places. In the game it has to be turned on in the menu first. It needs normal power mode: a steady 30 fps means Low Power Mode.
 - Report the resolution with the fps.
 
 ## Show it to Korbi
