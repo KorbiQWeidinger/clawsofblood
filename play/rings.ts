@@ -26,6 +26,8 @@ const Rings = (() => {
   };
   /** Something was asked for that there is too little left for: the circle shakes and is red for a moment. */
   const deny = (k: Ring) => { const e = at(k); e.classList.remove('denied'); void e.offsetWidth; e.classList.add('denied'); clearTimeout(calm[k]); calm[k] = window.setTimeout(() => e.classList.remove('denied'), 600); };
+  /** Attack and speed never run low, so they only have a bar in the menu and no circle. */
+  let steady: [name: string, value: number][] = [];
   /** The bars for the menu, with the numbers of this moment. */
   const bars = () => {
     const box = document.createElement('div'); box.className = 'bars';
@@ -33,6 +35,7 @@ const Rings = (() => {
       const v = now[k]; if (!v) continue; const e = document.createElement('div'), [a, b] = v.of ?? [percent(v), 100];
       e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = k !== 'level' ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
     }
+    for (const [name, value] of steady) { const e = document.createElement('div'); e.className = 'bar steady'; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = name; e.children[1].textContent = String(value); e.style.setProperty('--part', String(value)); box.append(e); }
     return box;
   };
   /** A small circle to put beside somebody else: the number is the level, the ring what is left of the health, 0 to 1. */
@@ -45,5 +48,5 @@ const Rings = (() => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = document.createElement('i'); e.className = 'person'; ring.className = 'ring'; e.append(b, ring);
     return { e, set(level: number, name: string) { if (b.textContent !== name) b.textContent = name; if (ring.textContent !== String(level)) ring.textContent = String(level); } };
   };
-  return { set, deny, bars, foe, person };
+  return { set, deny, bars, foe, person, set steady(v: typeof steady) { steady = v; } };
 })();

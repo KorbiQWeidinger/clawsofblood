@@ -371,3 +371,25 @@ test "feathers and the strike go to the closest one in the picture, wherever his
         assert a.plan(kind, Bird {}, Wish {}, [Life { seen: false, ..behind }]).aimed == 0
     }
 }
+
+test "with a higher attack value every attack takes that much more, and the feathers together too" {
+    for might in [1.0f32, 1.05, 1.6, 3.35, 5.0] {
+        for kind in 1..5u32 {
+            let most: i32 = 0
+            for m in 0..60u64 {
+                let l = Life { x: 0.0, y: 60.0, z: -5.0, who: 9, health: 1000 }
+                let b = Bird { might }
+                let a = Attack { mark: m * 9 }
+                let p = a.plan(kind, b, Wish {}, [l])
+                assert a.start(mut b, p, 0, 100.0) && a.might == might
+                for i in 0..90 {
+                    a.step(mut b, 1.0 / 60.0)
+                    let _ = a.strike(mut l)
+                }
+                most = std.num.max(most, 1000 - l.health)
+            }
+            // All feathers or a full hit: the percentage of the attack value, in whole numbers.
+            assert (most.to_f32() - hurt(kind).to_f32() * might).abs() <= 1.0
+        }
+    }
+}
