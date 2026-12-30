@@ -1,0 +1,25 @@
+/// Checks what every step has to hold.
+namespace evolutions
+
+test "a step begins with the old form alone, ends with the new one alone, and all its numbers are finite" {
+    let out: [f32; 136] = [0.0; 136]
+    for step in 0..2u32 {
+        assert seconds(step) > 1.0
+        assert see(step, 0.0, mut out) == 1
+        assert out[0] == 1.0 && out[STANCE] == 0.0 && out[1] == 0.0
+        assert see(step, seconds(step), mut out) == 1
+        assert out[0] == 0.0 && out[STANCE] == 1.0 && out[STANCE + 1] == 0.0
+        for i in 0..=600 {
+            assert see(step, seconds(step) * i.to_f32() / 600.0, mut out) == 1
+            for x in out { assert x.abs() < 1000.0 }
+            assert out[2] > 0.0 && out[STANCE + 2] > 0.0
+        }
+    }
+}
+
+test "a buffer that is too small is refused, and every pass that has corners has both shaders" {
+    let few: [f32; 4] = [0.0; 4]
+    assert see(0, 0.0, mut few) == 0
+    for step in 0..2u32 { for pass in 0..3u32 { if corners(step, pass) > 0 { assert text(10 + 10 * step + 2 * pass).len() > 100 && text(11 + 10 * step + 2 * pass).len() > 100 } } }
+    for id in 0..4u32 { assert text(id).len() > 10 }
+}

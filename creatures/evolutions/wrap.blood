@@ -1,0 +1,51 @@
+/// What the page adds to a creature's own shaders, so that no creature has to know that it evolves.
+///
+/// The page calls the creature's `main` `body_` and puts these behind it. They need its `vP`, `vN`, `vRest`, `vKind`, `U` and `o`,
+/// and its functions `vn`, `zap` and `core`.
+namespace evolutions
+
+const WRAP_V: str = """
+void main(){ body_(); }
+"""
+
+const WRAP_F: str = """
+// How much of him is there, how far he is light, 1 if he is the old form, and the seconds.
+uniform vec4 evolve;
+void main(){
+  body_();
+  float far=length((vRest-vec3(0.,.15,.75))*vec3(.80,1.,1.))+(vn(vRest.xy*7.+vRest.z*5.)-.5)*.42, edge=evolve.x*4.4-.22;
+  if(evolve.z>.5) edge=(1.-evolve.x)*4.4-.22;
+  float ends=evolve.z>.5?far-edge:edge-far; if(ends<0.) discard;
+  float hot=evolve.x<1.?exp(-ends*4.5):0., heat=evolve.y;
+  if(vKind>=14){ o.rgb*=1.-heat; return; }
+  // As light he keeps only his outline and the large shapes.
+  float face=clamp(dot(normalize(vN),normalize(EYE-vP)),0.,1.);
+  vec3 light=mix(zap(vec3(.20,.80,1.)),core(vec3(.92,.99,1.)),smoothstep(.10,.75,face));
+  o.rgb=mix(o.rgb,light,heat); o.rgb=mix(o.rgb,zap(vec3(.20,.85,1.)),.75*hot)+vec3(.9)*hot*hot*hot;
+}
+"""
+
+/// The start of every shader here and of every step. The world is in metres, he stands at its middle on the height 0 and looks along +z.
+const HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens; uniform vec3 eye;
+// Seconds since the step began, how bright its light is, and the picture's height in pixels.
+uniform vec3 now;
+uniform vec4 fx[8]; uniform vec4 kin[7];
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+// A cyan of the lightning in this bird's own colour.
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[5].xyz+(c.b-w)*kin[6].xyz); }
+"""
+
+const GROUND_V: str = """
+out vec2 vK;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vK=k; gl_Position=lens*vec4(k.x*4.,0.,k.y*4.,1.); }
+"""
+
+const GROUND_F: str = """
+in vec2 vK; out vec4 o;
+void main(){ float r=length(vK), a=smoothstep(1.,.25,r); vec3 c=vec3(.018,.034,.036)*(.7+.6*vn(vK*30.)); c+=zap(vec3(.10,.60,.80))*now.y*exp(-r*r*14.)*.8; o=vec4(c*a,a); }
+"""

@@ -1,0 +1,64 @@
+// The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
+// What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
+
+/** The steps, in the order of evolutions.blood. A form that is not in the page yet has a stand-in. */
+const STEPS: { key: string; name: string; from: string; to: string }[] = [
+  { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
+  { key: 'thunderhoo', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
+];
+
+(async () => {
+  const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
+  if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
+  try {
+    const x = (await WebAssembly.instantiate(bytesOf(WASM), {})).instance.exports as unknown as EvolutionsModule; x.__wasm_call_ctors?.();
+    const MOMENT = 136, at = (x.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>, read = reader(x), text = (id: number) => read((at, n) => x.evolutions_shader(id, at, n));
+    const see = (step: number, t: number) => { if (!x.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); return new Float32Array(x.memory.buffer, at, MOMENT).slice(); };
+    const wrap: [string, string] = [text(0), text(1)], forms = new Map<string, Promise<Form>>(), ground = programOf(gl, text(2), text(3)), none = gl.createVertexArray();
+    const form = (name: string) => { let f = forms.get(name); if (!f) forms.set(name, f = Form(gl, name, wrap)); return f; };
+    const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0);
+
+    type Ready = { step: number; seconds: number; old: Form; new: Form; passes: { p: Program; corners: number; pass: number }[] };
+    const ready = async (step: number): Promise<Ready> => {
+      const [a, b] = await Promise.all([form(STEPS[step].from), form(STEPS[step].to)]); a.grow(seed); b.grow(seed);
+      const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
+      return { step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
+    };
+    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), t = 0, running = true;
+
+    const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
+    const draw = (view: View, w: number, h: number) => {
+      const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow] = m.subarray(96), kin = now.old.kin(seed);
+      const l = lensAt(view.yaw + round, view.pitch + above, far * view.far / FAR, [0, high, 0], w, h), clock = 2 + t;
+      const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform3f(p.u('now'), t, glow, h); gl.uniform4fv(p.u('kin'), kin); gl.uniform4fv(p.u('fx'), m.subarray(104, 136)); gl.bindVertexArray(none); };
+      const around = (pass: number) => { for (const e of now.passes) if (e.pass === pass) { world(e.p); gl.drawArrays(gl.TRIANGLES, 0, e.corners); } };
+      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); now.old.draw(l, a, seed, clock, false, { old: true }); now.new.draw(l, b, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      around(0); now.old.sky(l);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      world(ground); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); around(1);
+      gl.blendFunc(gl.ONE, gl.ONE); now.old.draw(l, a, seed, clock, true, { old: true }); now.new.draw(l, b, seed, clock, true); around(2);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    };
+    // For pictures and tests: one moment of the step on the page, `t` seconds after it began.
+    window.shot = (view: Partial<View> & { t?: number }, w, h) => { Inspect.held = true; t = view.t ?? 0; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
+    if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
+    Look.wear(now.old.kin(seed));
+
+    const box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); document.getElementById('bar')!.prepend(b); return b; };
+    const button = (to: HTMLElement, name: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', act); to.append(b); return b; };
+    const time = box('Time'), again = button(time, 'Again', () => { t = 0; running = true; }), slide = document.createElement('input');
+    slide.type = 'range'; slide.min = '0'; slide.max = '1'; slide.step = 'any'; slide.setAttribute('aria-label', 'Moment'); again.after(slide);
+    slide.addEventListener('input', () => { running = false; t = Number(slide.value) * now.seconds; });
+    const which = box('Evolutions'), tabs = STEPS.map((s, i) => button(which, s.name, () => { void ready(i).then(r => { now = r; t = 0; running = true; tell(); }); }));
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === now.step))); history.replaceState(null, '', `${location.pathname}?step=${STEPS[now.step].key}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    tell(); Look.one(which);
+
+    let last = 0;
+    Inspect({
+      title: 'Evolutions', home, near: 4, distant: 20,
+      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; if (running) { t = Math.min(now.seconds, t + dt); slide.value = String(t / now.seconds); } draw(view, w, h); },
+      stats: () => [['s', t.toFixed(1)], ['triangles', [now.old, now.new].reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
+    });
+  } catch (e) { console.error(e); Inspect.fail(`The evolutions could not be drawn: ${(e as Error).message}`); }
+})();

@@ -1,0 +1,98 @@
+/// Small lightning that jumps between neighbouring feathers of the wing. A bolt is a line of places here; the shader
+/// gives it its jagged path, which is a new one at every strike, and lights it for a moment.
+namespace hoovolt
+
+const NODES: u64 = 13
+
+/// The point `f` of the way along a line, and the point of another line that is nearest to `p`.
+priv fn along(line: Vec<[f32; 2]>, f: f32) -> [f32; 2] {
+    let x = sat(f) * (line.len() - 1).to_f32()
+    let i = std.num.min(x.to_u64(), line.len() - 2)
+    let u = x - i.to_f32()
+    [mix(line[i][0], line[i + 1][0], u), mix(line[i][1], line[i + 1][1], u)]
+}
+priv fn nearest(line: Vec<[f32; 2]>, p: [f32; 2]) -> [f32; 2] {
+    let best: f32 = 1.0e9
+    let found = p
+    for i in 0..line.len() - 1 {
+        let (d, t) = to_line(p[0], p[1], line[i], line[i + 1])
+        if d < best {
+            best = d
+            found = [mix(line[i][0], line[i + 1][0], t), mix(line[i][1], line[i + 1][1], t)]
+        }
+    }
+    found
+}
+
+/// One bolt through `line`, which strays up to `wild` from it. It lies `back` behind the sheet of the wing, between the two feathers.
+priv fn Mesh.bolt(mut c: Mesh, m: f32, line: [[f32; 2]; 13], wild: f32, seed: f32, back: f32) {
+    let first = c.verts.len()
+    let start = first.to_u32()
+    for i in 0..NODES {
+        let p = line[i]
+        let a = line[if i == 0 { 0 } else { i - 1 }]
+        let b = line[std.num.min(i + 1, NODES - 1)]
+        let way = beside(m, b[0], b[1], sheet(b[0]) - back).sub(beside(m, a[0], a[1], sheet(a[0]) - back))
+        for k in 0..2 {
+            let _ = c.vertex(Vertex {
+                pos: beside(m, p[0], p[1], sheet(p[0]) - back)
+                normal: way
+                spot: v3(if k == 0 { -1.0 } else { 1.0 }, i.to_f32() / (NODES - 1).to_f32(), 0.0)
+                kind: ARC
+                part: WINGS
+                seed
+                leaf: [wild, 0.0]
+            })
+        }
+    }
+    for i in 0..NODES - 1 {
+        let a = start + i.to_u32() * 2
+        // Its two sides lie in one place until the shader spreads them.
+        for k in [0u32, 1, 2, 1, 3, 2] { c.halo.push(a + k) }
+    }
+}
+
+pub fn Mesh.arcs(mut c: Mesh, seed: u64) {
+    for m in [1.0f32, -1.0] {
+        let wing = wing_on(m, seed)
+        for i in 0..wing.len() - 1 {
+            let low = smooth(wing[i].lower, 3)
+            let top = smooth(wing[i + 1].upper, 3)
+            let n = i.to_f32()
+            let back = 0.035 * (n + 0.5) - 0.045
+            let own = i * 8 + (if m > 0.0 { 700 } else { 900 })
+            let first = c.verts.len()
+            // One runs out along the gap from where the two feathers part and leaps onto the upper one.
+            let line: [[f32; 2]; 13] = [[0.0f32, 0.0]; 13]
+            for k in 0..NODES {
+                let t = k.to_f32() / (NODES - 1).to_f32()
+                let a = along(low, mix(0.16, 0.66, t))
+                let b = nearest(top, a)
+                let s = mix(0.55, 0.05, t * t)
+                line[k] = [mix(a[0], b[0], s), mix(a[1], b[1], s)]
+            }
+            c.bolt(m, line, 0.30, luck(own, 1), back)
+            // The others jump straight across.
+            for r in 0..3 {
+                let a = along(low, 0.32 + 0.13 * r.to_f32() + 0.06 * luck(own + r, 2))
+                let b = nearest(top, a)
+                let dx = b[0] - a[0]
+                let dy = b[1] - a[1]
+                let gap = std.f32.sqrt(dx * dx + dy * dy)
+                if gap < 9.0 || gap > 75.0 { continue }
+                for k in 0..NODES {
+                    let t = mix(-0.06, 1.06, k.to_f32() / (NODES - 1).to_f32())
+                    line[k] = [a[0] + dx * t, a[1] + dy * t]
+                }
+                c.bolt(m, line, 0.10 + 0.0022 * gap, luck(own + r, 3), back)
+            }
+            // They go along with the two feathers they jump between.
+            let p = wing[i].quill
+            let q = wing[i + 1].quill
+            let root = beside(1.0, (p[0][0] + q[0][0]) * 0.5, (p[0][1] + q[0][1]) * 0.5, 0.0)
+            let a = p[p.len() - 1]
+            let b = q[q.len() - 1]
+            c.wing_feather(first, root.x, root.y, std.f32.atan2(a[1] + b[1] - p[0][1] - q[0][1], p[0][0] + q[0][0] - a[0] - b[0]) * 180.0 / std.f32.PI)
+        }
+    }
+}

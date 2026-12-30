@@ -1,0 +1,124 @@
+// Draws forms of a creature, each by its own module and its own shaders, in one world that is measured in metres.
+//
+// Every form is a package that began as a copy of creatures/hoozap, so that all of them have the same doors behind their own
+// name: `NAME_build(seed, …)`, `NAME_traits`, `NAME_shader`. This file is all a page needs to show them.
+
+/** The modules of the forms on this page in base64, put into it by bundle.blood. */
+declare const FORMS: Record<string, string>;
+
+/** How a form stands: `Stance` in evolutions.blood, written as 48 numbers. */
+type Stance = Float32Array;
+const Stance = { size: 48, there: 0, heat: 1, metre: 2, lift: 3, charge: 4, blink: 5, head: 6, fold: 9, yaw: 10, lean: 11, rig: 12, feet: 40 } as const;
+
+/** The camera, in metres. `lens` is the matrix, `U` what the shaders of a creature know as such. */
+type Lens = { lens: Float32Array; eye: Vec3; right: Vec3; up: Vec3; back: Vec3; tan: number; aspect: number; high: number };
+
+const TAN = .21333;
+/** The camera at `far` metres from `focus`. A narrow picture steps back until the wings fit. */
+const lensAt = (yaw: number, pitch: number, far: number, focus: Vec3, w: number, h: number): Lens => {
+  const aspect = w / h, tan = TAN * Math.max(1, 1.5 / aspect), sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  const back: Vec3 = [sy * cp, sp, cy * cp], right: Vec3 = [cy, 0, -sy], up: Vec3 = [-sy * sp, cp, -cy * sp], eye = focus.map((v, i) => v + back[i] * far) as Vec3;
+  const near = Math.max(.05, far * .05), end = far + 40, a = (end + near) / (near - end), b = 2 * end * near / (near - end), lens = new Float32Array(16);
+  const dot = (v: Vec3) => v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2];
+  for (let c = 0; c < 4; c++) {
+    const x = c < 3 ? right[c] : -dot(right), y = c < 3 ? up[c] : -dot(up), z = c < 3 ? back[c] : -dot(back);
+    lens[c * 4] = x / (tan * aspect); lens[c * 4 + 1] = y / tan; lens[c * 4 + 2] = a * z + (c === 3 ? b : 0); lens[c * 4 + 3] = -z;
+  }
+  return { lens, eye, right, up, back, tan, aspect, high: h };
+};
+
+type Program = { p: WebGLProgram; u(name: string): WebGLUniformLocation | null };
+const programOf = (gl: WebGL2RenderingContext, vertex: string, fragment: string): Program => {
+  const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
+  for (const [t, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    const s = gl.createShader(t)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader: ${gl.getShaderInfoLog(s)}`);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? '');
+  return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
+};
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+/** Reads a text out of a module: `say` copies it to an address and returns its length. The call may move the memory, so it comes first. */
+const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; return (say: (at: At<Uint8Array>, room: number) => number) => { const n = say(at, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)); }; };
+
+type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; ms: number };
+type Form = {
+  name: string;
+  grow(seed: number): Shape;
+  /** Size, markings and colours of one bird, the same numbers as for Hoozap: see `hoozap_traits`. */
+  kin(seed: number): Float32Array;
+  /** Draws him solid, or only the shine that is added at the end. `old` says that he is the one who goes. */
+  draw(l: Lens, s: Stance, seed: number, time: number, shine: boolean, more?: { old?: boolean; part?: number; surge?: number }): void;
+  /** The storm sky behind everything. */
+  sky(l: Lens): void;
+};
+
+/** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 1.36, thunderhoo: 1.29 };
+
+/** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
+const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {
+  const x = (await WebAssembly.instantiate(bytesOf(FORMS[name]), {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>;
+  x.__wasm_call_ctors?.();
+  const WORDS = 8, CAP = 2500000, room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
+  const outAt = room<Uint32Array>(CAP * 4), countAt = room<Uint32Array>(12), kinAt = room<Float32Array>(112), read = reader(x);
+  const text = (id: number) => read((at, n) => x[`${name}_shader`](id, at, n));
+  const own = (half: 0 | 1) => { const t = text(half); return wrap ? t.replace('void main(){', 'void body_(){') + wrap[half] : t; };
+  const bird = programOf(gl, own(0), own(1)), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
+  const grown = new Map<number, Shape>(), known = new Map<number, Float32Array>();
+  const grow = (seed: number) => {
+    let it = grown.get(seed); if (it) return it;
+    const t0 = performance.now(); if (!x[`${name}_build`](seed, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+    const ms = performance.now() - t0, [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), mesh = gl.createVertexArray();
+    gl.bindVertexArray(mesh);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt, nv * WORDS), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh), gl.STATIC_DRAW);
+    const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
+    f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
+    gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
+    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, ms }; grown.set(seed, it); return it;
+  };
+  const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
+  const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148], 16); return U; };
+  // The same camera as he sees it, in units of his mesh and turned like him.
+  const seen = (l: Lens, s: Stance, size: number) => {
+    const m = s[Stance.metre], a = s[Stance.yaw], b = s[Stance.lean], sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), high = SOLES[name] * size * m + s[Stance.lift];
+    const X: Vec3 = [ca, 0, -sa], Y: Vec3 = [sa * sb, cb, ca * sb], Z: Vec3 = [sa * cb, -sb, ca * cb], U = plain(l), L = l.lens;
+    for (let r = 0; r < 4; r++) { [X, Y, Z].forEach((v, c) => { U[c * 4 + r] = m * (L[r] * v[0] + L[4 + r] * v[1] + L[8 + r] * v[2]); }); U[12 + r] = L[12 + r] + L[4 + r] * high; }
+    const into = (v: Vec3, o: number, k = 1) => [X, Y, Z].forEach((e, c) => { U[o + c] = (v[0] * e[0] + v[1] * e[1] + v[2] * e[2]) * k; });
+    into([l.eye[0], l.eye[1] - high, l.eye[2]], 16, 1 / m); into(l.right, 20); into(l.up, 24); into(l.back, 28);
+    return { U, up: [X[1], Y[1], Z[1]] as Vec3 };
+  };
+  const draw: Form['draw'] = (l, s, seed, time, shine, more = {}) => {
+    if (s[Stance.there] <= 0) return;
+    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0]), rig = s.slice(Stance.rig, Stance.rig + 28), u = bird.u; rig.set(up, 24);
+    gl.useProgram(bird.p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
+    gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
+    gl.uniform4fv(u('rig'), rig); gl.uniform4fv(u('feet'), s.subarray(Stance.feet, Stance.feet + 8)); gl.uniform3fv(u('turn'), s.subarray(Stance.head, Stance.head + 3)); gl.uniform2f(u('gaze'), 0, 0);
+    gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time);
+    gl.bindVertexArray(it.mesh); if (shine) gl.drawElements(gl.TRIANGLES, it.nh, gl.UNSIGNED_INT, it.ni * 4); else gl.drawElements(gl.TRIANGLES, it.ni, gl.UNSIGNED_INT, 0);
+  };
+  let far: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number } | null = null;
+  return {
+    name, grow, kin, draw,
+    // Drawn small and stretched. It lies behind everything that is there already.
+    sky(l) {
+      const [, , W, H] = gl.getParameter(gl.VIEWPORT) as Int32Array, w = Math.max(1, W >> 1), h = Math.max(1, H >> 1);
+      if (far?.w !== w || far.h !== h) {
+        if (far) { gl.deleteTexture(far.t); gl.deleteFramebuffer(far.f); }
+        const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); far = { t, f, w, h };
+      }
+      gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, far.f); gl.viewport(0, 0, w, h); gl.useProgram(sky.p); gl.uniform4fv(sky.u('U'), plain(l)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+};
+
+/** A form that stands in its rest pose, `metre` metres to a unit. */
+const standing = (metre: number): Stance => { const s = new Float32Array(Stance.size); s[Stance.there] = 1; s[Stance.metre] = metre; return s; };
+const contextOf = (canvas: HTMLCanvasElement) => canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
