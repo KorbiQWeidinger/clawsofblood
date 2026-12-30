@@ -1,0 +1,225 @@
+/// The mesh and the small geometry kit the bird is built with.
+///
+/// The bird is few, large, clean shapes: smooth hulls and flat blades. Their outlines are traced from the inspiration
+/// image, but the bird stands in a neutral, mirrored rest pose, ready for a rig.
+namespace bold
+
+/// What a surface is painted as. Mirrored in `look/shaders.blood`.
+pub const HEAD_COAT: u8 = 0
+pub const BODY_COAT: u8 = 1
+pub const ARM: u8 = 2
+pub const FLIGHT: u8 = 3
+pub const TAIL_BLADE: u8 = 4
+pub const EAR: u8 = 5
+pub const HORN: u8 = 6
+pub const LID: u8 = 7
+pub const EYE: u8 = 8
+pub const SKIN: u8 = 9
+pub const CLAW: u8 = 10
+pub const HEAD_TUFT: u8 = 11
+pub const BODY_TUFT: u8 = 12
+pub const ARM_TUFT: u8 = 13
+/// A soft shine around golden tips, added over everything else.
+pub const HALO: u8 = 14
+/// Glowing specks that drift off the wing tips. All four corners stand on the tip, `spot` tells them apart.
+pub const EMBER: u8 = 15
+/// A small bolt between two feathers.
+pub const ARC: u8 = 16
+
+/// Parts that can be shown alone.
+pub const BODY: u8 = 0
+pub const HEAD: u8 = 1
+pub const WINGS: u8 = 2
+pub const TAIL: u8 = 3
+pub const FEET: u8 = 4
+
+/// The reference frame is 1536 x 1024 with 200 px to one unit at depth zero, seen from 12 units.
+pub const EYE_DISTANCE: f32 = 12.0
+
+@derive(Copy)
+pub struct Vertex {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    /// Where the paint is looked up: head or body space on the coats, along and across on blades.
+    pub spot: math.Vec3
+    pub kind: u8
+    pub part: u8
+    /// A number of its own for every piece, in `[0, 1]`.
+    pub seed: f32 = 0.0
+    /// On a tuft: from root to tip and from side to side, both in `[0, 1]`.
+    pub leaf: [f32; 2] = [0.0, 0.0]
+    /// First how far it goes along with the head, or how far a wing feather turns when the wing folds, in half turns.
+    /// Then what `on_tail` or `on_wing` makes of its place there: the two never meet, so they share a number.
+    pub pull: [f32; 2] = [0.0, 0.0]
+}
+
+/// `index` holds the bird itself, `halo` the shine that is added on top. Both take three to a triangle.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32> }
+
+/// How far a point goes along with the tail.
+pub fn on_tail(k: f32) -> f32 { 0.4999 * k }
+/// How far out on the wing a point is rooted, from the shoulder to the wrist. 0 is not on the wing at all.
+pub fn on_wing(t: f32) -> f32 { if t > 0.0 { 0.5 + 0.5 * t } else { 0.0 } }
+
+pub fn Mesh.new() -> Mesh { Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new() } }
+
+pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
+    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    (c.verts.len() - 1).to_u32()
+}
+
+/// Adds a triangle unless it has no area.
+pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
+    let p = c.verts[i.to_u64()].pos
+    let q = c.verts[j.to_u64()].pos
+    let r = c.verts[k.to_u64()].pos
+    if q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-14 { return }
+    if c.verts[i.to_u64()].kind >= HALO {
+        c.halo.push(i)
+        c.halo.push(j)
+        c.halo.push(k)
+        return
+    }
+    c.index.push(i)
+    c.index.push(j)
+    c.index.push(k)
+}
+
+/// Covers the surface `f(u, v)`, both in `[0, 1]`, in a net of `rows` by `wide` cells that faces away from `core(u)`.
+pub fn Mesh.shell(
+    mut c: Mesh, rows: u64, wide: u64, part: u8, kind: u8,
+    f: (f32, f32) -> math.Vec3, core: f32 -> math.Vec3, spot: (f32, f32) -> math.Vec3,
+) {
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32()
+        for k in 0..=wide {
+            let v = k.to_f32() / wide.to_f32()
+            let e: f32 = 0.004
+            // At a pole the ring has no size, so its normal is taken a little way in.
+            let w = std.f32.clamp(u, 2.0 * e, 1.0 - 2.0 * e)
+            let n = unit3(f(w + e, v).sub(f(w - e, v)).cross(f(w, v + e).sub(f(w, v - e))))
+            let n = if n.dot(f(w, v).sub(core(w))) < 0.0 { n.neg() } else { n }
+            let _ = c.vertex(Vertex { pos: f(u, v), normal: n, spot: spot(u, v), kind, part })
+        }
+    }
+    let w = (wide + 1).to_u32()
+    for r in 0..rows.to_u32() {
+        for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// A round limb along the bend `a`, `b`, `d`, whose thickness follows `fat`. Its ends are closed when `fat` ends at 0.
+pub fn Mesh.limb(mut c: Mesh, part: u8, kind: u8, a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32]) {
+    // The plane it is bent in gives every ring the same start, so it never twists.
+    let side = unit3(b.sub(a).cross(d.sub(b)))
+    c.shell(9, 9, part, kind, { u, v =>
+        let axis = unit3(bezier(a, b, d, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, d, std.f32.max(0.0, u - 0.02))))
+        let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+        bezier(a, b, d, u).add(side.scale(cs).add(axis.cross(side).scale(sn)).scale(std.f32.max(0.0, table(fat, u))))
+    }, { u => bezier(a, b, d, u) }, { u, v => v3(u, v, 0.0) })
+}
+
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that bird `seed` has for the feature called `name`. Every feature has a hash of its own, so one that is
+/// added later leaves all others as they are. A name must never change: birds that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 12345)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+
+/// The same as a number from -1 to 1: how far the bird strays from the standard Hoozap there. Bird 0 is the standard.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+
+/// And for number `k` of single piece `i` of the plumage, which has no name.
+pub fn stray(seed: u64, i: u64, k: u64) -> f32 {
+    if seed == 0 { 0.0 } else { (stir(seed * 48271 + i * 69621 + k * 16807 + 12345) % 20001).to_f32() / 10000.0 - 1.0 }
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+/// Turns `d` toward the plane whose normal is `n`.
+pub fn tangent(d: math.Vec3, n: math.Vec3) -> math.Vec3 { unit3(d.sub(n.scale(d.dot(n)))) }
+pub fn bell(x: f32) -> f32 { std.f32.exp(-x * x) }
+
+/// The point at depth `z` that the reference camera sees at pixel `(px, py)`.
+pub fn at(px: f32, py: f32, z: f32) -> math.Vec3 {
+    let k = (EYE_DISTANCE - z) / EYE_DISTANCE / 200.0
+    v3((px - 768.0) * k, (512.0 - py) * k, z)
+}
+
+/// The same for a pixel of the picture's left half, on side `m` of a bird that stands straight.
+pub fn beside(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 { let p = at(768.0 + (MIDDLE - px), py, z); v3(p.x * m, p.y, p.z) }
+/// The bird's middle in the picture lies a little right of the frame's.
+const MIDDLE: f32 = 778.0
+
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }
+
+/// Samples an evenly spaced table smoothly at `t` in `[0, 1]`.
+pub fn table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}
+
+/// Rounds a line drawn through `ps`, `per` pieces to a stretch. Where the line turns sharply it keeps its corner.
+pub fn smooth(ps: [[f32; 2]], per: u64) -> Vec<[f32; 2]> {
+    let out: Vec<[f32; 2]> = Vec.new()
+    let last = ps.len() - 1
+    out.push(ps[0])
+    for i in 0..last {
+        let p = ps[i]
+        let q = ps[i + 1]
+        let dx = q[0] - p[0]
+        let dy = q[1] - p[1]
+        let m: [f32; 2] = if i > 0 { heading(ps[i - 1], p, q) } else { [0.0, 0.0] }
+        let n: [f32; 2] = if i + 1 < last { heading(p, q, ps[i + 2]) } else { [0.0, 0.0] }
+        let long = std.f32.sqrt(dx * dx + dy * dy)
+        let m: [f32; 2] = if m == [0.0, 0.0] { [dx, dy] } else { [m[0] * long, m[1] * long] }
+        let n: [f32; 2] = if n == [0.0, 0.0] { [dx, dy] } else { [n[0] * long, n[1] * long] }
+        for k in 1..=per {
+            let t = k.to_f32() / per.to_f32()
+            let h = t * t * (3.0 - 2.0 * t)
+            let a = t * (1.0 - t) * (1.0 - t)
+            let b = t * t * (t - 1.0)
+            out.push([p[0] + dx * h + m[0] * a + n[0] * b, p[1] + dy * h + m[1] * a + n[1] * b])
+        }
+    }
+    out
+}
+
+/// The direction of a line at `q` on its way from `p` to `r`, or zero where it has a corner.
+priv fn heading(p: [f32; 2], q: [f32; 2], r: [f32; 2]) -> [f32; 2] {
+    let ax = q[0] - p[0]
+    let ay = q[1] - p[1]
+    let bx = r[0] - q[0]
+    let by = r[1] - q[1]
+    let la = std.f32.sqrt(ax * ax + ay * ay) + 1.0e-6
+    let lb = std.f32.sqrt(bx * bx + by * by) + 1.0e-6
+    if (ax * bx + ay * by) / (la * lb) < 0.72 { return [0.0, 0.0] }
+    let x = ax / la + bx / lb
+    let y = ay / la + by / lb
+    let l = std.f32.sqrt(x * x + y * y)
+    [x / l, y / l]
+}

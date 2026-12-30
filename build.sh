@@ -1,19 +1,66 @@
 #!/bin/sh
-# Builds the whole site into dist/: every page as a self-contained index.html in the folder of its address, plus public/.
-# It is served from / when live and from /pr-preview/pr-<number>/ as a preview, so pages may only use relative addresses.
+# Builds the whole site into dist/: every page as an index.html in the folder of its address, plus public/.
+# site/pages.txt says which folder is at which address. The site is served from / when live and from
+# /pr-preview/pr-<number>/ as a preview, so pages may only use relative addresses.
 set -eu
-rm -rf dist
-mkdir -p build dist
+rm -rf dist build/pages build/site
+mkdir -p build/pages build/site dist
 cp -R public/. dist/
+cp site/look.css site/404.html dist/
 ./scripts.sh compile
 blood build wildbeat.root -o build/wildbeat.wasm --emit cdylib --target wasm32-unknown-unknown
 blood run wildbeat.bundle.main -- build/wildbeat.wasm dist/index.html
 
-# Every page below creatures/ and biomes/, and sounds/, has its own build.sh, which gets the folder to write its index.html into.
-for script in $(find creatures biomes sounds -name build.sh 2>/dev/null | sort); do
+field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
+up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
+
+# The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
+table=build/site/pages.txt
+grep -v '^#' site/pages.txt | while IFS= read -r row; do
+  folder=$(field "$row" 2)
+  case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
+  printf '%s\n' "$row"
+done > "$table"
+for script in $(find play creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
-  echo "== $folder"
-  mkdir -p "dist/$folder"
-  out=$(cd "dist/$folder" && pwd)
-  (cd "$folder" && ./build.sh "$out")
+  cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done
+
+# A page's build.sh gets the folder to write its index.html into. For the second address of a folder it also gets the way
+# from there to the first one, to load the files from there instead of having them twice; it may ignore that.
+while IFS= read -r row <&3; do
+  address=$(field "$row" 1) folder=$(field "$row" 2)
+  case $folder in
+  link) continue ;;
+  list)
+    mkdir -p "dist/$address"
+    awk -v here="$address" -f site/list.awk "$table" > "dist/$address/index.html"
+    continue ;;
+  esac
+  echo "== $address, from $folder"
+  out=$(pwd)/build/pages/$address/@page
+  mkdir -p "$out" "dist/$address"
+  first=$(while IFS= read -r other; do [ "$(field "$other" 2)" != "$folder" ] || { field "$other" 1; break; }; done < "$table")
+  if [ "$first" = "$address" ]; then (cd "$folder" && ./build.sh "$out")
+  elif [ "$first" = . ]; then (cd "$folder" && ./build.sh "$out" "$(up "$address")")
+  else (cd "$folder" && ./build.sh "$out" "$(up "$address")$first/"); fi
+  # Pages are written as if they were at the path of their folder. What all pages share is found from where they really are.
+  (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
+    here=$address${below:+/$below} file=$out${below:+/$below}/index.html
+    root=$(up "$here")
+    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    mv "$file.new" "$file"
+    for old in $(field "$row" 5); do
+      old=$old${below:+/$below}
+      mkdir -p "dist/$old"
+      sed "s|@@TO@@|$(up "$old")$here/|g" site/moved.html > "dist/$old/index.html"
+    done
+  done
+  cp -R "$out/." "dist/$address/"
+done 3< "$table"
+
+# What the previews of pull requests link to.
+awk -F'|' 'function t(s) { gsub(/^ +| +$/, "", s); gsub(/["\\]/, "", s); return s }
+  BEGIN { printf "[" }
+  t($2) != "link" { printf "%s\n  {\"address\": \"%s\", \"folder\": \"%s\", \"name\": \"%s\"}", n++ ? "," : "", t($1), t($2), t($3) }
+  END { print "\n]" }' "$table" > dist/pages.json

@@ -12,7 +12,7 @@
 //   tidy                 true puts the title and the readout on a small dark plate, clear to read over anything
 //   stats()              extra lines for the readout, as [name, value]
 const Inspect = ((it: Shown) => {
-  type Eased = 'yaw' | 'pitch' | 'far' | 'charge';
+  type Eased = 'yaw' | 'pitch' | 'far' | Toggle;
   type Button = [label: string, act: (b: HTMLButtonElement) => void];
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, svg = $('bones'), body = document.body;
   const home = { pitch: 0, focus: [0, 0, 0] as Vec3, ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
@@ -110,6 +110,8 @@ const Inspect = ((it: Shown) => {
     }
     if (mean > 25 && scale > .5) { trial = { mean, scale }; scale *= .8; }
   };
+  // Something else is shown now, so the resolution gets a new chance.
+  Inspect.renew = () => { scale = 1; trial = null; settled = false; gaps = []; };
   const show = () => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
     const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
