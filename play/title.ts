@@ -29,6 +29,8 @@ type Stage = {
   resume(): boolean;
   /** He is there but not to be seen yet, while the forest grows. */
   wait(dt: number): void;
+  /** The one who left the team, `t` seconds after he appeared in the tunnel: how much of him is there, below 0 once he is gone. */
+  parting(seed: number, t: number, dt: number, calm: number): number;
   aspect(): number;
 };
 
@@ -46,6 +48,8 @@ const Title = (() => {
   let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
   /** He was there before, so he is not born. Whether the first forest has grown, and which journey this is. */
   let returns = false, grown = false, trip = 0;
+  /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
+  let parted: { seed: number; look: string; rarity: string; still: number; there: boolean }[] = [], leaves = 0, part = 0;
   let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
@@ -89,7 +93,7 @@ const Title = (() => {
           gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) { gl.uniform1i(letters.u('stain'), 1); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(letters.u('stain'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } else gl.drawArrays(gl.TRIANGLES, 0, 300); });
       }
       if (kind === 'ride' && ride[1] > 0) {
-        gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint);
+        gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint); gl.uniform1i(tunnel.u('uDepth'), 4); gl.uniform1f(tunnel.u('around'), part > 0 ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(null);
@@ -97,6 +101,17 @@ const Title = (() => {
   };
   /** Nothing of the forest is drawn while the tunnel hides all of it, so that the phone has its strength for growing. */
   const forest = (on: boolean) => { const p = window.voltwood?.parts; if (p) for (const k of Object.keys(p) as (keyof typeof p)[]) if (k !== 'bloom') p[k] = on ? 1 : 0; };
+
+  // ---- who has left the team
+
+  const PATIENT = 6, words = $('parted');
+  /** In the closed tunnel the player sees whom the defeat has cost him, one after the other if there are several. */
+  const parting = (dt: number) => {
+    const p = parted[0]; part = 0; if (!p || ride[1] < 1 || opened >= 0 || !p.there && t < PATIENT) return;
+    forest(false); if (!leaves) { words.children[1].firstChild!.textContent = p.look; words.children[1].lastElementChild!.textContent = p.rarity; words.children[2].textContent = p.still ? `${p.still} still with you` : 'That was your last one'; }
+    leaves += dt; part = stage.parting(p.seed, leaves, dt, calm); if (part < 0) { part = leaves = 0; parted.shift(); }
+    words.classList.toggle('on', part > 0 && leaves < 3.3);
+  };
 
   // ---- where he appears
 
@@ -171,13 +186,13 @@ const Title = (() => {
     if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
       if (opened >= 0) opened += dt;
-      const over = ask(t, opened);
+      const over = ask(t, opened); parting(dt);
       if (placed < 0) {
         if (again) stage.gone(dt); else { since += dt; stage.title(since, dt, calm); }
-        if (ride[1] >= 1 && spot) { place(spot); forest(placed < 0); }
+        if (ride[1] >= 1 && spot) { place(spot); forest(placed < 0 && !parted.length); }
       } else {
         // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
-        if (opened < 0 && grown && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
+        if (opened < 0 && !parted.length && grown && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
           opened = 0; forest(true); const [a, b, c, yaw] = spot!; if (returns) stage.resume();
           else born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
         }
@@ -196,12 +211,16 @@ const Title = (() => {
      *  he goes on as somebody else. Whoever is about to leave the title only becomes that one. */
     again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>, beaten: boolean) {
       become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
-      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); arrive(old);
+      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); forest(true); arrive(old);
     },
     /** The page was loaded again while the game ran: straight back into it, without the title. */
     resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; arrive(); },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
+    /** Somebody has left the team. He is seen leaving on the next journey. */
+    lost(seed: number, look: string, rarity: string, still: number, ready: Promise<unknown>) { const p = { seed, look, rarity, still, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
+    /** How much of the one who is just leaving is there, 0 when nobody is, and who it is. */
+    get part() { return part; }, get parting() { return parted[0]?.seed ?? 0; },
     /** Whether he was on his way from one place in the game to another, or is there. */
     get begun() { return kind !== 'grow' && kind !== 'title'; }, get returns() { return returns; },
     /** On the way, and not seen any more or soon not: the new look is put on at the new place. */
@@ -225,6 +244,6 @@ const Title = (() => {
       for (let q = 4.9; q < s; q += 1 / 60) stage.born(1, 1, 1 / 60);
       stage.born(0, born.swing, 0);
     },
-    skip() { kind = 'play'; page.classList.remove('cover'); forest(true); },
+    skip() { kind = 'play'; parted = []; part = leaves = 0; words.classList.remove('on'); page.classList.remove('cover'); forest(true); },
   };
 })();
