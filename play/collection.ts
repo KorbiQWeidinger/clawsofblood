@@ -66,11 +66,12 @@ const Collection = (() => {
     wear(seed: number) { if (Fights.on || !m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
     /** The player has beaten a wild one, or another player: that Hoozap is theirs now, and it counts as experience. */
     beat(seed: number, level: number, person = false) { if (!m) return; m.play_kept_beat(id, seed, level, person ? 1 : 0, Date.now()); keep(); },
-    /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. */
+    /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. Returns the one who is gone, below 0 if nobody. */
     lose(met: (seed: number) => number) {
-      if (!m) return; const n = list.length, left = list; lent<Float32Array, void>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); m!.play_kept_lose(id, at, n, Date.now()); });
+      if (!m) return -1; const n = list.length, left = list, gone = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, Date.now()); });
       keep(); if (side && !left.includes(worn)) remember(worn);
       if (side && real && Together.links) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
+      return gone;
     },
     /** Puts one point into one of the six values. */
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
