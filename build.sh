@@ -9,8 +9,8 @@ cp -R public/. dist/
 blood build wildbeat.root -o build/wildbeat.wasm --emit cdylib --target wasm32-unknown-unknown
 blood run wildbeat.bundle.main -- build/wildbeat.wasm dist/index.html
 
-# Every page below creatures/ and biomes/ has its own build.sh, which gets the folder to write its index.html into.
-for script in $(find creatures biomes -name build.sh 2>/dev/null | sort); do
+# Every page below creatures/ and biomes/, and sounds/, has its own build.sh, which gets the folder to write its index.html into.
+for script in $(find creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   echo "== $folder"
   mkdir -p "dist/$folder"

@@ -1,0 +1,189 @@
+/// Three characters of lightning. `strength` runs from 0 to 1.
+namespace sounds
+
+/// How fast sound travels, in metres per second.
+priv const SOUND: f32 = 343.0
+
+@derive(Copy)
+priv struct Tip {
+    x: f32
+    y: f32
+    z: f32
+}
+
+/// Adds the clap of a piece of channel, a short push and pull of the air, as it reaches both ears.
+priv fn clap(mut d: Desk, p: Tip, lead: f32, loud: f32, long: f32) {
+    for ear in 0..2 {
+        let z = p.z + (if ear == 0 { -0.5 } else { 0.5 })
+        let r = std.f32.sqrt(p.x * p.x + p.y * p.y + z * z)
+        let at = ((r - lead) / SOUND + 0.002) * d.rate
+        if at < 0.0 { continue }
+        let n = std.f32.max(long * (1.0 + r / 900.0) * d.rate, 4.0)
+        // Its edges are sharp nearby and rounded off by the air further away.
+        let edge = std.f32.min(0.02 + r / 2600.0, 0.45)
+        // Quieter with distance, though less than in nature, where the roll would vanish next to the crack.
+        let x = loud * std.f32.pow(30.0 / (r + 12.0), 0.62)
+        let first = at.to_u64()
+        for i in 0..n.to_u64() {
+            let u = (i.to_f32() + 1.0 - (at - first.to_f32())) / n
+            let y = x * (1.0 - 2.0 * u) * ramp(0.0, edge, u) * ramp(1.0, 1.0 - edge, u)
+            let k = first + i
+            if k >= d.n { break }
+            if ear == 0 {
+                d.left[k] = d.left[k] + y
+                d.hall_left[k] = d.hall_left[k] + y * 0.22
+            } else {
+                d.right[k] = d.right[k] + y
+                d.hall_right[k] = d.hall_right[k] + y * 0.22
+            }
+        }
+    }
+}
+
+/// A crooked line of claps from `from`, heading along `aim`. Returns some of its places, for branches to start at.
+priv fn channel(mut d: Desk, mut dice: Dice, from: Tip, aim: Tip, steps: u64, lead: f32, loud: f32, long: f32) -> [Tip; 8] {
+    let places: [Tip; 8] = [from; 8]
+    let p = from
+    let kink = Tip { x: 0.0, y: 0.0, z: 0.0 }
+    let every = steps / 8 + 1
+    for i in 0..steps {
+        if i % 14 == 0 { kink = Tip { x: dice.white() * 1.3, y: dice.white() * 0.7, z: dice.white() * 1.3 } }
+        let g = Tip { x: aim.x + kink.x + dice.white() * 0.8, y: aim.y + kink.y + dice.white() * 0.8, z: aim.z + kink.z + dice.white() * 0.8 }
+        let k = 4.0 / std.f32.sqrt(g.x * g.x + g.y * g.y + g.z * g.z + 0.01)
+        p = Tip { x: p.x + g.x * k, y: std.f32.max(p.y + g.y * k, 0.0), z: p.z + g.z * k }
+        if i % every == 0 { places[i / every] = p }
+        clap(mut d, p, lead, loud * dice.between(0.3, 1.0), long * dice.between(0.6, 1.5))
+    }
+    places
+}
+
+/// A real strike. A crooked bolt with branches is grown in the air, and every piece of it claps at once. Its near end is
+/// heard first and its far end, kilometres up, seconds later: that is what makes thunder roll. So a far strike rumbles by itself.
+priv fn storm(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(8.0, rate, false)
+    let dice = Dice.new(seed)
+    let foot = Tip { x: std.f32.max(metres, 12.0), y: 0.0, z: dice.white() * metres * 0.4 }
+    let lead = std.f32.sqrt(foot.x * foot.x + foot.z * foot.z) * 0.93
+    let long = mix(0.003, 0.0085, strength)
+    let loud = mix(0.10, 0.30, strength)
+    let up = Tip { x: 0.25 * dice.white(), y: 0.9, z: 0.35 * dice.white() }
+    let trunk = channel(mut d, mut dice, foot, up, 420, lead, loud, long)
+    for b in 1..8 {
+        let aim = Tip { x: dice.white(), y: 0.25 * dice.white(), z: dice.white() }
+        channel(mut d, mut dice, trunk[b], aim, 90, lead, loud * 0.8, long)
+    }
+    // The tearing just before the clap, which only carries a short way.
+    let close = 1.0 / (1.0 + metres / 60.0)
+    for i in 0..70 {
+        let t = dice.white().abs() * 0.16
+        d.spark(t, dice.between(1800.0, 6500.0), 0.004, (0.3 + 0.5 * strength) * close * (1.0 - t * 4.0), dice.white() * 0.6, 0.15, seed + i.to_u32())
+    }
+    // The land under it answers with a low roll.
+    let roll = Filter.new()
+    let slow = Filter.new()
+    let late = metres / 2500.0
+    for i in 0..d.n {
+        let t = i.to_f32() / rate
+        slow.feed(dice.white(), 5.0, 1.0, rate)
+        let swell = 0.35 + 45.0 * slow.low.abs()
+        let x = roll.below(dice.white(), mix(260.0, 120.0, sat(t / 4.0)), rate) * swell * ramp(0.0, 0.05 + late, t) * std.f32.exp(-t * 0.42)
+        d.add(i, x * mix(1.2, 2.8, strength) / (1.0 + metres / 900.0), 0.0, 0.5)
+    }
+    d.hall(4.5, 1.7, 1500.0)
+    d
+}
+
+/// A discharge up close: a zap that falls through the whole range, an arc that buzzes and stutters, and a tuned glow after it.
+priv fn arc(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(3.4, rate, false)
+    let dice = Dice.new(seed)
+    let strikes = 2 + (strength * 3.0).to_u64()
+    let at: f32 = 0.0
+    for k in 0..strikes {
+        let loud = (if k == 0 { 1.0 } else { dice.between(0.35, 0.7) }) * mix(0.6, 1.0, strength)
+        let first = d.count(at)
+        let pan = if k == 0 { 0.0 } else { dice.white() * 0.7 }
+        let high = dice.between(2600.0, 4200.0)
+        let phase: f32 = 0.0
+        let other: f32 = 0.0
+        for i in 0..d.count(0.5) {
+            let t = i.to_f32() / rate
+            let hz = 85.0 + high * std.f32.exp(-t * 26.0)
+            other += hz * 1.41 / rate
+            if other >= 1.0 { other -= 1.0 }
+            let rough = std.f32.sin(other * TAU) * (1.2 + dice.white() * 0.8)
+            phase += hz / rate
+            if phase >= 1.0 { phase -= 1.0 }
+            let x = std.f32.tanh(1.6 * std.f32.sin(phase * TAU + rough)) * std.f32.exp(-t * 9.0) + dice.white() * std.f32.exp(-t * 90.0)
+            d.add(first + i, x * loud * 0.55 * ramp(0.0, 0.0006, t) * ramp(0.5, 0.35, t), pan, 0.25)
+        }
+        at += dice.between(0.05, 0.13)
+    }
+    // The arc: discharges that chase each other, then come apart into single crackles.
+    let t: f32 = 0.01
+    let i: u32 = 0
+    let last = mix(0.7, 1.7, strength)
+    while t < last {
+        let u = t / last
+        let hum = 1.0 - ramp(0.25, 0.6, u)
+        d.spark(t, dice.between(900.0, 5200.0), dice.between(0.003, 0.012), (1.0 - u) * dice.between(0.3, 1.0) * mix(0.7, 1.2, strength), dice.white() * 0.8, 0.3, seed + i)
+        t += mix(dice.between(0.004, 0.06) * (0.4 + u * 1.6), 1.0 / 118.0, hum * 0.8)
+        i += 1
+    }
+    d.drum(0.0, 190.0, 47.0, 0.9, 0.75 * mix(0.5, 1.0, strength), 0.0, 0.0, 0.15)
+    // The glow, on the notes the music is written in.
+    let glow: [f32; 6] = [36.0, 43.0, 46.0, 48.0, 51.0, 55.0]
+    for k in 0..6 { d.bell(0.05 + 0.045 * k.to_f32(), note(glow[k]), 0.055 * mix(0.5, 1.0, strength), dice.white(), 0.9, 2.6) }
+    d.travel(metres, 160.0)
+    d.hall(2.6, 1.0, 5200.0)
+    d
+}
+
+/// How long the third lightning gathers before it hits, in seconds. A game that shows the bolt waits as long.
+pub const GATHER: f32 = 0.9
+
+/// A strike as in a film: the air is drawn in, a moment of silence, then a blow with a deep horn in it.
+priv fn blow(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(7.0, rate, false)
+    let dice = Dice.new(seed)
+    let f = Filter.new()
+    let phase: f32 = 0.0
+    let quiet = GATHER - 0.07
+    for i in 0..d.count(quiet) {
+        let t = i.to_f32() / rate
+        let u = t / quiet
+        phase += (70.0 + 520.0 * u * u * u) / rate
+        if phase >= 1.0 { phase -= 1.0 }
+        let x = f.around(dice.white(), 250.0 + 5200.0 * u * u * u, 0.5, rate) * 1.1 + std.f32.sin(phase * TAU) * 0.22
+        d.add(i, x * u * u * u * 0.8 * ramp(quiet, quiet - 0.012, t), std.f32.sin(u * 9.0) * 0.6 * (1.0 - u), 0.12)
+    }
+    let first = d.count(GATHER)
+    let force = mix(0.35, 1.2, strength)
+    let dust = Filter.new()
+    for i in 0..d.count(3.2) {
+        let t = i.to_f32() / rate
+        let x = dust.below(dice.white(), 130.0 + 7500.0 * std.f32.exp(-t * 5.5), rate)
+        d.add(first + i, std.f32.tanh(x * 2.6) * (std.f32.exp(-t * 2.6) + 0.8 * std.f32.exp(-t * 40.0)) * ramp(0.0, 0.0006, t) * ramp(3.2, 2.2, t) * 0.9 * force, 0.0, 0.35)
+    }
+    d.drum(GATHER, 210.0, 41.0, 2.6, force, 1.0, 0.0, 0.2)
+    d.drum(GATHER + 0.31, 120.0, 36.7, 2.2, 0.55 * strength, 0.2, -0.3, 0.4)
+    d.drum(GATHER + 0.74, 95.0, 36.7, 2.0, 0.4 * strength, 0.1, 0.35, 0.5)
+    for k in 0..12 { d.spark(GATHER + dice.white().abs() * 0.12, dice.between(1500.0, 6000.0), 0.007, 0.8 * force, dice.white() * 0.8, 0.4, seed + k.to_u32()) }
+    // The horn: low D with its fifth, many players, closing as it fades.
+    let horn: [f32; 4] = [-12.0, 0.0, 7.0, 12.0]
+    for k in 0..4 {
+        let t = Tone.new(GATHER + 0.02, 2.0, note(horn[k]), 0.30 * mix(0.6, 1.0, strength))
+        d.play(Tone { attack: 0.05, release: 1.8, slope: 0.75, cutoff: 1900.0, fade: 0.75, dull: 0.16, players: 3, hall: 0.4, seed: seed, ..t })
+    }
+    d.travel(metres, 260.0)
+    d.hall(5.5, 1.6, 2300.0)
+    d
+}
+
+pub fn lightning(kind: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    match kind {
+        0 => storm(strength, metres, seed, rate),
+        1 => arc(strength, metres, seed, rate),
+        _ => blow(strength, metres, seed, rate),
+    }
+}
