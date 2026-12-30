@@ -137,7 +137,10 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     let up = b.climb + e
     // The body: first along the path, then rolled about it.
     let path = b.way()
-    let roll = p.roll.at
+    // Too tired for a move he tries it all the same: half open wings flutter and find no hold, he drops and hangs his head.
+    let weak = b.flutter()
+    let shiver = std.f32.sin(b.failed * 8.0 * std.f32.TAU)
+    let roll = p.roll.at + 0.10 * weak * std.f32.sin(b.failed * 4.0 * std.f32.TAU)
     p.crown = turned(toward(b.yaw, up), path, roll)
     p.chest = turned(toward(b.yaw, up - 0.5 * std.f32.PI), path, roll)
     p.left = p.crown.cross(p.chest)
@@ -153,7 +156,7 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     // On the ground he rises and sinks twice in a step, once over each foot.
     let bob = std.f32.cos((b.pace * 2.0 - 0.5) * std.f32.TAU) * mix(0.010, 0.030, smooth(WALK, RUN, b.speed)) * smooth(0.1, 0.8, b.speed)
     let firm = if b.on == .Ground { 1.0 } else { 0.0 }
-    p.heave = deep * (0.10 * stroke(beat - 0.30)) * -1.0 * (1.0 - stand) + firm * (bob + 0.006 * std.f32.sin(p.clock * 1.75)) - std.f32.clamp(p.knee.at, -0.05, 0.13) * firm
+    p.heave = deep * (0.10 * stroke(beat - 0.30)) * -1.0 * (1.0 - stand) + firm * (bob + 0.006 * std.f32.sin(p.clock * 1.75)) - std.f32.clamp(p.knee.at, -0.05, 0.13) * firm - weak * mix(0.40, 0.05, firm)
     let sway = 0.020 * std.f32.sin(p.clock * 1.9) + 0.012 * std.f32.sin(p.clock * 3.7 + 1.0)
     let change = std.f32.clamp(p.roll.v, -2.5, 2.5)
     for k in 0..2 {
@@ -161,13 +164,13 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
         let m: f32 = if k == 0 { -1.0 } else { 1.0 }
         let o = k * 8
         let inner = std.f32.max(0.0, m * p.side.at)
-        p.joints[o] = open * (0.07 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * p.tuck
-        p.joints[o + 1] = open * 0.10 + deep * (0.62 * (late - s) + 0.18 * s - 0.30 * rising)
+        p.joints[o] = open * (0.07 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * p.tuck + weak * mix(1.0, 0.35, p.tuck) * (0.75 * shiver - 0.12)
+        p.joints[o + 1] = open * 0.10 + deep * (0.62 * (late - s) + 0.18 * s - 0.30 * rising) + weak * open * 0.55 * std.f32.sin((b.failed * 8.0 - 0.2) * std.f32.TAU)
         // The wings meet the air at a small angle, whatever the body does.
         p.joints[o + 2] = std.f32.min(e, 0.70) - 0.09 * open - 0.05 * std.f32.max(b.load - 1.0, 0.0) + deep * (0.16 * falling - 0.22 * rising)
         // To roll, one wing bites into the air and the other lets go.
         p.joints[o + 3] = open * (0.04 + 0.13 * m * change) + deep * (0.34 * falling - 0.30 * rising)
-        p.joints[o + 4] = sat(p.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.speed) + deep * 0.42 * rising))
+        p.joints[o + 4] = sat(p.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.speed) + deep * 0.42 * rising + 0.42 * weak))
         p.joints[o + 5] = p.press.at + deep * (0.62 * falling - 0.42 * rising)
     }
     p.joints[16] = p.pitch.at - 0.10 + 0.10 * deep * (falling - rising)
@@ -201,8 +204,9 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     p.joints[25] = p.crown.y
     p.joints[26] = p.chest.y
     // The head looks where he is about to go and stays nearly level, whatever the body does.
-    let face = toward(b.yaw + p.look.at, p.nod.at)
-    let side = turned(math.Vec3.new(std.f32.cos(b.yaw + p.look.at), 0.0, std.f32.sin(b.yaw + p.look.at)), face, roll * 0.38)
+    let look = p.look.at + 0.22 * weak * std.f32.sin(b.failed * 3.2 * std.f32.TAU)
+    let face = toward(b.yaw + look, p.nod.at - 0.30 * weak)
+    let side = turned(math.Vec3.new(std.f32.cos(b.yaw + look), 0.0, std.f32.sin(b.yaw + look)), face, roll * 0.38)
     let top = side.cross(face)
     let head = math.DMat3.from_f32(math.Mat3.from_cols(p.inside(side.neg()), p.inside(top), p.inside(face)))
     let (axis, angle) = math.DQuat.from_mat3(head).to_axis_angle()

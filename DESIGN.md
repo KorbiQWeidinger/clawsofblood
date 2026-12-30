@@ -76,7 +76,7 @@ flowchart LR
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
-- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone.
+- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
@@ -149,6 +149,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
+- Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
