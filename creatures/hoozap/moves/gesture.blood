@@ -6,8 +6,11 @@ namespace hoozap_moves
 priv fn hump(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { smooth(a, b, t) * (1.0 - smooth(c, d, t)) }
 
 /// Call it after `Pose.follow`, which sets all joints anew.
-pub fn Pose.act(mut p: Pose, a: Attack) {
+pub fn Pose.act(mut p: Pose, s: Strikes) {
+    let a = s.now
     let t = a.time
+    // His wings go up at the first press, while he waits for the next one.
+    p.wings(s.ready, 0.95, 0.25, 0.0, -0.1)
     match a.kind {
         VOLLEY => {
             p.wings(hump(t, 0.0, 0.08, 0.10, 0.17), 0.95, 0.25, 0.0, -0.1)
