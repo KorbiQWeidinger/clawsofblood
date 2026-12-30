@@ -25,6 +25,7 @@ pub struct HoozapLock {
 pub fn HoozapNest.lock(mut c: HoozapNest, l: HoozapLock) {
     let flow = hoozap_tangent(l.dir, l.normal)
     let side = l.normal.cross(flow)
+    let back = c.enter()
     // Hairs in one lock share a sweep; a few stray from it so the ends feather out.
     for _ in 0..l.count {
         let a = c.range(-1.0, 1.0)
@@ -52,6 +53,7 @@ pub fn HoozapNest.lock(mut c: HoozapNest, l: HoozapLock) {
             glow: l.glow
         })
     }
+    c.leave(back)
 }
 
 /// How a feather's vane is cut.
@@ -165,6 +167,7 @@ priv fn HoozapFeather.barb(f: HoozapFeather, u: f32, trailing: bool, reach: f32)
 pub fn HoozapNest.feather(mut c: HoozapNest, f: HoozapFeather) {
     let len = f.root.distance(f.tip)
     let gold = hoozap_rgb(222.0, 152.0, 88.0)
+    let start = c.enter()
     for s in 0..2 {
         let trailing = s == 1
         // A dense bed on both faces, then fine tonal lines over it.
@@ -226,7 +229,7 @@ pub fn HoozapNest.feather(mut c: HoozapNest, f: HoozapFeather) {
             }
         }
         // The lit outline.
-        let m: u64 = if f.cut == .Leaf { 12 } else { 64 }
+        let m: u64 = if f.cut == .Leaf { c.pick(12, 24) } else { c.pick(64, 130) }
         let prev = f.barb(0.0, trailing, 1.0).to
         for i in 1..=m {
             let u = i.to_f32() / m.to_f32()
@@ -256,9 +259,10 @@ pub fn HoozapNest.feather(mut c: HoozapNest, f: HoozapFeather) {
             prev = to
         }
     }
+    c.leave(start)
     if f.soft { return }
     // The rachis.
-    let m: u64 = if f.cut == .Leaf { 3 } else { 16 }
+    let m: u64 = if f.cut == .Leaf { c.pick(3, 6) } else { c.pick(16, 26) }
     for i in 0..m {
         let u = i.to_f32() / m.to_f32()
         let a = hoozap_bezier(f.root, f.mid, f.tip, u)
