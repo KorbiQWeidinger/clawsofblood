@@ -112,6 +112,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
   much of each is there, the camera, and 32 numbers for its own shaders. So it runs backward too, and can be tested moment by moment. `evolutions.blood` explains the format, in metres.
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its form in `build.sh` and how deep its soles are in `SOLES` (`form.ts`).
+- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown and to the tips of the ears.
 - At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
 
 ## Attacks
