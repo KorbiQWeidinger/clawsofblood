@@ -42,11 +42,13 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Settings, Play together and Assets. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
-With `says()` a page's row can have other words, and without words there is no row: "Level up" is only there while there is a point to spend.
+With `says()` a page's row can have other words, and without words there is no row.
+
+Points of a level are spent on the first screen (Korbi, 30 December 2026: a page of its own was hard to find). While there are some, their number stands beside the level and each value is a button with a plus. Which values there are stands in `VALUES`.
 
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
 

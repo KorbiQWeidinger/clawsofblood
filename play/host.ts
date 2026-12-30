@@ -243,7 +243,7 @@ interface Window {
     across.forEach((v, k) => { lights[k].style.transform = `translateX(${v.toFixed(1)}px)`; }); down.forEach((v, k) => { lights[2 + k].style.transform = `translateY(${v.toFixed(1)}px)`; });
   };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
-  const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); Rings.steady = [['Attack', s.values[5]], ['Speed', s.values[4]]]; };
+  const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
   const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
