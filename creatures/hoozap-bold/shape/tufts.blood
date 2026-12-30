@@ -208,11 +208,15 @@ priv fn girth(u: f32) -> f32 { if u < 0.35 { mix(0.70, 1.05, u / 0.35) } else { 
 priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
     let middle = s.p.x == 0.0
     let fine = step01(0.105, 0.045, s.size) * step01(0.30, 0.70, s.p.y)
+    // The white chest hangs in long tufts.
+    let bib = step01(0.55, 0.30, s.p.x) * step01(0.2, 0.5, s.p.z) * step01(-0.55, -0.25, s.p.y) * step01(0.45, 0.30, s.p.y)
     // They are longer on the neck, so that it stays covered when the head turns.
     let turned = skin.head_pull(s.p)
     let rump = step01(-0.72, -1.10, s.p.y) * step01(-0.50, -0.74, s.p.z) * step01(0.62, 0.36, s.p.x)
-    let long = short * s.size * mix(mix(3.5, 4.0, step01(0.4, 1.0, s.p.y)), 4.6, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
-    let sway = v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.45, 0.30, fine))
+    let long = short * s.size * mix(mix(3.5, 4.0, step01(0.4, 1.0, s.p.y)), 4.6, fine) * mix(0.86, 1.24, luck(i, 3)) * (1.0 + 0.14 * bib) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
+    // Neighbours lean the same way for a stretch, so that they lie in loose clumps.
+    let clump = v3(std.f32.sin(s.p.y * 9.0 + s.p.x * 6.0 + 1.0), std.f32.sin(s.p.x * 11.0 - s.p.z * 6.0), std.f32.sin(s.p.z * 8.0 + s.p.y * 7.0)).scale(0.24 * (1.0 - fine))
+    let sway = clump.add(v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.40, 0.30, fine)))
     let first = tangent(unit3(flow(s.p)).add(sway), s.n)
     let first = if middle { unit3(flat(first)) } else { first }
     let (b, bn) = skin.land(s.p.add(first.scale(long * 0.5)))
@@ -227,10 +231,10 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
             return
         }
     } else if s.p.y < -0.6 && short < 1.0 { return }
-    let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, s.p.y)), 0.88, fine) * mix(0.90, 1.15, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
+    let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, s.p.y)), 0.88, fine) * mix(mix(0.86, 0.90, fine), 1.18, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
     let over = first.cross(s.n)
     // Every feather runs outward and then bends down in an arc, some more and some less. In the middle of the bird they stay straight.
-    let sweep = mix(0.30, 0.62, luck(i, 10)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, s.p.y)) * step01(0.0, 0.12, s.p.x) * (if s.p.y > 0.6 { 1.0 } else { mix(0.35, 1.0, sat(over.y.abs() * 1.7)) })
+    let sweep = mix(0.34, 0.80, luck(i, 10)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, s.p.y)) * step01(0.0, 0.12, s.p.x) * (if s.p.y > 0.6 { 1.0 } else { mix(0.60, 1.0, sat(over.y.abs() * 1.7)) })
     let out_ = if 0.35 * over.x - over.y < 0.0 { -1.0 } else { 1.0 }
     let hook = if sweep * out_ < 0.0 { -1.0 } else { 1.0 }
     let bow = sweep * out_ * long * (1.0 - 0.7 * sat(4.0 * turned * (1.0 - turned))) * (if middle { 0.0 } else { 1.0 })
