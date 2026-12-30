@@ -9,9 +9,9 @@ test "everybody begins at level 1 with one Hoozap, and two equals make level 2" 
     let v = k.powers.values()
     assert v[0] == 20 && v[1] == 20 && v[2] == 20 && v[3] == 20 && v[4] == 60 && v[5] == 20
     assert k.powers.most_health() == 100.0 && k.powers.most_stamina() == 100.0
-    k.beat(won(8), 1)
+    k.beat(won(8), 1, false)
     assert k.level() == 1
-    k.beat(won(9), 1)
+    k.beat(won(9), 1, false)
     assert k.level() == 2 && k.points() == 2 && k.all.len() == 3
 }
 
@@ -24,7 +24,7 @@ test "each level takes more, and what is over counts for the next one" {
     }
     // A stronger one gives more than one level at once.
     let k = begin(7)
-    k.beat(won(8), 9)
+    k.beat(won(8), 9, false)
     assert k.level() == 3 && k.points() == 4
 }
 
@@ -122,7 +122,7 @@ test "older notes are still read, and a point of theirs counts double" {
 
 test "a death takes exactly one, and the player goes on as one that is left" {
     let k = begin(7)
-    for s in 100..110u32 { k.beat(won(s), 1) }
+    for s in 100..110u32 { k.beat(won(s), 1, false) }
     let level = k.level()
     // Ten beaten, so ten deaths, and one is still there.
     for i in 0..10u64 {
@@ -140,7 +140,7 @@ test "a death takes exactly one, and the player goes on as one that is left" {
 test "whoever is worn stays worn unless it was him who went" {
     for own in 1..60u32 {
         let k = begin(own)
-        for s in 100..104u32 { k.beat(won(s), 1) }
+        for s in 100..104u32 { k.beat(won(s), 1, false) }
         k.wear(102)
         let lost = k.lose([], 2000.0)
         assert (k.worn == 102) == (lost != 102)
@@ -160,7 +160,7 @@ test "common ones go first: a legendary one hardly ever" {
 
 test "the note says everything, and the same death takes the same one everywhere" {
     let k = begin(7)
-    for s in 100..106u32 { k.beat(won(s), 2) }
+    for s in 100..106u32 { k.beat(won(s), 2, false) }
     k.spend(1)
     k.spend(4)
     k.wear(103)
@@ -184,11 +184,11 @@ test "others sign what can have happened, and nothing else" {
     for i in 0..400u32 {
         let was = k.numbers()
         let what = voltwood.hash(i.to_i64(), 5, 9) % 7
-        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 6) } else { k.wear(k.all[0].seed) }
+        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what, false) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 6) } else { k.wear(k.all[0].seed) }
         assert fair(was, k.numbers(), 6.0) && fair(was, was, 0.0)
     }
     let a = begin(7)
-    for s in 100..105u32 { a.beat(won(s), 3) }
+    for s in 100..105u32 { a.beat(won(s), 3, false) }
     let was = a.numbers()
     // Somebody is gone without a death.
     let b = kept_from(was, 0)
@@ -196,7 +196,7 @@ test "others sign what can have happened, and nothing else" {
     assert !fair(was, b.numbers(), 60.0)
     // Ten at once, experience from nowhere, experience lost, a point too many, a death taken back.
     let c = kept_from(was, 0)
-    for s in 200..210u32 { c.beat(won(s), 1) }
+    for s in 200..210u32 { c.beat(won(s), 1, false) }
     assert !fair(was, c.numbers(), 5.0) && fair(was, c.numbers(), 60.0)
     let d = kept_from(was, 0)
     d.experience += 100000
@@ -213,8 +213,8 @@ test "others sign what can have happened, and nothing else" {
 
 test "two who look the same are two lives, and nobody is lifted up by one win" {
     let k = begin(7)
-    k.beat(won(8), 1)
-    k.beat(won(8), 1)
+    k.beat(won(8), 1, false)
+    k.beat(won(8), 1, false)
     assert k.all.len() == 3 && kept_from(k.numbers(), 0).all.len() == 3
     let was = k.numbers()
     k.lose([0.000001, 1.0, 1.0], 5.0)
@@ -225,6 +225,20 @@ test "two who look the same are two lives, and nobody is lifted up by one win" {
     assert !fair(was, less.numbers(), 60.0)
     let a = begin(7)
     let first = a.numbers()
-    a.beat(won(9), 400)
+    a.beat(won(9), 400, false)
     assert a.experience == 110 && fair(first, a.numbers(), 1.0)
+}
+
+test "beating a player gives twice the experience, and the others accept that" {
+    let wild = begin(7)
+    let duel = begin(7)
+    wild.beat(won(8), 1, false)
+    duel.beat(won(8), 1, true)
+    assert wild.experience == worth(1) && duel.experience == 2 * worth(1)
+    // Also for one far above, and not for more than that.
+    let far = begin(7)
+    far.beat(won(8), 11, true)
+    assert fair(begin(7).numbers(), duel.numbers(), 1.0) && fair(begin(7).numbers(), far.numbers(), 1.0)
+    far.experience += 1
+    assert !fair(begin(7).numbers(), far.numbers(), 1.0)
 }

@@ -22,6 +22,8 @@ pub const COMMON_FIRST: f32 = 1.0
 pub const AFRESH: bool = true
 /// Whoever is more levels above the player gives no more experience than somebody so far above.
 const ABOVE: u32 = 10
+/// So many times the experience of a wild one is given by beating another player (Korbi, 30 December 2026).
+const PERSON: u64 = 2
 
 @derive(Copy)
 pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
@@ -44,10 +46,10 @@ pub fn Kept.add(mut k: Kept, w: Won) {
 }
 
 /// Somebody of this level was beaten: he is won, and it counts as experience, but not for more than `ABOVE` levels above
-/// one's own, or a player of a high level would lift a beginner far up at once.
-pub fn Kept.beat(mut k: Kept, w: Won, level: u32) {
+/// one's own, or a player of a high level would lift a beginner far up at once. `person` when it was another player.
+pub fn Kept.beat(mut k: Kept, w: Won, level: u32, person: bool) {
     k.add(w)
-    k.experience += worth(std.num.min(level, k.level() + ABOVE))
+    k.experience += worth(std.num.min(level, k.level() + ABOVE)) * (if person { PERSON } else { 1 })
 }
 
 pub fn Kept.level(k: Kept) -> u32 { level_from(k.experience).0 }
@@ -201,7 +203,8 @@ pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
     // Whoever came and went in between was won too.
     let wins = 1 + std.f64.min(seconds / QUICK, 1.0e6).to_u64()
     if fresh + deaths - lost > wins + (if anew { 1 } else { 0 }) || deaths > wins { return false }
-    if b.experience < a.experience + worth(1) * fresh || b.experience > a.experience + wins * worth(a.level() + ABOVE) { return false }
+    // Nothing says whether they were wild ones or players, so all may have been players.
+    if b.experience < a.experience + worth(1) * fresh || b.experience > a.experience + wins * PERSON * worth(a.level() + ABOVE) { return false }
     let (p, q) = (a.powers, b.powers)
     q.health >= p.health && q.stamina >= p.stamina && q.heal >= p.heal && q.refill >= p.refill && q.swift >= p.swift && q.might >= p.might
 }
