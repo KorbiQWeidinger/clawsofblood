@@ -8,6 +8,8 @@ interface MenuPage {
   key: string; name: string;
   /** What its row says now, if not always the name. Without words there is no row. */
   says?(): string;
+  /** The page it is opened from, if that is not the first screen. */
+  under?: string;
   /** Fills the page. `Menu.redraw` calls it again. */
   build(page: HTMLElement): void;
   /** Where the page is left. */
@@ -49,7 +51,7 @@ const Menu = (() => {
       const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
       page.append(who(), Rings.bars(), looks.box, pane(
-        ...pages.filter(p => p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
         toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
@@ -58,6 +60,7 @@ const Menu = (() => {
         if (mine !== asked || !looks) return;
         const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[rarityOf(faces.known.get(s)!.kind)].push(s);
         looks.fill(groups, Collection.worn());
+        if (glide.at?.parentElement?.className === 'kinds' && glide.at !== looks.first) start();
       }, e => console.error('looks', e));
     },
   };
@@ -105,21 +108,22 @@ const Menu = (() => {
     const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); refresh();
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
-  const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input')].indexOf(e) : -1; };
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? body.querySelector<HTMLElement>('button,a') ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
-  const redraw = () => { if (!menu.open) return; const at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; const e = at < 0 ? null : body.querySelectorAll<HTMLElement>('button,a,input')[at]; if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } };
-  const go = (key: string) => { if (now !== key) page(now).left?.(); if (now === 'home') places.home = key; now = key; draw(); body.scrollTop = 0; start(); };
+  const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
+  // Being on a tile puts its look on, so it begins on the one that is worn.
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
+  const redraw = () => { if (!menu.open) return; const at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; const e = at < 0 ? null : body.querySelectorAll<HTMLElement>('button,a,input,textarea')[at]; if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } };
+  const go = (key: string) => { if (now !== key) page(now).left?.(); if (now === 'home' || page(key).under === now) places[now] = key; now = key; draw(); body.scrollTop = 0; start(); };
   const open = (key = 'home') => {
     if (menu.open) { if (key !== now) go(key); return; }
     controls.held = true; controls.release(); document.exitPointerLock?.(); delete places.home; now = key; menu.showModal(); go(key);
   };
   const close = () => menu.close();
-  const up = () => now === 'home' ? close() : go('home');
+  const up = () => now === 'home' ? close() : go(page(now).under ?? 'home');
 
   menu.addEventListener('close', () => { page(now).left?.(); controls.held = false; controls.release(); closed = performance.now(); button.blur(); });
   menu.addEventListener('cancel', e => { e.preventDefault(); up(); });
   back.addEventListener('click', up); button.addEventListener('click', () => open());
-  menu.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('input')) return; e.preventDefault(); glide.step(...w); });
+  menu.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('input,textarea')) return; e.preventDefault(); glide.step(...w); });
   menu.addEventListener('keydown', () => using('keys')); menu.addEventListener('pointerdown', e => using(e.pointerType === 'mouse' ? 'keys' : 'touch'));
   addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.open && controls && performance.now() - closed > 200) { e.preventDefault(); open(); } });
   // The browser keeps Esc for itself while the mouse is caught, and lets go of the mouse instead.

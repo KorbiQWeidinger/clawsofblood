@@ -314,6 +314,9 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
     like > -1.0
 }
 
+/// Whether he has too little strength left for attack `kind`.
+pub fn Bird.tired(b: Bird, kind: u32) -> bool { b.worn || b.stamina < cost(kind) / b.reserve }
+
 /// Which way of a plan to take when each is free for `room` metres: the first with a whole jump, else the longest.
 pub fn best(room: [f32; 4]) -> u64 {
     let k: u64 = 0
@@ -327,10 +330,9 @@ pub fn best(room: [f32; 4]) -> u64 {
 /// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false, and costs nothing, when
 /// he can't: the last one still keeps him busy, he is too tired, or walled in.
 pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
-    let price = cost(p.kind) / b.reserve
-    if a.time < busy(a.kind) || b.worn || b.stamina < price { return false }
+    if a.time < busy(a.kind) || b.tired(p.kind) { return false }
     if p.kind == THUNDER && std.f32.min(room, JUMP) < SHORT { return false }
-    b.stamina -= price
+    b.stamina -= cost(p.kind) / b.reserve
     b.rest = 0.0
     let speed = b.speed
     a = Attack { kind: p.kind, mark: a.mark + 1, time: 0.0, before: 0.0, way: p.ways[k], far: std.f32.min(room, p.far), aimed: if k == 0 { p.aimed } else { 0 }, missed: k == 0 && p.missed, finds: p.finds, speed, from: [b.x, b.y, b.z], was: [b.x, b.y, b.z], now: [b.x, b.y, b.z] }
@@ -346,6 +348,14 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
     if p.kind == STRIKE { a.far = p.far }
     true
 }
+
+/// The same jump on the screen of another player, who has heard of it and lets it begin where he sees him.
+pub fn Attack.heard(b: Bird, mark: u64, way: math.Vec3, far: f32, speed: f32) -> Attack {
+    let at = [b.x, b.y, b.z]
+    Attack { kind: THUNDER, mark, time: 0.0, before: 0.0, way, far, speed, from: at, was: at, now: at }
+}
+/// How fast he was when it began.
+pub fn Attack.began(a: Attack) -> f32 { a.speed }
 
 /// How far along the jump he is after `t` seconds, from 0 to 1. He is fastest at the start.
 priv fn along(t: f32) -> f32 {

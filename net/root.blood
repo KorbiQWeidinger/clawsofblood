@@ -65,6 +65,45 @@ pub fn host(id: u64, on: u32) -> u32 { with_(id) { n => n.host = on == 1 } }
 @export("net_call")
 pub fn call(id: u64) -> u32 { with_(id) { n => n.call() } }
 
+/// The name and the level he shows to the others.
+@export("net_wear")
+pub fn wear(id: u64, level: u32, name: [u8]) -> u32 { with_(id) { n => n.wear(std.num.min(level, 65535).to_u16(), name) } }
+/// What the others show: for each the id, the level in two bytes, the length of the name in one, and the name. Returns the
+/// number of bytes.
+@export("net_tags")
+pub fn tags(id: u64, mut out: [u8]) -> u32 {
+    let room = out.len()
+    let all = std.hot.try_with_box<Node, Vec<u8>>(id) { n =>
+        let b: Vec<u8> = []
+        for t in n.tags {
+            if b.len() + 11 + t.name.len() > room { break }
+            b.push_u64_le(t.id)
+            b.push_u16_le(t.level)
+            b.push(t.name.len().to_u8())
+            b.push_bytes(t.name)
+        }
+        b
+    } ?? []
+    for i in 0..all.len() { out[i] = all[i] }
+    all.len().to_u32()
+}
+
+/// The lasting key, when he came in, and his signature on both.
+@export("net_name")
+pub fn name(id: u64, key: [u8], login: u64, oath: [u8]) -> u32 {
+    if key.len() != KEY || oath.len() != SIGNATURE { return 0 }
+    with_(id) { n => n.name(key, login, oath) }
+}
+/// A finished stone of his own, that the page has checked.
+@export("net_own")
+pub fn own(id: u64, stone: [u8]) -> u32 { with_(id) { n => n.own(stone) } }
+/// A new stone that others shall vouch for, after the finished one `last`. See keep.blood.
+@export("net_lay")
+pub fn lay(id: u64, last: [u8], fresh: [u8], mark: [u8]) -> u32 { with_(id) { n => n.lay(last, fresh, mark) } }
+/// The message of `from` that came with `CHECK` is right.
+@export("net_trust")
+pub fn trust(id: u64, from: u64, bytes: [u8], mark: [u8]) -> u32 { with_(id) { n => n.trust(from, bytes, mark) } }
+
 /// Writes what has to be done, one after the other: kind, id, length of the message in four bytes, the message. Returns how
 /// many bytes that are. What does not fit comes with the next call.
 @export("net_todo")
@@ -90,15 +129,17 @@ pub fn todo(id: u64, mut out: [u8]) -> u32 {
     all.len().to_u32()
 }
 
-/// Players online or 0, players close, direct connections, and whether he should be at the public service.
+/// Players online or 0, players close, direct connections, whether he should be at the public service, and the metres to
+/// the closest player or -1.
 @export("net_numbers")
 pub fn numbers(id: u64, mut out: [f64]) -> u32 {
-    if out.len() < 4 { return 0 }
-    let .Some((all, close, links, porter)) = std.hot.try_with_box<Node, (u32, u64, u64, bool)>(id) { n => (n.all, n.close(), n.degree(), n.porter()) } else { return 0 }
+    if out.len() < 5 { return 0 }
+    let .Some((all, close, links, porter, closest)) = std.hot.try_with_box<Node, (u32, u64, u64, bool, f64)>(id) { n => (n.all, n.close(), n.degree(), n.porter(), n.closest()) } else { return 0 }
     out[0] = all.to_f64()
     out[1] = close.to_f64()
     out[2] = links.to_f64()
     out[3] = if porter { 1.0 } else { 0.0 }
+    out[4] = closest
     1
 }
 
@@ -158,5 +199,5 @@ pub fn root(flag: u32) -> u32 {
     let nums: [f64; 1] = [0.0]
     let id = start(1, 0, 0, 0.0, bytes)
     end(start(1, 0, 0, 0.0, bytes))
-    stand(id, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0) + tick(id, 0.0) + hear(id, 0, 0, bytes) + up(id, 0) + down(id, 0) + say(id, 0, 0, bytes) + leave(id) + friend(id, 0) + host(id, 0) + call(id) + todo(id, mut bytes) + numbers(id, mut nums) + seen(id, mut nums) + places(id, mut nums) + version()
+    stand(id, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0) + tick(id, 0.0) + hear(id, 0, 0, bytes) + up(id, 0) + down(id, 0) + say(id, 0, 0, bytes) + leave(id) + friend(id, 0) + host(id, 0) + call(id) + name(id, bytes, 0, bytes) + wear(id, 0, bytes) + tags(id, mut bytes) + own(id, bytes) + lay(id, bytes, bytes, bytes) + trust(id, 0, bytes, bytes) + todo(id, mut bytes) + numbers(id, mut nums) + seen(id, mut nums) + places(id, mut nums) + version()
 }

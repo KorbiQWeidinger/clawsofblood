@@ -59,6 +59,7 @@ var Sound = (() => {
     'hoozap.charge': { id: 9, when: 'Hoozap charges up', level: .7, strength: .7, metres: 5, gap: 2 },
     'hoozap.chest': { id: 1, when: 'Hoozap’s chest mark flickers', level: .12, strength: .1, metres: 6, gap: 9 },
     'hoozap.jump': { id: 12, when: 'The Thunder Jump', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
@@ -273,7 +274,7 @@ var Sound = (() => {
     show(); document.body.append(button);
     // Safari counts the end of a touch as a tap, others the press of a key or a button.
     for (const kind of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(kind, tapped, { capture: true, passive: true });
-    addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) mute(!muted); });
+    addEventListener('keydown', e => { if (e.code === 'KeyM' && !(e.target as Element).closest?.('input,textarea') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) mute(!muted); });
     document.addEventListener('visibilitychange', settle);
   };
 

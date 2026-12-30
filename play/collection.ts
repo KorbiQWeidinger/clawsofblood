@@ -1,8 +1,7 @@
 // What the player has: the Hoozaps that are theirs, the one worn, and the level. The rules and the way all this is written
 // down are in play/kept.blood; this file holds it for the page and tells everyone who listens when it changes.
 //
-// Nothing of it stays on the device. It lives with the other players, who are to get the note after every change and give
-// it back at the next visit. Until they do, every visit begins from scratch.
+// chain.ts takes the note after every change, has other players sign it, and gives it back at the next visit.
 
 /** The four things a level can go into, in the order of `Powers.plus` in play/powers.blood. */
 type Power = 0 | 1 | 2 | 3;
@@ -56,7 +55,11 @@ const Collection = (() => {
     /** Puts one point into one of the four. */
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
     /** Everything, as others keep it, and back again. */
-    note: () => [...note], take(note: number[]) { if (m) begin(m, note); },
+    note: () => [...note], take(note: number[]) { if (!m) return; begin(m, note); remember(worn); },
+    /** Whether a note can honestly follow another within so many seconds. An empty `before` is a new player. */
+    fair(before: number[], after: number[], seconds: number) {
+      return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds) === 1; });
+    },
     changed(tell: () => void) { listeners.push(tell); },
     open(module: PlayModule) { begin(module, []); },
   };
