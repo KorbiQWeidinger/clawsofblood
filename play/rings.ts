@@ -35,7 +35,7 @@ const Rings = (() => {
   };
   /** A small circle to put beside somebody else: the number is the level, the ring what is left of the health, 0 to 1. */
   const foe = () => {
-    const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b>';
+    const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b>';
     return { e, set(level: number, health: number) { const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.lastElementChild!.textContent = String(level); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
   };
   return { set, bars, foe };
