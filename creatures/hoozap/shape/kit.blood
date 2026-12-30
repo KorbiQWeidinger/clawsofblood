@@ -54,7 +54,13 @@ pub struct Vertex {
 }
 
 /// `index` holds the bird itself, `halo` the shine that is added on top. Both take three to a triangle.
-pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32> }
+///
+/// `form` is how simply he is built: 0 with every feather, 1 for a few steps away, 2 for the distance. The outline and the
+/// paint are the same in all three, only the pieces are fewer and larger.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub form: u64 = 0 }
+
+/// One of three numbers, by the form.
+pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.form == 0 { full } else if c.form == 1 { light } else { far } }
 
 /// How far a point goes along with the tail.
 pub fn on_tail(k: f32) -> f32 { 0.4999 * k }
@@ -90,6 +96,8 @@ pub fn Mesh.shell(
     mut c: Mesh, rows: u64, wide: u64, part: u8, kind: u8,
     f: (f32, f32) -> math.Vec3, core: f32 -> math.Vec3, spot: (f32, f32) -> math.Vec3,
 ) {
+    let rows = std.num.max(std.num.min(rows, 4), rows / c.pick(1, 2, 4))
+    let wide = std.num.max(std.num.min(wide, 6), wide / c.pick(1, 2, 3))
     let first = c.verts.len().to_u32()
     for i in 0..=rows {
         let u = i.to_f32() / rows.to_f32()

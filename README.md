@@ -24,9 +24,9 @@ folder a `build.sh` and add a line; folders never have to move when an address c
 
 `build.sh` in a folder below `creatures/`, `biomes/` or `earlier/`, in `play/` or in `sounds/` gets the output folder as its argument and is
 run from its own folder. It writes an `index.html` as if the page were served at the path of its folder; the site's build corrects
-the way to the icons and to `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
+the way to the icons, the look and `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
 
-`site/look.css` is the look of the pages that are text and links, `site/list.awk` writes the lists, `site/moved.html` is what an
+`site/look.css` and `engine/look.ts` are the look of all menus, buttons and pages, see `docs/menus.md`. `site/list.awk` writes the lists, `site/moved.html` is what an
 old address answers and `site/404.html` what a wrong one does.
 
 ## Blood and the browser
@@ -69,6 +69,10 @@ never `/favicon.png`.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  `wild.blood` steers the wild Hoozaps: which square of the land has one follows from the square and the time, and `Flock.beaten` is the one place that
+  says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds the rules of the collection and the note it is saved as;
+  `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
+  `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.

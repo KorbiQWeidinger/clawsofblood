@@ -1,4 +1,5 @@
-/// Rising air, made visible by glowing dust that spirals up in it, and thin streaks that go with the wind. Drawn into the
+/// Rising air, made visible by glowing dust that spirals up in it, thin streaks that go with the wind, the sparks that every
+/// wild Hoozap leaves behind him, and those of one who was just caught. Drawn into the
 /// forest's own picture, whose bright values are squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
 namespace play
 
@@ -12,6 +13,9 @@ uniform mat4 lens;
 // The camera's place, wrapped, and the time; how far the wind has carried the streaks.
 uniform vec4 eye, drift;
 uniform int kind;
+// A wild one: his place from the camera and his size, the way he flies and his speed, and the light of his lightning. One
+// who was caught: the place, how long ago that was in seconds, and where the player is now.
+uniform vec4 at, way; uniform vec3 tint;
 out vec2 vK; out float vA; out vec3 vC;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
@@ -21,11 +25,23 @@ void main(){
     float u=fract(a+t*aUp.x*mix(.7,1.2,b)/aUp.y), r=aAt.w*(.18+.72*sqrt(h))*(1.+.12*sin(t*.7+n)), w=6.2832*b+t*aUp.x/aAt.w*mix(1.6,.8,h)+u*3.;
     p=aAt.xyz+vec3(cos(w)*r,u*aUp.y,sin(w)*r); go=normalize(vec3(-sin(w)*.75,1.,cos(w)*.75));
     vA=smoothstep(0.,.10,u)*smoothstep(1.,.72,u)*(.55+.45*sin(t*2.+n)); vC=mix(vec3(1.,.60,.22),vec3(.30,.80,1.),smoothstep(.45,1.,u)); wide=.05+.06*h; long_=.35+.7*b;
+  } else if(kind==2){
+    // The nearer end of his trail is new. A spark stays where he left it, sinks a little and goes out.
+    float age=fract(a+t*.42)*2.4, k=age/2.4; vec3 stray=vec3(a,b,h)*2.-1.;
+    p=at.xyz-way.xyz*(.9+way.w*age)+stray*(.22+.45*k)-vec3(0.,.25*age*age*.4,0.); go=normalize(way.xyz+stray*.8);
+    vA=smoothstep(0.,.12,k)*(1.-k)*(.45+.55*step(.35,hash(vec2(n,floor(t*11.)))))*smoothstep(2.,9.,length(at.xyz))*1.1; vC=mix(tint,vec3(1.),.12*h); wide=.010+.014*h; long_=.05+.20*b;
+    // Far away the sparks stay large enough to be seen.
+    wide=max(wide,length(p)*.0016); long_=max(long_,length(p)*.0050);
+  } else if(kind==3){
+    // They burst out of him and then go over to the player.
+    float u=at.w/(.75+.55*b), y=h*2.-1., r=sqrt(max(0.,1.-y*y)); vec3 out_=vec3(cos(a*6.2832)*r,y,sin(a*6.2832)*r)*(1.2+2.4*b)*(1.-exp(-4.*u));
+    float home=smoothstep(.30,1.,u); p=mix(at.xyz+out_,way.xyz+out_*.06,home); go=normalize(mix(out_,way.xyz-at.xyz-out_,home)+vec3(1e-3));
+    vA=step(u,1.)*smoothstep(0.,.06,u)*(1.-.55*home)*(.5+.5*step(.3,hash(vec2(n,floor(t*17.)))))*2.4; vC=mix(tint,vec3(1.),.5*exp(-5.*u)); wide=.022+.03*h; long_=.08+.22*b;
   } else {
     vec3 box=vec3(56.,36.,56.); p=mod(vec3(a,b,h)*box+vec3(drift.x,0.,drift.y)-eye.xyz,box)-box*.5; go=normalize(vec3(.86,.10*sin(t+n),.51));
     vA=.10*drift.z*smoothstep(28.,18.,length(p))*smoothstep(1.5,5.,length(p))*smoothstep(.0,.5,sin(t*.8+n)); vC=vec3(.45,.75,.90); wide=.010; long_=1.1;
   }
-  float d=length(p); wide=max(wide,d*.0014); long_=max(long_,d*.0040); vA*=smoothstep(1.2,4.,d)*smoothstep(240.,150.,d);
+  float d=length(p); wide=max(wide,d*.0014); long_=max(long_,d*.0040); vA*=kind==3?1.:smoothstep(1.2,4.,d)*smoothstep(kind==2?300.:240.,kind==2?200.:150.,d);
   vec3 side=normalize(cross(go,p)); p+=side*k.x*wide+go*k.y*long_; gl_Position=lens*vec4(p,1.);
 }
 """

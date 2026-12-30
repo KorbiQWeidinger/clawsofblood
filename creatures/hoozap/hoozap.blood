@@ -6,16 +6,18 @@ namespace hoozap
 pub const WORDS: u64 = 8
 
 /// Bird 0 is the standard Hoozap. Any other `seed` grows one that differs a little, the same one every time.
-pub fn grow(seed: u64) -> Mesh {
-    let c = Mesh.new()
+/// `form` 1 and 2 are the same bird from fewer triangles: see `Mesh`.
+pub fn grow(seed: u64, form: u64) -> Mesh {
+    let c = Mesh { form, ..Mesh.new() }
     let skin = Skin.new(seed)
     let net = c.skin(skin)
+    if form > 0 { c.simplify(if form == 1 { 0.085 } else { 0.150 }) }
     c.claws()
     c.face(skin)
     c.coat(skin, net)
     c.tufts(skin)
     c.blades(seed)
-    c.arcs(seed)
+    if form == 0 { c.arcs(seed) }
     // The skin asks its masses, hard parts go along with what they belong to.
     for i in 0..c.verts.len() {
         let p = c.verts[i]
@@ -53,8 +55,12 @@ priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_
 
 /// Packs the vertices into `out`, then the indices of the bird and of its shine. Writes the three counts and returns 1, or 0 when `out` is too small.
 @export("hoozap_build")
-pub fn build(seed: u32, mut out: [u32], mut counts: [u32]) -> u32 {
-    let c = grow(seed.to_u64())
+pub fn build(seed: u32, mut out: [u32], mut counts: [u32]) -> u32 { build_form(seed, 0, mut out, mut counts) }
+
+/// The same for a bird further away: `form` 1 has about a quarter of the triangles, `form` 2 about a tenth.
+@export("hoozap_build_form")
+pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    let c = grow(seed.to_u64(), form.to_u64())
     let n = c.verts.len()
     counts[0] = n.to_u32()
     counts[1] = c.index.len().to_u32()
@@ -152,5 +158,5 @@ pub fn root(flag: u32) -> u32 {
     let counts: [u32; 3] = [0, 0, 0]
     let text: [u8; 1] = [0]
     let nums: [f32; 1] = [0.0]
-    build(0, mut words, mut counts) + traits(0, 0.0, mut nums) + kind(0) + one_in(0) + shader_text(0, mut text) + frame(mut nums, [0.0f32])
+    build(0, mut words, mut counts) + build_form(0, 1, mut words, mut counts) + traits(0, 0.0, mut nums) + kind(0) + one_in(0) + shader_text(0, mut text) + frame(mut nums, [0.0f32])
 }

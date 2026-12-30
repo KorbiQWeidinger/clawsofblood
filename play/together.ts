@@ -67,7 +67,7 @@ var Together = (() => {
 
   let agreed = false; try { agreed = localStorage.getItem(KEEP) === '1'; } catch { /* Asked again next time. */ }
   // An invite: whom to look for, and where he was when he sent it.
-  const asked = /[#&]with=([0-9a-f]{16})(?:\.(-?\d{1,8})\.(-?\d{1,8}))?/.exec(location.hash), friend = asked ? BigInt('0x' + asked[1]) : 0n;
+  const asked = /^#with=([0-9a-f]{16})(?:\.(-?\d{1,8})\.(-?\d{1,8}))?/.exec(location.hash), friend = asked ? BigInt('0x' + asked[1]) : 0n;
 
   let x: NetModule | null = null, me = 0n, id = 0n, visit = 0, timer = 0, box: CryptoKeyPair, open: Bytes, bytesAt: At<Uint8Array>, outAt: At<Uint8Array>, numbersAt: At<Float64Array>;
   let doors: ReturnType<typeof DoorTo>[] = [], local: BroadcastChannel | null = null, atDoor = false, inWorld = false, hosting = false, tried = 0, since = 0;
@@ -160,8 +160,8 @@ var Together = (() => {
   const door = (on: boolean) => {
     if (on === atDoor) return; atDoor = on;
     if (!on) { for (const d of doors) d.close(); doors = []; local?.close(); local = null; return; }
-    // For tests: `#door=local` finds tabs of the same browser only, `#door=9001` a service on this computer.
-    const test = /[#&]door=(local|\d+)/.exec(location.hash)?.[1], mine = [topic('all'), topic(hex(me))];
+    // For tests: `?door=local` finds tabs of the same browser only, `?door=9001` a service on this computer.
+    const test = /[?&]door=(local|\d+)/.exec(location.search)?.[1], mine = [topic('all'), topic(hex(me))];
     if (test === 'local') { local = new BroadcastChannel('wildbeat'); local.onmessage = e => { if (x && mine.includes(e.data?.to) && e.data.data instanceof Uint8Array) knock(e.data.data); }; x!.net_call(id); return; }
     doors = (test ? [`ws://localhost:${test}`] : DOORS).map(url => DoorTo(url, { up: () => { x?.net_call(id); }, heard: (t, data) => { if (x && mine.includes(t)) knock(data); } }));
     for (const d of doors) d.listen(mine);
@@ -249,7 +249,7 @@ var Together = (() => {
       const him = await until(6, () => places().find(p => p.id === friend) ?? null), a = him ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] }); return a && { x: a.x, y: a.y, z: a.z + 50, yaw: 0 };
     },
     /** An address that brings a friend to him, for as long as he plays. */
-    invite() { hosting = true; if (x) x.net_host(id, 1); const test = /[#&](door=\w+)/.exec(location.hash)?.[1]; return `${location.href.split(/[?#]/)[0]}#with=${hex(me)}.${Math.round(stand.x)}.${Math.round(stand.z)}${test ? '&' + test : ''}`; },
+    invite() { hosting = true; if (x) x.net_host(id, 1); const test = /[?&](door=\w+)/.exec(location.search)?.[1]; return `${location.href.split(/[?#]/)[0]}${test ? '?' + test : ''}#with=${hex(me)}.${Math.round(stand.x)}.${Math.round(stand.z)}`; },
     /** The lasting public key of everyone he is connected to, by the id of this visit. */
     who: () => new Map([...lines].flatMap(([k, l]) => l.who ? [[hex(k), l.who] as const] : [])),
     get me() { return x ? hex(me) : ''; },

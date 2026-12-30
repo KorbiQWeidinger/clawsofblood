@@ -1,35 +1,39 @@
-:root{color-scheme:dark;--ink:#dcecef;--dim:#a9c8ce;--gold:#e5b45c;--safe-b:env(safe-area-inset-bottom);--safe-l:env(safe-area-inset-left);--safe-r:env(safe-area-inset-right);--safe-t:env(safe-area-inset-top)}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#071417;color:var(--ink);font:15px/1.4 system-ui,sans-serif;overflow:hidden}
+/* What only the 3D pages need. Colours, glass and buttons come from site/look.css. */
+:root{--mute:102px}
+html,body{height:100%;overflow:hidden}
+body{background:#071417}
 #stage{position:fixed;inset:0}
 #view{width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-3px}
 #view:active{cursor:grabbing}
 #bones{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#bones line{stroke:#071417;stroke-width:5;stroke-linecap:round}
-#bones line+line{stroke:var(--gold);stroke-width:2.5}
-#bones circle{fill:#071417;stroke:var(--gold);stroke-width:2.5}
-#bones text{fill:var(--ink);font-size:13px;paint-order:stroke;stroke:#071417;stroke-width:4px;stroke-linejoin:round}
-header{position:fixed;left:calc(16px + var(--safe-l));top:calc(12px + var(--safe-t));pointer-events:none;text-shadow:0 1px 3px #000}
-#stats{margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim)}
-h1{margin:6px 0 0;font-size:24px;font-weight:600;line-height:1.2}
-#muse{position:fixed;margin:0;background:#071417;display:grid;place-items:center}
+#bones line{stroke:var(--base);stroke-width:5;stroke-linecap:round}
+#bones line+line{stroke:var(--accent);stroke-width:2.5}
+#bones circle{fill:var(--base);stroke:var(--accent);stroke-width:2.5}
+#bones text{fill:var(--ink);font-size:13px;paint-order:stroke;stroke:var(--base);stroke-width:4px;stroke-linejoin:round}
+header{position:fixed;left:calc(20px + var(--safe-l));right:calc(160px + var(--safe-r));top:calc(18px + var(--safe-t));pointer-events:none;text-shadow:0 1px 12px rgb(var(--c-base)/.8)}
+header h1{font-size:26px}
+#stats{margin:6px 0 0;font:12px/1.45 var(--font);font-variant-numeric:tabular-nums;color:var(--soft);white-space:pre-wrap;text-shadow:0 1px 2px #000}
+#back{position:fixed;right:calc(14px + var(--safe-r));top:calc(14px + var(--safe-t))}
+#mute{top:calc(14px + var(--safe-t))!important}
+#muse{position:fixed;margin:0;background:var(--base);display:grid;place-items:center}
 #muse[hidden]{display:none}
 #muse img{width:100%;height:100%;object-fit:contain;display:block}
-#bar{position:fixed;left:calc(12px + var(--safe-l));right:calc(12px + var(--safe-r));bottom:calc(12px + var(--safe-b));display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;pointer-events:none}
-#bar div{display:flex;gap:6px;pointer-events:auto}
-#bar button{min-height:44px;padding:0 14px;font:inherit;font-size:14px;color:var(--ink);background:#12292ecc;border:0;border-radius:8px;cursor:pointer}
-#bar button:hover{background:#1c3d44}
-#bar button[aria-pressed=true]{background:var(--gold);color:#1c1402;font-weight:600}
-#bar button:focus-visible,#view:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#note{position:fixed;inset:0;margin:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--dim);pointer-events:none;transition:opacity .5s}
+#dock{position:fixed;left:calc(14px + var(--safe-l));right:calc(14px + var(--safe-r));bottom:calc(14px + var(--safe-b));pointer-events:none}
+#dock>*,#bar>*{pointer-events:auto}
+#dock .name{pointer-events:none}
+#bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}
+@media (max-width:640px){#bar>.tabs{width:100%;flex-wrap:wrap}#bar button{flex:1 0 auto;padding:0 8px;font-size:14px}}
+@media (max-height:520px){#bar button,#bar .tabs button{min-height:38px}header h1{font-size:20px}}
+/* With a panel, the object stands in the part of the page that is left, and the tools take the panel's place. */
+.panel header h1{display:none}
+.panel header{top:calc(12px + var(--safe-t))}
+.panel:not(.tools) #bar,.panel.tools #dock .looks,.panel.tools #dock .name{display:none}
+.panel .kinds [aria-pressed=true]{background:var(--lit);box-shadow:var(--glow)}.panel .kinds [aria-pressed=true]::after{display:none!important}
+.panel #dock{max-width:440px;margin:0 auto}
+.panel #veil{position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgb(var(--c-base)/.55),transparent 18%,transparent 48%,rgb(var(--c-base)/var(--veil)))}
+@media (min-aspect-ratio:1/1){.panel #dock{left:auto;width:420px;margin:0}.panel #veil{background:linear-gradient(100deg,rgb(var(--c-base)/.3),transparent 30%,transparent 48%,rgb(var(--c-base)/var(--veil)) 72%)}.panel #bar{flex-direction:column}.panel #bar>.tabs{flex-wrap:wrap}.panel #bar button{flex:1 0 auto}}
+#note{position:fixed;inset:0;margin:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--soft);pointer-events:none;transition:opacity .5s}
 /* Comparing: the picture beside the object on a wide screen, above it on a tall one. */
-@media (min-aspect-ratio:1/1){.compare #stage{left:50%}.compare #muse{left:0;top:0;bottom:0;width:50%}.compare header h1{display:none}}
-@media (max-aspect-ratio:1/1){.compare #stage{top:48%;bottom:calc(120px + var(--safe-b))}.compare #muse{left:0;right:0;top:calc(112px + var(--safe-t));height:calc(48% - 112px - var(--safe-t))}.compare header h1{display:none}}
-@media (max-width:640px){#bar div{width:100%}#bar button{flex:1;padding:0 4px}}
-@media (max-height:480px){h1{font-size:18px}#bar button{min-height:40px}}
-/* A small plate for the title and the readout. */
-.tidy header{right:calc(12px + var(--safe-r));left:calc(12px + var(--safe-l));top:calc(10px + var(--safe-t));width:fit-content;max-width:640px;background:#0b1c20d9;border-radius:8px;padding:7px 12px;display:flex;flex-direction:column-reverse;text-shadow:none}
-/* Room for the mute button of sounds/sound.ts, on pages that have it. */
-.tidy:has(#mute) header{right:calc(66px + var(--safe-r))}
-.tidy h1{margin:0;font-size:14px}.tidy #stats{white-space:normal}
-@media (prefers-reduced-motion:reduce){#note{transition:none}}
+.compare header h1{display:none}
+@media (min-aspect-ratio:1/1){.compare #stage{left:50%}.compare #muse{left:0;top:0;bottom:0;width:50%}}
+@media (max-aspect-ratio:1/1){.compare #stage{top:44%;bottom:calc(230px + var(--safe-b))}.compare #muse{left:0;right:0;top:calc(76px + var(--safe-t));height:calc(44% - 80px - var(--safe-t))}}

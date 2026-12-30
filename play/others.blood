@@ -9,16 +9,16 @@ namespace play
 const BEATING: u32 = 1
 const WAITS: u32 = 2
 
-priv fn part(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
-priv fn whole(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
+priv fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
+priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
 
 /// `waits` says that his player is in the menu.
 pub fn pack(b: hoozap_moves.Bird, waits: bool) -> [u32; 3] {
     let flags = (if b.beating { BEATING } else { 0u32 }) | (if waits { WAITS } else { 0u32 })
     [
-        part(b.yaw, -std.f32.PI, std.f32.PI, 65535.0) | (part(b.climb, -1.6, 1.6, 65535.0) << 16),
-        part(b.bank, -1.6, 1.6, 255.0) | (part(b.speed, 0.0, 42.5, 255.0) << 8) | (part(b.effort, 0.0, 1.0, 255.0) << 16) | (part(b.tuck, 0.0, 1.0, 255.0) << 24),
-        part(b.beat, 0.0, 1.0, 255.0) | (part(b.load, -0.5, 3.6, 255.0) << 8) | (part(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
+        narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0) | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
+        narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (narrow(b.tuck, 0.0, 1.0, 255.0) << 24),
+        narrow(b.beat, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
     ]
 }
 
@@ -26,11 +26,11 @@ pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, boo
     let (a, b, c) = (form[0], form[1], form[2])
     (hoozap_moves.Bird {
         x, y, z
-        yaw: whole(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0), climb: whole(a >> 16, -1.6, 1.6, 65535.0)
-        bank: whole(b & 0xff, -1.6, 1.6, 255.0), speed: whole((b >> 8) & 0xff, 0.0, 42.5, 255.0)
-        effort: whole((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: whole(b >> 24, 0.0, 1.0, 255.0)
-        beat: whole(c & 0xff, 0.0, 1.0, 255.0), load: whole((c >> 8) & 0xff, -0.5, 3.6, 255.0)
-        lean: whole((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: (c >> 24) & BEATING != 0
+        yaw: widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0), climb: widen(a >> 16, -1.6, 1.6, 65535.0)
+        bank: widen(b & 0xff, -1.6, 1.6, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0)
+        effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: widen(b >> 24, 0.0, 1.0, 255.0)
+        beat: widen(c & 0xff, 0.0, 1.0, 255.0), load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
+        lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: (c >> 24) & BEATING != 0
     }, (c >> 24) & WAITS != 0)
 }
 

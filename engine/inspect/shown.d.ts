@@ -31,7 +31,10 @@ interface Shown {
   draw(view: View, w: number, h: number): void;
   bones?(view: View, w: number, h: number): Joint[];
   toggles?: { name: string; key: Toggle }[];
-  tidy?: boolean;
+  panel?: HTMLElement[];
+  acts?: { name: string; go: () => string }[];
+  fits?: { tan(aspect: number): number; wide: number; tall: number };
+  whole?(): boolean;
   stats?(): Line[];
 }
 
@@ -39,6 +42,8 @@ interface Inspector {
   (it: Shown): void;
   /** Shows a message instead of the page. */
   fail(message: string): void;
+  /** Shows the tools in place of the panel, or the panel again. */
+  tools?(on: boolean): void;
   /** Set to stop drawing on every frame. */
   held?: boolean;
   /** Set once the first picture is drawn. */
