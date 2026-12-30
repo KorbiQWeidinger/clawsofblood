@@ -54,6 +54,7 @@ void folded(inout vec3 p,inout vec3 n,float t,float turn_,float over,vec2 seat){
   float e=w*lie; way=vec3(way.x*cos(e)-way.z*sin(e),way.y,way.x*sin(e)+way.z*cos(e));
   p=mix(open,near,lie); n=way; p.x*=m; n.x*=m;
 }
+@@RIG@@
 vec3 spin(vec3 v,vec3 axis,float a){ float c=cos(a); return v*c+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-c); }
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
 out vec3 vP; out vec3 vN; out vec3 vRest; out float vHead; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
@@ -79,6 +80,12 @@ void main(){
     vP.y+=.012*breath*aPull.x;
   }
   if(fold>0.&&wing>0.) folded(vP,vN,wing,plume?aRig.x:0.,!plume?-.13*smoothstep(.15,.45,wing):aKind.x==13u&&aNor.z<0.?.17-.02*wing:0.,aSpot.yz*4.-2.);
+  if(rig[5].w>0.){
+    if(wing>0.) aloft(vP,vN,wing,plume?aRig.x:0.,aKind.x==13u?aSpot.z*4.-2.:0.,aKind.x==3u||aKind.x==14u?aSpot.x*4.-2.:aKind.x==15u?1.:aKind.x==16u?.6:0.);
+    if(aKind.x==9u||aKind.x==10u) trailing(vP,vN);
+    // Its outer feathers fan out, the middle one stays. The shine goes by its place.
+    if(aPull.y>0.) steered(vP,vN,aPull.y,aKind.x==4u?(aMore.x>.8?0.:sign(aPos.x)):aKind.x==14u?sign(aPos.x)*smoothstep(.24,.34,abs(aPos.x)):clamp((aSpot.x*4.-2.)*2.5,-1.,1.));
+  }
   // The head turns as one solid piece round the base of the skull. Every place on the neck takes a part of the angle, so nothing shears.
   float angle=length(turn);
   if(angle>1e-5&&aPull.x>0.){
@@ -91,7 +98,7 @@ void main(){
     float n=aMore.x*83., wait=8.+7.*hash(vec2(n,2.)), beat=mod(pulse.x+n*1.7,wait), step_=floor(pulse.x*13.+n);
     float idle=step(beat,.42)*(1.-.5*beat/.42)*step(.22,hash(vec2(step_,n))), again=mod(pulse.x+n*2.3,6.+4.*hash(vec2(n,3.))), hot=step(again,.42)*(1.-.5*again/.42)*step(.22,hash(vec2(step_,n+5.)))*step(.2,pulse.y);
     float fire=max(idle,hot)*step(fold,.02), t=aSpot.y*4.-2., k=floor(t*12.+.5);
-    vec3 way=normalize(aNor), side=normalize(cross(way,(EYE-place)/kin[0].x-vP));
+    vec3 way=normalize(vN), side=normalize(cross(way,(EYE-place)/kin[0].x-vP));
     float bend=(hash(vec2(k,step_+n))-.5)*.75+(hash(vec2(floor(k*.5),step_+n+9.))-.5)*.45;
     vP+=side*(bend*.20*aLeaf.x*smoothstep(0.,.12,t)*smoothstep(1.,.88,t)+(aSpot.x*4.-2.)*.034*step(.01,fire)*(.45+.55*sin(3.14159*sat(t*.92+.04))));
     vHead=fire; vN=vec3(0.,0.,1.);
@@ -112,6 +119,7 @@ void main(){
 """
 
 const FRAG: str = """
+uniform vec4 rig[7];
 in vec3 vP; in vec3 vN; in vec3 vRest; in float vHead; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
 // Where the eyes look: right and up.
 uniform vec2 gaze;
@@ -175,9 +183,9 @@ void main(){
     lone=mix(hash(vec2(vSeed*91.,3.))-.5,h-.5,step(.3,fray))*mix(.9,.10,step(.3,fray)); hair=(h-.5)*mix(.35,.55,fray)*smoothstep(.1,.5,vLeaf.x)+strands(s_*mix(26.,30.,fray)+vSeed*90.,vLeaf.x*2.5)*mix(.5,.9,fray)+(strands(s_*62.+vSeed*50.,vLeaf.x*3.)*1.6+strands(s_*120.+vSeed*20.,vLeaf.x*4.)*2.2+strands(s_*200.+vSeed*70.,vLeaf.x*5.)*1.9)*mix(1.,.8,fray)+(one-.5)*.35*part_;
   }
   vec3 V=normalize(EYE-vP), N=normalize(vN);
-  vec3 W=N, R=U[5].xyz, L=normalize(vec3(U[7].x,0.,U[7].z)), Vw=V;
+  vec3 W=N, R=U[5].xyz, up_=rig[5].w>0.?rig[6].xyz:vec3(0.,1.,0.), L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_)), Vw=V;
   // The lights ride with the camera, so every angle keeps its warm and its cyan side.
-  vec3 key=normalize(-.45*R+vec3(0.,.72,0.)+.75*L);
+  vec3 key=normalize(-.45*R+.72*up_+.75*L);
   bool blade=vKind>=3&&vKind<=5, tuft=vKind>=11; int kind=tuft?vKind-11:vKind;
   float away=dot(W,Vw);
   // Flat blades have two faces. A tuft that leans past the outline keeps the light of the edge it stands on.
@@ -185,7 +193,7 @@ void main(){
   float nv=sat(dot(W,Vw)), f=1.-nv, lit=dot(W,key)*.5+.5, x=dot(W,R);
   lit=smoothstep(.24,1.,lit);
   float open=smoothstep(.0,1.,vOpen);
-  float cold=smoothstep(-.15,.85,x), warm=smoothstep(-.05,.85,-x)*(.55+.45*sat(W.y+.6));
+  float cold=smoothstep(-.15,.85,x), warm=smoothstep(-.05,.85,-x)*(.55+.45*sat(dot(W,up_)+.6));
   vec3 dark, mid, light; float rim=1., gloss=0.;
   vec3 add=vec3(0.); float carve=0., pale=0., fine=0., dye=0., gilt=0.;
   if(kind<=1){
@@ -264,7 +272,7 @@ void main(){
     rim=.32; lit=mix(lit,.55,.45); dye=1.-tip; gilt=tip;
   } else if(vKind==6){
     // Polished like old brass: it mirrors a pale sky above, a dark shore, and a warm glow from below.
-    float mirror=dot(reflect(-V,N),normalize(vec3(0.,1.,0.)-.35*R)), sky=smoothstep(-.10,.55,mirror), shore=smoothstep(.45,.0,abs(mirror+.22)), glow=smoothstep(-.35,-.95,mirror);
+    float mirror=dot(reflect(-V,N),normalize(up_-.35*R)), sky=smoothstep(-.10,.55,mirror), shore=smoothstep(.45,.0,abs(mirror+.22)), glow=smoothstep(-.35,-.95,mirror);
     // Inside the mouth it is dark.
     float under=step(1.5,vSpot.z), in_=under>.5?smoothstep(.10,.40,vSpot.y)*smoothstep(.93,.80,vSpot.x):smoothstep(.06,.30,vSpot.z);
     float u=vSpot.x, s=under>.5?.8:abs(vSpot.y), out_=1.-under, seam=.17+.16*s, cere=out_*smoothstep(.04,-.04,u-seam);
@@ -437,7 +445,7 @@ void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
-        0 => "$COMMON$VERT",
+        0 => "$COMMON$VERT".replace("@@RIG@@", RIG),
         1 => "$COMMON$FRAG",
         2 => FULL.clone(),
         3 => "$COMMON$SKY",

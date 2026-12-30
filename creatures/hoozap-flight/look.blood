@@ -1,0 +1,183 @@
+/// The GLSL of the land, the water, the sky and the moving air. Hoozap himself brings his own shaders.
+namespace flight
+
+const COMMON: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens;
+// The camera in the world, its x and z from 0 to 1024, and the time. Then the bird from the camera and his height above
+// the ground, and the way he looks with how far his wings are tucked in.
+uniform vec4 eye, bird, way;
+uniform sampler2D land, dome;
+const vec3 SUN=normalize(vec3(-.62,.34,-.70));
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float high(vec2 p){ return textureLod(land,(p*.5+.5)/512.,0.).r; }
+// The clear sky, which is also the haze that far things fade into.
+vec3 haze(vec3 d){
+  float y=max(d.y,0.), sun=sat(dot(normalize(vec3(d.x,0.,d.z)),normalize(vec3(SUN.x,0.,SUN.z)))*.5+.5);
+  vec3 low=mix(vec3(.150,.300,.350),vec3(.640,.480,.360),pow(sun,5.)), up=vec3(.040,.110,.170);
+  return mix(low,mix(up,vec3(.110,.200,.260),pow(sun,2.)),1.-exp(-y*3.4));
+}
+vec3 far(vec3 c,vec3 p){ float d=length(p); vec3 v=p/d; float k=1.-exp(-pow(d/300.,1.6)-d*.0006); return mix(c,haze(vec3(v.x,max(v.y,.0),v.z)),k); }
+// His shadow: wings and body, softer and fainter the higher he flies.
+float shade(vec2 p){
+  p-=bird.xz; vec2 f=way.xz, q=vec2(dot(p,vec2(-f.y,f.x)),dot(p,f)); float soft=.16+bird.w*.035, open=1.-.6*way.w;
+  float w=smoothstep(1.+soft*1.2,1.-soft*1.2,length(q/vec2(1.05*open+soft*.5,.26+soft*.6))), b=smoothstep(1.+soft,1.-soft,length((q+vec2(0.,.15))/vec2(.24+soft*.5,.62+soft*.5)));
+  return 1.-.62*max(w,b)*exp(-bird.w/38.);
+}
+"""
+
+const LAND_V: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec2 aAt;
+out vec3 vP; out vec2 vW;
+void main(){
+  vec2 p=aAt+aPos.xy; vW=p+eye.xz; ivec2 i=ivec2(floor(vW*.5+.5))&511;
+  vP=vec3(p.x,texelFetch(land,i,0).r-aPos.z*7.-eye.y,p.y); gl_Position=lens*vec4(vP,1.);
+}
+"""
+
+const LAND_F: str = """
+in vec3 vP; in vec2 vW; out vec4 o;
+void main(){
+  float y=vP.y+eye.y, d=length(vP); if(y<-3.) discard;
+  float e=1.4+d*.012; vec3 N=normalize(vec3(high(vW-vec2(e,0.))-high(vW+vec2(e,0.)),2.*e,high(vW-vec2(0.,e))-high(vW+vec2(0.,e))));
+  // Broad flat planes, as if cut with a knife, over the smooth form.
+  vec3 F=normalize(cross(dFdy(vP),dFdx(vP))); F*=sign(F.y+1e-5); vec3 W=normalize(mix(N,F,.45*smoothstep(240.,60.,d)));
+  float slope=1.-N.y, near=smoothstep(90.,15.,d), a=vn(vW*.045), b=vn(vW*.21+7.), c=vn(vW*1.3)*near+.5*(1.-near), blade=vn(vec2(vW.x*7.+vW.y*2.,vW.y*1.6))*near+.5*(1.-near);
+  vec3 grass=mix(vec3(.050,.135,.115),vec3(.145,.270,.150),a*.65+b*.35); grass=mix(grass,vec3(.230,.300,.140),smoothstep(.62,.95,b)*.5); grass*=.80+.40*blade*c+.2*c;
+  vec3 rock=mix(vec3(.105,.145,.185),vec3(.235,.275,.310),b*.6+c*.4); rock*=.85+.3*vn(vec2(y*1.7+a*4.,b*3.));
+  vec3 sand=mix(vec3(.280,.255,.210),vec3(.400,.350,.270),b);
+  vec3 col=mix(grass,rock,smoothstep(.20,.40,slope+.10*(b-.5)+smoothstep(38.,60.,y)*.25)); col=mix(sand,col,smoothstep(1.1,2.6,y+b*1.2));
+  float key=sat(dot(W,SUN)*.75+.25), sky_=.5+.5*W.y;
+  float cast=shade(vP.xz);
+  vec3 light=vec3(1.55,1.18,.85)*key*key*1.35*mix(1.,cast,.9)+vec3(.34,.52,.62)*sky_*cast;
+  col*=light; col*=mix(.55,1.,smoothstep(-.6,.7,y));
+  o=vec4(far(col,vP),1.);
+}
+"""
+
+const STAND_V: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in float aShade;
+layout(location=3) in vec4 aAt;
+layout(location=4) in vec2 aOwn;
+uniform int kind;
+out vec3 vP; out vec3 vN; out float vShade; flat out float vOwn;
+void main(){
+  float s=sin(aOwn.x), c=cos(aOwn.x); mat3 m=mat3(c,0.,s,0.,1.,0.,-s,0.,c); vec3 p=aPos*aAt.w, w=vec3(aAt.xz+eye.xz,0.);
+  if(kind==0) p.xz*=mix(.85,1.25,fract(aOwn.y*7.3)); else p.x+=p.y*(aOwn.y-.5)*.35;
+  p=m*p; if(kind==0){ float t=eye.w; p.xz+=vec2(.9,.5)*aPos.y*aPos.y*aAt.w*.020*(1.+sin(t*1.1+w.x*.05)+.4*sin(t*2.9+w.y)); }
+  vP=p+aAt.xyz; vN=m*aNor; vShade=aShade; vOwn=aOwn.y; gl_Position=lens*vec4(vP,1.);
+}
+"""
+
+const STAND_F: str = """
+in vec3 vP; in vec3 vN; in float vShade; flat in float vOwn; uniform int kind; out vec4 o;
+void main(){
+  vec3 N=normalize(vN), V=normalize(-vP); float key=sat(dot(N,SUN)*.7+.3), rim=pow(1.-sat(dot(N,V)),3.);
+  vec3 c=kind==0?mix(vec3(.030,.085,.090),mix(vec3(.085,.210,.160),vec3(.150,.240,.120),vOwn),vShade):mix(vec3(.110,.140,.175),vec3(.270,.300,.330),vShade);
+  if(kind==0&&vShade<.01) c=vec3(.090,.075,.070);
+  c*=vec3(1.55,1.18,.85)*key*key*1.4+vec3(.34,.52,.62)*(.55+.45*N.y); c+=vec3(.05,.16,.19)*rim*.5;
+  o=vec4(far(c,vP),1.);
+}
+"""
+
+const WATER_V: str = """
+out vec3 vP;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vP=vec3(k.x*1100.,-eye.y,k.y*1100.); gl_Position=lens*vec4(vP,1.); }
+"""
+
+const WATER_F: str = """
+in vec3 vP; out vec4 o;
+vec3 dome_(vec3 d){ return texture(dome,vec2(atan(d.x,-d.z)/6.28318+.5,sqrt(sat(d.y)))).rgb; }
+void main(){
+  float d=length(vP), t=eye.w; vec2 w=vP.xz+eye.xz; vec3 V=vP/d;
+  float k=1./(1.+d*.016); vec2 n=vec2(vn(w*.55+t*.5)-vn(w*.55+31.-t*.4),vn(w*.62+9.-t*.45)-vn(w*.62+57.+t*.5))*.16*k+vec2(vn(w*.11+t*.12)-.5,vn(w*.11+40.-t*.1)-.5)*.10*k;
+  vec3 N=normalize(vec3(n.x,1.,n.y)), R=reflect(V,N); R.y=abs(R.y); float f=.04+.96*pow(1.-sat(-dot(V,N)),5.);
+  float deep=-high(w); vec3 body=mix(vec3(.080,.230,.225),vec3(.016,.060,.078),smoothstep(.2,4.5,deep));
+  vec3 c=mix(body,dome_(R),f*.85+.06); c*=mix(1.,shade(vP.xz),.75);
+  c+=vec3(1.,.72,.45)*pow(sat(dot(R,SUN)),220.)*2.2;
+  float foam=smoothstep(1.1,.1,deep+.45*sin(t*.9+w.x*.12+w.y*.09)+.5*(vn(w*.9+t*.3)-.5)); c=mix(c,vec3(.55,.68,.68),foam*.42*step(-.5,deep));
+  o=vec4(far(c,vP),1.);
+}
+"""
+
+const FULL_V: str = """
+uniform mat4 back;
+out vec3 vD; out vec2 vUv;
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vUv=p; p=p*2.-1.; vec4 a=back*vec4(p,1.,1.); vD=a.xyz/a.w; gl_Position=vec4(p,1.,1.); }
+"""
+
+/// The sky with its clouds, painted once onto a dome.
+const DOME_F: str = """
+in vec3 vD; in vec2 vUv; out vec4 o;
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<6;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+void main(){
+  float a=(vUv.x-.5)*6.28318, y=vUv.y*vUv.y, r=sqrt(max(0.,1.-y*y)); vec3 d=vec3(sin(a)*r,y,-cos(a)*r);
+  vec3 c=haze(d); float s=sat(dot(d,SUN)); vec2 p=d.xz/(y+.16)*1.15; float n=fbm(p+fbm(p*.7+4.)*1.3), m=fbm(p*2.3+n*2.+11.);
+  float bank=smoothstep(.46,.78,n*.8+m*.28)*smoothstep(.0,.10,y), lit=sat((n-fbm(p+vec2(SUN.x,SUN.z)*.22+fbm(p*.7+4.)*1.3))*3.2+.35);
+  vec3 cloud=mix(vec3(.060,.110,.150),mix(vec3(.300,.400,.440),vec3(1.05,.740,.500),pow(s,2.5)),lit);
+  c=mix(c,cloud,bank*.82); c+=vec3(1.,.66,.38)*(pow(s,38.)*.40+pow(s,7.)*.13)*(1.-bank*.55);
+  o=vec4(c,1.);
+}
+"""
+
+const SKY_F: str = """
+in vec3 vD; in vec2 vUv; out vec4 o;
+void main(){
+  vec3 d=normalize(vD); vec2 q=vec2(atan(d.x,-d.z)/6.28318+.5,sqrt(sat(d.y)));
+  // One gradient on both sides of the seam behind the dome's back.
+  vec3 c=textureLod(dome,q,0.).rgb;
+  o=vec4(mix(haze(d),c,smoothstep(.0,.05,d.y))+(hash(gl_FragCoord.xy)-.5)*.008,1.);
+}
+"""
+
+/// Rising air, made visible by glowing dust that spirals up in it. The breeze carries thin streaks along.
+const AIR_V: str = """
+layout(location=0) in vec4 aAt;
+layout(location=1) in vec2 aUp;
+uniform int kind; uniform vec3 right, up; uniform vec4 drift;
+out vec2 vK; out float vA; out vec3 vC;
+void main(){
+  int i=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k;
+  float n=float(i)+float(gl_InstanceID)*131., a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), h=hash(vec2(n,3.)), t=eye.w; vec3 p, go; float wide, long_;
+  if(kind==0){
+    float u=fract(a+t*aUp.x*mix(.7,1.2,b)/aUp.y), r=aAt.w*(.18+.72*sqrt(h))*(1.+.12*sin(t*.7+n)), w=6.2832*b+t*aUp.x/aAt.w*mix(1.6,.8,h)+u*3.;
+    p=aAt.xyz+vec3(cos(w)*r,u*aUp.y,sin(w)*r); go=normalize(vec3(-sin(w)*.75,1.,cos(w)*.75));
+    vA=smoothstep(0.,.08,u)*smoothstep(1.,.72,u)*(.55+.45*sin(t*2.+n)); vC=mix(vec3(1.,.74,.40),vec3(.55,.90,.95),smoothstep(.55,1.,u)); wide=.035+.035*h; long_=.16+.30*b;
+  } else {
+    vec3 box=vec3(64.,40.,64.); p=mod(vec3(a,b,h)*box+vec3(drift.x,0.,drift.y)-vec3(eye.x,eye.y,eye.z),box)-box*.5; go=normalize(vec3(2.,.12*sin(t+n),1.1));
+    vA=.20*smoothstep(32.,20.,length(p))*smoothstep(1.5,5.,length(p))*smoothstep(.0,.5,sin(t*.8+n)); vC=vec3(.65,.85,.90); wide=.012; long_=1.3;
+  }
+  float d=length(p); wide=max(wide,d*.0011); vA*=smoothstep(1.2,4.,d)*smoothstep(400.,220.,d);
+  vec3 side=normalize(cross(go,p)); p+=side*k.x*wide+go*k.y*long_; gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const AIR_F: str = """
+in vec2 vK; in float vA; in vec3 vC; out vec4 o;
+void main(){ float a=1.-abs(vK.x), b=1.-vK.y*vK.y; o=vec4(vC*vA*a*b*b*.85,1.); }
+"""
+
+/// The complete source of program half `id`.
+pub fn shader(id: u32) -> str {
+    match id {
+        0 => "$COMMON$LAND_V",
+        1 => "$COMMON$LAND_F",
+        2 => "$COMMON$STAND_V",
+        3 => "$COMMON$STAND_F",
+        4 => "$COMMON$WATER_V",
+        5 => "$COMMON$WATER_F",
+        6 => "$COMMON$FULL_V",
+        7 => "$COMMON$DOME_F",
+        8 => "$COMMON$SKY_F",
+        9 => "$COMMON$AIR_V",
+        10 => "$COMMON$AIR_F",
+        _ => "",
+    }
+}
