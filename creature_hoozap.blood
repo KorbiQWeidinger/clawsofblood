@@ -1,0 +1,338 @@
+/// Hoozap, the thunder owl: a round, big-eyed owlet with storm-dark wings, golden lightning ears and
+/// feet of glowing grains. It hovers upright and lies forward when it flies.
+///
+/// The bird is grown in the units of its original drawing (see `creature_hoozap_kit.blood`), then scaled,
+/// tied to its joints and shaded here.
+namespace wilds
+
+/// Metres per unit of the drawing: a wingspan of about 2.2 m.
+pub const HOOZAP_SCALE: f32 = 0.31
+/// The middle of the bird in the drawing, which becomes the origin.
+const HOOZAP_MIDDLE: math.Vec3 = math.Vec3 { x: 0.04, y: 0.30, z: 0.0 }
+
+/// Joints: the body, then the head, four lids, the body again as the root of the tail, the tail, two feet,
+/// for each wing the body again, shoulder, elbow and wrist, and last the bolt.
+const HOOZAP_J_LIDS: u64 = 2
+const HOOZAP_J_RUMP: u64 = 6
+const HOOZAP_J_FEET: u64 = 8
+const HOOZAP_J_WINGS: u64 = 10
+/// Moves with the body but never leans, so that the strike flies level.
+const HOOZAP_J_BOLT: u64 = 18
+pub const HOOZAP_JOINTS: u64 = 19
+
+pub fn hoozap_traits() -> Traits {
+    Traits { name: "Hoozap", moves: FLIES, length: 1.0, height: 1.15, joints: HOOZAP_JOINTS.to_u32(), pace: 5.0, dash: 13.0 }
+}
+
+/// A point of the drawing in the creature's own space.
+priv fn hoozap_home(p: math.Vec3) -> math.Vec3 { p.sub(HOOZAP_MIDDLE).scale(HOOZAP_SCALE) }
+
+/// How far a point lies along the chain of a wing: 0 at the body, 1 past the shoulder, 2 past the elbow, 3 at the hand.
+priv fn hoozap_reach(p: math.Vec3) -> f32 {
+    let d = (p.x - 0.04).abs() - 0.80
+    step01(-0.10, 0.70, d) + step01(0.45, 1.5, d) + step01(1.1, 2.6, d)
+}
+
+/// The joint a particle follows and how far it leans to the next.
+priv fn hoozap_tie(p: HoozapMote) -> (u8, f32) {
+    let at = p.hinge
+    let side: u64 = if at.x < 0.04 { 0 } else { 1 }
+    let wing = p.bone == HOOZAP_WING_L || p.bone == HOOZAP_WING_R || (p.bone == HOOZAP_BODY && (at.x - 0.04).abs() > 0.72)
+    if wing {
+        let k = std.f32.min(hoozap_reach(at), 2.999)
+        let whole = std.f32.floor(k)
+        return ((HOOZAP_J_WINGS + side * 4).to_u8() + whole.to_u8(), k - whole)
+    }
+    if p.bone == HOOZAP_HEAD {
+        // Below its middle the back of the head bends with the neck beneath it, so the nape never opens.
+        return (0, mix(1.0, step01(-0.10, 1.0, at.y), step01(0.50, -0.15, at.z)))
+    }
+    if p.bone == HOOZAP_LID_UP { return ((HOOZAP_J_LIDS + side).to_u8(), 0.0) }
+    if p.bone == HOOZAP_LID_LOW { return ((HOOZAP_J_LIDS + 2 + side).to_u8(), 0.0) }
+    if p.bone == HOOZAP_FEET { return ((HOOZAP_J_FEET + side).to_u8(), 0.0) }
+    if p.bone == HOOZAP_TAIL { return (HOOZAP_J_RUMP.to_u8(), 1.0) }
+    let neck = step01(-0.10, 1.0, at.y) * step01(1.05, 0.55, (at.x - 0.04).abs())
+    if neck > 0.0 { return (0, neck) }
+    (HOOZAP_J_RUMP.to_u8(), 0.85 * step01(-0.40, -0.95, at.y))
+}
+
+/// The drawing's colours in light that adds up, a little lifted for the game's darker skies.
+priv fn hoozap_tint(c: math.Vec3, gain: f32) -> math.Vec3 {
+    v3(c.x * c.x * (c.x * 0.3 + 0.7), c.y * c.y * (c.y * 0.3 + 0.7), c.z * c.z * (c.z * 0.3 + 0.7)).scale(gain)
+}
+
+/// One particle of the drawing, scaled, tied to its joint and given one of the game's materials.
+priv fn hoozap_settle(p: HoozapMote, strand: bool) -> Particle {
+    let (bone, blend) = hoozap_tie(p)
+    // White plumage is bright enough; the dark feathers need the most help.
+    let bright = step01(0.45, 0.70, p.color.y)
+    let color = hoozap_tint(p.color, mix(if p.kind == HOOZAP_BARB { 2.3 } else { 2.4 }, 1.15, bright))
+    let kind = ROCK
+    let glow: f32 = 0.0
+    if strand {
+        kind = if p.kind == HOOZAP_FUR { FUR } else if p.kind == HOOZAP_BOLT { CRYSTAL } else { FEATHER }
+        if p.kind == HOOZAP_BOLT { glow = p.glow } else if p.kind == HOOZAP_EDGE { glow = p.glow * 0.30 }
+        color = color.lerp(hoozap_tint(hoozap_rgb(246.0, 178.0, 104.0), 1.1), p.heat * 0.72)
+    } else if p.kind == HOOZAP_BEAD {
+        kind = LEAF
+        color = hoozap_tint(p.color, 1.0)
+        glow = 0.05 * p.glow
+    } else if p.kind == HOOZAP_BALL {
+        kind = SKIN
+        color = hoozap_tint(p.color, 1.25)
+        glow = p.glow
+    } else if p.kind == HOOZAP_GLINT {
+        kind = LAMP
+        glow = p.glow
+    } else if p.kind == HOOZAP_VANE {
+        kind = SKIN
+        color = hoozap_tint(p.color, 1.35)
+    } else if p.kind == HOOZAP_SKIN {
+        kind = SKIN
+        // Bright enough to pass for plumage from afar, where fewer, wider particles stand in for the coat.
+        color = hoozap_tint(p.color, 5.0)
+    } else if p.kind == HOOZAP_EMBERGLASS {
+        glow = 0.10 * p.glow
+    } else if p.kind == HOOZAP_LID {
+        kind = SKIN
+        color = hoozap_tint(p.color, 1.3)
+    }
+    // Thin vanes let light through, so neither face of a wing goes black or glares.
+    let normal = if (strand && p.kind != HOOZAP_FUR) || (!strand && p.kind == HOOZAP_VANE) { unit3(p.normal.add(v3(0.0, 0.75, 0.0))) } else { unit3(p.normal.add(v3(0.0, 0.18, 0.0))) }
+    Particle { pos: hoozap_home(p.pos), width: p.width * HOOZAP_SCALE, tip: p.tip.scale(HOOZAP_SCALE), color, normal, kind, bone, blend, glow, fx: p.fx }
+}
+
+const HOOZAP_CELL: f32 = 0.03
+const HOOZAP_GX: u64 = 88
+const HOOZAP_GY: u64 = 60
+const HOOZAP_GZ: u64 = 48
+
+/// The cell of the shade grid that holds `p`, or nothing outside it.
+priv fn hoozap_cell(p: math.Vec3) -> Option<u64> {
+    let x = p.x / HOOZAP_CELL + 44.0
+    let y = p.y / HOOZAP_CELL + 34.0
+    let z = p.z / HOOZAP_CELL + 24.0
+    if x < 0.0 || y < 0.0 || z < 0.0 { return .None }
+    let (i, j, k) = (x.to_u64(), y.to_u64(), z.to_u64())
+    if i >= HOOZAP_GX || j >= HOOZAP_GY || k >= HOOZAP_GZ { return .None }
+    .Some(i + HOOZAP_GX * (j + HOOZAP_GY * k))
+}
+
+/// How much light comes along `dir` to `from` through the plumage.
+priv fn hoozap_clear(g: Vec<f32>, from: math.Vec3, dir: math.Vec3, steps: u64) -> f32 {
+    let sum: f32 = 0.0
+    for k in 0..steps {
+        let .Some(i) = hoozap_cell(from.add(dir.scale(HOOZAP_CELL * (k.to_f32() + 0.5)))) else { break }
+        sum += g[i]
+    }
+    std.f32.exp(-0.55 * sum)
+}
+
+priv fn hoozap_shade(g: Vec<f32>, p: Particle, wide: bool) -> Particle {
+    if p.fx > 0 || p.kind == LAMP { return p }
+    let n = p.normal
+    let from = p.pos.add(p.tip.scale(0.5)).add(n.scale(HOOZAP_CELL * 1.6))
+    let side = side_of(n)
+    let other = n.cross(side)
+    let open = hoozap_clear(g, from, n, 7)
+        + hoozap_clear(g, from, unit3(n.scale(0.6).add(side)), 8) + hoozap_clear(g, from, unit3(n.scale(0.6).sub(side)), 8)
+        + hoozap_clear(g, from, unit3(n.scale(0.6).add(other)), 8) + hoozap_clear(g, from, unit3(n.scale(0.6).sub(other)), 8)
+    let lit = hoozap_clear(g, from, sun(), 24)
+    Particle { sun: if wide { mix(0.45, 1.0, lit) } else { mix(0.26, 1.0, lit) }, sky: mix(0.42, 1.0, open / 5.0), ..p }
+}
+
+/// Bakes how much sun and sky reach every particle.
+priv fn Cloud.hoozap_bake(mut c: Cloud) {
+    let g: Vec<f32> = Vec.filled(HOOZAP_GX * HOOZAP_GY * HOOZAP_GZ, 0.0)
+    let face = HOOZAP_CELL * HOOZAP_CELL
+    for p in c.discs {
+        let .Some(i) = hoozap_cell(p.pos) else { continue }
+        g[i] += std.f32.min(0.5, 3.1 * p.width * p.width / face)
+    }
+    for p in c.strands {
+        if p.fx > 0 { continue }
+        let area = p.width * std.f32.sqrt(p.tip.length_sq()) * 0.18 / face
+        for k in 0..3 {
+            let .Some(i) = hoozap_cell(p.pos.add(p.tip.scale(k.to_f32() * 0.4 + 0.1))) else { continue }
+            g[i] += area
+        }
+    }
+    for i in 0..g.len() { g[i] = std.f32.min(g[i], 1.6) }
+    for i in 0..c.discs.len() { c.discs[i] = hoozap_shade(g, c.discs[i], c.discs[i].bone < 6 && c.discs[i].bone > 1) }
+    for i in 0..c.strands.len() { c.strands[i] = hoozap_shade(g, c.strands[i], false) }
+}
+
+/// A jagged bolt from `a` to `b` in metres: a wide blue halo round a white core, with forks.
+priv fn Cloud.hoozap_bolt(mut c: Cloud, a: math.Vec3, b: math.Vec3, rough: f32, width: f32, fork: bool) {
+    let n: u64 = 13
+    let prev = a
+    for i in 1..=n {
+        let t = i.to_f32() / n.to_f32()
+        let j = if i == n { 0.0 } else { rough * std.f32.sin(t * std.f32.PI * 0.9 + 0.2) }
+        let q = a.lerp(b, t).add(v3(c.range(-j, j), c.range(-j, j), c.range(-j, j) * 0.4))
+        let step = q.sub(prev)
+        for k in 0..4 {
+            let from = prev.add(step.scale(k.to_f32() * 0.25))
+            c.strand(Particle { pos: from, width: width * 2.6, tip: step.scale(0.5), color: paint(0.10, 0.62, 0.95), kind: CRYSTAL, glow: 0.20, bone: HOOZAP_J_BOLT.to_u8(), fx: 2 })
+            c.strand(Particle { pos: from, width, tip: step.scale(0.45), color: paint(0.86, 1.0, 1.0), kind: CRYSTAL, glow: 0.85, bone: HOOZAP_J_BOLT.to_u8(), fx: 2 })
+        }
+        if fork && c.unit() < 0.55 {
+            let away = q.add(unit3(step).scale(0.25)).add(c.dir().scale(c.range(0.10, 0.34)))
+            c.hoozap_bolt(q, away, rough * 0.35, width * 0.45, false)
+        }
+        prev = q
+    }
+}
+
+/// What the attack adds: arcs that crawl over the coat, bolts that reach 2 m ahead, and sparks along them.
+priv fn Cloud.hoozap_strike(mut c: Cloud) {
+    let coat = c.strands.len()
+    for _ in 0..1500 {
+        let p = c.strands[(c.unit() * (coat - 1).to_f32()).to_u64()]
+        if p.fx > 0 { continue }
+        let d = c.dir()
+        let along = d.sub(p.normal.scale(d.dot(p.normal))).scale(0.06 + 0.16 * c.unit())
+        c.strand(Particle {
+            pos: p.pos.add(p.normal.scale(0.03)), width: c.range(0.009, 0.019), tip: along, normal: p.normal, kind: CRYSTAL
+            color: paint(0.25, 0.85, 1.0), glow: c.range(0.35, 0.8), bone: p.bone, blend: p.blend, fx: 2
+        })
+    }
+    let mouth = v3(0.0, 0.02, 0.36)
+    c.hoozap_bolt(mouth, v3(0.0, 0.0, 2.25), 0.13, 0.017, true)
+    for i in 0..6 {
+        let a = i.to_f32() / 6.0 * std.f32.TAU
+        let out = v3(std.f32.cos(a), std.f32.sin(a), 0.0)
+        c.hoozap_bolt(mouth.add(out.scale(0.12)), v3(0.0, 0.0, c.range(1.6, 2.2)).add(out.scale(c.range(0.05, 0.22))), 0.17, 0.008, i % 2 == 0)
+    }
+    // From behind the body hides that bolt, so a crown of others bursts out all round it.
+    for i in 0..9 {
+        let a = (i.to_f32() + c.range(0.1, 0.9)) / 9.0 * std.f32.TAU
+        let out = v3(std.f32.cos(a) * 1.15, std.f32.sin(a) * 0.9 + 0.1, 0.0)
+        c.hoozap_bolt(out.scale(0.28), out.scale(c.range(0.75, 1.15)).add(v3(0.0, 0.0, c.range(0.1, 0.9))), 0.10, 0.013, true)
+    }
+    for _ in 0..900 {
+        let far = c.unit()
+        let d = c.dir()
+        let at = v3(0.0, 0.0, mix(0.4, 2.25, far)).add(d.scale(c.range(0.05, 0.16 + 0.42 * far * far)))
+        c.strand(Particle {
+            pos: at, width: c.range(0.004, 0.010), tip: unit3(d.add(v3(0.0, 0.0, 0.7))).scale(c.range(0.03, 0.12)), kind: CRYSTAL
+            color: if c.unit() < 0.3 { paint(1.0, 0.78, 0.36) } else { paint(0.45, 0.92, 1.0) }, glow: c.range(0.3, 0.9), bone: HOOZAP_J_BOLT.to_u8(), fx: 3
+        })
+    }
+}
+
+/// Every particle of Hoozap, in its rest pose: upright, wings raised, eyes open, looking straight ahead.
+pub fn hoozap_grow() -> Cloud {
+    let nest = HoozapNest.new(0x7a11)
+    nest.body()
+    nest.head(HoozapPose.rest())
+    nest.wing(true)
+    nest.wing(false)
+    nest.tail()
+    nest.storm()
+    let c = Cloud.new(0x4007_2a9)
+    for p in nest.discs { c.disc(hoozap_settle(p, false)) }
+    for p in nest.strands { c.strand(hoozap_settle(p, true)) }
+    c.hoozap_bake()
+    c.hoozap_strike()
+    c
+}
+
+/// A turn about a point of the drawing, then a shift in its units.
+priv fn hoozap_about(turn: math.Mat3, pivot: math.Vec3, shift: math.Vec3) -> math.Mat4 {
+    let p = hoozap_home(pivot)
+    math.Mat4.from_mat3_translation(turn, p.sub(turn.mul_vec3(p)).add(shift.scale(HOOZAP_SCALE)))
+}
+
+/// One surge of charge through the wings, `x` seconds after it starts.
+priv fn hoozap_surge(x: f32) -> f32 {
+    if x < 0.0 || x > 0.5 { return 0.0 }
+    let flick = if std.f32.rem_euclid(x * 13.0, 1.0) < 0.28 { 0.25 } else { 1.0 }
+    step01(0.0, 0.03, x) * step01(0.5, 0.12, x) * flick
+}
+
+/// The pose for one frame.
+pub fn hoozap_pose(m: Motion) -> Rig {
+    let r = Rig.new(HOOZAP_JOINTS)
+    // Hovering it treads air upright; the faster it goes, the further it lies along its path.
+    let cruise = step01(0.5, 6.0, m.speed)
+    let climb = std.f32.clamp(m.rise * 0.10, -0.5, 0.5)
+    let look = std.f32.clamp(m.turn * 0.35, -0.5, 0.5)
+    let phase = m.t * 5.4 + m.stride * 0.42
+    // Long glides between beats at speed; a climb or a standing start beats harder.
+    let glide = cruise * step01(0.15, 0.75, std.f32.sin(m.t * 0.9)) * step01(0.12, -0.02, climb)
+    let e = (mix(0.62, 0.72, cruise) + 0.35 * std.f32.max(climb, 0.0)) * (1.0 - 0.88 * glide)
+    let s1 = std.f32.sin(phase) * e
+    let s2 = std.f32.sin(phase - 0.75) * e
+    let s3 = std.f32.sin(phase - 1.5) * e
+    let rising = sat(-std.f32.cos(phase - 0.3)) * e
+    // The strike: gather for a tenth of a second, then fling everything forward.
+    let a = m.attack
+    let gather = if a >= 0.0 { step01(0.0, 0.08, a) * step01(0.17, 0.09, a) } else { 0.0 }
+    let fling = if a >= 0.0 { step01(0.09, 0.17, a) * step01(0.42, 0.22, a) } else { 0.0 }
+    let roll = if m.dodge >= 0.0 { std.f32.TAU * step01(0.0, 0.40, m.dodge) } else { 0.0 }
+    let tuck = pulse(m.dodge, 0.42)
+    let lying = 0.72 * cruise - 0.35 * gather + 0.45 * fling
+    let lean = math.Mat3.from_rotation_z(roll).mul(math.Mat3.from_rotation_x(lying + 0.25 * m.hurt * std.f32.sin(m.t * 40.0)))
+        .mul(math.Mat3.from_rotation_z(0.03 * std.f32.sin(m.t * 0.9)))
+    let bob = v3(0.0, 0.22 * std.f32.sin(phase - 1.9) * e * mix(1.0, 0.45, cruise) + 0.06 * std.f32.sin(m.t * 0.7), 0.0)
+        .add(v3(0.0, 0.0, -0.45 * gather + 1.1 * fling))
+    let body = hoozap_about(lean, v3(0.04, -0.1, 0.0), bob)
+    r.joints[0] = body
+    r.joints[HOOZAP_J_RUMP] = body
+    r.joints[HOOZAP_J_BOLT] = math.Mat4.from_translation(bob.scale(HOOZAP_SCALE))
+    // The head stays level whatever the body does. At rest it cocks to one side, then the other, as owls do.
+    let cock = std.f32.sin(m.t * 0.23) + 0.6 * std.f32.sin(m.t * 0.61 + 1.0)
+    let tilt = 0.34 * std.f32.clamp(cock * 3.0, -1.0, 1.0) * sat(std.f32.max(m.rest, 0.35 * (1.0 - cruise)))
+    let nod = math.Mat3.from_rotation_x(-0.64 * lying - 0.3 * climb + 0.03 * std.f32.sin(m.t * 0.53))
+        .mul(math.Mat3.from_rotation_y(look + 0.16 * std.f32.sin(m.t * 0.41) * (1.0 - cruise)))
+        .mul(math.Mat3.from_rotation_z(tilt - 0.4 * look))
+    let h = HoozapPose.rest()
+    let head = body.mul(hoozap_about(nod, h.center.add(v3(0.0, -0.55, -0.10)), v3(0.0, 0.05 * s3, 0.0)))
+    r.joints[1] = head
+    // Blink: shut fast, open slower, now and then twice.
+    let one = std.f32.rem_euclid(m.t, 4.3)
+    let two = std.f32.rem_euclid(m.t + 1.3, 11.9)
+    let shut = std.f32.max(step01(0.0, 0.07, one) * step01(0.30, 0.13, one), step01(0.0, 0.07, two) * step01(0.30, 0.13, two))
+    shut = std.f32.max(std.f32.max(shut, sat(m.hurt * 1.3)), 0.45 * gather)
+    for k in 0..4 {
+        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let axis = h.dir(hoozap_socket_axis(side))
+        let across = unit3(math.Vec3.Y.cross(axis))
+        // They meet a little below the middle.
+        let turn = if k < 2 { (HOOZAP_LID_REST_UP + 0.22) * shut } else { -(HOOZAP_LID_REST_LOW - 0.18) * shut }
+        r.joints[HOOZAP_J_LIDS + k] = head.mul(hoozap_about(math.Mat3.from_axis_angle(across, turn), h.point(hoozap_eye_center(side)), math.Vec3.ZERO))
+    }
+    let sway = math.Mat3.from_rotation_y(-0.45 * look).mul(math.Mat3.from_rotation_x(0.10 + 0.30 * cruise - 0.35 * climb + 0.12 * s3 + 0.4 * gather))
+        .mul(math.Mat3.from_rotation_z(0.05 * std.f32.sin(m.t * 1.1) - 0.3 * look))
+    r.joints[HOOZAP_J_RUMP + 1] = body.mul(hoozap_about(sway, v3(0.04, -0.62, -0.2), math.Vec3.ZERO))
+    // The feet dangle, trail behind in flight and reach forward to strike.
+    for k in 0..2 {
+        let side: f32 = if k == 0 { -1.0 } else { 1.0 }
+        let step = math.Mat3.from_rotation_x(1.05 * cruise - 1.0 * fling + 0.10 * s2 + 0.05 * std.f32.sin(m.t * 1.7 + side))
+        r.joints[HOOZAP_J_FEET + k] = body.mul(hoozap_about(step, v3(0.04 + side * 0.38, -0.60, 0.34), v3(0.0, 0.05 * cruise, 0.0)))
+    }
+    // Each wing beats from the shoulder and follows through at the elbow and the wrist.
+    for k in 0..2 {
+        let side: f32 = if k == 0 { -1.0 } else { 1.0 }
+        let base = HOOZAP_J_WINGS + k * 4
+        let bank = side * look
+        let shoulder = math.Mat3.from_rotation_z(side * (-0.34 * cruise + 0.30 * gather - 0.10 * rising - 0.9 * tuck))
+            .mul(math.Mat3.from_rotation_y(-side * (0.80 * s1 - 0.10 * cruise + 0.15 * bank - 0.70 * gather + 0.75 * fling)))
+            .mul(math.Mat3.from_rotation_x(0.26 * cruise + 0.24 * std.f32.cos(phase) * e))
+        let elbow = math.Mat3.from_rotation_z(side * (-0.22 * rising - 0.6 * tuck)).mul(math.Mat3.from_rotation_y(-side * (0.46 * s2 - 0.30 * gather + 0.30 * fling)))
+        let wrist = math.Mat3.from_rotation_z(side * (-0.28 * rising - 0.7 * tuck)).mul(math.Mat3.from_rotation_y(-side * (0.48 * s3 - 0.25 * gather + 0.35 * fling)))
+        r.joints[base] = body
+        r.joints[base + 1] = body.mul(hoozap_about(shoulder, v3(0.04 + side * 0.76, 0.60, -0.12), math.Vec3.ZERO))
+        r.joints[base + 2] = r.joints[base + 1].mul(hoozap_about(elbow, v3(0.04 + side * 1.42, 1.00, -0.02), math.Vec3.ZERO))
+        r.joints[base + 3] = r.joints[base + 2].mul(hoozap_about(wrist, v3(0.04 + side * 1.95, 1.42, 0.02), math.Vec3.ZERO))
+    }
+    // Lightning strikes across the wings for a moment, then leaves the feathers dark.
+    let since = std.f32.rem_euclid(m.t + 0.5 * std.f32.sin(m.t * 0.37), 4.1)
+    let again = std.f32.rem_euclid(m.t * 0.83 + 1.1, 6.7)
+    let buzz = 0.70 + 0.30 * std.f32.sin(m.t * 61.0) * std.f32.sin(m.t * 37.0)
+    r.fx(1, std.f32.max(std.f32.max(hoozap_surge(since), 0.8 * hoozap_surge(again)), std.f32.max(m.charge * 0.8, std.f32.max(gather, fling)) * buzz))
+    r.fx(2, (if a >= 0.0 { step01(0.09, 0.13, a) * step01(0.34, 0.20, a) } else { 0.0 }) * buzz)
+    r.fx(3, if a >= 0.0 { step01(0.12, 0.18, a) * step01(0.41, 0.24, a) } else { 0.0 })
+    r
+}
