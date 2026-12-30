@@ -10,6 +10,8 @@ interface Window {
   /** For pictures and tests, with #hold in the address. */
   flight: {
     ready: boolean;
+    /** Lets the player be beaten. */
+    fall(): void;
     start(x: number, y: number, z: number, yaw: number): void;
     fly(seconds: number, wish?: Partial<Asked>): Record<string, number>;
     /** A moment on the way in: stage 0 is the title, 1 the journey, 2 the birth at a place. */
@@ -47,7 +49,7 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 156, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; clock = now; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, wood = [1e9, 1e9];
@@ -94,7 +96,7 @@ interface Window {
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
     if (!won) return;
     x.play_wild_spot(flock, camAt, 3); caught = { at: [...new Float64Array(x.memory.buffer, camAt, 3)], since: 0, tint: birds.tint(won) };
-    if (!HELD) Collection.add(won);
+    if (!HELD) Collection.beat(won, wild.find(b => b.seed === won)?.level ?? 1);
     forest.push(caught.at[0], caught.at[1], caught.at[2], 2.2);
   };
   // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
@@ -121,6 +123,9 @@ interface Window {
     const n = b.numbers, w = n[15], up = 1.15 * b.at[3] / (n[23] * w);
     ring.style.transform = `translate(${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
   };
+  /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
+  const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
+  const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3]); if (flock) x.play_wild_near(flock, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
     wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + 64), at: all.subarray(i * SHOWN + 64, i * SHOWN + 68), way: all.subarray(i * SHOWN + 68, i * SHOWN + 72), level: all[i * SHOWN + 72], health: all[i * SHOWN + 73] }));
@@ -144,7 +149,7 @@ interface Window {
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) window.Sound?.play('hoozap.jump'); }
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
-    Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
+    const most = Collection.strength().now[1]; Rings.set('stamina', { part: v[95], of: [v[95] * most, most], worn: v[96] > .5 });
   };
 
   const burst = () => [v[115], v[120], v[121], v[122]] as const; // how far he has come apart, and the way he goes in his own axes
@@ -162,7 +167,7 @@ interface Window {
       const [left, top] = places[i] ?? [50, 35]; word.style.left = `${left}%`; word.style.top = `${top - age * 5}%`;
     }
   };
-  let solid = (_clock: number) => 0, light = (_clock: number) => {};
+  let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
     viewAt = room(x, VIEW * 4); camAt = room(x, 40); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
@@ -189,8 +194,8 @@ interface Window {
     Collection.open(x); birds = Flock(gl, owl, f.small);
     const dress = async (seed: number) => { await birds.ready(seed); if (seed === Collection.worn() || seed === asked) me = seed; };
     await dress(asked || Collection.worn());
-    Collection.changed(() => { if (Collection.worn() !== worn) { worn = Collection.worn(); void dress(worn); } });
-    let worn = Collection.worn();
+    let worn = Collection.worn(); level();
+    Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); void dress(worn); } });
     const won = Collection.list(), wonAt = room<Uint32Array>(x, won.length * 4 + 4); new Uint32Array(x.memory.buffer, wonAt, won.length).set(won);
     flock = x.play_wild_open(wonAt, HELD ? 0 : won.length); if (!flock) throw Error('no room for the wild ones');
 
@@ -204,14 +209,14 @@ interface Window {
       return { p, va, n };
     })();
 
-    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); if (practise) x.play_practise(id); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
+    start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); arm(); if (practise) x.play_practise(id); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
     start(...HOME); see(canvas.height);
     // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
     // in creatures/hoozap/look/shaders.blood, brought to full strength.
-    const kin = birds.kin(me), plain = [.05, .55, 1], gold = [1, .62, .14], shine = plain.map((_, k) => {
+    const plain = [.05, .55, 1], gold = [1, .62, .14], comer = (seed: number): Comer => { const kin = birds.kin(seed), shine = plain.map((_, k) => {
       const own = plain[0] + (plain[1] - plain[0]) * kin[20 + k] + (plain[2] - plain[0]) * kin[24 + k];
       return Math.max(0, own + (gold[k] - own) * kin[19]);
-    }), full = Math.max(...shine), tint = shine.map(v => v / full) as [number, number, number];
+    }), full = Math.max(...shine); return { species: 'hoozap', tint: shine.map(v => v / full) as [number, number, number] }; };
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); window.Sound?.prepare('hoozap.jump');
     await Title.open(gl, x, paint, space, {
@@ -221,10 +226,17 @@ interface Window {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); return; }
         clock += dt; move(phase === 1 ? LEAVE : controls.asked(dt), dt, clock);
       },
+      gone(dt) { clock += dt; if (WILD) hunt(dt, clock); see(canvas.height); },
       arrived() { x.play_swing(id, 0); shown(); },
-    }, { species: 'hoozap', tint });
+    }, comer(me));
     if (TRY || HATCH) Title.skip();
     if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
+
+    // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
+    fall = () => {
+      x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close();
+      Collection.lose(seed => owl.hoozap_met(seed)); const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next));
+    };
 
     solid = clock => {
       if (eggs.length) {
@@ -270,7 +282,7 @@ interface Window {
   };
   let held = 0;
   window.flight = {
-    ready: false,
+    ready: false, fall: () => fall(),
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();

@@ -1,0 +1,69 @@
+/// How experience turns into levels, and levels into strength. One level gives one point, and a point goes into one of four
+/// things: health, stamina, or how fast one of the two comes back. Damage does not grow. The numbers to tune are all here.
+///
+/// It holds for the player and, by the same rules, for every wild one, so a wild one of a higher level is a tougher one.
+namespace play
+
+/// What everyone has at level 1: health, stamina, and how much of each comes back in a second.
+pub const HEALTH: f32 = 100.0
+pub const STAMINA: f32 = 100.0
+pub const HEAL: f32 = 1.0
+pub const REFILL: f32 = 8.0
+/// What one point adds to each of them.
+pub const MORE: [f32; 4] = [10.0, 10.0, 0.2, 0.8]
+/// Points for one level.
+pub const POINTS: u32 = 1
+
+/// The points spent.
+@derive(Copy)
+pub struct Powers { pub health: u32 = 0, pub stamina: u32 = 0, pub heal: u32 = 0, pub refill: u32 = 0 }
+
+pub fn Powers.spent(p: Powers) -> u64 { p.health.to_u64() + p.stamina.to_u64() + p.heal.to_u64() + p.refill.to_u64() }
+
+/// With one more point in 0 health, 1 stamina, 2 health recovery or 3 stamina recovery.
+pub fn Powers.plus(p: Powers, which: u32) -> Powers {
+    match which {
+        0 => Powers { health: p.health + 1, ..p },
+        1 => Powers { stamina: p.stamina + 1, ..p },
+        2 => Powers { heal: p.heal + 1, ..p },
+        _ => Powers { refill: p.refill + 1, ..p },
+    }
+}
+
+/// All the health he can have.
+pub fn Powers.most_health(p: Powers) -> f32 { HEALTH + MORE[0] * p.health.to_f32() }
+pub fn Powers.most_stamina(p: Powers) -> f32 { STAMINA + MORE[1] * p.stamina.to_f32() }
+/// What comes back in a second.
+pub fn Powers.health_back(p: Powers) -> f32 { HEAL + MORE[2] * p.heal.to_f32() }
+pub fn Powers.stamina_back(p: Powers) -> f32 { REFILL + MORE[3] * p.refill.to_f32() }
+
+/// Gives a bird the stamina of these points. What he has left stays the same part of it.
+pub fn Powers.arm(p: Powers, mut b: hoozap_moves.Bird) {
+    b.reserve = p.most_stamina() / STAMINA
+    b.refill = p.stamina_back() / REFILL
+}
+
+/// The points of a wild one, spread by his number.
+pub fn powers_of(seed: u32, level: u32) -> Powers {
+    let p = Powers {}
+    for i in 0..(std.num.max(level, 1) - 1) * POINTS { p = p.plus(voltwood.hash(seed.to_i64(), i.to_i64(), voltwood.WORLD + 7604) % 4) }
+    p
+}
+
+/// Experience for beating somebody of this level.
+pub fn worth(level: u32) -> u64 { 10 * level.to_u64() }
+
+/// Experience it takes to get from this level to the next: two who are his equal at level 1, and half a one more with
+/// every level.
+pub fn needed(level: u32) -> u64 { 5 * level.to_u64() * (level.to_u64() + 3) }
+
+/// The level that all this experience makes, and how much of it already counts for the next one.
+pub fn level_from(experience: u64) -> (u32, u64) {
+    let level: u32 = 1
+    let left = experience
+    while left >= needed(level) {
+        left -= needed(level)
+        level += 1
+    }
+    (level, left)
+}

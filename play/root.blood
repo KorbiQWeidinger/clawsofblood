@@ -568,14 +568,83 @@ pub fn kept_open(note: [f64], own: u32) -> u64 {
     }
 }
 
-/// Adds the Hoozap `seed`, won at `time` in milliseconds since 1970. Returns 0 when he is there already.
-@export("play_kept_add")
-pub fn kept_add(id: u64, seed: u32, time: f64) -> u32 {
-    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.add(Won { species: HOOZAP, seed, time }) }
+/// Whether the note `after` can honestly follow `before` within so many seconds: see `fair` in kept.blood.
+@export("play_kept_fair")
+pub fn kept_fair(before: [f64], after: [f64], seconds: f64) -> u32 { if fair(before, after, seconds) { 1 } else { 0 } }
+
+/// Frees the handle of a collection.
+@export("play_kept_close")
+pub fn kept_close(id: u64) { std.hot.box_drop<Kept>(id) }
+
+/// The player has beaten the Hoozap `seed` of this level, at `time` in milliseconds since 1970.
+@export("play_kept_beat")
+pub fn kept_beat(id: u64, seed: u32, level: u32, time: f64) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k =>
+        k.beat(Won { species: HOOZAP, seed, time }, level)
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// The player has died at `time`: takes one away, see `Kept.lose`, which also says what `met` is. The note tells who is left and who he is now.
+@export("play_kept_lose")
+pub fn kept_lose(id: u64, met: [f32], time: f64) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, u32>(id) { k => k.lose(met, time) }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Spends one point on 0 health, 1 stamina, 2 health recovery or 3 stamina recovery. Returns 0 when there is none.
+@export("play_kept_spend")
+pub fn kept_spend(id: u64, which: u32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.spend(which) }
     if ok is .Some(true) { 1 } else { 0 }
 }
 
-/// Changes to the look of `seed`. Returns 0 when he is not in the collection.
+/// How many numbers [[kept_state]] writes.
+pub const STATE: u64 = 12
+
+/// Writes how strong the player is: the level, the experience for the next one so far and in all, the points to spend; then
+/// most health, most stamina, and how much of each comes back in a second; then the same four with one more point.
+@export("play_kept_state")
+pub fn kept_state(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < STATE { return 0 }
+    let .Some((experience, points, p)) = std.hot.try_with_box<Kept, (u64, u64, Powers)>(id) { k => (k.experience, k.points(), k.powers) } else { return 0 }
+    let (level, so_far) = level_from(experience)
+    out[0] = level.to_f32()
+    out[1] = so_far.to_f32()
+    out[2] = needed(level).to_f32()
+    out[3] = points.to_f32()
+    let now = [p.most_health(), p.most_stamina(), p.health_back(), p.stamina_back()]
+    for i in 0..4 {
+        out[4 + i] = now[i]
+        out[8 + i] = now[i] + MORE[i]
+    }
+    1
+}
+
+/// Gives the player's flight his stamina: how much he can have and how much comes back in a second. What is left stays the
+/// same part of it.
+@export("play_reserve")
+pub fn reserve(id: u64, most: f32, back: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        f.bird.reserve = most / STAMINA
+        f.bird.refill = back / REFILL
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Tells the wild ones the level of the players around. It counts for those who come from now on.
+@export("play_wild_near")
+pub fn wild_near(flock: u64, level: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+        f.near = level
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Changes to the look of `seed`. Returns 0 when he is not there.
 @export("play_kept_wear")
 pub fn kept_wear(id: u64, seed: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.wear(seed) }
@@ -601,8 +670,9 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open(seeds)
     let k = kept_open(wide, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_add(k, 1, 0.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
+    kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
     fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 0) + practise(id)
 }

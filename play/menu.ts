@@ -6,6 +6,8 @@
 /** A page of the menu, with a row on its first screen. */
 interface MenuPage {
   key: string; name: string;
+  /** What its row says now, if not always the name. Without words there is no row. */
+  says?(): string;
   /** Fills the page. `Menu.redraw` calls it again. */
   build(page: HTMLElement): void;
   /** Where the page is left. */
@@ -31,7 +33,6 @@ const Menu = (() => {
 
   // Hoozaps: his faces and colours come from his own module, see creatures/hoozap/looks.ts.
   const faces = Faces(fetch(`${BASE}hoozap.wasm?${MARK}`).then(r => r.arrayBuffer()));
-  const all = () => { const own = Collection.own(), won = Collection.list(); return won.includes(own) ? won : [own, ...won]; };
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
     Look.wear(faces.known.get(s)!.traits); if (menu.open && now === 'home') body.querySelector('.name')?.replaceWith(who());
@@ -44,11 +45,11 @@ const Menu = (() => {
     key: 'home', name: 'Menu',
     build(page) {
       looks ??= Looks(faces, { counts: true, wear: seed => Collection.wear(seed) });
-      // With nobody won yet there is nothing to choose from.
-      const won = Collection.list().length > 0, mine = ++asked, seeds = all(); looks.box.hidden = !won;
+      // With only one there is nothing to choose from.
+      const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
       page.append(who(), Rings.bars(), looks.box, pane(
-        ...pages.map(p => { const b = row(p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+        ...pages.filter(p => p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
       ));
@@ -83,7 +84,19 @@ const Menu = (() => {
   };
   const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
 
-  pages.push(guide);
+  // A level gives a point. Where it goes is chosen here, whenever the player likes; without one there is no row for it.
+  const GROWS = ['Health', 'Stamina', 'Health recovery', 'Stamina recovery'];
+  const growth: MenuPage = {
+    key: 'growth', name: 'Level up',
+    says: () => { const n = Collection.strength().points; return n ? n > 1 ? `Level up ×${n}` : 'Level up' : ''; },
+    build(page) {
+      const s = Collection.strength(), number = (v: number) => String(+v.toFixed(1)), list = pane(...GROWS.map((name, i) => {
+        const b = row(name, () => { if (Collection.spend(i as Power)) { if (Collection.strength().points) redraw(); else go('home'); } }), t = document.createElement('i');
+        t.textContent = `${number(s.now[i])} → ${number(s.next[i])}${i > 1 ? ' a second' : ''}`; b.append(t); return b;
+      })); list.classList.add('grows'); page.append(list);
+    },
+  };
+  pages.push(growth, guide);
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {
