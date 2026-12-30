@@ -1,0 +1,79 @@
+/// The module's doors: what the page may ask of Voltwood.
+namespace voltwood
+
+/// Fills `out` with the particles of tile `(tx, tz)` at `level`, grouped as [[Cloud.pack_into]] says.
+/// Returns 0 when `out` is too small.
+@export("voltwood_tile")
+pub fn tile(mut out: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
+    let c = tile_cloud(tx, tz, level)
+    c.pack_into(mut out, mut counts, false)
+}
+
+/// Fills `out` with the particles of a shared shape, such as a tree, standing at the origin.
+@export("voltwood_shape")
+pub fn shape_into(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
+    let c = shape(id)
+    c.pack_into(mut out, mut counts, true)
+}
+
+/// How many shared shapes there are.
+@export("voltwood_shapes")
+pub fn shape_count() -> u32 { SHAPES }
+
+/// Writes what stands in a square chunk: x, y, z, shape, turn, size and beat for each. Returns how many.
+@export("voltwood_props")
+pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    for p in props_in(x, z, x + size, z + size) {
+        let at = n * 7
+        if at + 7 > out.len() { break }
+        out[at] = p.x
+        out[at + 1] = p.y.to_f64()
+        out[at + 2] = p.z
+        out[at + 3] = p.shape.to_f64()
+        out[at + 4] = p.turn.to_f64()
+        out[at + 5] = p.size.to_f64()
+        out[at + 6] = p.beat.to_f64()
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// The height of the ground at or below a place; far below zero over open air.
+@export("voltwood_floor")
+pub fn floor_at(x: f64, y: f64, z: f64) -> f32 { floor_under(x, y, z) }
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("voltwood_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Fills `out`, 64 on a side with four bytes a point, with seamless noise: its slope in three bytes, then its value.
+@export("voltwood_grain")
+pub fn grain(mut out: [u8]) -> u32 {
+    if out.len() < 64 * 64 * 64 * 4 { return 0 }
+    grain_into(mut out)
+    1
+}
+
+/// Fills the frame's uniforms for a camera at a place, looking along `yaw` and `pitch`.
+@export("voltwood_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) {
+    if out.len() >= 96 { look(mut out, x, y, z, yaw, pitch, wide, high, t) }
+}
+
+/// Writes the mist around a camera, farthest first, eight numbers a puff. Returns how many puffs.
+@export("voltwood_mist")
+pub fn mist(mut out: [f32], x: f64, y: f64, z: f64, t: f64, reach: f32) -> u32 { mist_into(mut out, x, y, z, t, reach) }
+
+/// Writes the clouds of the sky, farthest first, eight numbers a puff. Returns how many puffs.
+@export("voltwood_clouds")
+pub fn clouds(mut out: [f32]) -> u32 { clouds_into(mut out) }
+
+/// Writes a stroke of lightning as blades of eight numbers. Returns how many blades.
+@export("voltwood_bolt")
+pub fn bolt(mut out: [f32], seed: u32) -> u32 { bolt_into(mut out, seed) }

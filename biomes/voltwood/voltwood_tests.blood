@@ -1,0 +1,51 @@
+/// Checks what the page and its shaders trust blindly: packed particles, repeatable ground, open doors.
+namespace voltwood
+
+priv fn fits(v: math.Vec3, reach: f32) -> bool { v.x.abs() <= reach && v.y.abs() <= reach && v.z.abs() <= reach }
+
+priv fn whole(c: Cloud, reach: f32) -> bool {
+    for p in c.discs { if !fits(p.pos, reach) || !(p.width > 0.0 && p.width < 64.0) || p.kind > 5 { return false } }
+    for p in c.blades { if !fits(p.pos, reach) || !fits(p.tip, 8.0) || !(p.width > 0.0 && p.width < 64.0) { return false } }
+    for p in c.veins { if !fits(p.pos, reach) || !fits(p.tip, 8.0) { return false } }
+    true
+}
+
+test "the ground is made of particles that fit their packed ranges" {
+    let c = tile_cloud(0, -1, 1)
+    assert c.discs.len() > 5000
+    assert whole(c, 300.0)
+}
+
+test "a shared shape is made of particles that fit their packed ranges" {
+    let c = shape(3)
+    assert c.discs.len() > 5000 && c.blades.len() > 1000 && c.veins.len() > 50
+    assert whole(c, 60.0)
+}
+
+test "the same place always grows the same, however far away it is" {
+    let a = tile_cloud(-40_000, 70_001, 3)
+    let b = tile_cloud(-40_000, 70_001, 3)
+    assert a.discs.len() == b.discs.len() && a.blades.len() == b.blades.len()
+    for i in 0..a.discs.len() { assert a.discs[i].pos.y == b.discs[i].pos.y }
+}
+
+test "there is land everywhere: every square kilometre holds trees and stones" {
+    let far: [f64; 4] = [0.0, 9000.0, -250_000.0, 1_000_000.0]
+    for x in far { assert props_in(x, -x, x + 1000.0, -x + 1000.0).len() > 40 }
+}
+
+test "two neighbouring squares share no tree and lose none" {
+    let all = props_in(512.0, 512.0, 640.0, 576.0).len()
+    assert props_in(512.0, 512.0, 576.0, 576.0).len() + props_in(576.0, 512.0, 640.0, 576.0).len() == all
+}
+
+test "the camera starts above firm ground" {
+    let f = floor_under(0.0, 1.75, 0.0)
+    assert f > -1.0 && f < 1.6
+}
+
+test "a buffer that is too small is refused" {
+    let words: [u32; 8] = [0; 8]
+    let counts: [u32; 8] = [0; 8]
+    assert shape_into(mut words, mut counts, 5) == 0
+}

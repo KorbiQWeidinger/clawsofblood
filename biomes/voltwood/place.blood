@@ -1,0 +1,116 @@
+/// What stands where: the great trees, the parasol trees, the humming stones and the nest tree.
+namespace voltwood
+
+/// Something large that stands at a fixed place in the world, drawn from a shared shape.
+@derive(Copy)
+pub struct Prop {
+    pub x: f64
+    pub y: f32
+    pub z: f64
+    /// Which shape; see [[shape]].
+    pub shape: u32
+    pub turn: f32
+    pub size: f32
+    /// Where its lightning is in its beat, 0 to 1.
+    pub beat: f32
+}
+
+pub const ELDER: u32 = 0
+pub const ELDERS: u32 = 3
+pub const PARASOL: u32 = 3
+pub const PARASOLS: u32 = 2
+pub const STONE: u32 = 5
+pub const STONES: u32 = 4
+pub const NEST: u32 = 9
+pub const SHAPES: u32 = 10
+
+priv const WOOD: f64 = 27.0
+priv const RING: f64 = 13.0
+priv const ROOST: f64 = 420.0
+
+@derive(Copy)
+priv struct Set {
+    x: f64
+    z: f64
+    layer: u64
+    shape: u32
+    turn: f32
+    size: f32
+}
+
+priv fn set(x: f64, z: f64, layer: u64, shape: u32, turn: f32, size: f32) -> Set { Set { x, z, layer, shape, turn, size } }
+
+/// The glade a visit starts in, placed by hand.
+priv fn hand_placed() -> Vec<Set> {
+    [
+        set(-9.4, -11.8, 0, 0, 0.6, 1.0), set(26.5, -26.0, 0, 1, 2.0, 0.92), set(75.0, -66.0, 2, 2, 0.4, 0.9), set(-46.0, -22.0, 0, 2, 1.0, 0.95),
+        set(21.0, -72.0, 2, NEST, 0.0, 1.0),
+        set(-6.0, -112.0, 0, 3, 0.3, 1.25), set(3.0, -108.0, 0, 4, 1.3, 0.8), set(24.0, -122.0, 0, 4, 2.3, 1.2), set(33.0, -119.0, 0, 3, 4.0, 1.0),
+        set(-33.0, -67.0, 0, 4, 0.0, 0.95), set(-50.0, -104.0, 2, 3, 2.0, 1.2), set(9.0, -72.0, 2, 4, 5.0, 0.75), set(35.0, -76.0, 2, 3, 3.3, 0.7),
+        set(-5.0, -10.6, 0, 5, 0.4, 1.1), set(-4.3, -14.3, 0, 6, 1.4, 0.78), set(-1.0, -17.6, 0, 7, 0.2, 0.62), set(9.3, -11.4, 0, 8, 2.9, 1.12), set(7.9, -13.2, 0, 5, 3.9, 0.66),
+        set(12.0, -59.5, 2, 6, 0.0, 0.9), set(33.0, -63.0, 2, 7, 1.0, 1.0), set(37.5, -69.5, 2, 5, 2.0, 1.1), set(42.0, -68.0, 2, 8, 2.0, 0.7), set(66.0, -58.0, 2, 6, 2.0, 1.0),
+        set(4.0, -52.0, 1, 7, 0.0, 0.7), set(6.3, -50.0, 1, 5, 0.0, 0.5), set(-19.0, -49.0, 1, 8, 0.0, 0.8), set(16.0, -40.5, 1, 6, 0.0, 0.55), set(-10.0, -86.0, 1, 5, 0.0, 1.0),
+    ]
+}
+
+priv fn cells(step: f64, lo: f64, hi: f64) -> (i64, i64) { (std.f64.floor(lo / step).to_i64(), std.f64.floor(hi / step).to_i64()) }
+
+/// Everything large whose foot lies within a rectangle.
+pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    let none: Vec<Fall> = []
+    let r = Span { x0, z0, x1, z1 }
+    for q in hand_placed() {
+        if r.has(q.x, q.z) { out.push(Prop { x: q.x, y: top(q.layer, q.x, q.z, inside(q.layer, q.x, q.z), none, false), z: q.z, shape: q.shape, turn: q.turn, size: q.size, beat: rnd(q.x.to_i64(), q.z.to_i64(), WORLD + 5) }) }
+    }
+    // One roost to a great square of forest, where an upper island is wide enough to carry it.
+    let (i0, i1) = cells(WOOD, x0, x1)
+    let (j0, j1) = cells(WOOD, z0, z1)
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let s = WORLD + 900
+            let x = (i.to_f64() + 0.12 + 0.76 * rnd(i, j, s).to_f64()) * WOOD
+            let z = (j.to_f64() + 0.12 + 0.76 * rnd(i, j, s + 1).to_f64()) * WOOD
+            if !r.has(x, z) || glade(x, z) > 0.55 { continue }
+            let pick = rnd(i, j, s + 2)
+            let turn = rnd(i, j, s + 3) * std.f32.TAU
+            let beat = rnd(i, j, s + 4)
+            let kind = hash(i, j, s + 5)
+            // The highest island that is wide enough here carries the tree.
+            for q in 0..LAYERS {
+                let k = [3u64, 2, 0, 1][q]
+                let f = inside(k, x, z)
+                if f < 3.0 { continue }
+                let y = top(k, x, z, f, none, false)
+                if y < base(k) - 0.05 { break }
+                let roost = std.f64.floor(x / ROOST).to_i64() * 15 + 7
+                let row = std.f64.floor(z / ROOST).to_i64() * 15 + 7
+                if (i - roost).abs() <= 3 && (j - row).abs() <= 3 && f > 7.0 && k != 1 && pick < 0.12 { out.push(Prop { x, y, z, shape: NEST, turn, size: 0.85 + 0.3 * beat, beat }) }
+                else if f > 5.5 && pick < 0.50 && k != 1 { out.push(Prop { x, y, z, shape: ELDER + kind % ELDERS, turn, size: 0.72 + 0.42 * rnd(i, j, s + 6), beat }) }
+                else if pick < 0.92 { out.push(Prop { x, y, z, shape: PARASOL + kind % PARASOLS, turn, size: 0.7 + 0.6 * rnd(i, j, s + 6), beat }) }
+                break
+            }
+        }
+    }
+    let (a0, a1) = cells(RING, x0, x1)
+    let (b0, b1) = cells(RING, z0, z1)
+    for j in b0..=b1 {
+        for i in a0..=a1 {
+            let s = WORLD + 950
+            // Stones stand in loose groups.
+            if rnd(i, j, s) > 0.16 + 0.5 * step01(0.05, 0.4, noise2(i.to_f64() / 4.1, j.to_f64() / 4.1, s + 9)) { continue }
+            let x = (i.to_f64() + rnd(i, j, s + 1).to_f64()) * RING
+            let z = (j.to_f64() + rnd(i, j, s + 2).to_f64()) * RING
+            if !r.has(x, z) || glade(x, z) > 0.55 { continue }
+            for q in 0..LAYERS {
+                let k = [3u64, 2, 0, 1][q]
+                let f = inside(k, x, z)
+                if f < 1.3 { continue }
+                let big = rnd(i, j, s + 3)
+                out.push(Prop { x, y: top(k, x, z, f, none, false), z, shape: STONE + hash(i, j, s + 4) % STONES, turn: rnd(i, j, s + 5) * std.f32.TAU, size: 0.45 + 0.75 * big * big + 0.1, beat: rnd(i, j, s + 6) })
+                break
+            }
+        }
+    }
+    out
+}
