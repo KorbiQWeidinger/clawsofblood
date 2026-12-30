@@ -115,9 +115,10 @@ pub fn Mesh.shell(
 
 /// A round limb along the bend `a`, `b`, `d`, whose thickness follows `fat`. Its ends are closed when `fat` ends at 0.
 pub fn Mesh.limb(mut c: Mesh, part: u8, kind: u8, a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32]) {
+    // The plane it is bent in gives every ring the same start, so it never twists.
+    let side = unit3(b.sub(a).cross(d.sub(b)))
     c.shell(9, 9, part, kind, { u, v =>
         let axis = unit3(bezier(a, b, d, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, d, std.f32.max(0.0, u - 0.02))))
-        let side = unit3(axis.cross(v3(0.13, 0.21, 1.0)))
         let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
         bezier(a, b, d, u).add(side.scale(cs).add(axis.cross(side).scale(sn)).scale(std.f32.max(0.0, table(fat, u))))
     }, { u => bezier(a, b, d, u) }, { u, v => v3(u, v, 0.0) })

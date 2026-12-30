@@ -100,7 +100,7 @@ priv fn flow(p: math.Vec3) -> math.Vec3 {
     let brow = step01(-0.10, 0.35, out.y)
     let ring = out.scale(1.1).add(v3(out.y, -out.x, 0.0).scale(1.9 * brow)).add(v3(0.9, -0.5, 0.0).scale(step01(0.10, -0.40, out.y)))
         .scale(1.7 * face * step01(0.66, 0.36, gap) * step01(0.0, 0.18, q.x))
-    let fall = v3(q.x * mix(0.30, 1.0, bell((p.y + 0.05) / 0.55) * step01(-0.2, 0.3, p.z)), -1.0, -0.25 * step01(-0.5, -1.2, p.y)).scale(mix(1.8, 0.10, face))
+    let fall = v3(q.x * mix(0.45, 1.9 * mix(0.62, 1.0, step01(0.26, 0.60, q.x)), bell((p.y + 0.05) / 0.80) * step01(-0.2, 0.3, p.z)), -1.0, -0.25 * step01(-0.5, -1.2, p.y)).scale(mix(1.8, 0.10, face))
     let wing = v3(1.0, mix(-0.15, 0.90, step01(1.0, 1.4, p.x)), 0.0).scale((if p.x > 1.05 { 6.0 } else { 3.0 }) * step01(0.80, 1.20, p.x) * step01(-0.35, 0.10, p.y))
     let tail = v3(p.x * 0.8, -1.0, -0.55).scale(3.0 * step01(-0.55, -0.90, p.y) * step01(-0.40, -0.65, p.z) * step01(0.68, 0.38, p.x))
     away.add(ring).add(fall).add(wing).add(tail)
@@ -120,9 +120,9 @@ priv fn brim(q: math.Vec3) -> f32 {
 /// Zero where none grow.
 priv fn room(p: math.Vec3) -> f32 {
     let q = p.sub(SKULL)
-    let size = mix(0.122, 0.165, step01(0.9, 0.2, p.y))
+    let size = mix(0.100, 0.118, step01(1.5, -0.1, p.y))
     if q.z > 0.15 && q.y > -0.75 {
-        size = mix(size, 0.050, step01(0.20, 0.50, q.z))
+        size = mix(size, 0.066, step01(0.10, 0.55, q.z))
         // The corners of the eye stay free as well.
         let y = q.y - EYE_Y
         let x = q.x - EYE_X
@@ -135,10 +135,10 @@ priv fn room(p: math.Vec3) -> f32 {
         let d = (q.y + 0.360) / 0.095
         if a * a + b * b < 1.0 || c * c + d * d < 1.0 { return 0.0 }
         let beak = std.f32.sqrt(a * a + b * b) * 0.12 - 0.12
-        size = std.f32.min(size, std.f32.min(mix(0.028, 0.105, step01(0.0, 0.42, rim)), mix(0.036, 0.105, step01(0.0, 0.45, beak))))
+        size = std.f32.min(size, std.f32.min(mix(0.034, 0.105, step01(0.0, 0.42, rim)), mix(0.034, 0.105, step01(0.0, 0.45, beak))))
     }
     // Shorter in the hollow of the neck, so that it stays visible.
-    size = std.f32.min(size, mix(0.078, 0.165, step01(0.24, 0.60, (p.y - 0.46).abs())))
+    size = std.f32.min(size, mix(0.090, 0.165, step01(0.10, 0.55, (p.y - 0.46).abs())))
     if p.z > 0.2 {
         let y = (p.y - 0.13) / 1.5
         size = std.f32.min(size, mix(0.064, 0.165, step01(0.14, 0.40, std.f32.sqrt(p.x * p.x + y * y))))
@@ -197,30 +197,46 @@ pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
         seats.push(Seat { p, n, size, next: heads[slot] })
         heads[slot] = (seats.len() - 1).to_u32()
     }
-    for i in 0..seats.len() { c.plume(skin, seats[i], i) }
+    for i in 0..seats.len() { c.plume(skin, seats[i], i, 1.0) }
 }
 
 /// Half the width of a feather of the coat from root to tip. The shader cuts its ragged point.
-const PLUME: [f32; 5] = [0.70, 1.0, 1.0, 0.80, 0.34]
+/// Half the width of a feather along it. The shader cuts the outline out of this.
+priv fn girth(u: f32) -> f32 { if u < 0.35 { mix(0.70, 1.05, u / 0.35) } else { mix(1.05, 0.62, (u - 0.35) * (u - 0.35) / 0.4225) } }
 
 /// One feather of the coat and its mirror image. It follows the skin and the stream, and lifts off toward its tip.
-priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
+priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
     let middle = s.p.x == 0.0
-    let fine = step01(0.105, 0.045, s.size)
+    let fine = step01(0.105, 0.045, s.size) * step01(0.30, 0.70, s.p.y)
     // They are longer on the neck, so that it stays covered when the head turns.
     let turned = skin.head_pull(s.p)
     let rump = step01(-0.72, -1.10, s.p.y) * step01(-0.50, -0.74, s.p.z) * step01(0.62, 0.36, s.p.x)
-    let long = s.size * mix(3.4, 4.6, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
-    let sway = v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.80, 0.30, fine))
+    let long = short * s.size * mix(mix(3.5, 4.0, step01(0.4, 1.0, s.p.y)), 4.6, fine) * mix(0.88, 1.22, luck(i, 3)) * mix(1.0, 0.92, rump) * (1.0 + 0.60 * sat(4.0 * turned * (1.0 - turned)))
+    let sway = v3(luck(i, 4) - 0.5, luck(i, 5) - 0.5, luck(i, 6) - 0.5).scale(mix(0.45, 0.30, fine))
     let first = tangent(unit3(flow(s.p)).add(sway), s.n)
     let first = if middle { unit3(flat(first)) } else { first }
     let (b, bn) = skin.land(s.p.add(first.scale(long * 0.5)))
     let next = tangent(unit3(flow(b)).add(sway), bn)
     let next = if middle { unit3(flat(next)) } else { next }
     let (d, dn) = skin.land(b.add(next.scale(long * 0.5)))
-    let half = s.size * mix(0.84, 0.74, fine) * mix(0.90, 1.15, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
-    let bow = (luck(i, 10) - 0.5) * long * mix(0.75, 0.35, fine) * (1.0 - 0.7 * sat(4.0 * turned * (1.0 - turned))) * (if middle { 0.0 } else { 1.0 })
-    let lift = s.size * mix(0.52, 0.30, fine) * mix(0.6, 1.5, luck(i, 8))
+    // Above the feet the feathers get shorter until they end over the toes. What would still grow into it is left out.
+    if s.p.y < -0.6 && short > 0.40 {
+        let aside = next.cross(dn).scale(0.35 * long)
+        if skin.foot(d) < 0.055 || skin.foot(b) < 0.055 || skin.foot(d.add(aside)) < 0.055 || skin.foot(d.sub(aside)) < 0.055 {
+            c.plume(skin, s, i, short * 0.80)
+            return
+        }
+    } else if s.p.y < -0.6 && short < 1.0 { return }
+    let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, s.p.y)), 0.88, fine) * mix(0.90, 1.15, luck(i, 7)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
+    let over = first.cross(s.n)
+    // Every feather runs outward and then bends down in an arc, some more and some less. In the middle of the bird they stay straight.
+    let sweep = mix(0.30, 0.62, luck(i, 10)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, s.p.y)) * step01(0.0, 0.12, s.p.x) * (if s.p.y > 0.6 { 1.0 } else { mix(0.35, 1.0, sat(over.y.abs() * 1.7)) })
+    let out_ = if 0.35 * over.x - over.y < 0.0 { -1.0 } else { 1.0 }
+    let hook = if sweep * out_ < 0.0 { -1.0 } else { 1.0 }
+    let bow = sweep * out_ * long * (1.0 - 0.7 * sat(4.0 * turned * (1.0 - turned))) * (if middle { 0.0 } else { 1.0 })
+    // At the sides of the head the tips stand off, so that the outline is soft.
+    let loose = step01(0.62, 0.85, s.p.x) * step01(0.55, 0.75, s.p.y) * step01(0.45, 0.15, s.p.z) * step01(-0.45, -0.10, s.p.z)
+    let lift = s.size * (mix(0.52, 0.30, fine) * mix(0.6, 1.5, luck(i, 8)) + 0.55 * loose * luck(i, 12))
     let low = s.p.y < 0.62 && !(s.p.z > 0.0 && s.p.y > 0.50)
     let edge = s.p.x > 1.10
     // The whole feather goes along with the skin under its middle: it turns, but keeps its length and shape.
@@ -228,10 +244,11 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let wing = [skin.wing(s.p), skin.wing(b), skin.wing(d)]
     let seed = luck(i, 9)
     let sides: u64 = if middle { 1 } else { 2 }
+    let rows: u64 = if fine > 0.75 { 4 } else { 6 }
     for m in 0..sides {
         let start = c.verts.len().to_u32()
-        for r in 0..5 {
-            let u = r.to_f32() / 4.0
+        for r in 0..rows + 1 {
+            let u = r.to_f32() / rows.to_f32()
             // A bend through the three places on the skin.
             let e = s.p.scale((1.0 - u) * (1.0 - 2.0 * u)).add(b.scale(4.0 * u * (1.0 - u))).add(d.scale(u * (2.0 * u - 1.0)))
             let n = unit3(s.n.scale(1.0 - u).add(dn.scale(u)).add(bn.scale(u * (1.0 - u))))
@@ -240,11 +257,11 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
             let out = sat(wing[0] * (1.0 - u) * (1.0 - 2.0 * u) + wing[1] * 4.0 * u * (1.0 - u) + wing[2] * u * (2.0 * u - 1.0))
             for k in 0..3 {
                 let v = k.to_f32() - 1.0
-                let rise = lift * u * (0.5 + 0.5 * u) - 0.10 * half + (if k == 1 { 0.20 } else { -0.06 }) * half
-                let p = e.add(side.scale(v * half * PLUME[r] + bow * u * (u - 0.45))).add(n.scale(rise))
+                let rise = lift * u * (0.5 + 0.5 * u) - 0.10 * half + (if k == 1 { 0.13 } else { -0.05 }) * half
+                let p = e.add(side.scale(v * half * girth(u) + bow * u * (u - 0.45))).add(n.scale(rise))
                 // Half its own place, half the middle of the feather: the markings stay crisp, but run on from one feather to the next.
-                let paint = b.lerp(p, if low { 0.0 } else { 0.65 * fine })
-                let nor = n.add(side.scale(v * mix(0.34, 0.16, fine))).add(way.scale(0.16 * u))
+                let paint = b.lerp(p, if low || middle { 0.0 } else { 0.40 * fine })
+                let nor = n.add(side.scale(v * mix(0.24, 0.16, fine))).add(way.scale(0.16 * u))
                 let _ = c.vertex(Vertex {
                     pos: if m == 0 { p } else { flip(p) }
                     normal: if m == 0 { nor } else { flip(nor) }
@@ -252,12 +269,12 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
                     kind: if low || edge { BODY_TUFT } else { HEAD_TUFT }
                     part: if edge { WINGS } else if low { BODY } else { HEAD }
                     seed
-                    leaf: [u, v * 0.5 + 0.5]
+                    leaf: [u, v * 0.5 * hook + 0.5]
                     pull: [turned, if out > 0.0 { on_wing(out) } else { on_tail(if edge { 0.0 } else { rump }) }]
                 })
             }
         }
-        for r in 0..4u32 {
+        for r in 0..rows.to_u32() {
             for k in 0..2u32 {
                 let a = start + r * 3 + k
                 c.tri(a, a + 1, a + 3)
@@ -298,9 +315,9 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
         })
     }
     // Shorter locks lap over the roots of the ear's broad feathers, so that the ear grows out of the coat.
-    for i in 0..52 {
+    for i in 0..30 {
         let u = luck(i, 61)
-        let w = (i.to_f32() + 0.5) / 52.0
+        let w = (i.to_f32() + 0.5) / 30.0
         let from = ear_at(1.0, mix(712.0, 640.0, u), mix(128.0, 208.0, w), 0.68)
         let to = ear_at(1.0, 560.0, mix(140.0, 200.0, w), 0.70)
         let (root, normal) = skin.land(from)
@@ -310,7 +327,7 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             normal
             way: unit3(to.sub(from)).add(v3(0.12 * (luck(i, 62) - 0.5), 0.0, 0.10))
             long: mix(0.24, 0.42, luck(i, 63))
-            half: mix(0.036, 0.056, luck(i, 64))
+            half: mix(0.062, 0.088, luck(i, 64))
             lift: 0.05
             curl: (luck(i, 65) - 0.5) * 0.25
             kind: HEAD_TUFT
