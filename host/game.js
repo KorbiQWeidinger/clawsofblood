@@ -257,11 +257,11 @@
     // The player's own kind first, then the rest.
     { const mine = state()[32 + 1] | 0; growHere(mine); asked.add(mine); }
     for (let id = 0; id < x.wilds_species(); id++) grow(id);
-    const creatures = (p, strand) => {
+    const creatures = (p, strand, only) => {
       use(p);
       const S = shown();
       for (let i = 0; i < MAXE; i++) {
-        const at = i * SHOWN; if (!S[at]) continue;
+        const at = i * SHOWN; if (!S[at] || (only && i)) continue;
         const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) continue;
         const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]);
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
@@ -310,10 +310,6 @@
       size(w, h); plan(w, h);
       const U = uni(), time = U[35], aspect = w / h;
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
-      // UI> the character screen slides the picture aside so the player's animal stands clear of the words.
-      const slide = ui ? ui.slide(w, h) : null;
-      if (slide) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.viewport(slide[0], slide[1], w, h); }
-      // <UI
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -323,6 +319,13 @@
       gl.bindVertexArray(none);
       use(sea); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.depthFunc(gl.LEQUAL); gl.depthMask(false); use(sky); full();
+      // UI> the character screen darkens the world and then draws the player's animal again, lit, on top of it.
+      if (ui && !cam.free && ui.stage(w, h)) {
+        gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LESS); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        creatures(bodyDiscs, false, true); creatures(bodyStrands, true, true);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.depthMask(false); gl.bindVertexArray(none);
+      }
+      // <UI
       // Glowing things: weather and sparks add their light on top.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       use(motes); gl.uniform1f(motes.u('uCount'), 5000 * Q.grass); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.floor(5000 * Q.grass));
@@ -391,7 +394,7 @@
     let dragged = 0, showStats = location.hash === '#stats';
     // For review: U unlocks every kind, so the wheel can be tried without beating each one first.
     addEventListener('keydown', e => { if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1; });
-    addEventListener('keydown', e => { if (e.code === 'F3' || e.code === 'Backquote') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
+    addEventListener('keydown', e => { if (e.code === 'KeyP') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
       if (e.button === 2) { taps |= 2; return; }
@@ -509,7 +512,7 @@
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. Hold Tab to change animal, C shows your animal. A controller works too.';
     setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {

@@ -11,9 +11,9 @@ const WildsUI = env => {
   // ---- The streaks -------------------------------------------------------------------------------------
   const textAt = alloc(16384);
   const text = n => new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n));
-  const build = (vs, names) => {
+  const build = (vs, names, fs = 1) => {
     const p = gl.createProgram();
-    for (const [t, id] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, 1]]) {
+    for (const [t, id] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const s = gl.createShader(t); gl.shaderSource(s, text(x.wilds_hud_shader(id, textAt, 16384)).trimStart()); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('hud shader ' + id + ': ' + gl.getShaderInfoLog(s));
       gl.attachShader(p, s);
@@ -24,7 +24,7 @@ const WildsUI = env => {
     return at;
   };
   const loc = build(0, ['uArc', 'uView', 'uFill', 'uHue']), prog = loc.p;
-  const orb = build(2, ['uAt', 'uView', 'uHow', 'uHue', 'uSeg', 'uSegs']);
+  const orb = build(2, ['uAt', 'uView', 'uHow', 'uHue', 'uSeg', 'uSegs']), dim = build(3, ['uDim'], 4);
   const vao = gl.createVertexArray();
 
   // Safe areas of phones with notches, read from the page's style.
@@ -219,8 +219,7 @@ const WildsUI = env => {
     el.level.textContent = u[99] | 0;
     el.xpn.textContent = `${Math.round(u[104])} of ${Math.round(u[105])} to level ${(u[99] | 0) + 1}`;
     const g = geom(), tall = innerHeight > innerWidth;
-    el.title.style.transform = tall ? `translate(${Math.round(g.cx - g.rx * .9)}px,${Math.round(g.cy + g.ry + g.base * 1.6)}px)` : `translate(${Math.round(g.cx + g.rx * .3)}px,${Math.round(g.cy + g.ry * .18)}px)`;
-    el.pick.style.transform = tall ? `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.6 + 118)}px)` : `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.25)}px)`;
+    el.pick.style.transform = `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.3)}px)`;
   };
 
   // ---- The wheel ----------------------------------------------------------------------------------------
@@ -289,7 +288,7 @@ const WildsUI = env => {
   // ---- Hands --------------------------------------------------------------------------------------------
   const stop = e => { e.stopImmediatePropagation(); e.preventDefault(); };
   addEventListener('keydown', e => {
-    if (e.code === 'F3' || e.code === 'Backquote') return;
+    if (e.code === 'KeyP') return;
     device = 'keys';
     if (!playing()) return;
     if (e.code === 'Tab') { stop(e); if (e.repeat) return; if (view === 'sheet') hide(); else if (view === 'none') { show('wheel'); wheel.hold = 'key'; } return; }
@@ -400,9 +399,9 @@ const WildsUI = env => {
       if (!drag) spin += (sel - spin) * Math.min(1, dt * 9);
       fresh += dt; if (fresh > .2 || kindNow() !== shownKind || device !== shownDevice || picked(sheet(kindNow())) !== shownPick) { fresh = 0; render(); }
       const f = sheet(kindNow()), tall = innerHeight > innerWidth, k = Math.min(1, dt * 5);
-      cam.yaw = turn(cam.yaw, s[HEAD + 8] + Math.PI - .3 + .12 * Math.sin(clock * .35), k);
-      cam.pitch += (-.05 - cam.pitch) * k;
-      cam.reach += (Math.max(f.length, f.height) * (tall ? 4.2 : 2.7) + 1.2 - cam.reach) * k;
+      cam.yaw = turn(cam.yaw, s[HEAD + 8] + Math.PI - .42 + .14 * Math.sin(clock * .35), k);
+      cam.pitch += (-.16 - cam.pitch) * k;
+      cam.reach += (Math.max(f.length, f.height * 1.2) * (tall ? 2.6 : 1.55) + 1 - cam.reach) * k;
     } else if (view === 'wheel') { if (saved) { cam.yaw = saved.yaw; cam.pitch = saved.pitch; } }
     else if (saved) {
       // Back to where the player was looking.
@@ -415,7 +414,15 @@ const WildsUI = env => {
     // Buttons still held from the menu do nothing until they are let go.
     return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons];
   };
-  const slide = () => null;
+  // Darkens the world behind the character screen. The game then draws the player's animal again on top.
+  const stage = (w, h) => {
+    if (busy || open < .002) return false;
+    const g = geom(), e = open * open * (3 - 2 * open);
+    gl.useProgram(dim.p); gl.bindVertexArray(vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform4f(dim.uDim, e, w / h, g.cx / innerWidth * 2 - 1, 1 - g.cy / innerHeight * 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+    return true;
+  };
   // A change of animal: the old one bursts into motes, and the new one gathers with a second, brighter burst.
   const event = (k, ex, ey, ez) => {
     if (k !== 12) return false;
@@ -425,5 +432,5 @@ const WildsUI = env => {
     return true;
   };
 
-  return { hud, frame, slide, event, show, hide, become, portrait, get view() { return view; }, get open() { return open; }, wheel, point, release, portraits, set device(d) { device = d; } };
+  return { hud, frame, stage, event, show, hide, become, portrait, get view() { return view; }, get open() { return open; }, wheel, point, release, portraits, set device(d) { device = d; } };
 };
