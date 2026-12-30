@@ -139,7 +139,7 @@ This replaces the wheel and switching in the middle of a fight.
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
 - At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
-- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built early (30 December 2026), to be watched and tried at `assets/creatures/evolutions/`. They are not in the game, and at which level he evolves is open.
 
 **Proposed**
 

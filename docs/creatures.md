@@ -17,6 +17,8 @@ A second creature gets the same folders and changes nothing in the first one. It
 
     assets/creatures/x | creatures/x | X | What it shows. |
 
+A later form, such as `creatures/thunderhoo/`, is a package of its own that began as a copy of the base form. What only he has stands in its own files: `shape/storm.blood` and `look/storm.blood`. How he comes about is one file in `creatures/evolutions/`.
+
 Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds on them.
 
 ## Shape
