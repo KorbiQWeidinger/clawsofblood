@@ -90,6 +90,9 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.health = std.num.min(f.most, f.health + whole.to_i32())
 }
 
+/// Keeps his health from coming back for now.
+pub fn Fighter.wear(mut f: Fighter) { f.mended = 0.0 }
+
 /// What attack `mark` of `by` did to him: `hurt` is 0 when it missed. Returns whether it defeated him just now.
 pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
     // Two attacks of the same one can overlap. The later one counts, or it could hit twice.
@@ -221,6 +224,8 @@ pub struct Seen {
     pub aimed: u32 = 0
     /// Whether he is a beginner, who gets more time between two strikes.
     pub green: bool = false
+    /// Whether the computer in a player's place loses to him, see [[loses_alone]].
+    pub wins: bool = false
 }
 
 /// What the computer does next beside flying.
@@ -246,6 +251,15 @@ pub struct Mind {
     /// He plays for somebody who is not there: with little health left he always tries to get away.
     pub careful: bool = false
 }
+
+/// How often the computer in a player's place loses to a wild one, whatever the levels of the two, so that nobody rises by
+/// leaving his Hoozap alone. It depends on the wild one, so opening the menu again does not change it.
+const LOST_ALONE: f32 = 0.80
+pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE }
+
+/// Whether an attack of somebody this strong could finish off `l`. In a fight the player leaves to the computer such an
+/// attack misses when it comes from the one who is to lose. All others hit or miss as always.
+pub fn near_end(l: hoozap_moves.Life, might: f32) -> bool { l.health.to_f32() <= hoozap_moves.hurt(hoozap_moves.STRIKE).to_f32() * might + 1.0 }
 
 /// Whether he goes for strangers by himself. The others only fight back.
 pub fn bold(who: u32) -> bool { voltwood.hash(who.to_i64(), 5, voltwood.WORLD + 7611) % 100 < 55 }
