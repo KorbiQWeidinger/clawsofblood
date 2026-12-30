@@ -456,7 +456,7 @@
         const dead = v => Math.abs(v) < .15 ? 0 : v, b = i => g.buttons[i] && g.buttons[i].pressed;
         mx += dead(g.axes[0] || 0); mz -= dead(g.axes[1] || 0);
         cam.yaw -= dead(g.axes[2] || 0) * dt * 3; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - dead(g.axes[3] || 0) * dt * 2));
-        let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) || b(4) ? 4 : 0) | (b(0) ? 8 : 0);
+        let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) ? 4 : 0) | (b(0) ? 8 : 0);
         held |= now; if (now) sound.wake();
         break;
       }
@@ -517,7 +517,7 @@
     };
 
     // UI> the heads-up display and the menus live in host/ui.js.
-    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw });
+    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw, grow });
     // <UI
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
