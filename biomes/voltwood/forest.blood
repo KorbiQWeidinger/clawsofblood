@@ -596,8 +596,11 @@ priv fn Tile.plant(t: Tile, mut c: Cloud) {
 pub fn patch_of(level: u32) -> u64 { if level < 3 { PATCH } else if level < 4 { 24 } else { 18 } }
 
 /// A square of forest at a level of detail, as triangles.
-pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud {
-    let t = Tile.survey(tx, tz, level, patch_of(level))
+pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud { carve_surveyed(Tile.survey(tx, tz, level, patch_of(level)), tx, tz) }
+
+/// Carves a square that has been surveyed, which may have lost some of its islands since.
+pub fn carve_surveyed(t: Tile, tx: i32, tz: i32) -> Cloud {
+    let level = t.level
     let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
     c.carved = true
     c.clay.off = v3(std.f64.rem_euclid(t.ox, 4096.0).to_f32(), 0.0, std.f64.rem_euclid(t.oz, 4096.0).to_f32())

@@ -50,6 +50,9 @@ never `/favicon.png`.
 - `creatures/hoozap/`: Hoozap, the thunder owl, alone. `shape/` grows its particles, `look/` holds the shaders and `rig/` the joints and
   the camera. Only its right half is grown; the page draws it twice and lets each side differ a little.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
+- `biomes/voltwood-assets/`: each asset of Voltwood alone or six versions side by side, at `/biomes/voltwood-assets/`. A version is a
+  number: `?fern=4821` always grows the same fern with the forest's own code, drawn by the forest's own `host.js`. What there is
+  to see is listed in `biomes/voltwood/gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
