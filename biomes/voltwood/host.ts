@@ -1,16 +1,16 @@
 // Carries Voltwood's carved triangles, uniforms and shaders to WebGL2. The shapes are made by the Blood module.
 (async () => {
-  const $ = id => document.getElementById(id), canvas = $('view'), note = $('note'), readout = $('stats');
-  const fail = m => { note.textContent = m; note.style.opacity = 1; };
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, note = $('note'), readout = $('stats');
+  const fail = (m: string) => { note.textContent = m; note.style.opacity = '1'; };
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
     return fail('Voltwood needs floating point render targets, which this device does not offer.');
   const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm?' + MARK)).arrayBuffer());
-  const x = (await WebAssembly.instantiate(module, {})).exports;
+  const x = (await WebAssembly.instantiate(module, {})).exports as unknown as VoltwoodModule;
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-  const alloc = n => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p; };
-  const floats = (at, n) => new Float32Array(x.memory.buffer, at, n);
+  const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
+  const floats = (at: number, n: number) => new Float32Array(x.memory.buffer, at, n);
   const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, VEINS = 2, FALLS = 4;
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
 
@@ -31,41 +31,42 @@
       const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
-  const workers = [], idle = [], errands = [];
-  let arrive = () => {};
+  const workers: Worker[] = [], idle: Worker[] = [], errands: Forest.Form[] = [];
+  let arrive = (_m: Forest.Carved) => {};
   const hire = Math.max(1, Math.min(small ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1)), url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
   for (let i = 0; i < hire; i++) {
     const w = new Worker(url); w.onmessage = e => { idle.push(w); if (!e.data.ready) arrive(e.data); };
     w.onerror = e => console.error('worker', e.message); w.postMessage({ module }); workers.push(w);
   }
 
-  const textAt = alloc(65536);
+  const textAt = alloc<Uint8Array>(65536);
   // Making the text may grow the memory, so its buffer is only looked up afterwards.
-  const source = id => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)).replace('i<26', small ? 'i<15' : 'i<26'); };
-  const program = (v, f) => {
+  const source = (id: number) => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)).replace('i<26', small ? 'i<15' : 'i<26'); };
+  const program = (v: number, f: number) => {
     const p = gl.createProgram();
     for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-      const s = gl.createShader(t); gl.shaderSource(s, source(id)); gl.compileShader(s);
+      const s = gl.createShader(t)!; gl.shaderSource(s, source(id)); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('shader ' + id + ': ' + gl.getShaderInfoLog(s));
       gl.attachShader(p, s);
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('link ' + v + ': ' + gl.getProgramInfoLog(p));
-    const at = {};
-    return { p, u: n => at[n] !== undefined ? at[n] : (at[n] = gl.getUniformLocation(p, n)) };
+    const at: Record<string, WebGLUniformLocation | null> = {};
+    return { p, u: (n: string) => at[n] !== undefined ? at[n] : (at[n] = gl.getUniformLocation(p, n)) };
   };
 
   try {
     const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(42, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
       mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
+    type Program = ReturnType<typeof program>;
     const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
-    const strip = (corners, n) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
+    const strip = (corners: number, n: number) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
     const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
     for (const p of [solid, leaves, solidFade, leavesFade, sheets, veins, sky, puffs, water, falls, mist, lay, drape, motes, bolt, down, up, grade]) {
-      gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5], ['uPages', 6], ['uStands', 7], ['uVeins', 8]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
+      gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5], ['uPages', 6], ['uStands', 7], ['uVeins', 8]] as const) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
     }
-    const bind = (unit, tex, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
-    const grainAt = alloc(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
+    const bind = (unit: number, tex: WebGLTexture | null, kind: number = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
+    const grainAt = alloc<Uint8Array>(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
     const grain = gl.createTexture(); bind(2, grain, gl.TEXTURE_3D); gl.activeTexture(gl.TEXTURE2);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 64, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(x.memory.buffer, grainAt, 64 ** 3 * 4));
     gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.activeTexture(gl.TEXTURE0);
@@ -73,30 +74,39 @@
 
     // A carved shape: corners and triangles, then its loose particles.
     let bytes = 0;
-    const attr = (i, n, t, norm, stride, off, div) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, stride, off); gl.vertexAttribDivisor(i, div); };
+    const attr = (i: number, n: number, t: number, norm: boolean, stride: number, off: number, div: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, stride, off); gl.vertexAttribDivisor(i, div); };
     // All carved pieces share a few large blocks of graphics memory, so that one call can draw many of them. Corners are
     // dealt out in pages of 256, and a table tells the shaders which piece a page belongs to; see FIND in shaders.blood.
     const multi = gl.getExtension('WEBGL_multi_draw'), PAGE = 256, DOTS = 1024 * PAGE, EDGES = DOTS * 3, ROW = 512, FIRST = 60000;
-    const table = (kind, w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
-    const rows = small ? 640 : 1536, pages = table(gl.R16UI, 128, 512), places = table(gl.RGBA32F, 256, 40), strokes = table(gl.RGBA32UI, 1024, rows), blocks = [], slots = [];
+    const table = (kind: number, w: number, h: number) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
+    const rows = small ? 640 : 1536, pages = table(gl.R16UI, 128, 512), places = table(gl.RGBA32F, 256, 40), strokes = table(gl.RGBA32UI, 1024, rows), blocks: (Block | null)[] = [], slots: number[] = [];
     for (let i = 2047; i >= 0; i--) slots.push(i);
+    type Shelf = ReturnType<typeof shelf>;
+    type Block = { i: number; va: WebGLVertexArrayObject; corners: WebGLBuffer; list: WebGLBuffer; dots: Shelf; edges: Shelf };
+    type Kind = 'solid' | 'leaves' | 'water' | 'sheets';
+    /** A form with all that `settle` adds: where it lies in graphics memory. Only to be trusted once its `state` is 2. */
+    type Form = Forest.Form & Record<Kind, number> & {
+      block: Block; dots: [at: number, n: number]; edges: [at: number, n: number]; slot: number; line: [at: number, n: number] | null; veins: number;
+      spray: { n: number; vbo?: WebGLBuffer; a?: WebGLVertexArrayObject }; at: Record<Kind, number>; lo: number; hi: number; bytes: number;
+      island?: number; split?: boolean; X: number; Y: number; Z: number; fade: number;
+    };
     // Room of a fixed length, handed out from the first gap that is wide enough.
-    const shelf = length => {
-      const gaps = [[0, length]];
+    const shelf = (length: number) => {
+      const gaps: [at: number, n: number][] = [[0, length]];
       return {
-        take(n) { const g = gaps.find(g => g[1] >= n); if (!g) return -1; const at = g[0]; g[0] += n; g[1] -= n; if (!g[1]) gaps.splice(gaps.indexOf(g), 1); return at; },
-        give(at, n) { let i = gaps.findIndex(g => g[0] > at); if (i < 0) i = gaps.length; gaps.splice(i, 0, [at, n]); for (const j of [i, i - 1]) if (gaps[j] && gaps[j + 1] && gaps[j][0] + gaps[j][1] === gaps[j + 1][0]) { gaps[j][1] += gaps[j + 1][1]; gaps.splice(j + 1, 1); } },
+        take(n: number) { const g = gaps.find(g => g[1] >= n); if (!g) return -1; const at = g[0]; g[0] += n; g[1] -= n; if (!g[1]) gaps.splice(gaps.indexOf(g), 1); return at; },
+        give(at: number, n: number) { let i = gaps.findIndex(g => g[0] > at); if (i < 0) i = gaps.length; gaps.splice(i, 0, [at, n]); for (const j of [i, i - 1]) if (gaps[j] && gaps[j + 1] && gaps[j][0] + gaps[j][1] === gaps[j + 1][0]) { gaps[j][1] += gaps[j + 1][1]; gaps.splice(j + 1, 1); } },
         get empty() { return gaps.length === 1 && gaps[0][1] === length; },
       };
     };
     const lines = shelf(rows);
     // Marks a run of pages as belonging to a piece.
-    const claim = (from, n, slot) => {
+    const claim = (from: number, n: number, slot: number) => {
       const ids = new Uint16Array(128).fill(slot); gl.bindTexture(gl.TEXTURE_2D, pages); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
       for (let at = from; at < from + n;) { const x0 = at % 128, w = Math.min(128 - x0, from + n - at); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, at >> 7, w, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT, ids, 0); at += w; }
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     };
-    const block = () => {
+    const block = (): Block => {
       let i = blocks.findIndex(b => !b); if (i < 0) i = blocks.length;
       const va = gl.createVertexArray(), corners = gl.createBuffer(), list = gl.createBuffer(); gl.bindVertexArray(va);
       gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, DOTS * CORNER, gl.STATIC_DRAW);
@@ -106,28 +116,28 @@
       attr(4, 4, gl.UNSIGNED_BYTE, true, CORNER, 20, 0); attr(5, 2, gl.SHORT, true, CORNER, 24, 0);
       gl.bindVertexArray(null); return blocks[i] = { i, va, corners, list, dots: shelf(1024), edges: shelf(EDGES) };
     };
-    const settle = (t, m) => {
+    const settle = (t: Forest.Form, m: Forest.Carved) => {
       gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
       const dots = m.n[0], edges = m.n[1] + m.n[2] + m.n[12] + m.n[13], need = Math.ceil(dots / PAGE);
-      let home = null, at = -1, from = -1;
+      let home!: Block, at = -1, from = -1;
       for (const b of [...blocks, null]) {
         if (b === null && home) break;
-        const q = b ?? (home ? null : block()); if (!q) continue;
+        const q = b ?? block();
         at = q.dots.take(need); if (at < 0) continue;
         from = q.edges.take(edges); if (from < 0) { q.dots.give(at, need); continue; }
         home = q; break;
       }
-      const slot = slots.pop(), idx = new Uint32Array(m.index); for (let i = 0; i < edges; i++) idx[i] += at * PAGE;
+      const slot = slots.pop()!, idx = new Uint32Array(m.index); for (let i = 0; i < edges; i++) idx[i] += at * PAGE;
       gl.bindBuffer(gl.ARRAY_BUFFER, home.corners); gl.bufferSubData(gl.ARRAY_BUFFER, at * PAGE * CORNER, m.out);
       gl.bindVertexArray(home.va); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx); gl.bindVertexArray(null);
       claim(home.i * 1024 + at, need, slot);
       // Its lightning lies in rows of a picture, its falling drops in a buffer of their own.
-      const skip = g => { let n = 0; for (let i = 0; i < g; i++) n += m.n[3 + i]; return n * STRIDE; }, many = m.n[3 + VEINS], tall = Math.ceil(many / ROW), line = many ? lines.take(tall) : -1;
+      const skip = (g: number) => { let n = 0; for (let i = 0; i < g; i++) n += m.n[3 + i]; return n * STRIDE; }, many = m.n[3 + VEINS], tall = Math.ceil(many / ROW), line = many ? lines.take(tall) : -1;
       if (line >= 0) {
         const px = new Uint32Array(tall * ROW * 8); px.set(new Uint32Array(m.loose, skip(VEINS), many * 8));
         gl.bindTexture(gl.TEXTURE_2D, strokes); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, line, 1024, tall, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); claim(FIRST + line, tall, slot);
       }
-      const spray = { n: m.n[3 + FALLS] };
+      const spray: Form['spray'] = { n: m.n[3 + FALLS] };
       if (spray.n) {
         spray.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spray.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.loose, skip(FALLS), spray.n * STRIDE), gl.STATIC_DRAW);
         spray.a = gl.createVertexArray(); gl.bindVertexArray(spray.a);
@@ -137,33 +147,27 @@
         attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
       }
       const size = m.out.byteLength + m.index.byteLength + m.loose.byteLength; bytes += size;
-      Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[12], sheets: m.n[13], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[12] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 });
+      Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[12], sheets: m.n[13], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[12] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 } satisfies Partial<Form>);
     };
-    const discard = t => {
-      const b = t.block; b.dots.give(...t.dots); b.edges.give(...t.edges); slots.push(t.slot); if (t.line) lines.give(...t.line);
-      if (t.spray.n) { gl.deleteBuffer(t.spray.vbo); gl.deleteVertexArray(t.spray.a); }
+    const discard = (form: Forest.Form) => {
+      const t = form as Form, b = t.block; b.dots.give(...t.dots); b.edges.give(...t.edges); slots.push(t.slot); if (t.line) lines.give(...t.line);
+      if (t.spray.n) { gl.deleteBuffer(t.spray.vbo!); gl.deleteVertexArray(t.spray.a!); }
       if (b.dots.empty && blocks.filter(Boolean).length > 1) { gl.deleteVertexArray(b.va); gl.deleteBuffer(b.corners); gl.deleteBuffer(b.list); blocks[b.i] = null; }
       bytes -= t.bytes;
     };
-    const instances = usage => {
+    const instances = (usage: number) => {
       const vbo = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       for (let i = 0; i < 2; i++) attr(i, 4, gl.FLOAT, false, 32, i * 16, 1);
       gl.bindVertexArray(null);
-      return { va, vbo, n: 0, fill(at, n) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
+      return { va, vbo, n: 0, fill(at: number, n: number) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
     };
-    // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture.
-    //   cam       x, y, z, yaw, pitch and step(seconds), as in engine/fly.js
-    //   open      gets gl and what it may ask the forest for: near(x, z, reach) lists what stands around a place
-    //   view      may change the camera's numbers after voltwood_view has written them
-    //   solid     draws into the multisampled picture before the sky, light adds light after it; both leave gl as it was
-    //   seen      where they are, from the camera, and how wide the leaves in between make room
-    //   lines     adds to the readout; ready is called once the forest has grown
+    // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture. forest.d.ts says what it has.
     const flyer = window.Flyer;
-    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
+    const uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, 48), use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
-    const pushes = new Float32Array(16), gusts = [];
-    const push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
-    const target = (w, h, kind = gl.R11F_G11F_B10F) => {
+    const pushes = new Float32Array(16), gusts: { x: number; y: number; z: number; power: number }[] = [];
+    const push: Forest.Push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
+    const target = (w: number, h: number, kind: number = gl.R11F_G11F_B10F): Target => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
       for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
@@ -173,7 +177,7 @@
 
     // The sky is painted once, from thousands of puffs of cloud, each also a turn to either side to hide the seam.
     const heaven = target(2048, 860, gl.RGBA16F); gl.bindTexture(gl.TEXTURE_2D, heaven.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    const cloudAt = alloc(20000 * 32), cloud = instances(gl.STATIC_DRAW); cloud.fill(cloudAt, x.voltwood_clouds(cloudAt, 160000)); x.blood_free(cloudAt, 640000);
+    const cloudAt = alloc<Float32Array>(20000 * 32), cloud = instances(gl.STATIC_DRAW); cloud.fill(cloudAt, x.voltwood_clouds(cloudAt, 160000)); x.blood_free(cloudAt, 640000);
     x.voltwood_view(uniAt, 96, 0, 0, 0, 0, 0, 16, 9, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, heaven.f); gl.viewport(0, 0, heaven.w, heaven.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use(puffs); gl.bindVertexArray(cloud.va); gl.bindBuffer(gl.ARRAY_BUFFER, cloud.vbo);
@@ -184,8 +188,9 @@
     gl.disable(gl.BLEND);
 
     const LEVELS = small ? 5 : 6;
-    let T = null;
-    const size = (w, h) => {
+    type Target = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number };
+    let T: { w: number; h: number; tex: Target[]; mist: Target; depth: WebGLTexture; both: WebGLFramebuffer; c: WebGLRenderbuffer; d: WebGLRenderbuffer; ms: WebGLFramebuffer };
+    const size = (w: number, h: number) => {
       if (T && T.w === w && T.h === h) return;
       if (T) { [...T.tex, T.mist].forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }); gl.deleteTexture(T.depth); gl.deleteFramebuffer(T.both); gl.deleteRenderbuffer(T.c); gl.deleteRenderbuffer(T.d); gl.deleteFramebuffer(T.ms); }
       gl.activeTexture(gl.TEXTURE0);
@@ -203,62 +208,67 @@
       T = { w, h, tex, mist: fog, depth, both, c, d, ms };
     };
 
+    /** Something standing, with the form it is in, the one it is leaving, and how far the change is. */
+    type Stood = Forest.Standing & { lod?: number; old?: number; mix?: number; seen?: number };
     // The page with one island shows the same things on a small stage, to look at them closely.
-    const island = document.documentElement.dataset.world === 'island' ? { k: 'island', tx: 0, tz: 0, island: 1, state: 0, rank: -9e9, d: 0 } : null;
-    const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]) => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
+    const island = document.documentElement.dataset.world === 'island' ? { k: 'island', tx: 0, tz: 0, island: 1, state: 0, rank: -9e9, d: 0 } as Form : null;
+    const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]): Stood => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
     // A page with a stage of its own, such as biomes/voltwood/parts, brings its camera and says what is carved and where it stands.
     const stage = window.Stage;
-    const cam = stage ? stage.cam : flyer ? flyer.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
-    if (!island && !stage && !flyer) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
-    const Q = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
+    const free = stage || flyer ? null : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
+    const cam: Forest.Camera = stage ? stage.cam : flyer ? flyer.cam : free!;
+    if (free && !island) { free.floor = (a, b, c) => x.voltwood_floor(a, b, c); free.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
+    const Q: Forest.Quality = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
     // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
     const REACH = [[17, 37, 23], [17, 37, 23], [17, 37, 23], [9, 14, 14], [9, 14, 14], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 26], [6, 15, 16], [6, 13, 16], [6, 3, 16], [6, 3, 16], [3, 2, 14]];
-    const tiles = new Map(), chunks = new Map(), shapes = [];
+    const tiles = new Map<string, Form>(), chunks = new Map<string, { list: (Forest.Upright & Stood)[]; seen: number }>(), shapes: Form[][] = [];
     let frame = 0, wanted = 0, have = 0;
     if (island) { tiles.set(island.k, island); errands.push(island); wanted++; }
-    for (let i = 0; i < REACH.length; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!stage && (!island || STAGE.some(p => p.shape === i))) { errands.push(s); wanted++; } return s; }).reverse());
-    const want = (l, tx, tz, d) => {
+    for (let i = 0; i < REACH.length; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i } as Form; if (!stage && (!island || STAGE.some(p => p.shape === i))) { errands.push(s); wanted++; } return s; }).reverse());
+    const want = (l: number, tx: number, tz: number, d: number) => {
       const k = l + '/' + tx + '/' + tz; let t = tiles.get(k);
-      if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d }; tiles.set(k, t); errands.push(t); wanted++; }
+      if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d } as Form; tiles.set(k, t); errands.push(t); wanted++; }
       t.seen = frame; t.d = d; t.rank = -t.l * 1e4 + d; return t;
     };
-    arrive = m => { have++; if (m.gallery) return stage.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod], m); const t = tiles.get(m.key); if (t) settle(t, m); };
+    arrive = m => { have++; if (m.gallery) return stage!.arrive(m); if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod!], m); const t = tiles.get(m.key); if (t) settle(t, m); };
     const pump = () => {
       if (!errands.length || !idle.length) return;
       errands.sort((a, b) => a.rank - b.rank);
       while (idle.length && errands.length) {
-        const t = errands.shift();
-        if (t.gallery) { t.state = 1; idle.pop().postMessage({ key: t.k, gallery: t.gallery, shape: t.shape }); continue; }
-        if (t.shape !== undefined) { t.state = 1; idle.pop().postMessage({ shape: t.shape, lod: t.lod }); continue; }
-        if (!t.island && frame - t.seen > 30) { tiles.delete(t.k); wanted--; continue; }
-        t.state = 1; idle.pop().postMessage({ key: t.k, island: t.island, tx: t.tx, tz: t.tz, level: t.l });
+        const t = errands.shift() as Form;
+        if (t.gallery) { t.state = 1; idle.pop()!.postMessage({ key: t.k, gallery: t.gallery, shape: t.shape }); continue; }
+        if (t.shape !== undefined) { t.state = 1; idle.pop()!.postMessage({ shape: t.shape, lod: t.lod }); continue; }
+        if (!t.island && frame - t.seen! > 30) { tiles.delete(t.k); wanted--; continue; }
+        t.state = 1; idle.pop()!.postMessage({ key: t.k, island: t.island, tx: t.tx, tz: t.tz, level: t.l });
       }
     };
     const sweep = () => {
       if (bytes < Q.keep) return;
-      for (const t of [...tiles.values()].filter(t => t.state === 2 && frame - t.seen > 120 && !live.has(t) && t.l < ROOT).sort((a, b) => a.seen - b.seen)) { discard(t); tiles.delete(t.k); if (bytes < Q.keep * .8) break; }
+      for (const t of [...tiles.values()].filter(t => t.state === 2 && frame - t.seen! > 120 && !live.has(t) && t.l < ROOT).sort((a, b) => a.seen! - b.seen!)) { discard(t); tiles.delete(t.k); if (bytes < Q.keep * .8) break; }
       if (chunks.size > 1600) for (const [k, c] of chunks) if (frame - c.seen > 600) chunks.delete(k);
     };
-    const propsAt = alloc(400 * 56);
-    const chunkOf = (i, j) => {
+    const propsAt = alloc<Float64Array>(400 * 56);
+    const chunkOf = (i: number, j: number) => {
       const k = i + '/' + j; let c = chunks.get(k);
       if (!c) {
-        const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list = [];
+        const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list: Forest.Upright[] = [];
         for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, turn, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
-        chunks.set(k, c = { list });
+        chunks.set(k, c = { list, seen: frame });
       }
       c.seen = frame; return c;
     };
     const planes = new Float32Array(24);
-    const frustum = m => { const r = i => [m[i], m[4 + i], m[8 + i], m[12 + i]], a = r(3); [r(0), r(1), r(2)].forEach((b, i) => { for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) planes[(i * 2 + s) * 4 + k] = a[k] + (s ? -b[k] : b[k]); }); };
-    const visible = (x0, y0, z0, x1, y1, z1) => {
+    const frustum = (m: Float32Array) => { const r = (i: number) => [m[i], m[4 + i], m[8 + i], m[12 + i]], a = r(3); [r(0), r(1), r(2)].forEach((b, i) => { for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) planes[(i * 2 + s) * 4 + k] = a[k] + (s ? -b[k] : b[k]); }); };
+    const visible = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
       for (let i = 0; i < 24; i += 4) { const a = planes[i], b = planes[i + 1], c = planes[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + planes[i + 3] < 0) return false; }
       return true;
     };
-    const list = [], stands = [], groups = [], chosen = new Set(), live = new Set();
-    const pick = (l, tx, tz) => {
+    type Shown = { p: Stood; g: Form; a: number; b: number; c: number; d: number; fade: number; ghost?: number };
+    type Group = { g: Form; fade: number; d: number; at: number[] };
+    const list: Form[] = [], stands: Shown[] = [], groups: Group[] = [], chosen = new Set<Form>(), live = new Set<Form>();
+    const pick = (l: number, tx: number, tz: number): boolean => {
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z, t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
       if (t.state !== 2) return false;
       const d = t.d = Math.hypot(t.d, Math.max(t.lo + 25 - cam.y, 0, cam.y - t.hi));
@@ -276,23 +286,23 @@
       for (const g of gusts) g.power *= Math.exp(-step * 1.4);
       pushes.fill(0); gusts.forEach((g, i) => pushes.set([g.x - cam.x, g.y - cam.y, g.z - cam.z, g.power], i * 4));
       frame++; list.length = stands.length = groups.length = 0; chosen.clear();
-      const stand = p => {
+      const stand = (p: Stood) => {
         const [wide, tall, first] = REACH[p.shape], a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, r = wide * p.size, t = tall * p.size;
         const d = Math.hypot(Math.max(0, Math.hypot(a, c) - r * .5), Math.max(0, b, -(b + t)));
         // On a phone the last trees sink into the mist, where little of them is left to see anyway.
         const veil = small && p.shape !== 9 ? (540 - d) / 90 : 1;
         if (p.shape >= 5 && p.shape !== 9 && d > (small ? 230 : 420) || veil <= 0 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
         // Once in a form it stays there a little longer, so that small moves change nothing.
-        const f = first * p.size * Q.detail, stay = l => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
+        const f = first * p.size * Q.detail, stay = (l: number) => p.lod === undefined ? 1 : p.lod < l ? .94 : 1.06;
         let lod = d < f * stay(1) ? 0 : d < f * 2.6 * stay(2) ? 1 : d < f * 7 * stay(3) ? 2 : 3;
         while (lod < 3 && shapes[p.shape][lod].state !== 2) lod++;
         if (shapes[p.shape][lod].state !== 2) return;
-        if (p.lod === undefined || p.seen < frame - 20) { p.lod = lod; p.mix = 1; }
-        if (p.mix < 1) p.mix = Math.min(1, p.mix + step);
+        if (p.lod === undefined || p.seen! < frame - 20) { p.lod = lod; p.mix = 1; }
+        if (p.mix! < 1) p.mix = Math.min(1, p.mix! + step);
         else if (p.lod !== lod) { p.old = p.lod; p.lod = lod; p.mix = step < 1 ? .001 : 1; }
         p.seen = frame;
-        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix < 1 ? p.mix : veil < 1 ? veil : 0 });
-        if (p.mix < 1) stands.push({ p, g: shapes[p.shape][p.old], a, b, c, d, fade: p.mix - 1, ghost: 1 });
+        stands.push({ p, g: shapes[p.shape][p.lod], a, b, c, d, fade: p.mix! < 1 ? p.mix! : veil < 1 ? veil : 0 });
+        if (p.mix! < 1) stands.push({ p, g: shapes[p.shape][p.old!], a, b, c, d, fade: p.mix! - 1, ghost: 1 });
       };
       if (stage) stage.plan(stand, chosen);
       else if (island) {
@@ -319,36 +329,38 @@
         t.fade = t.shown >= 1 ? 0 : chosen.has(t) ? t.shown : -t.shown;
       }
       list.sort((a, b) => a.d - b.d); stands.sort((a, b) => a.d - b.d);
-      const by = [new Map(), new Map()];
+      const by = [new Map<Form, Group>(), new Map<Form, Group>()];
       for (const s of stands) { const m = by[s.fade ? 1 : 0]; let g = m.get(s.g); if (!g) { m.set(s.g, g = { g: s.g, fade: s.fade ? 1 : 0, d: 0, at: [] }); g.d = s.d; groups.push(g); } g.at.push(s.a, s.b, s.c, s.p.size, s.p.c, s.p.s, s.p.beat, s.fade); }
       gather();
       pump(); if (frame % 60 === 0) sweep();
     };
     // What one call after the other draws: per block of memory and kind of surface, which runs of corners and how often.
-    const spots = new Float32Array(40 * 1024), runs = { solid: [[], []], leaves: [[], []], water: [[]], sheets: [[]] }, sparks_ = { n: 0, first: new Int32Array(2048), count: new Int32Array(2048), times: new Int32Array(2048), total: 0 };
+    type Run = { n: number; total: number; count: Int32Array; at: Int32Array; times: Int32Array };
+    const spots = new Float32Array(40 * 1024), runs: Record<Kind, (Run | undefined)[][]> = { solid: [[], []], leaves: [[], []], water: [[]], sheets: [[]] }, sparks_ = { n: 0, first: new Int32Array(2048), count: new Int32Array(2048), times: new Int32Array(2048), total: 0 };
     let filled = 0;
-    const run = (which, fade, t, many) => {
+    const run = (which: Kind, fade: number, t: Form, many: number) => {
       const n = t[which]; if (!n) return;
       const a = runs[which][fade], b = a[t.block.i] ??= { n: 0, total: 0, count: new Int32Array(2048), at: new Int32Array(2048), times: new Int32Array(2048) };
       b.count[b.n] = n; b.at[b.n] = t.at[which] * 4; b.times[b.n++] = many; b.total += n / 3 * many;
     };
     // Lightning in the wood: far away only its widest strokes.
-    const flash = (t, share, many) => { if (!t.veins) return; const s = sparks_, n = Math.ceil(t.veins * share); s.first[s.n] = t.line[0] * ROW * 6; s.count[s.n] = n * 6; s.times[s.n++] = many; s.total += n * many; };
+    const flash = (t: Form, share: number, many: number) => { if (!t.veins || !t.line) return; const s = sparks_, n = Math.ceil(t.veins * share); s.first[s.n] = t.line[0] * ROW * 6; s.count[s.n] = n * 6; s.times[s.n++] = many; s.total += n * many; };
     const gather = () => {
-      for (const k in runs) for (const a of runs[k]) for (const b of a) if (b) b.n = b.total = 0;
+      for (const k of Object.values(runs)) for (const a of k) for (const b of a) if (b) b.n = b.total = 0;
       sparks_.n = sparks_.total = 0;
-      let at = 0; const put = (...v) => { spots.set(v, 8192 + at++ * 8); };
-      const all = [...groups.map(g => ({ g, d: g.d })), ...list.map(t => ({ t, d: t.d }))].sort((a, b) => a.d - b.d);
+      let at = 0; const put = (...v: number[]) => { spots.set(v, 8192 + at++ * 8); };
+      const all: { g?: Group; t?: Form; d: number }[] = [...groups.map(g => ({ g, d: g.d })), ...list.map(t => ({ t, d: t.d }))]; all.sort((a, b) => a.d - b.d);
       for (const { g, t } of all) {
         if (at > 3900) break;
         if (t) {
           spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1, 1, 0, -1, t.fade);
-          for (const w of ['solid', 'leaves']) run(w, t.fade ? 1 : 0, t, 1);
+          for (const w of ['solid', 'leaves'] as const) run(w, t.fade ? 1 : 0, t, 1);
           if (t.fade >= 0) { run('water', 0, t, 1); run('sheets', 0, t, 1); flash(t, 1, 1); }
           continue;
         }
+        if (!g) continue;
         const f = g.fade, n = g.at.length / 8, s = g.g; spots[s.slot * 4 + f] = at; spots.set(g.at, 8192 + at * 8); at += n;
-        for (const w of ['solid', 'leaves']) run(w, f, s, n);
+        for (const w of ['solid', 'leaves'] as const) run(w, f, s, n);
         // Those that are leaving for another form take their lightning along at once.
         if (!f && g.d < (small ? 170 : 260)) flash(s, [1, .45, .12, .07][s.lod], n);
       }
@@ -356,23 +368,23 @@
       gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, places);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 8 + filled, gl.RGBA, gl.FLOAT, spots); gl.activeTexture(gl.TEXTURE0);
     };
-    const pour = (p, which, fade = 0) => {
+    const pour = (p: Program, which: Kind, fade = 0) => {
       use(p); gl.uniform1i(p.u('uPass'), fade);
       runs[which][fade].forEach((b, i) => {
-        if (!b?.n || !blocks[i]) return;
-        gl.uniform1i(p.u('uBlock'), i); gl.bindVertexArray(blocks[i].va); drawn.triangles += b.total;
+        const home = blocks[i]; if (!b?.n || !home) return;
+        gl.uniform1i(p.u('uBlock'), i); gl.bindVertexArray(home.va); drawn.triangles += b.total;
         if (multi) { multi.multiDrawElementsInstancedWEBGL(gl.TRIANGLES, b.count, 0, gl.UNSIGNED_INT, b.at, 0, b.times, 0, b.n); drawn.calls++; }
         else for (let k = 0; k < b.n; k++) { gl.drawElementsInstanced(gl.TRIANGLES, b.count[k], gl.UNSIGNED_INT, b.at[k], b.times[k]); drawn.calls++; }
       });
     };
     // The surfaces of everything in sight, or its leaves.
-    const surfaces = (sure, fading, which) => { pour(sure, which); if (runs[which][1].some(b => b?.n)) pour(fading, which, 1); };
-    const wrap = a => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
+    const surfaces = (sure: Program, fading: Program, which: Kind) => { pour(sure, which); if (runs[which][1].some(b => b?.n)) pour(fading, which, 1); };
+    const wrap = (a: number) => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
     // Drops of falling water.
-    const spray = p => {
+    const spray = (p: Program) => {
       if (!list.some(t => t.spray.n)) return;
       use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
-      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.spray.a); strip(4, t.spray.n); }
+      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.spray.a!); strip(4, t.spray.n); }
     };
     const charges = () => {
       const s = sparks_; if (!s.n) return;
@@ -381,18 +393,18 @@
       else for (let k = 0; k < s.n; k++) { gl.drawArraysInstanced(gl.TRIANGLES, s.first[k], s.count[k], s.times[k]); drawn.calls++; }
     };
 
-    const shedAt = alloc(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
+    const shedAt = alloc<Float32Array>(64 * 32), blades = instances(gl.STREAM_DRAW), mistAt = alloc<Float32Array>(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc<Float32Array>(1200 * 32), stroke = instances(gl.STATIC_DRAW);
     // A tree nearby lets a leaf go now and then.
     const falling = () => {
       let n = 0;
-      for (const s of stands) { if (n >= 64 || s.d > 75) break; if (s.p.shape < 5 && !s.ghost) n += x.voltwood_shed(shedAt + n * 32, 8, cam.x, cam.y, cam.z, s.p.x, s.p.y, s.p.z, s.p.shape, s.p.size, s.p.beat, clock); }
+      for (const s of stands) { if (n >= 64 || s.d > 75) break; if (s.p.shape < 5 && !s.ghost) n += x.voltwood_shed(shedAt + n * 32 as typeof shedAt, 8, cam.x, cam.y, cam.z, s.p.x, s.p.y, s.p.z, s.p.shape, s.p.size, s.p.beat, clock); }
       if (!n) return;
       blades.fill(shedAt, n); use(shed); gl.bindVertexArray(blades.va); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, n); drawn.triangles += 4 * n; drawn.calls++;
     };
     let struck = -1;
-    const parts = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
-    const look = (w, h) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); };
-    const draw = (w, h) => {
+    const parts: Forest.World['parts'] = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
+    const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); };
+    const draw = (w: number, h: number) => {
       drawn.triangles = drawn.particles = drawn.calls = 0;
       size(w, h); look(w, h);
       frustum(uni()); plan();
@@ -437,13 +449,13 @@
     };
 
     // What the ears need: the nearest waterfall, wherever along its drop it comes closest, and the wind at the camera.
-    const fallsAt = alloc(1200 * 8); let drops = [], heardAt = [1e9, 0];
-    const fall = () => {
+    const fallsAt = alloc<Float64Array>(1200 * 8); let drops: number[] = [], heardAt = [1e9, 0];
+    const fall = (): Forest.Fall | null => {
       if (SHOW !== 'world') return null;
       if (Math.hypot(cam.x - heardAt[0], cam.z - heardAt[1]) > 12) {
         heardAt = [cam.x, cam.z]; const n = x.voltwood_falls(fallsAt, 1200, cam.x, cam.z, 72); drops = Array.from(new Float64Array(x.memory.buffer, fallsAt, n * 6));
       }
-      const U = uni(); let best = null;
+      const U = uni(); let best: Forest.Fall | null = null;
       for (let i = 0; i < drops.length; i += 6) {
         const [lx, ly, lz, width, drop, lands] = drops.slice(i, i + 6), a = lx - cam.x, b = Math.min(ly, Math.max(ly - drop, cam.y)) - cam.y, c = lz - cam.z, metres = Math.hypot(a, b, c);
         if (!best || metres < best.metres) best = { metres, pan: (a * U[20] + b * U[21] + c * U[22]) / Math.max(1, metres), width, drop, pool: lands > 0 };
@@ -457,19 +469,19 @@
       return .22 + 1.05 * g * g;
     };
     // What stands around a place, from the same lists that are drawn.
-    const standing = (a, b, reach) => { const at = v => Math.floor(v / CHUNK), all = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
+    const standing = (a: number, b: number, reach: number) => { const at = (v: number) => Math.floor(v / CHUNK), all: Forest.Upright[] = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
     await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
-    window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
-      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
+    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
-    if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
+    if (location.hash === '#hold') { note.remove(); world.ready = true; return; }
 
     // Resolution is the only thing that gives way, and only if that makes frames shorter: a phone that saves
     // power holds a steady 30 frames a second, which fewer pixels cannot change. When frames have been steady
     // for a while it climbs back, waiting longer each time a step up turned out too much.
-    let ema = 0, trial = null, rest = 120, failed = 0, slow = 0, calm = 0, patience = 240;
-    const judge = gap => {
+    let ema = 0, trial: { up?: number; was: number; left: number; scale: number } | null = null, rest = 120, failed = 0, slow = 0, calm = 0, patience = 240;
+    const judge = (gap: number) => {
       if (gap > 250) return;
       ema = ema ? ema + (gap - ema) * .08 : gap;
       if (errands.length > 3 || rest-- > 0) return;
@@ -486,47 +498,47 @@
 
     // With #costs in the address the page draws the same picture again and again, leaving out one thing at a time.
     const costs = async () => {
-      const r = Math.min(small ? 2 : 3, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r), px = new Uint8Array(4), lines = [];
-      canvas.width = w; canvas.height = h; note.textContent = 'Measuring, about 20 seconds'; note.style.opacity = 1;
+      const r = Math.min(small ? 2 : 3, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r), px = new Uint8Array(4), lines: string[] = [];
+      canvas.width = w; canvas.height = h; note.textContent = 'Measuring, about 20 seconds'; note.style.opacity = '1';
       while (errands.length || idle.length < workers.length || frame < 20) { draw(w, h); await new Promise(r => setTimeout(r, 30)); }
-      const time = async (a, b) => {
+      const time = async (a: number, b: number) => {
         let best = 1e9;
         for (let k = 0; k < 4; k++) { const t = performance.now(); for (let i = 0; i < 6; i++) { clock += .016; draw(a, b); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, (performance.now() - t) / 6); await new Promise(requestAnimationFrame); }
         return best;
       };
       await time(w, h); const all = await time(w, h); lines.push(`everything ${all.toFixed(1)} ms at ${w} x ${h}`);
-      for (const k of Object.keys(parts)) { parts[k] = 0; lines.push(`${k.padEnd(10)} ${(all - await time(w, h)).toFixed(1)} ms`); parts[k] = 1; readout.textContent = lines.join('\n'); }
+      for (const k of Object.keys(parts) as (keyof typeof parts)[]) { parts[k] = 0; lines.push(`${k.padEnd(10)} ${(all - await time(w, h)).toFixed(1)} ms`); parts[k] = 1; readout.textContent = lines.join('\n'); }
       canvas.width = w >> 1; canvas.height = h >> 1; lines.push(`half size  ${(await time(w >> 1, h >> 1)).toFixed(1)} ms`); readout.textContent = lines.join('\n');
       note.textContent = 'Done. A screenshot of the numbers is all I need.';
     };
     if (location.hash === '#costs') { costs(); return; }
-    let last = 0, gaps = [], work = 0, renewed = 0;
+    let last = 0, gaps: number[] = [], work = 0, renewed = 0;
     // Thunder follows its flash as late as its distance asks for; a tree close by crackles when its lightning passes.
     let rolled = -1, near = false;
     const hear = () => {
       if (!window.Sound || !shown) return;
-      const U = uni(), side = (a, b, c) => a * U[20] + b * U[21] + c * U[22];
+      const U = uni(), side = (a: number, b: number, c: number) => a * U[20] + b * U[21] + c * U[22];
       if (U[40] !== rolled && U[41] >= 0) {
         rolled = U[40];
         const metres = U[42], pan = side(U[16], U[17], U[18]);
         setTimeout(() => window.Sound.play('forest.thunder', { metres, pan }), metres / 343 * 1000);
       }
       const s = stands.find(s => s.d < 12 && !s.ghost && s.p.shape < 9), pulse = s ? (((.08 - clock * .21 + s.p.beat) % 1) + 1) % 1 < .12 : false;
-      if (pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
+      if (s && pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
       near = pulse;
       // Sounds that never stop: they only change with where you are.
       const f = fall();
       window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) });
       window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 });
     };
-    const tick = now => {
+    const tick = (now: number) => {
       requestAnimationFrame(tick);
       const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt, clock);
       const r = Math.min(small ? 2 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {
         if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
-        else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
+        else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = help; setTimeout(() => { note.style.opacity = '0'; }, 9000); }
       }
       draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); judge(gap);
       if (now - renewed > 500) {
@@ -540,9 +552,9 @@
     };
     const help = stage || flyer ? '' : small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
     let shown = false;
-    if (!flyer) addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
+    if (!flyer) addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = '1'; setTimeout(() => { note.style.opacity = '0'; }, 8000); });
     document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     requestAnimationFrame(tick);
-  } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + e.message); }
+  } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + (e as Error).message); }
 })();

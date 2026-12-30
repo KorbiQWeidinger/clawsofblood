@@ -1,20 +1,30 @@
 // Carries Voltwood's particles, uniforms and shaders to WebGL2. The forest itself is made by the Blood module.
 (async () => {
-  const $ = id => document.getElementById(id), canvas = $('view'), note = $('note'), readout = $('stats');
-  const fail = m => { note.textContent = m; note.style.opacity = 1; };
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, note = $('note'), readout = $('stats');
+  const fail = (m: string) => { note.textContent = m; note.style.opacity = '1'; };
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
     return fail('Voltwood needs floating point render targets, which this device does not offer.');
 
   const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm?' + MARK)).arrayBuffer());
-  const x = (await WebAssembly.instantiate(module, {})).exports;
+  const x = (await WebAssembly.instantiate(module, {})).exports as unknown as VoltwoodModule;
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-  const alloc = n => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p; };
-  const floats = (at, n) => new Float32Array(x.memory.buffer, at, n);
+  const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
+  const floats = (at: number, n: number) => new Float32Array(x.memory.buffer, at, n);
   const STRIDE = 32, TILE = 16, ROOT = 4, GROUPS = 5, DISCS = 0, BLADES = 1, VEINS = 2, WATER = 3, FALLS = 4;
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
 
+  /** A run of particles in a room of a few metres. */
+  type Room = { at: number; n: number; mid: [number, number, number]; half: number };
+  type Rooms = { head: number; list: Room[] }[] | null;
+  type Carved = { key: string; shape?: number; n: number[]; lo: number; hi: number; buf: ArrayBuffer; rooms: Rooms };
+  /** A square of land or a shape. What `settle` adds is only to be trusted once `state` is 2. */
+  type Form = {
+    state: number; rank: number; shape?: number; k: string; l: number; tx: number; tz: number; seen: number; d: number;
+    vbo: WebGLBuffer; n: number[]; rooms: Rooms; at: number[]; lo: number; hi: number; bytes: number; va: (WebGLVertexArrayObject | null)[];
+  };
+  type Standing = { x: number; y: number; z: number; shape: number; c: number; s: number; size: number; beat: number };
   // The forest grows off the main thread, so moving never waits for it.
   const workerSource = `
     let x, cnt; const room = {};
@@ -52,8 +62,8 @@
       const rooms = d.rooms && total ? [0, 1].map(g => sortRooms(buf, g ? n[0] : 0, n[g], d.rooms)) : null;
       postMessage({ key: d.key, shape: d.shape, n, lo: f[5], hi: f[6], buf, rooms }, [buf]);
     };`;
-  const workers = [], idle = [], errands = [];
-  let arrive = () => {};
+  const workers: Worker[] = [], idle: Worker[] = [], errands: Form[] = [];
+  let arrive = (_m: Carved) => {};
   const hire = Math.max(1, Math.min(small ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1));
   const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
   for (let i = 0; i < hire; i++) {
@@ -63,44 +73,45 @@
     w.postMessage({ module }); workers.push(w);
   }
 
-  const textAt = alloc(65536);
-  const source = id => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
-  const program = (v, f) => {
+  const textAt = alloc<Uint8Array>(65536);
+  const source = (id: number) => { const n = x.voltwood_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
+  const program = (v: number, f: number) => {
     const p = gl.createProgram();
     for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-      const s = gl.createShader(t); gl.shaderSource(s, source(id)); gl.compileShader(s);
+      const s = gl.createShader(t)!; gl.shaderSource(s, source(id)); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('shader ' + id + ': ' + gl.getShaderInfoLog(s));
       gl.attachShader(p, s);
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('link ' + v + ': ' + gl.getProgramInfoLog(p));
-    const at = {};
-    return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
+    const at: Record<string, WebGLUniformLocation | null> = {};
+    return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
   };
 
   try {
     const discs = program(0, 1), blades = program(2, 3), veins = program(4, 5), sky = program(6, 7), puffs = program(8, 9),
       water = program(10, 11), falls = program(12, 13), mist = program(14, 15), lay = program(6, 16), motes = program(17, 18),
       bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
+    type Program = ReturnType<typeof program>;
     const none = gl.createVertexArray();
     const drawn = { particles: 0, calls: 0 };
-    const strip = (corners, n) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
+    const strip = (corners: number, n: number) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
     const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
 
     // Textures by unit: 0 what a pass reads, 1 glow, 2 grain, 3 the painted sky, 4 depth, 5 the picture so far.
-    const wire = p => { gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); } };
+    const wire = (p: Program) => { gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5]] as const) { const u = p.u(n); if (u) gl.uniform1i(u, i); } };
     [discs, blades, veins, sky, puffs, water, falls, mist, lay, motes, bolt, down, up, grade].forEach(wire);
-    const bind = (unit, tex, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
+    const bind = (unit: number, tex: WebGLTexture | null, kind: number = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
 
-    const grainAt = alloc(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
+    const grainAt = alloc<Uint8Array>(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
     const grain = gl.createTexture(); bind(2, grain, gl.TEXTURE_3D); gl.activeTexture(gl.TEXTURE2);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 64, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(x.memory.buffer, grainAt, 64 ** 3 * 4));
     gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.activeTexture(gl.TEXTURE0);
     x.blood_free(grainAt, 64 ** 3 * 4);
 
-    const layout = (vbo, base) => {
+    const layout = (vbo: WebGLBuffer, base: number) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      const f = (i, n, t, norm, off) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, STRIDE, base + off); gl.vertexAttribDivisor(i, 1); };
+      const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, STRIDE, base + off); gl.vertexAttribDivisor(i, 1); };
       f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.SHORT, true, 12); f(2, 1, gl.UNSIGNED_SHORT, true, 18);
       f(3, 4, gl.UNSIGNED_BYTE, true, 20); f(4, 3, gl.BYTE, true, 24);
       gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, base + 27); gl.vertexAttribDivisor(5, 1);
@@ -109,32 +120,32 @@
       return a;
     };
     let bytesLive = 0;
-    const settle = (t, m) => {
+    const settle = (t: Form, m: Carved) => {
       t.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, t.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.buf), gl.STATIC_DRAW);
       t.n = m.n; t.rooms = m.rooms; t.at = [0, m.n[0]]; t.lo = m.lo; t.hi = m.hi; t.bytes = m.buf.byteLength; t.va = []; bytesLive += t.bytes;
       for (let g = 0, at = 0; g < GROUPS; at += m.n[g] * STRIDE, g++) t.va.push(m.n[g] ? layout(t.vbo, at) : null);
       t.state = 2;
     };
     // Points the bound layout of a shape at a later particle.
-    const from = (t, group, first) => {
+    const from = (t: Form, group: number, first: number) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, t.vbo); const at = (t.at[group] + first) * STRIDE;
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, at); gl.vertexAttribPointer(1, 3, gl.SHORT, true, STRIDE, at + 12);
       gl.vertexAttribPointer(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, at + 18); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 20);
       gl.vertexAttribPointer(4, 3, gl.BYTE, true, STRIDE, at + 24); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, at + 27);
       gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 28);
     };
-    const discard = t => { gl.deleteBuffer(t.vbo); t.va.forEach(a => a && gl.deleteVertexArray(a)); bytesLive -= t.bytes; };
+    const discard = (t: Form) => { gl.deleteBuffer(t.vbo); t.va.forEach(a => a && gl.deleteVertexArray(a)); bytesLive -= t.bytes; };
     // Eight plain numbers an instance: puffs of cloud and mist, blades of lightning.
-    const loose = usage => {
+    const loose = (usage: number) => {
       const vbo = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
       gl.bindVertexArray(null);
-      return { va, n: 0, fill(at, n) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
+      return { va, n: 0, fill(at: number, n: number) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
     };
 
-    const NU = 12, uniAt = alloc(96 * 4), uni = () => floats(uniAt, NU * 4);
-    const use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); };
-    const target = (w, h) => {
+    const NU = 12, uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, NU * 4);
+    const use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); };
+    const target = (w: number, h: number): Target => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
@@ -147,11 +158,11 @@
     // The sky is painted once, from thousands of puffs of cloud.
     const heaven = target(2048, 860);
     gl.bindTexture(gl.TEXTURE_2D, heaven.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    const cloudAt = alloc(20000 * 32), cloud = loose(gl.STATIC_DRAW);
+    const cloudAt = alloc<Float32Array>(20000 * 32), cloud = loose(gl.STATIC_DRAW);
     cloud.fill(cloudAt, x.voltwood_clouds(cloudAt, 20000 * 8)); x.blood_free(cloudAt, 20000 * 32);
     x.voltwood_view(uniAt, 96, 0, 0, 0, 0, 0, 16, 9, 0);
     let painted = 0;
-    const paint = n => {
+    const paint = (n: number) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, heaven.f); gl.viewport(0, 0, heaven.w, heaven.h);
       if (!painted) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -166,20 +177,20 @@
       painted = end; gl.disable(gl.BLEND);
     };
     // The attribute offsets above need the buffer bound.
-    const paintSky = n => { gl.bindVertexArray(cloud.va); cloud.bind(); paint(n); };
-    cloud.bind = (() => { gl.bindVertexArray(cloud.va); const b = gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING); gl.bindVertexArray(null); return () => gl.bindBuffer(gl.ARRAY_BUFFER, b); })();
+    const paintSky = (n: number) => { gl.bindVertexArray(cloud.va); bindCloud(); paint(n); };
+    const bindCloud = (() => { gl.bindVertexArray(cloud.va); const b = gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING); gl.bindVertexArray(null); return () => gl.bindBuffer(gl.ARRAY_BUFFER, b); })();
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
-    const tiles = new Map(), shapes = [], chunks = new Map();
+    const tiles = new Map<string, Form>(), shapes: Form[] = [], chunks = new Map<string, { list: Standing[]; seen: number }>();
     let frame = 0, wanted = 0, have = 0;
-    const SHAPES = x.voltwood_shapes(), SOLO = { tree: 0, 'parasol-tree': 3, 'nest-tree': 9, 'standing-stone': 5, fern: 10, mushroom: 11, boulder: 12, lightning: -1 };
+    const SOLO: Record<string, number> = { tree: 0, 'parasol-tree': 3, 'nest-tree': 9, 'standing-stone': 5, fern: 10, mushroom: 11, boulder: 12, lightning: -1 };
     const world = SHOW === 'world';
-    const ask = id => { if (shapes[id]) return; shapes[id] = { state: 0 }; errands.push({ shape: id, rank: -1e6 + id }); wanted++; };
+    const ask = (id: number) => { if (shapes[id]) return; shapes[id] = { state: 0 } as Form; errands.push({ shape: id, rank: -1e6 + id } as Form); wanted++; };
     if (world) [0, 9, 5, 6, 7, 8, 1, 3, 4, 2].forEach(ask); else if (SOLO[SHOW] >= 0) ask(SOLO[SHOW]);
-    const want = (l, tx, tz, d) => {
+    const want = (l: number, tx: number, tz: number, d: number) => {
       const k = l + '/' + tx + '/' + tz;
       let t = tiles.get(k);
-      if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d }; tiles.set(k, t); errands.push(t); wanted++; }
+      if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d } as Form; tiles.set(k, t); errands.push(t); wanted++; }
       t.seen = frame; t.d = d; t.rank = -t.l * 1e4 + d;
       return t;
     };
@@ -192,10 +203,10 @@
       if (!errands.length || !idle.length) return;
       errands.sort((a, b) => a.rank - b.rank);
       while (idle.length && errands.length) {
-        const t = errands.shift();
-        if (t.shape !== undefined) { shapes[t.shape].state = 1; idle.pop().postMessage({ shape: t.shape, rooms: world && (t.shape < 5 || t.shape === 9) ? (t.shape === 3 || t.shape === 4 ? 5 : 8) : 0 }); continue; }
+        const t = errands.shift()!;
+        if (t.shape !== undefined) { shapes[t.shape].state = 1; idle.pop()!.postMessage({ shape: t.shape, rooms: world && (t.shape < 5 || t.shape === 9) ? (t.shape === 3 || t.shape === 4 ? 5 : 8) : 0 }); continue; }
         if (frame - t.seen > 30) { tiles.delete(t.k); wanted--; continue; }
-        t.state = 1; idle.pop().postMessage({ key: t.k, tx: t.tx, tz: t.tz, level: t.l });
+        t.state = 1; idle.pop()!.postMessage({ key: t.k, tx: t.tx, tz: t.tz, level: t.l });
       }
     };
     const Q = small ? { scale: .8, detail: .75, keep: 170e6 } : { scale: 1, detail: 1, keep: 520e6 };
@@ -207,20 +218,21 @@
     };
 
     // What stands in each square of 64 metres.
-    const CHUNK = 64, propsAt = alloc(400 * 56);
-    const chunkOf = (i, j) => {
+    const CHUNK = 64, propsAt = alloc<Float64Array>(400 * 56);
+    const chunkOf = (i: number, j: number) => {
       const k = i + '/' + j; let c = chunks.get(k);
       if (!c) {
-        const n = x.voltwood_props(propsAt, 400 * 7, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list = [];
+        const n = x.voltwood_props(propsAt, 400 * 7, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list: Standing[] = [];
         for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
-        c = { list }; chunks.set(k, c);
+        c = { list, seen: frame }; chunks.set(k, c);
       }
       c.seen = frame; return c;
     };
 
     const LEVELS = 6;
-    let T = null;
-    const size = (w, h) => {
+    type Target = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number };
+    let T: { w: number; h: number; tex: Target[]; mist: Target; depth: WebGLTexture; both: WebGLFramebuffer; c: WebGLRenderbuffer; d: WebGLRenderbuffer; ms: WebGLFramebuffer };
+    const size = (w: number, h: number) => {
       if (T && T.w === w && T.h === h) return;
       if (T) { [...T.tex, T.mist].forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }); gl.deleteTexture(T.depth); gl.deleteFramebuffer(T.both); gl.deleteRenderbuffer(T.c); gl.deleteRenderbuffer(T.d); gl.deleteFramebuffer(T.ms); }
       gl.activeTexture(gl.TEXTURE0);
@@ -240,16 +252,16 @@
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
       gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT32F, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
-      T = { w, h, tex, mist: fog, depth, both, c, d, ms, n };
+      T = { w, h, tex, mist: fog, depth, both, c, d, ms };
     };
 
     // What the camera can see, as six planes, for skipping what lies outside.
     const planes = new Float32Array(24);
-    const frustum = m => {
-      const r = i => [m[i], m[4 + i], m[8 + i], m[12 + i]], a = r(3);
+    const frustum = (m: Float32Array) => {
+      const r = (i: number) => [m[i], m[4 + i], m[8 + i], m[12 + i]], a = r(3);
       [r(0), r(1), r(2)].forEach((b, i) => { for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) planes[(i * 2 + s) * 4 + k] = a[k] + (s ? -b[k] : b[k]); });
     };
-    const visible = (x0, y0, z0, x1, y1, z1) => {
+    const visible = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
       for (let i = 0; i < 6; i++) {
         const a = planes[i * 4], b = planes[i * 4 + 1], c = planes[i * 4 + 2], d = planes[i * 4 + 3];
         if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + d < 0) return false;
@@ -259,8 +271,9 @@
 
     const cam = Fly(canvas, world ? { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 } : {});
     if (world) cam.floor = (a, b, c) => x.voltwood_floor(a, b, c);
-    const list = [], stands = [];
-    const pick = (l, tx, tz) => {
+    type Shown = { p: Pick<Standing, 'c' | 's' | 'size' | 'beat'>; g: Form; a: number; b: number; c: number; d: number; full: number; keep: number };
+    const list: Form[] = [], stands: Shown[] = [];
+    const pick = (l: number, tx: number, tz: number): boolean => {
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z;
       const t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
       if (t.state !== 2) return false;
@@ -277,7 +290,7 @@
     };
     // How far a shape reaches sideways and up, and the gap between its particles, for size 1.
     const REACH = [[17, 37, .078], [17, 37, .078], [17, 37, .078], [8, 13, .058], [8, 13, .058], [1.3, 5, .042], [1.3, 5, .042], [1.3, 5, .042], [1.3, 5, .042], [22, 46, .105]];
-    const plan = (w, h) => {
+    const plan = () => {
       frame++; list.length = 0; stands.length = 0;
       if (!world) return;
       // A particle for every few pixels; more of them on a dense screen, where a pixel is too small to see alone.
@@ -307,8 +320,8 @@
       pump(); if (frame % 60 === 0) sweep();
     };
 
-    const wrap = a => ((a % 4096) + 4096) % 4096;
-    const ground = (p, group, corners, share) => {
+    const wrap = (a: number) => ((a % 4096) + 4096) % 4096;
+    const ground = (p: Program, group: number, corners: number, share: number) => {
       use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1); gl.uniform1f(p.u('uThin'), 1);
       if (group === BLADES) gl.uniform1f(p.u('uStep'), 1);
       for (const t of list) {
@@ -323,8 +336,8 @@
       }
     };
     // Fewer particles must be wider to cover the same, and a little more, since what is left lies unevenly.
-    const widen = k => Math.sqrt(1 / k) * (1 + .22 * Math.min(1, 2 - 2 * k));
-    const standing = (p, group, corners) => {
+    const widen = (k: number) => Math.sqrt(1 / k) * (1 + .22 * Math.min(1, 2 - 2 * k));
+    const standing = (p: Program, group: number, corners: number) => {
       use(p); gl.uniform3f(p.u('uWorld'), 0, 0, 0);
       for (const s of stands) {
         const all = s.g.n[group]; if (!all) continue;
@@ -349,9 +362,9 @@
       }
     };
 
-    const mistAt = alloc(5000 * 32), fog = loose(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = loose(gl.STATIC_DRAW);
-    let struck = -1, clock = 0;
-    const draw = (w, h) => {
+    const mistAt = alloc<Float32Array>(5000 * 32), fog = loose(gl.STREAM_DRAW), boltAt = alloc<Float32Array>(1200 * 32), stroke = loose(gl.STATIC_DRAW);
+    let struck = -1, clock = 0, whole = false;
+    const draw = (w: number, h: number) => {
       drawn.particles = drawn.calls = 0;
       size(w, h);
       x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock);
@@ -361,11 +374,11 @@
         U[40] = Math.floor(clock / 2.4) + 1; U[41] = age; U[19] = .35 * Math.exp(-age * 6);
         const flat = Math.hypot(cam.x, cam.z) || 1; U[16] = -cam.x / flat; U[17] = 0; U[18] = -cam.z / flat;
       }
-      if (painted < cloud.n) paintSky(Math.max(500, 1e9 * !!draw.all));
-      frustum(uni()); plan(w, h);
+      if (painted < cloud.n) paintSky(Math.max(500, whole ? 1e9 : 0));
+      frustum(uni()); plan();
       if (!world) {
         const g = shapes[SOLO[SHOW]];
-        if (g && g.state === 2) stands.push({ p: { c: 1, s: 0, size: 1, beat: 0 }, g, a: -cam.x, b: -cam.y, c: -cam.z, d: 1, keep: 1 });
+        if (g && g.state === 2) stands.push({ p: { c: 1, s: 0, size: 1, beat: 0 }, g, a: -cam.x, b: -cam.y, c: -cam.z, d: 1, full: 0, keep: 1 });
       }
       bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
@@ -427,28 +440,31 @@
     };
 
     // For tests and pictures: place the camera, wait for the forest, take a still.
-    window.voltwood = {
+    const page = {
+      ready: false,
       cam, Q, tiles, shapes, drawn, chunks,
-      set clock(v) { clock = v; }, get clock() { return clock; },
+      set clock(v: number) { clock = v; }, get clock() { return clock; },
       stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytesLive / 1e6, waiting: errands.length }),
-      props: () => { const out = []; for (const c of chunks.values()) out.push(...c.list); return out; },
-      settle: async (w, h) => {
+      props: () => { const out: Standing[] = []; for (const c of chunks.values()) out.push(...c.list); return out; },
+      settle: async (w: number, h: number) => {
         for (let i = 0; i < 20000; i++) {
-          x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(w, h); pump();
+          x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); pump();
           if (!errands.length && idle.length === workers.length && i > 12) return i;
           await new Promise(r => setTimeout(r, 5));
         }
+        return undefined;
       },
-      shot(w, h) { draw.all = true; canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
+      shot(w: number, h: number) { whole = true; canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); },
       draw,
     };
-    if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
+    Object.assign(window, { voltwood: page });
+    if (location.hash === '#hold') { note.remove(); page.ready = true; return; }
 
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     if (!world) {
       // One thing alone, on the inspection page that every creature and asset shares.
-      const [title, height, far] = { tree: ['Great tree', 16, 46], 'parasol-tree': ['Parasol tree', 6, 20], 'nest-tree': ['Nest tree', 16, 54], 'standing-stone': ['Standing stone', 2, 7.5],
-        fern: ['Fern', .4, 2], mushroom: ['Mushrooms', .15, 1.1], boulder: ['Boulder', .3, 3], lightning: ['Lightning', 165, 520] }[SHOW];
+      const [title, height, far] = ({ tree: ['Great tree', 16, 46], 'parasol-tree': ['Parasol tree', 6, 20], 'nest-tree': ['Nest tree', 16, 54], 'standing-stone': ['Standing stone', 2, 7.5],
+        fern: ['Fern', .4, 2], mushroom: ['Mushrooms', .15, 1.1], boulder: ['Boulder', .3, 3], lightning: ['Lightning', 165, 520] } as Record<string, [title: string, height: number, far: number]>)[SHOW];
       while (SOLO[SHOW] >= 0 && shapes[SOLO[SHOW]].state !== 2) { pump(); await new Promise(r => setTimeout(r, 15)); }
       const began = performance.now();
       return Inspect({
@@ -470,8 +486,8 @@
     };
     // Quality. A step down is a trial: if frames do not get shorter, something else sets the pace, such as a
     // phone's low power mode holding 30 frames a second, so the step is taken back and not tried again soon.
-    let ema = 0, trial = null, rest = 240, failed = 0, slow = 0;
-    const judge = gap => {
+    let ema = 0, trial: { was: number; left: number; scale: number; detail: number } | null = null, rest = 240, failed = 0, slow = 0;
+    const judge = (gap: number) => {
       ema = ema ? ema + (Math.min(gap, 100) - ema) * .05 : gap;
       if (errands.length > 3 || rest-- > 0) return;
       if (trial) {
@@ -484,7 +500,7 @@
       trial = { was: ema, left: 80, scale: Q.scale, detail: Q.detail };
       if (Q.scale * (devicePixelRatio || 1) > 1.6) Q.scale *= .85; else if (Q.detail > .62) Q.detail *= .85; else if (Q.scale > .55) Q.scale *= .85; else if (Q.detail > .45) Q.detail *= .85; else { trial = null; rest = 1e9; }
     };
-    let last = 0, gaps = [], work = 0, renewed = 0, shown = false;
+    let last = 0, gaps: number[] = [], work = 0, renewed = 0, shown = false;
     const show = () => {
       const sum = gaps.reduce((a, b) => a + b, 0), n = gaps.length;
       readout.textContent = [
@@ -499,7 +515,7 @@
         `place      ${cam.x.toFixed(0)}, ${cam.y.toFixed(0)}, ${cam.z.toFixed(0)}`,
       ].join('\n');
     };
-    const tick = now => {
+    const tick = (now: number) => {
       requestAnimationFrame(tick);
       const gap = last ? Math.min(250, now - last) : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt;
       cam.step(dt);
@@ -511,12 +527,12 @@
       if (now - renewed > 500) { show(); gaps = []; work = 0; renewed = now; }
       if (!shown) {
         if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
-        else { shown = true; note.textContent = HELP[small ? 'touch' : 'keys']; setTimeout(() => { note.style.opacity = 0; }, 9000); }
+        else { shown = true; note.textContent = HELP[small ? 'touch' : 'keys']; setTimeout(() => { note.style.opacity = '0'; }, 9000); }
       }
     };
-    addEventListener('gamepadconnected', () => { note.textContent = HELP.pad; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
+    addEventListener('gamepadconnected', () => { note.textContent = HELP.pad; note.style.opacity = '1'; setTimeout(() => { note.style.opacity = '0'; }, 8000); });
     // Time spent in a hidden tab is not a slow frame.
     document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; });
     requestAnimationFrame(tick);
-  } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + e.message); }
+  } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + (e as Error).message); }
 })();
