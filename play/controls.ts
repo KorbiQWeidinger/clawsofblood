@@ -16,13 +16,14 @@ const MOVES: Move[] = [
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 // All attacks lie on two buttons: Q and E, the left and right mouse button, X and Y, a tap and a flick up. The second one
-// alone is the Thunder Jump, because evading can't wait to see whether another press follows. What a combination does
+// alone is the dash, because evading can't wait to see whether another press follows. What a combination does
 // stands in `Strikes.press`.
-const COMBOS: Move[] = [
-  { name: 'Feather Volley', pad: '{X}', touch: '{tap} Tap right', keys: '{Q} or click' },
-  { name: 'Thunder Shock', pad: '{X} {X}', touch: '{tap} {tap} Tap twice', keys: '{Q} {Q}' },
-  { name: 'Lightning Strike', pad: '{X} {X} {Y}', touch: '{tap} {tap} {up} Tap twice, flick up', keys: '{Q} {Q} {E}' },
-  { name: 'Thunder Jump', pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
+// Which attack each of them is stands in attacks.ts, by its type.
+const COMBOS: (Omit<Move, 'name'> & { place: number })[] = [
+  { place: 0, pad: '{X}', touch: '{tap} Tap right', keys: '{Q} or click' },
+  { place: 2, pad: '{X} {X}', touch: '{tap} {tap} Tap twice', keys: '{Q} {Q}' },
+  { place: 3, pad: '{X} {X} {Y}', touch: '{tap} {tap} {up} Tap twice, flick up', keys: '{Q} {Q} {E}' },
+  { place: 1, pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
 ];
 
 type Device = 'pad' | 'touch' | 'keys';

@@ -32,7 +32,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the [title screen and spawning](#title-screen-and-spawning)
 - [flying together](#playing-together) with other players and [accounts](#how-online-progress-survives) whose progress the players keep for each other, and fights between players online
 - landing, walking and running
-- the [attacks](#fighting), one after the other, the Thunder Jump first
+- the [attacks](#fighting), one after the other, the Thunder Jump first, and four more that come with levels
 - [fighting](#fighting) wild Hoozaps, with health for both sides
 - collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 - [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo. They can be seen and tried on a page of their own, not in the game yet
@@ -157,7 +157,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Beating an enemy gives 10 times its level as experience, and a fifth more for each level it is above yours, up to three times as much at 10 levels above. One win lifts you by at most three levels.
 - The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
-- New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
+- New attacks come with levels, next to the six values: Static Feather at level 5, Storm Dive at 10, Static Shield at 20 and Chain Lightning at 30, see [Fighting](#fighting).
 - You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 15 and 40.
 
@@ -174,6 +174,8 @@ This replaces the wheel and switching in the middle of a fight.
 - **In a fight you never lose the enemy.** The view turns to him by itself, and soon again after you looked around by hand.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
+- **A new attack only takes the place of one of its own type** (Korbi, 30 December 2026). There are four types: shot, dash, burst and strike. You have one attack of each, so the buttons never change.
+- **Four more attacks**, one of each type, among them one that paralyzes (Korbi, 30 December 2026): Static Feather, Storm Dive, Static Shield and Chain Lightning.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
@@ -196,7 +198,19 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
-- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
+- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes.
+- The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
+
+| Attack | Type | From level | Stamina | What it does |
+|---|---|---|---|---|
+| Static Feather | Shot | 5 | 4 | One large feather, 6% damage, paralyzes for 2 seconds |
+| Storm Dive | Dash | 10 | 6 | He plunges on an enemy below: 15% on the same height, up to 60% from 15 metres above. He can be hit meanwhile |
+| Static Shield | Burst | 20 | 4.8 | A shell for 5 seconds. Half of the next hit goes back to whoever did it |
+| Chain Lightning | Strike | 30 | 8.4 | Up to three enemies, 40%, 26% and 16%. A miss ends the chain |
+
+- Whoever is paralyzed can't attack, dash or steer, but keeps gliding. Afterwards nobody can paralyze him for 4 seconds. A shield does not stop it.
+- You choose your attacks in the menu, on the page Attacks. Those of a higher level are there too and say from which one on they can be had.
+- Wild ones, and the computer when it flies for you, only use the first four attacks.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
 - Of the 20 stamina at level 1 Feather Volley costs 3, Thunder Shock 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again and does 25% of the attack value as damage. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
@@ -317,7 +331,7 @@ None of these blocks what is being built now.
 | 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Common ones more often, by the spawn rates |
 | 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
-| 5 | Do you still pick new attacks when you level, next to the six values? | Yes, at some levels, each designed when its attack is |
+| 5 | At which levels do further attacks come? | Those at 5, 10, 20 and 30 are built; each later one is designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
@@ -342,6 +356,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Flying | Flap, glide, rising wind; no hovering | |
 | Controls on the screen | None, on any device; only in the menu, for the device last used | |
 | Keys | As few as possible; attacks as combinations of two buttons | A key for each attack |
+| New attacks | Come with levels; each only replaces one of its own type | Any attack on any button |
 | Hitting | Aims by itself, can miss, evading helps | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
 | Players | Multiplayer without a server, first version now | ~~Single-player first~~; single-player only |

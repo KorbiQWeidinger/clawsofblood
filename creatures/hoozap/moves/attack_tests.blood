@@ -154,7 +154,7 @@ test "right is right, and up is up" {
 }
 
 /// Lets attack `kind` number `mark` loose at `there`, which evades with `evade` from the moment it begins. Returns what is
-/// left of the target, what it lost, how it was pushed and stunned, and how often it was told of a miss.
+/// left of the target, what it lost, how it was pushed and paralyzed, and how often it was told of a miss.
 priv fn shot(kind: u32, there: Life, mark: u64, rate: f32) -> (Life, i32, math.Vec3, f32, u32) {
     let b = Bird {}
     let a = Attack { mark }
@@ -240,7 +240,7 @@ test "a wall stops the feathers" {
     assert l.health == 100 && a.walled && a.finds == 0
 }
 
-test "a shock reaches everyone who flies around him, pushes them away and stuns them" {
+test "a shock reaches everyone who flies around him, and pushes them away" {
     let hits: u32 = 0
     for mark in 0..40u64 {
         for way in [(4.0f64, 0.0f64), (-4.0, -3.0), (0.0, 3.0)] {
@@ -248,7 +248,7 @@ test "a shock reaches everyone who flies around him, pushes them away and stuns 
             let r = shot(SHOCK, l, mark, 60.0)
             if r.1 == 0 { continue }
             hits += 1
-            assert r.3 > 0.5 && r.2.length() > 10.0
+            assert r.3 == 0.0 && r.2.length() > 10.0
             assert way.0 == 0.0 || (r.2.x > 0.0) == (way.0 > 0.0)
         }
         assert shot(SHOCK, Life { z: 16.0, ..THERE }, mark, 60.0).4 == 0

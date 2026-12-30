@@ -71,3 +71,47 @@ test "the computer in a player's place loses to those who are to win and to nobo
     // Now and then nobody wins in time.
     assert lost >= 11 && won >= 2
 }
+
+test "in play a chain goes from one wild one to the next, by the same buttons as the strike" {
+    let sums: [i32; 3] = [0; 3]
+    for n in 0..12u64 {
+        let id = start(0.0, 60.0, 0.0, 0.0, 1.6)
+        let flock = wild_open()
+        let _ = strength(id, 30, 20, 1.0) + choose_attacks(id, 0, 0, 0, hoozap_moves.CHAIN_LIGHTNING, 30)
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.number = 900 + n.to_u32()
+            true
+        }
+        let seen: [i32; 3] = [0; 3]
+        for k in 0..100u64 {
+            // They hang where they are, so that only the chain counts.
+            let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+                f.all = []
+                for i in 0..3u64 {
+                    let w = settle(i.to_u32() + 1, (0.0, 0.0), 1.0, 5)
+                    w.family = 0
+                    w.bird = hoozap_moves.Bird { x: [0.0f64, 5.0, -1.0][i], y: 60.0, z: [-15.0f64, -19.0, -24.0][i], speed: 7.0, ..w.bird }
+                    w.me.most = 1000
+                    w.me.health = 1000 - seen[i]
+                    f.all.push(w)
+                }
+                true
+            }
+            let t = k.to_f64() / 60.0
+            let _ = alone(id, flock, 0, 0.0)
+            if k == 20 || k == 26 { let _ = attack(id, 1) }
+            if k == 32 { let _ = attack(id, 2) }
+            let _ = fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, t, 1.6)
+            let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+                for d in f.dealt { if d.who > 0 && d.who < 4 { seen[(d.who - 1).to_u64()] += d.hurt } }
+                f.dealt = []
+                true
+            }
+        }
+        for i in 0..3u64 { assert seen[i] == 0 || seen[i] == hoozap_moves.SHARES[i] && (i == 0 || seen[i - 1] > 0) }
+        for i in 0..3u64 { sums[i] += seen[i] }
+        end(id)
+        std.hot.box_drop<Flock>(flock)
+    }
+    assert sums[0] > 0 && sums[1] > 0 && sums[2] > 0
+}
