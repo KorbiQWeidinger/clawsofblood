@@ -1,0 +1,147 @@
+/// Where each plant grows: every kind has a reason to be somewhere, and the ground between those places stays calm.
+namespace voltwood
+
+/// What a plant wants to be close to.
+pub const BY_WALL: u32 = 0
+pub const BY_FALL: u32 = 1
+pub const BY_WATER: u32 = 2
+pub const BY_TREE: u32 = 3
+pub const BY_EDGE: u32 = 4
+
+pub const CRYSTALS: u32 = 0
+pub const BELLS: u32 = 1
+pub const REEDS: u32 = 2
+pub const VINES: u32 = 3
+pub const FERNS: u32 = 4
+pub const CAPS: u32 = 5
+
+/// One line of the table: a plant, what it grows by, between how many metres from it, how much of that ground it takes,
+/// and how strongly it keeps together in groups, 0 to 1.
+@derive(Copy)
+pub struct Niche {
+    pub plant: u32
+    pub by: u32
+    pub from: f32
+    pub to: f32
+    pub share: f32
+    pub groups: f32
+    /// Size from the smallest to the largest.
+    pub small: f32
+    pub large: f32
+}
+
+priv fn niche(plant: u32, by: u32, from: f32, to: f32, share: f32, groups: f32, small: f32, large: f32) -> Niche { Niche { plant, by, from, to, share, groups, small, large } }
+
+/// The first that fits takes a place.
+pub fn niches() -> [Niche; 6] {
+    [
+        // Crystals only where a rock wall rises, bellflowers only in the spray where a stream falls or lands.
+        niche(CRYSTALS, BY_WALL, 0.2, 2.6, 0.34, 0.9, 0.7, 2.3),
+        niche(BELLS, BY_FALL, 0.0, 6.0, 0.42, 0.3, 0.75, 1.3),
+        niche(REEDS, BY_WATER, 0.0, 0.6, 0.70, 0.7, 0.8, 1.7),
+        // Vines hold on to the edge close to a tree or to water.
+        niche(VINES, BY_EDGE, 0.0, 1.1, 0.50, 0.7, 1.2, 3.4),
+        // Ferns in the shade around a trunk, mushrooms on its roots and beside dead wood.
+        niche(FERNS, BY_TREE, -1.5, 4.0, 0.22, 0.6, 0.45, 1.1),
+        niche(CAPS, BY_TREE, -1.0, 3.0, 0.10, 0.5, 0.30, 0.65),
+    ]
+}
+
+/// How far a place is from everything a plant may want to be close to, in metres.
+@derive(Copy)
+pub struct Spot { by: [f32; 5] }
+
+priv const NOWHERE: f32 = 99.0
+
+/// Looks around a place on layer `k` of a tile that lies `f` metres inside its land.
+pub fn Tile.spot(t: Tile, k: u64, x: f32, z: f32, f: f32) -> Spot {
+    let by: [f32; 5] = [NOWHERE; 5]
+    let wx = t.ox + x.to_f64()
+    let wz = t.oz + z.to_f64()
+    for q in 0..LAYERS {
+        if base(q) <= base(k) || !t.sheets[q].some { continue }
+        // The foot of a wall lies a little in front of its edge.
+        let e = -read(t, t.sheets[q].f, x, z) - 1.0
+        by[BY_WALL.to_u64()] = std.f32.min(by[BY_WALL.to_u64()], e)
+    }
+    for p in t.props {
+        if p.shape >= STONE && p.shape < NEST || (p.y - base(k)).abs() > 4.0 { continue }
+        let dx = (p.x - wx).to_f32()
+        let dz = (p.z - wz).to_f32()
+        by[BY_TREE.to_u64()] = std.f32.min(by[BY_TREE.to_u64()], std.f32.sqrt(dx * dx + dz * dz) - foot(p.shape) * p.size)
+    }
+    let wet = wetness(t.brooks, k, wx, wz)
+    by[BY_WATER.to_u64()] = -wet
+    for b in t.brooks {
+        if b.layer != k { continue }
+        let (dx, dz) = ((b.lx - wx).to_f32(), (b.lz - wz).to_f32())
+        by[BY_FALL.to_u64()] = std.f32.min(by[BY_FALL.to_u64()], std.f32.sqrt(dx * dx + dz * dz) - 0.5 * b.width)
+        if b.fed {
+            let (dx, dz) = ((b.x - wx).to_f32(), (b.z - wz).to_f32())
+            by[BY_FALL.to_u64()] = std.f32.min(by[BY_FALL.to_u64()], std.f32.sqrt(dx * dx + dz * dz) - b.r)
+        }
+    }
+    let edge = f - 0.2
+    if by[BY_TREE.to_u64()] > 9.0 && by[BY_WATER.to_u64()] > 5.0 { edge = NOWHERE }
+    by[BY_EDGE.to_u64()] = edge
+    Spot { by }
+}
+
+/// How likely a plant grows on a place, where `crowd` from 0 to 1 tells the hearts of groups from the gaps between them.
+pub fn Niche.likes(n: Niche, s: Spot, crowd: f32) -> f32 {
+    let d = s.by[n.by.to_u64()]
+    if d < n.from || d > n.to { return 0.0 }
+    // Only reeds stand in water, and nothing but vines grows on the very edge or under a wall.
+    if n.plant != REEDS && s.by[BY_WATER.to_u64()] < 0.35 || n.plant != CRYSTALS && s.by[BY_WALL.to_u64()] < 1.0 { return 0.0 }
+    // Densest at its best place, fading out toward the end of its reach.
+    let mid = if n.by == BY_TREE { step01(n.to, n.to * 0.3, d) } else { step01(n.to * 1.15, n.to * 0.5, d) }
+    n.share * mid * mix(1.0, 1.5 * step01(0.45, 0.62, crowd), n.groups)
+}
+
+/// Something that grows in a tile.
+@derive(Copy)
+pub struct Sprout {
+    pub plant: u32
+    pub layer: u64
+    pub x: f32
+    pub z: f32
+    pub size: f32
+    pub seed: u32
+}
+
+/// Everything that grows in a tile, each for a reason in [[niches]].
+pub fn Tile.sprouts(t: Tile) -> Vec<Sprout> {
+    let out: Vec<Sprout> = []
+    let grid: f64 = 1.5
+    let table = niches()
+    let i0 = std.f64.floor(t.ox / grid).to_i64()
+    let j0 = std.f64.floor(t.oz / grid).to_i64()
+    let n = (t.size.to_f64() / grid).to_i64() + 1
+    for j in j0..=j0 + n {
+        for i in i0..=i0 + n {
+            let s = WORLD + 620
+            let wx = (i.to_f64() + 0.1 + 0.8 * rnd(i, j, s).to_f64()) * grid
+            let wz = (j.to_f64() + 0.1 + 0.8 * rnd(i, j, s + 1).to_f64()) * grid
+            let x = (wx - t.ox).to_f32()
+            let z = (wz - t.oz).to_f32()
+            if x < 0.0 || z < 0.0 || x >= t.size || z >= t.size || wx * wx + wz * wz < 4.0 { continue }
+            for k in 0..LAYERS {
+                if !t.sheets[k].some { continue }
+                let f = read(t, t.sheets[k].f, x, z)
+                if f < 0.2 { continue }
+                let spot = t.spot(k, x, z, f)
+                for q in 0..table.len() {
+                    let line = table[q]
+                    if line.by != BY_EDGE && f < 0.9 { continue }
+                    let c = q.to_i64() * 7
+                    let crowd = noise2(wx / 4.5 + c.to_f64() * 3.1, wz / 4.5, s + 5) * 0.5 + 0.5
+                    if rnd(i + c, j - c, s + 9 + k.to_u32()) >= line.likes(spot, crowd) { continue }
+                    let roll = rnd(i + c, j - c, s + 17)
+                    out.push(Sprout { plant: line.plant, layer: k, x, z, size: mix(line.small, line.large, roll * roll), seed: hash(i, j, s + 4 + k.to_u32() + line.plant * 5) | 1 })
+                    break
+                }
+            }
+        }
+    }
+    out
+}

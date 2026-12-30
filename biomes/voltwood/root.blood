@@ -1,0 +1,149 @@
+/// The module's doors: what the page may ask of Voltwood.
+namespace voltwood
+
+/// Fills `out` with the particles of tile `(tx, tz)` at `level`, grouped as [[Cloud.pack_into]] says.
+/// Returns 0 when `out` is too small.
+@export("voltwood_tile")
+pub fn tile(mut out: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
+    let c = tile_cloud(tx, tz, level)
+    c.pack_into(mut out, mut counts, false)
+}
+
+/// Fills `out` with the particles of a shared shape, such as a tree, standing at the origin.
+@export("voltwood_shape")
+pub fn shape_into(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
+    let c = shape(id)
+    c.pack_into(mut out, mut counts, true)
+}
+
+/// How many shared shapes there are.
+@export("voltwood_shapes")
+pub fn shape_count() -> u32 { SHAPES }
+
+/// Writes what stands in a square chunk: x, y, z, shape, turn, size and beat for each. Returns how many.
+@export("voltwood_props")
+pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    for p in props_in(x, z, x + size, z + size) {
+        let at = n * 7
+        if at + 7 > out.len() { break }
+        out[at] = p.x
+        out[at + 1] = p.y.to_f64()
+        out[at + 2] = p.z
+        out[at + 3] = p.shape.to_f64()
+        out[at + 4] = p.turn.to_f64()
+        out[at + 5] = p.size.to_f64()
+        out[at + 6] = p.beat.to_f64()
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// The height of the ground at or below a place; far below zero over open air.
+@export("voltwood_floor")
+pub fn floor_at(x: f64, y: f64, z: f64) -> f32 { floor_under(x, y, z) }
+
+/// 1 where a place lies within a cliff.
+@export("voltwood_within")
+pub fn within_rock(x: f64, y: f64, z: f64) -> u32 { if within(x, y, z) { 1 } else { 0 } }
+
+/// Writes the leaf a tree has let go, eight numbers for the camera at `(x, y, z)`: place, size, turns and tint.
+/// Returns 0 when it holds on to all of them.
+@export("voltwood_shed")
+pub fn shed_at(mut out: [f32], x: f64, y: f64, z: f64, px: f64, py: f64, pz: f64, shape: u32, size: f32, beat: f32, t: f64) -> u32 {
+    shed(mut out, (x, y, z), Prop { x: px, y: py.to_f32(), z: pz, shape, turn: 0.0, size, beat }, t)
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("voltwood_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Fills `out`, 64 on a side with four bytes a point, with seamless noise: its slope in three bytes, then its value.
+@export("voltwood_grain")
+pub fn grain(mut out: [u8]) -> u32 {
+    if out.len() < 64 * 64 * 64 * 4 { return 0 }
+    grain_into(mut out)
+    1
+}
+
+/// Fills the frame's uniforms for a camera at a place, looking along `yaw` and `pitch`.
+@export("voltwood_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) {
+    if out.len() >= 96 { look(mut out, x, y, z, yaw, pitch, wide, high, t) }
+}
+
+/// Writes the mist around a camera, farthest first, eight numbers a puff. Returns how many puffs.
+@export("voltwood_mist")
+pub fn mist(mut out: [f32], x: f64, y: f64, z: f64, t: f64, reach: f32) -> u32 { mist_into(mut out, x, y, z, t, reach) }
+
+/// Writes the clouds of the sky, farthest first, eight numbers a puff. Returns how many puffs.
+@export("voltwood_clouds")
+pub fn clouds(mut out: [f32]) -> u32 { clouds_into(mut out) }
+
+/// Writes a stroke of lightning as blades of eight numbers. Returns how many blades.
+@export("voltwood_bolt")
+pub fn bolt(mut out: [f32], seed: u32) -> u32 { bolt_into(mut out, seed) }
+
+/// Carves thing `id` from triangles: corners of [[CORNER]] words into `out`, corner numbers into `index`, and its
+/// particles (lightning, water, falls) into `loose`. `counts` gets corners, surface and leaf indices, what
+/// [[Cloud.pack_into]] writes, then the lowest and highest corner as float bits. Returns 0 when a buffer is too small.
+@export("voltwood_carve")
+pub fn carve(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32) -> u32 { hand_over(carved(id), mut out, mut index, mut loose, mut counts) }
+
+/// Like [[carve]], for a square of forest.
+@export("voltwood_land")
+pub fn land(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 { hand_over(carved_tile(tx, tz, level), mut out, mut index, mut loose, mut counts) }
+
+/// Like [[carve]], for a shared shape of [[props]] made for distance `lod`.
+@export("voltwood_stand")
+pub fn standing(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { hand_over(carved_shape(id, lod), mut out, mut index, mut loose, mut counts) }
+
+priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32]) -> u32 {
+    if counts.len() < 14 { return 0 }
+    let sums: [u32; 5] = [0, 0, 0, 0, 0]
+    if c.clay.bake(mut out, mut index, mut sums) == 0 { return 0 }
+    // The particles nothing carved uses are left behind.
+    let rest = Cloud.new(1)
+    for v in c.veins { rest.veins.push(v) }
+    for v in c.water { rest.water.push(v) }
+    for v in c.falls { rest.falls.push(v) }
+    let more: [u32; 7] = [0, 0, 0, 0, 0, 0, 0]
+    if rest.pack_into(mut loose, mut more, true) == 0 { return 0 }
+    for i in 0..3 { counts[i] = sums[i] }
+    for i in 0..7 { counts[3 + i] = more[i] }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for d in c.clay.dots {
+        lo = std.f32.min(lo, d.pos.y)
+        hi = std.f32.max(hi, d.pos.y)
+    }
+    counts[12] = sums[3]
+    counts[13] = sums[4]
+    counts[10] = std.f32.to_bits(lo)
+    counts[11] = std.f32.to_bits(hi)
+    1
+}
+
+/// Writes the waterfalls around a place: x, y and z of the lip, width, how far it falls, and 1 where it lands in a
+/// pool. Returns how many.
+@export("voltwood_falls")
+pub fn falls(mut out: [f64], x: f64, z: f64, reach: f64) -> u32 {
+    let n: u64 = 0
+    for b in brooks_in(x - reach, z - reach, x + reach, z + reach) {
+        let at = n * 6
+        if at + 6 > out.len() { break }
+        out[at] = b.lx
+        out[at + 1] = (base(b.layer) - WATER).to_f64()
+        out[at + 2] = b.lz
+        out[at + 3] = b.width.to_f64()
+        out[at + 4] = b.drop.to_f64()
+        out[at + 5] = if b.lands { 1.0 } else { 0.0 }
+        n += 1
+    }
+    n.to_u32()
+}
