@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds the comparison page into the folder given as the only argument. It holds both birds, so it builds both modules.
+set -eu
+out=$1
+cd "$(dirname "$0")"
+mkdir -p "$out" ../../build
+blood build facets.root -o ../../build/facets.wasm --emit cdylib --target wasm32-unknown-unknown
+(cd ../hoozap && blood build hoozap.root -o ../../build/hoozap.wasm --emit cdylib --target wasm32-unknown-unknown)
+blood run facets.bundle.main -- ../../build/hoozap.wasm ../../build/facets.wasm "$out/index.html"
+cp ../hoozap/inspiration.png "$out/inspiration.png"

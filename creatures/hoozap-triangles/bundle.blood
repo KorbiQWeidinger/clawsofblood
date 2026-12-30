@@ -1,0 +1,22 @@
+/// Folds both modules, the inspection page and its scripts into one HTML file.
+///
+/// `blood run facets.bundle.main -- HOOZAP.wasm FACETS.wasm OUT.html`
+namespace facets.bundle
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: bundle HOOZAP.wasm FACETS.wasm OUT.html")
+            return
+        }
+        let particles = std.enc.base64_str(std.sys.Fs.read(args[0])?, .Standard)
+        let triangles = std.enc.base64_str(std.sys.Fs.read(args[1])?, .Standard)
+        let page = std.sys.Fs.read_text("../../engine/inspect/page.html")?
+        let style = std.sys.Fs.read_text("../../engine/inspect/inspect.css")?
+        let inspect = std.sys.Fs.read_text("../../engine/inspect/inspect.js")?
+        let host = std.sys.Fs.read_text("host.js")?
+        std.sys.write_text(args[2], page.replace("@@STYLE@@", style).replace("@@INSPECT@@", inspect).replace("@@HOST@@", host)
+            .replace("@@TITLE@@", "Hoozap from triangles").replace("@@WASM@@", particles).replace("@@FACETS@@", triangles))?
+    }
+}
