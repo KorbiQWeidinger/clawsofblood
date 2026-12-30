@@ -19,7 +19,11 @@ A creature or anything on the inspection page, `shot(view, width, height)`:
 
     'front=shot({yaw:0},900,600)' 'back=shot({yaw:Math.PI},900,600)' 'face=shot({far:4,focus:[0,1.1,0]},900,600)'
 
-A place in the forest:
+The game, `await flight.picture(width, height, { yaw, up, far })` at the address `''`, with `yaw` from behind him:
+
+    'turn=(flight.fly(2,{turn:.4,flap:1}), await flight.picture(960,540,{yaw:2.4,up:.2,far:9}))'
+
+A place in the forest (`assets/biomes/voltwood`):
 
     'pool=(Object.assign(voltwood.cam,{x:199,y:4,z:47,yaw:1.5}), voltwood.instant=true, await voltwood.settle(960,540), voltwood.shot(960,540))'
 

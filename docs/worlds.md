@@ -15,8 +15,10 @@ How a biome is made, using Voltwood as the example. The steps to follow are in t
       shaders.blood           paints it; holds the one wind
       gallery.blood           each thing alone, in numbered versions
       voltwood_tests.blood    the rules of the world
+      host.js                 draws it, also for the game and the page of parts
       inspiration.png         the picture Korbi approved
     biomes/voltwood/parts/    the page that shows single things
+    biomes/voltwood/island/   one small island, to look at things closely
 
 A second biome gets the same folders. Its addresses are lines in `site/pages.txt`:
 

@@ -8,7 +8,7 @@ How a creature is made, using Hoozap as the example. The steps to follow are in 
       shape/                  grows the mesh from a seed
       look/shaders.blood      paints it
       rig/rig.blood           its joints, moved by the graphics card
-      host                    the page that shows it alone
+      host.ts                 the page that shows it alone
       inspiration.png         the picture Korbi approved
     creatures/hoozap/moves/   a second package: how he moves
     play/                     the game, where creature and biome meet
@@ -79,13 +79,13 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
 
 - Time is cut into small fixed steps inside the rules, so the frame rate hardly matters.
 - What a move has to feel like is written as tests: "gliding sinks slowly", "he never stands still in the air", "a tap gives one whole beat", "he turns the way he is asked, and right is right".
-- Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish.
+- Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`.
 
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Later: landing close to the ground, walking, running, jumping back into the air.
 
 ## Tests every creature needs
 
-`bold_tests.blood` has them to copy:
+`hoozap_tests.blood` has them to copy:
 
 - every vertex is finite, of a known material, and has a direction to be lit by
 - every index names a vertex
