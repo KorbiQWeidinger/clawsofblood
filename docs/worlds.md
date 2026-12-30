@@ -76,6 +76,10 @@ A biome never knows which creature is in it. `play/land.blood` puts the two toge
 - Cliffs break along straight cracks. Korbi found the first ones too round.
 - Mist hides where the world ends, and separates near from far.
 - Particles are for mist, spray, sparks and lightning only.
+- **Dark first, then a few lights.** The forest is nearly black-blue, lit by the moon from one side; trunks and unlit cliffs are silhouettes. Gold and blue light are rare, so that the hollow, the lightning and the runes own the picture. When everything glows, nothing does.
+- A crown is lit as one mass: its leaves take their light from the crown's shape, and carry gold only at their tips, most on the side of the moon.
+- What glows lights the ground it stands on: each colony of mushrooms or ferns lays a pool of its colour (`Tile.glow`).
+- Two independent reviews of the look, with what is still open (broken rims of the islands, roots, thicker trunks), are in the project files under `voltwood-graphics/`.
 
 ## Traps
 

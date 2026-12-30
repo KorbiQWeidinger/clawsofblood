@@ -438,11 +438,15 @@ pub fn wrap_limb(mut c: Cloud, l: Limb, b: Bark) {
                 // The opening of the hollow tree goes deep, and glows at its heart.
                 let e = open_edge(k.out, k.pos.y, b)
                 if e > 0.0 {
-                    let (mid, _, _, _) = l.at(s)
+                    // Its walls go back into the trunk and keep their width, so it is a cave with a back wall in folds,
+                    // brightest low down where the nest lies and dark at its rim and up in its vault.
+                    let (mid, r, _, _) = l.at(s)
                     let deep = step01(0.0, 0.30, e)
-                    let p = k.pos.lerp(mid.add(v3(0.0, 0.0, -0.9)), 0.92 * deep)
-                    let heat = 1.0 / (1.0 + (p.y - 3.0) * (p.y - 3.0) * 0.045)
-                    c.clay.dots.push(Dot { pos: p, color: paint(0.42, 0.30, 0.20), kind: BARK, sky: 0.2, gold: sat(heat * (0.45 + 0.6 * deep)) })
+                    let back = mid.z - 0.45 * r + 0.25 * r * noise3(v3(k.pos.x * 1.6, k.pos.y * 0.25, 7.0), b.seed + 70) * deep
+                    let p = v3(mix(k.pos.x, mid.x, 0.15 * deep), k.pos.y, mix(k.pos.z, back, std.f32.sqrt(deep)))
+                    let (dx, dy) = (p.x - mid.x, p.y - 2.2)
+                    let heat = 1.0 / (1.0 + (dy * dy + dx * dx) * 0.06)
+                    c.clay.dots.push(Dot { pos: p, color: paint(0.50, 0.42, 0.30), kind: BARK, sky: 0.2, gold: sat(heat * (0.12 + 0.95 * deep)) })
                     continue
                 }
             }
