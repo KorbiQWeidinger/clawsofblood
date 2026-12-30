@@ -243,6 +243,8 @@ pub struct Mind {
     /// The last attack on him he has thought about.
     minded: u64 = 0
     lost_heart: bool = false
+    /// He plays for somebody who is not there: with little health left he always tries to get away.
+    pub careful: bool = false
 }
 
 /// Whether he goes for strangers by himself. The others only fight back.
@@ -277,6 +279,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         if m.fear <= 0.0 && m.foe != me.by { m.go_for(me.by, luck(me.who, beat, 2)) }
     }
     if me.health.to_f32() > 0.6 * me.most.to_f32() { m.lost_heart = false }
+    if m.careful && m.fear <= 0.0 && m.foe != 0 && me.health.to_f32() < FAINT * me.most.to_f32() { m.fear = RUNS }
     if m.fear > 0.0 { return .Fly }
     let foe: Option<Seen> = .None
     for o in all { if o.who == m.foe && o.ready { foe = .Some(o) } }

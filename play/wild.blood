@@ -227,6 +227,15 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if f.all.len() >= (if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
             if f.won.contains(p.seed) { continue }
+            // He has come back out of a fight: he only gets his place in the nest again.
+            let there = false
+            for q in 0..f.all.len() {
+                if f.all[q].seed != p.seed { continue }
+                f.all[q].place = k
+                f.all[q].round = p.round
+                there = true
+            }
+            if there { continue }
             let level = level_of(p.seed, f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
             if !young { w.age = p.age.to_f32() }
@@ -432,7 +441,9 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     for i in 0..f.all.len() {
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
-        f.all[i].idle = if f.all[i].mind.idle() { f.all[i].idle + TICK } else { 0.0 }
+        // Out of the other one's sight he has got away.
+        let away = f.all[i].ghost && f.all[i].mind.fear > 0.0 && apart(f.all[i].bird, g.bird) > NOTICE
+        f.all[i].idle = if f.all[i].mind.idle() || away { f.all[i].idle + TICK } else { 0.0 }
         if !f.all[i].stands() {
             if f.all[i].me.alive() {
                 let near = f.all[i].feel(f.sky, now)
@@ -677,6 +688,7 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
     w.ghost = true
+    w.mind.careful = true
     w.mind.come(PLAYER, 0.5)
     // First of all, so that he is drawn even when many are there.
     let all: Vec<Wild> = [w]

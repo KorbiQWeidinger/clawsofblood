@@ -43,16 +43,26 @@ Korbi, 30 December 2026: players are never friends with anyone; whoever leaves o
 - **What an attacker says is checked**: he must be able to have the stamina for it and be close enough on the other's screen. The winner is named by the one who is beaten, and counts only if he has struck at him.
 - **For seven seconds after coming into the world** nobody can fight him, unless he strikes first.
 - **What is won:** the look the other one was wearing, as one more life, also when one has the same look already, and twice the experience of a wild one. Nobody gets experience for more than 10 levels above his own.
-- **Leaving.** As soon as two fight, each signs a pledge for the other with the number of his newest stone. Whoever disappears within 15 s of a blow has left the fight: on the other one's device the computer flies on in his place, with his health and his level, among the wild ones there. The other one's device writes under the pledge how it ends, many players keep that, and whoever left gets it when he is back. If he comes back while the fight goes on, he is born next to it with the health he has left. If the computer finds nobody to fight for 10 s, nobody has won or lost.
+- **Flying away is allowed, leaving is not** (Korbi, 30 December 2026). Whoever disappears within 15 s of a blow and less than 26 m from the other one (`NOTICE`) has left the fight. Further away he is simply gone.
+- **Leaving.** As soon as two fight, each signs a pledge for the other with the number of his newest stone. When one of them has left, the computer flies on in his place on the other one's device, with his health and his level, among the wild ones there. It fights, and with less than a quarter of his health it tries to get away (`Mind.careful`). The other one's device writes under the pledge how it ends, many players keep that, and whoever left gets it when he is back. If the computer gets away or finds nobody to fight for 5 s, nobody has won or lost.
+- **Coming back** while the fight goes on, he takes over where the computer has flown him, with the health he has left, without being born and without the seven seconds of rest. If the one who stayed loads his page again, the computer goes on there for the one who left (`Duels.saved`).
 - **Behind another tab** the computer flies the player on, so that nobody is safe there. A phone that is locked falls silent, which is leaving.
 
 What is not solved:
 
-- Every device calculates its own wild ones, so two players near each other fight different ones, and leaving a fight with wild ones only has no consequences.
+- Every device calculates its own wild ones, so two players near each other fight different ones.
+- A fight with wild ones is known only to the own device (`play/left.ts`). Whoever deletes what the browser has stored, or goes on with his twelve words on another device, gets out of it.
+- If both leave a fight at the same time and stay away, nobody plays on for them and nobody loses. If one of them is back first, it goes on there.
 - The one the computer plays on is seen only by the one who fought him, not by others around.
 - A pledge needs a direct connection, which players this close to each other nearly always have. Without one the computer plays on, but the result does not reach the one who left.
 - If everybody who knew the result has gone before he is back, it is lost.
 - A changed page can ignore hits, or claim that somebody who fought it has left and lost. For the latter it needs a fresh pledge of his.
+
+## Loading the page again
+
+- **A refresh leads back into the running game**: same side, creature, place, health and stamina, without the title. The window remembers that until it is closed (`play/left.ts`), also what others have not signed yet. A window opened anew begins with the title.
+- **A fight** is remembered by the device, one offline and one online, twice a second and when the page closes. Offline it waits. Online the computer plays up to half a minute of it at the moment he returns (`pass` in `play/host.ts`), unless another player's device has done so.
+- **A newer version** (`play/news.ts`): every page looks at `version.txt` when it opens and every five minutes, and tells everybody it is connected to which version is out. Whoever hears of one he does not know looks himself, at most every 20 s, so nobody can invent one. The button never shows in a fight. If the new version has another `VERSION`, old and new players don't meet, so only the five minutes bring the news; the button then says "Update to meet others".
 
 ## Accounts and progress
 
@@ -78,7 +88,7 @@ Editing what the browser has stored does nothing, and a changed page gets no sig
 - **Somebody who writes a program with two keys can sign for himself** and invent a whole chain. Others see only that the signatures are right. Recomputing fights from their number and the recorded inputs would close most of this; it needs fights that come out the same on every device, and is a project of its own (roughly as large as this whole part).
 - `fair` allows what a very good player could do, one win every 5 seconds. A changed page can claim that pace all the time.
 - A program that plays by itself looks like a player.
-- An unlucky fight can be repeated by closing the page before anybody has signed the result, up to about 10 seconds.
+- The device remembers a defeat that nobody has signed yet and counts it at the next visit (`wildbeat.defeats`). Whoever deletes that within the first 10 seconds gets away with it.
 - When everybody who knew the newer chain is gone, an older copy counts again.
 - What a player begins with is his own word, so he can choose the look of his first Hoozap.
 
