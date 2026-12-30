@@ -57,12 +57,12 @@ const Controls = (canvas: HTMLCanvasElement) => {
   // pulled down, and a quick flick up is the Thunder Jump. One that starts to the side turns the view until it is lifted.
   // Two on the right half zoom when they are pinched. Times are those of the
   // touches themselves: after a slow frame they arrive late, and a flick would seem slow.
-  type Thumb = { left: boolean; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean };
-  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = 200, FLICK = 260;
+  type Thumb = { left: boolean; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean; rests: number };
+  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260;
   const pinched = () => { const [a, b] = [...thumbs.values()].filter(o => !o.left); return a && b ? Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y) : 0; };
   canvas.addEventListener('touchstart', e => {
     e.preventDefault(); if (me.held) return; used('touch');
-    for (const t of e.changedTouches) thumbs.set(t.identifier, { left: t.clientX < innerWidth * .5 && ![...thumbs.values()].some(o => o.left), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: e.timeStamp, flicked: false, looks: false });
+    for (const t of e.changedTouches) thumbs.set(t.identifier, { left: t.clientX < innerWidth * .5 && ![...thumbs.values()].some(o => o.left), x0: t.clientX, y0: t.clientY, x: 0, y: 0, since: e.timeStamp, flicked: false, looks: false, rests: 0 });
     // Neither of two that pinch does anything else, also not when the other one is lifted first.
     if (pinched()) for (const o of thumbs.values()) if (!o.left) o.flicked = o.looks = true;
   }, { passive: false });
@@ -103,11 +103,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
       look.x = look.y = 0; look.zoom = 1;
       w.turn += bent(stick.x); w.climb += bent(stick.y);
       for (const t of thumbs.values()) if (!t.left) {
-        if (t.looks) continue;
+        if (t.looks) continue; t.rests += Math.min(dt, .05);
         if (t.y < -PULL) w.dive = 1;
-        // On the ground it waits longer, so that looking around does not make him leap.
+        // On the ground it waits longer, counted in frames that were drawn, so that looking around does not make him leap.
         // A thumb on its way down is about to dive and one on its way up to jump, so the wings wait a moment for it.
-        else if (performance.now() - t.since > (t.y > 14 ? FLICK + 90 : me.afoot ? CALM : WAIT) && t.y > -14 && Math.abs(t.x) < 9 + Math.abs(t.y)) w.flap = 1;
+        else if (performance.now() - t.since > (t.y > 14 ? FLICK + 90 : WAIT) && (!me.afoot || t.rests > CALM) && t.y > -14 && Math.abs(t.x) < 9 + Math.abs(t.y)) w.flap = 1;
       }
       const g = pad();
       if (g) {
