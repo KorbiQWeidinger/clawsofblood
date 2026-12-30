@@ -43,8 +43,9 @@ const Chain = (() => {
   const keep = (s: Stone) => { last = s; laid = null; try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
   // What the device has from last time counts right away, also without anybody else.
   const had = (async () => {
-    me = await Player.open(); if (!me || !real) return;
+    me = await Player.open(); if (!me || !real) { const c = Collection.carried(0); if (c) Collection.take(c.note); return; }
     try { const s = open(Uint8Array.from(atob(Saved.get(KEEP) ?? ''), c => c.charCodeAt(0))); if (s && equal(s.key, me) && await good(s) && s.number > ((last as Stone | null)?.number ?? 0)) { last = s; give = true; } } catch { /* Nothing there, or damaged. */ }
+    const c = Collection.carried(last?.number ?? 0); if (c) { give = false; if (!last && Array.isArray(c.first)) first = c.first; Collection.take(c.note); } else if (give) { give = false; Collection.take(last!.note); }
   })();
 
   /** What a message has to fulfil before the rules may act on it. The mark is that of a stone to vouch for. */
@@ -85,6 +86,8 @@ const Chain = (() => {
     get any() { return !!last; },
     /** The number of his newest stone, 0 without one, and whether the others have had the time to send him a newer one. */
     get number() { return last?.number ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
+    /** What he began with, as long as he has no stone, and the moment from which on it is known what this device has. */
+    get first() { return last ? null : first; }, had,
     /** The player is in the network now. */
     async begin(n: Net) {
       await had; if (!me || !real) return; let known = 0; try { known = Number(Saved.get(LOGIN)) || 0; } catch { /* Then the clock alone counts. */ }
@@ -109,7 +112,7 @@ const Chain = (() => {
     /** Goes on as the player of these twelve words. False if they are not right. */
     async become(words: string) {
       const bits = await Twelve.read(words); if (!bits) return false;
-      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); location.reload(); return true;
+      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(); Left.over(1); sessionStorage.clear(); location.reload(); return true;
     },
   };
 })();
