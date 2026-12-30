@@ -308,3 +308,85 @@ test "whoever is paralyzed is immune for a while afterwards, and a push alone pa
     shove(mut f, mut b, math.Vec3.new(0.0, 0.0, 0.0), 2.0)
     assert f.stunned == 2.0
 }
+
+/// A wild one behind the player lets attack number `k` of `kind` loose at him, whose shell stands if `shell`. Returns the
+/// player, the wild one, and whether the player has won him.
+priv fn at_shield(kind: u32, k: u64, shell: bool, health: (i32, i32), alone: bool, seed: u32) -> (Guest, Fighter, bool) {
+    let f = Flock { squares: [(0, 0)] }
+    meet_at(mut f, seed, 7, 0.0, 6.0, 0.0)
+    let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }, alone }
+    g.me.health = health.0
+    g.me.since = 0.0
+    f.all[0].me.most = 100
+    f.all[0].me.health = health.1
+    f.all[0].bird.might = 1.0
+    let none: [hoozap_moves.Life; 0] = []
+    if shell {
+        let a = hoozap_moves.Attack {}
+        assert launch(mut a, mut g.bird, hoozap_moves.STATIC_SHIELD, Wood {}, hoozap_moves.Wish {}, none)
+        let _ = a.step(mut g.bird, 0.2)
+        g.me.shield.rise(a)
+        assert g.me.shield.stands()
+    }
+    f.all[0].attack.mark += k
+    assert launch(mut f.all[0].attack, mut f.all[0].bird, kind, Wood {}, hoozap_moves.Wish {}, [g.me.life(g.bird, g.attack)])
+    // Nobody thinks here: only the one attack counts.
+    f.all[0].mind.pause = 100.0
+    f.all[0].mind.calm = 100.0
+    for i in 0..75u64 {
+        let v = g.bird.way().scale(g.bird.speed / 60.0)
+        g.bird.z += v.z.to_f64()
+        g.me.rest(1.0 / 60.0)
+        f.clock = i.to_f64() / 60.0
+        f.step(mut g, 1.0 / 60.0, i.to_f64() / 60.0)
+        if f.all[0].me.gone >= 0.5 { break }
+    }
+    let him = f.all[0].me
+    for i in 0..60u64 { f.step(mut g, 1.0 / 60.0, 2.0 + i.to_f64() / 60.0) }
+    (g, him, f.win(PLAYER) == seed)
+}
+
+test "what a wild one does to a shielded player comes back to him by half" {
+    for kind in [hoozap_moves.THUNDER, hoozap_moves.VOLLEY, hoozap_moves.SHOCK, hoozap_moves.STRIKE] {
+        let hits: u32 = 0
+        for k in 0..12u64 {
+            let whole = 100 - at_shield(kind, k, false, (100, 100), false, 40).0.me.health
+            let (g, him, won) = at_shield(kind, k, true, (100, 100), false, 40)
+            assert (100 - g.me.health) + (100 - him.health) == whole && 100 - him.health == whole / 2 && !won
+            assert g.me.shield.stands() == (whole == 0)
+            if whole > 0 {
+                hits += 1
+                assert g.me.by == 40 && him.by == PLAYER
+            }
+        }
+        assert hits >= 6
+    }
+}
+
+test "a wild one that falls by his own hit is the player's, who bears half of what would have been his end" {
+    let hits: u32 = 0
+    for k in 0..12u64 {
+        // 55 would be too much for 40, half of it is not.
+        let (g, him, won) = at_shield(hoozap_moves.STRIKE, k, true, (40, 20), false, 40)
+        if g.me.health == 40 { continue }
+        hits += 1
+        assert g.me.health == 12 && g.me.alive() && !him.alive() && him.by == PLAYER && won
+        // Half of it can be too much as well.
+        let (g, him, _) = at_shield(hoozap_moves.STRIKE, k, true, (10, 100), false, 40)
+        assert !g.me.alive() && him.alive() && him.health == 90
+    }
+    assert hits >= 6
+}
+
+test "behind the menu a shield does not turn a fight that the player is to lose" {
+    let loser: u32 = 1
+    while !loses_alone(loser) { loser += 1 }
+    let hits: u32 = 0
+    for k in 0..12u64 {
+        let (g, him, won) = at_shield(hoozap_moves.STRIKE, k, true, (100, 20), true, loser)
+        if g.me.health == 100 { continue }
+        hits += 1
+        assert him.alive() && him.health == 1 && !won
+    }
+    assert hits >= 6
+}

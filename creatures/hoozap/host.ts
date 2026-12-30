@@ -168,7 +168,7 @@ interface Window {
       if (view.strike && strike) {
         // The places it holds are from him, in metres.
         const move = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] = a[o + k] * METRE + ahead[k]; }, shown = view.strike.shown.slice(), targets = view.strike.targets.slice();
-        move(shown, 0); move(shown, 3); move(shown, 24); for (let i = 0; i < targets.length; i += 9) move(targets, i);
+        for (let i = 0; i < shown.length; i += 28) { move(shown, i); move(shown, i + 3); move(shown, i + 24); } for (let i = 0; i < targets.length; i += 9) move(targets, i);
         strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h, level: 1 });
       }
       gl.disable(gl.BLEND); gl.depthMask(true);

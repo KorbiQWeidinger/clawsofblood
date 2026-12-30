@@ -5,6 +5,12 @@
 ///
 /// Until the other one tells what is left of him, whoever strikes sees what his attack should have done.
 ///
+/// A shield needs no news of its own. Whoever it stands around halves the hit on his device; whoever hits a shell that
+/// stands on his screen takes the other half himself. Both raise it from the same attack, and it is used up on each device by
+/// what hits there, or by news that he has lost health. As he hears of it later than it rose, and the other way round of the
+/// hit, the two can differ for twice as long as news take when it has just risen or is about to run out: then the half that
+/// was spared strikes nobody, or strikes although nothing was spared. It is never thrown back more than once.
+///
 /// Whatever comes from another device may be made up. An attack counts only if he can have the stamina for it, and only
 /// from where I see him.
 namespace play
@@ -77,7 +83,11 @@ fn Other.stands(mut o: Other, s: Stand) {
     let health = std.f32.ceil(s.part * s.most.to_f32()).to_i32()
     if o.guess <= 0.0 || health < o.me.health {
         // Blows of others are seen too.
-        if health < o.me.health - 1 && o.guess <= 0.0 { o.me.since = 0.0 }
+        if health < o.me.health - 1 && o.guess <= 0.0 {
+            o.me.since = 0.0
+            // It was used up by somebody I don't see, such as a wild one of his.
+            if o.me.shield.stands() { o.me.shield.burst() }
+        }
         o.me.health = health
     }
 }
@@ -87,6 +97,7 @@ fn Other.passes(mut o: Other, dt: f32) {
     o.guess -= dt
     o.angry += dt
     o.me.since += dt
+    o.me.shield.wait(dt)
     if !o.me.alive() { o.me.gone += dt }
     // As if he had put every point into it.
     let most = Powers { stamina: all_in(o.me.level, 1) }.most_stamina() / STAMINA
@@ -139,6 +150,7 @@ pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_
         if w[0] & 0xff == FALLS_NOW && q.all[i].me.alive() {
             q.all[i].me.gone = 0.0
             q.all[i].me.health = 0
+            q.all[i].me.shield.end()
             q.all[i].me.by = w[1]
             // He says that it was me, and I have struck at him.
             return w[1] == me && q.all[i].angry < WALKS_OUT * 2.0
@@ -148,20 +160,26 @@ pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_
     false
 }
 
-/// What the attacks of the others do to the player `me` with the number `who`. Returns whether somebody has hit him.
+/// What the attacks of the others do to the player `me` with the number `who`. Returns whether anything about him has changed.
 pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, mine: hoozap_moves.Attack, who: u32, ready: bool) -> bool {
     let hit = false
     let all: Vec<hoozap_moves.Life> = []
     for o in q.all { all.push(o.me.life(o.bird, o.attack)) }
     for i in 0..q.all.len() {
         q.all[i].far = apart(b, q.all[i].bird)
+        let _ = q.all[i].me.shield.follow(PLAYER, b)
+        if me.shield.follow(q.all[i].me.who, q.all[i].bird) { hit = true }
         for k in 0..3u64 {
             let a = if k < 2 { q.all[i].past[k] } else { q.all[i].attack }
             if a.over() { continue }
             // Feathers and lightning follow whom they are meant for, on every screen.
-            for l in all {
-                let there = l
-                if l.who == a.aimed { let _ = a.strike(mut there) }
+            for j in 0..all.len() {
+                // And what hits a shell uses it up.
+                let shell = j != i && q.all[j].me.shield.stands()
+                if all[j].who != a.aimed && !shell { continue }
+                let there = all[j]
+                let done = a.strike(mut there)
+                if shell && done is .Hit { hurt, push: _, stun: _ } { let _ = q.all[j].me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird) }
             }
             if ready && me.alive() {
                 let l = hoozap_moves.Life { who, ..me.life(b, mine) }
@@ -169,7 +187,9 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                     .Nothing => {}
                     .Missed => { let _ = me.suffer(q.all[i].me.who, a.mark, 0) }
                     .Hit { hurt, push, stun } => {
-                        let _ = me.suffer(q.all[i].me.who, a.mark, hurt)
+                        let (kept, back) = me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird)
+                        let _ = me.suffer(q.all[i].me.who, a.mark, kept)
+                        if back > 0 { q.all[i].seems_hit(back) }
                         jolt(mut b, a.way)
                         shove(mut me, mut b, push, stun)
                         q.all[i].angry = 0.0
@@ -183,18 +203,27 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
     hit
 }
 
-/// My attack `mark` has reached `who`, on my screen.
-pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32) {
+/// What I see him lose until he tells it himself. Whether it was the last of it only he can tell.
+priv fn Other.seems_hit(mut o: Other, hurt: i32) {
+    o.me.health = std.num.max(1, o.me.health - hurt)
+    o.me.since = 0.0
+    o.guess = GUESS
+}
+
+/// My attack `mark` has reached `who`, on my screen, where I am at `b`. Returns how much of it his shell throws back at me.
+pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32, b: hoozap_moves.Bird) -> i32 {
+    let thrown: i32 = 0
     for i in 0..q.all.len() {
         if q.all[i].me.who != who { continue }
         q.all[i].angry = 0.0
-        if hurt <= 0 { let _ = q.all[i].me.suffer(PLAYER, mark, 0) } else {
-            // Whether it was the last one only he can tell.
-            let _ = q.all[i].me.suffer(PLAYER, mark, std.num.min(hurt, q.all[i].me.health - 1))
-            q.all[i].me.since = 0.0
-            q.all[i].guess = GUESS
-        }
+        let _ = q.all[i].me.suffer(PLAYER, mark, 0)
+        if hurt <= 0 { continue }
+        let (kept, back) = q.all[i].me.shield.meet(mark, hurt, PLAYER, b)
+        q.all[i].me.by = PLAYER
+        q.all[i].seems_hit(kept)
+        thrown += back
     }
+    thrown
 }
 
 /// Everyone who can be hit.
