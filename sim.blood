@@ -429,6 +429,17 @@ priv fn blast(mut s: [f64], i: u64, reach: f64, harm: f64, arc: f64, one: bool) 
     }
 }
 
+/// Puts the player's current animal away with the others, so that the kept numbers hold all progress.
+pub fn save(mut s: [f64]) { if s[e(0, ALIVE)] == 1.0 { keep(mut s, s[e(0, KIND)].to_u32()) } }
+
+/// Takes up kept progress that was written back into the state: the player becomes `kind` as it was kept.
+pub fn restore(mut s: [f64], kind: u32) -> bool {
+    if kind >= SPECIES || kind < 2 || s[e(0, ALIVE)] != 1.0 { return false }
+    s[H_UNLOCKED] = s[H_UNLOCKED] + (if (s[H_UNLOCKED].to_u64() >> kind.to_u64()) & 1 == 0 { (1 << kind.to_u64()).to_f64() } else { 0.0 })
+    become(mut s, kind)
+    true
+}
+
 /// What beating a creature of `kind` and `level` gives the player. PLACEHOLDER numbers.
 pub fn gain(mut s: [f64], kind: u32, level: f64) {
     s[H_KILLS] = s[H_KILLS] + 1.0

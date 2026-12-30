@@ -60,6 +60,7 @@ const Net = env => {
       for (const c of o.d) { if (!Array.isArray(c) || !num(c[0]) || !num(c[1])) continue; const r = x.wilds_harm(stateAt, NS, c[0] | 0, c[1]); if (r > 0) say(from, { x: [Math.floor(r / 100), r % 100] }); }
     } else if (Array.isArray(o.x) && from === host && num(o.x[0]) && num(o.x[1])) x.wilds_gain(stateAt, NS, o.x[0] | 0, o.x[1]);
     else if (num(o.u) && from === host) x.wilds_hurt(stateAt, NS, o.u);
+    else if (o.r) record(from, o.r);
   };
   const share = () => {
     const S = state(), r = v => Math.round(v * 100) / 100;
@@ -75,9 +76,54 @@ const Net = env => {
     }
   };
 
+  // Progress is never kept on this device. A signed record of it goes to the players connected to us, who pass
+  // it on to the players they meet and give it back when we return. Only a key that proves who we are stays
+  // here. Records live in memory alone, so when nobody is playing any more, they are gone.
+  const KEPT = 32 + 24 * 30 + 64, ALG = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
+  const records = new Map(); let key = null, myKey = '', mine = null, lastSaved = '', lastSave = 0, restored = false;
+  const b64 = u => btoa(String.fromCharCode(...u)), unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const signed = r => enc.encode(r.k + '|' + r.n + '|' + JSON.stringify(r.d));
+  (async () => {
+    try {
+      const name = env.keyName || 'wildbeat-key'; let jwk = null;
+      try { jwk = JSON.parse(localStorage.getItem(name)); } catch (e) {}
+      if (!jwk || !jwk.d) { const pair = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']); jwk = await crypto.subtle.exportKey('jwk', pair.privateKey); try { localStorage.setItem(name, JSON.stringify(jwk)); } catch (e) {} }
+      key = await crypto.subtle.importKey('jwk', jwk, ALG, false, ['sign']); myKey = jwk.x + '.' + jwk.y;
+    } catch (e) { key = null; }
+  })();
+  const valid = async r => {
+    if (!r || typeof r.k !== 'string' || r.k.length > 100 || typeof r.s !== 'string' || r.s.length > 120 || !num(r.n) || !Array.isArray(r.d) || r.d.length !== 163 || !r.d.every(num)) return false;
+    try { const [kx, ky] = r.k.split('.'); const k = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: kx, y: ky }, ALG, false, ['verify']); return await crypto.subtle.verify(SIG, k, unb64(r.s), signed(r)); } catch (e) { return false; }
+  };
+  const record = async (from, r) => {
+    if (!r || typeof r.k !== 'string') return;
+    const had = r.k === myKey ? mine : records.get(r.k); if (had && had.n >= r.n) return;
+    if (!(await valid(r))) return;
+    if (r.k === myKey) {
+      // Our own record, given back. It is taken up only by a game that has earned nothing yet.
+      const S = state(); if (restored || S[5] > 0 || S[32] !== 1) return;
+      S[13] = r.d[1]; S[5] = r.d[2]; for (let i = 0; i < 160; i++) S[KEPT + i] = r.d[3 + i];
+      if (x.wilds_restore(stateAt, NS, r.d[0] | 0)) { restored = true; mine = r; lastSaved = JSON.stringify(r.d); }
+      return;
+    }
+    if (records.size >= 200 && !records.has(r.k)) return;
+    records.set(r.k, r);
+    for (const [id] of peers) if (id !== from) say(id, { r });
+  };
+  const greet = id => { if (mine) say(id, { r: mine }); let n = 0; for (const r of records.values()) { if (n++ > 60) break; say(id, { r }); } };
+  const save = async now => {
+    if (!key || now - lastSave < 5000) return; lastSave = now;
+    const S = state(); if (S[32] !== 1 || S[5] <= 0) return;
+    x.wilds_save(stateAt, NS);
+    const d = [S[33] | 0, S[13], S[5]]; for (let i = 0; i < 160; i++) d.push(Math.round(S[KEPT + i] * 1000) / 1000);
+    const text = JSON.stringify(d); if (text === lastSaved) return; lastSaved = text;
+    const r = { k: myKey, n: Date.now(), d }; r.s = b64(new Uint8Array(await crypto.subtle.sign(SIG, key, signed(r))));
+    mine = r; for (const [id] of peers) say(id, { r });
+  };
+
   // Direct connections. Of two players the one with the smaller id calls the other.
   const drop = id => { const p = peers.get(id); if (!p) return; if (env.debug) console.log('net drop', id, p.pc.connectionState, new Error().stack.split('\n')[2]); peers.delete(id); try { p.pc.close(); } catch (e) {} };
-  const wire = (id, p, dc) => { p.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (Array.isArray(m)) { if (m[0] === id) { p.heard = performance.now(); hear(m, 1); } } else if (m && typeof m === 'object') data(id, m); } catch (err) {} }; dc.onclose = () => { if (peers.get(id) === p) drop(id); }; };
+  const wire = (id, p, dc) => { p.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (Array.isArray(m)) { if (m[0] === id) { p.heard = performance.now(); hear(m, 1); } } else if (m && typeof m === 'object') data(id, m); } catch (err) {} }; dc.onclose = () => { if (peers.get(id) === p) drop(id); }; dc.onopen = () => greet(id); if (dc.readyState === 'open') greet(id); };
   const settled = pc => new Promise(done => { if (pc.iceGatheringState === 'complete') return done(); const t = setTimeout(done, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); } }); });
   const make = id => {
     if (typeof RTCPeerConnection === 'undefined' || peers.size >= 8) return null;
@@ -157,7 +203,7 @@ const Net = env => {
       const m = [me, S[33] | 0, r(px), r(py), r(pz), r(S[40]), r(S[37]), r(S[39]), (S[45] >= 0 && S[45] < .15 ? 1 : 0) | (S[46] >= 0 && S[46] < .15 ? 2 : 0)];
       const text = JSON.stringify(m); let waiting = false;
       for (const [, p] of peers) { if (p.dc && p.dc.readyState === 'open') { try { p.dc.send(text); } catch (e) {} } else if (now - p.at > 5000) waiting = true; }
-      role(); share();
+      role(); share(); save(now);
       // Only while a direct connection has not come up do positions take the long way round.
       if (waiting) { if (up) pub(topic(cellX, cellZ), { p: m }); else if (local) local.postMessage({ p: m }); }
     }
@@ -175,5 +221,5 @@ const Net = env => {
   };
   const link = () => { const S = state(); return location.origin + location.pathname + '#at=' + Math.round(S[34]) + ',' + Math.round(S[36]); };
   const open_ = () => [...peers.values()].filter(p => p.dc && p.dc.readyState === 'open').length;
-  return { tick, me, others, peers, link, stats: () => ({ up, sent, got, direct, relayed, host: host === null ? 'none' : host === me ? 'me' : 'other', shared, open: open_(), near: places.filter(Boolean).length }) };
+  return { tick, me, others, peers, link, stats: () => ({ up, sent, got, direct, relayed, host: host === null ? 'none' : host === me ? 'me' : 'other', shared, held: records.size, saved: mine ? mine.n : 0, restored, open: open_(), near: places.filter(Boolean).length }) };
 };
