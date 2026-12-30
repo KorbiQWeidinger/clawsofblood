@@ -286,7 +286,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
-- **With nobody near, a fight goes on only when you are back.** The computer plays for you on the device of the player you fight. A fight with wild ones is written down on your own device. Online, up to two minutes of it are played by the computer the moment you return; offline it waits. Whoever deletes the browser's data, or opens another device, gets out of a fight with wild ones.
+- **With nobody near, a fight goes on only when you are back.** The computer plays for you on the device of the player you fight. A fight with wild ones is written down on your own device. Online, up to half a minute of it is played by the computer the moment you return; offline it waits. Whoever deletes the browser's data, or opens another device, gets out of a fight with wild ones.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 

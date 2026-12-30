@@ -154,7 +154,7 @@ interface Window {
   };
   // What is written down of him, see left.ts: how he stands and who is fighting him. `way` tells whether he is coming back to
   // that, has been put there, or is on his way to somewhere new.
-  const SELF = 11, FOE = 14, NOTE = SELF + WILDS * FOE, BEATEN = 10, LONGEST = 120; let noteAt: At<Float64Array>, way: 'new' | 'coming' | 'there' = 'new', returning = { me: [] as number[], ghosts: [] as Ghost[], since: 0, stays: false, elsewhere: false };
+  const SELF = 11, FOE = 14, NOTE = SELF + WILDS * FOE, BEATEN = 10, LONGEST = 30; let noteAt: At<Float64Array>, way: 'new' | 'coming' | 'there' = 'new', returning = { me: [] as number[], ghosts: [] as Ghost[], since: 0, stays: false, elsewhere: false };
   const keep = () => {
     if (HELD || !WILD || !flock || !Title.begun || way === 'coming') return;
     // On his way to a new place there is nothing to come back to but the game itself.
@@ -359,6 +359,10 @@ interface Window {
       resume() {
         const c = returning, first = way === 'coming', now = Date.now();
         if (first) { way = 'there'; const at = room<Float64Array>(x, c.me.length * 8); new Float64Array(x.memory.buffer, at, c.me.length).set(c.me); x.play_rejoin(id, flock, at, c.me.length); x.blood_free(at, c.me.length * 8); duels.again(c.ghosts); }
+        else if (c.elsewhere && Pledge.newest) {
+          // The computer has flown on with him while the forest grew.
+          const p = Pledge.newest, me = [p.x, p.y, p.z, ...c.me.slice(3, 7), p.part, 0, 0, 0], at = room<Float64Array>(x, SELF * 8); new Float64Array(x.memory.buffer, at, SELF).set(me); x.play_rejoin(id, flock, at, SELF); x.blood_free(at, SELF * 8);
+        }
         // While another device plays on for him, nothing happens to him here.
         const how = c.elsewhere ? 'on' : c.me.length > SELF ? pass(c.since / 1000, Collection.side ? (now - c.since) / 1000 : 0) : 'over'; c.since = now;
         // Beaten while the forest grew, he is seen falling.

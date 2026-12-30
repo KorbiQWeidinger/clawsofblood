@@ -60,7 +60,7 @@ What is not solved:
 ## Loading the page again
 
 - **A refresh leads back into the running game**: same side, creature, place, health and stamina, without the title. The window remembers that until it is closed (`play/left.ts`), also what others have not signed yet. A window opened anew begins with the title.
-- **A fight** is remembered by the device, one offline and one online, twice a second and when the page closes. Offline it waits. Online the computer plays up to two minutes of it at the moment he returns (`pass` in `play/host.ts`), unless another player's device has done so.
+- **A fight** is remembered by the device, one offline and one online, twice a second and when the page closes. Offline it waits. Online the computer plays up to half a minute of it at the moment he returns (`pass` in `play/host.ts`), unless another player's device has done so.
 - **A newer version** (`play/news.ts`): every page looks at `version.txt` when it opens and every five minutes, and tells everybody it is connected to which version is out. Whoever hears of one he does not know looks himself, at most every 20 s, so nobody can invent one. The button never shows in a fight. If the new version has another `VERSION`, old and new players don't meet, so only the five minutes bring the news; the button then says "Update to meet others".
 
 ## Accounts and progress
