@@ -53,3 +53,22 @@ test "hoozap's attack begins and ends in the resting pose" {
     }
     assert(hoozap_pose(Motion { t: 2.0, attack: 0.16 }).effects[2] > 0.3)
 }
+
+/// Which joints, then from 20 on which effects, the particles of `c` use.
+priv fn hoozap_used(c: Cloud) -> [bool; 24] {
+    let seen: [bool; 24] = [false; 24]
+    for d in c.discs { seen[d.bone.to_u64()] = true }
+    for s in c.strands {
+        seen[s.bone.to_u64()] = true
+        seen[20 + s.fx.to_u64()] = true
+    }
+    seen
+}
+
+test "the fine hoozap fits the light one's joints and effects" {
+    let light = hoozap_grow()
+    let fine = hoozap_grow_fine()
+    let count = fine.discs.len() + fine.strands.len()
+    assert(count > 900_000 && count <= 1_050_000)
+    assert(hoozap_used(light) == hoozap_used(fine))
+}

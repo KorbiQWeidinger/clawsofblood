@@ -51,12 +51,31 @@ pub struct HoozapMote {
 pub struct HoozapNest {
     pub strands: Vec<HoozapMote>
     pub discs: Vec<HoozapMote>
+    /// Whether to draw the fine version, for the player's own animal on a computer.
+    pub rich: bool
     priv state: u32
 }
 
-pub fn HoozapNest.new(seed: u32) -> HoozapNest {
-    HoozapNest { strands: Vec.with_capacity(620_000), discs: Vec.with_capacity(260_000), state: seed | 1 }
+pub fn HoozapNest.new(seed: u32, rich: bool) -> HoozapNest {
+    HoozapNest { strands: Vec.with_capacity(900_000), discs: Vec.with_capacity(260_000), rich, state: seed | 1 }
 }
+
+/// The number of particles for a part: `few` in the light version, `many` in the fine one.
+pub fn HoozapNest.pick(c: HoozapNest, few: u64, many: u64) -> u64 { if c.rich { many } else { few } }
+
+/// The size that goes with [[HoozapNest.pick]].
+pub fn HoozapNest.size(c: HoozapNest, few: f32, many: f32) -> f32 { if c.rich { many } else { few } }
+
+/// Starts a stream of chance of its own for one part and returns where [[HoozapNest.leave]] picks up again.
+/// So both versions grow the same feathers in the same places, whatever the filaments of each.
+pub fn HoozapNest.enter(mut c: HoozapNest) -> u32 {
+    let seed = c.bits()
+    let back = c.state
+    c.state = seed ^ 0x5bd1_e995
+    back
+}
+
+pub fn HoozapNest.leave(mut c: HoozapNest, back: u32) { c.state = back }
 
 @overflow(wrap)
 pub fn HoozapNest.bits(mut c: HoozapNest) -> u32 {
@@ -188,6 +207,7 @@ pub fn HoozapNest.shell(
     mut c: HoozapNest, count: u64, radius: f32, bone: u8, kind: u8,
     f: (f32, f32) -> math.Vec3, core: f32 -> math.Vec3, paint: (f32, f32) -> math.Vec3,
 ) {
+    let back = c.enter()
     for i in 0..count {
         let u = (i.to_f32() + 0.5) / count.to_f32()
         let v = std.f64.fract(i.to_f64() * 0.6180339887498949).to_f32()
@@ -200,6 +220,7 @@ pub fn HoozapNest.shell(
         let n = if n.dot(out) < 0.0 { n.neg() } else { n }
         c.disc(HoozapMote { pos: p, width: radius, color: paint(u, v).scale(c.range(0.97, 1.03)), normal: n, kind, bone })
     }
+    c.leave(back)
 }
 
 /// A flat outline given a lens-shaped thickness, for the lightning tips of the ears.
@@ -213,6 +234,7 @@ pub fn HoozapNest.blade(mut c: HoozapNest, outline: [[f32; 2]], count: u64, z: f
     let dx = hot[0] - cold[0]
     let dy = hot[1] - cold[1]
     let made: u64 = 0
+    let back = c.enter()
     while made < count {
         let x = c.range(lo[0], hi[0])
         let y = c.range(lo[1], hi[1])
@@ -227,7 +249,7 @@ pub fn HoozapNest.blade(mut c: HoozapNest, outline: [[f32; 2]], count: u64, z: f
         let color = hoozap_rgb(96.0, 88.0, 118.0).lerp(hoozap_rgb(206.0, 160.0, 118.0), step01(0.0, 0.55, along)).scale(0.94 + 0.06 * std.f32.sin(d * 1.1 + along * 6.0))
         c.disc(HoozapMote {
             pos: hoozap_at(x, y, z + lean * along + face * bulge)
-            width: 0.0155
+            width: c.size(0.0155, 0.0095)
             color
             normal: unit3(v3(-gx * 0.9, gy * 0.9, face * (0.35 + sat(d / 9.0))))
             kind: HOOZAP_EMBERGLASS
@@ -235,6 +257,7 @@ pub fn HoozapNest.blade(mut c: HoozapNest, outline: [[f32; 2]], count: u64, z: f
             glow: 0.10 + 0.9 * step01(0.1, 0.6, along) * sat(1.0 - d / 5.0)
         })
     }
+    c.leave(back)
     for i in 0..outline.len() {
         let a = outline[i]
         let b = outline[(i + 1) % outline.len()]
