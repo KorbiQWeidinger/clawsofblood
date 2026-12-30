@@ -1,0 +1,218 @@
+/// What stands where in Coralmere, and why there.
+///
+/// Large things follow from their island, their bar or their piece of open sea. Small ones are drawn by lot on a grid of their own,
+/// and stay only where [[wants]] finds their reason. Every place comes out the same however the world is cut into squares.
+namespace coralmere
+
+/// Something standing somewhere: which shape, turned and scaled. A shape is ten thousand times the number of its asset, plus the
+/// number of its version.
+@derive(Copy)
+pub struct Stand {
+    pub shape: u32
+    pub x: f64
+    pub y: f32
+    pub z: f64
+    pub turn: f32
+    pub size: f32
+    pub tint: f32
+}
+
+/// A point of the world as the thing itself sees it.
+priv fn Stand.from(p: Stand, x: f64, y: f32, z: f64) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(p.turn)
+    let dx = (x - p.x).to_f32() / p.size
+    let dz = (z - p.z).to_f32() / p.size
+    v3(dx * cs - dz * sn, (y - p.y) / p.size, dz * cs + dx * sn)
+}
+/// How much of the sun gets past it to a point.
+pub fn Stand.shade(p: Stand, x: f64, y: f32, z: f64) -> f32 {
+    let s = sun()
+    let (sn, cs) = std.f32.sin_cos(p.turn)
+    shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), v3(s.x * cs - s.z * sn, s.y, s.z * cs + s.x * sn))
+}
+
+/// The lowest ground under a foot of radius `r`, so that nothing hangs over an edge.
+priv fn Land.footing(l: Land, x: f64, z: f64, r: f32) -> f32 {
+    let low = l.ground(x, z).y
+    for k in 0..6 {
+        let d = around(k.to_f32() * 1.0472).scale(r)
+        low = std.f32.min(low, l.ground(x + d.x.to_f64(), z + d.z.to_f64()).y)
+    }
+    low
+}
+
+/// How far a place is from the middle of the nearest way over the sand.
+priv fn Land.way(l: Land, x: f64, z: f64) -> f32 {
+    let off: f32 = 1.0e3
+    for b in l.bars { off = std.f32.min(off, b.off(x, z)) }
+    off
+}
+
+/// Whether the sea is deep and open for `r` metres around a place, with room for a tower of rock.
+priv fn Land.open_sea(l: Land, x: f64, z: f64, r: f32) -> bool {
+    for k in 0..9 {
+        let d = around(k.to_f32() * 0.785).scale(if k == 8 { 0.0 } else { r })
+        let g = l.ground(x + d.x.to_f64(), z + d.z.to_f64())
+        if g.y > -3.6 || g.hole > -7.0 { return false }
+    }
+    true
+}
+
+/// Metres between two towers of rock, about.
+const APART: f64 = 64.0
+/// Of all shells that could lie at a bar, how many do.
+const SHELLS: f32 = 0.30
+
+/// Trees, shells, and rocks as high as houses, whose middle lies in a rectangle.
+pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
+    let out: Vec<Stand> = []
+    let l = Land.near(x0 - 30.0, z0 - 30.0, x1 + 30.0, z1 + 30.0)
+    let (i0, i1) = (std.f64.floor(x0 / CELL).to_i64(), std.f64.floor(x1 / CELL).to_i64())
+    let (j0, j1) = (std.f64.floor(z0 / CELL).to_i64(), std.f64.floor(z1 / CELL).to_i64())
+    for j in j0 - 1..=j1 + 1 {
+        for i in i0 - 1..=i1 + 1 {
+            for g in groves(i, j) {
+                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 { continue }
+                let kind = if g.great { TREE } else { SMALL_TREE }
+                let k = hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
+                out.push(Stand { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
+            }
+            for way in 0..2i64 {
+                let b = bar(i, j, way)
+                let s = WORLD + 710 + way.to_u32() * 7
+                let first = i == 0 && j == 0 && way == 0
+                if !b.there || rnd(i, j, s) > SHELLS && !first { continue }
+                // The sea has left it beside the way, half in the sand.
+                let t = if first { 0.40 } else { 0.35 + 0.3 * rnd(i, j, s + 1) }
+                let (mx, mz) = b.at(t)
+                let (nx, nz) = b.at(t + 0.01)
+                let long = std.f64.sqrt((nx - mx) * (nx - mx) + (nz - mz) * (nz - mz))
+                let side: f64 = if rnd(i, j, s + 2) < 0.5 && !first { -5.4 } else { 5.4 }
+                let x = mx - (nz - mz) / long * side
+                let z = mz + (nx - mx) / long * side
+                if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 { continue }
+                // Its mouth looks toward the way.
+                let to = std.f32.atan2((mx - x).to_f32(), (mz - z).to_f32())
+                out.push(Stand { shape: SPIRAL * 10000 + 1 + hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
+            }
+        }
+    }
+    let far = APART
+    for j in std.f64.floor(z0 / far).to_i64()..=std.f64.floor(z1 / far).to_i64() {
+        for i in std.f64.floor(x0 / far).to_i64()..=std.f64.floor(x1 / far).to_i64() {
+            let s = WORLD + 720
+            let x = (i.to_f64() + 0.2 + 0.6 * rnd(i, j, s).to_f64()) * far
+            let z = (j.to_f64() + 0.2 + 0.6 * rnd(i, j, s + 1).to_f64()) * far
+            if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
+            // They stand in groups, as what is left of one old cliff.
+            if noise2(x / 260.0, z / 260.0, s + 2) < -0.05 { continue }
+            let k = hash(i, j, s + 3)
+            let stand = Stand { shape: STACK * 10000 + 1 + k % 5, x, y: 0.0, z, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.75 + 0.4 * rnd(i, j, s + 4), tint: 0.5 }
+            if rnd(i, j, s + 5) < 0.30 && l.open_sea(x, z, 25.0) {
+                stand.shape = ARCH * 10000 + 1 + k % 3
+                stand.size = 1.0
+                out.push(stand)
+            } else if l.open_sea(x, z, 15.0) { out.push(stand) }
+        }
+    }
+    out
+}
+
+/// One line for each small thing: its asset, and how many metres lie between two chances for it to stand somewhere.
+priv const LOTS: [(u32, f64); 10] = [(BOULDER, 7.0), (CLAM, 15.0), (TABLE, 4.4), (BRAIN_CORAL, 3.6), (SPONGES, 3.4), (FAN, 3.0), (ANTLERS, 2.5), (SEA_GRASS, 1.35), (DUNE_GRASS, 1.25), (PEBBLE, 3.2)]
+
+/// Before the ground is looked at: whether a colony of this kind is here at all. `roll` is the lot of this chance, 0 to 1.
+priv fn colony(kind: u32, x: f64, z: f64, roll: f32) -> bool {
+    let n = noise2(x / 19.0, z / 19.0, WORLD + 800 + kind)
+    match kind {
+        BOULDER => roll < 0.40 + 0.5 * n,
+        CLAM => roll < 0.6,
+        SEA_GRASS => n > 0.12 + 0.5 * roll * roll,
+        DUNE_GRASS => n > 0.05 + 0.5 * roll,
+        PEBBLE => roll < 0.35 + 0.8 * n,
+        _ => roll < 0.42 + 0.9 * n,
+    }
+}
+
+/// The reason a small thing stands where it does.
+priv fn wants(kind: u32, g: Ground, off: f32, roll: f32) -> bool {
+    let wet = g.y < -0.5 && !g.pool
+    // The rim of a pool or its bank, where water splashes.
+    let splashed = g.y > 0.4 && g.rock > 0.9 && g.edge > WALL && g.edge < RIM + 0.5
+    match kind {
+        // Broken from the terraces, it lies at their foot along the shore, and on the reef.
+        BOULDER => g.rock > 0.55 && g.y > -5.0 && g.y < 1.4 && off > 5.0 && !g.pool || splashed && off > 6.0 && roll < 0.10,
+        // Whoever feeds on light lives in the shallows.
+        CLAM => wet && g.y > -5.5 && g.y < -1.2 && g.rock < 0.6,
+        TABLE => wet && g.y > -9.0 && g.y < -1.7 && g.rock > 0.45,
+        BRAIN_CORAL => wet && g.y > -13.0 && g.y < -1.2 && g.rock > 0.35,
+        ANTLERS => wet && g.y > -11.0 && g.y < -1.0 && g.rock > 0.45 || splashed && off > 4.0 && roll < 0.30,
+        // Deeper down live those that eat what drifts by.
+        SPONGES => wet && g.y > -26.0 && g.y < -4.5 && g.rock > 0.25,
+        FAN => wet && g.y < -2.4 && g.y > -24.0 && (g.hole > -3.5 && g.hole < 2.0 || g.y < -5.5 && g.rock > 0.5),
+        SEA_GRASS => wet && g.y > -7.5 && g.y < -1.4 && g.rock < 0.25,
+        // Dry sand, beside the way and not on it.
+        DUNE_GRASS => g.y > 0.45 && g.rock < 0.25 && off > 1.9 && off < 9.0,
+        PEBBLE => g.y > -2.0 && !g.pool && g.rock < 0.7 && off > 1.2 && off < 14.0,
+        _ => false,
+    }
+}
+
+/// Everything smaller whose middle lies in a rectangle.
+pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false) }
+
+priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
+    let out: Vec<Stand> = []
+    let l = Land.near(x0 - 4.0, z0 - 4.0, x1 + 4.0, z1 + 4.0)
+    let tall = large_in(x0 - 14.0, z0 - 14.0, x1 + 14.0, z1 + 14.0)
+    for (kind, apart) in LOTS {
+        if firm && kind != BOULDER && kind != BRAIN_CORAL && kind != CLAM { continue }
+        let s = WORLD + 900 + kind * 11
+        let many = versions(kind)
+        for j in std.f64.floor(z0 / apart).to_i64()..=std.f64.floor(z1 / apart).to_i64() {
+            for i in std.f64.floor(x0 / apart).to_i64()..=std.f64.floor(x1 / apart).to_i64() {
+                let x = (i.to_f64() + rnd(i, j, s).to_f64()) * apart
+                let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
+                if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
+                let roll = rnd(i, j, s + 2)
+                if !colony(kind, x, z, roll) { continue }
+                let g = l.ground(x, z)
+                if !wants(kind, g, l.way(x, z), roll) { continue }
+                let free = true
+                for t in tall {
+                    let dx = (t.x - x).to_f32()
+                    let dz = (t.z - z).to_f32()
+                    let keep = match t.shape / 10000 {
+                        TREE => 5.0,
+                        SMALL_TREE => 1.8,
+                        SPIRAL => 3.6,
+                        _ => breadth(t.shape / 10000, t.shape % 10000) * 1.3,
+                    }
+                    if dx * dx + dz * dz < keep * keep { free = false }
+                }
+                if !free { continue }
+                let k = hash(i, j, s + 3)
+                let size = 0.7 + 0.6 * rnd(i, j, s + 4)
+                let foot = match kind {
+                    BOULDER => 0.8,
+                    TABLE | BRAIN_CORAL | CLAM => 0.45,
+                    _ => 0.15,
+                }
+                // On a wall there is no footing.
+                let y = l.footing(x, z, foot * size)
+                if g.y - y > 0.9 * foot * size + 0.25 && kind != FAN { continue }
+                out.push(Stand { shape: kind * 10000 + 1 + (k & 1023) % many, x, y, z, turn: (k >> 10 & 1023).to_f32() / 163.0, size, tint: (k >> 20 & 255).to_f32() / 255.0 })
+            }
+        }
+    }
+    out
+}
+
+/// Whether a point lies in the ground or in something solid. Plants, sponges and branches of coral give way.
+pub fn within(x: f64, y: f64, z: f64) -> bool {
+    let h = y.to_f32()
+    if h < height(x, z) { return true }
+    for p in large_in(x - 26.0, z - 26.0, x + 26.0, z + 26.0) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    false
+}

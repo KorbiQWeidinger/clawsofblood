@@ -1,0 +1,39 @@
+// The page of the endless sea: a free camera above and under water. host.ts draws it.
+{
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, note = $('note'), readout = $('stats');
+  const beside = new URL((document.currentScript as HTMLScriptElement).src);
+  const begin = async () => {
+    const world = await Coralmere(canvas, new URL('.', beside).href, beside.search.slice(1)), { module: x, cam, Q } = world;
+    // On the terraces of the first island, with the blue hole ahead.
+    const fly = Fly(canvas, { x: 75, y: 7.5, z: 47, yaw: .62, pitch: -.12, clearance: .5, lowest: -48 });
+    fly.floor = (a, _b, c) => x.coralmere_floor(a, c); fly.solid = (a, b, c) => x.coralmere_within(a, b, c) > 0;
+    Object.assign(cam, { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
+    const hook = (window as unknown as { coralmere: object }).coralmere = Object.assign(world, { fly, ready: true });
+    if (location.hash === '#hold') { note.remove(); return hook; }
+    const small = matchMedia('(pointer: coarse)').matches; let last = 0, shown = false, gaps: number[] = [], renewed = 0, ema = 16, slow = 0, calm = 0, wait = 0;
+    const tick = (now: number) => {
+      requestAnimationFrame(tick);
+      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000); last = now; world.clock += dt; fly.step(dt);
+      // The very surface would cut the picture in two: the camera is either above it or under it.
+      const y = Math.abs(fly.y) < .22 ? (fly.y < 0 ? -.22 : .22) : fly.y; Object.assign(cam, { x: fly.x, y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
+      const r = Math.min(small ? 1.76 : 2, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      world.draw(w, h);
+      if (!shown) { if (world.growing) { note.textContent = `Growing Coralmere ${Math.floor(100 * world.grown)}%`; return; } shown = true; note.textContent = ''; }
+      if (gap < 250) {
+        // Late pictures are answered with fewer pixels; what did not help is taken back.
+        gaps.push(gap); ema += (gap - ema) * .06; wait -= gap;
+        slow = ema > 18.6 ? slow + gap : 0; calm = ema < 17.3 ? calm + gap : 0;
+        if (wait < 0 && slow > 700 && Q.scale > .56) { Q.scale *= .85; slow = 0; wait = 900; } else if (wait < 0 && calm > 9000 && Q.scale < 1) { Q.scale = Math.min(1, Q.scale / .92); calm = 0; wait = 900; }
+      }
+      if (now - renewed > 500 && gaps.length) {
+        const sum = gaps.reduce((a, b) => a + b, 0);
+        readout.textContent = [`${(1000 * gaps.length / sum).toFixed(0)} fps`, `triangles  ${Math.round(world.drawn.triangles).toLocaleString('en')}`, `draw calls ${world.drawn.calls}`, `resolution ${w} x ${h}`, `place      ${cam.x.toFixed(0)}, ${cam.y.toFixed(0)}, ${cam.z.toFixed(0)}`].join('\n');
+        gaps = []; renewed = now;
+      }
+    };
+    requestAnimationFrame(tick); return hook;
+  };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); note.textContent = 'The graphics driver reset. Reload the page to come back.'; });
+  begin().catch(e => { console.error(e); note.textContent = `Coralmere could not be drawn: ${(e as Error).message}`; });
+}

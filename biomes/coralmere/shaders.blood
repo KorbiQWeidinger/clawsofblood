@@ -1,0 +1,371 @@
+/// The GLSL programs. They live here so that the page holds no artwork of its own.
+///
+/// Order of a picture: solid things, sky, a copy of both, the sea and the pools (which look at that copy), falling water, and
+/// last the glow and the shafts of light under water. What a thing is made of stands in kit.blood.
+namespace coralmere
+
+const COMMON: str = """
+precision highp float;
+precision highp int;
+precision highp sampler3D;
+// Filled by `look` in sky.blood.
+uniform vec4 U[10];
+#define EYE U[4].xyz
+#define TIME U[4].w
+#define RIGHT U[5].xyz
+#define UP U[6].xyz
+#define FWD U[7].xyz
+#define PX U[7].w
+#define SUN U[8].xyz
+#define UNDER U[8].w
+#define SIZE U[9].xy
+const float NEAR=.12, FAR=4000.;
+const vec3 SUNLIGHT=vec3(1.,.77,.52)*2.6;
+uniform sampler3D uGrain;
+uniform sampler2D uSky;
+mat4 VP(){ return mat4(U[0],U[1],U[2],U[3]); }
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float depthOf(float z){ return 2.*NEAR*FAR/(FAR+NEAR-(z*2.-1.)*(FAR-NEAR)); }
+// The sky by direction. It is painted once, see SKY.
+vec3 sky(vec3 d,float blur){ float y=max(d.y,0.); return textureLod(uSky,vec2(atan(d.x,-d.z)*.15915494+.5,sqrt(asin(min(y,1.))*.63661977)),blur).rgb; }
+// Light from everywhere but the sun, by the way a surface faces.
+vec3 dome(vec3 n){ vec3 c=mix(vec3(.20,.18,.17),vec3(.27,.36,.49),smoothstep(-.6,1.,n.y)); return c+vec3(.20,.12,.06)*sat(dot(n,normalize(vec3(SUN.x,0.,SUN.z)))); }
+// What the water takes from light on its way, and what it gives instead.
+const vec3 TAKES=vec3(.300,.052,.044);
+vec3 gives(float up){ return mix(vec3(.004,.075,.150),vec3(.020,.300,.370),sat(up*.5+.5)); }
+// Light that the waves gather into a net on the ground.
+float net(vec2 p){
+  vec2 q=p+vec2(.35,.2)*TIME*.35;
+  float a=texture(uGrain,vec3(q*.0625,TIME*.021)).a, b=texture(uGrain,vec3(q.yx*.078125+.4,TIME*-.017+.3)).a;
+  float l=1.-abs(a+b-1.)*3.4; l=sat(l); return l*l*l;
+}
+// The air: clear close by, warm haze far away. Under water everything sinks into blue soon.
+vec3 through(vec3 c,vec3 rel){
+  float dist=length(rel); vec3 d=rel/max(dist,1e-3);
+  if(UNDER>.5){
+    float wet=EYE.y+rel.y>0.?dist*sat(-EYE.y/max(rel.y,1e-3)):dist;
+    // It is lighter toward the surface, and toward the sun.
+    float deep=exp(EYE.y*.035); vec3 veil=gives(d.y*1.3+.1)*deep*(1.+.8*pow(sat(dot(d,SUN)),3.));
+    return c*exp(-TAKES*wet)+veil*(1.-exp(-.042*wet));
+  }
+  float low=exp(-max(EYE.y+rel.y,0.)*.05);
+  float f=1.-exp(-max(dist-40.,0.)*(.0004+.0008*low)); f=max(f,smoothstep(620.,840.,dist));
+  return mix(c,sky(normalize(vec3(d.x,max(d.y,.015),d.z)),4.),f);
+}
+"""
+
+const SOLID_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in uint aKind;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
+// Place from the camera and size; then cosine and sine of its turn, its tint, and how much of it is shown while it changes its form.
+layout(location=5) in vec4 iAt;
+layout(location=6) in vec4 iTurn;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vCol; out vec4 vMisc; flat out uint vKind; flat out vec2 vI;
+vec3 turned(vec3 v){ return vec3(v.x*iTurn.x+v.z*iTurn.y,v.y,v.z*iTurn.x-v.x*iTurn.y); }
+void main(){
+  vec3 p=turned(aPos)*iAt.w+iAt.xyz;
+  if(aMisc.w>0.){
+    vec3 w=p+EYE;
+    // Under water the swell carries everything to and fro, above it the morning wind only touches the tips.
+    float wet=smoothstep(.3,-.3,w.y), a=dot(w.xz,vec2(.31,.22));
+    vec3 push=mix(vec3(.10,0.,.06)*(sin(TIME*1.7+a*2.)+.5*sin(TIME*3.1+a*5.)),vec3(.34,0.,.22)*sin(TIME*.9+a)+vec3(-.08,0.,.12)*sin(TIME*1.7+a*2.7),wet);
+    p+=push*aMisc.w*iAt.w; p.y-=dot(push,push)*aMisc.w*.5;
+  }
+  vP=p; vN=turned(aNor); vO=aPos; vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=vec4(aMisc.x,aMisc.y*2.-1.,aMisc.z,aMisc.w); vKind=aKind; vI=iTurn.zw;
+  gl_Position=VP()*vec4(p,1.);
+}
+"""
+
+const SOLID_FS: str = """
+in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vCol; in vec4 vMisc; flat in uint vKind; flat in vec2 vI;
+out vec4 o;
+uniform vec4 uCut;
+const vec3 LIME=vec3(.62,.54,.43), SHADE=vec3(.21,.17,.13), SAND=vec3(.70,.57,.40);
+void main(){
+#ifdef FADE
+  float grey=hash(gl_FragCoord.xy); if(vI.y>0.?grey>vI.y:grey<-vI.y) discard;
+#endif
+  vec3 w=vP+EYE;
+  // A single island on the page of assets ends where its circle of sea does.
+  if(uCut.w>0.&&distance(w.xz,uCut.xy)>uCut.w) discard;
+  float dist=length(vP); vec3 v=-vP/dist, n=normalize(vN); if(!gl_FrontFacing&&vKind!=0u) n=-n;
+  vec3 alb=vCol.rgb, glow=vec3(0.); float gloss=.0, thin=0., wetness=0., sun=vMisc.x, open=vCol.a;
+  vec4 g=texture(uGrain,w*.125), h=texture(uGrain,w.zxy*.4375+.3);
+  float close=smoothstep(30.,8.,dist);
+  vec4 f=close>0.?mix(vec4(.5),texture(uGrain,w.yzx*1.625),close):vec4(.5);
+  if(vKind==0u){
+    float rock=vCol.r*vCol.r; rock=sqrt(rock); float pool=vCol.g, wall=smoothstep(.80,.55,n.y);
+    // Sand lies wherever the ground is level, also on rock under water.
+    float bare=sat(rock*1.5-.25+(g.a-.5)*1.2), low=smoothstep(.35,-.5,w.y);
+    float sandy=mix(1.-bare,max(1.-bare,smoothstep(.80,.95,n.y+(g.a-.5)*.5)*.85),low);
+    vec3 stone=mix(LIME,LIME*vec3(.86,.80,.74),sat(g.a*1.6-.3));
+    // Streaks where water has run down for ages, and warm layers.
+    float streak=texture(uGrain,vec3(w.x*.375,w.y*.03125,w.z*.375)).a, layer=texture(uGrain,vec3(w.x*.015625,w.y*.4375,w.z*.015625)).a;
+    stone*=mix(1.,.62+.65*streak,wall*.9); stone=mix(stone,stone*vec3(1.05,.84,.62),smoothstep(.45,.75,layer)*wall*.8);
+    stone=mix(stone,SHADE,smoothstep(.45,.20,h.a)*.55);
+    // Under water living rock: olive and mauve crusts, bright edges.
+    vec3 reef=mix(vec3(.27,.25,.16),vec3(.42,.24,.25),smoothstep(.45,.7,texture(uGrain,w*.0625+.6).a)); reef=mix(reef,vec3(.56,.48,.33),smoothstep(.5,.75,h.a));
+    stone=mix(stone,reef,low*.85);
+    vec3 sand=SAND*mix(.86,1.10,h.a)*mix(1.,.93,g.a);
+    alb=mix(stone,sand,sandy);
+    n=normalize(n+((h.rgb-.5)*1.1+(f.rgb-.5)*.9)*mix(1.,.22,sandy)*(.35+.65*smoothstep(90.,20.,dist)));
+    if(low>0.&&close>0.){ float r=sin(dot(w.xz,vec2(6.1359,3.0680))+5.*g.a+3.*h.a); n=normalize(n+vec3(.13,0.,.07)*r*sandy*close*low); }
+    alb*=mix(1.,.72+.56*f.a,close);
+    // Pools are lined with pale turquoise lime.
+    alb=mix(alb,vec3(.42,.70,.62)*(.55+.8*h.a),pool*.7);
+    wetness=max(pool*.4,smoothstep(.55,.12,w.y+(g.a-.5)*.4)*(1.-low));
+    alb*=mix(1.,.62,wetness*(1.-pool)); gloss=.05+.5*wetness;
+  } else if(vKind==1u){
+    n=normalize(mix(n,normalize(cross(dFdx(vP),dFdy(vP))),.30)); if(dot(n,v)<0.) n=normalize(vN);
+    float streak=texture(uGrain,vec3(w.x*.375,w.y*.03125,w.z*.375)).a, wall=1.-abs(n.y);
+    alb*=mix(1.,.65+.6*streak,wall); alb*=.70+.5*h.a; alb=mix(alb,SHADE*alb*1.6,smoothstep(.42,.2,g.a)*.6);
+    float low=smoothstep(.3,-.6,w.y); alb=mix(alb,mix(vec3(.27,.25,.16),vec3(.45,.27,.27),smoothstep(.4,.7,g.a)),low*.75);
+    wetness=smoothstep(1.1,.2,w.y+(g.a-.5)*.8)*(1.-low); alb*=mix(1.,.6,wetness); gloss=.04+.4*wetness;
+    n=normalize(n+(h.rgb-.5)*.9+(f.rgb-.5)*.8);
+  } else if(vKind==2u){
+    // Pale trunks of old coral: furrows run along them.
+    float r=texture(uGrain,vec3(atan(vO.z,vO.x)*.8,vO.y*.09375,.3)).a; alb*=.62+.72*r; alb*=.85+.3*h.a; n=normalize(n+(h.rgb-.5)*1.1+(f.rgb-.5)*.6); gloss=.05;
+  } else if(vKind==3u){
+    alb*=mix(vec3(1.),mix(vec3(1.06,.90,.96),vec3(1.02,1.10,.90),vI.x),.75);
+    alb*=.78+.44*f.a; alb=mix(alb,min(alb*1.5+vec3(.16,.10,.05),vec3(1.)),vMisc.z*vMisc.z*.7); thin=.45; n=normalize(n+(f.rgb-.5)*.8);
+  } else if(vKind==4u){
+    // The winding ridges of a brain coral.
+    vec3 q=vO*1.1; float m=texture(uGrain,q*.9+texture(uGrain,q*.35).rgb*.16).a, k=abs(fract(m*8.)-.5)*2.;
+    float ridge=smoothstep(.25,.75,k); ridge=mix(.55,ridge,smoothstep(26.,9.,dist)); alb*=mix(.42,1.18,ridge); n=normalize(n+(f.rgb-.5)*.5); thin=.1;
+  } else if(vKind==5u){
+    float k=dot(n,v); vec3 hue=.5+.5*cos(6.28318*(k*1.1+g.a*.55+vec3(.0,.30,.62))); alb=mix(vec3(.86,.80,.78),hue,.34); gloss=.9; glow=alb*.05*open;
+  } else if(vKind==6u){
+    alb*=.65+.7*vMisc.z; alb*=.85+.3*sin(vMisc.y*9.)*.3+.1; thin=.7; n=normalize(n+vec3(0.,.6,0.));
+  } else if(vKind==7u){
+    // Growth lines and rust-coloured flames around a shell.
+    float line=.5+.5*sin(vMisc.z*420.+g.a*4.), flame=smoothstep(.45,.62,texture(uGrain,vec3(vMisc.z*5.,vMisc.y*.35,.2)).a);
+    alb=mix(alb,alb*vec3(.78,.47,.32),flame*.75); alb*=.80+.22*line; alb*=.85+.3*h.a; gloss=.22; n=normalize(n+(h.rgb-.5)*.35);
+    float low=smoothstep(.5,.0,vO.y); alb*=1.-.25*low;
+  }
+  float ndl=dot(n,SUN), lit=sat(ndl)*(1.-thin*.5)+thin*sat(ndl*.5+.5)*.5+thin*pow(sat(dot(-v,SUN)),2.)*.8;
+  vec3 warm=SUNLIGHT*sun, cool=dome(n)*open;
+  float deep=max(-w.y,0.);
+  if(deep>0.){
+    vec3 left=exp(-TAKES*deep*.8); float shore=smoothstep(0.,.5,deep);
+    warm*=left*mix(1.,.72+1.3*net(w.xz-SUN.xz*w.y)*exp(-deep*.05),shore); cool=mix(cool,(cool*.55+vec3(.02,.16,.20)*(.6+.4*n.y))*exp(-TAKES*deep*.45),shore);
+    lit=mix(lit,sat(ndl*.65+.35),shore*.7);
+  }
+  vec3 c=alb*(warm*lit+cool*.92+vec3(.42,.31,.20)*.28*sat(.4-n.y)*open);
+  if(gloss>0.&&deep<=0.){
+    vec3 r=reflect(-v,n); float fr=pow(1.-sat(dot(n,v)),5.);
+    c+=sky(vec3(r.x,abs(r.y),r.z),4.)*gloss*(.05+.7*fr)*open+warm*pow(sat(dot(r,SUN)),mix(18.,90.,gloss))*gloss*.8;
+  }
+  o=vec4(through(c+glow,vP),1.);
+}
+"""
+
+const FULL_VS: str = """
+out vec2 uv;
+void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,1.,1.); }
+"""
+
+// The sky of a calm morning, painted once onto a picture: along it goes the direction, up it the height.
+const SKY: str = """
+in vec2 uv; out vec4 o;
+float cloud(vec2 p){ float a=0., k=.5; for(int i=0;i<5;i++){ a+=k*(texture(uGrain,vec3(p,.13*float(i)+.2)).a); p=mat2(1.6,1.2,-1.2,1.6)*p+.17; k*=.5; } return a; }
+void main(){
+  float az=(uv.x-.5)*6.2831853, el=uv.y*uv.y*1.5707963;
+  vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
+  float s=sat(dot(d,SUN)), side=sat(dot(normalize(d.xz+1e-5),normalize(SUN.xz))*.5+.5);
+  vec3 low=mix(vec3(.30,.34,.46),vec3(.86,.46,.25),side*side*side), high=mix(vec3(.10,.19,.36),vec3(.17,.25,.40),side);
+  vec3 c=mix(low,high,1.-exp(-el*3.4));
+  c+=vec3(.42,.20,.07)*pow(s,6.)*.7+vec3(1.,.62,.30)*pow(s,70.)*.6;
+  // Long thin banks near the horizon, small fleece above.
+  vec2 p=d.xz/(d.y+.16);
+  float a=cloud(vec2(p.x*.045+p.y*.02,p.y*.075)), b=cloud(p*.13+.5);
+  float cover=smoothstep(.47,.60,a*.72+b*.30)*smoothstep(.015,.14,el);
+  vec3 lit=mix(vec3(.44,.42,.50),vec3(1.12,.64,.38),pow(side,2.))*(.55+.8*smoothstep(.42,.62,b));
+  lit+=vec3(1.2,.75,.40)*pow(s,14.);
+  c=mix(c,lit,cover*.72);
+  o=vec4(c,1.);
+}
+"""
+
+const SKY_FS: str = """
+in vec2 uv; out vec4 o;
+uniform float uClear;
+void main(){
+  vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*U[5].w+UP*q.y*U[6].w);
+  if(uClear>.5){ o=vec4(0.); return; }
+  if(UNDER>.5){ o=vec4(through(vec3(0.),d*2000.*(d.y>0.?1.:1.)),1.); return; }
+  float s=dot(d,SUN); vec3 c=sky(d,0.);
+  // A large pale sun in the haze.
+  c+=vec3(1.5,1.1,.65)*1.6*smoothstep(.99925,.99955,s);
+  o=vec4(c,1.);
+}
+"""
+
+// The surface of the sea, a fan of rings around the camera, or the pools that come with the ground.
+const WATER_VS: str = """
+#ifdef POOLS
+layout(location=0) in vec3 aPos;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec4 iAt;
+#endif
+uniform float uEdge;
+out vec3 vP; out float vSun;
+float swell(vec2 p){ return .050*sin(dot(p,vec2(.2607,.1503))+TIME*.9)+.036*sin(dot(p,vec2(-.1779,.3528))+TIME*1.15)+.020*sin(dot(p,vec2(.6964,-.4326))+TIME*1.7); }
+void main(){
+#ifdef POOLS
+  vP=aPos+iAt.xyz; vSun=aMisc.x;
+#else
+  int q=gl_VertexID/6, k=gl_VertexID%6, ring=q/120, side=q%120;
+  ring+=(k==1||k==2||k==4)?1:0; side+=(k==2||k==4||k==5)?1:0;
+  float r=ring==0?0.:.5*pow(1.105,float(ring)); if(uEdge>0.) r=min(r,uEdge); float a=float(side)/120.*6.2831853;
+  vP=vec3(cos(a)*r,-EYE.y,sin(a)*r); vP.y+=swell(vP.xz+EYE.xz)*smoothstep(160.,40.,r); vSun=1.;
+#endif
+  gl_Position=VP()*vec4(vP,1.);
+}
+"""
+
+const WATER_FS: str = """
+in vec3 vP; in float vSun; out vec4 o;
+uniform sampler2D uScene;
+uniform highp sampler2D uDepth;
+uniform vec4 uCut;
+#ifndef STEPS
+#define STEPS 14
+#endif
+float far(vec2 uv,vec3 d){ return depthOf(textureLod(uDepth,uv,0.).r)/max(dot(d,FWD),1e-3); }
+vec3 ripple(vec2 p,float dist,float calm){
+  vec2 s=vec2(.050*.2607*cos(dot(p,vec2(.2607,.1503))+TIME*.9)-.036*.1779*cos(dot(p,vec2(-.1779,.3528))+TIME*1.15),.036*.3528*cos(dot(p,vec2(-.1779,.3528))+TIME*1.15));
+  vec2 a=texture(uGrain,vec3(p*.03125+TIME*vec2(.006,.004),TIME*.010)).rg-.5, b=texture(uGrain,vec3(p.yx*.109375-TIME*vec2(.014,.009),.3+TIME*.013)).rg-.5, c=texture(uGrain,vec3(p*.4375+TIME*vec2(-.03,.04),.6)).rg-.5;
+  s+=a*.10+b*.13*(1./(1.+dist*.012))+c*.11/(1.+dist*.06);
+  return normalize(vec3(-s.x*calm,1.,-s.y*calm));
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/SIZE; float dist=length(vP); vec3 d=vP/dist, w=vP+EYE;
+  if(uCut.w>0.&&distance(w.xz,uCut.xy)>uCut.w) discard;
+  float behind=far(uv,d), thick=behind-dist; if(thick<0.) discard;
+#ifdef POOLS
+  float calm=.45; if(UNDER>.5) discard;
+#else
+  float calm=1.;
+#endif
+  vec3 n=ripple(w.xz,dist,calm), c;
+  if(UNDER>.5){
+    // From below: straight above one sees the sky, further to the side only the reflection of the deep.
+    n=-n; vec3 out_=refract(d,n,1.33); float up=-dot(d,n), k=length(out_)>0.?1.-pow(1.-sat((up-.66)*2.94),4.):0.;
+    vec2 to=uv+vec2(dot(n,RIGHT),dot(n,UP))*.10; float there=far(clamp(to,.001,.999),d);
+    vec3 above=there<600.?textureLod(uScene,to,0.).rgb/max(exp(-TAKES*dist),.05):sky(vec3(out_.x,abs(out_.y),out_.z),1.)+SUNLIGHT*4.*smoothstep(.985,1.,dot(out_,SUN));
+    vec3 mirrored=gives(-.2+.6*n.x)*1.1+vec3(.05,.16,.17)*net(w.xz*1.4);
+    c=mix(mirrored,min(above,vec3(4.)),k)+vec3(.35,.5,.45)*pow(net(w.xz),2.)*.35;
+    o=vec4(through(c,vP),1.); return;
+  }
+  vec2 off=vec2(dot(n-vec3(0.,1.,0.),RIGHT),dot(n-vec3(0.,1.,0.),UP)-(n.y-1.))*sat(thick*.4)*.55/(1.+dist*.02);
+  float t2=far(uv+off,d)-dist; if(t2<=0.){ off=vec2(0.); t2=thick; }
+  float lit=.35+.65*vSun;
+  float path=min(t2,60.), below=path*max(-d.y,.02);
+  vec3 bed=textureLod(uScene,uv+off,0.).rgb;
+  // The bed shows through clear water; the deeper it is, the more of the blue comes from the water itself.
+  vec3 body=mix(vec3(.012,.250,.270),vec3(.002,.026,.075),1.-exp(-below*.16))*lit;
+#ifdef POOLS
+  body=vec3(.03,.30,.30)*lit;
+#endif
+  c=bed*exp(-TAKES*path*vec3(.75,.8,.8))+body*(1.-exp(-path*vec3(.13,.17,.15)));
+  // What it mirrors: things in the picture, else the sky.
+  float face=sat(dot(-d,n)), fr=.02+.98*pow(1.-face,5.); fr=min(fr,.86);
+  vec3 r=reflect(d,n); r.y=max(r.y,.012); r=normalize(r);
+  vec3 seen=sky(r,1.5); float t=.5+.5*hash(gl_FragCoord.xy);
+  if(fr>.035) for(int i=0;i<STEPS;i++){
+    vec3 p=vP+r*t; vec4 q=VP()*vec4(p,1.); if(q.w<.1) break; vec2 at=q.xy/q.w*.5+.5; if(at.x<0.||at.x>1.||at.y>1.||at.y<0.) break;
+    float there=depthOf(textureLod(uDepth,at,0.).r); if(there<q.w-.05&&q.w-there<1.5+t*.6){ vec2 e=smoothstep(vec2(0.),vec2(.08),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,textureLod(uScene,at,0.).rgb,e.x*e.y); break; }
+    t*=1.48;
+  }
+  c=mix(c,seen,fr);
+  // The path of light the sun lays on the waves.
+  vec3 hv=normalize(SUN-d); float spark=pow(sat(dot(n,hv)),520.)*3.+pow(sat(dot(n,hv)),90.)*.07; c+=SUNLIGHT*spark*vSun;
+  // Foam where it is shallow, in lines that come and go.
+#ifndef POOLS
+  float up=below, foam=texture(uGrain,vec3(w.xz*.4375,TIME*.03)).a, big=texture(uGrain,vec3(w.xz*.09375,TIME*.02)).a;
+  float edge=smoothstep(.34,.03,up+(big-.5)*.25)*smoothstep(.40,.62,foam+.18*sin(up*22.-TIME*1.3)); c=mix(c,vec3(.92,.90,.86)*(.35+.9*vSun),edge*.75*smoothstep(160.,60.,dist));
+#endif
+  o=vec4(through(c,vP),smoothstep(0.,.05+dist*.0015,thick));
+}
+"""
+
+const FALL_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec4 iAt;
+out vec3 vP; out vec4 vF; out float vSeed;
+void main(){ vP=aPos+iAt.xyz; vF=vec4(aCol.a,aMisc.x,aMisc.y*2.-1.,aMisc.z); vSeed=aCol.g; gl_Position=VP()*vec4(vP,1.); }
+"""
+const FALL_FS: str = """
+in vec3 vP; in vec4 vF; in float vSeed; out vec4 o;
+uniform highp sampler2D uDepth;
+uniform vec4 uCut;
+void main(){
+  vec3 w=vP+EYE; float dist=length(vP), behind=depthOf(textureLod(uDepth,gl_FragCoord.xy/SIZE,0.).r)/max(dot(vP/dist,FWD),1e-3);
+  if(UNDER>.5||uCut.w>0.&&distance(w.xz,uCut.xy)>uCut.w) discard;
+  float soft=sat((behind-dist+.12)*6.); if(soft<=0.) discard;
+  float across=vF.z*3.+vSeed*17., down=vF.w*4.;
+  float a=texture(uGrain,vec3(across*.55,down*.16-TIME*.55,vSeed)).a, b=texture(uGrain,vec3(across*1.3,down*.34-TIME*.95,vSeed+.4)).a;
+  float rope=smoothstep(.34,.72,a*.6+b*.5), side=1.-smoothstep(.55,1.,abs(vF.z)+(a-.5)*.7);
+  float drop=smoothstep(0.,.10,vF.w), much=vF.x*side*mix(.10+.25*rope,.22+.78*rope,drop)*soft;
+  vec3 c=mix(vec3(.42,.72,.74),vec3(1.05,1.0,.94),rope)*1.05;
+  o=vec4(through(c,vP),1.)*sat(much);
+}
+"""
+
+const COPY_FS: str = """
+in vec2 uv; out vec4 o; uniform sampler2D uScene;
+void main(){ vec2 p=1.5/SIZE; vec3 c=vec3(0.); for(int i=0;i<4;i++) c+=min(textureLod(uScene,uv+vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*p,0.).rgb,vec3(6.)); o=vec4(c*.25,1.); }
+"""
+
+const GRADE_FS: str = """
+in vec2 uv; out vec4 o;
+uniform sampler2D uScene;
+uniform sampler2D uGlow;
+uniform highp sampler2D uDepth;
+uniform float uClear;
+void main(){
+  vec4 had=textureLod(uScene,uv,0.); vec3 c=had.rgb;
+  vec3 g=(textureLod(uGlow,uv,1.).rgb+textureLod(uGlow,uv,2.5).rgb+textureLod(uGlow,uv,4.).rgb)*.3333;
+  c+=max(g-vec3(.75),0.)*.38;
+  if(UNDER>.5){
+    // Shafts of light: places along the way of sight, each looked up where its light came through the waves.
+    vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*U[5].w+UP*q.y*U[6].w); float reach=min(depthOf(textureLod(uDepth,uv,0.).r)/dot(d,FWD),26.); if(d.y>0.) reach=min(reach,-EYE.y/d.y);
+    float sum=0., j=.3+.4*hash(gl_FragCoord.xy); for(int i=0;i<10;i++){ float t=reach*(float(i)+j)/10.; vec3 p=EYE+d*t; vec2 s=p.xz-SUN.xz/SUN.y*p.y; sum+=smoothstep(.52,.75,texture(uGrain,vec3(s*.0625,TIME*.012)).a)*exp(p.y*.09-t*.05); }
+    c+=vec3(.40,.50,.38)*sum*reach*.010*(.35+1.3*pow(sat(dot(d,SUN)*.5+.5),3.));
+  }
+  c*=.92; c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
+  c=pow(clamp(c,0.,1.),vec3(1./2.2));
+  c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.10);
+  vec2 e=uv-.5; c*=1.-dot(e,e)*.28*(1.-uClear);
+  c+=(hash(gl_FragCoord.xy+TIME)-.5)/255.;
+  float a=uClear>.5?had.a:1.; o=vec4(clamp(c,0.,1.)*a,a);
+}
+"""
+
+/// The text of a shader by its number, as host.ts asks for them.
+pub fn shader(id: u32) -> str {
+    let head = "#version 300 es\n"
+    match id {
+        0 => "$head$COMMON\n$SOLID_VS",
+        1 => "$head$COMMON\n$SOLID_FS",
+        2 => "$head#define FADE\n$COMMON\n$SOLID_FS",
+        3 => "$head$COMMON\n$FULL_VS",
+        4 => "$head$COMMON\n$SKY",
+        5 => "$head$COMMON\n$SKY_FS",
+        6 => "$head$COMMON\n$WATER_VS",
+        7 => "$head$COMMON\n$WATER_FS",
+        8 => "$head#define POOLS\n$COMMON\n$WATER_VS",
+        9 => "$head#define POOLS\n$COMMON\n$WATER_FS",
+        10 => "$head$COMMON\n$FALL_VS",
+        11 => "$head$COMMON\n$FALL_FS",
+        12 => "$head$COMMON\n$COPY_FS",
+        13 => "$head$COMMON\n$GRADE_FS",
+        _ => "",
+    }
+}
