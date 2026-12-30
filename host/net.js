@@ -66,5 +66,6 @@ const Net = env => {
       x.wilds_peer(stateAt, NS, n, 1, o.kind, o.x, o.y, o.z, o.yaw, o.vx, o.vz, o.acts); o.acts = 0;
     }
   };
-  return { tick, me, others, stats: () => ({ up, sent, got, near: places.filter(Boolean).length }) };
+  const link = () => { const S = state(); return location.origin + location.pathname + '#at=' + Math.round(S[34]) + ',' + Math.round(S[36]); };
+  return { tick, me, others, link, stats: () => ({ up, sent, got, near: places.filter(Boolean).length }) };
 };

@@ -244,6 +244,9 @@
     const title = Title({ gl, x, alloc, cam, canvas, use: p => use(p), uniAt, NU, stateAt, NS, shownAt, shownLen: MAXE * SHOWN, eyeAt, state, shown, sound: () => sound });
 
     // Creatures: grown once each, drawn many times with different joints.
+    // A link from a friend (#at=x,z) starts you a few steps from where they stood.
+    const at = /at=(-?\d+),(-?\d+)/.exec(location.hash);
+    if (at) { const S = state(), ax = +at[1] + 3, az = +at[2] + 3; if (Math.abs(ax) < 1e6 && Math.abs(az) < 1e6) { S[34] = S[11] = ax; S[36] = S[12] = az; } }
     // Playing together: other players nearby are told where we are and shown where they are.
     const net = Net({ x, stateAt, NS, state, quiet: location.hash === '#hold' });
     // The test link (#all): every animal unlocked, starting as Hoozap.
