@@ -161,7 +161,7 @@ interface Window {
     const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => inView(b.numbers);
     for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
-    if (!Menu.isOpen) {
+    if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
         const last = met.get(b.seed), hit = last !== undefined && b.health < last, d = far(b); if (hit) met.set(b.seed, b.health);
@@ -172,7 +172,7 @@ interface Window {
         met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health);
       }
     }
-    const b = foe.left > -FADES ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
+    const b = foe.left > -FADES && state[2] < 0 ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
     if (!on) foe.left = Math.min(foe.left, -FADES);
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
     ring.style.transform = over(b.numbers, b.at[3]);
