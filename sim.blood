@@ -110,13 +110,21 @@ priv fn emit(mut s: [f64], kind: f64, i: u64) {
 /// Where a creature can stand: the ground, or the surface of the sea it swims in.
 priv fn floor_at(x: f64, z: f64) -> f64 { std.f64.max(height(x, z, WORLD).to_f64(), SEA.to_f64() - 0.30) }
 
+/// PLACEHOLDER: how far above its floor a kind rides. Swimmers glide low over land, fliers ride higher.
+priv fn lift(kind: f64, x: f64, z: f64) -> f64 {
+    let moves = species_traits(kind.to_u32()).moves
+    if moves == FLIES { return 1.8 }
+    if moves == SWIMS && height(x, z, WORLD) > SEA { return 0.7 }
+    0.0
+}
+
 priv fn spawn(mut s: [f64], i: u64, kind: f64, x: f64, z: f64, level: f64) {
     for f in 0..SLOT { s[e(i, f)] = 0.0 }
     s[e(i, ALIVE)] = 1.0
     s[e(i, KIND)] = kind
     s[e(i, X)] = x
     s[e(i, Z)] = z
-    s[e(i, Y)] = floor_at(x, z)
+    s[e(i, Y)] = floor_at(x, z) + lift(kind, x, z)
     s[e(i, YAW)] = (roll(mut s) * std.f32.TAU).to_f64()
     // PLACEHOLDER: life grows with level.
     let life = if i == 0 { 100.0 } else { 26.0 + 10.0 * level }
@@ -166,7 +174,7 @@ priv fn turn_toward(from: f64, to: f64, most: f64) -> f64 {
 priv fn travel(mut s: [f64], i: u64, dt: f64) {
     let x = s[e(i, X)] + s[e(i, VX)] * dt
     let z = s[e(i, Z)] + s[e(i, VZ)] * dt
-    let ground = floor_at(x, z)
+    let ground = floor_at(x, z) + lift(s[e(i, KIND)], x, z)
     let y = s[e(i, Y)] + s[e(i, VY)] * dt
     let was = s[e(i, GROUNDED)] > 0.5
     if y <= ground + 0.02 || (was && s[e(i, VY)] <= 0.0 && y < ground + 0.45) {
@@ -458,7 +466,10 @@ priv fn populate(mut s: [f64], dt: f64) {
     if height(x, z, WORLD) < 1.0 { return }
     let far = std.f64.hypot(x - s[H_HOME_X], z - s[H_HOME_Z])
     let level = std.f64.floor(1.0 + far / 350.0 + roll(mut s).to_f64() * 1.5)
-    spawn(mut s, free, 1.0, x, z, level)
+    // PLACEHOLDER: which kinds live where.
+    let pick = (roll(mut s) * (SPECIES - 1).to_f32()).to_u32()
+    let kind = if pick >= SPECIES - 1 { SPECIES - 1 } else { 1 + pick }
+    spawn(mut s, free, kind.to_f64(), x, z, level)
 }
 
 /// Advances the game by `dt` seconds. `mx`, `mz` are the stick, seen from a camera turned `cam_yaw`.
@@ -513,7 +524,7 @@ pub fn present(s: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: 
         let m = Motion {
             t: s[e(i, AGE)].to_f32() + i.to_f32() * 1.7, stride: s[e(i, STRIDE)].to_f32() / size, speed: facing / size,
             turn: s[e(i, TURN)].to_f32(), rise: if s[e(i, GROUNDED)] > 0.5 { 0.0 } else { s[e(i, VY)].to_f32() },
-            medium: if s[e(i, Y)] < 0.0 { 2 } else { 0 }, attack: s[e(i, ATTACK)].to_f32(), dodge: s[e(i, DODGE)].to_f32(),
+            medium: if s[e(i, Y)] < 0.0 { 2 } else if lift(s[e(i, KIND)], s[e(i, X)], s[e(i, Z)]) > 0.0 { 1 } else { 0 }, attack: s[e(i, ATTACK)].to_f32(), dodge: s[e(i, DODGE)].to_f32(),
             hurt: s[e(i, HURT)].to_f32(), charge: s[e(i, CHARGE)].to_f32(), still: s[e(i, STILL)].to_f32(), going: s[e(i, GOING)].to_f32(),
             rest: s[e(i, REST)].to_f32(),
         }
