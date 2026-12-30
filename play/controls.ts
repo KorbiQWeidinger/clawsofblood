@@ -19,11 +19,12 @@ const COMBOS: Move[] = [];
 type Device = 'pad' | 'touch' | 'keys';
 type Asked = { turn: number; climb: number; flap: number; dive: number; lookX: number; lookY: number };
 
-const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) => {
+const Controls = (canvas: HTMLCanvasElement) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   const me = { device: (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys') as Device, inverted: false, held: false, afoot: false };
   try { me.inverted = localStorage.getItem('fly-inverted') === '1'; } catch {}
-  const used = (d: Device) => { if (me.device !== d) { me.device = d; changed(d); } };
+  // The menu shows the controls of what was used last.
+  const used = (d: Device) => { me.device = d; };
 
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });

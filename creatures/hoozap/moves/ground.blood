@@ -10,9 +10,10 @@ pub const STAND: f32 = 0.385
 /// Metres a second.
 pub const WALK: f32 = 1.5
 pub const RUN: f32 = 6.6
-/// From this height he comes down when he glides, and faster than this he does not.
-const NEAR: f32 = 3.2
-const FAST: f32 = 17.0
+/// From this height he comes down when he glides, from further up the faster he sinks, and faster than this he does not.
+const NEAR: f32 = 3.0
+const SOONER: f32 = 0.22
+const FAST: f32 = 27.0
 /// How fast he touches down at most, over the ground.
 const TOUCH: f32 = 5.0
 /// A step down deeper than this throws him into the air.
@@ -59,7 +60,7 @@ pub fn Bird.airborne(mut b: Bird, speed: f32, climb: f32) {
 pub fn Bird.girth(b: Bird) -> f32 { mix(0.36, 0.95, smooth(STAND, HIGH, b.low)) }
 
 /// Whether he comes down now: low over good ground, gliding, not too fast and not asked to climb.
-pub fn Bird.settles(b: Bird, wish: Wish, near: Around) -> bool { b.may_settle(wish, near) && b.climb < 0.35 && b.y.to_f32() - near.ground < NEAR }
+pub fn Bird.settles(b: Bird, wish: Wish, near: Around) -> bool { b.may_settle(wish, near) && b.climb < 0.35 && b.y.to_f32() - near.ground < NEAR + SOONER * std.f32.max(-b.speed * std.f32.sin(b.climb), 0.0) }
 /// The same without the height: then he does not pull up before the ground either.
 pub fn Bird.may_settle(b: Bird, wish: Wish, near: Around) -> bool { near.land && b.launch <= 0.0 && !b.beating && wish.flap <= 0.05 && wish.climb < 0.3 && b.speed < FAST }
 
@@ -92,7 +93,7 @@ pub fn Bird.descend(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     }
     let over = b.speed * std.f32.cos(b.climb)
     let rise = b.speed * std.f32.sin(b.climb)
-    over += std.f32.clamp(TOUCH - 0.6 - over, -8.0 * dt, 4.0 * dt)
+    over += std.f32.clamp(TOUCH - 0.6 - over, -std.f32.max(8.0, (over - TOUCH) * 1.9) * dt, 4.0 * dt)
     rise += (-std.f32.min(0.7 + 1.9 * std.f32.max(high, 0.0), 4.2) - rise) * ease(7.0, dt)
     b.speed = std.f32.sqrt(over * over + rise * rise)
     b.climb = std.f32.atan2(rise, over)

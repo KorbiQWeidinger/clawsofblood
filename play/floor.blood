@@ -90,7 +90,7 @@ pub fn Floor.at(mut g: Floor, x: f64, y: f32, z: f64) -> Spot {
 }
 
 /// From this height on he looks for ground to land on.
-const LOOKS: f32 = 9.0
+const LOOKS: f32 = 16.0
 
 /// Adds to `near` what he needs to land and to walk.
 pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap_moves.Bird) -> hoozap_moves.Around {
@@ -112,6 +112,11 @@ pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap
     }
     out.tilt = [(side[1] - side[0]) / (2.0 * e), (side[3] - side[2]) / (2.0 * e)]
     if b.on == .Ground { return out }
+    // Slow and just above the ground he sets down in any case: beside a wall he would find no way to land.
+    if feet - here.high < 1.2 && b.speed < 9.0 {
+        out.land = true
+        return out
+    }
     // The stretch he needs to come to a stand has to be ground of about the same height with nothing in the way.
     let far = b.speed * std.f32.clamp((feet - here.high) * 0.45, 0.12, 1.0) + 0.6
     let (sy, cy) = std.f32.sin_cos(b.yaw)
