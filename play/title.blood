@@ -230,15 +230,16 @@ pub fn swing(id: u64, much: f32) -> u32 {
     if ok is .Some(_) { 1 } else { 0 }
 }
 
+priv fn turned(v: math.Vec3, s: f32, k: f32) -> math.Vec3 { math.Vec3.new(v.x * k - v.z * s, v.y, v.x * s + v.z * k) }
+
 /// Takes the camera from behind him round to his front.
 pub fn swung(mut c: hoozap_moves.Camera, b: hoozap_moves.Bird, much: f32) {
     if much <= 0.0 { return }
     let (s, k) = std.f32.sin_cos(much * 2.55)
-    let turn = { v: math.Vec3 => math.Vec3.new(v.x * k - v.z * s, v.y, v.x * s + v.z * k) }
-    let to = turn(math.Vec3.new((c.x - b.x).to_f32(), (c.y - b.y).to_f32(), (c.z - b.z).to_f32())).scale(1.0 + 0.55 * much)
-    c.back = turn(c.back)
-    c.right = turn(c.right)
-    c.up = turn(c.up)
+    let to = turned(math.Vec3.new((c.x - b.x).to_f32(), (c.y - b.y).to_f32(), (c.z - b.z).to_f32()), s, k).scale(1.0 + 0.55 * much)
+    c.back = turned(c.back, s, k)
+    c.right = turned(c.right, s, k)
+    c.up = turned(c.up, s, k)
     c.x = b.x + to.x.to_f64()
     c.y = b.y + to.y.to_f64()
     c.z = b.z + to.z.to_f64()

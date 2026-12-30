@@ -1,0 +1,51 @@
+/// Where players appear: Korbi's distances, and air they can fly in.
+namespace play
+
+priv fn flies(s: Spot) -> bool {
+    let q = Trip { b: hoozap_moves.Bird { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, wood: Wood {} }
+    for i in 0..240u64 {
+        q.on(hoozap_moves.Wish { flap: if i < 60 { 1.0 } else { 0.0 } }, true)
+        if q.stuck() { return false }
+    }
+    let dx = q.b.x - s.x
+    let dz = q.b.z - s.z
+    std.f64.sqrt(dx * dx + dz * dz) > 25.0
+}
+
+test "nobody online: the glade, and it is free" {
+    assert place([], 5).z == HOME.z
+    assert flies(HOME)
+}
+
+test "500 to 800 metres from a group, never closer than 500 to anybody, in free air" {
+    for seed in 0..6u32 {
+        let far = (seed * 7919).to_f64() * 13.0
+        let all: Vec<(f64, f64)> = [(far, 100.0), (far + 60.0, 40.0), (far - 80.0, 190.0), (far + 900.0, -300.0)]
+        let s = place(all, seed)
+        let d = nearest(all, s.x, s.z)
+        assert d >= APART
+        assert d <= NEAR + 160.0
+        assert flies(s)
+    }
+}
+
+test "a dense crowd still keeps its distance" {
+    let all: Vec<(f64, f64)> = []
+    for i in 0..8 { for j in 0..8 { all.push((i.to_f64() * 400.0, j.to_f64() * 400.0)) } }
+    let s = place(all, 3)
+    assert nearest(all, s.x, s.z) >= APART
+}
+
+test "a friend is close" {
+    let out: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    assert beside(mut out, 5200.0, 20.0, -3100.0, 4) == 1
+    let d = nearest([(5200.0, -3100.0)], out[0], out[2])
+    assert d >= FRIEND[0] && d < 140.0
+}
+
+test "the title hands over to the game without a jump" {
+    let end = arriving(GATHER + CLEAR, false)
+    assert end.night < 0.001 && end.red < 0.001 && end.swing < 0.001 && end.veil < 0.001
+    assert diving(DIVE, 3.0, 1.7, false).veil > 0.999
+    assert arriving(0.0, false).veil > 0.999
+}

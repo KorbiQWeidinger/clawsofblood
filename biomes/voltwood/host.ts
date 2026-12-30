@@ -473,7 +473,7 @@
     const standing = (a: number, b: number, reach: number) => { const at = (v: number) => Math.floor(v / CHUNK), all: Forest.Upright[] = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
     await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
-    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + workers.length - idle.length; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); world.ready = true; return; }

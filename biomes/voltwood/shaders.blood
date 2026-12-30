@@ -15,13 +15,14 @@ uniform vec4 U[12];
 const float NEAR=.12, FAR=3000.;
 // The night of the title screen, all 0 in the game: a heart beats at a place seen from the camera, and its light runs
 // outward through every vein. HEART[0] is that place and how dark the rest is; HEART[1] the seconds since the bar began,
-// how strong the beats are, how red the veins are, and how bright the stroke from the sky is.
-uniform vec4 HEART[2];
+// how strong the beats are, how far the veins have taken on the colour of whoever is about to come, and how bright the
+// stroke from the sky is; HEART[2] is that colour.
+uniform vec4 HEART[3];
 #define NIGHT HEART[0].w
-#define RED HEART[1].z
-const vec3 BLOOD=vec3(1.,.030,.045);
-#define VOLT mix(vec3(.07,.60,1.),BLOOD,RED)
-#define GOLD mix(vec3(1.,.47,.12),BLOOD,RED)
+#define DYED HEART[1].z
+#define TINT HEART[2].xyz
+#define VOLT mix(vec3(.07,.60,1.),TINT,DYED)
+#define GOLD mix(vec3(1.,.47,.12),TINT,DYED)
 #define MOONLIGHT (vec3(.58,.80,.96)*.95*(1.-.72*NIGHT))
 mat4 VP(){ return mat4(U[0],U[1],U[2],U[3]); }
 float sat(float x){ return clamp(x,0.,1.); }
@@ -44,7 +45,7 @@ vec3 dome(vec3 n){ return (1.-.62*NIGHT)*mix(vec3(.010,.013,.015),vec3(.062,.099
 // The air: thin everywhere, thick as milk down in the mist sea.
 vec3 airColor(vec3 d){
   float m=sat(dot(d,MOON));
-  if(NIGHT>0.){ vec3 to=normalize(HEART[0].xyz+vec3(0.,20.,0.)); return (1.-.78*NIGHT)*(vec3(.017,.031,.039)*(1.+.35*d.y)+vec3(.030,.046,.054)*pow(m,6.))+NIGHT*BLOOD*(.010+.10*struck()*pow(sat(dot(d,to)),6.)); }
+  if(NIGHT>0.){ vec3 to=normalize(HEART[0].xyz+vec3(0.,20.,0.)); return (1.-.78*NIGHT)*(vec3(.017,.031,.039)*(1.+.35*d.y)+vec3(.030,.046,.054)*pow(m,6.))+NIGHT*TINT*(.010+.10*struck()*pow(sat(dot(d,to)),6.)); }
   return vec3(.017,.031,.039)*(1.+.35*d.y)+vec3(.030,.046,.054)*pow(m,6.)+FLASH*vec3(.10,.15,.20)*(.35+.65*sat(dot(d,FLASHDIR)));
 }
 vec4 air(vec3 rel){
@@ -55,7 +56,7 @@ vec4 air(vec3 rel){
   float m=abs(dy)>.01?(ea-eb)/dy:ea;
   float deep=.055*m*dist, thin=.0036*dist;
   float f=1.-exp(-deep-thin);
-  vec3 c=mix(airColor(d),(vec3(.040,.063,.075)*(1.-.72*NIGHT)*(1.+1.2*FLASH)+BLOOD*.05*NIGHT*beat(rel)),deep/(deep+thin+1e-4)*.8);
+  vec3 c=mix(airColor(d),(vec3(.040,.063,.075)*(1.-.72*NIGHT)*(1.+1.2*FLASH)+TINT*.05*NIGHT*beat(rel)),deep/(deep+thin+1e-4)*.8);
   return vec4(c,min(f,.985));
 }
 // Lightning runs along wood and stone in surges.
@@ -386,7 +387,7 @@ vec3 heavens(vec3 d,bool sharp){
   float fl=FLASH*(.10+1.6*pow(sat(dot(d,FLASHDIR)*.5+.5),9.));
   vec3 cloud=k.r*vec3(.215,.300,.350)+k.g*vec3(.012,.020,.026)+k.b*vec3(.55,.75,1.)*fl;
   c=c*t+cloud+fl*.12*vec3(.5,.7,1.);
-  if(NIGHT>0.){ vec3 to=normalize(HEART[0].xyz+vec3(0.,190.,0.)); float g=sat(dot(d,to)); c=c*(1.-.74*NIGHT)+NIGHT*BLOOD*(k.r+k.b*.8+.03)*((.05+.9*struck())*pow(g,10.)+.02); }
+  if(NIGHT>0.){ vec3 to=normalize(HEART[0].xyz+vec3(0.,190.,0.)); float g=sat(dot(d,to)); c=c*(1.-.74*NIGHT)+NIGHT*TINT*(k.r+k.b*.8+.03)*((.05+.9*struck())*pow(g,10.)+.02); }
   return c;
 }
 """
@@ -585,7 +586,7 @@ void main(){
   vec3 c=mix(vec3(.012,.020,.025),vec3(.088,.126,.146),top*top*(.35+.65*high))*(.62+.95*m);
   c+=vec3(.058,.084,.098)*sat(dot(N,MOON))*high;
   c+=FLASH*vec3(.22,.32,.42)*top;
-  if(NIGHT>0.) c=c*(1.-.76*NIGHT)+NIGHT*BLOOD*top*(.55*struck()/(1.+dot(vP-HEART[0].xyz,vP-HEART[0].xyz)*.0004)+.07*beat(vP)+.004);
+  if(NIGHT>0.) c=c*(1.-.76*NIGHT)+NIGHT*TINT*top*(.55*struck()/(1.+dot(vP-HEART[0].xyz,vP-HEART[0].xyz)*.0004)+.07*beat(vP)+.004);
   vec4 f=air(vP); f.a=min(f.a,.75); c=mix(c,airColor(d)*1.25,smoothstep(80.,420.,length(vP))*.7);
   o=vec4(squeeze(c)*a,a);
 }
@@ -657,7 +658,7 @@ void main(){
   float keep=min(1.,.022/r);
   float blink=blue?step(.72,fract(TIME*(1.3+h.x)+h.y))*1.2:.35+.65*pow(.5+.5*sin(TIME*(.7+h.x*1.3)+h.y*30.),2.);
   float edge=smoothstep(box*.5,box*.36,max(abs(p.x),max(abs(p.y),abs(p.z))))*smoothstep(1.4,4.,dist);
-  vC=mix(blue?vec3(.15,.70,1.):vec3(1.,.55,.16),BLOOD*1.3,RED)*blink*edge*1.7*keep*mix(1.,.25+.9*beat(p),NIGHT);
+  vC=mix(blue?vec3(.15,.70,1.):vec3(1.,.55,.16),TINT*1.3,DYED)*blink*edge*1.7*keep*mix(1.,.25+.9*beat(p),NIGHT);
   vUv=q; p+=(U[5].xyz*q.x+U[6].xyz*q.y)*r;
   gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
@@ -695,7 +696,7 @@ void main(){
   // The stroke runs down, burns, flickers and dies.
   float down=smoothstep(330.-age*5200.,330.-age*5200.+60.,a.y);
   float live=age<0.?0.:exp(-age*4.2)*(.55+.45*cos(age*43.))+exp(-age*16.);
-  vC=mix(vec3(.42,.80,1.),BLOOD*1.4,RED)*aB.w*down*max(0.,live)*7.;
+  vC=mix(vec3(.42,.80,1.),TINT*1.4,DYED)*aB.w*down*max(0.,live)*7.;
   vUv=vec2(side,0.); gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
 """
@@ -815,7 +816,7 @@ void main(){
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
   float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
-  vec3 col=mix(gold?vec3(1.,.50,.13)*1.9:vec3(.10,.68,1.)*2.6,BLOOD*2.8,RED);
+  vec3 col=mix(gold?vec3(1.,.50,.13)*1.9:vec3(.10,.68,1.)*2.6,TINT*2.8,DYED);
   vC=col*aMisc.w*mix(s,1.,NIGHT*.7)*keep*veined(P);
   vAir=air(P); vAir.a*=.55; vUv=vec2(side,t);
   gl_Position=VP()*vec4(P,1.);
@@ -1013,7 +1014,7 @@ void main(){
 #endif
   float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
   vec3 e=dome(n)*2.3*ao+MOONLIGHT*moon*.85*ao+vec3(.115,.185,.235)*(1.-.70*NIGHT)*fill*(.35+.65*ao);
-  if(NIGHT>0.){ vec3 to=HEART[0].xyz+vec3(0.,14.,0.)-vP; float far=length(to); e+=BLOOD*NIGHT*ao*(5.5*struck()*tones(dot(n,to/far))/(1.+far*far*.0012)+.25*beat(vP)); }
+  if(NIGHT>0.){ vec3 to=HEART[0].xyz+vec3(0.,14.,0.)-vP; float far=length(to); e+=TINT*NIGHT*ao*(5.5*struck()*tones(dot(n,to/far))/(1.+far*far*.0012)+.25*beat(vP)); }
   // A leaf lets the moon shine through.
   e+=thin*MOONLIGHT*.30*pow(sat(dot(-v,MOON)),3.)*ao;
   e+=FLASH*vec3(.55,.75,1.)*1.6*tones(dot(n,FLASHDIR))*ao;

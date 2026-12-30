@@ -1,0 +1,140 @@
+/// Where a player comes into the world: near others but not on top of them, in free air with free air ahead, over an island
+/// with trees to look at. Nobody else online: the glade.
+namespace play
+
+/// Nobody appears closer to another player than this, in metres.
+pub const APART: f64 = 500.0
+/// And, while there is room, not further from the nearest one than this.
+pub const NEAR: f64 = 800.0
+/// How far from a friend whose invite was opened.
+pub const FRIEND: [f64; 2] = [42.0, 62.0]
+
+@derive(Copy)
+pub struct Spot { pub x: f64, pub y: f64, pub z: f64, pub yaw: f32 }
+
+pub const HOME: Spot = Spot { x: 0.0, y: 17.0, z: 34.0, yaw: 0.0 }
+
+/// How far ahead the way has to be free, in metres. At his pace that is about five seconds.
+const AHEAD: f32 = 56.0
+
+/// Looks at a place closely: how high to appear there, and how good it is. Nothing when he could not fly there.
+priv fn look_at(x: f64, z: f64, yaw: f32) -> Option<(f64, f32)> {
+    // An island under him.
+    let foot = height(x, z, SEA)
+    if foot <= SEA { return .None }
+    let (s, c) = std.f32.sin_cos(yaw)
+    let top = foot
+    for i in 0..12 {
+        let d = i.to_f32() * 5.0
+        top = std.f32.max(top, height(x + (s * d).to_f64(), z - (c * d).to_f64(), SEA))
+    }
+    let y = std.f32.max(top + 9.0, foot + 12.0)
+    if y > ROOF[0] - 25.0 || y - foot > 34.0 { return .None }
+    let w = Wood {}
+    let trees: f32 = 0.0
+    let r: f64 = 92.0
+    for p in voltwood.props_in(x - r, z - r, x + r, z + r) {
+        w.plant(p)
+        let dx = (p.x - x).to_f32()
+        let dz = (p.z - z).to_f32()
+        let along = dx * s - dz * c
+        let aside = (dx * c + dz * s).abs()
+        // Trees in view, best at the sides of the way.
+        if p.shape < voltwood.STONE || p.shape == voltwood.NEST {
+            if along > 14.0 && along < r.to_f32() && aside < along * 0.9 { trees += if p.shape == voltwood.NEST { 3.0 } else if p.shape < voltwood.PARASOL { 1.0 } else { 0.4 } }
+        }
+    }
+    // Free air: around him for the camera, and a lane ahead that is wider than he is.
+    for i in 0..12 {
+        let (a, b) = std.f32.sin_cos(i.to_f32() * 0.5236)
+        for far in [5.0f32, 10.0] { if w.taken(x + (a * far).to_f64(), y, z + (b * far).to_f64(), 0.0) { return .None } }
+    }
+    let d: f32 = 0.0
+    while d <= AHEAD {
+        for side in [-3.5f32, 0.0, 3.5] { if w.taken(x + (s * d + c * side).to_f64(), y, z + (s * side - c * d).to_f64(), 0.0) { return .None } }
+        d += 2.0
+    }
+    .Some((y.to_f64(), std.f32.min(trees, 6.0)))
+}
+
+/// How far the nearest player is.
+pub fn nearest(all: Vec<(f64, f64)>, x: f64, z: f64) -> f64 {
+    let best: f64 = 1.0e18
+    for p in all { best = std.f64.min(best, std.f64.sqrt((p.0 - x) * (p.0 - x) + (p.1 - z) * (p.1 - z))) }
+    best
+}
+
+/// The best of the first few free places in a ring around `(x, z)`, looking at its middle. The ring grows outward when it
+/// holds none. No place is closer to anybody in `all` than `apart`.
+priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64, grow: f64, mut c: voltwood.Cloud) -> Option<Spot> {
+    let best = HOME
+    let most: f32 = -1.0
+    let found: u64 = 0
+    for t in 0..700u64 {
+        let far = lo + (hi - lo + grow * (t / 40).to_f64()) * c.unit().to_f64()
+        let a = c.unit() * std.f32.TAU
+        let (s, k) = std.f32.sin_cos(a)
+        let px = x + s.to_f64() * far
+        let pz = z + k.to_f64() * far
+        if nearest(all, px, pz) < apart { continue }
+        // He looks at them, give or take a little.
+        let yaw = std.f32.atan2(-s, k) + c.range(-0.3, 0.3)
+        let .Some((y, good)) = look_at(px, pz, yaw) else { continue }
+        found += 1
+        if good > most {
+            most = good
+            best = Spot { x: px, y, z: pz, yaw }
+        }
+        if most >= 4.0 || found >= 5 || most >= 1.0 && t > 160 { break }
+    }
+    if found > 0 { .Some(best) } else { .None }
+}
+
+/// A place 500 to 800 metres from a group of the players at `all`, chosen by `seed`.
+pub fn place(all: Vec<(f64, f64)>, seed: u32) -> Spot {
+    if all.len() == 0 { return HOME }
+    let c = voltwood.Cloud.new(seed * 2 + 1)
+    // One of them, then the middle of everybody close to that one.
+    let one = all[(c.unit() * all.len().to_f32()).to_u64() % all.len()]
+    let (x, z, n) = (0.0f64, 0.0f64, 0.0f64)
+    for p in all {
+        if nearest([one], p.0, p.1) > 250.0 { continue }
+        x += p.0
+        z += p.1
+        n += 1.0
+    }
+    match ring(x / n, z / n, APART, NEAR, all, APART, 90.0, mut c) {
+        .Some(s) => s,
+        // So many that no ring is free: beyond the last of them.
+        .None => {
+            let far: f64 = 0.0
+            for p in all { far = std.f64.max(far, nearest([(x / n, z / n)], p.0, p.1)) }
+            ring(x / n, z / n, far + APART, far + NEAR, all, APART, 90.0, mut c) ?? HOME
+        },
+    }
+}
+
+priv fn put_spot(mut out: [f64], s: Spot) -> u32 {
+    if out.len() < 4 { return 0 }
+    out[0] = s.x
+    out[1] = s.y
+    out[2] = s.z
+    out[3] = s.yaw.to_f64()
+    1
+}
+
+/// Writes x, y, z and yaw of a place to appear at. `players` holds x and z of everybody known.
+@export("play_spawn")
+pub fn spawn(mut out: [f64], players: [f64], seed: u32) -> u32 {
+    let all: Vec<(f64, f64)> = []
+    for i in 0..players.len() / 2 { all.push((players[i * 2], players[i * 2 + 1])) }
+    put_spot(mut out, place(all, seed))
+}
+
+/// Writes a place about 50 metres from a friend.
+@export("play_beside")
+pub fn beside(mut out: [f64], x: f64, y: f64, z: f64, seed: u32) -> u32 {
+    let c = voltwood.Cloud.new(seed * 2 + 1)
+    let _ = y
+    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, mut c) ?? HOME)
+}

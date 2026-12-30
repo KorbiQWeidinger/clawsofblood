@@ -49,7 +49,7 @@ declare namespace Forest {
     cam: Camera;
     /** Where they are, from the camera, and how wide the leaves in between make room. */
     seen: Float32Array;
-    /** The night of a title screen: eight numbers, see HEART in shaders.blood. Without them, or all 0, it is the forest of the game. */
+    /** The night of a title screen: twelve numbers, see HEART in shaders.blood. Without them, or all 0, it is the forest of the game. */
     heart?: Float32Array;
     open(ground: Ground): Promise<void>;
     /** May change the camera's numbers after voltwood_view has written them. */
@@ -86,6 +86,8 @@ declare namespace Forest {
 
   /** `window.voltwood`: for tests, pictures and the page's other scripts. */
   interface World {
+    /** How many pieces in sight are still being carved. */
+    readonly growing: number;
     ready?: boolean; clock: number; instant: boolean; cam: Camera; Q: Quality;
     /** Set one to 0 to leave it out of the picture. */
     parts: Record<'solid' | 'leaves' | 'veins' | 'sky' | 'mist' | 'water' | 'sparks' | 'bloom', number>;
