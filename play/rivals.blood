@@ -22,6 +22,8 @@ pub const PEOPLE: u32 = 0x80000000
 const WALKS_OUT: f32 = 15.0
 /// How long what I think I did to him counts, in seconds: news of it need that long at most.
 const GUESS: f32 = 0.6
+/// Whoever says that he is paralyzed is shown so for this long, until the next news of him, in seconds.
+const LINGERS: f32 = 0.6
 /// Somebody who struck at me so many seconds ago still goes for me.
 const ANGRY: f32 = 8.0
 /// A little more stamina than he can have, because news come unevenly.
@@ -80,6 +82,10 @@ fn Other.stands(mut o: Other, s: Stand) {
     o.calm = s.calm
     o.me.level = s.level
     o.me.most = s.most
+    if s.stunned {
+        o.me.stunned = std.f32.max(o.me.stunned, LINGERS)
+        o.me.proof = PROOF
+    } else if o.guess <= 0.0 { o.me.stunned = 0.0 }
     let health = std.f32.ceil(s.part * s.most.to_f32()).to_i32()
     if o.guess <= 0.0 || health < o.me.health {
         // Blows of others are seen too.
@@ -98,6 +104,8 @@ fn Other.passes(mut o: Other, dt: f32) {
     o.angry += dt
     o.me.since += dt
     o.me.shield.wait(dt)
+    o.me.stunned -= dt
+    o.me.proof -= dt
     if !o.me.alive() { o.me.gone += dt }
     // As if he had put every point into it.
     let most = Powers { stamina: all_in(o.me.level, 1) }.most_stamina() / STAMINA
@@ -229,6 +237,11 @@ pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32, b: hoozap_move
         thrown += back
     }
     thrown
+}
+
+/// It should have paralyzed him, too. Whether it did he says himself a moment later, to everybody.
+pub fn Others.stun(mut q: Others, who: u32, stun: f32) {
+    for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.stun(stun) } }
 }
 
 /// Everyone who can be hit.

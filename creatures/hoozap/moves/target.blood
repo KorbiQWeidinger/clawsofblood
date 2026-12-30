@@ -14,6 +14,8 @@ pub struct Target {
     swing: f32 = 0.0
     fast: f32 = 0.0
     time: f32 = 0.0
+    /// Seconds it is paralyzed: it does not drift.
+    held: f32 = 0.0
     /// Seconds since it was last hit, since it was last missed, and since it grew.
     pub hit: f32 = 100.0
     pub missed: f32 = 100.0
@@ -30,7 +32,8 @@ pub fn Target.at(who: u32, home: [f64; 3], along: math.Vec3, swing: f32, fast: f
 }
 
 pub fn Target.step(mut t: Target, dt: f32) {
-    t.time += dt
+    t.held -= dt
+    if t.held <= 0.0 { t.time += dt }
     t.hit += dt
     t.missed += dt
     t.grown += dt
@@ -43,13 +46,14 @@ pub fn Target.step(mut t: Target, dt: f32) {
     t.life.x = t.home[0] + (t.along.x * t.swing * s).to_f64()
     t.life.y = t.home[1] + (t.along.y * t.swing * s).to_f64()
     t.life.z = t.home[2] + (t.along.z * t.swing * s).to_f64()
-    t.life.go = t.along.scale(t.fast * c)
+    t.life.go = t.along.scale(if t.held > 0.0 { 0.0 } else { t.fast * c })
 }
 
 /// Lets attack `a` hit it. Returns whether it was hit or missed right now.
 pub fn Target.meet(mut t: Target, mut a: Strikes) -> bool {
     match a.strike(mut t.life) {
-        .Hit { hurt, push: _, stun: _ } => {
+        .Hit { hurt, push: _, stun } => {
+            if stun > 0.0 { t.held = stun }
             t.lost = if t.hit < 0.3 { t.lost + hurt } else { hurt }
             t.hit = 0.0
             true

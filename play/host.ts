@@ -29,7 +29,7 @@ interface Window {
     target(): number;
     /** The other players near him. */
     rivals(): Rival[];
-    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; kind: number; age: number; numbers: Float32Array }[];
+    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
 
@@ -51,13 +51,13 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 44, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, NONE = new Float32Array(0);
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 45, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, NONE = new Float32Array(0);
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; clock = now; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
-  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; burst: readonly [number, number, number, number]; since: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
+  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; stun: number; burst: readonly [number, number, number, number]; since: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
@@ -74,7 +74,7 @@ interface Window {
   let far = 1; try { far = Number(localStorage.getItem('wildbeat.zoom')) || 1; } catch {}
   const near = (v: number) => { far = x.play_zoom(id, v); try { localStorage.setItem('wildbeat.zoom', far.toFixed(2)); } catch {} };
   // The other players, from the network to the picture.
-  const OTHERS = 24, OTHER = DRAWN + 12, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
+  const OTHERS = 24, OTHER = DRAWN + 13, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
   let friends: InFlock[] = [], rivals: Rival[] = [], duels: ReturnType<typeof Duels>, leaps: { seed: number; shown: Float32Array }[] = []; const coming = new Map<string, ReturnType<typeof Births.begin>>();
   // Above every person near stand the name and the level.
   const NAMED = 60, labels = new Map<string, ReturnType<typeof Rings.person>>(), over = (n: Float32Array, size: number) => {
@@ -97,8 +97,8 @@ interface Window {
     const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 4, birthsAt, OTHERS * 7), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 4).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 7).slice();
     const now = new Set<string>(); friends = []; rivals = [];
     for (let i = 0; i < n; i++) {
-      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, player: true };
-      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, numbers, at, place });
+      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone, stun] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, player: true };
+      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, stun, numbers, at, place });
       if (apart >= 1) continue; f.burst = [apart, wx, wy, wz]; f.charge = charged(charge, since);
       if (isBorn) {
         // The same words as his own page used, so everybody near sees the same birth.
@@ -165,15 +165,15 @@ interface Window {
   const pass = (from: number, seconds: number): 'on' | 'over' | 'lost' => {
     let time = from;
     for (let left = Math.min(seconds, LONGEST); ; left -= .1) {
-      x.play_state(id, flock, others, stateAt, 7); const s = new Float32Array(x.memory.buffer, stateAt, 7); if (s[2] >= 0) return 'lost'; if (!s[6]) return 'over'; if (left <= .001) return 'on';
+      x.play_state(id, flock, others, stateAt, 8); const s = new Float32Array(x.memory.buffer, stateAt, 8); if (s[2] >= 0) return 'lost'; if (!s[6]) return 'over'; if (left <= .001) return 'on';
       const d = Math.min(.1, left); clock += d; time += d; x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); around(a, c);
       x.play_alone(id, flock, others, 1); x.play_fly(id, 0, 0, 0, 0, 0, 0, d, clock, aspect()); hunt(d, clock, time);
     }
   };
   // How the player stands, and those who are falling apart: where, for how long, and who it is.
-  const FALLEN = 2.2; let stateAt: At<Float32Array>, state = new Float32Array(7), down = false, falls: { who: number; at: number[]; since: number; seed: number }[] = []; const struck = new Map<number, number>();
+  const FALLEN = 2.2; let stateAt: At<Float32Array>, state = new Float32Array(8), down = false, falls: { who: number; at: number[]; since: number; seed: number }[] = []; const struck = new Map<number, number>();
   const fight = (dt: number) => {
-    x.play_state(id, flock, others, stateAt, 7); state = new Float32Array(x.memory.buffer, stateAt, 7).slice(); const [health, most, gone, , , , on] = state;
+    x.play_state(id, flock, others, stateAt, 8); state = new Float32Array(x.memory.buffer, stateAt, 8).slice(); const [health, most, gone, , , , on] = state;
     Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Fights.on = on > 0;
     falls = falls.filter(f => (f.since += dt) < 1.4);
     const begin = (who: number, seed: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play('hoozap.jump', { metres: Math.hypot(at[0], at[1], at[2]) }); } };
@@ -247,7 +247,7 @@ interface Window {
   const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
-    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
+    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], stun: all[i * SHOWN + DRAWN + 44], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
     const m = x.play_wild_eggs(flock, id, eggAt, EGGS * 6, seedAt, EGGS), laid = new Float32Array(x.memory.buffer, eggAt, m * 6).slice();
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));
   };
@@ -290,7 +290,7 @@ interface Window {
   let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 40); stateAt = room(x, 28); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 40); stateAt = room(x, 32); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); noteAt = room(x, NOTE * 8); newsAt = room(x, 64 * 88); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 16); flashAt = room(x, FLASHES * 112); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -438,6 +438,10 @@ interface Window {
       // Light gathers in whoever is about to strike, and sparks fly off whoever is hit.
       const glow = (kind: number, at: ArrayLike<number>, k: number, seed: number) => { gl.uniform1i(air.u('kind'), kind); gl.uniform4f(air.u('at'), at[0], at[1], at[2], k); gl.uniform4f(air.u('way'), 0, 1, 0, 0); gl.uniform3f(air.u('tint'), ...birds.tint(seed)); gl.drawArrays(gl.TRIANGLES, 0, GATHER * 6); };
       for (const b of [...wild, ...rivals, ...(state[2] < 0 && !Title.hidden ? [{ at: seen, charge: state[4], since: state[3], seed: me, gone: -1 }] : [])]) { if (b.gone >= 0) continue; if (b.charge > 0) glow(4, b.at, b.charge, b.seed); if (b.since < .5) glow(5, b.at, b.since / .5, b.seed); }
+      // Static runs over whoever is paralyzed, along his wings and his back. So it is drawn in his own measure, by his own matrix.
+      gl.uniform1i(air.u('kind'), 6); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      for (const b of [...wild, ...rivals, ...(!Title.hidden ? [{ stun: state[7], seed: me, numbers: mine() }] : [])]) if (b.stun > 0) { gl.uniformMatrix4fv(air.u('lens'), false, b.numbers.subarray(0, 16)); gl.uniform4f(air.u('at'), b.numbers[16], b.numbers[17], b.numbers[18], b.stun); gl.uniform4f(air.u('way'), b.seed % 97, 0, 0, 0); gl.uniform3f(air.u('tint'), ...birds.tint(b.seed)); gl.drawArrays(gl.TRIANGLES, 0, STATIC * 6); }
+      gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.blendFunc(gl.ONE, gl.ONE);
       if (caught) {
         const [a, b, c] = caught.at; gl.uniform1i(air.u('kind'), 3); gl.uniform4f(air.u('at'), a - cam.x, b - cam.y, c - cam.z, caught.since); gl.uniform4f(air.u('way'), seen[0], seen[1], seen[2], 2.4);
         gl.uniform3f(air.u('tint'), caught.tint[0], caught.tint[1], caught.tint[2]); gl.drawArrays(gl.TRIANGLES, 0, BURST * 6);
@@ -500,6 +504,6 @@ interface Window {
     form: form => birds.only(form),
     target: () => x.play_target(id) >>> 0,
     rivals: () => rivals,
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();

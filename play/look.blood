@@ -264,11 +264,33 @@ uniform float time;
 uniform int kind;
 // A wild one: his place from the camera and his size, the way he flies and his speed, and the light of his lightning. One
 // who was caught: the place, how long ago that was in seconds, and where the player is now and how bright it is.
+// Somebody paralyzed: see kind 6.
 uniform vec4 at, way; uniform vec3 tint;
 out vec2 vK; out float vA; out vec3 vC;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+// When arc `f` leaps: each at its own pace, about nine times a second.
+float t_(float f){ return time*(8.+2.5*hash(vec2(f,4.)))+f*.37; }
+vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+// The way of arc `n` over a paralyzed one, from 0 to 1, in his own measure: x to his left, y to his head, z to his chest.
+vec3 arc(int n,float q,float s){
+  float g=hash(vec2(q,5.)), l=hash(vec2(q,6.)), m=n%2==0?1.:-1.; vec3 p; float k=s*9., e=floor(k), wild=.13;
+  if(n<8){ float x=mix(.5,2.3,g)+s*mix(.7,1.4,l); p=vec3(m*x,.55-.10*x+(hash(vec2(q,7.))-.5)*.9*(1.-.2*x),-.18-.30*(x-.4)); }
+  else if(n<11){ float w=6.2832*g+m*s*(2.+2.*l); p=vec3(cos(w)*.72,mix(-1.,1.1,l)+(s-.5)*.7,sin(w)*.72); }
+  else { p=vec3((g-.5)*.9+(s-.5)*.8*m,mix(-1.5,1.5,s),-.62+.35*abs(s-.5)); wild=.18; }
+  return p+mix(rnd3(e,q),rnd3(e+1.,q),k-e)*wild;
+}
 void main(){
   int i=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k;
+  if(kind==6){
+    // Paralyzed: fourteen arcs of twelve pieces, each as a glow and a thin heart. `lens` is his own, `at` the camera in his
+    // measure and how bright they are, way.x his number. They run along the wings, over the back and round him, and leap elsewhere again and again.
+    int j=i%12, n=(i/12)%14; float f=float(n), heart=float(i/168), r=t_(f), beat=floor(r), q=beat*3.+f*17.+way.x, s=(float(j)+k.y*.5+.5)/12.; vA=0.; vC=tint; gl_Position=vec4(2.,2.,2.,1.);
+    if(hash(vec2(q,1.))<.22) return;
+    vec3 a=arc(n,q,s), go=arc(n,q,s+.04)-arc(n,q,s-.04), see_=a-at.xyz; float d=length(see_), thin=max(mix(.12,.026,heart)*(.35+.65*sin(3.14159*s)),d*mix(.0040,.0011,heart));
+    vA=at.w*(1.-.65*fract(r))*mix(.16,.85,heart)*smoothstep(0.,.12,s)*smoothstep(1.,.88,s); vC=mix(tint,vec3(1.),heart*.45); vK=vec2(k.x,0.);
+    // A little toward the camera, or his feathers would hide what runs over them.
+    a-=see_/d*min(.22,d*.1); gl_Position=lens*vec4(a+normalize(cross(go,see_)+1e-6)*k.x*thin,1.); return;
+  }
   float n=float(i), a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), h=hash(vec2(n,3.)), t=time; vec3 p, go; float wide, long_;
   if(kind==2){
     // The nearer end of his trail is new. A spark stays where he left it, sinks a little and goes out.
