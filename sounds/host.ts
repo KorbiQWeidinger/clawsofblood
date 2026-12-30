@@ -6,33 +6,9 @@
   const metres = (v: number) => v < 1000 ? `${Math.round(v)} m` : `${(v / 1000).toFixed(1)} km`;
   const strength: Dial = { name: 'Strength', from: 0, to: 1, start: .7, curve: 1, unit: percent };
   // `first` is the number of the group's first sound in root.blood.
-  // To choose from: three options for one certain thing, exactly as it would sound there. Each option names its own sound,
-  // and a gain that makes all three equally loud.
+  // Something that gets its sound next comes first, with three options as they would sound there: `as` fixes strength and
+  // distance, and each option names its own sound and a gain that makes all three equally loud.
   const groups: Group[] = [
-    {
-      title: 'Choose: lightning in the sky', first: 0, as: { strength: .7, metres: 500 },
-      options: [
-        ['A. Real storm', 'Thunder from a grown bolt, rolling away.', 0, .85],
-        ['B. Far roll', 'No crack, only deep waves of thunder from different sides.', 9, 1.13],
-        ['C. Sky tear', 'The sky rips open from one side to the other, then the blow.', 10, .78],
-      ],
-    },
-    {
-      title: 'Choose: Hoozap charges', first: 1, as: { strength: .7, metres: 5 },
-      options: [
-        ['A. Electric arc', 'A sudden zap with crackle and glow.', 1, .45],
-        ['B. Rising purr', 'A purr in his chest that climbs, with sparks that come faster.', 11, .82],
-        ['C. Gathering light', 'A breath drawn in while notes of glass run upwards.', 12, .9],
-      ],
-    },
-    {
-      title: 'Choose: Hoozap appears', first: 7, as: { strength: .7, metres: 4 },
-      options: [
-        ['A. Hoo-zap', 'He says his name and bursts into sparks.', 7, .93],
-        ['B. Lightning landing', 'A small bolt, three wing beats, then a soft hello.', 13, 1.03],
-        ['C. Out of sparks', 'Sparks whirl around you, a soft burst, two bright little hoots.', 14, .9],
-      ],
-    },
     {
       title: 'Lightning', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
       options: [
@@ -56,6 +32,10 @@
         ['B. Hoo-zap', 'He says his name: a round hoot that leaps up and bursts into sparks.'],
         ['C. Storm spirit', 'One long, deep call with thunder in the chest and an echo.'],
       ],
+    },
+    {
+      title: 'Hoozap charges', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
   ];
 

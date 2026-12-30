@@ -38,7 +38,7 @@ var Sound = (() => {
     'forest.owl': { id: 6, when: 'A far owl in the forest', level: .8, strength: .8, metres: 60, gap: 10 },
     'hoozap.idle': { id: 6, when: 'Hoozap, now and then, while nothing happens', level: .6, strength: .35, metres: 6, gap: 10 },
     'hoozap.hello': { id: 7, when: 'Hoozap appears, or you tap him', level: .8, strength: .65, metres: 4, gap: 1.2 },
-    'hoozap.charge': { id: 1, when: 'Hoozap charges up', level: .4, strength: .4, metres: 5, gap: 1 },
+    'hoozap.charge': { id: 9, when: 'Hoozap charges up', level: .7, strength: .7, metres: 5, gap: 2 },
     'hoozap.chest': { id: 1, when: 'Hoozap’s chest mark flickers', level: .12, strength: .1, metres: 6, gap: 9 },
     'hoozap.dodge': { id: 1, when: 'Lightning dodge', level: .6, strength: .8, metres: 5, gap: .3, later: true },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
