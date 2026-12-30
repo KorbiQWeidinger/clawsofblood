@@ -5,13 +5,15 @@
 //   home                 { yaw, pitch, far, focus: [x, y, z] }, the first view
 //   near, distant        how close and how far the camera may go
 //   parts                [{ name, id }], each of which can be shown alone
-//   draw(view, w, h)     draws into the canvas `view`; `view` is like `home` with `part`, an id or -1
+//   draw(view, w, h)     draws into the canvas `view`; `view` is like `home` with `part`, an id or -1,
+//                        and `time` in seconds
 //   bones(view, w, h)    joints as [{ x, y, name, parent }] in pixels of a w by h picture, if it has any
+//   toggles              [{ name, key }], buttons that run view[key] smoothly between 0 and 1
 //   stats()              extra lines for the readout, as [name, value]
 const Inspect = it => {
   const $ = id => document.getElementById(id), canvas = $('view'), svg = $('bones'), body = document.body;
   const home = { pitch: 0, focus: [0, 0, 0], ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
-  const now = { ...home, focus: [...home.focus], part: -1 }, goal = { yaw: home.yaw, pitch: home.pitch, far: home.far };
+  const now = { ...home, focus: [...home.focus], part: -1, time: 0 }, goal = { yaw: home.yaw, pitch: home.pitch, far: home.far };
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), STEEP = 1.5;
   const zoom = k => { goal.far = clamp(goal.far * k, near, distant); };
   const turn = (x, y) => { goal.yaw -= x; goal.pitch = clamp(goal.pitch + y, -STEEP, STEEP); for (const b of angles) press(b, false); };
@@ -41,6 +43,7 @@ const Inspect = it => {
     now.part = shown < 0 ? -1 : it.parts[shown].id;
     b.textContent = shown < 0 ? 'Parts' : it.parts[shown].name; press(b, shown >= 0);
   }]);
+  for (const { name, key } of it.toggles || []) { now[key] = goal[key] = 0; extra.push([name, b => { goal[key] = 1 - goal[key]; press(b, goal[key] > 0); }]); }
   if (it.inspiration) extra.push(['Compare', b => {
     const on = body.classList.toggle('compare'), img = $('muse').querySelector('img');
     if (!img.src) img.src = it.inspiration;
@@ -104,7 +107,7 @@ const Inspect = it => {
   };
   const show = () => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-    const lines = [`${(1000 / mean).toFixed(0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
+    const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
       `${canvas.width} x ${canvas.height}${scale < 1 ? `, lowered to ${Math.round(scale * 100)}%` : ''}`];
     $('stats').textContent = lines.join('\n');
     return mean;
@@ -113,10 +116,11 @@ const Inspect = it => {
   const frame = t => {
     requestAnimationFrame(frame);
     if (Inspect.held) return;
-    const gap = last ? Math.min(250, t - last) : 16; last = t;
+    const gap = last ? Math.min(5000, t - last) : 16; last = t;
     const dt = Math.min(.05, gap / 1000), ease = 1 - Math.exp(-dt * 11);
     pad(dt);
-    for (const k of ['yaw', 'pitch', 'far']) now[k] += (goal[k] - now[k]) * ease;
+    now.time = t / 1000;
+    for (const k in goal) now[k] += (goal[k] - now[k]) * ease;
     const r = Math.min(2, devicePixelRatio || 1) * scale;
     const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
