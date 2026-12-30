@@ -5,7 +5,7 @@
   const begin = async () => {
     const world = await Coralmere(canvas, new URL('.', beside).href, beside.search.slice(1)), { module: x, cam, Q } = world;
     // On the terraces of the first island, with the blue hole ahead.
-    const fly = Fly(canvas, { x: 75, y: 7.5, z: 47, yaw: .62, pitch: -.12, clearance: .5, lowest: -48 });
+    const fly = Fly(canvas, { x: 78, y: 9.5, z: 56, yaw: .82, pitch: -.12, clearance: .5, lowest: -48 });
     fly.floor = (a, _b, c) => x.coralmere_floor(a, c); fly.solid = (a, b, c) => x.coralmere_within(a, b, c) > 0;
     Object.assign(cam, { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
     const hook = (window as unknown as { coralmere: object }).coralmere = Object.assign(world, { fly, ready: true });

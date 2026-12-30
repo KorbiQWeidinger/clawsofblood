@@ -37,6 +37,27 @@ pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
     b.len().to_u32()
 }
 
+/// How deep the water is at a place, 0 where the ground is dry.
+@export("coralmere_depth")
+pub fn depth_at(x: f64, z: f64) -> f32 { depth(x, z) }
+
+/// How strongly the air rises at a place, 0 to 1.
+@export("coralmere_rising")
+pub fn rising_at(x: f64, y: f64, z: f64) -> f32 { rising(x, y, z) }
+
+/// Writes where creatures live in a square: x, y, z and the way their door looks, in radians. Returns how many.
+@export("coralmere_homes")
+pub fn homes_at(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    for p in homes(x, z, x + size, z + size) {
+        if n * 4 + 4 > out.len() { break }
+        let v: [f64; 4] = [p.x, p.y.to_f64(), p.z, p.turn.to_f64()]
+        for k in 0..4 { out[n * 4 + k] = v[k] }
+        n += 1
+    }
+    n.to_u32()
+}
+
 /// Writes what stands in a square: shape, x, y, z, turn, size and tint for each. With `large` it is trees, towers of rock and shells
 /// that are seen from far away, else everything smaller. Returns how many.
 @export("coralmere_stands")

@@ -20,7 +20,7 @@ uniform vec4 U[10];
 #define UNDER U[8].w
 #define SIZE U[9].xy
 const float NEAR=.12, FAR=4000.;
-const vec3 SUNLIGHT=vec3(1.,.77,.52)*2.6;
+const vec3 SUNLIGHT=vec3(1.,.77,.52)*2.35;
 uniform sampler3D uGrain;
 uniform sampler2D uSky;
 mat4 VP(){ return mat4(U[0],U[1],U[2],U[3]); }
@@ -92,7 +92,7 @@ void main(){
   vec3 w=vP+EYE;
   // A single island on the page of assets ends where its circle of sea does.
   if(uCut.w>0.&&(distance(w.xz,uCut.xy)>uCut.w-.06||w.y<-7.)) discard;
-  float dist=length(vP); vec3 v=-vP/dist, n=normalize(vN); if(!gl_FrontFacing&&vKind!=0u) n=-n;
+  float dist=length(vP); vec3 v=-vP/dist, n=normalize(vN); if(dot(n,v)<0.&&vKind!=0u) n=-n;
   vec3 alb=vCol.rgb, glow=vec3(0.); float gloss=.0, thin=0., wetness=0., sun=vMisc.x, open=vCol.a;
   vec4 g=texture(uGrain,w*.125), h=texture(uGrain,w.zxy*.4375+.3);
   float close=smoothstep(30.,8.,dist);
@@ -283,11 +283,14 @@ void main(){
   // What it mirrors: things in the picture, else the sky.
   float face=sat(dot(-d,n)), fr=.02+.98*pow(1.-face,5.); fr=min(fr*.72,.62);
   vec3 r=reflect(d,n); r.y=max(r.y,.012); r=normalize(r);
-  vec3 seen=sky(r,1.5); float t=.8+.25*hash(gl_FragCoord.xy);
+  vec3 seen=sky(r,1.5); float t=.9, before=0.;
   if(fr>.035) for(int i=0;i<STEPS;i++){
     vec3 p=vP+r*t; vec4 q=VP()*vec4(p,1.); if(q.w<.1) break; vec2 at=q.xy/q.w*.5+.5; if(at.x<0.||at.x>1.||at.y>1.||at.y<0.) break;
-    float there=depthOf(textureLod(uDepth,at,0.).r); if(there<q.w-.05&&q.w-there<1.5+t*.6){ vec2 e=smoothstep(vec2(0.),vec2(.08),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,textureLod(uScene,at,0.).rgb,e.x*e.y); break; }
-    t*=1.48;
+    float there=depthOf(textureLod(uDepth,at,0.).r); if(there<q.w-.05&&q.w-there<1.5+t*.6){ 
+      // Between this step and the last one it is looked for once more, finer each time.
+      float a=before, b=t; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec4 z=VP()*vec4(vP+r*m,1.); vec2 y=z.xy/z.w*.5+.5; if(depthOf(textureLod(uDepth,y,0.).r)<z.w-.02){ b=m; at=y; } else a=m; }
+      vec2 e=smoothstep(vec2(0.),vec2(.08),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,textureLod(uScene,at,0.).rgb,e.x*e.y); break; }
+    before=t; t*=1.45;
   }
   c=mix(c,seen*vec3(.80,.94,1.02),fr);
   // The path of light the sun lays on the waves.

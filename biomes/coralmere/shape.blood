@@ -13,6 +13,9 @@ pub fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
     l.r.push(r)
 }
 
+const BONE: math.Vec3 = math.Vec3 { x: 0.62, y: 0.52, z: 0.40 }
+const BONE_LOW: math.Vec3 = math.Vec3 { x: 0.50, y: 0.41, z: 0.31 }
+
 /// How a limb is covered.
 @derive(Copy)
 pub struct Skin {
@@ -35,7 +38,6 @@ pub fn Mesh.wrap(mut m: Mesh, l: Limb, s: Skin, seed: u32) {
     let n = l.at.len()
     let from = m.dots.len()
     let side = side_of(unit3(l.at[1].sub(l.at[0])))
-    let foot = l.r[0]
     for i in 0..n {
         let way = unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
         side = unit3(side.sub(way.scale(side.dot(way))))
@@ -86,7 +88,7 @@ pub fn Mesh.pad(mut m: Mesh, mid: math.Vec3, r: f32, lift: f32, tone: Tone, fing
     let cols: u64 = [16u64, 11, 8][m.lod.to_u64()]
     let rows: u64 = [5u64, 4, 3][m.lod.to_u64()]
     let seed = m.bits()
-    let full = if m.lod == 2 { 1.0 + 0.30 * long } else { 1.0 }
+    let full = if m.lod == 2 { 1.0 + 0.15 * long } else { 1.0 }
     // Above it is a dome, below it runs together toward the branch that carries it.
     for top in 0..2 {
         let from = m.dots.len()
@@ -98,14 +100,15 @@ pub fn Mesh.pad(mut m: Mesh, mid: math.Vec3, r: f32, lift: f32, tone: Tone, fing
                 let dome = std.f32.sqrt(std.f32.max(0.0, 1.0 - q * q * 0.96))
                 let lumps = 0.16 * noise3(v3(d.x / r * 2.7, (seed & 15).to_f32(), d.z / r * 2.7), seed) * (1.0 - q)
                 let y = if top == 0 { r * lift * (dome + lumps) } else { -r * lift * 0.9 * (1.0 - q) * (1.0 - 0.5 * q) }
-                let light = if top == 0 { 0.40 } else { 0.30 + 0.25 * q }
-                m.dots.push(Dot { pos: mid.add(v3(d.x, y, d.z)), color: tone.low.lerp(tone.high, if top == 0 { 0.15 } else { 0.0 }), kind: CORAL, sky: light })
+                // Below, branches run out to its edge like the ribs of an umbrella.
+                let rib = 0.5 + 0.5 * std.f32.cos(a * (cols / 2).to_f32())
+                let light = if top == 0 { 0.40 } else { (0.42 + 0.35 * q) * (0.60 + 0.40 * rib) }
+                m.dots.push(Dot { pos: mid.add(v3(d.x, y, d.z)), color: if top == 0 { tone.low.lerp(tone.high, 0.15) } else { tone.low.lerp(BONE, 0.62 * (1.0 - q)).lerp(tone.high, 0.25 * q) }, kind: CORAL, sky: light })
             }
         }
         m.weave(from, cols, rows, true)
     }
-    if m.lod == 2 { return }
-    let n = if m.lod == 0 { fingers } else { fingers / 3 }
+    let n = fingers / [1u64, 3, 12][m.lod.to_u64()]
     for k in 0..n {
         // Spread evenly, a little denser at the edge where they are seen against the sky.
         let q = std.f32.pow((k.to_f32() + 0.5) / n.to_f32(), 0.45)
@@ -114,9 +117,9 @@ pub fn Mesh.pad(mut m: Mesh, mid: math.Vec3, r: f32, lift: f32, tone: Tone, fing
         let h = r * lift * std.f32.sqrt(std.f32.max(0.0, 1.0 - q * q * 0.96))
         let foot = mid.add(v3(d.x * q * r * edge(a, seed) * 0.97, h * 0.9, d.z * q * r * edge(a, seed) * 0.97))
         let way = unit3(v3(d.x * (0.25 + 1.5 * q * q), 1.15 - 0.75 * q * q, d.z * (0.25 + 1.5 * q * q)).add(v3(m.range(-0.35, 0.35), m.range(-0.1, 0.2), m.range(-0.35, 0.35))))
-        let far = long * r * m.range(0.55, 1.0) * (if m.lod == 1 { 1.1 } else { 1.0 })
-        let thick = far * (if m.lod == 1 { 0.36 } else { 0.19 })
-        if m.lod == 1 {
+        let far = long * r * m.range(0.55, 1.0) * [1.0f32, 1.1, 1.0][m.lod.to_u64()]
+        let thick = far * [0.19f32, 0.36, 0.55][m.lod.to_u64()]
+        if m.lod > 0 {
             m.finger(foot, foot.add(way.scale(far)), thick, tone.low, tone.high, 1.0, 0.0)
             continue
         }
@@ -129,9 +132,6 @@ pub fn Mesh.pad(mut m: Mesh, mid: math.Vec3, r: f32, lift: f32, tone: Tone, fing
         }
     }
 }
-
-const BONE: math.Vec3 = math.Vec3 { x: 0.62, y: 0.52, z: 0.40 }
-const BONE_LOW: math.Vec3 = math.Vec3 { x: 0.50, y: 0.41, z: 0.31 }
 
 /// How tall a coral tree stands, how wide its crown reaches and how thick its trunk is.
 @derive(Copy)
@@ -256,12 +256,14 @@ pub fn sea_fan(number: u32, lod: u32) -> Mesh {
     let tall = m.range(1.0, 1.7)
     let curl = m.range(0.10, 0.28)
     let todo: Vec<(f32, f32, f32, f32, u32)> = [(0.0, -0.1, 0.0, tall * 0.30, 0)]
-    let deep: u32 = [7u32, 6, 3][lod.to_u64()]
+    let deep: u32 = [7u32, 6, 4][lod.to_u64()]
     let next: u64 = 0
     while next < todo.len() {
         let (x, y, a, long, depth) = todo[next]
         next += 1
         let (sn, cs) = std.f32.sin_cos(a)
+        // Where a simpler form ends early, its last twigs reach as far as the finer ones of the full form.
+        if depth >= deep { long *= [1.0f32, 1.7, 2.9][lod.to_u64()] }
         let nx = x + sn * long
         let ny = y + cs * long
         let wide = 0.045 * std.f32.pow(0.78, depth.to_f32()) * (if lod == 2 { 2.6 } else if lod == 1 { 1.5 } else { 1.0 })
@@ -279,7 +281,7 @@ pub fn sea_fan(number: u32, lod: u32) -> Mesh {
         // Branches lean apart but keep upright.
         let open = m.range(0.30, 0.48)
         for s in [-1.0f32, 1.0] { todo.push((nx, ny, a * 0.93 + s * open, long * m.range(0.70, 0.90), depth + 1)) }
-        if depth < 3 && lod < 2 { todo.push((nx, ny, a + m.range(-0.1, 0.1), long * 0.75, depth + 2)) }
+        if depth < 3 { todo.push((nx, ny, a + m.range(-0.1, 0.1), long * 0.75, depth + 2)) }
     }
     m
 }

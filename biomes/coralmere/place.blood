@@ -216,3 +216,28 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
     for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
     false
 }
+
+/// Where creatures live: the empty shells in a rectangle, each big enough to sleep in. They lie half in the sand, so whoever
+/// lives there gets to the water and to the land.
+pub fn homes(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
+    let out: Vec<Stand> = []
+    for p in large_in(x0, z0, x1, z1) { if p.shape / 10000 == SPIRAL { out.push(p) } }
+    out
+}
+
+/// How deep the water is at a place, 0 where the ground is dry.
+pub fn depth(x: f64, z: f64) -> f32 {
+    let l = Land.at(x, z)
+    std.f32.max(0.0, l.water(x, z) - l.ground(x, z).y)
+}
+
+/// How strongly the air rises at a place, 0 to 1: over the pale islands, which the sun warms faster than the sea.
+pub fn rising(x: f64, y: f64, z: f64) -> f32 {
+    let best: f32 = 0.0
+    for a in Land.at(x, z).islands {
+        let dx = (x - a.x).to_f32()
+        let dz = (z - a.z).to_f32()
+        best = std.f32.max(best, step01(1.1, 0.4, std.f32.sqrt(dx * dx + dz * dz) / a.r))
+    }
+    best * step01(0.0, 6.0, y.to_f32()) * step01(90.0, 45.0, y.to_f32())
+}
