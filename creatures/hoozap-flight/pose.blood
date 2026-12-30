@@ -42,8 +42,8 @@ pub struct Pose {
 }
 
 /// Where the wings are in a beat: 1 is up, -1 is down. They go down a little faster than up.
-priv fn stroke(p: f32) -> f32 {
-    let p = p - std.f32.floor(p)
+priv fn stroke(beat: f32) -> f32 {
+    let p = beat - std.f32.floor(beat)
     std.f32.cos(if p < DOWN { p / DOWN } else { 1.0 + (p - DOWN) / (1.0 - DOWN) } * std.f32.PI)
 }
 
@@ -77,7 +77,7 @@ priv fn Pose.tick(mut p: Pose, b: Bird, wish: Wish, dt: f32) {
     // The crown of his head points this far above his path: he sits up when slow or working hard, and lies flat when fast.
     let _ = p.lean.go(mix(mix(0.66, 0.36, fast) + 0.16 * p.deep + 0.20 * (1.0 - smooth(6.0, 9.0, b.speed)), 0.10, b.tuck), 7.0, 0.9, dt)
     let _ = p.roll.go(b.bank, 13.0, 0.85, dt)
-    let _ = p.press.go(std.f32.clamp(0.26 * b.load, -0.1, 0.8) * (1.0 - b.tuck) + 0.05 * std.f32.clamp(b.air.y, -3.0, 6.0) * (1.0 - b.tuck), 15.0, 0.45, dt)
+    let _ = p.press.go(std.f32.clamp(0.17 * b.load, -0.1, 0.6) * (1.0 - b.tuck) + 0.05 * std.f32.clamp(b.air.y, -3.0, 6.0) * (1.0 - b.tuck), 15.0, 0.45, dt)
     let _ = p.lift.go(std.f32.clamp(0.06 * (b.load - 1.0) + 0.015 * b.air.y, -0.15, 0.25), 9.0, 0.5, dt)
     let slow = 1.0 - smooth(6.5, 11.0, b.speed)
     let _ = p.spread.go(mix(0.12 + 0.34 * slow + 0.16 * b.lean.abs() + 0.10 * std.f32.max(wish.climb, 0.0), -0.12, b.tuck), 8.0, 0.8, dt)
@@ -112,7 +112,7 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
         let m: f32 = if k == 0 { -1.0 } else { 1.0 }
         let o = k * 8
         let inner = std.f32.max(0.0, m * p.side.at)
-        p.joints[o] = open * (0.10 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * b.tuck
+        p.joints[o] = open * (0.07 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * b.tuck
         p.joints[o + 1] = open * 0.10 + deep * (0.62 * (late - s) + 0.18 * s - 0.30 * rising)
         // The wings meet the air at a small angle, whatever the body does.
         p.joints[o + 2] = e - 0.09 * open - 0.05 * std.f32.max(b.load - 1.0, 0.0) + deep * (0.16 * falling - 0.22 * rising)

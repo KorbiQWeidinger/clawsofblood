@@ -89,11 +89,16 @@ pub fn air(x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
     let low = std.f32.exp(-std.f32.max(0.0, y.to_f32() - ground(x, z)) / 26.0)
     let up = (w.x * (ground(x + 8.0, z) - ground(x - 8.0, z)) + w.z * (ground(x, z + 8.0) - ground(x, z - 8.0))) / 16.0
     let up = std.f32.clamp(up * 1.4 * low, -0.7, 3.2)
+    let still: f32 = 0.0
     for l in lifts(x, z, 60.0) {
         let d2 = ((l.x - x) * (l.x - x) + (l.z - z) * (l.z - z)).to_f32()
         let h = y.to_f32()
-        up += l.fast * std.f32.exp(-d2 * d2 / (l.wide * l.wide * l.wide * l.wide)) * smooth(l.foot - 2.0, l.foot + 10.0, h) * (1.0 - smooth(l.top - 30.0, l.top + 6.0, h))
+        let inside = std.f32.exp(-d2 * d2 / (l.wide * l.wide * l.wide * l.wide)) * smooth(l.foot - 2.0, l.foot + 10.0, h) * (1.0 - smooth(l.top - 30.0, l.top + 6.0, h))
+        up += l.fast * inside
+        still = std.f32.max(still, inside)
     }
+    // The columns shelter from the breeze, so that whoever circles in one is not blown out of it.
+    let w = w.scale(1.0 - 0.9 * still)
     math.Vec3.new(w.x, up, w.z)
 }
 

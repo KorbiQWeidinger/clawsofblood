@@ -52,6 +52,10 @@ never `/favicon.png`.
 - `creatures/hoozap-bold/`: Hoozap from triangles in a comic style: one skin over the whole bird with painted fur on it, in a mirrored rest pose for a rig.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
+- `creatures/hoozap-bold/rig/rig.blood`: the joints of the bird built from triangles, as the graphics card moves them.
+- `creatures/hoozap-flight/`: Hoozap flying, at `/creatures/hoozap-flight/`. `flight.blood` holds the rules of flying and knows nothing of the
+  world, so any land can use it: it is told how the air moves, how high the ground is and what lies ahead. `pose.blood` turns the flight into joints,
+  `camera.blood` follows him, `world.blood` is a simple land to try it over. `window.flight` in `host.ts` flies by fixed controls for pictures.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.

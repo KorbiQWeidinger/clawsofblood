@@ -1,0 +1,63 @@
+/// The land and its air, and Hoozap flying through both.
+namespace flight
+
+test "the land begins again without a step" {
+    for i in 0..200 {
+        let x = i.to_f64() * 5.3
+        assert (land(x, 0.0) - land(x, ROUND)).abs() < 0.001
+        assert (land(0.0, x) - land(ROUND, x)).abs() < 0.001
+        assert (land(-0.01, x) - land(0.01, x)).abs() < 0.1
+    }
+}
+
+test "a gliding bird that circles in rising air gains height without touching his stamina" {
+    let found: u64 = 0
+    for l in lifts(512.0, 512.0, 400.0) {
+        let b = Bird { x: l.x - 9.0, y: l.foot.to_f64() + 25.0, z: l.z }
+        for i in 0..900 {
+            b.step(Wish { turn: 0.85 }, around(b, i.to_f64() / 60.0), 1.0 / 60.0)
+        }
+        if b.y > l.foot.to_f64() + 45.0 { found += 1 }
+        assert b.stamina == 1.0
+    }
+    assert found >= lifts(512.0, 512.0, 400.0).len() * 3 / 4
+}
+
+test "he never flies into the land, whatever he does" {
+    for k in 0..12 {
+        let b = Bird { x: k.to_f64() * 83.0, y: 90.0, z: k.to_f64() * 131.0, yaw: k.to_f32() * 0.5 }
+        let wish = Wish { turn: (k % 3).to_f32() - 1.0, climb: -1.0, flap: (k % 2).to_f32(), dive: if k % 4 == 0 { 1.0 } else { 0.0 } }
+        for i in 0..1800 {
+            b.step(wish, around(b, i.to_f64() / 60.0), 1.0 / 60.0)
+            brush(mut b)
+            assert b.y.to_f32() > ground(b.x, b.z) + 0.2
+        }
+    }
+}
+
+test "his joints stay within what the mesh can bend" {
+    let b = Bird {}
+    let p = Pose {}
+    for i in 0..3600 {
+        let t = i.to_f32() / 60.0
+        let wish = Wish { turn: std.f32.sin(t * 1.3), climb: std.f32.sin(t * 0.9), flap: if (i / 90) % 2 == 0 { 1.0 } else { 0.0 }, dive: if (i / 200) % 5 == 4 { 1.0 } else { 0.0 } }
+        b.step(wish, around(b, t.to_f64()), 1.0 / 60.0)
+        p.follow(b, wish, 1.0 / 60.0)
+        for j in p.joints { assert j.abs() < 1.8 }
+        let head = std.f32.sqrt(p.joints[28] * p.joints[28] + p.joints[29] * p.joints[29] + p.joints[30] * p.joints[30])
+        assert head < 1.13
+        assert (p.left.length_sq() - 1.0).abs() < 0.01 && p.left.dot(p.crown).abs() < 0.01
+    }
+}
+
+test "the first wing is his left one, and leaning right lowers the right" {
+    let b = Bird { bank: 0.6 }
+    let p = Pose {}
+    for _ in 0..120 { p.follow(b, Wish {}, 1.0 / 60.0) }
+    assert p.left.x < -0.5 && p.left.y > 0.4
+}
+
+test "all shaders exist and nothing past them" {
+    for i in 0..11 { assert shader(i.to_u32()).len() > 100 }
+    assert shader(11).len() == 0
+}
