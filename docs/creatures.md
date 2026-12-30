@@ -68,7 +68,14 @@ A move is three things, each in its own file:
 | `pose.blood` | turns the movement into numbers for the joints | the rules' inside |
 | `camera.blood` | follows | |
 
-The rules are told about the world in `Around`: how the air moves there, and how high the ground is now and a little ahead. **Whoever puts a creature into a biome fills `Around` and changes neither.** So every creature works in every biome.
+The rules are told about the world in `Around`: how the air moves there, and how high the ground is now and a little ahead. **Whoever puts a creature into a biome fills `Around` and changes neither.**
+
+That happens in one file, `play/land.blood`, the only place where creature and biome meet:
+
+- `Sky.around` fills `Around` from the biome's ground and wind, and adds rising air.
+- `Wood.steer` turns him away from walls and trunks ahead, `Wood.hold` pushes him out of them, `Wood.sight` keeps the camera's view free.
+
+Today `play/` holds exactly one creature and one biome. **A second creature** brings its own rules, pose and rig. **A second biome** needs its own version of `land.blood` with the same functions, and a page that offers the `window.Flyer` hook as the forest's `host` does. `play/` has to learn to choose between them when that day comes; don't prepare it earlier.
 
 - Time is cut into small fixed steps inside the rules, so the frame rate hardly matters.
 - What a move has to feel like is written as tests: "gliding sinks slowly", "he never stands still in the air", "a tap gives one whole beat", "he turns the way he is asked, and right is right".
@@ -89,6 +96,9 @@ What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri
 - every shader exists
 
 ## Traps
+
+- The height of the ground does not find every wall: cliffs bulge out below their edge. Ask whether the place itself is rock, and test with long flights, not single spots.
+- The forest grades its colours at the end, while the creature's paint is chosen for the screen. In a biome the uniform `scene` makes the creature's shader undo that grade. Compare his colours there with his own page.
 
 - A helper written for the right side gets a negative `x` on the left. Use `x.abs()`.
 - A feather too close to a joint stretches when it turns. Give the whole piece one value of `pull`.
