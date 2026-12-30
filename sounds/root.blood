@@ -1,12 +1,12 @@
 /// The module's doors: how a page asks for a sound.
 namespace sounds
 
-/// Sounds 0 to 2 are lightning, 3 to 5 music, 6 to 8 Hoozap's voice, 9 is Hoozap charging up and 10 to 15 are
-/// options for certain things, see picks.blood.
-pub const SOUNDS: u32 = 16
+/// Sounds 0 to 2 are lightning, 3 to 5 music, 6 to 8 Hoozap's voice, 9 is Hoozap charging up and 10 a waterfall and
+/// 11 the wind in the leaves.
+pub const SOUNDS: u32 = 12
 
 /// Brings the options of a kind to the same loudness. Measured, see the README.
-priv const LEVELS: [f32; 16] = [2.2, 0.9, 0.38, 0.4, 0.55, 0.42, 0.5, 0.52, 0.23, 0.5, 0.52, 0.68, 1.1, 0.56, 0.85, 1.65]
+priv const LEVELS: [f32; 12] = [2.2, 0.9, 0.38, 0.4, 0.55, 0.42, 0.5, 0.52, 0.23, 0.5, 0.52, 0.85]
 
 /// How long sound `id` is, in seconds.
 priv fn seconds(id: u32) -> f32 {
@@ -21,7 +21,8 @@ priv fn seconds(id: u32) -> f32 {
         7 => 2.4,
         8 => 6.2,
         9 => 3.0,
-        x if x >= 10 && x <= 15 => ROUND,
+        10 => ROUND,
+        11 => ROUND,
         _ => 0.0,
     }
 }
@@ -38,7 +39,8 @@ priv fn craft(id: u32, strength: f32, metres: f32, seed: u32, rate: f32, mut out
         1 => music(id % 3, rate),
         2 => hoot(id % 3, power, far, start, rate),
         3 if id == 9 => charge(power, far, start, rate),
-        _ => pick(id - 10, power, rate),
+        3 if id == 10 => waterfall(power, rate),
+        _ => leaves(power, rate),
     }
     desk.finish(mut out, LEVELS[id.to_u64()])
 }
