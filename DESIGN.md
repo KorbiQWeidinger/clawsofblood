@@ -35,6 +35,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the [attacks](#fighting), one after the other, the Thunder Jump first
 - [fighting](#fighting) wild Hoozaps, with health for both sides
 - collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
+- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo. They can be seen and tried on a page of their own, not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -139,7 +140,7 @@ This replaces the wheel and switching in the middle of a fight.
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
 - At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
-- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
 
 **Proposed**
 
