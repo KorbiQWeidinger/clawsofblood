@@ -1,0 +1,91 @@
+// How somebody comes into the world, drawn at their place in it. A birth is only a place, a time, a number, a species and a
+// colour; everything one sees follows from these in birth.blood. So a birth told over the network looks the same for all
+// who are near: `Births.begin` with the same words draws anybody's.
+
+/** Who comes: the species, and the colour of its light, 0 to 1. */
+type Comer = { species: string; tint: [number, number, number] };
+/** `at` is on the clock of [[Births]], in seconds. */
+interface Birth extends Comer { seed: number; x: number; y: number; z: number; yaw: number; at: number }
+
+type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
+type Painter = (vertex: number, fragment: number) => Paint;
+
+const Births = (() => {
+  /** How a species appears: the shaders of its particles and its threads of lightning (play/look.blood), how many, and its call. */
+  type Way = { sparks: number; count: number; threads: number; many: number; call: string };
+  // A new species adds a line here and its shaders; `birth` in birth.blood keeps the time.
+  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' } };
+  const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
+
+  type Ribbons = { va: WebGLVertexArrayObject; vbo: WebGLBuffer; n: number };
+  /** A birth on this page: what belongs to its place, and its numbers of this moment. */
+  type Shown = Birth & { foot: number; vessels: Ribbons; bolt: Ribbons; light: number; whole: number; veins: number; swing: number; phase: number; told: number };
+  let shown: Shown[] = [], ear = { x: 0, y: 0, z: 0 }, clock = 0, begin = (_b: Birth): Shown => { throw Error('not open yet'); }, look = (_b: Shown) => {}, forget = (_b: Shown) => {};
+  let glow = (_lens: Float32Array, _high: number, _cam: { x: number; y: number; z: number }) => {};
+  /** What the forest gets, see ARRIVAL in biomes/voltwood/shaders.blood. */
+  const numbers = new Float32Array(8);
+
+  const open = (gl: WebGL2RenderingContext, x: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>) => {
+    const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), none = gl.createVertexArray();
+    const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: paint(way.sparks, 1), thread: paint(way.threads, 1) }); } return w; };
+    known('hoozap');
+    const bed = room<Float32Array>(PIECES * 32), out = room<Float32Array>(16);
+    const ribbons = (n: number): Ribbons => {
+      const va = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(x.memory.buffer as ArrayBuffer, bed, n * 8), gl.STATIC_DRAW);
+      for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
+      gl.bindVertexArray(null); return { va, vbo, n };
+    };
+    look = b => { b.phase = x.play_birth(out, 4, clock - b.at, calm); [b.light, b.whole, b.veins, b.swing] = new Float32Array(x.memory.buffer, out, 4); };
+    begin = b => {
+      const foot = x.play_ground(b.x, b.y, b.z), vessels = ribbons(x.play_vessels(bed, PIECES * 8, b.x, foot, b.z, b.seed)), bolt = ribbons(x.play_stroke(bed, PIECES * 8, b.seed));
+      const s: Shown = { ...b, foot, vessels, bolt, light: 0, whole: 0, veins: 0, swing: 1, phase: 0, told: 0 }; look(s); shown.push(s); return s;
+    };
+    forget = b => { for (const r of [b.vessels, b.bolt]) { gl.deleteVertexArray(r.va); gl.deleteBuffer(r.vbo); } };
+    glow = (lens, high, cam) => {
+      if (!shown.length) return;
+      gl.blendEquation(gl.MAX);
+      for (const b of shown) {
+        const s = clock - b.at; if (s < 0) continue;
+        const { way, spark, thread } = known(b.species), px = b.x - cam.x, py = b.y - cam.y, pz = b.z - cam.z;
+        gl.useProgram(line.p); gl.uniform1i(line.u('uDepth'), 4); gl.uniformMatrix4fv(line.u('lens'), false, lens); gl.uniform3fv(line.u('tint'), b.tint);
+        gl.uniform4f(line.u('beats'), s - STRIKE, b.veins, calm ? 0 : 1, s);
+        gl.uniform4f(line.u('heart'), px, b.foot - cam.y, pz, high); gl.bindVertexArray(b.vessels.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.vessels.n);
+        if (!calm && s > STRIKE && s < STRIKE + 1.2) { gl.uniform4f(line.u('heart'), px, py, pz, high); gl.bindVertexArray(b.bolt.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.bolt.n); }
+        gl.bindVertexArray(none);
+        for (const [p, n] of [[spark, way.count], [thread, calm ? 0 : way.many * LONG]] as const) {
+          if (!n) continue;
+          gl.useProgram(p.p); gl.uniform1i(p.u('uDepth'), 4); gl.uniformMatrix4fv(p.u('lens'), false, lens); gl.uniform3fv(p.u('tint'), b.tint);
+          gl.uniform4f(p.u('heart'), px, py, pz, high); gl.uniform4f(p.u('when'), s, STRIKE, b.y - b.foot, b.seed % 997); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+        }
+      }
+      gl.blendEquation(gl.FUNC_ADD); gl.bindVertexArray(null);
+    };
+  };
+
+  return {
+    numbers, open,
+    glow: (lens: Float32Array, high: number, cam: { x: number; y: number; z: number }) => glow(lens, high, cam),
+    /** Seconds since the page began. */
+    get clock() { return clock; },
+    begin: (b: Birth) => begin(b),
+    /** Moves all births on. */
+    step(dt: number) {
+      clock += dt; if (!shown.length) return;
+      for (const b of shown) {
+        look(b); const s = clock - b.at, metres = Math.max(25, Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z));
+        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play('forest.thunder', { metres, wait: true }); }
+        if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; if (metres < 60) window.Sound?.play(WAYS[b.species].call, { wait: true }); }
+      }
+      shown = shown.filter(b => { if (b.phase < 3) return true; forget(b); return false; });
+    },
+    /** Sets the forest's numbers for a camera: the brightest birth lights what stands around it. */
+    feel(cam: { x: number; y: number; z: number }) {
+      ear = cam; let b: Shown | null = null; for (const s of shown) if (s.light > (b?.light ?? .002)) b = s;
+      if (b) numbers.set([b.x - cam.x, b.y - cam.y, b.z - cam.z, b.light, ...b.tint, 0]); else numbers.fill(0);
+    },
+    /** For pictures: only this birth, at a moment of it. */
+    pose(b: Omit<Birth, 'at'>, s: number) { shown.forEach(forget); shown = []; const now = begin({ ...b, at: clock - s }); return now; },
+  };
+})();

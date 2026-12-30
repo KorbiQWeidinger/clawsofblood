@@ -49,6 +49,8 @@ declare namespace Forest {
     cam: Camera;
     /** Where they are, from the camera, and how wide the leaves in between make room. */
     seen: Float32Array;
+    /** The light of somebody being born: eight numbers, see ARRIVAL in shaders.blood. Without them, or all 0, there is none. */
+    arrival?: Float32Array;
     open(ground: Ground): Promise<void>;
     /** May change the camera's numbers after voltwood_view has written them. */
     view(numbers: Float32Array, w: number, h: number): void;
@@ -56,6 +58,8 @@ declare namespace Forest {
     solid(clock: number): number;
     /** Adds light after the sky. */
     light(clock: number): void;
+    /** Adds light after water and mist. The depth of the picture is texture 4; what lies behind something has to be left out by its shader. */
+    glow?(): void;
     /** What to add to the readout. */
     lines(): string[];
     /** Called once the forest has grown. */
@@ -82,6 +86,10 @@ declare namespace Forest {
 
   /** `window.voltwood`: for tests, pictures and the page's other scripts. */
   interface World {
+    /** How many pieces in sight are still being carved. */
+    readonly growing: number;
+    /** How much of what was wanted so far is there, 0 to 1. */
+    readonly grown: number;
     ready?: boolean; clock: number; instant: boolean; cam: Camera; Q: Quality;
     /** Set one to 0 to leave it out of the picture. */
     parts: Record<'solid' | 'leaves' | 'veins' | 'sky' | 'mist' | 'water' | 'sparks' | 'bloom', number>;

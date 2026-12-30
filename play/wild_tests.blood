@@ -181,3 +181,29 @@ test "a damaged note never stops the game" {
     let k = kept_from([1.0, 77.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 0)
     assert k.all.len() == 1 && k.all[0].seed == 12 && k.worn == 0
 }
+
+test "while the menu is open he flies by himself, stays up and near, and wins nobody" {
+    let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
+    let flock = wild_open([])
+    let at: [f64; 5] = [0.0; 5]
+    for i in 0..3600u64 {
+        let k = std.f32.min(1.0, i.to_f32() / 33.0)
+        front(id, k, 0.0, 0.4, 1.9, 0.8)
+        alone(id, flock, k)
+        fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, i.to_f64() / 60.0, 1.6)
+        // One right beside him.
+        if i % 200 == 100 { where_(id, mut at); wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0) }
+        assert wild_step(flock, id, 1.0 / 60.0, i.to_f64() / 60.0, 1000.0) == 0
+        where_(id, mut at)
+        assert at[1].to_f32() > height(at[0], at[2], SEA) + 1.0
+        assert gap(at[0], at[2], 0.0, 34.0) < 160.0
+    }
+    // Then the player has him back, and touching one counts again.
+    alone(id, flock, 0.0)
+    wild_clear(flock)
+    wild_step(flock, id, 0.0, 60.0, 1000.0)
+    wild_clear(flock)
+    wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0)
+    assert wild_step(flock, id, 1.0 / 60.0, 60.0, 1000.0) == 5
+    end(id)
+}

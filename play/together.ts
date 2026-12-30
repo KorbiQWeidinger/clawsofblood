@@ -5,7 +5,6 @@
 // Nothing is contacted before the player says yes with `Together.join()`. The public service and the players he is connected
 // to can see his internet address. An id is made anew for every visit; his lasting key (player.ts) is only told to players he
 // is connected to directly, never to the public service.
-type Spot = { x: number; y: number; z: number; yaw: number };
 
 /** The public service: small messages that everyone who listens to an address gets (MQTT over a web socket). */
 const DoorTo = (url: string, tell: { up(): void; heard(topic: string, data: Uint8Array<ArrayBuffer>): void }) => {
@@ -243,10 +242,10 @@ var Together = (() => {
       // Once the first are known, half a second more brings those close to them.
       await until(3, () => places().length > 3 && now() - Math.max(from, since) > 1 ? true : null); return places().map(p => ({ x: p.x, z: p.z }));
     },
-    /** A place some way from the friend who sent the invite, looking at him, or null. */
-    async landing(): Promise<Spot | null> {
+    /** Where the friend is who sent the invite, or null. */
+    async landing(): Promise<{ x: number; y: number; z: number } | null> {
       if (!friend || !agreed) return null; void join();
-      const him = await until(6, () => places().find(p => p.id === friend) ?? null), a = him ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] }); return a && { x: a.x, y: a.y, z: a.z + 50, yaw: 0 };
+      return await until(3, () => places().find(p => p.id === friend) ?? null) ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] });
     },
     /** An address that brings a friend to him, for as long as he plays. */
     invite() { hosting = true; if (x) x.net_host(id, 1); const test = /[?&](door=\w+)/.exec(location.search)?.[1]; return `${location.href.split(/[?#]/)[0]}${test ? '?' + test : ''}#with=${hex(me)}.${Math.round(stand.x)}.${Math.round(stand.z)}`; },

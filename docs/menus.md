@@ -11,7 +11,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 - **Press everything yourself before showing it**: every button of every page, at its place on the screen, with mouse, touch, keys and controller. Asking the page to click a button proves nothing. Once an invisible box lay over the buttons and only a real press showed it.
 - **The world stays visible and sharp.** A pane is a tint of 50 %, the world behind a menu gets a veil of 50 %. **No `backdrop-filter`**: blurring a moving picture costs the phone its frames.
 - **One thing glows**: the selection, with a thin edge in the accent colour. It glides from button to button. Pressed is the solid accent.
-- **Colours follow the creature.** Never write a colour into a page; use `--ink`, `--soft`, `--accent`, `--deep`. Only stamina (yellow) and health (red) keep theirs.
+- **Colours follow the creature.** Never write a colour into a page; use `--ink`, `--soft`, `--accent`, `--deep`. Only stamina (green), level (yellow) and health (red) keep theirs, a little see-through like everything else.
 - **Text stays readable over anything.** `Look.reads(traits)` gives the weakest contrast with pure white behind the glass. It must not fall below 4.3; check it after changing `--veil`, `--pane` or the theme.
 - **Touch, mouse, keys and controller do everything**, in both directions of the screen. On a wide screen the panel stands beside the creature, on a tall one below it.
 - Font: Geist, in `site/fonts/` with its licence. It and the pictures of the lists in `site/pictures/` are the only things loaded that are not made by code; nothing in the game uses the pictures.
@@ -41,13 +41,13 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. One screen beside or below your creature, which turns to you: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound and Show fps. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound and Show fps. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
 
-The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. The number inside is a percentage, for the level it is the level; the menu shows the real numbers.
+The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is a percentage, for the level it is the level; the menu shows the real numbers.
 
 `creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have.
 

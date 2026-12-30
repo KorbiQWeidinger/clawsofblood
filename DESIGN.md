@@ -87,17 +87,20 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name. No buttons.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. No buttons.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. A blinking "join" says that it can start.
 - Enter, A or a touch starts the game. Only then does the spawning begin.
-- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly. Later, other players see it too.
-- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit.
+- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
+- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
+- You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
 - The title screen shows how many players are online in total. In the game you see only how many are close.
 
 **Proposed**
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
-- The world loads behind the title animation, so there is no separate loading screen.
+- The world loads behind the title, and the forest around your place during the journey, so there is no separate loading screen.
+- You start facing the other players. With nobody online it is always the same clearing between two old trees.
 - You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
 ## Health, stamina and level
@@ -108,6 +111,8 @@ flowchart LR
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit.
 
 This replaces the two curved particle bars.
 
