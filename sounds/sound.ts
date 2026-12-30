@@ -7,6 +7,8 @@
 //       pan        -1 for left to 1 for right
 //       wait       true: when sound is not allowed yet, play it at the first tap instead of dropping it
 //
+//   Sound.prepare('hoozap.jump')          has the next one ready, for sounds that may not come a moment late
+//
 //   Sound.keep('forest.fall', { ... })    something that sounds on and on; call it every frame
 //       strength   0 to 1, how much of it there is right now, such as how hard the wind blows
 //       metres, pan as above
@@ -56,7 +58,7 @@ var Sound = (() => {
     'hoozap.hello': { id: 7, when: 'Hoozap appears, or you tap him', level: .8, strength: .65, metres: 4, gap: 1.2 },
     'hoozap.charge': { id: 9, when: 'Hoozap charges up', level: .7, strength: .7, metres: 5, gap: 2 },
     'hoozap.chest': { id: 1, when: 'Hoozap’s chest mark flickers', level: .12, strength: .1, metres: 6, gap: 9 },
-    'hoozap.dodge': { id: 1, when: 'Lightning dodge', level: .6, strength: .8, metres: 5, gap: .3, later: true },
+    'hoozap.jump': { id: 12, when: 'The Thunder Jump', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
@@ -142,12 +144,25 @@ var Sound = (() => {
     const now = performance.now() / 1000;
     if (now - (heard[name] ?? -1e9) < it.gap || busy > 5) return;
     heard[name] = now; busy++;
-    sound(it, how).catch(complain).finally(() => { busy--; });
+    sound(name, how).catch(complain).finally(() => { busy--; });
   };
-  const sound = async (it: SoundEvent, how: SoundHow) => {
-    const { audio, out } = speakers();
+  const craftOne = async (it: SoundEvent, how: SoundHow) => {
+    const { audio } = speakers();
     shop ??= workshop();
-    const b = await buffer(await shop.make({ id: it.id, strength: how.strength ?? it.strength, metres: how.metres ?? it.metres, seed: 1 + Math.floor(Math.random() * 65000), rate: audio.sampleRate }));
+    return buffer(await shop.make({ id: it.id, strength: how.strength ?? it.strength, metres: how.metres ?? it.metres, seed: 1 + Math.floor(Math.random() * 65000), rate: audio.sampleRate }));
+  };
+  // Calculating takes a moment. What has to start in the same instant is calculated before, always one ahead, and so with
+  // the strength and distance of its event.
+  const wanted = new Set<string>(), stock: Record<string, Promise<AudioBuffer> | undefined> = {};
+  const stockUp = () => {
+    if (!open) return;
+    for (const name of wanted) stock[name] ??= craftOne(events[name], {}).catch(e => { wanted.delete(name); throw e; });
+  };
+  const prepare = (name: string) => { if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
+  const sound = async (name: string, how: SoundHow) => {
+    const it = events[name], { audio, out } = speakers(), ready = stock[name];
+    if (ready) { stock[name] = undefined; stockUp(); }
+    const b = await (ready ?? craftOne(it, how));
     if (!allowed()) return;
     const source = audio.createBufferSource(), gain = audio.createGain(), side = audio.createStereoPanner();
     source.buffer = b; gain.gain.value = it.level; side.pan.value = Math.max(-1, Math.min(1, how.pan ?? 0)) * .8;
@@ -234,7 +249,7 @@ var Sound = (() => {
     if (muted) return;
     // The browser may start the sound a moment after the tap, so what waits for it listens for that.
     speakers().audio.onstatechange = catchUp;
-    if (!open) { open = true; if (place) enter(); }
+    if (!open) { open = true; stockUp(); if (place) enter(); }
     if (audio!.state !== 'running') settle();
   };
   const mute = (on: boolean) => {
@@ -262,5 +277,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, lasting, scenes, play, keep, scene, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, scenes, play, prepare, keep, scene, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();

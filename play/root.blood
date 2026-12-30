@@ -26,8 +26,61 @@ priv struct Flight {
     /// How far the camera has gone round to his front, and where he stands in the picture then.
     turned: f32 = 0.0
     free: hoozap_moves.Free = hoozap_moves.Free { x: 0.0, y: 0.0, wide: 2.0, high: 2.0 }
+    attack: hoozap_moves.Attack = hoozap_moves.Attack {}
+    /// For how many more seconds he tries the attack he was asked for. So a press a moment too early still counts.
+    asked: f32 = 0.0
+    /// Crystals to practise on, at most `CRYSTALS`. There are none unless the page asks for them.
+    crystals: Vec<hoozap_moves.Target> = []
+    planted: u32 = 0
     /// How far the camera stands round in front of him, see title.blood.
     swing: f32 = 0.0
+}
+
+const CRYSTALS: u64 = 4
+const PATIENCE: f32 = 0.18
+
+/// Begins the Thunder Jump, bent toward a target and round what stands in the way.
+priv fn Flight.jump(mut f: Flight, wish: hoozap_moves.Wish) {
+    // The count starts somewhere else each time, or every visit would begin with the same luck.
+    if f.attack.mark == 0 { f.attack.mark = 1 + (std.f64.max(f.time, 0.0) * 1000.0).to_u64() * 256 }
+    let lives: Vec<hoozap_moves.Life> = []
+    for t in f.crystals { lives.push(t.life) }
+    let plan = f.attack.plan(f.bird, wish, lives)
+    let room: [f32; 4] = [0.0; 4]
+    for i in 0..4 {
+        room[i] = f.wood.room(f.bird, plan.ways[i])
+        if room[i] >= hoozap_moves.JUMP { break }
+    }
+    let k = hoozap_moves.best(room)
+    if f.attack.jump(mut f.bird, plan, k, room[k]) { f.asked = 0.0 }
+}
+
+/// Keeps crystals ahead of him: a new one grows where one was broken or left far behind.
+priv fn Flight.plant(mut f: Flight) {
+    for i in 0..f.crystals.len() {
+        let t = f.crystals[i]
+        let dx = t.life.x - f.bird.x
+        let dz = t.life.z - f.bird.z
+        if !t.over() && dx * dx + dz * dz < 4900.0 { continue }
+        f.planted += 1
+        let n = f.planted.to_u64()
+        let side = (hoozap_moves.dice(n, 11) - 0.5) * 1.1
+        let far = 22.0 + 20.0 * hoozap_moves.dice(n, 12)
+        let .Some(home) = f.wood.perch(f.bird, far, side, (hoozap_moves.dice(n, 13) - 0.3) * 6.0) else { continue }
+        // They keep apart, so that a jump meets one at a time.
+        let close = false
+        for o in f.crystals {
+            let ox = o.life.x - home[0]
+            let oz = o.life.z - home[2]
+            if ox * ox + oz * oz < 144.0 { close = true }
+        }
+        if close { continue }
+        // Every other one drifts to and fro, which makes it harder to hit.
+        let moves = f.planted % 2 == 0
+        let (s, c) = std.f32.sin_cos(f.bird.yaw)
+        f.crystals[i] = hoozap_moves.Target.at(f.planted, home, math.Vec3.new(c, 0.0, s), if moves { 2.0 } else { 0.0 }, 7.0)
+        return
+    }
 }
 
 /// Starts a flight at a place, looking along `yaw`. Returns its handle, 0 when there is no room.
@@ -60,33 +113,63 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             let d = std.f32.min(left, 1.0 / 60.0)
             f.look -= d
             let near = f.sky.around(f.bird, f.time)
-            let asked = hoozap_moves.Wish { turn, climb, flap, dive }
+            let wants = hoozap_moves.Wish { turn, climb, flap, dive }
             if f.alone > 0.0 {
                 f.pilot.time += d
                 let other = f.other ?? f.bird
                 let alarm: f32 = if f.other is .Some(_) { SHY } else { -1.0 }
                 let own = f.pilot.wish(f.bird, near, other, alarm, d)
                 let k = f.alone
-                asked = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
+                wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
             if f.look <= 0.0 {
-                f.steer = f.wood.steer(f.bird, asked.turn, f.steer)
+                f.steer = f.wood.steer(f.bird, wants.turn, f.steer)
                 f.look = 0.05
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
-            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(asked.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..asked }
-            f.bird.step(f.wish, near, d)
+            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..wants }
+            if f.asked > 0.0 {
+                f.asked -= d
+                f.jump(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb })
+            }
+            // While an attack holds him it moves him. What is left of the time he flies.
+            let fly = f.attack.step(mut f.bird, d)
+            if fly > 0.0 { f.bird.step(f.wish, near, fly) }
+            for i in 0..f.crystals.len() {
+                f.crystals[i].step(d)
+                let _ = f.crystals[i].meet(f.attack)
+            }
+            f.plant()
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
-            f.camera.follow(f.bird, [look_x, look_y], aspect, d)
+            f.camera.follow(f.left_behind(), [look_x, look_y], aspect, d)
             f.time += d.to_f64()
             left -= d
         }
         // Without a step the camera is still the turned one of the last call: put it back before turning it again.
-        if dt <= 1.0e-6 && f.swing > 0.0 { f.camera.follow(f.bird, [look_x, look_y], aspect, 0.0) }
-        swung(mut f.camera, f.bird, f.swing)
-        if f.turned > 0.0 { f.camera.front(f.bird, f.turned, f.free, aspect) }
+        if dt <= 1.0e-6 && f.swing > 0.0 { f.camera.follow(f.left_behind(), [look_x, look_y], aspect, 0.0) }
+        swung(mut f.camera, f.left_behind(), f.swing)
+        if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
         keep_clear(mut f, dt)
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Where the camera thinks he is: when he jumps it stays behind for a moment, so that one sees the bolt leave.
+priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
+    let b = f.bird
+    b.x -= f.attack.ahead.x.to_f64()
+    b.y -= f.attack.ahead.y.to_f64()
+    b.z -= f.attack.ahead.z.to_f64()
+    b
+}
+
+/// Asks for an attack: 1 is the Thunder Jump. It goes where he is steered.
+@export("play_attack")
+pub fn attack(id: u64, which: u32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        if which == 1 { f.asked = PATIENCE }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -120,14 +203,26 @@ pub fn alone(id: u64, flock: u64, k: f32) -> u32 {
     if ok is .Some(_) { 1 } else { 0 }
 }
 
+/// Puts up crystals to practise on.
+@export("play_practise")
+pub fn practise(id: u64) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        // They are far away at first, so each finds its place in the next steps.
+        while f.crystals.len() < CRYSTALS { f.crystals.push(hoozap_moves.Target.at(0, [1.0e7, 0.0, 0.0], math.Vec3.new(1.0, 0.0, 0.0), 0.0, 0.0)) }
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
 fn keep_clear(mut f: Flight, dt: f32) {
     // The camera comes closer where rock or wood would stand between it and him: at once, and slowly back.
     let c = f.camera
-    let room = f.wood.sight(f.bird, c.x, c.y, c.z)
+    let seat = f.left_behind()
+    let room = f.wood.sight(seat, c.x, c.y, c.z)
     f.room += (room - f.room) * hoozap_moves.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
-    f.camera.x = f.bird.x + (c.x - f.bird.x) * f.room.to_f64()
-    f.camera.y = f.bird.y + (c.y - f.bird.y) * f.room.to_f64()
-    f.camera.z = f.bird.z + (c.z - f.bird.z) * f.room.to_f64()
+    f.camera.x = seat.x + (c.x - seat.x) * f.room.to_f64()
+    f.camera.y = seat.y + (c.y - seat.y) * f.room.to_f64()
+    f.camera.z = seat.z + (c.z - seat.z) * f.room.to_f64()
     let low = (std.f32.max(SEA + 0.6, voltwood.floor_under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
 }
@@ -173,8 +268,9 @@ pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
 }
 
 /// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
-/// joints, then what `Seen` in host.ts names.
-pub const VIEW: u64 = 104
+/// joints, then what `Seen` in host.ts names. From 104 on the attack: what `Attack.show` writes, the way he goes in his own
+/// axes, how many crystals there are, and what `Target.show` writes for each.
+pub const VIEW: u64 = 156
 
 priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
     for k in 0..4 {
@@ -214,7 +310,7 @@ pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera,
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     if out.len() < VIEW || at.len() < 5 { return 0 }
-    let .Some((c, b, p, aspect, touched, swerve)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve) } else { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.attack, f.crystals.clone()) } else { return 0 }
     at[0] = c.x
     at[1] = c.y
     at[2] = c.z
@@ -226,6 +322,9 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
+    a.show(b, mut out, 104)
+    row(mut out, 120, p.inside(a.way), crystals.len().to_f32())
+    for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 124 + i * hoozap_moves.TARGET) }
     let below = std.f32.max(SEA - 3.0, voltwood.floor_under(b.x, b.y, b.z))
     row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
     row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
@@ -574,5 +673,5 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_step(all, wide, 0.0)
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 0) + practise(id)
 }
