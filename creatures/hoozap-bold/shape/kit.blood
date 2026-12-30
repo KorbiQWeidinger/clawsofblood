@@ -124,6 +124,30 @@ pub fn Mesh.limb(mut c: Mesh, part: u8, kind: u8, a: math.Vec3, b: math.Vec3, d:
     }, { u => bezier(a, b, d, u) }, { u, v => v3(u, v, 0.0) })
 }
 
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that bird `seed` has for the feature called `name`. Every feature has a hash of its own, so one that is
+/// added later leaves all others as they are. A name must never change: birds that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 12345)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+
+/// The same as a number from -1 to 1: how far the bird strays from the standard Hoozap there. Bird 0 is the standard.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+
+/// And for number `k` of single piece `i` of the plumage, which has no name.
+pub fn stray(seed: u64, i: u64, k: u64) -> f32 {
+    if seed == 0 { 0.0 } else { (stir(seed * 48271 + i * 69621 + k * 16807 + 12345) % 20001).to_f32() / 10000.0 - 1.0 }
+}
+
 pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
 pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }

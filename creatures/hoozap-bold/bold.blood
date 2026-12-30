@@ -5,16 +5,17 @@ namespace bold
 /// `u32` words per packed vertex.
 pub const WORDS: u64 = 8
 
-pub fn grow() -> Mesh {
+/// Bird 0 is the standard Hoozap. Any other `seed` grows one that differs a little, the same one every time.
+pub fn grow(seed: u64) -> Mesh {
     let c = Mesh.new()
-    let skin = Skin.new()
+    let skin = Skin.new(seed)
     let net = c.skin(skin)
     c.claws()
     c.face(skin)
     c.coat(skin, net)
     c.tufts(skin)
-    c.blades()
-    c.arcs()
+    c.blades(seed)
+    c.arcs(seed)
     // The skin asks its masses, hard parts go along with what they belong to.
     for i in 0..c.verts.len() {
         let p = c.verts[i]
@@ -52,8 +53,8 @@ priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_
 
 /// Packs the vertices into `out`, then the indices of the bird and of its shine. Writes the three counts and returns 1, or 0 when `out` is too small.
 @export("bold_build")
-pub fn build(mut out: [u32], mut counts: [u32]) -> u32 {
-    let c = grow()
+pub fn build(seed: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    let c = grow(seed.to_u64())
     let n = c.verts.len()
     counts[0] = n.to_u32()
     counts[1] = c.index.len().to_u32()
@@ -73,6 +74,22 @@ pub fn build(mut out: [u32], mut counts: [u32]) -> u32 {
     }
     for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
     for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
+    1
+}
+
+/// Which look `seed` has, and one in how many birds has look `kind`: see `shape/looks.blood`.
+@export("bold_kind")
+pub fn kind(seed: u32) -> u32 { kind_of(seed.to_u64()).to_u32() }
+@export("bold_one_in")
+pub fn one_in(kind: u32) -> u32 { if kind.to_u64() < ONE_IN.len() { ONE_IN[kind.to_u64()].to_u32() } else { 0 } }
+
+/// Writes what sets bird `seed` apart without a feather of its own, `TRAITS` numbers that the shaders take as `kin`.
+/// `shade` is a place on the scale of colours from 0 to 1, 2 for white and gold, or less than 0 for the bird's own.
+@export("bold_traits")
+pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
+    if out.len() < TRAITS { return 0 }
+    let all = traits_of(seed.to_u64(), shade)
+    for i in 0..TRAITS { out[i] = all[i] }
     1
 }
 
@@ -135,5 +152,5 @@ pub fn root(flag: u32) -> u32 {
     let counts: [u32; 3] = [0, 0, 0]
     let text: [u8; 1] = [0]
     let nums: [f32; 1] = [0.0]
-    build(mut words, mut counts) + shader_text(0, mut text) + frame(mut nums, [0.0f32])
+    build(0, mut words, mut counts) + traits(0, 0.0, mut nums) + kind(0) + one_in(0) + shader_text(0, mut text) + frame(mut nums, [0.0f32])
 }
