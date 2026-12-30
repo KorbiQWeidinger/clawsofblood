@@ -27,7 +27,7 @@ priv fn Mesh.leaf(mut c: Mesh, t: Tuft, shape: [f32; 6], round: f32) {
     let way = tangent(t.way, n)
     let side = way.cross(n)
     // A tuft is arched, so that it still has a body when it is seen from its edge.
-    let ridge: f32 = if t.kind == ARM_TUFT { 0.26 } else { 0.50 }
+    let ridge: f32 = if t.kind == ARM_TUFT { 0.40 } else { 0.50 }
     let first = c.verts.len().to_u32()
     for r in 0..6 {
         let u = r.to_f32() / 5.0
@@ -116,6 +116,7 @@ priv fn room(p: math.Vec3) -> f32 {
     let q = p.sub(SKULL)
     let size = mix(0.105, 0.120, step01(0.9, 0.2, p.y))
     if q.z > 0.15 && q.y > -0.75 {
+        size = mix(size, 0.074, step01(0.25, 0.50, q.z))
         // The corners of the eye stay free as well.
         let y = q.y - EYE_Y
         let x = q.x - EYE_X
@@ -227,11 +228,13 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
                 let v = k.to_f32() - 1.0
                 let rise = lift * u * (0.5 + 0.5 * u) - 0.10 * half + (if k == 1 { 0.20 } else { -0.06 }) * half
                 let p = e.add(side.scale(v * half * PLUME[r])).add(n.scale(rise))
+                // Half its own place, half the middle of the feather: the markings stay crisp, but run on from one feather to the next.
+                let paint = b.lerp(p, 0.55)
                 let nor = n.add(side.scale(v * mix(0.34, 0.16, fine))).add(way.scale(0.16 * u))
                 let _ = c.vertex(Vertex {
                     pos: if m == 0 { p } else { flip(p) }
                     normal: if m == 0 { nor } else { flip(nor) }
-                    spot: v3(std.f32.min(b.x, 1.99) * (if m == 0 { 1.0 } else { -1.0 }), b.y, b.z)
+                    spot: v3(std.f32.min(paint.x, 1.99) * (if m == 0 { 1.0 } else { -1.0 }), paint.y, paint.z)
                     kind: if low || edge { BODY_TUFT } else { HEAD_TUFT }
                     part: if edge { WINGS } else if low { BODY } else { HEAD }
                     seed
@@ -289,16 +292,17 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
                     // The top row hugs the edge and points along it, the others fan like the long feathers.
                     let (sn, cs) = std.f32.sin_cos((table(FAN, t) - row[5] + 8.0 * (luck(id, 24) - 0.5)) * std.f32.PI / 180.0)
                     let long = row[2] * mix(0.95, 1.0, t) * mix(0.86, 1.16, luck(id, 21))
-                    let (root, _) = skin.land(arm_at(m, t, row[1], f))
+                    let (root, out) = skin.land(arm_at(m, t, row[1], f))
                     // Past the shoulder the coat of the body takes over.
                     if root.x.abs() < 1.04 && skin.area(root) != ON_ARM { continue }
                     c.leaf(Tuft {
-                        root: root.add(v3(0.0, 0.0, f * 0.017 * k.to_f32()))
-                        normal: v3(-0.25 * m * sn, 0.20, f)
+                        root: root.add(v3(0.0, 0.0, f * 0.015 * k.to_f32()))
+                        // They follow the slope of the arm, so that they lie close to it from every side.
+                        normal: out.scale(0.6).add(v3(-0.18 * m * sn, 0.14, f))
                         way: v3(m * cs, -sn, 0.0)
                         long
                         half: long * row[3]
-                        lift: 0.022 + 0.045 * luck(id, 25)
+                        lift: 0.030 + 0.035 * luck(id, 25)
                         curl: -0.10 * m * f
                         kind: ARM_TUFT
                         part: WINGS
