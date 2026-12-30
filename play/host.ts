@@ -31,12 +31,16 @@ interface Window {
   const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 156, REACH = 44;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
+  const HOME = [0, 17, 34, 0] as const, VIEW = 176, REACH = 44;
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? alone() : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, wood = [1e9, 1e9];
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
+  // While the menu is open nobody steers him. Until the wild ones' way of flying is his too, he goes round in a wide circle
+  // and beats his wings when he gets low; rock and trees he avoids by himself in any case. On the ground he stays where he is.
+  let rest = false;
+  const alone = (): Asked => { rest = rest ? v[95] < .8 : v[95] < .35; const up = +!controls.afoot; return { turn: .22 * up, climb: (v[99] < 14 ? .5 : .1) * up, flap: up && !rest && v[99] < 32 ? 1 : 0, dive: 0, lookX: 0, lookY: 0, attack: 0 }; };
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
     if (!x.play_see(id, high, viewAt, VIEW, camAt, 5)) throw Error('the flight is gone');
@@ -52,10 +56,10 @@ interface Window {
       new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wood(id, woodAt, all.length * 7);
     }
     if (w?.attack) x.play_attack(id, w.attack);
+    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     // While the menu shows him the camera is at his front.
     if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
-    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
-    see(canvas.height);
+    see(canvas.height); controls.afoot = v[164] > 1.5;
     // The number of the attack counts up with each one.
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) window.Sound?.play('hoozap.jump'); }
     // Each wing beat is a gust for whatever hangs around him.
@@ -103,7 +107,7 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); }, coat = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); };
-    const bird = program(coat(0), coat(1)), half = program(coat(0), coat(1).replace(/(#version.*\n)/, '$1#define BORN\n')), strike = Bolt(gl, program(own(100), own(101)).p);
+    const bird = program(coat(0), coat(1)), half = program(coat(0), coat(1).replace(/(#version.*\n)/, '$1#define BORN\n')), shade = program(own(8), own(9)), strike = Bolt(gl, program(own(100), own(101)).p);
 
     // The bird's mesh, as creatures/hoozap/host.ts reads it.
     const buffer = (kind: number, data: ArrayBufferView<ArrayBuffer>) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
@@ -112,7 +116,7 @@ interface Window {
     if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
     owl.hoozap_traits(seed, -1, kinAt, 28); const kin = new Float32Array(owl.memory.buffer, kinAt, 28).slice();
-    const body = gl.createVertexArray(); gl.bindVertexArray(body);
+    const body = gl.createVertexArray(), none = gl.createVertexArray(); gl.bindVertexArray(body);
     buffer(gl.ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt, nv * WORDS));
     buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(owl.memory.buffer as ArrayBuffer, meshAt + nv * WORDS * 4, ni + nh));
     const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
@@ -147,14 +151,16 @@ interface Window {
       if (Title.hidden || burst()[0] >= 1) return 0;
       const t = clock % 1000, bird = coated();
       gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .86); gl.uniform4f(bird.u('burst'), ...burst());
-      gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
+      gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('feet'), v.subarray(156, 164)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
       gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35);
       gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t)); gl.uniform3fv(bird.u('turn'), v.subarray(76, 79)); gl.uniform2f(bird.u('gaze'), 0, 0);
       gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); return (ni + nh) / 3;
     };
-    // Light is added after the sky: the shine of his feathers.
+    // After the sky: first the shade he throws on the ground, then the shine of his feathers, which is added as light.
     light = clock => {
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.enable(gl.BLEND);
+      if (!Title.hidden && burst()[0] < 1 && v[174] > .01) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u('lens'), false, v.subarray(0, 16)); gl.uniform4fv(shade.u('spot'), v.subarray(168, 172)); gl.uniform4fv(shade.u('lie'), v.subarray(172, 176)); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      gl.blendFunc(gl.ONE, gl.ONE);
       if (!Title.hidden && burst()[0] < 1) { coated(); gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4); gl.bindVertexArray(null); }
       // An attack and the crystals. Their places are counted from him, here they are needed from the camera.
       const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, shown = v.slice(104, 120), targets = v.slice(124, 124 + v[123] * 8);
@@ -170,7 +176,7 @@ interface Window {
     arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
-    lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
+    lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[164] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { window.flight.ready = true; if (TRY) shown(); else Title.grown(); },
   };
   let held = 0;
@@ -181,7 +187,7 @@ interface Window {
       Title.skip();
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, attack: 0, ...w, ...(i ? { attack: 0 } : {}) }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
-      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102], attacking: v[113], crystals: v[123], crystalX: v[124], crystalY: v[125], crystalZ: v[126] };
+      return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102], on: v[164], attacking: v[113], crystals: v[123], crystalX: v[124], crystalY: v[125], crystalZ: v[126] };
     },
     async title(w, h, stage, t, at) {
       canvas.width = w; canvas.height = h;

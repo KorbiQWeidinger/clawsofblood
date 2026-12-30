@@ -44,7 +44,8 @@ The world obeys rules, and the rules are tests. They run over a fixed list of pl
 | Large things stand on firm, dry, level ground, with rock under all of their roots. | `footing`, `seated` |
 | A branch starts inside its parent and is thinner than it. | `joints`, `wrap_on` |
 | Each plant grows where it has a reason: crystals at a rock wall, bellflowers at a fall, reeds at water, vines at an edge, ferns and mushrooms by a tree. | `niches` |
-| Most of the ground stays calm: at least 60% has nothing growing within two metres. | test |
+| On open ground ferns and mushrooms grow only as colonies: close together inside, the largest in the middle, and the hearts of two colonies at least 5.5 m apart. | `kinds`, `colony` |
+| The ground is neither crowded nor bare: 55 to 78% has nothing growing within two metres. Korbi found more than that too empty. | test |
 | Hanging plants have roots. | `plants.blood` |
 | A shape keeps its outline at every distance. | test |
 | The camera and the creature stop exactly at the rock that is drawn. | `shore`, used by `within` and `floor_under` |
@@ -81,6 +82,7 @@ A biome never knows which creature is in it. `play/land.blood` puts the two toge
 - **A rule that switches between neighbouring places tears the ground.** Removing thin rock place by place left pillars and floating slabs. Let it change smoothly, or decide on one grid that everybody shares.
 - **Tightening one rule empties another.** Strict footing cut the great trees to a fifth, until each tree searched for a good spot. Count what is left after every new rule.
 - A pattern fed with a coordinate wrapped from zero breaks along x = 0 and z = 0, right through the start. Use `centred` or `f64`.
+- What takes longer than a millisecond or two belongs in a worker. One late picture can make a phone settle at 30 fps, and then only a deep cut in resolution for a second brings 60 back; see `judge` in `host.ts`. `#log` behind the biome's address shows the last minutes on that device.
 - If the camera's rock differs from the drawn rock, there are invisible walls.
 - Draw calls slow the phone down like triangles do. Shapes share a few large blocks of memory, and one call draws many.
 - Several pages load the same module. After a change, look at all of them.
