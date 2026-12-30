@@ -73,8 +73,8 @@ interface Window {
     if (!won) return;
     x.play_wild_spot(flock, camAt, 3); caught = { at: [...new Float64Array(x.memory.buffer, camAt, 3)], since: 0, tint: birds.tint(won) };
     if (!HELD) Collection.add(won);
-    const n = Collection.list().length;
-    say(`${RARITIES[rarityOf(owl.hoozap_kind(won))]} Hoozap caught. ${n > 1 ? `You have ${n} now.` : 'Your first one.'}`);
+    const all = Collection.list(), n = all.length + (all.includes(Collection.own()) ? 0 : 1);
+    say(`${RARITIES[rarityOf(owl.hoozap_kind(won))]} Hoozap caught. You have ${n} now.`);
     forest.push(caught.at[0], caught.at[1], caught.at[2], 2.2);
   };
   const seeWild = (high: number) => {
