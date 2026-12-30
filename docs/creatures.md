@@ -42,12 +42,21 @@ What glows does so for a reason. At rest the wings are dark; charging adds a few
 
 ## One seed, one bird
 
-`grow(seed)` always gives the same bird. Seed 0 is the standard one.
+`grow(seed, form)` always gives the same bird. Seed 0 is the standard one.
 
 - `feature(seed, name)` in `shape/kit.blood` gives each feature its own number, `trait_of` the same from -1 to 1.
 - **Masses and joints are the same for every bird**, so one rig and one set of moves fit all. A seed reaches only plumage, markings, colour and size, and size stays within 6%.
 - Rare looks and their odds are one table, `ONE_IN` in `shape/looks.blood`. They change the look, never the strength.
 - Colour, size and markings are a few numbers for the shader and cost nothing. Another plumage is another mesh: about 140 ms and 3.5 MB, so a crowd shares a few.
+
+**Many at once.** `form` 0 is the whole bird with about 100,000 triangles, `form` 1 has about a quarter and `form` 2 about a tenth, for birds
+further away. A lighter form has fewer and larger feathers from the same features, so outline, face and colours stay the same. A shape that
+adds feathers asks `Mesh.pick(full, light, far)` for its numbers. `play/flock.ts` draws all birds of a picture, chooses their form by
+distance and keeps the sum below a limit; players come before wild ones. A mesh grows in a worker and appears when it is ready.
+
+**The egg** is in `creatures/hoozap/egg.blood`: a shell in sixteen pieces and its own small shader. One number, the seconds since hatching, moves
+all of it, so an egg looks the same to everyone. `?hatch` behind the game's address starts at a nest where an egg hatches about every twelve seconds. For
+pictures with `#hold`: `flight.nest(metres, seconds)` goes to the next nest, `flight.wait(seconds)` lets time pass while the camera stays.
 
 ## Rig
 

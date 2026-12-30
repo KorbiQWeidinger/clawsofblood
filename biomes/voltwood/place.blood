@@ -99,7 +99,24 @@ priv fn laid(brooks: Vec<Brook>, k: u64, x: f64, z: f64, turn: f32, half: f32) -
 
 priv const WOOD: f64 = 27.0
 priv const RING: f64 = 13.0
-priv const ROOST: f64 = 420.0
+/// Of so many cells in a row the middle ones may carry a nest tree.
+priv const ROOST: i64 = 15
+priv fn roosts(i: i64) -> bool {
+    let k = (i % ROOST + ROOST) % ROOST
+    k >= 4 && k <= 10
+}
+
+/// Whether a nest tree can stand in a rectangle at all. Most of the land has none, and this is known without looking at it.
+pub fn nesting(x0: f64, z0: f64, x1: f64, z1: f64) -> bool {
+    for q in hand_placed() { if q.shape == NEST && q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1 { return true } }
+    let (i0, i1) = cells(WOOD, x0, x1)
+    let (j0, j1) = cells(WOOD, z0, z1)
+    let across = false
+    let along = false
+    for i in i0..=i1 { if roosts(i) { across = true } }
+    for j in j0..=j1 { if roosts(j) { along = true } }
+    across && along
+}
 
 @derive(Copy)
 priv struct Set {
@@ -154,12 +171,10 @@ pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
                 let k = [3u64, 2, 0, 1][q]
                 let f = inside(k, x, z)
                 if f < 3.0 { continue }
-                let roost = std.f64.floor(x / ROOST).to_i64() * 15 + 7
-                let row = std.f64.floor(z / ROOST).to_i64() * 15 + 7
                 let roll = rnd(i, j, s + 6)
                 let shape = PARASOL + kind % PARASOLS
                 let size = 0.75 + 0.55 * roll
-                let great = if (i - roost).abs() <= 3 && (j - row).abs() <= 3 && k != 1 && pick < 0.22 { NEST } else if pick < 0.62 && k != 1 { ELDER + kind % ELDERS } else { shape }
+                let great = if roosts(i) && roosts(j) && k != 1 && pick < 0.22 { NEST } else if pick < 0.62 && k != 1 { ELDER + kind % ELDERS } else { shape }
                 let g = Ground { y: 0.0, firm: false, held: false, uneven: 0.0 }
                 if great != shape {
                     // A great tree looks around for a place that has room for all of its roots.

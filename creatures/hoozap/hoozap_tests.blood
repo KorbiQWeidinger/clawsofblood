@@ -2,7 +2,7 @@
 namespace hoozap
 
 test "every vertex is finite, of a known material and part, and has a direction to be lit by" {
-    let c = grow(0)
+    let c = grow(0, 0)
     for p in c.verts {
         assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 3.0
         assert p.kind <= ARC && p.part <= FEET
@@ -12,7 +12,7 @@ test "every vertex is finite, of a known material and part, and has a direction 
 }
 
 test "every index points at a vertex, three to a triangle" {
-    let c = grow(0)
+    let c = grow(0, 0)
     assert c.index.len() > 0 && c.index.len() % 3 == 0
     for i in c.index { assert c.verts[i.to_u64()].kind < HALO }
     assert c.halo.len() > 0 && c.halo.len() % 3 == 0
@@ -37,7 +37,7 @@ test "the skin lies on the masses, looks outward and is the same on both sides" 
 
 test "both sides wear about equally many feathers, and none grows through a foot" {
     for seed in [0u64, 4821, 9999] {
-        let c = grow(seed)
+        let c = grow(seed, 0)
         let skin = Skin.new(seed)
         let count: [u64; 2] = [0, 0]
         for p in c.verts {
@@ -51,9 +51,9 @@ test "both sides wear about equally many feathers, and none grows through a foot
 }
 
 test "a seed grows the same bird every time, and another seed one that differs a little" {
-    let a = grow(4821)
-    let b = grow(4821)
-    let c = grow(0)
+    let a = grow(4821, 0)
+    let b = grow(4821, 0)
+    let c = grow(0, 0)
     assert a.verts.len() == b.verts.len() && a.index.len() == b.index.len()
     let same = true
     for i in 0..a.verts.len() { if a.verts[i].pos != b.verts[i].pos { same = false } }
@@ -99,6 +99,18 @@ test "a buffer that is too small is refused, with the counts still reported" {
 }
 
 test "all shaders exist and nothing past them" {
-    for i in 0..5 { assert shader(i.to_u32()).len() > 100 }
-    assert shader(5).len() == 0
+    for i in 0..7 { assert shader(i.to_u32()).len() > 100 }
+    assert shader(7).len() == 0
+}
+
+test "the egg is a closed shell of the size its doors promise, and every piece has some of it" {
+    let out = Vec.filled(EGG_CORNERS * EGG_WORDS, 0.0f32)
+    assert egg(mut out).to_u64() == EGG_CORNERS
+    let low: u32 = 0
+    for i in 0..EGG_CORNERS {
+        let o = i * EGG_WORDS
+        assert out[o + 1].abs() <= 1.001 && out[o].abs() < 0.90
+        if out[o + 7] < -0.3 { low += 1 }
+    }
+    assert low > 500
 }
