@@ -45,7 +45,7 @@ const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: nu
     /** Those for whom the computer goes on here, for when this page is loaded again, and back again after that. */
     saved: (): Ghost[] => [...ghosts].map(([look, g]) => ({ look, level: g.level, pledge: g.pledge ? btoa(String.fromCharCode(...g.pledge)) : '' })),
     again(all: readonly Ghost[]) { for (const g of all) { let pledge: Ghosted['pledge']; try { pledge = g.pledge ? Uint8Array.from(atob(g.pledge), c => c.charCodeAt(0)) : undefined; } catch { /* Damaged: he fights on, but nobody hears of it. */ } ghosts.set(g.look, { pledge, level: g.level, told: 0 }); } },
-    /** One of the wild ones has fallen. If he stood for somebody who has left, that one has lost. */
-    fell(look: number, place: ArrayLike<number>) { const g = ghosts.get(look); if (!g) return; ghosts.delete(look); judge(g, Pledge.LOST, 0, 0, place, 0); },
+    /** One of the wild ones has fallen. If he stood for somebody who has left, that one has lost, and it says true. */
+    fell(look: number, place: ArrayLike<number>) { const g = ghosts.get(look); if (!g) return false; ghosts.delete(look); judge(g, Pledge.LOST, 0, 0, place, 0); return true; },
   };
 };

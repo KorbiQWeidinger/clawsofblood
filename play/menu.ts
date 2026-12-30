@@ -90,15 +90,15 @@ const Menu = (() => {
   };
   const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
 
-  // A level gives a point. Where it goes is chosen here, whenever the player likes; without one there is no row for it.
-  const GROWS = ['Health', 'Stamina', 'Health recovery', 'Stamina recovery', 'Speed'];
+  // A level gives two points. Where they go is chosen here, whenever the player likes; without one there is no row for it.
+  const GROWS: [string, Power][] = [['Health', 0], ['Stamina', 1], ['Attack', 5], ['Speed', 4], ['Health recovery', 2], ['Stamina recovery', 3]];
   const growth: MenuPage = {
     key: 'growth', name: 'Level up',
     says: () => { const n = Collection.strength().points; return n ? n > 1 ? `Level up ×${n}` : 'Level up' : ''; },
     build(page) {
-      const s = Collection.strength(), number = (v: number) => String(+v.toFixed(1)), list = pane(...GROWS.map((name, i) => {
-        const b = row(name, () => { if (Collection.spend(i as Power)) { if (Collection.strength().points) redraw(); else go('home'); } }), t = document.createElement('i');
-        t.textContent = `${number(s.now[i])} → ${number(s.next[i])}${i === 2 || i === 3 ? ' a second' : ''}`; b.append(t); return b;
+      const s = Collection.strength(), list = pane(...GROWS.map(([name, i]) => {
+        const b = row(name, () => { if (Collection.spend(i)) { if (Collection.strength().points) redraw(); else go('home'); } }), t = document.createElement('i'), full = s.values[i] >= s.ends[i];
+        t.textContent = full ? String(s.values[i]) : `${s.values[i]} → ${s.values[i] + 1}`; b.disabled = full; b.append(t); return b;
       })); list.classList.add('grows'); page.append(list);
     },
   };
@@ -107,7 +107,7 @@ const Menu = (() => {
 
   const draw = () => {
     const p = page(now); switches = []; back.textContent = now === 'home' ? 'Close' : 'Back'; menu.dataset.page = now; menu.setAttribute('aria-label', p.name);
-    const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); refresh();
+    const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.says?.() || p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); refresh();
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
