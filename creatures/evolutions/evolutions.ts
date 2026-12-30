@@ -1,10 +1,9 @@
 // The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
 // What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
 
-/** The steps, in the order of evolutions.blood. A form that is not in the page yet has a stand-in. */
+/** The steps, in the order of evolutions.blood. */
 const STEPS: { key: string; name: string; from: string; to: string }[] = [
   { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
-  { key: 'thunderhoo', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'hoovolt' },
 ];
 
 (async () => {
@@ -24,8 +23,10 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
       const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
       return { step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
     };
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
     // Who asks a device for less motion gets the first moment, and starts it by hand.
-    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), t = 0, running = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), t = 0, after = 0, running = !still;
 
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
     // `free` is the part of the picture above the buttons, in whose middle he stands.
@@ -34,7 +35,7 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
       // An upright phone comes closer than the width asks for: he is slimmer than the picture allows for.
       const near = far * view.far / FAR / Math.max(.75, free) * (w < h ? .8 : 1), low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
       // The camera stays above the ground.
-      const l = lensAt(view.yaw + round, Math.max(low, view.pitch + above), near, [0, high, 0], w, h, 1 - free), clock = 2 + t, was = { old: true, tall: tallOld }, is = { tall: tallNew };
+      const l = lensAt(view.yaw + round, Math.max(low, view.pitch + above), near, [0, high, 0], w, h, 1 - free), clock = 2 + t + after, was = { old: true, tall: tallOld }, is = { tall: tallNew };
       const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform3f(p.u('now'), t, glow, h); gl.uniform4fv(p.u('kin'), kin); gl.uniform4fv(p.u('fx'), m.subarray(104, 136)); gl.bindVertexArray(none); };
       const around = (pass: number) => { for (const e of now.passes) if (e.pass === pass) { world(e.p); gl.drawArrays(gl.TRIANGLES, 0, e.corners); } };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
@@ -90,12 +91,12 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
     }));
     const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish].key}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
     const again = box('tabs', 'Play'); button(again, 'Again', play);
-    tell(); bar.prepend(time, which, again); Look.one(which);
+    tell(); bar.prepend(time, ...(STEPS.length > 1 ? [which] : []), again); Look.one(which);
 
     let last = 0; const dock = document.getElementById('dock')!;
     Inspect({
       title: 'Evolutions', home, near: 4, distant: 20,
-      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; cross(dt); if (running) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
+      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; cross(dt); if (running) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = t < now.seconds ? 0 : after + (still ? 0 : dt); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [['s', t.toFixed(1)], ['triangles', [now.old, now.new].reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
     });
     // One turns him by hand here, and the picture needs the room.
