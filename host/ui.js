@@ -395,8 +395,6 @@ const WildsUI = env => {
     if (!playing()) { if (view !== 'none') hide(); return [mx, mz, buttons]; }
     const u = U(), s = S();
     clock += dt;
-    // One portrait at a time, for animals in the pack that do not have one yet.
-    if (view === 'none' && open < .01 && clock - madeAt > .5 && u[107] === 0 && u[103] === 0) { madeAt = clock; for (let k = 0; k < count; k++) if (unlocked(k) && portraits[k] === undefined && (!env.kinds || env.kinds[k])) { portrait(k); break; } }
     if (want !== null) {
       if (want === kindNow() && u[107] === 0) want = null;
       else if (u[107] === 0 && !x.wilds_swap(env.stateAt, env.NS, want)) want = null;
@@ -419,6 +417,9 @@ const WildsUI = env => {
     }
     if (quiet > 0) quiet -= dt;
     if (view !== 'none' || open > .5) return [0, 0, 16];
+    // One portrait at a time, for animals in the pack that do not have one yet. It comes last, because drawing it
+    // leaves the frame's numbers describing the portrait until the game draws the real picture again.
+    if (open < .01 && want === null && clock - madeAt > .5 && u[107] === 0 && u[103] === 0 && s[14] < 0) { madeAt = clock; for (let k = 0; k < count; k++) if (unlocked(k) && portraits[k] === undefined && (!env.kinds || env.kinds[k])) { portrait(k); break; } }
     // Buttons still held from the menu do nothing until they are let go.
     return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons];
   };
