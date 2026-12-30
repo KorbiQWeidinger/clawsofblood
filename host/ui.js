@@ -3,7 +3,7 @@
 // Words and light come from the Blood module (hud.blood); this file lays them out and listens to the hands.
 const WildsUI = env => {
   const { gl, x, alloc, canvas, cam, sound, sparks } = env;
-  const HEAD = 32, SLOT = 30, MAXE = 24, TAU = Math.PI * 2;
+  const HEAD = 32, SLOT = 30, MAXE = 24, TAU = Math.PI * 2, TAN = .52;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const title = () => (window.wilds && window.wilds.title) || { phase: 'play', hud: 1 };
   const playing = () => title().phase === 'play';
@@ -103,8 +103,12 @@ const WildsUI = env => {
   };
   // Where the ring sits, in CSS pixels.
   const geom = () => {
-    const w = innerWidth, h = innerHeight, tall = h > w, rx = tall ? w * .43 : Math.min(w * .34, h * .6), ry = rx * (tall ? .46 : .36);
-    return { cx: w / 2, cy: tall ? h * .33 : h * .47, rx, ry, base: clamp(rx * .13, 22, 54) };
+    const w = innerWidth, h = innerHeight, tall = h > w, rx = tall ? w * .43 : Math.min(w * .34, h * .6), ry = rx * (tall ? .5 : .4);
+    // The ring is centred on the middle of the animal's body, which the camera sees a little below its aim.
+    const f = sheet(kindNow()), size = S()[HEAD + 21] || 1, drop = clamp((.85 - f.height * .5) * size / (cam.reach * TAN) * h / 2, -h * .1, h * .1);
+    const base = clamp(rx * .13, 22, 54), cy = h * .45 + drop * .8;
+    // The front of the ring passes below the animal's feet, and leaves room under it for the chosen ability's words.
+    return { cx: w / 2, cy, rx, ry: tall ? ry : clamp(h - 92 - base * 1.15 - cy, ry * .8, rx * .5), base };
   };
   const spot = (i, n, g) => { const a = Math.PI / 2 - (i - spin) * TAU / n; return { x: g.cx + g.rx * Math.cos(a), y: g.cy + g.ry * Math.sin(a), near: .5 + .5 * Math.sin(a) }; };
   const orbit = (w, h, u, strength) => {
@@ -120,7 +124,7 @@ const WildsUI = env => {
     for (let i = 0; i < n; i++) {
       const a = f.abilities[i], p = spot(i, n, g), fig = figure(a.known ? a.button : ''), on = i === now;
       gl.uniform4fv(orb.uSeg, fig.data); gl.uniform1f(orb.uSegs, fig.n);
-      gl.uniform4f(orb.uAt, p.x * k, p.y * k, g.base * k * (.7 + .3 * p.near) * (on ? 1.3 : 1), .55 * Math.sin(time * .7 + i * 1.9));
+      gl.uniform4f(orb.uAt, p.x * k, p.y * k, g.base * k * (.7 + .3 * p.near) * (on ? 1.2 : 1), .55 * Math.sin(time * .7 + i * 1.9));
       gl.uniform4f(orb.uHow, 1, (a.known ? 1 : .42) * e, 20 + i, (.4 + .6 * p.near) * (on ? 1.7 : 1));
       gl.uniform3f(orb.uHue, hue[0], hue[1], hue[2]);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a.known ? 900 : 420);
@@ -155,9 +159,12 @@ const WildsUI = env => {
     const s = S(), keep = s.slice(), c = { ...cam }, cw = canvas.width, ch = canvas.height, f = sheet(k);
     for (let i = 1; i < MAXE; i++) s[HEAD + i * SLOT] = 0;
     s[HEAD + 1] = k; s[14] = -1; s[HEAD + 15] = 0; s[HEAD] = 1;
-    cam.yaw = s[HEAD + 8] + Math.PI - .5; cam.pitch = -.04; cam.reach = Math.max(f.length, f.height) * 1.75 + .5; cam.free = false;
+    const size = s[HEAD + 21] || 1;
+    cam.yaw = s[HEAD + 8] + Math.PI - .55; cam.pitch = -.1; cam.reach = Math.max(f.length * .8, f.height) * size * 1.5 + .7; cam.free = false;
     busy = true;
-    try { canvas.width = canvas.height = 160; env.draw(160, 160); paper.getContext('2d').drawImage(canvas, 0, 0); portraits[k] = paper.toDataURL('image/jpeg', .86); }
+    // The camera looks at a point a little above the ground; the picture is cut around the middle of the body.
+    const N = 256, down = clamp((.85 - f.height * .5) * size / (cam.reach * TAN) * N / 2, -48, 48);
+    try { canvas.width = canvas.height = N; env.draw(N, N); paper.getContext('2d').drawImage(canvas, 48, 48 + down, 160, 160, 0, 0, 160, 160); portraits[k] = paper.toDataURL('image/jpeg', .88); }
     catch (e) { console.error('portrait', e); portraits[k] = ''; }
     busy = false; s.set(keep); Object.assign(cam, c); canvas.width = cw; canvas.height = ch;
   };
@@ -219,7 +226,7 @@ const WildsUI = env => {
     el.level.textContent = u[99] | 0;
     el.xpn.textContent = `${Math.round(u[104])} of ${Math.round(u[105])} to level ${(u[99] | 0) + 1}`;
     const g = geom(), tall = innerHeight > innerWidth;
-    el.pick.style.transform = `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.3)}px)`;
+    el.pick.style.transform = `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.15)}px)`;
   };
 
   // ---- The wheel ----------------------------------------------------------------------------------------
@@ -266,6 +273,7 @@ const WildsUI = env => {
     if (view === v || !playing()) return;
     if (view === 'none') saved = { yaw: cam.yaw, pitch: cam.pitch, reach: cam.reach };
     view = v; controls = false; el.controls.classList.remove('on');
+    const help = document.getElementById('help'); if (help) help.style.opacity = 0;
     root.classList.add('on'); root.classList.toggle('is-wheel', v === 'wheel'); root.classList.toggle('is-sheet', v === 'sheet'); root.setAttribute('aria-hidden', 'false');
     if (v === 'sheet') { try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {} shownKind = -1; sel = Math.round(spin); render(); sound.play(7, .25, 1.5); }
     if (v === 'wheel') { wheel.vec = [0, 0]; wheel.moved = false; wheel.at = performance.now(); buildWheel(); sound.play(7, .2, 1.9); }
@@ -278,7 +286,7 @@ const WildsUI = env => {
   const release = () => {
     if (view !== 'wheel') return;
     // A quick tap without pointing moves on to the next animal in the pack.
-    if (!wheel.moved && performance.now() - wheel.at < 220) { for (let i = 1; i <= count; i++) { const k = (kindNow() + i) % count; if (unlocked(k)) { become(k); break; } } }
+    if (!wheel.moved && performance.now() - wheel.at < 250) { for (let i = 1; i <= count; i++) { const k = (kindNow() + i) % count; if (unlocked(k)) { become(k); break; } } }
     else if (wheel.pick >= 0) become(wheel.pick);
     hide(); if (saved) { cam.yaw = saved.yaw; cam.pitch = saved.pitch; }
   };
@@ -401,7 +409,7 @@ const WildsUI = env => {
       const f = sheet(kindNow()), tall = innerHeight > innerWidth, k = Math.min(1, dt * 5);
       cam.yaw = turn(cam.yaw, s[HEAD + 8] + Math.PI - .42 + .14 * Math.sin(clock * .35), k);
       cam.pitch += (-.16 - cam.pitch) * k;
-      cam.reach += (Math.max(f.length, f.height * 1.2) * (tall ? 2.6 : 1.55) + 1 - cam.reach) * k;
+      cam.reach += (Math.max(f.length * .8, f.height * 1.5) * (s[HEAD + 21] || 1) * (tall ? 3.3 : 1.9) + 1.3 - cam.reach) * k;
     } else if (view === 'wheel') { if (saved) { cam.yaw = saved.yaw; cam.pitch = saved.pitch; } }
     else if (saved) {
       // Back to where the player was looking.
@@ -416,11 +424,11 @@ const WildsUI = env => {
   };
   // Darkens the world behind the character screen. The game then draws the player's animal again on top.
   const stage = (w, h) => {
-    if (busy || open < .002) return false;
-    const g = geom(), e = open * open * (3 - 2 * open);
-    gl.useProgram(dim.p); gl.bindVertexArray(vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform4f(dim.uDim, e, w / h, g.cx / innerWidth * 2 - 1, 1 - g.cy / innerHeight * 2);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+    if (!busy && open < .002) return false;
+    const g = geom(), e = busy ? 1 : open * open * (3 - 2 * open);
+    gl.useProgram(dim.p); gl.bindVertexArray(vao); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform4f(dim.uDim, e, w / h, busy ? 0 : g.cx / innerWidth * 2 - 1, busy ? 0 : 1 - g.cy / innerHeight * 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     return true;
   };
   // A change of animal: the old one bursts into motes, and the new one gathers with a second, brighter burst.
