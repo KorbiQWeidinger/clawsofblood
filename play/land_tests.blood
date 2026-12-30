@@ -144,3 +144,21 @@ test "a Thunder Jump never ends inside rock or below the mist" {
     // Nearly always there is a way for a whole jump.
     assert tried > 300 && whole * 10 > tried * 9
 }
+
+test "a Thunder Jump also starts from the ground" {
+    let stood: u32 = 0
+    let jumped: u32 = 0
+    for i in 0..12u64 {
+        let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.5236 }, wood: Wood {} }
+        for _ in 0..600 { if q.b.on != .Ground { q.on(hoozap_moves.Wish { climb: -0.6 }, true) } }
+        if q.b.on != .Ground { continue }
+        stood += 1
+        let f = Flight { bird: q.b, wood: q.wood }
+        f.asked = 0.1
+        f.jump(hoozap_moves.Wish {})
+        if f.asked > 0.0 { continue }
+        while f.attack.holds() { let _ = f.attack.step(mut f.bird, 1.0 / 60.0) }
+        if f.bird.on == .Air && f.bird.y > q.b.y + 1.0 && !rock(f.bird.x, f.bird.y, f.bird.z) { jumped += 1 }
+    }
+    assert stood > 5 && jumped + 1 >= stood
+}
