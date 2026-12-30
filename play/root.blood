@@ -99,6 +99,8 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
         // Whoever strikes can be struck.
         f.calm = std.f32.min(f.calm, 0.0)
         f.deeds.push(told_attack(f.strikes.now))
+        // Without others nobody asks for them.
+        if f.deeds.len() > 20 { let _ = f.deeds.try_remove(0) }
     }
 }
 
@@ -112,7 +114,9 @@ priv fn Flight.hits(mut f: Flight) {
         }
         let .Some(d) = done else { continue }
         if d.hurt > 0 { f.mind.cheer() }
-        if d.who < PEOPLE { f.dealt.push(d) } else { f.blows.push(d) }
+        // Whom the number belongs to, a wild one or a player, they know themselves.
+        f.dealt.push(d)
+        f.blows.push(d)
     }
 }
 
@@ -997,6 +1001,17 @@ pub fn others_deed(people: u64, id: u64, low: f64, high: f64, words: [u32]) -> u
     let won = std.hot.try_with_box_mut<Others, bool>(people) { q => q.deed([low, high], w, who, b) }
     if won is .Some(true) { 1 } else { 0 }
 }
+/// Writes the ids, in two halves each, of the players he is fighting with. Returns how many.
+@export("play_others_foes")
+pub fn others_foes(people: u64, mut out: [f64]) -> u32 {
+    let ids = std.hot.try_with_box<Others, Vec<[f64; 2]>>(people) { q => [o.id for o in q.all if o.angry < FIGHTS && o.me.alive()] } ?? []
+    let n = std.num.min(ids.len(), out.len() / 2)
+    for i in 0..n {
+        out[i * 2] = ids[i][0]
+        out[i * 2 + 1] = ids[i][1]
+    }
+    n.to_u32()
+}
 /// Takes the news of the network, lets everybody fly on by `dt` seconds, and lets the others and the player of flight `id`
 /// hit each other.
 @export("play_others_step")
@@ -1014,6 +1029,73 @@ pub fn others_step(people: u64, id: u64, news: [f64], dt: f32) -> u32 {
             f.jolted(me)
             true
         }
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+/// Whether somebody has left a fight with the player of flight `id`. Then the computer goes on in his place, among the wild
+/// ones of `flock`, and this writes who it was: his id in two halves, and his level. Returns 1 for each. His look is the
+/// number he has among the wild ones; it goes into `look`. With `on` 0 nobody goes on: it was this device that was away.
+@export("play_haunt")
+pub fn haunt(flock: u64, people: u64, on: u32, mut out: [f64], mut look: [u32]) -> u32 {
+    if out.len() < 3 || look.len() < 1 { return 0 }
+    let left = std.hot.try_with_box_mut<Others, Vec<Other>>(people) { q => std.mem.take(mut q.lost) } ?? []
+    if left.len() == 0 || on == 0 { return 0 }
+    let o = left[0].clone()
+    let _ = std.hot.try_with_box_mut<Others, bool>(people) { q =>
+        for i in 1..left.len() { q.lost.push(left[i].clone()) }
+        true
+    }
+    let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+        f.haunt(o)
+        true
+    }
+    out[0] = o.id[0]
+    out[1] = o.id[1]
+    out[2] = o.me.level.to_f64()
+    look[0] = o.look
+    if ok is .Some(_) { 1 } else { 0 }
+}
+/// How the one with this look stands who fights for somebody who has left: his place, the part of his health that is left,
+/// for how many seconds he has had nobody to fight, and 1 once he has beaten the player of flight `id`. Returns 0 when he is
+/// not there.
+@export("play_haunted")
+pub fn haunted(flock: u64, id: u64, look: u32, mut out: [f64]) -> u32 {
+    if out.len() < 6 { return 0 }
+    let .Some(g) = guest(id) else { return 0 }
+    let .Some(w) = std.hot.try_with_box<Flock, Option<Wild>>(flock) { f =>
+        let found: Option<Wild> = .None
+        for w in f.all { if w.ghost && w.seed == look { found = .Some(w.clone()) } }
+        found
+    } ?? .None else { return 0 }
+    out[0] = w.bird.x
+    out[1] = w.bird.y
+    out[2] = w.bird.z
+    out[3] = w.me.health.to_f64() / w.me.most.to_f64()
+    out[4] = w.idle.to_f64()
+    out[5] = if !g.me.alive() && g.me.by == look { 1.0 } else { 0.0 }
+    1
+}
+/// He is back, or nobody fights him any more: the computer lets go.
+@export("play_unhaunt")
+pub fn unhaunt(flock: u64, look: u32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+        f.all.retain { w => !(w.ghost && w.seed == look) }
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+/// The player comes back into a fight he had left: he has no more than this part of his health. With 0 he is beaten.
+@export("play_wounded")
+pub fn wounded(id: u64, part: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        f.me.health = std.num.min(f.me.health, std.f32.ceil(std.f32.clamp(part, 0.0, 1.0) * f.me.most.to_f32()).to_i32())
+        if f.me.health <= 0 && f.me.alive() {
+            f.me.gone = 0.0
+            f.me.wind = -1.0
+            // Whoever has beaten him knows it already.
+            f.told = true
+        }
+        true
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
@@ -1104,7 +1186,8 @@ pub fn root(flag: u32) -> u32 {
     let three: [u32; 1] = [0]
     let all = others()
     let _ = form(id, -1.0, 0, mut three) + number_as(id, 0) + deed(id, mut three) + others_deed(all, id, 0.0, 0.0, three) + others_strikes(all, id, mut nums, mut three)
-    let _ = others_step(all, id, wide, 0.0)
+    let _ = others_step(all, id, wide, 0.0) + others_foes(all, mut wide)
+    let _ = haunt(f, all, 0, mut wide, mut three) + haunted(f, id, 0, mut wide) + unhaunt(f, 0) + wounded(id, 1.0)
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))

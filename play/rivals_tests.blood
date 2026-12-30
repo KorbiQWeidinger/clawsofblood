@@ -154,3 +154,35 @@ test "a fight that somebody leaves is noticed, a goodbye without a fight is not"
     q.step(none, 0.02)
     assert q.lost.len() == 1 && q.lost[0].me.health < 90 && q.all.len() == 0
 }
+
+test "whoever vanishes in a fight is played on by the computer until one of the two is beaten" {
+    let two = sides(9.0)
+    run(mut two, 0, 60, 6)
+    two[0].others.all[0].angry = 1.0
+    two[0].others.all[0].look = 3000000024
+    two[0].others.all[0].me.health = 40
+    two[0].others.step([], 0.016)
+    assert two[0].others.all.len() == 0 && two[0].others.lost.len() == 1
+    let g = Guest { bird: two[0].bird }
+    let f = Flock {}
+    f.haunt(two[0].others.lost[0].clone())
+    assert f.all.len() == 1 && f.all[0].me.health == 40 && f.all[0].ghost && f.all[0].idle == 0.0
+    // He goes for the one he fought, who flies in a wide bend and does not fight back.
+    let hit = false
+    g.bird.speed = 5.5
+    for i in 0..3600u64 {
+        let v = g.bird.way().scale(g.bird.speed / 60.0)
+        g.bird.x += v.x.to_f64()
+        g.bird.z += v.z.to_f64()
+        g.bird.yaw += 0.004
+        g.me.rest(1.0 / 60.0)
+        f.clock = i.to_f64() / 60.0
+        f.step(mut g, 1.0 / 60.0, i.to_f64() / 60.0)
+        if g.me.since < 1.0 && g.me.by == 3000000024 { hit = true }
+    }
+    assert hit
+    // Nothing is left of him: the player has won him, and could win him again another time.
+    for i in 0..f.all.len() { if f.all[i].ghost { let _ = f.all[i].me.suffer(PLAYER, 99, 1000) } }
+    for i in 0..60u64 { f.step(mut g, 1.0 / 60.0, 61.0 + i.to_f64() / 60.0) }
+    assert f.win(PLAYER) == 3000000024 && f.won.len() == 0
+}

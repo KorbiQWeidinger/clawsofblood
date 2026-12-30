@@ -13,8 +13,10 @@ const WRAP: u64 = 90
 
 priv struct Letter { from: u64, to: u64, door: bool, kind: u8, body: Vec<u8> }
 
-priv struct Soul {
+struct Soul {
     node: Node
+    /// How fights ended for him that he had left, as his page is told.
+    ended: Vec<u8> = []
     on: bool = true
     /// How hard it is to connect to his device: 0 easy, 1 only with an easy one, 2 never: his internet allows no direct
     /// connection at all. Those play alone and are left out of what is measured.
@@ -61,7 +63,7 @@ pub struct Weather {
 }
 /// Somebody who has left, with the number of his last stone.
 @derive(Copy)
-priv struct Gone { who: u64, number: u32, at: f64 }
+struct Gone { who: u64, number: u32, at: f64 }
 
 pub struct Crowd {
     w: Weather
@@ -230,6 +232,7 @@ priv fn Crowd.does(mut c: Crowd, i: u64) {
                     if c.souls[i].got < 0.0 && s.number >= c.souls[i].wants { c.souls[i].got = c.now - c.souls[i].came }
                 }
             }
+            ENDED => { c.souls[i].ended.push(t.body[WHAT]) }
             _ => {}
         }
     }
