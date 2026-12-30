@@ -45,6 +45,7 @@ Korbi, 30 December 2026: a code of twelve words, one account on several devices 
 - **Coming back.** The device's own stone counts at once, also alone. In the network the page asks everybody; the longest chain wins. So putting back an older copy does not undo a defeat, as long as somebody who knows better is online.
 - **The newest login wins.** The same question carries the signed moment of the login. The older window disconnects and offers "Play here".
 - **What nobody has seen is not saved.** Whoever chose online while nobody else is there keeps the progress for that visit only. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
+- **A preview never changes the live progress.** Both have the same storage in the browser, so a preview begins with a copy of the progress there and keeps its own (`Saved` in `play/collection.ts`). When a note gets a new form, raise `VERSION` in `net/words.blood`, so that old and new pages don't meet and refuse each other's steps.
 
 ### What this does not prevent
 

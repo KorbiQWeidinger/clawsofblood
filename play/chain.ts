@@ -40,11 +40,11 @@ const Chain = (() => {
 
   let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0;
   const real = WILD && location.hash !== '#hold';
-  const keep = (s: Stone) => { last = s; laid = null; try { localStorage.setItem(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
+  const keep = (s: Stone) => { last = s; laid = null; try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
   // What the device has from last time counts right away, also without anybody else.
   const had = (async () => {
     me = await Player.open(); if (!me || !real) return;
-    try { const s = open(Uint8Array.from(atob(localStorage.getItem(KEEP) ?? ''), c => c.charCodeAt(0))); if (s && equal(s.key, me) && await good(s) && s.number > ((last as Stone | null)?.number ?? 0)) { last = s; give = true; } } catch { /* Nothing there, or damaged. */ }
+    try { const s = open(Uint8Array.from(atob(Saved.get(KEEP) ?? ''), c => c.charCodeAt(0))); if (s && equal(s.key, me) && await good(s) && s.number > ((last as Stone | null)?.number ?? 0)) { last = s; give = true; } } catch { /* Nothing there, or damaged. */ }
   })();
 
   /** What a message has to fulfil before the rules may act on it. The mark is that of a stone to vouch for. */
@@ -84,7 +84,7 @@ const Chain = (() => {
     get any() { return !!last; },
     /** The player is in the network now. */
     async begin(n: Net) {
-      await had; if (!me || !real) return; let known = 0; try { known = Number(localStorage.getItem(LOGIN)) || 0; } catch { /* Then the clock alone counts. */ }
+      await had; if (!me || !real) return; let known = 0; try { known = Number(Saved.get(LOGIN)) || 0; } catch { /* Then the clock alone counts. */ }
       login = Math.max(Date.now(), known + 1); const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(login), true);
       const oath = await Player.sign(said('login', b)); if (!oath) return; net = n; since = 0; laid = null; n.name(me, login, oath); if (last) n.own(last.whole);
     },
@@ -98,7 +98,7 @@ const Chain = (() => {
       } else if (kind === SIGNS) {
         const s = open(b); if (s) void print(s).then(async p => { const sign = await Player.sign(said('vouch', p)); if (sign && net === n) n.send(to, join([VOUCH], p.subarray(0, MARK), me!, sign)); });
       } else if (kind === ELSEWHERE) {
-        try { localStorage.setItem(LOGIN, String(new DataView(b.buffer).getBigUint64(0, true))); } catch { /* The clock will do. */ }
+        try { Saved.set(LOGIN, String(new DataView(b.buffer).getBigUint64(0, true))); } catch { /* The clock will do. */ }
         elsewhere();
       } else { const s = open(b); if (s && s.number > (last?.number ?? 0)) { keep(s); if (kind === MINE) give = true; } }
       return true;
@@ -106,7 +106,7 @@ const Chain = (() => {
     /** Goes on as the player of these twelve words. False if they are not right. */
     async become(words: string) {
       const bits = await Twelve.read(words); if (!bits) return false;
-      Player.become(bits); localStorage.removeItem(KEEP); localStorage.removeItem(LOGIN); location.reload(); return true;
+      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); location.reload(); return true;
     },
   };
 })();
