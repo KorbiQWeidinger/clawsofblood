@@ -4,10 +4,12 @@ set -eu
 out=${1:?usage: build.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")"
 engine=../../engine
+js=../../build/js
 mkdir -p build "$out"
+../../scripts.sh compile
 blood build voltwood.root -o build/voltwood.wasm --emit cdylib --target wasm32-unknown-unknown
-cp build/voltwood.wasm host/voltwood.js "$engine/fly.js" inspiration.png "$out/"
-cp "$engine/inspect/inspect.js" "$out/inspect.js"
+cp build/voltwood.wasm "$js/biomes/voltwood/host/voltwood.js" "$js/engine/fly.js" inspiration.png "$out/"
+cp "$js/engine/inspect/inspect.js" "$out/inspect.js"
 # Browsers keep files for a while; an address that changes with the contents never mixes an old script with a new module.
 mark=$(cat "$out/voltwood.wasm" "$out/voltwood.js" "$out/fly.js" "$out/inspect.js" | cksum | cut -d' ' -f1)
 sed -e "s|@@MARK@@|$mark|g" host/page.html > "$out/index.html"
