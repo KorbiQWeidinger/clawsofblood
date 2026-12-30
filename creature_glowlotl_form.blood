@@ -1,0 +1,369 @@
+/// Glowlotl's shape. Head, trunk, tail, fin, legs, fingers and gill stalks are one continuous surface,
+/// so no part has a seam where it meets another: the skin is laid wherever a single distance field is zero.
+///
+/// The shape is drawn in design units, [[GLOWLOTL_SCALE]] metres each: x to its right, y up, z ahead,
+/// with the shoulders near the origin. [[glowlotl_at]] turns a design point into a particle position.
+namespace wilds
+
+/// Metres per design unit. Nose to fin tip is about 3.6 units.
+pub const GLOWLOTL_SCALE: f32 = 0.4
+/// How far the design is moved ahead so that the animal is centred on the origin.
+pub const GLOWLOTL_SHIFT: f32 = 0.475
+
+pub const GLOWLOTL_CHEST: u8 = 0
+pub const GLOWLOTL_HIPS: u8 = 1
+/// Six tail joints follow the hips.
+pub const GLOWLOTL_TAIL: u8 = 2
+/// A second copy of the chest, so the neck can lean from it into the head.
+pub const GLOWLOTL_NECK: u8 = 8
+pub const GLOWLOTL_HEAD: u8 = 9
+/// Three gills on its right, then three on its left, top to bottom.
+pub const GLOWLOTL_GILL: u8 = 10
+/// Four legs of three joints each: a copy of what the leg hangs from, the upper leg, the lower leg and hand.
+/// Front right, front left, rear right, rear left.
+pub const GLOWLOTL_LEG: u8 = 16
+/// Upper right, upper left, lower right, lower left.
+pub const GLOWLOTL_LIDS: u8 = 28
+pub const GLOWLOTL_JOINTS: u64 = 32
+
+/// A point of the design as a particle position.
+pub fn glowlotl_at(p: math.Vec3) -> math.Vec3 { v3(p.x, p.y, p.z + GLOWLOTL_SHIFT).scale(GLOWLOTL_SCALE) }
+
+/// The middle of the swelling the right eye sits in, and the radius of the eyeball.
+pub const GLOWLOTL_BROW: math.Vec3 = math.Vec3 { x: 0.2275, y: 0.120, z: 1.134 }
+pub const GLOWLOTL_BALL: f32 = 0.095
+/// The radius of the swelling round the eye, and of the socket scooped into it.
+pub const GLOWLOTL_SWELL: f32 = 0.123
+pub const GLOWLOTL_SOCKET: f32 = 0.098
+/// The middle and radii of the skull and of the muzzle.
+pub const GLOWLOTL_SKULL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.05, z: 0.84 }
+pub const GLOWLOTL_SKULL_R: math.Vec3 = math.Vec3 { x: 0.50, y: 0.33, z: 0.44 }
+pub const GLOWLOTL_MUZZLE: math.Vec3 = math.Vec3 { x: 0.0, y: -0.005, z: 1.12 }
+pub const GLOWLOTL_MUZZLE_R: math.Vec3 = math.Vec3 { x: 0.39, y: 0.225, z: 0.25 }
+
+pub fn glowlotl_eye_axis() -> math.Vec3 { unit3(v3(0.50, 0.16, 0.85)) }
+pub fn glowlotl_eye() -> math.Vec3 { GLOWLOTL_BROW.add(glowlotl_eye_axis().scale(0.055)) }
+
+/// Points along each gill stalk's centre line.
+pub const GLOWLOTL_GILL_KNOTS: u64 = 7
+/// Fingers on each hand.
+pub const GLOWLOTL_FINGERS: u64 = 4
+
+pub struct GlowlotlForm {
+    /// The right side's three gill stalks, [[GLOWLOTL_GILL_KNOTS]] points each, root to tip.
+    pub gills: Vec<math.Vec3>
+    /// The right side's front and rear leg: shoulder, elbow, wrist.
+    pub legs: Vec<math.Vec3>
+    /// The right side's finger tips, front hand then rear.
+    pub tips: Vec<math.Vec3>
+}
+
+/// Where the right side's three gill stalks leave the head, top to bottom.
+pub fn glowlotl_gill_roots() -> [math.Vec3; 3] { [v3(0.24, 0.27, 0.62), v3(0.38, 0.17, 0.60), v3(0.43, 0.03, 0.60)] }
+
+/// The right side's front and rear leg: shoulder, elbow, wrist.
+pub fn glowlotl_legs() -> [math.Vec3; 6] {
+    [
+        v3(0.185, -0.115, 0.30), v3(0.395, -0.285, 0.37), v3(0.455, -0.530, 0.45),
+        v3(0.170, -0.110, -0.50), v3(0.375, -0.270, -0.60), v3(0.440, -0.515, -0.57),
+    ]
+}
+
+pub fn GlowlotlForm.new() -> GlowlotlForm {
+    let gills: Vec<math.Vec3> = []
+    let roots = glowlotl_gill_roots()
+    let aims = [v3(0.36, 0.90, -0.36), v3(0.84, 0.52, -0.48), v3(0.97, 0.02, -0.58)]
+    let lengths: [f32; 3] = [0.74, 0.78, 0.66]
+    for k in 0..3 {
+        let aim = unit3(aims[k])
+        // Each stalk curls a little upward and forward toward its tip.
+        let curl = v3(0.0, 0.10, 0.13)
+        for i in 0..GLOWLOTL_GILL_KNOTS {
+            let u = i.to_f32() / (GLOWLOTL_GILL_KNOTS - 1).to_f32()
+            gills.push(roots[k].sub(aim.scale(0.05)).add(aim.scale(lengths[k] * u)).add(curl.scale(lengths[k] * u * u)))
+        }
+    }
+    let legs = glowlotl_legs()
+    let tips: Vec<math.Vec3> = []
+    for leg in 0..2 {
+        let wrist = legs[leg * 3 + 2]
+        let lower = unit3(wrist.sub(legs[leg * 3 + 1]))
+        let base = unit3(lower.add(v3(0.16, 0.0, 0.26)))
+        let fan = unit3(base.cross(math.Vec3.Z))
+        for i in 0..GLOWLOTL_FINGERS {
+            let a = (i.to_f32() - 1.5) * 0.40
+            let reach: f32 = if i == 1 || i == 2 { 0.215 } else { 0.175 }
+            tips.push(wrist.add(base.scale(std.f32.cos(a)).add(fan.scale(std.f32.sin(a))).scale(reach)))
+        }
+    }
+    GlowlotlForm { gills, legs: legs.to_vec(), tips }
+}
+
+/// The radius of the trunk and tail at `z`.
+pub fn glowlotl_girth(z: f32) -> f32 {
+    if z > -0.55 {
+        let t = (z - 0.05) / 0.6
+        return 0.295 - 0.05 * t * t
+    }
+    0.225 * (1.0 - sat((-0.55 - z) / 1.5)) + 0.02
+}
+
+/// How narrow the body is from side to side at `z`, as a share of its height: the tail is a blade.
+pub fn glowlotl_squeeze(z: f32) -> f32 { mix(1.0, 0.62, step01(-0.45, -1.3, z)) }
+
+priv fn glowlotl_fin_rise(s: f32) -> f32 {
+    if s <= 0.0 || s >= 1.0 { return 0.0 }
+    step01(0.0, 0.5, s) * std.f32.pow(1.0 - s * s * s, 0.6)
+}
+
+/// The fin's upper and lower edge at `z`.
+pub fn glowlotl_fin_top(z: f32) -> f32 { 0.42 * glowlotl_fin_rise((-0.12 - z) / 2.20) + 0.6 * glowlotl_girth(std.f32.max(z, -2.05)) }
+pub fn glowlotl_fin_low(z: f32) -> f32 { -0.31 * glowlotl_fin_rise((-0.72 - z) / 1.60) - 0.6 * glowlotl_girth(std.f32.max(z, -2.05)) }
+
+/// How far the fin's sheet is pushed sideways at a point: it ripples toward its edges.
+pub fn glowlotl_fin_wave(y: f32, z: f32) -> f32 {
+    0.045 * std.f32.sin(z * 5.2 + y * 2.6) * step01(0.14, 0.5, y.abs()) * step01(-0.5, -1.2, z)
+}
+
+/// Distance to the fin, and how far inside its outline the point is (negative inside).
+pub fn glowlotl_fin(p: math.Vec3) -> (f32, f32) {
+    let zc = std.f32.clamp(p.z, -2.32, -0.12)
+    let e = std.f32.max(p.y - glowlotl_fin_top(zc), glowlotl_fin_low(zc) - p.y) * 0.85
+    e = std.f32.max(e, std.f32.max(-2.32 - p.z, p.z + 0.12))
+    let half = 0.006 + 0.020 * sat(-e / 0.3)
+    let w = (p.x - glowlotl_fin_wave(p.y, p.z)).abs() - half
+    let a = std.f32.max(e, 0.0)
+    let b = std.f32.max(w, 0.0)
+    (std.f32.sqrt(a * a + b * b) + std.f32.min(std.f32.max(e, w), 0.0) - 0.004, e)
+}
+
+/// The smaller of two distances, with the crease between them rounded off over `k`.
+pub fn glowlotl_melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(k - (a - b).abs(), 0.0) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+
+priv fn glowlotl_ball(p: math.Vec3, centre: math.Vec3, radii: math.Vec3) -> f32 {
+    let q = p.sub(centre).div(radii)
+    let k0 = std.f32.sqrt(q.length_sq())
+    let k1 = std.f32.sqrt(q.div(radii).length_sq())
+    if k1 < 1.0e-6 { return -std.f32.min(radii.x, std.f32.min(radii.y, radii.z)) }
+    k0 * (k0 - 1.0) / k1
+}
+
+/// Distance from `p` to a rod from `a` to `b` whose radius runs from `ra` to `rb`, and how far along it.
+priv fn glowlotl_rod(p: math.Vec3, a: math.Vec3, b: math.Vec3, ra: f32, rb: f32) -> (f32, f32) {
+    let ab = b.sub(a)
+    let t = sat(p.sub(a).dot(ab) / ab.length_sq())
+    (std.f32.sqrt(p.sub(a.add(ab.scale(t))).length_sq()) - mix(ra, rb, t), t)
+}
+
+/// A gill stalk's radius `u` of the way along it.
+pub fn glowlotl_stalk(u: f32) -> f32 { mix(0.060, 0.015, std.f32.pow(u, 0.8)) }
+
+/// A point `u` of the way along gill `k` (0 to 2, right side), and the way the stalk runs there.
+pub fn GlowlotlForm.gill_at(f: GlowlotlForm, k: u64, u: f32) -> (math.Vec3, math.Vec3) {
+    let last = GLOWLOTL_GILL_KNOTS - 1
+    let s = sat(u) * last.to_f32()
+    let i = std.num.min(s.to_u64(), last - 1)
+    let a = f.gills[k * GLOWLOTL_GILL_KNOTS + i]
+    let b = f.gills[k * GLOWLOTL_GILL_KNOTS + i + 1]
+    (a.lerp(b, s - i.to_f32()), unit3(b.sub(a)))
+}
+
+/// Distance from `q` (on the right side) to the nearest gill stalk, which one, and how far along it.
+pub fn GlowlotlForm.gill_distance(f: GlowlotlForm, q: math.Vec3) -> (f32, u64, f32) {
+    let best: f32 = 1.0e9
+    let which: u64 = 0
+    let along: f32 = 0.0
+    let last = GLOWLOTL_GILL_KNOTS - 1
+    for k in 0..3 {
+        for i in 0..last {
+            let u0 = i.to_f32() / last.to_f32()
+            let u1 = (i + 1).to_f32() / last.to_f32()
+            let (d, t) = glowlotl_rod(q, f.gills[k * GLOWLOTL_GILL_KNOTS + i], f.gills[k * GLOWLOTL_GILL_KNOTS + i + 1], glowlotl_stalk(u0), glowlotl_stalk(u1))
+            if d < best {
+                best = d
+                which = k
+                along = mix(u0, u1, t)
+            }
+        }
+    }
+    (best, which, along)
+}
+
+/// Distance from `q` (on the right side) to leg `leg` (0 front, 1 rear), and where on it the nearest point is:
+/// 0 to 1 along the upper leg, 1 to 2 along the lower, 3 for the hand and fingers.
+pub fn GlowlotlForm.leg_distance(f: GlowlotlForm, q: math.Vec3, leg: u64) -> (f32, f32) {
+    let s = f.legs[leg * 3]
+    let e = f.legs[leg * 3 + 1]
+    let w = f.legs[leg * 3 + 2]
+    let (upper, tu) = glowlotl_rod(q, s, e, 0.092, 0.066)
+    let (lower, tl) = glowlotl_rod(q, e, w, 0.066, 0.052)
+    let along = if upper < lower { tu } else { 1.0 + tl }
+    let d = glowlotl_melt(upper, lower, 0.05)
+    // The palm is a flattened pad; the fingers are webbed where they leave it.
+    let hand: f32 = 1.0e9
+    if q.sub(w).length_sq() < 0.16 {
+        let toward = unit3(f.tips[leg * GLOWLOTL_FINGERS + 1].add(f.tips[leg * GLOWLOTL_FINGERS + 2]).scale(0.5).sub(w))
+        hand = std.f32.sqrt(q.sub(w.add(toward.scale(0.035))).length_sq()) - 0.060
+        for i in 0..GLOWLOTL_FINGERS {
+            let (finger, _) = glowlotl_rod(q, w.add(toward.scale(0.03)), f.tips[leg * GLOWLOTL_FINGERS + i], 0.030, 0.017)
+            hand = glowlotl_melt(hand, finger, 0.028)
+        }
+    }
+    if hand < d { along = 3.0 }
+    (glowlotl_melt(d, hand, 0.035), along)
+}
+
+/// The height of the mouth's line at `ax` from the midline: a wide smile, turned up at the corners.
+pub fn glowlotl_mouth(ax: f32) -> f32 { -0.064 + 0.30 * ax * ax }
+
+/// How strongly the rib grooves show on the flank at a point, and where across a groove it lies (1 in the groove).
+pub fn glowlotl_ribs(p: math.Vec3) -> (f32, f32) {
+    if p.z > 0.24 || p.z < -0.52 { return (0.0, 0.0) }
+    let mask = step01(0.26, 0.09, p.y.abs()) * step01(0.24, 0.12, p.z) * step01(-0.52, -0.38, p.z) * step01(0.14, 0.22, p.x.abs())
+    let wave = 0.5 + 0.5 * std.f32.cos((p.z + 0.22 * p.y) * 78.5)
+    (mask, wave * wave)
+}
+
+/// What the skin is at a point: the distance to each part, and to the whole.
+@derive(Copy)
+pub struct GlowlotlProbe {
+    /// Head, trunk and tail together.
+    pub core: f32
+    pub gill: f32
+    pub gill_id: u64
+    pub gill_along: f32
+    pub leg: f32
+    /// 0 front, 1 rear.
+    pub leg_id: u64
+    pub leg_along: f32
+    pub fin: f32
+    /// How far inside the fin's outline the point is; negative inside.
+    pub fin_edge: f32
+    /// Signed distance to the skin: negative inside the animal.
+    pub dist: f32
+}
+
+pub fn GlowlotlForm.probe(f: GlowlotlForm, p: math.Vec3) -> GlowlotlProbe {
+    let ax = p.x.abs()
+    let q = v3(ax, p.y, p.z)
+    let zc = std.f32.clamp(p.z, -2.05, 0.62)
+    let narrow = glowlotl_squeeze(zc)
+    let qx = ax / narrow
+    let core = (std.f32.sqrt(qx * qx + p.y * p.y + (p.z - zc) * (p.z - zc)) - glowlotl_girth(zc)) * mix(narrow, 1.0, 0.5)
+    let (ribs, groove) = glowlotl_ribs(p)
+    core += 0.009 * ribs * groove
+    if p.z > 0.2 {
+        core = glowlotl_melt(core, glowlotl_ball(q, GLOWLOTL_SKULL, GLOWLOTL_SKULL_R), 0.18)
+        core = glowlotl_melt(core, glowlotl_ball(q, GLOWLOTL_MUZZLE, GLOWLOTL_MUZZLE_R), 0.14)
+        if p.z > 0.72 {
+            core = glowlotl_melt(core, std.f32.sqrt(q.sub(GLOWLOTL_BROW).length_sq()) - GLOWLOTL_SWELL, 0.07)
+            // The socket is scooped out a little larger than the ball that sits in it.
+            let scoop = GLOWLOTL_SOCKET - std.f32.sqrt(q.sub(glowlotl_eye()).length_sq())
+            core = -glowlotl_melt(-core, -scoop, 0.014)
+            // The mouth is a shallow groove round the muzzle; the nostrils are two dimples above it.
+            let off = (p.y - glowlotl_mouth(ax)) / 0.012
+            core += 0.011 * step01(0.88, 1.0, p.z) * step01(0.43, 0.35, ax) * std.f32.exp(-off * off)
+            let nx = (ax - 0.095) / 0.016
+            let ny = (p.y - 0.085) / 0.012
+            core += 0.008 * step01(1.22, 1.30, p.z) * std.f32.exp(-(nx * nx + ny * ny))
+        }
+    }
+    let gill: f32 = 1.0e9
+    let gill_id: u64 = 0
+    let gill_along: f32 = 0.0
+    if p.z > -0.25 && p.z < 1.0 && p.y > -0.4 && ax > 0.08 {
+        let (d, k, u) = f.gill_distance(q)
+        gill = d
+        gill_id = k
+        gill_along = u
+    }
+    let leg: f32 = 1.0e9
+    let leg_id: u64 = 0
+    let leg_along: f32 = 0.0
+    if p.y < 0.1 && ax > 0.03 {
+        if (p.z - 0.40).abs() < 0.45 {
+            let (d, u) = f.leg_distance(q, 0)
+            leg = d
+            leg_along = u
+        } else if (p.z + 0.56).abs() < 0.45 {
+            let (d, u) = f.leg_distance(q, 1)
+            leg = d
+            leg_id = 1
+            leg_along = u
+        }
+    }
+    let fin: f32 = 1.0e9
+    let fin_edge: f32 = 1.0
+    if p.z < 0.1 && ax < 0.2 {
+        let (d, e) = glowlotl_fin(p)
+        fin = d
+        fin_edge = e
+    }
+    let dist = glowlotl_melt(glowlotl_melt(glowlotl_melt(core, gill, 0.075), leg, 0.085), fin, 0.07)
+    GlowlotlProbe { core, gill, gill_id, gill_along, leg, leg_id, leg_along, fin, fin_edge, dist }
+}
+
+pub fn GlowlotlForm.dist(f: GlowlotlForm, p: math.Vec3) -> f32 { f.probe(p).dist }
+
+/// The direction in which the distance grows fastest at `p`, not yet of unit length.
+pub fn GlowlotlForm.slope(f: GlowlotlForm, p: math.Vec3) -> math.Vec3 {
+    let h: f32 = 0.005
+    let a = f.dist(p.add(v3(h, -h, -h)))
+    let b = f.dist(p.add(v3(-h, -h, h)))
+    let c = f.dist(p.add(v3(-h, h, -h)))
+    let d = f.dist(p.add(v3(h, h, h)))
+    v3(a - b - c + d, d + c - a - b, b + d - a - c).scale(0.25 / h)
+}
+
+/// Slides `from` onto the skin. Returns the point, the outward normal, and how far off it still is.
+pub fn GlowlotlForm.settle(f: GlowlotlForm, from: math.Vec3) -> (math.Vec3, math.Vec3, f32) {
+    let p = from
+    for _ in 0..4 {
+        let g = f.slope(p)
+        p = p.sub(g.scale(f.dist(p) / std.f32.max(g.length_sq(), 0.05)))
+    }
+    (p, unit3(f.slope(p)), f.dist(p))
+}
+
+/// Where tail joint `k` (1 to 6) hinges along z.
+pub fn glowlotl_tail_hinge(k: u64) -> f32 { -0.58 - 0.24 * (k.to_f32() - 0.5) }
+
+priv fn glowlotl_ease(x: f32) -> f32 { x * x * (3.0 - 2.0 * x) }
+
+/// The joint that carries a point of the skin, and how far it leans toward the next one.
+pub fn glowlotl_bind(p: math.Vec3, at: GlowlotlProbe) -> (u8, f32) {
+    let side: u8 = if p.x < 0.0 { 1 } else { 0 }
+    if at.gill < at.core && at.gill < at.leg && at.gill_along > 0.06 { return (GLOWLOTL_GILL + at.gill_id.to_u8() + 3 * side, 0.0) }
+    if at.leg < at.core && at.leg < at.fin {
+        let base = GLOWLOTL_LEG + 3 * (at.leg_id.to_u8() * 2 + side)
+        let u = at.leg_along
+        // The shoulder leans from the body into the upper leg, the elbow from the upper leg into the lower.
+        if u < 0.5 { return (base, glowlotl_ease(sat(u / 0.5))) }
+        if u < 0.72 { return (base + 1, 0.0) }
+        if u < 1.28 { return (base + 1, glowlotl_ease((u - 0.72) / 0.56)) }
+        return (base + 2, 0.0)
+    }
+    if p.z > 0.34 {
+        let lean = step01(0.34, 0.56, p.z)
+        if lean > 0.995 { return (GLOWLOTL_HEAD, 0.0) }
+        return (GLOWLOTL_NECK, lean)
+    }
+    if p.z > -0.05 { return (GLOWLOTL_CHEST, 0.0) }
+    if p.z > -0.40 { return (GLOWLOTL_CHEST, glowlotl_ease((-0.05 - p.z) / 0.35)) }
+    if p.z > -0.58 { return (GLOWLOTL_HIPS, 0.0) }
+    let s = (-0.58 - p.z) / 0.24
+    let k = std.num.min(s.to_u64(), 6)
+    if k >= 6 { return (GLOWLOTL_TAIL + 5, 0.0) }
+    (GLOWLOTL_HIPS + k.to_u8(), glowlotl_ease(s - k.to_f32()))
+}
+
+/// The `i`-th of `n` evenly spread directions on the unit sphere.
+pub fn glowlotl_spread(i: u64, n: u64) -> math.Vec3 {
+    let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+    let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+    let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+    v3(r * std.f32.cos(a), y, r * std.f32.sin(a))
+}

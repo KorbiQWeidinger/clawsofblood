@@ -1,0 +1,128 @@
+/// Glowlotl's pose: it swims through the air with a wave that runs from its hips to the tip of its tail,
+/// trails its legs when it hurries, and fans its gills forward to strike.
+namespace wilds
+
+/// A turn about a point of the design.
+priv fn glowlotl_about(turn: math.Mat3, pivot: math.Vec3) -> math.Mat4 {
+    let at = glowlotl_at(pivot)
+    math.Mat4.from_mat3_translation(turn, at.sub(turn.mul_vec3(at)))
+}
+
+/// One swell of light, `x` seconds after it starts: up in a third of a second, gone within two.
+priv fn glowlotl_swell(x: f32) -> f32 {
+    if x < 0.0 { return 0.0 }
+    let level = step01(0.0, 0.35, x) * step01(1.9, 0.7, x)
+    if level < 0.02 { 0.0 } else { level }
+}
+
+/// The pose for one frame. The body's wave follows the distance travelled.
+pub fn glowlotl_pose(m: Motion) -> Rig {
+    let r = Rig.new(GLOWLOTL_JOINTS)
+    let pace = sat(m.speed.abs() / 3.4)
+    let rush = sat((m.speed.abs() - 3.4) / 4.2)
+    let beat = m.stride * 2.6 + m.t * 1.3
+    let amp = mix(0.42, 1.0, pace)
+    let lean = std.f32.clamp(m.turn, -1.5, 1.5)
+    let climb = std.f32.clamp(m.rise * 0.10, -0.3, 0.3)
+    let breath = std.f32.sin(m.t * 1.7)
+    // A strike: it draws back, then darts ahead with its gills thrown forward.
+    let wind = if m.attack >= 0.0 { step01(0.0, 0.14, m.attack) * step01(0.26, 0.16, m.attack) } else { 0.0 }
+    let dart = if m.attack >= 0.0 { step01(0.14, 0.24, m.attack) * step01(0.70, 0.36, m.attack) } else { 0.0 }
+    let roll = if m.dodge >= 0.0 { glowlotl_spin(sat(m.dodge / 0.36)) * std.f32.TAU } else { 0.0 }
+    let hurt = sat(m.hurt)
+
+    let sway = std.f32.sin(beat + 1.1)
+    let body = math.Mat4.from_mat3_translation(
+        math.Mat3.from_rotation_z(roll - 0.10 * lean * pace).mul(math.Mat3.from_rotation_y(0.055 * amp * sway)).mul(math.Mat3.from_rotation_x(0.20 * wind - 0.10 * dart - climb * 0.4 + 0.12 * hurt)),
+        v3(0.012 * amp * std.f32.sin(beat + 2.4), 0.018 * breath * (1.0 - 0.6 * pace) - 0.03 * hurt, -0.10 * wind + 0.26 * dart - 0.06 * hurt),
+    )
+    r.joints[GLOWLOTL_CHEST.to_u64()] = body
+    r.joints[GLOWLOTL_NECK.to_u64()] = body
+    let nod = math.Mat3.from_rotation_y(0.22 * lean - 0.075 * amp * sway + 0.05 * std.f32.sin(m.t * 0.6) * (1.0 - pace))
+        .mul(math.Mat3.from_rotation_x(-0.22 * wind + 0.10 * dart - climb * 0.5 + 0.03 * breath - 0.18 * hurt))
+    let head = body.mul(glowlotl_about(nod, v3(0.0, 0.0, 0.45)))
+    r.joints[GLOWLOTL_HEAD.to_u64()] = head
+
+    // The wave: each joint turns a little later than the one ahead of it.
+    let hips = body.mul(glowlotl_about(
+        math.Mat3.from_rotation_y(0.10 * amp * std.f32.sin(beat - 0.5) - 0.10 * lean).mul(math.Mat3.from_rotation_x(0.05 * climb - 0.06 * wind)),
+        v3(0.0, 0.0, -0.22),
+    ))
+    r.joints[GLOWLOTL_HIPS.to_u64()] = hips
+    let at = hips
+    for k in 1..=6 {
+        let out = k.to_f32()
+        let wave = (0.085 + 0.028 * out) * amp * std.f32.sin(beat - 0.5 - 0.62 * out) - 0.075 * lean
+        let lift = 0.030 * std.f32.sin(m.t * 0.9 - 0.5 * out) * (1.0 - pace) + 0.02 * climb - 0.05 * dart
+        at = at.mul(glowlotl_about(math.Mat3.from_rotation_y(wave).mul(math.Mat3.from_rotation_x(lift)), v3(0.0, 0.0, glowlotl_tail_hinge(k))))
+        r.joints[GLOWLOTL_TAIL.to_u64() + k - 1] = at
+    }
+
+    // Legs hang and paddle slowly at rest; in a hurry they fold back along the body.
+    let f = glowlotl_legs()
+    for leg in 0..4 {
+        let rear = leg >= 2
+        let sg: f32 = if leg % 2 == 0 { 1.0 } else { -1.0 }
+        let flip = v3(sg, 1.0, 1.0)
+        let base = GLOWLOTL_LEG.to_u64() + leg * 3
+        let parent = if rear { hips } else { body }
+        r.joints[base] = parent
+        let o: u64 = if rear { 3 } else { 0 }
+        let phase = beat + (if rear { 3.14 } else { 0.0 }) + (if sg > 0.0 { 0.0 } else { 3.14 })
+        let paddle = std.f32.sin(phase) * (0.30 - 0.18 * rush)
+        let fold = 0.55 * pace + 0.55 * rush + 0.5 * dart - 0.35 * wind
+        let idle = 0.10 * std.f32.sin(m.t * 1.1 + leg.to_f32() * 1.7) * (1.0 - pace)
+        let upper = parent.mul(glowlotl_about(
+            math.Mat3.from_rotation_x(fold + paddle + idle).mul(math.Mat3.from_rotation_z(sg * (-0.18 * rush + 0.10 * hurt))),
+            f[o].mul(flip),
+        ))
+        r.joints[base + 1] = upper
+        let bend = 0.45 * fold + 0.30 * std.f32.max(0.0, std.f32.cos(phase)) * (1.0 - rush) + 0.5 * idle
+        r.joints[base + 2] = upper.mul(glowlotl_about(math.Mat3.from_rotation_x(bend), f[o + 1].mul(flip)))
+    }
+
+    // Gills: each drifts on its own, streams back with speed, droops when struck and fans wide to strike.
+    let charge = sat(m.charge)
+    let fan = std.f32.max(dart, 0.6 * charge)
+    let roots = glowlotl_gill_roots()
+    for side in 0..2 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for k in 0..3 {
+            let up = 1.0 - 0.5 * k.to_f32()
+            let drift = std.f32.sin(m.t * 1.9 + k.to_f32() * 1.3 + sg * 0.7)
+            let back = 0.30 * pace + 0.25 * rush + 0.30 * wind - 0.38 * fan + 0.05 * drift
+            let spread = 0.24 * fan - 0.22 * hurt + 0.04 * std.f32.sin(m.t * 1.3 + k.to_f32() * 2.1) + 0.05 * lean * sg
+            let turn = math.Mat3.from_rotation_z(-sg * spread * (0.4 + 0.6 * up))
+                .mul(math.Mat3.from_rotation_y(sg * back * (1.0 - 0.7 * up)))
+                .mul(math.Mat3.from_rotation_x(-back * up - 0.10 * hurt))
+            r.joints[GLOWLOTL_GILL.to_u64() + side * 3 + k] = head.mul(glowlotl_about(turn, roots[k].mul(v3(sg, 1.0, 1.0))))
+        }
+    }
+
+    // Blink: shut fast, open slower, now and then twice. A blow makes it wince; a strike narrows the eyes.
+    let one = std.f32.rem_euclid(m.t, 4.3)
+    let two = std.f32.rem_euclid(m.t + 1.9, 10.7)
+    let shut = std.f32.max(step01(0.0, 0.07, one) * step01(0.32, 0.13, one), step01(0.0, 0.07, two) * step01(0.32, 0.13, two))
+    shut = std.f32.max(shut, std.f32.max(sat(hurt * 1.3), 0.35 * dart))
+    for side in 0..2 {
+        let sg: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let (_, across, _) = glowlotl_eye_frame(sg)
+        let centre = glowlotl_eye().mul(v3(sg, 1.0, 1.0))
+        r.joints[GLOWLOTL_LIDS.to_u64() + side] = head.mul(glowlotl_about(math.Mat3.from_axis_angle(across, sg * 1.30 * shut), centre))
+        r.joints[GLOWLOTL_LIDS.to_u64() + 2 + side] = head.mul(glowlotl_about(math.Mat3.from_axis_angle(across, sg * -0.62 * shut), centre))
+    }
+
+    // Light swells through the gills every few seconds and dies away; the veins answer a moment later.
+    let since = std.f32.rem_euclid(m.t + 0.5 * std.f32.sin(m.t * 0.31), 4.7)
+    let again = std.f32.rem_euclid(m.t * 0.77 + 2.0, 7.9)
+    let held = std.f32.max(charge, std.f32.max(wind, dart)) * (0.88 + 0.12 * std.f32.sin(m.t * 9.0))
+    r.fx(1, std.f32.max(held, std.f32.max(glowlotl_swell(since), 0.75 * glowlotl_swell(again))))
+    r.fx(2, std.f32.max(held * 0.9, std.f32.max(0.85 * glowlotl_swell(since - 0.3), 0.6 * glowlotl_swell(again - 0.3))))
+    // The sunrays are there only for the strike itself.
+    let burst = if m.attack >= 0.0 { step01(0.15, 0.24, m.attack) * step01(0.62, 0.34, m.attack) } else { 0.0 }
+    r.fx(3, if burst < 0.02 { 0.0 } else { burst * (0.85 + 0.15 * std.f32.sin(m.t * 37.0)) })
+    r
+}
+
+/// A full turn that starts and ends gently.
+priv fn glowlotl_spin(x: f32) -> f32 { x * x * (3.0 - 2.0 * x) }
