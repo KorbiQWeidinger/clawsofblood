@@ -10,6 +10,8 @@ interface MenuPage {
   says?(): string;
   /** The page it is opened from, if that is not the first screen. */
   under?: string;
+  /** What its row does instead of opening a page. */
+  go?(): void;
   /** Fills the page. `Menu.redraw` calls it again. */
   build(page: HTMLElement): void;
   /** Where the page is left. */
@@ -59,7 +61,7 @@ const Menu = (() => {
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
       const s = Collection.strength(); points = s.points;
       page.append(who(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
-        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
       ));
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;

@@ -23,6 +23,12 @@ type Stage = {
   gone(dt: number): void;
   /** He is there: the page may show what belongs to flying. */
   arrived(): void;
+  /** Where he goes on: in a fight he had left, or where he was when the page was loaded again. Null when he is born anew. */
+  back(): Promise<number[] | null>;
+  /** Puts him back there, or lets the time since then pass. False when that is over and he is born somewhere else after all. */
+  resume(): boolean;
+  /** He is there but not to be seen yet, while the forest grows. */
+  wait(dt: number): void;
   aspect(): number;
 };
 
@@ -38,6 +44,8 @@ const Title = (() => {
   let kind: Kind = 'grow', t = 0, since = 0, full = 0, stage: Stage, x: PlayModule, who: Comer, placed = -1, frames = 0, opened = -1;
   /** The numbers of `Ride` in title.blood. */
   let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
+  /** He was there before, so he is not born. Whether the first forest has grown, and which journey this is. */
+  let returns = false, grown = false, trip = 0;
   let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
@@ -100,13 +108,19 @@ const Title = (() => {
   };
 
   /** Finds the place, and waits until whoever is born there has grown. */
-  const arrive = (from?: typeof away) => { away = from; tries = 0; seeking = false; void Promise.all([choose(), next]).then(([s]) => s, e => { console.error(e); return HOME; }).then(head); };
+  const arrive = (from?: typeof away) => {
+    away = from; tries = 0; seeking = returns = false; const mine = ++trip;
+    void (async () => { const s = await stage.back(); if (mine === trip) returns = !!s; return s ?? await choose(); })().then(async s => { await next; return s; }).catch(e => { console.error(e); if (mine === trip) returns = false; return HOME; }).then(s => { if (mine === trip) head(s); });
+  };
   const head = (s: number[]) => { spot = s; said = t; const f = friends(); if (f?.agreed) f.head({ x: s[0], y: s[1], z: s[2] }); };
-  const place = (s: number[]) => { placed = t; frames = 0; stage.start(s[0], s[1], s[2], s[3]); };
+  const place = (s: number[]) => {
+    placed = t; frames = 0; stage.start(s[0], s[1], s[2], s[3]); if (!returns || stage.resume()) return;
+    placed = -1; spot = null; arrive({ x: s[0], z: s[2] });
+  };
   /** Two who set out at the same moment do not know of each other yet when they choose. So everyone tells where he goes, waits
    *  for a second whether somebody else is going there, and then one of the two chooses again. */
   const free = () => {
-    const f = friends(); if (!f?.agreed || visits) return true; if (seeking || t - said < 1) return false; if (tries >= 3 || !f.contested()) return true;
+    const f = friends(); if (!f?.agreed || visits || returns) return true; if (seeking || t - said < 1) return false; if (tries >= 3 || !f.contested()) return true;
     tries++; seeking = true; choose(true).catch(e => { console.error(e); return spot!; }).then(s => { if (!seeking) return; seeking = false; head(s); place(s); }); return false;
   };
 
@@ -151,19 +165,19 @@ const Title = (() => {
       const over = ask(t, opened);
       if (placed < 0) {
         if (again) stage.gone(dt); else { since += dt; stage.title(since, dt, calm); }
-        if (ride[1] >= 1 && spot) { place(spot); forest(false); }
+        if (ride[1] >= 1 && spot) { place(spot); forest(placed < 0); }
       } else {
         // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
-        if (opened < 0 && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
-          opened = 0; forest(true); const [a, b, c, yaw] = spot!;
-          born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
+        if (opened < 0 && grown && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
+          opened = 0; forest(true); const [a, b, c, yaw] = spot!; if (returns) stage.resume();
+          else born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
         }
         if (over === 2) { kind = 'birth'; page.classList.remove('cover'); }
       }
     }
     if (placed >= 0) {
-      stage.born(born?.phase ?? 0, born?.swing ?? 1, dt);
-      if (born && born.phase > 2) { kind = 'play'; born = null; stage.arrived(); }
+      if (!returns) stage.born(born?.phase ?? 0, born?.swing ?? 1, dt); else if (opened < 0) stage.wait(dt); else stage.born(2, 0, dt);
+      if (returns ? kind === 'birth' : born && born.phase > 2) { kind = 'play'; born = null; stage.arrived(); }
     }
     return true;
   };
@@ -175,13 +189,19 @@ const Title = (() => {
       become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
       kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); arrive(old);
     },
+    /** The page was loaded again while the game ran: straight back into it, without the title. */
+    resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; arrive(); },
+    /** He goes on as somebody else, because he has lost on the way. */
+    become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
+    /** Whether he was on his way from one place in the game to another, or is there. */
+    get begun() { return kind !== 'grow' && kind !== 'title'; }, get returns() { return returns; },
     /** On the way, and not seen any more or soon not: the new look is put on at the new place. */
     get leaving() { return kind === 'ride' && placed < 0; },
     glow(lens: Float32Array, axes: Float32Array) { draw(lens, axes); },
     /** The forest behind the title has grown. */
-    grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },
+    grown() { grown = true; if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },
     /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
-    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again && !alive ? 0 : ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
+    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? again && !alive ? 0 : ride[0] : returns ? +(opened >= 0) : born?.whole ?? 0; }, get tint() { return who.tint; },
     /** His birth, while it goes on. */
     get birth() { return born; },
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },

@@ -126,10 +126,16 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
     f.mind.wait(d)
     let beat = (std.f64.max(f.time, 0.0) * 10.0).to_u64()
     let foe: Option<hoozap_moves.Bird> = .None
-    for o in f.others { if o.who == f.mind.foe && o.ready { foe = .Some(o.bird) } }
+    let wins = false
+    for o in f.others {
+        if o.who != f.mind.foe || !o.ready { continue }
+        foe = .Some(o.bird)
+        wins = o.wins
+    }
+    if wins { f.me.wear() }
     if beat != f.beat && f.alone > 0.5 {
         f.beat = beat
-        match f.mind.think(f.me, f.strikes.now, f.bird, f.others, beat, false, 0.5) {
+        match f.mind.think(f.me, f.strikes.now, f.bird, f.others, beat, false, if wins { 0.0 } else { 0.5 }) {
             .Fly => {}
             .Strike { kind } => {
                 f.me.wind = 0.0
@@ -142,11 +148,16 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
         f.me.wind = -1.0
         if foe is .Some(o) { f.begin(f.me.kind, at_foe(f.bird, o)) }
     }
-    if foe is .Some(o) && f.mind.fear <= 0.0 {
+    if foe is .Some(o) && f.mind.fear <= 0.0 && !(wins && f.me.wind < 0.0) {
         let ground = near.ground
         for h in near.ahead { ground = std.f32.max(ground, h) }
         f.pilot.over_to(f.bird)
         return f.mind.chase(f.bird, o, ground + 4.0, f.me.wind >= 0.0)
+    }
+    if foe is .Some(o) && f.mind.fear > 0.0 {
+        // He tries to get away from him.
+        f.pilot.fright = 0.5
+        return f.pilot.wish(f.bird, near, o, SHY, d)
     }
     f.pilot.wish(f.bird, near, f.other ?? f.bird, if f.other is .Some(_) { SHY } else { -1.0 }, d)
 }
@@ -334,7 +345,7 @@ pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32) -> u32 {
 pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
     let .Some(g) = guest(id) else { return 0 }
     let .Some((other, lives, others)) = std.hot.try_with_box<Flock, (Option<hoozap_moves.Bird>, Vec<hoozap_moves.Life>, Vec<Seen>)>(flock) { f =>
-        (f.nearest_to(g.bird), f.lives(g.me), f.others(g, g.me, g.bird))
+        (f.nearest_to(g.bird), if g.alone { f.lives_alone(g) } else { f.lives(g.me) }, f.others(g, g.me, g.bird))
     } else { return 0 }
     let who = std.hot.try_with_box<Flight, u32>(id) { f => f.number } ?? PLAYER
     let met = std.hot.try_with_box<Others, (Vec<hoozap_moves.Life>, Vec<Seen>)>(people) { q => (q.lives(), q.seen(g.bird, who)) }
@@ -345,7 +356,7 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         if k > 0.0 && f.alone <= 0.0 {
             f.pilot = Pilot.over(f.bird)
-            f.mind = Mind {}
+            f.mind = Mind { careful: true }
         }
         f.alone = k
         f.other = other
@@ -366,7 +377,7 @@ priv fn guest(id: u64) -> Option<Guest> {
     std.hot.try_with_box<Flight, Guest>(id) { f =>
         // Whom he has just struck at is the one he goes for.
         let foe = if f.alone > 0.5 { f.mind.foe } else if f.strikes.now.time < 6.0 { f.strikes.now.aimed } else { 0 }
-        Guest { bird: f.bird, me: f.me, attack: f.strikes.now, ready: f.calm <= 0.0, foe }
+        Guest { bird: f.bird, me: f.me, attack: f.strikes.now, ready: f.calm <= 0.0, foe, alone: f.alone > 0.5 }
     }
 }
 
@@ -1189,7 +1200,7 @@ pub fn root(flag: u32) -> u32 {
     let all = others()
     let _ = form(id, -1.0, 0, mut three) + number_as(id, 0) + deed(id, mut three) + others_deed(all, id, 0.0, 0.0, three) + others_strikes(all, id, mut nums, mut three)
     let _ = others_step(all, id, wide, 0.0) + others_foes(all, mut wide)
-    let _ = haunt(f, all, 0, mut wide, mut three) + haunted(f, id, 0, mut wide) + unhaunt(f, 0) + wounded(id, 1.0)
+    let _ = haunt(f, all, 0, mut wide, mut three) + haunted(f, id, 0, mut wide) + unhaunt(f, 0) + wounded(id, 1.0) + leave(id, f, mut wide) + rejoin(id, f, wide)
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))

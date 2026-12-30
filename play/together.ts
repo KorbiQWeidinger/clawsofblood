@@ -104,11 +104,12 @@ var Together = (() => {
     pc.onconnectionstatechange = () => { if (mine() && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) drop(who, true); };
     for (const c of [sure, fast]) {
       c.binaryType = 'arraybuffer';
-      c.onopen = () => { if (!mine() || l.up || sure.readyState !== 'open' || fast.readyState !== 'open') return; l.up = true; x!.net_up(id, who); work(); void present(who, l); };
+      c.onopen = () => { if (!mine() || l.up || sure.readyState !== 'open' || fast.readyState !== 'open') return; l.up = true; x!.net_up(id, who); work(); void present(who, l); try { sure.send(News.say()); } catch { /* It closes by itself. */ } };
       c.onclose = () => { if (mine()) drop(who, true); };
       c.onmessage = e => {
         if (!mine() || !(e.data instanceof ArrayBuffer) || e.data.byteLength > 16384) return; const b = new Uint8Array(e.data);
         if (b[0] === WHO) { void meet(who, l, b); return; }
+        if (b[0] === News.KIND) { News.heard(b); return; }
         if (b[0] === Pledge.KIND) { if (l.who) void Pledge.take(hex(who), l.who, b); return; }
         x!.net_hear(id, who, 0, bytesAt, put(b)); work();
       };
@@ -170,6 +171,7 @@ var Together = (() => {
     for (const d of doors) d.listen(mine);
   };
 
+  News.on(b => { for (const who of lines.keys()) send(who, b); });
   /** Tells the others his name and level. */
   const wear = () => { if (x) x.net_wear(id, shows.level, bytesAt, put(new TextEncoder().encode(shows.name))); };
 
@@ -226,7 +228,7 @@ var Together = (() => {
   };
   const end = () => {
     visit++; clearInterval(timer); busy = null; Chain.end(); if (!x) return;
-    x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; nearest = null; state = ''; heard.clear(); for (const f of listeners) f();
+    Pledge.away(); x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; nearest = null; state = ''; heard.clear(); for (const f of listeners) f();
   };
   addEventListener('pagehide', () => { if (x) { x.net_leave(id); work(); } });
   const until = async <T>(seconds: number, ask: () => T | null): Promise<T | null> => { const to = now() + seconds; for (;;) { const got = ask(); if (got !== null || now() > to) return got; await new Promise(f => setTimeout(f, 100)); } };
@@ -287,10 +289,12 @@ var Together = (() => {
       // Once the first are known, half a second more brings those close to them.
       if (!quick) await until(3, () => places().length > 3 && now() - Math.max(from, since) > 1 ? true : null); return places().map(p => ({ x: p.x, z: p.z }));
     },
+    /** Waits until it is known how the fight stands that he has left. */
+    async fight() { if (!Pledge.left) return; void join(); await until(8, () => Pledge.back || Pledge.told >= 0 ? true : null); Pledge.left = false; },
     /** Where he fought, or where the friend is who sent the invite, or null. */
     async landing(): Promise<{ x: number; y: number; z: number } | null> {
       if (!agreed) return null; void join();
-      if (Pledge.left) { await until(8, () => Pledge.back || Pledge.told ? true : null); Pledge.left = false; } if (Pledge.back) return Pledge.back; if (!friend) return null;
+      await this.fight(); if (Pledge.back) return Pledge.back; if (!friend) return null;
       return await until(3, () => places().find(p => p.id === friend) ?? null) ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] });
     },
     /** An address that brings a friend to him, for as long as he plays. */
