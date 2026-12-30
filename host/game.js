@@ -188,7 +188,7 @@
 
     // Phones and tablets start light: less grass, coarser land, fewer pixels, thinner creatures, less kept in memory.
     const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
-    const Q = small ? { split: .8, grass: .3, scale: .6, body: .45, keepBytes: 120e6 } : { split: 1.15, grass: 1, scale: 1, body: 1, keepBytes: 380e6 };
+    const Q = small ? { split: .8, grass: .3, scale: .6, body: .45, fine: 1, keepBytes: 120e6 } : { split: 1.15, grass: 1, scale: 1, body: 1, fine: 1, keepBytes: 380e6 };
     const cam = { x: 0, y: 30, z: 0, yaw: 0.6, pitch: -0.12, reach: 5.5, free: false };
     const drawn = [];
     let stats = { tiles: 0, parts: 0, fps: 0 };
@@ -299,15 +299,15 @@
         const at = i * SHOWN; if (!S[at] || (only && i)) continue;
         let k = kinds[S[at + 1] | 0]; const d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
         if (i === 0) { if (fine && fine.id === (S[at + 1] | 0)) k = fine; else refine(S[at + 1] | 0); }
-        const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body * Q.body; // title: the body gathers during the spawn
+        const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body * Q.body * (k === fine ? Q.fine : 1); // title: the body gathers during the spawn
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
         gl.uniform4f(p.u('uTint'), 3, 3, 3, S[at + 3] * .55);
         gl.uniform4f(p.u('uFx'), S[at + 4], S[at + 5], S[at + 6], S[at + 7]);
-        gl.uniform1f(p.u('uThin'), Math.min(6, Math.pow(1 / keep, strand ? .6 : .5))); if (strand) gl.uniform1f(p.u('uStep'), .5);
+        gl.uniform1f(p.u('uThin'), Math.min(6, Math.pow(1 / keep, strand ? .6 : .5))); const one = strand && k === fine; if (strand) gl.uniform1f(p.u('uStep'), one ? 1 : .5); // the fine cloud's strands are short enough to draw as one piece
         gl.bindVertexArray(strand ? k.vb : k.va);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, n);
-        stats.parts += n; stats.corners += n * (strand ? 6 : 4);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand && !one ? 6 : 4, n);
+        stats.parts += n; stats.corners += n * (strand && !one ? 6 : 4);
       }
     };
 
@@ -560,7 +560,7 @@
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;
-    let ema = 16, trial = null, rest = 0, failed = 0; const top = { ...Q };
+    let ema = 16, trial = null, rest = 0, failed = 0, calm = 0, drops = 0; const top = { ...Q };
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
@@ -582,22 +582,23 @@
       // if frames do not get shorter, something else sets the pace (a browser's frame cap, a hidden tab),
       // so the step is taken back and the ladder rests.
       ema += (Math.min(gap, 100) - ema) * .05;
-      if (++seen > 30) {
+      if (++seen > 240) {
         if (trial) {
           if (--trial.left <= 0) {
-            if (ema > trial.was * .93) { Q.grass = trial.grass; Q.split = trial.split; Q.scale = trial.scale; rest = 900 * ++failed; }
-            else failed = 0;
+            if (ema > trial.was * .93) { Q.grass = trial.grass; Q.split = trial.split; Q.scale = trial.scale; Q.fine = trial.fine; rest = Math.min(3600, 300 * ++failed * failed); }
+            else { failed = 0; calm = 3600 * ++drops; } // a step that helped is not undone again soon
             trial = null; slow = 0;
           }
         } else if (rest > 0) rest--;
         else {
-          slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
+          // The smoothed gap is judged, not each frame: a screen that alternates 17 and 33 ms is slow too.
+          slow = ema > 18.2 ? slow + 1 : Math.max(0, slow - 1); quick = ema < 17.5 && --calm < 0 ? quick + 1 : 0;
           if (slow > 20) {
-            trial = { was: ema, left: 90, grass: Q.grass, split: Q.split, scale: Q.scale };
-            if (Q.grass > .55) Q.grass *= .8; else if (Q.split > .85) Q.split *= .9; else if (Q.grass > .3) Q.grass *= .8; else if (Q.scale > .6) Q.scale *= .85; else trial = null;
+            trial = { was: ema, left: 90, grass: Q.grass, split: Q.split, scale: Q.scale, fine: Q.fine };
+            if (Q.grass > .55) Q.grass *= .8; else if (Q.split > .85) Q.split *= .9; else if (Q.grass > .3) Q.grass *= .8; else if (Q.fine > .5) Q.fine *= .75; else if (Q.scale > .6) Q.scale *= .85; else trial = null;
             slow = 0;
           }
-          if (quick > 600) { if (Q.split < top.split) Q.split = Math.min(top.split, Q.split * 1.07); else if (Q.grass < top.grass) Q.grass = Math.min(top.grass, Q.grass * 1.1); else if (Q.scale < top.scale) Q.scale = Math.min(top.scale, Q.scale * 1.08); quick = 0; }
+          if (quick > 600) { if (Q.split < top.split) Q.split = Math.min(top.split, Q.split * 1.07); else if (Q.grass < top.grass) Q.grass = Math.min(top.grass, Q.grass * 1.1); else if (Q.fine < 1) Q.fine = Math.min(1, Q.fine * 1.15); else if (Q.scale < top.scale) Q.scale = Math.min(top.scale, Q.scale * 1.08); quick = 0; }
         }
       }
       const r = Math.min(2, devicePixelRatio || 1) * Q.scale;
@@ -610,7 +611,7 @@
       flashWas = U[51];
       frames++; since += gap;
       if (since > 500) { shownFps = Math.round(frames * 1000 / since); frames = 0; since = 0; stats.fps = shownFps;
-        if (showStats) $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles  ${(stats.corners / 1e6).toFixed(1)}M corners\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}`; }
+        if (showStats) $('stat').textContent = `Lv ${U[99] | 0}   ${shownFps} fps\n${(stats.parts / 1e6).toFixed(2)}M particles  ${stats.tiles} tiles  ${(stats.corners / 1e6).toFixed(1)}M corners\nquality ${Math.round(Q.scale * 100)}/${Math.round(Q.grass * 100)}/${Math.round(Q.split * 100)}/${Math.round(Q.fine * 100)}`; }
       if (frame === 3) { note.style.opacity = 0; window.wilds.ready = true; }
     };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
