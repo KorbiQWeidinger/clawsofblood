@@ -14,6 +14,8 @@ Korbi is the architect and makes the game decisions. Claude proposes and builds.
 
 Last updated: 30 December 2026.
 
+**Starting over.** On 30 December Korbi decided to begin again from an empty page and go in smaller steps. This document still describes the game Wildbeat is meant to become. Wherever it says "the current build" or "the first build", or calls something done, it means the earlier version on the branch [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game). Nothing from it is in the game now.
+
 ## The game loop
 
 ```mermaid
@@ -166,12 +168,12 @@ These are stand-ins in the current build, not decisions. They are listed so that
 - They are two slim curved bars made of particles, red for health and gold for stamina, that crumble into sparks as they empty.
 - A separate, carefully designed screen shows your level, your abilities and the rest. It is made of particles, without panels.
 - On that screen your animal floats in the middle, and each ability circles it as a small particle sculpture. Locked abilities are dim and half formed.
+- While the game is in development, the frame rate and a few other numbers are always visible, without pressing a key.
 
 **Proposed**
 
 - A monster's health appears above it only during a fight. It belongs to the world, not to your screen.
 - Your element, experience and unlocked animals live in the separate screen.
-- The frame-rate counter is hidden unless you ask for it.
 - Every action works with keyboard and mouse, a controller, and touch.
 
 ![An ice lynx in a snowy valley with two curved particle bars at the top right](design/images/look-bars.jpg)
@@ -270,7 +272,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 
 ## Build order
 
-**Proposed**, apart from single-player coming before multiplayer.
+**Open** since the restart: Korbi chooses what is built first. The order below is the earlier plan.
 
 1. **First playable**: endless world, one stand-in animal, fights, levels, sound. Done.
 2. **The real game feel**: the storm look, the nine creatures, title screen, spawning, the two bars, animal switching.
@@ -312,6 +314,8 @@ All decisions were made by Korbi on 29 and 30 December 2026.
 | Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Health and stamina | Two curved particle bars | Heart ring; heartbeat line |
 | Level and abilities screen | Abilities circling your animal as particle sculptures | Menus with panels; veins of light; swirling orbs; lightning tree |
+| Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
+| Speed readout | Always visible during development | Shown with a key |
 | Going public | Only after Korbi has seen the game | Going live on the night of 30 December |
 | Beaten monsters | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
