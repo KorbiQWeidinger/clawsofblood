@@ -1,0 +1,141 @@
+/// How a fight ended for somebody who left it. When two players begin to fight, each signs a pledge for the other: this is
+/// me, I am fighting you, and this is my newest stone. If one leaves, the other one's device lets the computer go on in his
+/// place. What comes of it is written under the pledge, signed by the other one, kept by many players and given to whoever
+/// left as soon as he asks for his stone again.
+///
+/// Like a stone it goes to the page to be checked before it counts.
+namespace net
+
+/// First byte of a message. Then for how many more it is meant, the number of the cry it answers or 0, and the end itself.
+pub const END: u8 = 16
+const FRONT: u64 = 10
+/// Task for the page: how a fight of mine ended, or that it still goes on.
+pub const ENDED: u8 = 14
+
+/// An end, as the page lays it out (play/pledge.ts): the key of whoever left, the key of the other one, the number of the
+/// newest stone in four bytes, the time, the signature of the one who left; then what came of it, the look and the level of
+/// the winner's gain, the time, a place, the health that is left, and the signature of the other one.
+pub const END_LONG: u64 = 224
+const NUMBER: u64 = 64
+const WHAT: u64 = 136
+const WHEN: u64 = 143
+/// What came of it.
+pub const GOES_ON: u8 = 0
+pub const OVER: u8 = 3
+
+/// Ends one player keeps at most.
+const ENDS: u64 = 300
+
+pub struct End { pub key: Vec<u8>, pub number: u32, pub what: u8, pub time: u32, pub bytes: Vec<u8> }
+
+pub fn read_end(b: [u8]) -> Option<End> {
+    if b.len() != END_LONG || b[WHAT] > OVER { return .None }
+    let key: Vec<u8> = []
+    key.push_bytes(b[0..KEY])
+    let n = std.bytes.Reader.new(b[NUMBER..NUMBER + 4])
+    let t = std.bytes.Reader.new(b[WHEN..WHEN + 4])
+    let bytes: Vec<u8> = []
+    bytes.push_bytes(b)
+    .Some(End { key, number: n.u32_le()?, what: b[WHAT], time: t.u32_le()?, bytes })
+}
+
+priv fn end_bytes(e: End, more: u32, nonce: u64) -> Vec<u8> {
+    let b: Vec<u8> = [END, std.num.min(more, 250).to_u8()]
+    b.push_u64_le(nonce)
+    b.push_bytes(e.bytes)
+    b
+}
+
+/// Keeps it if it is newer than what I have of the same player.
+priv fn Node.file(mut n: Node, e: End) -> bool {
+    for i in 0..n.ends.len() {
+        if !same(n.ends[i].key, e.key) { continue }
+        if n.ends[i].time > e.time || n.ends[i].time == e.time && n.ends[i].what >= e.what { return false }
+        n.ends[i] = e.clone()
+        return true
+    }
+    if n.ends.len() >= ENDS { let _ = n.ends.try_remove(0) }
+    n.ends.push(e.clone())
+    true
+}
+
+priv fn Node.pass(mut n: Node, e: End, more: u32, but: u64) {
+    if more == 0 { return }
+    let to = n.some_links(if more >= SPREAD { 4 } else { 2 }, but)
+    if to.len() == 0 { return }
+    let each = (more - std.num.min(more, to.len().to_u32())) / to.len().to_u32()
+    for id in to { n.task(SURE, id, end_bytes(e, each, 0)) }
+}
+
+/// My page tells how the fight goes on, or has ended, in which somebody has left me.
+pub fn Node.judge(mut n: Node, bytes: [u8]) {
+    let .Some(e) = read_end(bytes) else { return }
+    if e.what == OVER {
+        // Nobody has lost anything. Only a note of mine that it goes on is wrong now.
+        n.ends.retain { q => !(q.what == GOES_ON && same(q.key, e.key)) }
+        return
+    }
+    if !n.file(e) || e.what == GOES_ON { return }
+    n.pass(e, SPREAD, 0)
+    // He may have asked a moment ago.
+    for i in 0..n.keep.cries.len() { if same(n.keep.cries[i].key, e.key) && n.keep.cries[i].from != 0 { n.answer(e, n.keep.cries[i].nonce, n.keep.cries[i].from) } }
+}
+priv fn Node.answer(mut n: Node, e: End, nonce: u64, to: u64) { if n.open(to) { n.task(SURE, to, end_bytes(e, 0, nonce)) } }
+
+/// Somebody has come with this key.
+fn Node.cried_for(mut n: Node, key: [u8], nonce: u64, to: u64) {
+    if same(key, n.keep.key) { return }
+    for i in 0..n.ends.len() {
+        if !same(n.ends[i].key, key) { continue }
+        let e = n.ends[i].clone()
+        // He has gone on since then, so he knows.
+        if n.keep.find(key) is .Some(k) { if n.keep.shelf[k].number > e.number { return } }
+        n.answer(e, nonce, to)
+        return
+    }
+}
+
+fn Node.end_comes(mut n: Node, from: u64, bytes: [u8]) {
+    if bytes.len() != FRONT + END_LONG { return }
+    let .Some(e) = read_end(bytes[FRONT..bytes.len()]) else { return }
+    if e.what == OVER { return }
+    let r = std.bytes.Reader.new(bytes[2..FRONT])
+    let nonce = r.u64_le() ?? 0
+    if nonce == 0 {
+        if e.what == GOES_ON { return }
+        for q in n.ends { if same(q.key, e.key) && q.time >= e.time { return } }
+    }
+    let b: Vec<u8> = []
+    b.push_bytes(bytes)
+    n.task(CHECK, from, b)
+}
+
+/// The page has checked both signatures.
+fn Node.end_trusted(mut n: Node, from: u64, bytes: [u8]) {
+    if bytes.len() != FRONT + END_LONG { return }
+    let .Some(e) = read_end(bytes[FRONT..bytes.len()]) else { return }
+    if same(e.key, n.keep.key) {
+        n.task(ENDED, from, e.bytes.clone())
+        return
+    }
+    let r = std.bytes.Reader.new(bytes[2..FRONT])
+    let nonce = r.u64_le() ?? 0
+    if nonce == 0 {
+        if n.file(e) { n.pass(e, bytes[1].to_u32(), from) }
+        return
+    }
+    // An answer to somebody's cry goes back the way that came.
+    for i in 0..n.keep.cries.len() {
+        if n.keep.cries[i].nonce != nonce || n.keep.cries[i].from == 0 || !same(n.keep.cries[i].key, e.key) { continue }
+        n.answer(e, nonce, n.keep.cries[i].from)
+        break
+    }
+}
+
+/// A new neighbour takes some of what I keep.
+fn Node.share_ends(mut n: Node, to: u64) {
+    for i in 0..std.num.min(n.ends.len(), 16) {
+        let e = n.ends[n.ends.len() - 1 - i].clone()
+        if e.what != GOES_ON { n.task(SURE, to, end_bytes(e, 0, 0)) }
+    }
+}

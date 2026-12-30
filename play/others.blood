@@ -13,16 +13,16 @@ namespace play
 /// On the ground, with `GROUND`, the place in a step stands in c instead of the beat and how steep his way is in b instead
 /// of the tuck.
 ///
-/// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 12 bits; `CALM` while nobody may
+/// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 12 bits; `SPARED` while nobody may
 /// fight him yet; and his full health in tens in the highest 10.
 const BEATING: u32 = 1
 const BORN: u32 = 2
 const LANDS: u32 = 4
 const GROUND: u32 = 8
-const CALM: u32 = 1 << 20
+const SPARED: u32 = 1 << 20
 
-priv fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
-priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
+fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
+fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
 
 /// A birth: how many seconds ago it began, below 0 for somebody who simply flies, and its number, up to 65,535.
 @derive(Copy)
@@ -37,9 +37,9 @@ pub struct Stand { pub part: f32 = 1.0, pub level: u32 = 1, pub calm: bool = fal
 
 priv fn Stand.word(s: Stand) -> u32 {
     let part = if s.part <= 0.0 { 0u32 } else { std.num.max(1, narrow(s.part, 0.0, 1.0, 255.0)) }
-    part | (std.num.min(s.level, 4095) << 8) | (if s.calm { CALM } else { 0u32 }) | (std.num.clamp(s.most / 10, 1, 1023).to_u32() << 22)
+    part | (std.num.min(s.level, 4095) << 8) | (if s.calm { SPARED } else { 0u32 }) | (std.num.clamp(s.most / 10, 1, 1023).to_u32() << 22)
 }
-priv fn stand_of(d: u32) -> Stand { Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level: std.num.max(1, (d >> 8) & 0xfff), calm: d & CALM != 0, most: std.num.max(1, d >> 22).to_i32() * 10 } }
+priv fn stand_of(d: u32) -> Stand { Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level: std.num.max(1, (d >> 8) & 0xfff), calm: d & SPARED != 0, most: std.num.max(1, d >> 22).to_i32() * 10 } }
 
 pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
@@ -228,7 +228,7 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
         }
     }
     // Whoever vanishes in the middle of a fight has left it.
-    for o in q.all { if !o.here && o.angry < LEFT && o.me.alive() && !o.calm && o.birth.age < 0.0 { q.lost.push(o) } }
+    for o in q.all { if !o.here && o.angry < WALKS_OUT && o.me.alive() && !o.calm && o.birth.age < 0.0 { q.lost.push(o.clone()) } }
     q.all.retain { o => o.here }
     for i in 0..q.all.len() { q.all[i].step(dt) }
 }

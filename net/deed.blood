@@ -1,0 +1,57 @@
+/// What somebody has just done, such as an attack, told to everyone who sees him fly: his neighbours, and through them
+/// theirs. What it means only the game knows. Unlike a flight it is told once and has to arrive.
+namespace net
+
+/// First byte of a message. Then: 0 from himself or 1 passed on, a number that grows with every deed, his id, and the deed.
+pub const DEED: u8 = 15
+const START: u64 = 14
+/// Bytes of a deed at most, deeds that wait for the page, and how many are remembered so that none counts twice.
+pub const DEED_MOST: u64 = 64
+const WAITING: u64 = 100
+const REMEMBERED: u64 = 300
+
+pub struct Deed { pub id: u64, pub number: u32, pub body: Vec<u8> }
+
+pub struct Deeds { told: u32 = 0, pub new: Vec<Deed> = [], had: Vec<(u64, u32)> = [] }
+
+fn read_deed(b: [u8]) -> Option<(u8, Deed)> {
+    let r = std.bytes.Reader.new(b)
+    let _ = r.u8()?
+    let hop = r.u8()?
+    let number = r.u32_le()?
+    let id = r.u64_le()?
+    if hop > 1 || id == 0 || b.len() > START + DEED_MOST { return .None }
+    let body: Vec<u8> = []
+    body.push_bytes(b[START..b.len()])
+    .Some((hop, Deed { id, number, body }))
+}
+priv fn Deed.bytes(d: Deed, hop: u8) -> Vec<u8> {
+    let b: Vec<u8> = [DEED, hop]
+    b.push_u32_le(d.number)
+    b.push_u64_le(d.id)
+    b.push_bytes(d.body)
+    b
+}
+
+/// Tells of something I have done.
+pub fn Node.did(mut n: Node, what: [u8]) {
+    n.deeds.told += 1
+    let body: Vec<u8> = []
+    body.push_bytes(what[0..std.num.min(what.len(), DEED_MOST)])
+    let b = Deed { id: n.me.id, number: n.deeds.told, body }.bytes(0)
+    for l in n.links { if l.stage is .Open && l.here { n.todo.push(Task { kind: SURE, to: l.id, body: b.clone() }) } }
+}
+
+fn Node.heard_of(mut n: Node, from: u64, b: [u8]) {
+    let .Some((hop, d)) = read_deed(b) else { return }
+    // Whoever is my neighbour speaks for himself.
+    if d.id == n.me.id || (hop == 0) != (d.id == from) || hop == 1 && n.open(d.id) { return }
+    for q in n.deeds.had { if q.0 == d.id && q.1 == d.number { return } }
+    n.deeds.had.push((d.id, d.number))
+    if n.deeds.had.len() > REMEMBERED { let _ = n.deeds.had.try_remove(0) }
+    if hop == 0 {
+        let on = d.bytes(1)
+        for l in n.links { if l.stage is .Open && l.here && l.id != from && !l.hears.contains(half(from)) { n.todo.push(Task { kind: SURE, to: l.id, body: on.clone() }) } }
+    }
+    if n.deeds.new.len() < WAITING { n.deeds.new.push(d) }
+}

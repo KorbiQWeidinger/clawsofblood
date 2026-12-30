@@ -83,7 +83,7 @@ priv fn copy(b: [u8]) -> Vec<u8> {
     v.push_bytes(b)
     v
 }
-priv fn same(a: [u8], b: [u8]) -> bool {
+fn same(a: [u8], b: [u8]) -> bool {
     if a.len() != b.len() { return false }
     for i in 0..a.len() { if a[i] != b[i] { return false } }
     true
@@ -118,7 +118,7 @@ pub struct Keep {
     give_at: f64 = 0.0
 }
 
-priv fn Keep.find(k: Keep, key: [u8]) -> Option<u64> {
+fn Keep.find(k: Keep, key: [u8]) -> Option<u64> {
     for i in 0..k.shelf.len() { if same(k.shelf[i].key, key) { return .Some(i) } }
     .None
 }
@@ -138,7 +138,7 @@ priv fn Node.shelve(mut n: Node, s: Stone) -> bool {
 }
 
 /// Some of my neighbours by chance, without `but`. The friend I came to join is asked last: strangers are better witnesses.
-priv fn Node.some_links(mut n: Node, most: u64, but: u64) -> Vec<u64> {
+fn Node.some_links(mut n: Node, most: u64, but: u64) -> Vec<u64> {
     let all: Vec<u64> = []
     for l in n.links { if l.stage is .Open && l.id != but && l.id != n.friend { all.push(l.id) } }
     let out: Vec<u64> = []
@@ -257,6 +257,7 @@ fn Node.stones(mut n: Node, from: u64, bytes: [u8]) {
 pub fn Node.trust(mut n: Node, from: u64, bytes: [u8], mark: [u8]) {
     if bytes.len() < 3 { return }
     match bytes[0] {
+        END => n.end_trusted(from, bytes)
         STONE => {
             let .Some(s) = read_stone(bytes[2..bytes.len()]) else { return }
             if s.vouched == 0 { return }
@@ -280,6 +281,7 @@ pub fn Node.trust(mut n: Node, from: u64, bytes: [u8], mark: [u8]) {
                     n.keep.cry_at = std.f64.min(n.keep.cry_at, n.now + 1.0)
                 }
             }
+            n.cried_for(c.key, c.nonce, from)
             if c.hops == 0 { return }
             let on = copy(bytes)
             on[9] = c.hops - 1
