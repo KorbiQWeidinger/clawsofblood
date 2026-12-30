@@ -1,0 +1,57 @@
+namespace wilds
+
+test "glowlotl stays inside the creature contract" {
+    let c = glowlotl_grow()
+    let t = glowlotl_traits()
+    assert(c.discs.len() + c.strands.len() <= 400_000)
+    assert(c.discs.len() > 150_000)
+    let lo = v3(9.0, 9.0, 9.0)
+    let hi = v3(-9.0, -9.0, -9.0)
+    for d in c.discs {
+        assert(d.bone.to_u32() < t.joints)
+        assert(d.blend == 0.0 || d.bone.to_u32() + 1 < t.joints)
+        lo = lo.min(d.pos)
+        hi = hi.max(d.pos)
+    }
+    for s in c.strands { assert(s.bone.to_u32() < t.joints) }
+    // A flyer is centred on the origin and, but for the ripple of its fin, mirrored left to right.
+    assert((lo.x + hi.x).abs() < 0.03)
+    assert((lo.z + hi.z).abs() < 0.06)
+    assert(hi.z - lo.z > 0.6 && hi.z - lo.z <= 3.0)
+}
+
+test "glowlotl's skin is one closed surface" {
+    let f = GlowlotlForm.new()
+    // Inside the head, trunk, a gill stalk, a leg and the fin; outside between them.
+    assert(f.dist(v3(0.0, 0.05, 0.8)) < 0.0)
+    assert(f.dist(v3(0.0, 0.0, -0.3)) < 0.0)
+    assert(f.dist(f.gills[4]) < 0.0)
+    assert(f.dist(f.gills[4].mul(v3(-1.0, 1.0, 1.0))) < 0.0)
+    assert(f.dist(f.legs[1]) < 0.0)
+    assert(f.dist(v3(0.0, 0.3, -1.2)) < 0.0)
+    assert(f.dist(v3(0.0, 0.8, 0.0)) > 0.0)
+    assert(f.dist(v3(0.6, -0.5, -0.1)) > 0.0)
+    let (p, n, off) = f.settle(v3(0.3, 0.3, 0.1))
+    assert(off.abs() < 0.003)
+    assert(n.dot(v3(p.x, p.y, 0.0)) > 0.0)
+}
+
+test "glowlotl's pose is whole and its light goes out between swells" {
+    let dark = false
+    let lit = false
+    for i in 0..160 {
+        let r = glowlotl_pose(Motion { t: i.to_f32() * 0.1, stride: i.to_f32() * 0.3, speed: 3.0, turn: 0.4, medium: 1 })
+        assert(r.joints.len() == GLOWLOTL_JOINTS)
+        for m in r.joints { assert(m.is_finite()) }
+        assert(r.effects[3] == 0.0)
+        if r.effects[1] == 0.0 && r.effects[2] == 0.0 { dark = true }
+        if r.effects[1] > 0.8 { lit = true }
+    }
+    assert(dark && lit)
+    let full = glowlotl_pose(Motion { t: 1.0, charge: 1.0 })
+    assert(full.effects[1] > 0.7 && full.effects[2] > 0.7)
+    let strike = glowlotl_pose(Motion { t: 1.0, attack: 0.3 })
+    assert(strike.effects[3] > 0.6)
+    let after = glowlotl_pose(Motion { t: 1.0, attack: 0.9 })
+    assert(after.effects[3] == 0.0)
+}
