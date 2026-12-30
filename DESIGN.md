@@ -66,8 +66,8 @@ flowchart LR
 
 **Decided**
 
-- Korbi signs off every creature design before it is built. The seven below are approved.
-- The names Hoozap, Serpyre, Tortree, Splotter and Zapray are final. New names follow the same taste: short, playful and clear at once.
+- Korbi signs off every creature design before it is built. The nine below are approved.
+- The names Hoozap, Serpyre, Tortree, Splotter, Zapray, Shadeleon and Glowlotl are final. New names follow the same taste: short, playful and clear at once.
 - Each animal moves in its own way: some fly, some run, some swim.
 
 **Proposed**: the names Chillynx and Flambat, and the element and movement of every creature.
@@ -76,9 +76,9 @@ flowchart LR
 |---|---|---|
 | ![Hoozap, a dark blue owl with gold-edged wings](design/images/creature-hoozap.jpg) **Hoozap**<br>Thunder owl. Storm, flies. | ![Serpyre, a bronze snake with a frill like a burning sun](design/images/creature-serpyre.jpg) **Serpyre**<br>Fire snake. Fire, slithers. | ![Tortree, a tortoise with a glowing forest on its shell](design/images/creature-tortree.jpg) **Tortree**<br>Forest turtle. Nature, walks. |
 | ![Splotter, a teal otter holding a ball of water](design/images/creature-splotter.jpg) **Splotter**<br>Water otter. Water, runs and swims. | ![Zapray, a dark ray with lightning in its fins](design/images/creature-zapray.jpg) **Zapray**<br>Volt ray. Storm, swims. | ![Chillynx, a dark lynx with a mane of ice](design/images/creature-chillynx.jpg) **Chillynx** (working name)<br>Ice lynx. Ice, runs. |
-| ![Flambat, a black bat with cracked lava wings](design/images/creature-flambat.jpg) **Flambat** (working name)<br>Lava bat. Fire, flies. | | |
+| ![Flambat, a black bat with cracked lava wings](design/images/creature-flambat.jpg) **Flambat** (working name)<br>Lava bat. Fire, flies. | ![Shadeleon, a black chameleon trailing purple smoke](design/images/creature-shadeleon.jpg) **Shadeleon**<br>Shadow chameleon. Shadow, walks. | ![Glowlotl, a glowing axolotl](design/images/creature-glowlotl.jpg) **Glowlotl**<br>Light axolotl. Light, glides through water and air. |
 
-Hoozap's picture is the particle version. The other six are concept images that the particle versions are built to match.
+Hoozap's picture is the particle version. The other eight are concept images that the particle versions are built to match.
 
 **Open**: [what a swimmer does on land](#open-questions) (question 4).
 
@@ -112,7 +112,7 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Monsters always show a glow before they strike. That is your cue to dodge.
 
-**Open**: [which element beats which](#open-questions) (question 2). Shadow and light also have no creature yet, so each needs at least one approved design.
+**Open**: [which element beats which](#open-questions) (question 2).
 
 ### Current numbers
 
@@ -273,8 +273,8 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 **Proposed**, apart from single-player coming before multiplayer.
 
 1. **First playable**: endless world, one stand-in animal, fights, levels, sound. Done.
-2. **The real game feel**: the storm look, the seven creatures, title screen, spawning, the two bars, animal switching.
-3. **Depth**: elements, the first shadow and light creatures, abilities, the level screen, unlocking animals, the defeat rule.
+2. **The real game feel**: the storm look, the nine creatures, title screen, spawning, the two bars, animal switching.
+3. **Depth**: elements, abilities, the level screen, unlocking animals, the defeat rule.
 4. **Together**: a small test of saved progress first, then nearby players and friend links.
 5. **Forever**: legendaries, evolved forms, more regions and more creatures.
 
@@ -285,7 +285,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 | 1 | How do evolutions appear on the level and abilities screen? | The next form stands behind your animal as a faint outline of particles |
 | 2 | Which element beats which? | The table under [Fighting](#fighting) |
 | 3 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
-| 4 | What does a swimmer such as Zapray do on land? | It glides just above the ground, slower than in water |
+| 4 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
 | 5 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
 | 6 | Are the names Chillynx and Flambat final? | Used as working names |
 | 7 | Should the world's heartbeat change with the number of players? | Heard in the music only, without changing |
@@ -316,4 +316,4 @@ All decisions were made by Korbi on 29 and 30 December 2026.
 | Beaten monsters | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
 | Saved progress | Held by other online players, never on your own device | |
-| Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat | Fox, ram, moth, hare, pangolin, stag |
+| Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat, chameleon, axolotl | Fox, ram, moth, hare, pangolin, stag, octopus, wolf, lemur, beetle |
