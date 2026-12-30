@@ -1,16 +1,31 @@
-# Writes the pages that are made from pages.txt alone: a list of everything below the address `here`, or the page of one
-# creature. Used by build.sh. Their look is site/look.css. FACTS is what `play.facts.main` prints, and `mark` changes with
-# the files that draw the creatures, so that no old one is taken from the cache.
-#   awk -v here=assets -v mark=1 -f site/list.awk FACTS PAGES
+# Writes the pages that are made from tables alone: the index of everything below the address `here`, or the entry of one
+# creature, biome or asset. Used by build.sh. Their look is site/look.css. FACTS is what `play.facts.main` prints. `mark` and
+# `forest` change with the files that draw the creatures and the biome, so that no old one is taken from the cache.
+#   awk -v here=assets -v mark=1 -v forest=1 -f site/list.awk FACTS PAGES
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function safe(s) { gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/"/, "\\&quot;", s); return s }
 function up(n,  s) { s = ""; while (n-- > 0) s = s "../"; return s }
 function below(a, b) { return index(a, b "/") == 1 }
 function last_part(a) { sub(/.*\//, "", a); return a }
+function above(a) { return sub(/\/[^\/]*$/, "", a) ? a : "" }
 # From this page to an address: the way up to the start and down again.
 function way(a) { return below(a, here) ? substr(a, length(here) + 2) (a ~ /\?/ ? "" : "/") : up(depth) a (a ~ /\?/ ? "" : "/") }
-function live(key, more) { return "<canvas class=\"live" more "\" data-creature=\"" key "\" aria-hidden=\"true\"></canvas>" }
-function row(i, more) { return "<a class=\"row" more "\" href=\"" safe(way(at[i])) "\"><span><b>" name[i] "</b></span></a>" }
+function is_entry(i) { return from[i] == "creature" || from[i] == "biome" || from[i] == "asset" }
+function row(address, words, more) { return "<a class=\"row on-to\" href=\"" safe(address) "\"><span><b>" words "</b>" more "</span></a>" }
+
+# What draws an entry, for site/live.ts: a creature by its folder, a biome by the asset that stands for it, an asset by its first number.
+function shows(i, number,  biome) {
+  if (from[i] == "creature") { painter["creature"] = 1; return "creature:" last_part(at[i]) }
+  biome = from[i] == "biome" ? at[i] : above(at[i]); painter["biome"] = biome
+  return last_part(biome) ":" (from[i] == "biome" ? more[i] : last_part(at[i]) ":" (number == "" ? first(i) : number))
+}
+function first(i,  n) { split(more[i], n, ","); return n[1] }
+function live(what, whole) { return "<canvas class=\"live" whole "\" data-show=\"" what "\" aria-hidden=\"true\"></canvas>" }
+# Every tile is the same: a live picture, a number, a name and its kind.
+function tile(i) {
+  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(shows(i)) \
+    "<i>" number[i] "</i><b>" name[i] "</b><span>" kind[i] "</span>" (i == me ? "</div>" : "</a>")
+}
 
 function begin() {
   print "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">"
@@ -21,94 +36,91 @@ function begin() {
   print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list\">\n<main>"
 }
 function end(  from) {
-  from = up(depth) "assets/creatures/live/"
   print "</main>\n<script src=\"" up(depth) "look.js\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
-  if (alive) print "<script>const FORMS = {};</script>\n<script src=\"" from "form.js?" mark "\"></script>\n<script src=\"" from "live.js?" mark "\"></script>"
+  print "<script src=\"" up(depth) "live.js?" mark "\"></script>"
+  if ("creature" in painter) {
+    from = up(depth) "assets/creatures/live/"
+    print "<script>const FORMS = {};</script>\n<script src=\"" from "form.js?" mark "\"></script>\n<script src=\"" from "live.js?" mark "\"></script>"
+  }
+  if ("biome" in painter) {
+    from = up(depth) painter["biome"] "/parts/"
+    print "<script>const SHOW = 'assets', BASE = '" from "', MARK = '" forest "';</script>\n<script src=\"" from "pieces.js?" forest "\"></script>\n<script src=\"" from "tiles.js?" forest "\"></script>"
+  }
   print "</body>\n</html>"
 }
 
-# The creatures that come from the same one stand together, each after the one it evolves from.
-function base(i,  steps) { while (of[i] != "" && of[i] in entry && steps++ < 9) i = entry[of[i]]; return i }
-function tile(i) {
-  alive = 1
-  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(last_part(at[i])) \
-    "<i>" number[i] "</i><b>" name[i] "</b><span>" kind[i] "</span>" (i == me ? "</div>" : "</a>")
-}
+# The creatures that come from the same one share a pane, each after the one it evolves from. Everything else has a pane of its own.
+function base(i,  steps) { while (from[i] == "creature" && more[i] in creature && steps++ < 9) i = creature[more[i]]; return i }
 function line(b,  i, n) {
   print "<div class=\"line glass\">"
-  for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == b) print (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i)
+  for (i = 1; i <= rows; i++) if (is_entry(i) && base(i) == b) print (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i)
   print "</div>"
 }
-function index_of_creatures(  i) {
-  print "<div class=\"lines\">"
-  for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == i) line(i)
+function index_of(address,  i, n, order, k) {
+  for (i = 1; i <= rows; i++) if (is_entry(i) && above(at[i]) == address && base(i) == i) { for (k = n++; k > 0 && number[order[k]] > number[i]; k--) order[k + 1] = order[k]; order[k + 1] = i }
+  print "<div class=\"" (address in many ? "grid" : "lines") "\">"
+  for (k = 1; k <= n; k++) line(order[k])
   print "</div>"
 }
 
-function list(  i, open, top, level, section) {
+function list(  i, others) {
   begin()
   print "<header><h1>" name[me] "</h1><a class=\"back glass\" href=\"../\">Back</a></header>"
-  if (here == creatures) index_of_creatures()
-  else {
-    print "<div class=\"wide\">"
-    for (i = 1; i <= rows; i++) {
-      if (!below(at[i], here) || below(at[i], creatures)) continue
-      # On a page with sections, whatever belongs to none of them is one itself.
-      if (from[i] == "list" || (section != "" && !below(at[i], section))) {
-        while (open > 0) { print "</li></ul>"; open-- }
-        if (section != "") print "</section>"
-        section = at[i]
-        print "<section class=\"" (section == creatures ? "all" : "glass") "\">"
-        if (from[i] == "list") print "<h2>" name[i] "</h2>"
-        if (section == creatures) index_of_creatures()
-        if (from[i] == "list") continue
-      }
-      if (section == "") { section = here; print "<section class=\"glass\">" }
-      # An entry stands below the last one whose address starts its own.
-      level = open > 0 && below(at[i], top) ? 2 : 1
-      if (level == 1) top = at[i]
-      if (level > open) { print "<ul>"; open = level }
-      else { while (open > level) { print "</li></ul>"; open-- } print "</li>" }
-      print "<li>" row(i)
-    }
-    while (open > 0) { print "</li></ul>"; open-- }
-    if (section != "") print "</section>"
-    print "</div>"
+  if (here in filled) index_of(here)
+  else for (i = 1; i <= rows; i++) if (above(at[i]) == here) {
+    if (from[i] == "list") { print "<h2>" name[i] "</h2>"; index_of(at[i]) }
+    else others = others row(way(at[i]), name[i]) "\n"
   }
+  if (others != "") print "<section class=\"glass\">\n" others "</section>"
   end()
 }
 
-function creature(  key, b, i, n, steps) {
-  key = last_part(here); b = base(me); alive = 1
+function entry(  key, b, i, n, steps, numbers, look) {
+  key = last_part(here); b = base(me)
   begin()
-  print "<script>if (location.search) location.replace('3d/' + location.search + location.hash);</script>"
+  if (from[me] != "asset") print "<script>if (location.search || location.hash) location.replace('3d/' + location.search + location.hash);</script>"
   print "<header><div><p class=\"small\">" number[me] " · " kind[me] "</p><h1>" name[me] "</h1></div><a class=\"back glass\" href=\"../\">Back</a></header>"
-  print "<div class=\"entry\">\n" live(key, " whole") "\n<div>\n<p class=\"about\">" text[me] "</p>"
-  for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == b) {
-    n++
-    if (of[i] in entry && (i == me || entry[of[i]] == me)) steps = steps "<a class=\"row on-to\" href=\"../evolutions/?step=" last_part(at[i]) "\"><span><b>" name[entry[of[i]]] " to " name[i] "</b></span></a>\n"
+  print "<div class=\"entry\">\n" live(shows(me), " whole") "\n<div>\n<p class=\"about\">" text[me] "</p>"
+  if (from[me] == "creature") {
+    for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == b) {
+      n++
+      if (more[i] in creature && (i == me || creature[more[i]] == me)) steps = steps row("../evolutions/?step=" last_part(at[i]), name[creature[more[i]]] " to " name[i]) "\n"
+    }
+    if (n > 1) { print "<h2>Evolution</h2>"; line(b); if (steps != "" && evolutions) print "<section class=\"glass\">" steps "</section>" }
+    if (values[key] != "") print "<h2>Base values</h2>\n<section class=\"glass bars\">" values[key] "</section>"
+    if (attacks[key] != "") print "<h2>Attacks</h2>\n<section class=\"glass\">" attacks[key] "</section>"
   }
-  if (n > 1) { print "<h2>Evolution</h2>"; line(b); if (steps != "" && evolutions) print "<section class=\"glass\">" steps "</section>" }
-  if (values[key] != "") print "<h2>Base values</h2>\n<section class=\"glass bars\">" values[key] "</section>"
-  if (attacks[key] != "") print "<h2>Attacks</h2>\n<section class=\"glass\">" attacks[key] "</section>"
-  print "<h2>Look closer</h2>\n<section class=\"glass\">"
-  for (i = 1; i <= rows; i++) if (below(at[i], here)) print row(i, " on-to")
-  print "</section>\n</div>\n</div>"
+  if (from[me] == "asset") {
+    n = split(more[me], numbers, ",")
+    if (n > 1) {
+      print "<h2>Versions</h2>\n<div class=\"grid\">"
+      for (i = 1; i <= n; i++) print "<div class=\"line glass\"><a class=\"tile\" href=\"../parts/?" key "=" numbers[i] "\">" live(shows(me, numbers[i])) "<span>" numbers[i] "</span></a></div>"
+      print "</div>"
+    }
+    look = row("../parts/?" key "=" numbers[1], name[me] " in 3D")
+  }
+  for (i = 1; i <= rows; i++) if (below(at[i], here) && !is_entry(i) && from[i] !~ /\/parts$/) look = look row(way(at[i]), name[i]) "\n"
+  print "<h2>Look closer</h2>\n<section class=\"glass\">\n" look "</section>\n</div>\n</div>"
+  if (here in filled) { print "<h2>What stands and grows here</h2>"; index_of(here) }
   end()
 }
 
-BEGIN { FS = "|"; depth = split(here, _, "/"); creatures = "assets/creatures" }
+BEGIN { FS = "|"; depth = split(here, _, "/") }
 /^[ \t]*(#|$)/ { next }
 FNR == NR {
   key = trim($1); what = trim($3)
   if (trim($2) == "value") values[key] = values[key] "<div class=\"bar" (what == "Health" ? " health" : what == "Stamina" ? " stamina" : " steady") "\" style=\"--part:" trim($4) "\"><span>" what "</span><b>" trim($4) "</b><i></i></div>"
-  else attacks[key] = attacks[key] "<a class=\"row on-to\" href=\"moves/?move=" trim($4) "\"><span><b>" what "</b><i>Damage " trim($5) " · Stamina " trim($6) "</i></span></a>"
+  if (trim($2) == "attack") attacks[key] = attacks[key] row("moves/?move=" trim($4), what, "<i>Damage " trim($5) " · Stamina " trim($6) "</i>")
   next
 }
 {
   rows++; at[rows] = trim($1); from[rows] = trim($2); name[rows] = safe(trim($3)); text[rows] = safe(trim($4))
   if (at[rows] == here) me = rows
-  if (at[rows] == creatures "/evolutions") evolutions = 1
-  if (from[rows] == "creature") { entry[last_part(at[rows])] = rows; number[rows] = sprintf("%03d", trim($6)); kind[rows] = safe(trim($7)); of[rows] = trim($8) }
+  if (at[rows] == "assets/creatures/evolutions") evolutions = 1
+  if (is_entry(rows)) {
+    number[rows] = sprintf("%03d", trim($6)); kind[rows] = safe(trim($7)); more[rows] = trim($8); filled[above(at[rows])] = 1
+    if (from[rows] == "creature") creature[last_part(at[rows])] = rows
+    if (from[rows] == "asset") many[above(at[rows])] = 1
+  }
 }
-END { if (from[me] == "creature") creature(); else list() }
+END { if (is_entry(me)) entry(); else list() }

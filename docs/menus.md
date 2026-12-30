@@ -58,18 +58,29 @@ The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200
 
 `engine/inspect/`. Give it a `panel` and `acts` as `creatures/hoozap/host.ts` does, and `fits`, so that the object stands in the free part of the page. The buttons for angles and parts then wait behind "Tools". Without a panel they are simply at the bottom.
 
-## Lists
+## The index
 
-`site/list.awk` writes them from `site/pages.txt`: names, without texts and without pictures. What is in `earlier/` gets no page.
+Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30 December 2026: "One uniform asset UI that is simple to use and understand"). Do not give a new kind of thing a page of another make.
 
-## The index of creatures
+- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid. Creatures that evolve into each other share a pane.
+- **An entry:** number and kind, name, a large live picture, a sentence or two, then what there is of it, such as versions, evolution, base values and attacks, and at the end "Look closer" with its 3D pages. Only what is built is there.
+- The entry of a biome also holds the grid of its assets.
+- Back always leads one step up: 3D page, entry, index, `/assets/`.
 
-`/assets/creatures/` shows every creature as a numbered tile, and those that evolve into each other share a pane. Each has an entry of its own, such as `/assets/creatures/hoozap/`: number, kind, a sentence or two, its evolution, base values, attacks, and every page about it. Only what is built is there: a creature without attacks has no such part.
+What is in `earlier/` gets no page.
 
-**A new creature is one line** in `site/pages.txt`, with `creature` in place of the folder, and a line for each of its pages below that address. The evolution page is linked by itself, as `evolutions/?step=` with the folder of the later form. Values and attacks are not written down there: `play/facts.blood` prints them from the numbers the game calculates with, at level 1, and the build reads that.
+**To add something, write one line:**
 
-`creatures/live.ts` draws them, in every `<canvas class="live" data-creature="hoozap">`. It works for each creature with the doors of `creatures/evolutions/form.ts`, and needs its depth in `SOLES` there.
+| New | Where |
+|---|---|
+| creature or biome | `site/pages.txt`, with `creature` or `biome` in place of the folder, and a line for each of its pages below that address |
+| asset of a biome | `ASSETS` in the biome's `gallery.blood` |
+| sound | `groups` in `sounds/host.ts` |
 
-- One graphics context draws all of them and copies each into its own canvas: a phone allows a page only a few contexts, and the canvases scroll with the page.
-- Tiles use the form with a quarter of the triangles, the large one on an entry (`whole`) has all of them.
-- Only what is on the screen is drawn, and of the small ones at most six in one frame. With reduced motion each is one still picture.
+`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1, and also hands the assets of the biomes to the build. A second biome gets its line there.
+
+`site/live.ts` draws every `<canvas class="live" data-show="creature:hoozap">`. The word before the first colon names a painter: `creatures/live.ts` for all creatures (each needs the doors of `creatures/evolutions/form.ts` and its depth in `SOLES`), `biomes/voltwood/parts/tiles.ts` for `voltwood:fern:4`, an asset and the number of a version. That one lets the forest's own `host.ts` draw, one thing at a time and without the sky.
+
+- One graphics context for each painter, which copies every picture into its own canvas: a phone allows a page only a few contexts, and the canvases scroll with the page.
+- Tiles use a light form: a creature with a quarter of its triangles, a tree with its first simpler form. The large picture of an entry (`whole`) has all of them.
+- Only what is on the screen is drawn. Of the small ones at most six creatures or three assets come in one frame, and take turns. A biome is only loaded when its first tile comes near the screen. With reduced motion each is one still picture.

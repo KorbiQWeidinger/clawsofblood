@@ -8,10 +8,13 @@ mkdir -p build/pages build/site dist
 cp -R public/. dist/
 cp -R site/look.css site/404.html site/fonts dist/
 ./scripts.sh compile
-cp build/js/engine/look.js dist/
+cp build/js/engine/look.js build/js/site/live.js dist/
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
+
+# What the index says about creatures and assets, from the game's own numbers.
+(cd play && blood run play.facts.main) > build/site/facts.txt
 
 # What is in earlier/ is kept as code only and gets no page.
 # The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
@@ -21,16 +24,20 @@ grep -v '^#' site/pages.txt | while IFS= read -r row; do
   case $folder in
   list | link) ;;
   creature) [ -e "creatures/$(basename "$(field "$row" 1)")/build.sh" ] || continue ;;
+  biome) [ -e "biomes/$(basename "$(field "$row" 1)")/build.sh" ] || continue ;;
   *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;;
   esac
   printf '%s\n' "$row"
+  # The assets of a biome: address | asset | name | description | | number | kind | the versions to show first.
+  [ "$folder" != biome ] || awk -F'|' -v at="$(field "$row" 1)" -v biome="$(basename "$(field "$row" 1)")" '
+    $1 == biome " " && $2 == " asset " { print at "/" $4 " | asset | " $5 " | " $11 " | | " $3 " | " $10 " | " ($9 == "" ? "1,2,3,4,5,6" : $9) }' build/site/facts.txt
 done > "$table"
 for script in $(find play net creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done
 
-# The lists and the entries of the creatures draw them live, from the modules themselves. See creatures/live.ts.
+# The index draws the creatures live, from the modules themselves. See site/live.ts and creatures/live.ts.
 live=dist/assets/creatures/live
 mkdir -p "$live"
 cp build/js/creatures/evolutions/form.js build/js/creatures/live.js "$live/"
@@ -38,19 +45,14 @@ for name in $(grep -E '^[^|]*\| *creature ' "$table" | cut -d'|' -f1); do
   name=$(basename "$name")
   (cd "creatures/$name" && blood build "$name.root" -o "../../$live/$name.wasm" --emit cdylib --target wasm32-unknown-unknown)
 done
-mark=$(cat "$live"/* | cksum | cut -d' ' -f1)
-(cd play && blood run play.facts.main) > build/site/facts.txt
+mark=$(cat "$live"/* dist/live.js | cksum | cut -d' ' -f1)
 
 # A page's build.sh gets the folder to write its index.html into. For the second address of a folder it also gets the way
 # from there to the first one, to load the files from there instead of having them twice; it may ignore that.
 while IFS= read -r row <&3; do
   address=$(field "$row" 1) folder=$(field "$row" 2)
   case $folder in
-  link) continue ;;
-  list | creature)
-    mkdir -p "dist/$address"
-    awk -v here="$address" -v mark="$mark" -f site/list.awk build/site/facts.txt "$table" > "dist/$address/index.html"
-    continue ;;
+  link | list | creature | biome | asset) continue ;;
   esac
   echo "== $address, from $folder"
   out=$(pwd)/build/pages/$address/@page
@@ -73,6 +75,15 @@ while IFS= read -r row <&3; do
   done
   cp -R "$out/." "dist/$address/"
 done 3< "$table"
+
+# The index and its entries. They come last, because they take the live assets of a biome from its page of parts.
+forest=$(sed -n 's/.*MARK="\([0-9]*\)".*/\1/p' dist/assets/biomes/voltwood/parts/index.html)
+while IFS= read -r row; do
+  address=$(field "$row" 1)
+  case $(field "$row" 2) in list | creature | biome | asset) ;; *) continue ;; esac
+  mkdir -p "dist/$address"
+  awk -v here="$address" -v mark="$mark" -v forest="$forest" -f site/list.awk build/site/facts.txt "$table" > "dist/$address/index.html"
+done < "$table"
 
 # What the previews of pull requests link to.
 awk -F'|' 'function t(s) { gsub(/^ +| +$/, "", s); gsub(/["\\]/, "", s); return s }

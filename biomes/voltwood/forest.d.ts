@@ -71,6 +71,9 @@ declare namespace Forest {
   /** A page that says itself what is carved and where it stands. */
   interface Stage {
     cam: Camera;
+    /** Nothing is drawn until the page asks `window.voltwood` for a picture, in up to three sizes in turn. Where nothing stands,
+        the picture is see-through. */
+    asked?: boolean;
     open(workshop: Workshop): void;
     /** Something from `gallery` is carved. */
     arrive(m: Carved): void;
