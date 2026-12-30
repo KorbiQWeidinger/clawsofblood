@@ -1,26 +1,31 @@
 // What the player asks for, from a controller, a touch screen, or keyboard and mouse. It draws nothing: on a touch screen
 // the thumbs work wherever they land. What each move is called and how to do it stands in `MOVES`, which the menu shows.
 
-/** Every move and how to do it. Attacks and their combos join `COMBOS` once there are any; the menu then lists them. */
+/**
+ * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, side, slide.
+ * Attacks and their combos join `COMBOS` once there are any, such as `{A} {A} {X}`; the menu then lists them.
+ */
 type Move = { name: string; pad: string; touch: string; keys: string };
 const MOVES: Move[] = [
-  { name: 'Steer', pad: 'Left stick', touch: 'Left thumb, anywhere on the left half', keys: 'Arrow keys or WASD, or the mouse after a click' },
-  { name: 'Beat the wings', pad: 'A or right trigger', touch: 'Hold the right thumb, tap for a single beat', keys: 'Space or left mouse button' },
-  { name: 'Dive', pad: 'B or left trigger', touch: 'Pull the right thumb down and hold it', keys: 'Shift or right mouse button' },
+  { name: 'Steer', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D} or mouse' },
+  { name: 'Beat wings', pad: '{A} or {RT}', touch: '{hold} Hold right thumb', keys: '{Space} or click' },
+  { name: 'Dive', pad: '{B} or {LT}', touch: '{down} Right thumb down', keys: '{Shift} or right click' },
   { name: 'Glide', pad: 'Let go', touch: 'Let go', keys: 'Let go' },
-  { name: 'Look around', pad: 'Right stick', touch: 'Right thumb to the side', keys: 'Q and E' },
-  { name: 'Menu', pad: 'Options', touch: 'The three lines at the top right', keys: 'Esc' },
+  { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: '{Q} {E}' },
+  { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 const COMBOS: Move[] = [];
 
 type Device = 'pad' | 'touch' | 'keys';
 type Asked = { turn: number; climb: number; flap: number; dive: number; lookX: number; lookY: number };
 
-const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) => {
+const Controls = (canvas: HTMLCanvasElement) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-  const me = { device: (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys') as Device, inverted: false, held: false };
-  try { me.inverted = localStorage.getItem('fly-inverted') === '1'; } catch {}
-  const used = (d: Device) => { if (me.device !== d) { me.device = d; changed(d); } };
+  // The device last used, also after the page was closed: the menu shows how to play with that one.
+  const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
+  let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
+  const me = { held: false };
 
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
@@ -74,8 +79,7 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
   const pad = () => { try { return [...navigator.getGamepads()].find(g => g?.connected && g.mapping === 'standard') ?? null; } catch { return null; } };
 
   return Object.assign(me, {
-    pad, release,
-    invert(v: boolean) { me.inverted = v; try { localStorage.setItem('fly-inverted', v ? '1' : '0'); } catch {} },
+    pad, release, used, now: () => device,
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: (on('KeyE') - on('KeyQ')) * 2, lookY: 0 };
       if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += mouse.x; w.climb += mouse.y; w.flap = Math.max(w.flap, +mouse.flap); w.dive = Math.max(w.dive, +mouse.dive); }
@@ -94,7 +98,6 @@ const Controls = (canvas: HTMLCanvasElement, changed: (device: Device) => void) 
         if (a.some(Boolean) || flap || dive) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
-      if (me.inverted) w.climb = -w.climb;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

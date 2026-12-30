@@ -1,0 +1,86 @@
+/// Where players appear: Korbi's distances, and air they can fly in.
+namespace play
+
+priv fn flies(s: Spot) -> bool {
+    let q = Trip { b: hoozap_moves.Bird { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, wood: Wood {} }
+    for i in 0..240u64 {
+        q.on(hoozap_moves.Wish { flap: if i < 110 { 1.0 } else { 0.0 }, climb: if i < 90 { 0.7 } else { 0.0 } }, true)
+        if q.stuck() { return false }
+    }
+    let dx = q.b.x - s.x
+    let dz = q.b.z - s.z
+    std.f64.sqrt(dx * dx + dz * dz) > 25.0
+}
+
+test "nobody online: the glade, and it is free" {
+    assert place([], 5).z == HOME.z
+    assert flies(HOME)
+}
+
+test "500 to 800 metres from a group, never closer than 500 to anybody, in free air" {
+    for seed in 0..6u32 {
+        let far = (seed * 7919).to_f64() * 13.0
+        let all: Vec<(f64, f64)> = [(far, 100.0), (far + 60.0, 40.0), (far - 80.0, 190.0), (far + 900.0, -300.0)]
+        let s = place(all, seed)
+        let d = nearest(all, s.x, s.z)
+        assert d >= APART
+        assert d <= NEAR + 160.0
+        assert flies(s)
+    }
+}
+
+test "a dense crowd still keeps its distance" {
+    let all: Vec<(f64, f64)> = []
+    for i in 0..8 { for j in 0..8 { all.push((i.to_f64() * 400.0, j.to_f64() * 400.0)) } }
+    let s = place(all, 3)
+    assert nearest(all, s.x, s.z) >= APART
+}
+
+test "a friend is close" {
+    let out: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    assert beside(mut out, 5200.0, 20.0, -3100.0, 4) == 1
+    let d = nearest([(5200.0, -3100.0)], out[0], out[2])
+    assert d >= FRIEND[0] && d < 140.0
+}
+
+test "a birth hands over to the game without a jump" {
+    let end = birth(OVER, false)
+    assert end.light < 0.01 && end.whole > 0.999 && end.veins < 0.001 && end.swing < 0.001
+    assert birth(0.0, false).whole == 0.0
+    assert birth(STRIKE, false).whole == 0.0
+}
+
+test "the journey never goes backward and ends open" {
+    let far = ride(0.0, -1.0).far
+    for i in 1..200 {
+        let r = ride(i.to_f32() * 0.04, -1.0)
+        assert r.far > far
+        far = r.far
+    }
+    assert ride(RIDE + OPEN, OPEN).open > 0.999
+}
+
+test "the name keeps to the picture and leaves room for him" {
+    for aspect in [0.46f32, 0.75, 1.33, 1.78, 2.16] {
+        let n: [f32; 8] = [0.0; 8]
+        for t in [0.0f32, 1.5, 1.7, 2.0, 9.0] {
+            name(mut n, t, aspect, 2.6, 2.7, 0)
+            let half = 0.5 + 0.16 * hoozap_moves.smooth(1.25, 0.5, aspect)
+            for o in [0u64, 4] { assert n[o].abs() + n[o + 2] / 2.0 < half * aspect * 1.10 }
+        }
+    }
+}
+
+test "while he waits to appear, the camera stands still" {
+    let id = start(HOME.x, HOME.y, HOME.z, HOME.yaw, 1.6)
+    swing(id, 1.0)
+    let numbers: [f32; 104] = [0.0; 104]
+    let first : [f64; 5] = [0.0; 5]
+    let later : [f64; 5] = [0.0; 5]
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.6)
+    see(id, 700.0, mut numbers, mut first)
+    for _ in 0..20u64 { fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.6) }
+    see(id, 700.0, mut numbers, mut later)
+    end(id)
+    assert std.f64.abs(first[0] - later[0]) + std.f64.abs(first[2] - later[2]) < 0.01
+}

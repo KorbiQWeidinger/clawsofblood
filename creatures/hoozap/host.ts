@@ -66,8 +66,6 @@ interface Window {
     };
     // Size, markings and colours of a bird: a few numbers for the shaders. `shade` is a place on the scale of colours, or -1 for its own.
     const kin = (seed: number, shade?: number) => { x.hoozap_traits(seed, shade ?? -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
-    const LOOKS = ['common', 'violet', 'long ear tufts', 'black and red', 'twin bolts', 'white and gold'];
-    const rarity = (k: number) => `1 in ${x.hoozap_one_in(k).toLocaleString('en')}`;
 
     // Who is on the page: birds as { seed, shade, name }.
     let flock: Bird[] = [{ seed: 0 }];
@@ -208,7 +206,7 @@ interface Window {
     const MOST = 9999, random = () => 1 + Math.floor(Math.random() * MOST), $ = (id: string) => document.getElementById(id)!;
     const SHADES: [shade: number, name: string][] = [[0, 'blue, the standard'], [.25, 'indigo'], [.5, 'violet'], [.75, 'plum'], [1, 'black and red']];
     const style = document.createElement('style');
-    style.textContent = `#names{position:absolute;inset:0;pointer-events:none;overflow:hidden}#names span{position:absolute;transform:translate(-50%,0);font-size:13px;white-space:nowrap;color:var(--ink);background:#0b1c20d9;border-radius:6px;padding:2px 8px}@media (max-aspect-ratio:1/1){.compare #stage{bottom:calc(172px + var(--safe-b))}}`;
+    style.textContent = `#names{position:absolute;inset:0;pointer-events:none;overflow:hidden}#names span{position:absolute;transform:translate(-50%,0);font-size:13px;white-space:nowrap;color:var(--ink);background:var(--glass);border-radius:7px;padding:2px 8px}`;
     document.head.append(style);
     const names = document.createElement('div'); names.id = 'names'; $('stage').append(names);
     let last: View | null = null;
@@ -217,45 +215,54 @@ interface Window {
       return flock.map((_, i) => { const [px, py] = stand(i, g, flock.length); return { x: w / 2 + px * unit, y: h / 2 - py * unit, unit }; });
     };
     const label = () => { const at = flock.length > 1 ? spots() : []; [...names.children as HTMLCollectionOf<HTMLElement>].forEach((n, i) => { n.style.left = `${at[i].x}px`; n.style.top = `${at[i].y + 1.95 * at[i].unit}px`; }); };
+    // His name and the choice of looks. Every number is a look; here are the first few of each rarity, and a random one joins them.
+    const name = document.createElement('div'); name.className = 'name'; name.innerHTML = '<b>Hoozap</b><span></span>';
+    const some: number[][] = [[], [], [], []]; if (!moves) for (let s = 0; s < 20000 && some[3].length < 3; s++) { const g = some[rarityOf(x.hoozap_kind(s))]; if (g.length < 10) g.push(s); }
+    const looks = Looks(Faces(Promise.resolve(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)).buffer)), { counts: false, wear: seed => show([{ seed }], seed ? null : 'standard') });
+    const tell = () => {
+      const one = flock[0], k = x.hoozap_kind(one.seed); Look.wear(kin(one.seed, one.shade)); if (moves || flock.length > 1) return;
+      const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k)]; name.lastElementChild!.replaceChildren(one.name ?? LOOK_NAMES[k], ...(one.name ? [] : [em]));
+      const g = some[rarityOf(k)]; if (!g.includes(one.seed)) g.unshift(one.seed); looks.fill(some, one.shade === undefined ? one.seed : null);
+    };
     let turn_ = 0;
     const show = (birds: Bird[], view: string | null = null) => {
       if (birds.length !== flock.length) Inspect.renew?.();
-      flock = birds; const mine = ++turn_, many = birds.length > 1;
+      const before = flock.length > 1; flock = birds; const mine = ++turn_, many = birds.length > 1;
       names.replaceChildren(...(many ? birds : []).map(b => { const n = document.createElement('span'); n.textContent = b.name ?? `Hoozap ${b.seed}`; return n; }));
       for (const [k, b] of Object.entries(buttons)) b.setAttribute('aria-pressed', String(k === view));
       const q = view === 'colours' || view === 'looks' ? `?show=${view}` : birds.some(b => b.seed) ? `?hoozap=${birds.map(b => b.seed).join(',')}` : '';
       history.replaceState(null, '', location.pathname + q + location.hash);
-      if (!many) return;
+      if (many !== before) Inspect.tools?.(many); tell(); if (!many) return;
       // One after the other between two pictures, so that the page keeps moving.
       const todo = [...new Set(birds.map(b => b.seed))].filter(s => !grown.has(s)), next = () => { if (mine === turn_ && todo.length) { grow(todo.shift()!); setTimeout(next, 30); } };
       setTimeout(next, 30);
     };
     // The first bird of every look, found by its number.
-    const looks = () => LOOKS.map((name, k) => { let seed = k ? 1 : 0; while (x.hoozap_kind(seed) !== k) seed++; return { seed, name: k ? `${name}, ${rarity(k)}` : name }; });
+    const rare = () => LOOK_NAMES.map((name, k) => { let seed = k ? 1 : 0; while (x.hoozap_kind(seed) !== k) seed++; return { seed, name: `${name}, ${RARITIES[rarityOf(k)]}` }; });
     const buttons: Record<string, HTMLButtonElement> = {};
     const controls = () => {
-      const box = document.createElement('div'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Birds'); $('bar').append(box);
+      const box = document.createElement('div'); box.className = 'glass tabs'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Birds'); $('bar').append(box);
       const add = (key: string, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', act); box.append(b); buttons[key] = b; };
-      add('standard', 'Standard', () => show([{ seed: 0 }], 'standard'));
+      add('standard', 'One', () => show([{ seed: 0 }], 'standard'));
       add('random', 'Random', () => show([{ seed: random() }]));
-      add('several', 'Four', () => show([0, 0, 0, 0].map(() => ({ seed: random() })), 'several'));
       add('colours', 'Colours', () => show(SHADES.map(([shade, name]) => ({ seed: 0, shade, name })), 'colours'));
-      add('looks', 'Looks', () => show(looks(), 'looks'));
+      add('looks', 'Looks', () => show(rare(), 'looks'));
       const q = new URLSearchParams(location.search), list = (q.get('hoozap') ?? '').split(',').filter(s => /^\d{1,9}$/.test(s)).slice(0, 6).map(s => ({ seed: +s }));
-      const named = q.get('show'); if (named === 'colours' || named === 'looks') buttons[named].click(); else if (list.length) show(list, list.length > 1 ? 'several' : null); else show(flock, 'standard');
+      const named = q.get('show'); if (named === 'colours' || named === 'looks') buttons[named].click(); else if (list.length) show(list, null); else show(flock, 'standard');
     };
     Inspect({
-      title: 'Hoozap', inspiration: moves ? undefined : 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
+      title: 'Hoozap', inspiration: moves ? undefined : 'inspiration.png', home, near: 3.5, distant: 24,
+      ...(moves ? {} : { panel: [name, looks.box], acts: [{ name: 'Moves', go: () => 'moves/' }, { name: 'Fly', go: () => `test/voltwood/${flock[0].seed ? `?hoozap=${flock[0].seed}` : ''}` }], fits: { tan: a => .21333 * Math.max(1, 1.5 / a), wide: 3.95, tall: 2.4 }, whole: () => flock.length > 1 }),
       draw: (view, w, h) => { const more = moves?.scene(moved ? view.time - moved : 0); moved = view.time; draw({ ...view, ...more, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view); last = view; label(); },
       parts: ([['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
       toggles: moves ? [{ name: 'Charge', key: 'charge' }] : [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => {
         const all = flock.map(b => grown.get(b.seed)).filter(b => !!b), sum = all.reduce((n, b) => n + (b.ni + b.nh) / 3, 0), one = flock.length === 1 && flock[0];
         const more: Line[] = one ? [['MB of shape', (all[0].bytes / 1e6).toFixed(1)]] : [['birds', flock.length]];
-        return [...(moves?.stats() ?? []), ...(one ? [[one.name ?? ((k: number) => k ? `${LOOKS[k]}, ${rarity(k)}` : LOOKS[k])(x.hoozap_kind(one.seed)), `Hoozap ${one.seed},`] as Line] : []), ['triangles', sum.toLocaleString('en')], ...more];
+        return [...(moves?.stats() ?? []), ...(one ? [[one.name ?? '', `Hoozap ${one.seed}`] as Line] : []), ['triangles', sum.toLocaleString('en')], ...more];
       },
     });
-    if (moves) moves.controls(); else controls();
+    if (moves) { moves.controls(); tell(); } else controls();
     window.Sound?.scene('hoozap');
     window.Sound?.play('hoozap.hello', { wait: true });
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${(e as Error).message}`); }

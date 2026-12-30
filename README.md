@@ -22,11 +22,11 @@ Open `dist/index.html` to run the game.
 lead there. The start page is the game, and `/assets/` lists everything else, made from the same file. To add a page, give its
 folder a `build.sh` and add a line; folders never have to move when an address changes.
 
-`build.sh` in a folder below `creatures/`, `biomes/` or `earlier/`, in `play/` or in `sounds/` gets the output folder as its argument and is
+`build.sh` in a folder below `creatures/` or `biomes/`, in `play/` or in `sounds/` gets the output folder as its argument and is
 run from its own folder. It writes an `index.html` as if the page were served at the path of its folder; the site's build corrects
-the way to the icons and to `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
+the way to the icons, the look and `sounds/sound.js`. A `package.blood` there is checked and tested as its own package.
 
-`site/look.css` is the look of the pages that are text and links, `site/list.awk` writes the lists, `site/moved.html` is what an
+`site/look.css` and `engine/look.ts` are the look of all menus, buttons and pages, see `docs/menus.md`. `site/list.awk` writes the lists, `site/moved.html` is what an
 old address answers and `site/404.html` what a wrong one does.
 
 ## Blood and the browser
@@ -69,10 +69,13 @@ never `/favicon.png`.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `spawn.blood` where a
+  player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
+  number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
-- `earlier/`: first versions, kept only to compare: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
+- `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
   particles and a mix of both. Nothing new builds on them. The particle Voltwood still uses the module of the biome.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
