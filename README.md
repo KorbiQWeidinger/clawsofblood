@@ -74,6 +74,9 @@ never `/favicon.png`.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
+- `biomes/voltwood-assets/`: each asset of Voltwood alone or six versions side by side. A version is a
+  number: `?fern=4821` always grows the same fern with the forest's own code, drawn by the forest's own `host.js`. What there is
+  to see is listed in `biomes/voltwood/gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,

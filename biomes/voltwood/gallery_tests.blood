@@ -1,0 +1,54 @@
+/// Checks the numbers of the asset page: each grows one sound thing, always the same, and the forest's own have theirs.
+namespace voltwood
+
+priv fn same(a: Cloud, b: Cloud) -> bool {
+    if a.clay.dots.len() != b.clay.dots.len() || a.clay.faces.len() != b.clay.faces.len() { return false }
+    for i in 0..a.clay.dots.len() { if a.clay.dots[i].pos.distance_sq(b.clay.dots[i].pos) > 0.0 { return false } }
+    true
+}
+
+test "a number always grows the same thing, and another number another one" {
+    for kind in 1..21u32 {
+        if kind == ISLE || kind == WET_ISLE { continue }
+        let c = grow(kind, 4821, 1)
+        assert c.clay.dots.len() > 8
+        assert same(c, grow(kind, 4821, 1))
+        assert !same(c, grow(kind, 77, 1))
+    }
+}
+
+test "the shapes of the forest are among the numbered ones" {
+    let own: [(u32, u32, u32); 15] = [(0, 6, 100), (1, 6, 107), (2, 6, 114), (3, 7, 221), (4, 7, 228), (5, 11, 339), (6, 11, 346), (7, 11, 353), (8, 11, 360), (9, 12, 401), (10, 8, 570), (11, 8, 577), (12, 9, 604), (13, 9, 611), (14, 10, 540)]
+    for (id, kind, number) in own { assert same(carved_shape(id, 2), grow(kind, number, 2)) }
+}
+
+test "a numbered island is whole, stands alone and carries water where that was asked for" {
+    for number in 1..9u32 {
+        let a = find_isle(number, false)
+        assert a.count >= 40
+        assert a.x1 - a.x0 < 80.0 && a.z1 - a.z0 < 80.0
+        let b = find_isle(number, true)
+        assert b.count >= 40 && b.brooks().len() > 0
+    }
+}
+
+test "nothing of a neighbour is left beside an island, and its ground is there" {
+    for number in 1..9u32 {
+        let a = find_isle(number, false)
+        let faces: u64 = 0
+        let size = TILE.to_f64() * 4.0
+        for tz in std.f64.floor(a.z0 / size).to_i32()..=std.f64.floor(a.z1 / size).to_i32() {
+            for tx in std.f64.floor(a.x0 / size).to_i32()..=std.f64.floor(a.x1 / size).to_i32() {
+                let c = carved_isle(a, tx, tz, 2)
+                faces += c.clay.faces.len() / 3
+                for f in c.clay.faces {
+                    let p = c.clay.dots[f.to_u64()].pos
+                    let x = tx.to_f64() * size + p.x.to_f64()
+                    let z = tz.to_f64() * size + p.z.to_f64()
+                    assert x > a.x0 - 12.0 && x < a.x1 + 12.0 && z > a.z0 - 12.0 && z < a.z1 + 12.0
+                }
+            }
+        }
+        assert faces > 200
+    }
+}
