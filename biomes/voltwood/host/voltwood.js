@@ -256,7 +256,8 @@
     const plan = (w, h) => {
       frame++; list.length = 0; stands.length = 0;
       if (!world) return;
-      const px = uni()[31];
+      // A particle for every few pixels; more of them on a dense screen, where a pixel is too small to see alone.
+      const px = uni()[31], fine = 2.7 * Math.max(1, Math.min(1.6, (devicePixelRatio || 1) * Q.scale * .75));
       const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs), R = 3;
       for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= R + .3) pick(ROOT, rx + i, rz + j);
       const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = 11;
@@ -273,7 +274,7 @@
           if (p.shape >= 5 && p.shape < 9 && d > 420) continue;
           if (!visible(a - r, b - 2, c - r, a + r, b + t, c + r)) continue;
           // Far shapes need fewer, wider particles: about one for every few pixels.
-          const near = gap * p.size * px / (2.7 / Q.detail) / d;
+          const near = gap * p.size * px / (fine / Q.detail) / d;
           stands.push({ p, g, a, b, c, d, keep: Math.max(1 / 110, Math.min(1, near * near)) });
         }
       }
@@ -301,7 +302,7 @@
       for (const s of stands) {
         const all = s.g.n[group]; if (!all) continue;
         if (group === VEINS && s.d > 500) continue;
-        const n = group === VEINS ? all : Math.max(1, Math.floor(all * s.keep));
+        const n = group === VEINS ? Math.ceil(all * Math.max(.3, Math.min(1, 110 / s.d))) : Math.max(1, Math.floor(all * s.keep));
         gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat);
         if (group !== VEINS) gl.uniform1f(p.u('uThin'), Math.min(10, Math.sqrt(1 / s.keep)));
         if (group === BLADES) gl.uniform1f(p.u('uStep'), s.d < 26 ? .5 : 1);

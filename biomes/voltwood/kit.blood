@@ -237,11 +237,22 @@ priv fn Cloud.stir(mut c: Cloud, mut v: Vec<Particle>) {
     }
 }
 
+/// Sorts the lightning into wide, middling and thin, so that far away its thin forks can be left out.
+priv fn Cloud.wide_first(mut c: Cloud) {
+    let most: f32 = 0.0
+    for v in c.veins { most = std.f32.max(most, v.width) }
+    let out: Vec<Particle> = []
+    for v in c.veins { if v.width > most * 0.5 { out.push(v) } }
+    for v in c.veins { if v.width <= most * 0.5 && v.width > most * 0.28 { out.push(v) } }
+    for v in c.veins { if v.width <= most * 0.28 { out.push(v) } }
+    c.veins = out
+}
+
 /// How many kinds of particle a cloud holds, and so how many counts [[Cloud.pack_into]] writes.
 pub const GROUPS: u64 = 5
 
 /// Packs discs, blades, veins, water and falls, in that order. Discs and blades are shuffled when
-/// `stir` is set, so that the first part of either is an even thinning of the whole.
+/// `stir` is set, so that the first part of either is an even thinning of the whole; lightning then goes widest first.
 /// Writes the counts, then the lowest and highest point as float bits. Returns 0 when `out` is too small.
 pub fn Cloud.pack_into(mut c: Cloud, mut out: [u32], mut counts: [u32], stir: bool) -> u32 {
     let total = c.discs.len() + c.blades.len() + c.veins.len() + c.water.len() + c.falls.len()
@@ -253,6 +264,7 @@ pub fn Cloud.pack_into(mut c: Cloud, mut out: [u32], mut counts: [u32], stir: bo
         let b = std.mem.take(mut c.blades)
         c.stir(mut b)
         c.blades = b
+        c.wide_first()
     }
     let lo: f32 = 1.0e9
     let hi: f32 = -1.0e9
