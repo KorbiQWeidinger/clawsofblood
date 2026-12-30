@@ -64,6 +64,8 @@ var Together = (() => {
   type Bytes = Uint8Array<ArrayBuffer>;
   type Line = { pc: RTCPeerConnection; sure: RTCDataChannel; fast: RTCDataChannel; up: boolean; who?: string };
 
+  // Taken when the page opens and not when he goes online: by then the website may have a newer one.
+  const rules = own('net.wasm'); rules.catch(() => { /* Told when he goes online. */ });
   let agreed = false; try { agreed = localStorage.getItem(KEEP) === '1'; } catch { /* Asked again next time. */ }
   Collection.online(agreed);
   // An invite: whom to look for, and where he was when he sent it.
@@ -206,7 +208,7 @@ var Together = (() => {
 
   const begin = async () => {
     const mine = ++visit;
-    const m = (await WebAssembly.instantiate(await (await fetch(`${BASE}net.wasm?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as NetModule; m.__wasm_call_ctors?.();
+    const m = (await WebAssembly.instantiate(await rules, {})).instance.exports as unknown as NetModule; m.__wasm_call_ctors?.();
     const pair = await crypto.subtle.generateKey(EC, false, ['deriveKey']), key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), name = await nameOf(key);
     if (mine !== visit) return;
     const room = <A>(n: number) => { const p = m.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
@@ -305,6 +307,41 @@ var Together = (() => {
   };
 })();
 
+// The account. The first time somebody goes online he is shown his twelve words and asked to keep them, or gives those he
+// has already. After that they are only in the menu.
+const Account = (() => {
+  const KEEP = 'wildbeat.words', box = document.getElementById('account') as HTMLDialogElement, held = !WILD || location.hash === '#hold';
+  const known = () => { try { Saved.set(KEEP, '1'); } catch { /* Asked again next time. */ } };
+  const asked = () => { try { return Saved.get(KEEP) === '1'; } catch { return false; } };
+  let glide: Glide | null = null;
+  const say = (kind: string, text: string, look = '') => { const e = document.createElement(kind); e.textContent = text; e.className = look; return e; };
+  const acts = (...all: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'acts'; d.append(...all); return d; };
+  const button = (text: string, go: (b: HTMLButtonElement) => void) => { const b = Look.button('act glass', '', () => go(b)); b.textContent = text; return b; };
+  const show = (title: string, first: HTMLElement, ...all: HTMLElement[]) => { box.setAttribute('aria-label', title); box.replaceChildren(say('h2', title), ...all); if (!box.open) box.showModal(); first.focus({ preventScroll: true }); (glide ??= Look.glide(box, true)).to(first, true); };
+  const mine = async (then: () => void) => {
+    const words = await Player.words(), done = button('I stored them', () => { known(); box.close(); void navigator.storage?.persist?.().catch(() => {}); then(); });
+    show('Your twelve words', done, say('p', 'They are your account, on every device and in every browser. Store them now. Nobody can give them back to you.', 'small'), say('p', words.join(' '), 'glass words'),
+      acts(button('Copy', b => { void navigator.clipboard.writeText(words.join(' ')).then(() => { b.textContent = 'Copied'; }, () => {}); }), done), acts(button('I already have twelve words', () => other(then))));
+  };
+  const other = (then: () => void) => {
+    const text = document.createElement('textarea'); text.className = 'code'; text.rows = 3; text.placeholder = 'Your twelve words'; text.setAttribute('aria-label', 'Your twelve words'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false;
+    // One stray tap must not cost him what he has here.
+    let sure = !Chain.any; const NAME = 'Use them', wrong = (b: HTMLElement) => { b.textContent = 'Not a code'; };
+    const use = button(NAME, b => { void Twelve.read(text.value).then(bits => { if (!bits) wrong(b); else if (!sure) { sure = true; b.textContent = 'Give up this player?'; } else void Chain.become(text.value).catch(() => wrong(b)); }, () => wrong(b)); });
+    text.addEventListener('input', () => { sure = !Chain.any; use.textContent = NAME; });
+    show('Your account', text, text, acts(button('Back', () => { void mine(then); }), use));
+  };
+  box.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('textarea')) return; e.preventDefault(); glide?.step(...w); });
+  return {
+    /** Does it at once if he has been asked before, else as soon as he has stored his words. */
+    first(then: () => void) { if (held || asked()) then(); else void mine(then); },
+    /** He has them: he has just typed them in. */
+    known,
+    /** The box is open, and what a controller presses goes there. */
+    pad(pressed: Set<string>) { if (!box.open) return false; for (const k of pressed) if (Look.WAYS[k]) glide?.step(...Look.WAYS[k]); else if (k === 'do') glide?.press(); else if (k === 'back') box.close(); return true; },
+  };
+})();
+
 // The dot at the top left, and the page in the menu.
 (() => {
   const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.type = 'button'; dot.hidden = true; dot.append(count, metres); document.body.append(dot);
@@ -335,7 +372,7 @@ var Together = (() => {
       const name = document.createElement('input'); name.className = 'code'; name.placeholder = 'Your name'; name.setAttribute('aria-label', 'Your name'); name.value = Player.name; name.maxLength = 16; name.setAttribute('autocorrect', 'off'); name.autocomplete = 'off'; name.spellcheck = false;
       name.addEventListener('input', () => { Player.name = name.value; tell(); }); name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
       if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); }), button('Invite', () => { void share(); }));
-      else acts.append(button('Play together', () => { void Together.join().then(() => Menu.redraw()); }));
+      else acts.append(button('Play together', () => Account.first(() => { void Together.join().then(() => Menu.redraw()); })));
       const code = button('Your code', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); page.append(pane, name, acts);
     },
   });

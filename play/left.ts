@@ -12,7 +12,10 @@ type Moment = { at: number; side: number; me: number[]; ghosts: Ghost[]; note: R
 const Left = (() => {
   const GAME = 'wildbeat.game' + Saved.own, FIGHT = 'wildbeat.fights', real = WILD && location.hash !== '#hold';
   const read = (text: string | null): Moment | null => { try { const m = JSON.parse(text || 'null') as Moment | null; return m && typeof m.at === 'number' && Array.isArray(m.me) && Array.isArray(m.ghosts) && m.me.every(v => typeof v === 'number') ? m : null; } catch { return null; } };
-  let running: Moment | null = null; if (real) try { running = read(sessionStorage.getItem(GAME)); } catch { /* Then it begins with the title. */ }
+  // He goes on somewhere else, so this window went back to the title and stays offline until he chooses. Loading the page
+  // once more changes nothing about that.
+  const GONE = 'wildbeat.elsewhere' + Saved.own; let replaced = false, leaving = false; if (real) try { replaced = !!sessionStorage.getItem(GONE); } catch { /* Then it is not told. */ }
+  let running: Moment | null = null; if (real && !replaced) try { running = read(sessionStorage.getItem(GAME)); } catch { /* Then it begins with the title. */ }
   const fights = [0, 1].map(side => { if (real) try { return read(Saved.get(`${FIGHT}.${side}`)); } catch { /* Nothing is known of one. */ } return null; });
   // What he has online and nobody has signed yet goes on counting as if the page had never been loaded again.
   if (running?.side && running.note) Collection.carry(running.note);
@@ -24,10 +27,16 @@ const Left = (() => {
     fight: (side: number) => fights[side],
     /** Writes down where he is, and whether that is in a fight. */
     keep(side: number, me: number[], ghosts: Ghost[], fighting: boolean) {
+      if (leaving) return;
       const m: Moment = { at: Date.now(), side, me, ghosts, note: side ? Collection.carry() : null };
       if (real) try { sessionStorage.setItem(GAME, JSON.stringify(m)); } catch { /* Then it begins with the title. */ }
       fight(side, fighting ? { ...m, note: null } : null);
     },
+    /** He has gone on with his account on another device or in another window. */
+    replace() { leaving = true; try { sessionStorage.removeItem(GAME); sessionStorage.setItem(GONE, '1'); } catch { /* As above. */ } location.reload(); },
+    get replaced() { return replaced; },
+    /** He has chosen to play here again. */
+    here() { replaced = false; try { sessionStorage.removeItem(GONE); } catch { /* As above. */ } },
     /** That fight is over for him. */
     over(side: number) { fight(side, null); },
   };

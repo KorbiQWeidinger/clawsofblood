@@ -32,7 +32,7 @@ const Collection = (() => {
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
-  const own = first(), notes = [saved(), [] as number[]]; let side = 0, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
+  const own = first(), notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
   const wears = () => { const n = notes[side][1]; return seed(n) ? n : own; }; let worn = wears();
   /** Room for `bytes` during one call. */
   const lent = <A, R>(m: PlayModule, bytes: number, use: (at: At<A>) => R) => {
@@ -46,15 +46,18 @@ const Collection = (() => {
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
-  const keep = () => { read(m!); if (!side && real) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
+  const keep = () => { read(m!); if (!side && real && !sealed) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
   const begin = (module: PlayModule) => {
-    const old = id, note = notes[side]; id = lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
+    const old = id, note = notes[side];
+    // Written by a later version of the game: it stays as it is, and what happens here now is not kept.
+    sealed = lent<Float64Array, boolean>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_newer(at, note.length) === 1; });
+    id = lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
     m = module; keep();
   };
   // A defeat that others could have signed counts, also when the page was closed before they did. The device remembers how
   // many there have been, and how many Hoozaps he had before the last one.
-  const OWED = 'wildbeat.defeats', settle = () => { if (!real || !side) return; for (let i = 0; i < 9; i++) { let n = 0, had = 0; try { [n, had] = (Saved.get(OWED) ?? '').split(' ').map(Number); } catch { /* Then it is forgotten. */ }
+  const OWED = 'wildbeat.defeats', settle = () => { if (!real || !side || sealed) return; for (let i = 0; i < 9; i++) { let n = 0, had = 0; try { [n, had] = (Saved.get(OWED) ?? '').split(' ').map(Number); } catch { /* Then it is forgotten. */ }
     // Whoever had others then does not lose his last one now.
     if (notes[1].length && notes[1][2] < n && (list.length > 1 || had < 2)) turning.owed(); else return; } };
   return {
@@ -67,8 +70,8 @@ const Collection = (() => {
     /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. */
     lose(met: (seed: number) => number) {
       if (!m) return; const n = list.length, left = list; lent<Float32Array, void>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); m!.play_kept_lose(id, at, n, Date.now()); });
-      keep(); if (side && !left.includes(worn)) remember(worn);
-      if (side && real && Together.links) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
+      keep(); if (side && !sealed && !left.includes(worn)) remember(worn);
+      if (side && real && !sealed && Together.links) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
     },
     /** Puts one point into one of the six values. */
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
@@ -78,7 +81,7 @@ const Collection = (() => {
     },
     /** The same for when the page is loaded again: also what nobody has signed yet, on top of which stone that is, and what
      * a new player began with. With an argument it is what the page before had. */
-    carry(from?: typeof carried) { if (from) carried = from; return from ?? (notes[1].length ? { number: Chain.number, first: Chain.first, note: [...notes[1]] } : null); },
+    carry(from?: typeof carried) { if (from) carried = from; return from ?? (notes[1].length && !(side && sealed) ? { number: Chain.number, first: Chain.first, note: [...notes[1]] } : null); },
     /** What was carried here, if it follows the stone with this number. */
     carried(number: number) { const c = carried; carried = null; return c?.number === number && Array.isArray(c.note) && c.note.every(v => typeof v === 'number') ? c : null; },
     /** Goes on with what he has online, or with what he has offline. */
@@ -91,6 +94,8 @@ const Collection = (() => {
     },
     changed(tell: () => void) { listeners.push(tell); },
     open(module: PlayModule) { begin(module); },
+    /** What he has here comes from a later version of the game, so it is not shown and nothing is written over it. */
+    get sealed() { return sealed; },
     /** 0 offline, 1 online. */
     get side() { return side; }, settle,
     /** Another player goes on here. */

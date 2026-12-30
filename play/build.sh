@@ -26,6 +26,8 @@ files="play.wasm net.wasm voltwood.wasm hoozap.wasm bolt.js controls.js looks.js
 cat page.html ../site/look.css "$js/engine/look.js" "$js/sounds/sound.js" "$build/sounds.wasm" >> "$build/all"
 mark=$(cksum < "$build/all" | cut -d' ' -f1)
 net=$(sed -n 's/^pub const VERSION: u32 = \([0-9]*\).*/\1/p' ../net/words.blood)
+# Everything a page takes from here lies in a folder named after the version. So no page ever mixes files of two versions:
+# one that is older than the website finds its folder gone and loads itself again, see `again` in page.html.
 # The page with an address of its own is the game; the other one is an empty forest to try moves in.
-if [ "$base" = ./ ]; then wild=true; (cd "$build" && cp $files "$out/"); echo "$mark $net" > "$out/version.txt"; else wild=false; fi
+if [ "$base" = ./ ]; then wild=true; rm -rf "$out/v"; mkdir -p "$out/v/$mark"; (cd "$build" && cp $files "$out/v/$mark/"); echo "$mark $net" > "$out/version.txt"; else wild=false; fi
 sed -e "s|@@MARK@@|$mark|g" -e "s|@@NET@@|$net|g" -e "s|@@BASE@@|$base|g" -e "s|@@WILD@@|$wild|g" page.html > "$out/index.html"

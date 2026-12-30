@@ -38,7 +38,7 @@ const Menu = (() => {
   let closest = !kept('wildbeat.noclosest');
 
   // Hoozaps: his faces and colours come from his own module, see creatures/hoozap/looks.ts.
-  const faces = Faces(fetch(`${BASE}hoozap.wasm?${MARK}`).then(r => r.arrayBuffer()));
+  const faces = Faces(own('hoozap.wasm'));
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
     Look.wear(faces.known.get(s)!.traits); if (menu.open && now === 'home') body.querySelector('.name')?.replaceWith(who());
@@ -58,7 +58,7 @@ const Menu = (() => {
       looks ??= Looks(faces, { counts: true, wear: seed => Collection.wear(seed) });
       // With only one there is nothing to choose from.
       const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
-      const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
+      const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${ROOT}assets/`; assets.innerHTML = '<b>Assets</b>';
       const s = Collection.strength(); points = s.points;
       page.append(who(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
@@ -137,7 +137,7 @@ const Menu = (() => {
   back.addEventListener('click', up); button.addEventListener('click', () => open());
   menu.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('input,textarea')) return; e.preventDefault(); glide.step(...w); });
   menu.addEventListener('keydown', () => using('keys')); menu.addEventListener('pointerdown', e => using(e.pointerType === 'mouse' ? 'keys' : 'touch'));
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.open && controls && performance.now() - closed > 200) { e.preventDefault(); open(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && controls && performance.now() - closed > 200) { e.preventDefault(); open(); } });
   // The browser keeps Esc for itself while the mouse is caught, and lets go of the mouse instead.
   let caught = false;
   document.addEventListener('pointerlockchange', () => { if (caught && !document.pointerLockElement && document.hasFocus()) open(); caught = !!document.pointerLockElement; });
@@ -154,6 +154,7 @@ const Menu = (() => {
     step() {
       button.hidden = controls.now() !== 'touch';
       const pressed = Look.pad(menu.open); if (menu.open && pressed.size) using('pad');
+      if (Account.pad(pressed)) return;
       if (pressed.has('menu')) { if (menu.open) close(); else { controls.used('pad'); open(); } return; }
       if (!menu.open) return; refresh();
       for (const k of pressed) if (Look.WAYS[k]) glide.step(...Look.WAYS[k]);

@@ -39,7 +39,12 @@ priv fn Stand.word(s: Stand) -> u32 {
     let part = if s.part <= 0.0 { 0u32 } else { std.num.max(1, narrow(s.part, 0.0, 1.0, 255.0)) }
     part | (std.num.min(s.level, 4095) << 8) | (if s.calm { SPARED } else { 0u32 }) | (std.num.clamp(s.most / 5, 1, 1023).to_u32() << 22)
 }
-priv fn stand_of(d: u32) -> Stand { Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level: std.num.max(1, (d >> 8) & 0xfff), calm: d & SPARED != 0, most: std.num.max(1, d >> 22).to_i32() * 5 } }
+/// Nobody can have a higher level than there is, or more health than all the points of his level make of it.
+priv fn stand_of(d: u32) -> Stand {
+    let level = std.num.clamp((d >> 8) & 0xfff, 1, LEVELS)
+    let most = Powers { health: all_in(level, 0) }.most_health().to_i32()
+    Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level, calm: d & SPARED != 0, most: std.num.min(std.num.max(1, d >> 22).to_i32() * 5, most) }
+}
 
 pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)

@@ -126,6 +126,19 @@ pub fn Kept.numbers(k: Kept) -> Vec<f64> {
 /// A whole number that fits.
 priv fn whole(x: f64) -> Option<u32> { if x >= 0.0 && x < 4294967296.0 && std.f64.floor(x) == x { .Some(x.to_u32()) } else { .None } }
 
+/// Whether this was written by a later version of the game: in a way of writing that is not known here, or with a creature
+/// that is not. Nobody may write over it, or whoever comes with an old page, or after an update was taken back, loses it all.
+pub fn newer(n: [f64]) -> bool {
+    if n.len() == 0 { return false }
+    if n[0] != FORM { return n[0] > FORM && n[0] < 1.0e6 }
+    let o = HEAD
+    while o + 2 < n.len() {
+        if whole(n[o]) is .Some(species) { if species > HOOZAP { return true } }
+        o += 3
+    }
+    false
+}
+
 /// Reads it again. What makes no sense is left out, so a damaged note never stops the game. With nobody in it the player
 /// begins as `own`. Up to form 3 there was no attack, up to form 2 no speed, and a level gave one
 /// point that was worth two of today's.
@@ -177,6 +190,7 @@ priv fn missing(a: [Won], b: [Won]) -> u64 {
 /// Whether the note `after` can honestly follow `before` within so many seconds. An empty `before` means a new player. The
 /// devices of other players ask this before they sign.
 pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
+    if newer(before) { return false }
     let b = kept_from(after, 0)
     // Read and written again it has to be the same, so nothing in it was left out as nonsense.
     let same = b.numbers()
