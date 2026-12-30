@@ -17,7 +17,7 @@ const Menu = (() => {
   const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement, body = $('page'), title = $('title');
   const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : ''); } catch { /* A page without storage forgets it. */ } };
   const pages: MenuPage[] = [], places: Record<string, string> = {}, { button: make } = Look;
-  let controls: ReturnType<typeof Controls>, act: { again(): void }, now = 'home', closed = 0, front = 0, free = { x: 0, y: 0, wide: 2, high: 2 };
+  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, front = 0, free = { x: 0, y: 0, wide: 2, high: 2 };
   const glide = Look.glide(menu, true);
 
   // Pieces of a page
@@ -99,7 +99,7 @@ const Menu = (() => {
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
         toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
-      ), acts(big('Start over', () => { act.again(); close(); }), big('Fly', close)));
+      ), acts(big('Fly', close)));
     },
   };
   pages.push(hoozaps, guide);
@@ -136,7 +136,7 @@ const Menu = (() => {
     add(p: MenuPage) { pages.push(p); },
     open, close, redraw,
     get isOpen() { return menu.open; },
-    begin(c: typeof controls, a: typeof act) { controls = c; act = a; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
+    begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
       const pressed = Look.pad(menu.open);

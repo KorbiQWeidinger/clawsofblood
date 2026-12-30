@@ -1,15 +1,8 @@
-// The title screen and the way into the world. The forest behind it is the real one, at night, with a red heartbeat in it;
-// any press starts. What each moment looks like is calculated in title.blood, where the player appears in spawn.blood.
-// This file keeps the stages in order, draws the stroke, the vessels and the sparks, and shows the name.
-//
-// Everything is lit in the colour of the creature that is about to come, and each species comes in its own way: `WAYS`.
-
-/** How a species appears: the shader that draws its particles (play/look.blood), how many there are, and what is heard. */
-type Way = { shader: number; count: number; sound: string };
-// A new species adds a line here and its shader; `arriving` in title.blood keeps the time.
-const WAYS: Record<string, Way> = { hoozap: { shader: 2, count: 1100, sound: 'hoozap.hello' } };
-/** Who comes: the species, and the colour of its light, 0 to 1. */
-type Comer = { species: string; tint: [number, number, number] };
+// The title screen and the journey into the world. The name stands in the forest while it grows. Then your own Hoozap comes
+// out of the mist and pushes the two halves aside, and "join" may be pressed. He turns into light, one rides through a
+// tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
+// What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
+// stages in order and draws the name and the tunnel.
 
 /** What the thread of the network offers, once its script is on the page. Everything here works without it. */
 type Friends = {
@@ -22,100 +15,99 @@ type Friends = {
 /** What the title needs of the page that flies him. */
 type Stage = {
   start(x: number, y: number, z: number, yaw: number): void;
-  /** Points the camera while there is nobody to follow. */
-  watch(from: Float32Array): void;
-  /** How far the camera stands in front of him, 1 to 0, and moves everything on by `dt`; `free` once the player steers. */
-  follow(swing: number, dt: number, free: boolean): void;
+  /** He on the title, `t` seconds after he set out. */
+  title(t: number, dt: number, calm: number): void;
+  /** He is being born: how far the camera stands in front of him, 1 to 0. Phase 0 he hangs there, 1 he flies off, 2 the player steers. */
+  born(phase: number, swing: number, dt: number): void;
   /** He is there: the page may show what belongs to flying. */
   arrived(): void;
   pad(): Gamepad | null; aspect(): number;
 };
 
 const Title = (() => {
-  const PIECES = 6000, BAR = 3.63636, MOMENT = 14, GLADE = [2.6, -.6] as const;
   const $ = (id: string) => document.getElementById(id)!, page = document.documentElement;
   const friends = () => (window as unknown as { Together?: Friends }).Together;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
-  type Place = { x: number; y: number; z: number };
-  /** What the forest gets, see HEART in biomes/voltwood/shaders.blood. */
-  const numbers = new Float32Array(12), heart: Place = { x: GLADE[0], y: 0, z: GLADE[1] }, birth: Place = { x: 0, y: 0, z: 0 };
-  // The numbers of title.blood, in its order.
-  let m = new Float32Array(MOMENT); let tint: Comer['tint'] = [0, 0, 0], way: Way; const time = () => m[6], night = () => m[7], dyed = () => m[8], stroke = () => m[9], born = () => m[13];
-  type Kind = 'grow' | 'title' | 'dive' | 'wait' | 'arrive' | 'play';
-  let kind: Kind = 'grow', t = 0, since = 0, pressed = false, stage: Stage, x: PlayModule, show = (_kind: number, _t: number) => 0, move = (_x: number, _y: number, _z: number) => {}, spot: number[] | null = null, waited = 0, sounded = false;
-  let draw = (_lens: Float32Array, _high: number, _cam: Place) => {};
+  // He has come to rest and "join" may appear, seconds after he set out. How long a slow device rides at most.
+  const RESTED = calm ? .6 : 2.7, PATIENCE = 15;
+  /** HOME of spawn.blood, should the search fail. */
+  const HOME = [-52.08, 13.39, -256.22, 2.45];
+  type Kind = 'grow' | 'title' | 'ride' | 'birth' | 'play';
+  let kind: Kind = 'grow', t = 0, since = 0, full = 0, stage: Stage, x: PlayModule, who: Comer, placed = -1, frames = 0, opened = -1;
+  /** The numbers of `Ride` in title.blood. */
+  let ride = new Float32Array(5), born: ReturnType<typeof Births.begin> | null = null;
+  let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
 
-  type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
-  const open = (gl: WebGL2RenderingContext, module: PlayModule, paint: (v: number, f: number) => Paint, room: <A>(bytes: number) => At<A>, on: Stage, who: Comer) => {
-    x = module; stage = on; way = WAYS[who.species]; tint = who.tint; page.style.setProperty('--tint', tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' '));
-    const line = paint(0, 1), spark = paint(way.shader, 1), bed = room<Float32Array>(PIECES * 32), momentAt = room<Float32Array>(MOMENT * 4), none = gl.createVertexArray();
-    show = (k, at) => { const over = x.play_show(momentAt, MOMENT, k, at, since, stage.aspect(), calm); m = new Float32Array(x.memory.buffer, momentAt, MOMENT).slice(); return over; };
-    const ribbons = () => {
-      const va = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
-      gl.bindVertexArray(null);
-      return { va, n: 0, fill(n: number) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(x.memory.buffer as ArrayBuffer, bed, n * 8), gl.STATIC_DRAW); this.n = n; } };
-    };
-    const vessels = ribbons(), bolt = ribbons(); let struck = NaN;
-    // The heart moves with the player: from the glade of the title to the ground below where he appears.
-    move = (a, b, c) => { heart.x = a; heart.z = c; heart.y = Math.max(-13, x.play_ground(a, b, c)); vessels.fill(x.play_vessels(bed, PIECES * 8, a, heart.y, c, 7)); struck = NaN; };
-    move(GLADE[0], 9, GLADE[1]); show(0, 0);
-    draw = (lens, high, cam) => {
-      const late = born() > -1.2 && born() < 2.6; if (night() <= .002 && !late) return;
-      gl.blendEquation(gl.MAX);
-      if (night() > .002) {
-        const bar = Math.max(-1, Math.floor(time() / BAR)); if (bar !== struck) { struck = bar; bolt.fill(x.play_stroke(bed, PIECES * 8, bar + 1)); }
-        gl.useProgram(line.p); gl.uniform1i(line.u('uDepth'), 4); gl.uniformMatrix4fv(line.u('lens'), false, lens);
-        gl.uniform4f(line.u('heart'), heart.x - cam.x, heart.y - cam.y, heart.z - cam.z, high); gl.uniform4f(line.u('beats'), time() < 0 ? -1 : time() - bar * BAR, night(), stroke(), 0); gl.uniform3fv(line.u('tint'), tint);
-        for (const r of [vessels, bolt]) {
-          // On the title the stroke hits the ground; when he comes it hits him.
-          if (r === bolt && late) gl.uniform4f(line.u('heart'), birth.x - cam.x, birth.y - cam.y, birth.z - cam.z, high);
-          gl.bindVertexArray(r.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n);
-        }
+  /** A word as glass: red holds the letters, green their rim. */
+  const word = (gl: WebGL2RenderingContext, text: string) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, big = 360, pad = 14, font = `600 ${big}px Geist, system-ui, sans-serif`;
+    g.font = font; g.letterSpacing = `${-.02 * big}px`; const box = g.measureText(text), high = box.actualBoundingBoxAscent;
+    c.width = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight) + 2 * pad; c.height = Math.ceil(high) + 2 * pad;
+    const at = [pad + box.actualBoundingBoxLeft, pad + high] as const, set = () => { g.font = font; g.letterSpacing = `${-.02 * big}px`; g.lineJoin = 'round'; };
+    // The rim lies outside the letters, so that they do not draw over each other's edges.
+    set(); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#0f0'; g.lineWidth = 9; g.strokeText(text, ...at); g.fillStyle = '#f00'; g.fillText(text, ...at);
+    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0);
+    return { tex, wide: c.width / c.height };
+  };
+  const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
+    x = module; stage = on; who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' '));
+    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(32);
+    await document.fonts.load('600 100px Geist', 'WILDBEAT').catch(() => []);
+    const words = [word(gl, 'WILD'), word(gl, 'BEAT')];
+    ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
+    draw = (lens, axes) => {
+      if (kind === 'play' || kind === 'birth') return;
+      gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (placed < 0) {
+        x.play_name(out, 8, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, calm); const at = new Float32Array(x.memory.buffer, out, 8), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
+        gl.useProgram(letters.p); gl.uniform1i(letters.u('uDepth'), 4); gl.uniform1i(letters.u('letters'), 9); gl.uniformMatrix4fv(letters.u('lens'), false, lens); gl.uniform3fv(letters.u('tint'), who.tint);
+        gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
+        gl.uniform1f(letters.u('far'), 3 + tall); gl.uniform1f(letters.u('shown'), .3 + .7 * full);
+        words.forEach((w, i) => { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); });
       }
-      if (late) {
-        gl.useProgram(spark.p); gl.uniform1i(spark.u('uDepth'), 4); gl.uniformMatrix4fv(spark.u('lens'), false, lens); gl.uniform1f(spark.u('born'), born()); gl.uniform3fv(spark.u('tint'), tint);
-        gl.uniform4f(spark.u('heart'), birth.x - cam.x, birth.y - cam.y, birth.z - cam.z, high); gl.bindVertexArray(none); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, way.count);
+      if (kind === 'ride' && ride[1] > 0) {
+        gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      gl.blendEquation(gl.FUNC_ADD); gl.bindVertexArray(null);
+      gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(null);
     };
   };
+  /** Nothing of the forest is drawn while the tunnel hides all of it, so that the phone has its strength for growing. */
+  const forest = (on: boolean) => { const p = window.voltwood?.parts; if (p) for (const k of Object.keys(p) as (keyof typeof p)[]) if (k !== 'bloom') p[k] = on ? 1 : 0; };
 
   // ---- where he appears
 
+  let spot: number[] | null = null;
+  const seed = () => Math.floor(Math.random() * 1e6);
   const choose = async () => {
-    const f = friends(), seed = Math.floor(Math.random() * 1e6), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 3500))]);
-    let friend: Place | null = null, places: { x: number; z: number }[] = [];
+    const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 3500))]);
+    let friend: { x: number; y: number; z: number } | null = null, places: { x: number; z: number }[] = [];
     if (f?.agreed) { if (f.invited) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(), []); }
     const n = Math.min(places.length, 200), at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
     if (!at) throw Error('out of memory');
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
     new Float64Array(x.memory.buffer, all, n * 2).set(places.slice(0, n).flatMap(p => [p.x, p.z]));
-    if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed); else x.play_spawn(out, 4, all, n * 2, seed);
+    if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed()); else x.play_spawn(out, 4, all, n * 2, seed());
     const found = [...new Float64Array(x.memory.buffer, out, 4)]; x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
-  const appear = () => { spot = null; kind = 'wait'; t = waited = 0; sounded = false; choose().catch(e => { console.error(e); return [0, 17, 34, 0]; }).then(s => { spot = s; }); };
 
   // ---- the page around it
 
-  const veil = $('veil'), halo = $('halo'), foot = $('together'), pane = $('ask') as HTMLDialogElement;
-  let veiled = -1, lit = -1;
-  const paintPage = () => {
-    if (Math.abs(m[11] - veiled) > .003 || m[11] === 0 && veiled !== 0) { veiled = m[11]; veil.style.opacity = String(veiled); veil.hidden = !veiled; }
-    if (Math.abs(m[10] - lit) > .01) { lit = m[10]; halo.style.opacity = String(.25 + .75 * lit); }
-  };
-  const count = () => { const f = friends(); foot.hidden = !f || kind !== 'title' || f.agreed && !f.total; if (f) foot.textContent = f.agreed ? `${f.total.toLocaleString('en')} online` : 'Play together'; (foot as HTMLButtonElement).disabled = !!f?.agreed; };
-  const ask = () => { const f = friends(); if (!f) return; $('words').textContent = f.words; pane.showModal(); };
-  const press = () => {
-    if (pressed || kind !== 'grow' && kind !== 'title' || pane.open) return;
-    const f = friends(); if (f?.invited && !f.agreed && !asked) { asked = true; ask(); return; }
-    pressed = true; page.classList.add('pressed'); if (kind === 'title') dive();
-  };
+  const foot = $('together') as HTMLButtonElement, pane = $('ask') as HTMLDialogElement;
   let asked = false;
-  const dive = () => { since = t; t = 0; kind = 'dive'; count(); window.Sound?.play('forest.thunder', { metres: 60, wait: true }); };
-  $('cover').addEventListener('click', press); foot.addEventListener('click', e => { e.stopPropagation(); asked = true; ask(); });
+  const ready = () => kind === 'title' && since >= RESTED;
+  const count = () => { const f = friends(); foot.hidden = !f || !ready() || f.agreed && !f.total; if (f) foot.textContent = f.agreed ? `${f.total.toLocaleString('en')} online` : 'Play together'; foot.disabled = !!f?.agreed; };
+  const question = () => { const f = friends(); if (!f) return; $('words').textContent = f.words; pane.showModal(); };
+  const press = () => {
+    if (!ready() || pane.open) return;
+    const f = friends(); if (f?.invited && !f.agreed && !asked) { asked = true; question(); return; }
+    kind = 'ride'; t = 0; placed = opened = -1; spot = null; page.classList.remove('ready'); count();
+    choose().catch(e => { console.error(e); return HOME; }).then(s => { spot = s; });
+  };
+  $('cover').addEventListener('click', press); foot.addEventListener('click', e => { e.stopPropagation(); asked = true; question(); });
   $('yes').addEventListener('click', () => { friends()?.join(); pane.close(); count(); if (friends()?.invited) press(); });
   $('no').addEventListener('click', () => { pane.close(); if (friends()?.invited) press(); });
   // Before anything else on the page hears of a key.
@@ -123,6 +115,8 @@ const Title = (() => {
     if (kind === 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (pane.open || e.code === 'KeyM' || e.key === 'Tab' || e.key === 'Shift') return;
     if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === foot) return;
+    // Once the player steers, the keys are theirs.
+    if (kind === 'birth' && born && born.phase > 1 && e.key !== 'Escape') return;
     e.stopImmediatePropagation(); if (e.key !== 'Escape' && !e.repeat) { e.preventDefault(); press(); }
   }, true);
   let down = true;
@@ -133,38 +127,50 @@ const Title = (() => {
 
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
-    if (kind === 'play') return false;
+    Births.step(dt); if (kind === 'play') return false;
     pad(); t += dt;
-    if (kind === 'grow' || kind === 'title') { if (kind === 'grow') t = 0; show(0, t); stage.watch(m); }
-    else if (kind === 'dive') { const over = show(1, t); stage.watch(m); if (over) { appear(); page.classList.add('gone'); } }
-    else if (kind === 'wait') {
-      show(2, 0); m[11] = 1; waited += dt;
-      if (spot) {
-        // The forest around his place grows behind the veil. A slow device does not wait for the last of it.
-        const [a, b, c, yaw] = spot; if (waited < 1e6) { waited = 1e6; t = 0; [birth.x, birth.y, birth.z] = spot; stage.start(a, b, c, yaw); move(a, b, c); }
-        stage.follow(m[12], 0, false); if (t > .25 && (!window.voltwood?.growing || t > 9)) { kind = 'arrive'; t = 0; }
-      } else stage.watch(m);
-    } else {
-      const over = show(2, t), there = born() >= 0;
-      if (there && !sounded) { sounded = true; window.Sound?.play(way.sound, { wait: true }); friends()?.enter(); }
-      stage.follow(m[12], there ? dt : 0, born() > 1.5);
-      if (over) { kind = 'play'; m[7] = m[8] = m[11] = m[12] = 0; stage.arrived(); page.classList.remove('cover'); }
+    if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
+    if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) { page.classList.add('ready'); count(); } return true; }
+    if (kind === 'ride') {
+      if (opened >= 0) opened += dt;
+      const over = ask(t, opened);
+      if (placed < 0) {
+        since += dt; stage.title(since, dt, calm);
+        if (ride[1] >= 1 && spot) { placed = t; frames = 0; stage.start(spot[0], spot[1], spot[2], spot[3]); forest(false); }
+      } else {
+        // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
+        if (opened < 0 && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE)) {
+          opened = 0; forest(true); const [a, b, c, yaw] = spot!;
+          born = Births.begin({ ...who, seed: seed(), x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
+        }
+        if (over === 2) { kind = 'birth'; page.classList.remove('cover'); }
+      }
     }
-    paintPage(); return true;
+    if (placed >= 0) {
+      stage.born(born?.phase ?? 0, born?.swing ?? 1, dt);
+      if (born && born.phase > 2) { kind = 'play'; born = null; stage.arrived(); }
+    }
+    return true;
   };
   return {
-    numbers, open, step,
-    glow: (lens: Float32Array, high: number, cam: Place) => draw(lens, high, cam),
-    /** Sets the forest's numbers for a camera. */
-    feel(cam: Place) { numbers.set([heart.x - cam.x, heart.y - cam.y, heart.z - cam.z, night(), Math.max(-1, time()), night(), dyed(), stroke(), ...tint, 0]); },
+    open, step,
+    glow(lens: Float32Array, axes: Float32Array) { draw(lens, axes); },
     /** The forest behind the title has grown. */
-    grown() { if (kind !== 'grow') return; kind = 'title'; t = 0; page.classList.add('grown'); friends()?.changed(count); count(); if (pressed) { t = 1.4; dive(); } },
-    /** The way into the world once more, from the menu. */
-    again() { if (kind !== 'play') return; page.classList.add('cover', 'gone'); appear(); },
-    /** Whether he can be seen yet, and whether there is a title at all. */
-    get hidden() { return kind !== 'play' && born() < 0; }, get watching() { return kind === 'grow' || kind === 'title' || kind === 'dive' || kind === 'wait' && !(waited >= 1e6); }, get over() { return kind === 'play'; },
-    /** For pictures: a moment of a stage, 0 the title, 1 the ride, 2 he comes. */
-    pose(k: number, at: number, place?: number[]) { kind = k === 2 ? 'arrive' : k ? 'dive' : 'title'; t = at; since = 5; page.classList.add('grown'); page.classList.toggle('gone', k > 0); if (k === 2 && place) { [birth.x, birth.y, birth.z] = place; move(place[0], place[1], place[2]); } show(k, at); paintPage(); return m; },
-    skip() { kind = 'play'; m.fill(0); m[13] = 9; page.classList.remove('cover'); veil.hidden = true; },
+    grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(count); },
+    /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
+    get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
+    get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
+    /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
+    pose(k: number, at: number, place: number[]) {
+      full = 1; page.classList.toggle('ready', !k && at >= RESTED); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
+      if (!k) { kind = at < 0 ? 'grow' : 'title'; since = at; for (let i = Math.min(90, Math.max(1, Math.round(at * 60))); i--;) stage.title(at < 0 ? at : at - i / 60, 1 / 60, calm); return; }
+      const over = at - 3.4; if (k === 1) { kind = 'ride'; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
+      stage.start(place[0], place[1], place[2], place[3]);
+      const s = k === 1 ? over - .4 : at; born = Births.pose({ ...who, seed: 7, x: place[0], y: place[1], z: place[2], yaw: place[3] }, s);
+      for (let i = 30; i--;) stage.born(0, 1, 1 / 60);
+      for (let q = 4.9; q < s; q += 1 / 60) stage.born(1, 1, 1 / 60);
+      stage.born(0, born.swing, 0);
+    },
+    skip() { kind = 'play'; page.classList.remove('cover'); forest(true); },
   };
 })();

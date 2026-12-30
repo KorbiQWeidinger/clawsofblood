@@ -4,7 +4,7 @@ namespace play
 priv fn flies(s: Spot) -> bool {
     let q = Trip { b: hoozap_moves.Bird { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, wood: Wood {} }
     for i in 0..240u64 {
-        q.on(hoozap_moves.Wish { flap: if i < 60 { 1.0 } else { 0.0 } }, true)
+        q.on(hoozap_moves.Wish { flap: if i < 110 { 1.0 } else { 0.0 }, climb: if i < 90 { 0.7 } else { 0.0 } }, true)
         if q.stuck() { return false }
     }
     let dx = q.b.x - s.x
@@ -43,11 +43,32 @@ test "a friend is close" {
     assert d >= FRIEND[0] && d < 140.0
 }
 
-test "the title hands over to the game without a jump" {
-    let end = arriving(GATHER + CLEAR, false)
-    assert end.night < 0.001 && end.red < 0.001 && end.swing < 0.001 && end.veil < 0.001
-    assert diving(DIVE, 3.0, 1.7, false).veil > 0.999
-    assert arriving(0.0, false).veil > 0.999
+test "a birth hands over to the game without a jump" {
+    let end = birth(OVER, false)
+    assert end.light < 0.01 && end.whole > 0.999 && end.veins < 0.001 && end.swing < 0.001
+    assert birth(0.0, false).whole == 0.0
+    assert birth(STRIKE, false).whole == 0.0
+}
+
+test "the journey never goes backward and ends open" {
+    let far = ride(0.0, -1.0).far
+    for i in 1..200 {
+        let r = ride(i.to_f32() * 0.04, -1.0)
+        assert r.far > far
+        far = r.far
+    }
+    assert ride(RIDE + OPEN, OPEN).open > 0.999
+}
+
+test "the name keeps to the picture and leaves room for him" {
+    for aspect in [0.46f32, 0.75, 1.33, 1.78, 2.16] {
+        let n: [f32; 8] = [0.0; 8]
+        for t in [0.0f32, 1.5, 1.7, 2.0, 9.0] {
+            name(mut n, t, aspect, 2.6, 2.7, 0)
+            let half = 0.5 + 0.16 * hoozap_moves.smooth(1.25, 0.5, aspect)
+            for o in [0u64, 4] { assert n[o].abs() + n[o + 2] / 2.0 < half * aspect * 1.10 }
+        }
+    }
 }
 
 test "while he waits to appear, the camera stands still" {

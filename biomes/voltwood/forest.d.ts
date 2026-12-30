@@ -49,8 +49,8 @@ declare namespace Forest {
     cam: Camera;
     /** Where they are, from the camera, and how wide the leaves in between make room. */
     seen: Float32Array;
-    /** The night of a title screen: twelve numbers, see HEART in shaders.blood. Without them, or all 0, it is the forest of the game. */
-    heart?: Float32Array;
+    /** The light of somebody being born: eight numbers, see ARRIVAL in shaders.blood. Without them, or all 0, there is none. */
+    arrival?: Float32Array;
     open(ground: Ground): Promise<void>;
     /** May change the camera's numbers after voltwood_view has written them. */
     view(numbers: Float32Array, w: number, h: number): void;
@@ -88,6 +88,8 @@ declare namespace Forest {
   interface World {
     /** How many pieces in sight are still being carved. */
     readonly growing: number;
+    /** How much of what was wanted so far is there, 0 to 1. */
+    readonly grown: number;
     ready?: boolean; clock: number; instant: boolean; cam: Camera; Q: Quality;
     /** Set one to 0 to leave it out of the picture. */
     parts: Record<'solid' | 'leaves' | 'veins' | 'sky' | 'mist' | 'water' | 'sparks' | 'bloom', number>;
