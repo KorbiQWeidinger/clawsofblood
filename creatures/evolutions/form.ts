@@ -11,20 +11,20 @@ type Stance = Float32Array;
 const Stance = { size: 48, there: 0, heat: 1, metre: 2, lift: 3, charge: 4, blink: 5, head: 6, fold: 9, yaw: 10, lean: 11, rig: 12, feet: 40 } as const;
 
 /** The camera, in metres. `lens` is the matrix, `U` what the shaders of a creature know as such. */
-type Lens = { lens: Float32Array; eye: Vec3; right: Vec3; up: Vec3; back: Vec3; tan: number; aspect: number; high: number };
+type Lens = { lens: Float32Array; eye: Vec3; right: Vec3; up: Vec3; back: Vec3; tan: number; aspect: number; high: number; raise: number };
 
 const TAN = .21333;
-/** The camera at `far` metres from `focus`. A narrow picture steps back until the wings fit. */
-const lensAt = (yaw: number, pitch: number, far: number, focus: Vec3, w: number, h: number): Lens => {
+/** The camera at `far` metres from `focus`, which is seen `raise` halves of the picture above its middle. A narrow picture steps back until the wings fit. */
+const lensAt = (yaw: number, pitch: number, far: number, focus: Vec3, w: number, h: number, raise = 0): Lens => {
   const aspect = w / h, tan = TAN * Math.max(1, 1.5 / aspect), sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   const back: Vec3 = [sy * cp, sp, cy * cp], right: Vec3 = [cy, 0, -sy], up: Vec3 = [-sy * sp, cp, -cy * sp], eye = focus.map((v, i) => v + back[i] * far) as Vec3;
   const near = Math.max(.05, far * .05), end = far + 40, a = (end + near) / (near - end), b = 2 * end * near / (near - end), lens = new Float32Array(16);
   const dot = (v: Vec3) => v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2];
   for (let c = 0; c < 4; c++) {
     const x = c < 3 ? right[c] : -dot(right), y = c < 3 ? up[c] : -dot(up), z = c < 3 ? back[c] : -dot(back);
-    lens[c * 4] = x / (tan * aspect); lens[c * 4 + 1] = y / tan; lens[c * 4 + 2] = a * z + (c === 3 ? b : 0); lens[c * 4 + 3] = -z;
+    lens[c * 4] = x / (tan * aspect); lens[c * 4 + 1] = y / tan - raise * z; lens[c * 4 + 2] = a * z + (c === 3 ? b : 0); lens[c * 4 + 3] = -z;
   }
-  return { lens, eye, right, up, back, tan, aspect, high: h };
+  return { lens, eye, right, up, back, tan, aspect, high: h, raise };
 };
 
 type Program = { p: WebGLProgram; u(name: string): WebGLUniformLocation | null };
@@ -81,7 +81,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     gl.bindVertexArray(none); it = { mesh, ni, nh, nv, ms }; grown.set(seed, it); return it;
   };
   const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
-  const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148], 16); return U; };
+  const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };
   // The same camera as he sees it, in units of his mesh and turned like him.
   const seen = (l: Lens, s: Stance, size: number, tall: number) => {
     const m = s[Stance.metre], a = s[Stance.yaw], b = s[Stance.lean], sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), high = SOLES[name] * size * m * tall + s[Stance.lift];
