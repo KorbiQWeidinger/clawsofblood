@@ -1,0 +1,95 @@
+/// Glowlotl's gill feathers and its light.
+///
+/// The feathers themselves are always there. The light in them is effect 1, the light in the skin's
+/// gold veins effect 2 (laid with the skin), and the burst of sunrays it strikes with effect 3, so the
+/// pose can let each one swell and die away. Nothing here burns steadily.
+namespace wilds
+
+/// How long a barb is, `u` of the way along its stalk: longest near the root, short at the tip.
+priv fn glowlotl_barb(u: f32) -> f32 { 0.055 + 0.215 * std.f32.pow(1.0 - u, 0.75) * step01(0.0, 0.2, u) }
+
+/// The barbs along both edges of each gill stalk, and a shorter row behind, so a gill reads as a feather from every side.
+pub fn Cloud.glowlotl_feathers(mut c: Cloud, f: GlowlotlForm) {
+    let rows: u64 = 21
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let flip = v3(m, 1.0, 1.0)
+        for k in 0..3 {
+            let bone = GLOWLOTL_GILL + (k + 3 * side).to_u8()
+            for j in 0..rows {
+                let u = 0.13 + 0.87 * (j.to_f32() + 0.5) / rows.to_f32()
+                let (on, along) = f.gill_at(k, u)
+                // The feather's blade faces ahead; `wide` lies in it, at right angles to the stalk.
+                let tilt = v3(0.0, 0.55, 0.84)
+                let face = unit3(tilt.sub(along.scale(along.dot(tilt))))
+                let wide = along.cross(face)
+                let reach = glowlotl_barb(u)
+                let thick = glowlotl_stalk(u)
+                for row in 0..3 {
+                    let out = if row == 0 { wide } else if row == 1 { wide.neg() } else { face.neg() }
+                    let aim = unit3(out.scale(0.80).add(along.scale(0.62)))
+                    let long = if row == 2 { reach * 0.55 } else { reach }
+                    let n: u64 = if row == 2 { 20 } else { 44 }
+                    for _ in 0..n {
+                        let root = on.add(out.scale(thick * 0.55)).add(along.scale(c.range(-0.006, 0.006))).add(face.scale(c.range(-0.4, 0.4) * thick))
+                        let dir = unit3(aim.add(face.scale(c.range(-0.10, 0.10))).add(along.scale(c.range(-0.05, 0.05))))
+                        let len = long * c.range(0.72, 1.05)
+                        let warm = c.unit()
+                        c.strand(Particle {
+                            pos: glowlotl_at(root.mul(flip)), width: 0.017 * GLOWLOTL_SCALE, tip: dir.mul(flip).scale(len * GLOWLOTL_SCALE)
+                            color: paint(0.95, 0.72, 0.36).lerp(paint(0.92, 0.52, 0.14), warm * 0.8), normal: unit3(dir.add(face.scale(0.6))).mul(flip)
+                            kind: FEATHER, bone, sun: 0.9, sky: 0.95, glow: 0.035,
+                        })
+                    }
+                    // The light that runs out along each barb.
+                    let lights: u64 = if row == 2 { 3 } else { 7 }
+                    for _ in 0..lights {
+                        let root = on.add(out.scale(thick * 0.5)).add(face.scale(c.range(-0.4, 0.4) * thick))
+                        let dir = unit3(aim.add(face.scale(c.range(-0.05, 0.05))).add(along.scale(c.range(-0.03, 0.03))))
+                        c.strand(Particle {
+                            pos: glowlotl_at(root.mul(flip)), width: 0.018 * GLOWLOTL_SCALE, tip: dir.mul(flip).scale(long * 1.10 * GLOWLOTL_SCALE)
+                            color: paint(1.0, 0.80, 0.40), normal: face.mul(flip), kind: CRYSTAL, bone, glow: 0.55, fx: 1,
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The sunrays of its strike: a crown thrown out from the gill tips and a lance of light ahead of the mouth.
+pub fn Cloud.glowlotl_rays(mut c: Cloud, f: GlowlotlForm) {
+    let white = paint(1.0, 0.93, 0.70)
+    for side in 0..2 {
+        let flip = v3(if side == 0 { 1.0 } else { -1.0 }, 1.0, 1.0)
+        for k in 0..3 {
+            let bone = GLOWLOTL_GILL + (k + 3 * side).to_u8()
+            for _ in 0..46 {
+                let u = c.range(0.55, 1.0)
+                let (on, along) = f.gill_at(k, u)
+                let dir = unit3(along.add(c.dir().scale(0.30)).add(v3(0.0, 0.0, 0.25)))
+                c.strand(Particle {
+                    pos: glowlotl_at(on.mul(flip)), width: c.range(0.018, 0.040) * GLOWLOTL_SCALE, tip: dir.mul(flip).scale(c.range(0.35, 1.0) * GLOWLOTL_SCALE)
+                    color: white, normal: math.Vec3.Z, kind: CRYSTAL, bone, glow: 0.75, fx: 3,
+                })
+            }
+        }
+    }
+    let mouth = v3(0.0, 0.0, 1.42)
+    for _ in 0..240 {
+        let d = c.dir()
+        let from = mouth.add(v3(d.x * 0.10, d.y * 0.07, c.range(0.0, 0.5)))
+        let dir = unit3(v3(d.x * 0.26, d.y * 0.20, 1.0))
+        c.strand(Particle {
+            pos: glowlotl_at(from), width: c.range(0.02, 0.06) * GLOWLOTL_SCALE, tip: dir.scale(c.range(0.7, 2.4) * GLOWLOTL_SCALE)
+            color: white.lerp(glowlotl_gold(), c.unit() * 0.5), normal: math.Vec3.Y, kind: CRYSTAL, bone: GLOWLOTL_HEAD, glow: 0.8, fx: 3,
+        })
+    }
+    // The flash at the heart of the lance.
+    for _ in 0..90 {
+        let d = c.dir()
+        c.disc(Particle {
+            pos: glowlotl_at(mouth.add(d.mul(v3(0.09, 0.07, 0.10)))), width: 0.022 * GLOWLOTL_SCALE, color: white, normal: d, kind: LAMP, bone: GLOWLOTL_HEAD, glow: 1.0, fx: 3,
+        })
+    }
+}
