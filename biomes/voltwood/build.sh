@@ -8,14 +8,16 @@ mkdir -p build "$out"
 blood build voltwood.root -o build/voltwood.wasm --emit cdylib --target wasm32-unknown-unknown
 cp build/voltwood.wasm host/voltwood.js "$engine/fly.js" inspiration.png "$out/"
 cp "$engine/inspect/inspect.js" "$out/inspect.js"
-cp host/page.html "$out/index.html"
+# Browsers keep files for a while; an address that changes with the contents never mixes an old script with a new module.
+mark=$(cat "$out/voltwood.wasm" "$out/voltwood.js" "$out/fly.js" "$out/inspect.js" | cksum | cut -d' ' -f1)
+sed -e "s|@@MARK@@|$mark|g" host/page.html > "$out/index.html"
 
 # The shared inspection page, loading the forest's own scripts instead of holding them.
 asset() { # folder, title
   mkdir -p "$out/$1"
   sed -e "/@@STYLE@@/{r $engine/inspect/inspect.css" -e 'd}' \
-    -e "s|^const WASM=.*|const SHOW=\"$1\", BASE=\"../\";|" -e '/@@INSPECT@@/d' \
-    -e 's|^@@HOST@@$|</script><script src="../inspect.js"></script><script src="../fly.js"></script><script src="../voltwood.js">|' \
+    -e "s|^const WASM=.*|const SHOW=\"$1\", BASE=\"../\", MARK=\"$mark\";|" -e '/@@INSPECT@@/d' \
+    -e 's|^@@HOST@@$|</script><script src="../inspect.js?'"\$mark"'"></script><script src="../fly.js?'"\$mark"'"></script><script src="../voltwood.js?'"\$mark"'">|' \
     -e "s|@@TITLE@@|$2|g" -e 's|"../../favicon.png"|"../../../favicon.png"|' "$engine/inspect/page.html" > "$out/$1/index.html"
 }
 asset tree "Great tree"

@@ -7,7 +7,7 @@
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
     return fail('Voltwood needs floating point render targets, which this device does not offer.');
 
-  const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm')).arrayBuffer());
+  const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm?' + MARK)).arrayBuffer());
   const x = (await WebAssembly.instantiate(module, {})).exports;
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
   const alloc = n => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p; };
