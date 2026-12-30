@@ -1,0 +1,99 @@
+/// Crystals to practise attacks on, until there are real enemies. They hang in the air or drift to and fro, can be hit
+/// and missed like anybody else, break when their health is gone, and grow again.
+namespace hoozap_moves
+
+/// Seconds until a broken one grows again.
+const AWAY: f32 = 2.5
+
+@derive(Copy)
+pub struct Target {
+    pub life: Life = Life {}
+    /// The middle of its way, the direction it drifts in, how far and how fast.
+    home: [f64; 3] = [0.0; 3]
+    along: math.Vec3 = math.Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+    swing: f32 = 0.0
+    fast: f32 = 0.0
+    time: f32 = 0.0
+    /// Seconds since it was last hit, since it was last missed, and since it grew.
+    pub hit: f32 = 100.0
+    pub missed: f32 = 100.0
+    pub grown: f32 = 0.0
+}
+
+/// One at `home`, which drifts `swing` metres to either side along `along`, `fast` metres a second at most.
+pub fn Target.at(who: u32, home: [f64; 3], along: math.Vec3, swing: f32, fast: f32) -> Target {
+    let t = Target { life: Life { x: home[0], y: home[1], z: home[2], wide: 0.7, who }, home, along, swing, fast }
+    t.step(0.0)
+    t
+}
+
+pub fn Target.step(mut t: Target, dt: f32) {
+    t.time += dt
+    t.hit += dt
+    t.missed += dt
+    t.grown += dt
+    if t.life.health <= 0 {
+        t.life.go = math.Vec3.new(0.0, 0.0, 0.0)
+        return
+    }
+    if t.swing <= 0.0 { return }
+    let (s, c) = std.f32.sin_cos(t.time * t.fast / t.swing)
+    t.life.x = t.home[0] + (t.along.x * t.swing * s).to_f64()
+    t.life.y = t.home[1] + (t.along.y * t.swing * s).to_f64()
+    t.life.z = t.home[2] + (t.along.z * t.swing * s).to_f64()
+    t.life.go = t.along.scale(t.fast * c)
+}
+
+/// Lets attack `a` hit it. Returns whether it was hit or missed right now.
+pub fn Target.meet(mut t: Target, a: Attack) -> bool {
+    match a.strike(mut t.life) {
+        .Hit { hurt: _ } => {
+            t.hit = 0.0
+            true
+        }
+        .Missed => {
+            t.missed = 0.0
+            true
+        }
+        .Nothing => false,
+    }
+}
+
+/// Whether it is broken for so long that a new one may grow.
+pub fn Target.over(t: Target) -> bool { t.life.health <= 0 && t.hit > AWAY }
+
+/// How many numbers `show` writes: its place from (`x`, `y`, `z`) and its size, its health from 0 to 1, and the seconds
+/// since it was hit, missed and grown.
+pub const TARGET: u64 = 8
+
+pub fn Target.show(t: Target, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
+    out[at] = (t.life.x - x).to_f32()
+    out[at + 1] = (t.life.y - y).to_f32()
+    out[at + 2] = (t.life.z - z).to_f32()
+    out[at + 3] = t.life.wide
+    out[at + 4] = t.life.health.to_f32() / 100.0
+    out[at + 5] = t.hit
+    out[at + 6] = t.missed
+    out[at + 7] = t.grown
+}
+
+test "four hits break a target, and it says when a new one may grow" {
+    let t = Target.at(3, [0.0, 60.0, -8.0], math.Vec3.new(1.0, 0.0, 0.0), 0.0, 0.0)
+    let hits: u32 = 0
+    for mark in 0..40u64 {
+        if t.life.health <= 0 { break }
+        let b = Bird {}
+        let a = Attack { mark }
+        let p = a.plan(b, Wish {}, [t.life])
+        assert a.jump(mut b, p, 0, 100.0)
+        while a.holds() {
+            let _ = a.step(mut b, 1.0 / 60.0)
+            if t.meet(a) && t.hit == 0.0 { hits += 1 }
+        }
+        t.step(0.1)
+    }
+    assert hits == 4 && t.life.health == 0
+    assert !t.over()
+    t.step(3.0)
+    assert t.over()
+}
