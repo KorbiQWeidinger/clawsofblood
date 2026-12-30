@@ -90,3 +90,16 @@ test "what does not exist or does not fit is refused" {
     assert render(0, 1.0, 0.0, 1, RATE, mut small) == 0
     assert render(SOUNDS, 1.0, 0.0, 1, RATE, mut small) == 0
 }
+
+test "the tired wings are clean, begin and end in silence, and differ from time to time" {
+    assert clean(hear(13, 0.8, 5.0, 1)) && clean(hear(13, 0.0, 0.0, 65535))
+    let h = hear(13, 0.8, 5.0, 5)
+    let o = hear(13, 0.8, 5.0, 6)
+    for side in 0..2 {
+        assert h.out[side * h.n].abs() < 0.02
+        assert h.out[side * h.n + h.n - 1].abs() < 0.001
+    }
+    let other = false
+    for i in 0..h.n { if h.out[i] != o.out[i] { other = true } }
+    assert other
+}

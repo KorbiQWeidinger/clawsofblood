@@ -10,8 +10,10 @@
 /// steers glows for `WIND` seconds before he strikes. Whoever jumps in that time is not hit.
 namespace play
 
-/// Health comes back only after this long without a hit, in seconds.
+/// Health comes back only after this long without a hit, in seconds. The wild ones need longer, so that whoever goes on
+/// after one does not begin again and again.
 const MENDS: f32 = 10.0
+const MENDS_WILD: f32 = 40.0
 /// How long the glow before a strike of the computer lasts.
 pub const WIND: f32 = 0.60
 /// How long somebody defeated can still be seen falling apart.
@@ -40,6 +42,8 @@ pub struct Fighter {
     pub spared: f32 = 0.0
     /// Seconds he has been glowing before a strike, below zero while he does not.
     pub wind: f32 = -1.0
+    /// The attack he glows for.
+    pub kind: u32 = hoozap_moves.THUNDER
     /// Seconds he can neither strike nor steer.
     pub stunned: f32 = 0.0
     /// Seconds since he was defeated, below zero until then.
@@ -57,6 +61,9 @@ pub fn Fighter.alive(f: Fighter) -> bool { f.gone < 0.0 }
 /// Whether two fight on the same side. Nobody is a player's friend.
 pub fn Fighter.friend(a: Fighter, b: Fighter) -> bool { a.family != 0 && a.family == b.family }
 
+/// How long he glows before the strike he has in mind. The heaviest one can be seen coming longest.
+pub fn Fighter.glows(f: Fighter) -> f32 { if f.kind == hoozap_moves.STRIKE { WIND + 0.35 } else { WIND } }
+
 /// How he looks to the attacks of others. On his jump nothing can hit him.
 pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) -> hoozap_moves.Life {
     hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if a.burst() > 0.0 { 1.0 } else { 0.0 }, who: f.who, health: if f.alive() { f.health } else { 0 }, struck: f.struck }
@@ -72,7 +79,7 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
         f.gone += dt
         return
     }
-    if f.since < MENDS || f.health >= f.most {
+    if f.since < (if f.who < PLAYER { MENDS_WILD } else { MENDS }) || f.health >= f.most {
         f.mended = 0.0
         return
     }
@@ -118,15 +125,20 @@ pub fn shove(mut f: Fighter, mut b: hoozap_moves.Bird, push: math.Vec3, stun: f3
     b.climb = std.f32.clamp(std.f32.atan2(v.y, std.f32.sqrt(v.x * v.x + v.z * v.z)), -1.0, 1.0)
 }
 
-/// Begins the Thunder Jump, bent toward one of `lives` and round what stands in the way. Returns whether he could.
-pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
-    let plan = a.plan(hoozap_moves.THUNDER, b, wish, lives)
-    let room: [f32; 4] = [0.0; 4]
-    for i in 0..4 {
-        room[i] = wood.room(b, plan.ways[i], plan.far)
-        if room[i] >= hoozap_moves.JUMP { break }
+/// Begins attack `kind`: a jump goes round what stands in the way, the others find their target among `lives`. Returns
+/// whether he could.
+pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, kind: u32, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
+    let plan = a.plan(kind, b, wish, lives)
+    let room: [f32; 4] = [plan.far; 4]
+    if kind == hoozap_moves.VOLLEY { room[0] = wood.room(b, plan.ways[0], plan.far) }
+    let k: u64 = 0
+    if kind == hoozap_moves.THUNDER {
+        for i in 0..4 {
+            room[i] = wood.room(b, plan.ways[i], plan.far)
+            if room[i] >= hoozap_moves.JUMP { break }
+        }
+        k = hoozap_moves.best(room)
     }
-    let k = hoozap_moves.best(room)
     a.start(mut b, plan, k, room[k])
 }
 
@@ -139,21 +151,21 @@ pub fn at_foe(b: hoozap_moves.Bird, o: hoozap_moves.Bird) -> hoozap_moves.Wish {
 
 /// The most that go for the same one at once, and the seconds between two strikes at him.
 pub const HUNTERS: u32 = 2
-pub const TURNS: f32 = 1.5
+pub const TURNS: f32 = 2.5
 /// How close a stranger has to come for the bold ones to go for him, and how far away he has to be to be given up.
 pub const NOTICE: f32 = 26.0
 const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
 const PATIENT: f32 = 22.0
 /// How long one who comes from far away may take.
-const ARRIVES: f32 = 20.0
+const ARRIVES: f32 = 30.0
 /// Whom he fought is left alone for so long afterwards.
-const SULK: f32 = 14.0
+const SULK: f32 = 6.0
 /// The seconds between two strikes of the same one.
 const PAUSES: [f32; 2] = [3.4, 5.0]
 /// Below this part of his health he may lose heart, and he flees this long.
 const FAINT: f32 = 0.25
-const RUNS: f32 = 9.0
+const RUNS: f32 = 5.0
 /// The distances he strikes from.
 const CLOSE: f32 = 3.5
 const STRIKES: f32 = 9.0
@@ -185,7 +197,7 @@ pub struct Seen {
 
 /// What the computer does next beside flying.
 @derive(Copy)
-pub enum Act { Fly, Strike, Dodge { side: f32 } }
+pub enum Act { Fly, Strike { kind: u32 }, Dodge { side: f32 } }
 
 @derive(Copy)
 pub struct Mind {
@@ -268,13 +280,24 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     }
     let .Some(o) = foe else { return .Fly }
     if m.pause > 0.0 || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
-    // Close enough when he has glowed, and ahead of him.
-    let to = lead(b, o.bird, WIND)
-    let far = to.length()
-    if far < CLOSE || far > STRIKES || to.dot(b.way()) < AHEAD_OF * far { return .Fly }
+    let kind = choose(b, o.bird, luck(me.who, beat, 6))
+    if kind == 0 || b.stamina < hoozap_moves.cost(kind) / b.reserve { return .Fly }
     m.pause = hoozap_moves.mix(PAUSES[0], PAUSES[1], luck(me.who, beat, 3))
     m.side = if luck(me.who, beat, 4) < 0.5 { -1.0 } else { 1.0 }
-    .Strike
+    .Strike { kind }
+}
+
+/// The attack that fits where the other one will be when he has glowed, 0 for none. `k` is a die from 0 to 1.
+priv fn choose(b: hoozap_moves.Bird, o: hoozap_moves.Bird, k: f32) -> u32 {
+    let to = lead(b, o, WIND)
+    let far = to.length()
+    let ahead = to.dot(b.way()) / std.f32.max(far, 0.1)
+    // Feathers from afar, now and then on the way to him. The other attacks when he is close.
+    if far > STRIKES + 2.0 && far < 24.0 { return if ahead > 0.9 && k < 0.05 { hoozap_moves.VOLLEY } else { 0 } }
+    if far > STRIKES { return 0 }
+    if far < 5.0 && k < 0.25 { return hoozap_moves.SHOCK }
+    if far < CLOSE || ahead < AHEAD_OF { return 0 }
+    if ahead > 0.85 && k > 0.85 { hoozap_moves.STRIKE } else { hoozap_moves.THUNDER }
 }
 
 priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {

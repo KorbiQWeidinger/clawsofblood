@@ -64,6 +64,16 @@ const Look = (() => {
     return Math.min(pair(t.soft, pane), pair(t.ink, over(t.accent, .23, pane)), pair(t.accent, t.deep));
   };
 
+  // Some browsers on an iPhone held sideways, such as Chrome, already keep the page clear of the camera and still report the
+  // space for it, which would then be left free twice. A page that lost that space has far less than the whole width.
+  const sides = () => {
+    root.style.removeProperty('--safe-l'); root.style.removeProperty('--safe-r'); if (innerWidth < innerHeight) return;
+    const probe = document.createElement('i'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; root.append(probe);
+    const at = getComputedStyle(probe), left = parseFloat(at.paddingLeft) || 0, right = parseFloat(at.paddingRight) || 0, lost = Math.max(screen.width, screen.height) - innerWidth; probe.remove();
+    if (left + right > 0 && lost > left + right + 40) { root.style.setProperty('--safe-l', '0px'); root.style.setProperty('--safe-r', '0px'); }
+  };
+  sides(); addEventListener('resize', sides);
+
   const CAN = 'button:not(:disabled),a[href],input,textarea';
   const seen = (e: HTMLElement) => e.getClientRects().length > 0;
   /**

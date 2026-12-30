@@ -1,0 +1,27 @@
+/// He is too tired for what he was asked to do. Short and small, so that it can come often.
+namespace sounds
+
+/// His wings flutter without catching the air. Soft, muffled puffs that get weaker.
+pub fn empty_wings(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(0.9, rate, false)
+    let dice = Dice.new(seed)
+    let at: f32 = 0.0
+    for k in 0..4 {
+        let weak = std.f32.exp(-k.to_f32() * 0.38) * mix(0.5, 1.0, strength)
+        let puff = Filter.new()
+        let edge = Filter.new()
+        let long = dice.between(0.13, 0.16)
+        let first = d.count(at)
+        for i in 0..d.count(long) {
+            let u = i.to_f32() / rate / long
+            let env = ramp(0.0, 0.22, u) * ramp(1.0, 0.30, u)
+            let white = dice.white()
+            let x = puff.around(white, mix(720.0, 300.0, u), 0.8, rate) * 1.3 + edge.around(white, 2100.0, 0.9, rate) * 0.40
+            d.add(first + i, x * env * env * weak, (if k % 2 == 0 { -0.35 } else { 0.35 }), 0.12)
+        }
+        at += dice.between(0.105, 0.125)
+    }
+    d.travel(metres, 40.0)
+    d.hall(0.7, 0.6, 1800.0)
+    d
+}
