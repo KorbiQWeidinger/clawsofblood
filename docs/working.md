@@ -72,7 +72,7 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 - **The game's screen stays as free as possible, and nothing on it explains the controls.** No hint, no key name, no "press A", on no device. Touch controls are invisible.
 - Controls are looked up in the menu. It shows those of the device last used, and changes when another one is used.
 - **As few keys as possible, and the common ones.** Before a new move gets a key of its own, look for one it can share. Attacks are short combinations of two buttons, like Q, QQ, QQE and E in Korbi's example. The exact keys are in `play/controls.ts`.
-- The shared look of menus and buttons is agreed with Korbi before one is built. Until then use the plain ones that exist.
+- All menus and buttons share one look, chosen by Korbi: `docs/menus.md`.
 
 ## Git
 
