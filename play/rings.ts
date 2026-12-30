@@ -14,7 +14,7 @@ type RingValue = {
 };
 
 const Rings = (() => {
-  const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {};
+  const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {}, calm: Partial<Record<Ring, number>> = {};
   const at = (k: Ring) => document.getElementById(k)!, percent = (v: RingValue) => Math.round(Math.min(1, Math.max(0, v.part)) * 100);
   /** The bar in the menu goes on with the game. */
   const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
@@ -24,6 +24,8 @@ const Rings = (() => {
     const e = at(k); e.hidden = false; e.style.setProperty('--part', String(p)); e.classList.toggle('worn', !!v.worn); e.lastElementChild!.textContent = String(n);
     e.setAttribute('aria-label', `${NAMES[k]} ${n}`);
   };
+  /** Something was asked for that there is too little left for: the circle shakes and is red for a moment. */
+  const deny = (k: Ring) => { const e = at(k); e.classList.remove('denied'); void e.offsetWidth; e.classList.add('denied'); clearTimeout(calm[k]); calm[k] = window.setTimeout(() => e.classList.remove('denied'), 600); };
   /** The bars for the menu, with the numbers of this moment. */
   const bars = () => {
     const box = document.createElement('div'); box.className = 'bars';
@@ -38,5 +40,5 @@ const Rings = (() => {
     const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b>';
     return { e, set(level: number, health: number) { const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.lastElementChild!.textContent = String(level); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
   };
-  return { set, bars, foe };
+  return { set, deny, bars, foe };
 })();
