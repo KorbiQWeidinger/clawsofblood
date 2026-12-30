@@ -26,15 +26,15 @@ test "each level takes more, and what is over counts for the next one" {
     assert k.level() == 3 && k.points() == 2
 }
 
-test "a point goes into one of four, and nobody has more than the levels gave" {
+test "a point goes into one of five, and nobody has more than the levels gave" {
     let k = begin(7)
     assert !k.spend(0)
-    k.experience = 20 + 50 + 90 + 140
-    assert k.level() == 5 && k.points() == 4 && !k.spend(4)
-    for i in 0..4u32 { assert k.spend(i) }
+    k.experience = 20 + 50 + 90 + 140 + 200
+    assert k.level() == 6 && k.points() == 5 && !k.spend(5)
+    for i in 0..5u32 { assert k.spend(i) }
     assert !k.spend(0) && k.points() == 0
     let p = k.powers
-    assert p.most_health() == 110.0 && p.most_stamina() == 110.0 && (p.health_back() - 1.2).abs() < 1.0e-5 && (p.stamina_back() - 8.8).abs() < 1.0e-5
+    assert p.most_health() == 110.0 && p.most_stamina() == 110.0 && (p.health_back() - 1.2).abs() < 1.0e-5 && (p.stamina_back() - 8.8).abs() < 1.0e-5 && (p.speed() - 0.82).abs() < 1.0e-5
 }
 
 test "a wild one is as strong as his level, and always the same" {
@@ -64,6 +64,31 @@ test "more stamina lasts longer, and faster recovery fills it sooner" {
         d.step(hoozap_moves.Wish {}, around, 1.0 / 60.0)
     }
     assert ((d.stamina - 0.2) - 2.0 * (c.stamina - 0.2)).abs() < 0.02
+}
+
+test "every point makes him a little faster, and nobody reaches the full speed" {
+    let around = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: -900.0, ahead: [-900.0; 6] }
+    let wish = hoozap_moves.Wish { flap: 1.0, turn: 0.2 }
+    let full = hoozap_moves.Bird {}
+    for i in 0..360 { full.step(wish, around, 1.0 / 60.0) }
+    let last: f32 = 0.0
+    for n in 0..40u32 {
+        let b = hoozap_moves.Bird {}
+        Powers { swift: n }.arm(mut b)
+        assert b.swift >= SWIFT && b.swift < 1.0 && b.swift > last
+        last = b.swift
+        b.speed *= b.swift
+        for i in 0..360 { b.step(wish, around, 1.0 / 60.0) }
+        // The same flight, only shorter: as high a part of it, turned as far, as much stamina left.
+        assert (b.speed / full.speed - b.swift).abs() < 1.0e-3 && (b.yaw - full.yaw).abs() < 1.0e-3
+        assert (b.stamina - full.stamina).abs() < 1.0e-4 && ((b.y - 60.0) / (full.y - 60.0) - b.swift.to_f64()).abs() < 1.0e-2
+    }
+}
+
+test "a note from before there was speed is still read" {
+    let k = kept_from([2.0, 12.0, 3.0, 20.0, 0.0, 1.0, 0.0, 0.0, 0.0, 12.0, 5.0], 4)
+    assert k.worn == 12 && k.deaths == 3 && k.level() == 2 && k.powers.stamina == 1 && k.powers.swift == 0 && k.all.len() == 1
+    assert k.numbers()[0] == 3.0
 }
 
 test "a death takes exactly one, and the player goes on as one that is left" {
@@ -108,17 +133,18 @@ test "the note says everything, and the same death takes the same one everywhere
     let k = begin(7)
     for s in 100..106u32 { k.beat(won(s), 2) }
     k.spend(1)
+    k.spend(4)
     k.wear(103)
     let again = kept_from(k.numbers(), 0)
-    assert again.worn == 103 && again.experience == k.experience && again.powers.stamina == 1 && again.all.len() == 7
+    assert again.worn == 103 && again.experience == k.experience && again.powers.stamina == 1 && again.powers.swift == 1 && again.all.len() == 7
     assert again.lose([], 5.0) == k.lose([], 5.0) && again.worn == k.worn
 }
 
 test "a damaged note never stops the game" {
     assert kept_from([9.0, 1.0, 2.0], 4).worn == 4
-    assert kept_from([2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 4).all.len() == 1
+    assert kept_from([3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 4).all.len() == 1
     // Nobody has a point too many, and creatures that make no sense are left out.
-    let k = kept_from([2.0, 77.0, -1.0, 20.0, 2.0, 0.0, 0.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 4)
+    let k = kept_from([3.0, 77.0, -1.0, 20.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 4)
     assert k.all.len() == 1 && k.worn == 12 && k.level() == 2 && k.points() == 1 && k.deaths == 0
 }
 
@@ -129,7 +155,7 @@ test "others sign what can have happened, and nothing else" {
     for i in 0..400u32 {
         let was = k.numbers()
         let what = voltwood.hash(i.to_i64(), 5, 9) % 7
-        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 4) } else { k.wear(k.all[0].seed) }
+        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 5) } else { k.wear(k.all[0].seed) }
         assert fair(was, k.numbers(), 6.0) && fair(was, was, 0.0)
     }
     let a = begin(7)

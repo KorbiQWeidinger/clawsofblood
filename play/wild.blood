@@ -301,7 +301,7 @@ pub fn Pilot.wish(mut p: Pilot, b: hoozap_moves.Bird, near: hoozap_moves.Around,
         // Away from whoever comes, with a swing to the side that changes.
         let away = std.f32.atan2(-dx, dz) + 0.7 * std.f32.sin(p.time * 1.3)
         if b.on != .Air { return p.leap(b, away) }
-        return hoozap_moves.Wish { turn: std.f32.clamp(around(b.yaw, away) * 1.1, -0.8, 0.8), climb: std.f32.clamp(miss * 0.05, -0.35, 0.25), flap: if b.speed < HASTE { 0.6 } else { 0.0 } }
+        return hoozap_moves.Wish { turn: std.f32.clamp(around(b.yaw, away) * 1.1, -0.8, 0.8), climb: std.f32.clamp(miss * 0.05, -0.35, 0.25), flap: if b.own() < HASTE { 0.6 } else { 0.0 } }
     }
     p.stay -= dt
     if b.on != .Air { return p.stroll(b) }
@@ -317,7 +317,7 @@ pub fn Pilot.wish(mut p: Pilot, b: hoozap_moves.Bird, near: hoozap_moves.Around,
         p.stay = if p.down { 0.3 * FLIES[0] } else { SEEKS }
         p.down = !p.down
     }
-    if p.down && b.speed < 7.4 {
+    if p.down && b.own() < 7.4 {
         p.down = false
         p.stay = 0.3 * FLIES[0]
     }
@@ -326,9 +326,9 @@ pub fn Pilot.wish(mut p: Pilot, b: hoozap_moves.Bird, near: hoozap_moves.Around,
         return hoozap_moves.Wish { turn: turn * 0.6, climb: std.f32.clamp((near.ground + 1.5 - y) * 0.06, -0.5, -0.1) }
     }
     // He beats his wings until he is high enough, then glides until he is not.
-    if miss > 2.0 && b.stamina > 0.3 || b.speed < 7.6 { p.rising = true }
+    if miss > 2.0 && b.stamina > 0.3 || b.own() < 7.6 { p.rising = true }
     if miss < -1.5 || b.stamina < 0.08 { p.rising = false }
-    hoozap_moves.Wish { turn, climb: if p.rising { std.f32.clamp(miss * 0.06, 0.0, 0.35) } else { std.f32.clamp(miss * 0.03, -0.25, 0.0) }, flap: if p.rising && b.speed < PACE + 1.0 { 0.6 } else { 0.0 } }
+    hoozap_moves.Wish { turn, climb: if p.rising { std.f32.clamp(miss * 0.06, 0.0, 0.35) } else { std.f32.clamp(miss * 0.03, -0.25, 0.0) }, flap: if p.rising && b.own() < PACE + 1.0 { 0.6 } else { 0.0 } }
 }
 
 /// On the ground: he walks a little, stands, walks on another way, and after a while he takes off.

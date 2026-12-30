@@ -89,14 +89,14 @@ const Menu = (() => {
   const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
 
   // A level gives a point. Where it goes is chosen here, whenever the player likes; without one there is no row for it.
-  const GROWS = ['Health', 'Stamina', 'Health recovery', 'Stamina recovery'];
+  const GROWS = ['Health', 'Stamina', 'Health recovery', 'Stamina recovery', 'Speed'];
   const growth: MenuPage = {
     key: 'growth', name: 'Level up',
     says: () => { const n = Collection.strength().points; return n ? n > 1 ? `Level up ×${n}` : 'Level up' : ''; },
     build(page) {
       const s = Collection.strength(), number = (v: number) => String(+v.toFixed(1)), list = pane(...GROWS.map((name, i) => {
         const b = row(name, () => { if (Collection.spend(i as Power)) { if (Collection.strength().points) redraw(); else go('home'); } }), t = document.createElement('i');
-        t.textContent = `${number(s.now[i])} → ${number(s.next[i])}${i > 1 ? ' a second' : ''}`; b.append(t); return b;
+        t.textContent = `${number(s.now[i])} → ${number(s.next[i])}${i === 2 || i === 3 ? ' a second' : ''}`; b.append(t); return b;
       })); list.classList.add('grows'); page.append(list);
     },
   };
