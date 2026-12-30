@@ -141,6 +141,7 @@ This replaces the wheel and switching in the middle of a fight.
 - At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, speed, or attack. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - **Everyone begins with the same small values. Each level gives two points to spend, health and stamina end at 100, and the highest level is 100** (Korbi, 30 December 2026). The menu shows the speed too.
 - **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
+- **Beating higher levels gives a multiplier on the experience, and level 100 takes about 1,000 fights** (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
 
@@ -150,11 +151,12 @@ This replaces the wheel and switching in the middle of a fight.
 - 20 and not 5, so that one point is a twentieth more at first and not a fifth: with 5, somebody of level 3 would already be almost twice as strong as a beginner.
 - Feather Volley does 18% of the attack value, Thunder Jump 25%, Thunder Shock 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
 - Speed is in percent of the speed from before levels existed. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
-- Beating an enemy gives 10 times its level as experience. Two enemies of your own level make level 2, and each further level takes half an enemy more.
+- Beating an enemy gives 10 times its level as experience, and a fifth more for each level it is above yours, up to three times as much at 10 levels above. One win lifts you by at most three levels.
+- The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
 - You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
-- An animal evolves at levels 10 and 25.
+- An animal evolves at levels 15 and 40.
 
 ## Fighting
 
