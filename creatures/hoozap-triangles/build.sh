@@ -4,6 +4,7 @@ set -eu
 out=$1
 cd "$(dirname "$0")"
 mkdir -p "$out" ../../build
+../../scripts.sh compile
 blood build facets.root -o ../../build/facets.wasm --emit cdylib --target wasm32-unknown-unknown
 (cd ../hoozap && blood build hoozap.root -o ../../build/hoozap.wasm --emit cdylib --target wasm32-unknown-unknown)
 blood run facets.bundle.main -- ../../build/hoozap.wasm ../../build/facets.wasm "$out/index.html"
