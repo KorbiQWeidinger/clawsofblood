@@ -106,7 +106,7 @@ pub struct Flock {
     /// The squares that have been looked at, with whoever lives there.
     squares: Vec<(i64, i64)> = []
     pub nests: Vec<Nest> = []
-    /// The time of day in seconds, and the level of the players around. Everyone is at 1 until there are fights.
+    /// The time of day in seconds, and the level of the players around.
     pub clock: f64 = 0.0
     pub near: f32 = 1.0
     /// Seconds that are shorter than a step and wait for the next one, and the last beat they thought on.
@@ -158,7 +158,11 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let high = hoozap_moves.mix(7.0, 17.0, part[2])
     let keep = height(x, z, SEA + 8.0) + high
     let bird = hoozap_moves.Bird { x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
-    Wild { seed, bird, level, me: Fighter { who: seed }, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0 } }
+    let powers = powers_of(seed, level)
+    powers.arm(mut bird)
+    let most = powers.most_health().to_i32()
+    let me = Fighter { who: seed, most, health: most, heal: powers.health_back() }
+    Wild { seed, bird, level, me, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0 } }
 }
 
 /// One who has just come out of the egg in place `k` of nest `n`.
@@ -168,6 +172,7 @@ priv fn hatch(n: Nest, k: u64, p: Place, level: u32) -> Wild {
     w.age = p.age.to_f32()
     w.bed = [x, y, z]
     w.bird = hoozap_moves.Bird { x, y, z, yaw: n.out(), climb: 0.5, speed: 6.0 }
+    powers_of(p.seed, level).arm(mut w.bird)
     w
 }
 
@@ -303,16 +308,16 @@ pub fn Flock.step(mut f: Flock, mut g: Guest, dt: f32, now: f64) {
 }
 
 /// Everyone around fighter `me` at `b`, as he sees them.
-pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Vec<Other> {
-    let all: Vec<Other> = []
+pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Vec<Seen> {
+    let all: Vec<Seen> = []
     for w in f.all {
         if w.seed == me.who { continue }
         let new = w.attack.time < hoozap_moves.APART
-        all.push(Other { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed })
+        all.push(Seen { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed })
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Other { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed })
     }
     all
 }

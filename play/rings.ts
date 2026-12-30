@@ -1,6 +1,6 @@
 // What your creature has left, as circles at the top right: level, stamina, health, always in this order and place. The
 // number inside is a percentage; for the level it is the level, and its ring is the way to the next one. The menu shows the
-// real numbers with a bar. A circle appears once something calls `Rings.set` for it, so level and health wait until they exist.
+// real numbers with a bar. A circle appears once something calls `Rings.set` for it, so nothing is shown before it exists.
 type Ring = 'level' | 'stamina' | 'health';
 type RingValue = {
   /** How full the ring is, 0 to 1. */
@@ -17,7 +17,7 @@ const Rings = (() => {
   const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {};
   const at = (k: Ring) => document.getElementById(k)!, percent = (v: RingValue) => Math.round(Math.min(1, Math.max(0, v.part)) * 100);
   /** The bar in the menu goes on with the game. */
-  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
+  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (v.shown !== undefined) e.children[0].textContent = `${NAMES[k]} ${v.shown}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
     now[k] = v; tell(k); const p = percent(v), n = v.shown ?? p, key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;

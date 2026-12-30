@@ -10,10 +10,7 @@
 /// steers glows for `WIND` seconds before he strikes. Whoever jumps in that time is not hit.
 namespace play
 
-/// Health when nothing else is said, and how much of it comes back in a second.
-pub const HEALTH: i32 = 100
-pub const HEAL: f32 = 1.5
-/// It comes back only after this long without a hit, in seconds.
+/// Health comes back only after this long without a hit, in seconds.
 const MENDS: f32 = 6.0
 /// How long the glow before a strike of the computer lasts.
 pub const WIND: f32 = 0.60
@@ -29,10 +26,10 @@ pub struct Fighter {
     /// His number, different for everyone, and his family's. Those of one family are friends; 0 is nobody's.
     pub who: u32 = 0
     pub family: u32 = 0
-    pub most: i32 = HEALTH
-    pub health: i32 = HEALTH
+    pub most: i32 = 100
+    pub health: i32 = 100
     /// Health a second that comes back, and the part of a whole one that has.
-    pub heal: f32 = HEAL
+    pub heal: f32 = 1.0
     mended: f32 = 0.0
     /// Seconds since he was hit, and the attack that did it.
     pub since: f32 = 1000.0
@@ -148,7 +145,7 @@ const AWAKE: f32 = 0.20
 
 /// One of those around him, as [[Mind]] sees them.
 @derive(Copy)
-pub struct Other {
+pub struct Seen {
     pub who: u32
     pub bird: hoozap_moves.Bird
     pub far: f32
@@ -193,7 +190,7 @@ priv fn luck(who: u32, beat: u64, what: u32) -> f32 { hoozap_moves.dice(beat * 1
 
 /// Thinks about who is around, on beat `beat` of the forest's clock. `seeks` is false for a player's own: he fights back,
 /// but starts nothing. `watch` is how often he sees a strike coming.
-pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, all: [Other], beat: u64, seeks: bool, watch: f32) -> Act {
+pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, all: [Seen], beat: u64, seeks: bool, watch: f32) -> Act {
     let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.JUMP_COST
     // Somebody strikes at him right now.
     for o in all {
@@ -218,7 +215,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     }
     if me.health.to_f32() > 0.6 * me.most.to_f32() { m.lost_heart = false }
     if m.fear > 0.0 { return .Fly }
-    let foe: Option<Other> = .None
+    let foe: Option<Seen> = .None
     for o in all { if o.who == m.foe && o.ready { foe = .Some(o) } }
     if m.foe != 0 {
         let lost = if foe is .Some(o) { o.far > LOSES } else { true }
