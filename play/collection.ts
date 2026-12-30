@@ -45,7 +45,7 @@ const Collection = (() => {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
     /** Changes to the look of one of them. False when he is not there, or in a fight. */
-    wear(seed: number) { if (!m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
+    wear(seed: number) { if (Fights.on || !m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
     /** The player has beaten a wild one: he is theirs now, and it counts as experience. */
     beat(seed: number, level: number) { if (!m) return; m.play_kept_beat(id, seed, level, Date.now()); keep(); },
     /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. */
