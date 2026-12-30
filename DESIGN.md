@@ -49,24 +49,25 @@ flowchart LR
   T[Title screen] --> S[Spawn as an animal]
   S --> E[Explore]
   E --> F[Fight]
-  F -->|win| L[Gain experience, unlock the animal you beat]
+  F -->|win| L[Gain experience, and a life for that species]
   L --> E
-  F -->|defeat| D[Lose the animal that died]
+  F -->|defeat| D[Lose one life of that species]
   D --> S
 ```
 
 **Decided**
 
 - You start as a randomly selected animal, once there is more than one.
-- Beating a creature unlocks it as an animal you can play.
-- An animal that dies is lost. Everything else stays, and your other animals keep their levels. You carry on as a random animal.
+- Beating a creature unlocks its species as one you can play.
+- **Lives are counted per species.** Each enemy you defeat gives you one life for its species, and each death costs one. Whoever has defeated 10 Hoozaps may die 10 times as Hoozap.
+- **Looks are a collection.** The variants of a species, such as the violet or the white Hoozap, are there to be collected.
+- Your other animals keep their levels when one dies.
 - A few computer-controlled creatures are around you at the start.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
 
-- You can win a lost animal back by beating one again. Korbi chose this on 29 December; the later words "you lose it" don't say whether it still counts.
-- After a defeat, the random animal is one you still have. If you have none left, it is a new one at level 1.
+- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again with a random species at level 1.
 
 ## Title screen and spawning
 
@@ -86,7 +87,7 @@ flowchart LR
 
 *The chosen direction for the title screen. This is a mood image, not the game.*
 
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 10).
+**Open**: [a "Made with Blood" line before the title](#open-questions) (question 12).
 
 ## Health, stamina and level
 
@@ -172,7 +173,7 @@ Hoozap's picture is the older particle version, the other eight are concept imag
 
 **Decided**: there is only one of each legendary in the world. One player at a time can be it, and when that player falls, it roams free again for others to hunt.
 
-No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 7).
+No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 9).
 
 ## The world
 
@@ -251,15 +252,17 @@ None of these blocks what is being built now.
 | | Question | Default until answered |
 |---|---|---|
 | 1 | How close is an enemy when a fight begins, and when is it over? | Within 40 metres; over when nobody has been that close for 5 seconds |
-| 2 | Can a lost animal be won back by beating one again? | Yes |
-| 3 | Which element beats which? | The table under [Fighting](#fighting) |
-| 4 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
-| 5 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
-| 6 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
-| 7 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
-| 8 | Are the names Chillynx and Flambat final? | Used as working names |
-| 9 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
-| 10 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
+| 2 | Does defeating a variant add exactly that look to your collection? | Yes |
+| 3 | What happens to a species' level and looks when its lives run out? | Both are kept, and the next defeated enemy of that species makes it playable again |
+| 4 | How many lives does the species you start with have? | One |
+| 5 | Which element beats which? | The table under [Fighting](#fighting) |
+| 6 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
+| 7 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
+| 8 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
+| 9 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
+| 10 | Are the names Chillynx and Flambat final? | Used as working names |
+| 11 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
+| 12 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
@@ -282,7 +285,8 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
 | Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
-| Defeat | You lose the animal that died, keep everything else, and carry on as a random animal | Keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
+| Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
+| Variants | A collection | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
