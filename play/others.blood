@@ -6,33 +6,46 @@ namespace play
 ///
 /// a: yaw in the low 16 bits, climb in the high ones. b: lean, speed, effort, tuck, 8 bits each from the lowest.
 /// c: where in the beat he is, what his wings carry, how far he is asked to turn, then the flags.
+///
+/// While he is being born and hangs in the air, `BORN` is set, a holds the number of his birth in place of the climb, and
+/// b how long ago it began, in hundredths of a second.
 const BEATING: u32 = 1
-const WAITS: u32 = 2
+const BORN: u32 = 2
 
 priv fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
 priv fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
 
-/// `waits` says that his player is in the menu.
-pub fn pack(b: hoozap_moves.Bird, waits: bool) -> [u32; 3] {
-    let flags = (if b.beating { BEATING } else { 0u32 }) | (if waits { WAITS } else { 0u32 })
+/// A birth: how many seconds ago it began, below 0 for somebody who simply flies, and its number, up to 65,535.
+@derive(Copy)
+pub struct Coming { pub age: f32 = -1.0, pub seed: u32 = 0 }
+
+pub fn pack(b: hoozap_moves.Bird, birth: Coming) -> [u32; 3] {
+    let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
+    if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), BORN << 24] }
+    let flags = if b.beating { BEATING } else { 0u32 }
     [
-        narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0) | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
+        yaw | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
         narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (narrow(b.tuck, 0.0, 1.0, 255.0) << 24),
         narrow(b.beat, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
     ]
 }
 
-pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, bool) {
+pub fn unpack(form: [u32; 3], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Coming) {
     let (a, b, c) = (form[0], form[1], form[2])
+    let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
+    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }) }
     (hoozap_moves.Bird {
-        x, y, z
-        yaw: widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0), climb: widen(a >> 16, -1.6, 1.6, 65535.0)
+        x, y, z, yaw
+        climb: widen(a >> 16, -1.6, 1.6, 65535.0)
         bank: widen(b & 0xff, -1.6, 1.6, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0)
         effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: widen(b >> 24, 0.0, 1.0, 255.0)
         beat: widen(c & 0xff, 0.0, 1.0, 255.0), load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
         lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: (c >> 24) & BEATING != 0
-    }, (c >> 24) & WAITS != 0)
+    }, Coming {})
 }
+
+/// The speed his body moves by while he hangs in the air at his birth, as in `hang` in title.blood.
+const HANG: f32 = 8.0
 
 pub struct Other {
     /// The id in its two halves, as the page has it.
@@ -43,14 +56,9 @@ pub struct Other {
     /// What was heard last, moved on since then, and his clock at that time.
     goal: hoozap_moves.Bird
     stamp: f64 = -1.0
-    waits: bool = false
-    round: f32 = 0.0
+    pub birth: Coming = Coming {}
     here: bool = true
 }
-
-/// How wide he circles while his player is in the menu, and how fast he goes then.
-const CIRCLE: f32 = 9.0
-const STROLL: f32 = 9.5
 
 priv fn nearest_turn(from: f32, to: f32) -> f32 {
     let d = to - from
@@ -60,32 +68,20 @@ priv fn nearest_turn(from: f32, to: f32) -> f32 {
 /// Lets him fly on by `dt` seconds.
 pub fn Other.step(mut o: Other, dt: f32) {
     let goal = o.goal
-    if o.waits {
-        // Nobody can stand still in the air, so he circles where his player left him.
-        o.round += STROLL / CIRCLE * dt
-        if o.round > std.f32.TAU { o.round -= std.f32.TAU }
-        let (s, c) = std.f32.sin_cos(goal.yaw + o.round)
-        let (s0, c0) = std.f32.sin_cos(goal.yaw)
-        // The middle lies to his right, and he comes by the place where he was left.
-        goal.x += ((c0 - c) * CIRCLE).to_f64()
-        goal.z += ((s0 - s) * CIRCLE).to_f64()
-        goal.yaw += o.round
-        goal.speed = STROLL
-        goal.climb = 0.0
-        goal.bank = 0.78
-        goal.lean = 0.5
-        goal.load = 1.4
-        goal.beating = false
-    } else {
-        // He goes on as he was going, for as long as no news come.
-        let v = goal.way().scale(goal.speed * dt)
-        o.goal.x += v.x.to_f64()
-        o.goal.y += v.y.to_f64()
-        o.goal.z += v.z.to_f64()
-        goal.x = o.goal.x
-        goal.y = o.goal.y
-        goal.z = o.goal.z
+    if o.birth.age >= 0.0 {
+        o.birth.age += dt
+        o.bird = goal
+        o.pose.follow(goal, hoozap_moves.Wish {}, dt)
+        return
     }
+    // He goes on as he was going, for as long as no news come.
+    let v = goal.way().scale(goal.speed * dt)
+    o.goal.x += v.x.to_f64()
+    o.goal.y += v.y.to_f64()
+    o.goal.z += v.z.to_f64()
+    goal.x = o.goal.x
+    goal.y = o.goal.y
+    goal.z = o.goal.z
     let b = o.bird
     let v = b.way().scale(b.speed * dt)
     b.x += v.x.to_f64()
@@ -142,7 +138,7 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
     for k in 0..news.len() / NEWS {
         let n = k * NEWS
         let form = [news[n + 6].to_u32_sat(), news[n + 7].to_u32_sat(), news[n + 8].to_u32_sat()]
-        let (b, waits) = unpack(form, news[n + 3], news[n + 4], news[n + 5])
+        let (b, birth) = unpack(form, news[n + 3], news[n + 4], news[n + 5])
         let found = false
         for i in 0..q.all.len() {
             if q.all[i].id[0] != news[n] || q.all[i].id[1] != news[n + 1] { continue }
@@ -152,12 +148,12 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
             q.all[i].stamp = news[n + 9]
             q.all[i].goal = b
             q.all[i].look = news[n + 2].to_u32_sat()
-            if waits && !q.all[i].waits { q.all[i].round = 0.0 }
-            q.all[i].waits = waits
+            // The first news of a birth sets its clock, which then runs by itself, evenly.
+            if (birth.age >= 0.0) != (q.all[i].birth.age >= 0.0) { q.all[i].birth = birth }
             break
         }
         if !found {
-            let o = Other { id: [news[n], news[n + 1]], look: news[n + 2].to_u32_sat(), bird: b, goal: b, stamp: news[n + 9], waits }
+            let o = Other { id: [news[n], news[n + 1]], look: news[n + 2].to_u32_sat(), bird: b, goal: b, stamp: news[n + 9], birth }
             o.pose.follow(b, hoozap_moves.Wish {}, 0.1)
             q.all.push(o)
         }

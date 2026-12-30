@@ -451,12 +451,13 @@ pub fn kept_note(id: u64, mut out: [f64]) -> u32 {
     n.len().to_u32()
 }
 
-/// How he flies, for the network, see others.blood. `waits` says that the player is in the menu.
+/// How he flies, for the network, see others.blood. `age` is how many seconds ago the birth `seed` began, below 0 once
+/// he flies.
 @export("play_form")
-pub fn form(id: u64, waits: u32, mut out: [u32]) -> u32 {
+pub fn form(id: u64, age: f32, seed: u32, mut out: [u32]) -> u32 {
     let .Some(b) = std.hot.try_with_box<Flight, hoozap_moves.Bird>(id) { f => f.bird } else { return 0 }
     if out.len() < 3 { return 0 }
-    let f = pack(b, waits == 1)
+    let f = pack(b, Coming { age, seed })
     for i in 0..3 { out[i] = f[i] }
     1
 }
@@ -480,14 +481,15 @@ pub fn others_step(id: u64, news: [f64], dt: f32) -> u32 {
 }
 /// Metres up to which another player is drawn.
 const FAR_BIRD: f64 = 450.0
-/// Writes `DRAWN` numbers for each of the others as the camera of `flight` sees him, and his look into `looks`. The
+/// Writes `DRAWN` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
+/// he is being born, and the number of the birth, and `births` its place x, y, z, the yaw and how long ago it began. The
 /// nearest come first. Returns how many.
 @export("play_others_see")
-pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u32]) -> u32 {
+pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u32], mut births: [f64]) -> u32 {
     let .Some((c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, f32)>(flight) { f => (f.camera, f.aspect) } else { return 0 }
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
-    let room = std.num.min(out.len() / DRAWN, looks.len())
-    let .Some((all, seeds)) = std.hot.try_with_box<Others, (Vec<f32>, Vec<u32>)>(id) { q =>
+    let room = std.num.min(out.len() / DRAWN, std.num.min(looks.len() / 3, births.len() / 5))
+    let .Some((all, seeds, places)) = std.hot.try_with_box<Others, (Vec<f32>, Vec<u32>, Vec<f64>)>(id) { q =>
         let near: Vec<(f64, u64)> = []
         for i in 0..q.all.len() {
             let b = q.all[i].bird
@@ -498,16 +500,19 @@ pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u
         near.truncate(room)
         let all: Vec<f32> = Vec.filled(near.len() * DRAWN, 0.0)
         let seeds: Vec<u32> = []
+        let places: Vec<f64> = []
         for k in 0..near.len() {
             let o = q.all[near[k].1]
             drawn(o.bird, o.pose, c, lens, aspect, high, 1.0, mut all, k * DRAWN)
-            seeds.push(o.look)
+            for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed] { seeds.push(n) }
+            for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64()] { places.push(n) }
         }
-        (all, seeds)
+        (all, seeds, places)
     } else { return 0 }
     for i in 0..all.len() { out[i] = all[i] }
     for i in 0..seeds.len() { looks[i] = seeds[i] }
-    seeds.len().to_u32()
+    for i in 0..places.len() { births[i] = places[i] }
+    seeds.len().to_u32() / 3
 }
 
 /// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
@@ -534,9 +539,9 @@ pub fn root(flag: u32) -> u32 {
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()
-    let _ = form(id, 0, mut three)
+    let _ = form(id, -1.0, 0, mut three)
     let _ = others_step(all, wide, 0.0)
-    let _ = others_see(all, id, 1.0, mut nums, mut three)
+    let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
     fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + wild + kept + shader_text(0, mut text)
 }
