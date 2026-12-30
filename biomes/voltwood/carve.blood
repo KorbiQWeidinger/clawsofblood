@@ -123,7 +123,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             let sum = math.Vec3.ZERO
             for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > 0.74 { sum = sum.add(flat[meets[r]]) } }
-            let nrm = unit3(sum)
+            let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
             let which = seen.len()
             for s in 0..seen.len() { if seen[s].dot(nrm) > 0.9995 { which = s } }
             if which == seen.len() {
@@ -146,7 +146,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
         let a = m.dots[m.leaves[i].to_u64()]
         let b = m.dots[m.leaves[i + 1].to_u64()]
         let c = m.dots[m.leaves[i + 2].to_u64()]
-        let nrm = unit3(b.pos.sub(a.pos).cross(c.pos.sub(a.pos)))
+        let nrm = unit3(b.pos.sub(a.pos).cross(c.pos.sub(a.pos)).add(v3(0.0, 1.0e-6, 0.0)))
         let up = if nrm.y < 0.0 { nrm.neg() } else { nrm }
         for k in 0..3 {
             if (made + 1) * CORNER > out.len() { return 0 }
