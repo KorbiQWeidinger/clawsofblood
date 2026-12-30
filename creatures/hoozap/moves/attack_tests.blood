@@ -1,0 +1,155 @@
+/// What an attack has to do, and that it does the same on every device.
+namespace hoozap_moves
+
+const SKY: Around = Around { air: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, ground: -150.0, ahead: [-150.0; 6] }
+const THERE: Life = Life { x: 0.0, y: 60.0, z: -8.0, who: 7 }
+
+/// Jumps at `there` as attack number `mark` and flies on, `rate` frames a second. Returns him, what is left of the target,
+/// how often it was hit and how often missed.
+priv fn jumped(there: Life, mark: u64, rate: f32) -> (Bird, Life, u32, u32) {
+    let b = Bird {}
+    let a = Attack { mark }
+    let l = there
+    let hit: u32 = 0
+    let missed: u32 = 0
+    let p = a.plan(b, Wish {}, [l])
+    assert a.jump(mut b, p, 0, 100.0)
+    for _ in 0..(rate * 0.6).to_u64() {
+        let left = a.step(mut b, 1.0 / rate)
+        match a.strike(mut l) {
+            .Hit { hurt: _ } => { hit += 1 }
+            .Missed => { missed += 1 }
+            .Nothing => {}
+        }
+        if left > 0.0 { b.step(Wish {}, SKY, left) }
+    }
+    (b, l, hit, missed)
+}
+
+/// How many of 400 jumps at `l` hit.
+priv fn score(l: Life) -> u32 {
+    let n: u32 = 0
+    for mark in 0..400u64 {
+        let a = Attack { mark }
+        if !a.plan(Bird {}, Wish {}, [l]).missed { n += 1 }
+    }
+    n
+}
+
+test "a jump goes 15 metres in a third of a second and ends in flight" {
+    let b = Bird {}
+    let a = Attack {}
+    let p = a.plan(b, Wish {}, [])
+    assert a.jump(mut b, p, 0, 100.0)
+    let time: f32 = 0.0
+    while a.holds() {
+        assert a.safe()
+        time += 1.0 / 240.0 - a.step(mut b, 1.0 / 240.0)
+    }
+    assert (time - 0.3).abs() < 0.001
+    assert b.z < -JUMP.to_f64() && b.z > -JUMP.to_f64() - 1.0
+    assert b.speed > CRUISE && !b.stalled
+    assert a.burst() > 0.95
+    let _ = a.step(mut b, 1.0)
+    assert a.burst() == 0.0 && a.glow() == 0.0 && !a.safe()
+}
+
+test "every jump tells once whether it hit, the same at any frame rate" {
+    for mark in 0..60u64 {
+        let l = Life { x: 2.5, go: math.Vec3 { x: 6.0, y: 0.0, z: 0.0 }, ..THERE }
+        let first = jumped(l, mark, 60.0)
+        assert first.2 + first.3 == 1
+        assert first.1.health == 100 - (if first.2 == 1 { JUMP_HURT } else { 0 })
+        for rate in [20.0f32, 30.0, 144.0] {
+            let other = jumped(l, mark, rate)
+            assert other.2 == first.2 && other.3 == first.3
+            assert (other.0.x - first.0.x).abs() < 0.4 && (other.0.y - first.0.y).abs() < 0.4 && (other.0.z - first.0.z).abs() < 0.8
+        }
+    }
+}
+
+test "a miss goes past, a hit goes through" {
+    let hit = false
+    let missed = false
+    for mark in 0..80u64 {
+        let p = Attack { mark }.plan(Bird {}, Wish {}, [Life { x: 2.0, ..THERE }])
+        let to = math.Vec3.new(2.0, 0.0, -8.0 + 11.0 * APART * 0.5)
+        let beside = to.sub(p.ways[0].scale(to.dot(p.ways[0]))).length()
+        if p.missed {
+            missed = true
+            assert beside > 2.0 && beside < 3.2
+        } else {
+            hit = true
+            assert beside < 0.1
+        }
+    }
+    assert hit && missed
+}
+
+test "distance, speed across and evading make a miss more likely" {
+    let still = score(THERE)
+    assert still > 325 && still < 372
+    assert score(Life { z: -14.5, ..THERE }) < still
+    assert score(Life { x: -3.0, go: math.Vec3 { x: 14.0, y: 0.0, z: 0.0 }, ..THERE }) < still - 80
+    assert score(Life { evade: 0.5, ..THERE }) < still - 100
+    assert score(Life { evade: 1.0, ..THERE }) == 0
+}
+
+test "the dice are fair" {
+    let sum: f32 = 0.0
+    for i in 0..1000u64 { sum += dice(i, 3) }
+    assert sum > 470.0 && sum < 530.0
+}
+
+test "he aims at the closest one in front of him and at nobody behind or too far to the side" {
+    let near = Life { x: 1.0, y: 60.0, z: -6.0, who: 1 }
+    let far = Life { x: -1.0, y: 60.0, z: -13.0, who: 2 }
+    let behind = Life { x: 0.0, y: 60.0, z: 5.0, who: 3 }
+    let aside = Life { x: 8.0, y: 60.0, z: -4.0, who: 4 }
+    let a = Attack {}
+    assert a.plan(Bird {}, Wish {}, [far, behind, aside, near]).aimed == 1
+    assert a.plan(Bird {}, Wish {}, [behind, aside]).aimed == 0
+    assert a.plan(Bird {}, Wish { turn: 0.9 }, [far, behind, aside, near]).aimed == 4
+    assert a.plan(Bird {}, Wish {}, [Life { health: 0, ..near }]).aimed == 0
+}
+
+test "it costs stamina, and without enough of it nothing happens" {
+    let b = Bird {}
+    let a = Attack {}
+    let n: u32 = 0
+    for _ in 0..10 {
+        let p = a.plan(b, Wish {}, [])
+        if a.jump(mut b, p, 0, 100.0) { n += 1 }
+        let _ = a.step(mut b, 0.29)
+        let _ = a.step(mut b, 0.5)
+    }
+    assert n == 3
+    assert b.stamina > 0.0 && b.stamina < JUMP_COST
+    let w = Bird { worn: true }
+    let c = Attack {}
+    let p = c.plan(w, Wish {}, [])
+    assert !c.jump(mut w, p, 0, 100.0)
+    assert w.stamina == 1.0
+}
+
+test "he does not jump into a wall, and looks for a way over it" {
+    let b = Bird {}
+    let a = Attack {}
+    let p = a.plan(b, Wish {}, [])
+    assert !a.jump(mut b, p, 0, 2.0)
+    assert b.stamina == 1.0
+    assert best([3.0, 9.0, 20.0, 20.0]) == 2
+    assert best([3.0, 9.0, 5.0, 4.0]) == 1
+    assert best([15.0, 20.0, 20.0, 20.0]) == 0
+}
+
+test "right is right, and up is up" {
+    let b = Bird {}
+    let a = Attack {}
+    let r = a.plan(b, Wish { turn: 1.0 }, [])
+    assert r.ways[0].x > 0.7
+    assert a.plan(b, Wish { climb: 1.0 }, []).ways[0].y > 0.5
+    assert a.jump(mut b, r, 0, 100.0)
+    while a.holds() { let _ = a.step(mut b, 1.0 / 60.0) }
+    assert b.x > 12.0 && b.yaw > 0.9
+}

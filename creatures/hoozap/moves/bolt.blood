@@ -1,0 +1,137 @@
+/// What an attack looks like away from his body: the bolt he becomes, the sparks at both ends, and the crystals to
+/// practise on. Ribbons and small quads that are made in the vertex shader, added to the finished picture as light.
+/// bolt.ts draws them. The body itself comes apart in `creatures/hoozap/look/shaders.blood`, where `burst` is.
+namespace hoozap_moves
+
+/// Mirrored in bolt.ts: strands and pieces of a bolt, sparks.
+const BOLT_V: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+const int PIECES=72;
+// Places are given from the camera's middle point; `unit` is one metre there. `eye` is the camera.
+uniform mat4 lens; uniform vec3 eye, from, to, way; uniform float unit;
+// Seconds since the attack began, how bright the bolt is, a number for its shape, the smallest width in parts of the distance.
+uniform vec4 now;
+// 0 the bolt, 1 the sparks, 2 a crystal, 3 the ring of its health.
+uniform int kind;
+// A crystal: its place and size; health from 0 to 1, seconds since it was hit, since it was missed, and since it grew.
+uniform vec4 gem, state;
+out vec2 vK; out float vA; flat out int vKind; out vec3 vN; out vec3 vP;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+// A jagged line: corners far apart, and smaller ones between them.
+vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.,f=1.; for(int i=0;i<4;i++){ float y=x*f, k=floor(y); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),y-k)*a; a*=.50; f*=2.6; } return v; }
+// One heart and three thinner strands that wind round it and meet it at both ends.
+vec3 strand(int n,float t,float s,float far){ float calm=smoothstep(0.,.12,t)*smoothstep(1.,.90,t); return mix(from,to,t)+unit*calm*jag(t*far*(n==0?.5:.4),s+float(n)*31.)*(n==0?.36:.75); }
+vec3 path(int n,float t,float s,vec3 u,vec3 v,float len){
+  float far=len/unit; if(n<4) return strand(n,t,s,far);
+  if(n<16){
+    // Branches leave the heart and run out into the air.
+    float at=hash(vec2(float(n),s))*.92; vec3 root=strand(0,at,s,far), out_=normalize(rnd3(float(n),s+2.)+way*.7);
+    return root+unit*(out_*t*mix(1.1,3.6,hash(vec2(float(n),s+4.)))+jag(t*4.,s+float(n)*13.)*.42*t);
+  }
+  // A ring opens where he set off, and one where he comes out.
+  bool last=n==17; float age=now.x-(last?.27:.07), r=mix(.5,2.6,1.-exp(-age*9.)), w=6.2832*t+s;
+  return (last?to:from)+unit*(r*(u*cos(w)+v*sin(w))+jag(fract(t)*22.,s)*.20*smoothstep(0.,.05,t)*smoothstep(1.,.95,t));
+}
+void main(){
+  int c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k; vKind=kind; vN=vec3(0.); vP=vec3(0.); vA=0.;
+  gl_Position=vec4(2.,2.,2.,1.);
+  vec3 u=normalize(cross(way,abs(way.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), v=cross(u,way);
+  if(kind==0){
+    int id=gl_VertexID/6, n=id/PIECES, i=id%PIECES; float len=length(to-from);
+    if(n<16&&len<.3*unit) return;
+    // It strikes a new path many times a second, and holds the last one longer while it fades.
+    float s=now.z+floor(min(now.x,.34)*26.)*7.+floor(max(0.,now.x-.34)*11.)*3., t=float(i)/float(PIECES), e=1./float(PIECES), x=t+e*(k.y*.5+.5);
+    vec3 a=path(n,x,s,u,v,len), p=a-eye; float d=length(p);
+    // Both pieces that meet at a corner lean the same way there, so that the ribbon has no gaps.
+    vec3 go=path(n,min(x+e*.6,1.),s,u,v,len)-path(n,max(x-e*.6,0.),s,u,v,len);
+    float alive=now.y*now.y, wide=n==0?.050*(.25+.75*smoothstep(0.,.08,x)*smoothstep(1.,.85,x))*(.7+.6*hash(vec2(floor(x*9.),s))):n<4?.015:.018;
+    if(n>=16){ float age=now.x-(n==17?.27:.07); if(age<0.) return; alive=exp(-age*8.); wide=.022; }
+    else if(n>=4){ if(hash(vec2(float(n),s+8.))<.25) return; wide*=1.-.8*x; alive*=1.-.6*x; }
+    // As it dies it breaks into pieces.
+    alive*=step(1.-now.y,.25+hash(vec2(floor(x*14.),float(n)+now.z)));
+    wide=clamp(wide*unit*mix(.35,1.,now.y),d*now.w,d*.012); vA=alive*(n==0?1.:n<4?.75:.6);
+    // The light around the heart needs room, so the ribbon is four times as wide as what is white.
+    vec3 side=normalize(cross(go,p)+1e-6); gl_Position=lens*vec4(a+side*k.x*wide*4.,1.); vK=vec2(k.x,0.); return;
+  }
+  if(kind==1){
+    float n=float(gl_VertexID/6), h=hash(vec2(n,now.z)), last=step(.45,hash(vec2(n,now.z+1.))), age=now.x-(last>.5?.27+.05*h:.03+.07*h), live=.25+.55*h;
+    if(age<0.||age>live) return;
+    vec3 dir=normalize(rnd3(n,now.z+5.)+way*mix(.9,.5,last)), g=dir*mix(5.,15.,hash(vec2(n,now.z+7.)));
+    // They are braked by the air and fall.
+    vec3 p=(last>.5?to:from)+unit*(g*(1.-exp(-age*5.))/5.+vec3(0.,-3.2,0.)*age*age), fly=normalize(g*exp(-age*5.)+vec3(0.,-6.4,0.)*age);
+    float d=length(p-eye), w=max(.016*unit,d*now.w), l=max(.20*unit*(1.-age/live),w*1.5);
+    vA=(1.-age/live)*(.5+.5*hash(vec2(floor(now.x*30.),n))); p+=normalize(cross(fly,p-eye))*k.x*w+fly*k.y*l; gl_Position=lens*vec4(p,1.); return;
+  }
+  vec3 at=gem.xyz-eye; float d=length(at), size=gem.w*unit;
+  if(kind==3){
+    // The health it has left, as a ring that faces the camera and starts at the top.
+    int i=gl_VertexID/6; float t=(float(i)+k.y*.5+.5)/64., w=6.2832*t; vec3 r=normalize(cross(at,vec3(0.,1.,0.))), o=cross(r,at/d);
+    vA=(t<state.x+.001?1.:.16)*smoothstep(0.,.3,state.w)*step(.001,state.x); vK=vec2(k.x,0.);
+    gl_Position=lens*vec4(gem.xyz+(r*sin(w)+o*cos(w))*(size*2.3+k.x*max(.03*unit,d*now.w*1.3)),1.); return;
+  }
+  // A crystal: eight faces that turn slowly. When it breaks they fly apart.
+  int f=gl_VertexID/3, j=gl_VertexID%3; if(f>7) return; float w=now.x*.7;
+  vec3 g=vec3(float(f&1)*2.-1.,float((f>>1)&1)*2.-1.,float((f>>2)&1)*2.-1.), p=j==0?vec3(g.x*.62,0.,0.):j==1?vec3(0.,g.y*1.35,0.):vec3(0.,0.,g.z*.62), m=normalize(g*vec3(1.6,.75,1.6));
+  float off=state.x<=0.?state.y:0., grow=smoothstep(0.,.5,state.w), shake=state.x>0.?.14*exp(-state.y*7.)*sin(state.y*60.):0.;
+  if(off>.9) return; p=p*(1.-off*1.1)+g*vec3(off*3.,off*3.-off*off*4.,off*3.); p.x+=shake;
+  mat2 q=mat2(cos(w),sin(w),-sin(w),cos(w)); p.xz=q*p.xz; m.xz=q*m.xz; p=gem.xyz+p*size*grow; vK=vec2(j==0?1.:0.,j==1?1.:0.);
+  vA=(1.-off/.9)*(1.+3.*exp(-state.y*9.)); vN=m; vP=p-eye; gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const BOLT_F: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+in vec2 vK; in float vA; flat in int vKind; in vec3 vN; in vec3 vP; out vec4 o;
+uniform vec4 state, now;
+// His own light: what becomes of green and of blue in it. The last number is 1 for the white bird, whose bolts are gold.
+uniform vec4 dye[2]; uniform float snow;
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*dye[0].xyz+(c.b-w)*dye[1].xyz); }
+void main(){
+  if(vA<=.002) discard;
+  float a=abs(vK.x);
+  if(vKind==0){ float g=1.-a; o=vec4((mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow)*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA,1.); return; }
+  if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); o=vec4((zap(vec3(.10,.70,.95))+mix(vec3(.7),vec3(.6,.4,.1),snow)*g*g)*g*vA*1.4,1.); return; }
+  // Hurt, the crystals and their rings turn from pale green to red.
+  vec3 hue=mix(vec3(1.,.26,.16),vec3(.36,.95,.62),smoothstep(.2,.8,state.x));
+  if(vKind==3){ o=vec4(hue*vA*(1.-a*a)*.9,1.); return; }
+  float edge=min(vK.x,min(vK.y,1.-vK.x-vK.y)), rim=1.-abs(dot(normalize(vN),normalize(vP)));
+  o=vec4(hue*(.10+.55*rim*rim+.9*smoothstep(.05,.0,edge))*vA*.75,1.);
+}
+"""
+
+/// The complete source of half `id` of the program, 0 for the vertices and 1 for the pixels.
+pub fn bolt_shader(id: u32) -> str {
+    match id {
+        0 => BOLT_V,
+        1 => BOLT_F,
+        _ => "",
+    }
+}
+
+/// How many numbers `Attack.show` writes: from where he is, the place where the jump began and the one where it has come
+/// to; the way it goes; the seconds since it began, how bright the bolt is, how far he has come apart, and the attack's
+/// number; then how far he is ahead of the camera.
+pub const SHOWN: u64 = 16
+
+pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
+    for i in 0..3 {
+        let here = if i == 0 { b.x } else if i == 1 { b.y } else { b.z }
+        out[at + i] = (a.from[i] - here).to_f32()
+        out[at + 3 + i] = (a.now[i] - here).to_f32()
+    }
+    out[at + 6] = a.way.x
+    out[at + 7] = a.way.y
+    out[at + 8] = a.way.z
+    out[at + 9] = a.time
+    out[at + 10] = a.glow()
+    out[at + 11] = a.burst()
+    out[at + 12] = (a.mark % 997).to_f32()
+    out[at + 13] = a.ahead.x
+    out[at + 14] = a.ahead.y
+    out[at + 15] = a.ahead.z
+}

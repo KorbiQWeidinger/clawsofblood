@@ -13,7 +13,10 @@ type Scene = View & {
   body?: Float32Array;
   /** The turn of the head as an axis as long as its angle, in place of `turn`. */
   head?: Vec3;
+  /** An attack, see moves/moves.ts. `ahead` is in metres, of which one is `METRE` here. */
+  burst?: Float32Array; ahead?: Vec3; strike?: Pick<Strike, 'shown' | 'targets'>;
 };
+const METRE = 1 / .30;
 type Grown = { mesh: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ni: number; nh: number; nv: number; ms: number; bytes: number };
 
 interface Window {
@@ -33,15 +36,16 @@ interface Window {
     const frameAt = alloc<Float32Array>(FRAME * 4), viewAt = alloc<Float32Array>(32), kinAt = alloc<Float32Array>(112);
     // The call may move the memory, so it comes first.
     const source = (id: number) => { const n = x.hoozap_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
-    const program = (v: number, f: number) => {
+    const compiled = (halves: [string, string]) => {
       const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
-      for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-        const s = gl.createShader(t)!; gl.shaderSource(s, source(id)); gl.compileShader(s); gl.attachShader(p, s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader ${id}: ${gl.getShaderInfoLog(s)}`);
+      for (const [t, text] of [[gl.VERTEX_SHADER, halves[0]], [gl.FRAGMENT_SHADER, halves[1]]] as const) {
+        const s = gl.createShader(t)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader: ${gl.getShaderInfoLog(s)}`);
       }
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? '');
       return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
     };
+    const program = (v: number, f: number) => compiled([source(v), source(f)]);
     const bird = program(0, 1), sky = program(2, 3), stretch = program(2, 4);
 
     const none = gl.createVertexArray();
@@ -117,8 +121,11 @@ interface Window {
       return far = { t, f, w, h };
     };
     // The camera as somebody sees it who is placed like `b`: what the shaders of the bird calculate with.
-    const inside = (U: Float32Array, b: Float32Array) => {
+    const inside = (U: Float32Array, b: Float32Array, ahead: Vec3) => {
       const V = U.slice(), lift = b[3];
+      // Where he is: he may be ahead of the middle.
+      U = U.slice(); for (let r = 0; r < 4; r++) U[12 + r] += U[r] * ahead[0] + U[4 + r] * ahead[1] + U[8 + r] * ahead[2];
+      for (let k = 0; k < 3; k++) U[16 + k] -= ahead[k];
       for (let r = 0; r < 4; r++) {
         for (let c = 0; c < 3; c++) V[c * 4 + r] = U[r] * b[c * 4] + U[4 + r] * b[c * 4 + 1] + U[8 + r] * b[c * 4 + 2];
         V[12 + r] = U[12 + r] + U[4 + r] * lift;
@@ -131,6 +138,8 @@ interface Window {
       new Float32Array(x.memory.buffer, viewAt, 8).set([view.yaw, view.pitch, view.far * g.k, ...view.focus, w, h]);
       x.hoozap_frame(frameAt, FRAME, viewAt, 8);
       const U = new Float32Array(x.memory.buffer, frameAt, FRAME).slice();
+      // An attack reaches further than the page usually sees.
+      if (view.strike) for (let c = 0; c < 4; c++) U[c * 4 + 2] *= .5;
       const ready = birds.map(b => ({ ...b, own: view.birds || !many ? grow(b.seed) : grown.get(b.seed), kin: kin(b.seed, b.shade) }));
       const far = backdrop(Math.max(1, w >> 1), Math.max(1, h >> 1));
       gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none);
@@ -139,7 +148,8 @@ interface Window {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body) : U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
+      const ahead = (view.ahead ?? [0, 0, 0]).map(v => v * METRE) as Vec3, gone = (view.burst?.[0] ?? 0) >= 1;
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body, ahead) : U); gl.uniform4fv(bird.u('burst'), view.burst ?? [0, 0, 0, 0]); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
       const set = (b: typeof ready[number], own: Grown, i: number) => {
@@ -150,17 +160,23 @@ interface Window {
         gl.uniform3f(bird.u('turn'), ...view.head ?? turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
         gl.bindVertexArray(own.mesh);
       };
-      ready.forEach((b, i) => { if (b.own) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.ni, gl.UNSIGNED_INT, 0); } });
+      ready.forEach((b, i) => { if (b.own && !gone) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.ni, gl.UNSIGNED_INT, 0); } });
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-      gl.useProgram(bird.p); ready.forEach((b, i) => { if (b.own) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.nh, gl.UNSIGNED_INT, b.own.ni * 4); } });
+      gl.useProgram(bird.p); ready.forEach((b, i) => { if (b.own && !gone) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.nh, gl.UNSIGNED_INT, b.own.ni * 4); } });
+      if (view.strike && strike) {
+        // The places it holds are from him, in metres.
+        const move = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] = a[o + k] * METRE + ahead[k]; }, shown = view.strike.shown.slice(), targets = view.strike.targets.slice();
+        move(shown, 0); move(shown, 3); for (let i = 0; i < targets.length; i += 8) move(targets, i);
+        strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h });
+      }
       gl.disable(gl.BLEND); gl.depthMask(true);
     };
 
     // The page of his moves is this one with a list of moves in place of the birds, see moves/moves.ts.
-    const moves = await window.Moves; let moved = 0;
+    const moves = await window.Moves, strike = moves && Bolt(gl, compiled(moves.shaders).p); let moved = 0;
     const home = { yaw: moves ? Math.PI : 0, pitch: moves ? .12 : 0, far: moves ? 14 : 12, focus: [0, 0, 0] as Vec3 };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
     // For pictures and tests: draws one view at any size and hands it back.

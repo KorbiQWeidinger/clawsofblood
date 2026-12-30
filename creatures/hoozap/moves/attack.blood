@@ -1,0 +1,264 @@
+/// Hoozap's attacks. An attack takes over his body, moves him, and gives him back to his flight. While it `holds` him the
+/// caller lets `Attack.step` move him instead of `Bird.step`. Like the flight it knows nothing of the world: the caller
+/// says how far the way is free, and asks whom it hits.
+///
+/// Every device has to come to the same result, however many frames it draws. So places follow from the time since the
+/// attack began, what is hit is found along the whole way and not at single places, and damage is in whole numbers.
+///
+/// Thunder Jump: he bursts into lightning, shoots along a straight line and is whole again at its end. Nothing can hit
+/// him on the way, and he hits whatever he passes through.
+///
+/// Aiming: whoever is close to the way he is asked to go is aimed at. Whether that hits is a matter of chance, which
+/// falls with the distance, with how fast the other one moves across, and with how well it evades. The dice are rolled
+/// from the number of the attack and the number of its target, so every device rolls the same. An attack that misses goes
+/// past its target where everybody can see it.
+namespace hoozap_moves
+
+/// What a jump costs, in parts of his whole stamina, and what it takes from whoever it hits.
+pub const JUMP_COST: f32 = 0.28
+pub const JUMP_HURT: i32 = 25
+/// How far he jumps when nothing is in the way, and the shortest jump that is worth it. In metres.
+pub const JUMP: f32 = 15.0
+pub const SHORT: f32 = 4.0
+/// He comes apart, is gone, and comes together again, already flying. In seconds.
+pub const APART: f32 = 0.10
+pub const GONE: f32 = 0.20
+pub const TOGETHER: f32 = 0.30
+/// How long the bolt he leaves behind can be seen.
+pub const GLOW: f32 = 0.45
+/// How fast he flies on.
+const AFTER: f32 = 13.0
+/// How close he has to pass to hit, in metres.
+const TOUCH: f32 = 1.5
+/// How far to the side and how far up or down a jump can be steered.
+const ASIDE: f32 = 1.25
+const UPWARD: f32 = 0.70
+/// A jump bends toward a target at most this far, as an angle.
+const BEND: f32 = 0.50
+/// The chance to hit something close that stands still, and what is always left of it.
+const SURE: f32 = 0.95
+const LUCKY: f32 = 0.10
+/// How much of it is lost over a whole jump, and to a target that crosses at `QUICK` metres a second.
+const LOST_FAR: f32 = 0.15
+const LOST_QUICK: f32 = 0.35
+const QUICK: f32 = 14.0
+
+/// Somebody or something that can be hit.
+@derive(Copy)
+pub struct Life {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    /// How far it reaches around that place.
+    pub wide: f32 = 0.5
+    /// How it moves, in metres a second.
+    pub go: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    /// How well it evades, from 0 to 1. At 1 nothing can hit it.
+    pub evade: f32 = 0.0
+    /// Its number, different for everyone in a fight and never 0.
+    pub who: u32 = 0
+    pub health: i32 = 100
+    /// The attack that hit it last. One attack hits only once.
+    pub struck: u64 = 0
+}
+
+@derive(Copy)
+pub struct Attack {
+    /// Counts his attacks. Give every fighter another start, such as his number shifted by 32, so that no two are the same.
+    pub mark: u64 = 0
+    /// Seconds since it began. Before the first one it lies far back.
+    pub time: f32 = 1000.0
+    pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
+    pub far: f32 = 0.0
+    /// Where the jump began, where he was before the last step and where he is now.
+    pub from: [f64; 3] = [0.0; 3]
+    was: [f64; 3] = [0.0; 3]
+    now: [f64; 3] = [0.0; 3]
+    /// Whom it is aimed at, 0 for nobody, and whether it goes past.
+    pub aimed: u32 = 0
+    pub missed: bool = false
+    /// How fast he was when it began.
+    speed: f32 = 0.0
+    /// How far he has run ahead of the camera, which follows a moment later.
+    pub ahead: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+}
+
+/// Whether the attack moves him right now.
+pub fn Attack.holds(a: Attack) -> bool { a.time < APART + GONE }
+/// Whether nothing can hit him.
+pub fn Attack.safe(a: Attack) -> bool { a.time < APART + GONE + 0.05 }
+/// How far he has turned into lightning: 0 is a bird, 1 is gone.
+pub fn Attack.burst(a: Attack) -> f32 {
+    if a.time < APART { a.time / APART } else if a.time < APART + GONE { 1.0 } else { sat(1.0 - (a.time - APART - GONE) / TOGETHER) }
+}
+/// How bright his bolt still is.
+pub fn Attack.glow(a: Attack) -> f32 { if a.time < APART * 0.5 { 0.0 } else { sat(1.0 - (a.time - APART - GONE) / GLOW) } }
+
+/// What a jump is about to do: the ways it can go, the one he is asked for first, bent toward its target. The others lead
+/// round what is in the way, more and more upward, and are aimed at nobody.
+@derive(Copy)
+pub struct Plan { pub ways: [math.Vec3; 4], pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0 }
+
+/// The chance to hit `l` from `far` metres away, looking at it along `way`.
+pub fn chance(l: Life, way: math.Vec3, far: f32) -> f32 {
+    if l.evade >= 1.0 { return 0.0 }
+    let across = l.go.sub(way.scale(l.go.dot(way))).length()
+    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / JUMP) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
+}
+
+/// A number from 0 to 1 for attack `mark` and target `who`. Whole numbers only, so that no device rounds differently.
+pub fn dice(mark: u64, who: u32) -> f32 {
+    let h = mix_up(mix_up(mark) ^ who.to_u64())
+    (h >> 40).to_f32() / 16777216.0
+}
+@overflow(wrap)
+priv fn mix_up(n: u64) -> u64 {
+    let h = n + 0x9e3779b97f4a7c15
+    let h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9
+    let h = (h ^ (h >> 27)) * 0x94d049bb133111eb
+    h ^ (h >> 31)
+}
+
+/// Plans the jump that `wish` asks for, among `lives`.
+pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
+    let yaw = b.yaw + std.f32.clamp(wish.turn, -1.0, 1.0) * ASIDE
+    let up = std.f32.clamp(b.climb * 0.5 + std.f32.clamp(wish.climb, -1.0, 1.0) * UPWARD, -0.9, 0.9)
+    let high = std.f32.max(up, 0.0)
+    let p = Plan { ways: [toward(yaw, up), toward(yaw, high + 0.35), toward(yaw, high + 0.75), toward(yaw, 1.30)] }
+    let most = std.f32.cos(BEND)
+    let like: f32 = -1.0
+    let asked = p.ways[0]
+    for l in lives {
+        if l.health <= 0 { continue }
+        // Where it will be when he comes by, seen from where he will be when he sets off.
+        let soon = APART + GONE * 0.4
+        let start = b.way().scale(b.speed * APART * 0.5)
+        let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32()).add(l.go.scale(soon)).sub(start)
+        let far = to.length()
+        if far < 0.5 || far > JUMP { continue }
+        let way = to.scale(1.0 / far)
+        let near = way.dot(asked)
+        // The closest one counts, and one straight ahead counts more.
+        let worth = near - 0.25 * far / JUMP
+        if near < most || worth <= like { continue }
+        like = worth
+        p.aimed = l.who
+        p.chance = chance(l, way, far)
+        p.missed = dice(a.mark + 1, l.who) >= p.chance
+        p.ways[0] = way
+        if p.missed {
+            // Past it, on the side it comes from.
+            let side = math.Vec3.new(-way.z, 0.0, way.x)
+            let flat = std.f32.max(side.length(), 0.05)
+            let side = side.scale((if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 }) / flat)
+            let past = to.add(side.scale(l.wide + TOUCH + 0.7))
+            p.ways[0] = past.scale(1.0 / past.length())
+        }
+    }
+    p
+}
+
+/// Which way of a plan to take when each is free for `room` metres: the first with a whole jump, else the longest.
+pub fn best(room: [f32; 4]) -> u64 {
+    let k: u64 = 0
+    for i in 0..room.len() {
+        if room[i] >= JUMP { return i }
+        if room[i] > room[k] { k = i }
+    }
+    k
+}
+
+/// Begins the jump of plan `p` along its way `k`, which is free for `room` metres. Returns false, and costs nothing, when
+/// he can't: he is still jumping, too tired, or walled in.
+pub fn Attack.jump(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
+    let far = std.f32.min(room, JUMP)
+    if a.time < APART + GONE + TOGETHER * 0.5 || far < SHORT || b.worn || b.stamina < JUMP_COST { return false }
+    b.stamina -= JUMP_COST
+    b.rest = 0.0
+    a.mark += 1
+    a.time = 0.0
+    a.way = p.ways[k]
+    a.aimed = if k == 0 { p.aimed } else { 0 }
+    a.missed = k == 0 && p.missed
+    a.far = far
+    a.speed = b.speed
+    a.from = [b.x, b.y, b.z]
+    a.was = a.from
+    a.now = a.from
+    true
+}
+
+/// How far along the jump he is after `t` seconds, from 0 to 1. He is fastest at the start.
+priv fn along(t: f32) -> f32 {
+    let u = 1.0 - sat((t - APART) / GONE)
+    1.0 - u * u
+}
+
+/// Lets `dt` seconds pass and moves him while the attack holds him. Returns the seconds that are left for his flight.
+pub fn Attack.step(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
+    let end = APART + GONE
+    if a.time >= end {
+        a.time = std.f32.min(a.time + dt, 1000.0)
+        a.ahead = a.ahead.scale(std.f32.exp(-7.0 * dt))
+        a.was = a.now
+        return dt
+    }
+    let next = std.f32.min(a.time + dt, end)
+    let left = a.time + dt - next
+    // He drifts on for the moment it takes him to come apart.
+    let drift = a.speed * (std.f32.min(next, APART) - std.f32.min(a.time, APART)) * 0.5
+    let leap = a.way.scale(a.far * (along(next) - along(a.time)))
+    let v = b.way().scale(drift).add(leap)
+    a.was = [b.x, b.y, b.z]
+    b.x += v.x.to_f64()
+    b.y += v.y.to_f64()
+    b.z += v.z.to_f64()
+    a.now = [b.x, b.y, b.z]
+    a.ahead = a.ahead.add(leap)
+    a.time = next
+    if next >= end { b.fly_on(a.way) }
+    left
+}
+
+/// Puts him into flight along `way`, whatever he did before.
+priv fn Bird.fly_on(mut b: Bird, way: math.Vec3) {
+    b.yaw = std.f32.atan2(way.x, -way.z)
+    b.climb = std.f32.asin(std.f32.clamp(way.y, -0.99, 0.99)) * 0.6
+    b.speed = AFTER
+    b.bank = 0.0
+    b.load = 1.0
+    b.tuck = 0.0
+    b.stalled = false
+    b.beating = false
+    b.beat = 0.0
+    b.effort = 0.0
+}
+
+/// What an attack did to somebody in the last step.
+pub enum Struck { Nothing, Missed, Hit { hurt: i32 } }
+
+/// Hits `l` when he came through it in the last step, or misses it. Each is told once for every attack.
+pub fn Attack.strike(a: Attack, mut l: Life) -> Struck {
+    if a.time <= APART || a.was == a.now || l.struck == a.mark || l.health <= 0 { return .Nothing }
+    // The place on his way that is nearest to it.
+    let wx = a.now[0] - a.was[0]
+    let wy = a.now[1] - a.was[1]
+    let wz = a.now[2] - a.was[2]
+    let px = l.x - a.was[0]
+    let py = l.y - a.was[1]
+    let pz = l.z - a.was[2]
+    let t = std.f64.clamp((px * wx + py * wy + pz * wz) / (wx * wx + wy * wy + wz * wz), 0.0, 1.0)
+    let dx = px - wx * t
+    let dy = py - wy * t
+    let dz = pz - wz * t
+    let mine = l.who == a.aimed
+    // Whoever it goes past notices that as well.
+    let r = (l.wide + TOUCH + (if mine { 2.0 } else { 0.0 })).to_f64()
+    if dx * dx + dy * dy + dz * dz > r * r { return .Nothing }
+    l.struck = a.mark
+    let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(l, a.way, a.far * 0.5) }
+    if missed || l.evade >= 1.0 { return .Missed }
+    let hurt = std.num.min(JUMP_HURT, l.health)
+    l.health -= hurt
+    .Hit { hurt }
+}
