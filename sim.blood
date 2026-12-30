@@ -43,6 +43,8 @@ priv const H_PICKS: u64 = 17
 /// Seconds until the special move is ready, and seconds of guard left.
 priv const H_COOL: u64 = 18
 priv const H_GUARD: u64 = 19
+/// 1 while the wild creatures here are copies of another player's, who runs them for everyone nearby.
+priv const H_GUEST: u64 = 20
 /// How long a change of creature takes; the kind changes at the midpoint.
 priv const SWAP_TIME: f64 = 0.5
 
@@ -380,7 +382,9 @@ priv fn blast(mut s: [f64], i: u64, reach: f64, harm: f64, arc: f64, one: bool) 
         if s[e(j, DODGE)] >= 0.0 { continue }
         let edge = element_edge(species_element(s[e(i, KIND)].to_u32()), species_element(s[e(j, KIND)].to_u32()))
         let dealt = harm * edge.to_f64() * (if j == 0 && s[H_GUARD] > 0.0 { 0.35 } else { 1.0 })
-        s[e(j, HP)] = s[e(j, HP)] - dealt
+        // A copy of another player's creature is not harmed here: what was dealt is noted for its owner.
+        let copy = i == 0 && s[H_GUEST] == 1.0
+        if copy { s[e(j, WAIT)] = s[e(j, WAIT)] + dealt } else { s[e(j, HP)] = s[e(j, HP)] - dealt }
         if i == 0 {
             let mine = species_trait(s[e(0, KIND)].to_u32())
             let r = rank_of(s[H_RANKS], A_TRAIT).to_f64()
@@ -391,32 +395,83 @@ priv fn blast(mut s: [f64], i: u64, reach: f64, harm: f64, arc: f64, one: bool) 
             s[e(i, HURT)] = std.f64.max(s[e(i, HURT)], 0.5)
         }
         s[e(j, HURT)] = 1.0
+        emit(mut s, if j == 0 { EV_HURT } else { EV_HIT }, j)
+        if copy { continue }
         s[e(j, VX)] = fx * 7.0
         s[e(j, VZ)] = fz * 7.0
         s[e(j, VY)] = 3.0
         s[e(j, GROUNDED)] = 0.0
         s[e(j, STRUCK)] = 0.0
-        emit(mut s, if j == 0 { EV_HURT } else { EV_HIT }, j)
         if s[e(j, HP)] <= 0.0 {
             s[e(j, ALIVE)] = 2.0
             s[e(j, MIND_T)] = 0.0
             emit(mut s, EV_FALL, j)
             if j != 0 {
                 // PLACEHOLDER: experience and the level curve.
-                s[H_KILLS] = s[H_KILLS] + 1.0
-                unlock(mut s, s[e(j, KIND)].to_u32())
-                s[H_XP] = s[H_XP] + 14.0 * s[e(j, LEVEL)]
-                while s[H_XP] >= 40.0 * s[H_LEVEL] {
-                    s[H_XP] = s[H_XP] - 40.0 * s[H_LEVEL]
-                    s[H_LEVEL] = s[H_LEVEL] + 1.0
-                    s[H_LEVELUP] = 2.5
-                    s[H_PICKS] = s[H_PICKS] + 1.0
-                    s[e(0, HP_MAX)] = life_of(s)
-                    s[e(0, HP)] = s[e(0, HP_MAX)]
-                    emit(mut s, EV_LEVEL, 0)
-                }
+                gain(mut s, s[e(j, KIND)].to_u32(), s[e(j, LEVEL)])
             }
         }
+    }
+    // A wild creature's blow also lands on other players in reach. Their own games take the harm.
+    if i != 0 {
+        for j in FIRST_PEER..MAX_ENTITIES {
+            if s[e(j, ALIVE)] != 3.0 || s[e(j, DODGE)] >= 0.0 { continue }
+            let dx = s[e(j, X)] - s[e(i, X)]
+            let dz = s[e(j, Z)] - s[e(i, Z)]
+            let d = std.f64.hypot(dx, dz)
+            if d > reach + 0.4 || (s[e(j, Y)] - s[e(i, Y)]).abs() > 2.6 { continue }
+            if d > 0.3 && (dx * fx + dz * fz) / d < arc { continue }
+            let edge = element_edge(species_element(s[e(i, KIND)].to_u32()), species_element(s[e(j, KIND)].to_u32()))
+            s[e(j, WAIT)] = s[e(j, WAIT)] + harm * edge.to_f64()
+            s[e(j, HURT)] = 1.0
+            emit(mut s, EV_HIT, j)
+        }
+    }
+}
+
+/// What beating a creature of `kind` and `level` gives the player. PLACEHOLDER numbers.
+pub fn gain(mut s: [f64], kind: u32, level: f64) {
+    s[H_KILLS] = s[H_KILLS] + 1.0
+    unlock(mut s, kind)
+    s[H_XP] = s[H_XP] + 14.0 * level
+    while s[H_XP] >= 40.0 * s[H_LEVEL] {
+        s[H_XP] = s[H_XP] - 40.0 * s[H_LEVEL]
+        s[H_LEVEL] = s[H_LEVEL] + 1.0
+        s[H_LEVELUP] = 2.5
+        s[H_PICKS] = s[H_PICKS] + 1.0
+        s[e(0, HP_MAX)] = life_of(s)
+        s[e(0, HP)] = s[e(0, HP_MAX)]
+        emit(mut s, EV_LEVEL, 0)
+    }
+}
+
+/// Another player dealt `amount` to the wild creature in place `j`, which this game runs.
+/// Returns 0, or when that felled it, its level plus 100 times its kind, for the other player's reward.
+pub fn harm(mut s: [f64], j: u64, amount: f64) -> f64 {
+    if j == 0 || j >= FIRST_PEER || s[e(j, ALIVE)] != 1.0 || !(amount > 0.0) || amount > 1000.0 { return 0.0 }
+    s[e(j, HP)] = s[e(j, HP)] - amount
+    s[e(j, HURT)] = 1.0
+    s[e(j, VY)] = 3.0
+    s[e(j, GROUNDED)] = 0.0
+    if s[e(j, MIND)] == 0.0 { s[e(j, MIND)] = 1.0 }
+    emit(mut s, EV_HIT, j)
+    if s[e(j, HP)] > 0.0 { return 0.0 }
+    s[e(j, ALIVE)] = 2.0
+    s[e(j, MIND_T)] = 0.0
+    emit(mut s, EV_FALL, j)
+    s[e(j, LEVEL)] + 100.0 * s[e(j, KIND)]
+}
+
+/// A wild creature run by another player's game dealt `amount` to this player.
+pub fn hurt(mut s: [f64], amount: f64) {
+    if s[e(0, ALIVE)] != 1.0 || s[e(0, DODGE)] >= 0.0 || !(amount > 0.0) || amount > 1000.0 { return }
+    s[e(0, HP)] = s[e(0, HP)] - amount * (if s[H_GUARD] > 0.0 { 0.35 } else { 1.0 })
+    s[e(0, HURT)] = 1.0
+    emit(mut s, EV_HURT, 0)
+    if s[e(0, HP)] <= 0.0 {
+        s[e(0, ALIVE)] = 2.0
+        s[e(0, MIND_T)] = 0.0
+        emit(mut s, EV_FALL, 0)
     }
 }
 
@@ -567,14 +622,22 @@ priv fn wild(mut s: [f64], i: u64, dt: f64) {
         if s[e(i, MIND_T)] > 0.9 { s[e(i, ALIVE)] = 0.0 }
         return
     }
-    let dx = s[e(0, X)] - s[e(i, X)]
-    let dz = s[e(0, Z)] - s[e(i, Z)]
+    // It minds the nearest player: this one, or another who is close.
+    let t: u64 = 0
+    let near = if s[e(0, ALIVE)] == 1.0 { std.f64.hypot(s[e(0, X)] - s[e(i, X)], s[e(0, Z)] - s[e(i, Z)]) } else { 1.0e9 }
+    for p in FIRST_PEER..MAX_ENTITIES {
+        if s[e(p, ALIVE)] != 3.0 { continue }
+        let pd = std.f64.hypot(s[e(p, X)] - s[e(i, X)], s[e(p, Z)] - s[e(i, Z)])
+        if pd < near { near = pd; t = p }
+    }
+    let dx = s[e(t, X)] - s[e(i, X)]
+    let dz = s[e(t, Z)] - s[e(i, Z)]
     let d = std.f64.hypot(dx, dz)
     if d > 110.0 {
         s[e(i, ALIVE)] = 0.0
         return
     }
-    let awake = s[e(0, ALIVE)] == 1.0
+    let awake = t != 0 || s[e(0, ALIVE)] == 1.0
     let mind = s[e(i, MIND)]
     let speed: f64 = 0.0
     s[e(i, MIND_T)] = s[e(i, MIND_T)] - dt
@@ -734,11 +797,20 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
             s[e(i, Z)] = s[e(i, Z)] + s[e(i, VZ)] * d
             s[e(i, STRIDE)] = s[e(i, STRIDE)] + std.f64.hypot(s[e(i, VX)], s[e(i, VZ)]) * d
             s[e(i, AGE)] = s[e(i, AGE)] + d
+            s[e(i, HURT)] = std.f64.max(0.0, s[e(i, HURT)] - 2.5 * d)
             if s[e(i, ATTACK)] >= 0.0 { s[e(i, ATTACK)] = s[e(i, ATTACK)] + d; if s[e(i, ATTACK)] > 0.42 { s[e(i, ATTACK)] = -1.0 } }
             if s[e(i, DODGE)] >= 0.0 { s[e(i, DODGE)] = s[e(i, DODGE)] + d; if s[e(i, DODGE)] > 0.32 { s[e(i, DODGE)] = -1.0 } }
+        } else if s[e(i, ALIVE)] == 1.0 && s[H_GUEST] == 1.0 {
+            // A copy of a creature another player's game runs: it keeps moving between messages.
+            s[e(i, X)] = s[e(i, X)] + s[e(i, VX)] * d
+            s[e(i, Z)] = s[e(i, Z)] + s[e(i, VZ)] * d
+            s[e(i, STRIDE)] = s[e(i, STRIDE)] + std.f64.hypot(s[e(i, VX)], s[e(i, VZ)]) * d
+            s[e(i, AGE)] = s[e(i, AGE)] + d
+            s[e(i, HURT)] = std.f64.max(0.0, s[e(i, HURT)] - 2.5 * d)
+            if s[e(i, ATTACK)] >= 0.0 { s[e(i, ATTACK)] = s[e(i, ATTACK)] + d; if s[e(i, ATTACK)] > 0.42 { s[e(i, ATTACK)] = -1.0 } }
         } else if s[e(i, ALIVE)] != 0.0 { wild(mut s, i, d) }
     }
-    populate(mut s, d)
+    if s[H_GUEST] != 1.0 { populate(mut s, d) }
 }
 
 /// Floats written per creature by [[present]]: a header of 16, then its joints.

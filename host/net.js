@@ -27,9 +27,57 @@ const Net = env => {
     others.set(m[0], { kind: m[1] | 0, x: m[2], y: m[3], z: m[4], yaw: m[5], vx: m[6], vz: m[7], acts: (m[8] | 0) | (o ? o.acts : 0), at: performance.now() });
   };
 
+  // Wild creatures are shared over direct connections. Of the players connected to each other, the one with the
+  // smallest id runs them; the others show copies, report the harm they deal and are told the harm they take.
+  const E = j => 32 + j * 30, num = v => typeof v === 'number' && isFinite(v);
+  let host = null, shared = 0;
+  const say = (id, o) => { const p = peers.get(id); if (p && p.dc && p.dc.readyState === 'open') { try { p.dc.send(JSON.stringify(o)); } catch (e) {} } };
+  const role = () => {
+    let least = me, any = false;
+    for (const [id, p] of peers) if (p.dc && p.dc.readyState === 'open') { any = true; if (id < least) least = id; }
+    const now = any ? least : null, S = state();
+    if (now !== host) { const was = host; host = now; if (host && host !== me && (was === null || was === me)) for (let j = 1; j < 20; j++) S[E(j)] = 0; for (let j = 1; j < 24; j++) S[E(j) + 16] = 0; }
+    S[20] = host && host !== me ? 1 : 0;
+  };
+  const data = (from, o) => {
+    const S = state();
+    if (Array.isArray(o.m) && from === host && host !== me && o.m.length < 20) {
+      const seen = new Set(); shared++;
+      for (const c of o.m) {
+        if (!Array.isArray(c) || c.length < 15 || !c.every(num)) continue;
+        const j = c[0] | 0; if (j < 1 || j > 19 || c[1] < 0 || c[1] > 31) continue;
+        const a = E(j); seen.add(j);
+        if (c[14] === 2) { if (S[a] === 1) { S[a] = 2; S[a + 18] = 0; } continue; }
+        if (S[a] !== 1 || S[a + 1] !== (c[1] | 0)) { const owed = S[a + 16]; S.fill(0, a, a + 30); S[a + 2] = c[2]; S[a + 4] = c[4]; S[a + 14] = -1; S[a + 13] = -1; S[a + 24] = 1; S[a + 16] = owed; }
+        S[a] = 1; S[a + 1] = c[1] | 0;
+        S[a + 2] += (c[2] - S[a + 2]) * .5; S[a + 3] = c[3]; S[a + 4] += (c[4] - S[a + 4]) * .5;
+        S[a + 5] = c[5]; S[a + 7] = c[6]; S[a + 23] = (c[7] - S[a + 8]) * 4; S[a + 8] = c[7];
+        S[a + 9] = c[8]; S[a + 10] = Math.max(1, c[9]); S[a + 20] = c[10]; S[a + 21] = c[11]; S[a + 17] = c[12]; S[a + 26] = c[13];
+        if (c[14] === 3 && S[a + 13] < 0) S[a + 13] = 0;
+      }
+      for (let j = 1; j < 20; j++) if (S[E(j)] === 1 && !seen.has(j)) S[E(j)] = 0;
+    } else if (Array.isArray(o.d) && host === me && o.d.length < 20) {
+      for (const c of o.d) { if (!Array.isArray(c) || !num(c[0]) || !num(c[1])) continue; const r = x.wilds_harm(stateAt, NS, c[0] | 0, c[1]); if (r > 0) say(from, { x: [Math.floor(r / 100), r % 100] }); }
+    } else if (Array.isArray(o.x) && from === host && num(o.x[0]) && num(o.x[1])) x.wilds_gain(stateAt, NS, o.x[0] | 0, o.x[1]);
+    else if (num(o.u) && from === host) x.wilds_hurt(stateAt, NS, o.u);
+  };
+  const share = () => {
+    const S = state(), r = v => Math.round(v * 100) / 100;
+    if (host === me) {
+      const m = [];
+      for (let j = 1; j < 20; j++) { const a = E(j); if (S[a] !== 1 && S[a] !== 2) continue; m.push([j, S[a + 1], r(S[a + 2]), r(S[a + 3]), r(S[a + 4]), r(S[a + 5]), r(S[a + 7]), r(S[a + 8]), r(S[a + 9]), S[a + 10], S[a + 20], r(S[a + 21]), S[a + 17], r(S[a + 26]), S[a] === 2 ? 2 : S[a + 13] >= 0 && S[a + 13] < .15 ? 3 : 1]); }
+      for (const [id, p] of peers) if (p.dc && p.dc.readyState === 'open') say(id, { m });
+      for (let n = 0; n < 4; n++) { const a = E(20 + n) + 16; if (S[a] > 0) { if (places[n]) say(places[n], { u: r(S[a]) }); S[a] = 0; } }
+    } else if (host) {
+      const d = [];
+      for (let j = 1; j < 20; j++) { const a = E(j) + 16; if (S[a] > 0) { d.push([j, r(S[a])]); S[a] = 0; } }
+      if (d.length) say(host, { d });
+    }
+  };
+
   // Direct connections. Of two players the one with the smaller id calls the other.
   const drop = id => { const p = peers.get(id); if (!p) return; if (env.debug) console.log('net drop', id, p.pc.connectionState, new Error().stack.split('\n')[2]); peers.delete(id); try { p.pc.close(); } catch (e) {} };
-  const wire = (id, p, dc) => { p.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m[0] === id) { p.heard = performance.now(); hear(m, 1); } } catch (err) {} }; dc.onclose = () => { if (peers.get(id) === p) drop(id); }; };
+  const wire = (id, p, dc) => { p.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (Array.isArray(m)) { if (m[0] === id) { p.heard = performance.now(); hear(m, 1); } } else if (m && typeof m === 'object') data(id, m); } catch (err) {} }; dc.onclose = () => { if (peers.get(id) === p) drop(id); }; };
   const settled = pc => new Promise(done => { if (pc.iceGatheringState === 'complete') return done(); const t = setTimeout(done, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); } }); });
   const make = id => {
     if (typeof RTCPeerConnection === 'undefined' || peers.size >= 8) return null;
@@ -109,6 +157,7 @@ const Net = env => {
       const m = [me, S[33] | 0, r(px), r(py), r(pz), r(S[40]), r(S[37]), r(S[39]), (S[45] >= 0 && S[45] < .15 ? 1 : 0) | (S[46] >= 0 && S[46] < .15 ? 2 : 0)];
       const text = JSON.stringify(m); let waiting = false;
       for (const [, p] of peers) { if (p.dc && p.dc.readyState === 'open') { try { p.dc.send(text); } catch (e) {} } else if (now - p.at > 5000) waiting = true; }
+      role(); share();
       // Only while a direct connection has not come up do positions take the long way round.
       if (waiting) { if (up) pub(topic(cellX, cellZ), { p: m }); else if (local) local.postMessage({ p: m }); }
     }
@@ -126,5 +175,5 @@ const Net = env => {
   };
   const link = () => { const S = state(); return location.origin + location.pathname + '#at=' + Math.round(S[34]) + ',' + Math.round(S[36]); };
   const open_ = () => [...peers.values()].filter(p => p.dc && p.dc.readyState === 'open').length;
-  return { tick, me, others, peers, link, stats: () => ({ up, sent, got, direct, relayed, open: open_(), near: places.filter(Boolean).length }) };
+  return { tick, me, others, peers, link, stats: () => ({ up, sent, got, direct, relayed, host: host === null ? 'none' : host === me ? 'me' : 'other', shared, open: open_(), near: places.filter(Boolean).length }) };
 };

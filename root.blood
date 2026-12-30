@@ -100,6 +100,25 @@ pub fn game_peer(mut state: [f64], n: u32, there: u32, kind: u32, x: f64, y: f64
     if state.len() >= STATE { peer(mut state, n.to_u64(), there != 0, kind, x, y, z, yaw, vx, vz, acts) }
 }
 
+/// Another player dealt `amount` to the wild creature in place `slot`. See [[harm]].
+@export("wilds_harm")
+pub fn game_harm(mut state: [f64], slot: u32, amount: f64) -> f64 {
+    if state.len() < STATE { return 0.0 }
+    harm(mut state, slot.to_u64(), amount)
+}
+
+/// A creature run by another player's game dealt `amount` to this player.
+@export("wilds_hurt")
+pub fn game_hurt(mut state: [f64], amount: f64) {
+    if state.len() >= STATE { hurt(mut state, amount) }
+}
+
+/// The reward for a creature of `kind` and `level` that this player helped fell in another player's game.
+@export("wilds_gain")
+pub fn game_gain(mut state: [f64], kind: u32, level: f64) {
+    if state.len() >= STATE && kind < SPECIES && level >= 1.0 && level < 1000.0 { gain(mut state, kind, level) }
+}
+
 /// Fills the uniforms, the creatures' joints and the camera position for drawing the game as it stands.
 @export("wilds_present")
 pub fn game_present(state: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: f32, pitch: f32, reach: f32, wide: f32, high: f32) {
