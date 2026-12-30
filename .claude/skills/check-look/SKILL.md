@@ -1,6 +1,6 @@
 ---
 name: check-look
-description: Try Wildbeat pages by hand in a real browser, take pictures and fly-through films of them, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any change, before calling anything ready, and whenever speed is discussed.
+description: Try Claws of Blood pages by hand in a real browser, take pictures and fly-through films of them, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any change, before calling anything ready, and whenever speed is discussed.
 ---
 
 # Check how it looks and how fast it is
@@ -27,7 +27,7 @@ The game, `await flight.picture(width, height, { yaw, up, far })` at the address
 
     'turn=(flight.fly(2,{turn:.4,flap:1}), await flight.picture(960,540,{yaw:2.4,up:.2,far:9}))'
 
-A place in the forest (`assets/biomes/voltwood`):
+A place in the forest (`assets/biomes/voltwood/3d`):
 
     'pool=(Object.assign(voltwood.cam,{x:199,y:4,z:47,yaw:1.5}), voltwood.instant=true, await voltwood.settle(960,540), voltwood.shot(960,540))'
 

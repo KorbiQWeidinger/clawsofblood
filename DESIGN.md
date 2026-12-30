@@ -1,8 +1,8 @@
-# Wildbeat design
+# Claws of Blood design
 
-Wildbeat is a 3D action game played in the browser. You are an animal in an endless world, fight wild creatures in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
+Claws of Blood is a 3D action game played in the browser. You are an animal in an endless world, fight wild creatures in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
 
-The name carries the ideas behind the game: the wild keeps beating while people play, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
+The name carries the idea behind the game, wild animals that fight, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
 
 ## How to read this document
 
@@ -92,8 +92,8 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. The only buttons are the choice between offline and online.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. Then two buttons appear: **Offline** and **Online**.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
@@ -142,6 +142,7 @@ This replaces the wheel and switching in the middle of a fight.
 - At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, speed, or attack. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - **Everyone begins with the same small values. Each level gives two points to spend, health and stamina end at 100, and the highest level is 100** (Korbi, 30 December 2026). The menu shows the speed too.
 - **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
+- **Beating higher levels gives a multiplier on the experience, and level 100 takes about 1,000 fights** (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
 
@@ -151,11 +152,12 @@ This replaces the wheel and switching in the middle of a fight.
 - 20 and not 5, so that one point is a twentieth more at first and not a fifth: with 5, somebody of level 3 would already be almost twice as strong as a beginner.
 - Feather Volley does 18% of the attack value, Thunder Jump 25%, Thunder Shock 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
 - Speed is in percent of the speed from before levels existed. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
-- Beating an enemy gives 10 times its level as experience. Two enemies of your own level make level 2, and each further level takes half an enemy more.
+- Beating an enemy gives 10 times its level as experience, and a fifth more for each level it is above yours, up to three times as much at 10 levels above. One win lifts you by at most three levels.
+- The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the six values is [open](#open-questions) (question 5).
 - You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
-- An animal evolves at levels 10 and 25.
+- An animal evolves at levels 15 and 40.
 
 ## Fighting
 
@@ -329,7 +331,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 
 | Topic | Decision | Not chosen |
 |---|---|---|
-| Name | Wildbeat, without a subtitle | "Heartbeat of the Wild" as name or subtitle, and many others |
+| Name | Claws of Blood | ~~Wildbeat~~; "Heartbeat of the Wild" as name or subtitle, and many others |
 | Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
 | Scope now | One creature, one biome, some basic moves; then also menus, title screen, spawning, flying together, collecting | |
 | Building method | Triangles, particles only for effects | ~~Everything made of particles~~ |
@@ -358,7 +360,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
-| Title screen | Your own Hoozap, eye to eye, in front of the see-through name | ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Title screen | Your own Hoozap, eye to eye, in front of the name, whose glass letters bleed in his colour | ~~Dark metal letters~~; ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |

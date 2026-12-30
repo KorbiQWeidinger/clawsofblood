@@ -1,7 +1,7 @@
 // The sound page: asks Blood for sounds and hands them to the speakers. How a sound is made is all in the module.
 (() => {
   type Dial = { name: string; from: number; to: number; start: number; curve: number; unit: (v: number) => string };
-  type Group = { title: string; about?: string; first: number; loop?: boolean; dials?: [Dial, Dial]; options: [name: string, about: string, id?: number, gain?: number][]; as?: { strength: number; metres: number } };
+  type Group = { title: string; /** Its word in links. */ word: string; kind: string; about?: string; first: number; loop?: boolean; dials?: [Dial, Dial]; options: [name: string, about: string, id?: number, gain?: number][]; as?: { strength: number; metres: number } };
   const percent = (v: number) => `${Math.round(v * 100)} %`;
   const metres = (v: number) => v < 1000 ? `${Math.round(v)} m` : `${(v / 1000).toFixed(1)} km`;
   const strength: Dial = { name: 'Strength', from: 0, to: 1, start: .7, curve: 1, unit: percent };
@@ -10,7 +10,7 @@
   // distance, and each option names its own sound and a gain that makes all three equally loud.
   const groups: Group[] = [
     {
-      title: 'Lightning', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
+      title: 'Lightning', word: 'lightning', kind: 'Weather', first: 0, about: 'Every tap is a new strike.', dials: [strength, { name: 'Distance', from: 10, to: 3000, start: 60, curve: 3, unit: metres }],
       options: [
         ['A. Real storm', 'A sharp crack, then thunder that rolls away over the land.'],
         ['B. Electric arc', 'A zap that falls, buzzes and crackles, with a magical glow at the end.'],
@@ -18,7 +18,7 @@
       ],
     },
     {
-      title: 'Background music', first: 3, loop: true,
+      title: 'Background music', word: 'music', kind: 'Music', first: 3, loop: true,
       options: [
         ['A. Breathing forest', 'Calm and wide: slow chords, wind and drops of glass. No beat.'],
         ['B. Heartbeat', 'A harp over a slow heartbeat. A flute joins in the second half.'],
@@ -26,7 +26,7 @@
       ],
     },
     {
-      title: 'Hoozap’s hoot', first: 6, about: 'Every tap is a slightly different call.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Hoozap’s hoot', word: 'hoot', kind: 'Hoozap', first: 6, about: 'Every tap is a slightly different call.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [
         ['A. Forest owl', 'Five soft hoots, like a real owl at night.'],
         ['B. Hoo-zap', 'He says his name: a round hoot that leaps up and bursts into sparks.'],
@@ -34,19 +34,19 @@
       ],
     },
     {
-      title: 'Hoozap charges', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Hoozap charges', word: 'charge', kind: 'Hoozap', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
     {
-      title: 'Thunder Jump', first: 12, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Thunder Jump', word: 'thunder-jump', kind: 'Hoozap', first: 12, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
-      title: 'Waterfall', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
+      title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
     {
-      title: 'Wind in the leaves', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
+      title: 'Wind in the leaves', word: 'wind', kind: 'Voltwood', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
   ];
@@ -130,27 +130,45 @@
     return { box, ready: () => ready().then(draw), draw };
   };
 
-  const page = document.getElementById('groups')!;
-  for (const group of groups) {
-    const section = document.createElement('section'), title = document.createElement('h2');
-    title.textContent = group.title; section.append(title);
-    if (group.about) { const p = document.createElement('p'); p.textContent = group.about; section.append(p); }
-    const values: [number, number] = group.as ? [group.as.strength, group.as.metres] : [0, 0];
-    if (group.dials) {
-      const dials = document.createElement('div'); dials.className = 'dials';
-      group.dials.forEach((d, i) => {
-        const label = document.createElement('label'), out = document.createElement('output'), input = document.createElement('input');
-        input.type = 'range'; input.min = '0'; input.max = '1'; input.step = 'any';
-        input.value = String(((d.start - d.from) / (d.to - d.from)) ** (1 / d.curve));
-        const read = () => { values[i] = d.from + (d.to - d.from) * Number(input.value) ** d.curve; out.textContent = d.unit(values[i]); input.setAttribute('aria-valuetext', d.unit(values[i])); };
-        input.oninput = read; read();
-        label.append(d.name, out, input); dials.append(label);
-      });
-      section.append(dials);
-    }
-    const { make } = Sound.workshop(), quiet = new Set<() => void>();
-    const options = group.options.map((_, i) => option(group, i, make, () => values, quiet));
-    section.append(...options.map(o => o.box)); page.append(section);
-    for (const o of options) { o.draw(); if (group.loop) o.ready().catch(fail); }
+  const dialsOf = (group: Group, values: [number, number]) => {
+    const dials = document.createElement('div'); dials.className = 'dials';
+    group.dials!.forEach((d, i) => {
+      const label = document.createElement('label'), out = document.createElement('output'), input = document.createElement('input');
+      input.type = 'range'; input.min = '0'; input.max = '1'; input.step = 'any';
+      input.value = String(((d.start - d.from) / (d.to - d.from)) ** (1 / d.curve));
+      const read = () => { values[i] = d.from + (d.to - d.from) * Number(input.value) ** d.curve; out.textContent = d.unit(values[i]); input.setAttribute('aria-valuetext', d.unit(values[i])); };
+      input.oninput = read; read();
+      label.append(d.name, out, input); dials.append(label);
+    });
+    return dials;
+  };
+  const startOf = (group: Group): [number, number] => group.as ? [group.as.strength, group.as.metres] : group.dials ? [group.dials[0].start, group.dials[1].start] : [0, 0];
+  const page = document.getElementById('groups')!, numberOf = (group: Group) => String(groups.indexOf(group) + 1).padStart(3, '0');
+  const asked = new URLSearchParams(location.search), one = groups.find(g => asked.has(g.word));
+
+  // One sound with all of its options, or the index of all of them, made of the same tiles as every other index: see site/look.css.
+  if (one) {
+    document.title = `${one.title} · Claws of Blood`; document.querySelector('main')!.classList.add('sounds');
+    document.querySelector('h1')!.textContent = one.title; document.getElementById('kind')!.textContent = `${numberOf(one)} · ${one.kind}`;
+    document.querySelector<HTMLAnchorElement>('a.back')!.href = './';
+    if (one.about) { const p = document.createElement('p'); p.textContent = one.about; page.append(p); }
+    const values = startOf(one); if (one.dials) page.append(dialsOf(one, values));
+    const { make } = Sound.workshop(), quiet = new Set<() => void>(), options = one.options.map((_, i) => option(one, i, make, () => values, quiet));
+    page.append(...options.map(o => o.box));
+    for (const o of options) { o.draw(); if (one.loop) o.ready().catch(fail); }
+  } else {
+    page.className = 'grid';
+    const tiles = groups.map(group => {
+      // The one that is heard in the game stands for the others.
+      const heard = group.options.findIndex(([, , id], i) => [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].some(e => e.id === (id ?? group.first + i) && !e.later));
+      const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, new Set());
+      const pane = document.createElement('div'); pane.className = 'line glass';
+      pane.innerHTML = '<div class="tile"><div class="wave"></div><i></i><a><b></b></a><span></span></div>';
+      pane.querySelector('.wave')!.append(...it.box.querySelectorAll('canvas, button'));
+      pane.querySelector('i')!.textContent = numberOf(group); pane.querySelector('b')!.textContent = group.title; pane.querySelector('span')!.textContent = group.kind; pane.querySelector('a')!.href = `?${group.word}`;
+      page.append(pane); it.draw(); return { ...it, loop: group.loop };
+    });
+    // Their waves come one after the other, the long ones last, so that the page can be used meanwhile.
+    void (async () => { for (const it of tiles.sort((a, b) => +!!a.loop - +!!b.loop)) await it.ready().catch(fail); })();
   }
 })();

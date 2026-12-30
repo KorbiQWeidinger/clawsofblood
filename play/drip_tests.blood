@@ -1,0 +1,49 @@
+/// The blood on the title.
+namespace play
+
+/// A bar of 20 x 60 points with 10 points of room around it.
+priv fn bar() -> Vec<f32> {
+    let a = Vec.filled<f32>(40 * 80, 0.0)
+    for y in 10..70u64 { for x in 10..30u64 { a[y * 40 + x] = 1.0 } }
+    a
+}
+
+test "the field knows how far the edge is" {
+    let a = bar()
+    assert field(mut a, 40, 80, 60.0) == 1
+    assert (a[40 * 40 + 20] * 60.0 - 10.0).abs() < 1.1
+    assert (a[40 * 40 + 0] * 60.0 + 10.0).abs() < 1.1
+    assert a[40 * 40 + 11] > 0.0 && a[40 * 40 + 8] < 0.0
+}
+
+test "few drops gather, hang and fall, and never two at once" {
+    let a = Vec.filled<f32>(420 * 80, 0.0)
+    for y in 10..70u64 { for x in 10..410u64 { if x % 100 < 60 { a[y * 420 + x] = 1.0 } } }
+    field(mut a, 420, 80, 60.0)
+    let from = Vec.filled<f32>(2 * WELLS, 0.0)
+    let n = wells(mut from, a, 420, 80, 10, 0).to_u64()
+    assert n == 5
+    let out = Vec.filled<f32>(DRIP * WELLS, 0.0)
+    let was = Vec.filled<f32>(WELLS, 0.0)
+    let (torn, last): (u32, f32) = (0, 0.0)
+    for s in 1..3000u64 {
+        let t = s.to_f32() * 0.02
+        assert drips(mut out, from, n.to_u32(), t, 0) == 1
+        for i in 0..n {
+            let o = i * DRIP
+            assert (from[i * 2 + 1] - 1.0).abs() < 0.03
+            // What hangs stays small and close to its letter.
+            assert out[o + 3] > 0.0 && out[o + 3] < 0.05 && out[o + 2] < 0.18
+            if out[o + 7] > 0.0 {
+                assert out[o + 6] > 1.0
+                if was[i] == 0.0 && s > 1 {
+                    assert t - last > 1.0
+                    torn += 1
+                    last = t
+                }
+            }
+            was[i] = out[o + 7]
+        }
+    }
+    assert torn > 6 && torn < 20
+}

@@ -1,6 +1,6 @@
 ---
 name: add-sound
-description: Give something in Wildbeat a sound, or change one. Use for any work in sounds/ and whenever a move, creature or place should be heard.
+description: Give something in Claws of Blood a sound, or change one. Use for any work in sounds/ and whenever a move, creature or place should be heard.
 ---
 
 # Add a sound

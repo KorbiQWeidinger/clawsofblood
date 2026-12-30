@@ -1,6 +1,6 @@
 ---
 name: build-creature
-description: Build or change a Wildbeat creature, its shape, look, rig, moves or random versions. Use for any work in creatures/ and before starting a new creature.
+description: Build or change a Claws of Blood creature, its shape, look, rig, moves or random versions. Use for any work in creatures/ and before starting a new creature.
 ---
 
 # Build a creature
