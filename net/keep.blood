@@ -1,0 +1,424 @@
+/// What players keep for each other. A stone is one link of a player's chain: his whole progress at one moment, numbered,
+/// tied to the stone before it, signed by him and by others who were there. So only the newest stone has to be kept. This
+/// file decides who keeps which stones, who vouches for a new one, and how somebody who comes back finds his.
+///
+/// It can't check signatures itself. Whatever arrives goes to the page first (`CHECK`) and comes back through [[Node.trust]]
+/// only if every signature in it is right and the rules of the game allow the step.
+namespace net
+
+/// First byte of a message.
+pub const STONE: u8 = 9     // keep this; the next byte says for how many more it is meant
+pub const CRY: u8 = 10      // somebody has come with this key: who has his stone?
+pub const TALE: u8 = 11     // here is one, back the way the cry came
+pub const ASK: u8 = 12      // vouch for this
+pub const VOUCH: u8 = 13    // I do
+
+/// Tasks for the page.
+pub const CHECK: u8 = 9     // are the signatures right?
+pub const SIGN: u8 = 10     // vouch for this stone towards `to`
+pub const MINE: u8 = 11     // a newer stone of my own
+pub const ELSEWHERE: u8 = 12 // I have come in on another device since
+pub const STANDS: u8 = 13   // my new stone is vouched for
+
+/// Players who shall keep a new stone, those asked to vouch for it, and how many vouch at most.
+const SPREAD: u32 = 40
+const ASKED: u64 = 6
+pub const VOUCHERS: u64 = 3
+/// Stones one player keeps at most, and how long each of them on average rests before it is passed on once more. That
+/// makes up for those who vanish.
+const SHELF: u64 = 1000
+const REST: f64 = 500.0
+/// Players a cry passes on its way.
+const FAR: u8 = 14
+/// How often somebody asks when he comes, five seconds apart.
+const CRIES: u32 = 2
+const NOTE_MOST: u64 = 6000
+
+pub const KEY: u64 = 32
+pub const SIGNATURE: u64 = 64
+pub const MARK: u64 = 16
+
+pub struct Stone {
+    pub key: Vec<u8>
+    pub number: u32
+    /// Seconds since 1970.
+    pub time: u32
+    /// The mark of the stone before.
+    pub before: Vec<u8>
+    pub note: Vec<u8>
+    /// How many bytes the owner has signed, and how many the stone has without those who vouch.
+    pub body: u64
+    pub vouched: u64
+    /// All of it, as it travels.
+    pub bytes: Vec<u8>
+}
+
+priv fn some(mut r: std.bytes.Reader, n: u64) -> Option<Vec<u8>> {
+    let taken = r.take(n)?
+    let v: Vec<u8> = []
+    v.push_bytes(taken)
+    .Some(v)
+}
+
+/// Reads one stone and nothing after it: version 1, key, number, time, mark of the one before, the note with its length in
+/// two bytes, the owner's signature, how many vouch, and for each of them key and signature.
+pub fn read_stone(b: [u8]) -> Option<Stone> {
+    let r = std.bytes.Reader.new(b)
+    if r.u8()? != 1 { return .None }
+    let key = some(mut r, KEY)?
+    let number = r.u32_le()?
+    let time = r.u32_le()?
+    let before = some(mut r, MARK)?
+    let long = r.u16_le()?.to_u64()
+    if long > NOTE_MOST || number == 0 { return .None }
+    let note = some(mut r, long)?
+    let _ = some(mut r, SIGNATURE)?
+    let vouched = r.u8()?.to_u64()
+    let body = 1 + KEY + 8 + MARK + 2 + long
+    if vouched > VOUCHERS || b.len() != body + SIGNATURE + 1 + vouched * (KEY + SIGNATURE) { return .None }
+    .Some(Stone { key, number, time, before, note, body, vouched, bytes: copy(b) })
+}
+priv fn copy(b: [u8]) -> Vec<u8> {
+    let v: Vec<u8> = []
+    v.push_bytes(b)
+    v
+}
+priv fn same(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+/// Whether `a` counts more than `b`, both of one player: the longer chain, then the one more people vouch for.
+pub fn Stone.beats(a: Stone, b: Stone) -> bool { a.number > b.number || a.number == b.number && a.vouched > b.vouched }
+
+priv struct Cry { nonce: u64, from: u64, key: Vec<u8>, best: u32 = 0, at: f64, due: f64 = 0.0 }
+/// A stone I have vouched for: for ten minutes I don't vouch for another one with the same number.
+priv struct Word { key: Vec<u8>, number: u32, mark: Vec<u8>, at: f64 }
+
+pub struct Keep {
+    pub shelf: Vec<Stone> = []
+    cries: Vec<Cry> = []
+    words: Vec<Word> = []
+    /// My key, when I came, and the signature on it.
+    key: Vec<u8> = []
+    login: u64 = 0
+    oath: Vec<u8> = []
+    pub number: u32 = 0
+    /// How often I have cried, and when next.
+    cried: u32 = 0
+    cry_at: f64 = 0.0
+    lone: bool = true
+    /// The stone that waits for somebody to vouch: what is asked, its mark, those who have, and when to ask again.
+    ask: Vec<u8> = []
+    laid: Vec<u8> = []
+    mark: Vec<u8> = []
+    vouches: Vec<Vec<u8>> = []
+    ask_at: f64 = 0.0
+    done_at: f64 = 0.0
+    give_at: f64 = 0.0
+}
+
+priv fn Keep.find(k: Keep, key: [u8]) -> Option<u64> {
+    for i in 0..k.shelf.len() { if same(k.shelf[i].key, key) { return .Some(i) } }
+    .None
+}
+
+priv fn Node.shelve(mut n: Node, s: Stone) -> bool {
+    if n.keep.find(s.key) is .Some(i) {
+        if !s.beats(n.keep.shelf[i]) { return false }
+        n.keep.shelf[i] = s.clone()
+        return true
+    }
+    if n.keep.shelf.len() >= SHELF {
+        let i = n.dice.of(n.keep.shelf.len())
+        let _ = n.keep.shelf.try_remove(i)
+    }
+    n.keep.shelf.push(s.clone())
+    true
+}
+
+/// Some of my neighbours by chance, without `but`. The friend I came to join is asked last: strangers are better witnesses.
+priv fn Node.some_links(mut n: Node, most: u64, but: u64) -> Vec<u64> {
+    let all: Vec<u64> = []
+    for l in n.links { if l.stage is .Open && l.id != but && l.id != n.friend { all.push(l.id) } }
+    let out: Vec<u64> = []
+    while all.len() > 0 && out.len() < most {
+        let i = n.dice.of(all.len())
+        out.push(all[i])
+        let _ = all.try_remove(i)
+    }
+    if out.len() < most && n.friend != but && n.open(n.friend) { out.push(n.friend) }
+    out
+}
+
+/// Lets `more` further players keep a stone.
+priv fn Node.spread(mut n: Node, stone: [u8], more: u32, but: u64) {
+    if more == 0 { return }
+    let to = n.some_links(if more >= SPREAD { 4 } else { 2 }, but)
+    if to.len() == 0 { return }
+    let each = std.num.min((more - std.num.min(more, to.len().to_u32())) / to.len().to_u32(), 250)
+    for id in to {
+        let b: Vec<u8> = [STONE, each.to_u8()]
+        b.push_bytes(stone)
+        n.task(SURE, id, b)
+    }
+}
+
+/// Tells who I am for good. `oath` is the page's signature on the moment I came in, `login`.
+pub fn Node.name(mut n: Node, key: [u8], login: u64, oath: [u8]) {
+    n.keep.key = copy(key)
+    n.keep.login = login
+    n.keep.oath = copy(oath)
+}
+/// A finished stone of mine, from this device.
+pub fn Node.own(mut n: Node, bytes: [u8]) {
+    let .Some(s) = read_stone(bytes) else { return }
+    if !same(s.key, n.keep.key) { return }
+    n.keep.number = std.num.max(n.keep.number, s.number)
+    let _ = n.shelve(s)
+}
+/// A new stone of mine that nobody has vouched for yet, after the finished one `last`, which is empty for the first.
+pub fn Node.lay(mut n: Node, last: [u8], fresh: [u8], mark: [u8]) {
+    let b: Vec<u8> = [ASK]
+    b.push_u16_le(last.len().to_u16())
+    b.push_bytes(last)
+    b.push_bytes(fresh)
+    n.keep.ask = b
+    n.keep.laid = copy(fresh)
+    n.keep.mark = copy(mark)
+    n.keep.vouches.clear()
+    n.keep.ask_at = 0.0
+    n.keep.done_at = 0.0
+}
+
+/// The two stones of an [[ASK]].
+pub fn read_ask(b: [u8]) -> Option<(Option<Stone>, Stone)> {
+    let r = std.bytes.Reader.new(b)
+    let _ = r.u8()?
+    let n = r.u16_le()?.to_u64()
+    if b.len() < 3 + n { return .None }
+    let last: Option<Stone> = if n == 0 { .None } else { .Some(read_stone(b[3..3 + n])?) }
+    let fresh = read_stone(b[3 + n..b.len()])?
+    let (key, number) = match last {
+        .Some(s) => (s.key.clone(), s.number)
+        .None => (fresh.key.clone(), 0u32)
+    }
+    if fresh.vouched != 0 || !same(key, fresh.key) || fresh.number != number + 1 { return .None }
+    .Some((last, fresh))
+}
+
+priv struct Call { nonce: u64, hops: u8, key: Vec<u8>, login: u64 }
+priv fn read_cry(b: [u8]) -> Option<Call> {
+    let r = std.bytes.Reader.new(b)
+    let _ = r.u8()?
+    let nonce = r.u64_le()?
+    let hops = r.u8()?
+    let key = some(mut r, KEY)?
+    let login = r.u64_le()?
+    let _ = some(mut r, SIGNATURE)?
+    if r.u8() is .Some(_) { return .None }
+    .Some(Call { nonce, hops, key, login })
+}
+
+/// Something about stones has arrived from a neighbour. What is new and well formed goes to the page to be checked.
+fn Node.stones(mut n: Node, from: u64, bytes: [u8]) {
+    let new = match bytes[0] {
+        STONE => {
+            if bytes.len() < 3 { return }
+            let .Some(s) = read_stone(bytes[2..bytes.len()]) else { return }
+            if n.keep.find(s.key) is .Some(i) {
+                if same(s.bytes, n.keep.shelf[i].bytes) {
+                    // I have it, so it goes on to somebody else.
+                    n.spread(s.bytes, bytes[1].to_u32(), from)
+                    return
+                }
+                s.beats(n.keep.shelf[i])
+            } else { true }
+        }
+        CRY => {
+            let .Some(c) = read_cry(bytes) else { return }
+            let heard = false
+            for q in n.keep.cries { if q.nonce == c.nonce { heard = true } }
+            !heard && c.hops <= FAR
+        }
+        TALE => {
+            if bytes.len() < 10 { return }
+            read_stone(bytes[9..bytes.len()]) is .Some(_)
+        }
+        ASK => read_ask(bytes) is .Some(_)
+        VOUCH => n.keep.mark.len() == MARK && bytes.len() == 1 + MARK + KEY + SIGNATURE && same(bytes[1..1 + MARK], n.keep.mark)
+        _ => false
+    }
+    if new { n.task(CHECK, from, copy(bytes)) }
+}
+
+/// The page has checked it: every signature is right, and for an [[ASK]] also the step from one stone to the next. `mark` is
+/// that of the stone somebody asks me to vouch for.
+pub fn Node.trust(mut n: Node, from: u64, bytes: [u8], mark: [u8]) {
+    if bytes.len() < 3 { return }
+    match bytes[0] {
+        STONE => {
+            let .Some(s) = read_stone(bytes[2..bytes.len()]) else { return }
+            if s.vouched == 0 { return }
+            n.meant(s)
+            if n.shelve(s) { n.spread(s.bytes, bytes[1].to_u32(), from) }
+        }
+        CRY => {
+            let .Some(c) = read_cry(bytes) else { return }
+            for q in n.keep.cries { if q.nonce == c.nonce { return } }
+            if n.keep.cries.len() >= 200 { let _ = n.keep.cries.try_remove(0) }
+            n.keep.cries.push(Cry { nonce: c.nonce, from, key: c.key.clone(), at: n.now, due: n.now + n.dice.part() * 0.5 })
+            if same(c.key, n.keep.key) {
+                if c.login > n.keep.login { 
+                    // The page needs to know the moment, to be later if he goes on here.
+                    let b: Vec<u8> = []
+                    b.push_u64_le(c.login)
+                    n.task(ELSEWHERE, from, b)
+                } else if c.login < n.keep.login {
+                    // The other one can't know of me yet.
+                    n.keep.cried = std.num.min(n.keep.cried, 1)
+                    n.keep.cry_at = std.f64.min(n.keep.cry_at, n.now + 1.0)
+                }
+            }
+            if c.hops == 0 { return }
+            let on = copy(bytes)
+            on[9] = c.hops - 1
+            for l in n.links { if l.stage is .Open && l.id != from { n.todo.push(Task { kind: SURE, to: l.id, body: on.clone() }) } }
+        }
+        TALE => {
+            let r = std.bytes.Reader.new(bytes[1..9])
+            let nonce = r.u64_le() ?? 0
+            let .Some(s) = read_stone(bytes[9..bytes.len()]) else { return }
+            if s.vouched == 0 { return }
+            n.meant(s)
+            let _ = n.shelve(s)
+            for i in 0..n.keep.cries.len() {
+                if n.keep.cries[i].nonce != nonce || n.keep.cries[i].from == 0 || s.number <= n.keep.cries[i].best || !same(n.keep.cries[i].key, s.key) { continue }
+                n.keep.cries[i].best = s.number
+                let to = n.keep.cries[i].from
+                if n.open(to) { n.task(SURE, to, copy(bytes)) }
+                break
+            }
+        }
+        ASK => {
+            let .Some((_, s)) = read_ask(bytes) else { return }
+            if same(s.key, n.keep.key) || mark.len() != MARK { return }
+            if n.keep.find(s.key) is .Some(i) {
+                if n.keep.shelf[i].number >= s.number {
+                    // He has forgotten something, or wants others to forget it.
+                    let b: Vec<u8> = [STONE, 0]
+                    b.push_bytes(n.keep.shelf[i].bytes)
+                    n.task(SURE, from, b)
+                    return
+                }
+            }
+            n.keep.words.retain { w => n.now - w.at < 600.0 }
+            for w in n.keep.words { if same(w.key, s.key) && (w.number > s.number || w.number == s.number && !same(w.mark, mark)) { return } }
+            n.keep.words.retain { w => !same(w.key, s.key) }
+            if n.keep.words.len() >= SHELF { let _ = n.keep.words.try_remove(0) }
+            n.keep.words.push(Word { key: s.key.clone(), number: s.number, mark: copy(mark), at: n.now })
+            n.task(SIGN, from, s.bytes.clone())
+        }
+        VOUCH => {
+            if bytes.len() != 1 + MARK + KEY + SIGNATURE || !same(bytes[1..1 + MARK], n.keep.mark) || n.keep.vouches.len() >= VOUCHERS { return }
+            let v = copy(bytes[1 + MARK..bytes.len()])
+            if same(v[0..KEY], n.keep.key) { return }
+            for o in n.keep.vouches { if same(o[0..KEY], v[0..KEY]) { return } }
+            n.keep.vouches.push(v)
+            if n.keep.done_at == 0.0 { n.keep.done_at = n.now + 1.5 }
+        }
+        _ => {}
+    }
+}
+
+/// A stone of mine that others kept and I don't know.
+priv fn Node.meant(mut n: Node, s: Stone) {
+    if !same(s.key, n.keep.key) || s.number <= n.keep.number { return }
+    n.keep.number = s.number
+    n.keep.mark.clear()
+    n.keep.laid.clear()
+    n.task(MINE, 0, s.bytes.clone())
+}
+
+/// A new neighbour gets some of what I keep, so that it does not go with me.
+fn Node.share(mut n: Node, to: u64) {
+    let all = n.keep.shelf.len()
+    let first = n.dice.of(std.num.max(all, 1))
+    for k in 0..std.num.min(all, 32) {
+        let b: Vec<u8> = [STONE, 0]
+        b.push_bytes(n.keep.shelf[(first + k) % all].bytes)
+        n.task(SURE, to, b)
+    }
+}
+
+/// Once in every tick.
+fn Node.keeping(mut n: Node) {
+    let now = n.now
+    n.keep.cries.retain { c => now - c.at < 20.0 }
+    for i in 0..n.keep.cries.len() {
+        if n.keep.cries[i].due == 0.0 || now < n.keep.cries[i].due { continue }
+        n.keep.cries[i].due = 0.0
+        let .Some(k) = n.keep.find(n.keep.cries[i].key) else { continue }
+        let number = n.keep.shelf[k].number
+        if number <= n.keep.cries[i].best { continue }
+        n.keep.cries[i].best = number
+        let b: Vec<u8> = [TALE]
+        b.push_u64_le(n.keep.cries[i].nonce)
+        b.push_bytes(n.keep.shelf[k].bytes)
+        let to = n.keep.cries[i].from
+        if n.open(to) { n.task(SURE, to, b) }
+    }
+    if n.degree() == 0 {
+        n.keep.lone = true
+        return
+    }
+    // Whenever I get into a network, I ask it for my stone, and again soon after, when I have more neighbours.
+    if n.keep.lone {
+        n.keep.lone = false
+        n.keep.cried = 0
+        n.keep.cry_at = now + 0.6
+    }
+    if n.keep.key.len() == KEY && now >= n.keep.cry_at && n.keep.cried < CRIES {
+        n.keep.cry_at = now + 5.0
+        n.keep.cried += 1
+        let nonce = n.dice.next()
+        n.keep.cries.push(Cry { nonce, from: 0, key: n.keep.key.clone(), at: now })
+        let b: Vec<u8> = [CRY]
+        b.push_u64_le(nonce)
+        b.push(FAR)
+        b.push_bytes(n.keep.key)
+        b.push_u64_le(n.keep.login)
+        b.push_bytes(n.keep.oath)
+        for l in n.links { if l.stage is .Open { n.todo.push(Task { kind: SURE, to: l.id, body: b.clone() }) } }
+    }
+    if n.keep.laid.len() > 0 {
+        if n.keep.done_at > 0.0 && (now >= n.keep.done_at || n.keep.vouches.len() >= VOUCHERS) {
+            let b = std.mem.take(mut n.keep.laid)
+            b[b.len() - 1] = n.keep.vouches.len().to_u8()
+            for v in n.keep.vouches { b.push_bytes(v) }
+            n.keep.mark.clear()
+            if read_stone(b) is .Some(s) {
+                n.keep.number = std.num.max(n.keep.number, s.number)
+                let _ = n.shelve(s)
+                n.spread(b, SPREAD, 0)
+                n.task(STANDS, 0, b)
+            }
+        } else if n.keep.done_at == 0.0 && now >= n.keep.ask_at {
+            n.keep.ask_at = now + 8.0
+            let ask = n.keep.ask.clone()
+            for id in n.some_links(ASKED, 0) { n.task(SURE, id, ask.clone()) }
+        }
+    }
+    if now >= n.keep.give_at {
+        n.keep.give_at = now + 1.0
+        let all = n.keep.shelf.len()
+        if all > 0 && n.dice.part() < all.to_f64() / REST {
+            let stone = n.keep.shelf[n.dice.of(all)].bytes.clone()
+            for id in n.some_links(1, 0) {
+                let b: Vec<u8> = [STONE, 0]
+                b.push_bytes(stone)
+                n.task(SURE, id, b)
+            }
+        }
+    }
+}

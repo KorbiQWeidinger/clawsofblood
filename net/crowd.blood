@@ -1,0 +1,483 @@
+/// A whole crowd of players without pictures, each following the real rules of node.blood, on an internet that is slow,
+/// loses messages and does not let every two devices connect. It answers what no two browsers on one desk can: does the
+/// network stay in one piece, how much does everyone send, how right is the number of players online.
+///
+/// `blood run --release net.main` prints the table of docs/together.md.
+namespace net
+
+/// Seconds a step takes.
+const STEP: f64 = 0.1
+/// How big an offer or an answer is once it is sealed, and what the internet adds to every packet.
+const SEALED: u64 = 900
+const WRAP: u64 = 90
+
+priv struct Letter { from: u64, to: u64, door: bool, kind: u8, body: Vec<u8> }
+
+priv struct Soul {
+    node: Node
+    on: bool = true
+    /// How hard it is to connect to his device: 0 easy, 1 only with an easy one, 2 never: his internet allows no direct
+    /// connection at all. Those play alone and are left out of what is measured.
+    wall: u8 = 0
+    came: f64 = 0.0
+    leaves: f64 = 1.0e18
+    x: f64 = 0.0
+    z: f64 = 0.0
+    yaw: f64 = 0.0
+    /// Direct connections that are up, as the devices see it.
+    wires: Vec<u64> = []
+    sent: u64 = 0
+    packets: u64 = 0
+    /// Seconds until he knew somebody.
+    met: f64 = -1.0
+    door: u64 = 0
+    /// Which player he is for good, the number of his last finished stone, and when he lays the next.
+    who: u64 = 0
+    number: u32 = 0
+    lays: f64 = 0.0
+    last: Vec<u8> = []
+    /// Coming back: the number he must be given, and after how many seconds he had it.
+    wants: u32 = 0
+    got: f64 = -1.0
+}
+
+pub struct Weather {
+    pub players: u64 = 1000
+    /// Seconds in which they all arrive, and how long somebody stays on average. 0 is for ever.
+    pub arrive: f64 = 120.0
+    pub stay: f64 = 0.0
+    /// Metres the crowd spreads over, and in how many groups.
+    pub wide: f64 = 3000.0
+    pub groups: u64 = 40
+    /// Part of the players with a difficult internet connection.
+    pub hard: f64 = 0.25
+    /// At this time this part of all players vanishes at once.
+    pub doom: f64 = 1.0e18
+    pub share: f64 = 0.0
+    /// Two halves that never heard of each other until `meet`.
+    pub meet: f64 = 0.0
+    /// Part of the arriving who have played before. They bring nothing but their key.
+    pub back: f64 = 0.0
+}
+/// Somebody who has left, with the number of his last stone.
+@derive(Copy)
+priv struct Gone { who: u64, number: u32, at: f64 }
+
+pub struct Crowd {
+    w: Weather
+    dice: Dice
+    now: f64 = 0.0
+    souls: Vec<Soul> = []
+    where_: Map<u64, u64>
+    /// What arrives in each of the next steps.
+    post: Vec<Vec<Letter>>
+    at: u64 = 0
+    born: u64 = 0
+    lost: u64 = 0
+    asked: u64 = 0
+    made: u64 = 0
+    gone: Vec<Gone> = []
+}
+
+pub fn Crowd.new(w: Weather, seed: u64) -> Crowd {
+    let post: Vec<Vec<Letter>> = []
+    for _ in 0..16 { post.push([]) }
+    let own = w.clone()
+    Crowd { w: own, dice: Dice { at: seed }, post, where_: Map.new() }
+}
+
+priv fn Crowd.join(mut c: Crowd) {
+    let i = c.souls.len()
+    let id = mixed(i + 1000 + c.dice.at)
+    let group = c.dice.of(c.w.groups)
+    let gx = mixed(group * 2 + 5).to_f64() / 18446744073709551616.0 * c.w.wide
+    let gz = mixed(group * 2 + 6).to_f64() / 18446744073709551616.0 * c.w.wide
+    let node = Node.new(id, 1000 + c.now.to_u32(), c.dice.next(), c.now)
+    let h = c.dice.part()
+    let wall: u8 = if h > c.w.hard { 0 } else if h > c.w.hard * 0.2 { 1 } else { 2 }
+    let leaves = if c.w.stay > 0.0 { c.now - c.w.stay * std.f64.ln(1.0 - c.dice.part()) } else { 1.0e18 }
+    let who = i + 1
+    let wants: u32 = 0
+    if c.gone.len() > 0 && c.dice.part() < c.w.back {
+        let g = c.dice.of(c.gone.len())
+        who = c.gone[g].who
+        wants = c.gone[g].number
+        let _ = c.gone.try_remove(g)
+    }
+    node.name(key_of(who), 1 + (c.now * 1000.0).to_u64(), blank(SIGNATURE))
+    let s = Soul { node, wall, who, wants, number: wants, lays: c.now + 10.0 + c.dice.part() * 30.0, came: c.now, leaves, x: gx + c.dice.part() * 160.0, z: gz + c.dice.part() * 160.0, yaw: c.dice.part() * 6.28 }
+    c.where_.insert(id, i)
+    c.souls.push(s)
+    c.born += 1
+}
+
+priv fn Crowd.mail(mut c: Crowd, steps: u64, l: Letter) {
+    let slot = (c.at + steps) % c.post.len()
+    c.post[slot].push(Letter { from: l.from, to: l.to, door: l.door, kind: l.kind, body: l.body.clone() })
+}
+
+priv fn Crowd.unwire(mut c: Crowd, a: u64, b: u64) {
+    let ia = c.souls[a].node.me.id
+    let ib = c.souls[b].node.me.id
+    c.souls[a].wires.retain { x => x != ib }
+    c.souls[b].wires.retain { x => x != ia }
+}
+
+fn blank(n: u64) -> Vec<u8> {
+    let v: Vec<u8> = Vec.filled(n, 0)
+    v
+}
+fn key_of(who: u64) -> Vec<u8> {
+    let k: Vec<u8> = []
+    for i in 0..4 { k.push_u64_le(mixed(who * 4 + i)) }
+    k
+}
+/// A stone as the page would make it, only that the signatures are empty.
+fn stone_of(who: u64, number: u32, now: f64) -> Vec<u8> {
+    let b: Vec<u8> = [1]
+    b.push_bytes(key_of(who))
+    b.push_u32_le(number)
+    b.push_u32_le(now.to_u32())
+    b.push_bytes(blank(MARK))
+    b.push_u16_le(120)
+    b.push_bytes(blank(120 + SIGNATURE))
+    b.push(0)
+    b
+}
+priv fn mark_of(s: Stone) -> Vec<u8> {
+    let b: Vec<u8> = []
+    b.push_bytes(s.key[0..8])
+    b.push_u64_le(s.number.to_u64())
+    b
+}
+
+/// Kinds of letters between devices that no player reads.
+const UP: u8 = 100
+const DOWN: u8 = 101
+const MESSAGE: u8 = 102
+const TEXT: u8 = 103
+
+priv fn Crowd.does(mut c: Crowd, i: u64) {
+    let todo = std.mem.take(mut c.souls[i].node.todo)
+    let me = c.souls[i].node.me.id
+    let again = false
+    for t in todo {
+        let slow = 1 + c.dice.of(2)
+        match t.kind {
+            SURE | FAST => {
+                c.souls[i].sent += t.body.len() + WRAP
+                c.souls[i].packets += 1
+                if !c.souls[i].wires.contains(t.to) { continue }
+                if t.kind == FAST && c.dice.part() < 0.03 { continue }
+                c.mail(slow, Letter { from: me, to: t.to, door: false, kind: MESSAGE, body: t.body.clone() })
+            }
+            CALL_OUT => {
+                c.souls[i].door += 1
+                for k in 0..c.souls.len() {
+                    if k == i || !c.souls[k].on || !c.souls[k].node.porter() { continue }
+                    if c.now < c.w.meet && k % 2 != i % 2 { continue }
+                    let to = c.souls[k].node.me.id
+                    c.mail(slow, Letter { from: me, to, door: true, kind: MESSAGE, body: t.body.clone() })
+                }
+            }
+            CALL_ONE => {
+                c.souls[i].door += 1
+                c.mail(slow, Letter { from: me, to: t.to, door: true, kind: MESSAGE, body: t.body.clone() })
+            }
+            MAKE_OFFER => {
+                c.asked += 1
+                c.mail(2, Letter { from: t.to, to: me, door: false, kind: TEXT, body: [OFFER] })
+            }
+            MAKE_ANSWER => { c.mail(2, Letter { from: t.to, to: me, door: false, kind: TEXT, body: [ANSWER] }) }
+            SETTLE => {
+                if c.where_.lookup(t.to) is .Some(k) {
+                    let a = c.souls[i].wall
+                    let b = c.souls[k].wall
+                    if a + b < 2 && c.souls[k].on {
+                        c.made += 1
+                        c.mail(4, Letter { from: t.to, to: me, door: false, kind: UP, body: [] })
+                        c.mail(4, Letter { from: me, to: t.to, door: false, kind: UP, body: [] })
+                    }
+                }
+            }
+            CLOSE_LINK => {
+                if c.where_.lookup(t.to) is .Some(k) {
+                    if c.souls[i].wires.contains(t.to) {
+                        c.unwire(i, k)
+                        c.mail(3, Letter { from: me, to: t.to, door: false, kind: DOWN, body: [] })
+                    }
+                }
+            }
+            CHECK => {
+                let mark: Vec<u8> = if t.body[0] == ASK { if read_ask(t.body) is .Some((_, s)) { mark_of(s) } else { [] } } else { [] }
+                c.souls[i].node.trust(t.to, t.body, mark)
+                again = true
+            }
+            SIGN => {
+                if read_stone(t.body) is .Some(s) {
+                    let b: Vec<u8> = [VOUCH]
+                    b.push_bytes(mark_of(s))
+                    b.push_bytes(key_of(c.souls[i].who))
+                    b.push_bytes(blank(SIGNATURE))
+                    c.souls[i].node.task(SURE, t.to, b)
+                    again = true
+                }
+            }
+            MINE | STANDS => {
+                if read_stone(t.body) is .Some(s) {
+                    c.souls[i].number = std.num.max(c.souls[i].number, s.number)
+                    c.souls[i].last = t.body.clone()
+                    if c.souls[i].got < 0.0 && s.number >= c.souls[i].wants { c.souls[i].got = c.now - c.souls[i].came }
+                }
+            }
+            _ => {}
+        }
+    }
+    if again { c.does(i) }
+}
+
+priv fn Crowd.arrive(mut c: Crowd, l: Letter) {
+    let .Some(i) = c.where_.lookup(l.to) else { return }
+    if !c.souls[i].on { return }
+    match l.kind {
+        MESSAGE => { if l.door || c.souls[i].wires.contains(l.from) { c.souls[i].node.hear(l.from, l.door, l.body) } }
+        TEXT => {
+            let what = l.body[0]
+            c.souls[i].node.say(l.from, what, Vec.filled(SEALED, 7))
+        }
+        UP => {
+            let .Some(k) = c.where_.lookup(l.from) else { return }
+            if !c.souls[k].on { return }
+            if !c.souls[i].wires.contains(l.from) { c.souls[i].wires.push(l.from) }
+            c.souls[i].node.up(l.from)
+        }
+        DOWN => { if !c.souls[i].wires.contains(l.from) { c.souls[i].node.down(l.from) } }
+        _ => {}
+    }
+    c.does(i)
+}
+
+pub fn Crowd.step(mut c: Crowd) {
+    c.now += STEP
+    c.at = (c.at + 1) % c.post.len()
+    let now = c.now
+    // Arriving, and in a lasting crowd somebody new for everyone who left.
+    let due = if now >= c.w.arrive { c.w.players } else { (c.w.players.to_f64() * now / c.w.arrive).to_u64() }
+    let on = c.living()
+    if now < c.w.doom { for _ in on..due { c.join() } }
+    let doomed = now >= c.w.doom && now - STEP < c.w.doom
+    let post = std.mem.take(mut c.post[c.at])
+    for l in post { c.arrive(l) }
+    for i in 0..c.souls.len() {
+        if !c.souls[i].on { continue }
+        if now > c.souls[i].leaves || doomed && c.dice.part() < c.w.share {
+            // Half of them close the page, the others just vanish.
+            if !doomed && c.dice.part() < 0.5 {
+                c.souls[i].node.leave()
+                c.does(i)
+            }
+            c.souls[i].on = false
+            if c.w.back > 0.0 && c.souls[i].number > 0 && (c.souls[i].got >= 0.0 || c.souls[i].wants == 0) { c.gone.push(Gone { who: c.souls[i].who, number: c.souls[i].number, at: now }) }
+            c.souls[i].node = Node.new(c.souls[i].node.me.id, 0, 1, 0.0)
+            c.lost += 1
+            continue
+        }
+        // Everyone flies about, near where his group is.
+        if c.dice.part() < 0.02 { c.souls[i].yaw += (c.dice.part() - 0.5) * 4.0 }
+        c.souls[i].x += std.f64.sin(c.souls[i].yaw) * 10.0 * STEP
+        c.souls[i].z -= std.f64.cos(c.souls[i].yaw) * 10.0 * STEP
+        let at = Place { x: (c.souls[i].x * 100.0).to_i32(), y: 2000, z: (c.souls[i].z * 100.0).to_i32() }
+        c.souls[i].node.stand(at, true, 0, [0; 3])
+        c.souls[i].node.tick(now)
+        if now >= c.souls[i].lays && c.w.back > 0.0 && (c.souls[i].wants == 0 || c.souls[i].got >= 0.0) {
+            c.souls[i].lays = now + 20.0 + c.dice.part() * 40.0
+            let number = c.souls[i].number + 1
+            let fresh = stone_of(c.souls[i].who, number, now)
+            if read_stone(fresh) is .Some(s) { c.souls[i].node.lay(c.souls[i].last, fresh, mark_of(s)) }
+        }
+        c.does(i)
+        if c.souls[i].met < 0.0 && c.souls[i].node.degree() > 0 { c.souls[i].met = now - c.souls[i].came }
+    }
+}
+
+pub fn Crowd.living(c: Crowd) -> u64 {
+    let k: u64 = 0
+    for s in c.souls { if s.on { k += 1 } }
+    k
+}
+
+pub struct Report {
+    pub online: u64
+    /// Players in the biggest connected group, and how many groups there are, of all who came more than 15 s ago.
+    pub settled: u64
+    pub biggest: u64
+    pub pieces: u64
+    /// Part of the players who show a number within 5 in 100 of the right one, and the most common mistake in 100.
+    pub right: f64
+    pub off: f64
+    pub links: f64
+    pub links_most: u64
+    /// Bytes a second everyone sends, on average and at most, over the last ten seconds.
+    pub sends: f64
+    pub sends_most: f64
+    /// Of the four nearest players within 200 m, the part one really sees move.
+    pub sees: f64
+    /// Players at the door, and messages a second through it.
+    pub porters: u64
+    pub door: f64
+    /// Seconds until half, and until 95 in 100, had their first connection.
+    pub met: f64
+    pub met_slow: f64
+    pub alone: u64
+    /// Of those who came back, more than 20 s ago: how many, the part that has got its stone, and how fast; and stones one
+    /// player keeps on average.
+    pub back: u64
+    pub found: f64
+    pub found_in: f64
+    pub found_slow: f64
+    pub keeps: f64
+}
+
+priv fn middle(mut all: Vec<f64>, part: f64) -> f64 {
+    if all.len() == 0 { return 0.0 }
+    all.sort_by { a, b => if a < b { std.Ordering.Less } else if a > b { std.Ordering.Greater } else { std.Ordering.Equal } }
+    all[std.num.min((all.len().to_f64() * part).to_u64(), all.len() - 1)]
+}
+
+/// Lets ten more seconds pass and measures them.
+pub fn Crowd.report(mut c: Crowd) -> Report {
+    for i in 0..c.souls.len() {
+        c.souls[i].sent = 0
+        c.souls[i].door = 0
+    }
+    for _ in 0..100 { c.step() }
+    let online: u64 = 0
+    for s in c.souls { if s.on && s.wall < 2 { online += 1 } }
+    let group: Vec<u64> = Vec.filled(c.souls.len(), 0)
+    let pieces: u64 = 0
+    let biggest: u64 = 0
+    let settled: u64 = 0
+    let alone: u64 = 0
+    for i in 0..c.souls.len() {
+        let s = c.souls[i]
+        if !s.on || s.wall == 2 || c.now - s.came < 15.0 { continue }
+        settled += 1
+        if s.node.degree() == 0 { alone += 1 }
+        if group[i] != 0 { continue }
+        pieces += 1
+        let size: u64 = 0
+        let todo: Vec<u64> = [i]
+        group[i] = pieces
+        while todo.len() > 0 {
+            let k = todo.pop() ?? 0
+            if c.now - c.souls[k].came >= 15.0 { size += 1 }
+            for w in c.souls[k].wires {
+                if c.where_.lookup(w) is .Some(j) {
+                    if c.souls[j].on && group[j] == 0 && c.souls[k].node.open(w) {
+                        group[j] = pieces
+                        todo.push(j)
+                    }
+                }
+            }
+        }
+        biggest = std.num.max(biggest, size)
+    }
+    let good: u64 = 0
+    let off: Vec<f64> = []
+    let sends: Vec<f64> = []
+    let met: Vec<f64> = []
+    let links: u64 = 0
+    let most: u64 = 0
+    let porters: u64 = 0
+    let door: u64 = 0
+    let near: u64 = 0
+    let seen: u64 = 0
+    let sum = 0.0f64
+    let back: u64 = 0
+    let took: Vec<f64> = []
+    let keeps: u64 = 0
+    for i in 0..c.souls.len() {
+        let s = c.souls[i]
+        if s.met >= 0.0 { met.push(s.met) }
+        if s.wants > 0 && s.wall < 2 && (s.on && c.now - s.came > 20.0 || s.got >= 0.0) {
+            back += 1
+            if s.got >= 0.0 { took.push(s.got) }
+        }
+        if !s.on || s.wall == 2 || c.now - s.came < 15.0 { continue }
+        let wrong = (s.node.all.to_f64() - online.to_f64()) / online.to_f64()
+        off.push(wrong * 100.0)
+        if wrong.abs() <= 0.05 { good += 1 }
+        sends.push(s.sent.to_f64() / 10.0)
+        sum += s.sent.to_f64() / 10.0
+        links += s.node.degree()
+        most = std.num.max(most, s.node.degree())
+        if s.node.porter() { porters += 1 }
+        door += s.door
+        keeps += s.node.keep.shelf.len()
+        // The four nearest in truth.
+        if i % 4 != 0 { continue }
+        let four: Vec<(f64, u64)> = []
+        for k in 0..c.souls.len() {
+            let o = c.souls[k]
+            if k == i || !o.on || o.wall == 2 || c.now - o.came < 15.0 { continue }
+            let d = std.f64.sqrt((o.x - s.x) * (o.x - s.x) + (o.z - s.z) * (o.z - s.z))
+            if d < 200.0 { four.push((d, o.node.me.id)) }
+        }
+        four.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else { std.Ordering.Greater } }
+        four.truncate(4)
+        for f in four {
+            near += 1
+            for v in s.node.seen { if v.pose.id == f.1 { seen += 1 } }
+        }
+    }
+    let n = std.f64.max(settled.to_f64(), 1.0)
+    Report {
+        online, settled, biggest, pieces, right: good.to_f64() / n, off: middle(mut off, 0.5)
+        links: links.to_f64() / n, links_most: most, sends: sum / n, sends_most: middle(mut sends, 1.0)
+        sees: if near == 0 { 1.0 } else { seen.to_f64() / near.to_f64() }
+        porters, door: door.to_f64() / 10.0, met: middle(mut met, 0.5), met_slow: middle(mut met, 0.95), alone
+        back, found: if back == 0 { 1.0 } else { took.len().to_f64() / back.to_f64() }, found_in: middle(mut took, 0.5), found_slow: middle(mut took, 0.95), keeps: keeps.to_f64() / n
+    }
+}
+
+pub fn Crowd.run(mut c: Crowd, until: f64) { while c.now < until { c.step() } }
+
+priv fn one(x: f64) -> str {
+    let t = std.f64.round(x.abs() * 10.0).to_u64()
+    "${if x < 0.0 { "-" } else { "" }}${t / 10}.${t % 10}"
+}
+pub fn Report.line(r: Report) -> str {
+    "online ${r.online}  biggest group ${r.biggest} of ${r.settled} (${r.pieces} pieces, ${r.alone} alone)  count right for ${one(r.right * 100.0)}% (typically off by ${one(r.off)}%)  connections ${one(r.links)}, at most ${r.links_most}  sends ${one(r.sends / 1000.0)} kB/s, at most ${one(r.sends_most / 1000.0)}  sees ${one(r.sees * 100.0)}% of the nearest  door: ${r.porters} players, ${one(r.door)} messages/s  first connection ${one(r.met)} s, slow ${one(r.met_slow)} s${if r.back == 0 { "" } else { "  came back ${r.back}, ${one(r.found * 100.0)}% got their progress, after ${one(r.found_in)} s, slow ${one(r.found_slow)} s; each keeps ${one(r.keeps)}" }}"
+}
+
+/// The crowds worth looking at, and the seconds at which to measure.
+priv fn scene(i: u64) -> Option<(str, Weather, Vec<f64>)> {
+    match i {
+        0 => .Some(("100 players, staying five minutes on average, new ones for those who leave", Weather { players: 100, arrive: 30.0, stay: 300.0, groups: 8 }, [60.0, 200.0]))
+        1 => .Some(("1,000 arrive in two minutes, staying five minutes on average", Weather { stay: 300.0 }, [130.0, 240.0, 330.0]))
+        2 => .Some(("1,000 of whom a third vanishes at 150 s", Weather { arrive: 100.0, doom: 150.0, share: 0.33 }, [135.0, 151.0, 170.0, 190.0]))
+        3 => .Some(("1,000 within 160 metres", Weather { arrive: 100.0, groups: 1, wide: 1.0, stay: 600.0 }, [120.0, 200.0]))
+        4 => .Some(("two halves of 500 that can't find each other for 120 s", Weather { arrive: 60.0, meet: 120.0 }, [100.0, 160.0, 190.0]))
+        5 => .Some(("3,000", Weather { players: 3000, arrive: 180.0, stay: 300.0, groups: 100, wide: 6000.0 }, [190.0, 240.0]))
+        6 => .Some(("10 players, half of the new ones have played before", Weather { players: 10, arrive: 10.0, stay: 120.0, groups: 1, back: 0.5 }, [120.0, 600.0]))
+        7 => .Some(("300 players, the same", Weather { players: 300, arrive: 60.0, stay: 300.0, groups: 20, back: 0.5 }, [120.0, 500.0, 900.0]))
+        8 => .Some(("1,000 players, the same", Weather { stay: 300.0, back: 0.5 }, [200.0, 400.0]))
+        _ => .None
+    }
+}
+
+/// `blood run --release net.main -- 1 3` runs scenes 1 and 3, without numbers all of them.
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let asked = std.os.args()
+    for i in 0..9 {
+        if asked.len() > 0 && !asked.contains("$i") { continue }
+        let .Some((name, w, at)) = scene(i) else { continue }
+        std.sys.Stdio.write_out("$name\n")?
+        let c = Crowd.new(w, 7)
+        for t in at {
+            c.run(t)
+            let r = c.report()
+            std.sys.Stdio.write_out("  after ${c.now.to_u64()} s: ${r.line()}\n")?
+        }
+    }
+}

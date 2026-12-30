@@ -1,0 +1,78 @@
+/// The name and the level somebody shows to those who see him. He says so himself, nobody checks it. His neighbours pass it
+/// on to theirs, because that is as far as anybody sees him fly.
+namespace net
+
+/// First byte of a message. Then: 0 from himself or 1 passed on, a number that grows with every change, his id, his level in
+/// two bytes, and the name.
+pub const TAG: u8 = 14
+const HEAD: u64 = 16
+/// Bytes of a name, and tags one player remembers.
+pub const NAME: u64 = 64
+const TAGS: u64 = 300
+
+pub struct Tag { pub id: u64, pub change: u32, pub level: u16, pub name: Vec<u8> }
+
+fn read_tag(b: [u8]) -> Option<(u8, Tag)> {
+    let r = std.bytes.Reader.new(b)
+    let _ = r.u8()?
+    let hop = r.u8()?
+    let change = r.u32_le()?
+    let id = r.u64_le()?
+    let level = r.u16_le()?
+    if hop > 1 || id == 0 || b.len() > HEAD + NAME { return .None }
+    let name: Vec<u8> = []
+    name.push_bytes(b[HEAD..b.len()])
+    .Some((hop, Tag { id, change, level, name }))
+}
+priv fn Tag.bytes(t: Tag, hop: u8) -> Vec<u8> {
+    let b: Vec<u8> = [TAG, hop]
+    b.push_u32_le(t.change)
+    b.push_u64_le(t.id)
+    b.push_u16_le(t.level)
+    b.push_bytes(t.name)
+    b
+}
+
+/// What I show from now on.
+pub fn Node.wear(mut n: Node, level: u16, name: [u8]) {
+    let own: Vec<u8> = []
+    own.push_bytes(name[0..std.num.min(name.len(), NAME)])
+    n.tag = Tag { id: n.me.id, change: n.tag.change + 1, level, name: own }
+    let b = n.tag.bytes(0)
+    for l in n.links { if l.stage is .Open { n.todo.push(Task { kind: SURE, to: l.id, body: b.clone() }) } }
+}
+/// A new neighbour hears mine and those of my other neighbours.
+fn Node.introduce(mut n: Node, to: u64) {
+    if n.tag.change > 0 { n.task(SURE, to, n.tag.bytes(0)) }
+    let all: Vec<Vec<u8>> = []
+    for t in n.tags { if t.id != to && n.open(t.id) { all.push(t.bytes(1)) } }
+    for b in all { n.task(SURE, to, b.clone()) }
+}
+fn Node.tagged(mut n: Node, from: u64, b: [u8]) {
+    let .Some((hop, t)) = read_tag(b) else { return }
+    if t.id == n.me.id || (hop == 0) != (t.id == from) { return }
+    for o in n.tags { if o.id == t.id && o.change >= t.change { return } }
+    if hop == 0 {
+        let on = t.bytes(1)
+        for l in n.links { if l.stage is .Open && l.id != from { n.todo.push(Task { kind: SURE, to: l.id, body: on.clone() }) } }
+    }
+    n.tags.retain { o => o.id != t.id }
+    // The oldest goes.
+    if n.tags.len() >= TAGS { let _ = n.tags.try_remove(0) }
+    n.tags.push(t)
+}
+
+/// Metres to the closest player in the world, -1 when there is none.
+pub fn Node.closest(n: Node) -> f64 {
+    let best: f64 = -1.0
+    if !n.me.here { return best }
+    for q in n.known {
+        if !q.card.here { continue }
+        let at = q.card.at
+        // Whom I see fly I know better than from his cards.
+        for s in n.seen { if s.pose.id == q.card.id { at = s.pose.at } }
+        let far = at.far(n.me.at)
+        if best < 0.0 || far < best { best = far }
+    }
+    best
+}

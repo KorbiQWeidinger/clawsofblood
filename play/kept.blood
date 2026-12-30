@@ -1,20 +1,33 @@
-/// The collection: every creature the player has won, in the order it was won, and the one whose look is worn.
+/// What a player keeps: the creatures that are theirs, whose look is worn, and the experience with what became of it.
 ///
-/// It is written down as plain numbers: which way of writing it is, the one worn, the one the player began as, then three
-/// for every creature: its species, its number and when it was won in milliseconds since 1970. Entries are only ever added
-/// at the end, so that later other players can sign them one after the other.
+/// The creatures are the lives. Whoever is beaten comes to them, exactly that one, and every death takes one of them away.
+/// When the last one is gone the player begins again as somebody new. All looks of a species share one level.
+///
+/// It is written down as plain numbers: which way of writing it is, the one worn, how often the player has died, all the
+/// experience, the points in the five of `Powers`, then three for every creature: its species, its number and when it was
+/// won in milliseconds since 1970. The level and the points still to spend follow from that. Every step from one note to
+/// the next follows from the note and what happened, so others can check it.
 namespace play
 
 /// The way of writing. It changes when the meaning of the numbers does.
-const FORM: f64 = 1.0
-const HEAD: u64 = 3
+const FORM: f64 = 3.0
+const HEAD: u64 = 9
 /// Species. There is one so far.
 pub const HOOZAP: u32 = 0
+
+/// **Who goes at a death.** At 1 as often as he is met in the wild, so common ones go first and a legendary one hardly ever.
+/// At 0 everyone alike, at -1 the rare ones first.
+pub const COMMON_FIRST: f32 = 1.0
+/// Whether somebody who begins again after the last one is gone begins at level 1.
+pub const AFRESH: bool = true
 
 @derive(Copy)
 pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
 
-pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub own: u32 = 0 }
+pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub deaths: u32 = 0, pub experience: u64 = 0, pub powers: Powers = Powers {} }
+
+/// Somebody who has only the one they begin as.
+pub fn begin(own: u32) -> Kept { Kept { all: [Won { species: HOOZAP, seed: own, time: 0.0 }], worn: own } }
 
 pub fn Kept.has(k: Kept, seed: u32) -> bool {
     for w in k.all { if w.seed == seed { return true } }
@@ -30,15 +43,80 @@ pub fn Kept.add(mut k: Kept, w: Won) -> bool {
     true
 }
 
-/// Changes to the look of a creature that was won, or back to the first one.
+/// Somebody of this level was beaten: he is won, and it counts as experience.
+pub fn Kept.beat(mut k: Kept, w: Won, level: u32) {
+    let _ = k.add(w)
+    k.experience += worth(level)
+}
+
+pub fn Kept.level(k: Kept) -> u32 { level_from(k.experience).0 }
+
+/// The points still to spend.
+pub fn Kept.points(k: Kept) -> u64 {
+    let all = (k.level() - 1).to_u64() * POINTS.to_u64()
+    let spent = k.powers.spent()
+    if spent < all { all - spent } else { 0 }
+}
+
+/// Puts one point into one of the five, see `Powers.plus`.
+pub fn Kept.spend(mut k: Kept, which: u32) -> bool {
+    if which >= THINGS || k.points() == 0 { return false }
+    k.powers = k.powers.plus(which)
+    true
+}
+
+/// Changes to the look of a creature that is there.
 pub fn Kept.wear(mut k: Kept, seed: u32) -> bool {
-    if seed != k.own && !k.has(seed) { return false }
+    if !k.has(seed) { return false }
     k.worn = seed
     true
 }
 
+/// Chance, but the same for everybody who looks at this note.
+priv fn Kept.dice(k: Kept, purpose: u32) -> u32 {
+    let h = voltwood.hash(k.deaths.to_i64(), k.experience.to_i64(), voltwood.WORLD + 7620 + purpose)
+    for w in k.all { h = voltwood.hash(h.to_i64(), w.seed.to_i64(), voltwood.WORLD + 7620 + purpose) }
+    h
+}
+
+/// The player has died, at `time`: takes one away and returns his number. Whoever wore him, or has none left, is somebody
+/// else from now on, which `worn` tells. `met` says for each of `all` how often one that looks like him is met in the wild,
+/// from 0 to 1, see `met` in creatures/hoozap/shape/looks.blood. Whoever is not in it counts as common.
+pub fn Kept.lose(mut k: Kept, met: [f32], time: f64) -> u32 {
+    k.deaths += 1
+    let share: Vec<f32> = []
+    let sum: f32 = 0.0
+    for i in 0..k.all.len() {
+        let s = std.f32.pow(if i < met.len() { std.f32.clamp(met[i], 1.0e-6, 1.0) } else { 1.0 }, COMMON_FIRST)
+        share.push(s)
+        sum += s
+    }
+    let left = (k.dice(1) % 1000000).to_f32() / 1000000.0 * sum
+    let gone: u64 = 0
+    while gone + 1 < k.all.len() && left >= share[gone] {
+        left -= share[gone]
+        gone += 1
+    }
+    let lost = k.all[gone].seed
+    let next = k.dice(2)
+    let rest: Vec<Won> = []
+    for i in 0..k.all.len() { if i != gone { rest.push(k.all[i]) } }
+    k.all = rest
+    if k.all.len() == 0 {
+        if next == lost { next += 1 }
+        k.all.push(Won { species: HOOZAP, seed: next, time })
+        if AFRESH {
+            k.experience = 0
+            k.powers = Powers {}
+        }
+    }
+    if !k.has(k.worn) { k.worn = k.all[next.to_u64() % k.all.len()].seed }
+    lost
+}
+
 pub fn Kept.numbers(k: Kept) -> Vec<f64> {
-    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.own.to_f64()]
+    let p = k.powers
+    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.deaths.to_f64(), k.experience.to_f64(), p.health.to_f64(), p.stamina.to_f64(), p.heal.to_f64(), p.refill.to_f64(), p.swift.to_f64()]
     for w in k.all {
         out.push(w.species.to_f64())
         out.push(w.seed.to_f64())
@@ -50,10 +128,20 @@ pub fn Kept.numbers(k: Kept) -> Vec<f64> {
 /// A whole number that fits.
 priv fn whole(x: f64) -> Option<u32> { if x >= 0.0 && x < 4294967296.0 && std.f64.floor(x) == x { .Some(x.to_u32()) } else { .None } }
 
-/// Reads it again. What makes no sense is left out, so a damaged note never stops the game.
+/// Reads it again. What makes no sense is left out, so a damaged note never stops the game. With nobody in it the player
+/// begins as `own`. In form 2 there were no points for speed.
 pub fn kept_from(n: [f64], own: u32) -> Kept {
-    let k = Kept { worn: own, own }
-    if n.len() < HEAD || n[0] != FORM { return k }
+    if n.len() >= HEAD - 1 && n[0] == 2.0 {
+        let now: Vec<f64> = [FORM]
+        for i in 1..n.len() {
+            if i == HEAD - 1 { now.push(0.0) }
+            now.push(n[i])
+        }
+        if n.len() == HEAD - 1 { now.push(0.0) }
+        return kept_from(now, own)
+    }
+    if n.len() < HEAD || n[0] != FORM { return begin(own) }
+    let k = Kept {}
     for i in 0..(n.len() - HEAD) / 3 {
         let o = HEAD + i * 3
         let .Some(species) = whole(n[o]) else { continue }
@@ -61,6 +149,48 @@ pub fn kept_from(n: [f64], own: u32) -> Kept {
         if species != HOOZAP || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
         let _ = k.add(Won { species, seed, time: n[o + 2] })
     }
+    if k.all.len() == 0 { return begin(own) }
+    k.worn = k.all[0].seed
     if whole(n[1]) is .Some(seed) { let _ = k.wear(seed) }
+    k.deaths = whole(n[2]) ?? 0
+    k.experience = (whole(n[3]) ?? 0).to_u64()
+    let p = Powers { health: whole(n[4]) ?? 0, stamina: whole(n[5]) ?? 0, heal: whole(n[6]) ?? 0, refill: whole(n[7]) ?? 0, swift: whole(n[8]) ?? 0 }
+    // Nobody has spent more than the level gives.
+    if p.spent() <= (k.level() - 1).to_u64() * POINTS.to_u64() { k.powers = p }
     k
+}
+
+/// The quickest a very good player beats one after the other, in seconds, and how far above them somebody can be who is beaten.
+const QUICK: f64 = 5.0
+const ABOVE: u32 = 10
+
+/// Whether the note `after` can honestly follow `before` within so many seconds. An empty `before` means a new player. The
+/// devices of other players ask this before they sign.
+pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
+    let b = kept_from(after, 0)
+    // Read and written again it has to be the same, so nothing in it was left out as nonsense.
+    let same = b.numbers()
+    if same.len() != after.len() || !(seconds >= 0.0) { return false }
+    for i in 0..same.len() { if same[i] != after[i] { return false } }
+    let a = if before.len() == 0 { begin(b.all[0].seed) } else { kept_from(before, 0) }
+    if b.deaths < a.deaths || before.len() == 0 && b.deaths > 0 { return false }
+    let deaths = (b.deaths - a.deaths).to_u64()
+    let lost: u64 = 0
+    for w in a.all { if !b.has(w.seed) { lost += 1 } }
+    let fresh: u64 = 0
+    for w in b.all { if !a.has(w.seed) { fresh += 1 } }
+    // Nobody disappears without a death. When all are gone it goes on with one somebody new, from the beginning.
+    if lost > deaths { return false }
+    let anew = AFRESH && lost == a.all.len() && b.experience < a.experience + 10 * fresh
+    if anew {
+        a.experience = 0
+        a.powers = Powers {}
+        fresh -= 1
+    }
+    // Whoever came and went in between was won too.
+    let wins = 1 + std.f64.min(seconds / QUICK, 1.0e6).to_u64()
+    if fresh + deaths - lost > wins + (if anew { 1 } else { 0 }) || deaths > wins { return false }
+    if b.experience < a.experience + worth(1) * fresh || b.experience > a.experience + wins * worth(a.level() + ABOVE) { return false }
+    let (p, q) = (a.powers, b.powers)
+    q.health >= p.health && q.stamina >= p.stamina && q.heal >= p.heal && q.refill >= p.refill && q.swift >= p.swift
 }

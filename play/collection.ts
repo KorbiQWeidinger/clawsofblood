@@ -1,55 +1,75 @@
-// The Hoozaps the player has won, and the one worn. The rules and the way they are written down are in play/kept.blood;
-// this file keeps the note on the device and tells everyone who listens when it changes.
+// What the player has: the Hoozaps that are theirs, the one worn, and the level. The rules and the way all this is written
+// down are in play/kept.blood; this file holds it for the page and tells everyone who listens when it changes.
 //
-// The device is only a place for now: later the devices of other players hold the note, signed, and nobody can edit it.
+// All of this is there twice, and nothing goes from one to the other. What happens offline stays on this device, where
+// nobody checks it. What happens online is signed by other players: chain.ts takes that note after every change and gives
+// it back at the next visit. together.ts says which of the two counts.
 
-/** Numbers of Hoozaps. They are never shown to players. */
-type Collection = {
-  /** The one the player began as, drawn by chance on the first visit. He can always be worn and is not in the list. */
-  own(): number;
-  /** Those that were won, the first one first. */
-  list(): number[];
-  worn(): number;
-  /** Changes to the look of `own` or of one in the list. False when he is not there. */
-  wear(seed: number): boolean;
-  changed(tell: () => void): void;
-};
+/** The five things a level can go into, in the order of `Powers.plus` in play/powers.blood. */
+type Power = 0 | 1 | 2 | 3 | 4;
+/** How strong the player is, see `kept_state` in play/root.blood. `now` and `next` hold most health, most stamina, how much of each comes back in a second, and speed in percent; `next` with one more point. */
+type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; next: number[] };
 
-const Collection: Collection & { open(m: PlayModule): void; add(seed: number): boolean } = (() => {
-  const KEY = 'wildbeat.collection', FIRST = 'wildbeat.hoozap', listeners: (() => void)[] = [];
-  let m: PlayModule | null = null, id = 0n, own = 0, worn = 0, list: number[] = [];
-  const saved = (): number[] => { if (location.hash === '#hold') return []; try { const n: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(n) ? n.map(Number) : []; } catch { return []; } };
-  // Who the player is has to be known at once, for the title, long before the rules are there. They check the note in `open`.
-  // Pictures and tests always begin as the plain one, with nothing saved.
+/** Hoozaps are named by their numbers. These are never shown to players. */
+const Collection = (() => {
+  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 14, listeners: (() => void)[] = [], hold = location.hash === '#hold', real = WILD && !hold;
+  let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], next: [] };
+  // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
+  // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
+  const remember = (n: number) => { if (!hold) try { localStorage.setItem(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
   const first = () => {
-    if (location.hash === '#hold') return 0;
-    try { const n = localStorage.getItem(FIRST); if (n && seed(Number(n))) return Number(n); } catch {}
-    const n = crypto.getRandomValues(new Uint32Array(1))[0]; try { localStorage.setItem(FIRST, String(n)); } catch {} return n;
+    if (hold) return 0;
+    try { const n = localStorage.getItem(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
+    const n = crypto.getRandomValues(new Uint32Array(1))[0]; remember(n); return n;
   };
-  const early = saved(); if (early[0] === 1 && seed(early[1]) && seed(early[2])) [, worn, own] = early; else worn = own = first();
-  /** Hands `n` numbers over for the time of one call. */
-  const lent = <R>(m: PlayModule, n: number, use: (at: At<Float64Array>) => R) => {
-    const size = Math.max(1, n) * 8, at = (m.blood_alloc(size, 16) >>> 0) as At<Float64Array>; if (!at) throw Error('out of memory');
+  // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
+  const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(localStorage.getItem(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
+  const own = first(), notes = [saved(), [] as number[]]; let side = 0, turning = { from() {}, to() {} };
+  const wears = () => { const n = notes[side][1]; return seed(n) ? n : own; }; let worn = wears();
+  /** Room for `bytes` during one call. */
+  const lent = <A, R>(m: PlayModule, bytes: number, use: (at: At<A>) => R) => {
+    const size = Math.max(16, bytes), at = (m.blood_alloc(size, 16) >>> 0) as At<A>; if (!at) throw Error('out of memory');
     try { return use(at); } finally { m.blood_free(at, size); }
   };
   const read = (m: PlayModule) => {
-    const n = lent(m, 0, at => m.play_kept_note(id, at, 0));
-    const note = lent(m, n, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
-    [, worn, own] = note; list = []; for (let i = 4; i < note.length; i += 3) list.push(note[i]);
-    return note;
+    const n = lent<Float64Array, number>(m, 0, at => m.play_kept_note(id, at, 0));
+    const note = notes[side] = lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
+    worn = note[1]; list = []; for (let i = 10; i < note.length; i += 3) list.push(note[i]);
+    const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
+    state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 9), next: s.slice(9, 14) };
   };
-  const keep = () => { const note = read(m!); try { localStorage.setItem(KEY, JSON.stringify(note)); } catch {} for (const f of listeners) f(); };
+  const keep = () => { read(m!); if (!side && real) try { localStorage.setItem(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
+  const begin = (module: PlayModule) => {
+    const old = id, note = notes[side]; id = lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
+    if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
+    m = module; keep();
+  };
   return {
-    own: () => own, list: () => [...list], worn: () => worn,
-    wear(seed) { if (!m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
-    add(seed) { if (!m || !m.play_kept_add(id, seed, Date.now())) return false; keep(); return true; },
-    changed(tell) { listeners.push(tell); },
-    open(module) {
-      const note = saved(), began = own;
-      id = lent(module, note.length, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, began); });
-      if (!id) throw Error('no room for the collection');
-      m = module; read(module); for (const f of listeners) f();
+    /** All that are there, the first one first. */
+    list: () => [...list], worn: () => worn, strength: () => state,
+    /** Changes to the look of one of them. False when he is not there, or in a fight. */
+    wear(seed: number) { if (Fights.on || !m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
+    /** The player has beaten a wild one: he is theirs now, and it counts as experience. */
+    beat(seed: number, level: number) { if (!m) return; m.play_kept_beat(id, seed, level, Date.now()); keep(); },
+    /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. */
+    lose(met: (seed: number) => number) {
+      if (!m) return; const n = list.length, left = list; lent<Float32Array, void>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); m!.play_kept_lose(id, at, n, Date.now()); });
+      keep(); if (side && !left.includes(worn)) remember(worn);
     },
+    /** Puts one point into one of the five. */
+    spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
+    /** Everything he has online, as others keep it, and back again. */
+    note: () => [...notes[1]], take(note: number[]) { notes[1] = [...note]; if (seed(note[1])) remember(note[1]); if (!side) return; worn = wears(); if (m) begin(m); },
+    /** Goes on with what he has online, or with what he has offline. */
+    online(on: boolean) { if (side === +on) return; turning.from(); side = +on; worn = wears(); turning.to(); if (m) begin(m); },
+    /** What the page does right before that, and as soon as `worn` is the other one. */
+    turn(does: typeof turning) { turning = does; },
+    /** Whether a note can honestly follow another within so many seconds. An empty `before` is a new player. */
+    fair(before: number[], after: number[], seconds: number) {
+      return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds) === 1; });
+    },
+    changed(tell: () => void) { listeners.push(tell); },
+    open(module: PlayModule) { begin(module); },
   };
 })();

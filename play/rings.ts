@@ -1,6 +1,6 @@
 // What your creature has left, as circles at the top right: level, stamina, health, always in this order and place. The
 // number inside is a percentage; for the level it is the level, and its ring is the way to the next one. The menu shows the
-// real numbers with a bar. A circle appears once something calls `Rings.set` for it, so level and health wait until they exist.
+// real numbers with a bar. A circle appears once something calls `Rings.set` for it, so nothing is shown before it exists.
 type Ring = 'level' | 'stamina' | 'health';
 type RingValue = {
   /** How full the ring is, 0 to 1. */
@@ -17,7 +17,7 @@ const Rings = (() => {
   const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {}, calm: Partial<Record<Ring, number>> = {};
   const at = (k: Ring) => document.getElementById(k)!, percent = (v: RingValue) => Math.round(Math.min(1, Math.max(0, v.part)) * 100);
   /** The bar in the menu goes on with the game. */
-  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
+  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (k === 'level') e.children[0].textContent = `${NAMES[k]} ${v.shown}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
     now[k] = v; tell(k); const p = percent(v), n = v.shown ?? p, key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;
@@ -31,14 +31,19 @@ const Rings = (() => {
     const box = document.createElement('div'); box.className = 'bars';
     for (const k of Object.keys(NAMES) as Ring[]) {
       const v = now[k]; if (!v) continue; const e = document.createElement('div'), [a, b] = v.of ?? [percent(v), 100];
-      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = v.shown === undefined ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
+      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = k !== 'level' ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
     }
     return box;
   };
   /** A small circle to put beside somebody else: the number is the level, the ring what is left of the health, 0 to 1. */
   const foe = () => {
-    const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b>';
+    const e = document.createElement('div'); let last = ''; e.className = 'ring foe'; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b>';
     return { e, set(level: number, health: number) { const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.lastElementChild!.textContent = String(level); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
   };
-  return { set, deny, bars, foe };
+  /** What stands above another person: the name, if there is one, and the level. */
+  const person = () => {
+    const e = document.createElement('div'), b = document.createElement('b'), ring = document.createElement('i'); e.className = 'person'; ring.className = 'ring'; e.append(b, ring);
+    return { e, set(level: number, name: string) { if (b.textContent !== name) b.textContent = name; if (ring.textContent !== String(level)) ring.textContent = String(level); } };
+  };
+  return { set, deny, bars, foe, person };
 })();

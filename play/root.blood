@@ -26,12 +26,23 @@ pub struct Flight {
     pilot: Pilot = Pilot {}
     alone: f32 = 0.0
     other: Option<hoozap_moves.Bird> = .None
+    /// What he is in a fight, and what the computer is about to do there while it flies him.
+    me: Fighter = Fighter { who: PLAYER }
+    mind: Mind = Mind {}
+    beat: u64 = 0
+    /// Seconds until the wild ones may go for him: whoever has just come into the world is left alone.
+    calm: f32 = 7.0
+    level: u32 = 1
+    /// The wild ones as they were after the last step: whom he can hit, and what his mind has to know of them.
+    foes: Vec<hoozap_moves.Life> = []
+    others: Vec<Seen> = []
+    /// What his attacks did to them and what they do not know yet.
+    dealt: Vec<Dealt> = []
+    hold: Hold = Hold {}
     /// How far the camera has gone round to his front, and where he stands in the picture then.
     turned: f32 = 0.0
     free: hoozap_moves.Free = hoozap_moves.Free { x: 0.0, y: 0.0, wide: 2.0, high: 2.0 }
-    attack: hoozap_moves.Attack = hoozap_moves.Attack {}
-    /// For how many more seconds he tries the attack he was asked for. So a press a moment too early still counts.
-    asked: f32 = 0.0
+    strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}
     /// Crystals to practise on, at most `CRYSTALS`. There are none unless the page asks for them.
     crystals: Vec<hoozap_moves.Target> = []
     planted: u32 = 0
@@ -39,41 +50,92 @@ pub struct Flight {
     swing: f32 = 0.0
 }
 
+@derive(Copy)
+priv struct Dealt { who: u32, mark: u64, hurt: i32, way: math.Vec3, push: math.Vec3, stun: f32 }
+
 const CRYSTALS: u64 = 4
-const PATIENCE: f32 = 0.18
+
 /// How fast he drifts while he comes apart on the ground.
 const AWAY: f32 = 4.0
 
-/// Begins the Thunder Jump, bent toward a target and round what stands in the way.
-pub fn Flight.jump(mut f: Flight, wish: hoozap_moves.Wish) {
-    if f.bird.tired() {
+/// Tries the attack he was asked for.
+pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
+    let kind = f.strikes.wants()
+    if kind == 0 || f.me.stunned > 0.0 { return }
+    if f.bird.tired(kind) {
         f.bird.fail(true)
-        f.asked = 0.0
+        f.strikes.forget()
         return
     }
-    // From the ground he jumps up and to where the stick points.
+    f.begin(kind, wish)
+}
+
+/// Begins attack `kind` if he can: a jump goes round what stands in the way, the others find their target.
+priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     let b = f.bird
     let ask = wish
-    if b.on != .Air {
+    if kind == hoozap_moves.THUNDER && b.on != .Air {
+        // From the ground he jumps up and to where the stick points.
         b.airborne(std.f32.max(b.speed, AWAY), 0.0)
-        if wish.go > 0.1 { b.yaw = wish.aim }
+        if wish.go > 0.1 { b.yaw = wish.aim } else {
+            for o in f.others { if o.who == f.hold.who { b.yaw += to_foe(b, o.bird) } }
+        }
         ask = hoozap_moves.Wish { climb: 0.45 }
     }
-    // The count starts somewhere else each time, or every visit would begin with the same luck.
-    if f.attack.mark == 0 { f.attack.mark = 1 + (std.f64.max(f.time, 0.0) * 1000.0).to_u64() * 256 }
-    let lives: Vec<hoozap_moves.Life> = []
+    if f.strikes.now.mark == 0 { f.strikes.now = first_attack(PLAYER, f.time) }
+    let lives = f.foes.clone()
     for t in f.crystals { lives.push(t.life) }
-    let plan = f.attack.plan(b, ask, lives)
-    let room: [f32; 4] = [0.0; 4]
-    for i in 0..4 {
-        room[i] = f.wood.room(b, plan.ways[i])
-        if room[i] >= hoozap_moves.JUMP { break }
-    }
-    let k = hoozap_moves.best(room)
-    if f.attack.jump(mut b, plan, k, room[k]) {
+    let plan = f.strikes.now.plan_at(kind, b, ask, lives, f.hold.who)
+    let (k, room) = free_way(plan, b, f.wood, lives)
+    if f.strikes.begin(mut b, plan, k, room) {
         f.bird = b
-        f.asked = 0.0
+        f.me.wind = -1.0
     }
+}
+
+/// Hits whom he comes by. The wild ones learn of it in their next step.
+priv fn Flight.hits(mut f: Flight) {
+    for i in 0..f.foes.len() {
+        match f.strikes.strike(mut f.foes[i]) {
+            .Nothing => {}
+            .Missed => { f.dealt.push(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt: 0, way: f.strikes.now.way, push: f.strikes.now.way, stun: 0.0 }) }
+            .Hit { hurt, push, stun } => {
+                f.dealt.push(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt, way: f.strikes.now.way, push, stun })
+                f.mind.cheer()
+            }
+        }
+    }
+}
+
+/// The computer in his place: it flies him and fights back, but goes for nobody by itself.
+priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoozap_moves.Wish {
+    f.pilot.time += d
+    f.mind.wait(d)
+    let beat = (std.f64.max(f.time, 0.0) * 10.0).to_u64()
+    let foe: Option<hoozap_moves.Bird> = .None
+    for o in f.others { if o.who == f.mind.foe && o.ready { foe = .Some(o.bird) } }
+    if beat != f.beat && f.alone > 0.5 {
+        f.beat = beat
+        match f.mind.think(f.me, f.strikes.now, f.bird, f.others, beat, false, 0.5) {
+            .Fly => {}
+            .Strike { kind } => {
+                f.me.wind = 0.0
+                f.me.kind = kind
+            }
+            .Dodge { side } => { f.begin(hoozap_moves.THUNDER, hoozap_moves.Wish { turn: side, climb: 0.2 }) }
+        }
+    }
+    if f.me.wind >= f.me.glows() {
+        f.me.wind = -1.0
+        if foe is .Some(o) { f.begin(f.me.kind, at_foe(f.bird, o)) }
+    }
+    if foe is .Some(o) && f.mind.fear <= 0.0 {
+        let ground = near.ground
+        for h in near.ahead { ground = std.f32.max(ground, h) }
+        f.pilot.over_to(f.bird)
+        return f.mind.chase(f.bird, o, ground + 4.0, f.me.wind >= 0.0)
+    }
+    f.pilot.wish(f.bird, near, f.other ?? f.bird, if f.other is .Some(_) { SHY } else { -1.0 }, d)
 }
 
 /// Keeps crystals ahead of him: a new one grows where one was broken or left far behind.
@@ -134,6 +196,18 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         while left > 1.0e-6 {
             let d = std.f32.min(left, 1.0 / 60.0)
             f.look -= d
+            f.calm -= d
+            f.me.rest(d)
+            if !f.me.alive() {
+                // Beaten: nothing moves him any more, and the camera stays with him.
+                let still = f.bird
+                let _ = f.strikes.step(mut still, d)
+                f.strikes.now.ahead = f.strikes.now.ahead.scale(1.0 - hoozap_moves.ease(7.0, d))
+                f.camera.follow(f.looked_at(), [0.0, 0.0], aspect, d)
+                f.time += d.to_f64()
+                left -= d
+                continue
+            }
             let foot = f.bird.on != .Air
             let near = f.floor.meet(f.sky.around(f.bird, f.time), f.wood, f.bird)
             f.below = [near.ground, near.tilt[0], near.tilt[1]]
@@ -141,42 +215,46 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             let go = std.f32.min(1.0, std.f32.sqrt(turn * turn + climb * climb))
             let aim = f.camera.ahead() + std.f32.atan2(turn, climb)
             let wants = hoozap_moves.Wish { turn, climb, flap, dive, go, aim }
-            // On the ground he stands and waits for the player.
-            if f.alone > 0.0 && !foot {
-                f.pilot.time += d
-                let other = f.other ?? f.bird
-                let alarm: f32 = if f.other is .Some(_) { SHY } else { -1.0 }
-                let own = f.pilot.wish(f.bird, near, other, alarm, d)
+            // On the ground he stands and waits for the player, unless somebody is after him.
+            if f.alone > 0.0 && (!foot || f.mind.foe != 0 || f.me.since < 3.0) {
+                let own = f.own_wish(near, d)
                 let k = f.alone
                 wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
+            if f.alone <= 0.0 {
+                let foe: Option<hoozap_moves.Bird> = .None
+                for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
+                if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
+                wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, d)
+            } else { f.hold.look([0.0, 0.0], d) }
+            // Stunned he only falls.
+            if f.me.stunned > 0.0 && !foot { wants = hoozap_moves.Wish { climb: -0.4 } }
             if f.look <= 0.0 {
                 f.steer = if foot { 0.0 } else { f.wood.steer(f.bird, wants.turn, f.steer) }
                 f.look = 0.05
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
             f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..wants }
-            if f.asked > 0.0 {
-                f.asked -= d
-                f.jump(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, go, aim })
-            }
+            f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, go, aim })
             // While an attack holds him it moves him. What is left of the time he flies.
-            let fly = f.attack.step(mut f.bird, d)
+            let fly = f.strikes.step(mut f.bird, d)
             if fly > 0.0 { f.bird.step(f.wish, near, fly) }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
-                let _ = f.crystals[i].meet(f.attack)
+                let _ = f.crystals[i].meet(mut f.strikes)
             }
+            f.hits()
             f.plant()
             f.touched = f.wood.hold(mut f.bird)
             f.pose.follow(f.bird, f.wish, d)
-            f.camera.follow(f.left_behind(), [look_x * d / whole, look_y * d / whole], aspect, d)
+            f.pose.act(f.strikes.now)
+            f.camera.follow(f.looked_at(), [look_x * d / whole, look_y * d / whole], aspect, d)
             f.time += d.to_f64()
             left -= d
         }
         // Without a step the camera is still the turned one of the last call: put it back before turning it again.
         if dt > 1.0e-6 || f.swing > 0.0 || f.turned > 0.0 {
-            if dt <= 1.0e-6 { f.camera.follow(f.left_behind(), [0.0, 0.0], aspect, 0.0) }
+            if dt <= 1.0e-6 { f.camera.follow(f.looked_at(), [0.0, 0.0], aspect, 0.0) }
             swung(mut f.camera, f.left_behind(), f.swing)
             if f.turned > 0.0 { f.camera.front(f.left_behind(), f.turned, f.free, aspect) }
             keep_clear(mut f, dt)
@@ -198,17 +276,27 @@ pub fn zoom(id: u64, far: f32) -> f32 {
 /// Where the camera thinks he is: when he jumps it stays behind for a moment, so that one sees the bolt leave.
 priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
     let b = f.bird
-    b.x -= f.attack.ahead.x.to_f64()
-    b.y -= f.attack.ahead.y.to_f64()
-    b.z -= f.attack.ahead.z.to_f64()
+    b.x -= f.strikes.now.ahead.x.to_f64()
+    b.y -= f.strikes.now.ahead.y.to_f64()
+    b.z -= f.strikes.now.ahead.z.to_f64()
     b
 }
 
-/// Asks for an attack: 1 is the Thunder Jump. It goes where he is steered.
+/// The same with his head toward his target, for the camera to look that way.
+priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
+    let b = f.left_behind()
+    b.yaw += f.hold.glance[0]
+    b.climb += f.hold.glance[1]
+    // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
+    if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
+    b
+}
+
+/// Presses attack button 1 or 2. What comes of it stands in `Strikes.press`.
 @export("play_attack")
-pub fn attack(id: u64, which: u32) -> u32 {
+pub fn attack(id: u64, button: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        if which == 1 { f.asked = PATIENCE }
+        f.strikes.press(button)
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -230,17 +318,77 @@ pub fn front(id: u64, k: f32, x: f32, y: f32, wide: f32, high: f32) -> u32 {
 /// computer, so that one hands over to the other softly.
 @export("play_alone")
 pub fn alone(id: u64, flock: u64, k: f32) -> u32 {
-    let .Some((bird, _, _)) = seen_by(id) else { return 0 }
-    let other: Option<hoozap_moves.Bird> = .None
-    if k > 0.0 { if (std.hot.try_with_box<Flock, Option<hoozap_moves.Bird>>(flock) { f => f.nearest_to(bird) }) is .Some(found) { other = found } }
+    let .Some(g) = guest(id) else { return 0 }
+    let .Some((other, lives, others)) = std.hot.try_with_box<Flock, (Option<hoozap_moves.Bird>, Vec<hoozap_moves.Life>, Vec<Seen>)>(flock) { f =>
+        (f.nearest_to(g.bird), f.lives(g.me), f.others(g, g.me, g.bird))
+    } else { return 0 }
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        if k > 0.0 && f.alone <= 0.0 { f.pilot = Pilot.over(f.bird) }
+        if k > 0.0 && f.alone <= 0.0 {
+            f.pilot = Pilot.over(f.bird)
+            f.mind = Mind {}
+        }
         f.alone = k
         f.other = other
+        f.foes = lives.clone()
+        f.others = others.clone()
+        f.hold.choose(f.bird, others, if f.strikes.now.time < 1.0 { f.strikes.now.aimed } else { 0 })
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
+
+/// The number of the enemy the player keeps as his target, 0 for nobody.
+@export("play_target")
+pub fn target(id: u64) -> u32 { std.hot.try_with_box<Flight, u32>(id) { f => if f.me.alive() { f.hold.who } else { 0 } } ?? 0 }
+
+/// The player of flight `id` as the wild ones meet him.
+priv fn guest(id: u64) -> Option<Guest> {
+    std.hot.try_with_box<Flight, Guest>(id) { f =>
+        // Whom he has just struck at is the one he goes for.
+        let foe = if f.alone > 0.5 { f.mind.foe } else if f.strikes.now.time < 6.0 { f.strikes.now.aimed } else { 0 }
+        Guest { bird: f.bird, me: f.me, attack: f.strikes.now, ready: f.calm <= 0.0, foe }
+    }
+}
+
+/// What the player is worth in a fight: his full health and how much of it comes back a second. The first time, after
+/// [[start]], he is given all of it; when his full health grows later, what he has grows as much.
+@export("play_strength")
+pub fn strength(id: u64, level: u32, health: u32, heal: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        let most = std.num.max(1, health.to_i32())
+        f.me.health = std.num.min(most, f.me.health + std.num.max(0, most - f.me.most))
+        f.me.most = most
+        f.me.heal = heal
+        f.level = level
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// How the player stands in his fights. Writes his health and his full health; the seconds since he was beaten, below zero
+/// until then, and since he was hit; how far the glow before a strike of the computer has come, from 0 to 1; the level of
+/// whoever hit him last, 0 when nobody did; and 1 while he is in a fight.
+@export("play_state")
+pub fn state(id: u64, flock: u64, mut out: [f32]) -> u32 {
+    if out.len() < 7 { return 0 }
+    let .Some(g) = guest(id) else { return 0 }
+    let .Some((level, quiet)) = std.hot.try_with_box<Flock, (u32, f32)>(flock) { f =>
+        let level: u32 = 0
+        for w in f.all { if w.seed == g.me.by { level = w.level } }
+        (level, f.quiet)
+    } else { return 0 }
+    out[0] = g.me.health.to_f32()
+    out[1] = g.me.most.to_f32()
+    out[2] = g.me.gone
+    out[3] = g.me.since
+    out[4] = std.f32.max(0.0, g.me.wind / g.me.glows())
+    out[5] = level.to_f32()
+    out[6] = if quiet < FIGHTS { 1.0 } else { 0.0 }
+    1
+}
+
+/// A fight is over when nobody has been after the other for so many seconds.
+const FIGHTS: f32 = 5.0
 
 /// Puts up crystals to practise on.
 @export("play_practise")
@@ -322,9 +470,9 @@ pub fn turn_camera(id: u64, yaw: f32, up: f32, far: f32, wide: f32) -> u32 {
 
 /// `f32` numbers [[see]] writes: the camera's matrix, the bird's matrix, the camera as the bird's shaders want it, his
 /// joints, then what `Seen` in host.ts names. From 104 on the attack: what `Attack.show` writes, the way he goes in his own
-/// axes, how many crystals there are, and what `Target.show` writes for each. From 156 on his feet, whether he is on the ground, and
+/// axes, how many crystals there are, and what `Target.show` writes for each. Then his feet, whether he is on the ground, and
 /// the shade below him.
-pub const VIEW: u64 = 176
+pub const VIEW: u64 = 188
 
 priv fn put(mut out: [f32], o: u64, m: math.Mat4) {
     for k in 0..4 {
@@ -364,7 +512,7 @@ pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera,
 @export("play_see")
 pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     if out.len() < VIEW || at.len() < 5 { return 0 }
-    let .Some((c, b, p, aspect, touched, swerve, ground, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, [f32; 3], hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.below, f.attack, f.crystals.clone()) } else { return 0 }
+    let .Some((c, b, p, aspect, touched, swerve, ground, a, crystals)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Pose, f32, bool, f32, [f32; 3], hoozap_moves.Attack, Vec<hoozap_moves.Target>)>(id) { f => (f.camera, f.bird, f.pose, f.aspect, f.touched, f.swerve, f.below, f.strikes.now, f.crystals.clone()) } else { return 0 }
     at[0] = c.x
     at[1] = c.y
     at[2] = c.z
@@ -375,23 +523,32 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     let own: Vec<f32> = Vec.filled(DRAWN, 0.0)
     drawn(b, p, c, lens, aspect, high, 1.0, mut own, 0)
     for i in 0..64 { out[16 + i] = own[i] }
-    for i in 0..8 { out[156 + i] = own[64 + i] }
-    row(mut out, 164, math.Vec3.new(if b.on == .Ground { 2.0 } else if b.on == .Landing { 1.0 } else { 0.0 }, b.pace, b.low), b.launch)
+    for i in 0..8 { out[132 + i] = own[64 + i] }
+    row(mut out, 140, math.Vec3.new(if b.on == .Ground { 2.0 } else if b.on == .Landing { 1.0 } else { 0.0 }, b.pace, b.low), b.launch)
     let above = std.f32.max(b.y.to_f32() - ground[0] - hoozap_moves.STAND, 0.0)
     let open = hoozap_moves.smooth(0.05, 0.8, above)
-    row(mut out, 168, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
-    row(mut out, 172, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), b.fails.to_f32() + (if b.fizzled { 0.5 } else { 0.0 }))
+    row(mut out, 144, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
+    row(mut out, 148, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), b.fails.to_f32() + (if b.fizzled { 0.5 } else { 0.0 }))
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
+    // Without the last four numbers: he is where he is.
     a.show(b, mut out, 104)
-    row(mut out, 120, p.inside(a.way), crystals.len().to_f32())
-    for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 124 + i * hoozap_moves.TARGET) }
+    row(mut out, 128, p.inside(a.way), crystals.len().to_f32())
+    for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 152 + i * hoozap_moves.TARGET) }
     let below = std.f32.max(SEA - 3.0, voltwood.floor_under(b.x, b.y, b.z))
     row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
     row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
     row(mut out, 100, math.Vec3.new(b.beat, if touched { 1.0 } else { 0.0 }, swerve), if b.beating { 1.0 } else { 0.0 })
     1
+}
+
+/// Writes every attack that can be seen, `Attack.show` for each, with places counted from him. Returns how many.
+@export("play_strikes")
+pub fn strikes(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < hoozap_moves.SHOWN * 3 { return 0 }
+    let .Some((s, b)) = std.hot.try_with_box<Flight, (hoozap_moves.Strikes, hoozap_moves.Bird)>(id) { f => (f.strikes, f.bird) } else { return 0 }
+    s.show(b, mut out, 0)
 }
 
 /// The bird's own place: x, y, z, and which way he flies as yaw and climb.
@@ -410,13 +567,10 @@ pub fn where_(id: u64, mut at: [f64]) -> u32 {
 /// The player's bird and camera, and the picture's shape.
 priv fn seen_by(id: u64) -> Option<(hoozap_moves.Bird, hoozap_moves.Camera, f32)> { std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Camera, f32)>(id) { f => (f.bird, f.camera, f.aspect) } }
 
-/// Opens a flock of wild Hoozaps. `won` are the numbers of those that will not come any more. Returns its handle, 0 when
-/// there is no room.
+/// Opens a flock of wild Hoozaps. Returns its handle, 0 when there is no room.
 @export("play_wild_open")
-pub fn wild_open(won: [u32]) -> u64 {
-    let f = Flock {}
-    for s in won { f.won.push(s) }
-    match std.hot.try_box_new(f) {
+pub fn wild_open() -> u64 {
+    match std.hot.try_box_new(Flock {}) {
         .Ok(h) => h,
         .Err(_) => 0,
     }
@@ -426,24 +580,45 @@ pub fn wild_open(won: [u32]) -> u64 {
 /// Returns the number of the one that the player of flight `id` has won in this step, 0 when there was none.
 @export("play_wild_step")
 pub fn wild_step(flock: u64, id: u64, dt: f32, now: f64, clock: f64) -> u32 {
-    let .Some((bird, _, _)) = seen_by(id) else { return 0 }
-    // Whom he meets while the player is in the menu is not won.
-    let away = std.hot.try_with_box<Flight, bool>(id) { f => f.alone > 0.0 } ?? false
+    let .Some(g) = guest(id) else { return 0 }
+    let dealt = std.hot.try_with_box_mut<Flight, Vec<Dealt>>(id) { f =>
+        let all = f.dealt.clone()
+        f.dealt = []
+        all
+    } ?? []
+    let near = (std.hot.try_with_box<Flight, u32>(id) { f => f.level } ?? 1).to_f32()
     let won = std.hot.try_with_box_mut<Flock, u32>(flock) { f =>
-        f.gather(bird.x, bird.z, clock, f.squares.len() == 0)
-        f.step(bird, dt, now)
-        if dt > 0.0 && !away { f.win(bird) } else { 0 }
+        f.near = near
+        f.gather(g.bird.x, g.bird.z, clock, f.squares.len() == 0)
+        for d in dealt {
+            f.hurt(d.who, PLAYER, d.mark, d.hurt, d.way, d.push, d.stun)
+            f.quiet = 0.0
+        }
+        f.step(mut g, dt, now)
+        if dt > 0.0 { f.win(PLAYER) } else { 0 }
+    }
+    let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        // The jolt of a hit is all they can do to his flight.
+        f.bird.speed = g.bird.speed
+        if g.me.stunned > f.me.stunned { f.bird.yaw = g.bird.yaw }
+        f.bird.bank = g.bird.bank
+        f.bird.climb = g.bird.climb
+        f.me = g.me
+        true
     }
     won ?? 0
 }
 
-/// Forgets all that fly, so that the next step finds everyone at home around the player.
+/// Forgets all that fly, so that the next step finds everyone at home around the player. `won` are the numbers of those
+/// that do not come any more.
 @export("play_wild_clear")
-pub fn wild_clear(flock: u64) -> u32 {
+pub fn wild_clear(flock: u64, won: [u32]) -> u32 {
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         f.all = []
         f.squares = []
         f.nests = []
+        f.won = []
+        for s in won { f.won.push(s) }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -484,40 +659,59 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
 /// the way he flies and his speed, then his level, his health from 0 to 1 and two spare ones.
-pub const SHOWN: u64 = 84
+pub const SHOWN: u64 = 116
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
 @export("play_wild_see")
 pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]) -> u32 {
     let .Some((_, c, aspect)) = seen_by(id) else { return 0 }
-    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, f32)>>(flock) { f =>
-        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, f32)> = []
-        for w in f.all { all.push((w.seed, w.bird, w.pose, w.size(), w.level, w.health)) }
+    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack)>>(flock) { f =>
+        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack)> = []
+        for w in f.all {
+            // What is left over from the last step they fly on straight, so that no picture shows them standing still.
+            let b = w.bird
+            if w.age > CRADLE && w.me.alive() && !w.attack.holds() {
+                let v = b.way().scale(b.speed * f.owed)
+                b.x += v.x.to_f64()
+                b.y += v.y.to_f64()
+                b.z += v.z.to_f64()
+            }
+            all.push((w.seed, b, w.pose, w.size(), w.level, w.me, w.attack))
+        }
         all
     } else { return 0 }
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     let n: u64 = 0
-    for (seed, b, p, size, level, health) in all {
+    for (seed, b, p, size, level, me, a) in all {
         if (n + 1) * SHOWN > out.len() || n + 1 > seeds.len() { break }
         let o = n * SHOWN
         drawn(b, p, c, lens, aspect, high, size, mut out, o)
         row(mut out, o + DRAWN, math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32()), size)
         row(mut out, o + DRAWN + 4, b.way(), b.speed)
-        row(mut out, o + DRAWN + 8, math.Vec3.new(level.to_f32(), health, 0.0), 0.0)
+        row(mut out, o + DRAWN + 8, math.Vec3.new(level.to_f32(), me.health.to_f32() / me.most.to_f32(), std.f32.max(0.0, me.wind / me.glows())), me.since)
+        a.show(b, mut out, o + DRAWN + 12)
+        row(mut out, o + DRAWN + 40, p.inside(a.way), me.gone)
+        out[o + DRAWN + 23] = me.burst(a)
         seeds[n] = seed
         n += 1
     }
     n.to_u32()
 }
 
-/// Where the last one was won: x, y, z.
-@export("play_wild_spot")
-pub fn wild_spot(flock: u64, mut at: [f64]) -> u32 {
-    let .Some(p) = std.hot.try_with_box<Flock, [f64; 3]>(flock) { f => f.spot } else { return 0 }
-    if at.len() < 3 { return 0 }
-    for i in 0..3 { at[i] = p[i] }
-    1
+/// Who has fallen since the last call, one at a time: writes the place and the level into `at` and returns his number, with
+/// `at[4]` 1 when the player has won him. 0 when there is none left.
+@export("play_wild_fallen")
+pub fn wild_fallen(flock: u64, mut at: [f64]) -> u32 {
+    if at.len() < 5 { return 0 }
+    let one = std.hot.try_with_box_mut<Flock, Option<Fall>>(flock) { f => (try f.fallen.pop()).ok() } ?? .None
+    let .Some(w) = one else { return 0 }
+    at[0] = w.x
+    at[1] = w.y
+    at[2] = w.z
+    at[3] = w.level.to_f64()
+    at[4] = if w.by == PLAYER { 1.0 } else { 0.0 }
+    w.seed
 }
 
 /// Tells which nest trees stand around, as the forest's `voltwood_props` writes them. Everything else in the list is passed over.
@@ -630,14 +824,85 @@ pub fn kept_open(note: [f64], own: u32) -> u64 {
     }
 }
 
-/// Adds the Hoozap `seed`, won at `time` in milliseconds since 1970. Returns 0 when he is there already.
-@export("play_kept_add")
-pub fn kept_add(id: u64, seed: u32, time: f64) -> u32 {
-    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.add(Won { species: HOOZAP, seed, time }) }
+/// Whether the note `after` can honestly follow `before` within so many seconds: see `fair` in kept.blood.
+@export("play_kept_fair")
+pub fn kept_fair(before: [f64], after: [f64], seconds: f64) -> u32 { if fair(before, after, seconds) { 1 } else { 0 } }
+
+/// Frees the handle of a collection.
+@export("play_kept_close")
+pub fn kept_close(id: u64) { std.hot.box_drop<Kept>(id) }
+
+/// The player has beaten the Hoozap `seed` of this level, at `time` in milliseconds since 1970.
+@export("play_kept_beat")
+pub fn kept_beat(id: u64, seed: u32, level: u32, time: f64) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k =>
+        k.beat(Won { species: HOOZAP, seed, time }, level)
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// The player has died at `time`: takes one away, see `Kept.lose`, which also says what `met` is. The note tells who is left and who he is now.
+@export("play_kept_lose")
+pub fn kept_lose(id: u64, met: [f32], time: f64) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, u32>(id) { k => k.lose(met, time) }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Spends one point on 0 health, 1 stamina, 2 health recovery or 3 stamina recovery. Returns 0 when there is none.
+@export("play_kept_spend")
+pub fn kept_spend(id: u64, which: u32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.spend(which) }
     if ok is .Some(true) { 1 } else { 0 }
 }
 
-/// Changes to the look of `seed`. Returns 0 when he is not in the collection.
+/// How many numbers [[kept_state]] writes.
+pub const STATE: u64 = 14
+
+/// Writes how strong the player is: the level, the experience for the next one so far and in all, the points to spend; then
+/// most health, most stamina, how much of each comes back in a second, and speed as a percentage of the full speed;
+/// then the same five, each with one more point.
+@export("play_kept_state")
+pub fn kept_state(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < STATE { return 0 }
+    let .Some((experience, points, p)) = std.hot.try_with_box<Kept, (u64, u64, Powers)>(id) { k => (k.experience, k.points(), k.powers) } else { return 0 }
+    let (level, so_far) = level_from(experience)
+    out[0] = level.to_f32()
+    out[1] = so_far.to_f32()
+    out[2] = needed(level).to_f32()
+    out[3] = points.to_f32()
+    let now = p.all()
+    for i in 0..THINGS {
+        out[4 + i.to_u64()] = now[i.to_u64()]
+        out[9 + i.to_u64()] = p.plus(i).all()[i.to_u64()]
+    }
+    1
+}
+
+/// Gives the player's flight his stamina, how much he can have and how much comes back in a second, and his speed as a
+/// percentage. What is left of his stamina stays the same part of it.
+@export("play_reserve")
+pub fn reserve(id: u64, most: f32, back: f32, speed: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        f.bird.reserve = most / STAMINA
+        f.bird.refill = back / REFILL
+        f.bird.quicken(speed / 100.0)
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Tells the wild ones the level of the players around. It counts for those who come from now on.
+@export("play_wild_near")
+pub fn wild_near(flock: u64, level: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+        f.near = level
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// Changes to the look of `seed`. Returns 0 when he is not there.
 @export("play_kept_wear")
 pub fn kept_wear(id: u64, seed: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.wear(seed) }
@@ -652,6 +917,79 @@ pub fn kept_note(id: u64, mut out: [f64]) -> u32 {
     n.len().to_u32()
 }
 
+/// How he flies, for the network, see others.blood. `age` is how many seconds ago the birth `seed` began, below 0 once
+/// he flies.
+@export("play_form")
+pub fn form(id: u64, age: f32, seed: u32, mut out: [u32]) -> u32 {
+    let .Some((b, a)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Attack)>(id) { f => (f.bird, f.strikes.now) } else { return 0 }
+    if out.len() < 3 { return 0 }
+    let f = pack(b, a, Coming { age, seed })
+    for i in 0..3 { out[i] = f[i] }
+    1
+}
+
+/// The other players, behind a handle of their own, 0 when there is no room.
+@export("play_others")
+pub fn others() -> u64 {
+    match std.hot.try_box_new(Others {}) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+/// Takes the news of the network and lets everybody fly on by `dt` seconds.
+@export("play_others_step")
+pub fn others_step(id: u64, news: [f64], dt: f32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Others, bool>(id) { q =>
+        q.step(news, std.f32.clamp(dt, 0.0, 0.1))
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+/// Metres up to which another player is drawn.
+const FAR_BIRD: f64 = 450.0
+/// Numbers for each of the others: `DRAWN`, his attack as `Attack.show` writes it with its places counted from the camera,
+/// and how far he has come apart with its way in his own axes.
+const OTHER: u64 = DRAWN + 32
+/// Writes `OTHER` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
+/// he is being born, and the number of the birth, and `births` its place x, y, z, the yaw, how long ago it began, and his id in two halves. The
+/// nearest come first. Returns how many.
+@export("play_others_see")
+pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u32], mut births: [f64]) -> u32 {
+    let .Some((c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, f32)>(flight) { f => (f.camera, f.aspect) } else { return 0 }
+    let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
+    let room = std.num.min(out.len() / OTHER, std.num.min(looks.len() / 3, births.len() / 7))
+    let .Some((all, seeds, places)) = std.hot.try_with_box<Others, (Vec<f32>, Vec<u32>, Vec<f64>)>(id) { q =>
+        let near: Vec<(f64, u64)> = []
+        for i in 0..q.all.len() {
+            let b = q.all[i].bird
+            let d = std.f64.sqrt((b.x - c.x) * (b.x - c.x) + (b.y - c.y) * (b.y - c.y) + (b.z - c.z) * (b.z - c.z))
+            if d < FAR_BIRD { near.push((d, i)) }
+        }
+        near.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else if a.0 > b.0 { std.Ordering.Greater } else { std.Ordering.Equal } }
+        near.truncate(room)
+        let all: Vec<f32> = Vec.filled(near.len() * OTHER, 0.0)
+        let seeds: Vec<u32> = []
+        let places: Vec<f64> = []
+        for k in 0..near.len() {
+            let o = q.all[near[k].1]
+            let at = k * OTHER
+            drawn(o.bird, o.pose, c, lens, aspect, high, 1.0, mut all, at)
+            o.attack.show(o.bird, mut all, at + DRAWN)
+            let from = [(o.bird.x - c.x).to_f32(), (o.bird.y - c.y).to_f32(), (o.bird.z - c.z).to_f32()]
+            for i in 0..6 { all[at + DRAWN + i] += from[i % 3] }
+            for i in 0..3 { all[at + DRAWN + 24 + i] += from[i] }
+            row(mut all, at + DRAWN + 28, o.pose.inside(o.attack.way), o.attack.burst())
+            for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed] { seeds.push(n) }
+            for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64(), o.id[0], o.id[1]] { places.push(n) }
+        }
+        (all, seeds, places)
+    } else { return 0 }
+    for i in 0..all.len() { out[i] = all[i] }
+    for i in 0..seeds.len() { looks[i] = seeds[i] }
+    for i in 0..places.len() { births[i] = places[i] }
+    seeds.len().to_u32() / 3
+}
+
 /// Keeps every export reachable from the module's entry.
 @export("play_root")
 pub fn root(flag: u32) -> u32 {
@@ -660,11 +998,17 @@ pub fn root(flag: u32) -> u32 {
     let wide: [f64; 1] = [0.0]
     let text: [u8; 1] = [0]
     let seeds: [u32; 1] = [0]
-    let f = wild_open(seeds)
+    let f = wild_open()
     let k = kept_open(wide, 0)
-    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_add(k, 1, 0.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
+    let three: [u32; 1] = [0]
+    let all = others()
+    let _ = form(id, -1.0, 0, mut three)
+    let _ = others_step(all, wide, 0.0)
+    let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
+    kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 0) + practise(id) + zoom(id, 1.0).to_u32()
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, 0.0) + strength(id, 1, 100, 1.0) + state(id, f, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }

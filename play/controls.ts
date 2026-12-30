@@ -16,14 +16,17 @@ const MOVES: Move[] = [
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 // All attacks lie on two buttons: Q and E, the left and right mouse button, X and Y, a tap and a flick up. The second one
-// alone is the Thunder Jump, because evading can't wait to see whether another press follows. The first one is free until
-// its attack is built. DESIGN.md has the plan.
+// alone is the Thunder Jump, because evading can't wait to see whether another press follows. What a combination does
+// stands in `Strikes.press`.
 const COMBOS: Move[] = [
+  { name: 'Feather Volley', pad: '{X}', touch: '{tap} Tap right', keys: '{Q} or click' },
+  { name: 'Thunder Shock', pad: '{X} {X}', touch: '{tap} {tap} Tap twice', keys: '{Q} {Q}' },
+  { name: 'Lightning Strike', pad: '{X} {X} {Y}', touch: '{tap} {tap} {up} Tap twice, flick up', keys: '{Q} {Q} {E}' },
   { name: 'Thunder Jump', pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
 ];
 
 type Device = 'pad' | 'touch' | 'keys';
-type Asked = { turn: number; climb: number; flap: number; dive: number; /** How far to turn the view, to the right and up, as angles. */ lookX: number; lookY: number; /** How much farther away the camera goes, 1 for no change. */ zoom: number; /** The attack that was just asked for, 0 for none. 1 is the Thunder Jump. */ attack: number };
+type Asked = { turn: number; climb: number; flap: number; dive: number; /** How far to turn the view, to the right and up, as angles. */ lookX: number; lookY: number; /** How much farther away the camera goes, 1 for no change. */ zoom: number; /** The attack button that was just pressed, 1 or 2, or 0 for none. */ attack: number };
 
 const Controls = (canvas: HTMLCanvasElement) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -41,28 +44,29 @@ const Controls = (canvas: HTMLCanvasElement) => {
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });
 
   // An attack is asked for once, however long the button is held.
-  let attack = 0, padHeld = false, pressed = false, step = 0;
-  const STEPS = [1, 1.8, .6];
-  addEventListener('keydown', e => { if (me.held || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.code !== 'KeyE') return; attack = 1; used('keys'); e.preventDefault(); });
+  let zooms = false, step = 0;
+  const pressed: number[] = [], padHeld = [false, false], STEPS = [1, 1.8, .6], attack = (button: number) => { if (pressed.length < 3) pressed.push(button); };
+  addEventListener('keydown', e => { if (me.held || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'KeyQ' && e.code !== 'KeyE')) return; attack(e.code === 'KeyQ' ? 1 : 2); used('keys'); e.preventDefault(); });
 
-  // Mouse: a click takes the pointer. From then on it turns the view, and its wheel zooms.
-  // The right button attacks.
-  const look = { x: 0, y: 0, zoom: 1 };
+  // Mouse: a click takes the pointer. From then on it turns the view, its wheel zooms, and both buttons attack, also in a
+  // browser that does not give the pointer away.
+  const look = { x: 0, y: 0, zoom: 1 }; let free = false;
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('mousedown', e => {
     if (me.held) return; used('keys');
-    if (e.button === 2) attack = 1;
-    else if (document.pointerLockElement !== canvas) try { (canvas.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch {}
+    if (e.button === 2) attack(2);
+    else if (e.button === 0 && (free || document.pointerLockElement === canvas)) attack(1);
+    else if (document.pointerLockElement !== canvas) try { (canvas.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => { free = true; }); } catch { free = true; }
   });
   addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { look.x += e.movementX * .0026; look.y -= e.movementY * .0026; } });
   canvas.addEventListener('wheel', e => { e.preventDefault(); if (me.held) return; used('keys'); look.zoom *= Math.exp(clamp(e.deltaY * (e.deltaMode ? 24 : 1) * (e.ctrlKey ? 6 : 1), -240, 240) * .0011); }, { passive: false });
 
   // Touch: the left thumb steers from wherever it lands. The right one beats the wings while it is held, dives when it is
-  // pulled down, and a quick flick up is the Thunder Jump. One that starts to the side turns the view until it is lifted.
+  // pulled down, and attacks with a tap and with a quick flick up. One that starts to the side turns the view until it is lifted.
   // Two on the right half zoom when they are pinched. Times are those of the
   // touches themselves: after a slow frame they arrive late, and a flick would seem slow.
   type Thumb = { left: boolean; x0: number; y0: number; x: number; y: number; since: number; flicked: boolean; looks: boolean; rests: number };
-  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260;
+  const thumbs = new Map<number, Thumb>(), stick = { x: 0, y: 0 }, REACH = 52, PULL = 38, SIDE = 18, WAIT = 70, CALM = .2, FLICK = 260, TAP = 190;
   const pinched = () => { const [a, b] = [...thumbs.values()].filter(o => !o.left); return a && b ? Math.hypot(a.x0 + a.x - b.x0 - b.x, a.y0 - a.y - b.y0 + b.y) : 0; };
   canvas.addEventListener('touchstart', e => {
     e.preventDefault(); if (me.held) return; used('touch');
@@ -75,7 +79,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     for (const t of e.changedTouches) {
       const o = thumbs.get(t.identifier); if (!o) continue; const x = o.x, y = o.y;
       const dx = t.clientX - o.x0, dy = o.y0 - t.clientY, d = Math.hypot(dx, dy) || 1; o.x = dx; o.y = dy;
-      if (!o.left && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && e.timeStamp - o.since < FLICK) { o.flicked = true; attack = 1; }
+      if (!o.left && !o.flicked && o.y > PULL && o.y > Math.abs(o.x) && e.timeStamp - o.since < FLICK) { o.flicked = true; attack(2); }
       if (!o.left && !o.flicked && Math.abs(o.x) > SIDE && Math.abs(o.x) > Math.abs(o.y)) o.flicked = o.looks = true;
       else if (!o.left && o.looks && !wide) { look.x += (o.x - x) * .0075; look.y += (o.y - y) * .0075; }
       if (!o.left) continue;
@@ -89,10 +93,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
     for (const t of e.changedTouches) {
       const o = thumbs.get(t.identifier); if (!o) continue; thumbs.delete(t.identifier);
       if (o.left) stick.x = stick.y = 0;
+      else if (e.type === 'touchend' && !o.flicked && Math.hypot(o.x, o.y) < 16 && e.timeStamp - o.since < TAP) attack(1);
     }
   };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
-  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = attack = 0; look.zoom = 1; };
+  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; };
   addEventListener('blur', release);
 
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
@@ -118,15 +123,15 @@ const Controls = (canvas: HTMLCanvasElement) => {
       const g = pad();
       if (g) {
         const b = (i: number) => g.buttons[i]?.value || 0, a = [0, 1, 2, 3].map(i => bent(g.axes[i] || 0)), flap = b(0), dive = b(1);
-        const y = b(3) > .5; if (y && !padHeld) attack = 1; padHeld = y;
-        if (a.some(Boolean) || flap || dive || y) used('pad');
+        const one = b(2) > .5, two = b(3) > .5; if (one && !padHeld[0]) attack(1); if (two && !padHeld[1]) attack(2); padHeld[0] = one; padHeld[1] = two;
+        if (a.some(Boolean) || flap || dive || one || two) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); w.lookX += a[2] * 2.6 * dt; w.lookY -= a[3] * 1.9 * dt;
         // A press on the right stick goes on to the next of three distances.
-        const press = b(11) > .5; if (press && !pressed) { used('pad'); w.zoom *= STEPS[step = (step + 1) % 3] / STEPS[(step + 2) % 3]; } pressed = press;
+        const press = b(11) > .5; if (press && !zooms) { used('pad'); w.zoom *= STEPS[step = (step + 1) % 3] / STEPS[(step + 2) % 3]; } zooms = press;
       }
       // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On foot forward is always ahead.
       if (!me.inverted && !me.afoot) w.climb = -w.climb;
-      w.attack = attack; attack = 0;
+      w.attack = pressed.shift() ?? 0;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

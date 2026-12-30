@@ -23,7 +23,7 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
         f.bird.y = STAGE_AT[1]
         f.bird.z = STAGE_AT[2]
         f.bird.yaw = 0.0
-        f.bird.speed = hoozap_moves.mix(8.0, 20.0, left)
+        f.bird.speed = hoozap_moves.mix(8.0, 20.0, left) * f.bird.swift
         f.bird.bank = -0.9 * left * std.f32.sin(u * 5.5)
         f.bird.climb = -0.25 * left * (1.0 - brake) + 0.42 * brake
         f.bird.beating = !still && (u < 0.62 || brake > 0.5)
@@ -94,7 +94,7 @@ priv fn write_word(mut out: [f32], at: u64, half: f32, x: f32, y: f32, w: f32, h
 pub fn hang(id: u64, dt: f32, aspect: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.aspect = aspect
-        f.bird.speed = 8.0
+        f.bird.speed = 8.0 * f.bird.swift
         f.pose.follow(f.bird, hoozap_moves.Wish { turn: 0.0, climb: 0.0, flap: 0.0, dive: 0.0 }, std.f32.clamp(dt, 0.0, 0.05))
         f.camera.follow(f.bird, [0.0, 0.0], aspect, 0.0)
         swung(mut f.camera, f.bird, f.swing)
