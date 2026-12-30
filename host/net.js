@@ -1,30 +1,81 @@
-// Playing together, first version. Every player runs their own game and tells the others nearby where they
-// are, ten times a second. There is no game server: players meet on a topic of a public message broker named
-// after the part of the world they stand in, so only people who are close hear each other. Monsters are not
-// shared yet. In the same browser, tabs also hear each other directly, which is how this is tested.
+// Playing together, test version. Every player runs their own game and tells the players nearby where they
+// are, ten times a second, straight from browser to browser (WebRTC). There is no game server. To find each
+// other, players call out on a public message broker, on a topic named after the part of the world they stand
+// in, and exchange the few messages a direct connection needs. Positions only pass through the broker while a
+// direct connection has not come up. Monsters are not shared yet. Tabs of one browser also find each other
+// without the broker, which is how this is tested. Each visit gets a fresh random id; nothing else is sent.
 const Net = env => {
   const { x, stateAt, NS, state } = env;
-  const me = Math.random().toString(36).slice(2, 10), CELL = 256, others = new Map(), places = [null, null, null, null];
+  const me = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
+  const CELL = 256, others = new Map(), places = [null, null, null, null], peers = new Map();
   const enc = new TextEncoder(), dec = new TextDecoder();
   const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
-  let ws = null, up = false, tries = 0, subs = new Set(), lastSend = 0, lastPing = 0, local = null, sent = 0, got = 0;
+  const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+  let ws = null, up = false, tries = 0, subs = new Set(), lastSend = 0, lastPing = 0, lastHello = 0, local = null;
+  let sent = 0, got = 0, direct = 0, relayed = 0, cellX = 0, cellZ = 0;
 
-  const hear = m => {
-    if (!Array.isArray(m) || m[0] === me || typeof m[0] !== 'string' || m.length < 9) return;
+  const note = document.createElement('div');
+  note.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font:11px system-ui,sans-serif;color:#cfd8e6;opacity:.7;pointer-events:none;text-align:center;z-index:5;text-shadow:0 1px 2px #000';
+  document.body.appendChild(note);
+
+  // Where another player is: [id, kind, x, y, z, yaw, vx, vz, acts].
+  const hear = (m, how) => {
+    if (!Array.isArray(m) || m[0] === me || typeof m[0] !== 'string' || m[0].length > 16 || m.length < 9) return;
     for (let i = 1; i < 9; i++) if (typeof m[i] !== 'number' || !isFinite(m[i])) return;
-    got++; others.set(m[0], { kind: m[1] | 0, x: m[2], y: m[3], z: m[4], yaw: m[5], vx: m[6], vz: m[7], acts: m[8] | 0, at: performance.now() });
+    got++; if (how) direct++; else relayed++;
+    const o = others.get(m[0]);
+    others.set(m[0], { kind: m[1] | 0, x: m[2], y: m[3], z: m[4], yaw: m[5], vx: m[6], vz: m[7], acts: (m[8] | 0) | (o ? o.acts : 0), at: performance.now() });
   };
-  try { local = new BroadcastChannel('wildbeat-1'); local.onmessage = e => hear(e.data); } catch (e) {}
+
+  // Direct connections. Of two players the one with the smaller id calls the other.
+  const drop = id => { const p = peers.get(id); if (!p) return; if (env.debug) console.log('net drop', id, p.pc.connectionState, new Error().stack.split('\n')[2]); peers.delete(id); try { p.pc.close(); } catch (e) {} };
+  const wire = (id, p, dc) => { p.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m[0] === id) { p.heard = performance.now(); hear(m, 1); } } catch (err) {} }; dc.onclose = () => { if (peers.get(id) === p) drop(id); }; };
+  const settled = pc => new Promise(done => { if (pc.iceGatheringState === 'complete') return done(); const t = setTimeout(done, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); } }); });
+  const make = id => {
+    if (typeof RTCPeerConnection === 'undefined' || peers.size >= 8) return null;
+    const p = { pc: new RTCPeerConnection({ iceServers: ICE }), dc: null, at: performance.now(), n: 0 }; peers.set(id, p);
+    p.pc.onconnectionstatechange = () => { if (env.debug) console.log('net state', id, p.pc.connectionState); if (['failed', 'closed'].includes(p.pc.connectionState) && peers.get(id) === p) drop(id); };
+    p.pc.ondatachannel = e => wire(id, p, e.channel);
+    return p;
+  };
+  const call = async id => {
+    const p = make(id); if (!p) return;
+    p.n = 1 + Math.floor(Math.random() * 1e9); wire(id, p, p.pc.createDataChannel('w', { ordered: false, maxRetransmits: 0 }));
+    try { await p.pc.setLocalDescription(await p.pc.createOffer()); await settled(p.pc); if (peers.get(id) === p) signal(id, { o: p.pc.localDescription.sdp, n: p.n }); } catch (e) { console.log('net call', String(e)); drop(id); }
+  };
+  const onSignal = async (from, m) => {
+    if (env.debug) console.log('net signal in', from, Object.keys(m)[0], (peers.get(from) || { pc: {} }).pc.signalingState);
+    try {
+      if (typeof m.o === 'string' && m.o.length < 20000 && from < me) {
+        drop(from); const p = make(from); if (!p) return;
+        await p.pc.setRemoteDescription({ type: 'offer', sdp: m.o });
+        await p.pc.setLocalDescription(await p.pc.createAnswer()); await settled(p.pc); if (peers.get(from) === p) signal(from, { a: p.pc.localDescription.sdp, n: m.n });
+      } else if (typeof m.a === 'string' && m.a.length < 20000) {
+        const p = peers.get(from); if (p && p.n === m.n && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.a });
+      }
+    } catch (e) { console.log('net signal', String(e)); drop(from); }
+  };
+  // A call-out: [id, cell x, cell z]. Anyone in a neighbouring cell that hears it may connect.
+  const onHello = m => {
+    if (!Array.isArray(m) || typeof m[0] !== 'string' || m[0] === me || m[0].length > 16) return;
+    if (Math.abs(m[1] - cellX) > 1 || Math.abs(m[2] - cellZ) > 1) return;
+    const p = peers.get(m[0]);
+    if (p && !(p.dc && p.dc.readyState === 'open') && performance.now() - p.at > 20000) drop(m[0]);
+    if (!peers.has(m[0]) && me < m[0]) call(m[0]);
+  };
+  const take = d => { if (!d || typeof d !== 'object') return; if (d.h) onHello(d.h); else if (d.to === me && typeof d.from === 'string' && d.s) onSignal(d.from, d.s); else if (d.p) hear(d.p, 0); };
+  try { local = new BroadcastChannel('wildbeat-2'); local.onmessage = e => take(e.data); } catch (e) {}
 
   // A very small MQTT 3.1.1 client: connect, subscribe, publish, ping. Nothing is kept by the broker.
   const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
-  const packet = (head, body) => { const len = []; let n = body.length; do { let d = n % 128; n = Math.floor(n / 128); len.push(n ? d | 128 : d); } while (n); return new Uint8Array([head, ...len, ...body]); };
+  const packet = (head, body) => { const len = []; let n = body.length; do { const d = n % 128; n = Math.floor(n / 128); len.push(n ? d | 128 : d); } while (n); const out = new Uint8Array(1 + len.length + body.length); out[0] = head; out.set(len, 1); out.set(body, 1 + len.length); return out; };
   const put = (head, body) => { if (ws && ws.readyState === 1) ws.send(packet(head, body)); };
-  const topic = (cx, cz) => `wildbeat/1/${cx}/${cz}`;
+  const pub = (t, d) => put(0x30, [...str(t), ...enc.encode(JSON.stringify(d))]);
+  const topic = (cx, cz) => `wildbeat/2/${cx}/${cz}`;
+  const signal = (to, s) => { const d = { to, from: me, s }; if (local) local.postMessage(d); if (up) pub('wildbeat/2/to/' + to, d); };
   const open = () => {
     if (ws || typeof WebSocket === 'undefined') return;
-    const url = env.broker || BROKERS[tries++ % BROKERS.length];
-    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { ws = null; return; }
+    try { ws = new WebSocket(env.broker || BROKERS[tries++ % BROKERS.length], 'mqtt'); } catch (e) { ws = null; return; }
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => put(0x10, [...str('MQTT'), 4, 2, 0, 60, ...str('wb' + me)]);
     ws.onmessage = e => {
@@ -32,8 +83,8 @@ const Net = env => {
       while (at < b.length) {
         const type = b[at] >> 4; let len = 0, mul = 1, i = at + 1;
         for (; i < b.length; i++) { len += (b[i] & 127) * mul; mul *= 128; if (!(b[i] & 128)) { i++; break; } }
-        if (type === 2) { up = true; subs = new Set(); }
-        if (type === 3 && i + 2 <= b.length) { const tl = (b[i] << 8) | b[i + 1]; try { hear(JSON.parse(dec.decode(b.subarray(i + 2 + tl, i + len)))); } catch (err) {} }
+        if (type === 2) { up = true; subs = new Set(); put(0x82, [0, 1, ...str('wildbeat/2/to/' + me), 0]); }
+        if (type === 3 && i + 2 <= b.length) { const tl = (b[i] << 8) | b[i + 1]; try { take(JSON.parse(dec.decode(b.subarray(i + 2 + tl, i + len)))); } catch (err) {} }
         at = i + len;
       }
     };
@@ -43,29 +94,37 @@ const Net = env => {
 
   const tick = now => {
     const S = state(), px = S[34], py = S[35], pz = S[36];
+    cellX = Math.floor(px / CELL); cellZ = Math.floor(pz / CELL);
+    if (up) {
+      const want = new Set();
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) want.add(topic(cellX + i, cellZ + j));
+      for (const t of want) if (!subs.has(t)) { put(0x82, [0, 1, ...str(t), 0]); subs.add(t); }
+      for (const t of subs) if (!want.has(t)) { put(0xA2, [0, 2, ...str(t)]); subs.delete(t); }
+      if (now - lastPing > 30000) { lastPing = now; put(0xC0, []); }
+    }
+    if (now - lastHello > 2000) { lastHello = now; const d = { h: [me, cellX, cellZ] }; if (local) local.postMessage(d); if (up) pub(topic(cellX, cellZ), d); }
     if (now - lastSend > 100 && S[32] === 1) {
       lastSend = now; sent++;
       const r = v => Math.round(v * 100) / 100;
       const m = [me, S[33] | 0, r(px), r(py), r(pz), r(S[40]), r(S[37]), r(S[39]), (S[45] >= 0 && S[45] < .15 ? 1 : 0) | (S[46] >= 0 && S[46] < .15 ? 2 : 0)];
-      if (local) local.postMessage(m);
-      if (up) {
-        const cx = Math.floor(px / CELL), cz = Math.floor(pz / CELL), want = new Set();
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) want.add(topic(cx + i, cz + j));
-        for (const t of want) if (!subs.has(t)) { put(0x82, [0, 1, ...str(t), 0]); subs.add(t); }
-        for (const t of subs) if (!want.has(t)) { put(0xA2, [0, 2, ...str(t)]); subs.delete(t); }
-        put(0x30, [...str(topic(cx, cz)), ...enc.encode(JSON.stringify(m))]);
-        if (now - lastPing > 30000) { lastPing = now; put(0xC0, []); }
-      }
+      const text = JSON.stringify(m); let waiting = false;
+      for (const [, p] of peers) { if (p.dc && p.dc.readyState === 'open') { try { p.dc.send(text); } catch (e) {} } else if (now - p.at > 5000) waiting = true; }
+      // Only while a direct connection has not come up do positions take the long way round.
+      if (waiting) { if (up) pub(topic(cellX, cellZ), { p: m }); else if (local) local.postMessage({ p: m }); }
     }
     // The four nearest players within 200 m take the four places; one who has been silent for 3 s is gone.
     for (const [id, o] of others) if (now - o.at > 3000) others.delete(id);
+    for (const [id, p] of peers) if (p.heard && now - p.heard > 12000) drop(id);
     const near = [...others].map(([id, o]) => [Math.hypot(o.x - px, o.z - pz), id, o]).filter(a => a[0] < 200).sort((a, b) => a[0] - b[0]).slice(0, 4);
     for (let n = 0; n < 4; n++) if (places[n] && !near.some(a => a[1] === places[n])) { places[n] = null; x.wilds_peer(stateAt, NS, n, 0, 0, 0, 0, 0, 0, 0, 0, 0); }
     for (const [, id, o] of near) {
       let n = places.indexOf(id); if (n < 0) { n = places.indexOf(null); if (n < 0) continue; places[n] = id; }
       x.wilds_peer(stateAt, NS, n, 1, o.kind, o.x, o.y, o.z, o.yaw, o.vx, o.vz, o.acts); o.acts = 0;
     }
+    const k = places.filter(Boolean).length;
+    note.textContent = 'Test page: connects to other players through a public service. ' + (k ? k + (k > 1 ? ' players' : ' player') + ' nearby' : up ? 'Nobody nearby' : 'Looking for others');
   };
   const link = () => { const S = state(); return location.origin + location.pathname + '#at=' + Math.round(S[34]) + ',' + Math.round(S[36]); };
-  return { tick, me, others, link, stats: () => ({ up, sent, got, near: places.filter(Boolean).length }) };
+  const open_ = () => [...peers.values()].filter(p => p.dc && p.dc.readyState === 'open').length;
+  return { tick, me, others, peers, link, stats: () => ({ up, sent, got, direct, relayed, open: open_(), near: places.filter(Boolean).length }) };
 };

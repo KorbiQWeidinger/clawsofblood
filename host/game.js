@@ -248,7 +248,7 @@
     const at = /at=(-?\d+),(-?\d+)/.exec(location.hash);
     if (at) { const S = state(), ax = +at[1] + 3, az = +at[2] + 3; if (Math.abs(ax) < 1e6 && Math.abs(az) < 1e6) { S[34] = S[11] = ax; S[36] = S[12] = az; } }
     // Playing together: other players nearby are told where we are and shown where they are.
-    const net = Net({ x, stateAt, NS, state, quiet: location.hash === '#hold' });
+    const net = Net({ x, stateAt, NS, state, quiet: location.hash === '#hold', debug: location.hash === '#net' });
     // The test link (#all): every animal unlocked, starting as Hoozap.
     if (location.hash === '#all') {
       const S = state(); S[13] = 2 ** x.wilds_species() - 4;
