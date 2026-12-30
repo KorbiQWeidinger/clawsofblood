@@ -1,54 +1,81 @@
 # Wildbeat design
 
-Wildbeat is a 3D action game played in the browser. You wake up as a random animal in an endless world made of particles, fight wild monsters in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
+Wildbeat is a 3D action game played in the browser. You are an animal in an endless world, fight wild creatures in real time, and become the ones you beat. The world lives only as long as someone is playing: when the last player leaves, everything starts from scratch.
 
-The name carries the three ideas behind the game: the wild keeps beating while people play, everything is made of particles, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
+The name carries the ideas behind the game: the wild keeps beating while people play, and it is built with [Bloodlang](https://github.com/anomalyco/blood).
 
 ## How to read this document
 
-Korbi is the architect and makes the game decisions. Claude proposes and builds. Every rule below has one of three labels:
+Korbi is the architect and makes the game decisions. Claude proposes and builds. The next section says what is built now. **Everything after it is direction: it is designed and built step by step, when Korbi asks for it.**
 
-- **Decided**: Korbi chose it. It changes only when Korbi says so.
-- **Proposed**: Claude's suggestion, or Claude's reading of something Korbi said. Work continues on that basis until Korbi overrules it.
-- **Open**: needs an answer from Korbi. All open questions are collected [in one table](#open-questions), each with the default to build towards in the meantime.
+- **Decided**: Korbi chose it. It changes only when Korbi says so, and the newest decision wins.
+- **Proposed**: Claude's suggestion, or Claude's reading of something Korbi said. Korbi can overrule it at any time.
+- **Open**: needs an answer from Korbi, once its turn comes. See [the table](#open-questions).
 
-Last updated: 30 December 2026.
+Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
-**Starting over.** On 30 December Korbi decided to begin again from an empty page and go in smaller steps. This document still describes the game Wildbeat is meant to become. Wherever it says "the current build" or "the first build", or calls something done, it means the earlier version on the branch [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game). Nothing from it is in the game now.
+## Now
+
+**Decided**: one creature, one biome, some basic moves. That is it.
+
+- **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
+- **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
+- **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
+- **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. A controls menu shows them, and later the attack combos.
+- **One look for all menus and buttons**, which Korbi picks before it is built.
+- **Every asset has its own page**, and one list leads to all of them.
+- In the game, the frame rate is off by default and can be turned on in the menu.
+
+**The order after that**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
+
+## Rare looks
+
+**Decided**: a number decides how your Hoozap looks. Differences are subtle, and some features are rarer than others. They change looks only, never strength.
+
+**Proposed**, and built:
+
+| Look | One in |
+|---|---|
+| Violet | 20 |
+| Long ear tufts | 20 |
+| Black with red lightning | 100 |
+| Second pair of chest bolts | 100 |
+| White with golden lightning | 1,000 |
 
 ## The game loop
 
 ```mermaid
 flowchart LR
-  T[Title screen] --> S[Spawn as a random animal]
+  T[Title screen] --> S[Spawn as an animal]
   S --> E[Explore]
   E --> F[Fight]
-  F -->|win| L[Gain experience, unlock the animal you beat]
+  F -->|win| L[Gain experience, and a life for that species]
   L --> E
-  F -->|defeat| D[Lose the animal that fell]
+  F -->|defeat| D[Lose one life of that species]
   D --> S
 ```
 
 **Decided**
 
-- You start as a randomly selected animal.
-- Beating a monster unlocks it as an animal you can play.
-- When you are defeated, you lose the animal that fell and must beat one again to get it back. Everything else stays, and your other animals keep their levels. You carry on as a random animal.
-- A few computer-controlled creatures (NPCs) are around you at the start.
+- You start as a randomly selected animal, once there is more than one.
+- Beating a creature unlocks its species as one you can play.
+- **Lives are counted per species.** Each enemy you defeat gives you one life for its species, and each death costs one. Whoever has defeated 10 Hoozaps may die 10 times as Hoozap.
+- **The variants you beat are your collection, and the collection is your lives.** Beating a white Hoozap with golden lightning adds exactly that one. You can change to the look of any you have.
+- **Dying removes a random one** from the collection of that species. Rarity plays a part in which one; how is [open](#open-questions) (question 2).
+- The number a look grows from is not shown to players.
+- Your other animals keep their levels when one dies.
+- A few computer-controlled creatures are around you at the start.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
 
-- After a defeat, the random animal is one you still have. If you have none left, it is a new one at level 1.
-- Each animal has its own level and abilities. This follows from the defeat rule.
-
-**Open**: [what the starting area must guarantee](#open-questions) (question 3).
+- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again with a random species at level 1.
 
 ## Title screen and spawning
 
 **Decided**
 
-- The title screen shows only an animation, made of particles in a 3D particle landscape.
+- The title screen shows only an animation, made of particles in a 3D landscape.
 - Red lightning strikes a dark valley. Each strike is a heartbeat, and its branches spread through the ground like blood vessels. The red is a nod to Bloodlang.
 - Enter, A or a touch starts the game.
 - You are spawned into the world through a particle animation.
@@ -62,39 +89,54 @@ flowchart LR
 
 *The chosen direction for the title screen. This is a mood image, not the game.*
 
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 8).
+**Open**: [a "Made with Blood" line before the title](#open-questions) (question 13).
 
-## Creatures
+## Health, stamina and level
+
+**Decided**, inspired by Pokémon, and not built yet:
+
+- Three circles at the top right, in this order: **level, stamina, health**.
+- Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
+- The circles show only the current number, never "x of y".
+- In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+
+This replaces the two curved particle bars.
+
+## Switching animals
+
+**Decided**, and not built yet:
+
+- You switch only in the menu, and only outside a fight. A fight is when an enemy is close.
+- Your animal turns into the next one through particles.
+
+This replaces the wheel and switching in the middle of a fight.
+
+**Proposed**: each species keeps its own health, and resting animals heal slowly. Otherwise switching would be a free way to heal.
+
+## Levelling up
 
 **Decided**
 
-- Korbi signs off every creature design before it is built. The nine below are approved.
-- The names Hoozap, Serpyre, Tortree, Splotter, Zapray, Shadeleon and Glowlotl are final. New names follow the same taste: short, playful and clear at once.
-- Each animal moves in its own way: some fly, some run, some swim.
+- **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
+- At a level-up you choose what grows: health, stamina, how fast health recovers, or how fast stamina recovers.
+- An animal evolves at a few big milestones.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
-**Proposed**: the names Chillynx and Flambat, and the element and movement of every creature.
+**Proposed**
 
-| | | |
-|---|---|---|
-| ![Hoozap, a dark blue owl with gold-edged wings](design/images/creature-hoozap.jpg) **Hoozap**<br>Thunder owl. Storm, flies. | ![Serpyre, a bronze snake with a frill like a burning sun](design/images/creature-serpyre.jpg) **Serpyre**<br>Fire snake. Fire, slithers. | ![Tortree, a tortoise with a glowing forest on its shell](design/images/creature-tortree.jpg) **Tortree**<br>Forest turtle. Nature, walks. |
-| ![Splotter, a teal otter holding a ball of water](design/images/creature-splotter.jpg) **Splotter**<br>Water otter. Water, runs and swims. | ![Zapray, a dark ray with lightning in its fins](design/images/creature-zapray.jpg) **Zapray**<br>Volt ray. Storm, swims. | ![Chillynx, a dark lynx with a mane of ice](design/images/creature-chillynx.jpg) **Chillynx** (working name)<br>Ice lynx. Ice, runs. |
-| ![Flambat, a black bat with cracked lava wings](design/images/creature-flambat.jpg) **Flambat** (working name)<br>Lava bat. Fire, flies. | ![Shadeleon, a black chameleon trailing purple smoke](design/images/creature-shadeleon.jpg) **Shadeleon**<br>Shadow chameleon. Shadow, walks. | ![Glowlotl, a glowing axolotl](design/images/creature-glowlotl.jpg) **Glowlotl**<br>Light axolotl. Light, glides through water and air. |
-
-Hoozap's picture is the particle version. The other eight are concept images that the particle versions are built to match.
-
-**Open**: [what a swimmer does on land](#open-questions) (question 4).
-
-### Legendaries
-
-**Decided**: there is only one of each legendary in the world. One player at a time can be it, and when that player falls, it roams free again for others to hunt.
-
-No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 5).
+- A level-up can give several points to spend. Korbi said "maybe".
+- New attacks still come with levels, as decided on 29 December. How they fit with the four values is [open](#open-questions) (question 5).
+- You choose when you are ready. A level-up during a fight never interrupts it.
+- An animal evolves at levels 10 and 25.
 
 ## Fighting
 
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
+- Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
+- Hoozap gets four attacks. Three are named: lightning dodge, thunder shock from its body, and a called lightning strike. **Proposed** as the fourth: a volley of feathers.
+- Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
 **Proposed**
@@ -112,94 +154,43 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 | Light | Shadow | it drives it away |
 
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
-- Monsters always show a glow before they strike. That is your cue to dodge.
+- Creatures always show a glow before they strike. That is your cue to dodge.
 
-**Open**: [which element beats which](#open-questions) (question 2).
-
-### Current numbers
-
-These are stand-ins in the current build, not decisions. They are listed so that they can be judged while playing.
-
-| Rule | Now |
-|---|---|
-| Your health | 100, plus 10 per level; heals 1.5 a second |
-| Stamina | 100; refills at 30 a second after 0.7 seconds of rest |
-| Strike | costs 12 stamina, does 11 damage plus 3 per level |
-| Dodge | costs 22 stamina; nothing can hit you for about a third of a second |
-| Sprint | costs 14 stamina a second |
-| Switching animals | costs 20 stamina and takes half a second; resting animals heal 1% of their health a second |
-| Wild monster | 26 health plus 10 per level; hits for 6 plus 2.5 per level, after a 0.55-second warning |
-| Monster level | rises by about one for every 350 metres from the start |
-
-## Levelling up
-
-**Decided**: you do both. You pick abilities as you level, and your animal evolves at a few big milestones.
-
-**Proposed**
-
-- At each level you choose one of three abilities: a new attack, or an upgrade to one you have.
-- You choose when you are ready. A level-up during a fight never interrupts it.
-- Your animal evolves at levels 10 and 25, which makes three forms for each creature.
-- Abilities come first. An evolved form is added once Korbi has approved its design.
-- Experience needed for the next level is 40 times your current level, and a monster gives 14 times its own level. These are stand-ins too.
-
-## Switching animals
+## Creatures
 
 **Decided**
 
-- You can switch to any animal you have unlocked at any time, even in the middle of a fight.
-- Your animal dissolves into particles and re-forms as the next one. This costs stamina, and the elements make it a tactical choice.
-- You hold a button to open a wheel and point at the animal you want.
+- Korbi signs off every creature design before it is built. The nine below are approved as designs. Only Hoozap is being built.
+- The names Hoozap, Serpyre, Tortree, Splotter, Zapray, Shadeleon and Glowlotl are final. New names follow the same taste: short, playful and clear at once.
+- Each animal moves in its own way: some fly, some run, some swim.
 
-**Proposed**
+**Proposed**: the names Chillynx and Flambat, and the element and movement of every creature.
 
-- Each animal keeps its own health, and resting animals heal slowly. Otherwise switching would be a free way to heal or to dodge every defeat.
-- The wheel holds up to eight animals. With more than eight unlocked, you choose which ones are on it.
+| | | |
+|---|---|---|
+| ![Hoozap, a dark blue owl with gold-edged wings](design/images/creature-hoozap.jpg) **Hoozap**<br>Thunder owl. Storm, flies. | ![Serpyre, a bronze snake with a frill like a burning sun](design/images/creature-serpyre.jpg) **Serpyre**<br>Fire snake. Fire, slithers. | ![Tortree, a tortoise with a glowing forest on its shell](design/images/creature-tortree.jpg) **Tortree**<br>Forest turtle. Nature, walks. |
+| ![Splotter, a teal otter holding a ball of water](design/images/creature-splotter.jpg) **Splotter**<br>Water otter. Water, runs and swims. | ![Zapray, a dark ray with lightning in its fins](design/images/creature-zapray.jpg) **Zapray**<br>Volt ray. Storm, swims. | ![Chillynx, a dark lynx with a mane of ice](design/images/creature-chillynx.jpg) **Chillynx** (working name)<br>Ice lynx. Ice, runs. |
+| ![Flambat, a black bat with cracked lava wings](design/images/creature-flambat.jpg) **Flambat** (working name)<br>Lava bat. Fire, flies. | ![Shadeleon, a black chameleon trailing purple smoke](design/images/creature-shadeleon.jpg) **Shadeleon**<br>Shadow chameleon. Shadow, walks. | ![Glowlotl, a glowing axolotl](design/images/creature-glowlotl.jpg) **Glowlotl**<br>Light axolotl. Light, glides through water and air. |
 
-![A wheel with six animals, the owl selected](design/images/look-switching.jpg)
+Hoozap's picture is the older particle version, the other eight are concept images. The first versions of all nine, made of particles, are on the branch [`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game).
 
-*The chosen direction for switching. The words and the repeated turtle are mistakes in the mood image.*
+### Legendaries
 
-## Screen and menus
+**Decided**: there is only one of each legendary in the world. One player at a time can be it, and when that player falls, it roams free again for others to hunt.
 
-**Decided**
-
-- While playing, the screen shows only your health and stamina, at the top right.
-- They are two slim curved bars made of particles, red for health and gold for stamina, that crumble into sparks as they empty.
-- A separate, carefully designed screen shows your level, your abilities and the rest. It is made of particles, without panels.
-- On that screen your animal floats in the middle, and each ability circles it as a small particle sculpture. Locked abilities are dim and half formed.
-- While the game is in development, the frame rate and a few other numbers are always visible, without pressing a key.
-
-**Proposed**
-
-- A monster's health appears above it only during a fight. It belongs to the world, not to your screen.
-- Your element, experience and unlocked animals live in the separate screen.
-- Every action works with keyboard and mouse, a controller, and touch.
-
-![An ice lynx in a snowy valley with two curved particle bars at the top right](design/images/look-bars.jpg)
-
-*The chosen direction for the bars. This is a mood image, not the game.*
-
-![A thunder owl made of glowing grains, circled by a lightning bolt, wings, a claw and a half-formed storm cloud](design/images/look-level.jpg)
-
-*The chosen direction for the level and abilities screen. This is a mood image, not the game.*
-
-**Open**: [how evolutions appear on that screen](#open-questions) (question 1).
+No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 10).
 
 ## The world
 
 **Decided**
 
-- The world is infinite and made of particles.
-- It has many regions, not one style.
-- It should look like a big-budget game or better, and run extremely fast.
-- The overall look is a cinematic storm: realistic, dark and film-like.
+- The world is infinite and has many regions, not one style. Voltwood is the first.
+- It should feel magical, look like a big-budget game or better, and run extremely fast.
+- The look is a dark, cinematic storm in a painted, comic-like style. Shapes are bold and simple.
+- Things are built from triangles. Particles are for mist, spray, sparks, lightning and transformations. This replaces a world made only of particles.
+- The world follows its own rules: water runs down, trees stand on something, and nothing changes its shape when you come closer.
 
-![An ice lynx facing a thunder owl on a stormy, rocky coast](design/images/look-gameplay.jpg)
-
-*The chosen direction for the whole game. This is a mood image, not the game. Its bars are replaced by the curved ones above.*
-
-**Proposed**: four regions to begin with, each a few kilometres across. Each gets its own weather and light within the storm look.
+**Proposed**: later regions, each with its own weather and light.
 
 | Region | Land | At home here |
 |---|---|---|
@@ -209,10 +200,6 @@ These are stand-ins in the current build, not decisions. They are listed so that
 | Storm coast | stepped cliffs, islands and inlets | Hoozap, Zapray |
 
 Every player's device grows the same world from the same starting number, so no map is ever downloaded.
-
-![A fox-like stand-in animal fighting a purple one in a meadow with trees](design/images/build-first-fight.jpg)
-
-*The first playable build. The two animals are stand-ins until the real creatures are added, the bars will move to the top right, and the light will change to the darker look above.*
 
 ## Playing together
 
@@ -256,68 +243,66 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 
 ## Sound
 
-**Decided**: sound and effects are generated with Blood if possible. It is: the first build makes its effects, wind, thunder and music that way, with no recordings.
+**Decided**
 
-**Proposed**: the world has a heartbeat you can hear and see. It is strong when many people play and faint when few are left, so the game's main rule is something you feel. The music already has a heartbeat in it, but it does not react to players yet.
+- All sounds are calculated in Blood, without recordings.
+- Korbi picks each sound from three options, when the thing it belongs to is built.
 
-## How it is built
-
-- The land, creatures, visual effects and sound come from Blood code that runs in the browser (WebAssembly). A thin layer of JavaScript passes them to the graphics card (WebGL 2) and the speakers.
-- The game is one self-contained page of about 310 KB. It loads no models, images or recordings.
-- The rules run in fixed steps and use no clock or outside input, so the same inputs always give the same result. That is what lets other players' devices check each other later.
-- About 50 animals on screen is the design target. Distant ones use fewer particles: a creature has up to 400,000 up close and 12,000 far away. Legendaries may use 600,000.
-- **Proposed** speed target: 60 frames a second on a recent laptop. The speed on a real graphics card has not been measured yet.
-- **Decided**: the game goes public only after Korbi has seen it.
-- The page can be published for free with GitHub Pages, which has a [soft limit of 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). At today's size that is roughly 300,000 visits.
-
-## Build order
-
-**Open** since the restart: Korbi chooses what is built first. The order below is the earlier plan.
-
-1. **First playable**: endless world, one stand-in animal, fights, levels, sound. Done.
-2. **The real game feel**: the storm look, the nine creatures, title screen, spawning, the two bars, animal switching.
-3. **Depth**: elements, abilities, the level screen, unlocking animals, the defeat rule.
-4. **Together**: a small test of saved progress first, then nearby players and friend links.
-5. **Forever**: legendaries, evolved forms, more regions and more creatures.
+**Proposed**: the world has a heartbeat you can hear and see. It is strong when many people play and faint when few are left.
 
 ## Open questions
 
+None of these blocks what is being built now.
+
 | | Question | Default until answered |
 |---|---|---|
-| 1 | How do evolutions appear on the level and abilities screen? | The next form stands behind your animal as a faint outline of particles |
-| 2 | Which element beats which? | The table under [Fighting](#fighting) |
-| 3 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
-| 4 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
-| 5 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
-| 6 | Are the names Chillynx and Flambat final? | Used as working names |
-| 7 | Should the world's heartbeat change with the number of players? | Heard in the music only, without changing |
-| 8 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
+| 1 | How close is an enemy when a fight begins, and when is it over? | Within 40 metres; over when nobody has been that close for 5 seconds |
+| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Not chosen; Korbi has been asked |
+| 3 | What happens to a species' level when its lives run out? | It is kept, and the next defeated enemy of that species makes it playable again |
+| 4 | How many lives does the species you start with have? | One |
+| 5 | Do you still pick new attacks when you level, next to the four values? | Yes, at some levels, each designed when its attack is |
+| 6 | Which element beats which? | The table under [Fighting](#fighting) |
+| 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
+| 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
+| 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
+| 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
+| 11 | Are the names Chillynx and Flambat final? | Used as working names |
+| 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
+| 13 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
-All decisions were made by Korbi on 29 and 30 December 2026.
+All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line was replaced by a later one.
 
 | Topic | Decision | Not chosen |
 |---|---|---|
 | Name | Wildbeat, without a subtitle | "Heartbeat of the Wild" as name or subtitle, and many others |
+| Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
+| Scope now | One creature, one biome, some basic moves | |
+| Building method | Triangles, particles only for effects | ~~Everything made of particles~~ |
+| Hoozap's style | Bold, simple and comic-like | Realistic feathers |
+| Rest pose | Straight and symmetric, for the rig | The pose of the picture |
+| Flying | Flap, glide, rising wind; no hovering | |
+| Touch controls | Invisible, explained in a controls menu | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
 | Players | Single-player first, then multiplayer without a server | Single-player only; multiplayer from the start |
 | World | Many regions | One stormy or one bright style |
-| Levelling | Abilities and evolution | Only one of the two |
+| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |
+| Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
 | Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
-| Defeat | You lose the animal that fell, keep everything else, and carry on as a random animal | Keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
-| Switching animals | Any time, even mid-fight, for stamina | Only outside fights; only after a defeat |
-| Switching control | Wheel, opened by holding a button | Ring of animals in the world; row of portraits |
-| Overall look | Cinematic storm | Bright storybook; world of light points |
+| Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
+| Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
+| Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
+| Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
+| Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
+| Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
 | Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
-| Health and stamina | Two curved particle bars | Heart ring; heartbeat line |
-| Level and abilities screen | Abilities circling your animal as particle sculptures | Menus with panels; veins of light; swirling orbs; lightning tree |
-| Starting over | Empty page, small steps, earlier version kept on a branch | Fixing the earlier version |
-| Speed readout | Always visible during development | Shown with a key |
-| Going public | Only after Korbi has seen the game | Going live on the night of 30 December |
-| Beaten monsters | You can become them | Only fight them; they fight beside you |
+| Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
+| Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
+| Browser code | TypeScript, the game stays in Blood | JavaScript |
+| Beaten creatures | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
 | Saved progress | Held by other online players, never on your own device | |
 | Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat, chameleon, axolotl | Fox, ram, moth, hare, pangolin, stag, octopus, wolf, lemur, beetle |

@@ -9,6 +9,10 @@ type Scene = View & {
   turn?: [yaw: number, up: number, side: number];
   /** The joints, as rig/rig.blood writes them. */
   rig?: Float32Array;
+  /** How his body is placed: where his left, his crown and his chest point, four numbers each, the fourth of the first one how far he is lifted. */
+  body?: Float32Array;
+  /** The turn of the head as an axis as long as its angle, in place of `turn`. */
+  head?: Vec3;
 };
 type Grown = { mesh: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ni: number; nh: number; nv: number; ms: number; bytes: number };
 
@@ -112,6 +116,16 @@ interface Window {
       gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       return far = { t, f, w, h };
     };
+    // The camera as somebody sees it who is placed like `b`: what the shaders of the bird calculate with.
+    const inside = (U: Float32Array, b: Float32Array) => {
+      const V = U.slice(), lift = b[3];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 3; c++) V[c * 4 + r] = U[r] * b[c * 4] + U[4 + r] * b[c * 4 + 1] + U[8 + r] * b[c * 4 + 2];
+        V[12 + r] = U[12 + r] + U[4 + r] * lift;
+      }
+      for (let k = 16; k < 32; k += 4) for (let c = 0; c < 3; c++) V[k + c] = U[k] * b[c * 4] + (U[k + 1] - (k === 16 ? lift : 0)) * b[c * 4 + 1] + U[k + 2] * b[c * 4 + 2];
+      return V;
+    };
     const draw = (view: Scene, w: number, h: number) => {
       const birds = view.birds ?? flock, many = birds.length > 1, g = many ? grid(birds.length, w, h) : { c: 1, r: 1, k: 1, up: 0 };
       new Float32Array(x.memory.buffer, viewAt, 8).set([view.yaw, view.pitch, view.far * g.k, ...view.focus, w, h]);
@@ -125,7 +139,7 @@ interface Window {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body) : U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
       const set = (b: typeof ready[number], own: Grown, i: number) => {
@@ -133,7 +147,7 @@ interface Window {
         const [px, py] = many ? stand(i, g, birds.length) : [0, 0];
         gl.uniform3f(bird.u('place'), ...([0, 1, 2].map(a => U[20 + a] * px + U[24 + a] * py) as Vec3)); gl.uniform4fv(bird.u('kin'), b.kin);
         gl.uniform3f(bird.u('pulse'), time, view.charge ?? 0, view.blink ?? blink(time)); gl.uniform1f(bird.u('surge'), view.surge ?? surge(time));
-        gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
+        gl.uniform3f(bird.u('turn'), ...view.head ?? turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
         gl.bindVertexArray(own.mesh);
       };
       ready.forEach((b, i) => { if (b.own) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.ni, gl.UNSIGNED_INT, 0); } });
@@ -145,7 +159,9 @@ interface Window {
       gl.disable(gl.BLEND); gl.depthMask(true);
     };
 
-    const home = { yaw: 0, pitch: 0, far: 12, focus: [0, 0, 0] as Vec3 };
+    // The page of his moves is this one with a list of moves in place of the birds, see moves/moves.ts.
+    const moves = await window.Moves; let moved = 0;
+    const home = { yaw: moves ? Math.PI : 0, pitch: moves ? .12 : 0, far: moves ? 14 : 12, focus: [0, 0, 0] as Vec3 };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
     // For pictures and tests: draws one view at any size and hands it back.
     window.shot = (view: Partial<Scene>, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
@@ -229,17 +245,17 @@ interface Window {
       const named = q.get('show'); if (named === 'colours' || named === 'looks') buttons[named].click(); else if (list.length) show(list, list.length > 1 ? 'several' : null); else show(flock, 'standard');
     };
     Inspect({
-      title: 'Hoozap', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
-      draw: (view, w, h) => { draw({ ...view, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view); last = view; label(); },
+      title: 'Hoozap', inspiration: moves ? undefined : 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
+      draw: (view, w, h) => { const more = moves?.scene(moved ? view.time - moved : 0); moved = view.time; draw({ ...view, ...more, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view); last = view; label(); },
       parts: ([['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
-      toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
+      toggles: moves ? [{ name: 'Charge', key: 'charge' }] : [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => {
         const all = flock.map(b => grown.get(b.seed)).filter(b => !!b), sum = all.reduce((n, b) => n + (b.ni + b.nh) / 3, 0), one = flock.length === 1 && flock[0];
         const more: Line[] = one ? [['MB of shape', (all[0].bytes / 1e6).toFixed(1)]] : [['birds', flock.length]];
-        return [...(one ? [[one.name ?? ((k: number) => k ? `${LOOKS[k]}, ${rarity(k)}` : LOOKS[k])(x.hoozap_kind(one.seed)), `Hoozap ${one.seed},`] as Line] : []), ['triangles', sum.toLocaleString('en')], ...more];
+        return [...(moves?.stats() ?? []), ...(one ? [[one.name ?? ((k: number) => k ? `${LOOKS[k]}, ${rarity(k)}` : LOOKS[k])(x.hoozap_kind(one.seed)), `Hoozap ${one.seed},`] as Line] : []), ['triangles', sum.toLocaleString('en')], ...more];
       },
     });
-    controls();
+    if (moves) moves.controls(); else controls();
     window.Sound?.scene('hoozap');
     window.Sound?.play('hoozap.hello', { wait: true });
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${(e as Error).message}`); }

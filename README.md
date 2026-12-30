@@ -1,7 +1,8 @@
 # Wildbeat
 
-A 3D action game in the browser, made of particles and written in [Blood](https://github.com/anomalyco/blood).
-`DESIGN.md` describes the game it is meant to become.
+A 3D action game in the browser, written in [Blood](https://github.com/anomalyco/blood).
+`DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
+made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for Claude.
 
 The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome, Voltwood, and flying.
 The first version, with its world, nine creatures and menus, is on the branch
@@ -58,9 +59,10 @@ never `/favicon.png`.
 - `public/`: files copied as they are, such as the icons
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
-- `creatures/<name>/moves/`: how a creature moves, as its own package without a page. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
+- `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
+  A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
   What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there. `island/` is a small piece of the land.
