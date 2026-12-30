@@ -100,7 +100,7 @@ priv fn middle_tail() -> Blade { feather([768.0, 645.0], [768.0, 948.0], 30.0, 0
 
 /// Slim feathers with golden ends hang over the flank below the wing: how far round from the front the root is, in degrees,
 /// how high it is, how long and half how wide the feather.
-const FLANK: [[f32; 4]; 5] = [[62.0, 0.34, 0.66, 0.050], [78.0, 0.24, 0.72, 0.056], [94.0, 0.12, 0.66, 0.056], [110.0, 0.22, 0.70, 0.056], [126.0, 0.30, 0.64, 0.050]]
+const FLANK: [[f32; 4]; 4] = [[74.0, 0.18, 0.58, 0.085], [88.0, 0.04, 0.58, 0.092], [102.0, 0.12, 0.62, 0.092], [117.0, 0.20, 0.58, 0.085]]
 
 /// The ear is a tuft of broad feathers, drawn from the front in pixels of its own: root, tip and half the width. The first
 /// six stay blue and lie in front, the others end in gold.
@@ -265,12 +265,12 @@ pub fn Mesh.blades(mut c: Mesh, skin: Skin) {
         }
         for i in 0..FLANK.len() {
             let f = FLANK[i]
-            c.blade(grown(feather([0.0, 0.0], [0.0, f[2] * 200.0], f[3] * 200.0, 0.0, 30 + i), Way { id: 30 + i, m, seed, wild: 1.6 }), Lay { ridge: 0.018, part: BODY, kind: FLIGHT, seed: own + (10 + i).to_f32() / 30.0 }, { x, y, z =>
+            c.blade(grown(feather([0.0, 0.0], [0.0, f[2] * 200.0], f[3] * 200.0, 0.0, 30 + i), Way { id: 30 + i, m, seed, wild: 1.6 }), Lay { ridge: 0.018, part: BODY, kind: FLIGHT, seed: own + 0.45 }, { x, y, z =>
                 // They hang close to the flank and fall free of it above the thigh.
                 let (sn, cs) = std.f32.sin_cos(f[0] * std.f32.PI / 180.0 + x / 180.0)
                 let high = f[1] - y / 200.0
                 let on = (std.f32.max(high, -0.14) - TORSO_TOP) / (TORSO_LOW - TORSO_TOP)
-                let off = 0.045 + 0.03 * sat(y / 130.0) + z
+                let off = mix(-0.04, 0.085, step01(0.0, 80.0, y)) + z
                 v3(sn * (table(TORSO_HALF, on) + off) * m, high, (table(TORSO_FRONT, on) + table(TORSO_BACK, on)) * 0.5 + cs * ((table(TORSO_FRONT, on) - table(TORSO_BACK, on)) * 0.5 + off))
             })
         }
