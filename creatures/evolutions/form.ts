@@ -41,7 +41,8 @@ const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCod
 /** Reads a text out of a module: `say` copies it to an address and returns its length. The call may move the memory, so it comes first. */
 const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; return (say: (at: At<Uint8Array>, room: number) => number) => { const n = say(at, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)); }; };
 
-type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; ms: number };
+/** `ni` and `nh` count the corners of the bird and of his shine. From `under` on come his long feathers and his skin, from `skin` on only his skin. */
+type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; under: number; skin: number; ms: number };
 /** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. */
 type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number };
 type Form = {
@@ -56,7 +57,10 @@ type Form = {
 };
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.36 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29 };
+
+/** Forms whose shine also holds see-through cloud. It is laid over the picture, where the shine of the others is only added. */
+const VEILED = ['thunderhoo'];
 
 /** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
 const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {
@@ -66,19 +70,29 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   const outAt = room<Uint32Array>(CAP * 4), countAt = room<Uint32Array>(12), kinAt = room<Float32Array>(112), read = reader(x);
   const text = (id: number) => read((at, n) => x[`${name}_shader`](id, at, n));
   const own = (half: 0 | 1) => { const t = text(half); return wrap ? t.replace('void main(){', 'void body_(){') + wrap[half] : t; };
-  const bird = programOf(gl, own(0), own(1)), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
+  // `mask` only marks how near his skin is.
+  const bird = programOf(gl, own(0), own(1)), mask = programOf(gl, own(0), '#version 300 es\nprecision highp float;\nvoid main(){}'), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
   const grown = new Map<number, Shape>(), known = new Map<number, Float32Array>();
   const grow = (seed: number) => {
     let it = grown.get(seed); if (it) return it;
     const t0 = performance.now(); if (!x[`${name}_build`](seed, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const ms = performance.now() - t0, [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), mesh = gl.createVertexArray();
+    // What lies on top is drawn first, so that what it hides needs no paint. Kinds up to 2 are skin, up to 5 long feathers and ears.
+    const all = new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh).slice(), kinds = new Uint8Array(x.memory.buffer, outAt, nv * WORDS * 4), order = new Uint32Array(ni + nh), ends = [0, 0]; let n = 0;
+    // The tip of a small feather, 11 to 13, lies over the roots of the next ones, so the tips come first.
+    const turnOf = (v: number) => { const o = v * WORDS * 4, k = kinds[o + 24]; return k <= 2 ? 6 : k <= 5 ? 5 : k >= 11 && k <= 13 ? 3 - (kinds[o + 26] >> 6) : 4; };
+    for (let turn = 0; turn < 7; turn++) {
+      if (turn >= 5) ends[turn - 5] = n;
+      for (let i = 0; i < ni; i += 3) if (turnOf(all[i]) === turn) { order[n++] = all[i]; order[n++] = all[i + 1]; order[n++] = all[i + 2]; }
+    }
+    order.set(all.subarray(ni), ni);
     gl.bindVertexArray(mesh);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt, nv * WORDS), gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
     const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
-    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, ms }; grown.set(seed, it); return it;
+    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms }; grown.set(seed, it); return it;
   };
   const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
   const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };
@@ -93,12 +107,20 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   };
   const draw: Form['draw'] = (l, s, seed, time, shine, more = {}) => {
     if (s[Stance.there] <= 0) return;
-    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28), u = bird.u; rig.set(up, 24);
-    gl.useProgram(bird.p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
+    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24);
+    const wear = ({ p, u }: Program) => {
+    gl.useProgram(p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
     gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
     gl.uniform4fv(u('rig'), rig); gl.uniform4fv(u('feet'), s.subarray(Stance.feet, Stance.feet + 8)); gl.uniform3fv(u('turn'), s.subarray(Stance.head, Stance.head + 3)); gl.uniform2f(u('gaze'), 0, 0);
     gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time); gl.uniform1f(u('aura'), more.aura ?? 0); gl.uniform1f(u('soles'), SOLES[name]);
-    gl.bindVertexArray(it.mesh); if (shine) gl.drawElements(gl.TRIANGLES, it.nh, gl.UNSIGNED_INT, it.ni * 4); else gl.drawElements(gl.TRIANGLES, it.ni, gl.UNSIGNED_INT, 0);
+    };
+    gl.bindVertexArray(it.mesh);
+    // First his skin without any paint: whatever is behind it is never seen, and most of what a bird costs is paint.
+    if (!shine && !more.aura && s[Stance.there] >= 1 && (more.part ?? -1) < 0) {
+      wear(mask); gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
+      gl.drawElements(gl.TRIANGLES, it.ni - it.skin, gl.UNSIGNED_INT, it.skin * 4); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
+    }
+    wear(bird); if (shine) { const veiled = VEILED.includes(name); if (veiled) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawElements(gl.TRIANGLES, it.nh, gl.UNSIGNED_INT, it.ni * 4); if (veiled) gl.blendFunc(gl.ONE, gl.ONE); } else { const from = more.aura ? it.under : 0; gl.drawElements(gl.TRIANGLES, it.ni - from, gl.UNSIGNED_INT, from * 4); }
   };
   let far: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number } | null = null;
   return {

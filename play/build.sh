@@ -14,11 +14,14 @@ module ../biomes/voltwood voltwood
 module ../creatures/hoozap hoozap
 ../scripts.sh compile
 js=../build/js
-cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/flock.js" "$js/play/rings.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$build/"
+cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/rings.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"
-files="play.wasm net.wasm voltwood.wasm hoozap.wasm bolt.js controls.js looks.js fights.js collection.js flock.js rings.js menu.js words.js player.js chain.js pledge.js together.js duels.js birth.js title.js play.js forest.js"
-mark=$(cd "$build" && cat $files | cksum | cut -d' ' -f1)
+files="play.wasm net.wasm voltwood.wasm hoozap.wasm bolt.js controls.js looks.js fights.js collection.js left.js flock.js rings.js menu.js words.js player.js chain.js pledge.js news.js together.js duels.js birth.js title.js play.js forest.js"
+# The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there
+# is a newer one, see news.ts, and whether it still meets them online.
+mark=$( (cd "$build" && cat $files; cat page.html ../site/look.css "$js/engine/look.js" "$js/sounds/sound.js") | cksum | cut -d' ' -f1)
+net=$(sed -n 's/^pub const VERSION: u32 = \([0-9]*\).*/\1/p' ../net/words.blood)
 # The page with an address of its own is the game; the other one is an empty forest to try moves in.
-if [ "$base" = ./ ]; then wild=true; (cd "$build" && cp $files "$out/"); else wild=false; fi
-sed -e "s|@@MARK@@|$mark|g" -e "s|@@BASE@@|$base|g" -e "s|@@WILD@@|$wild|g" page.html > "$out/index.html"
+if [ "$base" = ./ ]; then wild=true; (cd "$build" && cp $files "$out/"); echo "$mark $net" > "$out/version.txt"; else wild=false; fi
+sed -e "s|@@MARK@@|$mark|g" -e "s|@@NET@@|$net|g" -e "s|@@BASE@@|$base|g" -e "s|@@WILD@@|$wild|g" page.html > "$out/index.html"

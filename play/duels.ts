@@ -8,11 +8,11 @@ type Rival = { id: string; who: number; seed: number; level: number; health: num
 
 const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: number) => At<A>, does: { won(seed: number, level: number, place: ArrayLike<number>): void; me(): { seed: number; level: number } }) => {
   // The others give somebody up after two and a half seconds of silence. A device that slept that long was away itself.
-  const WORDS = 5, SLEPT = 2, CLOSE = 150, CALM = 10, SECOND = 1000;
+  const WORDS = 5, SLEPT = 2, CLOSE = 150, CALM = 5, SECOND = 1000;
   const wordsAt = room<Uint32Array>(WORDS * 4), numbersAt = room<Float64Array>(48 * 8), hex = (low: number, high: number) => (BigInt(low) | BigInt(high) << 32n).toString(16).padStart(16, '0');
-  type Ghost = { pledge: ReturnType<typeof Pledge.of>; level: number; told: number };
-  const ghosts = new Map<number, Ghost>(); let last = 0, asked = 0, away = 0;
-  const judge = (g: Ghost, what: number, look: number, level: number, at: ArrayLike<number>, part: number) => { if (g.pledge) void Pledge.write(g.pledge, what, look, level, at, part).then(e => { if (e) Together.judge(e); }); };
+  type Ghosted = { pledge: ReturnType<typeof Pledge.of>; level: number; told: number };
+  const ghosts = new Map<number, Ghosted>(); let last = 0, asked = 0, away = 0;
+  const judge = (g: Ghosted, what: number, look: number, level: number, at: ArrayLike<number>, part: number) => { if (g.pledge) void Pledge.write(g.pledge, what, look, level, at, part).then(e => { if (e) Together.judge(e); }); };
   return {
     /** Before the others move: what each of them has done since the last picture, and what he has done himself. */
     talk(id: bigint, rivals: readonly Rival[]) {
@@ -42,6 +42,9 @@ const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: nu
       }
       if (now - asked < SECOND / 2) return; asked = now; const n = x.play_others_foes(others, numbersAt, 48), foes = new Float64Array(x.memory.buffer, numbersAt, n * 2).slice(); for (let i = 0; i < n; i++) Together.pledge(hex(foes[2 * i], foes[2 * i + 1]));
     },
+    /** Those for whom the computer goes on here, for when this page is loaded again, and back again after that. */
+    saved: (): Ghost[] => [...ghosts].map(([look, g]) => ({ look, level: g.level, pledge: g.pledge ? btoa(String.fromCharCode(...g.pledge)) : '' })),
+    again(all: readonly Ghost[]) { for (const g of all) { let pledge: Ghosted['pledge']; try { pledge = g.pledge ? Uint8Array.from(atob(g.pledge), c => c.charCodeAt(0)) : undefined; } catch { /* Damaged: he fights on, but nobody hears of it. */ } ghosts.set(g.look, { pledge, level: g.level, told: 0 }); } },
     /** One of the wild ones has fallen. If he stood for somebody who has left, that one has lost, and it says true. */
     fell(look: number, place: ArrayLike<number>) { const g = ghosts.get(look); if (!g) return false; ghosts.delete(look); judge(g, Pledge.LOST, 0, 0, place, 0); return true; },
   };

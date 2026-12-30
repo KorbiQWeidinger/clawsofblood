@@ -10,6 +10,8 @@ interface MenuPage {
   says?(): string;
   /** The page it is opened from, if that is not the first screen. */
   under?: string;
+  /** What its row does instead of opening a page. */
+  go?(): void;
   /** Fills the page. `Menu.redraw` calls it again. */
   build(page: HTMLElement): void;
   /** Where the page is left. */
@@ -53,7 +55,7 @@ const Menu = (() => {
       const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
       page.append(who(), Rings.bars(), looks.box, pane(
-        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
         ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
