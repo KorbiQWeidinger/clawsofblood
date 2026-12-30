@@ -389,11 +389,8 @@
     addEventListener('blur', () => { keys.clear(); mouseHeld = 0; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     let dragged = 0, showStats = location.hash === '#stats';
-    // For review until the menus land: U unlocks every kind, the number keys change into one.
-    addEventListener('keydown', e => {
-      if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1;
-      const m = /^Digit([1-9])$/.exec(e.code); if (m) x.wilds_swap(stateAt, NS, +m[1] - 1);
-    });
+    // For review: U unlocks every kind, so the wheel can be tried without beating each one first.
+    addEventListener('keydown', e => { if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1; });
     addEventListener('keydown', e => { if (e.code === 'F3' || e.code === 'Backquote') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();

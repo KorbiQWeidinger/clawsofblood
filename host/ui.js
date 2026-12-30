@@ -11,15 +11,20 @@ const WildsUI = env => {
   // ---- The streaks -------------------------------------------------------------------------------------
   const textAt = alloc(16384);
   const text = n => new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n));
-  const prog = gl.createProgram();
-  for (const [t, id] of [[gl.VERTEX_SHADER, 0], [gl.FRAGMENT_SHADER, 1]]) {
-    const s = gl.createShader(t); gl.shaderSource(s, text(x.wilds_hud_shader(id, textAt, 16384))); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('hud shader ' + id + ': ' + gl.getShaderInfoLog(s));
-    gl.attachShader(prog, s);
-  }
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error('hud link: ' + gl.getProgramInfoLog(prog));
-  const loc = {}; for (const n of ['uArc', 'uView', 'uFill', 'uHue']) loc[n] = gl.getUniformLocation(prog, n);
+  const build = (vs, names) => {
+    const p = gl.createProgram();
+    for (const [t, id] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, 1]]) {
+      const s = gl.createShader(t); gl.shaderSource(s, text(x.wilds_hud_shader(id, textAt, 16384)).trimStart()); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('hud shader ' + id + ': ' + gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('hud link: ' + gl.getProgramInfoLog(p));
+    const at = { p }; for (const n of names) at[n] = gl.getUniformLocation(p, n);
+    return at;
+  };
+  const loc = build(0, ['uArc', 'uView', 'uFill', 'uHue']), prog = loc.p;
+  const orb = build(2, ['uAt', 'uView', 'uHow', 'uHue', 'uSeg', 'uSegs']);
   const vao = gl.createVertexArray();
 
   // Safe areas of phones with notches, read from the page's style.
@@ -42,11 +47,12 @@ const WildsUI = env => {
     return g.v;
   };
   const hud = (w, h, U) => {
-    const strength = (busy ? 0 : 1) * clamp(title().hud, 0, 1) * (1 - open);
+    const strength = (busy ? 0 : 1) * clamp(title().hud, 0, 1);
     const now = performance.now() / 1000, dt = Math.min(.1, now - hudAt); hudAt = now;
     const hp = U[96], st = U[97], time = U[35];
     const g0 = trail(ghost[0], hp, dt), g1 = trail(ghost[1], st, dt);
     if (strength <= .004) return;
+    if (open > .002) orbit(w, h, U, strength);
     const k = w / (canvas.clientWidth || w), p = place(w / k), u = p.s * k;
     gl.useProgram(prog); gl.bindVertexArray(vao);
     gl.uniform4f(loc.uView, w, h, time, strength);
@@ -67,6 +73,60 @@ const WildsUI = env => {
     }
     gl.blendFunc(gl.ONE, gl.ONE);
   };
+
+  // ---- The ring and the abilities around the player's animal ------------------------------------------
+  const HUES = [[.75, .9, 1], [1, .42, .12], [.55, .9, 1], [.25, .62, 1], [.45, 1, .4], [1, .82, .25], [.68, .42, 1], [1, .93, .62]];
+  const line = (...p) => p, arc = (cx, cy, r, a0, a1, n = 10) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  const curve = (f, n = 12) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+  const FIGURES = {
+    // Three claw marks.
+    attack: [-.5, 0, .5].map(o => curve(t => [o + .3 - .6 * t + .2 * Math.sin(Math.PI * t), -.85 + 1.7 * t])),
+    // Gusts of wind that curl at their ends.
+    dodge: [line([-.95, -.42], [.2, -.42]).concat(arc(.2, -.66, .24, Math.PI / 2, -Math.PI * .9, 9)), line([-.95, .02], [.55, .02]).concat(arc(.55, .28, .26, -Math.PI / 2, Math.PI * .9, 9)), line([-.6, .5], [.05, .5])],
+    // A bolt.
+    sprint: [line([.22, -.95], [-.5, .12], [.02, .12], [-.24, .95], [.52, -.2], [.04, -.2], [.22, -.95])],
+    // A leap: up, over and down, and the ground it clears.
+    jump: [curve(t => [-.85 + 1.7 * t, .55 - 1.35 * Math.sin(Math.PI * t)], 16), line([.85, .55], [.5, .42]), line([.85, .55], [.82, .18]), line([-.4, .8], [.4, .8])],
+    '': [arc(0, 0, .62, 0, TAU, 20), arc(0, 0, .2, 0, TAU, 8)],
+  };
+  const figures = {};
+  const figure = name => {
+    if (figures[name]) return figures[name];
+    const strokes = FIGURES[name] || FIGURES[''], parts = [];
+    let total = 0; for (const s of strokes) for (let i = 1; i < s.length; i++) total += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+    const each = total / 40;
+    for (const s of strokes) for (let i = 1; i < s.length; i++) {
+      const [ax, ay] = s[i - 1], [bx, by] = s[i], n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / each));
+      for (let j = 0; j < n && parts.length < 48 * 4; j++) parts.push(ax + (bx - ax) * j / n, ay + (by - ay) * j / n, ax + (bx - ax) * (j + 1) / n, ay + (by - ay) * (j + 1) / n);
+    }
+    return figures[name] = { data: new Float32Array(parts), n: parts.length / 4 };
+  };
+  // Where the ring sits, in CSS pixels.
+  const geom = () => {
+    const w = innerWidth, h = innerHeight, tall = h > w, rx = tall ? w * .43 : Math.min(w * .34, h * .6), ry = rx * (tall ? .46 : .36);
+    return { cx: w / 2, cy: tall ? h * .33 : h * .47, rx, ry, base: clamp(rx * .13, 22, 54) };
+  };
+  const spot = (i, n, g) => { const a = Math.PI / 2 - (i - spin) * TAU / n; return { x: g.cx + g.rx * Math.cos(a), y: g.cy + g.ry * Math.sin(a), near: .5 + .5 * Math.sin(a) }; };
+  const orbit = (w, h, u, strength) => {
+    const k = w / (canvas.clientWidth || w), g = geom(), f = sheet(kindNow()), n = f.abilities.length, time = u[35];
+    const e = open * open * (3 - 2 * open), hue = HUES[f.element] || HUES[0];
+    gl.useProgram(orb.p); gl.bindVertexArray(vao); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform4f(orb.uView, w, h, time, strength * e);
+    // The ring fills with experience, clockwise from the top.
+    gl.uniform4f(orb.uAt, g.cx * k, g.cy * k, g.rx * k, g.ry * k);
+    gl.uniform4f(orb.uHow, 0, 1, 5, clamp(u[98], 0, 1)); gl.uniform3f(orb.uHue, 1, .86, .5);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2600);
+    const now = n ? picked(f) : -1;
+    for (let i = 0; i < n; i++) {
+      const a = f.abilities[i], p = spot(i, n, g), fig = figure(a.known ? a.button : ''), on = i === now;
+      gl.uniform4fv(orb.uSeg, fig.data); gl.uniform1f(orb.uSegs, fig.n);
+      gl.uniform4f(orb.uAt, p.x * k, p.y * k, g.base * k * (.7 + .3 * p.near) * (on ? 1.3 : 1), .55 * Math.sin(time * .7 + i * 1.9));
+      gl.uniform4f(orb.uHow, 1, (a.known ? 1 : .42) * e, 20 + i, (.4 + .6 * p.near) * (on ? 1.7 : 1));
+      gl.uniform3f(orb.uHue, hue[0], hue[1], hue[2]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, a.known ? 900 : 420);
+    }
+  };
+
   const inHud = (cx, cy) => { const p = place(innerWidth); return cx > p.right - p.len - 16 && cy < p.top + 46 * p.s + 16; };
 
   // ---- What the game knows ---------------------------------------------------------------------------
@@ -75,11 +135,12 @@ const WildsUI = env => {
   const sheets = [];
   const sheet = k => {
     if (sheets[k]) return sheets[k];
-    const lines = text(x.wilds_sheet(k, textAt, 16384)).split('\n').filter(Boolean);
-    const facts = lines.filter(l => l[0] !== '+');
+    const lines = text(x.wilds_sheet(k, textAt, 16384)).split('\n'), facts = lines.slice(0, 9);
+    const ability = known => l => { const [name, what, button] = l.slice(1).split('|'); return { name, what, button: button || '', known }; };
     return sheets[k] = {
       name: facts[0] || 'Unknown', way: facts[1] || '', length: +facts[2] || 1, height: +facts[3] || 1, pace: +facts[4] || 0, dash: +facts[5] || 0,
-      abilities: lines.filter(l => l[0] === '+').map(l => { const [name, what, button] = l.slice(1).split('|'); return { name, what, button }; }),
+      element: +facts[6] || 0, elementName: facts[7] || '', beats: facts[8] || '',
+      abilities: lines.slice(9).filter(l => l[0] === '+').map(ability(true)).concat(lines.slice(9).filter(l => l[0] === '-').map(ability(false))),
     };
   };
   const unlocked = k => ((U()[106] | 0) >> k) & 1;
@@ -102,12 +163,6 @@ const WildsUI = env => {
   };
 
   // ---- The page -----------------------------------------------------------------------------------------
-  const ICON = {
-    attack: '<path d="M6 22 20 6M10 24 24 10M4 16 14 4"/>',
-    dodge: '<path d="M3 10h13a4 4 0 1 0-4-4M3 15h19a4 4 0 1 1-4 4M3 20h9"/>',
-    sprint: '<path d="m5 7 7 7-7 7M13 7l7 7-7 7"/>',
-    jump: '<path d="M4 23C6 9 16 6 23 12M23 12l-6-.5M23 12l-1.2-5.8"/>',
-  };
   const KEYS = {
     keys: { attack: 'Left click', dodge: 'Right click', sprint: 'Shift', jump: 'Space' },
     pad: { attack: 'X', dodge: 'B', sprint: 'LT', jump: 'A' },
@@ -117,17 +172,13 @@ const WildsUI = env => {
   root.innerHTML = `
     <div class="ui-veil"></div>
     <section class="ui-sheet" role="dialog" aria-label="Your animal">
-      <p class="ui-eyebrow">Your animal</p>
-      <h1 class="ui-name" data-ui="name"></h1>
-      <p class="ui-sub"><span>Level <b data-ui="level"></b></span><span data-ui="way"></span></p>
-      <div class="ui-xp" role="progressbar" aria-label="Progress to the next level"><i data-ui="xp"></i></div>
-      <p class="ui-note" data-ui="xpn"></p>
-      <div class="ui-vitals">
-        <div class="ui-vital" style="--c:var(--red)"><span>Health</span><em data-ui="hpn"></em><u><i data-ui="hp"></i></u></div>
-        <div class="ui-vital" style="--c:var(--gold)"><span>Stamina</span><em data-ui="stn"></em><u><i data-ui="st"></i></u></div>
+      <div class="ui-title" data-ui="title">
+        <h1 class="ui-name" data-ui="name"></h1>
+        <p class="ui-sub">Level <span data-ui="level"></span></p>
+        <p class="ui-note" data-ui="xpn"></p>
+        <p class="ui-note" data-ui="kind"></p>
       </div>
-      <ul class="ui-abilities" data-ui="abilities"></ul>
-      <dl class="ui-facts" data-ui="facts"></dl>
+      <div class="ui-pick" data-ui="pick" aria-live="polite"><h2 data-ui="ability"></h2><p data-ui="what"></p><span class="ui-key" data-ui="key"></span></div>
     </section>
     <footer class="ui-foot" data-ui="foot"></footer>
     <button class="ui-close" data-ui="close" aria-label="Back to the game"><svg viewBox="0 0 18 18"><path d="M3 3l12 12M15 3 3 15"/></svg></button>
@@ -148,23 +199,28 @@ const WildsUI = env => {
     <div class="ui-wheel" data-ui="wheel" role="dialog" aria-label="Change animal"></div>`;
   document.body.appendChild(root);
   const el = {}; root.querySelectorAll('[data-ui]').forEach(n => el[n.dataset.ui] = n);
-  let device = 'keys', shownKind = -1, shownDevice = '', fresh = 0;
+  let device = 'keys', shownKind = -1, shownDevice = '', shownPick = -1, fresh = 0, sel = 0, spin = 0;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const picked = f => ((sel % f.abilities.length) + f.abilities.length) % f.abilities.length;
   const render = () => {
-    const u = U(), k = kindNow(), f = sheet(k);
-    if (k !== shownKind || device !== shownDevice) {
-      shownKind = k; shownDevice = device;
-      el.name.textContent = f.name; el.way.textContent = f.way;
-      el.abilities.innerHTML = f.abilities.map(a => `<li><svg viewBox="0 0 28 28" aria-hidden="true">${ICON[a.button] || ''}</svg><b>${esc(a.name)}</b><span class="ui-key">${esc((KEYS[device] || KEYS.keys)[a.button] || '')}</span><p>${esc(a.what)}</p></li>`).join('');
-      el.foot.innerHTML = device === 'touch' ? '' : `<button data-act="controls">${device === 'pad' ? '<span class="ui-key">X</span>' : '<span class="ui-key">H</span>'} Controls</button><button data-act="close">${device === 'pad' ? '<span class="ui-key">B</span>' : '<span class="ui-key">C</span>'} Back</button>`;
+    const u = U(), k = kindNow(), f = sheet(k), i = f.abilities.length ? picked(f) : -1;
+    if (k !== shownKind || device !== shownDevice || i !== shownPick) {
+      const a = f.abilities[i];
+      if (i !== shownPick || k !== shownKind) { el.pick.classList.remove('is-new'); void el.pick.offsetWidth; el.pick.classList.add('is-new'); }
+      shownKind = k; shownDevice = device; shownPick = i;
+      el.name.textContent = f.name;
+      el.kind.textContent = [f.elementName, f.way, f.beats ? 'strong against ' + f.beats : ''].filter(Boolean).join(' · ');
+      el.ability.textContent = a ? a.name : ''; el.what.textContent = a ? a.what : '';
+      el.key.textContent = a && a.known ? (KEYS[device] || KEYS.keys)[a.button] || '' : '';
+      el.pick.classList.toggle('is-locked', !!a && !a.known);
+      const key = t => `<span class="ui-key">${t}</span>`;
+      el.foot.innerHTML = device === 'touch' ? '' : `<span>${device === 'pad' ? key('◀') + key('▶') : key('A') + key('D')} Abilities</span><button data-act="controls">${key(device === 'pad' ? 'X' : 'H')} Controls</button><button data-act="close">${key(device === 'pad' ? 'B' : 'C')} Back</button>`;
     }
-    const s = S(), fact = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`;
     el.level.textContent = u[99] | 0;
-    el.xp.style.width = (clamp(u[98], 0, 1) * 100).toFixed(1) + '%';
     el.xpn.textContent = `${Math.round(u[104])} of ${Math.round(u[105])} to level ${(u[99] | 0) + 1}`;
-    el.hpn.textContent = `${Math.max(0, Math.ceil(u[109]))} / ${Math.round(u[110])}`; el.hp.style.width = (clamp(u[96], 0, 1) * 100).toFixed(1) + '%';
-    el.stn.textContent = `${Math.round(clamp(u[97], 0, 1) * 100)} / 100`; el.st.style.width = (clamp(u[97], 0, 1) * 100).toFixed(1) + '%';
-    el.facts.innerHTML = fact('Pace', f.pace.toFixed(1) + ' m/s') + fact('Flat out', f.dash.toFixed(1) + ' m/s') + fact('Length', f.length.toFixed(1) + ' m') + fact('Wins', s[5] | 0) + fact('Falls', s[6] | 0);
+    const g = geom(), tall = innerHeight > innerWidth;
+    el.title.style.transform = tall ? `translate(${Math.round(g.cx - g.rx * .9)}px,${Math.round(g.cy + g.ry + g.base * 1.6)}px)` : `translate(${Math.round(g.cx + g.rx * .3)}px,${Math.round(g.cy + g.ry * .18)}px)`;
+    el.pick.style.transform = tall ? `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.6 + 118)}px)` : `translate(-50%,0) translate(${Math.round(g.cx)}px,${Math.round(g.cy + g.ry + g.base * 1.25)}px)`;
   };
 
   // ---- The wheel ----------------------------------------------------------------------------------------
@@ -206,13 +262,13 @@ const WildsUI = env => {
   const step = d => { wheel.moved = true; wheel.by = 'step'; wheel.vec = [0, 0]; const from = wheel.pick < 0 ? kindNow() : wheel.pick; point(((from + d) % count + count) % count); sound.play(1, .25, 1.7); };
 
   // ---- Opening and closing ------------------------------------------------------------------------------
-  let saved = null, orbit = 0, controls = false, quiet = 0;
+  let saved = null, controls = false, quiet = 0;
   const show = v => {
     if (view === v || !playing()) return;
     if (view === 'none') saved = { yaw: cam.yaw, pitch: cam.pitch, reach: cam.reach };
-    view = v; orbit = 0; controls = false; el.controls.classList.remove('on');
+    view = v; controls = false; el.controls.classList.remove('on');
     root.classList.add('on'); root.classList.toggle('is-wheel', v === 'wheel'); root.classList.toggle('is-sheet', v === 'sheet'); root.setAttribute('aria-hidden', 'false');
-    if (v === 'sheet') { try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {} shownKind = -1; render(); sound.play(7, .25, 1.5); }
+    if (v === 'sheet') { try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {} shownKind = -1; sel = Math.round(spin); render(); sound.play(7, .25, 1.5); }
     if (v === 'wheel') { wheel.vec = [0, 0]; wheel.moved = false; wheel.at = performance.now(); buildWheel(); sound.play(7, .2, 1.9); }
   };
   const hide = () => {
@@ -227,6 +283,7 @@ const WildsUI = env => {
     else if (wheel.pick >= 0) become(wheel.pick);
     hide(); if (saved) { cam.yaw = saved.yaw; cam.pitch = saved.pitch; }
   };
+  const choose = d => { sel = Math.round(sel) + d; sound.play(1, .25, 1.7); };
   const toggleControls = () => { controls = !controls; el.controls.classList.toggle('on', controls); };
 
   // ---- Hands --------------------------------------------------------------------------------------------
@@ -246,6 +303,7 @@ const WildsUI = env => {
     }
     if (controls) { toggleControls(); return; }
     if (e.code === 'Escape' || e.code === 'KeyC') hide(); else if (e.code === 'KeyH') toggleControls();
+    else if (e.code === 'KeyA' || e.code === 'ArrowLeft') choose(-1); else if (e.code === 'KeyD' || e.code === 'ArrowRight') choose(1);
   }, true);
   addEventListener('keyup', e => { if (e.code === 'Tab' && view === 'wheel' && wheel.hold === 'key') release(); }, true);
   addEventListener('blur', () => { if (view === 'wheel') { wheel.pick = -1; wheel.moved = true; release(); } });
@@ -278,13 +336,26 @@ const WildsUI = env => {
   });
   let drag = null;
   const veil = root.querySelector('.ui-veil');
-  veil.addEventListener('pointerdown', e => { if (view !== 'sheet') return; drag = { id: e.pointerId, x: e.clientX }; veil.setPointerCapture(e.pointerId); });
-  veil.addEventListener('pointermove', e => { if (drag && drag.id === e.pointerId) { orbit -= (e.clientX - drag.x) * .008; drag.x = e.clientX; } });
-  const drop = e => { if (drag && drag.id === e.pointerId) drag = null; };
+  veil.addEventListener('pointerdown', e => { if (view !== 'sheet') return; drag = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, far: 0 }; veil.setPointerCapture(e.pointerId); });
+  veil.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const n = sheet(kindNow()).abilities.length || 1, dx = e.clientX - drag.x; drag.x = e.clientX; drag.far += Math.abs(dx);
+    if (drag.far > 6) { spin -= dx / geom().rx * n / TAU; sel = spin; }
+  });
+  const drop = e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (drag.far <= 6) {
+      // A tap: the nearest figure comes to the front.
+      const f = sheet(kindNow()), n = f.abilities.length, g = geom(); let best = -1, d = g.base * 1.6;
+      for (let i = 0; i < n; i++) { const p = spot(i, n, g), q = Math.hypot(p.x - drag.x0, p.y - drag.y0); if (q < d) { d = q; best = i; } }
+      if (best >= 0) { const at = Math.round(spin), by = ((best - at) % n + n + Math.floor(n / 2)) % n - Math.floor(n / 2); if (by) choose(by); }
+    } else sel = Math.round(spin);
+    drag = null;
+  };
   veil.addEventListener('pointerup', drop); veil.addEventListener('pointercancel', drop);
   for (const t of ['touchstart', 'touchmove', 'touchend', 'mousedown', 'wheel', 'contextmenu']) root.addEventListener(t, e => { if (t === 'contextmenu') e.preventDefault(); e.stopPropagation(); }, { passive: t !== 'contextmenu' });
 
-  let padWas = 0;
+  let padWas = 0, padDir = 0;
   const pad = dt => {
     for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
       if (!g || !g.connected) continue;
@@ -295,8 +366,9 @@ const WildsUI = env => {
       if (view === 'none') { if (hit & 1 || hit & 64) show('sheet'); else if (hit & 2) { show('wheel'); wheel.hold = 'pad'; } }
       else if (view === 'sheet') {
         if (controls) { if (hit) toggleControls(); }
-        else if (hit & 1 || hit & 4 || hit & 64) hide(); else if (hit & 32) toggleControls();
-        orbit += dead(g.axes[2] || 0) * dt * 2.2;
+        else if (hit & 1 || hit & 4 || hit & 64) hide(); else if (hit & 32) toggleControls(); else if (hit & 8) choose(-1); else if (hit & 16) choose(1);
+        const push = dead(g.axes[0] || 0) || dead(g.axes[2] || 0), dir = Math.abs(push) > .6 ? Math.sign(push) : 0;
+        if (dir && dir !== padDir) choose(dir); padDir = dir;
       } else if (wheel.hold === 'pad') {
         const ax = [dead(g.axes[2] || 0), dead(g.axes[3] || 0)], bx = [dead(g.axes[0] || 0), dead(g.axes[1] || 0)], v = Math.hypot(...ax) >= Math.hypot(...bx) ? ax : bx;
         if (hit & 8) step(-1); else if (hit & 16) step(1);
@@ -321,16 +393,16 @@ const WildsUI = env => {
     if (want !== null) {
       if (want === kindNow() && u[107] === 0) want = null;
       else if (u[107] === 0 && !x.wilds_swap(env.stateAt, env.NS, want)) want = null;
-      else if (view === 'sheet') { root.classList.remove('ui-swapping'); void root.offsetWidth; root.classList.add('ui-swapping'); }
     }
     const target = view === 'sheet' ? 1 : 0;
     open += (target - open) * Math.min(1, dt * (target ? 7 : 10)); if (Math.abs(target - open) < .002) open = target;
     if (view === 'sheet') {
-      fresh += dt; if (fresh > .2 || kindNow() !== shownKind || device !== shownDevice) { fresh = 0; render(); }
+      if (!drag) spin += (sel - spin) * Math.min(1, dt * 9);
+      fresh += dt; if (fresh > .2 || kindNow() !== shownKind || device !== shownDevice || picked(sheet(kindNow())) !== shownPick) { fresh = 0; render(); }
       const f = sheet(kindNow()), tall = innerHeight > innerWidth, k = Math.min(1, dt * 5);
-      cam.yaw = turn(cam.yaw, s[HEAD + 8] + Math.PI - .5 + orbit + .1 * Math.sin(clock * .35), k);
-      cam.pitch += (-.07 - cam.pitch) * k;
-      cam.reach += (Math.max(f.length, f.height) * (tall ? 3.6 : 2.5) + 1 - cam.reach) * k;
+      cam.yaw = turn(cam.yaw, s[HEAD + 8] + Math.PI - .3 + .12 * Math.sin(clock * .35), k);
+      cam.pitch += (-.05 - cam.pitch) * k;
+      cam.reach += (Math.max(f.length, f.height) * (tall ? 4.2 : 2.7) + 1.2 - cam.reach) * k;
     } else if (view === 'wheel') { if (saved) { cam.yaw = saved.yaw; cam.pitch = saved.pitch; } }
     else if (saved) {
       // Back to where the player was looking.
@@ -343,11 +415,7 @@ const WildsUI = env => {
     // Buttons still held from the menu do nothing until they are let go.
     return quiet > 0 ? [mx, mz, 0] : [mx, mz, buttons];
   };
-  const slide = (w, h) => {
-    if (busy || open < .002) return null;
-    const e = open * open * (3 - 2 * open);
-    return h > w ? [0, Math.round(h * .2 * e)] : [-Math.round(w * .17 * e), 0];
-  };
+  const slide = () => null;
   // A change of animal: the old one bursts into motes, and the new one gathers with a second, brighter burst.
   const event = (k, ex, ey, ez) => {
     if (k !== 12) return false;
