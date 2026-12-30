@@ -1,0 +1,377 @@
+// Carries Voltwood's carved triangles, uniforms and shaders to WebGL2. The shapes are made by the Blood module.
+(async () => {
+  const $ = id => document.getElementById(id), canvas = $('view'), note = $('note'), readout = $('stats');
+  const fail = m => { note.textContent = m; note.style.opacity = 1; };
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
+    return fail('Voltwood needs floating point render targets, which this device does not offer.');
+  const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm?' + MARK)).arrayBuffer());
+  const x = (await WebAssembly.instantiate(module, {})).exports;
+  if (x.__wasm_call_ctors) x.__wasm_call_ctors();
+  const alloc = n => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p; };
+  const floats = (at, n) => new Float32Array(x.memory.buffer, at, n);
+  const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, VEINS = 2, WATER = 3, FALLS = 4;
+  const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
+
+  // The forest is carved off the main thread, so moving never waits for it.
+  const workerSource = `
+    let x, out, index, loose, counts; const V = 400000, I = 1200000, L = 60000;
+    onmessage = async e => {
+      const d = e.data;
+      if (d.module) {
+        x = (await WebAssembly.instantiate(d.module, {})).exports; if (x.__wasm_call_ctors) x.__wasm_call_ctors();
+        const a = n => x.blood_alloc(n, 16) >>> 0; out = a(V * 28); index = a(I * 4); loose = a(L * 32); counts = a(64);
+        postMessage({ ready: 1 }); return;
+      }
+      const ok = d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 12, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 12, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 12, d.shape, d.lod);
+      const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 10)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
+      if (!ok) { postMessage({ key: d.key, shape: d.shape, lod: d.lod, failed: 1 }); return; }
+      // Small pieces count their corners in two bytes.
+      const wide = n[0] > 65535, count = n[1] + n[2], idx = wide ? b.slice(index, index + count * 4) : new Uint16Array(new Uint32Array(b, index, count)).buffer;
+      const r = { key: d.key, shape: d.shape, lod: d.lod, n, wide, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32) };
+      postMessage(r, [r.out, r.index, r.loose]);
+    };`;
+  const workers = [], idle = [], errands = [];
+  let arrive = () => {};
+  const hire = Math.max(1, Math.min(small ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1)), url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+  for (let i = 0; i < hire; i++) {
+    const w = new Worker(url); w.onmessage = e => { idle.push(w); if (!e.data.ready) arrive(e.data); };
+    w.onerror = e => console.error('worker', e.message); w.postMessage({ module }); workers.push(w);
+  }
+
+  const textAt = alloc(65536);
+  const source = id => new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, x.voltwood_shader(id, textAt, 65536)));
+  const program = (v, f) => {
+    const p = gl.createProgram();
+    for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+      const s = gl.createShader(t); gl.shaderSource(s, source(id)); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error('shader ' + id + ': ' + gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('link ' + v + ': ' + gl.getProgramInfoLog(p));
+    const at = {};
+    return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
+  };
+
+  try {
+    const solid = program(30, 31), leaves = program(30, 32), veins = program(4, 5), sky = program(6, 7), puffs = program(8, 9), water = program(10, 11), falls = program(12, 13),
+      mist = program(14, 15), lay = program(6, 16), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
+    const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
+    const strip = (corners, n) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
+    const full = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
+    for (const p of [solid, leaves, veins, sky, puffs, water, falls, mist, lay, motes, bolt, down, up, grade]) {
+      gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uScene', 5]]) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
+    }
+    const bind = (unit, tex, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.activeTexture(gl.TEXTURE0); };
+    const grainAt = alloc(64 ** 3 * 4); x.voltwood_grain(grainAt, 64 ** 3 * 4);
+    const grain = gl.createTexture(); bind(2, grain, gl.TEXTURE_3D); gl.activeTexture(gl.TEXTURE2);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 64, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(x.memory.buffer, grainAt, 64 ** 3 * 4));
+    gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.activeTexture(gl.TEXTURE0);
+    x.blood_free(grainAt, 64 ** 3 * 4);
+
+    // A carved shape: corners and triangles, then its loose particles.
+    let bytes = 0;
+    const attr = (i, n, t, norm, stride, off, div) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, stride, off); gl.vertexAttribDivisor(i, div); };
+    const settle = (t, m) => {
+      const va = gl.createVertexArray(); gl.bindVertexArray(va);
+      const corners = gl.createBuffer(), list = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, corners); gl.bufferData(gl.ARRAY_BUFFER, m.out, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, list); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.STATIC_DRAW);
+      attr(0, 3, gl.FLOAT, false, CORNER, 0, 0); attr(1, 4, gl.UNSIGNED_BYTE, true, CORNER, 12, 0); attr(2, 3, gl.BYTE, true, CORNER, 16, 0);
+      gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_BYTE, CORNER, 19);
+      attr(4, 4, gl.UNSIGNED_BYTE, true, CORNER, 20, 0); attr(5, 2, gl.SHORT, true, CORNER, 24, 0);
+      // Many of one shape are drawn at once, each with its own place.
+      let spots = null; if (m.shape !== undefined) { spots = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spots); attr(6, 4, gl.FLOAT, false, 32, 0, 1); attr(7, 4, gl.FLOAT, false, 32, 16, 1); }
+      gl.bindVertexArray(null);
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.loose, gl.STATIC_DRAW);
+      const loose = []; let at = 0;
+      for (let g = 0; g < 5; g++) {
+        const n = m.n[3 + g], a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        attr(0, 3, gl.FLOAT, false, STRIDE, at, 1); attr(1, 3, gl.SHORT, true, STRIDE, at + 12, 1); attr(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, at + 18, 1);
+        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 20, 1); attr(4, 3, gl.BYTE, true, STRIDE, at + 24, 1);
+        gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, at + 27); gl.vertexAttribDivisor(5, 1);
+        attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, at + 28, 1); gl.bindVertexArray(null);
+        loose.push({ a, n }); at += n * STRIDE;
+      }
+      const size = m.out.byteLength + m.index.byteLength + m.loose.byteLength; bytes += size;
+      Object.assign(t, { va, solid: m.n[1], leaves: m.n[2], type: m.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, skip: m.n[1] * (m.wide ? 4 : 2), loose, lo: m.lo, hi: m.hi, spots, bytes: size, held: [corners, list, vbo], state: 2 });
+    };
+    const discard = t => { t.held.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(t.va); t.loose.forEach(l => gl.deleteVertexArray(l.a)); bytes -= t.bytes; };
+    const instances = usage => {
+      const vbo = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      for (let i = 0; i < 2; i++) attr(i, 4, gl.FLOAT, false, 32, i * 16, 1);
+      gl.bindVertexArray(null);
+      return { va, vbo, n: 0, fill(at, n) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
+    };
+    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); };
+    const target = (w, h, kind = gl.R11F_G11F_B10F) => {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, f, w, h };
+    };
+
+    // The sky is painted once, from thousands of puffs of cloud, each also a turn to either side to hide the seam.
+    const heaven = target(2048, 860, gl.RGBA16F); gl.bindTexture(gl.TEXTURE_2D, heaven.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    const cloudAt = alloc(20000 * 32), cloud = instances(gl.STATIC_DRAW); cloud.fill(cloudAt, x.voltwood_clouds(cloudAt, 160000)); x.blood_free(cloudAt, 640000);
+    x.voltwood_view(uniAt, 96, 0, 0, 0, 0, 0, 16, 9, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, heaven.f); gl.viewport(0, 0, heaven.w, heaven.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use(puffs); gl.bindVertexArray(cloud.va); gl.bindBuffer(gl.ARRAY_BUFFER, cloud.vbo);
+    for (let i = 0; i < cloud.n; i += 250) for (const s of [0, -2, 2]) {
+      gl.uniform1f(puffs.u('uShift'), s); for (let k = 0; k < 2; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 32, i * 32 + k * 16);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(250, cloud.n - i));
+    }
+    gl.disable(gl.BLEND);
+
+    const LEVELS = small ? 5 : 6;
+    let T = null;
+    const size = (w, h) => {
+      if (T && T.w === w && T.h === h) return;
+      if (T) { [...T.tex, T.mist].forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }); gl.deleteTexture(T.depth); gl.deleteFramebuffer(T.both); gl.deleteRenderbuffer(T.c); gl.deleteRenderbuffer(T.d); gl.deleteFramebuffer(T.ms); }
+      gl.activeTexture(gl.TEXTURE0);
+      const tex = [target(w, h)]; for (let i = 1; i <= LEVELS; i++) tex.push(target(Math.max(1, w >> i), Math.max(1, h >> i)));
+      const k = small ? 3 : 2, fog = target(Math.ceil(w / k), Math.ceil(h / k), gl.RGBA16F);
+      const depth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, w, h);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+      const both = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, both);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex[0].t, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+      const n = Math.min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)[0] || 0);
+      const c = gl.createRenderbuffer(), d = gl.createRenderbuffer(), ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.R11F_G11F_B10F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT32F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
+      T = { w, h, tex, mist: fog, depth, both, c, d, ms };
+    };
+
+    // The page with one island shows the same things on a small stage, to look at them closely.
+    const island = document.documentElement.dataset.world === 'island' ? { k: 'island', tx: 0, tz: 0, island: 1, state: 0, rank: -9e9, d: 0 } : null;
+    const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]) => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
+    const cam = Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
+    if (!island) cam.floor = (a, b, c) => x.voltwood_floor(a, b, c);
+    const Q = { scale: 1, detail: small ? .8 : 1, keep: small ? 90e6 : 300e6 };
+
+    // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
+    const tiles = new Map(), chunks = new Map(), shapes = [];
+    let frame = 0, wanted = 0, have = 0;
+    if (island) { tiles.set(island.k, island); errands.push(island); wanted++; }
+    for (let i = 0; i < 10; i++) shapes.push([3, 2, 1, 0].map(lod => { const s = { shape: i, lod, state: 0, loose: [], rank: (lod === 3 ? -2e6 : lod === 0 ? -1e4 : -1e6) - i }; if (!island || STAGE.some(p => p.shape === i)) { errands.push(s); wanted++; } return s; }).reverse());
+    const want = (l, tx, tz, d) => {
+      const k = l + '/' + tx + '/' + tz; let t = tiles.get(k);
+      if (!t) { t = { k, l, tx, tz, state: 0, seen: frame, d }; tiles.set(k, t); errands.push(t); wanted++; }
+      t.seen = frame; t.d = d; t.rank = -t.l * 1e4 + d; return t;
+    };
+    arrive = m => { have++; if (m.failed) return console.error('too large', m); if (m.shape !== undefined) return settle(shapes[m.shape][m.lod], m); const t = tiles.get(m.key); if (t) settle(t, m); };
+    const pump = () => {
+      if (!errands.length || !idle.length) return;
+      errands.sort((a, b) => a.rank - b.rank);
+      while (idle.length && errands.length) {
+        const t = errands.shift();
+        if (t.shape !== undefined) { t.state = 1; idle.pop().postMessage({ shape: t.shape, lod: t.lod }); continue; }
+        if (!t.island && frame - t.seen > 30) { tiles.delete(t.k); wanted--; continue; }
+        t.state = 1; idle.pop().postMessage({ key: t.k, island: t.island, tx: t.tx, tz: t.tz, level: t.l });
+      }
+    };
+    const sweep = () => {
+      if (bytes < Q.keep) return;
+      for (const t of [...tiles.values()].filter(t => t.state === 2 && frame - t.seen > 120 && t.l < ROOT).sort((a, b) => a.seen - b.seen)) { discard(t); tiles.delete(t.k); if (bytes < Q.keep * .8) break; }
+      if (chunks.size > 1600) for (const [k, c] of chunks) if (frame - c.seen > 600) chunks.delete(k);
+    };
+    const propsAt = alloc(400 * 56);
+    const chunkOf = (i, j) => {
+      const k = i + '/' + j; let c = chunks.get(k);
+      if (!c) {
+        const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list = [];
+        for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
+        chunks.set(k, c = { list });
+      }
+      c.seen = frame; return c;
+    };
+    const planes = new Float32Array(24);
+    const frustum = m => { const r = i => [m[i], m[4 + i], m[8 + i], m[12 + i]], a = r(3); [r(0), r(1), r(2)].forEach((b, i) => { for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) planes[(i * 2 + s) * 4 + k] = a[k] + (s ? -b[k] : b[k]); }); };
+    const visible = (x0, y0, z0, x1, y1, z1) => {
+      for (let i = 0; i < 24; i += 4) { const a = planes[i], b = planes[i + 1], c = planes[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + planes[i + 3] < 0) return false; }
+      return true;
+    };
+    const list = [], stands = [], groups = [];
+    const pick = (l, tx, tz) => {
+      const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z, t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
+      if (t.state !== 2) return false;
+      const d = t.d = Math.hypot(t.d, Math.max(t.lo + 25 - cam.y, 0, cam.y - t.hi));
+      if (l > 0 && d < s * 1.05 * Q.detail) {
+        const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => { const a = (tx * 2 + i) * s / 2 - cam.x, b = (tz * 2 + j) * s / 2 - cam.z; return want(l - 1, tx * 2 + i, tz * 2 + j, Math.hypot(Math.max(a, 0, -(a + s / 2)), Math.max(b, 0, -(b + s / 2)))); });
+        if (kids.every(k => k.state === 2)) { for (const k of kids) pick(k.l, k.tx, k.tz); return true; }
+      }
+      if (t.solid && visible(x0 - 3, t.lo - cam.y - 1, z0 - 3, x0 + s + 3, t.hi - cam.y + 1, z0 + s + 3)) { t.X = t.tx * s; t.Z = t.tz * s; list.push(t); }
+      return true;
+    };
+    // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
+    const REACH = [[17, 37, 30], [17, 37, 30], [17, 37, 30], [8, 13, 17], [8, 13, 17], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [1.3, 5, 22], [22, 46, 42]];
+    const plan = () => {
+      frame++; list.length = stands.length = groups.length = 0;
+      const stand = p => {
+        const [wide, tall, first] = REACH[p.shape], a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, r = wide * p.size, t = tall * p.size;
+        const d = Math.hypot(Math.max(0, Math.hypot(a, c) - r * .5), Math.max(0, b, -(b + t)));
+        if (p.shape >= 5 && p.shape < 9 && d > 420 || !visible(a - r, b - 2, c - r, a + r, b + t, c + r)) return;
+        const f = first * p.size * Q.detail; let lod = d < f ? 0 : d < f * 2.6 ? 1 : d < f * 7 ? 2 : 3;
+        while (lod < 3 && shapes[p.shape][lod].state !== 2) lod++;
+        const g = shapes[p.shape][lod]; if (g.state === 2) stands.push({ p, g, a, b, c, d });
+      };
+      if (island) {
+        if (island.state === 2) { island.X = island.Z = 0; list.push(island); }
+        STAGE.forEach(stand);
+      } else {
+        const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs), R = 3;
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= R + .3) pick(ROOT, rx + i, rz + j);
+        const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = 11; let fresh = 0;
+        for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
+          if (i * i + j * j > C * C) continue;
+          const X = (ci + i) * CHUNK - cam.x, Z = (cj + j) * CHUNK - cam.z;
+          if (!visible(X - 20, -60 - cam.y, Z - 20, X + CHUNK + 20, 75 - cam.y, Z + CHUNK + 20) || (!chunks.has((ci + i) + '/' + (cj + j)) && ++fresh > 6)) continue;
+          chunkOf(ci + i, cj + j).list.forEach(stand);
+        }
+      }
+      list.sort((a, b) => a.d - b.d); stands.sort((a, b) => a.d - b.d);
+      const by = new Map(); for (const s of stands) { let g = by.get(s.g); if (!g) { by.set(s.g, g = { g: s.g, at: [] }); groups.push(g); } g.at.push(s.a, s.b, s.c, s.p.size, s.p.c, s.p.s, s.p.beat, 0); }
+      for (const g of groups) { gl.bindBuffer(gl.ARRAY_BUFFER, g.g.spots); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g.at), gl.STREAM_DRAW); }
+      pump(); if (frame % 60 === 0) sweep();
+    };
+    // The surfaces of everything in sight, or its leaves.
+    const surfaces = (p, which) => {
+      use(p);
+      for (const g of groups) {
+        const n = g.g[which], many = g.at.length / 8; if (!n) continue;
+        gl.bindVertexArray(g.g.va); gl.drawElementsInstanced(gl.TRIANGLES, n, g.g.type, which === 'leaves' ? g.g.skip : 0, many); drawn.triangles += n / 3 * many; drawn.calls++;
+      }
+      gl.vertexAttrib4f(7, 1, 0, -1, 0);
+      for (const t of list) { const n = t[which]; if (!n) continue; gl.vertexAttrib4f(6, t.X - cam.x, -cam.y, t.Z - cam.z, 1); gl.bindVertexArray(t.va); gl.drawElements(gl.TRIANGLES, n, t.type, which === 'leaves' ? t.skip : 0); drawn.triangles += n / 3; drawn.calls++; }
+    };
+    const wrap = a => ((a % 4096) + 4096) % 4096;
+    const loose = (p, group, corners) => {
+      use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
+      for (const t of list) { const l = t.loose[group]; if (!l.n) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, -cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(l.a); strip(corners, l.n); }
+    };
+    // Lightning in the wood: far away only its widest strokes.
+    const charges = () => {
+      const p = veins; use(p);
+      for (const s of stands) {
+        const l = shapes[s.p.shape][s.g.lod].loose[VEINS]; if (!l.n || s.d > 260) continue;
+        gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat); gl.bindVertexArray(l.a); strip(4, Math.ceil(l.n * Math.max(.25, Math.min(1, 60 / s.d))));
+      }
+    };
+
+    const mistAt = alloc(5000 * 32), fog = instances(gl.STREAM_DRAW), boltAt = alloc(1200 * 32), stroke = instances(gl.STATIC_DRAW);
+    let struck = -1, clock = 0;
+    const parts = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
+    const draw = (w, h) => {
+      drawn.triangles = drawn.particles = drawn.calls = 0;
+      size(w, h); x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock);
+      frustum(uni()); plan();
+      bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
+      gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, 'solid'); gl.disable(gl.CULL_FACE);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) surfaces(leaves, 'leaves'); if (parts.veins) { charges(); loose(veins, VEINS, 4); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(sky); full(); }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+      gl.disable(gl.DEPTH_TEST); bind(4, T.depth);
+      // The mist is drawn small. Everything that needs another picture comes first, so that the large one is taken up only once.
+      if (parts.mist) {
+        fog.fill(mistAt, x.voltwood_mist(mistAt, 40000, cam.x, cam.y, cam.z, clock, small ? 170 : 260));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.mist.f); gl.viewport(0, 0, T.mist.w, T.mist.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); gl.bindVertexArray(fog.va); strip(4, fog.n); gl.disable(gl.BLEND);
+      }
+      // Water mirrors a half-size copy of the picture so far.
+      const c = T.tex[1], wet = parts.water && list.some(t => t.loose[WATER].n);
+      if (wet) { gl.bindVertexArray(none); gl.bindFramebuffer(gl.FRAMEBUFFER, c.f); gl.viewport(0, 0, c.w, c.h); gl.useProgram(lay.p); bind(0, T.tex[0].t); full(); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.viewport(0, 0, w, h);
+      if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); loose(water, WATER, 4); bind(5, null); }
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      loose(falls, FALLS, 4);
+      if (parts.mist) { gl.useProgram(lay.p); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
+      gl.blendFunc(gl.ONE, gl.ONE);
+      const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
+      if (U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
+      if (parts.sparks) { use(motes); gl.bindVertexArray(none); strip(4, small ? 400 : 900); } gl.disable(gl.BLEND);
+      if (parts.bloom) {
+        gl.useProgram(down.p);
+        for (let i = 1; i <= LEVELS; i++) { const a = T.tex[i - 1], b = T.tex[i]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); bind(0, a.t); gl.uniform2f(down.u('px'), 1 / a.w, 1 / a.h); gl.uniform1f(down.u('first'), i === 1 ? 1 : 0); full(); }
+        gl.useProgram(up.p); gl.enable(gl.BLEND);
+        for (let i = LEVELS; i > 1; i--) { const a = T.tex[i], b = T.tex[i - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); bind(0, a.t); gl.uniform2f(up.u('px'), 1 / a.w, 1 / a.h); gl.uniform1f(up.u('gain'), .7); full(); }
+      }
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p); bind(0, T.tex[0].t); bind(1, T.tex[1].t);
+      gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), clock % 100); full(); bind(1, null); bind(4, null);
+    };
+
+    window.voltwood = { cam, Q, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
+      shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
+    if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
+
+    // Resolution is the only thing that gives way, and only if that makes frames shorter: a phone that saves
+    // power holds a steady 30 frames a second, which fewer pixels cannot change. When frames have been steady
+    // for a while it climbs back, waiting longer each time a step up turned out too much.
+    let ema = 0, trial = null, rest = 120, failed = 0, slow = 0, calm = 0, patience = 240;
+    const judge = gap => {
+      if (gap > 250) return;
+      ema = ema ? ema + (gap - ema) * .08 : gap;
+      if (errands.length > 3 || rest-- > 0) return;
+      if (trial) {
+        if (--trial.left > 0) return;
+        if (trial.up) { if (ema > trial.was * 1.12) { Q.scale = trial.scale; patience = Math.min(7200, patience * 3); rest = 60; } }
+        else if (ema > trial.was * .92) { Q.scale = trial.scale; rest = 1200 * ++failed * failed; } else failed = 0;
+        trial = null; slow = calm = 0; return;
+      }
+      slow = ema > 18.4 ? slow + 1 : Math.max(0, slow - 1); calm = ema < 17.4 ? calm + 1 : 0;
+      if (slow >= 40 && Q.scale > .5) { trial = { was: ema, left: 45, scale: Q.scale }; Q.scale *= .88; }
+      else if (Q.scale < 1 && calm > patience) { trial = { up: 1, was: ema, left: 60, scale: Q.scale }; Q.scale = Math.min(1, Q.scale / .88); }
+    };
+
+    // With #costs in the address the page draws the same picture again and again, leaving out one thing at a time.
+    const costs = async () => {
+      const r = Math.min(small ? 2 : 3, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r), px = new Uint8Array(4), lines = [];
+      canvas.width = w; canvas.height = h; note.textContent = 'Measuring, about 20 seconds'; note.style.opacity = 1;
+      while (errands.length || idle.length < workers.length || frame < 20) { draw(w, h); await new Promise(r => setTimeout(r, 30)); }
+      const time = async (a, b) => {
+        let best = 1e9;
+        for (let k = 0; k < 4; k++) { const t = performance.now(); for (let i = 0; i < 6; i++) { clock += .016; draw(a, b); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); best = Math.min(best, (performance.now() - t) / 6); await new Promise(requestAnimationFrame); }
+        return best;
+      };
+      await time(w, h); const all = await time(w, h); lines.push(`everything ${all.toFixed(1)} ms at ${w} x ${h}`);
+      for (const k of Object.keys(parts)) { parts[k] = 0; lines.push(`${k.padEnd(10)} ${(all - await time(w, h)).toFixed(1)} ms`); parts[k] = 1; readout.textContent = lines.join('\n'); }
+      canvas.width = w >> 1; canvas.height = h >> 1; lines.push(`half size  ${(await time(w >> 1, h >> 1)).toFixed(1)} ms`); readout.textContent = lines.join('\n');
+      note.textContent = 'Done. A screenshot of the numbers is all I need.';
+    };
+    if (location.hash === '#costs') { costs(); return; }
+    let last = 0, gaps = [], work = 0, renewed = 0;
+    const tick = now => {
+      requestAnimationFrame(tick);
+      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt);
+      const r = Math.min(small ? 2 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (!shown) {
+        if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
+        else { shown = true; note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
+      }
+      draw(w, h); work += performance.now() - start; gaps.push(gap); judge(gap);
+      if (now - renewed > 500) {
+        const sum = gaps.reduce((a, b) => a + b, 0), n = gaps.length;
+        readout.textContent = [`${(1000 * n / sum).toFixed(0)} fps`, `frame      ${(sum / n).toFixed(1)} ms, longest ${Math.max(...gaps).toFixed(1)} ms`, `cpu work   ${(work / n).toFixed(2)} ms`,
+          `triangles  ${drawn.triangles.toLocaleString('en')}`, `particles  ${drawn.particles.toLocaleString('en')}`, `draw calls ${drawn.calls}`,
+          `resolution ${w} x ${h} (${Math.round(r / (devicePixelRatio || 1) * 100)}%)`, `place      ${cam.x.toFixed(0)}, ${cam.y.toFixed(0)}, ${cam.z.toFixed(0)}`, `memory     ${(bytes / 1048576).toFixed(1)} MB graphics`].join('\n');
+        gaps = []; work = 0; renewed = now;
+      }
+    };
+    const help = small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
+    let shown = false;
+    addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
+    document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
+    requestAnimationFrame(tick);
+  } catch (e) { console.error(e); fail('Voltwood could not be drawn: ' + e.message); }
+})();

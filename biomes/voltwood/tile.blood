@@ -7,13 +7,12 @@ namespace voltwood
 
 /// Ground cells along one side of a tile.
 pub const CELLS: u64 = 96
-priv const EDGE: u64 = 99
 /// Width of the smallest tile, in metres. Each level doubles it.
 pub const TILE: f32 = 16.0
 
 /// Something that lights or darkens the ground around it.
 @derive(Copy)
-priv struct Lamp {
+pub struct Lamp {
     x: f32
     y: f32
     z: f32
@@ -25,13 +24,16 @@ priv struct Lamp {
     dark: f32
 }
 
-priv struct Sheet {
+pub struct Sheet {
     f: Vec<f32>
     h: Vec<f32>
     some: bool
 }
 
-priv struct Tile {
+pub struct Tile {
+    /// Cells along a side, and samples along a side: one more to the left and two to the right.
+    cells: u64
+    edge: u64
     level: u32
     size: f32
     step: f32
@@ -43,16 +45,17 @@ priv struct Tile {
 }
 
 @derive(Copy)
-priv struct Lit {
+pub struct Lit {
     moon: f32
     sky: f32
     volt: f32
     gold: f32
 }
 
-priv fn Tile.survey(tx: i32, tz: i32, level: u32) -> Tile {
+pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
+    let edge = cells + 3
     let size = TILE * (1 << level).to_f32()
-    let step = size / CELLS.to_f32()
+    let step = size / cells.to_f32()
     let ox = tx.to_f64() * size.to_f64()
     let oz = tz.to_f64() * size.to_f64()
     let wide = size.to_f64()
@@ -60,10 +63,10 @@ priv fn Tile.survey(tx: i32, tz: i32, level: u32) -> Tile {
     let sheets: Vec<Sheet> = []
     let d = step.to_f64()
     for k in 0..LAYERS {
-        let f: Vec<f32> = Vec.with_capacity(EDGE * EDGE)
+        let f: Vec<f32> = Vec.with_capacity(edge * edge)
         let some = false
-        for j in 0..EDGE {
-            for i in 0..EDGE {
+        for j in 0..edge {
+            for i in 0..edge {
                 let v = inside(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d)
                 if v > 0.0 { some = true }
                 f.push(v)
@@ -71,10 +74,10 @@ priv fn Tile.survey(tx: i32, tz: i32, level: u32) -> Tile {
         }
         let h: Vec<f32> = []
         if some {
-            h = Vec.with_capacity(EDGE * EDGE)
-            for j in 0..EDGE {
-                for i in 0..EDGE {
-                    let v = f[j * EDGE + i]
+            h = Vec.with_capacity(edge * edge)
+            for j in 0..edge {
+                for i in 0..edge {
+                    let v = f[j * edge + i]
                     h.push(if v > -1.0 - step * 2.0 { top(k, ox + (i.to_f64() - 1.0) * d, oz + (j.to_f64() - 1.0) * d, v, falls, level < 3) } else { base(k) })
                 }
             }
@@ -91,28 +94,28 @@ priv fn Tile.survey(tx: i32, tz: i32, level: u32) -> Tile {
             else if p.shape < NEST { Lamp { x, y: p.y, z, volt: 0.42, gold: 0.0, reach: 1.3 * s, shade: 1.1 * s, dark: 0.55 } }
             else { Lamp { x: x + std.f32.sin(p.turn) * 6.0 * s, y: p.y + 1.5, z: z + std.f32.cos(p.turn) * 6.0 * s, volt: 0.0, gold: 0.7, reach: 5.0 * s, shade: 9.0 * s, dark: 0.4 } })
     }
-    Tile { level, size, step, ox, oz, sheets, falls, lamps }
+    Tile { cells, edge, level, size, step, ox, oz, sheets, falls, lamps }
 }
 
-priv fn read(t: Tile, v: Vec<f32>, lx: f32, lz: f32) -> f32 {
-    let fx = std.f32.clamp(lx / t.step + 1.0, 0.0, 97.999)
-    let fz = std.f32.clamp(lz / t.step + 1.0, 0.0, 97.999)
+pub fn read(t: Tile, v: Vec<f32>, lx: f32, lz: f32) -> f32 {
+    let fx = std.f32.clamp(lx / t.step + 1.0, 0.0, t.edge.to_f32() - 1.001)
+    let fz = std.f32.clamp(lz / t.step + 1.0, 0.0, t.edge.to_f32() - 1.001)
     let i = fx.to_u64()
     let j = fz.to_u64()
     let u = fx - i.to_f32()
     let w = fz - j.to_f32()
-    let at = j * EDGE + i
-    mix(mix(v[at], v[at + 1], u), mix(v[at + EDGE], v[at + EDGE + 1], u), w)
+    let at = j * t.edge + i
+    mix(mix(v[at], v[at + 1], u), mix(v[at + t.edge], v[at + t.edge + 1], u), w)
 }
 
-priv fn Tile.normal(t: Tile, k: u64, lx: f32, lz: f32) -> math.Vec3 {
+pub fn Tile.normal(t: Tile, k: u64, lx: f32, lz: f32) -> math.Vec3 {
     let e = t.step * 0.8
     let h = t.sheets[k].h
     unit3(v3(read(t, h, lx - e, lz) - read(t, h, lx + e, lz), 2.0 * e, read(t, h, lx, lz - e) - read(t, h, lx, lz + e)))
 }
 
 /// The light a point gets from what stands and hangs around it.
-priv fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
+pub fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
     let l = Lit { moon: 1.0, sky: 1.0, volt: 0.0, gold: 0.0 }
     for a in t.lamps {
         let dx = p.x - a.x
@@ -146,7 +149,7 @@ priv fn Tile.light(t: Tile, k: u64, p: math.Vec3) -> Lit {
 }
 
 /// How mossy a place is, 0 to 1.
-priv fn mossy(x: f64, z: f64) -> f32 { step01(-0.30, 0.22, fbm(x / 6.4, z / 6.4, 3, WORLD + 401)) }
+pub fn mossy(x: f64, z: f64) -> f32 { step01(-0.30, 0.22, fbm(x / 6.4, z / 6.4, 3, WORLD + 401)) }
 
 priv fn rock_color(r: f32, n: f32) -> math.Vec3 { paint(0.20, 0.20, 0.21).lerp(paint(0.36, 0.34, 0.32), sat(n * 0.7 + r * 0.4)) }
 priv fn moss_color(r: f32, n: f32) -> math.Vec3 { paint(0.15, 0.17, 0.09).lerp(paint(0.36, 0.36, 0.17), sat(n * 0.7 + r * 0.45)) }
@@ -156,9 +159,9 @@ priv fn Tile.pave(t: Tile, mut c: Cloud) {
     for k in 0..LAYERS {
         if !t.sheets[k].some { continue }
         let level = base(k) - WATER
-        for j in 0..CELLS {
-            for i in 0..CELLS {
-                let at = (j + 1) * EDGE + i + 1
+        for j in 0..t.cells {
+            for i in 0..t.cells {
+                let at = (j + 1) * t.edge + i + 1
                 let mid = t.sheets[k].f[at]
                 if mid < -t.step * 2.0 { continue }
                 let lx = (i.to_f32() + c.range(0.2, 0.8)) * t.step
@@ -188,7 +191,7 @@ priv fn Tile.pave(t: Tile, mut c: Cloud) {
                     c.discs.push(Particle { pos, width, color, normal: n, kind: if moss > 0.5 { MOSS } else { ROCK }, moon: l.moon, sky: l.sky * open, volt: l.volt, gold: l.gold + g })
                 }
                 // Water fills what lies below its level, in squares that meet edge to edge.
-                let low = std.f32.min(std.f32.min(t.sheets[k].h[at], t.sheets[k].h[at + 1]), std.f32.min(t.sheets[k].h[at + EDGE], t.sheets[k].h[at + EDGE + 1]))
+                let low = std.f32.min(std.f32.min(t.sheets[k].h[at], t.sheets[k].h[at + 1]), std.f32.min(t.sheets[k].h[at + t.edge], t.sheets[k].h[at + t.edge + 1]))
                 if low < level && f > -0.25 && t.level < 4 {
                     let pos = v3((i.to_f32() + 0.5) * t.step, level, (j.to_f32() + 0.5) * t.step)
                     let l = t.light(k, pos)
@@ -200,9 +203,9 @@ priv fn Tile.pave(t: Tile, mut c: Cloud) {
 }
 
 /// How far the cliff has drawn back at depth `y` below the edge.
-priv fn undercut(y: f32) -> f32 { 0.10 * y + 0.0065 * y * y }
+pub fn undercut(y: f32) -> f32 { 0.10 * y + 0.0065 * y * y }
 
-priv fn crag(p: math.Vec3, s: u32) -> f32 {
+pub fn crag(p: math.Vec3, s: u32) -> f32 {
     // Broad buttresses, sharp ledges that run level, and grain.
     noise3(v3(p.x * 0.21, p.y * 0.07, p.z * 0.21), s) * 2.4 + noise3(v3(p.x * 0.30, p.y * 0.85, p.z * 0.30), s + 1).abs() * 0.8 + crest(v3(p.x * 0.62, p.y * 0.10, p.z * 0.62), s + 4) * 0.9 + noise3(p.scale(1.1), s + 2) * 0.45 + noise3(p.scale(3.1), s + 3) * 0.14
 }
@@ -213,14 +216,14 @@ priv fn Tile.hang(t: Tile, mut c: Cloud) {
         if !t.sheets[k].some { continue }
         let s = WORLD + 600 + k.to_u32() * 11
         let foot = base(k)
-        for j in 0..CELLS {
-            for i in 0..CELLS {
-                let at = (j + 1) * EDGE + i + 1
+        for j in 0..t.cells {
+            for i in 0..t.cells {
+                let at = (j + 1) * t.edge + i + 1
                 let g = t.sheets[k].f
                 let a = g[at]
                 let b = g[at + 1]
-                let e = g[at + EDGE]
-                let h = g[at + EDGE + 1]
+                let e = g[at + t.edge]
+                let h = g[at + t.edge + 1]
                 let lo = std.f32.min(std.f32.min(a, b), std.f32.min(e, h))
                 let hi = std.f32.max(std.f32.max(a, b), std.f32.max(e, h))
                 if lo > 0.0 || hi <= 0.0 { continue }
@@ -289,10 +292,10 @@ priv fn Tile.hang(t: Tile, mut c: Cloud) {
 /// The main golden vein, or the thinner ones that branch from it.
 priv fn vein(kin: bool, x: f64, z: f64) -> f32 { if kin { side_seam(x, z) } else { seam(x, z) } }
 
-priv fn differ(a: f32, b: f32) -> bool { (a > 0.0) != (b > 0.0) }
+pub fn differ(a: f32, b: f32) -> bool { (a > 0.0) != (b > 0.0) }
 
 /// Gold in the ground, laid as short glowing blades wherever [[seam]] changes sign.
-priv fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
+pub fn Tile.gild(t: Tile, mut c: Cloud, kin: bool) {
     if t.level > 3 { return }
     let n: u64 = if t.level == 0 { 160 } else { 96 }
     let d = t.size / n.to_f32()
@@ -528,7 +531,7 @@ priv fn mushrooms(mut c: Cloud, mut r: Cloud, at: math.Vec3, s: f32, lod: u32, l
 
 /// Builds tile `(tx, tz)` at `level` into a cloud of particles.
 pub fn tile_cloud(tx: i32, tz: i32, level: u32) -> Cloud {
-    let t = Tile.survey(tx, tz, level)
+    let t = Tile.survey(tx, tz, level, CELLS)
     let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
     t.pave(mut c)
     t.hang(mut c)
@@ -547,7 +550,7 @@ pub fn tile_cloud(tx: i32, tz: i32, level: u32) -> Cloud {
 }
 
 /// Falling water: streaks that drop from the lip and turn to spray.
-priv fn pour(mut c: Cloud, f: Fall, lip: math.Vec3, level: u32) {
+pub fn pour(mut c: Cloud, f: Fall, lip: math.Vec3, level: u32) {
     let n: u64 = if level == 0 { 1500 } else if level == 1 { 900 } else if level == 2 { 420 } else { 160 }
     let fat = std.f32.sqrt(1500.0 / n.to_f32())
     let out = v3(f.ox, 0.0, f.oz)

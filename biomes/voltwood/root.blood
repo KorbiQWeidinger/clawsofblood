@@ -79,17 +79,39 @@ pub fn clouds(mut out: [f32]) -> u32 { clouds_into(mut out) }
 pub fn bolt(mut out: [f32], seed: u32) -> u32 { bolt_into(mut out, seed) }
 
 /// Carves thing `id` from triangles: corners of [[CORNER]] words into `out`, corner numbers into `index`, and its
-/// particles (lightning, water, falls) into `loose`. `counts` gets corners, surface and leaf indices, then what
-/// [[Cloud.pack_into]] writes. Returns 0 when a buffer is too small.
+/// particles (lightning, water, falls) into `loose`. `counts` gets corners, surface and leaf indices, what
+/// [[Cloud.pack_into]] writes, then the lowest and highest corner as float bits. Returns 0 when a buffer is too small.
 @export("voltwood_carve")
-pub fn carve(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32) -> u32 {
-    if counts.len() < 10 { return 0 }
-    let c = carved(id)
+pub fn carve(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32) -> u32 { hand_over(carved(id), mut out, mut index, mut loose, mut counts) }
+
+/// Like [[carve]], for a square of forest.
+@export("voltwood_land")
+pub fn land(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 { hand_over(carved_tile(tx, tz, level), mut out, mut index, mut loose, mut counts) }
+
+/// Like [[carve]], for a shared shape of [[props]] made for distance `lod`.
+@export("voltwood_stand")
+pub fn standing(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { hand_over(carved_shape(id, lod), mut out, mut index, mut loose, mut counts) }
+
+priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32]) -> u32 {
+    if counts.len() < 12 { return 0 }
     let sums: [u32; 3] = [0, 0, 0]
     if c.clay.bake(mut out, mut index, mut sums) == 0 { return 0 }
+    // The particles nothing carved uses are left behind.
+    let rest = Cloud.new(1)
+    for v in c.veins { rest.veins.push(v) }
+    for v in c.water { rest.water.push(v) }
+    for v in c.falls { rest.falls.push(v) }
     let more: [u32; 7] = [0, 0, 0, 0, 0, 0, 0]
-    if c.pack_into(mut loose, mut more, false) == 0 { return 0 }
+    if rest.pack_into(mut loose, mut more, true) == 0 { return 0 }
     for i in 0..3 { counts[i] = sums[i] }
     for i in 0..7 { counts[3 + i] = more[i] }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for d in c.clay.dots {
+        lo = std.f32.min(lo, d.pos.y)
+        hi = std.f32.max(hi, d.pos.y)
+    }
+    counts[10] = std.f32.to_bits(lo)
+    counts[11] = std.f32.to_bits(hi)
     1
 }

@@ -8,6 +8,8 @@ namespace voltwood
 pub const PETAL: u8 = 6
 pub const FEATHER: u8 = 7
 pub const FERN: u8 = 8
+pub const BROAD: u8 = 9
+pub const FINE: u8 = 10
 
 @derive(Copy)
 pub struct Dot {
@@ -20,7 +22,7 @@ pub struct Dot {
     pub volt: f32 = 0.0
     pub gold: f32 = 0.0
     pub sway: f32 = 0.0
-    /// Where it lies on a leaf: across from -1 to 1, along from 0 to 1.
+    /// Where it lies on a leaf: across from -1 to 1, along from 0 to 1. On ground `v` is how wet it is: 0.5 at the water's edge.
     pub u: f32 = 0.0
     pub v: f32 = 0.0
 }
@@ -30,18 +32,22 @@ pub struct Clay {
     /// Three dots a triangle: surfaces, then leaves with cut edges.
     pub faces: Vec<u32>
     pub leaves: Vec<u32>
+    /// Neighbouring surface that is only looked at, so that pieces made apart meet without a seam.
+    pub ghosts: Vec<u32>
+    /// Where it lies in the world, for patterns that run across pieces made apart.
+    pub off: math.Vec3
 }
 
-pub fn Clay.new() -> Clay { Clay { dots: [], faces: [], leaves: [] } }
+pub fn Clay.new() -> Clay { Clay { dots: [], faces: [], leaves: [], ghosts: [], off: math.Vec3.ZERO } }
 
-priv fn Clay.face(mut m: Clay, a: u64, b: u64, c: u64) {
+pub fn Clay.face(mut m: Clay, a: u64, b: u64, c: u64) {
     m.faces.push(a.to_u32())
     m.faces.push(b.to_u32())
     m.faces.push(c.to_u32())
 }
 
 /// Joins `rows` rows of `cols` dots, the first of them at `from`, across the shorter diagonal of each four.
-priv fn Clay.weave(mut m: Clay, from: u64, cols: u64, rows: u64, round: bool) {
+pub fn Clay.weave(mut m: Clay, from: u64, cols: u64, rows: u64, round: bool) {
     let wide = if round { cols } else { cols - 1 }
     for j in 0..rows - 1 {
         for i in 0..wide {
@@ -67,11 +73,15 @@ pub const CORNER: u64 = 7
 /// Writes corners into `out` and triangles into `index`; `counts` gets corners, surface indices and leaf indices.
 pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -> u32 {
     let n = m.dots.len()
-    let nf = m.faces.len() / 3
+    let real = m.faces.len() / 3
+    let nf = real + m.ghosts.len() / 3
+    let all: Vec<u32> = Vec.with_capacity(nf * 3)
+    for i in m.faces { all.push(i) }
+    for i in m.ghosts { all.push(i) }
     // Which faces meet at each dot.
     let first: Vec<u64> = []
     for _ in 0..n + 1 { first.push(0) }
-    for i in m.faces { first[i.to_u64() + 1] += 1 }
+    for i in all { first[i.to_u64() + 1] += 1 }
     for i in 0..n { first[i + 1] += first[i] }
     let next: Vec<u64> = []
     for i in 0..n { next.push(first[i]) }
@@ -80,14 +90,14 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
     let flat: Vec<math.Vec3> = []
     let way: Vec<math.Vec3> = []
     for f in 0..nf {
-        let a = m.dots[m.faces[f * 3].to_u64()].pos
-        let b = m.dots[m.faces[f * 3 + 1].to_u64()].pos
-        let c = m.dots[m.faces[f * 3 + 2].to_u64()].pos
+        let a = m.dots[all[f * 3].to_u64()].pos
+        let b = m.dots[all[f * 3 + 1].to_u64()].pos
+        let c = m.dots[all[f * 3 + 2].to_u64()].pos
         let x = b.sub(a).cross(c.sub(a))
         flat.push(x)
         way.push(unit3(x))
         for k in 0..3 {
-            let d = m.faces[f * 3 + k].to_u64()
+            let d = all[f * 3 + k].to_u64()
             meets[next[d]] = f
             next[d] += 1
         }
@@ -95,7 +105,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
     let made: u64 = 0
     let at: u64 = 0
     let corner_of: Vec<u32> = []
-    for _ in 0..nf * 3 { corner_of.push(0) }
+    for _ in 0..real * 3 { corner_of.push(0) }
     for d in 0..n {
         let dot = m.dots[d]
         if first[d] == first[d + 1] { continue }
@@ -108,7 +118,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             mean = mean.add(flat[f])
             for k in 0..3 {
-                let o = m.faces[f * 3 + k].to_u64()
+                let o = all[f * 3 + k].to_u64()
                 if o == d { continue }
                 let e = m.dots[o].pos.sub(dot.pos)
                 around_ = around_.add(e)
@@ -121,6 +131,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
         let seen: Vec<math.Vec3> = []
         for q in first[d]..first[d + 1] {
             let f = meets[q]
+            if f >= real { continue }
             let sum = math.Vec3.ZERO
             for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > 0.74 { sum = sum.add(flat[meets[r]]) } }
             let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
@@ -129,10 +140,10 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             if which == seen.len() {
                 seen.push(nrm)
                 if (made + 1) * CORNER > out.len() { return 0 }
-                write_corner(mut out, made, dot, nrm, bulge)
+                write_corner(mut out, made, dot, nrm, bulge, unit3(mean).y, m.off, false)
                 made += 1
             }
-            for k in 0..3 { if m.faces[f * 3 + k].to_u64() == d { corner_of[f * 3 + k] = (from + which).to_u32() } }
+            for k in 0..3 { if all[f * 3 + k].to_u64() == d { corner_of[f * 3 + k] = (from + which).to_u32() } }
         }
     }
     if m.faces.len() + m.leaves.len() > index.len() { return 0 }
@@ -150,7 +161,7 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
         let up = if nrm.y < 0.0 { nrm.neg() } else { nrm }
         for k in 0..3 {
             if (made + 1) * CORNER > out.len() { return 0 }
-            write_corner(mut out, made, m.dots[m.leaves[i + k].to_u64()], if a.kind == MOSS { math.Vec3.Y } else { up }, 0.0)
+            write_corner(mut out, made, m.dots[m.leaves[i + k].to_u64()], if a.kind == MOSS { math.Vec3.Y } else { up }, 0.0, 1.0, m.off, true)
             index[at] = made.to_u32()
             made += 1
             at += 1
@@ -163,34 +174,179 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
     1
 }
 
-priv fn write_corner(mut out: [u32], i: u64, d: Dot, n: math.Vec3, bulge: f32) {
+priv fn write_corner(mut out: [u32], i: u64, d: Dot, n: math.Vec3, bulge: f32, up: f32, off: math.Vec3, leaf: bool) {
     let at = i * CORNER
-    let patch = noise3(d.pos.scale(0.55), 77) * 0.35 + noise3(d.pos.scale(1.9), 78) * 0.20
-    let moss = d.moss * step01(0.62, 0.80, n.y + patch * 1.5 - 0.12)
-    let color = d.color.lerp(paint(0.13, 0.17, 0.10).lerp(paint(0.27, 0.30, 0.13), sat(0.45 + patch * 1.8)), moss)
-    let kind = if moss > 0.5 { MOSS } else { d.kind }
+    let q = d.pos.add(off)
+    let patch = noise3(q.scale(0.55), 77) * 0.35 + noise3(q.scale(1.9), 78) * 0.20
+    let color = d.color
+    // How much moss lies here; the shader paints its edge.
+    let moss = d.moss * step01(0.46, 0.96, up + patch * 1.5 - 0.12)
     let shade = sat(d.sky * (1.0 - 2.4 * std.f32.max(0.0, -bulge)))
     out[at] = std.f32.to_bits(d.pos.x)
     out[at + 1] = std.f32.to_bits(d.pos.y)
     out[at + 2] = std.f32.to_bits(d.pos.z)
     out[at + 3] = q8(std.f32.sqrt(sat(color.x))) | (q8(std.f32.sqrt(sat(color.y))) << 8) | (q8(std.f32.sqrt(sat(color.z))) << 16) | (q8(shade) << 24)
-    out[at + 4] = s8(n.x) | (s8(n.y) << 8) | (s8(n.z) << 16) | (kind.to_u32() << 24)
+    out[at + 4] = s8(n.x) | (s8(n.y) << 8) | (s8(n.z) << 16) | (d.kind.to_u32() << 24)
     out[at + 5] = q8(d.volt) | (q8(d.gold) << 8) | (q8(d.sway) << 16) | (q8(bulge * 2.2) << 24)
-    out[at + 6] = q16(d.u, 1.0) | (q16(d.v, 1.0) << 16)
+    out[at + 6] = q16(if leaf { d.u } else { moss }, 1.0) | (q16(d.v, 1.0) << 16)
+}
+
+/// How many corners a carved limb has around it and along it.
+priv fn Limb.grid(l: Limb, lod: u32) -> (u64, u64) {
+    let (_, r0, _, _) = l.at(0.0)
+    let less = [1.0f32, 0.5, 0.26, 0.15][lod.to_u64()]
+    let foot = l.toes.len() > 0
+    let cols = std.num.max(std.num.min((r0 * (if foot { 21.0 } else { 17.0 }) * less).to_u64(), 54), if lod < 1 { if r0 < 0.09 { 4 } else { 5 } } else { 3 })
+    let rows = std.num.max((l.length() / std.f32.max(0.55, r0 * 0.30) * less * (if foot { 1.15 } else { 1.0 })).to_u64(), if lod < 1 { 3 } else if lod < 2 { 2 } else { 1 }) + 1
+    (cols, rows)
+}
+
+/// How far along the wood its rows lie: closer together at a rooted foot.
+priv fn Limb.row_at(l: Limb, t: f32) -> f32 { l.length() * (if l.toes.len() > 0 { std.f32.pow(t, 1.45) } else { t }) }
+
+/// A point on the carved skin itself, between the corners of the triangles around it.
+pub fn Limb.on_mesh(l: Limb, s: f32, a: f32, b: Bark, lod: u32) -> Skin {
+    let (cols, rows) = l.grid(lod)
+    let t = sat(s / l.length())
+    let j = (if l.toes.len() > 0 { std.f32.pow(t, 1.0 / 1.45) } else { t }) * (rows - 1).to_f32()
+    let i = a / std.f32.TAU * cols.to_f32()
+    let j0 = std.f32.min(std.f32.floor(j), (rows - 2).to_f32())
+    let i0 = std.f32.floor(i)
+    let s0 = l.row_at(j0 / (rows - 1).to_f32())
+    let s1 = l.row_at((j0 + 1.0) / (rows - 1).to_f32())
+    let a0 = i0 / cols.to_f32() * std.f32.TAU
+    let a1 = (i0 + 1.0) / cols.to_f32() * std.f32.TAU
+    let p = l.skin(s0, a0, b)
+    let q = l.skin(s0, a1, b)
+    let u = l.skin(s1, a0, b)
+    let v = l.skin(s1, a1, b)
+    let x = i - i0
+    let y = j - j0
+    let out = unit3(p.out.lerp(q.out, x).lerp(u.out.lerp(v.out, x), y))
+    // Two triangles meet across the shorter diagonal, as in [[Clay.weave]].
+    let even = p.pos.lerp(q.pos, x).lerp(u.pos.lerp(v.pos, x), y)
+    let flat = if p.pos.distance_sq(v.pos) < q.pos.distance_sq(u.pos) {
+        if x > y { p.pos.add(q.pos.sub(p.pos).scale(x)).add(v.pos.sub(q.pos).scale(y)) } else { p.pos.add(u.pos.sub(p.pos).scale(y)).add(v.pos.sub(u.pos).scale(x)) }
+    } else if x + y < 1.0 { p.pos.add(q.pos.sub(p.pos).scale(x)).add(u.pos.sub(p.pos).scale(y)) }
+    else { v.pos.add(u.pos.sub(v.pos).scale(1.0 - x)).add(q.pos.sub(v.pos).scale(1.0 - y)) }
+    let pos = if even.sub(flat).dot(out) > 0.0 { even } else { flat }
+    Skin { pos, out, groove: mix(p.groove, v.groove, 0.5) }
+}
+
+/// Lets `n` roots swell out of a trunk's foot and run off into the soil, which rises to meet them.
+/// `far` is how far they run and `thick` how thick they are, both in trunk radii; nothing grows within `open` of +z.
+pub fn rooted(mut c: Cloud, mut trunk: Limb, b: Bark, r0: f32, n: u64, far: f32, thick: f32, open: f32) {
+    let turn = c.range(0.0, std.f32.TAU)
+    for i in 0..n {
+        let a = turn + (i.to_f32() + c.range(-0.22, 0.22)) / n.to_f32() * std.f32.TAU
+        let long = r0 * far * c.range(0.65, 1.25)
+        let w = r0 * thick * c.range(0.75, 1.25)
+        let high = r0 * c.range(1.3, 2.3)
+        let bend = c.range(-0.45, 0.45)
+        let phase = c.range(0.0, 6.0)
+        let lift = c.range(0.42, 0.55)
+        let off = std.f32.rem_euclid(a - std.f32.PI * 0.5 + std.f32.PI, std.f32.TAU) - std.f32.PI
+        if off.abs() < open { continue }
+        trunk.toes.push((a, w / r0 * 1.0, w * 1.35, high))
+        let l = Limb.new()
+        for k in 0..=9 {
+            let t = k.to_f32() / 9.0
+            let out = around(a + bend * t * t + 0.12 * std.f32.sin(phase + t * 7.0) * t)
+            let y = high * (lift + 0.12) * std.f32.pow(1.0 - t, 3.4) + 0.20 * w * std.f32.sin(phase + t * 9.0) * t + mix(0.05, -0.80, t * t)
+            let r = w * (0.12 + 0.88 * step01(0.0, 0.30, t)) * (0.92 * std.f32.pow(1.0 - t, 0.75) + 0.10)
+            l.to(out.scale(r0 * 0.36 + (long + 0.26 * r0) * t).add(v3(0.0, y, 0.0)), r)
+            if k == 4 && i % 2 == 0 && c.lod < 2 { fork_root(mut c, l.p[4], out, long * 0.55, w * 0.42, b) }
+        }
+        let skin = Bark { seed: b.seed + 11 + i.to_u32(), gap: b.gap, rough: 0.8, moss: 1.0 }
+        wrap_limb(mut c, l, skin)
+        if i % 3 == 0 { charge(mut c, l, skin, l.length() * 0.25, l.length() * 0.95, std.f32.PI * c.range(0.8, 1.2), 0.035, 1) }
+    }
+    mound(mut c, r0 * 0.75, r0 * 0.9 + r0 * far * 0.72, 0.20 + 0.16 * r0, 4 + (r0 * 4.0).to_u64(), open)
+}
+
+/// Soil and moss heaped around whatever stands at the middle, with stones, ferns and mushrooms leaning on it.
+pub fn mound(mut c: Cloud, near: f32, wide: f32, high: f32, stones: u64, open: f32) {
+    let seed = c.bits()
+    let cols = [30u64, 18, 10, 7][c.lod.to_u64()]
+    let rows = [7u64, 5, 3, 2][c.lod.to_u64()]
+    let from = c.clay.dots.len()
+    let off = v3((seed % 97).to_f32(), 0.0, (seed % 89).to_f32())
+    for j in 0..rows {
+        let t = j.to_f32() / (rows - 1).to_f32()
+        for i in 0..cols {
+            let d = around(-(i.to_f32() + 0.5 * (j % 2).to_f32()) / cols.to_f32() * std.f32.TAU)
+            let edge = wide * (1.0 + 0.30 * noise3(d.scale(1.7).add(off), 531))
+            let p = d.scale(mix(near, edge, t))
+            c.clay.dots.push(Dot { pos: v3(p.x, heap(p, t, high, off), p.z), color: paint(0.22, 0.22, 0.23), kind: ROCK, moss: 1.0, sky: mix(0.30, 1.0, step01(0.0, 0.75, t)) })
+        }
+    }
+    c.clay.weave(from, cols, rows, true)
+    if c.lod > 1 { return }
+    let more = if c.lod == 0 { 1 } else { 2 }
+    for i in 0..stones * 3 {
+        let a = c.range(0.0, std.f32.TAU)
+        let t = c.range(0.25, 0.95)
+        let p = around(a).scale(mix(near, wide, t))
+        let size = 0.08 + 0.34 * std.f32.pow(c.unit(), 2.5) * (0.6 + 0.4 * wide / 6.0)
+        let s = c.bits()
+        if i % more == 0 { pebble(mut c, v3(p.x, heap(p, t, high, off) - 0.2 * size, p.z), size, s) }
+    }
+    for i in 0..stones / 2 {
+        let t = c.range(0.35, 0.9)
+        let a = c.range(0.0, std.f32.TAU)
+        let p = around(a).scale(mix(near, wide, t))
+        let at = v3(p.x, heap(p, t, high, off) - 0.03, p.z)
+        let size = c.range(0.5, 1.0)
+        if i % 3 == 2 { caps(mut c, at, size * 0.5, if c.lod == 0 { 8 } else { 5 }) } else { fern_carved(mut c, at, size) }
+    }
+}
+
+priv fn heap(p: math.Vec3, t: f32, high: f32, off: math.Vec3) -> f32 { high * std.f32.pow(1.0 - t, 1.25) * (1.0 + 0.7 * noise3(p.scale(0.9).add(off), 530)) + 0.10 * noise3(p.scale(2.3).add(off), 532) * (1.0 - t) - 0.75 * t * t * t - 0.02 }
+
+/// A small stone, a handful of triangles.
+pub fn pebble(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
+    let from = c.clay.dots.len()
+    let turn = rnd(1, 7, seed) * 6.28
+    let flat = 0.45 + 0.35 * rnd(2, 7, seed)
+    let ring: [(f32, f32); 4] = [(0.45, 1.0), (1.0, 0.45), (0.95, -0.25), (0.4, -0.9)]
+    for j in 0..4 {
+        let (r, y) = ring[j]
+        for i in 0..5 {
+            let k = (j * 5 + i).to_i64()
+            let d = around(turn - (i.to_f32() + 0.5 * (j % 2).to_f32()) / 5.0 * std.f32.TAU).scale(r * (0.75 + 0.5 * rnd(k, 3, seed)))
+            c.clay.dots.push(Dot { pos: at.add(v3(d.x, y * flat * (0.8 + 0.4 * rnd(k, 4, seed)), d.z).scale(size)), color: paint(0.25, 0.28, 0.32).lerp(paint(0.14, 0.18, 0.24), rnd(5, 5, seed)), kind: ROCK, moss: 0.75, sky: 0.45 + 0.45 * sat(y + 0.5) })
+        }
+    }
+    c.clay.weave(from, 5, 4, true)
+    c.clay.face(from, from + 1, from + 2)
+    c.clay.face(from, from + 2, from + 3)
+    c.clay.face(from, from + 3, from + 4)
 }
 
 /// Covers a piece of wood in a carved skin.
-priv fn wrap_limb(mut c: Cloud, l: Limb, b: Bark) {
-    let long = l.s[l.s.len() - 1]
+pub fn wrap_limb(mut c: Cloud, l: Limb, b: Bark) {
     let (_, r0, _, _) = l.at(0.0)
-    let cols = std.num.max(std.num.min((r0 * 17.0).to_u64(), 44), 5)
-    let rows = std.num.max((long / std.f32.max(0.55, r0 * 0.30)).to_u64(), 3) + 1
+    // From afar thin wood disappears among the leaves.
+    if c.lod == 1 && r0 < 0.055 || c.lod >= 2 && r0 < 0.12 || c.lod == 3 && r0 < 0.5 { return }
+    let (cols, rows) = l.grid(c.lod)
     let from = c.clay.dots.len()
     for j in 0..rows {
-        let s = long * j.to_f32() / (rows - 1).to_f32()
+        let s = l.row_at(j.to_f32() / (rows - 1).to_f32())
         for i in 0..cols {
             // Each row starts half a step on, so that edges run along the wood in a slow twist.
             let k = l.skin(s, -i.to_f32() / cols.to_f32() * std.f32.TAU, b)
+            if b.hollow > 0.0 {
+                // The opening of the hollow tree goes deep, and glows at its heart.
+                let e = open_edge(k.out, k.pos.y, b)
+                if e > 0.0 {
+                    let (mid, _, _, _) = l.at(s)
+                    let deep = step01(0.0, 0.30, e)
+                    let p = k.pos.lerp(mid.add(v3(0.0, 0.0, -0.9)), 0.92 * deep)
+                    let heat = 1.0 / (1.0 + (p.y - 3.0) * (p.y - 3.0) * 0.045)
+                    c.clay.dots.push(Dot { pos: p, color: paint(0.42, 0.30, 0.20), kind: BARK, sky: 0.2, gold: sat(heat * (0.45 + 0.6 * deep)) })
+                    continue
+                }
+            }
             let sky = (0.25 + 0.75 * (1.0 - k.groove)) * mix(0.55, 1.0, step01(-0.5, 5.0, k.pos.y))
             c.clay.dots.push(Dot { pos: k.pos, color: paint(0.30, 0.27, 0.30).lerp(paint(0.11, 0.11, 0.17), sat(k.groove * 1.1)), kind: BARK, moss: 0.9 * b.moss * step01(9.0, 2.0, k.pos.y), sky })
         }
@@ -199,22 +355,25 @@ priv fn wrap_limb(mut c: Cloud, l: Limb, b: Bark) {
 }
 
 /// A single long leaf made of many, folded along its rib. The shader cuts it into leaflets.
-priv fn leaf(mut c: Cloud, at: math.Vec3, way: math.Vec3, long: f32, wide: f32, droop: f32, steps: u64, d: Dot) {
+pub fn leaf(mut c: Cloud, at: math.Vec3, way: math.Vec3, long: f32, wide: f32, droop: f32, steps: u64, d: Dot) {
     let p = at
     let go = unit3(way)
     let last: u64 = 0
+    // Folded along its rib up close, flat from afar.
+    let half: f32 = if c.lod < 1 { 1.0 } else { 2.0 }
+    let across: u64 = if c.lod < 1 { 3 } else { 2 }
     for i in 0..=steps {
         let t = i.to_f32() / steps.to_f32()
         let side = unit3(go.cross(math.Vec3.Y).add(v3(0.0001, 0.0, 0.0)))
         let up = side.cross(go)
         let w = wide * (0.35 + 0.65 * std.f32.sin(std.f32.PI * std.f32.pow(t * 0.86 + 0.07, 0.8)))
         let from = c.clay.dots.len()
-        for k in 0..3 {
-            let u = k.to_f32() - 1.0
+        for k in 0..across {
+            let u = k.to_f32() * half - 1.0
             c.clay.dots.push(Dot { pos: p.add(side.scale(u * w)).add(up.scale(-0.35 * w * u.abs())), color: d.color, kind: d.kind, sky: d.sky, volt: d.volt, gold: d.gold, sway: d.sway * t, u, v: t })
         }
         if i > 0 {
-            for k in 0..2 {
+            for k in 0..across - 1 {
                 let q: [u64; 6] = [last + k, from + k, from + k + 1, last + k, from + k + 1, last + k + 1]
                 for e in q { c.clay.leaves.push(e.to_u32()) }
             }
@@ -225,35 +384,60 @@ priv fn leaf(mut c: Cloud, at: math.Vec3, way: math.Vec3, long: f32, wide: f32, 
     }
 }
 
-priv fn hang_frond(mut c: Cloud, from: math.Vec3, long: f32, sky: f32) {
-    // One large leaf stands for a string of small ones.
-    if c.unit() > 0.55 { return }
-    let out = around(c.range(0.0, std.f32.TAU))
-    let blue = paint(0.13, 0.17, 0.33).lerp(paint(0.19, 0.15, 0.29), c.unit())
-    leaf(mut c, from, out.add(v3(0.0, c.range(-0.3, 0.35), 0.0)), long * c.range(0.9, 1.6), long * c.range(0.24, 0.36), c.range(1.5, 2.9), 4, Dot { pos: from, color: blue.scale(c.range(0.7, 1.35)), kind: FEATHER, sky: sky * c.range(0.6, 1.0), sway: 0.6 })
+pub fn hang_frond(mut c: Cloud, from: math.Vec3, long: f32, sky: f32) {
+    // A spray of a few large leaves stands for strings of small ones; from afar one larger leaf stands for several.
+    let i = c.lod.to_u64()
+    let pick = c.unit()
+    let turn = c.range(0.0, std.f32.TAU)
+    let count = 1 + (c.unit() * 2.8).to_u64()
+    let old = c.unit()
+    let shape = c.unit()
+    let had = c.state
+    if pick < [0.31f32, 0.31, 0.14, 0.048][i] {
+        let blue = paint(0.12, 0.17, 0.33).lerp(paint(0.20, 0.15, 0.30), c.unit()).lerp(paint(0.24, 0.20, 0.20), 0.8 * step01(0.80, 1.0, old))
+        for k in 0..count {
+            // The first leaf hangs longest; the others part to its sides, each a little shorter.
+            let side = if k == 0 { 0.0 } else { (k.to_f32() * 2.0 - 3.0) * c.range(0.7, 1.25) }
+            let out = around(turn + side)
+            let size = long * c.range(0.95, 1.7) * (1.0 - 0.20 * k.to_f32())
+            let slim = c.range(0.21, 0.34)
+            let way = out.add(v3(0.0, c.range(-0.45, 0.5), 0.0))
+            let bend = c.range(1.3, 3.2)
+            let tone = c.range(0.6, 1.4)
+            let open = sky * c.range(0.6, 1.0)
+            if i > 0 && k > 0 && (i > 1 || k > 1) { break }
+            let more = [1.0f32, 1.3, 1.9, 2.7][i]
+            // Three kinds of leaf: broad, common and fine.
+            let kind = if shape < 0.40 { BROAD } else if shape < 0.80 { FEATHER } else { FINE }
+            leaf(mut c, from, way, size * mix(1.0, more, 0.6), size * slim * 0.78 * more * (if kind == BROAD { 1.22 } else { 1.0 }), bend, [4u64, 3, 2, 1][i], Dot { pos: from, color: blue.scale(tone), kind, sky: open, sway: 0.6 })
+        }
+    }
+    c.state = had
 }
 
 /// The great tree, carved.
-pub fn carved_tree(seed: u32) -> Cloud {
+pub fn carved_tree(seed: u32, lod: u32) -> Cloud {
     let c = Cloud.new(seed)
     c.carved = true
+    c.lod = lod
     grow_elder(mut c, seed)
     c
 }
 
 /// The standing stone, carved: a chipped block with its glyph.
-pub fn carved_stone(seed: u32) -> Cloud {
+pub fn carved_stone(seed: u32, tall: f32, lod: u32) -> Cloud {
     let c = Cloud.new(seed)
     c.carved = true
-    let tall: f32 = 5.4
+    c.lod = lod
+    let thick = tall / 5.4
     let sides: u64 = 4
     let foot: Vec<math.Vec3> = []
-    for i in 0..sides { foot.push(around(std.f32.PI * (0.25 + 0.5 * i.to_f32()) + c.range(-0.08, 0.08)).mul(v3(1.12, 0.0, 0.80)).scale(c.range(0.94, 1.08))) }
+    for i in 0..sides { foot.push(around(std.f32.PI * (0.25 + 0.5 * i.to_f32()) + c.range(-0.08, 0.08)).mul(v3(1.12, 0.0, 0.80)).scale(thick * c.range(0.94, 1.08))) }
     let pinch: f32 = 0.56
     let slant = v3(0.62, 0.0, -0.25)
     let marks: [f32; 5] = [0.07, 0.28, 0.50, 0.72, 0.93]
     let cols = sides * 5
-    let rows: u64 = 9
+    let rows: u64 = if lod == 0 { 9 } else { 3 }
     for j in 0..rows + 2 {
         for i in 0..sides {
             let a = foot[i]
@@ -276,17 +460,18 @@ pub fn carved_stone(seed: u32) -> Cloud {
                 let line = if front { 0.42 * std.f32.exp(-(marks[q] - 0.5).abs() * 7.0) * step01(0.0, 0.12, t) } else { 0.0 }
                 c.clay.dots.push(Dot { pos: v3(p.x * inward, y + lift, p.z * inward), color: paint(0.16, 0.19, 0.25).lerp(paint(0.25, 0.30, 0.37), sat(t * 0.8 + chip * 0.6)), kind: GLASS, moss: 0.9 * step01(0.9, 0.2, y), sky: 0.45 + 0.55 * sat(y / 1.6), volt: line })
             }
-            if j == 0 && (i == 0 || i == 2) { glyph(mut c, a, b, out, tall, pinch, tall * 0.56, 0.21, tall + slant.dot(a.add(b).scale(0.5 * pinch)) * 1.3 - 0.35) }
+            if j == 0 && (i == 0 || i == 2) { glyph(mut c, a, b, out, tall, pinch, tall * 0.56, 0.21 * thick, tall + slant.dot(a.add(b).scale(0.5 * pinch)) * 1.3 - 0.35) }
         }
     }
     c.clay.weave(0, cols, rows + 2, true)
+    mound(mut c, 0.55 * thick, 2.5 * thick, 0.42 * thick, 5, 0.0)
     c
 }
 
 /// How wide the island is in the direction `a`, in metres.
 priv fn island_edge(a: f32) -> f32 {
     let d = around(a)
-    14.0 + 2.6 * noise3(d.scale(1.4).add(v3(3.0, 0.5, 0.0)), 501) + 1.6 * noise3(d.scale(3.6), 502) + 0.8 * noise3(d.scale(8.0), 503)
+    14.0 + 2.6 * noise3(d.scale(1.4).add(v3(3.0, 0.5, 0.0)), 501) + 1.4 * noise3(d.scale(3.4), 502) + 0.35 * noise3(d.scale(7.0), 503)
 }
 
 pub const POOL_X: f32 = 2.6
@@ -300,8 +485,8 @@ priv fn island_top(x: f32, z: f32) -> f32 {
     let slab = noise3(p.scale(0.42).add(v3(0.0, 2.2, 0.0)), 510)
     let h = 0.35 + 0.55 * noise3(p.scale(0.13), 511) + 0.26 * step01(-0.04, 0.05, slab) + 0.30 * step01(0.22, 0.30, slab) + 0.10 * noise3(p.scale(1.1), 512)
     // It rises to the tree and dips into the pool, which runs over the front edge.
-    let tx = x + 4.8
-    let tz = z + 4.2
+    let tx = x + 5.6
+    let tz = z + 5.4
     h += 1.3 * std.f32.exp(-(tx * tx + tz * tz) / 42.0)
     let dx = (x - POOL_X) / 5.4
     let dz = (z - POOL_Z) / 3.3
@@ -314,7 +499,7 @@ priv fn island_top(x: f32, z: f32) -> f32 {
 priv fn on_top(x: f32, z: f32) -> math.Vec3 { v3(x, island_top(x, z), z) }
 
 /// A chipped rock.
-priv fn boulder_carved(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
+pub fn boulder_carved(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
     let cols: u64 = 9
     let rows: u64 = 6
     let from = c.clay.dots.len()
@@ -342,32 +527,35 @@ priv fn boulder_carved(mut c: Cloud, at: math.Vec3, size: f32, seed: u32) {
 }
 
 /// A few mushrooms with glowing caps.
-priv fn caps(mut c: Cloud, at: math.Vec3, size: f32) {
+pub fn caps(mut c: Cloud, at: math.Vec3, size: f32, sides: u64) {
     let count = 3 + (c.unit() * 3.0).to_u64()
     for m in 0..count {
         let foot = at.add(around(m.to_f32() * 2.4 + c.unit()).scale(size * 0.45 * std.f32.sqrt(m.to_f32())))
-        let y0 = island_top(foot.x, foot.z) - 0.04
+        let y0 = at.y - 0.10
         let tall = size * c.range(0.5, 1.15)
         let wide = size * c.range(0.24, 0.40)
         let lean = around(c.range(0.0, 6.28)).scale(tall * 0.18)
         let from = c.clay.dots.len()
-        let prof: [(f32, f32, f32); 7] = [(0.20, 0.0, 0.25), (0.15, 0.55, 0.45), (0.17, 0.92, 0.9), (0.92, 0.86, 1.0), (1.0, 0.93, 0.75), (0.68, 1.16, 0.62), (0.0, 1.28, 0.58)]
-        for (r, h, g) in prof {
-            for i in 0..8 {
-                let d = around(-i.to_f32() / 8.0 * std.f32.TAU)
-                c.clay.dots.push(Dot { pos: v3(foot.x, y0 + tall * h, foot.z).add(lean.scale(h * h)).add(d.scale(wide * r)), color: paint(0.95, 0.74, 0.44), kind: CAP, gold: g })
+        let prof: [(f32, f32, f32); 7] = [(0.20, 0.0, 0.25), (0.15, 0.55, 0.45), (0.17, 0.92, 0.9), (0.92, 0.86, 1.0), (1.0, 0.94, 0.55), (0.72, 1.16, 0.34), (0.0, 1.27, 0.26)]
+        let rings: u64 = if c.lod == 0 { 7 } else { 3 }
+        for q in 0..rings {
+            // From afar a stem, a rim and a tip will do.
+            let (r, h, g) = prof[if rings == 7 { q } else { [0u64, 3, 6][q] }]
+            for i in 0..sides {
+                let d = around(-i.to_f32() / sides.to_f32() * std.f32.TAU)
+                c.clay.dots.push(Dot { pos: v3(foot.x, y0 + tall * h, foot.z).add(lean.scale(h * h)).add(d.scale(wide * r)), color: paint(0.93, 0.76, 0.52), kind: CAP, gold: g })
             }
         }
-        c.clay.weave(from, 8, 7, true)
+        c.clay.weave(from, sides, rings, true)
     }
 }
 
-priv fn fern_carved(mut c: Cloud, at: math.Vec3, size: f32) {
-    let n = 6 + (c.unit() * 3.0).to_u64()
+pub fn fern_carved(mut c: Cloud, at: math.Vec3, size: f32) {
+    let n = [6u64, 4, 3, 3][c.lod.to_u64()] + (c.unit() * 3.0).to_u64()
     let turn = c.unit() * 6.28
     for i in 0..n {
         let out = around(turn + (i.to_f32() + c.range(-0.25, 0.25)) / n.to_f32() * std.f32.TAU)
-        leaf(mut c, at, out.add(v3(0.0, c.range(0.9, 1.5), 0.0)), size * c.range(0.8, 1.15), size * 0.21, 2.1, 5, Dot { pos: at, color: paint(0.26, 0.62, 0.80), kind: FERN, volt: 0.5, sway: 0.35 })
+        leaf(mut c, at, out.add(v3(0.0, c.range(1.1, 2.2), 0.0)), size * c.range(0.8, 1.25), size * [0.21f32, 0.25, 0.30, 0.30][c.lod.to_u64()], 2.1, [5u64, 3, 2, 1][c.lod.to_u64()], Dot { pos: at, color: paint(0.16, 0.45, 0.66), kind: FERN, volt: 0.4, sway: 0.35 })
     }
 }
 
@@ -390,7 +578,7 @@ priv fn seam_walk(mut c: Cloud, x0: f32, z0: f32, a0: f32, long: f32, wide: f32,
         let p = on_top(x, z)
         p.y = std.f32.max(p.y, POOL_Y) + 0.03
         if (p.y - last.y).abs() > 0.13 && went > 1.0 { return }
-        let w = wide * (1.0 - 0.7 * went / long) * c.range(0.6, 1.4)
+        let w = wide * (0.12 + 0.88 * step01(0.0, 1.6, went) * step01(long, long * 0.45, went)) * c.range(0.8, 1.2)
         c.veins.push(Particle { pos: last, width: w, tip: p.sub(last).scale(1.06), color: paint(1.0, 0.72, 0.34), normal: math.Vec3.Y, volt: std.f32.rem_euclid(went / 9.0, 1.0), gold: 1.0, sway: 0.9 - 0.5 * went / long })
         last = p
         if forks > 0 && c.unit() < 0.09 { seam_walk(mut c, x, z, a + (if c.unit() < 0.5 { 0.9 } else { -0.9 }), long * 0.35, wide * 0.6, forks - 1) }
@@ -401,8 +589,8 @@ priv fn seam_walk(mut c: Cloud, x0: f32, z0: f32, a0: f32, long: f32, wide: f32,
 pub fn carved_island(seed: u32) -> Cloud {
     let c = Cloud.new(seed)
     c.carved = true
-    let cols: u64 = 132
-    let inner: u64 = 26
+    let cols: u64 = 168
+    let inner: u64 = 34
     let outer: u64 = 24
     for j in 0..=inner + outer {
         for i in 0..cols {
@@ -412,8 +600,8 @@ pub fn carved_island(seed: u32) -> Cloud {
             if j <= inner {
                 let t = std.f32.pow(j.to_f32() / inner.to_f32(), 0.85)
                 let p = d.scale(edge * t)
-                let y = island_top(p.x, p.z) - 0.30 * step01(0.96, 1.0, t)
-                c.clay.dots.push(Dot { pos: v3(p.x, y, p.z), color: paint(0.24, 0.26, 0.29), kind: ROCK, moss: step01(-0.12, 0.12, y), sky: 0.75 + 0.25 * step01(-0.7, 0.2, y) })
+                let y = island_top(p.x, p.z) - 0.34 * std.f32.pow(step01(0.90, 1.0, t), 1.6)
+                c.clay.dots.push(Dot { pos: v3(p.x, y, p.z), color: paint(0.24, 0.26, 0.29), kind: ROCK, moss: step01(-0.06, 0.16, y) * step01(-0.42, 0.05, noise3(p.scale(0.33), 541)), sky: 0.75 + 0.25 * step01(-0.7, 0.2, y), v: if t < 0.97 { sat(0.5 - (y - POOL_Y) * 1.25) } else { 0.0 } })
             } else {
                 let t = (j - inner).to_f32() / outer.to_f32()
                 let deep = 15.0 * std.f32.pow(t, 1.25)
@@ -425,7 +613,7 @@ pub fn carved_island(seed: u32) -> Cloud {
                 let spike = 0.5 + 0.5 * noise3(v3(d.x * 2.6, 0.0, d.z * 2.6), 523)
                 let lean = 1.0 - 0.96 * std.f32.pow(t, 1.5 + 0.9 * spike)
                 let r = std.f32.max(0.0, (edge - 1.6) * lean + push * lean * step01(0.0, 0.06, t) + 1.4 * step01(0.08, 0.0, t))
-                let y = island_top(d.x * edge, d.z * edge) - 0.30 - deep * (0.86 + 0.5 * spike * t)
+                let y = island_top(d.x * edge, d.z * edge) - 0.34 - deep * (0.86 + 0.5 * spike * t)
                 c.clay.dots.push(Dot { pos: v3(d.x * r, y, d.z * r), color: paint(0.23, 0.26, 0.31).lerp(paint(0.10, 0.14, 0.21), sat(t * 1.3)).scale(0.8 + 0.5 * small.abs()), kind: ROCK, moss: 0.9 * step01(0.7, 0.2, t), sky: 0.85 - 0.45 * t })
             }
         }
@@ -436,7 +624,8 @@ pub fn carved_island(seed: u32) -> Cloud {
         let r = island_edge(a) * std.f32.sqrt(c.range(0.10, 0.92))
         let p = on_top(r * std.f32.cos(a), r * std.f32.sin(a))
         if p.y < -0.2 && i % 4 != 0 { continue }
-        boulder_carved(mut c, p.add(v3(0.0, -0.05, 0.0)), c.range(0.25, 0.95), seed + 60 + i.to_u32())
+        let size = c.range(0.25, 0.95)
+        boulder_carved(mut c, p.add(v3(0.0, -0.30 * size, 0.0)), size, seed + 60 + i.to_u32())
     }
     for _ in 0..30 {
         let a = c.range(0.0, std.f32.TAU)
@@ -448,7 +637,16 @@ pub fn carved_island(seed: u32) -> Cloud {
         let a = c.range(0.0, std.f32.TAU)
         let r = island_edge(a) * std.f32.sqrt(c.range(0.08, 0.85))
         let p = on_top(r * std.f32.cos(a), r * std.f32.sin(a))
-        if p.y > 0.0 { caps(mut c, p, c.range(0.35, 0.7)) }
+        if p.y > 0.0 { caps(mut c, p, c.range(0.35, 0.7), 8) }
+    }
+    // Small stones gather along the shore and lie scattered over the moss.
+    for i in 0..1500 {
+        let a = c.range(0.0, std.f32.TAU)
+        let r = island_edge(a) * std.f32.sqrt(c.range(0.0, 0.9))
+        let p = on_top(r * std.f32.cos(a), r * std.f32.sin(a))
+        let size = 0.05 + 0.22 * std.f32.pow(c.unit(), 3.0)
+        let s = c.bits()
+        if (p.y - POOL_Y).abs() < 0.13 && i % 2 == 0 || i % 16 == 0 { pebble(mut c, p.add(v3(0.0, -0.1 * size, 0.0)), size, s) }
     }
     // Tufts of moss and grass, a triangle each.
     for _ in 0..5200 {
@@ -488,7 +686,7 @@ pub fn carved_island(seed: u32) -> Cloud {
 pub fn carved(id: u32) -> Cloud {
     match id {
         0 => carved_island(WORLD + 900),
-        1 => carved_tree(WORLD + 101),
-        _ => carved_stone(WORLD + 903),
+        1 => carved_tree(WORLD + 101, 0),
+        _ => carved_stone(WORLD + 903, 5.4, 0),
     }
 }

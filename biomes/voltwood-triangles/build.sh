@@ -1,10 +1,9 @@
 #!/bin/sh
-# Builds the triangle trial of Voltwood into the folder given as the only argument. Its module is Voltwood's own.
+# Builds the island page, where trees, stones and ground of the triangle forest stand on a small stage,
+# into the folder given as the only argument. It is the forest's page with one word changed.
 set -eu
 out=${1:?usage: build.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")"
-mkdir -p "$out" ../voltwood/build
-(cd ../voltwood && blood build voltwood.root -o build/voltwood.wasm --emit cdylib --target wasm32-unknown-unknown)
-cp ../voltwood/build/voltwood.wasm host.js ../../engine/fly.js "$out/"
-mark=$(cat "$out/voltwood.wasm" "$out/host.js" "$out/fly.js" | cksum | cut -d' ' -f1)
-sed -e "s|@@MARK@@|$mark|g" -e 's|Voltwood · Wildbeat|Voltwood from triangles · Wildbeat|' -e 's|voltwood.js|host.js|' ../voltwood/host/page.html > "$out/index.html"
+../voltwood-forest/build.sh "$out"
+sed -i.bak -e 's|<html|<html data-world="island"|' -e 's|Voltwood forest from triangles|Voltwood island|' "$out/index.html"
+rm "$out/index.html.bak"

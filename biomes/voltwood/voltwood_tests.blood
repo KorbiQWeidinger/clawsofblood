@@ -66,3 +66,27 @@ test "carved shapes only join corners that exist, and point every corner somewhe
         assert (counts[1] + counts[2]) / 3 < 90_000
     }
 }
+
+/// Every index of a carved piece must name a corner, and no piece may outgrow its budget of triangles.
+priv fn sound(c: Cloud, most: u32) -> bool {
+    let out: Vec<u32> = []
+    for _ in 0..200_000 * CORNER.to_i64() { out.push(0) }
+    let index: Vec<u32> = []
+    for _ in 0..600_000 { index.push(0) }
+    let counts: [u32; 3] = [0, 0, 0]
+    if c.clay.bake(mut out, mut index, mut counts) == 0 { return false }
+    let n = counts[1] + counts[2]
+    if n == 0 || n / 3 > most { return false }
+    for i in 0..n.to_u64() { if index[i] >= counts[0] { return false } }
+    true
+}
+
+test "carved shapes are sound and get simpler with distance" {
+    let most: [u32; 4] = [100_000, 45_000, 6_000, 1_200]
+    for id in [0u32, 3, 5, 9] { for lod in 0..4 { assert(sound(carved_shape(id, lod.to_u32()), most[lod])) } }
+}
+
+test "carved land is sound at every level" {
+    for level in 0..5 { assert(sound(carved_tile(0, 0, level.to_u32()), 45_000)) }
+    assert(sound(carved(0), 60_000))
+}
