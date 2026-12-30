@@ -13,6 +13,8 @@ pub const FINE: u8 = 10
 pub const STILL: u8 = 11
 pub const SHEET: u8 = 12
 pub const GRASS: u8 = 13
+/// Wood too thin for bark: smooth all around.
+pub const WICKER: u8 = 14
 
 @derive(Copy)
 pub struct Dot {
@@ -163,7 +165,8 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             if f >= real { continue }
             let sum = math.Vec3.ZERO
-            for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > 0.74 { sum = sum.add(flat[meets[r]]) } }
+            let crease: f32 = if dot.kind == WICKER { -0.2 } else { 0.74 }
+            for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > crease { sum = sum.add(flat[meets[r]]) } }
             let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
             let which = seen.len()
             for s in 0..seen.len() { if seen[s].dot(nrm) > 0.9995 { which = s } }

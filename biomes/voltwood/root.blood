@@ -128,3 +128,22 @@ priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], 
     counts[11] = std.f32.to_bits(hi)
     1
 }
+
+/// Writes the waterfalls around a place: x, y and z of the lip, width, how far it falls, and 1 where it lands in a
+/// pool. Returns how many.
+@export("voltwood_falls")
+pub fn falls(mut out: [f64], x: f64, z: f64, reach: f64) -> u32 {
+    let n: u64 = 0
+    for b in brooks_in(x - reach, z - reach, x + reach, z + reach) {
+        let at = n * 6
+        if at + 6 > out.len() { break }
+        out[at] = b.lx
+        out[at + 1] = (base(b.layer) - WATER).to_f64()
+        out[at + 2] = b.lz
+        out[at + 3] = b.width.to_f64()
+        out[at + 4] = b.drop.to_f64()
+        out[at + 5] = if b.lands { 1.0 } else { 0.0 }
+        n += 1
+    }
+    n.to_u32()
+}

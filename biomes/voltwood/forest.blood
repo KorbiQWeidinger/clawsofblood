@@ -104,6 +104,8 @@ priv fn Tile.deep(t: Tile, k: u64, r: u64) -> f32 { row_depth(k, r * t.skip()) }
 
 /// The rock of one layer as a solid: a grid of samples that are above zero inside it, two cells wider than the tile.
 priv struct Crust {
+    /// How the layers of rock dip: ledges lie deeper where this is above 1.
+    dip: Vec<f32>
     /// Samples along a side.
     wide: u64
     v: Vec<f32>
@@ -117,6 +119,7 @@ priv fn Crust.at(m: Crust, i: u64, j: u64, r: u64) -> u64 { (r * m.wide + j) * m
 /// Where a sample lies in the tile.
 priv fn Crust.pos(m: Crust, t: Tile, k: u64, i: u64, j: u64, r: u64) -> math.Vec3 {
     let d = t.deep(k, r)
+    d *= mix(1.0, m.dip[j * m.wide + i], step01(16.0, 9.0, d))
     v3((i.to_f32() - 2.0) * t.step, mix(m.h[j * m.wide + i], base(k), step01(0.0, 5.0, d)) - d, (j.to_f32() - 2.0) * t.step)
 }
 
@@ -124,7 +127,7 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
     let g = t.edge + 2
     let e = t.edge
     let s = WORLD + 600 + k.to_u32() * 11
-    let m = Crust { wide: g, v: Vec.with_capacity(g * g * t.rows()), h: Vec.with_capacity(g * g), dot: [] }
+    let m = Crust { dip: Vec.with_capacity(g * g), wide: g, v: Vec.with_capacity(g * g * t.rows()), h: Vec.with_capacity(g * g), dot: [] }
     let wx = std.f64.rem_euclid(t.ox, 4096.0).to_f32()
     let wz = std.f64.rem_euclid(t.oz, 4096.0).to_f32()
     let f: Vec<f32> = Vec.with_capacity(g * g)
@@ -147,6 +150,9 @@ priv fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
             let ci = std.num.min(std.num.max(i, 1), e) - 1
             let cj = std.num.min(std.num.max(j, 1), e) - 1
             m.h.push(t.sheets[k].h[cj * e + ci])
+            // The beds slope gently, and here and there the rock has slipped along a fault.
+            let q = block_at((x + wx).to_f64(), (z + wz).to_f64(), 9.0, s + 40)
+            m.dip.push(0.62 + 0.45 * noise2(t.ox / 13.0 + x.to_f64() / 13.0, t.oz / 13.0 + z.to_f64() / 13.0, s + 41) + 0.42 * rnd(q.i, q.j, s + 42))
         }
     }
     for r in 0..t.rows() {

@@ -359,7 +359,27 @@
       gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), clock % 100); full(); bind(1, null); bind(4, null);
     };
 
-    window.voltwood = { cam, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+    // What the ears need: the nearest waterfall, wherever along its drop it comes closest, and the wind at the camera.
+    const fallsAt = alloc(1200 * 8); let drops = [], heardAt = [1e9, 0];
+    const fall = () => {
+      if (SHOW !== 'world') return null;
+      if (Math.hypot(cam.x - heardAt[0], cam.z - heardAt[1]) > 12) {
+        heardAt = [cam.x, cam.z]; const n = x.voltwood_falls(fallsAt, 1200, cam.x, cam.z, 72); drops = Array.from(new Float64Array(x.memory.buffer, fallsAt, n * 6));
+      }
+      const U = uni(); let best = null;
+      for (let i = 0; i < drops.length; i += 6) {
+        const [lx, ly, lz, width, drop, lands] = drops.slice(i, i + 6), a = lx - cam.x, b = Math.min(ly, Math.max(ly - drop, cam.y)) - cam.y, c = lz - cam.z, metres = Math.hypot(a, b, c);
+        if (!best || metres < best.metres) best = { metres, pan: (a * U[20] + b * U[21] + c * U[22]) / Math.max(1, metres), width, drop, pool: lands > 0 };
+      }
+      return best;
+    };
+    // The same gusts as `wind` in shaders.blood; from about 0.2 in a lull to 1.3.
+    const wind = () => {
+      const s = cam.x * .86 + cam.z * .51, c = cam.z * .86 - cam.x * .51;
+      const g = Math.max(0, (.5 + .5 * Math.sin(s * .085 - clock * 1.05 + 1.3 * Math.sin(c * .045 + clock * .21))) * (.6 + .4 * Math.sin(s * .021 - clock * .37 + c * .03)));
+      return .22 + 1.05 * g * g;
+    };
+    window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }

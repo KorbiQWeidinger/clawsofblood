@@ -206,7 +206,8 @@ pub fn stump(seed: u32, lod: u32) -> Cloud {
 }
 
 /// A twig: a thin three-sided stick along a few points.
-priv fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, d: Dot) {
+/// A twig of `sides` sides through the points `p`, thinning toward its end and closed to a point at both.
+priv fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, sides: u64, d: Dot) {
     let from = c.clay.dots.len()
     let n = p.len()
     for j in 0..n {
@@ -214,14 +215,14 @@ priv fn stick(mut c: Cloud, p: Vec<math.Vec3>, r: f32, d: Dot) {
         let u = side_of(ahead)
         let w = ahead.cross(u)
         let t = j.to_f32() / (n - 1).to_f32()
-        for i in 0..3 {
-            let (sn, cs) = std.f32.sin_cos(-i.to_f32() / 3.0 * std.f32.TAU)
+        for i in 0..sides {
+            let (sn, cs) = std.f32.sin_cos(-i.to_f32() / sides.to_f32() * std.f32.TAU)
             let q = d
-            q.pos = p[j].add(u.scale(cs).add(w.scale(sn)).scale(r * (1.0 - 0.75 * t)))
+            q.pos = p[j].add(u.scale(cs).add(w.scale(sn)).scale(r * (1.0 - 0.45 * t) * (1.0 - 0.80 * std.f32.pow((t * 2.0 - 1.0).abs(), 4.0))))
             c.clay.dots.push(q)
         }
     }
-    c.clay.weave(from, 3, n, true)
+    c.clay.weave(from, sides, n, true)
 }
 
 /// A nest woven from twigs and branches around a hollow wide enough for its owner, `r` metres from its middle to its rim.
@@ -231,15 +232,46 @@ pub fn weave_nest(mut c: Cloud, at: math.Vec3, r: f32, high: f32) {
     // A dark bowl beneath the weave, so that nothing shows through it.
     let cols: u64 = if lod < 2 { 20 } else { 10 }
     let from = c.clay.dots.len()
-    let shape: [(f32, f32, f32); 6] = [(0.78, -0.55, 0.0), (1.00, 0.02, 0.04), (0.94, 0.44, 0.12), (0.78, 0.54, 0.40), (0.56, 0.16, 0.95), (0.0, 0.02, 1.0)]
+    let shape: [(f32, f32, f32); 6] = [(0.78, -0.45, 0.0), (0.96, 0.02, 0.04), (0.92, 0.34, 0.12), (0.78, 0.44, 0.40), (0.60, 0.10, 0.95), (0.0, 0.02, 1.0)]
     for j in 0..6 {
         let (far, y, g) = shape[j]
         for i in 0..cols {
             let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
-            c.clay.dots.push(Dot { pos: at.add(d.scale(far * r)).add(v3(0.0, y * high, 0.0)), color: paint(0.20, 0.14, 0.10), kind: BARK, sky: 0.35, gold: 0.55 * g })
+            c.clay.dots.push(Dot { pos: at.add(d.scale(far * r)).add(v3(0.0, y * high, 0.0)), color: paint(0.20, 0.14, 0.10), kind: BARK, sky: 0.25, gold: 0.55 * g })
         }
     }
     c.clay.weave(from, cols, 6, true)
+    // Coils of thicker twigs, packed side by side from the foot over the rim down into the hollow.
+    let coils: u64 = [17u64, 11, 6, 3][lod.to_u64()]
+    let turns: u64 = [28u64, 18, 10, 6][lod.to_u64()]
+    let round: u64 = [6u64, 5, 3, 3][lod.to_u64()]
+    for q in 0..coils {
+        let v = mix(-0.95, 3.75, (q.to_f32() + 0.5) / coils.to_f32())
+        let thick = 2.05 / coils.to_f32()
+        let ring = c.clay.dots.len()
+        let tone = 0.65 + 0.7 * rnd(q.to_i64(), 5, 9001)
+        for j in 0..turns {
+            let a = j.to_f32() / turns.to_f32() * std.f32.TAU
+            // Each wanders up and down, and is thick here and thin there.
+            let w = v + 0.13 * std.f32.sin(a * 3.0 + q.to_f32() * 2.1) + 0.07 * std.f32.sin(a * 7.0 + q.to_f32() * 4.7)
+            let (sv, cv) = std.f32.sin_cos(w)
+            let heart = around(a).scale(r * (0.82 + 0.26 * cv)).add(v3(0.0, high * (0.18 + 0.50 * sv), 0.0))
+            let fat = thick * (0.92 + 0.30 * std.f32.sin(a * 5.0 + q.to_f32() * 1.7))
+            for i in 0..round {
+                let (sn, cs) = std.f32.sin_cos(i.to_f32() / round.to_f32() * std.f32.TAU)
+                let shade = tone * (0.85 + 0.3 * std.f32.sin(a * 11.0 + i.to_f32() * 2.4 + q.to_f32()))
+                c.clay.dots.push(Dot { pos: at.add(heart).add(around(a).scale(cs * fat)).add(v3(0.0, sn * fat, 0.0)), color: paint(0.31, 0.24, 0.19).scale(shade), kind: WICKER, sky: 0.5 + 0.2 * sat(sv), gold: 0.06 + 0.50 * sat(0.5 - 0.6 * cv) })
+            }
+        }
+        for j in 0..turns {
+            let k = (j + 1) % turns
+            for i in 0..round {
+                let h = (i + 1) % round
+                c.clay.put(true, ring + j * round + i, ring + j * round + h, ring + k * round + h)
+                c.clay.put(true, ring + j * round + i, ring + k * round + h, ring + k * round + i)
+            }
+        }
+    }
     let n: u64 = 230
     let keep = [1u64, 2, 8, 23][lod.to_u64()]
     for i in 0..n {
@@ -248,12 +280,12 @@ pub fn weave_nest(mut c: Cloud, at: math.Vec3, r: f32, high: f32) {
         // Around the ring's own section: low outside, over the rim, down into the hollow.
         let v0 = c.range(-0.9, 3.5)
         let v1 = v0 + c.range(-1.3, 1.3)
-        let loose = if i % 5 == 0 { c.range(0.15, 0.55) } else { c.range(0.0, 0.10) }
+        let loose = if i % 5 == 0 { c.range(0.12, 0.35) } else { c.range(0.0, 0.05) }
         let thick = c.range(0.020, 0.055) * (if i % 9 == 0 { 1.9 } else { 1.0 })
         let tone = c.range(0.55, 1.35)
         let warm = c.unit()
         if i % keep != 0 { continue }
-        let steps: u64 = if lod == 0 { 6 } else if lod == 1 { 4 } else { 3 }
+        let steps: u64 = if lod == 0 { 7 } else if lod == 1 { 4 } else { 3 }
         let p: Vec<math.Vec3> = []
         let mid: f32 = 0.0
         for k in 0..steps {
@@ -261,12 +293,12 @@ pub fn weave_nest(mut c: Cloud, at: math.Vec3, r: f32, high: f32) {
             let v = mix(v0, v1, t)
             // Its ends stand off from the weave.
             let off = 1.0 + loose * std.f32.pow((t * 2.0 - 1.0).abs(), 2.0)
-            let far = r * (0.82 + 0.30 * std.f32.cos(v) * off)
+            let far = r * (0.82 + 0.325 * std.f32.cos(v) * off)
             mid = v
-            p.push(at.add(around(a + span * t).scale(far)).add(v3(0.0, high * (0.18 + 0.58 * std.f32.sin(v) * off), 0.0)))
+            p.push(at.add(around(a + span * t).scale(far)).add(v3(0.0, high * (0.18 + 0.62 * std.f32.sin(v) * off), 0.0)))
         }
         let inner = sat(0.5 - 0.6 * std.f32.cos(mid))
-        stick(mut c, p, thick * (if lod > 1 { 1.8 } else { 1.0 }), Dot { pos: at, color: paint(0.40, 0.31, 0.24).lerp(paint(0.27, 0.22, 0.22), warm).scale(tone), kind: BARK, sky: 0.75, gold: 0.10 + 0.55 * inner })
+        stick(mut c, p, thick * (if lod > 1 { 1.8 } else { 1.15 }), [5u64, 4, 3, 3][lod.to_u64()], Dot { pos: at, color: paint(0.40, 0.31, 0.24).lerp(paint(0.27, 0.22, 0.22), warm).scale(tone), kind: WICKER, sky: 0.75, gold: 0.10 + 0.55 * inner })
     }
     // Down and leaves line the hollow.
     if lod < 2 {

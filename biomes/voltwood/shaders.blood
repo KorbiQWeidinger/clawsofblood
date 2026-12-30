@@ -731,10 +731,10 @@ layout(location=6) in vec4 aPlace;
 layout(location=7) in vec4 aTurn;
 #define uOrigin aPlace.xyz
 #define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
-out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vLeaf; flat out mediump uint vKind; out mediump vec4 vAir; flat out float vFade;
+out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vLeaf; flat out mediump uint vKind; out mediump vec4 vAir; flat out float vFade; flat out float vWall;
 vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
 void main(){
-  vFade=aTurn.w;
+  vFade=aTurn.w; vWall=aTurn.z<0.&&aKind==0u?1.:0.;
   vec3 p=stand(aPos)*uStand.z+uOrigin;
   if(aTurn.z>=0.) p+=swing(aPos,p);
   if(aMisc.z>0.){
@@ -811,7 +811,15 @@ void main(){
 
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
-in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; out vec4 o;
+in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; flat in float vWall; out vec4 o;
+#ifndef LEAF
+// Cuts a line into uneven pieces about 1 long: the number of the piece, and how far it is to its start and end.
+vec3 pieces(float x,float s){
+  float i=floor(x), a=i+.86*(hash(vec2(i,s))-.5), b=i+1.+.86*(hash(vec2(i+1.,s))-.5);
+  if(x<a){ b=a; i-=1.; a=i+.86*(hash(vec2(i,s))-.5); } else if(x>b){ a=b; i+=1.; b=i+1.+.86*(hash(vec2(i+1.,s))-.5); }
+  return vec3(i,x-a,b-x);
+}
+#endif
 // Light in three tones with short, soft edges, as if painted.
 float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
 void main(){
@@ -853,7 +861,7 @@ void main(){
   float moss=vKind==2u||vKind==13u?1.:0., wet=0., dab=0.;
 #ifndef LEAF
   // Bark runs along the wood, rock lies in layers.
-  vec3 stretch=vKind==1u?vec3(1.5,.22,1.5):vKind==0u?vec3(.75,1.35,.75):vec3(.75);
+  vec3 stretch=vKind==1u?vec3(1.5,.22,1.5):vKind==0u?vec3(.75,1.35,.75):vKind==14u?vec3(1.1,4.,1.1):vec3(.75);
   vec4 g=texture(uGrain,vW*stretch*.3333333), h=texture(uGrain,vW.zxy*stretch.zxy*1.1666667+.37);
   dab=(g.a-.5)*.65+(h.a-.5)*.45;
   // Close by, a finer brush.
@@ -864,6 +872,22 @@ void main(){
     n=normalize(n+(g.rgb-.5)*.42+(h.rgb-.5)*.26);
     float patch_=smoothstep(-.05,.02,dab)*.5+smoothstep(.10,.16,dab)*.5;
     alb*=mix(.74,1.30,patch_);
+    // A cliff is made of beds, and every bed of blocks that stand out or sit deep.
+    float up=vWall*smoothstep(.72,.45,abs(n.y));
+    if(up>0.){
+      vec3 at=vP+EYE; bool east=abs(vN.x)>abs(vN.z); float s=east?at.z:at.x;
+      float y=at.y+1.7*sin(s*.10+at.y*.09)+.8*sin(s*.27+2.-at.y*.13)+(g.r-.5)*.22; vec3 bed=pieces(y/2.7,3.), row=pieces((s+(hash(vec2(bed.x,5.))-.5)*bed.y*4.+.35*sin(at.y*1.9))/(2.4+7.*pow(hash(vec2(bed.x,7.)),2.))+(g.g-.5)*.07+hash(vec2(bed.x,9.))*5.,bed.x+20.);
+      vec2 id=vec2(row.x,bed.x); float out_=hash(id+.5), turn=hash(id+31.5)-.5, lean=hash(id+77.5)-.4;
+      // Metres to the bed above, the bed below and the nearest side.
+      float top=bed.z*2.7, foot=bed.y*2.7, flank=min(row.y,row.z)*3.2, soft=max(.05,length(vP)*.004);
+      n=normalize(n+up*((east?vec3(0.,0.,1.):vec3(1.,0.,0.))*turn*1.1+vec3(0.,lean*.75,0.)));
+      float deep=(1.-out_)*(.75*exp(-top*1.5)+.30*exp(-flank*2.2)), crack=max(smoothstep(.05+soft,.0,top),smoothstep(.05+soft,0.,flank)*step(.30,out_));
+      // Broad calm faces: less of the speckle, more of the shape.
+      alb=mix(alb,vCol.rgb*mix(.92,1.12,patch_)*1.5,up*.75);
+      alb*=mix(1.,mix(.70,1.45,out_)*(1.-.80*deep)*(1.-.75*crack),up); ao*=1.-up*(.70*deep+.45*crack);
+      // The upper edge of a block that stands out catches the light.
+      alb+=up*vec3(.045,.065,.080)*smoothstep(.20+soft,.07,top)*smoothstep(.0,.05,top)*smoothstep(.35,.7,out_)*(.4+.6*patch_);
+    }
     // Moss lies over the stone in painted patches, with a dark edge where it ends.
     float lies=vLeaf.x+dab*.85; moss=smoothstep(.43,.53,lies);
     alb*=1.-.55*smoothstep(.18,.44,lies)*(1.-moss);
@@ -888,7 +912,7 @@ void main(){
   float f=1.-sat(dot(n,v));
   float rim=smoothstep(.62,.80,f+dab*.10)*sat(n.y*.45+.62)*ao*(1.-thin)*(1.-.92*smoothstep(.45,.85,n.y));
   // A whole flat face seen from the side is no edge: on stone and bark only worn edges catch the line.
-  if(vKind<4u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
+  if(vKind<4u||vKind==14u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
   c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
   if(vKind==3u||vKind==0u){
     // Wet stone: one broad, clean highlight.
