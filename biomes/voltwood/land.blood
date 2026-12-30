@@ -88,7 +88,7 @@ pub fn inside(k: u64, x: f64, z: f64) -> f32 {
 /// Rock never steps back further than this can carry, and what is too narrow to stand is no land at all.
 pub fn peak(k: u64, x: f64, z: f64, f: f32) -> f32 {
     if f <= -0.8 { return 8.0 }
-    if f >= 6.0 { return f + 8.0 }
+    if f >= 6.0 { return 18.0 }
     let best = f
     let px = x
     let pz = z
@@ -101,13 +101,14 @@ pub fn peak(k: u64, x: f64, z: f64, f: f32) -> f32 {
         px += (gx / g * go).to_f64()
         pz += (gz / g * go).to_f64()
         best = std.f32.max(best, inside(k, px, pz))
-        if best > 7.0 { break }
+        if best > 6.0 { break }
     }
-    best
+    // Wide land carries whatever the weather leaves of it.
+    std.f32.min(best, 6.0) + 12.0 * step01(2.5, 6.0, best)
 }
 
 /// How far inside land a place is once scraps too narrow to stand are gone, where the hill it lies on is `peak` high.
-pub fn sturdy(f: f32, peak: f32) -> f32 { if peak < 1.6 { std.f32.min(f, 0.0) - 1.5 } else { f } }
+pub fn sturdy(f: f32, peak: f32) -> f32 { if peak < 0.45 { std.f32.min(f, 0.0) - 1.5 } else { f } }
 
 /// Water on its way down: a pool, the stream that leaves it, and the lip where the stream falls off its island.
 /// It lands in the pool of the next brook, or is lost in the mist. All water of a layer stands at one height.
@@ -407,7 +408,7 @@ pub fn floor_under(x: f64, y: f64, z: f64) -> f32 {
     let none: Vec<Brook> = []
     for k in 0..LAYERS {
         let f = inside(k, x, z)
-        if f <= -0.3 || f < 1.6 && sturdy(f, peak(k, x, z, f)) <= -0.3 { continue }
+        if f <= -0.3 || f < 0.45 && sturdy(f, peak(k, x, z, f)) <= -0.3 { continue }
         let h = std.f32.max(top(k, x, z, f, none, 0.5), base(k) - WATER)
         // Standing a little inside the rock still counts as standing on it.
         if h.to_f64() < y + 2.5 { best = std.f32.max(best, h) }
