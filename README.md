@@ -69,7 +69,8 @@ never `/favicon.png`.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
-  `wild.blood` steers the wild Hoozaps: which square of the land has one follows from the square and the time, and `Flock.beaten` is the one place that
+  `wild.blood` steers the wild Hoozaps. Most live in families at the nests: `nests.blood` says from the nest and the time of day who hatches when, so
+  every player sees the same. `friends` tells who belongs together, and `Flock.beaten` is the one place that
   says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds the rules of the collection and the note it is saved as;
   `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
   `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.

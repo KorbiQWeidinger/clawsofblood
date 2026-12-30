@@ -12,6 +12,84 @@ priv fn Flock.see_trees(mut f: Flock) {
     }
 }
 
+/// A flock around the start, with every nest near it.
+priv fn begun(clock: f64) -> Flock {
+    let f = Flock {}
+    for p in voltwood.props_in(-260.0, -300.0, 270.0, 320.0) { if p.shape == voltwood.NEST { f.nest(p) } }
+    f.gather(0.0, 34.0, clock, true)
+    f
+}
+const FAR_OFF: hoozap_moves.Bird = hoozap_moves.Bird { x: 0.0, y: 300.0, z: 34.0 }
+
+test "eggs hatch at the same moment for everyone, and one after the other" {
+    let f = begun(5000.0)
+    assert f.nests.len() > 2
+    for n in f.nests {
+        let eggs: u32 = 0
+        let nights: u32 = 0
+        for t in 0..300u64 {
+            let clock = 1.8e9 + t.to_f64() * 10.0
+            let lying: u32 = 0
+            for k in 0..PLACES {
+                let p = n.place(k, clock)
+                assert p.age >= -BREED && p.age < ROUND - BREED && p.seed > 0
+                if p.age < 0.0 { lying += 1 }
+                if n.place(k, clock + ROUND).seed == p.seed { nights += 1 }
+            }
+            assert lying < 4
+            eggs += lying
+        }
+        // One or two eggs lie in a nest most of the time, and never the same Hoozap twice.
+        assert eggs > 300 && eggs < 540 && nights == 0
+    }
+}
+
+test "a young one hatches in the nest, takes off and joins his family" {
+    let f = begun(5000.0)
+    let n = f.nests[0].clone()
+    let wait = ROUND
+    for k in 0..PLACES { let age = n.place(k, 5000.0).age
+        if age < 0.0 { wait = std.f64.min(wait, -age) } }
+    assert wait < ROUND
+    f.all = []
+    f.gather(n.x + 20.0, n.z + 20.0, 5000.0 + wait + 0.01, false)
+    let young: Vec<u64> = []
+    for i in 0..f.all.len() { if f.all[i].age < 1.0 { young.push(i) } }
+    assert young.len() == 1
+    let i = young[0]
+    assert f.all[i].size() < 0.5 && f.all[i].family == n.family()
+    let start = f.all[i].bird
+    for k in 0..600u64 {
+        if k % 5 == 0 { f.see_trees() }
+        f.step(FAR_OFF, 1.0 / 30.0, k.to_f64() / 30.0)
+        let b = f.all[i].bird
+        assert !voltwood.within(b.x, b.y, b.z)
+        if k == 100 { assert gap(b.x, b.z, n.x, n.z) < 1.5 && f.win(b) == 0 }
+    }
+    let b = f.all[i].bird
+    assert b.y > start.y + 2.0 && gap(b.x, b.z, n.x, n.z) < 110.0
+}
+
+test "those of one nest are friends, everybody else is a stranger" {
+    let f = begun(5000.0)
+    let at_home: u32 = 0
+    for i in 0..f.all.len() {
+        if f.all[i].family != 0 { at_home += 1 }
+        for k in 0..f.all.len() { assert friends(f.all[i], f.all[k]) == (f.all[i].family != 0 && f.all[i].family == f.all[k].family) }
+    }
+    assert at_home > 3 && at_home * 4 >= f.all.len().to_u32() * 3
+}
+
+test "levels stay close to those of the players around" {
+    let same: u32 = 0
+    for seed in 1u32..1000 {
+        assert level_of(seed, 1.0) >= 1 && level_of(seed, 1.0) <= 3
+        assert level_of(seed, 20.0) >= 19 && level_of(seed, 20.0) <= 22
+        if level_of(seed, 20.0) == 20 { same += 1 }
+    }
+    assert same > 350 && same < 510
+}
+
 test "the same place at the same time is home to the same ones, and later to others" {
     let same: u32 = 0
     let homes: u32 = 0
@@ -24,13 +102,12 @@ test "the same place at the same time is home to the same ones, and later to oth
             }
         }
     }
-    assert same == 0 && homes > 900 && homes < 1090
+    assert same == 0 && homes > 70 && homes < 160
 }
 
 test "they roam for a minute without getting into rock, falling into the mist or standing still" {
-    let f = Flock {}
-    let far = hoozap_moves.Bird { x: 0.0, y: 300.0, z: 34.0 }
-    f.gather(0.0, 34.0, 3, true)
+    let f = begun(2700.0)
+    let far = FAR_OFF
     assert f.all.len() > 4
     let low: u32 = 0
     for k in 0..1800u64 {
@@ -49,8 +126,7 @@ test "they roam for a minute without getting into rock, falling into the mist or
 test "a player who goes after one catches him before long, and gets exactly that one" {
     let caught: u32 = 0
     for n in 0..6u64 {
-        let f = Flock {}
-        f.gather(0.0, 34.0, n + 10, true)
+        let f = begun(n.to_f64() * 700.0 + 9000.0)
         let aim = f.all[0].seed
         let start = f.all[0].bird
         let me = hoozap_moves.Bird { x: start.x + 30.0, y: start.y + 6.0, z: start.z + 30.0, yaw: -0.8 }
@@ -79,13 +155,14 @@ test "a player who goes after one catches him before long, and gets exactly that
 }
 
 test "whoever was caught does not come back" {
-    let f = Flock {}
-    f.gather(0.0, 34.0, 3, true)
+    let f = begun(2700.0)
     let gone = f.all[0].seed
-    let again = Flock { won: [gone] }
-    again.gather(0.0, 34.0, 3, true)
-    assert again.all.len() + 1 >= f.all.len()
-    for w in again.all { assert w.seed != gone }
+    f.won.push(gone)
+    f.all = []
+    for i in 0..f.nests.len() { f.nests[i].flown = [-1.0; 5] }
+    f.gather(0.0, 34.0, 2700.0, true)
+    assert f.all.len() > 2
+    for w in f.all { assert w.seed != gone }
 }
 
 test "the collection keeps its order, takes nobody twice and lets one wear only what was won" {
