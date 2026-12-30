@@ -72,7 +72,7 @@ void main(){
   // Idle life. All of it follows from the place in the rest pose, so the skin stays whole.
   if(life>0.){
     float side=abs(aPos.x), n=aMore.x*40., breath=sin(pulse.x*1.75), t=pulse.x;
-    float chest=exp(-pow((aPos.y-.02)/.48,2.))*smoothstep(1.3,.7,side);
+    float chest=exp(-sq((aPos.y-.02)/.48))*smoothstep(1.3,.7,side);
     vP.xz*=1.+.020*(.5+.5*breath)*chest*life;
     float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55)*(1.-shut);
     if(aKind.y!=1u) vP.y+=life*.022*beat*out_*out_;
@@ -284,7 +284,7 @@ void paint(){
     mid*=1.+.16*(vn(vec2((u-.10*a)*(vKind==5?26.:44.)+vSeed*60.,a*1.6+vSpot.z*3.))-.5)*smoothstep(.0,.25,a);
     // Fine barbs, a few of them parted, and a soft sheen where the feather bows.
     float barb=(u-(vKind==5?.35:.16)*a), tone=vKind==5?(strands(v*17.+vSeed*9.,u*4.)*.45+strands(v*48.,u*5.)*.55)*(1.-.6*tip):strands(barb*150.,a*2.5+vSeed*20.)*.80+strands(barb*44.,vSeed*20.+a)*.55;
-    mid*=1.+tone*smoothstep(.02,.2,a); mid*=.86+.34*exp(-pow((u-.52)/.20,2.))*smoothstep(1.,.3,a);
+    mid*=1.+tone*smoothstep(.02,.2,a); mid*=.86+.34*exp(-sq((u-.52)/.20))*smoothstep(1.,.3,a);
     dark=mid*.55; light=mid*1.30;
     float px=(1.-a)/max(fwidth(a),1e-4);
     float line=smoothstep(2.6,.6,px)*smoothstep(.02,.2,u)*(1.-smoothstep(.985,1.,u));
@@ -382,7 +382,7 @@ void paint(){
     if(kind<2) shade*=mix(1.,mix(.80,.96,fray),smoothstep(-.1,1.,v*(vSeed>.5?1.:-1.)));
     shade*=1.+hair*(kind==0?.55:.62);
     // Lighter along the ridge. Two or three painted strokes run along it.
-    if(kind<2) shade*=.90+.24*exp(-pow((v+.10)/.45,2.))*smoothstep(.15,.5,u);
+    if(kind<2) shade*=.90+.24*exp(-sq((v+.10)/.45))*smoothstep(.15,.5,u);
     shade*=1.+(kind==2?.05:.07)*sin(v*9.+vSeed*40.+u*1.5)*smoothstep(.15,.5,u);
     shade*=mix(1.,mix(.78,1.18,u),fine); shade=mix(shade,1.04+(shade-1.)*.62,pale);
     dark*=shade; mid*=shade; light*=shade; float px=(1.-a)/max(fwidth(v),1e-4);
@@ -472,12 +472,16 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=ve
 const SKY: str = """
 in vec2 uv; out vec4 o;
 float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+vec2 clouds(vec2 q){ float n=fbm(q+fbm(q*.9+2.)*1.6); return vec2(n,fbm(q*2.2+9.+n)); }
 void main(){
   vec2 p=uv*2.-1.;
   vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[4].w+U[6].xyz*p.y*U[5].w);
   // Tip the view up, so that the horizon lies low.
   vec3 L=normalize(vec3(U[7].x,0.,U[7].z)); d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float x=dot(d,U[5].xyz), y=d.y, round_=atan(d.x,-d.z);
-  vec2 q=vec2(round_*3.2,y*6.5); float n=fbm(q+fbm(q*.9+2.)*1.6), m=fbm(q*2.2+9.+n);
+  vec2 nm=clouds(vec2(round_*3.2,y*6.5));
+  // Behind him the round closes: there the two ends of the clouds melt into each other.
+  float end_=abs(round_)-2.4; if(end_>0.) nm=mix(nm,clouds(vec2((round_-sign(round_)*6.28319)*3.2,y*6.5)),.5*smoothstep(0.,.7416,end_));
+  float n=nm.x, m=nm.y;
   vec3 c=mix(vec3(.080,.200,.235),vec3(.026,.092,.122),smoothstep(.02,.34,y));
   float bank=smoothstep(.38,.74,n*.75+m*.3);
   c+=vec3(.13,.27,.29)*bank*smoothstep(.36,.02,y)*(.35+.65*smoothstep(-.05,.25,abs(x-.02)));
@@ -487,7 +491,7 @@ void main(){
     float far=.62/max(-y,.004); vec2 w=vec2(x*far*2.6,far*1.1);
     float a=fbm(w*vec2(1.,2.2)), b=fbm(w*vec2(1.6,4.5)+5.);
     vec3 sea=mix(vec3(.016,.050,.066),vec3(.085,.190,.215),smoothstep(.45,.75,a*.6+b*.5));
-    float g1=exp(-pow((x-.095)/.045,2.)), g2=exp(-pow((x+.215)/.060,2.));
+    float g1=exp(-sq((x-.095)/.045)), g2=exp(-sq((x+.215)/.060));
     float spark=smoothstep(.46,.70,b)*smoothstep(-.115,-.02,y);
     sea+=vec3(.12,.62,.70)*g1*spark*.75+vec3(.80,.62,.46)*g2*spark*.5;
     sea*=mix(1.,.45,smoothstep(-.04,-.13,y));

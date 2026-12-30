@@ -98,6 +98,21 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
   that Hoozap's has (`creatures/hoozap/look/shaders.blood`): it leaves out what is not there yet and lights the edge.
 - Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`. All attacks share two buttons, and new ones become combinations of them (`DESIGN.md`, Fighting), never new keys. The game's screen explains no controls.
 
+## Evolutions
+
+A later form is a creature of its own, such as `creatures/hoovolt/`: it began as a copy of Hoozap's package, with its own name on every export, and
+keeps the meaning of the seed, the joints and the materials. So bird 4821 is still recognised after it evolved. Its `build.sh` calls
+`creatures/evolutions/alone.sh`, which makes the page of the form alone.
+
+`creatures/evolutions/` holds how one form leads to the next, for every creature, and the page to watch it: play it, stop it, pull it to any moment.
+
+- **Each step is one Blood file**, such as `hoovolt.blood`. From the seconds since it began, and nothing else, it writes a `Moment`: how both forms stand, how
+  much of each is there, the camera, and 32 numbers for its own shaders. So it runs backward too, and can be tested moment by moment. `evolutions.blood` explains the format, in metres.
+- **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
+- **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its form in `build.sh` and how deep its soles are in `SOLES` (`form.ts`).
+- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown and to the tips of the ears, and the last one at most twice as tall as the first.
+- At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
+
 ## Attacks
 
 `attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. A player and a computer use it in the same way.
@@ -131,6 +146,7 @@ A move he has no stamina for calls `Bird.fail`. From that alone follow the faili
 - The height of the ground does not find every wall: cliffs bulge out below their edge. Ask whether the place itself is rock, and test with long flights, not single spots.
 - The forest grades its colours at the end, while the creature's paint is chosen for the screen. In a biome the uniform `scene` makes the creature's shader undo that grade. Compare his colours there with his own page.
 
+- `pow` of a negative number is undefined in a shader, even squared. Most graphics cards forgive it, some turn it into flat grey or black patches, and only now and then. Square with `sq`.
 - A helper written for the right side gets a negative `x` on the left. Use `x.abs()`.
 - A feather too close to a joint stretches when it turns. Give the whole piece one value of `pull`.
 - Feathers grow through feet and claws unless the coat asks where they are.

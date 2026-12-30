@@ -71,7 +71,7 @@ var Together = (() => {
 
   let x: NetModule | null = null, me = 0n, id = 0n, visit = 0, timer = 0, box: CryptoKeyPair, open: Bytes, bytesAt: At<Uint8Array>, outAt: At<Uint8Array>, numbersAt: At<Float64Array>;
   let doors: ReturnType<typeof DoorTo>[] = [], local: BroadcastChannel | null = null, atDoor = false, inWorld = false, hosting = false, tried = 0, since = 0;
-  let total = 0, near = 0, links = 0, closest = -1, shows = { level: 1, name: '' }, state = '', busy: Promise<void> | null = null;
+  let total = 0, near = 0, links = 0, closest = -1, nearest: { id: string; x: number; y: number; z: number } | null = null, shows = { level: 1, name: '' }, state = '', busy: Promise<void> | null = null;
   const lines = new Map<bigint, Line>(), heard = new Map<string, number>(), listeners = new Set<() => void>(), stand = { x: 0, y: 0, z: 0, look: 0, form: [0, 0, 0, 0] };
   const now = () => performance.now() / 1000, hex = (n: bigint) => n.toString(16).padStart(16, '0');
   const put = (data: Uint8Array) => { new Uint8Array(x!.memory.buffer, bytesAt, data.length).set(data); return data.length; };
@@ -148,7 +148,8 @@ var Together = (() => {
   const meet = async (who: bigint, l: Line, b: Bytes) => { if (b.length === 97 && !l.who && await Player.signed(b.slice(1, 33), oath(who, me), b.slice(33))) l.who = text(b.subarray(1, 33)); };
 
   // The public service
-  const topic = (to: string) => `q7hx2/${x!.net_version()}/${to}`;
+  // Each preview has its own topics, so nobody there meets the live game or another preview.
+  const topic = (to: string) => `q7hx2/${x!.net_version()}${Saved.world && `-${Saved.world}`}/${to}`;
   const knock = (data: Bytes) => {
     // The same message comes from every service, once is enough.
     if (data.length < 9 || data.length > 12000) return; let h = data.length; for (const v of data) h = Math.imul(h ^ v, 16777619); const key = `${h}`, t = now();
@@ -193,7 +194,7 @@ var Together = (() => {
   const tick = () => {
     if (!x) return; const s = stand;
     x.net_stand(id, s.x, s.y, s.z, inWorld ? 1 : 0, s.look, s.form[0], s.form[1], s.form[2], s.form[3]); x.net_tick(id, now()); work();
-    x.net_numbers(id, numbersAt, 5); const [all, close, lined, porter, metres] = new Float64Array(x.memory.buffer, numbersAt, 5); closest = metres < 0 ? -1 : metres < 100 ? Math.round(metres) : Math.round(metres / 10) * 10;
+    x.net_numbers(id, numbersAt, 10); const [all, close, lined, porter, metres, a, b, c, low, up] = new Float64Array(x.memory.buffer, numbersAt, 10); nearest = metres < 0 ? null : { id: hex(BigInt(low) | BigInt(up) << 32n), x: a, y: b, z: c }; closest = metres < 0 ? -1 : metres < 100 ? Math.round(metres) : Math.round(metres / 10) * 10;
     door(porter === 1); if (lined) tried = now();
     total = lined ? Math.max(all, 1) : now() - since > 8 && doors.some(d => d.up) || local ? Math.max(all, 1) : 0; near = close; links = lined;
     const fresh = `${total} ${near} ${closest} ${links} ${blocked()}`; if (fresh !== state) { state = fresh; for (const f of listeners) f(); }
@@ -225,7 +226,7 @@ var Together = (() => {
   };
   const end = () => {
     visit++; clearInterval(timer); busy = null; Chain.end(); if (!x) return;
-    x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; state = ''; heard.clear(); for (const f of listeners) f();
+    x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; nearest = null; state = ''; heard.clear(); for (const f of listeners) f();
   };
   addEventListener('pagehide', () => { if (x) { x.net_leave(id); work(); } });
   const until = async <T>(seconds: number, ask: () => T | null): Promise<T | null> => { const to = now() + seconds; for (;;) { const got = ask(); if (got !== null || now() > to) return got; await new Promise(f => setTimeout(f, 100)); } };
@@ -272,6 +273,8 @@ var Together = (() => {
     show(level: number, name: string) { if (level === shows.level && name === shows.name) return; shows = { level, name }; wear(); work(); },
     /** Metres to the closest player, -1 without one. */
     get closest() { return closest; },
+    /** Who that is, by the id of this visit, and where. */
+    get nearest() { return nearest; },
     /** What the others show, by the id of this visit. */
     shown() {
       const all = new Map<string, { level: number; name: string }>(); if (!x) return all; const n = x.net_tags(id, outAt, ROOM), b = new Uint8Array(x.memory.buffer as ArrayBuffer, outAt, n).slice(), look = new DataView(b.buffer);
