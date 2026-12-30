@@ -53,6 +53,8 @@ never `/favicon.png`.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
+- `sounds/sound.ts`: how every page plays sounds. It becomes `/sounds/sound.js`, holds the one list of what is heard when, and its top says how
+  to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three options each. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
