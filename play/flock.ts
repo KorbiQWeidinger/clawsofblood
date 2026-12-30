@@ -10,6 +10,8 @@ type InFlock = {
   numbers: Float32Array;
   /** The one the camera follows, always in full. */
   me?: boolean;
+  /** How much of him is there while he is born, 0 to 1, and the light on the edge of it. */
+  whole?: number; tint?: readonly number[];
   /** Somebody else's: comes before the wild ones when the limit is tight. */
   player?: boolean;
 };
@@ -43,17 +45,18 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
 
   const text = owl.blood_alloc(65536, 16) >>> 0 as At<Uint8Array>, kinAt = owl.blood_alloc(112, 16) >>> 0 as At<Float32Array>;
   if (!text || !kinAt) throw Error('out of memory');
-  const program = () => {
+  const program = (born: boolean) => {
     const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
     for (const [i, t] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
       // Making the text may move the memory, so its buffer is only looked up afterwards.
-      const n = owl.hoozap_shader(i, text, 65536), s = gl.createShader(t)!; gl.shaderSource(s, new TextDecoder().decode(new Uint8Array(owl.memory.buffer, text, n))); gl.compileShader(s); gl.attachShader(p, s);
+      const n = owl.hoozap_shader(i, text, 65536), s = gl.createShader(t)!; const code = new TextDecoder().decode(new Uint8Array(owl.memory.buffer, text, n)); gl.shaderSource(s, born && i ? code.replace(/(#version.*\n)/, '$1#define BORN\n') : code); gl.compileShader(s); gl.attachShader(p, s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader: ${gl.getShaderInfoLog(s)}`);
     }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link');
     return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
   };
-  const bird = program();
+  // While only a part of him is there, a shader that leaves out the rest and lights the edge.
+  const full = program(false), half = program(true);
 
   const worker = new Worker(URL.createObjectURL(new Blob([`
     const CAP = 1500000; let x, out, count;
@@ -114,9 +117,12 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
 
   let last: { b: InFlock; g: Grown }[] = [], time = 0;
   const pose = (b: InFlock) => {
+    const whole = b.whole ?? 1, bird = whole < 1 ? half : full; gl.useProgram(bird.p); if (whole < 1) gl.uniform4f(bird.u('born'), whole, b.tint![0], b.tint![1], b.tint![2]);
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
     gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('kin'), kin(b.seed));
     gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t));
+    gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
+    gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35); gl.uniform2f(bird.u('gaze'), 0, 0);
   };
   return {
     kin, ready: seed => grow(seed, 0),
@@ -139,13 +145,10 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
         let g: Grown | undefined; for (let f = form; f < FORMS && !g; f++) g = find(b.seed, f);
         if (g) last.push({ b, g });
       }
-      gl.useProgram(bird.p); gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
-      gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35); gl.uniform2f(bird.u('gaze'), 0, 0);
       for (const { b, g } of last) { pose(b); gl.bindVertexArray(g.mesh); gl.drawElements(gl.TRIANGLES, g.ni, gl.UNSIGNED_INT, 0); sum += (g.ni + g.nh) / 3; }
       gl.bindVertexArray(null); return sum;
     },
     light() {
-      gl.useProgram(bird.p);
       for (const { b, g } of last) { if (!b.me && metres(b.numbers) > 40) continue; pose(b); gl.bindVertexArray(g.mesh); gl.drawElements(gl.TRIANGLES, g.nh, gl.UNSIGNED_INT, g.ni * 4); }
       gl.bindVertexArray(null);
     },

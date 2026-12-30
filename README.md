@@ -73,7 +73,9 @@ never `/favicon.png`.
   every player sees the same. `friends` tells who belongs together, and `Flock.beaten` is the one place that
   says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds the rules of the collection and the note it is saved as;
   `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
-  `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
+  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `spawn.blood` where a
+  player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
+  number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.

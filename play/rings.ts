@@ -16,9 +16,15 @@ type RingValue = {
 const Rings = (() => {
   const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {};
   const at = (k: Ring) => document.getElementById(k)!, percent = (v: RingValue) => Math.round(Math.min(1, Math.max(0, v.part)) * 100);
+  /** The bars of an open menu follow, because he flies on. */
+  const shown: Partial<Record<Ring, HTMLElement>> = {};
+  const fill = (k: Ring) => {
+    const v = now[k]!, e = shown[k]!, [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)} / ${Math.round(b)}`, part = String(percent(v));
+    if (e.children[1].textContent !== text) e.children[1].textContent = text; if (e.style.getPropertyValue('--part') !== part) e.style.setProperty('--part', part);
+  };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
-    now[k] = v; const p = percent(v), n = v.shown ?? p, key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;
+    now[k] = v; if (shown[k]?.isConnected) fill(k); const p = percent(v), n = v.shown ?? p, key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;
     const e = at(k); e.hidden = false; e.style.setProperty('--part', String(p)); e.classList.toggle('worn', !!v.worn); e.lastElementChild!.textContent = String(n);
     e.setAttribute('aria-label', `${NAMES[k]} ${n}`);
   };
@@ -26,8 +32,8 @@ const Rings = (() => {
   const bars = () => {
     const box = document.createElement('div'); box.className = 'bars';
     for (const k of Object.keys(NAMES) as Ring[]) {
-      const v = now[k]; if (!v) continue; const e = document.createElement('div'), [a, b] = v.of ?? [percent(v), 100];
-      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = NAMES[k]; e.children[1].textContent = `${Math.round(a)} / ${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e);
+      if (!now[k]) continue; const e = shown[k] = document.createElement('div');
+      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = NAMES[k]; fill(k); box.append(e);
     }
     return box;
   };

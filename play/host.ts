@@ -12,6 +12,8 @@ interface Window {
     ready: boolean;
     start(x: number, y: number, z: number, yaw: number): void;
     fly(seconds: number, wish?: Partial<Asked>): Record<string, number>;
+    /** A moment on the way in: stage 0 is the title, 1 the journey, 2 the birth at a place. */
+    title(w: number, h: number, stage: number, t: number, at?: [number, number, number, number]): Promise<string>;
     picture(w: number, h: number, around?: { yaw: number; up: number; far: number; wide?: number }): Promise<string>;
     /** Puts a wild one `ahead` metres in front of him, `side` to the right and `up` above, flying the same way. */
     wild(seed: number, ahead: number, side: number, up: number): void;
@@ -36,18 +38,23 @@ interface Window {
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
   // Nothing on the screen explains the controls. They stand in the menu.
-  let started = false;
+  let started = false, clock = 0;
   const controls = Controls(canvas); Menu.begin(controls);
 
+  // The page for trying his moves is this one too, but without the title.
+  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
+  // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
+  const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0 };
+  const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
-  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
+  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
-  let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch'), tag = $('tag');
+  let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
@@ -64,7 +71,7 @@ interface Window {
     const all = forest.near(bx, bz, REACH).filter(p => Math.abs(p.x - bx) < REACH + 12 && Math.abs(p.z - bz) < REACH + 12).slice(0, WOODS);
     new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); return all.length * 7;
   };
-  const clock = (now: number) => (HELD ? 1.8e9 + now : Date.now() / 1000) + ahead;
+  const hour = (now: number) => (HELD ? 1.8e9 + now : Date.now() / 1000) + ahead;
   // Where nests are is found out square by square, the nearest first, because looking at a new piece of land takes a while.
   const PLOT = 64; let plots: [number, number][] = [];
   const survey = (a: number, b: number) => {
@@ -77,12 +84,12 @@ interface Window {
     for (let i = Math.floor((bx - 340) / PLOT); i * PLOT < bx + 340; i++) for (let j = Math.floor((bz - 340) / PLOT); j * PLOT < bz + 340; j++) if (x.play_wild_nesting(i * PLOT, j * PLOT, PLOT)) plots.push([i * PLOT, j * PLOT]);
     plots.sort((p, q) => far(q) - far(p)); while (plots.length && far(plots[plots.length - 1]) < now) survey(...plots.pop()!);
   };
-  const nextEgg = (now: number) => { if (!x.play_wild_nest(flock, id, clock(now), camAt, 5)) return null; const [a, b, c, yaw, wait] = new Float64Array(x.memory.buffer, camAt, 5); return { x: a, y: b, z: c, yaw, wait }; };
+  const nextEgg = (now: number) => { if (!x.play_wild_nest(flock, id, hour(now), camAt, 5)) return null; const [a, b, c, yaw, wait] = new Float64Array(x.memory.buffer, camAt, 5); return { x: a, y: b, z: c, yaw, wait }; };
   const hunt = (dt: number, now: number) => {
     x.play_where(id, camAt, 5); const [px, , pz] = new Float64Array(x.memory.buffer, camAt, 3); if (Math.hypot(px - nested[0], pz - nested[1]) > 40) roosts(px, pz, HELD ? 400 : nested[0] > 1e8 ? 150 : 0); else if (plots.length && ++turns % 3 === 0) survey(...plots.pop()!);
     // To try it out the clock of the nests jumps ahead, but not before the last young one has left his shell.
     if (HATCH && now > leap) { const e = nextEgg(now); if (e && e.wait > 5) { ahead += e.wait - 5; leap = now + 12; } }
-    const won = x.play_wild_step(flock, id, dt, now, clock(now));
+    const won = x.play_wild_step(flock, id, dt, now, hour(now));
     // One of them at a time learns what stands around him, so that no picture has to wait for all.
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
     if (!won) return;
@@ -90,20 +97,36 @@ interface Window {
     if (!HELD) Collection.add(won);
     forest.push(caught.at[0], caught.at[1], caught.at[2], 2.2);
   };
-  // The level of the nearest wild one stands above his head.
-  let told = '';
-  const label = () => {
-    let best: typeof wild[number] | null = null, near = 45;
-    for (const b of wild) { const d = Math.hypot(b.at[0], b.at[1], b.at[2]), w = b.numbers[15]; if (w > 1 && d < near && Math.abs(b.numbers[12]) < w && Math.abs(b.numbers[13]) < w) { near = d; best = b; } }
-    let now = ''; if (best) { const n = best.numbers, w = n[15], up = 1.15 * best.at[3] / (n[23] * w); now = `${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px|Level ${best.level}`; }
-    if (now === told) return; told = now; tag.hidden = !now; if (now) { const [at, text] = now.split('|'); tag.style.transform = `translate(${at}) translate(-50%,-100%)`; if (tag.textContent !== text) tag.textContent = text; }
+  // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
+  // circle covers another.
+  const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 };
+  const greet = (dt: number) => {
+    const ring = $('foe'), far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => { const n = b.numbers, w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
+    for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
+    foe.left -= dt;
+    if (!Menu.isOpen) {
+      let next: typeof wild[number] | null = null, first = Infinity;
+      for (const b of wild) {
+        const last = met.get(b.seed), hit = last !== undefined && b.health < last, d = far(b); if (hit) met.set(b.seed, b.health);
+        if (!inside(b) || !(hit || last === undefined && d < MEET && foe.left < -FADES)) continue;
+        if (d - (hit ? 1000 : 0) < first) { first = d - (hit ? 1000 : 0); next = b; }
+      }
+      if (next) {
+        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS;
+        ring.style.setProperty('--part', String(Math.round(next.health * 100))); ring.lastElementChild!.textContent = String(next.level);
+      }
+    }
+    const b = foe.left > -FADES ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
+    if (!on) foe.left = Math.min(foe.left, -FADES);
+    ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
+    const n = b.numbers, w = n[15], up = 1.15 * b.at[3] / (n[23] * w);
+    ring.style.transform = `translate(${((n[12] / w * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - (n[13] / w + up) * .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
   };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
-    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + 64), at: all.subarray(i * SHOWN + 64, i * SHOWN + 68), way: all.subarray(i * SHOWN + 68, i * SHOWN + 72), level: all[i * SHOWN + 72] }));
+    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + 64), at: all.subarray(i * SHOWN + 64, i * SHOWN + 68), way: all.subarray(i * SHOWN + 68, i * SHOWN + 72), level: all[i * SHOWN + 72], health: all[i * SHOWN + 73] }));
     const m = x.play_wild_eggs(flock, id, eggAt, EGGS * 6, seedAt, EGGS), laid = new Float32Array(x.memory.buffer, eggAt, m * 6).slice();
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));
-    label();
   };
   const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
@@ -111,12 +134,12 @@ interface Window {
     if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
       wood = [bx, bz]; x.play_wood(id, woodAt, woods(bx, bz));
     }
-    // While the menu shows him the camera is at his front.
-    if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
+    // While the menu is open the camera is at his front, and the computer flies him.
+    x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2); x.play_alone(id, flock, front?.k ?? 0);
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     if (caught && (caught.since += dt) > 1.4) caught = null;
     if (w && WILD) hunt(dt, now);
-    see(canvas.height);
+    see(canvas.height); if (w) greet(dt);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
@@ -142,7 +165,7 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(0), own(1));
+    const air = program(own(8), own(9));
 
     // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
     const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
@@ -166,6 +189,24 @@ interface Window {
 
     start = (a, b, c, yaw) => { const old = id; id = x.play_start(a, b, c, yaw, aspect()); if (!id) { id = old; throw Error('no room for a flight'); } if (old) x.play_end(old); wood = [1e9, 1e9]; x.play_wild_clear(flock); nested = [1e9, 1e9]; };
     start(...HOME); see(canvas.height);
+    // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
+    // in creatures/hoozap/look/shaders.blood, brought to full strength.
+    const kin = birds.kin(me), plain = [.05, .55, 1], gold = [1, .62, .14], shine = plain.map((_, k) => {
+      const own = plain[0] + (plain[1] - plain[0]) * kin[20 + k] + (plain[2] - plain[0]) * kin[24 + k];
+      return Math.max(0, own + (gold[k] - own) * kin[19]);
+    }), full = Math.max(...shine), tint = shine.map(v => v / full) as [number, number, number];
+    const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
+    Births.open(gl, x, paint, space);
+    await Title.open(gl, x, paint, space, {
+      start, aspect, pad: () => controls.pad(),
+      title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
+      born(phase, swing, dt) {
+        x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); return; }
+        clock += dt; move(phase === 1 ? LEAVE : controls.asked(dt), dt, clock);
+      },
+      arrived() { x.play_swing(id, 0); shown(); },
+    }, { species: 'hoozap', tint });
+    if (TRY || HATCH) Title.skip();
     if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
 
     solid = clock => {
@@ -174,7 +215,7 @@ interface Window {
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
         gl.bindVertexArray(null);
       }
-      return eggs.length * egg.n / 3 + birds.solid([{ seed: me, numbers: v.subarray(16, 80), me: true }, ...wild], clock);
+      return eggs.length * egg.n / 3 + birds.solid(Title.hidden ? wild : [{ seed: me, numbers: v.subarray(16, 80), me: true, whole: Title.whole, tint: Title.tint }, ...wild], clock);
     };
     // Light is added after the sky: the shine of their feathers and their sparks.
     light = clock => {
@@ -199,23 +240,31 @@ interface Window {
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
+    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
+    view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; },
+    ready() { window.flight.ready = true; if (TRY || HATCH) shown(); else Title.grown(); },
   };
   let held = 0;
   window.flight = {
     ready: false,
-    start(...a) { start(...a); },
+    start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
+      Title.skip();
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
+    async title(w, h, stage, t, at) {
+      canvas.width = w; canvas.height = h;
+      Title.pose(stage, t, at ?? [-52.08, 13.39, -256.22, 2.45]); see(h);
+      const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
+    },
     async picture(w, h, a) {
-      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
-      else { const f = Menu.front(9); if (f) x.play_front(id, f.k, f.x, f.y, f.wide, f.high, 1, w / h); }
+      Title.skip();
+      canvas.width = w; canvas.height = h; const f = a ? null : Menu.front(9); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
+      x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
       see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);
     },

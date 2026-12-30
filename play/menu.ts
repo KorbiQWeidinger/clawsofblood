@@ -1,5 +1,6 @@
 // The menu, one screen: your creature with what it has left and its looks, and below that the few rows there are. Nothing
-// belongs here that Korbi has not asked for. While it is open Hoozap waits and turns to you, and the world lives on. Every button works with a finger, a mouse, the keyboard and a controller,
+// belongs here that Korbi has not asked for. While it is open nothing stops: the camera
+// goes round to Hoozap's front and the computer flies him. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
 /** A page of the menu, with a row on its first screen. */

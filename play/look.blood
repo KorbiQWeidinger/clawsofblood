@@ -1,7 +1,164 @@
-/// The sparks that every wild Hoozap leaves behind him, those that break out of an egg, and those of one who was just
-/// caught. Drawn into the forest's own picture, whose bright values are squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
+/// The shaders of the title and of coming into the world. Drawn into the forest's own picture, whose bright values are
+/// squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
 namespace play
 
+/// Lightning from the sky and the vessels in the ground that feed a birth, as ribbons that turn to the camera. See birth.blood.
+const VESSEL_V: str = """
+#version 300 es
+precision highp float;
+layout(location=0) in vec4 aAt;
+layout(location=1) in vec4 aWay;
+uniform mat4 lens;
+// Where the shape stands, from the camera, and how high the picture is at one metre; the seconds since the stroke, how
+// bright the vessels and the stroke are, and the seconds since the birth began.
+uniform vec4 heart, beats; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; vC=tint;
+  vec3 p=heart.xyz+aAt.xyz+aWay.xyz*k.y; float d=length(p), a, wide;
+  if(aWay.w>=0.){
+    // The light starts far out and runs in; behind its front it goes on flowing to him.
+    float run=aWay.w+k.y, front=46.*(1.-min(1.,beats.w/2.1)), flow=.5+.5*sin(run*.9+beats.w*13.), lit=smoothstep(front-1.,front+5.,run), tip=exp(-abs(run-front)*.7)*step(beats.w,2.3);
+    a=(lit*(.22+.5*flow*flow)+1.1*tip)*beats.y; wide=aAt.w*(.7+.5*lit*flow+.5*tip); vHot=.25*tip;
+  } else {
+    // The stroke runs down, burns, flickers and dies.
+    float age=beats.x, y=aAt.y, down=smoothstep(330.-age*5200.,330.-age*5200.+60.,y);
+    a=age<0.?0.:(exp(-age*4.4)*(.62+.38*cos(age*41.))+exp(-age*18.))*down*(-1.-aWay.w)*5.*beats.z; a=max(0.,a-.10); wide=aAt.w; vHot=.55;
+  }
+  float w=max(wide,1.3*d/heart.w), keep=min(1.,wide/w*1.8); a*=keep;
+  p+=normalize(cross(aWay.xyz,p)+1e-5)*k.x*w*.5; vA=a; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w;
+}
+"""
+
+const VESSEL_F: str = """
+#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth;
+in float vK; in float vA; in float vZ; flat in float vHot; flat in vec3 vC; out vec4 o;
+void main(){
+  // NEAR and FAR of biomes/voltwood.
+  float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)); if(back<vZ*.985-.12) discard;
+  float e=1.-abs(vK); vec3 c=vC*vA*(.5+e)*1.6+mix(vC,vec3(1.),.55)*vA*vHot*e*e*1.5; c/=1.+max(c.r,max(c.g,c.b)); o=vec4(c,1.);
+}
+"""
+
+/// Hoozap's way of appearing: sparks rise out of the ground around, whirl into a ball, and drift away once he is whole.
+const SPARK_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// Where he appears, from the camera, and how high the picture is at one metre; the seconds since the birth began and when
+// lightning strikes; how high he is above the ground; his number.
+uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 at(float s,vec4 h){
+  float a=h.x*6.2832, t=s-when.y;
+  // Each has its own time to set out; the last ones arrive with the stroke.
+  float u=clamp((s-.9*h.y)/(when.y-.9*h.y),0.,1.), far=1.-u*u*(3.-2.*u), r=.42+(1.5+11.*h.z*h.z)*far; a+=7.*u*u+1.2*max(t,0.)*(1.-h.z*.6);
+  vec3 p=vec3(cos(a)*r,-when.z*pow(far,1.6)+(h.w-.5)*(.9+1.6*far*(1.-far)),sin(a)*r);
+  if(t>0.){ float up=h.y*2.-1.; p+=normalize(vec3(p.x,up*.8+.1,p.z)+1e-3)*mix(.5,3.4,h.z*h.z)*(1.-exp(-t*1.3)); p.y-=.10*t*t*h.w; }
+  return p;
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float n=float(gl_InstanceID)+when.w; vec4 h=vec4(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.)),hash(vec2(n,4.)));
+  float s=when.x, t=s-when.y, back=.05*(1.-k.y);
+  vec3 p=heart.xyz+at(max(0.,s-back),h), way=at(s,h)-at(max(0.,s-.03),h); float d=length(p);
+  float life=smoothstep(.9*h.y,.9*h.y+.5,s)*(t<0.?1.:exp(-t*mix(.45,1.7,h.y)))*(.65+.35*sin(s*(9.+20.*h.w)+n));
+  float wide=mix(.012,.040,h.w), w=max(wide,1.4*d/heart.w); vA=life*min(1.,wide/w*2.)*(.5+.5*k.y)*mix(.7,2.0,h.y); vHot=.4;
+  // His own light; once he is there, half of them take on the gold of his feathers.
+  vC=mix(tint,vec3(1.,.50,.13),step(.5,h.x)*smoothstep(.2,1.4,t));
+  p+=normalize(cross(way,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(life<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// Thin lightning that jumps from the ground and out of the air to the ball of light, and runs over him while he is knitted.
+const THREAD_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens; uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+const float LONG=16.;
+vec3 at(float i,float n,float f,vec4 h,float near){
+  float u=i/LONG, a=h.x*6.2832; vec3 from=near>0.?vec3(cos(a),h.y*1.6-.8,sin(a))*mix(.9,1.9,h.z):vec3(cos(a)*mix(1.,5.,h.z),-when.z,sin(a)*mix(1.,5.,h.z)), to=near>0.?vec3(cos(a+2.+h.w*2.)*.7,h.w*1.2-.6,sin(a+2.+h.w*2.)*.7):vec3(0.);
+  vec3 j=vec3(hash(vec2(i+f*7.,n)),hash(vec2(i+f*7.,n+31.)),hash(vec2(i+f*7.,n+67.)))-.5; float l=length(to-from);
+  return mix(from,to,u)+vec3(0.,sin(u*3.14159)*l*.12,0.)+j*l*mix(.15,.22,near)*smoothstep(0.,.15,u)*smoothstep(1.,.85,u);
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float i=mod(float(gl_InstanceID),LONG), n=floor(float(gl_InstanceID)/LONG)+when.w, s=when.x, t=s-when.y;
+  // Each lives for a moment, then the next one jumps somewhere else.
+  float f=floor(s*mix(5.,9.,hash(vec2(n,9.)))+n*.37), near=step(0.,t); vec4 h=vec4(hash(vec2(f,n)),hash(vec2(f,n+3.)),hash(vec2(f,n+5.)),hash(vec2(f,n+7.)));
+  float often=near>0.?.75*smoothstep(2.6,.3,t):.10+.55*smoothstep(.4,when.y,s), on=step(h.w*.999,often)*fract(1.-(s*mix(5.,9.,hash(vec2(n,9.)))+n*.37));
+  vec3 a=heart.xyz+at(i,n,f,h,near), b=heart.xyz+at(i+1.,n,f,h,near), p=mix(a,b,k.y); float d=length(p), wide=near>0.?.016:.030, w=max(wide,1.3*d/heart.w);
+  vA=on*min(1.,wide/w*2.)*mix(2.2,1.1,near); vHot=.5; vC=tint; p+=normalize(cross(b-a,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(on<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The name on the title: glass letters that stand in the forest behind him.
+const NAME_V: str = """
+#version 300 es
+precision highp float;
+// The camera's lens and its three directions; where the word stands, as `play_name` says; and how far away.
+uniform mat4 lens; uniform vec3 right, up, back; uniform vec4 word; uniform float far;
+out vec2 vK; out float vZ;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); vK=vec2(k.x,1.-k.y); vec3 p=far*(right*(word.x+(k.x-.5)*word.z)+up*(word.y+(k.y-.5)*word.w)-back); gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; }
+"""
+
+const NAME_F: str = """
+#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth; uniform sampler2D letters; uniform vec3 tint; uniform float shown;
+in vec2 vK; in float vZ; out vec4 o;
+void main(){
+  float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)), free=smoothstep(-.05,.10,back-vZ);
+  // Red holds the letters, green their rim. Thin glass, lit from above, with his light at its foot.
+  vec2 t=texture(letters,vK).rg; float h=1.-vK.y; vec3 pane=mix(tint,vec3(.80,.92,1.),.35+.5*h);
+  vec3 c=pane*(t.r*mix(.05,.13,h)+t.g*.55); c=c/(1.+max(c.r,max(c.g,c.b))); float a=t.r*.17+t.g*.34; o=vec4(c,a)*free*shown;
+}
+"""
+
+const FULL_V: str = """
+#version 300 es
+void main(){ gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.); }
+"""
+
+/// The journey: one rides as light through a living tunnel. Veins of lightning cover its walls in three layers, light rushes
+/// past in long streaks, and beats run ahead. At its end the forest opens.
+const TUNNEL_F: str = """
+#version 300 es
+precision highp float;
+// The size of the picture; how far the tunnel has closed in, how far one has come, how fast it is, how far its end is open.
+uniform vec2 size; uniform vec4 ride; uniform vec3 tint; out vec4 o;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+// Noise that closes round the tunnel after `n` cells.
+float noise(vec2 p,float n){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); float a=mod(i.x,n), b=mod(i.x+1.,n); return mix(mix(hash(vec2(a,i.y)),hash(vec2(b,i.y)),f.x),mix(hash(vec2(a,i.y+1.)),hash(vec2(b,i.y+1.)),f.x),f.y); }
+void main(){
+  vec2 p=(2.*gl_FragCoord.xy-size)/min(size.x,size.y); float way=ride.y, fast=ride.z;
+  // The tunnel winds: what is far ahead lies aside.
+  vec2 turn=vec2(sin(way*.021)+.5*sin(way*.047+1.),cos(way*.026)*.7)*.30*(1.-ride.w); float r=length(p-turn*exp(-length(p)*1.3)); p-=turn*exp(-length(p)*1.3);
+  float a=atan(p.y,p.x)/6.2831853+.5, deep=1./max(r,.02); vec3 c=vec3(0.);
+  for(int i=0;i<3;i++){
+    float f=float(i), z=deep*(1.+.75*f), s=z*mix(1.6,.55,fast)+way*(.10-.018*f), n=7.+4.*f, twist=.06*sin(s*.31+f*2.), q=fract(a+twist+f*.17);
+    float bend=noise(vec2(q*n,s*1.3+f*9.),n), vein=1.-abs(2.*noise(vec2(q*n+bend*1.2+(noise(vec2(q*n*4.,s*7.),n*4.)-.5)*.35,s*2.1+f*31.),n)-1.), fine=1.-abs(2.*noise(vec2(q*n*3.+bend*2.,s*5.),n*3.)-1.);
+    float line=pow(vein,22.)*1.5+pow(vein,5.)*.16+pow(fine,16.)*.35*vein, dim=exp(-z*.16)*smoothstep(.05,.5,r)*(1.-.24*f);
+    // Beats run through the veins, away from one.
+    float beat=.45+1.5*pow(.5+.5*sin(s*2.2-way*.12),6.);
+    c+=dim*line*beat*mix(tint,vec3(1.),.10+.55*pow(vein,30.));
+    // Streaks.
+    float m=34.+22.*f, cell=floor(q*m), h=hash(vec2(cell,f+3.)), v=fract(z*.10+way*(.012+.012*h)+h*7.), wide=abs(fract(q*m)-.5), len=mix(.06,.42,fast);
+    c+=step(.62,h)*smoothstep(.24,.0,wide)*smoothstep(0.,len,v)*smoothstep(len+.04,len,v)*fast*smoothstep(.06,.45,r)*(1.+1.2*r)*mix(tint,vec3(1.,.86,.62),step(.93,h)*.8+.12)*.42;
+  }
+  // What one rides toward.
+  c+=tint*(.016/(r*r+.020))*(.35+.65*fast)+vec3(1.)*.006/(r*r+.010)*fast+tint*.012;
+  float edge=(noise(vec2(a*18.,way*.10),18.)-.5)*.5, in_=smoothstep(0.,.35,r*.55+edge*.4-(1.-ride.x)*1.7+.02*step(1.,ride.x)+.4*ride.x);
+  float hole=ride.w*3.2, rim=r-hole-edge*min(1.,ride.w*3.)*.5; if(ride.w>0.){ in_*=smoothstep(0.,.10,rim); c+=tint*2.2*exp(-abs(rim)*9.)*(1.-ride.w*.6); }
+  c*=.62; c=c/(1.+max(c.r,max(c.g,c.b))); o=vec4(c*in_,in_);
+}
+"""
+
+// The sparks that every wild Hoozap leaves behind him, those that break out of an egg, and those of one who was just
+// caught. Drawn into the forest's own picture, whose bright values are squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
 const AIR_V: str = """
 #version 300 es
 precision highp float;
@@ -42,11 +199,29 @@ in vec2 vK; in float vA; in vec3 vC; out vec4 o;
 void main(){ float a=1.-abs(vK.x), b=1.-vK.y*vK.y; o=vec4(vC*vA*a*b*b*1.35,1.); }
 """
 
+
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
-        0 => AIR_V,
-        1 => AIR_F,
+        0 => VESSEL_V,
+        1 => VESSEL_F,
+        2 => SPARK_V,
+        3 => THREAD_V,
+        4 => NAME_V,
+        5 => NAME_F,
+        6 => FULL_V,
+        7 => TUNNEL_F,
+        8 => AIR_V,
+        9 => AIR_F,
         _ => "",
     }
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("play_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
 }
