@@ -72,9 +72,9 @@ priv fn bout(first: u32, many: u32, watch: f32, active: bool) -> Bout {
         for i in 0..lives.len() {
             match g.attack.strike(mut lives[i]) {
                 .Nothing => {}
-                .Missed => { f.hurt(lives[i].who, PLAYER, g.attack.mark, 0, g.attack.way) }
-                .Hit { hurt } => {
-                    f.hurt(lives[i].who, PLAYER, g.attack.mark, hurt, g.attack.way)
+                .Missed => { f.hurt(lives[i].who, PLAYER, g.attack.mark, 0, g.attack.way, g.attack.way, 0.0) }
+                .Hit { hurt, push, stun } => {
+                    f.hurt(lives[i].who, PLAYER, g.attack.mark, hurt, g.attack.way, push, stun)
                     r.hits += 1
                 }
             }
@@ -131,7 +131,7 @@ test "never two strike at the same moment, and jumping aside in the glow saves h
 test "health comes back only after a rest, whole points at a time, and never beyond the most" {
     let f = Fighter { heal: 2.0 }
     assert !f.suffer(7, 1, 25) && f.health == 75 && f.by == 7
-    for _ in 0..350 { f.rest(1.0 / 60.0) }
+    for _ in 0..590 { f.rest(1.0 / 60.0) }
     assert f.health == 75
     for _ in 0..330 { f.rest(1.0 / 60.0) }
     assert f.health > 82 && f.health < 88
@@ -172,10 +172,49 @@ test "beaten by somebody else he is nobody's, beaten by the player he is the pla
     meet_at(mut f, 11, 0, 0.0, 0.0, 0.0)
     meet_at(mut f, 12, 0, 9.0, 0.0, 0.0)
     let up = math.Vec3.new(0.0, 1.0, 0.0)
-    f.hurt(11, 12, 5, 1000, up)
-    f.hurt(12, PLAYER, 6, 1000, up)
+    f.hurt(11, 12, 5, 1000, up, up, 0.0)
+    f.hurt(12, PLAYER, 6, 1000, up, up, 0.0)
     let g = nobody()
     for k in 0..120u64 { f.step(mut g, 1.0 / 60.0, k.to_f64() / 60.0) }
     assert f.win(PLAYER) == 12
     assert f.win(PLAYER) == 0
+}
+
+test "a shock hurts and stuns everyone around, and feathers all count" {
+    let f = Flock { squares: [(0, 0)] }
+    let near = [seed_of(500, false), seed_of(700, false), seed_of(900, false)]
+    for i in 0..3u64 { meet_at(mut f, near[i], 0, i.to_f64() * 3.0 - 3.0, -3.0, 0.0) }
+    let g = nobody()
+    let s = hoozap_moves.Strikes { now: first_attack(PLAYER, 3.0) }
+    let b = f.all[1].bird
+    b.z += 3.0
+    let lives = f.lives(g.me)
+    let plan = s.now.plan(hoozap_moves.SHOCK, b, hoozap_moves.Wish {}, lives)
+    s.ask(hoozap_moves.SHOCK)
+    assert s.begin(mut b, plan, 0, plan.far)
+    let hits: u32 = 0
+    for _ in 0..60u64 {
+        let _ = s.step(mut b, 1.0 / 60.0)
+        for l in f.lives(g.me) {
+            let one = l
+            match s.strike(mut one) {
+                .Hit { hurt, push, stun } => {
+                    hits += 1
+                    f.hurt(l.who, PLAYER, one.struck, hurt, s.now.way, push, stun)
+                }
+                .Missed => { f.hurt(l.who, PLAYER, one.struck, 0, s.now.way, s.now.way, 0.0) }
+                .Nothing => {}
+            }
+        }
+    }
+    assert hits >= 1 && hits <= 3
+    let stunned: u32 = 0
+    for w in f.all { if w.me.stunned > 0.0 { stunned += 1 } }
+    assert stunned == hits
+    // Of one attack each feather counts.
+    let who = near[0]
+    let before = f.all[0].me.health
+    f.hurt(who, PLAYER, 1000, 3, s.now.way, s.now.way, 0.0)
+    f.hurt(who, PLAYER, 1000, 3, s.now.way, s.now.way, 0.0)
+    assert f.all[0].me.health == before - 6
 }

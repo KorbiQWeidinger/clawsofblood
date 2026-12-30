@@ -25,18 +25,21 @@ const SPARE: u64 = 3
 const ROAM: f32 = 75.0
 const ROAM_NEST: f32 = 48.0
 /// Closer than this they notice a player or a wild stranger, and this long they flee, in seconds.
-const ALARM: f32 = 17.0
+const ALARM: f32 = 12.0
 const SHY: f32 = 9.0
 const CLEAR: f32 = 4.0
-const FLIGHT_TIME: f32 = 3.2
+const FLIGHT_TIME: f32 = 2.2
 /// After that they calm down for a while, whoever is behind them.
 const CALM: f32 = 5.0
 /// How fast they like to go, and how fast they flee, in metres a second. The player reaches 17 with his wings beating, so
 /// whoever keeps at it catches up.
 const PACE: f32 = 9.5
-const HASTE: f32 = 12.5
+const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
+/// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
+const LULL: f32 = 8.0
+const CALLS: f32 = 170.0
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
 /// so the odds of the rare looks are those of shape/looks.blood.
@@ -339,12 +342,15 @@ pub fn Flock.lives(f: Flock, me: Fighter) -> Vec<hoozap_moves.Life> {
     all
 }
 
-/// What attack `mark` of `by` along `way` did to wild one `who`.
-pub fn Flock.hurt(mut f: Flock, who: u32, by: u32, mark: u64, hurt: i32, way: math.Vec3) {
+/// What attack `mark` of `by` along `way` did to wild one `who`, and how it pushes and stuns him.
+pub fn Flock.hurt(mut f: Flock, who: u32, by: u32, mark: u64, hurt: i32, way: math.Vec3, push: math.Vec3, stun: f32) {
     for i in 0..f.all.len() {
         if f.all[i].seed != who { continue }
         let _ = f.all[i].me.suffer(by, mark, hurt)
-        if hurt > 0 { jolt(mut f.all[i].bird, way) }
+        if hurt > 0 {
+            jolt(mut f.all[i].bird, way)
+            shove(mut f.all[i].me, mut f.all[i].bird, push, stun)
+        }
     }
 }
 
@@ -353,6 +359,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     let thinks = beat != f.beat
     f.beat = beat
     f.quiet += TICK
+    if thinks && g.ready && g.me.alive() && f.quiet > LULL && f.hunters(g, g.me.who) == 0 { f.call(g, beat) }
     for i in 0..f.all.len() {
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
@@ -366,7 +373,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         let me = f.all[i].me
         let a = f.all[i].attack
         let b = f.all[i].bird
-        if thinks {
+        if thinks && me.stunned <= 0.0 {
             let all = f.others(g, me, b)
             match f.all[i].mind.think(me, a, b, all, beat, true, AWAKE) {
                 .Fly => {}
@@ -409,9 +416,26 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
             }
             wish = f.all[i].pilot.wish(b, near, other, alarm, TICK)
         }
+        // Stunned he only falls.
+        if me.stunned > 0.0 { wish = hoozap_moves.Wish { climb: -0.4 } }
         f.all[i].step(wish, near, TICK)
         f.meet(i, mut g)
     }
+}
+
+/// Sends the nearest bold one who has nothing else to do to the player.
+priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
+    let best = CALLS
+    let next: Option<u64> = .None
+    for i in 0..f.all.len() {
+        let w = f.all[i]
+        let far = apart(w.bird, g.bird)
+        if far < best && bold(w.seed) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+            best = far
+            next = .Some(i)
+        }
+    }
+    if next is .Some(i) { f.all[i].mind.come(g.me.who, luck(f.all[i].seed, beat, 5)) }
 }
 
 /// Whoever is about to be struck is left alone by the others for a moment.
@@ -439,8 +463,8 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
         match a.strike(mut l) {
             .Nothing => {}
             .Missed => { let _ = f.all[k].me.suffer(me.who, a.mark, 0) }
-            .Hit { hurt } => {
-                f.hurt(f.all[k].seed, me.who, a.mark, hurt, a.way)
+            .Hit { hurt, push, stun } => {
+                f.hurt(f.all[k].seed, me.who, a.mark, hurt, a.way, push, stun)
                 hit = true
             }
         }
@@ -450,7 +474,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
         match a.strike(mut l) {
             .Nothing => {}
             .Missed => { let _ = g.me.suffer(me.who, a.mark, 0) }
-            .Hit { hurt } => {
+            .Hit { hurt, push: _, stun: _ } => {
                 let _ = g.me.suffer(me.who, a.mark, hurt)
                 jolt(mut g.bird, a.way)
                 f.quiet = 0.0

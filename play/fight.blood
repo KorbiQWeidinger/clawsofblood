@@ -11,7 +11,7 @@
 namespace play
 
 /// Health comes back only after this long without a hit, in seconds.
-const MENDS: f32 = 6.0
+const MENDS: f32 = 10.0
 /// How long the glow before a strike of the computer lasts.
 pub const WIND: f32 = 0.60
 /// How long somebody defeated can still be seen falling apart.
@@ -40,6 +40,8 @@ pub struct Fighter {
     pub spared: f32 = 0.0
     /// Seconds he has been glowing before a strike, below zero while he does not.
     pub wind: f32 = -1.0
+    /// Seconds he can neither strike nor steer.
+    pub stunned: f32 = 0.0
     /// Seconds since he was defeated, below zero until then.
     pub gone: f32 = -1.0
 }
@@ -64,6 +66,7 @@ pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) ->
 pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.since += dt
     f.spared -= dt
+    f.stunned -= dt
     if f.wind >= 0.0 { f.wind += dt }
     if !f.alive() {
         f.gone += dt
@@ -81,7 +84,8 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
 
 /// What attack `mark` of `by` did to him: `hurt` is 0 when it missed. Returns whether it defeated him just now.
 pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
-    f.struck = mark
+    // Two attacks of the same one can overlap. The later one counts, or it could hit twice.
+    if mark >> 32 != f.struck >> 32 || mark > f.struck { f.struck = mark }
     if hurt <= 0 || !f.alive() { return false }
     f.health = std.num.max(0, f.health - hurt)
     f.since = 0.0
@@ -103,16 +107,27 @@ pub fn jolt(mut b: hoozap_moves.Bird, way: math.Vec3) {
     b.climb = std.f32.clamp(b.climb - 0.12, -1.0, 1.0)
 }
 
+/// Throws him along `push`, in metres a second, and stuns him.
+pub fn shove(mut f: Fighter, mut b: hoozap_moves.Bird, push: math.Vec3, stun: f32) {
+    if stun <= 0.0 { return }
+    f.stunned = stun
+    f.wind = -1.0
+    let v = b.way().scale(b.speed).add(push)
+    b.speed = std.f32.clamp(v.length(), hoozap_moves.STALL + 1.0, 20.0)
+    b.yaw = std.f32.atan2(v.x, -v.z)
+    b.climb = std.f32.clamp(std.f32.atan2(v.y, std.f32.sqrt(v.x * v.x + v.z * v.z)), -1.0, 1.0)
+}
+
 /// Begins the Thunder Jump, bent toward one of `lives` and round what stands in the way. Returns whether he could.
 pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
-    let plan = a.plan(b, wish, lives)
+    let plan = a.plan(hoozap_moves.THUNDER, b, wish, lives)
     let room: [f32; 4] = [0.0; 4]
     for i in 0..4 {
-        room[i] = wood.room(b, plan.ways[i])
+        room[i] = wood.room(b, plan.ways[i], plan.far)
         if room[i] >= hoozap_moves.JUMP { break }
     }
     let k = hoozap_moves.best(room)
-    a.jump(mut b, plan, k, room[k])
+    a.start(mut b, plan, k, room[k])
 }
 
 /// Steers a jump at `o`. The numbers turn round what `Attack.plan` does with a wish.
@@ -130,16 +145,21 @@ pub const NOTICE: f32 = 26.0
 const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
 const PATIENT: f32 = 22.0
+/// How long one who comes from far away may take.
+const ARRIVES: f32 = 20.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 14.0
 /// The seconds between two strikes of the same one.
-const PAUSES: [f32; 2] = [1.2, 2.4]
+const PAUSES: [f32; 2] = [3.4, 5.0]
 /// Below this part of his health he may lose heart, and he flees this long.
 const FAINT: f32 = 0.25
 const RUNS: f32 = 9.0
 /// The distances he strikes from.
 const CLOSE: f32 = 3.5
 const STRIKES: f32 = 9.0
+/// Where he waits for his next strike: so far ahead of the other one, and so far beside his way.
+const FRONT: f32 = 8.0
+const BESIDE: f32 = 3.0
 /// How far to the side one may be to be struck at, as a cosine. A jump can be steered as far as that.
 const AHEAD_OF: f32 = 0.45
 /// How often he sees a strike coming and jumps aside.
@@ -194,7 +214,7 @@ priv fn luck(who: u32, beat: u64, what: u32) -> f32 { hoozap_moves.dice(beat * 1
 /// Thinks about who is around, on beat `beat` of the forest's clock. `seeks` is false for a player's own: he fights back,
 /// but starts nothing. `watch` is how often he sees a strike coming.
 pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, all: [Seen], beat: u64, seeks: bool, watch: f32) -> Act {
-    let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.JUMP_COST / b.reserve
+    let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.cost(hoozap_moves.THUNDER) / b.reserve
     // Somebody strikes at him right now.
     for o in all {
         if o.mark == 0 || o.aimed != me.who || o.mark == m.minded { continue }
@@ -221,7 +241,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     let foe: Option<Seen> = .None
     for o in all { if o.who == m.foe && o.ready { foe = .Some(o) } }
     if m.foe != 0 {
-        let lost = if foe is .Some(o) { o.far > LOSES } else { true }
+        let lost = if foe is .Some(o) { o.far > LOSES && m.dull > 0.0 } else { true }
         if lost || m.dull > PATIENT {
             m.foe = 0
             m.calm = SULK
@@ -265,6 +285,15 @@ priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.side = if k < 0.5 { -1.0 } else { 1.0 }
 }
 
+/// Whether he would come from further away for a fight.
+pub fn Mind.idle(m: Mind) -> bool { m.foe == 0 && m.fear <= 0.0 }
+
+/// Sends him to `who`, who is still far away, and gives him the time to get there.
+pub fn Mind.come(mut m: Mind, who: u32, k: f32) {
+    m.go_for(who, k)
+    m.dull = -ARRIVES
+}
+
 /// Lets `dt` seconds pass. `hit` tells that his foe was hit.
 pub fn Mind.wait(mut m: Mind, dt: f32) {
     m.dull += dt
@@ -287,18 +316,27 @@ priv fn lead(b: hoozap_moves.Bird, o: hoozap_moves.Bird, s: f32) -> math.Vec3 {
     math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32()).add(o.way().scale(o.speed * s)).sub(b.way().scale(b.speed * s))
 }
 
-/// How he flies while he goes for `o`: straight at him to strike, and beside him while he waits. `low` is the least height
-/// he keeps, `aims` that he is about to strike.
+/// How he flies while he goes for `o`: straight at him to strike, and in sight of him while he waits, so that the other
+/// one gets his chance too. `low` is the least height he keeps, `aims` that he is about to strike.
 pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32, aims: bool) -> hoozap_moves.Wish {
     let to = lead(b, o, if aims { 0.35 } else { 0.5 })
     let far = std.f32.max(to.length(), 0.1)
-    let waits = !aims && m.pause > 0.9
-    let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
     // How much both fly the same way.
     let along = b.way().dot(o.way())
     let turn: f32 = 0.0
     let want: f32 = 9.0
-    if side.abs() > 0.9 && along > 0.7 && far < 16.0 {
+    let up: f32 = 0.0
+    let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
+    if !aims && m.pause > 0.9 && far < 40.0 {
+        // His place is ahead of the other one and a little to the side.
+        let (s, c) = std.f32.sin_cos(o.yaw)
+        let place = to.add(math.Vec3.new(s * FRONT + c * m.side * BESIDE, 0.0, -c * FRONT + s * m.side * BESIDE))
+        let past = place.x * s - place.z * c
+        side = around(b.yaw, std.f32.atan2(place.x + s * 9.0, -place.z - c * 9.0))
+        turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
+        want = if side.abs() > 0.9 { 8.6 } else { o.speed + std.f32.clamp(past * 0.5, -3.0, 6.0) }
+        up = 1.0
+    } else if side.abs() > 0.9 && along > 0.7 && far < 16.0 {
         // Just ahead of him on the same way: turning back would only make them rush past each other. He brakes, weaves and
         // lets him come by.
         turn = m.side * 0.35
@@ -309,16 +347,15 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
         turn = if side.abs() > 2.4 { m.side } else { std.f32.copysign(1.0, side) }
         want = 8.6
     } else {
-        // While he waits he keeps beside the other one.
-        let off = if waits { m.side * hoozap_moves.mix(0.9, 0.10, hoozap_moves.smooth(8.0, 22.0, far)) } else { 0.0 }
-        turn = std.f32.clamp((side + off) * 1.7, -1.0, 1.0)
-        want = o.speed * std.f32.max(along, 0.6) + (if waits { hoozap_moves.mix(-1.5, 6.0, hoozap_moves.smooth(9.0, 20.0, far)) } else { hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far)) })
+        turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
+        want = o.speed * std.f32.max(along, 0.6) + hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far))
     }
     let want = std.f32.clamp(want, 7.8, 17.0)
     // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
-    let brake = if side.abs() > 0.9 && b.y < o.y + 6.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.speed) } else { 0.0 }
-    let high = std.f32.max(o.y.to_f32() + (if waits { 1.5 } else { 0.0 }), low) - b.y.to_f32()
+    let brake = if b.y < o.y + 6.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.speed) } else { 0.0 }
+    if side.abs() < 0.9 { brake *= 0.4 }
+    let high = std.f32.max(o.y.to_f32() + up, low) - b.y.to_f32()
     // He keeps enough strength for a jump.
-    let tired = b.stamina < (hoozap_moves.JUMP_COST + 0.08) / b.reserve
+    let tired = b.stamina < (hoozap_moves.cost(hoozap_moves.THUNDER) + 0.08) / b.reserve
     hoozap_moves.Wish { turn, climb: hoozap_moves.mix(std.f32.clamp(high * 0.12, -0.7, if tired { 0.0 } else { 0.8 }), 0.9, brake), flap: if !tired && (b.speed < want || high > 3.0) || b.speed < 7.6 { 1.0 } else { 0.0 } }
 }
