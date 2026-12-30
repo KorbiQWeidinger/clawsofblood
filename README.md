@@ -1,4 +1,4 @@
-# Wildbeat
+# Claws of Blood
 
 A 3D action game in the browser, written in [Blood](https://github.com/anomalyco/blood).
 `DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
@@ -78,7 +78,7 @@ never `/tab.png`.
   goes for, when he strikes, dodges or flees. `fights.ts` tells the rest of the page whether the player is in one.
   `kept.blood` holds what a player keeps: collection, experience and points, what a death takes, and the note all this is written as; `powers.blood` how experience becomes levels and strength;
   `collection.ts` holds that note for the page, `chain.ts` has other players sign it and keeps it. `flock.ts` draws every Hoozap in the picture.
-  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `spawn.blood` where a
+  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `drip.blood` the blood on its letters, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `facts.blood` prints the base values, attacks and assets that the index shows.

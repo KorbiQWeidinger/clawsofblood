@@ -1,5 +1,5 @@
 // The title screen and the journey into the world. The name stands in the forest while it grows. Then your own Hoozap comes
-// out of the mist and pushes the two halves aside, and one chooses to play offline or online. He turns into light, one rides through a
+// out of the mist and smashes the OF in its middle, and one chooses to play offline or online. He turns into light, one rides through a
 // tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
 // stages in order and draws the name and the tunnel.
@@ -50,34 +50,43 @@ const Title = (() => {
 
   // ---- what is drawn
 
+  /** How much higher the letters are than the font has them, the room around them in their own heights, and what drip.blood calls so. */
+  const HIGH = 1.3, ROOM = .16, WELLS = 12, DRIP = 12;
+  /** Seconds the blood has been running. */
+  let wet = calm * 20;
+
   const become = (comer: Comer) => { who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' ')); };
-  /** A word as glass: red holds the letters, green their rim. */
-  const word = (gl: WebGL2RenderingContext, text: string) => {
-    const c = document.createElement('canvas'), g = c.getContext('2d')!, big = 360, pad = 14, font = `600 ${big}px Geist, system-ui, sans-serif`;
-    g.font = font; g.letterSpacing = `${-.02 * big}px`; const box = g.measureText(text), high = box.actualBoundingBoxAscent;
-    c.width = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight) + 2 * pad; c.height = Math.ceil(high) + 2 * pad;
-    const at = [pad + box.actualBoundingBoxLeft, pad + high] as const, set = () => { g.font = font; g.letterSpacing = `${-.02 * big}px`; g.lineJoin = 'round'; };
-    // The rim lies outside the letters, so that they do not draw over each other's edges.
-    set(); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#0f0'; g.lineWidth = 9; g.strokeText(text, ...at); g.fillStyle = '#f00'; g.fillText(text, ...at);
-    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0);
-    return { tex, wide: c.width / c.height };
+  /** A word as the distances to the edge of its letters, with some room around them, and the places its blood wells up at. */
+  const word = (gl: WebGL2RenderingContext, room: <A>(bytes: number) => At<A>, text: string, i: number) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, big = 250, font = `600 ${big}px Geist, system-ui, sans-serif`, set = () => { g.font = font; g.letterSpacing = `${.02 * big}px`; };
+    // Higher than the font draws them, which makes them heavy and narrow.
+    set(); const box = g.measureText(text), high = Math.round(box.actualBoundingBoxAscent * HIGH), pad = Math.round(high * ROOM), wide = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight);
+    c.width = wide + 2 * pad; c.height = high + 2 * pad; set(); g.setTransform(1, 0, 0, HIGH, 0, 0); g.fillText(text, pad + box.actualBoundingBoxLeft, (pad + high) / HIGH);
+    const n = c.width * c.height, seen = g.getImageData(0, 0, c.width, c.height).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, from = room<Float32Array>(8 * WELLS); if (!at) throw Error('out of memory');
+    const near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
+    x.play_field(at, n, c.width, c.height, high); const wells = x.play_wells(from, 2 * WELLS, at, n, c.width, c.height, pad, i);
+    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, c.width, c.height, 0, gl.RED, gl.FLOAT, new Float32Array(x.memory.buffer, at >>> 0, n));
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
+    x.blood_free(at as At<unknown>, n * 4); return { tex, from, wells, wide: wide / high };
   };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(32);
-    await document.fonts.load('600 100px Geist', 'WILDBEAT').catch(() => []);
-    const words = [word(gl, 'WILD'), word(gl, 'BEAT')];
+    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(56);
+    await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
+    const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(4 * DRIP * WELLS);
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
     draw = (lens, axes) => {
       if (kind === 'play' || kind === 'birth') return;
       gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (placed < 0 && !again) {
-        x.play_name(out, 8, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, calm); const at = new Float32Array(x.memory.buffer, out, 8), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
+        x.play_name(out, 14, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, words[2].wide, calm); const at = new Float32Array(x.memory.buffer, out, 14), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
         gl.useProgram(letters.p); gl.uniform1i(letters.u('uDepth'), 4); gl.uniform1i(letters.u('letters'), 9); gl.uniformMatrix4fv(letters.u('lens'), false, lens); gl.uniform3fv(letters.u('tint'), who.tint);
         gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
-        gl.uniform1f(letters.u('far'), 3 + tall); gl.uniform1f(letters.u('shown'), .3 + .7 * full);
-        words.forEach((w, i) => { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); });
+        gl.uniform1f(letters.u('far'), 3 + tall); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
+          gl.uniform1f(letters.u('shown'), (.3 + .7 * full) * shown); gl.uniform1f(letters.u('broken'), broken); gl.uniform1f(letters.u('clock'), wet); gl.uniform1f(letters.u('room'), ROOM);
+          x.play_drips(blood, DRIP * WELLS, w.from, 2 * WELLS, w.wells, wet, i); const drips = new Float32Array(x.memory.buffer, blood, DRIP * w.wells); let low = 1.3; for (let k = 6; k < drips.length; k += DRIP) low = Math.max(low, drips[k] + .1);
+          gl.uniform1i(letters.u('count'), broken < 0 ? w.wells : 0); gl.uniform1f(letters.u('low'), low); if (w.wells) gl.uniform4fv(letters.u('drips'), drips);
+          gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) { gl.uniform1i(letters.u('stain'), 1); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(letters.u('stain'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } else gl.drawArrays(gl.TRIANGLES, 0, 300); });
       }
       if (kind === 'ride' && ride[1] > 0) {
         gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint);
@@ -157,7 +166,7 @@ const Title = (() => {
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
     Births.step(dt); if (kind === 'play') return false;
-    pad(); t += dt;
+    pad(); t += dt; wet += calm ? 0 : dt;
     if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
     if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
@@ -207,7 +216,7 @@ const Title = (() => {
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
     /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
     pose(k: number, at: number, place: number[]) {
-      full = 1; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
+      full = 1; wet = 6 + at; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
       if (!k) { kind = at < 0 ? 'grow' : 'title'; since = at; for (let i = Math.min(90, Math.max(1, Math.round(at * 60))); i--;) stage.title(at < 0 ? at : at - i / 60, 1 / 60, calm); return; }
       const over = at - 3.4; if (k === 1) { kind = 'ride'; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
       stage.start(place[0], place[1], place[2], place[3]);

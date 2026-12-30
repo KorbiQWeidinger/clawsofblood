@@ -1,0 +1,184 @@
+/// The blood on the letters of the title. A film far thinner than the letters flows around their edges, which the shader draws;
+/// here is where it gathers, and how a drop grows there out of what flows in, hangs, stretches, tears off and falls. The shape
+/// of the letters themselves becomes a field of distances first. All lengths are in heights of a letter, y goes down.
+namespace play
+
+/// How many places of one word can drip at most, and how many numbers each has. Mirrored in look.blood and title.ts.
+pub const WELLS: u64 = 12
+pub const DRIP: u64 = 12
+priv const FAR: f32 = 1.0e12
+
+/// The squared distance to the closest zero along one line of `n` numbers, `step` apart from `from` on: the lower edge of all
+/// parabolas standing on them. `f`, `v` and `z` are only room to work in.
+priv fn along(mut a: [f32], from: u64, step: u64, n: u64, mut f: [f32], mut v: [u64], mut z: [f32]) {
+    for q in 0..n { f[q] = a[from + q * step] }
+    let k: u64 = 0
+    v[0] = 0
+    z[0] = -FAR
+    z[1] = FAR
+    for q in 1..n {
+        let at = q.to_f32()
+        let s: f32 = 0.0
+        loop {
+            let r = v[k].to_f32()
+            s = (f[q] - f[v[k]] + at * at - r * r) / (2.0 * (at - r))
+            if s > z[k] || k == 0 { break }
+            k -= 1
+        }
+        if s > z[k] { k += 1 }
+        v[k] = q
+        if k == 0 { z[0] = -FAR } else { z[k] = s }
+        z[k + 1] = FAR
+    }
+    k = 0
+    for q in 0..n {
+        while z[k + 1] < q.to_f32() { k += 1 }
+        let r = q.to_f32() - v[k].to_f32()
+        a[from + q * step] = r * r + f[v[k]]
+    }
+}
+
+/// Turns how much of each point a letter covers, 0 to 1 in `wide` x `high` points, into the distance to its edge, above 0
+/// inside. `tall` is how many points a letter is high.
+@export("play_field")
+pub fn field(mut a: [f32], wide: u32, high: u32, tall: f32) -> u32 {
+    let (w, h) = (wide.to_u64(), high.to_u64())
+    if w < 2 || h < 2 || a.len() < w * h { return 0 }
+    let long = if w > h { w } else { h }
+    let inner = Vec.filled<f32>(w * h, 0.0)
+    let f = Vec.filled<f32>(long, 0.0)
+    let v = Vec.filled<u64>(long, 0)
+    let z = Vec.filled<f32>(long + 1, 0.0)
+    for i in 0..w * h {
+        let c = a[i]
+        let (o, n) = (std.f32.max(0.0, 0.5 - c), std.f32.max(0.0, c - 0.5))
+        a[i] = if c >= 0.99 { 0.0 } else if c <= 0.01 { FAR } else { o * o }
+        inner[i] = if c >= 0.99 { FAR } else if c <= 0.01 { 0.0 } else { n * n }
+    }
+    for x in 0..w { along(mut a, x, w, h, mut f, mut v, mut z) }
+    for y in 0..h { along(mut a, y * w, 1, w, mut f, mut v, mut z) }
+    for x in 0..w { along(mut inner, x, w, h, mut f, mut v, mut z) }
+    for y in 0..h { along(mut inner, y * w, 1, w, mut f, mut v, mut z) }
+    for i in 0..w * h { a[i] = (std.f32.sqrt(inner[i]) - std.f32.sqrt(a[i])) / tall }
+    1
+}
+
+priv fn chance(word: u32, i: u64, what: i64) -> f32 {
+    (voltwood.hash(i.to_i64(), what, voltwood.WORLD + 9100 + word) % 10007).to_f32() / 10007.0
+}
+
+/// Finds where blood gathers on a word, from its field with `pad` points of room around the letters: at the lowest point of
+/// everything that ends at the foot of the line, somewhere along it where that is flat. Written as x and y. Returns how many.
+@export("play_wells")
+pub fn wells(mut out: [f32], a: [f32], wide: u32, high: u32, pad: u32, word: u32) -> u32 {
+    let (w, h, p) = (wide.to_u64(), high.to_u64(), pad.to_u64())
+    if h <= 2 * p || w <= 2 * p || a.len() < w * h { return 0 }
+    let (tall, pads) = ((h - 2 * p).to_f32(), p.to_f32())
+    let low = Vec.filled<u64>(w + 1, 0)
+    for x in 0..w { for y in 0..h { if a[y * w + x] > 0.0 { low[x] = y } } }
+    let foot = p + ((h - 2 * p) * 93) / 100
+    let count: u64 = 0
+    let x: u64 = 0
+    while x < w {
+        if low[x] < foot {
+            x += 1
+            continue
+        }
+        let first = x
+        let most: u64 = 0
+        while x < w && low[x] >= foot {
+            if low[x] > most { most = low[x] }
+            x += 1
+        }
+        if (x - first).to_f32() < 0.05 * tall || (count + 1) * 2 > out.len() || count >= WELLS { continue }
+        // Where it is as low as it gets, give or take a point.
+        let (from, to) = (x, first)
+        for q in first..x {
+            if low[q] + 1 >= most {
+                if q < from { from = q }
+                if q > to { to = q }
+            }
+        }
+        let at = from + ((to - from).to_f32() * (0.12 + 0.76 * chance(word, count, 1))).to_u64()
+        out[count * 2] = (at.to_f32() - pads) / tall
+        out[count * 2 + 1] = (low[at].to_f32() - pads) / tall
+        count += 1
+    }
+    count.to_u32()
+}
+
+/// Seconds before it tears off in which a drop gives way, and how fast it falls, in heights of a letter a second each second.
+priv const GIVES: f32 = 0.55
+priv const WEIGHT: f32 = 9.0
+/// One drop at a time: every `TURN` seconds it is the turn of one well of a word, up to `LATE` seconds late, and now and then
+/// none falls. The words take turns too, so that two drops never fall together.
+priv const TURN: f32 = 4.4
+priv const LATE: f32 = 1.2
+/// Turns before the blood began to flow, for the drops that already hang there.
+priv const BEFORE: u64 = 60
+
+priv fn falls(turn: u64, n: u64, i: u64, word: u32) -> bool {
+    let round = turn / n
+    let start = (chance(word, round, 2) * n.to_f32()).to_u64()
+    (start + (turn % n) * (if n % 2 == 1 { 2 } else { 1 })) % n == i && chance(word, turn, 14) > 0.15
+}
+
+priv fn moment(turn: u64, word: u32) -> f32 {
+    (turn.to_f32() - BEFORE.to_f32()) * TURN + word.to_f32() * 0.25 * TURN + LATE * chance(word, turn, 4)
+}
+
+priv fn heavy(turn: u64, word: u32) -> f32 { 0.030 + 0.014 * chance(word, turn, 5) }
+
+/// The drops `t` seconds after the blood began to flow. For each of the `count` wells twelve numbers: x, y, how far the middle
+/// of the hanging drop is below that and how thick it is; how thick its neck is, how much blood has gathered from 0 to 1, where
+/// the falling drop is and how thick; how far that one is drawn out, the small one that follows it, its thickness, and 0.
+@export("play_drips")
+pub fn drips(mut out: [f32], from: [f32], count: u32, t: f32, word: u32) -> u32 {
+    let n = count.to_u64()
+    if out.len() < n * DRIP || from.len() < n * 2 { return 0 }
+    for i in 0..n {
+        let o = i * DRIP
+        for k in 0..DRIP { out[o + k] = 0.0 }
+        out[o] = from[i * 2]
+        out[o + 1] = from[i * 2 + 1]
+        // The drop that fell last here, and the one that gathers now.
+        let now = (t / TURN).to_u64() + BEFORE + 1
+        let before = now
+        while before > 0 && (moment(before, word) > t || !falls(before, n, i, word)) { before -= 1 }
+        let next = before + 1
+        while next < before + BEFORE && !falls(next, n, i, word) { next += 1 }
+        let since = t - moment(before, word)
+        let last = moment(next, word) - moment(before, word)
+        let left = last - since
+        let size = heavy(next, word)
+        // It swells slowly, sagging as it gets heavier.
+        let full = hoozap_moves.sat(since / last)
+        let much = full * full * (0.35 + 0.65 * full)
+        let r = size * (0.22 + 0.78 * std.f32.pow(much, 0.3333))
+        // Then its weight wins: the further it sinks, the faster, and the neck gets thinner until it breaks.
+        let give = hoozap_moves.sat(1.0 - left / GIVES)
+        let sink = give * give * give * (0.35 + 0.65 * give)
+        out[o + 2] = r * (-0.75 + 1.75 * much) + size * 3.1 * sink
+        out[o + 3] = r * (1.0 - 0.06 * sink)
+        out[o + 4] = size * 0.62 * much * (1.0 - 0.80 * std.f32.sqrt(give))
+        out[o + 5] = much
+        // The one before is still falling, and what it left behind springs back.
+        let gone = heavy(before, word)
+        if since < 1.6 {
+            let start = from[i * 2 + 1] + gone * (0.6 + 3.1)
+            let speed = 0.42
+            out[o + 6] = start + speed * since + 0.5 * WEIGHT * since * since
+            out[o + 7] = gone * 0.94
+            // Torn off it is long, and swings between long and flat until it is round.
+            out[o + 8] = 0.20 * std.f32.exp(-since * 9.0) * std.f32.cos(since * 34.0)
+            let late = std.f32.max(0.0, since - 0.035)
+            out[o + 9] = start - gone * 1.5 + 0.18 * late + 0.5 * WEIGHT * late * late
+            out[o + 10] = gone * 0.27
+            let back = std.f32.exp(-since * 13.0)
+            out[o + 2] += gone * 2.1 * back * std.f32.cos(since * 30.0)
+            out[o + 3] = std.f32.max(out[o + 3], gone * 0.34 * std.f32.exp(-since * 2.2))
+            out[o + 4] = std.f32.max(out[o + 4], gone * 0.20 * back)
+        }
+    }
+    1
+}

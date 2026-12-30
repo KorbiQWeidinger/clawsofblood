@@ -148,7 +148,7 @@
 
   // One sound with all of its options, or the index of all of them, made of the same tiles as every other index: see site/look.css.
   if (one) {
-    document.title = `${one.title} · Wildbeat`; document.querySelector('main')!.classList.add('sounds');
+    document.title = `${one.title} · Claws of Blood`; document.querySelector('main')!.classList.add('sounds');
     document.querySelector('h1')!.textContent = one.title; document.getElementById('kind')!.textContent = `${numberOf(one)} · ${one.kind}`;
     document.querySelector<HTMLAnchorElement>('a.back')!.href = './';
     if (one.about) { const p = document.createElement('p'); p.textContent = one.about; page.append(p); }

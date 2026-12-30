@@ -1,4 +1,4 @@
-# Wildbeat
+# Claws of Blood
 
 A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the architect and makes the game decisions; Claude proposes and builds.
 

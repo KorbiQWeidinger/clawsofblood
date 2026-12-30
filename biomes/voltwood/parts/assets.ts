@@ -107,7 +107,7 @@
     if (other) Object.assign(eye, START, { tilt: a.how === 'isle' ? .42 : .3 });
     eye.zoom = 1;
     const found = pieces.every(p => p.asset.how !== 'isle' || p.isle);
-    document.title = `${name()} · Voltwood · Wildbeat`; $('title').textContent = found ? name() : `No ${a.name.toLowerCase()} found for this number`;
+    document.title = `${name()} · Voltwood · Claws of Blood`; $('title').textContent = found ? name() : `No ${a.name.toLowerCase()} found for this number`;
     pieces = pieces.filter(p => p.asset.how !== 'isle' || p.isle);
     tags.replaceChildren(...(pieces.length > 1 ? pieces.map(p => {
       const b = document.createElement('button'); b.textContent = String(p.number); b.onclick = () => show(p.asset, [p.number]); return b;

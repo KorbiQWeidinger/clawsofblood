@@ -1,6 +1,6 @@
 ---
 name: build-biome
-description: Build or change a Wildbeat biome, its land, water, rocks, trees, plants, weather or world rules. Use for any work in biomes/ and before starting a new biome.
+description: Build or change a Claws of Blood biome, its land, water, rocks, trees, plants, weather or world rules. Use for any work in biomes/ and before starting a new biome.
 ---
 
 # Build a biome
