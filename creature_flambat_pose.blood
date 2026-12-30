@@ -1,0 +1,168 @@
+/// How Flambat moves: wing beats, the lean into speed, blinking, ear flicks, attack, dodge and hurt,
+/// and when its lava surges, drips and throws sparks.
+namespace wilds
+
+/// Wing beats a second at a hover, and how many more for each metre a second of speed.
+priv const FB_BEATS: f32 = 2.7
+priv const FB_BEATS_PER_SPEED: f32 = 0.22
+/// The point in a beat at which a drop lets go of the wing.
+priv const FB_LET_GO: f32 = 0.4
+/// How far through its life a drop lets go.
+priv const FB_HANG: f32 = 0.30
+
+/// A turn about `pivot`.
+priv fn fb_turn(turn: math.Mat3, pivot: math.Vec3) -> math.Mat4 {
+    math.Mat4.from_mat3_translation(turn, pivot.sub(turn.mul_vec3(pivot)))
+}
+
+/// Growing or shrinking about `pivot`.
+priv fn fb_swell(k: f32, pivot: math.Vec3) -> math.Mat4 {
+    math.Mat4.from_mat3_translation(math.Mat3.from_diagonal(v3(k, k, k)), pivot.scale(1.0 - k))
+}
+
+/// A bump that rises from `a` to `b` and falls from `c` to `d`.
+priv fn fb_bump(a: f32, b: f32, c: f32, d: f32, x: f32) -> f32 { step01(a, b, x) * (1.0 - step01(c, d, x)) }
+
+/// The five joints of one wing. `beat` is the phase of the stroke, `reach` how wide it swings,
+/// `mean` how far forward the wing is held, `fold` how far the hand is drawn in.
+priv fn fb_stroke(body: math.Mat4, left: bool, beat: f32, reach: f32, mean: f32, fold: f32) -> [math.Mat4; 5] {
+    let w = fb_wing_plane(left)
+    let m = fb_side(left)
+    let flap = mean + reach * 0.44 * std.f32.sin(beat)
+    // The leading edge leads on the way down and trails on the way up.
+    let twist = reach * 0.20 * std.f32.cos(beat)
+    let j1 = body.mul(fb_turn(math.Mat3.from_axis_angle(w.chord, -m * flap), w.root)).mul(fb_turn(math.Mat3.from_axis_angle(w.span, m * twist), w.root))
+    // Each stretch further out follows a little later, so the wing rolls through the air like a whip.
+    let elbow = w.root.add(w.span.scale(0.135)).add(w.chord.scale(0.12))
+    let j2 = j1.mul(fb_turn(math.Mat3.from_axis_angle(w.chord, -m * reach * 0.20 * std.f32.sin(beat - 0.7)), elbow))
+    let wrist = w.root.add(w.span.scale(0.205)).add(w.chord.scale(0.245))
+    let palm = w.root.add(w.span.scale(0.32)).add(w.chord.scale(0.10))
+    let j3 = j2.mul(fb_turn(math.Mat3.from_axis_angle(w.chord, -m * reach * 0.20 * std.f32.sin(beat - 1.25)), palm))
+        .mul(fb_turn(math.Mat3.from_axis_angle(w.face, -m * fold * 0.6), wrist))
+    let finger = w.root.add(w.span.scale(0.52)).add(w.chord.scale(0.10))
+    let j4 = j3.mul(fb_turn(math.Mat3.from_axis_angle(w.chord, -m * reach * 0.18 * std.f32.sin(beat - 1.8)), finger))
+        .mul(fb_turn(math.Mat3.from_axis_angle(w.face, -m * fold * 0.5), wrist))
+    [body, j1, j2, j3, j4]
+}
+
+/// 0 or 1, fixed for a whole number `n` and a `salt`.
+priv fn fb_chance(n: f32, salt: i64, odds: f32) -> f32 {
+    if rnd(std.f32.floor(n).to_i64(), salt, 77) < odds { 1.0 } else { 0.0 }
+}
+
+pub fn flambat_pose(m: Motion) -> Rig {
+    let rig = Rig.new(FB_JOINTS)
+    let fast = step01(0.4, 7.0, m.speed)
+    let beat = std.f32.TAU * (FB_BEATS * m.t + FB_BEATS_PER_SPEED * m.stride)
+
+    let wind = if m.attack >= 0.0 { fb_bump(0.0, 0.10, 0.12, 0.20, m.attack) } else { 0.0 }
+    let strike = if m.attack >= 0.0 { fb_bump(0.13, 0.21, 0.30, 0.62, m.attack) } else { 0.0 }
+    let tuck = if m.dodge >= 0.0 { fb_bump(0.0, 0.07, 0.22, 0.44, m.dodge) } else { 0.0 }
+    let roll = if m.dodge >= 0.0 { std.f32.TAU * step01(0.0, 0.42, m.dodge) } else { 0.0 }
+    let hurt = sat(m.hurt)
+
+    // Body: it leans into speed, rocks against each stroke and rears back before it strikes.
+    let reach = (1.0 - 0.22 * fast) * (1.0 - 0.7 * std.f32.max(wind, std.f32.max(strike, tuck))) * (1.0 + 0.3 * hurt)
+    let pitch = 0.72 * fast - std.f32.clamp(m.rise * 0.05, -0.25, 0.25) + 0.045 * std.f32.sin(beat - 1.3) - 0.32 * wind + 0.55 * strike - 0.28 * hurt
+    let bob = v3(0.0, 0.020 * std.f32.sin(beat - 2.0) * reach + 0.012 * std.f32.sin(m.t * 1.1), 0.05 * strike - 0.03 * wind)
+    let lean = std.f32.clamp(m.turn * 0.10, -0.3, 0.3)
+    let body = math.Mat4.from_mat3_translation(math.Mat3.from_rotation_z(roll - lean).mul(math.Mat3.from_rotation_x(pitch)), bob)
+    rig.joints[FB_BODY.to_u64()] = body
+
+    // Head: it stays level as the body leans, looks into a turn, and is never quite still.
+    let nod = -0.84 * pitch + 0.05 * std.f32.sin(m.t * 0.9 + 1.0) - 0.20 * wind + 0.18 * strike + 0.25 * hurt
+    let look = std.f32.clamp(m.turn * 0.28, -0.55, 0.55) + 0.09 * std.f32.sin(m.t * 0.61)
+    let tilt = 0.07 * std.f32.sin(m.t * 0.47 + 2.0) + lean * 0.5
+    let head = body.mul(fb_turn(math.Mat3.from_rotation_x(nod).mul(math.Mat3.from_rotation_y(look)).mul(math.Mat3.from_rotation_z(tilt)), fb_neck()))
+    rig.joints[FB_HEAD.to_u64()] = head
+
+    // Ears: laid back by speed, with a flick now and then, each in its own time.
+    for side in 0..2 {
+        let left = side == 0
+        let s = fb_side(left)
+        let every: f32 = if left { 2.9 } else { 4.3 }
+        let x = std.f32.fract(m.t / every + (if left { 0.0 } else { 0.37 }))
+        let flick = std.f32.sin(x * 62.0) * fb_bump(0.0, 0.02, 0.06, 0.13, x) * 0.30
+        let back = 0.55 * fast + 0.5 * hurt + 0.35 * strike + 0.04 * std.f32.sin(beat - 2.6)
+        let ear = head.mul(fb_turn(math.Mat3.from_rotation_z(-s * (flick + 0.10 * fast)).mul(math.Mat3.from_rotation_x(-back)), fb_ear_root(left)))
+        rig.joints[(if left { FB_EAR_L } else { FB_EAR_R }).to_u64()] = ear
+    }
+
+    // Lids: a quick blink every few seconds, sometimes twice; shut tight when hurt, narrowed to strike.
+    let x = std.f32.rem_euclid(m.t, 3.7)
+    let twice = fb_chance(m.t / 3.7, 5, 0.35)
+    let blink = std.f32.max(fb_bump(0.0, 0.07, 0.09, 0.21, x), twice * fb_bump(0.30, 0.36, 0.38, 0.50, x))
+    let shut = std.f32.max(blink, std.f32.max(hurt, std.f32.max(0.45 * strike, 0.8 * tuck)))
+    let eyes = v3(0.0, fb_eye().y, fb_eye().z)
+    rig.joints[FB_LID_UP.to_u64()] = head.mul(fb_turn(math.Mat3.from_rotation_x(1.95 * shut), eyes))
+    rig.joints[FB_LID_LOW.to_u64()] = head.mul(fb_turn(math.Mat3.from_rotation_x(-0.34 * shut), eyes))
+
+    // Wings.
+    let fold = 0.16 + 0.16 * std.f32.sin(beat + 2.3) + 1.05 * tuck + 0.25 * fast
+    let mean = 0.02 - 0.60 * wind + 0.85 * strike + 0.35 * tuck
+    let steer = std.f32.clamp(m.turn * 0.10, -0.25, 0.25)
+    let wl = fb_stroke(body, true, beat, reach, mean - steer, fold)
+    let wr = fb_stroke(body, false, beat, reach, mean + steer, fold)
+    // Where each wing was when its drops let go.
+    let gl = fb_stroke(body, true, FB_LET_GO, reach, mean, fold)
+    let gr = fb_stroke(body, false, FB_LET_GO, reach, mean, fold)
+    for i in 0..5 {
+        rig.joints[FB_WING_L.to_u64() + i] = wl[i]
+        rig.joints[FB_WING_R.to_u64() + i] = wr[i]
+    }
+
+    // Legs: they dangle and swing against the stroke, trail behind at speed and reach forward to strike.
+    for side in 0..2 {
+        let left = side == 0
+        let s = fb_side(left)
+        let swing = 0.55 * fast + 0.10 * std.f32.sin(beat - 2.4 + s * 0.4) + 0.06 * std.f32.sin(m.t * 1.3 + s) - 0.85 * strike + 0.3 * wind - 0.6 * tuck
+        let leg = body.mul(fb_turn(math.Mat3.from_rotation_x(swing).mul(math.Mat3.from_rotation_z(s * (0.06 + 0.25 * strike))), fb_hip(left)))
+        rig.joints[(if left { FB_LEG_L } else { FB_LEG_R }).to_u64()] = leg
+    }
+
+    // The surge: heat that wells up through the cracks for a few seconds and ebbs away again,
+    // beating with the wings while it lasts.
+    let slow = 0.5 + 0.5 * std.f32.sin(m.t * 0.83 + 0.6 * std.f32.sin(m.t * 0.31))
+    let swell = step01(0.36, 0.86, slow)
+    let surge = sat(swell * (0.72 + 0.28 * std.f32.sin(beat - 0.9)) + 0.9 * m.charge + strike + 0.7 * hurt * (0.5 + 0.5 * std.f32.sin(m.t * 43.0)))
+    rig.fx(FB_SURGE.to_u64(), surge)
+
+    // Drops: each swells on the trailing edge, lets go as the wing passes, falls away behind and is gone.
+    let rate = FB_BEATS + FB_BEATS_PER_SPEED * m.speed
+    for d in 0..8 {
+        let left = d < 4
+        let k = d % 4
+        let w = fb_wing_plane(left)
+        let site = FB_DRIPS[k]
+        let at = fb_wing_at(w, site[0], site[1], 0.0)
+        let joint = site[2].to_u64()
+        let beats = 7.0 + ((d * 5) % 7).to_f32()
+        let life = (beat / std.f32.TAU - FB_LET_GO / std.f32.TAU - d.to_f32() * 3.0) / beats + FB_HANG
+        let x = std.f32.fract(life)
+        // Drops come when the lava is running, and not from every place every time.
+        let on = fb_chance(life, d.to_i64(), 0.35 + 0.5 * swell)
+        let out = if x < FB_HANG {
+            let held = if left { wl[joint] } else { wr[joint] }
+            held.mul(fb_swell(on * step01(0.0, FB_HANG, x), at))
+        } else {
+            let secs = (x - FB_HANG) * beats / rate
+            let size = on * (1.0 + 0.8 * secs) * (1.0 - step01(0.52, 0.72, x))
+            let fell = v3(0.0, -1.5 * secs * secs, -0.55 * m.speed * secs)
+            let held = if left { gl[joint] } else { gr[joint] }
+            math.Mat4.from_translation(fell).mul(held).mul(fb_swell(size, at))
+        }
+        rig.joints[FB_DROP.to_u64() + d] = out
+    }
+
+    // Sparks: two drifts that rise, spread and die, out of step with each other.
+    let top = fb_skull().add(v3(0.0, 0.13, -0.02))
+    for g in 0..2 {
+        let every: f32 = if g == 0 { 3.4 } else { 4.6 }
+        let x = std.f32.fract(m.t / every + g.to_f32() * 0.45)
+        let drift = v3(0.0, 0.34 * x, (-0.10 - 0.5 * m.speed * every * 0.15) * x)
+        let spin = fb_turn(math.Mat3.from_rotation_y(1.1 * x * (if g == 0 { 1.0 } else { -1.0 })), top)
+        rig.joints[FB_SPARK_A.to_u64() + g] = math.Mat4.from_translation(drift).mul(body).mul(spin).mul(fb_swell(1.0 + 0.7 * x, top))
+        rig.fx(FB_DRIFT_A.to_u64() + g, fb_bump(0.0, 0.12, 0.45, 1.0, x) * (0.25 + 0.75 * std.f32.max(swell, strike)))
+    }
+    rig
+}
