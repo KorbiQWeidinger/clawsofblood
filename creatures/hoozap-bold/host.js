@@ -39,6 +39,13 @@
       const one = d => d < 0 || d > .30 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17;
       const k = Math.max(one(at), chance(n + 50) > .72 ? one(at - .38) : 0); return k * k * (3 - 2 * k);
     };
+    // Small glances: the eyes jump, the head follows slowly and only part of the way.
+    const target = n => chance(n * 3 + 1) < .42 ? [0, 0] : [(chance(n * 3 + 2) - .5) * 2, (chance(n * 3 + 3) - .45) * 1.1];
+    const glance = (t, span) => {
+      const n = Math.floor(t / 2.7), at = t - n * 2.7 - .9 * chance(n + 90), k = Math.min(1, Math.max(0, at / span)), e = k * k * (3 - 2 * k), a = target(n - 1), b = target(n);
+      return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+    };
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
     let far = null;
     const backdrop = (w, h) => {
       if (far && far.w === w && far.h === h) return;
@@ -61,6 +68,8 @@
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform3f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0, view.blink ?? blink(view.time ?? 0));
+      const alive = view.alive ?? 0, eyes = alive ? glance(view.time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(view.time - .08, .85) : view.neck ?? [0, 0];
+      gl.uniform3f(bird.u('life'), alive || (view.neck ? 1e-6 : 0), neck[0] * .16, neck[1] * .09); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
       gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
@@ -87,7 +96,8 @@
     };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Inspect({
-      title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true, draw,
+      title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
+      draw: (view, w, h) => draw({ ...view, alive: still.matches ? 0 : 1 }, w, h),
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4]].map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],

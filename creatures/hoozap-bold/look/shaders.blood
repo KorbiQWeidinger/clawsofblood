@@ -25,10 +25,33 @@ layout(location=5) in vec2 aLeaf;
 uniform int only;
 // How far the bird takes the pose of the inspiration image: 0 is the rest pose.
 uniform float pose;
+// How much it lives, 0 or 1, and where the head has turned: right and up.
+uniform vec3 life;
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
 out vec3 vP; out vec3 vN; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
   vP=aPos; vN=aNor;
+  // Idle life. All of it follows from the place in the rest pose, so the skin stays whole.
+  if(life.x>0.){
+    float side=abs(aPos.x), n=aMore.x*40., breath=sin(pulse.x*1.75), t=pulse.x;
+    float chest=exp(-pow((aPos.y-.02)/.48,2.))*smoothstep(1.3,.7,side);
+    vP.xz*=1.+.020*(.5+.5*breath)*chest*life.x;
+    float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55);
+    if(aKind.y!=1u) vP.y+=life.x*.022*beat*out_*out_;
+    // Every long feather gives a little in the air, most at its tip.
+    if(aKind.x==3u||aKind.x==14u&&aKind.y==2u||aKind.x==15u){
+      float u=aKind.x==15u?1.:aSpot.x*4.-2., s=aKind.x==3u?n:floor(aPos.y*5.);
+      vP.z+=life.x*u*u*(.040*sin(t*1.75-1.3-aPos.y*1.2)+.012*sin(t*4.3+aPos.y*5.));
+      vP.y+=life.x*u*u*.010*sin(t*2.6+aPos.y*4.);
+    }
+    if(aKind.y==3u){ float d=max(0.,-.6-aPos.y); vP.x+=life.x*.05*d*d*sin(t*.9); vP.z+=life.x*.05*d*d*sin(t*1.75-1.); }
+    float up=smoothstep(.02,.36,aPos.y)*(aKind.y==1u?1.:smoothstep(1.5,1.1,length((aPos-vec3(0.,1.13,.1))/vec3(1.,.82,.81))));
+    if(aKind.y!=3u&&aKind.y!=4u&&up>0.){
+      float a=life.y*up, b=-life.z*up, s=sin(a), c=cos(a), e=sin(b), f=cos(b);
+      mat3 m=mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,f,e,0.,-e,f); vec3 k=vec3(0.,.55,0.);
+      vP=m*(vP-k)+k+vec3(0.,.012*breath*up*life.x,0.); vN=m*vN;
+    }
+  }
   // The skin is one piece, so the neck twists softly between head and chest.
   if(pose>0.&&aKind.y!=3u&&aKind.y!=4u){
     float t=pose*smoothstep(.02,.36,vP.y)*(aKind.y==1u?1.:smoothstep(1.5,1.1,length((vP-vec3(0.,1.13,.1))/vec3(1.,.82,.81))));
@@ -50,6 +73,8 @@ void main(){
 
 const FRAG: str = """
 in vec3 vP; in vec3 vN; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
+// Where the eyes look: right and up.
+uniform vec2 gaze;
 out vec4 o;
 const vec3 CYAN=vec3(.10,.72,.92), WARM=vec3(1.,.80,.62), GOLD=vec3(.93,.72,.44), INK=vec3(.055,.085,.150);
 // The white markings of the face, over a face drawing in pixels: 1 inside, soft at the border.
@@ -85,7 +110,7 @@ void main(){
   float solid=1.;
   if(vKind==15){ float r=length(vSpot.xy); o=vec4(vec3(1.,.62,.22)*sat(1.-r)*(.7+.5*hash(vec2(floor(pulse.x*9.),vSeed*77.)))*1.5,1.); return; }
   if(vKind==14){
-    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y)*smoothstep(1.,.965,vSpot.x);
+    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y)*smoothstep(.995,.86,vSpot.x);
     o=vec4(vec3(.60,.38,.17)*k*g*g*g*.60,1.); return;
   }
   float hair=0.;
@@ -93,7 +118,9 @@ void main(){
     // A tuft ends in the points of its strands, each of its own length.
     float v=vLeaf.y*2.-1., x=vLeaf.y*7.+vSeed*50.+.35*sin(vLeaf.x*5.+vSeed*30.), i=floor(x), h=hash(vec2(i,vSeed*97.));
     float end=.99-.52*pow(abs(v),1.4)-.16*h-.30*abs(fract(x)-.5);
-    solid=sat((end-vLeaf.x)/max(fwidth(vLeaf.x-end)*step(abs(fract(x)-.5),.46)+.006,.006)+.5);
+    solid=sat((end-vLeaf.x)/max(fwidth(vLeaf.x-end)*step(abs(fract(x)-.5),.46)+.022,.022)+.5);
+    // Its root is ragged as well, so that it grows out of the coat instead of lying on it.
+    solid*=smoothstep(0.,.05,vLeaf.x-.16*hash(vec2(i,vSeed*41.))*step(.5,float(vKind-10))+.02);
     if(solid<.04) discard;
     hair=(h-.5)*.8*smoothstep(.1,.5,vLeaf.x)+strands(vLeaf.y*34.+vSeed*90.,vLeaf.x*3.)*1.3;
   }
@@ -134,7 +161,7 @@ void main(){
     mid=mix(mix(vec3(.140,.180,.315),vec3(.078,.102,.186),fall),vec3(.52,.55,.66),white);
     light=mix(mix(vec3(.300,.375,.580),vec3(.170,.220,.360),fall),vec3(.86,.87,.93),white);
     // The head throws a soft shadow on the chest.
-    float under=1.-mix(.12,.46,white)*smoothstep(.10,.44,vP.y)*smoothstep(.0,.3,vP.z); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool; carve=white;
+    float under=1.-mix(.12,.46,white)*smoothstep(.02,.50,vP.y)*smoothstep(.0,.3,vP.z); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool; carve=white;
   } else if(kind==2){
     float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
     float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
@@ -153,7 +180,9 @@ void main(){
     vec3 gild=mix(vec3(.47,.35,.30),vec3(.96,.78,.52),smoothstep(.25,.95,tip)); mid=mix(mid,gild*(vSpot.z>0.?1.06:.88),tip);
     // Broad painted strokes run the way barbs do.
     mid*=1.+.16*(vn(vec2((u-.10*a)*(vKind==5?26.:44.)+vSeed*60.,a*1.6+vSpot.z*3.))-.5)*smoothstep(.0,.25,a);
-    mid*=1.+strands((u-(vKind==5?.35:.16)*a)*(vKind==5?90.:150.),a*2.5+vSeed*20.)*.55*smoothstep(.02,.2,a);
+    // Fine barbs, a few of them parted, and a soft sheen where the feather bows.
+    float barb=(u-(vKind==5?.35:.16)*a), tone=strands(barb*(vKind==5?90.:150.),a*2.5+vSeed*20.)*.80+strands(barb*44.,vSeed*20.+a)*.55;
+    mid*=1.+tone*smoothstep(.02,.2,a); mid*=.86+.34*exp(-pow((u-.52)/.20,2.))*smoothstep(1.,.3,a);
     dark=mid*.55; light=mid*1.30;
     float px=(1.-a)/max(fwidth(a),1e-4);
     float line=smoothstep(2.6,.6,px)*smoothstep(.02,.2,u)*(1.-smoothstep(.985,1.,u));
@@ -182,7 +211,7 @@ void main(){
     float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.61,-.50,shut)+.02-.03*k.x, low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
     float over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // The iris lies behind the clear front of the eye, so it shifts as you walk round it.
-    vec2 q=s.xy-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
+    vec2 q=s.xy-gaze-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
     float r=length(q)*(1.+.12*s.z), g=atan(q.y,q.x);
     float fib=.5+.5*sin(g*47.+sin(g*13.)*2.), fine=vn(vec2(g*38.,r*7.))*.6+vn(vec2(g*90.,r*11.))*.4;
     // Light pools at the bottom of the iris, the lid shades its top.
