@@ -1,0 +1,18 @@
+/// Folds the module, the page and its script into one HTML file.
+///
+/// `blood run sounds.bundle.main -- MODULE.wasm OUT.html`
+namespace sounds.bundle
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 2 {
+            std.sys.Stdio.eprintln("usage: bundle MODULE.wasm OUT.html")
+            return
+        }
+        let module = std.enc.base64_str(std.sys.Fs.read(args[0])?, .Standard)
+        let page = std.sys.Fs.read_text("page.html")?
+        let host = std.sys.Fs.read_text("../build/js/sounds/host.js")?
+        std.sys.write_text(args[1], page.replace("@@HOST@@", host).replace("@@WASM@@", module))?
+    }
+}
