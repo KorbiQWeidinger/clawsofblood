@@ -1,65 +1,95 @@
-/// How experience turns into levels, and levels into strength. One level gives one point, and a point goes into one of five
-/// things: health, stamina, how fast one of the two comes back, or speed. Damage does not grow. The numbers to tune are all here.
+/// How experience turns into levels, and levels into strength. Everyone begins with the same values, and every level gives
+/// two points to raise them: health, stamina, how fast one of the two comes back, speed, or attack. One point is always one
+/// more. The numbers to tune are all here.
 ///
 /// It holds for the player and, by the same rules, for every wild one, so a wild one of a higher level is a tougher one.
 namespace play
 
-/// What everyone has at level 1: health, stamina, and how much of each comes back in a second.
-pub const HEALTH: f32 = 100.0
-pub const STAMINA: f32 = 100.0
-pub const HEAL: f32 = 1.0
-pub const REFILL: f32 = 8.0
-/// What one point adds to each of these four.
-pub const MORE: [f32; 4] = [10.0, 10.0, 0.2, 0.8]
-/// Speed at level 1 and the most that points make of it, in parts of the full speed that flight.blood is written for, and
-/// what is left of the way there after each point. So every point adds a little less than the one before.
+/// The values at level 1 and the most they can become: health, stamina, health recovery, stamina recovery, speed in
+/// percent of the full speed that flight.blood is written for, and attack. Every attack takes a percentage of that last one,
+/// see `hurt` in creatures/hoozap/moves/attack.blood.
+pub const BEGINS: [u32; 6] = [20, 20, 20, 20, 60, 20]
+pub const ENDS: [u32; 6] = [100, 100, 100, 100, 75, 100]
+/// The slowest and the fastest, in parts of the full speed.
 pub const SWIFT: f32 = 0.60
 pub const SWIFTEST: f32 = 0.75
-pub const LEFT: f32 = 0.90
-/// How many things a point can go into.
-pub const THINGS: u32 = 5
-/// Points for one level.
-pub const POINTS: u32 = 1
+/// How many values there are.
+pub const THINGS: u32 = 6
+/// Points for one level, and the highest level.
+pub const POINTS: u32 = 2
+pub const LEVELS: u32 = 100
+
+/// Fights count in fifths of a point, so that even one feather can take a part of one: 100 fifths of health and of stamina
+/// at level 1.
+pub const FIFTHS: u32 = 5
+pub const STAMINA: f32 = 100.0
+/// How many fifths of health and of stamina come back in a second at level 1, and what one point adds.
+pub const HEAL: [f32; 2] = [1.0, 0.1]
+pub const REFILL: [f32; 2] = [8.0, 0.4]
 
 /// The points spent.
 @derive(Copy)
-pub struct Powers { pub health: u32 = 0, pub stamina: u32 = 0, pub heal: u32 = 0, pub refill: u32 = 0, pub swift: u32 = 0 }
+pub struct Powers { pub health: u32 = 0, pub stamina: u32 = 0, pub heal: u32 = 0, pub refill: u32 = 0, pub swift: u32 = 0, pub might: u32 = 0 }
 
-pub fn Powers.spent(p: Powers) -> u64 { p.health.to_u64() + p.stamina.to_u64() + p.heal.to_u64() + p.refill.to_u64() + p.swift.to_u64() }
+pub fn Powers.each(p: Powers) -> [u32; 6] { [p.health, p.stamina, p.heal, p.refill, p.swift, p.might] }
+priv fn powers(n: [u32; 6]) -> Powers { Powers { health: n[0], stamina: n[1], heal: n[2], refill: n[3], swift: n[4], might: n[5] } }
 
-/// With one more point in 0 health, 1 stamina, 2 health recovery, 3 stamina recovery or 4 speed.
-pub fn Powers.plus(p: Powers, which: u32) -> Powers {
-    match which {
-        0 => Powers { health: p.health + 1, ..p },
-        1 => Powers { stamina: p.stamina + 1, ..p },
-        2 => Powers { heal: p.heal + 1, ..p },
-        3 => Powers { refill: p.refill + 1, ..p },
-        _ => Powers { swift: p.swift + 1, ..p },
-    }
+pub fn Powers.spent(p: Powers) -> u64 { p.health.to_u64() + p.stamina.to_u64() + p.heal.to_u64() + p.refill.to_u64() + p.swift.to_u64() + p.might.to_u64() }
+
+/// How many more points value `which` takes: 0 health, 1 stamina, 2 health recovery, 3 stamina recovery, 4 speed, 5 attack.
+pub fn Powers.room(p: Powers, which: u32) -> u32 {
+    let most = ENDS[which.to_u64()] - BEGINS[which.to_u64()]
+    most - std.num.min(most, p.each()[which.to_u64()])
 }
 
-/// All the health he can have.
-pub fn Powers.most_health(p: Powers) -> f32 { HEALTH + MORE[0] * p.health.to_f32() }
-pub fn Powers.most_stamina(p: Powers) -> f32 { STAMINA + MORE[1] * p.stamina.to_f32() }
-/// What comes back in a second.
-pub fn Powers.health_back(p: Powers) -> f32 { HEAL + MORE[2] * p.heal.to_f32() }
-pub fn Powers.stamina_back(p: Powers) -> f32 { REFILL + MORE[3] * p.refill.to_f32() }
-/// How fast he is, see `Bird.swift`.
-pub fn Powers.speed(p: Powers) -> f32 { SWIFTEST - (SWIFTEST - SWIFT) * std.f32.pow(LEFT, p.swift.to_f32()) }
-/// All five in their order, speed as a percentage.
-pub fn Powers.all(p: Powers) -> [f32; 5] { [p.most_health(), p.most_stamina(), p.health_back(), p.stamina_back(), 100.0 * p.speed()] }
+/// With one more point in that value.
+pub fn Powers.plus(p: Powers, which: u32) -> Powers {
+    if p.room(which) == 0 { return p }
+    let n = p.each()
+    n[which.to_u64()] += 1
+    powers(n)
+}
 
-/// Gives a bird the stamina and the speed of these points. What he has left stays the same part of it.
+/// The points that value `which` has when somebody of this level puts all of his into it.
+pub fn all_in(level: u32, which: u32) -> u32 { std.num.min((std.num.clamp(level, 1, LEVELS) - 1) * POINTS, ENDS[which.to_u64()] - BEGINS[which.to_u64()]) }
+
+/// The values, as the player sees them.
+pub fn Powers.values(p: Powers) -> [u32; 6] {
+    let n = p.each()
+    for i in 0..6u64 { n[i] += BEGINS[i] }
+    n
+}
+
+/// All the health he can have, in fifths.
+pub fn Powers.most_health(p: Powers) -> f32 { (p.values()[0] * FIFTHS).to_f32() }
+pub fn Powers.most_stamina(p: Powers) -> f32 { (p.values()[1] * FIFTHS).to_f32() }
+/// What comes back in a second, in fifths.
+pub fn Powers.health_back(p: Powers) -> f32 { HEAL[0] + HEAL[1] * p.heal.to_f32() }
+pub fn Powers.stamina_back(p: Powers) -> f32 { REFILL[0] + REFILL[1] * p.refill.to_f32() }
+/// How fast he is, see `Bird.swift`.
+pub fn Powers.speed(p: Powers) -> f32 { p.values()[4].to_f32() / 100.0 }
+/// How much he takes with an attack, in parts of what it takes at level 1.
+pub fn Powers.strong(p: Powers) -> f32 { p.values()[5].to_f32() / BEGINS[5].to_f32() }
+/// What the values mean, in their order: fifths, fifths a second, speed as a percentage, and [[Powers.strong]].
+pub fn Powers.all(p: Powers) -> [f32; 6] { [p.most_health(), p.most_stamina(), p.health_back(), p.stamina_back(), 100.0 * p.speed(), p.strong()] }
+
+/// Gives a bird the stamina, the speed and the attack of these points. What he has left stays the same part of it.
 pub fn Powers.arm(p: Powers, mut b: hoozap_moves.Bird) {
     b.reserve = p.most_stamina() / STAMINA
-    b.refill = p.stamina_back() / REFILL
+    b.refill = p.stamina_back() / REFILL[0]
     b.quicken(p.speed())
+    b.might = p.strong()
 }
 
 /// The points of a wild one, spread by his number.
 pub fn powers_of(seed: u32, level: u32) -> Powers {
     let p = Powers {}
-    for i in 0..(std.num.max(level, 1) - 1) * POINTS { p = p.plus(voltwood.hash(seed.to_i64(), i.to_i64(), voltwood.WORLD + 7604) % THINGS) }
+    for i in 0..(std.num.clamp(level, 1, LEVELS) - 1) * POINTS {
+        let which = voltwood.hash(seed.to_i64(), i.to_i64(), voltwood.WORLD + 7604) % THINGS
+        // What is full passes the point on. All of them together take more than the highest level gives.
+        while p.room(which) == 0 { which = (which + 1) % THINGS }
+        p = p.plus(which)
+    }
     p
 }
 
@@ -70,13 +100,14 @@ pub fn worth(level: u32) -> u64 { 10 * level.to_u64() }
 /// every level.
 pub fn needed(level: u32) -> u64 { 5 * level.to_u64() * (level.to_u64() + 3) }
 
-/// The level that all this experience makes, and how much of it already counts for the next one.
+/// The level that all this experience makes, and how much of it already counts for the next one. After the highest level
+/// there is no next one, and the way there stays full.
 pub fn level_from(experience: u64) -> (u32, u64) {
     let level: u32 = 1
     let left = experience
-    while left >= needed(level) {
+    while level < LEVELS && left >= needed(level) {
         left -= needed(level)
         level += 1
     }
-    (level, left)
+    (level, std.num.min(left, needed(level)))
 }

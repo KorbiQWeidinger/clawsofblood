@@ -6,11 +6,13 @@ priv fn won(seed: u32) -> Won { Won { species: HOOZAP, seed, time: 1000.0 } }
 test "everybody begins at level 1 with one Hoozap, and two equals make level 2" {
     let k = begin(7)
     assert k.level() == 1 && k.points() == 0 && k.all.len() == 1 && k.worn == 7
+    let v = k.powers.values()
+    assert v[0] == 20 && v[1] == 20 && v[2] == 20 && v[3] == 20 && v[4] == 60 && v[5] == 20
     assert k.powers.most_health() == 100.0 && k.powers.most_stamina() == 100.0
-    k.beat(won(8), 1)
+    k.beat(won(8), 1, false)
     assert k.level() == 1
-    k.beat(won(9), 1)
-    assert k.level() == 2 && k.points() == 1 && k.all.len() == 3
+    k.beat(won(9), 1, false)
+    assert k.level() == 2 && k.points() == 2 && k.all.len() == 3
 }
 
 test "each level takes more, and what is over counts for the next one" {
@@ -22,24 +24,45 @@ test "each level takes more, and what is over counts for the next one" {
     }
     // A stronger one gives more than one level at once.
     let k = begin(7)
-    k.beat(won(8), 9)
-    assert k.level() == 3 && k.points() == 2
+    k.beat(won(8), 9, false)
+    assert k.level() == 3 && k.points() == 4
 }
 
-test "a point goes into one of five, and nobody has more than the levels gave" {
+test "the highest level is 100, and nothing goes beyond it" {
+    let all: u64 = 0
+    for level in 1..100u32 { all += needed(level) }
+    assert level_from(all - 1).0 == 99 && level_from(all) == (100, 0) && level_from(all * 9) == (100, needed(100))
+    let k = begin(7)
+    k.experience = all * 9
+    assert k.points() == 198
+    // Health and stamina end at 100, speed at 75.
+    for i in 0..6u32 {
+        let q = kept_from(k.numbers(), 0)
+        let n = 0u32
+        while q.spend(i) { n += 1 }
+        assert n == ENDS[i.to_u64()] - BEGINS[i.to_u64()] && q.powers.values()[i.to_u64()] == ENDS[i.to_u64()]
+        assert kept_from(q.numbers(), 0).powers.spent() == n.to_u64()
+    }
+    // Even at the highest level nobody is the best in everything.
+    assert Powers { health: 80, stamina: 80, heal: 80, refill: 80, swift: 15 }.spent() > 198
+}
+
+test "a point is one more of one of six, and nobody has more than the levels gave" {
     let k = begin(7)
     assert !k.spend(0)
-    k.experience = 20 + 50 + 90 + 140 + 200
-    assert k.level() == 6 && k.points() == 5 && !k.spend(5)
-    for i in 0..5u32 { assert k.spend(i) }
+    k.experience = 20 + 50 + 90
+    assert k.level() == 4 && k.points() == 6 && !k.spend(6)
+    for i in 0..6u32 { assert k.spend(i) }
     assert !k.spend(0) && k.points() == 0
     let p = k.powers
-    assert p.most_health() == 110.0 && p.most_stamina() == 110.0 && (p.health_back() - 1.2).abs() < 1.0e-5 && (p.stamina_back() - 8.8).abs() < 1.0e-5 && (p.speed() - 0.615).abs() < 1.0e-5
+    let v = p.values()
+    assert v[0] == 21 && v[1] == 21 && v[2] == 21 && v[3] == 21 && v[4] == 61 && v[5] == 21
+    assert p.most_health() == 105.0 && p.most_stamina() == 105.0 && (p.health_back() - 1.1).abs() < 1.0e-5 && (p.stamina_back() - 8.4).abs() < 1.0e-5 && (p.speed() - 0.61).abs() < 1.0e-5 && (p.strong() - 1.05).abs() < 1.0e-5
 }
 
 test "a wild one is as strong as his level, and always the same" {
     assert powers_of(5, 1).spent() == 0 && powers_of(5, 0).spent() == 0
-    assert powers_of(5, 30).spent() == 29 && powers_of(5, 30).most_health() == powers_of(5, 30).most_health()
+    assert powers_of(5, 30).spent() == 58 && powers_of(5, 100).spent() == 198 && powers_of(5, 900).spent() == 198 && powers_of(5, 30).most_health() == powers_of(5, 30).most_health()
     let none = 0u64
     for s in 1..40u32 { if powers_of(s, 9).health == 0 { none += 1 } }
     assert none < 12
@@ -49,7 +72,7 @@ test "more stamina lasts longer, and faster recovery fills it sooner" {
     let around = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: -900.0, ahead: [-900.0; 6] }
     let a = hoozap_moves.Bird {}
     let b = hoozap_moves.Bird {}
-    Powers { stamina: 10 }.arm(mut b)
+    Powers { stamina: 20 }.arm(mut b)
     for i in 0..240 {
         a.step(hoozap_moves.Wish { flap: 1.0 }, around, 1.0 / 60.0)
         b.step(hoozap_moves.Wish { flap: 1.0 }, around, 1.0 / 60.0)
@@ -58,7 +81,7 @@ test "more stamina lasts longer, and faster recovery fills it sooner" {
     assert ((1.0 - a.stamina) - 2.0 * (1.0 - b.stamina)).abs() < 0.01
     let c = hoozap_moves.Bird { stamina: 0.2 }
     let d = c
-    Powers { refill: 10 }.arm(mut d)
+    Powers { refill: 20 }.arm(mut d)
     for i in 0..240 {
         c.step(hoozap_moves.Wish {}, around, 1.0 / 60.0)
         d.step(hoozap_moves.Wish {}, around, 1.0 / 60.0)
@@ -72,10 +95,10 @@ test "every point makes him a little faster, up to three quarters of the full sp
     let full = hoozap_moves.Bird {}
     for i in 0..360 { full.step(wish, around, 1.0 / 60.0) }
     let last: f32 = 0.0
-    for n in 0..40u32 {
+    for n in 0..16u32 {
         let b = hoozap_moves.Bird {}
         Powers { swift: n }.arm(mut b)
-        assert b.swift >= SWIFT && b.swift < SWIFTEST && b.swift > last
+        assert b.swift >= SWIFT && b.swift < SWIFTEST + 1.0e-5 && b.swift > last
         last = b.swift
         for i in 0..360 { b.step(wish, around, 1.0 / 60.0) }
         // The same flight, only shorter: as high a part of it, turned as far, as much stamina left.
@@ -84,15 +107,22 @@ test "every point makes him a little faster, up to three quarters of the full sp
     }
 }
 
-test "a note from before there was speed is still read" {
+test "older notes are still read, and a point of theirs counts double" {
     let k = kept_from([2.0, 12.0, 3.0, 20.0, 0.0, 1.0, 0.0, 0.0, 0.0, 12.0, 5.0], 4)
-    assert k.worn == 12 && k.deaths == 3 && k.level() == 2 && k.powers.stamina == 1 && k.powers.swift == 0 && k.all.len() == 1
-    assert k.numbers()[0] == 3.0
+    assert k.worn == 12 && k.deaths == 3 && k.level() == 2 && k.powers.stamina == 2 && k.powers.swift == 0 && k.all.len() == 1
+    assert k.numbers()[0] == 4.0 && k.points() == 0
+    // Level 11, all ten points in speed: it takes only 15 of the 20, and the others can be spent again.
+    let all: u64 = 0
+    for level in 1..11u32 { all += needed(level) }
+    let old: Vec<f64> = [3.0, 12.0, 0.0, all.to_f64(), 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 12.0, 5.0]
+    let s = kept_from(old, 4)
+    assert s.level() == 11 && s.powers.swift == 15 && s.points() == 5
+    assert fair(old, s.numbers(), 0.0)
 }
 
 test "a death takes exactly one, and the player goes on as one that is left" {
     let k = begin(7)
-    for s in 100..110u32 { k.beat(won(s), 1) }
+    for s in 100..110u32 { k.beat(won(s), 1, false) }
     let level = k.level()
     // Ten beaten, so ten deaths, and one is still there.
     for i in 0..10u64 {
@@ -110,7 +140,7 @@ test "a death takes exactly one, and the player goes on as one that is left" {
 test "whoever is worn stays worn unless it was him who went" {
     for own in 1..60u32 {
         let k = begin(own)
-        for s in 100..104u32 { k.beat(won(s), 1) }
+        for s in 100..104u32 { k.beat(won(s), 1, false) }
         k.wear(102)
         let lost = k.lose([], 2000.0)
         assert (k.worn == 102) == (lost != 102)
@@ -130,7 +160,7 @@ test "common ones go first: a legendary one hardly ever" {
 
 test "the note says everything, and the same death takes the same one everywhere" {
     let k = begin(7)
-    for s in 100..106u32 { k.beat(won(s), 2) }
+    for s in 100..106u32 { k.beat(won(s), 2, false) }
     k.spend(1)
     k.spend(4)
     k.wear(103)
@@ -141,10 +171,10 @@ test "the note says everything, and the same death takes the same one everywhere
 
 test "a damaged note never stops the game" {
     assert kept_from([9.0, 1.0, 2.0], 4).worn == 4
-    assert kept_from([3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 4).all.len() == 1
+    assert kept_from([4.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 4).all.len() == 1
     // Nobody has a point too many, and creatures that make no sense are left out.
-    let k = kept_from([3.0, 77.0, -1.0, 20.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 4)
-    assert k.all.len() == 1 && k.worn == 12 && k.level() == 2 && k.points() == 1 && k.deaths == 0
+    let k = kept_from([4.0, 77.0, -1.0, 20.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 4)
+    assert k.all.len() == 1 && k.worn == 12 && k.level() == 2 && k.points() == 2 && k.deaths == 0
 }
 
 test "others sign what can have happened, and nothing else" {
@@ -154,11 +184,11 @@ test "others sign what can have happened, and nothing else" {
     for i in 0..400u32 {
         let was = k.numbers()
         let what = voltwood.hash(i.to_i64(), 5, 9) % 7
-        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 5) } else { k.wear(k.all[0].seed) }
+        if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what, false) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 6) } else { k.wear(k.all[0].seed) }
         assert fair(was, k.numbers(), 6.0) && fair(was, was, 0.0)
     }
     let a = begin(7)
-    for s in 100..105u32 { a.beat(won(s), 3) }
+    for s in 100..105u32 { a.beat(won(s), 3, false) }
     let was = a.numbers()
     // Somebody is gone without a death.
     let b = kept_from(was, 0)
@@ -166,7 +196,7 @@ test "others sign what can have happened, and nothing else" {
     assert !fair(was, b.numbers(), 60.0)
     // Ten at once, experience from nowhere, experience lost, a point too many, a death taken back.
     let c = kept_from(was, 0)
-    for s in 200..210u32 { c.beat(won(s), 1) }
+    for s in 200..210u32 { c.beat(won(s), 1, false) }
     assert !fair(was, c.numbers(), 5.0) && fair(was, c.numbers(), 60.0)
     let d = kept_from(was, 0)
     d.experience += 100000
@@ -183,8 +213,8 @@ test "others sign what can have happened, and nothing else" {
 
 test "two who look the same are two lives, and nobody is lifted up by one win" {
     let k = begin(7)
-    k.beat(won(8), 1)
-    k.beat(won(8), 1)
+    k.beat(won(8), 1, false)
+    k.beat(won(8), 1, false)
     assert k.all.len() == 3 && kept_from(k.numbers(), 0).all.len() == 3
     let was = k.numbers()
     k.lose([0.000001, 1.0, 1.0], 5.0)
@@ -195,6 +225,20 @@ test "two who look the same are two lives, and nobody is lifted up by one win" {
     assert !fair(was, less.numbers(), 60.0)
     let a = begin(7)
     let first = a.numbers()
-    a.beat(won(9), 400)
+    a.beat(won(9), 400, false)
     assert a.experience == 110 && fair(first, a.numbers(), 1.0)
+}
+
+test "beating a player gives twice the experience, and the others accept that" {
+    let wild = begin(7)
+    let duel = begin(7)
+    wild.beat(won(8), 1, false)
+    duel.beat(won(8), 1, true)
+    assert wild.experience == worth(1) && duel.experience == 2 * worth(1)
+    // Also for one far above, and not for more than that.
+    let far = begin(7)
+    far.beat(won(8), 11, true)
+    assert fair(begin(7).numbers(), duel.numbers(), 1.0) && fair(begin(7).numbers(), far.numbers(), 1.0)
+    far.experience += 1
+    assert !fair(begin(7).numbers(), far.numbers(), 1.0)
 }

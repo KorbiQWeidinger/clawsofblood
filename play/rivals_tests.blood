@@ -186,3 +186,17 @@ test "whoever vanishes in a fight is played on by the computer until one of the 
     for i in 0..60u64 { f.step(mut g, 1.0 / 60.0, 61.0 + i.to_f64() / 60.0) }
     assert f.win(PLAYER) == 3000000024 && f.won.len() == 0
 }
+
+test "a higher attack value counts on the other's screen, but only as much as the level allows" {
+    // Level 5 has eight points: attack 28 at the most.
+    for (value, level, counts) in [(28u32, 5u32, 28u32), (24, 5, 24), (100, 5, 28), (100, 1, 20), (100, 100, 100)] {
+        let b = hoozap_moves.Bird { might: value.to_f32() / 20.0 }
+        let l = hoozap_moves.Life { x: 0.0, y: 60.0, z: -5.0, who: 9, health: 1000 }
+        let a = hoozap_moves.Attack { mark: 4294967296 }
+        let plan = a.plan(hoozap_moves.STRIKE, b, hoozap_moves.Wish {}, [l])
+        assert a.start(mut b, plan, 0, 100.0)
+        a.missed = true
+        let .Some(h) = heard_attack(5, level, told_attack(a)) else { assert false; continue }
+        assert (h.might * 20.0 - counts.to_f32()).abs() < 0.01 && h.kind == hoozap_moves.STRIKE && h.missed && !h.walled && h.aimed == 9
+    }
+}

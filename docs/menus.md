@@ -28,7 +28,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `act` | a large button, several of them in `acts` |
 | `tabs` | choices beside each other; `aria-pressed` marks the chosen ones. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
-| `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu |
+| `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu. Speed and attack have only the bar |
 | `kbd`, `gesture` | keys and thumbs |
 | `wordmark` | large words of glass that stand alone, such as the name of the game |
 | `small` | quiet text |
@@ -41,7 +41,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps, Player arrow (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
@@ -49,7 +49,7 @@ With `says()` a page's row can have other words, and without words there is no r
 
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
 
-The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is a percentage, for the level it is the level; the menu shows the real numbers.
+The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
 `creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have.
 
