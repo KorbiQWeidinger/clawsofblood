@@ -391,3 +391,45 @@ test "the shell of another player is drawn as long as it stands, whatever he doe
     std.hot.box_drop<Others>(people)
     end(mine)
 }
+
+test "a dive from above hits as hard on the other's screen, however late the news are" {
+    for late in [2u64, 6, 12] {
+        let same: u32 = 0
+        let hits: u32 = 0
+        for k in 0..12u64 {
+            let two = sides(8.0)
+            two[0].bird.y = 71.0
+            // It is open from level 10 on.
+            two[0].level = 10
+            run(mut two, 0, 40, late)
+            two[0].strikes.now.mark += k
+            assert two[0].asks(hoozap_moves.STORM_DIVE, 40, late, hoozap_moves.Wish {})
+            let guess: i32 = 100
+            for t in 0..100u64 {
+                run(mut two, 40 + t, 1, late)
+                guess = std.num.min(guess, two[0].others.all[0].me.health)
+            }
+            if two[1].me.health < 100 {
+                hits += 1
+                assert two[1].me.health < 65
+            }
+            if guess == two[1].me.health { same += 1 }
+            run(mut two, 140, 60, late)
+            assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1
+        }
+        assert hits >= 6 && same >= 9
+    }
+}
+
+test "nobody hits harder with a dive than its way leads down" {
+    let b = hoozap_moves.Bird {}
+    let a = hoozap_moves.Attack { mark: 4294967296 }
+    let l = hoozap_moves.Life { x: 0.0, y: 50.0, z: -8.0, who: 9 }
+    assert a.start(mut b, a.plan(hoozap_moves.STORM_DIVE, b, hoozap_moves.Wish {}, [l]), 0, 100.0)
+    let .Some(h) = heard_attack(5, 10, told_attack(a)) else { assert false; return }
+    assert h.finds == a.finds && a.finds > 30
+    a.finds = 63
+    let .Some(h) = heard_attack(5, 10, told_attack(a)) else { assert false; return }
+    assert h.finds < 50
+    assert heard_attack(5, 9, told_attack(a)) is .None
+}
