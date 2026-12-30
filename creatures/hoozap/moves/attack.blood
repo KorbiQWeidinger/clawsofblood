@@ -117,6 +117,8 @@ const LOST_QUICK: f32 = 0.35
 const QUICK: f32 = 14.0
 /// How far to the side he still finds a target for the attacks that leave him, as the cosine of the angle.
 const SIGHT: f32 = 0.70
+/// The same for the one he keeps as his target: that one he finds further to the side.
+const KEPT: f32 = 0.34
 
 /// Somebody or something that can be hit.
 @derive(Copy)
@@ -237,12 +239,16 @@ priv fn mix_up(n: u64) -> u64 {
 pub fn sets_off(b: Bird) -> math.Vec3 { b.way().scale(b.speed * APART * 0.5) }
 
 /// Plans attack `kind` among `lives`, which are all the others. A jump goes where `wish` steers, the rest find their target.
-pub fn Attack.plan(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life]) -> Plan {
-    if kind == THUNDER { a.plan_jump(b, wish, lives) } else { a.plan_shot(kind, b, lives) }
+pub fn Attack.plan(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life]) -> Plan { a.plan_at(kind, b, wish, lives, 0) }
+
+/// The same for somebody who keeps `kept` as his target, 0 for nobody: that one he finds further to the side. Whoever is
+/// closer in front of him still takes what flies, and whoever steers away from his target still jumps away.
+pub fn Attack.plan_at(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life], kept: u32) -> Plan {
+    if kind == THUNDER { a.plan_jump(b, wish, lives, kept) } else { a.plan_shot(kind, b, lives, kept) }
 }
 
 /// The closest one in front of him, and what the dice say about it.
-priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life]) -> Plan {
+priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life], kept: u32) -> Plan {
     let ahead = b.way()
     // With nobody there it goes where he looks: feathers to the end of their reach, lightning a little ahead of him.
     let far = if kind == VOLLEY { reach(VOLLEY) } else { 10.0f32 }
@@ -253,7 +259,7 @@ priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life]) -> Plan {
         if l.health <= 0 { continue }
         let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32())
         let far = to.length()
-        if far < 0.3 || far > close || to.dot(ahead) < far * SIGHT { continue }
+        if far < 0.3 || far > close || to.dot(ahead) < far * (if l.who == kept { KEPT } else { SIGHT }) { continue }
         close = far
         p.ways = [to.scale(1.0 / far); 4]
         p.far = far
@@ -267,18 +273,18 @@ priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life]) -> Plan {
     p
 }
 
-priv fn Attack.plan_jump(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
+priv fn Attack.plan_jump(a: Attack, b: Bird, wish: Wish, lives: [Life], kept: u32) -> Plan {
     let yaw = b.yaw + std.f32.clamp(wish.turn, -1.0, 1.0) * ASIDE
     let up = std.f32.clamp(b.climb * 0.5 + std.f32.clamp(wish.climb, -1.0, 1.0) * UPWARD, -0.9, 0.9)
     let high = std.f32.max(up, 0.0)
     let p = Plan { ways: [toward(yaw, up), toward(yaw, high + 0.35), toward(yaw, high + 0.75), toward(yaw, 1.30)] }
-    if !p.aim(a, b, p.ways[0], BEND, 0.0, lives) { let _ = p.aim(a, b, b.way(), FRONT, wish.turn, lives) }
+    if !p.aim(a, b, p.ways[0], BEND, 0.0, lives, 0) { let _ = p.aim(a, b, b.way(), FRONT, wish.turn, lives, kept) }
     p
 }
 
 /// Aims at the best of `lives` within `bend` of the way `asked`. Whoever lies clearly on the other side than `turn` is
-/// left alone: the player wants to get away from him. Returns whether there was somebody.
-priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, turn: f32, lives: [Life]) -> bool {
+/// left alone: the player wants to get away from him. `kept` may be further to the side. Returns whether there was somebody.
+priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, turn: f32, lives: [Life], kept: u32) -> bool {
     let most = std.f32.cos(bend)
     let like: f32 = -1.0
     for l in lives {
@@ -293,7 +299,7 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
         let near = way.dot(asked)
         // The closest one counts, and one straight on the way counts more.
         let worth = near - 0.25 * far / JUMP
-        if near < most || worth <= like { continue }
+        if near < (if l.who == kept { KEPT } else { most }) || worth <= like { continue }
         // How far to his right it is.
         let right = way.z * std.f32.sin(b.yaw) + way.x * std.f32.cos(b.yaw)
         if right * turn < -0.2 { continue }

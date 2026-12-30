@@ -26,6 +26,7 @@ interface Window {
     /** Lets time pass for the wild ones and the eggs while he and the camera stay. */
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
+    target(): number;
     wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
@@ -161,7 +162,9 @@ interface Window {
     const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => inView(b.numbers);
     for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
-    if (!Menu.isOpen && state[2] < 0) {
+    // The one the player has as his target keeps it.
+    const held = Menu.isOpen ? 0 : x.play_target(id) >>> 0; if (held && wild.some(b => b.seed === held)) { foe.seed = held; foe.left = SHOWS; const b = wild.find(b => b.seed === held)!; met.set(held, b.health); tell(b.level, b.health); }
+    else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
         const last = met.get(b.seed), hit = last !== undefined && b.health < last, d = far(b); if (hit) met.set(b.seed, b.health);
@@ -387,6 +390,7 @@ interface Window {
     },
     wait(seconds) { for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; hunt(1 / 60, held); } window.voltwood!.clock = held; },
     form: form => birds.only(form),
+    target: () => x.play_target(id) >>> 0,
     wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();
