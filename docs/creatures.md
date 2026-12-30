@@ -15,7 +15,10 @@ How a creature is made, using Hoozap as the example. The steps to follow are in 
 
 A second creature gets the same folders and changes nothing in the first one. Its addresses are lines in `site/pages.txt`:
 
-    assets/creatures/x | creatures/x | X | What it shows. |
+    assets/creatures/x | creature | X | A sentence or two about it. | | 4 | Its kind | the creature it evolves from, if any
+    assets/creatures/x/3d | creatures/x | X in 3D | What it shows. |
+
+The first line is its entry in the index of creatures, see `docs/menus.md`.
 
 A later form, such as `creatures/thunderhoo/`, is a package of its own that began as a copy of the base form. What only he has stands in its own files: `shape/storm.blood` and `look/storm.blood`. How he comes about is one file in `creatures/evolutions/`.
 

@@ -6,7 +6,7 @@ set -eu
 rm -rf dist build/pages build/site
 mkdir -p build/pages build/site dist
 cp -R public/. dist/
-cp -R site/look.css site/404.html site/fonts site/pictures dist/
+cp -R site/look.css site/404.html site/fonts dist/
 ./scripts.sh compile
 cp build/js/engine/look.js dist/
 
@@ -18,7 +18,11 @@ up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # t
 table=build/site/pages.txt
 grep -v '^#' site/pages.txt | while IFS= read -r row; do
   folder=$(field "$row" 2)
-  case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
+  case $folder in
+  list | link) ;;
+  creature) [ -e "creatures/$(basename "$(field "$row" 1)")/build.sh" ] || continue ;;
+  *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;;
+  esac
   printf '%s\n' "$row"
 done > "$table"
 for script in $(find play net creatures biomes sounds -name build.sh 2>/dev/null | sort); do
@@ -26,15 +30,26 @@ for script in $(find play net creatures biomes sounds -name build.sh 2>/dev/null
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done
 
+# The lists and the entries of the creatures draw them live, from the modules themselves. See creatures/live.ts.
+live=dist/assets/creatures/live
+mkdir -p "$live"
+cp build/js/creatures/evolutions/form.js build/js/creatures/live.js "$live/"
+for name in $(grep -E '^[^|]*\| *creature ' "$table" | cut -d'|' -f1); do
+  name=$(basename "$name")
+  (cd "creatures/$name" && blood build "$name.root" -o "../../$live/$name.wasm" --emit cdylib --target wasm32-unknown-unknown)
+done
+mark=$(cat "$live"/* | cksum | cut -d' ' -f1)
+(cd play && blood run play.facts.main) > build/site/facts.txt
+
 # A page's build.sh gets the folder to write its index.html into. For the second address of a folder it also gets the way
 # from there to the first one, to load the files from there instead of having them twice; it may ignore that.
 while IFS= read -r row <&3; do
   address=$(field "$row" 1) folder=$(field "$row" 2)
   case $folder in
   link) continue ;;
-  list)
+  list | creature)
     mkdir -p "dist/$address"
-    awk -v here="$address" -f site/list.awk "$table" > "dist/$address/index.html"
+    awk -v here="$address" -v mark="$mark" -f site/list.awk build/site/facts.txt "$table" > "dist/$address/index.html"
     continue ;;
   esac
   echo "== $address, from $folder"
