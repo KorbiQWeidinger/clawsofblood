@@ -257,8 +257,8 @@ pub fn HoozapNest.body(mut c: HoozapNest) {
                 dir
                 length: 0.25 * c.range(0.8, 1.2) * mix(1.0, 0.80, low)
                 radius: 0.058
-                count: 6
-                width: 0.0290
+                count: c.pick(6, 16)
+                width: c.size(0.0290, 0.0140)
                 curl: c.range(-0.26, 0.26)
                 color: paint.scale(0.8)
                 bone: HOOZAP_BODY
@@ -280,7 +280,8 @@ pub fn HoozapNest.body(mut c: HoozapNest) {
         let shade = c.range(0.98, 1.10) * mix(0.66, 1.0, step01(385.0, 440.0, y))
         c.tuft(hoozap_torso(t, a).add(nn.scale(0.045)), nn, unit3(flow.add(nn.scale(c.range(0.12, 0.26))).add(v3(c.range(-0.22, 0.22), 0.0, 0.0))), c.range(0.38, 0.62), 0.115, HOOZAP_WHITE.scale(shade * 0.92), HOOZAP_BODY)
     }
-    for i in 0..700 {
+    let back = c.enter()
+    for i in 0..c.pick(700, 1800) {
         let t = mix(0.15, 0.95, c.unit())
         let a = c.range(0.0, std.f32.TAU)
         let nn = hoozap_torso_normal(t, a)
@@ -289,10 +290,11 @@ pub fn HoozapNest.body(mut c: HoozapNest) {
         let down = unit3(hoozap_torso(sat(t + 0.02), a).sub(hoozap_torso(sat(t - 0.02), a)))
         let len = c.range(0.14, 0.32)
         c.strand(HoozapMote {
-            pos: p, width: 0.0060, tip: unit3(down.add(nn.scale(c.range(0.25, 0.6)))).scale(len)
+            pos: p, width: c.size(0.0060, 0.0040), tip: unit3(down.add(nn.scale(c.range(0.25, 0.6)))).scale(len)
             color: hoozap_rgb(72.0, 84.0, 116.0).scale(c.range(0.7, 1.2)), normal: nn, kind: HOOZAP_FUR, bone: HOOZAP_BODY
         })
     }
+    c.leave(back)
     c.collar(h)
     c.shoulders()
     c.feet()
@@ -337,7 +339,7 @@ priv fn HoozapNest.tuft(mut c: HoozapNest, root: math.Vec3, n: math.Vec3, dir: m
         trail: half * c.range(0.85, 1.15)
         hand: 1.0
         cut: .Tuft
-        barbs: 8
+        barbs: c.pick(8, if bone == HOOZAP_HEAD { 30 } else { 22 })
         full: 46.0
         color: color.scale(0.80)
         streak: color.scale(1.10)
@@ -381,8 +383,8 @@ const HOOZAP_EAR_L: [[f32; 2]; 15] = [
 
 priv fn HoozapNest.ears(mut c: HoozapNest, h: HoozapPose) {
     let _ = h
-    c.blade(HOOZAP_EAR_R, 3000, 0.42, -0.10, 0.052, HOOZAP_HEAD, [862.0, 108.0], [900.0, 22.0])
-    c.blade(HOOZAP_EAR_L, 3000, 0.42, -0.10, 0.052, HOOZAP_HEAD, [600.0, 204.0], [488.0, 134.0])
+    c.blade(HOOZAP_EAR_R, c.pick(3000, 8000), 0.42, -0.10, 0.052, HOOZAP_HEAD, [862.0, 108.0], [900.0, 22.0])
+    c.blade(HOOZAP_EAR_L, c.pick(3000, 8000), 0.42, -0.10, 0.052, HOOZAP_HEAD, [600.0, 204.0], [488.0, 134.0])
     // Each tuft is a sheaf of soft feathers around a core of long locks, turning to gold as it nears the blade.
     for ear in 0..2 {
         let right = ear == 0
@@ -408,7 +410,7 @@ priv fn HoozapNest.ears(mut c: HoozapNest, h: HoozapPose) {
                 trail: 0.10
                 hand: 1.0
                 cut: .Leaf
-                barbs: 20
+                barbs: c.pick(20, 80)
                 full: 130.0
                 color: hoozap_rgb(54.0, 60.0, 90.0)
                 streak: hoozap_rgb(90.0, 94.0, 130.0)
@@ -429,8 +431,8 @@ priv fn HoozapNest.ears(mut c: HoozapNest, h: HoozapPose) {
                 dir: unit3(along.add(out.scale(0.12)))
                 length: reach * c.range(0.42, 0.66)
                 radius: 0.060
-                count: 12
-                width: 0.0230
+                count: c.pick(12, 44)
+                width: c.size(0.0230, 0.0080)
                 color: hoozap_rgb(62.0, 72.0, 108.0).scale(c.range(0.85, 1.12))
                 bone: HOOZAP_HEAD
                 gather: 0.9
@@ -481,13 +483,13 @@ priv fn hoozap_lip(m: f32, low: bool, u: f32, sink: f32) -> math.Vec3 {
 }
 
 priv fn HoozapNest.beak(mut c: HoozapNest, h: HoozapPose) {
-    c.shell(7000, 0.0150, HOOZAP_HEAD, HOOZAP_HORN, { u, v => h.point(hoozap_beak_skin(u, v)) }, { u => h.point(hoozap_beak_core(u)) }, { u, v => hoozap_beak_paint(u, v) })
+    c.shell(c.pick(7000, 22000), c.size(0.0150, 0.0080), HOOZAP_HEAD, HOOZAP_HORN, { u, v => h.point(hoozap_beak_skin(u, v)) }, { u => h.point(hoozap_beak_core(u)) }, { u, v => hoozap_beak_paint(u, v) })
     // Upper and lower lips run from the beak to each corner of the mouth.
     for s in 0..4 {
         let m: f32 = if s % 2 == 0 { 1.0 } else { -1.0 }
         let low = s >= 2
         let fat: f32 = if low { 0.022 } else { 0.018 }
-        c.shell(900, 0.0160, HOOZAP_HEAD, HOOZAP_HORN, { u, v =>
+        c.shell(c.pick(900, 3600), c.size(0.0160, 0.0080), HOOZAP_HEAD, HOOZAP_HORN, { u, v =>
             let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
             let r = fat * std.f32.sqrt(sat(1.02 - u)) * std.f32.sqrt(sat(u * 6.0 + 0.02))
             h.point(hoozap_lip(m, low, u, 0.0).add(v3(0.0, cs * r, sn * r)))
@@ -528,7 +530,7 @@ priv fn hoozap_lid_ring(m: f32, a: f32, r: f32, z: f32) -> math.Vec3 {
 priv fn HoozapNest.lids(mut c: HoozapNest, h: HoozapPose) {
     for s in 0..2 {
         let m: f32 = if s == 0 { 1.0 } else { -1.0 }
-        c.shell(4200, 0.0130, HOOZAP_HEAD, HOOZAP_LID, { u, v =>
+        c.shell(c.pick(4200, 16000), c.size(0.0130, 0.0070), HOOZAP_HEAD, HOOZAP_LID, { u, v =>
             let a = u * std.f32.TAU
             let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
             let fat = 0.010 + 0.009 * std.f32.max(0.0, std.f32.sin(a))
@@ -538,7 +540,7 @@ priv fn HoozapNest.lids(mut c: HoozapNest, h: HoozapPose) {
             hoozap_rgb(20.0, 19.0, 30.0).lerp(hoozap_rgb(128.0, 112.0, 118.0), step01(0.90, 1.0, b) * 0.30)
         })
         // Skin from the lids out to the fur.
-        c.shell(3000, 0.0160, HOOZAP_HEAD, HOOZAP_SKIN, { u, v =>
+        c.shell(c.pick(3000, 7000), c.size(0.0160, 0.0105), HOOZAP_HEAD, HOOZAP_SKIN, { u, v =>
             let a = u * std.f32.TAU
             h.point(hoozap_lid_ring(m, a, mix(0.010, 0.085, v), mix(0.004, -0.012, v)))
         }, { _ => h.point(hoozap_eye_center(m)) }, { _, v => hoozap_rgb(20.0, 22.0, 36.0).lerp(hoozap_rgb(30.0, 36.0, 60.0), v) })
@@ -558,8 +560,8 @@ const HOOZAP_FOOT: [[f32; 8]; 8] = [
 const HOOZAP_CLAWED: [u64; 4] = [2, 4, 6, 7]
 /// Where each ankle leaves the belly, and which way the foot is mirrored.
 const HOOZAP_ANKLES: [[f32; 4]; 2] = [[698.0, 635.0, 0.34, 1.0], [854.0, 635.0, 0.34, -1.0]]
-/// The spacing of the glowing grains the feet are made of.
-const HOOZAP_GRAIN: f32 = 0.0190
+/// The spacing of the glowing grains the feet are made of, in the light version and in the fine one.
+const HOOZAP_GRAIN: [f32; 2] = [0.0190, 0.0165]
 
 /// Distance from `p` to the skin of the foot, with the bones melted into each other.
 priv fn hoozap_foot(p: math.Vec3) -> f32 {
@@ -586,18 +588,20 @@ priv fn hoozap_mirrored(p: math.Vec3, m: f32) -> math.Vec3 { v3(p.x * m, p.y, p.
 
 /// Short, chunky feet poured from glowing golden grains, with hooked claws of dark blue ones.
 priv fn HoozapNest.feet(mut c: HoozapNest) {
+    let grain = c.size(HOOZAP_GRAIN[0], HOOZAP_GRAIN[1])
     for side in HOOZAP_ANKLES {
         let base = hoozap_at(side[0], side[1], side[2])
         // Grains keep their distance from each other, so they pack like beads instead of clumping.
         let kept: Vec<math.Vec3> = Vec.new()
-        for i in 0..20000 {
+        let back = c.enter()
+        for i in 0..c.pick(20000, 30000) {
             let b = HOOZAP_FOOT[i % 8]
             let t = c.unit()
             let round = unit3(v3(c.range(-1.0, 1.0), c.range(-1.0, 1.0), c.range(-1.0, 1.0)))
             let q = v3(b[0], b[1], b[2]).lerp(v3(b[3], b[4], b[5]), t).add(round.scale(mix(b[6], b[7], t)))
             if hoozap_foot(q) < -0.03 { continue }
             for _ in 0..3 { q = q.sub(hoozap_foot_normal(q).scale(hoozap_foot(q))) }
-            let near = for k in kept { if k.sub(q).length_sq() < HOOZAP_GRAIN * HOOZAP_GRAIN { break true } } else { false }
+            let near = for k in kept { if k.sub(q).length_sq() < grain * grain { break true } } else { false }
             if near { continue }
             kept.push(q)
             let n = hoozap_foot_normal(q)
@@ -607,7 +611,7 @@ priv fn HoozapNest.feet(mut c: HoozapNest) {
             let blue = hoozap_rgb(40.0, 62.0, 130.0).lerp(hoozap_rgb(96.0, 150.0, 226.0), std.f32.pow(c.unit(), 3.0))
             let paint = if gold > c.unit() { warm } else { blue }
             c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q.sub(n.scale(0.010)), side[3])), width: 0.022, color: paint.scale(0.30), normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_SKIN, bone: HOOZAP_FEET })
-            c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: HOOZAP_GRAIN * c.range(0.54, 0.70), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: c.range(0.25, 0.75) })
+            c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: grain * c.range(0.54, 0.70), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: c.range(0.25, 0.75) })
         }
         for j in HOOZAP_CLAWED {
             let b = HOOZAP_FOOT[j]
@@ -619,8 +623,9 @@ priv fn HoozapNest.feet(mut c: HoozapNest) {
             let knee = root.add(ahead.scale(0.090 * size))
             let end = root.add(ahead.scale(0.090 * size)).add(v3(0.0, -0.165 * size, 0.0))
             let across = v3(ahead.z, 0.0, -ahead.x)
-            for i in 0..420 {
-                let u = std.f32.pow((i.to_f32() + 0.5) / 420.0, 1.25)
+            let n = c.pick(420, 520)
+            for i in 0..n {
+                let u = std.f32.pow((i.to_f32() + 0.5) / n.to_f32(), 1.25)
                 let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32() + c.range(-0.16, 0.16)
                 let along = unit3(hoozap_bezier(root, knee, end, sat(u + 0.02)).sub(hoozap_bezier(root, knee, end, sat(u - 0.02))))
                 let up = along.cross(across)
@@ -630,9 +635,10 @@ priv fn HoozapNest.feet(mut c: HoozapNest) {
                 let q = hoozap_bezier(root, knee, end, u).add(n.scale(r))
                 let lit = std.f32.pow(c.unit(), 4.0)
                 let paint = hoozap_rgb(20.0, 28.0, 58.0).lerp(hoozap_rgb(96.0, 126.0, 196.0), lit)
-                c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: HOOZAP_GRAIN * mix(0.60, 0.44, u), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: 0.10 + 0.4 * lit })
+                c.disc(HoozapMote { pos: base.add(hoozap_mirrored(q, side[3])), width: grain * mix(0.60, 0.44, u), color: paint, normal: hoozap_mirrored(n, side[3]), kind: HOOZAP_BEAD, bone: HOOZAP_FEET, glow: 0.10 + 0.4 * lit })
             }
         }
+        c.leave(back)
         // A cuff of coat feathers falls over the ankle.
         for i in 0..46 {
             let a = i.to_f32() * 2.3999632
@@ -653,8 +659,9 @@ priv fn HoozapNest.eyes(mut c: HoozapNest, h: HoozapPose) {
         let axis = hoozap_socket_axis(m)
         let right = unit3(v3(0.0, 1.0, 0.0).cross(axis))
         let up = axis.cross(right)
-        for i in 0..6500 {
-            let far = std.f32.sqrt((i.to_f32() + 0.5) / 6500.0) * 0.97
+        let n = c.pick(6500, 16000)
+        for i in 0..n {
+            let far = std.f32.sqrt((i.to_f32() + 0.5) / n.to_f32()) * 0.97
             let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
             let (sn, cs) = std.f32.sin_cos(a)
             let n = unit3(right.scale(cs * far).add(up.scale(sn * far)).add(axis.scale(std.f32.sqrt(1.0 - far * far))))
@@ -663,7 +670,7 @@ priv fn HoozapNest.eyes(mut c: HoozapNest, h: HoozapPose) {
             let gold = hoozap_rgb(255.0, 178.0, 40.0).lerp(hoozap_rgb(206.0, 104.0, 12.0), step01(0.46, 0.76, far)).scale(mix(0.80, 1.10, streak))
             let ring = step01(0.445, 0.475, far) * step01(0.80, 0.74, far)
             let paint = hoozap_rgb(5.0, 6.0, 9.0).lerp(gold, ring)
-            c.disc(HoozapMote { pos: h.point(hoozap_eye_center(m).add(n.scale(HOOZAP_EYE_R))), width: 0.0085, color: paint, normal: h.dir(n), kind: HOOZAP_BALL, bone: HOOZAP_HEAD, glow: 0.10 * ring })
+            c.disc(HoozapMote { pos: h.point(hoozap_eye_center(m).add(n.scale(HOOZAP_EYE_R))), width: c.size(0.0085, 0.0056), color: paint, normal: h.dir(n), kind: HOOZAP_BALL, bone: HOOZAP_HEAD, glow: 0.10 * ring })
         }
         // Two glints, the way a lamp above the lens would leave them.
         for i in 0..150 {
