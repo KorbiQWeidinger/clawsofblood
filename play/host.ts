@@ -135,7 +135,7 @@ interface Window {
   };
   const nextEgg = (now: number) => { if (!x.play_wild_nest(flock, id, hour(now), camAt, 5)) return null; const [a, b, c, yaw, wait] = new Float64Array(x.memory.buffer, camAt, 5); return { x: a, y: b, z: c, yaw, wait }; };
   /** He has beaten somebody: a light flies from there to him, and that one is his. */
-  const win = (seed: number, level: number, at: ArrayLike<number>) => { caught = { at: [at[0], at[1], at[2]], since: 0, tint: birds.tint(seed) }; forest.push(at[0], at[1], at[2], 2.2); if (!HELD) Collection.beat(seed, level); };
+  const win = (seed: number, level: number, at: ArrayLike<number>, person = false) => { caught = { at: [at[0], at[1], at[2]], since: 0, tint: birds.tint(seed) }; forest.push(at[0], at[1], at[2], 2.2); if (!HELD) Collection.beat(seed, level, person); };
   const hunt = (dt: number, now: number) => {
     x.play_where(id, camAt, 5); const [px, , pz] = new Float64Array(x.memory.buffer, camAt, 3); if (Math.hypot(px - nested[0], pz - nested[1]) > 40) roosts(px, pz, HELD ? 400 : nested[0] > 1e8 ? 150 : 0); else if (plots.length && ++turns % 3 === 0) survey(...plots.pop()!);
     // To try it out the clock of the nests jumps ahead, but not before the last young one has left his shell.
@@ -144,7 +144,7 @@ interface Window {
     // One of them at a time learns what stands around him, so that no picture has to wait for all.
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
     for (let seed; (seed = x.play_wild_fallen(flock, camAt, 5) >>> 0);) {
-      const [a, b, c, level, mine] = new Float64Array(x.memory.buffer, camAt, 5).slice(); duels.fell(seed, [a, b, c]); if (mine) win(seed, level, [a, b, c]);
+      const [a, b, c, level, mine] = new Float64Array(x.memory.buffer, camAt, 5).slice(); const person = duels.fell(seed, [a, b, c]); if (mine) win(seed, level, [a, b, c], person);
     }
   };
   // How the player stands, and those who are falling apart: where, for how long, and who it is.
@@ -285,7 +285,7 @@ interface Window {
     let worn = Collection.worn(); level();
     Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); if (!Title.leaving) void dress(worn); } });
     flock = x.play_wild_open(); if (!flock) throw Error('no room for the wild ones');
-    duels = Duels(x, flock, others, bytes => room(x, bytes), { won: win, me: () => ({ seed: me, level: Collection.strength().level }) });
+    duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (seed, level, at) => win(seed, level, at, true), me: () => ({ seed: me, level: Collection.strength().level }) });
 
     const none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
@@ -331,7 +331,7 @@ interface Window {
     };
     fall = () => { lose(); leave(true); };
     // How a fight ended that he had left. In the world he comes apart like anybody who is beaten.
-    Pledge.on({ lost() { if (Title.over && state[2] < 0) x.play_wounded(id, 0); else fall(); }, won: (seed, level) => Collection.beat(seed, level), hurt: part => { x.play_wounded(id, part); return Title.over; } });
+    Pledge.on({ lost() { if (Title.over && state[2] < 0) x.play_wounded(id, 0); else fall(); }, won: (seed, level) => Collection.beat(seed, level, true), hurt: part => { x.play_wounded(id, part); return Title.over; } });
     // Behind another window nothing is drawn, but the others still see him. The computer flies him on, so that nobody hides there.
     let behind = 0; setInterval(() => {
       const now = performance.now(), gone = behind ? Math.min(1.5, (now - behind) / 1000) : 0; behind = document.hidden ? now : 0; if (!document.hidden || !started || !Together.on || !Title.over || HELD) return;
