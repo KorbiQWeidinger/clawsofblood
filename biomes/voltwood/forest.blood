@@ -1,0 +1,687 @@
+/// The endless forest from triangles: square tiles of ground and cliff, and trees carved for several distances.
+namespace voltwood
+
+/// Cells along a side of a carved tile, whatever its size.
+pub const PATCH: u64 = 30
+
+/// A flat cushion of leaves in the crown of a parasol tree.
+pub fn cushion(mut c: Cloud, mid: math.Vec3, wide: f32) {
+    let i = c.lod.to_u64()
+    let turn = c.unit() * std.f32.TAU
+    for k in 0..15 {
+        let a = turn + k.to_f32() * 2.39996
+        let r = std.f32.sqrt((k.to_f32() + 0.5) / 15.0)
+        let lift = c.range(-0.05, 0.25)
+        let long = wide * c.range(0.55, 0.95)
+        let tint = c.unit()
+        if k >= [15u64, 13, 8, 3][i] { continue }
+        let more = [1.0f32, 1.05, 1.3, 2.1][i]
+        let out = around(a)
+        let at = mid.add(out.scale(wide * 0.55 * r)).add(v3(0.0, wide * (0.32 - 0.30 * r * r), 0.0))
+        leaf(mut c, at, out.add(v3(0.0, 0.35 + lift - 0.5 * r, 0.0)), long * more, long * 0.36 * more, 1.1, [4u64, 2, 1, 1][i], Dot { pos: at, color: paint(0.13, 0.19, 0.33).lerp(paint(0.19, 0.19, 0.29), tint), kind: FEATHER, sky: 0.45 + 0.55 * sat(1.0 - r + lift), sway: 0.3 })
+    }
+}
+
+/// The hollow tree with its glowing nest, carved.
+priv fn carved_nest(seed: u32, lod: u32) -> Cloud {
+    let c = Cloud.new(seed)
+    c.carved = true
+    c.lod = lod
+    let b = Bark { seed, gap: 0.10, rough: 0.62, moss: 0.85, hollow: 0.80 }
+    let trunk = Limb.new()
+    for i in 0..=16 {
+        let y = -1.0 + 37.0 * i.to_f32() / 16.0
+        let h = std.f32.max(y, 0.0)
+        trunk.to(v3(-0.05 * y + 0.5 * std.f32.sin(y * 0.14), y, -0.02 * y), 5.4 * (0.42 + 0.42 * std.f32.exp(-h / 13.0) + 0.30 * std.f32.exp(-h / 1.8)))
+    }
+    rooted(mut c, mut trunk, b, 5.0, 13, 1.35, 0.20, 0.80)
+    wrap_limb(mut c, trunk, b)
+    for i in 0..6 {
+        let from = c.range(1.0, 7.0)
+        charge(mut c, trunk, b, from, from + c.range(14.0, 28.0), i.to_f32() / 6.0 * std.f32.TAU + c.range(-0.3, 0.3), c.range(0.07, 0.11), 2)
+    }
+    let sb = Bark { seed: seed + 3, gap: 0.095, rough: 1.1, moss: 0.7 }
+    let spire = Limb.new()
+    for i in 0..=9 {
+        let t = i.to_f32() / 9.0
+        spire.to(v3(5.6 + 1.3 * t, -1.0 + 20.0 * t, 1.4 - 1.6 * t), 2.5 * (1.0 - 0.80 * t) + 0.9 * std.f32.exp(-t * 14.0) + 0.05)
+    }
+    wrap_limb(mut c, spire, sb)
+    charge(mut c, spire, sb, 2.0, 17.0, 0.6, 0.06, 2)
+    weave_nest(mut c, v3(-0.05, 1.15, 2.9), 2.35, 1.15)
+    let twigs = Bark { seed: seed + 40, gap: 0.12, rough: 0.85, moss: 0.5 }
+    for i in 0..9 {
+        let t = i.to_f32() / 9.0
+        let (p, r, _, _) = trunk.at(mix(19.0, 36.0, t))
+        let out = around(i.to_f32() * 2.39996 + 0.4)
+        branch(mut c, p, out.add(v3(0.0, mix(0.4, 1.4, t), 0.0)), mix(13.0, 9.0, t), mix(0.85, 0.6, t), 2, Habit { rise: 0.5, tassels: 3.0, long: 2.6 }, twigs, Seat { on: trunk.clone(), bark: b, s: mix(19.0, 36.0, t), r })
+    }
+    shine(mut c)
+    c
+}
+
+/// The shared shapes of [[place]], carved for a distance: `lod` 0 is close, 3 is the horizon.
+pub fn carved_shape(id: u32, lod: u32) -> Cloud {
+    if id < PARASOL { carved_tree(WORLD + 100 + id * 7, lod) }
+    else if id < STONE {
+        let c = Cloud.new(WORLD + 200 + id * 7)
+        c.carved = true
+        c.lod = lod
+        grow_umbrella(mut c, WORLD + 200 + id * 7)
+        c
+    }
+    else if id < NEST { carved_stone(WORLD + 304 + id * 7, 3.8 + 0.25 * (id - STONE).to_f32(), lod) }
+    else if id == NEST { carved_nest(WORLD + 401, lod) }
+    else if id < FALLEN { dead_tree(WORLD + 500 + id * 7, lod, id == DEAD + 1) }
+    else if id < STUMP { fallen_trunk(WORLD + 520 + id * 7, lod, id == FALLEN) }
+    else { stump(WORLD + 540, lod) }
+}
+
+/// A place in the world for patterns kept in small numbers. They break where it starts anew, 2 km from the start, not at it.
+priv fn centred(x: f64) -> f32 { (std.f64.rem_euclid(x + 2048.0, 4096.0) - 2048.0).to_f32() }
+
+/// Whether a place lies within the rock of a cliff, or so close to it that a camera would look into it.
+pub fn within(x: f64, y: f64, z: f64) -> bool {
+    for k in 0..LAYERS {
+        let d = (base(k) - y.to_f32()) / dip(k, x, z)
+        if d < 0.6 || d > DEEP { continue }
+        let near = inside(k, x, z)
+        if near < -5.0 { continue }
+        let m = Shards.new(k)
+        let f = m.shore(x, z)
+        let dx = m.shore(x + 0.5, z) - m.shore(x - 0.5, z)
+        let dz = m.shore(x, z + 0.5) - m.shore(x, z - 0.5)
+        let slope = std.f32.clamp(std.f32.sqrt(dx * dx + dz * dz), 0.25, 1.3)
+        let back = wall_back(x, z, k, WORLD + 600 + k.to_u32() * 11, 0.5, m.room(x, z, near))
+        let r: u64 = 1
+        while r < ROWS - 1 && row_depth(k, r) < d { r += 1 }
+        let (d0, d1) = (row_depth(k, r - 1), row_depth(k, r))
+        if f > mix(back[r - 1], back[r], sat((d - d0) / (d1 - d0))) * slope - 0.35 { return true }
+    }
+    false
+}
+
+/// Far away every second layer is enough, and at the horizon every fourth.
+priv fn Tile.skip(t: Tile) -> u64 { if t.level < 1 { 1 } else if t.level < 3 { 2 } else { 4 } }
+priv fn Tile.rows(t: Tile) -> u64 { (ROWS - 1) / t.skip() + 1 }
+priv fn Tile.deep(t: Tile, k: u64, r: u64) -> f32 { row_depth(k, r * t.skip()) }
+
+/// The rock of one layer as a solid: a grid of samples that are above zero inside it, two cells wider than the tile.
+pub struct Crust {
+    /// How the layers of rock dip: ledges lie deeper where this is above 1.
+    dip: Vec<f32>
+    /// Samples along a side.
+    wide: u64
+    v: Vec<f32>
+    h: Vec<f32>
+    /// The dot in each cell the surface passes through.
+    dot: Vec<u64>
+}
+
+pub fn Crust.at(m: Crust, i: u64, j: u64, r: u64) -> u64 { (r * m.wide + j) * m.wide + i }
+
+/// Where a sample lies in the tile.
+priv fn Crust.pos(m: Crust, t: Tile, k: u64, i: u64, j: u64, r: u64) -> math.Vec3 {
+    let d = t.deep(k, r)
+    d *= mix(1.0, m.dip[j * m.wide + i], step01(16.0, 9.0, d))
+    v3((i.to_f32() - 2.0) * t.step, mix(m.h[j * m.wide + i], base(k), step01(0.0, 5.0, d)) - d, (j.to_f32() - 2.0) * t.step)
+}
+
+pub fn Tile.crust(t: Tile, mut c: Cloud, k: u64) -> Crust {
+    let g = t.edge + 2
+    let e = t.edge
+    let s = WORLD + 600 + k.to_u32() * 11
+    let m = Crust { dip: Vec.with_capacity(g * g), wide: g, v: Vec.with_capacity(g * g * t.rows()), h: Vec.with_capacity(g * g), dot: [] }
+    let wx = centred(t.ox)
+    let wz = centred(t.oz)
+    let f: Vec<f32> = Vec.with_capacity(g * g)
+    let room: Vec<f32> = Vec.with_capacity(g * g)
+    let shards = Shards.new(k)
+    for j in 0..g {
+        for i in 0..g {
+            let x = (i.to_f32() - 2.0) * t.step
+            let z = (j.to_f32() - 2.0) * t.step
+            let some = i > 0 && j > 0 && i <= e && j <= e
+            if some {
+                f.push(t.sheets[k].f[(j - 1) * e + i - 1])
+                room.push(t.sheets[k].room[(j - 1) * e + i - 1])
+            } else {
+                let raw = inside(k, t.ox + x.to_f64(), t.oz + z.to_f64())
+                f.push(shards.cut(t.ox + x.to_f64(), t.oz + z.to_f64(), raw, t.brooks))
+                room.push(shards.room(t.ox + x.to_f64(), t.oz + z.to_f64(), raw))
+            }
+            let ci = std.num.min(std.num.max(i, 1), e) - 1
+            let cj = std.num.min(std.num.max(j, 1), e) - 1
+            m.h.push(t.sheets[k].h[cj * e + ci])
+            m.dip.push(dip(k, t.ox + x.to_f64(), t.oz + z.to_f64()))
+        }
+    }
+    for r in 0..t.rows() * g * g { m.v.push(f[r % (g * g)]) }
+    for j in 0..g {
+        for i in 0..g {
+            let v = f[j * g + i]
+            if v < -6.0 || v > 16.0 { continue }
+            // `inside` rises slowly on flat shores and fast on steep ones; the rock steps back by true metres.
+            let i0 = std.num.max(i, 1) - 1
+            let i1 = std.num.min(i + 1, g - 1)
+            let j0 = std.num.max(j, 1) - 1
+            let j1 = std.num.min(j + 1, g - 1)
+            let dx = (f[j * g + i1] - f[j * g + i0]) / ((i1 - i0).to_f32() * t.step)
+            let dz = (f[j1 * g + i] - f[j0 * g + i]) / ((j1 - j0).to_f32() * t.step)
+            let slope = std.f32.clamp(std.f32.sqrt(dx * dx + dz * dz), 0.25, 1.3)
+            let back = wall_back(t.ox + ((i.to_f32() - 2.0) * t.step).to_f64(), t.oz + ((j.to_f32() - 2.0) * t.step).to_f64(), k, s, t.step, room[j * g + i])
+            for r in 1..t.rows() { m.v[m.at(i, j, r)] = v - back[r * t.skip()] * slope }
+        }
+    }
+    // Rock that rests on wider rock still does once all of it is wide enough.
+    for r in 1..t.rows() { opened(mut m.v[r * g * g..(r + 1) * g * g], g, t.step < 0.8) }
+    // One dot in every cell that the surface passes through, in the middle of where it crosses the cell's edges.
+    for r in 0..t.rows() {
+        for j in 0..g {
+            for i in 0..g {
+                m.dot.push(NONE)
+                if r + 1 >= t.rows() || j + 1 >= g || i + 1 >= g { continue }
+                let sum = math.Vec3.ZERO
+                let n: f32 = 0.0
+                for a in 0..8 {
+                    let ai = i + (a & 1)
+                    let aj = j + ((a >> 1) & 1)
+                    let ar = r + (a >> 2)
+                    let va = m.v[m.at(ai, aj, ar)]
+                    for w in [1u64, 2, 4] {
+                        if a & w != 0 { continue }
+                        let b = a | w
+                        let bi = i + (b & 1)
+                        let bj = j + ((b >> 1) & 1)
+                        let br = r + (b >> 2)
+                        let vb = m.v[m.at(bi, bj, br)]
+                        if !differ(va, vb) { continue }
+                        sum = sum.add(m.pos(t, k, ai, aj, ar).lerp(m.pos(t, k, bi, bj, br), va / (va - vb)))
+                        n += 1.0
+                    }
+                }
+                if n == 0.0 { continue }
+                let p = sum.scale(1.0 / n)
+                let d = 0.5 * (t.deep(k, r) + t.deep(k, r + 1))
+                let l = t.light(k, p)
+                // Moss creeps over the edge and hangs down in tongues.
+                let long = 0.5 + 5.0 * noise3(v3((p.x + wx) / 2.7, 0.0, (p.z + wz) / 2.7), s + 9) + 2.0 * noise3(v3((p.x + wx) / 7.0, 0.0, (p.z + wz) / 7.0), s + 8)
+                let tongue = step01(-0.8, 0.8, long - d)
+                let hang = if tongue > 0.0 { 1.0 - 0.9 * step01(12.0, 2.0, d) + 0.7 * tongue } else { 0.0 }
+                let shade = 0.7 * noise3(v3(p.x + wx, 1.6 * p.y, p.z + wz).scale(0.13), s + 5) + 0.35 * noise3(v3(p.x + wx, p.y, p.z + wz).scale(0.4), s + 6)
+                m.dot[m.at(i, j, r)] = c.clay.dots.len()
+                c.clay.dots.push(Dot { pos: p, color: paint(0.27, 0.30, 0.35).lerp(paint(0.18, 0.22, 0.29), sat(d / 22.0)).scale(0.85 + 0.6 * shade), kind: ROCK, moss: 0.9 * step01(12.0, 2.0, d) + hang, sky: l.sky * (0.85 - 0.45 * sat(d / 34.0)), volt: l.volt * step01(6.0, 0.0, d), gold: l.gold * step01(6.0, 0.0, d) })
+            }
+        }
+    }
+    m
+}
+
+/// Joins the dots of the crust around every grid edge that leaves the rock, and to the lip of the ground in `on`.
+priv fn Tile.shell(t: Tile, mut c: Cloud, k: u64, m: Crust, on: Vec<u64>) {
+    let g = m.wide
+    let e = t.edge
+    for r in 0..t.rows() - 1 {
+        for j in 1..g - 1 {
+            for i in 1..g - 1 {
+                let va = m.v[m.at(i, j, r)]
+                for axis in 0..3 {
+                    let (bi, bj, br) = if axis == 0 { (i + 1, j, r) } else if axis == 1 { (i, j + 1, r) } else { (i, j, r + 1) }
+                    let vb = m.v[m.at(bi, bj, br)]
+                    if !differ(va, vb) { continue }
+                    let pa = m.pos(t, k, i, j, r)
+                    let pb = m.pos(t, k, bi, bj, br)
+                    let out = if va > 0.0 { pb.sub(pa) } else { pa.sub(pb) }
+                    // The last ring overlaps the next tile, set a little into the rock, to hide cracks between sizes.
+                    let real = i >= 2 && j >= 2 && i <= t.cells + 1 && j <= t.cells + 1
+                    let over = !real && i >= 1 && j >= 1 && i <= t.cells + 2 && j <= t.cells + 2
+                    let ring: [u64; 4] = [NONE, NONE, NONE, NONE]
+                    if axis == 2 { ring = [m.dot[m.at(i - 1, j - 1, r)], m.dot[m.at(i, j - 1, r)], m.dot[m.at(i, j, r)], m.dot[m.at(i - 1, j, r)]] }
+                    else {
+                        let (oi, oj) = if axis == 0 { (i, j - 1) } else { (i - 1, j) }
+                        if r > 0 { ring = [m.dot[m.at(oi, oj, r - 1)], m.dot[m.at(i, j, r - 1)], m.dot[m.at(i, j, r)], m.dot[m.at(oi, oj, r)]] }
+                        else {
+                            // At the top the ring closes at the lip.
+                            let si = i - 1
+                            let sj = j - 1
+                            if si >= e || sj >= e { continue }
+                            let lip = on[e * e * (if axis == 0 { 1 } else { 2 }) + sj * e + si]
+                            ring = [lip, m.dot[m.at(i, j, 0)], m.dot[m.at(oi, oj, 0)], NONE]
+                        }
+                    }
+                    if ring[0] == NONE || ring[1] == NONE || ring[2] == NONE { continue }
+                    let gone = real
+                    for q in ring { if gone && q != NONE && !t.buried(k, c.clay.dots[q].pos) { gone = false } }
+                    if gone { continue }
+                    t.patch(mut c, ring, out, real)
+                    if over {
+                        let copy: [u64; 4] = [NONE, NONE, NONE, NONE]
+                        // Straight into the rock, whatever way the wall faces here.
+                        let back = unit3(v3(m.v[m.at(i + 1, j, r)] - m.v[m.at(i - 1, j, r)], -0.02, m.v[m.at(i, j + 1, r)] - m.v[m.at(i, j - 1, r)]))
+                        for q in 0..4 {
+                            if ring[q] == NONE { continue }
+                            let d = c.clay.dots[ring[q]]
+                            // The further it reaches, the deeper it goes, so that no gap to a coarser neighbour stays open.
+                            let past = std.f32.max(std.f32.max(-d.pos.x, d.pos.x - t.size + t.step), std.f32.max(-d.pos.z, d.pos.z - t.size + t.step)) - 0.5 * t.step
+                            let far = 2.4 * sat(1.4 * past / t.step)
+                            // Where the rock is thinner than that, it must not come out on the other side.
+                            for _ in 0..5 {
+                                let q = d.pos.add(back.scale(far + 0.3)).scale(1.0 / t.step)
+                                let qi = std.num.min(std.f32.max(q.x + 2.5, 0.0).to_u64(), g - 1)
+                                let qj = std.num.min(std.f32.max(q.z + 2.5, 0.0).to_u64(), g - 1)
+                                if m.v[m.at(qi, qj, r)] > 0.0 { break }
+                                far *= 0.6
+                            }
+                            d.pos = d.pos.add(back.add(v3(0.0, -0.12, 0.0)).scale(far))
+                            copy[q] = c.clay.dots.len()
+                            c.clay.dots.push(d)
+                        }
+                        t.patch(mut c, copy, out, true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Three or four dots around a point, facing `out`.
+priv fn Tile.patch(t: Tile, mut c: Cloud, ring: [u64; 4], out: math.Vec3, real: bool) {
+    let a = c.clay.dots[ring[0]].pos
+    let b = c.clay.dots[ring[1]].pos
+    let d = c.clay.dots[ring[2]].pos
+    let last = if ring[3] == NONE { a } else { c.clay.dots[ring[3]].pos }
+    let n = d.sub(a).cross(last.sub(b))
+    if ring[3] == NONE { n = b.sub(a).cross(d.sub(a)) }
+    let (p, q) = if n.dot(out) > 0.0 { (ring[1], ring[3]) } else { (ring[3], ring[1]) }
+    if ring[3] == NONE {
+        if n.dot(out) > 0.0 { c.clay.put(real, ring[0], ring[1], ring[2]) } else { c.clay.put(real, ring[0], ring[2], ring[1]) }
+        return
+    }
+    if a.distance_sq(d) < b.distance_sq(last) {
+        c.clay.put(real, ring[0], p, ring[2])
+        c.clay.put(real, ring[0], ring[2], q)
+    } else {
+        c.clay.put(real, ring[0], p, q)
+        c.clay.put(real, p, ring[2], q)
+    }
+}
+
+/// Whether a point of layer `k` lies well inside the ground of a lower island, where nobody can see it.
+pub fn Tile.buried(t: Tile, k: u64, p: math.Vec3) -> bool {
+    for q in 0..LAYERS {
+        if base(q) >= base(k) || !t.sheets[q].some { continue }
+        // The lower island's own wall steps back below its edge, so only what lies well inside of it is hidden.
+        let deep = read(t, t.sheets[q].h, p.x, p.z) - p.y
+        if deep > 1.2 && read(t, t.sheets[q].f, p.x, p.z) > 1.0 + t.step + 8.0 * step01(0.6, 4.0, deep) { return true }
+    }
+    false
+}
+
+priv const NONE: u64 = 0xffff_ffff
+
+/// The ground and the cliffs of every layer.
+pub fn Tile.carve(t: Tile, mut c: Cloud) {
+    let e = t.edge
+    for k in 0..LAYERS {
+        if !t.sheets[k].some { continue }
+        let level = base(k) - WATER
+        let m = t.crust(mut c, k)
+        // Dots on corners, on edges along x and on edges along z.
+        let on: Vec<u64> = Vec.with_capacity(e * e * 3)
+        for _ in 0..e * e * 3 { on.push(NONE) }
+        for j in 0..e - 1 {
+            for i in 0..e - 1 {
+                let real = i > 0 && j > 0 && i <= t.cells && j <= t.cells
+                let ci: [u64; 4] = [i, i, i + 1, i + 1]
+                let cj: [u64; 4] = [j, j + 1, j + 1, j]
+                // The part of the cell that is land, as a polygon.
+                let poly: Vec<u64> = []
+                let slot: Vec<u64> = []
+                for q in 0..4 {
+                    let w = (q + 1) % 4
+                    let a = cj[q] * e + ci[q]
+                    let b = cj[w] * e + ci[w]
+                    let fa = t.sheets[k].f[a]
+                    let fb = t.sheets[k].f[b]
+                    if fa > 0.0 {
+                        if on[a] == NONE { on[a] = t.lay(mut c, k, level, (ci[q].to_f32() - 1.0) * t.step, (cj[q].to_f32() - 1.0) * t.step) }
+                        poly.push(on[a])
+                        slot.push(NONE)
+                    }
+                    if differ(fa, fb) {
+                        let lo = std.num.min(a, b)
+                        let at = e * e * (if ci[q] == ci[w] { 2 } else { 1 }) + lo
+                        if on[at] == NONE {
+                            let m = fa / (fa - fb)
+                            on[at] = t.lay(mut c, k, level, (mix(ci[q].to_f32(), ci[w].to_f32(), m) - 1.0) * t.step, (mix(cj[q].to_f32(), cj[w].to_f32(), m) - 1.0) * t.step)
+                        }
+                        poly.push(on[at])
+                        slot.push(at)
+                    }
+                }
+                if poly.len() < 3 { continue }
+                for q in 1..poly.len() - 1 {
+                    c.clay.put(real, poly[0], poly[q], poly[q + 1])
+                    if real { t.fill(mut c, k, level, [poly[0], poly[q], poly[q + 1]]) }
+                }
+                // The lip is joined to the cliff below it.
+                let under = m.dot[m.at(i + 1, j + 1, 0)]
+                if under == NONE { continue }
+                for q in 0..poly.len() {
+                    let w = (q + 1) % poly.len()
+                    if slot[q] == NONE || slot[w] == NONE { continue }
+                    c.clay.put(real, poly[q], under, poly[w])
+                }
+            }
+        }
+        t.shell(mut c, k, m, on)
+        t.hem(mut c, k, on)
+    }
+}
+
+pub fn Clay.put(mut m: Clay, real: bool, a: u64, b: u64, c: u64) {
+    if real {
+        m.face(a, b, c)
+        return
+    }
+    m.ghosts.push(a.to_u32())
+    m.ghosts.push(b.to_u32())
+    m.ghosts.push(c.to_u32())
+}
+
+/// A hem hanging from the borders of the ground hides the cracks between tiles of different sizes.
+priv fn Tile.hem(t: Tile, mut c: Cloud, k: u64, on: Vec<u64>) {
+    let e = t.edge
+    let deep = v3(0.0, -0.10 - 0.55 * t.step, 0.0)
+    for side in 0..4 {
+        for i in 1..=t.cells {
+            let far = t.cells + 1
+            let pair: (u64, u64) = match side {
+                0 => (e + i, e + i + 1),
+                1 => (far * e + i, far * e + i + 1),
+                2 => (i * e + 1, (i + 1) * e + 1),
+                _ => (i * e + far, (i + 1) * e + far),
+            }
+            let (a, b) = pair
+            if on[a] == NONE || on[b] == NONE { continue }
+            let n = c.clay.dots.len()
+            for q in [on[a], on[b]] {
+                let d = c.clay.dots[q]
+                c.clay.dots.push(d)
+                d.pos = d.pos.add(deep)
+                c.clay.dots.push(d)
+            }
+            c.clay.face(n, n + 1, n + 2)
+            c.clay.face(n + 2, n + 1, n + 3)
+            c.clay.face(n, n + 2, n + 1)
+            c.clay.face(n + 2, n + 3, n + 1)
+        }
+    }
+}
+
+/// One dot of ground.
+priv fn Tile.lay(t: Tile, mut c: Cloud, k: u64, level: f32, x: f32, z: f32) -> u64 {
+    let h = read(t, t.sheets[k].h, x, z)
+    let pos = v3(x, h, z)
+    let l = t.light(k, pos)
+    let wx = t.ox + x.to_f64()
+    let wz = t.oz + z.to_f64()
+    let dry = step01(level + 0.02, level + 0.20, h)
+    let life = seam_life(wx, wz)
+    let g = if life > 0.01 { std.f32.exp(-seam(wx, wz).abs() / 0.40) * life * 0.42 } else { 0.0 }
+    c.clay.dots.push(Dot { pos, color: paint(0.24, 0.26, 0.29).scale(0.85 + 0.5 * noise2(wx / 3.1, wz / 3.1, WORLD + 402)), kind: ROCK, moss: dry * step01(0.10, 0.55, mossy(wx, wz)), sky: l.sky * mix(0.62, 1.0, dry), volt: l.volt, gold: l.gold + g, v: sat(0.5 - (h - level) * 1.25) })
+    c.clay.dots.len() - 1
+}
+
+/// Lays water over the part of a triangle of ground that lies below the water's level, so that it ends exactly
+/// where the ground comes up through it.
+priv fn Tile.fill(t: Tile, mut c: Cloud, k: u64, level: f32, tri: [u64; 3]) {
+    let from = c.clay.dots.len()
+    c.clay.flood(tri, level)
+    for q in from..c.clay.dots.len() { c.clay.dots[q] = t.wave(k, c.clay.dots[q].pos, c.clay.dots[q].sway) }
+}
+
+/// One dot of water: `u` tells how close a fall lands, 1 where it does and 0 from 7 metres on; red and green
+/// hold the way the water runs, from none at 0.5.
+priv fn Tile.wave(t: Tile, k: u64, p: math.Vec3, deep: f32) -> Dot {
+    let l = t.light(k, p)
+    let near: f32 = 0.0
+    let run = math.Vec3.ZERO
+    for b in t.brooks {
+        if b.layer != k { continue }
+        let dx = p.x - (b.x - t.ox).to_f32()
+        let dz = p.z - (b.z - t.oz).to_f32()
+        let far = std.f32.sqrt(dx * dx + dz * dz)
+        if b.fed { near = std.f32.max(near, sat(1.0 - std.f32.max(0.0, far - b.width * 0.30) / 7.0)) }
+        // From the pool to the lip, faster and faster.
+        let sx = (b.lx - b.x).to_f32()
+        let sz = (b.lz - b.z).to_f32()
+        let long = std.f32.sqrt(sx * sx + sz * sz) + 0.01
+        let along = (dx * sx + dz * sz) / long
+        let off = (dx * sz - dz * sx).abs() / long
+        let pull = step01(0.0, long, along) * step01(b.width * 0.5 + 1.6, b.width * 0.3, off)
+        run = run.add(v3(sx / long, 0.0, sz / long).scale(pull))
+    }
+    Dot { pos: p, color: v3(sat(0.5 + 0.5 * run.x), sat(0.5 + 0.5 * run.z), 0.0), kind: STILL, sky: l.sky, volt: l.volt, gold: l.gold, sway: sat(deep), u: near }
+}
+
+/// A dead bough on the ground, with a side twig or two, following the ground it fell on.
+priv fn Tile.twig(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, long: f32) {
+    let way = c.range(0.0, std.f32.TAU)
+    let from = c.clay.dots.len()
+    let start = at
+    let fork = at
+    for b in 0..3 {
+        let l = Limb.new()
+        let a = way + [0.0f32, 0.75, -0.65][b] + c.range(-0.15, 0.15)
+        let p = start
+        let reach = long * [1.0f32, 0.45, 0.35][b]
+        let thick = 0.035 * long * [1.0f32, 0.6, 0.5][b]
+        for i in 0..5 {
+            let v = i.to_f32() / 4.0
+            let h = read(t, t.sheets[k].h, p.x, p.z)
+            l.to(v3(p.x, h + thick * 0.5 + (if b > 0 { 0.16 * long * v } else { 0.05 * v }), p.z), thick * (1.0 - 0.75 * v))
+            if b == 0 && i == 1 { fork = p }
+            p = p.add(around(a + 0.35 * std.f32.sin(v * 4.0 + way)).scale(reach / 4.0))
+        }
+        start = fork
+        wrap_limb(mut c, l, Bark { seed: 700 + b.to_u32(), gap: 0.06, rough: 0.8, moss: 0.8 })
+    }
+    for q in from..c.clay.dots.len() { c.clay.dots[q].color = c.clay.dots[q].color.scale(0.6).add(paint(0.33, 0.30, 0.28).scale(0.6)) }
+}
+
+/// Broken rock, and everything that grows for a reason: see [[niches]].
+priv fn Tile.plant(t: Tile, mut c: Cloud) {
+    if t.level > 2 { return }
+    c.lod = t.level
+    // Stones come first; what grows keeps clear of them and of everything large.
+    let solids: Vec<(f32, f32, f32)> = []
+    for l in t.lamps { solids.push((l.x, l.z, if l.gold > 0.0 { 0.0 } else { l.reach * 0.62 })) }
+    let grid: f64 = 1.9
+    let i0 = std.f64.floor(t.ox / grid).to_i64()
+    let j0 = std.f64.floor(t.oz / grid).to_i64()
+    let n = (t.size.to_f64() / grid).to_i64() + 2
+    for j in j0 - 1..=j0 + n {
+        for i in i0 - 1..=i0 + n {
+            let s = WORLD + 500
+            let wx = (i.to_f64() + rnd(i, j, s).to_f64()) * grid
+            let wz = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * grid
+            let x = (wx - t.ox).to_f32()
+            let z = (wz - t.oz).to_f32()
+            let mine = x >= 0.0 && z >= 0.0 && x < t.size && z < t.size
+            if wx * wx + wz * wz < 4.0 { continue }
+            let pick = rnd(i, j, s + 2)
+            let roll = rnd(i, j, s + 3)
+            for k in 0..LAYERS {
+                if !t.sheets[k].some { continue }
+                let f = read(t, t.sheets[k].f, x, z)
+                if f < 0.8 || wetness(t.brooks, k, wx, wz) > -0.35 { continue }
+                let pos = v3(x, read(t, t.sheets[k].h, x, z), z)
+                // Broken rock lies at the foot of every cliff.
+                let foot = false
+                for q in 0..LAYERS { if base(q) > base(k) && t.sheets[q].some { let e = read(t, t.sheets[q].f, x, z); if e > -2.8 && e < 0.4 { foot = true } } }
+                let from = c.clay.dots.len()
+                let had = c.state
+                c.state = hash(i, j, s + 4 + k.to_u32()) | 1
+                if foot && pick < 0.55 || !foot && pick < 0.012 + 0.05 * step01(2.5, 0.5, f) {
+                    let size = if foot { 0.35 + 1.05 * roll * roll } else { 0.22 + 0.75 * roll * roll }
+                    solids.push((x, z, size * 1.1))
+                    if mine && (t.level < 2 || size > 0.55) { boulder_carved(mut c, pos.add(v3(0.0, -0.25 * size, 0.0)), size, hash(i, j, 77)) }
+                } else if mine && !foot && t.level < 2 && pick > 0.90 {
+                    // Boughs lie where a tree has dropped them.
+                    let near = t.spot(k, x, z, f).by[BY_TREE.to_u64()]
+                    if near > 0.0 && near < 4.0 { t.twig(mut c, k, pos, 0.8 + 1.6 * roll) }
+                }
+                c.state = had
+                t.touch(mut c, k, pos, from)
+            }
+        }
+    }
+    for g in t.sprouts() {
+        let k = g.layer
+        let at = v3(g.x, read(t, t.sheets[k].h, g.x, g.z), g.z)
+        let room: f32 = 9.0
+        for o in solids { let (ox, oz, r) = o; room = std.f32.min(room, std.f32.sqrt((ox - g.x) * (ox - g.x) + (oz - g.z) * (oz - g.z)) - r) }
+        let from = c.clay.dots.len()
+        let had = c.state
+        c.state = g.seed
+        if g.plant == FERNS {
+            let size = std.f32.min(g.size, room * 1.3)
+            if size > 0.35 { fern_carved(mut c, at.add(v3(0.0, -0.03, 0.0)), size) }
+            // A frond rests on the ground where it comes down to it, and never dips into it.
+            for q in from..c.clay.dots.len() {
+                let d = c.clay.dots[q]
+                let ground = read(t, t.sheets[k].h, d.pos.x, d.pos.z) + 0.02 + 0.06 * d.v
+                if d.pos.y < ground { d.pos.y = ground }
+                c.clay.dots[q] = d
+            }
+        } else if g.plant == CAPS { if room > 0.3 { caps(mut c, at.add(v3(0.0, 0.03, 0.0)), g.size, [8u64, 4, 3][t.level.to_u64()]) } }
+        else if g.plant == VINES { t.trail(mut c, k, at, g.size) }
+        else if t.level > 1 && g.size < 1.2 || room < 0.1 {}
+        else if g.plant == CRYSTALS { crystals(mut c, at, g.size) }
+        else if g.plant == BELLS { bells(mut c, at, g.size) }
+        else { reeds(mut c, at, g.size) }
+        c.state = had
+        t.touch(mut c, k, at, from)
+    }
+    if t.level > 0 { return }
+    // Small stones gather along the shores and lie scattered over the rest.
+    for i in 0..900 {
+        let x = c.unit() * t.size
+        let z = c.unit() * t.size
+        let size = 0.05 + 0.22 * std.f32.pow(c.unit(), 3.0)
+        let s = c.bits()
+        for k in 0..LAYERS {
+            if !t.sheets[k].some || read(t, t.sheets[k].f, x, z) < 0.2 { continue }
+            let h = read(t, t.sheets[k].h, x, z)
+            let w = wetness(t.brooks, k, t.ox + x.to_f64(), t.oz + z.to_f64())
+            if !(w > -0.9 && w < 0.35 && i % 2 == 0 || i % 90 == 0) { continue }
+            let from = c.clay.dots.len()
+            pebble(mut c, v3(x, h - 0.1 * size, z), size, s)
+            let l = t.light(k, v3(x, h, z))
+            for q in from..c.clay.dots.len() {
+                c.clay.dots[q].sky *= l.sky
+                c.clay.dots[q].volt = l.volt
+                c.clay.dots[q].gold = l.gold
+            }
+        }
+    }
+    for _ in 0..620 {
+        let x = c.unit() * t.size
+        let z = c.unit() * t.size
+        let seed = c.bits() | 1
+        let wx = t.ox + x.to_f64()
+        let wz = t.oz + z.to_f64()
+        if mossy(wx, wz) < 0.45 || noise2(wx / 2.7, wz / 2.7, WORLD + 560) < 0.08 { continue }
+        for k in 0..LAYERS {
+            if !t.sheets[k].some || read(t, t.sheets[k].f, x, z) < 0.6 || wetness(t.brooks, k, wx, wz) > -0.3 { continue }
+            if t.normal(k, x, z).y < 0.75 { continue }
+            let at = v3(x, read(t, t.sheets[k].h, x, z), z)
+            let l = t.light(k, at)
+            let had = c.state
+            c.state = seed
+            tuft(mut c, at, l.sky, l.volt, l.gold)
+            c.state = had
+        }
+    }
+}
+
+/// The light of a place falls on everything carved there since `from`.
+priv fn Tile.touch(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, from: u64) {
+    if c.clay.dots.len() == from { return }
+    let l = t.light(k, at)
+    for q in from..c.clay.dots.len() {
+        c.clay.dots[q].sky *= l.sky
+        c.clay.dots[q].volt = std.f32.max(c.clay.dots[q].volt, l.volt)
+        c.clay.dots[q].gold = std.f32.max(c.clay.dots[q].gold, l.gold)
+    }
+}
+
+/// Vines over the edge near `at`: roots grow out of the soil, grip the rim of the rock, and the vines hang from them.
+pub fn Tile.trail(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, size: f32) {
+    if t.level > 1 { return }
+    let land = t.sheets[k].f
+    let fx = read(t, land, at.x + 0.5, at.z) - read(t, land, at.x - 0.5, at.z)
+    let fz = read(t, land, at.x, at.z + 0.5) - read(t, land, at.x, at.z - 0.5)
+    if fx * fx + fz * fz < 0.05 { return }
+    let out = unit3(v3(-fx, 0.0, -fz))
+    let side = v3(-out.z, 0.0, out.x)
+    let many: u64 = 4
+    for i in 0..many {
+        let p = at.add(side.scale(size * 0.26 * (i.to_f32() - 1.5) + c.range(-0.35, 0.35)))
+        let long = size * c.range(0.35, 1.35)
+        let deep = c.range(1.0, 2.4)
+        let skew = c.range(-0.9, 0.9)
+        let thick = 0.030 + 0.016 * size
+        // Each finds its own place on the rim, or none.
+        let gap: f32 = -0.4
+        if read(t, land, p.x + out.x * gap, p.z + out.z * gap) <= 0.0 { continue }
+        while gap < 2.2 && read(t, land, p.x + out.x * gap, p.z + out.z * gap) > 0.0 { gap += 0.12 }
+        if gap >= 2.2 { continue }
+        let rim = p.add(out.scale(gap - 0.06))
+        rim = v3(rim.x, read(t, t.sheets[k].h, rim.x - out.x * 0.15, rim.z - out.z * 0.15), rim.z)
+        let l = Limb.new()
+        for q in 0..5 {
+            // From inside the soil up to the surface, along it, and over the rim.
+            let v = q.to_f32() / 4.0
+            let way = rim.sub(out.scale(deep * (1.0 - v))).add(side.scale(skew * (1.0 - v) * (1.0 - v)))
+            l.to(v3(way.x, read(t, t.sheets[k].h, way.x, way.z) + mix(-0.10, 0.45 * thick, sat(v * 4.0)) + 0.09 * v * v * v, way.z), thick * mix(0.45, 1.0, sat(v * 1.6)))
+        }
+        // The lip of the rock is worn round, so the root bows out over it before it follows the wall down.
+        l.to(rim.add(out.scale(0.19)).add(v3(0.0, 0.05, 0.0)), thick * 0.95)
+        l.to(rim.add(out.scale(0.31)).add(v3(0.0, -0.20, 0.0)), thick * 0.85)
+        l.to(rim.add(out.scale(0.27)).add(v3(0.0, -0.52, 0.0)), thick * 0.60)
+        l.to(rim.add(out.scale(0.12)).add(side.scale(0.4 * skew)).add(v3(0.0, -0.95, 0.0)), thick * 0.25)
+        let had = c.state
+        if t.level == 0 { wrap_limb(mut c, l, Bark { seed: 760 + i.to_u32(), gap: 0.05, rough: 0.7, moss: 0.6 }) }
+        c.state = had
+        vine(mut c, rim.add(out.scale(0.30)).add(v3(0.0, -0.20, 0.0)), out, size, long)
+        if t.level == 0 && c.unit() < 0.6 { vine(mut c, rim.add(out.scale(0.29)).add(side.scale(0.06)).add(v3(0.0, -0.42, 0.0)), out, size * 0.8, long * 0.6) }
+    }
+}
+
+/// Cells along a side of a tile of a level: the horizon needs fewer.
+pub fn patch_of(level: u32) -> u64 { [PATCH, 24, 20, 18, 14][level.to_u64()] }
+
+/// A square of forest at a level of detail, as triangles.
+pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud { carve_surveyed(Tile.survey(tx, tz, level, patch_of(level)), tx, tz) }
+
+/// Carves a square that has been surveyed, which may have lost some of its islands since.
+pub fn carve_surveyed(t: Tile, tx: i32, tz: i32) -> Cloud {
+    let level = t.level
+    let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
+    c.carved = true
+    c.clay.off = v3(centred(t.ox), 0.0, centred(t.oz))
+    t.carve(mut c)
+    t.gild(mut c, false)
+    if level < 2 { t.gild(mut c, true) }
+    t.plant(mut c)
+    for b in t.brooks {
+        let x = (b.lx - t.ox).to_f32()
+        let z = (b.lz - t.oz).to_f32()
+        // From afar an island may be too small to be seen; its fall must not hang in the air alone.
+        if level > 2 && read(t, t.sheets[b.layer].f, x - b.ox * 0.5 * t.step, z - b.oz * 0.5 * t.step) <= 0.0 { continue }
+        if x >= 0.0 && z >= 0.0 && x < t.size && z < t.size { cascade(mut c, b, v3(x, base(b.layer) - WATER, z), level) }
+    }
+    c
+}

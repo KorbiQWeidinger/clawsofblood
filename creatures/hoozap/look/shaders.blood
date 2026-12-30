@@ -1,439 +1,480 @@
-/// The GLSL programs, kept here so the host page holds no artwork of its own.
+/// The GLSL. Light is painted: soft gradients between chosen colours and strong coloured rims, not measured physics.
+/// All colours are picked as they appear on screen, most of them straight from the inspiration image.
 namespace hoozap
 
 const COMMON: str = """
+#version 300 es
 precision highp float;
 precision highp int;
-uniform vec4 U[40];
-// 1 for the half that is stored, -1 for its mirror image, and the part to show alone or -1 for all.
-uniform float side;
-uniform int only;
-// How many pieces a filament is bent from: more when the camera is near.
-uniform float bends;
-// Seconds on the clock, and how far an attack is charged, from 0 to 1.
-uniform vec2 pulse;
+uniform vec4 U[8];
+// Seconds on the clock, how far an attack is charged and how far the eyes are shut, both from 0 to 1.
+uniform vec3 pulse;
+// What sets this bird apart: see `traits_of` in shape/looks.blood. And where it stands.
+uniform vec4 kin[7]; uniform vec3 place;
+// 1 for the white bird with golden lightning, else 0.
+#define SNOW kin[4].w
 #define EYE U[4].xyz
-#define PX U[4].w
-#define KEY U[24].xyz
-#define WARM U[25].xyz
-#define COLD U[26].xyz
-#define SKYR U[36].xyz
-#define SKYF U[37].xyz
-#define HAZE U[36].w
-mat4 VP(){ return mat4(U[0],U[1],U[2],U[3]); }
-mat3 BR(){ return mat3(U[8].xyz,U[9].xyz,U[10].xyz); }
-// Bright values are squeezed before the multisample resolve so hot edges stay smooth.
-vec4 pack(vec3 c){ c=max(c,0.); return vec4(c/(1.+max(c.r,max(c.g,c.b))),1.); }
 float sat(float x){ return clamp(x,0.,1.); }
-vec3 lin(vec3 c){ return c*c*(c*.3+.7); }
+float sq(float x){ return x*x; }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 """
 
 const VERT: str = """
 layout(location=0) in vec3 aPos;
-layout(location=1) in vec2 aWide;
-layout(location=2) in vec4 aTipX;
-layout(location=3) in vec2 aBowY;
-layout(location=4) in vec3 aCol;
-layout(location=5) in uint aKind;
-layout(location=6) in vec3 aNor;
-layout(location=7) in uint aBone;
-layout(location=8) in vec4 aOpenA;
-layout(location=9) in vec4 aOpenB;
-float h3(vec3 p){ return hash(p.xy+p.z*37.); }
-vec3 wob(vec3 p){
-  vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec3 s=vec3(0.);
-  for(int k=0;k<8;k++){ vec3 o=vec3(k&1,(k>>1)&1,k>>2); vec3 w=mix(1.-f,f,o); vec3 q=i+o;
-    s+=w.x*w.y*w.z*vec3(h3(q),h3(q+vec3(19.,7.,3.)),h3(q+vec3(5.,31.,11.))); }
-  return s*2.-1.;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aSpot;
+layout(location=3) in vec2 aMore;
+layout(location=4) in uvec2 aKind;
+layout(location=5) in vec2 aLeaf;
+// First how far a point goes along with the head, or the turn of a wing feather. Then up to half the tail, past it the wing.
+layout(location=6) in vec2 aRig;
+uniform int only;
+// How far the bird takes the pose of the inspiration image: 0 is the rest pose.
+uniform float pose;
+// How much it lives, 0 or 1.
+uniform float life;
+// The turn of the head: the axis, as long as the angle.
+uniform vec3 turn;
+// How far the wings are folded, from 0 to 1.
+uniform float fold;
+const vec2 SHOULDER=vec2(.69,.41), ARMWAY=vec2(1.62,1.40);
+vec2 swing(vec2 v,float a){ float s=sin(a),c=cos(a); return vec2(c*v.x+s*v.y,c*v.y-s*v.x); }
+// Folds the wing: the arm comes down and pulls together, every feather turns until all point down and back, and the whole
+// lies round the flank with its back outside. There `over` lifts the small feathers off the long ones and tucks the bare arm in.
+void folded(inout vec3 p,inout vec3 n,float t,float turn_,float over,vec2 seat){
+  float m=sign(p.x), feather=step(1e-4,turn_), g=fold*mix(smoothstep(0.,.22,t),1.,feather);
+  p.x*=m; n.x*=m;
+  float a=3.14159*mix(.68,turn_,feather)*g, lie=smoothstep(.25,1.,g), d=-.10-p.z;
+  vec2 q=swing(p.xy-SHOULDER-ARMWAY*t,a)+SHOULDER+swing(ARMWAY,2.14*g)*t*mix(1.,.30,g), k=swing(n.xy,a);
+  // The small feathers take their seats like roof tiles: along the arm from back to front, across it from top to bottom.
+  if(over>0.) q=mix(q,swing(p.xy-SHOULDER-ARMWAY*t-vec2(-.654,.757)*seat.y,a)+SHOULDER+vec2(-.04-.95*(1.-t),.38-.92*seat.x-.36*t),lie);
+  float u=q.x-SHOULDER.x, f=1.5708*g, s=sin(f), c=cos(f);
+  vec3 open=vec3(SHOULDER.x+u*c+d*s,q.y,-.10+u*s-d*c), way=vec3(k.x*c-n.z*s,k.y,k.x*s+n.z*c);
+  // Round the flank, close to the plumage and thin. The feathers next to the shoulder slide back over it.
+  float y=(q.y+.20)/1.02, r=1.03*sqrt(max(.30,1.-(y>0.?1.05:.62)*y*y))+.03+.22*d+over, w=(u+.30-(over>0.?0.:.26)*(1.-t)*feather)/r;
+  vec3 near=vec3(r*cos(w),q.y,-.02+.94*r*sin(w));
+  float e=w*lie; way=vec3(way.x*cos(e)-way.z*sin(e),way.y,way.x*sin(e)+way.z*cos(e));
+  p=mix(open,near,lie); n=way; p.x*=m; n.x*=m;
 }
-// No creature is a perfect mirror image. Two slow fields of drift, a different one on each side, turn and
-// stretch whole feathers and locks without tearing any; both fade out on the face, the beak and the feet.
-vec3 drift(vec3 p){
-  float far=max(0.,p.x-.55), k=aBone==4u?0.:aBone==1u?.35*smoothstep(.55,.05,p.z)+.12:1.;
-  vec3 q=p+vec3(side*41.,side*17.,3.);
-  return (wob(q*vec3(1.5,1.7,1.2))*vec3(.022,.040,.050)*min(far,2.2)+wob(q*4.3)*.020)*k;
-}
-// Everything below works on the particle after it was put on its side of the bird.
-void place(vec3 p,out vec3 q){ q=aKind==5u?p:p+drift(p); q.x*=side; }
-float open6(vec3 d){ d.x*=side; vec3 w=d*d; return dot(w, vec3(d.x>0.?aOpenA.x:aOpenA.y, d.y>0.?aOpenA.z:aOpenA.w, d.z>0.?aOpenB.x:aOpenB.y)); }
-void bend(inout vec3 p,inout vec3 n,mat4 m,float k){ p=mix(p,(m*vec4(p,1.)).xyz,k); n=mix(n,mat3(m)*n,k); }
-mat4 joint(int i){ return mat4(vec4(U[i].xyz,0.),vec4(U[i+1].xyz,0.),vec4(U[i+2].xyz,0.),vec4(U[i+3].xyz,1.)); }
-// Below its middle the back of the head bends exactly as the neck beneath it does, so the nape never opens.
-float nape(vec3 p){ return mix(1.,smoothstep(-.10,1.0,p.y),smoothstep(.50,-.15,p.z)); }
-// The coat of the body stretches smoothly into the neck and the tail.
-void pose(inout vec3 p,inout vec3 n){
-  if(aKind==5u) return; // the chest mark stays upright
-  if(aBone==0u){
-    float neck=smoothstep(-.10,1.0,p.y)*smoothstep(1.05,.55,abs(p.x)), rump=.85*smoothstep(-.40,-.95,p.y);
-    if(neck>0.) bend(p,n,joint(12),neck); else if(rump>0.) bend(p,n,joint(16),rump);
-  }
-  else if(aBone==1u) bend(p,n,joint(12),nape(p));
-  else if(aBone==3u) bend(p,n,joint(16),1.);
-  else if(aBone==4u) bend(p,n,joint(20),1.);
-}
-bool hidden(){ return only>=0&&int(aBone)!=only; }
-"""
-
-const STRAND_VS: str = """
-out vec3 vCol;
-out float vSide;
-out float vEdge;
-out float vA;
+@@RIG@@
+vec3 spin(vec3 v,vec3 axis,float a){ float c=cos(a); return v*c+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-c); }
+mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
+out vec3 vP; out vec3 vN; out vec3 vRest; out float vHead; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
-  int row=gl_VertexID>>1; float edge=(gl_VertexID&1)==0?-1.:1.;
-  float t=float(row)/bends;
-  float w=aWide.x*.125, seed=aWide.y, glow=aOpenB.z, heat=aOpenB.w;
-  vec3 tip=aTipX.xyz*2., bow=vec3(aTipX.w,aBowY)*.5;
-  vec3 a,b,m,n=aNor*vec3(side,1.,1.);
-  place(aPos,a); place(aPos+tip,b); place(aPos+tip*.5+bow*2.,m);
-  bool gone=hidden();
-  { vec3 z=n; pose(b,z); z=n; pose(m,z); pose(a,n); }
-  mat3 B=BR(); vec3 kl=KEY*B, wl=WARM*B, cl=COLD*B;
-  a=B*a; b=B*b; m=B*m; n=normalize(B*n);
-  vec3 p=mix(mix(a,m,t),mix(m,b,t),t);
-  vec3 T=normalize(mix(m-a,b-m,t)+vec3(1e-5));
-  vec3 V=normalize(EYE-p);
-  vec3 S=normalize(cross(T,V)+vec3(0.,1e-6,0.));
-  float prof=aKind==0u?mix(.95,.05,t*t)*(t<.01?.7:1.):aKind==1u?mix(1.,.55,t*t):aKind==3u?((t<.01||t>.99)?.12:1.):1.;
-  float px=length(EYE-p)/PX, wide=w*prof, want=gone?0.:max(wide,px*1.05);
-  gl_Position=VP()*vec4(p+S*edge*want*.5,1.);
-  vSide=edge;
-  vA=min(1.,want<=0.?0.:max(wide,px*(aKind==0u?.54:.60))/want); if(aKind==3u) vA=1.;
-  // Equal alphas would cover the same samples and never add up, so each hair gets its own.
-  if(aKind==0u&&vA<1.) vA=clamp(vA+(seed-.5)*1.1,.2,1.);
-  bool barb=aKind==1u||aKind==2u;
-  if(barb&&dot(n,V)<0.) n=-n;
-  float nv=dot(n,V);
-  float ok=mix(.22,1.,open6(kl)), ow=open6(wl), oc=open6(cl);
-  float up=mix(aOpenA.w,aOpenA.z,n.y*.5+.5);
-  float all=dot(aOpenA,vec4(.16))+dot(aOpenB.xy,vec2(.18));
-  vec3 alb=lin(aCol)*(1.+.10*wob(aPos*3.1+side*23.).x);
-  bool spark=aKind>=4u; if(spark) heat=0.;
-  alb=mix(alb,vec3(.60,.335,.115),heat*(aKind==0u?smoothstep(.35,1.,t):smoothstep(.0,.9,t))*.92);
-  float root=aKind==0u?mix(mix(.30,.72,glow),mix(1.36,1.16,glow),smoothstep(0.,.9,t)):mix(.56,1.34,t*t*.6+t*.4);
-  // Diffuse with a soft terminator.
-  float kd=sat((dot(n,KEY)+.35)/1.35); kd*=kd*.4+.6;
-  vec3 H=normalize(KEY+V); float th=dot(T,H), sh=sqrt(max(0.,1.-th*th));
-  float sp=pow(sh,aKind==0u?38.:60.)*sat(dot(n,KEY)*.8+.35);
-  vec3 c=alb*(vec3(1.22,1.18,1.18)*1.5*kd*ok);
-  c+=alb*mix(vec3(.34,.42,.50),vec3(.58,.68,.84),n.y*.5+.5)*1.1*mix(.5,1.,up)*all;
-  // A gentle fill from the lens keeps the face readable from everywhere.
-  c+=alb*vec3(.74,.74,.86)*.95*sat(nv)*open6(normalize(V*B))*all;
-  c*=root*mix(.45,1.,smoothstep(.12,.62,all));
-  c+=(alb*.8+.04)*sp*ok*vec3(.95,.92,1.)*(barb?.42:.34)*root;
-  // Light wrapping around the silhouette from behind.
-  float f=1.-abs(nv);
-  float fr=barb?pow(sat(f),2.)*.55+.10:smoothstep(.45,1.,f);
-  float tr=aKind==0u?smoothstep(.05,1.,t):.7;
-  vec3 warm=vec3(1.45,1.02,.80), cold=vec3(.10,.78,1.10);
-  c+=warm*(alb*.7+.16)*fr*tr*pow(sat(dot(n,WARM)*.62+.42),2.)*ow*(aKind==0u?5.0:2.8);
-  c+=cold*(alb*.9+.17)*fr*tr*pow(sat(dot(n,COLD)*.62+.42),2.)*oc*(aKind==0u?5.8:4.6);
-  // Thin vanes glow when lit from behind.
-  if(aKind==1u) c+=alb*(warm*ow*sat(-dot(n,WARM)+.2)+cold*oc*sat(-dot(n,COLD)+.2))*.35;
-  if(aKind==1u) c+=lin(aCol)*glow*3.4;
-  if(aKind==2u) c=c*.8+alb*.16*(ow+oc)+lin(aCol)*glow*4.6;
-  if(aKind==3u) c=vec3(1.,.47,.10)*(2.+4.*fract(seed*9.7));
-  if(aKind<=1u) c+=vec3(.95,.45,.14)*heat*smoothstep(.3,1.,t)*.05;
-  // Teal sheen where light runs along the blue parts of the coat.
-  if(aKind<=1u) c+=vec3(.0,.30,.32)*sat((alb.b-alb.r)*7.)*sat(1.-alb.r*6.)*(1.-heat)*pow(sh,9.)*(.25+.75*kd)*ok*root*.24;
-  if(spark){
-    // Each feather flashes for a moment every now and then, and the light runs outward along it.
-    float lit=0.;
-    if(aKind==4u){
-      float id=aOpenB.w*7.3+side*3.1, beat=pulse.x*.21+id, n=floor(beat), at=fract(beat)*4.8;
-      if(hash(vec2(n,id*13.))>.62) lit=smoothstep(glow*.35,glow*.35+.05,at)*exp(-max(0.,at-glow*.35)*5.5)*(.55+.45*sin(at*70.));
+  float wing=max(0.,aRig.y*2.-1.);
+  bool plume=aKind.y==2u&&(aKind.x==3u||aKind.x>12u);
+  vec2 aPull=vec2(plume?0.:aRig.x,aRig.y<.5?aRig.y*2.:0.);
+  vP=aPos; vN=aNor; vRest=aPos; vHead=aPull.x;
+  // Idle life. All of it follows from the place in the rest pose, so the skin stays whole.
+  if(life>0.){
+    float side=abs(aPos.x), n=aMore.x*40., breath=sin(pulse.x*1.75), t=pulse.x;
+    float chest=exp(-pow((aPos.y-.02)/.48,2.))*smoothstep(1.3,.7,side);
+    vP.xz*=1.+.020*(.5+.5*breath)*chest*life;
+    float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55)*(1.-fold);
+    if(aKind.y!=1u) vP.y+=life*.022*beat*out_*out_;
+    // Every long feather gives a little in the air, most at its tip.
+    if(aKind.x==3u||aKind.x==14u&&aKind.y==2u||aKind.x==15u){
+      float u=(aKind.x==15u?1.:aSpot.x*4.-2.)*(1.-.8*fold), s=aKind.x==3u?n:floor(aPos.y*5.);
+      vP.z+=life*u*u*(.040*sin(t*1.75-1.3-aPos.y*1.2)+.012*sin(t*4.3+aPos.y*5.));
+      vP.y+=life*u*u*.010*sin(t*2.6+aPos.y*4.);
     }
-    lit=max(lit,pulse.y*(.86+.14*sin(pulse.x*23.+glow*30.)));
-    c=mix(c*.8,vec3(.10,.95,1.25)*(aKind==4u?3.4:2.6),sat(lit));
+    if(aPull.y>0.){ float d=max(0.,-.6-aPos.y)*aPull.y; vP.x+=life*.05*d*d*sin(t*.9); vP.z+=life*.05*d*d*sin(t*1.75-1.); }
+    vP.y+=.012*breath*aPull.x;
   }
-  vCol=c;
-  vEdge=(aKind<=1u)?1.:0.;
-}
-"""
-
-const STRAND_FS: str = """
-in vec3 vCol;
-in float vSide;
-in float vEdge;
-in float vA;
-out vec4 o;
-void main(){ vec3 c=max(vCol*mix(1.,1.08-.2*vSide*vSide,vEdge),0.); o=vec4(c/(1.+max(c.r,max(c.g,c.b))),vA); }
-"""
-
-const DISC_VS: str = """
-out vec3 vCol; out vec3 vN; out vec3 vP; out vec2 vQ; out vec4 vOpen; flat out uint vKind; out float vGlow;
-void main(){
-  vec2 q=vec2((gl_VertexID&1)==0?-1.:1.,(gl_VertexID&2)==0?-1.:1.);
-  float w=aWide.x*.125;
-  vec3 p,n=aNor*vec3(side,1.,1.); place(aPos,p); pose(p,n);
-  mat3 B=BR(); vec3 kl=KEY*B, wl=WARM*B, cl=COLD*B;
-  // Scales are shaded by their own relief but lie flat on the foot, so neighbours never cut into each other.
-  vec3 g=n; if(aKind==2u&&dot(aTipX.xyz,aTipX.xyz)>.01){ g=aTipX.xyz*vec3(side,1.,1.); vec3 z=aPos*vec3(side,1.,1.); pose(z,g); }
-  p=B*p; n=normalize(B*n); g=normalize(B*g);
-  w=hidden()?0.:max(w,length(EYE-p)/PX*.8);
-  vec3 t=normalize(cross(g,abs(g.y)<.9?vec3(0,1,0):vec3(1,0,0))), u=cross(g,t);
-  vec3 s=p+(t*q.x+u*q.y)*w;
-  gl_Position=VP()*vec4(s,1.);
-  vQ=q; vN=n; vP=s; vCol=lin(aCol); vKind=aKind; vGlow=aOpenB.z;
-  float all=dot(aOpenA,vec4(.16))+dot(aOpenB.xy,vec2(.18));
-  vOpen=vec4(open6(kl),open6(wl),open6(cl),all);
-}
-"""
-
-const ENV: str = """
-// A small studio around the camera, for reflections.
-vec3 studio(vec3 r){
-  float x=dot(r,U[5].xyz), z=dot(r,normalize(vec3(U[7].x,0.,U[7].z)));
-  vec3 c=mix(vec3(.02,.05,.07),vec3(.10,.24,.32),r.y*.5+.5);
-  c+=vec3(1.5,1.35,1.2)*2.6*smoothstep(.72,.97,dot(r,KEY));
-  c+=vec3(1.5,.95,.6)*1.6*smoothstep(.45,.95,dot(r,WARM));
-  c+=vec3(.10,.85,1.1)*1.8*smoothstep(.45,.95,dot(r,COLD));
-  c+=vec3(.4,.45,.6)*.25*smoothstep(.0,.9,z);
-  return c;
-}
-"""
-
-const DISC_FS: str = """
-in vec3 vCol; in vec3 vN; in vec3 vP; in vec2 vQ; in vec4 vOpen; flat in uint vKind; in float vGlow;
-out vec4 o;
-void main(){
-  if(dot(vQ,vQ)>1.) discard;
-  vec3 N=normalize(vN), V=normalize(EYE-vP);
-  float nv=dot(N,V); float f=1.-sat(nv);
-  float kd=sat((dot(N,KEY)+.25)/1.25);
-  vec3 c=vCol*(vec3(1.3,1.2,1.14)*2.3*kd*vOpen.x+mix(vec3(.10,.18,.24),vec3(.5,.62,.85),N.y*.5+.5)*.9*vOpen.w+vec3(.35,.38,.5)*sat(nv)*vOpen.w);
-  vec3 H=normalize(KEY+V); float nh=sat(dot(N,H));
-  vec3 R=reflect(-V,N); vec3 env=studio(R);
-  if(vKind==1u){ // horn: warm, satin, a little metallic
-    env=mix(vec3(dot(env,vec3(.33))),env,.6); float solid=smoothstep(.004,.03,vCol.r); vec3 F=solid*mix(vCol*1.1+.04,vec3(1.),pow(f,5.)*.6);
-    c=c*.72+F*env*.62*vOpen.w+F*(pow(nh,60.)*2.6+pow(nh,14.)*.42)*vOpen.x;
-    c+=vec3(.10,.60,.85)*pow(f,3.)*sat(dot(N,COLD)+.2)*vOpen.z*.7;
-    c+=vec3(1.4,.95,.7)*pow(f,3.)*sat(dot(N,WARM)+.3)*vOpen.y*1.0;
-  } else if(vKind==2u){ // skin: soft, a little moist, and light bleeds through where it is thin
-    float wrap=sat((dot(N,KEY)+.6)/1.6);
-    c=c*.72+vCol*vec3(.55,.80,1.10)*wrap*wrap*.55*vOpen.x+vCol*vec3(.30,.75,1.25)*pow(f,2.)*.6*vOpen.w;
-    c+=(.035+.22*pow(f,4.))*env*.85*vOpen.w+(pow(nh,22.)*.17+pow(nh,90.)*.34)*vOpen.x;
-    c+=vec3(.10,.60,.85)*pow(f,3.)*sat(dot(N,COLD)+.2)*vOpen.z*.8+vec3(1.4,.95,.7)*pow(f,3.)*sat(dot(N,WARM)+.3)*vOpen.y*.6;
-  } else if(vKind==3u){
-    c=c*.7+(vec3(.035)+pow(f,4.)*.07)*env*vOpen.w+pow(nh,50.)*.30*vOpen.x;
-  } else if(vKind==4u){
-    c=c*.50+vCol*env*.22+vec3(1.,.50,.14)*vGlow*.55+vec3(1.3,.8,.45)*pow(f,2.)*.25;
+  if(fold>0.&&wing>0.) folded(vP,vN,wing,plume?aRig.x:0.,!plume?-.13*smoothstep(.15,.45,wing):aKind.x==13u&&aNor.z<0.?.17-.02*wing:0.,aSpot.yz*4.-2.);
+  if(rig[5].w>0.){
+    if(wing>0.) aloft(vP,vN,wing,plume?aRig.x:0.,aKind.x==13u?aSpot.z*4.-2.:0.,aKind.x==3u||aKind.x==14u?aSpot.x*4.-2.:aKind.x==15u?1.:aKind.x==16u?.7:0.);
+    if(aKind.x==9u||aKind.x==10u) trailing(vP,vN);
+    // Its outer feathers fan out, the middle one stays. The shine goes by its place.
+    if(aPull.y>0.) steered(vP,vN,aPull.y,aKind.x==4u?(aMore.x>.8?0.:sign(aPos.x)):aKind.x==14u?sign(aPos.x)*smoothstep(.24,.34,abs(aPos.x)):clamp((aSpot.x*4.-2.)*2.5,-1.,1.));
   }
-  o=pack(c);
+  // The head turns as one solid piece round the base of the skull. Every place on the neck takes a part of the angle, so nothing shears.
+  float angle=length(turn);
+  if(angle>1e-5&&aPull.x>0.){
+    vec3 axis=turn/angle, k=vec3(0.,.56,-.04); float a=angle*aPull.x;
+    vP=spin(vP-k,axis,a)+k+vec3(0.,.06*(1.-axis.y*axis.y)*sin(angle)*aPull.x,0.); vN=spin(vN,axis,a);
+  }
+  if(pose>0.&&aPull.y>0.){ mat3 m=roll(-.33*pose*aPull.y); vec3 k=vec3(0.,-.64,-.60); vP=m*(vP-k)+k; vN=m*vN; }
+  if(aKind.x==16u){
+    // A bolt between two feathers: it strikes for a moment, on a new path several times a second, a little more often while charging.
+    float n=aMore.x*83., wait=8.+7.*hash(vec2(n,2.)), beat=mod(pulse.x+n*1.7,wait), step_=floor(pulse.x*13.+n);
+    float idle=step(beat,.42)*(1.-.5*beat/.42)*step(.22,hash(vec2(step_,n))), again=mod(pulse.x+n*2.3,6.+4.*hash(vec2(n,3.))), hot=step(again,.42)*(1.-.5*again/.42)*step(.22,hash(vec2(step_,n+5.)))*step(.2,pulse.y);
+    float fire=max(idle,hot)*step(fold,.02), t=aSpot.y*4.-2., k=floor(t*12.+.5);
+    vec3 way=normalize(vN), side=normalize(cross(way,(EYE-place)/kin[0].x-vP));
+    float bend=(hash(vec2(k,step_+n))-.5)*.75+(hash(vec2(floor(k*.5),step_+n+9.))-.5)*.45;
+    vP+=side*(bend*.20*aLeaf.x*smoothstep(0.,.12,t)*smoothstep(1.,.88,t)+(aSpot.x*4.-2.)*(.034+.026*SNOW)*step(.01,fire)*(.45+.55*sin(3.14159*sat(t*.92+.04))));
+    vHead=fire; vN=vec3(0.,0.,1.);
+  }
+  if(aKind.x==15u){
+    // An ember leaves its tip, drifts outward and up, and burns out.
+    float n=aMore.x*31.7+(aPos.x<0.?.5:0.), t=fract(pulse.x*(.10+.12*fract(n*3.7))+n*5.3), a=6.2832*fract(n*9.1);
+    vec2 k=(aSpot.xy*2.-1.)*2.; float s=.013*(1.-t)*(.5+fract(n*13.));
+    vP+=vec3(sign(aPos.x)*(.03+.42*t),.30*t*fract(n*2.3)-.10*t+.05*sin(t*9.+n),.15*sin(n*4.)*t)+vec3(.05*cos(a),.05*sin(a),0.);
+    vP+=U[5].xyz*(k.x*s*1.7+k.y*s*.35)+U[6].xyz*(k.y*s*.6+k.x*s*.7);
+    vN=vec3(0.,0.,1.);
+  }
+  vP=vP*kin[0].x+place;
+  vSpot=(aSpot*2.-1.)*2.; vSeed=aMore.x; vOpen=aMore.y; vKind=int(aKind.x); vLeaf=aLeaf;
+  bool bare=only==9&&aKind.x>=11u&&aKind.x<=13u;
+  gl_Position=bare||only>=0&&only<9&&int(aKind.y)!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
 }
 """
 
-const EYE_VS: str = """
-uniform int eye;
-out vec3 vP;
-void main(){
-  vec2 q=vec2((gl_VertexID&1)==0?-1.:1.,(gl_VertexID&2)==0?-1.:1.);
-  vec4 s=U[27+eye*4];
-  vec3 F=normalize(EYE-s.xyz); vec3 r=normalize(cross(vec3(0,1,0),F)), u=cross(F,r);
-  vP=s.xyz+F*s.w+(r*q.x+u*q.y)*s.w*1.15;
-  gl_Position=VP()*vec4(vP,1.);
-}
-"""
-
-const EYE_FS: str = """
-uniform int eye;
-in vec3 vP;
+const FRAG: str = """
+uniform vec4 rig[7];
+in vec3 vP; in vec3 vN; in vec3 vRest; in float vHead; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
+// Where the eyes look: right and up.
+uniform vec2 gaze;
 out vec4 o;
+// The bird's own colours: what becomes of a blue of the plumage, and of the cyan light of the lightning.
+vec3 dyed(vec3 c){ float w=min(c.r,min(c.g,c.b));
+  // White plumage: the painted shapes stay, but all except the deepest shade turns to snow with cool shadows.
+  if(SNOW>.5){ float l=dot(c,vec3(.3,.5,.2)), s=l*l/(l*l+.0060); return mix(vec3(.31,.37,.49),vec3(.96,.975,1.),s)*(1.+.12*smoothstep(.2,.7,l)); }
+  return max(vec3(0.),w*kin[3].w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[3].xyz+(c.b-w)*kin[4].xyz); }
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[5].xyz+(c.b-w)*kin[6].xyz); }
+// The heart of a bolt is white, or pale gold where white would drown in the plumage.
+vec3 core(vec3 c){ return mix(zap(c),vec3(1.,.74,.24),SNOW); }
+#define CYAN zap(vec3(.10,.72,.92))
+const vec3 WARM=vec3(1.,.80,.62), GOLD=vec3(.93,.72,.44), INK=vec3(.055,.085,.150);
+// The white markings of the face, over a face drawing in pixels: 1 inside, soft at the border.
+float seg(vec2 p,vec3 a,vec3 b){ vec2 d=b.xy-a.xy; float t=sat(dot(p-a.xy,d)/dot(d,d)); return mix(a.z,b.z,t)-length(p-a.xy-d*t); }
+float mask(vec2 q){
+  // The two halves of the face have the same drawing, but not quite the same border.
+  q+=(vec2(vn(q*.021+3.),vn(q*.021+40.))-.5)*7.*smoothstep(35.,90.,length(q));
+  vec2 p=vec2(abs(q.x),q.y);
+  vec2 a=p; a.y-=kin[1].x*smoothstep(10.,60.,p.x);
+  float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(5.,-34.,20.),vec3(12.,0.,18.)),seg(a,vec3(12.,0.,18.),vec3(28.,36.,22.))),
+    max(max(seg(a,vec3(28.,36.,22.),vec3(56.,67.,24.)),seg(a,vec3(56.,67.,24.),vec3(90.,82.,21.))),max(seg(a,vec3(90.,82.,21.),vec3(128.,89.,14.)),seg(a,vec3(128.,89.,14.),vec3(180.,87.,0.)))));
+  float disc=(1.-length((p-vec2(0.,-4.))/vec2(182.,137.)))*137.;
+  float patch_=(length((p-vec2(110.,8.))/vec2(88.,66.))-1.)*66.;
+  float low=20.-(p.y-(p.x-60.)*.10);
+  return max(b,min(min(disc,patch_),low));
+}
+// A jagged line: the offset at `x`.
+float zig(float x,float id){ float i=floor(x); return mix(hash(vec2(i,id)),hash(vec2(i+1.,id)),x-i)-.5; }
+// The circle and line of the standing stones: how far a point of the chest lies outside the stroke.
+float mark(vec2 m){ float r=length(m); return min(abs(r-.088),max(abs(m.x),max(abs(m.y)-.245,.088-r)))-.0165*smoothstep(.275,.12,abs(m.y))-.003; }
+// The rare second mark: a small bolt on either side of the ring.
+float marks(vec2 m){ float d=mark(m); if(kin[2].z>.5){ vec2 p=vec2(abs(m.x),m.y); d=min(d,-max(seg(p,vec3(.300,.205,.004),vec3(.205,.012,.026)),max(seg(p,vec3(.205,.012,.026),vec3(.285,.030,.026)),seg(p,vec3(.285,.030,.026),vec3(.180,-.205,.004))))); } return d; }
+// How bright a charge runs through the chest right now.
+uniform float surge;
+// Fine lines that fade out before they get smaller than a pixel.
+float strands(float x,float y){ return (vn(vec2(x,y))-.5)*smoothstep(.75,.25,fwidth(x)); }
+void paint(){
+  float solid=1.;
+  if(vKind==16){ float a=abs(vSpot.x), g=sat(1.-a); o=vec4((core(vec3(.80,.97,1.))*smoothstep(.26,.10,a)+zap(vec3(.05,.62,.85))*g*g*.75)*vHead,1.); return; }
+  if(vKind==15){ float r=length(vSpot.xy); o=vec4(vec3(1.,.62,.22)*sat(1.-r)*(.7+.5*hash(vec2(floor(pulse.x*9.),vSeed*77.)))*1.5*kin[2].w,1.); return; }
+  if(vKind==14){
+    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y)*smoothstep(.995,.86,vSpot.x);
+    o=vec4(vec3(.60,.38,.17)*k*g*g*g*.60,1.); return;
+  }
+  float hair=0., lone=0., fray=0., mid_=0., wide_=1.;
+  if(vKind==11||vKind==12){
+    float v=vLeaf.y*2.-1., x=vLeaf.y*mix(7.,9.,step(.62,vSpot.y))+vSeed*50.+.35*sin(vLeaf.x*5.+vSeed*30.)+.8*vLeaf.x*vLeaf.x, i=floor(x), h=hash(vec2(i,vSeed*97.));
+    // The face is painted a little softer than the body.
+    fray=.6*max(step(12.5,float(vKind)),max(smoothstep(.45,.62,vSpot.y)*smoothstep(-.20,.05,vSpot.z),.75*smoothstep(1.80,1.87,vSpot.y)*step(abs(abs(vSpot.x)-.5),.002)));
+    // A feather of the coat is a curved leaf: a full belly, and a point that sweeps to one side.
+    float u_=vLeaf.x, bent=sat((u_-.25)/.75); mid_=.80*bent*bent-.17*sin(3.1416*u_);
+    // Toward the tip it parts into strands, each of its own length.
+    float rel=v-mid_, lock_=rel*mix(10.,6.,fray)+vSeed*50., one=hash(vec2(floor(lock_),vSeed*83.+kin[2].y)), part_=smoothstep(.30,.95,u_);
+    float late=sat((u_+(mix(.17,.26,fray)*one-.07)*part_-.38)/.62);
+    wide_=max(mix(.66,.79,smoothstep(0.,.35,u_))*(1.-mix(pow(late,2.2),pow(late,1.9),smoothstep(.4,.9,vSpot.y))),.02);
+    float inside=wide_-abs(rel)-mix(.10,.16,fray)*part_*smoothstep(.34,.5,abs(fract(lock_)-.5))*step(.35,one);
+    solid=sat(inside/max(fwidth(inside),.02)+.5);
+    float s_=.5+.5*clamp((v-mid_)/max(wide_,.12),-1.,1.);
+    // Its root is ragged as well, so that it grows out of the coat instead of lying on it.
+    solid*=smoothstep(0.,.05,vLeaf.x-.16*hash(vec2(i,vSeed*41.))*step(.5,float(vKind-10))+.02);
+    // No feather grows into the open beak.
+    vec2 q=vec2(vRest.x,vRest.y-1.025)*216.; float jut=1.-q.x*q.x/1190.;
+    if(solid<.04||(vRest.z>.6&&jut>0.&&q.y+7.*(1.-jut)<-43.&&q.y>-54.-17.*jut)) discard;
+    lone=mix(hash(vec2(vSeed*91.,3.))-.5,h-.5,step(.3,fray))*mix(.9,.10,step(.3,fray)); hair=(h-.5)*mix(.35,.55,fray)*smoothstep(.1,.5,vLeaf.x)+strands(s_*mix(26.,30.,fray)+vSeed*90.,vLeaf.x*2.5)*mix(.5,.9,fray)+(strands(s_*62.+vSeed*50.,vLeaf.x*3.)*1.6+strands(s_*120.+vSeed*20.,vLeaf.x*4.)*2.2+strands(s_*200.+vSeed*70.,vLeaf.x*5.)*1.9)*mix(1.,.8,fray)+(one-.5)*.35*part_;
+  }
+  vec3 V=normalize(EYE-vP), N=normalize(vN);
+  vec3 W=N, R=U[5].xyz, up_=rig[5].w>0.?rig[6].xyz:vec3(0.,1.,0.), L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_)), Vw=V;
+  // The lights ride with the camera, so every angle keeps its warm and its cyan side.
+  vec3 key=normalize(-.45*R+.72*up_+.75*L);
+  bool blade=vKind>=3&&vKind<=5, tuft=vKind>=11; int kind=tuft?vKind-11:vKind;
+  float away=dot(W,Vw);
+  // Flat blades have two faces. A tuft that leans past the outline keeps the light of the edge it stands on.
+  if(away<0.){ if(blade||vKind==13){ W=-W; N=-N; } else if(tuft) W=normalize(W-Vw*(away-.12)); }
+  float nv=sat(dot(W,Vw)), f=1.-nv, lit=dot(W,key)*.5+.5, x=dot(W,R);
+  lit=smoothstep(.24,1.,lit);
+  float open=smoothstep(.0,1.,vOpen);
+  float cold=smoothstep(-.15,.85,x), warm=smoothstep(-.05,.85,-x)*(.55+.45*sat(dot(W,up_)+.6));
+  vec3 dark, mid, light; float rim=1., gloss=0.;
+  vec3 add=vec3(0.); float carve=0., pale=0., fine=0., dye=0., gilt=0.;
+  if(kind<=1){
+    // One coat over head and body. Under the feathers the skin has the same paint, in finer strands.
+    vec3 p=vSpot; vec2 q=vec2(p.x,p.y-1.025)*216.;
+    vec2 b=q+vec2(0.,24.); float ray=atan(b.x,b.y), far=length(b), grain=tuft?.5:vn(vec2(ray*17.,far*.030))*.6+vn(vec2(ray*41.,far*.055+7.))*.4;
+    float w=p.z>.12?mask(q)+(grain-.5)*24.*smoothstep(20.,70.,far):-99.;
+    float gap=length(vec2(abs(q.x)-88.,q.y*1.1)); w=min(w,gap-70.)-(tuft?0.:7.);
+    // The bib grows out of the white chin and ends in a point.
+    vec2 k=p.xy-vec2(0.,.42); k.y/=k.y<0.?kin[1].z:1.; float wide=.55*kin[1].w*pow(sat(1.+k.y/.70),.62)+(vn(vec2(k.y*7.+20.,sign(k.x)*3.))-.5)*.03*smoothstep(.05,-.10,k.y);
+    float bib=p.z>.1&&k.y<.16?min(wide-abs(k.x),(k.y+.70)*.8)-(tuft?0.:.13):-9.;
+    // A thin line of blue feathers under the chin keeps face and chest apart.
+    float jaw=.470+.10*p.x*p.x; w=min(w,(p.y-jaw-.042)*216.); bib=min(bib,jaw-(tuft?.040:.075)-p.y);
+    float band=smoothstep(.10,.03,abs(p.y-jaw))*step(.1,p.z)*smoothstep(.80,.45,abs(p.x));
+    // Single strands reach over the border of the markings.
+    w+=lone*15.; bib+=lone*.055; float soft=tuft?mix(.12,1.,fray):.4, white=max(smoothstep(-4.*soft,4.*soft,w),smoothstep(-.016*soft,.016*soft,bib));
+    float crown=smoothstep(1.1,1.9,p.y), body=smoothstep(.95,.35,p.y), fall=smoothstep(.6,-1.,p.y);
+    dark=mix(mix(vec3(.030,.040,.092),vec3(.020,.026,.056),fall),vec3(.23,.26,.38),white);
+    mid=mix(mix(vec3(.112,.142,.262),vec3(.136,.174,.306),crown),vec3(.140,.180,.315),body); mid=mix(mix(mid,vec3(.092,.118,.208),fall),vec3(.555,.565,.645),white);
+    light=mix(mix(vec3(.205,.260,.440),vec3(.268,.342,.525),crown),vec3(.290,.365,.565),body); light=mix(mix(light,vec3(.195,.248,.395),fall),vec3(.755,.765,.83),white);
+    // The hollow round each eye is the darkest blue.
+    float hollow=smoothstep(112.,62.,gap)*(1.-white)*step(.12,p.z); mid=mix(mid,vec3(.095,.130,.265),hollow*.75); light=mix(light,vec3(.250,.320,.560),hollow*.7); fine=hollow;
+    mid=mix(mid,vec3(.115,.160,.330),band*(1.-white)*.8); light=mix(light,vec3(.285,.380,.680),band*(1.-white)*.8);
+    // Toward the wing it takes on the wing's darker blue.
+    float arm=smoothstep(mix(.85,.98,smoothstep(.7,1.,p.y)),1.20,abs(p.x)); mid=mix(mid,vec3(.052,.100,.170),arm); light=mix(light,vec3(.12,.20,.31),arm); rim=mix(1.,.35,arm);
+    // The head throws a soft shadow on the neck.
+    float under=1.-mix(.38,.30,white)*smoothstep(.0,.40,p.y)*smoothstep(.66,.44,p.y)*(1.-arm); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool;
+    carve=smoothstep(-.012,.012,bib)*smoothstep(.12,.02,vHead); pale=white; dye=max(1.-white,SNOW);
+    if(!tuft){ float face_=smoothstep(.45,.62,p.y)*smoothstep(.0,.25,p.z), g=mix(mix(.34,.82,face_),mix(.62,.94,face_),white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
+      // Behind the open beak it is dark.
+      float jut=1.-q.x*q.x/1190., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-41.,-44.,q.y+7.*(1.-jut))*smoothstep(-55.-17.*jut,-52.-17.*jut,q.y);
+      dark*=1.-.95*maw; mid*=1.-.95*maw; light*=1.-.95*maw; rim*=1.-maw;
+      // The lids are black out to both corners of the eye.
+      vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.605)*.287,p.y-1.025)/.305; float l=max(length(e),1e-4); vec2 d=e/l;
+      float near=exp(-5.*sqrt(max(0.,2.-2.*max(dot(d,vec2(.972,.235)),dot(d,vec2(-.905,-.425)))))), out_=(1./length(d/vec2(.80,d.y>0.?.60:.735))+.10*near+.06)*(1.+.30*near);
+      float ink=smoothstep(.03,-.03,l-out_)*step(.3,p.z); dark=mix(dark,vec3(.012,.014,.028),ink); mid=mix(mid,vec3(.026,.030,.055),ink); light=mix(light,vec3(.06,.07,.11),ink); rim*=1.-ink; dye*=1.-ink; }
+  } else if(kind==2){
+    float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
+    float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
+    dark=mix(vec3(.030,.075,.140),vec3(.030,.040,.085),smoothstep(.45,1.,a));
+    mid=mix(vec3(.075,.135,.245),vec3(.052,.066,.118),smoothstep(.35,1.,a)); mid=mix(mid,vec3(.055,.250,.360),teal*.32);
+    // A turquoise shimmer lies on some feathers in soft patches. It wanders over them as the view turns, broken by fine barbs.
+    float a_=abs(vLeaf.y*2.-1.), way_=vLeaf.x-.55*a_, comb=strands(way_*70.+vSeed*40.,vLeaf.y*7.+vSeed*30.)*.9+strands(way_*150.,vLeaf.y*9.+vSeed*70.)*.9+strands(vLeaf.y*30.+vSeed*20.,vLeaf.x*3.)*.7;
+    float some=smoothstep(.30,.85,.62*vn(vec2(t*7.+3.,a*3.5+5.))+.50*fract(vSeed*7.31)), lean=.5+.5*sin(dot(V,vec3(5.,3.,2.))+vSeed*9.);
+    float blot=smoothstep(.34,.70,vn(vec2(vLeaf.x*4.+vSeed*50.,vLeaf.y*3.+vSeed*20.))+.10*comb);
+    float heart=tuft?smoothstep(.10,.50,vLeaf.x)*smoothstep(1.,.70,vLeaf.x)*smoothstep(1.05,.45,a_)*some*blot*(.55+.55*lean)*max(0.,.85+comb*2.4):0.;
+    heart*=.62*smoothstep(.10,.45,t)*smoothstep(1.02,.55,a);
+    float deep_=(1.+comb*.40)*mix(.80,1.22,fract(vSeed*3.7)); mid*=deep_; dark*=deep_;
+    // Without a charge it is no more than a dull sheen, which needs light to show.
+    mid+=mix(vec3(.010,.060,.075),zap(vec3(.015,.27,.30)),pulse.y)*heart; light=mix(mid*1.55,mix(vec3(.13,.34,.42),zap(vec3(.20,.86,.88)),pulse.y),sat(heart*.70)); add+=zap(vec3(.02,.22,.23))*heart*pulse.y; rim=tuft?1.:0.; dye=1.-pulse.y*sat(heart*.70);
+  } else if(blade){
+    float u=vSpot.x, a=vSpot.y, v=a*vSpot.z, lap=vKind==5?step(.95,vSeed):0., tip=vKind==5?mix(smoothstep(.30-.10*vSpot.y*step(vSpot.z,0.),.60,u),smoothstep(.62,1.25,u+.22*vSpot.y*vSpot.y),lap):vKind==4?smoothstep(.62,.95,u):smoothstep(.56,.93,u+.05*a);
+    vec3 root=vKind==5?vec3(.085,.110,.225):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
+    vec3 body=vKind==5?vec3(.150,.190,.320):vKind==4?vec3(.140,.180,.320):vec3(.125,.138,.215);
+    mid=mix(root,body,smoothstep(.10,.62,u));
+    // Each half is a clean facet: the upper one catches the light.
+    mid*=vSpot.z>0.?1.16:.86; mid=mix(mid,mid*1.35+.02,a*a*.8);
+    vec3 gild=mix(vec3(.47,.35,.30),vec3(.96,.78,.52),smoothstep(.25,.95,tip)); mid=mix(mid,gild*(vSpot.z>0.?1.06:.88),tip);
+    // Broad painted strokes run the way barbs do.
+    mid*=1.+.16*(vn(vec2((u-.10*a)*(vKind==5?26.:44.)+vSeed*60.,a*1.6+vSpot.z*3.))-.5)*smoothstep(.0,.25,a);
+    // Fine barbs, a few of them parted, and a soft sheen where the feather bows.
+    float barb=(u-(vKind==5?.35:.16)*a), tone=vKind==5?(strands(v*17.+vSeed*9.,u*4.)*.45+strands(v*48.,u*5.)*.55)*(1.-.6*tip):strands(barb*150.,a*2.5+vSeed*20.)*.80+strands(barb*44.,vSeed*20.+a)*.55;
+    mid*=1.+tone*smoothstep(.02,.2,a); mid*=.86+.34*exp(-pow((u-.52)/.20,2.))*smoothstep(1.,.3,a);
+    dark=mid*.55; light=mid*1.30;
+    float px=(1.-a)/max(fwidth(a),1e-4);
+    float line=smoothstep(2.6,.6,px)*smoothstep(.02,.2,u)*(1.-smoothstep(.985,1.,u));
+    vec3 trim=mix(vKind==4?vec3(.42,.52,.72):vec3(.52,.55,.70),vec3(1.,.90,.70),smoothstep(.2,.8,tip));
+    // While charging, a sliver of light lies along the lower edge: bright and full in its middle, thinning out to both ends.
+    float at=(u-.31)/(u<.31?.13:.19), swell=exp(-at*at), in_=(1.-a)/max(.22*swell,.004), edge=v<0.?swell*exp(-in_*in_*2.2):0., core=v<0.?swell*swell*exp(-in_*in_*16.):0.;
+    if(vKind==5){ edge=core=0.;
+      // The ear grows out of the head's coat: its colour at the root, warm light along the lower fringe.
+      float home=smoothstep(.62,.10,u); mid=mix(mid,vec3(.120,.155,.262)*(1.+tone*1.3),home*.95); light=mid*1.22; dark=mid*.6;
+      add+=vec3(.42,.30,.22)*smoothstep(.45,1.,a)*(v<0.?1.:.35)*smoothstep(.12,.45,u)*(1.-tip*.7)*.55; }
+    add+=(CYAN*edge*.62+zap(vec3(.55,.88,.92))*core*.80)*pulse.y+trim*line*.55;
+    add+=vec3(.45,.36,.26)*smoothstep(.030,.0,a)*smoothstep(.1,.3,u)*(1.-tip*.6)*.35;
+    rim=.32; lit=mix(lit,.55,.45); dye=1.-tip; gilt=tip;
+  } else if(vKind==6){
+    // Polished like old brass: it mirrors a pale sky above, a dark shore, and a warm glow from below.
+    float mirror=dot(reflect(-V,N),normalize(up_-.35*R)), sky=smoothstep(-.10,.55,mirror), shore=smoothstep(.45,.0,abs(mirror+.22)), glow=smoothstep(-.35,-.95,mirror);
+    // Inside the mouth it is dark.
+    float under=step(1.5,vSpot.z), in_=under>.5?smoothstep(.10,.40,vSpot.y)*smoothstep(.93,.80,vSpot.x):smoothstep(.06,.30,vSpot.z);
+    float u=vSpot.x, s=under>.5?.8:abs(vSpot.y), out_=1.-under, seam=.17+.16*s, cere=out_*smoothstep(.04,-.04,u-seam);
+    dark=mix(vec3(.140,.062,.026),vec3(.170,.088,.050),cere); mid=mix(mix(vec3(.385,.245,.105),vec3(.430,.270,.105),smoothstep(.45,.95,u)),vec3(.350,.230,.125),cere); light=mix(vec3(.80,.600,.330),vec3(.62,.46,.29),cere);
+    float k=1.+out_*(strands(s*26.,u*3.)*.16+(vn(vec2(s*40.,u*50.))-.5)*.10); k*=1.-.14*out_*smoothstep(.03,.0,abs(u-seam)); k*=mix(1.,.72,under);
+    // The nostrils: dark ovals with a worn rim, high on the cheeks.
+    vec2 h=vec2((s-.47-.5*(u-.25))/.135,(u-.25)/.056); float l=length(h), hole=out_*smoothstep(1.06,.90,l), lip=out_*smoothstep(1.55,1.15,l)*(1.-hole);
+    // A worn shine along the ridge. The cutting edge is thin and catches the light, with a soft groove above it.
+    float edge=out_*smoothstep(.93,.985,s)*smoothstep(.38,.48,u), groove=out_*smoothstep(.80,.90,s)*smoothstep(.985,.92,s)*smoothstep(.36,.46,u)*smoothstep(.98,.80,u);
+    float brim_=under*smoothstep(.55,.85,vSpot.y*.45+vSpot.x*.75)*(1.-in_);
+    add+=vec3(.50,.38,.22)*out_*smoothstep(.13,.0,s)*smoothstep(.16,.30,u)*smoothstep(1.,.72,u)*.55; k*=1.-.38*groove;
+    float root=mix(1.,mix(.50,1.,smoothstep(.0,.16,u)),out_);
+    k*=(1.-.52*shore*(1.-.5*cere))*(.86+.34*sky)*root; dark*=k; mid*=k; light*=k;
+    add+=(vec3(.22,.18,.13)*sky*sky+vec3(.17,.105,.045)*glow)*mix(1.,.45,cere)*root*mix(1.,.5,under)+vec3(.50,.36,.20)*(edge*.62+brim_*.40)*(.35+.65*lit);
+    mid=mix(mid,light*.86,lip*.55);
+    float void_=max(hole,in_); dark=mix(dark,vec3(.012,.008,.010),void_); mid=mix(mid,vec3(.034,.018,.020),void_); light=mix(light,vec3(.070,.036,.036),void_);
+    add*=1.-void_; gloss=mix(.50,.20,cere)*(1.-void_)*mix(1.,.5,under); rim=.55*(1.-void_);
+  } else if(vKind==7){
+    dark=vec3(.015,.018,.035); mid=vec3(.040,.045,.080); light=vec3(.10,.11,.17); gloss=.30*(1.-vSpot.x); rim=.16;
+  } else if(vKind==8){
+    vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.;
+    // Nothing of the ball shows past its lids.
+    vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l, rim_=1./length(vec2(ex/.80,ey/(ey>0.?.60:.735)));
+    if(l>rim_+.10*exp(-5.*sqrt(max(0.,2.-2.*max(ex*.972+ey*.235,-ex*.905-ey*.425))))+.035) discard;
+    // The black lids: the upper one rests a little over the iris and comes down when the eye shuts.
+    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.565,-.50,shut)+.02-.03*k.x, low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
+    float over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
+    // The iris lies behind the clear front of the eye, so it shifts as you walk round it.
+    vec2 q=s.xy-gaze-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
+    float r=length(q)*(1.+.12*s.z), g=atan(q.y,q.x);
+    float fib=.5+.5*sin(g*47.+sin(g*13.)*2.), fine=vn(vec2(g*38.,r*7.))*.6+vn(vec2(g*90.,r*11.))*.4;
+    // Light pools at the bottom of the iris, the lid shades its top.
+    float deep=smoothstep(.54,.86,r);
+    vec3 iris=mix(vec3(.50,.20,.020),vec3(1.,.70,.16),smoothstep(.50,-.62,q.y))*(.74+.18*fib*smoothstep(.56,.66,r)+.34*fine);
+    iris+=vec3(.42,.24,.03)*smoothstep(.10,.0,abs(r-.62))*smoothstep(.35,-.5,q.y);
+    iris=mix(iris,vec3(.16,.06,.015),smoothstep(.76,.88,r)); iris*=mix(.72,1.,deep)*vec3(1.,1.+.10*kin[2].x,1.+.10*kin[2].x);
+    vec3 pupil=mix(vec3(.010,.016,.024),vec3(.040,.085,.110),smoothstep(.12,.52,r)*smoothstep(-.35,.6,q.y));
+    vec3 c=mix(pupil,iris,smoothstep(.515,.555,r));
+    // The stormy sky and the horizon mirrored in the wet front.
+    c+=vec3(.10,.20,.25)*smoothstep(.62,.10,length((s.xy-vec2(-.10,.36))/vec2(1.25,.62)))*.75*smoothstep(-.05,.12,s.y);
+    c+=vec3(.16,.42,.50)*smoothstep(.10,.0,abs(length(s.xy-vec2(0.,.03))-.66))*smoothstep(-.15,-.62,s.y)*.50;
+    c*=mix(.22,1.,smoothstep(.0,.34,top-k.y));
+    // One clear window light, a small one across from it, and a wet line on the lower lid.
+    vec2 w=s.xy-vec2(-.05,.330); w=mat2(.95,.31,-.31,.95)*w;
+    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.135,.100))));
+    c+=vec3(.55,.75,.85)*smoothstep(1.2,.2,length((s.xy-vec2(.23,-.29))/vec2(.075,.055)))*.50;
+    float brim=rim_-l;
+    c+=vec3(.75,.85,.90)*smoothstep(.022,.006,abs(brim-.028))*smoothstep(-.25,-.55,s.y)*(.25+.55*smoothstep(.35,.0,abs(k.x+.12)));
+    // It lies deep between the lids, which shade it all round.
+    c*=mix(.30,1.,smoothstep(-.01,.13,brim));
+    // The corners are dark.
+    c=mix(c,vec3(.020,.022,.038),smoothstep(-.02,.03,l-rim_));
+    // Lids: glossy, with a fine bright edge.
+    float glow=pow(sat(dot(normalize(W+vec3(0.,.10,0.)),normalize(key+Vw))),18.);
+    vec3 skin_=vec3(.022,.026,.050)+vec3(.075,.085,.135)*lit+vec3(.20,.23,.30)*glow+CYAN*cold*pow(f,2.)*.5;
+    skin_*=1.-.45*smoothstep(.0,.05,over)*smoothstep(.13,.05,over); skin_+=vec3(.16,.19,.27)*smoothstep(.030,.0,over);
+    c=mix(c,skin_,smoothstep(-px,px,over));
+    o=vec4(c,1.); return;
+  } else if(vKind==9){
+    // Slate-blue skin: broad plates over the toes, small scales on the shank and pads underneath.
+    float top=smoothstep(-.25,.35,vSpot.y), toe=smoothstep(.22,.34,vSpot.x), knuckle=smoothstep(.96,.84,vSpot.x);
+    float x=vSpot.x*13.+.35*vSpot.z*vSpot.z, d=abs(fract(x)-.5)*2., plate=mix(1.,smoothstep(1.,.72,d),knuckle);
+    vec2 g=vec2(atan(vSpot.z,vSpot.y)*3.2,vP.y*30.); g.x+=.5*step(1.,mod(g.y,2.)); vec2 e=abs(fract(g)-.5)*2.; float scale_=smoothstep(1.02,.60,max(e.x,e.y));
+    float sole=smoothstep(-.35,-.70,N.y); scale_=mix(scale_,vn(vP.xz*46.)*.5+.5,sole); float seam=mix(scale_,mix(vn(vP.xz*70.)*.5+.5,plate,top),toe), tilt=toe*top*(fract(x)-.5);
+    lit=sat(lit+tilt*.42-.10*(1.-seam)); float k=mix(.50,1.05,seam)*(.90+.22*vn(vP.xz*38.+vP.y*31.));
+    dark=vec3(.040,.080,.130)*k; mid=vec3(.150,.265,.375)*k; light=vec3(.430,.600,.710)*k; gloss=.22*seam; rim=.7; dye=1.;
+  } else {
+    dark=vec3(.26,.14,.045); mid=vec3(.74,.50,.18); light=vec3(1.,.86,.50); gloss=.5; rim=.4;
+    // Darker where it grows out of the toe, with faint growth lines.
+    float root=smoothstep(.34,.12,vSpot.x), k=1.-.10*sin(vSpot.x*60.)*smoothstep(.8,.2,vSpot.x); dark*=k; mid=mix(mid*k,vec3(.30,.20,.12),root*.75); light=mix(light*k,vec3(.55,.40,.24),root*.6);
+  }
+  vec3 own=mix(vec3(1.),vec3(1.+.16*kin[0].y,1.-.03*kin[0].y,1.-.05*kin[0].y)*(1.+.09*kin[0].z),dye)*mix(vec3(1.),vec3(1.,1.+.06*kin[0].w,1.+.20*kin[0].w),gilt); dark=mix(dark,dyed(dark),dye)*own; mid=mix(mid,dyed(mid),dye)*own; light=mix(light,dyed(light),dye)*own;
+  // The markings of the white bird are a touch brighter than his coat, so his eyebrows still show.
+  if(SNOW>.5){ vec3 k=mix(vec3(1.),vec3(.915,.945,.99),dye*(1.-pale)); mid*=k; light*=k; }
+  if(tuft){
+    // Dark roots, light tips, a facet on either side of the ridge and a bright edge.
+    float u=vLeaf.x, v=clamp((vLeaf.y*2.-1.-mid_)/max(wide_,.05),-1.,1.), a=abs(v), shade=mix(kind==2?.55:mix(.34,.66,fray),kind==2?1.18:mix(1.36,1.05,fray),kind==2?smoothstep(.10,.95,u):smoothstep(mix(.22,.10,fray),mix(.78,.97,fray),u))*mix(1.,v>0.?.94:1.06,smoothstep(.1,.5,u))*mix(kind==2?.92:mix(.82,.965,fray),kind==2?1.08:mix(1.16,1.035,fray),vSeed);
+    // Each large feather is a little vault: one flank falls into shade.
+    if(kind<2) shade*=mix(1.,mix(.80,.96,fray),smoothstep(-.1,1.,v*(vSeed>.5?1.:-1.)));
+    shade*=1.+hair*(kind==0?.55:.62);
+    // Lighter along the ridge. Two or three painted strokes run along it.
+    if(kind<2) shade*=.90+.24*exp(-pow((v+.10)/.45,2.))*smoothstep(.15,.5,u);
+    shade*=1.+(kind==2?.05:.07)*sin(v*9.+vSeed*40.+u*1.5)*smoothstep(.15,.5,u);
+    shade*=mix(1.,mix(.78,1.18,u),fine); shade=mix(shade,1.04+(shade-1.)*.62,pale);
+    dark*=shade; mid*=shade; light*=shade; float px=(1.-a)/max(fwidth(v),1e-4);
+    // A faint quill.
+    if(kind==2) add+=light*.07*smoothstep(.05,.01,a)*smoothstep(.05,.3,u)*smoothstep(1.,.7,u);
+    add+=light*(kind==2?.55:mix(.05,.02,fray))*smoothstep(2.2,.5,px)*smoothstep(.25,.7,u);
+    rim*=kind==2?.55:mix(.25,mix(.80,1.05,fray),u)*(1.+hair);
+  }
+  lit*=mix(.35,1.,open);
+  vec3 c=lit<.5?mix(dark,mid,lit*2.):mix(mid,light,lit*2.-1.);
+  c*=mix(tuft?vec3(.62,.68,.80):vec3(.30,.38,.58),vec3(1.),open);
+  // Snow never falls into black: its shade is soft and blue.
+  c+=vec3(.150,.198,.275)*SNOW*dye*sq(sat(1.-dot(c,vec3(.3,.5,.2))/.85));
+  // Cool light from the sky below and above keeps the shade alive.
+  c+=zap(vec3(.010,.040,.055))*(1.-lit);
+  float edge=pow(f,tuft?3.2:2.6), glow=pow(f,1.2)*(tuft?.10:.20);
+  c+=CYAN*cold*(edge*1.45+glow*.6)*rim*mix(.4,1.,open)+WARM*warm*(tuft?.95:1.)*(edge*.85+glow*.6)*rim*mix(.4,1.,open);
+  if(gloss>0.){ vec3 H=normalize(key+Vw); float nh=sat(dot(W,H)); c+=gloss*(pow(nh,70.)*1.2+pow(nh,12.)*.30)*vec3(1.,.95,.86); }
+  if(carve>0.&&vRest.z>.2){
+    // The mark is cut into the plumage: a dark floor, one wall in shadow, one in the light, and a worn lip.
+    vec2 m=vRest.xy-vec2(0.,.13); float d=marks(m), e=fwidth(vP.y)*.8+.0006;
+    if(d<.6){
+      vec2 h=vec2(.0015,0.), g=vec2(marks(m+h.xy)-marks(m-h.xy),marks(m+h.yx)-marks(m-h.yx))/.003, sun=vec2(-.55,.83);
+      float in_=smoothstep(e,-e,d)*carve, deep=marks(m-Vw.xy/max(Vw.z,.35)*.034), floor_=smoothstep(.006,-.006,deep+.012), side=dot(g,-sun);
+      vec3 cut=mix(mix(vec3(.13,.17,.28),vec3(.74,.80,.92),smoothstep(-.5,.7,side)),vec3(.23,.33,.49)*(1.+strands(m.x*160.,m.y*9.)*.8),floor_);
+      // The upper edge throws its shadow over the floor.
+      cut*=mix(.42,1.,smoothstep(-.004,.014,-marks(m+sun*.016)));
+      // Gold leaf lies in the mark of the white bird.
+      cut=mix(cut,vec3(1.,.72,.30)*(.35+.85*dot(cut,vec3(.3,.5,.2))),SNOW);
+      c=mix(c,cut,in_);
+      float lip=smoothstep(.024,.0,d)*(1.-in_)*carve; c*=1.+lip*(.10*dot(g,sun)-.16); c+=vec3(.07,.08,.09)*lip*smoothstep(.0,.9,dot(g,-sun));
+      float live=max(surge,pulse.y*(.80+.20*sin(pulse.x*31.)));
+      if(live>.01){
+        c=mix(c,core(vec3(.84,1.,1.)),in_*min(1.,live*1.25)); add+=CYAN*live*carve*(1.-in_*.7)*(.60*exp(-max(d,0.)*36.)+.13*exp(-max(d,0.)*7.));
+        // Short arcs jump out of the ring into the fur.
+        float beat=floor(pulse.x*17.);
+        for(int i=0;i<4;i++){
+          float a=6.2832*hash(vec2(beat,float(i)*7.+1.)), s=sin(a), k=cos(a); vec2 p=vec2(k*m.x+s*m.y,-s*m.x+k*m.y);
+          float far=.16+.16*hash(vec2(beat,float(i)+20.)), y=p.y-zig(p.x*26.,beat+float(i)*3.)*.055, in2=smoothstep(.070,.085,p.x)*smoothstep(far,far*.55,p.x);
+          add+=live*in2*carve*(zap(vec3(.70,.95,1.))*smoothstep(.0042+e,.001,abs(y))+CYAN*.35*exp(-abs(y)*55.));
+        }
+      }
+    }
+  }
+  o=vec4(c+add,solid);
+}
+// Above 0 he is drawn into Voltwood's own picture, which is lit in linear light, graded at the end and holds its bright
+// values squeezed. This takes back that grade (GRADE_FS in biomes/voltwood/shaders.blood), so he keeps his painted colours.
+uniform float scene;
 void main(){
-  vec4 s=U[27+eye*4]; vec3 g=U[28+eye*4].xyz;
-  vec3 ax=U[29+eye*4].xyz, hu=U[30+eye*4].xyz;
-  if(s.w<.004) discard;
-  vec3 d=normalize(vP-EYE), oc=EYE-s.xyz;
-  float b=dot(oc,d), h=b*b-dot(oc,oc)+s.w*s.w;
-  if(h<0.) discard;
-  float t=-b-sqrt(h);
-  vec3 P=EYE+d*t, N=(P-s.xyz)/s.w, V=-d;
-  vec4 clip=VP()*vec4(P,1.); gl_FragDepth=clip.z/clip.w*.5+.5;
-  // Refract into the ball, then meet the iris on a shallow bowl.
-  vec3 rd=refract(d,N,.78);
-  vec3 r=normalize(cross(hu,g)), u=cross(g,r);
-  float depth=.72;
-  float k=(depth-dot(N,g))/min(dot(rd,g),-.2);
-  vec3 I=N+rd*max(k,0.);
-  vec2 q=vec2(dot(I,r),dot(I,u))/.79;
-  float R=length(q-vec2(0.,.02)), a=atan(q.y,q.x);
-  float fib=.5+.5*sin(a*61.+sin(a*17.)*2.+R*5.); fib=mix(.55,mix(fib,.5+.5*sin(a*137.+sin(a*29.)*3.),.6),.62);
-  vec3 amber=mix(vec3(.50,.150,.012),vec3(.86,.37,.055),smoothstep(.55,.95,R));
-  vec3 iris=amber*(.60+.55*fib*smoothstep(.50,.80,R));
-  iris*=mix(.22,1.9,smoothstep(.70,-.80,q.y));      // light pools at the bottom
-  iris*=mix(.45,1.,smoothstep(.60,.74,R));           // shade beside the pupil
-  iris=mix(iris,vec3(.022,.008,.005),smoothstep(.93,1.04,R));
-  vec3 pupil=mix(vec3(.0015,.002,.003),vec3(.005,.012,.018),smoothstep(.25,.32,R));
-  pupil+=vec3(.008,.024,.034)*smoothstep(.62,.0,length(q-vec2(-.30,.28)))*smoothstep(.27,.36,R);
-  vec3 c=mix(pupil,iris*1.0,smoothstep(.595,.635,R));
-  float lit=sat(dot(N,KEY)*.5+.62);
-  c*=lit*1.25;
-  // Shadow cast by the upper lid.
-  float ey=dot(N,hu), ex=dot(N,normalize(cross(hu,ax)));
-  ey=dot(N,cross(ax,normalize(cross(hu,ax))));
-  float m=U[29+eye*4].w, lx=ex*m, L=length(vec2(ex,ey)); vec2 dir=vec2(lx,ey)/max(L,1e-4);
-  float gap=1./length(vec2(dir.x/.80,dir.y/(dir.y>0.?.64:.745)))+.070*pow(max(0.,-dir.x*.93-dir.y*.37),14.)+.045*pow(max(0.,dir.x*.88+dir.y*.47),12.);
-  float in1=dot(N,ax)>0.?gap-L:-1.;
-  c*=mix(1.,.16,smoothstep(.20,.66,ey))*mix(.35,1.,smoothstep(.0,.16,in1));
-  // Wet cornea: one clear window light, a soft glow and a faint room.
-  float fr=.03+.6*pow(1.-sat(dot(N,V)),4.);
-  vec3 rr=reflect(d,N);
-  c+=studio(rr)*fr*.18;
-  vec3 cr=normalize(cross(vec3(0,1,0),normalize(EYE-s.xyz))), cu=cross(normalize(EYE-s.xyz),cr);
-  vec2 w=vec2(dot(N,cr),dot(N,cu))-vec2(-.03,.36);
-  w=mat2(.95,.3,-.3,.95)*w;
-  c=mix(c,vec3(1.0,1.04,1.1),smoothstep(1.12,.88,length(w/vec2(.082,.070))));
-  c+=vec3(.05,.065,.075)*smoothstep(.20,.0,length((w-vec2(.30,-.02))/vec2(1.,1.6)))*.55;
-  c=mix(vec3(.006,.006,.012)*(1.+lit),c,smoothstep(-.02,.01,in1));
-  o=pack(c);
+  paint(); if(scene<=0.) return;
+  vec3 c=max(o.rgb,0.)*scene, hot=max(c-.93,0.); c=min(c,.93);
+  for(int i=0;i<2;i++) c+=(min(o.rgb*scene,.93)-mix(c,c*c*(3.-2.*c),.30))*.85;
+  float l=dot(c,vec3(.2126,.7152,.0722)); c-=vec3(-.012,.004,.014)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
+  c=pow(clamp(c,0.,.985),vec3(2.2)); vec3 a=2.51-2.43*c, b=.03-.59*c; c=(sqrt(b*b+.56*a*c)-b)/(2.*a)/2.1+hot*1.6;
+  o.rgb=c/(1.+max(c.r,max(c.g,c.b)));
 }
 """
 
-const FULL_VS: str = """
+const FULL: str = """
 #version 300 es
 precision highp float;
 out vec2 uv;
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,1.,1.); }
 """
 
-const SKY_FS: str = """
+/// A soft, painted storm sky over dark water. It is drawn small and stretched, which also blurs it a little.
+const SKY: str = """
 in vec2 uv; out vec4 o;
-// Lattice points are wrapped before hashing, so noise stays clean far from home.
-float cell(vec2 p){ return hash(mod(p,509.)); }
-float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  float n=mod(i.z,509.)*37.; vec2 a=mod(i.xy,509.)+n,b=a+37.;
-  return mix(mix(mix(cell(a),cell(a+vec2(1,0)),f.x),mix(cell(a+vec2(0,1)),cell(a+vec2(1,1)),f.x),f.y),
-             mix(mix(cell(b),cell(b+vec2(1,0)),f.x),mix(cell(b+vec2(0,1)),cell(b+vec2(1,1)),f.x),f.y),f.z); }
-float fbm(vec3 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec3(7.1,3.7,1.9); a*=.5; } return s; }
-vec3 air(vec3 d){
-  float x=dot(d,SKYR), y=d.y, face=smoothstep(-.10,.40,dot(d,SKYF));
-  // Long torn banks of cloud, sagging between two rises, drift over a murky teal dusk.
-  float fall=y+.24*(d.z*d.z-d.x*d.x)/max(.05,d.z*d.z+d.x*d.x);
-  vec3 q=vec3(d.x*3.2,fall*6.2,d.z*3.2);
-  float w=fbm(q*.8+3.), n=fbm(q+vec3(w*2.6,w*2.0,-w*2.1)), t=fbm(q*2.6+n*2.);
-  float low=smoothstep(.34,-.04,y);
-  vec3 c=mix(vec3(.0085,.025,.031),vec3(.0200,.056,.066),smoothstep(.25,.70,w));
-  c*=mix(.72,1.12,low);
-  n+=.34*(t-.48); float bank=smoothstep(.42,.72,n)*(.55+.9*t);
-  c+=vec3(.040,.098,.110)*bank*(.10+1.05*low*smoothstep(-.05,.03,y+.03));
-  c+=face*vec3(.004,.040,.048)*smoothstep(.34,.0,length(vec2(x-.02,(y-.16)*.8)));
-  // Warm haze from the upper left of frame.
-  float warm=face*smoothstep(.40,.0,length(vec2(x+.33,(y-.42)*.85)));
-  c+=vec3(.34,.32,.29)*warm*warm*(.50+.95*n);
-  return c;
-}
-float tide(vec2 q){ float n=vn(vec3(q*.42,1.))*.60+vn(vec3(q*1.15,5.))*.27+vn(vec3(q*3.1,9.))*.13; float far=smoothstep(45.,110.,length(q)); return .26*smoothstep(.56,.80,n-far*.30*smoothstep(.62,.40,vn(vec3(q*.021,4.)))); }
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
 void main(){
   vec2 p=uv*2.-1.;
-  vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[5].w+U[6].xyz*p.y*U[6].w);
-  vec3 c; 
-  float gy=U[35].x;
-  if(d.y>=-.0005) c=air(d);
-  else {
-    // Wet black rocks stand out of a still, shallow tide.
-    float t=(gy-EYE.y)/d.y, a=max(0.,(gy+.34-EYE.y)/d.y), hit=0.;
-    if(a<80.){
-      float dt=(min(t,95.)-a)/26.; float s=a+dt*.2;
-      for(int i=0;i<26;i++){ vec3 g=EYE+d*s; if(tide(g.xz)>g.y-gy){ hit=s; break; } s+=dt; }
-      if(hit>0.){ float lo=max(a,hit-dt),hi=hit; for(int i=0;i<5;i++){ float m=.5*(lo+hi); vec3 g=EYE+d*m; if(tide(g.xz)>g.y-gy) hi=m; else lo=m; } hit=hi; }
-    }
-    float far=hit>0.?hit:t; vec3 g=EYE+d*far; vec2 q=g.xz;
-    float e=.03+far*.0022; float x=dot(d,SKYR), face=smoothstep(-.05,.45,dot(d,SKYF));
-    float cool=face*smoothstep(.17,.0,abs(x-.11)), sun=face*smoothstep(.13,.0,abs(x+.15));
-    if(hit>0.){
-      float h=tide(q); vec3 N=normalize(vec3(h-tide(q+vec2(e,0)),e*.8,h-tide(q+vec2(0,e))));
-      N=normalize(N+(vec3(vn(vec3(q*9.,1.)),vn(vec3(q*9.,4.)),vn(vec3(q*9.,8.)))-.5)*.55);
-      vec3 V=-d; float fr=.04+.7*pow(1.-sat(dot(N,V)),4.);
-      vec3 r=reflect(d,N); r.y=abs(r.y);
-      c=vec3(.0035,.0055,.0075)*(.5+N.y)+air(r)*fr*.55;
-      vec3 lc=normalize(vec3(COLD.x,.42,COLD.z)), lw=normalize(vec3(WARM.x,.42,WARM.z));
-      float wet=.25+.75*vn(vec3(q*5.,6.)); c+=wet*(vec3(.05,.34,.40)*pow(sat(dot(r,lc)),14.)*(.10+cool)+vec3(.40,.30,.22)*pow(sat(dot(r,lw)),14.)*(.05+sun));
-    } else {
-      // Choppy, near-black water. Two low lights lie on it as broken glitter.
-      float lod=smoothstep(70.,8.,far);
-      vec2 f=q*vec2(1.,1.); float tt=0.;
-      vec2 w=vec2(vn(vec3(f*1.3,tt)),vn(vec3(f*1.3+9.,tt+4.)))-.5;
-      w+=.60*(vec2(vn(vec3(f*3.7,tt*1.6+2.)),vn(vec3(f*3.7+5.,tt*1.6)))-.5);
-      w+=.35*(vec2(vn(vec3(f*9.1,tt*2.+7.)),vn(vec3(f*9.1+3.,tt*2.)))-.5);
-      vec3 N=normalize(vec3(w.x*.42,1.,w.y*.42)); vec3 r=reflect(d,N); r.y=abs(r.y);
-      float fr=.04+.96*pow(1.-sat(dot(-d,N)),5.);
-      c=vec3(.0025,.0060,.0080)+air(normalize(r))*fr*.62;
-      vec3 fw=SKYF, rt=SKYR;
-      float rx=dot(r,rt)/max(.2,dot(r,fw)), ry=r.y;
-      float g1=face*exp(-pow((rx-.155)/.058,2.))*smoothstep(.42,.06,ry);
-      float g2=face*exp(-pow((rx+.135)/.050,2.))*smoothstep(.42,.06,ry);
-      float keep=mix(.35,1.,lod)*mix(.38,1.,smoothstep(.55,.12,-d.y));
-      c+=(vec3(.05,.95,1.10)*g1*.95+vec3(1.10,.78,.52)*g2*1.25)*keep*(.35+1.3*vn(vec3(q*.55,3.)))*(.55+1.1*smoothstep(.0,.35,w.x));
-    }
-    vec3 mist=mix(mix(air(normalize(vec3(d.x,.004,d.z))),vec3(.016,.050,.058),.55*smoothstep(.0,.03,-d.y)),vec3(.007,.030,.036),smoothstep(.03,.20,-d.y));
-    c=mix(mist,c,exp(-far*HAZE)*smoothstep(.0,.035,-d.y));
-    // Both lights bleed softly into the spray above the water.
-    float near=smoothstep(.0,.04,-d.y)*smoothstep(.16,.05,-d.y);
-    c+=face*near*(hit>0.?.35:.8)*(vec3(.010,.150,.170)*exp(-pow((x-.155)/.060,2.))+vec3(.170,.130,.095)*exp(-pow((x+.135)/.055,2.)))*(.4+1.2*vn(vec3(q*1.3,0.)));
+  vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[4].w+U[6].xyz*p.y*U[5].w);
+  // Tip the view up, so that the horizon lies low.
+  vec3 L=normalize(vec3(U[7].x,0.,U[7].z)); d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float x=dot(d,U[5].xyz), y=d.y, round_=atan(d.x,-d.z);
+  vec2 q=vec2(round_*3.2,y*6.5); float n=fbm(q+fbm(q*.9+2.)*1.6), m=fbm(q*2.2+9.+n);
+  vec3 c=mix(vec3(.080,.200,.235),vec3(.026,.092,.122),smoothstep(.02,.34,y));
+  float bank=smoothstep(.38,.74,n*.75+m*.3);
+  c+=vec3(.13,.27,.29)*bank*smoothstep(.36,.02,y)*(.35+.65*smoothstep(-.05,.25,abs(x-.02)));
+  c+=vec3(.36,.31,.25)*pow(smoothstep(.36,.0,length(vec2(x+.34,(y-.40)*.9))),1.6)*(.55+.9*n);
+  c*=mix(1.,.72,smoothstep(.12,.36,x)*smoothstep(.05,.35,y));
+  if(y<0.){
+    float far=.62/max(-y,.004); vec2 w=vec2(x*far*2.6,far*1.1);
+    float a=fbm(w*vec2(1.,2.2)), b=fbm(w*vec2(1.6,4.5)+5.);
+    vec3 sea=mix(vec3(.016,.050,.066),vec3(.085,.190,.215),smoothstep(.45,.75,a*.6+b*.5));
+    float g1=exp(-pow((x-.095)/.045,2.)), g2=exp(-pow((x+.215)/.060,2.));
+    float spark=smoothstep(.46,.70,b)*smoothstep(-.115,-.02,y);
+    sea+=vec3(.12,.62,.70)*g1*spark*.75+vec3(.80,.62,.46)*g2*spark*.5;
+    sea*=mix(1.,.45,smoothstep(-.04,-.13,y));
+    c=mix(c*vec3(.75,.9,.95),sea,smoothstep(.0,-.022,y));
   }
-  o=pack(c);
-}
-"""
-
-const DOWN_FS: str = """
-#version 300 es
-precision highp float;
-in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first;
-vec3 g(vec2 d){ vec3 c=texture(tex,uv+d*px).rgb; if(first>.5) c/=max(.06,1.-max(c.r,max(c.g,c.b))); return c; }
-void main(){
-  vec3 c=g(vec2(0))*.25+(g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)))*.125
-    +(g(vec2(-2,0))+g(vec2(2,0))+g(vec2(0,-2))+g(vec2(0,2)))*.0625;
-  if(first>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.75,2.1,l); }
+  c*=1.-.35*smoothstep(.75,1.45,length(p));
   o=vec4(c,1.);
 }
 """
 
-const UP_FS: str = """
+const STRETCH: str = """
 #version 300 es
 precision highp float;
-in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float gain;
-void main(){
-  vec3 c=vec3(0);
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ float w=float((2-abs(x))*(2-abs(y)))/16.; c+=w*texture(tex,uv+vec2(x,y)*px*1.2).rgb; }
-  o=vec4(c*gain,1.);
-}
-"""
-
-const GRADE_FS: str = """
-#version 300 es
-precision highp float;
-in vec2 uv; out vec4 o; uniform sampler2D tex; uniform sampler2D glow; uniform vec2 size; 
+in vec2 uv; out vec4 o; uniform sampler2D tex;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-void main(){
-  vec3 c=texture(tex,uv).rgb; c/=max(.04,1.-max(c.r,max(c.g,c.b)));
-  c+=texture(glow,uv).rgb*.55;
-  vec2 q=(uv-.5)*vec2(min(size.x/size.y,1.6)/1.5,1.);
-  c*=mix(1.,.62,smoothstep(.35,.85,length(q)));
-  c=film(c*.80);
-  c=pow(c,vec3(1./2.2));
-  c=mix(c,c*c*(3.-2.*c),.18);
-  c+=(hash(gl_FragCoord.xy)-.5)*.012;
-  o=vec4(c,1.);
-}
+void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
 """
 
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
-    let head = "#version 300 es\n"
     match id {
-        0 => "$head$COMMON$VERT$STRAND_VS",
-        1 => "${head}precision highp float;\n$STRAND_FS",
-        2 => "$head$COMMON$VERT$DISC_VS",
-        3 => "$head$COMMON$ENV$DISC_FS",
-        4 => "$head$COMMON$EYE_VS",
-        5 => "$head$COMMON$ENV$EYE_FS",
-        6 => FULL_VS.clone(),
-        7 => "$head$COMMON$SKY_FS",
-        8 => DOWN_FS.clone(),
-        9 => UP_FS.clone(),
-        10 => GRADE_FS.clone(),
+        0 => "$COMMON$VERT".replace("@@RIG@@", RIG),
+        1 => "$COMMON$FRAG",
+        2 => FULL.clone(),
+        3 => "$COMMON$SKY",
+        4 => STRETCH.clone(),
         _ => "",
     }
 }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Wildbeat</title>
+<link rel="icon" href="../favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="theme-color" content="#070d11">
+<meta name="apple-mobile-web-app-title" content="Wildbeat">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:dark;--ink:#dbe9ec;--gold:#f0bf5f;--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right);--t:env(safe-area-inset-top)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#070d11;color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#stats{position:fixed;left:calc(14px + var(--l));top:calc(12px + var(--t));margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfe3e8;text-shadow:0 1px 2px #000,0 0 6px #000;pointer-events:none}
+#note,#hint{position:fixed;left:0;right:0;bottom:calc(26px + var(--b));margin:0 auto;padding:0 24px;max-width:46em;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000;pointer-events:none;transition:opacity 1.2s}
+#hint{opacity:0}
+#stamina{position:fixed;right:calc(122px + var(--r));top:calc(22px + var(--t));width:150px;height:27px;pointer-events:none;overflow:visible;opacity:0;transition:opacity .6s}
+#stamina path{fill:none;stroke-linecap:round}
+#stamina .bed{stroke:#04141ab0;stroke-width:9}
+#stamina .left{stroke:var(--gold);stroke-width:5}
+#stamina.worn .left{stroke:#8f9ea1}
+@media (max-width:560px){#stamina{right:calc(16px + var(--r));top:calc(66px + var(--t));width:100px;height:18px}}
+/* The menu is plain on purpose. Its look follows once Korbi has picked one for all menus. */
+button,.link{font:inherit;color:var(--ink);background:#17262c;border:1px solid #35505a;border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#open{position:fixed;right:calc(64px + var(--r));top:calc(10px + var(--t));width:44px;padding:0;background:none;border:0;display:grid;place-items:center;filter:drop-shadow(0 1px 2px #000)}
+#open[hidden]{display:none}
+#menu{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;color:var(--ink);background:#0b161b;border:1px solid #35505a;border-radius:8px;overscroll-behavior:contain}
+#menu::backdrop{background:#03080bb0}
+#menu h2{font-size:17px;margin:20px 0 6px}
+#menu h2:first-child{margin-top:0}
+#menu p{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:7px 0;border-top:1px solid #1d2f36;font-weight:400}
+tr:first-child>*{border-top:0}
+th{width:36%;padding-right:12px;font-weight:600}
+label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:12px;cursor:pointer}
+input{width:20px;height:20px;accent-color:var(--gold)}
+.link{display:inline-flex;align-items:center;text-decoration:none}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Hoozap flying through the forest Voltwood. Steer with the arrow keys, beat the wings with space, dive with shift. Escape opens the menu."></canvas>
+<pre id="stats"></pre>
+<svg id="stamina" viewBox="0 0 190 34" role="img" aria-label="Stamina"><path class="bed" d="M8 8Q95 34 182 24"/><path class="left" pathLength="100" d="M182 24Q95 34 8 8"/></svg>
+<button id="open" type="button" aria-label="Menu" hidden><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
+<p id="note" role="status">Growing Voltwood</p>
+<p id="hint" role="status"></p>
+<dialog id="menu" aria-label="Menu">
+  <h2>Controls</h2>
+  <div class="row"><button type="button" data-device="pad">Controller</button><button type="button" data-device="touch">Touch</button><button type="button" data-device="keys">Keyboard and mouse</button></div>
+  <table><tbody id="moves"></tbody></table>
+  <h2>Attack combos</h2>
+  <p id="no-combos">Hoozap has not learned an attack yet. His combos will be listed here.</p>
+  <table><tbody id="combos"></tbody></table>
+  <label><input type="checkbox" id="invert">Invert up and down</label>
+  <div class="row" style="margin-top:12px"><button type="button" id="go">Keep flying</button><button type="button" id="again">Start over</button><a class="link" href="@@BASE@@assets/">All creatures and places</a></div>
+</dialog>
+<script>const SHOW="world", BASE="@@BASE@@", MARK="@@MARK@@";</script>
+<script src="../sounds/sound.js"></script>
+<script src="@@BASE@@controls.js?@@MARK@@"></script>
+<script src="@@BASE@@menu.js?@@MARK@@"></script>
+<script src="@@BASE@@play.js?@@MARK@@"></script>
+<script src="@@BASE@@forest.js?@@MARK@@"></script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+/// Plumage primitives: soft locks of fur and stiff vaned feathers.
+namespace particles
+
+/// One soft lock: many filaments that share a root patch and gather into a point.
+pub struct Lock {
+    pub root: math.Vec3
+    pub normal: math.Vec3
+    /// Unit direction of growth, already lifted off the surface.
+    pub dir: math.Vec3
+    pub length: f32
+    pub radius: f32
+    pub count: u64
+    pub width: f32
+    pub color: math.Vec3
+    pub bone: u8
+    /// 0 keeps the lock parallel, 1 gathers it into one point.
+    pub gather: f32 = 0.8
+    /// Outward bow of each filament, as a fraction of its length.
+    pub bow: f32 = 0.10
+    pub heat: f32 = 0.0
+    /// 0 shades each lock as a round tuft, 1 lets locks melt into one pelt.
+    pub glow: f32 = 0.0
+    /// Sideways sweep of the whole lock, as a fraction of its length.
+    pub curl: f32 = 0.0
+}
+
+pub fn Cloud.lock(mut c: Cloud, l: Lock) {
+    let flow = tangent(l.dir, l.normal)
+    let side = l.normal.cross(flow)
+    // Hairs in one lock share a sweep; a few stray from it so the ends feather out.
+    for _ in 0..l.count {
+        let a = c.range(-1.0, 1.0)
+        let up = c.unit()
+        let half = l.radius * std.f32.sqrt(std.f32.max(0.02, 1.0 - up * up * 0.75))
+        let off = side.scale(a * half).add(flow.scale(up * 0.45 * l.length)).sub(l.normal.scale(l.radius * 0.35 * a * a))
+        let q = c.unit()
+        let short = q * q * 0.50 + 0.06 * a * a
+        let stray = c.range(-1.0, 1.0)
+        let fan = a * l.radius * (1.0 - l.gather + 1.1 * short) + stray * stray * stray * l.radius * 0.30
+        let apex = l.dir.scale(l.length * 1.14 * (1.0 - short)).add(side.scale(l.curl * l.length * (1.0 - short) + fan)).add(l.normal.scale(c.range(-0.2, 0.35) * l.radius))
+        let tip = apex.sub(off)
+        let len = std.f32.sqrt(tip.length_sq())
+        // Fine tonal lines along the hair are what make it read as silk.
+        let line = c.unit()
+        let shade = mix(0.74, 1.20, line * line * (3.0 - 2.0 * line)) * (1.0 + 0.10 * a * a)
+        c.strand(Particle {
+            pos: l.root.add(off)
+            width: l.width * c.range(0.6, 1.2)
+            tip
+            bow: l.normal.scale(l.bow * len).sub(side.scale(l.curl * len * 0.62))
+            color: l.color.scale(shade)
+            normal: unit3(l.normal.add(side.scale(a * mix(0.55, 0.16, l.glow))).add(flow.scale(up * 0.25 - 0.1)))
+            kind: FUR
+            bone: l.bone
+            heat: l.heat
+            glow: l.glow
+        })
+    }
+}
+
+/// How a feather's vane is cut.
+@derive(Copy, Eq)
+pub enum Cut { Leaf, Storm, Tail, Tuft }
+
+/// A vaned feather. The rachis is a quadratic curve and each barb is one filament.
+pub struct Feather {
+    pub root: math.Vec3
+    pub mid: math.Vec3
+    pub tip: math.Vec3
+    /// The side of the vane that faces the viewer.
+    pub normal: math.Vec3
+    /// Half widths on the leading and trailing side.
+    pub lead: f32
+    pub trail: f32
+    /// Which side of `normal x growth` trails: 1 or -1.
+    pub hand: f32
+    pub cut: Cut
+    pub barbs: u64
+    pub color: math.Vec3
+    pub streak: math.Vec3
+    pub bone: u8
+    /// Where the gold starts, 1 for none.
+    pub gold: f32 = 1.0
+    /// Above 0, lightning veins branch along the shaft, and the number sets when they flicker.
+    pub vein: f32 = 0.0
+    /// Strength of iridescent cyan flecks.
+    pub fleck: f32 = 0.0
+    pub cup: f32 = 0.10
+    /// A soft body tuft: one face, no outline and no rachis.
+    pub soft: bool = false
+}
+
+/// Vane outlines: the barb rooted at the first number ends at the second number along the rachis,
+/// the third number of half widths out. Two entries with the same root cut a barbed notch.
+const STORM_TRAIL: [[f32; 3]; 15] = [
+    [0.00, 0.03, 0.18], [0.08, 0.18, 0.62], [0.19, 0.32, 0.92], [0.31, 0.45, 1.00], [0.42, 0.57, 0.93], [0.50, 0.67, 0.74],
+    [0.50, 0.595, 0.50], [0.58, 0.69, 0.60], [0.66, 0.775, 0.56], [0.70, 0.835, 0.47],
+    [0.70, 0.765, 0.21], [0.80, 0.86, 0.19], [0.90, 0.935, 0.095], [0.96, 0.975, 0.035], [1.00, 1.00, 0.0],
+]
+const STORM_LEAD: [[f32; 3]; 11] = [
+    [0.00, 0.03, 0.25], [0.10, 0.19, 0.72], [0.22, 0.34, 1.00], [0.34, 0.47, 1.04], [0.45, 0.595, 0.90],
+    [0.45, 0.535, 0.72], [0.58, 0.68, 0.66], [0.72, 0.80, 0.44], [0.86, 0.905, 0.20], [0.95, 0.965, 0.07], [1.00, 1.00, 0.0],
+]
+const LEAF: [[f32; 3]; 7] = [
+    [0.00, 0.04, 0.40], [0.14, 0.25, 0.86], [0.32, 0.45, 1.00], [0.52, 0.65, 0.84], [0.72, 0.81, 0.50], [0.88, 0.92, 0.19], [1.00, 1.00, 0.0],
+]
+/// Body tufts: the hairs run almost lengthwise and close into one soft point.
+const TUFT: [[f32; 3]; 7] = [
+    [0.00, 0.30, 0.80], [0.12, 0.46, 1.00], [0.28, 0.62, 0.95], [0.46, 0.76, 0.70], [0.66, 0.88, 0.38], [0.84, 0.96, 0.14], [1.00, 1.00, 0.0],
+]
+const TAIL_TRAIL: [[f32; 3]; 12] = [
+    [0.00, 0.03, 0.22], [0.10, 0.20, 0.66], [0.22, 0.34, 0.98], [0.33, 0.47, 1.00], [0.43, 0.60, 0.84],
+    [0.43, 0.52, 0.62], [0.54, 0.645, 0.60], [0.64, 0.735, 0.42], [0.76, 0.82, 0.24], [0.87, 0.905, 0.12], [0.95, 0.97, 0.04], [1.00, 1.00, 0.0],
+]
+const TAIL_LEAD: [[f32; 3]; 12] = [
+    [0.00, 0.03, 0.22], [0.10, 0.20, 0.70], [0.20, 0.31, 0.98], [0.27, 0.41, 0.98],
+    [0.27, 0.35, 0.80], [0.40, 0.52, 0.86], [0.50, 0.645, 0.72], [0.50, 0.575, 0.46], [0.66, 0.735, 0.34], [0.82, 0.865, 0.16], [0.93, 0.95, 0.05], [1.00, 1.00, 0.0],
+]
+
+/// Where the barb rooted at `s` ends: along the rachis, and out from it.
+priv fn trace(t: [[f32; 3]], s: f32) -> (f32, f32) {
+    let i: u64 = 0
+    while i + 2 < t.len() && t[i + 1][0] <= s { i += 1 }
+    let b = t[i]
+    let c = t[i + 1]
+    let x = sat((s - b[0]) / (c[0] - b[0]))
+    let joined_a = i > 0 && t[i - 1][0] < b[0]
+    let joined_d = i + 2 < t.len() && t[i + 2][0] > c[0]
+    let out: [f32; 2] = [0.0, 0.0]
+    for k in 0..2 {
+        let p = b[k + 1]
+        let q = c[k + 1]
+        let m0 = if joined_a { (q - t[i - 1][k + 1]) / (c[0] - t[i - 1][0]) } else { (q - p) / (c[0] - b[0]) }
+        let m1 = if joined_d { (t[i + 2][k + 1] - p) / (t[i + 2][0] - b[0]) } else { (q - p) / (c[0] - b[0]) }
+        let h = c[0] - b[0]
+        let x2 = x * x
+        let x3 = x2 * x
+        out[k] = p * (2.0 * x3 - 3.0 * x2 + 1.0) + q * (3.0 * x2 - 2.0 * x3) + h * (m0 * (x3 - 2.0 * x2 + x) + m1 * (x3 - x2))
+    }
+    (std.f32.min(out[0], 1.0), std.f32.max(out[1], 0.0))
+}
+
+priv fn Cut.trace(cut: Cut, trailing: bool, s: f32) -> (f32, f32) {
+    match cut {
+        .Leaf => trace(LEAF, s)
+        .Tuft => trace(TUFT, s)
+        .Storm => if trailing { trace(STORM_TRAIL, s) } else { trace(STORM_LEAD, s) }
+        .Tail => if trailing { trace(TAIL_TRAIL, s) } else { trace(TAIL_LEAD, s) }
+    }
+}
+
+@derive(Copy)
+priv struct Barb { from: math.Vec3, to: math.Vec3, along: math.Vec3, side: math.Vec3, end: f32 }
+
+/// The barb rooted at `u` on one side, where `reach` scales its length.
+priv fn Feather.barb(f: Feather, u: f32, trailing: bool, reach: f32) -> Barb {
+    let (end, w) = f.cut.trace(trailing, u)
+    let from = bezier(f.root, f.mid, f.tip, u)
+    let stem = bezier(f.root, f.mid, f.tip, end)
+    let along = unit3(bezier(f.root, f.mid, f.tip, std.f32.min(1.0, end + 0.02)).sub(bezier(f.root, f.mid, f.tip, std.f32.max(0.0, end - 0.02))))
+    let side = unit3(f.normal.cross(along)).scale(if trailing { f.hand } else { -f.hand })
+    let out = w * (if trailing { f.trail } else { f.lead })
+    let to = stem.add(side.scale(out)).sub(f.normal.scale(f.cup * out * (0.4 + w)))
+    Barb { from, to: from.lerp(to, reach), along, side, end }
+}
+
+pub fn Cloud.feather(mut c: Cloud, f: Feather) {
+    let len = f.root.distance(f.tip)
+    let gold = GOLD
+    for s in 0..2 {
+        let trailing = s == 1
+        // A dense bed on both faces, then fine tonal lines over it.
+        for pass in 0..4 {
+            let fine = pass >= 2
+            let face: f32 = if pass % 2 == 0 { 1.0 } else { -1.0 }
+            if f.soft && pass % 2 == 1 { continue }
+            let n = if fine { f.barbs * 3 / 2 } else { f.barbs }
+            // Vanes split here and there, so the lines run in soft bundles.
+            let bundle = c.range(0.0, 6.28)
+            for i in 0..n {
+                let u = sat((i.to_f32() + c.unit()) / n.to_f32())
+                let b = f.barb(u, trailing, if f.soft { c.range(0.90, 1.07) } else if fine { c.range(0.80, 0.995) } else { 0.995 })
+                let v = b.to.sub(b.from)
+                let blen = std.f32.sqrt(v.length_sq())
+                if blen < 0.004 { continue }
+                let hot0 = if f.gold < 1.0 { step01(f.gold - 0.10, 0.96, u) } else { 0.0 }
+                let hot1 = if f.gold < 1.0 { step01(f.gold - 0.14, 0.98, b.end) } else { 0.0 }
+                let depth = if f.cut == .Leaf { mix(0.26, 1.18, step01(0.02, 0.80, u)) } else { mix(0.42, 1.12, step01(0.0, 0.66, u)) }
+                let wavy = if f.cut == .Leaf || f.soft { 0.75 } else { 0.5 + 0.5 * std.f32.sin(u * 46.0 + bundle) * std.f32.sin(u * 17.0 + bundle * 2.0) }
+                let line = c.unit()
+                let base = if fine { f.streak.scale(mix(0.74, 1.04, wavy) * (if f.soft { mix(0.82, 1.18, line) } else { mix(0.78, 1.20, line * line) }) * depth) } else { f.color.lerp(f.streak, 0.30).scale(c.range(0.95, 1.05) * depth) }
+                let col = base.lerp(gold.scale(0.80), hot0 * 0.8)
+                // Iridescence is a soft sheen over the middle of the vane.
+                let sheen = f.fleck * step01(0.02, 0.30, u) * (1.0 - step01(0.50, 0.92, u)) * mix(0.45, 1.0, wavy)
+                let lift = f.normal.scale(face * (if fine { 0.0055 } else { 0.002 }))
+                c.strand(Particle {
+                    pos: b.from.add(lift)
+                    width: (if f.soft { if fine { 0.0050 } else { 0.0125 } } else if fine { 0.0030 } else { len / n.to_f32() * 1.25 + 0.0030 }) * c.range(0.85, 1.15)
+                    tip: v
+                    bow: b.along.scale(-0.085 * blen).add(b.side.scale(0.05 * blen)).add(f.normal.scale(f.cup * 0.30 * blen))
+                    color: col.lerp(rgb(46.0, 176.0, 200.0), sat(sheen * (if fine { mix(0.35, 1.5, line) } else { 0.55 })))
+                    normal: unit3(f.normal.add(b.side.scale(if f.soft { 0.16 } else { 0.42 })))
+                    kind: if f.soft { FUR } else { BARB }
+                    bone: f.bone
+                    heat: hot1
+                    glow: if f.soft { 0.5 } else { sheen * 0.22 }
+                })
+            }
+        }
+        if f.soft { continue }
+        // The lit outline.
+        let m: u64 = if f.cut == .Leaf { 40 } else { 190 }
+        let prev = f.barb(0.0, trailing, 1.0).to
+        for i in 1..=m {
+            let u = i.to_f32() / m.to_f32()
+            let b = f.barb(u, trailing, 1.0)
+            let to = if i == m { f.tip } else { b.to }
+            let hot = if f.gold < 1.0 { step01(f.gold - 0.18, f.gold + 0.22, b.end) } else { 0.0 }
+            let pale = f.streak.scale(1.15).lerp(rgb(176.0, 178.0, 205.0), if f.cut == .Leaf { 0.42 * step01(0.12, 0.7, b.end) } else { 0.62 * step01(0.25, 0.7, b.end) })
+            c.strand(Particle {
+                pos: prev
+                width: (if f.cut == .Leaf { 0.0050 } else { 0.0056 }) * (1.0 + hot * 0.7)
+                tip: to.sub(prev)
+                color: pale.lerp(GILT, hot)
+                normal: f.normal
+                kind: EDGE
+                bone: f.bone
+                glow: hot * 0.10
+            })
+            prev = to
+        }
+    }
+    if f.soft { return }
+    // The rachis.
+    let m: u64 = if f.cut == .Leaf { 8 } else { 26 }
+    for i in 0..m {
+        let u = i.to_f32() / m.to_f32()
+        let a = bezier(f.root, f.mid, f.tip, u)
+        let b = bezier(f.root, f.mid, f.tip, u + 1.0 / m.to_f32())
+        let hot = if f.gold < 1.0 { step01(f.gold - 0.05, 1.0, u) } else { 0.0 }
+        for k in 0..2 {
+            let face: f32 = if k == 0 { 1.0 } else { -1.0 }
+            c.strand(Particle {
+                pos: a.add(f.normal.scale(face * 0.009))
+                width: mix(if f.cut == .Leaf { 0.0042 } else { 0.0095 }, 0.003, u)
+                tip: b.sub(a)
+                color: f.streak.scale(1.2).lerp(gold, hot)
+                normal: f.normal.scale(face)
+                kind: EDGE
+                bone: f.bone
+                glow: hot * 0.04
+            })
+        }
+    }
+    if f.vein > 0.0 { c.veins(f, len) }
+}
+
+/// Hair-thin lightning that runs up beside the shaft and forks into both vanes.
+priv fn Cloud.veins(mut c: Cloud, f: Feather, len: f32) {
+    let first: f32 = 0.10
+    let last = std.f32.min(0.80, f.gold + 0.10)
+    c.bolt(f, len, first, 0.0, last, 0.05, 0.0062)
+    for i in 0..9 {
+        let u = mix(first + 0.08, last - 0.12, (i.to_f32() + c.range(0.1, 0.9)) / 9.0)
+        let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let far = c.range(0.40, 0.78) * side
+        let end = std.f32.min(0.92, u + c.range(0.10, 0.17))
+        c.bolt(f, len, u, 0.0, end, far, 0.0044)
+        // A finer twig leaves most of them halfway.
+        if c.unit() < 0.75 { c.bolt(f, len, mix(u, end, 0.5), far * 0.5, std.f32.min(0.95, end + 0.05), far * c.range(0.25, 0.6), 0.0032) }
+    }
+}
+
+/// A place on the vane: `u` along the shaft, `v` half widths across it, just above one face.
+priv fn Feather.on(f: Feather, u: f32, v: f32, face: f32) -> math.Vec3 {
+    // Never past the edge of the vane at this height.
+    let edge: f32 = 0.0
+    for i in 0..40 {
+        let (end, w) = f.cut.trace(v > 0.0, i.to_f32() / 40.0)
+        if end <= u { edge = w }
+    }
+    let across = std.f32.clamp(v, -0.82 * edge, 0.82 * edge)
+    let stem = bezier(f.root, f.mid, f.tip, u)
+    let along = unit3(bezier(f.root, f.mid, f.tip, std.f32.min(1.0, u + 0.02)).sub(bezier(f.root, f.mid, f.tip, std.f32.max(0.0, u - 0.02))))
+    let side = unit3(f.normal.cross(along)).scale(f.hand)
+    let out = across * (if v > 0.0 { f.trail } else { f.lead })
+    stem.add(side.scale(out)).sub(f.normal.scale(f.cup * out.abs() * 0.9)).add(f.normal.scale(face * 0.0125))
+}
+
+/// One jagged line on a feather, from a place along the shaft and across the vane to another.
+priv fn Cloud.bolt(mut c: Cloud, f: Feather, len: f32, u0: f32, v0: f32, u1: f32, v1: f32, width: f32) {
+    let steps = std.num.max((u1 - u0) * len / 0.045, 3.0).to_u64()
+    let pu = u0
+    let pv = v0
+    for i in 1..=steps {
+        let t = i.to_f32() / steps.to_f32()
+        let loose = if i == steps { 0.0 } else { 1.0 }
+        let u = mix(u0, u1, t) + loose * c.range(-0.006, 0.006)
+        let v = mix(v0, v1, t) + loose * c.range(-0.055, 0.055)
+        for k in 0..2 {
+            let face: f32 = if k == 0 { 1.0 } else { -1.0 }
+            let a = f.on(pu, pv, face)
+            c.strand(Particle {
+                pos: a
+                width: width * mix(1.0, 0.45, t)
+                tip: f.on(u, v, face).sub(a)
+                color: REST_VEIN
+                normal: f.normal.scale(face)
+                kind: VEIN
+                bone: f.bone
+                glow: u
+                heat: f.vein
+            })
+        }
+        pu = u
+        pv = v
+    }
+}

@@ -1,0 +1,230 @@
+/// How rock breaks: into angular blocks with flat faces, cracks between them, and level ledges.
+namespace voltwood
+
+/// The block of broken rock a place belongs to: its number and its heart.
+@derive(Copy)
+pub struct Block {
+    pub i: i64
+    pub j: i64
+    pub x: f64
+    pub z: f64
+}
+
+/// Blocks about `w` metres wide that fill the plane with straight sides.
+pub fn block_at(x: f64, z: f64, w: f64, seed: u32) -> Block {
+    let i = std.f64.floor(x / w).to_i64()
+    let j = std.f64.floor(z / w).to_i64()
+    let best = Block { i, j, x, z }
+    let near: f64 = 1.0e18
+    for b in j - 1..=j + 1 {
+        for a in i - 1..=i + 1 {
+            let cx = (a.to_f64() + 0.12 + 0.76 * rnd(a, b, seed).to_f64()) * w
+            let cz = (b.to_f64() + 0.12 + 0.76 * rnd(a, b, seed + 1).to_f64()) * w
+            let d = (x - cx) * (x - cx) + (z - cz) * (z - cz)
+            if d < near {
+                near = d
+                best = Block { i: a, j: b, x: cx, z: cz }
+            }
+        }
+    }
+    best
+}
+
+/// The three corners of the triangle a place lies in, on a grid of triangles with sides `w` long, and how much each counts.
+///
+/// Whatever is known only at the corners becomes flat faces that meet in straight edges, without a gap anywhere.
+priv fn corners_of(x: f64, z: f64, w: f64) -> [(i64, i64, f32); 3] {
+    let v = z / (w * 0.8660254)
+    let u = x / w - 0.5 * v
+    let i = std.f64.floor(u)
+    let j = std.f64.floor(v)
+    let a = (u - i).to_f32()
+    let b = (v - j).to_f32()
+    let p = i.to_i64()
+    let q = j.to_i64()
+    if a + b < 1.0 { [(p, q, 1.0 - a - b), (p + 1, q, a), (p, q + 1, b)] }
+    else { [(p + 1, q + 1, a + b - 1.0), (p, q + 1, 1.0 - a), (p + 1, q, 1.0 - b)] }
+}
+
+/// A landscape of flat faces between 0 and 1.
+pub fn facet(x: f64, z: f64, w: f64, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    for c in corners_of(x, z, w) {
+        let (i, j, much) = c
+        sum += much * rnd(i, j, seed)
+    }
+    sum
+}
+
+/// The distance between the marks along the edges of the islands, and between the places where rock is checked for its width.
+priv const SHARD: f64 = 3.6
+priv const PROBE: f64 = 1.8
+priv const UNKNOWN: f32 = 9.0e9
+priv const ROUND: [(i64, i64); 7] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)]
+
+/// What is known about the ground of one layer at the corners of a grid of triangles, so that each is looked at only once.
+///
+/// The rule of width: land is what a disc of nearly two metres can cover, and only where such discs lead to land that is
+/// wider still. Ridges thinner than that, and scraps that stand alone, are no land at all, whatever [[inside]] says.
+pub struct Shards {
+    k: u64
+    raw: Map<(i64, i64), f32>
+    /// How far inside land all of the disc around a corner is.
+    core: Map<(i64, i64), f32>
+    /// The best disc that covers a corner, and the best that can be reached from it, in steps from corner to corner.
+    cover: Map<(i64, i64), f32>
+    near: Map<(i64, i64), f32>
+    wide: Map<(i64, i64), f32>
+}
+
+pub fn Shards.new(k: u64) -> Shards { Shards { k, raw: Map.new(), core: Map.new(), cover: Map.new(), near: Map.new(), wide: Map.new() } }
+
+priv fn Shards.raw_at(mut m: Shards, i: i64, j: i64) -> f32 {
+    let known = m.raw.get((i, j)) ?? UNKNOWN
+    if known != UNKNOWN { return known }
+    let v = inside(m.k, (i.to_f64() + 0.5 * j.to_f64()) * PROBE, j.to_f64() * PROBE * 0.8660254)
+    m.raw.insert((i, j), v)
+    v
+}
+
+priv fn Shards.core_at(mut m: Shards, i: i64, j: i64) -> f32 {
+    let known = m.core.get((i, j)) ?? UNKNOWN
+    if known != UNKNOWN { return known }
+    let v: f32 = 1.0e6
+    for (a, b) in ROUND { v = std.f32.min(v, m.raw_at(i + a, j + b)) }
+    m.core.insert((i, j), v)
+    v
+}
+
+priv fn Shards.cover_at(mut m: Shards, i: i64, j: i64) -> f32 {
+    let known = m.cover.get((i, j)) ?? UNKNOWN
+    if known != UNKNOWN { return known }
+    let v: f32 = -1.0e6
+    for (a, b) in ROUND { v = std.f32.max(v, m.core_at(i + a, j + b)) }
+    m.cover.insert((i, j), v)
+    v
+}
+
+/// No wide land is reached over a gap.
+priv fn Shards.bar(mut m: Shards, i: i64, j: i64) -> f32 { 3.5 + 1.5 * m.raw_at(i, j) }
+
+priv fn Shards.near_at(mut m: Shards, i: i64, j: i64) -> f32 {
+    let known = m.near.get((i, j)) ?? UNKNOWN
+    if known != UNKNOWN { return known }
+    let v: f32 = -1.0e6
+    for (a, b) in ROUND { v = std.f32.max(v, m.cover_at(i + a, j + b)) }
+    v = std.f32.max(m.cover_at(i, j), std.f32.min(v, m.bar(i, j)))
+    m.near.insert((i, j), v)
+    v
+}
+
+priv fn Shards.wide_at(mut m: Shards, i: i64, j: i64) -> f32 {
+    let known = m.wide.get((i, j)) ?? UNKNOWN
+    if known != UNKNOWN { return known }
+    let v: f32 = -1.0e6
+    for (a, b) in ROUND { v = std.f32.max(v, m.near_at(i + a, j + b)) }
+    v = std.f32.max(m.cover_at(i, j), std.f32.min(v, m.bar(i, j)))
+    m.wide.insert((i, j), v)
+    v
+}
+
+/// What a corner loses to the rule of width.
+priv fn Shards.loss(mut m: Shards, i: i64, j: i64) -> f32 {
+    m.raw_at(i, j) - m.cover_at(i, j) + 4.5 * step01(1.5, 0.8, m.wide_at(i, j))
+}
+
+/// How far inside land a place is once the rule of width holds, where [[inside]] says `f`.
+pub fn Shards.trim(mut m: Shards, x: f64, z: f64, f: f32) -> f32 {
+    if f < -4.0 || f > 4.0 { return f }
+    let lost: f32 = 0.0
+    for c in corners_of(x, z, PROBE) {
+        let (i, j, much) = c
+        if much > 0.0 { lost += much * m.loss(i, j) }
+    }
+    f - lost
+}
+
+/// How far a wall may step back below its edge at a place: little where the land is narrow, so that all of it stands on rock.
+pub fn Shards.room(mut m: Shards, x: f64, z: f64, f: f32) -> f32 {
+    if f < -4.0 { return 0.1 }
+    if f > 4.0 { return 2.0 }
+    let wide: f32 = 0.0
+    for c in corners_of(x, z, PROBE) {
+        let (i, j, much) = c
+        if much > 0.0 { wide += much * m.wide_at(i, j) }
+    }
+    std.f32.clamp(0.5 * wide - 0.3, 0.1, 2.0)
+}
+
+/// How far inside a layer a corner of the wider grid lies: the outline of an island as straight breaks, each a little off.
+priv fn Shards.stake(mut m: Shards, i: i64, j: i64) -> f32 {
+    m.raw_at(i * 2, j * 2) - m.loss(i * 2, j * 2) + 1.1 * (rnd(i, j, WORLD + 650 + m.k.to_u32()) - 0.5)
+}
+
+/// How far inside its layer a place is once its edge has broken into straight faces and sharp corners.
+/// `f` is what [[inside]] says; the edge moves by less than a metre, and not at all where water runs over it.
+pub fn Shards.cut(mut m: Shards, x: f64, z: f64, f: f32, brooks: Vec<Brook>) -> f32 {
+    let g = m.trim(x, z, f)
+    if g < -2.2 || g > 3.0 { return g }
+    let flat: f32 = 0.0
+    for c in corners_of(x, z, SHARD) {
+        let (i, j, much) = c
+        if much > 0.0 { flat += much * m.stake(i, j) }
+    }
+    broken(g, flat, step01(-0.6, -2.4, wetness(brooks, m.k, x, z)))
+}
+
+priv fn broken(f: f32, flat: f32, calm: f32) -> f32 {
+    mix(f, std.f32.clamp(flat, f - 0.95, f + 0.50), calm * step01(-2.2, -1.4, f) * step01(3.0, 2.0, f))
+}
+
+/// How far inside the solid ground of its layer a place is, exactly as the land is drawn: for whoever walks or flies there.
+pub fn Shards.shore(mut m: Shards, x: f64, z: f64) -> f32 { m.cut(x, z, inside(m.k, x, z), []) }
+pub fn shore(k: u64, x: f64, z: f64) -> f32 {
+    let m = Shards.new(k)
+    m.shore(x, z)
+}
+
+/// The depths at which a cliff is measured: pairs close together, so that a ledge between them is level and sharp.
+pub const ROWS: u64 = 13
+pub fn row_depth(k: u64, r: u64) -> f32 {
+    let d: [f32; 9] = [0.0, 0.85, 1.1, 2.6, 2.9, 5.0, 5.35, 8.8, 9.2]
+    // The last lies where the mist lets nothing through.
+    let rest = base(k) + 26.0 - 9.2
+    if r < 9 { d[r] } else { 9.2 + rest * [0.36f32, 0.40, 0.72, 1.0][r - 9] }
+}
+
+/// How deep the ledges of layer `k` lie at a place, compared to [[row_depth]]: the rock dips and rises gently.
+pub fn dip(k: u64, x: f64, z: f64) -> f32 { 1.0 + 0.42 * noise2(x / 13.0, z / 13.0, WORLD + 641 + k.to_u32() * 11) }
+
+/// How far the rock lies behind the edge at every row of depth of layer `k`, below zero in front of it, for a mesh of
+/// cells `step` wide. `room` is the furthest it may step back.
+///
+/// The rule of standing rock: below its lip a wall only ever comes forward, so nothing is thinner at its foot than above.
+/// It never comes further forward than water falls. One mass of stone with large flat faces: every value belongs to a
+/// corner that all faces around it share, so the wall never comes apart. Only here and there a long ledge breaks it.
+pub fn wall_back(x: f64, z: f64, k: u64, s: u32, step: f32, room: f32) -> [f32; 13] {
+    let out: [f32; 13] = [0.0; 13]
+    let clear = step01(8.0, 3.4, step)
+    // A ledge runs out where the rock around it is whole.
+    let long = facet(x, z, 17.0, s + 900)
+    let high = step01(0.48, 0.80, long)
+    let low = step01(0.52, 0.20, long)
+    for r in 1..13 {
+        let y = row_depth(k, r)
+        let at = y / 7.0
+        let n = std.f32.floor(at)
+        let big = mix(facet(x, z, 9.0, s + n.to_u32() * 7), facet(x, z, 9.0, s + n.to_u32() * 7 + 7), at - n)
+        let fine: f32 = 0.5
+        if clear > 0.0 {
+            let q = y / 3.1
+            let m = std.f32.floor(q)
+            fine = mix(0.5, mix(facet(x, z, 3.6, s + 300 + m.to_u32() * 5), facet(x, z, 3.6, s + 305 + m.to_u32() * 5), q - m), clear)
+        }
+        let shape = 1.15 * (big - 0.5) + 0.55 * (fine - 0.5) + 0.45 * high * step01(5.35, 5.0, y) + 0.40 * low * step01(2.9, 2.6, y) - 0.40 * high * step01(8.8, 9.2, y) + 0.5
+        let front = -0.62 * fall_out(fall_time(y)) * step01(3.5, 7.5, y) - 0.03 * std.f32.max(0.0, y - 12.0)
+        let back = mix(front, room, sat(shape)) * step01(-0.6, 4.2, y)
+        out[r] = if r > 5 { std.f32.min(back, out[r - 1]) } else { std.f32.max(back, 0.0) }
+    }
+    out
+}
