@@ -5,7 +5,7 @@ test "every vertex is finite, of a known material and part, and has a direction 
     let c = grow(0, 0)
     for p in c.verts {
         assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 3.0
-        assert p.kind <= ARC && p.part <= FEET
+        assert p.kind <= SHARD && p.part <= FEET
         assert (p.normal.length_sq() - 1.0).abs() < 0.01
         assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
     }
@@ -14,9 +14,9 @@ test "every vertex is finite, of a known material and part, and has a direction 
 test "every index points at a vertex, three to a triangle" {
     let c = grow(0, 0)
     assert c.index.len() > 0 && c.index.len() % 3 == 0
-    for i in c.index { assert c.verts[i.to_u64()].kind < HALO }
+    for i in c.index { assert !shines(c.verts[i.to_u64()].kind) }
     assert c.halo.len() > 0 && c.halo.len() % 3 == 0
-    for i in c.halo { assert c.verts[i.to_u64()].kind >= HALO }
+    for i in c.halo { assert shines(c.verts[i.to_u64()].kind) }
 }
 
 test "the skin lies on the masses, looks outward and is the same on both sides" {

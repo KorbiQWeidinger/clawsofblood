@@ -32,8 +32,6 @@ layout(location=6) in vec2 aRig;
 uniform int only;
 // How far the bird takes the pose of the inspiration image: 0 is the rest pose.
 uniform float pose;
-// How much it lives, 0 or 1.
-uniform float life;
 // The turn of the head: the axis, as long as the angle.
 uniform vec3 turn;
 // How far the wings are folded, from 0 to 1.
@@ -62,6 +60,7 @@ void folded(inout vec3 p,inout vec3 n,float t,float turn_,float over,vec2 seat,f
 @@RIG@@
 vec3 spin(vec3 v,vec3 axis,float a){ float c=cos(a); return v*c+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-c); }
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
+@@STORM@@
 out vec3 vP; out vec3 vN; out vec3 vRest; out float vHead; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
   float wing=max(0.,aRig.y*2.-1.);
@@ -88,7 +87,7 @@ void main(){
   if(wing>0.&&shut>0.||wing>0.&&rig[5].w>0.){
     // Between the open wing of the air and the folded one of the ground he passes through the tucked wing, which lies close to both.
     vec3 p=vP, n=vN; float turn_=plume?aRig.x:0.;
-    if(rig[5].w>0.&&shut<1.) aloft(vP,vN,wing,turn_,aKind.x==13u?aSpot.z*4.-2.:0.,aKind.x==3u||aKind.x==14u?aSpot.x*4.-2.:aKind.x==15u?1.:aKind.x==16u?.7:0.);
+    if(rig[5].w>0.&&shut<1.) aloft(vP,vN,wing,turn_,aKind.x==13u?aSpot.z*4.-2.:0.,aKind.x==3u||aKind.x==14u?aSpot.x*4.-2.:aKind.x==15u||aKind.x==20u?1.:aKind.x==16u?.7:0.);
     if(shut>0.){
       folded(p,n,wing,turn_,!plume?-.13*smoothstep(.15,.45,wing):aKind.x==13u&&aNor.z<0.?.17-.02*wing:0.,aSpot.yz*4.-2.,rig[5].w>0.?1.:fold);
       float k=rig[5].w>0.?shut:1.; vP=mix(vP,p,k); vN=mix(vN,n,k);
@@ -125,6 +124,7 @@ void main(){
     vP+=U[5].xyz*(k.x*s*1.7+k.y*s*.35)+U[6].xyz*(k.y*s*.6+k.x*s*.7);
     vN=vec3(0.,0.,1.);
   }
+  if(aKind.x>16u) storm(vP,vN,vHead);
   // In an attack he comes apart: each feather flies off as one piece, the skin is drawn out along the way.
   if(burst.x>0.&&aKind.x<15u){
     float k=burst.x*burst.x, own=aKind.x==3u||aKind.x==4u||aKind.x>=11u?hash(vec2(aMore.x*97.,floor(aPos.x*3.))):vn(aPos.xy*4.+aPos.z*3.);
@@ -181,8 +181,10 @@ float strands(float x,float y){ return (vn(vec2(x,y))-.5)*smoothstep(.75,.25,fwi
 // While he comes into the world: how much of him is there, from 0 to 1, and the colour of the light he is knitted from.
 uniform vec4 born;
 #endif
+@@STORM@@
 void paint(){
   float solid=1.;
+  if(vKind>16||vKind==14&&vLeaf.x>0.){ storm(); return; }
   if(vKind==16){ float a=abs(vSpot.x), g=sat(1.-a); o=vec4((core(vec3(.80,.97,1.))*smoothstep(.26,.10,a)+zap(vec3(.05,.62,.85))*g*g*.75)*vHead,1.); return; }
   if(vKind==15){ float r=length(vSpot.xy); o=vec4(vec3(1.,.62,.22)*sat(1.-r)*(.7+.5*hash(vec2(floor(pulse.x*9.),vSeed*77.)))*1.5*kin[2].w,1.); return; }
   if(vKind==14){
@@ -427,6 +429,7 @@ void paint(){
       }
     }
   }
+  if(vKind==3&&vLeaf.x>0.){ c+=add; add=vec3(0.); kindled(c,solid); }
   o=vec4(c+add,solid);
 }
 // How far he has turned into lightning. First veins of light run over him, then all between them is gone, and at last they
@@ -509,8 +512,8 @@ void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
-        0 => "$COMMON$VERT".replace("@@RIG@@", RIG),
-        1 => "$COMMON$FRAG",
+        0 => "$COMMON$STORM$VERT".replace("@@RIG@@", RIG).replace("@@STORM@@", STORM_V),
+        1 => "$COMMON$STORM$FRAG".replace("@@STORM@@", STORM_F),
         2 => FULL.clone(),
         3 => "$COMMON$SKY",
         4 => STRETCH.clone(),

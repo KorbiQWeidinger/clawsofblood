@@ -1,0 +1,134 @@
+/// How the storm moves and glows: the mane of cloud, the stones, the feathers of lightning. GLSL for `look/shaders.blood`.
+///
+/// It breathes slowly. A light that comes takes its time to go, and all of it follows from place, seed and the clock.
+namespace thunderhoo
+
+/// For both halves of the program.
+const STORM: str = """
+uniform float life;
+// The storm's own clock. When he must not move it stands at a moment that looks good.
+#define CLOCK (life>0.?pulse.x:2.6)
+// How far the shards of a feather have drifted off, from 0 to 1 and back again.
+float broken(float n){ float wait=8.+5.*fract(n*7.31), x=mod(CLOCK+n*41.,wait); return smoothstep(0.,2.4,x)*(1.-smoothstep(3.,5.4,x)); }
+// Light inside the cloud: it wakes at a place round the neck, flickers twice and dies away.
+float flash(vec3 p){
+  float sum=0.;
+  for(int i=0;i<3;i++){
+    float n=float(i), wait=5.2+n*1.7, t=CLOCK+n*2.1+.6, k=floor(t/wait), x=t-k*wait, a=mix(.75,2.7,hash(vec2(k,n+3.)))*(hash(vec2(k,n+9.))<.5?-1.:1.);
+    vec3 at=vec3(sin(a)*.95,mix(-.1,.75,hash(vec2(k,n+5.))),cos(a)*.85);
+    sum+=smoothstep(0.,.10,x)*(exp(-x*1.5)+.8*smoothstep(.45,.55,x)*exp(-max(0.,x-.55)*1.2))*exp(-dot(p-at,p-at)*4.5);
+  }
+  return sum;
+}
+"""
+
+const STORM_V: str = """
+// Where stone `i` is now, seen from its place: a slow round, up and down. In the air the stones keep clear of the beating wings.
+vec3 drift(float i){ float t=CLOCK, a=t*.32+i*1.9; return vec3(.09*cos(a),.055*sin(t*.7+i*2.3),.20*sin(a))+rig[5].w*vec3(0.,i<1.5?.45:-.85,0.); }
+void storm(inout vec3 p,inout vec3 n,out float fire){
+  float t=CLOCK; fire=0.;
+  if(aKind.x==17u||aKind.x==19u&&aSpot.z>.7){
+    // The cloud rolls in itself. What lies on it goes along.
+    vec3 q=aPos; float w=sin(q.x*4.6+t*.41+1.3*sin(q.y*3.7-t*.27))*sin(q.z*4.3-t*.33+q.y*2.9), v=sin(q.y*8.+q.x*6.-t*.52)*sin(q.z*8.+t*.47);
+    vec3 out_=normalize(vec3(q.x,.35*(q.y-.3),q.z+.05)); p+=out_*(.030*w+.012*v)*(aKind.x==17u?1.:1.1);
+  }
+  if(aKind.x==18u){
+    // A stone turns round its middle.
+    vec3 k=(aSpot*2.-1.)*2., c=aPos-k; float i=floor(aMore.x*3.+.5), m=sign(aPos.x);
+    float lean=(i<1.5?-.03:-.17)*m+.07*sin(t*.45+i*2.), yaw=m*.22+.30*sin(t*.23+i*1.6), s=sin(yaw), r=cos(yaw); n=aNor;
+    k.xy=roll(lean)[0].xy*k.x+roll(lean)[1].xy*k.y; n.xy=roll(lean)[0].xy*n.x+roll(lean)[1].xy*n.y;
+    p=c+drift(i)+vec3(r*k.x+s*k.z,k.y,r*k.z-s*k.x); n=vec3(r*n.x+s*n.z,n.y,r*n.z-s*n.x);
+  }
+  if(aKind.x==19u){
+    // A thread of lightning: it lives for a moment on a path that jumps now and then.
+    float own=aMore.x*91., stone=floor(aLeaf.y*4.+.5), wait=5.+5.*hash(vec2(own,2.)), x=mod(t+own*2.9,wait), live=stone>0.?1.5:1.1, step_=floor(t*7.+own);
+    fire=smoothstep(0.,.05,x)*(1.-smoothstep(live*.35,live,x))*(.65+.35*hash(vec2(step_,own))); if(life<=0.) fire=.8*step(.45,hash(vec2(own,6.)));
+    float u=aSpot.y*4.-2., k=floor(u*27.+.5); if(stone>0.){ p=aPos+drift(stone-1.)*(1.-u); if(aSpot.z<.55) fire*=1.-u; }
+    vec3 way=normalize(n), side=normalize(cross(way,(EYE-place)/kin[0].x-p));
+    #define JAG(X,N) (mix(hash(vec2(floor(X),N)),hash(vec2(floor(X)+1.,N)),fract(X))-.5)
+    float bend=JAG(u*3.3,step_+own+5.)*1.3+JAG(u*8.7,step_+own+9.)*.6+(hash(vec2(k,step_+own))-.5)*.32;
+    p+=side*(bend*aLeaf.x*smoothstep(0.,.10,u)*smoothstep(1.,.90,u)+(aSpot.x*4.-2.)*(stone>0.?.026:.034+.02*SNOW)*step(.01,fire)*(.40+.60*sin(3.14159*sat(u*.92+.04))));
+    n=vec3(0.,0.,1.);
+  }
+  if(aKind.x==20u){
+    // A shard comes loose, floats outward and finds its way back.
+    vec3 s=(aSpot*2.-1.)*2.; float b=broken(aMore.x), far=b*(.10+.42*s.y*s.y);
+    p+=normalize(n)*far+vec3(0.,.05,.10)*sin(b*3.+s.z*20.)*far; fire=smoothstep(.0,.12,b); n=vec3(0.,0.,1.);
+  }
+}
+"""
+
+const STORM_F: str = """
+vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+// Small round billows that melt into each other: the way out of the nearest ones, and how deep the fold between them is.
+vec4 billow(vec3 x){
+  vec3 i=floor(x-.5), way=vec3(0.); float sum=0., most=0.;
+  for(int k=0;k<8;k++){ vec3 c=i+vec3(k&1,(k>>1)&1,k>>2), d=x-c-.5-(h33(c)-.5)*.7; float w=exp(-9.*dot(d,d)); way+=d*w; sum+=w; most=max(most,w); }
+  return vec4(way/sum,1.-most/sum);
+}
+void cloud(){
+  vec3 q=vRest-vec3(0.,.03,0.)*CLOCK, V=normalize(EYE-vP), W=normalize(vN);
+  float w1=vn(q.xy*9.+q.z*5.), w2=vn(q.yz*21.+q.x*13.), w3=vn(q.zx*47.+q.y*39.), wisp=w1*.45+w2*.33+w3*.22;
+  // Billows on the puffs, blurred by wisps.
+  vec4 a=billow(q*5.2+vec3(w1,w2,w1)*.45); vec3 N=normalize(W+a.xyz*.95+(vec3(w1,w2,w3)-.5)*.45);
+  vec3 key=normalize(-.45*U[5].xyz+vec3(0.,.95,0.)+.25*normalize(U[7].xyz-vec3(0.,U[7].y,0.)));
+  float nv=sat(dot(W,V)), thin=1.-sat(dot(N,V)), open=vLeaf.x*.45+vLeaf.y*.55, fold_=smoothstep(.95,.25,open-a.w*.35+(wisp-.5)*.35);
+  float lit=smoothstep(.18,1.,dot(N,key)*.5+.5)*mix(1.,.30,fold_)*(.80+.40*wisp);
+  vec3 dark=vec3(.026,.036,.070), mid=vec3(.110,.142,.225), light=vec3(.370,.445,.610);
+  vec3 col=lit<.5?mix(dark,mid,lit*2.):mix(mid,light,lit*2.-1.);
+  // Every puff is thin at its edge and lets the pale sky through, most of all above.
+  col+=vec3(.20,.26,.38)*pow(1.-nv,1.7)*(.45+.55*sat(N.y+.3))*(.5+wisp)*(1.-.6*fold_)*1.15; col=dyed(col);
+  col+=CYAN*pow(1.-nv,2.6)*smoothstep(-.1,.8,dot(W,U[5].xyz))*.28;
+  // Lit from inside: here and there a faint light lives in the folds, and a flash fills whole puffs.
+  float home=smoothstep(.50,.80,vn(vRest.xy*2.3+vec2(CLOCK*.05,vRest.z*2.)))*(.85+.15*sin(CLOCK*.7+vRest.x*3.)), glow=flash(vRest)+home*.55, deep=fold_*(.55+.9*wisp);
+  col+=zap(vec3(.10,.33,.74))*glow*(.10+deep*.95+thin*thin*.20)+core(vec3(.72,.88,1.))*glow*deep*deep*.55;
+  // Wisps instead of an edge.
+  o=vec4(col,sat((nv-.20+(wisp-.5)*.75)*3.));
+}
+// The sign of the stones: how far a point lies outside its stroke.
+float rune(vec2 m){ float r=length(m); return min(abs(r-.060),max(abs(m.x),max(abs(m.y)-.245,.060-r))); }
+void rock(){
+  vec3 V=normalize(EYE-vP), N=normalize(vN); float i=floor(vSeed*3.+.5);
+  // Dark crystal: every facet has its own tone, chipped and veined.
+  float grain=vn(vSpot.xy*60.+i*9.+vSpot.z*31.), vein=vn(vSpot.xy*vec2(26.,11.)+i*5.+vLeaf.y*7.), lit=sat(dot(N,normalize(-.55*U[5].xyz+vec3(0.,.7,0.)+.35*U[7].xyz))*.5+.5), f=1.-sat(dot(N,V));
+  vec3 c=mix(vec3(.016,.022,.034),vec3(.150,.185,.225),lit*lit*(.35+.65*fract(vLeaf.y*5.3+vLeaf.x*.2)))*(.55+.9*grain*vein+.25*grain);
+  vec3 H=normalize(V+normalize(-.5*U[5].xyz+vec3(0.,.8,0.)+.3*U[7].xyz)); c+=vec3(.55,.68,.80)*pow(sat(dot(N,H)),22.)*(.25+.75*grain)*(1.-.75*vLeaf.x);
+  c+=CYAN*pow(f,2.)*(.20+.35*sat(dot(N,U[5].xyz)))+vec3(.40,.26,.10)*smoothstep(.62,.80,vein)*sat(-N.y+.35)*.5;
+  float d=rune(vSpot.xy), px=fwidth(d)*.8+.0008, beat=.80+.20*sin(CLOCK*.9+i*1.7);
+  c*=1.-.45*vLeaf.x*smoothstep(.020,.004,d);
+  c+=vLeaf.x*beat*(core(vec3(.62,.96,1.))*smoothstep(.0085+px,.0085-px,d)*1.05+CYAN*(.55*exp(-d*75.)+.16*exp(-d*18.)));
+  o=vec4(c,1.);
+}
+// A light that comes and goes along a feather of lightning.
+float surged(float u){ return .84+.16*sin(CLOCK*.8-u*5.+vSeed*30.); }
+// Turns the outer half of a long feather into lightning. `u` runs from root to tip, `a` from the quill to the edge.
+void kindled(inout vec3 c,inout float solid){
+  float u=vSpot.x, a=vSpot.y, side=vSpot.z, k=vSeed*70.+side*3., begins=mix(1.05,.44,vLeaf.x);
+  // Its edge is torn into teeth that point to the tip, and the tip is what breaks off.
+  float x=(u-.55*a)*12.+k, tooth=fract(x)*(.05+.17*hash(vec2(floor(x),k)))+.04*vn(vec2(u*90.,k)), zone=smoothstep(begins,begins+.22,u+.10*(vn(vec2(u*26.,a*4.+k))-.5)+.05*a);
+  float rim=1.-tooth*zone*smoothstep(1.,.90,u), e=rim-a, px=fwidth(a)+.004, gone=1.-.17*broken(vSeed)*vLeaf.x+.05*(vn(vec2(a*7.+k,3.))-.5)*zone-u;
+  if(e<0.||gone<0.&&u>begins) discard;
+  // Veins: one along the quill, and branches that leave it like the ribs of a leaf, each with a kink.
+  float bent=zig(u*30.,k)*.10, y=(u-.30*a)*13.+k, id=floor(y), some=hash(vec2(id,k+5.)), reach=mix(.45,1.05,some);
+  float quill=abs(a*step(0.,side+2.)+bent*.35), rib=abs(fract(y)-.5+zig(a*7.,id+k)*.55+zig(a*19.,id+k)*.22)/13.*2.6, far=smoothstep(reach,reach*.4,a)*step(.25,some);
+  float w=.009+.6*fwidth(u), line=max(smoothstep(.035+px,.008,quill),smoothstep(w,w*.25,rib)*far), soft_=exp(-quill*11.)*.6+exp(-rib*30.)*far*.6;
+  // They reach back into the dark root of the feather.
+  float root=smoothstep(begins-.34,begins,u)*vLeaf.x, live=surged(u);
+  c+=(CYAN*(soft_*.40+line*.75)+core(vec3(.55,.9,1.))*line*.25)*root*(1.-zone)*live;
+  // Bright glass, with darker clouds of it between the veins, white toward edge and tip.
+  float hot=smoothstep(begins+.05,1.,u), smoke=vn(vec2(u*11.+k,a*2.6)+1.6*vn(vec2(u*17.,a*4.+k))), bright=exp(-e*4.2)*.62+hot*.55+(smoke-.5)*.75+.22;
+  vec3 glass=mix(zap(vec3(.030,.170,.300)),zap(vec3(.16,.66,.92)),sat(bright))+zap(vec3(.45,.32,.12))*smoothstep(.60,1.25,bright);
+  glass+=CYAN*soft_*.25+core(vec3(.80,.97,1.))*(line*.55+smoothstep(.07+px,.0,e)*.95+exp(-max(gone,0.)*26.)*.6*hot);
+  c=mix(c,glass*live,zone); solid=mix(solid,mix(.80,1.,sat(bright+line)),zone);
+}
+// Everything that shines or belongs to the storm alone.
+void storm(){
+  if(vKind==17){ cloud(); return; }
+  if(vKind==18){ rock(); return; }
+  if(vKind==19){ float a=abs(vSpot.x), g=sat(1.-a); o=vec4((core(vec3(.85,.97,1.))*smoothstep(.24,.08,a)+zap(vec3(.08,.42,.95))*g*g*.65)*vHead,1.); return; }
+  if(vKind==20){ float a=vLeaf.x, b=vLeaf.y, e=min(a,min(b,1.-a-b)); o=vec4((zap(vec3(.08,.50,.78))+core(vec3(.80,.97,1.))*smoothstep(.16,.02,e)*.8)*vHead*.9,1.); return; }
+  // The band round the edge of a feather of lightning.
+  float u=vSpot.x, begins=mix(1.05,.44,vLeaf.x), g=sat(vSpot.y), left=1.-.17*broken(vSeed)-u;
+  o=vec4(zap(vec3(.05,.46,.80))*smoothstep(begins,begins+.25,u)*smoothstep(-.02,.06,left)*g*g*g*.70*surged(u),1.);
+}
+"""
