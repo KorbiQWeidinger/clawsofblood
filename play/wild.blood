@@ -38,8 +38,8 @@ const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
-const LULL: f32 = 8.0
-/// Below this level only one at a time goes for a player.
+const LULL: f32 = 20.0
+/// Below this level only one at a time goes for a player, and leaves him more time.
 const EASY: f32 = 3.0
 const CALLS: f32 = 300.0
 
@@ -322,7 +322,7 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
     }
     all
 }
@@ -421,6 +421,8 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         }
         // Stunned he only falls.
         if me.stunned > 0.0 { wish = hoozap_moves.Wish { climb: -0.4 } }
+        // The way to a player does not tire him, or he would never get there.
+        if mind.foe == g.me.who && apart(b, g.bird) > 40.0 { f.all[i].bird.stamina = std.f32.max(f.all[i].bird.stamina, 0.6) }
         f.all[i].step(wish, near, TICK)
         f.meet(i, mut g)
     }
