@@ -6,11 +6,22 @@
 //   fly.solid = (x, y, z) => boolean  keeps it out of rock; it slides along instead
 //
 // At yaw 0 the camera looks along -z; a positive yaw turns right, a positive pitch looks up.
-const Fly = (canvas, start = {}) => {
-  const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, pace: 6, rush: 5, clearance: 1.1, lowest: -1e9, touched: false, device: '', floor: null, solid: null, ...start };
+type FlyCamera = {
+  x: number; y: number; z: number; yaw: number; pitch: number;
+  /** Metres a second, how many times faster when rushing, metres above the floor, and the lowest it may go. */
+  pace: number; rush: number; clearance: number; lowest: number;
+  /** Whether anybody has steered yet, and with what: `keys`, `touch` or `pad`. */
+  touched: boolean; device: string;
+  floor: ((x: number, y: number, z: number) => number) | null;
+  solid: ((x: number, y: number, z: number) => boolean) | null;
+  step(dt: number): FlyCamera;
+};
+
+const Fly = (canvas: HTMLCanvasElement, start: Partial<FlyCamera> = {}) => {
+  const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, pace: 6, rush: 5, clearance: 1.1, lowest: -1e9, touched: false, device: '', floor: null, solid: null, ...start } as FlyCamera;
   const v = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
-  const keys = new Set(), clamp = (a, lo, hi) => Math.max(lo, Math.min(hi, a));
-  const used = device => { cam.touched = true; cam.device = device; };
+  const keys = new Set<string>(), clamp = (a: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, a));
+  const used = (device: string) => { cam.touched = true; cam.device = device; };
   const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || !MOVES.has(e.code)) return;
@@ -20,19 +31,19 @@ const Fly = (canvas, start = {}) => {
   addEventListener('blur', () => keys.clear());
 
   // Mouse: a click captures the pointer; where that is refused, dragging looks around.
-  const look = (dx, dy, k) => { cam.yaw += dx * k; cam.pitch = clamp(cam.pitch - dy * k, -1.45, 1.45); };
+  const look = (dx: number, dy: number, k: number) => { cam.yaw += dx * k; cam.pitch = clamp(cam.pitch - dy * k, -1.45, 1.45); };
   let held = false;
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('mousedown', () => {
     held = true; used('keys');
-    if (document.pointerLockElement !== canvas) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (e) {} }
+    if (document.pointerLockElement !== canvas) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} }
   });
   addEventListener('mouseup', () => { held = false; });
   addEventListener('mousemove', e => { if (held || document.pointerLockElement === canvas) look(e.movementX, e.movementY, .0022); });
   canvas.addEventListener('wheel', e => { e.preventDefault(); cam.pace = clamp(cam.pace * Math.exp(-e.deltaY * .001), 1, 40); }, { passive: false });
 
   // Touch: the left thumb moves, starting wherever it lands; the right thumb looks. Pushed far, the left thumb rushes.
-  const touches = new Map(), REACH = 56;
+  const touches = new Map<number, { left: boolean; x0: number; y0: number; x: number; y: number }>(), REACH = 56;
   const stick = { x: 0, y: 0, far: 0 };
   canvas.addEventListener('touchstart', e => {
     e.preventDefault(); used('touch');
@@ -52,18 +63,18 @@ const Fly = (canvas, start = {}) => {
       o.x = t.clientX; o.y = t.clientY;
     }
   }, { passive: false });
-  const lift = e => { for (const t of e.changedTouches) { const o = touches.get(t.identifier); if (o && o.left) stick.x = stick.y = stick.far = 0; touches.delete(t.identifier); } };
+  const lift = (e: TouchEvent) => { for (const t of e.changedTouches) { const o = touches.get(t.identifier); if (o && o.left) stick.x = stick.y = stick.far = 0; touches.delete(t.identifier); } };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
 
-  const on = (...codes) => codes.some(c => keys.has(c)) ? 1 : 0;
-  const dead = a => Math.abs(a) < .12 ? 0 : (a - Math.sign(a) * .12) / .88;
+  const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
+  const dead = (a: number) => Math.abs(a) < .12 ? 0 : (a - Math.sign(a) * .12) / .88;
   cam.step = dt => {
     let side = on('KeyD') - on('KeyA') + stick.x, ahead = on('KeyW') - on('KeyS') + stick.y;
     let rise = on('Space', 'KeyE') - on('KeyC', 'KeyQ'), rush = Math.max(on('ShiftLeft', 'ShiftRight'), stick.far);
     let turn = (on('ArrowRight') - on('ArrowLeft')) * 1.7, tilt = (on('ArrowUp') - on('ArrowDown')) * 1.2;
     for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
       if (!g || !g.connected) continue;
-      const a = i => dead(g.axes[i] || 0), b = i => g.buttons[i] ? g.buttons[i].value : 0;
+      const a = (i: number) => dead(g.axes[i] || 0), b = (i: number) => g.buttons[i] ? g.buttons[i].value : 0;
       if (a(0) || a(1) || a(2) || a(3) || b(0) || b(1)) used('pad');
       side += a(0); ahead -= a(1);
       // Small pushes aim finely, full ones turn fast.
@@ -79,7 +90,7 @@ const Fly = (canvas, start = {}) => {
     const want = { x: (sy * cp * ahead + cy * side) * speed, y: (sp * ahead + rise * .8) * speed, z: (-cy * cp * ahead + sy * side) * speed };
     const k = 1 - Math.exp(-dt * 5.5);
     const free = !cam.solid || !cam.solid(cam.x, cam.y, cam.z);
-    for (const a of ['x', 'y', 'z']) {
+    for (const a of ['x', 'y', 'z'] as const) {
       const had = cam[a]; v[a] += (want[a] - v[a]) * k; cam[a] += v[a] * dt;
       if (free && cam.solid && cam.solid(cam.x, cam.y, cam.z)) { cam[a] = had; v[a] = 0; }
     }

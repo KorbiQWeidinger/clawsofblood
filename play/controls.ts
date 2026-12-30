@@ -1,17 +1,25 @@
 // What the player asks for, from a controller, a touch screen, or keyboard and mouse. It draws nothing: on a touch screen
 // the thumbs work wherever they land. What each move is called and how to do it stands in `MOVES`, which the menu shows.
 
-/** Every move and how to do it. Attacks and their combos join `COMBOS` once there are any; the menu then lists them. */
+/**
+ * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, side, slide.
+ * Attacks and their combos join `COMBOS` once there are any, such as `{A} {A} {X}`; the menu then lists them.
+ */
 type Move = { name: string; pad: string; touch: string; keys: string };
 const MOVES: Move[] = [
-  { name: 'Steer', pad: 'Left stick', touch: 'Left thumb, anywhere on the left half', keys: 'Arrow keys or WASD, or the mouse after a click' },
-  { name: 'Beat the wings', pad: 'A or right trigger', touch: 'Hold the right thumb, tap for a single beat', keys: 'Space or left mouse button' },
-  { name: 'Dive', pad: 'B or left trigger', touch: 'Pull the right thumb down and hold it', keys: 'Shift or right mouse button' },
+  { name: 'Steer', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D} or arrows' },
+  { name: 'Beat wings', pad: '{A} or {RT}', touch: '{hold} Hold right thumb', keys: '{Space}' },
+  { name: 'Dive', pad: '{B} or {LT}', touch: '{down} Right thumb down', keys: '{Shift}' },
   { name: 'Glide', pad: 'Let go', touch: 'Let go', keys: 'Let go' },
-  { name: 'Look around', pad: 'Right stick', touch: 'Right thumb to the side', keys: 'Q and E' },
-  { name: 'Menu', pad: 'Options', touch: 'The three lines at the top right', keys: 'Esc' },
+  { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: '{Q} {E}' },
+  { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 const COMBOS: Move[] = [];
+/** What a device needs besides, in a sentence. */
+const NOTES: Record<'pad' | 'touch' | 'keys', string> = {
+  pad: 'A tap on {A} is a single beat.', touch: 'Your thumbs work wherever they land. A short tap is a single beat.',
+  keys: 'With a mouse: click once, then move it to steer. The left button beats the wings, the right one dives.',
+};
 
 type Device = 'pad' | 'touch' | 'keys';
 type Asked = { turn: number; climb: number; flap: number; dive: number; lookX: number; lookY: number };
