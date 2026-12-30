@@ -11,7 +11,7 @@
 namespace play
 
 /// Health comes back only after this long without a hit, in seconds.
-const MENDS: f32 = 6.0
+const MENDS: f32 = 10.0
 /// How long the glow before a strike of the computer lasts.
 pub const WIND: f32 = 0.60
 /// How long somebody defeated can still be seen falling apart.
@@ -130,6 +130,8 @@ pub const NOTICE: f32 = 26.0
 const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
 const PATIENT: f32 = 22.0
+/// How long one who comes from far away may take.
+const ARRIVES: f32 = 20.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 14.0
 /// The seconds between two strikes of the same one.
@@ -221,7 +223,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     let foe: Option<Seen> = .None
     for o in all { if o.who == m.foe && o.ready { foe = .Some(o) } }
     if m.foe != 0 {
-        let lost = if foe is .Some(o) { o.far > LOSES } else { true }
+        let lost = if foe is .Some(o) { o.far > LOSES && m.dull > 0.0 } else { true }
         if lost || m.dull > PATIENT {
             m.foe = 0
             m.calm = SULK
@@ -263,6 +265,15 @@ priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.calm = 0.0
     m.pause = hoozap_moves.mix(0.8, 2.0, k)
     m.side = if k < 0.5 { -1.0 } else { 1.0 }
+}
+
+/// Whether he would come from further away for a fight.
+pub fn Mind.idle(m: Mind) -> bool { m.foe == 0 && m.fear <= 0.0 }
+
+/// Sends him to `who`, who is still far away, and gives him the time to get there.
+pub fn Mind.come(mut m: Mind, who: u32, k: f32) {
+    m.go_for(who, k)
+    m.dull = -ARRIVES
 }
 
 /// Lets `dt` seconds pass. `hit` tells that his foe was hit.
