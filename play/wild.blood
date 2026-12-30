@@ -39,7 +39,9 @@ const HASTE: f32 = 11.0
 const TICK: f32 = 1.0 / 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
 const LULL: f32 = 8.0
-const CALLS: f32 = 170.0
+/// Below this level only one at a time goes for a player.
+const EASY: f32 = 3.0
+const CALLS: f32 = 300.0
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
 /// so the odds of the rare looks are those of shape/looks.blood.
@@ -320,7 +322,7 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed })
     }
     all
 }
@@ -377,14 +379,15 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
             let all = f.others(g, me, b)
             match f.all[i].mind.think(me, a, b, all, beat, true, AWAKE) {
                 .Fly => {}
-                .Strike => {
+                .Strike { kind } => {
                     f.all[i].me.wind = 0.0
+                    f.all[i].me.kind = kind
                     f.spare(mut g, f.all[i].mind.foe)
                 }
                 .Dodge { side } => {
                     let none: [hoozap_moves.Life; 0] = []
                     let wood = f.all[i].wood.clone()
-                    if launch(mut f.all[i].attack, mut f.all[i].bird, wood, hoozap_moves.Wish { turn: side, climb: 0.2 }, none) { f.all[i].me.wind = -1.0 }
+                    if launch(mut f.all[i].attack, mut f.all[i].bird, hoozap_moves.THUNDER, wood, hoozap_moves.Wish { turn: side, climb: 0.2 }, none) { f.all[i].me.wind = -1.0 }
                 }
             }
         }
@@ -392,13 +395,13 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         let mind = f.all[i].mind
         let foe = f.bird_of(g, mind.foe)
         if mind.foe == g.me.who && foe is .Some(o) { if apart(b, o) < 40.0 { f.quiet = 0.0 } }
-        if f.all[i].me.wind >= WIND {
+        if f.all[i].me.wind >= me.glows() {
             f.all[i].me.wind = -1.0
             if foe is .Some(o) {
                 let lives = f.lives(me)
                 if g.ready { lives.push(g.me.life(g.bird, g.attack)) }
                 let wood = f.all[i].wood.clone()
-                let _ = launch(mut f.all[i].attack, mut f.all[i].bird, wood, at_foe(b, o), lives)
+                let _ = launch(mut f.all[i].attack, mut f.all[i].bird, me.kind, wood, at_foe(b, o), lives)
             }
         }
         let near = f.sky.around(b, now)
@@ -454,7 +457,7 @@ priv fn Flock.bird_of(f: Flock, g: Guest, who: u32) -> Option<hoozap_moves.Bird>
 /// Lets the attack of wild one `i` hit whoever it comes by.
 priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let a = f.all[i].attack
-    if !a.holds() && a.time > hoozap_moves.APART + hoozap_moves.GONE + 0.05 { return }
+    if a.over() { return }
     let me = f.all[i].me
     let hit = false
     for k in 0..f.all.len() {
@@ -474,14 +477,16 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
         match a.strike(mut l) {
             .Nothing => {}
             .Missed => { let _ = g.me.suffer(me.who, a.mark, 0) }
-            .Hit { hurt, push: _, stun: _ } => {
+            .Hit { hurt, push, stun } => {
                 let _ = g.me.suffer(me.who, a.mark, hurt)
                 jolt(mut g.bird, a.way)
+                shove(mut g.me, mut g.bird, push, stun)
                 f.quiet = 0.0
                 hit = true
             }
         }
     }
+    f.all[i].attack = a
     if hit { f.all[i].mind.cheer() }
 }
 
