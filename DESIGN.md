@@ -76,7 +76,7 @@ flowchart LR
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
-- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone.
+- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
