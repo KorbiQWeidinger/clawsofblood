@@ -1,14 +1,14 @@
 // The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
-// ?step=all puts all forms side by side, as large as they are.
+// ?step=all puts all forms of a line side by side (&line=slizzle for another line than Hoozap's), as large as they are.
 // What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
 
 /** The steps, in the order of evolutions.blood. */
-const STEPS: { key: string; name: string; from: string; to: string }[] = [
-  { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
-  { key: 'thunderhoo', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
+const STEPS: { key: string; line: string; name: string; from: string; to: string }[] = [
+  { key: 'hoovolt', line: 'hoozap', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
+  { key: 'thunderhoo', line: 'hoozap', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
 ];
-/** How far each form stands to the side when all are shown, in metres. */
-const PLACES = [-1.56, -.72, .80];
+/** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
+const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80] };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -29,18 +29,20 @@ const PLACES = [-1.56, -.72, .80];
     };
     // All forms side by side, each as the steps leave him, with his wings drawn in: his place across, and how he stands.
     type Beside = { form: Form; x: number; s: Stance };
-    const beside = async (): Promise<Beside[]> => {
-      const all = [{ name: STEPS[0].from, s: see(0, 0).subarray(0, 48) }, ...STEPS.map((e, i) => ({ name: e.to, s: see(i, x.evolutions_seconds(i)).subarray(48, 96) }))];
+    const beside = async (line: string): Promise<Beside[]> => {
+      const own = STEPS.map((e, i) => ({ ...e, i })).filter(e => e.line === line);
+      const all = [{ name: own[0].from, s: see(own[0].i, 0).subarray(0, 48) }, ...own.map(e => ({ name: e.to, s: see(e.i, x.evolutions_seconds(e.i)).subarray(48, 96) }))];
       return Promise.all(all.map(async ({ name, s }, i) => {
         // Who uses his joints folds his wings by them, the others by one number.
         if (s[Stance.rig + 23]) { s[Stance.rig + 4] = s[Stance.rig + 12] = s[Stance.rig + 22] = 1; } else s[Stance.fold] = 1;
-        const it = await form(name); it.grow(seed); return { form: it, x: PLACES[i], s };
+        const it = await form(name); it.grow(seed); return { form: it, x: PLACES[line][i], s };
       }));
     };
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
     // Who asks a device for less motion gets the first moment, and starts it by hand.
-    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), row: Beside[] | null = q.get('step') === 'all' ? await beside() : null, t = 0, after = 0, running = !still;
+    const picked = STEPS.findIndex(s => q.get('step') === 'all' ? s.line === q.get('line') : s.key === q.get('step'));
+    let now = await ready(Math.max(0, picked)), row: Beside[] | null = q.get('step') === 'all' ? await beside(STEPS[now.step].line) : null, t = 0, after = 0, running = !still;
 
     let last = 0;
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
@@ -120,13 +122,13 @@ const PLACES = [-1.56, -.72, .80];
     };
     // Which one, and again. The last one picked wins, however long the others take to load.
     const ALL = STEPS.length;
-    let wish = row ? ALL : now.step;
+    let wish = row ? ALL : now.step, line = STEPS[now.step].line;
     const which = box('tabs', 'Evolutions'), tabs = STEPS.map((s, i) => button(which, s.name, () => {
-      wish = i; row = null; if (i === now.step) { tell(); return play(); }
+      wish = i; line = s.line; row = null; if (i === now.step) { tell(); return play(); }
       tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
     }));
-    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside().then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
-    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? 'all'}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
     button(again, 'Again', play);
     tell(); bar.prepend(time, which, again); Look.one(which);
 
