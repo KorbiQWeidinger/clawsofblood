@@ -1,4 +1,4 @@
-/// How the storm moves and glows: the mane of cloud, the stones, the feathers of lightning. GLSL for `look/shaders.blood`.
+/// How the storm moves and glows: the cloud round his neck, the stones, the feathers of lightning. GLSL for `look/shaders.blood`.
 ///
 /// It breathes slowly. A light that comes takes its time to go, and all of it follows from place, seed and the clock.
 namespace thunderhoo
@@ -20,8 +20,8 @@ float broken(float n){ float wait=8.+5.*fract(n*7.31), x=mod(CLOCK+n*41.,wait); 
 float flash(vec3 p){
   float sum=0.;
   for(int i=0;i<3;i++){
-    float n=float(i), wait=5.2+n*1.7, t=CLOCK+n*2.1+.6, k=floor(t/wait), x=t-k*wait, a=mix(.75,2.7,hash(vec2(k,n+3.)))*(hash(vec2(k,n+9.))<.5?-1.:1.);
-    vec3 at=vec3(sin(a)*.95,mix(.45,1.30,hash(vec2(k,n+5.))),cos(a)*.85);
+    float n=float(i), wait=2.4+n*1.0, t=CLOCK+n*2.1+.6, k=floor(t/wait), x=t-k*wait, a=mix(.45,2.7,hash(vec2(k,n+3.)))*(hash(vec2(k,n+9.))<.5?-1.:1.);
+    vec3 at=vec3(sin(a)*.98,mix(.80,1.25,hash(vec2(k,n+5.))),cos(a)*.95);
     sum+=smoothstep(0.,.10,x)*(exp(-x*1.5)+.8*smoothstep(.45,.55,x)*exp(-max(0.,x-.55)*1.2))*exp(-dot(p-at,p-at)*4.5);
   }
   return sum;
@@ -33,11 +33,15 @@ const STORM_V: str = """
 vec3 drift(float i){ float t=CLOCK, a=t*.32+i*1.9; return vec3(.09*cos(a),.055*sin(t*.7+i*2.3),.20*sin(a))+rig[5].w*vec3(0.,i<1.5?.45:-1.9,0.); }
 void storm(inout vec3 p,inout vec3 n,out float fire){
   float t=CLOCK; fire=0.;
-  if(aKind.x==17u||aKind.x==19u&&aSpot.z>.7){
-    // The cloud rolls in itself. What lies on it goes along.
-    vec3 q=aPos; float w=sin(q.x*4.6+t*.41+1.3*sin(q.y*3.7-t*.27))*sin(q.z*4.3-t*.33+q.y*2.9), v=sin(q.y*8.+q.x*6.-t*.52)*sin(q.z*8.+t*.47);
-    vec3 out_=normalize(vec3(q.x,.35*(q.y-.85),q.z+.05)); p-=out_*.34*(1.-MANED); p+=out_*(.030*w+.012*v)*(aKind.x==17u?1.:1.1);
+  if(aKind.x==17u){
+    // A sheet of the cloud faces the camera and is just large enough for the whole ring. `n` carries its place to the paint.
+    const vec3 HALF=vec3(1.72,.80,1.72); vec3 k=(aSpot*2.-1.)*2.;
+    // The ring is round, so the sheets in front and behind are narrower: what holds no cloud need not be painted.
+    k.x*=sqrt(max(0.,1.-k.z*k.z))*.94+.06;
+    p=aPos+U[7].xyz*k.z*length(HALF*U[7].xyz)+U[5].xyz*k.x*length(HALF*U[5].xyz)+U[6].xyz*k.y*length(HALF*U[6].xyz); n=p;
+    if(MANED<=0.) p=vec3(0.,-99.,0.);
   }
+  if(aKind.x==19u&&aSpot.z>.7) p-=normalize(vec3(aPos.x,.001,aPos.z))*.34*(1.-MANED);
   if(aKind.x==18u){
     // A stone turns round its middle.
     vec3 k=(aSpot*2.-1.)*2., c=aPos-k; float i=floor(aMore.x*3.+.5), m=sign(aPos.x);
@@ -47,13 +51,13 @@ void storm(inout vec3 p,inout vec3 n,out float fire){
   }
   if(aKind.x==19u){
     // A thread of lightning: it lives for a moment on a path that jumps now and then.
-    float own=aMore.x*91., stone=floor(aLeaf.y*4.+.5), wait=5.+5.*hash(vec2(own,2.)), x=mod(t+own*2.9,wait), live=stone>0.?1.5:1.1, step_=floor(t*7.+own);
+    float own=aMore.x*91., stone=floor(aLeaf.y*4.+.5), wait=stone>0.?5.+5.*hash(vec2(own,2.)):1.9+2.2*hash(vec2(own,2.)), x=mod(t+own*2.9,wait), live=stone>0.?1.5:1.1, step_=floor(t*7.+own);
     fire=smoothstep(0.,.05,x)*(1.-smoothstep(live*.35,live,x))*(.65+.35*hash(vec2(step_,own))); if(life<=0.) fire=.8*step(.45,hash(vec2(own,6.))); fire*=stone>0.?step(HELD,.4):step(HELD,.7);
     float u=aSpot.y*4.-2., k=floor(u*27.+.5); if(stone>0.){ p=aPos+drift(stone-1.)*(1.-u); if(aSpot.z<.55) fire*=1.-u; }
     vec3 way=normalize(n), side=normalize(cross(way,(EYE-place)/kin[0].x-p));
     #define JAG(X,N) (mix(hash(vec2(floor(X),N)),hash(vec2(floor(X)+1.,N)),fract(X))-.5)
     float bend=JAG(u*3.3,step_+own+5.)*1.8+JAG(u*8.7,step_+own+9.)*.6+(hash(vec2(k,step_+own))-.5)*.32;
-    p+=side*(bend*aLeaf.x*smoothstep(0.,.10,u)*smoothstep(1.,.90,u)+(aSpot.x*4.-2.)*(stone>0.?.026:.034+.02*SNOW)*step(.01,fire)*(.40+.60*sin(3.14159*sat(u*.92+.04))));
+    p+=side*(bend*aLeaf.x*smoothstep(0.,.10,u)*smoothstep(1.,.90,u)+(aSpot.x*4.-2.)*(stone>0.?.026:.046+.02*SNOW)*step(.01,fire)*(.40+.60*sin(3.14159*sat(u*.92+.04))));
     n=vec3(0.,0.,1.);
   }
   if(aKind.x==20u){
@@ -70,32 +74,26 @@ float vn3(vec3 x){
   vec3 i=floor(x), w=x-i; w=w*w*(3.-2.*w); vec2 e=vec2(0.,1.);
   return mix(mix(mix(h3(i),h3(i+e.yxx),w.x),mix(h3(i+e.xyx),h3(i+e.yyx),w.x),w.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),w.x),mix(h3(i+e.xyy),h3(i+1.),w.x),w.y),w.z);
 }
-vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-// Small round billows that melt into each other: the way out of the nearest ones, and how deep the fold between them is.
-vec4 billow(vec3 x){
-  vec3 i=floor(x-.5), way=vec3(0.); float sum=0., most=0.;
-  for(int k=0;k<8;k++){ vec3 c=i+vec3(k&1,(k>>1)&1,k>>2), d=x-c-.5-(h33(c)-.5)*.7; float w=exp(-9.*dot(d,d)); way+=d*w; sum+=w; most=max(most,w); }
-  return vec4(way/sum,1.-most/sum);
-}
+// The storm round his neck, on one sheet of it: how thick the cloud is there, the light on it and the light inside.
 void cloud(){
-  vec3 q=vRest-vec3(0.,.03,0.)*CLOCK, V=normalize(EYE-vP), W=normalize(vN);
-  float w1=vn3(q*9.), w2=vn3(q*20.+7.), w3=vn3(q*43.), wisp=w1*.50+w2*.32+w3*.18;
-  // Billows on the puffs, blurred by wisps.
-  vec4 a=billow(q*5.2+vec3(w1,w2,w1)*.45), b=billow(q*13.+vec3(w2,w3,w2)*.7); vec3 N=normalize(W+a.xyz*.66+b.xyz*.20+(vec3(w1,w2,w3)-.5)*.34);
-  vec3 key=normalize(-.45*U[5].xyz+vec3(0.,.95,0.)+.25*normalize(U[7].xyz-vec3(0.,U[7].y,0.)));
-  float nv=sat(dot(W,V)), thin=1.-sat(dot(N,V)), open=vLeaf.x*.45+vLeaf.y*.55, fold_=smoothstep(.95,.25,open-a.w*.32-b.w*.06+(wisp-.5)*.30);
-  float lit=smoothstep(-.05,1.,dot(N,key)*.5+.5)*mix(1.,.30,fold_)*(.80+.40*wisp);
-  vec3 dark=vec3(.034,.046,.088), mid=vec3(.118,.152,.246), light=vec3(.420,.500,.680);
-  vec3 col=lit<.5?mix(dark,mid,lit*2.):mix(mid,light,lit*2.-1.);
-  // Every puff is thin at its edge and lets the pale sky through, most of all above.
-  col+=vec3(.20,.26,.38)*pow(1.-nv,1.5)*(.55+.45*sat(N.y+.3))*(.4+1.2*wisp)*(1.-.6*fold_)*1.35; col=dyed(col)*(1.-.20*SNOW);
-  col+=CYAN*pow(1.-nv,2.6)*smoothstep(-.1,.8,dot(W,U[5].xyz))*.28;
-  // Lit from inside: here and there a faint light lives in the folds, and a flash fills whole puffs.
-  float home=smoothstep(.50,.80,vn(vRest.xy*2.3+vec2(CLOCK*.05,vRest.z*2.)))*(.85+.15*sin(CLOCK*.7+vRest.x*3.)), glow=flash(vRest)+home*.80, deep=fold_*(.55+.9*wisp);
-  col+=zap(vec3(.10,.33,.74))*glow*(.12+deep*1.15+thin*thin*.20)+core(vec3(.72,.88,1.))*glow*deep*deep*.75;
-  // Wisps instead of an edge, but no gaps in the folds.
-  o=vec4(col,sat((nv-.14+(wisp-.5)*.50)*4.+smoothstep(.98,.72,open)*2.5)*MANED);
-  if(HELD>0.&&wisp>MANED*1.3-.1) discard;
+  vec3 p=vN, V=normalize((EYE-place)/kin[0].x-p); float step_=3.44*vSeed;
+  // Every point looks a little further or less far, so that the sheets melt into one.
+  p-=V*(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)*step_*.65;
+  // The ring: thin under the chin, so that the mark stays free, and full on his shoulders and behind.
+  vec2 far=vec2(p.x,p.z+.05); float r=length(far), ahead=far.y/max(r,.01), fat=.56*mix(1.,.36,smoothstep(.45,.95,ahead));
+  float d=length(vec2(r-1.04+.12*smoothstep(.45,.95,ahead),(p.y-1.+.03*ahead)*1.05))/fat; if(d>1.35) discard;
+  // It drifts round him, the small billows faster than the large ones.
+  float t=CLOCK, a=t*.20, b=t*.34; vec3 q=vec3(cos(a)*p.x-sin(a)*p.z,p.y-t*.035,sin(a)*p.x+cos(a)*p.z), k=vec3(cos(b)*p.x-sin(b)*p.z,p.y-t*.06,sin(b)*p.x+cos(b)*p.z);
+  float big=vn3(q*2.9+7.); if(.86-d*.86+(big*.60-.10)*2.1<=0.) discard; float mid=vn3(k*6.7+big*1.3); float n=big*.60+mid*.40, thick=smoothstep(.0,.50,.86-d*.86+(n-.5)*2.1); if(thick<=.01) discard;
+  float fine=vn3(k*15.+mid*2.); thick*=smoothstep(.05,.60,fine*.6+thick*.6);
+  float cover=(1.-exp(-thick*step_*6.5))*MANED; if(cover<.004) discard;
+  // Lighter where it bulges up into the open, dark in its folds and below.
+  float lit=sat(.42+(p.y-1.)*.85+(n-.5)*2.1+(fine-.5)*.45-.25*thick);
+  vec3 c=dyed(mix(vec3(.016,.024,.056),vec3(.430,.520,.740),lit*lit*(3.-2.*lit)))*(1.-.15*SNOW);
+  // Lightning lights it from inside, brightest where it is thick.
+  float glow=flash(p); c+=zap(vec3(.09,.42,.90))*glow*(.40+1.3*n)+core(vec3(.75,.90,1.))*glow*glow*.55*smoothstep(.35,.75,n);
+  c+=zap(vec3(.02,.10,.20))*smoothstep(.62,.30,n)*(.7+.3*sin(t*.7+p.x*3.));
+  o=vec4(c,cover);
 }
 // The sign of the stones: how far a point lies outside its stroke.
 float rune(vec2 m){ float r=length(m); return min(abs(r-.060),max(abs(m.x),max(abs(m.y)-.245,.060-r))); }
