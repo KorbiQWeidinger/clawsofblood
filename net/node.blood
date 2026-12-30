@@ -1,0 +1,766 @@
+/// One player in the network, and the rules by which a thousand of them stay together although each is directly connected
+/// to a handful only. This file sends nothing itself: it hears messages, is told the time, and lays what has to be done
+/// into `todo`, for the page (play/together.ts) or for the simulation (crowd.blood).
+///
+/// Everybody keeps a few connections to the nearest players, to see them fly, and a few to players anywhere, which hold
+/// the whole together. Once a second neighbours tell each other of a few more players. So everyone hears of whoever is
+/// close, and has somebody to call when a connection breaks. The letters that set up a new connection go from player to
+/// player too. The public service, here called the door, is only needed by whoever knows nobody yet, and a few players
+/// stay there to let newcomers in.
+namespace net
+
+/// Connections somebody wants for himself, to the nearest and to anyone, and the most he has together with those that
+/// others want.
+pub const NEAR: u64 = 5
+pub const ANY: u64 = 2
+pub const MOST: u64 = 10
+/// Metres up to which players count as close, and up to which they are told every move.
+pub const CLOSE: f64 = 1000.0
+pub const SIGHT: f64 = 400.0
+/// How many players one knows of.
+const KNOWN: u64 = 64
+/// Seconds after which news of a player is too old, and a silent connection is dead.
+const STALE: f64 = 16.0
+const SILENT: f64 = 7.0
+/// Seconds for an answer to a ring, and until a connection has to be up.
+const RINGING: f64 = 5.0
+const MAKING: f64 = 14.0
+/// How many players stay at the door: a few, and one more for every this many.
+const PORTERS: u64 = 6
+const PORTER_FOR: u64 = 150
+/// Seconds a caller at the door is remembered, and how many are.
+const VISIT: f64 = 15.0
+const VISITORS: u64 = 300
+
+/// What has to be done. The number is what the page gets.
+pub const SURE: u8 = 1      // send over the direct connection, must arrive
+pub const FAST: u8 = 2      // send over the direct connection, may get lost
+pub const CALL_OUT: u8 = 3  // tell everyone at the door
+pub const CALL_ONE: u8 = 4  // tell one player at the door
+pub const MAKE_OFFER: u8 = 5
+pub const MAKE_ANSWER: u8 = 6
+pub const SETTLE: u8 = 7
+pub const CLOSE_LINK: u8 = 8
+pub struct Task { pub kind: u8, pub to: u64, pub body: Vec<u8> }
+
+@derive(Copy, Eq)
+pub enum Stage { Ringing, Making, Open }
+
+/// A direct connection, or one that is being made.
+pub struct Link {
+    pub id: u64
+    pub stage: Stage
+    pub since: f64
+    pub heard: f64
+    /// Why I want it, if I do, and whether the other one does.
+    pub near: bool = false
+    pub any: bool = false
+    pub theirs: bool = true
+    /// Since when nobody wants it.
+    pub idle: f64 = -1.0
+    pub at: Place = Place {}
+    pub here: bool = false
+    pub tree: Tree = Tree {}
+    pub child: bool = false
+    pub below: u32 = 0
+    pub hears: Vec<u32> = []
+    /// The way his letters came, back to him.
+    pub way: Vec<u32> = []
+    /// How many letters he may still have passed on this second.
+    pub post: u32 = 0
+}
+
+/// A player I have heard of, the way to him, and until when it is no use to call him. No way means that he is my
+/// neighbour, or stands at the door.
+pub struct Known { pub card: Card, pub path: Vec<u32>, pub shy: f64 = 0.0 }
+
+/// Somebody seen flying.
+@derive(Copy)
+pub struct Seen { pub pose: Pose, pub heard: f64 }
+
+@derive(Copy)
+priv struct Guest { id: u64, heard: f64, lone: bool, at: Place, due: f64 }
+
+pub struct Node {
+    pub me: Card
+    pub pose: Pose
+    pub born: u32
+    pub dice: Dice
+    pub links: Vec<Link> = []
+    pub known: Vec<Known> = []
+    pub seen: Vec<Seen> = []
+    pub todo: Vec<Task> = []
+    pub tree: Tree
+    pub parent: u64 = 0
+    /// The last beat of the root that arrived, and when.
+    grew: f64 = 0.0
+    /// Roots that are gone, with their last beat.
+    gone: Vec<Tree> = []
+    /// How many players are online. 0 while it is not known.
+    pub all: u32 = 0
+    /// Since when I am the root.
+    crowned: f64 = 0.0
+    counts: Vec<u32> = []
+    guests: Vec<Guest> = []
+    /// Somebody I came to join. He is called first and kept.
+    pub friend: u64 = 0
+    /// Others may come straight to me, so I stay at the door.
+    pub host: bool = false
+    now: f64 = 0.0
+    beat_at: f64 = 0.0
+    move_at: f64 = 0.0
+    called: f64 = -100.0
+    calls: u32 = 0
+    turns: u32 = 0
+    /// The public key others need to seal a letter for me. It means nothing to the rules.
+    pub card_key: Vec<u8> = []
+}
+
+pub fn Node.new(id: u64, born: u32, seed: u64, now: f64) -> Node {
+    let dice = Dice { at: seed }
+    let late = dice.part()
+    Node { me: Card { id }, pose: Pose { id }, born, dice, tree: Tree { born, root: id }, now, crowned: now, grew: now, beat_at: now + late, move_at: now + late * 0.1 }
+}
+
+priv fn Node.link(n: Node, id: u64) -> Option<u64> {
+    for i in 0..n.links.len() { if n.links[i].id == id { return .Some(i) } }
+    .None
+}
+pub fn Node.open(n: Node, id: u64) -> bool { if n.link(id) is .Some(i) { n.links[i].stage is .Open } else { false } }
+pub fn Node.degree(n: Node) -> u64 {
+    let k: u64 = 0
+    for l in n.links { if l.stage is .Open { k += 1 } }
+    k
+}
+priv fn Node.find(n: Node, id: u64) -> Option<u64> {
+    for i in 0..n.known.len() { if n.known[i].card.id == id { return .Some(i) } }
+    .None
+}
+priv fn Node.task(mut n: Node, kind: u8, to: u64, move body: Vec<u8>) { n.todo.push(Task { kind, to, body }) }
+
+/// How many players are within [[CLOSE]], as far as I have heard.
+pub fn Node.close(n: Node) -> u64 {
+    let k: u64 = 0
+    for q in n.known { if q.card.here && q.card.at.far(n.me.at) < CLOSE { k += 1 } }
+    k
+}
+
+/// Whether I am the root and stay it, not only until I hear of an older one.
+priv fn Node.reigns(n: Node) -> bool { n.tree.root == n.me.id && n.now - n.crowned > 10.0 }
+
+/// Whether I should be connected to the door now.
+pub fn Node.porter(n: Node) -> bool {
+    if n.host || n.degree() == 0 || n.reigns() { return true }
+    let all = n.all.to_u64()
+    let some = PORTERS + all / PORTER_FOR
+    all <= some || mixed(n.me.id) % all < some
+}
+
+// ---- What I have heard of others ----
+
+priv fn Node.learn(mut n: Node, c: Card, move path: Vec<u32>) {
+    if c.id == n.me.id || c.age > STALE || path.contains(half(n.me.id)) { return }
+    if n.find(c.id) is .Some(i) {
+        // Younger news win, and so does a clearly shorter way.
+        let had = n.known[i].card.age
+        if c.age <= had || path.len() + 1 < n.known[i].path.len() && c.age < had + 4.0 {
+            n.known[i].card = c
+            n.known[i].path = path
+        }
+        return
+    }
+    n.known.push(Known { card: c, path })
+    if n.known.len() <= KNOWN { return }
+    // Somebody has to be forgotten: the one farthest away of three taken by chance. So the close ones stay, and of the
+    // far ones a mixed lot.
+    let worst: u64 = 0
+    let far = -1.0f64
+    for _ in 0..3 {
+        let i = n.dice.of(n.known.len())
+        let id = n.known[i].card.id
+        if id == n.friend || n.link(id) is .Some(_) { continue }
+        let d = n.known[i].card.at.far(n.me.at)
+        if d > far {
+            far = d
+            worst = i
+        }
+    }
+    if far >= 0.0 { let _ = n.known.try_remove(worst) } else { n.known.truncate(KNOWN) }
+}
+
+/// Whether a card is worth telling to `to`, and does not lead back through him.
+priv fn Node.tells(n: Node, i: u64, to: u64) -> bool {
+    n.known[i].card.id != to && n.known[i].card.age < STALE * 0.6 && n.known[i].path.len() < HOPS && !n.known[i].path.contains(half(to))
+}
+priv fn Node.tip(n: Node, i: u64) -> Tip {
+    let path: Vec<u32> = [half(n.me.id)]
+    // A neighbour needs no more than me, whatever way I knew before.
+    if !n.open(n.known[i].card.id) { for h in n.known[i].path { path.push(h) } }
+    Tip { card: n.known[i].card, path }
+}
+
+/// A few cards for somebody at a place: the ones nearest to him and some by chance.
+priv fn Node.pick(mut n: Node, to: u64, at: Place, near: u64, any: u64) -> Vec<Tip> {
+    let taken: Vec<u64> = []
+    for _ in 0..near {
+        let best: u64 = 0
+        let least = 1.0e18
+        for i in 0..n.known.len() {
+            if !n.known[i].card.here { continue }
+            let d = n.known[i].card.at.far(at)
+            if d < least && !taken.contains(i) && n.tells(i, to) {
+                least = d
+                best = i
+            }
+        }
+        if least > 1.0e17 { break }
+        taken.push(best)
+    }
+    for _ in 0..any * 2 {
+        if taken.len() >= near + any || n.known.len() == 0 { break }
+        let i = n.dice.of(n.known.len())
+        if !taken.contains(i) && n.tells(i, to) { taken.push(i) }
+    }
+    let out: Vec<Tip> = []
+    for i in taken { out.push(n.tip(i)) }
+    out
+}
+
+// ---- Letters ----
+
+/// Lays a letter on its way: straight to him, or to the farthest of the players on its route whom I can reach.
+priv fn Node.forward(mut n: Node, move m: Mail) {
+    let next: u64 = 0
+    if n.open(m.to) || n.at_door(m.to) {
+        next = m.to
+        m.route.clear()
+    } else {
+        for k in 0..m.route.len() {
+            let i = m.route.len() - 1 - k
+            let id = n.reach(m.route[i])
+            if id == 0 { continue }
+            next = id
+            for _ in 0..=i { let _ = m.route.try_remove(0) }
+            break
+        }
+    }
+    if next == 0 || m.trail.contains(half(next)) || m.trail.len() >= TRAIL { return }
+    m.trail.push(half(n.me.id))
+    let bytes = m.bytes()
+    if n.open(next) { n.task(SURE, next, bytes) } else { n.task(CALL_ONE, next, bytes) }
+}
+priv fn Node.at_door(n: Node, id: u64) -> bool {
+    for g in n.guests { if g.id == id { return true } }
+    false
+}
+/// The neighbour, or else the player at the door, with this half of an id. 0 if there is none.
+priv fn Node.reach(n: Node, h: u32) -> u64 {
+    for l in n.links { if half(l.id) == h && l.stage is .Open { return l.id } }
+    for g in n.guests { if half(g.id) == h { return g.id } }
+    0
+}
+
+/// Sends a sealed letter to somebody. The page calls this with its offers and answers.
+pub fn Node.say(mut n: Node, to: u64, what: u8, move body: Vec<u8>) {
+    let route: Vec<u32> = []
+    if n.link(to) is .Some(i) { route = n.links[i].way.clone() }
+    if route.len() == 0 { if n.find(to) is .Some(i) { route = n.known[i].path.clone() } }
+    n.forward(Mail { what, from: n.me.id, to, trail: [], route, body })
+}
+
+priv fn Node.letter(mut n: Node, move m: Mail) {
+    if m.from == n.me.id { return }
+    if m.to != n.me.id {
+        n.forward(m)
+        return
+    }
+    let way: Vec<u32> = []
+    for i in 0..m.trail.len() { way.push(m.trail[m.trail.len() - 1 - i]) }
+    let had = n.link(m.from)
+    match m.what {
+        RING => {
+            if had is .Some(i) {
+                // Both rang at once: the smaller number stays the caller. Whoever is connected already has lost me.
+                if n.links[i].stage is .Ringing && n.me.id < m.from { return }
+                if n.links[i].stage is .Making && n.now - n.links[i].since < 3.0 { return }
+                let (near, any) = (n.links[i].near, n.links[i].any)
+                if !(n.links[i].stage is .Ringing) { n.task(CLOSE_LINK, m.from, []) }
+                n.cut(m.from)
+                n.links.push(Link { id: m.from, stage: .Making, since: n.now, heard: n.now, near, any, way })
+            } else {
+                if n.links.len() >= MOST && !n.make_room(m.from) {
+                    n.forward(Mail { what: NO, from: n.me.id, to: m.from, trail: [], route: way, body: [] })
+                    return
+                }
+                n.links.push(Link { id: m.from, stage: .Making, since: n.now, heard: n.now, way })
+            }
+            n.task(MAKE_OFFER, m.from, m.body)
+        }
+        OFFER => {
+            if had is .Some(i) && n.links[i].stage is .Ringing {
+                n.links[i].stage = .Making
+                n.links[i].since = n.now
+                n.links[i].way = way
+                n.task(MAKE_ANSWER, m.from, m.body)
+            }
+        }
+        ANSWER => {
+            if had is .Some(i) && n.links[i].stage is .Making { n.task(SETTLE, m.from, m.body) }
+        }
+        NO => {
+            if had is .Some(i) && n.links[i].stage is .Ringing {
+                n.shy(m.from, 20.0)
+                n.cut(m.from)
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Lets a connection go that nobody wants, so that somebody new fits in.
+priv fn Node.make_room(mut n: Node, whom: u64) -> bool {
+    // A friend I invited always gets in.
+    for i in 0..n.links.len() {
+        let l = n.links[i]
+        if l.stage is .Open && !l.near && !l.any && !l.theirs || l.stage is .Open && n.host && n.at_door(whom) && !l.near && l.id != n.parent && !l.child {
+            let id = l.id
+            n.part(id)
+            return true
+        }
+    }
+    false
+}
+
+priv fn Node.shy(mut n: Node, id: u64, long: f64) { if n.find(id) is .Some(i) { n.known[i].shy = n.now + long } }
+/// Forgets a connection.
+priv fn Node.cut(mut n: Node, id: u64) {
+    n.links.retain { l => l.id != id }
+    if n.parent == id { n.parent = 0 }
+    // Nobody can be reached through him any more.
+    let h = half(id)
+    n.known.retain { q => q.path.len() == 0 && q.card.id != id || q.path.len() > 0 && q.path[0] != h }
+}
+/// Ends a connection from my side.
+priv fn Node.part(mut n: Node, id: u64) {
+    if n.open(id) { n.task(SURE, id, [BYE]) }
+    n.task(CLOSE_LINK, id, [])
+    n.cut(id)
+}
+
+/// The page tells that a direct connection is up, or that it has failed or ended.
+pub fn Node.up(mut n: Node, id: u64) {
+    let .Some(i) = n.link(id) else {
+        n.task(CLOSE_LINK, id, [])
+        return
+    }
+    if n.links[i].stage is .Open { return }
+    n.links[i].stage = .Open
+    n.links[i].since = n.now
+    n.links[i].heard = n.now
+    n.greet(i)
+}
+pub fn Node.down(mut n: Node, id: u64) {
+    let .Some(i) = n.link(id) else { return }
+    if !(n.links[i].stage is .Open) { n.shy(id, 60.0) }
+    n.cut(id)
+}
+
+// ---- Listening ----
+
+/// Hears a message. `door` says that it came through the public service, `from` then is only what it claims.
+pub fn Node.hear(mut n: Node, from: u64, door: bool, bytes: [u8]) {
+    if bytes.len() == 0 || bytes.len() > LONGEST || from == n.me.id { return }
+    let r = std.bytes.Reader.new(bytes)
+    let kind = r.u8() ?? 0
+    if door {
+        match kind {
+            HELLO | WELCOME => { if read_door(mut r) is .Some(d) { if d.me.id == from { n.knock(kind == HELLO, d) } } }
+            MAIL => {
+                if read_mail(mut r) is .Some(m) {
+                    if m.trail.len() == 0 || m.trail[m.trail.len() - 1] != half(from) { return }
+                    n.guest(from, false, Place {})
+                    n.letter(m)
+                }
+            }
+            _ => {}
+        }
+        return
+    }
+    let .Some(i) = n.link(from) else { return }
+    if !(n.links[i].stage is .Open) { return }
+    n.links[i].heard = n.now
+    match kind {
+        BEAT => { if read_beat(mut r) is .Some(b) { if b.me.id == from { n.pulse(i, b) } } }
+        MOVES => { if read_moves(mut r) is .Some(all) { n.watch(from, all) } }
+        MAIL => {
+            if n.links[i].post == 0 { return }
+            n.links[i].post -= 1
+            if read_mail(mut r) is .Some(m) {
+                if m.trail.len() > 0 && m.trail[m.trail.len() - 1] == half(from) { n.letter(m) }
+            }
+        }
+        BYE => {
+            n.task(CLOSE_LINK, from, [])
+            n.cut(from)
+        }
+        _ => {}
+    }
+}
+
+priv fn Node.pulse(mut n: Node, i: u64, b: Beat) {
+    let from = n.links[i].id
+    n.links[i].theirs = b.want
+    n.links[i].at = b.me.at
+    n.links[i].here = b.me.here
+    n.links[i].tree = b.tree
+    n.links[i].child = b.yours
+    n.links[i].below = b.below
+    n.links[i].hears = b.hears.clone()
+    n.learn(Card { age: 0.0, ..b.me }, [])
+    for c in b.cards { n.learn(c.card, c.path.clone()) }
+    // A new beat of the root goes on at once instead of waiting for mine.
+    if n.parent == from { n.follow() }
+}
+
+priv fn Node.watch(mut n: Node, from: u64, all: Vec<Pose>) {
+    for p in all {
+        if p.id == n.me.id || p.id == 0 || (p.hop == 0) != (p.id == from) || p.hop > 1 { continue }
+        let found = false
+        for i in 0..n.seen.len() {
+            if n.seen[i].pose.id != p.id { continue }
+            found = true
+            let ahead = (p.stamp.to_u32() + 65536 - n.seen[i].pose.stamp.to_u32()) % 65536
+            if ahead > 0 && ahead < 32768 || n.now - n.seen[i].heard > 2.0 { n.seen[i] = Seen { pose: p, heard: n.now } }
+            break
+        }
+        if !found && n.seen.len() < 64 { n.seen.push(Seen { pose: p, heard: n.now }) }
+        if p.hop == 0 { if n.link(from) is .Some(i) { n.links[i].at = p.at } }
+    }
+}
+
+/// Somebody at the door.
+priv fn Node.guest(mut n: Node, id: u64, lone: bool, at: Place) {
+    n.guests.retain { g => g.id != id }
+    if n.guests.len() < VISITORS { n.guests.push(Guest { id, heard: n.now, lone, at, due: 0.0 }) }
+}
+priv fn Node.knock(mut n: Node, hello: bool, d: Door) {
+    let id = d.me.id
+    // One of my own network needs no introduction.
+    if hello && d.tree.same(n.tree) && n.degree() > 0 { return }
+    n.guest(id, false, d.me.at)
+    n.learn(Card { age: 0.0, ..d.me }, [])
+    for c in d.cards { n.learn(c.card, c.path.clone()) }
+    if hello {
+        // A moment by chance, so that not all answer at once.
+        // Whoever is new himself leaves it to others as soon as he knows some, and of many porters a few are enough.
+        if n.degree() == 0 && n.known.len() > 3 { return }
+        if n.degree() > 0 && !n.host && n.dice.part() > 5.0 / (PORTERS + n.all.to_u64() / PORTER_FOR).to_f64() { return }
+        let due = n.now + 0.1 + n.dice.part() * 0.6
+        let last = n.guests.len()
+        if last > 0 && n.guests[last - 1].id == id { n.guests[last - 1].due = due }
+    } else if !d.tree.same(n.tree) && n.link(id) is .None && n.degree() > 0 && n.links.len() <= MOST {
+        // Two networks that do not know each other: this connection joins them.
+        n.ring(id, false)
+    }
+}
+
+// ---- Counting ----
+
+/// Takes the oldest root a neighbour knows of, and as parent the neighbour closest to it.
+priv fn Node.follow(mut n: Node) {
+    let mine = n.tree
+    let best = Tree { born: n.born, root: n.me.id, beat: mine.beat }
+    let whom: u64 = 0
+    for l in n.links {
+        let t = l.tree
+        if !(l.stage is .Open) || t.root == 0 || t.root == n.me.id || t.depth >= 60 || l.child && l.id != n.parent { continue }
+        let over = false
+        for g in n.gone { if g.same(t) && t.beat <= g.beat { over = true } }
+        // Who hears the root much later than I do hangs below me or has lost it.
+        if over || t.same(mine) && t.beat + 4 < mine.beat { continue }
+        // Changing the parent disturbs the count, so the one I have wins unless another is clearly closer.
+        let a = t.depth.to_u32() * 2 + (if l.id == n.parent { 0u32 } else { 3u32 })
+        let b = best.depth.to_u32() * 2 + (if whom == n.parent { 0u32 } else { 3u32 })
+        if t.older(best) || t.same(best) && a < b {
+            best = t
+            whom = l.id
+        }
+    }
+    n.parent = whom
+    if whom == 0 {
+        // Without a neighbour who knows the root I wait a moment for one, and then am my own.
+        if mine.root != n.me.id && n.now - n.grew > 7.0 {
+            n.gone.retain { g => !g.same(mine) }
+            n.gone.push(mine)
+            if n.gone.len() > 24 { let _ = n.gone.try_remove(0) }
+            n.tree = best
+            n.crowned = n.now
+            n.grew = n.now
+        }
+        return
+    }
+    let same = best.same(mine)
+    if same && best.beat <= mine.beat && n.now - n.grew > 7.0 {
+        // The root does not grow any more, so it is gone. Whoever is the oldest now will win.
+        n.gone.retain { g => !g.same(mine) }
+        n.gone.push(mine)
+        if n.gone.len() > 24 { let _ = n.gone.try_remove(0) }
+        n.tree = Tree { born: n.born, root: n.me.id, beat: mine.beat }
+        n.parent = 0
+        n.crowned = n.now
+        n.grew = n.now
+        return
+    }
+    if !same || best.beat > mine.beat { n.grew = n.now }
+    if best.all > 0 { n.all = best.all }
+    n.tree = Tree { depth: best.depth + 1, beat: if same { std.num.max(best.beat, mine.beat) } else { best.beat }, ..best }
+}
+
+priv fn Node.count(n: Node) -> u32 {
+    let k: u32 = 1
+    for l in n.links { if l.stage is .Open && l.child && l.id != n.parent && l.below < 10_000_000 { k += l.below } }
+    k
+}
+
+priv fn Node.grow(mut n: Node) {
+    n.follow()
+    if n.tree.root != n.me.id { return }
+    n.tree.beat += 1
+    n.grew = n.now
+    // Whoever is changing his parent is missing or counted twice for a moment, so neither the most nor
+    // the least of the last counts is right.
+    n.counts.push(n.count())
+    if n.counts.len() > 8 { let _ = n.counts.try_remove(0) }
+    let sorted = n.counts.clone()
+    sorted.sort()
+    let count = sorted[sorted.len() - std.num.min(sorted.len(), 2)]
+    // A new root needs a moment until everyone has reported.
+    let sure = n.reigns()
+    if sure || n.degree() == 0 { n.all = count }
+    n.tree.all = if sure { count } else { 0 }
+}
+
+// ---- Every now and then ----
+
+/// Has to be called about ten times a second.
+pub fn Node.tick(mut n: Node, now: f64) {
+    let dt = std.f64.clamp(now - n.now, 0.0, 3600.0)
+    n.now = now
+    // The device was asleep: everyone has given me up.
+    if dt > SILENT { n.reset() }
+    for i in 0..n.known.len() { n.known[i].card.age += dt }
+    if now >= n.beat_at {
+        n.beat_at = std.f64.max(n.beat_at + 1.0, now + 0.5)
+        n.tidy()
+        n.grow()
+        n.care()
+        for i in 0..n.links.len() { if n.links[i].stage is .Open { n.greet(i) } }
+        n.doorway()
+    }
+    for i in 0..n.guests.len() {
+        let g = n.guests[i]
+        if g.due > 0.0 && now >= g.due {
+            n.guests[i].due = 0.0
+            let cards = n.pick(g.id, g.at, 4, 4)
+            let bytes = door_bytes(WELCOME, n.me, n.tree, cards)
+            n.task(CALL_ONE, g.id, bytes)
+        }
+    }
+    if now >= n.move_at {
+        n.move_at = std.f64.max(n.move_at + 0.1, now + 0.05)
+        n.turns += 1
+        n.show()
+    }
+}
+
+/// Starts again with nobody.
+pub fn Node.reset(mut n: Node) {
+    for i in 0..n.links.len() {
+        let id = n.links[i].id
+        n.task(CLOSE_LINK, id, [])
+    }
+    n.links.clear()
+    n.known.clear()
+    n.seen.clear()
+    n.guests.clear()
+    n.tree = Tree { born: n.born, root: n.me.id, beat: n.tree.beat }
+    n.parent = 0
+    n.all = 0
+    n.crowned = n.now
+    n.called = -100.0
+    n.calls = 0
+}
+
+/// Says goodbye to everyone.
+pub fn Node.leave(mut n: Node) {
+    for i in 0..n.links.len() {
+        let id = n.links[i].id
+        if n.links[i].stage is .Open { n.task(SURE, id, [BYE]) }
+    }
+    n.reset()
+}
+
+/// Where I am and how I fly now.
+pub fn Node.stand(mut n: Node, at: Place, here: bool, look: u32, form: [u32; 3]) {
+    n.me.at = at
+    n.me.here = here
+    n.pose = Pose { id: n.me.id, at, look, form, stamp: (std.f64.floor(n.now * 100.0).to_u64() % 65536).to_u16() }
+}
+
+priv fn Node.greet(mut n: Node, i: u64) {
+    let id = n.links[i].id
+    let yours = n.parent == id
+    let below = if yours { n.count() } else { 0 }
+    let want = n.links[i].near || n.links[i].any
+    let cards = n.pick(id, n.links[i].at, 4, 3)
+    let tree = Tree { all: if n.tree.root == n.me.id { n.tree.all } else { n.all }, ..n.tree }
+    let hears: Vec<u32> = []
+    for l in n.links { if l.stage is .Open && hears.len() < TRAIL { hears.push(half(l.id)) } }
+    let bytes = Beat { want, me: n.me, tree, yours, below, hears, cards }.bytes()
+    n.task(SURE, id, bytes)
+}
+
+priv fn Node.tidy(mut n: Node) {
+    let now = n.now
+    let dead: Vec<u64> = []
+    for l in n.links {
+        let gone = match l.stage {
+            .Ringing => now - l.since > RINGING,
+            .Making => now - l.since > MAKING,
+            .Open => now - l.heard > SILENT,
+        }
+        if gone { dead.push(l.id) }
+    }
+    for id in dead {
+        n.shy(id, 30.0)
+        n.task(CLOSE_LINK, id, [])
+        n.cut(id)
+    }
+    n.known.retain { q => q.card.age < STALE }
+    n.seen.retain { s => now - s.heard < 2.5 }
+    n.guests.retain { g => now - g.heard < VISIT }
+    for i in 0..n.links.len() { n.links[i].post = 40 }
+}
+
+/// Asks somebody to connect. The page puts its key into the letter, see [[MAKE_OFFER]].
+priv fn Node.ring(mut n: Node, id: u64, near: bool) {
+    n.links.push(Link { id, stage: .Ringing, since: n.now, heard: n.now, near, any: !near })
+    n.say(id, RING, n.card_key.clone())
+}
+
+/// Chooses whom to be connected to.
+priv fn Node.care(mut n: Node) {
+    let trying: u64 = 0
+    for l in n.links { if !(l.stage is .Open) && (l.near || l.any) { trying += 1 } }
+
+    // The nearest. Who is connected already counts as a bit nearer, so that it does not change all the time.
+    let best: Vec<(f64, u64, bool)> = []
+    if n.me.here {
+        for q in n.known {
+            let on = n.link(q.card.id) is .Some(_)
+            let d = q.card.at.far(n.me.at)
+            if !on && (!q.card.here || d > CLOSE * 1.5 || q.shy > n.now) { continue }
+            if !q.card.here { continue }
+            best.push((if on { d * 0.75 - 10.0 } else { d }, q.card.id, on))
+        }
+        best.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else if a.0 > b.0 { std.Ordering.Greater } else { std.Ordering.Equal } }
+        best.truncate(NEAR)
+    }
+    for i in 0..n.links.len() {
+        let id = n.links[i].id
+        let close = id == n.friend
+        for b in best { if b.1 == id { close = true } }
+        n.links[i].near = close
+    }
+    if n.friend != 0 && n.link(n.friend) is .None && n.links.len() < MOST {
+        if n.find(n.friend) is .Some(i) { if n.known[i].shy <= n.now { n.ring(n.friend, true) } }
+    }
+    for b in best {
+        if b.2 || trying >= 3 || n.links.len() >= MOST || n.link(b.1) is .Some(_) { continue }
+        trying += 1
+        n.ring(b.1, true)
+    }
+
+    // And some anywhere.
+    let any: u64 = 0
+    for l in n.links { if l.any { any += 1 } }
+    if any < ANY && trying < 3 {
+        let whom: u64 = 0
+        for _ in 0..6 {
+            if n.known.len() == 0 || n.links.len() >= MOST { break }
+            let q = n.known[n.dice.of(n.known.len())]
+            if q.shy > n.now || n.link(q.card.id) is .Some(_) { continue }
+            whom = q.card.id
+            break
+        }
+        if whom != 0 { n.ring(whom, false) } else {
+            // Nobody else is left, so one of those I have does this too.
+            for i in 0..n.links.len() {
+                if n.links[i].stage is .Open && !n.links[i].any {
+                    n.links[i].any = true
+                    break
+                }
+            }
+        }
+    }
+
+    // What nobody wants any more ends after a while.
+    let done: Vec<u64> = []
+    for i in 0..n.links.len() {
+        let l = n.links[i]
+        if !(l.stage is .Open) || l.near || l.any || l.theirs { n.links[i].idle = n.now } else if n.now - l.idle > 5.0 { done.push(l.id) }
+    }
+    for id in done { n.part(id) }
+}
+
+/// Calls at the door: while I know nobody, and as the root, so that two networks find each other.
+priv fn Node.doorway(mut n: Node) {
+    if !n.porter() { return }
+    let lone = n.degree() == 0
+    if !lone && !n.reigns() { return }
+    let wait = if !lone { 20.0 } else if n.calls < 4 { 3.0 } else { 12.0 }
+    if n.now - n.called < wait { return }
+    n.called = n.now
+    n.calls = if lone { n.calls + 1 } else { 0 }
+    let bytes = door_bytes(HELLO, n.me, n.tree, [])
+    n.task(CALL_OUT, 0, bytes)
+    if n.friend != 0 {
+        let bytes = door_bytes(HELLO, n.me, n.tree, [])
+        n.task(CALL_ONE, n.friend, bytes)
+    }
+}
+
+/// Shows my flight to whoever is in sight, and now and then that of others he may not be connected to.
+priv fn Node.show(mut n: Node) {
+    if !n.me.here { return }
+    for i in 0..n.links.len() {
+        let to = n.links[i].id
+        if !(n.links[i].stage is .Open) || !n.links[i].here { continue }
+        let far = n.links[i].at.far(n.me.at)
+        // Farther away fewer pictures a second are enough.
+        if far > SIGHT * 2.0 && n.turns % 10 != 0 || far > SIGHT * 0.5 && n.turns % 3 != 0 || far > CLOSE * 1.5 { continue }
+        let all: Vec<Pose> = [n.pose]
+        if (n.turns.to_u64() + i) % 4 == 0 {
+            let at = n.links[i].at
+            for _ in 0..6 {
+                let best: u64 = 0
+                let least = SIGHT
+                for k in 0..n.seen.len() {
+                    let s = n.seen[k]
+                    if s.pose.hop > 0 || s.pose.id == to || n.links[i].hears.contains(half(s.pose.id)) || n.now - s.heard > 0.6 { continue }
+                    let had = false
+                    for p in all { if p.id == s.pose.id { had = true } }
+                    let d = s.pose.at.far(at)
+                    if !had && d < least {
+                        least = d
+                        best = k
+                    }
+                }
+                if least >= SIGHT { break }
+                all.push(Pose { hop: 1, ..n.seen[best].pose })
+            }
+        }
+        let bytes = moves_bytes(all)
+        n.task(FAST, to, bytes)
+    }
+}

@@ -1,0 +1,289 @@
+/// What players say to each other, as bytes. Everything that arrives was written by somebody else's device, so reading
+/// checks lengths and answers `.None` instead of trusting anything.
+namespace net
+
+/// Another version of the rules must not meet this one: the page puts the number into every address it uses.
+pub const VERSION: u32 = 1
+
+/// First byte of a message.
+pub const BEAT: u8 = 1
+pub const MOVES: u8 = 2
+pub const MAIL: u8 = 3
+pub const HELLO: u8 = 4
+pub const WELCOME: u8 = 5
+pub const BYE: u8 = 6
+
+/// What a letter is for. A direct connection takes three: "please call me", the offer, the answer. No device tells its
+/// internet address before both have agreed.
+pub const RING: u8 = 1
+pub const OFFER: u8 = 2
+pub const ANSWER: u8 = 3
+pub const NO: u8 = 4
+
+/// The longest message that is looked at.
+pub const LONGEST: u64 = 16384
+/// The most players a letter passes on its way.
+pub const TRAIL: u64 = 14
+/// The most players between somebody and me for whom I still remember him.
+pub const HOPS: u64 = 6
+/// On the way of a letter half an id is enough to know a neighbour.
+pub fn half(id: u64) -> u32 { (id & 0xffffffff).to_u32() }
+
+/// Where somebody is, in centimetres.
+@derive(Copy, Eq)
+pub struct Place { pub x: i32 = 0, pub y: i32 = 0, pub z: i32 = 0 }
+
+/// Metres between two places.
+pub fn Place.far(a: Place, b: Place) -> f64 {
+    let x = a.x.to_f64() - b.x.to_f64()
+    let y = a.y.to_f64() - b.y.to_f64()
+    let z = a.z.to_f64() - b.z.to_f64()
+    std.f64.sqrt(x * x + y * y + z * z) * 0.01
+}
+
+/// What is known of a player without being connected to him.
+@derive(Copy)
+pub struct Card {
+    pub id: u64
+    pub at: Place = Place {}
+    /// He is in the world, not only looking at the title.
+    pub here: bool = false
+    /// Seconds since he said so himself.
+    pub age: f64 = 0.0
+}
+
+/// A card and the way to him: the neighbours a letter has to pass, first the one next to whoever holds the card.
+pub struct Tip { pub card: Card, pub path: Vec<u32> }
+
+/// How somebody flies at one moment. `look` and `form` mean something to the game only.
+@derive(Copy)
+pub struct Pose {
+    pub id: u64
+    /// His own clock in hundredths of a second, which starts again after eleven minutes.
+    pub stamp: u16 = 0
+    pub at: Place = Place {}
+    pub look: u32 = 0
+    pub form: [u32; 3] = [0; 3]
+    /// 0 from himself, 1 when a neighbour passes it on.
+    pub hop: u8 = 0
+}
+
+/// The counting tree: every network grows one from its oldest player, and the count of all comes back down it.
+@derive(Copy)
+pub struct Tree {
+    /// When the oldest one came, and who he is.
+    pub born: u32 = 0
+    pub root: u64 = 0
+    /// Grows by one with every beat of the root, so that everyone notices when he is gone.
+    pub beat: u32 = 0
+    pub depth: u8 = 0
+    pub all: u32 = 0
+}
+
+/// Whether `a` grows from an older player than `b`.
+pub fn Tree.older(a: Tree, b: Tree) -> bool { a.born < b.born || a.born == b.born && a.root < b.root }
+pub fn Tree.same(a: Tree, b: Tree) -> bool { a.born == b.born && a.root == b.root }
+
+/// Sent once a second over every direct connection.
+pub struct Beat {
+    /// The sender wants to keep this connection.
+    pub want: bool
+    pub me: Card
+    pub tree: Tree
+    /// The receiver is the sender's parent in the tree, with this many players at and below the sender.
+    pub yours: bool
+    pub below: u32
+    /// Whom the sender hears directly, so that nobody passes their flight on to him.
+    pub hears: Vec<u32>
+    pub cards: Vec<Tip>
+}
+
+/// A sealed letter that others pass on.
+pub struct Mail {
+    pub what: u8
+    pub from: u64
+    pub to: u64
+    /// Whom it has passed, the sender first, and whom it shall still pass, if the sender knows.
+    pub trail: Vec<u32>
+    pub route: Vec<u32>
+    pub body: Vec<u8>
+}
+
+priv fn put_i32(mut b: Vec<u8>, x: i32) { b.push_u32_le((x.to_i64() & 0xffffffff).to_u32()) }
+priv fn put_place(mut b: Vec<u8>, p: Place) {
+    put_i32(mut b, p.x)
+    put_i32(mut b, p.y)
+    put_i32(mut b, p.z)
+}
+priv fn put_card(mut b: Vec<u8>, c: Card) {
+    b.push_u64_le(c.id)
+    put_place(mut b, c.at)
+    b.push(if c.here { 1 } else { 0 })
+    b.push(std.f64.clamp(c.age * 4.0, 0.0, 255.0).to_u8())
+}
+priv fn put_cards(mut b: Vec<u8>, all: Vec<Tip>) {
+    b.push(all.len().to_u8())
+    for c in all {
+        put_card(mut b, c.card)
+        put_ids(mut b, c.path)
+    }
+}
+priv fn put_tree(mut b: Vec<u8>, t: Tree) {
+    b.push_u32_le(t.born)
+    b.push_u64_le(t.root)
+    b.push_u32_le(t.beat)
+    b.push(t.depth)
+    b.push_u32_le(t.all)
+}
+priv fn put_ids(mut b: Vec<u8>, all: Vec<u32>) {
+    b.push(all.len().to_u8())
+    for i in all { b.push_u32_le(i) }
+}
+
+pub fn Beat.bytes(m: Beat) -> Vec<u8> {
+    let b: Vec<u8> = [BEAT]
+    b.push((if m.want { 1u8 } else { 0u8 }) | (if m.yours { 2u8 } else { 0u8 }))
+    put_card(mut b, m.me)
+    put_tree(mut b, m.tree)
+    b.push_u32_le(m.below)
+    put_ids(mut b, m.hears)
+    put_cards(mut b, m.cards)
+    b
+}
+pub fn moves_bytes(all: Vec<Pose>) -> Vec<u8> {
+    let b: Vec<u8> = [MOVES, all.len().to_u8()]
+    for p in all {
+        b.push_u64_le(p.id)
+        b.push_u16_le(p.stamp)
+        put_place(mut b, p.at)
+        b.push_u32_le(p.look)
+        for f in p.form { b.push_u32_le(f) }
+        b.push(p.hop)
+    }
+    b
+}
+pub fn Mail.bytes(m: Mail) -> Vec<u8> {
+    let b: Vec<u8> = [MAIL, m.what]
+    b.push_u64_le(m.from)
+    b.push_u64_le(m.to)
+    put_ids(mut b, m.trail)
+    put_ids(mut b, m.route)
+    b.push_u16_le(m.body.len().to_u16())
+    b.push_bytes(m.body)
+    b
+}
+/// A hello goes to whoever stands at the door, a welcome back to the one who called.
+pub fn door_bytes(kind: u8, me: Card, tree: Tree, cards: Vec<Tip>) -> Vec<u8> {
+    let b: Vec<u8> = [kind]
+    put_card(mut b, me)
+    put_tree(mut b, tree)
+    put_cards(mut b, cards)
+    b
+}
+
+priv fn get_i32(mut r: std.bytes.Reader) -> Option<i32> { r.i32_le() }
+priv fn get_place(mut r: std.bytes.Reader) -> Option<Place> {
+    let x = get_i32(mut r)?
+    let y = get_i32(mut r)?
+    let z = get_i32(mut r)?
+    .Some(Place { x, y, z })
+}
+priv fn get_card(mut r: std.bytes.Reader) -> Option<Card> {
+    let id = r.u64_le()?
+    let at = get_place(mut r)?
+    let here = r.u8()?
+    let age = r.u8()?
+    if id == 0 { return .None }
+    .Some(Card { id, at, here: here == 1, age: age.to_f64() * 0.25 })
+}
+priv fn get_cards(mut r: std.bytes.Reader) -> Option<Vec<Tip>> {
+    let n = r.u8()?
+    if n > 16 { return .None }
+    let all: Vec<Tip> = []
+    for _ in 0..n.to_u64() {
+        let card = get_card(mut r)?
+        let path = get_ids(mut r)?
+        if path.len() > HOPS { return .None }
+        all.push(Tip { card, path })
+    }
+    .Some(all)
+}
+priv fn get_tree(mut r: std.bytes.Reader) -> Option<Tree> {
+    let born = r.u32_le()?
+    let root = r.u64_le()?
+    let beat = r.u32_le()?
+    let depth = r.u8()?
+    let all = r.u32_le()?
+    .Some(Tree { born, root, beat, depth, all })
+}
+priv fn get_ids(mut r: std.bytes.Reader) -> Option<Vec<u32>> {
+    let n = r.u8()?
+    if n.to_u64() > TRAIL { return .None }
+    let all: Vec<u32> = []
+    for _ in 0..n.to_u64() { all.push(r.u32_le()?) }
+    .Some(all)
+}
+
+/// These read what follows the first byte.
+pub fn read_beat(mut r: std.bytes.Reader) -> Option<Beat> {
+    let flags = r.u8()?
+    let me = get_card(mut r)?
+    let tree = get_tree(mut r)?
+    let below = r.u32_le()?
+    let hears = get_ids(mut r)?
+    let cards = get_cards(mut r)?
+    .Some(Beat { want: flags & 1 == 1, yours: flags & 2 == 2, me, tree, below, hears, cards })
+}
+pub fn read_moves(mut r: std.bytes.Reader) -> Option<Vec<Pose>> {
+    let n = r.u8()?
+    if n > 16 { return .None }
+    let all: Vec<Pose> = []
+    for _ in 0..n.to_u64() {
+        let id = r.u64_le()?
+        let stamp = r.u16_le()?
+        let at = get_place(mut r)?
+        let look = r.u32_le()?
+        let a = r.u32_le()?
+        let b = r.u32_le()?
+        let c = r.u32_le()?
+        let hop = r.u8()?
+        all.push(Pose { id, stamp, at, look, form: [a, b, c], hop })
+    }
+    .Some(all)
+}
+pub fn read_mail(mut r: std.bytes.Reader) -> Option<Mail> {
+    let what = r.u8()?
+    let from = r.u64_le()?
+    let to = r.u64_le()?
+    let trail = get_ids(mut r)?
+    let route = get_ids(mut r)?
+    let n = r.u16_le()?
+    let taken = r.take(n.to_u64())?
+    let body: Vec<u8> = []
+    body.push_bytes(taken)
+    .Some(Mail { what, from, to, trail, route, body })
+}
+pub struct Door { pub me: Card, pub tree: Tree, pub cards: Vec<Tip> }
+pub fn read_door(mut r: std.bytes.Reader) -> Option<Door> {
+    let me = get_card(mut r)?
+    let tree = get_tree(mut r)?
+    let cards = get_cards(mut r)?
+    .Some(Door { me, tree, cards })
+}
+
+/// Chance from a number, the same on every device.
+@derive(Copy)
+pub struct Dice { pub at: u64 }
+pub fn Dice.next(mut d: Dice) -> u64 {
+    d.at = std.u64.wrapping_add(d.at, 0x9e3779b97f4a7c15)
+    mixed(d.at)
+}
+pub fn mixed(x: u64) -> u64 {
+    let z = std.u64.wrapping_mul(x ^ (x >> 30), 0xbf58476d1ce4e5b9)
+    let z = std.u64.wrapping_mul(z ^ (z >> 27), 0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+/// From 0 to just below 1.
+pub fn Dice.part(mut d: Dice) -> f64 { (d.next() >> 11).to_f64() / 9007199254740992.0 }
+/// One of `n`.
+pub fn Dice.of(mut d: Dice, n: u64) -> u64 { if n == 0 { 0 } else { d.next() % n } }
