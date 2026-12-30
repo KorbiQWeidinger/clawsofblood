@@ -22,7 +22,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Touch controls are invisible.
-- **One look for all menus and buttons**, which Korbi picks before it is built.
+- **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
 
@@ -87,22 +87,25 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name. No buttons.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. No buttons.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. A blinking "join" says that it can start.
 - Enter, A or a touch starts the game. Only then does the spawning begin.
-- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly. Later, other players see it too.
-- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit.
+- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
+- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
+- You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
 - The title screen shows how many players are online in total. In the game you see only how many are close.
 
 **Proposed**
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
-- The world loads behind the title animation, so there is no separate loading screen.
+- The world loads behind the title, and the forest around your place during the journey, so there is no separate loading screen.
+- You start facing the other players. With nobody online it is always the same clearing between two old trees.
 - You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon, and not built yet:
+**Decided**, inspired by Pokémon. Stamina is built; health and level appear once they exist:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
@@ -169,6 +172,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
+- The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 
 ## Creatures

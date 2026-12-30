@@ -41,18 +41,32 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(3.0, dt)
     c.wide += (mix(0.56, 0.80, fast) - c.wide) * ease(2.5, dt)
     for i in 0..2 { c.look[i] += (look[i] - c.look[i]) * ease(9.0, dt) }
-    let yaw = c.yaw + c.look[0]
-    let up = std.f32.clamp(c.climb - 0.20 + c.look[1], -1.35, 1.35)
+    // He sits a little below the middle, so that the way ahead is free.
+    c.place(b, c.yaw + c.look[0], std.f32.clamp(c.climb - 0.20 + c.look[1], -1.35, 1.35), c.roll, c.far, [0.0, mix(0.80, 0.62, c.foot)])
+}
+
+/// The part of the picture that no menu covers: its middle and its size, where the whole picture goes from -1 to 1.
+@derive(Copy)
+pub struct Free { pub x: f32, pub y: f32, pub wide: f32, pub high: f32 }
+
+/// Goes round to the front of him, for the page of the menu that shows him. `k` is how much of the way, from 0, where the
+/// camera flies behind him, to 1, where he fills the `free` part of the picture.
+pub fn Camera.front(mut c: Camera, b: Bird, k: f32, free: Free, aspect: f32) {
+    let far = std.f32.clamp(std.f32.max(2.3 / (std.f32.max(free.wide, 0.2) * aspect), 1.9 / std.f32.max(free.high, 0.2)) / c.wide, 2.2, 12.0)
+    let half = far * c.wide
+    c.place(b, c.yaw + (std.f32.PI * 0.96 - free.x * 0.6) * k, mix(c.climb - 0.20, -0.04, k), c.roll * (1.0 - k), mix(c.far, far, k), [-free.x * half * aspect * k, mix(mix(0.80, 0.62, c.foot), -free.y * half, k)])
+}
+
+fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, off: [f32; 2]) {
     let (sy, cy) = std.f32.sin_cos(yaw)
     let (su, cu) = std.f32.sin_cos(up)
     c.back = math.Vec3.new(-sy * cu, -su, cy * cu)
     let right = math.Vec3.new(cy, 0.0, sy)
     let over = c.back.cross(right)
-    let (sr, cr) = std.f32.sin_cos(c.roll)
+    let (sr, cr) = std.f32.sin_cos(roll)
     c.right = right.scale(cr).sub(over.scale(sr))
     c.up = over.scale(cr).add(right.scale(sr))
-    // He sits a little below the middle, so that the way ahead is free.
-    let to = c.back.scale(c.far).add(over.scale(mix(0.80, 0.62, c.foot)))
+    let to = c.back.scale(far).add(right.scale(off[0])).add(over.scale(off[1]))
     c.x = b.x + to.x.to_f64()
     c.y = b.y + to.y.to_f64()
     c.z = b.z + to.z.to_f64()

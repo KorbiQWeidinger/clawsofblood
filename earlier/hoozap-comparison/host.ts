@@ -231,7 +231,7 @@ type Kind = 'triangles' | 'particles' | 'mix' | 'empty';
       stats: () => [['triangles on the card', Math.round(facets).toLocaleString('en')], ...(drawn ? [['particles', drawn.toLocaleString('en')] as Line] : []), ['MB of shape', (held[mode] / 1e6).toFixed(0)]],
     });
     // Which build is shown, and the speed test.
-    const box = document.createElement('div'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Build'); document.getElementById('bar')!.prepend(box);
+    const box = document.createElement('div'); box.className = 'glass tabs'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Build'); document.getElementById('bar')!.prepend(box);
     const button = (label: string, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', () => act(b)); box.append(b); return b; };
     const kinds: HTMLButtonElement[] = ([['Triangles', 'triangles'], ['Particles', 'particles'], ['Mix', 'mix']] as const).map(([label, m]) => button(label, b => { mode = m; for (const k of kinds) k.setAttribute('aria-pressed', String(k === b)); }));
     kinds[0].setAttribute('aria-pressed', 'true');

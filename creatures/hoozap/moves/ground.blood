@@ -15,13 +15,13 @@ const NEAR: f32 = 3.0
 const SOONER: f32 = 0.22
 const FAST: f32 = 27.0
 /// How fast he touches down at most, over the ground.
-const TOUCH: f32 = 5.0
+const TOUCHDOWN: f32 = 5.0
 /// A step down deeper than this throws him into the air.
 const DROP: f32 = 0.5
 /// How fast he leaves the ground upward.
 const LEAP: f32 = 4.6
 /// The speed the first strokes of his wings bring him to.
-const AWAY: f32 = 8.8
+const OFF: f32 = 8.8
 
 @derive(Copy, Eq)
 pub enum Mode { Air, Landing, Ground }
@@ -53,7 +53,7 @@ pub fn Bird.airborne(mut b: Bird, speed: f32, climb: f32) {
     b.speed = speed
     b.climb = climb
     b.stalled = false
-    b.launch = if speed < AWAY { 1.0 } else { 0.0 }
+    b.launch = if speed < OFF { 1.0 } else { 0.0 }
 }
 
 /// How much room he needs around his middle.
@@ -93,7 +93,7 @@ pub fn Bird.descend(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     }
     let over = b.speed * std.f32.cos(b.climb)
     let rise = b.speed * std.f32.sin(b.climb)
-    over += std.f32.clamp(TOUCH - 0.6 - over, -std.f32.max(8.0, (over - TOUCH) * 1.9) * dt, 4.0 * dt)
+    over += std.f32.clamp(TOUCHDOWN - 0.6 - over, -std.f32.max(8.0, (over - TOUCHDOWN) * 1.9) * dt, 4.0 * dt)
     rise += (-std.f32.min(0.7 + 1.9 * std.f32.max(high, 0.0), 4.2) - rise) * ease(7.0, dt)
     b.speed = std.f32.sqrt(over * over + rise * rise)
     b.climb = std.f32.atan2(rise, over)

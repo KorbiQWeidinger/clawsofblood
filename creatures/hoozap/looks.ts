@@ -1,0 +1,128 @@
+// The looks of Hoozaps as a menu shows them: small faces drawn by his own shaders, and the choice by rarity that the game's
+// menu and his own page share. Which look a number has is decided in shape/looks.blood.
+
+/** What a page needs to know about a number: its look and the numbers for the shaders, see `hoozap_traits`. */
+type Known = { kind: number; traits: number[] };
+
+/** The names shown to players, by the number of the look in shape/looks.blood. */
+const LOOK_NAMES = ['Blue', 'Violet', 'Long ears', 'Black and red', 'Twin bolts', 'White and gold'];
+const RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
+/** The rarity of a look: one in 20 is rare, one in 100 epic, one in 1,000 legendary. Mirrored in `ONE_IN` in shape/looks.blood. */
+const rarityOf = (kind: number) => kind === 0 ? 0 : kind < 3 ? 1 : kind < 5 ? 2 : 3;
+
+/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. */
+const Faces = (module: Promise<ArrayBuffer>) => {
+  // Runs in a worker, so it can only use what is inside it.
+  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement) => {
+    const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as HoozapModule; x.__wasm_call_ctors?.();
+    const room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
+    const CAP = 1500000, WORDS = 8, kinAt = room<Float32Array>(112);
+    const traits = (seed: number) => { x.hoozap_traits(seed, -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
+    const know = (seeds: number[]): Known[] => seeds.map(s => ({ kind: x.hoozap_kind(s), traits: [...traits(s)] }));
+    let ready: ((seed: number) => void) | null = null;
+    const open = () => {
+      const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null; if (!gl) throw Error('no WebGL 2 for the faces');
+      const meshAt = room<Uint32Array>(CAP * 4), countAt = room<Uint32Array>(12), textAt = room<Uint8Array>(65536), frameAt = room<Float32Array>(128), viewAt = room<Float32Array>(32), p = gl.createProgram();
+      for (const [i, t] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
+        const n = x.hoozap_shader(i, textAt, 65536), s = gl.createShader(t)!; gl.shaderSource(s, new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n))); gl.compileShader(s); gl.attachShader(p, s);
+      }
+      gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link'); gl.useProgram(p);
+      const u = (n: string) => gl.getUniformLocation(p, n), size = canvas.width;
+      new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x.hoozap_frame(frameAt, 32, viewAt, 8);
+      gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
+      const [mesh, index] = [gl.createBuffer(), gl.createBuffer()]; gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
+      const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
+      part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
+      gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); part(5, 2, gl.UNSIGNED_BYTE, true, 26); part(6, 2, gl.UNSIGNED_SHORT, true, 28);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.viewport(0, 0, size, size);
+      return (seed: number) => {
+        if (!x.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+        const [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), memory = x.memory.buffer as ArrayBuffer;
+        gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(memory, meshAt, nv * WORDS), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(memory, meshAt + nv * WORDS * 4, ni + nh), gl.STREAM_DRAW);
+        gl.uniform4fv(u('kin'), traits(seed)); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        // The shine is added over him, but not into what is see-through.
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4);
+      };
+    };
+    const face = async (seed: number) => {
+      (ready ??= open())(seed);
+      return 'convertToBlob' in canvas ? canvas.convertToBlob({ type: 'image/png' }) : new Promise<Blob>((done, no) => canvas.toBlob(b => b ? done(b) : no(Error('no picture'))));
+    };
+    return { know, face };
+  };
+  const SIZE = 176;
+  type Wish = { know: number[] } | { face: number };
+  let ask: ((w: Wish) => Promise<unknown>) | null = null;
+  const begin = () => {
+    // Without a canvas for workers the page draws the faces itself.
+    if (typeof OffscreenCanvas === 'undefined') {
+      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c));
+      return async (w: Wish) => 'know' in w ? (await own).know(w.know) : (await own).face(w.face);
+    }
+    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}));return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), worker = new Worker(url), waiting = new Map<number, { done(r: unknown): void; no(e: Error): void }>(); let count = 0;
+    const sent = module.then(m => worker.postMessage({ bytes: m }));
+    worker.onmessage = e => { const f = waiting.get(e.data.n); waiting.delete(e.data.n); if (e.data.error) f?.no(Error(e.data.error)); else f?.done(e.data.r); };
+    worker.onerror = e => { e.preventDefault(); for (const f of waiting.values()) f.no(Error(e.message || 'the worker stopped')); waiting.clear(); };
+    return async (w: Wish) => { await sent; return new Promise<unknown>((done, no) => { const n = ++count; waiting.set(n, { done, no }); worker.postMessage({ n, w }); }); };
+  };
+  const send = <T>(w: Wish) => (ask ??= begin())(w) as Promise<T>;
+
+  const known = new Map<number, Known>(), drawn = new Map<number, Promise<string>>();
+  /** Asks for what is not known yet. Afterwards `known` has all of them. */
+  const know = async (seeds: number[]) => { const some = [...new Set(seeds)].filter(s => !known.has(s)); if (some.length) (await send<Known[]>({ know: some })).forEach((k, i) => known.set(some[i], k)); };
+  /** Puts the face of a number into a picture, as soon as it is drawn. */
+  const into = (img: HTMLImageElement, seed: number) => {
+    if (img.dataset.seed === String(seed)) return; img.dataset.seed = String(seed);
+    let f = drawn.get(seed); if (!f) drawn.set(seed, f = send<Blob>({ face: seed }).then(b => URL.createObjectURL(b)));
+    f.then(url => { if (img.dataset.seed === String(seed)) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
+  };
+  /** An empty picture for a face. */
+  const face = () => { const i = document.createElement('img'); i.className = 'face none'; i.alt = ''; i.draggable = false; i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; return i; };
+  return { know, known, into, face };
+};
+
+/**
+ * The choice of a look: one tile for each rarity, and below it the faces of the chosen one. The first press on a tile picks
+ * it, every further one goes on to the next Hoozap of that rarity and round again.
+ */
+const Looks = (faces: ReturnType<typeof Faces>, on: { wear(seed: number): boolean | void; counts: boolean }) => {
+  const box = document.createElement('div'), tiles = document.createElement('div'), row = document.createElement('div'); box.className = 'glass looks'; tiles.className = 'kinds'; row.className = 'faces';
+  tiles.setAttribute('role', 'group'); tiles.setAttribute('aria-label', 'Rarity'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Looks'); box.append(tiles, row);
+  let groups: number[][] = [[], [], [], []], counts = [0, 0, 0, 0], type = -1, fresh = -1; const places = [0, 0, 0, 0];
+  const { face } = faces;
+  const pick = (t: number, place: number) => { const seed = groups[t][place]; if (seed === undefined) return; if (on.wear(seed) === false) { box.classList.remove('no'); void box.offsetWidth; box.classList.add('no'); return; } places[t] = place; type = t; show(); };
+  const all = RARITIES.map((name, t) => {
+    const b = Look.button('', `<b>${name}</b><i></i>`, () => { if (type !== t) pick(t, places[t]); else if (fresh !== t) pick(t, (places[t] + 1) % groups[t].length); fresh = -1; });
+    b.prepend(face()); b.addEventListener('pointerdown', () => { fresh = type === t ? -1 : t; }); b.addEventListener('focus', () => { if (type !== t && groups[t].length) pick(t, places[t]); }); tiles.append(b); return b;
+  });
+  const show = () => {
+    all.forEach((b, t) => {
+      const many = counts[t], none = !groups[t].length; b.setAttribute('aria-pressed', String(t === type)); b.hidden = none;
+      b.querySelector('i')!.textContent = !on.counts ? '' : `×${many}`; if (!none) faces.into(b.querySelector('img')!, groups[t][places[t]]);
+    });
+    // A single Hoozap needs no row to choose from; its place stays free, so that nothing moves under the finger.
+    row.hidden = groups.every(g => g.length < 2); const mine = (groups[type] ?? []).length > 1 ? groups[type] : [], old = row.dataset.of, now = `${type}:${mine.join()}`;
+    if (old !== now) {
+      row.dataset.of = now;
+      row.replaceChildren(...mine.map((_, i) => { const f = Look.button('', '', () => pick(type, i)); f.append(face()); f.setAttribute('aria-label', `${RARITIES[type]}, ${i + 1} of ${mine.length}`); return f; }));
+      // With hundreds of them only those in sight are drawn.
+      const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) faces.into(e.target.firstElementChild as HTMLImageElement, mine[[...row.children].indexOf(e.target)]); }, { root: row, rootMargin: '0px 120px' });
+      for (const f of row.children) eye.observe(f);
+    }
+    [...row.children].forEach((f, i) => f.setAttribute('aria-pressed', String(i === places[type])));
+    const f = row.children[places[type]] as HTMLElement | undefined;
+    if (f) row.scrollTo({ left: f.offsetLeft - row.offsetLeft - (row.clientWidth - f.offsetWidth) / 2, behavior: old !== now || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  return {
+    box, show,
+    /** Fills it: the numbers of each rarity, the one worn now, and how many there are if that is not simply all of them. */
+    fill(some: number[][], worn: number | null, many = some.map(g => g.length)) {
+      groups = some; counts = many; type = -1;
+      some.forEach((g, t) => { const at = worn === null ? -1 : g.indexOf(worn); if (at >= 0) { places[t] = at; type = t; } else places[t] = Math.min(places[t], Math.max(0, g.length - 1)); }); show();
+    },
+    /** The tile to start on. */
+    get first() { return all[Math.max(0, type)]; },
+  };
+};

@@ -6,12 +6,20 @@
 declare const MOVER: string;
 
 /** What the moves add to a scene of ../host.ts. */
-type Moved = { body: Float32Array; rig: Float32Array; feet: Float32Array; head: Vec3; fold: number };
+type Moved = {
+  body: Float32Array; rig: Float32Array; feet: Float32Array; head: Vec3; fold: number;
+  /** An attack: how far he has come apart and the way he goes, how far he is ahead of the camera, and what to draw around him. */
+  burst?: Float32Array; ahead?: Vec3; strike?: Pick<Strike, 'shown' | 'targets'>;
+};
 interface Mover {
   /** Lets time pass and says how he looks then. */
   scene(dt: number): Moved;
   controls(): void;
   stats(): Line[];
+  /** Whether the address asks for an attack. */
+  attacks(): boolean;
+  /** The two halves of the program that draws attacks. */
+  shaders: [string, string];
   /** For pictures and tests: how he looks `seconds` into a move. */
   at(key: string, seconds: number): Moved;
 }
@@ -21,14 +29,17 @@ interface Window { Moves?: Promise<Mover> }
 window.Moves = (async () => {
   const x = (await WebAssembly.instantiate(Uint8Array.from(atob(MOVER), c => c.charCodeAt(0)), {})).instance.exports as unknown as HoozapMovesModule;
   x.__wasm_call_ctors?.();
-  // `id` is the number in show.blood. Without one he is shown as he was modelled. Attacks join this list once he learns them.
+  // `id` is the number in show.blood. Without one he is shown as he was modelled. The numbers of attacks begin at 20.
   const LIST: { key: string; name: string; id?: number }[] = [
     { key: 'rest', name: 'Rest pose' }, { key: 'glide', name: 'Glide', id: 0 }, { key: 'flap', name: 'Flap', id: 1 }, { key: 'climb', name: 'Climb', id: 2 },
     { key: 'turn', name: 'Turn', id: 3 }, { key: 'dive', name: 'Dive', id: 4 }, { key: 'stall', name: 'Too slow', id: 5 }, { key: 'wind', name: 'Rising air', id: 6 },
     { key: 'land', name: 'Land', id: 7 }, { key: 'stand', name: 'Stand', id: 8 }, { key: 'walk', name: 'Walk', id: 9 }, { key: 'run', name: 'Run', id: 10 }, { key: 'leap', name: 'Leap', id: 11 },
+    { key: 'thunder-jump', name: 'Thunder Jump', id: 20 }, { key: 'thunder-jump-moving', name: 'Jump at a moving target', id: 21 }, { key: 'thunder-jump-aside', name: 'Jump aside', id: 22 },
   ];
-  const SEEN = 56, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+  const SEEN = 85, TEXT = 32768, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
   let now = LIST[1], id = 0n, slow = false, seen = new Float32Array(SEEN);
+  const textAt = (x.blood_alloc(TEXT, 16) >>> 0) as At<Uint8Array>; if (!textAt) throw Error('out of memory');
+  const text = (half: number) => { const n = x.hoozap_moves_shader(half, textAt, TEXT); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
   const start = (key: string) => {
     now = LIST.find(m => m.key === key) ?? LIST[1];
     if (id) x.hoozap_moves_end(id);
@@ -42,21 +53,21 @@ window.Moves = (async () => {
     for (let left = dt * (slow ? .25 : 1); left > 0; left -= .1) x.hoozap_moves_go(id, Math.min(left, .1));
     if (!x.hoozap_moves_see(id, at, SEEN)) throw Error('the move is gone');
     seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
-    return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), feet: seen.subarray(44, 52), head: [seen[40], seen[41], seen[42]], fold: 0 };
+    return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), feet: seen.subarray(77, 85), head: [seen[40], seen[41], seen[42]], fold: 0,
+      burst: new Float32Array([seen[59], seen[64], seen[65], seen[66]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: seen.subarray(48, 64), targets: seen.subarray(69, seen[68] ? 77 : 69) } };
   };
   const controls = () => {
-    const style = document.createElement('style');
-    style.textContent = '#bar .moves{flex-wrap:wrap;justify-content:center}@media (max-width:640px){#bar .moves button{flex:1 0 22%}}'; document.head.append(style);
-    const box = document.createElement('div'); box.className = 'moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
+    const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
     const button = (text: string, on: boolean, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => act(b)); return b; };
     start(new URLSearchParams(location.search).get('move') ?? 'glide');
     const all = LIST.map(m => button(m.name, m === now, () => {
       start(m.key); all.forEach((b, i) => b.setAttribute('aria-pressed', String(LIST[i] === now)));
       history.replaceState(null, '', `${location.pathname}?move=${m.key}${location.hash}`);
     }));
-    box.append(...all);
+    box.append(...all); Look.one(box);
     document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
   };
-  const stats = (): Line[] => id ? [['km/h', Math.round(seen[52] * 3.6)], [seen[53] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[53]).toFixed(1)]] : [];
-  return { scene, controls, stats, at: (key, seconds) => { start(key); return scene(seconds); } };
+  const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[68] && Math.min(seen[74], seen[75]) < 2 ? [[seen[74] < seen[75] ? 'hit' : 'missed', `${Math.round(seen[73] * 100)} health left`] as Line] : [])] : [];
+  const attacks = () => (LIST.find(m => m.key === new URLSearchParams(location.search).get('move'))?.id ?? 0) >= 20;
+  return { scene, controls, stats, attacks, shaders: [text(0), text(1)], at: (key, seconds) => { start(key); return scene(seconds); } };
 })();
