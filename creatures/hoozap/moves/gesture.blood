@@ -3,7 +3,7 @@
 namespace hoozap_moves
 
 /// Rises from 0 to 1 between `a` and `b`, and falls again between `c` and `d`.
-priv fn hump(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { smooth(a, b, t) * (1.0 - smooth(c, d, t)) }
+fn hump(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { smooth(a, b, t) * (1.0 - smooth(c, d, t)) }
 
 /// Call it after `Pose.follow`, which sets all joints anew.
 pub fn Pose.act(mut p: Pose, s: Strikes) {
@@ -26,12 +26,16 @@ pub fn Pose.act(mut p: Pose, s: Strikes) {
             p.wings(hump(t, 0.40, 0.48, 0.58, 0.95), -0.60, -0.35, 0.0, 0.6)
             p.joints[17] += 0.35 * hump(t, 0.0, 0.26, 0.58, 0.95)
         }
+        STATIC_FEATHER => { p.act_static(t) }
+        STORM_DIVE => { p.act_dive(a) }
+        STATIC_SHIELD => { p.act_shield(t) }
+        CHAIN_LIGHTNING => { p.act_chain(t) }
         _ => {}
     }
 }
 
 /// Brings both wings `k` of the way to: raised at the shoulder, more toward the wrist, tucked in, tips bent up.
-priv fn Pose.wings(mut p: Pose, k: f32, raised: f32, wrist: f32, tuck: f32, bent: f32) {
+fn Pose.wings(mut p: Pose, k: f32, raised: f32, wrist: f32, tuck: f32, bent: f32) {
     if k <= 0.0 { return }
     for o in [0u64, 8] {
         p.joints[o] = mix(p.joints[o], raised, k)

@@ -1,0 +1,80 @@
+/// What Static Feather has to do, and that it does the same on every device.
+namespace hoozap_moves
+
+/// Lets number `mark` loose at `there`, with the way free for `room` metres; at `hides` seconds the target turns into
+/// lightning. Returns what is left of it, how often it was hit and missed, for how long it was paralyzed, and when it was told.
+priv fn flung(there: Life, mark: u64, rate: f32, room: f32, hides: f32) -> (Life, u32, u32, f32, f32) {
+    let b = Bird {}
+    let a = Attack { mark }
+    let l = there
+    let hits: u32 = 0
+    let misses: u32 = 0
+    let held: f32 = 0.0
+    let told: f32 = 0.0
+    assert a.start(mut b, a.plan(STATIC_FEATHER, b, Wish {}, [l]), 0, room)
+    for i in 0..(rate * 2.2).to_u64() {
+        let left = a.step(mut b, 1.0 / rate)
+        b.step(Wish {}, Around { air: STILL, ground: -150.0, ahead: [-150.0; 6] }, left)
+        l.x += (l.go.x / rate).to_f64()
+        if a.time >= hides { l.evade = 1.0 }
+        match a.strike(mut l) {
+            .Nothing => { continue }
+            .Missed => { misses += 1 }
+            .Hit { hurt, push, stun } => {
+                assert push.length() == 0.0 && hurt == there.health - l.health
+                hits += 1
+                held = stun
+            }
+        }
+        told = a.time
+    }
+    assert a.over()
+    (l, hits, misses, held, told)
+}
+
+const FOE: Life = Life { x: 2.0, y: 60.0, z: -20.0, who: 7, go: math.Vec3 { x: 4.0, y: 0.0, z: 0.0 } }
+
+test "a static feather hits or misses once, hurts little and paralyzes, the same at any frame rate" {
+    let hits: u32 = 0
+    for mark in 0..60u64 {
+        let first = flung(FOE, mark, 60.0, 100.0, 100.0)
+        assert first.1 + first.2 == 1
+        assert first.0.health == 100 - (if first.1 == 1 { 6 } else { 0 })
+        assert first.3 == (if first.1 == 1 { PARALYZES } else { 0.0 })
+        hits += first.1
+        for rate in [20.0f32, 30.0, 144.0] {
+            let other = flung(FOE, mark, rate, 100.0, 100.0)
+            assert other.1 == first.1 && other.0.health == first.0.health && other.3 == first.3 && (other.4 - first.4).abs() < 0.06
+        }
+    }
+    assert hits > 30 && hits < 58
+}
+
+test "it can be dodged until it arrives, and a wall stops it" {
+    for mark in 0..20u64 {
+        let l = flung(FOE, mark, 60.0, 100.0, 0.7)
+        assert l.1 == 0 && l.2 == 1 && l.0.health == 100
+        let w = flung(FOE, mark, 60.0, 9.0, 100.0)
+        assert w.1 + w.2 == 0 && w.0.health == 100
+    }
+}
+
+test "it reaches the one it is aimed at also at the end of its reach, before there is nothing more to see of it" {
+    for z in [1.0f64, 31.9] {
+        for mark in 0..20u64 {
+            let l = flung(Life { x: 0.0, z: -z, go: STILL, ..FOE }, mark, 60.0, 100.0, 100.0)
+            assert l.1 + l.2 == 1 && l.4 < FEATHER_FACTS.lasts - 0.4
+        }
+    }
+}
+
+test "a crystal that is paralyzed stops, and drifts on afterwards" {
+    let t = Target.at(1, [0.0, 60.0, -10.0], math.Vec3.new(1.0, 0.0, 0.0), 2.0, 7.0)
+    t.held = PARALYZES
+    t.step(1.0)
+    let x = t.life.x
+    t.step(0.9)
+    assert t.life.x == x && t.life.go.length() == 0.0
+    t.step(0.3)
+    assert t.life.x != x
+}
