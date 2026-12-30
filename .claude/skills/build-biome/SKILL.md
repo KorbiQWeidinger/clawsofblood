@@ -37,6 +37,7 @@ Find the rule that would have prevented it, write it as a test that fails, then 
 
 ## Before you show it
 
+- You have tried it by hand on every page it appears on, the game too: "Try it by hand" in the skill `check-look`.
 - `./check.sh` passes, and no rule was made looser to get there. If one had to be, say so.
 - A film through at least six far-apart places, looked at picture by picture: gaps, floating things, slabs, plants in the ground, water without a shore, shapes that jump.
 - Triangles and draw calls at the same places, compared with before.

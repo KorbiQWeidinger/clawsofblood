@@ -1,6 +1,6 @@
 ---
 name: check-look
-description: Take pictures and fly-through films of Wildbeat pages, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any visual change and whenever speed is discussed.
+description: Try Wildbeat pages by hand in a real browser, take pictures and fly-through films of them, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any change, before calling anything ready, and whenever speed is discussed.
 ---
 
 # Check how it looks and how fast it is
@@ -32,6 +32,19 @@ A place in the forest (`assets/biomes/voltwood`):
     'pool=(Object.assign(voltwood.cam,{x:199,y:4,z:47,yaw:1.5}), voltwood.instant=true, await voltwood.settle(960,540), voltwood.shot(960,540))'
 
 Then open the pictures and look at them. `TOUCH=1` opens the page as a phone does, with the simpler forms used there.
+
+## Try it by hand
+
+Do this for everything that can be used, before you say it is ready. Pictures and tests don't show a button that something invisible covers.
+
+1. Open the built page **without** `#hold`, as a player would, with Playwright. Once with mouse and keyboard, once as a phone (`devices['iPhone 15 Pro landscape']`, and upright).
+2. List every control that changed and every screen it appears on, submenus too. Go to each the way a player does, from the start of the page.
+3. Use each with real input: `locator.click()`, `locator.tap()`, `page.keyboard.press()`. These fail when something covers the control. **Never `element.click()` inside the page and never `force: true`**: both also "work" on a button nobody can reach.
+4. After each one, check that what it promises happened, and take a picture and look at it. Then go back, and close and open the menu again: the second time often breaks.
+5. For touch, also press near the edges of the control, and drag and scroll where the page allows it. For a controller, give the page a stand-in for `navigator.getGamepads` and walk through every item.
+6. Watch the page's errors while you do it.
+
+Say in your reply what you tried and what you could not, such as a real phone or a real controller.
 
 ## Film of a biome
 

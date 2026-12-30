@@ -26,4 +26,6 @@ A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is t
 - **Triangles for shapes, particles for sparks, spray, mist and lightning.** The same bird took 39 ms from particles and 10 ms from triangles, and Korbi likes the look better.
 - **The same number always gives the same thing**, on every device: worlds, creatures and sounds follow from seeds.
 - **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.
+- **Try everything by hand before you call it ready.** Open the built page in a real browser and click, touch and press every control you changed, on every screen it appears on, and look at what happens. Passing tests are not enough. How: skill `check-look`.
+- **Korbi tests every step on its preview before it goes into the live game.** Don't merge a change to the game before Korbi's OK, even when all checks are green.
 - Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.

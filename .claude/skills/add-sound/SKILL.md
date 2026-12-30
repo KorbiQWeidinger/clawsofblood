@@ -15,6 +15,8 @@ All sounds are calculated in Blood, in `sounds/`. No recordings and no generated
 4. **After the pick:** keep the chosen one, remove the other two from the code, and give it its event in `events`, `lasting` or `scenes` of `sounds/sound.ts`. That is the one list of what is heard when.
 5. **Call it from the page:** `window.Sound?.play('hoozap.charge', { strength, metres, pan })` for something that happens, `Sound.keep` every frame for something that goes on, `Sound.scene` for a place. The page must work without it.
 
+6. **Try it by hand** in the built page: do the thing that makes the sound, and check that the right one starts, that it stops, and that mute works. See "Try it by hand" in the skill `check-look`.
+
 Rules:
 
 - A sound follows what happens: louder with strength, duller and later with distance, from the side it comes from.
