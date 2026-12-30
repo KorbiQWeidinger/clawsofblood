@@ -202,21 +202,90 @@ test "of two who head for the same place one has to choose again" {
     let near = Place { x: 45000, y: 0, z: 0 }
     let a = Node.new(3, 1, 1, 0.0)
     let b = Node.new(8, 1, 2, 0.0)
-    a.stand(there, false, 0, [0; 3])
-    b.stand(near, false, 0, [0; 3])
+    a.stand(there, false, 0, [0; 4])
+    b.stand(near, false, 0, [0; 4])
     assert !a.contested() && !b.contested()
     a.hear(8, true, door_bytes(HELLO, b.me, b.tree, []))
     b.hear(3, true, door_bytes(HELLO, a.me, a.tree, []))
     assert !a.contested() && b.contested()
     // Whoever is there already keeps his place.
     let c = Node.new(5, 1, 2, 0.0)
-    c.stand(Place { x: 30000, y: 0, z: 0 }, true, 0, [0; 3])
+    c.stand(Place { x: 30000, y: 0, z: 0 }, true, 0, [0; 4])
     a.hear(5, true, door_bytes(HELLO, c.me, c.tree, []))
     assert a.contested()
     // Somebody who only looks at the title is nowhere.
     let d = Node.new(9, 1, 2, 0.0)
     let e = Node.new(4, 1, 2, 0.0)
-    d.stand(Place { x: 100, y: 0, z: 0 }, false, 0, [0; 3])
+    d.stand(Place { x: 100, y: 0, z: 0 }, false, 0, [0; 4])
     d.hear(4, true, door_bytes(HELLO, e.me, e.tree, []))
     assert !d.contested()
+}
+
+test "a deed reaches everybody who sees who did it, once" {
+    let c = Crowd.new(Weather { players: 14, arrive: 3.0, groups: 1, wide: 1.0, hard: 0.0 }, 11)
+    c.run(30.0)
+    for i in 0..c.souls.len() { c.souls[i].node.deeds.new = []; c.souls[i].node.did([7, i.to_u8()]) }
+    // They fly about, so only those count who see him before and after.
+    let saw = [[v.pose.id for v in s.node.seen] for s in c.souls]
+    c.run(31.0)
+    let (missing, twice, seen): (u64, u64, u64) = (0, 0, 0)
+    for i in 0..c.souls.len() {
+        for v in c.souls[i].node.seen {
+            if !saw[i].contains(v.pose.id) { continue }
+            seen += 1
+            let n: u64 = 0
+            for d in c.souls[i].node.deeds.new { if d.id == v.pose.id { n += 1 } }
+            if n == 0 { missing += 1 }
+            if n > 1 { twice += 1 }
+        }
+    }
+    assert seen > 100 && missing * 50 <= seen && twice == 0
+}
+
+priv fn ending(who: u64, number: u32, what: u8, time: u32) -> Vec<u8> {
+    let b = key_of(who)
+    b.push_bytes(key_of(77777))
+    b.push_u32_le(number)
+    b.push_bytes(blank(68))
+    b.push(what)
+    b.push_bytes(blank(6))
+    b.push_u32_le(time)
+    b.push_bytes(blank(77))
+    b
+}
+
+test "whoever left a fight learns how it ended when he comes back" {
+    let c = Crowd.new(Weather { players: 20, arrive: 5.0, groups: 2, hard: 0.0, back: 1.0 }, 3)
+    c.run(40.0)
+    // One leaves, and somebody who fought him tells of the end. Then he who told it leaves too.
+    let gone = c.souls[4].who
+    c.w.players = 18
+    c.souls[4].leaves = 0.0
+    c.run(42.0)
+    c.souls[9].node.judge(ending(gone, 0, 0, 40))
+    c.souls[9].node.judge(ending(gone, 0, 1, 50))
+    c.run(45.0)
+    c.souls[9].leaves = 0.0
+    c.run(46.0)
+    c.gone = [Gone { who: gone, number: 0, at: c.now }]
+    c.w.players = 19
+    c.run(60.0)
+    let told: Vec<u8> = []
+    for s in c.souls { if s.on && s.who == gone { for e in s.ended { told.push(e) } } }
+    assert told.len() > 0
+    for e in told { assert e == 1 }
+}
+
+test "nothing of an end counts that is damaged, older, or of a fight that nobody lost" {
+    let n = someone(1)
+    n.trust(9, ending(5, 1, 1, 5), [])
+    assert n.ends.len() == 0
+    n.judge(ending(5, 1, 0, 40))
+    n.judge(ending(5, 1, 3, 41))
+    assert n.ends.len() == 0
+    n.judge(ending(5, 1, 2, 50))
+    n.judge(ending(5, 1, 1, 45))
+    assert n.ends.len() == 1 && n.ends[0].what == 2
+    for i in 0..END_LONG { assert read_end(ending(5, 1, 1, 5)[0..i]) is .None }
+    assert read_end(ending(5, 1, 4, 5)) is .None
 }

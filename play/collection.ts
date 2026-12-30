@@ -7,6 +7,13 @@
 
 /** The five things a level can go into, in the order of `Powers.plus` in play/powers.blood. */
 type Power = 0 | 1 | 2 | 3 | 4;
+/** Progress on this device. A preview has the same storage as the live game, so it begins with a copy of what is there and
+ * keeps its own under names of its own. Trying one out never changes what is live. */
+const Saved = (() => {
+  const own = /\/pr-preview\/[^/]+/.exec(location.pathname)?.[0] ?? '';
+  return { get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
+})();
+
 /** How strong the player is, see `kept_state` in play/root.blood. `now` and `next` hold most health, most stamina, how much of each comes back in a second, and speed in percent; `next` with one more point. */
 type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; next: number[] };
 
@@ -17,14 +24,14 @@ const Collection = (() => {
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
-  const remember = (n: number) => { if (!hold) try { localStorage.setItem(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
+  const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
   const first = () => {
     if (hold) return 0;
-    try { const n = localStorage.getItem(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
+    try { const n = Saved.get(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
     const n = crypto.getRandomValues(new Uint32Array(1))[0]; remember(n); return n;
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
-  const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(localStorage.getItem(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
+  const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
   const own = first(), notes = [saved(), [] as number[]]; let side = 0, turning = { from() {}, to() {} };
   const wears = () => { const n = notes[side][1]; return seed(n) ? n : own; }; let worn = wears();
   /** Room for `bytes` during one call. */
@@ -39,7 +46,7 @@ const Collection = (() => {
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 9), next: s.slice(9, 14) };
   };
-  const keep = () => { read(m!); if (!side && real) try { localStorage.setItem(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
+  const keep = () => { read(m!); if (!side && real) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
   const begin = (module: PlayModule) => {
     const old = id, note = notes[side]; id = lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);

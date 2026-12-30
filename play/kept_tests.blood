@@ -180,3 +180,21 @@ test "others sign what can have happened, and nothing else" {
     f.lose([], 3000.0)
     assert fair(was, f.numbers(), 0.0) && !fair(f.numbers(), was, 60.0) && !fair([], f.numbers(), 60.0)
 }
+
+test "two who look the same are two lives, and nobody is lifted up by one win" {
+    let k = begin(7)
+    k.beat(won(8), 1)
+    k.beat(won(8), 1)
+    assert k.all.len() == 3 && kept_from(k.numbers(), 0).all.len() == 3
+    let was = k.numbers()
+    k.lose([0.000001, 1.0, 1.0], 5.0)
+    assert k.has(8) && k.all.len() == 2 && fair(was, k.numbers(), 1.0)
+    // Two of three gone with one death.
+    let less = k.clone()
+    let _ = less.all.pop() catch { NotFound { .. } => won(0) }
+    assert !fair(was, less.numbers(), 60.0)
+    let a = begin(7)
+    let first = a.numbers()
+    a.beat(won(9), 400)
+    assert a.experience == 110 && fair(first, a.numbers(), 1.0)
+}

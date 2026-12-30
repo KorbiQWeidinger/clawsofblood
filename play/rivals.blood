@@ -1,0 +1,217 @@
+/// Fights between players. Everyone tells the others what he does, and each device calculates on its own player what the
+/// attacks of the others do to him: only he knows whether he was just jumping aside. Whom an attack is aimed at and whether
+/// it misses is told by the one who strikes, from the same dice for both. So what he sees hit is hit, unless the other one
+/// got away on his own screen.
+///
+/// Until the other one tells what is left of him, whoever strikes sees what his attack should have done.
+///
+/// Whatever comes from another device may be made up. An attack counts only if he can have the stamina for it, and only
+/// from where I see him.
+namespace play
+
+/// Numbers of players in a fight begin here. Those of the wild ones are smaller.
+pub const PEOPLE: u32 = 0x80000000
+/// After so many seconds without a blow nobody has left a fight any more who leaves.
+const WALKS_OUT: f32 = 15.0
+/// How long what I think I did to him counts, in seconds: news of it need that long at most.
+const GUESS: f32 = 0.6
+/// Somebody who struck at me so many seconds ago still goes for me.
+const ANGRY: f32 = 8.0
+/// A little more stamina than he can have, because news come unevenly.
+const CREDIT: f32 = 0.12
+/// So much further away than an attack reaches somebody may be on my screen, in metres.
+const DRIFT: f32 = 6.0
+
+/// The number of the player with this lower half of an id. It has to be the same on every device, as the dice know him by it.
+pub fn number(half: u32) -> u32 {
+    let n = half | PEOPLE
+    if n == PLAYER { n - 1 } else { n }
+}
+
+// ---- What players tell each other ----
+
+/// Numbers in one deed.
+pub const DEED: u64 = 5
+const ATTACKS: u32 = 1
+const FALLS_NOW: u32 = 2
+
+/// An attack that has just begun: kind and what the dice said, its number, whom it is aimed at, its way, how far it goes
+/// and how fast he was.
+pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 5] {
+    [
+        ATTACKS | (a.kind << 8) | ((if a.missed { 1u32 } else { 0u32 } | (if a.walled { 2u32 } else { 0u32 })) << 16) | (a.finds << 24),
+        (a.mark & 0xffffffff).to_u32(),
+        a.aimed,
+        narrow(std.f32.atan2(a.way.x, -a.way.z), -std.f32.PI, std.f32.PI, 65535.0) | (narrow(std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)), -1.6, 1.6, 65535.0) << 16),
+        narrow(a.far, 0.0, 65.535, 65535.0) | (narrow(a.began(), 0.0, 65.535, 65535.0) << 16),
+    ]
+}
+/// He is beaten: by whom.
+pub fn told_fall(by: u32) -> [u32; 5] { [FALLS_NOW, by, 0, 0, 0] }
+
+priv fn heard_attack(who: u32, w: [u32; 5]) -> Option<hoozap_moves.Heard> {
+    let kind = (w[0] >> 8) & 0xff
+    if kind < hoozap_moves.THUNDER || kind > hoozap_moves.STRIKE { return .None }
+    let yaw = widen(w[3] & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
+    let up = widen(w[3] >> 16, -1.6, 1.6, 65535.0)
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let (su, cu) = std.f32.sin_cos(up)
+    let far = widen(w[4] & 0xffff, 0.0, 65.535, 65535.0)
+    // A shock goes nowhere, so its way means nothing.
+    if kind != hoozap_moves.SHOCK && far > hoozap_moves.reach(kind) + 0.1 { return .None }
+    let flags = (w[0] >> 16) & 0xff
+    .Some(hoozap_moves.Heard { kind, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way: math.Vec3.new(sy * cu, su, -cy * cu), far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], missed: flags & 1 != 0, walled: flags & 2 != 0, finds: (w[0] >> 24) & 0x3f })
+}
+
+// ---- One of the others ----
+
+/// What he says of himself. A blow of mine that he can't have told of yet still counts for a moment.
+fn Other.stands(mut o: Other, s: Stand) {
+    o.calm = s.calm
+    o.me.level = s.level
+    o.me.most = s.most
+    let health = std.f32.ceil(s.part * s.most.to_f32()).to_i32()
+    if o.guess <= 0.0 || health < o.me.health {
+        // Blows of others are seen too.
+        if health < o.me.health - 1 && o.guess <= 0.0 { o.me.since = 0.0 }
+        o.me.health = health
+    }
+}
+
+/// Lets time pass for everything but his flight.
+fn Other.passes(mut o: Other, dt: f32) {
+    o.guess -= dt
+    o.angry += dt
+    o.me.since += dt
+    if !o.me.alive() { o.me.gone += dt }
+    // As if he had put every point into it.
+    let points = (o.me.level - 1) * POINTS
+    let most = Powers { stamina: points }.most_stamina() / STAMINA
+    o.purse = std.f32.min(most, o.purse + hoozap_moves.REST * Powers { refill: points }.stamina_back() / REFILL * dt)
+    for i in 0..2 {
+        let still = o.bird
+        let _ = o.past[i].step(mut still, dt)
+    }
+}
+
+/// He begins an attack. `me` is who I am, and `b` where.
+priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_moves.Bird) {
+    if h.mark == o.attack.mark || !o.me.alive() { return }
+    let price = hoozap_moves.cost(h.kind)
+    if o.purse + CREDIT < price { return }
+    o.purse -= price
+    let h = h
+    if h.aimed == me {
+        let from = if h.kind == hoozap_moves.THUNDER { hoozap_moves.sets_off(o.bird) } else { math.Vec3.new(0.0, 0.0, 0.0) }
+        let soon = hoozap_moves.APART + hoozap_moves.GONE * 0.4
+        let to = math.Vec3.new((b.x - o.bird.x).to_f32(), (b.y - o.bird.y).to_f32(), (b.z - o.bird.z).to_f32()).sub(from)
+        if h.kind == hoozap_moves.THUNDER { to = to.add(b.way().scale(b.speed * soon)) }
+        let far = to.length()
+        if far > hoozap_moves.reach(h.kind) + DRIFT { h.aimed = 0; h.finds = 0 } else if h.kind == hoozap_moves.THUNDER && !h.missed && far > 0.5 {
+            // News are late, so on my screen he does not stand quite where he does on his. What was aimed well comes at me here too.
+            h.way = to.scale(1.0 / far)
+            h.far = std.f32.max(h.far, std.f32.min(far, hoozap_moves.JUMP + DRIFT))
+        }
+        o.angry = 0.0
+    }
+    if !o.attack.over() {
+        let i: u64 = if o.past[0].over() || !o.past[1].over() && o.past[0].mark < o.past[1].mark { 0 } else { 1 }
+        o.past[i] = o.attack
+    }
+    o.attack = hoozap_moves.Attack.heard(o.bird, h)
+}
+
+/// How far he has come apart, on a jump or for good.
+pub fn Other.burst(o: Other) -> f32 { o.me.burst(o.attack) }
+
+fn Other.ready(o: Other) -> bool { !o.calm && o.birth.age < 0.0 && o.me.alive() && o.me.health > 0 }
+
+// ---- All of them ----
+
+/// Somebody told what he has done. Returns 1 when I have beaten him with it.
+pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 5], me: u32, b: hoozap_moves.Bird) -> bool {
+    for i in 0..q.all.len() {
+        if q.all[i].id[0] != id[0] || q.all[i].id[1] != id[1] { continue }
+        if w[0] & 0xff == ATTACKS { if heard_attack(q.all[i].me.who, w) is .Some(h) { q.all[i].begins(h, me, b) } }
+        if w[0] & 0xff == FALLS_NOW && q.all[i].me.alive() {
+            q.all[i].me.gone = 0.0
+            q.all[i].me.health = 0
+            q.all[i].me.by = w[1]
+            // He says that it was me, and I have struck at him.
+            return w[1] == me && q.all[i].angry < WALKS_OUT * 2.0
+        }
+        return false
+    }
+    false
+}
+
+/// What the attacks of the others do to the player `me` with the number `who`. Returns whether somebody has hit him.
+pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, mine: hoozap_moves.Attack, who: u32, ready: bool) -> bool {
+    let hit = false
+    let all: Vec<hoozap_moves.Life> = []
+    for o in q.all { all.push(o.me.life(o.bird, o.attack)) }
+    for i in 0..q.all.len() {
+        for k in 0..3u64 {
+            let a = if k < 2 { q.all[i].past[k] } else { q.all[i].attack }
+            if a.over() { continue }
+            // Feathers and lightning follow whom they are meant for, on every screen.
+            for l in all {
+                let there = l
+                if l.who == a.aimed { let _ = a.strike(mut there) }
+            }
+            if ready && me.alive() {
+                let l = hoozap_moves.Life { who, ..me.life(b, mine) }
+                match a.strike(mut l) {
+                    .Nothing => {}
+                    .Missed => { let _ = me.suffer(q.all[i].me.who, a.mark, 0) }
+                    .Hit { hurt, push, stun } => {
+                        let _ = me.suffer(q.all[i].me.who, a.mark, hurt)
+                        jolt(mut b, a.way)
+                        shove(mut me, mut b, push, stun)
+                        q.all[i].angry = 0.0
+                        hit = true
+                    }
+                }
+            }
+            if k < 2 { q.all[i].past[k] = a } else { q.all[i].attack = a }
+        }
+    }
+    hit
+}
+
+/// My attack `mark` has reached `who`, on my screen.
+pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32) {
+    for i in 0..q.all.len() {
+        if q.all[i].me.who != who { continue }
+        q.all[i].angry = 0.0
+        if hurt <= 0 { let _ = q.all[i].me.suffer(PLAYER, mark, 0) } else {
+            // Whether it was the last one only he can tell.
+            let _ = q.all[i].me.suffer(PLAYER, mark, std.num.min(hurt, q.all[i].me.health - 1))
+            q.all[i].me.since = 0.0
+            q.all[i].guess = GUESS
+        }
+    }
+}
+
+/// Everyone who can be hit.
+pub fn Others.lives(q: Others) -> Vec<hoozap_moves.Life> {
+    let all: Vec<hoozap_moves.Life> = []
+    for o in q.all { if o.ready() { all.push(o.me.life(o.bird, o.attack)) } }
+    all
+}
+
+/// All of them as the player `me` at `b` sees them, who has the number `who`.
+pub fn Others.seen(q: Others, b: hoozap_moves.Bird, who: u32) -> Vec<Seen> {
+    let all: Vec<Seen> = []
+    for o in q.all {
+        let new = o.attack.time < hoozap_moves.APART
+        all.push(Seen { who: o.me.who, bird: o.bird, far: apart(b, o.bird), friend: false, foe: if o.angry < ANGRY { PLAYER } else { 0 }, ready: o.ready(), mark: if new { o.attack.mark } else { 0 }, aimed: if o.attack.aimed == who { PLAYER } else { o.attack.aimed } })
+    }
+    all
+}
+
+/// Whether the player fights with one of them.
+pub fn Others.fights(q: Others) -> bool {
+    for o in q.all { if o.angry < FIGHTS && o.me.alive() { return true } }
+    false
+}
