@@ -83,6 +83,11 @@
     gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.activeTexture(gl.TEXTURE0);
     x.blood_free(grainAt, 64 ** 3 * 4);
 
+    // A value handed over `flat` comes from the last corner of a triangle in WebGL, but from the first on Apple's chips.
+    // Left alone, the browser there rewrites the corners of every piece, and with many pieces again for every picture:
+    // 11 to 40 ms instead of 2 on an M4. So the first corner decides, and the corners are handed over turned by one.
+    const early = gl.getExtension('WEBGL_provoking_vertex'); early?.provokingVertexWEBGL(early.FIRST_VERTEX_CONVENTION_WEBGL);
+
     // A carved shape: corners and triangles, then its loose particles.
     let bytes = 0;
     const attr = (i: number, n: number, t: number, norm: boolean, stride: number, off: number, div: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, stride, off); gl.vertexAttribDivisor(i, div); };
@@ -138,7 +143,7 @@
         from = q.edges.take(edges); if (from < 0) { q.dots.give(at, need); continue; }
         home = q; break;
       }
-      const slot = slots.pop()!, idx = new Uint32Array(m.index); for (let i = 0; i < edges; i++) idx[i] += at * PAGE;
+      const slot = slots.pop()!, idx = new Uint32Array(m.index), base = at * PAGE; for (let i = 0; i < edges; i += 3) { const a = idx[i] + base, b = idx[i + 1] + base, c = idx[i + 2] + base; if (early) { idx[i] = c; idx[i + 1] = a; idx[i + 2] = b; } else { idx[i] = a; idx[i + 1] = b; idx[i + 2] = c; } }
       gl.bindBuffer(gl.ARRAY_BUFFER, home.corners); gl.bufferSubData(gl.ARRAY_BUFFER, at * PAGE * CORNER, m.out);
       gl.bindVertexArray(home.va); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx); gl.bindVertexArray(null);
       claim(home.i * 1024 + at, need, slot);

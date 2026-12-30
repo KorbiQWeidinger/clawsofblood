@@ -87,6 +87,7 @@ A biome never knows which creature is in it. `play/land.blood` puts the two toge
 - **Tightening one rule empties another.** Strict footing cut the great trees to a fifth, until each tree searched for a good spot. Count what is left after every new rule.
 - A pattern fed with a coordinate wrapped from zero breaks along x = 0 and z = 0, right through the start. Use `centred` or `f64`.
 - What takes longer than a millisecond or two belongs in a worker. One late picture can make a phone settle at 30 fps, and then only a deep cut in resolution for a second brings 60 back; see `judge` in `host.ts`. `#log` behind the biome's address shows the last minutes on that device.
+- Values a shader hands over `flat` make the browser on Apple devices rewrite the corners of every piece, unless `WEBGL_provoking_vertex` says that the first corner decides. Many pieces overflow its memory for that, and then every picture pays: 11 to 40 ms instead of 2 on an M4. So keep that extension on, and turn the corners of each triangle by one, as `settle` in `host.ts` does.
 - If the camera's rock differs from the drawn rock, there are invisible walls.
 - Draw calls slow the phone down like triangles do. Shapes share a few large blocks of memory, and one call draws many.
 - Several pages load the same module. After a change, look at all of them.
