@@ -1,0 +1,126 @@
+/// How Splotter moves: it swims with its whole spine and tail, stands upright when it rests on land,
+/// blinks, looks about, and lets its orb and fins swell with light and fade again.
+namespace wilds
+
+/// A rotation followed by a move.
+@derive(Copy)
+priv struct OtterXf { m: math.Mat3, t: math.Vec3 }
+
+/// A point of the rest pose, given in design units, in metres.
+priv fn otter_at(x: f32, y: f32, z: f32) -> math.Vec3 { v3(x, y, z).scale(OTTER_UNIT) }
+
+/// The child of `parent` that turns by `turn` about `pivot` and then moves by `shift`.
+priv fn OtterXf.then(parent: OtterXf, turn: math.Mat3, pivot: math.Vec3, shift: math.Vec3) -> OtterXf {
+    OtterXf { m: parent.m.mul(turn), t: parent.m.mul_vec3(pivot.sub(turn.mul_vec3(pivot)).add(shift)).add(parent.t) }
+}
+
+priv fn Rig.otter_put(mut r: Rig, i: u8, x: OtterXf) {
+    r.joints[i.to_u64()] = math.Mat4.from_cols(x.m.x_axis.extend(0.0), x.m.y_axis.extend(0.0), x.m.z_axis.extend(0.0), x.t.extend(1.0))
+}
+
+priv fn otter_rx(a: f32) -> math.Mat3 { math.Mat3.from_rotation_x(a) }
+priv fn otter_ry(a: f32) -> math.Mat3 { math.Mat3.from_rotation_y(a) }
+priv fn otter_rz(a: f32) -> math.Mat3 { math.Mat3.from_rotation_z(a) }
+
+/// A swell of light that rises and dies away about every seven seconds.
+priv fn otter_swell(t: f32) -> f32 { std.f32.pow(std.f32.max(0.0, std.f32.sin(std.f32.rem_euclid(t * 0.85, std.f32.TAU))), 8.0) }
+
+priv fn otter_wave(x: f32) -> f32 { std.f32.sin(std.f32.rem_euclid(x, std.f32.TAU)) }
+
+/// How far the lids are closed, 0 to 1: a quick blink every few seconds, now and then a double one.
+priv fn otter_blink(t: f32) -> f32 {
+    let a = std.f32.rem_euclid(t, 4.3)
+    let b = std.f32.rem_euclid(t + 1.9, 11.7)
+    std.f32.max(step01(0.0, 0.07, a) * step01(0.27, 0.11, a), step01(0.30, 0.36, b) * step01(0.55, 0.42, b))
+}
+
+/// The tail's curl when the otter stands: down to the ground, along it, then up into a hook.
+priv const OTTER_CURL: [f32; 8] = [0.94, 0.46, 0.17, 0.04, 0.30, 0.52, 0.58, 0.60]
+
+/// Poses the otter for one frame.
+pub fn otter_pose(m: Motion) -> Rig {
+    let r = Rig.new(OT_JOINTS)
+    let t = m.t
+    let wet = m.medium != 0
+    let pace = m.speed.abs()
+    let go = step01(0.12, 1.1, pace)
+    let fast = step01(2.5, 6.5, pace)
+    // On land and at rest it stands up, as otters do to look around.
+    let up: f32 = if wet { 0.0 } else { 1.0 - go }
+    let ph = m.stride * 3.3 + t * 1.5 * (1.0 - 0.7 * go)
+    let amp: f32 = if wet { mix(0.32, 1.0, go) } else { 0.75 * go }
+    let lat = std.f32.clamp(m.turn * 0.22, -0.45, 0.45)
+    let a = m.attack
+    let wind = if a >= 0.0 { step01(0.0, 0.16, a) * step01(0.30, 0.18, a) } else { 0.0 }
+    let punch = if a >= 0.0 { step01(0.16, 0.30, a) * step01(0.85, 0.42, a) } else { 0.0 }
+    let roll = if m.dodge >= 0.0 { std.f32.TAU * step01(0.0, 0.45, m.dodge) } else { 0.0 }
+    let hurt = sat(m.hurt)
+
+    // The whole body: upright or level, rolling through a dodge, leaning into turns.
+    let lift: f32 = if wet { 0.0 } else { mix(1.02, 2.40, up) }
+    let bob = 0.035 * otter_wave(t * 1.7) * up + 0.06 * amp * otter_wave(ph + 2.2)
+    let root = OtterXf {
+        m: otter_rz(roll - lat * 0.5 * (1.0 - up)).mul(otter_rx(-(std.f32.PI * 0.5) * up + 0.05 * amp * otter_wave(ph + 2.6)))
+        t: otter_at(0.0, lift + bob, 0.0)
+    }
+    r.otter_put(OT_ROOT, root)
+    r.otter_put(OT_HIPS, root)
+
+    // The spine carries the stroke forward; the head stays level by undoing it.
+    let breath = 0.014 * otter_wave(t * 1.8)
+    let w1 = 0.075 * amp * otter_wave(ph + 1.7)
+    let w2 = 0.065 * amp * otter_wave(ph + 0.95)
+    let belly = root.then(otter_ry(lat * 0.30).mul(otter_rx(w1 - 0.05 * up)), otter_at(0.0, 0.0, OTTER_SPINE[0]), math.Vec3.ZERO)
+    let chest = belly.then(otter_ry(lat * 0.30).mul(otter_rx(w2 + breath + 0.04 * up - 0.10 * wind)), otter_at(0.0, 0.0, OTTER_SPINE[1]), math.Vec3.ZERO)
+    let neck = chest.then(otter_ry(lat * 0.35).mul(otter_rx(0.50 * up - 0.5 * (w1 + w2) - 0.16 * (1.0 - up) - 0.15 * hurt)), otter_at(0.0, 0.0, OTTER_SPINE[2]), math.Vec3.ZERO)
+    let look = (0.36 * otter_wave(t * 0.37) + 0.15 * otter_wave(t * 0.91 + 1.3)) * up
+    let nod = 1.02 * up - 0.5 * (w1 + w2) - 0.14 * (1.0 - up) + 0.05 * otter_wave(t * 0.53) * up - 0.20 * hurt + 0.16 * wind - 0.20 * punch
+    let face = otter_rz(look).mul(otter_ry(lat * 0.5 * (1.0 - up))).mul(otter_rx(nod)).mul(otter_rz(0.07 * otter_wave(t * 0.29 + 0.7) * up))
+    let head = neck.then(face, otter_at(0.0, OTTER_HEAD_Y, OTTER_SPINE[3]), math.Vec3.ZERO)
+    r.otter_put(OT_HIPS + 1, belly)
+    r.otter_put(OT_HIPS + 2, chest)
+    r.otter_put(OT_HIPS + 3, neck)
+    r.otter_put(OT_HEAD, head)
+
+    // The tail: curled when standing, a travelling wave when swimming.
+    let x = root
+    for i in 0..8 {
+        let k = i.to_f32()
+        let bend = up * OTTER_CURL[i] + amp * (0.07 + 0.024 * k) * otter_wave(ph - 0.75 * k - 0.6) + up * 0.03 * otter_wave(t * 1.1 - 0.5 * k)
+        let sway = -lat * 0.16 + up * 0.05 * otter_wave(t * 0.7 - 0.45 * k)
+        x = x.then(otter_ry(sway).mul(otter_rx(bend)), otter_at(0.0, OTTER_TAIL_Y[i], OTTER_TAIL_Z0 - OTTER_TAIL_STEP * k), math.Vec3.ZERO)
+        r.otter_put(OT_TAIL + i.to_u8(), x)
+    }
+
+    // Paws hold the orb at the chest. In an attack they draw it in and thrust it forward.
+    let ahead = v3(0.0, -up, 1.0 - up)
+    let hover = 0.03 * otter_wave(t * 1.9 + 0.5)
+    let orb = chest.then(
+        otter_ry(t * 0.7).mul(otter_rx(0.45)), otter_at(0.0, OTTER_ORB_Y, OTTER_ORB_Z),
+        ahead.scale((5.5 * punch - 0.18 * wind) * OTTER_UNIT).add(otter_at(0.0, 0.0, hover * up)),
+    )
+    r.otter_put(OT_ORB, orb)
+    for s in 0..2 {
+        let side: f32 = if s == 0 { 1.0 } else { -1.0 }
+        let reach = otter_rx(0.02 * otter_wave(t * 1.9 + 0.5) * up + 0.12 * wind - 0.34 * punch * (1.0 - 2.0 * up))
+        r.otter_put(OT_ARM + s.to_u8(), chest.then(reach, otter_at(side * 0.55, -0.05, 0.70), math.Vec3.ZERO))
+        // Hind legs paddle in turn; the feet lie back in the water and flat on the ground.
+        let beat = ph + (if s == 0 { 0.0 } else { std.f32.PI })
+        let leg = root.then(otter_rx(0.26 * amp * otter_wave(beat)), otter_at(side * 0.50, -0.02, -1.15), math.Vec3.ZERO)
+        let foot = leg.then(otter_rx(-(std.f32.PI * 0.5) * up + 0.40 * amp * otter_wave(beat - 0.9) - (if wet { 0.0 } else { 0.5 * go })), otter_at(side * 0.56, -0.10, -2.26), math.Vec3.ZERO)
+        r.otter_put(OT_LEG + 2 * s.to_u8(), leg)
+        r.otter_put(OT_LEG + 1 + 2 * s.to_u8(), foot)
+        // Cheek fins fold back at speed and spread when it is roused.
+        let fold = 0.95 * fast + 0.22 * go + 0.07 * otter_wave(t * 2.1 + side) - 0.30 * sat(m.charge + punch + hurt)
+        r.otter_put(OT_GILL + s.to_u8(), head.then(otter_ry(side * fold), otter_at(side * 0.60, OTTER_HEAD_Y - 0.06, OTTER_SPINE[3] - 0.02), math.Vec3.ZERO))
+    }
+    let shut = std.f32.max(otter_blink(t), hurt)
+    r.otter_put(OT_LIDS, head.then(otter_rx(1.36 * shut), otter_at(0.0, OTTER_HEAD_Y + OTTER_EYE_Y, OTTER_SPINE[3] + OTTER_EYE_Z), math.Vec3.ZERO))
+
+    // Light swells in the orb, then runs out through the fins and down the tail, and fades.
+    let stroke: f32 = if wet { go * (0.22 + 0.45 * (0.5 + 0.5 * otter_wave(ph - 5.0))) } else { 0.0 }
+    r.fx(OT_FLARE.to_u64(), 0.85 * otter_swell(t) + m.charge + punch + wind + 0.6 * hurt)
+    r.fx(OT_FINS.to_u64(), 0.85 * otter_swell(t - 0.45) + m.charge + punch + 0.45 * fast)
+    r.fx(OT_WAKE.to_u64(), 0.85 * otter_swell(t - 0.9) + m.charge + punch + stroke)
+    r
+}
