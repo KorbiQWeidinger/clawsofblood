@@ -18,7 +18,7 @@ type Strike = {
 const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
   const at: Record<string, WebGLUniformLocation | null> = {}, u = (n: string) => at[n] ??= gl.getUniformLocation(p, n);
   // Mirrored in bolt.blood: strands times pieces, sparks, the ring; six feathers and their trails; rings and rays of a shock, its shell; the arcs of a charge.
-  const none = gl.createVertexArray(), BOLT = 18 * 72 * 6, SPARKS = 150 * 6, RING = 64 * 6, FEATHERS = 60 * 6, TRAILS = 288 * 6, RINGS = 576 * 6, SHELL = 512 * 6, ARCS = 224 * 6;
+  const none = gl.createVertexArray(), BOLT = 18 * 72 * 6, SPARKS = 150 * 6, RING = 64 * 6, FEATHERS = 60 * 6, TRAILS = 288 * 6, RINGS = 576 * 6, SHELL = 512 * 6, ARCS = 224 * 6, LINK = 349 * 6;
   /** Blending has to be on already. Returns how many triangles it drew. */
   return (s: Strike) => {
     const count = s.targets.length / 9, many = s.shown.length / 28; if (!many && !count) return 0;
@@ -39,6 +39,7 @@ const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
       if (kind === 1 && time < 1.2 || kind === 4 && glow > 0) { if (glow > 0) draw(0, BOLT); draw(1, SPARKS); }
       if (kind === 2) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(4, FEATHERS); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); draw(5, TRAILS); }
       if (kind === 3 && glow > 0) { draw(7, SHELL); draw(6, RINGS); }
+      if (kind === 8 && a[23] >= 0) { gl.uniform4f(u('more'), a[22], a[23], ends, 0); draw(50, LINK); }
       // Where lightning comes down a small shell bursts as well.
       if (kind === 4 && t > .36) { const x = t - .36; gl.uniform3fv(u('from'), a.subarray(3, 6)); gl.uniform4f(u('now'), time, Math.exp(-x * 5), mark, thin); gl.uniform4f(u('more'), 0, 0, 3.4 * (1 - Math.exp(-x * 11)), 0); draw(7, SHELL); draw(6, RINGS); }
     }

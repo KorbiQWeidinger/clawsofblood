@@ -38,7 +38,7 @@ window.Moves = (async () => {
     { key: 'feather-volley', name: 'Feather Volley', id: 23 }, { key: 'thunder-shock', name: 'Thunder Shock', id: 24 }, { key: 'lightning-strike', name: 'Lightning Strike', id: 25 },
     { key: 'static-feather', name: 'Static Feather', id: 26 }, { key: 'storm-dive', name: 'Storm Dive', id: 27 }, { key: 'static-shield', name: 'Static Shield', id: 28 }, { key: 'chain-lightning', name: 'Chain Lightning', id: 29 },
   ];
-  const SEEN = 154, TEXT = 65536, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+  const SEEN = 172, TEXT = 65536, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
   let now = LIST[1], id = 0n, slow = false, seen = new Float32Array(SEEN);
   const textAt = (x.blood_alloc(TEXT, 16) >>> 0) as At<Uint8Array>; if (!textAt) throw Error('out of memory');
   const text = (half: number) => { const n = x.hoozap_moves_shader(half, textAt, TEXT); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
@@ -56,7 +56,7 @@ window.Moves = (async () => {
     if (!x.hoozap_moves_see(id, at, SEEN)) throw Error('the move is gone');
     seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
     return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), feet: seen.subarray(90, 98), head: [seen[40], seen[41], seen[42]], fold: 0,
-      burst: new Float32Array([seen[59], seen[76], seen[77], seen[78]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: new Float32Array([...seen.subarray(48, 76), ...seen.subarray(98, 98 + 28 * (seen[79] - 1))]), targets: seen.subarray(81, seen[80] ? 90 : 81) } };
+      burst: new Float32Array([seen[59], seen[76], seen[77], seen[78]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: new Float32Array([...seen.subarray(48, 76), ...seen.subarray(98, 98 + 28 * (seen[79] - 1))]), targets: new Float32Array([...seen.subarray(81, seen[80] ? 90 : 81), ...seen.subarray(154, 154 + 9 * Math.max(0, seen[80] - 1))]) } };
   };
   const controls = () => {
     const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
