@@ -60,7 +60,13 @@ const AWAY: f32 = 4.0
 /// Tries the attack he was asked for.
 pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
     let kind = f.strikes.wants()
-    if kind != 0 && f.me.stunned <= 0.0 { f.begin(kind, wish) }
+    if kind == 0 || f.me.stunned > 0.0 { return }
+    if f.bird.tired(kind) {
+        f.bird.fail(true)
+        f.strikes.forget()
+        return
+    }
+    f.begin(kind, wish)
 }
 
 /// Begins attack `kind` if he can: a jump goes round what stands in the way, the others find their target.
@@ -490,7 +496,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     let above = std.f32.max(b.y.to_f32() - ground[0] - hoozap_moves.STAND, 0.0)
     let open = hoozap_moves.smooth(0.05, 0.8, above)
     row(mut out, 144, math.Vec3.new((b.x - c.x).to_f32(), (ground[0].to_f64() - c.y).to_f32(), (b.z - c.z).to_f32()), hoozap_moves.mix(0.46, 0.95, open) + 0.05 * above)
-    row(mut out, 148, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), 0.0)
+    row(mut out, 148, math.Vec3.new(ground[1], ground[2], if ground[0] > SEA + 0.5 { hoozap_moves.mix(0.86, 0.66, open) * hoozap_moves.smooth(9.0, 1.0, above) } else { 0.0 }), b.fails.to_f32() + (if b.fizzled { 0.5 } else { 0.0 }))
     row(mut out, 80, c.right, c.wide * aspect)
     row(mut out, 84, c.up, c.wide)
     row(mut out, 88, c.back, high / (2.0 * c.wide))
