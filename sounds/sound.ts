@@ -273,7 +273,7 @@ var Sound = (() => {
     show(); document.body.append(button);
     // Safari counts the end of a touch as a tap, others the press of a key or a button.
     for (const kind of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(kind, tapped, { capture: true, passive: true });
-    addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) mute(!muted); });
+    addEventListener('keydown', e => { if (e.code === 'KeyM' && !(e.target as Element).closest?.('input,textarea') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) mute(!muted); });
     document.addEventListener('visibilitychange', settle);
   };
 

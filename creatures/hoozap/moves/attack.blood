@@ -14,7 +14,7 @@
 /// past its target where everybody can see it.
 namespace hoozap_moves
 
-/// What a jump costs, in parts of his whole stamina, and what it takes from whoever it hits.
+/// What a jump costs, in parts of the stamina everybody begins with, and what it takes from whoever it hits.
 pub const JUMP_COST: f32 = 0.28
 pub const JUMP_HURT: i32 = 25
 /// How far he jumps when nothing is in the way, and the shortest jump that is worth it. In metres.
@@ -174,8 +174,8 @@ pub fn best(room: [f32; 4]) -> u64 {
 /// he can't: he is still jumping, too tired, or walled in.
 pub fn Attack.jump(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
     let far = std.f32.min(room, JUMP)
-    if a.time < APART + GONE + TOGETHER * 0.5 || far < SHORT || b.worn || b.stamina < JUMP_COST { return false }
-    b.stamina -= JUMP_COST
+    if a.time < APART + GONE + TOGETHER * 0.5 || far < SHORT || b.worn || b.stamina < JUMP_COST / b.reserve { return false }
+    b.stamina -= JUMP_COST / b.reserve
     b.rest = 0.0
     a.mark += 1
     a.time = 0.0
@@ -189,6 +189,14 @@ pub fn Attack.jump(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bo
     a.now = a.from
     true
 }
+
+/// The same jump on the screen of another player, who has heard of it and lets it begin where he sees him.
+pub fn Attack.heard(b: Bird, mark: u64, way: math.Vec3, far: f32, speed: f32) -> Attack {
+    let at = [b.x, b.y, b.z]
+    Attack { mark, time: 0.0, way, far, speed, from: at, was: at, now: at }
+}
+/// How fast he was when it began.
+pub fn Attack.began(a: Attack) -> f32 { a.speed }
 
 /// How far along the jump he is after `t` seconds, from 0 to 1. He is fastest at the start.
 priv fn along(t: f32) -> f32 {

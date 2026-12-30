@@ -97,7 +97,7 @@ pub struct Flock {
     /// The squares that have been looked at, with whoever lives there.
     squares: Vec<(i64, i64)> = []
     pub nests: Vec<Nest> = []
-    /// The time of day in seconds, and the level of the players around. Everyone is at 1 until there are fights.
+    /// The time of day in seconds, and the level of the players around.
     pub clock: f64 = 0.0
     pub near: f32 = 1.0
     /// Those that were caught. They do not come back.
@@ -130,6 +130,7 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let high = hoozap_moves.mix(7.0, 17.0, part[2])
     let keep = height(x, z, SEA + 8.0) + high
     let bird = hoozap_moves.Bird { x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
+    powers_of(seed, level).arm(mut bird)
     Wild { seed, bird, level, pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0 } }
 }
 
@@ -140,6 +141,7 @@ priv fn hatch(n: Nest, k: u64, p: Place, level: u32) -> Wild {
     w.age = p.age.to_f32()
     w.bed = [x, y, z]
     w.bird = hoozap_moves.Bird { x, y, z, yaw: n.out(), climb: 0.5, speed: 6.0 }
+    powers_of(p.seed, level).arm(mut w.bird)
     w
 }
 
