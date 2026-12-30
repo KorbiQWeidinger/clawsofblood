@@ -34,6 +34,8 @@ pub const STANCE: u64 = 48
 pub struct Moment {
     pub old: Stance = Stance {}
     pub new: Stance = Stance {}
+    /// How much taller than their mesh the old and the new form are drawn, from the soles up.
+    pub tall: [f32; 2] = [1.0, 1.0]
     /// The camera: how far away it is and at what height it looks, in metres, how far it has gone round and how high it stands.
     pub far: f32 = 3.0
     pub high: f32 = 0.5
@@ -46,6 +48,9 @@ pub struct Moment {
 }
 /// Both stances, eight numbers for the camera and the light, then `fx`.
 pub const MOMENT: u64 = STANCE * 2 + 8 + 32
+
+/// How many corners the ground has. Mirrored in evolutions.ts and `wrap.blood`.
+pub const GROUND: u32 = 27648
 
 /// The steps, in the order of evolutions.ts.
 pub const HOOVOLT: u32 = 0
@@ -83,7 +88,7 @@ pub fn see(step: u32, t: f32, mut out: [f32]) -> u32 {
     m.old.write(mut out, 0)
     m.new.write(mut out, STANCE)
     let o = STANCE * 2
-    let rest: [f32; 8] = [m.far, m.high, m.round, m.above, m.glow, 0.0, 0.0, 0.0]
+    let rest: [f32; 8] = [m.far, m.high, m.round, m.above, m.glow, m.tall[0], m.tall[1], 0.0]
     for i in 0..8 { out[o + i] = rest[i] }
     for i in 0..32 { out[o + 8 + i] = m.fx[i] }
     1
@@ -99,7 +104,7 @@ pub fn corners(step: u32, pass: u32) -> u32 {
     }
 }
 
-/// Shaders: 0 and 1 are put behind the two halves of a creature's own program, see `wrap.blood`; 2 and 3 are the ground.
+/// Shaders: 0 and 1 are put behind the two halves of a creature's own program, see `wrap.blood`; 2 and 3 are the ground, `GROUND` corners.
 /// From 10 on they belong to the steps: 10 + 10 * step + 2 * pass, and one more for the second half.
 priv fn text(id: u32) -> str {
     match id {

@@ -12,7 +12,7 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
     const x = (await WebAssembly.instantiate(bytesOf(WASM), {})).instance.exports as unknown as EvolutionsModule; x.__wasm_call_ctors?.();
-    const MOMENT = 136, at = (x.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>, read = reader(x), text = (id: number) => read((at, n) => x.evolutions_shader(id, at, n));
+    const MOMENT = 136, GROUND = 27648, at = (x.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>, read = reader(x), text = (id: number) => read((at, n) => x.evolutions_shader(id, at, n));
     const see = (step: number, t: number) => { if (!x.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); return new Float32Array(x.memory.buffer, at, MOMENT).slice(); };
     const wrap: [string, string] = [text(0), text(1)], forms = new Map<string, Promise<Form>>(), ground = programOf(gl, text(2), text(3)), none = gl.createVertexArray();
     const form = (name: string) => { let f = forms.get(name); if (!f) forms.set(name, f = Form(gl, name, wrap)); return f; };
@@ -28,16 +28,21 @@ const STEPS: { key: string; name: string; from: string; to: string }[] = [
 
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
     const draw = (view: View, w: number, h: number) => {
-      const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow] = m.subarray(96), kin = now.old.kin(seed);
-      const l = lensAt(view.yaw + round, view.pitch + above, far * view.far / FAR, [0, high, 0], w, h), clock = 2 + t;
+      const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow, tallOld, tallNew] = m.subarray(96), kin = now.old.kin(seed);
+      const near = far * view.far / FAR, low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
+      // The camera stays above the ground.
+      const l = lensAt(view.yaw + round, Math.max(low, view.pitch + above), near, [0, high, 0], w, h), clock = 2 + t, was = { old: true, tall: tallOld }, is = { tall: tallNew };
       const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform3f(p.u('now'), t, glow, h); gl.uniform4fv(p.u('kin'), kin); gl.uniform4fv(p.u('fx'), m.subarray(104, 136)); gl.bindVertexArray(none); };
       const around = (pass: number) => { for (const e of now.passes) if (e.pass === pass) { world(e.p); gl.drawArrays(gl.TRIANGLES, 0, e.corners); } };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); now.old.draw(l, a, seed, clock, false, { old: true }); now.new.draw(l, b, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      around(0); now.old.sky(l);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); now.old.draw(l, a, seed, clock, false, was); now.new.draw(l, b, seed, clock, false, is); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      world(ground); gl.drawArrays(gl.TRIANGLES, 0, GROUND); around(0); now.old.sky(l);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      world(ground); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); around(1);
-      gl.blendFunc(gl.ONE, gl.ONE); now.old.draw(l, a, seed, clock, true, { old: true }); now.new.draw(l, b, seed, clock, true); around(2);
+      around(1);
+      gl.blendFunc(gl.ONE, gl.ONE); now.old.draw(l, a, seed, clock, true, was); now.new.draw(l, b, seed, clock, true, is);
+      // While he is light he glows: his skin twice more, a little larger each time.
+      for (const aura of [.07, .17]) { if (a[Stance.heat] > .02) now.old.draw(l, a, seed, clock, false, { ...was, aura }); if (b[Stance.heat] > .02) now.new.draw(l, b, seed, clock, false, { ...is, aura }); }
+      around(2);
       gl.depthMask(true); gl.disable(gl.BLEND);
     };
     // For pictures and tests: one moment of the step on the page, `t` seconds after it began.
