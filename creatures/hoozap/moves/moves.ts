@@ -44,16 +44,14 @@ window.Moves = (async () => {
     return { body: seen.subarray(0, 12), rig: seen.subarray(12, 40), head: [seen[40], seen[41], seen[42]], fold: 0 };
   };
   const controls = () => {
-    const style = document.createElement('style');
-    style.textContent = '#bar .moves{flex-wrap:wrap;justify-content:center}@media (max-width:640px){#bar .moves button{flex:1 0 22%}}'; document.head.append(style);
-    const box = document.createElement('div'); box.className = 'moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
+    const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
     const button = (text: string, on: boolean, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => act(b)); return b; };
     start(new URLSearchParams(location.search).get('move') ?? 'glide');
     const all = LIST.map(m => button(m.name, m === now, () => {
       start(m.key); all.forEach((b, i) => b.setAttribute('aria-pressed', String(LIST[i] === now)));
       history.replaceState(null, '', `${location.pathname}?move=${m.key}${location.hash}`);
     }));
-    box.append(...all);
+    box.append(...all); Look.one(box);
     document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
   };
   const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)]] : [];

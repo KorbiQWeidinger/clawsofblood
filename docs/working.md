@@ -67,7 +67,7 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 
 - Touch, controller, keyboard and mouse all do everything. Korbi uses a Mac: no function keys.
 - Touch controls are invisible on the screen. A controls menu explains them, and later the attack combos.
-- The shared look of menus and buttons is agreed with Korbi before one is built. Until then use the plain ones that exist.
+- All menus and buttons share one look, chosen by Korbi: `docs/menus.md`.
 
 ## Git
 
