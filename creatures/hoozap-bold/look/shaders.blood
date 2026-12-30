@@ -22,8 +22,8 @@ layout(location=2) in vec3 aSpot;
 layout(location=3) in vec2 aMore;
 layout(location=4) in uvec2 aKind;
 layout(location=5) in vec2 aLeaf;
-// How far a point goes along with the head and the tail.
-layout(location=6) in vec2 aPull;
+// First how far a point goes along with the head, or the turn of a wing feather. Then up to half the tail, past it the wing.
+layout(location=6) in vec2 aRig;
 uniform int only;
 // How far the bird takes the pose of the inspiration image: 0 is the rest pose.
 uniform float pose;
@@ -31,27 +31,52 @@ uniform float pose;
 uniform float life;
 // The turn of the head: the axis, as long as the angle.
 uniform vec3 turn;
+// How far the wings are folded, from 0 to 1.
+uniform float fold;
+const vec2 SHOULDER=vec2(.69,.41), ARMWAY=vec2(1.62,1.40);
+vec2 swing(vec2 v,float a){ float s=sin(a),c=cos(a); return vec2(c*v.x+s*v.y,c*v.y-s*v.x); }
+// Folds the wing: the arm comes down and pulls together, every feather turns until all point down and back, and the whole
+// lies round the flank with its back outside. There `over` lifts the small feathers off the long ones and tucks the bare arm in.
+void folded(inout vec3 p,inout vec3 n,float t,float turn_,float over,vec2 seat){
+  float m=sign(p.x), feather=step(1e-4,turn_), g=fold*mix(smoothstep(0.,.22,t),1.,feather);
+  p.x*=m; n.x*=m;
+  float a=3.14159*mix(.68,turn_,feather)*g, lie=smoothstep(.25,1.,g), d=-.10-p.z;
+  vec2 q=swing(p.xy-SHOULDER-ARMWAY*t,a)+SHOULDER+swing(ARMWAY,2.14*g)*t*mix(1.,.30,g), k=swing(n.xy,a);
+  // The small feathers take their seats like roof tiles: along the arm from back to front, across it from top to bottom.
+  if(over>0.) q=mix(q,swing(p.xy-SHOULDER-ARMWAY*t-vec2(-.654,.757)*seat.y,a)+SHOULDER+vec2(-.04-.95*(1.-t),.38-.92*seat.x-.36*t),lie);
+  float u=q.x-SHOULDER.x, f=1.5708*g, s=sin(f), c=cos(f);
+  vec3 open=vec3(SHOULDER.x+u*c+d*s,q.y,-.10+u*s-d*c), way=vec3(k.x*c-n.z*s,k.y,k.x*s+n.z*c);
+  // Round the flank, close to the plumage and thin. The feathers next to the shoulder slide back over it.
+  float y=(q.y+.20)/1.02, r=1.03*sqrt(max(.30,1.-(y>0.?1.05:.62)*y*y))+.03+.22*d+over, w=(u+.30-(over>0.?0.:.26)*(1.-t)*feather)/r;
+  vec3 near=vec3(r*cos(w),q.y,-.02+.94*r*sin(w));
+  float e=w*lie; way=vec3(way.x*cos(e)-way.z*sin(e),way.y,way.x*sin(e)+way.z*cos(e));
+  p=mix(open,near,lie); n=way; p.x*=m; n.x*=m;
+}
 vec3 spin(vec3 v,vec3 axis,float a){ float c=cos(a); return v*c+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-c); }
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
 out vec3 vP; out vec3 vN; out vec3 vRest; out float vHead; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
+  float wing=max(0.,aRig.y*2.-1.);
+  bool plume=aKind.y==2u&&(aKind.x==3u||aKind.x>12u);
+  vec2 aPull=vec2(plume?0.:aRig.x,aRig.y<.5?aRig.y*2.:0.);
   vP=aPos; vN=aNor; vRest=aPos; vHead=aPull.x;
   // Idle life. All of it follows from the place in the rest pose, so the skin stays whole.
   if(life>0.){
     float side=abs(aPos.x), n=aMore.x*40., breath=sin(pulse.x*1.75), t=pulse.x;
     float chest=exp(-pow((aPos.y-.02)/.48,2.))*smoothstep(1.3,.7,side);
     vP.xz*=1.+.020*(.5+.5*breath)*chest*life;
-    float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55);
+    float out_=max(0.,side-.55), beat=sin(t*1.75-.6-out_*.55)*(1.-fold);
     if(aKind.y!=1u) vP.y+=life*.022*beat*out_*out_;
     // Every long feather gives a little in the air, most at its tip.
     if(aKind.x==3u||aKind.x==14u&&aKind.y==2u||aKind.x==15u){
-      float u=aKind.x==15u?1.:aSpot.x*4.-2., s=aKind.x==3u?n:floor(aPos.y*5.);
+      float u=(aKind.x==15u?1.:aSpot.x*4.-2.)*(1.-.8*fold), s=aKind.x==3u?n:floor(aPos.y*5.);
       vP.z+=life*u*u*(.040*sin(t*1.75-1.3-aPos.y*1.2)+.012*sin(t*4.3+aPos.y*5.));
       vP.y+=life*u*u*.010*sin(t*2.6+aPos.y*4.);
     }
     if(aPull.y>0.){ float d=max(0.,-.6-aPos.y)*aPull.y; vP.x+=life*.05*d*d*sin(t*.9); vP.z+=life*.05*d*d*sin(t*1.75-1.); }
     vP.y+=.012*breath*aPull.x;
   }
+  if(fold>0.&&wing>0.) folded(vP,vN,wing,plume?aRig.x:0.,!plume?-.13*smoothstep(.15,.45,wing):aKind.x==13u&&aNor.z<0.?.17-.02*wing:0.,aSpot.yz*4.-2.);
   // The head turns as one solid piece round the base of the skull. Every place on the neck takes a part of the angle, so nothing shears.
   float angle=length(turn);
   if(angle>1e-5&&aPull.x>0.){

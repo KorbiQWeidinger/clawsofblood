@@ -190,21 +190,27 @@ pub fn Mesh.blades(mut c: Mesh) {
             let root = wing[i].quill[0]
             let tip = wing[i].quill[wing[i].quill.len() - 1]
             let long = (tip[0] - root[0]) * (tip[0] - root[0]) + (tip[1] - root[1]) * (tip[1] - root[1])
+            let first = c.verts.len()
             c.blade(wing[i], Lay { ridge: 0.034, part: WINGS, kind: FLIGHT, seed: own + n / 17.0 }, { x, y, z =>
                 // It bows: a little forward in the middle, back at the tip.
                 let s = ((x - root[0]) * (x - root[0]) + (y - root[1]) * (y - root[1])) / long
                 beside(m, x, y, sheet(x) - 0.03 - 0.035 * n + z + 0.10 * std.f32.sqrt(s) - 0.20 * s)
             })
+            let start = beside(1.0, root[0], root[1], 0.0)
+            c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - root[1], root[0] - tip[0]) * 180.0 / std.f32.PI)
         }
         for i in 0..32 {
             let b = wing[i % 8]
             let tip = b.quill[b.quill.len() - 1]
             let seed = (i.to_f32() + 0.5) / 32.0
             let ids: [u32; 4] = [0, 0, 0, 0]
+            let first = c.verts.len()
             for k in 0..4 {
                 let spot = v3(if k & 1 == 0 { -1.0 } else { 1.0 }, if k < 2 { -1.0 } else { 1.0 }, 0.0)
                 ids[k] = c.vertex(Vertex { pos: beside(m, tip[0], tip[1], sheet(tip[0]) - 0.05), normal: v3(0.0, 0.0, 1.0), spot, kind: EMBER, part: WINGS, seed })
             }
+            let start = beside(1.0, b.quill[0][0], b.quill[0][1], 0.0)
+            c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - b.quill[0][1], b.quill[0][0] - tip[0]) * 180.0 / std.f32.PI)
             // They have no size yet, so they go past the check for empty triangles.
             for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
         }

@@ -222,6 +222,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
     let there = if edge { 0.0 } else { skin.head_pull(b) }
     let end = if edge { 0.0 } else { skin.head_pull(d) }
     let turned = if edge { 0.0 } else { turned }
+    let wing = [skin.wing(s.p), skin.wing(b), skin.wing(d)]
     let seed = luck(i, 9)
     let sides: u64 = if middle { 1 } else { 2 }
     for m in 0..sides {
@@ -233,6 +234,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
             let n = unit3(s.n.scale(1.0 - u).add(dn.scale(u)).add(bn.scale(u * (1.0 - u))))
             let way = tangent(first.lerp(next, u), n)
             let side = way.cross(n)
+            let out = sat(wing[0] * (1.0 - u) * (1.0 - 2.0 * u) + wing[1] * 4.0 * u * (1.0 - u) + wing[2] * u * (2.0 * u - 1.0))
             for k in 0..3 {
                 let v = k.to_f32() - 1.0
                 let rise = lift * u * (0.5 + 0.5 * u) - 0.10 * half + (if k == 1 { 0.20 } else { -0.06 }) * half
@@ -248,7 +250,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64) {
                     part: if edge { WINGS } else if low { BODY } else { HEAD }
                     seed
                     leaf: [u, v * 0.5 + 0.5]
-                    pull: [sat(turned * (1.0 - u) * (1.0 - 2.0 * u) + there * 4.0 * u * (1.0 - u) + end * u * (2.0 * u - 1.0)), if edge { 0.0 } else { rump }]
+                    pull: [sat(turned * (1.0 - u) * (1.0 - 2.0 * u) + there * 4.0 * u * (1.0 - u) + end * u * (2.0 * u - 1.0)), if out > 0.0 { on_wing(out) } else { on_tail(if edge { 0.0 } else { rump }) }]
                 })
             }
         }
@@ -320,7 +322,7 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
                     part: TAIL
                     spot: v3(here.x, mix(-0.75, -0.25, row[1] * 1.7), here.z)
                     seed: luck(id, 4)
-                    pull: [0.0, 1.0]
+                    pull: [0.0, on_tail(1.0)]
                 }, LOCK, 0.50)
             }
         }
@@ -339,6 +341,7 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
                     let (root, out) = skin.land(arm_at(m, t, row[1], f))
                     // Past the shoulder the coat of the body takes over.
                     if root.x.abs() < 1.04 && skin.area(root) != ON_ARM { continue }
+                    let first = c.verts.len()
                     c.leaf(Tuft {
                         root: root.add(v3(0.0, 0.0, f * 0.015 * k.to_f32()))
                         // They follow the slope of the arm, so that they lie close to it from every side.
@@ -350,9 +353,10 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
                         curl: -0.10 * m * f
                         kind: ARM_TUFT
                         part: WINGS
-                        spot: v3(t, row[1] + 0.12, 0.0)
+                        spot: v3(t, row[1] + 0.12, wing_off(root.x, root.y))
                         seed: luck(id, 22)
                     }, LEAF, 0.50)
+                    c.wing_feather(first, root.x, root.y, table(FAN, t))
                 }
             }
         }

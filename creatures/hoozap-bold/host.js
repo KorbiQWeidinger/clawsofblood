@@ -75,7 +75,7 @@
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform3f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0, view.blink ?? blink(view.time ?? 0));
       const alive = view.alive ?? 0, eyes = alive ? glance(view.time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(view.time - .08, .85) : view.neck ?? [0, 0];
-      gl.uniform1f(bird.u('life'), alive); gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
+      gl.uniform1f(bird.u('life'), alive); gl.uniform1f(bird.u('fold'), view.fold ?? 0); gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
       gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
@@ -105,7 +105,7 @@
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
       draw: (view, w, h) => draw({ ...view, alive: still.matches ? 0 : 1 }, w, h),
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]].map(([name, id]) => ({ name, id })),
-      toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Charge', key: 'charge' }],
+      toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],
     });
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${e.message}`); }

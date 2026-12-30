@@ -53,6 +53,38 @@ pub fn Skin.new() -> Skin {
     Skin { pieces, limbs, top, rim }
 }
 
+/// The line of the wing from the shoulder to the wrist, on the right side. Mirrored in `look/shaders.blood`.
+const SHOULDER: [f32; 2] = [0.69, 0.41]
+const WRIST: [f32; 2] = [2.31, 1.81]
+/// Where all wing feathers point when the wing is folded, in degrees below straight out: down and a little back.
+const FOLDED: f32 = 116.0
+
+/// How far out on the wing a place lies: 0 at the shoulder, 1 at the wrist.
+pub fn wing_at(x: f32, y: f32) -> f32 {
+    let ax = WRIST[0] - SHOULDER[0]
+    let ay = WRIST[1] - SHOULDER[1]
+    sat(((x.abs() - SHOULDER[0]) * ax + (y - SHOULDER[1]) * ay) / (ax * ax + ay * ay))
+}
+
+/// How far above the line of the wing a place lies.
+pub fn wing_off(x: f32, y: f32) -> f32 {
+    let ax = WRIST[0] - SHOULDER[0]
+    let ay = WRIST[1] - SHOULDER[1]
+    ((y - SHOULDER[1]) * ax - (x.abs() - SHOULDER[0]) * ay) / std.f32.sqrt(ax * ax + ay * ay)
+}
+
+/// The same as `wing_at` for a place on the skin, which only goes along with the wing where it lies on the arm.
+pub fn Skin.wing(s: Skin, p: math.Vec3) -> f32 {
+    let q = v3(p.x.abs(), p.y, p.z)
+    let (arm, _, _) = s.arm_off(q)
+    wing_at(q.x, q.y) * step01(-0.06, 0.14, std.f32.min(torso_off(q), skull_off(q)) - arm)
+}
+
+/// Every vertex from `first` on is one wing feather, which points `below` degrees below straight out while the wing is spread.
+pub fn Mesh.wing_feather(mut c: Mesh, first: u64, x: f32, y: f32, below: f32) {
+    for i in first..c.verts.len() { c.verts[i].pull = [(FOLDED - below) / 180.0, on_wing(std.f32.max(0.02, wing_at(x, y)))] }
+}
+
 /// The smaller of two distances, rounded where they are closer than `k`.
 priv fn melt(a: f32, b: f32, k: f32) -> f32 {
     let h = std.f32.max(0.0, k - (a - b).abs()) / k
