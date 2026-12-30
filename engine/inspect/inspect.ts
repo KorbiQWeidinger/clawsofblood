@@ -12,7 +12,7 @@
 //   tidy                 true puts the title and the readout on a small dark plate, clear to read over anything
 //   stats()              extra lines for the readout, as [name, value]
 const Inspect = ((it: Shown) => {
-  type Eased = 'yaw' | 'pitch' | 'far' | 'charge';
+  type Eased = 'yaw' | 'pitch' | 'far' | Toggle;
   type Button = [label: string, act: (b: HTMLButtonElement) => void];
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, svg = $('bones'), body = document.body;
   const home = { pitch: 0, focus: [0, 0, 0] as Vec3, ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
