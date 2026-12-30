@@ -131,6 +131,8 @@ const WIDER: Record<string, number> = { puddrake: 1.35 };
       wish = i; line = s.line; row = null; if (i === now.step) { tell(); return play(); }
       tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
     }));
+    // Only the steps of this line: there is no room for more on a phone, and the page of each creature leads to its own steps.
+    tabs.forEach((b, i) => { if (STEPS[i].line !== line) b.style.display = 'none'; });
     tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
     const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
     button(again, 'Again', play);

@@ -22,7 +22,7 @@
     Inspect({
       title, inspiration: 'inspiration.png', home, near: 3.5, distant: 28, draw,
       parts: ([['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
-      toggles: [{ name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
+      toggles: [...(name === 'puddrake' ? [] : [{ name: 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((it.ni + it.nh) / 3).toLocaleString('en')]],
     });
   } catch (e) { console.error(e); Inspect.fail(`${title} could not be drawn: ${(e as Error).message}`); }
