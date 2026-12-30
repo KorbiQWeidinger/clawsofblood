@@ -21,11 +21,11 @@ const PLACES = [-1.56, -.72, .80];
     const form = (name: string) => { let f = forms.get(name); if (!f) forms.set(name, f = Form(gl, name, wrap)); return f; };
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0);
 
-    type Ready = { step: number; seconds: number; old: Form; new: Form; passes: { p: Program; corners: number; pass: number }[] };
+    type Ready = { warm: boolean; step: number; seconds: number; old: Form; new: Form; passes: { p: Program; corners: number; pass: number }[] };
     const ready = async (step: number): Promise<Ready> => {
       const [a, b] = await Promise.all([form(STEPS[step].from), form(STEPS[step].to)]); a.grow(seed); b.grow(seed);
       const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
-      return { step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
+      return { warm: false, step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
     };
     // All forms side by side, each as the steps leave him, with his wings drawn in: his place across, and how he stands.
     type Beside = { form: Form; x: number; s: Stance };
@@ -42,6 +42,7 @@ const PLACES = [-1.56, -.72, .80];
     // Who asks a device for less motion gets the first moment, and starts it by hand.
     let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), row: Beside[] | null = q.get('step') === 'all' ? await beside() : null, t = 0, after = 0, running = !still;
 
+    let last = 0;
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
     const drawRow = (all: Beside[], view: View, w: number, h: number, free: number) => {
       const l = lensAt(view.yaw - home.yaw, Math.max(-.02, view.pitch + .03), 7.1 * view.far / FAR / Math.max(.75, free), [0, 1.02, 0], w, h, 1 - free), kin = all[0].form.kin(seed), clock = 2 + after;
@@ -70,10 +71,17 @@ const PLACES = [-1.56, -.72, .80];
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       around(1);
       gl.blendFunc(gl.ONE, gl.ONE); now.old.draw(l, a, seed, clock, true, was); now.new.draw(l, b, seed, clock, true, is);
-      // While he is light he glows: his skin twice more, a little larger each time.
-      for (const aura of [.07, .17]) { if (a[Stance.heat] > .02) now.old.draw(l, a, seed, clock, false, { ...was, aura }); if (b[Stance.heat] > .02) now.new.draw(l, b, seed, clock, false, { ...is, aura }); }
+      // While he is light he glows: his skin twice more, a little larger each time. A blurred light needs fewer triangles.
+      for (const aura of [.07, .17]) { if (a[Stance.heat] > .02) now.old.draw(l, a, seed, clock, false, { ...was, aura, detail: 1 }); if (b[Stance.heat] > .02) now.new.draw(l, b, seed, clock, false, { ...is, aura, detail: 1 }); }
       around(2);
       gl.depthMask(true); gl.disable(gl.BLEND);
+    };
+    // A graphics card gets a shader ready only when it first draws with it, and that can take a second. So before a step
+    // begins all of it is drawn once, on a few pixels, under the first picture.
+    const warm = (view: View, w: number, h: number) => {
+      const from = t; gl.enable(gl.SCISSOR_TEST); gl.scissor(w >> 2, h >> 2, 8, 8);
+      for (t = 0; t < now.seconds; t += .4) draw(view, w, h);
+      t = now.seconds; draw(view, w, h); t = from; gl.disable(gl.SCISSOR_TEST); now.warm = true; last = 0; Inspect.renew?.();
     };
     // For pictures and tests: one moment of the step on the page, `t` seconds after it began.
     window.shot = (view: Partial<View> & { t?: number }, w, h) => { Inspect.held = true; t = view.t ?? 0; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
@@ -122,10 +130,10 @@ const PLACES = [-1.56, -.72, .80];
     button(again, 'Again', play);
     tell(); bar.prepend(time, which, again); Look.one(which);
 
-    let last = 0; const dock = document.getElementById('dock')!;
+    const dock = document.getElementById('dock')!;
     Inspect({
       title: 'Evolutions', home, near: 4, distant: 20,
-      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; if (!row) cross(dt); if (running && !row) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = !row && t < now.seconds ? 0 : after + (still ? 0 : dt); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
+      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; if (!row) cross(dt); if (running && !row) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = !row && t < now.seconds ? 0 : after + (still ? 0 : dt); if (!row && !now.warm) warm(view, w, h); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [...(row ? [] : [['s', t.toFixed(1)] as [string, string]]), ['triangles', (row ? row.map(e => e.form) : [now.old, now.new]).reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
     });
     // One turns him by hand here, and the picture needs the room.

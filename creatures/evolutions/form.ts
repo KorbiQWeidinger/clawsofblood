@@ -109,6 +109,8 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   };
   const draw: Form['draw'] = (l, s, seed, time, shine, more = {}) => {
     if (s[Stance.there] <= 0) return;
+    // What shines on him goes out while he is all light.
+    if (shine && s[Stance.heat] >= 1 && !VEILED.includes(name)) return;
     const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24);
     const wear = ({ p, u }: Program) => {
     gl.useProgram(p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
