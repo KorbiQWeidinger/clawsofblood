@@ -42,7 +42,7 @@ const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: nu
       }
       if (now - asked < SECOND / 2) return; asked = now; const n = x.play_others_foes(others, numbersAt, 48), foes = new Float64Array(x.memory.buffer, numbersAt, n * 2).slice(); for (let i = 0; i < n; i++) Together.pledge(hex(foes[2 * i], foes[2 * i + 1]));
     },
-    /** One of the wild ones has fallen. If he stood for somebody who has left, that one has lost. */
-    fell(look: number, place: ArrayLike<number>) { const g = ghosts.get(look); if (!g) return; ghosts.delete(look); judge(g, Pledge.LOST, 0, 0, place, 0); },
+    /** One of the wild ones has fallen. If he stood for somebody who has left, that one has lost, and it says true. */
+    fell(look: number, place: ArrayLike<number>) { const g = ghosts.get(look); if (!g) return false; ghosts.delete(look); judge(g, Pledge.LOST, 0, 0, place, 0); return true; },
   };
 };
