@@ -123,6 +123,9 @@ pub struct Node {
     /// What I show, and what others show, see tag.blood.
     pub tag: Tag = Tag { id: 0, change: 0, level: 0, name: [] }
     pub tags: Vec<Tag> = []
+    /// What others have done, see deed.blood, and how fights ended that somebody has left, see end.blood.
+    pub deeds: Deeds = Deeds {}
+    pub ends: Vec<End> = []
 }
 
 pub fn Node.new(id: u64, born: u32, seed: u64, now: f64) -> Node {
@@ -380,6 +383,7 @@ pub fn Node.up(mut n: Node, id: u64) {
     n.greet(i)
     n.introduce(id)
     n.share(id)
+    n.share_ends(id)
 }
 pub fn Node.down(mut n: Node, id: u64) {
     let .Some(i) = n.link(id) else { return }
@@ -430,6 +434,11 @@ pub fn Node.hear(mut n: Node, from: u64, door: bool, bytes: [u8]) {
             if n.links[i].talk == 0 { return }
             n.links[i].talk -= 1
             n.tagged(from, bytes)
+        }
+        DEED | END => {
+            if n.links[i].talk == 0 { return }
+            n.links[i].talk -= 1
+            if kind == DEED { n.heard_of(from, bytes) } else { n.end_comes(from, bytes) }
         }
         BYE => {
             n.task(CLOSE_LINK, from, [])
@@ -634,7 +643,7 @@ pub fn Node.leave(mut n: Node) {
 }
 
 /// Where I am and how I fly now.
-pub fn Node.stand(mut n: Node, at: Place, here: bool, look: u32, form: [u32; 3]) {
+pub fn Node.stand(mut n: Node, at: Place, here: bool, look: u32, form: [u32; 4]) {
     n.me.at = at
     n.me.here = here
     n.pose = Pose { id: n.me.id, at, look, form, stamp: (std.f64.floor(n.now * 100.0).to_u64() % 65536).to_u16() }

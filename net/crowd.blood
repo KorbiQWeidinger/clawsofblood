@@ -13,8 +13,10 @@ const WRAP: u64 = 90
 
 priv struct Letter { from: u64, to: u64, door: bool, kind: u8, body: Vec<u8> }
 
-priv struct Soul {
+struct Soul {
     node: Node
+    /// How fights ended for him that he had left, as his page is told.
+    ended: Vec<u8> = []
     on: bool = true
     /// How hard it is to connect to his device: 0 easy, 1 only with an easy one, 2 never: his internet allows no direct
     /// connection at all. Those play alone and are left out of what is measured.
@@ -61,7 +63,7 @@ pub struct Weather {
 }
 /// Somebody who has left, with the number of his last stone.
 @derive(Copy)
-priv struct Gone { who: u64, number: u32, at: f64 }
+struct Gone { who: u64, number: u32, at: f64 }
 
 pub struct Crowd {
     w: Weather
@@ -230,6 +232,7 @@ priv fn Crowd.does(mut c: Crowd, i: u64) {
                     if c.souls[i].got < 0.0 && s.number >= c.souls[i].wants { c.souls[i].got = c.now - c.souls[i].came }
                 }
             }
+            ENDED => { c.souls[i].ended.push(t.body[WHAT]) }
             _ => {}
         }
     }
@@ -287,7 +290,7 @@ pub fn Crowd.step(mut c: Crowd) {
         c.souls[i].x += std.f64.sin(c.souls[i].yaw) * 10.0 * STEP
         c.souls[i].z -= std.f64.cos(c.souls[i].yaw) * 10.0 * STEP
         let at = Place { x: (c.souls[i].x * 100.0).to_i32(), y: 2000, z: (c.souls[i].z * 100.0).to_i32() }
-        c.souls[i].node.stand(at, true, 0, [0; 3])
+        c.souls[i].node.stand(at, true, 0, [0; 4])
         c.souls[i].node.tick(now)
         if now >= c.souls[i].lays && c.w.back > 0.0 && (c.souls[i].wants == 0 || c.souls[i].got >= 0.0) {
             c.souls[i].lays = now + 20.0 + c.dice.part() * 40.0

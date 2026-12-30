@@ -1,11 +1,11 @@
 # Playing together
 
-Players see each other fly in Voltwood, and keep each other's progress. There is no game server: browsers connect directly, each to a few others, and pass the news on. **Not built:** fights between players. DESIGN.md has the ideas for those.
+Players see each other fly in Voltwood, fight each other, and keep each other's progress. There is no game server: browsers connect directly, each to a few others, and pass the news on.
 
 ## Rules
 
 - **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`), on the title and in the menu. Pressing "Online" on the title is the yes. The device remembers it and then connects while the forest loads; "Offline" on the title and "Leave" in the menu take it back.
-- **People can be told from the computer's Hoozaps** (Korbi, 30 December 2026): within 60 m a person has the name they chose and a yellow level above them, a wild one shows a grey level for a moment. The name is typed on the page "Play together" and can be left empty. It is no proof of who somebody is; the level is what their own page says.
+- **People can be told from the computer's Hoozaps** (Korbi, 30 December 2026): within 60 m a person has the name they chose and a yellow level above them, a wild one shows a grey level for a moment. The ring round the level is the health that is left. The name is typed on the page "Play together" and can be left empty. It is no proof of who somebody is; the level is what their own page says.
 - **In the game you see how many are close** (within 1 km) and how many metres it is to the closest. How many are online in total is only for the title screen: `Together.total`.
 - **Two who enter at the same moment still appear at least 500 m apart.** Each tells the others where he is heading as soon as he has chosen, and waits a second in the tunnel. If somebody else is heading there, the one with the larger number chooses again (`Node.contested`). It fails only when the two have not heard of each other before both are born. Whoever follows a friend's link is left out of this.
 - **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. Among the players his key travels with his progress.
@@ -22,14 +22,36 @@ Players see each other fly in Voltwood, and keep each other's progress. There is
 | Progress: writing, signing and checking it | `play/chain.ts`, what a step may contain: `fair` in `play/kept.blood` |
 | Name and level, metres to the closest | `net/tag.blood` |
 | Who keeps whose progress, and how it is found again | `net/keep.blood` |
-| The others' flight, steps and Thunder Jump, packed into 12 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
+| The others' flight, steps, health and level, packed into 16 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
+| What players do to each other | `play/rivals.blood`; the messages are carried by `net/deed.blood` and `play/duels.ts` |
+| Who leaves a fight: pledges, the computer in his place, how it ended | `play/pledge.ts`, `play/duels.ts`, `Flock.haunt` in `play/wild.blood`, `net/end.blood` |
 
-`net/` knows nothing about creatures or worlds. A flight is three numbers it carries and never looks into.
+`net/` knows nothing about creatures or worlds. A flight is four numbers it carries and never looks into.
 
 1. **The door.** To find a first player, the page asks public MQTT services (three at once, any one is enough) and sends sealed letters there with what WebRTC needs. A few players, 6 and one more for every 150 online, stay at the door to receive newcomers. Everyone else leaves it as soon as he is connected.
 2. **Neighbours.** Everyone keeps about 5 connections to the nearest and 2 to anyone, at most 10. New ones are introduced by players both already know, not by the door. The far ones hold the world together when groups fly apart.
 3. **News.** Once a second everyone passes on where the players he knows of are. Those within 400 m send how they fly, up to 10 times a second, directly or through one player in between.
 4. **Counting.** The player who has been there longest is the root of a tree over all connections; each adds up those below him and the total goes back down. It takes about 10 s to settle and is an estimate.
+
+## Fights
+
+Korbi, 30 December 2026: players are never friends with anyone; whoever leaves or reloads during a fight is steered by the computer until the fight is over, and the result counts and reaches him when he returns; each defeated enemy gives a life, a defeat takes one.
+
+- **Who is hit is decided on his own device.** Only there is it known whether he was just jumping aside. The attacker tells an attack once, when it begins: whom it is aimed at, whether it misses, and how many feathers find him. Both sides throw the same dice from the attacker's number, so in most cases what one sees hit is hit. The attacker sees his hit at once; if after 0.6 s the other one says he has more health, that counts.
+- **How he stands** (health, level) travels with his flight, 10 times a second. Attacks and defeats are sent so that they arrive (`Node.did`), directly or through one player in between.
+- **What an attacker says is checked**: he must be able to have the stamina for it and be close enough on the other's screen. The winner is named by the one who is beaten, and counts only if he has struck at him.
+- **For seven seconds after coming into the world** nobody can fight him, unless he strikes first.
+- **What is won:** the look the other one was wearing, as one more life, also when one has the same look already, and experience as for a wild one. Nobody gets experience for more than 10 levels above his own.
+- **Leaving.** As soon as two fight, each signs a pledge for the other with the number of his newest stone. Whoever disappears within 15 s of a blow has left the fight: on the other one's device the computer flies on in his place, with his health and his level, among the wild ones there. The other one's device writes under the pledge how it ends, many players keep that, and whoever left gets it when he is back. If he comes back while the fight goes on, he is born next to it with the health he has left. If the computer finds nobody to fight for 10 s, nobody has won or lost.
+- **Behind another tab** the computer flies the player on, so that nobody is safe there. A phone that is locked falls silent, which is leaving.
+
+What is not solved:
+
+- Every device calculates its own wild ones, so two players near each other fight different ones, and leaving a fight with wild ones only has no consequences.
+- The one the computer plays on is seen only by the one who fought him, not by others around.
+- A pledge needs a direct connection, which players this close to each other nearly always have. Without one the computer plays on, but the result does not reach the one who left.
+- If everybody who knew the result has gone before he is back, it is lost.
+- A changed page can ignore hits, or claim that somebody who fought it has left and lost. For the latter it needs a fresh pledge of his.
 
 ## Accounts and progress
 
@@ -45,6 +67,7 @@ Korbi, 30 December 2026: a code of twelve words, one account on several devices 
 - **Coming back.** The device's own stone counts at once, also alone. In the network the page asks everybody; the longest chain wins. So putting back an older copy does not undo a defeat, as long as somebody who knows better is online.
 - **The newest login wins.** The same question carries the signed moment of the login. The older window disconnects and offers "Play here".
 - **What nobody has seen is not saved.** Whoever chose online while nobody else is there keeps the progress for that visit only. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
+- **A preview never changes the live progress.** Both have the same storage in the browser, so a preview begins with a copy of the progress there and keeps its own (`Saved` in `play/collection.ts`). When a note gets a new form, raise `VERSION` in `net/words.blood`, so that old and new pages don't meet and refuse each other's steps.
 
 ### What this does not prevent
 
@@ -93,8 +116,4 @@ Triangles in one view, others within 60 m: phone 265,000 alone, 291,000 with 3 o
 - `?door=local` in the address finds other windows of the same browser without any internet service. Those are the same player, so the older one stops; a second player needs another browser or a private window, and those find each other only through a service. `?door=9001` uses an MQTT service at that port of your own computer.
 - `Together` in the console: `total`, `near`, `links`, `who()`.
 - With `#hold` nobody joins by himself, use `Together.join()`.
-- Test by hand in two windows: agree, see each other, invite, arrive next to the friend, leave, come back.
-
-## For later: fights
-
-Korbi, 30 December 2026: whoever leaves or reloads during a fight is steered by the computer until the fight is over, and the result counts and reaches him when he returns. **Not built.** What is there for it: a flight is state plus wishes, so the wishes can come from the computer rules on another device; players can sign what they say; the lasting key tells the others who came back. Open: what happens when nobody else is near to go on with the fight. Proposal: it waits until he returns.
+- Test by hand in two windows: agree, see each other, invite, arrive next to the friend, fight until one is beaten, reload in a fight and come back during it and after it, leave.

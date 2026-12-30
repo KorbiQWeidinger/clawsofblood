@@ -118,6 +118,9 @@ pub struct Wild {
     steer: f32 = 0.0
     swerve: f32 = 0.0
     look: f32 = 0.0
+    /// He stands for a player who has left a fight, and for so many seconds he has had nobody to fight.
+    pub ghost: bool = false
+    pub idle: f32 = 0.0
 }
 
 /// All that fly around the player.
@@ -429,6 +432,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     for i in 0..f.all.len() {
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
+        f.all[i].idle = if f.all[i].mind.idle() { f.all[i].idle + TICK } else { 0.0 }
         if !f.all[i].stands() {
             if f.all[i].me.alive() {
                 let near = f.all[i].feel(f.sky, now)
@@ -596,7 +600,7 @@ priv fn Flock.stranger(f: Flock, i: u64, player: hoozap_moves.Bird) -> (hoozap_m
     (other, if brave { CLEAR } else { SHY })
 }
 
-priv fn apart(a: hoozap_moves.Bird, b: hoozap_moves.Bird) -> f32 {
+fn apart(a: hoozap_moves.Bird, b: hoozap_moves.Bird) -> f32 {
     let dx = (b.x - a.x).to_f32()
     let dy = (b.y - a.y).to_f32()
     let dz = (b.z - a.z).to_f32()
@@ -661,6 +665,26 @@ priv fn Wild.step(mut w: Wild, wish: hoozap_moves.Wish, near: hoozap_moves.Aroun
     w.pose.follow(w.bird, wish, d)
 }
 
+/// Somebody has left a fight with the player: the computer goes on in his place, as he was, against the same enemy.
+pub fn Flock.haunt(mut f: Flock, o: Other) {
+    let level = o.me.level
+    let w = settle(o.look, (o.bird.x, o.bird.z), 1.0, level)
+    w.bird = hoozap_moves.Bird { stamina: std.f32.clamp(o.purse, 0.2, 1.0), ..o.bird }
+    powers_of(o.look, level).arm(mut w.bird)
+    w.pose = o.pose
+    w.pilot.keep = o.bird.y.to_f32()
+    w.me.most = o.me.most
+    w.me.health = std.num.max(1, o.me.health)
+    w.me.since = o.me.since
+    w.ghost = true
+    w.mind.come(PLAYER, 0.5)
+    // First of all, so that he is drawn even when many are there.
+    let all: Vec<Wild> = [w]
+    for q in f.all { if q.seed != o.look { all.push(q.clone()) } }
+    all.truncate(MOST)
+    f.all = all
+}
+
 /// Which one the player has won right now, if any. **This is the one place that says how**: he has beaten him in a fight,
 /// and nothing is left of him.
 priv fn Flock.beaten(f: Flock, who: u32) -> Option<u64> {
@@ -674,8 +698,9 @@ pub fn Flock.win(mut f: Flock, who: u32) -> u32 {
     let i: u64 = 0
     while i < f.all.len() { if f.all[i].me.gone >= FALLS && f.all[i].me.by != who { let _ = f.bury(i) } else { i += 1 } }
     let .Some(i) = f.beaten(who) else { return 0 }
+    let real = !f.all[i].ghost
     let seed = f.bury(i)
-    f.won.push(seed)
+    if real { f.won.push(seed) }
     seed
 }
 

@@ -9,7 +9,7 @@ const Chain = (() => {
   /** What the network lends. */
   type Net = { name(key: Bytes, login: number, oath: Bytes): void; own(stone: Bytes): void; lay(last: Bytes, fresh: Bytes, mark: Bytes): void; trust(from: bigint, message: Bytes, mark: Bytes): void; send(to: bigint, message: Bytes): void; links(): number };
   const KEEP = 'wildbeat.chain', LOGIN = 'wildbeat.login', KEY = 32, SIGN = 64, MARK = 16, HEAD = 1 + KEY + 8 + MARK + 2, NONE = new Uint8Array(0);
-  const STONE = 9, CRY = 10, TALE = 11, VOUCH = 13, CHECK = 9, SIGNS = 10, MINE = 11, ELSEWHERE = 12, STANDS = 13;
+  const STONE = 9, CRY = 10, TALE = 11, VOUCH = 13, CHECK = 9, SIGNS = 10, MINE = 11, ELSEWHERE = 12, ENDED = 14, END = 16;
   // Clocks may differ by ten minutes. However long nobody has seen him, he can't have done more than an hour's work.
   const CLOCK = 600, LONGEST = 3600, SETTLED = 8, PAUSE = 8, GIVEN_UP = 500;
   const now = () => Math.floor(Date.now() / 1000), label = new TextEncoder(), equal = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.prototype.every.call(a, (v, i) => v === b[i]);
@@ -38,13 +38,13 @@ const Chain = (() => {
     return true;
   };
 
-  let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0;
+  let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0, begun = Infinity;
   const real = WILD && location.hash !== '#hold';
-  const keep = (s: Stone) => { last = s; laid = null; try { localStorage.setItem(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
+  const keep = (s: Stone) => { last = s; laid = null; try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
   // What the device has from last time counts right away, also without anybody else.
   const had = (async () => {
     me = await Player.open(); if (!me || !real) return;
-    try { const s = open(Uint8Array.from(atob(localStorage.getItem(KEEP) ?? ''), c => c.charCodeAt(0))); if (s && equal(s.key, me) && await good(s) && s.number > ((last as Stone | null)?.number ?? 0)) { last = s; give = true; } } catch { /* Nothing there, or damaged. */ }
+    try { const s = open(Uint8Array.from(atob(Saved.get(KEEP) ?? ''), c => c.charCodeAt(0))); if (s && equal(s.key, me) && await good(s) && s.number > ((last as Stone | null)?.number ?? 0)) { last = s; give = true; } } catch { /* Nothing there, or damaged. */ }
   })();
 
   /** What a message has to fulfil before the rules may act on it. The mark is that of a stone to vouch for. */
@@ -52,6 +52,7 @@ const Chain = (() => {
     if (b[0] === STONE) return await good(open(b.slice(2))) ? NONE : null;
     if (b[0] === TALE) return await good(open(b.slice(9))) ? NONE : null;
     if (b[0] === CRY) return await Player.signed(b.slice(10, 10 + KEY), said('login', b.subarray(42, 50)), b.slice(50)) ? NONE : null;
+    if (b[0] === END) return await Pledge.good(b.slice(10)) ? NONE : null;
     if (b[0] === VOUCH) return laid && await Player.signed(b.slice(1 + MARK, 1 + MARK + KEY), said('vouch', laid.print), b.slice(1 + MARK + KEY)) ? NONE : null;
     // What is left is somebody who asks me to vouch: the stone he has, if any, and the new one.
     const long = b[1] | b[2] << 8, old = long ? open(b.slice(3, 3 + long)) : null, s = open(b.slice(3 + long));
@@ -82,31 +83,33 @@ const Chain = (() => {
   return {
     /** There is something that another code would take away. */
     get any() { return !!last; },
+    /** The number of his newest stone, 0 without one, and whether the others have had the time to send him a newer one. */
+    get number() { return last?.number ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
     /** The player is in the network now. */
     async begin(n: Net) {
-      await had; if (!me || !real) return; let known = 0; try { known = Number(localStorage.getItem(LOGIN)) || 0; } catch { /* Then the clock alone counts. */ }
+      await had; if (!me || !real) return; let known = 0; try { known = Number(Saved.get(LOGIN)) || 0; } catch { /* Then the clock alone counts. */ }
       login = Math.max(Date.now(), known + 1); const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(login), true);
-      const oath = await Player.sign(said('login', b)); if (!oath) return; net = n; since = 0; laid = null; n.name(me, login, oath); if (last) n.own(last.whole);
+      const oath = await Player.sign(said('login', b)); if (!oath) return; net = n; begun = performance.now(); since = 0; laid = null; n.name(me, login, oath); if (last) n.own(last.whole);
     },
     end() { net = null; laid = null; },
     /** A task of the network that needs a key. False if it is none. */
     task(kind: number, to: bigint, b: Bytes) {
-      const n = net; if (kind < CHECK || kind > STANDS) return false; if (!n) return true;
+      const n = net; if (kind < CHECK || kind > ENDED) return false; if (!n) return true;
       if (kind === CHECK) {
         // Whoever sends more than can be checked is not heard.
         if (waiting < 400) { waiting++; void check(b).then(mark => { if (mark && net === n) n.trust(to, b, mark); }, () => {}).finally(() => { waiting--; }); }
       } else if (kind === SIGNS) {
         const s = open(b); if (s) void print(s).then(async p => { const sign = await Player.sign(said('vouch', p)); if (sign && net === n) n.send(to, join([VOUCH], p.subarray(0, MARK), me!, sign)); });
       } else if (kind === ELSEWHERE) {
-        try { localStorage.setItem(LOGIN, String(new DataView(b.buffer).getBigUint64(0, true))); } catch { /* The clock will do. */ }
+        try { Saved.set(LOGIN, String(new DataView(b.buffer).getBigUint64(0, true))); } catch { /* The clock will do. */ }
         elsewhere();
-      } else { const s = open(b); if (s && s.number > (last?.number ?? 0)) { keep(s); if (kind === MINE) give = true; } }
+      } else if (kind === ENDED) Pledge.ended(b); else { const s = open(b); if (s && s.number > (last?.number ?? 0)) { keep(s); if (kind === MINE) give = true; } }
       return true;
     },
     /** Goes on as the player of these twelve words. False if they are not right. */
     async become(words: string) {
       const bits = await Twelve.read(words); if (!bits) return false;
-      Player.become(bits); localStorage.removeItem(KEEP); localStorage.removeItem(LOGIN); location.reload(); return true;
+      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); location.reload(); return true;
     },
   };
 })();
