@@ -1,0 +1,192 @@
+/// The joints of the snake. A bird has a few joints that turn, a snake is one long line: here that line is laid out from a
+/// handful of numbers, and the shader hangs every ring of the body onto it.
+///
+/// The line starts at the back of the skull, comes down as the neck and goes on over the ground, either in a coil or along the
+/// way the snake came. Its length never changes, whatever is asked of it.
+///
+///     pose[0..4]    how far it is stretched out on its way (0 is coiled up), how many metres it has gone, how strongly it
+///                   winds from side to side, and how much its way bends, in radians a metre
+///     pose[4..8]    how much higher the head is carried, how far it reaches forward and aside, all three in parts of its height;
+///                   which way the head looks: to its left,
+///     pose[8..12]   up, and leaning; how much wider the hood is open (-1 is closed, 0 as it is at rest); how far the mouth is open
+///     pose[12..16]  how fiercely it burns, from 0 to 1; how much higher its tail is raised (-1 is not at all)
+///     pose[16..20]  a plane through which it disappears: what lies further along this direction than the last number is not drawn
+///     pose[36..]    the way it came, if known: `PATH` places from the foot of the neck backward, `Build.pace` metres apart,
+///                   seen from there: aside, up and ahead
+///
+/// Everything is in metres and seen from the foot of the neck: the snake looks along +z, and its right side is on -x, where
+/// the viewer who stands before it has his left.
+namespace slizzle
+
+/// Joints along the body. Before them come the head and the ring of fire. Mirrored in `look/shaders.blood`.
+pub const JOINTS: u64 = 40
+pub const BONES: u64 = (JOINTS + 2) * 2
+pub const POSE: u64 = 36
+pub const PATH: u64 = 24
+
+/// How far apart the places of the way are, so that they reach from the foot of the neck past the tail.
+pub fn Build.pace(b: Build) -> f32 { b.long / 22.0 }
+
+@derive(Copy)
+pub struct Joint { pub at: math.Vec3, pub turn: [f32; 4] }
+
+pub fn times(p: [f32; 4], q: [f32; 4]) -> [f32; 4] {
+    [p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1], p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0]
+        p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3], p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2]]
+}
+pub fn round_axis(x: f32, y: f32, z: f32, a: f32) -> [f32; 4] { let (s, c) = std.f32.sin_cos(a * 0.5); [x * s, y * s, z * s, c] }
+
+/// The turn that brings the axes to `x`, `y` and `z`.
+priv fn turn_of(x: math.Vec3, y: math.Vec3, z: math.Vec3) -> [f32; 4] {
+    let all = x.x + y.y + z.z
+    let q: [f32; 4] = if all > 0.0 {
+        let s = std.f32.sqrt(all + 1.0) * 2.0
+        [(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, 0.25 * s]
+    } else if x.x > y.y && x.x > z.z {
+        let s = std.f32.sqrt(1.0 + x.x - y.y - z.z) * 2.0
+        [0.25 * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s]
+    } else if y.y > z.z {
+        let s = std.f32.sqrt(1.0 + y.y - x.x - z.z) * 2.0
+        [(y.x + x.y) / s, 0.25 * s, (z.y + y.z) / s, (z.x - x.z) / s]
+    } else {
+        let s = std.f32.sqrt(1.0 + z.z - x.x - y.y) * 2.0
+        [(z.x + x.z) / s, (z.y + y.z) / s, 0.25 * s, (x.y - y.x) / s]
+    }
+    q
+}
+
+/// The way it came: a place `d` metres behind the foot of the neck, on the ground, without its windings.
+priv fn came(b: Build, pose: [f32], d: f32) -> math.Vec3 {
+    if pose.len() >= POSE + PATH * 3 {
+        let f = std.f32.min(d / b.pace(), (PATH - 1).to_f32() - 0.001)
+        let i = f.to_u64()
+        let t = f - i.to_f32()
+        let o = POSE + i * 3
+        return v3(mix(pose[o], pose[o + 3], t), mix(pose[o + 1], pose[o + 4], t), mix(pose[o + 2], pose[o + 5], t))
+    }
+    let a = pose[3] * d
+    if a.abs() < 0.001 { v3(0.0, 0.0, -d) } else { v3((1.0 - std.f32.cos(a)) / pose[3], 0.0, -std.f32.sin(a) / pose[3]) }
+}
+
+/// The same with its windings. They stand still on the ground while the snake goes on: it pushes itself off them.
+priv fn wound(b: Build, pose: [f32], d: f32, all: f32) -> math.Vec3 {
+    let q = came(b, pose, d)
+    let before = came(b, pose, d + 0.05).sub(q)
+    let aside = unit3(v3(before.z, 0.0, -before.x))
+    q.add(aside.scale(b.swing * pose[2] * step01(0.0, b.wave * 0.45, d) * std.f32.sin(std.f32.TAU / b.wave * (d - pose[1])) * (1.0 - 0.35 * step01(all * 0.7, all, d))))
+}
+
+/// The direction of `v` over the ground, measured from straight back, as the one nearest to `from`: it may be several turns.
+priv fn turned_on(from: f32, v: math.Vec3) -> f32 {
+    let a = std.f32.atan2(v.x, -v.z)
+    a + std.f32.round((from - a) / std.f32.TAU) * std.f32.TAU
+}
+
+const NECK: u64 = 40
+/// Metres between two points of the line on the ground.
+const STEP: f32 = 0.04
+
+/// The place `d` metres along the line. `far` says how far along each of its points is.
+priv fn find(line: [math.Vec3], far: [f32], d: f32) -> math.Vec3 {
+    let d = std.f32.max(d, 0.0)
+    let neck = far[NECK]
+    let i: u64 = if d < neck { std.num.min((d / neck * NECK.to_f32()).to_u64(), NECK - 1) } else { std.num.min(NECK + ((d - neck) / STEP).to_u64(), line.len() - 2) }
+    // The pieces of the neck are not all equally long.
+    while i > 0 && far[i] > d { i -= 1 }
+    while i + 2 < line.len() && far[i + 1] < d { i += 1 }
+    line[i].lerp(line[i + 1], (d - far[i]) / std.f32.max(far[i + 1] - far[i], 0.0001))
+}
+
+/// Lays out the joints: first the head, then the ring, then the body.
+pub fn joints(stage: u64, pose: [f32], time: f32) -> Vec<Joint> {
+    let b = build_of(stage)
+    let go = sat(pose[0])
+    let calm = 1.0 - go
+    let up = v3(0.0, 1.0, 0.0)
+    let ahead = v3(0.0, 0.0, 1.0)
+    // It breathes and sways a little, slower the larger it is.
+    let slow = std.f32.sqrt(0.6 / b.rest)
+    let sway = 0.050 * std.f32.sin(time * 0.95 * slow) * calm + 0.012 * std.f32.sin(time * 2.3 * slow)
+    let high = mix(b.rest, b.going, go) * (1.0 + pose[4] + 0.012 * std.f32.sin(time * 1.7 * slow))
+    let foot = v3(0.0, b.radius(b.skull + b.rest * 1.2) * 0.9, 0.0)
+    let top = v3((sway + pose[6]) * high, high, high * (mix(0.10, 0.62, go) + pose[5]))
+    let tall = high - foot.y
+    let lower = foot.add(v3(0.0, tall * mix(0.32, 0.10, go), tall * mix(0.80, 0.62, go)))
+    let upper = top.add(v3(pose[6] * -0.2 * tall, -tall * mix(0.40, 0.30, go), -tall * mix(0.62, 0.42, go)))
+    let line: Vec<math.Vec3> = Vec.with_capacity(256)
+    let far: Vec<f32> = Vec.with_capacity(256)
+    line.push(top)
+    far.push(0.0)
+    for i in 1..=NECK {
+        let t = i.to_f32() / NECK.to_f32()
+        let p = top.lerp(upper, t)
+        let q = upper.lerp(lower, t)
+        let r = lower.lerp(foot, t)
+        let at = p.lerp(q, t).lerp(q.lerp(r, t), t)
+        far.push(far[i - 1] + at.sub(line[i - 1]).length())
+        line.push(at)
+    }
+    // From the foot of the neck on: a coil that opens from the middle, or the way it came. Between the two each piece of the
+    // body turns from the one direction to the other, so that the snake uncoils without a kink.
+    let neck = far[NECK]
+    let body = b.long - b.skull
+    let side: f32 = if stage == 0 { -1.0 } else { 1.0 }
+    let phi: f32 = -0.5 * std.f32.PI
+    let small = 0.28 * b.coil
+    let last = foot
+    let was_coiled = v3(0.0, 0.0, 0.0)
+    let coil_turn: f32 = 0.0
+    let way_turn: f32 = 0.0
+    let way: f32 = 0.0
+    let steps = std.f32.ceil((body - neck) / STEP).to_u64()
+    for i in 1..=steps {
+        let d = i.to_f32() * STEP
+        let r = mix(small, b.coil, step01(-0.5 * std.f32.PI, 0.75 * std.f32.PI, phi))
+        // The tail leaves the coil to the outside.
+        let end = step01(body - b.long * 0.20, body, neck + d)
+        phi += STEP / (r + b.coil * 1.1 * end)
+        let (sn, cs) = std.f32.sin_cos(phi)
+        let wide = r + b.coil * 0.75 * end
+        let coiled = v3(side * (small + wide * sn), 0.0, -wide * cs)
+        coil_turn = turned_on(coil_turn, coiled.sub(was_coiled))
+        was_coiled = coiled
+        // Along its way it needs more body than ground, because it winds.
+        let here = wound(b, pose, way, body - neck)
+        let ahead_ = wound(b, pose, way + 0.02, body - neck).sub(here)
+        way += STEP * 0.02 / std.f32.max(ahead_.length(), 0.01)
+        way_turn = turned_on(way_turn, ahead_)
+        let (ts, tc) = std.f32.sin_cos(mix(coil_turn, way_turn, go))
+        let s = b.skull + neck + d
+        let lift = (b.rest * 0.42 * calm + b.rest * 0.10 * go) * (1.0 + pose[13]) * end * end
+        let wag = 0.10 * b.rest * end * end * std.f32.sin(time * 1.6 * slow + 1.0) * calm
+        let y = here.y * go + b.radius(s) * 0.90 + lift
+        let climb = y - line[line.len() - 1].y
+        let flat = std.f32.sqrt(std.f32.max(STEP * STEP - climb * climb, STEP * STEP * 0.1))
+        last = v3(last.x + ts * flat, 0.0, last.z - tc * flat)
+        far.push(neck + d)
+        line.push(v3(last.x + wag, y, last.z))
+    }
+    // The joints lie evenly along that line.
+    let out: Vec<Joint> = Vec.with_capacity(JOINTS + 2)
+    let look = times(times(round_axis(0.0, 1.0, 0.0, pose[7]), round_axis(1.0, 0.0, 0.0, -pose[8])), round_axis(0.0, 0.0, 1.0, pose[9]))
+    out.push(Joint { at: top, turn: look })
+    out.push(Joint { at: top.add(v3(-0.02 * std.f32.sin(time * 0.8), b.high * 0.55 + 0.025 * std.f32.sin(time * 1.1), -0.30)), turn: times(round_axis(0.0, 1.0, 0.0, pose[7] * 0.6), round_axis(1.0, 0.0, 0.0, -0.10 - 0.5 * pose[8])) })
+    let was: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    for i in 0..JOINTS {
+        let d = body * i.to_f32() / (JOINTS - 1).to_f32()
+        let e = body * 0.010
+        let z = unit3(find(line, far, d - e).sub(find(line, far, d + e)))
+        // On the ground its back is up. In the neck the back turns with it, away from where it looks.
+        let raised = up.scale(z.dot(ahead)).sub(ahead.scale(z.y))
+        let back = up.lerp(raised, step01(neck * 1.10, neck * 0.80, d))
+        let y = unit3(back.sub(z.scale(back.dot(z))))
+        let q = turn_of(y.cross(z), y, z)
+        if q[0] * was[0] + q[1] * was[1] + q[2] * was[2] + q[3] * was[3] < 0.0 { q = [-q[0], -q[1], -q[2], -q[3]] }
+        was = q
+        out.push(Joint { at: find(line, far, d), turn: q })
+    }
+    out
+}
+
+/// How far the form reaches when it stands: aside, down and up.
+pub fn box_of(stage: u64) -> [f32; 3] { match stage { 0 => [0.52, 0.0, 0.84], 1 => [0.72, 0.0, 1.34], _ => [1.10, 0.0, 2.45] } }

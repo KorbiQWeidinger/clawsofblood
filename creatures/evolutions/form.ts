@@ -59,17 +59,19 @@ type Form = {
 /** Later forms that grow from the package of the first of their line: that package, and which of its forms they are. The doors
  *  are the package's then: `NAME_build_form` takes ten times the form on top of `detail`, and the shaders get it as `stage`. */
 const GROWN_FROM: Record<string, [from: string, stage: number]> = { scorchiss: ['slizzle', 1], infernaconda: ['slizzle', 2] };
+/** Which form of its line it is, counted from 0, if the line shares a package. */
+const stageOf = (name: string) => GROWN_FROM[name]?.[1] ?? 0;
 /** The module that holds a form. */
 const moduleOf = (name: string) => GROWN_FROM[name]?.[0] ?? name;
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0 };
 
-/** Forms whose shine also holds see-through cloud. It is laid over the picture, where the shine of the others is only added. */
-const VEILED = ['thunderhoo'];
+/** Forms whose shine also holds see-through cloud or flames. It is laid over the picture, where the shine of the others is only added. */
+const VEILED = ['thunderhoo', 'slizzle', 'scorchiss', 'infernaconda'];
 
 // Two doors a creature may have on top of Hoozap's:
-//   NAME_bones(stage, pose, 36, time, out, room)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and
+//   NAME_bones(stage, pose, 36, time, out, floats)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and
 //     returns how many vec4 it wrote. The shaders get them as `bones`. For bodies with more joints than fit into `rig`.
 //   NAME_box(stage, out, 3)  how far it reaches to the side, down and up when it stands, if its mesh does not say so.
 
@@ -88,7 +90,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   const jointed = (s: Stance, time: number) => {
     if (!jointy) return null;
     new Float32Array(x.memory.buffer, poseAt, 36).set(s.subarray(Stance.rig, Stance.rig + 36));
-    const n = x[`${from}_bones`](stage, poseAt, 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
+    const n = x[`${from}_bones`](stage, poseAt, 36, time, bonesAt, BONES * 4); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
   };
   const grown = new Map<string, Shape>(), known = new Map<number, Float32Array>();
   const grow = (seed: number, detail = 0) => {
