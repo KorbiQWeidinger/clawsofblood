@@ -109,7 +109,7 @@
       if (alone < 0 || alone === 1) { use(eyes); for (let i = 0; i < 2; i++) { gl.uniform1i(eyes.u('eye'), i); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }
       // The stored half, then its mirror image.
       const both = (p, a, corners, n) => {
-        gl.bindVertexArray(a); use(p); gl.uniform1i(p.u('only'), alone); gl.uniform1f(p.u('bends'), bends);
+        gl.bindVertexArray(a); use(p); gl.uniform1i(p.u('only'), alone); gl.uniform1f(p.u('bends'), bends); gl.uniform2f(p.u('pulse'), view.time ?? 0, view.charge ?? 0);
         for (const side of [1, -1]) { gl.uniform1f(p.u('side'), side); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn += n; }
       };
       const bends = view.far < 7 ? 6 : 3;
@@ -155,6 +155,7 @@
     Inspect({
       title: 'Hoozap', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, draw, bones,
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4]].map(([name, id]) => ({ name, id })),
+      toggles: [{ name: 'Charge', key: 'charge' }],
       stats: () => [['particles', drawn.toLocaleString('en')], ['MB of particles', (bytesHeld / 1e6).toFixed(0)]],
     });
   } catch (e) { console.error(e); Inspect.fail('Hoozap could not be drawn: ' + e.message); }

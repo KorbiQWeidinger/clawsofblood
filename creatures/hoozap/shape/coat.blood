@@ -56,7 +56,7 @@ pub fn Cloud.body(mut c: Cloud) {
             let lift = 0.19 + 0.12 * low + c.range(-0.04, 0.09)
             let dir = unit3(down.add(nn.scale(lift)).add(round.scale(-sweep + wild)))
             let lush = c.unit()
-            let blue = rgb(76.0, 83.0, 112.0).lerp(rgb(118.0, 126.0, 162.0), lush * lush).lerp(rgb(76.0, 82.0, 110.0), low * 0.5)
+            let blue = INDIGO.scale(1.08).lerp(DUSK.scale(1.12), lush * lush).lerp(INDIGO, low * 0.5)
             c.lock(Lock {
                 root: root.add(nn.scale(if pale { 0.03 } else { 0.0 }))
                 normal: nn
@@ -88,7 +88,7 @@ pub fn Cloud.body(mut c: Cloud) {
             radius: 0.078
             count: 120
             width: 0.0047
-            color: rgb(84.0, 91.0, 122.0).scale(c.range(0.82, 1.14))
+            color: INDIGO.lerp(DUSK, 0.4).scale(c.range(0.82, 1.14))
             bone: BODY
             gather: 0.93
             glow: 0.22
@@ -97,6 +97,42 @@ pub fn Cloud.body(mut c: Cloud) {
     }
     c.collar()
     c.sleeve()
+    c.mark()
+}
+
+/// The chest mark, a ring with a line through it as on Voltwood's standing stones, laid into the tips of the bib
+/// in short hairs. It is faint until an attack charges.
+priv fn Cloud.mark(mut c: Cloud) {
+    let t: f32 = 0.475
+    let nn = torso_normal(t, 0.0)
+    let down = downhill(t, 0.0)
+    let across = v3(1.0, 0.0, 0.0)
+    let middle = torso(t, 0.0).add(nn.scale(0.185))
+    let ring: f32 = 0.078
+    for i in 0..5200 {
+        let wide = c.range(-1.0, 1.0)
+        // Half the ring, and the lines that leave it upward and downward.
+        let (x, y) = if i % 2 == 0 {
+            let a = c.range(0.0, std.f32.PI)
+            let r = ring + wide * 0.007
+            (std.f32.sin(a) * r, std.f32.cos(a) * r)
+        } else {
+            let u = c.unit()
+            let y = mix(ring, 0.225, u)
+            (wide.abs() * mix(0.007, 0.003, u), if i % 4 == 1 { y } else { -y })
+        }
+        // It bends with the breast.
+        let p = middle.add(across.scale(x)).add(down.scale(y)).sub(nn.scale((x * x + y * y) * 0.30 - (if y > 0.0 { 0.20 } else { 0.10 }) * y)).add(nn.scale(c.range(-0.012, 0.010)))
+        c.strand(Particle {
+            pos: p
+            width: c.range(0.0030, 0.0055)
+            tip: down.scale(c.range(0.018, 0.034)).add(across.scale(c.range(-0.006, 0.006)))
+            color: REST_MARK.scale(c.range(0.86, 1.14))
+            normal: nn
+            kind: MARK
+            bone: BODY
+        })
+    }
 }
 
 /// A ruff that fills the crease where the head meets the back and the sides.
@@ -119,7 +155,7 @@ priv fn Cloud.collar(mut c: Cloud) {
             radius: 0.072
             count: 110
             width: 0.0046
-            color: if pale { WHITE.scale(c.range(0.86, 1.04)) } else { rgb(74.0, 80.0, 116.0).scale(c.range(0.84, 1.18)) }
+            color: if pale { WHITE.scale(c.range(0.86, 1.04)) } else { INDIGO.scale(1.08).scale(c.range(0.84, 1.18)) }
             bone: BODY
             gather: 0.92
             glow: 0.3
@@ -150,7 +186,7 @@ priv fn Cloud.sleeve(mut c: Cloud) {
             radius: mix(0.074, 0.054, u)
             count: 105
             width: 0.0045
-            color: rgb(72.0, 78.0, 112.0).lerp(rgb(48.0, 78.0, 112.0), u).scale(c.range(0.82, 1.18))
+            color: INDIGO.scale(1.05).lerp(TEAL_LINE.lerp(INDIGO, 0.6), u).scale(c.range(0.82, 1.18))
             bone: BODY
             gather: 0.92
             glow: 0.25
