@@ -48,8 +48,8 @@ const Title = (() => {
   let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
   /** He was there before, so he is not born. Whether the first forest has grown, and which journey this is. */
   let returns = false, grown = false, trip = 0;
-  /** Those who have left the team and were not seen leaving yet: who, what stands below him, and whether he can be drawn in full. */
-  let parted: { seed: number; look: string; rarity: string; there: boolean }[] = [], leaves = 0, part = 0;
+  /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
+  let parted: { seed: number; look: string; rarity: string; still: number; there: boolean }[] = [], leaves = 0, part = 0;
   let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
 
   // ---- what is drawn
@@ -108,7 +108,7 @@ const Title = (() => {
   /** In the closed tunnel the player sees whom the defeat has cost him, one after the other if there are several. */
   const parting = (dt: number) => {
     const p = parted[0]; part = 0; if (!p || ride[1] < 1 || opened >= 0 || !p.there && t < PATIENT) return;
-    forest(false); if (!leaves) { words.children[1].firstChild!.textContent = p.look; words.children[1].lastElementChild!.textContent = p.rarity; }
+    forest(false); if (!leaves) { words.children[1].firstChild!.textContent = p.look; words.children[1].lastElementChild!.textContent = p.rarity; words.children[2].textContent = p.still ? `${p.still} still with you` : 'That was your last one'; }
     leaves += dt; part = stage.parting(p.seed, leaves, dt, calm); if (part < 0) { part = leaves = 0; parted.shift(); }
     words.classList.toggle('on', part > 0 && leaves < 3.3);
   };
@@ -218,7 +218,7 @@ const Title = (() => {
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
     /** Somebody has left the team. He is seen leaving on the next journey. */
-    lost(seed: number, look: string, rarity: string, ready: Promise<unknown>) { const p = { seed, look, rarity, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
+    lost(seed: number, look: string, rarity: string, still: number, ready: Promise<unknown>) { const p = { seed, look, rarity, still, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
     /** How much of the one who is just leaving is there, 0 when nobody is, and who it is. */
     get part() { return part; }, get parting() { return parted[0]?.seed ?? 0; },
     /** Whether he was on his way from one place in the game to another, or is there. */

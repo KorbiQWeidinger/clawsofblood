@@ -397,7 +397,7 @@ interface Window {
     /** Beaten while he was away. */
     const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), birds.ready(next)); };
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    const lose = () => { const gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], birds.ready(gone)); }, leave = (beaten: boolean) => {
+    const lose = () => { const still = Collection.list().length - 1, gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], still, birds.ready(gone)); }, leave = (beaten: boolean) => {
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
       const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next), beaten);
     };

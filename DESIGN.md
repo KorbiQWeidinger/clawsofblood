@@ -80,7 +80,7 @@ flowchart LR
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
 - Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
-- **After a defeat you see who left your team** (Korbi, 30 December 2026): in the tunnel the one you lost faces you in its own colours, with its name and rarity, then it turns and flies away.
+- **After a defeat you see who left your team** (Korbi, 30 December 2026): in the tunnel the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.
 
 **Proposed**
 
