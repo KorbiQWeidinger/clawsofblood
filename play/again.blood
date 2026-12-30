@@ -13,10 +13,12 @@ pub const FOE: u64 = 14
 /// Whoever was hit by the player so many seconds ago still fights with him.
 const FOUGHT: f32 = 15.0
 
-/// Whether this one is in a fight with the player.
+/// Whether this one is in a fight with the player: he goes for him, or the two have fought and are still close. Whoever has
+/// flown away from everybody is in no fight any more and may go.
 priv fn Wild.fights(w: Wild, g: Guest) -> bool {
     if !w.stands() { return false }
-    w.ghost || w.mind.foe == g.me.who && apart(w.bird, g.bird) < LOSES || w.me.by == g.me.who && w.me.since < FOUGHT
+    let far = apart(w.bird, g.bird)
+    w.ghost || w.mind.foe == g.me.who && far < (if w.mind.fear > 0.0 { NOTICE } else { LOSES }) || w.me.by == g.me.who && w.me.since < FOUGHT && far < NOTICE
 }
 
 /// Writes how the player of flight `id` stands and who of `flock` is fighting him. Returns how many numbers that takes; when
@@ -79,6 +81,7 @@ pub fn rejoin(id: u64, flock: u64, note: [f64]) -> u32 {
         w.family = whole_from(note[o + 2])
         w.me.family = w.family
         w.ghost = note[o + 3] == 1.0
+        w.mind.careful = w.ghost
         w.me.most = std.num.clamp(whole_from(note[o + 12]), 1, 100000).to_i32()
         w.me.health = std.num.clamp(std.num.min(whole_from(note[o + 11]), 100000).to_i32(), 1, w.me.most)
         w.me.by = if note[o + 13] == 1.0 { PLAYER } else { 0 }

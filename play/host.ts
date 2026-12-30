@@ -161,7 +161,7 @@ interface Window {
     if (!Title.over && way === 'new') { Left.keep(Collection.side, [], [], false); return; }
     const n = x.play_leave(id, flock, noteAt, NOTE); if (n) { const me = Array.from(new Float64Array(x.memory.buffer, noteAt, n)); Left.keep(Collection.side, me, duels.saved(), n > SELF || me[BEATEN] === 1); }
   };
-  /** Lets the computer fight in his place for as long as he was away. It ends early when he is beaten or nobody fights him any more. */
+  /** Lets the computer fight in his place for as long as he was away. Offline nobody can play on for him, so there the fight waits. It ends early when he is beaten or nobody fights him any more. */
   const pass = (from: number, seconds: number): 'on' | 'over' | 'lost' => {
     let time = from;
     for (let left = Math.min(seconds, LONGEST); ; left -= .1) {
@@ -360,7 +360,7 @@ interface Window {
         const c = returning, first = way === 'coming', now = Date.now();
         if (first) { way = 'there'; const at = room<Float64Array>(x, c.me.length * 8); new Float64Array(x.memory.buffer, at, c.me.length).set(c.me); x.play_rejoin(id, flock, at, c.me.length); x.blood_free(at, c.me.length * 8); duels.again(c.ghosts); }
         // While another device plays on for him, nothing happens to him here.
-        const how = c.elsewhere ? 'on' : c.me.length > SELF ? pass(c.since / 1000, (now - c.since) / 1000) : 'over'; c.since = now;
+        const how = c.elsewhere ? 'on' : c.me.length > SELF ? pass(c.since / 1000, Collection.side ? (now - c.since) / 1000 : 0) : 'over'; c.since = now;
         // Beaten while the forest grew, he is seen falling.
         if (first && how === 'lost') { beaten(); Left.over(Collection.side); return false; }
         if (first && how === 'over' && !c.stays) { Left.over(Collection.side); return false; }

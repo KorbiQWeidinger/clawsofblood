@@ -43,3 +43,46 @@ test "a damaged note does no harm" {
     assert rejoin(id, flock, minus) == 1
     end(id)
 }
+
+test "the computer in somebody's place gets away with little health, and then the fight is over" {
+    let f = Flock {}
+    let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 60.0, z: 0.0 } }
+    let w = settle(78, (0.0, -12.0), 1.0, 1)
+    w.bird.y = 60.0
+    w.pilot.keep = 60.0
+    w.ghost = true
+    w.mind.careful = true
+    w.mind.come(PLAYER, 0.5)
+    w.me.health = w.me.most / 5
+    f.all.push(w)
+    let over: f32 = -1.0
+    for i in 0..1800u64 {
+        let t = i.to_f64() / 60.0
+        f.step(mut g, 1.0 / 60.0, t)
+        f.clock = t
+        if f.all.len() == 1 && f.all[0].idle > 5.0 {
+            over = t.to_f32()
+            break
+        }
+    }
+    assert over > 0.0 && f.all[0].me.alive() && g.me.alive()
+}
+
+test "whoever has flown away from everybody may go" {
+    let flock = wild_open()
+    for (z, n) in [(20.0f64, SELF + FOE), (-60.0, SELF)] {
+        let id = start(0.0, 60.0, z, 0.0, 1.5)
+        let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+            let w = settle(78, (0.0, 34.0), 1.0, 1)
+            w.bird = hoozap_moves.Bird { x: 0.0, y: 60.0, z: 34.0 }
+            // They have fought, but he goes for nobody any more.
+            w.me.by = PLAYER
+            w.me.since = 3.0
+            f.all = [w]
+            true
+        }
+        let note: Vec<f64> = Vec.filled(SELF + 2 * FOE, 0.0)
+        assert leave(id, flock, mut note).to_u64() == n
+        end(id)
+    }
+}

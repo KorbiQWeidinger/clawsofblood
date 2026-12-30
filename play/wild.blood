@@ -441,7 +441,9 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     for i in 0..f.all.len() {
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
-        f.all[i].idle = if f.all[i].mind.idle() { f.all[i].idle + TICK } else { 0.0 }
+        // Out of the other one's sight he has got away.
+        let away = f.all[i].ghost && f.all[i].mind.fear > 0.0 && apart(f.all[i].bird, g.bird) > NOTICE
+        f.all[i].idle = if f.all[i].mind.idle() || away { f.all[i].idle + TICK } else { 0.0 }
         if !f.all[i].stands() {
             if f.all[i].me.alive() {
                 let near = f.all[i].feel(f.sky, now)
@@ -686,6 +688,7 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
     w.ghost = true
+    w.mind.careful = true
     w.mind.come(PLAYER, 0.5)
     // First of all, so that he is drawn even when many are there.
     let all: Vec<Wild> = [w]

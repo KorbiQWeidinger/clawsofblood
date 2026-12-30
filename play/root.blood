@@ -148,6 +148,11 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
         f.pilot.over_to(f.bird)
         return f.mind.chase(f.bird, o, ground + 4.0, f.me.wind >= 0.0)
     }
+    if foe is .Some(o) {
+        // He tries to get away from him.
+        f.pilot.fright = 0.5
+        return f.pilot.wish(f.bird, near, o, SHY, d)
+    }
     f.pilot.wish(f.bird, near, f.other ?? f.bird, if f.other is .Some(_) { SHY } else { -1.0 }, d)
 }
 
@@ -345,7 +350,7 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         if k > 0.0 && f.alone <= 0.0 {
             f.pilot = Pilot.over(f.bird)
-            f.mind = Mind {}
+            f.mind = Mind { careful: true }
         }
         f.alone = k
         f.other = other
