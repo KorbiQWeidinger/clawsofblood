@@ -98,7 +98,7 @@
     Inspect({
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
       draw: (view, w, h) => draw({ ...view, alive: still.matches ? 0 : 1 }, w, h),
-      parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4]].map(([name, id]) => ({ name, id })),
+      parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]].map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],
     });

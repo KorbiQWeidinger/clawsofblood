@@ -30,14 +30,6 @@ priv fn eye_gap(x: f32, y: f32) -> f32 {
     std.f32.sqrt(dx * dx + dy * dy)
 }
 
-priv fn skull(s: math.Vec3) -> math.Vec3 {
-    let r = v3(HEAD_R.x, if s.y < 0.0 { HEAD_R.y * 1.06 } else { HEAD_R.y }, HEAD_R.z)
-    let k = std.f32.pow(s.x.abs(), BOXY) + std.f32.pow(s.y.abs(), BOXY) + std.f32.pow(s.z.abs(), BOXY)
-    let p = s.scale(std.f32.pow(k, -1.0 / BOXY)).mul(r)
-    if p.z < 0.0 { return p }
-    v3(p.x, p.y, p.z + relief(p))
-}
-
 /// How far the face stands out over a plain skull under `p`: muzzle and brow, less the sockets of the eyes.
 priv fn relief(p: math.Vec3) -> f32 {
     let gap = eye_gap(p.x, p.y)
@@ -121,14 +113,12 @@ pub fn Mesh.face(mut c: Mesh) {
         let right = unit3(v3(0.0, 1.0, 0.0).cross(gaze))
         let up = gaze.cross(right)
         c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R)) }, { _ => mid }, { u, v => ball(u, v) })
-        // Dark, glossy lids under a soft fold.
+        // Dark, glossy lids.
         c.shell(36, 6, HEAD, LID, { u, v =>
             let a = u * std.f32.TAU
             let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
             let fat = 0.012 + 0.011 * std.f32.max(0.0, std.f32.sin(a))
             head(lid_ring(m, a, cs * fat + 0.004, sn * fat * 1.1 + 0.004))
         }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
-        c.shell(36, 2, HEAD, HEAD_COAT, { u, v => head(lid_ring(m, u * std.f32.TAU, mix(0.006, 0.110, v), mix(0.008, 0.014, v))) }, { _ => head(eye_center(m)) },
-            { u, v => lid_ring(m, u * std.f32.TAU, mix(0.010, 0.085, v), 0.0) })
     }
 }

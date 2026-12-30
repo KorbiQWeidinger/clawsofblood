@@ -4,27 +4,15 @@ namespace bold
 
 /// The torso from the neck down: half its width in pixels, then its depth in front and behind, at even heights.
 const TORSO_TOP: f32 = 330.0
-const TORSO_LOW: f32 = 696.0
-const TORSO_HALF: [f32; 9] = [60.0, 135.0, 164.0, 176.0, 179.0, 172.0, 153.0, 112.0, 24.0]
-const TORSO_FRONT: [f32; 9] = [0.20, 0.48, 0.62, 0.69, 0.69, 0.62, 0.50, 0.26, -0.18]
-const TORSO_BACK: [f32; 9] = [-0.40, -0.66, -0.78, -0.82, -0.82, -0.79, -0.70, -0.54, -0.28]
-
-/// The torso at height `u`, from top to bottom, and `v` of the way round.
-priv fn torso(u: f32, v: f32) -> math.Vec3 {
-    // Rings bunch toward the ends so that these close round.
-    let h = 0.5 - 0.5 * std.f32.cos(u * std.f32.PI)
-    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
-    let front = table(TORSO_FRONT, h)
-    let back = table(TORSO_BACK, h)
-    let shut = std.f32.sqrt(sat(std.f32.min(h, 1.0 - h) * 22.0))
-    let z = (front + back) * 0.5 + (front - back) * 0.5 * cs * shut
-    at(768.0 + table(TORSO_HALF, h) * sn * shut, mix(TORSO_TOP, TORSO_LOW, h), z)
-}
+const TORSO_LOW: f32 = 724.0
+const TORSO_HALF: [f32; 9] = [105.0, 138.0, 171.0, 193.0, 200.0, 194.0, 172.0, 128.0, 45.0]
+const TORSO_FRONT: [f32; 9] = [0.38, 0.58, 0.75, 0.86, 0.90, 0.84, 0.68, 0.40, -0.02]
+const TORSO_BACK: [f32; 9] = [-0.52, -0.62, -0.74, -0.84, -0.89, -0.89, -0.82, -0.68, -0.36]
 
 /// The upper edge of the wing's arm from the wrist to the shoulder, and the lower rim of its small feathers.
 const ARM_TOP: [[f32; 9]; 2] = [[298.0, 345.0, 388.0, 425.0, 455.0, 497.0, 550.0, 600.0, 660.0], [128.0, 162.0, 200.0, 246.0, 291.0, 329.0, 361.0, 389.0, 412.0]]
 const ARM_RIM: [[f32; 9]; 2] = [[302.0, 322.0, 331.0, 350.0, 385.0, 432.0, 490.0, 550.0, 640.0], [134.0, 184.0, 238.0, 300.0, 362.0, 420.0, 468.0, 492.0, 500.0]]
-const ARM_FAT: [f32; 9] = [0.010, 0.050, 0.075, 0.095, 0.115, 0.135, 0.155, 0.170, 0.170]
+const ARM_FAT: [f32; 9] = [0.010, 0.050, 0.075, 0.095, 0.118, 0.148, 0.190, 0.240, 0.280]
 
 priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
     let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
@@ -36,16 +24,7 @@ priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
 }
 
 /// How thick the leg is from the hip to where the bare shank comes out of the plumage.
-const THIGH: [f32; 6] = [0.20, 0.285, 0.290, 0.235, 0.160, 0.095]
-
-/// The feathered thigh on side `m`: it starts inside the belly, swells and then tapers toward the foot.
-priv fn thigh(m: f32, u: f32, v: f32) -> math.Vec3 {
-    let mid = thigh_core(m, u)
-    let axis = unit3(thigh_core(m, std.f32.min(1.0, u + 0.02)).sub(thigh_core(m, std.f32.max(0.0, u - 0.02))))
-    let side = tangent(v3(1.0, 0.0, 0.0), axis)
-    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
-    mid.add(side.scale(sn).add(side.cross(axis).scale(cs)).scale(table(THIGH, u) * std.f32.sqrt(sat((1.0 - u) * 14.0))))
-}
+const THIGH: [f32; 6] = [0.18, 0.250, 0.250, 0.205, 0.145, 0.095]
 
 priv fn thigh_core(m: f32, u: f32) -> math.Vec3 { bezier(v3(0.24 * m, -0.36, 0.04), v3(0.40 * m, -0.78, 0.12), v3(0.45 * m, -1.06, -0.02), u) }
 

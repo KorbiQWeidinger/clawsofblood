@@ -24,7 +24,7 @@ pub struct Skin { pieces: Vec<Piece>, limbs: Vec<Limb>, top: Vec<[f32; 2]>, rim:
 pub fn Skin.new() -> Skin {
     let pieces: Vec<Piece> = Vec.new()
     let limbs: Vec<Limb> = Vec.new()
-    let soft: [f32; 8] = [0.20, 0.07, 0.055, 0.055, 0.055, 0.055, 0.16, 0.10]
+    let soft: [f32; 8] = [0.26, 0.07, 0.055, 0.055, 0.055, 0.055, 0.16, 0.10]
     let area: [u64; 8] = [ON_BODY, ON_SHANK, 4, 5, 6, 7, ON_BODY, ON_HEAD]
     let k: u64 = 0
     for b in bones() {
@@ -66,7 +66,11 @@ priv fn skull_off(p: math.Vec3) -> f32 {
     let z = if q.z > 0.0 { q.z - relief(q) } else { q.z }
     let low = if q.y < 0.0 { HEAD_R.y * 1.06 } else { HEAD_R.y }
     let k = std.f32.pow((q.x / HEAD_R.x).abs(), BOXY) + std.f32.pow((q.y / low).abs(), BOXY) + std.f32.pow((z / HEAD_R.z).abs(), BOXY)
-    (std.f32.pow(k + 1.0e-9, 1.0 / BOXY) - 1.0) * 0.84
+    let d = (std.f32.pow(k + 1.0e-9, 1.0 / BOXY) - 1.0) * 0.84
+    if q.z < 0.1 || eye_gap(q.x, q.y) > 0.55 { return d }
+    // Round the opening the face closes over the ball of the eye, so that the lids grow out of it.
+    let e = q.sub(eye_center(1.0))
+    melt(d, std.f32.sqrt(e.length_sq()) - EYE_R - mix(-0.035, 0.016, step01(-0.030, 0.020, brim(q))), 0.09)
 }
 
 priv fn torso_off(p: math.Vec3) -> f32 {
@@ -96,7 +100,7 @@ priv fn to_line(x: f32, y: f32, a: [f32; 2], b: [f32; 2]) -> (f32, f32) {
 }
 
 /// The wing's arm is a rounded plate. Returns the distance, and where along and across the arm the point lies.
-priv fn Skin.arm_off(s: Skin, p: math.Vec3) -> (f32, f32, f32) {
+pub fn Skin.arm_off(s: Skin, p: math.Vec3) -> (f32, f32, f32) {
     let out = std.f32.max(std.f32.max(0.45 - p.x, p.y - 2.05), std.f32.max(-0.05 - p.y, p.z.abs() - 0.45))
     if out > 0.35 { return (out, 0.0, 0.0) }
     let k = 2400.0 / (12.0 - p.z)
@@ -160,7 +164,7 @@ priv fn Skin.limb_off(s: Skin, l: Limb, p: math.Vec3) -> (f32, f32) {
 pub fn Skin.off(s: Skin, at: math.Vec3) -> f32 {
     let p = v3(at.x.abs(), at.y, at.z)
     let (arm, _, _) = s.arm_off(p)
-    let d = melt(melt(skull_off(p), torso_off(p), 0.13), arm, 0.15)
+    let d = melt(melt(skull_off(p), torso_off(p), 0.24), arm, 0.36)
     let foot: f32 = 9.0
     for l in s.limbs {
         let (e, _) = s.limb_off(l, p)
@@ -170,7 +174,7 @@ pub fn Skin.off(s: Skin, at: math.Vec3) -> f32 {
 }
 
 /// The mass closest to `at`.
-priv fn Skin.area(s: Skin, at: math.Vec3) -> u64 {
+pub fn Skin.area(s: Skin, at: math.Vec3) -> u64 {
     let p = v3(at.x.abs(), at.y, at.z)
     let best = skull_off(p)
     let area = ON_HEAD
@@ -225,8 +229,7 @@ priv fn corner(i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - 0.5) * CE
 
 /// Paint coordinates of a point of the skin that lies on `area`.
 priv fn Skin.paint(s: Skin, area: u64, p: math.Vec3, n: math.Vec3) -> math.Vec3 {
-    if area == ON_HEAD { return p.sub(SKULL) }
-    if area == ON_BODY { return p }
+    if area <= ON_BODY { return p }
     if area == ON_ARM {
         let (_, t, across) = s.arm_off(p)
         return v3(t, across, 0.0)
@@ -237,8 +240,11 @@ priv fn Skin.paint(s: Skin, area: u64, p: math.Vec3, n: math.Vec3) -> math.Vec3 
     v3(u, n.y, n.dot(v3(way.z, 0.0, -way.x)))
 }
 
+/// The points of the right half of the skin and the way out at each. The coat is spread over them.
+pub struct Net { pub spots: Vec<math.Vec3>, pub ways: Vec<math.Vec3> }
+
 /// Adds the whole skin.
-pub fn Mesh.skin(mut c: Mesh, s: Skin) {
+pub fn Mesh.skin(mut c: Mesh, s: Skin) -> Net {
     let stride_y = NX + 1
     let stride_z = stride_y * (NY + 1)
     let total = stride_z * (NZ + 1)
@@ -313,6 +319,7 @@ pub fn Mesh.skin(mut c: Mesh, s: Skin) {
             }
         }
     }
+    Net { spots, ways }
 }
 
 /// Adds one square of the net and its mirror image. Where two areas meet, the corners are doubled so that each keeps its own paint.

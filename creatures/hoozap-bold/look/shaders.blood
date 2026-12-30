@@ -28,6 +28,8 @@ uniform float pose;
 // How much it lives, 0 or 1, and where the head has turned: right and up.
 uniform vec3 life;
 mat3 roll(float a){ float s=sin(a),c=cos(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
+// How far a point moves with the head: the skin is one piece, so the neck twists softly between head and chest.
+float neck(vec3 p){ return smoothstep(.15,.75,p.y)*(aKind.y==1u&&p.y>1.?1.:smoothstep(1.45,1.08,length((p-vec3(0.,1.13,.1))/vec3(1.,.84,.88)))); }
 out vec3 vP; out vec3 vN; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
 void main(){
   vP=aPos; vN=aNor;
@@ -45,16 +47,15 @@ void main(){
       vP.y+=life.x*u*u*.010*sin(t*2.6+aPos.y*4.);
     }
     if(aKind.y==3u){ float d=max(0.,-.6-aPos.y); vP.x+=life.x*.05*d*d*sin(t*.9); vP.z+=life.x*.05*d*d*sin(t*1.75-1.); }
-    float up=smoothstep(.02,.36,aPos.y)*(aKind.y==1u?1.:smoothstep(1.5,1.1,length((aPos-vec3(0.,1.13,.1))/vec3(1.,.82,.81))));
+    float up=neck(aPos);
     if(aKind.y!=3u&&aKind.y!=4u&&up>0.){
       float a=life.y*up, b=-life.z*up, s=sin(a), c=cos(a), e=sin(b), f=cos(b);
       mat3 m=mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,f,e,0.,-e,f); vec3 k=vec3(0.,.55,0.);
       vP=m*(vP-k)+k+vec3(0.,.012*breath*up*life.x,0.); vN=m*vN;
     }
   }
-  // The skin is one piece, so the neck twists softly between head and chest.
   if(pose>0.&&aKind.y!=3u&&aKind.y!=4u){
-    float t=pose*smoothstep(.02,.36,vP.y)*(aKind.y==1u?1.:smoothstep(1.5,1.1,length((vP-vec3(0.,1.13,.1))/vec3(1.,.82,.81))));
+    float t=pose*neck(aPos);
     mat3 m=roll(.40*t); vec3 k=vec3(0.,.62,.10); vP=m*(vP-k)+k+vec3(.16,.02,0.)*t; vN=m*vN;
   }
   if(aKind.y==3u){ mat3 m=roll(-.33*pose); vec3 k=vec3(0.,-.64,-.44); vP=m*(vP-k)+k; vN=m*vN; }
@@ -67,7 +68,8 @@ void main(){
     vN=vec3(0.,0.,1.);
   }
   vSpot=(aSpot*2.-1.)*2.; vSeed=aMore.x; vOpen=aMore.y; vKind=int(aKind.x); vLeaf=aLeaf;
-  gl_Position=only>=0&&int(aKind.y)!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
+  bool bare=only==9&&aKind.x>=11u&&aKind.x<=13u;
+  gl_Position=bare||only>=0&&only<9&&int(aKind.y)!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
 }
 """
 
@@ -137,31 +139,29 @@ void main(){
   float open=smoothstep(.0,1.,vOpen);
   float cold=smoothstep(-.15,.85,x), warm=smoothstep(-.05,.85,-x)*(.55+.45*sat(W.y+.6));
   vec3 dark, mid, light; float rim=1., gloss=0.;
-  vec3 add=vec3(0.); float carve=0.;
-  if(kind==0){
-    vec2 q=vec2(vSpot.x,vSpot.y+.105)*216.;
-    // Painted strokes stream away from the beak, and the markings end in their points.
-    vec2 b=q+vec2(0.,24.); float ray=atan(b.x,b.y), far=length(b), grain=tuft?.5:vn(vec2(ray*17.,far*.030))*.6+vn(vec2(ray*41.,far*.055+7.))*.4+strands(ray*130.,far*.05)*.7;
-    float w=vSpot.z>.02?mask(q)+(grain-.5)*24.*smoothstep(20.,70.,far):-9.;
-    float gap=length(vec2(abs(q.x)-88.,q.y*1.1)); w=min(w,gap-70.);
-    float white=smoothstep(-2.5,2.5,w);
-    float crown=smoothstep(.0,.75,vSpot.y);
-    dark=mix(vec3(.030,.040,.092),vec3(.23,.26,.38),white);
-    mid=mix(mix(vec3(.100,.125,.235),vec3(.135,.180,.325),crown),vec3(.55,.57,.67),white);
-    light=mix(mix(vec3(.170,.215,.375),vec3(.255,.335,.525),crown),vec3(.90,.90,.95),white);
+  vec3 add=vec3(0.); float carve=0., pale=0., fine=0.;
+  if(kind<=1){
+    // One coat over head and body. Under the feathers the skin has the same paint, in finer strands.
+    vec3 p=vSpot; vec2 q=vec2(p.x,p.y-1.025)*216.;
+    vec2 b=q+vec2(0.,24.); float ray=atan(b.x,b.y), far=length(b), grain=tuft?.5:vn(vec2(ray*17.,far*.030))*.6+vn(vec2(ray*41.,far*.055+7.))*.4;
+    float w=p.z>.12?mask(q)+(grain-.5)*24.*smoothstep(20.,70.,far):-9.;
+    float gap=length(vec2(abs(q.x)-88.,q.y*1.1)); w=min(w,gap-70.)-(tuft?0.:7.);
+    // The bib grows out of the white chin and ends in a point.
+    vec2 k=p.xy-vec2(0.,.42); float wide=.48*pow(sat(1.+k.y/.66),.62);
+    float bib=p.z>.1&&k.y<.16?min(wide-abs(k.x),(k.y+.66)*.8)-(tuft?0.:.035):-9.;
+    float white=max(smoothstep(-2.5,2.5,w),smoothstep(-.012,.012,bib));
+    float crown=smoothstep(1.1,1.9,p.y), body=smoothstep(.95,.35,p.y), fall=smoothstep(.6,-1.,p.y);
+    dark=mix(mix(vec3(.030,.040,.092),vec3(.020,.026,.056),fall),vec3(.23,.26,.38),white);
+    mid=mix(mix(vec3(.112,.142,.262),vec3(.140,.185,.335),crown),vec3(.140,.180,.315),body); mid=mix(mix(mid,vec3(.078,.102,.186),fall),vec3(.62,.64,.73),white);
+    light=mix(mix(vec3(.205,.260,.440),vec3(.265,.345,.540),crown),vec3(.290,.365,.565),body); light=mix(mix(light,vec3(.170,.220,.360),fall),vec3(.95,.955,.985),white);
     // The hollow round each eye is the darkest blue.
-    float hollow=smoothstep(105.,62.,gap)*(1.-white)*step(.02,vSpot.z); mid=mix(mid,vec3(.085,.115,.235),hollow*.75); light=mix(light,vec3(.17,.22,.40),hollow*.7);
-    if(!tuft){ float g=1.+(grain-.5)*.42; dark*=g; mid*=g; light*=g; } open*=mix(1.,.55,smoothstep(74.,56.,gap)*step(.02,vSpot.z));
-  } else if(kind==1){
-    // The bib: one small pointed shape.
-    vec2 q=vSpot.xy-vec2(0.,.42); float wide=.48*pow(sat(1.+q.y/.66),.62);
-    float w=vSpot.z>0.?wide-abs(q.x)+(tuft?0.:-.14):-9.; w=min(w,(q.y+.66)*.8);
-    float white=smoothstep(-.012,.012,w), fall=smoothstep(.6,-1.0,vSpot.y);
-    dark=mix(mix(vec3(.032,.042,.092),vec3(.020,.026,.056),fall),vec3(.24,.27,.39),white);
-    mid=mix(mix(vec3(.140,.180,.315),vec3(.078,.102,.186),fall),vec3(.52,.55,.66),white);
-    light=mix(mix(vec3(.300,.375,.580),vec3(.170,.220,.360),fall),vec3(.86,.87,.93),white);
+    float hollow=smoothstep(112.,62.,gap)*(1.-white)*step(.12,p.z); mid=mix(mid,vec3(.095,.130,.265),hollow*.75); light=mix(light,vec3(.250,.320,.560),hollow*.7); fine=hollow;
+    // Toward the wing it takes on the wing's darker blue.
+    float arm=smoothstep(mix(.85,.98,smoothstep(.7,1.,p.y)),1.20,abs(p.x)); mid=mix(mid,vec3(.052,.100,.170),arm); light=mix(light,vec3(.12,.20,.31),arm); rim=mix(1.,.35,arm);
     // The head throws a soft shadow on the chest.
-    float under=1.-mix(.12,.46,white)*smoothstep(.02,.50,vP.y)*smoothstep(.0,.3,vP.z); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool; carve=white;
+    float under=1.-mix(.12,.34,white)*smoothstep(-.05,.45,vP.y)*smoothstep(.75,.45,vP.y)*smoothstep(.0,.3,vP.z); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool;
+    carve=smoothstep(-.012,.012,bib); pale=white;
+    if(!tuft){ float g=mix(.74,.95,white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25; }
   } else if(kind==2){
     float t=vSpot.x, a=vSpot.y; // wrist to shoulder, upper edge to rim
     float teal=smoothstep(.12,.45,t)*smoothstep(1.,.62,t)*smoothstep(.95,.35,a);
@@ -252,10 +252,11 @@ void main(){
   }
   if(tuft){
     // Dark roots, light tips, a facet on either side of the ridge and a bright edge.
-    float u=vLeaf.x, v=vLeaf.y*2.-1., a=abs(v), shade=mix(kind==2?.55:kind==1?.52:.70,kind==2?1.18:kind==1?1.42:1.28,smoothstep(.10,.95,u))*mix(1.,v>0.?.94:1.06,smoothstep(.1,.5,u))*mix(kind==1?.84:.92,kind==1?1.14:1.08,vSeed);
+    float u=vLeaf.x, v=vLeaf.y*2.-1., a=abs(v), shade=mix(kind==2?.55:kind==1?.62:.70,kind==2?1.18:kind==1?1.42:1.28,smoothstep(.10,.95,u))*mix(1.,v>0.?.94:1.06,smoothstep(.1,.5,u))*mix(kind==1?.84:.92,kind==1?1.14:1.08,vSeed);
     shade*=1.+hair*(kind==0?.42:.55);
     // Two or three painted strokes along it.
     shade*=1.+(kind==2?.05:.07)*sin(v*9.+vSeed*40.+u*1.5)*smoothstep(.15,.5,u);
+    shade*=mix(1.,mix(.62,1.45,u),fine); shade=mix(shade,1.06+(shade-1.)*.50,pale);
     dark*=shade; mid*=shade; light*=shade; float px=(1.-a)/max(fwidth(v),1e-4);
     if(kind==2) add+=light*.30*smoothstep(.10,.02,a)*smoothstep(.05,.3,u)*smoothstep(1.,.7,u);
     add+=light*(kind==2?.80:kind==1?.12:.20)*smoothstep(2.2,.5,px)*smoothstep(.25,.7,u)*(kind==2?1.:.35);
