@@ -37,6 +37,8 @@ interface Inspector {
   held?: boolean;
   /** Set once the first picture is drawn. */
   ready?: boolean;
+  /** Call it when much more or much less is shown than before: the resolution starts again at full. */
+  renew?(): void;
 }
 
 interface Window {
