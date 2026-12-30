@@ -14,7 +14,7 @@ uniform vec4 U[12];
 #define EYE U[9].xyz
 const float NEAR=.12, FAR=3000.;
 const vec3 VOLT=vec3(.07,.60,1.), GOLD=vec3(1.,.47,.12);
-const vec3 MOONLIGHT=vec3(.58,.80,.96)*.95;
+const vec3 MOONLIGHT=vec3(.58,.80,.96)*1.15;
 // Somebody comes into the world, all 0 otherwise: his light stands at BIRTH.xyz, seen from the camera, as strong as
 // BIRTH.w, in the colour DYE. Everything around takes it on, and the veins in the ground answer. See play/birth.blood.
 uniform vec4 ARRIVAL[2];
@@ -29,11 +29,11 @@ vec3 loosen(vec3 c){ return c/max(.02,1.-max(c.r,max(c.g,c.b))); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float depthOf(float z){ return 2.*NEAR*FAR/(FAR+NEAR-(z*2.-1.)*(FAR-NEAR)); }
 // Light from the open sky by direction.
-vec3 dome(vec3 n){ return mix(vec3(.010,.013,.015),vec3(.062,.099,.120),n.y*.5+.5); }
+vec3 dome(vec3 n){ return mix(vec3(.005,.007,.009),vec3(.062,.099,.120),smoothstep(-.75,1.,n.y)); }
 // The air: thin everywhere, thick as milk down in the mist sea.
 vec3 airColor(vec3 d){
   float m=sat(dot(d,MOON));
-  return vec3(.017,.031,.039)*(1.+.35*d.y)+vec3(.030,.046,.054)*pow(m,6.)+FLASH*vec3(.10,.15,.20)*(.35+.65*sat(dot(d,FLASHDIR)));
+  return vec3(.013,.024,.031)*(1.+.35*d.y)+vec3(.040,.060,.070)*pow(m,4.)+FLASH*vec3(.10,.15,.20)*(.35+.65*sat(dot(d,FLASHDIR)));
 }
 vec4 air(vec3 rel){
   float dist=length(rel); vec3 d=rel/max(dist,1e-3);
@@ -41,7 +41,7 @@ vec4 air(vec3 rel){
   float dy=rel.y/5.5;
   float ea=exp(-max(a,-3.)), eb=exp(-max(b,-3.));
   float m=abs(dy)>.01?(ea-eb)/dy:ea;
-  float deep=.055*m*dist, thin=.0036*dist;
+  float deep=.055*m*dist, thin=.0027*dist;
   float f=1.-exp(-deep-thin);
   vec3 c=mix(airColor(d),(vec3(.040,.063,.075)*(1.+1.2*FLASH)+DYE*.10*born(rel)),deep/(deep+thin+1e-4)*.8);
   return vec4(c,min(f,.985));
@@ -49,7 +49,7 @@ vec4 air(vec3 rel){
 // Lightning runs along wood and stone in surges.
 float surge(float along,float beat){
   float s=fract(along-TIME*.21+beat);
-  return .55+1.7*exp(-s*8.)*smoothstep(0.,.07,s)+.10*sin(TIME*37.+along*50.)*sin(TIME*23.+beat*9.);
+  return .30+2.1*exp(-s*8.)*smoothstep(0.,.07,s)+.10*sin(TIME*37.+along*50.)*sin(TIME*23.+beat*9.);
 }
 // The one wind of the forest. Gusts travel over the land; whatever beats the air adds itself to PUSH:
 // a place seen from the camera, and how hard it pushes away from there. Everything that bends asks here.
@@ -266,14 +266,15 @@ void main(){
   vec3 P=p+tip*t;
   float dist=length(P); vec3 v=-P/max(dist,1e-3);
   // Far ground draws its gold broader to keep it visible; seen close while the finer ground still grows, it must stay a vein.
-  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.045+.005*dist);
+  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.030+.0035*dist)*(.75+.35*sin(aMisc.x*97.));
   float w=max(wide,1.3*dist/PX);
   // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
   float keep=min(1.,wide/w*2.2);
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
-  float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
-  vec3 col=gold?vec3(1.,.50,.13)*1.9:vec3(.10,.68,1.)*2.6;
+  float s=gold?.42+1.25*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
+  // Gold in the ground is a vein of embers, and from far away only a hint.
+  vec3 col=gold?vec3(1.,.42,.09)*1.25*mix(1.,.15,smoothstep(40.,170.,dist)):vec3(.10,.68,1.)*2.6;
   vC=col*aMisc.w*s*keep;
   vAir=air(P); vAir.a*=.55; vUv=vec2(side,t);
   gl_Position=VP()*vec4(P,1.);
@@ -331,12 +332,13 @@ void main(){
   // Torn edges: three sizes of noise eat into the ball.
   vec3 w=d*2.1+vB.z*vec3(7.,3.,5.);
   vec4 n1=texture(uGrain,w), n2=texture(uGrain,w*2.7+.3), n3=texture(uGrain,w*7.1+.7);
-  float bite=(n1.a-.5)*1.0+(n2.a-.5)*.8+(n3.a-.5)*.42;
-  float r=length(q)+bite*1.15;
-  float a=smoothstep(1.,.35,r)*vB.x;
+  // Large billows: the fine noise only frays them.
+  float bite=(n1.a-.5)*1.1+(n2.a-.5)*.7+(n3.a-.5)*.16;
+  float r=length(q)+bite*1.05;
+  float a=smoothstep(1.,.35,r)*vB.x*smoothstep(1.03,.80,length(q));
   if(a<.004) discard;
   vec3 ball=vec3(q,sqrt(max(0.,1.-dot(q,q))));
-  vec3 g=(n1.rgb-.5)*1.1+(n2.rgb-.5)*1.3+(n3.rgb-.5)*.7;
+  vec3 g=(n1.rgb-.5)*.9+(n2.rgb-.5)*.55+(n3.rgb-.5)*.15;
   ball=normalize(ball+vec3(dot(g,x),dot(g,y),dot(g,c)*-.5)*1.2);
   float m=dot(d,MOON);
   vec3 to=normalize(vec3(dot(MOON,x),dot(MOON,y),-.25-.35*smoothstep(.6,1.,m)));
@@ -367,26 +369,29 @@ vec3 heavens(vec3 d,bool sharp){
     if(m>0.&&r<1.05){
       // The moon's seas, from a little noise.
       float sea=sin(q.x*3.1+1.)*sin(q.y*2.7+.5)+.6*sin(q.x*6.3-q.y*4.4)+.4*sin(q.y*9.+q.x*5.);
-      c+=vec3(.80,.92,1.)*.95*smoothstep(1.03,.97,r)*(.68+.20*sea);
+      c+=vec3(.80,.92,1.)*.95*smoothstep(1.03,.97,r)*(.62+.26*sea)*(.60+.40*sqrt(max(0.,1.-r*r)));
     }
   }
   float t=1.-k.a;
   float fl=FLASH*(.10+1.6*pow(sat(dot(d,FLASHDIR)*.5+.5),9.));
-  vec3 cloud=k.r*vec3(.215,.300,.350)+k.g*vec3(.012,.020,.026)+k.b*vec3(.55,.75,1.)*fl;
+  vec3 cloud=k.r*vec3(.250,.345,.400)+k.g*vec3(.020,.032,.041)+k.b*vec3(.55,.75,1.)*fl;
   return c*t+cloud+fl*.12*vec3(.5,.7,1.);
 }
 """
 
 const SKY_FS: str = """
-in vec2 uv; out vec4 o;
+uniform sampler3D uGrain; in vec2 uv; out vec4 o;
 void main(){
   vec2 q=uv*2.-1.;
   vec3 d=normalize(-U[7].xyz+U[5].xyz*q.x*U[5].w+U[6].xyz*q.y*U[6].w);
   vec3 c=heavens(d,true);
-  // Toward the horizon the sky sinks into the same air as the land.
+  // Toward the horizon the sky sinks into the same air as the land, and a band of light lies there, brightest below the moon.
   vec4 f=air(d*900.);
   float low=smoothstep(.20,-.02,d.y);
   c=mix(c,f.rgb,low*min(1.,f.a*1.05));
+  c+=vec3(.012,.020,.025)*exp(-abs(d.y-.05)*6.)*(.25+2.4*pow(sat(dot(normalize(d.xz),normalize(MOON.xz))),3.));
+  // Beyond the last puffs the mist sea goes on, in slow drifting billows.
+  if(d.y<-.01&&EYE.y>-10.){ float far=(EYE.y+13.)/-d.y; vec2 w=d.xz*far+EYE.xz-TIME*vec2(.55,.2); float n=texture(uGrain,vec3(w*.016,TIME*.004)).a*.6+texture(uGrain,vec3(w*.047,.3+TIME*.006)).a*.4; c*=mix(1.,mix(.60,1.45,smoothstep(.30,.72,n)),smoothstep(900.,150.,far)*smoothstep(50.,170.,far)); }
   o=vec4(squeeze(c),1.);
 }
 """
@@ -469,13 +474,13 @@ void main(){
     vec2 e=smoothstep(vec2(0.),vec2(.08),hit)*smoothstep(vec2(0.),vec2(.08),1.-hit);
     mirror=mix(mirror,loosen(texture(uScene,hit).rgb),e.x*e.y);
   } else mirror*=.35+.65*vLit.y;
-  float fres=.045+.955*pow(1.-sat(dot(n,v)),4.2);
+  float fres=.06+.94*pow(1.-sat(dot(n,v)),3.5);
   vec3 c=mix(under,min(mirror,vec3(6.)),fres);
   c+=GOLD*vLit.w*vLit.w*.05+VOLT*vLit.z*vLit.z*.05;
   // The film of water thins out to nothing at its edge.
   c=mix(loosen(texelFetch(uScene,ivec2(px*vec2(textureSize(uScene,0))),0).rgb)*.8,c,smoothstep(0.,.05,gap+.004));
   // A thin bright line where it touches the shore.
-  float edge=gap+(g2.x+g1.y)*.05+.012*sin(TIME*1.1+g1.z*20.); c+=MOONLIGHT*.05*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
+  float edge=gap+(g2.x+g1.y)*.05+.012*sin(TIME*1.1+g1.z*20.); c+=MOONLIGHT*.13*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
 #ifdef MESH
   // White water: thick where a fall lands, in torn streaks where a stream runs, a line on the crest of a wave.
   float lace=smoothstep(-.10,.16,g2.y+g1.z*.6);
@@ -572,7 +577,7 @@ void main(){
   c+=vec3(.058,.084,.098)*sat(dot(N,MOON))*high;
   c+=FLASH*vec3(.22,.32,.42)*top;
   if(BIRTH.w>0.) c+=DYE*(.25+.75*top)*.55*born(vP);
-  vec4 f=air(vP); f.a=min(f.a,.75); c=mix(c,airColor(d)*1.25,smoothstep(80.,420.,length(vP))*.7);
+  vec4 f=air(vP); f.a=min(f.a,.75); c=mix(c,airColor(d)*1.25+vec3(.010,.016,.019),smoothstep(60.,360.,length(vP))*.8);
   o=vec4(squeeze(c)*a,a);
 }
 """
@@ -639,11 +644,11 @@ void main(){
   vec3 p=mod(w-EYE,box)-box*.5;
   vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
   float dist=length(p);
-  float r=max((.004+.007*h.y)*(blue?.8:1.)*3.,2.2*dist/PX);
+  float r=max((.004+.007*h.y)*(blue?.8:1.)*1.8,2.2*dist/PX);
   float keep=min(1.,.022/r);
   float blink=blue?step(.72,fract(TIME*(1.3+h.x)+h.y))*1.2:.35+.65*pow(.5+.5*sin(TIME*(.7+h.x*1.3)+h.y*30.),2.);
   float edge=smoothstep(box*.5,box*.36,max(abs(p.x),max(abs(p.y),abs(p.z))))*smoothstep(1.4,4.,dist);
-  vC=(blue?vec3(.15,.70,1.):vec3(1.,.55,.16))*blink*edge*1.7*keep;
+  vC=(blue?vec3(.15,.70,1.):vec3(1.,.55,.16))*blink*edge*1.2*keep;
   vUv=q; p+=(U[5].xyz*q.x+U[6].xyz*q.y)*r;
   gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
@@ -717,12 +722,12 @@ void main(){
   vec3 c=texture(tex,uv).rgb; c/=max(.03,1.-max(c.r,max(c.g,c.b)));
   c+=texture(glow,uv).rgb*.34;
   vec2 q=(uv-.5)*vec2(min(size.x/size.y,1.6)/1.5,1.);
-  c*=mix(1.,.62,smoothstep(.30,.90,length(q)));
+  c*=mix(1.,.68,smoothstep(.34,.90,length(q)));
   c=film(c*2.1);
   c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.2126,.7152,.0722));
-  c+=vec3(-.012,.004,.014)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
-  c=mix(c,c*c*(3.-2.*c),.30);
+  c+=vec3(-.006,.002,.008)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
+  c=mix(c,c*c*(3.-2.*c),.42);
   c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*.011;
   o=vec4(c,1.);
 }
@@ -766,7 +771,9 @@ void main(){
     else if(aKind==8u) p+=(w*.30+vec3(.05,.07,.04)*flutter)*f;
     else p+=(w*.55+vec3(.10,.09,.08)*flutter)*f*1.6;
   }
-  vP=p; vW=aPos; vN=stand(aNor); vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=aMisc; vLeaf=aLeaf; vKind=aKind;
+  vP=p; vW=aPos; vN=stand(aNor); vCol=vec4(aCol.rgb*aCol.rgb,aCol.a);
+  // The leaves of a tree take their light as one crown: lit on the side of the moon, dark on the other.
+  if(aTurn.z>=0.&&(aKind==7u||aKind==9u||aKind==10u)){ vec3 o=stand(normalize(vec3(aPos.x,.55*length(aPos.xz)+.6,aPos.z))); vN=normalize(mix(vN*sign(dot(vN,o)+1e-4),o,.6)); } vMisc=aMisc; vLeaf=aLeaf; vKind=aKind;
   // Lightning in the wood comes and goes in surges.
   if(aKind!=3u) vMisc.x*=surge(aPos.y/26.,uStand.w);
   vAir=air(p);
@@ -793,14 +800,15 @@ void main(){
   vec3 P=p+tip*t;
   float dist=length(P); vec3 v=-P/max(dist,1e-3);
   // Far ground draws its gold broader to keep it visible; seen close while the finer ground still grows, it must stay a vein.
-  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.045+.005*dist);
+  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.030+.0035*dist)*(.75+.35*sin(aMisc.x*97.));
   float w=max(wide,1.3*dist/PX);
   // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
   float keep=min(1.,wide/w*2.2);
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
-  float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
-  vec3 col=gold?vec3(1.,.50,.13)*1.9:vec3(.10,.68,1.)*2.6;
+  float s=gold?.42+1.25*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
+  // Gold in the ground is a vein of embers, and from far away only a hint.
+  vec3 col=gold?vec3(1.,.42,.09)*1.25*mix(1.,.15,smoothstep(40.,170.,dist)):vec3(.10,.68,1.)*2.6;
   vC=col*aMisc.w*s*keep; if(BIRTH.w>0.){ float b=min(1.,1.6*born(P)); vC=mix(vC,DYE*2.6*aMisc.w*keep*(1.+b),b); }
   vAir=air(P); vAir.a*=.55; vUv=vec2(side,t);
   gl_Position=VP()*vec4(P,1.);
@@ -935,15 +943,21 @@ void main(){
     float rim=smoothstep(.17,.05,cut)*smoothstep(1.2,.4,px)*step(0.,cut);
     float vein=smoothstep(.07,.02,abs(f));
     if(feather){
-      float g=max(rim*.45,smoothstep(.55,1.,side))*smoothstep(.25,.9,t+side*.35);
-      alb*=.70+.75*side+.35*vein; alb=mix(alb,vec3(.62,.30,.075),g);
-      glow=vec3(1.,.44,.10)*g*.05;
+      // Dark blades, gold only at the tips and outer edge, and most where the moon reaches them.
+      float g=smoothstep(.62,1.,side)*smoothstep(.62,1.05,t+side*.25); g=max(g,rim*.35*smoothstep(.7,1.,t));
+      g*=.38+.62*max(tones(dot(n,MOON)),pow(sat(dot(-v,MOON)),2.));
+      alb=mix(vec3(dot(alb,vec3(.3,.4,.3))),alb,.70)*vec3(.55,.66,.62);
+      alb*=.55+.55*side+.30*vein; alb=mix(alb,vec3(.70,.35,.08),g);
+      // Far away a crown is one dark mass instead of gold dust.
+      alb=mix(alb,vec3(.020,.026,.055),smoothstep(.5,1.4,px)*.6);
+      glow=vec3(1.,.44,.10)*g*.05*smoothstep(1.4,.5,px);
     } else {
-      alb*=(.35+.8*side)*(.45+.65*t); glow=mix(vec3(.05,.42,.78),vCol.rgb*4.,.35)*(.02+.62*t*t+.50*rim+.35*vein*side)*(.35+.65*side)*(.10+.32*t);
+      // A fern is lit, not a lamp: only its tips and rib glow, and less with distance.
+      alb*=(.35+.8*side)*(.30+.80*t); glow=mix(vec3(.09,.40,.64),vCol.rgb*4.,.35)*(.01+.70*t*t*t+.22*rim+.30*vein*side)*(.35+.65*side)*(.10+.32*t)*mix(1.,.45,smoothstep(25.,120.,length(vP)));
     }
     thin=1.;
   } else thin=.6;
-  if(dot(n,v)<0.) n=-n;
+  if(dot(n,v)<0.&&!feather) n=-n;
 #endif
   float moss=vKind==2u||vKind==13u?1.:0., wet=0., dab=0.;
 #ifndef LEAF
@@ -958,31 +972,42 @@ void main(){
     // Brush marks: broad patches of slightly different paint, and a slightly wandering light edge.
     n=normalize(n+(g.rgb-.5)*.42+(h.rgb-.5)*.26);
     float patch_=smoothstep(-.05,.02,dab)*.5+smoothstep(.10,.16,dab)*.5;
-    alb*=mix(.74,1.30,patch_);
+    alb*=vKind==3u?mix(.92,1.08,patch_):mix(.74,1.30,patch_);
     // Stone is one mass: broad soft changes of tone, water marks running down steep faces, and here and there a long crack.
     if(vKind==0u){
       vec3 at=vWall>0.?vP+EYE:vW; float steep=smoothstep(.75,.35,abs(n.y));
       vec4 far=texture(uGrain,at*vec3(.043,.060,.043)), run=texture(uGrain,at*vec3(.23,.021,.23)+far.bga*.09+.21);
       float tone=(far.a-.5)*1.5+(g.a-.5)*.45, soft=.010+length(vP)*.0006;
       alb=vCol.rgb*(1.02+1.1*tone)*mix(1.,mix(.62,1.28,smoothstep(.30,.68,run.a)),steep*.8);
-      float crack=smoothstep(soft,0.,abs(far.r-.5+(g.g-.5)*.05))*smoothstep(.56,.66,far.b)*vWall;
-      alb*=1.-.55*crack; ao*=1.-.35*crack;
+      // Rock breaks along two families of upright joints, in pieces; the blocks between them differ a little, and beds lie across.
+      vec2 run2=vec2(dot(at,vec3(.15625,.030,.09375)),dot(at,vec3(-.09375,.022,.171875)))+(g.rg-.5)*.030, jn=abs(fract(run2)-.5);
+      float crack=max(smoothstep(soft*.9,0.,jn.x)*smoothstep(.44,.54,far.b),smoothstep(soft*.9,0.,jn.y)*smoothstep(.44,.54,far.g))*vWall;
+      float calmly=smoothstep(.35,.08,fwidth(at.y*.42)), bed=fract(at.y*.42+far.r*.7+floor(run2.x)*.37);
+      alb*=1.+steep*vWall*(.16*(step(.5,fract(floor(run2.x)*.618+floor(run2.y)*.382))-.5)+calmly*(mix(.70,1.06,smoothstep(0.,.10,bed))-1.));
+      alb*=(1.-.60*crack)*mix(1.,.60,steep*vWall); ao*=1.-.35*crack;
       // The faces of a wall are flat and meet in edges; the mist below throws light back up at them.
       if(steep*vWall>0.){ vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face+(g.rgb-.5)*.30,.25*steep)+(far.rgb-.5)*.40); }
-      glow+=alb*vec3(.10,.155,.185)*steep*vWall*smoothstep(4.,-14.,at.y)*(1.1-.8*n.y);
-      alb*=1.+steep*vWall*.75*dot(n,vec3(.66,.52,.54)); if(vWall>0.) dab*=mix(1.,.35,steep);
+      glow+=alb*vec3(.10,.155,.185)*.45*steep*vWall*smoothstep(4.,-14.,at.y)*sat(.6-n.y);
+      // Bare rock lies dark and wet under the open sky.
+      alb*=mix(1.,.42,smoothstep(.55,.85,n.y)); if(vWall>0.) dab*=mix(1.,.35,steep);
     }
     // Moss lies over the stone in painted patches, with a dark edge where it ends.
-    float lies=vLeaf.x+dab*.85; moss=smoothstep(.43,.53,lies);
+    // On a wall moss keeps to ledges and the rim; it does not hang down the face in points.
+    float lies=vLeaf.x*(vWall>0.?smoothstep(.05,.40,vN.y):1.)*.97+dab*.95; moss=smoothstep(.43,.53,lies);
     alb*=1.-.55*smoothstep(.18,.44,lies)*(1.-moss);
-    alb=mix(alb,mix(vec3(.0085,.0150,.0075),vec3(.0400,.0480,.0150),sat(.38+dab*1.6))*mix(.8,1.2,patch_),moss);
+    alb=mix(alb,mix(vec3(.0060,.0085,.0048),vec3(.0300,.0320,.0125),sat(.30+dab*1.9))*mix(.8,1.2,patch_),moss);
     // Toward the water everything grows dark and wet.
     wet=smoothstep(.20,.40,vLeaf.y+dab*.16); alb*=1.-.55*wet;
     float strokes=smoothstep(.16,.02,abs(h.a-.47));
-    alb*=1.-(vKind==0u?.13:.40)*strokes*mix(1.,.3,moss);
+    alb*=1.-(vKind==0u?.13:vKind==3u?0.:.40)*strokes*mix(1.,.3,moss);
+    // Bark stands in folds: their crests catch the light, the grooves stay black. Level boughs carry less of it.
+    float fold=1.;
+    if(vKind==1u){ fold=smoothstep(.36,.62,texture(uGrain,vW*vec3(.85,.075,.85)+g.bga*.05).a); fold=mix(.6,fold,smoothstep(.75,.35,abs(n.y))); alb*=mix(.60,2.6,fold); ao*=mix(.80,1.,fold);
+      // The hollow of the nest tree is warm wood, lit from within.
+      alb=mix(alb,vec3(.30,.25,.17)*(.62+.55*fold),smoothstep(.10,.40,vMisc.y)); }
     // Edges wear light, folds stay dark.
     float worn=smoothstep(.22,.60,vMisc.w+dab*.35);
-    alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*mix(vKind==0u?.55:.85,.35,moss));
+    alb=mix(alb,alb*2.1+vec3(.012,.020,.026),worn*mix(vKind==0u?.55:vKind==1u?.55:.85,.35,moss));
   }
 #endif
 #ifndef LEAF
@@ -991,13 +1016,18 @@ void main(){
     float part=vLeaf.y, gill=smoothstep(.35,.45,part)*smoothstep(.72,.58,part), top=smoothstep(.62,.80,part);
     float turn=vLeaf.x*44., fold=mix(.5,smoothstep(.15,.85,abs(fract(turn)*2.-1.)),smoothstep(.8,.3,fwidth(turn)));
     alb*=mix(1.,.55+.75*fold,gill)*mix(1.,.80+.5*smoothstep(-.1,.1,dab),top);
-    vec4 q=texture(uGrain,vW*2.6); float fleck=smoothstep(.60,.66,q.r)*top*smoothstep(14.,5.,length(vP));
+    vec4 q=texture(uGrain,vW*9.); float fleck=.5*smoothstep(.64,.70,q.r)*top*smoothstep(14.,5.,length(vP));
     alb=mix(alb,vec3(.55,.47,.36)*(.4+dot(vCol.rgb,vec3(1.))),fleck*.8);
     ao*=mix(1.,.55,gill);
   }
 #endif
+#ifndef LEAF
+  // A crystal is glass: flat faces, dark where one looks into it, bright along its edges. Marked by a hair of sway, see plants.blood.
+  if(vKind==3u&&vMisc.z>.008){ vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face,.8)); float fr=1.-sat(dot(n,v)); alb*=mix(.30,1.9,fr*fr); glow+=VOLT*.035*fr*fr*fr; }
+#endif
   float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
-  vec3 e=dome(n)*2.3*ao+MOONLIGHT*moon*.85*ao+vec3(.115,.185,.235)*fill*(.35+.65*ao);
+  // The moon is the light; what comes from the other side is only what the mist throws back, and it does not reach into folds.
+  vec3 e=dome(n)*2.1*ao+MOONLIGHT*moon*ao+vec3(.060,.092,.115)*fill*ao*(.25+.75*ao);
   // His light falls on whatever faces him, and a little of it comes round.
   if(BIRTH.w>0.){ vec3 to=BIRTH.xyz-vP; e+=DYE*7.5*born(vP)*ao*(tones(dot(n,normalize(to))+dab*.22)+.10+.35*thin); }
   // A leaf lets the moon shine through.
@@ -1005,20 +1035,25 @@ void main(){
   e+=FLASH*vec3(.55,.75,1.)*1.6*tones(dot(n,FLASHDIR))*ao;
   e+=VOLT*(vMisc.x*vMisc.x*6.+vMisc.x*1.3)+GOLD*(vMisc.y*vMisc.y*4.2+vMisc.y*.6)*(vKind==4u?.1:1.);
   vec3 c=alb*e+glow;
+#ifndef LEAF
+  // Light from lightning, embers and glowing plants shows even on the darkest moss and wood, as a haze of its colour.
+  if(vKind!=4u){ float cold=min(vMisc.x,1.), warm=vMisc.y; c+=(VOLT*cold*cold*.8+GOLD*warm*warm)*.040*(.4+.6*ao); }
+#endif
   // The rim: a clear cyan line of sky along every edge.
   float f=1.-sat(dot(n,v));
   float rim=smoothstep(.62,.80,f+dab*.10)*sat(n.y*.45+.62)*ao*(1.-thin)*(1.-.92*smoothstep(.45,.85,n.y));
   // A whole flat face seen from the side is no edge: on stone and bark only worn edges catch the line.
   if(vKind<4u||vKind==14u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
   // Close by a fold in the bark is a broad face, not a line.
-  if(vKind==1u) rim*=mix(.25,1.,smoothstep(3.,14.,length(vP)));
+  if(vKind==1u) rim*=mix(.5,1.,smoothstep(3.,14.,length(vP)));
   c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
   if(vKind==3u||vKind==0u){
     // Wet stone: one broad, clean highlight.
     float s=smoothstep(.88,1.02,dot(n,normalize(v+MOON))+dab*.05);
-    c+=MOONLIGHT*s*((vKind==3u?.10:.04)*(1.-moss)+.10*wet)*ao;
+    c+=MOONLIGHT*s*((vKind==3u?.20:.035)*(1.-moss)+.11*wet)*ao;
   }
-  if(vKind==4u) c+=alb*(vCol.r>vCol.b?vec3(1.,.56,.24):vec3(.38,.80,1.))*(.03+1.15*vMisc.y*vMisc.y)*(.8+.4*f);
+  // A mushroom shines from under its cap and at its rim, and less the further away it stands.
+  if(vKind==4u) c+=mix(1.,.4,smoothstep(30.,140.,length(vP)))*alb*(vCol.r>vCol.b?vec3(1.,.56,.24):vec3(.38,.80,1.))*(.03+1.15*vMisc.y*vMisc.y)*(.34+1.0*f*f)*mix(1.,.45,sat(n.y));
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c),a);
 }

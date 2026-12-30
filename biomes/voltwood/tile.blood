@@ -45,6 +45,8 @@ pub struct Tile {
     brooks: Vec<Brook>
     props: Vec<Prop>
     lamps: Vec<Lamp>
+    /// The colonies of glowing plants on and around it; see [[Tile.glow]].
+    glows: Vec<Lamp>
 }
 
 @derive(Copy)
@@ -117,7 +119,19 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
             else if p.shape > NEST { Lamp { x, y: p.y, z, volt: if p.shape == DEAD + 1 { 0.2 } else { 0.0 }, gold: 0.0, reach: 1.6 * s, shade: 1.7 * s, dark: 0.5 } }
             else { Lamp { x: x + std.f32.sin(p.turn) * 6.0 * s, y: p.y + 1.5, z: z + std.f32.cos(p.turn) * 6.0 * s, volt: 0.0, gold: 0.7, reach: 5.0 * s, shade: 9.0 * s, dark: 0.4 } })
     }
-    Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, props, lamps }
+    // A colony of mushrooms or ferns lays a pool of its own light on the ground. It follows from its field of the grid
+    // alone, so neighbouring tiles agree. Which mushrooms are cold is decided as in `Tile.plant`.
+    let glows: Vec<Lamp> = []
+    let table = kinds()
+    for j in std.f64.floor((oz - 12.0) / COLONY).to_i64()..=std.f64.floor((oz + size.to_f64() + 12.0) / COLONY).to_i64() {
+        for i in std.f64.floor((ox - 12.0) / COLONY).to_i64()..=std.f64.floor((ox + size.to_f64() + 12.0) / COLONY).to_i64() {
+            let c = match colony(i, j) { .Some(c) => c, .None => continue }
+            let caps = table[c.kind].plant == CAPS
+            let cold = rnd((hash(i, j, WORLD + 770) | 1).to_i64(), 2, WORLD + 700) < 0.22
+            glows.push(Lamp { x: (c.x - ox).to_f32(), y: 0.0, z: (c.z - oz).to_f32(), volt: if !caps { 0.30 } else if cold { 0.60 } else { 0.0 }, gold: if caps && !cold { 0.58 } else { 0.0 }, reach: c.r + 1.2, shade: 0.0, dark: 0.0 })
+        }
+    }
+    Tile { cells, edge, level, size, step, ox, oz, sheets, brooks, props, lamps, glows }
 }
 
 /// Takes away what is thinner than a metre from `g` by `g` samples that are above zero inside something: what is left can
@@ -158,6 +172,20 @@ pub fn Tile.normal(t: Tile, k: u64, lx: f32, lz: f32) -> math.Vec3 {
     let e = t.step * 0.8
     let h = t.sheets[k].h
     unit3(v3(read(t, h, lx - e, lz) - read(t, h, lx + e, lz), 2.0 * e, read(t, h, lx, lz - e) - read(t, h, lx, lz + e)))
+}
+
+/// The light of the colonies on the ground at a place: blue and gold.
+pub fn Tile.glow(t: Tile, x: f32, z: f32) -> (f32, f32) {
+    let (volt, gold) = (0.0f32, 0.0f32)
+    for a in t.glows {
+        let q = ((x - a.x) * (x - a.x) + (z - a.z) * (z - a.z)) / (a.reach * a.reach)
+        if q < 6.76 {
+            let e = 1.0 / (1.0 + q) * step01(2.6, 1.4, std.f32.sqrt(q))
+            volt += a.volt * e
+            gold += a.gold * e
+        }
+    }
+    (std.f32.min(volt, 0.8), std.f32.min(gold, 1.0 - std.f32.min(volt, 0.8)))
 }
 
 /// The light a point gets from what stands and hangs around it.
