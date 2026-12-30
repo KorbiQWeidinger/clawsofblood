@@ -88,6 +88,9 @@ pub const B_ATTACK: u32 = 1
 pub const B_DODGE: u32 = 2
 pub const B_SPRINT: u32 = 4
 pub const B_JUMP: u32 = 8
+// UI> while the character screen is open the world holds its breath: only the player's animal lives on.
+pub const B_HUSH: u32 = 16
+// <UI
 
 priv fn e(i: u64, f: u64) -> u64 { HEAD + i * SLOT + f }
 
@@ -553,6 +556,17 @@ pub fn advance(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
         }
         if s[H_SWAP] >= SWAP_TIME { s[H_SWAP] = -1.0 }
     }
+    // UI> hushed: the sky and the player's breathing go on, a change of creature finishes, nothing else moves.
+    if (buttons & B_HUSH) != 0 {
+        s[H_HELD] = 15.0
+        if s[e(0, ALIVE)] == 1.0 {
+            s[e(0, VX)] = 0.0
+            s[e(0, VZ)] = 0.0
+            travel(mut s, 0, d)
+        }
+        return
+    }
+    // <UI
     // PLACEHOLDER: animals the player is not being heal slowly, so changing is no free heal.
     for k in 0..32 {
         let had = s[KEPT + 64 + k]
