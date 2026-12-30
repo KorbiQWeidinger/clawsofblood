@@ -628,10 +628,10 @@ priv fn Tile.trail(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, size: f32) {
     let side = v3(-out.z, 0.0, out.x)
     let many: u64 = 4
     for i in 0..many {
-        let p = at.add(side.scale(size * 0.30 * (i.to_f32() - 1.5) + c.range(-0.2, 0.2)))
-        let long = size * c.range(0.5, 1.3)
-        let deep = c.range(0.7, 1.5)
-        let skew = c.range(-0.5, 0.5)
+        let p = at.add(side.scale(size * 0.26 * (i.to_f32() - 1.5) + c.range(-0.35, 0.35)))
+        let long = size * c.range(0.35, 1.35)
+        let deep = c.range(1.0, 2.4)
+        let skew = c.range(-0.9, 0.9)
         let thick = 0.030 + 0.016 * size
         // Each finds its own place on the rim, or none.
         let gap: f32 = -0.4
@@ -645,16 +645,18 @@ priv fn Tile.trail(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, size: f32) {
             // From inside the soil up to the surface, along it, and over the rim.
             let v = q.to_f32() / 4.0
             let way = rim.sub(out.scale(deep * (1.0 - v))).add(side.scale(skew * (1.0 - v) * (1.0 - v)))
-            l.to(v3(way.x, read(t, t.sheets[k].h, way.x, way.z) + mix(-0.10, 0.35 * thick, sat(v * 3.0)), way.z), thick * mix(0.45, 1.0, sat(v * 1.6)))
+            l.to(v3(way.x, read(t, t.sheets[k].h, way.x, way.z) + mix(-0.10, 0.45 * thick, sat(v * 4.0)) + 0.09 * v * v * v, way.z), thick * mix(0.45, 1.0, sat(v * 1.6)))
         }
-        l.to(rim.add(out.scale(0.10)).add(v3(0.0, -0.16, 0.0)), thick * 0.9)
-        l.to(rim.add(out.scale(0.13)).add(v3(0.0, -0.45, 0.0)), thick * 0.55)
-        l.to(rim.add(out.scale(0.05)).add(v3(0.0, -0.80, 0.0)), thick * 0.25)
+        // The lip of the rock is worn round, so the root bows out over it before it follows the wall down.
+        l.to(rim.add(out.scale(0.19)).add(v3(0.0, 0.05, 0.0)), thick * 0.95)
+        l.to(rim.add(out.scale(0.31)).add(v3(0.0, -0.20, 0.0)), thick * 0.85)
+        l.to(rim.add(out.scale(0.27)).add(v3(0.0, -0.52, 0.0)), thick * 0.60)
+        l.to(rim.add(out.scale(0.12)).add(side.scale(0.4 * skew)).add(v3(0.0, -0.95, 0.0)), thick * 0.25)
         let had = c.state
         if t.level == 0 { wrap_limb(mut c, l, Bark { seed: 760 + i.to_u32(), gap: 0.05, rough: 0.7, moss: 0.6 }) }
         c.state = had
-        vine(mut c, rim.add(out.scale(0.11)).add(v3(0.0, -0.12, 0.0)), out, size, long)
-        if t.level == 0 && c.unit() < 0.6 { vine(mut c, rim.add(out.scale(0.12)).add(side.scale(0.07)).add(v3(0.0, -0.30, 0.0)), out, size * 0.8, long * 0.6) }
+        vine(mut c, rim.add(out.scale(0.30)).add(v3(0.0, -0.20, 0.0)), out, size, long)
+        if t.level == 0 && c.unit() < 0.6 { vine(mut c, rim.add(out.scale(0.29)).add(side.scale(0.06)).add(v3(0.0, -0.42, 0.0)), out, size * 0.8, long * 0.6) }
     }
 }
 

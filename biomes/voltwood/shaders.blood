@@ -988,11 +988,13 @@ void main(){
   float rim=smoothstep(.62,.80,f+dab*.10)*sat(n.y*.45+.62)*ao*(1.-thin)*(1.-.92*smoothstep(.45,.85,n.y));
   // A whole flat face seen from the side is no edge: on stone and bark only worn edges catch the line.
   if(vKind<4u||vKind==14u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
+  // Close by a fold in the bark is a broad face, not a line.
+  if(vKind==1u) rim*=mix(.25,1.,smoothstep(3.,14.,length(vP)));
   c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
   if(vKind==3u||vKind==0u){
     // Wet stone: one broad, clean highlight.
-    float s=smoothstep(.90,.97,dot(n,normalize(v+MOON))+dab*.06);
-    c+=MOONLIGHT*s*((vKind==3u?.10:.05)*(1.-moss)+.10*wet)*ao;
+    float s=smoothstep(.88,1.02,dot(n,normalize(v+MOON))+dab*.05);
+    c+=MOONLIGHT*s*((vKind==3u?.10:.04)*(1.-moss)+.10*wet)*ao;
   }
   if(vKind==4u) c+=alb*(vCol.r>vCol.b?vec3(1.,.56,.24):vec3(.38,.80,1.))*(.03+1.15*vMisc.y*vMisc.y)*(.8+.4*f);
   c=mix(c,vAir.rgb,vAir.a);
