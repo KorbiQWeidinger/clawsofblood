@@ -111,6 +111,8 @@ flowchart LR
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit.
 
 This replaces the two curved particle bars.
 

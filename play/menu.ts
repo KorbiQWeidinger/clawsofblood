@@ -1,6 +1,6 @@
 // The menu, one screen: your creature with what it has left and its looks, and below that the few rows there are. Nothing
-// belongs here that Korbi has not asked for. While it is open nothing stops: the camera
-// goes round to Hoozap's front and the computer flies him. Every button works with a finger, a mouse, the keyboard and a controller,
+// belongs here that Korbi has not asked for. The game goes on while it is open: Hoozap turns to you and
+// flies by himself. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
 /** A page of the menu, with a row on its first screen. */
@@ -120,6 +120,7 @@ const Menu = (() => {
     begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
+      button.hidden = controls.now() !== 'touch';
       const pressed = Look.pad(menu.open); if (menu.open && pressed.size) using('pad');
       if (pressed.has('menu')) { if (menu.open) close(); else { controls.used('pad'); open(); } return; }
       if (!menu.open) return; refresh();

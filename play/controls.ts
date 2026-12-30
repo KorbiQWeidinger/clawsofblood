@@ -27,6 +27,9 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
   const me = { held: false };
 
+  // A finger anywhere counts, also on the title or the menu.
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') used('touch'); }, true);
+
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });

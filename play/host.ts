@@ -99,9 +99,9 @@ interface Window {
   };
   // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
   // circle covers another.
-  const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 };
+  const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(); document.body.append(ring);
   const greet = (dt: number) => {
-    const ring = $('foe'), far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => { const n = b.numbers, w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
+    const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => { const n = b.numbers, w = n[15]; return w > 1 && Math.abs(n[12]) < w * .95 && Math.abs(n[13]) < w * .9; };
     for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     if (!Menu.isOpen) {
@@ -112,8 +112,7 @@ interface Window {
         if (d - (hit ? 1000 : 0) < first) { first = d - (hit ? 1000 : 0); next = b; }
       }
       if (next) {
-        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS;
-        ring.style.setProperty('--part', String(Math.round(next.health * 100))); ring.lastElementChild!.textContent = String(next.level);
+        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health);
       }
     }
     const b = foe.left > -FADES ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);

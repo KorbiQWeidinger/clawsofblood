@@ -70,7 +70,7 @@ never `/favicon.png`.
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
   `wild.blood` steers the wild Hoozaps. Most live in families at the nests: `nests.blood` says from the nest and the time of day who hatches when, so
-  every player sees the same. `friends` tells who belongs together, and `Flock.beaten` is the one place that
+  every player sees the same. Its `Pilot` also flies the player's bird while the menu is open. `friends` tells who belongs together, and `Flock.beaten` is the one place that
   says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds the rules of the collection and the note it is saved as;
   `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `spawn.blood` where a
