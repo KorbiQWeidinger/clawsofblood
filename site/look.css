@@ -1,17 +1,119 @@
-/* The look of every page that is text and links. Plain on purpose until one look for all menus is chosen; it then goes here. */
-:root{color-scheme:dark;--ground:#0a1216;--text:#d5e8ec;--quiet:#8fa9b0;--line:#22343b;--accent:#8fe9ff}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--text);font:16px/1.5 system-ui,sans-serif;
-  padding:calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
-main{max-width:720px;margin:0 auto}
-a{color:var(--accent)}
-h1{font-size:28px;line-height:1.2;margin:8px 0 4px}
-h2{font-size:20px;margin:32px 0 8px}
-p{margin:0;color:var(--quiet)}
-ul{list-style:none;margin:0;padding:0}
-main>ul{margin-top:20px}
-li a{display:block;padding:10px 0;border-top:1px solid var(--line);text-decoration:none}
-li a span{display:block;color:var(--quiet);font-size:14px}
-li li a{padding-left:20px}
-a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (hover:hover){li a:hover b{text-decoration:underline}}
+/* The one look of every menu, button and text page: thin tinted glass over the living world, nothing blurred, one glowing
+   selection. engine/look.ts sets the five colours from the Hoozap you are; the numbers here are those of the standard one.
+   docs/menus.md says which class is for what. */
+@font-face{font-family:Geist;font-weight:400;font-display:swap;src:url(fonts/geist-400.woff2) format("woff2")}
+@font-face{font-family:Geist;font-weight:500;font-display:swap;src:url(fonts/geist-500.woff2) format("woff2")}
+@font-face{font-family:Geist;font-weight:600;font-display:swap;src:url(fonts/geist-600.woff2) format("woff2")}
+:root{color-scheme:dark;--c-accent:52 186 253;--c-base:5 13 38;--c-ink:246 251 254;--c-soft:210 224 234;--c-deep:0 25 40;--c-pane:15 48 81;
+  /* The world stays visible through all of this. Text on glass keeps 4.3 to 1 even over pure white; `Look.reads()` checks it. */
+  --veil:.50;--pane:.50;--top:.68;
+  --ink:rgb(var(--c-ink));--soft:rgb(var(--c-soft));--accent:rgb(var(--c-accent));--deep:rgb(var(--c-deep));--base:rgb(var(--c-base));
+  --glass:linear-gradient(160deg,rgb(var(--c-pane)/var(--pane)),rgb(var(--c-base)/var(--pane)));
+  --rim:inset 0 0 0 1px rgb(var(--c-ink)/.07),inset 0 1px 0 rgb(var(--c-ink)/.20);--key:rgb(var(--c-ink)/.13);--edge:rgb(var(--c-ink)/.20);
+  --lit:linear-gradient(100deg,rgb(var(--c-accent)/.23),rgb(var(--c-accent)/.16));--glow:inset 0 0 0 1.5px var(--accent),0 0 22px -4px var(--accent);
+  --font:Geist,system-ui,sans-serif;--safe-t:env(safe-area-inset-top);--safe-r:env(safe-area-inset-right);--safe-b:env(safe-area-inset-bottom);--safe-l:env(safe-area-inset-left)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--base);color:var(--ink);font:400 16px/1.35 var(--font);letter-spacing:-.006em;-webkit-text-size-adjust:100%}
+h1{margin:0;font-weight:600;font-size:32px;line-height:1.1;letter-spacing:-.028em}
+h2{margin:0;font-weight:600;font-size:18px;letter-spacing:-.015em}
+p{margin:0}
+a{color:inherit}
+.small{color:var(--soft);font-size:14.5px}
+
+/* A pane of glass, and what can be pressed. */
+.glass{border-radius:14px;background:var(--glass);box-shadow:var(--rim)}
+:where(button,a.act,a.row,a.back){font:inherit;letter-spacing:inherit;color:var(--ink);background:none;border:0;border-radius:10px;margin:0;padding:0;cursor:pointer;outline:0;text-decoration:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.act{display:flex;align-items:center;justify-content:center;flex:1;min-height:58px;padding:0 14px;font-size:18px;font-weight:500;text-align:center}
+.act.glass,.back.glass{border-radius:14px}
+.back{display:inline-flex;align-items:center;justify-content:center;min-width:78px;min-height:44px;padding:0 14px;font-size:15px;font-weight:500}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:7px 16px 7px 14px;text-align:left}
+.row>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.row b{font-size:17px;font-weight:500}
+.row i{font-style:normal;font-size:14.5px;color:var(--soft)}
+.row img{width:52px;height:52px;object-fit:contain;flex:none}
+/* A switch draws its own knob. */
+[role=switch]::after{content:'';flex:none;margin-left:auto;width:44px;height:26px;border-radius:13px;background:radial-gradient(circle at 13px 13px,var(--soft) 9.5px,transparent 10px),var(--key);box-shadow:inset 0 0 0 1px var(--edge)}
+[role=switch][aria-checked=true]::after{background:radial-gradient(circle at 31px 13px,var(--deep) 9.5px,transparent 10px),var(--accent);box-shadow:none}
+/* Several choices beside each other. The chosen ones are lit. */
+.tabs{display:flex;gap:2px;padding:4px}
+.tabs button{flex:1 1 auto;min-height:44px;padding:0 12px;font-size:15px;font-weight:500;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--lit);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tabs.one button[aria-pressed=true]{background:none;box-shadow:none}
+.off,button:disabled,[aria-disabled=true]{color:var(--soft);opacity:.62}
+
+/* The one selection of a box: Look.glide moves it from button to button. */
+.glide{position:relative;isolation:isolate}
+.glide button,.glide a,.glide input{position:relative;z-index:1}
+.sel{position:absolute;left:0;top:0;z-index:0;pointer-events:none;border-radius:10px;overflow:hidden;background:var(--lit);box-shadow:var(--glow);transition:transform .2s cubic-bezier(.2,.9,.25,1),width .2s cubic-bezier(.2,.9,.25,1),height .2s cubic-bezier(.2,.9,.25,1),opacity .15s}
+.sel::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgb(var(--c-ink)/.45) 50%,transparent 65%);transform:translateX(-110%)}
+.sel.lit::after{animation:sweep .5s .06s ease-out}
+@keyframes sweep{to{transform:translateX(110%)}}
+.sel.quick{transition:none}.sel.gone{opacity:0}
+.sel.locked{background:none;box-shadow:inset 0 0 0 1.5px var(--soft)}
+.sel.down{background:var(--accent)}
+.glide .on.down,.glide .on.down i{color:var(--deep)}
+.no{animation:no .28s}
+@keyframes no{25%{translate:-5px 0}60%{translate:4px 0}}
+/* Without Look.glide a button still shows where the keyboard is. */
+:not(.glide) :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.glide :focus-visible{outline:0}
+
+/* What a creature page has at its end: name, looks, actions. Beside the creature where the screen is wide. */
+.dock{display:flex;flex-direction:column;gap:12px}
+.name{text-align:center;text-shadow:0 1px 12px rgb(var(--c-base)/.8)}
+.name b{display:block;font-weight:600;font-size:44px;line-height:1.05;letter-spacing:-.035em}
+.name span{display:block;margin-top:6px;font-size:17px;color:var(--soft)}
+.name em{font-style:normal;font-weight:600;color:var(--ink);margin-left:.5em}
+.acts{display:flex;gap:8px}
+.looks{padding:4px}
+.kinds{display:grid;grid-template-columns:repeat(4,1fr)}
+.kinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:106px;padding:6px 0;color:var(--soft);font-size:14.5px;line-height:1.2}
+.kinds b{font-weight:500}.kinds i{font-style:normal;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.kinds .face{width:58px;height:58px;margin-bottom:2px}
+.kinds .on,.kinds [aria-pressed=true]{color:var(--ink)}
+.kinds [aria-pressed=true]:not(.on)::after{content:'';position:absolute;bottom:0;left:50%;width:16px;height:2.5px;margin-left:-8px;border-radius:2px;background:var(--accent)}
+.faces{display:flex;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:10px;padding:4px 6px;touch-action:pan-x}
+.faces::-webkit-scrollbar{display:none}
+.faces button{flex:none;width:50px;height:47px;display:grid;place-items:center;opacity:.55;touch-action:pan-x;transition:opacity .15s}
+.faces button:first-child{margin-left:auto}.faces button:last-child{margin-right:auto}
+.faces .face{width:40px;height:40px}
+.faces [aria-pressed=true]{opacity:1;background:var(--key);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.faces :focus-visible{opacity:1}
+/* A face fades out at the chest. Until it is drawn, and where there is none, there is a quiet dot. */
+.face{display:block;object-fit:contain;-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent);transition:opacity .2s}
+.face.none{background:radial-gradient(circle,var(--key) 45%,transparent 47%)}
+
+/* Level, stamina and health: a circle with a ring in the game, a bar with the real numbers in the menu. */
+.ring,.bar{--fill:var(--accent)}.stamina,#stamina{--fill:#ffcb5c}.health,#health{--fill:#ff6b6b}.ring.worn{--fill:var(--soft)}
+.ring{position:relative;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--glass);font-size:16px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgb(var(--c-base)/.8)}
+.ring[hidden]{display:none}.ring b{font-weight:600}
+.ring svg{position:absolute;inset:0;fill:none;stroke-width:3.4;stroke-linecap:round;transform:rotate(-90deg)}
+.ring circle{stroke:var(--key)}.ring circle+circle{stroke:var(--fill);stroke-dasharray:calc(var(--part)*1px) 200}
+.ring[style*="--part: 0;"] circle+circle{stroke:none}
+.bars{display:flex;gap:18px;padding:0 6px}.bars:empty{display:none}
+.bar{flex:1;display:grid;grid-template-columns:1fr auto;gap:5px 8px;font-size:14.5px;color:var(--soft);font-variant-numeric:tabular-nums}
+.bar b{font-weight:500;color:var(--ink)}
+.bar i{grid-column:1/3;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--fill) calc(var(--part)*1%),var(--key) 0)}
+
+/* Keys and gestures. */
+kbd{display:inline-grid;place-items:center;min-width:29px;height:29px;padding:0 8px;font:500 14px/1 var(--font);color:var(--ink);border-radius:7px;background:var(--key);box-shadow:inset 0 0 0 1px var(--edge)}
+kbd.round{border-radius:50%;padding:0}
+.gesture{width:26px;height:26px;color:var(--ink);flex:none}
+
+/* Pages of text and links: the lists of all assets, and the page for wrong addresses. */
+.list{min-height:100dvh;background:radial-gradient(120% 60% at 70% 0,rgb(var(--c-pane)/.9),transparent),var(--base)}
+.list main{max-width:1080px;margin:0 auto;padding:calc(16px + var(--safe-t)) calc(14px + var(--safe-r)) calc(28px + var(--safe-b)) calc(14px + var(--safe-l))}
+.list header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:6px;min-height:46px}
+.list header+p{padding:4px 6px 0}
+.list ul{list-style:none;margin:0;padding:0}
+.shown{height:min(38dvh,340px);display:grid;place-items:center;margin:8px 0}
+.shown img{width:100%;height:100%;min-height:0;object-fit:contain}
+.shown.pop img{animation:pop .28s cubic-bezier(.2,.9,.3,1)}
+@keyframes pop{from{opacity:.2;transform:scale(.97)}}
+.list .glass{padding:4px;margin-top:12px}
+.list h2{padding:10px 14px 4px}
+.list li li .row{min-height:48px;padding-left:80px}
+.list li li b{font-size:16px}
+.list .plain li li .row{padding-left:34px}
+@media (min-width:820px){.list .wide{display:grid;grid-template-columns:1fr minmax(380px,460px);gap:28px;align-items:start}.shown{position:sticky;top:20px;height:min(76dvh,620px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

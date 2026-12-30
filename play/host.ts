@@ -23,17 +23,6 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
-  // Who comes: the one asked for in the address, otherwise the one flown last, on a first visit any one. How rare a look is
-  // follows from the number, so any number is a fair draw. Held pages always show the same one.
-  const mine = () => {
-    const asked = new URLSearchParams(location.search).get('hoozap'), KEY = 'wildbeat.hoozap';
-    if (asked !== null || location.hash === '#hold') return Math.max(0, Math.floor(Number(asked) || 0));
-    try {
-      const kept = Number(localStorage.getItem(KEY) ?? NaN); if (Number.isSafeInteger(kept) && kept >= 0) return kept;
-      const drawn = 1 + Math.floor(Math.random() * 999999); localStorage.setItem(KEY, String(drawn)); return drawn;
-    } catch { return 1 + Math.floor(Math.random() * 999999); } // the browser keeps nothing
-  };
-
   // Short words at the start and when another device is picked up. The menu has the whole list.
   const HINTS: Record<Device, string> = {
     keys: 'Space beats the wings, the arrow keys steer, Shift dives. Esc shows all controls.',
@@ -42,14 +31,16 @@ interface Window {
   };
   let quiet = 0, started = false, clock = 0;
   const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
-  const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => Title.again() });
+  const controls = Controls(canvas, tell); Menu.begin(controls, { again: () => Title.again() });
 
+  // The page for trying his moves is this one too, but without the title.
+  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; tell(controls.device); };
   const STILL: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
-  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9], seat = '';
+  let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9];
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, liftAt: At<Float32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
@@ -58,22 +49,22 @@ interface Window {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5); seen.set([bx - cam.x, by - cam.y, bz - cam.z, 1.9]);
   };
   const WOODS = 400;
-  const move = (w: Asked | null, dt: number, now: number) => {
+  const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     // The trees and stones around him, whenever he has gone some way.
     if (Math.abs(bx - wood[0]) > 12 || Math.abs(bz - wood[1]) > 12) {
       wood = [bx, bz]; const all = forest.near(bx, bz, REACH).filter(p => Math.abs(p.x - bx) < REACH + 12 && Math.abs(p.z - bz) < REACH + 12).slice(0, WOODS);
       new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wood(id, woodAt, all.length * 7);
     }
+    // While the menu shows him the camera is at his front.
+    if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     see(canvas.height);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
-    const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
-    $('stamina').classList.toggle('worn', v[96] > .5);
+    Rings.set('stamina', { part: v[95], worn: v[96] > .5 });
   };
-  const bar = document.querySelector('#stamina .left') as SVGPathElement;
 
   // A quick blink every few seconds, and now and then a charge that crackles through the chest.
   const chance = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -104,7 +95,7 @@ interface Window {
 
     // The bird's mesh, as creatures/hoozap/host.ts reads it.
     const buffer = (kind: number, data: ArrayBufferView<ArrayBuffer>) => { gl.bindBuffer(kind, gl.createBuffer()); gl.bufferData(kind, data, gl.STATIC_DRAW); };
-    const seed = mine();
+    const seed = Collection.worn();
     const CAP = 1500000, WORDS = 8, meshAt = room<Uint32Array>(owl, CAP * 4), countAt = room<Uint32Array>(owl, 12), kinAt = room<Float32Array>(owl, 112);
     if (!owl.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const [nv, ni, nh] = new Uint32Array(owl.memory.buffer, countAt, 3);
@@ -131,8 +122,9 @@ interface Window {
       start, aspect, pad: () => controls.pad(),
       watch(w) { x.play_watch(id, w[0], w[1], w[2], w[3], w[4], w[5], aspect()); see(canvas.height); },
       follow(swing, dt, free) { x.play_swing(id, swing); clock += dt; move(free ? controls.asked(dt) : { ...STILL, flap: .8 }, dt, clock); },
-      arrived() { x.play_swing(id, 0); controls.held = false; started = true; $('open').hidden = false; $('stamina').style.opacity = '1'; tell(controls.device); },
+      arrived() { x.play_swing(id, 0); shown(); },
     }, { species: 'hoozap', tint });
+    if (TRY) Title.skip();
 
     solid = clock => {
       if (Title.hidden) return 0;
@@ -163,7 +155,7 @@ interface Window {
     view(U, w, h) { if (!Title.watching) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Title.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { window.flight.ready = true; Title.grown(); },
+    ready() { window.flight.ready = true; if (TRY) shown(); else Title.grown(); },
   };
   let held = 0;
   window.flight = {
@@ -183,7 +175,9 @@ interface Window {
     },
     async picture(w, h, a) {
       Title.skip();
-      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);
+      canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
+      else { const f = Menu.front(9); if (f) x.play_front(id, f.k, f.x, f.y, f.wide, f.high, 1, w / h); }
+      see(h);
       const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
     },
   };

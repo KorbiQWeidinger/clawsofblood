@@ -69,7 +69,11 @@ const Title = (() => {
         const bar = Math.max(-1, Math.floor(time() / BAR)); if (bar !== struck) { struck = bar; bolt.fill(x.play_stroke(bed, PIECES * 8, bar + 1)); }
         gl.useProgram(line.p); gl.uniform1i(line.u('uDepth'), 4); gl.uniformMatrix4fv(line.u('lens'), false, lens);
         gl.uniform4f(line.u('heart'), heart.x - cam.x, heart.y - cam.y, heart.z - cam.z, high); gl.uniform4f(line.u('beats'), time() < 0 ? -1 : time() - bar * BAR, night(), stroke(), 0); gl.uniform3fv(line.u('tint'), tint);
-        for (const r of [vessels, bolt]) { gl.bindVertexArray(r.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n); }
+        for (const r of [vessels, bolt]) {
+          // On the title the stroke hits the ground; when he comes it hits him.
+          if (r === bolt && late) gl.uniform4f(line.u('heart'), birth.x - cam.x, birth.y - cam.y, birth.z - cam.z, high);
+          gl.bindVertexArray(r.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n);
+        }
       }
       if (late) {
         gl.useProgram(spark.p); gl.uniform1i(spark.u('uDepth'), 4); gl.uniformMatrix4fv(spark.u('lens'), false, lens); gl.uniform1f(spark.u('born'), born()); gl.uniform3fv(spark.u('tint'), tint);
