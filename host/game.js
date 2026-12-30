@@ -507,7 +507,7 @@
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 6 change into one. F3 shows speed.';
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
     setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
