@@ -23,28 +23,31 @@ flowchart LR
   E --> F[Fight]
   F -->|win| L[Gain experience, unlock the animal you beat]
   L --> E
-  F -->|defeat| S
+  F -->|defeat| D[Lose the animal that fell]
+  D --> S
 ```
 
 **Decided**
 
 - You start as a randomly selected animal.
 - Beating a monster unlocks it as an animal you can play.
-- When you are defeated, you come back as a new random animal, and permanent unlocks carry over.
+- When you are defeated, you lose the animal that fell and must beat one again to get it back. Everything else stays, and your other animals keep their levels. You carry on as a random animal.
 - A few computer-controlled creatures (NPCs) are around you at the start.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
 
-- Animals you unlock join the pool your next random animal is drawn from.
+- After a defeat, the random animal is one you still have. If you have none left, it is a new one at level 1.
+- Each animal has its own level and abilities. This follows from the defeat rule.
 
-**Open**: [what you keep after a defeat](#open-questions) (question 3), and [what the starting area must guarantee](#open-questions) (question 5).
+**Open**: [what the starting area must guarantee](#open-questions) (question 3).
 
 ## Title screen and spawning
 
 **Decided**
 
-- The title screen shows only an animation: a pulse or thunder effect made of particles, in a 3D particle landscape.
+- The title screen shows only an animation, made of particles in a 3D particle landscape.
+- Red lightning strikes a dark valley. Each strike is a heartbeat, and its branches spread through the ground like blood vessels. The red is a nod to Bloodlang.
 - Enter, A or a touch starts the game.
 - You are spawned into the world through a particle animation.
 
@@ -52,6 +55,12 @@ flowchart LR
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
 - The world loads behind the title animation, so there is no separate loading screen.
+
+![Red lightning striking a dark valley, its branches spreading through the ground](design/images/look-title.jpg)
+
+*The chosen direction for the title screen. This is a mood image, not the game.*
+
+**Open**: [a "Made with Blood" line before the title](#open-questions) (question 8).
 
 ## Creatures
 
@@ -71,25 +80,24 @@ flowchart LR
 
 Hoozap's picture is the particle version. The other six are concept images that the particle versions are built to match.
 
-**Open**: [what a swimmer does on land](#open-questions) (question 6).
+**Open**: [what a swimmer does on land](#open-questions) (question 4).
 
 ### Legendaries
 
 **Decided**: there is only one of each legendary in the world. One player at a time can be it, and when that player falls, it roams free again for others to hunt.
 
-No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 7).
+No legendary has been designed yet. **Open**: [what happens while its player is offline](#open-questions) (question 5).
 
 ## Fighting
 
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
-- There are about five elements, each strong against some and weak against others.
+- There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
 **Proposed**
 
-- The five elements are fire, ice, water, nature and storm. Every one already has at least one creature.
-- Each element beats one other and loses to one other:
+- The first five form a circle, in which each beats one and loses to one. Shadow and light stand apart and are strong against each other:
 
 | Element | Strong against | Because |
 |---|---|---|
@@ -98,9 +106,13 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 | Nature | Storm | roots ground the lightning |
 | Storm | Water | it electrifies it |
 | Water | Fire | it puts it out |
+| Shadow | Light | it swallows it |
+| Light | Shadow | it drives it away |
 
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Monsters always show a glow before they strike. That is your cue to dodge.
+
+**Open**: [which element beats which](#open-questions) (question 2). Shadow and light also have no creature yet, so each needs at least one approved design.
 
 ### Current numbers
 
@@ -130,31 +142,41 @@ These are stand-ins in the first playable build, not decisions. They are listed 
 
 ## Switching animals
 
-**Decided**: you can change your animal, and the change is smooth.
+**Decided**
 
-**Proposed**: your animal dissolves into particles, which stream into the shape of the next one while you keep moving.
+- You can switch to any animal you have unlocked at any time, even in the middle of a fight.
+- Your animal dissolves into particles and re-forms as the next one. This costs stamina, and the elements make it a tactical choice.
+- You hold a button to open a wheel and point at the animal you want.
 
-**Open**: [when you may switch](#open-questions) (question 1).
+**Proposed**
+
+- Each animal keeps its own health, and resting animals heal slowly. Otherwise switching would be a free way to heal or to dodge every defeat.
+- The wheel holds up to eight animals. With more than eight unlocked, you choose which ones are on it.
+
+![A wheel with six animals, the owl selected](design/images/look-switching.jpg)
+
+*The chosen direction for switching. The words and the repeated turtle are mistakes in the mood image.*
 
 ## Screen and menus
 
 **Decided**
 
 - While playing, the screen shows only your health and stamina, at the top right.
-- Both bars should look cool, not like plain rectangles.
-- A separate, carefully designed screen shows your level, your abilities and the rest.
+- They are two slim curved bars made of particles, red for health and gold for stamina, that crumble into sparks as they empty.
+- A separate, carefully designed screen shows your level, your abilities and the rest. It is made of particles, not of ordinary menu panels.
 
 **Proposed**
 
-- The bars are streams of glowing particles.
 - A monster's health appears above it only during a fight. It belongs to the world, not to your screen.
 - Your element, experience and unlocked animals live in the separate screen.
 - The frame-rate counter is hidden unless you ask for it.
 - Every action works with keyboard and mouse, a controller, and touch.
 
-### The look
+![An ice lynx in a snowy valley with two curved particle bars at the top right](design/images/look-bars.jpg)
 
-Korbi is choosing between images of the gameplay, the title screen, the bars, animal switching and the level screen. The chosen ones go here.
+*The chosen direction for the bars. This is a mood image, not the game.*
+
+**Open**: [the design of the level and abilities screen](#open-questions) (question 1).
 
 ## The world
 
@@ -163,8 +185,13 @@ Korbi is choosing between images of the gameplay, the title screen, the bars, an
 - The world is infinite and made of particles.
 - It has many regions, not one style.
 - It should look like a big-budget game or better, and run extremely fast.
+- The overall look is a cinematic storm: realistic, dark and film-like.
 
-**Proposed**: four regions to begin with, each a few kilometres across.
+![An ice lynx facing a thunder owl on a stormy, rocky coast](design/images/look-gameplay.jpg)
+
+*The chosen direction for the whole game. This is a mood image, not the game. Its bars are replaced by the curved ones above.*
+
+**Proposed**: four regions to begin with, each a few kilometres across. Each gets its own weather and light within the storm look.
 
 | Region | Land | At home here |
 |---|---|---|
@@ -177,7 +204,7 @@ Every player's device grows the same world from the same starting number, so no 
 
 ![A fox-like stand-in animal fighting a purple one in a meadow with trees](design/images/build-first-fight.jpg)
 
-*The first playable build. The two animals are stand-ins until the real creatures are added, and the bars will move to the top right.*
+*The first playable build. The two animals are stand-ins until the real creatures are added, the bars will move to the top right, and the light will change to the darker look above.*
 
 ## Playing together
 
@@ -232,6 +259,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 - The rules run in fixed steps and use no clock or outside input, so the same inputs always give the same result. That is what lets other players' devices check each other later.
 - About 50 animals on screen is the design target. Distant ones use fewer particles: a creature has up to 400,000 up close and 12,000 far away. Legendaries may use 600,000.
 - **Proposed** speed target: 60 frames a second on a recent laptop. The speed on a real graphics card has not been measured yet.
+- **Decided**: the game goes public only after Korbi has seen it.
 - The page can be published for free with GitHub Pages, which has a [soft limit of 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). At today's size that is roughly 300,000 visits.
 
 ## Build order
@@ -239,26 +267,23 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 **Proposed**, apart from single-player coming before multiplayer.
 
 1. **First playable**: endless world, one stand-in animal, fights, levels, sound. Done.
-2. **The real game feel**: the seven creatures, title screen, spawning, the two bars, animal switching.
-3. **Depth**: elements, abilities, the level screen, unlocking animals, the defeat rule.
+2. **The real game feel**: the storm look, the seven creatures, title screen, spawning, the two bars, animal switching.
+3. **Depth**: elements, the first shadow and light creatures, abilities, the level screen, unlocking animals, the defeat rule.
 4. **Together**: a small test of saved progress first, then nearby players and friend links.
 5. **Forever**: legendaries, evolved forms, more regions and more creatures.
 
 ## Open questions
 
-The first four are with Korbi now.
-
 | | Question | Default until answered |
 |---|---|---|
-| 1 | When can you switch to another unlocked animal: any time, only outside fights, or only after a defeat? | Any time, at a stamina cost |
-| 2 | Are the elements fire, ice, water, nature and storm, or those five plus shadow and light? | The five |
-| 3 | What do you keep after a defeat: only your unlocked animals, also part of your level, or everything except the animal that fell? | Everything except the animal that fell |
-| 4 | May the game go live on GitHub Pages now? | No, wait for Korbi's review |
-| 5 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
-| 6 | What does a swimmer such as Zapray do on land? | It glides just above the ground, slower than in water |
-| 7 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
-| 8 | Are the names Chillynx and Flambat final? | Used as working names |
-| 9 | Should the world's heartbeat be part of the game? | Heard in the music only |
+| 1 | What does the level and abilities screen look like? The first options were turned down, and new ones made of particles are being drawn. | Waits for Korbi's pick |
+| 2 | Which element beats which? | The table under [Fighting](#fighting) |
+| 3 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
+| 4 | What does a swimmer such as Zapray do on land? | It glides just above the ground, slower than in water |
+| 5 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
+| 6 | Are the names Chillynx and Flambat final? | Used as working names |
+| 7 | Should the world's heartbeat change with the number of players? | Heard in the music only, without changing |
+| 8 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
@@ -273,8 +298,14 @@ All decisions were made by Korbi on 29 and 30 December 2026.
 | Levelling | Abilities and evolution | Only one of the two |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
-| Elements | A few clear ones with strengths and weaknesses | Style only; none |
-| Defeat | New random animal, permanent unlocks kept | Respawn as the same animal; start over completely |
+| Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
+| Defeat | You lose the animal that fell, keep everything else, and carry on as a random animal | Keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
+| Switching animals | Any time, even mid-fight, for stamina | Only outside fights; only after a defeat |
+| Switching control | Wheel, opened by holding a button | Ring of animals in the world; row of portraits |
+| Overall look | Cinematic storm | Bright storybook; world of light points |
+| Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Health and stamina | Two curved particle bars | Heart ring; heartbeat line |
+| Going public | Only after Korbi has seen the game | Going live on the night of 30 December |
 | Beaten monsters | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
 | Saved progress | Held by other online players, never on your own device | |
