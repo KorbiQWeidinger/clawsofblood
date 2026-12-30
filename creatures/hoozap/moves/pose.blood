@@ -1,11 +1,16 @@
-/// What Hoozap's body does while he flies: from how he moves to the joints of his skeleton. The numbers it makes are
+/// What Hoozap's body does in the air and on the ground: from how he moves to the joints of his skeleton. The numbers it makes are
 /// read by `creatures/hoozap/rig/rig.blood`, whose top says what each one means.
 namespace hoozap_moves
 
 /// Metres to one unit of his mesh. With this his wings span about two metres.
 pub const SIZE: f32 = 0.30
-/// Joints, then the turn of the head as an axis as long as its angle, how much charge he shows, and how he is placed.
-pub const JOINTS: u64 = 32
+/// The joints `rig`, then the turn of the head as an axis as long as its angle, one number that is free for how much charge he
+/// shows, and from `FEET` on the joints `feet`.
+pub const JOINTS: u64 = 40
+pub const FEET: u64 = 32
+/// The ankle in the rest pose, down from his middle, and how high it is above the sole, in units of the mesh.
+const ANKLE: f32 = 1.20
+const SOLE: f32 = 0.15
 
 /// Follows a goal like something with weight on a spring.
 @derive(Copy)
@@ -32,13 +37,20 @@ pub struct Pose {
     /// How deep he beats, eased, so that a beat grows out of the glide.
     deep: f32 = 0.0
     clock: f32 = 0.0
+    /// How much he stands on his feet, how far the wings are folded, and how far he gives in the knees.
+    stand: f32 = 0.0
+    wing: f32 = 0.0
+    knee: Spring = Spring {}
+    was: Mode = .Air
+    /// How far the wings are drawn in, by a dive or on the way to being folded.
+    tuck: f32 = 0.0
     /// His body: the way his left, the crown of his head and his chest point in the world.
     pub left: math.Vec3 = math.Vec3 { x: -1.0, y: 0.0, z: 0.0 }
     pub crown: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
     pub chest: math.Vec3 = math.Vec3 { x: 0.0, y: -1.0, z: 0.0 }
     /// How far the stroke lifts his body, in metres.
     pub heave: f32 = 0.0
-    pub joints: [f32; 32] = [0.0; 32]
+    pub joints: [f32; 40] = [0.0; 40]
 }
 
 /// Where the wings are in a beat: 1 is up, -1 is down. They go down a little faster than up.
@@ -72,6 +84,39 @@ pub fn Pose.follow(mut p: Pose, b: Bird, wish: Wish, dt: f32) {
 
 priv fn Pose.tick(mut p: Pose, b: Bird, wish: Wish, dt: f32) {
     p.clock += dt
+    if b.on == .Ground && p.was != .Ground { p.knee.v += 0.5 + 0.35 * b.fell }
+    if b.on == .Air && p.was == .Ground { p.knee.v -= 1.2 }
+    p.was = b.on
+    if b.on == .Air { p.fly(b, wish, dt) } else { p.settle(b, dt) }
+    let foot = b.on == .Ground
+    p.stand += ((if foot { 1.0 } else if b.on == .Landing { 0.45 } else { 0.0 }) - p.stand) * ease(if foot { 16.0 } else { 9.0 }, dt)
+    // Folding takes a moment, opening does not.
+    p.wing = std.f32.clamp(p.wing + (if foot && !b.beating { 3.4 } else { -7.0 }) * dt, 0.0, 1.0)
+    p.tuck = std.f32.max(b.tuck, smooth(0.0, 0.5, p.wing))
+    let _ = p.knee.go(0.0, 15.0, 0.55, dt)
+}
+
+/// Coming down and on the ground: he sits up, looks round while he stands, and leans into a run.
+priv fn Pose.settle(mut p: Pose, b: Bird, dt: f32) {
+    let run = smooth(WALK, RUN, b.speed)
+    let foot = b.on == .Ground
+    p.deep += ((if foot { 0.0 } else { b.effort }) - p.deep) * ease(12.0, dt)
+    let up = if foot { mix(mix(1.40, 1.26, sat(b.speed / WALK)), 0.92, run) } else { 1.05 - b.climb }
+    let _ = p.lean.go(up, if foot { 11.0 } else { 9.0 }, 0.8, dt)
+    let _ = p.roll.go(b.bank, 13.0, 0.85, dt)
+    let _ = p.press.go(if foot { 0.0 } else { 0.35 }, 12.0, 0.6, dt)
+    let _ = p.lift.go(if foot { 0.0 } else { 0.22 }, 9.0, 0.6, dt)
+    let _ = p.spread.go(if foot { 0.04 } else { 0.62 }, 9.0, 0.8, dt)
+    let _ = p.pitch.go(if foot { mix(0.66, 0.42, run) } else { -0.35 }, 9.0, 0.7, dt)
+    let _ = p.side.go(if foot { 0.3 * b.lean } else { b.lean }, 7.0, 0.6, dt)
+    // Standing still he looks about: to one side, back, to the other side.
+    let idle = (1.0 - smooth(0.1, 0.6, b.speed)) * (if foot { 1.0 } else { 0.0 })
+    let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
+    let _ = p.look.go(b.lean * 0.42 + idle * 0.55 * about, 8.0, 0.9, dt)
+    let _ = p.nod.go(0.5 * b.slope * (if foot { 1.0 } else { 0.0 }) + idle * 0.10 * std.f32.sin(p.clock * 0.53), 9.0, 0.95, dt)
+}
+
+priv fn Pose.fly(mut p: Pose, b: Bird, wish: Wish, dt: f32) {
     let fast = smooth(8.0, 22.0, b.speed)
     p.deep += ((if b.beating { b.effort } else { 0.0 }) - p.deep) * ease(if b.beating { 14.0 } else { 7.0 }, dt)
     // The crown of his head points this far above his path: he sits up when slow or working hard, and lies flat when fast.
@@ -103,8 +148,12 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     let rising = if beat > DOWN { std.f32.sin((beat - DOWN) / (1.0 - DOWN) * std.f32.PI) } else { 0.0 }
     let falling = if beat < DOWN { std.f32.sin(beat / DOWN * std.f32.PI) } else { 0.0 }
     let deep = p.deep
-    let open = 1.0 - b.tuck
-    p.heave = deep * (0.10 * stroke(beat - 0.30)) * -1.0
+    let open = 1.0 - p.tuck
+    let stand = p.stand
+    // On the ground he rises and sinks twice in a step, once over each foot.
+    let bob = std.f32.cos((b.pace * 2.0 - 0.5) * std.f32.TAU) * mix(0.010, 0.030, smooth(WALK, RUN, b.speed)) * smooth(0.1, 0.8, b.speed)
+    let firm = if b.on == .Ground { 1.0 } else { 0.0 }
+    p.heave = deep * (0.10 * stroke(beat - 0.30)) * -1.0 * (1.0 - stand) + firm * (bob + 0.006 * std.f32.sin(p.clock * 1.75)) - std.f32.clamp(p.knee.at, -0.05, 0.13) * firm
     let sway = 0.020 * std.f32.sin(p.clock * 1.9) + 0.012 * std.f32.sin(p.clock * 3.7 + 1.0)
     let change = std.f32.clamp(p.roll.v, -2.5, 2.5)
     for k in 0..2 {
@@ -112,21 +161,40 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
         let m: f32 = if k == 0 { -1.0 } else { 1.0 }
         let o = k * 8
         let inner = std.f32.max(0.0, m * p.side.at)
-        p.joints[o] = open * (0.07 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * b.tuck
+        p.joints[o] = open * (0.07 + p.lift.at + sway) + deep * (0.12 + 0.86 * s) + 0.05 * p.tuck
         p.joints[o + 1] = open * 0.10 + deep * (0.62 * (late - s) + 0.18 * s - 0.30 * rising)
         // The wings meet the air at a small angle, whatever the body does.
-        p.joints[o + 2] = e - 0.09 * open - 0.05 * std.f32.max(b.load - 1.0, 0.0) + deep * (0.16 * falling - 0.22 * rising)
+        p.joints[o + 2] = std.f32.min(e, 0.70) - 0.09 * open - 0.05 * std.f32.max(b.load - 1.0, 0.0) + deep * (0.16 * falling - 0.22 * rising)
         // To roll, one wing bites into the air and the other lets go.
         p.joints[o + 3] = open * (0.04 + 0.13 * m * change) + deep * (0.34 * falling - 0.30 * rising)
-        p.joints[o + 4] = sat(b.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.speed) + deep * 0.42 * rising))
+        p.joints[o + 4] = sat(p.tuck * 0.96 + open * (0.05 + 0.10 * inner + 0.16 * smooth(14.0, 26.0, b.speed) + deep * 0.42 * rising))
         p.joints[o + 5] = p.press.at + deep * (0.62 * falling - 0.42 * rising)
     }
     p.joints[16] = p.pitch.at - 0.10 + 0.10 * deep * (falling - rising)
     p.joints[17] = p.spread.at
     p.joints[18] = -0.45 * p.side.at + 0.05 * std.f32.sin(p.clock * 1.3)
     p.joints[19] = 0.20 * p.side.at
-    p.joints[20] = 1.42 + 0.08 * std.f32.sin(p.clock * 1.1)
-    p.joints[21] = 0.62
+    p.joints[20] = (1.42 + 0.08 * std.f32.sin(p.clock * 1.1)) * (1.0 - stand)
+    p.joints[21] = 0.62 * (1.0 - stand)
+    p.joints[22] = smooth(0.35, 1.0, p.wing)
+    // His feet go to their places on the ground, whatever the body above them does. What stays level in the world is
+    // turned the other way in the body.
+    let (sy, cy) = std.f32.sin_cos(b.yaw)
+    let flat = std.f32.sqrt(1.0 + b.slope * b.slope)
+    let tip = std.f32.asin(std.f32.clamp(-p.chest.y, -1.0, 1.0)) + std.f32.atan(b.slope)
+    for k in 0..2 {
+        let (fore, high, swing) = b.foot(k)
+        let down = -(STAND + p.heave) + fore * b.slope + high + SOLE * SIZE
+        let at = p.inside(math.Vec3.new(sy * fore, down, -cy * fore)).scale(1.0 / SIZE)
+        let o = FEET + k * 4
+        // Before he touches down his legs reach forward.
+        let reach = if b.on == .Landing { 0.5 } else { 0.0 }
+        p.joints[o] = mix(reach * stand, at.z + 0.02, firm * stand)
+        p.joints[o + 1] = mix(0.0, at.y + ANKLE, firm * stand)
+        let off = std.f32.sin(swing * std.f32.TAU) * mix(0.35, 0.8, smooth(WALK, RUN, b.speed)) * sat(b.speed)
+        p.joints[o + 2] = stand * (tip / flat - off)
+        p.joints[o + 3] = stand * 0.5 * std.f32.sin(swing * std.f32.PI) * sat(b.speed)
+    }
     p.joints[23] = 1.0
     // Up in the world, as the bird sees it.
     p.joints[24] = p.left.y

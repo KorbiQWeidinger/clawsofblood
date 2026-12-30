@@ -1,0 +1,132 @@
+/// The ground under Hoozap's feet, exactly as the forest draws it up close, and whether he can come down on it.
+///
+/// The forest draws the ground as squares of half a metre with a height at each corner. Those corners are calculated here with
+/// the forest's own functions and kept, so that walking over them costs next to nothing.
+namespace play
+
+/// The side of a square. Mirrored in biomes/voltwood: a tile of `TILE` metres has `PATCH` of them up close.
+const SQUARE: f64 = voltwood.TILE.to_f64() / voltwood.PATCH.to_f64()
+/// He sinks into water no deeper than this.
+const WADE: f32 = 0.22
+/// How far around him brooks have to be known, and after how many metres they are looked for again.
+const BROOKS: f64 = 34.0
+const MOVED: f64 = 12.0
+const MANY: u64 = 9000
+
+/// What is under a place: the height he stands at, how deep the water is there, and whether there is ground at all.
+@derive(Copy)
+pub struct Step { pub high: f32 = 0.0, pub wet: f32 = 0.0, pub some: bool = false }
+
+/// A corner: how far inside the land of its layer it lies, and its height.
+@derive(Copy)
+priv struct Corner { f: f32, h: f32 }
+const UNKNOWN: f32 = 9.0e9
+
+pub struct Floor {
+    shards: Vec<voltwood.Shards> = []
+    corners: Map<(u64, i64, i64), Corner> = Map.new()
+    brooks: Vec<voltwood.Brook> = []
+    props: Vec<voltwood.Prop> = []
+    x: f64 = 1.0e9
+    z: f64 = 1.0e9
+}
+
+/// Trees level the ground they stand on, so the ground has to know them.
+pub fn Floor.plant(mut g: Floor, props: Vec<voltwood.Prop>) {
+    g.props = props.clone()
+    g.corners = Map.new()
+}
+
+pub fn Floor.near(mut g: Floor, x: f64, z: f64) {
+    if (x - g.x).abs() < MOVED && (z - g.z).abs() < MOVED { return }
+    g.x = x
+    g.z = z
+    g.brooks = voltwood.brooks_in(x - BROOKS, z - BROOKS, x + BROOKS, z + BROOKS)
+    g.corners = Map.new()
+    g.shards = []
+    for k in 0..voltwood.LAYERS { g.shards.push(voltwood.Shards.new(k)) }
+}
+
+priv fn Floor.corner(mut g: Floor, k: u64, i: i64, j: i64) -> Corner {
+    let known = g.corners.get((k, i, j)) ?? Corner { f: UNKNOWN, h: 0.0 }
+    if known.f != UNKNOWN { return known }
+    let x = i.to_f64() * SQUARE
+    let z = j.to_f64() * SQUARE
+    let raw = voltwood.inside(k, x, z)
+    let f = if raw < -4.0 { raw } else { g.shards[k].cut(x, z, raw, g.brooks) }
+    let step = SQUARE.to_f32()
+    let h = if f > -1.0 - step * 2.0 { voltwood.seated(g.props, k, x, z, voltwood.top(k, x, z, f, g.brooks, step)) } else { voltwood.base(k) }
+    if g.corners.len() > MANY { g.corners = Map.new() }
+    let c = Corner { f, h }
+    g.corners.insert((k, i, j), c)
+    c
+}
+
+/// The highest ground at a place that somebody can step on whose feet are at height `y`.
+pub fn Floor.at(mut g: Floor, x: f64, y: f32, z: f64) -> Step {
+    let best = Step {}
+    if g.shards.len() == 0 { return best }
+    let fx = x / SQUARE
+    let fz = z / SQUARE
+    let i = std.f64.floor(fx).to_i64()
+    let j = std.f64.floor(fz).to_i64()
+    let u = (fx - i.to_f64()).to_f32()
+    let w = (fz - j.to_f64()).to_f32()
+    for k in 0..voltwood.LAYERS {
+        if voltwood.base(k) - 3.0 > y { continue }
+        let a = g.corner(k, i, j)
+        if a.f < -3.0 { continue }
+        let b = g.corner(k, i + 1, j)
+        let c = g.corner(k, i, j + 1)
+        let d = g.corner(k, i + 1, j + 1)
+        if hoozap_moves.mix(hoozap_moves.mix(a.f, b.f, u), hoozap_moves.mix(c.f, d.f, u), w) <= 0.0 { continue }
+        let h = hoozap_moves.mix(hoozap_moves.mix(a.h, b.h, u), hoozap_moves.mix(c.h, d.h, u), w)
+        let level = voltwood.base(k) - voltwood.WATER
+        let wet = std.f32.clamp(level - h, 0.0, WADE)
+        let high = std.f32.max(h, level - WADE)
+        if high < y + 0.8 && (!best.some || high > best.high) { best = Step { high, wet, some: true } }
+    }
+    best
+}
+
+/// From this height on he looks for ground to land on.
+const LOOKS: f32 = 16.0
+
+/// Adds to `near` what he needs to land and to walk.
+pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap_moves.Bird) -> hoozap_moves.Around {
+    let out = near
+    let feet = b.y.to_f32() - hoozap_moves.STAND
+    if feet - near.ground > LOOKS { return out }
+    g.near(b.x, b.z)
+    let here = g.at(b.x, feet, b.z)
+    if !here.some { return out }
+    out.ground = here.high
+    out.wet = here.wet
+    let e: f32 = 0.35
+    let up = feet + 0.2
+    let side: [f32; 4] = [0.0; 4]
+    for q in 0..4 {
+        let (dx, dz): (f32, f32) = if q == 0 { (-e, 0.0) } else if q == 1 { (e, 0.0) } else if q == 2 { (0.0, -e) } else { (0.0, e) }
+        let s = g.at(b.x + dx.to_f64(), up, b.z + dz.to_f64())
+        side[q] = if s.some && (s.high - here.high).abs() < 0.8 { s.high } else { here.high }
+    }
+    out.tilt = [(side[1] - side[0]) / (2.0 * e), (side[3] - side[2]) / (2.0 * e)]
+    if b.on == .Ground { return out }
+    // Slow and just above the ground he sets down in any case: beside a wall he would find no way to land.
+    if feet - here.high < 1.2 && b.speed < 9.0 {
+        out.land = true
+        return out
+    }
+    // The stretch he needs to come to a stand has to be ground of about the same height with nothing in the way.
+    let far = b.speed * std.f32.clamp((feet - here.high) * 0.45, 0.12, 1.0) + 0.6
+    let (sy, cy) = std.f32.sin_cos(b.yaw)
+    out.land = true
+    for i in 1..=3 {
+        let d = far * i.to_f32() / 3.0
+        let x = b.x + (sy * d).to_f64()
+        let z = b.z - (cy * d).to_f64()
+        let s = g.at(x, here.high + 1.4, z)
+        if !s.some || (s.high - here.high).abs() > 0.5 + 0.35 * d || wood.taken(x, here.high + 0.5, z, 0.7, 0.45) { out.land = false }
+    }
+    out
+}
