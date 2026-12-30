@@ -151,7 +151,15 @@
       gl.bindVertexArray(null);
       return { va, vbo, n: 0, fill(at, n) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
     };
-    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); };
+    // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture.
+    //   cam       x, y, z, yaw, pitch and step(seconds), as in engine/fly.js
+    //   open      gets gl and what it may ask the forest for: near(x, z, reach) lists what stands around a place
+    //   view      may change the camera's numbers after voltwood_view has written them
+    //   solid     draws into the multisampled picture before the sky, light adds light after it; both leave gl as it was
+    //   seen      where they are, from the camera, and how wide the leaves in between make room
+    //   lines     adds to the readout; ready is called once the forest has grown
+    const flyer = window.Flyer;
+    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
     const pushes = new Float32Array(16), gusts = [];
     const push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
@@ -200,13 +208,6 @@
     const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]) => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
     // A page with a stage of its own, such as biomes/voltwood-assets, brings its camera and says what is carved and where it stands.
     const stage = window.Stage;
-    // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture.
-    //   cam       x, y, z, yaw, pitch and step(seconds), as in engine/fly.js
-    //   open      gets gl and what it may ask the forest for: near(x, z, reach) lists what stands around a place
-    //   view      may change the camera's numbers after voltwood_view has written them
-    //   solid     draws into the multisampled picture before the sky, light adds light after it; both leave gl as it was
-    //   lines     adds to the readout; help is the text shown at the start
-    const flyer = window.Flyer;
     const cam = stage ? stage.cam : flyer ? flyer.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
     if (!island && !stage && !flyer) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
     const Q = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
@@ -456,8 +457,8 @@
       return .22 + 1.05 * g * g;
     };
     // What stands around a place, from the same lists that are drawn.
-    const near = (a, b, reach) => { const at = v => Math.floor(v / CHUNK), all = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
-    flyer?.open({ gl, near, Q, small, push });
+    const standing = (a, b, reach) => { const at = v => Math.floor(v / CHUNK), all = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
+    await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
     window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },

@@ -41,15 +41,17 @@ interface Window {
   const tell = (d: Device) => { if (!started) return; hint.textContent = HINTS[d]; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
   const controls = Controls(canvas, tell), menu = Menu(controls, { again: () => start(...HOME) });
 
-  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 130, STREAKS = 90;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen ? null : controls.asked(dt), dt, now); } };
+  const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, LIFTS = 64, DUST = 220, STREAKS = 90;
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { menu.step(); move(menu.isOpen || !started ? null : controls.asked(dt), dt, now); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest;
+  const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), drift = [0, 0], breeze = .4, beating = false, wood = [1e9, 1e9], seat = '';
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, liftAt: At<Float32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
     if (!x.play_see(id, high, viewAt, VIEW, camAt, 5)) throw Error('the flight is gone');
     v.set(new Float32Array(x.memory.buffer, viewAt, VIEW)); const at = new Float64Array(x.memory.buffer, camAt, 5); [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = at;
+    x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5); seen.set([bx - cam.x, by - cam.y, bz - cam.z, 1.9]);
   };
   const WOODS = 400;
   const move = (w: Asked | null, dt: number, now: number) => {
@@ -118,7 +120,7 @@ interface Window {
 
     solid = clock => {
       const t = clock % 1000;
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .92);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), v.subarray(16, 48)); gl.uniform1f(bird.u('scene'), .86);
       gl.uniform4fv(bird.u('rig'), v.subarray(48, 76)); gl.uniform4fv(bird.u('kin'), kin); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
       gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35);
       gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t)); gl.uniform3fv(bird.u('turn'), v.subarray(76, 79)); gl.uniform2f(bird.u('gaze'), 0, 0);
@@ -138,7 +140,7 @@ interface Window {
 
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
-    cam, open,
+    cam, open, seen,
     view(U: Float32Array, w: number, h: number) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: (clock: number) => solid(clock), light: (clock: number) => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],

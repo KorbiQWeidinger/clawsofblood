@@ -5,17 +5,18 @@ set -eu
 out=${1:?usage: build.sh OUTPUT_FOLDER [BASE]}
 base=${2:-./}
 cd "$(dirname "$0")"
-mkdir -p "$out" build
-module() { (cd "$1" && blood build "$2.root" -o "$OLDPWD/build/$2.wasm" --emit cdylib --target wasm32-unknown-unknown); }
+build=$(cd .. && pwd)/build/play
+mkdir -p "$out" "$build"
+module() { (cd "$1" && blood build "$2.root" -o "$build/$2.wasm" --emit cdylib --target wasm32-unknown-unknown); }
 module . play
 module ../biomes/voltwood voltwood
 module ../creatures/hoozap-bold bold
 ../scripts.sh compile
 js=../build/js
-cp "$js/play/controls.js" "$js/play/menu.js" build/
-cp "$js/play/host.js" build/play.js
-cp "$js/biomes/voltwood-forest/host.js" build/forest.js
+cp "$js/play/controls.js" "$js/play/menu.js" "$build/"
+cp "$js/play/host.js" "$build/play.js"
+cp "$js/biomes/voltwood-forest/host.js" "$build/forest.js"
 files="play.wasm voltwood.wasm bold.wasm controls.js menu.js play.js forest.js"
-mark=$(cd build && cat $files | cksum | cut -d' ' -f1)
-if [ "$base" = ./ ]; then (cd build && cp $files "$out/"); fi
+mark=$(cd "$build" && cat $files | cksum | cut -d' ' -f1)
+if [ "$base" = ./ ]; then (cd "$build" && cp $files "$out/"); fi
 sed -e "s|@@MARK@@|$mark|g" -e "s|@@BASE@@|$base|g" page.html > "$out/index.html"

@@ -26,6 +26,15 @@ pub fn height(x: f64, z: f64, low: f32) -> f32 {
     best
 }
 
+/// Whether a place lies in rock. Cliffs bulge out below their edge, so it can where no ground lies above. Asking for the
+/// exact rock takes a while, so islands too low or too far away are ruled out first.
+pub fn rock(x: f64, y: f64, z: f64) -> bool {
+    for k in 0..voltwood.LAYERS {
+        if voltwood.base(k) > y.to_f32() && voltwood.inside(k, x, z) > -5.0 { return voltwood.within(x, y, z) }
+    }
+    false
+}
+
 /// Something upright he can't fly through: a trunk, a standing stone.
 @derive(Copy)
 pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32 }
@@ -82,7 +91,7 @@ priv fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32) -> bool {
         let r = t.wide(y)
         if r > 0.0 && d < (r + GIRTH) * (r + GIRTH) { return true }
     }
-    height(x, z, y + over) > y + over
+    height(x, z, y + over) > y + over || rock(x, (y + over).to_f64(), z)
 }
 
 /// How far the way is free in direction `yaw`, up to `far` metres.
@@ -135,14 +144,14 @@ pub fn Wood.hold(w: Wood, mut b: flight.Bird) -> bool {
         let d = std.f32.max(std.f32.sqrt(dx * dx + dz * dz), 0.001)
         if d < r + GIRTH { out = out.add(math.Vec3.new(dx / d, 0.0, dz / d).scale(r + GIRTH - d)) }
     }
-    // Eight feelers around him. Only near a wall is it worth asking for the exact rock.
+    // Eight feelers around him.
     let push = math.Vec3.new(0.0, 0.0, 0.0)
     let hits: f32 = 0.0
     for i in 0..8 {
         let (s, c) = std.f32.sin_cos(i.to_f32() * 0.7853982)
         let px = b.x + (s * GIRTH).to_f64()
         let pz = b.z + (c * GIRTH).to_f64()
-        if height(px, pz, y) < y + 0.5 || !voltwood.within(px, b.y, pz) { continue }
+        if !rock(px, b.y, pz) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }
@@ -184,7 +193,7 @@ pub fn Wood.sight(w: Wood, b: flight.Bird, x: f64, y: f64, z: f64) -> f32 {
             if r > 0.3 && dx * dx + dz * dz < r * r { shut = true }
         }
         let h = if shut { low } else { height(px, pz, low) }
-        if shut || h > low && (h < low + 1.2 || voltwood.within(px, py, pz)) { return std.f32.max(0.28, (i.to_f32() - 1.0) / steps.to_f32()) }
+        if shut || h > low && h < low + 1.2 || rock(px, py, pz) { return std.f32.max(0.28, (i.to_f32() - 1.0) / steps.to_f32()) }
     }
     1.0
 }

@@ -65,9 +65,14 @@ never `/favicon.png`.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
 - `creatures/hoozap-bold/rig/rig.blood`: the joints of the bird built from triangles, as the graphics card moves them.
-- `creatures/hoozap-flight/`: Hoozap flying, at `/creatures/hoozap-flight/`. `flight.blood` holds the rules of flying and knows nothing of the
-  world, so any land can use it: it is told how the air moves, how high the ground is and what lies ahead. `pose.blood` turns the flight into joints,
-  `camera.blood` follows him, `world.blood` is a simple land to try it over. `window.flight` in `host.ts` flies by fixed controls for pictures.
+- `creatures/hoozap-flight/`: how Hoozap flies, without a page. `flight.blood` holds the rules of flying and knows nothing of the
+  world, so any land can use it: it is told how the air moves, how high the ground is and what lies ahead (`Around`). `pose.blood` turns the
+  flight into joints, `camera.blood` follows him.
+- `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
+  from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
+  attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
+- `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.

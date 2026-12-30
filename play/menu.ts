@@ -14,7 +14,7 @@ const Menu = (controls: ReturnType<typeof Controls>, act: { again(): void }) => 
   invert.addEventListener('change', () => controls.invert(invert.checked));
 
   let closed = 0;
-  const open = () => { if (menu.open) return; controls.held = true; controls.release(); document.exitPointerLock?.(); invert.checked = controls.inverted; show(controls.device); menu.showModal(); $('go').focus(); };
+  const open = () => { if (menu.open) return; controls.held = true; controls.release(); document.exitPointerLock?.(); invert.checked = controls.inverted; show(controls.device); menu.showModal(); $('go').focus({ preventScroll: true }); menu.scrollTop = 0; };
   menu.addEventListener('close', () => { controls.held = false; controls.release(); closed = performance.now(); button.blur(); });
   button.addEventListener('click', open); $('go').addEventListener('click', () => menu.close()); $('again').addEventListener('click', () => { act.again(); menu.close(); });
   menu.addEventListener('click', e => { if (e.target === menu) menu.close(); });

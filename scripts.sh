@@ -18,6 +18,7 @@ check)
   for package in ./package.blood $(find play creatures biomes sounds -name package.blood 2>/dev/null | sort); do
     name=$(sed -n 's/^ *name: "\(.*\)".*/\1/p' "$package")
     entry=$(sed -n 's/^ *entry: "\(.*\)".*/\1/p' "$package")
+    [ -n "$entry" ] || continue # a package that only others use has no exports
     (cd "$(dirname "$package")" && blood build "$entry" -o "$doors/$name.wasm" --emit cdylib --target wasm32-unknown-unknown --emit-header "$doors/$name.h")
     awk -v name="$name" -f engine/doors.awk "$doors/$name.h" > "$doors/$name.d.ts"
   done
