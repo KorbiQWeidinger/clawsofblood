@@ -314,3 +314,15 @@ test "whoever turns toward an enemy and jumps means him, and whoever turns away 
     // Whoever is where he steers comes first.
     assert a.plan(THUNDER, Bird {}, Wish { turn: 1.0 }, [ahead, right]).aimed == 9
 }
+
+test "the target he keeps is found further to the side, but whoever is closer in front takes the feathers" {
+    let a = Attack { mark: 5 }
+    let aside = Life { x: 7.0, y: 60.0, z: -6.0, who: 7 }
+    let front = Life { y: 60.0, z: -5.0, who: 8 }
+    for kind in [THUNDER, VOLLEY] {
+        assert a.plan(kind, Bird {}, Wish {}, [aside]).aimed == 0
+        assert a.plan_at(kind, Bird {}, Wish {}, [aside], 7).aimed == 7
+    }
+    assert a.plan_at(VOLLEY, Bird {}, Wish {}, [aside, front], 7).aimed == 8
+    assert a.plan_at(THUNDER, Bird {}, Wish { turn: -1.0 }, [aside], 7).aimed == 0
+}

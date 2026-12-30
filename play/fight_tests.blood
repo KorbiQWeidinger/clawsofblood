@@ -241,3 +241,37 @@ test "somebody who stands on the ground is no safer: a jump down at him takes th
     }
     assert tried > 3
 }
+
+test "a target pulls him round when nobody steers, and lets go of him at once when somebody does" {
+    let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+    let right = hoozap_moves.Bird { x: 15.0, y: 40.0, z: -5.0 }
+    let h = Hold { who: 5 }
+    assert h.help(hoozap_moves.Wish {}, b, .Some(right), 30.0, 0.02).turn > 0.8
+    assert h.glance[0] > 0.0
+    for t in [1.0f32, -1.0] { assert h.help(hoozap_moves.Wish { turn: t }, b, .Some(right), 30.0, 0.02).turn == t }
+    // Just let go: the help comes back softly.
+    assert h.help(hoozap_moves.Wish {}, b, .Some(right), 30.0, 0.02).turn == 0.0
+    assert h.help(hoozap_moves.Wish {}, b, .None, 30.0, 5.0).turn == 0.0
+}
+
+test "the target is whoever goes for him, stays the same, and changes to the one he strikes at" {
+    let b = hoozap_moves.Bird {}
+    let one = Seen { who: 1, bird: b, far: 20.0, friend: false, foe: PLAYER }
+    let two = Seen { who: 2, bird: b, far: 10.0, friend: false }
+    let h = Hold {}
+    h.choose(b, [two], 0)
+    assert h.who == 0
+    h.choose(b, [one, two], 0)
+    assert h.who == 1
+    h.choose(b, [one, Seen { foe: PLAYER, ..two }], 0)
+    assert h.who == 1
+    h.choose(b, [one, two], 2)
+    assert h.who == 2
+    h.choose(b, [Seen { ready: false, ..two }], 0)
+    assert h.who == 0
+}
+
+test "a wild one of level 1 has less health and never jumps aside" {
+    assert settle(77, (0.0, 0.0), 1.0, 1).me.most < 70 && settle(77, (0.0, 0.0), 1.0, 5).me.most >= 100
+    assert awake(1) == 0.0 && awake(2) > 0.0 && awake(3) > awake(2) && awake(40) < 0.3
+}

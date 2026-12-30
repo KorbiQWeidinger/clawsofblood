@@ -42,6 +42,8 @@ const TICK: f32 = 1.0 / 60.0
 const LULL: f32 = 20.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
 const EASY: f32 = 3.0
+/// How high above the ground they fight, so that nobody has to beat his wings all the time.
+const HIGH: f32 = 12.0
 const CALLS: f32 = 300.0
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
@@ -178,8 +180,8 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let bird = hoozap_moves.Bird { x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
     let powers = powers_of(seed, level)
     powers.arm(mut bird)
-    let most = powers.most_health().to_i32()
-    let me = Fighter { who: seed, most, health: most, heal: powers.health_back() }
+    let most = (powers.most_health() * frail(level)).to_i32()
+    let me = Fighter { who: seed, level, most, health: most, heal: powers.health_back() }
     Wild { seed, bird, level, me, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
 }
 
@@ -436,7 +438,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         let b = f.all[i].bird
         if thinks && me.stunned <= 0.0 {
             let all = f.others(g, me, b)
-            let act = f.all[i].mind.think(me, a, b, all, beat, true, AWAKE)
+            let act = f.all[i].mind.think(me, a, b, all, beat, true, awake(me.level))
             // From the ground he leaps up first.
             match if b.on == .Air { act } else { Act.Fly } {
                 .Fly => {}
@@ -473,7 +475,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         } else if foe is .Some(o) && mind.fear <= 0.0 {
             let ground = near.ground
             for h in near.ahead { ground = std.f32.max(ground, h) }
-            wish = mind.chase(b, o, ground + (if o.speed < 6.0 && mind.pause < 0.9 { 2.0 } else { 4.0 }), f.all[i].me.wind >= 0.0)
+            wish = mind.chase(b, o, ground + (if o.speed < 6.0 && mind.pause < 0.9 { 2.0 } else if me.wind >= 0.0 { 4.0 } else { HIGH }), f.all[i].me.wind >= 0.0)
             f.all[i].pilot.over_to(b)
             f.all[i].pilot.down = false
         } else {
