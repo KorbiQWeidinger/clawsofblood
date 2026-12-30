@@ -73,6 +73,19 @@ pub fn game_step(mut state: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32,
 @export("wilds_swap")
 pub fn game_swap(mut state: [f64], kind: u32) -> u32 { if state.len() >= STATE && swap(mut state, kind) { 1 } else { 0 } }
 
+/// Takes ability `choice` (0 to 2) of those offered at a level-up; returns 1 if it was taken.
+@export("wilds_pick")
+pub fn game_pick(mut state: [f64], choice: u32) -> u32 { if state.len() >= STATE && pick(mut state, choice) { 1 } else { 0 } }
+
+/// Writes "name|what one rank does" for ability `slot` (0 to 5) of creature `kind` and returns its length.
+@export("wilds_ability")
+pub fn game_ability(kind: u32, slot: u32, mut out: [u8]) -> u32 {
+    let text = std.bytes.of_str(ability_text(kind, slot.to_u64()))
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() { out[i] = text[i] }
+    text.len().to_u32()
+}
+
 /// Fills the uniforms, the creatures' joints and the camera position for drawing the game as it stands.
 @export("wilds_present")
 pub fn game_present(state: [f64], mut out: [f32], mut shown: [f32], mut eye: [f64], yaw: f32, pitch: f32, reach: f32, wide: f32, high: f32) {
@@ -98,6 +111,8 @@ pub fn root(flag: u32) -> u32 {
     game_begin(mut st, 1)
     game_step(mut st, 0.0, 0.0, 0.0, 0, 0.016)
     if game_swap(mut st, 0) > 1 { return 0 }
+    if game_pick(mut st, 0) > 1 { return 0 }
+    if game_ability(0, 0, mut t) > 99 { return 0 }
     let g: [f32; 1] = [0.0]
     if hud_shader(9, mut t) + sheet(0, mut t) > 1 { return 0 } // UI> <UI
     game_present(st, mut f, mut g, mut e3, 0.0, 0.0, 1.0, 3.0, 2.0)
