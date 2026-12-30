@@ -107,7 +107,7 @@ const Inspect = it => {
   };
   const show = () => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-    const lines = [`${(1000 / mean).toFixed(0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
+    const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
       `${canvas.width} x ${canvas.height}${scale < 1 ? `, lowered to ${Math.round(scale * 100)}%` : ''}`];
     $('stats').textContent = lines.join('\n');
     return mean;
@@ -116,7 +116,7 @@ const Inspect = it => {
   const frame = t => {
     requestAnimationFrame(frame);
     if (Inspect.held) return;
-    const gap = last ? Math.min(250, t - last) : 16; last = t;
+    const gap = last ? Math.min(5000, t - last) : 16; last = t;
     const dt = Math.min(.05, gap / 1000), ease = 1 - Math.exp(-dt * 11);
     pad(dt);
     now.time = t / 1000;
