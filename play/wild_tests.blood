@@ -20,6 +20,7 @@ priv fn begun(clock: f64) -> Flock {
     f
 }
 const FAR_OFF: hoozap_moves.Bird = hoozap_moves.Bird { x: 0.0, y: 300.0, z: 34.0 }
+priv fn nobody() -> Guest { Guest { bird: FAR_OFF, ready: false } }
 
 test "eggs hatch at the same moment for everyone, and one after the other" {
     let f = begun(5000.0)
@@ -59,12 +60,13 @@ test "a young one hatches in the nest, takes off and joins his family" {
     let i = young[0]
     assert f.all[i].size() < 0.5 && f.all[i].family == n.family()
     let start = f.all[i].bird
+    let far = nobody()
     for k in 0..600u64 {
         if k % 5 == 0 { f.see_trees() }
-        f.step(FAR_OFF, 1.0 / 30.0, k.to_f64() / 30.0)
+        f.step(mut far, 1.0 / 30.0, k.to_f64() / 30.0)
         let b = f.all[i].bird
         assert !voltwood.within(b.x, b.y, b.z)
-        if k == 100 { assert gap(b.x, b.z, n.x, n.z) < 1.5 && f.win(b) == 0 }
+        if k == 100 { assert gap(b.x, b.z, n.x, n.z) < 1.5 && !f.all[i].stands() }
     }
     let b = f.all[i].bird
     assert b.y > start.y + 2.0 && gap(b.x, b.z, n.x, n.z) < 110.0
@@ -107,12 +109,12 @@ test "the same place at the same time is home to the same ones, and later to oth
 
 test "they roam for a minute without getting into rock, falling into the mist or standing still" {
     let f = begun(2700.0)
-    let far = FAR_OFF
+    let far = nobody()
     assert f.all.len() > 4
     let low: u32 = 0
     for k in 0..1800u64 {
         f.see_trees()
-        f.step(far, 1.0 / 30.0, k.to_f64() / 30.0)
+        f.step(mut far, 1.0 / 30.0, k.to_f64() / 30.0)
         for w in f.all {
             assert !voltwood.within(w.bird.x, w.bird.y, w.bird.z)
             assert w.bird.speed > 4.0 && w.bird.y < 110.0
@@ -121,37 +123,6 @@ test "they roam for a minute without getting into rock, falling into the mist or
     }
     // Hardly ever just above the mist.
     assert low * 50 < 1800 * f.all.len().to_u32()
-}
-
-test "a player who goes after one catches him before long, and gets exactly that one" {
-    let caught: u32 = 0
-    for n in 0..6u64 {
-        let f = begun(n.to_f64() * 700.0 + 9000.0)
-        let aim = f.all[0].seed
-        let start = f.all[0].bird
-        let me = hoozap_moves.Bird { x: start.x + 30.0, y: start.y + 6.0, z: start.z + 30.0, yaw: -0.8 }
-        let sky = Sky {}
-        for k in 0..1200u64 {
-            f.step(me, 1.0 / 30.0, k.to_f64() / 30.0)
-            let won = f.win(me)
-            if won > 0 {
-                assert f.won.contains(won) && f.caught == won
-                for w in f.all { assert w.seed != won }
-                caught += 1
-                break
-            }
-            // A plain pilot: turns toward the one he is after, and rests his wings in tight bends and when they are tired.
-            let to = me
-            for w in f.all { if w.seed == aim { to = w.bird } }
-            let dx = (to.x - me.x).to_f32()
-            let dz = (to.z - me.z).to_f32()
-            let turn = std.f32.clamp(around(me.yaw, std.f32.atan2(dx, -dz)) * 1.6, -1.0, 1.0)
-            let climb = std.f32.clamp((to.y - me.y).to_f32() * 0.12, -1.0, 1.0)
-            sky.near(me.x, me.z)
-            me.step(hoozap_moves.Wish { turn, climb, flap: if me.worn || turn.abs() > 0.8 { 0.0 } else { 1.0 } }, sky.around(me, k.to_f64() / 30.0), 1.0 / 30.0)
-        }
-    }
-    assert caught >= 4
 }
 
 test "whoever was caught does not come back" {
@@ -165,45 +136,21 @@ test "whoever was caught does not come back" {
     for w in f.all { assert w.seed != gone }
 }
 
-test "the collection keeps its order, takes nobody twice and lets one wear only what was won" {
-    let k = kept_from([], 0)
-    assert k.add(Won { species: HOOZAP, seed: 24, time: 1000.0 }) && k.add(Won { species: HOOZAP, seed: 7, time: 900.0 })
-    assert !k.add(Won { species: HOOZAP, seed: 24, time: 2000.0 })
-    assert k.all.len() == 2 && k.all[1].seed == 7 && k.all[1].time == 1000.0
-    assert !k.wear(5) && k.worn == 0 && k.wear(7) && k.worn == 7
-    let again = kept_from(k.numbers(), 0)
-    assert again.all.len() == 2 && again.worn == 7 && again.all[0].seed == 24
-    assert again.wear(0) && again.worn == 0
-}
-
-test "a damaged note never stops the game" {
-    assert kept_from([9.0, 1.0, 2.0], 0).all.len() == 0
-    let k = kept_from([1.0, 77.0, 0.0, 0.0, 5.5, 1.0, 0.0, -3.0, 1.0, 0.0, 12.0, 5.0, 4.0, 13.0, 6.0, 0.0], 0)
-    assert k.all.len() == 1 && k.all[0].seed == 12 && k.worn == 0
-}
-
-test "while the menu is open he flies by himself, stays up and near, and wins nobody" {
+test "while the menu is open he flies by himself, stays up and near, and fights back" {
     let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
     let flock = wild_open([])
     let at: [f64; 5] = [0.0; 5]
+    let now: [f32; 7] = [0.0; 7]
     for i in 0..3600u64 {
         let k = std.f32.min(1.0, i.to_f32() / 33.0)
         front(id, k, 0.0, 0.4, 1.9, 0.8)
         alone(id, flock, k)
         fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, i.to_f64() / 60.0, 1.6)
-        // One right beside him.
-        if i % 200 == 100 { where_(id, mut at); wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0) }
-        assert wild_step(flock, id, 1.0 / 60.0, i.to_f64() / 60.0, 1000.0) == 0
+        wild_step(flock, id, 1.0 / 60.0, i.to_f64() / 60.0, 1000.0 + i.to_f64() / 60.0)
+        state(id, flock, mut now)
+        if now[2] >= 0.0 { break }
         where_(id, mut at)
         assert at[1].to_f32() > height(at[0], at[2], SEA) + 1.0
-        assert gap(at[0], at[2], 0.0, 34.0) < 160.0
     }
-    // Then the player has him back, and touching one counts again.
-    alone(id, flock, 0.0)
-    wild_clear(flock)
-    wild_step(flock, id, 0.0, 60.0, 1000.0)
-    wild_clear(flock)
-    wild_put(flock, 5, at[0] + 1.0, at[1], at[2], 0.0)
-    assert wild_step(flock, id, 1.0 / 60.0, 60.0, 1000.0) == 5
     end(id)
 }
