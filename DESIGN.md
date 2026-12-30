@@ -81,7 +81,10 @@ flowchart LR
 
 **Proposed**
 
-- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again with a random species at level 1.
+- Common variants are lost more often than rare ones, as often as they are met in the wild. It is one number in the code, `COMMON_FIRST`.
+- The one you begin with is a life too. If you still have the look you wore, you come back as it, otherwise as a random one of yours.
+- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again as a random new one at level 1.
+- After a defeat, the journey and the birth from the title bring you to a new place, at least 500 metres from the old one.
 
 ## Title screen and spawning
 
@@ -138,9 +141,11 @@ This replaces the wheel and switching in the middle of a fight.
 
 **Proposed**
 
-- A level-up can give several points to spend. Korbi said "maybe".
+- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
+- Two enemies of your own level make level 2, and each further level takes half an enemy more.
+- Wild creatures have the points of their level too, spread at random.
 - New attacks still come with levels, as decided on 29 December. How they fit with the four values is [open](#open-questions) (question 5).
-- You choose when you are ready. A level-up during a fight never interrupts it.
+- You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 10 and 25.
 
 ## Fighting
@@ -283,8 +288,8 @@ None of these blocks what is being built now.
 | | Question | Default until answered |
 |---|---|---|
 | 1 | How close is an enemy when a fight begins, and when is it over? | Within 40 metres; over when nobody has been that close for 5 seconds |
-| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Not chosen; Korbi has been asked |
-| 3 | What happens to a species' level when its lives run out? | It is kept, and the next defeated enemy of that species makes it playable again |
+| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Common ones more often, by the spawn rates |
+| 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
 | 5 | Do you still pick new attacks when you level, next to the four values? | Yes, at some levels, each designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |

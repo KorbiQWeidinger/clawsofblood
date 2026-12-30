@@ -17,7 +17,7 @@ const Rings = (() => {
   const NAMES: Record<Ring, string> = { level: 'Level', stamina: 'Stamina', health: 'Health' }, now: Partial<Record<Ring, RingValue>> = {}, last: Record<string, string> = {}, drawn: Partial<Record<Ring, HTMLElement>> = {};
   const at = (k: Ring) => document.getElementById(k)!, percent = (v: RingValue) => Math.round(Math.min(1, Math.max(0, v.part)) * 100);
   /** The bar in the menu goes on with the game. */
-  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (v.shown !== undefined) e.children[0].textContent = `${NAMES[k]} ${v.shown}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
+  const tell = (k: Ring) => { const e = drawn[k], v = now[k]!; if (!e?.isConnected) return; const [a, b] = v.of ?? [percent(v), 100], text = `${Math.round(a)}/${Math.round(b)}`; if (k === 'level') e.children[0].textContent = `${NAMES[k]} ${v.shown}`; if (e.children[1].textContent !== text) { e.children[1].textContent = text; e.style.setProperty('--part', String(percent(v))); } };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
     now[k] = v; tell(k); const p = percent(v), n = v.shown ?? p, key = `${p} ${n} ${v.worn}`; if (last[k] === key) return; last[k] = key;
@@ -29,7 +29,7 @@ const Rings = (() => {
     const box = document.createElement('div'); box.className = 'bars';
     for (const k of Object.keys(NAMES) as Ring[]) {
       const v = now[k]; if (!v) continue; const e = document.createElement('div'), [a, b] = v.of ?? [percent(v), 100];
-      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = v.shown === undefined ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
+      e.className = `bar ${k}`; e.innerHTML = '<span></span><b></b><i></i>'; e.children[0].textContent = k !== 'level' ? NAMES[k] : `${NAMES[k]} ${v.shown}`; e.children[1].textContent = `${Math.round(a)}/${Math.round(b)}`; e.style.setProperty('--part', String(percent(v))); box.append(e); drawn[k] = e;
     }
     return box;
   };

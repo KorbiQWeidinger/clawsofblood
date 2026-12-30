@@ -45,6 +45,8 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
+With `says()` a page's row can have other words, and without words there is no row: "Level up" is only there while there is a point to spend.
+
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is a percentage, for the level it is the level; the menu shows the real numbers.
