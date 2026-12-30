@@ -1,0 +1,211 @@
+/// Checks what Korbi asked of the fire snake: it slithers, it can't fly, it can't go into water, and from its second form on
+/// a fire portal takes it about 25 metres. And what the rules of every attack have to hold.
+namespace slizzle_moves
+
+const DT: f32 = 1.0 / 60.0
+
+/// Flat rock without an end.
+priv fn rock(_x: f64, _z: f64) -> Spot { Spot {} }
+/// Water from 6 metres on, along +z.
+priv fn shore(_x: f64, z: f64) -> Spot { Spot { kind: if z > 6.0 { WATER } else { FIRM } } }
+
+test "from standing it uncoils, gathers its full speed and goes where it is sent" {
+    for stage in 0..FORMS {
+        let s = Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
+        for _ in 0..180 { s.step(Wish { aim: 1.2, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+        assert s.speed > form(stage).speed * 0.95 && s.speed <= form(stage).speed && s.out > 0.95
+        assert (s.yaw - 1.2).abs() < 0.05 && s.x > s.z && s.y == 0.0
+        for _ in 0..240 { s.step(Wish {}, Around.of(s, { x, z => rock(x, z) }), DT) }
+        assert s.speed == 0.0 && s.out < 0.05
+    }
+}
+
+test "no form can fly, and none may enter water" {
+    for stage in 0..FORMS { assert form(stage).ceiling == 0.0 && !form(stage).may_enter(WATER) && form(stage).may_enter(FIRM) }
+}
+
+test "it never touches water, however it is sent into it" {
+    for stage in 0..FORMS {
+        for k in 0..9 {
+            let s = Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
+            let aim = -1.4 + 0.35 * k.to_f32()
+            for i in 0..900 {
+                // The player pushes toward the water all the time, and now and then to and fro.
+                let turn: f32 = if i % 240 > 200 { 2.0 } else { 0.0 }
+                s.step(Wish { aim: aim + turn, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+                assert s.z < 6.0
+                for p in s.trail { assert p[2] < 6.0 }
+            }
+        }
+    }
+}
+
+test "sent straight at the water it rears up before it, and can still get away" {
+    let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
+    let most: f32 = 0.0
+    for _ in 0..240 {
+        s.step(Wish { aim: 0.0, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+        most = std.f32.max(most, s.recoil)
+    }
+    assert most > 0.5
+    for _ in 0..240 { s.step(Wish { aim: std.f32.PI, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT) }
+    assert s.z < -2.0 && s.recoil < 0.05
+}
+
+test "it does not go through what is solid, nor up what is too steep" {
+    for steep in [false, true] {
+        let s = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
+        for _ in 0..400 {
+            s.step(Wish { aim: 0.0, go: 1.0 }, Around.of(s, { _, z => if steep { Spot { height: if z > 4.0 { (z - 4.0).to_f32() * 3.0 } else { 0.0 } } } else { Spot { solid: z > 4.0 } } }), DT)
+            assert s.z < 4.2
+        }
+    }
+}
+
+test "the body follows the way it came" {
+    let s = Snake.at(2, 0.0, 0.0, 0.0, 0.0)
+    for i in 0..600 { s.step(Wish { aim: 0.9 * std.f32.sin(i.to_f32() * DT), go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+    let came = s.came()
+    assert came[0] == [0.0, 0.0, 0.0]
+    let pace = form(2).pace()
+    for i in 1..PATH {
+        let x = came[i][0] - came[i - 1][0]
+        let z = came[i][2] - came[i - 1][2]
+        let d = std.f32.sqrt(x * x + z * z)
+        assert d < pace * 1.02 && d > pace * 0.90
+    }
+}
+
+test "however the time is cut, it comes to nearly the same place" {
+    let far: [f64; 2] = [0.0; 2]
+    for (k, steps) in [(0u64, 30u32), (1, 120)] {
+        let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
+        for _ in 0..steps * 3 { s.step(Wish { aim: 0.5, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), 1.0 / steps.to_f32()) }
+        far[k] = s.z
+    }
+    assert (far[0] - far[1]).abs() < 0.6
+}
+
+test "the portal opens to the second form: about 25 metres, 40 for the last one, and none for the first" {
+    let one = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
+    assert one.may_pass(0.0, 25.0, { x, z => rock(x, z) }).is_none() && !knows(0, FIRE_PORTAL) && knows(1, FIRE_PORTAL)
+    for (stage, far) in [(1u64, 25.0f32), (2, 40.0)] {
+        let s = Snake.at(stage, 3.0, 0.0, 0.0, 0.0)
+        assert s.may_pass(0.0, 99.0, { x, z => rock(x, z) }) == .Some(0.0)
+        let a = Attack {}.open(s, 0.0, 99.0, 0.0)
+        while a.on() { a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT) }
+        assert a.through && (s.x - 3.0).abs() < 0.01
+        // The portal itself takes it exactly as far as it says; the rest it has slithered.
+        assert (s.z.to_f32() - far - s.gone).abs() < 0.05
+        for p in s.trail { assert p[2] > far.to_f64() }
+    }
+}
+
+test "a portal never leads into water or a wall, but over water it does" {
+    let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
+    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 20.0 { WATER } else { FIRM } } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 27.0 { WATER } else { FIRM } } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => Spot { solid: z > 24.0 } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 6.0 && z < 20.0 { WATER } else { FIRM } } }) == .Some(0.0)
+    assert s.may_pass(0.0, 25.0, { _, z => Spot { height: if z > 15.0 { 3.0 } else { 0.0 } } }) == .Some(3.0)
+}
+
+test "of the two pictures of a snake in a portal each shows what the other leaves out" {
+    let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
+    let a = Attack {}.open(s, 0.0, 25.0, 0.0)
+    while a.on() {
+        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
+        let p = a.plane(s, false)
+        let q = a.plane(s, true)
+        if a.on() { assert p[2] == -q[2] && p[3] == -q[3] && p[2].abs() == 1.0 } else { assert p == [0.0; 4] }
+    }
+}
+
+test "every attack has its place and its facts, and all begin with the same four" {
+    for place in 0..4u32 { assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1 && knows(0, FIRST[place.to_u64()]) }
+    for kind in FIRST_KIND..FIRST_KIND + KINDS {
+        let f = facts(kind)
+        assert title(kind) != "" && key(kind) != "" && f.cost > 0.0 && f.cost < 1.0 && f.windup > 0.1 && f.lasts > f.busy && knows(2, kind)
+    }
+    assert !knows(1, METEOR) && knows(1, FLAME_BREATH) && !knows(0, FLAME_BREATH)
+}
+
+/// How much of its hurt an attack does to somebody who stands still there.
+priv fn done(kind: u32, at: [f64; 3], aimed: [f64; 3]) -> f32 {
+    let s = Snake.at(2, 0.0, 0.0, 0.0, 0.0)
+    let a = Attack {}.begin(kind, s, aimed, 30.0)
+    let sum: f32 = 0.0
+    while a.on() {
+        let was = a.time
+        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
+        sum += a.touch(was, at, 0.4)
+    }
+    sum
+}
+
+test "every attack hits its target once, and nobody who is far aside" {
+    for (kind, away) in [(EMBER_SPIT, 12.0f64), (BLAZE_LUNGE, 5.0), (HEAT_WAVE, 5.0), (ERUPTION, 9.0), (FLAME_BREATH, 6.0), (METEOR, 14.0)] {
+        let at = [0.0f64, 0.6, away]
+        assert (done(kind, at, at) - 1.0).abs() < 0.001
+        assert done(kind, [9.5, 0.6, away], at) == 0.0
+        // Turned to the side it turns to its target first.
+        if kind != BLAZE_LUNGE { assert (done(kind, [away * 0.8, 0.6, away * 0.6], [away * 0.8, 0.6, away * 0.6]) - 1.0).abs() < 0.001 }
+    }
+}
+
+test "nothing reaches further than it says" {
+    for (kind, reach) in [(EMBER_SPIT, 30.0f64), (BLAZE_LUNGE, 9.0), (HEAT_WAVE, 7.0), (ERUPTION, 16.0), (FLAME_BREATH, 10.0), (METEOR, 24.0)] {
+        assert facts(kind).reach.to_f64() == reach
+        let far = [0.0f64, 0.6, reach + 5.5]
+        assert done(kind, far, far) == 0.0
+    }
+}
+
+test "whoever flies high is safe from the wave, and whoever leaves in time from the eruption" {
+    assert done(HEAT_WAVE, [0.0, 4.0, 4.0], [0.0, 0.6, 4.0]) == 0.0
+    assert done(ERUPTION, [2.5, 0.6, 9.0], [0.0, 0.6, 9.0]) == 0.0
+    // A meteor hurts less further away from it.
+    let near = done(METEOR, [1.5, 0.6, 14.0], [0.0, 0.6, 14.0])
+    assert near < 1.0 && near > done(METEOR, [3.5, 0.6, 14.0], [0.0, 0.6, 14.0]) && done(METEOR, [3.5, 0.6, 14.0], [0.0, 0.6, 14.0]) > 0.3
+}
+
+test "a lunge stops before water" {
+    let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
+    let a = Attack {}.begin(BLAZE_LUNGE, s, [0.0, 0.5, 9.0], clear(s, 0.0, 9.0, { x, z => shore(x, z) }))
+    while a.on() { a.step(mut s, Around.of(s, { x, z => shore(x, z) }), DT) }
+    assert s.z < 6.0 && s.z > 4.5
+}
+
+test "a posture begins and ends at rest, and never jumps" {
+    for kind in FIRST_KIND..FIRST_KIND + KINDS {
+        let last = Posture {}
+        let a = Attack { kind }
+        while a.on() {
+            let p = a.posture()
+            assert (p.high - last.high).abs() < 0.36 && (p.ahead - last.ahead).abs() < 0.36 && (p.pitch - last.pitch).abs() < 0.36 && (p.hood - last.hood).abs() < 0.30 && (p.mouth - last.mouth).abs() < 0.30
+            last = p
+            a.time += DT
+        }
+        assert last.high.abs() < 0.03 && last.ahead.abs() < 0.03 && last.pitch.abs() < 0.03 && last.hood.abs() < 0.03 && last.mouth < 0.03
+    }
+}
+
+test "every move of every form can be shown, and never more lights than there is room for" {
+    let out: [f32; 284] = [0.0; 284]
+    for stage in 0..3u32 {
+        for which in [0u32, 1, 2, 3, 32, 33, 34, 35, 36, 37, 38] {
+            let id = start(stage, which)
+            assert (id != 0) == (which < 32 || knows(stage.to_u64(), which))
+            if id == 0 { continue }
+            for _ in 0..90 {
+                assert go(id, 0.1) == 1 && see(id, mut out) == 1
+                for x in out { assert x.abs() < 100000.0 }
+                assert out[23] <= 12.0
+            }
+            // Whatever hits is seen to hit.
+            if which >= 32 && which != FIRE_PORTAL { assert out[24] > 0.0 }
+            end(id)
+        }
+    }
+    assert start(3, 0) == 0 && see(0, mut out) == 0
+}

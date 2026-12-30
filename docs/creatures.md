@@ -121,6 +121,18 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
 - At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
 
+## A creature that slithers
+
+The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
+
+- **`creature.blood`** holds the plain facts of each form: how fast it is, how high it may fly (not at all), where it may not go (water) and how far its portal reaches.
+- **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
+- **What the land is like, it asks.** `Around` answers for any place: how high, what it stands on (`FIRM`, `WATER`), and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
+- **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
+- **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
+- **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
+- **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
 ## Attacks
 
 `attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. A player and a computer use it in the same way.
