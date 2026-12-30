@@ -7,17 +7,21 @@ const THUNDERHOO_SECONDS: f32 = 7.6
 /// When the strike hits him, and when he has reached his size. Mirrored in the shaders below as `HIT` and `FULL`.
 const STRUCK: f32 = 3.2
 const FULL: f32 = 4.4
+/// Metres to a unit of his mesh: he stands 1.96 m tall without his ears, Hoovolt 1.33 m and Hoozap 1.00 m. Mirrored below as `METRE`.
+const GROWN: f32 = 0.56
 
 /// Rises from 0 to 1 between `a` and `b` and falls back between `c` and `d`.
 priv fn hill(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { ramp(a, b, t) * (1.0 - ramp(c, d, t)) }
 
 priv fn thunderhoo(t: f32) -> Moment {
-    let size = mix(0.55, 1.05, ramp(STRUCK + 0.1, FULL, t))
+    // He begins exactly as the step before has left him, seen from the same place.
+    let before = hoovolt(HOOVOLT_SECONDS)
+    let end = before.new
+    let size = mix(end.size, GROWN, ramp(STRUCK + 0.1, FULL, t))
     // White-hot at once, and slow to cool.
     let heat = std.f32.max(0.35 * ramp(2.4, STRUCK, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - ramp(4.9, 6.0, t))
     // He looks up at the clouds and shuts his eyes before it comes.
-    // He begins exactly as the step before has left him, and draws his wings in.
-    let end = hoovolt(HOOVOLT_SECONDS).new
+    // He draws his wings in.
     let drawn = ramp(0.3, 1.6, t)
     let limbs = end.rig
     limbs[4] = mix(limbs[4], 1.0, drawn)
@@ -43,15 +47,15 @@ priv fn thunderhoo(t: f32) -> Moment {
     let shake = if t < STRUCK { 0.0 } else { std.f32.exp((STRUCK - t) * 5.0) * std.f32.sin((t - STRUCK) * 55.0) }
     // How wide the shade under him is, for the ground.
     let fx: [f32; 32] = [0.0; 32]
-    fx[5] = mix(0.55, 0.95, ramp(STRUCK + 0.1, FULL, t))
+    fx[5] = mix(before.fx[5], 0.62, ramp(STRUCK + 0.1, FULL, t))
     Moment {
         old
         new
         // From close by back to where the clouds are in sight, and in again when he stands there.
-        far: mix(mix(9.9, 19.0, ramp(0.5, 2.6, t)), 14.0, ramp(4.6, 7.0, t))
-        high: mix(mix(1.12, 3.3, ramp(0.5, 2.6, t)), 2.15, ramp(4.6, 7.0, t)) + 0.10 * shake
-        round: (0.12 + 0.18 * ramp(0.4, 4.0, t)) * (1.0 - ramp(4.2, 7.0, t))
-        above: 0.03
+        far: mix(mix(before.far, 10.6, ramp(0.5, 2.6, t)), 7.6, ramp(4.6, 7.0, t))
+        high: mix(mix(before.high, 1.80, ramp(0.5, 2.6, t)), 1.14, ramp(4.6, 7.0, t)) + 0.055 * shake
+        round: (before.round + 0.18 * ramp(0.4, 4.0, t)) * (1.0 - ramp(4.2, 7.0, t))
+        above: before.above
         glow: std.f32.max(0.25 * ramp(1.6, 3.0, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - 0.85 * ramp(3.6, 5.8, t))
         fx
         ..Moment {}
@@ -78,7 +82,7 @@ const float GROUND=-1.29, SKY=5.6, HIT=3.2, FULL=4.4;
 // Where the four stones float that stay with him, `STONES` in creatures/thunderhoo/shape/storm.blood.
 const vec3 SEAT=vec3(1.30,2.16,.42), LOW=vec3(1.62,-.52,.46);
 // Places are in his own units, as he is when fully grown. This brings them into the world.
-#define METRE (1.05*kin[0].x)
+#define METRE (.56*kin[0].x)
 #define LENS(P) (lens*vec4(((P)-vec3(0.,GROUND,0.))*METRE,1.))
 #define EYE (eye/METRE+vec3(0.,GROUND,0.))
 float run(float a,float b){ float x=clamp((now.x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }
@@ -92,7 +96,7 @@ const STAGE_F: str = """
 in vec3 vK; in vec3 vP; in vec4 vA; flat in int vKind; flat in float vSeed; in vec3 vF; out vec4 o;
 const float GROUND=-1.29;
 // Places are in his own units, as he is when fully grown. This brings them into the world.
-#define METRE (1.05*kin[0].x)
+#define METRE (.56*kin[0].x)
 #define LENS(P) (lens*vec4(((P)-vec3(0.,GROUND,0.))*METRE,1.))
 #define EYE (eye/METRE+vec3(0.,GROUND,0.))
 float fbm(vec2 p){ return vn(p)*.5+vn(p*2.1+3.)*.28+vn(p*4.3+9.)*.22; }
@@ -168,7 +172,9 @@ void main(){
   if(vA.x<=0.) discard;
   if(vKind==1){ float y=vK.y, rag=fbm(vec2(vK.x*9.,now.x*3.)), off=(y-.35+(rag-.5)*.9)/.22, g=exp(-off*off), dust=smoothstep(-1.,.3,y)*smoothstep(1.,.3,y)*rag; o=vec4((tint*g*1.2+WHITE*g*g*.7+vec3(.10,.14,.18)*dust)*vA.x,dust*.35*vA.x); return; }
 
-    float r=length(vK.xy), n=fbm(vF.xy*1.7+vSeed*7.3+now.x*.05), a=smoothstep(1.,.25,r+(n-.5)*1.1); if(a<.01) discard;
+    // Where the first noise already says there is no cloud, the finer ones are not worked out.
+    vec2 q=vF.xy*1.7+vSeed*7.3+now.x*.05; float r=length(vK.xy), n=vn(q)*.5; if(r+(n-.5)*1.1>.96) discard;
+    n+=vn(q*2.1+3.)*.28+vn(q*4.3+9.)*.22; float a=smoothstep(1.,.25,r+(n-.5)*1.1); if(a<.01) discard;
     // Round light from above, dark folds, and the lightning behind it.
     float h=vK.y*.55+(n-.5)*1.7; vec3 c=mix(vec3(.022,.032,.060),vec3(.21,.27,.38),smoothstep(-.6,.9,h)), glow=tint*vA.y*(.35+.9*(1.-n))+WHITE*vA.y*vA.y*.35*smoothstep(.75,.2,n);
     a*=vA.x; o=vec4((c+glow)*a,a); return;

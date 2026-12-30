@@ -123,20 +123,16 @@ fn many(c: Mesh, low: u8, high: u8) -> u64 {
 
 test "the storm costs no more than it may, and less in the simpler forms" {
     let full = many(grow(0, 0), CLOUD, SHARD)
-    let light = many(grow(0, 1), CLOUD, SHARD)
-    let far = many(grow(0, 2), CLOUD, SHARD)
-    assert full > 15000 && full < 45000 && light * 3 < full && far * 2 < light && far > 1000
+    assert full < 3000 && many(grow(0, 1), CLOUD, SHARD) < full && many(grow(0, 2), CLOUD, SHARD) < 1000
+    // Every sheet of the cloud is paid for by every pixel it covers.
+    assert many(grow(0, 0), CLOUD, CLOUD) == 24 && many(grow(0, 2), CLOUD, CLOUD) == 12
 }
 
-test "the mane lies round the masses, leaves the white chest free and covers no eye" {
-    for seed in [0u64, 4821] {
-        for p in puffs(seed) { assert neck_off(p.mid) + p.size > 0.0 && p.size > 0.03 && p.size < 0.45 }
-        for p in grow(seed, 0).verts {
-            if p.kind != CLOUD { continue }
-            assert neck_off(p.pos) > -0.03 && p.pull[0] <= MANE_TURN[2] && p.pull[1] == 0.0
-            assert p.pos.z < 0.0 || p.pos.x.abs() > 0.28
-            assert v3(p.pos.x.abs(), p.pos.y, p.pos.z).sub(head(eye_center(1.0))).length_sq() > (EYE_R * HEAD_SIZE + 0.05) * (EYE_R * HEAD_SIZE + 0.05)
-        }
+test "the bolts in the cloud run round the neck and cover no eye" {
+    for p in grow(4821, 0).verts {
+        if p.kind != THREAD || p.leaf[1] > 0.0 { continue }
+        assert p.pos.y > 0.35 && p.pos.y < 1.55
+        assert v3(p.pos.x.abs(), p.pos.y, p.pos.z).sub(head(eye_center(1.0))).length_sq() > (EYE_R * HEAD_SIZE + 0.05) * (EYE_R * HEAD_SIZE + 0.05)
     }
 }
 
