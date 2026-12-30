@@ -148,6 +148,18 @@ priv fn spawn(mut s: [f64], i: u64, kind: f64, x: f64, z: f64, level: f64) {
     s[e(i, GROUNDED)] = 1.0
 }
 
+/// PLACEHOLDER: which kind lives at a place. Each region has its own animals, the water has swimmers,
+/// and now and then a stranger wanders in.
+priv fn native(mut s: [f64], x: f64, z: f64) -> u32 {
+    let h = height(x, z, WORLD)
+    let c = climate(x, z, WORLD)
+    let coin = roll(mut s) < 0.5
+    let kind: u32 = if c.ice >= c.forest && c.ice >= c.desert && c.ice >= c.storm { 6 } else if c.desert >= c.forest && c.desert >= c.storm { if coin { 5 } else { 7 } } else if c.storm >= c.forest { if coin { 9 } else { 10 } } else if coin { 3 } else { 8 }
+    if h < 0.3 { kind = if roll(mut s) < 0.5 { 4 } else { 2 } } else if h < 3.0 && roll(mut s) < 0.5 { kind = 4 }
+    if h >= 0.3 && roll(mut s) < 0.2 { kind = 2 + (roll(mut s) * (SPECIES - 2).to_f32() * 0.999).to_u32() }
+    if kind >= SPECIES { SPECIES - 1 } else { kind }
+}
+
 /// Starts a new game: the player wakes on the nearest gentle land to the world's middle.
 pub fn begin(mut s: [f64], seed: u32) {
     for i in 0..STATE { s[i] = 0.0 }
@@ -173,6 +185,16 @@ pub fn begin(mut s: [f64], seed: u32) {
     let kind = first_kind(mut s)
     s[H_UNLOCKED] = (1 << kind).to_f64()
     spawn(mut s, 0, kind.to_f64(), x, z, 1.0)
+    // Korbi: a few creatures are around you at the start. PLACEHOLDER: three, close by, at level 1.
+    for k in 1..4 {
+        let a = k.to_f64() * 2.1 + roll(mut s).to_f64()
+        let px = x + std.f64.cos(a) * (15.0 + 3.0 * k.to_f64())
+        let pz = z + std.f64.sin(a) * (15.0 + 3.0 * k.to_f64())
+        if height(px, pz, WORLD) > 0.5 {
+            let who = native(mut s, px, pz)
+            spawn(mut s, k, who.to_f64(), px, pz, 1.0)
+        }
+    }
 }
 
 priv fn turn_toward(from: f64, to: f64, most: f64) -> f64 {
@@ -349,7 +371,7 @@ priv fn blast(mut s: [f64], i: u64, reach: f64, harm: f64, arc: f64, one: bool) 
         let dx = s[e(j, X)] - s[e(i, X)]
         let dz = s[e(j, Z)] - s[e(i, Z)]
         let d = std.f64.hypot(dx, dz)
-        if d > reach + 0.4 * s[e(j, SCALE)] || (s[e(j, Y)] - s[e(i, Y)]).abs() > 1.6 { continue }
+        if d > reach + 0.4 * s[e(j, SCALE)] || (s[e(j, Y)] - s[e(i, Y)]).abs() > 2.6 { continue }
         if d > 0.3 && (dx * fx + dz * fz) / d < arc { continue }
         // A dodge in flight cannot be hit.
         if s[e(j, DODGE)] >= 0.0 { continue }
@@ -526,8 +548,8 @@ priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
     let owned = rank_of(s[H_RANKS], A_TRAIT).to_f64()
     let mend = 1.5 + (if own == T_GLOW { 1.5 * owned } else { 0.0 }) + (if own == T_WATERS && swimming { 4.0 * owned } else { 0.0 })
     s[e(0, HP)] = std.f64.min(s[e(0, HP_MAX)], s[e(0, HP)] + mend * dt)
-    // The veil: a dodge that lasts longer.
-    if own == T_VEIL && s[e(0, DODGE)] >= 0.0 && s[e(0, DODGE)] < 0.1 && owned > 0.0 { s[e(0, DODGE)] = s[e(0, DODGE)] - 0.0 }
+    // The veil: a dodge that lasts longer, by running its clock slower.
+    if own == T_VEIL && s[e(0, DODGE)] >= 0.0 { s[e(0, DODGE)] = s[e(0, DODGE)] - dt * (1.0 - 1.0 / (1.0 + 0.3 * owned)) }
     s[H_LEVELUP] = std.f64.max(0.0, s[H_LEVELUP] - dt)
     travel(mut s, 0, dt)
 }
@@ -632,14 +654,7 @@ priv fn populate(mut s: [f64], dt: f64) {
     let z = s[e(0, Z)] + std.f64.sin(a) * d
     let far = std.f64.hypot(x - s[H_HOME_X], z - s[H_HOME_Z])
     let level = std.f64.floor(1.0 + far / 350.0 + roll(mut s).to_f64() * 1.5)
-    // PLACEHOLDER: which kinds live where. Each region has its own animal, the water has swimmers,
-    // and now and then a stranger wanders in.
-    let h = height(x, z, WORLD)
-    let c = climate(x, z, WORLD)
-    let kind: u32 = if c.ice >= c.forest && c.ice >= c.desert && c.ice >= c.storm { 6 } else if c.desert >= c.forest && c.desert >= c.storm { 5 } else if c.storm >= c.forest { 2 } else { 3 }
-    if h < 0.3 { kind = if roll(mut s) < 0.5 { 4 } else { 2 } } else if h < 3.0 && roll(mut s) < 0.5 { kind = 4 }
-    if h >= 0.3 && roll(mut s) < 0.2 { kind = 2 + (roll(mut s) * (SPECIES - 2).to_f32() * 0.999).to_u32() }
-    if kind >= SPECIES { kind = SPECIES - 1 }
+    let kind = native(mut s, x, z)
     spawn(mut s, free, kind.to_f64(), x, z, level)
 }
 

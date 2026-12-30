@@ -456,7 +456,7 @@
         const dead = v => Math.abs(v) < .15 ? 0 : v, b = i => g.buttons[i] && g.buttons[i].pressed;
         mx += dead(g.axes[0] || 0); mz -= dead(g.axes[1] || 0);
         cam.yaw -= dead(g.axes[2] || 0) * dt * 3; cam.pitch = Math.max(-1.25, Math.min(.5, cam.pitch - dead(g.axes[3] || 0) * dt * 2));
-        let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) || b(4) ? 4 : 0) | (b(0) ? 8 : 0);
+        let now = (b(2) || b(7) ? 1 : 0) | (b(1) || b(5) ? 2 : 0) | (b(10) || b(6) ? 4 : 0) | (b(0) ? 8 : 0);
         held |= now; if (now) sound.wake();
         break;
       }
@@ -537,6 +537,7 @@
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;
+    let ema = 16, trial = null, rest = 0, failed = 0; const top = { ...Q };
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {
       requestAnimationFrame(tick);
@@ -554,11 +555,27 @@
       }
       for (const s of sparks) s.age += dt;
       while (sparks.length && sparks[0].age > 2) sparks.shift();
-      // Trade resolution, then grass, for a steady frame rate.
+      // Trade grass and land detail, then resolution, for a steady frame rate. Each step down is a trial:
+      // if frames do not get shorter, something else sets the pace (a browser's frame cap, a hidden tab),
+      // so the step is taken back and the ladder rests.
+      ema += (Math.min(gap, 100) - ema) * .05;
       if (++seen > 30) {
-        slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
-        if (slow > 20) { if (Q.grass > .55) Q.grass *= .85; else if (Q.split > .85) Q.split *= .93; else if (Q.grass > .3) Q.grass *= .85; else if (Q.scale > .6) Q.scale *= .9; slow = 0; seen = 10; }
-        if (quick > 600) { if (Q.split < 1.15) Q.split = Math.min(1.15, Q.split * 1.07); else if (Q.grass < 1) Q.grass = Math.min(1, Q.grass * 1.1); else if (Q.scale < 1) Q.scale = Math.min(1, Q.scale * 1.08); quick = 0; }
+        if (trial) {
+          if (--trial.left <= 0) {
+            if (ema > trial.was * .93) { Q.grass = trial.grass; Q.split = trial.split; Q.scale = trial.scale; rest = 900 * ++failed; }
+            else failed = 0;
+            trial = null; slow = 0;
+          }
+        } else if (rest > 0) rest--;
+        else {
+          slow = gap > 19.5 ? slow + 1 : Math.max(0, slow - 1); quick = gap < 17.5 ? quick + 1 : 0;
+          if (slow > 20) {
+            trial = { was: ema, left: 90, grass: Q.grass, split: Q.split, scale: Q.scale };
+            if (Q.grass > .55) Q.grass *= .8; else if (Q.split > .85) Q.split *= .9; else if (Q.grass > .3) Q.grass *= .8; else if (Q.scale > .6) Q.scale *= .85; else trial = null;
+            slow = 0;
+          }
+          if (quick > 600) { if (Q.split < top.split) Q.split = Math.min(top.split, Q.split * 1.07); else if (Q.grass < top.grass) Q.grass = Math.min(top.grass, Q.grass * 1.1); else if (Q.scale < top.scale) Q.scale = Math.min(top.scale, Q.scale * 1.08); quick = 0; }
+        }
       }
       const r = Math.min(2, devicePixelRatio || 1) * Q.scale;
       const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
