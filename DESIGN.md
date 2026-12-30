@@ -232,7 +232,8 @@ Every player's device grows the same world from the same starting number, so no 
 - An account is a secret key, made on your device when you first enter. **Twelve words**, or a QR code, bring it to another device. The twelve words are Korbi's idea.
 - **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
 - Accounts are built after flying together works.
-- About 10 to 20 players can be connected in one spot. That is an estimate to be tested.
+- Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
+- For fights: whoever leaves in the middle of one is steered by the computer until it is over, and the result reaches him when he returns (Korbi's rule). If nobody else is near, the fight waits for him.
 
 ### How progress survives
 
@@ -243,8 +244,6 @@ This is the least proven part of the design, so it gets a small test of its own 
 3. Several other online players each keep a copy of your signed record.
 4. When you return, your device asks for the copies and takes the newest one that carries valid signatures.
 5. If nobody answers, there is no world to return to, and a new one begins.
-
-The introduction could use [Trystero](https://github.com/dmotz/trystero), an existing library that connects browsers through free public relays. It encrypts the introductions, and game data never passes through the relays.
 
 ### What Korbi's rules lead to
 

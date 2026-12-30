@@ -74,6 +74,8 @@ never `/favicon.png`.
   `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
   `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
+  `together.ts` connects to other players and `player.ts` holds the player's key; `others.blood` moves the others smoothly. See `docs/together.md`.
+- `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `earlier/`: first versions, kept only to compare: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,

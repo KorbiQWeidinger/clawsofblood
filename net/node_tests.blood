@@ -51,10 +51,13 @@ test "whoever is gone is forgotten by all" {
     let left: u64 = 0
     c.run(62.0)
     for s in c.souls { if s.on { left += 1 } }
+    let wrong: u64 = 0
+    let ghosts: u64 = 0
     for s in c.souls { if s.on {
-        assert s.node.all.to_u64() == left
-        for q in s.node.known { if c.where_.lookup(q.card.id) is .Some(k) { assert c.souls[k].on } }
+        if s.node.all.to_u64() != left { wrong += 1 }
+        for q in s.node.known { if c.where_.lookup(q.card.id) is .Some(k) { if !c.souls[k].on { ghosts += 1 } } }
     } }
+    assert left > 0 && wrong == 0 && ghosts == 0
 }
 
 test "two networks that never met become one" {
