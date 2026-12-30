@@ -1,0 +1,91 @@
+/// What the page's heads-up display and menus ask of the game: the light the player's health and
+/// stamina are drawn with, and the words of the character screen.
+namespace wilds
+
+const STREAK_VS: str = """
+#version 300 es
+precision highp float;
+// A streak of motes, like a comet seen side on: a bright head on the right and a tail that is as long
+// as the streak is full. Motes drift from the head down the tail and fray away at its end.
+uniform vec4 uArc;   // head x, head y (pixels from the top left), length, thickness
+uniform vec4 uView;  // width, height, time, strength
+uniform vec4 uFill;  // how full, how full it was a moment ago, seed, 0 for the dark backing or 1 for the light
+uniform vec4 uHue;   // colour, and how far the tail bows
+out vec3 vCol; out vec2 vUv; out float vShade;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){
+  float id=float(gl_InstanceID), t=uView.z;
+  float a=hash(vec2(id,uFill.z)), b=hash(vec2(id,uFill.z+7.)), c=hash(vec2(id,uFill.z+13.));
+  float u=fract(a-t*(.010+.028*b));
+  float edge=1.-uFill.x;
+  float lit=step(edge,u), lost=step(1.-uFill.y,u)*(1.-lit);
+  float core=step(c,.64);
+  float taper=mix(.22,1.,u*u);
+  float fray=lit*exp(-(u-edge)*11.);
+  float spread=(core>.5?.26:1.5)*taper+fray*(1.2+2.4*c);
+  float v=(b-.5)*2.*spread+.3*sin(u*19.+t*2.1+c*6.283)*(1.-core)*taper;
+  float size=uArc.w*(core>.5?.62*taper:.20+.26*c)*(1.+fray*.6);
+  vec2 p=vec2(uArc.x-uArc.z*(1.-u), uArc.y+uHue.w*((u-.72)*(u-.72)/.5184-.15)+v*uArc.w);
+  // What was just lost hangs for a moment as pale motes sinking away.
+  p.y+=lost*uArc.w*(1.5+5.*c)*fract(t*.9+a);
+  float twinkle=.75+.25*sin(t*(3.+5.*b)+c*40.);
+  vec3 col=uHue.rgb*(core>.5?.085:.11*twinkle)*(.6+.8*c);
+  col+=uHue.rgb*.16*exp(-(1.-u)*16.)+vec3(.05)*exp(-(1.-u)*40.);
+  col=mix(vec3(.004,.005,.006)*core, col, lit);
+  col+=lost*vec3(.09,.08,.075)*(1.-fract(t*.9+a));
+  vShade=1.-uFill.w;
+  if(vShade>.5){ size=uArc.w*(1.5+2.2*taper); col=vec3(0.); }
+  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  p+=q*size;
+  vCol=col*uView.w; vUv=q;
+  gl_Position=vec4(p.x/uView.x*2.-1., 1.-p.y/uView.y*2., 0., 1.);
+}
+"""
+
+const STREAK_FS: str = """
+#version 300 es
+precision highp float;
+uniform vec4 uView;
+in vec3 vCol; in vec2 vUv; in float vShade; out vec4 o;
+void main(){
+  float a=exp(-dot(vUv,vUv)*3.2)-.04;
+  if(a<=0.) discard;
+  o=vShade>.5?vec4(0.,0.,0.,a*.022*uView.w):vec4(vCol*a,1.);
+}
+"""
+
+/// Copies the heads-up display's shader `id` (0 vertex, 1 fragment) into `out`; returns its length, or 0.
+@export("wilds_hud_shader")
+pub fn hud_shader(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(if id == 0 { STREAK_VS } else if id == 1 { STREAK_FS } else { "" })
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+priv fn way(moves: u8) -> str {
+    match moves {
+        FLIES => "Flies",
+        SWIMS => "Swims",
+        SLITHERS => "Slithers",
+        _ => "Runs",
+    }
+}
+
+/// What the character screen says about creature `kind`, one fact per line: name, how it moves, length,
+/// height, easy pace and flat-out pace. Then one line per ability, as `+name|what it does|which button`.
+/// PLACEHOLDER: every creature has the same four abilities until Korbi decides what each can learn.
+/// Returns the length written, or 0 if `out` is too small.
+@export("wilds_sheet")
+pub fn sheet(kind: u32, mut out: [u8]) -> u32 {
+    let t = species_traits(kind)
+    let text = "${t.name}\n${way(t.moves)}\n${t.length}\n${t.height}\n${t.pace}\n${t.dash}\n"
+    text.push("+Strike|A quick blow at whatever stands in front of you.|attack\n")
+    text.push("+Dodge|A burst of speed that nothing can hit.|dodge\n")
+    text.push("+Sprint|Flat out, for as long as your stamina lasts.|sprint\n")
+    text.push("+Leap|Off the ground and over what is in the way.|jump\n")
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}

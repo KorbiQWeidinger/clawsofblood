@@ -86,6 +86,7 @@
       sky = program(6, 7), sea = program(8, 9), down = program(6, 10), up = program(6, 11), grade = program(6, 12),
       bars = program(13, 14), bursts = program(15, 14), motes = program(16, 14);
     const none = gl.createVertexArray();
+    let ui = null; // UI> <UI
 
     const layout = (vbo, base) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -290,6 +291,10 @@
       size(w, h); plan(w, h);
       const U = uni(), time = U[35], aspect = w / h;
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
+      // UI> the character screen slides the picture aside so the player's animal stands clear of the words.
+      const slide = ui ? ui.slide(w, h) : null;
+      if (slide) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.viewport(slide[0], slide[1], w, h); }
+      // <UI
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -316,14 +321,6 @@
       if (!cam.free) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         use(bars);
-        // A dark backing first, so the player's bars read against a bright sky.
-        gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-        bar(.42, .90, .52, .030, 1, [1.25, 1.25, 1.25], 21, 700, 0, aspect);
-        bar(.54, .835, .40, .021, 1, [1.25, 1.25, 1.25], 22, 500, 0, aspect);
-        gl.blendFunc(gl.ONE, gl.ONE);
-        const hp = U[96], hurt = U[100];
-        bar(.42, .90, .52, .026, hp, hp < .3 ? [1, .12 + .1 * Math.sin(time * 9), .1] : [1, .30 + hurt, .32], 1, 520, time, aspect);
-        bar(.54, .835, .40, .017, U[97], [.25, .85, 1], 2, 340, time, aspect);
         const S = shown(), m = U;
         for (let i = 1; i < MAXE; i++) {
           const at = i * SHOWN; if (S[at] !== 1 || !S[at + 14] || S[at + 9] > 45) continue;
@@ -333,6 +330,10 @@
           const wd = Math.min(.22, 1.1 / cw);
           bar(cx - wd / 2, cy, wd, wd * .09, S[at + 8], [1, .25, .2], 10 + i, 120, time, aspect);
         }
+        // UI> the player's own health and stamina, top right, and nothing else.
+        gl.viewport(0, 0, w, h);
+        if (ui) ui.hud(w, h, U);
+        // <UI
         gl.disable(gl.BLEND);
       }
       // Bloom.
@@ -466,15 +467,19 @@
       for (let i = 0; i < n; i++) {
         const k = S[base + i * 4], ex = S[base + i * 4 + 1], ey = S[base + i * 4 + 2], ez = S[base + i * 4 + 3];
         const d = Math.hypot(ex - px, ez - pz), gain = 1 / (1 + d * .12), pan = d > .5 ? ((ex - px) * rx + (ez - pz) * rz) / d * Math.min(1, d / 6) : 0;
+        if (ui && ui.event(k, ex, ey, ez)) continue; // UI> a change of creature has its own sparks and sound <UI
         // A change of creature (12) borrows the level-up sparks and the dodge's rush of air for now.
         spark(k === 12 ? 6 : k, ex, ey, ez);
         sound.play(k === 12 ? 7 : k, gain * (k === 1 ? .35 : 1), .92 + Math.random() * .16, pan);
       }
     };
 
+    // UI> the heads-up display and the menus live in host/ui.js.
+    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw });
+    // <UI
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
-      sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
+      ui, sound, cam, Q, tiles, state, shown, kinds, stats: () => ({ ...stats, live, mb: bytesLive / 1e6, queue: queue.length }),
       height: (a, b) => x.wilds_height(a, b),
       swap: k => x.wilds_swap(stateAt, NS, k),
       step: (n, mx, mz, buttons) => { for (let i = 0; i < n; i++) x.wilds_step(stateAt, NS, mx, mz, cam.yaw, i ? buttons & ~3 & ~8 : buttons, 1 / 60); },
@@ -489,7 +494,10 @@
     const tick = now => {
       requestAnimationFrame(tick);
       const gap = Math.min(250, now - last), dt = Math.min(.1, gap / 1000); last = now;
-      const [mx, mz, held] = hands(dt);
+      let [mx, mz, held] = hands(dt);
+      // UI> the menus take the hands while they are open, and hush the world (button bit 16).
+      if (ui) { const g = ui.frame(dt, mx, mz, held | (taps & 15)); mx = g[0]; mz = g[1]; if (g[2] !== (held | (taps & 15))) { held = g[2]; taps = 0; } }
+      // <UI
       lag += dt;
       while (lag >= 1 / 60) {
         x.wilds_step(stateAt, NS, mx, mz, cam.yaw, held | (taps & 15), 1 / 60); taps = 0; lag -= 1 / 60;
