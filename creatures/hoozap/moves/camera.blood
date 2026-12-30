@@ -5,6 +5,9 @@ namespace hoozap_moves
 /// Seconds of moving after which it begins to drift back, and after which it follows him fully again.
 const STAYS: f32 = 2.5
 const BACK: f32 = 6.0
+/// The same while he has a target, and how fast it swings after him then and otherwise.
+const SOON: [f32; 2] = [0.6, 1.6]
+const SWINGS: [f32; 2] = [4.2, 6.5]
 /// How far down and up one can look.
 const STEEP: [f32; 2] = [-1.35, 1.25]
 /// The closest and the farthest, in parts of the usual distance.
@@ -27,6 +30,9 @@ pub struct Camera {
     /// What the player has asked to turn and is not turned yet, and for how long he has moved since.
     owed: [f32; 2] = [0.0, 0.0]
     since: f32 = 100.0
+    /// Whether he has a target, which the view must not lose, and how much of that is reached.
+    pub fights: bool = false
+    keen: f32 = 0.0
     /// How much he is on the ground, eased.
     pub foot: f32 = 0.0
     /// Half the height of the picture at one metre.
@@ -55,13 +61,14 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
         turned[i] = c.owed[i] * ease(20.0, dt)
         c.owed[i] -= turned[i]
     }
-    let back = smooth(STAYS, BACK, c.since)
+    c.keen += ((if c.fights { 1.0 } else { 0.0 }) - c.keen) * ease(3.0, dt)
+    let back = mix(smooth(STAYS, BACK, c.since), smooth(SOON[0], SOON[1], c.since), c.keen)
     let off = b.yaw - c.yaw
     let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
     // On the ground he runs where the picture points, so there it follows slowly, and not at all when he comes toward it.
     let calm = 1.5 * sat(b.own() / RUN) * smooth(3.0, 1.9, off.abs())
     // In the air it swings after him like a weight on a spring, so that it neither starts nor stops with a jerk.
-    let pull = mix(4.2, 0.0, c.foot) * back
+    let pull = mix(mix(SWINGS[0], SWINGS[1], c.keen), 0.0, c.foot) * back
     c.spin += (pull * pull * off - 2.0 * std.f32.max(pull, 3.0) * c.spin) * dt
     c.yaw += c.spin * dt + off * ease(calm * c.foot * back, dt) + turned[0]
     c.yaw -= std.f32.round(c.yaw / std.f32.TAU) * std.f32.TAU
@@ -111,6 +118,13 @@ fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, 
     c.x = b.x + to.x.to_f64()
     c.y = b.y + to.y.to_f64()
     c.z = b.z + to.z.to_f64()
+}
+
+/// Whether a place is in the picture.
+pub fn Camera.sees(c: Camera, x: f64, y: f64, z: f64, aspect: f32) -> bool {
+    let to = math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32())
+    let deep = -to.dot(c.back) * c.wide * 0.97
+    deep > 0.0 && to.dot(c.right).abs() < deep * aspect && to.dot(c.up).abs() < deep
 }
 
 /// The yaw it looks along.

@@ -1,7 +1,8 @@
 /// The attacks of one fighter. A new one may begin while the last is still under way: feathers fly on while the shock
 /// bursts. Whoever steers him, a player or a computer, presses one of two buttons, and short combinations of them pick the
 /// attack: one is the volley, one-one the shock, one-one-two the strike, and two alone the jump. Every press strikes at
-/// once, and the next one within half a second carries the combination on.
+/// once, and the next one within half a second carries the combination on. The whole combination costs what its last attack
+/// costs: each press only adds what is missing.
 namespace hoozap_moves
 
 /// Seconds in which the next press still belongs to the combination, and how long a press waits for its turn. So one that
@@ -19,6 +20,8 @@ pub struct Strikes {
     tries: f32 = 0.0
     /// How often button one was pressed in this combination, and the seconds since.
     chain: u32 = 0
+    /// The attack that came last in this combination, for what the next one costs.
+    before: u32 = 0
     since: f32 = 100.0
 }
 
@@ -49,10 +52,14 @@ pub fn Strikes.ask(mut s: Strikes, kind: u32) {
 /// The attack to begin now, 0 for none. The caller plans it, looks how far its ways are free and calls `begin`.
 pub fn Strikes.wants(s: Strikes) -> u32 { s.asked[0] }
 
+/// Whether he has too little strength left for the attack he wants next.
+pub fn Strikes.tired(s: Strikes, b: Bird) -> bool { b.short_of(price(s.wants(), s.before)) }
+
 /// Begins what was planned, if he can.
 pub fn Strikes.begin(mut s: Strikes, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
     let next = s.now
-    if !next.start(mut b, p, k, room) { return false }
+    if !next.start(mut b, Plan { after: s.before, ..p }, k, room) { return false }
+    s.before = p.kind
     if !s.now.over() {
         // The one that is nearly over makes room.
         let i: u64 = if s.past[0].over() || (!s.past[1].over() && s.past[0].mark < s.past[1].mark) { 0 } else { 1 }
@@ -68,6 +75,7 @@ pub fn Strikes.begin(mut s: Strikes, mut b: Bird, p: Plan, k: u64, room: f32) ->
 pub fn Strikes.forget(mut s: Strikes) {
     s.asked = [0; 3]
     s.chain = 0
+    s.before = 0
 }
 
 /// Lets `dt` seconds pass, see `Attack.step`. Returns the seconds that are left for his flight.
@@ -75,7 +83,10 @@ pub fn Strikes.step(mut s: Strikes, mut b: Bird, dt: f32) -> f32 {
     s.since += dt
     if s.asked[0] != 0 {
         s.tries -= dt
-        if s.tries <= 0.0 { s.asked = [0; 3] }
+        if s.tries <= 0.0 {
+            s.asked = [0; 3]
+            s.before = 0
+        }
     }
     for i in 0..2 {
         let still = b

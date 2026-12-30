@@ -158,12 +158,26 @@ interface Window {
   // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
   // circle covers another.
   const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(); document.body.append(ring);
+  // Its circle stays inside the picture and beside what stands at the top. When he is out of the picture it waits at the
+  // edge on his side.
+  const EDGE = 34, corners = ['hud', 'online'].map(id => document.getElementById(id)!);
+  const place = (n: Float32Array, size: number) => {
+    const w = n[15], wide = innerWidth / 2, high = innerHeight / 2, boxes = corners.map(e => e.getBoundingClientRect()), hud = boxes[0], side = innerWidth - hud.right + EDGE / 2, top = hud.top + EDGE / 2;
+    // From the middle of the picture to the middle of the circle. Whoever is behind is mostly to the side.
+    let px = w > 0 ? n[12] / w * wide : (Math.sign(n[12]) || 1) * Math.max(Math.abs(n[12]), -w) * wide, py = (w > 0 ? -n[13] / w : -n[13]) * high - (w > 1 ? 1.15 * size / (n[23] * w) * high + EDGE / 2 : 0);
+    const out = Math.max(Math.abs(px) / (wide - side), Math.abs(py) / (high - top)); if (w <= 0 || out > 1) { px /= out; py /= out; }
+    for (const b of boxes) if (b.width && px + wide > b.left - EDGE / 2 - 6 && px + wide < b.right + EDGE / 2 + 6) py = Math.max(py, b.bottom + 6 + EDGE / 2 - high);
+    return `translate(${(px + wide).toFixed(1)}px,${(py + high).toFixed(1)}px) translate(-50%,-50%)`;
+  };
+  /** Who has this number, wherever he is. */
+  const rival = (who: number) => wild.find(b => b.seed === who);
   const greet = (dt: number) => {
     const far = (b: typeof wild[number]) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: typeof wild[number]) => inView(b.numbers);
-    for (const seed of met.keys()) { const b = wild.find(b => b.seed === seed); if (!b || far(b) > PART) met.delete(seed); }
+    for (const seed of met.keys()) { const b = rival(seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     // The one the player has as his target keeps it.
-    const held = Menu.isOpen ? 0 : x.play_target(id) >>> 0; if (held && wild.some(b => b.seed === held)) { foe.seed = held; foe.left = SHOWS; const b = wild.find(b => b.seed === held)!; met.set(held, b.health); tell(b.level, b.health); }
+    const held = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
+    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.level, mine.health); }
     else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
@@ -175,10 +189,10 @@ interface Window {
         met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health);
       }
     }
-    const b = foe.left > -FADES && state[2] < 0 ? wild.find(b => b.seed === foe.seed) : undefined, on = !!b && inside(b);
+    const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || inside(b));
     if (!on) foe.left = Math.min(foe.left, -FADES);
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
-    ring.style.transform = over(b.numbers, b.at[3]);
+    ring.style.transform = place(b.numbers, b.at[3]);
   };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };

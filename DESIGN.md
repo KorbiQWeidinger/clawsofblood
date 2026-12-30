@@ -117,7 +117,7 @@ flowchart LR
 - The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
-- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
 
 This replaces the two curved particle bars.
 
@@ -158,12 +158,14 @@ This replaces the wheel and switching in the middle of a fight.
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
+- **A combination costs what its last attack costs**, not the sum: Lightning Strike takes 38 stamina with everything before it.
+- **In a fight you never lose the enemy.** The view turns to him by itself, and soon again after you looked around by hand.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
-- **Teaming up should be hard: a ranged attack hits the closest enemy.**
+- **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
 **Proposed**
