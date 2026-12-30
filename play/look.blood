@@ -226,6 +226,8 @@ const TUNNEL_F: str = """
 precision highp float;
 // The size of the picture; how far the tunnel has closed in, how far one has come, how fast it is, how far its end is open.
 uniform vec2 size; uniform vec4 ride; uniform vec3 tint; out vec4 o;
+// 1 while somebody flies in the tunnel. He is in the picture already, with nothing but black around him.
+uniform float around; uniform highp sampler2D uDepth;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 // Noise that closes round the tunnel after `n` cells.
 float noise(vec2 p,float n){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); float a=mod(i.x,n), b=mod(i.x+1.,n); return mix(mix(hash(vec2(a,i.y)),hash(vec2(b,i.y)),f.x),mix(hash(vec2(a,i.y+1.)),hash(vec2(b,i.y+1.)),f.x),f.y); }
@@ -250,6 +252,7 @@ void main(){
   float edge=(noise(vec2(a*18.,way*.10),18.)-.5)*.5, in_=smoothstep(0.,.35,r*.55+edge*.4-(1.-ride.x)*1.7+.02*step(1.,ride.x)+.4*ride.x);
   float hole=ride.w*3.2, rim=r-hole-edge*min(1.,ride.w*3.)*.5; if(ride.w>0.){ in_*=smoothstep(0.,.10,rim); c+=tint*2.2*exp(-abs(rim)*9.)*(1.-ride.w*.6); }
   c*=.62; c=c/(1.+max(c.r,max(c.g,c.b))); o=vec4(c*in_,in_);
+  if(around>.5){ ivec2 at=ivec2(gl_FragCoord.xy); float free=0.; for(int i=0;i<9;i++) free+=step(1.,texelFetch(uDepth,clamp(at+ivec2(i%3-1,i/3-1),ivec2(0),ivec2(size)-1),0).r)/9.; o=vec4(c*in_*free,0.); }
 }
 """
 

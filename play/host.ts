@@ -320,7 +320,8 @@ interface Window {
     flock = x.play_wild_open(); if (!flock) throw Error('no room for the wild ones');
     duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (seed, level, at) => win(seed, level, at, true), me: () => ({ seed: me, level: Collection.strength().level }) });
 
-    const none = gl.createVertexArray();
+    // Whoever leaves the team has a flight of his own while he is seen in the tunnel.
+    let farewell = 0n; const leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
     const egg = (() => {
       const N = 32000, textO = room<Uint8Array>(owl, TEXT), make = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); }, p = program(make(5), make(6));
@@ -384,6 +385,11 @@ interface Window {
         keep(); return true;
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
+      parting(_seed, t, dt, calm) {
+        if (!farewell) farewell = x.play_start(0, 400, 0, 0, aspect()); const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
+        if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }
+        x.play_see(farewell, canvas.height, viewAt, VIEW, camAt, 5); const n = new Float32Array(x.memory.buffer, viewAt, VIEW); leaver.set(n.subarray(16, 80)); leaver.set(n.subarray(132, 140), 64); return part;
+      },
     }, comer(me));
     if (TRY || HATCH) Title.skip();
     if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
@@ -391,7 +397,7 @@ interface Window {
     /** Beaten while he was away. */
     const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), birds.ready(next)); };
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    const lose = () => Collection.lose(seed => owl.hoozap_met(seed)), leave = (beaten: boolean) => {
+    const lose = () => { const gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], birds.ready(gone)); }, leave = (beaten: boolean) => {
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
       const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next), beaten);
     };
@@ -411,6 +417,7 @@ interface Window {
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
+      if (Title.part > 0) return birds.solid([{ seed: Title.parting, numbers: leaver, me: true, whole: Title.part, tint: birds.tint(Title.parting) }], clock);
       if (eggs.length) {
         gl.useProgram(egg.p.p); gl.bindVertexArray(egg.va); gl.uniformMatrix4fv(egg.p.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(egg.p.u('clock'), clock % 1000);
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
@@ -422,6 +429,7 @@ interface Window {
     if (run) Title.resume();
     light = clock => {
       gl.enable(gl.BLEND);
+      if (Title.part > 0) { gl.blendFunc(gl.ONE, gl.ONE); birds.light(); gl.disable(gl.BLEND); return; }
       // First the shade he throws on the ground.
       if (!Title.hidden && burst()[0] < 1 && v[150] > .01) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u('lens'), false, v.subarray(0, 16)); gl.uniform4fv(shade.u('spot'), v.subarray(144, 148)); gl.uniform4fv(shade.u('lie'), v.subarray(148, 152)); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.blendFunc(gl.ONE, gl.ONE);
@@ -458,7 +466,7 @@ interface Window {
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
+    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
