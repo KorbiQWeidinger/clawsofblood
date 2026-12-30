@@ -68,6 +68,8 @@ A move is three things, each in its own file:
 | `pose.blood` | turns the movement into numbers for the joints | the rules' inside |
 | `camera.blood` | follows | |
 
+**Every move can be seen alone** at `/assets/creatures/hoozap/moves`, one of them with `?move=dive`, also in slow motion. `show.blood` flies each with a fixed player in calm air, `moves.ts` lists them. A new move needs one arm in `part` (`show.blood`) and one line in `LIST` (`moves.ts`) whose `id` is the number of that arm.
+
 The rules are told about the world in `Around`: how the air moves there, and how high the ground is now and a little ahead. **Whoever puts a creature into a biome fills `Around` and changes neither.**
 
 That happens in one file, `play/land.blood`, the only place where creature and biome meet:

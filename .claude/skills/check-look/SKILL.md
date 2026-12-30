@@ -19,6 +19,10 @@ A creature or anything on the inspection page, `shot(view, width, height)`:
 
     'front=shot({yaw:0},900,600)' 'back=shot({yaw:Math.PI},900,600)' 'face=shot({far:4,focus:[0,1.1,0]},900,600)'
 
+One moment of a move, at `assets/creatures/hoozap/moves`, by the name of the move and the seconds into it:
+
+    'dive=shot({...(await window.Moves).at("dive",1.8),yaw:.7},900,600)'
+
 The game, `await flight.picture(width, height, { yaw, up, far })` at the address `''`, with `yaw` from behind him:
 
     'turn=(flight.fly(2,{turn:.4,flap:1}), await flight.picture(960,540,{yaw:2.4,up:.2,far:9}))'
