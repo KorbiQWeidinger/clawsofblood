@@ -35,6 +35,9 @@ const ASIDE: f32 = 1.25
 const UPWARD: f32 = 0.70
 /// A jump bends toward a target at most this far, as an angle.
 const BEND: f32 = 0.50
+/// When nobody is there, how far from straight ahead somebody may be to be aimed at instead: a player who turns toward an
+/// enemy and jumps means him.
+const FRONT: f32 = 0.75
 /// The chance to hit something close that stands still, and what is always left of it.
 const SURE: f32 = 0.95
 const LUCKY: f32 = 0.10
@@ -127,9 +130,15 @@ pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
     let up = std.f32.clamp(b.climb * 0.5 + std.f32.clamp(wish.climb, -1.0, 1.0) * UPWARD, -0.9, 0.9)
     let high = std.f32.max(up, 0.0)
     let p = Plan { ways: [toward(yaw, up), toward(yaw, high + 0.35), toward(yaw, high + 0.75), toward(yaw, 1.30)] }
-    let most = std.f32.cos(BEND)
+    if !p.aim(a, b, p.ways[0], BEND, 0.0, lives) { let _ = p.aim(a, b, b.way(), FRONT, wish.turn, lives) }
+    p
+}
+
+/// Aims at the best of `lives` within `bend` of the way `asked`. Whoever lies clearly on the other side than `turn` is
+/// left alone: the player wants to get away from him. Returns whether there was somebody.
+priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, turn: f32, lives: [Life]) -> bool {
+    let most = std.f32.cos(bend)
     let like: f32 = -1.0
-    let asked = p.ways[0]
     for l in lives {
         if l.health <= 0 { continue }
         // Where it will be when he comes by, seen from where he will be when he sets off.
@@ -143,6 +152,9 @@ pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
         // The closest one counts, and one straight ahead counts more.
         let worth = near - 0.25 * far / JUMP
         if near < most || worth <= like { continue }
+        // How far to his right it is.
+        let right = way.z * std.f32.sin(b.yaw) + way.x * std.f32.cos(b.yaw)
+        if right * turn < -0.2 { continue }
         like = worth
         p.aimed = l.who
         p.chance = chance(l, way, far)
@@ -157,7 +169,7 @@ pub fn Attack.plan(a: Attack, b: Bird, wish: Wish, lives: [Life]) -> Plan {
             p.ways[0] = past.scale(1.0 / past.length())
         }
     }
-    p
+    like > -1.0
 }
 
 /// Which way of a plan to take when each is free for `room` metres: the first with a whole jump, else the longest.
