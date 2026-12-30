@@ -2,7 +2,7 @@
 // ?seed=4821 shows another one.
 
 (async () => {
-  const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas), name = Object.keys(FORMS)[0], title = document.title.split(' ')[0];
+  const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas), title = document.title.split(' ')[0], name = title.toLowerCase();
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
     const form = await Form(gl, name), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed);

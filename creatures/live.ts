@@ -13,7 +13,7 @@
       if (!gl) throw Error('WebGL 2 is needed, which this browser does not offer');
       const make = async () => {
         for (const name of new Set(wanted.map(w => w.key))) try {
-          FORMS[name] ??= await fetch(new URL(`${name}.wasm${source.search}`, source)).then(r => { if (!r.ok) throw Error(`${r.status}`); return r.arrayBuffer(); });
+          FORMS[moduleOf(name)] ??= await fetch(new URL(`${moduleOf(name)}.wasm${source.search}`, source)).then(r => { if (!r.ok) throw Error(`${r.status}`); return r.arrayBuffer(); });
           const form = await Form(gl, name);
           for (const whole of new Set(wanted.filter(w => w.key === name).map(w => w.whole))) { await new Promise(r => setTimeout(r)); form.grow(0, whole ? 0 : 1); }
           forms.set(name, form);

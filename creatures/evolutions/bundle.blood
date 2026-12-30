@@ -1,7 +1,7 @@
 /// Folds the modules, the inspection page and its scripts into one HTML file.
 ///
-/// `blood run evolutions.bundle.main -- evolutions OUT.html FORM...` makes the page of all evolutions,
-/// `blood run evolutions.bundle.main -- alone OUT.html FORM` the page of one form.
+/// `blood run evolutions.bundle.main -- evolutions OUT.html PACKAGE...` makes the page of all evolutions,
+/// `blood run evolutions.bundle.main -- alone OUT.html FORM PACKAGE` the page of one form from the package that holds it.
 namespace evolutions.bundle
 
 priv fn module(name: str) -> str needs { std.sys.Host } fails { std.sys.IoError } {
@@ -12,7 +12,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() < 3 {
-            std.sys.Stdio.eprintln("usage: bundle evolutions|alone OUT.html FORM...")
+            std.sys.Stdio.eprintln("usage: bundle evolutions OUT.html PACKAGE... | alone OUT.html FORM PACKAGE")
             return
         }
         let all = args[0] == "evolutions"
@@ -22,7 +22,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let form = std.sys.Fs.read_text("../../build/js/creatures/evolutions/form.js")?
         let host = std.sys.Fs.read_text("../../build/js/creatures/evolutions/${args[0]}.js")?
         let modules = ""
-        for i in 2..args.len() { modules = "$modules${args[i]}:\"${module(args[i])?}\"," }
+        let first: u64 = if all { 2 } else { 3 }
+        for i in first..args.len() { modules = "$modules${args[i]}:\"${module(args[i])?}\"," }
         let title = if all { "Evolutions" } else { "${args[2][0..1].upper()}${args[2][1..args[2].len()]}" }
         let own = if all { module("evolutions")? } else { "" }
         let host = "const FORMS={$modules};\n$form\n$host"
