@@ -433,6 +433,10 @@
       const s = stands.find(s => s.d < 12 && !s.ghost && s.p.shape < 9), pulse = s ? (((.08 - clock * .21 + s.p.beat) % 1) + 1) % 1 < .12 : false;
       if (pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
       near = pulse;
+      // Sounds that never stop: they only change with where you are.
+      const f = fall();
+      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) });
+      window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 });
     };
     const tick = now => {
       requestAnimationFrame(tick);
