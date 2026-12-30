@@ -1,0 +1,196 @@
+/// How Hoozap flies. This file knows nothing of the world he flies in: whoever calls it says how the air moves where he
+/// is and how high the ground reaches, so the same flight works over any land.
+///
+/// He is held up by moving through the air and by nothing else. Gliding trades height for speed, beating his wings
+/// costs stamina and gives both. Too slow, his wings no longer carry him: the nose drops and he sinks until he is fast
+/// again. So he can never stand still in the air.
+///
+/// Metres, seconds and radians. At yaw 0 he flies along -z, a positive yaw turns right, a positive climb goes up.
+namespace flight
+
+const GRAVITY: f32 = 9.8
+/// The speed at which outstretched wings carry him best.
+pub const CRUISE: f32 = 10.0
+/// Below this he stalls, and he has to reach the other one to fly again.
+pub const STALL: f32 = 6.2
+const CAUGHT: f32 = 8.8
+/// What the air takes from him in a glide: by speed, and by how hard the wings have to carry.
+const SMOOTH: f32 = 0.046
+const CARRY: f32 = 0.040
+/// How hard his wings push at full effort, in parts of his weight.
+const PUSH: f32 = 0.78
+/// Wing beats a second.
+const BEATS: f32 = 2.5
+/// Part of a beat that goes down. Only this part pushes.
+pub const DOWN: f32 = 0.54
+/// Stamina a second: what full effort costs, and what gliding gives back after a short rest.
+pub const COST: f32 = 0.115
+pub const REST: f32 = 0.080
+const PAUSE: f32 = 0.7
+/// Once worn out he has to recover this much before he can beat his wings again.
+pub const READY: f32 = 0.22
+/// How low he flies at most, until he can land.
+pub const LOW: f32 = 1.6
+/// How far ahead he looks for the ground, in seconds.
+pub const AHEAD: [f32; 6] = [0.15, 0.4, 0.8, 1.3, 1.9, 2.6]
+/// The longest step that is calculated at once.
+const STEP: f32 = 1.0 / 120.0
+
+/// What the player asks for: turn right and climb from -1 to 1, beat the wings and dive from 0 to 1.
+@derive(Copy)
+pub struct Wish { pub turn: f32 = 0.0, pub climb: f32 = 0.0, pub flap: f32 = 0.0, pub dive: f32 = 0.0 }
+
+/// The world where he is: how the air moves, the ground under him, the ground where he will be after each of `AHEAD`, and
+/// the heights between which the air grows too thin to climb in by beating his wings.
+@derive(Copy)
+pub struct Around { pub air: math.Vec3, pub ground: f32, pub ahead: [f32; 6], pub roof: [f32; 2] = [260.0, 420.0] }
+
+@derive(Copy)
+pub struct Bird {
+    pub x: f64 = 0.0
+    pub y: f64 = 60.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub climb: f32 = 0.0
+    /// Through the air, not over the ground.
+    pub speed: f32 = 11.0
+    /// How far he leans into a turn, to the right.
+    pub bank: f32 = 0.0
+    /// What the wings carry, in parts of his weight.
+    pub load: f32 = 1.0
+    /// Where in a wing beat he is, from 0 to 1. It starts with the wings up.
+    pub beat: f32 = 0.0
+    pub beating: bool = false
+    /// How hard he beats, eased.
+    pub effort: f32 = 0.0
+    pub tuck: f32 = 0.0
+    pub stamina: f32 = 1.0
+    pub worn: bool = false
+    pub stalled: bool = false
+    /// Seconds since the last beat.
+    pub rest: f32 = 0.0
+    /// The air around him as he feels it.
+    pub air: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    /// How far he is asked to turn, eased, for the head and tail.
+    pub lean: f32 = 0.0
+}
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+
+/// The direction he flies in.
+pub fn Bird.way(b: Bird) -> math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(b.yaw)
+    let (sc, cc) = std.f32.sin_cos(b.climb)
+    math.Vec3.new(sy * cc, sc, -cy * cc)
+}
+
+/// Moves him by `dt` seconds. The result hardly depends on how many frames the time is cut into.
+pub fn Bird.step(mut b: Bird, wish: Wish, near: Around, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let d = std.f32.min(left, STEP)
+        b.tick(wish, near, d)
+        left -= d
+    }
+}
+
+priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
+    let ask = sat(wish.flap)
+    let dive = sat(wish.dive)
+    b.air = b.air.add(near.air.sub(b.air).scale(ease(2.5, dt)))
+    b.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - b.lean) * ease(6.0, dt)
+
+    // Wing beats come whole: a tap gives one, and one that has begun is finished.
+    if b.stamina <= 0.0 { b.worn = true }
+    if b.stamina >= READY { b.worn = false }
+    let can = ask > 0.05 && !b.worn && dive < 0.5
+    if can && !b.beating {
+        b.beating = true
+        b.beat = 0.0
+    }
+    let push: f32 = 0.0
+    if b.beating {
+        if can { b.effort += (mix(0.45, 1.0, ask) - b.effort) * ease(9.0, dt) }
+        // A slow bird beats faster.
+        b.beat += dt * BEATS * mix(0.82, 1.0, b.effort) * mix(1.18, 0.92, smooth(6.0, 16.0, b.speed))
+        if b.beat < DOWN {
+            let s = std.f32.sin(b.beat / DOWN * std.f32.PI)
+            push = b.effort * s * s * 2.0 / DOWN
+        }
+        b.stamina = std.f32.max(0.0, b.stamina - COST * b.effort * dt)
+        b.rest = 0.0
+        if b.beat >= 1.0 {
+            b.beat -= 1.0
+            if !can {
+                b.beating = false
+                b.beat = 0.0
+            }
+        }
+    } else {
+        b.effort += (0.0 - b.effort) * ease(6.0, dt)
+        b.rest += dt
+        if b.rest > PAUSE { b.stamina = std.f32.min(1.0, b.stamina + REST * dt) }
+    }
+    b.tuck += (dive - b.tuck) * ease(if dive > b.tuck { 7.0 } else { 4.5 }, dt)
+
+    // Where he wants to go. Left alone he glides, and climbs a little while he beats his wings.
+    let up = std.f32.clamp(wish.climb, -1.0, 1.0)
+    let rest = mix(-0.085, 0.16, sat(b.effort * 1.2))
+    let goal = if up > 0.0 { mix(rest, 0.80, up) } else { mix(rest, -0.95, -up) }
+    // While he beats his wings he climbs only as steeply as he can without losing the air under them.
+    if goal > 0.0 { goal *= mix(1.0, smooth(6.6, 9.4, b.speed), sat(b.effort * 1.5)) }
+    goal = mix(goal, std.f32.min(goal, -1.05 - 0.30 * std.f32.max(-up, 0.0)), b.tuck)
+    if b.speed < STALL { b.stalled = true }
+    if b.speed > CAUGHT { b.stalled = false }
+    if b.stalled { goal = std.f32.min(goal, -0.60) }
+
+    // Until he can land he pulls up by himself: he looks along his way and steers clear of whatever rises there.
+    let over = std.f32.max(b.speed * std.f32.cos(b.climb), 3.0)
+    let clear: f32 = -1.6
+    for i in 0..AHEAD.len() {
+        let far = over * AHEAD[i]
+        clear = std.f32.max(clear, std.f32.atan2(near.ahead[i] + LOW * 1.3 - b.y.to_f32(), far))
+    }
+    let guard = clear > goal && clear > b.climb - 0.25
+    if clear > goal { goal = std.f32.min(clear + 0.05, 1.2) }
+
+    // The wings carry more the faster he is. More than they can carry, he cannot be asked for.
+    let q = b.speed * b.speed / (CRUISE * CRUISE)
+    let most = std.f32.min(3.6, q * 1.95 + 0.7 * b.effort) * mix(1.0, 0.30, b.tuck)
+    if guard { most = std.f32.max(most, 3.0) }
+    b.bank += (b.lean * mix(mix(0.85, 1.15, smooth(11.0, 17.0, b.speed)), 0.70, b.tuck) * (if b.stalled { 0.5 } else { 1.0 }) - b.bank) * ease(4.2, dt)
+    let (sb, cb) = std.f32.sin_cos(b.bank)
+    let bend = std.f32.clamp((goal - b.climb) * 3.2, -1.7, 1.7)
+    let need = (bend * b.speed / GRAVITY + std.f32.cos(b.climb)) / std.f32.max(cb, 0.35)
+    let load = std.f32.clamp(need, -0.5, most)
+    b.load += (load - b.load) * ease(14.0, dt)
+    b.climb += (load * cb - std.f32.cos(b.climb)) * GRAVITY / std.f32.max(b.speed, 4.0) * dt
+    b.climb = std.f32.clamp(b.climb, -1.45, 1.3)
+    b.yaw += load.abs() * sb * GRAVITY / (std.f32.max(b.speed, 5.0) * std.f32.max(std.f32.cos(b.climb), 0.4)) * dt
+    if b.yaw > std.f32.PI { b.yaw -= std.f32.TAU }
+    if b.yaw < -std.f32.PI { b.yaw += std.f32.TAU }
+
+    // Asking the wings for more than they can carry brakes him.
+    let strain = sat((need - most) * 0.8) * (1.0 - b.tuck)
+    let drag = SMOOTH * mix(1.0, 0.60, b.tuck) * q * (1.0 + 0.06 * q) + CARRY * load * load / std.f32.max(q, 0.2) + 0.10 * strain
+    // Strong when he is slow, weaker the faster the air already is.
+    let thin = std.f32.min(1.0, std.f32.pow(CRUISE / std.f32.max(b.speed, 1.0), 1.5))
+    let high = 1.0 - smooth(near.roof[0], near.roof[1], b.y.to_f32())
+    b.speed += (PUSH * push * thin * high - drag - std.f32.sin(b.climb)) * GRAVITY * dt
+    b.speed = std.f32.clamp(b.speed, if guard { STALL + 0.6 } else { 3.0 }, 42.0)
+
+    let v = b.way().scale(b.speed).add(b.air)
+    b.x += (v.x * dt).to_f64()
+    b.y += (v.y * dt).to_f64()
+    b.z += (v.z * dt).to_f64()
+    // The last word has the ground.
+    let floor = (near.ground + LOW * 0.75).to_f64()
+    if b.y < floor {
+        b.y += (floor - b.y) * ease(18.0, dt).to_f64()
+        b.climb = std.f32.max(b.climb, 0.0)
+    }
+}

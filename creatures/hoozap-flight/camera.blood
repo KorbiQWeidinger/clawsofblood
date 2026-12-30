@@ -1,0 +1,59 @@
+/// The camera that follows him. It swings round behind him with a little delay and steps back when he is fast.
+namespace flight
+
+@derive(Copy)
+pub struct Camera {
+    pub x: f64 = 0.0
+    pub y: f64 = 62.0
+    pub z: f64 = 8.0
+    yaw: f32 = 0.0
+    climb: f32 = 0.0
+    roll: f32 = 0.0
+    far: f32 = 4.6
+    /// Half the height of the picture at one metre.
+    pub wide: f32 = 0.60
+    /// Where the player looks, away from straight ahead.
+    look: [f32; 2] = [0.0, 0.0]
+    pub right: math.Vec3 = math.Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+    pub up: math.Vec3 = math.Vec3 { x: 0.0, y: 1.0, z: 0.0 }
+    pub back: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 1.0 }
+}
+
+/// Puts the camera behind the bird at once.
+pub fn Camera.behind(b: Bird, aspect: f32) -> Camera {
+    let c = Camera { yaw: b.yaw, climb: b.climb * 0.6 }
+    c.follow(b, [0.0, 0.0], aspect, 0.0)
+    c
+}
+
+pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f32) {
+    let off = b.yaw - c.yaw
+    let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
+    c.yaw += off * ease(3.6, dt)
+    c.climb += (b.climb * 0.62 - c.climb) * ease(3.0, dt)
+    c.roll += (b.bank * 0.20 - c.roll) * ease(3.5, dt)
+    let fast = smooth(10.0, 32.0, b.speed)
+    c.far += (mix(4.3, 5.6, fast) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(3.0, dt)
+    c.wide += (mix(0.56, 0.80, fast) - c.wide) * ease(2.5, dt)
+    for i in 0..2 { c.look[i] += (look[i] - c.look[i]) * ease(9.0, dt) }
+    let yaw = c.yaw + c.look[0]
+    let up = std.f32.clamp(c.climb - 0.20 + c.look[1], -1.35, 1.35)
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let (su, cu) = std.f32.sin_cos(up)
+    c.back = math.Vec3.new(-sy * cu, -su, cy * cu)
+    let right = math.Vec3.new(cy, 0.0, sy)
+    let over = c.back.cross(right)
+    let (sr, cr) = std.f32.sin_cos(c.roll)
+    c.right = right.scale(cr).sub(over.scale(sr))
+    c.up = over.scale(cr).add(right.scale(sr))
+    // He sits a little below the middle, so that the way ahead is free.
+    let to = c.back.scale(c.far).add(over.scale(0.80))
+    c.x = b.x + to.x.to_f64()
+    c.y = b.y + to.y.to_f64()
+    c.z = b.z + to.z.to_f64()
+}
+
+/// What turns a place, seen from the camera, into the picture.
+pub fn Camera.lens(c: Camera, aspect: f32, near: f32, far: f32) -> math.Mat4 {
+    math.Mat4.perspective_rh_no(2.0 * std.f32.atan(c.wide), aspect, near, far).mul(math.Mat4.look_to_rh(math.Vec3.new(0.0, 0.0, 0.0), c.back.neg(), c.up))
+}

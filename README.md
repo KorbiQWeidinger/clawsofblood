@@ -64,6 +64,15 @@ never `/favicon.png`.
 - `creatures/hoozap-bold/`: Hoozap from triangles in a comic style: one skin over the whole bird with painted fur on it, in a mirrored rest pose for a rig.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
+- `creatures/hoozap-bold/rig/rig.blood`: the joints of the bird built from triangles, as the graphics card moves them.
+- `creatures/hoozap-flight/`: how Hoozap flies, without a page. `flight.blood` holds the rules of flying and knows nothing of the
+  world, so any land can use it: it is told how the air moves, how high the ground is and what lies ahead (`Around`). `pose.blood` turns the
+  flight into joints, `camera.blood` follows him.
+- `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
+  from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
+  attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
+- `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `biomes/voltwood-assets/`: each asset of Voltwood alone or six versions side by side. A version is a
   number: `?fern=4821` always grows the same fern with the forest's own code, drawn by the forest's own `host.js`. What there is

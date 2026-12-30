@@ -125,7 +125,7 @@ interface Window {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
       const set = (b: typeof ready[number], own: Grown, i: number) => {

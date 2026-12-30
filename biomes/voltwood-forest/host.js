@@ -151,7 +151,15 @@
       gl.bindVertexArray(null);
       return { va, vbo, n: 0, fill(at, n) { gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, floats(at, n * 8), usage); this.n = n; } };
     };
-    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); };
+    // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture.
+    //   cam       x, y, z, yaw, pitch and step(seconds), as in engine/fly.js
+    //   open      gets gl and what it may ask the forest for: near(x, z, reach) lists what stands around a place
+    //   view      may change the camera's numbers after voltwood_view has written them
+    //   solid     draws into the multisampled picture before the sky, light adds light after it; both leave gl as it was
+    //   seen      where they are, from the camera, and how wide the leaves in between make room
+    //   lines     adds to the readout; ready is called once the forest has grown
+    const flyer = window.Flyer;
+    const uniAt = alloc(96 * 4), uni = () => floats(uniAt, 48), use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
     const pushes = new Float32Array(16), gusts = [];
     const push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
@@ -200,8 +208,8 @@
     const STAGE = [[0, -5.6, 1.15, -5.4, 2.2, .98, .3], [5, 8.6, .1, .4, -.35, 1.3, .7]].map(([shape, x, y, z, turn, size, beat]) => ({ shape, x, y, z, c: Math.cos(turn), s: Math.sin(turn), size, beat }));
     // A page with a stage of its own, such as biomes/voltwood-assets, brings its camera and says what is carved and where it stands.
     const stage = window.Stage;
-    const cam = stage ? stage.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
-    if (!island && !stage) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
+    const cam = stage ? stage.cam : flyer ? flyer.cam : Fly(canvas, island ? { x: 1.2, y: 1.9, z: 12.6, yaw: -.06, pitch: .10, lowest: -13 } : { x: 0, y: 1.75, z: 0, yaw: .02, pitch: .075, lowest: -13 });
+    if (!island && !stage && !flyer) { cam.floor = (a, b, c) => x.voltwood_floor(a, b, c); cam.solid = (a, b, c) => x.voltwood_within(a, b, c) > 0; }
     const Q = { scale: 1, detail: small ? .64 : 1, keep: small ? 90e6 : 300e6 };
 
     // Tiles: a quadtree around the camera. Near ones are fine, far ones coarse.
@@ -238,7 +246,7 @@
       const k = i + '/' + j; let c = chunks.get(k);
       if (!c) {
         const n = x.voltwood_props(propsAt, 2800, i * CHUNK, j * CHUNK, CHUNK), f = new Float64Array(x.memory.buffer, propsAt, n * 7), list = [];
-        for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
+        for (let q = 0; q < n; q++) { const [px, py, pz, shape, turn, size, beat] = f.subarray(q * 7, q * 7 + 7); list.push({ x: px, y: py, z: pz, shape, turn, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
         chunks.set(k, c = { list });
       }
       c.seen = frame; return c;
@@ -383,17 +391,19 @@
     };
     let struck = -1;
     const parts = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
+    const look = (w, h) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); };
     const draw = (w, h) => {
       drawn.triangles = drawn.particles = drawn.calls = 0;
-      size(w, h); x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock);
+      size(w, h); look(w, h);
       frustum(uni()); plan();
       bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(6, pages); bind(7, places); bind(8, strokes);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } drawn.triangles += flyer?.solid(clock) ?? 0; if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(sky); full(); }
+      flyer?.light(clock);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
       gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
@@ -446,9 +456,12 @@
       const g = Math.max(0, (.5 + .5 * Math.sin(s * .085 - clock * 1.05 + 1.3 * Math.sin(c * .045 + clock * .21))) * (.6 + .4 * Math.sin(s * .021 - clock * .37 + c * .03)));
       return .22 + 1.05 * g * g;
     };
+    // What stands around a place, from the same lists that are drawn.
+    const standing = (a, b, reach) => { const at = v => Math.floor(v / CHUNK), all = []; for (let j = at(b - reach); j <= at(b + reach); j++) for (let i = at(a - reach); i <= at(a + reach); i++) all.push(...chunkOf(i, j).list); return all; };
+    await flyer?.open({ gl, near: standing, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
     window.voltwood = { cam, fall, wind, Q, push, set instant(v) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
-      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
+      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold') { note.remove(); window.voltwood.ready = true; return; }
 
@@ -508,12 +521,12 @@
     };
     const tick = now => {
       requestAnimationFrame(tick);
-      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt);
+      const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000), start = performance.now(); last = now; clock += dt; cam.step(dt, clock);
       const r = Math.min(small ? 2 : 3, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {
         if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
-        else { shown = true; window.Sound?.scene('forest'); note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
+        else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = help; setTimeout(() => { note.style.opacity = 0; }, 9000); }
       }
       draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); judge(gap);
       if (now - renewed > 500) {
@@ -521,12 +534,13 @@
         readout.textContent = [`${(1000 * n / sum).toFixed(0)} fps`, `frame      ${(sum / n).toFixed(1)} ms, longest ${Math.max(...gaps).toFixed(1)} ms`, `cpu work   ${(work / n).toFixed(2)} ms`,
           `triangles  ${drawn.triangles.toLocaleString('en')}`, `particles  ${drawn.particles.toLocaleString('en')}`, `draw calls ${drawn.calls}`,
           `resolution ${w} x ${h} (${Math.round(r / (devicePixelRatio || 1) * 100)}%)`, `place      ${cam.x.toFixed(0)}, ${cam.y.toFixed(0)}, ${cam.z.toFixed(0)}`, `memory     ${(bytes / 1048576).toFixed(1)} MB graphics`].join('\n');
+        if (flyer) readout.textContent += '\n' + flyer.lines().join('\n');
         gaps = []; work = 0; renewed = now;
       }
     };
-    const help = stage ? '' : small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
+    const help = stage || flyer ? '' : small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
     let shown = false;
-    addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
+    if (!flyer) addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = 1; setTimeout(() => { note.style.opacity = 0; }, 8000); });
     document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     requestAnimationFrame(tick);
