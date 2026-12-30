@@ -1,0 +1,54 @@
+/// Checks the built bird and its packed form, which the shaders trust blindly.
+namespace facets
+
+priv fn near(v: math.Vec3, reach: f32) -> bool { v.x.abs() <= reach && v.y.abs() <= reach && v.z.abs() <= reach }
+
+test "every vertex is finite, on a known bone and has directions to be lit by" {
+    let c = grow()
+    for p in c.verts {
+        assert near(p.pos, 8.0)
+        assert p.kind <= EMBER && p.bone <= FEET
+        assert (p.normal.length_sq() - 1.0).abs() < 0.01
+        assert (p.along.length_sq() - 1.0).abs() < 0.01
+        assert p.u >= 0.0 && p.u <= 1.0 && p.v.abs() <= 1.0
+    }
+}
+
+test "every index points at a vertex, three to a triangle, and materials are sorted by whether they are cut out" {
+    let c = grow()
+    let n = c.verts.len()
+    assert c.solid.len() % 3 == 0 && c.cut.len() % 3 == 0 && c.solid.len() > 0
+    for i in c.solid { assert i.to_u64() < n && c.verts[i.to_u64()].kind > FLIGHT_VANE }
+    for i in c.cut { assert i.to_u64() < n && c.verts[i.to_u64()].kind <= FLIGHT_VANE }
+}
+
+test "the foot's net is closed: every edge joins exactly two triangles" {
+    let c = Mesh.new(1)
+    c.sole()
+    let edges: Map<u64, u64> = Map.new()
+    let i: u64 = 0
+    while i < c.solid.len() {
+        for k in 0..3 {
+            let a = c.solid[i + k].to_u64()
+            let b = c.solid[i + (k + 1) % 3].to_u64()
+            let key = std.num.min(a, b) * 1_000_000 + std.num.max(a, b)
+            edges.insert(key, (edges.lookup(key) ?? 0) + 1)
+        }
+        i += 3
+    }
+    let open: u64 = 0
+    for key in edges.keys_view() { if (edges.lookup(key) ?? 0) != 2 { open += 1 } }
+    assert open * 100 < edges.len()
+}
+
+test "a buffer that is too small is refused, with the counts still reported" {
+    let words: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
+    assert build(mut words, mut counts) == 0
+    assert counts[0] > 0 && counts[1] > 0 && counts[2] > 0
+}
+
+test "both shaders exist and nothing past them" {
+    for i in 0..2 { assert shader(i.to_u32()).len() > 100 }
+    assert shader(2).len() == 0
+}

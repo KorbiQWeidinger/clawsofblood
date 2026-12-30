@@ -1,0 +1,267 @@
+/// Plumage primitives: soft locks of fur and stiff vaned feathers, cut from triangles.
+namespace facets
+
+/// One soft lock of fur that gathers into a point.
+pub struct Lock {
+    pub root: math.Vec3
+    pub normal: math.Vec3
+    /// Unit direction of growth, already lifted off the surface.
+    pub dir: math.Vec3
+    pub length: f32
+    pub radius: f32
+    pub count: u64
+    pub width: f32
+    pub color: math.Vec3
+    pub bone: u8
+    /// 0 keeps the lock parallel, 1 gathers it into one point.
+    pub gather: f32 = 0.8
+    /// Outward bow of each filament, as a fraction of its length.
+    pub bow: f32 = 0.10
+    pub heat: f32 = 0.0
+    /// 0 shades each lock as a round tuft, 1 lets locks melt into one pelt.
+    pub glow: f32 = 0.0
+    /// Sideways sweep of the whole lock, as a fraction of its length.
+    pub curl: f32 = 0.0
+}
+
+/// A lock is one or two arched leaves. Their outline is wider than the fur; the shader ends every hair where it
+/// should end, so the edge and the tip come out as hair, not as paper.
+pub fn Mesh.lock(mut c: Mesh, l: Lock) {
+    if l.root.x + l.dir.x * l.length * 0.5 < -0.004 { return }
+    let flow = tangent(l.dir, l.normal)
+    let side = l.normal.cross(flow)
+    let leaves: u64 = if l.radius > 0.036 { 2 } else { 1 }
+    for leaf in 0..leaves {
+        let under = leaf.to_f32()
+        let seed = c.unit()
+        let way: f32 = if seed < 0.5 { -1.0 } else { 1.0 }
+        let len = l.length * 1.10 * (1.0 - 0.16 * under)
+        let half = l.radius * mix(1.30, 1.0, under)
+        let root = l.root.add(side.scale(under * way * l.radius * 0.75)).sub(l.normal.scale(under * l.radius * 0.30))
+        let end = l.dir.scale(len).add(side.scale((l.curl + under * way * 0.16) * len)).sub(l.normal.scale(0.03 * len))
+        let ctrl = root.add(end.scale(0.5)).add(l.normal.scale(l.bow * 2.0 * len)).sub(side.scale(l.curl * len * 1.24))
+        let tip = root.add(end)
+        let rows: u64 = if l.radius > 0.036 { 6 } else { 4 }
+        let first = c.verts.len().to_u32()
+        for r in 0..rows {
+            let t = r.to_f32() / (rows - 1).to_f32()
+            let mid = bezier(root, ctrl, tip, t)
+            let run = unit3(bezier(root, ctrl, tip, t + 0.03).sub(bezier(root, ctrl, tip, t - 0.03)))
+            let across = unit3(l.normal.cross(run))
+            let out = run.cross(across)
+            let w = half * mix(0.80, 1.0, step01(0.0, 0.25, t)) * mix(1.0, 0.26, std.f32.pow(t, 1.7))
+            for k in 0..3 {
+                let a = k.to_f32() - 1.0
+                let _ = c.vertex(Vertex {
+                    pos: mid.add(across.scale(a * w)).sub(out.scale(w * 0.42 * a * a))
+                    normal: out.scale(0.6).add(l.normal.scale(0.4)).add(across.scale(a * mix(0.80, 0.34, l.glow)))
+                    along: run
+                    color: dye(l.color).scale(mix(1.0, 0.86, under))
+                    u: t
+                    v: a
+                    kind: FUR
+                    bone: l.bone
+                    seed
+                    glow: l.glow
+                    heat: l.heat
+                })
+            }
+        }
+        c.grid(first, rows, 3)
+    }
+}
+
+/// How a feather's vane is cut.
+@derive(Copy, Eq)
+pub enum Cut { Leaf, Storm, Tail, Tuft }
+
+/// A vaned feather. The rachis is a quadratic curve and each barb is one filament.
+pub struct Feather {
+    pub root: math.Vec3
+    pub mid: math.Vec3
+    pub tip: math.Vec3
+    /// The side of the vane that faces the viewer.
+    pub normal: math.Vec3
+    /// Half widths on the leading and trailing side.
+    pub lead: f32
+    pub trail: f32
+    /// Which side of `normal x growth` trails: 1 or -1.
+    pub hand: f32
+    pub cut: Cut
+    pub barbs: u64
+    pub color: math.Vec3
+    pub streak: math.Vec3
+    pub bone: u8
+    /// Where the gold starts, 1 for none.
+    pub gold: f32 = 1.0
+    /// Strength of the cyan charge along the trailing edge.
+    pub charge: f32 = 0.0
+    /// Strength of iridescent cyan flecks.
+    pub fleck: f32 = 0.0
+    pub cup: f32 = 0.10
+    /// A soft body tuft: one face, no outline and no rachis.
+    pub soft: bool = false
+}
+
+/// Vane outlines: the barb rooted at the first number ends at the second number along the rachis,
+/// the third number of half widths out. Two entries with the same root cut a barbed notch.
+const STORM_TRAIL: [[f32; 3]; 15] = [
+    [0.00, 0.03, 0.18], [0.08, 0.18, 0.62], [0.19, 0.32, 0.92], [0.31, 0.45, 1.00], [0.42, 0.57, 0.93], [0.50, 0.67, 0.74],
+    [0.50, 0.595, 0.50], [0.58, 0.69, 0.60], [0.66, 0.775, 0.56], [0.70, 0.835, 0.47],
+    [0.70, 0.765, 0.21], [0.80, 0.86, 0.19], [0.90, 0.935, 0.095], [0.96, 0.975, 0.035], [1.00, 1.00, 0.0],
+]
+const STORM_LEAD: [[f32; 3]; 11] = [
+    [0.00, 0.03, 0.25], [0.10, 0.19, 0.72], [0.22, 0.34, 1.00], [0.34, 0.47, 1.04], [0.45, 0.595, 0.90],
+    [0.45, 0.535, 0.72], [0.58, 0.68, 0.66], [0.72, 0.80, 0.44], [0.86, 0.905, 0.20], [0.95, 0.965, 0.07], [1.00, 1.00, 0.0],
+]
+const LEAF: [[f32; 3]; 7] = [
+    [0.00, 0.04, 0.40], [0.14, 0.25, 0.86], [0.32, 0.45, 1.00], [0.52, 0.65, 0.84], [0.72, 0.81, 0.50], [0.88, 0.92, 0.19], [1.00, 1.00, 0.0],
+]
+/// Body tufts: the hairs run almost lengthwise and close into one soft point.
+const TUFT: [[f32; 3]; 7] = [
+    [0.00, 0.30, 0.80], [0.12, 0.46, 1.00], [0.28, 0.62, 0.95], [0.46, 0.76, 0.70], [0.66, 0.88, 0.38], [0.84, 0.96, 0.14], [1.00, 1.00, 0.0],
+]
+const TAIL_TRAIL: [[f32; 3]; 12] = [
+    [0.00, 0.03, 0.22], [0.10, 0.20, 0.66], [0.22, 0.34, 0.98], [0.33, 0.47, 1.00], [0.43, 0.60, 0.84],
+    [0.43, 0.52, 0.62], [0.54, 0.645, 0.60], [0.64, 0.735, 0.42], [0.76, 0.82, 0.24], [0.87, 0.905, 0.12], [0.95, 0.97, 0.04], [1.00, 1.00, 0.0],
+]
+const TAIL_LEAD: [[f32; 3]; 12] = [
+    [0.00, 0.03, 0.22], [0.10, 0.20, 0.70], [0.20, 0.31, 0.98], [0.27, 0.41, 0.98],
+    [0.27, 0.35, 0.80], [0.40, 0.52, 0.86], [0.50, 0.645, 0.72], [0.50, 0.575, 0.46], [0.66, 0.735, 0.34], [0.82, 0.865, 0.16], [0.93, 0.95, 0.05], [1.00, 1.00, 0.0],
+]
+
+/// Where the barb rooted at `s` ends: along the rachis, and out from it.
+priv fn trace(t: [[f32; 3]], s: f32) -> (f32, f32) {
+    let i: u64 = 0
+    while i + 2 < t.len() && t[i + 1][0] <= s { i += 1 }
+    let b = t[i]
+    let c = t[i + 1]
+    let x = sat((s - b[0]) / (c[0] - b[0]))
+    let joined_a = i > 0 && t[i - 1][0] < b[0]
+    let joined_d = i + 2 < t.len() && t[i + 2][0] > c[0]
+    let out: [f32; 2] = [0.0, 0.0]
+    for k in 0..2 {
+        let p = b[k + 1]
+        let q = c[k + 1]
+        let m0 = if joined_a { (q - t[i - 1][k + 1]) / (c[0] - t[i - 1][0]) } else { (q - p) / (c[0] - b[0]) }
+        let m1 = if joined_d { (t[i + 2][k + 1] - p) / (t[i + 2][0] - b[0]) } else { (q - p) / (c[0] - b[0]) }
+        let h = c[0] - b[0]
+        let x2 = x * x
+        let x3 = x2 * x
+        out[k] = p * (2.0 * x3 - 3.0 * x2 + 1.0) + q * (3.0 * x2 - 2.0 * x3) + h * (m0 * (x3 - 2.0 * x2 + x) + m1 * (x3 - x2))
+    }
+    (std.f32.min(out[0], 1.0), std.f32.max(out[1], 0.0))
+}
+
+priv fn Cut.trace(cut: Cut, trailing: bool, s: f32) -> (f32, f32) {
+    match cut {
+        .Leaf => trace(LEAF, s)
+        .Tuft => trace(TUFT, s)
+        .Storm => if trailing { trace(STORM_TRAIL, s) } else { trace(STORM_LEAD, s) }
+        .Tail => if trailing { trace(TAIL_TRAIL, s) } else { trace(TAIL_LEAD, s) }
+    }
+}
+
+@derive(Copy)
+priv struct Barb { from: math.Vec3, to: math.Vec3, along: math.Vec3, side: math.Vec3, end: f32 }
+
+/// The barb rooted at `u` on one side, where `reach` scales its length.
+priv fn Feather.barb(f: Feather, u: f32, trailing: bool, reach: f32) -> Barb {
+    let (end, w) = f.cut.trace(trailing, u)
+    let from = bezier(f.root, f.mid, f.tip, u)
+    let stem = bezier(f.root, f.mid, f.tip, end)
+    let along = unit3(bezier(f.root, f.mid, f.tip, std.f32.min(1.0, end + 0.02)).sub(bezier(f.root, f.mid, f.tip, std.f32.max(0.0, end - 0.02))))
+    let side = unit3(f.normal.cross(along)).scale(if trailing { f.hand } else { -f.hand })
+    let out = w * (if trailing { f.trail } else { f.lead })
+    let to = stem.add(side.scale(out)).sub(f.normal.scale(f.cup * out * (0.4 + w)))
+    Barb { from, to: from.lerp(to, reach), along, side, end }
+}
+
+/// How many pieces each barb is bent from, and how many barbs carry vertices.
+priv fn Cut.fineness(cut: Cut) -> (u64, u64) {
+    match cut {
+        .Leaf => (12, 2)
+        .Tuft => (8, 2)
+        .Storm => (72, 4)
+        .Tail => (72, 4)
+    }
+}
+
+/// Where the vane has a notch: two barbs there share a root but end apart.
+priv fn Cut.notches(cut: Cut, trailing: bool) -> Vec<f32> {
+    match cut {
+        .Leaf => []
+        .Tuft => []
+        .Storm => if trailing { [0.50, 0.70] } else { [0.45] }
+        .Tail => if trailing { [0.43] } else { [0.27, 0.50] }
+    }
+}
+
+pub fn Mesh.feather(mut c: Mesh, f: Feather) {
+    let (steps, across) = f.cut.fineness()
+    let seed = c.unit()
+    let flight = f.cut == .Storm || f.cut == .Tail
+    for s in 0..2 {
+        let trailing = s == 1
+        let hand: f32 = if trailing { 1.0 } else { -1.0 }
+        // Runs of barbs from notch to notch, each its own piece of vane.
+        let cuts = f.cut.notches(trailing)
+        cuts.push(1.0)
+        let from: f32 = 0.0
+        for stop in cuts {
+            let n = std.num.max(2, (steps.to_f32() * (stop - from)).to_u64() + 1)
+            let first = c.verts.len().to_u32()
+            for i in 0..=n {
+                let x = i.to_f32() / n.to_f32()
+                let u = mix(from, stop, x) + (if i == 0 && from > 0.0 { 1.0e-4 } else { 0.0 }) - (if i == n && stop < 1.0 { 1.0e-4 } else { 0.0 })
+                let b = f.barb(u, trailing, 1.0)
+                let v = b.to.sub(b.from)
+                let len = std.f32.sqrt(v.length_sq())
+                let ctrl = b.from.add(v.scale(0.5)).add(b.along.scale(-0.17 * len)).add(b.side.scale(0.10 * len)).add(f.normal.scale(f.cup * 0.60 * len))
+                let depth = if f.cut == .Leaf { mix(0.26, 1.18, step01(0.02, 0.80, u)) } else { mix(0.42, 1.12, step01(0.0, 0.66, u)) }
+                let sheen = f.fleck * step01(0.02, 0.30, u) * (1.0 - step01(0.50, 0.92, u))
+                for k in 0..=across {
+                    let t = k.to_f32() / across.to_f32()
+                    // Along the rachis the gold has come less far than at the end of the same barb.
+                    let place = mix(u, b.end, t)
+                    let hot = if f.gold < 1.0 { step01(f.gold - 0.16, 1.0, place) } else { 0.0 }
+                    let _ = c.vertex(Vertex {
+                        pos: bezier(b.from, ctrl, b.to, t)
+                        normal: f.normal.add(b.side.scale(mix(0.10, 0.62, t))).sub(b.along.scale(0.05))
+                        along: if len < 0.002 { b.along } else { bezier(b.from, ctrl, b.to, sat(t + 0.1)).sub(bezier(b.from, ctrl, b.to, sat(t - 0.1))) }
+                        color: ink(f.color.lerp(f.streak, 0.18)).scale(depth)
+                        streak: ink(f.streak).scale(depth)
+                        u
+                        v: hand * t
+                        kind: if flight { FLIGHT_VANE } else { LEAF_VANE }
+                        bone: f.bone
+                        seed
+                        glow: sheen
+                        heat: hot
+                        zap: if trailing { f.charge * step01(0.14, 0.34, b.end) * (1.0 - step01(0.44, 0.70, b.end)) } else { 0.0 }
+                    })
+                }
+            }
+            c.grid(first, n + 1, across + 1)
+            from = stop
+        }
+    }
+    if !flight { return }
+    // The quill: a slim three-sided rod that stands out on both faces.
+    let n: u64 = 14
+    let first = c.verts.len().to_u32()
+    for i in 0..=n {
+        let u = i.to_f32() / n.to_f32() * 0.985
+        let mid = bezier(f.root, f.mid, f.tip, u)
+        let run = unit3(bezier(f.root, f.mid, f.tip, u + 0.02).sub(bezier(f.root, f.mid, f.tip, u - 0.02)))
+        let side = unit3(f.normal.cross(run))
+        let r = mix(0.0125, 0.0015, u)
+        let hot = if f.gold < 1.0 { step01(f.gold - 0.16, 1.0, u) } else { 0.0 }
+        for k in 0..5 {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() * std.f32.TAU / 4.0)
+            let out = side.scale(cs).add(f.normal.scale(sn))
+            let _ = c.vertex(Vertex { pos: mid.add(out.scale(r)), normal: out, along: run, color: ink(f.streak).scale(1.1), u, kind: QUILL, bone: f.bone, seed, heat: hot })
+        }
+    }
+    c.grid(first, n + 1, 5)
+}
