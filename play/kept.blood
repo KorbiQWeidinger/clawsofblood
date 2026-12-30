@@ -20,6 +20,8 @@ pub const HOOZAP: u32 = 0
 pub const COMMON_FIRST: f32 = 1.0
 /// Whether somebody who begins again after the last one is gone begins at level 1.
 pub const AFRESH: bool = true
+/// Whoever is more levels above the player gives no more experience than somebody so far above.
+const ABOVE: u32 = 10
 
 @derive(Copy)
 pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
@@ -34,19 +36,18 @@ pub fn Kept.has(k: Kept, seed: u32) -> bool {
     false
 }
 
-/// Adds a creature. The same one is never there twice.
-pub fn Kept.add(mut k: Kept, w: Won) -> bool {
-    if k.has(w.seed) { return false }
+/// Adds a creature. Two can look the same: whoever beats another player twice has won two.
+pub fn Kept.add(mut k: Kept, w: Won) {
     let last: f64 = if k.all.len() > 0 { k.all[k.all.len() - 1].time } else { 0.0 }
     // A clock that was set back does not change the order.
     k.all.push(Won { time: std.f64.max(w.time, last), ..w })
-    true
 }
 
-/// Somebody of this level was beaten: he is won, and it counts as experience.
+/// Somebody of this level was beaten: he is won, and it counts as experience, but not for more than `ABOVE` levels above
+/// one's own, or a player of a high level would lift a beginner far up at once.
 pub fn Kept.beat(mut k: Kept, w: Won, level: u32) {
-    let _ = k.add(w)
-    k.experience += worth(level)
+    k.add(w)
+    k.experience += worth(std.num.min(level, k.level() + ABOVE))
 }
 
 pub fn Kept.level(k: Kept) -> u32 { level_from(k.experience).0 }
@@ -146,7 +147,7 @@ pub fn kept_from(n: [f64], own: u32) -> Kept {
         let .Some(species) = whole(n[o]) else { continue }
         let .Some(seed) = whole(n[o + 1]) else { continue }
         if species != HOOZAP || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
-        let _ = k.add(Won { species, seed, time: n[o + 2] })
+        k.add(Won { species, seed, time: n[o + 2] })
     }
     if k.all.len() == 0 { return begin(own) }
     k.worn = k.all[0].seed
@@ -161,9 +162,20 @@ pub fn kept_from(n: [f64], own: u32) -> Kept {
     k
 }
 
-/// The quickest a very good player beats one after the other, in seconds, and how far above them somebody can be who is beaten.
+/// The quickest a very good player beats one after the other, in seconds.
 const QUICK: f64 = 5.0
-const ABOVE: u32 = 10
+
+/// How many of `a` are not in `b`.
+priv fn missing(a: [Won], b: [Won]) -> u64 {
+    let left: Vec<u32> = [w.seed for w in b]
+    let n: u64 = 0
+    for w in a {
+        let found: Option<u64> = .None
+        for i in 0..left.len() { if left[i] == w.seed { found = .Some(i) } }
+        if found is .Some(i) { let _ = left.try_remove(i) } else { n += 1 }
+    }
+    n
+}
 
 /// Whether the note `after` can honestly follow `before` within so many seconds. An empty `before` means a new player. The
 /// devices of other players ask this before they sign.
@@ -176,10 +188,8 @@ pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
     let a = if before.len() == 0 { begin(b.all[0].seed) } else { kept_from(before, 0) }
     if b.deaths < a.deaths || before.len() == 0 && b.deaths > 0 { return false }
     let deaths = (b.deaths - a.deaths).to_u64()
-    let lost: u64 = 0
-    for w in a.all { if !b.has(w.seed) { lost += 1 } }
-    let fresh: u64 = 0
-    for w in b.all { if !a.has(w.seed) { fresh += 1 } }
+    let lost = missing(a.all, b.all)
+    let fresh = missing(b.all, a.all)
     // Nobody disappears without a death. When all are gone it goes on with one somebody new, from the beginning.
     if lost > deaths { return false }
     let anew = AFRESH && lost == a.all.len() && b.experience < a.experience + 10 * fresh

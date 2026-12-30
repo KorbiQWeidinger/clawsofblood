@@ -1,0 +1,202 @@
+/// Two players on two devices, each with his own calculation, and news that take their time.
+namespace play
+
+priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, mail: Vec<(u64, [u32; 5])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
+
+priv fn sides(gap: f64) -> [Side; 2] {
+    let a = Side { bird: hoozap_moves.Bird { y: 60.0, speed: 7.0, swift: 0.6 }, half: 77 }
+    let b = Side { bird: hoozap_moves.Bird { y: 60.0, z: -gap, speed: 7.0, swift: 0.6 }, half: 1234567 }
+    a.strikes.now = first_attack(number(a.half), 3.0)
+    b.strikes.now = first_attack(number(b.half), 9.0)
+    [a, b]
+}
+
+priv fn Side.asks(mut s: Side, kind: u32, at: u64, late: u64, wish: hoozap_moves.Wish) -> bool {
+    let b = s.bird
+    let lives = s.others.lives()
+    let plan = s.strikes.now.plan_at(kind, b, wish, lives, 0)
+    let done = s.strikes.begin(mut b, plan, 0, plan.far)
+    if done {
+        s.bird = b
+        s.mail.push((at + late, told_attack(s.strikes.now)))
+    }
+    done
+}
+
+/// One frame of one side; `from` is the other one.
+priv fn Side.frame(mut s: Side, from: Side, at: u64, late: u64) {
+    let d: f32 = 1.0 / 60.0
+    let who = number(s.half)
+    s.me.rest(d)
+    if s.me.alive() {
+        let fly = s.strikes.step(mut s.bird, d)
+        if fly > 0.0 { s.bird.step(hoozap_moves.Wish { flap: 0.4 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, fly) }
+    } else if !s.fell {
+        s.fell = true
+        s.mail.push((at + late, told_fall(s.me.by)))
+    }
+    let lives = s.others.lives()
+    for i in 0..lives.len() {
+        match s.strikes.strike(mut lives[i]) {
+            .Nothing => {}
+            .Missed => { s.others.hurt(lives[i].who, lives[i].struck, 0) }
+            .Hit { hurt, push, stun } => { s.others.hurt(lives[i].who, lives[i].struck, hurt) }
+        }
+    }
+    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 } }, Coming {})
+    if at % 6 == 0 { s.told.push((at + late, [s.half.to_f64(), 5.0, 24.0, s.bird.x, s.bird.y, s.bird.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), f[3].to_f64(), at.to_f64()])) }
+    let news: Vec<f64> = []
+    for t in from.told { if t.0 <= at { news = t.1.clone() } }
+    s.others.step(news, d)
+    for m in from.mail { if m.0 == at { if s.others.deed([from.half.to_f64(), 5.0], m.1, who, s.bird) { s.won = true } } }
+    let _ = s.others.strike(mut s.me, mut s.bird, s.strikes.now, who, true)
+}
+
+priv fn run(mut two: [Side; 2], from: u64, frames: u64, late: u64) {
+    for t in from..from + frames {
+        let a = two[0].clone()
+        let b = two[1].clone()
+        two[0].frame(b, t, late)
+        two[1].frame(a, t, late)
+    }
+}
+
+test "what one sees hit is hit on the other's screen too, however late the news are" {
+    for kind in [hoozap_moves.THUNDER, hoozap_moves.VOLLEY, hoozap_moves.SHOCK, hoozap_moves.STRIKE] {
+        for late in [2u64, 6, 12] {
+            let same: u32 = 0
+            let hits: u32 = 0
+            for k in 0..12u64 {
+                let two = sides(5.5)
+                run(mut two, 0, 40, late)
+                two[0].strikes.now.mark += k
+                assert two[0].asks(kind, 40, late, hoozap_moves.Wish {})
+                let guess: i32 = 100
+                for t in 0..70u64 {
+                    run(mut two, 40 + t, 1, late)
+                    guess = std.num.min(guess, two[0].others.all[0].me.health)
+                }
+                if two[1].me.health < 100 { hits += 1 }
+                if guess == two[1].me.health { same += 1 }
+                // In the end he knows what the other one says.
+                run(mut two, 110, 60, late)
+                assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1
+            }
+            assert hits >= 6 && same >= 9
+        }
+    }
+}
+
+test "whoever is just jumping is not hit, and who strikes learns it" {
+    let hurt: i32 = 0
+    for k in 0..12u64 {
+        let two = sides(5.0)
+        run(mut two, 0, 40, 6)
+        two[0].strikes.now.mark += k
+        assert two[0].asks(hoozap_moves.VOLLEY, 40, 6, hoozap_moves.Wish {})
+        assert two[1].asks(hoozap_moves.THUNDER, 40, 6, hoozap_moves.Wish { climb: 1.0, turn: 1.0 })
+        run(mut two, 40, 120, 6)
+        hurt += 100 - two[1].me.health
+        assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1
+    }
+    assert hurt == 0
+}
+
+test "the one who is beaten says by whom, and only that one has won" {
+    let two = sides(5.0)
+    run(mut two, 0, 40, 6)
+    two[1].me.health = 1
+    let t: u64 = 40
+    for _ in 0..8 {
+        if two[1].me.alive() { let _ = two[0].asks(hoozap_moves.VOLLEY, t, 6, hoozap_moves.Wish {}) }
+        two[0].bird.stamina = 1.0
+        run(mut two, t, 90, 6)
+        t += 90
+    }
+    assert !two[1].me.alive() && two[1].me.by == number(two[0].half)
+    assert two[0].won && !two[1].won && !two[0].others.all[0].me.alive()
+    // Somebody who claims to be beaten by one who never touched him gives him nothing.
+    let q = sides(5.0)
+    run(mut q, 0, 40, 6)
+    assert !q[0].others.deed([q[1].half.to_f64(), 5.0], told_fall(number(q[0].half)), number(q[0].half), q[0].bird)
+}
+
+test "nobody hits with more attacks than he can have the stamina for, or from too far away" {
+    let two = sides(5.0)
+    run(mut two, 0, 40, 6)
+    let who = number(two[1].half)
+    let mark: u32 = 5000
+    two[1].me = Fighter { most: 5000, health: 5000, ..two[1].me }
+    for k in 0..10u64 {
+        mark += 1
+        let w: [u32; 5] = [1 | (hoozap_moves.STRIKE << 8), mark, who, 0x7fff7fff, 5000]
+        let _ = two[1].others.deed([two[0].half.to_f64(), 5.0], w, who, two[1].bird)
+        run(mut two, 100 + k * 60, 60, 6)
+    }
+    // All that he has and what comes back in ten seconds are five of them.
+    assert two[1].me.health < 5000 && two[1].me.health >= 5000 - 5 * hoozap_moves.hurt(hoozap_moves.STRIKE)
+    let far = sides(40.0)
+    run(mut far, 0, 40, 6)
+    let _ = far[1].others.deed([far[0].half.to_f64(), 5.0], [1 | (hoozap_moves.STRIKE << 8), 9999, number(far[1].half), 0x7fff7fff, 5000], number(far[1].half), far[1].bird)
+    run(mut far, 40, 90, 6)
+    assert far[1].me.health == 100
+}
+
+test "a fight that somebody leaves is noticed, a goodbye without a fight is not" {
+    let two = sides(5.0)
+    run(mut two, 0, 40, 6)
+    let none: Vec<f64> = []
+    let q = two[0].others.clone()
+    q.step(none, 0.02)
+    assert q.lost.len() == 0
+    let q = two[0].others.clone()
+    q.hurt(number(two[1].half), 1, 20)
+    q.step(none, 0.02)
+    assert q.lost.len() == 1 && q.lost[0].me.health < 90 && q.all.len() == 0
+}
+
+test "whoever vanishes in a fight is played on by the computer until one of the two is beaten" {
+    let two = sides(9.0)
+    run(mut two, 0, 60, 6)
+    two[0].others.all[0].angry = 1.0
+    two[0].others.all[0].look = 3000000024
+    two[0].others.all[0].me.health = 40
+    two[0].others.step([], 0.016)
+    assert two[0].others.all.len() == 0 && two[0].others.lost.len() == 1
+    let g = Guest { bird: two[0].bird }
+    let f = Flock {}
+    f.haunt(two[0].others.lost[0].clone())
+    assert f.all.len() == 1 && f.all[0].me.health == 40 && f.all[0].ghost && f.all[0].idle == 0.0
+    // He goes for the one he fought, who flies in a wide bend and does not fight back.
+    let hit = false
+    g.bird.speed = 5.5
+    for i in 0..3600u64 {
+        let v = g.bird.way().scale(g.bird.speed / 60.0)
+        g.bird.x += v.x.to_f64()
+        g.bird.z += v.z.to_f64()
+        g.bird.yaw += 0.004
+        g.me.rest(1.0 / 60.0)
+        f.clock = i.to_f64() / 60.0
+        f.step(mut g, 1.0 / 60.0, i.to_f64() / 60.0)
+        if g.me.since < 1.0 && g.me.by == 3000000024 { hit = true }
+    }
+    assert hit
+    // Nothing is left of him: the player has won him, and could win him again another time.
+    for i in 0..f.all.len() { if f.all[i].ghost { let _ = f.all[i].me.suffer(PLAYER, 99, 1000) } }
+    for i in 0..60u64 { f.step(mut g, 1.0 / 60.0, 61.0 + i.to_f64() / 60.0) }
+    assert f.win(PLAYER) == 3000000024 && f.won.len() == 0
+}
+
+test "a higher attack value counts on the other's screen, but only as much as the level allows" {
+    // Level 5 has eight points: attack 28 at the most.
+    for (value, level, counts) in [(28u32, 5u32, 28u32), (24, 5, 24), (100, 5, 28), (100, 1, 20), (100, 100, 100)] {
+        let b = hoozap_moves.Bird { might: value.to_f32() / 20.0 }
+        let l = hoozap_moves.Life { x: 0.0, y: 60.0, z: -5.0, who: 9, health: 1000 }
+        let a = hoozap_moves.Attack { mark: 4294967296 }
+        let plan = a.plan(hoozap_moves.STRIKE, b, hoozap_moves.Wish {}, [l])
+        assert a.start(mut b, plan, 0, 100.0)
+        a.missed = true
+        let .Some(h) = heard_attack(5, level, told_attack(a)) else { assert false; continue }
+        assert (h.might * 20.0 - counts.to_f32()).abs() < 0.01 && h.kind == hoozap_moves.STRIKE && h.missed && !h.walled && h.aimed == 9
+    }
+}

@@ -88,7 +88,7 @@ const Title = (() => {
   let away: { x: number; z: number } | undefined, said = 0, visits = false, tries = 0, seeking = false;
   const seed = () => Math.floor(Math.random() * 1e6);
   const choose = async (quick = false) => {
-    const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 3500))]);
+    const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 11500))]);
     let friend: { x: number; y: number; z: number } | null = null, places: { x: number; z: number }[] = [];
     if (f?.agreed) { if (f.invited) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(quick), []); }
     places = places.slice(0, 199); visits = !!friend; if (away) places.push(away); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;

@@ -60,7 +60,7 @@ var Together = (() => {
   const MIRRORS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
   const KEEP = 'wildbeat.together', EC = { name: 'ECDH', namedCurve: 'P-256' }, OFFER = 2, ANSWER = 3, WHO = 32;
   const SURE = 1, FAST = 2, CALL_OUT = 3, CALL_ONE = 4, MAKE_OFFER = 5, MAKE_ANSWER = 6, SETTLE = 7;
-  const ROOM = 1 << 16, KEY = 65, SEEN = 10, CROWD = 64, PLACE = 5;
+  const ROOM = 1 << 16, KEY = 65, SEEN = 11, CROWD = 64, PLACE = 5;
   type Bytes = Uint8Array<ArrayBuffer>;
   type Line = { pc: RTCPeerConnection; sure: RTCDataChannel; fast: RTCDataChannel; up: boolean; who?: string };
 
@@ -72,7 +72,7 @@ var Together = (() => {
   let x: NetModule | null = null, me = 0n, id = 0n, visit = 0, timer = 0, box: CryptoKeyPair, open: Bytes, bytesAt: At<Uint8Array>, outAt: At<Uint8Array>, numbersAt: At<Float64Array>;
   let doors: ReturnType<typeof DoorTo>[] = [], local: BroadcastChannel | null = null, atDoor = false, inWorld = false, hosting = false, tried = 0, since = 0;
   let total = 0, near = 0, links = 0, closest = -1, shows = { level: 1, name: '' }, state = '', busy: Promise<void> | null = null;
-  const lines = new Map<bigint, Line>(), heard = new Map<string, number>(), listeners = new Set<() => void>(), stand = { x: 0, y: 0, z: 0, look: 0, form: [0, 0, 0] };
+  const lines = new Map<bigint, Line>(), heard = new Map<string, number>(), listeners = new Set<() => void>(), stand = { x: 0, y: 0, z: 0, look: 0, form: [0, 0, 0, 0] };
   const now = () => performance.now() / 1000, hex = (n: bigint) => n.toString(16).padStart(16, '0');
   const put = (data: Uint8Array) => { new Uint8Array(x!.memory.buffer, bytesAt, data.length).set(data); return data.length; };
   const text = (b: Uint8Array) => Array.from(b, v => v.toString(16).padStart(2, '0')).join('');
@@ -109,6 +109,7 @@ var Together = (() => {
       c.onmessage = e => {
         if (!mine() || !(e.data instanceof ArrayBuffer) || e.data.byteLength > 16384) return; const b = new Uint8Array(e.data);
         if (b[0] === WHO) { void meet(who, l, b); return; }
+        if (b[0] === Pledge.KIND) { if (l.who) void Pledge.take(hex(who), l.who, b); return; }
         x!.net_hear(id, who, 0, bytesAt, put(b)); work();
       };
     }
@@ -191,7 +192,7 @@ var Together = (() => {
   };
   const tick = () => {
     if (!x) return; const s = stand;
-    x.net_stand(id, s.x, s.y, s.z, inWorld ? 1 : 0, s.look, s.form[0], s.form[1], s.form[2]); x.net_tick(id, now()); work();
+    x.net_stand(id, s.x, s.y, s.z, inWorld ? 1 : 0, s.look, s.form[0], s.form[1], s.form[2], s.form[3]); x.net_tick(id, now()); work();
     x.net_numbers(id, numbersAt, 5); const [all, close, lined, porter, metres] = new Float64Array(x.memory.buffer, numbersAt, 5); closest = metres < 0 ? -1 : metres < 100 ? Math.round(metres) : Math.round(metres / 10) * 10;
     door(porter === 1); if (lined) tried = now();
     total = lined ? Math.max(all, 1) : now() - since > 8 && doors.some(d => d.up) || local ? Math.max(all, 1) : 0; near = close; links = lined;
@@ -236,8 +237,8 @@ var Together = (() => {
     words: 'Your browser connects directly to other players. They, and the public service that introduces you, can see your internet address.',
     /** He has said yes, now or on an earlier visit. */
     get agreed() { return agreed; },
-    /** The address holds a friend's invite. */
-    invited: friend !== 0n,
+    /** There is a place to go to: the address holds a friend's invite, or he has left a fight that goes on. */
+    get invited() { return friend !== 0n || Pledge.left || !!Pledge.back; },
     get on() { return !!x; },
     /** Players online, 0 while that is not known; players within a kilometre; direct connections. */
     get total() { return total; }, get near() { return near; }, get links() { return links; }, get blocked() { return blocked(); },
@@ -254,9 +255,19 @@ var Together = (() => {
     /** Somebody else has that place, so he needs another. */
     contested: () => !!x && x.net_contested(id) === 1,
     /** Where he is and how he flies, in every picture. */
-    fly(at: { x: number; y: number; z: number }, look: number, form: ArrayLike<number>) { stand.x = at.x; stand.y = at.y; stand.z = at.z; stand.look = look; stand.form = [form[0], form[1], form[2]]; },
-    /** What is heard of the others, ten numbers each, for `play_others_step`. */
+    fly(at: { x: number; y: number; z: number }, look: number, form: ArrayLike<number>) { stand.x = at.x; stand.y = at.y; stand.z = at.z; stand.look = look; stand.form = [form[0], form[1], form[2], form[3]]; },
+    /** What is heard of the others, eleven numbers each, for `play_others_step`. */
     news() { if (!x) return new Float64Array(0); const n = x.net_seen(id, numbersAt, CROWD * SEEN); return new Float64Array(x.memory.buffer as ArrayBuffer, numbersAt, n * SEEN).slice(); },
+    /** Tells everyone who sees him what he has just done, in numbers of 32 bits, and what the others have told. */
+    did(words: Uint32Array<ArrayBuffer>) { if (!x) return; x.net_did(id, bytesAt, put(new Uint8Array(words.buffer, words.byteOffset, words.byteLength))); work(); },
+    deeds() {
+      const all: { id: string; words: Uint32Array<ArrayBuffer> }[] = []; if (!x) return all; const n = x.net_deeds(id, outAt, ROOM), b = new Uint8Array(x.memory.buffer as ArrayBuffer, outAt, n).slice(), look = new DataView(b.buffer);
+      for (let i = 0; i + 9 <= n; i += 9 + b[i + 8]) all.push({ id: hex(look.getBigUint64(i, true)), words: new Uint32Array(b.slice(i + 9, i + 9 + (b[i + 8] & ~3)).buffer) }); return all;
+    },
+    /** Pledges to somebody he fights that he can't just leave, see pledge.ts. It needs a direct connection. */
+    pledge(who: string) { const to = BigInt('0x' + who), his = lines.get(to)?.who; if (his) void Pledge.give(who, his).then(b => { if (b) send(to, b); }); },
+    /** How a fight goes on or has ended for somebody who has left it. */
+    judge(end: Uint8Array) { if (x) { x.net_judge(id, bytesAt, put(end)); work(); } },
     /** What the others see above him. */
     show(level: number, name: string) { if (level === shows.level && name === shows.name) return; shows = { level, name }; wear(); work(); },
     /** Metres to the closest player, -1 without one. */
@@ -273,9 +284,10 @@ var Together = (() => {
       // Once the first are known, half a second more brings those close to them.
       if (!quick) await until(3, () => places().length > 3 && now() - Math.max(from, since) > 1 ? true : null); return places().map(p => ({ x: p.x, z: p.z }));
     },
-    /** Where the friend is who sent the invite, or null. */
+    /** Where he fought, or where the friend is who sent the invite, or null. */
     async landing(): Promise<{ x: number; y: number; z: number } | null> {
-      if (!friend || !agreed) return null; void join();
+      if (!agreed) return null; void join();
+      if (Pledge.left) { await until(8, () => Pledge.back || Pledge.told ? true : null); Pledge.left = false; } if (Pledge.back) return Pledge.back; if (!friend) return null;
       return await until(3, () => places().find(p => p.id === friend) ?? null) ?? (asked![2] === undefined ? null : { x: +asked![2], y: 20, z: +asked![3] });
     },
     /** An address that brings a friend to him, for as long as he plays. */

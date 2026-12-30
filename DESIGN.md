@@ -30,7 +30,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
-- [flying together](#playing-together) with other players and [accounts](#how-online-progress-survives) whose progress the players keep for each other; no fights between players yet
+- [flying together](#playing-together) with other players and [accounts](#how-online-progress-survives) whose progress the players keep for each other, and fights between players online
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
 - [fighting](#fighting) wild Hoozaps, with health for both sides
@@ -187,7 +187,7 @@ This replaces the wheel and switching in the middle of a fight.
 | Shadow | Light | it swallows it |
 | Light | Shadow | it drives it away |
 
-- Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
+- Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and experience as for a wild one. How it works between two devices: `docs/together.md`.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
@@ -266,7 +266,6 @@ Every player's device grows the same world from the same starting number, so no 
 **Proposed**
 
 - Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
-- For fights that go on without their player: if nobody else is near, the fight waits for him.
 
 ### How online progress survives
 
@@ -287,7 +286,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
-- **With nobody near, a fight cannot go on after you close the page.** The computer can only play for you on another player's device. **Proposed**: the fight then waits until you return.
+- **With nobody near, a fight cannot go on after you close the page.** The computer plays for you on the device of the player you fight. A fight with wild ones only ends without a result.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 
@@ -318,7 +317,7 @@ None of these blocks what is being built now.
 | 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
 | 11 | Are the names Chillynx and Flambat final? | Used as working names |
 | 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
-| 13 | Can players fight each other, and does beating one give you anything? | Yes to fighting; what it gives is decided when fights are built |
+| 13 | Can players fight each other, and does beating one give you anything? | Yes, online; it gives the Hoozap the other one was wearing, as one more life, and experience |
 
 ## Decision log
 
