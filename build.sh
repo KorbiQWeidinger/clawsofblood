@@ -5,6 +5,7 @@ set -eu
 rm -rf dist
 mkdir -p build dist
 cp -R public/. dist/
+./scripts.sh compile
 blood build wildbeat.root -o build/wildbeat.wasm --emit cdylib --target wasm32-unknown-unknown
 blood run wildbeat.bundle.main -- build/wildbeat.wasm dist/index.html
 
