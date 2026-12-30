@@ -1,6 +1,6 @@
 /// Wild Hoozaps in Voltwood. They fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
-/// from here: they roam round the place they live at, keep above the ground, rest their wings, and make off when a stranger
-/// comes close.
+/// from here: they roam round the place they live at, keep above the ground, rest their wings, come down now and then to
+/// walk about, and make off when a stranger comes close.
 ///
 /// Most belong to a nest, see nests.blood. Those of one nest are friends; everybody else is a stranger to them, and a
 /// player is always one. A few live alone: the world is cut into squares, and now and then one is the home of a loner.
@@ -10,7 +10,7 @@
 namespace play
 
 /// The side of a square in metres, and how many of a hundred squares are home to a loner.
-const SQUARE: f64 = 110.0
+const SQUARE: f64 = 165.0
 const LIVED_IN: u32 = 7
 /// How long the same ones live there, in seconds.
 pub const STRETCH: f64 = 900.0
@@ -23,7 +23,7 @@ pub const MOST: u64 = 14
 const SPARE: u64 = 3
 /// How far a loner strays from home, and one who has a nest.
 const ROAM: f32 = 75.0
-const ROAM_NEST: f32 = 48.0
+const ROAM_NEST: f32 = 62.0
 /// Closer than this they notice a player or a wild stranger, and this long they flee, in seconds.
 const ALARM: f32 = 17.0
 const SHY: f32 = 9.0
@@ -60,7 +60,18 @@ pub struct Pilot {
     /// The seconds he still flees; below zero, how long ago that was.
     fright: f32 = -10.0
     pub time: f32 = 0.0
+    /// Whether he ever comes down to the ground, and whether he is about to or there now.
+    lands: bool = false
+    pub down: bool = false
+    /// The seconds until he comes down or takes off again, and which way he walks, as a yaw.
+    stay: f32 = 0.0
+    aim: f32 = 0.0
 }
+
+/// How long he flies before he comes down, how long he stays, and how long he looks for a place, in seconds.
+const FLIES: [f32; 2] = [18.0, 45.0]
+const STAYS: [f32; 2] = [14.0, 34.0]
+const SEEKS: f32 = 16.0
 
 /// Takes over a bird where it is.
 pub fn Pilot.over(b: hoozap_moves.Bird) -> Pilot {
@@ -84,6 +95,7 @@ pub struct Wild {
     pub bird: hoozap_moves.Bird
     pub pose: hoozap_moves.Pose = hoozap_moves.Pose {}
     wood: Wood = Wood {}
+    floor: Floor = Floor {}
     /// Where he was when he last looked at the trees around him.
     pub looked: [f64; 2] = [1.0e9, 1.0e9]
     steer: f32 = 0.0
@@ -130,7 +142,7 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     let high = hoozap_moves.mix(7.0, 17.0, part[2])
     let keep = height(x, z, SEA + 8.0) + high
     let bird = hoozap_moves.Bird { x, y: keep.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
-    Wild { seed, bird, level, pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0 } }
+    Wild { seed, bird, level, pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
 }
 
 /// One who has just come out of the egg in place `k` of nest `n`.
@@ -248,8 +260,11 @@ pub fn Pilot.wish(mut p: Pilot, b: hoozap_moves.Bird, near: hoozap_moves.Around,
     if p.fright > 0.0 {
         // Away from whoever comes, with a swing to the side that changes.
         let away = std.f32.atan2(-dx, dz) + 0.7 * std.f32.sin(p.time * 1.3)
+        if b.on != .Air { return p.leap(b, away) }
         return hoozap_moves.Wish { turn: std.f32.clamp(around(b.yaw, away) * 1.1, -0.8, 0.8), climb: std.f32.clamp(miss * 0.05, -0.35, 0.25), flap: if b.speed < HASTE { 0.6 } else { 0.0 } }
     }
+    p.stay -= dt
+    if b.on != .Air { return p.stroll(b) }
     // He wanders in wide bends, and back when he has gone too far.
     let hx = (p.home[0] - b.x).to_f32()
     let hz = (p.home[1] - b.z).to_f32()
@@ -257,11 +272,54 @@ pub fn Pilot.wish(mut p: Pilot, b: hoozap_moves.Bird, near: hoozap_moves.Around,
     let drift = 0.45 * std.f32.sin(p.time * 0.23) + 0.35 * std.f32.sin(p.time * 0.61 + 2.0)
     let back = std.f32.clamp(around(b.yaw, std.f32.atan2(hx, -hz)) * 0.8, -0.7, 0.7)
     let turn = hoozap_moves.mix(drift, back, hoozap_moves.smooth(p.roam * 0.6, p.roam, stray))
+    if p.lands && p.stay <= 0.0 {
+        // Not found a place in time: he tries again a little later.
+        p.stay = if p.down { 0.3 * FLIES[0] } else { SEEKS }
+        p.down = !p.down
+    }
+    if p.down && b.speed < 7.4 {
+        p.down = false
+        p.stay = 0.3 * FLIES[0]
+    }
+    // Over the mist there is nothing to land on, so he flies on until there is.
+    if p.down && near.ground > SEA + 1.0 {
+        return hoozap_moves.Wish { turn: turn * 0.6, climb: std.f32.clamp((near.ground + 1.5 - y) * 0.06, -0.5, -0.1) }
+    }
     // He beats his wings until he is high enough, then glides until he is not.
     if miss > 2.0 && b.stamina > 0.3 || b.speed < 7.6 { p.rising = true }
     if miss < -1.5 || b.stamina < 0.08 { p.rising = false }
     hoozap_moves.Wish { turn, climb: if p.rising { std.f32.clamp(miss * 0.06, 0.0, 0.35) } else { std.f32.clamp(miss * 0.03, -0.25, 0.0) }, flap: if p.rising && b.speed < PACE + 1.0 { 0.6 } else { 0.0 } }
 }
+
+/// On the ground: he walks a little, stands, walks on another way, and after a while he takes off.
+priv fn Pilot.stroll(mut p: Pilot, b: hoozap_moves.Bird) -> hoozap_moves.Wish {
+    if b.on == .Landing { return hoozap_moves.Wish {} }
+    if p.down {
+        p.down = false
+        p.stay = p.any(STAYS)
+        p.aim = b.yaw
+    }
+    if p.stay <= 0.0 { return p.leap(b, b.yaw) }
+    if std.f32.sin(p.time * 0.6) > 0.0 { return hoozap_moves.Wish { go: 0.4, aim: p.aim } }
+    let home = std.f32.atan2((p.home[0] - b.x).to_f32(), (b.z - p.home[1]).to_f32())
+    p.aim = home + 2.0 * std.f32.sin(p.time * 1.9)
+    hoozap_moves.Wish {}
+}
+
+/// Turns toward `aim` on his feet and throws himself into the air. Whoever moves him for another reason than roaming uses
+/// this as long as he is not in the air.
+pub fn Pilot.leap(mut p: Pilot, b: hoozap_moves.Bird, aim: f32) -> hoozap_moves.Wish {
+    // Whoever has just touched down needs a moment before he can beat his wings again.
+    let fresh = p.down
+    p.down = false
+    p.stay = p.any(FLIES)
+    p.keep = b.y.to_f32() + 6.0
+    if b.on == .Ground && (fresh || around(b.yaw, aim).abs() > 0.7) { return hoozap_moves.Wish { go: 1.0, aim } }
+    hoozap_moves.Wish { flap: 1.0, go: 1.0, aim }
+}
+
+/// Some number between two, another one each time.
+priv fn Pilot.any(p: Pilot, of: [f32; 2]) -> f32 { hoozap_moves.mix(of[0], of[1], 0.5 + 0.5 * std.f32.sin(p.time * 7.3)) }
 
 /// Moves all of them by `dt` seconds up to the forest's time `now`. `player` may be after them.
 pub fn Flock.step(mut f: Flock, player: hoozap_moves.Bird, dt: f32, now: f64) {
@@ -339,6 +397,13 @@ priv fn Wild.wake(mut w: Wild, d: f32) {
     }
 }
 
+/// The world around him. The ground close up he only needs to land and to walk.
+priv fn Wild.feel(mut w: Wild, sky: Sky, t: f64) -> hoozap_moves.Around {
+    let near = sky.around(w.bird, t)
+    if w.pilot.down || w.bird.on != .Air { near = w.floor.meet(near, w.wood, w.bird) }
+    near
+}
+
 priv fn Wild.step(mut w: Wild, sky: Sky, other: hoozap_moves.Bird, alarm: f32, d: f32, t: f64) {
     w.pilot.time += d
     if w.age < CRADLE {
@@ -347,7 +412,7 @@ priv fn Wild.step(mut w: Wild, sky: Sky, other: hoozap_moves.Bird, alarm: f32, d
         return
     }
     w.age += d
-    let near = sky.around(w.bird, t)
+    let near = w.feel(sky, t)
     let wish = w.pilot.wish(w.bird, near, other, alarm, d)
     // The nest lies close to its trunk, so on his first metres he looks neither left nor right.
     if w.age < CRADLE + 1.2 {
@@ -357,13 +422,14 @@ priv fn Wild.step(mut w: Wild, sky: Sky, other: hoozap_moves.Bird, alarm: f32, d
     }
     w.look -= d
     if w.look <= 0.0 {
-        w.steer = w.wood.steer(w.bird, wish.turn, w.steer)
+        w.steer = if w.bird.on != .Air { 0.0 } else { w.wood.steer(w.bird, wish.turn, w.steer) }
         w.look = 0.10
     }
     w.swerve += (w.steer - w.swerve) * hoozap_moves.ease(9.0, d)
     let wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wish.turn, std.f32.copysign(1.0, w.swerve), std.f32.min(1.0, w.swerve.abs() * 1.3)), ..wish }
     w.bird.step(wish, near, d)
-    let _ = w.wood.hold(mut w.bird)
+    // Something stands in his way: he turns off.
+    if w.wood.hold(mut w.bird) && w.bird.on == .Ground { w.pilot.aim += 2.5 * d }
     w.pose.follow(w.bird, wish, d)
 }
 
