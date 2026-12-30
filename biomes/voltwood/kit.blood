@@ -1,0 +1,316 @@
+/// The particle everything in Voltwood is built from, and the small maths kit around it.
+///
+/// Every visible thing is a [[Particle]]: an oriented disc (rock, bark, moss) or a tapered blade
+/// (leaves, moss threads, lightning). Nothing is loaded; meshes and pictures do not exist here.
+namespace voltwood
+
+/// Packed size of one particle, in 32-bit words.
+pub const WORDS: u64 = 8
+/// Longest blade the packed form can hold, in metres.
+pub const TIP_RANGE: f32 = 8.0
+/// Widest particle the packed form can hold, in metres.
+pub const WIDTH_RANGE: f32 = 64.0
+
+/// Disc materials, read by the shaders.
+pub const ROCK: u8 = 0
+pub const BARK: u8 = 1
+pub const MOSS: u8 = 2
+pub const GLASS: u8 = 3
+pub const CAP: u8 = 4
+pub const EMBER: u8 = 5
+/// Blade materials.
+pub const THREAD: u8 = 0
+pub const LEAF: u8 = 1
+pub const FROND: u8 = 2
+pub const TWIG: u8 = 3
+
+@derive(Copy)
+pub struct Particle {
+    pub pos: math.Vec3
+    /// Disc radius, or blade width at the root.
+    pub width: f32
+    /// Offset from `pos` to the far end. Unused by discs.
+    pub tip: math.Vec3 = math.Vec3.ZERO
+    pub color: math.Vec3
+    pub normal: math.Vec3 = math.Vec3.Y
+    pub kind: u8 = 0
+    /// How much moonlight reaches it, 0 to 1.
+    pub moon: f32 = 1.0
+    /// How open it is to the sky, 0 to 1.
+    pub sky: f32 = 1.0
+    /// How much light it gets from lightning nearby. For lightning itself, how far along its path it lies.
+    pub volt: f32 = 0.0
+    /// How much light it gets from golden glow nearby. For lightning itself, 1 when it is golden.
+    pub gold: f32 = 0.0
+    /// How far the wind moves it, 0 to 1. For lightning itself, how bright it is.
+    pub sway: f32 = 0.0
+}
+
+/// Growing particles, sorted by how they are drawn.
+pub struct Cloud {
+    pub discs: Vec<Particle>
+    pub blades: Vec<Particle>
+    /// Lightning in wood and stone, and gold in the ground.
+    pub veins: Vec<Particle>
+    /// Still water, as square grains that fit edge to edge.
+    pub water: Vec<Particle>
+    /// Falling water.
+    pub falls: Vec<Particle>
+    /// Surfaces of triangles, for things that are carved instead of grown from particles.
+    pub clay: Clay
+    pub carved: bool
+    /// How far away a carved thing is made for: 0 close, 3 at the horizon.
+    pub lod: u32
+    /// Whether no leaves hide its thin wood from afar.
+    pub bare: bool = false
+    pub state: u32
+}
+
+pub fn Cloud.new(seed: u32) -> Cloud {
+    Cloud { discs: Vec.with_capacity(16_384), blades: Vec.with_capacity(16_384), veins: [], water: [], falls: [], clay: Clay.new(), carved: false, lod: 0, state: seed | 1 }
+}
+
+@overflow(wrap)
+pub fn Cloud.bits(mut c: Cloud) -> u32 {
+    c.state = c.state * 1664525 + 1013904223
+    let x = c.state
+    let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737
+    (y >> 22) ^ y
+}
+
+/// Uniform in `[0, 1)`.
+pub fn Cloud.unit(mut c: Cloud) -> f32 { (c.bits() >> 8).to_f32() / 16777216.0 }
+
+/// Uniform in `[a, b)`.
+pub fn Cloud.range(mut c: Cloud, a: f32, b: f32) -> f32 { a + (b - a) * c.unit() }
+
+/// A uniformly random direction.
+pub fn Cloud.dir(mut c: Cloud) -> math.Vec3 {
+    let y = c.range(-1.0, 1.0)
+    let a = c.range(0.0, std.f32.TAU)
+    let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+    v3(r * std.f32.cos(a), y, r * std.f32.sin(a))
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+
+/// The horizontal direction at angle `a`.
+pub fn around(a: f32) -> math.Vec3 {
+    let (s, c) = std.f32.sin_cos(a)
+    v3(c, 0.0, s)
+}
+
+/// Any unit vector at right angles to `n`.
+pub fn side_of(n: math.Vec3) -> math.Vec3 {
+    if n.y.abs() < 0.9 { unit3(n.cross(math.Vec3.Y)) } else { unit3(n.cross(math.Vec3.X)) }
+}
+
+/// Where the moon stands.
+pub fn moon() -> math.Vec3 { unit3(v3(0.19, 0.42, -0.89)) }
+
+/// A colour given the way a painter would name it, turned into light.
+pub fn paint(r: f32, g: f32, b: f32) -> math.Vec3 { v3(std.f32.pow(r, 2.2), std.f32.pow(g, 2.2), std.f32.pow(b, 2.2)) }
+
+@overflow(wrap)
+pub fn hash(x: i64, y: i64, seed: u32) -> u32 {
+    let a: u32 = (x & 0xffffffff).to_u32() * 0x27d4eb2d
+    let b: u32 = (y & 0xffffffff).to_u32() * 0x165667b1
+    let k = (a ^ (b >> 15) ^ (b << 17) ^ (seed * 0x9e3779b1)) * 0x85ebca6b
+    let m = (k ^ (k >> 13)) * 0xc2b2ae35
+    m ^ (m >> 16)
+}
+
+/// Uniform in `[0, 1)`, fixed for a lattice point.
+pub fn rnd(x: i64, y: i64, seed: u32) -> f32 { (hash(x, y, seed) >> 8).to_f32() / 16777216.0 }
+
+priv fn grad(x: i64, y: i64, seed: u32, fx: f32, fy: f32) -> f32 {
+    // Eight directions are plenty once octaves are summed, and need no sine.
+    let h = hash(x, y, seed)
+    let u = if h & 1 == 0 { fx } else { -fx }
+    let v = if h & 2 == 0 { fy } else { -fy }
+    if h & 4 == 0 { u + 0.4142 * v } else { 0.4142 * u + v }
+}
+
+/// Gradient noise in about `[-1, 1]`.
+pub fn noise2(x: f64, y: f64, seed: u32) -> f32 {
+    let bx = std.f64.floor(x)
+    let by = std.f64.floor(y)
+    let ix = bx.to_i64()
+    let iy = by.to_i64()
+    let fx = (x - bx).to_f32()
+    let fy = (y - by).to_f32()
+    let u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    let v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    let a = grad(ix, iy, seed, fx, fy)
+    let b = grad(ix + 1, iy, seed, fx - 1.0, fy)
+    let c = grad(ix, iy + 1, seed, fx, fy - 1.0)
+    let d = grad(ix + 1, iy + 1, seed, fx - 1.0, fy - 1.0)
+    mix(mix(a, b, u), mix(c, d, u), v) * 1.4
+}
+
+/// Summed octaves, in about `[-1, 1]`.
+pub fn fbm(x: f64, y: f64, octaves: u32, seed: u32) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let total: f32 = 0.0
+    let px = x
+    let py = y
+    for i in 0..octaves {
+        sum += noise2(px, py, seed + i * 31) * amp
+        total += amp
+        amp *= 0.5
+        // Each octave is turned a little so the lattice never lines up.
+        let qx = px * 1.62 + py * 1.18
+        py = py * 1.62 - px * 1.18
+        px = qx
+    }
+    sum / total
+}
+
+@overflow(wrap)
+priv fn corner(x: i64, y: i64, z: i64, seed: u32, fx: f32, fy: f32, fz: f32) -> f32 {
+    let h = hash(x + z * 7919, y - z * 104729, seed) & 15
+    let u = if h < 8 { fx } else { fy }
+    let v = if h < 4 { fy } else if h == 12 || h == 14 { fx } else { fz }
+    (if h & 1 == 0 { u } else { -u }) + (if h & 2 == 0 { v } else { -v })
+}
+
+/// Gradient noise in space, in about `[-1, 1]`.
+pub fn noise3(p: math.Vec3, seed: u32) -> f32 {
+    let bx = std.f32.floor(p.x)
+    let by = std.f32.floor(p.y)
+    let bz = std.f32.floor(p.z)
+    let x = bx.to_i64()
+    let y = by.to_i64()
+    let z = bz.to_i64()
+    let fx = p.x - bx
+    let fy = p.y - by
+    let fz = p.z - bz
+    let u = fx * fx * (3.0 - 2.0 * fx)
+    let v = fy * fy * (3.0 - 2.0 * fy)
+    let w = fz * fz * (3.0 - 2.0 * fz)
+    let a = mix(corner(x, y, z, seed, fx, fy, fz), corner(x + 1, y, z, seed, fx - 1.0, fy, fz), u)
+    let b = mix(corner(x, y + 1, z, seed, fx, fy - 1.0, fz), corner(x + 1, y + 1, z, seed, fx - 1.0, fy - 1.0, fz), u)
+    let c = mix(corner(x, y, z + 1, seed, fx, fy, fz - 1.0), corner(x + 1, y, z + 1, seed, fx - 1.0, fy, fz - 1.0), u)
+    let d = mix(corner(x, y + 1, z + 1, seed, fx, fy - 1.0, fz - 1.0), corner(x + 1, y + 1, z + 1, seed, fx - 1.0, fy - 1.0, fz - 1.0), u)
+    mix(mix(a, b, v), mix(c, d, v), w)
+}
+
+/// Sharp crests, in `[0, 1]`.
+pub fn crest(p: math.Vec3, seed: u32) -> f32 {
+    let a = 1.0 - noise3(p, seed).abs() * 1.6
+    sat(a) * sat(a)
+}
+
+priv fn q16(x: f32, range: f32) -> u32 {
+    let k = std.f32.round(std.f32.clamp(x / range, -1.0, 1.0) * 32767.0).to_i32()
+    (k.to_i64() & 0xffff).to_u32()
+}
+
+priv fn q8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+
+priv fn s8(x: f32) -> u32 {
+    let k = std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0).to_i32()
+    (k.to_i64() & 0xff).to_u32()
+}
+
+/// Writes `p` at word `at` of `out`.
+pub fn pack(mut out: [u32], at: u64, p: Particle) {
+    out[at] = std.f32.to_bits(p.pos.x)
+    out[at + 1] = std.f32.to_bits(p.pos.y)
+    out[at + 2] = std.f32.to_bits(p.pos.z)
+    out[at + 3] = q16(p.tip.x, TIP_RANGE) | (q16(p.tip.y, TIP_RANGE) << 16)
+    out[at + 4] = q16(p.tip.z, TIP_RANGE) | (std.f32.round(sat(p.width / WIDTH_RANGE) * 65535.0).to_u32() << 16)
+    // Colours are stored as square roots, so dark ones keep their steps.
+    out[at + 5] = q8(std.f32.sqrt(sat(p.color.x))) | (q8(std.f32.sqrt(sat(p.color.y))) << 8) | (q8(std.f32.sqrt(sat(p.color.z))) << 16) | (q8(p.moon) << 24)
+    let n = unit3(p.normal)
+    out[at + 6] = s8(n.x) | (s8(n.y) << 8) | (s8(n.z) << 16) | (p.kind.to_u32() << 24)
+    out[at + 7] = q8(p.volt) | (q8(p.gold) << 8) | (q8(p.sky) << 16) | (q8(p.sway) << 24)
+}
+
+priv fn Cloud.stir(mut c: Cloud, mut v: Vec<Particle>) {
+    for i in 1..v.len() {
+        let j = c.bits().to_u64() % (i + 1)
+        let a = v[i]
+        v[i] = v[j]
+        v[j] = a
+    }
+}
+
+/// Sorts the lightning into wide, middling and thin, so that far away its thin forks can be left out.
+priv fn Cloud.wide_first(mut c: Cloud) {
+    let most: f32 = 0.0
+    for v in c.veins { most = std.f32.max(most, v.width) }
+    let out: Vec<Particle> = []
+    for v in c.veins { if v.width > most * 0.5 { out.push(v) } }
+    for v in c.veins { if v.width <= most * 0.5 && v.width > most * 0.28 { out.push(v) } }
+    for v in c.veins { if v.width <= most * 0.28 { out.push(v) } }
+    c.veins = out
+}
+
+/// How many kinds of particle a cloud holds, and so how many counts [[Cloud.pack_into]] writes.
+pub const GROUPS: u64 = 5
+
+/// Packs discs, blades, veins, water and falls, in that order. Discs and blades are shuffled when
+/// `stir` is set, so that the first part of either is an even thinning of the whole; lightning then goes widest first.
+/// Writes the counts, then the lowest and highest point as float bits. Returns 0 when `out` is too small.
+pub fn Cloud.pack_into(mut c: Cloud, mut out: [u32], mut counts: [u32], stir: bool) -> u32 {
+    let total = c.discs.len() + c.blades.len() + c.veins.len() + c.water.len() + c.falls.len()
+    if total * WORDS > out.len() || counts.len() < GROUPS + 2 { return 0 }
+    if stir {
+        let d = std.mem.take(mut c.discs)
+        c.stir(mut d)
+        c.discs = d
+        let b = std.mem.take(mut c.blades)
+        c.stir(mut b)
+        c.blades = b
+        c.wide_first()
+    } else {
+        // Ferns come before moss and grass, which are thinned from the end.
+        let ferns: Vec<Particle> = []
+        for b in c.blades { if b.kind == FROND { ferns.push(b) } }
+        for b in c.blades { if b.kind != FROND { ferns.push(b) } }
+        c.blades = ferns
+    }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    let at: u64 = 0
+    for p in c.discs {
+        pack(mut out, at, p)
+        at += WORDS
+        lo = std.f32.min(lo, p.pos.y - p.width)
+        hi = std.f32.max(hi, p.pos.y + p.width)
+    }
+    for p in c.blades {
+        pack(mut out, at, p)
+        at += WORDS
+        hi = std.f32.max(hi, p.pos.y + p.tip.length())
+    }
+    for p in c.veins {
+        pack(mut out, at, p)
+        at += WORDS
+    }
+    for p in c.water {
+        pack(mut out, at, p)
+        at += WORDS
+    }
+    for p in c.falls {
+        pack(mut out, at, p)
+        at += WORDS
+    }
+    counts[0] = c.discs.len().to_u32()
+    counts[1] = c.blades.len().to_u32()
+    counts[2] = c.veins.len().to_u32()
+    counts[3] = c.water.len().to_u32()
+    counts[4] = c.falls.len().to_u32()
+    counts[5] = std.f32.to_bits(lo)
+    counts[6] = std.f32.to_bits(hi)
+    1
+}

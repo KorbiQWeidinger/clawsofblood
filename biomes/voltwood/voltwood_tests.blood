@@ -1,0 +1,474 @@
+/// Checks what the page and its shaders trust blindly: packed particles, repeatable ground, open doors.
+namespace voltwood
+
+priv fn fits(v: math.Vec3, reach: f32) -> bool { v.x.abs() <= reach && v.y.abs() <= reach && v.z.abs() <= reach }
+
+priv fn whole(c: Cloud, reach: f32) -> bool {
+    for p in c.discs { if !fits(p.pos, reach) || !(p.width > 0.0 && p.width < 64.0) || p.kind > 5 { return false } }
+    for p in c.blades { if !fits(p.pos, reach) || !fits(p.tip, 8.0) || !(p.width > 0.0 && p.width < 64.0) { return false } }
+    for p in c.veins { if !fits(p.pos, reach) || !fits(p.tip, 8.0) { return false } }
+    true
+}
+
+test "the ground is made of particles that fit their packed ranges" {
+    let c = tile_cloud(0, -1, 1)
+    assert c.discs.len() > 5000
+    assert whole(c, 300.0)
+}
+
+test "a shared shape is made of particles that fit their packed ranges" {
+    let c = shape(3)
+    assert c.discs.len() > 5000 && c.blades.len() > 1000 && c.veins.len() > 50
+    assert whole(c, 60.0)
+}
+
+test "the same place always grows the same, however far away it is" {
+    let a = tile_cloud(-40_000, 70_001, 3)
+    let b = tile_cloud(-40_000, 70_001, 3)
+    assert a.discs.len() == b.discs.len() && a.blades.len() == b.blades.len()
+    for i in 0..a.discs.len() { assert a.discs[i].pos.y == b.discs[i].pos.y }
+}
+
+test "there is land everywhere: every square kilometre holds trees and stones" {
+    let far: [f64; 4] = [0.0, 9000.0, -250_000.0, 1_000_000.0]
+    for x in far { assert props_in(x, -x, x + 1000.0, -x + 1000.0).len() > 40 }
+}
+
+test "two neighbouring squares share no tree and lose none" {
+    let all = props_in(512.0, 512.0, 640.0, 576.0).len()
+    assert props_in(512.0, 512.0, 576.0, 576.0).len() + props_in(576.0, 512.0, 640.0, 576.0).len() == all
+}
+
+test "the camera starts above firm ground" {
+    let f = floor_under(0.0, 1.75, 0.0)
+    assert f > -1.0 && f < 1.6
+}
+
+test "a buffer that is too small is refused" {
+    let words: [u32; 8] = [0; 8]
+    let counts: [u32; 8] = [0; 8]
+    assert shape_into(mut words, mut counts, 5) == 0
+}
+
+test "carved shapes only join corners that exist, and point every corner somewhere" {
+    let out: Vec<u32> = []
+    for _ in 0..400_000 * CORNER { out.push(0) }
+    let index: Vec<u32> = []
+    for _ in 0..1_200_000 { index.push(0) }
+    for w in 0..3 {
+        let c = carved(w.to_u32())
+        let counts: [u32; 3] = [0, 0, 0]
+        assert c.clay.bake(mut out, mut index, mut counts) == 1
+        assert counts[1] > 300 && counts[1] % 3 == 0 && counts[2] % 3 == 0
+        for i in 0..(counts[1] + counts[2]).to_u64() { assert index[i] < counts[0] }
+        for i in 0..counts[0].to_u64() { assert out[i * CORNER + 4] & 0xffffff != 0 }
+        // Few triangles is the point of carving.
+        assert (counts[1] + counts[2]) / 3 < 90_000
+    }
+}
+
+/// Every index of a carved piece must name a corner, and no piece may outgrow its budget of triangles.
+priv fn sound(c: Cloud, most: u32) -> bool {
+    let out: Vec<u32> = []
+    for _ in 0..200_000 * CORNER.to_i64() { out.push(0) }
+    let index: Vec<u32> = []
+    for _ in 0..600_000 { index.push(0) }
+    let counts: [u32; 3] = [0, 0, 0]
+    if c.clay.bake(mut out, mut index, mut counts) == 0 { return false }
+    let n = counts[1] + counts[2]
+    if n == 0 || n / 3 > most { return false }
+    for i in 0..n.to_u64() { if index[i] >= counts[0] { return false } }
+    true
+}
+
+test "carved shapes are sound and get simpler with distance" {
+    let most: [u32; 4] = [100_000, 45_000, 8_500, 1_500]
+    for id in [0u32, 3, 5, 9, 10, 11, 12, 13, 14] { for lod in 0..4 { assert(sound(carved_shape(id, lod.to_u32()), most[lod])) } }
+}
+
+test "carved land is sound at every level" {
+    for level in 0..5 { assert(sound(carved_tile(0, 0, level.to_u32()), 45_000)) }
+    assert(sound(carved(0), 60_000))
+}
+
+/// Squares of forest near the start and far away, whose rules the tests below check.
+priv const PLACES: [(i32, i32); 9] = [(0, -1), (-4, -1), (2, -6), (8, 34), (2, 28), (-11, -21), (3, 6), (900, -1400), (-30_000, 52_000)]
+
+/// Whether a point lies at the border of a square, where its neighbour goes on.
+priv fn Tile.rim(t: Tile, p: math.Vec3, w: f32) -> bool { p.x < w || p.z < w || p.x > t.size - w || p.z > t.size - w }
+
+priv fn spot(p: math.Vec3) -> i64 { (p.x * 500.0).to_i64() * 1_000_000 + (p.z * 500.0).to_i64() }
+
+test "water is closed in by ground, or runs over the lip of a brook" {
+    let wet: u64 = 0
+    for (tx, tz) in PLACES {
+        for level in [0u32, 1, 2] {
+            let c = carved_tile(tx, tz, level)
+            let t = Tile.survey(tx, tz, level, PATCH)
+            wet += c.clay.water.len()
+            // How often each edge is used one way, less how often the other way.
+            let edges: Map<(i64, i64), (i32, u64)> = Map.new()
+            let i: u64 = 0
+            while i + 2 < c.clay.water.len() {
+                for q in 0..3 {
+                    let a = c.clay.water[i + q].to_u64()
+                    let b = c.clay.water[i + (q + 1) % 3].to_u64()
+                    let (u, w) = (spot(c.clay.dots[a].pos), spot(c.clay.dots[b].pos))
+                    if u == w { continue }
+                    let key = if u < w { (u, w) } else { (w, u) }
+                    let (n, _) = edges.get(key) ?? (0, a)
+                    edges.insert(key, (n + (if u < w { 1 } else { -1 }), a))
+                }
+                i += 3
+            }
+            for (_, e) in edges.entries() {
+                let (n, a) = e
+                if n == 0 { continue }
+                let d = c.clay.dots[a]
+                let k = shelf(d.pos.y)
+                // An open edge of water is a bank, where its depth is nothing, or the lip where it falls.
+                let lip = read(t, t.sheets[k].f, d.pos.x, d.pos.z) < 0.35 * t.step + 0.1
+                assert d.sway < 0.02 || lip || t.rim(d.pos, 0.01)
+            }
+        }
+    }
+    assert wet > 1000
+}
+
+priv fn shelf(y: f32) -> u64 {
+    for k in 0..LAYERS { if (base(k) - WATER - y).abs() < 0.01 { return k } }
+    0
+}
+
+test "water only runs down: from a pool over a lip into a pool that waits below, or into the mist" {
+    let falls: u64 = 0
+    for (tx, tz) in PLACES {
+        let (x, z) = (tx.to_f64() * 16.0, tz.to_f64() * 16.0)
+        let near = brooks_in(x - 60.0, z - 60.0, x + 60.0, z + 60.0)
+        for b in near {
+            falls += 1
+            assert b.drop > 0.0 && inside(b.layer, b.x, b.z) > 0.4 && inside(b.layer, b.lx, b.lz).abs() < 0.2
+            // The bed lies below the water all along, and its water comes out over open air.
+            assert b.wet(b.x, b.z) > 0.0 && b.wet(b.lx, b.lz) > 0.0
+            let far = fall_out(fall_time(b.drop)).to_f64()
+            let (px, pz) = (b.lx + b.ox.to_f64() * far, b.lz + b.oz.to_f64() * far)
+            let all = brooks_in(px - 4.0, pz - 4.0, px + 4.0, pz + 4.0)
+            for k in 0..LAYERS {
+                if base(k) >= base(b.layer) || base(k) < base(b.layer) - b.drop - 0.1 { continue }
+                if b.lands && (base(k) - base(b.layer) + b.drop).abs() < 0.1 { assert wetness(all, k, px, pz) > 0.3 }
+                else { assert inside(k, px, pz) < 0.0 }
+            }
+        }
+    }
+    assert falls > 20
+}
+
+test "everything large stands on firm, dry ground, with rock under all of its roots" {
+    let n: u64 = 0
+    for (tx, tz) in PLACES {
+        let (x, z) = (tx.to_f64() * 16.0, tz.to_f64() * 16.0)
+        let brooks = brooks_in(x - 110.0, z - 110.0, x + 110.0, z + 110.0)
+        for p in props_in(x - 90.0, z - 90.0, x + 90.0, z + 90.0) {
+            n += 1
+            let held = false
+            for k in 0..LAYERS {
+                if inside(k, p.x, p.z) < 0.3 { continue }
+                let g = footing(brooks, k, p.x, p.z, foot(p.shape) * p.size)
+                // What lies along the ground rests on the highest places beneath it.
+                let lies = p.shape == FALLEN || p.shape == FALLEN + 1
+                if (if lies { p.y > g.y - 0.3 && p.y < g.y + 1.1 } else { (g.y - p.y).abs() < 0.02 }) && g.held && (g.firm || glade(p.x, p.z) > 0.3) { held = true }
+            }
+            assert held
+        }
+    }
+    assert n > 120
+}
+
+test "the ground is level where a tree stands, so no root hangs in the air" {
+    let roots: u64 = 0
+    for (tx, tz) in PLACES {
+        let t = Tile.survey(tx, tz, 1, PATCH)
+        for p in t.props {
+            if p.shape >= STONE { continue }
+            for i in 0..24 {
+                let d = around(i.to_f32() * 0.2618).scale(foot(p.shape) * p.size * (if i % 2 == 0 { 0.95 } else { 0.6 }))
+                let x = (p.x - t.ox).to_f32() + d.x
+                let z = (p.z - t.oz).to_f32() + d.z
+                if x < 0.0 || z < 0.0 || x > t.size || z > t.size { continue }
+                let under = false
+                for k in 0..LAYERS { if t.sheets[k].some && read(t, t.sheets[k].f, x, z) > 0.0 && (read(t, t.sheets[k].h, x, z) - p.y).abs() < 0.95 { under = true } }
+                roots += 1
+                assert under
+            }
+        }
+    }
+    assert roots > 100
+}
+
+test "every branch starts inside its parent and is thinner than it" {
+    for id in [0u32, 1, 2, 3, 4, 9, 10, 11] {
+        let c = carved_shape(id, 0)
+        assert c.clay.joints.len() > 5
+        for j in c.clay.joints {
+            let (off, start, host) = j
+            assert off + start < host
+        }
+    }
+}
+
+test "cliffs and ground are one closed skin without folds" {
+    // One slit below an overhanging lip is known in these 27 squares; more would mean that something broke.
+    let torn: u64 = 0
+    for (tx, tz) in PLACES {
+        for level in [0u32, 1, 2] {
+            let t = Tile.survey(tx, tz, level, PATCH)
+            let c = Cloud.new(1)
+            c.carved = true
+            t.carve(mut c)
+            let edges: Map<(u32, u32), i32> = Map.new()
+            for list in [0u64, 1] {
+                let i: u64 = 0
+                let n = if list == 0 { c.clay.faces.len() } else { c.clay.ghosts.len() }
+                while i + 2 < n {
+                    for q in 0..3 {
+                        let a = if list == 0 { c.clay.faces[i + q] } else { c.clay.ghosts[i + q] }
+                        let b = if list == 0 { c.clay.faces[i + (q + 1) % 3] } else { c.clay.ghosts[i + (q + 1) % 3] }
+                        edges.insert((a, b), (edges.get((a, b)) ?? 0) + 1)
+                    }
+                    i += 3
+                }
+            }
+            assert t.sheets[0].some == false || edges.len() > 100
+            let twice: u64 = 0
+            for (e, n) in edges.entries() {
+                let (a, b) = e
+                let (p, r) = (c.clay.dots[a.to_u64()].pos, c.clay.dots[b.to_u64()].pos)
+                if t.rim(p, t.step * 2.0) || t.rim(r, t.step * 2.0) { continue }
+                let back = edges.get((b, a)) ?? 0
+                if n != back {
+                    // Open only where it goes down into the mist, or into the ground of an island below.
+                    let sunk = p.y < base(1) - 10.3
+                    for k in 0..LAYERS { if t.sheets[k].some && read(t, t.sheets[k].f, p.x, p.z) > 0.0 && p.y < read(t, t.sheets[k].h, p.x, p.z) - 0.2 { sunk = true } }
+                    // A sliver laid twice over itself, no wider than a finger, cannot be seen and opens no hole.
+                    if !sunk && n == 2 && back == 0 && p.distance(r) < t.step * 1.5 { twice += 1; continue }
+                    if !sunk { torn += 1 }
+                }
+            }
+            assert twice <= 6
+        }
+    }
+    assert torn <= 1
+}
+
+test "a shape keeps its outline at every distance" {
+    for id in 0..SHAPES {
+        let near = carved_shape(id, 0)
+        let (lo, hi) = reach(near)
+        for lod in 1..4 {
+            let (a, b) = reach(carved_shape(id, lod.to_u32()))
+            // The horizon form keeps one leaf in three, so its rim may be a leaf's length off.
+            // The caps and ferns on a fallen trunk are left out from afar.
+            let slack = if id == FALLEN || id == FALLEN + 1 { 1.0 } else if lod == 1 { 0.75 } else if lod == 2 { 1.6 } else { 0.05 * (hi.y - lo.y) + 0.8 }
+            assert (a.y - lo.y).abs() < 1.5 && (b.y - hi.y).abs() < slack
+            assert (a.x - lo.x).abs() < slack * 1.6 && (b.x - hi.x).abs() < slack * 1.6 && (a.z - lo.z).abs() < slack * 1.6 && (b.z - hi.z).abs() < slack * 1.6
+        }
+    }
+}
+
+priv fn reach(c: Cloud) -> (math.Vec3, math.Vec3) {
+    let lo = c.clay.dots[c.clay.faces[0].to_u64()].pos
+    let hi = lo
+    for list in [0u64, 1] {
+        let n = if list == 0 { c.clay.faces.len() } else { c.clay.leaves.len() }
+        for i in 0..n {
+            let p = c.clay.dots[(if list == 0 { c.clay.faces[i] } else { c.clay.leaves[i] }).to_u64()].pos
+            lo = v3(std.f32.min(lo.x, p.x), std.f32.min(lo.y, p.y), std.f32.min(lo.z, p.z))
+            hi = v3(std.f32.max(hi.x, p.x), std.f32.max(hi.y, p.y), std.f32.max(hi.z, p.z))
+        }
+    }
+    (lo, hi)
+}
+
+test "a camera beside a cliff is outside, one in the rock is not" {
+    let deep: u64 = 0
+    for i in 0..400 {
+        let x = i.to_f64() * 7.3 - 900.0
+        if inside(0, x, 40.0) > 14.0 { assert within(x, -6.0, 40.0); deep += 1 }
+        if inside(0, x, 40.0) < -1.0 && inside(1, x, 40.0) < -1.0 && inside(2, x, 40.0) < -1.0 && inside(3, x, 40.0) < -1.0 { assert !within(x, -6.0, 40.0) }
+    }
+    assert deep > 5
+}
+
+/// Squares spread far over the world, to look for rock and trees that break the rules.
+priv fn spread(i: u64) -> (i32, i32) {
+    let n = i.to_i64()
+    ((hash(n, 3, 91) % 4000).to_i32() - 2000, (hash(n, 4, 92) % 4000).to_i32() - 2000)
+}
+
+test "no rock is thinner than a metre, and none is thinner at its foot than above" {
+    let rock: u64 = 0
+    let thin: u64 = 0
+    let hung: u64 = 0
+    for i in 0..70 {
+        let (tx, tz) = spread(i)
+        let t = Tile.survey(tx, tz, 0, PATCH)
+        for k in 0..LAYERS {
+            if !t.sheets[k].some { continue }
+            let c = Cloud.new(1)
+            let m = t.crust(mut c, k)
+            for r in 0..ROWS - 1 {
+                for j in 3..m.wide - 3 {
+                    for i in 3..m.wide - 3 {
+                        if m.v[m.at(i, j, r)] <= 0.0 { continue }
+                        rock += 1
+                        // Some square of rock, a metre wide, covers the place.
+                        let wide = false
+                        for q in j - 1..=j + 1 {
+                            for p in i - 1..=i + 1 {
+                                let all = true
+                                for a in 0..9 { if m.v[m.at(p + a % 3 - 1, q + a / 3 - 1, r)] <= 0.0 { all = false } }
+                                if all { wide = true }
+                            }
+                        }
+                        if !wide { thin += 1 }
+                        // And it rests on rock: below its lip straight on, at the lip within reach.
+                        let held = false
+                        let reach: u64 = if r < 5 { 3 } else { 1 }
+                        for q in j - reach..=j + reach { for p in i - reach..=i + reach { if m.v[m.at(p, q, r + 1)] > 0.0 { held = true } } }
+                        if !held { hung += 1 }
+                    }
+                }
+            }
+        }
+    }
+    assert rock > 100_000
+    assert thin == 0
+    assert hung == 0
+}
+
+test "every plant grows where the table of niches lets it, and most of the ground stays calm" {
+    let table = niches()
+    let seen: [u64; 6] = [0; 6]
+    let land: u64 = 0
+    let free: u64 = 0
+    for i in 0..110 {
+        let (tx, tz) = spread(i)
+        let t = Tile.survey(tx, tz, 0, PATCH)
+        let all = t.sprouts()
+        for g in all {
+            let f = read(t, t.sheets[g.layer].f, g.x, g.z)
+            let s = t.spot(g.layer, g.x, g.z, f)
+            for line in table {
+                if line.plant != g.plant { continue }
+                let d = s.by[line.by.to_u64()]
+                assert d >= line.from && d <= line.to
+                assert g.size >= line.small && g.size <= line.large
+            }
+            seen[g.plant.to_u64()] += 1
+        }
+        // How much of the ground has nothing growing within two metres.
+        for q in 0..64 {
+            let x = (q % 8).to_f32() * 2.0 + 1.0
+            let z = (q / 8).to_f32() * 2.0 + 1.0
+            for k in 0..LAYERS {
+                if !t.sheets[k].some || read(t, t.sheets[k].f, x, z) < 1.0 { continue }
+                land += 1
+                let near = false
+                for g in all { if g.layer == k && (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z) < 4.0 { near = true } }
+                if !near { free += 1 }
+            }
+        }
+    }
+    for n in seen { assert n > 3 }
+    assert free * 10 > land * 6
+}
+
+test "nothing that grows dips into the ground or through a stone" {
+    let fronds: u64 = 0
+    for (tx, tz) in PLACES {
+        let c = carved_tile(tx, tz, 0)
+        let t = Tile.survey(tx, tz, 0, PATCH)
+        for i in c.clay.leaves {
+            let d = c.clay.dots[i.to_u64()]
+            if d.kind != FERN || t.rim(d.pos, 0.6) { continue }
+            // Vines hang over the edges on purpose.
+            let edge = false
+            for k in 0..LAYERS { if t.sheets[k].some { let f = read(t, t.sheets[k].f, d.pos.x, d.pos.z); if f > -6.0 && f < 1.2 { edge = true } } }
+            if edge { continue }
+            fronds += 1
+            let clear = false
+            for k in 0..LAYERS { if t.sheets[k].some && d.pos.y >= read(t, t.sheets[k].h, d.pos.x, d.pos.z) && d.pos.y < read(t, t.sheets[k].h, d.pos.x, d.pos.z) + 3.0 { clear = true } }
+            assert clear
+        }
+    }
+    assert fronds > 200
+}
+
+test "a stone is closed at its top and sides, and faces outward" {
+    let c = Cloud.new(5)
+    c.carved = true
+    boulder_carved(mut c, math.Vec3.ZERO, 1.0, 11)
+    let first = c.clay.faces.len()
+    pebble(mut c, v3(9.0, 0.0, 0.0), 1.0, 12)
+    assert first > 0 && c.clay.faces.len() > first
+    let wrong: u64 = 0
+    let i: u64 = 0
+    while i + 2 < c.clay.faces.len() {
+        let mid = if i < first { math.Vec3.ZERO } else { v3(9.0, -0.2, 0.0) }
+        let a = c.clay.dots[c.clay.faces[i].to_u64()].pos
+        let n = c.clay.dots[c.clay.faces[i + 1].to_u64()].pos.sub(a).cross(c.clay.dots[c.clay.faces[i + 2].to_u64()].pos.sub(a))
+        if n.length() > 1.0e-4 && n.dot(a.sub(mid)) < -0.02 { wrong += 1 }
+        i += 3
+    }
+    assert wrong == 0
+}
+
+test "a loose leaf sails down from its tree and comes to rest on the ground" {
+    let out: [f32; 8] = [0.0; 8]
+    let seen: u64 = 0
+    let rested: u64 = 0
+    let props = props_in(0.0, -128.0, 128.0, 0.0)
+    for p in props {
+        let last: f32 = 1.0e6
+        for i in 0..400 {
+            let t = 1000.0 + i.to_f64() * 0.25
+            if shed(mut out, (0.0, 0.0, 0.0), p, t) == 0 { last = 1.0e6; continue }
+            assert p.shape < STONE
+            seen += 1
+            // Higher than before: the tree has let the next one go.
+            if out[1] > last + 0.5 { last = 1.0e6 }
+            let ground = floor_under(out[0].to_f64(), out[1].to_f64(), out[2].to_f64())
+            if last < 1.0e5 && (out[1] - last).abs() < 0.001 { rested += 1; assert (out[1] - ground).abs() < 1.5 || out[1] < p.y - 20.0 }
+            last = out[1]
+        }
+    }
+    assert seen > 500 && rested > 50
+}
+
+test "the page is told of every waterfall around it" {
+    let out: [f64; 600] = [0.0; 600]
+    let n = falls(mut out, 100.0, -60.0, 72.0).to_u64()
+    assert n > 0
+    for i in 0..n {
+        assert (out[i * 6] - 100.0).abs() < 110.0 && (out[i * 6 + 2] + 60.0).abs() < 110.0
+        assert out[i * 6 + 3] > 0.3 && out[i * 6 + 4] > 5.0
+    }
+}
+
+test "a standing stone is a metre through at half its height, however small it grew" {
+    for id in 0..STONES {
+        let c = carved_stone(WORLD + 304 + (STONE + id) * 7, 3.8 + 0.25 * id.to_f32(), 0)
+        // The narrowest way through, over all directions, of the slab around the middle.
+        for a in 0..18 {
+            let d = around(a.to_f32() * std.f32.PI / 18.0)
+            let lo: f32 = 1.0e6
+            let hi: f32 = -1.0e6
+            for v in c.clay.dots {
+                if v.pos.y < 1.3 || v.pos.y > 2.5 { continue }
+                lo = std.f32.min(lo, v.pos.dot(d))
+                hi = std.f32.max(hi, v.pos.dot(d))
+            }
+            assert (hi - lo) * 0.95 > 1.0
+        }
+    }
+}
