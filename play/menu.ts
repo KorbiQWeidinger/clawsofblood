@@ -3,7 +3,7 @@
 
 const Menu = (controls: ReturnType<typeof Controls>, act: { again(): void }) => {
   const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement;
-  const tabs = [...menu.querySelectorAll<HTMLButtonElement>('[data-device]')], invert = $('invert') as HTMLInputElement;
+  const tabs = [...menu.querySelectorAll<HTMLButtonElement>('[data-device]')], invert = $('invert') as HTMLInputElement, fps = $('fps') as HTMLInputElement;
   let shown: Device = controls.device;
   const row = (m: Move) => { const tr = document.createElement('tr'), th = document.createElement('th'), td = document.createElement('td'); th.scope = 'row'; th.textContent = m.name; td.textContent = m[shown]; tr.append(th, td); return tr; };
   const show = (device: Device) => {
@@ -12,6 +12,11 @@ const Menu = (controls: ReturnType<typeof Controls>, act: { again(): void }) => 
   };
   for (const t of tabs) t.addEventListener('click', () => show(t.dataset.device as Device));
   invert.addEventListener('change', () => controls.invert(invert.checked));
+
+  // The readout of speed and size is off until somebody wants it. The device remembers the choice.
+  try { fps.checked = localStorage.getItem('wildbeat.fps') === '1'; } catch {}
+  const readout = () => { $('stats').hidden = !fps.checked; }; readout();
+  fps.addEventListener('change', () => { readout(); try { localStorage.setItem('wildbeat.fps', fps.checked ? '1' : ''); } catch {} });
 
   let closed = 0;
   const open = () => { if (menu.open) return; controls.held = true; controls.release(); document.exitPointerLock?.(); invert.checked = controls.inverted; show(controls.device); menu.showModal(); $('go').focus({ preventScroll: true }); menu.scrollTop = 0; };
