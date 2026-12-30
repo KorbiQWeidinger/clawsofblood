@@ -85,17 +85,17 @@ const Faces = (module: Promise<ArrayBuffer>) => {
 
 /**
  * The choice of a look: one tile for each rarity, and below it the faces of the chosen one. The first press on a tile picks
- * it, every further one goes on to the next Hoozap of that rarity and round again.
+ * it, every further one goes on to the next Hoozap of that rarity and round again. Moving over a tile changes nothing.
  */
 const Looks = (faces: ReturnType<typeof Faces>, on: { wear(seed: number): boolean | void; counts: boolean }) => {
   const box = document.createElement('div'), tiles = document.createElement('div'), row = document.createElement('div'); box.className = 'glass looks'; tiles.className = 'kinds'; row.className = 'faces';
   tiles.setAttribute('role', 'group'); tiles.setAttribute('aria-label', 'Rarity'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Looks'); box.append(tiles, row);
-  let groups: number[][] = [[], [], [], []], counts = [0, 0, 0, 0], type = -1, fresh = -1; const places = [0, 0, 0, 0];
+  let groups: number[][] = [[], [], [], []], counts = [0, 0, 0, 0], type = -1; const places = [0, 0, 0, 0];
   const { face } = faces;
   const pick = (t: number, place: number) => { const seed = groups[t][place]; if (seed === undefined) return; if (on.wear(seed) === false) { box.classList.remove('no'); void box.offsetWidth; box.classList.add('no'); return; } places[t] = place; type = t; show(); };
   const all = RARITIES.map((name, t) => {
-    const b = Look.button('', `<b>${name}</b><i></i>`, () => { if (type !== t) pick(t, places[t]); else if (fresh !== t) pick(t, (places[t] + 1) % groups[t].length); fresh = -1; });
-    b.prepend(face()); b.addEventListener('pointerdown', () => { fresh = type === t ? -1 : t; }); b.addEventListener('focus', () => { if (type !== t && groups[t].length) pick(t, places[t]); }); tiles.append(b); return b;
+    const b = Look.button('', `<b>${name}</b><i></i>`, () => { if (type !== t) pick(t, places[t]); else pick(t, (places[t] + 1) % groups[t].length); });
+    b.prepend(face()); tiles.append(b); return b;
   });
   const show = () => {
     all.forEach((b, t) => {
