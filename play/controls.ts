@@ -31,7 +31,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
-  const me = { held: false, afoot: false };
+  const me = { held: false, afoot: false, inverted: false }, TURNED = 'wildbeat.invert'; try { me.inverted = localStorage.getItem(TURNED) === '1'; } catch {}
+
+  // A finger anywhere counts, also on the title or the menu.
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') used('touch'); }, true);
+
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });
@@ -98,6 +102,8 @@ const Controls = (canvas: HTMLCanvasElement) => {
 
   return Object.assign(me, {
     pad, release, used, now: () => device,
+    /** Up and down the other way round, a switch in the menu. */
+    invert(on: boolean) { me.inverted = on; try { localStorage.setItem(TURNED, on ? '1' : ''); } catch {} },
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0 };
       look.x = look.y = 0; look.zoom = 1;
@@ -118,6 +124,8 @@ const Controls = (canvas: HTMLCanvasElement) => {
         // A press on the right stick goes on to the next of three distances.
         const press = b(11) > .5; if (press && !pressed) { used('pad'); w.zoom *= STEPS[step = (step + 1) % 3] / STEPS[(step + 2) % 3]; } pressed = press;
       }
+      // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On foot forward is always ahead.
+      if (!me.inverted && !me.afoot) w.climb = -w.climb;
       w.attack = attack; attack = 0;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
