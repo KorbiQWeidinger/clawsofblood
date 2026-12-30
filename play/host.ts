@@ -7,12 +7,11 @@ declare const BASE: string;
 declare const MARK: string;
 
 /** What stands in the forest, as its host lists it. */
-type Standing = { x: number; y: number; z: number; shape: number; turn: number; size: number; beat: number };
-type Forest = { gl: WebGL2RenderingContext; near(x: number, z: number, reach: number): Standing[]; Q: { detail: number }; small: boolean; push(x: number, y: number, z: number, power: number): void };
+type Upright = { x: number; y: number; z: number; shape: number; turn: number; size: number; beat: number };
+type Forest = { gl: WebGL2RenderingContext; near(x: number, z: number, reach: number): Upright[]; Q: { detail: number }; small: boolean; push(x: number, y: number, z: number, power: number): void };
 
 interface Window {
   Flyer: unknown;
-  voltwood?: { wind(): number; clock: number; settle(w: number, h: number): Promise<number>; shot(w: number, h: number): string };
   /** For pictures and tests, with #hold in the address. */
   flight: {
     ready: boolean;
@@ -23,6 +22,8 @@ interface Window {
 }
 
 (() => {
+  /** The forest, once its host has set it up. */
+  const world = () => (window as unknown as { voltwood?: { wind(): number; clock: number; settle(w: number, h: number): Promise<number>; shot(w: number, h: number): string } }).voltwood;
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, hint = $('hint');
   const load = async <M extends BloodModule>(file: string) => {
     const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
@@ -65,7 +66,7 @@ interface Window {
     see(canvas.height);
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
-    breeze = window.voltwood?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
+    breeze = world()?.wind() ?? breeze; drift = [(drift[0] + dt * breeze * 2.06) % 56, (drift[1] + dt * breeze * 1.22) % 56];
     const left = `${(v[95] * 100).toFixed(1)} 200`; if (left !== seat) { seat = left; bar.style.strokeDasharray = left; bar.style.opacity = v[95] > .005 ? '1' : '0'; }
     $('stamina').classList.toggle('worn', v[96] > .5);
   };
@@ -152,12 +153,12 @@ interface Window {
     start(...a) { start(...a); },
     fly(seconds, w = {}) {
       for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, ...w }, 1 / 60, held); }
-      window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
+      world()!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102] };
     },
     async picture(w, h, a) {
       canvas.width = w; canvas.height = h; x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35); see(h);
-      await window.voltwood!.settle(w, h); return window.voltwood!.shot(w, h);
+      await world()!.settle(w, h); return world()!.shot(w, h);
     },
   };
 })();
