@@ -22,7 +22,7 @@ asset() { # folder, title
   sed -e "/@@STYLE@@/{r $engine/inspect/inspect.css" -e 'd}' \
     -e "s|^const WASM=.*|const SHOW=\"$1\", BASE=\"../\", MARK=\"$mark\";|" -e '/@@INSPECT@@/d' \
     -e 's|^@@HOST@@$|</script><script src="../inspect.js?@@MARK@@"></script><script src="../fly.js?@@MARK@@"></script><script src="../voltwood.js?@@MARK@@">|' \
-    -e "s|@@MARK@@|$mark|g" -e "s|@@TITLE@@|$2|g" -e 's|"../../favicon.png"|"../../../favicon.png"|' "$engine/inspect/page.html" > "$out/$1/index.html"
+    -e "s|@@MARK@@|$mark|g" -e "s|@@TITLE@@|$2|g" -e 's|"../../tab.png"|"../../../tab.png"|' "$engine/inspect/page.html" > "$out/$1/index.html"
 }
 asset tree "Great tree"
 asset parasol-tree "Parasol tree"

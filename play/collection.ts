@@ -5,8 +5,6 @@
 // nobody checks it. What happens online is signed by other players: chain.ts takes that note after every change and gives
 // it back at the next visit. together.ts says which of the two counts.
 
-/** The five things a level can go into, in the order of `Powers.plus` in play/powers.blood. */
-type Power = 0 | 1 | 2 | 3 | 4;
 /** Progress on this device. A preview has the same storage as the live game, so it begins with a copy of what is there and
  * keeps its own under names of its own. Trying one out never changes what is live. */
 const Saved = (() => {
@@ -14,13 +12,15 @@ const Saved = (() => {
   return { get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
 })();
 
-/** How strong the player is, see `kept_state` in play/root.blood. `now` and `next` hold most health, most stamina, how much of each comes back in a second, and speed in percent; `next` with one more point. */
-type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; next: number[] };
+/** The six values a point can go into, in the order of `Powers.room` in play/powers.blood. */
+type Power = 0 | 1 | 2 | 3 | 4 | 5;
+/** How strong the player is, see `kept_state` in play/root.blood. `now` is what the game calculates with: most health, most stamina, how much of each comes back in a second, speed in percent, and how much an attack takes compared to level 1. `values` are the same six as the player sees them, `ends` the most they can become. */
+type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; values: number[]; ends: number[] };
 
 /** Hoozaps are named by their numbers. These are never shown to players. */
 const Collection = (() => {
-  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 14, listeners: (() => void)[] = [], hold = location.hash === '#hold', real = WILD && !hold;
-  let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], next: [] };
+  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', real = WILD && !hold;
+  let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
@@ -42,9 +42,9 @@ const Collection = (() => {
   const read = (m: PlayModule) => {
     const n = lent<Float64Array, number>(m, 0, at => m.play_kept_note(id, at, 0));
     const note = notes[side] = lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
-    worn = note[1]; list = []; for (let i = 10; i < note.length; i += 3) list.push(note[i]);
+    worn = note[1]; list = []; for (let i = 11; i < note.length; i += 3) list.push(note[i]);
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
-    state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 9), next: s.slice(9, 14) };
+    state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
   const keep = () => { read(m!); if (!side && real) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
   const begin = (module: PlayModule) => {
@@ -64,7 +64,7 @@ const Collection = (() => {
       if (!m) return; const n = list.length, left = list; lent<Float32Array, void>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); m!.play_kept_lose(id, at, n, Date.now()); });
       keep(); if (side && !left.includes(worn)) remember(worn);
     },
-    /** Puts one point into one of the five. */
+    /** Puts one point into one of the six values. */
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
     /** Everything he has online, as others keep it, and back again. */
     note: () => [...notes[1]], take(note: number[]) { notes[1] = [...note]; if (seed(note[1])) remember(note[1]); if (!side) return; worn = wears(); if (m) begin(m); },

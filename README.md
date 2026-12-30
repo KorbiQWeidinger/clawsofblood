@@ -6,7 +6,7 @@ made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for C
 
 The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome, Voltwood, and flying.
 The first version, with its world, nine creatures and menus, is on the branch
-[`existing-game`](https://github.com/KorbiQWeidinger/wildbeat/tree/existing-game).
+[`existing-game`](https://github.com/KorbiQWeidinger/clawsofblood/tree/existing-game).
 
 Build with Blood 0.0.26 and Node.js, which only runs the TypeScript compiler:
 
@@ -41,16 +41,16 @@ modules share. `biomes/voltwood/forest.d.ts` says what the scripts around the fo
 
 ## Deploys and previews
 
-Every push to `main` is tested, built and put online at https://wildbeat.korbis.dev by `.github/workflows/pages.yml`. When a
+Every push to `main` is tested, built and put online at https://clawsofblood.com by `.github/workflows/pages.yml`. When a
 test or the build fails, the site stays as it was.
 
-Every open pull request is online at `https://wildbeat.korbis.dev/pr-preview/pr-<number>/` until it is closed. The top of its
+Every open pull request is online at `https://clawsofblood.com/pr-preview/pr-<number>/` until it is closed. The top of its
 description shows the link and whether it is ready. A preview is the pull request merged with `main`, and it is built again
 when either changes. Pull requests from forks get no preview, and those with "do not merge" in the title are not
 built again when `main` changes.
 
-A preview lives in a folder, not at the root, so pages may only use relative addresses: `favicon.png` or `../../favicon.png`,
-never `/favicon.png`.
+A preview lives in a folder, not at the root, so pages may only use relative addresses: `tab.png` or `../../tab.png`,
+never `/tab.png`.
 
 ## Files
 
