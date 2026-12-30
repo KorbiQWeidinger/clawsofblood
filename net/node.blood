@@ -17,6 +17,8 @@ pub const MOST: u64 = 10
 /// Metres up to which players count as close, and up to which they are told every move.
 pub const CLOSE: f64 = 1000.0
 pub const SIGHT: f64 = 400.0
+/// Metres between two who come into the world, as in play/spawn.blood.
+const APART: f64 = 500.0
 /// How many players one knows of.
 const KNOWN: u64 = 64
 /// Seconds after which news of a player is too old, and a silent connection is dead.
@@ -152,6 +154,16 @@ pub fn Node.close(n: Node) -> u64 {
     k
 }
 
+/// Whether somebody else has the place I am on my way to, so that I have to choose another. Of two on their way the smaller
+/// number keeps his. Whoever is there already comes first; he may have flown a little closer since I chose.
+pub fn Node.contested(n: Node) -> bool {
+    for q in n.known {
+        let d = q.card.at.far(n.me.at)
+        if q.card.here && d < APART * 0.8 || !q.card.here && q.card.somewhere() && q.card.id < n.me.id && d < APART - 1.0 { return true }
+    }
+    false
+}
+
 /// Whether I am the root and stay it, not only until I hear of an older one.
 priv fn Node.reigns(n: Node) -> bool { n.tree.root == n.me.id && n.now - n.crowned > 10.0 }
 
@@ -213,7 +225,7 @@ priv fn Node.pick(mut n: Node, to: u64, at: Place, near: u64, any: u64) -> Vec<T
         let best: u64 = 0
         let least = 1.0e18
         for i in 0..n.known.len() {
-            if !n.known[i].card.here { continue }
+            if !n.known[i].card.somewhere() { continue }
             let d = n.known[i].card.at.far(at)
             if d < least && !taken.contains(i) && n.tells(i, to) {
                 least = d
