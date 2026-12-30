@@ -50,6 +50,7 @@ const Menu = (() => {
         ...pages.map(p => { const b = row(p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+        toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
       ));
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;

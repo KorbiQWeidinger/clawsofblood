@@ -41,7 +41,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. One screen beside or below your creature, which turns to you: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound and Show fps. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. One screen beside or below your creature, which turns to you: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
