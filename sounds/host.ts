@@ -38,6 +38,10 @@
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
     {
+      title: 'Thunder Jump', first: 12, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
+    },
+    {
       title: 'Waterfall', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
@@ -53,12 +57,14 @@
   // Each group has a worker of its own, so that nothing waits for music.
   const { audio, out } = Sound.speakers();
 
+  // The colours of the menus, see engine/look.ts.
+  const [LIT, REST] = ['--accent', '--edge'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n)); Look.page(document.querySelector('main')!);
   const picture = { play: 'M6 3.5v17l14-8.5z', stop: 'M5 5h14v14H5z' };
   type Voice = { source: AudioBufferSourceNode; gain: GainNode; start: number; long: number; loop: boolean };
 
   const option = (group: Group, at: number, make: (o: SoundOrder) => Promise<SoundMade>, dialled: () => [number, number], quiet: Set<() => void>) => {
     const [name, about, id = group.first + at, loud = 1] = group.options[at], box = document.createElement('div');
-    box.className = 'option';
+    box.className = 'glass option';
     box.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><h3></h3><p></p><canvas aria-hidden="true"></canvas><small></small><small></small>';
     const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
@@ -79,7 +85,7 @@
       const bars = shape.length || 120, step = w / bars;
       for (let i = 0; i < bars; i++) {
         const tall = Math.max((shape[i] ?? 0) * h, devicePixelRatio);
-        g.fillStyle = voice && i / bars < done ? '#e5b45c' : '#4d7780';
+        g.fillStyle = voice && i / bars < done ? LIT : REST;
         g.fillRect(i * step, (h - tall) / 2, step * .66, tall);
       }
       if (voice) requestAnimationFrame(draw);

@@ -1,4 +1,4 @@
-/// The Thunder Jump, three options for Korbi to pick from. They follow the times of creatures/hoozap/moves/attack.blood:
+/// The Thunder Jump. It follows the times of creatures/hoozap/moves/attack.blood:
 /// he comes apart at once, leaps after `LEAP`, arrives after `LAND` and is whole again after `WHOLE` seconds.
 namespace sounds
 
@@ -6,13 +6,12 @@ priv const LEAP: f32 = 0.17
 priv const LAND: f32 = 0.37
 priv const WHOLE: f32 = 0.86
 
-/// Crackles from `from` to `to`, denser and louder toward the end when `more`, else toward the start.
-priv fn crackle(mut d: Desk, mut dice: Dice, from: f32, to: f32, gap: f32, loud: f32, more: bool, seed: u32) {
+/// Crackles from `from` to `to`, dense and loud at the start.
+priv fn crackle(mut d: Desk, mut dice: Dice, from: f32, to: f32, gap: f32, loud: f32, seed: u32) {
     let t = from
     let i: u32 = 0
     while t < to {
-        let u = (t - from) / (to - from)
-        let k = if more { u } else { 1.0 - u }
+        let k = 1.0 - (t - from) / (to - from)
         d.spark(t, dice.between(1400.0, 5600.0), dice.between(0.003, 0.010), mix(0.2, 1.0, k) * dice.between(0.4, 1.0) * loud, dice.white() * 0.8, 0.3, seed + i)
         t += gap * mix(2.2, 0.6, k) * dice.between(0.5, 1.5)
         i += 1
@@ -20,7 +19,7 @@ priv fn crackle(mut d: Desk, mut dice: Dice, from: f32, to: f32, gap: f32, loud:
 }
 
 /// A small bolt of lightning: a tearing crack when he bursts, a dry thunderclap where he lands, and a short roll.
-priv fn crack(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+pub fn thunder_jump(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
     let d = Desk.new(2.8, rate, false)
     let dice = Dice.new(seed)
     let force = mix(0.6, 1.1, strength)
@@ -39,74 +38,8 @@ priv fn crack(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
         let x = dust.below(dice.white(), 110.0 + 6000.0 * std.f32.exp(-t * 11.0), rate)
         d.add(first + i, std.f32.tanh(x * 2.4) * (std.f32.exp(-t * 3.6) + 0.7 * std.f32.exp(-t * 45.0)) * ramp(0.0, 0.0006, t) * ramp(2.0, 1.2, t) * 0.8 * force, 0.0, 0.35)
     }
-    crackle(mut d, mut dice, LAND + 0.04, WHOLE, 0.030, 1.3 * force, false, seed + 200)
+    crackle(mut d, mut dice, LAND + 0.04, WHOLE, 0.030, 1.3 * force, seed + 200)
     d.travel(metres, 160.0)
     d.hall(2.2, 1.0, 2600.0)
     d
-}
-
-/// The air itself: a gasp as he vanishes, a rush that sweeps past and falls, and a soft blow of air as he is back.
-priv fn torn(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    let d = Desk.new(2.4, rate, false)
-    let dice = Dice.new(seed)
-    let force = mix(0.6, 1.1, strength)
-    let wide = Filter.new()
-    let thin = Filter.new()
-    for i in 0..d.count(1.05) {
-        let t = i.to_f32() / rate
-        // The pitch of the rush climbs until he is in the middle of his leap, then falls away behind him.
-        let up = ramp(0.0, 0.26, t)
-        let down = ramp(0.26, 0.95, t)
-        let hz = 320.0 * std.f32.pow(2.0, 3.6 * up - 4.2 * down)
-        let loud = (0.45 + 0.55 * ramp(0.05, 0.25, t) + 2.6 * std.f32.exp(-t * 16.0)) * ramp(0.0, 0.004, t) * ramp(1.05, 0.30, t)
-        let x = wide.around(dice.white(), hz, 0.55, rate) * 1.5 + thin.around(dice.white(), hz * 2.7, 0.18, rate) * 0.8
-        d.add(i, x * loud * force * 1.5, mix(-0.5, 0.5, ramp(0.1, 0.6, t)), 0.3)
-    }
-    d.drum(0.0, 150.0, 60.0, 0.30, 0.60 * force, 0.2, -0.2, 0.1)
-    d.drum(LAND + 0.05, 95.0, 40.0, 0.9, 0.70 * force, 0.0, 0.2, 0.25)
-    crackle(mut d, mut dice, 0.0, LEAP, 0.022, 0.80 * force, true, seed)
-    crackle(mut d, mut dice, LAND, WHOLE, 0.060, 0.60 * force, false, seed + 90)
-    d.travel(metres, 160.0)
-    d.hall(1.8, 1.1, 3800.0)
-    d
-}
-
-/// Electricity with a tune: a zap that shoots up when he goes, a breath of nothing, and a bright chord that he comes back on.
-priv fn singing(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    let d = Desk.new(3.0, rate, false)
-    let dice = Dice.new(seed)
-    let force = mix(0.6, 1.1, strength)
-    let phase: f32 = 0.0
-    let other: f32 = 0.0
-    let glide = Filter.new()
-    for i in 0..d.count(LAND + 0.03) {
-        let t = i.to_f32() / rate
-        // From D3 up three octaves, slowly at first, and gone when he lands.
-        let hz = note(12.0) * std.f32.pow(2.0, 3.0 * ramp(0.02, LAND, t))
-        phase += hz / rate
-        if phase >= 1.0 { phase -= 1.0 }
-        other += hz * 1.5 / rate
-        if other >= 1.0 { other -= 1.0 }
-        let x = std.f32.tanh(2.2 * std.f32.sin(phase * TAU + 1.6 * std.f32.sin(other * TAU)))
-        glide.feed(x, 900.0 + 5200.0 * ramp(0.0, LAND, t), 0.8, rate)
-        d.add(i, glide.low * 0.42 * force * ramp(0.0, 0.003, t) * ramp(LAND + 0.03, 0.16, t), mix(-0.4, 0.4, t / LAND), 0.35)
-    }
-    d.drum(0.0, 180.0, 73.4, 0.30, 0.5 * force, 0.3, 0.0, 0.1)
-    d.drum(LAND, 146.8, 73.4, 0.7, 0.65 * force, 0.3, 0.0, 0.2)
-    // The chord of the forest's music, from low to high while he comes together.
-    let chord: [f32; 5] = [24.0, 31.0, 36.0, 39.0, 43.0]
-    for k in 0..5 { d.bell(LAND + 0.07 * k.to_f32(), note(chord[k]), 0.20 * force, k.to_f32() * 0.3 - 0.6, 0.6, 1.9) }
-    crackle(mut d, mut dice, 0.0, LEAP, 0.030, 0.70 * force, true, seed)
-    crackle(mut d, mut dice, LAND, WHOLE, 0.075, 0.45 * force, false, seed + 60)
-    d.travel(metres, 160.0)
-    d.hall(2.4, 1.0, 5200.0)
-    d
-}
-
-pub fn thunder_jump(kind: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    match kind {
-        0 => crack(strength, metres, seed, rate),
-        1 => torn(strength, metres, seed, rate),
-        _ => singing(strength, metres, seed, rate),
-    }
 }

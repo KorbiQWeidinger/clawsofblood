@@ -56,16 +56,14 @@ window.Moves = (async () => {
       burst: new Float32Array([seen[59], seen[64], seen[65], seen[66]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: seen.subarray(48, 64), targets: seen.subarray(69, seen[68] ? 77 : 69) } };
   };
   const controls = () => {
-    const style = document.createElement('style');
-    style.textContent = '#bar .moves{flex-wrap:wrap;justify-content:center}@media (max-width:640px){#bar .moves button{flex:1 0 22%}}'; document.head.append(style);
-    const box = document.createElement('div'); box.className = 'moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
+    const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
     const button = (text: string, on: boolean, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => act(b)); return b; };
     start(new URLSearchParams(location.search).get('move') ?? 'glide');
     const all = LIST.map(m => button(m.name, m === now, () => {
       start(m.key); all.forEach((b, i) => b.setAttribute('aria-pressed', String(LIST[i] === now)));
       history.replaceState(null, '', `${location.pathname}?move=${m.key}${location.hash}`);
     }));
-    box.append(...all);
+    box.append(...all); Look.one(box);
     document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
   };
   const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[68] && Math.min(seen[74], seen[75]) < 2 ? [[seen[74] < seen[75] ? 'hit' : 'missed', `${Math.round(seen[73] * 100)} health left`] as Line] : [])] : [];

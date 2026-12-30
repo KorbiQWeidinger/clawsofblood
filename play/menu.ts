@@ -1,49 +1,140 @@
-// The menu: how to play on each device, the combos, and a few choices. While it is open Hoozap waits. It can be used with
-// a finger, a mouse, the keyboard and a controller. Its look is plain on purpose and lives in page.html alone.
+// The menu, one screen: your creature with what it has left and its looks, and below that the few rows there are. Nothing
+// belongs here that Korbi has not asked for. While it is open Hoozap waits and turns to you, and the world lives on. Every button works with a finger, a mouse, the keyboard and a controller,
+// because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
-const Menu = (controls: ReturnType<typeof Controls>, act: { again(): void }) => {
-  const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement;
-  const tabs = [...menu.querySelectorAll<HTMLButtonElement>('[data-device]')], invert = $('invert') as HTMLInputElement, fps = $('fps') as HTMLInputElement;
-  let shown: Device = controls.device;
-  const row = (m: Move) => { const tr = document.createElement('tr'), th = document.createElement('th'), td = document.createElement('td'); th.scope = 'row'; th.textContent = m.name; td.textContent = m[shown]; tr.append(th, td); return tr; };
-  const show = (device: Device) => {
-    shown = device; for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.device === device));
-    $('moves').replaceChildren(...MOVES.filter(m => m[shown]).map(row)); $('combos').replaceChildren(...COMBOS.map(row)); $('no-combos').hidden = COMBOS.length > 0;
-  };
-  for (const t of tabs) t.addEventListener('click', () => show(t.dataset.device as Device));
-  invert.addEventListener('change', () => controls.invert(invert.checked));
+/** A page of the menu, with a row on its first screen. */
+interface MenuPage {
+  key: string; name: string;
+  /** Fills the page. `Menu.redraw` calls it again. */
+  build(page: HTMLElement): void;
+  /** Where the page is left. */
+  left?(): void;
+}
+
+const Menu = (() => {
+  const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement, body = $('page'), back = $('back') as HTMLButtonElement;
+  const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : ''); } catch { /* A page without storage forgets it. */ } };
+  const pages: MenuPage[] = [], places: Record<string, string> = {}, { button: make } = Look;
+  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, front = 0, free = { x: 0, y: 0, wide: 2, high: 2 };
+  const glide = Look.glide(menu, true);
+
+  // Pieces of a page
+  const pane = (...rows: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'glass pane'; d.append(...rows); return d; };
+  const row = (name: string, go: () => void) => { const b = make('row', '<b></b>', go); b.firstElementChild!.textContent = name; return b; };
+  let switches: [HTMLElement, () => boolean][] = [];
+  const toggle = (name: string, get: () => boolean, set: (on: boolean) => void) => { const b = row(name, () => { set(!get()); refresh(); }); b.setAttribute('role', 'switch'); switches.push([b, get]); return b; };
+  const refresh = () => { for (const [b, get] of switches) { const on = String(get()); if (b.getAttribute('aria-checked') !== on) b.setAttribute('aria-checked', on); } };
 
   // The readout of speed and size is off until somebody wants it. The device remembers the choice.
-  try { fps.checked = localStorage.getItem('wildbeat.fps') === '1'; } catch {}
-  const readout = () => { $('stats').hidden = !fps.checked; }; readout();
-  fps.addEventListener('change', () => { readout(); try { localStorage.setItem('wildbeat.fps', fps.checked ? '1' : ''); } catch {} });
+  let fps = kept('wildbeat.fps'); $('stats').hidden = !fps;
 
-  let closed = 0;
-  const open = () => { if (menu.open) return; controls.held = true; controls.release(); document.exitPointerLock?.(); invert.checked = controls.inverted; show(controls.device); menu.showModal(); $('go').focus({ preventScroll: true }); menu.scrollTop = 0; };
-  menu.addEventListener('close', () => { controls.held = false; controls.release(); closed = performance.now(); button.blur(); });
-  button.addEventListener('click', open); $('go').addEventListener('click', () => menu.close()); $('again').addEventListener('click', () => { act.again(); menu.close(); });
-  menu.addEventListener('click', e => { if (e.target === menu) menu.close(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.open && performance.now() - closed > 200) { e.preventDefault(); open(); } });
+  // Hoozaps: his faces and colours come from his own module, see creatures/hoozap/looks.ts.
+  const faces = Faces(fetch(`${BASE}hoozap.wasm?${MARK}`).then(r => r.arrayBuffer()));
+  const all = () => { const own = Collection.own(), won = Collection.list(); return won.includes(own) ? won : [own, ...won]; };
+  const colours = async () => {
+    const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
+    Look.wear(faces.known.get(s)!.traits); if (menu.open && now === 'home') body.querySelector('.name')?.replaceWith(who());
+  };
+  const known = () => faces.known.get(Collection.worn());
+  /** The name under the creature. */
+  const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b>Hoozap</b><span></span>'; if (k) { const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k.kind)]; d.lastElementChild!.append(LOOK_NAMES[k.kind], em); } return d; };
+  let looks: ReturnType<typeof Looks> | null = null, asked = 0;
+  const home: MenuPage = {
+    key: 'home', name: 'Menu',
+    build(page) {
+      looks ??= Looks(faces, { counts: true, wear: seed => Collection.wear(seed) });
+      // With nobody won yet there is nothing to choose from.
+      const won = Collection.list().length > 0, mine = ++asked, seeds = all(); looks.box.hidden = !won;
+      const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
+      page.append(who(), Rings.bars(), looks.box, pane(
+        ...pages.map(p => { const b = row(p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+        toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
+        toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+      ));
+      if (won) void faces.know(seeds).then(() => {
+        if (mine !== asked || !looks) return;
+        const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[rarityOf(faces.known.get(s)!.kind)].push(s);
+        looks.fill(groups, Collection.worn());
+      }, e => console.error('looks', e));
+    },
+  };
+
+  // Controls
+  const GESTURES: Record<string, string> = {
+    tap: '<circle cx="14" cy="14" r="3.5" fill="currentColor"/><circle cx="14" cy="14" r="9"/>', hold: '<circle cx="14" cy="14" r="6.5" fill="currentColor"/><circle cx="14" cy="14" r="11"/>',
+    down: '<circle cx="14" cy="6.5" r="3" fill="currentColor"/><path d="M14 10v14M8.5 18.5 14 24l5.5-5.5"/>', up: '<circle cx="14" cy="21.5" r="3" fill="currentColor"/><path d="M14 18V4M8.5 9.5 14 4l5.5 5.5"/>', side: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M8 9.5 3.5 14 8 18.5M20 9.5l4.5 4.5-4.5 4.5"/>',
+    slide: '<circle cx="14" cy="14" r="3" fill="currentColor"/><path d="M14 3v5M14 20v5M3 14h5M20 14h5"/>',
+  };
+  const how = (text: string) => text.split(/(\{\w+\})/).filter(s => s.trim()).map(s => {
+    const k = s.match(/^\{(\w+)\}$/)?.[1], e = document.createElement('span'); if (!k) { e.textContent = s.trim(); return e; }
+    if (GESTURES[k]) { e.innerHTML = `<svg class="gesture" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GESTURES[k]}</svg>`; return e.firstElementChild!; }
+    const kbd = document.createElement('kbd'); kbd.textContent = k; if (/^[ABXY]$/.test(k)) kbd.className = 'round'; return kbd;
+  });
+  let shown: Device | null = null;
+  // Only for the device in hand: the last one touched, also here in the menu.
+  const guide: MenuPage = {
+    key: 'controls', name: 'Controls',
+    build(page) {
+      const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
+      for (const m of [...MOVES, ...COMBOS]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d])); l.append(b, s); list.append(l); }
+      page.append(list);
+    },
+  };
+  const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
+
+  pages.push(guide);
+  const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
+
+  const draw = () => {
+    const p = page(now); switches = []; back.textContent = now === 'home' ? 'Close' : 'Back'; menu.dataset.page = now; menu.setAttribute('aria-label', p.name);
+    const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); refresh();
+  };
+  /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
+  const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input')].indexOf(e) : -1; };
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? body.querySelector<HTMLElement>('button,a') ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
+  const redraw = () => { if (!menu.open) return; const at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; const e = at < 0 ? null : body.querySelectorAll<HTMLElement>('button,a,input')[at]; if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } };
+  const go = (key: string) => { if (now !== key) page(now).left?.(); if (now === 'home') places.home = key; now = key; draw(); body.scrollTop = 0; start(); };
+  const open = (key = 'home') => {
+    if (menu.open) { if (key !== now) go(key); return; }
+    controls.held = true; controls.release(); document.exitPointerLock?.(); delete places.home; now = key; menu.showModal(); go(key);
+  };
+  const close = () => menu.close();
+  const up = () => now === 'home' ? close() : go('home');
+
+  menu.addEventListener('close', () => { page(now).left?.(); controls.held = false; controls.release(); closed = performance.now(); button.blur(); });
+  menu.addEventListener('cancel', e => { e.preventDefault(); up(); });
+  back.addEventListener('click', up); button.addEventListener('click', () => open());
+  menu.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('input')) return; e.preventDefault(); glide.step(...w); });
+  menu.addEventListener('keydown', () => using('keys')); menu.addEventListener('pointerdown', e => using(e.pointerType === 'mouse' ? 'keys' : 'touch'));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.open && controls && performance.now() - closed > 200) { e.preventDefault(); open(); } });
   // The browser keeps Esc for itself while the mouse is caught, and lets go of the mouse instead.
   let caught = false;
   document.addEventListener('pointerlockchange', () => { if (caught && !document.pointerLockElement && document.hasFocus()) open(); caught = !!document.pointerLockElement; });
 
-  // With a controller: Options opens and closes, the stick or the cross moves on, A chooses, B closes.
-  let before = new Set<string>();
-  const step = () => {
-    const g = controls.pad(); if (!g) return;
-    const down = new Set<string>(), b = (i: number) => (g.buttons[i]?.value || 0) > .5, y = g.axes[1] || 0, x = g.axes[0] || 0;
-    if (b(9)) down.add('menu'); if (b(0)) down.add('do'); if (b(1)) down.add('back');
-    if (b(12) || b(14) || y < -.6 || x < -.6) down.add('up'); if (b(13) || b(15) || y > .6 || x > .6) down.add('down');
-    const now = (k: string) => down.has(k) && !before.has(k);
-    if (now('menu')) { if (menu.open) menu.close(); else { controls.device = 'pad'; open(); } }
-    else if (menu.open) {
-      const all = [...menu.querySelectorAll<HTMLElement>('button,input,a')], at = all.indexOf(document.activeElement as HTMLElement);
-      if (now('back')) menu.close();
-      else if (now('do')) all[at]?.click();
-      else if (now('up') || now('down')) { const to = all[(at + (now('up') ? -1 : 1) + all.length) % all.length]; to.focus(); to.scrollIntoView({ block: 'nearest' }); }
-    }
-    before = down;
+  return {
+    /** Adds a page, at load time. */
+    add(p: MenuPage) { pages.push(p); },
+    open, close, redraw,
+    get isOpen() { return menu.open; },
+    begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
+    /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
+    step() {
+      const pressed = Look.pad(menu.open); if (menu.open && pressed.size) using('pad');
+      if (pressed.has('menu')) { if (menu.open) close(); else { controls.used('pad'); open(); } return; }
+      if (!menu.open) return; refresh();
+      for (const k of pressed) if (Look.WAYS[k]) glide.step(...Look.WAYS[k]);
+      if (pressed.has('do')) glide.press(); else if (pressed.has('back')) up();
+    },
+    /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture. */
+    front(dt: number) {
+      const to = menu.open ? 1 : 0, dock = body.firstElementChild;
+      front = matchMedia('(prefers-reduced-motion: reduce)').matches ? to : front + Math.sign(to - front) * Math.min(Math.abs(to - front), dt / .55);
+      if (!front) return null;
+      if (to && dock && (now === 'home' || front < .1)) {
+        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3, x = r.left / innerWidth, y = r.top / innerHeight;
+        free = beside ? { x: x - 1, y: 0, wide: 2 * x, high: 1.8 } : { x: 0, y: 1 - y - .04, wide: 1.9, high: 2 * y - .1 };
+      }
+      return { k: front * front * (3 - 2 * front), ...free };
+    },
   };
-  return { step, open, get isOpen() { return menu.open; } };
-};
+})();

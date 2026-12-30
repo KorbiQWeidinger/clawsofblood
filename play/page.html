@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="cover">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -10,63 +10,89 @@
 <meta name="theme-color" content="#070d11">
 <meta name="apple-mobile-web-app-title" content="Wildbeat">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="../look.css">
 <style>
-:root{color-scheme:dark;--ink:#dbe9ec;--gold:#f0bf5f;--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right);--t:env(safe-area-inset-top)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#070d11;color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{background:#070d11}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
-#stats{position:fixed;left:calc(14px + var(--l));top:calc(12px + var(--t));margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfe3e8;text-shadow:0 1px 2px #000,0 0 6px #000;pointer-events:none}
-#note{position:fixed;left:0;right:0;bottom:calc(26px + var(--b));margin:0 auto;padding:0 24px;max-width:46em;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000;pointer-events:none;transition:opacity 1.2s}
-#stamina{position:fixed;right:calc(122px + var(--r));top:calc(22px + var(--t));width:150px;height:27px;pointer-events:none;overflow:visible;opacity:0;transition:opacity .6s}
-#stamina path{fill:none;stroke-linecap:round}
-#stamina .bed{stroke:#04141ab0;stroke-width:9}
-#stamina .left{stroke:var(--gold);stroke-width:5}
-#stamina.worn .left{stroke:#8f9ea1}
-@media (max-width:560px){#stamina{right:calc(16px + var(--r));top:calc(66px + var(--t));width:100px;height:18px}}
+#stats{position:fixed;left:calc(16px + var(--safe-l));top:calc(14px + var(--safe-t));margin:0;font:12px/1.45 var(--font);font-variant-numeric:tabular-nums;color:var(--soft);text-shadow:0 1px 2px #000,0 0 6px #000;pointer-events:none}
+body:has(#online:not([hidden])) #stats{top:calc(40px + var(--safe-t))}
+#note{position:fixed;left:0;right:0;bottom:calc(26px + var(--safe-b));margin:0 auto;padding:0 24px;max-width:46em;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000;pointer-events:none;transition:opacity 1.2s}
+#hud{position:fixed;right:calc(14px + var(--safe-r));top:calc(14px + var(--safe-t));display:flex;gap:8px;transition:opacity .3s}
+#hud[hidden]{display:none}
+body:has(#menu[open]) #hud{opacity:0}
+#open{width:46px;height:46px;border-radius:14px;display:grid;place-items:center}
+/* Sound is a switch in the menu, and the M key. */
+#mute{display:none!important}
+/* The menu is one sheet over the living game. Nothing is blurred, that would cost the phone its frames. */
+#menu{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:var(--ink);overflow:hidden;outline:0}
+#menu[open]{display:flex;flex-direction:column}
+#menu::backdrop{background:none}
+#menu header{flex:none;display:flex;align-items:center;justify-content:flex-end;padding:calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) 10px calc(20px + var(--safe-l))}
+#page{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;padding:4px calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l))}
+#page::-webkit-scrollbar{display:none}
+#page .dock{width:100%;max-width:440px;margin:auto auto 0}
+.pane{padding:4px}
+/* He stands above the menu, so there the picture stays clear in the middle. */
+#menu{background:linear-gradient(rgb(var(--c-base)/var(--top)),rgb(var(--c-base)/.10) 24%,rgb(var(--c-base)/.10) 40%,rgb(var(--c-base)/var(--top)) 56%,rgb(var(--c-base)/var(--veil)))}
+.moves{padding:6px 14px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:50px}
+.line b{font-weight:500;font-size:17px;white-space:nowrap}
+.line>span{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px;color:var(--soft);font-size:15.5px;text-align:right}
+@media (min-aspect-ratio:1/1){
+  #page .dock{max-width:420px;margin:auto 0 auto auto}
+  #menu{background:linear-gradient(100deg,rgb(var(--c-base)/.10) 45%,rgb(var(--c-base)/var(--top)) 62%)}
+}
+@media (max-height:520px) and (min-aspect-ratio:1/1){#menu[data-page=home] .pane:not(.looks){display:grid;grid-template-columns:1fr 1fr}#menu header{position:absolute;right:0;z-index:2}#menu #page{padding-top:12px}#menu .name{text-align:left;padding-left:6px}.row,.line{min-height:48px}}
+@media (max-height:520px){.name b{font-size:32px}.name span{margin-top:2px;font-size:16px}#page .dock{gap:8px}#menu header{padding-bottom:4px}.act{min-height:50px}.kinds button{min-height:92px}.kinds .face{width:48px;height:48px}}
+/* The title. The name stands in the forest itself (title.ts); on the page there is only "join". */
+#cover{position:fixed;inset:0;z-index:5;display:none}
+.cover #cover{display:block}
+.cover #hud,.cover #note{visibility:hidden}
+.ready #cover{cursor:pointer}
+#join{position:absolute;left:0;right:0;bottom:calc(max(76px,13vh) + var(--safe-b));margin:0;text-align:center;font:500 clamp(24px,3.6vh,34px)/1 var(--font);color:#fff;text-shadow:0 0 18px rgb(var(--tint,60 160 255)),0 1px 4px #000a;opacity:0}
+.ready #join{animation:join 1.5s ease-in-out infinite}
+@keyframes join{0%,100%{opacity:0}45%,60%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ready #join{animation:none;opacity:1}}
+#together{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(22px + var(--safe-b));flex:none;min-height:46px;padding:0 20px;font-size:16px}
+#together:disabled{pointer-events:none;opacity:1;color:var(--ink)}
+#together[hidden]{display:none}
+#ask{width:min(420px,calc(100vw - 28px));padding:20px;border:0;color:var(--ink);background:var(--glass),rgb(var(--c-base)/.55)}
+#ask::backdrop{background:#0006}#ask p{margin:0 2px 18px;font-size:17px}
 .struck{position:fixed;transform:translate(-50%,-50%);font-size:22px;font-weight:600;text-shadow:0 1px 2px #000,0 0 8px #000;pointer-events:none}
 .struck[hidden]{display:none}
-/* The menu is plain on purpose. Its look follows once Korbi has picked one for all menus. */
-button,.link{font:inherit;color:var(--ink);background:#17262c;border:1px solid #35505a;border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
-#open{position:fixed;right:calc(64px + var(--r));top:calc(10px + var(--t));width:44px;padding:0;background:none;border:0;display:grid;place-items:center;filter:drop-shadow(0 1px 2px #000)}
-#open[hidden]{display:none}
-#menu{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;color:var(--ink);background:#0b161b;border:1px solid #35505a;border-radius:8px;overscroll-behavior:contain}
-#menu::backdrop{background:#03080bb0}
-#menu h2{font-size:17px;margin:20px 0 6px}
-#menu p{margin:0}
-.row{display:flex;flex-wrap:wrap;gap:8px}
-table{border-collapse:collapse;width:100%;margin-top:8px}
-th,td{text-align:left;vertical-align:top;padding:7px 0;border-top:1px solid #1d2f36;font-weight:400}
-tr:first-child>*{border-top:0}
-th{width:36%;padding-right:12px;font-weight:600}
-label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
-.choices{column-gap:28px;margin-top:8px}
-input{width:20px;height:20px;accent-color:var(--gold)}
-.link{display:inline-flex;align-items:center;text-decoration:none}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Hoozap flying through the forest Voltwood. Steer with the arrow keys, beat the wings with space, dive with shift. Escape opens the menu."></canvas>
 <pre id="stats" hidden></pre>
-<svg id="stamina" viewBox="0 0 190 34" role="img" aria-label="Stamina"><path class="bed" d="M8 8Q95 34 182 24"/><path class="left" pathLength="100" d="M182 24Q95 34 8 8"/></svg>
-<button id="open" type="button" aria-label="Menu" hidden><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
+<div id="hud" hidden>
+  <div class="ring" id="level" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
+  <div class="ring" id="stamina" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
+  <div class="ring" id="health" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
+  <button id="open" class="glass" type="button" aria-label="Menu"><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
+</div>
 <p id="note" role="status">Growing Voltwood</p>
 <dialog id="menu" aria-label="Menu">
-  <div class="row"><button type="button" id="go">Keep flying</button><button type="button" id="again">Start over</button><a class="link" href="@@BASE@@assets/">All creatures and places</a></div>
-  <div class="row choices"><label><input type="checkbox" id="fps">Show fps</label><label><input type="checkbox" id="invert">Invert up and down</label></div>
-  <h2>Controls</h2>
-  <div class="row"><button type="button" data-device="pad">Controller</button><button type="button" data-device="touch">Touch</button><button type="button" data-device="keys">Keyboard and mouse</button></div>
-  <table><tbody id="moves"></tbody></table>
-  <h2>Attack combos</h2>
-  <p id="no-combos">Hoozap has not learned an attack yet. His combos will be listed here.</p>
-  <table><tbody id="combos"></tbody></table>
+  <header><button type="button" id="back" class="back glass">Back</button></header>
+  <div id="page"></div>
 </dialog>
+<main id="cover" aria-label="Wildbeat">
+  <p id="join">join</p>
+  <button id="together" type="button" class="act glass" hidden></button>
+</main>
+<dialog id="ask" class="glass" aria-label="Play together"><p id="words"></p><div class="acts"><button type="button" class="act glass" id="yes">Play together</button><button type="button" class="act glass" id="no">Not now</button></div></dialog>
 <script>const SHOW="world", BASE="@@BASE@@", MARK="@@MARK@@";</script>
+<script src="../look.js"></script>
 <script src="../sounds/sound.js"></script>
 <script src="@@BASE@@bolt.js?@@MARK@@"></script>
 <script src="@@BASE@@controls.js?@@MARK@@"></script>
+<script src="@@BASE@@looks.js?@@MARK@@"></script>
+<script src="@@BASE@@collection.js?@@MARK@@"></script>
+<script src="@@BASE@@rings.js?@@MARK@@"></script>
 <script src="@@BASE@@menu.js?@@MARK@@"></script>
+<script src="@@BASE@@birth.js?@@MARK@@"></script>
+<script src="@@BASE@@title.js?@@MARK@@"></script>
 <script src="@@BASE@@play.js?@@MARK@@"></script>
 <script src="@@BASE@@forest.js?@@MARK@@"></script>
 </body>

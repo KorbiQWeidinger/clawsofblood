@@ -1,20 +1,23 @@
 // What the player asks for, from a controller, a touch screen, or keyboard and mouse. It draws nothing: on a touch screen
 // the thumbs work wherever they land. What each move is called and how to do it stands in `MOVES`, which the menu shows.
 
-/** Every move and how to do it. Attacks and their combos are in `COMBOS`. The menu lists both. */
+/**
+ * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, up, side, slide.
+ * Attacks and their combos are in `COMBOS`. The menu lists both, and leaves out a move that a device has no control for.
+ */
 type Move = { name: string; pad: string; touch: string; keys: string };
 const MOVES: Move[] = [
-  { name: 'Steer', pad: 'Left stick', touch: 'Left thumb', keys: 'WASD, arrow keys or mouse' },
-  { name: 'Beat the wings', pad: 'A', touch: 'Hold the right thumb', keys: 'Space' },
-  { name: 'Dive', pad: 'B', touch: 'Pull the right thumb down', keys: 'Shift' },
-  { name: 'Look around', pad: 'Right stick', touch: 'Right thumb to the side', keys: '' },
-  { name: 'Menu', pad: 'Options', touch: 'Top right', keys: 'Esc' },
+  { name: 'Steer', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D} or mouse' },
+  { name: 'Beat wings', pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
+  { name: 'Dive', pad: '{B}', touch: '{down} Right thumb down', keys: '{Shift}' },
+  { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: '' },
+  { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 // All attacks lie on two buttons: Q and E, the left and right mouse button, X and Y, a tap and a flick up. The second one
 // alone is the Thunder Jump, because evading can't wait to see whether another press follows. The first one is free until
 // its attack is built. DESIGN.md has the plan.
 const COMBOS: Move[] = [
-  { name: 'Thunder Jump', pad: 'Y', touch: 'Flick the right thumb up', keys: 'E or right mouse button' },
+  { name: 'Thunder Jump', pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
 ];
 
 type Device = 'pad' | 'touch' | 'keys';
@@ -22,9 +25,11 @@ type Asked = { turn: number; climb: number; flap: number; dive: number; lookX: n
 
 const Controls = (canvas: HTMLCanvasElement) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-  const me = { device: (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys') as Device, inverted: false, held: false };
-  try { me.inverted = localStorage.getItem('fly-inverted') === '1'; } catch {}
-  const used = (d: Device) => { me.device = d; };
+  // The device last used, also after the page was closed: the menu shows how to play with that one.
+  const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
+  let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
+  const me = { held: false };
 
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
@@ -81,8 +86,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const pad = () => { try { return [...navigator.getGamepads()].find(g => g?.connected && g.mapping === 'standard') ?? null; } catch { return null; } };
 
   return Object.assign(me, {
-    pad, release,
-    invert(v: boolean) { me.inverted = v; try { localStorage.setItem('fly-inverted', v ? '1' : '0'); } catch {} },
+    pad, release, used, now: () => device,
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: 0, lookY: 0, attack: 0 };
       if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += mouse.x; w.climb += mouse.y; }
@@ -102,7 +106,6 @@ const Controls = (canvas: HTMLCanvasElement) => {
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
       w.attack = attack; attack = 0;
-      if (me.inverted) w.climb = -w.climb;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

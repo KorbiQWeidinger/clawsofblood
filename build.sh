@@ -6,12 +6,14 @@ set -eu
 rm -rf dist build/pages build/site
 mkdir -p build/pages build/site dist
 cp -R public/. dist/
-cp site/look.css site/404.html dist/
+cp -R site/look.css site/404.html site/fonts site/pictures dist/
 ./scripts.sh compile
+cp build/js/engine/look.js dist/
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
 
+# What is in earlier/ is kept as code only and gets no page.
 # The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
 table=build/site/pages.txt
 grep -v '^#' site/pages.txt | while IFS= read -r row; do
@@ -19,7 +21,7 @@ grep -v '^#' site/pages.txt | while IFS= read -r row; do
   case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
   printf '%s\n' "$row"
 done > "$table"
-for script in $(find play creatures biomes sounds earlier -name build.sh 2>/dev/null | sort); do
+for script in $(find play creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done
@@ -46,7 +48,7 @@ while IFS= read -r row <&3; do
   (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
     here=$address${below:+/$below} file=$out${below:+/$below}/index.html
     root=$(up "$here")
-    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png|manifest\.webmanifest)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
     for old in $(field "$row" 5); do
       old=$old${below:+/$below}
