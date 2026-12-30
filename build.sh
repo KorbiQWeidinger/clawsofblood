@@ -8,8 +8,6 @@ mkdir -p build/pages build/site dist
 cp -R public/. dist/
 cp site/look.css site/404.html dist/
 ./scripts.sh compile
-blood build wildbeat.root -o build/wildbeat.wasm --emit cdylib --target wasm32-unknown-unknown
-blood run wildbeat.bundle.main -- build/wildbeat.wasm dist/index.html
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
@@ -21,7 +19,7 @@ grep -v '^#' site/pages.txt | while IFS= read -r row; do
   case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
   printf '%s\n' "$row"
 done > "$table"
-for script in $(find play creatures biomes sounds -name build.sh 2>/dev/null | sort); do
+for script in $(find play creatures biomes sounds earlier -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done

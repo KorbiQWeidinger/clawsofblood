@@ -1,0 +1,29 @@
+# Wildbeat
+
+A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is the architect and makes the game decisions; Claude proposes and builds.
+
+**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, flying together online, and collecting wild Hoozaps. **Nothing else until Korbi says so.**
+`DESIGN.md` separates that from the ideas for later. An idea written down there is not a task.
+
+## Read before you start
+
+| You are about to | Read |
+|---|---|
+| build or change a creature, its look or its moves | skill `build-creature`, then `docs/creatures.md` |
+| build or change a biome, or anything that grows or stands in it | skill `build-biome`, then `docs/worlds.md` |
+| show something to Korbi, or judge how it looks or how fast it is | skill `check-look` |
+| give something a sound | skill `add-sound` |
+| anything else | `docs/working.md`: how we work, and the traps of Blood and the browser |
+
+`README.md` says how to build, how pages get their addresses, and what each folder holds.
+
+## Rules that always hold
+
+- **Small steps.** Build one thing, show it, wait for Korbi's verdict, then go on. The first version was thrown away because it moved too fast.
+- **Korbi's newest words win** over documents, notes and older picks. When they change a rule, change the document in the same pull request.
+- **The game is Blood.** Shapes, rules, movement, physics and sounds are calculated in `.blood`. Shaders are GLSL kept in `.blood` files. TypeScript only draws, reads input and shows buttons.
+- **Everything is made by code.** No meshes, textures, images or recordings are loaded. A reference picture is for comparing.
+- **Triangles for shapes, particles for sparks, spray, mist and lightning.** The same bird took 39 ms from particles and 10 ms from triangles, and Korbi likes the look better.
+- **The same number always gives the same thing**, on every device: worlds, creatures and sounds follow from seeds.
+- **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.
+- Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.

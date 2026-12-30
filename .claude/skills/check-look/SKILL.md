@@ -1,0 +1,61 @@
+---
+name: check-look
+description: Take pictures and fly-through films of Wildbeat pages, compare them with the target picture, count triangles and draw calls, and show a result to Korbi. Use before showing any visual change and whenever speed is discussed.
+---
+
+# Check how it looks and how fast it is
+
+The scripts here open the built site without a graphics card. Colours and shapes are right, speed is not.
+
+## Pictures
+
+Build first (`./build.sh`; for one page `cd` to its folder and run `./build.sh` with an output folder). Then, from the repository:
+
+    node .claude/skills/check-look/pictures.js ADDRESS FOLDER NAME=EXPRESSION...
+
+`ADDRESS` is the page's address below `dist/`, `FOLDER` lies outside the repository, and each expression gives one picture. Take many in one call; opening the page is the slow part.
+
+A creature or anything on the inspection page, `shot(view, width, height)`:
+
+    'front=shot({yaw:0},900,600)' 'back=shot({yaw:Math.PI},900,600)' 'face=shot({far:4,focus:[0,1.1,0]},900,600)'
+
+One moment of a move, at `assets/creatures/hoozap/moves`, by the name of the move and the seconds into it:
+
+    'dive=shot({...(await window.Moves).at("dive",1.8),yaw:.7},900,600)'
+
+The game, `await flight.picture(width, height, { yaw, up, far })` at the address `''`, with `yaw` from behind him:
+
+    'turn=(flight.fly(2,{turn:.4,flap:1}), await flight.picture(960,540,{yaw:2.4,up:.2,far:9}))'
+
+A place in the forest (`assets/biomes/voltwood`):
+
+    'pool=(Object.assign(voltwood.cam,{x:199,y:4,z:47,yaw:1.5}), voltwood.instant=true, await voltwood.settle(960,540), voltwood.shot(960,540))'
+
+Then open the pictures and look at them. `TOUCH=1` opens the page as a phone does, with the simpler forms used there.
+
+## Film of a biome
+
+    node .claude/skills/check-look/film.js ADDRESS FOLDER 0,1,2 2
+
+It flies at places 0, 1 and 2 for two seconds each, which takes about a minute, and prints the most triangles seen. A place can also be `x/z/yaw`. Run more places in further calls. Look at `sheet.jpg`, then at the single pictures of anything odd. Before you call something a fault, make sure it is not the pilot flying too close.
+
+## Compare with the target
+
+1. Put your picture and the inspiration picture side by side at the same crop and size.
+2. Outline first, as if both were black shapes. Then large shapes, colours, then details.
+3. Go through the close-ups. Creature: eye, neck, wing or limb joint, thigh, feet, back. Biome: roots, shore, cliff edge, branch fork, the horizon.
+4. Write down the three largest differences and fix those. Repeat until what is left is a matter of taste.
+5. For a change that should change nothing, compare the files: software rendering gives the same bytes for the same picture. The endless forest is the exception; it varies a little between runs.
+
+## Speed
+
+- Compare triangles and draw calls at the same places before and after. That is the most this machine can say.
+- `window.measure(view, w, h)` on a creature's page and `#costs` on the forest's page time the device that opens them.
+- Only Korbi's iPhone decides. Ask for a screenshot of the readout at one or two named places. In the game it has to be turned on in the menu first. It needs normal power mode: a steady 30 fps means Low Power Mode.
+- Report the resolution with the fps.
+
+## Show it to Korbi
+
+- The link to the page in the preview, opening on the thing itself (`?hoozap=24`, `?fern=4821`).
+- At most three pictures, or a film when it moves. At double pixel density: ask for twice the size.
+- One line on what changed, one on what to judge, and what got worse if anything did.

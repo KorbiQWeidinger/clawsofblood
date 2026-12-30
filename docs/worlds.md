@@ -1,0 +1,86 @@
+# Worlds
+
+How a biome is made, using Voltwood as the example. The steps to follow are in the skill `build-biome`.
+
+## Folders
+
+    biomes/voltwood/          one Blood package and the page of the endless forest
+      land.blood              where land is, how high, and where water runs
+      cliff.blood             the rock between the heights
+      place.blood             what large things stand where
+      niche.blood             what small things grow where, as one table
+      tree, wood, plants      the shapes
+      carve.blood             lays triangles, and finds creases, edges and moss from the shape
+      forest.blood, tile      cuts the world into squares for near and far
+      shaders.blood           paints it; holds the one wind
+      gallery.blood           each thing alone, in numbered versions
+      voltwood_tests.blood    the rules of the world
+      host.ts                 draws it, also for the game and the page of parts
+      inspiration.png         the picture Korbi approved
+    biomes/voltwood/parts/    the page that shows single things
+    biomes/voltwood/island/   one small island, to look at things closely
+
+A second biome gets the same folders. Its addresses are lines in `site/pages.txt`:
+
+    assets/biomes/y | biomes/y | Y | What it shows. |
+
+## The world is a function
+
+Everything follows from a place and one number for the whole world (`WORLD`). Any piece can be made at any time, in any order, at any detail, and comes out the same. Nothing is stored, and nothing may depend on what was made before.
+
+- Randomness comes from `hash(i, j, purpose)` and `rnd` with the place on a grid. Never from a sequence that runs across squares.
+- A square asks beyond its edge for whatever reaches into it: trees, water, walls.
+- Squares near the camera are fine, far ones coarse, and each level is twice as wide. They are carved in workers.
+
+## Rules before looks
+
+The world obeys rules, and the rules are tests. They run over a fixed list of places (`PLACES`) plus many random ones (`spread`), close to the start and tens of kilometres away. A picture shows one place; a rule holds everywhere.
+
+| Rule | Where it lives |
+|---|---|
+| Water runs down: spring, pool, stream, lip, fall, then the next pool or the mist. It is closed in by ground. | `Brook`, `top` |
+| Cliffs and ground are one closed skin. | `cliff.blood` |
+| Rock is at least about a metre wide, and never thinner at its foot than above. | `cliff.blood`, test |
+| Large things stand on firm, dry, level ground, with rock under all of their roots. | `footing`, `seated` |
+| A branch starts inside its parent and is thinner than it. | `joints`, `wrap_on` |
+| Each plant grows where it has a reason: crystals at a rock wall, bellflowers at a fall, reeds at water, vines at an edge, ferns and mushrooms by a tree. | `niches` |
+| Most of the ground stays calm: at least 60% has nothing growing within two metres. | test |
+| Hanging plants have roots. | `plants.blood` |
+| A shape keeps its outline at every distance. | test |
+| The camera and the creature stop exactly at the rock that is drawn. | `shore`, used by `within` and `floor_under` |
+| One wind moves everything. | `wind` in the shaders |
+
+A new rule gets its test first. When Korbi finds something wrong, ask which rule would have prevented it, and write that one.
+
+## What a creature needs from a biome
+
+- **Ground:** the height of the ground at or below a place (`voltwood_floor`).
+- **Rock:** whether a place is inside rock (`voltwood_within`).
+- **Air:** the wind at a place, the same one that moves the leaves.
+- **A push:** wing beats and later blows push the air at a place, and leaves answer (`voltwood.push` on the page).
+
+A biome never knows which creature is in it. `play/land.blood` puts the two together, see `docs/creatures.md`. It also repeats two things from the biome: how thick each trunk is at a height, and the wind. Change them there as well when you change them here.
+
+## Shapes
+
+- Few, large, painted triangles. `carve.blood` finds worn edges, creases and moss from the shape itself.
+- Trunks swell into roots, and each tree and stone brings its own heap of soil and moss, so nothing looks set down.
+- Trees and stones are shared shapes, drawn many times with another turn and size.
+- **Four forms for the distance.** Leaving something out must use up the same random numbers as drawing it (save and restore `c.state`), or the outline changes. One form fades into the next over half a second.
+- Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The page of parts then shows it in numbered versions, made by the same code as in the forest.
+
+## Look
+
+- Water needs depth, movement and a shore. Flat water was the first thing Korbi called lifeless.
+- Cliffs break along straight cracks. Korbi found the first ones too round.
+- Mist hides where the world ends, and separates near from far.
+- Particles are for mist, spray, sparks and lightning only.
+
+## Traps
+
+- **A rule that switches between neighbouring places tears the ground.** Removing thin rock place by place left pillars and floating slabs. Let it change smoothly, or decide on one grid that everybody shares.
+- **Tightening one rule empties another.** Strict footing cut the great trees to a fifth, until each tree searched for a good spot. Count what is left after every new rule.
+- A pattern fed with a coordinate wrapped from zero breaks along x = 0 and z = 0, right through the start. Use `centred` or `f64`.
+- If the camera's rock differs from the drawn rock, there are invisible walls.
+- Draw calls slow the phone down like triangles do. Shapes share a few large blocks of memory, and one call draws many.
+- Several pages load the same module. After a change, look at all of them.

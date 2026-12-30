@@ -891,6 +891,8 @@ void main(){
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
 in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; flat in float vWall; out vec4 o;
+// Who is followed, seen from the camera, and how wide the view of them has to stay. 0 wide when nobody is.
+uniform vec4 SEEN;
 // Light in three tones with short, soft edges, as if painted.
 float tones(float x){ return .42*smoothstep(-.12,.06,x)+.58*smoothstep(.36,.52,x); }
 void main(){
@@ -902,6 +904,13 @@ void main(){
   vec3 v=normalize(-vP), n=normalize(vN), alb=vCol.rgb, glow=vec3(0.);
   float ao=vCol.a, a=1., thin=0.;
 #ifdef LEAF
+  // Leaves between the camera and whoever it follows give way, softly at the rim.
+  if(SEEN.w>0.){
+    float far=length(SEEN.xyz), along=dot(vP,SEEN.xyz)/far, side_=length(vP-SEEN.xyz*(along/far));
+    float open=smoothstep(1.,.62,side_/(SEEN.w*(.45+.55*clamp(along/far,0.,1.))))*smoothstep(far+.3,far-.5,along);
+    open=max(open,smoothstep(1.9,1.1,length(vP)));
+    if(open>.02&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<open) discard;
+  }
   float t=vLeaf.y, u=vLeaf.x;
   bool feather=vKind==7u||vKind>8u;
   if(vKind>=7u&&vKind<13u){
