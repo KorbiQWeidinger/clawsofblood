@@ -99,10 +99,11 @@ const Looks = (faces: ReturnType<typeof Faces>, on: { wear(seed: number): boolea
   });
   const show = () => {
     all.forEach((b, t) => {
-      const many = counts[t], none = !groups[t].length; b.setAttribute('aria-pressed', String(t === type)); if (none) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      const many = counts[t], none = !groups[t].length; b.setAttribute('aria-pressed', String(t === type)); b.hidden = none;
       b.querySelector('i')!.textContent = !on.counts ? '' : `×${many}`; if (!none) faces.into(b.querySelector('img')!, groups[t][places[t]]);
     });
-    const mine = groups[type] ?? [], old = row.dataset.of, now = `${type}:${mine.join()}`;
+    // A single Hoozap needs no row to choose from; its place stays free, so that nothing moves under the finger.
+    row.hidden = groups.every(g => g.length < 2); const mine = (groups[type] ?? []).length > 1 ? groups[type] : [], old = row.dataset.of, now = `${type}:${mine.join()}`;
     if (old !== now) {
       row.dataset.of = now;
       row.replaceChildren(...mine.map((_, i) => { const f = Look.button('', '', () => pick(type, i)); f.append(face()); f.setAttribute('aria-label', `${RARITIES[type]}, ${i + 1} of ${mine.length}`); return f; }));

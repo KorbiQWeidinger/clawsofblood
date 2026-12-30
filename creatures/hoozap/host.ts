@@ -243,13 +243,12 @@ interface Window {
     const controls = () => {
       const box = document.createElement('div'); box.className = 'glass tabs'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Birds'); $('bar').append(box);
       const add = (key: string, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', act); box.append(b); buttons[key] = b; };
-      add('standard', 'Standard', () => show([{ seed: 0 }], 'standard'));
+      add('standard', 'One', () => show([{ seed: 0 }], 'standard'));
       add('random', 'Random', () => show([{ seed: random() }]));
-      add('several', 'Four', () => show([0, 0, 0, 0].map(() => ({ seed: random() })), 'several'));
       add('colours', 'Colours', () => show(SHADES.map(([shade, name]) => ({ seed: 0, shade, name })), 'colours'));
       add('looks', 'Looks', () => show(rare(), 'looks'));
       const q = new URLSearchParams(location.search), list = (q.get('hoozap') ?? '').split(',').filter(s => /^\d{1,9}$/.test(s)).slice(0, 6).map(s => ({ seed: +s }));
-      const named = q.get('show'); if (named === 'colours' || named === 'looks') buttons[named].click(); else if (list.length) show(list, list.length > 1 ? 'several' : null); else show(flock, 'standard');
+      const named = q.get('show'); if (named === 'colours' || named === 'looks') buttons[named].click(); else if (list.length) show(list, null); else show(flock, 'standard');
     };
     Inspect({
       title: 'Hoozap', inspiration: moves ? undefined : 'inspiration.png', home, near: 3.5, distant: 24,

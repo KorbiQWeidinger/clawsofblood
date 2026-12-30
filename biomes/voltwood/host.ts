@@ -538,7 +538,7 @@
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!shown) {
         if (errands.length || idle.length < workers.length || frame < 20) note.textContent = `Growing Voltwood ${wanted ? Math.floor(100 * have / wanted) : 0}%`;
-        else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = help; setTimeout(() => { note.style.opacity = '0'; }, 9000); }
+        else { shown = true; window.Sound?.scene('forest'); flyer?.ready(); note.textContent = ''; }
       }
       draw(w, h); hear(); work += performance.now() - start; gaps.push(gap); judge(gap);
       if (now - renewed > 500) {
@@ -550,9 +550,7 @@
         gaps = []; work = 0; renewed = now;
       }
     };
-    const help = stage || flyer ? '' : small ? 'Left thumb moves, pushed far it rushes. Right thumb looks. Look up and move to rise.' : 'Click, then look with the mouse. WASD moves, Space and C rise and sink, Shift rushes, the wheel sets the pace.';
     let shown = false;
-    if (!flyer) addEventListener('gamepadconnected', () => { note.textContent = 'Left stick moves, right stick looks. A and B rise and sink, the right bumper rushes.'; note.style.opacity = '1'; setTimeout(() => { note.style.opacity = '0'; }, 8000); });
     document.addEventListener('visibilitychange', () => { last = 0; gaps = []; work = 0; ema = 0; rest = 120; trial = null; });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
     requestAnimationFrame(tick);

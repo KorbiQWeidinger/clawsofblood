@@ -1,6 +1,6 @@
 // The game page: Hoozap flying in Voltwood. The forest draws itself (biomes/voltwood/host.ts) and asks `Flyer`, made
 // here, for the camera and for Hoozap. Everything that happens is calculated in Blood: play/root.blood moves him, his
-// joints and the camera, and play/wild.blood steers the wild ones. This file hands over the controls, says who was caught,
+// joints and the camera, and play/wild.blood steers the wild ones. This file hands over the controls
 // and carries the numbers to the graphics card. How a Hoozap is drawn is in flock.ts, what was won in collection.ts.
 
 /** On a page that shares the game's files the forest stays empty, to try moves in. */
@@ -27,7 +27,7 @@ interface Window {
 }
 
 (() => {
-  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, hint = $('hint');
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement;
   const load = async <M extends BloodModule>(file: string) => {
     const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
     x.__wasm_call_ctors?.(); return x;
@@ -35,9 +35,9 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
-  let quiet = 0, started = false;
-  const say = (words: string) => { hint.textContent = words; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
-  const controls = Controls(canvas); Menu.begin(controls, { again: () => start(...HOME) });
+  // Nothing on the screen explains the controls. They stand in the menu.
+  let started = false;
+  const controls = Controls(canvas); Menu.begin(controls);
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
@@ -86,10 +86,8 @@ interface Window {
     // One of them at a time learns what stands around him, so that no picture has to wait for all.
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
     if (!won) return;
-    x.play_wild_spot(flock, camAt, 4); const [a, b, c, level] = new Float64Array(x.memory.buffer, camAt, 4); caught = { at: [a, b, c], since: 0, tint: birds.tint(won) };
+    x.play_wild_spot(flock, camAt, 3); caught = { at: [...new Float64Array(x.memory.buffer, camAt, 3)], since: 0, tint: birds.tint(won) };
     if (!HELD) Collection.add(won);
-    const all = Collection.list(), n = all.length + (all.includes(Collection.own()) ? 0 : 1);
-    say(`${RARITIES[rarityOf(owl.hoozap_kind(won))]} Hoozap, level ${level}, caught. You have ${n} now.`);
     forest.push(caught.at[0], caught.at[1], caught.at[2], 2.2);
   };
   // The level of the nearest wild one stands above his head.
