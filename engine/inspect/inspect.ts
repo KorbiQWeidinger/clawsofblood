@@ -134,8 +134,8 @@ const Inspect = ((it: Shown) => {
     }
     if (mean > 25 && scale > .5) { trial = { mean, scale }; scale *= .8; }
   };
-  // Something else is shown now, so the resolution gets a new chance.
-  Inspect.renew = () => { scale = 1; trial = null; settled = false; gaps = []; };
+  // Something else is shown now, so the resolution gets a new chance. The time it took to get ready does not count.
+  Inspect.renew = () => { scale = 1; trial = null; settled = false; gaps = []; last = 0; };
   const show = () => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
     const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),

@@ -43,11 +43,11 @@ const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0)
 
 /** `ni` and `nh` count the corners of the bird and of his shine. From `under` on come his long feathers and his skin, from `skin` on only his skin. */
 type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; under: number; skin: number; ms: number };
-/** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. */
-type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number };
+/** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. `detail`: 0 is all of him, 1 has a quarter of the triangles, 2 a tenth. */
+type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number; detail?: number };
 type Form = {
   name: string;
-  grow(seed: number): Shape;
+  grow(seed: number, detail?: number): Shape;
   /** Size, markings and colours of one bird, the same numbers as for Hoozap: see `hoozap_traits`. */
   kin(seed: number): Float32Array;
   /** Draws him solid, or only the shine that is added at the end. */
@@ -72,10 +72,10 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   const own = (half: 0 | 1) => { const t = text(half); return wrap ? t.replace('void main(){', 'void body_(){') + wrap[half] : t; };
   // `mask` only marks how near his skin is.
   const bird = programOf(gl, own(0), own(1)), mask = programOf(gl, own(0), '#version 300 es\nprecision highp float;\nvoid main(){}'), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
-  const grown = new Map<number, Shape>(), known = new Map<number, Float32Array>();
-  const grow = (seed: number) => {
-    let it = grown.get(seed); if (it) return it;
-    const t0 = performance.now(); if (!x[`${name}_build`](seed, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+  const grown = new Map<string, Shape>(), known = new Map<number, Float32Array>();
+  const grow = (seed: number, detail = 0) => {
+    const key = `${seed}:${detail}`; let it = grown.get(key); if (it) return it;
+    const t0 = performance.now(); if (!x[`${name}_build_form`](seed, detail, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const ms = performance.now() - t0, [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), mesh = gl.createVertexArray();
     // What lies on top is drawn first, so that what it hides needs no paint. Kinds up to 2 are skin, up to 5 long feathers and ears.
     const all = new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh).slice(), kinds = new Uint8Array(x.memory.buffer, outAt, nv * WORDS * 4), order = new Uint32Array(ni + nh), ends = [0, 0]; let n = 0;
@@ -92,7 +92,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
-    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms }; grown.set(seed, it); return it;
+    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms }; grown.set(key, it); return it;
   };
   const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
   const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };
@@ -107,7 +107,9 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   };
   const draw: Form['draw'] = (l, s, seed, time, shine, more = {}) => {
     if (s[Stance.there] <= 0) return;
-    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24);
+    // What shines on him goes out while he is all light.
+    if (shine && s[Stance.heat] >= 1 && !VEILED.includes(name)) return;
+    const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24);
     const wear = ({ p, u }: Program) => {
     gl.useProgram(p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
     gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
