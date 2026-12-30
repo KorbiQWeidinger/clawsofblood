@@ -13,14 +13,15 @@ cp build/js/engine/look.js dist/
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
 
+# What is in earlier/ is kept as code only and gets no page.
 # The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
 table=build/site/pages.txt
 grep -v '^#' site/pages.txt | while IFS= read -r row; do
   folder=$(field "$row" 2)
-  case $folder in list | link | later) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
+  case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
   printf '%s\n' "$row"
 done > "$table"
-for script in $(find play creatures biomes sounds earlier -name build.sh 2>/dev/null | sort); do
+for script in $(find play creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done
@@ -30,7 +31,7 @@ done
 while IFS= read -r row <&3; do
   address=$(field "$row" 1) folder=$(field "$row" 2)
   case $folder in
-  link | later) continue ;;
+  link) continue ;;
   list)
     mkdir -p "dist/$address"
     awk -v here="$address" -f site/list.awk "$table" > "dist/$address/index.html"
@@ -61,5 +62,5 @@ done 3< "$table"
 # What the previews of pull requests link to.
 awk -F'|' 'function t(s) { gsub(/^ +| +$/, "", s); gsub(/["\\]/, "", s); return s }
   BEGIN { printf "[" }
-  t($2) != "link" && t($2) != "later" { printf "%s\n  {\"address\": \"%s\", \"folder\": \"%s\", \"name\": \"%s\"}", n++ ? "," : "", t($1), t($2), t($3) }
+  t($2) != "link" { printf "%s\n  {\"address\": \"%s\", \"folder\": \"%s\", \"name\": \"%s\"}", n++ ? "," : "", t($1), t($2), t($3) }
   END { print "\n]" }' "$table" > dist/pages.json

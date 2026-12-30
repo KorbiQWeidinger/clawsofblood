@@ -192,41 +192,13 @@ pub fn where_(id: u64, mut at: [f64]) -> u32 {
     1
 }
 
-/// The columns of rising air around him, six numbers each: the foot from the camera and the width, how fast it rises, and
-/// how high. Returns how many.
-@export("play_lifts")
-pub fn lifts(id: u64, mut out: [f32]) -> u32 {
-    let .Some((all, x, y, z)) = std.hot.try_with_box<Flight, (Vec<Lift>, f64, f64, f64)>(id) { f => (f.sky.all.clone(), f.camera.x, f.camera.y, f.camera.z) } else { return 0 }
-    let n: u64 = 0
-    for l in all {
-        let dx = (l.x - x).to_f32()
-        let dz = (l.z - z).to_f32()
-        if n * 6 + 6 > out.len() || dx * dx + dz * dz > 57600.0 { continue }
-        row(mut out, n * 6, math.Vec3.new(dx, SEA - 4.0 - y.to_f32(), dz), l.wide)
-        out[n * 6 + 4] = l.fast
-        out[n * 6 + 5] = l.top - SEA + 4.0
-        n += 1
-    }
-    n.to_u32()
-}
-
-/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
-@export("play_shader")
-pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
-    let b = std.bytes.of_str(shader(id))
-    if b.len() > out.len() { return 0 }
-    for i in 0..b.len() { out[i] = b[i] }
-    b.len().to_u32()
-}
-
 /// Keeps every export reachable from the module's entry.
 @export("play_root")
 pub fn root(flag: u32) -> u32 {
     if flag != 0x0b1d { return 0 }
     let nums: [f32; 1] = [0.0]
     let wide: [f64; 1] = [0.0]
-    let text: [u8; 1] = [0]
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + lifts(id, mut nums) + shader_text(0, mut text)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide)
 }
