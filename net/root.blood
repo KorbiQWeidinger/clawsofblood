@@ -155,17 +155,22 @@ pub fn todo(id: u64, mut out: [u8]) -> u32 {
     all.len().to_u32()
 }
 
-/// Players online or 0, players close, direct connections, whether he should be at the public service, and the metres to
-/// the closest player or -1.
+/// Players online or 0, players close, direct connections, whether he should be at the public service, then of the closest
+/// player the metres or -1, the place, and the id in two halves.
 @export("net_numbers")
 pub fn numbers(id: u64, mut out: [f64]) -> u32 {
-    if out.len() < 5 { return 0 }
-    let .Some((all, close, links, porter, closest)) = std.hot.try_with_box<Node, (u32, u64, u64, bool, f64)>(id) { n => (n.all, n.close(), n.degree(), n.porter(), n.closest()) } else { return 0 }
+    if out.len() < 10 { return 0 }
+    let .Some((all, close, links, porter, closest)) = std.hot.try_with_box<Node, (u32, u64, u64, bool, Option<(u64, Place, f64)>)>(id) { n => (n.all, n.close(), n.degree(), n.porter(), n.closest()) } else { return 0 }
     out[0] = all.to_f64()
     out[1] = close.to_f64()
     out[2] = links.to_f64()
     out[3] = if porter { 1.0 } else { 0.0 }
-    out[4] = closest
+    let (who, at, far) = closest ?? (0, Place {}, -1.0)
+    out[4] = far
+    out[5] = at.x.to_f64() * 0.01
+    out[6] = at.y.to_f64() * 0.01
+    out[7] = at.z.to_f64() * 0.01
+    put_id(mut out, 8, who)
     1
 }
 

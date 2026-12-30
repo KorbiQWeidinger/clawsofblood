@@ -32,6 +32,8 @@ const Menu = (() => {
 
   // The readout of speed and size is off until somebody wants it. The device remembers the choice.
   let fps = kept('wildbeat.fps'); $('stats').hidden = !fps;
+  // The light on the side of the closest player is on until somebody turns it off.
+  let closest = !kept('wildbeat.noclosest');
 
   // Hoozaps: his faces and colours come from his own module, see creatures/hoozap/looks.ts.
   const faces = Faces(fetch(`${BASE}hoozap.wasm?${MARK}`).then(r => r.arrayBuffer()));
@@ -54,6 +56,7 @@ const Menu = (() => {
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+        ...Together.on ? [toggle('Closest player', () => closest, on => { closest = on; keep('wildbeat.noclosest', !on); })] : [],
         toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
       ));
       if (won) void faces.know(seeds).then(() => {
@@ -135,6 +138,8 @@ const Menu = (() => {
     add(p: MenuPage) { pages.push(p); },
     open, close, redraw,
     get isOpen() { return menu.open; },
+    /** Whether the light on the side of the closest player is wanted. */
+    get closest() { return closest; },
     begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
