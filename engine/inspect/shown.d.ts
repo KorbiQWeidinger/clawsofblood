@@ -9,11 +9,17 @@ interface View {
   focus: Vec3;
   part: number;
   time: number;
-  /** Set by the toggle with `key: 'charge'`, from 0 to 1. */
+  // Set by the toggles with these keys, from 0 to 1.
   charge?: number;
+  pose?: number;
+  fold?: number;
 }
 
+type Toggle = 'charge' | 'pose' | 'fold';
+
 interface Joint { x: number; y: number; name: string; parent: number }
+
+type Line = [name: string, value: string | number];
 
 interface Shown {
   title: string;
@@ -24,9 +30,9 @@ interface Shown {
   parts?: { name: string; id: number }[];
   draw(view: View, w: number, h: number): void;
   bones?(view: View, w: number, h: number): Joint[];
-  toggles?: { name: string; key: 'charge' }[];
+  toggles?: { name: string; key: Toggle }[];
   tidy?: boolean;
-  stats?(): [name: string, value: string | number][];
+  stats?(): Line[];
 }
 
 interface Inspector {
@@ -44,5 +50,7 @@ interface Inspector {
 interface Window {
   /** Draws one view at any size and hands it back as a picture. For pictures and tests. */
   shot(view: Partial<View>, w: number, h: number): string;
-  counts: Record<string, number>;
+  counts: Record<string, unknown>;
+  /** Milliseconds for one finished picture, or for one of each kind. */
+  measure(view: Partial<View>, w: number, h: number, rounds?: number): Promise<number | Record<string, number>>;
 }

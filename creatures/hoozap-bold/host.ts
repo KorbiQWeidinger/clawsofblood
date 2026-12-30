@@ -1,31 +1,49 @@
 // Draws the bold Hoozap: one mesh, one small sky, straight to the screen. No textures and no passes after it.
+
+/** A bird on the page. `shade` is a place on the scale of colours; without it the bird has its own. */
+type Bird = { seed: number; shade?: number; name?: string };
+type Pair = [x: number, y: number];
+/** A view of the page, with what only pictures and tests set. */
+type Scene = View & {
+  birds?: Bird[]; alive?: number; blink?: number; surge?: number; eyes?: Pair; neck?: Pair;
+  turn?: [yaw: number, up: number, side: number];
+  /** The joints, as rig/rig.blood writes them. */
+  rig?: Float32Array;
+};
+type Grown = { mesh: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ni: number; nh: number; nv: number; ms: number; bytes: number };
+
+interface Window {
+  birds: { grow(seed: number): Grown; kin(seed: number, shade?: number): Float32Array; kind(seed: number): number; memory(): number };
+}
+
 (async () => {
-  const canvas = document.getElementById('view');
+  const canvas = document.getElementById('view') as HTMLCanvasElement;
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   const WORDS = 8, CAP = 1500000, FRAME = 32;
   try {
-    const x = (await WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), {})).instance.exports;
+    const x = (await WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), {})).instance.exports as unknown as BoldModule;
     if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-    const alloc = n => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p; };
-    const outAt = alloc(CAP * 4), countAt = alloc(12), textAt = alloc(65536), frameAt = alloc(FRAME * 4), viewAt = alloc(32), kinAt = alloc(112);
+    const alloc = <A>(n: number) => { const p = (x.blood_alloc(n, 16) >>> 0) as At<A>; if (!p) throw Error('out of memory'); return p; };
+    const outAt = alloc<Uint32Array>(CAP * 4), countAt = alloc<Uint32Array>(12), textAt = alloc<Uint8Array>(65536);
+    const frameAt = alloc<Float32Array>(FRAME * 4), viewAt = alloc<Float32Array>(32), kinAt = alloc<Float32Array>(112);
     // The call may move the memory, so it comes first.
-    const source = id => { const n = x.bold_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
-    const program = (v, f) => {
-      const p = gl.createProgram(), at = {};
+    const source = (id: number) => { const n = x.bold_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
+    const program = (v: number, f: number) => {
+      const p = gl.createProgram(), at: Record<string, WebGLUniformLocation | null> = {};
       for (const [t, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
-        const s = gl.createShader(t); gl.shaderSource(s, source(id)); gl.compileShader(s); gl.attachShader(p, s);
+        const s = gl.createShader(t)!; gl.shaderSource(s, source(id)); gl.compileShader(s); gl.attachShader(p, s);
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader ${id}: ${gl.getShaderInfoLog(s)}`);
       }
-      gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
-      return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
+      gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? '');
+      return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
     };
     const bird = program(0, 1), sky = program(2, 3), stretch = program(2, 4);
 
     const none = gl.createVertexArray();
     // Every number grows its own bird. Those shown last are kept, so that going back is instant.
-    const grown = new Map(), KEEP = 8;
-    const grow = seed => {
+    const grown = new Map<number, Grown>(), KEEP = 8;
+    const grow = (seed: number) => {
       let it = grown.get(seed);
       if (it) { grown.delete(seed); grown.set(seed, it); return it; }
       const t0 = performance.now();
@@ -34,7 +52,7 @@
       gl.bindVertexArray(mesh);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]); gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt, nv * WORDS), gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh), gl.STATIC_DRAW);
-      const f = (i, n, t, norm, off) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
+      const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
       f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
       gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
       gl.bindVertexArray(none);
@@ -43,63 +61,64 @@
       return it;
     };
     // Size, markings and colours of a bird: a few numbers for the shaders. `shade` is a place on the scale of colours, or -1 for its own.
-    const kin = (seed, shade) => { x.bold_traits(seed, shade ?? -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
+    const kin = (seed: number, shade?: number) => { x.bold_traits(seed, shade ?? -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
     const LOOKS = ['common', 'violet', 'long ear tufts', 'black and red', 'twin bolts', 'white and gold'];
-    const rarity = k => `1 in ${x.bold_one_in(k).toLocaleString('en')}`;
+    const rarity = (k: number) => `1 in ${x.bold_one_in(k).toLocaleString('en')}`;
 
     // Who is on the page: birds as { seed, shade, name }.
-    let flock = [{ seed: 0 }];
+    let flock: Bird[] = [{ seed: 0 }];
     // How they stand: the grid that shows them largest, as far back as it needs.
-    const grid = (n, w, h) => {
+    type Grid = { c: number; r: number; k: number; up: number };
+    const grid = (n: number, w: number, h: number): Grid => {
       const wide = 7.7 * Math.min(1, w / h / 1.5) * Math.max(1, 1.5 * h / w), tall = 5.12 * Math.max(1, 1.5 * h / w);
-      let best = null;
+      let best: Grid | null = null;
       for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), k = Math.max(c * 7.9 / wide, r * 5.3 / (tall * (w < h ? .66 : .80))); if (!best || k < best.k) best = { c, r, k, up: w < h ? tall * k * .055 : 0 }; }
-      return best;
+      return best!;
     };
-    const stand = (i, g, n) => { const r = Math.floor(i / g.c), inRow = Math.min(g.c, n - r * g.c); return [(i % g.c - (inRow - 1) / 2) * 7.9, ((g.r - 1) / 2 - r) * 5.3 + g.up]; };
+    const stand = (i: number, g: Grid, n: number): Pair => { const r = Math.floor(i / g.c), inRow = Math.min(g.c, n - r * g.c); return [(i % g.c - (inRow - 1) / 2) * 7.9, ((g.r - 1) / 2 - r) * 5.3 + g.up]; };
 
     // How far the eyes are shut: a quick blink every few seconds, now and then two in a row.
-    const chance = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
-    const blink = t => {
+    const chance = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    const blink = (t: number) => {
       const n = Math.floor(t / 4.4), at = t - n * 4.4 - .4 - 3 * chance(n + 1);
-      const one = d => d < 0 || d > .30 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17;
+      const one = (d: number) => d < 0 || d > .30 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17;
       const k = Math.max(one(at), chance(n + 50) > .72 ? one(at - .38) : 0); return k * k * (3 - 2 * k);
     };
     // Now and then a charge runs through the chest and crackles for a moment.
-    const surge = t => {
+    const surge = (t: number) => {
       const n = Math.floor((t + 2) / 4.6), at = t + 2 - n * 4.6 - .5 - 2.6 * chance(n + 300), last = .45 + .5 * chance(n + 400);
       return at < 0 || at > last ? 0 : (1 - .75 * at / last) * (chance(Math.floor(t * 21) * 1.7 + n) < .36 ? .25 : 1);
     };
     // Small glances: the eyes jump, the head follows slowly and only part of the way.
-    const target = n => chance(n * 3 + 1) < .42 ? [0, 0] : [(chance(n * 3 + 2) - .5) * 2, (chance(n * 3 + 3) - .45) * 1.1];
-    const glance = (t, span) => {
+    const target = (n: number): Pair => chance(n * 3 + 1) < .42 ? [0, 0] : [(chance(n * 3 + 2) - .5) * 2, (chance(n * 3 + 3) - .45) * 1.1];
+    const glance = (t: number, span: number): Pair => {
       const n = Math.floor(t / 2.7), at = t - n * 2.7 - .9 * chance(n + 90), k = Math.min(1, Math.max(0, at / span)), e = k * k * (3 - 2 * k), a = target(n - 1), b = target(n);
       return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
     };
     // Turns of the head to the right, up and to the side as one turn: its axis, as long as its angle.
-    const turned = (yaw, up, side) => {
+    const turned = (yaw: number, up: number, side: number) => {
       const [a, b, c] = [yaw / 2, -up / 2, side / 2].map(Math.sin), [d, e, f] = [yaw / 2, -up / 2, side / 2].map(Math.cos);
       const v = [d * b * f + a * e * c, a * e * f - d * b * c, d * e * c - a * b * f], w = d * e * f + a * b * c, s = Math.hypot(...v), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s;
-      return v.map(n => n * k);
+      return v.map(n => n * k) as Vec3;
     };
     const still = matchMedia('(prefers-reduced-motion: reduce)');
-    let far = null;
-    const backdrop = (w, h) => {
-      if (far && far.w === w && far.h === h) return;
+    let far: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number } | null = null;
+    const backdrop = (w: number, h: number) => {
+      if (far && far.w === w && far.h === h) return far;
       if (far) { gl.deleteTexture(far.t); gl.deleteFramebuffer(far.f); }
       const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
       for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      far = { t, f, w, h };
+      return far = { t, f, w, h };
     };
-    const draw = (view, w, h) => {
-      const birds = view.birds ?? flock, many = birds.length > 1, g = many ? grid(birds.length, w, h) : { c: 1, r: 1, k: 1 };
+    const draw = (view: Scene, w: number, h: number) => {
+      const birds = view.birds ?? flock, many = birds.length > 1, g = many ? grid(birds.length, w, h) : { c: 1, r: 1, k: 1, up: 0 };
       new Float32Array(x.memory.buffer, viewAt, 8).set([view.yaw, view.pitch, view.far * g.k, ...view.focus, w, h]);
       x.bold_frame(frameAt, FRAME, viewAt, 8);
       const U = new Float32Array(x.memory.buffer, frameAt, FRAME).slice();
       const ready = birds.map(b => ({ ...b, own: view.birds || !many ? grow(b.seed) : grown.get(b.seed), kin: kin(b.seed, b.shade) }));
-      backdrop(Math.max(1, w >> 1), Math.max(1, h >> 1));
+      const far = backdrop(Math.max(1, w >> 1), Math.max(1, h >> 1));
       gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none);
       gl.bindFramebuffer(gl.FRAMEBUFFER, far.f); gl.viewport(0, 0, far.w, far.h);
       gl.useProgram(sky.p); gl.uniform4fv(sky.u('U'), U); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -109,51 +128,51 @@
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
-      const set = (b, i) => {
+      const set = (b: typeof ready[number], own: Grown, i: number) => {
         const time = (view.time ?? 0) + i * 7.3, eyes = alive ? glance(time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(time - .08, .85) : view.neck ?? [0, 0];
         const [px, py] = many ? stand(i, g, birds.length) : [0, 0];
-        gl.uniform3f(bird.u('place'), ...[0, 1, 2].map(a => U[20 + a] * px + U[24 + a] * py)); gl.uniform4fv(bird.u('kin'), b.kin);
+        gl.uniform3f(bird.u('place'), ...([0, 1, 2].map(a => U[20 + a] * px + U[24 + a] * py) as Vec3)); gl.uniform4fv(bird.u('kin'), b.kin);
         gl.uniform3f(bird.u('pulse'), time, view.charge ?? 0, view.blink ?? blink(time)); gl.uniform1f(bird.u('surge'), view.surge ?? surge(time));
         gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
-        gl.bindVertexArray(b.own.mesh);
+        gl.bindVertexArray(own.mesh);
       };
-      ready.forEach((b, i) => { if (b.own) { set(b, i); gl.drawElements(gl.TRIANGLES, b.own.ni, gl.UNSIGNED_INT, 0); } });
+      ready.forEach((b, i) => { if (b.own) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.ni, gl.UNSIGNED_INT, 0); } });
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-      gl.useProgram(bird.p); ready.forEach((b, i) => { if (b.own) { set(b, i); gl.drawElements(gl.TRIANGLES, b.own.nh, gl.UNSIGNED_INT, b.own.ni * 4); } });
+      gl.useProgram(bird.p); ready.forEach((b, i) => { if (b.own) { set(b, b.own, i); gl.drawElements(gl.TRIANGLES, b.own.nh, gl.UNSIGNED_INT, b.own.ni * 4); } });
       gl.disable(gl.BLEND); gl.depthMask(true);
     };
 
-    const home = { yaw: 0, pitch: 0, far: 12, focus: [0, 0, 0] };
+    const home = { yaw: 0, pitch: 0, far: 12, focus: [0, 0, 0] as Vec3 };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
     // For pictures and tests: draws one view at any size and hands it back.
-    window.shot = (view, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, ...view }, w, h); return canvas.toDataURL('image/png'); };
+    window.shot = (view: Partial<Scene>, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
     const first = grow(0); window.counts = { triangles: (first.ni + first.nh) / 3, vertices: first.nv, bytes: first.bytes, ms: first.ms };
     window.birds = { grow, kin, kind: x.bold_kind, memory: () => x.memory.buffer.byteLength };
     // Milliseconds for one finished picture: a pixel is read back each time, so the graphics card has really ended.
-    window.measure = async (view, w, h, rounds = 6) => {
+    window.measure = async (view: Partial<Scene>, w, h, rounds = 6) => {
       const held = Inspect.held, pixel = new Uint8Array(4); let best = 1e9; Inspect.held = true; canvas.width = w; canvas.height = h;
       for (let r = 0; r < rounds; r++) {
         await new Promise(r => setTimeout(r, 30));
         let n = 0; const t = performance.now();
-        do { draw({ ...home, part: -1, ...view }, w, h); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); n++; } while (performance.now() - t < 120);
+        do { draw({ ...home, part: -1, time: 0, ...view }, w, h); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); n++; } while (performance.now() - t < 120);
         best = Math.min(best, (performance.now() - t) / n);
       }
       Inspect.held = held; return best;
     };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     // The light of a charge climbs as long as its sound does.
-    let since = null;
-    const rise = view => {
-      if (!(view.charge > .1)) { since = null; return view.charge; }
+    let since: number | null = null;
+    const rise = (view: View) => {
+      if (!(view.charge && view.charge > .1)) { since = null; return view.charge; }
       const k = Math.min(1, (view.time - (since ??= view.time)) / 2.1); return view.charge * (.15 + .85 * k * k);
     };
     // Sounds: the chest crackles, the charge builds up, and Hoozap answers a tap.
-    let charged = false, sparked = false, down = null;
-    const listen = view => {
-      const c = view.charge > .1, s = surge(view.time) > 0;
+    let charged = false, sparked = false, down: { x: number; y: number; t: number } | null = null;
+    const listen = (view: View) => {
+      const c = (view.charge ?? 0) > .1, s = surge(view.time) > 0;
       if (c && !charged) window.Sound?.play('hoozap.charge');
       if (s && !sparked) window.Sound?.play('hoozap.chest');
       charged = c; sparked = s;
@@ -162,7 +181,7 @@
     canvas.addEventListener('pointerup', e => {
       if (down && e.isPrimary && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && e.timeStamp - down.t < 300) {
         // One of many opens alone, a single one answers.
-        const near = flock.length > 1 && spots().map((s, i) => [Math.hypot((s.x - e.offsetX) / 1.5, s.y - e.offsetY), i]).sort((a, b) => a[0] - b[0])[0];
+        const near = flock.length > 1 && spots().map((s, i): Pair => [Math.hypot((s.x - e.offsetX) / 1.5, s.y - e.offsetY), i]).sort((a, b) => a[0] - b[0])[0];
         if (near) show([flock[near[1]]], flock[near[1]].shade === undefined ? null : 'shade');
         window.Sound?.play('hoozap.hello');
       }
@@ -170,20 +189,20 @@
     });
 
     // The birds on the page and the buttons for them. The address keeps the numbers: ?hoozap=4821 or ?hoozap=0,17,4821.
-    const MOST = 9999, random = () => 1 + Math.floor(Math.random() * MOST), $ = id => document.getElementById(id);
-    const SHADES = [[0, 'blue, the standard'], [.25, 'indigo'], [.5, 'violet'], [.75, 'plum'], [1, 'black and red']];
+    const MOST = 9999, random = () => 1 + Math.floor(Math.random() * MOST), $ = (id: string) => document.getElementById(id)!;
+    const SHADES: [shade: number, name: string][] = [[0, 'blue, the standard'], [.25, 'indigo'], [.5, 'violet'], [.75, 'plum'], [1, 'black and red']];
     const style = document.createElement('style');
     style.textContent = `#names{position:absolute;inset:0;pointer-events:none;overflow:hidden}#names span{position:absolute;transform:translate(-50%,0);font-size:13px;white-space:nowrap;color:var(--ink);background:#0b1c20d9;border-radius:6px;padding:2px 8px}@media (max-aspect-ratio:1/1){.compare #stage{bottom:calc(172px + var(--safe-b))}}`;
     document.head.append(style);
     const names = document.createElement('div'); names.id = 'names'; $('stage').append(names);
-    let last = null;
+    let last: View | null = null;
     const spots = () => {
       const w = canvas.clientWidth, h = canvas.clientHeight, g = grid(flock.length, w, h), tan = .21333 * Math.max(1, 1.5 * h / w), unit = h / 2 / (tan * (last?.far ?? 12) * g.k);
       return flock.map((_, i) => { const [px, py] = stand(i, g, flock.length); return { x: w / 2 + px * unit, y: h / 2 - py * unit, unit }; });
     };
-    const label = () => { const at = flock.length > 1 ? spots() : []; [...names.children].forEach((n, i) => { n.style.left = `${at[i].x}px`; n.style.top = `${at[i].y + 1.95 * at[i].unit}px`; }); };
+    const label = () => { const at = flock.length > 1 ? spots() : []; [...names.children as HTMLCollectionOf<HTMLElement>].forEach((n, i) => { n.style.left = `${at[i].x}px`; n.style.top = `${at[i].y + 1.95 * at[i].unit}px`; }); };
     let turn_ = 0;
-    const show = (birds, view = null) => {
+    const show = (birds: Bird[], view: string | null = null) => {
       if (birds.length !== flock.length) Inspect.renew?.();
       flock = birds; const mine = ++turn_, many = birds.length > 1;
       names.replaceChildren(...(many ? birds : []).map(b => { const n = document.createElement('span'); n.textContent = b.name ?? `Hoozap ${b.seed}`; return n; }));
@@ -192,15 +211,15 @@
       history.replaceState(null, '', location.pathname + q + location.hash);
       if (!many) return;
       // One after the other between two pictures, so that the page keeps moving.
-      const todo = [...new Set(birds.map(b => b.seed))].filter(s => !grown.has(s)), next = () => { if (mine === turn_ && todo.length) { grow(todo.shift()); setTimeout(next, 30); } };
+      const todo = [...new Set(birds.map(b => b.seed))].filter(s => !grown.has(s)), next = () => { if (mine === turn_ && todo.length) { grow(todo.shift()!); setTimeout(next, 30); } };
       setTimeout(next, 30);
     };
     // The first bird of every look, found by its number.
     const looks = () => LOOKS.map((name, k) => { let seed = k ? 1 : 0; while (x.bold_kind(seed) !== k) seed++; return { seed, name: k ? `${name}, ${rarity(k)}` : name }; });
-    const buttons = {};
+    const buttons: Record<string, HTMLButtonElement> = {};
     const controls = () => {
       const box = document.createElement('div'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Birds'); $('bar').append(box);
-      const add = (key, text, act) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', act); box.append(b); buttons[key] = b; };
+      const add = (key: string, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', act); box.append(b); buttons[key] = b; };
       add('standard', 'Standard', () => show([{ seed: 0 }], 'standard'));
       add('random', 'Random', () => show([{ seed: random() }]));
       add('several', 'Four', () => show([0, 0, 0, 0].map(() => ({ seed: random() })), 'several'));
@@ -212,15 +231,16 @@
     Inspect({
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
       draw: (view, w, h) => { draw({ ...view, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view); last = view; label(); },
-      parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]].map(([name, id]) => ({ name, id })),
+      parts: ([['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => {
-        const all = flock.map(b => grown.get(b.seed)).filter(Boolean), sum = all.reduce((n, b) => n + (b.ni + b.nh) / 3, 0), one = flock.length === 1 && flock[0];
-        return [...(one ? [[one.name ?? (k => k ? `${LOOKS[k]}, ${rarity(k)}` : LOOKS[k])(x.bold_kind(one.seed)), `Hoozap ${one.seed},`]] : []), ['triangles', sum.toLocaleString('en')], ...(one ? [['MB of shape', (all[0].bytes / 1e6).toFixed(1)]] : [['birds', flock.length]])];
+        const all = flock.map(b => grown.get(b.seed)).filter(b => !!b), sum = all.reduce((n, b) => n + (b.ni + b.nh) / 3, 0), one = flock.length === 1 && flock[0];
+        const more: Line[] = one ? [['MB of shape', (all[0].bytes / 1e6).toFixed(1)]] : [['birds', flock.length]];
+        return [...(one ? [[one.name ?? ((k: number) => k ? `${LOOKS[k]}, ${rarity(k)}` : LOOKS[k])(x.bold_kind(one.seed)), `Hoozap ${one.seed},`] as Line] : []), ['triangles', sum.toLocaleString('en')], ...more];
       },
     });
     controls();
     window.Sound?.scene('hoozap');
     window.Sound?.play('hoozap.hello', { wait: true });
-  } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${e.message}`); }
+  } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${(e as Error).message}`); }
 })();
