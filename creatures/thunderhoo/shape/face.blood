@@ -6,23 +6,27 @@ namespace thunderhoo
 const HEAD_R: math.Vec3 = math.Vec3 { x: 1.000, y: 0.790, z: 0.810 }
 const EYE_X: f32 = 0.408
 const EYE_Y: f32 = -0.105
-const EYE_Z: f32 = 0.478
-const EYE_R: f32 = 0.305
+const EYE_Z: f32 = 0.508
+const EYE_R: f32 = 0.262
 /// The ball lies this much behind the lids.
 const EYE_DEEP: f32 = 0.024
 /// Pixels of the face drawing per unit.
 const FACE: f32 = 216.0
 const BOXY: f32 = 2.12
 
-const SKULL: math.Vec3 = math.Vec3 { x: 0.0, y: 1.13, z: 0.10 }
+/// The head is drawn in units of its own, about half its width. This is their size, and where its middle sits.
+const HEAD_SIZE: f32 = 0.66
+const SKULL: math.Vec3 = math.Vec3 { x: 0.0, y: 1.66, z: 0.14 }
 
-pub fn head(p: math.Vec3) -> math.Vec3 { SKULL.add(p) }
+pub fn head(p: math.Vec3) -> math.Vec3 { SKULL.add(p.scale(HEAD_SIZE)) }
+priv fn in_head(p: math.Vec3) -> math.Vec3 { p.sub(SKULL).scale(1.0 / HEAD_SIZE) }
 
-/// Where a pixel of the picture's left ear goes on side `m`: the picture's head is cocked, this undoes it.
-pub fn ear_at(m: f32, px: f32, py: f32, z: f32) -> math.Vec3 {
-    let cocked = math.Mat3.from_rotation_z(0.415).mul(math.Mat3.from_rotation_y(0.12)).mul(math.Mat3.from_rotation_x(-0.02))
-    let q = cocked.transpose().mul_vec3(at(px, py, z).sub(at(792.0, 281.0, 0.80)))
-    head(v3(-q.x * m, q.y + EYE_Y, q.z + 0.70))
+/// Where the paint of the coat is looked up for a place on the bird. On the head these are the head's units round
+/// `(0, 1.13, 0.1)`, on the body the lengths shrink a little, and on the neck the one runs over into the other. The chin lies at 0.47.
+pub fn drawn(p: math.Vec3) -> math.Vec3 {
+    let low = v3(p.x * 1.1, (p.y - 1.224) * 0.81 + 0.47, p.z * 1.1)
+    let q = low.lerp(in_head(p).add(v3(0.0, 1.13, 0.10)), step01(1.00, 1.30, p.y))
+    v3(std.f32.clamp(q.x, -1.99, 1.99), std.f32.clamp(q.y, -1.99, 1.99), q.z)
 }
 
 /// Distance in the face plane from the nearer eye.
@@ -36,7 +40,7 @@ priv fn eye_gap(x: f32, y: f32) -> f32 {
 priv fn relief(p: math.Vec3) -> f32 {
     let gap = eye_gap(p.x, p.y)
     let front = step01(0.0, 0.35, p.z)
-    let socket = 0.075 * bell(gap / 0.34) + 0.22 * step01(0.235, 0.18, gap)
+    let socket = 0.075 * bell(gap / 0.30) + 0.20 * step01(0.202, 0.155, gap)
     let muzzle = 0.075 * bell(p.x / 0.27) * bell((p.y + 0.34) / 0.24)
     let brow = 0.045 * bell((p.x.abs() - 0.20 - 0.55 * (p.y - 0.12)) / 0.13) * bell((p.y - 0.22) / 0.26)
     front * (muzzle + brow - socket)
@@ -149,10 +153,10 @@ priv fn lid(skin: Skin, m: f32, a: f32, v: f32) -> math.Vec3 {
     if cs <= 0.0 || near < 0.04 { return p }
     let far = p.add(p.sub(head(eye_center(m))).mul(v3(1.0, 1.0, 0.0)).scale(0.31 * near))
     let (q, n) = skin.land(v3(far.x.abs(), far.y, far.z))
-    let q = q.add(n.scale(0.010 + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn })))
+    let q = q.add(n.scale(HEAD_SIZE * (0.010 + (if sn > 0.0 { sn * fat * 0.6 } else { 0.03 * sn }))))
     // From the ring out to the corner it arches over the skin, so that nothing shows through between them.
     let t = step01(0.0, 1.0, cs)
-    p.lerp(v3(q.x * m, q.y, q.z), t * step01(0.04, 0.30, near)).add(socket_axis(m).scale((if x * m > 0.0 { 0.060 } else { 0.078 }) * 4.0 * t * (1.0 - t) * near * (if sn > 0.0 { 1.0 } else { 0.2 })))
+    p.lerp(v3(q.x * m, q.y, q.z), t * step01(0.04, 0.30, near)).add(socket_axis(m).scale(HEAD_SIZE * (if x * m > 0.0 { 0.060 } else { 0.078 }) * 4.0 * t * (1.0 - t) * near * (if sn > 0.0 { 1.0 } else { 0.2 })))
 }
 
 pub fn Mesh.face(mut c: Mesh, skin: Skin) {
@@ -165,7 +169,7 @@ pub fn Mesh.face(mut c: Mesh, skin: Skin) {
         let gaze = unit3(v3(0.0, 0.0, 1.0).add(socket_axis(m).scale(0.25)))
         let right = unit3(v3(0.0, 1.0, 0.0).cross(gaze))
         let up = gaze.cross(right)
-        c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R)) }, { _ => mid }, { u, v => ball(u, v) })
+        c.shell(9, 24, HEAD, EYE, { u, v => let q = ball(u, v); mid.add(right.scale(q.x).add(up.scale(q.y)).add(gaze.scale(q.z)).scale(EYE_R * HEAD_SIZE)) }, { _ => mid }, { u, v => ball(u, v) })
         // Dark, glossy lids.
         c.shell(80, 14, HEAD, LID, { u, v => lid(skin, m, u * std.f32.TAU, v) }, { u => head(lid_ring(m, u * std.f32.TAU, 0.004, 0.004)) }, { _, v => v3(0.0, v, 0.0) })
     }

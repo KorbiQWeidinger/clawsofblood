@@ -2,17 +2,17 @@
 /// `shape/skin.blood` melts them into one surface.
 namespace thunderhoo
 
-/// The torso from the neck down: half its width in pixels, then its depth in front and behind, at even heights.
-const TORSO_TOP: f32 = 330.0
-const TORSO_LOW: f32 = 724.0
-const TORSO_HALF: [f32; 9] = [80.0, 104.0, 144.0, 184.0, 203.0, 199.0, 176.0, 130.0, 45.0]
-const TORSO_FRONT: [f32; 9] = [0.30, 0.46, 0.68, 0.85, 0.92, 0.87, 0.70, 0.41, -0.02]
-const TORSO_BACK: [f32; 9] = [-0.42, -0.50, -0.66, -0.82, -0.90, -0.91, -0.84, -0.69, -0.36]
+/// The torso from the neck down to between the legs: half its width, then its depth in front and behind, at even heights.
+const TORSO_TOP: f32 = 1.26
+const TORSO_LOW: f32 = -0.52
+const TORSO_HALF: [f32; 9] = [0.44, 0.70, 0.90, 0.95, 0.93, 0.86, 0.75, 0.57, 0.24]
+const TORSO_FRONT: [f32; 9] = [0.40, 0.58, 0.74, 0.82, 0.81, 0.73, 0.58, 0.38, 0.04]
+const TORSO_BACK: [f32; 9] = [-0.40, -0.52, -0.65, -0.73, -0.76, -0.75, -0.70, -0.60, -0.34]
 
-/// The upper edge of the wing's arm from the wrist to the shoulder, and the lower rim of its small feathers.
-const ARM_TOP: [[f32; 9]; 2] = [[298.0, 345.0, 388.0, 425.0, 455.0, 497.0, 550.0, 600.0, 660.0], [128.0, 162.0, 200.0, 246.0, 291.0, 329.0, 361.0, 389.0, 412.0]]
-const ARM_RIM: [[f32; 9]; 2] = [[302.0, 322.0, 331.0, 350.0, 385.0, 432.0, 490.0, 550.0, 640.0], [134.0, 184.0, 238.0, 300.0, 362.0, 420.0, 468.0, 492.0, 500.0]]
-const ARM_FAT: [f32; 9] = [0.010, 0.050, 0.075, 0.095, 0.118, 0.148, 0.190, 0.240, 0.280]
+/// The upper edge of the wing's arm from the wrist to the shoulder, and the lower rim of its small feathers, both in pixels.
+const ARM_TOP: [[f32; 9]; 2] = [[322.0, 368.0, 410.0, 448.0, 482.0, 518.0, 556.0, 594.0, 640.0], [78.0, 90.0, 114.0, 146.0, 180.0, 216.0, 250.0, 282.0, 312.0]]
+const ARM_RIM: [[f32; 9]; 2] = [[322.0, 334.0, 356.0, 382.0, 414.0, 452.0, 498.0, 548.0, 620.0], [88.0, 128.0, 172.0, 216.0, 258.0, 300.0, 338.0, 368.0, 388.0]]
+const ARM_FAT: [f32; 9] = [0.010, 0.045, 0.065, 0.085, 0.108, 0.135, 0.165, 0.200, 0.240]
 
 priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
     let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
@@ -24,17 +24,18 @@ priv fn arm(m: f32, u: f32, v: f32) -> math.Vec3 {
 }
 
 /// How thick the leg is from the hip to where the bare shank comes out of the plumage.
-const THIGH: [f32; 6] = [0.18, 0.250, 0.250, 0.205, 0.145, 0.095]
+const THIGH: [f32; 6] = [0.30, 0.330, 0.310, 0.250, 0.180, 0.110]
 
-priv fn thigh_core(m: f32, u: f32) -> math.Vec3 { bezier(v3(0.24 * m, -0.36, 0.04), v3(0.40 * m, -0.78, 0.12), v3(0.45 * m, -1.06, -0.02), u) }
+/// The hip, the knee and the lower end of the thigh, on the right side.
+const LEG: [math.Vec3; 3] = [math.Vec3 { x: 0.35, y: -0.08, z: 0.0 }, math.Vec3 { x: 0.46, y: -0.36, z: 0.10 }, math.Vec3 { x: 0.400, y: -0.60, z: -0.01 }]
 
 /// A round limb: where it starts, bends and ends, and how thick it is there.
 @derive(Copy)
 priv struct Bone { a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32; 6] }
 
-const ANKLE: math.Vec3 = math.Vec3 { x: 0.45, y: -1.20, z: -0.02 }
+const ANKLE: math.Vec3 = math.Vec3 { x: 0.400, y: -1.08, z: -0.02 }
 /// Which way each toe points, in turns from straight ahead, and how long it is.
-const TOES: [[f32; 2]; 4] = [[0.02, 0.41], [0.125, 0.36], [-0.080, 0.36], [0.52, 0.25]]
+const TOES: [[f32; 2]; 4] = [[0.03, 0.42], [0.145, 0.40], [-0.080, 0.37], [0.53, 0.28]]
 
 priv fn toe_way(k: u64) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(TOES[k][0] * std.f32.TAU); v3(sn, 0.0, cs) }
 
@@ -42,17 +43,17 @@ priv fn toe_way(k: u64) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(TOES[k][0]
 priv fn toe(k: u64) -> Bone {
     let way = toe_way(k)
     let long = TOES[k][1]
-    Bone { a: ANKLE, b: ANKLE.add(way.scale(long * 0.60)).add(v3(0.0, 0.055, 0.0)), d: ANKLE.add(way.scale(long)).add(v3(0.0, -0.085, 0.0)), fat: [0.088, 0.086, 0.078, 0.076, 0.072, 0.056] }
+    Bone { a: ANKLE, b: ANKLE.add(way.scale(long * 0.60)).add(v3(0.0, 0.070, 0.0)), d: ANKLE.add(way.scale(long)).add(v3(0.0, -0.095, 0.0)), fat: [0.112, 0.106, 0.096, 0.092, 0.088, 0.070] }
 }
 
 /// The thigh, the shank, the toes, the root of the tail and the root of the ear, on the right side.
 priv fn bones() -> [Bone; 8] {
     [
-        Bone { a: thigh_core(1.0, 0.0), b: v3(0.40, -0.78, 0.12), d: thigh_core(1.0, 1.0), fat: THIGH },
-        Bone { a: v3(0.44, -0.86, 0.0), b: v3(0.45, -1.02, -0.05), d: ANKLE.add(v3(0.0, 0.0, 0.01)), fat: [0.110, 0.098, 0.088, 0.086, 0.096, 0.104] },
+        Bone { a: LEG[0], b: LEG[1], d: LEG[2], fat: THIGH },
+        Bone { a: v3(0.400, -0.48, 0.0), b: v3(0.400, -0.82, -0.05), d: ANKLE.add(v3(0.0, 0.0, 0.01)), fat: [0.120, 0.110, 0.102, 0.100, 0.110, 0.124] },
         toe(0), toe(1), toe(2), toe(3),
-        Bone { a: v3(0.0, -0.34, -0.54), b: v3(0.04, -0.74, -0.74), d: v3(0.06, -1.16, -0.82), fat: [0.36, 0.34, 0.29, 0.22, 0.14, 0.05] },
-        Bone { a: ear_at(1.0, 735.0, 238.0, 0.56), b: ear_at(1.0, 680.0, 215.0, 0.56), d: ear_at(1.0, 615.0, 198.0, 0.52), fat: [0.10, 0.095, 0.085, 0.070, 0.050, 0.030] },
+        Bone { a: v3(0.0, -0.10, -0.46), b: v3(0.03, -0.42, -0.62), d: v3(0.05, -0.74, -0.72), fat: [0.34, 0.33, 0.27, 0.19, 0.11, 0.04] },
+        Bone { a: head(v3(0.44, 0.52, 0.04)), b: head(v3(0.66, 0.74, 0.0)), d: head(v3(0.88, 0.98, -0.04)), fat: [0.150, 0.145, 0.125, 0.100, 0.070, 0.035] },
     ]
 }
 
@@ -64,7 +65,7 @@ pub fn Mesh.claws(mut c: Mesh) {
             let way = v3(way.x * m, 0.0, way.z)
             let end = toe(k).d
             let end = v3(end.x * m, end.y, end.z)
-            c.limb(FEET, CLAW, end.sub(way.scale(0.02)).add(v3(0.0, 0.012, 0.0)), end.add(way.scale(0.13)).add(v3(0.0, 0.060, 0.0)), end.add(way.scale(0.195)).add(v3(0.0, -0.090, 0.0)), [0.050, 0.052, 0.042, 0.026, 0.0])
+            c.limb(FEET, CLAW, end.sub(way.scale(0.03)).add(v3(0.0, 0.018, 0.0)), end.add(way.scale(0.20)).add(v3(0.0, 0.100, 0.0)), end.add(way.scale(0.275)).add(v3(0.0, -0.115, 0.0)), [0.068, 0.072, 0.058, 0.036, 0.0])
         }
     }
 }

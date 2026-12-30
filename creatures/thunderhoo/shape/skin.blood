@@ -55,8 +55,8 @@ pub fn Skin.new(seed: u64) -> Skin {
 }
 
 /// The line of the wing from the shoulder to the wrist, on the right side. Mirrored in `look/shaders.blood`.
-const SHOULDER: [f32; 2] = [0.69, 0.41]
-const WRIST: [f32; 2] = [2.31, 1.81]
+const SHOULDER: [f32; 2] = [0.78, 0.84]
+const WRIST: [f32; 2] = [2.20, 2.06]
 /// Where all wing feathers point when the wing is folded, in degrees below straight out: down and a little back.
 const FOLDED: f32 = 116.0
 
@@ -93,32 +93,31 @@ priv fn melt(a: f32, b: f32, k: f32) -> f32 {
 }
 
 priv fn skull_off(p: math.Vec3) -> f32 {
-    let q = p.sub(SKULL)
+    let q = in_head(p)
     let far = std.f32.sqrt(q.length_sq())
-    if far > 1.7 { return far - 1.3 }
+    if far > 1.7 { return (far - 1.3) * HEAD_SIZE }
     let z = if q.z > 0.0 { q.z - relief(q) } else { q.z }
     let low = if q.y < 0.0 { HEAD_R.y * 1.06 } else { HEAD_R.y }
     let k = std.f32.pow((q.x / HEAD_R.x).abs(), BOXY) + std.f32.pow((q.y / low).abs(), BOXY) + std.f32.pow((z / HEAD_R.z).abs(), BOXY)
     let d = (std.f32.pow(k + 1.0e-9, 1.0 / BOXY) - 1.0) * 0.84
-    if q.z < 0.1 || eye_gap(q.x, q.y) > 0.55 { return d }
+    if q.z < 0.1 || eye_gap(q.x, q.y) > 0.55 { return d * HEAD_SIZE }
     // Round the opening the face closes over the ball of the eye, so that the lids grow out of it.
     let e = q.sub(eye_center(1.0))
-    melt(d, std.f32.sqrt(e.length_sq()) - EYE_R - mix(-0.085, 0.016, step01(-0.045, 0.020, brim(q))), 0.09)
+    HEAD_SIZE * melt(d, std.f32.sqrt(e.length_sq()) - EYE_R - mix(-0.075, 0.014, step01(-0.045, 0.020, brim(q))), 0.09)
 }
 
 priv fn torso_off(p: math.Vec3) -> f32 {
-    let k = 2400.0 / (12.0 - p.z)
-    let h = (512.0 - p.y * k - TORSO_TOP) / (TORSO_LOW - TORSO_TOP)
+    let h = (p.y - TORSO_TOP) / (TORSO_LOW - TORSO_TOP)
     let on = std.f32.clamp(h, 0.002, 0.998)
     let shut = std.f32.sqrt(sat(std.f32.min(on, 1.0 - on) * 22.0))
     let front = table(TORSO_FRONT, on)
     let back = table(TORSO_BACK, on)
-    let wide = std.f32.max(0.02, table(TORSO_HALF, on) * shut / k)
+    let wide = std.f32.max(0.02, table(TORSO_HALF, on) * shut)
     let deep = std.f32.max(0.02, (front - back) * 0.5 * shut)
     let x = p.x / wide
     let z = (p.z - (front + back) * 0.5) / deep
     let off = (std.f32.sqrt(x * x + z * z) - 1.0) * std.f32.min(wide, deep)
-    let over = (h - on).abs() * 1.83
+    let over = (h - on).abs() * 1.78
     if over <= 0.0 { off } else { std.f32.sqrt(std.f32.max(off, 0.0) * std.f32.max(off, 0.0) + over * over) }
 }
 
@@ -134,7 +133,7 @@ priv fn to_line(x: f32, y: f32, a: [f32; 2], b: [f32; 2]) -> (f32, f32) {
 
 /// The wing's arm is a rounded plate. Returns the distance, and where along and across the arm the point lies.
 pub fn Skin.arm_off(s: Skin, p: math.Vec3) -> (f32, f32, f32) {
-    let out = std.f32.max(std.f32.max(0.45 - p.x, p.y - 2.05), std.f32.max(-0.05 - p.y, p.z.abs() - 0.45))
+    let out = std.f32.max(std.f32.max(0.55 - p.x, p.y - 2.25), std.f32.max(0.50 - p.y, p.z.abs() - 0.45))
     if out > 0.35 { return (out, 0.0, 0.0) }
     let k = 2400.0 / (12.0 - p.z)
     let x = 778.0 - p.x * k
@@ -248,16 +247,16 @@ pub fn Skin.area(s: Skin, at: math.Vec3) -> u64 {
 /// The turn is spread over the neck between them.
 pub fn Skin.head_pull(s: Skin, at: math.Vec3) -> f32 {
     let p = v3(at.x.abs(), at.y, at.z)
-    if p.y > 1.45 && p.x < 1.0 { return 1.0 }
+    if p.y > 1.60 && p.x < 0.9 { return 1.0 }
     let (arm, _, _) = s.arm_off(p)
     let nearer = std.f32.min(torso_off(p), arm - 0.12) - skull_off(p)
-    step01(-0.27, 0.15, nearer) * step01(0.36, 0.72, p.y)
+    step01(-0.22, 0.10, nearer) * step01(0.95, 1.28, p.y)
 }
 
 /// Whether `p` lies on the root of the ear, which grows its own long locks.
 pub fn Skin.on_ear(s: Skin, p: math.Vec3) -> bool {
     let (d, _) = s.limb_off(s.limbs[s.limbs.len() - 1], p)
-    d < 0.07
+    d < 0.05
 }
 
 /// The way out of the skin at `p`, as steep as the distance grows there.
@@ -281,17 +280,17 @@ pub fn Skin.land(s: Skin, p: math.Vec3) -> (math.Vec3, math.Vec3) {
 }
 
 /// The side of a square of the net.
-const CELL: f32 = 0.042
-const NX: u64 = 63
-const NY: u64 = 88
-const NZ: u64 = 54
+const CELL: f32 = 0.036
+const NX: u64 = 67
+const NY: u64 = 104
+const NZ: u64 = 57
 
 /// Corner `(i, j, k)` of the grid. The bird's middle runs through the first row of cells.
-priv fn corner(i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - 0.5) * CELL, -1.52 + j.to_f32() * CELL, -1.08 + k.to_f32() * CELL) }
+priv fn corner(i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - 0.5) * CELL, -1.36 + j.to_f32() * CELL, -1.02 + k.to_f32() * CELL) }
 
 /// Paint coordinates of a point of the skin that lies on `area`.
 priv fn Skin.paint(s: Skin, area: u64, p: math.Vec3, n: math.Vec3) -> math.Vec3 {
-    if area <= ON_BODY { return p }
+    if area <= ON_BODY { return drawn(p) }
     if area == ON_ARM {
         let (_, t, across) = s.arm_off(p)
         return v3(t, across, 0.0)
@@ -319,7 +318,7 @@ pub fn Mesh.skin(mut c: Mesh, s: Skin) -> Net {
                 let mid = corner(bx * 4 + 1, by * 4 + 1, bz * 4 + 1).add(v3(CELL * 0.5, CELL * 0.5, CELL * 0.5))
                 let d = s.off(mid)
                 // The sockets of the eyes are steep, so the distance is less to be trusted there.
-                let near: f32 = if mid.z > 0.2 && mid.y > 0.5 && mid.y < 1.6 { 0.75 } else { 0.22 }
+                let near: f32 = if mid.z > 0.2 && mid.y > 1.1 && mid.y < 2.0 { 0.50 } else { 0.22 }
                 for k in bz * 4..std.num.min(bz * 4 + 4, NZ + 1) {
                     for j in by * 4..std.num.min(by * 4 + 4, NY + 1) {
                         for i in bx * 4..std.num.min(bx * 4 + 4, NX + 1) {
@@ -446,7 +445,7 @@ pub fn Mesh.simplify(mut c: Mesh, cell: f32) {
             let (p, n, k) = sums[home[i]]
             let pos = p.scale(1.0 / k)
             // A coat takes its paint from the place itself.
-            verts.push(Vertex { pos, normal: unit3(n), spot: if v.kind <= BODY_COAT { pos } else { v.spot }, ..v })
+            verts.push(Vertex { pos, normal: unit3(n), spot: if v.kind <= BODY_COAT { drawn(pos) } else { v.spot }, ..v })
         }
         to.push(id)
     }
