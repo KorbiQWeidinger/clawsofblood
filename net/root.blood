@@ -1,0 +1,162 @@
+/// The doors of the network for the page: one player behind a handle. The page tells it the time and what arrives, and
+/// fetches what has to be done. See play/together.ts.
+namespace net
+
+priv fn with_(id: u64, act: (mut Node) -> ()) -> u32 {
+    let ok = std.hot.try_with_box_mut<Node, bool>(id) { n =>
+        act(mut n)
+        true
+    }
+    if ok is .Some(_) { 1 } else { 0 }
+}
+priv fn owned(b: [u8]) -> Vec<u8> {
+    let v: Vec<u8> = []
+    v.push_bytes(b)
+    v
+}
+
+/// A player with the id `me`, who came at `born`, in seconds since 1970. `key` is what others need to seal a letter for
+/// him. Returns his handle, 0 when there is no room.
+@export("net_start")
+pub fn start(me: u64, born: u32, seed: u64, now: f64, key: [u8]) -> u64 {
+    let n = Node.new(me, born, seed, now)
+    n.card_key = owned(key)
+    match std.hot.try_box_new(n) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("net_end")
+pub fn end(id: u64) { std.hot.box_drop<Node>(id) }
+
+priv fn cm(v: f64) -> i32 { (std.f64.clamp(v, -21_000_000.0, 21_000_000.0) * 100.0).to_i32() }
+
+/// Where he is, in metres, whether he is in the world yet, and how he looks and flies.
+@export("net_stand")
+pub fn stand(id: u64, x: f64, y: f64, z: f64, here: u32, look: u32, a: u32, b: u32, c: u32) -> u32 {
+    let at = Place { x: cm(x), y: cm(y), z: cm(z) }
+    with_(id) { n => n.stand(at, here == 1, look, [a, b, c]) }
+}
+/// Has to be called about ten times a second, with seconds that only grow.
+@export("net_tick")
+pub fn tick(id: u64, now: f64) -> u32 { with_(id) { n => n.tick(now) } }
+/// A message of `from`, over the direct connection or through the public service.
+@export("net_hear")
+pub fn hear(id: u64, from: u64, door: u32, bytes: [u8]) -> u32 { with_(id) { n => n.hear(from, door == 1, bytes) } }
+/// A direct connection is up, or has failed or ended.
+@export("net_up")
+pub fn up(id: u64, who: u64) -> u32 { with_(id) { n => n.up(who) } }
+@export("net_down")
+pub fn down(id: u64, who: u64) -> u32 { with_(id) { n => n.down(who) } }
+/// Sends a sealed offer or answer.
+@export("net_say")
+pub fn say(id: u64, to: u64, what: u32, body: [u8]) -> u32 {
+    if body.len() > 8000 || what > 255 { return 0 }
+    with_(id) { n => n.say(to, what.to_u8(), owned(body)) }
+}
+@export("net_leave")
+pub fn leave(id: u64) -> u32 { with_(id) { n => n.leave() } }
+/// Whom he came to join, and whether others may come straight to him.
+@export("net_friend")
+pub fn friend(id: u64, who: u64) -> u32 { with_(id) { n => n.friend = who } }
+@export("net_host")
+pub fn host(id: u64, on: u32) -> u32 { with_(id) { n => n.host = on == 1 } }
+/// The public service has just been reached, so he need not wait before he calls.
+@export("net_call")
+pub fn call(id: u64) -> u32 { with_(id) { n => n.call() } }
+
+/// Writes what has to be done, one after the other: kind, id, length of the message in four bytes, the message. Returns how
+/// many bytes that are. What does not fit comes with the next call.
+@export("net_todo")
+pub fn todo(id: u64, mut out: [u8]) -> u32 {
+    let all: Vec<u8> = []
+    let room = out.len()
+    let done = with_(id) { n =>
+        let k: u64 = 0
+        for t in n.todo {
+            // One that would never fit is left out.
+            if t.body.len() + 13 > room { k += 1; continue }
+            if all.len() + t.body.len() + 13 > room { break }
+            all.push(t.kind)
+            all.push_u64_le(t.to)
+            all.push_u32_le(t.body.len().to_u32())
+            all.push_bytes(t.body)
+            k += 1
+        }
+        if k == n.todo.len() { n.todo.clear() } else { for _ in 0..k { let _ = n.todo.try_remove(0) } }
+    }
+    if done == 0 { return 0 }
+    for i in 0..all.len() { out[i] = all[i] }
+    all.len().to_u32()
+}
+
+/// Players online or 0, players close, direct connections, and whether he should be at the public service.
+@export("net_numbers")
+pub fn numbers(id: u64, mut out: [f64]) -> u32 {
+    if out.len() < 4 { return 0 }
+    let .Some((all, close, links, porter)) = std.hot.try_with_box<Node, (u32, u64, u64, bool)>(id) { n => (n.all, n.close(), n.degree(), n.porter()) } else { return 0 }
+    out[0] = all.to_f64()
+    out[1] = close.to_f64()
+    out[2] = links.to_f64()
+    out[3] = if porter { 1.0 } else { 0.0 }
+    1
+}
+
+priv fn put_id(mut out: [f64], o: u64, id: u64) {
+    out[o] = (id & 0xffffffff).to_f64()
+    out[o + 1] = (id >> 32).to_f64()
+}
+/// Numbers for each player [[seen]] writes: id in two halves, look, the place in metres, the three of his flight, and
+/// his own clock.
+pub const SEEN: u64 = 10
+@export("net_seen")
+pub fn seen(id: u64, mut out: [f64]) -> u32 {
+    let .Some(all) = std.hot.try_with_box<Node, Vec<Seen>>(id) { n => n.seen.clone() } else { return 0 }
+    let k: u64 = 0
+    for s in all {
+        let o = k * SEEN
+        if o + SEEN > out.len() { break }
+        put_id(mut out, o, s.pose.id)
+        out[o + 2] = s.pose.look.to_f64()
+        out[o + 3] = s.pose.at.x.to_f64() * 0.01
+        out[o + 4] = s.pose.at.y.to_f64() * 0.01
+        out[o + 5] = s.pose.at.z.to_f64() * 0.01
+        for i in 0..3 { out[o + 6 + i] = s.pose.form[i].to_f64() }
+        out[o + 9] = s.pose.stamp.to_f64()
+        k += 1
+    }
+    k.to_u32()
+}
+
+/// Everybody he has heard of who is in the world: id in two halves and the place.
+pub const PLACE: u64 = 5
+@export("net_places")
+pub fn places(id: u64, mut out: [f64]) -> u32 {
+    let .Some(all) = std.hot.try_with_box<Node, Vec<Card>>(id) { n => [q.card for q in n.known] } else { return 0 }
+    let k: u64 = 0
+    for c in all {
+        let o = k * PLACE
+        if !c.here { continue }
+        if o + PLACE > out.len() { break }
+        put_id(mut out, o, c.id)
+        out[o + 2] = c.at.x.to_f64() * 0.01
+        out[o + 3] = c.at.y.to_f64() * 0.01
+        out[o + 4] = c.at.z.to_f64() * 0.01
+        k += 1
+    }
+    k.to_u32()
+}
+
+@export("net_version")
+pub fn version() -> u32 { VERSION }
+
+/// Keeps every export reachable from the module's entry.
+@export("net_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let bytes: [u8; 1] = [0]
+    let nums: [f64; 1] = [0.0]
+    let id = start(1, 0, 0, 0.0, bytes)
+    end(start(1, 0, 0, 0.0, bytes))
+    stand(id, 0.0, 0.0, 0.0, 0, 0, 0, 0, 0) + tick(id, 0.0) + hear(id, 0, 0, bytes) + up(id, 0) + down(id, 0) + say(id, 0, 0, bytes) + leave(id) + friend(id, 0) + host(id, 0) + call(id) + todo(id, mut bytes) + numbers(id, mut nums) + seen(id, mut nums) + places(id, mut nums) + version()
+}

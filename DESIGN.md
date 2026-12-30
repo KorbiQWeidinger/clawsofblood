@@ -20,7 +20,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
-- **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
+- **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
@@ -33,7 +33,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being.
+- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -111,6 +111,8 @@ flowchart LR
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit.
 
 This replaces the two curved particle bars.
 
@@ -240,7 +242,8 @@ Every player's device grows the same world from the same starting number, so no 
 - An account is a secret key, made on your device when you first enter. **Twelve words**, or a QR code, bring it to another device. The twelve words are Korbi's idea.
 - **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
 - Accounts are built after flying together works.
-- About 10 to 20 players can be connected in one spot. That is an estimate to be tested.
+- Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
+- For fights that go on without their player: if nobody else is near, the fight waits for him.
 
 ### How progress survives
 
@@ -251,8 +254,6 @@ This is the least proven part of the design, so it gets a small test of its own 
 3. Several other online players each keep a copy of your signed record.
 4. When you return, your device asks for the copies and takes the newest one that carries valid signatures.
 5. If nobody answers, there is no world to return to, and a new one begins.
-
-The introduction could use [Trystero](https://github.com/dmotz/trystero), an existing library that connects browsers through free public relays. It encrypts the introductions, and game data never passes through the relays.
 
 ### What Korbi's rules lead to
 

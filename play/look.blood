@@ -2,6 +2,29 @@
 /// squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
 namespace play
 
+/// The shade he throws on the ground below him. It shows how high he is and where he will land.
+const SHADE_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// The place on the ground from the camera and the size; how the ground slopes and how dark it is.
+uniform vec4 spot, lie;
+out vec2 vK;
+void main(){
+  vK=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vec2 k=vK*spot.w; vec3 p=spot.xyz+vec3(k.x,dot(k,lie.xy),k.y);
+  // A little toward the camera, so that small bumps of the ground do not cut into it.
+  p*=1.-.07/max(length(p),.5); gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const SHADE_F: str = """
+#version 300 es
+precision highp float;
+uniform vec4 lie;
+in vec2 vK; out vec4 o;
+void main(){ float d=dot(vK,vK), a=max(0.,1.-d); o=vec4(vec3(1.-lie.z*a*sqrt(a)),1.); }
+"""
+
 /// Lightning from the sky and the vessels in the ground that feed a birth, as ribbons that turn to the camera. See birth.blood.
 const VESSEL_V: str = """
 #version 300 es
@@ -157,6 +180,49 @@ void main(){
 }
 """
 
+// The sparks that every wild Hoozap leaves behind him, those that break out of an egg, and those of one who was just
+// caught. Drawn into the forest's own picture, whose bright values are squeezed (see `squeeze` in biomes/voltwood/shaders.blood).
+const AIR_V: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens;
+uniform float time;
+uniform int kind;
+// A wild one: his place from the camera and his size, the way he flies and his speed, and the light of his lightning. One
+// who was caught: the place, how long ago that was in seconds, and where the player is now and how bright it is.
+uniform vec4 at, way; uniform vec3 tint;
+out vec2 vK; out float vA; out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){
+  int i=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k;
+  float n=float(i), a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), h=hash(vec2(n,3.)), t=time; vec3 p, go; float wide, long_;
+  if(kind==2){
+    // The nearer end of his trail is new. A spark stays where he left it, sinks a little and goes out.
+    float age=fract(a+t*.42)*2.4, k=age/2.4; vec3 stray=vec3(a,b,h)*2.-1.;
+    p=at.xyz-way.xyz*(.9*at.w+way.w*age)+stray*(.22+.45*k)-vec3(0.,.25*age*age*.4,0.); go=normalize(way.xyz+stray*.8);
+    vA=smoothstep(0.,.12,k)*(1.-k)*(.45+.55*step(.35,hash(vec2(n,floor(t*11.)))))*smoothstep(2.,9.,length(at.xyz))*1.1; vC=mix(tint,vec3(1.),.12*h); wide=.010+.014*h; long_=.05+.20*b;
+    // Far away the sparks stay large enough to be seen.
+    wide=max(wide,length(p)*.0016); long_=max(long_,length(p)*.0050);
+  } else {
+    // They burst out of him and then go over to the player.
+    float u=at.w/(.75+.55*b), y=h*2.-1., r=sqrt(max(0.,1.-y*y)); vec3 out_=vec3(cos(a*6.2832)*r,y,sin(a*6.2832)*r)*(1.2+2.4*b)*(1.-exp(-4.*u));
+    float home=smoothstep(.30,1.,u); p=mix(at.xyz+out_,way.xyz+out_*.06,home); go=normalize(mix(out_,way.xyz-at.xyz-out_,home)+vec3(1e-3));
+    vA=step(u,1.)*smoothstep(0.,.06,u)*(1.-.55*home)*(.5+.5*step(.3,hash(vec2(n,floor(t*17.)))))*way.w; vC=mix(tint,vec3(1.),.5*exp(-5.*u)); wide=.022+.03*h; long_=.08+.22*b;
+  }
+  float d=length(p); wide=max(wide,d*.0014); long_=max(long_,d*.0040); vA*=kind==3?1.:smoothstep(1.2,4.,d)*smoothstep(300.,200.,d);
+  vec3 side=normalize(cross(go,p)); p+=side*k.x*wide+go*k.y*long_; gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const AIR_F: str = """
+#version 300 es
+precision highp float;
+in vec2 vK; in float vA; in vec3 vC; out vec4 o;
+void main(){ float a=1.-abs(vK.x), b=1.-vK.y*vK.y; o=vec4(vC*vA*a*b*b*1.35,1.); }
+"""
+
+
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
@@ -168,6 +234,10 @@ pub fn shader(id: u32) -> str {
         5 => NAME_F,
         6 => FULL_V,
         7 => TUNNEL_F,
+        8 => AIR_V,
+        9 => AIR_F,
+        10 => SHADE_V,
+        11 => SHADE_F,
         _ => "",
     }
 }

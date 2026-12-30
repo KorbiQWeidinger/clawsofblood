@@ -13,6 +13,7 @@ A 3D action game in the browser, live at https://wildbeat.korbis.dev. Korbi is t
 | build or change a biome, or anything that grows or stands in it | skill `build-biome`, then `docs/worlds.md` |
 | show something to Korbi, or judge how it looks or how fast it is | skill `check-look` |
 | build or change a menu, a button or a page around an asset | `docs/menus.md` |
+| change how players find, see or count each other | `docs/together.md` |
 | give something a sound | skill `add-sound` |
 | anything else | `docs/working.md`: how we work, and the traps of Blood and the browser |
 

@@ -21,7 +21,7 @@ const Births = (() => {
   type Ribbons = { va: WebGLVertexArrayObject; vbo: WebGLBuffer; n: number };
   /** A birth on this page: what belongs to its place, and its numbers of this moment. */
   type Shown = Birth & { foot: number; vessels: Ribbons; bolt: Ribbons; light: number; whole: number; veins: number; swing: number; phase: number; told: number };
-  let shown: Shown[] = [], clock = 0, begin = (_b: Birth): Shown => { throw Error('not open yet'); }, look = (_b: Shown) => {}, forget = (_b: Shown) => {};
+  let shown: Shown[] = [], ear = { x: 0, y: 0, z: 0 }, clock = 0, begin = (_b: Birth): Shown => { throw Error('not open yet'); }, look = (_b: Shown) => {}, forget = (_b: Shown) => {};
   let glow = (_lens: Float32Array, _high: number, _cam: { x: number; y: number; z: number }) => {};
   /** What the forest gets, see ARRIVAL in biomes/voltwood/shaders.blood. */
   const numbers = new Float32Array(8);
@@ -74,15 +74,15 @@ const Births = (() => {
     step(dt: number) {
       clock += dt; if (!shown.length) return;
       for (const b of shown) {
-        look(b); const s = clock - b.at;
-        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play('forest.thunder', { metres: 25, wait: true }); }
-        if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; window.Sound?.play(WAYS[b.species].call, { wait: true }); }
+        look(b); const s = clock - b.at, metres = Math.max(25, Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z));
+        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play('forest.thunder', { metres, wait: true }); }
+        if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; if (metres < 60) window.Sound?.play(WAYS[b.species].call, { wait: true }); }
       }
       shown = shown.filter(b => { if (b.phase < 3) return true; forget(b); return false; });
     },
     /** Sets the forest's numbers for a camera: the brightest birth lights what stands around it. */
     feel(cam: { x: number; y: number; z: number }) {
-      let b: Shown | null = null; for (const s of shown) if (s.light > (b?.light ?? .002)) b = s;
+      ear = cam; let b: Shown | null = null; for (const s of shown) if (s.light > (b?.light ?? .002)) b = s;
       if (b) numbers.set([b.x - cam.x, b.y - cam.y, b.z - cam.z, b.light, ...b.tint, 0]); else numbers.fill(0);
     },
     /** For pictures: only this birth, at a moment of it. */

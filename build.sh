@@ -21,7 +21,7 @@ grep -v '^#' site/pages.txt | while IFS= read -r row; do
   case $folder in list | link) ;; *) [ -e "$folder/build.sh" ] || { echo "not here yet: $folder" >&2; continue; } ;; esac
   printf '%s\n' "$row"
 done > "$table"
-for script in $(find play creatures biomes sounds -name build.sh 2>/dev/null | sort); do
+for script in $(find play net creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
   cut -d'|' -f2 "$table" | grep -qx " *$folder *" || echo "$folder | $folder | $folder | Not in site/pages.txt yet. |" >> "$table"
 done

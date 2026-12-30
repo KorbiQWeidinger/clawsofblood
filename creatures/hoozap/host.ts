@@ -9,6 +9,7 @@ type Scene = View & {
   turn?: [yaw: number, up: number, side: number];
   /** The joints, as rig/rig.blood writes them. */
   rig?: Float32Array;
+  feet?: Float32Array;
   /** How his body is placed: where his left, his crown and his chest point, four numbers each, the fourth of the first one how far he is lifted. */
   body?: Float32Array;
   /** The turn of the head as an axis as long as its angle, in place of `turn`. */
@@ -147,14 +148,14 @@ interface Window {
       // The bird first, so that the sky is only painted where it shows.
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       const ahead = (view.ahead ?? [0, 0, 0]).map(v => v * METRE) as Vec3, gone = (view.burst?.[0] ?? 0) >= 1;
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body, ahead) : U); gl.uniform4fv(bird.u('burst'), view.burst ?? [0, 0, 0, 0]); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), view.body ? inside(U, view.body, ahead) : U); gl.uniform4fv(bird.u('burst'), view.burst ?? [0, 0, 0, 0]); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); if (view.rig) gl.uniform4fv(bird.u('rig'), view.rig); if (view.feet) gl.uniform4fv(bird.u('feet'), view.feet); gl.uniform1f(bird.u('fold'), view.fold ?? 0);
       const alive = view.alive ?? 0; gl.uniform1f(bird.u('life'), alive);
       // Each of them lives on its own clock.
       const set = (b: typeof ready[number], own: Grown, i: number) => {
         const time = (view.time ?? 0) + i * 7.3, eyes = alive ? glance(time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(time - .08, .85) : view.neck ?? [0, 0];
         const [px, py] = many ? stand(i, g, birds.length) : [0, 0];
         gl.uniform3f(bird.u('place'), ...([0, 1, 2].map(a => U[20 + a] * px + U[24 + a] * py) as Vec3)); gl.uniform4fv(bird.u('kin'), b.kin);
-        gl.uniform3f(bird.u('pulse'), time, view.charge ?? 0, view.blink ?? blink(time)); gl.uniform1f(bird.u('surge'), view.surge ?? surge(time));
+        gl.uniform3f(bird.u('pulse'), time, Math.max(view.charge ?? 0, view.strike?.shown[20] ?? 0), view.blink ?? blink(time)); gl.uniform1f(bird.u('surge'), view.surge ?? surge(time));
         gl.uniform3f(bird.u('turn'), ...view.head ?? turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
         gl.bindVertexArray(own.mesh);
       };
@@ -167,7 +168,7 @@ interface Window {
       if (view.strike && strike) {
         // The places it holds are from him, in metres.
         const move = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] = a[o + k] * METRE + ahead[k]; }, shown = view.strike.shown.slice(), targets = view.strike.targets.slice();
-        move(shown, 0); move(shown, 3); for (let i = 0; i < targets.length; i += 8) move(targets, i);
+        move(shown, 0); move(shown, 3); for (let i = 0; i < targets.length; i += 9) move(targets, i);
         strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h, level: 1 });
       }
       gl.disable(gl.BLEND); gl.depthMask(true);

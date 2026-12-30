@@ -141,7 +141,7 @@ const Title = (() => {
         // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
         if (opened < 0 && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE)) {
           opened = 0; forest(true); const [a, b, c, yaw] = spot!;
-          born = Births.begin({ ...who, seed: seed(), x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
+          born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
         }
         if (over === 2) { kind = 'birth'; page.classList.remove('cover'); }
       }
@@ -159,6 +159,8 @@ const Title = (() => {
     grown() { if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(count); },
     /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
     get whole() { return kind === 'play' || kind === 'title' ? 1 : kind === 'grow' ? 0 : placed < 0 ? ride[0] : born?.whole ?? 0; }, get tint() { return who.tint; },
+    /** His birth, while it goes on. */
+    get birth() { return born; },
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
     /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
     pose(k: number, at: number, place: number[]) {
