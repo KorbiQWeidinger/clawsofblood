@@ -37,11 +37,55 @@ in vec2 vK; in float vA; in vec3 vC; out vec4 o;
 void main(){ float a=1.-abs(vK.x), b=1.-vK.y*vK.y; o=vec4(vC*vA*a*b*b*1.35,1.); }
 """
 
+/// The red lightning of the title and the vessels it feeds, as ribbons that turn to the camera. See title.blood.
+const VESSEL_V: str = """
+#version 300 es
+precision highp float;
+layout(location=0) in vec4 aAt;
+layout(location=1) in vec4 aWay;
+uniform mat4 lens;
+// Where the heart is, from the camera, and how high the picture is at one metre; the seconds since the bar began, how
+// strong the beats are, and how bright the stroke is.
+uniform vec4 heart, beats;
+out float vK; out float vA; out float vZ; flat out float vHot;
+// Mirrored in biomes/voltwood/shaders.blood.
+float throb(float s){ return s<0.?0.:smoothstep(0.,.05,s)*(exp(-s*5.)+.30*exp(-s*1.1)); }
+float bar(float s){ s=mod(s,3.63636); return throb(s)+.7*throb(s-.30)+.5*throb(s-1.81818)+.35*throb(s-2.11818); }
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x;
+  vec3 p=heart.xyz+aAt.xyz+aWay.xyz*k.y; float d=length(p), a, wide;
+  if(aWay.w>=0.){
+    // The front of the light, a glow behind it, and a rest that never quite goes out.
+    float b=bar(beats.x-(aWay.w+k.y)/52.); a=(.05+1.0*b)*beats.y; wide=aAt.w*(.75+.5*min(1.,b)); vHot=.16*min(1.,b);
+  } else {
+    // The stroke runs down, burns, flickers and dies.
+    float age=beats.x, y=aAt.y, down=smoothstep(330.-age*5200.,330.-age*5200.+60.,y);
+    a=age<0.?0.:(exp(-age*4.4)*(.62+.38*cos(age*41.))+exp(-age*18.))*down*(-1.-aWay.w)*5.*beats.z; wide=aAt.w; vHot=.55;
+  }
+  float w=max(wide,1.3*d/heart.w), keep=min(1.,wide/w*1.8); a*=keep;
+  p+=normalize(cross(aWay.xyz,p)+1e-5)*k.x*w*.5; vA=a; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w;
+}
+"""
+
+const VESSEL_F: str = """
+#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth;
+in float vK; in float vA; in float vZ; flat in float vHot; out vec4 o;
+void main(){
+  // NEAR and FAR of biomes/voltwood.
+  float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)); if(back<vZ*.985-.12) discard;
+  float e=1.-abs(vK); vec3 c=vec3(1.,.030,.045)*vA*(.5+e)*1.6+vec3(1.,.55,.5)*vA*vHot*e*e*1.5; c/=1.+max(c.r,max(c.g,c.b)); o=vec4(c,1.);
+}
+"""
+
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
         0 => AIR_V,
         1 => AIR_F,
+        2 => VESSEL_V,
+        3 => VESSEL_F,
         _ => "",
     }
 }

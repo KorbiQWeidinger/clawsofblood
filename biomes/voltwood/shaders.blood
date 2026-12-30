@@ -14,8 +14,8 @@ uniform vec4 U[12];
 #define EYE U[9].xyz
 const float NEAR=.12, FAR=3000.;
 // The night of the title screen, all 0 in the game: a heart beats at a place seen from the camera, and its light runs
-// outward through every vein. HEART[0] is that place and how dark the rest is; HEART[1] the seconds since the two last
-// beats, how red the veins are, and how much of the light comes from the sky.
+// outward through every vein. HEART[0] is that place and how dark the rest is; HEART[1] the seconds since the bar began,
+// how strong the beats are, how red the veins are, and how bright the stroke from the sky is.
 uniform vec4 HEART[2];
 #define NIGHT HEART[0].w
 #define RED HEART[1].z
@@ -31,14 +31,14 @@ vec3 loosen(vec3 c){ return c/max(.02,1.-max(c.r,max(c.g,c.b))); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float depthOf(float z){ return 2.*NEAR*FAR/(FAR+NEAR-(z*2.-1.)*(FAR-NEAR)); }
 // How bright the beat is where its light has got to: a sharp front and a long tail, weaker the further it has run.
-float beat(vec3 rel){
-  float far=length((rel-HEART[0].xyz)*vec3(1.,.6,1.)); vec2 a=HEART[1].xy-far/52., on=smoothstep(vec2(-.03),vec2(.05),a);
-  vec2 b=on*(exp(-max(a,0.)*5.)+.30*exp(-max(a,0.)*1.1)); return (b.x+b.y)*exp(-far/190.);
-}
+// Mirrored in play/look.blood: the beats of one bar, and how fast their light runs.
+float throb(float s){ return s<0.?0.:smoothstep(0.,.05,s)*(exp(-s*5.)+.30*exp(-s*1.1)); }
+float bar(float s){ s=mod(s,3.63636); return throb(s)+.7*throb(s-.30)+.5*throb(s-1.81818)+.35*throb(s-2.11818); }
+float beat(vec3 rel){ float far=length((rel-HEART[0].xyz)*vec3(1.,.6,1.)); return HEART[1].y*bar(HEART[1].x-far/52.)*exp(-far/190.); }
 // What a vein's own light becomes on the title screen.
 float veined(vec3 rel){ return mix(1.,.07+2.4*beat(rel),NIGHT); }
 // The flash of the stroke itself, on everything that faces it.
-float struck(){ vec2 a=HEART[1].xy; vec2 b=step(vec2(0.),a)*exp(-max(a,0.)*7.); return HEART[1].w*(b.x+b.y); }
+float struck(){ return HEART[1].w*step(0.,HEART[1].x)*exp(-max(HEART[1].x,0.)*7.); }
 // Light from the open sky by direction.
 vec3 dome(vec3 n){ return (1.-.62*NIGHT)*mix(vec3(.010,.013,.015),vec3(.062,.099,.120),n.y*.5+.5); }
 // The air: thin everywhere, thick as milk down in the mist sea.
@@ -688,14 +688,14 @@ void main(){
   vec3 a=aA.xyz+aB.xyz*t;
   vec3 p=at+vec3(-f.y*a.x+f.x*a.z,a.y,f.x*a.x+f.y*a.z);
   vec3 way=vec3(-f.y*aB.x+f.x*aB.z,aB.y,f.x*aB.x+f.y*aB.z);
-  if(uAt.w>.5){ p=uAt.xyz+a; way=aB.xyz; age=uAt.w-1.; }
+  if(uAt.w>.5){ p=uAt.xyz+a; way=aB.xyz; }
   float dist=length(p);
   float w=max(aA.w*1.4,2.2*dist/PX);
   p+=normalize(cross(way,p))*side*w;
   // The stroke runs down, burns, flickers and dies.
   float down=smoothstep(330.-age*5200.,330.-age*5200.+60.,a.y);
   float live=age<0.?0.:exp(-age*4.2)*(.55+.45*cos(age*43.))+exp(-age*16.);
-  vC=mix(vec3(.42,.80,1.),BLOOD*1.5+vec3(0.,.02,.02),uAt.w>.5?1.:0.)*aB.w*down*max(0.,live)*7.;
+  vC=mix(vec3(.42,.80,1.),BLOOD*1.4,RED)*aB.w*down*max(0.,live)*7.;
   vUv=vec2(side,0.); gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
 """
