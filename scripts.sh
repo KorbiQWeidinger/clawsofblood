@@ -15,7 +15,7 @@ check)
   rm -rf build/doors
   mkdir -p build/doors
   doors=$(pwd)/build/doors
-  for package in ./package.blood $(find creatures biomes sounds -name package.blood 2>/dev/null | sort); do
+  for package in ./package.blood $(find play creatures biomes sounds -name package.blood 2>/dev/null | sort); do
     name=$(sed -n 's/^ *name: "\(.*\)".*/\1/p' "$package")
     entry=$(sed -n 's/^ *entry: "\(.*\)".*/\1/p' "$package")
     (cd "$(dirname "$package")" && blood build "$entry" -o "$doors/$name.wasm" --emit cdylib --target wasm32-unknown-unknown --emit-header "$doors/$name.h")
