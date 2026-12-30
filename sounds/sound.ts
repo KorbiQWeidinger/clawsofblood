@@ -7,7 +7,12 @@
 //       pan        -1 for left to 1 for right
 //       wait       true: when sound is not allowed yet, play it at the first tap instead of dropping it
 //
-// Which sound belongs to what is decided in one place, `Sound.events` and `Sound.scenes` below.
+//   Sound.keep('forest.fall', { ... })    something that sounds on and on; call it every frame
+//       strength   0 to 1, how much of it there is right now, such as how hard the wind blows
+//       metres, pan as above
+//       null instead of { ... } when there is none near
+//
+// Which sound belongs to what is decided in one place, `Sound.events`, `Sound.lasting` and `Sound.scenes` below.
 // Browsers allow sound only after a tap, a click or a key. Until then nothing is calculated. All calculating happens in
 // workers, so a page only pays for starting a sound. The mute button and the M key belong to this script.
 type SoundOrder = { id: number; strength: number; metres: number; seed: number; rate: number };
@@ -23,6 +28,13 @@ type SoundEvent = {
   gap: number;
   /** Not used by any page yet. */
   later?: boolean;
+};
+type SoundLasting = {
+  id: number; when: string; level: number; later?: boolean;
+  /** What the loop itself is calculated with. For a wind, 0 leaves the gusts to whoever calls. */
+  strength: number;
+  /** From how many metres on it is silent. */
+  reach: number;
 };
 type SoundScene = {
   id?: number; when?: string; level?: number; later?: boolean;
@@ -43,6 +55,10 @@ var Sound = (() => {
     'hoozap.dodge': { id: 1, when: 'Lightning dodge', level: .6, strength: .8, metres: 5, gap: .3, later: true },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
+  };
+  const lasting: Record<string, SoundLasting> = {
+    'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70, later: true },
+    'forest.wind': { id: 14, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70, later: true },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
@@ -135,6 +151,40 @@ var Sound = (() => {
     await new Promise<void>(done => { source.onended = () => { side.disconnect(); done(); }; });
   };
 
+  type Kept = { source: AudioBufferSourceNode; gain: GainNode; dull: BiquadFilterNode; side: StereoPannerNode; set: number };
+  const kept: Record<string, Kept | 'coming' | 'failed'> = {};
+  const keep = (name: string, how: { strength?: number; metres?: number; pan?: number } | null) => {
+    begin();
+    const it = lasting[name];
+    if (!it) return complain(`there is no lasting sound "${name}"`);
+    if (!allowed()) return;
+    const k = kept[name], metres = how?.metres ?? 0, near = how ? Math.max(0, 1 - metres / it.reach) : 0, strength = Math.max(0, Math.min(1, how?.strength ?? 1));
+    if (!k) {
+      if (!near) return;
+      // It is calculated when it is first near, and then only its level, dullness and side change.
+      kept[name] = 'coming';
+      start(it).then(made => { kept[name] = made; }, e => { kept[name] = 'failed'; complain(e); });
+      return;
+    }
+    // Ten times a second is enough: the changes glide.
+    const { audio } = speakers(), now = audio.currentTime;
+    if (typeof k === 'string' || now - k.set < .1) return;
+    k.set = now;
+    k.gain.gain.setTargetAtTime(it.level * strength * near ** .8 / (1 + metres / 25), now, .25);
+    if (!how) return;
+    k.dull.frequency.setTargetAtTime(Math.max(700, (3000 + 13000 * strength) * 2 ** (-metres / 18)), now, .25);
+    k.side.pan.setTargetAtTime(Math.max(-1, Math.min(1, how.pan ?? 0)) * .8, now, .3);
+  };
+  const start = async (it: SoundLasting): Promise<Kept> => {
+    const { audio, out } = speakers();
+    shop ??= workshop();
+    const b = await buffer(await shop.make({ id: it.id, strength: it.strength, metres: 0, seed: 1, rate: audio.sampleRate }));
+    const source = audio.createBufferSource(), gain = audio.createGain(), dull = audio.createBiquadFilter(), side = audio.createStereoPanner();
+    source.buffer = b; source.loop = true; gain.gain.value = 0; dull.type = 'lowpass'; dull.frequency.value = 2000; dull.Q.value = -3;
+    source.connect(dull).connect(gain).connect(side).connect(out); source.start();
+    return { source, gain, dull, side, set: 0 };
+  };
+
   const scene = (name: string) => {
     begin();
     if (!scenes[name]) return complain(`there is no scene "${name}"`);
@@ -208,5 +258,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, scenes, play, scene, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, scenes, play, keep, scene, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();

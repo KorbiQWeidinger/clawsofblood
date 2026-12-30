@@ -71,7 +71,7 @@
     const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
     // Taken from the one place that decides it, so it is always true.
-    const used = [...Object.values(Sound.events), ...Object.values(Sound.scenes)].filter(e => !group.as && e.id === id && e.when);
+    const used = [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].filter(e => !group.as && e.id === id && e.when);
     const list = (later: boolean) => used.filter(e => !!e.later === later).map(e => e.when).join('; ');
     uses.textContent = [list(false) && `Used for: ${list(false)}.`, list(true) && `Planned for: ${list(true)}.`].filter(Boolean).join(' ');
     let voice: Voice | null = null, shape: number[] = [], ask = 0, kept: Promise<AudioBuffer> | null = null;
