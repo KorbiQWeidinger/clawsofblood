@@ -433,3 +433,55 @@ test "nobody hits harder with a dive than its way leads down" {
     assert h.finds < 50
     assert heard_attack(5, 9, told_attack(a)) is .None
 }
+
+test "two shields right after each other halve no more than two hits, on both screens" {
+    for gap in [24u64, 30, 50, 70] {
+        let two = grown(9.0)
+        run(mut two, 0, 40, 6)
+        assert two[1].asks(hoozap_moves.STATIC_SHIELD, 40, 6, hoozap_moves.Wish {})
+        run(mut two, 40, gap, 6)
+        two[1].bird.stamina = 1.0
+        // The first one is used up before the second one leaves him.
+        let _ = two[1].me.shield.meet(77, 10, 5, two[0].bird)
+        let _ = two[0].others.all[0].me.shield.meet(77, 10, 5, two[0].bird)
+        assert two[1].asks(hoozap_moves.STATIC_SHIELD, 40 + gap, 6, hoozap_moves.Wish {})
+        run(mut two, 40 + gap, 30, 6)
+        for i in 0..4u64 {
+            let (_, mine) = two[1].me.shield.meet(100 + i, 10, 5, two[0].bird)
+            let (_, his) = two[0].others.all[0].me.shield.meet(100 + i, 10, 5, two[0].bird)
+            assert mine == his && mine == (if i == 0 { 5 } else { 0 })
+            run(mut two, 70 + gap + i * 40, 40, 6)
+        }
+    }
+}
+
+test "whoever falls while he gathers a charge strikes nobody any more" {
+    for kind in [hoozap_moves.STRIKE, hoozap_moves.THUNDER, hoozap_moves.STORM_DIVE, hoozap_moves.CHAIN_LIGHTNING, hoozap_moves.STATIC_FEATHER] {
+        for k in 0..6u64 {
+            let two = sides(6.0)
+            for i in 0..2 { two[i].level = 30 }
+            run(mut two, 0, 40, 2)
+            two[0].strikes.now.mark += k
+            assert two[0].asks(kind, 40, 2, hoozap_moves.Wish {})
+            run(mut two, 40, 3, 2)
+            let _ = two[0].me.suffer(number(two[1].half), 5, 1000)
+            run(mut two, 43, 120, 2)
+            assert two[1].me.alive() && two[1].me.health == 100
+        }
+    }
+}
+
+test "nobody can say of a level dive that he fell on somebody" {
+    let two = sides(6.0)
+    two[0].level = 10
+    run(mut two, 0, 40, 6)
+    let b = two[0].bird
+    let a = two[0].strikes.now
+    a.mark += 1
+    assert a.start(mut b, a.plan(hoozap_moves.STORM_DIVE, b, hoozap_moves.Wish {}, two[0].others.lives()), 0, 100.0) && !a.missed
+    a.way = math.Vec3.new(0.0, -1.0, 0.0)
+    a.far = hoozap_moves.reach(hoozap_moves.STORM_DIVE)
+    a.finds = 63
+    let _ = two[1].others.deed([two[0].half.to_f64(), 5.0], told_attack(a), number(two[1].half), two[1].bird)
+    assert two[1].others.all[0].attack.finds <= FALLS_MORE + 2
+}

@@ -6,10 +6,12 @@
 // it back at the next visit. together.ts says which of the two counts.
 
 /** Progress on this device, and which world the page belongs to. A preview has the same storage as the live game, so it begins with a copy of what is there and
- * keeps its own under names of its own. Trying one out never changes what is live. */
+ * keeps its own under names of its own. Trying one out never changes what is live. `?level=30` in the address of a preview begins as somebody of level 30,
+ * to try things out: nothing of that is written down, it is a world of its own, and the live game does not know it. */
 const Saved = (() => {
   const own = /\/pr-preview\/[^/]+/.exec(location.pathname)?.[0] ?? '';
-  return { own, /** The number of the preview, '' for the live game. */ world: own.replace(/\D/g, ''), get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { localStorage.setItem(key + own, v); } };
+  const trial = own || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? Math.min(100, Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('level')) || 0))) : 0;
+  return { own, trial, /** The number of the preview, '' for the live game. */ world: own.replace(/\D/g, '') + (trial ? '-trial' : ''), get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { if (!trial) localStorage.setItem(key + own, v); } };
 })();
 
 /** The six values a point can go into, in the order of `Powers.room` in play/powers.blood. */
@@ -19,14 +21,12 @@ type Strength = { level: number; experience: number; needed: number; points: num
 
 /** Hoozaps are named by their numbers. These are never shown to players. */
 const Collection = (() => {
-  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', // `?level=30` in the address of a preview begins as somebody of level 30, to try things out. Nothing of that is written
-    // down, and the live game does not know it.
-    trial = Saved.own || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? Math.min(100, Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('level')) || 0))) : 0, real = WILD && !hold && !trial;
+  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
-  const remember = (n: number) => { if (!hold && !trial) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
+  const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
   const first = () => {
     if (hold) return 0;
     try { const n = Saved.get(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }

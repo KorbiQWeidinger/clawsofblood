@@ -36,12 +36,18 @@ pub struct Shield {
 }
 
 /// Raises it when `a` is a shield that has left him. Call it after each step: it is raised once for each attack, and stands
-/// as long at any frame rate.
+/// as long at any frame rate. An older one than the last does nothing, so it may be asked again as long as it is seen.
 pub fn Shield.rise(mut s: Shield, a: Attack) {
     let t = a.time - SHIELD_FACTS.windup
-    if a.kind != STATIC_SHIELD || t < 0.0 || a.mark == s.raised { return }
+    if a.kind != STATIC_SHIELD || t < 0.0 || !newer(a.mark, s.raised) { return }
     s.raised = a.mark
     s.left = STANDS - t
+}
+
+/// Whether attack `mark` began after `old` of the same one, 0 for none. The count of them starts again at 0 some day.
+priv fn newer(mark: u64, old: u64) -> bool {
+    let on = (mark % 4294967296 + 4294967296 - old % 4294967296) % 4294967296
+    old == 0 || on > 0 && on < 2147483648
 }
 
 pub fn Shield.wait(mut s: Shield, dt: f32) {

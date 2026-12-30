@@ -120,6 +120,9 @@ fn Other.passes(mut o: Other, dt: f32) {
     }
 }
 
+/// How much harder a dive may be than it looks here, see `dive_force`: about three metres of fall.
+const FALLS_MORE: u32 = 12
+
 /// He begins an attack. `me` is who I am, and `b` where.
 priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_moves.Bird) {
     if h.mark == o.attack.mark || !o.me.alive() { return }
@@ -139,6 +142,8 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
             h.way = to.scale(1.0 / far)
             // A jump goes through me, a dive ends at me.
             h.far = if h.kind == hoozap_moves.STORM_DIVE { std.f32.max(far - hoozap_moves.SHORTLY, hoozap_moves.DIVES) } else { std.f32.max(h.far, std.f32.min(far, hoozap_moves.JUMP + DRIFT)) }
+            // Nor can he say that he fell further than he did, but for what late news make of it.
+            if h.kind == hoozap_moves.STORM_DIVE { h.finds = std.num.min(h.finds, hoozap_moves.dive_force(h.way, h.far) + FALLS_MORE) }
         }
         o.angry = 0.0
     }
