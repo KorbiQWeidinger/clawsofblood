@@ -1,0 +1,104 @@
+// The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
+// What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
+
+/** The steps, in the order of evolutions.blood. */
+const STEPS: { key: string; name: string; from: string; to: string }[] = [
+  { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
+];
+
+(async () => {
+  const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
+  if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
+  try {
+    const x = (await WebAssembly.instantiate(bytesOf(WASM), {})).instance.exports as unknown as EvolutionsModule; x.__wasm_call_ctors?.();
+    const MOMENT = 136, GROUND = 27648, at = (x.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>, read = reader(x), text = (id: number) => read((at, n) => x.evolutions_shader(id, at, n));
+    const see = (step: number, t: number) => { if (!x.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); return new Float32Array(x.memory.buffer, at, MOMENT).slice(); };
+    const wrap: [string, string] = [text(0), text(1)], forms = new Map<string, Promise<Form>>(), ground = programOf(gl, text(2), text(3)), none = gl.createVertexArray();
+    const form = (name: string) => { let f = forms.get(name); if (!f) forms.set(name, f = Form(gl, name, wrap)); return f; };
+    const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0);
+
+    type Ready = { step: number; seconds: number; old: Form; new: Form; passes: { p: Program; corners: number; pass: number }[] };
+    const ready = async (step: number): Promise<Ready> => {
+      const [a, b] = await Promise.all([form(STEPS[step].from), form(STEPS[step].to)]); a.grow(seed); b.grow(seed);
+      const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
+      return { step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
+    };
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
+    // Who asks a device for less motion gets the first moment, and starts it by hand.
+    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), t = 0, after = 0, running = !still;
+
+    const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
+    // `free` is the part of the picture above the buttons, in whose middle he stands.
+    const draw = (view: View, w: number, h: number, free = 1) => {
+      const m = see(now.step, t), a = m.subarray(0, 48), b = m.subarray(48, 96), [far, high, round, above, glow, tallOld, tallNew] = m.subarray(96), kin = now.old.kin(seed);
+      const near = far * view.far / FAR / Math.max(.75, free), low = Math.asin(Math.max(-1, Math.min(1, (.10 - high) / near)));
+      // The camera stays above the ground.
+      const l = lensAt(view.yaw + round, Math.max(low, view.pitch + above), near, [0, high, 0], w, h, 1 - free), clock = 2 + t + after, was = { old: true, tall: tallOld }, is = { tall: tallNew };
+      const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform3f(p.u('now'), t, glow, h); gl.uniform4fv(p.u('kin'), kin); gl.uniform4fv(p.u('fx'), m.subarray(104, 136)); gl.bindVertexArray(none); };
+      const around = (pass: number) => { for (const e of now.passes) if (e.pass === pass) { world(e.p); gl.drawArrays(gl.TRIANGLES, 0, e.corners); } };
+      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); now.old.draw(l, a, seed, clock, false, was); now.new.draw(l, b, seed, clock, false, is); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      world(ground); gl.drawArrays(gl.TRIANGLES, 0, GROUND); around(0); now.old.sky(l);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      around(1);
+      gl.blendFunc(gl.ONE, gl.ONE); now.old.draw(l, a, seed, clock, true, was); now.new.draw(l, b, seed, clock, true, is);
+      // While he is light he glows: his skin twice more, a little larger each time.
+      for (const aura of [.07, .17]) { if (a[Stance.heat] > .02) now.old.draw(l, a, seed, clock, false, { ...was, aura }); if (b[Stance.heat] > .02) now.new.draw(l, b, seed, clock, false, { ...is, aura }); }
+      around(2);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    };
+    // For pictures and tests: one moment of the step on the page, `t` seconds after it began.
+    window.shot = (view: Partial<View> & { t?: number }, w, h) => { Inspect.held = true; t = view.t ?? 0; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
+    if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
+    Look.wear(now.old.kin(seed));
+
+    const style = document.createElement('style');
+    style.textContent = `#bar .time{flex:1 0 100%;max-width:560px;margin:0 max(0px,50% - 280px);padding:0 18px}
+.time input{appearance:none;-webkit-appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;touch-action:none;outline:none;display:block}
+.time input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--at),rgb(var(--c-ink,255 255 255)/.22) var(--at))}
+.time input::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--at),rgb(var(--c-ink,255 255 255)/.22) var(--at))}
+.time input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:var(--ink);border:0}
+.time input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--ink);border:0}
+.time input:focus-visible::-webkit-slider-thumb,.time input.on::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--accent)}
+.time input:focus-visible::-moz-range-thumb,.time input.on::-moz-range-thumb{box-shadow:0 0 0 3px var(--accent)}`;
+    document.head.append(style);
+    const bar = document.getElementById('bar')!, box = (cls: string, label: string) => { const b = document.createElement('div'); b.className = `glass ${cls}`; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
+    const button = (to: HTMLElement, name: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', act); to.append(b); return b; };
+    const play = () => { t = 0; running = true; };
+    // The moment: a finger, the mouse, the arrow keys or the cross of a controller take hold of it, and it stops there.
+    const time = box('time', 'Moment'), slide = document.createElement('input'); time.append(slide);
+    slide.type = 'range'; slide.min = '0'; slide.max = '1'; slide.step = 'any'; slide.value = '0'; slide.setAttribute('aria-label', 'Moment');
+    const place = () => { const k = t / now.seconds; if (document.activeElement !== slide || running) slide.value = String(k); slide.style.setProperty('--at', `${k * 100}%`); slide.setAttribute('aria-valuetext', `${t.toFixed(1)} s`); };
+    const go = (to: number) => { running = false; t = Math.min(now.seconds, Math.max(0, to)); slide.value = String(t / now.seconds); place(); };
+    slide.addEventListener('pointerdown', () => { running = false; });
+    slide.addEventListener('input', () => go(Number(slide.value) * now.seconds));
+    slide.addEventListener('keydown', e => {
+      const way = ({ ArrowLeft: -.05, ArrowRight: .05, PageDown: -.5, PageUp: .5, Home: -99, End: 99 } as Record<string, number>)[e.key];
+      // Here the arrows move the moment, elsewhere they turn the camera.
+      if (way) { e.preventDefault(); e.stopPropagation(); go(t + way); }
+    });
+    const cross = (dt: number) => {
+      if (document.activeElement !== slide) return;
+      try { const g = [...navigator.getGamepads()].find(p => p?.connected && p.mapping === 'standard'), way = g ? Number(g.buttons[15].pressed) - Number(g.buttons[14].pressed) : 0; if (way) go(t + way * dt * 1.5); } catch { /* Not allowed here. */ }
+    };
+    // Which one, and again. The last one picked wins, however long the others take to load.
+    let wish = now.step;
+    const which = box('tabs', 'Evolutions'), tabs = STEPS.map((s, i) => button(which, s.name, () => {
+      wish = i; if (i === now.step) return play();
+      tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
+    }));
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish].key}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    const again = box('tabs', 'Play'); button(again, 'Again', play);
+    tell(); bar.prepend(time, ...(STEPS.length > 1 ? [which] : []), again); Look.one(which);
+
+    let last = 0; const dock = document.getElementById('dock')!;
+    Inspect({
+      title: 'Evolutions', home, near: 4, distant: 20,
+      draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; cross(dt); if (running) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = t < now.seconds ? 0 : after + (still ? 0 : dt); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
+      stats: () => [['s', t.toFixed(1)], ['triangles', [now.old, now.new].reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
+    });
+    // One turns him by hand here, and the picture needs the room.
+    bar.querySelector('[aria-label=Angle]')?.remove();
+  } catch (e) { console.error(e); Inspect.fail(`The evolutions could not be drawn: ${(e as Error).message}`); }
+})();

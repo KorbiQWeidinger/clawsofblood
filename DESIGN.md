@@ -35,6 +35,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the [attacks](#fighting), one after the other, the Thunder Jump first
 - [fighting](#fighting) wild Hoozaps, with health for both sides
 - collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
+- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo. They can be seen and tried on a page of their own, not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -117,6 +118,7 @@ flowchart LR
 - The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones, and in a fight it mostly loses, see [Fighting](#fighting).
+- Online a slight, steady light in the yellow of the level on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
 - A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
 
 This replaces the two curved particle bars.
@@ -141,7 +143,7 @@ This replaces the wheel and switching in the middle of a fight.
 - **Everyone begins with the same small values. Each level gives two points to spend, health and stamina end at 100, and the highest level is 100** (Korbi, 30 December 2026). The menu shows the speed too.
 - **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
 - An animal evolves at a few big milestones.
-- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
 
 **Proposed**
 
