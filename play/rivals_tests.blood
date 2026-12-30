@@ -1,7 +1,7 @@
 /// Two players on two devices, each with his own calculation, and news that take their time.
 namespace play
 
-priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
+priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false, level: u32 = 1 }
 
 priv fn sides(gap: f64) -> [Side; 2] {
     let a = Side { bird: hoozap_moves.Bird { y: 60.0, speed: 7.0, swift: 0.6 }, half: 77 }
@@ -43,7 +43,7 @@ priv fn Side.frame(mut s: Side, from: Side, at: u64, late: u64) {
             .Hit { hurt, push, stun } => { s.others.hurt(lives[i].who, lives[i].struck, hurt) }
         }
     }
-    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 } }, Coming {})
+    let f = pack(s.bird, Stand { part: if s.me.alive() { s.me.health.to_f32() / 100.0 } else { 0.0 }, level: s.level }, Coming {})
     if at % 6 == 0 { s.told.push((at + late, [s.half.to_f64(), 5.0, 24.0, s.bird.x, s.bird.y, s.bird.z, f[0].to_f64(), f[1].to_f64(), f[2].to_f64(), f[3].to_f64(), at.to_f64()])) }
     let news: Vec<f64> = []
     for t in from.told { if t.0 <= at { news = t.1.clone() } }
@@ -199,4 +199,46 @@ test "a higher attack value counts on the other's screen, but only as much as th
         let .Some(h) = heard_attack(5, level, told_attack(a)) else { assert false; continue }
         assert (h.might * 20.0 - counts.to_f32()).abs() < 0.01 && h.kind == hoozap_moves.STRIKE && h.missed && !h.walled && h.aimed == 9
     }
+}
+
+test "a dive from above hits as hard on the other's screen, however late the news are" {
+    for late in [2u64, 6, 12] {
+        let same: u32 = 0
+        let hits: u32 = 0
+        for k in 0..12u64 {
+            let two = sides(8.0)
+            two[0].bird.y = 71.0
+            // It is open from level 10 on.
+            two[0].level = 10
+            run(mut two, 0, 40, late)
+            two[0].strikes.now.mark += k
+            assert two[0].asks(hoozap_moves.STORM_DIVE, 40, late, hoozap_moves.Wish {})
+            let guess: i32 = 100
+            for t in 0..100u64 {
+                run(mut two, 40 + t, 1, late)
+                guess = std.num.min(guess, two[0].others.all[0].me.health)
+            }
+            if two[1].me.health < 100 {
+                hits += 1
+                assert two[1].me.health < 65
+            }
+            if guess == two[1].me.health { same += 1 }
+            run(mut two, 140, 60, late)
+            assert (two[0].others.all[0].me.health - two[1].me.health).abs() <= 1
+        }
+        assert hits >= 6 && same >= 9
+    }
+}
+
+test "nobody hits harder with a dive than its way leads down" {
+    let b = hoozap_moves.Bird {}
+    let a = hoozap_moves.Attack { mark: 4294967296 }
+    let l = hoozap_moves.Life { x: 0.0, y: 50.0, z: -8.0, who: 9 }
+    assert a.start(mut b, a.plan(hoozap_moves.STORM_DIVE, b, hoozap_moves.Wish {}, [l]), 0, 100.0)
+    let .Some(h) = heard_attack(5, 10, told_attack(a)) else { assert false; return }
+    assert h.finds == a.finds && a.finds > 30
+    a.finds = 63
+    let .Some(h) = heard_attack(5, 10, told_attack(a)) else { assert false; return }
+    assert h.finds < 50
+    assert heard_attack(5, 9, told_attack(a)) is .None
 }
