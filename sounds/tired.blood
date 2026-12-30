@@ -1,8 +1,8 @@
-/// He is too tired for what he was asked to do: three options. Each is short and small, so that it can come often.
+/// He is too tired for what he was asked to do. Short and small, so that it can come often.
 namespace sounds
 
-/// A: his wings flutter without catching the air. Soft, muffled puffs that get weaker.
-priv fn empty_wings(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+/// His wings flutter without catching the air. Soft, muffled puffs that get weaker.
+pub fn empty_wings(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
     let d = Desk.new(0.9, rate, false)
     let dice = Dice.new(seed)
     let at: f32 = 0.0
@@ -24,52 +24,4 @@ priv fn empty_wings(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
     d.travel(metres, 40.0)
     d.hall(0.7, 0.6, 1800.0)
     d
-}
-
-/// B: the lightning in his chest catches, sputters and dies.
-priv fn spent_spark(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    let d = Desk.new(0.9, rate, false)
-    let dice = Dice.new(seed)
-    let force = mix(0.5, 1.0, strength)
-    let t: f32 = 0.0
-    let i: u32 = 0
-    while t < 0.50 {
-        let k = 1.0 - t / 0.50
-        d.spark(t, mix(500.0, 3600.0, k) * dice.between(0.7, 1.3), dice.between(0.004, 0.012), dice.between(0.5, 1.0) * mix(0.25, 1.0, k) * force, dice.white() * 0.5, 0.15, seed + i)
-        t += mix(0.075, 0.012, k) * dice.between(0.6, 1.5)
-        i += 1
-    }
-    // The hum of the charge sinks as it dies.
-    let phase: f32 = 0.0
-    for i in 0..d.count(0.45) {
-        let u = i.to_f32() / rate / 0.45
-        phase += mix(210.0, 62.0, ramp(0.0, 1.0, u)) / rate
-        if phase >= 1.0 { phase -= 1.0 }
-        let buzz = std.f32.tanh(2.2 * std.f32.sin(phase * TAU))
-        d.add(i, buzz * ramp(0.0, 0.03, u) * ramp(1.0, 0.25, u) * 0.30 * force, 0.0, 0.1)
-    }
-    d.travel(metres, 40.0)
-    d.hall(0.7, 0.6, 2200.0)
-    d
-}
-
-/// C: a small tired "hoo" that sinks, with a sigh in it.
-priv fn tired_hoo(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    let d = Desk.new(1.0, rate, false)
-    let dice = Dice.new(seed)
-    let hz = 400.0 * (1.0 + dice.white() * 0.03)
-    let gain = 0.5 * mix(0.5, 1.0, strength)
-    call(mut d, Breath { at: 0.0, long: 0.13, from: hz * 0.96, over: hz * 1.03, to: hz, gain: gain * 0.7, reed: 0.5, air: 0.5, pan: 0.0, hall: 0.12 }, seed)
-    call(mut d, Breath { at: 0.17, long: 0.46, from: hz * 0.95, over: hz * 0.88, to: hz * 0.60, gain, reed: 0.35, air: 0.9, pan: 0.0, hall: 0.18 }, seed + 1)
-    d.travel(metres, 40.0)
-    d.hall(0.9, 0.7, 1900.0)
-    d
-}
-
-pub fn tired(option: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    match option {
-        0 => empty_wings(strength, metres, seed, rate),
-        1 => spent_spark(strength, metres, seed, rate),
-        _ => tired_hoo(strength, metres, seed, rate),
-    }
 }
