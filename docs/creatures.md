@@ -145,6 +145,7 @@ A move he has no stamina for calls `Bird.fail`. From that alone follow the faili
 - The height of the ground does not find every wall: cliffs bulge out below their edge. Ask whether the place itself is rock, and test with long flights, not single spots.
 - The forest grades its colours at the end, while the creature's paint is chosen for the screen. In a biome the uniform `scene` makes the creature's shader undo that grade. Compare his colours there with his own page.
 
+- `pow` of a negative number is undefined in a shader, even squared. Most graphics cards forgive it, some turn it into flat grey or black patches, and only now and then. Square with `sq`.
 - A helper written for the right side gets a negative `x` on the left. Use `x.abs()`.
 - A feather too close to a joint stretches when it turns. Give the whole piece one value of `pull`.
 - Feathers grow through feet and claws unless the coat asks where they are.
