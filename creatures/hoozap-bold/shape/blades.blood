@@ -71,9 +71,26 @@ priv fn middle_tail() -> Blade {
 priv fn ear_blade() -> Blade {
     Blade {
         quill: [[745.0, 240.0], [630.0, 202.0], [560.0, 185.0], [540.0, 158.0], [505.0, 139.0], [464.0, 132.0]]
-        upper: [[750.0, 185.0], [660.0, 176.0], [612.0, 175.0], [577.0, 171.0], [584.0, 183.0], [560.0, 176.0], [546.0, 158.0], [570.0, 151.0], [535.0, 140.0], [500.0, 133.0], [464.0, 132.0]]
+        upper: [[750.0, 185.0], [660.0, 176.0], [612.0, 178.0], [584.0, 181.0], [560.0, 176.0], [546.0, 158.0], [570.0, 151.0], [535.0, 140.0], [500.0, 133.0], [464.0, 132.0]]
         lower: [[720.0, 290.0], [640.0, 240.0], [590.0, 220.0], [567.0, 215.0], [579.0, 212.0], [548.0, 199.0], [524.0, 181.0], [551.0, 184.0], [532.0, 158.0], [505.0, 144.0], [464.0, 132.0]]
     }
+}
+
+/// The broad blue feather that lies over the root of the ear.
+priv fn ear_leaf() -> Blade {
+    Blade {
+        quill: [[752.0, 236.0], [690.0, 208.0], [635.0, 188.0], [574.0, 164.0]]
+        upper: [[752.0, 200.0], [705.0, 180.0], [655.0, 166.0], [634.0, 163.0], [637.0, 169.0], [606.0, 163.0], [574.0, 164.0]]
+        lower: [[735.0, 252.0], [690.0, 238.0], [652.0, 222.0], [630.0, 214.0], [638.0, 208.0], [608.0, 194.0], [612.0, 187.0], [574.0, 164.0]]
+    }
+}
+
+/// The seed of a blade that stays blue to its tip and does not shine.
+const PLAIN: f32 = 0.97
+
+/// The ear stands freer of the coat than in the picture, so it is drawn a little larger round its root.
+priv fn ear_place(m: f32, x: f32, y: f32, z: f32) -> math.Vec3 {
+    ear_at(m, 700.0 + (x - 700.0) * 1.12 - 4.0, 212.0 + (y - 212.0) * 1.20 - 3.0, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z)
 }
 
 /// How high a blade's quill stands over its edges, and what it is made of.
@@ -140,7 +157,7 @@ priv fn Mesh.blade(mut c: Mesh, b: Blade, lay: Lay, place: (f32, f32, f32) -> ma
                 let _ = c.vertex(Vertex { pos: at_edge, normal: toward, spot: v3(where[i], 1.0 - far, way), kind: HALO, part: lay.part, seed: if lay.kind == EAR { 1.0 } else if lay.kind == TAIL_BLADE { 0.5 } else { 0.0 } })
             }
         }
-        for i in 0..edge.len() - 1 {
+        for i in 0..(if lay.seed == PLAIN { 0 } else { edge.len() - 1 }) {
             let a = band + i.to_u32() * 2
             c.tri(a, a + 1, a + 2)
             c.tri(a + 1, a + 3, a + 2)
@@ -215,7 +232,8 @@ pub fn Mesh.blades(mut c: Mesh) {
             for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
         }
         c.blade(outer_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z + 0.03) })
-        c.blade(ear_blade(), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_at(m, x, y, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z) })
+        c.blade(ear_blade(), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_place(m, x, y, z) })
+        c.blade(ear_leaf(), Lay { ridge: 0.050, part: HEAD, kind: EAR, seed: PLAIN }, { x, y, z => ear_place(m, x, y, 0.075 + 0.6 * z - 0.05 * sat((640.0 - x) / 80.0)) })
     }
     c.blade(middle_tail(), Lay { ridge: 0.052, part: TAIL, kind: TAIL_BLADE, seed: 0.9 }, { x, y, z => hang(1.0, x, y, z) })
 }

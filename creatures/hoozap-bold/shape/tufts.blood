@@ -21,7 +21,7 @@ priv struct Tuft {
 
 /// Half the width of a leaf from root to tip: a tuft, whose ragged point the shader cuts out, and the small feather.
 const LOCK: [f32; 6] = [0.55, 0.92, 1.0, 0.92, 0.68, 0.26]
-const LEAF: [f32; 6] = [0.45, 0.85, 1.0, 0.90, 0.56, 0.0]
+const LEAF: [f32; 6] = [0.45, 0.88, 1.0, 0.94, 0.66, 0.0]
 
 priv fn Mesh.leaf(mut c: Mesh, t: Tuft, shape: [f32; 6], round: f32) {
     let n = unit3(t.normal)
@@ -159,10 +159,10 @@ pub fn Mesh.coat(mut c: Mesh, skin: Skin, net: Net) {
     for _ in 0..28 * 36 * 28 { heads.push(none) }
     let seats: Vec<Seat> = Vec.new()
     let total = net.spots.len()
-    for k in 0..total * 4 {
+    for k in 0..total * 8 {
         // A stride that shares no factor with the count visits every point once, in no visible order.
-        let id = (k * 7919) % (total * 4)
-        let i = id / 4
+        let id = (k * 7919) % (total * 8)
+        let i = id / 8
         let n = net.ways[i]
         let side = tangent(v3(0.3, 0.2, 1.0), n)
         let p = net.spots[i].add(side.scale((luck(id, 1) - 0.5) * CELL)).add(side.cross(n).scale((luck(id, 2) - 0.5) * CELL))
@@ -297,6 +297,29 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
             pull: [1.0, 0.0]
         })
     }
+    // Shorter locks lap over the roots of the ear's broad feathers, so that the ear grows out of the coat.
+    for i in 0..52 {
+        let u = luck(i, 61)
+        let w = (i.to_f32() + 0.5) / 52.0
+        let from = ear_at(1.0, mix(712.0, 640.0, u), mix(128.0, 208.0, w), 0.68)
+        let to = ear_at(1.0, 560.0, mix(140.0, 200.0, w), 0.70)
+        let (root, normal) = skin.land(from)
+        if root.y < 1.64 { continue }
+        c.pair(Tuft {
+            root
+            normal
+            way: unit3(to.sub(from)).add(v3(0.12 * (luck(i, 62) - 0.5), 0.0, 0.10))
+            long: mix(0.24, 0.42, luck(i, 63))
+            half: mix(0.036, 0.056, luck(i, 64))
+            lift: 0.05
+            curl: (luck(i, 65) - 0.5) * 0.25
+            kind: HEAD_TUFT
+            part: HEAD
+            spot: v3(0.5, 1.88, 0.0)
+            seed: luck(i, 66)
+            pull: [1.0, 0.0]
+        })
+    }
     // Tail: rows of small feathers on both faces, longer from row to row, which lead the coat over into the long feathers.
     for f in [1.0f32, -1.0] {
         for k in 0..TAIL_ROWS.len() {
@@ -375,8 +398,8 @@ const FAN: [f32; 9] = [-46.0, -42.0, -30.0, -8.0, 18.0, 38.0, 54.0, 66.0, 76.0]
 /// Rows of small feathers: how many, how far down the arm, their length, half their width per length, their stagger
 /// and how far they are turned up toward the edge.
 const COVERTS: [[f32; 6]; 5] = [
-    [13.0, 0.62, 0.56, 0.170, 0.0, 0.0], [14.0, 0.42, 0.48, 0.175, 0.5, 3.0], [16.0, 0.24, 0.40, 0.175, 0.0, 6.0],
-    [18.0, 0.10, 0.33, 0.170, 0.5, 14.0], [20.0, 0.0, 0.28, 0.130, 0.0, 30.0],
+    [13.0, 0.62, 0.56, 0.205, 0.0, 0.0], [14.0, 0.42, 0.48, 0.215, 0.5, 3.0], [16.0, 0.24, 0.40, 0.215, 0.0, 6.0],
+    [18.0, 0.10, 0.33, 0.205, 0.5, 14.0], [20.0, 0.0, 0.28, 0.130, 0.0, 30.0],
 ]
 
 /// A point on one face of the arm: `t` from wrist to shoulder, `a` from the upper edge to the rim.
