@@ -31,3 +31,24 @@ test "a numbered island is whole, stands alone and carries water where that was 
         assert b.count >= 40 && b.brooks().len() > 0
     }
 }
+
+test "nothing of a neighbour is left beside an island, and its ground is there" {
+    for number in 1..9u32 {
+        let a = find_isle(number, false)
+        let faces: u64 = 0
+        let size = TILE.to_f64() * 4.0
+        for tz in std.f64.floor(a.z0 / size).to_i32()..=std.f64.floor(a.z1 / size).to_i32() {
+            for tx in std.f64.floor(a.x0 / size).to_i32()..=std.f64.floor(a.x1 / size).to_i32() {
+                let c = carved_isle(a, tx, tz, 2)
+                faces += c.clay.faces.len() / 3
+                for f in c.clay.faces {
+                    let p = c.clay.dots[f.to_u64()].pos
+                    let x = tx.to_f64() * size + p.x.to_f64()
+                    let z = tz.to_f64() * size + p.z.to_f64()
+                    assert x > a.x0 - 12.0 && x < a.x1 + 12.0 && z > a.z0 - 12.0 && z < a.z1 + 12.0
+                }
+            }
+        }
+        assert faces > 200
+    }
+}

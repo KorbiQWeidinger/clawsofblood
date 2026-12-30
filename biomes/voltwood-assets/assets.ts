@@ -113,14 +113,16 @@ interface Window {
     box.cols = n === 1 ? 1 : rel ? (wide ? 7 : 4) : canvas.clientWidth > canvas.clientHeight * 1.8 ? 6 : wide ? 3 : 2; box.rows = Math.ceil(n / box.cols);
     const t = eye.tilt, sn = Math.sin(t), cs = Math.cos(t), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     box.wide = box.r * 2.15; box.high = (box.hi + box.lo) * cs + 2 * box.r * Math.abs(sn) + (n > 1 ? .3 * box.r : 0);
-    spots.length = 0;
+    const high = level(); spots.length = 0;
     pieces.forEach((p, i) => {
       const row = Math.floor(i / box.cols), inRow = Math.min(box.cols, n - row * box.cols), a = (i % box.cols - (inRow - 1) / 2) * box.wide, b = ((box.rows - 1) / 2 - row) * box.high;
       // Rows climb away from the camera, square to its view.
-      const home = n === 1 && p.isle ? { ...p.isle, y: HIGH } : { x: 0, y: HIGH, z: 0 };
+      const home = n === 1 && p.isle ? { ...p.isle, y: high } : { x: 0, y: high, z: 0 };
       spots.push({ p, x: home.x + cy * a + sy * sn * b, y: home.y + cs * b, z: home.z + sy * a - cy * sn * b, size: size(p), low: lift(p) * size(p) });
     });
   };
+  /** The height of the middle, so that the lowest row is above the haze as well. */
+  const level = () => HIGH + (box.rows - 1) * box.high * .5;
   /** The part of the page that no buttons cover, in its pixels. */
   const room = () => ({ top: document.querySelector('header')!.getBoundingClientRect().bottom, bottom: document.querySelector('footer')!.getBoundingClientRect().top });
   function step() {
@@ -134,7 +136,7 @@ interface Window {
     const fit = Math.max(high / 2 / (tan * free / H), wide / 2 / (tan * W / H)) * 1.06 + box.r * .6;
     const d = Math.max(.2, fit * eye.zoom), shift = ((top + bottom) / 2 - H / 2) / (H / 2) * tan * d;
     const cs = Math.cos(eye.tilt), sn = Math.sin(eye.tilt), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
-    const one = spots.length === 1 ? spots[0] : null, mid = (box.hi - box.lo) / 2, home = one ?? { x: 0, y: HIGH, z: 0 };
+    const one = spots.length === 1 ? spots[0] : null, mid = (box.hi - box.lo) / 2, home = one ?? { x: 0, y: level(), z: 0 };
     cam.pitch = -eye.tilt;
     // Back along the view, then up by what the buttons cover.
     cam.x = home.x - sy * cs * d + sy * sn * shift; cam.y = home.y + mid + sn * d + cs * shift; cam.z = home.z + cy * cs * d - cy * sn * shift;

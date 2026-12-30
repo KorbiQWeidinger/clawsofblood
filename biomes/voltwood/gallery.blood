@@ -15,7 +15,7 @@ const ASSETS: str = """
 17|reeds|Reeds|1|1.3|tile|
 18|bellflowers|Bellflowers|1.2|0.9|tile|
 19|shelf-mushrooms|Shelf mushrooms|1|1.6|tile|
-20|vines|Vines|2|2.5|hang|
+20|vines|Vines|4.4|0.3|hang|
 16|crystals|Crystals|1.4|1.2|tile|
 4|boulder|Boulder|1.6|1|tile|
 5|pebble|Small stone|0.4|0.3|tile|
@@ -67,13 +67,13 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
     let c = Cloud.new(if kind == 7 { seed } else { hash(number.to_i64(), 1, WORLD) })
     c.carved = true
     c.lod = lod
-    // What grows out of the ground is as large as the forest's own rules in `Tile.plant` make it.
+    // What grows out of the ground is as large as in the forest: plants by [[niches]], stones by `Tile.plant`.
     let roll = rnd(number.to_i64(), 2, WORLD)
     match kind {
         0 => clod(mut c, number.to_f32() / 100.0),
-        16 => crystals(mut c, math.Vec3.ZERO, 0.45 + 1.75 * roll * roll),
-        17 => reeds(mut c, math.Vec3.ZERO, 0.8 + 0.9 * roll),
-        18 => bells(mut c, math.Vec3.ZERO, 0.75 + 0.55 * roll),
+        16 => crystals(mut c, math.Vec3.ZERO, sized(CRYSTALS, roll)),
+        17 => reeds(mut c, math.Vec3.ZERO, sized(REEDS, roll)),
+        18 => bells(mut c, math.Vec3.ZERO, sized(BELLS, roll)),
         19 => {
             // A piece of dead wood carries them.
             let l = Limb.new()
@@ -82,12 +82,11 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
             shelves(mut c, v3(0.07, 0.75, 0.0).add(FRONT.scale(0.28)), FRONT, 0.27 + 0.15 * roll)
         },
         20 => {
-            clod(mut c, 1.2)
-            vines(mut c, FRONT.scale(1.2 * clod_edge(FRONT, 0.0) * 0.98), FRONT, 1.2 + 2.2 * roll)
+            hang(mut c, sized(VINES, roll))
         },
-        1 => caps(mut c, v3(0.0, 0.03, 0.0), 0.30 + 0.35 * roll, 8),
+        1 => caps(mut c, v3(0.0, 0.03, 0.0), sized(CAPS, roll), 8),
         2 => {
-            fern_carved(mut c, v3(0.0, -0.03, 0.0), 0.45 + 0.65 * roll)
+            fern_carved(mut c, v3(0.0, -0.03, 0.0), sized(FERNS, roll))
             for q in 0..c.clay.dots.len() { c.clay.dots[q].pos.y = std.f32.max(c.clay.dots[q].pos.y, 0.02 + 0.06 * c.clay.dots[q].v) }
         },
         3 => tuft(mut c, math.Vec3.ZERO, 1.0, 0.0, 0.0),
@@ -106,12 +105,40 @@ pub fn grow(kind: u32, number: u32, lod: u32) -> Cloud {
     c
 }
 
+/// The size of a plant as [[Tile.sprouts]] chooses it.
+priv fn sized(plant: u32, roll: f32) -> f32 {
+    for n in niches() { if n.plant == plant { return mix(n.small, n.large, roll * roll) } }
+    1.0
+}
+
+/// Vines with their roots, hanging from the edge of a [[clod]]. They look for the edge in a tile, so they get a small one.
+priv fn hang(mut c: Cloud, size: f32) {
+    let (wide, step, cells): (f32, f32, u64) = (2.0, 0.12, 40)
+    let mid = 0.5 * step * cells.to_f32()
+    let edge = cells + 3
+    let sheet = Sheet { f: [], h: [], some: true, room: [] }
+    for j in 0..edge {
+        for i in 0..edge {
+            let p = v3((i.to_f32() - 1.0) * step - mid, 0.0, (j.to_f32() - 1.0) * step - mid)
+            sheet.f.push(wide * clod_edge(unit3(p), 0.0) - p.length())
+            sheet.h.push(0.0)
+            sheet.room.push(6.0)
+        }
+    }
+    let t = Tile { cells, edge, level: 0, size: 2.0 * mid, step, ox: 0.0, oz: 0.0, sheets: [sheet], brooks: [], lamps: [], props: [] }
+    let heart = v3(mid, 0.0, mid)
+    t.trail(mut c, 0, heart.add(FRONT.scale(wide * clod_edge(FRONT, 0.0) - 0.6)), size)
+    for q in 0..c.clay.dots.len() { c.clay.dots[q].pos = c.clay.dots[q].pos.sub(heart) }
+    clod(mut c, wide)
+}
+
 /// How far out the edge of a [[clod]] lies in a direction, `down` below its top, for one of radius 1.
 priv fn clod_edge(d: math.Vec3, down: f32) -> f32 { 1.0 + 0.16 * noise3(d.scale(1.6).add(v3(0.0, down * 3.0, 0.0)), 611) + 0.10 * noise3(d.scale(5.0).add(v3(0.0, down * 5.0, 0.0)), 612) }
 
 /// A flat piece of mossy ground, `r` metres from its middle to its edge, on a cone of rock.
 priv fn clod(mut c: Cloud, r: f32) {
     let cols: u64 = 40
+    let from = c.clay.dots.len()
     // How far out each ring lies, how far down, and how mossy it is.
     let rings: [(f32, f32, f32); 9] = [(0.0, 0.0, 1.0), (0.3, 0.0, 1.0), (0.6, 0.0, 0.9), (0.85, 0.0, 1.0), (1.0, 0.05, 1.0), (1.02, 0.13, 0.8), (0.80, 0.24, 0.2), (0.45, 0.38, 0.0), (0.0, 0.50, 0.0)]
     for j in 0..9 {
@@ -123,7 +150,7 @@ priv fn clod(mut c: Cloud, r: f32) {
             c.clay.dots.push(Dot { pos: v3(d.x * r * far * k, -deep, d.z * r * far * k), color: paint(0.24, 0.26, 0.29).lerp(paint(0.12, 0.16, 0.22), sat(down * 1.6)), kind: ROCK, moss, sky: 1.0 - 0.6 * sat(down * 1.4) })
         }
     }
-    c.clay.weave(0, cols, 9, true)
+    c.clay.weave(from, cols, 9, true)
 }
 
 /// Metres between the places looked at to tell one island from another, and how many of them along a side.
@@ -151,7 +178,7 @@ pub fn find_isle(number: u32, wet: bool) -> Isle {
         let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 4000.0) * STEP
         let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 4000.0) * STEP
         let k = (hash(h, t, WORLD + 53) % 4).to_u64()
-        if inside(k, x, z) < 1.0 { continue }
+        if inside(k, x, z) < 1.0 || shore(k, x, z) < 1.0 { continue }
         let a = isle_at(k, x, z)
         if a.count < 40 { continue }
         if wet && a.brooks().len() == 0 { continue }
@@ -167,6 +194,7 @@ priv fn isle_at(k: u64, x: f64, z: f64) -> Isle {
     for _ in 0..SPAN * SPAN { a.land.push(false) }
     let open: Vec<u64> = [SPAN * SPAN / 2 + SPAN / 2]
     a.land[open[0]] = true
+    let shards = Shards.new(k)
     let next: u64 = 0
     while next < open.len() {
         let at = open[next]
@@ -185,7 +213,7 @@ priv fn isle_at(k: u64, x: f64, z: f64) -> Isle {
         a.z0 = std.f64.min(a.z0, pz)
         a.z1 = std.f64.max(a.z1, pz)
         for q in [at - 1, at + 1, at - SPAN, at + SPAN] {
-            if a.land[q] || inside(k, a.x + (q % SPAN).to_f64() * STEP, a.z + (q / SPAN).to_f64() * STEP) <= 0.0 { continue }
+            if a.land[q] || shards.shore(a.x + (q % SPAN).to_f64() * STEP, a.z + (q / SPAN).to_f64() * STEP) <= 0.0 { continue }
             a.land[q] = true
             open.push(q)
         }
@@ -233,7 +261,15 @@ pub fn carved_isle(a: Isle, tx: i32, tz: i32, level: u32) -> Cloud {
         own.push(b)
     }
     t.brooks = own
-    carve_surveyed(t, tx, tz)
+    let c = carve_surveyed(t, tx, tz)
+    // Rock is measured a little beyond the square, where neighbours have not been taken away.
+    let kept: Vec<u32> = Vec.with_capacity(c.clay.faces.len())
+    for q in 0..c.clay.faces.len() / 3 {
+        let p = c.clay.dots[c.clay.faces[q * 3].to_u64()].pos
+        if a.has(t.ox + p.x.to_f64(), t.oz + p.z.to_f64()) { for w in 0..3 { kept.push(c.clay.faces[q * 3 + w]) } }
+    }
+    c.clay.faces = kept
+    c
 }
 
 /// Tells about an island: its middle, the height it is built around, and the corners of the ground it covers.
