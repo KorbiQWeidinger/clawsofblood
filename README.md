@@ -69,6 +69,9 @@ never `/favicon.png`.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
   attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  `wild.blood` steers the wild Hoozaps: which square of the land has one follows from the square and the time, and `Flock.beaten` is the one place that
+  says how one is won. Until there are attacks that is a touch in the air. `kept.blood` holds the rules of the collection and the note it is saved as;
+  `collection.ts` keeps that note on the device, for now. `flock.ts` draws every Hoozap in the picture.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.

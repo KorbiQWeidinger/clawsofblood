@@ -123,7 +123,7 @@ interface Window {
 
     // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
     const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
-    Collection.open(x, 0); birds = Flock(gl, owl, f.small);
+    Collection.open(x); birds = Flock(gl, owl, f.small);
     const dress = async (seed: number) => { await birds.ready(seed); if (seed === Collection.worn() || seed === asked) me = seed; };
     await dress(asked || Collection.worn());
     Collection.changed(() => { if (Collection.worn() !== worn) { worn = Collection.worn(); void dress(worn); } });

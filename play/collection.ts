@@ -5,7 +5,7 @@
 
 /** Numbers of Hoozaps. They are never shown to players. */
 type Collection = {
-  /** The one the player began as. He can always be worn and is not in the list. */
+  /** The one the player began as, drawn by chance on the first visit. He can always be worn and is not in the list. */
   own(): number;
   /** Those that were won, the first one first. */
   list(): number[];
@@ -15,10 +15,19 @@ type Collection = {
   changed(tell: () => void): void;
 };
 
-const Collection: Collection & { open(m: PlayModule, own: number): void; add(seed: number): boolean } = (() => {
-  const KEY = 'wildbeat.collection', listeners: (() => void)[] = [];
+const Collection: Collection & { open(m: PlayModule): void; add(seed: number): boolean } = (() => {
+  const KEY = 'wildbeat.collection', FIRST = 'wildbeat.hoozap', listeners: (() => void)[] = [];
   let m: PlayModule | null = null, id = 0n, own = 0, worn = 0, list: number[] = [];
-  const saved = (): number[] => { try { const n: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(n) ? n.map(Number) : []; } catch { return []; } };
+  const saved = (): number[] => { if (location.hash === '#hold') return []; try { const n: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(n) ? n.map(Number) : []; } catch { return []; } };
+  // Who the player is has to be known at once, for the title, long before the rules are there. They check the note in `open`.
+  // Pictures and tests always begin as the plain one, with nothing saved.
+  const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
+  const first = () => {
+    if (location.hash === '#hold') return 0;
+    try { const n = localStorage.getItem(FIRST); if (n && seed(Number(n))) return Number(n); } catch {}
+    const n = crypto.getRandomValues(new Uint32Array(1))[0]; try { localStorage.setItem(FIRST, String(n)); } catch {} return n;
+  };
+  const early = saved(); if (early[0] === 1 && seed(early[1]) && seed(early[2])) [, worn, own] = early; else worn = own = first();
   /** Hands `n` numbers over for the time of one call. */
   const lent = <R>(m: PlayModule, n: number, use: (at: At<Float64Array>) => R) => {
     const size = Math.max(1, n) * 8, at = (m.blood_alloc(size, 16) >>> 0) as At<Float64Array>; if (!at) throw Error('out of memory');
@@ -36,9 +45,9 @@ const Collection: Collection & { open(m: PlayModule, own: number): void; add(see
     wear(seed) { if (!m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
     add(seed) { if (!m || !m.play_kept_add(id, seed, Date.now())) return false; keep(); return true; },
     changed(tell) { listeners.push(tell); },
-    open(module, first) {
-      const note = saved();
-      id = lent(module, note.length, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, first); });
+    open(module) {
+      const note = saved(), began = own;
+      id = lent(module, note.length, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, began); });
       if (!id) throw Error('no room for the collection');
       m = module; read(module); for (const f of listeners) f();
     },
