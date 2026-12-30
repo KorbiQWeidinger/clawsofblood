@@ -60,7 +60,7 @@ const AWAY: f32 = 4.0
 /// Tries the attack he was asked for.
 pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
     let kind = f.strikes.wants()
-    if kind != 0 { f.begin(kind, wish) }
+    if kind != 0 && f.me.stunned <= 0.0 { f.begin(kind, wish) }
 }
 
 /// Begins attack `kind` if he can: a jump goes round what stands in the way, the others find their target.
@@ -118,13 +118,16 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
         f.beat = beat
         match f.mind.think(f.me, f.strikes.now, f.bird, f.others, beat, false, 0.5) {
             .Fly => {}
-            .Strike => { f.me.wind = 0.0 }
+            .Strike { kind } => {
+                f.me.wind = 0.0
+                f.me.kind = kind
+            }
             .Dodge { side } => { f.begin(hoozap_moves.THUNDER, hoozap_moves.Wish { turn: side, climb: 0.2 }) }
         }
     }
-    if f.me.wind >= WIND {
+    if f.me.wind >= f.me.glows() {
         f.me.wind = -1.0
-        if foe is .Some(o) { f.begin(hoozap_moves.THUNDER, at_foe(f.bird, o)) }
+        if foe is .Some(o) { f.begin(f.me.kind, at_foe(f.bird, o)) }
     }
     if foe is .Some(o) && f.mind.fear <= 0.0 {
         let ground = near.ground
@@ -217,6 +220,8 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 let k = f.alone
                 wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
             }
+            // Stunned he only falls.
+            if f.me.stunned > 0.0 && !foot { wants = hoozap_moves.Wish { climb: -0.4 } }
             if f.look <= 0.0 {
                 f.steer = if foot { 0.0 } else { f.wood.steer(f.bird, wants.turn, f.steer) }
                 f.look = 0.05
@@ -344,7 +349,7 @@ pub fn state(id: u64, flock: u64, mut out: [f32]) -> u32 {
     out[1] = g.me.most.to_f32()
     out[2] = g.me.gone
     out[3] = g.me.since
-    out[4] = std.f32.max(0.0, g.me.wind / WIND)
+    out[4] = std.f32.max(0.0, g.me.wind / g.me.glows())
     out[5] = level.to_f32()
     out[6] = if quiet < FIGHTS { 1.0 } else { 0.0 }
     1
@@ -560,6 +565,7 @@ pub fn wild_step(flock: u64, id: u64, dt: f32, now: f64, clock: f64) -> u32 {
     let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         // The jolt of a hit is all they can do to his flight.
         f.bird.speed = g.bird.speed
+        if g.me.stunned > f.me.stunned { f.bird.yaw = g.bird.yaw }
         f.bird.bank = g.bird.bank
         f.bird.climb = g.bird.climb
         f.me = g.me
@@ -645,7 +651,7 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         drawn(b, p, c, lens, aspect, high, size, mut out, o)
         row(mut out, o + DRAWN, math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32()), size)
         row(mut out, o + DRAWN + 4, b.way(), b.speed)
-        row(mut out, o + DRAWN + 8, math.Vec3.new(level.to_f32(), me.health.to_f32() / me.most.to_f32(), std.f32.max(0.0, me.wind / WIND)), me.since)
+        row(mut out, o + DRAWN + 8, math.Vec3.new(level.to_f32(), me.health.to_f32() / me.most.to_f32(), std.f32.max(0.0, me.wind / me.glows())), me.since)
         a.show(b, mut out, o + DRAWN + 12)
         row(mut out, o + DRAWN + 40, p.inside(a.way), me.gone)
         out[o + DRAWN + 23] = me.burst(a)

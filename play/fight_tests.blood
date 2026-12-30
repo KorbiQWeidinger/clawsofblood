@@ -57,12 +57,12 @@ priv fn bout(first: u32, many: u32, watch: f32, active: bool) -> Bout {
         for w in f.all {
             if w.mind.foe == PLAYER && w.me.wind > 0.3 && w.attack.mark != seen {
                 seen = w.attack.mark
-                if hoozap_moves.dice(seen, 99) < watch { if launch(mut g.attack, mut g.bird, wood, hoozap_moves.Wish { turn: 1.0 }, lives) { rest = 0.9 } }
+                if hoozap_moves.dice(seen, 99) < watch { if launch(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, hoozap_moves.Wish { turn: 1.0 }, lives) { rest = 0.9 } }
             }
         }
         if active && rest <= 0.0 && foe is .Some(o) {
             let to = lead(g.bird, o, 0.2)
-            if to.length() < 9.0 && to.dot(g.bird.way()) > 0.6 * to.length() && launch(mut g.attack, mut g.bird, wood, at_foe(g.bird, o), lives) {
+            if to.length() < 9.0 && to.dot(g.bird.way()) > 0.6 * to.length() && launch(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, at_foe(g.bird, o), lives) {
                 rest = 1.0
                 r.tries += 1
             }
@@ -122,14 +122,20 @@ test "one of his level can be beaten, and hits back" {
 }
 
 test "never two strike at the same moment, and jumping aside in the glow saves him" {
-    let calm = bout(1000, 3, 0.0, true)
-    let awake = bout(1000, 3, 1.0, true)
-    assert calm.close == 1 && awake.close == 1
-    assert calm.taken > awake.taken
+    let calm: f32 = 0.0
+    let awake: f32 = 0.0
+    for i in 0..4u32 {
+        let a = bout(1000 + i * 1000, 3, 0.0, true)
+        let b = bout(1000 + i * 1000, 3, 1.0, true)
+        assert a.close == 1 && b.close == 1
+        calm += a.taken.to_f32() / a.time
+        awake += b.taken.to_f32() / b.time
+    }
+    assert calm > awake * 1.5
 }
 
 test "health comes back only after a rest, whole points at a time, and never beyond the most" {
-    let f = Fighter { heal: 2.0 }
+    let f = Fighter { who: PLAYER, heal: 2.0 }
     assert !f.suffer(7, 1, 25) && f.health == 75 && f.by == 7
     for _ in 0..590 { f.rest(1.0 / 60.0) }
     assert f.health == 75
