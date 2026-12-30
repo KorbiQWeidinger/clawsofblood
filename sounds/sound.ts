@@ -132,7 +132,7 @@ var Sound = (() => {
   // Everything below is for `play` and `scene`. The sound page only uses what is above.
   let shop: ReturnType<typeof workshop> | null = null, open = false, muted = false, place = '', turn = 0, busy = 0;
   let music: { gain: GainNode; source: AudioBufferSourceNode } | null = null, timer = 0;
-  const heard: Record<string, number> = {}, postponed = new Map<string, SoundHow>();
+  const heard: Record<string, { at: number; metres: number }> = {}, postponed = new Map<string, SoundHow>();
   const complain = (e: unknown) => console.error('sound', e);
   const allowed = () => open && !muted && !document.hidden && audio?.state === 'running';
 
@@ -142,9 +142,10 @@ var Sound = (() => {
     if (!it) return complain(`there is no event "${name}"`);
     if (!allowed()) { if (how.wait && !muted) postponed.set(name, how); return; }
     // Never more than a few at once: on a phone, sound must not get in the way of the picture.
-    const now = performance.now() / 1000;
-    if (now - (heard[name] ?? -1e9) < it.gap || busy > 5) return;
-    heard[name] = now; busy++;
+    // One further away never holds back a closer one.
+    const now = performance.now() / 1000, metres = how.metres ?? it.metres, last = heard[name];
+    if (wanted.has(name) && metres >= REACH || last && now - last.at < it.gap && metres >= last.metres || busy > 5) return;
+    heard[name] = { at: now, metres }; busy++;
     sound(name, how).catch(complain).finally(() => { busy--; });
   };
   const craftOne = async (it: SoundEvent, how: SoundHow) => {
@@ -153,7 +154,11 @@ var Sound = (() => {
     return buffer(await shop.make({ id: it.id, strength: how.strength ?? it.strength, metres: how.metres ?? it.metres, seed: 1 + Math.floor(Math.random() * 65000), rate: audio.sampleRate }));
   };
   // Calculating takes a moment. What has to start in the same instant is calculated before, always one ahead, and so with
-  // the strength and distance of its event.
+  // the strength and distance of its event. How far away it really is, is only known when it starts: `away` then makes it
+  // quieter and duller. Up to `CLOSE` metres, which is about as far as the camera is behind him, it stays as it is; from
+  // `REACH` on it is silent.
+  const CLOSE = 10, REACH = 150;
+  const away = (metres: number) => ({ level: Math.min(1, CLOSE / metres) * Math.min(1, Math.max(0, (REACH - metres) / (REACH - CLOSE))), hertz: 20000 * 2 ** (-Math.max(0, metres - CLOSE) / 30) });
   const wanted = new Set<string>(), stock: Record<string, Promise<AudioBuffer> | undefined> = {};
   const stockUp = () => {
     if (!open) return;
@@ -161,13 +166,18 @@ var Sound = (() => {
   };
   const prepare = (name: string) => { if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
   const sound = async (name: string, how: SoundHow) => {
-    const it = events[name], { audio, out } = speakers(), ready = stock[name];
+    const it = events[name], { audio, out } = speakers(), ready = stock[name], far = wanted.has(name) ? away(how.metres ?? it.metres) : null;
     if (ready) { stock[name] = undefined; stockUp(); }
-    const b = await (ready ?? craftOne(it, how));
+    const b = await (ready ?? craftOne(it, far ? {} : how));
     if (!allowed()) return;
     const source = audio.createBufferSource(), gain = audio.createGain(), side = audio.createStereoPanner();
-    source.buffer = b; gain.gain.value = it.level; side.pan.value = Math.max(-1, Math.min(1, how.pan ?? 0)) * .8;
-    source.connect(gain).connect(side).connect(out); source.start();
+    source.buffer = b; gain.gain.value = it.level * (far?.level ?? 1); side.pan.value = Math.max(-1, Math.min(1, how.pan ?? 0)) * .8;
+    gain.connect(side).connect(out);
+    if (far && far.hertz < 20000) {
+      const dull = audio.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = far.hertz; dull.Q.value = -3;
+      source.connect(dull).connect(gain);
+    } else source.connect(gain);
+    source.start();
     await new Promise<void>(done => { source.onended = () => { side.disconnect(); done(); }; });
   };
 
