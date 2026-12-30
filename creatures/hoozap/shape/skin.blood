@@ -414,3 +414,49 @@ priv fn Mesh.square(mut c: Mesh, s: Skin, spots: [math.Vec3], ways: [math.Vec3],
         for i in turn { c.index.push(ids[i]) }
     }
 }
+
+/// Draws all points of the skin that lie in one box of side `cell` together into one, and drops the triangles that lose
+/// their area. Points of two areas stay two, at one place, so that the net keeps no gaps and each area its paint.
+pub fn Mesh.simplify(mut c: Mesh, cell: f32) {
+    let places: Map<u64, u64> = Map.new()
+    let sums: Vec<(math.Vec3, math.Vec3, f32)> = []
+    let home: Vec<u64> = []
+    for v in c.verts {
+        // The boxes lie evenly to both sides of the middle.
+        let at = v.pos.scale(1.0 / cell)
+        let key = ((std.f32.floor(at.x + 0.5) + 512.0).to_u64() * 1024 + (std.f32.floor(at.y) + 512.0).to_u64()) * 1024 + (std.f32.floor(at.z) + 512.0).to_u64()
+        let slot = places.lookup(key) ?? sums.len()
+        if slot == sums.len() {
+            places.insert(key, slot)
+            sums.push((math.Vec3.ZERO, math.Vec3.ZERO, 0.0))
+        }
+        let (p, n, k) = sums[slot]
+        sums[slot] = (p.add(v.pos), n.add(v.normal), k + 1.0)
+        home.push(slot)
+    }
+    let made: Map<u64, u32> = Map.new()
+    let verts: Vec<Vertex> = []
+    let to: Vec<u32> = []
+    for i in 0..c.verts.len() {
+        let v = c.verts[i]
+        let key = home[i] * 256 + v.kind.to_u64()
+        let id = made.lookup(key) ?? verts.len().to_u32()
+        if id.to_u64() == verts.len() {
+            made.insert(key, id)
+            let (p, n, k) = sums[home[i]]
+            let pos = p.scale(1.0 / k)
+            // A coat takes its paint from the place itself.
+            verts.push(Vertex { pos, normal: unit3(n), spot: if v.kind <= BODY_COAT { pos } else { v.spot }, ..v })
+        }
+        to.push(id)
+    }
+    let old = c.index.clone()
+    c.verts = verts
+    c.index = []
+    for t in 0..old.len() / 3 {
+        let a = to[old[t * 3].to_u64()]
+        let b = to[old[t * 3 + 1].to_u64()]
+        let d = to[old[t * 3 + 2].to_u64()]
+        if a != b && b != d && a != d { c.tri(a, b, d) }
+    }
+}

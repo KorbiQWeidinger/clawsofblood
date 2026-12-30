@@ -1,0 +1,219 @@
+/// Wild Hoozaps in Voltwood. They fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
+/// from here: they roam round the place they live at, keep above the ground, rest their wings, and make off when somebody
+/// comes close.
+///
+/// The world is cut into squares, and most squares are the home of one of them. Which one follows from the square and from
+/// a stretch of clock time alone, so everyone who is nearby in that time finds the same Hoozaps at home without a word
+/// between them. Where each one flies after that is calculated on every device by itself for now.
+namespace play
+
+/// The side of a square in metres, and how many of a hundred squares are home to one.
+const HOME: f64 = 110.0
+const LIVED_IN: u32 = 62
+/// How long the same ones live there, in seconds.
+pub const STRETCH: f64 = 900.0
+/// They are there from the near distance on, and forgotten beyond the far one.
+const NEAR: f64 = 230.0
+const FAR: f64 = 330.0
+/// The most that fly at the same time.
+pub const MOST: u64 = 14
+/// How far they stray from home.
+const ROAM: f32 = 75.0
+/// Closer than this they notice somebody, and this long they flee, in seconds.
+const ALARM: f32 = 17.0
+const FLIGHT_TIME: f32 = 3.2
+/// After that they calm down for a while, whoever is behind them.
+const CALM: f32 = 5.0
+/// How fast they like to go, and how fast they flee, in metres a second. The player reaches 17 with his wings beating, so
+/// whoever keeps at it catches up.
+const PACE: f32 = 9.5
+const HASTE: f32 = 12.5
+/// How close somebody has to come to catch one, from middle to middle. Their wings span two metres.
+pub const GRASP: f32 = 2.8
+
+/// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
+/// so the odds of the rare looks are those of shape/looks.blood.
+pub fn lives_in(i: i64, j: i64, stretch: u64) -> u32 {
+    let time = (stretch % 1000003).to_u32()
+    let s = voltwood.WORLD + 7001 + time * 8
+    if voltwood.hash(i, j, s) % 100 >= LIVED_IN { return 0 }
+    voltwood.hash(i, j, s + 1) % 2147483646 + 1
+}
+
+pub struct Wild {
+    pub seed: u32
+    square: (i64, i64)
+    home: (f64, f64)
+    pub bird: hoozap_moves.Bird
+    pub pose: hoozap_moves.Pose = hoozap_moves.Pose {}
+    wood: Wood = Wood {}
+    /// Where he was when he last looked at the trees around him.
+    pub looked: [f64; 2] = [1.0e9, 1.0e9]
+    /// How far above the ground he likes to be, and the height he keeps to right now.
+    high: f32
+    level: f32
+    rising: bool = false
+    /// The seconds he still flees; below zero, how long ago that was.
+    fright: f32 = -10.0
+    steer: f32 = 0.0
+    swerve: f32 = 0.0
+    look: f32 = 0.0
+    time: f32 = 0.0
+}
+
+/// All that fly around the player.
+pub struct Flock {
+    pub all: Vec<Wild> = []
+    /// The squares that have been looked at, with whoever lives there.
+    squares: Vec<(i64, i64)> = []
+    /// Those that were caught. They do not come back.
+    pub won: Vec<u32> = []
+    sky: Sky = Sky {}
+    /// Who was caught last and not yet told of.
+    pub caught: u32 = 0
+    /// Where that was.
+    pub spot: [f64; 3] = [0.0, 0.0, 0.0]
+}
+
+/// How far a square is from a place, from its middle.
+priv fn off(q: (i64, i64), x: f64, z: f64) -> f64 {
+    let dx = (q.0.to_f64() + 0.5) * HOME - x
+    let dz = (q.1.to_f64() + 0.5) * HOME - z
+    std.f64.sqrt(dx * dx + dz * dz)
+}
+
+/// A Hoozap at his home in square `(i, j)`.
+pub fn settle(i: i64, j: i64, seed: u32) -> Wild {
+    let part: [f32; 7] = [0.0; 7]
+    for k in 0..7 { part[k] = voltwood.rnd(i, j, seed % 65521 + 90001 + k.to_u32()) }
+    let x = (i.to_f64() + 0.15 + 0.7 * part[0].to_f64()) * HOME
+    let z = (j.to_f64() + 0.15 + 0.7 * part[1].to_f64()) * HOME
+    let high = hoozap_moves.mix(7.0, 17.0, part[2])
+    let level = height(x, z, SEA + 8.0) + high
+    let bird = hoozap_moves.Bird { x, y: level.to_f64(), z, yaw: (part[3] * 2.0 - 1.0) * std.f32.PI, stamina: 0.4 + 0.6 * part[4], beat: part[5] }
+    Wild { seed, square: (i, j), home: (x, z), bird, high, level, time: part[6] * 100.0 }
+}
+
+/// Lets those come into the world whose home is near, one square at a time, and forgets those far away.
+pub fn Flock.gather(mut f: Flock, x: f64, z: f64, stretch: u64, first: bool) {
+    let here = (std.f64.floor(x / HOME).to_i64(), std.f64.floor(z / HOME).to_i64())
+    let kept: Vec<(i64, i64)> = []
+    for q in f.squares { if off(q, x, z) < FAR { kept.push(q) } }
+    f.squares = kept
+    let i: u64 = 0
+    while i < f.all.len() {
+        let b = f.all[i].bird
+        let dx = b.x - x
+        let dz = b.z - z
+        if dx * dx + dz * dz > FAR * FAR { let _ = try f.all.swap_remove(i) } else { i += 1 }
+    }
+    for a in -3i64..=3 {
+        for b in -3i64..=3 {
+            let q = (here.0 + a, here.1 + b)
+            if off(q, x, z) > NEAR || f.squares.contains(q) || f.all.len() >= MOST { continue }
+            // Nobody appears before one's eyes, except when the world begins.
+            f.squares.push(q)
+            if !first && off(q, x, z) < 110.0 { continue }
+            let seed = lives_in(q.0, q.1, stretch)
+            if seed == 0 || f.won.contains(seed) { continue }
+            let same = false
+            for w in f.all { if w.seed == seed { same = true } }
+            if same { continue }
+            f.all.push(settle(q.0, q.1, seed))
+            if !first { return }
+        }
+    }
+}
+
+/// The way round from one direction to another, the short way.
+priv fn around(from: f32, to: f32) -> f32 {
+    let d = to - from
+    d - std.f32.round(d / std.f32.TAU) * std.f32.TAU
+}
+
+/// What he wants to do: the same four wishes a player has. `other` is who might be after him.
+priv fn Wild.wish(mut w: Wild, near: hoozap_moves.Around, other: hoozap_moves.Bird, dt: f32) -> hoozap_moves.Wish {
+    let b = w.bird
+    let y = b.y.to_f32()
+    let dx = (other.x - b.x).to_f32()
+    let dy = (other.y - b.y).to_f32()
+    let dz = (other.z - b.z).to_f32()
+    let far = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+    w.fright -= dt
+    if far < ALARM && w.fright < -CALM { w.fright = FLIGHT_TIME }
+    // The ground he keeps above. Over a gap he holds his height for a while instead of diving into the mist.
+    let ground = near.ground
+    for h in near.ahead { ground = std.f32.max(ground, h) }
+    w.level = std.f32.clamp(ground + w.high, w.level - 0.8 * dt, w.level + 4.0 * dt)
+    let miss = w.level - y
+    if w.fright > 0.0 {
+        // Away from whoever comes, with a swing to the side that changes.
+        let away = std.f32.atan2(-dx, dz) + 0.7 * std.f32.sin(w.time * 1.3)
+        return hoozap_moves.Wish { turn: std.f32.clamp(around(b.yaw, away) * 1.1, -0.8, 0.8), climb: std.f32.clamp(miss * 0.05, -0.35, 0.25), flap: if b.speed < HASTE { 0.6 } else { 0.0 } }
+    }
+    // He wanders in wide bends, and back when he has gone too far.
+    let hx = (w.home.0 - b.x).to_f32()
+    let hz = (w.home.1 - b.z).to_f32()
+    let stray = std.f32.sqrt(hx * hx + hz * hz)
+    let drift = 0.45 * std.f32.sin(w.time * 0.23) + 0.35 * std.f32.sin(w.time * 0.61 + 2.0)
+    let back = std.f32.clamp(around(b.yaw, std.f32.atan2(hx, -hz)) * 0.8, -0.7, 0.7)
+    let turn = hoozap_moves.mix(drift, back, hoozap_moves.smooth(ROAM * 0.6, ROAM, stray))
+    // He beats his wings until he is high enough, then glides until he is not.
+    if miss > 2.0 && b.stamina > 0.3 || b.speed < 7.6 { w.rising = true }
+    if miss < -1.5 || b.stamina < 0.08 { w.rising = false }
+    hoozap_moves.Wish { turn, climb: if w.rising { std.f32.clamp(miss * 0.06, 0.0, 0.35) } else { std.f32.clamp(miss * 0.03, -0.25, 0.0) }, flap: if w.rising && b.speed < PACE + 1.0 { 0.6 } else { 0.0 } }
+}
+
+/// Moves all of them by `dt` seconds up to the forest's time `now`. `player` may be after them.
+pub fn Flock.step(mut f: Flock, player: hoozap_moves.Bird, dt: f32, now: f64) {
+    f.sky.near(player.x, player.z)
+    for i in 0..f.all.len() {
+        let left = std.f32.clamp(dt, 0.0, 0.1)
+        let t = now - left.to_f64()
+        while left > 1.0e-6 {
+            let d = std.f32.min(left, 1.0 / 30.0)
+            f.all[i].step(f.sky, player, d, t)
+            left -= d
+            t += d.to_f64()
+        }
+    }
+}
+
+priv fn Wild.step(mut w: Wild, sky: Sky, player: hoozap_moves.Bird, d: f32, t: f64) {
+    w.time += d
+    let near = sky.around(w.bird, t)
+    let wish = w.wish(near, player, d)
+    w.look -= d
+    if w.look <= 0.0 {
+        w.steer = w.wood.steer(w.bird, wish.turn, w.steer)
+        w.look = 0.10
+    }
+    w.swerve += (w.steer - w.swerve) * hoozap_moves.ease(9.0, d)
+    let wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wish.turn, std.f32.copysign(1.0, w.swerve), std.f32.min(1.0, w.swerve.abs() * 1.3)), ..wish }
+    w.bird.step(wish, near, d)
+    let _ = w.wood.hold(mut w.bird)
+    w.pose.follow(w.bird, wish, d)
+}
+
+/// Which one the player has won right now, if any. **This is the one place that says how.** Until there are fights it is
+/// enough to touch him in the air; then it will be the one who was beaten, and nothing else has to change.
+priv fn Flock.beaten(f: Flock, player: hoozap_moves.Bird) -> Option<u64> {
+    for i in 0..f.all.len() {
+        let b = f.all[i].bird
+        let dx = (b.x - player.x).to_f32()
+        let dy = (b.y - player.y).to_f32()
+        let dz = (b.z - player.z).to_f32()
+        if dx * dx + dy * dy + dz * dz < GRASP * GRASP { return .Some(i) }
+    }
+    .None
+}
+
+/// Takes the one the player has won out of the world. Returns his number, 0 when nobody was.
+pub fn Flock.win(mut f: Flock, player: hoozap_moves.Bird) -> u32 {
+    let .Some(i) = f.beaten(player) else { return 0 }
+    let .Ok(w) = try f.all.swap_remove(i) else { return 0 }
+    f.won.push(w.seed)
+    f.caught = w.seed
+    f.spot = [w.bird.x, w.bird.y, w.bird.z]
+    w.seed
+}
