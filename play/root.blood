@@ -877,11 +877,12 @@ pub fn kept_beat(id: u64, seed: u32, level: u32, person: u32, time: f64) -> u32 
     if ok is .Some(_) { 1 } else { 0 }
 }
 
-/// The player has died at `time`: takes one away, see `Kept.lose`, which also says what `met` is. The note tells who is left and who he is now.
+/// The player has died at `time`: takes one away and returns his number, see `Kept.lose`, which also says what `met` is. The
+/// note tells who is left and who he is now. Below 0 when there is no such collection.
 @export("play_kept_lose")
-pub fn kept_lose(id: u64, met: [f32], time: f64) -> u32 {
+pub fn kept_lose(id: u64, met: [f32], time: f64) -> f64 {
     let ok = std.hot.try_with_box_mut<Kept, u32>(id) { k => k.lose(met, time) }
-    if ok is .Some(_) { 1 } else { 0 }
+    if ok is .Some(seed) { seed.to_f64() } else { -1.0 }
 }
 
 /// Spends one point on value 0 to 5, see `Powers.room`. Returns 0 when there is none, or when that value takes no more.
@@ -1194,7 +1195,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0) + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()
@@ -1204,5 +1205,5 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + strength(id, 1, 100, 1.0) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + strength(id, 1, 100, 1.0) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }
