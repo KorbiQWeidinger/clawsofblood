@@ -6,7 +6,10 @@ What building the first creature and the first biome taught us. `docs/creatures.
 
 - **One step, one look.** After each step Korbi gets a link that opens on the phone, two or three pictures, and one line on what to judge. The next step starts from the verdict.
 - **Order of work, set by Korbi:** the creature and the biome each look right standing still; then the rig and the moves; then both together; then physics and fighting; evolutions last.
+- **Korbi tests each step on its preview first, one step at a time.** Only after the OK is it merged, because merging puts it live. Changes to documents alone don't have to wait.
+- **Try it by hand first.** Menu buttons that could not be clicked once reached Korbi, although every test had passed. The skill `check-look` says how to try a page.
 - **Judge it yourself first.** Compare close-ups with the target picture before showing anything (skill `check-look`). Korbi looks where things meet: neck, eye, wing joint, roots, shores, cliff edges, branch forks.
+- **Minimal.** Build what was asked and nothing beside it. A menu once came with an "invert up and down" switch, a "start over" button and the name of the game, and Korbi had asked for none of them. Before showing something, go through every button, option and line of text on it: who asked for this? If nobody did, take it out and suggest it in words.
 - **Offer choices where taste decides.** Three options for a sound, a few for a menu or a look. Korbi picks before it is built in. Say what you chose yourself, so that it can be overruled.
 - **Name single things.** Every random version has a number, so feedback can be "fern 4821" or "Hoozap 24".
 - **Say what got worse.** Fewer triangles, a lower resolution, something left out on phones: say it with the result.
@@ -66,7 +69,9 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 ## Controls
 
 - Touch, controller, keyboard and mouse all do everything. Korbi uses a Mac: no function keys.
-- Touch controls are invisible on the screen. A controls menu explains them, and later the attack combos.
+- **The game's screen stays as free as possible, and nothing on it explains the controls.** No hint, no key name, no "press A", on no device. Touch controls are invisible.
+- Controls are looked up in the menu. It shows those of the device last used, and changes when another one is used.
+- **As few keys as possible, and the common ones.** Before a new move gets a key of its own, look for one it can share. Attacks are short combinations of two buttons, like Q, QQ, QQE and E in Korbi's example. The exact keys are in `play/controls.ts`.
 - The shared look of menus and buttons is agreed with Korbi before one is built. Until then use the plain ones that exist.
 
 ## Git
