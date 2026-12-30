@@ -14,11 +14,11 @@ uniform mat4 lens; uniform vec3 eye, from, to, way; uniform float unit;
 // Seconds since the attack began, how bright the bolt is, a number for its shape, the smallest width in parts of the distance.
 uniform vec4 now;
 // 0 a bolt, 1 the sparks, 2 a crystal, 3 the ring of its health, 4 feathers, 5 what they trail and leave, 6 the rings of a
-// shock and its rays, 7 the shell around them.
+// shock and its rays, 7 the shell around them, 8 the sparks that run into him while he gathers a charge.
 uniform int kind;
 // How much larger than that of a jump the bolt is.
 uniform float big;
-// The feathers: which of them end at the goal, one bit each, and how long they fly. A shock: how far its shell has grown.
+// The feathers: which of them end at the goal, one bit each, and how long they fly. A shock: how far its shell has grown. Last how much of a charge he has.
 uniform vec4 more;
 // A crystal: its place and size; health from 0 to 1, seconds since it was hit, since it was missed, and since it grew.
 uniform vec4 gem, state;
@@ -35,7 +35,7 @@ vec3 path(int n,float t,float s,vec3 u,vec3 v,float len){
   float far=len/unit; if(n<4) return strand(n,t,s,far);
   if(n<16){
     // Branches leave the heart and run out into the air.
-    float at=hash(vec2(float(n),s))*.92; vec3 root=strand(0,at,s,far), out_=normalize(rnd3(float(n),s+2.)+way*.7);
+    float at=hash(vec2(float(n),s))*.92; if(big>1.) at=.55+.45*at; vec3 root=strand(0,at,s,far), out_=normalize(rnd3(float(n),s+2.)+way*.7);
     return root+unit*big*(out_*t*mix(1.1,3.6,hash(vec2(float(n),s+4.)))+jag(t*4.,s+float(n)*13.)*.42*t);
   }
   // A ring opens where he set off, and one where he comes out.
@@ -90,12 +90,12 @@ void main(){
       vec3 p=dart(i,x,u,v), go=normalize(dart(i,x+.012,u,v)-dart(i,x-.012+.012*step(x,.012),u,v)); float grown=smoothstep(0.,.07,x), t=(float(j)+k.y*.5+.5)/10.;
       vec3 a=normalize(cross(go,vec3(.13,1.,.07))), b=cross(a,go); float w=x*13.+float(i)*2.1; vec3 out_=a*cos(w)+b*sin(w), flat_=cross(out_,go);
       // The quill flies ahead, and the vane bends a little.
-      p+=unit*grown*(go*(.45-1.05*t)+out_*k.x*.125+flat_*(.10*t*t-.03*abs(k.x)));
+      p+=unit*grown*(go*(.55-1.25*t)+out_*k.x*.16+flat_*(.10*t*t-.03*abs(k.x)));
       vK=vec2(k.x,t); vA=1.-gone; vN=flat_; vP=p-eye; gl_Position=lens*vec4(p,1.); return;
     }
     if(j<24){
-      float back=.15, t=(float(j)+k.y*.5+.5)/24., y=x-back*t; if(x-back>fly&&ends) return;
-      y=ends?min(y,fly):y; y=max(y,0.); vec3 q=dart(i,y,u,v), go=normalize(dart(i,y+.01,u,v)-q), s_=jag(y*30.,now.z+float(i)*9.+floor(now.x*20.))*.09*t*unit, p=q+s_; float d=length(p-eye), w=max(.028*unit*(1.-.6*t),d*now.w);
+      float back=.15, t=(float(j)+k.y*.5+.5)/24., y=x-.012-back*t; if(x-back>fly&&ends) return;
+      y=ends?min(y,fly):y; y=max(y,0.); vec3 q=dart(i,y,u,v), go=normalize(dart(i,y+.01,u,v)-q), s_=jag(y*30.,now.z+float(i)*9.+floor(now.x*20.))*.09*t*unit, p=q+s_; float d=length(p-eye), w=max(.020*unit*smoothstep(0.,.12,t)*(1.-.6*t),d*now.w);
       float late=ends?1.-smoothstep(fly,fly+back,x):1.-smoothstep(fly+.10,fly+.38,x);
       vA=(1.-t)*(1.-t)*late*.8; vK=vec2(k.x,0.); vKind=0; gl_Position=lens*vec4(p+normalize(cross(go,p-eye))*k.x*w*4.,1.); return;
     }
@@ -114,11 +114,20 @@ void main(){
       float T=t>6.2831?0.:t; a=ON(T); b=ON(T+e*.5)-ON(T-e*.5); wide=n==0?.055:.035; vA=now.y*now.y*(n==0?1.:.75);
     } else {
       int n=(id-288)/24, i=(id-288)%24; float t=(float(i)+k.y*.5+.5)/24., f=float(n); vec3 dir=normalize(rnd3(f,now.z+2.)*vec3(1.,.7,1.));
-      #define RAY(T) (from+dir*r*mix(.35,1.05,(T))+unit*.30*jag((T)*5.,s+f*11.)*smoothstep(0.,.2,(T)))
+      #define RAY(T) (from+dir*r*mix(.35,1.05,(T))+unit*.30*min(1.,more.z*.3)*jag((T)*5.,s+f*11.)*smoothstep(0.,.2,(T)))
       a=RAY(t); b=RAY(t+.02)-RAY(t-.02); wide=.022*(1.-.7*t); vA=now.y*now.y*now.y*step(.3,hash(vec2(f,s)))*(1.-.5*t);
     }
-    vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit*mix(.4,1.,now.y),d*now.w,d*.02);
+    vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit*mix(.4,1.,now.y)*min(1.,.15+more.z*.3),d*now.w,d*.005);
     vKind=0; vK=vec2(k.x,0.); gl_Position=lens*vec4(a+normalize(cross(b,p)+1e-6)*k.x*wide*4.,1.); return;
+  }
+  if(kind==8){
+    // Fourteen arcs of sixteen pieces: each strikes at him from another side, closer and more often as the charge grows.
+    int id=gl_VertexID/6, n=id/16, i=id%16; float f=float(n), beat=floor(now.x*16.+f*.37), t=(float(i)+k.y*.5+.5)/16., q=now.z+beat*5.+f*13.;
+    if(more.w<=0.||hash(vec2(f,beat))>.35+.65*more.w) return;
+    vec3 dir=normalize(rnd3(f+3.,q)); float r=mix(1.9,1.2,more.w);
+    #define ARC(T) (from+unit*(dir*mix(r,.35,(T))+jag((T)*4.,q)*.34*(1.-(T))))
+    vec3 a=ARC(t), b=ARC(t+.03)-ARC(t-.03), p=a-eye; float d=length(p), wide=clamp(.014*unit*(.3+t),d*now.w,d*.006);
+    vA=more.w*smoothstep(0.,.3,t)*.9; vKind=0; vK=vec2(k.x,0.); gl_Position=lens*vec4(a+normalize(cross(b,p)+1e-6)*k.x*wide*4.,1.); return;
   }
   if(kind==7){
     // 32 by 16 pieces of a sphere.
@@ -191,8 +200,8 @@ pub fn bolt_shader(id: u32) -> str {
 /// come to. The way it goes; the seconds since it began, how bright its lightning is, how far he has come apart, and the
 /// attack's number; how far he is ahead of the camera. Then which attack it is, which feathers end at the goal, one bit
 /// each, how long they fly, how far, how much of a charge can be seen in him, how far
-/// the shell of a shock has grown, and two numbers that are free.
-pub const SHOWN: u64 = 24
+/// the shell of a shock has grown and two free numbers, and last the place of his body and a free number.
+pub const SHOWN: u64 = 28
 
 pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     for i in 0..3 {
@@ -225,6 +234,11 @@ pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     out[at + 19] = a.far
     out[at + 20] = a.charge()
     out[at + 21] = if a.kind == SHOCK { shell(a.time) } else { 0.0 }
-    out[at + 22] = 0.0
-    out[at + 23] = 0.0
+    for i in 22..28u64 { out[at + i] = 0.0 }
+    // Around lightning from the sky everything spreads out level.
+    if a.kind == STRIKE {
+        out[at + 6] = 0.0
+        out[at + 7] = -1.0
+        out[at + 8] = 0.0
+    }
 }

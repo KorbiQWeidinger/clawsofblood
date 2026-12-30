@@ -5,7 +5,7 @@ namespace hoozap_moves
 /// What `see` writes: his left, crown and chest in the world and how far a stroke lifts him, three and one number each;
 /// then the joints; then his speed, how fast he rises and how he is flown: beating his wings, tucked in, stalled. After
 /// that what `Attack.show` writes, how many crystals there are, and what `Target.show` writes for each, and last the joints of his feet.
-const SEEN: u64 = 94
+const SEEN: u64 = 98
 /// The numbers of the attacks begin here, so that the moves can go on counting.
 const ATTACKS: u32 = 20
 /// The moves from here to `AFOOT` are flown, the ones after it happen on the ground.
@@ -128,6 +128,8 @@ pub fn start(which: u32) -> u64 {
         s.time = 0.0
     }
     s.which = which
+    // The dice let these two hit first.
+    if which >= ATTACKS + 4 { s.strikes.now.mark = 3 }
     match std.hot.try_box_new(s) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -160,7 +162,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
         out[i * 4 + 3] = 0.0
     }
     // On the ground he is shown as high as he is above it, less and less the higher he is, so that he stays in the picture.
-    let high = if b.y != 0.0 { b.y.to_f32() - STAND } else { 0.0 }
+    let high = if which >= LANDS && which < AFOOT { b.y.to_f32() - STAND } else { 0.0 }
     out[3] = p.heave / SIZE + 2.6 * (1.0 - std.f32.exp(-high / SIZE / 2.6))
     for i in 0..FEET { out[12 + i] = p.joints[i] }
     out[44] = b.speed
@@ -170,19 +172,19 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     a.show(b, mut out, 48)
     // The way he goes, in his own axes, for the shader that takes him apart.
     let own = p.inside(a.way)
-    out[72] = own.x
-    out[73] = own.y
-    out[74] = own.z
-    out[75] = 0.0
-    out[76] = if which >= ATTACKS && t.life.who > 0 { 1.0 } else { 0.0 }
-    t.show(b.x, b.y, b.z, mut out, 77)
-    for at in [48u64, 51, 54, 61, 77] {
+    out[76] = own.x
+    out[77] = own.y
+    out[78] = own.z
+    out[79] = 0.0
+    out[80] = if which >= ATTACKS && t.life.who > 0 { 1.0 } else { 0.0 }
+    t.show(b.x, b.y, b.z, mut out, 81)
+    for at in [48u64, 51, 54, 61, 72, 81] {
         let v = turned(math.Vec3.new(out[at], out[at + 1], out[at + 2]), math.Vec3.new(0.0, 1.0, 0.0), view)
         out[at] = v.x
         out[at + 1] = v.y
         out[at + 2] = v.z
     }
-    for i in 0..8 { out[86 + i] = p.joints[FEET + i] }
+    for i in 0..8 { out[90 + i] = p.joints[FEET + i] }
     1
 }
 

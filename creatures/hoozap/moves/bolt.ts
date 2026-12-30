@@ -4,7 +4,7 @@
 /** Everything for one picture. Places are from the camera's middle point, `unit` is one metre there. */
 type Strike = {
   lens: Float32Array; eye: Vec3; unit: number;
-  /** What Attack.show writes for each attack, 24 numbers, with its two places moved to where the camera's middle point is. */
+  /** What Attack.show writes for each attack, 28 numbers, with its three places moved to where the camera's middle point is. */
   shown: Float32Array;
   /** The 28 numbers of hoozap_traits: his lightning has his own colour. */
   kin: Float32Array;
@@ -17,11 +17,11 @@ type Strike = {
 
 const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
   const at: Record<string, WebGLUniformLocation | null> = {}, u = (n: string) => at[n] ??= gl.getUniformLocation(p, n);
-  // Mirrored in bolt.blood: strands times pieces, sparks, the ring; six feathers and their trails; rings and rays of a shock, its shell.
-  const none = gl.createVertexArray(), BOLT = 18 * 72 * 6, SPARKS = 150 * 6, RING = 64 * 6, FEATHERS = 60 * 6, TRAILS = 288 * 6, RINGS = 576 * 6, SHELL = 512 * 6;
+  // Mirrored in bolt.blood: strands times pieces, sparks, the ring; six feathers and their trails; rings and rays of a shock, its shell; the arcs of a charge.
+  const none = gl.createVertexArray(), BOLT = 18 * 72 * 6, SPARKS = 150 * 6, RING = 64 * 6, FEATHERS = 60 * 6, TRAILS = 288 * 6, RINGS = 576 * 6, SHELL = 512 * 6, ARCS = 224 * 6;
   /** Blending has to be on already. Returns how many triangles it drew. */
   return (s: Strike) => {
-    const count = s.targets.length / 9, many = s.shown.length / 24; if (!many && !count) return 0;
+    const count = s.targets.length / 9, many = s.shown.length / 28; if (!many && !count) return 0;
     let n = 0; const draw = (kind: number, v: number) => { gl.uniform1i(u('kind'), kind); gl.drawArrays(gl.TRIANGLES, 0, v); n += v / 3; };
     gl.useProgram(p); gl.bindVertexArray(none);
     // Light over light grows brighter, but never past white.
@@ -30,14 +30,17 @@ const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
     gl.uniform4fv(u('dye'), s.kin.subarray(20, 28)); gl.uniform1f(u('snow'), s.kin[19]); gl.uniform1f(u('level'), s.level);
     const thin = 0.8 / s.high;
     for (let i = 0; i < many; i++) {
-      const a = s.shown.subarray(i * 24, i * 24 + 24), [time, glow, , mark] = a.subarray(9), [kind, ends, flies] = a.subarray(16);
+      const a = s.shown.subarray(i * 28, i * 28 + 28), [time, glow, , mark] = a.subarray(9), [kind, ends, flies] = a.subarray(16);
       gl.uniform3fv(u('from'), a.subarray(0, 3)); gl.uniform3fv(u('to'), a.subarray(3, 6)); gl.uniform3fv(u('way'), a.subarray(6, 9)); gl.uniform1f(u('big'), kind === 4 ? 2.4 : 1);
-      gl.uniform4f(u('more'), ends, flies, a[21], 0);
+      gl.uniform4f(u('more'), ends, flies, a[21], a[20]);
       // Lightning from the sky is the bolt of a jump that has just arrived.
       const t = kind === 4 ? time - .42 + .36 : time; gl.uniform4f(u('now'), t, glow, mark, thin);
+      if (kind > 2 && time < 1 && a[20] > 0) { gl.uniform3fv(u('from'), a.subarray(24, 27)); draw(8, ARCS); gl.uniform3fv(u('from'), a.subarray(0, 3)); }
       if (kind === 1 && time < 1.2 || kind === 4 && glow > 0) { if (glow > 0) draw(0, BOLT); draw(1, SPARKS); }
       if (kind === 2) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(4, FEATHERS); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); draw(5, TRAILS); }
       if (kind === 3 && glow > 0) { draw(7, SHELL); draw(6, RINGS); }
+      // Where lightning comes down a small shell bursts as well.
+      if (kind === 4 && t > .36) { const x = t - .36; gl.uniform3fv(u('from'), a.subarray(3, 6)); gl.uniform4f(u('now'), time, Math.exp(-x * 5), mark, thin); gl.uniform4f(u('more'), 0, 0, 3.4 * (1 - Math.exp(-x * 11)), 0); draw(7, SHELL); draw(6, RINGS); }
     }
     for (let i = 0; i < count; i++) {
       const t = s.targets.subarray(i * 9, i * 9 + 9); gl.uniform4f(u('now'), s.clock + i * 1.7, 0, 0, thin); gl.uniform4fv(u('gem'), t.subarray(0, 4)); gl.uniform4fv(u('state'), t.subarray(4, 8));

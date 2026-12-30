@@ -189,7 +189,7 @@ interface Window {
   let solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 288); camAt = room(x, 40); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 336); camAt = room(x, 40); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); newsAt = room(x, 64 * 80); bodyAt = room(x, OTHERS * DRAWN * 4); looksAt = room(x, OTHERS * 12); birthsAt = room(x, OTHERS * 40);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -282,8 +282,8 @@ interface Window {
       }
       gl.bindVertexArray(null);
       // An attack and the crystals. Their places are counted from him, here they are needed from the camera.
-      const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, many = x.play_strikes(id, strikesAt, 72), shown = new Float32Array(x.memory.buffer, strikesAt, many * 24).slice(), targets = v.slice(152, 152 + v[131] * 9);
-      for (let i = 0; i < shown.length; i += 24) { from(shown, i); from(shown, i + 3); } for (let i = 0; i < targets.length; i += 9) from(targets, i);
+      const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, many = x.play_strikes(id, strikesAt, 84), shown = new Float32Array(x.memory.buffer, strikesAt, many * 28).slice(), targets = v.slice(152, 152 + v[131] * 9);
+      for (let i = 0; i < shown.length; i += 28) { from(shown, i); from(shown, i + 3); from(shown, i + 24); } for (let i = 0; i < targets.length; i += 9) from(targets, i);
       strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets, kin: birds.kin(me), clock: clock % 1000, high: canvas.height, level: .5 }); say(targets);
       gl.disable(gl.BLEND);
     };

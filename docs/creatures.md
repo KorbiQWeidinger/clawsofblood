@@ -100,14 +100,15 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
 
 ## Attacks
 
-An attack is a move that takes over the body. `attack.blood` holds its rules, next to the flight and as ignorant of the world.
+`attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. A player and a computer use it in the same way.
 
-- **Taking over and giving back.** While `Attack.holds`, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`.
+- **In what order.** `Attack.plan(kind, …)` finds a target or a way, `Attack.start` pays for it and begins, `Attack.step` lets time pass, and `Attack.strike` is asked once for every other creature after each step: it says what was taken, how they are pushed and for how long they are stunned. What an attack costs, takes, how far it reaches and how long it can be seen coming stand at the top of the file.
+- **Taking over and giving back.** While `Attack.holds`, which only the jump does, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`. What the body does for an attack is laid on top by `Pose.act` in `gesture.blood`.
 - **The same result everywhere.** Places follow from the time since the attack began, a hit is searched along the whole way of a step, damage is a whole number, and the dice are a hash of the attack's number and the target's. A test runs each fight at 20, 30, 60 and 144 frames a second.
-- **Aiming.** Whoever is near the way he is steered is aimed at. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
-- **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one.
-- **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over. In the forest `level` keeps it from bleeding into a white blot.
-- **To try it:** `?move=thunder-jump` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`).
+- **Aiming.** The jump aims at whoever is near the way he is steered, the others at the closest one in front of him, friends included. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
+- **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one. What stands in the way stops the feathers; lightning comes from above.
+- **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over: `Attack.show` writes one attack, and any number of them can be drawn. In the forest `level` keeps it from bleeding into a white blot.
+- **To try it:** `?move=thunder-jump`, `feather-volley`, `thunder-shock` or `lightning-strike` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`).
 
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Gliding close to the ground lands; there he walks, runs and jumps back into the air.
 
