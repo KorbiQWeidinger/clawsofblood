@@ -46,7 +46,7 @@ while IFS= read -r row <&3; do
   (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
     here=$address${below:+/$below} file=$out${below:+/$below}/index.html
     root=$(up "$here")
-    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    sed -E -e "s#(\.\./)+(favicon\.png|apple-touch-icon\.png|manifest\.webmanifest)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
     for old in $(field "$row" 5); do
       old=$old${below:+/$below}
