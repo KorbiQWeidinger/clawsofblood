@@ -1,0 +1,63 @@
+/// The camera follows softly, stays where it was turned, and comes back only while he moves on.
+namespace hoozap_moves
+
+/// How far its view is turned away from the way he goes, from -PI to PI.
+priv fn away(c: Camera, b: Bird) -> f32 {
+    let off = c.ahead() - b.yaw
+    off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
+}
+
+priv fn distance(c: Camera, b: Bird) -> f32 { math.Vec3.new((c.x - b.x).to_f32(), (c.y - b.y).to_f32(), (c.z - b.z).to_f32()).length() }
+
+test "it stays where it was turned while he stands, and drifts back after a while when he flies on" {
+    let stands = Bird { speed: 0.0, on: .Ground }
+    let c = Camera.behind(stands, 1.5)
+    for _ in 0..30 { c.follow(stands, [0.1, 0.0], 1.5, 1.0 / 60.0) }
+    for _ in 0..3600 { c.follow(stands, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    assert (away(c, stands) - 3.0).abs() < 0.05
+    let flies = Bird {}
+    let c = Camera.behind(flies, 1.5)
+    for _ in 0..20 { c.follow(flies, [0.1, 0.0], 1.5, 1.0 / 60.0) }
+    for _ in 0..120 { c.follow(flies, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    assert (away(c, flies) - 2.0).abs() < 0.05
+    for _ in 0..900 { c.follow(flies, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    assert away(c, flies).abs() < 0.05
+}
+
+test "it never turns with a jerk when he does" {
+    let b = Bird {}
+    let c = Camera.behind(b, 1.5)
+    b.yaw = 1.4
+    let old = c.ahead()
+    let fast: f32 = 0.0
+    for _ in 0..240 {
+        c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0)
+        let now = (c.ahead() - old) * 60.0
+        assert (now - fast).abs() < 0.6
+        fast = now
+        old = c.ahead()
+    }
+    assert away(c, b).abs() < 0.05
+}
+
+test "the distance the player chooses is kept, within limits" {
+    let b = Bird {}
+    let c = Camera.behind(b, 1.5)
+    for _ in 0..300 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    let usual = distance(c, b)
+    c.zoom = 2.0
+    for _ in 0..1200 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    assert (distance(c, b) / usual - 2.0).abs() < 0.12
+    c.zoom = 99.0
+    for _ in 0..300 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    assert distance(c, b) < usual * 3.2
+}
+
+test "looking up from the ground it stays above the ground and as far away" {
+    let b = Bird { speed: 0.0, on: .Ground }
+    let c = Camera.behind(b, 1.5)
+    for _ in 0..200 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+    for _ in 0..120 { c.follow(b, [0.0, 0.02], 1.5, 1.0 / 60.0) }
+    assert c.back.y < -0.9
+    assert c.y > b.y + 0.3 && distance(c, b) > 3.0
+}
