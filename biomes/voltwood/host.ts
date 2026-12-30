@@ -10,7 +10,7 @@
     readout.textContent = [`${all.filter(l => !l.startsWith('- ')).length} seconds, ${odd.filter((o, i) => o && !all[i].startsWith('- ')).length} of them below 52 fps`, 'time     fps  longest chip res triangles calls waiting grown place', ...lines.slice(-60)].join('\n');
     return;
   }
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: !!window.Stage?.asked, powerPreference: 'high-performance' });
   if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
     return fail('Voltwood needs floating point render targets, which this device does not offer.');
@@ -68,7 +68,7 @@
 
   try {
     const solid = program(30, 31), leaves = program(30, 32), solidFade = program(30, 37), leavesFade = program(30, 38), sheets = program(35, 36), veins = program(42, 5), sky = program(6, 7), puffs = program(8, 9), water = program(33, 34), falls = program(12, 13),
-      mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, 22);
+      mist = program(14, 15), lay = program(6, 16), drape = program(6, 39), shed = program(40, 41), motes = program(17, 18), bolt = program(19, 18), down = program(6, 20), up = program(6, 21), grade = program(6, window.Stage?.asked ? 43 : 22);
     type Program = ReturnType<typeof program>;
     const none = gl.createVertexArray(), drawn = { triangles: 0, particles: 0, calls: 0 };
     const strip = (corners: number, n: number) => { if (n) { gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, n); drawn.particles += n; drawn.calls++; } };
@@ -205,10 +205,13 @@
 
     const LEVELS = small ? 5 : 6;
     type Target = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number };
-    let T: { w: number; h: number; tex: Target[]; mist: Target; depth: WebGLTexture; both: WebGLFramebuffer; c: WebGLRenderbuffer; d: WebGLRenderbuffer; ms: WebGLFramebuffer };
+    type Picture = { w: number; h: number; tex: Target[]; mist: Target; depth: WebGLTexture; both: WebGLFramebuffer; c: WebGLRenderbuffer; d: WebGLRenderbuffer; ms: WebGLFramebuffer };
+    // The picture being drawn, and those of other sizes whose turn comes again.
+    let T: Picture; const sizes: Picture[] = [];
     const size = (w: number, h: number) => {
       if (T && T.w === w && T.h === h) return;
-      if (T) { [...T.tex, T.mist].forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }); gl.deleteTexture(T.depth); gl.deleteFramebuffer(T.both); gl.deleteRenderbuffer(T.c); gl.deleteRenderbuffer(T.d); gl.deleteFramebuffer(T.ms); }
+      const at = sizes.findIndex(p => p.w === w && p.h === h); if (at >= 0) { T = sizes[at]; return; }
+      if (sizes.length >= (window.Stage?.asked ? 3 : 1)) { const p = sizes.shift()!; [...p.tex, p.mist].forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); }); gl.deleteTexture(p.depth); gl.deleteFramebuffer(p.both); gl.deleteRenderbuffer(p.c); gl.deleteRenderbuffer(p.d); gl.deleteFramebuffer(p.ms); }
       gl.activeTexture(gl.TEXTURE0);
       const tex = [target(w, h)]; for (let i = 1; i <= LEVELS; i++) tex.push(target(Math.max(1, w >> i), Math.max(1, h >> i)));
       const k = small ? 4 : 2, fog = target(Math.ceil(w / k), Math.ceil(h / k), gl.RGBA16F);
@@ -221,7 +224,7 @@
       const c = gl.createRenderbuffer(), d = gl.createRenderbuffer(), ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
       gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.R11F_G11F_B10F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
       gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT32F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
-      T = { w, h, tex, mist: fog, depth, both, c, d, ms };
+      sizes.push(T = { w, h, tex, mist: fog, depth, both, c, d, ms });
     };
 
     /** Something standing, with the form it is in, the one it is leaving, and how far the change is. */
@@ -307,7 +310,7 @@
       return true;
     };
     // A form never jumps into another: over half a second the new one takes over, pixel by pixel.
-    let clock = 0, then = 0, instant = location.hash === '#hold', ease = 1, snap = false;
+    let clock = 0, then = 0, instant = location.hash === '#hold' || !!stage?.asked, ease = 1, snap = false;
     const plan = () => {
       const step = instant || snap ? 1 : Math.min(.1, Math.max(0, clock - then)) / .5; then = clock;
       for (const g of gusts) g.power *= Math.exp(-step * 1.4);
@@ -466,7 +469,7 @@
       if (parts.mist) { use(drape); gl.uniform2f(drape.u('uScale'), w / T.mist.w, h / T.mist.h); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
-      if (U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
+      if (parts.sky && U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
       flyer?.glow?.();
       if (parts.sparks) { use(motes); gl.bindVertexArray(none); strip(4, small ? 400 : 900); } gl.disable(gl.BLEND);
       if (parts.bloom) {
@@ -512,7 +515,7 @@
     const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + groves.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
       settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && !groves.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
-    if (location.hash === '#hold') { note.remove(); world.ready = true; return; }
+    if (location.hash === '#hold' || stage?.asked) { note.remove(); world.ready = true; return; }
 
     // Resolution gives way when pictures come late, and only if that helps: a phone that saves power holds a steady 30
     // pictures a second, which fewer pixels cannot change. A screen shows a picture that is a hair too late a whole turn
