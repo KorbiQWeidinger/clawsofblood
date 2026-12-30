@@ -30,10 +30,11 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
-- [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
+- [flying together](#playing-together) with other players and [accounts](#how-online-progress-survives) whose progress the players keep for each other; no fights between players yet
 - landing, walking and running
 - the [attacks](#fighting), one after the other, the Thunder Jump first
-- collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
+- [fighting](#fighting) wild Hoozaps, with health for both sides
+- collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -81,20 +82,24 @@ flowchart LR
 
 **Proposed**
 
-- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again with a random species at level 1.
+- Common variants are lost more often than rare ones, as often as they are met in the wild. It is one number in the code, `COMMON_FIRST`.
+- The one you begin with is a life too. If you still have the look you wore, you come back as it, otherwise as a random one of yours.
+- When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again as a random new one at level 1.
+- After a defeat, the journey and the birth from the title bring you to a new place, at least 500 metres from the old one.
 
 ## Title screen and spawning
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. No buttons.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. A blinking "join" says that it can start.
-- Enter, A or a touch starts the game. Only then does the spawning begin.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. Then two buttons appear: **Offline** and **Online**.
+- A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
-- The title screen shows how many players are online in total. In the game you see only how many are close.
+- The title screen shows how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
+- People have a name they choose and a yellow level above them, Hoozaps of the computer only a grey level.
 
 **Proposed**
 
@@ -105,7 +110,7 @@ flowchart LR
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon. Stamina is built; health and level appear once they exist:
+**Decided**, inspired by Pokémon:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
@@ -132,15 +137,18 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - **Each species has one level, one health and one stamina, shared by all its variants.** Every Hoozap you have is equally strong, and a look stays only a look.
-- At a level-up you choose what grows: health, stamina, how fast health recovers, or how fast stamina recovers.
+- At a level-up you choose what grows: health, stamina, how fast health recovers, how fast stamina recovers, or speed. Speed grows only slightly: everyone begins at about 60% of the speed from before levels existed and ends at about 75% (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
 - Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. They are built after physics and fighting.
 
 **Proposed**
 
-- A level-up can give several points to spend. Korbi said "maybe".
-- New attacks still come with levels, as decided on 29 December. How they fit with the four values is [open](#open-questions) (question 5).
-- You choose when you are ready. A level-up during a fight never interrupts it.
+- One level gives one point: 10 more health, 10 more stamina, or a fifth more health recovery or a tenth more stamina recovery than at the start, or a little speed. Everyone begins with 100 health and 100 stamina, and damage does not grow with the level.
+- One point adds a tenth of the speed that is still missing: 60% becomes 61.5%, and after ten points it is 70%. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks are equally fast for everyone.
+- Two enemies of your own level make level 2, and each further level takes half an enemy more.
+- Wild creatures have the points of their level too, spread at random.
+- New attacks still come with levels, as decided on 29 December. How they fit with the five values is [open](#open-questions) (question 5).
+- You choose in the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
 - An animal evolves at levels 10 and 25.
 
 ## Fighting
@@ -177,7 +185,14 @@ This replaces the wheel and switching in the middle of a fight.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. Every press strikes at once, and the next one within half a second carries on the combination.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again, costs 28% of the stamina and takes 25 of 100 health. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
-- Creatures always show a glow before they strike. That is your cue to dodge.
+- Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
+- A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
+- **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. Until you are level 3, those of a higher level than yours only fight back. From level 4 on a wild one has all its health, and it dodges and flees more often with each level.
+- **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its circle stays on, the camera looks toward it, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges.
+- When nobody has fought you for 12 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
+- At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes, 4 to 6 seconds, an enemy flies calmly on ahead of you, a little slower than you, so that you get your chance. They fight about 12 metres above the ground, so that nobody has to beat his wings all the time.
+- Health comes back by itself, 10 seconds after the last hit for you and 40 seconds after it for the wild ones.
+- Whoever loses all health is struck by lightning and falls apart into light. The one you beat joins your collection. One beaten by another wild one is nobody's.
 
 ## Creatures
 
@@ -234,33 +249,32 @@ Every player's device grows the same world from the same starting number, so no 
 - A friend's link brings you together.
 - It should work for 1,000 players and more, each with only a few direct connections.
 - A player can use the same account on several devices, but cannot be logged in twice.
-- Nobody should be able to cheat: results are checked by others while someone is online.
-- Progress is never stored on your own device. The devices of other online players hold it and give it back when you return, somewhat like a blockchain.
-- If nobody is playing, everyone starts from scratch.
+- Cheating should be hard, not impossible: progress is a chain of signed steps, somewhat like a blockchain, and other players check and sign each step.
+- The devices of other players hold your progress and give it back when you return. Your own device keeps a copy that is worthless if changed.
+- An account is a secret key, made on your device when you first enter. **Twelve words** bring it to another device.
+- The newest login wins: the older device stops as soon as it hears of it.
+- Offline and online are independent: each has its own Hoozaps, level and lives, and nothing goes from one to the other.
 
 **Proposed**
 
-- An account is a secret key, made on your device when you first enter. **Twelve words**, or a QR code, bring it to another device. The twelve words are Korbi's idea.
-- **The newest login wins.** Each login carries a higher number, signed with the key, and the older device stops as soon as it hears of it. Two devices that cannot reach each other would not notice until they can.
-- Accounts are built after flying together works.
-- About 10 to 20 players can be connected in one spot. That is an estimate to be tested.
+- Everyone has about 8 direct connections, at most about 11, and hears of the others through them. Simulated with 3,000 players, see `docs/together.md`; not yet tried with many real devices.
+- For fights that go on without their player: if nobody else is near, the fight waits for him.
 
-### How progress survives
+### How online progress survives
 
-This is the least proven part of the design, so it gets a small test of its own before the game depends on it. All of it is **Proposed**.
+How it is built, what it prevents and what not: `docs/together.md`.
 
-1. Your key, the twelve words, proves who you are. It is the only thing kept on your device, and it contains no progress.
-2. When something important happens, such as a level-up, players nearby confirm it and sign it.
-3. Several other online players each keep a copy of your signed record.
+1. Your key, the twelve words, proves who you are.
+2. When something changes, a few players check that it can be true and sign it.
+3. About 40 other players each keep a copy of your signed record, and so does your device.
 4. When you return, your device asks for the copies and takes the newest one that carries valid signatures.
-5. If nobody answers, there is no world to return to, and a new one begins.
-
-The introduction could use [Trystero](https://github.com/dmotz/trystero), an existing library that connects browsers through free public relays. It encrypts the introductions, and game data never passes through the relays.
+5. If nobody answers, the copy on your own device counts.
 
 ### What Korbi's rules lead to
 
-- **Playing alone means losing everything when you close the page.** Nobody else holds a copy. Until multiplayer exists, this is true of every session.
-- **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also needs a few light connections to distant players, used only for safekeeping.
+- **What you win online while nobody else is there is lost when you close the page.** Nobody has signed it. Offline progress stays on your device.
+- **Offline progress stays on the device it was made on.** The twelve words do not bring it along.
+- **"Only connect when close" cannot hold for saved progress.** If only neighbours held your copies, walking away from them would strand your progress. So each player also has two connections to distant players.
 - **Without your twelve words, losing your browser data loses your character.** Nobody can reset them, and whoever knows them can play as you.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
@@ -285,10 +299,10 @@ None of these blocks what is being built now.
 | | Question | Default until answered |
 |---|---|---|
 | 1 | How close is an enemy when a fight begins, and when is it over? | Within 40 metres; over when nobody has been that close for 5 seconds |
-| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Not chosen; Korbi has been asked |
-| 3 | What happens to a species' level when its lives run out? | It is kept, and the next defeated enemy of that species makes it playable again |
+| 2 | Which variant is lost at a death? Korbi said both "more likely a less common one" and "same chances as spawn rates", which point in opposite directions. | Common ones more often, by the spawn rates |
+| 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
-| 5 | Do you still pick new attacks when you level, next to the four values? | Yes, at some levels, each designed when its attack is |
+| 5 | Do you still pick new attacks when you level, next to the five values? | Yes, at some levels, each designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
@@ -322,7 +336,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Leaving during a fight | The computer plays on for you, and the result counts | Escaping by reloading the page |
 | Teaming up | Made hard: ranged attacks hit the closest enemy | |
 | World | Many regions | One stormy or one bright style |
-| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina or how fast either recovers; evolution at milestones | Only abilities; only evolution |
+| Levelling | Per species, shared by all its variants; you choose what grows: health, stamina, how fast either recovers or speed; evolution at milestones | Only abilities; only evolution |
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
@@ -339,5 +353,6 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
 | Beaten creatures | You can become them | Only fight them; they fight beside you |
 | Legendaries | One of each in the world | Rare bosses for everyone; group events |
-| Saved progress | Held by other online players, never on your own device | |
+| Offline and online | Two separate states with their own Hoozaps, level and lives | |
+| Saved progress online | Signed by other players and held by them and by your own device; hard to cheat, not impossible | Only with other players, never on your own device |
 | Creatures | Owl, snake, turtle, otter, volt ray, lynx, bat, chameleon, axolotl | Fox, ram, moth, hare, pangolin, stag, octopus, wolf, lemur, beetle |

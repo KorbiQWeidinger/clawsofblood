@@ -5,7 +5,7 @@ namespace hoozap_moves
 /// What `see` writes: his left, crown and chest in the world and how far a stroke lifts him, three and one number each;
 /// then the joints; then his speed, how fast he rises and how he is flown: beating his wings, tucked in, stalled. After
 /// that what `Attack.show` writes, how many crystals there are, and what `Target.show` writes for each, and last the joints of his feet.
-const SEEN: u64 = 85
+const SEEN: u64 = 98
 /// The numbers of the attacks begin here, so that the moves can go on counting.
 const ATTACKS: u32 = 20
 /// The moves from here to `AFOOT` are flown, the ones after it happen on the ground.
@@ -17,7 +17,7 @@ const TIRED: u32 = 12
 const AGAIN: f32 = 6.0
 
 @derive(Copy)
-priv struct Show { which: u32 = 0, time: f32 = 0.0, bird: Bird = Bird {}, pose: Pose = Pose {}, attack: Attack = Attack {}, target: Target = Target {}, next: f32 = 0.0, view: f32 = 0.0 }
+priv struct Show { which: u32 = 0, time: f32 = 0.0, bird: Bird = Bird {}, pose: Pose = Pose {}, strikes: Strikes = Strikes {}, target: Target = Target {}, next: f32 = 0.0, view: f32 = 0.0 }
 
 /// Which way the player steers in move `which`, `t` seconds into it, and how fast the air rises. Its number is its place in
 /// the list in moves.ts.
@@ -80,6 +80,7 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let fly = if s.which < ATTACKS { d } else { s.fight(d) }
         s.bird.step(wish, near, fly)
         s.pose.follow(s.bird, wish, d)
+        s.pose.act(s.strikes.now)
         s.time += d
         if s.which == LANDS && s.time > AGAIN {
             s.bird = Bird { y: 3.7 }
@@ -92,28 +93,32 @@ priv fn Show.go(mut s: Show, dt: f32) {
     }
 }
 
-/// The Thunder Jump, again and again: at a crystal, which drifts to and fro in the second version, or to the side.
+/// One attack again and again: the jump at a crystal, which drifts to and fro in the second version, or to the side; then
+/// the volley, the shock and the strike.
 priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
     let aside = s.which == ATTACKS + 2
+    let kind = if s.which < ATTACKS + 3 { THUNDER } else { VOLLEY + (s.which - ATTACKS - 3) }
     s.target.step(dt)
     s.next -= dt
     if s.next <= 0.0 && !aside && (s.target.life.who == 0 || s.target.over() || s.target.life.health > 0) {
         // A new crystal grows ahead of him, as hurt as the last one was.
         let way = s.bird.way()
-        let far: f32 = 11.0 * 0.9 + 9.0
+        let far: f32 = 11.0 * 0.9 + (match kind { VOLLEY => 17.0, SHOCK => 5.0, _ => 9.0f32 })
         let home = [s.bird.x + (way.x * far).to_f64(), s.bird.y + (way.y * far).to_f64(), s.bird.z + (way.z * far).to_f64()]
         let old = s.target.life
         s.target = Target.at(1, home, math.Vec3.new(1.0, 0.0, 0.0), if s.which == ATTACKS + 1 { 3.0 } else { 0.0 }, 9.0)
         if old.who > 0 && old.health > 0 { s.target.life.health = old.health }
     }
-    if s.next <= 0.0 { s.next = 2.8 }
+    if s.next <= 0.0 { s.next = if kind == THUNDER { 2.8 } else { 3.4 } }
     // He sets off 0.9 seconds later.
-    if s.next <= 1.9 && s.next + dt > 1.9 {
-        let p = s.attack.plan(s.bird, if aside { Wish { turn: if s.attack.mark % 2 == 0 { 0.9 } else { -0.9 } } } else { Wish {} }, [s.target.life])
-        let _ = s.attack.jump(mut s.bird, p, 0, 100.0)
+    let off = if kind == THUNDER { 1.9 } else { 2.5f32 }
+    if s.next <= off && s.next + dt > off {
+        s.bird.worn = false
+        let p = s.strikes.now.plan(kind, s.bird, if aside { Wish { turn: if s.strikes.now.mark % 2 == 0 { 0.9 } else { -0.9 } } } else { Wish {} }, [s.target.life])
+        let _ = s.strikes.begin(mut s.bird, p, 0, 100.0)
     }
-    let left = s.attack.step(mut s.bird, dt)
-    let _ = s.target.meet(s.attack)
+    let left = s.strikes.step(mut s.bird, dt)
+    let _ = s.target.meet(mut s.strikes)
     left
 }
 
@@ -128,6 +133,8 @@ pub fn start(which: u32) -> u64 {
         s.time = 0.0
     }
     s.which = which
+    // The dice let these two hit first.
+    if which >= ATTACKS + 4 { s.strikes.now.mark = 3 }
     match std.hot.try_box_new(s) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -150,7 +157,7 @@ pub fn go(id: u64, dt: f32) -> u32 {
 @export("hoozap_moves_see")
 pub fn see(id: u64, mut out: [f32]) -> u32 {
     if out.len() < SEEN { return 0 }
-    let .Some((b, p, a, t, which, view)) = std.hot.try_with_box<Show, (Bird, Pose, Attack, Target, u32, f32)>(id) { s => (s.bird, s.pose, s.attack, s.target, s.which, s.view) } else { return 0 }
+    let .Some((b, p, a, t, which, view)) = std.hot.try_with_box<Show, (Bird, Pose, Attack, Target, u32, f32)>(id) { s => (s.bird, s.pose, s.strikes.now, s.target, s.which, s.view) } else { return 0 }
     let axes = [p.left, p.crown, p.chest]
     for i in 0..3 {
         let v = turned(axes[i], math.Vec3.new(0.0, 1.0, 0.0), view)
@@ -160,7 +167,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
         out[i * 4 + 3] = 0.0
     }
     // On the ground he is shown as high as he is above it, less and less the higher he is, so that he stays in the picture.
-    let high = if b.y != 0.0 { b.y.to_f32() - STAND } else { 0.0 }
+    let high = if which >= LANDS && which < AFOOT { b.y.to_f32() - STAND } else { 0.0 }
     out[3] = p.heave / SIZE + 2.6 * (1.0 - std.f32.exp(-high / SIZE / 2.6))
     for i in 0..FEET { out[12 + i] = p.joints[i] }
     out[44] = b.speed
@@ -170,19 +177,19 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     a.show(b, mut out, 48)
     // The way he goes, in his own axes, for the shader that takes him apart.
     let own = p.inside(a.way)
-    out[64] = own.x
-    out[65] = own.y
-    out[66] = own.z
-    out[67] = 0.0
-    out[68] = if which >= ATTACKS && t.life.who > 0 { 1.0 } else { 0.0 }
-    t.show(b.x, b.y, b.z, mut out, 69)
-    for at in [48u64, 51, 54, 61, 69] {
+    out[76] = own.x
+    out[77] = own.y
+    out[78] = own.z
+    out[79] = 0.0
+    out[80] = if which >= ATTACKS && t.life.who > 0 { 1.0 } else { 0.0 }
+    t.show(b.x, b.y, b.z, mut out, 81)
+    for at in [48u64, 51, 54, 61, 72, 81] {
         let v = turned(math.Vec3.new(out[at], out[at + 1], out[at + 2]), math.Vec3.new(0.0, 1.0, 0.0), view)
         out[at] = v.x
         out[at + 1] = v.y
         out[at + 2] = v.z
     }
-    for i in 0..8 { out[77 + i] = p.joints[FEET + i] }
+    for i in 0..8 { out[90 + i] = p.joints[FEET + i] }
     1
 }
 
@@ -226,7 +233,7 @@ test "every move shows what its name says" {
     assert shown(10, 3.0).bird.speed > RUN - 0.1
     assert shown(11, 1.6).bird.on == .Air
     assert shown(11, 0.9).bird.on == .Ground
-    assert shown(ATTACKS, 2.0).attack.mark == 1 && shown(ATTACKS, 2.0).target.life.struck == 1
-    assert shown(ATTACKS + 1, 16.0).attack.mark == 6
+    assert shown(ATTACKS, 2.0).strikes.now.mark == 1 && shown(ATTACKS, 2.0).target.life.struck == 1
+    assert shown(ATTACKS + 1, 16.0).strikes.now.mark == 6
     assert shown(ATTACKS + 2, 2.0).bird.x > 8.0
 }

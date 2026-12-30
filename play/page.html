@@ -16,16 +16,32 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none;user-select:none;
 body{background:#070d11}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 #stats{position:fixed;left:calc(16px + var(--safe-l));top:calc(14px + var(--safe-t));margin:0;font:12px/1.45 var(--font);font-variant-numeric:tabular-nums;color:var(--soft);text-shadow:0 1px 2px #000,0 0 6px #000;pointer-events:none}
-body:has(#online:not([hidden])) #stats{top:calc(40px + var(--safe-t))}
+body:has(#online:not([hidden])) #stats{top:calc(62px + var(--safe-t))}
 #note{position:fixed;left:0;right:0;bottom:calc(26px + var(--safe-b));margin:0 auto;padding:0 24px;max-width:46em;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000;pointer-events:none;transition:opacity 1.2s}
 .foe{position:fixed;left:0;top:0;opacity:0;transition:opacity .3s}.foe.on{opacity:1}
-body:has(#menu[open]) .foe{opacity:0}
+body:has(#menu[open]) :is(.foe,.person){opacity:0}
+/* People have a name and a yellow level, the computer's Hoozaps a grey one. */
+.foe b{color:#aab4b8}
+.cover .person{visibility:hidden}
+.person{position:fixed;left:0;top:0;display:grid;justify-items:center;gap:3px;color:var(--ink);font:600 15px/1.2 var(--font);text-shadow:0 1px 2px #000,0 0 6px #000;white-space:nowrap;pointer-events:none}
+.person .ring{width:34px;height:34px;font:600 13px/1 var(--font);color:rgb(255 211 92)}
 #hud{position:fixed;right:calc(14px + var(--safe-r));top:calc(14px + var(--safe-t));display:flex;gap:8px;transition:opacity .3s}
 #hud[hidden]{display:none}
 body:has(#menu[open]) #hud{opacity:0}
 /* Only a finger needs a button for the menu, see Menu.step. */
 #open[hidden]{display:none}
-#open{width:46px;height:46px;border-radius:14px;display:grid;place-items:center}
+/* The same circle as the ones beside it. */
+#open{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,rgb(var(--c-pane)/.30),rgb(var(--c-base)/.30));box-shadow:inset 0 0 0 3.4px var(--key)}
+#menu .back{min-height:46px}
+/* How many players are close, while you play together. */
+#online{position:fixed;left:calc(4px + var(--safe-l));top:calc(15px + var(--safe-t));min-height:44px;padding:0 10px;display:flex;align-items:center;gap:.35em;border:0;background:none;color:var(--ink);font:500 15px/1 var(--font);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000,0 0 6px #000;white-space:pre}
+#online[hidden]{display:none}
+#online::before{content:"";width:8px;height:8px;margin-right:4px;border-radius:50%;background:#5fe39a;box-shadow:0 0 8px #5fe39a90}
+#online.alone::before{background:#c3cdd1;box-shadow:none}
+body:has(#menu[open]) #online{opacity:0}
+.code{width:100%;margin-top:4px;padding:12px 14px;border:0;border-radius:12px;background:rgb(var(--c-base)/.5);color:var(--ink);font:17px/1.4 var(--font);user-select:text;-webkit-user-select:text;resize:none}
+input.code{margin:0;height:50px}
+.pane.words{padding:14px 16px}.words p{margin:0;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 /* Sound is a switch in the menu, and the M key. */
 #mute{display:none!important}
 /* The menu is one sheet over the living game. Nothing is blurred, that would cost the phone its frames. */
@@ -39,6 +55,7 @@ body:has(#menu[open]) #hud{opacity:0}
 .pane{padding:4px}
 /* He stands above the menu, so there the picture stays clear in the middle. */
 #menu{background:linear-gradient(rgb(var(--c-base)/var(--top)),rgb(var(--c-base)/.10) 24%,rgb(var(--c-base)/.10) 40%,rgb(var(--c-base)/var(--top)) 56%,rgb(var(--c-base)/var(--veil)))}
+.grows i{margin-left:auto;color:var(--ink);font-variant-numeric:tabular-nums}
 .moves{padding:6px 14px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:50px}
 .line b{font-weight:500;font-size:17px;white-space:nowrap}
@@ -49,20 +66,19 @@ body:has(#menu[open]) #hud{opacity:0}
 }
 @media (max-height:520px) and (min-aspect-ratio:1/1){#menu[data-page=home] .pane:not(.looks){display:grid;grid-template-columns:1fr 1fr}#menu[data-page=home] .pane:not(.looks)>:last-child:nth-child(odd){grid-column:1/3}#menu header{position:absolute;right:0;z-index:2}#menu #page{padding-top:12px}#menu .name{text-align:left;padding-left:6px}.row,.line{min-height:48px}}
 @media (max-height:520px){.name b{font-size:32px}.name span{margin-top:2px;font-size:16px}#page .dock{gap:8px}#menu header{padding-bottom:4px}.act{min-height:50px}.kinds button{min-height:92px}.kinds .face{width:48px;height:48px}}
-/* The title. The name stands in the forest itself (title.ts); on the page there is only "join". */
+/* The title. The name stands in the forest itself (title.ts); on the page there is only the choice between offline and online. */
 #cover{position:fixed;inset:0;z-index:5;display:none}
 .cover #cover{display:block}
-.cover #hud,.cover #note{visibility:hidden}
-.ready #cover{cursor:pointer}
-#join{position:absolute;left:0;right:0;bottom:calc(max(76px,13vh) + var(--safe-b));margin:0;text-align:center;font:500 clamp(24px,3.6vh,34px)/1 var(--font);color:#fff;text-shadow:0 0 18px rgb(var(--tint,60 160 255)),0 1px 4px #000a;opacity:0}
-.ready #join{animation:join 1.5s ease-in-out infinite}
-@keyframes join{0%,100%{opacity:0}45%,60%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.ready #join{animation:none;opacity:1}}
-#together{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(22px + var(--safe-b));flex:none;min-height:46px;padding:0 20px;font-size:16px}
-#together:disabled{pointer-events:none;opacity:1;color:var(--ink)}
-#together[hidden]{display:none}
-#ask{width:min(420px,calc(100vw - 28px));padding:20px;border:0;color:var(--ink);background:var(--glass),rgb(var(--c-base)/.55)}
-#ask::backdrop{background:#0006}#ask p{margin:0 2px 18px;font-size:17px}
+.cover #hud,.cover #note,.cover #online{visibility:hidden}
+#choose{position:absolute;left:0;right:0;bottom:calc(max(18px,5vh) + var(--safe-b));width:min(660px,calc(100% - 28px));margin:0 auto;visibility:hidden;opacity:0;transform:translateY(10px)}
+.ready #choose{visibility:visible;opacity:1;transform:none;transition:opacity .5s,transform .5s cubic-bezier(.2,.9,.25,1)}
+#choose .acts{max-width:400px;margin:0 auto}
+#told{min-height:1.4em;text-wrap:balance;margin:10px 0 0;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000}
+/* An upright phone with the browser's bars has little room below the name. */
+@media (max-aspect-ratio:1/1) and (max-height:740px){#choose{bottom:calc(10px + var(--safe-b))}#choose .act{min-height:48px}#told{margin-top:8px;font-size:12.5px;line-height:1.35}}
+@media (prefers-reduced-motion:reduce){.ready #choose{transition:none}}
+#else{width:min(420px,calc(100vw - 28px));padding:20px;border:0;color:var(--ink);background:var(--glass),rgb(var(--c-base)/.55)}
+#else::backdrop{background:#0006}#else p{margin:0 2px 18px;font-size:17px}
 .struck{position:fixed;transform:translate(-50%,-50%);font-size:22px;font-weight:600;text-shadow:0 1px 2px #000,0 0 8px #000;pointer-events:none}
 .struck[hidden]{display:none}
 </style>
@@ -71,10 +87,10 @@ body:has(#menu[open]) #hud{opacity:0}
 <canvas id="view" tabindex="0" aria-label="Hoozap flying through the forest Voltwood. Steer with the arrow keys, beat the wings with space, dive with shift. Escape opens the menu."></canvas>
 <pre id="stats" hidden></pre>
 <div id="hud" hidden>
-  <div class="ring" id="level" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
-  <div class="ring" id="stamina" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
-  <div class="ring" id="health" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="20.5"/><circle cx="23" cy="23" r="20.5" pathLength="100"/></svg><b></b></div>
-  <button id="open" class="glass" type="button" aria-label="Menu"><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
+  <div class="ring" id="level" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
+  <div class="ring" id="stamina" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
+  <div class="ring" id="health" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
+  <button id="open" type="button" aria-label="Menu"><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
 </div>
 <p id="note" role="status">Growing Voltwood</p>
 <dialog id="menu" aria-label="Menu">
@@ -82,20 +98,27 @@ body:has(#menu[open]) #hud{opacity:0}
   <div id="page"></div>
 </dialog>
 <main id="cover" aria-label="Wildbeat">
-  <p id="join">join</p>
-  <button id="together" type="button" class="act glass" hidden></button>
+  <div id="choose">
+    <div class="acts"><button type="button" class="act glass" id="go-offline">Offline</button><button type="button" class="act glass" id="go-online" aria-describedby="told">Online</button></div>
+    <p id="told" class="small" role="status"></p>
+  </div>
 </main>
-<dialog id="ask" class="glass" aria-label="Play together"><p id="words"></p><div class="acts"><button type="button" class="act glass" id="yes">Play together</button><button type="button" class="act glass" id="no">Not now</button></div></dialog>
+<dialog id="else" class="glass" aria-label="Playing elsewhere"><p>You are playing on another device.</p><div class="acts"><button type="button" class="act glass" id="here">Play here</button></div></dialog>
 <script>const SHOW="world", WILD=@@WILD@@, BASE="@@BASE@@", MARK="@@MARK@@";</script>
 <script src="../look.js"></script>
 <script src="../sounds/sound.js"></script>
 <script src="@@BASE@@bolt.js?@@MARK@@"></script>
 <script src="@@BASE@@controls.js?@@MARK@@"></script>
 <script src="@@BASE@@looks.js?@@MARK@@"></script>
+<script src="@@BASE@@fights.js?@@MARK@@"></script>
 <script src="@@BASE@@collection.js?@@MARK@@"></script>
 <script src="@@BASE@@flock.js?@@MARK@@"></script>
 <script src="@@BASE@@rings.js?@@MARK@@"></script>
 <script src="@@BASE@@menu.js?@@MARK@@"></script>
+<script src="@@BASE@@words.js?@@MARK@@"></script>
+<script src="@@BASE@@player.js?@@MARK@@"></script>
+<script src="@@BASE@@chain.js?@@MARK@@"></script>
+<script src="@@BASE@@together.js?@@MARK@@"></script>
 <script src="@@BASE@@birth.js?@@MARK@@"></script>
 <script src="@@BASE@@title.js?@@MARK@@"></script>
 <script src="@@BASE@@play.js?@@MARK@@"></script>

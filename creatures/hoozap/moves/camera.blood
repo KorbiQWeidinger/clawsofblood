@@ -59,7 +59,7 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     let off = b.yaw - c.yaw
     let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
     // On the ground he runs where the picture points, so there it follows slowly, and not at all when he comes toward it.
-    let calm = 1.5 * sat(b.speed / RUN) * smooth(3.0, 1.9, off.abs())
+    let calm = 1.5 * sat(b.own() / RUN) * smooth(3.0, 1.9, off.abs())
     // In the air it swings after him like a weight on a spring, so that it neither starts nor stops with a jerk.
     let pull = mix(4.2, 0.0, c.foot) * back
     c.spin += (pull * pull * off - 2.0 * std.f32.max(pull, 3.0) * c.spin) * dt
@@ -68,7 +68,7 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.tilt += (behind_him(b) - c.tilt) * ease(2.2 * back * (if b.speed > 0.3 { 1.0 } else { 0.0 }), dt) + turned[1]
     c.tilt = std.f32.clamp(c.tilt, STEEP[0], STEEP[1])
     c.roll += (b.bank * 0.20 * back - c.roll) * ease(2.5, dt)
-    let fast = smooth(10.0, 32.0, b.speed)
+    let fast = smooth(10.0, 32.0, b.own())
     c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
     c.zoom = std.f32.clamp(c.zoom, ZOOM[0], ZOOM[1])
     c.zoomed += (c.zoom - c.zoomed) * ease(9.0, dt)

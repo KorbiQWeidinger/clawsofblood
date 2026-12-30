@@ -12,12 +12,12 @@ priv fn jumped(there: Life, mark: u64, rate: f32) -> (Bird, Life, u32, u32) {
     let l = there
     let hit: u32 = 0
     let missed: u32 = 0
-    let p = a.plan(b, Wish {}, [l])
-    assert a.jump(mut b, p, 0, 100.0)
+    let p = a.plan(THUNDER, b, Wish {}, [l])
+    assert a.start(mut b, p, 0, 100.0)
     for _ in 0..(rate * 0.8).to_u64() {
         let left = a.step(mut b, 1.0 / rate)
         match a.strike(mut l) {
-            .Hit { hurt: _ } => { hit += 1 }
+            .Hit { hurt: _, push: _, stun: _ } => { hit += 1 }
             .Missed => { missed += 1 }
             .Nothing => {}
         }
@@ -31,7 +31,7 @@ priv fn score(l: Life) -> u32 {
     let n: u32 = 0
     for mark in 0..400u64 {
         let a = Attack { mark }
-        if !a.plan(Bird {}, Wish {}, [l]).missed { n += 1 }
+        if !a.plan(THUNDER, Bird {}, Wish {}, [l]).missed { n += 1 }
     }
     n
 }
@@ -39,8 +39,8 @@ priv fn score(l: Life) -> u32 {
 test "a jump goes 10.5 metres, takes him 0.37 seconds and ends in flight" {
     let b = Bird {}
     let a = Attack {}
-    let p = a.plan(b, Wish {}, [])
-    assert a.jump(mut b, p, 0, 100.0)
+    let p = a.plan(THUNDER, b, Wish {}, [])
+    assert a.start(mut b, p, 0, 100.0)
     let time: f32 = 0.0
     while a.holds() {
         time += 1.0 / 240.0 - a.step(mut b, 1.0 / 240.0)
@@ -58,7 +58,7 @@ test "every jump tells once whether it hit, the same at any frame rate" {
         let l = Life { x: 1.8, go: math.Vec3 { x: 6.0, y: 0.0, z: 0.0 }, ..THERE }
         let first = jumped(l, mark, 60.0)
         assert first.2 + first.3 == 1
-        assert first.1.health == 100 - (if first.2 == 1 { JUMP_HURT } else { 0 })
+        assert first.1.health == 100 - (if first.2 == 1 { hurt(THUNDER) } else { 0 })
         for rate in [20.0f32, 30.0, 144.0] {
             let other = jumped(l, mark, rate)
             assert other.2 == first.2 && other.3 == first.3
@@ -71,7 +71,7 @@ test "a miss goes past, a hit goes through" {
     let hit = false
     let missed = false
     for mark in 0..80u64 {
-        let p = Attack { mark }.plan(Bird {}, Wish {}, [Life { x: 2.0, ..THERE }])
+        let p = Attack { mark }.plan(THUNDER, Bird {}, Wish {}, [Life { x: 2.0, ..THERE }])
         let to = math.Vec3.new(2.0, 0.0, -8.0 + 11.0 * APART * 0.5)
         let beside = to.sub(p.ways[0].scale(to.dot(p.ways[0]))).length()
         if p.missed {
@@ -106,10 +106,10 @@ test "he aims at the closest one in front of him and at nobody behind or too far
     let behind = Life { x: 0.0, y: 60.0, z: 5.0, who: 3 }
     let aside = Life { x: 8.0, y: 60.0, z: -4.0, who: 4 }
     let a = Attack {}
-    assert a.plan(Bird {}, Wish {}, [far, behind, aside, near]).aimed == 1
-    assert a.plan(Bird {}, Wish {}, [behind, aside]).aimed == 0
-    assert a.plan(Bird {}, Wish { turn: 0.9 }, [far, behind, aside, near]).aimed == 4
-    assert a.plan(Bird {}, Wish {}, [Life { health: 0, ..near }]).aimed == 0
+    assert a.plan(THUNDER, Bird {}, Wish {}, [far, behind, aside, near]).aimed == 1
+    assert a.plan(THUNDER, Bird {}, Wish {}, [behind, aside]).aimed == 0
+    assert a.plan(THUNDER, Bird {}, Wish { turn: 0.9 }, [far, behind, aside, near]).aimed == 4
+    assert a.plan(THUNDER, Bird {}, Wish {}, [Life { health: 0, ..near }]).aimed == 0
 }
 
 test "it costs stamina, and without enough of it nothing happens" {
@@ -117,25 +117,25 @@ test "it costs stamina, and without enough of it nothing happens" {
     let a = Attack {}
     let n: u32 = 0
     for _ in 0..10 {
-        let p = a.plan(b, Wish {}, [])
-        if a.jump(mut b, p, 0, 100.0) { n += 1 }
+        let p = a.plan(THUNDER, b, Wish {}, [])
+        if a.start(mut b, p, 0, 100.0) { n += 1 }
         let _ = a.step(mut b, 0.29)
         let _ = a.step(mut b, 0.5)
     }
     assert n == 3
-    assert b.stamina > 0.0 && b.stamina < JUMP_COST
+    assert b.stamina > 0.0 && b.stamina < cost(THUNDER)
     let w = Bird { worn: true }
     let c = Attack {}
-    let p = c.plan(w, Wish {}, [])
-    assert !c.jump(mut w, p, 0, 100.0)
+    let p = c.plan(THUNDER, w, Wish {}, [])
+    assert !c.start(mut w, p, 0, 100.0)
     assert w.stamina == 1.0
 }
 
 test "he does not jump into a wall, and looks for a way over it" {
     let b = Bird {}
     let a = Attack {}
-    let p = a.plan(b, Wish {}, [])
-    assert !a.jump(mut b, p, 0, 2.0)
+    let p = a.plan(THUNDER, b, Wish {}, [])
+    assert !a.start(mut b, p, 0, 2.0)
     assert b.stamina == 1.0
     assert best([3.0, 9.0, 20.0, 20.0]) == 2
     assert best([3.0, 9.0, 5.0, 4.0]) == 1
@@ -145,10 +145,184 @@ test "he does not jump into a wall, and looks for a way over it" {
 test "right is right, and up is up" {
     let b = Bird {}
     let a = Attack {}
-    let r = a.plan(b, Wish { turn: 1.0 }, [])
+    let r = a.plan(THUNDER, b, Wish { turn: 1.0 }, [])
     assert r.ways[0].x > 0.7
-    assert a.plan(b, Wish { climb: 1.0 }, []).ways[0].y > 0.5
-    assert a.jump(mut b, r, 0, 100.0)
+    assert a.plan(THUNDER, b, Wish { climb: 1.0 }, []).ways[0].y > 0.5
+    assert a.start(mut b, r, 0, 100.0)
     while a.holds() { let _ = a.step(mut b, 1.0 / 60.0) }
     assert b.x > 8.4 && b.yaw > 0.9
+}
+
+/// Lets attack `kind` number `mark` loose at `there`, which evades with `evade` from the moment it begins. Returns what is
+/// left of the target, what it lost, how it was pushed and stunned, and how often it was told of a miss.
+priv fn shot(kind: u32, there: Life, mark: u64, rate: f32) -> (Life, i32, math.Vec3, f32, u32) {
+    let b = Bird {}
+    let a = Attack { mark }
+    let l = there
+    let lost: i32 = 0
+    let pushed = STILL
+    let stunned: f32 = 0.0
+    let missed: u32 = 0
+    let p = a.plan(kind, b, Wish {}, [l])
+    assert a.start(mut b, p, 0, 100.0)
+    for _ in 0..(rate * 2.0).to_u64() {
+        let left = a.step(mut b, 1.0 / rate)
+        assert left > 0.0
+        b.step(Wish {}, SKY, left)
+        l.x += (l.go.x / rate).to_f64()
+        l.z += (l.go.z / rate).to_f64()
+        match a.strike(mut l) {
+            .Hit { hurt, push, stun } => {
+                lost += hurt
+                pushed = push
+                stunned = stun
+            }
+            .Missed => { missed += 1 }
+            .Nothing => {}
+        }
+    }
+    assert a.over()
+    (l, lost, pushed, stunned, missed)
+}
+
+test "volley, shock and strike come out the same at any frame rate" {
+    for kind in [VOLLEY, SHOCK, STRIKE] {
+        let hit = false
+        let missed = false
+        for mark in 0..60u64 {
+            let l = Life { x: 2.0, z: (if kind == VOLLEY { -20.0 } else { -4.0 }), go: math.Vec3 { x: 5.0, y: 0.0, z: 0.0 }, ..THERE }
+            let first = shot(kind, l, mark, 60.0)
+            assert first.0.health == 100 - first.1 && first.1 <= hurt(kind)
+            assert if first.1 == 0 { first.4 == 1 } else { first.4 == 0 }
+            if first.1 > 0 { hit = true } else { missed = true }
+            for rate in [20.0f32, 30.0, 144.0] {
+                let other = shot(kind, l, mark, rate)
+                assert other.1 == first.1 && other.4 == first.4
+            }
+        }
+        // All six feathers hardly ever miss together.
+        assert hit && (missed || kind == VOLLEY)
+    }
+}
+
+test "feathers hit one by one, and mostly" {
+    let sum: i32 = 0
+    let some = false
+    for mark in 0..100u64 {
+        let lost = shot(VOLLEY, Life { z: -20.0, ..THERE }, mark, 60.0).1
+        assert lost % 3 == 0
+        if lost > 0 && lost < hurt(VOLLEY) { some = true }
+        sum += lost
+    }
+    assert some && sum > 1300 && sum < 1700
+}
+
+test "the volley takes the closest one in front of him, whoever it is" {
+    let friend = Life { z: -12.0, who: 1, ..THERE }
+    let enemy = Life { z: -20.0, who: 2, ..THERE }
+    let behind = Life { z: 6.0, who: 3, ..THERE }
+    let away = Life { z: -40.0, who: 4, ..THERE }
+    let a = Attack {}
+    assert a.plan(VOLLEY, Bird {}, Wish {}, [enemy, behind, friend, away]).aimed == 1
+    assert a.plan(VOLLEY, Bird {}, Wish {}, [behind, away]).aimed == 0
+}
+
+test "a wall stops the feathers" {
+    let b = Bird {}
+    let a = Attack {}
+    let l = Life { z: -20.0, ..THERE }
+    let p = a.plan(VOLLEY, b, Wish {}, [l])
+    assert a.start(mut b, p, 0, 8.0)
+    for _ in 0..90 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        let _ = a.strike(mut l)
+    }
+    assert l.health == 100 && a.walled && a.finds == 0
+}
+
+test "a shock reaches everyone who flies around him, pushes them away and stuns them" {
+    let hits: u32 = 0
+    for mark in 0..40u64 {
+        for way in [(4.0f64, 0.0f64), (-4.0, -3.0), (0.0, 3.0)] {
+            let l = Life { x: way.0, z: way.1, go: math.Vec3 { x: 0.0, y: 0.0, z: -11.0 }, ..THERE }
+            let r = shot(SHOCK, l, mark, 60.0)
+            if r.1 == 0 { continue }
+            hits += 1
+            assert r.3 > 0.5 && r.2.length() > 10.0
+            assert way.0 == 0.0 || (r.2.x > 0.0) == (way.0 > 0.0)
+        }
+        assert shot(SHOCK, Life { z: 16.0, ..THERE }, mark, 60.0).4 == 0
+    }
+    assert hits > 95
+}
+
+test "whoever has turned into lightning can't be hit" {
+    for kind in [VOLLEY, SHOCK, STRIKE] {
+        for mark in 0..20u64 { assert shot(kind, Life { evade: 1.0, z: -5.0, ..THERE }, mark, 60.0).1 == 0 }
+    }
+}
+
+test "the strike takes the most, and the more an attack does the more it costs" {
+    assert hurt(STRIKE) > hurt(THUNDER) && hurt(THUNDER) > hurt(VOLLEY)
+    assert cost(STRIKE) > cost(THUNDER) && cost(THUNDER) > cost(VOLLEY)
+    assert cost(VOLLEY) + cost(SHOCK) + cost(STRIKE) < 1.0
+}
+
+/// Presses `buttons`, `gap` seconds after each other, and returns the attacks that came of it, as digits.
+priv fn pressed(buttons: [u32], gap: f32) -> u32 {
+    let s = Strikes {}
+    let b = Bird {}
+    let all: u32 = 0
+    let time: f32 = 0.0
+    let next: u64 = 0
+    for _ in 0..200 {
+        if next < buttons.len() && time >= gap * next.to_f32() {
+            s.press(buttons[next])
+            next += 1
+        }
+        let kind = s.wants()
+        if kind != 0 {
+            let p = s.now.plan(kind, b, Wish {}, [])
+            if s.begin(mut b, p, 0, 100.0) { all = all * 10 + kind }
+        }
+        let _ = s.step(mut b, 1.0 / 60.0)
+        time += 1.0 / 60.0
+    }
+    all
+}
+
+test "two buttons make four attacks, quickly pressed or slowly" {
+    assert pressed([1], 0.2) == VOLLEY
+    assert pressed([2], 0.2) == THUNDER
+    for gap in [0.12f32, 0.25, 0.45] {
+        assert pressed([1, 1], gap) == VOLLEY * 10 + SHOCK
+        assert pressed([1, 1, 2], gap) == VOLLEY * 100 + SHOCK * 10 + STRIKE
+    }
+    assert pressed([1, 2], 0.3) == VOLLEY * 10 + THUNDER
+    // Too late for a combination: each stands alone.
+    assert pressed([1, 1], 0.7) == VOLLEY * 10 + VOLLEY
+}
+
+test "whoever turns toward an enemy and jumps means him, and whoever turns away jumps away" {
+    let a = Attack {}
+    let foe = Life { who: 7, x: 2.6, y: 60.0, z: -7.0 }
+    let ahead = Life { who: 8, y: 60.0, z: -9.0 }
+    let right = Life { who: 9, x: 8.0, y: 60.0, z: -3.0 }
+    assert a.plan(THUNDER, Bird {}, Wish { turn: 1.0 }, [foe]).aimed == 7
+    assert a.plan(THUNDER, Bird {}, Wish {}, [foe]).aimed == 7
+    assert a.plan(THUNDER, Bird {}, Wish { turn: -1.0 }, [foe]).aimed == 0
+    // Whoever is where he steers comes first.
+    assert a.plan(THUNDER, Bird {}, Wish { turn: 1.0 }, [ahead, right]).aimed == 9
+}
+
+test "the target he keeps is found further to the side, but whoever is closer in front takes the feathers" {
+    let a = Attack { mark: 5 }
+    let aside = Life { x: 7.0, y: 60.0, z: -6.0, who: 7 }
+    let front = Life { y: 60.0, z: -5.0, who: 8 }
+    for kind in [THUNDER, VOLLEY] {
+        assert a.plan(kind, Bird {}, Wish {}, [aside]).aimed == 0
+        assert a.plan_at(kind, Bird {}, Wish {}, [aside], 7).aimed == 7
+    }
+    assert a.plan_at(VOLLEY, Bird {}, Wish {}, [aside, front], 7).aimed == 8
+    assert a.plan_at(THUNDER, Bird {}, Wish { turn: -1.0 }, [aside], 7).aimed == 0
 }

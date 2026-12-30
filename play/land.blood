@@ -116,9 +116,9 @@ priv fn Wood.free(w: Wood, b: hoozap_moves.Bird, yaw: f32, far: f32, over: f32) 
     far * 1.2
 }
 
-/// How far an attack can carry him along `way`: up to a whole jump, and short of whatever he would run into.
-pub fn Wood.room(w: Wood, b: hoozap_moves.Bird, way: math.Vec3) -> f32 {
-    let most = hoozap_moves.JUMP + 1.5
+/// How far the way of an attack is free along `way`: up to `far` metres, and short of whatever it would run into.
+pub fn Wood.room(w: Wood, b: hoozap_moves.Bird, way: math.Vec3, far: f32) -> f32 {
+    let most = far + 1.5
     let from = hoozap_moves.sets_off(b)
     let flat = std.f32.max(std.f32.sqrt(way.x * way.x + way.z * way.z), 0.05)
     let d: f32 = 0.0
@@ -148,13 +148,13 @@ pub fn Wood.perch(w: Wood, b: hoozap_moves.Bird, far: f32, side: f32, up: f32) -
 }
 
 /// How much height he can win from his speed without beating his wings.
-priv fn spare(b: hoozap_moves.Bird) -> f32 { std.f32.max(1.2, (b.speed * b.speed - 49.0) / 19.6 * 0.7) }
+priv fn spare(b: hoozap_moves.Bird) -> f32 { std.f32.max(1.2, (b.own() * b.own() - 49.0) / 19.6 * 0.7 * b.swift) }
 
 /// Where he should turn to, from -1 to 1, so that he does not fly into something. 0 while the way ahead is free.
 ///
 /// It looks one and a half seconds ahead and picks the side with more room, or the one the player is turning to.
 pub fn Wood.steer(w: Wood, b: hoozap_moves.Bird, ask: f32, last: f32) -> f32 {
-    let far = std.f32.max(b.speed * 1.7, 13.0)
+    let far = std.f32.max(b.speed * 1.7, 13.0 * b.swift)
     let over = spare(b)
     let ahead = std.f32.min(w.free(b, b.yaw, far, over), std.f32.min(w.free(b, b.yaw + 0.10, far, over), w.free(b, b.yaw - 0.10, far, over)))
     if ahead > far { return 0.0 }
@@ -216,7 +216,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     } else if into > 0.0 {
         let right = cy * nx + sy * nz
         b.yaw += (if right >= 0.0 { 1.0 } else { -1.0 }) * into * 0.09
-        b.speed = std.f32.max(b.speed * (1.0 - 0.03 * into), hoozap_moves.STALL + 0.8)
+        b.speed = std.f32.max(b.speed * (1.0 - 0.03 * into), (hoozap_moves.STALL + 0.8) * b.swift)
     }
     true
 }

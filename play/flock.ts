@@ -14,6 +14,8 @@ type InFlock = {
   whole?: number; tint?: readonly number[];
   /** How far an attack has taken him apart, 0 to 1, and the way he goes in his own axes. */
   burst?: readonly [number, number, number, number];
+  /** How brightly he crackles beyond what he does by himself, 0 to 1. */
+  charge?: number;
   /** Somebody else's: comes before the wild ones when the limit is tight. */
   player?: boolean;
 };
@@ -126,7 +128,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean): F
     gl.uniform4f(bird.u('burst'), ...(b.burst ?? NONE));
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
     gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('feet'), n.subarray(64, 72)); gl.uniform4fv(bird.u('kin'), kin(b.seed));
-    gl.uniform3f(bird.u('pulse'), t, 0, blink(t)); gl.uniform1f(bird.u('surge'), surge(t));
+    gl.uniform3f(bird.u('pulse'), t, b.charge ?? 0, blink(t)); gl.uniform1f(bird.u('surge'), Math.max(surge(t), b.charge ?? 0));
     gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
     gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35); gl.uniform2f(bird.u('gaze'), 0, 0);
   };
