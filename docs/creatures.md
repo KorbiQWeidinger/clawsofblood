@@ -55,7 +55,7 @@ adds feathers asks `Mesh.pick(full, light, far)` for its numbers. `play/flock.ts
 distance and keeps the sum below a limit; players come before wild ones. A mesh grows in a worker and appears when it is ready.
 
 **The egg** is in `creatures/hoozap/egg.blood`: a shell in sixteen pieces and its own small shader. One number, the seconds since hatching, moves
-all of it, so an egg looks the same to everyone. `?hatch` behind the game's address starts at a nest where an egg hatches every few seconds. For
+all of it, so an egg looks the same to everyone. `?hatch` behind the game's address starts at a nest where an egg hatches about every twelve seconds. For
 pictures with `#hold`: `flight.nest(metres, seconds)` goes to the next nest, `flight.wait(seconds)` lets time pass while the camera stays.
 
 ## Rig

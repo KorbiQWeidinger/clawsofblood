@@ -69,7 +69,9 @@ Metres, seconds and radians. `y` is up. At yaw 0 one looks along -z, a positive 
 ## Controls
 
 - Touch, controller, keyboard and mouse all do everything. Korbi uses a Mac: no function keys.
-- Touch controls are invisible on the screen. A controls menu explains them, and later the attack combos.
+- **The game's screen stays as free as possible, and nothing on it explains the controls.** No hint, no key name, no "press A", on no device. Touch controls are invisible.
+- Controls are looked up in the menu. It shows those of the device last used, and changes when another one is used.
+- **As few keys as possible, and the common ones.** Before a new move gets a key of its own, look for one it can share. Attacks are short combinations of two buttons, like Q, QQ, QQE and E in Korbi's example. The exact keys are in `play/controls.ts`.
 - All menus and buttons share one look, chosen by Korbi: `docs/menus.md`.
 
 ## Git

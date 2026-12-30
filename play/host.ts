@@ -35,17 +35,9 @@ interface Window {
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
 
-  // Short words at the start and when another device is picked up. The menu has the whole list.
-  const HINTS: Record<Device, string> = {
-    keys: 'Space beats the wings, the arrow keys steer, Shift dives. Esc shows all controls.',
-    touch: 'Left thumb steers. Hold the right thumb to beat the wings, pull it down to dive.',
-    pad: 'Left stick steers, A beats the wings, B dives. Options shows all controls.',
-  };
   let quiet = 0, started = false;
-  const say = (words: string, then?: string) => { if (!started) return; hint.textContent = words; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { if (then) say(then); else hint.style.opacity = '0'; }, 7000); };
-  const CHASE = 'Sparks lead to wild Hoozaps. Touch one in the air to catch it.';
-  const tell = (d: Device) => say(HINTS[d], WILD && !Collection.list().length ? CHASE : undefined);
-  const controls = Controls(canvas, tell); Menu.begin(controls, { again: () => start(...HOME) });
+  const say = (words: string) => { hint.textContent = words; hint.style.opacity = '1'; clearTimeout(quiet); quiet = setTimeout(() => { hint.style.opacity = '0'; }, 7000); };
+  const controls = Controls(canvas); Menu.begin(controls, { again: () => start(...HOME) });
 
   const HOME = [0, 17, 34, 0] as const, VIEW = 104, REACH = 44, WILDS = 14, SHOWN = 76, EGGS = 24, SPARKS = 34, BURST = 150;
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
@@ -55,7 +47,7 @@ interface Window {
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
   let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
-  let ahead = 0, turns = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch'), tag = $('tag');
+  let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch'), tag = $('tag');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
@@ -88,8 +80,8 @@ interface Window {
   const nextEgg = (now: number) => { if (!x.play_wild_nest(flock, id, clock(now), camAt, 5)) return null; const [a, b, c, yaw, wait] = new Float64Array(x.memory.buffer, camAt, 5); return { x: a, y: b, z: c, yaw, wait }; };
   const hunt = (dt: number, now: number) => {
     x.play_where(id, camAt, 5); const [px, , pz] = new Float64Array(x.memory.buffer, camAt, 3); if (Math.hypot(px - nested[0], pz - nested[1]) > 40) roosts(px, pz, HELD ? 400 : nested[0] > 1e8 ? 150 : 0); else if (plots.length && ++turns % 3 === 0) survey(...plots.pop()!);
-    // To try it out the clock of the nests jumps ahead, so that nobody has to wait long for an egg.
-    if (HATCH) { const e = nextEgg(now); if (e && e.wait > 12 && e.wait < 745) ahead += e.wait - 8; }
+    // To try it out the clock of the nests jumps ahead, but not before the last young one has left his shell.
+    if (HATCH && now > leap) { const e = nextEgg(now); if (e && e.wait > 5) { ahead += e.wait - 5; leap = now + 12; } }
     const won = x.play_wild_step(flock, id, dt, now, clock(now));
     // One of them at a time learns what stands around him, so that no picture has to wait for all.
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
@@ -212,7 +204,7 @@ interface Window {
     view(U, w, h) { x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[99].toFixed(0)} m high`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; tell(controls.device); },
+    ready() { started = true; window.flight.ready = true; $('hud').hidden = false; },
   };
   let held = 0;
   window.flight = {

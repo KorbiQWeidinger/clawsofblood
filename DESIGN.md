@@ -21,7 +21,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Moves**: flying. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Later: landing when close to the ground, walking, running, and jumping back into the air.
-- **Controls**: controller, touch, keyboard and mouse. Touch controls are invisible on the screen. A controls menu shows them, and later the attack combos.
+- **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
 - In the game, the frame rate is off by default and can be turned on in the menu.
@@ -31,9 +31,13 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the shared menu look, in the game and on all pages
 - the [title screen and spawning](#title-screen-and-spawning)
 - [flying together](#playing-together) with other players, as the first step of multiplayer: no fights and no accounts yet
+- landing, walking and running
+- the [attacks](#fighting), one after the other, the Thunder Jump first
 - collecting wild Hoozaps. **Proposed** until attacks exist: you catch one by touching it in flight, and the collection is kept on your device for the time being. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
 
-**The order after that**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
+Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
+
+**The larger order**, decided: the creature and the biome right, each alone; the rig with flying and landing; both together; physics and fighting; then evolutions.
 
 ## Rare looks
 
@@ -71,7 +75,8 @@ flowchart LR
 - **Dying removes a random one** from the collection of that species. Rarity plays a part in which one; how is [open](#open-questions) (question 2).
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
-- A few computer-controlled creatures are around you at the start.
+- Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
+- Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone.
 - The game should be something to play forever, and the best in its category.
 
 **Proposed**
@@ -82,10 +87,10 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows only an animation, made of particles in a 3D landscape.
-- Red lightning strikes a dark valley. Each strike is a heartbeat, and its branches spread through the ground like blood vessels. The red is a nod to Bloodlang.
-- Enter, A or a touch starts the game.
-- You are spawned into the world through a particle animation.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name. No buttons.
+- Enter, A or a touch starts the game. Only then does the spawning begin.
+- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly. Later, other players see it too.
+- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
 - The title screen shows how many players are online in total. In the game you see only how many are close.
 
@@ -95,19 +100,13 @@ flowchart LR
 - The world loads behind the title animation, so there is no separate loading screen.
 - You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
-![Red lightning striking a dark valley, its branches spreading through the ground](design/images/look-title.jpg)
-
-*The chosen direction for the title screen. This is a mood image, not the game.*
-
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 14).
-
 ## Health, stamina and level
 
 **Decided**, inspired by Pokémon. Stamina is built; health and level appear once they exist:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
-- The number in a circle goes up to 100, so it is a percentage. It never reads "x of y".
+- The circles show only the current number, from 0 to 100, never "x of y". The real numbers are in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 
 This replaces the two curved particle bars.
@@ -145,7 +144,9 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
-- Hoozap gets four attacks. Three are named: lightning dodge, thunder shock from its body, and a called lightning strike. **Proposed** as the fourth: a volley of feathers.
+- Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
+- **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
+- Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.**
@@ -167,6 +168,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Players can fight each other, and a friend beside you counts as an enemy too. That is Claude's reading of the rule about ranged attacks. Fights against wild creatures come first.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
+- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes and stuns.
 - Creatures always show a glow before they strike. That is your cue to dodge.
 
 ## Creatures
@@ -255,7 +257,7 @@ The introduction could use [Trystero](https://github.com/dmotz/trystero), an exi
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
-- **With nobody else online, a fight cannot go on after you close the page.** The computer can only play for you on another player's device.
+- **With nobody near, a fight cannot go on after you close the page.** The computer can only play for you on another player's device. **Proposed**: the fight then waits until you return.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 
@@ -287,7 +289,6 @@ None of these blocks what is being built now.
 | 11 | Are the names Chillynx and Flambat final? | Used as working names |
 | 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
 | 13 | Can players fight each other, and does beating one give you anything? | Yes to fighting; what it gives is decided when fights are built |
-| 14 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
@@ -302,7 +303,9 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Hoozap's style | Bold, simple and comic-like | Realistic feathers |
 | Rest pose | Straight and symmetric, for the rig | The pose of the picture |
 | Flying | Flap, glide, rising wind; no hovering | |
-| Touch controls | Invisible, explained in a controls menu | |
+| Controls on the screen | None, on any device; only in the menu, for the device last used | |
+| Keys | As few as possible; attacks as combinations of two buttons | A key for each attack |
+| Hitting | Aims by itself, can miss, evading helps | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
 | Players | Multiplayer without a server, first version now | ~~Single-player first~~; single-player only |
 | Start in the world | Close to others but at least about 500 m away, about 50 m with a friend's link | |
@@ -322,7 +325,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
-| Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Title screen | Your own Hoozap, eye to eye, in front of the see-through name | ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
