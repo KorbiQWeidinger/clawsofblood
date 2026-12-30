@@ -1,4 +1,4 @@
-/// The head: a smooth hull with sockets and a muzzle, the beak, the eyes and their lids.
+/// The head: a skull with sockets and a muzzle, which the skin runs over, the beak, the eyes and their lids.
 ///
 /// It looks straight ahead. Points are given from the middle of the skull.
 namespace bold
@@ -35,12 +35,17 @@ priv fn skull(s: math.Vec3) -> math.Vec3 {
     let k = std.f32.pow(s.x.abs(), BOXY) + std.f32.pow(s.y.abs(), BOXY) + std.f32.pow(s.z.abs(), BOXY)
     let p = s.scale(std.f32.pow(k, -1.0 / BOXY)).mul(r)
     if p.z < 0.0 { return p }
+    v3(p.x, p.y, p.z + relief(p))
+}
+
+/// How far the face stands out over a plain skull under `p`: muzzle and brow, less the sockets of the eyes.
+priv fn relief(p: math.Vec3) -> f32 {
     let gap = eye_gap(p.x, p.y)
     let front = step01(0.0, 0.35, p.z)
     let socket = 0.075 * bell(gap / 0.34) + 0.22 * step01(0.235, 0.18, gap)
     let muzzle = 0.075 * bell(p.x / 0.27) * bell((p.y + 0.34) / 0.24)
     let brow = 0.045 * bell((p.x.abs() - 0.20 - 0.55 * (p.y - 0.12)) / 0.13) * bell((p.y - 0.22) / 0.26)
-    v3(p.x, p.y, p.z + front * (muzzle + brow - socket))
+    front * (muzzle + brow - socket)
 }
 
 /// A point over the front of the skull under face pixel `(x, y)`, measured from between the eyes.
@@ -66,11 +71,13 @@ priv fn beak_skin(u: f32, v: f32) -> math.Vec3 {
     beak_core(u).add(v3(sn * w, -(1.0 - cs) * 0.012 * (1.0 - u), z - 0.01))
 }
 
-/// The lip line on side `m`, from the beak at 0 to the corner of the mouth at 1.
-priv fn lip(m: f32, low: bool, u: f32) -> math.Vec3 {
-    let a = if low { face_point(m * -1.0, -76.0, 0.075) } else { face_point(m * 14.0, -46.0, 0.070) }
-    let b = if low { face_point(m * 24.0, -68.0, 0.080) } else { face_point(m * 28.0, -47.0, 0.110) }
-    bezier(a, b, face_point(m * 41.0, -48.0, 0.030), u)
+/// The lower beak: one solid, smiling wedge from one corner of the mouth to the other, behind the upper beak.
+priv fn gape(u: f32, v: f32) -> math.Vec3 {
+    let x = u * 2.0 - 1.0
+    let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+    let full = std.f32.sqrt(sat(1.0 - x * x))
+    let full = full * (0.45 + 0.55 * full)
+    face_point(43.0 * x, -60.0 + 13.0 * x * x + 17.0 * full * cs, 0.115 * full * sn - 0.012 - 0.03 * (1.0 - full))
 }
 
 priv fn socket_axis(m: f32) -> math.Vec3 { unit3(v3(m * 0.30, 0.01, 1.0)) }
@@ -96,13 +103,6 @@ priv fn lid_ring(m: f32, a: f32, r: f32, z: f32) -> math.Vec3 {
     eye_center(m).add(right.scale(cs * q)).add(up.scale(sn * q)).add(axis.scale(rise + z))
 }
 
-/// The skull at `u` from crown to chin and `v` of the way round.
-priv fn round(u: f32, v: f32) -> math.Vec3 {
-    let (sa, ca) = std.f32.sin_cos(std.f32.PI * u)
-    let (sb, cb) = std.f32.sin_cos(std.f32.TAU * v)
-    skull(v3(sa * sb, ca, sa * cb))
-}
-
 /// The front of a unit ball, `u` out from the middle of the gaze.
 priv fn ball(u: f32, v: f32) -> math.Vec3 {
     let (sa, ca) = std.f32.sin_cos(std.f32.PI * 0.62 * u)
@@ -111,19 +111,10 @@ priv fn ball(u: f32, v: f32) -> math.Vec3 {
 }
 
 pub fn Mesh.face(mut c: Mesh) {
-    c.shell(44, 64, HEAD, HEAD_COAT, { u, v => head(round(u, v)) }, { _ => head(math.Vec3.ZERO) }, { u, v => round(u, v) })
     c.shell(14, 16, HEAD, HORN, { u, v => head(beak_skin(u, v)) }, { u => head(beak_core(u)) }, { u, v => v3(u, v * 2.0 - 1.0, 0.0) })
+    c.shell(20, 12, HEAD, HORN, { u, v => head(gape(u, v)) }, { u => head(gape(u, 0.0).lerp(gape(u, 0.5), 0.5)) }, { u, v => v3(u * 2.0 - 1.0, std.f32.cos(v * std.f32.TAU), 1.0) })
     for s in 0..2 {
         let m: f32 = if s == 0 { -1.0 } else { 1.0 }
-        for low in [false, true] {
-            let fat: f32 = if low { 0.022 } else { 0.018 }
-            c.shell(6, 6, HEAD, HORN, { u, v =>
-                let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
-                let r = fat * std.f32.sqrt(sat(1.02 - u)) * std.f32.sqrt(sat(u * 6.0 + 0.02))
-                head(lip(m, low, u).add(v3(0.0, cs * r, sn * r)))
-            }, { u => head(lip(m, low, u)) }, { _, _ => v3(0.7, 0.5, 0.0) })
-        }
-        c.shell(6, 1, HEAD, LID, { u, v => head(lip(m, true, u).lerp(lip(m, false, u), v).add(v3(0.0, 0.0, -0.012))) }, { u => head(lip(m, true, u).add(v3(0.0, 0.0, -0.3))) }, { _, _ => v3(1.0, 0.0, 0.0) })
         // The balls look straight ahead, turned out by a hair as the sockets are.
         let mid = head(eye_center(m))
         let gaze = unit3(v3(0.0, 0.0, 1.0).add(socket_axis(m).scale(0.25)))

@@ -32,6 +32,13 @@
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26);
 
+    // How far the eyes are shut: a quick blink every few seconds, now and then two in a row.
+    const chance = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    const blink = t => {
+      const n = Math.floor(t / 4.4), at = t - n * 4.4 - .4 - 3 * chance(n + 1);
+      const one = d => d < 0 || d > .30 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17;
+      const k = Math.max(one(at), chance(n + 50) > .72 ? one(at - .38) : 0); return k * k * (3 - 2 * k);
+    };
     let far = null;
     const backdrop = (w, h) => {
       if (far && far.w === w && far.h === h) return;
@@ -52,9 +59,9 @@
       gl.useProgram(sky.p); gl.uniform4fv(sky.u('U'), U); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       // The bird first, so that the sky is only painted where it shows.
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform2f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0);
-      gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform3f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0, view.blink ?? blink(view.time ?? 0));
+      gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
@@ -80,7 +87,7 @@
     };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Inspect({
-      title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, draw,
+      title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true, draw,
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4]].map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],

@@ -9,12 +9,14 @@
 //                        and `time` in seconds
 //   bones(view, w, h)    joints as [{ x, y, name, parent }] in pixels of a w by h picture, if it has any
 //   toggles              [{ name, key }], buttons that run view[key] smoothly between 0 and 1
+//   tidy                 true puts the title and the readout on a small dark plate, clear to read over anything
 //   stats()              extra lines for the readout, as [name, value]
 const Inspect = it => {
   const $ = id => document.getElementById(id), canvas = $('view'), svg = $('bones'), body = document.body;
   const home = { pitch: 0, focus: [0, 0, 0], ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
   const now = { ...home, focus: [...home.focus], part: -1, time: 0 }, goal = { yaw: home.yaw, pitch: home.pitch, far: home.far };
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), STEEP = 1.5;
+  if (it.tidy) body.classList.add('tidy');
   const zoom = k => { goal.far = clamp(goal.far * k, near, distant); };
   const turn = (x, y) => { goal.yaw -= x; goal.pitch = clamp(goal.pitch + y, -STEEP, STEEP); for (const b of angles) press(b, false); };
 
@@ -109,7 +111,7 @@ const Inspect = it => {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
     const lines = [`${(1000 / mean).toFixed(mean > 100 ? 1 : 0)} fps, ${mean.toFixed(1)} ms`, ...(it.stats?.() || []).map(([k, v]) => `${v} ${k}`),
       `${canvas.width} x ${canvas.height}${scale < 1 ? `, lowered to ${Math.round(scale * 100)}%` : ''}`];
-    $('stats').textContent = lines.join('\n');
+    $('stats').textContent = lines.join(it.tidy ? ' · ' : '\n');
     return mean;
   };
   let beats = 0;

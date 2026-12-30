@@ -38,7 +38,7 @@ never `/favicon.png`.
 - `public/`: files copied as they are, such as the icons
 - `creatures/hoozap/`: Hoozap, the thunder owl, alone. `shape/` grows its particles, `look/` holds the shaders and `rig/` the joints and
   the camera. Only its right half is grown; the page draws it twice and lets each side differ a little.
-- `creatures/hoozap-bold/`: Hoozap from few, large, clean triangles in a comic style, in a mirrored rest pose for a rig.
+- `creatures/hoozap-bold/`: Hoozap from triangles in a comic style: one skin over the whole bird with painted fur on it, in a mirrored rest pose for a rig.
 - `creatures/hoozap-triangles/`: an experiment, the same bird built from triangles, on a page that switches between triangles,
   particles and a mix of both and can time them. It loads the particle bird's module as it is and adds its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.js` says what it needs.

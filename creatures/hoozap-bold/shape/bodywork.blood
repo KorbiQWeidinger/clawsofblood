@@ -1,4 +1,5 @@
-/// The smooth hulls: torso, wing arms and feet, fitted to the outline of the inspiration image.
+/// The masses under the skin: torso, thighs, wing arms and feet, fitted to the outline of the inspiration image.
+/// `shape/skin.blood` melts them into one surface.
 namespace bold
 
 /// The torso from the neck down: half its width in pixels, then its depth in front and behind, at even heights.
@@ -48,25 +49,43 @@ priv fn thigh(m: f32, u: f32, v: f32) -> math.Vec3 {
 
 priv fn thigh_core(m: f32, u: f32) -> math.Vec3 { bezier(v3(0.24 * m, -0.36, 0.04), v3(0.40 * m, -0.78, 0.12), v3(0.45 * m, -1.06, -0.02), u) }
 
-pub fn Mesh.bodywork(mut c: Mesh) {
-    c.shell(28, 40, BODY, BODY_COAT, { u, v => torso(u, v) }, { u => torso(u, 0.0).lerp(torso(u, 0.5), 0.5) }, { u, v => torso(u, v) })
-    for m in [1.0f32, -1.0] {
-        c.shell(20, 14, WINGS, ARM, { u, v => arm(m, u, v) }, { u => arm(m, u, 0.0).lerp(arm(m, u, 0.5), 0.5) }, { u, v => v3(u, 0.5 - 0.5 * std.f32.cos(v * std.f32.TAU), 0.0) })
-        c.shell(14, 20, BODY, BODY_COAT, { u, v => thigh(m, u, v) }, { u => thigh_core(m, u) }, { u, v => thigh(m, u, v) })
-        c.foot(m)
-    }
+/// A round limb: where it starts, bends and ends, and how thick it is there.
+@derive(Copy)
+priv struct Bone { a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32; 6] }
+
+const ANKLE: math.Vec3 = math.Vec3 { x: 0.45, y: -1.20, z: -0.02 }
+/// Which way each toe points, in turns from straight ahead, and how long it is.
+const TOES: [[f32; 2]; 4] = [[0.02, 0.41], [0.125, 0.36], [-0.080, 0.36], [0.52, 0.25]]
+
+priv fn toe_way(k: u64) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(TOES[k][0] * std.f32.TAU); v3(sn, 0.0, cs) }
+
+/// Toe `k`, arched over its middle joint.
+priv fn toe(k: u64) -> Bone {
+    let way = toe_way(k)
+    let long = TOES[k][1]
+    Bone { a: ANKLE, b: ANKLE.add(way.scale(long * 0.60)).add(v3(0.0, 0.055, 0.0)), d: ANKLE.add(way.scale(long)).add(v3(0.0, -0.085, 0.0)), fat: [0.088, 0.086, 0.078, 0.076, 0.072, 0.056] }
 }
 
-/// A short bare shank below the thigh, three toes in front, one behind, and a claw on each.
-priv fn Mesh.foot(mut c: Mesh, m: f32) {
-    let ankle = v3(0.45 * m, -1.20, -0.02)
-    c.limb(FEET, SKIN, v3(0.44 * m, -0.90, 0.0), v3(0.45 * m, -1.02, -0.02), ankle.add(v3(0.0, -0.03, 0.03)), [0.105, 0.098, 0.092, 0.095, 0.0])
-    // Which way each toe points, in turns from straight ahead, and how long it is.
-    for toe in [[0.0f32, 0.40], [0.105, 0.35], [-0.095, 0.35], [0.5, 0.25]] {
-        let (sn, cs) = std.f32.sin_cos((toe[0] + 0.02) * m * std.f32.TAU)
-        let way = v3(sn, 0.0, cs)
-        let end = ankle.add(way.scale(toe[1])).add(v3(0.0, -0.09, 0.0))
-        c.limb(FEET, SKIN, ankle, ankle.add(way.scale(toe[1] * 0.55)).add(v3(0.0, 0.05, 0.0)), end, [0.07, 0.092, 0.086, 0.080, 0.090, 0.066, 0.0])
-        c.limb(FEET, CLAW, end.sub(way.scale(0.05)), end.add(way.scale(0.10)).add(v3(0.0, 0.065, 0.0)), end.add(way.scale(0.17)).add(v3(0.0, -0.085, 0.0)), [0.050, 0.054, 0.042, 0.025, 0.0])
+/// The thigh, the shank, the toes, the root of the tail and the root of the ear, on the right side.
+priv fn bones() -> [Bone; 8] {
+    [
+        Bone { a: thigh_core(1.0, 0.0), b: v3(0.40, -0.78, 0.12), d: thigh_core(1.0, 1.0), fat: THIGH },
+        Bone { a: v3(0.44, -0.86, 0.0), b: v3(0.45, -1.02, -0.05), d: ANKLE.add(v3(0.0, 0.0, 0.01)), fat: [0.110, 0.098, 0.088, 0.086, 0.096, 0.104] },
+        toe(0), toe(1), toe(2), toe(3),
+        Bone { a: v3(0.0, -0.40, -0.40), b: v3(0.05, -0.60, -0.46), d: v3(0.06, -0.86, -0.54), fat: [0.30, 0.26, 0.20, 0.15, 0.10, 0.05] },
+        Bone { a: ear_at(1.0, 735.0, 238.0, 0.56), b: ear_at(1.0, 680.0, 215.0, 0.56), d: ear_at(1.0, 615.0, 198.0, 0.52), fat: [0.15, 0.13, 0.11, 0.085, 0.060, 0.035] },
+    ]
+}
+
+/// A claw grows out of the end of every toe.
+pub fn Mesh.claws(mut c: Mesh) {
+    for m in [1.0f32, -1.0] {
+        for k in 0..4 {
+            let way = toe_way(k)
+            let way = v3(way.x * m, 0.0, way.z)
+            let end = toe(k).d
+            let end = v3(end.x * m, end.y, end.z)
+            c.limb(FEET, CLAW, end.sub(way.scale(0.02)).add(v3(0.0, 0.012, 0.0)), end.add(way.scale(0.13)).add(v3(0.0, 0.060, 0.0)), end.add(way.scale(0.195)).add(v3(0.0, -0.090, 0.0)), [0.050, 0.052, 0.042, 0.026, 0.0])
+        }
     }
 }

@@ -179,6 +179,18 @@ pub fn Mesh.blades(mut c: Mesh) {
             // Each feather lies behind the one above it, like slats.
             c.blade(wing[i], Lay { ridge: 0.030, part: WINGS, kind: FLIGHT, seed: own + n / 17.0 }, { x, y, z => beside(m, x, y, sheet(x) - 0.03 - 0.035 * n + z) })
         }
+        for i in 0..32 {
+            let b = wing[i % 8]
+            let tip = b.quill[b.quill.len() - 1]
+            let seed = (i.to_f32() + 0.5) / 32.0
+            let ids: [u32; 4] = [0, 0, 0, 0]
+            for k in 0..4 {
+                let spot = v3(if k & 1 == 0 { -1.0 } else { 1.0 }, if k < 2 { -1.0 } else { 1.0 }, 0.0)
+                ids[k] = c.vertex(Vertex { pos: beside(m, tip[0], tip[1], sheet(tip[0]) - 0.05), normal: v3(0.0, 0.0, 1.0), spot, kind: EMBER, part: WINGS, seed })
+            }
+            // They have no size yet, so they go past the check for empty triangles.
+            for k in [0u64, 1, 2, 1, 3, 2] { c.halo.push(ids[k]) }
+        }
         c.blade(outer_tail(), Lay { ridge: 0.040, part: TAIL, kind: TAIL_BLADE, seed: own }, { x, y, z => hang(m, x, y, z - 0.05) })
         c.blade(ear_blade(), Lay { ridge: 0.080, part: HEAD, kind: EAR, seed: own }, { x, y, z => ear_at(m, x, y, 0.62 - 0.20 * sat((720.0 - x) / 200.0) + z) })
     }
