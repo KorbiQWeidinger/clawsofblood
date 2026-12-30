@@ -1,11 +1,10 @@
 // Carries Blood's particles, numbers and shaders to WebGL 2. All artwork lives in the module.
 (async () => {
-  const inspect: Inspector = Inspect;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-  if (!gl) return inspect.fail('This page needs WebGL 2, which this browser does not offer.');
+  if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
-    return inspect.fail('This page needs floating point render targets, which this device does not offer.');
+    return Inspect.fail('This page needs floating point render targets, which this device does not offer.');
   gl.getExtension('OES_texture_float_linear');
   const WORDS = 11, STRIDE = WORDS * 4, CAP = 1400000, UNI = 160, VIEW = 8;
 
@@ -152,16 +151,16 @@
       });
     };
     const home: Omit<View, 'part' | 'time'> = { yaw: 0, pitch: 0, far: 12, focus: [0, 0, 0] };
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Inspect.fail('The graphics driver reset. Reload the page to bring Hoozap back.'); });
     // For pictures and tests: draws one view at any size and hands it back.
-    window.shot = (view, w, h) => { inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
+    window.shot = (view, w, h) => { Inspect.held = true; canvas.width = w; canvas.height = h; draw({ ...home, part: -1, time: 0, ...view }, w, h); return canvas.toDataURL('image/png'); };
     window.counts = { stored: ns + nd, strands: ns, discs: nd };
-    if (location.hash === '#hold') { inspect.held = true; inspect.ready = true; }
-    inspect({
+    if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
+    Inspect({
       title: 'Hoozap', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, draw, bones,
       parts: ['Body', 'Head', 'Wings', 'Tail', 'Feet'].map((name, id) => ({ name, id })),
       toggles: [{ name: 'Charge', key: 'charge' }],
       stats: () => [['particles', drawn.toLocaleString('en')], ['MB of particles', (bytesHeld / 1e6).toFixed(0)]],
     });
-  } catch (e) { console.error(e); inspect.fail('Hoozap could not be drawn: ' + (e as Error).message); }
+  } catch (e) { console.error(e); Inspect.fail('Hoozap could not be drawn: ' + (e as Error).message); }
 })();
