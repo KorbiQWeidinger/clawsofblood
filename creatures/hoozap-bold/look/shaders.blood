@@ -125,12 +125,8 @@ float veins(float u,float a,float id){
 }
 // The circle and line of the standing stones: how far a point of the chest lies outside the stroke.
 float mark(vec2 m){ float r=length(m); return min(abs(r-.088),max(abs(m.x),max(abs(m.y)-.245,.088-r)))-.0165*smoothstep(.275,.12,abs(m.y))-.003; }
-// Now and then a charge runs through the chest and crackles for a moment.
-float surge(){
-  float n=floor((pulse.x+2.)/4.6), t=pulse.x+2.-n*4.6-(.5+2.6*hash(vec2(n,3.))), last=.45+.5*hash(vec2(n,8.));
-  if(t<0.||t>last) return 0.;
-  return (1.-.75*t/last)*mix(.25,1.,step(.36,hash(vec2(floor(pulse.x*21.),n))));
-}
+// How bright a charge runs through the chest right now.
+uniform float surge;
 // Fine lines that fade out before they get smaller than a pixel.
 float strands(float x,float y){ return (vn(vec2(x,y))-.5)*smoothstep(.75,.25,fwidth(x)); }
 void main(){
@@ -313,7 +309,7 @@ void main(){
       cut*=mix(.42,1.,smoothstep(-.004,.014,-mark(m+sun*.016)));
       c=mix(c,cut,in_);
       float lip=smoothstep(.024,.0,d)*(1.-in_)*carve; c*=1.+lip*(.10*dot(g,sun)-.16); c+=vec3(.07,.08,.09)*lip*smoothstep(.0,.9,dot(g,-sun));
-      float live=max(surge(),pulse.y*(.80+.20*sin(pulse.x*31.)));
+      float live=max(surge,pulse.y*(.80+.20*sin(pulse.x*31.)));
       if(live>.01){
         c=mix(c,vec3(.84,1.,1.),in_*min(1.,live*1.25)); add+=CYAN*live*carve*(1.-in_*.7)*(.60*exp(-max(d,0.)*36.)+.13*exp(-max(d,0.)*7.));
         // Short arcs jump out of the ring into the fur.

@@ -39,6 +39,11 @@
       const one = d => d < 0 || d > .30 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17;
       const k = Math.max(one(at), chance(n + 50) > .72 ? one(at - .38) : 0); return k * k * (3 - 2 * k);
     };
+    // Now and then a charge runs through the chest and crackles for a moment.
+    const surge = t => {
+      const n = Math.floor((t + 2) / 4.6), at = t + 2 - n * 4.6 - .5 - 2.6 * chance(n + 300), last = .45 + .5 * chance(n + 400);
+      return at < 0 || at > last ? 0 : (1 - .75 * at / last) * (chance(Math.floor(t * 21) * 1.7 + n) < .36 ? .25 : 1);
+    };
     // Small glances: the eyes jump, the head follows slowly and only part of the way.
     const target = n => chance(n * 3 + 1) < .42 ? [0, 0] : [(chance(n * 3 + 2) - .5) * 2, (chance(n * 3 + 3) - .45) * 1.1];
     const glance = (t, span) => {
@@ -75,7 +80,7 @@
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(bird.p); gl.uniform4fv(bird.u('U'), U); gl.uniform1i(bird.u('only'), view.part ?? -1); gl.uniform1f(bird.u('pose'), view.pose ?? 0); gl.uniform3f(bird.u('pulse'), view.time ?? 0, view.charge ?? 0, view.blink ?? blink(view.time ?? 0));
       const alive = view.alive ?? 0, eyes = alive ? glance(view.time, .12) : view.eyes ?? [0, 0], neck = alive ? glance(view.time - .08, .85) : view.neck ?? [0, 0];
-      gl.uniform1f(bird.u('life'), alive); gl.uniform1f(bird.u('fold'), view.fold ?? 0); gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
+      gl.uniform1f(bird.u('surge'), view.surge ?? surge(view.time ?? 0)); gl.uniform1f(bird.u('life'), alive); gl.uniform1f(bird.u('fold'), view.fold ?? 0); gl.uniform3f(bird.u('turn'), ...turned(...(view.turn ?? [neck[0] * .16, neck[1] * .09, .40 * (view.pose ?? 0)]))); gl.uniform2f(bird.u('gaze'), eyes[0] * .085, eyes[1] * .07);
       gl.bindVertexArray(mesh); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(stretch.p); gl.bindTexture(gl.TEXTURE_2D, far.t); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // The shine is added last, over the sky and behind whatever stands in front of it.
@@ -101,12 +106,27 @@
       Inspect.held = held; return best;
     };
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
+    // Sounds: the chest crackles, the charge builds up, and Hoozap answers a tap.
+    let charged = false, sparked = false, down = null;
+    const listen = view => {
+      const c = view.charge > .1, s = surge(view.time) > 0;
+      if (c && !charged) window.Sound?.play('hoozap.charge');
+      if (s && !sparked) window.Sound?.play('hoozap.chest');
+      charged = c; sparked = s;
+    };
+    canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+    canvas.addEventListener('pointerup', e => {
+      if (down && e.isPrimary && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && e.timeStamp - down.t < 300) window.Sound?.play('hoozap.hello');
+      down = null;
+    });
     Inspect({
       title: 'Hoozap, bold and simple', inspiration: 'inspiration.png', home, near: 3.5, distant: 24, tidy: true,
-      draw: (view, w, h) => draw({ ...view, alive: still.matches ? 0 : 1 }, w, h),
+      draw: (view, w, h) => { draw({ ...view, alive: still.matches ? 0 : 1 }, w, h); listen(view); },
       parts: [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]].map(([name, id]) => ({ name, id })),
       toggles: [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((ni + nh) / 3).toLocaleString('en')], ['MB of shape', (window.counts.bytes / 1e6).toFixed(1)]],
     });
+    window.Sound?.scene('hoozap');
+    window.Sound?.play('hoozap.hello', { wait: true });
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${e.message}`); }
 })();
