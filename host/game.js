@@ -532,7 +532,7 @@
     };
 
     // UI> the heads-up display and the menus live in host/ui.js.
-    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw });
+    if (typeof WildsUI === 'function') ui = WildsUI({ gl, x, alloc, canvas, cam, sound, sparks, uni, state, stateAt, NS, kinds, draw, grow });
     // <UI
     // For tests and screenshots: place the camera, wait for the world, take a still.
     window.wilds = {
