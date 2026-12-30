@@ -143,7 +143,7 @@ interface Window {
     x.play_wild_step(flock, id, dt, now, hour(now));
     // One of them at a time learns what stands around him, so that no picture has to wait for all.
     const who = x.play_wild_asks(flock, camAt, 5); if (who) { const [a, b] = new Float64Array(x.memory.buffer, camAt, 2); x.play_wild_wood(flock, who, woodAt, woods(a, b)); }
-    for (let seed; (seed = x.play_wild_fallen(flock, camAt, 5));) {
+    for (let seed; (seed = x.play_wild_fallen(flock, camAt, 5) >>> 0);) {
       const [a, b, c, level, mine] = new Float64Array(x.memory.buffer, camAt, 5).slice(); duels.fell(seed, [a, b, c]); if (mine) win(seed, level, [a, b, c]);
     }
   };

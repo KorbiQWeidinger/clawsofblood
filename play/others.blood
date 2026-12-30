@@ -14,7 +14,7 @@ namespace play
 /// of the tuck.
 ///
 /// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 12 bits; `SPARED` while nobody may
-/// fight him yet; and his full health in tens in the highest 10.
+/// fight him yet; and his full health in fives in the highest 10.
 const BEATING: u32 = 1
 const BORN: u32 = 2
 const LANDS: u32 = 4
@@ -37,9 +37,9 @@ pub struct Stand { pub part: f32 = 1.0, pub level: u32 = 1, pub calm: bool = fal
 
 priv fn Stand.word(s: Stand) -> u32 {
     let part = if s.part <= 0.0 { 0u32 } else { std.num.max(1, narrow(s.part, 0.0, 1.0, 255.0)) }
-    part | (std.num.min(s.level, 4095) << 8) | (if s.calm { SPARED } else { 0u32 }) | (std.num.clamp(s.most / 10, 1, 1023).to_u32() << 22)
+    part | (std.num.min(s.level, 4095) << 8) | (if s.calm { SPARED } else { 0u32 }) | (std.num.clamp(s.most / 5, 1, 1023).to_u32() << 22)
 }
-priv fn stand_of(d: u32) -> Stand { Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level: std.num.max(1, (d >> 8) & 0xfff), calm: d & SPARED != 0, most: std.num.max(1, d >> 22).to_i32() * 10 } }
+priv fn stand_of(d: u32) -> Stand { Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level: std.num.max(1, (d >> 8) & 0xfff), calm: d & SPARED != 0, most: std.num.max(1, d >> 22).to_i32() * 5 } }
 
 pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
