@@ -121,7 +121,7 @@ void main(){
   vec3 b=cross(face,t);
   vec3 P=p+(t*q.x+b*q.y)*r;
   vec3 c=light(alb,n,sun,aMisc.z,aMisc.w*lv);
-  if(k==6u){ vec3 v=normalize(-p); c+=SUNCOL*pow(sat(dot(reflect(-SUN,n),v)),40.)*2.; }
+  if(k==6u){ vec3 v=normalize(-p); c+=SUNCOL*pow(sat(dot(reflect(-SUN,n),v)),40.)*2.*(1.-.75*CLOUD); }
   vCol=fogged(tint(c),p);
   vUv=q;
   gl_Position=VP()*vec4(P,1.);
@@ -247,8 +247,9 @@ void main(){
   vec3 n=normalize(vec3(-g.x*calm*(.6+WIND),1.,-g.y*calm*(.6+WIND)));
   float fres=.03+.97*pow(1.-sat(dot(n,v)),5.);
   vec3 r=reflect(-v,n); r.y=abs(r.y);
-  vec3 c=mix(DEEP*(.5+.5*sat(dot(n,SUN))),sky(r),fres);
-  c+=SUNCOL*pow(sat(dot(r,SUN)),350.)*18.*(1.-CLOUD);
+  // The mirrored sky is held down so the sun's glare does not lie on the water in white sheets.
+  vec3 c=mix(DEEP*(.5+.5*sat(dot(n,SUN))),min(sky(r),HORIZON*1.6),fres);
+  float clear=1.-CLOUD; c+=SUNCOL*pow(sat(dot(r,SUN)),600.)*3.*clear*clear;
   c+=FLASH*vec3(.3,.4,.5)*fres;
   o=pack(fogged(c,rel),1.);
 }

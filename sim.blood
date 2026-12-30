@@ -183,6 +183,8 @@ priv fn travel(mut s: [f64], i: u64, dt: f64) {
     } else {
         s[e(i, Y)] = y
         s[e(i, VY)] = s[e(i, VY)] - 24.0 * dt
+        // Wings hold the air: a flier sinks gently.
+        if species_traits(s[e(i, KIND)].to_u32()).moves == FLIES && s[e(i, HURT)] < 0.3 { s[e(i, VY)] = std.f64.max(s[e(i, VY)], -2.5) }
         s[e(i, GROUNDED)] = 0.0
     }
     s[e(i, X)] = x
@@ -365,9 +367,11 @@ priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
     let swimming = s[e(0, Y)] < SEA.to_f64() - 0.05
     let grounded = s[e(0, GROUNDED)] > 0.5
     let sprint = (buttons & B_SPRINT) != 0 && s[e(0, STAMINA)] > 1.0 && push > 0.1
-    let top = (if swimming { 2.6 } else if sprint { traits.dash } else { traits.pace }).to_f64()
+    // Each in its own way: swimmers are quick in water where the rest wade.
+    let fish = traits.moves == SWIMS
+    let top = (if swimming && !fish { std.f32.min(2.6, traits.pace) } else if sprint { traits.dash } else { traits.pace }).to_f64()
     let spent: f64 = 0.0
-    if sprint && !swimming { spent += 14.0 * dt }
+    if sprint && (!swimming || fish) { spent += 14.0 * dt }
     if s[e(0, DODGE)] < 0.0 {
         let grip = if grounded { 12.0 } else { 3.0 } * dt
         s[e(0, VX)] = s[e(0, VX)] + (dx * top - s[e(0, VX)]) * std.f64.min(1.0, grip)
@@ -376,7 +380,11 @@ priv fn player(mut s: [f64], mx: f32, mz: f32, cam_yaw: f32, buttons: u32, dt: f
         if push > 0.1 { s[e(0, YAW)] = turn_toward(before, std.f64.atan2(dx, dz), 11.0 * dt) }
         s[e(0, TURN)] = s[e(0, TURN)] + ((s[e(0, YAW)] - before) / dt - s[e(0, TURN)]) * std.f64.min(1.0, 10.0 * dt)
     }
-    if (pressed & B_JUMP) != 0 && grounded && !swimming {
+    // PLACEHOLDER: fliers climb while jump is held, up to 40 m over the ground, and glide down when it is let go.
+    if traits.moves == FLIES && (buttons & B_JUMP) != 0 && s[e(0, Y)] < floor_at(s[e(0, X)], s[e(0, Z)]) + 40.0 {
+        s[e(0, VY)] = s[e(0, VY)] + (6.0 - s[e(0, VY)]) * std.f64.min(1.0, 6.0 * dt)
+        s[e(0, GROUNDED)] = 0.0
+    } else if (pressed & B_JUMP) != 0 && grounded && !swimming {
         s[e(0, VY)] = 7.2
         s[e(0, GROUNDED)] = 0.0
         emit(mut s, EV_JUMP, 0)
