@@ -1,0 +1,205 @@
+/// Options made for one certain thing in the game each, to choose from. What is not chosen leaves again.
+namespace sounds
+
+/// Lightning in the sky, heard from the forest: no crack, only the deep part. It comes in waves from different sides.
+priv fn far_roll(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(8.0, rate, false)
+    let dice = Dice.new(seed)
+    let at: f32 = 0.0
+    let loud: f32 = 0.75
+    let side: f32 = if dice.white() > 0.0 { 0.7 } else { -0.7 }
+    for k in 0..4 {
+        let low = Filter.new()
+        let grit = Filter.new()
+        let slow = Filter.new()
+        let first = d.count(at)
+        let rise = dice.between(0.18, 0.4)
+        let pace = dice.between(1.0, 1.6)
+        let depth = dice.between(110.0, 170.0)
+        for i in 0..d.count(4.0) {
+            let t = i.to_f32() / rate
+            let white = dice.white()
+            slow.feed(dice.white(), 7.0, 1.0, rate)
+            let flutter = 0.35 + 40.0 * slow.low.abs()
+            // The grit keeps it audible on a phone, whose speaker has no deep notes.
+            let x = low.below(white, depth, rate) * 8.0 + grit.around(white, depth * 3.2, 0.8, rate) * 2.2 * std.f32.exp(-t * 1.3)
+            d.add(first + i, std.f32.tanh(x * flutter) * ramp(0.0, rise, t) * std.f32.exp(-t * pace) * ramp(4.0, 2.8, t) * loud * mix(0.5, 1.1, strength), side * (1.0 - k.to_f32() * 0.2), 0.4)
+        }
+        at += dice.between(0.6, 1.15)
+        loud = if k == 0 { 1.0 } else { loud * dice.between(0.55, 0.8) }
+        side = -side
+    }
+    d.travel(metres * 0.35, 350.0)
+    d.hall(5.5, 1.8, 1300.0)
+    d
+}
+
+/// The sky is torn open from one side to the other, then the blow falls and comes back from the hills.
+priv fn sky_tear(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(6.5, rate, false)
+    let dice = Dice.new(seed)
+    let way: f32 = if dice.white() > 0.0 { 1.0 } else { -1.0 }
+    let long: f32 = 0.85
+    let t: f32 = 0.0
+    let i: u32 = 0
+    while t < long {
+        let u = t / long
+        d.spark(t, mix(3800.0, 1300.0, u) * dice.between(0.7, 1.4), dice.between(0.004, 0.014), mix(0.25, 1.1, u * u) * dice.between(0.3, 1.0), (u * 1.8 - 0.9) * way, 0.35, seed + i)
+        t += dice.between(0.003, mix(0.03, 0.008, u))
+        i += 1
+    }
+    for e in 0..3 {
+        let back = e.to_f32()
+        let first = d.count(long + back * dice.between(0.55, 0.75))
+        let f = Filter.new()
+        let loud = std.f32.pow(0.5, back) * mix(0.5, 1.1, strength)
+        for k in 0..d.count(2.6) {
+            let s = k.to_f32() / rate
+            let x = f.below(dice.white(), 140.0 + 2600.0 * std.f32.exp(-s * 9.0) / (1.0 + back * 2.0), rate)
+            d.add(first + k, std.f32.tanh(x * 3.5) * std.f32.exp(-s * 2.2) * ramp(0.0, 0.002 + back * 0.05, s) * ramp(2.6, 1.8, s) * loud, way * (if e == 1 { -0.7 } else { back * 0.35 }), 0.4)
+        }
+    }
+    d.drum(long, 130.0, 44.0, 1.5, 0.6 * mix(0.5, 1.0, strength), 0.3, 0.3 * way, 0.3)
+    d.travel(metres * 0.25, 350.0)
+    d.hall(4.5, 1.7, 1900.0)
+    d
+}
+
+/// Hoozap charges: a purr in his chest that climbs and tightens, with sparks that come faster and faster.
+priv fn rising_purr(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(3.0, rate, false)
+    let dice = Dice.new(seed)
+    let long: f32 = 2.1
+    let phase: f32 = 0.0
+    let beat: f32 = 0.0
+    let body = Filter.new()
+    for i in 0..d.count(long + 0.4) {
+        let t = i.to_f32() / rate
+        let u = sat(t / long)
+        let hz = 58.0 * std.f32.pow(2.0, 1.9 * u * u)
+        phase += hz / rate
+        if phase >= 1.0 { phase -= 1.0 }
+        beat += mix(13.0, 47.0, u * u) / rate
+        if beat >= 1.0 { beat -= 1.0 }
+        let p = phase * TAU
+        let x = std.f32.tanh((1.2 + 3.5 * u) * (std.f32.sin(p) + 0.5 * std.f32.sin(2.0 * p + 0.7) + 0.35 * std.f32.sin(5.0 * p)))
+        body.feed(x, 260.0 + 2400.0 * u * u, 0.7, rate)
+        let gate = 1.0 - mix(0.75, 0.3, u) * (0.5 + 0.5 * std.f32.cos(beat * TAU))
+        d.add(i, body.low * gate * mix(0.12, 0.45, u) * ramp(0.0, 0.15, t) * ramp(long + 0.4, long, t) * mix(0.6, 1.1, strength), 0.0, 0.2)
+    }
+    let t: f32 = 0.15
+    let i: u32 = 0
+    while t < long + 0.15 {
+        let u = t / long
+        d.spark(t, dice.between(1600.0, 5600.0), dice.between(0.003, 0.009), mix(0.15, 0.75, u) * dice.between(0.4, 1.0) * mix(0.6, 1.1, strength), dice.white() * 0.8, 0.3, seed + i)
+        t += mix(0.16, 0.012, std.f32.sqrt(sat(u))) * dice.between(0.5, 1.5)
+        i += 1
+    }
+    d.travel(metres, 160.0)
+    d.hall(1.6, 0.9, 4500.0)
+    d
+}
+
+/// Hoozap charges: light gathers. A breath is drawn in while notes of glass run upwards, closer and closer together.
+priv fn gathering_light(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(3.6, rate, false)
+    let dice = Dice.new(seed)
+    let long: f32 = 1.9
+    let scale: [f32; 12] = [24.0, 27.0, 31.0, 34.0, 36.0, 39.0, 43.0, 46.0, 48.0, 51.0, 55.0, 60.0]
+    let t: f32 = 0.05
+    for k in 0..12 {
+        d.bell(t, note(scale[k]), mix(0.10, 0.17, k.to_f32() / 11.0) * mix(0.6, 1.0, strength), (if k % 2 == 0 { -0.6 } else { 0.6 }) * k.to_f32() / 11.0, 0.7, 1.5)
+        t += 0.26 * std.f32.pow(0.87, k.to_f32())
+    }
+    let f = Filter.new()
+    for i in 0..d.count(long + 0.25) {
+        let s = i.to_f32() / rate
+        let u = sat(s / long)
+        d.add(i, f.around(dice.white(), 400.0 + 4200.0 * u * u, 0.4, rate) * u * u * 0.9 * ramp(long + 0.25, long, s), std.f32.sin(s * 9.0) * 0.5 * u, 0.4)
+    }
+    let warm = Tone.new(0.1, long - 0.1, note(12.0), 0.16 * mix(0.6, 1.0, strength))
+    d.play(Tone { attack: 1.6, release: 0.7, slope: 0.9, cutoff: 1600.0, players: 3, throat: 0.6, hall: 0.4, seed: seed, ..warm })
+    for k in 0..18 { d.spark(long * (0.5 + 0.5 * dice.white().abs()), dice.between(3000.0, 7000.0), 0.004, dice.between(0.1, 0.35), dice.white() * 0.9, 0.6, seed + k.to_u32()) }
+    d.travel(metres, 160.0)
+    d.hall(2.4, 1.1, 6000.0)
+    d
+}
+
+priv fn flap(mut d: Desk, at: f32, gain: f32, pan: f32, seed: u32) {
+    let dice = Dice.new(seed)
+    let f = Filter.new()
+    let first = d.count(at)
+    for i in 0..d.count(0.2) {
+        let t = i.to_f32() / d.rate
+        let u = t / 0.2
+        let x = f.below(dice.white(), mix(1100.0, 260.0, u), d.rate)
+        d.add(first + i, x * std.f32.sin(std.f32.sqrt(u) * 3.1415927) * std.f32.exp(-u * 1.5) * gain * 7.0, pan, 0.2)
+    }
+}
+
+/// Hoozap appears: a small bolt strikes the ground, his wings catch the air, and he says a soft hello.
+priv fn landing(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(3.0, rate, false)
+    let dice = Dice.new(seed)
+    let loud = mix(0.5, 1.0, strength)
+    let phase: f32 = 0.0
+    for i in 0..d.count(0.3) {
+        let t = i.to_f32() / rate
+        phase += (110.0 + 3300.0 * std.f32.exp(-t * 32.0)) / rate
+        if phase >= 1.0 { phase -= 1.0 }
+        let x = std.f32.tanh(2.0 * std.f32.sin(phase * TAU + dice.white() * 0.7)) * std.f32.exp(-t * 15.0) + dice.white() * std.f32.exp(-t * 80.0)
+        d.add(i, x * 0.42 * loud * ramp(0.0, 0.0006, t) * ramp(0.3, 0.2, t), 0.0, 0.3)
+    }
+    d.drum(0.03, 150.0, 55.0, 0.6, 0.6 * loud, 0.3, 0.0, 0.2)
+    for k in 0..16 { d.spark(0.05 + k.to_f32() * 0.022 + dice.white().abs() * 0.02, dice.between(1800.0, 6000.0), 0.006, 0.6 * loud * (1.0 - k.to_f32() / 18.0), dice.white() * 0.8, 0.3, seed + k.to_u32()) }
+    flap(mut d, 0.42, 0.62 * loud, -0.4, seed + 50)
+    flap(mut d, 0.68, 0.5 * loud, 0.4, seed + 51)
+    flap(mut d, 0.92, 0.34 * loud, 0.0, seed + 52)
+    let hz = 400.0 * (1.0 + dice.white() * 0.02)
+    call(mut d, Breath { at: 1.24, long: 0.2, from: hz * 0.92, over: hz, to: hz * 0.98, gain: 0.3 * loud, reed: 0.7, air: 0.35, pan: 0.0, hall: 0.3 }, seed)
+    call(mut d, Breath { at: 1.52, long: 0.42, from: hz * 1.02, over: hz * 1.12, to: hz * 1.0, gain: 0.38 * loud, reed: 0.7, air: 0.35, pan: 0.0, hall: 0.35 }, seed + 1)
+    d.travel(metres, 28.0)
+    d.hall(1.8, 1.0, 3800.0)
+    d
+}
+
+/// Hoozap appears: sparks whirl around the listener and close in, a soft burst, and two bright little hoots.
+priv fn out_of_sparks(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(3.0, rate, false)
+    let dice = Dice.new(seed)
+    let loud = mix(0.5, 1.0, strength)
+    let long: f32 = 0.95
+    let f = Filter.new()
+    let turn: f32 = 0.0
+    for i in 0..d.count(long) {
+        let t = i.to_f32() / rate
+        let u = t / long
+        turn += (1.5 + 7.0 * u * u) / rate
+        let round = std.f32.sin(std.f32.rem_euclid(turn, 1.0) * TAU)
+        d.add(i, f.around(dice.white(), 700.0 + 2600.0 * u + 500.0 * round, 0.35, rate) * u * u * 1.1 * loud * ramp(long, long - 0.03, t), round * 0.9 * (1.0 - u * 0.6), 0.3)
+    }
+    for k in 0..34 {
+        let u = std.f32.sqrt(k.to_f32() / 34.0)
+        d.spark(u * long, dice.between(2500.0, 7000.0), 0.005, mix(0.1, 0.6, u) * loud, dice.white() * 0.9, 0.4, seed + k.to_u32())
+    }
+    d.drum(long, 230.0, 80.0, 0.4, 0.5 * loud, 0.5, 0.0, 0.3)
+    let glow: [f32; 4] = [36.0, 43.0, 48.0, 55.0]
+    for k in 0..4 { d.bell(long + k.to_f32() * 0.035, note(glow[k]), 0.10 * loud, k.to_f32() * 0.4 - 0.6, 0.8, 1.7) }
+    let hz = 520.0 * (1.0 + dice.white() * 0.02)
+    call(mut d, Breath { at: 1.18, long: 0.17, from: hz * 0.9, over: hz, to: hz * 1.04, gain: 0.45 * loud, reed: 0.8, air: 0.3, pan: 0.0, hall: 0.25 }, seed)
+    call(mut d, Breath { at: 1.42, long: 0.30, from: hz * 1.05, over: hz * 1.26, to: hz * 1.2, gain: 0.5 * loud, reed: 0.8, air: 0.3, pan: 0.0, hall: 0.3 }, seed + 1)
+    d.travel(metres, 28.0)
+    d.hall(1.7, 0.9, 5200.0)
+    d
+}
+
+pub fn pick(kind: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    match kind {
+        0 => far_roll(strength, metres, seed, rate),
+        1 => sky_tear(strength, metres, seed, rate),
+        2 => rising_purr(strength, metres, seed, rate),
+        3 => gathering_light(strength, metres, seed, rate),
+        4 => landing(strength, metres, seed, rate),
+        _ => out_of_sparks(strength, metres, seed, rate),
+    }
+}
