@@ -1,4 +1,4 @@
-// What a page hands to `Inspect`. The top of inspect.js says what each part does.
+// What a page hands to `Inspect`. The top of inspect.ts says what each part does.
 
 type Vec3 = [x: number, y: number, z: number];
 
@@ -25,6 +25,7 @@ interface Shown {
   draw(view: View, w: number, h: number): void;
   bones?(view: View, w: number, h: number): Joint[];
   toggles?: { name: string; key: 'charge' }[];
+  tidy?: boolean;
   stats?(): [name: string, value: string | number][];
 }
 
