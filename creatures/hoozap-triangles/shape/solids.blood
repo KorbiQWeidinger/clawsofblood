@@ -1,0 +1,97 @@
+/// Hard parts: closed hulls over a formula, and the flat blades of the ears.
+namespace facets
+
+/// Covers the surface `f(u, v)`, with both in `[0, 1]`, in a net of `rows` by `wide` cells that faces away from `core(u)`.
+pub fn Mesh.shell(
+    mut c: Mesh, rows: u64, wide: u64, bone: u8, kind: u8,
+    f: (f32, f32) -> math.Vec3, core: f32 -> math.Vec3, paint: (f32, f32) -> math.Vec3,
+) {
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32()
+        for k in 0..=wide {
+            let v = k.to_f32() / wide.to_f32()
+            let e: f32 = 0.004
+            // At a pole the ring has no size, so its normal is taken a little way in.
+            let w = std.f32.clamp(u, 2.0 * e, 1.0 - 2.0 * e)
+            let du = f(w + e, v).sub(f(w - e, v))
+            let dv = f(w, v + e).sub(f(w, v - e))
+            let n = unit3(du.cross(dv))
+            let n = if n.dot(f(w, v).sub(core(w))) < 0.0 { n.neg() } else { n }
+            let _ = c.vertex(Vertex { pos: f(u, v), normal: n, along: du, color: paint(u, v), u, v: v * 2.0 - 1.0, kind, bone })
+        }
+    }
+    c.grid(first, rows + 1, wide + 1)
+}
+
+/// A flat outline given a lens-shaped thickness, for the lightning tips of the ears. `place` puts a pixel of
+/// the outline at a depth into the bird, and `aim` turns a direction of the picture with it.
+pub fn Mesh.blade(
+    mut c: Mesh, outline: [[f32; 2]], z: f32, lean: f32, thick: f32, bone: u8, cold: [f32; 2], hot: [f32; 2],
+    place: (f32, f32, f32) -> math.Vec3, aim: math.Vec3 -> math.Vec3,
+) {
+    let dx = hot[0] - cold[0]
+    let dy = hot[1] - cold[1]
+    // Cut the outline into triangles ear by ear, then split those evenly so that they can bulge.
+    let left: Vec<[f32; 2]> = Vec.new()
+    for p in outline { left.push(p) }
+    let turn: f32 = 0.0
+    for i in 0..left.len() {
+        let p = left[i]
+        let q = left[(i + 1) % left.len()]
+        turn += p[0] * q[1] - q[0] * p[1]
+    }
+    let way: f32 = if turn < 0.0 { -1.0 } else { 1.0 }
+    let pieces: Vec<[[f32; 2]; 3]> = Vec.new()
+    while left.len() > 2 {
+        let n = left.len()
+        let ear = for i in 0..n {
+            let p = left[(i + n - 1) % n]
+            let q = left[i]
+            let r = left[(i + 1) % n]
+            if ((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) * way <= 0.0 { continue }
+            let blocked = for o in left { if o != p && o != q && o != r && inside([p, q, r], o[0], o[1]) { break true } } else { false }
+            if !blocked { break i }
+        } else { 0 }
+        pieces.push([left[(ear + n - 1) % n], left[ear], left[(ear + 1) % n]])
+        let rest: Vec<[f32; 2]> = Vec.new()
+        for i in 0..n { if i != ear { rest.push(left[i]) } }
+        left = rest
+    }
+    let cells: u64 = 7
+    for face in 0..2 {
+        let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+        for t in pieces {
+            for i in 0..cells {
+                for k in 0..cells - i {
+                    let corners: [[u64; 2]; 4] = [[i, k], [i + 1, k], [i, k + 1], [i + 1, k + 1]]
+                    let ids: [u32; 4] = [0, 0, 0, 0]
+                    let many: u64 = if i + k + 2 <= cells { 4 } else { 3 }
+                    for j in 0..many {
+                        let a = corners[j][0].to_f32() / cells.to_f32()
+                        let b = corners[j][1].to_f32() / cells.to_f32()
+                        let x = t[0][0] + (t[1][0] - t[0][0]) * a + (t[2][0] - t[0][0]) * b
+                        let y = t[0][1] + (t[1][1] - t[0][1]) * a + (t[2][1] - t[0][1]) * b
+                        let d = outline_distance(outline, x, y)
+                        let gx = outline_distance(outline, x + 0.5, y) - outline_distance(outline, x - 0.5, y)
+                        let gy = outline_distance(outline, x, y + 0.5) - outline_distance(outline, x, y - 0.5)
+                        let along = sat(((x - cold[0]) * dx + (y - cold[1]) * dy) / (dx * dx + dy * dy))
+                        ids[j] = c.vertex(Vertex {
+                            pos: place(x, y, z + lean * along + f * thick * sat(d / 11.0))
+                            normal: aim(unit3(v3(-gx * 0.9, gy * 0.9, f * (0.35 + sat(d / 9.0)))))
+                            along: aim(v3(dx, -dy, 0.0))
+                            color: BLADE_ROOT.lerp(BLADE, step01(0.0, 0.55, along))
+                            u: along
+                            v: sat(d / 11.0)
+                            kind: EMBERGLASS
+                            bone
+                            glow: step01(0.1, 0.6, along)
+                        })
+                    }
+                    c.tri(ids[0], ids[1], ids[2])
+                    if many == 4 { c.tri(ids[1], ids[3], ids[2]) }
+                }
+            }
+        }
+    }
+}
