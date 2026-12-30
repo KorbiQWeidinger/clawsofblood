@@ -220,3 +220,18 @@ test "of two who head for the same place one has to choose again" {
     d.hear(4, true, door_bytes(HELLO, e.me, e.tree, []))
     assert !d.contested()
 }
+
+test "the closest one is known with his place" {
+    let a = Node.new(3, 1, 1, 0.0)
+    a.stand(Place {}, true, 0, [0; 3])
+    assert a.closest() is .None
+    let to = [(5u64, Place { x: 90000, y: 0, z: 0 }, true), (6u64, Place { x: 0, y: 0, z: -30000 }, true), (7u64, Place { x: 100, y: 0, z: 0 }, false)]
+    for (id, at, here) in to {
+        let b = Node.new(id, 1, 2, 0.0)
+        b.stand(at, here, 0, [0; 3])
+        a.hear(id, true, door_bytes(HELLO, b.me, b.tree, []))
+    }
+    // The third one is only on his way.
+    let .Some((id, at, far)) = a.closest() else { assert false; return }
+    assert id == 6 && at.z == -30000 && far == 300.0
+}

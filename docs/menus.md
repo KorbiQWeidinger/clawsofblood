@@ -41,7 +41,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Controls, Assets, Sound, Show fps, Player arrow (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 

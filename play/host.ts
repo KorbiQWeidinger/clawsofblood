@@ -194,6 +194,20 @@ interface Window {
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return;
     ring.style.transform = place(b.numbers, b.at[3]);
   };
+  // An arrow at the edge of the picture shows the way to the closest player, as on a compass: at the top he is ahead, at the
+  // bottom behind. Once his name stands in the picture it is not needed.
+  const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); arrow.classList.add('toward'); arrow.setAttribute('viewBox', '0 0 26 26'); arrow.setAttribute('aria-hidden', 'true'); arrow.innerHTML = '<path d="M13 4 22 21 13 16.5 4 21Z" fill="currentColor"/>'; document.body.append(arrow);
+  const point = () => {
+    const to = Menu.arrow && !Menu.isOpen && Title.over ? Together.nearest : null, on = !!to && !labels.has(to.id); arrow.classList.toggle('on', on); if (!on) return;
+    const turn = Math.atan2(to.x - cam.x - seen[0], cam.z + seen[2] - to.z) - cam.yaw, sin = Math.sin(turn), cos = Math.cos(turn), wide = innerWidth / 2, high = innerHeight / 2;
+    // The things at the top tell how much of the edge the phone keeps for itself.
+    const [hud, left] = corners.map(e => e.getBoundingClientRect()), side = Math.max(0, innerWidth - hud.right - 14) + 22, top = Math.max(0, hud.top - 14) + 22, far = Math.min((wide - side) / Math.abs(sin), (high - top) / Math.abs(cos));
+    let px = wide + sin * far, py = high - cos * far; const foe = ring.classList.contains('on') ? ring.getBoundingClientRect() : null;
+    for (const b of [hud, left]) if (b.width && px > b.left - 18 && px < b.right + 18) py = Math.max(py, b.bottom + 18);
+    // The circle of an enemy at the same place: the arrow stands further in.
+    if (foe && Math.hypot(px - foe.left - foe.width / 2, py - foe.top - foe.height / 2) < 36) { const k = 40 / Math.hypot(px - wide, py - high); px = foe.left + foe.width / 2 + (wide - px) * k; py = foe.top + foe.height / 2 + (high - py) * k; }
+    arrow.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%) rotate(${turn.toFixed(3)}rad)`;
+  };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
   const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); };
@@ -216,7 +230,7 @@ interface Window {
     if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     if (caught && (caught.since += dt) > 1.4) caught = null;
     if (w && WILD) hunt(dt, now);
-    see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); } controls.afoot = v[140] > 1.5;
+    see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); point(); } controls.afoot = v[140] > 1.5;
     // The number of the attack counts up with each one.
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3 && v[120] === 1) window.Sound?.play('hoozap.jump'); }
     // Each wing beat is a gust for whatever hangs around him.
