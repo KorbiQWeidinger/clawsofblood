@@ -1,11 +1,11 @@
 /// The module's doors: how a page asks for a sound.
 namespace sounds
 
-/// Sounds 0 to 2 are lightning, 3 to 5 music and 6 to 8 Hoozap's voice.
-pub const SOUNDS: u32 = 9
+/// Sounds 0 to 2 are lightning, 3 to 5 music, 6 to 8 Hoozap's voice and 9 to 14 options for certain things, see picks.blood.
+pub const SOUNDS: u32 = 15
 
 /// Brings the options of a kind to the same loudness. Measured, see the README.
-priv const LEVELS: [f32; 9] = [2.2, 0.9, 0.38, 0.4, 0.55, 0.42, 0.5, 0.52, 0.23]
+priv const LEVELS: [f32; 15] = [2.2, 0.9, 0.38, 0.4, 0.55, 0.42, 0.5, 0.52, 0.23, 1.6, 0.62, 0.5, 0.4, 0.62, 0.55]
 
 /// How long sound `id` is, in seconds.
 priv fn seconds(id: u32) -> f32 {
@@ -19,6 +19,10 @@ priv fn seconds(id: u32) -> f32 {
         6 => 4.6,
         7 => 2.4,
         8 => 6.2,
+        9 => 8.0,
+        10 => 6.5,
+        12 => 3.6,
+        11 | 13 | 14 => 3.0,
         _ => 0.0,
     }
 }
@@ -33,7 +37,8 @@ priv fn craft(id: u32, strength: f32, metres: f32, seed: u32, rate: f32, mut out
     let desk = match id / 3 {
         0 => lightning(id % 3, power, far, start, rate),
         1 => music(id % 3, rate),
-        _ => hoot(id % 3, power, far, start, rate),
+        2 => hoot(id % 3, power, far, start, rate),
+        _ => pick(id - 9, power, far, start, rate),
     }
     desk.finish(mut out, LEVELS[id.to_u64()])
 }
