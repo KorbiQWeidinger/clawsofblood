@@ -229,7 +229,8 @@
     const NS = x.wilds_state_size(), stateAt = alloc(NS * 8), MAXE = 24, SHOWN = 528, shownAt = alloc(MAXE * SHOWN * 4), eyeAt = alloc(24);
     const state = () => new Float64Array(x.memory.buffer, stateAt, NS);
     const shown = () => new Float32Array(x.memory.buffer, shownAt, MAXE * SHOWN);
-    x.wilds_begin(stateAt, NS, 20261229);
+    // The world is the same for everyone; which animal you wake as is not.
+    x.wilds_begin(stateAt, NS, location.hash === '#hold' ? 20261229 : (Math.random() * 2 ** 31) | 0);
     // title: the title screen and the spawn own the camera and the clock until play begins.
     const title = Title({ gl, x, alloc, cam, canvas, use: p => use(p), uniAt, NU, stateAt, NS, shownAt, shownLen: MAXE * SHOWN, eyeAt, state, shown, sound: () => sound });
 
@@ -256,9 +257,8 @@
       send();
     };
     // The player's own kind first, then the rest.
-    growHere(0);
-    asked.add(0);
-    for (let id = 1; id < x.wilds_species(); id++) grow(id);
+    { const mine = state()[32 + 1] | 0; growHere(mine); asked.add(mine); }
+    for (let id = 0; id < x.wilds_species(); id++) grow(id);
     const creatures = (p, strand) => {
       use(p);
       const S = shown();
@@ -398,7 +398,7 @@
       if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1;
       const m = /^Digit([1-9])$/.exec(e.code); if (m) x.wilds_swap(stateAt, NS, +m[1] - 1);
     });
-    addEventListener('keydown', e => { if (e.code === 'F3' || e.code === 'Backquote') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
+    addEventListener('keydown', e => { if (e.code === 'KeyP') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
       if (e.button === 2) { taps |= 2; return; }
@@ -515,7 +515,7 @@
 
     // title: the hint waits until play begins.
     const hint = () => {
-      $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
+      $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. P shows speed.';
       setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     };
     if (title.phase === 'play') hint(); else title.onplay = hint;
