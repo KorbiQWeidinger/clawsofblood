@@ -32,11 +32,15 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 176, REACH = 44;
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(Menu.isOpen || front || !started ? null : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? alone() : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, wood = [1e9, 1e9];
   let viewAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
+  // While the menu is open nobody steers him. Until the wild ones' way of flying is his too, he goes round in a wide circle
+  // and beats his wings when he gets low; rock and trees he avoids by himself in any case. On the ground he stays where he is.
+  let rest = false;
+  const alone = (): Asked => { rest = rest ? v[95] < .8 : v[95] < .35; const up = +!controls.afoot; return { turn: .22 * up, climb: (v[99] < 14 ? .5 : .1) * up, flap: up && !rest && v[99] < 32 ? 1 : 0, dive: 0, lookX: 0, lookY: 0, attack: 0 }; };
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   const see = (high: number) => {
     if (!x.play_see(id, high, viewAt, VIEW, camAt, 5)) throw Error('the flight is gone');
@@ -52,9 +56,9 @@ interface Window {
       new Float64Array(x.memory.buffer, woodAt, all.length * 7).set(all.flatMap(p => [p.x, p.y, p.z, p.shape, p.turn, p.size, p.beat])); x.play_wood(id, woodAt, all.length * 7);
     }
     if (w?.attack) x.play_attack(id, w.attack);
+    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     // While the menu shows him the camera is at his front.
     if (front) x.play_front(id, front.k, front.x, front.y, front.wide, front.high, dt, aspect());
-    if (w) x.play_fly(id, w.turn, w.climb, w.flap, w.dive, w.lookX, w.lookY, dt, now, aspect());
     see(canvas.height); controls.afoot = v[164] > 1.5;
     // The number of the attack counts up with each one.
     if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) window.Sound?.play('hoozap.jump'); }

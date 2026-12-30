@@ -1,5 +1,6 @@
 // The menu, one screen: your creature with what it has left and its looks, and below that the few rows there are. Nothing
-// belongs here that Korbi has not asked for. While it is open Hoozap waits and turns to you, and the world lives on. Every button works with a finger, a mouse, the keyboard and a controller,
+// belongs here that Korbi has not asked for. The game goes on while it is open: Hoozap turns to you and
+// flies by himself. Every button works with a finger, a mouse, the keyboard and a controller,
 // because Look.glide moves the selection. A script loaded after this one adds a page of its own with `Menu.add`.
 
 /** A page of the menu, with a row on its first screen. */
@@ -50,6 +51,7 @@ const Menu = (() => {
         ...pages.map(p => { const b = row(p.name, () => go(p.key)); b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
         toggle('Sound', () => !window.Sound?.muted, on => window.Sound?.mute(!on)),
         toggle('Show fps', () => fps, on => { fps = on; keep('wildbeat.fps', on); $('stats').hidden = !on; }),
+        toggle('Invert up and down', () => controls.inverted, on => controls.invert(on)),
       ));
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;
@@ -119,6 +121,7 @@ const Menu = (() => {
     begin(c: typeof controls) { controls = c; Collection.changed(() => { void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
+      button.hidden = controls.now() !== 'touch';
       const pressed = Look.pad(menu.open); if (menu.open && pressed.size) using('pad');
       if (pressed.has('menu')) { if (menu.open) close(); else { controls.used('pad'); open(); } return; }
       if (!menu.open) return; refresh();

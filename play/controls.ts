@@ -30,7 +30,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
   const KEY = 'wildbeat.device', last = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let device: Device = last === 'pad' || last === 'touch' || last === 'keys' ? last : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   const used = (d: Device) => { if (device === d) return; device = d; try { localStorage.setItem(KEY, d); } catch {} };
-  const me = { held: false, afoot: false };
+  const me = { held: false, afoot: false, inverted: false }, TURNED = 'wildbeat.invert'; try { me.inverted = localStorage.getItem(TURNED) === '1'; } catch {}
+
+  // A finger anywhere counts, also on the title or the menu.
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') used('touch'); }, true);
+
   const keys = new Set<string>(), KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', e => { if (me.held || e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return; keys.add(e.code); used('keys'); e.preventDefault(); });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });
@@ -87,6 +91,8 @@ const Controls = (canvas: HTMLCanvasElement) => {
 
   return Object.assign(me, {
     pad, release, used, now: () => device,
+    /** Up and down the other way round, a switch in the menu. */
+    invert(on: boolean) { me.inverted = on; try { localStorage.setItem(TURNED, on ? '1' : ''); } catch {} },
     asked(dt: number): Asked {
       const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: 0, lookY: 0, attack: 0 };
       if (document.pointerLockElement === canvas) { const k = Math.exp(-dt * 1.3); mouse.x *= k; mouse.y *= k; w.turn += me.afoot && !w.climb ? 0 : mouse.x; w.climb += me.afoot ? 0 : mouse.y; }
@@ -105,6 +111,8 @@ const Controls = (canvas: HTMLCanvasElement) => {
         if (a.some(Boolean) || flap || dive || y) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); if (a[2] || a[3]) { w.lookX = a[2] * 2.4; w.lookY = -a[3] * .9; }
       }
+      // On foot up is always ahead.
+      if (me.inverted && !me.afoot) w.climb = -w.climb;
       w.attack = attack; attack = 0;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
