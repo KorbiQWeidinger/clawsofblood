@@ -93,12 +93,34 @@ pub fn powers_of(seed: u32, level: u32) -> Powers {
     p
 }
 
-/// Experience for beating somebody of this level.
-pub fn worth(level: u32) -> u64 { 10 * level.to_u64() }
+/// Experience for beating somebody of this level, when one is of level `own`: 10 for each of his levels, and a fifth more for
+/// each level he is above one's own, up to three times as much. Whoever is further above than that counts as `ABOVE` levels.
+pub fn worth(level: u32, own: u32) -> u64 {
+    let level = std.num.min(level, own + ABOVE)
+    level.to_u64() * (10 + 2 * (if level > own { level - own } else { 0 })).to_u64()
+}
+pub const ABOVE: u32 = 10
+/// How much more another player is worth than a wild one.
+pub const PERSON: u64 = 2
+/// One win lifts by so many levels at most, or a friend of a high level could lift a beginner far up at once.
+pub const AT_ONCE: u32 = 3
 
-/// Experience it takes to get from this level to the next: two who are his equal at level 1, and half a one more with
-/// every level.
-pub fn needed(level: u32) -> u64 { 5 * level.to_u64() * (level.to_u64() + 3) }
+/// Experience it takes to get from this level to the next. Quick at first and long at the end: against the wild ones as they
+/// come it is about 23 wins to level 15, 130 to level 40 and 1,000 to level 100, as Korbi wants it.
+pub fn needed(level: u32) -> u64 {
+    let l = level.to_u64()
+    l * (l + 10) + l * l * l / 60
+}
+
+/// What a win over somebody of this level adds to so much experience. `person` when it was another player.
+pub fn gain(experience: u64, level: u32, person: bool) -> u64 {
+    let (own, so_far) = level_from(experience)
+    let all = worth(level, own) * (if person { PERSON } else { 1 })
+    if own + AT_ONCE > LEVELS { return all }
+    let most: u64 = 0
+    for l in own..own + AT_ONCE { most += needed(l) }
+    std.num.min(all, most - so_far)
+}
 
 /// The level that all this experience makes, and how much of it already counts for the next one. After the highest level
 /// there is no next one, and the way there stays full.
