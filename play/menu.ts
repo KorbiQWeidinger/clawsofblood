@@ -60,6 +60,7 @@ const Menu = (() => {
         if (mine !== asked || !looks) return;
         const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[rarityOf(faces.known.get(s)!.kind)].push(s);
         looks.fill(groups, Collection.worn());
+        if (glide.at?.parentElement?.className === 'kinds' && glide.at !== looks.first) start();
       }, e => console.error('looks', e));
     },
   };
@@ -108,7 +109,8 @@ const Menu = (() => {
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
+  // Being on a tile puts its look on, so it begins on the one that is worn.
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); glide.to(first, true); };
   const redraw = () => { if (!menu.open) return; const at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; const e = at < 0 ? null : body.querySelectorAll<HTMLElement>('button,a,input,textarea')[at]; if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } };
   const go = (key: string) => { if (now !== key) page(now).left?.(); if (now === 'home' || page(key).under === now) places[now] = key; now = key; draw(); body.scrollTop = 0; start(); };
   const open = (key = 'home') => {
