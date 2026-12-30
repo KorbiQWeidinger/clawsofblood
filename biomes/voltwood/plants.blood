@@ -224,13 +224,13 @@ pub fn bells(mut c: Cloud, at: math.Vec3, size: f32) {
     }
 }
 
-/// Vines that hang over the edge of an island. `out` points into the open.
+/// One vine that hangs down from `at`. `out` points into the open.
+pub fn vine(mut c: Cloud, at: math.Vec3, out: math.Vec3, size: f32, long: f32) {
+    leaf(mut c, at, out.scale(0.35).add(v3(0.0, -0.55, 0.0)), long, 0.06 + 0.025 * size * (if c.lod > 0 { 1.6 } else { 1.0 }), 5.0, if c.lod == 0 { 4 } else { 2 }, Dot { pos: at, color: paint(0.08, 0.17, 0.13).scale(c.range(0.7, 1.4)), kind: FERN, sky: 0.8, sway: 0.7 })
+}
+
+/// A few vines side by side, as they hang over an edge. `out` points into the open.
 pub fn vines(mut c: Cloud, at: math.Vec3, out: math.Vec3, size: f32) {
     let side = v3(-out.z, 0.0, out.x)
-    let count: u64 = if c.lod == 0 { 5 } else { 2 }
-    for i in 0..count {
-        let from = at.add(side.scale(size * 0.35 * (i.to_f32() - 0.5 * count.to_f32()) * c.range(0.7, 1.2)))
-        let long = size * c.range(0.5, 1.3)
-        leaf(mut c, from, out.scale(1.0).add(v3(0.0, 0.15, 0.0)), long, 0.06 + 0.025 * size * (if c.lod > 0 { 1.6 } else { 1.0 }), 7.0, if c.lod == 0 { 4 } else { 2 }, Dot { pos: from, color: paint(0.08, 0.17, 0.13).scale(c.range(0.7, 1.4)), kind: FERN, sky: 0.8, sway: 0.7 })
-    }
+    for i in 0..5 { vine(mut c, at.add(side.scale(size * 0.35 * (i.to_f32() - 2.0) * c.range(0.7, 1.2))), out, size, size * c.range(0.5, 1.3)) }
 }

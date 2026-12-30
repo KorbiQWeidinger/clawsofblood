@@ -165,13 +165,18 @@ pub fn Clay.bake(m: Clay, mut out: [u32], mut index: [u32], mut counts: [u32]) -
             let f = meets[q]
             if f >= real { continue }
             let sum = math.Vec3.ZERO
-            let crease: f32 = if dot.kind == WICKER { -0.2 } else if dot.kind == CAP { 0.35 } else { 0.74 }
+            let crease: f32 = if dot.kind == WICKER { -0.2 } else if dot.kind == CAP { 0.35 } else if dot.kind == ROCK { 0.68 } else { 0.74 }
             // Ground that a foot could stand on flows; only walls and stones keep their edges.
             if dot.kind == ROCK && way[f].y > 0.45 { crease = 0.40 }
-            for r in first[d]..first[d + 1] { if way[meets[r]].dot(way[f]) > crease { sum = sum.add(flat[meets[r]]) } }
+            // On rock an edge fades out along its length instead of ending from one face to the next.
+            let soft: f32 = if dot.kind == ROCK { 0.24 } else { 0.0005 }
+            for r in first[d]..first[d + 1] {
+                let much = step01(crease - soft, crease + soft, way[meets[r]].dot(way[f]))
+                if much > 0.0 { sum = sum.add(flat[meets[r]].scale(much)) }
+            }
             let nrm = if sum.length_sq() < 1.0e-14 { math.Vec3.Y } else { sum.scale(1.0 / sum.length()) }
             let which = seen.len()
-            for s in 0..seen.len() { if seen[s].dot(nrm) > 0.9995 { which = s } }
+            for s in 0..seen.len() { if seen[s].dot(nrm) > 0.997 { which = s } }
             if which == seen.len() {
                 seen.push(nrm)
                 if (made + 1) * CORNER > out.len() { return 0 }

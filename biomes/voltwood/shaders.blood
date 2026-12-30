@@ -719,6 +719,19 @@ void main(){
 }
 """
 
+// Where each piece stands is looked up: its corners lie in pages, a page belongs to a piece, and a piece knows where
+// its places begin. So one call draws many pieces, each many times.
+const FIND: str = """
+uniform highp usampler2D uPages; uniform highp sampler2D uStands; uniform int uBlock; uniform int uPass;
+// Where this one stands, seen from the camera, and its size; then its turn and the beat of its lightning.
+vec4 aPlace, aTurn;
+void find(int page){
+  int slot=int(texelFetch(uPages,ivec2(page&127,page>>7),0).r);
+  int i=(int(texelFetch(uStands,ivec2(slot&255,slot>>8),0)[uPass])+gl_InstanceID)*2;
+  ivec2 at=ivec2(i&255,8+(i>>8)); aPlace=texelFetch(uStands,at,0); aTurn=texelFetch(uStands,at+ivec2(1,0),0);
+}
+"""
+
 const CARVED_VS: str = """
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aCol;
@@ -726,14 +739,12 @@ layout(location=2) in vec3 aNor;
 layout(location=3) in uint aKind;
 layout(location=4) in vec4 aMisc;
 layout(location=5) in vec2 aLeaf;
-// Where this one stands, seen from the camera, and its size; then its turn and the beat of its lightning.
-layout(location=6) in vec4 aPlace;
-layout(location=7) in vec4 aTurn;
 #define uOrigin aPlace.xyz
 #define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
 out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vLeaf; flat out mediump uint vKind; out mediump vec4 vAir; flat out float vFade; flat out float vWall;
 vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
 void main(){
+  find(uBlock*1024+(gl_VertexID>>8));
   vFade=aTurn.w; vWall=aTurn.z<0.&&aKind==0u?1.:0.;
   vec3 p=stand(aPos)*uStand.z+uOrigin;
   if(aTurn.z>=0.) p+=swing(aPos,p);
@@ -754,15 +765,48 @@ void main(){
 }
 """
 
+// The same lightning, read from a picture instead of attributes: [[FIND]] tells where it stands.
+const VEINS_VS: str = """
+uniform highp usampler2D uVeins;
+#define uOrigin aPlace.xyz
+#define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
+vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
+out vec3 vC; out vec2 vUv; flat out vec4 vAir;
+void main(){
+  int id=gl_VertexID/6, corner=gl_VertexID-id*6; corner=corner>2?corner==3?2:corner==4?1:3:corner;
+  find(60000+(id>>9));
+  uvec4 q=texelFetch(uVeins,ivec2((id&511)*2,id>>9),0), r=texelFetch(uVeins,ivec2((id&511)*2+1,id>>9),0);
+  vec3 aPos=uintBitsToFloat(q.xyz), aTip=vec3(unpackSnorm2x16(q.w),unpackSnorm2x16(r.x).x); float aWide=float(r.x>>16)/65535.; vec4 aMisc=vec4(r.w&255u,r.w>>8&255u,r.w>>16&255u,r.w>>24)/255.;
+  vec3 p=stand(aPos)*uStand.z+uOrigin, tip=stand(aTip*8.)*uStand.z;
+  if(uStand.w>=0.) p+=swing(aPos,p);
+  float t=float(corner>>1), side=float(corner&1)*2.-1.;
+  bool gold=aMisc.y>.5;
+  vec3 P=p+tip*t;
+  float dist=length(P); vec3 v=-P/max(dist,1e-3);
+  float w=max(aWide*64.*uStand.z,1.3*dist/PX);
+  // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
+  float keep=min(1.,aWide*64.*uStand.z/w*2.2);
+  vec3 across=normalize(cross(tip,v)+1e-6);
+  P+=across*side*w*.5+v*.02;
+  float s=gold?.60+.95*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
+  vec3 col=gold?vec3(1.,.50,.13)*1.9:vec3(.10,.68,1.)*2.6;
+  vC=col*aMisc.w*s*keep;
+  vAir=air(P); vAir.a*=.55; vUv=vec2(side,t);
+  gl_Position=VP()*vec4(P,1.);
+}
+"""
+
 // Water as a mesh that ends where the ground comes up through it.
 const STREAM_VS: str = """
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aCol;
 layout(location=4) in vec4 aMisc;
 layout(location=5) in vec2 aLeaf;
-uniform vec3 uOrigin; uniform vec3 uWorld;
+#define uOrigin aPlace.xyz
+#define uWorld vec3(aPlace.x+EYE.x,0.,aPlace.z+EYE.z)
 out vec3 vP; out vec3 vW; out vec4 vLit; out float vDeep; out float vFoam; out vec2 vRun;
 void main(){
+  find(uBlock*1024+(gl_VertexID>>8));
   vRun=aCol.rg*aCol.rg*2.-1.;
   vP=aPos+uOrigin; vW=aPos+uWorld; vLit=vec4(1.,aCol.a,aMisc.x,aMisc.y); vDeep=aMisc.z; vFoam=aLeaf.x;
   // The surface itself rises and falls: a slow swell where it is deep, and rings that run out from a fall.
@@ -778,9 +822,11 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aCol;
 layout(location=4) in vec4 aMisc;
 layout(location=5) in vec2 aLeaf;
-uniform vec3 uOrigin; uniform vec3 uWorld;
+#define uOrigin aPlace.xyz
+#define uWorld vec3(aPlace.x+EYE.x,0.,aPlace.z+EYE.z)
 out vec3 vP; out vec2 vUv; out vec4 vCol; out vec4 vAir; out vec3 vN; out float vZ; out float vFoot;
 void main(){
+  find(uBlock*1024+(gl_VertexID>>8));
   vec3 p=aPos+uOrigin; vUv=vec2(aLeaf.x,aLeaf.y*8.); vCol=aCol; vFoot=aMisc.x;
   vec3 ahead=vec3(aMisc.y*2.-1.,0.,aMisc.z*2.-1.); ahead=normalize(ahead+1e-4); vec3 side=vec3(-ahead.z,0.,ahead.x);
   if(aLeaf.y>.9){
@@ -902,7 +948,7 @@ void main(){
       float crack=smoothstep(soft,0.,abs(far.r-.5+(g.g-.5)*.05))*smoothstep(.56,.66,far.b)*vWall;
       alb*=1.-.55*crack; ao*=1.-.35*crack;
       // The faces of a wall are flat and meet in edges; the mist below throws light back up at them.
-      if(steep*vWall>0.){ vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face+(g.rgb-.5)*.30,.75*steep)+(far.rgb-.5)*.40); }
+      if(steep*vWall>0.){ vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face+(g.rgb-.5)*.30,.25*steep)+(far.rgb-.5)*.40); }
       glow+=alb*vec3(.10,.155,.185)*steep*vWall*smoothstep(4.,-14.,at.y)*(1.1-.8*n.y);
       alb*=1.+steep*vWall*.75*dot(n,vec3(.66,.52,.54)); if(vWall>0.) dab*=mix(1.,.35,steep);
     }
@@ -982,15 +1028,16 @@ pub fn shader(id: u32) -> str {
         20 => "$head$DOWN_FS",
         21 => "$head$UP_FS",
         22 => "$head$GRADE_FS",
-        30 => "$full$CARVED_VS",
+        30 => "$full$FIND\n$CARVED_VS",
         31 => "$full$CARVED_FS",
         32 => "$head#define LEAF\n$COMMON\n$CARVED_FS",
-        33 => "$full$STREAM_VS",
+        33 => "$full$FIND\n$STREAM_VS",
         34 => "$head#define MESH\n$COMMON\n$SKYLOOK\n$WATER_FS",
-        35 => "$full$SHEET_VS",
+        35 => "$full$FIND\n$SHEET_VS",
         36 => "$full$SHEET_FS",
         37 => "$head#define FADE\n$COMMON\n$CARVED_FS",
         38 => "$head#define FADE\n#define LEAF\n$COMMON\n$CARVED_FS",
+        42 => "$full$FIND\n$VEINS_VS",
         40 => "$full$SHED_VS",
         41 => "$full$SHED_FS",
         39 => "$head$COMMON\n$DRAPE_FS",

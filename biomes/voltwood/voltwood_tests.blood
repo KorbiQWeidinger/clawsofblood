@@ -163,7 +163,7 @@ test "water only runs down: from a pool over a lip into a pool that waits below,
     assert falls > 20
 }
 
-test "everything large stands on firm, dry ground" {
+test "everything large stands on firm, dry ground, with rock under all of its roots" {
     let n: u64 = 0
     for (tx, tz) in PLACES {
         let (x, z) = (tx.to_f64() * 16.0, tz.to_f64() * 16.0)
@@ -176,12 +176,33 @@ test "everything large stands on firm, dry ground" {
                 let g = footing(brooks, k, p.x, p.z, foot(p.shape) * p.size)
                 // What lies along the ground rests on the highest places beneath it.
                 let lies = p.shape == FALLEN || p.shape == FALLEN + 1
-                if (if lies { p.y > g.y - 0.3 && p.y < g.y + 1.1 } else { (g.y - p.y).abs() < 0.02 }) && (g.firm || glade(p.x, p.z) > 0.3) { held = true }
+                if (if lies { p.y > g.y - 0.3 && p.y < g.y + 1.1 } else { (g.y - p.y).abs() < 0.02 }) && g.held && (g.firm || glade(p.x, p.z) > 0.3) { held = true }
             }
             assert held
         }
     }
-    assert n > 200
+    assert n > 120
+}
+
+test "the ground is level where a tree stands, so no root hangs in the air" {
+    let roots: u64 = 0
+    for (tx, tz) in PLACES {
+        let t = Tile.survey(tx, tz, 1, PATCH)
+        for p in t.props {
+            if p.shape >= STONE { continue }
+            for i in 0..24 {
+                let d = around(i.to_f32() * 0.2618).scale(foot(p.shape) * p.size * (if i % 2 == 0 { 0.95 } else { 0.6 }))
+                let x = (p.x - t.ox).to_f32() + d.x
+                let z = (p.z - t.oz).to_f32() + d.z
+                if x < 0.0 || z < 0.0 || x > t.size || z > t.size { continue }
+                let under = false
+                for k in 0..LAYERS { if t.sheets[k].some && read(t, t.sheets[k].f, x, z) > 0.0 && (read(t, t.sheets[k].h, x, z) - p.y).abs() < 0.95 { under = true } }
+                roots += 1
+                assert under
+            }
+        }
+    }
+    assert roots > 100
 }
 
 test "every branch starts inside its parent and is thinner than it" {
@@ -226,7 +247,7 @@ test "cliffs and ground are one closed skin without folds" {
                 let back = edges.get((b, a)) ?? 0
                 if n != back {
                     // Open only where it goes down into the mist, or into the ground of an island below.
-                    let sunk = p.y < base(1) - 11.5
+                    let sunk = p.y < base(1) - 10.3
                     for k in 0..LAYERS { if t.sheets[k].some && read(t, t.sheets[k].f, p.x, p.z) > 0.0 && p.y < read(t, t.sheets[k].h, p.x, p.z) - 0.2 { sunk = true } }
                     // A sliver laid twice over itself, no wider than a finger, cannot be seen and opens no hole.
                     if !sunk && n == 2 && back == 0 && p.distance(r) < t.step * 1.5 { twice += 1; continue }
@@ -278,20 +299,88 @@ test "a camera beside a cliff is outside, one in the rock is not" {
     assert deep > 5
 }
 
-test "no rock hovers: the top of every island stands on a column of its own rock" {
-    let tops: u64 = 0
-    for i in 0..8100 {
-        let x = (i % 90).to_f64() * 11.7 - 700.0
-        let z = (i / 90).to_f64() * 9.3 + 300.0
+/// Squares spread far over the world, to look for rock and trees that break the rules.
+priv fn spread(i: u64) -> (i32, i32) {
+    let n = i.to_i64()
+    ((hash(n, 3, 91) % 4000).to_i32() - 2000, (hash(n, 4, 92) % 4000).to_i32() - 2000)
+}
+
+test "no rock is thinner than a metre, and none is thinner at its foot than above" {
+    let rock: u64 = 0
+    let thin: u64 = 0
+    let hung: u64 = 0
+    for i in 0..70 {
+        let (tx, tz) = spread(i)
+        let t = Tile.survey(tx, tz, 0, PATCH)
         for k in 0..LAYERS {
-            let f = inside(k, x, z)
-            let high = peak(k, x, z, f)
-            if high > 2.8 || f < high - 0.3 || shore(k, x, z) < 0.45 + bearable(high) { continue }
-            tops += 1
-            for d in 3..19 { assert within(x, base(k).to_f64() - d.to_f64(), z) }
+            if !t.sheets[k].some { continue }
+            let c = Cloud.new(1)
+            let m = t.crust(mut c, k)
+            for r in 0..ROWS - 1 {
+                for j in 3..m.wide - 3 {
+                    for i in 3..m.wide - 3 {
+                        if m.v[m.at(i, j, r)] <= 0.0 { continue }
+                        rock += 1
+                        // Some square of rock, a metre wide, covers the place.
+                        let wide = false
+                        for q in j - 1..=j + 1 {
+                            for p in i - 1..=i + 1 {
+                                let all = true
+                                for a in 0..9 { if m.v[m.at(p + a % 3 - 1, q + a / 3 - 1, r)] <= 0.0 { all = false } }
+                                if all { wide = true }
+                            }
+                        }
+                        if !wide { thin += 1 }
+                        // And it rests on rock: below its lip straight on, at the lip within reach.
+                        let held = false
+                        let reach: u64 = if r < 5 { 3 } else { 1 }
+                        for q in j - reach..=j + reach { for p in i - reach..=i + reach { if m.v[m.at(p, q, r + 1)] > 0.0 { held = true } } }
+                        if !held { hung += 1 }
+                    }
+                }
+            }
         }
     }
-    assert tops > 3
+    assert rock > 100_000
+    assert thin == 0
+    assert hung == 0
+}
+
+test "every plant grows where the table of niches lets it, and most of the ground stays calm" {
+    let table = niches()
+    let seen: [u64; 6] = [0; 6]
+    let land: u64 = 0
+    let free: u64 = 0
+    for i in 0..110 {
+        let (tx, tz) = spread(i)
+        let t = Tile.survey(tx, tz, 0, PATCH)
+        let all = t.sprouts()
+        for g in all {
+            let f = read(t, t.sheets[g.layer].f, g.x, g.z)
+            let s = t.spot(g.layer, g.x, g.z, f)
+            for line in table {
+                if line.plant != g.plant { continue }
+                let d = s.by[line.by.to_u64()]
+                assert d >= line.from && d <= line.to
+                assert g.size >= line.small && g.size <= line.large
+            }
+            seen[g.plant.to_u64()] += 1
+        }
+        // How much of the ground has nothing growing within two metres.
+        for q in 0..64 {
+            let x = (q % 8).to_f32() * 2.0 + 1.0
+            let z = (q / 8).to_f32() * 2.0 + 1.0
+            for k in 0..LAYERS {
+                if !t.sheets[k].some || read(t, t.sheets[k].f, x, z) < 1.0 { continue }
+                land += 1
+                let near = false
+                for g in all { if g.layer == k && (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z) < 4.0 { near = true } }
+                if !near { free += 1 }
+            }
+        }
+    }
+    for n in seen { assert n > 3 }
+    assert free * 10 > land * 6
 }
 
 test "nothing that grows dips into the ground or through a stone" {

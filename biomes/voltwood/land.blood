@@ -49,12 +49,12 @@ priv fn larger(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
 priv fn laid_out(k: u64, x: f32, z: f32) -> f32 {
     match k {
         0 => {
-            let a = larger(blob(x, z, 0.0, 11.0, 36.0, 28.0), blob(x, z, 25.0, -25.0, 9.0, 9.0))
+            let a = larger(blob(x, z, 0.0, 11.0, 36.0, 28.0), larger(blob(x, z, 26.0, -26.0, 13.5, 13.0), blob(x, z, -10.0, -12.5, 14.0, 14.0)))
             let b = larger(blob(x, z, -33.0, -66.0, 10.0, 9.0), blob(x, z, -5.0, -112.0, 15.0, 12.0))
-            larger(larger(a, b), larger(blob(x, z, 27.0, -122.0, 17.0, 13.0), blob(x, z, -44.0, -20.0, 9.0, 11.0)))
+            larger(larger(a, b), larger(blob(x, z, 27.0, -122.0, 17.0, 13.0), blob(x, z, -45.5, -21.5, 13.5, 14.0)))
         },
         1 => larger(larger(blob(x, z, 21.0, -43.0, 11.0, 8.0), blob(x, z, 4.0, -52.0, 7.0, 6.0)), larger(blob(x, z, -17.0, -50.0, 8.0, 7.0), blob(x, z, -12.0, -86.0, 9.0, 8.0))),
-        2 => larger(larger(blob(x, z, 21.0, -70.0, 18.0, 14.0), blob(x, z, 72.0, -64.0, 15.0, 13.0)), larger(beam(x, z, 34.0, -70.0, 62.0, -65.0, 2.6), blob(x, z, -48.0, -104.0, 13.0, 11.0))),
+        2 => larger(larger(blob(x, z, 21.0, -71.0, 19.0, 15.5), blob(x, z, 73.0, -65.0, 16.0, 14.5)), larger(beam(x, z, 34.0, -70.0, 62.0, -65.0, 3.6), blob(x, z, -48.0, -104.0, 13.0, 11.0))),
         _ => -20.0,
     }
 }
@@ -77,38 +77,12 @@ pub fn inside(k: u64, x: f64, z: f64) -> f32 {
             // Thin crests of a second noise become stone bridges between the islands.
             let r = fbm(x / 74.0 + 31.0, z / 74.0 - 17.0, 2, s + 3).abs() * 34.0
             let some = noise2(x / 130.0, z / 130.0, s + 4) * 9.0
-            wild = std.f32.max(wild, 2.4 - r + std.f32.min(0.0, some))
+            wild = std.f32.max(wild, 3.4 - r + std.f32.min(0.0, some))
         }
     }
     let f = if g > 0.0 { mix(wild, laid_out(k, x.to_f32(), z.to_f32()) + noise2(x / 11.0, z / 11.0, s + 7) * 1.6, g) } else { wild }
     f + rough
 }
-
-/// How far inside land one gets from a place without crossing a gap, which tells how wide the land around it is.
-/// Rock never steps back further than this can carry, and what is too narrow to stand is no land at all.
-pub fn peak(k: u64, x: f64, z: f64, f: f32) -> f32 {
-    if f <= -0.8 { return 8.0 }
-    if f >= 11.0 { return 23.0 }
-    let best = f
-    // Look around as far as land reaches without a gap. Every look changes smoothly from place to place, so that no
-    // single spot is taken for wide land while its neighbours are not.
-    for d in 0..8 {
-        let (sn, cs) = std.f32.sin_cos(d.to_f32() * std.f32.TAU / 8.0)
-        let way: f32 = 9.0
-        for r in [2.0f32, 4.0, 6.5, 9.0] {
-            let there = inside(k, x + (cs * r).to_f64(), z + (sn * r).to_f64())
-            best = std.f32.max(best, std.f32.min(there, 3.5 + 4.0 * way))
-            way = std.f32.min(way, there)
-            if way < -0.8 { break }
-        }
-        if best > 11.0 { break }
-    }
-    // Wide land carries whatever the weather leaves of it.
-    std.f32.min(best, 11.0) + 12.0 * step01(7.0, 11.0, best)
-}
-
-/// How far inside land a place is once scraps too narrow to stand are gone, where [[peak]] says how wide the land around it is.
-pub fn sturdy(f: f32, peak: f32) -> f32 { f - (peak + 1.5) * step01(3.5, 1.9, peak) }
 
 /// Water on its way down: a pool, the stream that leaves it, and the lip where the stream falls off its island.
 /// It lands in the pool of the next brook, or is lost in the mist. All water of a layer stands at one height.
@@ -205,6 +179,14 @@ priv fn Brook.held(b: Brook) -> bool {
     for i in 0..8 {
         let d = around(i.to_f32() / 8.0 * std.f32.TAU).scale(b.r * 1.15 + 1.2)
         if inside(b.layer, b.x + d.x.to_f64(), b.z + d.z.to_f64()) < 0.4 { return false }
+    }
+    // The edge it falls from is not one that the rule of width takes away.
+    let m = Shards.new(b.layer)
+    for back in [0.0f64, 1.4] {
+        let x = b.lx - b.ox.to_f64() * back
+        let z = b.lz - b.oz.to_f64() * back
+        let f = inside(b.layer, x, z)
+        if f - m.trim(x, z, f) > 0.10 { return false }
     }
     let sx = b.lx - b.x
     let sz = b.lz - b.z
