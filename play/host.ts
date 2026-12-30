@@ -244,7 +244,7 @@ interface Window {
   };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
-  const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); };
+  const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
     wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
@@ -290,7 +290,7 @@ interface Window {
   let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 336); camAt = room(x, 40); stateAt = room(x, 28); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1008); camAt = room(x, 40); stateAt = room(x, 28); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); noteAt = room(x, NOTE * 8); newsAt = room(x, 64 * 88); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 16); flashAt = room(x, FLASHES * 112); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -317,6 +317,7 @@ interface Window {
     await dress(asked || Collection.worn());
     let worn = Collection.worn(); level();
     Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); if (!Title.leaving) void dress(worn); } });
+    Attacks.changed(arm);
     flock = x.play_wild_open(); if (!flock) throw Error('no room for the wild ones');
     duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (seed, level, at) => win(seed, level, at, true), me: () => ({ seed: me, level: Collection.strength().level }) });
 
@@ -448,7 +449,7 @@ interface Window {
       for (const l of leaps) flash(l.shown, l.seed);
       for (const f of falls) { const [a, b, c] = [f.at[0] - cam.x, f.at[1] - cam.y, f.at[2] - cam.z]; if (f.since < 1.1) flash(new Float32Array([a + 1.5, b + 13, c - 1, a, b, c, 0, -1, 0, f.since + .1, Math.max(0, 1 - f.since / .8), 1, f.seed % 997, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, a, b, c, 0]), f.seed); }
       // An attack and the crystals. Their places are counted from him, here they are needed from the camera.
-      const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, many = x.play_strikes(id, strikesAt, 84), shown = new Float32Array(x.memory.buffer, strikesAt, many * 28).slice(), targets = v.slice(152, 152 + v[131] * 9);
+      const from = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] += seen[k]; }, many = x.play_strikes(id, strikesAt, 252), shown = new Float32Array(x.memory.buffer, strikesAt, many * 28).slice(), targets = v.slice(152, 152 + v[131] * 9);
       for (let i = 0; i < shown.length; i += 28) { from(shown, i); from(shown, i + 3); from(shown, i + 24); } for (let i = 0; i < targets.length; i += 9) from(targets, i);
       strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets, kin: birds.kin(me), clock: clock % 1000, high: canvas.height, level: .5 }); say(targets);
       gl.disable(gl.BLEND);

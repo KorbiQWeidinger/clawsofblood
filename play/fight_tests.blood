@@ -186,7 +186,7 @@ test "beaten by somebody else he is nobody's, beaten by the player he is the pla
     assert f.win(PLAYER) == 0
 }
 
-test "a shock hurts and stuns everyone around, and feathers all count" {
+test "a shock hurts and pushes everyone around, and feathers all count" {
     let f = Flock { squares: [(0, 0)] }
     let near = [seed_of(500, false), seed_of(700, false), seed_of(900, false)]
     for i in 0..3u64 { meet_at(mut f, near[i], 0, i.to_f64() * 3.0 - 3.0, -3.0, 0.0) }
@@ -214,9 +214,12 @@ test "a shock hurts and stuns everyone around, and feathers all count" {
         }
     }
     assert hits >= 1 && hits <= 3
-    let stunned: u32 = 0
-    for w in f.all { if w.me.stunned > 0.0 { stunned += 1 } }
-    assert stunned == hits
+    let thrown: u32 = 0
+    for w in f.all {
+        assert w.me.stunned <= 0.0
+        if w.me.since < 1.0 { thrown += 1 }
+    }
+    assert thrown == hits
     // Of one attack each feather counts.
     let who = near[0]
     let before = f.all[0].me.health
@@ -288,4 +291,20 @@ test "a beginner is left alone by the bold ones of a higher level" {
         }
         assert (f.all[0].mind.foe == PLAYER) == (level == 1)
     }
+}
+
+test "whoever is paralyzed is immune for a while afterwards, and a push alone paralyzes nobody" {
+    let f = Fighter {}
+    let b = hoozap_moves.Bird {}
+    shove(mut f, mut b, math.Vec3.new(14.0, 0.0, 0.0), 0.0)
+    assert f.stunned <= 0.0 && b.yaw > 0.3
+    let yaw = b.yaw
+    shove(mut f, mut b, math.Vec3.new(0.0, 0.0, 0.0), 2.0)
+    assert f.stunned == 2.0 && b.yaw == yaw
+    for _ in 0..300 { f.rest(0.01) }
+    shove(mut f, mut b, math.Vec3.new(0.0, 0.0, 0.0), 2.0)
+    assert f.stunned <= 0.0
+    for _ in 0..310 { f.rest(0.01) }
+    shove(mut f, mut b, math.Vec3.new(0.0, 0.0, 0.0), 2.0)
+    assert f.stunned == 2.0
 }

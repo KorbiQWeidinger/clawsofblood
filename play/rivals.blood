@@ -32,37 +32,39 @@ pub fn number(half: u32) -> u32 {
 // ---- What players tell each other ----
 
 /// Numbers in one deed.
-pub const DEED: u64 = 5
+pub const DEED: u64 = 7
 const ATTACKS: u32 = 1
 const FALLS_NOW: u32 = 2
 
-/// An attack that has just begun: kind, the attack value of whoever began it, what the dice said, its number, whom it is aimed at, its way, how far it goes
-/// and how fast he was.
-pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 5] {
+/// An attack that has just begun: kind, the attack value of whoever began it, what the dice said, its number, whom it is aimed at, its way, how far it goes,
+/// how fast he was, and whom it goes on to.
+pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 7] {
     [
         ATTACKS | (a.kind << 8) | (if a.missed { 0x1000u32 } else { 0u32 }) | (if a.walled { 0x2000u32 } else { 0u32 }) | (std.f32.round(a.might * BEGINS[5].to_f32()).to_u32() << 16) | (a.finds << 24),
         (a.mark & 0xffffffff).to_u32(),
         a.aimed,
         narrow(std.f32.atan2(a.way.x, -a.way.z), -std.f32.PI, std.f32.PI, 65535.0) | (narrow(std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)), -1.6, 1.6, 65535.0) << 16),
         narrow(a.far, 0.0, 65.535, 65535.0) | (narrow(a.began(), 0.0, 65.535, 65535.0) << 16),
+        a.more[0],
+        a.more[1],
     ]
 }
 /// He is beaten: by whom.
-pub fn told_fall(by: u32) -> [u32; 5] { [FALLS_NOW, by, 0, 0, 0] }
+pub fn told_fall(by: u32) -> [u32; 7] { [FALLS_NOW, by, 0, 0, 0, 0, 0] }
 
-/// Nobody can have a higher attack value than all the points of his `level` make of it.
-priv fn heard_attack(who: u32, level: u32, w: [u32; 5]) -> Option<hoozap_moves.Heard> {
+/// Nobody can have an attack that his `level` does not open, or a higher attack value than all its points make of it.
+priv fn heard_attack(who: u32, level: u32, w: [u32; 7]) -> Option<hoozap_moves.Heard> {
     let kind = (w[0] >> 8) & 0xf
-    if kind < hoozap_moves.THUNDER || kind > hoozap_moves.STRIKE { return .None }
+    if !hoozap_moves.open_at(kind, level) { return .None }
     let yaw = widen(w[3] & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
     let up = widen(w[3] >> 16, -1.6, 1.6, 65535.0)
     let (sy, cy) = std.f32.sin_cos(yaw)
     let (su, cu) = std.f32.sin_cos(up)
     let far = widen(w[4] & 0xffff, 0.0, 65.535, 65535.0)
-    // A shock goes nowhere, so its way means nothing.
-    if kind != hoozap_moves.SHOCK && far > hoozap_moves.reach(kind) + 0.1 { return .None }
+    // A burst goes nowhere, so its way means nothing.
+    if hoozap_moves.facts(kind).place != hoozap_moves.BURST && far > hoozap_moves.reach(kind) + 0.1 { return .None }
     let value = std.num.clamp((w[0] >> 16) & 0x7f, BEGINS[5], BEGINS[5] + all_in(level, 5))
-    .Some(hoozap_moves.Heard { kind, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way: math.Vec3.new(sy * cu, su, -cy * cu), far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, finds: (w[0] >> 24) & 0x3f })
+    .Some(hoozap_moves.Heard { kind, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way: math.Vec3.new(sy * cu, su, -cy * cu), far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds: (w[0] >> 24) & 0x3f })
 }
 
 // ---- One of the others ----
@@ -130,7 +132,7 @@ fn Other.ready(o: Other) -> bool { !o.calm && o.birth.age < 0.0 && o.me.alive() 
 // ---- All of them ----
 
 /// Somebody told what he has done. Returns 1 when I have beaten him with it.
-pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 5], me: u32, b: hoozap_moves.Bird) -> bool {
+pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_moves.Bird) -> bool {
     for i in 0..q.all.len() {
         if q.all[i].id[0] != id[0] || q.all[i].id[1] != id[1] { continue }
         if w[0] & 0xff == ATTACKS { if heard_attack(q.all[i].me.who, q.all[i].me.level, w) is .Some(h) { q.all[i].begins(h, me, b) } }

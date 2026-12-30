@@ -44,8 +44,10 @@ pub struct Fighter {
     pub wind: f32 = -1.0
     /// The attack he glows for.
     pub kind: u32 = hoozap_moves.THUNDER
-    /// Seconds he can neither strike nor steer.
+    /// Seconds he is paralyzed: he can neither strike nor steer nor beat his wings, and glides on. And seconds for which
+    /// nothing can paralyze him.
     pub stunned: f32 = 0.0
+    pub proof: f32 = 0.0
     /// Seconds since he was defeated, below zero until then.
     pub gone: f32 = -1.0
     pub level: u32 = 5
@@ -75,6 +77,7 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.since += dt
     f.spared -= dt
     f.stunned -= dt
+    f.proof -= dt
     if f.wind >= 0.0 { f.wind += dt }
     if !f.alive() {
         f.gone += dt
@@ -118,10 +121,17 @@ pub fn jolt(mut b: hoozap_moves.Bird, way: math.Vec3) {
     b.climb = std.f32.clamp(b.climb - 0.12, -1.0, 1.0)
 }
 
-/// Throws him along `push`, in metres a second, and stuns him.
+/// For how long nobody can paralyze him again after he could move, in seconds.
+const PROOF: f32 = 4.0
+
+/// Throws him along `push`, in metres a second, and paralyzes him for `stun` seconds. Either can be nothing.
 pub fn shove(mut f: Fighter, mut b: hoozap_moves.Bird, push: math.Vec3, stun: f32) {
-    if stun <= 0.0 { return }
-    f.stunned = stun
+    if stun > 0.0 && f.proof <= 0.0 {
+        f.stunned = stun
+        f.proof = stun + PROOF
+        f.wind = -1.0
+    }
+    if push.length() < 0.01 { return }
     f.wind = -1.0
     let v = b.way().scale(b.speed).add(push)
     b.speed = std.f32.clamp(v.length(), (hoozap_moves.STALL + 1.0) * b.swift, 20.0 * b.swift)
@@ -135,7 +145,7 @@ const NEAR_ENOUGH: f32 = 4.5
 /// Which way of `plan` he takes from `b`, and how many metres of it are free. A jump goes round what stands in the way, but
 /// not when it gets to its target before that, or nobody on the ground could be hit.
 pub fn free_way(plan: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hoozap_moves.Life]) -> (u64, f32) {
-    if plan.kind == hoozap_moves.VOLLEY { return (0, wood.room(b, plan.ways[0], plan.far)) }
+    if hoozap_moves.facts(plan.kind).place == hoozap_moves.SHOT { return (0, wood.room(b, plan.ways[0], plan.far)) }
     if plan.kind != hoozap_moves.THUNDER { return (0, plan.far) }
     let room: [f32; 4] = [plan.far; 4]
     for i in 0..4 {

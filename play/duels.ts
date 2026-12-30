@@ -8,7 +8,7 @@ type Rival = { id: string; who: number; seed: number; level: number; health: num
 
 const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: number) => At<A>, does: { won(seed: number, level: number, place: ArrayLike<number>): void; me(): { seed: number; level: number } }) => {
   // The others give somebody up after two and a half seconds of silence. A device that slept that long was away itself.
-  const WORDS = 5, SLEPT = 2, CLOSE = 150, CALM = 5, SECOND = 1000;
+  const WORDS = 7, SLEPT = 2, CLOSE = 150, CALM = 5, SECOND = 1000;
   const wordsAt = room<Uint32Array>(WORDS * 4), numbersAt = room<Float64Array>(48 * 8), hex = (low: number, high: number) => (BigInt(low) | BigInt(high) << 32n).toString(16).padStart(16, '0');
   type Ghosted = { pledge: ReturnType<typeof Pledge.of>; level: number; told: number };
   const ghosts = new Map<number, Ghosted>(); let last = 0, asked = 0, away = 0;

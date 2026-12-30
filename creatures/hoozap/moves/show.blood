@@ -4,8 +4,9 @@ namespace hoozap_moves
 
 /// What `see` writes: his left, crown and chest in the world and how far a stroke lifts him, three and one number each;
 /// then the joints; then his speed, how fast he rises and how he is flown: beating his wings, tucked in, stalled. After
-/// that what `Attack.show` writes, how many crystals there are, and what `Target.show` writes for each, and last the joints of his feet.
-const SEEN: u64 = 98
+/// that what `Attack.show` writes, the number of parts the attack has, how many crystals there are, and what `Target.show` writes for each, then the joints of
+/// his feet, and last the other parts of the attack.
+const SEEN: u64 = 98 + (PARTS - 1) * SHOWN
 /// The numbers of the attacks begin here, so that the moves can go on counting.
 const ATTACKS: u32 = 20
 /// The moves from here to `AFOOT` are flown, the ones after it happen on the ground.
@@ -94,24 +95,25 @@ priv fn Show.go(mut s: Show, dt: f32) {
 }
 
 /// One attack again and again: the jump at a crystal, which drifts to and fro in the second version, or to the side; then
-/// the volley, the shock and the strike.
+/// the others in the order of their numbers.
 priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
     let aside = s.which == ATTACKS + 2
     let kind = if s.which < ATTACKS + 3 { THUNDER } else { VOLLEY + (s.which - ATTACKS - 3) }
+    let place = facts(kind).place
     s.target.step(dt)
     s.next -= dt
     if s.next <= 0.0 && !aside && (s.target.life.who == 0 || s.target.over() || s.target.life.health > 0) {
         // A new crystal grows ahead of him, as hurt as the last one was.
         let way = s.bird.way()
-        let far: f32 = 11.0 * 0.9 + (match kind { VOLLEY => 17.0, SHOCK => 5.0, _ => 9.0f32 })
+        let far: f32 = 11.0 * 0.9 + (match place { SHOT => 17.0, BURST => 5.0, _ => 9.0f32 })
         let home = [s.bird.x + (way.x * far).to_f64(), s.bird.y + (way.y * far).to_f64(), s.bird.z + (way.z * far).to_f64()]
         let old = s.target.life
         s.target = Target.at(1, home, math.Vec3.new(1.0, 0.0, 0.0), if s.which == ATTACKS + 1 { 3.0 } else { 0.0 }, 9.0)
         if old.who > 0 && old.health > 0 { s.target.life.health = old.health }
     }
-    if s.next <= 0.0 { s.next = if kind == THUNDER { 2.8 } else { 3.4 } }
+    if s.next <= 0.0 { s.next = if place == DASH { 2.8 } else { 3.4 } }
     // He sets off 0.9 seconds later.
-    let off = if kind == THUNDER { 1.9 } else { 2.5f32 }
+    let off = if place == DASH { 1.9 } else { 2.5f32 }
     if s.next <= off && s.next + dt > off {
         s.bird.worn = false
         let p = s.strikes.now.plan(kind, s.bird, if aside { Wish { turn: if s.strikes.now.mark % 2 == 0 { 0.9 } else { -0.9 } } } else { Wish {} }, [s.target.life])
@@ -174,16 +176,19 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     out[45] = b.way().y * b.speed + b.air.y
     out[46] = if b.beating { 1.0 } else { 0.0 }
     out[47] = if b.stalled { 1.0 } else { 0.0 }
-    a.show(b, mut out, 48)
+    let parts: Vec<f32> = Vec.filled(PARTS * SHOWN, 0.0)
+    let n = a.show_all(b, mut parts, 0)
+    for i in 0..SHOWN { out[48 + i] = parts[i] }
+    for i in SHOWN..PARTS * SHOWN { out[98 + i - SHOWN] = parts[i] }
     // The way he goes, in his own axes, for the shader that takes him apart.
     let own = p.inside(a.way)
     out[76] = own.x
     out[77] = own.y
     out[78] = own.z
-    out[79] = 0.0
+    out[79] = n.to_f32()
     out[80] = if which >= ATTACKS && t.life.who > 0 { 1.0 } else { 0.0 }
     t.show(b.x, b.y, b.z, mut out, 81)
-    for at in [48u64, 51, 54, 61, 72, 81] {
+    for at in [48u64, 51, 54, 61, 72, 81, 98, 101, 104, 111, 122, 126, 129, 132, 139, 150] {
         let v = turned(math.Vec3.new(out[at], out[at + 1], out[at + 2]), math.Vec3.new(0.0, 1.0, 0.0), view)
         out[at] = v.x
         out[at + 1] = v.y

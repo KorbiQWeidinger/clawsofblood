@@ -89,11 +89,23 @@ const Menu = (() => {
     key: 'controls', name: 'Controls',
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
-      for (const m of [...MOVES, ...COMBOS]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d])); l.append(b, s); list.append(l); }
+      for (const m of [...MOVES, ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name }))]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d])); l.append(b, s); list.append(l); }
       page.append(list);
     },
   };
   const using = (d: Device) => { controls.used(d); if (menu.open && now === 'controls' && shown !== d) redraw(); };
+
+  // One attack of each type. Those of a higher level say from which one on they can be had.
+  const attacks: MenuPage = {
+    key: 'attacks', name: 'Attacks',
+    build(page) {
+      page.append(...Attacks.TYPES.map((type, place) => {
+        const box = document.createElement('div'), h = document.createElement('h2'), two = document.createElement('div'); box.className = 'kind-of'; h.textContent = type; two.className = 'glass tabs';
+        two.append(...Attacks.of(place).map(m => { const open = Attacks.open(m), b = make('', '<span></span>', () => { Attacks.choose(m); redraw(); }); b.disabled = !open; b.firstElementChild!.textContent = m.name; if (!open) { const i = document.createElement('i'); i.textContent = `Level ${m.level}`; b.append(i); } b.setAttribute('aria-pressed', String(Attacks.now(place) === m)); return b; }));
+        box.append(h, two); return box;
+      }));
+    },
+  };
 
   // Every switch there is.
   const settings: MenuPage = {
@@ -107,7 +119,7 @@ const Menu = (() => {
       ));
     },
   };
-  pages.push(guide, settings);
+  pages.push(attacks, guide, settings);
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {

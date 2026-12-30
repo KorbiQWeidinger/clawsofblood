@@ -19,12 +19,14 @@ type Strength = { level: number; experience: number; needed: number; points: num
 
 /** Hoozaps are named by their numbers. These are never shown to players. */
 const Collection = (() => {
-  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', real = WILD && !hold;
+  const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', // `?level=30` in the address of a preview begins as somebody of level 30, to try things out. Nothing of that is written
+    // down, and the live game does not know it.
+    trial = Saved.own || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? Math.min(100, Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('level')) || 0))) : 0, real = WILD && !hold && !trial;
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
-  const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
+  const remember = (n: number) => { if (!hold && !trial) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
   const first = () => {
     if (hold) return 0;
     try { const n = Saved.get(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
@@ -48,7 +50,7 @@ const Collection = (() => {
   };
   const keep = () => { read(m!); if (!side && real) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
   const begin = (module: PlayModule) => {
-    const old = id, note = notes[side]; id = lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
+    const old = id, note = notes[side]; id = trial && !note.length ? module.play_kept_try(worn, trial) : lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
     m = module; keep();
   };
@@ -91,6 +93,8 @@ const Collection = (() => {
     },
     changed(tell: () => void) { listeners.push(tell); },
     open(module: PlayModule) { begin(module); },
+    /** Whether this is only to try things out. */
+    get trial() { return trial > 0; },
     /** 0 offline, 1 online. */
     get side() { return side; }, settle,
     /** Another player goes on here. */
