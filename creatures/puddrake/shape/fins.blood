@@ -1,0 +1,296 @@
+/// Everything thin: the fans behind the cheeks, the fins along the back, the fluke, the wings and the mane of water.
+///
+/// All fins are webs: a skin spread between a few rays, cut in a curve between their tips, like a frog's foot or the wing of
+/// a bat. `Mesh.web` makes one from a rule that says where a ray is.
+namespace puddrake
+
+/// Spreads a skin over `rays` rays. `at(x, t)` gives the place for ray `x`, which lies between two rays when it is not whole, and
+/// `t` from the root to the tip, and what it hangs on. `cut` is how deep the edge curves in between two tips, `thick` how thick it
+/// is at the root, `calm` how little it gives way to wind and water.
+pub fn Mesh.web(mut c: Mesh, part: u8, kind: u8, rays: u64, cut: f32, thick: f32, calm: f32, seed: f32, fine: u64, at: (f32, f32) -> (math.Vec3, Pull)) {
+    let per = std.num.max(2, fine / c.pick(1, 2, 3))
+    let long = std.num.max(3, fine * 3 / 2 / c.pick(1, 2, 3))
+    let wide = (rays - 1) * per
+    let last = (rays - 1).to_f32()
+    for face in 0..2 {
+        let m: f32 = if face == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=long {
+            let t = i.to_f32() / long.to_f32()
+            for k in 0..=wide {
+                let x = k.to_f32() / per.to_f32()
+                let (p, pull) = at(x, curved(cut, x, t))
+                let e: f32 = 0.02
+                let t_ = std.f32.clamp(t, e, 1.0 - e)
+                let x_ = std.f32.clamp(x, e, last - e)
+                let (a, _) = at(x_, curved(cut, x, t_ + e))
+                let (b, _) = at(x_, curved(cut, x, t_ - e))
+                let (d, _) = at(x_ + e, curved(cut, x, t_))
+                let (f, _) = at(x_ - e, curved(cut, x, t_))
+                let n = unit3(a.sub(b).cross(d.sub(f)))
+                let off = x - std.f32.round(x)
+                let ray = std.f32.exp(-off * off * 60.0)
+                // Both faces meet in a thin edge all round.
+                let rim = std.f32.sqrt(sat((1.0 - t) * 6.0)) * std.f32.sqrt(sat(std.f32.min(x, last - x) * 5.0 + 0.04))
+                let h = thick * (0.35 + 0.65 * ray) * (1.0 - 0.7 * t) * rim
+                let _ = c.vertex(Vertex { pos: p.add(n.scale(h * m)), normal: n.scale(m), spot: v3(t, x / last * 2.0 - 1.0, m), kind, part, seed, leaf: [sat(t * t * (1.0 - calm)), ray], pull })
+            }
+        }
+        c.net(first, long, wide)
+    }
+}
+
+/// How far out a point is that would be at `t` if the edge ran straight.
+priv fn curved(cut: f32, x: f32, t: f32) -> f32 {
+    let f = x - std.f32.floor(x)
+    t * (1.0 - cut * std.f32.pow(std.f32.max(0.0, std.f32.sin(f * std.f32.PI)), 0.75))
+}
+
+/// The place `t` on a ray that bends from `a` past `b` to `d`.
+priv fn bent(a: math.Vec3, b: math.Vec3, d: math.Vec3, t: f32) -> math.Vec3 { bezier(a, b, d, t) }
+
+/// One of a few numbers at a place that may lie between two of them.
+priv fn pick_at(xs: [f32], x: f32) -> f32 {
+    let i = std.num.min(std.f32.max(x, 0.0).to_u64(), xs.len() - 2)
+    mix(xs[i], xs[i + 1], std.f32.clamp(x - i.to_f32(), 0.0, 1.0))
+}
+
+const EAR_TURN: [f32; 6] = [1.28, 0.86, 0.44, 0.02, -0.42, -0.86]
+const EAR_LONG: [f32; 6] = [0.72, 0.98, 1.0, 0.90, 0.72, 0.50]
+
+/// The fans behind the cheeks. They stand out to the side and back, so that they frame the face from the front.
+pub fn Mesh.ears(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let root = vec(p.ear)
+    let out = unit3(v3(0.84, 0.0, -0.54))
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        c.web(HEAD, FIN, 6, 0.20, 0.030, 0.35, 0.2, 8, { x, t =>
+            let (sn, cs) = std.f32.sin_cos(pick_at(EAR_TURN, x))
+            let way = v3(out.x * cs, sn, out.z * cs)
+            let long = p.ear_long * pick_at(EAR_LONG, x)
+            let a = root.add(v3(-0.10, 0.10 * sn * p.skull_r[1], 0.0))
+            let b = a.add(way.scale(long * 0.55)).add(v3(0.06, 0.0, 0.10).scale(p.ear_long))
+            let d = a.add(way.scale(long)).add(v3(0.0, 0.05, -0.06).scale(p.ear_long))
+            (mirrored(bent(a, b, d, t), m), Pull { a: SKULL, b: EAR + side, k: step01(0.0, 0.30, t) })
+        })
+    }
+}
+
+/// One fin that stands on the middle line: its foot goes from `a` forward to `b`, it rises along `up` and leans back along `back`.
+priv fn Mesh.blade(mut c: Mesh, part: u8, a: math.Vec3, b: math.Vec3, up: math.Vec3, back: math.Vec3, high: f32, seed: f32, pull: Pull) {
+    let tall: [f32; 4] = [0.34, 0.66, 1.0, 0.62]
+    let lean: [f32; 4] = [0.95, 0.95, 0.85, 0.30]
+    c.web(part, FIN, 4, 0.13, 0.034, 0.75, seed, 5, { x, t =>
+        let foot = a.lerp(b, x / 3.0)
+        let h = high * pick_at(tall, x)
+        let tip = foot.add(up.scale(h)).add(back.scale(h * pick_at(lean, x)))
+        let mid = foot.add(up.scale(h * 0.62)).add(back.scale(h * 0.18))
+        (bent(foot, mid, tip, t), pull)
+    })
+}
+
+/// The fins from the forehead down to the tail.
+pub fn Mesh.crest(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let r = p.skull_r
+    let k = p.crest
+    // On the head, from the forehead to its back.
+    let on_head: [[f32; 2]; 3] = [[0.10, 0.62], [-0.36, 1.0], [-0.86, 0.86]]
+    let n: u64 = if s.form == TSUNAGON { 2 } else { 3 }
+    for i in 0..n {
+        let a = on_head[i][0]
+        let (sn, cs) = std.f32.sin_cos(a)
+        let (s2, c2) = std.f32.sin_cos(a - 0.36)
+        let front = v3(0.0, p.skull[1] + r[1] * cs * 0.97, p.skull[2] + r[2] * sn * 0.97)
+        let rear = v3(0.0, p.skull[1] + r[1] * c2 * 0.95, p.skull[2] + r[2] * s2 * 0.95)
+        let up = unit3(v3(0.0, cs * 1.1, sn))
+        c.blade(HEAD, rear, front, up, unit3(v3(0.0, -sn, -cs).add(v3(0.0, sn, 0.0))), k * on_head[i][1] * (if s.form == TSUNAGON { 0.9 } else { 1.35 }), 0.1 * i.to_f32(), Pull { a: SKULL, b: SKULL })
+    }
+    // Along the neck, the back and the tail, each one a little smaller toward both ends.
+    let from: f32 = if s.form == PUDDRAKE { 8.6 } else if s.form == WAVERN { 10.2 } else { 7.6 }
+    let count: u64 = if s.form == PUDDRAKE { 9 } else if s.form == WAVERN { 12 } else { 10 }
+    for i in 0..count {
+        let w = i.to_f32() / (count - 1).to_f32()
+        let u = mix(from, 1.5, std.f32.pow(w, 0.92))
+        let (at, fat) = along(p.spine, u)
+        let (fore, _) = along(p.spine, u + 0.1)
+        let ahead = unit3(fore.sub(at))
+        let up = unit3(v3(0.0, ahead.z, -ahead.y))
+        let high = k * (0.42 + 0.58 * bell((w - 0.34) / 0.42)) * (1.0 - 0.30 * w)
+        let base = up.scale(fat * 0.93)
+        c.blade(if u < 4.0 { TAIL } else { BODY }, at.add(base).sub(ahead.scale(high * 0.42)), at.add(base).add(ahead.scale(high * 0.46)), up, ahead.neg(), high, 0.3 + 0.05 * i.to_f32(), p.on_spine(u))
+    }
+}
+pub fn bell(x: f32) -> f32 { std.f32.exp(-x * x) }
+
+const LOBE_TURN: [f32; 5] = [0.10, 0.42, 0.78, 1.14, 1.42]
+const LOBE_LONG: [f32; 5] = [0.42, 0.74, 0.98, 1.12, 0.86]
+
+/// The end of the tail, broad like that of a whale.
+pub fn Mesh.fluke(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let (tip, _) = along(p.spine, 0.0)
+    let (before, _) = along(p.spine, 0.4)
+    let ahead = unit3(tip.sub(before))
+    // It bends back a little, so that it is not flat from any side.
+    let over = unit3(v3(0.0, ahead.z, -ahead.y))
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        c.web(TAIL, FIN, 5, 0.09, 0.040, 0.45, 0.8, 8, { x, t =>
+            let (sn, cs) = std.f32.sin_cos(pick_at(LOBE_TURN, x))
+            let long = p.fluke[1] * pick_at(LOBE_LONG, x)
+            let way = v3(sn * p.fluke[0] / p.fluke[1] * 1.12, 0.0, 0.0).add(ahead.scale(cs))
+            let a = tip.sub(ahead.scale(0.10)).add(v3(0.015, 0.0, 0.0))
+            let b = a.add(ahead.scale(long * 0.42)).add(way.scale(long * 0.28))
+            let d = a.add(way.scale(long)).add(ahead.scale(0.16 * long)).add(over.scale(-0.16 * long * sn))
+            (mirrored(bent(a, b, d, t), m), Pull { a: TAILS + 4, b: TAILS + 4 })
+        })
+    }
+}
+
+/// What will be wings one day: two small fins on the shoulders.
+pub fn Mesh.buds(mut c: Mesh, s: Skin) {
+    let turn: [f32; 4] = [0.95, 0.45, -0.05, -0.55]
+    let tall: [f32; 4] = [0.36, 0.46, 0.42, 0.28]
+    let (root, _) = s.land(v3(0.56, 0.00, -0.18))
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        c.web(WINGS, FIN, 4, 0.16, 0.034, 0.5, 0.55, 6, { x, t =>
+            let (sn, cs) = std.f32.sin_cos(pick_at(turn, x))
+            let way = unit3(v3(0.62 * cs, 0.30 * cs + sn, -0.72 * cs))
+            let a = root.add(v3(-0.03, 0.04 * sn, 0.03))
+            let d = a.add(way.scale(pick_at(tall, x)))
+            (mirrored(bent(a, a.lerp(d, 0.5).add(v3(0.05, 0.02, 0.03)), d, t), m), Pull { a: CHEST, b: CHEST })
+        })
+    }
+}
+
+/// The place `t` on ray `k` of the wing on the right: its four fingers, then the arm back to the flank. And the joint it hangs on.
+priv fn Plan.wing_ray(p: Plan, k: u64, t: f32) -> (math.Vec3, u64) {
+    let wrist = along(p.arm, 2.0).0
+    if k < 4 {
+        let tip = vec(p.tips[k])
+        let way = tip.sub(wrist)
+        let bow: [f32; 4] = [0.15, 0.10, 0.07, 0.04]
+        // The fingers bow outward and up, and a little to the front.
+        let mid = wrist.lerp(tip, 0.5).add(unit3(v3(-way.y, way.x, 0.0)).scale(bow[k] * way.length())).add(v3(0.0, 0.0, 0.05 * way.length()))
+        return (bent(wrist, mid, tip, t), FINGERS + k)
+    }
+    if t < 0.42 { return (along(p.arm, 2.0 - t / 0.42).0, FOREARM) }
+    if t < 0.80 { return (along(p.arm, 1.0 - (t - 0.42) / 0.38).0, ARM) }
+    (along(p.arm, 0.0).0.lerp(vec(p.flank), (t - 0.80) / 0.20), CHEST)
+}
+
+/// Joint `j` of the wing on the right, or the same one `over` joints later. The chest has only one.
+priv fn on_side(j: u64, over: u64) -> u64 { if j == CHEST { CHEST } else { j + over } }
+
+pub fn Mesh.wings(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    if p.arm[0][3] <= 0.0 { return }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let over = side * 6
+        c.web(WINGS, SAIL, 5, if s.form == TSUNAGON { 0.24 } else { 0.22 }, 0.020, 0.25, 0.4, 12, { x, t =>
+            let i = std.num.min(std.f32.max(x, 0.0).to_u64(), 3)
+            let f = x - i.to_f32()
+            let (a, ja) = p.wing_ray(i, t)
+            let (b, jb) = p.wing_ray(i + 1, t)
+            // The skin hangs a little behind the fingers.
+            let sag = v3(0.0, 0.0, -0.22 * f * (1.0 - f) * t * a.distance(b))
+            (mirrored(a.lerp(b, f).add(sag), m), Pull { a: on_side(ja, over), b: on_side(jb, over), k: f })
+        })
+        for k in 0..4 {
+            let way: [[f32; 4]; 6] = [[0.0; 4]; 6]
+            let fat: f32 = (if s.form == TSUNAGON { 0.072 } else { 0.058 }) * (if k == 0 { 1.15 } else { 0.9 })
+            for i in 0..6 {
+                let t = i.to_f32() / 5.0
+                let (q, _) = p.wing_ray(k, t)
+                way[i] = [q.x, q.y, q.z, mix(fat, 0.012, std.f32.pow(t, 0.8))]
+            }
+            c.tube(WINGS, FINGER, way, m, 0.5 + 0.1 * k.to_f32(), Pull { a: FINGERS + k + over, b: FINGERS + k + over })
+        }
+        // A claw where the fingers begin.
+        let w = along(p.arm, 2.0).0
+        let r = p.arm[2][3]
+        c.tube(WINGS, HORN, [[w.x - 0.02, w.y + r * 0.4, w.z + 0.01, r * 0.62], [w.x - 0.05, w.y + r * 1.9, w.z + 0.05, r * 0.48], [w.x + 0.03, w.y + r * 3.4, w.z + 0.10, 0.004]], m, 0.9, Pull { a: FOREARM + over, b: FOREARM + over })
+        // Drops hang from the edge between the fingers.
+        if c.detail > 0 { continue }
+        let drops: u64 = if s.form == TSUNAGON { 16 } else { 6 }
+        for d in 0..drops {
+            let x = 0.12 + 3.5 * (d.to_f32() + 0.7 * dice(d, 3)) / drops.to_f32()
+            let i = std.num.min(x.to_u64(), 3)
+            let f = x - i.to_f32()
+            let t = 1.0 - 0.22 * std.f32.pow(std.f32.sin(f * std.f32.PI), 0.75)
+            let (a, ja) = p.wing_ray(i, t)
+            let (b, jb) = p.wing_ray(i + 1, t)
+            c.drop(mirrored(a.lerp(b, f), m), dice(d, 4 + side), Pull { a: on_side(ja, over), b: on_side(jb, over), k: f }, WINGS)
+        }
+    }
+}
+
+/// A drop that swells at `p`, falls and is gone. Its four corners stand at one place and part in the shader.
+priv fn Mesh.drop(mut c: Mesh, p: math.Vec3, seed: f32, pull: Pull, part: u8) {
+    let first = c.verts.len().to_u32()
+    for k in [[-1.0f32, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]] { let _ = c.vertex(Vertex { pos: p, normal: math.Vec3.Z, spot: v3(k[0], k[1], 0.0), kind: DROP, part, seed, pull }) }
+    for i in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + i) }
+}
+
+/// The mane: locks of water that run from the back of the head and the neck over the shoulders.
+pub fn Mesh.mane(mut c: Mesh, s: Skin) {
+    if s.form != TSUNAGON { return }
+    let p = s.plan
+    let rows: u64 = 9
+    let across: u64 = 9
+    for r in 0..rows {
+        for k in 0..across {
+            let id = r * across + k
+            let u = mix(11.4, 7.9, (r.to_f32() + 0.5 * dice(id, 1)) / rows.to_f32())
+            // Round the neck from one side over the back to the other. Behind the cheeks it reaches further forward.
+            let turn = ((k.to_f32() + 0.7 * (dice(id, 2) - 0.5)) / (across - 1).to_f32() * 2.0 - 1.0) * mix(1.95, 1.55, r.to_f32() / rows.to_f32())
+            let (at, fat) = along(p.spine, u)
+            let (next, _) = along(p.spine, u + 0.1)
+            let ahead = unit3(next.sub(at))
+            let back = unit3(v3(0.0, ahead.z, -ahead.y))
+            let (sn, cs) = std.f32.sin_cos(turn)
+            let out = back.scale(cs).add(v3(sn, 0.0, 0.0))
+            // Under the skull they would come out of the face.
+            let root = at.add(out.scale(fat * (if u > 10.4 { 1.25 } else { 0.86 })))
+            let long = mix(0.85, 1.45, dice(id, 5)) * mix(1.0, 1.10, r.to_f32() / rows.to_f32())
+            let flow = unit3(out.scale(0.95).add(v3(0.0, -0.40, -0.50)))
+            let b = root.add(unit3(out.add(v3(0.0, 0.42, -0.05))).scale(long * 0.42))
+            let d = root.add(flow.scale(long)).add(v3(0.10 * (dice(id, 6) - 0.5), -0.05, 0.0))
+            let curl = (dice(id, 7) - 0.5) * 0.30 + 0.12
+            let wide = mix(0.13, 0.23, dice(id, 8))
+            c.lock(root, b, d, curl, wide, dice(id, 9), p.on_spine(u))
+        }
+    }
+}
+
+/// The place `t` on the middle of a lock.
+priv fn waved(way: [math.Vec3; 3], curl: f32, t: f32) -> math.Vec3 {
+    let w = std.f32.sin(t * 5.2) * curl * t
+    bezier(way[0], way[1], way[2], t).add(v3(w * 0.5, w + 0.16 * t * t * t, 0.0))
+}
+
+/// One lock: a band that is full near its root, runs out in a point that curls, and is bowed across.
+priv fn Mesh.lock(mut c: Mesh, a: math.Vec3, b: math.Vec3, d: math.Vec3, curl: f32, wide: f32, seed: f32, pull: Pull) {
+    let long = c.pick(14, 7, 4)
+    let across = c.pick(4, 2, 2)
+    let first = c.verts.len().to_u32()
+    let path_ = [a, b, d]
+    for i in 0..=long {
+        let t = i.to_f32() / long.to_f32()
+        let p = waved(path_, curl, t)
+        let way = unit3(waved(path_, curl, std.f32.min(1.0, t + 0.03)).sub(waved(path_, curl, std.f32.max(0.0, t - 0.03))))
+        let out = unit3(p.sub(v3(0.0, p.y - 0.12, 0.20)))
+        let side = unit3(way.cross(out))
+        let n = unit3(side.cross(way))
+        let half = wide * std.f32.sqrt(sat(t * 7.0 + 0.25)) * std.f32.pow(1.0 - t, 0.62)
+        for k in 0..=across {
+            let x = k.to_f32() / across.to_f32() * 2.0 - 1.0
+            let _ = c.vertex(Vertex { pos: p.add(side.scale(x * half)).sub(n.scale(half * 0.42 * x * x)), normal: n.add(side.scale(x * 0.75)), spot: v3(t, x, 1.0), kind: LOCK, part: HEAD, seed, leaf: [t * t, 0.0], pull })
+        }
+    }
+    c.net(first, long, across)
+}

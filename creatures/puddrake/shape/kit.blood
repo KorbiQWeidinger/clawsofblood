@@ -1,0 +1,153 @@
+/// The mesh and the small geometry kit the dragon is built with. The hash, `table` and `bezier` are the ones of Hoozap.
+///
+/// The dragon looks along +z and stands in a neutral, mirrored rest pose with its wings spread. Every point knows the two
+/// joints it hangs on and how much of each, so one rig moves skin, fins, wings and horns alike.
+namespace puddrake
+
+/// What a surface is painted as. Mirrored in `look/shaders.blood`. Up to 2 is skin, 3 to 5 are thin sheets, from 14 on
+/// it is light that is added: the evolutions page counts on that.
+pub const HIDE: u8 = 1
+pub const LIMB_HIDE: u8 = 2
+pub const FIN: u8 = 3
+/// The skin between the fingers of a wing: webbing at first, flowing water in the last form.
+pub const SAIL: u8 = 4
+/// A lock of the mane of water.
+pub const LOCK: u8 = 5
+pub const HORN: u8 = 6
+/// One of the fingers that hold a wing open.
+pub const FINGER: u8 = 7
+pub const EYE: u8 = 8
+pub const HEAD_HIDE: u8 = 0
+pub const CLAW: u8 = 10
+/// A drop that hangs from the wing and falls. All four corners stand on the edge, `spot` tells them apart.
+pub const DROP: u8 = 14
+
+/// Parts that can be shown alone.
+pub const BODY: u8 = 0
+pub const HEAD: u8 = 1
+pub const WINGS: u8 = 2
+pub const TAIL: u8 = 3
+pub const FEET: u8 = 4
+
+/// The two joints a point hangs on, and how much of it hangs on the second one.
+@derive(Copy)
+pub struct Pull { pub a: u64 = 0, pub b: u64 = 0, pub k: f32 = 0.0 }
+
+@derive(Copy)
+pub struct Vertex {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    /// Where the paint is looked up. On limbs: how far along, how far round from the belly to the back from 1 to -1, and how far
+    /// round in units. On sheets: from the root to the edge, across all rays, and which of the two faces.
+    pub spot: math.Vec3
+    pub kind: u8
+    pub part: u8
+    /// A number of its own for every piece, in `[0, 1]`.
+    pub seed: f32 = 0.0
+    /// On a sheet: how far it gives way to water and wind, and how near a ray is. Both in `[0, 1]`.
+    pub leaf: [f32; 2] = [0.0, 0.0]
+    pub pull: Pull = Pull {}
+}
+
+/// `index` holds the dragon itself, `halo` the light that is added on top. Both take three to a triangle.
+/// `detail` is how simply it is built: 0 for close up, 1 for a few steps away, 2 for the distance.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub detail: u64 = 0 }
+
+pub fn Mesh.new(detail: u64) -> Mesh { Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new(), detail } }
+/// One of three numbers, by the detail.
+pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.detail == 0 { full } else if c.detail == 1 { light } else { far } }
+
+pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
+    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    (c.verts.len() - 1).to_u32()
+}
+
+/// Adds a triangle unless it has no area.
+pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
+    let p = c.verts[i.to_u64()].pos
+    let q = c.verts[j.to_u64()].pos
+    let r = c.verts[k.to_u64()].pos
+    if q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-14 { return }
+    for x in [i, j, k] { c.index.push(x) }
+}
+
+/// Joins a net of `rows` by `wide` cells whose corners begin at `first`.
+pub fn Mesh.net(mut c: Mesh, first: u32, rows: u64, wide: u64) {
+    let w = (wide + 1).to_u32()
+    for r in 0..rows.to_u32() {
+        for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// A round limb through the points `way`, each with its thickness. It hangs on one joint.
+pub fn Mesh.tube(mut c: Mesh, part: u8, kind: u8, way: [[f32; 4]], m: f32, seed: f32, pull: Pull) {
+    let rows = (way.len() - 1) * c.pick(5, 3, 2)
+    let wide = c.pick(10, 6, 4)
+    let first = c.verts.len().to_u32()
+    let last = (way.len() - 1).to_f32()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32() * last
+        let (p, r) = along(way, u)
+        let (q, _) = along(way, std.f32.min(last, u + 0.05))
+        let (o, _) = along(way, std.f32.max(0.0, u - 0.05))
+        let axis = unit3(q.sub(o))
+        let side = unit3(axis.cross(if axis.z.abs() < 0.8 { math.Vec3.Z } else { math.Vec3.X }))
+        let up = axis.cross(side)
+        for k in 0..=wide {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let n = side.scale(cs).add(up.scale(sn))
+            let at = p.add(n.scale(r))
+            let _ = c.vertex(Vertex { pos: v3(at.x * m, at.y, at.z), normal: v3(n.x * m, n.y, n.z), spot: v3(u / last, cs, sn), kind, part, seed, pull })
+        }
+    }
+    c.net(first, rows, wide)
+}
+
+/// The place `u` on a smooth line through points that carry a thickness; `u` counts the points.
+pub fn along(way: [[f32; 4]], u: f32) -> (math.Vec3, f32) {
+    let n = way.len() - 1
+    let u = std.f32.clamp(u, 0.0, n.to_f32())
+    let i = std.num.min(u.to_u64(), n - 1)
+    let t = u - i.to_f32()
+    let out: [f32; 4] = [0.0; 4]
+    for k in 0..4 {
+        let b = way[i][k]
+        let d = way[i + 1][k]
+        let a = if i == 0 { 2.0 * b - d } else { way[i - 1][k] }
+        let e = if i + 2 > n { 2.0 * d - b } else { way[i + 2][k] }
+        out[k] = b + 0.5 * t * (d - a + t * (2.0 * a - 5.0 * b + 4.0 * d - e + t * (3.0 * (b - d) + e - a)))
+    }
+    (v3(out[0], out[1], out[2]), std.f32.max(0.0, out[3]))
+}
+
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that dragon `seed` has for the feature called `name`. A name must never change: dragons that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 12345)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+/// The same as a number from -1 to 1. Dragon 0 is the standard one.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+/// A number from 0 to 1 for piece `i` of a kind of piece. It is the same for every dragon.
+pub fn dice(i: u64, k: u64) -> f32 { (stir(i * 69621 + k * 16807 + 777) % 10007).to_f32() / 10007.0 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn vec(p: [f32; 3]) -> math.Vec3 { math.Vec3.new(p[0], p[1], p[2]) }
+pub fn mirrored(p: math.Vec3, m: f32) -> math.Vec3 { v3(p.x * m, p.y, p.z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }

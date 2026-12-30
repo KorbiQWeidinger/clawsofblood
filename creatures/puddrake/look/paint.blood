@@ -1,0 +1,30 @@
+/// The numbers of the plan that the shaders need, written as GLSL. Each is a list with one entry for every form.
+namespace puddrake
+
+/// A number the way GLSL wants it.
+priv fn num(x: f32) -> str {
+    let n = std.f32.round(x.abs() * 10000.0).to_u64()
+    let low = n % 10000
+    let zeros = if low < 10 { "000" } else if low < 100 { "00" } else if low < 1000 { "0" } else { "" }
+    let sign = if x < 0.0 && n > 0 { "-" } else { "" }
+    "$sign${n / 10000}.$zeros$low"
+}
+priv fn list3(name: str, of: Plan -> [f32; 3]) -> str {
+    let s = "const vec3 $name[3]=vec3[3]("
+    for f in 0..FORMS {
+        let v = of(plan(f))
+        s = "$s${if f > 0 { "," } else { "" }}vec3(${num(v[0])},${num(v[1])},${num(v[2])})"
+    }
+    "$s);\n"
+}
+
+pub fn numbers() -> str {
+    let skull = list3("SKULL_AT", { p => p.skull })
+    let size = list3("SKULL_R", { p => p.skull_r })
+    let snout = list3("SNOUT_AT", { p => p.snout })
+    let nose = list3("SNOUT_R", { p => p.snout_r })
+    let eye = list3("EYE_AT", { p => [p.eye[0], p.eye[1], p.eye[2]] })
+    let look = list3("EYE_WAY", { p => [p.eye[3], p.eye_way[0], p.eye_way[1]] })
+    let mark = list3("MARK", { p => [p.mark[0], p.mark[1], p.corner()] })
+    "$skull$size$snout$nose$eye$look$mark"
+}

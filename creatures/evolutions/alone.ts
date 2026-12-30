@@ -10,7 +10,7 @@
     const home = { yaw: 0, pitch: 0, far: 14, focus: [0, 0, 0] as Vec3 };
     const draw = (view: View, w: number, h: number) => {
       const l = lensAt(view.yaw, view.pitch, view.far, [view.focus[0], view.focus[1] + mid, view.focus[2]], w, h);
-      s[Stance.charge] = view.charge ?? 0; s[Stance.fold] = view.fold ?? 0;
+      s[Stance.charge] = view.charge ?? 0; s[Stance.fold] = s[Stance.rig + 22] = view.fold ?? 0;
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); form.draw(l, s, seed, view.time, false, { part: view.part }); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       form.sky(l); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); form.draw(l, s, seed, view.time, true, { part: view.part }); gl.depthMask(true); gl.disable(gl.BLEND);
