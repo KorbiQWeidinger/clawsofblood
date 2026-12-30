@@ -100,8 +100,6 @@ flowchart LR
 - The world loads behind the title animation, so there is no separate loading screen.
 - You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
-**Open**: [a "Made with Blood" line before the title](#open-questions) (question 14).
-
 ## Health, stamina and level
 
 **Decided**, inspired by Pokémon, and not built yet:
@@ -291,7 +289,6 @@ None of these blocks what is being built now.
 | 11 | Are the names Chillynx and Flambat final? | Used as working names |
 | 12 | Should the world's heartbeat change with the number of players? | Not until multiplayer |
 | 13 | Can players fight each other, and does beating one give you anything? | Yes to fighting; what it gives is decided when fights are built |
-| 14 | Should a short "Made with Blood" line appear before the title? | No, because the title screen shows only the animation |
 
 ## Decision log
 
