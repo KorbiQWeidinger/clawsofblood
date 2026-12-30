@@ -34,11 +34,11 @@
         postMessage({ sound: d.sound, wave }, [wave.buffer]); return;
       }
       if ('creature' in d) {
-        const CC = 640000, at = x.blood_alloc(CC * 32, 16) >>> 0;
-        const ok = at && x.wilds_creature(at, CC * 8, cnt, 4, d.creature);
+        const CC = d.fine ? 1150000 : 640000, at = x.blood_alloc(CC * 32, 16) >>> 0;
+        const ok = at && (d.fine ? x.wilds_creature_fine : x.wilds_creature)(at, CC * 8, cnt, 4, d.creature);
         const c = new Uint32Array(x.memory.buffer, cnt, 2), nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
         const buf = x.memory.buffer.slice(at, at + (nd + ns) * 32); if (at) x.blood_free(at, CC * 32);
-        postMessage({ creature: d.creature, nd, ns, buf }, [buf]); return;
+        postMessage({ creature: d.creature, fine: d.fine, nd, ns, buf }, [buf]); return;
       }
       const ok = x.wilds_tile(out, CAP * 8, cnt, 4, d.tx, d.tz, d.level);
       const c = new Uint32Array(x.memory.buffer, cnt, 4), f = new Float32Array(x.memory.buffer, cnt, 4);
@@ -259,7 +259,21 @@
       kinds[id] = { nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) };
       title.sample(id, nd, ns, buf); // title
     };
-    born = d => grown(d.creature, d.nd, d.ns, d.buf);
+    // The player's own animal may have a fine version on a computer. It is asked for once the plain one is
+    // there, shown when it arrives, and only one is kept at a time.
+    let fine = null; const askedFine = new Set();
+    const refine = id => {
+      if (small || askedFine.has(id) || !workers.length || inline) return; askedFine.add(id);
+      const send = () => { if (idle.length) idle.pop().postMessage({ creature: id, fine: 1 }); else setTimeout(send, 80); };
+      send();
+    };
+    born = d => {
+      if (!d.fine) return grown(d.creature, d.nd, d.ns, d.buf);
+      if (!d.nd && !d.ns) return;
+      if (fine) { gl.deleteBuffer(fine.vbo); gl.deleteVertexArray(fine.va); gl.deleteVertexArray(fine.vb); askedFine.delete(fine.id); }
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(d.buf), gl.STATIC_DRAW);
+      fine = { id: d.creature, vbo, nd: d.nd, ns: d.ns, va: layout(vbo, 0), vb: layout(vbo, d.nd * STRIDE) };
+    };
     const growHere = id => {
       const CC = 640000, out = alloc(CC * STRIDE), cnt = alloc(16);
       const ok = x.wilds_creature(out, CC * WORDS, cnt, 4, id), [nd, ns] = new Uint32Array(x.memory.buffer, cnt, 2);
@@ -278,7 +292,8 @@
       const S = shown();
       for (let i = 0; i < MAXE; i++) {
         const at = i * SHOWN; if (!S[at] || (only && i)) continue;
-        const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
+        let k = kinds[S[at + 1] | 0]; const d = S[at + 9]; if (!k) { grow(S[at + 1] | 0); continue; }
+        if (i === 0) { if (fine && fine.id === (S[at + 1] | 0)) k = fine; else refine(S[at + 1] | 0); }
         const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]) * title.body * Q.body; // title: the body gathers during the spawn
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
