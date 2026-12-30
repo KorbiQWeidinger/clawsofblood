@@ -14,7 +14,7 @@ at == here {
   print "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">"
   print "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
   print "<title>" title " · Wildbeat</title>"
-  print "<link rel=\"icon\" href=\"" up(depth) "favicon.png\" type=\"image/png\" sizes=\"64x64\">"
+  print "<link rel=\"icon\" href=\"" up(depth) "tab.png\" type=\"image/png\" sizes=\"64x64\">"
   print "<link rel=\"apple-touch-icon\" href=\"" up(depth) "apple-touch-icon.png\">\n<meta name=\"theme-color\" content=\"#050d26\">"
   print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list\">\n<main>"
   print "<header><h1>" title "</h1><a class=\"back glass\" href=\"../\">Back</a></header>"
