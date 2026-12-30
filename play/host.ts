@@ -279,7 +279,7 @@ interface Window {
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); window.Sound?.prepare('hoozap.jump');
     await Title.open(gl, x, paint, space, {
-      start, aspect, pad: () => controls.pad(),
+      start, aspect,
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }

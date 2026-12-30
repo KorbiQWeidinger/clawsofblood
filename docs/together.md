@@ -4,7 +4,7 @@ Players see each other fly in Voltwood, and keep each other's progress. There is
 
 ## Rules
 
-- **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`). The device remembers the answer; "Leave" takes it back.
+- **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`), on the title and in the menu. Pressing "Online" on the title is the yes. The device remembers it and then connects while the forest loads; "Offline" on the title and "Leave" in the menu take it back.
 - **People can be told from the computer's Hoozaps** (Korbi, 30 December 2026): within 60 m a person has the name they chose and a yellow level above them, a wild one shows a grey level for a moment. The name is typed on the page "Play together" and can be left empty. It is no proof of who somebody is; the level is what their own page says.
 - **In the game you see how many are close** (within 1 km) and how many metres it is to the closest. How many are online in total is only for the title screen: `Together.total`.
 - **The lasting key of a player never goes to the public service.** There he is known by an id that is new on every visit. Among the players his key travels with his progress.

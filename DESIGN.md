@@ -91,9 +91,9 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. No buttons.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. A blinking "join" says that it can start.
-- Enter, A or a touch starts the game. Only then does the spawning begin.
+- The title screen shows your own Hoozap, large and eye to eye, in front of the see-through name, over the real Voltwood. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist and pushes WILD and BEAT to the sides, on an upright phone up and down. Then two buttons appear: **Offline** and **Online**.
+- A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
