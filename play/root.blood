@@ -374,16 +374,6 @@ pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
     b.len().to_u32()
 }
 
-priv fn wilds(id: u64) -> u32 {
-    let nums: [f32; 1] = [0.0]
-    let wide: [f64; 1] = [0.0]
-    let seeds: [u32; 1] = [0]
-    let f = wild_open(seeds)
-    let k = kept_open(wide, 0)
-    wild_step(f, id, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, id, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide)
-        + wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_add(k, 1, 0.0) + kept_wear(k, 1) + kept_note(k, mut wide)
-}
-
 /// Keeps every export reachable from the module's entry.
 @export("play_root")
 pub fn root(flag: u32) -> u32 {
@@ -391,7 +381,12 @@ pub fn root(flag: u32) -> u32 {
     let nums: [f32; 1] = [0.0]
     let wide: [f64; 1] = [0.0]
     let text: [u8; 1] = [0]
+    let seeds: [u32; 1] = [0]
+    let f = wild_open(seeds)
+    let k = kept_open(wide, 0)
+    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_spot(f, mut wide)
+    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_add(k, 1, 0.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + lifts(id, mut nums) + wilds(id) + shader_text(0, mut text)
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + lifts(id, mut nums) + wild + kept + shader_text(0, mut text)
 }
