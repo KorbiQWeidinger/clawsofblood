@@ -127,19 +127,21 @@ pub const HUNTERS: u32 = 2
 pub const TURNS: f32 = 1.5
 /// How close a stranger has to come for the bold ones to go for him, and how far away he has to be to be given up.
 pub const NOTICE: f32 = 26.0
-const LOSES: f32 = 58.0
+const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
 const PATIENT: f32 = 22.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 14.0
 /// The seconds between two strikes of the same one.
-const PAUSES: [f32; 2] = [2.8, 4.6]
+const PAUSES: [f32; 2] = [1.2, 2.4]
 /// Below this part of his health he may lose heart, and he flees this long.
-const FAINT: f32 = 0.30
+const FAINT: f32 = 0.25
 const RUNS: f32 = 9.0
 /// The distances he strikes from.
 const CLOSE: f32 = 3.5
 const STRIKES: f32 = 9.0
+/// How far to the side one may be to be struck at, as a cosine. A jump can be steered as far as that.
+const AHEAD_OF: f32 = 0.45
 /// How often he sees a strike coming and jumps aside.
 const AWAKE: f32 = 0.20
 
@@ -162,6 +164,7 @@ pub struct Seen {
 }
 
 /// What the computer does next beside flying.
+@derive(Copy)
 pub enum Act { Fly, Strike, Dodge { side: f32 } }
 
 @derive(Copy)
@@ -191,7 +194,7 @@ priv fn luck(who: u32, beat: u64, what: u32) -> f32 { hoozap_moves.dice(beat * 1
 /// Thinks about who is around, on beat `beat` of the forest's clock. `seeks` is false for a player's own: he fights back,
 /// but starts nothing. `watch` is how often he sees a strike coming.
 pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, all: [Seen], beat: u64, seeks: bool, watch: f32) -> Act {
-    let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.JUMP_COST
+    let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.JUMP_COST / b.reserve
     // Somebody strikes at him right now.
     for o in all {
         if o.mark == 0 || o.aimed != me.who || o.mark == m.minded { continue }
@@ -248,7 +251,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     // Close enough when he has glowed, and ahead of him.
     let to = lead(b, o.bird, WIND)
     let far = to.length()
-    if far < CLOSE || far > STRIKES || to.dot(b.way()) < 0.80 * far { return .Fly }
+    if far < CLOSE || far > STRIKES || to.dot(b.way()) < AHEAD_OF * far { return .Fly }
     m.pause = hoozap_moves.mix(PAUSES[0], PAUSES[1], luck(me.who, beat, 3))
     m.side = if luck(me.who, beat, 4) < 0.5 { -1.0 } else { 1.0 }
     .Strike
@@ -284,18 +287,38 @@ priv fn lead(b: hoozap_moves.Bird, o: hoozap_moves.Bird, s: f32) -> math.Vec3 {
     math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32()).add(o.way().scale(o.speed * s)).sub(b.way().scale(b.speed * s))
 }
 
-/// How he flies while he goes for `o`: straight at him to strike, and round him while he waits. `low` is the least height
+/// How he flies while he goes for `o`: straight at him to strike, and beside him while he waits. `low` is the least height
 /// he keeps, `aims` that he is about to strike.
 pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32, aims: bool) -> hoozap_moves.Wish {
     let to = lead(b, o, if aims { 0.35 } else { 0.5 })
     let far = std.f32.max(to.length(), 0.1)
     let waits = !aims && m.pause > 0.9
-    // While he waits he keeps beside the other one, and comes back in time for his next strike.
-    let off = if waits { m.side * hoozap_moves.mix(1.9, 0.25, hoozap_moves.smooth(7.0, 24.0, far)) } else { 0.0 }
-    let turn = std.f32.clamp(around(b.yaw, std.f32.atan2(to.x, -to.z) + off) * 1.7, -1.0, 1.0)
+    let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
+    // How much both fly the same way.
+    let along = b.way().dot(o.way())
+    let turn: f32 = 0.0
+    let want: f32 = 9.0
+    if side.abs() > 0.9 && along > 0.7 && far < 16.0 {
+        // Just ahead of him on the same way: turning back would only make them rush past each other. He brakes, weaves and
+        // lets him come by.
+        turn = m.side * 0.35
+        want = 7.8
+    } else if side.abs() > 0.9 {
+        // Slow is tight: he comes round without beating his wings much. Straight behind him either way is as good, so he
+        // keeps to one, or he would waver.
+        turn = if side.abs() > 2.4 { m.side } else { std.f32.copysign(1.0, side) }
+        want = 8.6
+    } else {
+        // While he waits he keeps beside the other one.
+        let off = if waits { m.side * hoozap_moves.mix(0.9, 0.10, hoozap_moves.smooth(8.0, 22.0, far)) } else { 0.0 }
+        turn = std.f32.clamp((side + off) * 1.7, -1.0, 1.0)
+        want = o.speed * std.f32.max(along, 0.6) + (if waits { hoozap_moves.mix(-1.5, 6.0, hoozap_moves.smooth(9.0, 20.0, far)) } else { hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far)) })
+    }
+    let want = std.f32.clamp(want, 7.8, 17.0)
+    // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
+    let brake = if side.abs() > 0.9 && b.y < o.y + 6.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.speed) } else { 0.0 }
     let high = std.f32.max(o.y.to_f32() + (if waits { 1.5 } else { 0.0 }), low) - b.y.to_f32()
-    let want: f32 = if waits { hoozap_moves.mix(9.5, 14.0, hoozap_moves.smooth(12.0, 30.0, far)) } else { hoozap_moves.mix(11.0, 15.5, hoozap_moves.smooth(7.0, 20.0, far)) }
     // He keeps enough strength for a jump.
-    let tired = b.stamina < hoozap_moves.JUMP_COST + 0.08
-    hoozap_moves.Wish { turn, climb: std.f32.clamp(high * 0.12, -0.7, if tired { 0.0 } else { 0.8 }), flap: if !tired && (b.speed < want || high > 3.0) || b.speed < 7.6 { 1.0 } else { 0.0 } }
+    let tired = b.stamina < (hoozap_moves.JUMP_COST + 0.08) / b.reserve
+    hoozap_moves.Wish { turn, climb: hoozap_moves.mix(std.f32.clamp(high * 0.12, -0.7, if tired { 0.0 } else { 0.8 }), 0.9, brake), flap: if !tired && (b.speed < want || high > 3.0) || b.speed < 7.6 { 1.0 } else { 0.0 } }
 }
