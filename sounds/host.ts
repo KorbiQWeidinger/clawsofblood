@@ -33,48 +33,25 @@
     },
   ];
 
-  type Order = { id: number; strength: number; metres: number; seed: number; rate: number };
-  type Made = { wave: Float32Array<ArrayBuffer>; n: number; ms: number };
   const note = document.getElementById('note')!;
   const fail = (e: unknown) => { console.error(e); note.textContent = `The sound could not be played: ${(e as Error).message}`; };
 
-  // Calculating happens in workers, so the page never stalls. Each group has its own, so that nothing waits for music.
-  const craft = async (text: string) => {
-    const x = (await WebAssembly.instantiate(Uint8Array.from(atob(text), c => c.charCodeAt(0)), {})).instance.exports as unknown as SoundsModule;
-    if (x.__wasm_call_ctors) x.__wasm_call_ctors();
-    let at = 0 as At<Float32Array>, held = 0;
-    return (o: Order): Made => {
-      const start = performance.now(), size = x.sounds_room(o.id, o.rate) * 2;
-      if (size > held) { at = (x.blood_alloc(size * 4, 16) >>> 0) as At<Float32Array>; held = size; }
-      if (!at) throw Error('out of memory');
-      const n = x.sounds_render(o.id, o.strength, o.metres, o.seed, o.rate, at, size);
-      if (!n) throw Error(`sound ${o.id} was refused`);
-      return { wave: new Float32Array(x.memory.buffer as ArrayBuffer, at, n * 2).slice(), n, ms: performance.now() - start };
-    };
-  };
-  const workshop = () => {
-    const code = `const ready=(${craft})(${JSON.stringify(WASM)});onmessage=async e=>{try{const r=(await ready)(e.data);postMessage(r,[r.wave.buffer])}catch(e){postMessage({error:e.message})}}`;
-    const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
-    const waiting: { done: (m: Made) => void; no: (e: Error) => void }[] = [];
-    w.onmessage = e => { const f = waiting.shift()!; if (e.data.error) f.no(Error(e.data.error)); else f.done(e.data); };
-    w.onerror = e => { e.preventDefault(); for (const f of waiting.splice(0)) f.no(Error(e.message || 'the worker stopped')); };
-    return (o: Order) => new Promise<Made>((done, no) => { waiting.push({ done, no }); w.postMessage(o); });
-  };
-
-  const audio = new AudioContext();
-  // Without this, an iPhone with its silent switch on plays nothing. Safari 17 and later.
-  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (session) session.type = 'playback';
+  // Each group has a worker of its own, so that nothing waits for music.
+  const { audio, out } = Sound.speakers();
 
   const picture = { play: 'M6 3.5v17l14-8.5z', stop: 'M5 5h14v14H5z' };
   type Voice = { source: AudioBufferSourceNode; gain: GainNode; start: number; long: number; loop: boolean };
 
-  const option = (group: Group, at: number, make: (o: Order) => Promise<Made>, dialled: () => [number, number], quiet: Set<() => void>) => {
+  const option = (group: Group, at: number, make: (o: SoundOrder) => Promise<SoundMade>, dialled: () => [number, number], quiet: Set<() => void>) => {
     const [name, about] = group.options[at], box = document.createElement('div');
     box.className = 'option';
-    box.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><h3></h3><p></p><canvas aria-hidden="true"></canvas><small></small>';
-    const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, small = box.querySelector('small')!;
+    box.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><h3></h3><p></p><canvas aria-hidden="true"></canvas><small></small><small></small>';
+    const button = box.querySelector('button')!, path = box.querySelector('path')!, canvas = box.querySelector('canvas')!, [small, uses] = box.querySelectorAll('small');
     box.querySelector('h3')!.textContent = name; box.querySelector('p')!.textContent = about;
+    // Taken from the one place that decides it, so it is always true.
+    const used = [...Object.values(Sound.events), ...Object.values(Sound.scenes)].filter(e => e.id === group.first + at && e.when);
+    const list = (later: boolean) => used.filter(e => !!e.later === later).map(e => e.when).join('; ');
+    uses.textContent = [list(false) && `Used for: ${list(false)}.`, list(true) && `Planned for: ${list(true)}.`].filter(Boolean).join(' ');
     let voice: Voice | null = null, shape: number[] = [], ask = 0, kept: Promise<AudioBuffer> | null = null;
 
     const show = () => {
@@ -102,9 +79,8 @@
     const calculate = async () => {
       const [strength, metres] = dialled();
       const m = await make({ id: group.first + at, strength, metres, seed: 1 + Math.floor(Math.random() * 65000), rate: audio.sampleRate });
-      const buffer = audio.createBuffer(2, m.n, audio.sampleRate);
-      buffer.copyToChannel(m.wave.subarray(0, m.n), 0); buffer.copyToChannel(m.wave.subarray(m.n), 1);
-      shape = Array.from({ length: 120 }, (_, i) => { let top = 0; for (let k = Math.floor(i * m.n / 120); k < Math.floor((i + 1) * m.n / 120); k += 5) top = Math.max(top, Math.abs(m.wave[k])); return top; });
+      const n = m.left.length, buffer = await Sound.buffer(m);
+      shape = Array.from({ length: 120 }, (_, i) => { let top = 0; for (let k = Math.floor(i * n / 120); k < Math.floor((i + 1) * n / 120); k += 5) top = Math.max(top, Math.abs(m.left[k])); return top; });
       small.textContent = `${buffer.duration.toFixed(1)} s${group.loop ? ' loop' : ''}, calculated in ${(m.ms / 1000).toFixed(2)} s`;
       return buffer;
     };
@@ -121,7 +97,7 @@
         const buffer = await (group.loop ? ready() : calculate());
         if (mine !== ask) return;
         const source = audio.createBufferSource(), gain = audio.createGain();
-        source.buffer = buffer; source.loop = !!group.loop; source.connect(gain).connect(limit);
+        source.buffer = buffer; source.loop = !!group.loop; source.connect(gain).connect(out);
         source.onended = () => { voice = null; show(); draw(); };
         source.start();
         voice = { source, gain, start: audio.currentTime, long: buffer.duration, loop: !!group.loop };
@@ -133,13 +109,6 @@
     addEventListener('resize', draw);
     return { box, ready: () => ready().then(draw), draw };
   };
-
-  // Each sound stays below the limit alone. This only acts when music and a strike together would go over it.
-  const limit = audio.createDynamicsCompressor();
-  limit.threshold.value = -3; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = .002; limit.release.value = .15;
-  // The browser's limiter raises everything a little by itself; this takes it back.
-  const level = audio.createGain(); level.gain.value = 10 ** (-1.71 / 20);
-  limit.connect(level).connect(audio.destination);
 
   const page = document.getElementById('groups')!;
   for (const group of groups) {
@@ -159,7 +128,7 @@
       });
       section.append(dials);
     }
-    const make = workshop(), quiet = new Set<() => void>();
+    const { make } = Sound.workshop(), quiet = new Set<() => void>();
     const options = group.options.map((_, i) => option(group, i, make, () => values, quiet));
     section.append(...options.map(o => o.box)); page.append(section);
     for (const o of options) { o.draw(); if (group.loop) o.ready().catch(fail); }
