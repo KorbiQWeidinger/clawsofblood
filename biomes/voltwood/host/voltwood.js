@@ -322,6 +322,8 @@
         gl.bindVertexArray(t.va[group]); strip(corners, n);
       }
     };
+    // Fewer particles must be wider to cover the same, and a little more, since what is left lies unevenly.
+    const widen = k => Math.sqrt(1 / k) * (1 + .22 * Math.min(1, 2 - 2 * k));
     const standing = (p, group, corners) => {
       use(p); gl.uniform3f(p.u('uWorld'), 0, 0, 0);
       for (const s of stands) {
@@ -329,7 +331,7 @@
         if (group === VEINS && s.d > 500) continue;
         const n = group === VEINS ? Math.ceil(all * Math.max(.3, Math.min(1, 110 / s.d))) : Math.max(1, Math.floor(all * s.keep));
         gl.uniform3f(p.u('uOrigin'), s.a, s.b, s.c); gl.uniform4f(p.u('uStand'), s.p.c, s.p.s, s.p.size, s.p.beat);
-        if (group !== VEINS) gl.uniform1f(p.u('uThin'), Math.min(10, Math.sqrt(1 / s.keep)));
+        if (group !== VEINS) gl.uniform1f(p.u('uThin'), Math.min(11, widen(s.keep)));
         if (group === BLADES) gl.uniform1f(p.u('uStep'), s.d < 26 ? .5 : 1);
         gl.bindVertexArray(s.g.va[group]);
         const rooms = s.keep > 1 / 16 && s.g.rooms && group < VEINS ? s.g.rooms[group] : null;
@@ -340,7 +342,7 @@
           if (!visible(a - h, b - h, e - h, a + h, b + h, e + h)) continue;
           const d = Math.max(.5, Math.hypot(a, b, e) - h), k = Math.min(1, (s.full / d) ** 2);
           const m = Math.floor(r.n * (k - 1 / 16) * 16 / 15); if (m < 1) continue;
-          gl.uniform1f(p.u('uThin'), Math.sqrt(1 / k)); if (group === BLADES) gl.uniform1f(p.u('uStep'), d < 26 ? .5 : 1);
+          gl.uniform1f(p.u('uThin'), widen(k)); if (group === BLADES) gl.uniform1f(p.u('uStep'), d < 26 ? .5 : 1);
           from(s.g, group, r.at); strip(group === BLADES && d < 26 ? 6 : corners, m);
         }
         from(s.g, group, 0);
