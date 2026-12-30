@@ -3,8 +3,8 @@
 // Every form is a package that began as a copy of creatures/hoozap, so that all of them have the same doors behind their own
 // name: `NAME_build(seed, …)`, `NAME_traits`, `NAME_shader`. This file is all a page needs to show them.
 
-/** The modules of the forms on this page in base64, put into it by bundle.blood. */
-declare const FORMS: Record<string, string>;
+/** The modules of the forms on this page: in base64, put into it by bundle.blood, or loaded by the page itself. */
+declare const FORMS: Record<string, string | ArrayBuffer>;
 
 /** How a form stands: `Stance` in evolutions.blood, written as 48 numbers. */
 type Stance = Float32Array;
@@ -37,12 +37,12 @@ const programOf = (gl: WebGL2RenderingContext, vertex: string, fragment: string)
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? '');
   return { p, u: n => at[n] ??= gl.getUniformLocation(p, n) };
 };
-const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+const bytesOf = (module: string | ArrayBuffer) => typeof module === 'string' ? Uint8Array.from(atob(module), c => c.charCodeAt(0)) : new Uint8Array(module);
 /** Reads a text out of a module: `say` copies it to an address and returns its length. The call may move the memory, so it comes first. */
 const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; return (say: (at: At<Uint8Array>, room: number) => number) => { const n = say(at, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)); }; };
 
 /** `ni` and `nh` count the corners of the bird and of his shine. From `under` on come his long feathers and his skin, from `skin` on only his skin. */
-type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; under: number; skin: number; ms: number };
+type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; under: number; skin: number; ms: number; /** How far he reaches to the side, down and up, in units of his mesh. */ box: Vec3 };
 /** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. `detail`: 0 is all of him, 1 has a quarter of the triangles, 2 a tenth. */
 type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number; detail?: number };
 type Form = {
@@ -77,6 +77,8 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     const key = `${seed}:${detail}`; let it = grown.get(key); if (it) return it;
     const t0 = performance.now(); if (!x[`${name}_build_form`](seed, detail, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const ms = performance.now() - t0, [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), mesh = gl.createVertexArray();
+    const at = new Float32Array(x.memory.buffer, outAt, nv * WORDS), box: Vec3 = [0, 0, 0];
+    for (let i = 0; i < at.length; i += WORDS) { box[0] = Math.max(box[0], Math.abs(at[i])); box[1] = Math.min(box[1], at[i + 1]); box[2] = Math.max(box[2], at[i + 1]); }
     // What lies on top is drawn first, so that what it hides needs no paint. Kinds up to 2 are skin, up to 5 long feathers and ears.
     const all = new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh).slice(), kinds = new Uint8Array(x.memory.buffer, outAt, nv * WORDS * 4), order = new Uint32Array(ni + nh), ends = [0, 0]; let n = 0;
     // The tip of a small feather, 11 to 13, lies over the roots of the next ones, so the tips come first.
@@ -92,7 +94,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     const f = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
     f(0, 3, gl.FLOAT, false, 0); f(1, 3, gl.BYTE, true, 12); f(2, 3, gl.UNSIGNED_SHORT, true, 16); f(3, 2, gl.UNSIGNED_BYTE, true, 22);
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
-    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms }; grown.set(key, it); return it;
+    gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms, box }; grown.set(key, it); return it;
   };
   const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
   const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };

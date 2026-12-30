@@ -158,6 +158,8 @@ pub struct Guest {
     pub ready: bool = true
     /// Whom the computer goes for in his place, and how many strikes have hit him in this step.
     pub foe: u32 = 0
+    /// Whether the computer flies him.
+    pub alone: bool = false
 }
 
 /// How far a square is from a place, from its middle.
@@ -227,6 +229,15 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if f.all.len() >= (if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
             if f.won.contains(p.seed) { continue }
+            // He has come back out of a fight: he only gets his place in the nest again.
+            let there = false
+            for q in 0..f.all.len() {
+                if f.all[q].seed != p.seed { continue }
+                f.all[q].place = k
+                f.all[q].round = p.round
+                there = true
+            }
+            if there { continue }
             let level = level_of(p.seed, f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
             if !young { w.age = p.age.to_f32() }
@@ -382,7 +393,7 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     for w in f.all {
         if w.seed == me.who { continue }
         let new = w.attack.time < hoozap_moves.APART
-        all.push(Seen { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed })
+        all.push(Seen { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed, wins: g.alone && me.who == g.me.who && w.wins() })
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
@@ -432,7 +443,9 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     for i in 0..f.all.len() {
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
-        f.all[i].idle = if f.all[i].mind.idle() { f.all[i].idle + TICK } else { 0.0 }
+        // Out of the other one's sight he has got away.
+        let away = f.all[i].ghost && f.all[i].mind.fear > 0.0 && apart(f.all[i].bird, g.bird) > NOTICE
+        f.all[i].idle = if f.all[i].mind.idle() || away { f.all[i].idle + TICK } else { 0.0 }
         if !f.all[i].stands() {
             if f.all[i].me.alive() {
                 let near = f.all[i].feel(f.sky, now)
@@ -469,7 +482,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
             f.all[i].me.wind = -1.0
             if foe is .Some(o) {
                 let lives = f.lives(me)
-                if g.ready { lives.push(g.me.life(g.bird, g.attack)) }
+                if g.ready { lives.push(f.guest_life(i, g)) }
                 let wood = f.all[i].wood.clone()
                 let _ = launch(mut f.all[i].attack, mut f.all[i].bird, me.kind, wood, at_foe(b, o), lives)
             }
@@ -530,6 +543,26 @@ priv fn Flock.bird_of(f: Flock, g: Guest, who: u32) -> Option<hoozap_moves.Bird>
     .None
 }
 
+/// Whether he wins against the computer in the player's place. One who stands for a player fights on his own account.
+priv fn Wild.wins(w: Wild) -> bool { !w.ghost && loses_alone(w.seed) }
+
+/// The player as the attacks of wild one `i` find him.
+priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
+    let l = g.me.life(g.bird, g.attack)
+    let w = f.all[i]
+    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.might) { l.evade = 1.0 }
+    l
+}
+
+/// Everyone the computer in the player's place can hit, see [[loses_alone]].
+pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
+    let all = f.lives(g.me)
+    for i in 0..all.len() {
+        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.might) { all[i].evade = 1.0 } }
+    }
+    all
+}
+
 /// Lets the attack of wild one `i` hit whoever it comes by.
 priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let a = f.all[i].attack
@@ -549,7 +582,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
         }
     }
     if g.ready && g.me.alive() {
-        let l = g.me.life(g.bird, g.attack)
+        let l = f.guest_life(i, g)
         match a.strike(mut l) {
             .Nothing => {}
             .Missed => { let _ = g.me.suffer(me.who, a.mark, 0) }
@@ -677,6 +710,7 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
     w.ghost = true
+    w.mind.careful = true
     w.mind.come(PLAYER, 0.5)
     // First of all, so that he is drawn even when many are there.
     let all: Vec<Wild> = [w]

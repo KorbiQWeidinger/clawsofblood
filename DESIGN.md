@@ -117,7 +117,7 @@ flowchart LR
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
-- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
+- The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones, and in a fight it mostly loses, see [Fighting](#fighting).
 - Online a slight, steady light in the yellow of the level on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
 - A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
 
@@ -166,12 +166,13 @@ This replaces the wheel and switching in the middle of a fight.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
 - **An attack comes after a slight delay**, in which a combination can go on. The quicker your creature, the shorter the delay.
+- **Whoever is idle loses four of five fights** (Korbi, 30 December 2026), at every level, so that nobody rises by leaving the game alone.
 - **In a fight you never lose the enemy.** The view turns to him by itself, and soon again after you looked around by hand.
 - Hoozap gets four attacks. Among them are one that evades and attacks at once, the Thunder Jump, one from a distance, and one direct hit with a lot of damage.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
-- **Leaving does not end a fight.** Whoever reloads or closes the page during a fight stays in the world, played by the computer, until defeated or until the fight is over. Coming back during the fight puts you back into it. Whether you won or lost counts even while you were away, and other players' devices keep the result.
+- **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.
 - There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
 
@@ -202,6 +203,7 @@ This replaces the wheel and switching in the middle of a fight.
 - When nobody has fought you for 12 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
 - At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes, 4 to 6 seconds, an enemy flies calmly on ahead of you, a little slower than you, so that you get your chance. They fight about 12 metres above the ground, so that nobody has to beat his wings all the time.
 - Health comes back by itself, 10 seconds after the last hit for you and 40 seconds after it for the wild ones.
+- While the menu is open the computer fights for you. Four of five wild ones win against it, always the same ones, so opening the menu again changes nothing. Against those it flies on calmly, does not dodge, gets no health back, and the hit that could finish the other one misses. Against the fifth it is the other way round. If you only let go of the controls Hoozap never strikes, so he never wins. Fights between players have no such rule.
 - Whoever loses all health is struck by lightning and falls apart into light. The one you beat joins your collection. One beaten by another wild one is nobody's.
 
 ## Creatures
@@ -288,7 +290,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 - **The world can split.** Two groups that cannot reach each other would each believe they are the only world. When they meet, the older world decides who holds each legendary, and each player keeps their own record. The land is the same in both.
 - **Two players could briefly be the same legendary**, for the same reason. The one who won it first keeps it.
 - **Cheating can be made harder, not impossible.** Other players' devices can reject impossible jumps, but no referee exists.
-- **With nobody near, a fight cannot go on after you close the page.** The computer plays for you on the device of the player you fight. A fight with wild ones only ends without a result.
+- **With nobody near, a fight goes on only when you are back.** The computer plays for you on the device of the player you fight. A fight with wild ones is written down on your own device. Online, up to half a minute of it is played by the computer the moment you return; offline it waits. Whoever deletes the browser's data, or opens another device, gets out of a fight with wild ones.
 - **Some networks block direct connections.** Without a relay server, those players can only play alone.
 - **Players who connect can see each other's internet address (IP).** That matters more with strangers than with friends, so the game should say so before connecting.
 

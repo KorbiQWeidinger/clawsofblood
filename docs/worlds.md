@@ -17,12 +17,16 @@ How a biome is made, using Voltwood as the example. The steps to follow are in t
       voltwood_tests.blood    the rules of the world
       host.ts                 draws it, also for the game and the page of parts
       inspiration.png         the picture Korbi approved
-    biomes/voltwood/parts/    the page that shows single things
+    biomes/voltwood/parts/    the page that shows one asset, and the live tiles of the index
     biomes/voltwood/island/   one small island, to look at things closely
 
 A second biome gets the same folders. Its addresses are lines in `site/pages.txt`:
 
-    assets/biomes/y | biomes/y | Y | What it shows. |
+    assets/biomes/y | biome | Y | A sentence or two about it. | | 2 | Its kind | the asset that stands for it, such as island:4
+    assets/biomes/y/3d | biomes/y | Y in 3D | What it shows. |
+    assets/biomes/y/parts | biomes/y/parts | One asset | What it shows. |
+
+How the index shows it and what else it needs: `docs/menus.md`, "The index".
 
 ## The world is a function
 
@@ -68,7 +72,7 @@ A biome never knows which creature is in it. `play/land.blood` puts the two toge
 - Trunks swell into roots, and each tree and stone brings its own heap of soil and moss, so nothing looks set down.
 - Trees and stones are shared shapes, drawn many times with another turn and size.
 - **Four forms for the distance.** Leaving something out must use up the same random numbers as drawing it (save and restore `c.state`), or the outline changes. One form fades into the next over half a second.
-- Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The page of parts then shows it in numbered versions, made by the same code as in the forest.
+- Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The index then shows it with a tile and an entry, and the page of parts in numbered versions, made by the same code as in the forest.
 
 ## Look
 

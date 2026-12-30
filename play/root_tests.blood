@@ -1,0 +1,73 @@
+/// Whoever leaves his Hoozap to the computer loses most fights.
+namespace play
+
+test "four of five wild ones win against a player who is not there" {
+    let n: u32 = 0
+    for who in 1u32..=2000 { if loses_alone(who) { n += 1 } }
+    assert n > 1540 && n < 1660
+}
+
+test "the computer in a player's place loses to those who are to win and to nobody else, whatever the levels" {
+    // His own level and the other one's.
+    let pairs: [(u32, u32); 3] = [(1, 1), (30, 1), (50, 50)]
+    let lost: u32 = 0
+    let won: u32 = 0
+    for n in 0u32..15 {
+        let (own, level) = pairs[(n % 3).to_u64()]
+        let id = start(0.0, 40.0, 0.0, 0.0, 1.6)
+        let flock = wild_open()
+        let v = powers_of(n * 77 + 5, own).all()
+        let _ = reserve(id, v[1], v[3], v[4], v[5]) + strength(id, own, v[0].to_u32(), v[2])
+        // Every fifth is one who loses.
+        let seed = n * 1000 + 1
+        while !bold(seed) || loses_alone(seed) != (n % 5 != 0) { seed += 1 }
+        let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+            let w = settle(seed, (0.0, 0.0), 1.0, level)
+            w.bird = hoozap_moves.Bird { x: 3.0, y: 41.0, z: -24.0, yaw: 3.1, ..w.bird }
+            w.pilot.keep = 41.0
+            f.near = own.to_f32()
+            f.all.push(w)
+            true
+        }
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.calm = 0.0
+            true
+        }
+        for k in 0..9000u64 {
+            let t = n.to_f64() * 37.0 + k.to_f64() / 60.0
+            let _ = alone(id, flock, 0, 1.0) + fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, t, 1.6)
+            let .Some(g) = guest(id) else { break }
+            // As in `wild_step`, but nobody else comes.
+            let dealt = std.hot.try_with_box_mut<Flight, Vec<Dealt>>(id) { f =>
+                let all = f.dealt.clone()
+                f.dealt = []
+                all
+            } ?? []
+            let beaten = std.hot.try_with_box_mut<Flock, u32>(flock) { f =>
+                f.clock = t
+                for d in dealt { f.hurt(d.who, PLAYER, d.mark, d.hurt, d.way, d.push, d.stun) }
+                f.step(mut g, 1.0 / 60.0, t)
+                f.win(PLAYER)
+            } ?? 0
+            let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+                f.bird = hoozap_moves.Bird { speed: g.bird.speed, bank: g.bird.bank, climb: g.bird.climb, yaw: if g.me.stunned > f.me.stunned { g.bird.yaw } else { f.bird.yaw }, ..f.bird }
+                f.me = g.me
+                true
+            }
+            if beaten != 0 {
+                assert !loses_alone(seed)
+                won += 1
+                break
+            }
+            if !g.me.alive() {
+                assert loses_alone(seed)
+                lost += 1
+                break
+            }
+        }
+        end(id)
+        std.hot.box_drop<Flock>(flock)
+    }
+    // Now and then nobody wins in time.
+    assert lost >= 11 && won >= 2
+}

@@ -271,7 +271,7 @@ interface Window {
     };
     Inspect({
       title: 'Hoozap', inspiration: moves ? undefined : 'inspiration.png', home, near: 3.5, distant: 24,
-      ...(moves ? {} : { panel: [name, looks.box], acts: [{ name: 'Moves', go: () => 'moves/' }, { name: 'Fly', go: () => `test/voltwood/${flock[0].seed ? `?hoozap=${flock[0].seed}` : ''}` }], fits: { tan: a => .21333 * Math.max(1, 1.5 / a), wide: 3.95, tall: 2.4 }, whole: () => flock.length > 1 }),
+      ...(moves ? {} : { panel: [name, looks.box], acts: [{ name: 'Moves', go: () => '../moves/' }, { name: 'Fly', go: () => `../test/voltwood/${flock[0].seed ? `?hoozap=${flock[0].seed}` : ''}` }], fits: { tan: a => .21333 * Math.max(1, 1.5 / a), wide: 3.95, tall: 2.4 }, whole: () => flock.length > 1 }),
       draw: (view, w, h) => { const more = moves?.scene(moved ? view.time - moved : 0); moved = view.time; draw({ ...view, ...more, charge: rise(view), alive: still.matches ? 0 : 1 }, w, h); listen(view, more?.strike); last = view; label(); },
       parts: ([['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
       toggles: moves ? [{ name: 'Charge', key: 'charge' }] : [{ name: 'Image pose', key: 'pose' }, { name: 'Fold wings', key: 'fold' }, { name: 'Charge', key: 'charge' }],

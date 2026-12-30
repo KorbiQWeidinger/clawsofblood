@@ -26,7 +26,8 @@ A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the 
 - **Keep the game's screen free.** Nothing on it explains the controls; those are only in the menu, for the device last used. As few keys as possible.
 - **Korbi's newest words win** over documents, notes and older picks. When they change a rule, change the document in the same pull request.
 - **The game is Blood.** Shapes, rules, movement, physics and sounds are calculated in `.blood`. Shaders are GLSL kept in `.blood` files. TypeScript only draws, reads input and shows buttons.
-- **Everything is made by code.** No meshes, textures, images or recordings are loaded. A reference picture is for comparing. Only the font and the small pictures in the asset lists are files.
+- **Everything is made by code.** No meshes, textures, images or recordings are loaded. A reference picture is for comparing. Only the font is a file.
+- **Pages never show screenshots.** They always draw the real thing live (Korbi, 30 December 2026).
 - **Triangles for shapes, particles for sparks, spray, mist and lightning.** The same bird took 39 ms from particles and 10 ms from triangles, and Korbi likes the look better.
 - **The same number always gives the same thing**, on every device: worlds, creatures and sounds follow from seeds.
 - **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.

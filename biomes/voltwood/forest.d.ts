@@ -4,6 +4,8 @@
 /** Where the page's files are: next to it, or next to the page that shares them. MARK changes with their contents. */
 declare const BASE: string;
 declare const MARK: string;
+/** The number of the rules online, from net/words.blood. Pages with another one do not meet. */
+declare const NET: number;
 /** `world`, or the one thing the page shows. */
 declare const SHOW: string;
 
@@ -71,6 +73,9 @@ declare namespace Forest {
   /** A page that says itself what is carved and where it stands. */
   interface Stage {
     cam: Camera;
+    /** Nothing is drawn until the page asks `window.voltwood` for a picture, in up to three sizes in turn. Where nothing stands,
+        the picture is see-through. */
+    asked?: boolean;
     open(workshop: Workshop): void;
     /** Something from `gallery` is carved. */
     arrive(m: Carved): void;
