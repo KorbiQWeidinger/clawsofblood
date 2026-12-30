@@ -19,13 +19,17 @@ void main(){
 const WRAP_F: str = """
 // How much of him is there, how far he is light, 1 if he is the old form, and the seconds.
 uniform vec4 evolve;
+// How far his soles are below the middle of the mesh.
+uniform float soles;
 uniform float aura;
 void main(){
   vec3 n=normalize(vN), v=normalize(EYE-vP); float face=abs(dot(n,v));
   // Folded skin may have lost its direction.
   if(!(face>=0.&&face<=1.)) face=.6;
   // The new one comes from the mark on his chest outward, and the old one goes the same way, so together they are one body.
-  float far=length((vRest-vec3(0.,.15,.75))*vec3(.80,1.,1.))+(vn(vRest.xy*7.+vRest.z*5.)-.5)*.42, edge=evolve.x*4.4-.22;
+  // The feet of both are equally far, and the old ears go from their tips down, before the new ones stand beside them.
+  vec3 at=vRest; if(at.y<0.) at.y*=2.06/soles; else if(evolve.z>.5&&at.y>1.5) at=vec3(at.x*.5,3.-at.y,at.z);
+  float far=length((at-vec3(0.,.15,.75))*vec3(.80,1.,1.))+(vn(vRest.xy*7.+vRest.z*5.)-.5)*.42, edge=evolve.x*4.4-.22;
   if(evolve.z>.5) edge=(1.-evolve.x)*4.4-.22;
   float ends=evolve.x>=1.?9.:evolve.z>.5?far-edge:edge-far; if(ends<0.) discard;
   float heat=evolve.y;
