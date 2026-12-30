@@ -292,7 +292,7 @@ priv fn Mesh.plume(mut c: Mesh, skin: Skin, s: Seat, i: u64, short: f32) {
     let half = s.size * mix(mix(1.06, 0.96, step01(0.4, 1.0, at.y)), 0.88, fine) * mix(mix(0.86, 0.90, fine), 1.18, skin.twin(i, 7, m, 0.16)) * (1.0 + 0.35 * sat(4.0 * turned * (1.0 - turned)))
     let over = first.cross(s.n)
     // Every feather runs outward and then bends down in an arc, some more and some less. Near the middle of the bird they go either way.
-    let sweep = mix(0.34, 0.80, skin.twin(i, 10, m, 0.16)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, at.y)) * (if at.y > 0.6 { 1.0 } else { mix(0.60, 1.0, sat(over.y.abs() * 1.7)) })
+    let sweep = mix(0.34, 0.80, skin.twin(i, 10, m, 0.16)) * mix(0.45, 1.0, step01(0.4, 0.7, at.y)) * (if luck(i, 11) < 0.10 { -0.25 } else { 1.0 }) * mix(0.80, 0.70, step01(0.45, 0.80, at.y)) * (if at.y > 0.6 { 1.0 } else { mix(0.60, 1.0, sat(over.y.abs() * 1.7)) })
     let turn = if luck(i, 13) < 0.5 * step01(0.30, 0.05, x) { -m } else { m }
     let out_ = if 0.35 * over.x * turn - over.y < 0.0 { -1.0 } else { 1.0 }
     let hook = if sweep * out_ < 0.0 { -1.0 } else { 1.0 }
@@ -444,7 +444,7 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
                     let t = sat((i.to_f32() + 0.10 + row[4] * 0.55 + 0.25 * skin.twin(id, 23, m, 0.15)) / row[0])
                     // The top row hugs the edge and points along it, the others fan like the long feathers.
                     let (sn, cs) = std.f32.sin_cos((table(FAN, t) - row[5] + 8.0 * (skin.twin(id, 24, m, 0.20) - 0.5)) * std.f32.PI / 180.0)
-                    let long = row[2] * mix(0.95, 1.0, t) * mix(0.86, 1.16, skin.twin(id, 21, m, 0.12))
+                    let long = row[2] * mix(0.50, 1.0, step01(0.0, 0.16, t)) * mix(0.86, 1.16, skin.twin(id, 21, m, 0.12))
                     let (root, out) = skin.land(arm_at(m, t, row[1], f))
                     // Past the shoulder the coat of the body takes over.
                     if root.x.abs() < 1.0 && skin.area(root) != ON_ARM { continue }
@@ -472,7 +472,7 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
 
 /// Rows of small feathers over the roots of the tail: how many, how far down the tail, their length, half their width
 /// per length, and half the width of the row. The lowest row comes first, the others lie over it.
-const TAIL_ROWS: [[f32; 5]; 2] = [[9.0, 0.30, 0.22, 0.240, 0.30], [8.0, 0.18, 0.22, 0.240, 0.24]]
+const TAIL_ROWS: [[f32; 5]; 3] = [[9.0, 0.32, 0.24, 0.240, 0.34], [8.0, 0.18, 0.24, 0.240, 0.28], [7.0, 0.05, 0.24, 0.240, 0.24]]
 
 /// Which way the small feathers point from the wrist to the shoulder, in degrees below straight out. Read off the image.
 const FAN: [f32; 9] = [-30.0, -18.0, -2.0, 16.0, 32.0, 46.0, 57.0, 66.0, 73.0]
