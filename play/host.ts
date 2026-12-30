@@ -206,7 +206,7 @@ interface Window {
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b);
     ring.style.transform = place(b.numbers, b.at[3]);
   };
-  // A red light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
+  // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
   // ahead, at the bottom behind. Once his name stands in the picture, or his circle, it is not needed.
   const edge = document.createElement('div'); edge.className = 'toward'; edge.setAttribute('aria-hidden', 'true'); edge.innerHTML = '<i></i>'.repeat(4); document.body.append(edge);
   const lights = [...edge.children] as HTMLElement[], FAR = -9999;

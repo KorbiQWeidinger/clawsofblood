@@ -117,7 +117,7 @@ flowchart LR
 - The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones; nobody is won meanwhile.
-- Online a slight, steady red light on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
+- Online a slight, steady light in the yellow of the level on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
 - A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
 
 This replaces the two curved particle bars.
