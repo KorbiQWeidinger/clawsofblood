@@ -82,22 +82,26 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows only an animation, made of particles in a 3D landscape.
-- Red lightning strikes a dark valley. Each strike is a heartbeat, and its branches spread through the ground like blood vessels. The red is a nod to Bloodlang.
+- The title screen shows only an animation and the name, in letters of see-through glass like the menu. There is no list of buttons.
+- Behind it is the real Voltwood at night. Lightning strikes between WILD and BEAT. Each strike is a heartbeat, and its light runs through the ground like blood vessels and up the trees.
+- **The colour is that of the creature that is about to come**: the lightning, the veins and the sparks take the colour of its own lightning.
+- You come as the creature you flew last, on the first visit as a random one. How rare the looks are counts there too.
 - Enter, A or a touch starts the game.
-- You are spawned into the world through a particle animation.
+- **How you appear depends on the creature.** Hoozap: sparks gather, a stroke of lightning hits them, and he flies out of it.
+- You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
 - The title screen shows how many players are online in total. In the game you see only how many are close.
 
 **Proposed**
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
-- The world loads behind the title animation, so there is no separate loading screen.
+- The world loads behind the title, so there is no separate loading screen. A press before it is ready counts.
+- You start facing the other players. With nobody online you start in the glade of the title.
 - You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
 
 ![Red lightning striking a dark valley, its branches spreading through the ground](design/images/look-title.jpg)
 
-*The chosen direction for the title screen. This is a mood image, not the game.*
+*The first mood image for the title screen, not the game. The colour now comes from your creature.*
 
 **Open**: [a "Made with Blood" line before the title](#open-questions) (question 14).
 
@@ -319,7 +323,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
-| Title screen | Red lightning that spreads through the ground like blood vessels | Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Title screen | Lightning between WILD and BEAT that spreads through the ground like blood vessels, in the colour of your creature | ~~Always red~~; heart in the old tree; far strike over the forest; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |
