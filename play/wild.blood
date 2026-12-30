@@ -422,7 +422,7 @@ pub fn Flock.lives(f: Flock, me: Fighter) -> Vec<hoozap_moves.Life> {
     all
 }
 
-/// What attack `mark` of `by` along `way` did to wild one `who`, and how it pushes and stuns him.
+/// What attack `mark` of `by` along `way` did to wild one `who`, and how it pushes and paralyzes him.
 pub fn Flock.hurt(mut f: Flock, who: u32, by: u32, mark: u64, hurt: i32, way: math.Vec3, push: math.Vec3, stun: f32) {
     for i in 0..f.all.len() {
         if f.all[i].seed != who { continue }
@@ -506,8 +506,8 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
             }
             wish = f.all[i].pilot.wish(b, near, other, alarm, TICK)
         }
-        // Stunned he only falls.
-        if me.stunned > 0.0 { wish = hoozap_moves.Wish { climb: -0.4 } }
+        // Paralyzed he only glides on.
+        if me.stunned > 0.0 { wish = hoozap_moves.Wish {} }
         // The way to a player does not tire him, or he would never get there.
         if mind.foe == g.me.who && apart(b, g.bird) > 40.0 { f.all[i].bird.stamina = std.f32.max(f.all[i].bird.stamina, 0.6) }
         f.all[i].step(wish, near, TICK)
@@ -566,6 +566,7 @@ pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
 /// Lets the attack of wild one `i` hit whoever it comes by.
 priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let a = f.all[i].attack
+    let _ = g.me.shield.follow(f.all[i].seed, f.all[i].bird)
     if a.over() { return }
     let me = f.all[i].me
     let hit = false
@@ -587,7 +588,11 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
             .Nothing => {}
             .Missed => { let _ = g.me.suffer(me.who, a.mark, 0) }
             .Hit { hurt, push, stun } => {
-                let _ = g.me.suffer(me.who, a.mark, hurt)
+                let (kept, back) = g.me.shield.meet(a.mark, hurt, me.who, f.all[i].bird)
+                let _ = g.me.suffer(me.who, a.mark, kept)
+                // Whoever is to win against the computer in the player's place is not finished off by this either.
+                if g.alone && f.all[i].wins() { back = std.num.min(back, f.all[i].me.health - 1) }
+                thrown_back(mut f.all[i].me, mut f.all[i].bird, g.me.who, back, a.way.neg())
                 jolt(mut g.bird, a.way)
                 shove(mut g.me, mut g.bird, push, stun)
                 f.quiet = 0.0
@@ -696,6 +701,7 @@ priv fn Wild.step(mut w: Wild, wish: hoozap_moves.Wish, near: hoozap_moves.Aroun
     // Something stands in his way: he turns off.
     if w.wood.hold(mut w.bird) && w.bird.on == .Ground { w.pilot.aim += 2.5 * d }
     w.pose.follow(w.bird, wish, d)
+    w.pose.stiffen(w.me.stunned > 0.0, d)
 }
 
 /// Somebody has left a fight with the player: the computer goes on in his place, as he was, against the same enemy.
@@ -709,6 +715,9 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.most = o.me.most
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
+    w.me.stunned = o.me.stunned
+    w.me.proof = o.me.proof
+    w.me.shield = o.me.shield
     w.ghost = true
     w.mind.careful = true
     w.mind.come(PLAYER, 0.5)

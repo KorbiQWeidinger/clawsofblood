@@ -1,0 +1,143 @@
+/// Static Feather, a shot from level 5 on: he flings one single large feather with his right wing. It hurts little and
+/// paralyzes whoever it hits. It flies slower than those of the volley, so whoever sees it coming can still jump aside.
+///
+/// Also here: how a paralyzed one holds himself, see `Pose.stiffen`. The static that runs over him is drawn by the game,
+/// kind 6 of `AIR_V` in play/look.blood.
+namespace hoozap_moves
+
+/// The wind-up is a little longer than that of the volley, so that the throw can be seen coming. `lasts` is the longest way
+/// and the arcs at its end.
+pub const FEATHER_FACTS: Facts = Facts { place: SHOT, level: 5, cost: 0.20, hurt: 6, reach: 32.0, windup: 0.16, busy: 0.34, lasts: 1.95 }
+/// For how many seconds it paralyzes.
+pub const PARALYZES: f32 = 2.0
+/// How fast it flies, in metres a second. Those of the volley fly 40.
+pub const GLIDES: f32 = 26.0
+
+/// Lets it reach `l` in the last step, if it does, see `Attack.strike`.
+pub fn Attack.strike_static(mut a: Attack, mut l: Life) -> Struck {
+    if l.who != a.aimed || a.aimed == 0 { return .Nothing }
+    let t = windup(STATIC_FEATHER) + a.flies()
+    // It follows him, and so do the arcs around him afterwards. One that has gone past flies straight on.
+    if a.before < t || !a.missed { a.now = [l.x, l.y, l.z] }
+    if a.before >= t || a.time < t { return .Nothing }
+    // Whoever has turned into lightning, or fell before, lets it pass.
+    if l.evade >= 1.0 || l.health <= 0 { a.missed = true }
+    if a.missed { return .Missed }
+    l.lose(a.takes(STATIC_FEATHER), STILL, PARALYZES)
+}
+
+/// Whether it ends at its goal, and does not go past or on into the distance.
+pub fn Attack.sticks(a: Attack) -> bool { a.walled || a.aimed != 0 && !a.missed }
+
+/// What his body does for it, `t` seconds after it began, see `Pose.act`: the right wing swings far back and up and whips
+/// down and across, the left one stays out and holds him, and his body rolls into the throw.
+pub fn Pose.act_static(mut p: Pose, t: f32) {
+    let back = hump(t, 0.0, 0.12, 0.14, 0.21)
+    let whip = hump(t, 0.14, 0.23, 0.34, 0.75)
+    p.wing_to(8, back, 1.15, 0.45, 0.30, -0.35)
+    p.wing_to(8, whip, -0.70, -0.60, 0.10, 0.75)
+    p.wing_to(0, std.f32.max(back, whip), 0.22, 0.10, 0.0, 0.20)
+    p.roll_by(0.55 * whip - 0.40 * back)
+    p.joints[17] += 0.30 * whip
+}
+
+/// Brings one wing `k` of the way to a place, 0 the left and 8 the right one, see `Pose.wings`.
+priv fn Pose.wing_to(mut p: Pose, o: u64, k: f32, raised: f32, wrist: f32, tuck: f32, bent: f32) {
+    if k <= 0.0 { return }
+    p.joints[o] = mix(p.joints[o], raised, k)
+    p.joints[o + 1] = mix(p.joints[o + 1], wrist, k)
+    p.joints[o + 4] = mix(p.joints[o + 4], tuck, k)
+    p.joints[o + 5] = mix(p.joints[o + 5], bent, k)
+    p.joints[22] = std.f32.min(p.joints[22], 1.0 - k)
+}
+
+/// Rolls his body about the line from tail to head, to the right above 0.
+priv fn Pose.roll_by(mut p: Pose, angle: f32) {
+    p.left = turned(p.left, p.crown, angle)
+    p.chest = turned(p.chest, p.crown, angle)
+    p.joints[24] = p.left.y
+    p.joints[26] = p.chest.y
+}
+
+/// Call it last, after `Pose.follow` and `Pose.act`. While he is paralyzed his wings are locked straight out and tremble a
+/// little. He goes stiff at once, and is loose again a moment after.
+pub fn Pose.stiffen(mut p: Pose, on: bool, dt: f32) {
+    p.stiff += ((if on { 1.0 } else { 0.0 }) - p.stiff) * ease(if on { 24.0 } else { 7.0 }, dt)
+    let k = p.stiff
+    if k < 0.01 { return }
+    let shiver = 0.035 * std.f32.sin(p.clock * 61.0) + 0.025 * std.f32.sin(p.clock * 43.0 + 1.0)
+    p.wing_to(0, k, 0.30 + shiver, -0.16, 0.0, -0.25)
+    p.wing_to(8, k, 0.30 - shiver, -0.16, 0.0, -0.25)
+    p.joints[17] = mix(p.joints[17], 0.55, k)
+}
+
+/// How it looks, see `bolt_shader` in bolt.blood. Kinds 20 to 29 are its own: 20 the feather, 21 the static around it, what
+/// it trails and the arcs that snap round whoever it hits. `more.x` says whether it ends at its goal, `more.y` how long it flies.
+pub const STATIC_V: str = """
+const float LEAVES=.16;
+// Where it is `x` seconds after it left him: out from the right wing and in one bend to the goal. One that misses goes past.
+vec3 lone(float x,vec3 u,vec3 v){
+  float fly=more.y, s=clamp(x/fly,0.,1.), len=length(to-from), w=6.2832*hash(vec2(now.z,3.)); s=mix(s,s*s,.25);
+  vec3 a=from+unit*(u*1.05+v*.25), b=to+(more.x>.5?vec3(0.):unit*2.*(u*cos(w)+v*sin(w))), bulge=min(len*.16,unit*2.4)*(u*.75+v*.55);
+  return mix(a,b,s)+sin(3.14159*s)*bulge+(normalize(b-a)*len*1.25-3.14159*bulge*.5)*max(0.,x-fly)/fly;
+}
+vec3 heading(float x,vec3 u,vec3 v){ return normalize(lone(x+.012,u,v)-lone(max(x-.012,0.),u,v)); }
+// How much of it there is: it grows out of his wing, and is gone where it hits or fades far behind.
+float whole(float x){ float fly=more.y; return smoothstep(-.10,.03,x)*(more.x>.5?step(x,fly):1.-smoothstep(fly+.12,fly+.45,x)); }
+// How it lies in the air: the quill ahead and low, the vane raised behind it and rocking, so that whoever threw it sees its
+// broad side and not a line. `along` runs toward the quill, `out_` across the vane and `flat_` out of it.
+void lies(float x,vec3 u,vec3 v,out vec3 along,out vec3 out_,out vec3 flat_){
+  along=normalize(heading(x,u,v)-v*(.95+.25*sin(x*7.))+u*.30*sin(x*10.)); vec3 a=normalize(cross(along,v)), b=cross(a,along); float w=.35+.55*sin(x*10.+.6); out_=a*cos(w)+b*sin(w); flat_=cross(out_,along);
+}
+// Draws a piece of a glowing ribbon at `a` that runs along `go`.
+void ribbon(vec3 a,vec3 go,float side,float wide,float bright){
+  vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit,d*now.w,d*.008); vKind=0; vK=vec2(side,0.); vA=bright;
+  gl_Position=lens*vec4(a+normalize(cross(go,p)+1e-6)*side*wide*4.,1.);
+}
+void staticV(vec2 k,vec3 u,vec3 v){
+  int id=gl_VertexID/6; float x=now.x-LEAVES, fly=more.y, there=whole(x);
+  if(kind==20){
+    // Two halves of 24 pieces, so that the vane can be bent along the quill.
+    if(there<=0.||id>=48) return; float half_=id<24?-1.:1., t=(float(id%24)+k.y*.5+.5)/24., side=half_*(k.x*.5+.5); vec3 at=lone(max(x,0.),u,v), go, o_, f_; lies(max(x,0.),u,v,go,o_,f_);
+    float a=abs(side), grown=smoothstep(-.10,.05,x);
+    vec3 p=at+unit*grown*(go*(.95-2.1*t)+o_*(side*.34+.16*t*t)+f_*(.30*t*t-.13*a));
+    vK=vec2(side,t); vA=there; vN=normalize(f_+o_*half_*.35); vP=p-eye; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(id<72){
+    // Six arcs of twelve pieces that leap along it, each for a moment only.
+    int n=id/12, i=id%12; float f=float(n), beat=floor(now.x*15.+f*.31), q=now.z+beat*5.+f*17., t=(float(i)+k.y*.5+.5)/12.; if(there<=0.||hash(vec2(f,q))<.45) return;
+    vec3 at=lone(max(x,0.),u,v), go, o_, f_; lies(max(x,0.),u,v,go,o_,f_); float s=hash(vec2(q,1.))*.55, l=.30+.35*hash(vec2(q,2.)), w=6.2832*hash(vec2(q,3.)), turn=mix(1.5,3.5,hash(vec2(q,4.)));
+    #define LEAP(T) (at+unit*there*(go*(.95-2.1*(s+l*(T)))+(o_*cos(w+turn*(T))*.40+f_*sin(w+turn*(T))*.26)*(.75+.5*sin(3.14159*(T)))+jag((T)*5.,q)*.10))
+    ribbon(LEAP(t),LEAP(t+.04)-LEAP(t-.04),k.x,.013*(.35+.65*sin(3.14159*t)),there*(.80-.45*fract(now.x*15.+f*.31))); return;
+  }
+  id-=72; if(id<96){
+    // What it trails: three threads of 32 pieces that wind round its way.
+    int n=id/32; float f=float(n), t=(float(id%32)+k.y*.5+.5)/32., back=.26, y=x-.030-back*t, late=more.x>.5?1.-smoothstep(fly,fly+back,x):there; if(x<=0.||late<=0.) return;
+    y=clamp(y,0.,more.x>.5?fly:99.); vec3 q=lone(y,u,v), go=heading(y,u,v), a=normalize(cross(go,vec3(.13,1.,.07))), b=cross(a,go); float w=y*22.+f*2.094, s=now.z+f*9.+floor(now.x*18.);
+    ribbon(q+unit*((a*cos(w)+b*sin(w))*.15*(1.-t)+jag(y*26.,s)*.11*smoothstep(0.,.2,t)),go,k.x,n==0?.030*(1.-.7*t):.016*(1.-.5*t),(1.-t)*(1.-t)*late*(n==0?.9:.6)); return;
+  }
+  id-=96; float age=x-fly; if(more.x<.5||age<0.) return;
+  if(id<144){
+    // Nine arcs of sixteen pieces that snap round him: they strike a new way many times a second, and draw tight.
+    int n=id/16, i=id%16; float f=float(n), beat=floor(age*16.+f*.37), q=now.z+beat*7.+f*13., t=(float(i)+k.y*.5+.5)/16., fade=1.-smoothstep(.22,.55,age); if(fade<=0.||hash(vec2(f,q))>.35+.65*fade) return;
+    vec3 m=normalize(rnd3(f+1.,q)), a=normalize(cross(m,rnd3(f+7.,q)+.01)), b=cross(m,a); float r=mix(.80,1.25,1.-exp(-age*20.))*mix(1.,.80,smoothstep(.1,.5,age)), l=mix(1.6,3.6,hash(vec2(q,5.)));
+    #define ROUND(T) (to+unit*(r*(1.+.25*hash(vec2(q,6.)))*(a*cos(l*(T))+b*sin(l*(T))+m*.35*(hash(vec2(q,8.))-.5))+jag((T)*6.,q)*.20*smoothstep(0.,.1,(T))*smoothstep(1.,.9,(T))))
+    ribbon(ROUND(t),ROUND(t+.03)-ROUND(t-.03),k.x,.022*(.3+.7*sin(3.14159*t)),smoothstep(-.02,.05,age)*fade*(.72-.35*fract(age*16.+f*.37))); return;
+  }
+  id-=144; if(id>=28) return;
+  // Sparks where it bursts.
+  float m=float(id), h=hash(vec2(m,now.z)), live=.20+.32*h; if(age>live) return; vec3 dir=normalize(rnd3(m,now.z+5.)), g=dir*mix(4.,12.,hash(vec2(m,now.z+7.)));
+  vec3 p=to+unit*(dir*.6+g*(1.-exp(-age*6.))/6.+vec3(0.,-3.,0.)*age*age); float d=length(p-eye), w=max(.016*unit,d*now.w), l=max(.18*unit*(1.-age/live),w*1.5);
+  vKind=1; vA=1.-age/live; p+=normalize(cross(g,p-eye))*k.x*w+dir*k.y*l; gl_Position=lens*vec4(p,1.);
+}
+"""
+pub const STATIC_F: str = """
+void staticF(){
+  // A broad blade like those of his wings: a white quill, vanes in dark blue with a few deep notches, charged at the edge.
+  float t=vK.y, a=abs(vK.x), out_=smoothstep(.02,.30,t)*pow(max(0.,1.-pow(t,2.4)),.75)*(.80+.35*t), slit=fract(t*3.1-a*.42+.37*step(0.,vK.x)), notch=smoothstep(.0,.03,slit)*smoothstep(.20,.03,slit)*smoothstep(.22,.60,a/max(out_,.01))*step(.30,t)*.62;
+  float edge=out_*(1.-notch)-a, quill=smoothstep(.075,.03,a)*smoothstep(1.,.92,t); if(edge<0.&&quill<.05) discard;
+  float barb=sin((t*52.-a*11.)*1.6), lit=.55+.45*abs(dot(normalize(vN),normalize(vP))), beat=floor(now.x*14.), vein=smoothstep(.10,.0,abs(fract(t*2.3+sin(a*9.+beat*2.1)*.13+beat*.37)-.5))*step(.4,fract(beat*.618+floor(t*4.)*.37));
+  vec3 c=zap(vec3(.04,.15,.36))*(1.+.30*barb)*lit*1.5+zap(vec3(.10,.75,1.))*(exp(-max(edge,0.)*10.)*.95+.22*t*t+vein*.55)+vec3(.85,1.,1.)*quill*1.05;
+  c=mix(c,vec3(1.,.78,.35)*dot(c,vec3(.5)),snow*.6); give(c*vA); o.a=vA;
+}
+"""
