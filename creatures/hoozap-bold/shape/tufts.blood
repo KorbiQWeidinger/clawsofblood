@@ -81,7 +81,7 @@ priv fn flat(p: math.Vec3) -> math.Vec3 { v3(0.0, p.y, p.z) }
 priv fn flip(p: math.Vec3) -> math.Vec3 { v3(-p.x, p.y, p.z) }
 
 /// A size factor: mostly small tufts, now and then a much larger one.
-priv fn vary(i: u64, k: u64) -> f32 { let x = luck(i, k); mix(0.80, 1.45, x * x) }
+priv fn vary(i: u64, k: u64) -> f32 { let x = luck(i, k); mix(0.80, 1.60, x * x) }
 
 /// A steady stand-in for chance: the `k`-th number of piece `i`, in `[0, 1)`.
 priv fn luck(i: u64, k: u64) -> f32 { let x = std.f32.sin(i.to_f32() * 12.9898 + k.to_f32() * 78.233) * 437.585; x - std.f32.floor(x) }
@@ -135,8 +135,8 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
         })
     }
     // Ears: long locks from the root of the ear toward its golden end.
-    for i in 0..14 {
-        let t = mix(0.25, 1.0, (i.to_f32() + 0.5) / 14.0)
+    for i in 0..22 {
+        let t = mix(0.25, 1.0, (i.to_f32() + 0.5) / 22.0)
         let around = 2.4 * i.to_f32()
         let (sn, cs) = std.f32.sin_cos(around)
         let a = ear_at(1.0, 725.0, 238.0, 0.56)
@@ -145,15 +145,15 @@ pub fn Mesh.tufts(mut c: Mesh, skin: Skin) {
         let way = unit3(b.sub(a))
         let side = tangent(v3(0.0, 0.0, 1.0), way)
         let out = side.scale(cs).add(way.cross(side).scale(sn))
-        let (root, normal) = skin.land(core.add(out.scale(mix(0.16, 0.06, t))))
+        let (root, normal) = skin.land(core.add(out.scale(mix(0.11, 0.05, t))))
         // The brow stays clear.
         if root.y < 1.72 { continue }
         c.pair(Tuft {
             root
             normal
             way: way.add(v3(0.0, 0.0, 0.15 * (luck(i, 42) - 0.5)))
-            long: mix(0.44, 0.34, t)
-            half: mix(0.10, 0.065, t)
+            long: mix(0.50, 0.36, t)
+            half: mix(0.095, 0.055, t)
             lift: 0.02
             curl: (luck(i, 43) - 0.5) * 0.2
             kind: HEAD_TUFT

@@ -85,7 +85,7 @@ void main(){
   float solid=1.;
   if(vKind==15){ float r=length(vSpot.xy); o=vec4(vec3(1.,.62,.22)*sat(1.-r)*(.7+.5*hash(vec2(floor(pulse.x*9.),vSeed*77.)))*1.5,1.); return; }
   if(vKind==14){
-    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y);
+    float k=vSeed>.75?smoothstep(.40,.72,vSpot.x):vSeed>.25?smoothstep(.70,.98,vSpot.x):smoothstep(.66,.96,vSpot.x), g=sat(vSpot.y)*smoothstep(1.,.965,vSpot.x);
     o=vec4(vec3(.60,.38,.17)*k*g*g*g*.60,1.); return;
   }
   float hair=0.;
@@ -132,7 +132,7 @@ void main(){
     float white=smoothstep(-.012,.012,w), fall=smoothstep(.6,-1.0,vSpot.y);
     dark=mix(mix(vec3(.032,.042,.092),vec3(.020,.026,.056),fall),vec3(.24,.27,.39),white);
     mid=mix(mix(vec3(.140,.180,.315),vec3(.078,.102,.186),fall),vec3(.52,.55,.66),white);
-    light=mix(mix(vec3(.250,.315,.500),vec3(.150,.195,.320),fall),vec3(.86,.87,.93),white);
+    light=mix(mix(vec3(.300,.375,.580),vec3(.170,.220,.360),fall),vec3(.86,.87,.93),white);
     // The head throws a soft shadow on the chest.
     float under=1.-mix(.12,.46,white)*smoothstep(.10,.44,vP.y)*smoothstep(.0,.3,vP.z); vec3 cool=mix(vec3(.62,.80,1.12),vec3(1.),under)*under; dark*=cool; mid*=cool; light*=cool; carve=white;
   } else if(kind==2){
@@ -145,8 +145,8 @@ void main(){
     mid+=vec3(.01,.15,.19)*heart*teal; light=mix(mid*1.6,vec3(.16,.66,.78),teal*heart*.85); rim=tuft?1.:0.;
   } else if(blade){
     float u=vSpot.x, a=vSpot.y, v=a*vSpot.z, tip=vKind==5?smoothstep(.38,.62,u):vKind==4?smoothstep(.62,.95,u):smoothstep(.56,.93,u+.05*a);
-    vec3 root=vKind==5?vec3(.150,.190,.370):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
-    vec3 body=vKind==5?vec3(.250,.310,.540):vKind==4?vec3(.140,.180,.320):vec3(.125,.138,.215);
+    vec3 root=vKind==5?vec3(.085,.110,.225):vKind==4?vec3(.050,.075,.150):vec3(.030,.055,.090);
+    vec3 body=vKind==5?vec3(.170,.215,.385):vKind==4?vec3(.140,.180,.320):vec3(.125,.138,.215);
     mid=mix(root,body,smoothstep(.10,.62,u));
     // Each half is a clean facet: the upper one catches the light.
     mid*=vSpot.z>0.?1.16:.86; mid=mix(mid,mid*1.35+.02,a*a*.8);
@@ -223,7 +223,7 @@ void main(){
   }
   if(tuft){
     // Dark roots, light tips, a facet on either side of the ridge and a bright edge.
-    float u=vLeaf.x, v=vLeaf.y*2.-1., a=abs(v), shade=mix(kind==2?.55:kind==1?.62:.76,kind==2?1.18:1.20,smoothstep(.10,.90,u))*mix(1.,v>0.?.94:1.06,smoothstep(.1,.5,u))*mix(kind==1?.84:.92,kind==1?1.14:1.08,vSeed);
+    float u=vLeaf.x, v=vLeaf.y*2.-1., a=abs(v), shade=mix(kind==2?.55:kind==1?.52:.70,kind==2?1.18:kind==1?1.42:1.28,smoothstep(.10,.95,u))*mix(1.,v>0.?.94:1.06,smoothstep(.1,.5,u))*mix(kind==1?.84:.92,kind==1?1.14:1.08,vSeed);
     shade*=1.+hair*(kind==0?.42:.55);
     // Two or three painted strokes along it.
     shade*=1.+(kind==2?.05:.07)*sin(v*9.+vSeed*40.+u*1.5)*smoothstep(.15,.5,u);
