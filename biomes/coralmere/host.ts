@@ -195,13 +195,13 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     for (let i = 0; i < 20; i += 4) { const a = planes[i], b = planes[i + 1], c = planes[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + planes[i + 3] < 0) return false; }
     return true;
   };
-  let clock = 0, then = 0, instant = clear, whole = false, fine = 1;
+  let clock = 0, then = 0, instant = clear, whole = false, begun = false, fine = 1;
   const chosen = new Set<Form>(), live = new Set<Form>(), ground: { f: Form; fade: number }[] = [];
   type Group = { f: Form; fade: boolean; at: number[]; d: number };
   const groups: Group[] = [];
   const square = (l: number, tx: number, tz: number) => {
     const s = TILE * 2 ** l, a = tx * s - cam.x, b = tz * s - cam.z, d = Math.hypot(Math.max(a, 0, -(a + s)), Math.max(b, 0, -(b + s)), Math.max(0, cam.y - 14));
-    const f = order(`${l}/${tx}/${tz}`, [tx, tz, l], -l * 1e4 + d); f.rank = -l * 1e4 + d; f.d = d; f.x = tx * s; f.z = tz * s; return f;
+    const f = order(`${l}/${tx}/${tz}`, [tx, tz, l], 0); f.rank = (l === TOP ? -1e7 : -l * 1e4) + d; f.d = d; f.x = tx * s; f.z = tz * s; return f;
   };
   const pick = (l: number, tx: number, tz: number) => {
     const f = square(l, tx, tz), s = TILE * 2 ** l; if (f.state !== 2) { whole = false; return; }
@@ -249,6 +249,8 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
         if (visible(X, f.lo - cam.y, Z, X + w, f.hi - cam.y, Z + w)) ground.push({ f, fade: f.shown >= 1 ? 1 : chosen.has(f) ? f.shown : -(1 - f.shown) || -.001 });
       }
     }
+    // Nothing is shown before the ground it stands on is there.
+    if (whole) begun = true; if (!begun && !scene.only) groups.length = 0;
     ground.sort((a, b) => a.f.d - b.f.d); groups.sort((a, b) => a.d - b.d); pump(); if (frame % 60 === 0) sweep();
   };
 
