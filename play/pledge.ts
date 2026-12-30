@@ -16,7 +16,7 @@ const Pledge = (() => {
   const held = new Map<string, Bytes>(), given = new Map<string, number>(), closed = new Set<Bytes>(), settled = new Set<number>();
   let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: { x: number; y: number; z: number; part: number; at: number } | null = null, again = false, does = { lost() {}, won(_look: number, _level: number) {}, hurt: (_part: number) => false };
   // The device remembers when he last fought, so that a page that is loaded again waits for what the others say about it.
-  const KEEP = 'wildbeat.fight'; let left = false, told = false, marked = 0; try { left = Date.now() - Number(localStorage.getItem(KEEP) ?? 0) < FRESH * 1000; } catch { /* Then he is not waited for. */ }
+  const KEEP = 'wildbeat.fight'; let left = false, told = false, marked = 0; try { left = Date.now() - Number(Saved.get(KEEP) ?? 0) < FRESH * 1000; } catch { /* Then he is not waited for. */ }
   const written = async (his: Bytes, end: Bytes) => { const sign = await Player.sign(said('end', end.slice(0, BODY))); if (!sign || closed.has(his) && end[HEAD] === GOES_ON) return null; end.set(sign, BODY); return end; };
 
   setInterval(() => {
@@ -34,7 +34,7 @@ const Pledge = (() => {
     on(f: typeof does) { does = f; },
     /** For somebody he fights: sent directly, once, and again when there is a newer stone. */
     async give(id: string, his: string) {
-      if (Date.now() - marked > 1000) { marked = Date.now(); try { localStorage.setItem(KEEP, String(marked)); } catch { /* As above. */ } }
+      if (Date.now() - marked > 1000) { marked = Date.now(); try { Saved.set(KEEP, String(marked)); } catch { /* As above. */ } }
       const number = Chain.number; if (given.get(id) === number) return null; given.set(id, number); me ??= await Player.open(); if (!me) return null;
       const b = new Uint8Array(1 + 8 + 64), front = new Uint8Array(FRONT), look = new DataView(front.buffer); front.set(me); front.set(bytes(his), KEY); look.setUint32(2 * KEY, number, true); look.setUint32(2 * KEY + 4, now(), true);
       const sign = await Player.sign(said('fight', front)); if (!sign) return null; b[0] = KIND; b.set(front.subarray(2 * KEY), 1); b.set(sign, 9); return b;
