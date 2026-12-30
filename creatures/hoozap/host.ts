@@ -208,7 +208,7 @@ interface Window {
       if (c && !charged) window.Sound?.play('hoozap.charge');
       if (s && !sparked) window.Sound?.play('hoozap.chest');
       charged = c; sparked = s;
-      const at = strike?.shown; if (at && at[12] !== jump) { jump = at[12]; if (at[9] < .3) window.Sound?.play('hoozap.jump'); }
+      const at = strike?.shown; if (at && at[12] !== jump) { jump = at[12]; if (at[9] < .3) cry(at[16]); }
     };
     canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
     canvas.addEventListener('pointerup', e => {
@@ -283,6 +283,6 @@ interface Window {
     });
     if (moves) { moves.controls(); tell(); } else controls();
     window.Sound?.scene('hoozap');
-    window.Sound?.play('hoozap.hello', { wait: true }); if (moves?.attacks()) window.Sound?.prepare('hoozap.jump');
+    window.Sound?.play('hoozap.hello', { wait: true }); if (moves?.attacks()) for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${(e as Error).message}`); }
 })();
