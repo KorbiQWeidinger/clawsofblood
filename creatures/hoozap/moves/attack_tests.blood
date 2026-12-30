@@ -326,3 +326,48 @@ test "the target he keeps is found further to the side, but whoever is closer in
     assert a.plan_at(VOLLEY, Bird {}, Wish {}, [aside, front], 7).aimed == 8
     assert a.plan_at(THUNDER, Bird {}, Wish { turn: -1.0 }, [aside], 7).aimed == 0
 }
+
+/// The strength left after pressing `buttons` quickly, beginning with `has`, and the last attack that came.
+priv fn after(buttons: [u32], has: f32) -> (f32, u32) {
+    let s = Strikes {}
+    let b = Bird { stamina: has }
+    let last: u32 = 0
+    for i in 0..60 {
+        if i % 15 == 0 && i / 15 < buttons.len() { s.press(buttons[i / 15]) }
+        if s.wants() != 0 {
+            if s.tired(b) { s.forget() } else {
+                let kind = s.wants()
+                if s.begin(mut b, s.now.plan(kind, b, Wish {}, []), 0, 100.0) { last = kind }
+            }
+        }
+        let _ = s.step(mut b, 1.0 / 60.0)
+    }
+    (b.stamina, last)
+}
+
+test "a combination costs what its last attack costs, and two single ones cost both" {
+    for (buttons, price) in [([1u32, 0, 0], cost(VOLLEY)), ([1, 1, 0], cost(SHOCK)), ([1, 1, 2], cost(STRIKE)), ([1, 2, 0], cost(VOLLEY) + cost(THUNDER))] {
+        let n: u64 = 0
+        while n < 3 && buttons[n] != 0 { n += 1 }
+        let (left, _) = after(buttons[0..n], 1.0)
+        assert (1.0 - left - price).abs() < 0.001
+    }
+    // 38 are enough for the strike, 30 end with the shock.
+    let (_, last) = after([1, 1, 2], 0.39)
+    assert last == STRIKE
+    let (_, last) = after([1, 1, 2], 0.30)
+    assert last == SHOCK
+}
+
+test "feathers and the strike go to the closest one in the picture, wherever his beak points" {
+    let a = Attack { mark: 5 }
+    let behind = Life { x: 1.0, y: 60.0, z: 8.0, who: 7, seen: true }
+    let far = Life { x: 2.0, y: 60.0, z: 12.0, who: 8, seen: true }
+    let front = Life { y: 60.0, z: -5.0, who: 9 }
+    for kind in [VOLLEY, STRIKE] {
+        assert a.plan(kind, Bird {}, Wish {}, [front, far, behind]).aimed == 7
+        assert a.plan(kind, Bird {}, Wish {}, [behind, far, front]).aimed == 7
+        assert a.plan(kind, Bird {}, Wish {}, [front]).aimed == 9
+        assert a.plan(kind, Bird {}, Wish {}, [Life { seen: false, ..behind }]).aimed == 0
+    }
+}

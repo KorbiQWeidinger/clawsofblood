@@ -61,3 +61,23 @@ test "looking up from the ground it stays above the ground and as far away" {
     assert c.back.y < -0.9
     assert c.y > b.y + 0.3 && distance(c, b) > 3.0
 }
+
+test "in a fight it comes back much sooner after a look by hand" {
+    for (fights, turned) in [(false, true), (true, false)] {
+        let b = Bird {}
+        let c = Camera.behind(b, 1.5)
+        c.fights = fights
+        for _ in 0..90 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+        for _ in 0..20 { c.follow(b, [0.1, 0.0], 1.5, 1.0 / 60.0) }
+        for _ in 0..130 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+        assert (away(c, b).abs() > 1.5) == turned
+        assert fights == (away(c, b).abs() < 0.3)
+    }
+}
+
+test "it knows who is in the picture" {
+    let c = Camera.behind(Bird {}, 1.5)
+    assert c.sees(0.0, 60.0, -10.0, 1.5)
+    assert !c.sees(0.0, 60.0, 40.0, 1.5)
+    assert c.sees(8.0, 60.0, -4.0, 2.0) && !c.sees(8.0, 60.0, -4.0, 0.46)
+}
