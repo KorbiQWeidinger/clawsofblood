@@ -33,13 +33,20 @@
         const wave = new Float32Array(x.memory.buffer, at, n).slice(); x.blood_free(at, cap * 4);
         postMessage({ sound: d.sound, wave }, [wave.buffer]); return;
       }
+      if ('creature' in d) {
+        const CC = 640000, at = x.blood_alloc(CC * 32, 16) >>> 0;
+        const ok = at && x.wilds_creature(at, CC * 8, cnt, 4, d.creature);
+        const c = new Uint32Array(x.memory.buffer, cnt, 2), nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
+        const buf = x.memory.buffer.slice(at, at + (nd + ns) * 32); if (at) x.blood_free(at, CC * 32);
+        postMessage({ creature: d.creature, nd, ns, buf }, [buf]); return;
+      }
       const ok = x.wilds_tile(out, CAP * 8, cnt, 4, d.tx, d.tz, d.level);
       const c = new Uint32Array(x.memory.buffer, cnt, 4), f = new Float32Array(x.memory.buffer, cnt, 4);
       const nd = ok ? c[0] : 0, ns = ok ? c[1] : 0;
       const buf = x.memory.buffer.slice(out, out + (nd + ns) * 32);
       postMessage({ key: d.key, nd, ns, lo: f[2], hi: f[3], buf }, [buf]);
     };`;
-  const workers = [], idle = []; let arrive = () => {}, heard = () => {};
+  const workers = [], idle = []; let arrive = () => {}, heard = () => {}, born = () => {};
   // Where workers cannot run, or never answer, the world is made a tile a frame on the main thread.
   let inline = null, answered = 0;
   const here = () => {
@@ -57,7 +64,7 @@
     const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     for (let i = 0; i < n; i++) {
       const w = new Worker(url);
-      w.onmessage = e => { if (inline) return; answered++; idle.push(w); if (e.data.ready) return; if (e.data.sound) heard(e.data); else arrive(e.data); };
+      w.onmessage = e => { if (inline) return; answered++; idle.push(w); if (e.data.ready) return; if (e.data.sound) heard(e.data); else if ('creature' in e.data) born(e.data); else arrive(e.data); };
       w.onerror = e => console.error('world worker', e.message);
       w.postMessage({ module });
       workers.push(w);
@@ -226,30 +233,42 @@
     x.wilds_begin(stateAt, NS, 20261229);
 
     // Creatures: grown once each, drawn many times with different joints.
-    const kinds = [];
-    {
+    // Each kind grows off the main thread and is missing from `kinds` until it arrives.
+    const kinds = [], asked = new Set();
+    const grown = (id, nd, ns, buf) => {
+      if (!nd && !ns) { console.error('creature ' + id + ' did not grow'); return; }
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf), gl.STATIC_DRAW);
+      kinds[id] = { nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) };
+    };
+    born = d => grown(d.creature, d.nd, d.ns, d.buf);
+    const growHere = id => {
       const CC = 640000, out = alloc(CC * STRIDE), cnt = alloc(16);
-      for (let id = 0; id < x.wilds_species(); id++) {
-        if (!x.wilds_creature(out, CC * WORDS, cnt, 4, id)) throw Error('creature ' + id + ' is too large');
-        const [nd, ns] = new Uint32Array(x.memory.buffer, cnt, 2);
-        const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(x.memory.buffer, out, (nd + ns) * STRIDE), gl.STATIC_DRAW);
-        kinds.push({ nd, ns, va: layout(vbo, 0), vb: layout(vbo, nd * STRIDE) });
-      }
-      x.blood_free(out, CC * STRIDE);
-    }
+      const ok = x.wilds_creature(out, CC * WORDS, cnt, 4, id), [nd, ns] = new Uint32Array(x.memory.buffer, cnt, 2);
+      if (ok) grown(id, nd, ns, x.memory.buffer.slice(out, out + (nd + ns) * STRIDE));
+      x.blood_free(out, CC * STRIDE); x.blood_free(cnt, 16);
+    };
+    const grow = id => {
+      if (asked.has(id)) return; asked.add(id);
+      const send = () => { if (inline || !workers.length) setTimeout(() => growHere(id), 0); else if (idle.length) idle.pop().postMessage({ creature: id }); else setTimeout(send, 50); };
+      send();
+    };
+    // The player's own kind first, then the rest.
+    growHere(0);
+    asked.add(0);
+    for (let id = 1; id < x.wilds_species(); id++) grow(id);
     const creatures = (p, strand) => {
       use(p);
       const S = shown();
       for (let i = 0; i < MAXE; i++) {
         const at = i * SHOWN; if (!S[at]) continue;
-        const k = kinds[S[at + 1] | 0], d = S[at + 9];
+        const k = kinds[S[at + 1] | 0], d = S[at + 9]; if (!k) continue;
         const keep = (i === 0 || d < 6 ? 1 : d < 14 ? .35 : d < 40 ? .12 : .03) * Math.max(.02, S[at + 2]);
         const n = Math.floor((strand ? k.ns : k.nd) * keep); if (!n) continue;
         gl.uniformMatrix4fv(p.u('uBone[0]'), false, S.subarray(at + 16, at + 16 + 512));
         gl.uniform4f(p.u('uTint'), 3, 3, 3, S[at + 3] * .55);
         gl.uniform4f(p.u('uFx'), S[at + 4], S[at + 5], S[at + 6], S[at + 7]);
-        gl.uniform1f(p.u('uThin'), Math.min(4, Math.pow(1 / keep, strand ? .6 : .5)));
+        gl.uniform1f(p.u('uThin'), Math.min(6, Math.pow(1 / keep, strand ? .6 : .5)));
         gl.bindVertexArray(strand ? k.vb : k.va);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, strand ? 6 : 4, n);
         stats.parts += n;
@@ -370,6 +389,11 @@
     addEventListener('blur', () => { keys.clear(); mouseHeld = 0; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     let dragged = 0, showStats = location.hash === '#stats';
+    // For review until the menus land: U unlocks every kind, the number keys change into one.
+    addEventListener('keydown', e => {
+      if (e.code === 'KeyU') state()[13] = 2 ** x.wilds_species() - 1;
+      const m = /^Digit([1-9])$/.exec(e.code); if (m) x.wilds_swap(stateAt, NS, +m[1] - 1);
+    });
     addEventListener('keydown', e => { if (e.code === 'F3' || e.code === 'Backquote') { showStats = !showStats; $('stat').textContent = ''; e.preventDefault(); } });
     canvas.addEventListener('mousedown', e => {
       sound.wake(); canvas.focus();
@@ -488,7 +512,7 @@
     };
     if (location.hash === '#hold') { note.remove(); window.wilds.held = true; window.wilds.ready = true; return; }
 
-    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. F3 shows speed.';
+    $('help').textContent = 'Click to take control. WASD move, mouse looks, Shift runs, Space jumps, left click strikes, right click or Q dodges. A controller works too. For now: U unlocks every creature, 1 to 7 change into one. F3 shows speed.';
     setTimeout(() => { $('help').style.transition = 'opacity 2s'; $('help').style.opacity = 0; }, 14000);
     let last = 0, lag = 0, slow = 0, quick = 0, seen = 0, flashWas = 0, shownFps = 0, frames = 0, since = 0;
     const tick = now => {

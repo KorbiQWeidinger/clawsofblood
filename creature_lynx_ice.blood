@@ -1,0 +1,213 @@
+/// The lynx's ice: the mane of glacier shards, the crystal on its tail, the spikes on its ears, its claws,
+/// and the frost its paws throw up when it runs.
+namespace wilds
+
+/// One shard: a six-sided crystal that stands on `base`, runs along `axis` and ends in a point.
+@derive(Copy)
+pub struct LynxShard {
+    pub base: math.Vec3
+    pub axis: math.Vec3
+    pub len: f32
+    /// Radius at its widest.
+    pub wide: f32
+    pub bone: u8
+    pub blend: f32 = 0.0
+    pub sun: f32 = 1.0
+    pub sky: f32 = 1.0
+    pub sides: u64 = 6
+    /// Whether it blazes when the lynx is charged.
+    pub flares: bool = true
+}
+
+priv fn lynx_shard_radius(v: f32, waist: f32, wide: f32) -> f32 {
+    if v < 0.14 { return wide * (0.72 + 0.28 * v / 0.14) }
+    if v < waist { return wide }
+    wide * (1.0 - (v - waist) / (1.0 - waist))
+}
+
+/// Builds a shard from flat facets of small discs, with bright lines along its ridges.
+pub fn lynx_shard(mut c: Cloud, s: LynxShard) {
+    let a = side_of(s.axis)
+    let b = s.axis.cross(a)
+    let turn = c.range(0.0, std.f32.TAU)
+    let waist = c.range(0.40, 0.58)
+    let grain = std.f32.clamp(s.wide * 0.24, 0.0020, 0.0050)
+    let count = (s.len * s.wide * 5.2 / (std.f32.PI * grain * grain * 0.20)).to_u64() + 8
+    let deep = paint(0.10, 0.40, 0.62)
+    let body = paint(0.30, 0.76, 0.95)
+    let point = paint(0.82, 0.98, 1.0)
+    let n = s.sides.to_f32()
+    for _ in 0..count {
+        let v = c.unit()
+        let rad = lynx_shard_radius(v, waist, s.wide)
+        if c.unit() * s.wide > rad { continue }
+        let k = std.f32.floor(c.unit() * n)
+        let a0 = turn + std.f32.TAU * k / n
+        let a1 = turn + std.f32.TAU * (k + 1.0) / n
+        let c0 = a.scale(std.f32.cos(a0)).add(b.scale(std.f32.sin(a0)))
+        let c1 = a.scale(std.f32.cos(a1)).add(b.scale(std.f32.sin(a1)))
+        let pos = s.base.add(s.axis.scale(v * s.len)).add(c0.lerp(c1, c.unit()).scale(rad))
+        let lean = if v > waist { s.wide / ((1.0 - waist) * s.len) } else { 0.0 }
+        let normal = unit3(unit3(c0.add(c1)).add(s.axis.scale(lean)))
+        // Each facet has its own brightness, so the shard reads as cut ice from any side.
+        let facet = 0.66 + 0.62 * std.f32.fract(k * 0.618 + turn)
+        let color = deep.lerp(body, step01(0.0, 0.5, v)).lerp(point, step01(0.45, 1.0, v)).scale(facet)
+        c.disc(Particle {
+            pos, width: grain, color, normal, kind: LAMP, bone: s.bone, sun: s.sun, sky: mix(s.sky, 1.0, v),
+            glow: mix(0.02, 0.24, v * v) * facet, blend: s.blend,
+        })
+    }
+    let apex = s.base.add(s.axis.scale(s.len))
+    for k in 0..s.sides {
+        let a0 = turn + std.f32.TAU * k.to_f32() / n
+        let c0 = a.scale(std.f32.cos(a0)).add(b.scale(std.f32.sin(a0)))
+        let shoulder = s.base.add(s.axis.scale(waist * s.len)).add(c0.scale(s.wide))
+        let foot = s.base.add(c0.scale(s.wide * 0.72))
+        c.strand(Particle { pos: shoulder, width: grain * 0.9, tip: apex.sub(shoulder), color: point.scale(0.8), normal: c0, kind: CRYSTAL, bone: s.bone, sun: s.sun, sky: 1.0, glow: 0.10, blend: s.blend })
+        c.strand(Particle { pos: shoulder, width: grain * 0.8, tip: foot.sub(shoulder), color: body, normal: c0, kind: NEEDLE, bone: s.bone, sun: s.sun, sky: s.sky, glow: 0.06, blend: s.blend })
+    }
+    if s.flares && s.len > 0.05 {
+        // The blaze: a blade of light through the heart of the shard, there only while the lynx is charged.
+        for k in 0..2 {
+            let from = s.base.add(s.axis.scale(s.len * (0.12 + 0.2 * k.to_f32())))
+            c.strand(Particle { pos: from, width: s.wide * 1.7, tip: s.axis.scale(s.len * (1.12 - 0.2 * k.to_f32())), color: paint(0.50, 0.93, 1.0), normal: s.axis, kind: CRYSTAL, bone: s.bone, sun: 1.0, sky: 1.0, glow: 0.8, blend: s.blend, fx: 1 })
+        }
+    }
+}
+
+/// The middle of the trunk and neck at `z`: the line the mane wraps around.
+priv fn lynx_core(z: f32) -> math.Vec3 {
+    if z > 0.25 { v3(0.0, 0.555 + (z - 0.25) * 0.86, z) } else { v3(0.0, 0.50, z) }
+}
+
+/// The mane: rows of shards from the nape over the shoulders and down the spine, swept back,
+/// tallest between the shoulders, with a scatter of small ones on the flanks and thighs.
+pub fn lynx_mane(mut c: Cloud, parts: Vec<LynxPart>, spots: Vec<LynxSpot>) {
+    let angles: [f32; 5] = [0.0, 0.52, -0.52, 1.02, -1.02]
+    let sizes: [f32; 5] = [1.0, 0.74, 0.74, 0.46, 0.46]
+    let z: f32 = 0.385
+    while z > -0.37 {
+        let swell = std.f32.exp(-((z - 0.19) / 0.15) * ((z - 0.19) / 0.15))
+        let rear = if z > 0.0 { 0.085 } else { mix(0.045, 0.085, (z + 0.37) / 0.37) }
+        let big = rear + 0.17 * swell
+        for row in 0..5 {
+            let steep = angles[row].abs()
+            if steep > 0.8 && (z < 0.02 || z > 0.33) { continue }
+            if steep > 0.3 && z < -0.24 { continue }
+            let zz = z + c.range(-0.012, 0.012) + (if row % 2 == 1 { 0.017 } else { 0.0 })
+            let ang = angles[row] + c.range(-0.09, 0.09)
+            let out = v3(std.f32.sin(ang), std.f32.cos(ang), 0.0)
+            let p = lynx_land(parts, lynx_core(zz).add(out.scale(0.5)), out.neg())
+            let n = unit3(lynx_slope(parts, p))
+            let len = big * sizes[row] * c.range(0.82, 1.2)
+            let axis = unit3(n.scale(0.85).add(v3(std.f32.sin(ang) * 0.2, 0.40, -0.85)).add(c.dir().scale(0.12)))
+            let (bone, blend) = lynx_bind(parts, p)
+            lynx_shard(mut c, LynxShard { base: p.sub(axis.scale(0.014)), axis, len, wide: len * c.range(0.24, 0.32), bone, blend, sun: lynx_sunlit(parts, p.add(n.scale(0.03)), n), sky: 0.8 })
+        }
+        z -= 0.036 + 0.022 * (1.0 - swell)
+    }
+    // Small shards break through the coat on the flanks, shoulders and thighs.
+    let made: u64 = 0
+    let i: u64 = 7
+    while made < 26 && i < spots.len() {
+        let s = spots[i]
+        i += 977
+        let q = parts[s.part]
+        let fits = (q.on == LYNX_ON_TRUNK && s.normal.y > -0.1 && s.pos.z < 0.24) || (q.on == LYNX_ON_LEG && s.pos.y > 0.30 && s.normal.x.abs() > 0.5)
+        if !fits { continue }
+        made += 1
+        let axis = unit3(s.normal.add(v3(0.0, 0.25, -0.9)).add(c.dir().scale(0.15)))
+        let len = c.range(0.03, 0.06)
+        lynx_shard(mut c, LynxShard { base: s.pos.sub(axis.scale(0.006)), axis, len, wide: len * 0.24, bone: s.bone, blend: s.blend, sun: s.sun, sky: s.sky, sides: 5, flares: false })
+    }
+}
+
+/// The crystal at the end of the tail: one fat shard with a crown of smaller ones.
+pub fn lynx_tail_ice(mut c: Cloud) {
+    let run = unit3(LYNX_TAIL_END.sub(LYNX_TAIL_MID))
+    let root = LYNX_TAIL_END.sub(run.scale(0.012))
+    lynx_shard(mut c, LynxShard { base: root, axis: run, len: 0.15, wide: 0.050, bone: LYNX_TAIL_TIP, sky: 0.9 })
+    let a = side_of(run)
+    let b = run.cross(a)
+    for k in 0..6 {
+        let t = k.to_f32() / 6.0 * std.f32.TAU + 0.4
+        let out = a.scale(std.f32.cos(t)).add(b.scale(std.f32.sin(t)))
+        let axis = unit3(run.add(out.scale(c.range(0.55, 0.95))))
+        let len = c.range(0.065, 0.10)
+        lynx_shard(mut c, LynxShard { base: root.add(out.scale(0.012)), axis, len, wide: len * 0.30, bone: LYNX_TAIL_TIP, sky: 0.9 })
+    }
+}
+
+/// Ice on the ears: a long spike from each tuft, two shorter beside it, and one on the outer rim.
+pub fn lynx_ear_ice(mut c: Cloud) {
+    for s in [1.0f32, -1.0] {
+        let bone = if s > 0.0 { LYNX_EAR_L } else { LYNX_EAR_R }
+        let f = lynx_ear_frame(s)
+        let along = unit3(f[1])
+        let tip = f[0].add(f[1].scale(0.93))
+        lynx_shard(mut c, LynxShard { base: tip, axis: along, len: 0.095, wide: 0.0105, bone, sides: 5 })
+        lynx_shard(mut c, LynxShard { base: tip.sub(along.scale(0.012)), axis: unit3(along.add(f[3].scale(0.42))), len: 0.055, wide: 0.0075, bone, sides: 5 })
+        lynx_shard(mut c, LynxShard { base: tip.sub(along.scale(0.016)), axis: unit3(along.add(f[3].scale(-0.36)).sub(f[2].scale(0.2))), len: 0.045, wide: 0.0068, bone, sides: 5 })
+        lynx_shard(mut c, LynxShard { base: f[0].add(f[1].scale(0.60)).add(f[3].scale(0.019)), axis: unit3(f[3].add(along.scale(0.5))), len: 0.030, wide: 0.0055, bone, sides: 5, flares: false })
+    }
+}
+
+/// Claws of ice at the toes.
+pub fn lynx_claws(mut c: Cloud) {
+    for s in [1.0f32, -1.0] {
+        for k in 0..4 {
+            let fore = if s > 0.0 { LYNX_FORE_L } else { LYNX_FORE_R }
+            let hind = if s > 0.0 { LYNX_HIND_L } else { LYNX_HIND_R }
+            for back in 0..2 {
+                let at = lynx_toe(s, k, back == 1).add(v3(0.0, -0.006, 0.030))
+                let bone = if back == 0 { fore + 3 } else { hind + 3 }
+                lynx_shard(mut c, LynxShard { base: at, axis: unit3(v3(0.0, -0.45, 1.0)), len: 0.030, wide: 0.006, bone, sides: 4, sky: 0.8, flares: false })
+            }
+        }
+    }
+}
+
+/// Frost thrown up where a paw lands: a crown of ice needles and a puff of snow around each paw.
+/// The fore paws share effect 2 and the hind paws effect 3.
+pub fn lynx_frost(mut c: Cloud) {
+    for s in [1.0f32, -1.0] {
+        for back in 0..2 {
+            let m = v3(s, 1.0, 1.0)
+            let pad = if back == 0 { LYNX_FORE_PAD.mul(m).add(v3(0.0, 0.0, 0.02)) } else { LYNX_HIND_PAD.mul(m).add(v3(0.0, 0.0, 0.02)) }
+            let leg = if back == 0 { (if s > 0.0 { LYNX_FORE_L } else { LYNX_FORE_R }) } else { (if s > 0.0 { LYNX_HIND_L } else { LYNX_HIND_R }) }
+            let fx: u8 = if back == 0 { 2 } else { 3 }
+            for _ in 0..260 {
+                let t = c.range(0.0, std.f32.TAU)
+                let out = v3(std.f32.cos(t), 0.0, std.f32.sin(t))
+                let from = pad.add(out.scale(c.range(0.05, 0.10))).add(v3(0.0, 0.004, 0.0))
+                // The crown leans away from the paw and trails behind it.
+                let tip = unit3(out.scale(0.75).add(v3(0.0, c.range(0.5, 1.3), -0.45))).scale(c.range(0.035, 0.12))
+                c.strand(Particle { pos: from, width: c.range(0.004, 0.008), tip, color: paint(0.78, 0.96, 1.0), normal: math.Vec3.Y, kind: CRYSTAL, bone: leg + 3, sun: 1.0, sky: 1.0, glow: 0.45, fx })
+            }
+            for _ in 0..200 {
+                let d = c.dir()
+                let at = pad.add(v3(d.x * 0.13, d.y.abs() * 0.10 + 0.005, d.z * 0.13 - 0.04))
+                // Flecks of snow, as short blades so that they vanish with the burst.
+                c.strand(Particle { pos: at, width: c.range(0.005, 0.010), tip: unit3(d.add(math.Vec3.Y)).scale(c.range(0.006, 0.014)), color: paint(0.90, 0.97, 1.0), normal: math.Vec3.Y, kind: CRYSTAL, bone: leg + 3, sun: 1.0, sky: 1.0, glow: 0.30, fx })
+            }
+        }
+    }
+}
+
+/// Every particle of the lynx, standing in its rest pose.
+pub fn lynx_grow() -> Cloud {
+    let c = Cloud.new(0x1ce1)
+    let parts = lynx_parts()
+    let spots = lynx_scatter(mut c, parts, 80000.0)
+    lynx_pelt(mut c, parts, spots)
+    lynx_eyes(mut c)
+    lynx_snout(mut c, parts)
+    lynx_ruff(mut c, parts)
+    lynx_ears(mut c)
+    lynx_mane(mut c, parts, spots)
+    lynx_tail_ice(mut c)
+    lynx_ear_ice(mut c)
+    lynx_claws(mut c)
+    lynx_frost(mut c)
+    c
+}

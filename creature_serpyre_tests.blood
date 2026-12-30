@@ -1,0 +1,69 @@
+/// Checks that Serpyre keeps to the creature contract.
+namespace wilds
+
+test "serpyre stays within the particle budget and every particle is sound" {
+    let c = serpyre_grow()
+    assert c.discs.len() + c.strands.len() <= 400_000
+    assert c.discs.len() > 50_000
+    for p in c.discs {
+        assert p.pos.is_finite() && p.pos.x.abs() < 0.6 && p.pos.y.abs() < 0.8 && p.pos.z.abs() < 3.0
+        assert p.width > 0.0 && p.width < 0.05
+        assert (p.normal.length_sq() - 1.0).abs() < 0.01
+        assert p.bone <= SP_LIDS && p.fx <= 3 && p.blend >= 0.0 && p.blend <= 1.0
+        assert p.sun >= 0.0 && p.sun <= 1.0 && p.sky >= 0.0 && p.sky <= 1.0
+        // Only the spine bends; a particle never leans from the tail tip into the eyelids' joint.
+        assert p.blend == 0.0 || p.bone.to_u64() < SP_SPINE - 1
+    }
+    for p in c.strands { assert p.pos.is_finite() && p.tip.length_sq() < 0.3 && p.fx != 0 }
+}
+
+test "the same seed grows the same serpyre" {
+    let a = serpyre_grow()
+    let b = serpyre_grow()
+    assert a.discs.len() == b.discs.len() && a.strands.len() == b.strands.len()
+}
+
+priv fn sp_test_reach(rig: Rig, i: u64) -> math.Vec3 { rig.joints[i].mul_vec4(v3(0.0, SP_YC, SP_Z0 - SP_D[i]).scale(SP_K).extend(1.0)).truncate() }
+
+test "the body keeps its length and stays above the ground in every pose" {
+    let poses: [Motion; 5] = [
+        Motion { rest: 1.0 },
+        Motion { t: 3.3, rest: 0.5, speed: 1.0, stride: 2.0 },
+        Motion { t: 7.1, speed: 2.2, stride: 9.4 },
+        Motion { t: 9.0, speed: 5.5, stride: 31.0, turn: 2.5 },
+        Motion { t: 2.0, rest: 1.0, attack: 0.25, hurt: 1.0, charge: 1.0 },
+    ]
+    for m in poses {
+        let rig = serpyre_pose(m)
+        assert rig.joints.len() == 32
+        for i in 0..(SP_SPINE - 1) {
+            let a = sp_test_reach(rig, i)
+            let b = sp_test_reach(rig, i + 1)
+            let long = (SP_D[i + 1] - SP_D[i]) * SP_K
+            assert a.is_finite() && a.y > 0.0
+            // Settling the body on the ground may stretch a segment by a few percent, never more.
+            assert (a.distance(b) - long).abs() < long * 0.06
+        }
+        for k in 1..4 { assert rig.effects[k] >= 0.0 && rig.effects[k] <= 1.0 }
+    }
+}
+
+test "at rest the coil sits on the origin and the head is reared" {
+    let rig = serpyre_pose(Motion { rest: 1.0 })
+    let head = sp_test_reach(rig, 0)
+    assert head.y > 0.3 && head.x.abs() < 0.4 && head.z.abs() < 0.5
+    let mid = math.Vec3.ZERO
+    for i in 7..21 { mid = mid.add(sp_test_reach(rig, i)) }
+    assert mid.scale(1.0 / 14.0).length() < 0.12
+}
+
+test "fire comes and goes" {
+    let low: f32 = 1.0
+    let high: f32 = 0.0
+    for i in 0..200 {
+        let rig = serpyre_pose(Motion { t: i.to_f32() * 0.1, rest: 1.0 })
+        low = std.f32.min(low, rig.effects[3])
+        high = std.f32.max(high, rig.effects[3])
+    }
+    assert low < 0.2 && high > 0.8
+}

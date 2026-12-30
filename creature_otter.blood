@@ -1,0 +1,526 @@
+/// Splotter, the tide otter: a sleek blue otter with glowing fins that carries a ball of water.
+///
+/// It is drawn in the pose it swims in, nose toward `+Z` and back toward `+Y`, in design units of
+/// [[OTTER_UNIT]] metres. On land and at rest [[otter_pose]] stands it upright on its hind feet.
+/// The kit in this file (tubes, locks of wet fur, fans of membrane) is shared by the other otter files.
+namespace wilds
+
+/// Metres per design unit. The otter is about 10.5 units from nose to tail tip.
+priv const OTTER_UNIT: f32 = 0.16
+
+/// Joints. The tail runs from the root outward and the spine from the hips up to the head, so every
+/// particle can lean toward the next joint along.
+priv const OT_ROOT: u8 = 0
+priv const OT_TAIL: u8 = 1
+priv const OT_HIPS: u8 = 9
+priv const OT_HEAD: u8 = 13
+/// Left arm, then right.
+priv const OT_ARM: u8 = 14
+/// Left leg, left foot, right leg, right foot.
+priv const OT_LEG: u8 = 16
+priv const OT_LIDS: u8 = 20
+priv const OT_ORB: u8 = 21
+/// Left cheek fin, then right.
+priv const OT_GILL: u8 = 22
+priv const OT_JOINTS: u64 = 24
+
+/// Effects: the orb's flare, the glow of the cheek and arm fins, the glow of the tail fins.
+priv const OT_FLARE: u8 = 1
+priv const OT_FINS: u8 = 2
+priv const OT_WAKE: u8 = 3
+
+/// Parts of the body that are tubes.
+priv const OT_TRUNK: u64 = 0
+priv const OT_TAILPART: u64 = 1
+priv const OT_ARM_L: u64 = 2
+priv const OT_ARM_R: u64 = 3
+priv const OT_LEG_L: u64 = 4
+priv const OT_LEG_R: u64 = 5
+
+/// Where the spine bends: belly, chest, neck and head, as `z` in the rest pose.
+priv const OTTER_SPINE: [f32; 4] = [-0.45, 0.45, 1.25, 2.10]
+priv const OTTER_HEAD_Y: f32 = 0.05
+/// The orb's centre and radius.
+priv const OTTER_ORB_Y: f32 = -1.24
+priv const OTTER_ORB_Z: f32 = 0.24
+priv const OTTER_ORB_R: f32 = 0.36
+/// The tail's centre line, ten knots from the hips to the tip.
+priv const OTTER_TAIL_Z0: f32 = -1.5
+priv const OTTER_TAIL_STEP: f32 = 0.655
+priv const OTTER_TAIL_Y: [f32; 10] = [0.10, 0.08, 0.05, 0.02, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+priv const OTTER_TAIL_R: [f32; 10] = [0.50, 0.47, 0.43, 0.39, 0.34, 0.29, 0.24, 0.18, 0.115, 0.04]
+
+priv fn otter_orb() -> math.Vec3 { v3(0.0, OTTER_ORB_Y, OTTER_ORB_Z) }
+priv fn otter_head() -> math.Vec3 { v3(0.0, OTTER_HEAD_Y, OTTER_SPINE[3]) }
+
+/// Samples an evenly spaced table at `t` in `[0, 1]` as a smooth curve.
+priv fn otter_table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}
+
+/// The `i`-th of `n` evenly spread directions on the unit sphere.
+priv fn otter_spread(i: u64, n: u64) -> math.Vec3 {
+    let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / n.to_f32()
+    let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - y * y))
+    let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+    v3(r * std.f32.cos(a), y, r * std.f32.sin(a))
+}
+
+/// Turns `d` into the plane whose normal is `n`.
+priv fn otter_flat(d: math.Vec3, n: math.Vec3) -> math.Vec3 { unit3(d.sub(n.scale(d.dot(n)))) }
+
+/// A limb or body as a centre line with an oval cross-section.
+pub struct OtterTube {
+    cx: Vec<f32>
+    cy: Vec<f32>
+    cz: Vec<f32>
+    /// Half widths across `side` and across the other axis.
+    ra: Vec<f32>
+    rb: Vec<f32>
+    side: math.Vec3
+}
+
+/// One cross-section of a tube.
+@derive(Copy)
+pub struct OtterRing { at: math.Vec3, along: math.Vec3, side: math.Vec3, up: math.Vec3, ra: f32, rb: f32 }
+
+priv fn OtterTube.centre(b: OtterTube, t: f32) -> math.Vec3 { v3(otter_table(b.cx, t), otter_table(b.cy, t), otter_table(b.cz, t)) }
+
+pub fn OtterTube.ring(b: OtterTube, t: f32) -> OtterRing {
+    let at = b.centre(t)
+    let along = unit3(b.centre(std.f32.min(1.0, t + 0.01)).sub(b.centre(std.f32.max(0.0, t - 0.01))))
+    let side = otter_flat(b.side, along)
+    OtterRing { at, along, side, up: side.cross(along), ra: otter_table(b.ra, t), rb: otter_table(b.rb, t) }
+}
+
+pub fn OtterRing.point(r: OtterRing, a: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    r.at.add(r.side.scale(cs * r.ra)).add(r.up.scale(sn * r.rb))
+}
+
+pub fn OtterRing.normal(r: OtterRing, a: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    unit3(r.side.scale(cs / std.f32.max(r.ra, 0.01)).add(r.up.scale(sn / std.f32.max(r.rb, 0.01))))
+}
+
+/// Whether `p` lies inside the tube whose cross-sections are `rings`, shrunk by `fit`.
+priv fn otter_holds(rings: Vec<OtterRing>, p: math.Vec3, fit: f32) -> bool {
+    for r in rings {
+        let d = p.sub(r.at)
+        if d.dot(r.along).abs() > 0.10 { continue }
+        let u = d.dot(r.side) / (r.ra * fit)
+        let v = d.dot(r.up) / (r.rb * fit)
+        if u * u + v * v < 1.0 { return true }
+    }
+    false
+}
+
+/// The otter's solid shape, used to keep fur from growing inside a neighbouring part.
+pub struct OtterForm {
+    tubes: Vec<OtterTube>
+    rings: Vec<Vec<OtterRing>>
+}
+
+priv fn otter_limb(side: f32, arm: bool) -> OtterTube {
+    if arm {
+        return OtterTube {
+            cx: [0.55 * side, 0.80 * side, 0.88 * side, 0.74 * side, 0.52 * side]
+            cy: [-0.05, -0.12, -0.32, -0.68, -0.98]
+            cz: [0.70, 0.40, 0.05, 0.02, 0.10]
+            ra: [0.30, 0.29, 0.26, 0.21, 0.16]
+            rb: [0.30, 0.29, 0.26, 0.21, 0.16]
+            side: v3(0.3, 0.0, 1.0)
+        }
+    }
+    OtterTube {
+        cx: [0.50 * side, 0.62 * side, 0.60 * side, 0.56 * side]
+        cy: [-0.02, -0.20, -0.14, -0.10]
+        cz: [-1.15, -1.65, -2.05, -2.28]
+        ra: [0.50, 0.46, 0.34, 0.24]
+        rb: [0.48, 0.44, 0.32, 0.22]
+        side: math.Vec3.X
+    }
+}
+
+priv fn OtterForm.new() -> OtterForm {
+    let trunk = OtterTube {
+        cx: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        cy: [-0.06, -0.04, 0.0, 0.0, -0.03, -0.05, -0.02, 0.05, 0.10]
+        cz: [1.90, 1.43, 0.96, 0.49, 0.02, -0.44, -0.91, -1.38, -1.85]
+        ra: [0.47, 0.53, 0.61, 0.70, 0.76, 0.82, 0.88, 0.84, 0.44]
+        rb: [0.44, 0.48, 0.55, 0.62, 0.70, 0.78, 0.82, 0.76, 0.40]
+        side: math.Vec3.X
+    }
+    let tz: Vec<f32> = []
+    let ta: Vec<f32> = []
+    let tb: Vec<f32> = []
+    let tx: Vec<f32> = []
+    let ty: Vec<f32> = []
+    for i in 0..10 {
+        tx.push(0.0)
+        ty.push(OTTER_TAIL_Y[i])
+        tz.push(OTTER_TAIL_Z0 - OTTER_TAIL_STEP * i.to_f32())
+        ta.push(OTTER_TAIL_R[i] * 1.12)
+        tb.push(OTTER_TAIL_R[i] * 0.88)
+    }
+    let tail = OtterTube { cx: tx, cy: ty, cz: tz, ra: ta, rb: tb, side: math.Vec3.X }
+    let tubes: Vec<OtterTube> = [trunk, tail, otter_limb(1.0, true), otter_limb(-1.0, true), otter_limb(1.0, false), otter_limb(-1.0, false)]
+    let rings: Vec<Vec<OtterRing>> = []
+    for b in tubes {
+        let rs: Vec<OtterRing> = []
+        for i in 0..=48 { rs.push(b.ring(i.to_f32() / 48.0)) }
+        rings.push(rs)
+    }
+    OtterForm { tubes, rings }
+}
+
+/// Whether a point on part `own` is hidden inside another part.
+pub fn OtterForm.buried(o: OtterForm, p: math.Vec3, own: u64) -> bool {
+    for k in 0..o.rings.len() {
+        if k == own { continue }
+        // Arms never meet legs or tail, so only the trunk is tested against everything.
+        if own != OT_TRUNK && k != OT_TRUNK { continue }
+        if otter_holds(o.rings[k], p, 0.94) { return true }
+    }
+    own == OT_TRUNK && otter_in_skull(p.sub(otter_head()), 0.92)
+}
+
+/// The joint a point of the trunk follows, and how far it leans to the next one up the spine.
+priv fn otter_spine(z: f32) -> (u8, f32) {
+    let bone = OT_HIPS
+    let blend: f32 = 0.0
+    for i in 0..4 {
+        if z > OTTER_SPINE[i] - 0.4 {
+            bone = OT_HIPS + i.to_u8()
+            blend = step01(OTTER_SPINE[i] - 0.4, OTTER_SPINE[i] + 0.4, z)
+        }
+    }
+    (bone, blend)
+}
+
+/// The joint a point `t` of the way along the tail follows, and its lean to the next.
+priv fn otter_tail_bind(t: f32) -> (u8, f32) {
+    let bone = OT_ROOT
+    let blend: f32 = 0.0
+    for i in 0..8 {
+        let p = i.to_f32() / 9.0
+        if t > p - 0.05 {
+            bone = OT_ROOT + i.to_u8()
+            blend = step01(p - 0.05, p + 0.05, t)
+        }
+    }
+    (bone, blend)
+}
+
+priv fn otter_bind(part: u64, t: f32, z: f32) -> (u8, f32) {
+    if part == OT_TRUNK { return otter_spine(z) }
+    if part == OT_TAILPART { return otter_tail_bind(t) }
+    if part == OT_ARM_L { return (OT_ARM, 0.0) }
+    if part == OT_ARM_R { return (OT_ARM + 1, 0.0) }
+    let leg = if part == OT_LEG_L { OT_LEG } else { OT_LEG + 2 }
+    (leg, 0.6 * step01(0.88, 1.0, t))
+}
+
+/// The coat's colours, as a painter would name them.
+priv fn otter_deep() -> math.Vec3 { paint(0.08, 0.31, 0.43) }
+priv fn otter_teal() -> math.Vec3 { paint(0.12, 0.47, 0.53) }
+priv fn otter_pale() -> math.Vec3 { paint(0.55, 0.74, 0.74) }
+priv fn otter_sheen() -> math.Vec3 { paint(0.42, 0.82, 0.86) }
+priv fn otter_mint() -> math.Vec3 { paint(0.45, 0.95, 0.84) }
+
+/// How strongly the orb lights a point, 0 to 1.
+priv fn otter_orb_light(p: math.Vec3) -> f32 { step01(1.45, 0.42, p.distance(otter_orb())) }
+
+/// The coat's colour on tube `part` at `t` along and angle `a` around, where `a` of a quarter turn is the back.
+priv fn otter_coat_paint(part: u64, t: f32, a: f32, p: math.Vec3) -> math.Vec3 {
+    let back = std.f32.sin(a)
+    let lit = otter_orb_light(p)
+    if part == OT_TRUNK {
+        let base = otter_teal().lerp(otter_deep(), step01(-0.60, 0.30, back))
+        let throat = step01(0.75, 1.55, p.z) * step01(0.05, -0.55, back)
+        return base.lerp(otter_pale(), throat * 0.72).lerp(otter_sheen(), lit * 0.42)
+    }
+    if part == OT_TAILPART {
+        return otter_deep().lerp(otter_teal(), 0.25 * step01(0.2, -0.6, back) + 0.55 * step01(0.55, 1.0, t))
+    }
+    otter_deep().scale(0.92).lerp(otter_sheen(), lit * 0.36)
+}
+
+/// One lock of wet fur: hairs that share a patch of skin and gather into a point.
+pub struct OtterLock {
+    root: math.Vec3
+    normal: math.Vec3
+    /// Unit direction of growth, already lifted off the skin.
+    dir: math.Vec3
+    length: f32
+    radius: f32
+    count: u64
+    width: f32
+    color: math.Vec3
+    bone: u8
+    blend: f32
+    glow: f32 = 0.0
+    fx: u8 = 0
+}
+
+pub fn Cloud.otter_lock(mut c: Cloud, l: OtterLock) {
+    let side = unit3(l.normal.cross(l.dir))
+    let flow = side.cross(l.normal)
+    let apex = l.root.add(l.dir.scale(l.length))
+    for _ in 0..l.count {
+        let a = c.range(-1.0, 1.0)
+        let b = c.range(-1.0, 1.0)
+        let from = l.root.add(side.scale(a * l.radius)).add(flow.scale(b * l.radius * 0.8))
+        let q = c.unit()
+        let to = apex.add(side.scale(a * l.radius * 0.22)).add(c.dir().scale(l.radius * 0.20)).sub(l.dir.scale(l.length * q * q * 0.4))
+        // A few hairs in every lock catch the light, which is what makes the coat look wet.
+        let wet = if c.unit() < 0.09 { 0.55 } else { 0.0 }
+        c.strand(Particle {
+            pos: from
+            width: l.width * c.range(0.75, 1.25)
+            tip: to.sub(from)
+            color: l.color.scale(c.range(0.72, 1.20)).lerp(otter_sheen(), wet)
+            normal: unit3(l.normal.add(side.scale(a * 0.45)).add(l.dir.scale(0.2)))
+            kind: FUR
+            bone: l.bone
+            blend: l.blend
+            glow: l.glow
+            fx: l.fx
+        })
+    }
+}
+
+/// How the coat of one tube is grown.
+@derive(Copy)
+priv struct OtterCoat {
+    part: u64
+    locks: u64
+    hairs: u64
+    length: f32
+    width: f32
+    radius: f32
+    lift: f32
+    from: f32 = 0.0
+    to: f32 = 1.0
+    /// The widest the tube gets, so thin stretches grow fewer locks.
+    girth: f32
+}
+
+priv fn Cloud.otter_coat(mut c: Cloud, o: OtterForm, k: OtterCoat) {
+    let tube = o.tubes[k.part]
+    for i in 0..k.locks {
+        let t = mix(k.from, k.to, (i.to_f32() + c.unit()) / k.locks.to_f32())
+        let r = tube.ring(t)
+        if c.unit() > (r.ra + r.rb) / (2.0 * k.girth) + 0.12 { continue }
+        let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32() + c.range(-0.1, 0.1)
+        let p = r.point(a)
+        if o.buried(p, k.part) { continue }
+        let n = r.normal(a)
+        let (bone, blend) = otter_bind(k.part, t, p.z)
+        let around = n.cross(r.along)
+        let lit = otter_orb_light(p)
+        c.otter_lock(OtterLock {
+            root: p.sub(n.scale(0.015))
+            normal: n
+            dir: unit3(r.along.add(n.scale(k.lift + c.range(-0.06, 0.12))).add(around.scale(c.range(-0.22, 0.22))))
+            length: k.length * c.range(0.78, 1.25)
+            radius: k.radius
+            count: k.hairs
+            width: k.width
+            color: otter_coat_paint(k.part, t, a, p).scale(c.range(0.82, 1.16))
+            bone
+            blend
+            glow: 0.07 * lit
+        })
+    }
+}
+
+/// Skin under the coat, so that no gap shows when the coat is thinned with distance.
+priv fn Cloud.otter_skin(mut c: Cloud, o: OtterForm, part: u64, n: u64, size: f32) {
+    let tube = o.tubes[part]
+    for i in 0..n {
+        let t = (i.to_f32() + 0.5) / n.to_f32()
+        let a = std.f64.rem_euclid(i.to_f64() * 2.399963229728653, 6.283185307179586).to_f32()
+        let r = tube.ring(t)
+        let nn = r.normal(a)
+        let p = r.point(a).sub(nn.scale(0.035))
+        if o.buried(p, part) { continue }
+        let (bone, blend) = otter_bind(part, t, p.z)
+        c.disc(Particle { pos: p, width: size * std.f32.max(0.45, (r.ra + r.rb) * 0.7), color: otter_coat_paint(part, t, a, p).scale(0.55), normal: nn, kind: SKIN, bone, blend })
+    }
+}
+
+/// Distance to the edge of the nearest cell of a honeycomb: 0 in the middle of a cell, 0.5 on its border.
+priv fn otter_comb(x: f32, y: f32) -> f32 {
+    let h: f32 = 1.7320508
+    let ax = (std.f32.floor(x) + 0.5)
+    let ay = (std.f32.floor(y / h) + 0.5) * h
+    let bx = (std.f32.floor(x - 0.5) + 1.0)
+    let by = (std.f32.floor((y - h * 0.5) / h) + 1.0) * h
+    let da = (x - ax) * (x - ax) + (y - ay) * (y - ay)
+    let db = (x - bx) * (x - bx) + (y - by) * (y - by)
+    let qx = (if da < db { x - ax } else { x - bx }).abs()
+    let qy = (if da < db { y - ay } else { y - by }).abs()
+    std.f32.max(qx * 0.5 + qy * h * 0.5, qx)
+}
+
+/// The colour and glow of fin membrane `v` of the way out, at honeycomb position `(x, y)`, `ray` from a fin ray.
+priv fn otter_membrane(v: f32, x: f32, y: f32, ray: f32) -> (math.Vec3, f32) {
+    let cell = step01(0.34, 0.47, otter_comb(x * 9.0, y * 9.0))
+    let spar = step01(0.10, 0.02, ray)
+    let base = paint(0.05, 0.27, 0.34).lerp(paint(0.36, 0.86, 0.80), step01(0.0, 0.75, v))
+    let color = base.lerp(paint(0.72, 1.0, 0.93), 0.42 * cell).lerp(paint(0.20, 0.62, 0.66), 0.5 * spar * (1.0 - v))
+    (color, 0.05 + 0.13 * v + 0.07 * cell)
+}
+
+/// A fan of membrane between rays that spread from one point: a fin, or the web of a foot.
+pub struct OtterFan {
+    root: math.Vec3
+    /// Unit directions of the first and last ray, and their lengths.
+    a: math.Vec3
+    b: math.Vec3
+    la: f32
+    lb: f32
+    /// Gaps between rays; the edge dips by `notch` in each.
+    lobes: f32
+    notch: f32
+    /// Where the membrane starts, as a fraction of a ray.
+    inner: f32 = 0.0
+    count: u64
+    grain: f32
+    bone: u8
+    /// The effect that lights its rays and edge, or 0 for a plain web of skin.
+    fx: u8 = 0
+}
+
+priv fn OtterFan.reach(f: OtterFan, u: f32) -> f32 {
+    mix(f.la, f.lb, u) * (1.0 - f.notch * std.f32.pow(std.f32.sin(std.f32.PI * u * f.lobes).abs(), 0.8))
+}
+
+pub fn OtterFan.point(f: OtterFan, u: f32, v: f32) -> math.Vec3 {
+    let n = unit3(f.a.cross(f.b))
+    let far = f.reach(u) * v
+    // A slight ripple from ray to ray, so the fin is not a flat card.
+    f.root.add(unit3(f.a.lerp(f.b, u)).scale(far)).add(n.scale(0.05 * far * std.f32.cos(std.f32.TAU * u * f.lobes)))
+}
+
+pub fn Cloud.otter_fan(mut c: Cloud, f: OtterFan) {
+    let n = unit3(f.a.cross(f.b))
+    let n = if n.y < 0.0 { n.neg() } else { n }
+    let angle = std.f32.acos(std.f32.clamp(f.a.dot(f.b), -1.0, 1.0))
+    for _ in 0..f.count {
+        let u = c.unit()
+        let v = mix(f.inner, 1.0, std.f32.sqrt(c.unit()))
+        let far = f.reach(u) * v
+        let ray = (u * f.lobes - std.f32.round(u * f.lobes)).abs() * far * angle / f.lobes
+        let p = f.point(u, v)
+        if f.fx == 0 {
+            let toe = step01(0.07, 0.02, ray)
+            c.disc(Particle {
+                pos: p.add(n.scale(0.035 * toe))
+                width: f.grain
+                color: paint(0.045, 0.13, 0.23).lerp(paint(0.10, 0.30, 0.44), 0.35 * v + 0.5 * toe).scale(c.range(0.85, 1.12))
+                normal: unit3(n.add(c.dir().scale(0.25)))
+                kind: SKIN
+                bone: f.bone
+            })
+            continue
+        }
+        let (color, glow) = otter_membrane(v, far * std.f32.cos(u * angle), far * std.f32.sin(u * angle), ray)
+        c.disc(Particle { pos: p, width: f.grain, color: color.scale(c.range(0.9, 1.08)), normal: unit3(n.add(c.dir().scale(0.2))), kind: LEAF, bone: f.bone, glow })
+    }
+    if f.fx == 0 { return }
+    // Light that runs out along the rays and around the edge when the fin's effect is up.
+    let bright = paint(0.55, 1.0, 0.90)
+    let rays = std.f32.round(f.lobes).to_u64()
+    for k in 0..=rays {
+        let u = k.to_f32() / f.lobes
+        for i in 0..40 {
+            let v = (i.to_f32() + c.unit()) / 40.0
+            c.disc(Particle { pos: f.point(u, v).add(n.scale(0.012)), width: f.grain * 0.7, color: bright, normal: n, kind: LAMP, bone: f.bone, glow: 0.45 + 0.4 * v, fx: f.fx })
+        }
+    }
+    let rim = f.count / 7
+    for i in 0..rim {
+        let u = (i.to_f32() + c.unit()) / rim.to_f32()
+        c.disc(Particle { pos: f.point(u, c.range(0.955, 1.0)).add(n.scale(0.012)), width: f.grain * 0.72, color: bright, normal: n, kind: LAMP, bone: f.bone, glow: 0.9, fx: f.fx })
+    }
+}
+
+/// The fins that run down both edges of the tail, swept back toward its tip in pointed lobes.
+priv fn Cloud.otter_tail_fins(mut c: Cloud, o: OtterForm) {
+    let tube = o.tubes[OT_TAILPART]
+    let bright = paint(0.55, 1.0, 0.90)
+    for s in 0..2 {
+        let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+        for i in 0..12000 {
+            let overlay = i >= 10400
+            let w = c.unit()
+            let edge = overlay && i % 2 == 0
+            // Fin rays leave the tail at seven places; the overlay lights them and the rim.
+            let w = if overlay && !edge { (std.f32.floor(w * 7.0) + 0.5 + c.range(-0.04, 0.04)) / 7.0 } else { w }
+            let t = mix(0.27, 0.995, w)
+            let r = tube.ring(t)
+            let out = unit3(r.side.scale(m * 0.74).add(r.along.scale(0.67)))
+            let wide = 1.12 * step01(0.0, 0.30, w) * (1.0 - 0.62 * step01(0.50, 1.0, w))
+            let lobe = 1.0 - 0.46 * std.f32.pow(std.f32.sin(std.f32.PI * (w * 7.0 + 0.5)).abs(), 0.8)
+            let v = if edge { c.range(0.95, 1.0) } else { std.f32.sqrt(c.unit()) }
+            let far = wide * lobe * v
+            let root = r.at.add(r.side.scale(m * r.ra * 0.55))
+            let p = root.add(out.scale(far)).add(r.up.scale(0.05 * far * std.f32.sin(w * 44.0)))
+            let (bone, blend) = otter_tail_bind(std.f32.min(1.0, t + far * 0.67 / 5.9))
+            if overlay {
+                c.disc(Particle { pos: p.add(r.up.scale(0.014)), width: 0.017, color: bright, normal: r.up, kind: LAMP, bone, blend, glow: if edge { 0.9 } else { 0.4 + 0.45 * v }, fx: OT_WAKE })
+                continue
+            }
+            let ray = (w * 7.0 + 0.5 - std.f32.round(w * 7.0 + 0.5)).abs() * 0.10
+            let (color, glow) = otter_membrane(v, far, w * 4.1, ray)
+            c.disc(Particle { pos: p, width: 0.021, color: color.scale(c.range(0.9, 1.08)), normal: unit3(r.up.add(c.dir().scale(0.2))), kind: LEAF, bone, blend, glow })
+        }
+    }
+}
+
+/// Splotter's place in the game.
+pub fn otter_traits() -> Traits {
+    Traits { name: "Splotter", moves: SWIMS, length: 10.5 * OTTER_UNIT, height: 4.9 * OTTER_UNIT, joints: OT_JOINTS.to_u32(), pace: 3.2, dash: 7.5 }
+}
+
+/// Grows every particle of the otter, in the pose it swims in.
+pub fn otter_grow() -> Cloud {
+    let c = Cloud.new(0x5eab_0771)
+    let o = OtterForm.new()
+    c.otter_skin(o, OT_TRUNK, 3600, 0.09)
+    c.otter_skin(o, OT_TAILPART, 1500, 0.115)
+    c.otter_skin(o, OT_ARM_L, 320, 0.16)
+    c.otter_skin(o, OT_ARM_R, 320, 0.16)
+    c.otter_skin(o, OT_LEG_L, 340, 0.14)
+    c.otter_skin(o, OT_LEG_R, 340, 0.14)
+    c.otter_coat(o, OtterCoat { part: OT_TRUNK, locks: 8200, hairs: 7, length: 0.36, width: 0.017, radius: 0.062, lift: 0.24, girth: 0.86 })
+    c.otter_coat(o, OtterCoat { part: OT_TAILPART, locks: 3800, hairs: 6, length: 0.30, width: 0.015, radius: 0.05, lift: 0.16, to: 0.985, girth: 0.52 })
+    for s in 0..2 {
+        c.otter_coat(o, OtterCoat { part: OT_ARM_L + s, locks: 760, hairs: 5, length: 0.24, width: 0.015, radius: 0.045, lift: 0.22, girth: 0.30 })
+        c.otter_coat(o, OtterCoat { part: OT_LEG_L + s, locks: 760, hairs: 5, length: 0.27, width: 0.016, radius: 0.05, lift: 0.22, girth: 0.50 })
+    }
+    c.otter_tail_fins(o)
+    c.otter_face()
+    c.otter_limbs()
+    c.otter_water(o)
+    otter_bake(mut c)
+    for i in 0..c.discs.len() {
+        let p = c.discs[i]
+        c.discs[i] = Particle { pos: p.pos.scale(OTTER_UNIT), width: p.width * OTTER_UNIT, ..p }
+    }
+    for i in 0..c.strands.len() {
+        let p = c.strands[i]
+        c.strands[i] = Particle { pos: p.pos.scale(OTTER_UNIT), tip: p.tip.scale(OTTER_UNIT), width: p.width * OTTER_UNIT, ..p }
+    }
+    c
+}
