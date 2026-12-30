@@ -54,10 +54,62 @@ void main(){
 }
 """
 
-/// Copies the heads-up display's shader `id` (0 vertex, 1 fragment) into `out`; returns its length, or 0.
+const ORBIT_VS: str = """
+#version 300 es
+precision highp float;
+// The character screen's light: a ring of motes around the player's animal that fills with experience,
+// and the abilities, each a small figure of motes drawn along a handful of strokes. A figure that is not
+// yet learned is only half formed: its motes hang loose around where the strokes will be.
+uniform vec4 uView;  // width, height, time, strength
+uniform vec4 uAt;    // centre x and y in pixels; then the ring's two radii, or a figure's size and turn
+uniform vec4 uHow;   // 0 ring or 1 figure, how formed (0 to 1), seed, how full (ring) or how bright (figure)
+uniform vec3 uHue;
+uniform vec4 uSeg[48];
+uniform float uSegs;
+out vec3 vCol; out vec2 vUv; out float vShade;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){
+  float id=float(gl_InstanceID), t=uView.z, s=uHow.z;
+  float a=hash(vec2(id,s)), b=hash(vec2(id,s+7.)), c=hash(vec2(id,s+13.));
+  vec2 p; float size; vec3 col;
+  if(uHow.x<.5){
+    float ang=a*6.2831853+t*(.012+.03*b);
+    float along=fract(ang/6.2831853+.25);
+    float lit=step(along,uHow.w);
+    float head=lit*exp(-(uHow.w-along)*60.);
+    float loose=step(.86,c);
+    float r=1.+(b-.5)*(.012+.07*loose)+head*(c-.5)*.05;
+    float near=.5+.5*sin(ang);
+    p=uAt.xy+vec2(cos(ang)*uAt.z,sin(ang)*uAt.w)*r;
+    size=uAt.z*(.0030+.0036*c)*(.7+.6*near)*(1.+head);
+    col=mix(vec3(.05,.055,.06),uHue*(.16+.5*head),lit)*(.45+.55*near)*(loose>.5?.5:1.)*uHow.y;
+  } else {
+    vec4 g=uSeg[int(a*uSegs)];
+    vec2 q=mix(g.xy,g.zw,b);
+    vec2 j=vec2(hash(vec2(id,s+3.)),hash(vec2(id,s+5.)))-.5;
+    float form=uHow.y;
+    q+=j*(.07+(1.-form)*(1.-form)*2.4)+.012*vec2(sin(t*2.+c*40.),cos(t*1.7+a*40.));
+    // A few motes always drift free of the figure, like dust off a sculpture.
+    q+=step(.93,c)*j*1.1;
+    float z=q.x*sin(uAt.w);
+    q.x*=cos(uAt.w);
+    p=uAt.xy+q*uAt.z;
+    size=uAt.z*(.03+.04*c)*(1.+.25*z);
+    float twinkle=.7+.3*sin(t*(2.+4.*b)+c*30.);
+    col=mix(vec3(.035,.04,.045),uHue*(.07+.10*c)*twinkle,form*form)*uHow.w*(1.+.4*z);
+  }
+  vec2 k=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+  p+=k*size;
+  vCol=col*uView.w; vUv=k; vShade=0.;
+  gl_Position=vec4(p.x/uView.x*2.-1.,1.-p.y/uView.y*2.,0.,1.);
+}
+"""
+
+/// Copies the heads-up display's shader `id` into `out` and returns its length, or 0: 0 the streaks,
+/// 1 the fragment shader they all share, 2 the character screen's ring and figures.
 @export("wilds_hud_shader")
 pub fn hud_shader(id: u32, mut out: [u8]) -> u32 {
-    let b = std.bytes.of_str(if id == 0 { STREAK_VS } else if id == 1 { STREAK_FS } else { "" })
+    let b = std.bytes.of_str(if id == 0 { STREAK_VS } else if id == 1 { STREAK_FS } else if id == 2 { ORBIT_VS } else { "" })
     if b.len() > out.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
     b.len().to_u32()
@@ -73,8 +125,9 @@ priv fn way(moves: u8) -> str {
 }
 
 /// What the character screen says about creature `kind`, one fact per line: name, how it moves, length,
-/// height, easy pace and flat-out pace. Then one line per ability, as `+name|what it does|which button`.
-/// PLACEHOLDER: every creature has the same four abilities until Korbi decides what each can learn.
+/// height, easy pace and flat-out pace. Then one line per ability, as `+name|what it does|which button`,
+/// and one per ability it has not learned yet, as `-name|what it takes`.
+/// PLACEHOLDER: every creature has the same four abilities and two open places until Korbi decides what each can learn.
 /// Returns the length written, or 0 if `out` is too small.
 @export("wilds_sheet")
 pub fn sheet(kind: u32, mut out: [u8]) -> u32 {
@@ -84,6 +137,8 @@ pub fn sheet(kind: u32, mut out: [u8]) -> u32 {
     text.push("+Dodge|A burst of speed that nothing can hit.|dodge\n")
     text.push("+Sprint|Flat out, for as long as your stamina lasts.|sprint\n")
     text.push("+Leap|Off the ground and over what is in the way.|jump\n")
+    text.push("-Not yet learned|New abilities are chosen as you level up.\n")
+    text.push("-Not yet learned|New abilities are chosen as you level up.\n")
     let b = std.bytes.of_str(text)
     if b.len() > out.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
