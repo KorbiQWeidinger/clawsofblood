@@ -89,7 +89,24 @@ pub struct Bird {
     pub fell: f32 = 0.0
     /// Whether he has let go of his wings since he landed.
     ready: bool = false
+    /// Seconds since he was too tired for a move, how often that has happened, and whether the last one was an attack.
+    pub failed: f32 = 100.0
+    pub fails: u32 = 0
+    pub fizzled: bool = false
+    /// Whether the wings were asked for a moment ago.
+    asked: bool = false
 }
+
+/// He tries a move and is too tired for it: `attack`, or a beat of his wings. Everything that shows or sounds follows
+/// from this.
+pub fn Bird.fail(mut b: Bird, attack: bool) {
+    b.failed = 0.0
+    b.fails += 1
+    b.fizzled = attack
+}
+
+/// How much of a failed move is to be seen right now, from 0 to 1.
+pub fn Bird.flutter(b: Bird) -> f32 { smooth(0.0, 0.05, b.failed) * smooth(0.65, 0.25, b.failed) }
 
 pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
 pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
@@ -109,6 +126,11 @@ pub fn Bird.step(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let d = std.f32.min(left, STEP)
+        b.failed += d
+        // Holding on does not try again, only a new wish does.
+        let ask = wish.flap > 0.05 && wish.dive < 0.5
+        if ask && !b.asked && b.worn { b.fail(false) }
+        b.asked = ask
         match b.on {
             .Air => b.tick(wish, near, d),
             .Landing => b.descend(wish, near, d),
@@ -133,7 +155,10 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     b.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - b.lean) * ease(6.0, dt)
 
     // Wing beats come whole: a tap gives one, and one that has begun is finished.
-    if b.stamina <= 0.0 { b.worn = true }
+    if b.stamina <= 0.0 && !b.worn {
+        b.worn = true
+        if ask > 0.05 && dive < 0.5 { b.fail(false) }
+    }
     if b.stamina >= READY { b.worn = false }
     let can = ask > 0.05 && !b.worn && dive < 0.5
     if can && !b.beating {
