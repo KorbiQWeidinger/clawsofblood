@@ -5,8 +5,8 @@ const Player = (() => {
   const KEEP = 'wildbeat.player', ED = 'Ed25519';
   const text = (b: Uint8Array) => btoa(String.fromCharCode(...b)), bytes = (t: string) => Uint8Array.from(atob(t), c => c.charCodeAt(0));
   const bits = () => {
-    try { const had = bytes(localStorage.getItem(KEEP) ?? ''); if (had.length === 16) return had; } catch { /* Made anew. */ }
-    const made = crypto.getRandomValues(new Uint8Array(16)); try { localStorage.setItem(KEEP, text(made)); } catch { /* Without storage he is somebody new next time. */ }
+    try { const had = bytes(Saved.get(KEEP) ?? ''); if (had.length === 16) return had; } catch { /* Made anew. */ }
+    const made = crypto.getRandomValues(new Uint8Array(16)); try { Saved.set(KEEP, text(made)); } catch { /* Without storage he is somebody new next time. */ }
     return made;
   };
   // A private key in the form browsers read: these 16 bytes say "Ed25519", 32 bytes of key follow.
@@ -32,7 +32,7 @@ const Player = (() => {
     /** His twelve words. */
     words: () => Twelve.say(had ??= bits()),
     /** Becomes the player of these bits. The page has to be loaded again. */
-    become(bits: Uint8Array) { localStorage.setItem(KEEP, text(bits)); },
+    become(bits: Uint8Array) { Saved.set(KEEP, text(bits)); },
     /** The public key, 32 bytes, or null in a browser that is too old for it. */
     async open() { return (await keys())?.open ?? null; },
     async sign(what: Uint8Array<ArrayBuffer>) { const k = await keys(); return k && new Uint8Array(await crypto.subtle.sign(ED, k.secret, what)); },

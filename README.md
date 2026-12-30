@@ -59,6 +59,7 @@ never `/favicon.png`.
 - `public/`: files copied as they are, such as the icons
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
+- `creatures/hoovolt/`: what Hoozap becomes. `creatures/evolutions/`: how one form turns into the next, one file for each step, and the pages of the later forms, see `docs/creatures.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
@@ -81,7 +82,7 @@ never `/favicon.png`.
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on.
-  `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. See `docs/together.md`.
+  `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
 - `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.

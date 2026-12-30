@@ -100,6 +100,20 @@ Today `play/` holds exactly one creature and one biome. **A second creature** br
   that Hoozap's has (`creatures/hoozap/look/shaders.blood`): it leaves out what is not there yet and lights the edge.
 - Wishes are what the player wants, from -1 to 1 or 0 to 1. Touch, controller and keyboard all end up as the same wish. `play/controls.ts` reads them and lists every move for the controls menu; attack combos go into its `COMBOS`. All attacks share two buttons, and new ones become combinations of them (`DESIGN.md`, Fighting), never new keys. The game's screen explains no controls.
 
+## Evolutions
+
+A later form is a creature of its own, such as `creatures/hoovolt/`: it began as a copy of Hoozap's package, with its own name on every export, and
+keeps the meaning of the seed, the joints and the materials. So bird 4821 is still recognised after it evolved. Its `build.sh` calls
+`creatures/evolutions/alone.sh`, which makes the page of the form alone.
+
+`creatures/evolutions/` holds how one form leads to the next, for every creature, and the page to watch it: play it, stop it, pull it to any moment.
+
+- **Each step is one Blood file**, such as `hoovolt.blood`. From the seconds since it began, and nothing else, it writes a `Moment`: how both forms stand, how
+  much of each is there, the camera, and 32 numbers for its own shaders. So it runs backward too, and can be tested moment by moment. `evolutions.blood` explains the format, in metres.
+- **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
+- **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its form in `build.sh` and how deep its soles are in `SOLES` (`form.ts`).
+- At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
+
 ## Attacks
 
 `attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. A player and a computer use it in the same way.

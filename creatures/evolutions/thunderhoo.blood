@@ -9,38 +9,51 @@ const STRUCK: f32 = 3.2
 const FULL: f32 = 4.4
 
 /// Rises from 0 to 1 between `a` and `b` and falls back between `c` and `d`.
-priv fn swell(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { ramp(a, b, t) * (1.0 - ramp(c, d, t)) }
+priv fn hill(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { ramp(a, b, t) * (1.0 - ramp(c, d, t)) }
 
 priv fn thunderhoo(t: f32) -> Moment {
     let size = mix(0.55, 1.05, ramp(STRUCK + 0.1, FULL, t))
     // White-hot at once, and slow to cool.
     let heat = std.f32.max(0.35 * ramp(2.4, STRUCK, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - ramp(4.9, 6.0, t))
     // He looks up at the clouds and shuts his eyes before it comes.
+    // He begins exactly as the step before has left him, and draws his wings in.
+    let end = hoovolt(HOOVOLT_SECONDS).new
+    let drawn = ramp(0.3, 1.6, t)
+    let limbs = end.rig
+    limbs[4] = mix(limbs[4], 1.0, drawn)
+    limbs[12] = mix(limbs[12], 1.0, drawn)
+    limbs[22] = mix(limbs[22], 1.0, drawn)
     let old = Stance {
-        there: 1.0 - ramp(3.45, 3.85, t), heat, size, charge: ramp(0.8, 2.8, t), blink: ramp(2.7, 3.0, t)
-        head: [-0.42 * ramp(0.5, 1.5, t), 0.0, 0.0]
-        fold: 0.45 + 0.55 * ramp(0.3, 1.6, t)
+        there: 1.0 - ramp(3.45, 3.85, t), heat, size
+        charge: std.f32.max(end.charge, ramp(0.8, 2.8, t)), blink: ramp(2.7, 3.0, t)
+        head: [end.head[0] - 0.42 * ramp(0.5, 1.5, t), end.head[1], end.head[2]]
+        rig: limbs
+        ..end
     }
     // His storm comes last: first the mane, then feather by feather. See rig[6].w in his rig/rig.blood.
     let held = 1.0 - 0.32 * ramp(4.6, 5.5, t) - 0.68 * std.f32.clamp((t - 5.3) / 1.2, 0.0, 1.0)
     let rig: [f32; 28] = [0.0; 28]
     rig[27] = held
     let new = Stance {
-        there: ramp(3.35, 3.75, t), heat, size, charge: 0.9 * swell(6.1, 6.4, 6.7, 7.5, t), blink: 1.0 - ramp(5.9, 6.3, t)
+        there: ramp(3.35, 3.75, t), heat, size, charge: 0.9 * hill(6.1, 6.4, 6.7, 7.5, t), blink: 1.0 - ramp(5.9, 6.3, t)
         head: [mix(-0.42, 0.24, ramp(3.4, 4.3, t)) * (1.0 - ramp(5.6, 6.6, t)), 0.0, 0.0]
         fold: 1.0 - ramp(4.2, 5.5, t)
         rig
     }
     let shake = if t < STRUCK { 0.0 } else { std.f32.exp((STRUCK - t) * 5.0) * std.f32.sin((t - STRUCK) * 55.0) }
+    // How wide the shade under him is, for the ground.
+    let fx: [f32; 32] = [0.0; 32]
+    fx[5] = mix(0.55, 0.95, ramp(STRUCK + 0.1, FULL, t))
     Moment {
         old
         new
         // From close by back to where the clouds are in sight, and in again when he stands there.
-        far: mix(mix(7.6, 19.0, ramp(0.5, 2.6, t)), 14.0, ramp(4.6, 7.0, t))
-        high: mix(mix(1.0, 3.3, ramp(0.5, 2.6, t)), 2.15, ramp(4.6, 7.0, t)) + 0.10 * shake
-        round: 0.30 * ramp(0.4, 4.0, t) * (1.0 - ramp(4.2, 7.0, t))
-        above: mix(0.06, 0.03, ramp(0.5, 2.6, t))
+        far: mix(mix(9.9, 19.0, ramp(0.5, 2.6, t)), 14.0, ramp(4.6, 7.0, t))
+        high: mix(mix(1.12, 3.3, ramp(0.5, 2.6, t)), 2.15, ramp(4.6, 7.0, t)) + 0.10 * shake
+        round: (0.12 + 0.18 * ramp(0.4, 4.0, t)) * (1.0 - ramp(4.2, 7.0, t))
+        above: 0.03
         glow: std.f32.max(0.25 * ramp(1.6, 3.0, t), ramp(STRUCK, STRUCK + 0.07, t)) * (1.0 - 0.85 * ramp(3.6, 5.8, t))
+        fx
         ..Moment {}
     }
 }

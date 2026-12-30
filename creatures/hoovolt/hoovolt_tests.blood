@@ -37,7 +37,7 @@ test "the skin lies on the masses, looks outward and is the same on both sides" 
 
 test "both sides wear about equally many feathers, and none grows through a foot" {
     for seed in [0u64, 4821, 9999] {
-        let c = grow(seed, 0)
+        let c = young(seed, 0)
         let skin = Skin.new(seed)
         let count: [u64; 2] = [0, 0]
         for p in c.verts {
@@ -102,3 +102,27 @@ test "all shaders exist and nothing past them" {
     for i in 0..5 { assert shader(i.to_u32()).len() > 100 }
     assert shader(5).len() == 0
 }
+
+test "he stands on his soles, his claws reach a little lower, and head, wings and tail keep their shape" {
+    let c = grow(0, 0)
+    let sole: f32 = 0.0
+    let claw: f32 = 0.0
+    let front: f32 = 0.0
+    for p in c.verts {
+        if p.kind == SKIN { sole = std.f32.min(sole, p.pos.y) }
+        if p.kind == CLAW {
+            claw = std.f32.min(claw, p.pos.y)
+            front = std.f32.max(front, p.pos.z)
+        }
+    }
+    // Mirrored in `SOLES` in creatures/evolutions/form.ts.
+    assert (sole + 2.04).abs() < 0.02
+    assert claw < sole && claw > sole - 0.08 && front > 0.5 && front < 0.9
+    let a = v3(0.3, 1.0, 0.5)
+    let b = v3(0.5, 1.4, 0.1)
+    assert (apart(drawn(a, 1.0, 0.0, 0.0), drawn(b, 1.0, 0.0, 0.0)) - HEAD_SIZE * apart(a, b)).abs() < 0.001
+    assert (apart(drawn(a, 0.0, 1.0, 0.0), drawn(b, 0.0, 1.0, 0.0)) - WING_SIZE * apart(a, b)).abs() < 0.001
+    assert drawn(flip(a), 0.5, 0.5, 0.0) == flip(drawn(a, 0.5, 0.5, 0.0))
+}
+
+priv fn apart(p: math.Vec3, q: math.Vec3) -> f32 { std.f32.sqrt(p.sub(q).length_sq()) }

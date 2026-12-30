@@ -11,20 +11,20 @@ type Stance = Float32Array;
 const Stance = { size: 48, there: 0, heat: 1, metre: 2, lift: 3, charge: 4, blink: 5, head: 6, fold: 9, yaw: 10, lean: 11, rig: 12, feet: 40 } as const;
 
 /** The camera, in metres. `lens` is the matrix, `U` what the shaders of a creature know as such. */
-type Lens = { lens: Float32Array; eye: Vec3; right: Vec3; up: Vec3; back: Vec3; tan: number; aspect: number; high: number };
+type Lens = { lens: Float32Array; eye: Vec3; right: Vec3; up: Vec3; back: Vec3; tan: number; aspect: number; high: number; raise: number };
 
 const TAN = .21333;
-/** The camera at `far` metres from `focus`. A narrow picture steps back until the wings fit. */
-const lensAt = (yaw: number, pitch: number, far: number, focus: Vec3, w: number, h: number): Lens => {
+/** The camera at `far` metres from `focus`, which is seen `raise` halves of the picture above its middle. A narrow picture steps back until the wings fit. */
+const lensAt = (yaw: number, pitch: number, far: number, focus: Vec3, w: number, h: number, raise = 0): Lens => {
   const aspect = w / h, tan = TAN * Math.max(1, 1.5 / aspect), sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   const back: Vec3 = [sy * cp, sp, cy * cp], right: Vec3 = [cy, 0, -sy], up: Vec3 = [-sy * sp, cp, -cy * sp], eye = focus.map((v, i) => v + back[i] * far) as Vec3;
   const near = Math.max(.05, far * .05), end = far + 40, a = (end + near) / (near - end), b = 2 * end * near / (near - end), lens = new Float32Array(16);
   const dot = (v: Vec3) => v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2];
   for (let c = 0; c < 4; c++) {
     const x = c < 3 ? right[c] : -dot(right), y = c < 3 ? up[c] : -dot(up), z = c < 3 ? back[c] : -dot(back);
-    lens[c * 4] = x / (tan * aspect); lens[c * 4 + 1] = y / tan; lens[c * 4 + 2] = a * z + (c === 3 ? b : 0); lens[c * 4 + 3] = -z;
+    lens[c * 4] = x / (tan * aspect); lens[c * 4 + 1] = y / tan - raise * z; lens[c * 4 + 2] = a * z + (c === 3 ? b : 0); lens[c * 4 + 3] = -z;
   }
-  return { lens, eye, right, up, back, tan, aspect, high: h };
+  return { lens, eye, right, up, back, tan, aspect, high: h, raise };
 };
 
 type Program = { p: WebGLProgram; u(name: string): WebGLUniformLocation | null };
@@ -42,19 +42,21 @@ const bytesOf = (base64: string) => Uint8Array.from(atob(base64), c => c.charCod
 const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; return (say: (at: At<Uint8Array>, room: number) => number) => { const n = say(at, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, n)); }; };
 
 type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; ms: number };
+/** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. */
+type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number };
 type Form = {
   name: string;
   grow(seed: number): Shape;
   /** Size, markings and colours of one bird, the same numbers as for Hoozap: see `hoozap_traits`. */
   kin(seed: number): Float32Array;
-  /** Draws him solid, or only the shine that is added at the end. `old` says that he is the one who goes. */
-  draw(l: Lens, s: Stance, seed: number, time: number, shine: boolean, more?: { old?: boolean; part?: number; surge?: number }): void;
+  /** Draws him solid, or only the shine that is added at the end. */
+  draw(l: Lens, s: Stance, seed: number, time: number, shine: boolean, more?: More): void;
   /** The storm sky behind everything. */
   sky(l: Lens): void;
 };
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 1.36, thunderhoo: 1.29 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29 };
 
 /** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
 const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {
@@ -79,23 +81,23 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     gl.bindVertexArray(none); it = { mesh, ni, nh, nv, ms }; grown.set(seed, it); return it;
   };
   const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
-  const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148], 16); return U; };
+  const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };
   // The same camera as he sees it, in units of his mesh and turned like him.
-  const seen = (l: Lens, s: Stance, size: number) => {
-    const m = s[Stance.metre], a = s[Stance.yaw], b = s[Stance.lean], sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), high = SOLES[name] * size * m + s[Stance.lift];
+  const seen = (l: Lens, s: Stance, size: number, tall: number) => {
+    const m = s[Stance.metre], a = s[Stance.yaw], b = s[Stance.lean], sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), high = SOLES[name] * size * m * tall + s[Stance.lift];
     const X: Vec3 = [ca, 0, -sa], Y: Vec3 = [sa * sb, cb, ca * sb], Z: Vec3 = [sa * cb, -sb, ca * cb], U = plain(l), L = l.lens;
-    for (let r = 0; r < 4; r++) { [X, Y, Z].forEach((v, c) => { U[c * 4 + r] = m * (L[r] * v[0] + L[4 + r] * v[1] + L[8 + r] * v[2]); }); U[12 + r] = L[12 + r] + L[4 + r] * high; }
+    for (let r = 0; r < 4; r++) { [X, Y, Z].forEach((v, c) => { U[c * 4 + r] = m * (c === 1 ? tall : 1) * (L[r] * v[0] + L[4 + r] * v[1] + L[8 + r] * v[2]); }); U[12 + r] = L[12 + r] + L[4 + r] * high; }
     const into = (v: Vec3, o: number, k = 1) => [X, Y, Z].forEach((e, c) => { U[o + c] = (v[0] * e[0] + v[1] * e[1] + v[2] * e[2]) * k; });
-    into([l.eye[0], l.eye[1] - high, l.eye[2]], 16, 1 / m); into(l.right, 20); into(l.up, 24); into(l.back, 28);
+    into([l.eye[0], l.eye[1] - high, l.eye[2]], 16, 1 / m); U[17] /= tall; into(l.right, 20); into(l.up, 24); into(l.back, 28);
     return { U, up: [X[1], Y[1], Z[1]] as Vec3 };
   };
   const draw: Form['draw'] = (l, s, seed, time, shine, more = {}) => {
     if (s[Stance.there] <= 0) return;
-    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0]), rig = s.slice(Stance.rig, Stance.rig + 28), u = bird.u; rig.set(up, 24);
+    const it = grow(seed), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28), u = bird.u; rig.set(up, 24);
     gl.useProgram(bird.p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
     gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
     gl.uniform4fv(u('rig'), rig); gl.uniform4fv(u('feet'), s.subarray(Stance.feet, Stance.feet + 8)); gl.uniform3fv(u('turn'), s.subarray(Stance.head, Stance.head + 3)); gl.uniform2f(u('gaze'), 0, 0);
-    gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time);
+    gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time); gl.uniform1f(u('aura'), more.aura ?? 0);
     gl.bindVertexArray(it.mesh); if (shine) gl.drawElements(gl.TRIANGLES, it.nh, gl.UNSIGNED_INT, it.ni * 4); else gl.drawElements(gl.TRIANGLES, it.ni, gl.UNSIGNED_INT, 0);
   };
   let far: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number } | null = null;

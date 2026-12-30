@@ -59,7 +59,7 @@ pub fn Mesh.arcs(mut c: Mesh, seed: u64) {
             let low = smooth(wing[i].lower, 3)
             let top = smooth(wing[i + 1].upper, 3)
             let n = i.to_f32()
-            let back = 0.035 * (n + 0.5) - 0.045
+            let back = 0.024 * (n + 0.5) - 0.045
             let own = i * 8 + (if m > 0.0 { 700 } else { 900 })
             let first = c.verts.len()
             // One runs out along the gap from where the two feathers part and leaps onto the upper one.
@@ -93,6 +93,34 @@ pub fn Mesh.arcs(mut c: Mesh, seed: u64) {
             let a = p[p.len() - 1]
             let b = q[q.len() - 1]
             c.wing_feather(first, root.x, root.y, std.f32.atan2(a[1] + b[1] - p[0][1] - q[0][1], p[0][0] + q[0][0] - a[0] - b[0]) * 180.0 / std.f32.PI)
+        }
+    }
+}
+
+/// Small lightning from the end of every claw over what he grips.
+pub fn Mesh.sparks(mut c: Mesh) {
+    for m in [1.0f32, -1.0] {
+        for k in 0..4 {
+            let way = toe_way(k)
+            let end = toe(k).d
+            let tip = end.add(way.scale(0.20)).add(v3(0.0, -0.060, 0.0))
+            for r in 0..3 {
+                let id = 1200 + k * 12 + r * 3 + (if m > 0.0 { 0 } else { 1 })
+                let (sn, cs) = std.f32.sin_cos((r.to_f32() - 1.0) * 0.9 + 0.7 * (luck(id, 1) - 0.5))
+                let out = v3(way.x * cs + way.z * sn, 0.10 + 0.55 * luck(id, 2) * luck(id, 2), way.z * cs - way.x * sn).scale(0.20 + 0.22 * luck(id, 3))
+                let first = c.verts.len().to_u32()
+                for i in 0..NODES {
+                    let t = i.to_f32() / (NODES - 1).to_f32()
+                    let p = tip.add(out.scale(t))
+                    for side in [-1.0f32, 1.0] {
+                        let _ = c.vertex(Vertex { pos: v3(p.x * m, p.y, p.z), normal: v3(out.x * m, out.y, out.z), spot: v3(side, t, 0.0), kind: ARC, part: FEET, seed: luck(id, 4), leaf: [0.35, 0.0] })
+                    }
+                }
+                for i in 0..NODES - 1 {
+                    let a = first + i.to_u32() * 2
+                    for j in [0u32, 1, 2, 1, 3, 2] { c.halo.push(a + j) }
+                }
+            }
         }
     }
 }

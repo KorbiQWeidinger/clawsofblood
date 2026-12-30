@@ -1,22 +1,279 @@
-/// Hoozap becomes Hoovolt. A stand-in: he glows, grows and is there.
+/// Hoozap becomes Hoovolt.
+///
+/// He stands, his mark flickers, he looks down at himself. Lightning climbs out of the ground round him, he bends over it and
+/// turns to light, rises, and grows in three pulls. A strike ends it: Hoovolt lands, throws his wings open and looks up.
 namespace evolutions
 
-const HOOVOLT_SECONDS: f32 = 6.0
+const HOOVOLT_SECONDS: f32 = 8.6
+
+/// Metres to a unit of the mesh, before and after.
+const SMALL: f32 = 0.30
+const LARGE: f32 = 0.55
+/// How much taller than Hoozap Hoovolt is in units of the mesh: both are stretched to the same height where they change places.
+const TALLER: f32 = 1.18
+/// Where the ankles are below the middle of the mesh, by which the feet stay on the ground when the body bends.
+const ANKLE_OLD: f32 = 1.20
+const ANKLE_NEW: f32 = 1.893
+/// How far the tail is raised so that it does not go through the ground.
+const TAIL_OLD: f32 = 0.56
+const TAIL_NEW: f32 = 0.56
+/// Where Hoovolt's feet stand: aside and how far his toes reach, in units of the mesh.
+const FOOT_ASIDE: f32 = 0.45
+const TOES_REACH: f32 = 0.50
+/// How high the middle of each body is above its soles, in units of the mesh.
+const MIDDLE_OLD: f32 = 1.45
+const MIDDLE_NEW: f32 = 2.05
+
+/// The moments of the story, in seconds.
+const FLICKER: f32 = 1.2
+const GATHER: f32 = 2.3
+const RISE: f32 = 3.2
+const PULLS: [f32; 3] = [4.05, 4.62, 5.20]
+const STRIKE: f32 = 5.55
+const LAND: f32 = 5.95
+
+/// How the wings are: folded against the body from 0 to 1, drawn in from 0 to 1, raised toward the back, bent at the tips.
+@derive(Copy)
+priv struct Wings { fold: f32, tuck: f32, raise: f32, bend: f32 }
+
+/// 0 before it is let go, then past 1 and back like something on a spring.
+priv fn spring(x: f32, quick: f32, loose: f32) -> f32 {
+    if x <= 0.0 { 0.0 } else { 1.0 - std.f32.exp(-x * loose) * (std.f32.cos(x * quick) + std.f32.sin(x * quick) * loose / quick) }
+}
+/// A bump round `at`.
+priv fn swell(t: f32, at: f32, wide: f32) -> f32 { let x = (t - at) / wide; std.f32.exp(-x * x) }
+
+/// One of the two on his feet, or hanging in the air when `lift` is above 0. Below 0 he bends his knees by as much.
+priv fn posed(s: Stance, ankle: f32, tail: f32, w: Wings, down: f32, aside: f32) -> Stance {
+    let rig: [f32; 28] = [0.0; 28]
+    for k in 0..2 {
+        rig[k * 8] = w.raise
+        rig[k * 8 + 1] = w.raise * 0.5
+        rig[k * 8 + 4] = w.tuck
+        rig[k * 8 + 5] = w.bend
+    }
+    let air = ramp(0.0, 0.16, s.lift)
+    rig[16] = tail - s.lean
+    rig[17] = 0.04 + 0.25 * (1.0 - w.fold)
+    rig[21] = 0.45 * air
+    rig[22] = w.fold
+    rig[23] = 1.0
+    let (sn, cs) = std.f32.sin_cos(s.lean)
+    let under = -ankle + std.f32.max(0.0, -s.lift / s.size)
+    let feet: [f32; 8] = [0.0; 8]
+    for k in 0..2 {
+        feet[k * 4] = (-under * sn + 0.02 * (1.0 - cs)) * (1.0 - air)
+        feet[k * 4 + 1] = (under * cs + ankle) * (1.0 - air) - 0.06 * air
+        feet[k * 4 + 2] = s.lean * (1.0 - air) + 0.75 * air * -1.0
+    }
+    Stance { rig, feet, head: [down - s.lean, aside, 0.0], ..s }
+}
 
 priv fn hoovolt(t: f32) -> Moment {
-    let size = mix(0.30, 0.55, ramp(2.0, 3.6, t))
-    let heat = ramp(1.0, 2.2, t) * (1.0 - ramp(3.8, 5.0, t))
-    let both = Stance { size, heat, charge: ramp(0.0, 1.0, t) * (1.0 - ramp(4.5, 6.0, t)) }
+    // How far he has grown: three pulls, the last one the longest.
+    let g = 0.28 * ramp(PULLS[0], PULLS[0] + 0.34, t) + 0.30 * ramp(PULLS[1], PULLS[1] + 0.34, t) + 0.42 * ramp(PULLS[2], PULLS[2] + 0.36, t)
+    let size = SMALL * std.f32.pow(LARGE / SMALL, g)
+    let pull = swell(t, PULLS[0] + 0.15, 0.16) + swell(t, PULLS[1] + 0.15, 0.16) + swell(t, PULLS[2] + 0.17, 0.17)
+    // Bending down over the light, then up into the air with a slow sway, then down onto his feet.
+    let bent = ramp(GATHER, RISE, t) * (1.0 - ramp(RISE + 0.1, RISE + 0.9, t))
+    let aloft = ramp(RISE + 0.1, PULLS[0] + 0.1, t) * (1.0 - ramp(STRIKE + 0.05, LAND, t) )
+    let high = (0.26 + 0.03 * std.f32.sin(t * 5.0)) * aloft
+    let past = std.f32.max(0.0, t - LAND)
+    let knees = 0.30 * std.f32.exp(-past * 4.2) * std.f32.sin(std.f32.min(past * 7.0, std.f32.PI))
+    let breath = 0.010 * std.f32.sin(t * 1.9)
+    let lift = high - SMALL * 0.26 * bent - LARGE * knees
+    let heat = ramp(RISE - 0.45, PULLS[0] - 0.05, t) * (1.0 - ramp(STRIKE + 0.12, LAND + 0.55, t))
+    let change = ramp(PULLS[1] + 0.05, PULLS[2] + 0.30, t)
+    // The mark stutters at first, then the light in him climbs.
+    let stutter = ramp(FLICKER, FLICKER + 0.12, t) * (0.5 + 0.5 * std.f32.sin(t * 23.0) * std.f32.sin(t * 9.1)) * (1.0 - ramp(GATHER - 0.2, GATHER + 0.4, t))
+    let charge = std.f32.max(0.55 * stutter, ramp(GATHER - 0.2, RISE, t))
+    let lean = 0.10 + 0.30 * bent
+    // Startled he looks down at his chest, then up at us, then he bows his head and shuts his eyes.
+    let down = 0.62 * ramp(1.45, 1.70, t) * (1.0 - ramp(2.05, 2.35, t)) + 0.42 * ramp(GATHER + 0.2, RISE, t) - 0.10 * ramp(2.1, 2.35, t) * (1.0 - ramp(GATHER + 0.2, RISE, t))
+    let aside = 0.28 * ramp(0.15, 0.45, t) * (1.0 - ramp(0.85, 1.15, t))
+    let old = Stance {
+        there: 1.0 - change, heat, size, lift, lean: lean + breath, charge
+        blink: std.f32.max(std.f32.max(swell(t, 0.62, 0.07), swell(t, 1.38, 0.07)), ramp(RISE - 0.5, RISE - 0.1, t))
+    }
+    let old = posed(old, ANKLE_OLD, TAIL_OLD, Wings { fold: 1.0, tuck: 1.0, raise: 0.05, bend: 0.0 }, down, aside)
+    // His wings burst open past their place, then sink until they are half open.
+    let burst = spring(t - STRIKE - 0.10, 7.5, 5.0)
+    let calm = ramp(LAND + 0.75, HOOVOLT_SECONDS - 0.35, t)
+    let open = std.f32.clamp(burst, 0.0, 1.0)
+    let wings = Wings {
+        fold: 1.0 - ramp(0.0, 0.85, open)
+        tuck: 1.0 - open * mix(0.95, 0.60, calm)
+        raise: mix(0.05, mix(0.30 * (burst - 1.0) + 0.06, 0.05, calm), open) + 0.012 * std.f32.sin(t * 2.3) * open
+        bend: 0.8 * (1.0 - burst) * ramp(0.0, 0.5, open)
+    }
+    // He lands with his head low and lifts it to look at us.
+    let up = spring(t - LAND - 0.25, 5.0, 4.5)
+    let new = Stance {
+        there: change, heat, size, lift, lean: mix(0.10, 0.03, calm) + 0.55 * knees + breath
+        charge: mix(ramp(PULLS[2], STRIKE, t), 0.0, ramp(LAND + 0.9, HOOVOLT_SECONDS - 0.3, t))
+        blink: std.f32.max(1.0 - ramp(LAND + 0.05, LAND + 0.30, t), swell(t, 7.75, 0.07))
+    }
+    let new = posed(new, ANKLE_NEW, TAIL_NEW, wings, 0.42 - 0.50 * up, 0.0)
+    let fx: [f32; 32] = [0.0; 32]
+    // How strongly it climbs round him, how far the shell is closed, seconds since the strike, how bright the small bolts on his body are.
+    fx[0] = ramp(GATHER - 0.1, RISE, t) * (1.0 - ramp(STRIKE, STRIKE + 0.35, t))
+    fx[1] = ramp(RISE, PULLS[0], t) * (1.0 - ramp(STRIKE, STRIKE + 0.25, t))
+    fx[2] = t - STRIKE
+    fx[3] = std.f32.max(0.8 * stutter, ramp(GATHER, GATHER + 0.5, t) * (1.0 - ramp(RISE + 0.2, PULLS[0], t))) + 0.6 * ramp(LAND, LAND + 0.2, t) * (1.0 - ramp(LAND + 1.0, LAND + 1.9, t))
+    // His middle and how large he is, in metres, how hard he is being pulled, and how bright his claws spark.
+    fx[4] = lift + size * mix(MIDDLE_OLD, MIDDLE_NEW, g)
+    fx[5] = size
+    fx[6] = pull
+    fx[7] = ramp(LAND - 0.08, LAND, t) * mix(1.0, 0.22, ramp(LAND + 0.4, LAND + 1.6, t))
+    fx[8] = FOOT_ASIDE * size
+    fx[9] = TOES_REACH * size
+    fx[10] = heat
+    let away = ramp(RISE - 0.6, STRIKE + 0.25, t)
     Moment {
-        old: Stance { there: 1.0 - ramp(2.8, 3.4, t), ..both }
-        new: Stance { there: ramp(2.6, 3.2, t), ..both }
-        far: size * 13.0
-        high: size * 1.5
-        glow: heat
-        ..Moment {}
+        old
+        new
+        tall: [mix(1.0, TALLER, g) * (1.0 + 0.10 * pull), mix(1.0 / TALLER, 1.0, g) * (1.0 + 0.10 * pull)]
+        far: mix(5.2, 9.9, away)
+        high: mix(0.50, 1.12, away) + 0.75 * high
+        round: mix(-0.10, 0.12, ramp(0.0, HOOVOLT_SECONDS, t))
+        above: mix(0.10, 0.03, away)
+        glow: std.f32.max(0.22 * charge * (1.0 - change), 0.75 * heat) + 0.30 * pull + (if t > STRIKE { 0.8 * std.f32.exp(-(t - STRIKE) * 3.5) } else { 0.8 * ramp(STRIKE - 0.08, STRIKE, t) }) + 0.10 * fx[7]
+        fx
     }
 }
 
-/// What surrounds him: no shapes yet.
-priv fn hoovolt_corners(pass: u32) -> u32 { let _ = pass; 0 }
-priv fn hoovolt_shader(half: u32) -> str { let _ = half; "" }
+/// What surrounds him is light, all of it ribbons and small quads made in the vertex shader. Mirrored below.
+const THREADS: u32 = 14
+const SHELL: u32 = 10
+const BOLTS: u32 = 7
+const RINGS: u32 = 3
+const CLAWS: u32 = 16
+const BODY_BOLTS: u32 = 7
+const PIECES: u32 = 48
+const SHARDS: u32 = 84
+const MOTES: u32 = 110
+
+priv fn hoovolt_corners(pass: u32) -> u32 {
+    if pass == 2 { ((THREADS + SHELL + BOLTS + RINGS + CLAWS + BODY_BOLTS) * PIECES + SHARDS + MOTES + 1) * 6 } else { 0 }
+}
+
+priv fn hoovolt_shader(half: u32) -> str { match half { 4 => "$NUMBERS$LIGHT_V", 5 => LIGHT_F.clone(), _ => "" } }
+
+const NUMBERS: str = """
+const int THREADS=14, SHELL=10, BOLTS=7, RINGS=3, CLAWS=16, BODY=7, PIECES=48, SHARDS=84, MOTES=110;
+"""
+
+const LIGHT_V: str = """
+out vec2 vK; out float vA; flat out int vWhat; out float vHue;
+#define CLIMB fx[0].x
+#define CLOSED fx[0].y
+#define SINCE fx[0].z
+#define ALIVE fx[0].w
+#define MIDDLE fx[1].x
+#define SIZE fx[1].y
+#define PULL fx[1].z
+#define SPARK fx[1].w
+vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+// A jagged line: corners far apart, and smaller ones between them.
+vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.,f=1.; for(int i=0;i<4;i++){ float y=x*f, k=floor(y); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),y-k)*a; a*=.5; f*=2.6; } return v; }
+vec3 around(float a){ return vec3(sin(a),0.,cos(a)); }
+// Line `n` of kind `w` at `u` from 0 to 1. Every line takes a new path several times a second.
+vec3 line(int w,int n,float u,out float wide,out float lit){
+  float i=float(n), t=now.x, beat=floor(t*(w==0?9.:14.)+hash(vec2(i,float(w)))*7.), s=i*13.+float(w)*101.+beat;
+  wide=.012; lit=0.;
+  if(w==0){
+    // Threads that climb out of the ground and wind round him, closer the higher they get.
+    float own=hash(vec2(i,3.)), run=fract(t*(.55+.35*own)+own*7.), at=run*1.35-.35+u*.35, up=clamp(at,0.,1.);
+    float a=6.2832*(i/float(THREADS)+up*(.55+.4*own))+t*2.6, r=mix(1.05,.52,smoothstep(0.,.7,up))*(SIZE*1.9+.14);
+    wide=.005+.006*own; lit=CLIMB*smoothstep(0.,.25,u)*smoothstep(1.,.8,u)*smoothstep(-.02,.06,at)*smoothstep(1.02,.8,at);
+    return around(a)*r+vec3(0.,up*(MIDDLE+SIZE*2.),0.)+jag(u*7.,s)*.045*(.4+SIZE);
+  }
+  if(w==1){
+    // The shell: loops at every slant that spin round him and pull tight whenever he grows.
+    float tilt=(hash(vec2(i,5.))-.5)*2.4, turn=6.2832*hash(vec2(i,7.)), a=6.2832*u*.55+t*(3.5+2.*hash(vec2(i,6.)))*(n%2==0?1.:-1.)+i*2.4, r=SIZE*(2.25+.35*hash(vec2(i,8.))-.30*PULL);
+    vec3 p=around(a)*r; float q=sin(tilt), c=cos(tilt); p=vec3(p.x*c,p.x*q,p.z); p.xz=vec2(p.x*cos(turn)-p.z*sin(turn),p.x*sin(turn)+p.z*cos(turn));
+    wide=.009*(.7+SIZE); lit=CLOSED*smoothstep(0.,.3,u)*smoothstep(1.,.6,u)*(.55+.45*PULL);
+    return p*vec3(.86,1.12,.86)+vec3(0.,MIDDLE,0.)+jag(u*8.,s)*.07*SIZE;
+  }
+  if(w==2){
+    // The strike: one heart and its branches.
+    float life=smoothstep(-.07,.0,SINCE)*exp(-max(SINCE,0.)*10.); vec3 top=vec3(1.4,11.,-1.8), low=vec3(.02,MIDDLE+SIZE*1.75,.10);
+    vec3 p=mix(top,low,u)+jag(u*13.,s-i*13.)*.30*smoothstep(0.,.1,u)*smoothstep(1.,.88,u); wide=.055; lit=life*1.3;
+    if(n>0){ float at=.45+.45*hash(vec2(i,s-i*13.+1.)); vec3 root=mix(top,low,at)+jag(at*13.,s-i*13.)*.30*smoothstep(0.,.1,at)*smoothstep(1.,.88,at), way=normalize(rnd3(i,9.)*vec3(1.,.3,.6)+vec3(0.,-.8,0.));
+      p=root+way*u*(.6+.9*hash(vec2(i,4.)))+jag(u*5.,s)*.14*u; wide=.020*(1.-.7*u); lit=life*(1.-u); }
+    return p;
+  }
+  if(w==3){
+    // Rings that run out over the ground when he is struck and when he lands.
+    float age=max(0.,SINCE-(n==0?0.:n==1?.10:.40)), r=.25+(n==2?1.0:1.65)*(1.-exp(-age*3.2));
+    wide=(n==0?.050:.028)*exp(-age*1.2); lit=step(1e-4,age)*exp(-age*3.4)*(n==0?1.:.6);
+    return around(6.2832*u)*r*(1.+.025*jag(fract(u)*30.,s).x*smoothstep(0.,.04,u)*smoothstep(1.,.96,u))+vec3(0.,.03-.10*smoothstep(1.2,1.9,r),0.);
+  }
+  if(w==4){
+    // What he grips: short bolts from his claws along the stone.
+    float side=n%2==0?1.:-1., on=step(.45,hash(vec2(s,2.))), a=(hash(vec2(s,4.))-.5)*3.6+(n%4<2?0.:3.1416)*step(.8,hash(vec2(i,1.)));
+    vec3 foot=vec3(side*fx[2].x,.02,.02)+around(a)*fx[2].y; wide=.0035+.002*SPARK; lit=SPARK*on*(1.-u)*1.2;
+    return foot+around(a+.6*(hash(vec2(s,6.))-.5))*u*(.14+.34*hash(vec2(s,7.)))*(.55+.45*SPARK)+vec3(0.,.05*sin(3.14*u)*hash(vec2(s,8.)),0.)+jag(u*2.6,s)*.022*vec3(1.,.4,1.)*u;
+  }
+  // Small bolts that jump over his body.
+  float on=step(.5,hash(vec2(s,3.))), a=6.2832*hash(vec2(s,4.)), h=hash(vec2(s,5.))*2.-1., b=a+(hash(vec2(s,6.))-.5)*2.2, k=clamp(h+(hash(vec2(s,7.))-.5)*1.3,-1.,1.), y=mix(h,k,u);
+  wide=.003+.006*SIZE; lit=ALIVE*on*sin(3.1416*u);
+  return around(mix(a,b,u))*SIZE*(1.22*sqrt(max(.12,1.-y*y*.75))+.10*sin(3.14*u))+vec3(0.,MIDDLE+y*1.35*SIZE,0.)+jag(u*2.6,s)*.07*SIZE;
+}
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k; vWhat=0; vA=0.; vHue=0.;
+  gl_Position=vec4(2.,2.,2.,1.);
+  int lines=THREADS+SHELL+BOLTS+RINGS+CLAWS+BODY;
+  if(id<lines*PIECES){
+    int n=id/PIECES, i=id%PIECES, w=0;
+    if(n>=THREADS){ n-=THREADS; w=1; if(n>=SHELL){ n-=SHELL; w=2; if(n>=BOLTS){ n-=BOLTS; w=3; if(n>=RINGS){ n-=RINGS; w=4; if(n>=CLAWS){ n-=CLAWS; w=5; } } } } }
+    float u=(float(i)+(k.y+1.)*.5)/float(PIECES), e=.5/float(PIECES), wide, lit, a, b;
+    vec3 p=line(w,n,u,wide,lit); if(lit<=.003) return;
+    vec3 way=line(w,n,w==3?u+e:min(1.,u+e),a,b)-line(w,n,w==3?u-e:max(0.,u-e),a,b), side=w==3?vec3(0.,1.,0.):cross(way,eye-p); if(dot(side,side)<1e-12) return;
+    // Never thinner than two pixels: it gets weaker instead.
+    float least=length(eye-p)*.43/now.z*2.2, glow=max(wide*3.2,least*2.);
+    gl_Position=lens*vec4(p+normalize(side)*k.x*glow,1.); vA=lit; vHue=w==2&&n==0?1.:0.; return;
+  }
+  id-=lines*PIECES;
+  if(id<SHARDS){
+    // The light that covered him breaks off in the shape of feathers, tumbles and goes out.
+    float i=float(id), x=SINCE-.10-.10*hash(vec2(i,1.)); if(x<=0.||x>2.6) return;
+    vec3 d=normalize(rnd3(i,2.)+vec3(0.,.25,0.)), p=vec3(0.,MIDDLE,0.)+d*vec3(.8,1.3,.8)*.55; float far=(1.-exp(-x*2.4))*(.5+1.5*hash(vec2(i,3.)));
+    p+=d*far+vec3(.10*sin(x*3.+i),-.22*x*x+.05*sin(x*4.+i),.10*cos(x*2.6+i)); if(p.y<.02) p.y=.02;
+    vec3 r=normalize(cross(d,eye-p)), f=normalize(eye-p); float a=x*(1.5+3.*hash(vec2(i,4.)))*(id%2==0?1.:-1.)*exp(-x*.5)+i;
+    vec3 q=cross(f,r), g=r*cos(a)+q*sin(a), h=cross(f,g)*(.35+.65*abs(cos(x*3.+i))); float s=.055+.085*hash(vec2(i,5.));
+    gl_Position=lens*vec4(p+g*k.y*s+h*k.x*s*.36,1.); 
+    // Those between him and us are faint, so that his face stays clear.
+    vA=smoothstep(0.,.05,x)*smoothstep(2.6,.6,x)*(.75+.25*sin(x*17.+i))*(1.-.85*smoothstep(.25,.75,dot(normalize(p-vec3(0.,MIDDLE,0.)),f))); vWhat=1; vHue=hash(vec2(i,6.)); return;
+  }
+  id-=SHARDS;
+  if(id<MOTES){
+    // Sparks that are drawn up from the ground into him.
+    float i=float(id), own=hash(vec2(i,11.)), x=fract(now.x*(.35+.4*own)+own*9.), a=6.2832*hash(vec2(i,12.))+x*2.4, r=mix(.5+1.4*hash(vec2(i,13.)),SIZE*.9,x*x);
+    vec3 p=around(a)*r+vec3(0.,x*x*MIDDLE*1.3+.03,0.); float s=.010+.012*own; vA=max(CLIMB,.0)*smoothstep(0.,.12,x)*smoothstep(1.,.75,x);
+    if(vA<=.003) return; vec3 f=normalize(eye-p), r_=normalize(cross(vec3(0.,1.,0.),f)); gl_Position=lens*vec4(p+(r_*k.x+cross(f,r_)*k.y)*s*1.6,1.); vWhat=2; return;
+  }
+  // The air glows round him.
+  vec3 p=vec3(0.,MIDDLE,0.), f=normalize(eye-p), r=normalize(cross(vec3(0.,1.,0.),f)); float s=SIZE*(4.6+.9*PULL);
+  vA=fx[2].z*(.42+.16*PULL)+.45*smoothstep(-.07,0.,SINCE)*exp(-max(SINCE,0.)*4.); if(vA<=.003) return;
+  gl_Position=lens*vec4(p-f*SIZE*1.6+(r*k.x+cross(f,r)*k.y)*s,1.); vWhat=3;
+}
+"""
+
+const LIGHT_F: str = """
+in vec2 vK; in float vA; flat in int vWhat; in float vHue; out vec4 o;
+#define SNOW kin[4].w
+void main(){
+  vec3 deep=zap(vec3(.04,.50,.78)), white=mix(zap(vec3(.82,.97,1.)),vec3(1.,.82,.40),SNOW); float a=abs(vK.x);
+  if(vWhat==0){ float g=1.-a; o=vec4((white*smoothstep(.40,.16,a)+deep*g*g*.85)*vA,1.); return; }
+  if(vWhat==1){
+    // A feather: pointed at both ends, fuller toward its root, with a bright quill.
+    float y=vK.y*.5+.5, w=sqrt(max(0.,y))*(1.-y)*2.4, e=w-a; if(e<0.) discard;
+    float at=(y*1.3-a*.9)*40., barb=.62+.38*sin(at)*smoothstep(1.6,.5,fwidth(at));
+    o=vec4(mix(deep*.75*barb,white,min(1.,smoothstep(.10,.0,a)*.9+.30*vHue*barb+.45*smoothstep(.16,.0,e)))*vA,1.); return;
+  }
+  float r=length(vK); if(r>1.) discard; float g=1.-r;
+  if(vWhat==2){ o=vec4((white*smoothstep(.55,.9,g)+deep*g*g)*vA,1.); return; }
+  o=vec4(deep*g*g*(3.-2.*g)*vA,1.);
+}
+"""

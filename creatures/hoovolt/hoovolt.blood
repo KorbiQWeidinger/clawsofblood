@@ -8,6 +8,13 @@ pub const WORDS: u64 = 8
 /// Bird 0 is the standard Hoozap. Any other `seed` grows one that differs a little, the same one every time.
 /// `form` 1 and 2 are the same bird from fewer triangles: see `Mesh`.
 pub fn grow(seed: u64, form: u64) -> Mesh {
+    let c = young(seed, form)
+    c.mature()
+    c
+}
+
+/// The same bird before he is drawn into his own proportions, see `shape/stature.blood`.
+priv fn young(seed: u64, form: u64) -> Mesh {
     let c = Mesh { form, ..Mesh.new() }
     let skin = Skin.new(seed)
     let net = c.skin(skin)
@@ -17,7 +24,10 @@ pub fn grow(seed: u64, form: u64) -> Mesh {
     c.coat(skin, net)
     c.tufts(skin)
     c.blades(seed)
-    if form == 0 { c.arcs(seed) }
+    if form == 0 {
+        c.arcs(seed)
+        c.sparks()
+    }
     // The skin asks its masses, hard parts go along with what they belong to.
     for i in 0..c.verts.len() {
         let p = c.verts[i]
@@ -27,6 +37,7 @@ pub fn grow(seed: u64, form: u64) -> Mesh {
             c.verts[i].pull = [if p.part == HEAD { 1.0 } else { 0.0 }, on_tail(if p.part == TAIL { 1.0 } else { 0.0 })]
         }
     }
+    for i in 0..c.verts.len() { c.verts[i].open = openness(c.verts[i]) }
     c
 }
 
@@ -74,7 +85,7 @@ pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u3
         out[o + 2] = p.pos.z.to_bits()
         out[o + 3] = snorm8(p.normal.x) | (snorm8(p.normal.y) << 8) | (snorm8(p.normal.z) << 16)
         out[o + 4] = wide16(p.spot.x) | (wide16(p.spot.y) << 16)
-        out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (unorm8(openness(p)) << 24)
+        out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (unorm8(p.open) << 24)
         out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8) | (unorm8(p.leaf[0]) << 16) | (unorm8(p.leaf[1]) << 24)
         out[o + 7] = unorm16(p.pull[0]) | (unorm16(p.pull[1]) << 16)
     }
