@@ -12,6 +12,8 @@ type DropScene = {
   murk: number; out: number;
   /** How much it is selected, 0 to 1: then its rim glows. */
   chosen: number;
+  /** Where it is being cut, in units below the tip, and how slanted. */
+  slash: [number, number];
   /** How much all of it fades into the dark, 0 to 1. */
   shade: number;
   live: WebGLTexture; blood: Blood;
@@ -51,7 +53,7 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, table); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, HEIGHTS, PIECES, gl.RG, gl.FLOAT, cells);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, s.old); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.live);
       gl.uniform1i(u('live'), 0); gl.uniform1i(u('old'), 1); gl.uniform1i(u('shape'), 2); gl.uniform2f(u('size'), s.w, s.h); gl.uniform3f(u('place'), s.x, s.y, s.unit); gl.uniform1i(u('count'), many); gl.uniform4fv(u('pieces'), heads); gl.uniform1i(u('sprayed'), sprayed); gl.uniform4fv(u('beads'), beads); gl.uniform1fv(u('sizes'), sizes);
-      gl.uniform1f(u('time'), s.time % 1000); gl.uniform1f(u('murk'), s.murk); gl.uniform1f(u('chosen'), s.chosen); gl.uniform1f(u('shade'), s.shade); gl.uniform1f(u('out_'), s.out);
+      gl.uniform1f(u('time'), s.time % 1000); gl.uniform1f(u('murk'), s.murk); gl.uniform1f(u('chosen'), s.chosen); gl.uniform2fv(u('slash'), s.slash); gl.uniform1f(u('shade'), s.shade); gl.uniform1f(u('out_'), s.out);
       const lens = (n: string, [a, b]: [number, number], unit: number) => gl.uniform4f(u(n), a / s.w, 1 - b / s.h, unit / s.w, -unit / s.h); lens('lens', s.middle, s.unit); lens('oldLens', s.oldMiddle, s.oldUnit);
       gl.uniform3fv(u('clears'), s.blood.clears); gl.uniform3fv(u('body'), s.blood.body); gl.uniform1f(u('metal'), s.blood.metal); gl.uniform3fv(u('oldClears'), s.oldBlood.clears); gl.uniform3fv(u('oldBody'), s.oldBlood.body);
       gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);

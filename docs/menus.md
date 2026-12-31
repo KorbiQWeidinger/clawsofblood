@@ -42,19 +42,28 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then Attacks, Controls, Settings, Play together and Assets. On a phone all of it fits without scrolling and leaves room for the creature: a low upright screen has the name at the top left, a low wide one the button Close beside the panel and the ways to the other pages right below the name. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, the camera goes round to its front, and the world is seen inside of a drop of blood, see below. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. The first screen is the drop, the name and the ways to the pages: Creature, Attacks, Controls, Settings, Play together and Assets. Creature has the species, the forms, what it has left and the looks you have won. On a phone all of it fits without scrolling and leaves room for the drop: a low upright screen has the name at the top left. On a further page the drop hangs in the room that is left, and fades into the dark where there is none. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
 With `says()` a page's row can have other words, and without words there is no row.
 
-Points of a level are spent on the first screen (Korbi, 30 December 2026: a page of its own was hard to find). While there are some, their number stands beside the level and each value is a button with a plus. Which values there are stands in `VALUES`.
+Points of a level are spent on the page Creature. While there are some, their number stands on its button on the first screen, so that they are not overlooked (Korbi, 30 December 2026: a page of its own was hard to find). There it stands beside the level, and each value is a button with a plus. Which values there are stands in `VALUES`.
 
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`, in the order of the page Attacks. Where a page has nothing further to select, up and down move the page itself.
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
-`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once one of your creature's species has been won, and only those of rarities you have. Under the name stand the switch between your species, from the second one on, and the switch between the forms, from the second form on; in a fight both shake and change nothing.
+`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once one of your creature's species has been won, and only those of rarities you have. Above the values stand the switch between your species, from the second one on, and the switch between the forms, from the second form on; in a fight both shake and change nothing.
+
+## Drops of blood
+
+Korbi, 31 December 2026: a dark background, and a drop of blood in 3D that shows your creature where it is, "severable with the finger or mouse or a button on the controller", which "should feel like real blood".
+
+- `engine/drops/flow.blood` calculates how blood flows, `look.blood` how it looks, `drops.ts` draws it into any WebGL picture. Nothing in there knows about the menu.
+- `play/drop.ts` is the drop of the menu. The game draws its finished picture into a texture (`into` and `over` of `Flyer`), and the drop shows that. The menu opens by going out of the world through the skin of the drop, and closes by falling back in.
+- **Severing** brings another creature of yours: first another species by chance, then one of it, always in the highest form it can have. A press on the drop, a swipe through it, pulling until it tears, and with keys and a controller the drop is selected and pressed like a button. In a fight the blood holds and only swings.
+- **The colour of the blood** is `Look.blood(traits)`: gold for the white and gold looks, black for the black ones, otherwise that of the lightning or fire.
 
 ## A 3D page
 

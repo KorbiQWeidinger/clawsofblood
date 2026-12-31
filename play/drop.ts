@@ -40,8 +40,8 @@ const Drop = (() => {
 
   /** The way of the finger: whether it came from outside, and where it is. */
   let open = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
-  let tugs = 0;
-  const sever = (at = -1, u = 4.5, v = 1.2) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) x.drops_cut(id, at, u, v); else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
+  let tugs = 0, slash: [number, number] = [0, 0], slant = 0;
+  const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) { slash = [at < 0 ? x.drops_neck(id) : at, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; x.drops_cut(id, at, u, v); } else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
   const down = (e: PointerEvent) => {
     if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),a,input,textarea,.pane')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
     way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) x.drops_hold(id, 1, at[0], at[1]);
@@ -90,6 +90,8 @@ const Drop = (() => {
         if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { middle: p.middle, unit: p.unit, blood }; if (game.free()) game.next(); waits = 0; murk = 1; full = false;
       }
       drops.see(id);
+      // The slant comes with the blade and is gone soon after both ends have sprung back.
+      slant = murk ? slant * Math.exp(-dt * 7) : mix(slant, slash[1], Math.min(1, dt * 30)); if (murk && slant * slant < 1e-4) slash = [slash[0], 0];
     },
     sever,
     /** How far one is out of the world, 0 to 1. */
@@ -98,7 +100,7 @@ const Drop = (() => {
     into(w: number, h: number) { return ready && out > 0 ? picture(live, w, h).f : null; },
     draw(w: number, h: number) {
       const k = w / innerWidth, p = place(), scale = (m: [number, number]): [number, number] => [m[0] * k, m[1] * k], old = pictures[1 - live] ?? pictures[live]!;
-      drops.draw({ w, h, time, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, shade, out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(p.middle), oldMiddle: scale(before.middle), oldUnit: before.unit * k });
+      drops.draw({ w, h, time, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, shade, slash: [slash[0], slant], out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(p.middle), oldMiddle: scale(before.middle), oldUnit: before.unit * k });
     },
   };
 })();
