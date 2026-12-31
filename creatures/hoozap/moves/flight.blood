@@ -28,7 +28,7 @@ pub const COST: f32 = 0.115
 pub const REST: f32 = 0.100
 const PAUSE: f32 = 0.7
 /// Standing still on the ground it comes back so many times as fast. Still is whoever is slower than this, in metres a second.
-const AT_REST: f32 = 1.5
+pub const AT_REST: f32 = 1.5
 const SLOW: f32 = 0.5
 /// Once worn out he has to recover this much before he can beat his wings again.
 pub const READY: f32 = 0.22
@@ -118,8 +118,13 @@ pub struct Bird {
     asked: bool = false
 }
 
-/// He tries a move and is too tired for it: `attack`, or a beat of his wings. Everything that shows or sounds follows
-/// from this.
+/// He pays `cost` for an attack or a move, as a part of the stamina everybody begins with. Every spending goes through here,
+/// so each one makes his strength wait before it comes back.
+pub fn Bird.spend(mut b: Bird, cost: f32) {
+    b.stamina = std.f32.max(0.0, b.stamina - cost / b.reserve)
+    b.rest = 0.0
+}
+
 /// How strength comes back, the same for everybody and wherever he is, in the air, on the ground or in water: after a pause
 /// in which he has spent none, so much of it a second as his points say, and half as much again while he stands still on the
 /// ground. What an attack or a move costs him and what he gets back are the same part of all he has, so nobody can go on
@@ -131,6 +136,8 @@ pub fn Bird.recover(mut b: Bird, dt: f32) {
     if b.stamina >= READY { b.worn = false }
 }
 
+/// He tries a move and is too tired for it: `attack`, or a beat of his wings. Everything that shows or sounds follows
+/// from this.
 pub fn Bird.fail(mut b: Bird, attack: bool) {
     b.failed = 0.0
     b.fails += 1

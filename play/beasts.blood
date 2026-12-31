@@ -295,7 +295,10 @@ pub fn passed_by(a: hoozap_moves.Attack, foe: u32, lives: [hoozap_moves.Life]) -
         if l.who != who || l.health <= 0 { continue }
         let (x, y, z) = (l.x - a.from[0], l.y - a.from[1], l.z - a.from[2])
         let near = a.facts().reach.to_f64() * 1.5
-        return if burst && x * x + y * y + z * z > near * near { 0 } else { who }
+        let far = std.f64.sqrt(x * x + y * y + z * z)
+        // A stopped shot only went for him if he stood where it was sent, within its reach.
+        if burst && a.walled { return if far > a.facts().reach.to_f64() || x * a.way.x.to_f64() + y * a.way.y.to_f64() + z * a.way.z.to_f64() < 0.9 * far { 0 } else { who } }
+        return if burst && far > near { 0 } else { who }
     }
     0
 }
