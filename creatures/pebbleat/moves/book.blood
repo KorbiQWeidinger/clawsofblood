@@ -1,0 +1,43 @@
+/// The book of his attacks. Rock Toss and Quake are Magmole's, taken from his package; Rock Step is shared with Scorpyst. Each of
+/// his own has a file with its facts, its rules, its pose and what is seen of it.
+namespace pebbleat_moves
+
+/// The attacks by number. Numbers are told to other players and written down, so they never change. 128 to 143 are his.
+pub const CANYON_CHARGE: u32 = 128
+pub const STONE_RING: u32 = 129
+pub const HORN_HAMMER: u32 = 130
+pub const ROCK_STEP: u32 = 131
+pub const MOUNTAINFALL: u32 = 132
+/// Magmole's own numbers. They stand here once more because a `match` takes only a written number; a test compares them.
+pub const ROCK_TOSS: u32 = 80
+pub const QUAKE: u32 = 83
+
+/// All a ram can ever have: first the four he begins with, then what comes later.
+pub const KNOWN: [u32; 7] = [ROCK_TOSS, CANYON_CHARGE, STONE_RING, HORN_HAMMER, ROCK_STEP, QUAKE, MOUNTAINFALL]
+
+pub fn facts(number: u32) -> rules.Facts {
+    match number {
+        CANYON_CHARGE => CHARGE_FACTS,
+        STONE_RING => RING_FACTS,
+        HORN_HAMMER => HAMMER_FACTS,
+        ROCK_STEP => STEP_FACTS,
+        MOUNTAINFALL => FALL_FACTS,
+        _ => theirs(number),
+    }
+}
+/// Magmole's facts, written down as everybody's here.
+priv fn theirs(number: u32) -> rules.Facts {
+    let f = magmole_moves.facts(number)
+    rules.Facts { number, key: magmole_moves.key(number), name: magmole_moves.title(number), place: f.place, element: rules.STONE, level: f.level, cost: f.cost, hurt: f.hurt, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts }
+}
+/// Whether it is one he shares with Magmole.
+pub fn shared(number: u32) -> bool { number == ROCK_TOSS || number == QUAKE }
+pub fn known(number: u32) -> bool {
+    for k in KNOWN { if k == number { return true } }
+    false
+}
+/// Whether a ram of this form can ever have it.
+pub fn knows(stage: u64, number: u32) -> bool {
+    for k in form(stage).knows { if k != 0 && k == number { return true } }
+    false
+}

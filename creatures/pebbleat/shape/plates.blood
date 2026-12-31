@@ -1,0 +1,200 @@
+/// His plates: rounded stones that lie side by side on the skin. Large ones are laid first, then smaller ones into the gaps,
+/// and each takes the ground that is nearer to it than to any other, less a gap. So they fit into each other like a wall
+/// without mortar, and the light of the skin is seen between them.
+namespace pebbleat
+
+/// Where a plate sits, how wide it is, and what it hangs on.
+@derive(Copy)
+priv struct Seat { at: math.Vec3, n: math.Vec3, size: f32, pull: Pull, kind: u8 }
+
+/// How large the plates are at a place, against those on the flank.
+priv fn Plan.wide_at(c: Plan, p: math.Vec3, pull: Pull) -> f32 {
+    let on = if pull.k > 0.5 { pull.b } else { pull.a }
+    if on == HEAD || on == NECK { return 0.62 }
+    if on == TAIL { return 0.40 }
+    if on >= FORELEG && p.y < c.fore.way[1][1] + 0.10 * c.k { return 0.60 }
+    1.0
+}
+
+/// A point of the skin that has to be covered.
+@derive(Copy)
+priv struct Spot { at: math.Vec3, kind: u8 }
+
+/// Points all over the side of +x, each with the stone that belongs there. Places without a stone are left out.
+priv fn Plan.spots(c: Plan, wanted: u64) -> Vec<Spot> {
+    let out: Vec<Spot> = Vec.new()
+    let low = c.tail[1][2] - c.tail_fat * 1.3
+    let high = c.muzzle.mid[2]
+    for i in 0..wanted {
+        let p = v3(piece(i, 1) * (c.chest.size[0] + 0.10 * c.k), mix(c.belly * 0.5, c.tall, piece(i, 2)), mix(low, high, piece(i, 3)))
+        if c.off(p).abs() > 0.07 * c.k { continue }
+        let (p, n) = c.land(p)
+        let (slate, chalk) = c.stuff(p, n)
+        if std.f32.max(slate, chalk) < 0.5 { continue }
+        out.push(Spot { at: v3(std.f32.max(0.0, p.x), p.y, p.z), kind: if chalk > slate { CHALK } else { SLATE } })
+    }
+    out
+}
+
+/// How far `p` is from the middle of a plate, counted in its size.
+priv fn Seat.reach(s: Seat, p: math.Vec3) -> f32 { s.at.distance(p) / s.size }
+
+pub fn Plan.seats(c: Plan) -> Vec<Seat> {
+    let spots = c.spots(9000)
+    // Those of the side of +x. One large stone on each shoulder and each haunch.
+    let half: Vec<Seat> = Vec.new()
+    for l in [c.fore, c.hind] {
+        let root = l.way[0]
+        let (p, n) = c.land(v3(root[0] + l.fat[0] * 1.2, root[1] + 0.03 * c.k, root[2]))
+        half.push(Seat { at: p, n, size: c.plate * 1.35, pull: Pull {}, kind: SLATE })
+    }
+    // Rounds with smaller stones each time, down to those that fill what is left.
+    for size in [1.12f32, 0.90, 0.72, 0.56] {
+        for s in spots {
+            let own = c.plate * c.wide_at(s.at, c.hang(s.at)) * size * (if s.kind == CHALK { 1.05 } else { 1.0f32 })
+            // A stone lies either across the middle or beside it.
+            let at = if s.at.x < own * 0.30 { v3(0.0, s.at.y, s.at.z) } else { s.at }
+            if at.x > 0.0 && at.x < own * 0.48 { continue }
+            let free = true
+            for o in half { if o.at.distance(at) < (o.size + own) * 0.47 || o.at.distance(on_side(at, -1.0)) < (o.size + own) * 0.47 { free = false } }
+            if free { half.push(Seat { at, n: math.Vec3.Y, size: own, pull: Pull {}, kind: s.kind }) }
+        }
+    }
+    // Then each moves to the middle of what it covers, again and again, until they lie evenly.
+    for _ in 0..7 {
+        let sum: Vec<math.Vec3> = Vec.filled(half.len(), math.Vec3.ZERO)
+        let many: Vec<f32> = Vec.filled(half.len(), 0.0f32)
+        for s in spots {
+            let best: u64 = 0
+            let near: f32 = 99.0
+            for i in 0..half.len() {
+                if half[i].kind != s.kind { continue }
+                let d = half[i].reach(s.at)
+                if d < near {
+                    near = d
+                    best = i
+                }
+            }
+            sum[best] = sum[best].add(s.at)
+            many[best] += 1.0
+        }
+        for i in 0..half.len() {
+            if many[i] < 3.0 { continue }
+            let p = sum[i].scale(1.0 / many[i])
+            let middle = half[i].at.x == 0.0
+            let (q, _) = c.land(if middle { v3(0.0, p.y, p.z) } else { p })
+            half[i] = Seat { at: if middle { v3(0.0, q.y, q.z) } else { q }, ..half[i] }
+        }
+    }
+    let all: Vec<Seat> = Vec.new()
+    for s in half {
+        let (_, n) = c.land(s.at)
+        for m in [1.0f32, -1.0] {
+            if s.at.x == 0.0 && m < 0.0 { continue }
+            let q = on_side(s.at, m)
+            all.push(Seat { at: q, n: on_side(n, m), pull: c.hang(q), ..s })
+        }
+    }
+    all
+}
+
+/// How far plate `which` goes from its middle along `way`: until another one is nearer, or its kind of stone ends.
+priv fn Plan.edge(c: Plan, all: [Seat], near: [u64], which: u64, way: math.Vec3) -> f32 {
+    let s = all[which]
+    let last: f32 = 1.0
+    let steps: u64 = 13
+    let gap = (if s.kind == CHALK { 0.0022 } else { 0.0042f32 }) * c.k
+    for i in 1..=steps {
+        let r = s.size * 1.45 * i.to_f32() / steps.to_f32()
+        let (p, n) = c.land(s.at.add(way.scale(r)))
+        let free: f32 = 1.0
+        for j in near { free = std.f32.min(free, (all[j].reach(p) - s.reach(p)) * 1.6) }
+        let (slate, chalk) = c.stuff(p, n)
+        let same = if s.kind == CHALK { chalk } else { slate }
+        free = std.f32.min(free, (same - 0.28) * 1.2)
+        if free <= 0.0 { return std.f32.max(0.0, r - s.size * 1.45 / steps.to_f32() * free / (free - last) - gap) }
+        last = free
+    }
+    s.size * 1.45 - gap
+}
+
+/// How the side of a stone goes up: how far in, and how high.
+const SIDE: [[f32; 2]; 5] = [[1.0, -0.30], [1.0, 0.30], [0.93, 0.66], [0.76, 0.92], [0.42, 1.04]]
+
+/// One plate among `all`.
+priv fn Mesh.plate(mut c: Mesh, all: [Seat], which: u64) {
+    let form = plan(c.stage)
+    let s = all[which]
+    let (x, y) = across(s.n)
+    let near: Vec<u64> = Vec.new()
+    for i in 0..all.len() { if i != which && all[i].at.distance(s.at) < (s.size + all[i].size) * 1.5 { near.push(i) } }
+    let n = c.pick(18, 11, 7)
+    let far: Vec<f32> = Vec.new()
+    let ways: Vec<[f32; 2]> = Vec.new()
+    for i in 0..n {
+        let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.5) / n.to_f32() * std.f32.TAU)
+        ways.push([cs, sn])
+        far.push(form.edge(all, near, which, x.scale(cs).add(y.scale(sn))))
+    }
+    // Its corners are worn.
+    let worn: Vec<f32> = Vec.new()
+    for i in 0..n { worn.push(std.f32.min(far[i], 0.25 * far[(i + n - 1) % n] + 0.5 * far[i] + 0.25 * far[(i + 1) % n])) }
+    let own = piece(which, 15)
+    let chalk = s.kind == CHALK
+    let thick = s.size * form.high * (if chalk { 0.42 } else { mix(0.85, 1.20, piece(which, 10)) })
+    let core = s.at
+    // It leans a little, and those of the throat lie over each other from the top down.
+    let lean = [(piece(which, 11) - 0.5) * 0.22, (piece(which, 12) - 0.5) * 0.22]
+    let down = if chalk { math.Vec3.Y.neg() } else { math.Vec3.ZERO }
+    let like = Vertex { pos: s.at, normal: s.n, kind: s.kind, part: if s.kind == SLATE || chalk { PLATES } else { BODY }, seed: own, pull: s.pull }
+    let feet: Vec<math.Vec3> = Vec.new()
+    let ups: Vec<math.Vec3> = Vec.new()
+    for i in 0..n {
+        let (p, up) = form.land(core.add(x.scale(ways[i][0] * worn[i])).add(y.scale(ways[i][1] * worn[i])))
+        feet.push(p)
+        ups.push(up)
+    }
+    let (heart, _) = form.land(core)
+    let rows = c.pick(5, 4, 3)
+    let first = c.verts.len()
+    let points: Vec<math.Vec3> = Vec.new()
+    for r in 0..rows {
+        for i in 0..n {
+            let k = SIDE[if rows == 5 { r } else if rows == 4 { [0u64, 1, 3, 4][r] } else { [0u64, 2, 4][r] }]
+            let rough = 1.0 + 0.16 * (piece(which * 31 + i * 18 / n, 13 + r) - 0.5) * (if r == 0 { 0.0 } else { 1.0f32 })
+            let q = heart.lerp(feet[i], k[0])
+            let tilt = 1.0 + ways[i][0] * lean[0] + ways[i][1] * lean[1] + 0.35 * (x.scale(ways[i][0]).add(y.scale(ways[i][1]))).dot(down)
+            // Where the skin bends the stone bends with it at its foot, and is round above.
+            let bulge = heart.sub(q).dot(s.n) * (1.0 - k[0]) * 0.3
+            points.push(q.add(ups[i].lerp(s.n, 0.5).scale(thick * k[1] * rough * tilt + bulge)))
+        }
+    }
+    let top = heart.add(s.n.scale(thick * 1.07))
+    for r in 0..rows {
+        for i in 0..n {
+            let here = points[r * n + i]
+            let along = points[r * n + (i + 1) % n].sub(points[r * n + (i + n - 1) % n])
+            let inward = (if r + 1 < rows { points[(r + 1) * n + i] } else { top }).sub(if r > 0 { points[(r - 1) * n + i] } else { here })
+            let k = SIDE[if rows == 5 { r } else if rows == 4 { [0u64, 1, 3, 4][r] } else { [0u64, 2, 4][r] }]
+            let nor = along.cross(inward)
+            let nor = if nor.dot(s.n) + 0.4 * nor.dot(here.sub(heart)) < 0.0 { nor.neg() } else { nor }
+            let _ = c.vertex(Vertex { pos: here, normal: nor, spot: v3(ways[i][0] * k[0], ways[i][1] * k[0], sat(k[1])), ..like })
+        }
+    }
+    let peak = c.vertex(Vertex { pos: top, normal: s.n, spot: v3(0.0, 0.0, 1.0), ..like })
+    for r in 0..rows {
+        for i in 0..n {
+            let a = (first + r * n + i).to_u32()
+            let b = (first + r * n + (i + 1) % n).to_u32()
+            if r + 1 == rows { c.tri(a, b, peak) } else {
+                c.tri(a, b, a + n.to_u32())
+                c.tri(b, b + n.to_u32(), a + n.to_u32())
+            }
+        }
+    }
+}
+
+pub fn Mesh.plates(mut c: Mesh) {
+    let all = plan(c.stage).seats()
+    for i in 0..all.len() { c.plate(all, i) }
+}

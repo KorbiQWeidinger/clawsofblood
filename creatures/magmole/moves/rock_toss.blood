@@ -22,7 +22,7 @@ priv fn Attack.held(a: Attack, t: f32) -> [f64; 3] {
     let p = paw_goes(t)
     let up = smooth(RIPS - 0.04, RIPS + 0.10, t)
     let back = hill(0.20, 0.41, 0.44, 0.58, t)
-    place(a.from, a.yaw, 0.60 + p[0] + 0.06 * back, mix(-0.25, 0.20 + p[1] + 0.33 * back, up), 0.95 + p[2] - 0.55 * back)
+    place(a.from, a.yaw, (0.60 + p[0] + 0.06 * back) * a.left / 0.60 * a.large, mix(-0.25, 0.20 + p[1] + 0.33 * back, up) * a.large, (0.95 + p[2] - 0.55 * back) * a.large)
 }
 /// The second in which it arrives.
 pub fn Attack.toss_lands(a: Attack) -> f32 { TOSS_FACTS.windup + distance(a.held(TOSS_FACTS.windup), a.at[0]) / TOSS_SPEED }
@@ -36,7 +36,7 @@ priv fn Attack.block(a: Attack, t: f32) -> [f64; 3] {
 }
 
 pub fn Attack.toss_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if just(was, a.time, a.toss_lands()) && distance(a.at[0], at) < girth + TOSS_BLOCK * 1.6 { 1.0 } else { 0.0 }
+    if just(was, a.time, a.toss_lands()) && distance(a.at[0], at) < girth + TOSS_BLOCK * a.large * 1.6 { 1.0 } else { 0.0 }
 }
 
 pub fn toss_pose(mut j: [f32; 36], t: f32) {
@@ -62,7 +62,8 @@ pub fn toss_pose(mut j: [f32; 36], t: f32) {
 pub fn Attack.toss_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
     let t = a.time
     let end = a.toss_lands()
-    let hole = place(a.from, a.yaw, 0.56, 0.0, 1.05)
+    let hole = place(a.from, a.yaw, 0.93 * a.left * a.large, 0.0, 1.05 * a.large)
+    let block = TOSS_BLOCK * a.large
     if t > RIPS {
         stones.add(slizzle_moves.Light { what: SHARDS, time: t - RIPS, seed: a.seed() + 2.0, at: hole, size: 0.30, way: [0.25, 0.0, 0.0], more: 14.0 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(RIPS, RIPS + 0.1, 1.2, 2.6, t), time: t, seed: a.seed(), at: hole, size: 0.65 })
@@ -71,18 +72,18 @@ pub fn Attack.toss_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones: 
     if t > RIPS - 0.04 && t < end {
         let flies = t > TOSS_FACTS.windup
         let p = if flies { a.block(t) } else { a.held(t) }
-        stones.add(slizzle_moves.Light { what: BLOCK, time: if flies { (t - TOSS_FACTS.windup) * 9.0 } else { 0.0 }, seed: a.seed(), at: p, size: TOSS_BLOCK, more: 1.6 })
+        stones.add(slizzle_moves.Light { what: BLOCK, time: if flies { (t - TOSS_FACTS.windup) * 9.0 } else { 0.0 }, seed: a.seed(), at: p, size: block, more: 1.6 })
         if flies {
             // It drags a tail of fire behind it.
             let q = a.block(t + 0.02)
             let d = math.Vec3.new((q[0] - p[0]).to_f32(), (q[1] - p[1]).to_f32(), (q[2] - p[2]).to_f32())
             let n = d.scale(1.0 / std.f32.max(d.length(), 0.0001))
-            fires.add(slizzle_moves.Light { what: slizzle_moves.BALL, strong: 0.62, time: t, seed: a.seed(), at: p, size: TOSS_BLOCK * 0.95, way: [n.x, n.y, n.z], more: 1.5 * sat((t - TOSS_FACTS.windup) * 8.0) })
+            fires.add(slizzle_moves.Light { what: slizzle_moves.BALL, strong: 0.62, time: t, seed: a.seed(), at: p, size: block * 0.95, way: [n.x, n.y, n.z], more: 1.5 * sat((t - TOSS_FACTS.windup) * 8.0) })
         }
     }
     if t > end {
         stones.add(slizzle_moves.Light { what: SHARDS, time: t - end, seed: a.seed(), at: a.at[0], size: 1.15, more: 26.0 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: t - end, seed: a.seed() + 3.0, at: a.at[0], size: 1.7 })
-        fires.add(slizzle_moves.Light { what: slizzle_moves.BALL, strong: 1.0 - smooth(end, end + 0.25, t), time: t, seed: a.seed(), at: a.at[0], size: TOSS_BLOCK * (1.5 + 8.0 * (t - end)), way: [0.0, -1.0, 0.0], more: 0.3 })
+        fires.add(slizzle_moves.Light { what: slizzle_moves.BALL, strong: 1.0 - smooth(end, end + 0.25, t), time: t, seed: a.seed(), at: a.at[0], size: block * (1.5 + 8.0 * (t - end)), way: [0.0, -1.0, 0.0], more: 0.3 })
     }
 }

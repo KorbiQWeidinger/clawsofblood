@@ -9,13 +9,13 @@ const ARRIVE: f32 = QUAKE_FACTS.windup + 0.38
 const SPIKE_WIDE: f32 = 0.95
 
 /// Where the cracks begin: under his claws.
-priv fn Attack.struck(a: Attack) -> [f64; 3] { place(a.from, a.yaw, 0.0, 0.0, 0.80) }
+priv fn Attack.struck(a: Attack) -> [f64; 3] { place(a.from, a.yaw, 0.0, 0.0, 0.80 * a.large) }
 /// It begins at the claw on the side of its target.
 priv fn Attack.crack_from(a: Attack, i: u64) -> [f64; 3] {
     let c = a.struck()
     let (sn, cs) = std.f32.sin_cos(a.yaw)
     let left = (a.at[i][0] - c[0]).to_f32() * cs - (a.at[i][2] - c[2]).to_f32() * sn
-    place(a.from, a.yaw, if left > 0.0 { 0.50 } else { -0.50 }, 0.0, 0.85)
+    place(a.from, a.yaw, 0.83 * a.large * (if left > 0.0 { a.left } else { -a.left }), 0.0, 0.85 * a.large)
 }
 /// Where the end of crack `i` lies on the ground. The first one runs straight ahead if there is no target.
 priv fn Attack.crack_end(a: Attack, i: u64) -> [f64; 3] { [a.at[i][0], a.feet[i], a.at[i][2]] }
@@ -40,7 +40,7 @@ pub fn Attack.quake_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones:
     fires.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: 1.0 - smooth(0.10, 0.34, s), time: t, seed: a.seed(), at: from, size: 0.55 + 5.0 * s, way: [0.5, 0.0, 0.0], more: 0.12 + 2.6 * s })
     fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(-0.02, 0.03, 0.8, 2.2, s), time: t, seed: a.seed(), at: from, size: 2.1 })
     fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed(), at: from, size: 2.0 })
-    for side in [-0.5f32, 0.5] { stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + side, at: place(a.from, a.yaw, side, 0.0, 0.85), size: 0.55, way: [0.42, 0.0, 0.0], more: 20.0 }) }
+    for side in [-0.5f32, 0.5] { stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + side, at: place(a.from, a.yaw, side * a.left / 0.60 * a.large, 0.0, 0.85 * a.large), size: 0.55, way: [0.42, 0.0, 0.0], more: 20.0 }) }
     for i in 0..std.num.max(a.many, 1) {
         let end = a.crack_end(i)
         fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at: a.crack_from(i), size: 0.42, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat(s / (ARRIVE - hit)) })

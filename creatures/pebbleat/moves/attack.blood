@@ -1,0 +1,186 @@
+/// What all his attacks share: how one begins, goes on and ends, whom it touches, how he holds himself, and what is seen of it.
+/// Each of his own answers these in a file of its own. The two he shares with Magmole are Magmole's, rules and stones alike; only
+/// what his body does for them is his own.
+///
+/// An attack knows nothing of the world. The caller says where its targets are and lets it hurt whoever `touch` says.
+namespace pebbleat_moves
+
+/// How many targets one attack can seek at once.
+pub const SEEKS: u64 = 5
+
+@derive(Copy)
+pub struct Attack {
+    /// Its number in the book, 0 for none, and the seconds since it began.
+    pub kind: u32 = 0
+    pub time: f32 = 0.0
+    /// How many he has begun: what is seen of it looks different each time.
+    pub mark: u32 = 0
+    /// Which form he had, where he stood when it began, and which way he looks for it.
+    pub stage: u64 = 0
+    pub from: [f64; 3] = [0.0; 3]
+    pub yaw: f32 = 0.0
+    /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
+    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub many: u64 = 0
+    /// How high the ground lies at each of them.
+    pub feet: [f64; 5] = [0.0; 5]
+    /// How far it carries him, in metres.
+    pub far: f32 = 0.0
+    /// The attack of Magmole, if it is one of his.
+    pub rock: magmole_moves.Attack = magmole_moves.Attack {}
+}
+
+/// Everything there is to see of it: its lights, drawn as the fire snakes' are, the stones and cracks of Magmole, and his own
+/// rocks, see rocks.blood.
+pub struct Seen { pub lights: slizzle_moves.Lights = slizzle_moves.Lights {}, pub rubble: slizzle_moves.Lights = slizzle_moves.Lights {}, pub rocks: slizzle_moves.Lights = slizzle_moves.Lights {} }
+
+pub fn distance(a: [f64; 3], b: [f64; 3]) -> f32 { slizzle_moves.far(a, b) }
+pub fn flat(a: [f64; 3], b: [f64; 3]) -> f32 { slizzle_moves.flat_far(a, b) }
+pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { slizzle_moves.between(a, b, t) }
+/// Whether the moment `at` lies in what has just passed.
+pub fn just(was: f32, now: f32, at: f32) -> bool { slizzle_moves.just(was, now, at) }
+
+/// Begins attack `kind` at `targets`, the nearest first. `ask(x, z)` answers for the ground, `within` for what is solid. Without a
+/// target it goes straight ahead.
+pub fn Attack.begin(before: Attack, kind: u32, m: Ram, targets: [[f64; 3]], ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> Attack {
+    let here = [m.x, m.y, m.z]
+    let a = Attack { kind, mark: before.mark + 1, stage: m.stage, from: here, yaw: m.yaw }
+    let reach = facts(kind).reach
+    let might = build(m.stage).might
+    for t in targets {
+        // What strikes several at once leaves out who is too far away. A single one is aimed at as far as it goes.
+        let d = distance(here, t)
+        if a.many >= SEEKS || (kind == QUAKE || kind == MOUNTAINFALL) && flat(here, t) > reach { continue }
+        a.at[a.many] = if d > reach { between(here, t, reach / d) } else { t }
+        a.feet[a.many] = ask(a.at[a.many][0], a.at[a.many][2]).height.to_f64()
+        a.many += 1
+    }
+    if a.many == 0 {
+        a.at[0] = m.spot(0.0, 0.5, std.f32.min(reach, 8.0))
+        a.feet[0] = ask(a.at[0][0], a.at[0][2]).height.to_f64()
+    }
+    if a.many > 0 && kind != STONE_RING && kind != ROCK_STEP {
+        let dx = (a.at[0][0] - m.x).to_f32()
+        let dz = (a.at[0][2] - m.z).to_f32()
+        if dx * dx + dz * dz > 0.01 { a.yaw = std.f32.atan2(dx, dz) }
+    }
+    let goal = if a.many > 0 { flat(here, a.at[0]) } else { reach }
+    // As far as the way is free.
+    if kind == CANYON_CHARGE || kind == HORN_HAMMER {
+        let free = std.f32.max(0.0, clear(m, a.yaw, reach + 2.0, ask, within) - build(m.stage).shy)
+        a.far = std.f32.min(free, if kind == CANYON_CHARGE { a.charge_goal(goal) } else { a.hammer_goal(goal) })
+    }
+    if shared(kind) {
+        // The block lies in the middle on his horns, and the cracks begin under both front hooves.
+        a.rock = magmole_moves.Attack { kind, mark: a.mark, from: here, yaw: a.yaw, high: m.y, at: a.at, many: a.many, feet: a.feet, left: if kind == QUAKE { 0.30 } else { 0.0 }, large: might }
+    }
+    a
+}
+
+/// Whether it still holds him, and whether there is still something to see of it.
+pub fn Attack.busy(a: Attack) -> bool { a.kind != 0 && a.time < (if a.kind == CANYON_CHARGE { a.charge_ends() + 0.45 } else { facts(a.kind).busy }) }
+pub fn Attack.on(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).lasts }
+
+/// Lets `dt` seconds pass, at most a twentieth of one, and moves him if the attack does. While it is busy he goes nowhere by
+/// himself.
+pub fn Attack.step(mut a: Attack, mut m: Ram, near: Near, dt: f32) {
+    if !a.on() { return }
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    let was = a.time
+    let held = a.busy()
+    a.time += dt
+    a.rock.time = a.time
+    if !held { return }
+    // He turns to his target before anything leaves him.
+    if was < facts(a.kind).windup { m.yaw = round_turn(m.yaw + round_turn(a.yaw - m.yaw) * ease(13.0, dt)) }
+    m.spin = 0.0
+    if a.kind == CANYON_CHARGE && a.time > CHARGE_FACTS.windup { a.charge_step(mut m, near, was) } else {
+        m.speed *= 1.0 - ease(9.0, dt)
+        let by = if a.kind == HORN_HAMMER { a.hammer_goes(a.time) - a.hammer_goes(was) } else { 0.0 }
+        m.slide(m.speed * dt, near)
+        let p = m.spot(0.0, 0.0, std.f32.min(by, std.f32.max(0.0, near.free[1] - build(a.stage).shy)))
+        m.x = p[0]
+        m.z = p[2]
+    }
+    m.settle(near, dt)
+}
+
+/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is `girth`
+/// thick, from 0 to 1.
+pub fn Attack.touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    match a.kind {
+        CANYON_CHARGE => a.charge_touch(was, at, girth),
+        STONE_RING => a.ring_touch(was, at, girth),
+        HORN_HAMMER => a.hammer_touch(was, at, girth),
+        ROCK_STEP => a.step_touch(was, at, girth),
+        MOUNTAINFALL => a.fall_touch(was, at, girth),
+        ROCK_TOSS | QUAKE => a.rock.touch(was, at, girth),
+        _ => 0.0,
+    }
+}
+
+/// What his body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
+pub fn Attack.act(a: Attack, mut j: [f32; 36]) {
+    if !a.on() { return }
+    match a.kind {
+        ROCK_TOSS => toss_pose(mut j, a.time),
+        CANYON_CHARGE => a.charge_pose(mut j),
+        STONE_RING => rear(mut j, a.time, RING_FACTS.windup, 0.45),
+        HORN_HAMMER => a.hammer_pose(mut j),
+        ROCK_STEP => step_pose(mut j, a.time),
+        QUAKE => rear(mut j, a.time, 0.62, 1.0),
+        MOUNTAINFALL => fall_pose(mut j, a.time),
+        _ => {},
+    }
+}
+
+pub fn Attack.show(a: Attack, mut out: Seen) {
+    if !a.on() { return }
+    match a.kind {
+        ROCK_TOSS | QUAKE => a.rock.show(magmole_moves.Mole {}, mut out.lights, mut out.rubble),
+        CANYON_CHARGE => a.charge_show(mut out),
+        STONE_RING => a.ring_show(mut out),
+        HORN_HAMMER => a.hammer_show(mut out),
+        ROCK_STEP => a.step_show(mut out),
+        MOUNTAINFALL => a.fall_show(mut out),
+        _ => {},
+    }
+}
+/// The seed of what is seen of it.
+pub fn Attack.seed(a: Attack) -> f32 { (a.mark % 17).to_f32() }
+
+/// He rises on his hind legs and comes down with both front hooves at the second `hits`; `much` is how high he gets.
+priv fn rear(mut j: [f32; 36], t: f32, hits: f32, much: f32) {
+    let up = hill(0.02, hits * 0.62, hits * 0.74, hits, t) * much
+    let down = hill(hits * 0.86, hits, hits + 0.12, hits + 0.50, t)
+    j[0] += 0.04 * up - 0.12 * down
+    j[1] += 0.80 * up - 0.10 * down
+    j[4] += 0.16 * up - 0.06 * down
+    j[11] += -0.35 * up - 0.18 * down
+    j[6] += -0.10 * up + 0.10 * down
+    j[9] += 0.30 * down - 0.2 * up
+    for side in 0..2 {
+        // One hoof goes a little before the other.
+        let own = if side == 0 { 1.0 } else { 0.86f32 }
+        j[28 + side * 2] += 0.18 * up * own + 0.06 * down
+        j[29 + side * 2] += 0.86 * up * own
+        j[15 + side] -= 0.70 * up
+        j[17 + side] -= 0.4 * down
+    }
+    j[14] = std.f32.max(j[14], hill(0.05, hits, hits + 0.4, hits + 1.2, t))
+}
+
+/// For the Rock Toss he scoops the block out of the ground with his horns, throws it up over his head and butts it away.
+priv fn toss_pose(mut j: [f32; 36], t: f32) {
+    let dig = hill(0.0, 0.15, 0.19, 0.32, t)
+    let back = hill(0.20, 0.40, 0.45, 0.56, t)
+    let out = hill(0.47, 0.57, 0.68, 0.95, t)
+    j[0] += -0.10 * dig + 0.04 * back - 0.05 * out
+    j[1] += -0.16 * dig + 0.20 * back - 0.10 * out
+    j[20] += 0.05 * dig - 0.14 * back + 0.20 * out
+    j[11] += -0.75 * dig + 0.34 * back - 0.62 * out
+    j[6] += -0.42 * dig + 0.38 * back - 0.45 * out
+    j[9] += 0.35 * out
+    for side in 0..2 { j[17 + side] -= 0.5 * (dig + out) }
+    j[14] = std.f32.max(j[14], 0.55 * hill(0.08, 0.24, 0.6, 1.3, t))
+}

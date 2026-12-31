@@ -1,0 +1,287 @@
+/// What sits on him: horns, hooves, ears, eyes and the crystal on his brow. And what has grown on Ramolith's back.
+namespace pebbleat
+
+/// Where horn and what grows on it is `u` along its way, its way there, and how thick it is.
+priv fn Plan.horn(c: Plan, u: f32) -> (math.Vec3, f32) {
+    // Its first piece bends over from the skull into the curl.
+    let bend = std.f32.max(0.0, 1.0 - u / 0.15)
+    let p = c.curl(u).add(vec(c.horn_root).sub(c.curl(0.0)).scale(bend * bend))
+    (p, c.horn_fat * mix(1.0, 0.16, std.f32.pow(u, 1.8)) * sat((1.0 - u) * 14.0 + 0.15))
+}
+priv fn Plan.curl(c: Plan, u: f32) -> math.Vec3 {
+    let r = mix(c.horn_r[0], c.horn_r[1], std.f32.pow(u, 0.85))
+    let (sn, cs) = std.f32.sin_cos(c.horn_from - u * c.horn_turns * std.f32.TAU)
+    // The curl stands across, turned a little so that its outer side lies further back, and its tip comes forward.
+    let out = v3(cs * std.f32.sqrt(1.0 - 0.8 * c.horn_back * c.horn_back), sn, -cs * c.horn_back)
+    vec(c.horn_mid).add(v3(0.10 * u, -0.10 * u, 0.42 * u).scale(c.horn_r[0])).add(out.scale(r))
+}
+priv fn Plan.horn_way(c: Plan, u: f32) -> math.Vec3 { let (a, _) = c.horn(std.f32.max(0.0, u - 0.01)); let (b, _) = c.horn(std.f32.min(1.0, u + 0.01)); unit3(b.sub(a)) }
+
+pub fn Mesh.horns(mut c: Mesh) {
+    let form = plan(c.stage)
+    let rows = if c.stage == 0 { c.pick(40, 20, 12) } else { c.pick(110, 52, 26) }
+    let wide = c.pick(16, 10, 6)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let u = i.to_f32() / rows.to_f32()
+            let (p, fat) = form.horn(u)
+            let way = form.horn_way(u)
+            let flat = unit3(v3(0.34, 0.0, 0.90))
+            let x = unit3(flat.sub(way.scale(flat.dot(way))))
+            let y = way.cross(x)
+            // Each band swells a little, and there is a groove between two.
+            let band = u * form.bands
+            let in_ = band - std.f32.floor(band)
+            let ring = 0.93 + 0.10 * std.f32.sqrt(sat(4.0 * in_ * (1.0 - in_)))
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                // Broad in front, with an edge on the outside of the curl.
+                let r = fat * ring * (1.0 + 0.08 * cs * cs - 0.05 * sn + 0.07 * (piece(i * 31 + k % wide, 33) - 0.5))
+                let _ = c.vertex(Vertex { pos: on_side(p.add(x.scale(cs * r)).add(y.scale(sn * r)), m), normal: on_side(x.scale(cs).add(y.scale(sn)).add(way.scale((in_ - 0.5) * 0.5)), m), spot: v3(u, cs, sn), kind: HORN, part: HORNS, seed: std.f32.floor(band) / 32.0, leaf: [in_, 0.0], pull: Pull { a: HEAD } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
+
+/// A stone with flat faces: a ring of `many` corners at each height. `rows` gives for each how far up it is, how wide, and how far
+/// aside its middle has moved. The last one may be a point.
+priv fn Mesh.faceted(mut c: Mesh, like: Vertex, root: math.Vec3, up: math.Vec3, tall: f32, wide: f32, many: u64, rows: [[f32; 2]], own: u64, rough: f32) {
+    let (x, y) = across(up)
+    let points: Vec<math.Vec3> = Vec.new()
+    for r in 0..rows.len() {
+        for i in 0..many {
+            let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.35 * rough * (piece(own * 13 + i, 61) - 0.5)) / many.to_f32() * std.f32.TAU)
+            let k = rows[r][1] * wide * (1.0 + rough * (piece(own * 17 + i, 62) - 0.5))
+            let high = rows[r][0] * tall * (1.0 + 0.5 * rough * (piece(own * 19 + i + r * 7, 63) - 0.5))
+            points.push(root.add(x.scale(cs * k)).add(y.scale(sn * k)).add(up.scale(high)))
+        }
+    }
+    for r in 0..rows.len() - 1 {
+        for i in 0..many {
+            let j = (i + 1) % many
+            let core = root.add(up.scale(tall * (rows[r][0] + rows[r + 1][0]) * 0.5))
+            let a = i.to_f32() / many.to_f32() * 2.0 - 1.0
+            let low = rows[r][0]
+            let high = rows[r + 1][0]
+            c.facet(like, [points[r * many + i], points[r * many + j], points[(r + 1) * many + j]], [v3(-1.0, a, low), v3(1.0, a, low), v3(1.0, a, high)], core)
+            c.facet(like, [points[r * many + i], points[(r + 1) * many + j], points[(r + 1) * many + i]], [v3(-1.0, a, low), v3(1.0, a, high), v3(-1.0, a, high)], core)
+        }
+    }
+    let r = rows.len() - 1
+    if rows[r][1] > 0.02 {
+        let top = root.add(up.scale(tall * rows[r][0]))
+        for i in 0..many { c.facet(like, [points[r * many + i], points[r * many + (i + 1) % many], top], [v3(-1.0, 0.0, 1.0), v3(1.0, 0.0, 1.0), v3(0.0, 0.0, 1.0)], root) }
+    }
+}
+/// A crystal with six sides that ends in a point.
+priv fn Mesh.crystal(mut c: Mesh, like: Vertex, root: math.Vec3, up: math.Vec3, tall: f32, wide: f32, own: u64) {
+    c.faceted(like, root, up, tall, wide, if c.detail == 0 { 6 } else { 4 }, [[0.0, 0.72], [0.66, 1.0], [1.0, 0.0]], own, 0.35)
+}
+
+pub fn Mesh.hooves(mut c: Mesh) {
+    let form = plan(c.stage)
+    let h = form.hoof
+    for leg in 0..4 {
+        let l = if leg < 2 { form.fore } else { form.hind }
+        let m: f32 = if leg % 2 == 0 { 1.0 } else { -1.0 }
+        let pull = Pull { a: (if leg < 2 { FORELEG } else { HINDLEG }) + (leg % 2) * 3 + 2 }
+        for toe in 0..2 {
+            let t: f32 = if toe == 0 { 1.0 } else { -1.0 }
+            let first = c.verts.len().to_u32()
+            let rows = c.pick(9, 6, 4)
+            let wide = c.pick(16, 10, 7)
+            for i in 0..=rows {
+                let v = i.to_f32() / rows.to_f32()
+                // From the sole up: it is widest at the ground and slopes back.
+                let r = if i == 0 { 0.0 } else { table([0.96, 1.02, 0.98, 0.90, 0.80, 0.68, 0.40], (v - 0.1) / 0.9) }
+                let high = std.f32.max(0.0, v - 0.1) / 0.9
+                for k in 0..=wide {
+                    let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                    // Flat where the two halves meet, and drawn out to the front.
+                    let side = if cs * t < 0.0 { cs * 0.62 } else { cs }
+                    let ahead = if sn > 0.0 { sn * (1.32 - 0.42 * high) } else { sn * 0.92 }
+                    let p = v3(l.hoof[0] + t * h * 0.49 + side * r * h * 0.60, high * h * 0.98, l.hoof[2] + h * (0.16 - 0.22 * high) + ahead * r * h * 0.86)
+                    let n = if i == 0 { v3(0.0, -1.0, 0.0) } else { v3(cs, 0.28 + 1.2 * high * high, sn) }
+                    let _ = c.vertex(Vertex { pos: on_side(p, m), normal: on_side(n, m), spot: v3(high, cs * t, sn), kind: HOOF, part: HOOVES, seed: piece(leg * 2 + toe, 31), pull })
+                }
+            }
+            c.net(first, rows, wide)
+        }
+    }
+}
+
+pub fn Mesh.face(mut c: Mesh) {
+    let form = plan(c.stage)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        c.ball(Vertex { pos: on_side(vec(form.eye), m), normal: math.Vec3.Z, kind: EYE, part: HEAD_PART, seed: if m > 0.0 { 1.0 } else { 0.0 }, pull: Pull { a: HEAD } }, math.Vec3.splat(form.eye_r), 26, 30)
+        // An ear is a bent leaf with a hollow inside.
+        let rows = c.pick(14, 8, 5)
+        let wide = c.pick(12, 8, 6)
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let u = i.to_f32() / rows.to_f32()
+            let a = vec(form.ear[0])
+            let b = vec(form.ear[1])
+            let e = vec(form.ear[2])
+            let way = unit3(bezier(a, b, e, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, e, std.f32.max(0.0, u - 0.02))))
+            let front = unit3(v3(0.25, 0.10, 1.0).sub(way.scale(way.dot(v3(0.25, 0.10, 1.0)))))
+            let up = front.cross(way)
+            let r = form.ear_wide * table([0.46, 0.78, 1.0, 0.98, 0.78, 0.46, 0.0], u)
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                let thick = if sn > 0.0 { -0.10 * sn } else { 0.42 * sn }
+                let p = bezier(a, b, e, u).add(up.scale(cs * r)).add(front.scale(thick * r + 0.20 * r * cs * cs))
+                let n = if sn > 0.0 { front.sub(up.scale(cs * 0.55)) } else { front.scale(sn).add(up.scale(cs)) }
+                let _ = c.vertex(Vertex { pos: on_side(p, m), normal: on_side(n, m), spot: v3(u, cs, sn), kind: EAR, part: HEAD_PART, pull: Pull { a: EARS + side } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+    // The crystal on his brow: a long diamond, set into the bone.
+    let g = form.gem
+    let (p, n) = form.land(v3(0.0, form.eye[1] + form.eye_r * 1.75, form.eye[2] + form.eye_r))
+    let up = unit3(math.Vec3.Y.sub(n.scale(n.y)))
+    let x = up.cross(n)
+    let like = Vertex { pos: p, normal: n, kind: GEM, part: HEAD_PART, pull: Pull { a: HEAD } }
+    let ring: [[f32; 2]; 4] = [[0.0, 1.0], [0.60, 0.05], [0.0, -1.15], [-0.60, 0.05]]
+    // Its corners at the foot, at the edge and round the flat top.
+    let gem: Vec<math.Vec3> = Vec.new()
+    for h in [[1.0f32, -0.35], [1.0, 0.10], [0.45, 0.36]] {
+        for q in ring { gem.push(p.add(x.scale(q[0] * g * h[0])).add(up.scale(q[1] * g * h[0])).add(n.scale(g * h[1]))) }
+    }
+    for i in 0..4 {
+        let q = ring[i]
+        let w = ring[(i + 1) % 4]
+        c.facet(like, [gem[i], gem[(i + 1) % 4], gem[4 + (i + 1) % 4]], [v3(q[0], q[1], 0.0), v3(w[0], w[1], 0.0), v3(w[0], w[1], 0.3)], p.sub(n.scale(g)))
+        c.facet(like, [gem[i], gem[4 + (i + 1) % 4], gem[4 + i]], [v3(q[0], q[1], 0.0), v3(w[0], w[1], 0.3), v3(q[0], q[1], 0.3)], p.sub(n.scale(g)))
+        c.facet(like, [gem[4 + i], gem[4 + (i + 1) % 4], gem[8 + (i + 1) % 4]], [v3(q[0], q[1], 0.3), v3(w[0], w[1], 0.3), v3(w[0] * 0.45, w[1] * 0.45, 1.0)], p.sub(n.scale(g)))
+        c.facet(like, [gem[4 + i], gem[8 + (i + 1) % 4], gem[8 + i]], [v3(q[0], q[1], 0.3), v3(w[0] * 0.45, w[1] * 0.45, 1.0), v3(q[0] * 0.45, q[1] * 0.45, 1.0)], p.sub(n.scale(g)))
+    }
+    for t in [[0u64, 1, 2], [0, 2, 3]] { c.facet(like, [gem[8 + t[0]], gem[8 + t[1]], gem[8 + t[2]]], [v3(0.0, 0.0, 1.0); 3], p.sub(n.scale(g))) }
+}
+
+priv fn Mesh.ball(mut c: Mesh, like: Vertex, size: math.Vec3, rows: u64, wide: u64) {
+    let rows = rows / c.pick(1, 2, 3)
+    let wide = wide / c.pick(1, 2, 3)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * std.f32.PI)
+        for k in 0..=wide {
+            let (sv, cv) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let n = v3(sn * cv, sn * sv, cs)
+            let _ = c.vertex(Vertex { pos: like.pos.add(n.mul(size)), normal: n.div(size), spot: n, ..like })
+        }
+    }
+    c.net(first, rows, wide)
+}
+/// A cushion of moss or leaves: a lumpy ball, flat below.
+priv fn Mesh.cushion(mut c: Mesh, like: Vertex, size: math.Vec3, own: u64) {
+    let rows = c.pick(9, 6, 4)
+    let wide = c.pick(14, 9, 6)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * std.f32.PI)
+        for k in 0..=wide {
+            let (sv, cv) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let lump = 1.0 + 0.34 * (piece(own * 97 + i * 14 + k % wide, 71) - 0.5) * (if i == 0 || i == rows { 0.0 } else { 1.0f32 })
+            let n = v3(sn * cv, cs, sn * sv)
+            let _ = c.vertex(Vertex { pos: like.pos.add(n.mul(size).scale(lump)).add(v3(0.0, if cs < 0.0 { -cs * size.y * 0.5 } else { 0.0 }, 0.0)), normal: n.div(size), spot: v3(cs, lump, 0.0), ..like })
+        }
+    }
+    c.net(first, rows, wide)
+}
+
+/// Where pillars of red rock stand on his back: how far to the side, where along it, how tall and how wide.
+const PILLARS: [[f32; 4]; 9] = [[0.17, 0.24, 0.30, 0.058], [0.09, 0.12, 0.24, 0.050], [0.25, 0.10, 0.20, 0.050], [0.14, -0.04, 0.27, 0.056], [0.06, -0.20, 0.17, 0.044], [0.21, -0.20, 0.18, 0.046], [0.11, -0.36, 0.20, 0.050], [0.04, -0.50, 0.12, 0.038], [0.18, -0.46, 0.12, 0.036]]
+/// Cushions of moss: to the side, along, how large.
+const MOSSES: [[f32; 3]; 9] = [[0.30, 0.22, 0.085], [0.27, 0.02, 0.070], [0.04, 0.20, 0.060], [0.17, 0.05, 0.075], [0.10, -0.12, 0.070], [0.25, -0.12, 0.060], [0.14, -0.28, 0.075], [0.05, -0.42, 0.060], [0.25, -0.36, 0.060]]
+
+/// What a place on his back is: the highest point of the skin above it.
+priv fn Plan.back(c: Plan, x: f32, z: f32) -> (math.Vec3, math.Vec3) {
+    let y = c.tall
+    while y > c.belly && c.off(v3(x, y, z)) > 0.0 { y -= 0.01 }
+    c.land(v3(x, y, z))
+}
+
+/// Everything that only Ramolith carries: a small mountain on his back with moss and an old tree, crystals along his horns, and
+/// stones that hover round them.
+pub fn Mesh.mountain(mut c: Mesh) {
+    let form = plan(c.stage)
+    if c.stage == 0 { return }
+    for m in [1.0f32, -1.0] {
+        let other: u64 = if m > 0.0 { 0 } else { 40 }
+        for i in 0..PILLARS.len() {
+            let k = PILLARS[i]
+            // The two sides differ by a hair.
+            let (p, n) = form.back(k[0], k[1])
+            let up = unit3(n.scale(0.55).add(v3(0.10 * (piece(i, 65) - 0.5), 1.0, -0.20)))
+            let q = on_side(p, m)
+            let pull = form.hang(q)
+            c.faceted(Vertex { pos: q, normal: math.Vec3.Y, kind: ROCK, part: PLATES, seed: piece(i + other, 66), pull }, on_side(p.sub(up.scale(0.03)), m), on_side(up, m), k[2] * mix(1.12, 1.34, piece(i + other, 67)), k[3] * 1.12, c.pick(7, 5, 4), [[0.0, 1.15], [0.35, 1.0], [0.72, 0.80], [0.95, 0.58], [1.0, 0.34]], i + other, 0.42)
+        }
+        for i in 0..MOSSES.len() {
+            let k = MOSSES[i]
+            let (p, n) = form.back(k[0], k[1])
+            let q = on_side(p.add(n.scale(0.032)), m)
+            c.cushion(Vertex { pos: q, normal: n, kind: MOSS, part: PLATES, seed: piece(i + other, 68), pull: form.hang(on_side(p, m)) }, v3(k[2], k[2] * 0.42, k[2] * 1.1), i + other)
+        }
+        // Three clumps of crystals on the outside of the curl: a large one in the middle and smaller ones that lean away from it.
+        for i in 0..18 {
+            let clump = i / 6
+            let one = i % 6
+            let u = [0.185f32, 0.285, 0.400][clump] + 0.028 * (one.to_f32() - 2.5) * (if one % 2 == 0 { 1.0 } else { -0.6f32 })
+            let (p, fat) = form.horn(u)
+            let away = unit3(p.sub(vec(form.horn_mid)))
+            let lean = unit3(away.add(form.horn_way(u).scale((one.to_f32() - 2.5) * (if one % 2 == 0 { 0.26 } else { -0.16f32 }))).add(v3(0.0, 0.0, (piece(i, 72) - 0.5) * 1.3)))
+            let size = [0.270f32, 0.235, 0.170][clump] * [0.55f32, 0.80, 1.0, 0.70, 0.45, 0.62][one] * mix(0.85, 1.15, piece(i, 74))
+            c.crystal(Vertex { pos: p, normal: lean, kind: CRYSTAL, part: HORNS, seed: piece(i, 75), pull: Pull { a: HEAD } }, on_side(p.add(lean.scale(fat * 0.72)), m), on_side(lean, m), size, size * 0.25, i)
+        }
+        // Stones that hover round the horn, large and small, some with a crystal below.
+        for i in 0..9 {
+            let a = 1.75 - 0.36 * i.to_f32() + 0.3 * (piece(i, 81) - 0.5)
+            let r = 0.62 + 0.17 * piece(i, 82)
+            let (sn, cs) = std.f32.sin_cos(a)
+            let mid = vec(form.horn_mid).add(v3(cs * r * 0.95, sn * r, -cs * r * 0.34 + 0.24 * (piece(i, 83) - 0.5)))
+            let size = 0.024 + 0.044 * piece(i + 3, 84) * piece(i + 3, 84)
+            let own = piece(i, 85)
+            let up = unit3(v3((piece(i, 86) - 0.5) * 0.9, 1.0, (piece(i, 87) - 0.5) * 0.9))
+            let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: ROCK, part: HORNS, seed: own, leaf: [0.0, 1.0], pull: Pull { a: HEAD } }
+            let q = on_side(mid, m)
+            let tall = size * mix(2.2, 3.2, own)
+            c.faceted(like, q.sub(on_side(up, m).scale(tall * 0.5)), on_side(up, m), tall, size, c.pick(5, 5, 4), [[0.0, 0.30], [0.24, 0.92], [0.70, 1.0], [1.0, 0.30]], i + 80 + other, 0.75)
+            if i % 2 == 0 || size > 0.045 { c.crystal(Vertex { kind: CRYSTAL, ..like }, q.sub(on_side(up, m).scale(tall * 0.42)), on_side(up, m).neg(), size * 1.0, size * 0.36, i + 90) }
+        }
+    }
+    // The tree stands on his right shoulder, bent by the wind.
+    let (p, _) = form.back(0.27, 0.20)
+    let root = v3(-p.x, p.y - 0.02, p.z)
+    let pull = form.hang(root)
+    let wood = Vertex { pos: root, normal: math.Vec3.Y, kind: BARK, part: PLATES, pull }
+    let fork = root.add(v3(-0.055, 0.135, 0.030))
+    c.limb(wood, root, root.add(v3(0.035, 0.085, 0.0)), fork, [0.026, 0.020, 0.017, 0.015], 1.0, c.pick(8, 4, 3), c.pick(8, 6, 4))
+    let ends: [[f32; 4]; 5] = [[-0.170, 0.045, 0.060, 0.080], [-0.080, 0.105, -0.050, 0.075], [0.070, 0.085, 0.040, 0.070], [-0.030, 0.140, 0.060, 0.078], [-0.110, 0.030, 0.130, 0.058]]
+    for i in 0..5 {
+        let e = ends[i]
+        let tip = fork.add(v3(e[0], e[1], e[2]))
+        c.limb(wood, fork, fork.lerp(tip, 0.5).add(v3(0.0, -0.022, 0.0)), tip, [0.014, 0.010, 0.006], 1.0, c.pick(6, 3, 2), c.pick(6, 5, 3))
+        c.cushion(Vertex { pos: tip.add(v3(0.0, 0.012, 0.0)), normal: math.Vec3.Y, kind: MOSS, part: PLATES, seed: piece(i, 69), leaf: [1.0, 0.0], pull }, v3(e[3], e[3] * 0.38, e[3] * 0.9), i + 30)
+    }
+}
+
+/// Grains of light that rise from between the plates.
+pub fn Mesh.embers(mut c: Mesh) {
+    let form = plan(c.stage)
+    for i in 0..14 {
+        let x = (piece(i, 21) * 2.0 - 1.0) * form.barrel.size[0] * 0.8
+        let z = mix(form.rump.mid[2], form.chest.mid[2], piece(i, 22))
+        let (p, _) = form.back(x.abs(), z)
+        let q = v3(x, p.y, p.z)
+        let first = c.verts.len().to_u32()
+        for k in 0..4 { let _ = c.vertex(Vertex { pos: q, normal: math.Vec3.Y, kind: EMBER, part: PLATES, seed: piece(i, 23), leaf: [(k % 2).to_f32(), (k / 2).to_f32()], pull: form.hang(q) }) }
+        for k in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + k) }
+    }
+}

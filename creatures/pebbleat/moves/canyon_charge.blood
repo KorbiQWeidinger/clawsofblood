@@ -1,0 +1,106 @@
+/// Canyon Charge: he scrapes the ground, lowers his horns and runs, faster and faster. The further he has run, the harder he hits.
+/// He runs straight through whoever stands in his way, and nothing but the end of the way stops him.
+namespace pebbleat_moves
+
+pub const CHARGE_FACTS: rules.Facts = rules.Facts { number: CANYON_CHARGE, key: "canyon-charge", name: "Canyon Charge", place: rules.DASH, element: rules.STONE, cost: 0.30, hurt: 34, reach: 14.0, windup: 0.45, busy: 2.05, lasts: 2.9 }
+/// Metres a second when he starts to run, and how much faster he gets every second.
+const STARTS: f32 = 5.0
+const GAINS: f32 = 13.0
+/// What even the shortest run does, in parts of the whole.
+const LEAST: f32 = 0.45
+
+/// He runs a little past his target.
+pub fn Attack.charge_goal(a: Attack, target: f32) -> f32 { std.f32.min(CHARGE_FACTS.reach, target + 1.6 * build(a.stage).might) }
+/// How far he has run at the second `t`.
+priv fn Attack.charged(a: Attack, t: f32) -> f32 {
+    let s = std.f32.max(0.0, t - CHARGE_FACTS.windup)
+    std.f32.min(a.far, STARTS * s + GAINS * 0.5 * s * s)
+}
+/// The second in which he has arrived.
+pub fn Attack.charge_ends(a: Attack) -> f32 { CHARGE_FACTS.windup + (std.f32.sqrt(STARTS * STARTS + 2.0 * GAINS * a.far) - STARTS) / GAINS }
+
+pub fn Attack.charge_step(mut a: Attack, mut m: Ram, near: Near, was: f32) {
+    let dt = a.time - was
+    let d = a.charged(a.time) - a.charged(was)
+    let free = std.f32.max(0.0, near.free[1] - build(a.stage).shy)
+    // Where the way ends sooner than he thought, the run ends too.
+    if d > free { a.far = a.charged(was) + free }
+    let go = std.f32.min(d, free)
+    let running = a.time < a.charge_ends()
+    // When he has arrived he slides on a little.
+    m.speed = if running { STARTS + GAINS * (a.time - CHARGE_FACTS.windup) } else { std.f32.min(m.speed, 1.5) * (1.0 - ease(7.0, dt)) }
+    m.slide(go / m.short() + (if running { 0.0 } else { m.speed * dt }), near)
+}
+
+/// Somebody is hit when his horns come past.
+pub fn Attack.charge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    let b = build(a.stage)
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    let dx = (at[0] - a.from[0]).to_f32()
+    let dz = (at[2] - a.from[2]).to_f32()
+    let along = sn * dx + cs * dz - b.shy * 0.9 - girth * 0.5
+    let side = (cs * dx - sn * dz).abs()
+    let high = (at[1] - a.from[1]).to_f32().abs()
+    if along > a.far || side > 0.62 * b.might + girth * 0.5 || high > 2.2 * b.might + girth || a.time <= CHARGE_FACTS.windup { return 0.0 }
+    // Whoever already stands at his horns is hit at once.
+    let start = std.f32.max(along, 0.001)
+    if along < -b.shy - girth || !(a.charged(was) < start && a.charged(a.time) >= start) { return 0.0 }
+    LEAST + (1.0 - LEAST) * sat(start / (CHARGE_FACTS.reach - 2.0))
+}
+
+pub fn Attack.charge_pose(a: Attack, mut j: [f32; 36]) {
+    let t = a.time
+    let end = a.charge_ends()
+    let low = hill(0.05, 0.30, end, end + 0.40, t)
+    let wait = hill(0.0, 0.10, 0.36, 0.48, t)
+    // He leans back, scrapes twice with his left front hoof, and then his horns are the first thing to arrive.
+    let scrape = wait * std.f32.sin(t * 26.0)
+    j[0] -= 0.05 * low + 0.03 * wait
+    j[20] -= 0.10 * wait
+    j[1] -= 0.06 * low
+    j[11] -= 0.62 * low
+    j[6] -= 0.52 * low
+    j[28] += 0.14 * scrape - 0.05 * wait
+    j[29] += 0.07 * wait * (1.0 + std.f32.cos(t * 26.0)) * 0.5
+    j[9] += 0.45 * low
+    // He stops with all four hooves against the ground.
+    let stop = hill(end - 0.02, end + 0.08, end + 0.16, end + 0.42, t)
+    j[1] += 0.12 * stop
+    j[20] -= 0.14 * stop
+    j[0] -= 0.09 * stop
+    for side in 0..2 { j[17 + side] -= 0.55 * low }
+    j[14] = std.f32.max(j[14], low * mix(0.45, 1.0, sat(a.charged(t) / 9.0)))
+}
+
+pub fn Attack.charge_show(a: Attack, mut out: Seen) {
+    let t = a.time
+    let b = build(a.stage)
+    let end = a.charge_ends()
+    let run = a.charged(t)
+    let start = CHARGE_FACTS.windup
+    if t > 0.10 { out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: t - 0.10, seed: a.seed(), at: place(a.from, a.yaw, b.side, 0.0, b.fore - 0.2), size: 0.22 * b.might, way: [0.05, 0.0, 0.0], more: 8.0 }) }
+    if t < start { return }
+    // Broken ground flies up where his hooves have struck it, more the faster he is.
+    for i in 0..9 {
+        let d = 0.6 + 1.55 * i.to_f32()
+        if d > a.far { break }
+        let s = t - start - (std.f32.sqrt(STARTS * STARTS + 2.0 * GAINS * d) - STARTS) / GAINS
+        if s > 0.0 { out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed() + i.to_f32() * 0.37, at: place(a.from, a.yaw, b.side * (if i % 2 == 0 { 0.8 } else { -0.8f32 }), 0.0, d - 0.4), size: (0.26 + 0.05 * i.to_f32()) * b.might, way: [0.10, 0.0, 0.0], more: 13.0 }) }
+    }
+    // The light of his crystals stays behind for a moment.
+    let gone = 1.0 - smooth(end - 0.05, end + 0.55, t)
+    let tail = place(a.from, a.yaw, 0.0, 0.0, std.f32.max(0.0, run - 5.5))
+    let head = place(a.from, a.yaw, 0.0, 0.0, std.f32.max(0.05, run - 0.2 * b.might))
+    out.lights.add(slizzle_moves.Light { what: slizzle_moves.TRACK, strong: 0.55 * gone * sat(run / 2.0), time: t, seed: a.seed(), at: tail, size: 0.34 * b.might, way: [head[0].to_f32(), head[1].to_f32(), head[2].to_f32()] })
+    if a.many > 0 {
+        // Where he meets his target.
+        let hit = flat(a.from, a.at[0]) - b.shy * 0.9
+        let s = t - start - (std.f32.sqrt(STARTS * STARTS + 2.0 * GAINS * std.f32.max(0.0, hit)) - STARTS) / GAINS
+        if s > 0.0 && hit <= a.far {
+            let at = [a.at[0][0], a.feet[0], a.at[0][2]]
+            out.lights.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: 0.9 - smooth(0.08, 0.32, s), time: t, seed: a.seed(), at, size: 0.4 + 5.0 * s, way: [0.4, 0.0, 0.0], more: 0.45 })
+            out.lights.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed(), at: a.at[0], size: 1.8 })
+            out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed() + 2.0, at: a.at[0], size: 1.0, more: 26.0 })
+        }
+    }
+}

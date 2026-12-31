@@ -1,0 +1,186 @@
+/// Checks what the ram's moves have to hold: he climbs what no other can, he never goes into water, he jumps down and lands, no
+/// hoof slides, and every attack does what the book says.
+namespace pebbleat_moves
+
+const DT: f32 = 1.0 / 60.0
+
+priv fn rock(_x: f64, _z: f64) -> rules.Spot { rules.Spot {} }
+/// Rises by `steep` metres a metre from 4 metres on along +z, 3 metres high.
+priv fn cliff(z: f64, steep: f32) -> rules.Spot { rules.Spot { height: std.f32.clamp((z.to_f32() - 4.0) * steep, 0.0, 3.0) } }
+priv fn shore(z: f64, deep: f32) -> rules.Spot { if z > 6.0 { rules.Spot { kind: rules.WATERY, depth: deep } } else { rules.Spot {} } }
+
+/// He goes along +z for `n` steps in a land that `ask` answers for.
+priv fn went(stage: u64, n: u64, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> Ram {
+    let m = Ram { stage }
+    for _ in 0..n { m.step(rules.Wish { go: 1.0 }, Near.of(m, ask, within), DT) }
+    m
+}
+/// Does attack `kind` at `targets` from its beginning to its end on flat rock, `dt` seconds at a time. How much of its hurt each
+/// of them got, and where he is afterwards.
+priv fn done(stage: u64, kind: u32, targets: [[f64; 3]], dt: f32) -> ([f32; 5], Ram) {
+    let m = Ram { stage }
+    let a = Attack {}.begin(kind, m, targets, { x, z => rock(x, z) }, { x, y, z => open(x, y, z) })
+    let got: [f32; 5] = [0.0; 5]
+    while a.on() {
+        let was = a.time
+        let now = a
+        a.step(mut m, Near.of(m, { x, z => rules.Spot { height: now.lifts(x, z) } }, { x, y, z => open(x, y, z) }), dt)
+        for i in 0..targets.len() { got[i] += a.touch(was, targets[i], 0.4) }
+    }
+    (got, m)
+}
+
+test "both forms and his own attacks are written down as everybody's are" {
+    let own: [rules.Facts] = [CHARGE_FACTS, RING_FACTS, HAMMER_FACTS, STEP_FACTS, FALL_FACTS]
+    assert rules.wrong([form(0), form(1)], own) == ""
+    assert ROCK_TOSS == magmole_moves.ROCK_TOSS && QUAKE == magmole_moves.QUAKE
+    for k in KNOWN { assert facts(k).number == k && facts(k).name != "" && (shared(k) || rules.family_of_attack(k) == rules.family_of(form(0).number)) }
+    // What begins on a button is of that button's type, and the later form knows all the first one does.
+    for stage in 0..FORMS {
+        for p in 0..4u64 { assert facts(form(stage).begins[p]).place == p.to_u32() && facts(form(stage).begins[p]).level == 1 }
+        for k in form(stage).knows { assert k == 0 || known(k) && knows(1, k) }
+    }
+}
+
+test "he gathers his speed, goes where he is sent, and stands still again" {
+    for stage in 0..FORMS {
+        let m = Ram { stage }
+        for _ in 0..300 { m.step(rules.Wish { aim: 1.2, go: 1.0 }, Near.of(m, { x, z => rock(x, z) }, { x, y, z => open(x, y, z) }), DT) }
+        assert m.speed > form(stage).run * 0.95 && m.speed <= form(stage).run && (m.yaw - 1.2).abs() < 0.05 && m.y == 0.0
+        for _ in 0..240 { m.step(rules.Wish {}, Near.of(m, { x, z => rock(x, z) }, { x, y, z => open(x, y, z) }), DT) }
+        assert m.speed == 0.0
+    }
+}
+
+test "a standing hoof does not slide over the ground" {
+    for stage in 0..FORMS {
+        for go in [0.25f32, 1.0] {
+            let m = Ram { stage }
+            let stood: u32 = 0
+            for i in 0..500 {
+                let before = m
+                m.step(rules.Wish { go }, Near.of(m, { x, z => rock(x, z) }, { x, y, z => open(x, y, z) }), DT)
+                if i < 300 { continue }
+                for k in 0..4u64 {
+                    let (_, a, high) = before.hoof(k)
+                    let (_, b, still) = m.hoof(k)
+                    if high == 0.0 && still == 0.0 && b < a {
+                        stood += 1
+                        assert ((m.z - before.z).to_f32() + b - a).abs() < 0.003
+                    }
+                }
+            }
+            assert stood > 150
+        }
+    }
+}
+
+test "he climbs what is steep, but not a wall, and jumps down where the ground ends" {
+    for stage in 0..FORMS {
+        let up = went(stage, 420, { _x, z => cliff(z, STEEP - 0.1) }, { x, y, z => open(x, y, z) })
+        assert up.z > 5.5 && up.y > 2.9
+        let wall = went(stage, 420, { _x, z => cliff(z, STEEP + 0.8) }, { x, y, z => open(x, y, z) })
+        assert wall.z < 4.1 && wall.y < 0.3
+        // From a table of rock, 3 metres high, that ends after 4 metres.
+        let m = Ram { stage, y: 3.0 }
+        let fell = false
+        for _ in 0..420 {
+            m.step(rules.Wish { go: 1.0 }, Near.of(m, { _x, z => rules.Spot { height: if z > 4.0 { 0.0 } else { 3.0 } } }, { x, y, z => open(x, y, z) }), DT)
+            fell = fell || m.fall > 3.0
+            assert m.y >= 0.0
+        }
+        assert fell && m.fall == 0.0 && m.y == 0.0 && m.z > 4.5
+    }
+}
+
+test "he never goes into water or into what is solid, but he wades" {
+    for stage in 0..FORMS {
+        assert went(stage, 600, { _x, z => shore(z, 2.0) }, { x, y, z => open(x, y, z) }).z < 6.0
+        assert went(stage, 600, { x, z => rock(x, z) }, { _x, _y, z => z > 6.0 && z < 7.0 }).z < 6.0
+        assert went(stage, 600, { _x, z => shore(z, 0.1) }, { x, y, z => open(x, y, z) }).z > 7.0
+        // Not even a charge or a leap takes him there.
+        for kind in [CANYON_CHARGE, HORN_HAMMER] {
+            let m = Ram { stage, z: 3.0 }
+            let a = Attack {}.begin(kind, m, [[0.0, 0.5, 9.0]], { _x, z => shore(z, 2.0) }, { x, y, z => open(x, y, z) })
+            while a.on() {
+                a.step(mut m, Near.of(m, { _x, z => shore(z, 2.0) }, { x, y, z => open(x, y, z) }), DT)
+                assert m.z < 6.0
+            }
+        }
+    }
+}
+
+test "every attack hits whom it is aimed at, and nobody who stands far away" {
+    for stage in 0..FORMS {
+        for kind in form(stage).knows {
+            if kind == 0 { continue }
+            let near = if kind == ROCK_STEP { 1.8 } else { 3.0f64 }
+            let (got, _) = done(stage, kind, [[0.0, 0.5, near], [0.0, 0.5, -40.0]], DT)
+            assert got[0] > 0.3 && got[0] < 1.01 && got[1] == 0.0
+        }
+    }
+}
+
+test "the further he has charged, the harder he hits, and he stops behind his target" {
+    for stage in 0..FORMS {
+        let last: f32 = 0.0
+        for far in [2.0f64, 5.0, 8.0, 11.0] {
+            let (got, m) = done(stage, CANYON_CHARGE, [[0.0, 0.5, far]], DT)
+            assert got[0] > last && got[0] <= 1.0
+            assert m.z > far && m.z < far + 2.8
+            last = got[0]
+        }
+        assert last > 0.85
+    }
+}
+
+test "a rock step lifts him, holds him, and sets him down again" {
+    for stage in 0..FORMS {
+        let m = Ram { stage }
+        let a = Attack {}.begin(ROCK_STEP, m, [], { x, z => rock(x, z) }, { x, y, z => open(x, y, z) })
+        let top: f64 = 0.0
+        while a.on() {
+            let now = a
+            let near = Near.of(m, { x, z => rules.Spot { height: now.lifts(x, z) } }, { x, y, z => open(x, y, z) })
+            if a.busy() { a.step(mut m, near, DT) } else {
+                a.step(mut m, near, DT)
+                m.step(rules.Wish {}, near, DT)
+            }
+            top = std.f64.max(top, m.y)
+            // His hooves stay on it, also while it sinks.
+            assert (m.y - a.lifts(0.0, 0.0).to_f64()).abs() < 0.8 && (a.time < 1.0 || (m.y - a.lifts(0.0, 0.0).to_f64()).abs() < 0.12)
+        }
+        assert top > 3.4 && m.y < 0.01 && step_height(0.0) == 0.0 && step_height(facts(ROCK_STEP).lasts) == 0.0
+    }
+}
+
+test "mountainfall hurts each of three targets three times" {
+    let (got, _) = done(1, MOUNTAINFALL, [[0.0, 0.5, 9.0], [5.0, 0.5, 9.0], [-5.0, 0.5, 9.0]], DT)
+    for i in 0..3 { assert got[i] > 0.99 && got[i] < 1.4 }
+}
+
+test "slow and fast devices see the same" {
+    for kind in form(1).knows {
+        if kind == 0 { continue }
+        let (a, m) = done(1, kind, [[0.0, 0.5, 2.0]], 1.0 / 120.0)
+        let (b, n) = done(1, kind, [[0.0, 0.5, 2.0]], 1.0 / 25.0)
+        assert (a[0] - b[0]).abs() < 0.01 && (m.z - n.z).abs() < 0.12
+    }
+}
+
+test "every pose of every attack is made of real numbers, and ends where it began" {
+    for stage in 0..FORMS {
+        let rest = pose_of(Ram { stage }, Attack {}, 0.0)
+        for kind in form(stage).knows {
+            if kind == 0 { continue }
+            let a = Attack {}.begin(kind, Ram { stage }, [[0.0, 0.5, 3.0]], { x, z => rock(x, z) }, { x, y, z => open(x, y, z) })
+            for i in 0..(facts(kind).lasts * 60.0).to_u64() {
+                a.time = i.to_f32() * DT
+                for v in pose_of(Ram { stage }, a, 0.0) { assert v > -3.2 && v < 3.2 }
+            }
+            a.time = facts(kind).lasts - 0.001
+            let j = pose_of(Ram { stage }, a, 0.0)
+            for i in 0..36u64 { assert (j[i] - rest[i]).abs() < 0.02 }
+        }
+    }
+}
