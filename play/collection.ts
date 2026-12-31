@@ -73,7 +73,7 @@ const Collection = (() => {
     lose(met: (seed: number) => number) {
       if (!m) return -1; const n = list.length, left = list, gone = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, Date.now()); });
       keep(); if (side && !sealed && !left.includes(worn)) remember(worn);
-      if (side && real && !sealed && Together.links) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
+      if (side && real && !sealed && (Together.links || Helper.up)) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
       return gone;
     },
     /** Puts one point into one of the six values. */

@@ -370,6 +370,25 @@ fn Node.keeping(mut n: Node) {
         let to = n.keep.cries[i].from
         if n.open(to) { n.task(SURE, to, b) }
     }
+    // Also alone: then only the helper can have vouched, see play/helper.ts.
+    if n.keep.laid.len() > 0 {
+        if n.keep.done_at > 0.0 && (now >= n.keep.done_at || n.keep.vouches.len() >= VOUCHERS) {
+            let b = std.mem.take(mut n.keep.laid)
+            b[b.len() - 1] = n.keep.vouches.len().to_u8()
+            for v in n.keep.vouches { b.push_bytes(v) }
+            n.keep.mark.clear()
+            if read_stone(b) is .Some(s) {
+                n.keep.number = std.num.max(n.keep.number, s.number)
+                let _ = n.shelve(s)
+                n.spread(b, SPREAD, 0)
+                n.task(STANDS, 0, b)
+            }
+        } else if n.keep.done_at == 0.0 && now >= n.keep.ask_at {
+            n.keep.ask_at = now + 8.0
+            let ask = n.keep.ask.clone()
+            for id in n.some_links(ASKED, 0) { n.task(SURE, id, ask.clone()) }
+        }
+    }
     if n.degree() == 0 {
         n.keep.lone = true
         return
@@ -392,24 +411,6 @@ fn Node.keeping(mut n: Node) {
         b.push_u64_le(n.keep.login)
         b.push_bytes(n.keep.oath)
         for l in n.links { if l.stage is .Open { n.todo.push(Task { kind: SURE, to: l.id, body: b.clone() }) } }
-    }
-    if n.keep.laid.len() > 0 {
-        if n.keep.done_at > 0.0 && (now >= n.keep.done_at || n.keep.vouches.len() >= VOUCHERS) {
-            let b = std.mem.take(mut n.keep.laid)
-            b[b.len() - 1] = n.keep.vouches.len().to_u8()
-            for v in n.keep.vouches { b.push_bytes(v) }
-            n.keep.mark.clear()
-            if read_stone(b) is .Some(s) {
-                n.keep.number = std.num.max(n.keep.number, s.number)
-                let _ = n.shelve(s)
-                n.spread(b, SPREAD, 0)
-                n.task(STANDS, 0, b)
-            }
-        } else if n.keep.done_at == 0.0 && now >= n.keep.ask_at {
-            n.keep.ask_at = now + 8.0
-            let ask = n.keep.ask.clone()
-            for id in n.some_links(ASKED, 0) { n.task(SURE, id, ask.clone()) }
-        }
     }
     if now >= n.keep.give_at {
         n.keep.give_at = now + 1.0

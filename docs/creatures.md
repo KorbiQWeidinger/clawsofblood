@@ -24,6 +24,19 @@ A later form, such as `creatures/thunderhoo/`, is a package of its own that bega
 
 Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds on them.
 
+## Facts and numbers
+
+`engine/rules/` holds the records that all creatures share. It knows none of them. A creature's package becomes a member of `workspace.blood` to use it.
+
+- **`Form`** (`form.blood`) is one form of a creature: number, name, element, the level that opens it, size, speeds, how high it flies, which ground it never enters, its attacks. A creature answers `form(stage)` with it. What an evolution unlocks is a number there, never an `if` in the rules. What only one creature needs stands in a record of its own beside it.
+- **`Facts`** (`attack.blood`) is one attack: number, name, type, element, level, cost, damage, reach and times.
+- **`Wish`** and **`Spot`** (`near.blood`) are what a creature is asked to do and what a biome says about a place.
+- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, a second Frost creature, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
+- **An attack of another family is borrowed by its number**, never copied.
+- Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
+
+Hoozap, the dragon and the snake were built before and still have records of their own.
+
 ## Shape
 
 The bird is a mesh of about 100,000 triangles, grown in Blood in this order:
@@ -144,6 +157,7 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
+- **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
 ## Attacks
