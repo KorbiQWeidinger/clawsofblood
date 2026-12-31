@@ -1,0 +1,198 @@
+/// The joints. A pose is 36 numbers, and may be followed by eight more; from it every joint gets a turn and a shift, which the
+/// graphics card applies to the piece that hangs on it. With all numbers at 0 nothing moves, except for its breath.
+///
+/// The numbers, in radians where nothing else is said:
+///
+///     0 how far the body is lifted, in metres   1 nose up   2 leaning to its right   3 turned to its left
+///     4, 5, 6 the head up, to its left, tilted
+///     7 the tail curled further forward   8 the tail to its left   9 how far the beads of the tail part, in metres
+///     10 the sting tipped down   11 legs drawn in, 0 to 1
+///     12, 13, 14 where the big claw goes: outward, up, ahead, in metres, and 15 tipped up
+///     16, 17, 18 the same for the small claw, and 19 tipped up
+///     20, 21, 22 which way is up in the world, as it sees it. All 0 when it stands upright: only the light asks for it
+///     23 how brightly its crystals shine, 0 to 1    24, 25 the big and the small claw turned to its left    26 free
+///     27 its claws open further, or shut below 0
+///     28 how many rounds its legs have made   29, 30, 31 how far one round takes it: ahead, to its left (metres), and turned to its left
+///     32 how far the legs go along with the body instead of standing on the ground, 0 to 1   33 how much wider it stands, in parts
+///     34, 35 free   36 to 43 how high the ground is under each foot, in metres, the front ones first and each time its left one first
+namespace scorpyst
+
+pub const POSE: u64 = 36
+pub const LONG: u64 = 44
+
+pub const ROOT: u64 = 0
+pub const HEAD: u64 = 1
+/// One for each bead. The sting hangs on the last one.
+pub const TAIL: u64 = 2
+/// The upper and the lower part of the arm on its right, then its claw, whose second half has a joint of its own.
+pub const BIG_ARM: u64 = 10
+pub const GEODE: u64 = 12
+pub const SMALL_ARM: u64 = 14
+pub const PINCER: u64 = 16
+pub const THUMB: u64 = 17
+/// Two joints for each leg, hip and knee: the front ones first, and each time its left one first.
+pub const LEG: u64 = 18
+/// Mirrored in `look/shaders.blood`.
+pub const JOINTS: u64 = 34
+
+@derive(Copy)
+pub struct Turn { pub q: math.Quat, pub t: math.Vec3 }
+pub fn Turn.of(o: Turn, p: math.Vec3) -> math.Vec3 { o.q.mul_vec3(p).add(o.t) }
+/// `turn` round the joint that rests at `from`, which is now at `to`.
+priv fn round_joint(turn: math.Quat, from: math.Vec3, to: math.Vec3) -> Turn { Turn { q: turn, t: to.sub(turn.mul_vec3(from)) } }
+
+priv fn qx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+priv fn qy(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+priv fn qz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+
+/// The turn that takes direction `d` with the side `n` to `d2` with `n2`.
+priv fn swing(d: math.Vec3, n: math.Vec3, d2: math.Vec3, n2: math.Vec3) -> math.Quat {
+    let a = unit3(d)
+    let b = unit3(n.sub(a.scale(n.dot(a))))
+    let e = unit3(d2)
+    let f = unit3(n2.sub(e.scale(n2.dot(e))))
+    let first = math.Quat.from_rotation_arc(a, e)
+    let g = first.mul_vec3(b)
+    math.Quat.from_axis_angle(e, std.f32.atan2(g.cross(f).dot(e), g.dot(f))).mul(first)
+}
+
+/// Bends a limb so that its end comes to `goal`: turns of its upper and lower part, where its middle joint is and where its
+/// end gets to. `root` is where its root is now, `body` how the body is turned.
+priv fn reach(rest: [math.Vec3; 3], root: math.Vec3, body: math.Quat, goal: math.Vec3) -> (math.Quat, math.Quat, math.Vec3, math.Vec3) {
+    let a = rest[1].distance(rest[0])
+    let b = rest[2].distance(rest[1])
+    let to = goal.sub(root)
+    let far = std.f32.clamp(to.length(), (a - b).abs() + 0.03, (a + b) * 0.998)
+    let way = unit3(to)
+    let end = root.add(way.scale(far))
+    // The middle joint stays on the side where it is at rest.
+    let line = unit3(rest[2].sub(rest[0]))
+    let bow = rest[1].sub(rest[0])
+    let out = body.mul_vec3(unit3(bow.sub(line.scale(bow.dot(line)))))
+    let side = unit3(out.sub(way.scale(out.dot(way))))
+    let x = (a * a - b * b + far * far) / (2.0 * far)
+    let knee = root.add(way.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(0.0, a * a - x * x))))
+    let n = unit3(rest[1].sub(rest[0]).cross(rest[2].sub(rest[1])))
+    let n2 = unit3(knee.sub(root).cross(end.sub(knee)))
+    (swing(rest[1].sub(rest[0]), n, knee.sub(root), n2), swing(rest[2].sub(rest[1]), n, end.sub(knee), n2), knee, end)
+}
+
+/// How much of a round a foot stands on the ground.
+pub const STANDS: f32 = 0.60
+/// When each pair of legs takes its step. Two legs that are neighbours never step together.
+const TURNS: [f32; 4] = [0.0, 0.44, 0.88, 0.32]
+
+/// Where foot `k` is on its round: how much of a round's way it is ahead of its place, from a half to minus a half, and how
+/// high it is lifted, 0 to 1. A standing foot goes back exactly as fast as the body goes ahead, so it never slides.
+pub fn step_of(pace: f32, k: u64) -> (f32, f32) {
+    let p = pace + TURNS[k / 2] + 0.5 * (k % 2).to_f32()
+    let p = p - std.f32.floor(p)
+    if p < STANDS { return (STANDS * (0.5 - p / STANDS), 0.0) }
+    let q = (p - STANDS) / (1.0 - STANDS)
+    (STANDS * (q * q * (3.0 - 2.0 * q) - 0.5), std.f32.sin(q * std.f32.PI))
+}
+
+/// Where every joint is at rest.
+pub fn joint_places(stage: u64) -> [math.Vec3; 34] {
+    let b = plan(stage)
+    let out: [math.Vec3; 34] = [math.Vec3.ZERO; 34]
+    out[ROOT] = vec(b.body)
+    out[HEAD] = vec(b.neck)
+    for i in 0..BEADS { out[TAIL + i] = if i < b.beads { b.hinge(i) } else { b.bead(b.beads - 1) } }
+    out[BIG_ARM] = on_side(vec(b.big.root), -1.0)
+    out[BIG_ARM + 1] = on_side(vec(b.big.elbow), -1.0)
+    out[GEODE] = on_side(vec(b.big.wrist), -1.0)
+    // The halves of the second form's claw turn at its back.
+    let back = v3(-b.big.claw[0], b.big.claw[1], b.big.claw[2] - b.geode[2] * 0.80)
+    if stage == 1 { out[GEODE] = back }
+    out[GEODE + 1] = back
+    out[SMALL_ARM] = vec(b.small.root)
+    out[SMALL_ARM + 1] = vec(b.small.elbow)
+    out[PINCER] = vec(b.small.wrist)
+    out[THUMB] = vec(b.small.claw).add(v3(0.0, -b.pincer * 0.3, 0.0))
+    for i in 0..4 {
+        for side in 0..2 {
+            let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+            out[LEG + (i * 2 + side) * 2] = on_side(vec(b.hip[i]), m)
+            out[LEG + (i * 2 + side) * 2 + 1] = on_side(vec(b.knee[i]), m)
+        }
+    }
+    out
+}
+
+pub fn pose(stage: u64, r: [f32], time: f32) -> [Turn; 34] {
+    let b = plan(stage)
+    let at = joint_places(stage)
+    let out: [Turn; 34] = [Turn { q: math.Quat.IDENTITY, t: math.Vec3.ZERO }; 34]
+    let slow = if stage == 0 { 1.0 } else { 0.78f32 }
+    let breath = std.f32.sin(time * 1.5 * slow)
+    let sway = std.f32.sin(time * 0.7 * slow)
+    let tuck = step01(0.0, 1.0, r[11])
+    let calm = 1.0 - tuck
+    let root = round_joint(qy(r[3]).mul(qz(-r[2])).mul(qx(-r[1])), at[ROOT], at[ROOT].add(v3(0.0, r[0] + 0.005 * breath * calm, 0.0)))
+    out[ROOT] = root
+    out[HEAD] = round_joint(root.q.mul(qy(r[5] + 0.030 * sway * calm)).mul(qx(-r[4] + 0.015 * breath * calm)).mul(qz(r[6])), at[HEAD], root.of(at[HEAD]))
+    // The tail: every bead turns a little more than the one before it.
+    let q = root.q
+    let before = ROOT
+    let n = b.beads.to_f32()
+    for i in 0..BEADS {
+        let j = TAIL + i
+        if i >= b.beads { out[j] = out[before]; continue }
+        let k = i.to_f32()
+        let wave = 0.030 * std.f32.sin(time * 1.1 * slow - k * 0.7) * calm
+        // Curled, the upper beads bend most.
+        q = q.mul(qy((r[8] / n + 0.035 * std.f32.sin(time * 0.8 * slow - k * 0.6) * calm))).mul(qx(r[7] / n * mix(0.6, 1.4, k / n) + wave + (if i + 1 == b.beads { r[10] } else { 0.0 })))
+        let to = out[before].of(at[j])
+        out[j] = round_joint(q, at[j], to.add(q.mul_vec3(b.along(i)).scale(r[9] / n)))
+        before = j
+    }
+    // The arms go along with the body, and their wrists to where they are asked.
+    for side in 0..2 {
+        let first = if side == 0 { BIG_ARM } else { SMALL_ARM }
+        let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+        let arm = if side == 0 { b.big } else { b.small }
+        let o = 12 + side * 4
+        let rest: [math.Vec3; 3] = [on_side(vec(arm.root), m), on_side(vec(arm.elbow), m), on_side(vec(arm.wrist), m)]
+        let idle = 0.006 * std.f32.sin(time * 1.5 * slow - 0.8 - side.to_f32()) * calm
+        let goal = root.of(rest[2].add(v3(r[o] * m, r[o + 1] + idle, r[o + 2])))
+        let (upper, lower, elbow, wrist) = reach(rest, root.of(rest[0]), root.q, goal)
+        out[first] = round_joint(upper, rest[0], root.of(rest[0]))
+        out[first + 1] = round_joint(lower, rest[1], elbow)
+        let hand = root.q.mul(qy(r[24 + side])).mul(qx(-r[o + 3]))
+        let claw = round_joint(hand, rest[2], wrist)
+        if side == 0 {
+            out[GEODE] = claw
+            out[GEODE + 1] = claw
+            if stage == 1 {
+                // At rest the gate stands open a little.
+                let open = 0.24 * (1.0 + r[27])
+                out[GEODE] = round_joint(hand.mul(qy(-open)), at[GEODE], claw.of(at[GEODE]))
+                out[GEODE + 1] = round_joint(hand.mul(qy(open)), at[GEODE + 1], claw.of(at[GEODE + 1]))
+            }
+        } else {
+            out[PINCER] = claw
+            out[THUMB] = round_joint(hand.mul(qx(0.40 * r[27] + 0.03 * sway * calm)), at[THUMB], claw.of(at[THUMB]))
+        }
+    }
+    for k in 0..8 {
+        let i = k / 2
+        let m: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let rest: [math.Vec3; 3] = [on_side(vec(b.hip[i]), m), on_side(vec(b.knee[i]), m), on_side(vec(b.foot[i]), m)]
+        let (part, high) = step_of(r[28], k)
+        let goes = sat((r[29].abs() + r[30].abs()) * 6.0 + r[31].abs() * 4.0)
+        // Over one round the ground passes below it, and turns.
+        let (sn, cs) = std.f32.sin_cos(r[31] * part)
+        let wide = 1.0 + r[33]
+        let p = v3(rest[2].x * wide, 0.0, rest[2].z * wide)
+        let ground: f32 = if r.len() >= LONG { r[36 + k] } else { 0.0 }
+        let foot = v3(p.x * cs + p.z * sn + r[30] * part, ground + 0.13 * b.leg * high * goes, p.z * cs - p.x * sn + r[29] * part)
+        // Drawn in, the legs lie along the body and point back.
+        let folded = root.of(v3(rest[2].x * 0.74, b.body[1] - b.girth[1] * 0.75, rest[2].z * 0.60 - b.girth[2] * 0.62))
+        let goal = foot.lerp(root.of(foot), r[32]).lerp(folded, tuck)
+        let (upper, lower, knee, _) = reach(rest, root.of(rest[0]), root.q, goal)
+        out[LEG + k * 2] = round_joint(upper, rest[0], root.of(rest[0]))
+        out[LEG + k * 2 + 1] = round_joint(lower, rest[1], knee)
+    }
+    out
+}

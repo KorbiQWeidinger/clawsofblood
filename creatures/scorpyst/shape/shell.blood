@@ -1,0 +1,121 @@
+/// The hard pieces: closed shells of moss agate, each round one middle. Most have an opening. Along its edge the stone is cut,
+/// and shows a band of white agate between two lines of gold; behind it the shell is hollow, and lined with small crystals.
+namespace scorpyst
+
+/// How one piece is shaped. `mid` lies inside, and every ray from there meets the surface once.
+@derive(Copy)
+pub struct Piece {
+    pub mid: math.Vec3
+    /// Where its opening looks. The net has its pole there.
+    pub pole: math.Vec3
+    /// How wide the band of agate is, how deep the opening, and whether crystals line it.
+    pub band: f32 = 0.040
+    pub deep: f32 = 0.030
+    pub lined: bool = false
+    /// How far the edge strays, in metres, and which of all edges it is.
+    pub stray: f32 = 0.020
+    pub own: f32 = 0.0
+    /// How many plates of stone there are to a metre.
+    pub plates: f32 = 14.0
+    /// Cells of its net from pole to pole, and round.
+    pub rows: u64 = 20
+    pub wide: u64 = 26
+}
+
+/// The way from the middle of an egg to its skin and beyond: below zero inside. `size` is how far it reaches along x, y, z.
+pub fn egg(p: math.Vec3, mid: math.Vec3, size: math.Vec3) -> f32 {
+    let q = p.sub(mid).div(size)
+    let k = std.f32.sqrt(q.length_sq())
+    if k < 1.0e-4 { return -std.f32.min(size.x, std.f32.min(size.y, size.z)) }
+    k * (k - 1.0) / std.f32.sqrt(q.div(size).length_sq())
+}
+/// The same for one that lies along `way`, `long` far to each end and `fat` thick.
+pub fn bean(p: math.Vec3, mid: math.Vec3, way: math.Vec3, long: f32, fat: f32) -> f32 {
+    let q = p.sub(mid)
+    let z = q.dot(way)
+    let r = std.f32.sqrt(std.f32.max(0.0, q.length_sq() - z * z))
+    egg(v3(r, 0.0, z), math.Vec3.ZERO, v3(fat, fat, long))
+}
+/// The smaller of two distances, rounded where they are closer than `k`.
+pub fn melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(0.0, k - (a - b).abs()) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+
+pub fn slope(p: math.Vec3, f: math.Vec3 -> f32) -> math.Vec3 {
+    let e: f32 = 0.003
+    unit3(v3(f(p.add(v3(e, 0.0, 0.0))) - f(p.sub(v3(e, 0.0, 0.0))), f(p.add(v3(0.0, e, 0.0))) - f(p.sub(v3(0.0, e, 0.0))), f(p.add(v3(0.0, 0.0, e))) - f(p.sub(v3(0.0, 0.0, e)))))
+}
+/// Where the way from `from` along `d` leaves the shape `f`.
+pub fn leaves(from: math.Vec3, d: math.Vec3, f: math.Vec3 -> f32) -> math.Vec3 {
+    let t: f32 = 0.0
+    for _ in 0..40 {
+        let k = f(from.add(d.scale(t)))
+        if k > -0.0004 { break }
+        t += std.f32.max(-k * 0.92, 0.0004)
+    }
+    from.add(d.scale(t))
+}
+
+/// How the edge of an opening strays: long waves with small teeth on them.
+pub fn strays(p: math.Vec3, own: f32) -> f32 {
+    let q = p.add(v3(own * 7.0, own * 3.0, own * 5.0))
+    (noise(q.scale(8.5)) - 0.5) * 1.5 + (noise(q.scale(21.0)) - 0.5) * 0.9
+}
+
+/// Direction `u` from the pole to the other end, `v` round it.
+pub fn Piece.ray(s: Piece, u: f32, v: f32) -> math.Vec3 {
+    let (x, y) = across(s.pole)
+    let (sn, cs) = std.f32.sin_cos(u * std.f32.PI)
+    let (sv, cv) = std.f32.sin_cos(v * std.f32.TAU)
+    s.pole.scale(cs).add(x.scale(sn * cv)).add(y.scale(sn * sv))
+}
+
+/// A point of the piece on the ray `d`: the place, the way out, and how far inside its opening it lies, below zero outside.
+pub fn Piece.at(s: Piece, d: math.Vec3, f: math.Vec3 -> f32, rim: math.Vec3 -> f32) -> (math.Vec3, math.Vec3, f32) {
+    let p = leaves(s.mid, d, f)
+    let n = slope(p, f)
+    let r = rim(p)
+    let r = if r > -0.25 { r + strays(p, s.own) * s.stray } else { r }
+    // The stone stands a little higher than the agate, and behind the edge it goes down steeply.
+    let high = 0.006 * step01(-s.band * 0.92, -s.band * 1.15, r)
+    let low = s.deep * (0.30 * step01(0.0, 0.012, r) + 0.70 * step01(0.0, 0.11, r))
+    (p.add(n.scale(high)).lerp(s.mid, sat(low / std.f32.max(p.distance(s.mid), 0.01))), n, r)
+}
+
+/// Lays the net of a piece. `f` is its shape and `rim` how far inside the opening a place lies. `seam` is the distance to an
+/// edge that runs over the shell without an opening, 1 where there is none, and `pale` how much of the soft skin is there.
+pub fn Mesh.shell(mut c: Mesh, like: Vertex, s: Piece, f: math.Vec3 -> f32, rim: math.Vec3 -> f32, dress: math.Vec3 -> [f32; 2]) {
+    let rows = std.num.max(6, s.rows / c.pick(1, 2, 3))
+    let wide = std.num.max(7, s.wide / c.pick(1, 2, 3))
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        for k in 0..=wide {
+            let (pos, normal, r) = s.at(s.ray(i.to_f32() / rows.to_f32(), (k % wide).to_f32() / wide.to_f32()), f, rim)
+            let own = dress(pos)
+            // The shader takes both distances in bands of agate.
+            let _ = c.vertex(Vertex { pos, normal, spot: v3(std.f32.clamp(r / s.band * 0.5, -2.0, 2.0), std.f32.clamp(own[0] / 0.04 * 0.5, -2.0, 2.0), own[1]), leaf: [if s.lined { 1.0 } else { 0.0 }, s.plates / 32.0], ..like })
+        }
+    }
+    c.net(first, rows, wide)
+}
+/// No edge and no soft skin.
+pub fn bare(_p: math.Vec3) -> [f32; 2] { [1.0, 0.0] }
+
+/// Lines the opening of a piece with small crystals, of about `size` metres, `many` rays thrown.
+pub fn Mesh.druse(mut c: Mesh, like: Vertex, s: Piece, f: math.Vec3 -> f32, rim: math.Vec3 -> f32, size: f32, many: u64, own: u64) {
+    let many = c.pick(many, many / 2, many / 5)
+    let size = size * c.pick(10, 13, 19).to_f32() * 0.1
+    for i in 0..many {
+        // Evenly strewn over all directions, as the seeds of a sunflower are.
+        let y = 1.0 - 2.0 * (i.to_f32() + 0.5) / many.to_f32()
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.399963)
+        let r = std.f32.sqrt(1.0 - y * y)
+        let (p, n, in_) = s.at(v3(r * cs, y, r * sn), f, rim)
+        if in_ < 0.012 { continue }
+        let k = own + i
+        let way = n.lerp(s.pole, 0.35).add(v3(piece(k, 71) - 0.5, piece(k, 72) - 0.5, piece(k, 73) - 0.5).scale(0.9))
+        let long = size * mix(0.65, 1.35, piece(k, 74)) * mix(0.55, 1.0, step01(0.0, 0.08, in_))
+        c.crystal(Vertex { spot: v3(0.0, 0.0, 0.25 + 0.5 * piece(k, 75)), ..like }, p.sub(n.scale(long * 0.25)), way, long, long * mix(0.24, 0.36, piece(k, 76)), k)
+    }
+}
