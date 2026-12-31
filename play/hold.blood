@@ -20,8 +20,13 @@ const SKYWARD: f32 = 0.9
 const FACES: f32 = 2.5
 /// How far the camera looks past his own way toward the target at most, to the side and up or down, as angles, and how far
 /// from the middle of the picture he may be, in parts of the way to its edge.
-const GLANCE: [f32; 2] = [1.50, 0.70]
-const INSIDE: f32 = 0.6
+const GLANCE: [f32; 2] = [1.80, 1.20]
+const INSIDE: f32 = 0.45
+/// How much of the height between them the camera makes up for, by rising above him or sinking below him, so that he never
+/// hides his target.
+const EVENS: [f32; 2] = [1.45, 1.05]
+/// Whoever steers away from a target that is no longer before him for so many seconds wants to get away.
+const WANTS_OUT: f32 = 0.35
 
 @derive(Copy)
 pub struct Hold {
@@ -31,6 +36,10 @@ pub struct Hold {
     free: f32 = 10.0
     /// How far the camera looks to the side and up now.
     pub glance: [f32; 2] = [0.0, 0.0]
+    /// Whether he is getting away: nothing turns him or his view back then, until he turns round or strikes. And for how long he
+    /// has been steering away.
+    pub flees: bool = false
+    turned: f32 = 0.0
 }
 
 /// Chooses the target of `b` among `all`: whom he strikes at, else the one he has, else the closest one who goes for him.
@@ -42,6 +51,8 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
         if !o.ready { continue }
         if o.who == strikes_at && o.far < LEAVES {
             h.who = o.who
+            h.flees = false
+            h.turned = 0.0
             return
         }
         if o.who == h.who && o.far < LEAVES { has = true }
@@ -50,7 +61,10 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
             next = o.who
         }
     }
-    if !has { h.who = next }
+    if !has {
+        h.who = next
+        h.flees = false
+    }
 }
 
 /// Helps the wish `w` of the player toward his target `o`. `room` is how high he is above the ground, `wide` half the width
@@ -62,6 +76,11 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
     if o is .Some(o) && b.on == .Air {
         let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32()).add(o.way().scale(o.speed * 0.3)).sub(b.way().scale(b.speed * 0.3))
         let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
+        h.leaves(w, side, d)
+        if h.flees {
+            h.look([0.0, 0.0], d)
+            return w
+        }
         let k = hoozap_moves.smooth(SOFT[0], SOFT[1], h.free)
         let up = std.f32.clamp(to.y * 0.06, LIFTS[0], if b.own() < SLOW || b.stamina < 0.15 { 0.0 } else { LIFTS[1] })
         // Slow is tight: to come round he pulls up, which brakes.
@@ -70,10 +89,11 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
         wish = hoozap_moves.Wish { turn: w.turn + (std.f32.clamp(side * 1.5, -HELPS, HELPS) - w.turn) * k, climb: w.climb + (up - w.climb) * k, ..w }
         // Behind him there is nothing to look at: the camera waits until he has come round.
         let ahead = hoozap_moves.smooth(3.0, 2.4, side.abs())
-        let high = std.f32.atan2(to.y, std.f32.sqrt(to.x * to.x + to.z * to.z)) - b.climb
+        let up = std.f32.atan2(to.y, std.f32.sqrt(to.x * to.x + to.z * to.z))
+        let high = up * (if up < 0.0 { EVENS[0] } else { EVENS[1] }) - b.climb
         // The narrower the picture, the further it has to turn to have him in it.
         let far = std.f32.min(GLANCE[0], std.f32.max(side.abs() * 0.7, side.abs() - INSIDE * std.f32.atan(wide)))
-        aside = [std.f32.copysign(far, side) * ahead, std.f32.clamp(high * 0.7, -GLANCE[1], GLANCE[1]) * ahead]
+        aside = [std.f32.copysign(far, side) * ahead, std.f32.clamp(high, -GLANCE[1], GLANCE[1]) * ahead]
     }
     if o is .Some(o) && b.on == .Ground {
         // On his feet he turns round as a whole, see [[face]], so the camera only has to look up.
@@ -82,6 +102,22 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
     }
     h.look(aside, d)
     wish
+}
+
+/// Finds out whether he wants to get away from somebody `side` to his right, and when he has changed his mind.
+priv fn Hold.leaves(mut h: Hold, w: hoozap_moves.Wish, side: f32, d: f32) {
+    if side.abs() < 0.7 {
+        h.flees = false
+        h.turned = 0.0
+        return
+    }
+    let hand = w.turn * std.f32.copysign(1.0, side)
+    // Straight behind him either way leads round.
+    if hand < -HAND && side.abs() < 2.6 { h.turned += d } else if hand > HAND && side.abs() < 2.2 {
+        h.turned = 0.0
+        h.flees = false
+    } else if hand.abs() <= HAND { h.turned = 0.0 }
+    if h.turned > WANTS_OUT { h.flees = true }
 }
 
 /// On the ground, while he stands: how far he turns toward his target `o` in `d` seconds.
