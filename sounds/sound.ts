@@ -64,6 +64,13 @@ var Sound = (() => {
     'hoozap.shield': { id: 16, when: 'The Static Shield', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.chain': { id: 17, when: 'The Chain Lightning', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
+    'snake.spit': { id: 18, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.lunge': { id: 19, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
+    'snake.breath': { id: 19, when: 'The Flame Breath', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.wave': { id: 20, when: 'The Heat Wave', level: .9, strength: .15, metres: 5, gap: .3 },
+    'snake.eruption': { id: 20, when: 'The Eruption', level: .9, strength: .5, metres: 5, gap: .3 },
+    'snake.meteor': { id: 20, when: 'The Meteor', level: .9, strength: 1, metres: 5, gap: .3 },
+    'snake.portal': { id: 21, when: 'The Fire Portal', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };

@@ -8,6 +8,8 @@ declare const SLITHER: string;
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
+  /** What each attack sounds like, by its number in book.blood. */
+  const CRIES: Record<number, string> = { 32: 'snake.spit', 33: 'snake.lunge', 34: 'snake.wave', 35: 'snake.eruption', 36: 'snake.portal', 37: 'snake.breath', 38: 'snake.meteor' };
   try {
     const x = (await WebAssembly.instantiate(bytesOf(SLITHER), {})).instance.exports as unknown as SlizzleMovesModule; x.__wasm_call_ctors?.();
     const NAMES = ['slizzle', 'scorchiss', 'infernaconda'], read = reader(x as unknown as BloodModule), program = (id: number) => programOf(gl, read((at, n) => x.slizzle_moves_shader(id, at, n)), read((at, n) => x.slizzle_moves_shader(id + 1, at, n)));
@@ -21,11 +23,11 @@ declare const SLITHER: string;
     let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
     const open = (m: typeof move, s: number) => m.id < 32 || !!x.slizzle_moves_knows(s, m.id);
     const start = () => {
-      if (!open(move, stage)) move = LIST[1];
+      if (!open(move, stage)) move = LIST[1]; if (move.id > 31) window.Sound?.prepare(CRIES[move.id]);
       if (id) x.slizzle_moves_end(id);
       id = x.slizzle_moves_start(stage, move.id); if (!id) throw Error('no such move');
     };
-    const go = (dt: number) => { for (let left = dt; left > 0; left -= .1) x.slizzle_moves_go(id, Math.min(left, .1)); if (!x.slizzle_moves_see(id, at, SEEN)) throw Error('the move is gone'); seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; };
+    const go = (dt: number) => { for (let left = dt; left > 0; left -= .1) x.slizzle_moves_go(id, Math.min(left, .1)); if (!x.slizzle_moves_see(id, at, SEEN)) throw Error('the move is gone'); seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; if (seen[25] && !Inspect.held) window.Sound?.play(CRIES[seen[25]]); };
     let form = await formOf(stage); start(); go(1 / 60);
 
     // How much the camera has to take in, by form.

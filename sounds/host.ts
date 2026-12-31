@@ -58,6 +58,22 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
+      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Hiss and spit', 'A breath hisses in, the tongue snaps, and the coal flies off with a rush.']],
+    },
+    {
+      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 19, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Growling fire', 'A growl from the snake’s throat, with the flames over it.']],
+    },
+    {
+      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 20, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Volcano', 'The ground growls, a deep blow rolls on, and stones rain down.']],
+    },
+    {
+      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
