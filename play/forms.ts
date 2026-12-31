@@ -35,8 +35,6 @@ const Forms = (() => {
   const top = (level: number) => [0, 1, 2].reduce((n, i) => ALL[i]!.level <= level ? i : n, 0), highest = () => top(Collection.strength().level);
   return {
     SPECIES, of,
-    /** Those a new player can begin as. Mirrored in `starts` in play/beasts.blood. */
-    STARTERS: SPECIES.filter(s => s < 3),
     /** The first form of the package a form comes from: they share a module and its shaders. */
     base: (which: number) => ALL.findIndex(f => f?.from === of(which).from),
     /** The species of a form. */

@@ -119,7 +119,7 @@ const Menu = (() => {
     build(page) {
       page.append(...Attacks.TYPES.map((type, place) => {
         const box = document.createElement('div'), h = document.createElement('h2'), two = document.createElement('div'); box.className = 'kind-of'; h.textContent = type; two.className = 'glass tabs';
-        two.append(...Attacks.of(place).map(m => { const open = Attacks.open(m), b = make('', '<span></span>', () => { Attacks.choose(m); redraw(); }); b.disabled = !open; b.firstElementChild!.textContent = m.name; if (!open) { const i = document.createElement('i'); i.textContent = `Level ${m.level}`; b.append(i); } b.setAttribute('aria-pressed', String(Attacks.now(place) === m)); return b; }));
+        two.append(...Attacks.of(place).map(m => { const open = Attacks.open(m), b = make('', '<span></span>', () => { Attacks.choose(m); redraw(); }); b.disabled = !open; b.firstElementChild!.textContent = m.name; if (!open) { const i = document.createElement('i'); i.textContent = m.form && m.level <= Collection.strength().level ? `As ${Forms.of(m.form).name}` : `Level ${m.level}`; b.append(i); } b.setAttribute('aria-pressed', String(Attacks.now(place) === m)); return b; }));
         box.append(h, two); return box;
       }));
     },

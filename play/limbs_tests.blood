@@ -138,3 +138,26 @@ test "some without wings live in the forest, on dry ground, and the same ones fo
     }
     assert found >= 4
 }
+
+test "whoever falls takes his body along, and it soon lies on the ground behind him" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    b.y += 9.0
+    let m = Limbs {}
+    m.fit(b)
+    let steps: u32 = 0
+    while m.air {
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 1.0 / 60.0)
+        steps += 1
+        assert steps < 200
+        for p in m.snake.trail { assert (p[1] - m.snake.y).abs() < 9.0 }
+    }
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.7)
+    for i in 0..8 { let p = m.snake.trail[i]; assert (p[1] - floor.at(p[0], 40.0, p[2]).high.to_f64()).abs() < 0.3 }
+}
+
+test "each form of a snake has only the attacks its record names" {
+    let most = [slizzle_moves.FLAME_BREATH, slizzle_moves.FIRE_PORTAL, 0u32, slizzle_moves.METEOR]
+    assert set_of(6, most, 40) == slizzle_moves.FIRST
+    assert set_of(7, most, 40) == [slizzle_moves.FLAME_BREATH, slizzle_moves.FIRE_PORTAL, slizzle_moves.FIRST[2], slizzle_moves.FIRST[3]]
+    assert set_of(8, most, 40)[3] == slizzle_moves.METEOR && set_of(8, most, 39)[3] == slizzle_moves.FIRST[3]
+}

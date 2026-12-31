@@ -32,16 +32,18 @@ const Collection = (() => {
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const beast = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10 * 2 ** 32;
   const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
+  /** The species a new player can begin as, one of them by chance. Mirrored in `starts` in play/beasts.blood. */
+  const STARTERS = [0, 2];
   const first = () => {
     // `?level=30&species=2` in the address of a preview begins as one of that species.
     if (trial) { const n = Number(new URLSearchParams(location.search).get('species')); if (Number.isInteger(n) && n > 0 && n < 10) return Beast.of(n, 0); }
     if (hold) return 0;
     try { const n = Saved.get(FIRST); if (n && beast(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
-    const n = crypto.getRandomValues(new Uint32Array(1))[0]; remember(n); return n;
+    const [seed, some] = crypto.getRandomValues(new Uint32Array(2)), n = Beast.of(STARTERS[some % STARTERS.length], seed); remember(n); return n;
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
-  let own = first(); const notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
+  const own = first(), notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
   /** The one worn in a note. Before form 5 all were Hoozaps. */
   const wornIn = (n: number[]) => { const who = n[0] >= 5 ? Beast.of(n[3], n[1]) : n[1]; return beast(who) ? who : -1; };
   const wears = () => { const n = wornIn(notes[side]); return n < 0 ? own : n; }; let worn = wears();
@@ -74,13 +76,6 @@ const Collection = (() => {
   return {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
-    /** Whether nothing has happened yet in either world, so that he can still choose whom he begins as. */
-    get fresh() { return !sealed && notes.every(n => !n.length || n[0] >= 5 && !n[2] && !n[4] && n.length === 8); },
-    /** He begins as one of this species, one that nobody has chosen. */
-    start(species: number) {
-      if (!m || !this.fresh || species === Beast.species(worn)) return; const who = Beast.of(species, crypto.getRandomValues(new Uint32Array(1))[0]);
-      remember(who); own = worn = who; notes[0] = []; notes[1] = []; begin(m);
-    },
     /** Changes to another one of them. False when it is not there, or in a fight. */
     wear(who: number) { if (Fights.on || !m || !m.play_kept_wear(id, Beast.species(who), Beast.seed(who))) return false; keep(); return true; },
     /** The level he has with a species. */

@@ -15,6 +15,8 @@ interface Window {
     ready: boolean;
     /** Lets the player be beaten. */
     fall(): void;
+    /** Turns him into that form at once. */
+    grow(form: number): Promise<void>;
     start(x: number, y: number, z: number, yaw: number): void;
     fly(seconds: number, wish?: Partial<Asked>): Record<string, number>;
     /** A moment on the way in: stage 0 is the title, 1 the journey, 2 the birth at a place. */
@@ -401,9 +403,7 @@ interface Window {
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
-      start, aspect,
-      starters: () => Collection.fresh ? Forms.STARTERS.map(s => ({ name: Forms.of(s * 3).name, on: s === kindOf(Collection.worn()), take() { Collection.start(s); const who = Collection.worn(), show = () => { if (who === Collection.worn()) Title.become(comer(who), ready(who)); }; show(); void ready(who).then(show); } })) : [],
-      land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      start, aspect, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -549,7 +549,7 @@ interface Window {
   };
   let held = 0;
   window.flight = {
-    ready: false, fall: () => fall(), forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
+    ready: false, fall: () => fall(), async grow(form) { Forms.became(form); await ready(me); put(form); }, forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();

@@ -2,7 +2,7 @@
 // change. Whether the level is high enough is checked once more in Blood, here (`Strikes.choose`) and on every other device.
 
 /** Mirrored in the book.blood of each creature's moves: the number of an attack, its type, and the level from which on it can be had. Every species has sixteen numbers. */
-type AttackMove = { kind: number; name: string; place: number; level: number };
+type AttackMove = { kind: number; name: string; place: number; level: number; /** The first form of its species that has it, if that is not the first of all. Mirrored in `open_to` in play/beasts.blood. */ form?: number };
 
 const Attacks = (() => {
   const KEY = 'wildbeat.attacks', TYPES = ['Shot', 'Dash', 'Burst', 'Strike'], EACH = 16, ALL: AttackMove[] = [
@@ -10,14 +10,14 @@ const Attacks = (() => {
     { kind: 1, name: 'Thunder Jump', place: 1, level: 1 }, { kind: 6, name: 'Storm Dive', place: 1, level: 10 },
     { kind: 3, name: 'Storm Burst', place: 2, level: 1 }, { kind: 7, name: 'Static Shield', place: 2, level: 20 },
     { kind: 4, name: 'Lightning Strike', place: 3, level: 1 }, { kind: 8, name: 'Chain Lightning', place: 3, level: 30 },
-    { kind: 32, name: 'Ember Spit', place: 0, level: 1 }, { kind: 37, name: 'Flame Breath', place: 0, level: 25 },
-    { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15 },
+    { kind: 32, name: 'Ember Spit', place: 0, level: 1 }, { kind: 37, name: 'Flame Breath', place: 0, level: 25, form: 7 },
+    { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15, form: 7 },
     { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
-    { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40 },
+    { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
   ], listeners: (() => void)[] = [];
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.
   let wish: number[] = []; try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w)) wish = w.map(v => Number(v) || 0); } catch { /* Damaged: the first ones. */ }
-  const open = (m: AttackMove) => m.level <= Collection.strength().level, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && Math.floor(m.kind / EACH) === mine());
+  const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && Math.floor(m.kind / EACH) === mine());
   /** The one he has of this type. */
   const now = (place: number) => of(place).find(m => m.kind === wish[mine() * TYPES.length + place] && open(m)) ?? of(place)[0];
   return {

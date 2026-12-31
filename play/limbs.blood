@@ -17,6 +17,8 @@ const THROWS: f32 = 4.0
 const FEELS: f32 = 0.05
 /// A step down deeper than this he falls.
 const EDGE: f32 = 0.8
+/// How steeply his body hangs behind him in the air, in metres up for each metre back.
+const HANGS: f32 = 0.6
 
 @derive(Copy)
 pub struct Limbs {
@@ -35,6 +37,8 @@ pub struct Limbs {
     /// Whether he has let go of the button since the last spring, and the last firm ground he stood on.
     ready: bool = false
     firm: [f64; 3] = [0.0; 3]
+    /// For how many seconds his body still comes down after he has.
+    sinks: f32 = 0.0
 }
 
 /// The snake's direction for a yaw of the game, and the other way round.
@@ -220,6 +224,7 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     m.snake.speed = b.speed
     m.snake.y = y
     m.snake.settle(y.to_f32(), dt)
+    m.snake.drape(HANGS)
     false
 }
 
@@ -253,6 +258,17 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
         m.felt = FEELS
     }
     m.near.ground = here.high
+    if m.sinks > 0.0 {
+        m.sinks -= dt
+        for i in 0..m.snake.trail.len() {
+            let p = m.snake.trail[i]
+            let below = floor.at(p[0], std.f32.max(p[1].to_f32(), y), p[2])
+            // Over an edge there is no ground for it: there it goes on as the part before it.
+            let before = if i == 0 { m.snake.y } else { m.snake.trail[i - 1][1] }
+            let lies = if below.some && (below.high.to_f64() - before).abs() < 0.8 { below.high.to_f64() } else { before }
+            m.snake.trail[i][1] += (lies - p[1]) * slizzle_moves.ease(9.0, dt).to_f64()
+        }
+    }
     m.near.kind = rules.FIRM
     let was = m.snake.gone
     let through = m.act.through
@@ -296,6 +312,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
     m.snake.y += (m.up * dt).to_f64()
     m.snake.settle(m.snake.y.to_f32(), dt)
     m.snake.still = 0.0
+    m.snake.drape(HANGS)
     let now = m.snake.y.to_f32()
     if m.up <= 0.0 {
         let below = floor.at(m.snake.x, y, m.snake.z)
@@ -307,6 +324,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
                 m.thrown = false
                 m.up = 0.0
                 m.felt = 0.0
+                m.sinks = 0.6
             }
             return
         }

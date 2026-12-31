@@ -31,8 +31,6 @@ type Stage = {
   wait(dt: number): void;
   /** The one who left the team, `t` seconds after he appeared in the tunnel: how much of him is there, below 0 once he is gone. */
   parting(seed: number, t: number, dt: number, calm: number): number;
-  /** Whom a new player can begin as, nobody for all others, and the choice of one. */
-  starters(): { name: string; on: boolean; take(): void }[];
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
   aspect(): number;
@@ -159,12 +157,7 @@ const Title = (() => {
   const box = $('choose'), told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
   const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
-  /** Whoever is new here sees whom he can begin as, and it changes before his eyes. */
-  const starters = () => {
-    const all = stage.starters(), row = $('starters'); row.hidden = all.length < 2; if (row.hidden) return;
-    row.replaceChildren(...all.map(s => { const b = Look.button('', '<span></span>', () => { if (!ready() || s.on) return; s.take(); starters(); const now = row.querySelector('[aria-pressed=true]') as HTMLElement; now.focus({ preventScroll: true }); glide.to(now, true); }); b.firstElementChild!.textContent = s.name; b.setAttribute('aria-pressed', String(s.on)); return b; }));
-  };
-  const offer = () => { starters(); const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
+  const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
     kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here();
