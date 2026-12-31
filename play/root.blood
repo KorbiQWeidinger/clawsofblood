@@ -560,7 +560,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.y = head + to[1] * f.room.to_f64()
     f.camera.z = seat.z + to[2] * f.room.to_f64()
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
-    let low = (std.f32.max(SEA + 0.6, voltwood.floor_under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
+    let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
 }
 
@@ -587,6 +587,7 @@ pub fn wood(id: u64, props: [f64]) -> u32 {
     let w = woods(all)
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.wood = w.clone()
+        f.wood.beyond(f.bird.x, f.bird.z)
         f.floor.plant(all.clone())
         true
     }
@@ -684,7 +685,7 @@ pub fn see(id: u64, high: f32, mut out: [f32], mut at: [f64]) -> u32 {
     a.show(b, mut out, 104)
     row(mut out, 128, p.inside(a.way), crystals.len().to_f32())
     for i in 0..crystals.len() { crystals[i].show(b.x, b.y, b.z, mut out, 152 + i * hoozap_moves.TARGET) }
-    let below = std.f32.max(SEA - 3.0, voltwood.floor_under(b.x, b.y, b.z))
+    let below = std.f32.max(SEA - 3.0, under(b.x, b.y, b.z))
     row(mut out, 92, math.Vec3.new(b.speed, b.way().y * b.speed + b.air.y, b.air.y), b.stamina)
     row(mut out, 96, math.Vec3.new(if b.worn { 1.0 } else { 0.0 }, b.effort, if b.stalled { 1.0 } else { 0.0 }), b.y.to_f32() - below)
     row(mut out, 100, math.Vec3.new(b.beat, if touched { 1.0 } else { 0.0 }, swerve), if b.beating { 1.0 } else { 0.0 })
@@ -816,6 +817,7 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
         if which == 0 || which.to_u64() > f.all.len() { false } else {
             let i = which.to_u64() - 1
             f.all[i].wood = w.clone()
+            f.all[i].wood.beyond(f.all[i].bird.x, f.all[i].bird.z)
             f.all[i].looked = [f.all[i].bird.x, f.all[i].bird.z]
             true
         }

@@ -8,9 +8,10 @@ cd "$(dirname "$0")"
 build=$(cd .. && pwd)/build/play
 mkdir -p "$out" "$build"
 module() { (cd "$1" && blood build "$2.root" -o "$build/$2.wasm" --emit cdylib --target wasm32-unknown-unknown); }
-module . play
+# In the game the biomes lie beside each other, so the game and the biomes are built from the one world, see biomes/world.sh.
+../biomes/world.sh build border voltwood coralmere cinderscar play
+for name in border voltwood coralmere cinderscar play; do cp "../build/world/$name.wasm" "$build/"; done
 module ../net net
-module ../biomes/voltwood voltwood
 module ../creatures/hoozap hoozap
 module ../creatures/hoovolt hoovolt
 module ../creatures/thunderhoo thunderhoo
@@ -21,7 +22,10 @@ js=../build/js
 cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"
-files="play.wasm net.wasm voltwood.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm evolutions.wasm bolt.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js forest.js"
+cp "$js/biomes/coralmere/host.js" "$build/reef.js"
+cp "$js/biomes/cinderscar/draw.js" "$build/cinder.js"
+cp "$js/biomes/lands.js" "$build/"
+files="play.wasm net.wasm border.wasm voltwood.wasm coralmere.wasm cinderscar.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm evolutions.wasm bolt.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js reef.js cinder.js lands.js forest.js"
 # The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there
 # is a newer one, see news.ts, and whether it still meets them online.
 # Written to a file first, because a missing one stops the build only outside a pipe.

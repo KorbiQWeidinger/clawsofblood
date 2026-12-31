@@ -83,6 +83,12 @@ pub fn lie(x: f64, z: f64, loose: f32) -> Lie {
     let near = sat((-lava + loose * 1.1) / shore)
     let bank = std.f32.min(high, mix(0.75, high, near) + 0.25 * loose * (1.0 - near))
     let flat = noise2(x / 13.0, z / 13.0, WORLD + 5) * 0.22 * (1.0 - 0.5 * road)
+    // Toward another biome the steps lead down to the common ground, and no lava gets there.
+    let own = border.own(border.CINDERSCAR, x, z)
+    if own < 1.0 {
+        let level = mix(border.ground(x, z) + 0.10 * loose * own, std.f32.max(0.55, mix(bank, high, road) + flat), own)
+        return Lie { high: level, lava: std.f32.min(lava, if road > 0.5 { -0.5 } else { lava }) - 26.0 * (1.0 - own), fx: -r.gz, fz: r.gx, road }
+    }
     Lie { high: std.f32.max(0.55, mix(bank, high, road) + flat), lava: if road > 0.5 { std.f32.min(lava, -0.5) } else { lava }, fx: -r.gz, fz: r.gx, road }
 }
 
@@ -105,12 +111,25 @@ pub struct Spill {
 /// The grid on which spills are looked for, and the furthest any of one lies from its field.
 priv const SPRING: f64 = 44.0
 priv const COURSE: f64 = 48.0
+/// How far apart the lips of two spills are at least.
+priv const BESIDE: f64 = 16.0
 
-/// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it.
-priv fn spill_at(i: i64, j: i64) -> Option<Spill> {
+/// Whether [[lie]] has lava at a place, for less work.
+priv fn molten(x: f64, z: f64) -> bool {
+    let r = line(x, z, 150.0, WORLD + 20, 0.22)
+    let lava = half_river(x, z) - r.far.abs()
+    if lava <= 0.0 || lava <= 26.0 * (1.0 - border.own(border.CINDERSCAR, x, z)) { return false }
+    step01(6.5, 3.6, line(x, z, 170.0, WORLD + 40, 0.12).far.abs()) <= 0.5
+}
+
+/// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it. Its pool and its lip lie
+/// within 36 metres of the place that is drawn by lot, so for a rectangle farther away than `ASIDE` there is nothing to look for.
+priv const ASIDE: f64 = 46.0
+priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Spill> {
     if rnd(i, j, WORLD + 100) > 0.96 { return .None }
     let x = (i.to_f64() + rnd(i, j, WORLD + 101).to_f64()) * SPRING
     let z = (j.to_f64() + rnd(i, j, WORLD + 102).to_f64()) * SPRING
+    if x < x0 - ASIDE || x > x1 + ASIDE || z < z0 - ASIDE || z > z1 + ASIDE { return .None }
     // Down to the nearest river.
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
     if r.far.abs() > 34.0 { return .None }
@@ -120,7 +139,7 @@ priv fn spill_at(i: i64, j: i64) -> Option<Spill> {
     let far: f64 = 0.0
     let edge: f64 = -1.0
     while far < 36.0 {
-        if lie(x + ox.to_f64() * far, z + oz.to_f64() * far, 0.0).lava > 0.0 {
+        if molten(x + ox.to_f64() * far, z + oz.to_f64() * far) {
             edge = far
             break
         }
@@ -154,12 +173,19 @@ pub fn spills_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spill> {
     let out: Vec<Spill> = []
     for j in std.f64.floor((z0 - COURSE) / SPRING).to_i64()..=std.f64.floor((z1 + COURSE) / SPRING).to_i64() {
         for i in std.f64.floor((x0 - COURSE) / SPRING).to_i64()..=std.f64.floor((x1 + COURSE) / SPRING).to_i64() {
-            if spill_at(i, j) is .Some(s) {
+            if spill_at(i, j, x0, z0, x1, z1) is .Some(s) {
                 let m = 9.0
                 if std.f64.max(s.x, s.lx) + m < x0 || std.f64.min(s.x, s.lx) - m > x1 || std.f64.max(s.z, s.lz) + m < z0 || std.f64.min(s.z, s.lz) - m > z1 { continue }
-                // Two that come too close would run into each other; the first one stays.
+                // Near another biome no lava springs up.
+                if border.OPEN && border.within(border.CINDERSCAR, s.x, s.z) < border.WHOLE + COURSE.to_f32() { continue }
+                // Two that come too close would run into each other; the first one stays, whatever rectangle is asked for.
                 let alone = true
-                for o in out { if (o.lx - s.lx).abs() + (o.lz - s.lz).abs() < 16.0 { alone = false } }
+                for v in std.f64.floor((s.lz - BESIDE - COURSE) / SPRING).to_i64()..=j {
+                    for u in std.f64.floor((s.lx - BESIDE - COURSE) / SPRING).to_i64()..=std.f64.floor((s.lx + BESIDE + COURSE) / SPRING).to_i64() {
+                        if !alone || v == j && u >= i { break }
+                        if spill_at(u, v, s.lx - BESIDE, s.lz - BESIDE, s.lx + BESIDE, s.lz + BESIDE) is .Some(o) { if (o.lx - s.lx).abs() + (o.lz - s.lz).abs() < BESIDE { alone = false } }
+                    }
+                }
                 if alone { out.push(s) }
             }
         }

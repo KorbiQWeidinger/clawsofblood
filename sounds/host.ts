@@ -274,6 +274,14 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
+      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 74, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
+      options: [['Calm sea', 'Small waves run up warm sand and draw back with a little foam.']],
+    },
+    {
+      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 75, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
+      options: [['Below the crust', 'A dark roll, thick bubbles that burst, and cooling stone that crackles.']],
+    },
+    {
       title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 64, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
       options: [['Singing rings', 'A low wind between walls, and in it the notes of far stone rings.']],
     },

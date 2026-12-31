@@ -19,7 +19,7 @@ uniform vec4 U[10];
 #define SUN U[8].xyz
 #define UNDER U[8].w
 #define SIZE U[9].xy
-const float NEAR=.12, FAR=4000.;
+const float NEAR=.12, FAR=3000.;
 const vec3 SUNLIGHT=vec3(1.,.77,.52)*2.35;
 uniform sampler3D uGrain;
 uniform sampler2D uSky;
@@ -153,15 +153,18 @@ void main(){
   float deep=max(-w.y,0.);
   if(deep>0.){
     vec3 left=exp(-TAKES*deep*.8); float shore=smoothstep(0.,.5,deep);
-    warm*=left*mix(1.,.72+1.3*net(w.xz-SUN.xz*w.y)*exp(-deep*.05),shore); cool=mix(cool,(cool*.55+vec3(.02,.16,.20)*(.6+.4*n.y))*exp(-TAKES*deep*.45),shore);
+    warm*=left*mix(1.,.72+1.3*net(w.xz-SUN.xz*w.y)*exp(-deep*.05),shore); cool=mix(cool,(cool*.55+vec3(.02,.16,.20)*bLevel()*(.6+.4*n.y))*exp(-TAKES*deep*.45),shore);
     lit=mix(lit,sat(ndl*.65+.35),shore*.7);
   }
-  vec3 c=alb*(warm*lit+cool*.92+vec3(.42,.31,.20)*.28*sat(.4-n.y)*open);
+  vec3 c=alb*(warm*lit+cool*.92+vec3(.42,.31,.20)*.28*sat(.4-n.y)*open*bLevel());
   if(gloss>0.&&deep<=0.){
     vec3 r=reflect(-v,n); float fr=pow(1.-sat(dot(n,v)),5.);
     c+=sky(vec3(r.x,abs(r.y),r.z),4.)*gloss*(.05+.7*fr)*open+warm*pow(sat(dot(r,SUN)),mix(18.,90.,gloss))*gloss*.8;
   }
-  o=vec4(through(c+glow,vP),1.);
+#ifdef OPEN
+  if(vI.x>1.5){ float k; vec3 g_=bGround(vP,normalize(vN),sun,open,k); if(vKind==0u) c=mix(c,g_,k); }
+#endif
+  o=vec4(ink(through(c+glow,vP)),1.);
 }
 """
 
@@ -198,11 +201,11 @@ uniform float uClear;
 void main(){
   vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*U[5].w+UP*q.y*U[6].w);
   if(uClear>.5){ o=vec4(0.); return; }
-  if(UNDER>.5){ o=vec4(through(vec3(0.),d*2000.*(d.y>0.?1.:1.)),1.); return; }
+  if(UNDER>.5){ o=vec4(ink(through(vec3(0.),d*2000.)),1.); return; }
   float s=dot(d,SUN); vec3 c=sky(d,0.);
   // A large pale sun in the haze.
   c+=vec3(1.5,1.0,.52)*1.1*smoothstep(.99925,.99955,s);
-  o=vec4(c,1.);
+  o=vec4(ink(c)*OWN,1.);
 }
 """
 
@@ -249,6 +252,9 @@ vec3 ripple(vec2 p,float dist,float calm){
 void main(){
   vec2 uv=gl_FragCoord.xy/SIZE; float dist=length(vP); vec3 d=vP/dist, w=vP+EYE;
     if(uCut.w>0.){ float at=distance(w.xz,uCut.xy); if(at>uCut.w+.1) discard; if(vWall>0.&&dot(d.xz,w.xz-uCut.xy)>0.) discard; }
+#ifdef OPEN
+  if(bInside(vP.xz)<0.) discard;
+#endif
   float behind=far(uv,d), thick=behind-dist; if(thick<0.) discard;
 #ifdef POOLS
   float calm=.45; if(UNDER>.5) discard;
@@ -264,21 +270,22 @@ void main(){
     // From below: straight above one sees the sky, further to the side only the reflection of the deep.
     n=-n; vec3 out_=refract(d,n,1.33); float up=-dot(d,n), k=length(out_)>0.?1.-pow(1.-sat((up-.66)*2.94),4.):0.;
     vec2 to=uv+vec2(dot(n,RIGHT),dot(n,UP))*.10; float there=far(clamp(to,.001,.999),d);
-    vec3 above=there<600.?textureLod(uScene,to,0.).rgb/max(exp(-TAKES*dist),.05):sky(vec3(out_.x,abs(out_.y),out_.z),1.)+SUNLIGHT*4.*smoothstep(.985,1.,dot(out_,SUN));
+    vec3 above=there<600.?seenAt(to)/max(exp(-TAKES*dist),.05):sky(vec3(out_.x,abs(out_.y),out_.z),1.)+SUNLIGHT*4.*smoothstep(.985,1.,dot(out_,SUN));
     vec3 mirrored=gives(-.2+.6*n.x)*1.1+vec3(.05,.16,.17)*net(w.xz*1.4);
     c=mix(mirrored,min(above,vec3(4.)),k)+vec3(.35,.5,.45)*pow(net(w.xz),2.)*.35;
-    o=vec4(through(c,vP),1.); return;
+    o=vec4(ink(through(c,vP)),1.); return;
   }
   vec2 off=vec2(dot(n-vec3(0.,1.,0.),RIGHT),dot(n-vec3(0.,1.,0.),UP)-(n.y-1.))*sat(thick*.4)*.55/(1.+dist*.02);
   float t2=far(uv+off,d)-dist; if(t2<=0.){ off=vec2(0.); t2=thick; }
   float lit=.35+.65*vSun;
   float path=min(t2,60.), below=path*max(-d.y,.02); if(uCut.w>0.){ path=min(path,14.); below=min(below,5.); }
-  vec3 bed=textureLod(uScene,uv+off,0.).rgb;
+  vec3 bed=seenAt(uv+off);
   // The bed shows through clear water; the deeper it is, the more of the blue comes from the water itself.
   vec3 body=mix(vec3(.012,.250,.270),vec3(.001,.020,.066),1.-exp(-below*.20))*lit;
 #ifdef POOLS
   body=vec3(.02,.27,.27)*lit; path*=3.;
 #endif
+  body*=bLevel();
   c=bed*exp(-TAKES*path*vec3(.75,.8,.8))+body*(1.-exp(-path*vec3(.13,.17,.15)));
   // What it mirrors: things in the picture, else the sky.
   float face=sat(dot(-d,n)), fr=.02+.98*pow(1.-face,5.); fr=min(fr*.72,.62);
@@ -289,7 +296,7 @@ void main(){
     float there=depthOf(textureLod(uDepth,at,0.).r); if(there<q.w-.05&&q.w-there<1.5+t*.6){ 
       // Between this step and the last one it is looked for once more, finer each time.
       float a=before, b=t; for(int k=0;k<4;k++){ float m=(a+b)*.5; vec4 z=VP()*vec4(vP+r*m,1.); vec2 y=z.xy/z.w*.5+.5; if(depthOf(textureLod(uDepth,y,0.).r)<z.w-.02){ b=m; at=y; } else a=m; }
-      vec2 e=smoothstep(vec2(0.),vec2(.08),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,textureLod(uScene,at,0.).rgb,e.x*e.y); break; }
+      vec2 e=smoothstep(vec2(0.),vec2(.08),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,seenAt(at),e.x*e.y); break; }
     before=t; t*=1.45;
   }
   c=mix(c,seen*vec3(.80,.94,1.02),fr);
@@ -298,9 +305,9 @@ void main(){
   // Foam where it is shallow, in lines that come and go.
 #ifndef POOLS
   float up=below, foam=texture(uGrain,vec3(w.xz*.4375,TIME*.03)).a, big=texture(uGrain,vec3(w.xz*.09375,TIME*.02)).a;
-  float edge=smoothstep(.34,.03,up+(big-.5)*.25)*smoothstep(.40,.62,foam+.18*sin(up*22.-TIME*1.3)); c=mix(c,vec3(.92,.90,.86)*(.35+.9*vSun),edge*.75*smoothstep(160.,60.,dist));
+  float edge=smoothstep(.34,.03,up+(big-.5)*.25)*smoothstep(.40,.62,foam+.18*sin(up*22.-TIME*1.3)); c=mix(c,vec3(.92,.90,.86)*bLevel()*(.35+.9*vSun),edge*.75*smoothstep(160.,60.,dist));
 #endif
-  o=vec4(through(c,vP),smoothstep(0.,.05+dist*.0015,thick));
+  o=vec4(ink(through(c,vP)),smoothstep(0.,.05+dist*.0015,thick));
 }
 """
 
@@ -324,8 +331,8 @@ void main(){
   float a=texture(uGrain,vec3(across*.55,down*.16-TIME*.55,vSeed)).a, b=texture(uGrain,vec3(across*1.3,down*.34-TIME*.95,vSeed+.4)).a;
   float rope=smoothstep(.34,.72,a*.6+b*.5), side=1.-smoothstep(.55,1.,abs(vF.z)+(a-.5)*.7);
   float drop=smoothstep(0.,.10,vF.w), much=vF.x*side*mix(.10+.25*rope,.22+.78*rope,drop)*soft;
-  vec3 c=mix(vec3(.42,.72,.74),vec3(1.05,1.0,.94),rope)*1.05;
-  o=vec4(through(c,vP),1.)*sat(much);
+  vec3 c=mix(vec3(.42,.72,.74),vec3(1.05,1.0,.94),rope)*1.05*bLevel();
+  o=vec4(ink(through(c,vP)),1.)*sat(much);
 }
 """
 
@@ -334,21 +341,29 @@ in vec2 uv; out vec4 o; uniform sampler2D uScene;
 void main(){ vec2 p=1.5/SIZE; vec3 c=vec3(0.); for(int i=0;i<4;i++) c+=min(textureLod(uScene,uv+vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*p,0.).rgb,vec3(6.)); o=vec4(c*.25,1.); }
 """
 
-const GRADE_FS: str = """
+// Shafts of light under water: places along the way of sight, each looked up where its light came through the waves.
+const SHAFTS: str = """
 in vec2 uv; out vec4 o;
+uniform highp sampler2D uDepth;
+vec3 shafts(vec2 uv){
+  vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*U[5].w+UP*q.y*U[6].w); float reach=min(depthOf(textureLod(uDepth,uv,0.).r)/dot(d,FWD),26.); if(d.y>0.) reach=min(reach,-EYE.y/d.y);
+  float sum=0., j=.42+.16*hash(gl_FragCoord.xy); for(int i=0;i<10;i++){ float t=reach*(float(i)+j)/10.; vec3 p=EYE+d*t; vec2 s=p.xz-SUN.xz/SUN.y*p.y; sum+=smoothstep(.52,.75,texture(uGrain,vec3(s*.0625,TIME*.012)).a)*exp(p.y*.09-t*.05); }
+  return vec3(.40,.50,.38)*sum*reach*.0045*(.35+1.3*pow(sat(dot(d,SUN)*.5+.5),3.));
+}
+"""
+/// The same as a picture of its own, for a world in which another biome grades.
+const SHAFTS_FS: str = "void main(){ o=vec4(ink(shafts(uv)),0.); }"
+
+const GRADE_FS: str = """
 uniform sampler2D uScene;
 uniform sampler2D uGlow;
-uniform highp sampler2D uDepth;
 uniform float uClear;
 void main(){
   vec4 had=textureLod(uScene,uv,0.); vec3 c=had.rgb;
   vec3 g=(textureLod(uGlow,uv,1.).rgb+textureLod(uGlow,uv,2.5).rgb+textureLod(uGlow,uv,4.).rgb)*.3333;
   c+=max(g-vec3(.75),0.)*.38;
   if(UNDER>.5){
-    // Shafts of light: places along the way of sight, each looked up where its light came through the waves.
-    vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*U[5].w+UP*q.y*U[6].w); float reach=min(depthOf(textureLod(uDepth,uv,0.).r)/dot(d,FWD),26.); if(d.y>0.) reach=min(reach,-EYE.y/d.y);
-    float sum=0., j=.42+.16*hash(gl_FragCoord.xy); for(int i=0;i<10;i++){ float t=reach*(float(i)+j)/10.; vec3 p=EYE+d*t; vec2 s=p.xz-SUN.xz/SUN.y*p.y; sum+=smoothstep(.52,.75,texture(uGrain,vec3(s*.0625,TIME*.012)).a)*exp(p.y*.09-t*.05); }
-    c+=vec3(.40,.50,.38)*sum*reach*.0045*(.35+1.3*pow(sat(dot(d,SUN)*.5+.5),3.));
+    c+=shafts(uv);
   }
   c*=.92; c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
   c=pow(clamp(c,0.,1.),vec3(1./2.2));
@@ -362,21 +377,24 @@ void main(){
 /// The text of a shader by its number, as host.ts asks for them.
 pub fn shader(id: u32) -> str {
     let head = "#version 300 es\n"
+    // Surfaces in the light of the place, and what stays as it is; see biomes/border/shaders.blood.
+    let (body, paint, alone) = (border.mixed(border.CORALMERE, false), border.mixed(border.CORALMERE, true), border.apart(border.CORALMERE))
     match id {
-        0 => "$head$COMMON\n$SOLID_VS",
-        1 => "$head$COMMON\n$SOLID_FS",
-        2 => "$head#define FADE\n$COMMON\n$SOLID_FS",
+        0 => "$head$COMMON\n$body$SOLID_VS",
+        1 => "$head$COMMON\n$paint$SOLID_FS",
+        2 => "$head#define FADE\n$COMMON\n$paint$SOLID_FS",
         3 => "$head$COMMON\n$FULL_VS",
         4 => "$head$COMMON\n$SKY",
-        5 => "$head$COMMON\n$SKY_FS",
-        6 => "$head$COMMON\n$WATER_VS",
-        7 => "$head$COMMON\n$WATER_FS",
-        8 => "$head#define POOLS\n$COMMON\n$WATER_VS",
-        9 => "$head#define POOLS\n$COMMON\n$WATER_FS",
-        10 => "$head$COMMON\n$FALL_VS",
-        11 => "$head$COMMON\n$FALL_FS",
+        5 => "$head$COMMON\n$alone$SKY_FS",
+        6 => "$head$COMMON\n$body$WATER_VS",
+        7 => "$head$COMMON\n$paint$WATER_FS",
+        8 => "$head#define POOLS\n$COMMON\n$body$WATER_VS",
+        9 => "$head#define POOLS\n$COMMON\n$paint$WATER_FS",
+        10 => "$head$COMMON\n$body$FALL_VS",
+        11 => "$head$COMMON\n$paint$FALL_FS",
         12 => "$head$COMMON\n$COPY_FS",
-        13 => "$head$COMMON\n$GRADE_FS",
+        13 => "$head$COMMON\n$SHAFTS$GRADE_FS",
+        14 => "$head$COMMON\n$alone$SHAFTS$SHAFTS_FS",
         _ => "",
     }
 }

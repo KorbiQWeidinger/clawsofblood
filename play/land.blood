@@ -1,5 +1,5 @@
-/// Voltwood as Hoozap meets it: how high the ground reaches, which way round a cliff or a trunk is free, what he bumps
-/// into, and how the air moves. The forest itself comes from biomes/voltwood.
+/// The world as Hoozap meets it: how high the ground reaches, which way round a cliff or a trunk is free, what he bumps
+/// into, and how the air moves. The biomes themselves come from biomes/, and biomes/border says which of them lies where.
 namespace play
 
 /// The mist between the islands is the lowest he goes.
@@ -9,12 +9,24 @@ const ROOF: [f32; 2] = [85.0, 125.0]
 /// How much room his body needs around it in the air. His wings give way.
 const GIRTH: f32 = 0.95
 
+/// The ground at a place outside Voltwood, with the water or the lava on it.
+pub fn spot(biome: u32, x: f64, z: f64) -> rules.Spot { if biome == border.CORALMERE { coralmere.spot(x, z) } else { cinderscar.spot(x, z) } }
+priv fn summit(biome: u32) -> f32 { if biome == border.CORALMERE { coralmere.SUMMIT } else { cinderscar.SUMMIT } }
+
+/// The ground below somebody at height `y`. The sea and the lava count: nobody gets below them.
+pub fn under(x: f64, y: f64, z: f64) -> f32 {
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { voltwood.floor_under(x, y, z) } else { spot(biome, x, z).top() }
+}
+
 /// How far the ground of an island rises above the height it is built around, at most.
 const HILLS: f32 = 4.2
 
 /// The highest ground at a place, or `low` if none is higher. The islands stand on their own rock, so whoever is below it
 /// has a wall before him. Islands that can't reach above `low` cost nothing.
 pub fn height(x: f64, z: f64, low: f32) -> f32 {
+    let biome = border.here(x, z)
+    if biome != border.VOLTWOOD { return if low >= summit(biome) { low } else { std.f32.max(low, spot(biome, x, z).top()) } }
     let best = low
     let none: Vec<voltwood.Brook> = []
     for k in [3u64, 2, 0, 1] {
@@ -29,6 +41,8 @@ pub fn height(x: f64, z: f64, low: f32) -> f32 {
 /// Whether a place lies in rock. Cliffs bulge out below their edge, so it can where no ground lies above. Asking for the
 /// exact rock takes a while, so islands too low or too far away are ruled out first.
 pub fn rock(x: f64, y: f64, z: f64) -> bool {
+    let biome = border.here(x, z)
+    if biome != border.VOLTWOOD { return y.to_f32() < summit(biome) && y.to_f32() < spot(biome, x, z).top() }
     for k in 0..voltwood.LAYERS {
         if voltwood.base(k) > y.to_f32() && voltwood.inside(k, x, z) > -5.0 { return voltwood.within(x, y, z) }
     }
@@ -37,13 +51,30 @@ pub fn rock(x: f64, y: f64, z: f64) -> bool {
 
 /// Something upright he can't fly through: a trunk, a standing stone.
 @derive(Copy)
-pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32 }
+pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32, tall: f32 = 0.0, wide: f32 = 0.0, top: f32 = 0.0 }
+
+/// The shape of a trunk that is told as a `border.Pillar`: `tall`, and as thick as `wide` below and `top` above.
+const PILLAR: u32 = 1000
 
 /// The trunks around him.
 pub struct Wood { pub all: Vec<Trunk> = [] }
 
 /// How far around him trunks have to be known.
 pub const REACH: f64 = 44.0
+
+/// What stands around a place in the other biomes.
+pub fn Wood.beyond(mut w: Wood, x: f64, z: f64) {
+    if !border.OPEN || border.within(border.VOLTWOOD, x, z) > REACH.to_f32() + 60.0 { return }
+    if border.within(border.CORALMERE, x, z) > -70.0 {
+        for p in coralmere.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.CORALMERE, p) }
+    }
+    if border.within(border.CINDERSCAR, x, z) > -70.0 {
+        for p in cinderscar.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.CINDERSCAR, p) }
+    }
+}
+priv fn Wood.pillar(mut w: Wood, biome: u32, p: border.Pillar) {
+    if border.here(p.x, p.z) == biome { w.all.push(Trunk { x: p.x, z: p.z, foot: p.foot, size: 1.0, shape: PILLAR, tall: p.tall, wide: p.wide, top: p.top }) }
+}
 
 pub fn Wood.plant(mut w: Wood, p: voltwood.Prop) {
     if p.shape >= voltwood.FALLEN && p.shape < voltwood.STUMP {
@@ -67,6 +98,10 @@ pub fn Wood.plant(mut w: Wood, p: voltwood.Prop) {
 
 /// How thick a trunk is at height `y`, 0 above and below it. The numbers follow the shapes in biomes/voltwood.
 pub fn Trunk.wide(t: Trunk, y: f32) -> f32 {
+    if t.shape == PILLAR {
+        let h = y - t.foot
+        return if h < -1.0 || h > t.tall { 0.0 } else { hoozap_moves.mix(t.wide, t.top, hoozap_moves.sat(h / t.tall)) }
+    }
     let h = (y - t.foot) / t.size
     if h < -1.0 { return 0.0 }
     let h = std.f32.max(h, 0.0)
@@ -99,11 +134,11 @@ pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32, girth: f32) -> boo
         let dx = (t.x - x).to_f32()
         let dz = (t.z - z).to_f32()
         let d = dx * dx + dz * dz
-        if d > 81.0 { continue }
+        if d > 324.0 { continue }
         let r = t.wide(y)
         if r > 0.0 && d < (r + girth) * (r + girth) { return true }
     }
-    height(x, z, y + over) > y + over || rock(x, (y + over).to_f64(), z)
+    height(x, z, y + over) > y + over || border.here(x, z) == border.VOLTWOOD && rock(x, (y + over).to_f64(), z)
 }
 
 /// How far the way is free in direction `yaw`, up to `far` metres.
@@ -184,6 +219,13 @@ pub fn Wood.steer(w: Wood, b: hoozap_moves.Bird, ask: f32, last: f32) -> f32 {
     side * hoozap_moves.smooth(1.0, 0.45, ahead / far)
 }
 
+/// Whether a place outside Voltwood is under lava, or under more water than he wades through.
+pub fn too_deep(x: f64, z: f64) -> bool {
+    let biome = border.here(x, z)
+    biome != border.VOLTWOOD && bars(spot(biome, x, z))
+}
+fn bars(s: rules.Spot) -> bool { s.kind == rules.MOLTEN || s.depth > 0.6 }
+
 /// Pushes him out of walls and trunks, along which he slides. Returns whether he touched something.
 pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     let y = b.y.to_f32()
@@ -206,7 +248,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
         // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
-        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) { continue }
+        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && too_deep(px, pz)) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }
@@ -245,6 +287,7 @@ pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool {
         if r > 0.3 && dx * dx + dz * dz < r * r { return true }
     }
     let h = height(x, z, low)
+    if border.here(x, z) != border.VOLTWOOD { return h > low }
     h > low && h < low + 1.2 || rock(x, y, z)
 }
 
@@ -268,6 +311,8 @@ const CELL: f64 = 96.0
 
 /// The columns stand in squares, at most one in each, where the gap between the islands is widest.
 priv fn lift_in(i: i64, j: i64) -> Option<Lift> {
+    // They belong to Voltwood's mist.
+    if border.OPEN && border.within(border.VOLTWOOD, i.to_f64() * CELL, j.to_f64() * CELL) < border.WHOLE + CELL.to_f32() { return .None }
     let s = voltwood.WORLD + 4100
     let best: f32 = 1.0e9
     let x: f64 = 0.0
@@ -331,6 +376,10 @@ pub fn Sky.air(s: Sky, x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
         let steep = hoozap_moves.sat((wall - here) / 7.0)
         up = std.f32.max(up, (1.2 + w) * steep * hoozap_moves.smooth(wall - 9.0, wall - 1.0, h) * (1.0 - hoozap_moves.smooth(wall + 6.0, wall + 22.0, h)))
     }
+    // The other biomes carry him too: Coralmere over its pale islands, Cinderscar over its lava.
+    let biome = border.here(x, z)
+    if biome == border.CORALMERE { up = std.f32.max(up, 3.2 * coralmere.rising(x, y, z)) }
+    if biome == border.CINDERSCAR { up = std.f32.max(up, cinderscar.rising(x, y, z)) }
     let still: f32 = 0.0
     for l in s.all {
         let dx = (x - l.x).to_f32()
@@ -350,7 +399,7 @@ pub fn Sky.air(s: Sky, x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
 /// The world around him, as `Bird.step` wants to know it.
 pub fn Sky.around(s: Sky, b: hoozap_moves.Bird, t: f64) -> hoozap_moves.Around {
     let y = b.y.to_f32()
-    let ground = std.f32.max(SEA, voltwood.floor_under(b.x, b.y, b.z))
+    let ground = std.f32.max(SEA, under(b.x, b.y, b.z))
     let ahead: [f32; 6] = [ground; 6]
     let (sy, cy) = std.f32.sin_cos(b.yaw)
     let over = std.f32.max(b.speed * std.f32.cos(b.climb), 3.0)

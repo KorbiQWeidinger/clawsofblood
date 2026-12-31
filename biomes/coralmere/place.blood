@@ -72,7 +72,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     for j in j0 - 1..=j1 + 1 {
         for i in i0 - 1..=i1 + 1 {
             for g in groves(i, j) {
-                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 { continue }
+                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 || !border.stands(border.CORALMERE, g.x, g.z, rnd(i, j, WORLD + 701 + g.number)) { continue }
                 let kind = if g.great { TREE } else { SMALL_TREE }
                 let k = hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
                 out.push(Stand { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
@@ -90,7 +90,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
                 let side: f64 = if rnd(i, j, s + 2) < 0.5 && !first { -5.4 } else { 5.4 }
                 let x = mx - (nz - mz) / long * side
                 let z = mz + (nx - mx) / long * side
-                if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 { continue }
+                if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 || !border.stands(border.CORALMERE, x, z, 0.5) { continue }
                 // Its mouth looks toward the way.
                 let to = std.f32.atan2((mx - x).to_f32(), (mz - z).to_f32())
                 out.push(Stand { shape: SPIRAL * 10000 + 1 + hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
@@ -170,8 +170,9 @@ priv fn wants(kind: u32, g: Ground, off: f32, roll: f32) -> bool {
     }
 }
 
-/// Everything smaller whose middle lies in a rectangle.
-pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false) }
+priv const FIRM: u32 = 1000
+
+pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, 0) }
 
 /// What the lot of one field of a kind's grid gives, before trees and rocks claim their room.
 priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand> {
@@ -179,7 +180,7 @@ priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand
     let x = (i.to_f64() + rnd(i, j, s).to_f64()) * apart
     let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
     let roll = rnd(i, j, s + 2)
-    if !colony(kind, x, z, roll) { return .None }
+    if !colony(kind, x, z, roll) || !border.stands(border.CORALMERE, x, z, rnd(i, j, s + 6)) { return .None }
     let g = l.ground(x, z)
     if !wants(kind, g, l.way(x, z), roll) { return .None }
     let k = hash(i, j, s + 3)
@@ -200,12 +201,13 @@ priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand
 /// How many metres lie between two chances for a boulder.
 priv const BOULDERS: f64 = 5.6
 
-priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
+/// All of them, or `only` one kind; [[FIRM]] stands for those that give no way.
+priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, only: u32) -> Vec<Stand> {
     let out: Vec<Stand> = []
     let l = Land.near(x0 - 12.0, z0 - 12.0, x1 + 12.0, z1 + 12.0)
     let tall = large_in(x0 - 14.0, z0 - 14.0, x1 + 14.0, z1 + 14.0)
     for (kind, apart) in LOTS {
-        if firm && kind != BOULDER && kind != BRAIN_CORAL && kind != CLAM { continue }
+        if only != 0 && kind != only && (only != FIRM || kind != BOULDER && kind != BRAIN_CORAL && kind != CLAM) { continue }
         for j in std.f64.floor(z0 / apart).to_i64()..=std.f64.floor(z1 / apart).to_i64() {
             for i in std.f64.floor(x0 / apart).to_i64()..=std.f64.floor(x1 / apart).to_i64() {
                 if l.lot(kind, apart, i, j) is .Some(p) {
@@ -251,7 +253,7 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
     let h = y.to_f32()
     if h < height(x, z) { return true }
     for p in large_in(x - 26.0, z - 26.0, x + 26.0, z + 26.0) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
-    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, FIRM) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
     false
 }
 
@@ -278,4 +280,30 @@ pub fn rising(x: f64, y: f64, z: f64) -> f32 {
         best = std.f32.max(best, step01(1.1, 0.4, std.f32.sqrt(dx * dx + dz * dz) / a.r))
     }
     best * step01(0.0, 6.0, y.to_f32()) * step01(90.0, 45.0, y.to_f32())
+}
+
+/// The ground at a place, and the water on it.
+pub fn spot(x: f64, z: f64) -> rules.Spot {
+    let g = Land.at(x, z).ground(x, z)
+    let level = if g.pool && g.y < g.level { g.level } else { 0.0 }
+    let deep = std.f32.max(0.0, level - g.y)
+    rules.Spot { height: g.y, kind: if deep > 0.0 { rules.WATERY } else { rules.FIRM }, depth: deep }
+}
+
+/// The highest that ground lies anywhere.
+pub const SUMMIT: f32 = 16.0
+
+/// What nobody flies through in a rectangle: trunks, shells, boulders, towers of rock and gates.
+pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {
+    let out: Vec<border.Pillar> = []
+    let all = large_in(x0, z0, x1, z1)
+    for p in chosen(x0, z0, x1, z1, BOULDER) { all.push(p) }
+    for p in all {
+        let (sn, cs) = std.f32.sin_cos(p.turn)
+        for q in blocks(p.shape / 10000, p.shape % 10000) {
+            let (a, b) = (q.at.x * p.size, q.at.z * p.size)
+            out.push(border.Pillar { x: p.x + (a * cs + b * sn).to_f64(), z: p.z + (b * cs - a * sn).to_f64(), foot: p.y + q.at.y * p.size, tall: q.tall * p.size, wide: q.wide * p.size, top: q.top * p.size })
+        }
+    }
+    out
 }

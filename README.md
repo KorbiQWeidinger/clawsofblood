@@ -4,7 +4,7 @@ A 3D action game in the browser, written in [Blood](https://github.com/anomalyco
 `DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
 made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for Claude.
 
-The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome in the game, Voltwood, and flying. More biomes, Coralmere, Cinderscar, Rimefall and Echospire, can be looked at on their own pages.
+The game is being rebuilt in small steps. Right now there is one creature, Hoozap, three biomes that lie beside each other, Voltwood, Coralmere and Cinderscar, and flying. Two more, Rimefall and Echospire, can be looked at on their own pages.
 The first version, with its world, nine creatures and menus, is on the branch
 [`existing-game`](https://github.com/KorbiQWeidinger/clawsofblood/tree/existing-game).
 
@@ -73,6 +73,7 @@ never `/tab.png`.
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
   `book.blood` lists his attacks with their type, level and numbers. `attack.blood` holds what all of them share and the rules of the first four, each later one has its own file; `bolt.blood` and `bolt.ts` their light, `target.blood` the crystals to practise on.
   A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
+- `biomes/border/`, `biomes/world.sh` and `biomes/lands.ts`: how the biomes make one world in the game, see `docs/worlds.md`, "The one world".
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
   What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index. `island/` is a small piece of the land.
@@ -103,7 +104,7 @@ never `/tab.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `frost.blood` those of Preysicle, `ram.blood` those of the stone ram, `wolf.blood` those of the ice wolf, `crystal.blood` those of Scorpyst, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire, `fjord.blood` the wind and the ice of Rimefall. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `shore.blood` the sea and the lava, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `frost.blood` those of Preysicle, `ram.blood` those of the stone ram, `wolf.blood` those of the ice wolf, `crystal.blood` those of Scorpyst, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire, `fjord.blood` the wind and the ice of Rimefall. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.

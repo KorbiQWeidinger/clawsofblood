@@ -16,11 +16,10 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 ## Now
 
-**Decided**: one creature, one biome, some basic moves. That is it.
+**Decided**: one creature, three biomes, some basic moves. That is it.
 
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
-- **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
-- **Second biome, not in the game yet**: Coralmere (a working name), white islands with pools in a warm shallow sea at first light, home of the water dragon. Korbi asked for it and picked its picture on 30 December 2026.
+- **Biomes**: Voltwood, an endless magical forest on islands of rock above a sea of mist; Coralmere, a lagoon at first light; Cinderscar, steps of basalt with rivers of lava. They lie beside each other in one world, and ground, plants, light and sound change gradually over about 300 m (Korbi agreed, 31 December 2026).
 - **Frost biome, not in the game yet**: Rimefall, a frozen fjord under northern lights, home of the frost creatures. Korbi said yes to its picture on 31 December 2026.
 - **Echospire, not in the game yet**: canyons of banded stone where violet crystals hold rocks in the air, home of the stone creatures. Korbi said yes to its picture on 31 December 2026.
 - **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs a little stamina, much more with an enemy near, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
@@ -269,7 +268,7 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 
 **Decided**
 
-- The world is infinite and has many regions, not one style. Voltwood is the first.
+- The world is infinite and has many regions, not one style. Voltwood is the first; a player begins there.
 - It should feel magical, look like a big-budget game or better, and run extremely fast.
 - The look is a dark, cinematic storm in a painted, comic-like style. Shapes are bold and simple.
 - Things are built from triangles. Particles are for mist, spray, sparks, lightning and transformations. This replaces a world made only of particles.

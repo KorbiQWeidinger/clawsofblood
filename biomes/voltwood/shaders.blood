@@ -392,7 +392,7 @@ void main(){
   c+=vec3(.012,.020,.025)*exp(-abs(d.y-.05)*6.)*(.25+2.4*pow(sat(dot(normalize(d.xz),normalize(MOON.xz))),3.));
   // Beyond the last puffs the mist sea goes on, in slow drifting billows.
   if(d.y<-.01&&EYE.y>-10.){ float far=(EYE.y+13.)/-d.y; vec2 w=d.xz*far+EYE.xz-TIME*vec2(.55,.2); float n=texture(uGrain,vec3(w*.016,TIME*.004)).a*.6+texture(uGrain,vec3(w*.047,.3+TIME*.006)).a*.4; c*=mix(1.,mix(.60,1.45,smoothstep(.30,.72,n)),smoothstep(900.,150.,far)*smoothstep(50.,170.,far)); }
-  o=vec4(squeeze(c),1.);
+  o=vec4(squeeze(c)*OWN,1.);
 }
 """
 
@@ -648,7 +648,7 @@ void main(){
   float keep=min(1.,.022/r);
   float blink=blue?step(.72,fract(TIME*(1.3+h.x)+h.y))*1.2:.35+.65*pow(.5+.5*sin(TIME*(.7+h.x*1.3)+h.y*30.),2.);
   float edge=smoothstep(box*.5,box*.36,max(abs(p.x),max(abs(p.y),abs(p.z))))*smoothstep(1.4,4.,dist);
-  vC=(blue?vec3(.15,.70,1.):vec3(1.,.55,.16))*blink*edge*1.2*keep;
+  vC=(blue?vec3(.15,.70,1.):vec3(1.,.55,.16))*blink*edge*1.2*keep*OWN;
   vUv=q; p+=(U[5].xyz*q.x+U[6].xyz*q.y)*r;
   gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
@@ -686,7 +686,7 @@ void main(){
   // The stroke runs down, burns, flickers and dies.
   float down=smoothstep(330.-age*5200.,330.-age*5200.+60.,a.y);
   float live=age<0.?0.:exp(-age*4.2)*(.55+.45*cos(age*43.))+exp(-age*16.);
-  vC=vec3(.42,.80,1.)*aB.w*down*max(0.,live)*7.;
+  vC=vec3(.42,.80,1.)*aB.w*down*max(0.,live)*7.*OWN;
   vUv=vec2(side,0.); gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
 """
@@ -720,14 +720,20 @@ float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retu
 vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
   vec3 c=texture(tex,uv).rgb; c/=max(.03,1.-max(c.r,max(c.g,c.b)));
-  c+=texture(glow,uv).rgb*.34;
+#ifdef OPEN
+  // The film of each biome, by how much of it is felt here.
+  float bite=.42*S1+.38*S3, spread=.34*S1+.30*S2+.22*S3, edge=.68*S1+.86*S2+.66*S3; vec3 darks=vec3(-.006,.002,.008)*S1+vec3(.006,-.003,.010)*S3, brights=vec3(.016,.006,-.016)*S1;
+#else
+  float bite=.42, spread=.34, edge=.68; vec3 darks=vec3(-.006,.002,.008), brights=vec3(.016,.006,-.016);
+#endif
+  c+=texture(glow,uv).rgb*spread;
   vec2 q=(uv-.5)*vec2(min(size.x/size.y,1.6)/1.5,1.);
-  c*=mix(1.,.68,smoothstep(.34,.90,length(q)));
+  c*=mix(1.,edge,smoothstep(.34,.90,length(q)));
   c=film(c*2.1);
   c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.2126,.7152,.0722));
-  c+=vec3(-.006,.002,.008)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
-  c=mix(c,c*c*(3.-2.*c),.42);
+  c+=darks*(1.-l)*(1.-l)+brights*l*l;
+  c=mix(c,c*c*(3.-2.*c),bite);
   float there=1.;
 #ifdef ALONE
   // Without a sky: where nothing stands it is see-through, except for what glows.
@@ -761,9 +767,15 @@ layout(location=5) in vec2 aLeaf;
 #define uOrigin aPlace.xyz
 #define uStand vec4(aTurn.xy,aPlace.w,aTurn.z)
 out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vLeaf; flat out mediump uint vKind; out mediump vec4 vAir; flat out float vFade; flat out float vWall;
+#ifdef OPEN
+flat out float vSeam;
+#endif
 vec3 stand(vec3 v){ return vec3(v.x*uStand.x+v.z*uStand.y,v.y,v.z*uStand.x-v.x*uStand.y); }
 void main(){
   find(uBlock*1024+(gl_VertexID>>8));
+#ifdef OPEN
+  vSeam=aTurn.z<-1.5?1.:0.;
+#endif
   vFade=aTurn.w; vWall=aTurn.z<0.&&aKind==0u?1.:0.;
   vec3 p=stand(aPos)*uStand.z+uOrigin;
   if(aTurn.z>=0.) p+=swing(aPos,p);
@@ -809,6 +821,10 @@ void main(){
   float w=max(wide,1.3*dist/PX);
   // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
   float keep=min(1.,wide/w*2.2);
+#ifdef OPEN
+  // Toward another biome the veins in the ground run dry.
+  if(uStand.w<-1.5) w*=smoothstep(40.,100.,bInside(p.xz));
+#endif
   vec3 across=normalize(cross(tip,v)+1e-6);
   P+=across*side*w*.5+v*.02;
   float s=gold?.42+1.25*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
@@ -911,6 +927,9 @@ void main(){
 const CARVED_FS: str = """
 uniform sampler3D uGrain;
 in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vLeaf; flat in mediump uint vKind; in mediump vec4 vAir; flat in float vFade; flat in float vWall; out vec4 o;
+#ifdef OPEN
+flat in float vSeam;
+#endif
 // Who is followed, seen from the camera, and how wide the view of them has to stay. 0 wide when nobody is.
 uniform vec4 SEEN;
 // Light in three tones with short, soft edges, as if painted.
@@ -920,6 +939,9 @@ void main(){
   // Two forms of one thing trade places pixel by pixel; what one leaves the other takes.
   float grainy=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   if(vFade>0.?grainy>=vFade:grainy<1.+vFade) discard;
+#endif
+#if defined(OPEN) && defined(LEAF)
+  if(vSeam>.5&&bInside(vP.xz)<0.) discard;
 #endif
   vec3 v=normalize(-vP), n=normalize(vN), alb=vCol.rgb, glow=vec3(0.);
   float ao=vCol.a, a=1., thin=0.;
@@ -1032,7 +1054,7 @@ void main(){
 #endif
   float moon=tones(dot(n,MOON)+dab*.22), fill=tones(dot(n,normalize(vec3(-.50,.62,.60)))+dab*.22);
   // The moon is the light; what comes from the other side is only what the mist throws back, and it does not reach into folds.
-  vec3 e=dome(n)*2.1*ao+MOONLIGHT*moon*ao+vec3(.060,.092,.115)*fill*ao*(.25+.75*ao);
+  vec3 e=dome(n)*2.1*ao+MOONLIGHT*moon*ao+vec3(.060,.092,.115)*OWN*fill*ao*(.25+.75*ao);
   // His light falls on whatever faces him, and a little of it comes round.
   if(BIRTH.w>0.){ vec3 to=BIRTH.xyz-vP; e+=DYE*7.5*born(vP)*ao*(tones(dot(n,normalize(to))+dab*.22)+.10+.35*thin); }
   // A leaf lets the moon shine through.
@@ -1051,7 +1073,7 @@ void main(){
   if(vKind<4u||vKind==14u) rim*=.12+(vKind==0u?.4:.88)*smoothstep(.12,.45,vMisc.w);
   // Close by a fold in the bark is a broad face, not a line.
   if(vKind==1u) rim*=mix(.5,1.,smoothstep(3.,14.,length(vP)));
-  c+=rim*(vec3(.040,.115,.150)+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
+  c+=rim*(vec3(.040,.115,.150)*OWN+MOONLIGHT*.10*sat(dot(-v,MOON)))*mix(1.,.7,moss);
   if(vKind==3u||vKind==0u){
     // Wet stone: one broad, clean highlight.
     float s=smoothstep(.88,1.02,dot(n,normalize(v+MOON))+dab*.05);
@@ -1059,6 +1081,10 @@ void main(){
   }
   // A mushroom shines from under its cap and at its rim, and less the further away it stands.
   if(vKind==4u) c+=mix(1.,.4,smoothstep(30.,140.,length(vP)))*alb*(vCol.r>vCol.b?vec3(1.,.56,.24):vec3(.38,.80,1.))*(.03+1.15*vMisc.y*vMisc.y)*(.34+1.0*f*f)*mix(1.,.45,sat(n.y));
+#if defined(OPEN) && !defined(LEAF)
+  // The hem that hides the cracks between squares hangs straight down; where a hairline of it shows, it is lit like the ground.
+  if(vSeam>.5){ float k; vec3 g_=bGround(vP,abs(vN.y)<.012?vec3(0.,1.,0.):normalize(vN),1.,vCol.a,k); if(vKind<3u) c=mix(c,g_,k); }
+#endif
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c),a);
 }
@@ -1067,44 +1093,48 @@ void main(){
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     let head = "#version 300 es\n"
-    let full = "$head$COMMON\n"
+    // Surfaces in the light of the place, and what only shines by itself; see biomes/border/shaders.blood.
+    let (body, paint, alone) = (border.mixed(border.VOLTWOOD, false), border.mixed(border.VOLTWOOD, true), border.apart(border.VOLTWOOD))
+    let full = "$head$COMMON\n$alone"
+    let shape = "$head$COMMON\n$body"
+    let skin = "$head$COMMON\n$paint"
     match id {
         0 => "$full$VERT\n$HAND\n$DISC_VS",
         1 => "$full$TAKE\n$DISC_FS",
         2 => "$full$VERT\n$HAND\n$BLADE_VS",
         3 => "$full$TAKE\n$BLADE_FS",
         4 => "$full$VERT\n$VEIN_VS",
-        5 => "$full$VEIN_FS",
+        5 => "$skin$VEIN_FS",
         6 => "$head$FULL_VS",
         7 => "$full$SKYLOOK\n$SKY_FS",
         8 => "$full$PUFF_VS",
         9 => "$full$PUFF_FS",
         10 => "$full$VERT\n$WATER_VS",
         11 => "$full$SKYLOOK\n$WATER_FS",
-        12 => "$full$VERT\n$FALL_VS",
-        13 => "$full$FALL_FS",
-        14 => "$full$MIST_VS",
-        15 => "$full$MIST_FS",
+        12 => "$shape$VERT\n$FALL_VS",
+        13 => "$skin$FALL_FS",
+        14 => "$shape$MIST_VS",
+        15 => "$skin$MIST_FS",
         16 => "$head$LAY_FS",
         17 => "$full$MOTE_VS",
         18 => "$full$GLOW_FS",
         19 => "$full$BOLT_VS",
         20 => "$head$DOWN_FS",
         21 => "$head$UP_FS",
-        22 => "$head$GRADE_FS",
-        43 => "$head#define ALONE\n$GRADE_FS",
-        30 => "$full$FIND\n$CARVED_VS",
-        31 => "$full$CARVED_FS",
-        32 => "$head#define LEAF\n$COMMON\n$CARVED_FS",
-        33 => "$full$FIND\n$STREAM_VS",
-        34 => "$head#define MESH\n$COMMON\n$SKYLOOK\n$WATER_FS",
-        35 => "$full$FIND\n$SHEET_VS",
-        36 => "$full$SHEET_FS",
-        37 => "$head#define FADE\n$COMMON\n$CARVED_FS",
-        38 => "$head#define FADE\n#define LEAF\n$COMMON\n$CARVED_FS",
-        42 => "$full$FIND\n$VEINS_VS",
-        40 => "$full$SHED_VS",
-        41 => "$full$SHED_FS",
+        22 => "${head}precision highp float;\n$alone$GRADE_FS",
+        43 => "$head#define ALONE\nprecision highp float;\n$alone$GRADE_FS",
+        30 => "$shape$FIND\n$CARVED_VS",
+        31 => "$skin$CARVED_FS",
+        32 => "$head#define LEAF\n$COMMON\n$paint$CARVED_FS",
+        33 => "$shape$FIND\n$STREAM_VS",
+        34 => "$head#define MESH\n$COMMON\n$paint$SKYLOOK\n$WATER_FS",
+        35 => "$shape$FIND\n$SHEET_VS",
+        36 => "$skin$SHEET_FS",
+        37 => "$head#define FADE\n$COMMON\n$paint$CARVED_FS",
+        38 => "$head#define FADE\n#define LEAF\n$COMMON\n$paint$CARVED_FS",
+        42 => "$shape$FIND\n$VEINS_VS",
+        40 => "$shape$SHED_VS",
+        41 => "$skin$SHED_FS",
         39 => "$head$COMMON\n$DRAPE_FS",
         _ => "",
     }

@@ -126,6 +126,8 @@ var Sound = (() => {
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
+    'reef.surf': { id: 74, when: 'In Coralmere', level: .5, strength: 1, reach: 70 },
+    'cinder.lava': { id: 75, when: 'In Cinderscar', level: .5, strength: 1, reach: 70 },
     'fjord.wind': { id: 66, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
     'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
     'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
@@ -279,6 +281,9 @@ var Sound = (() => {
     return { source, gain, dull, side, set: 0 };
   };
 
+  // How much of the place is felt, 0 to 1: where another one takes over, less is heard now and then.
+  let home = 1;
+  const felt = (share: number) => { home = share; };
   const scene = (name: string) => {
     begin();
     if (!scenes[name]) return complain(`there is no scene "${name}"`);
@@ -295,7 +300,7 @@ var Sound = (() => {
       const next = () => {
         timer = window.setTimeout(() => {
           const [near, far] = often.metres ?? [events[often.event].metres, events[often.event].metres];
-          play(often.event, { metres: near + Math.random() * (far - near), pan: often.metres ? Math.random() * 2 - 1 : 0 });
+          if (Math.random() < home) play(often.event, { metres: near + Math.random() * (far - near), pan: often.metres ? Math.random() * 2 - 1 : 0 });
           next();
         }, 1000 * (often.from + Math.random() * (often.to - often.from)));
       };
@@ -352,5 +357,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, lasting, scenes, play, prepare, keep, scene, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, scenes, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();
