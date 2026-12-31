@@ -210,11 +210,35 @@
       options: [['The mountain falls', 'The sky mutters, boulders howl down, and each one bursts on the ground.']],
     },
     {
-      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 58, loop: true,
+      title: 'Shard Volley', word: 'shard-volley', kind: 'Ice wolf', first: 58, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shard Volley', 'Six cracks in a row, six shards that whistle away and shatter.']],
+    },
+    {
+      title: 'Frost Lunge', word: 'frost-lunge', kind: 'Ice wolf', first: 59, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Frost Lunge', 'A crack that runs ahead over a frozen lake, and paws that glide over it.']],
+    },
+    {
+      title: 'Frost Howl', word: 'frost-howl', kind: 'Ice wolf', first: 60, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Frost Howl', 'The wolf howls, others answer from far away, and the cold runs out cracking.']],
+    },
+    {
+      title: 'Glacier Bite', word: 'glacier-bite', kind: 'Ice wolf', first: 61, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Glacier Bite', 'Ice creaks, jaws snap shut, and all of it breaks.']],
+    },
+    {
+      title: 'Shard Ring', word: 'shard-ring', kind: 'Ice wolf', first: 62, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shard Ring', 'A ring of glass, and shards that pass your ears again and again.']],
+    },
+    {
+      title: 'Whiteout', word: 'whiteout', kind: 'Ice wolf', first: 63, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
+    },
+    {
+      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 64, loop: true,
       options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
     },
     {
-      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 59, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
+      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 65, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
       options: [['Singing ice', 'The ice splits and sings: tones that fall, and the shores that send them back.']],
     },
     {

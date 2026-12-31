@@ -1,0 +1,123 @@
+/// The ice wolf of Rimefall in three forms, Flurrup, Fenrime and Howlstice, from large clean shapes under painted light, in a mirrored
+/// rest pose. This file builds them, packs them for the graphics card and holds the doors a page may use. They are those of
+/// Hoozap, and `form.ts` in creatures/evolutions knows how to ask for them.
+namespace flurrup
+
+/// `u32` words per packed vertex.
+pub const WORDS: u64 = 8
+
+/// `detail` 1 and 2 are the same wolf from fewer triangles.
+pub fn grow(form: u64, detail: u64) -> Mesh {
+    let c = Mesh.new(detail)
+    let s = Skin.new(form)
+    let net = c.skin(s, if detail == 0 { 0.044 } else if detail == 1 { 0.075 } else { 0.120 })
+    c.eyes(s)
+    c.mouth(s)
+    c.coat(s, net)
+    c.brush(s)
+    c.ears(s)
+    c.claws(s)
+    c.blades(s)
+    c.rings(s)
+    c
+}
+
+/// How much open sky a point sees past the big masses: the head shades the neck, the body its belly and legs.
+priv fn openness(p: Plan, v: Vertex) -> f32 {
+    if v.kind == EYE || v.kind == ICE || v.kind >= GLOW { return 1.0 }
+    let shut: f32 = 0.0
+    for i in 0..4 {
+        let (mid, size) = if i == 0 { (vec(p.skull), p.skull_r[0] * 0.92) } else if i == 1 { along(p.spine, 5.2) } else if i == 2 { along(p.spine, 6.2) } else { along(p.spine, 7.3) }
+        let to = mid.sub(v.pos)
+        let d = to.length()
+        // A mass does not shade its own skin.
+        if d < size * 1.12 { continue }
+        let r = size / d
+        shut += std.f32.max(0.0, v.normal.dot(to.scale(1.0 / d)) + 0.20) * r * r * 0.75
+    }
+    sat(1.0 - shut)
+}
+
+priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
+priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+/// `[-2, 2]` in 16 bits.
+priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_u32() }
+
+/// Packs the vertices into `out`, then the indices of the wolf and of its light. Writes the three counts and returns 1, or 0 when
+/// `out` is too small. `form` is the detail, plus ten times the form. All of a form have the same shape; a seed only
+/// changes its colours and its size, see `traits`.
+@export("flurrup_build_form")
+pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    let which = std.num.min((form / 10).to_u64(), FORMS - 1)
+    let c = grow(which, std.num.min((form % 10).to_u64(), 2))
+    let p = plan(which)
+    let n = c.verts.len()
+    counts[0] = n.to_u32()
+    counts[1] = c.index.len().to_u32()
+    counts[2] = c.halo.len().to_u32()
+    if n * WORDS + c.index.len() + c.halo.len() > out.len() { return 0 }
+    for i in 0..n {
+        let v = c.verts[i]
+        let o = i * WORDS
+        out[o] = v.pos.x.to_bits()
+        out[o + 1] = v.pos.y.to_bits()
+        out[o + 2] = v.pos.z.to_bits()
+        out[o + 3] = snorm8(v.normal.x) | (snorm8(v.normal.y) << 8) | (snorm8(v.normal.z) << 16)
+        out[o + 4] = wide16(v.spot.x) | (wide16(v.spot.y) << 16)
+        out[o + 5] = wide16(v.spot.z) | (unorm8(v.seed) << 16) | (unorm8(openness(p, v)) << 24)
+        out[o + 6] = v.kind.to_u32() | (v.part.to_u32() << 8) | (unorm8(v.leaf[0]) << 16) | (unorm8(v.leaf[1]) << 24)
+        out[o + 7] = (v.pull.a + v.pull.b * 64).to_u32() | (std.f32.round(sat(v.pull.k) * 65535.0).to_u32() << 16)
+    }
+    for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
+    for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
+    1
+}
+
+/// Turns a pose into its joints, see rig/rig.blood: for each a turn and a
+/// shift, and last how much smaller what hangs on it is. Returns how many vectors that are.
+@export("flurrup_bones")
+pub fn bones(form: u32, from: [f32], time: f32, mut out: [f32]) -> u32 {
+    if from.len() < POSE || out.len() < JOINTS * 8 { return 0 }
+    let all = pose(std.num.min(form.to_u64(), FORMS - 1), from, time)
+    for i in 0..JOINTS {
+        let j = all[i]
+        let eight: [f32; 8] = [j.q.x, j.q.y, j.q.z, j.q.w, j.t.x, j.t.y, j.t.z, 1.0 - j.s]
+        for k in 0..8 { out[i * 8 + k] = eight[k] }
+    }
+    (JOINTS * 2).to_u32()
+}
+
+/// Which look `seed` has, and how often one that looks like it is met, from 0 to 1.
+@export("flurrup_kind")
+pub fn kind(seed: u32) -> u32 { kind_of(seed.to_u64()).to_u32() }
+@export("flurrup_met")
+pub fn how_often(seed: u32) -> f32 { met(seed.to_u64()) }
+
+/// Writes what sets wolf `seed` apart, `TRAITS` numbers that the shaders take as `kin`. `shade` is there because Hoozap's door has it.
+@export("flurrup_traits")
+pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
+    if out.len() < TRAITS { return 0 }
+    let all = traits_of(seed.to_u64())
+    for i in 0..TRAITS { out[i] = all[i] }
+    1
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("flurrup_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("flurrup_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let words: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
+    let text: [u8; 1] = [0]
+    let nums: [f32; 1] = [0.0]
+    build_form(0, 0, mut words, mut counts) + bones(0, [0.0f32], 0.0, mut nums) + traits(0, 0.0, mut nums) + kind(0) + how_often(0).to_u32() + shader_text(0, mut text)
+}
