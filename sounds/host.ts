@@ -58,6 +58,30 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
+      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three plops', 'Three round plops, and a small splash for each where it lands.']],
+    },
+    {
+      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Surf', 'A wave swells up, races past and breaks.']],
+    },
+    {
+      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Stamp', 'A breath, a heavy stamp in the water, and a ring that runs off on both sides.']],
+    },
+    {
+      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Pressure', 'It draws breath, then a hard, dense jet with spray where it strikes.']],
+    },
+    {
+      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 22, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Down the drain', 'Water goes round and round, deeper all the time, and ends with a gulp.']],
+    },
+    {
+      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 23, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
