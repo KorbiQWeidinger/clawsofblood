@@ -188,24 +188,24 @@ This replaces the wheel and switching in the middle of a fight.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.
-- There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
+- **There are five types** (Korbi, 31 December 2026): storm, water, fire, frost and stone. Each beats two others and loses to two, so none is the best:
+
+| Type | Beats | Because |
+|---|---|---|
+| Storm | Water, frost | water conducts, ice shatters |
+| Water | Fire, stone | it puts out the fire and wears down the rock |
+| Fire | Storm, frost | it burns through the wind and melts the ice |
+| Stone | Storm, fire | it grounds the lightning and smothers the flames |
+| Frost | Water, stone | it freezes the water and cracks the rock |
+
+- **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
+- **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
+- **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
 
 **Proposed**
 
-- The first five form a circle, in which each beats one and loses to one. Shadow and light stand apart and are strong against each other:
-
-| Element | Strong against | Because |
-|---|---|---|
-| Fire | Ice | it melts it |
-| Ice | Nature | it freezes it |
-| Nature | Storm | roots ground the lightning |
-| Storm | Water | it electrifies it |
-| Water | Fire | it puts it out |
-| Shadow | Light | it swallows it |
-| Light | Shadow | it drives it away |
-
+- A creature and all its attacks have one type, and nothing is added for an attack of one's own type.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
-- A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
 
@@ -340,7 +340,6 @@ None of these blocks what is being built now.
 | 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
 | 5 | At which levels do further attacks come? | Those at 5, 10, 20 and 30 are built; each later one is designed when its attack is |
-| 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions appear in the menu? | As a switch under the name, from the second form on |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
 | 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
@@ -379,7 +378,8 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
-| Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
+| Types | Storm, water, fire, frost and stone; each beats two and loses to two | ~~Seven: fire, ice, water, nature, storm, shadow and light~~; types for style only; none |
+| How much types matter | Little: 1.25 times and 0.8 times | 1.5 times and two thirds |
 | Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
 | Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
