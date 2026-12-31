@@ -234,6 +234,30 @@
       options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
     },
     {
+      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 68, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Light gathers and leaves', 'Chime after chime in its sting, then one bright ray.']],
+    },
+    {
+      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 69, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Off the rock', 'Its feet scratch over the rock, and it is gone through the air.']],
+    },
+    {
+      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 70, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Holds on', 'A hard knock, and claws that bite into the rock.']],
+    },
+    {
+      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 71, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Glass out of rock', 'A hum that grows, a crash of glass, and crystals that ring as they grow.']],
+    },
+    {
+      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 72, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Chisel into glass', 'The tail whips over its back, and the sting goes in.']],
+    },
+    {
+      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 73, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Panes of light', 'Pane after pane swings open, the shield hums, and at the end it rings out.']],
+    },
+    {
       title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 66, loop: true,
       options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
     },

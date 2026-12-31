@@ -1,0 +1,118 @@
+/// Prism Beam: a ray of light from its sting. If crystals of a Geode Burst stand about, the ray goes through one or two of
+/// them on its way, comes out of each stronger, and gets round corners by them. Where it goes is fixed when it begins, so
+/// whoever leaves the ray in time is not hit.
+namespace scorpyst_moves
+
+pub const BEAM_FACTS: rules.Facts = rules.Facts { number: PRISM_BEAM, key: "prism-beam", name: "Prism Beam", place: rules.SHOT, element: rules.STONE, cost: 0.17, hurt: 30, reach: 18.0, windup: 0.46, busy: 0.95, lasts: 1.15 }
+/// How much of its hurt it does after no crystal, one and two.
+const STRENGTH: [f32; 3] = [0.60, 0.80, 1.0]
+/// How far from the middle of the ray it still burns, how long the ray is seen, and how long all of its way may be.
+const BROAD: f32 = 0.22
+const SEEN_FOR: f32 = 0.34
+const LONGEST: f32 = 30.0
+
+/// The tip of its sting, or where the rock stops it on the way up from its body.
+pub fn Crawler.sting(m: Crawler, off: [f64; 3] -> f32) -> [f64; 3] {
+    let s = body(m.stage).sting
+    let c = m.middle()
+    let way = from_to(c, m.spot(0.0, s[0], s[1]))
+    let far = way.length()
+    let free = cast(c, unit(way), far + 0.05, off) - 0.05
+    plus(c, way.scale(std.f32.max(0.0, std.f32.min(free, far)) / far))
+}
+
+/// Whether nothing stands between `a` and `b`.
+pub fn sees(a: [f64; 3], b: [f64; 3], off: [f64; 3] -> f32) -> bool {
+    let way = from_to(a, b)
+    let far = std.f32.max(way.length() - 0.25, 0.0)
+    cast(a, unit(way), far, off) >= far
+}
+
+/// Finds its way: through as many crystals as it can, two at most, and the shortest of those.
+pub fn Attack.beam_begin(mut a: Attack, garden: Garden, off: [f64; 3] -> f32) {
+    // It has turned to its target when the ray leaves the sting.
+    let m = a.from
+    let to = from_to(m.at, a.at[0])
+    m.turn(std.f32.atan2(to.dot(m.left()), to.dot(m.ahead)))
+    let from = m.sting(off)
+    let end = a.at[0]
+    let best: f32 = LONGEST
+    a.path[0] = from
+    a.knots = 0
+    if distance(from, end) <= BEAM_FACTS.reach && sees(from, end, off) { a.path[1] = end; a.knots = 2; best = distance(from, end) }
+    // Without a target there is nothing to bend for.
+    if a.many > 0 {
+        for i in 0..CRYSTALS {
+            let c = garden.all[i]
+            let p = c.heart()
+            let first = distance(from, p)
+            if !c.whole() || first < 0.8 || first > BEAM_FACTS.reach || !sees(from, p, off) { continue }
+            let one = first + distance(p, end)
+            if distance(p, end) <= BEAM_FACTS.reach && (a.knots < 3 || a.knots == 3 && one < best) && one < LONGEST && sees(p, end, off) {
+                a.path[1] = p
+                a.path[2] = end
+                a.knots = 3
+                best = one
+            }
+            for k in 0..CRYSTALS {
+                let d = garden.all[k]
+                let q = d.heart()
+                let two = first + distance(p, q) + distance(q, end)
+                if k == i || !d.whole() || distance(p, q) < 0.8 || two >= LONGEST || a.knots == 4 && two >= best { continue }
+                if distance(p, q) > BEAM_FACTS.reach || distance(q, end) > BEAM_FACTS.reach || !sees(p, q, off) || !sees(q, end, off) { continue }
+                a.path[1] = p
+                a.path[2] = q
+                a.path[3] = end
+                a.knots = 4
+                best = two
+            }
+        }
+    }
+    if a.knots == 0 {
+        // No way leads there: it ends at the rock.
+        let way = unit(from_to(from, end))
+        a.path[1] = plus(from, way.scale(cast(from, way, BEAM_FACTS.reach, off)))
+        a.knots = 2
+    }
+}
+
+pub fn Attack.beam_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    if !just(was, a.time, BEAM_FACTS.windup) { return 0.0 }
+    let most: f32 = 0.0
+    for i in 0..a.knots - 1 { if beside(at, a.path[i], a.path[i + 1]) < BROAD + girth * 0.5 { most = STRENGTH[i] } }
+    most
+}
+
+pub fn beam_pose(mut j: [f32; 52], t: f32, big: f32) {
+    let hit = BEAM_FACTS.windup
+    let aims = hill(0.0, 0.30, 0.74, 1.0, t)
+    let kick = hill(hit - 0.02, hit + 0.04, hit + 0.06, hit + 0.34, t)
+    // The sting looks ahead over its head, and is thrown back by the ray.
+    j[0] -= big * 0.05 * aims
+    j[1] += 0.05 * kick
+    j[7] += 0.10 * aims - 0.32 * kick
+    j[10] -= 0.62 * aims
+    j[4] -= 0.06 * aims
+    j[15] += 0.25 * aims
+    j[19] += 0.20 * aims
+    j[33] += 0.10 * aims
+    j[23] = std.f32.max(j[23], hill(0.0, hit, hit + 0.15, 1.1, t))
+}
+
+pub fn Attack.beam_show(a: Attack, mut lights: slizzle_moves.Lights) {
+    let t = a.time
+    let hit = BEAM_FACTS.windup
+    let big = body(a.from.stage).big
+    // Light gathers in the sting.
+    lights.add(slizzle_moves.Light { what: STAR, strong: hill(0.05, hit, hit + 0.05, hit + SEEN_FOR, t), time: t, seed: a.seed(), at: a.path[0], size: big * mix(0.25, 0.95, sat(t / hit)) })
+    let s = t - hit
+    if s < 0.0 { return }
+    let gone = 1.0 - smooth(0.12, SEEN_FOR, s)
+    for i in 0..a.knots - 1 {
+        let to = a.path[i + 1]
+        let last = i + 2 == a.knots
+        lights.add(slizzle_moves.Light { what: BEAM, strong: gone, time: t, seed: a.seed() + i.to_f32(), at: a.path[i], size: big * (0.055 + 0.03 * i.to_f32()) * (0.6 + 0.4 * gone), way: [to[0].to_f32(), to[1].to_f32(), to[2].to_f32()] })
+        lights.add(slizzle_moves.Light { what: STAR, strong: 1.0 - smooth(0.10, 0.45, s), time: t, seed: a.seed() + 3.0 * i.to_f32(), at: to, size: (if last { 1.0 } else { 0.9 }) * (0.7 + 1.2 * s) })
+        if last { lights.add(slizzle_moves.Light { what: GLITTER, time: s, seed: a.seed(), at: to, size: 1.5 }) }
+    }
+}
