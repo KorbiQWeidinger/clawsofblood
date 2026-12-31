@@ -48,13 +48,13 @@ pub struct Limbs {
 /// The snake's direction for a yaw of the game, and the other way round.
 pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
 
-/// The ground under somebody without wings, see [[Floor.at]]. Lava carries him here, and water of any depth is there, so that
-/// it can throw him out.
+/// The ground under somebody without wings, see [[Floor.at]]. Lava carries him here, and water has its surface there, so
+/// that it can throw him out as soon as he touches it.
 pub fn Floor.bears(mut floor: Floor, x: f64, y: f32, z: f64) -> Step {
     let biome = border.here(x, z)
     if biome == border.VOLTWOOD { return floor.at(x, y, z) }
     let s = spot(biome, x, z)
-    let high = if s.kind == rules.MOLTEN { s.top() } else { s.height }
+    let high = s.top()
     if high >= y + 0.8 { Step {} } else { Step { high, wet: if s.kind == rules.WATERY { s.depth } else { 0.0 }, some: true } }
 }
 
@@ -345,7 +345,10 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
     if m.up <= 0.0 {
         let below = floor.bears(m.snake.x, y, m.snake.z)
         if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
-            if below.wet > 0.06 { m.spat_out(1.8) } else {
+            if below.wet > 0.06 {
+                m.recall()
+                m.spat_out(1.8)
+            } else {
                 m.snake.y = below.high.to_f64()
                 b.fell = -m.up
                 m.air = false
@@ -358,12 +361,20 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
         }
     }
     if now < SEA + 0.4 && m.up < 0.0 {
-        // Whoever has never stood anywhere, as somebody who flew until now, is sent to some ground close by.
-        if !m.stood {
-            if settle_on_foot(m.form, 1, (m.snake.x, m.snake.z), 60.0, 1) is .Some(w) { m.firm = [w.bird.x, w.bird.y, w.bird.z] }
-            m.stood = true
-        }
+        m.recall()
         m.spat_out(std.f32.max(m.firm[1].to_f32() - now, 0.0) + THROWS)
+    }
+}
+
+/// Whoever has never stood anywhere, as somebody who flew until now, is sent to some ground close by.
+priv fn Limbs.recall(mut m: Limbs) {
+    if m.stood { return }
+    m.stood = true
+    for wide in [60.0f32, 250.0] {
+        if settle_on_foot(m.form, 1, (m.snake.x, m.snake.z), wide, 1) is .Some(w) {
+            m.firm = [w.bird.x, w.bird.y, w.bird.z]
+            return
+        }
     }
 }
 
