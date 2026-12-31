@@ -573,3 +573,48 @@ test "whoever is hit on his way to a player strikes back, and those who come do 
         assert f.all.len() <= MOST
     }
 }
+
+test "an attack that hits nobody is told of once, one that has hit never" {
+    for kind in [hoozap_moves.VOLLEY, hoozap_moves.STRIKE, slizzle_moves.FLAME_BREATH, puddrake_moves.DROP_SHOT] {
+        let a = hoozap_moves.Attack { kind, of: facts(kind), aimed: 7, time: 0.0 }
+        assert misses(mut a, 7) == 0
+        a.time = 60.0
+        assert misses(mut a, 7) == 7 && misses(mut a, 7) == 0
+        let b = hoozap_moves.Attack { kind, of: facts(kind), aimed: 7, time: 60.0, fate: 1 }
+        assert misses(mut b, 7) == 0
+        // Aimed at nobody it can't miss anybody.
+        let c = hoozap_moves.Attack { kind, of: facts(kind), time: 60.0 }
+        assert misses(mut c, 0) == 0
+    }
+    // The head goes to both sides and comes to rest again.
+    let me = Fighter { astray: 0.0 }
+    let (least, most): (f32, f32) = (0.0, 0.0)
+    for _ in 0..60u32 {
+        me.rest(1.0 / 60.0)
+        least = std.f32.min(least, me.shakes())
+        most = std.f32.max(most, me.shakes())
+    }
+    assert least < -0.8 && most > 0.8 && me.shakes() == 0.0
+}
+
+test "a wild one whose attack goes past the player shakes his head" {
+    let (missed, hurt) = (0u32, 0u32)
+    for k in 0..12u32 {
+        let f = Flock { squares: [(0, 0)] }
+        meet_at(mut f, seed_of(k * 200, true), 7, 0.0, -14.0, 3.1)
+        f.all[0].attack = first_attack(f.all[0].seed, k.to_f64())
+        let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 } }
+        for i in 0..900u64 {
+            let was = (g.me.health, f.all[0].me.astray)
+            f.clock = i.to_f64() / 30.0
+            f.step(mut g, 1.0 / 30.0, f.clock)
+            if f.all.len() == 0 || !g.me.alive() { break }
+            if g.me.health < was.0 { hurt += 1 }
+            if f.all[0].me.astray < was.1 {
+                missed += 1
+                assert g.me.slipped < 0.1
+            }
+        }
+    }
+    assert missed > 0 && hurt > 0
+}

@@ -36,6 +36,9 @@ pub struct Fighter {
     /// Seconds since he was hit, and the attack that did it.
     pub since: f32 = 1000.0
     struck: u64 = 0
+    /// Seconds since an attack of his hit nobody, and since one at him did.
+    pub astray: f32 = 100.0
+    pub slipped: f32 = 100.0
     /// Who hit him last.
     pub by: u32 = 0
     /// Seconds until somebody the computer steers may strike at him again.
@@ -90,6 +93,8 @@ pub fn Fighter.rises(mut f: Fighter, a: hoozap_moves.Attack) {
 /// Lets `dt` seconds pass for his health.
 pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.since += dt
+    f.astray += dt
+    f.slipped += dt
     f.spared -= dt
     f.stunned -= dt
     f.proof -= dt
@@ -109,6 +114,9 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.mended -= whole
     f.health = std.num.min(f.most, f.health + whole.to_i32())
 }
+
+/// How far he shakes his head to one side, from -1 to 1: twice to and fro after an attack that hit nobody.
+pub fn Fighter.shakes(f: Fighter) -> f32 { if f.astray > 0.75 || !f.alive() { 0.0 } else { hoozap_moves.smooth(0.0, 0.08, f.astray) * hoozap_moves.smooth(0.75, 0.45, f.astray) * std.f32.sin(f.astray * 3.0 * std.f32.TAU) } }
 
 /// How brightly static runs over him while he is paralyzed, from 0 to 1. It dies away at the end.
 pub fn Fighter.crackles(f: Fighter) -> f32 { if f.alive() { hoozap_moves.smooth(0.0, 0.35, f.stunned) } else { 0.0 } }

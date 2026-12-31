@@ -230,11 +230,29 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
 
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
-    let done = if rules.family_of_attack(a.kind) == DRAGONS { soak(mut a, mut l) } else { burn(mut a, mut l) }
-    if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
+    let owl = rules.family_of_attack(a.kind) == OWLS
+    let done = if owl { a.strike(mut l) } else if rules.family_of_attack(a.kind) == DRAGONS { soak(mut a, mut l) } else { burn(mut a, mut l) }
+    match done {
+        .Hit { hurt: _, push: _, stun: _ } => {
+            a.fate = 1
+            if !owl { l.last = a.mark }
+        }
+        .Missed => { if a.fate == 0 && l.who == a.aimed { a.fate = 2 } }
+        .Nothing => {}
+    }
     done
 }
+
+/// Whom attack `a` has missed, told once: when it goes past him, or when it is over and has hit nobody. 0 for nobody. One that bursts
+/// all around is aimed at nobody, so there it is `foe`, his enemy.
+pub fn misses(mut a: hoozap_moves.Attack, foe: u32) -> u32 {
+    if a.kind == 0 || a.fate == 1 || a.fate == 3 || a.fate == 0 && !a.over() { return 0 }
+    a.fate = 3
+    if a.facts().hurt == 0 { 0 } else if a.aimed != 0 { a.aimed } else if a.facts().place == hoozap_moves.BURST { foe } else { 0 }
+}
+
+/// The same for all that are under way.
+pub fn misses_all(mut s: hoozap_moves.Strikes, foe: u32) -> [u32; 3] { [misses(mut s.past[0], foe), misses(mut s.past[1], foe), misses(mut s.now, foe)] }
 
 priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 || a.before > a.of.lasts { return .Nothing }

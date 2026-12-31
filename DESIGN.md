@@ -204,6 +204,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
 - **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
+- **A miss shows too** (Korbi, 31 December 2026): whoever strikes at somebody and hits nobody shakes his head, and the circle of the one he missed has a small `miss` in place of the level for a moment, green when it is good for you and red when it is bad. It counts for every creature and every attack.
 - **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
 - **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Every creature always has at least one that works. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
 

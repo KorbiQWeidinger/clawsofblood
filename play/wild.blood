@@ -589,6 +589,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     for i in 0..f.all.len() {
         if !f.all[i].ghost && f.element != 0 { f.all[i].me.element = f.element }
         f.all[i].me.rest(TICK)
+        f.all[i].bird.shakes = f.all[i].me.shakes()
         f.all[i].mind.wait(TICK)
         // Out of the other one's sight he has got away.
         let away = f.all[i].ghost && f.all[i].mind.fear > 0.0 && apart(f.all[i].bird, g.bird) > NOTICE
@@ -805,7 +806,11 @@ pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
 priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let a = f.all[i].attack
     let _ = g.me.shield.follow(f.all[i].seed, f.all[i].bird)
-    if a.over() { return }
+    if a.over() {
+        f.went_past(i, mut a, mut g)
+        f.all[i].attack = a
+        return
+    }
     let me = f.all[i].me
     let hit = false
     for k in 0..f.all.len() {
@@ -840,9 +845,24 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
             }
         }
     }
+    f.went_past(i, mut a, mut g)
     f.all[i].attack = a
     if hit { f.all[i].mind.cheer() }
 }
+
+/// Lets everybody see it when attack `a` of wild one `i` has hit nobody.
+priv fn Flock.went_past(mut f: Flock, i: u64, mut a: hoozap_moves.Attack, mut g: Guest) {
+    let who = misses(mut a, f.all[i].mind.foe)
+    if who == 0 { return }
+    if who == g.me.who {
+        if !g.me.alive() { return }
+        g.me.slipped = 0.0
+    } else { f.slips(who) }
+    f.all[i].me.astray = 0.0
+}
+
+/// An attack at `who` has hit nobody.
+pub fn Flock.slips(mut f: Flock, who: u32) { for i in 0..f.all.len() { if f.all[i].seed == who { f.all[i].me.slipped = 0.0 } } }
 
 /// Whom the player's Hoozap has to watch while he flies by himself: the nearest wild one, if he is close.
 pub fn Flock.nearest_to(f: Flock, player: hoozap_moves.Bird) -> Option<hoozap_moves.Bird> {
