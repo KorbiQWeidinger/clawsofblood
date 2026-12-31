@@ -54,6 +54,7 @@ The world obeys rules, and the rules are tests. They run over a fixed list of pl
 | Around the start the land is nearly one piece. From 300 m out it breaks up into islands: about a third of the world is open mist, a bridge only spans a narrow gap, and a cliff with no island below it ends inside the mist. | `open`, `inside`, test |
 | Rock is at least about a metre wide, and never thinner at its foot than above. | `cliff.blood`, test |
 | Large things stand on firm, dry, level ground, with rock under all of their roots. | `footing`, `seated` |
+| Far out a tree whose place would lie in the mist looks for rock close by, so few islands stay bare. One elder in six is a giant, seen from far away. | `props_in` |
 | A branch starts inside its parent and is thinner than it. | `joints`, `wrap_on` |
 | Each plant grows where it has a reason: crystals at a rock wall, bellflowers at a fall, reeds at water, vines at an edge, ferns and mushrooms by a tree. | `niches` |
 | On open ground ferns and mushrooms grow only as colonies: close together inside, the largest in the middle, and the hearts of two colonies at least 5.5 m apart. | `kinds`, `colony` |
