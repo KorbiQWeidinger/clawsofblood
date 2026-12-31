@@ -115,7 +115,7 @@ const Menu = (() => {
     key: 'controls', name: 'Controls',
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
-      const walks = !!Forms.of(Collection.form).walks, moves = MOVES.filter(m => m.walks === undefined || m.walks === walks), first = walks ? 2 : 3;
+      const { walks = false, swims = false } = Forms.of(Collection.form), moves = MOVES.filter(m => m.walks === undefined || m.walks === walks || m.swims && swims), first = walks ? 2 : 3;
       for (const m of [...moves.slice(0, first), ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name })), ...moves.slice(first)]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d], d)); l.append(b, s); list.append(l); }
       page.append(list);
     },
