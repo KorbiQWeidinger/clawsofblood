@@ -1,0 +1,77 @@
+/// Frost Lunge: it throws itself ahead and slides on its paws. Below them the ground freezes, and the smooth ice stays for a while.
+/// Whoever is in the way is rammed; whoever steps on the ice slips.
+namespace flurrup_moves
+
+/// How long the slide takes, how close it has to pass to hit, how wide the ice is and how long it stays, in metres and seconds.
+const SLIDE: f32 = 0.42
+const SLIDE_WIDE: f32 = 0.9
+pub const ICE_WIDE: f32 = 0.75
+pub const ICE_STAYS: f32 = 3.6
+const LUNGE_FACTS: Facts = Facts { number: FROST_LUNGE, key: "frost-lunge", name: "Frost Lunge", place: DASH, cost: 0.22, hurt: 22, reach: 9.0, windup: 0.16, busy: 0.78, lasts: 4.6 }
+
+/// How much of its way it has come after `t` seconds: quick at once, softer at the end. Mirrored in frost.blood.
+pub fn slid(t: f32) -> f32 { let u = sat((t - LUNGE_FACTS.windup) / SLIDE); u * (1.5 - 0.5 * u) }
+
+fn Attack.slide(mut a: Attack, mut w: Wolf, near: Around, dt: f32) -> f32 {
+    let done = LUNGE_FACTS.windup + SLIDE
+    if a.before >= done { return dt }
+    // Before a wall it stops, and so does what it does.
+    let to = std.f32.max(slid(a.before) * a.far, slid(a.time) * a.far)
+    let by = to - slid(a.before) * a.far
+    if by > near.free - 0.3 {
+        a.far = std.f32.max(0.1, slid(a.before) * a.far)
+        by = 0.0
+    }
+    w.x += (a.way.x * by).to_f64()
+    w.z += (a.way.z * by).to_f64()
+    if w.on == .Ground { w.y = near.ground.to_f64() }
+    let off = wrapped(std.f32.atan2(a.way.x, -a.way.z) - w.yaw)
+    w.head_for(w.yaw + off * sat(dt / std.f32.max(LUNGE_FACTS.windup - a.before, dt)))
+    w.calm(dt)
+    // Afterwards it runs on.
+    let runs = form(w.form).run
+    w.speed += (runs - w.speed) * ease(9.0, dt)
+    if a.time < done { return 0.0 }
+    w.speed = runs
+    a.time - done
+}
+
+fn Attack.rams(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let from = slid(a.before) * a.far
+    let to = slid(a.time) * a.far
+    if to <= from { return .Nothing }
+    // The nearest it comes on its whole way, and whether that is in this step: so it hits once.
+    let q = between(a.from, place(l))
+    let at = std.f32.clamp(q.dot(a.way), 0.001, a.far)
+    if at <= from || at > to || q.sub(a.way.scale(at)).length() > SLIDE_WIDE + l.wide { return .Nothing }
+    if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_LUNGE, l, a.way, at) { return .Missed }
+    a.take(mut l, LUNGE_FACTS.hurt, v3(a.way.x, 0.2, a.way.z).scale(8.0), 0.3)
+}
+
+/// How smooth the ground is at (x, z) from this attack, from 0 to 1: whoever stands there can hardly steer or stop.
+pub fn Attack.slippery(a: Attack, x: f64, z: f64) -> f32 {
+    if a.kind != FROST_LUNGE { return 0.0 }
+    let q = v3((x - a.from[0]).to_f32(), 0.0, (z - a.from[2]).to_f32())
+    let at = std.f32.clamp(q.dot(a.way), 0.0, slid(a.time) * a.far)
+    if a.time < LUNGE_FACTS.windup || q.sub(a.way.scale(at)).length() > ICE_WIDE { return 0.0 }
+    smooth(LUNGE_FACTS.windup + SLIDE + ICE_STAYS, LUNGE_FACTS.windup + SLIDE + ICE_STAYS - 0.8, a.time)
+}
+
+/// It crouches, then slides low with its forelegs stretched out.
+fn lunge_pose(mut j: [f32; 36], t: f32, foot: f32) {
+    let w = LUNGE_FACTS.windup
+    let crouch = swell(0.0, w * 0.8, w + 0.08, t)
+    let slides = smooth(w - 0.04, w + 0.08, t) * smooth(w + SLIDE + 0.24, w + SLIDE - 0.02, t)
+    j[0] += (-0.24 * crouch - 0.42 * slides) * foot
+    j[1] += 0.14 * slides
+    j[5] += 0.10 * slides
+    j[7] -= 0.55 * slides
+    j[9] += 0.52 * slides
+    j[13] = std.f32.max(j[13], 0.5 * slides)
+    j[14] += 0.35 * slides
+    j[27] = mix(j[27], -0.9, std.f32.max(crouch, slides))
+    for k in 0..4 {
+        j[FEET + k * 2] = mix(j[FEET + k * 2], if k < 2 { 0.62 - 0.12 * k.to_f32() } else { -0.30 + 0.18 * (k.to_f32() - 2.0) }, slides * foot)
+        j[FEET + k * 2 + 1] *= 1.0 - slides * foot
+    }
+}

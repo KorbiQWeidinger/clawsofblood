@@ -1,0 +1,43 @@
+/// Shard Ring: its shards spread out into a level ring round its whole body and whirl. Whoever comes too close is cut again and again,
+/// and what hits the wolf takes only half as much.
+namespace flurrup_moves
+
+/// How long the ring stands, the seconds between two cuts, and how far it reaches past its body, in metres.
+pub const RING_STANDS: f32 = 5.0
+const CUTS_EACH: f32 = 0.8
+const CUT: i32 = 6
+const RING_FACTS: Facts = Facts { number: SHARD_RING, key: "shard-ring", name: "Shard Ring", place: BURST, level: 15, cost: 0.30, hurt: 36, parts: 6, reach: 2.6, windup: 0.30, busy: 0.60, lasts: 5.9 }
+
+/// Whether the ring stands right now, and what of a hit still gets through it.
+pub fn Strikes.guarded(s: Strikes) -> bool { s.ring.kind == SHARD_RING && s.ring.time >= RING_FACTS.windup && s.ring.time < RING_FACTS.windup + RING_STANDS }
+pub fn Strikes.lets_through(s: Strikes) -> f32 { if s.guarded() { 0.5 } else { 1.0 } }
+
+/// It cuts at fixed moments, so that it takes the same at any frame rate.
+fn Attack.cuts(a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if a.kind != SHARD_RING || a.before > RING_FACTS.lasts { return .Nothing }
+    for i in 0..RING_FACTS.parts {
+        if !a.now(RING_FACTS.windup + 0.2 + CUTS_EACH * i.to_f32()) { continue }
+        let to = between(w.chest(), place(l))
+        let far = to.length()
+        if far > RING_FACTS.reach + l.wide { return .Nothing }
+        let out = to.scale(1.0 / std.f32.max(far, 0.01))
+        if l.evade >= 1.0 || dice(a.mark, l.who, i) >= chance(SHARD_RING, l, out, far) { return .Missed }
+        return a.take(mut l, CUT, v3(out.x, 0.0, out.z).scale(4.0), 0.0)
+    }
+    .Nothing
+}
+
+/// How far its rings have become that ring, from 0 to 1.
+fn Attack.spread(a: Attack) -> f32 { if a.kind == SHARD_RING { smooth(0.05, RING_FACTS.windup + 0.1, a.time) * smooth(RING_FACTS.lasts, RING_FACTS.windup + RING_STANDS, a.time) } else { 0.0 } }
+
+/// It shakes itself, and the ring flies open. How the ring turns goes on after that, whatever the body does.
+fn ring_pose(mut j: [f32; 36], t: f32, foot: f32) {
+    let w = RING_FACTS.windup
+    let low = swell(0.0, w * 0.8, w + 0.12, t)
+    let open = swell(w - 0.05, w + 0.10, w + 0.45, t)
+    j[0] += (-0.24 * low + 0.08 * open) * foot
+    j[7] += -0.25 * low + 0.18 * open
+    j[11] += 0.30 * open * std.f32.sin(t * 34.0)
+    j[14] += -0.3 * low + 0.6 * open
+    j[27] = mix(j[27], -0.7, std.f32.max(low, open))
+}

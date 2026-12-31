@@ -1,0 +1,32 @@
+/// Whiteout: snow whirls up round it, and it is gone. Nobody can aim at it until the snow has settled or it attacks, and that
+/// attack takes more.
+namespace flurrup_moves
+
+pub const SNOW_STANDS: f32 = 6.0
+/// What the first attack out of the snow takes, in parts of what it takes otherwise.
+pub const OUT_OF_SNOW: f32 = 1.4
+const WHITEOUT_FACTS: Facts = Facts { number: WHITEOUT, key: "whiteout", name: "Whiteout", place: DASH, level: 40, cost: 0.34, hurt: 0, reach: 3.0, windup: 0.40, busy: 0.70, lasts: 7.2 }
+
+/// How far it can't be seen, from 0 to 1.
+pub fn Strikes.hidden(s: Strikes) -> f32 {
+    if s.snow.kind != WHITEOUT { return 0.0 }
+    let w = WHITEOUT_FACTS.windup
+    smooth(w * 0.5, w + 0.35, s.snow.time) * smooth(w + SNOW_STANDS + 0.5, w + SNOW_STANDS, s.snow.time)
+}
+/// Whether somebody can aim at it.
+pub fn Strikes.can_be_found(s: Strikes) -> bool { s.hidden() < 0.5 }
+
+/// The snow falls down at once.
+fn Attack.shorten(mut a: Attack) { a.time = std.f32.max(a.time, WHITEOUT_FACTS.windup + SNOW_STANDS) }
+
+/// It ducks into the whirling snow.
+fn whiteout_pose(mut j: [f32; 36], t: f32, foot: f32) {
+    let w = WHITEOUT_FACTS.windup
+    let duck = swell(0.0, w, w + 0.8, t)
+    j[0] -= 0.34 * duck * foot
+    j[7] -= 0.40 * duck
+    j[9] += 0.15 * duck
+    j[14] -= 0.5 * duck
+    j[27] = mix(j[27], -0.8, duck)
+    j[20] += 2.0 * smooth(0.0, w + 0.6, t)
+}
