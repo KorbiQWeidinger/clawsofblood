@@ -59,15 +59,9 @@ window.Moves = (async () => {
       burst: new Float32Array([seen[59], seen[76], seen[77], seen[78]]), ahead: [seen[61], seen[62], seen[63]], strike: (now.id ?? 0) < 20 ? undefined : { shown: new Float32Array([...seen.subarray(48, 76), ...seen.subarray(98, 98 + 28 * (seen[79] - 1))]), targets: new Float32Array([...seen.subarray(81, seen[80] ? 90 : 81), ...seen.subarray(154, 154 + 9 * Math.max(0, seen[80] - 1))]) } };
   };
   const controls = () => {
-    const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
-    const button = (text: string, on: boolean, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => act(b)); return b; };
     start(new URLSearchParams(location.search).get('move') ?? 'glide');
-    const all = LIST.map(m => button(m.name, m === now, () => {
-      start(m.key); all.forEach((b, i) => b.setAttribute('aria-pressed', String(LIST[i] === now)));
-      history.replaceState(null, '', `${location.pathname}?move=${m.key}${location.hash}`);
-    }));
-    box.append(...all); Look.one(box);
-    document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
+    const tell = Inspect.moves(LIST.map(m => ({ ...m, attack: (m.id ?? 0) >= 20 })), key => { start(key); tell(key); history.replaceState(null, '', `${location.pathname}?move=${key}${location.hash}`); }); tell(now.key);
+    const slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false'); document.getElementById('bar')!.lastElementChild!.append(slower);
   };
   const stats = (): Line[] => id ? [['km/h', Math.round(seen[44] * 3.6)], [seen[45] < 0 ? 'm/s down' : 'm/s up', Math.abs(seen[45]).toFixed(1)], ...(seen[80] && Math.min(seen[86], seen[87]) < 2 ? [[seen[86] < seen[87] ? 'hit' : 'missed', `${Math.round(seen[85] * 100)} health left`] as Line] : [])] : [];
   const attacks = () => (LIST.find(m => m.key === new URLSearchParams(location.search).get('move'))?.id ?? 0) >= 20;

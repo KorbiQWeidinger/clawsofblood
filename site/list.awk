@@ -1,5 +1,5 @@
 # Writes the pages that are made from tables alone: the index of everything below the address `here`, or the entry of one
-# creature, biome or asset. Used by build.sh. Their look is site/look.css. FACTS is what `play.facts.main` prints. `mark` and
+# creature, biome or asset. Used by build.sh. Their look is site/look.css. FACTS is what site/facts/ prints. `mark` and
 # those in `marks`, one for each biome, change with the files that draw them, so that no old one is taken from the cache.
 #   awk -v here=assets -v mark=1 -v marks="voltwood=1 other=1" -f site/list.awk FACTS PAGES
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
@@ -53,32 +53,37 @@ function end(  from, key, i) {
 
 # The creatures that come from the same one share a pane, each after the one it evolves from. Everything else has a pane of its own.
 function base(i,  steps) { while (from[i] == "creature" && more[i] in creature && steps++ < 9) i = creature[more[i]]; return i }
-function line(b,  i, n) {
-  print "<div class=\"line glass\">"
-  for (i = 1; i <= rows; i++) if (is_entry(i) && base(i) == b) print (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i)
-  print "</div>"
+function line(b,  i, n, tiles) {
+  for (i = 1; i <= rows; i++) if (is_entry(i) && base(i) == b) tiles = tiles (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i) "\n"
+  print "<div class=\"line glass\" style=\"--n:" n "\">" tiles "</div>"
 }
 function index_of(address,  i, n, order, k) {
   for (i = 1; i <= rows; i++) if (is_entry(i) && above(at[i]) == address && base(i) == i) { for (k = n++; k > 0 && number[order[k]] > number[i]; k--) order[k + 1] = order[k]; order[k + 1] = i }
-  print "<div class=\"" (address in many ? "grid" : "lines") "\">"
+  print "<div class=\"grid" (from[order[1]] == "biome" ? " wide" : "") "\">"
   for (k = 1; k <= n; k++) line(order[k])
   print "</div>"
 }
 
-function list(  i, others) {
-  begin()
-  print "<header><h1>" name[me] "</h1><a class=\"back glass\" href=\"../\">Back</a></header>"
-  if (here in filled) index_of(here)
-  else for (i = 1; i <= rows; i++) if (above(at[i]) == here) {
-    if (from[i] == "list") { print "<h2>" name[i] "</h2>"; index_of(at[i]) }
-    else others = others row(way(at[i]), name[i]) "\n"
+# The index looks like one page with a tab for each kind of thing. The start of all assets is the same as its first tab. A page
+# of another make, such as the sounds, gets the tabs in place of `<!--tabs-->`: build.sh asks for them with `-v only=tabs`.
+function nav(  i, top, tabs) {
+  top = above(here) == "" ? here : above(here)
+  for (i = 1; i <= rows; i++) if (above(at[i]) == top) {
+    if (open == "" && (at[i] == here || here == top && from[i] == "list")) open = at[i]
+    tabs = tabs "<a href=\"" way(at[i]) "\"" (open == at[i] ? " aria-current=\"page\"" : "") ">" name[i] "</a>"
   }
-  if (others != "") print "<section class=\"glass\">\n" others "</section>"
+  return "<nav class=\"glass tabs\" aria-label=\"Assets\">" tabs "</nav>"
+}
+function list(  tabs) {
+  tabs = nav(); begin()
+  print "<header><h1>Assets</h1><a class=\"back glass\" href=\"" up(depth) "\">Game</a></header>\n" tabs
+  index_of(open)
   end()
 }
 
-function entry(  key, b, i, n, steps, numbers, look) {
+function entry(  key, b, i, n, steps, numbers, look, moves, strikes, part) {
   key = last_part(here); b = base(me)
+  for (i = 1; i <= rows; i++) if (at[i] == here "/moves") moves = 1
   begin()
   if (from[me] != "asset") print "<script>if (location.search || location.hash) location.replace('3d/' + location.search + location.hash);</script>"
   print "<header><div><p class=\"small\">" number[me] " · " kind[me] "</p><h1>" name[me] "</h1></div><a class=\"back glass\" href=\"../\">Back</a></header>"
@@ -86,11 +91,19 @@ function entry(  key, b, i, n, steps, numbers, look) {
   if (from[me] == "creature") {
     for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == b) {
       n++
-      if (more[i] in creature && (i == me || creature[more[i]] == me)) steps = steps row("../evolutions/?step=" last_part(at[i]), name[creature[more[i]]] " to " name[i]) "\n"
+      if (more[i] in creature && (i == me || creature[more[i]] == me)) steps = steps row("../evolutions/?step=" last_part(at[i]) "&from=" key, name[creature[more[i]]] " to " name[i]) "\n"
     }
     if (n > 1) { print "<h2>Evolution</h2>"; line(b); if (steps != "" && evolutions) print "<section class=\"glass\">" steps "</section>" }
     if (values[key] != "") print "<h2>Base values</h2>\n<section class=\"glass bars\">" values[key] "</section>"
-    if (attacks[key] != "") print "<h2>Attacks</h2>\n<section class=\"glass\">" attacks[key] "</section>"
+    # Each leads to the move that shows it, if this creature has a page of its moves.
+    if (attacks[key]) {
+      print "<h2>Attacks</h2>\n<section class=\"glass\">"
+      for (i = 1; i <= attacks[key]; i++) {
+        split(attack[key, i], part, "|"); strikes = "<i>" (part[3] == "0" ? "" : "Damage " part[3] " · ") "Stamina " part[4] "</i>"
+        print moves ? row("moves/?move=" part[2], part[1], strikes) : "<div class=\"row\"><span><b>" part[1] "</b>" strikes "</span></div>"
+      }
+      print "</section>"
+    }
   }
   if (from[me] == "asset") {
     n = split(more[me], numbers, ",")
@@ -99,10 +112,11 @@ function entry(  key, b, i, n, steps, numbers, look) {
       for (i = 1; i <= n; i++) print "<div class=\"line glass\"><a class=\"tile\" href=\"../parts/?" key "=" numbers[i] "\">" live(shows(me, numbers[i])) "<span>" numbers[i] "</span></a></div>"
       print "</div>"
     }
-    look = row("../parts/?" key "=" numbers[1], name[me] " in 3D")
+    else look = row("../parts/?" key "=" numbers[1], name[me] " in 3D")
   }
   for (i = 1; i <= rows; i++) if (below(at[i], here) && !is_entry(i) && from[i] !~ /\/parts$/) look = look row(way(at[i]), name[i]) "\n"
-  print "<h2>Look closer</h2>\n<section class=\"glass\">\n" look "</section>\n</div>\n</div>"
+  if (look != "") print "<h2>Look closer</h2>\n<section class=\"glass\">\n" look "</section>"
+  print "</div>\n</div>"
   if (here in filled) { print "<h2>What stands and grows here</h2>"; index_of(here) }
   end()
 }
@@ -112,7 +126,7 @@ BEGIN { FS = "|"; depth = split(here, _, "/"); for (n = split(marks, _, " "); n 
 FNR == NR {
   key = trim($1); what = trim($3)
   if (trim($2) == "value") values[key] = values[key] "<div class=\"bar" (what == "Health" ? " health" : what == "Stamina" ? " stamina" : " steady") "\" style=\"--part:" trim($4) "\"><span>" what "</span><b>" trim($4) "</b><i></i></div>"
-  if (trim($2) == "attack") attacks[key] = attacks[key] row("moves/?move=" trim($4), what, "<i>Damage " trim($5) " · Stamina " trim($6) "</i>")
+  if (trim($2) == "attack") attack[key, ++attacks[key]] = what "|" trim($4) "|" trim($5) "|" trim($6)
   next
 }
 {
@@ -122,7 +136,6 @@ FNR == NR {
   if (is_entry(rows)) {
     number[rows] = sprintf("%03d", trim($6)); kind[rows] = safe(trim($7)); more[rows] = trim($8); filled[above(at[rows])] = 1
     if (from[rows] == "creature") creature[last_part(at[rows])] = rows
-    if (from[rows] == "asset") many[above(at[rows])] = 1
   }
 }
-END { if (is_entry(me)) entry(); else list() }
+END { if (only == "tabs") print nav(); else if (is_entry(me)) entry(); else list() }

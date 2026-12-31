@@ -68,20 +68,14 @@
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Look.wear(kin);
 
-    const box = document.createElement('div'); box.className = 'glass tabs moves'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Moves'); document.getElementById('bar')!.prepend(box);
-    const style = document.createElement('style'); style.textContent = '#bar .moves{flex-wrap:wrap;justify-content:center}@media (max-width:640px),(max-height:520px){#bar .moves{flex-wrap:nowrap;justify-content:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none}}'; document.head.append(style);
-    const button = (text: string, on: boolean, act: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => act(b)); return b; };
-    const all = LIST.map(m => button(m.name, m === now, () => {
-      start(m.key); all.forEach((b, i) => b.setAttribute('aria-pressed', String(LIST[i] === now)));
-      history.replaceState(null, '', `${location.pathname}?move=${m.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
-    }));
-    box.append(...all); Look.one(box);
+    const tell = Inspect.moves(LIST.map(m => ({ ...m, attack: (m.id ?? 0) >= 16 })), key => { start(key); tell(key); history.replaceState(null, '', `${location.pathname}?move=${key}${seed ? `&seed=${seed}` : ''}${location.hash}`); }); tell(now.key);
     const dock = document.getElementById('dock')!;
     Inspect({
-      title, home, near: home.far * .35, distant: home.far * 2.6,
+      title, angles: false, home, near: home.far * .35, distant: home.far * 2.6,
       draw(view, w, h) { go(last ? Math.min(.1, view.time - last) : 0); last = view.time; draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => id ? [['km/h', Math.round(seen[5] * 3.6)], ...(seen[8] === 3 || now.id === 10 ? [['m high', seen[6].toFixed(1)] as Line] : [])] : [],
     });
-    document.getElementById('bar')!.lastElementChild!.after(Object.assign(document.createElement('div'), { className: 'glass tabs' })); document.getElementById('bar')!.lastElementChild!.append(button('Slow motion', false, b => { slow = !slow; b.setAttribute('aria-pressed', String(slow)); }));
+    const pace = document.createElement('div'), slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false');
+    pace.className = 'glass tabs'; pace.append(slower); document.getElementById('bar')!.append(pace);
   } catch (e) { console.error(e); Inspect.fail(`The moves could not be drawn: ${(e as Error).message}`); }
 })();

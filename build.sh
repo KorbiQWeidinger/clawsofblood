@@ -14,7 +14,7 @@ field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
 
 # What the index says about creatures, from the game's own numbers.
-(cd play && blood run play.facts.main) > build/site/facts.txt
+(cd site/facts && blood run facts.main) > build/site/facts.txt
 
 # What is in earlier/ is kept as code only and gets no page.
 # The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
@@ -71,6 +71,10 @@ while IFS= read -r row <&3; do
     root=$(up "$here")
     sed -E -e "s#(\.\./)+(tab\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
+    if grep -q '<!--tabs-->' "$file"; then
+      awk -v here="$address" -v only=tabs -f site/list.awk build/site/facts.txt "$table" > build/site/tabs
+      sed -e '/<!--tabs-->/{r build/site/tabs' -e 'd;}' "$file" > "$file.new" && mv "$file.new" "$file"
+    fi
     for old in $(field "$row" 5); do
       old=$old${below:+/$below}
       mkdir -p "dist/$old"

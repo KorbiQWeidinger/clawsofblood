@@ -1,0 +1,69 @@
+/// What the index shows about each creature: the values it begins with and its attacks, as they count at level 1.
+/// The site's build reads it, so that the pages always show the numbers the game calculates with.
+///
+/// `blood run facts.main` prints one line for each: the creature's folder, what it is, its name, and the numbers. A value has
+/// the number it begins with and the most it can become, an attack the key of its move, the health it takes and the stamina
+/// it costs. Attacks come in the order of the menu: shot, dash, burst, strike.
+///
+/// A new creature needs one loop in `attacks`, from the book of its attacks. This is a package of its own because one that
+/// others use cannot be started.
+namespace facts
+
+/// The names of the values with their numbers in play/powers.blood, in the order of the game's menu.
+const VALUES: [(str, u64); 6] = [("Health", 0), ("Stamina", 1), ("Attack", 5), ("Speed", 4), ("Health recovery", 2), ("Stamina recovery", 3)]
+
+/// A number with one digit after the point, if that is not 0.
+priv fn short(v: f32) -> str {
+    let n = std.f32.round(v * 10.0).to_i32()
+    if n % 10 == 0 { "${n / 10}" } else { "${n / 10}.${n % 10}" }
+}
+/// The key of a move whose book has none: its name in small letters.
+priv fn key(name: str) -> str { name.lower().replace(" ", "-") }
+/// `hurt` is in hundredths of the attack value, `cost` a part of the stamina, both of those everybody begins with.
+priv fn attack(who: str, name: str, move_: str, hurt: i32, cost: f32) -> str {
+    "$who | attack | $name | $move_ | ${short(hurt.to_f32() / 100.0 * play.BEGINS[5].to_f32())} | ${short(cost * play.BEGINS[1].to_f32())}\n"
+}
+
+/// The attacks of one type, of every creature and each of its forms.
+pub fn attacks(place: u32) -> str {
+    let out = ""
+    for who in ["hoozap", "hoovolt", "thunderhoo"] { for kind in 1..hoozap_moves.KINDS + 1 {
+        let f = hoozap_moves.facts(kind)
+        if f.place == place { out = "$out${attack(who, hoozap_moves.title(kind), hoozap_moves.key(kind), f.hurt, f.cost)}" }
+    } }
+    for form in 0..puddrake_moves.FORMS { for kind in puddrake_moves.FIRST..puddrake_moves.LAST + 1 {
+        let f = puddrake_moves.facts(kind)
+        if f.place == place { out = "$out${attack(puddrake_moves.form(form).key, puddrake_moves.title(kind), key(puddrake_moves.title(kind)), f.hurt, f.cost)}" }
+    } }
+    for form in 0..slizzle_moves.FORMS { for kind in slizzle_moves.FIRST_KIND..slizzle_moves.FIRST_KIND + slizzle_moves.KINDS {
+        let f = slizzle_moves.facts(kind)
+        if f.place == place && slizzle_moves.knows(form, kind) { out = "$out${attack(slizzle_moves.key_of(form), slizzle_moves.title(kind), slizzle_moves.key(kind), f.hurt, f.cost)}" }
+    } }
+    for kind in coralray_moves.ALL {
+        let f = coralray_moves.facts(kind)
+        if f.place == place { out = "$out${attack("coralray", coralray_moves.title(kind), key(coralray_moves.title(kind)), f.hurt, f.cost)}" }
+    }
+    for kind in magmole_moves.KNOWN {
+        let f = magmole_moves.facts(kind)
+        if f.place == place { out = "$out${attack("magmole", magmole_moves.title(kind), magmole_moves.key(kind), f.hurt, f.cost)}" }
+    }
+    out
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        for (name, i) in VALUES { std.sys.Stdio.write_out("hoozap | value | $name | ${play.BEGINS[i]} | ${play.ENDS[i]}\n")? }
+        for place in 0..4u32 { std.sys.Stdio.write_out(attacks(place))? }
+    }
+}
+
+test "every attack is named once for each creature, with a move to look at" {
+    let seen = ""
+    for place in 0..4u32 { for line in attacks(place).split("\n") {
+        if line == "" { continue }
+        let parts = line.split(" | ")
+        assert parts.len() == 6 && parts[2] != "" && parts[3] != "" && !seen.contains("${parts[0]} ${parts[3]};")
+        seen = "$seen${parts[0]} ${parts[3]};"
+    } }
+    assert seen.contains("hoozap feather-volley;") && seen.contains("wavern tide-jet;") && seen.contains("magmole quake;") && !seen.contains("slizzle meteor;")
+}

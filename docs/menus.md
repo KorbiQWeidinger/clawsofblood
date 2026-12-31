@@ -79,7 +79,7 @@ What is in `earlier/` gets no page.
 | asset of a biome | `ASSETS` in the biome's `gallery.blood` |
 | sound | `groups` in `sounds/host.ts` |
 
-`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1. The assets of a biome are read from its `gallery.blood`.
+`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `site/facts/facts.blood` prints them from the numbers the game calculates with, at level 1. The assets of a biome are read from its `gallery.blood`.
 
 `site/live.ts` draws every `<canvas class="live" data-show="creature:hoozap">`. The word before the first colon names a painter: `creatures/live.ts` for all creatures (each needs the doors of `creatures/evolutions/form.ts` and its depth in `SOLES`), and one for each biome, named like its folder: `biomes/voltwood/parts/tiles.ts` for `voltwood:fern:4`, an asset and the number of a version. It lets the biome's own `host.ts` draw, one thing at a time and without the sky.
 

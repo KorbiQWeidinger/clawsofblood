@@ -135,7 +135,7 @@
     host = h;
     made = Pieces(h);
     $('random').onclick = () => show(asset, some(many ? 6 : 1));
-    $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [numbers[0], ...some(6).filter(n => n !== numbers[0]).slice(0, 5)]);
+    $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [...new Set([numbers[0], ...asset.own, 1, 2, 3, 4, 5, 6])].slice(0, 6));
     $('back').onclick = () => history.back();
     const typed = () => { const n = parseInt(field.value, 10); if (n >= 1 && n <= MOST) { if (many || n !== numbers[0]) show(asset, [n]); } else field.value = many ? '' : String(numbers[0]); };
     field.onfocus = () => field.select();
@@ -143,7 +143,7 @@
     let quiet = 0;
     $('copy').onclick = async () => {
       const b = $('copy'); clearTimeout(quiet);
-      try { await navigator.clipboard.writeText(`${name()}: ${new URL(address(), location.href)}`); b.textContent = 'Copied'; } catch { b.textContent = 'Not allowed'; }
+      try { await navigator.clipboard.writeText(`${name()}: ${new URL(address(), location.href)}`); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; }
       quiet = setTimeout(() => { b.textContent = 'Copy'; }, 1600);
     };
     addEventListener('popstate', read);

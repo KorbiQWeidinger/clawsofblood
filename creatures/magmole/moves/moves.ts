@@ -1,14 +1,12 @@
 // The page of Magmole's moves: pick one, and look at it from all sides, also in slow motion. What happens is calculated in
 // show.blood; this file starts the move that is picked and draws what it is given. The address keeps it: ?move=burrow.
 
-/** The module of the moves, in base64, put into the page by bundle.blood. */
-declare const MOLE_MOVES: string;
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
-    const x = (await WebAssembly.instantiate(bytesOf(MOLE_MOVES), {})).instance.exports as unknown as MagmoleMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as MagmoleMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.magmole_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
     const stones = program(0), cracks = program(2), lights = program(10), land = program(12), rock = program(14), none = gl.createVertexArray();
     /** What each attack sounds like, by its number in book.blood. */
@@ -68,23 +66,15 @@ declare const MOLE_MOVES: string;
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Look.wear(kin);
 
-    const bar = document.getElementById('bar')!, box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
-    const button = (to: HTMLElement, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); to.append(b); return b; };
-    const moves = box('Moves'), pace = box('Pace'); moves.classList.add('long');
-    const tell = () => {
-      LIST.forEach((m, i) => all[i].setAttribute('aria-pressed', String(m === move)));
-      const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
-      history.replaceState(null, '', `${location.pathname}?move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
-    };
-    const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
-    const calm = button(pace, 'Slow motion', () => { slow = !slow; calm.setAttribute('aria-pressed', String(slow)); }); calm.setAttribute('aria-pressed', 'false');
-    bar.prepend(moves); tell(); Look.one(moves);
+    const mark = Inspect.moves(LIST.map(m => ({ ...m, attack: m.id >= 32 })), key => { move = LIST.find(m => m.key === key)!; start(); go(1 / 60); tell(); });
+    const tell = () => { mark(move.key); history.replaceState(null, '', `${location.pathname}?move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`); }; tell();
+    const pace = document.createElement('div'), slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false'); pace.className = 'glass tabs'; pace.append(slower);
     const dock = document.getElementById('dock')!; let last = 0;
     Inspect({
-      title: 'Moves', home, near: 3.5, distant: 22,
+      title: 'Magmole', angles: false, home, near: 3.5, distant: 22,
       draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; go(dt * (slow ? .2 : 1)); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [['km/h', Math.round(seen[9] * 3.6)]],
     });
-    bar.append(pace);
+    document.getElementById('bar')!.append(pace);
   } catch (e) { console.error(e); Inspect.fail(`The moves could not be drawn: ${(e as Error).message}`); }
 })();

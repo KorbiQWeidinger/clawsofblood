@@ -55,7 +55,7 @@ never `/tab.png`.
 ## Files
 
 - `scripts.sh`: compiles the TypeScript of all pages into `build/js/`, or checks its types
-- `site/`: the list of all pages and what the text pages are made from, see above
+- `site/`: the list of all pages and what the text pages are made from, see above. `site/facts/` prints the base values and attacks that the index shows.
 - `public/`: files copied as they are, such as the icons
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
@@ -84,7 +84,6 @@ never `/tab.png`.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `drip.blood` the blood on its letters, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
-  `facts.blood` prints the base values, attacks and assets that the index shows.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on. `?level=30` begins as somebody of level 30 with all attacks: only in previews and on your own computer, in a world of its own, and nothing of it is kept.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
