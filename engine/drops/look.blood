@@ -5,9 +5,19 @@
 namespace drops
 
 /// One triangle over the whole picture.
-const WHOLE_V: str = """
+const EYE: str = """
 #version 300 es
-void main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }
+precision highp float;
+uniform highp sampler2D live; uniform vec4 lens;
+flat out float eye;
+// How far the eye opens: wide for a forest at night, hardly for a sea in the sun.
+float opens(){
+  float sum=0.; for(int i=0;i<9;i++) sum+=dot(texture(live,clamp(lens.xy+vec2(i%3-1,i/3-1)*.55*lens.zw,.01,.99)).rgb,vec3(.3,.5,.2));
+  return mix(2.9,1.25,smoothstep(.10,.42,sum/9.));
+}
+"""
+const WHOLE_V: str = """
+void main(){ eye=opens(); gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }
 """
 
 /// What all of them share.
@@ -23,11 +33,8 @@ float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*ns(p); p=mat2(1.
 uniform vec3 clears, body; uniform float metal;
 // The living picture, its size, and what of it is seen through the middle of the drop. Seconds, and how murky the blood is.
 uniform sampler2D live; uniform vec2 size; uniform vec4 lens; uniform float time, murk;
-// How far the eye opens: wide for a forest at night, hardly for a sea in the sun.
-float eye(){
-  float sum=0.; for(int i=0;i<9;i++) sum+=dot(texture(live,clamp(lens.xy+vec2(i%3-1,i/3-1)*.55*lens.zw,.01,.99)).rgb,vec3(.3,.5,.2));
-  return mix(2.9,1.25,smoothstep(.10,.42,sum/9.));
-}
+// How far the eye opens for it, see EYE.
+flat in float eye;
 /// The room that is mirrored in the blood: a tall window at the upper left, a strip of light at the right, a dim floor. `n` is
 /// where the surface looks: right, down and toward the eye.
 vec3 room(vec3 n){
@@ -153,7 +160,7 @@ void main(){
     way+=dark*(6.+3.*swirl); way+=(1.-big)*3.;
     vec3 pass=exp(-(1.-c)*way*2.3); vec3 own=thick(normalize(mix(n,normalize(vec3(d/max(r,.01),-.55,sqrt(max(0.,1.-d*d/max(t.x,1e-4)))+.02)),held?smoothstep(.35,0.,p.y):0.)),.45,b,c);
     float cloudy=clamp(1.-exp(-way*.62),0.,1.), solid=max(smoothstep(.26,.56,rim),dark), root=held?smoothstep(.42,.0,p.y):0.;
-    seen=mix(seen,1.-pow(1.-min(seen,1.),vec3(eye())),out_); vec3 in_=mix(seen*pass,own,mix(cloudy*.80*smoothstep(0.,.4,way),1.,max(root,solid*.96)*out_));
+    seen=mix(seen,1.-pow(1.-min(seen,1.),vec3(eye)),out_); vec3 in_=mix(seen*pass,own,mix(cloudy*.80*smoothstep(0.,.4,way),1.,max(root,solid*.96)*out_));
     if(held){
       float w=.235*pow(clamp(1.-p.y/.62,0.,1.),.8), e=point_(p), z2=clamp((p.x-.16*p.y)/max(w,.01),-1.,1.);
       vec3 horn=own*.22+vec3(.15,.125,.115)*(.12+1.0*max(0.,.55-.75*z2))*exp(-(1.-c)*1.6)*(.35+.65*smoothstep(.0,.35,p.y));
@@ -186,11 +193,9 @@ void main(){
 
 /// A flat piece of the picture for blood that lies in a shape.
 const FILM_V: str = """
-#version 300 es
-precision highp float;
 // Where the shape begins and how long one unit is, in points of the picture from the upper left; how large it is in units.
 uniform vec2 size; uniform vec3 place; uniform vec2 span; uniform float low;
-void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1), p=place.xy+mix(vec2(-.24),vec2(span.x+.24,max(span.y+.24,low)),k)*place.z; gl_Position=vec4(p/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }
+void main(){ eye=opens(); vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1), p=place.xy+mix(vec2(-.24),vec2(span.x+.24,max(span.y+.24,low)),k)*place.z; gl_Position=vec4(p/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }
 """
 
 /// Blood that lies in a shape. The world is seen through it, as through the drop.
@@ -235,7 +240,7 @@ void main(){
   float low=smoothstep(.62,.84,q.y);
   vec2 at=gl_FragCoord.xy/size+n.xy*vec2(-1.,1.)*.16*place.z/size; at=1.-abs(1.-abs(at));
   // A little soft, so that the shape of the letters is stronger than what lies behind them.
-  vec3 seen=vec3(0.); for(int i=0;i<8;i++){ float a=float(i)*2.4; seen+=texture(live,clamp(at+vec2(cos(a),sin(a))*sqrt(float(i)+.5)*.0085*place.z/size,.001,.999)).rgb*.125; } seen=1.-pow(1.-min(seen,1.),vec3(eye()*1.7));
+  vec3 seen=vec3(0.); for(int i=0;i<8;i++){ float a=float(i)*2.4; seen+=texture(live,clamp(at+vec2(cos(a),sin(a))*sqrt(float(i)+.5)*.0085*place.z/size,.001,.999)).rgb*.125; } seen=1.-pow(1.-min(seen,1.),vec3(eye*1.7));
   float way=.12+.42*low+.25*z0+1.5*pow(rim,1.4)+murk*3.; vec3 own=thick(n,.35,b,c);
   vec3 k=mix(seen*exp(-(1.-c)*way*1.9)*1.15+b*.25,own*1.7,clamp(.14+.26*low+.45*smoothstep(.25,.75,rim)+murk*.7,0.,1.)); k=max(k,own*1.2);
   k*=1.-mix(.30,.55,black)*smoothstep(.18,.62,rim)*(1.-.5*max(0.,n.x*.55+n.y*.83));
@@ -281,7 +286,7 @@ const LOOKS: [str; 6] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F]
 @export("drops_shader")
 pub fn shader(which: u32, mut out: [u8]) -> u32 {
     if which.to_u64() >= LOOKS.len() { return 0 }
-    let text = if which % 2 == 0 { LOOKS[which.to_u64()].trim() } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
+    let text = if which == 4 { SWEEP_V.trim() } else if which % 2 == 0 { "${EYE.trim()}\n${LOOKS[which.to_u64()].trim()}" } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
     let bytes = std.bytes.of_str(text)
     if bytes.len() > out.len() { return 0 }
     for i in 0..bytes.len() { out[i] = bytes[i] }

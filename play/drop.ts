@@ -18,7 +18,7 @@ const Drop = (() => {
   const FULL = 1.25, TIP = .30, MID = 1.30, LONG = 2.75, CLAW = 1.05, SEED = .10, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let gl: WebGL2RenderingContext, x: DropsModule, drops: ReturnType<typeof Drops>, game: DropGame, id = 0n, ready = false;
   type Picture = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number }; const pictures: (Picture | undefined)[] = []; let live = 0;
-  let chosen = 0, picked = false, first = true, out = 0, time = 0, torn = 0, murk = 0, waits = 0, full = true, blood: Blood = { clears: [.93, .12, .1], body: [.42, .01, .02], metal: 0 };
+  let chosen = 0, picked = false, first = true, out = 0, time = 0, flow = 0, torn = 0, murk = 0, waits = 0, full = true, blood: Blood = { clears: [.93, .12, .1], body: [.42, .01, .02], metal: 0 };
   /** The free part of the page, and where the drop hangs in it, in points of the page. */
   let rest = { x: 0, y: 0, unit: 100 }, goes = rest, before = { middle: [0, 0] as [number, number], unit: 100, blood };
 
@@ -47,11 +47,11 @@ const Drop = (() => {
   /** Something sharp goes from one place to another. From the outside through its middle, that is a cut at the height where it goes through. */
   const through = ([a, b]: [number, number], [c, d]: [number, number]) => { if (a * c >= 0 && Math.abs(c) >= .02) return; const y = b + (d - b) * (a / ((a - c) || 1)), u = c - a, v = d - b, fast = 5.5 / (Math.hypot(u, v) || 1); if (y > 0 && y < drops.end) sever(y, u * fast, v * fast); };
   const down = (e: PointerEvent) => {
-    if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),dialog')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
+    if (e.button || !ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),dialog')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
     way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) { meant = true; x.drops_hold(id, 1, at[0], at[1]); }
   };
   const move = (e: PointerEvent) => {
-    if (!way || e.pointerId !== way.id) return; const at = units(e.clientX, e.clientY);
+    if (!way || e.pointerId !== way.id) return; if (!e.buttons) return up(e); const at = units(e.clientX, e.clientY);
     if (way.holds) x.drops_hold(id, 2, at[0] - way.from[0], at[1]);
     else through(way.at, at);
     way.at = at;
@@ -81,12 +81,12 @@ const Drop = (() => {
     /** Three claws on their way, see `sweep` in drops.ts, in points of the page. */
     sweep(w: number, h: number, path: number[], far: number, large: number) { const k = w / innerWidth; drops.sweep(w, h, path.map(v => v * k), far, large * k, blood); },
     /** What a film needs to be drawn as this blood, with the same world behind it. */
-    kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
+    kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time: flow, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
     /** Lets time pass; `shown` is whether the home screen is there. */
     step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
+      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; if (!calm) flow += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
       if (!was) { murk = 1; full = false; waits = 0; } const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
       first = false; const grows = game.grown(); if (!full) { waits += dt; full = grows >= 1 && (waits > .45 && game.there() || waits > 9); if (grows < 1) waits = 0; } murk = full ? Math.max(0, murk - dt / .6) : 1;
@@ -94,7 +94,7 @@ const Drop = (() => {
       if (t !== torn) {
         torn = t; way = null;
         // What is left of a drop that was cut in its middle can fall a little later. That is no second cut, and the same one comes back.
-        if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { ...lens(), blood }; if (meant) game.next(); meant = false; waits = 0; murk = 1; full = false;
+        if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { ...lens(), blood }; if (meant && shown) game.next(); meant = false; waits = 0; murk = 1; full = false;
       }
       drops.see(id);
       // The slant comes with the blade and is gone soon after both ends have sprung back, or when the blood has held.
@@ -108,7 +108,7 @@ const Drop = (() => {
     into(w: number, h: number) { return ready && out > 0 ? picture(live, w, h).f : null; },
     draw(w: number, h: number) {
       const k = w / innerWidth, p = place(), seen = lens(), scale = (m: [number, number]): [number, number] => [m[0] * k, m[1] * k], old = pictures[1 - live] ?? pictures[live]!;
-      drops.draw({ w, h, time, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, slash: [slash[0], slant], out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(seen.middle), seen: seen.unit * k, oldMiddle: scale(before.middle), oldUnit: before.unit * k });
+      drops.draw({ w, h, time: flow, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, slash: [slash[0], slant], out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(seen.middle), seen: seen.unit * k, oldMiddle: scale(before.middle), oldUnit: before.unit * k });
     },
   };
 })();

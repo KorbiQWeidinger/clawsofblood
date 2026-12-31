@@ -428,12 +428,14 @@ interface Window {
         const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
         // First which kind, so that the many of one do not hide the few of another; then one of them, as far grown as it can be.
         const kinds = [...new Set(all.map(kindOf))].filter(k => k !== own), kind = kinds.length ? any(kinds) : own, one = any(all.filter(w => kindOf(w) === kind && w !== Collection.worn()));
-        Forms.grown(kind); if (one === undefined) return; goal = one; patient = performance.now() + 5000; Collection.wear(one); Title.become(comer(one), ready(one));
+        Forms.grown(kind); if (one === undefined) return; goal = one; patient = performance.now() + 5000;
+        // Whoever has started in the meantime stays who he is.
+        void ready(one).then(() => { if (goal !== one || !Title.home) return; Collection.wear(one); Title.become(comer(one), ready(one)); }, e => { console.error(e); if (goal === one) goal = -1; });
       },
     }, $('cover'));
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
-      start, aspect, get flight() { return id; }, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      start, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }

@@ -1,5 +1,5 @@
 // The home screen and the journey into the world. A drop of blood hangs there with your creature in it (drop.ts), beside the name
-// of the game, and one chooses to play offline or online. Then one falls into the drop, he turns into light, one rides through a
+// of the game, and one chooses to play alone or with others. Then one falls into the drop, he turns into light, one rides through a
 // tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
 // stages in order and draws the name and the tunnel.
@@ -33,9 +33,6 @@ type Stage = {
   parting(seed: number, t: number, dt: number, calm: number): number;
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
-  aspect(): number;
-  /** His handle in play/root.blood. */
-  readonly flight: bigint;
 };
 
 const Title = (() => {
@@ -84,14 +81,15 @@ const Title = (() => {
     const tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
     const from = room<Float32Array>(8 * WELLS), blood = room<Float32Array>(4 * DRIP * WELLS), name = engrave(gl, from), film = Drop.film(...SPAN);
     // The blood of the name gives way to the finger, and a little to a mouse that only passes. A fast stroke throws some of it around, and so does a tap.
-    let last: { at: [number, number]; time: number } | null = null, held = false; const cover = $('cover'), place = (e: PointerEvent): [number, number] => { const { x, y, unit } = lies(); return [(e.clientX - x) / unit, (e.clientY - y) / unit]; };
-    cover.addEventListener('pointerdown', e => { if (!home()) return; const at = place(e); held = true; last = { at, time: e.timeStamp }; if (!name.feels(at)) return; film.tap(at); Drop.spatter(e.clientX, e.clientY, 0, -260); });
+    const last = new Map<number, { at: [number, number]; time: number }>(), cover = $('cover'), place = (e: PointerEvent): [number, number] => { const { x, y, unit } = lies(); return [(e.clientX - x) / unit, (e.clientY - y) / unit]; };
+    cover.addEventListener('pointerdown', e => { if (!home() || e.button) return; const at = place(e); last.set(e.pointerId, { at, time: e.timeStamp }); if (!name.feels(at)) return; film.tap(at); Drop.spatter(e.clientX, e.clientY, 0, -260); });
     cover.addEventListener('pointermove', e => {
-      if (!home()) return; const at = place(e), was = last; last = { at, time: e.timeStamp }; if (!was || e.timeStamp - was.time > 200) return;
+      if (!home()) return; const at = place(e), was = last.get(e.pointerId); last.set(e.pointerId, { at, time: e.timeStamp }); if (!was || e.timeStamp - was.time > 200) return;
       const dt = Math.max(.004, (e.timeStamp - was.time) / 1000), mid: [number, number] = [(at[0] + was.at[0]) / 2, (at[1] + was.at[1]) / 2], { unit } = lies();
-      if (film.stroke(was.at, at, dt, held ? 1 : .3) && (name.feels(mid) || name.feels(at))) Drop.spatter(e.clientX, e.clientY, (at[0] - was.at[0]) / dt * unit * .3, (at[1] - was.at[1]) / dt * unit * .3);
+      if (film.stroke(was.at, at, dt, e.buttons & 1 ? 1 : .3) && (name.feels(mid) || name.feels(at))) Drop.spatter(e.clientX, e.clientY, (at[0] - was.at[0]) / dt * unit * .3, (at[1] - was.at[1]) / dt * unit * .3);
     });
-    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { held = false; last = null; });
+    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { last.delete((e as PointerEvent).pointerId); });
+    cover.addEventListener('contextmenu', e => e.preventDefault());
     // One press on the controller: three claws sweep over the page and tear what they meet. On an upright page their way is bent, so that it leads through the drop and the name.
     const SWEEP = .5; let far = 9, path: number[] = [], large = 0;
     swish = () => {
@@ -213,7 +211,7 @@ const Title = (() => {
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
     Births.step(dt); if (kind === 'play') return false;
-    pad(); t += dt; clock += calm ? 0 : dt; if (home()) flows(dt);
+    pad(); t += dt; clock += calm ? 0 : dt; if (home() || Drop.out) flows(dt);
     if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
     if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
@@ -268,7 +266,7 @@ const Title = (() => {
     get home() { return home(); }, get full() { return kind === 'grow' ? full * .8 : 1; },
     /** Lays the drop into the page beside the name. */
     lay() {
-      const r = box.getBoundingClientRect(), beside = r.right < innerWidth * .7; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
+      const r = box.getBoundingClientRect(), beside = innerWidth >= innerHeight; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
       const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
     },
     /** The forest behind the title has grown. */
