@@ -227,11 +227,11 @@ pub fn settle_on_foot(form: u32, seed: u32, home: (f64, f64), wide: f32, level: 
         let far = wide * std.f32.sqrt(hoozap_moves.dice(k.to_u64() + 20, seed))
         let x = home.0 + (c * far).to_f64()
         let z = home.1 + (s * far).to_f64()
-        let high = voltwood.floor_under(x, if hoozap_moves.dice(k.to_u64() + 40, seed) < 0.5 { 6.0 } else { 40.0 }, z)
+        let high = under(x, if hoozap_moves.dice(k.to_u64() + 40, seed) < 0.5 { 6.0 } else { 40.0 }, z)
         // The mist and the rim of an island are no home.
         if high < SEA + 2.0 { continue }
         floor.near(x, z)
-        let here = floor.at(x, high + 0.6, z)
+        let here = floor.bears(x, high + 0.6, z)
         if !here.some || here.wet > 0.02 { continue }
         let w = settle(seed, home, wide, level)
         w.bird.x = x
@@ -354,7 +354,8 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
                 if !near { if settle_on_foot(grown_at(SNAKES, level), crawler, home, 60.0, level) is .Some(w) { f.all.push(w) } }
             }
             let seed = lives_in(q.0, q.1, stretch)
-            if seed == 0 || f.won.contains(seed) { continue }
+            // They live in Voltwood.
+            if seed == 0 || f.won.contains(seed) || border.here((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE) != border.VOLTWOOD { continue }
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }

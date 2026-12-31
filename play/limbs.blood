@@ -48,11 +48,21 @@ pub struct Limbs {
 /// The snake's direction for a yaw of the game, and the other way round.
 pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
 
-/// What the forest is like at a place, for somebody whose feet are at height `y`.
-priv fn spot(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
-    let s = floor.at(x, y, z)
+/// The ground under somebody without wings, see [[Floor.at]]. Lava carries him here, and water of any depth is there, so that
+/// it can throw him out.
+pub fn Floor.bears(mut floor: Floor, x: f64, y: f32, z: f64) -> Step {
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { return floor.at(x, y, z) }
+    let s = spot(biome, x, z)
+    let high = if s.kind == rules.MOLTEN { s.top() } else { s.height }
+    if high >= y + 0.8 { Step {} } else { Step { high, wet: if s.kind == rules.WATERY { s.depth } else { 0.0 }, some: true } }
+}
+
+/// What the land is like at a place, for somebody whose feet are at height `y`.
+priv fn felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let s = floor.bears(x, y, z)
     if !s.some { return rules.Spot { height: y, solid: true } }
-    // The brooks throw him out as soon as they touch him, so all of them count as deep.
+    // Water throws him out as soon as he touches it, so all of it counts as deep.
     let wet = s.wet > 0.06
     rules.Spot { height: s.high, kind: if wet { rules.WATERY } else { rules.FIRM }, depth: if wet { 1.0 } else { 0.0 }, solid: wood.taken(x, s.high + 0.35, z, 0.75, 0.30) }
 }
@@ -63,7 +73,7 @@ pub fn Limbs.moves(m: Limbs, a: hoozap_moves.Attack) -> bool { a.mark == m.mark 
 /// How far his way is free over the ground in direction `yaw`, at most `far` metres.
 pub fn Limbs.free(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) -> f32 {
     let y = m.snake.y.to_f32()
-    slizzle_moves.clear(m.snake, bearing(yaw), far, { x, z => spot(mut floor, wood, x, y, z) })
+    slizzle_moves.clear(m.snake, bearing(yaw), far, { x, z => felt(mut floor, wood, x, y, z) })
 }
 
 /// Where the fire portal can lead: the way and how far, as near to what `yaw` asks for as there is room. The other side may
@@ -79,7 +89,7 @@ pub fn Limbs.gate(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32) -> Option<(m
             let aim = bearing(yaw) + aside
             // From high up he sees ground on every layer below, and a little above.
             for y in [m.snake.y.to_f32() + 0.6, m.snake.y.to_f32() + 9.0] {
-                let high = m.snake.may_pass(aim, far * part, { x, z => if near_to(m.snake, x, z, far * part * 0.5) { spot(mut floor, wood, x, m.snake.y.to_f32() + 0.6, z) } else { spot(mut there, wood, x, y, z) } })
+                let high = m.snake.may_pass(aim, far * part, { x, z => if near_to(m.snake, x, z, far * part * 0.5) { felt(mut floor, wood, x, m.snake.y.to_f32() + 0.6, z) } else { felt(mut there, wood, x, y, z) } })
                 if high is .Some(h) {
                     let to = m.snake.gate(aim, far * part)
                     let by = math.Vec3.new((to[0] - m.snake.x).to_f32(), h - m.snake.y.to_f32(), (to[2] - m.snake.z).to_f32())
@@ -256,7 +266,7 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
 /// Over the ground, by the snakes' own rules.
 priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
     let y = m.snake.y.to_f32()
-    let here = floor.at(m.snake.x, y, m.snake.z)
+    let here = floor.bears(m.snake.x, y, m.snake.z)
     if !here.some || y - here.high > EDGE {
         m.air = true
         m.up = 0.0
@@ -272,7 +282,7 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
     }
     m.felt -= dt
     if m.felt <= 0.0 {
-        m.near = slizzle_moves.Around.of(m.snake, { x, z => spot(mut floor, wood, x, y, z) })
+        m.near = slizzle_moves.Around.of(m.snake, { x, z => felt(mut floor, wood, x, y, z) })
         m.felt = FEELS
     }
     m.near.ground = here.high
@@ -280,7 +290,7 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
         m.sinks -= dt
         for i in 0..m.snake.trail.len() {
             let p = m.snake.trail[i]
-            let below = floor.at(p[0], std.f32.max(p[1].to_f32(), y), p[2])
+            let below = floor.bears(p[0], std.f32.max(p[1].to_f32(), y), p[2])
             // Over an edge there is no ground for it: there it goes on as the part before it.
             let before = if i == 0 { m.snake.y } else { m.snake.trail[i - 1][1] }
             let lies = if below.some && (below.high.to_f64() - before).abs() < 0.8 { below.high.to_f64() } else { before }
@@ -333,7 +343,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
     m.snake.drape(HANGS)
     let now = m.snake.y.to_f32()
     if m.up <= 0.0 {
-        let below = floor.at(m.snake.x, y, m.snake.z)
+        let below = floor.bears(m.snake.x, y, m.snake.z)
         if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
             if below.wet > 0.06 { m.spat_out(1.8) } else {
                 m.snake.y = below.high.to_f64()

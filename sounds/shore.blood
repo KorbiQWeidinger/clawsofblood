@@ -1,0 +1,57 @@
+/// What Coralmere and Cinderscar sound like, two loops: small waves that run up warm sand, and lava that moves below.
+namespace sounds
+
+/// A wave comes twice in a loop: it swells, breaks softly and draws back. `late` is where in the loop it breaks.
+priv fn swell(u: f32, late: f32) -> f32 {
+    let t = (u - late) * 2.0
+    let w = t - std.f32.floor(t)
+    // Up in a third of its time, and slowly down again.
+    ramp(0.0, 0.34, w) * ramp(1.0, 0.34, w)
+}
+
+/// Calm sea on a beach.
+pub fn beach(rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        let deep = Filter.new()
+        let foam = Filter.new()
+        for round in 0..2 {
+            // The same noise both rounds: the first only sets the filters ringing.
+            let dice = Dice.new(840 + side.to_u32())
+            for i in 0..d.n {
+                let u = i.to_f32() / d.n.to_f32()
+                let near = swell(u, 0.02 + side.to_f32() * 0.03)
+                let far = swell(u, 0.29 - side.to_f32() * 0.04)
+                let white = dice.white()
+                let x = deep.around(white, 260.0 + 420.0 * near, 0.7, rate) * (0.35 + 0.95 * near + 0.45 * far) + foam.around(white, 2600.0 + 1700.0 * near, 0.9, rate) * (0.02 + 0.30 * near * near + 0.05 * far)
+                if round == 1 { d.add(i, x, side.to_f32() * 1.7 - 0.85, 0.22) }
+            }
+        }
+    }
+    d.hall(2.2, 1.2, 3600.0)
+    d
+}
+
+/// Lava: a dark roll far below, thick bubbles that burst, and cooling stone that crackles.
+pub fn lava(rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        let roll = Filter.new()
+        let breath = Filter.new()
+        for round in 0..2 {
+            let dice = Dice.new(860 + side.to_u32())
+            for i in 0..d.n {
+                let u = i.to_f32() / d.n.to_f32()
+                let heave = 0.65 + 0.35 * std.f32.sin((u * 3.0 + side.to_f32() * 0.12) * TAU) * std.f32.sin((u * 2.0 + 0.2) * TAU)
+                let white = dice.white()
+                let x = roll.around(white, 78.0 + 24.0 * heave, 0.9, rate) * 2.4 * heave + breath.around(white, 420.0, 0.7, rate) * 0.16 * heave
+                if round == 1 { d.add(i, x, side.to_f32() * 1.4 - 0.7, 0.2) }
+            }
+        }
+    }
+    let dice = Dice.new(871)
+    for _ in 0..46 { drop(mut d, dice.between(0.0, ROUND), dice.between(70.0, 190.0), dice.between(0.10, 0.26), dice.between(0.12, 0.42), dice.white() * 0.7, 0.35) }
+    for _ in 0..150 { drop(mut d, dice.between(0.0, ROUND), dice.between(1400.0, 4200.0), dice.between(0.003, 0.010), dice.between(0.02, 0.13), dice.white() * 0.9, 0.3) }
+    d.hall(2.6, 1.2, 1800.0)
+    d
+}

@@ -14,6 +14,8 @@
   if (!gl) return fail('Voltwood needs WebGL 2, which this browser does not offer.');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
     return fail('Voltwood needs floating point render targets, which this device does not offer.');
+  // In the one world other biomes lie around the forest, see biomes/lands.ts.
+  const lands = window.Lands && await Lands(gl, window.Lands);
   const module = await WebAssembly.compile(await (await fetch(BASE + 'voltwood.wasm?' + MARK)).arrayBuffer());
   const x = (await WebAssembly.instantiate(module, {})).exports as unknown as VoltwoodModule;
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
@@ -179,7 +181,7 @@
     };
     // A page with somebody who flies, such as play/, brings the camera that follows them and draws them into this picture. forest.d.ts says what it has.
     const flyer = window.Flyer;
-    const uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, 48), use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); const q = flyer.arrival && p.u('ARRIVAL'); if (q) gl.uniform4fv(q, flyer.arrival!); } };
+    const uniAt = alloc<Float32Array>(96 * 4), uni = () => floats(uniAt, 48), use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); if (lands) { const b = p.u('B'); if (b) gl.uniform4fv(b, lands.look); } const w = p.u('PUSH'); if (w) gl.uniform4fv(w, pushes); if (flyer) { const a = p.u('SEEN'); if (a) gl.uniform4fv(a, flyer.seen); const q = flyer.arrival && p.u('ARRIVAL'); if (q) gl.uniform4fv(q, flyer.arrival!); } };
     // Anything that beats the air calls push: a place in the world and how hard. It fades within a second or so.
     const pushes = new Float32Array(16), gusts: { x: number; y: number; z: number; power: number }[] = [];
     const push: Forest.Push = (x, y, z, power) => { gusts.unshift({ x, y, z, power }); gusts.length = Math.min(gusts.length, 4); };
@@ -298,12 +300,13 @@
     const list: Form[] = [], stands: Shown[] = [], groups: Group[] = [], chosen = new Set<Form>(), live = new Set<Form>();
     // `ease` lets simpler forms take over nearer while pictures come late, and with `snap` they do so at once.
     const pick = (l: number, tx: number, tz: number): boolean => {
+      if (lands && !lands.side(1, tx * TILE * 2 ** l, tz * TILE * 2 ** l, TILE * 2 ** l)) return true;
       const s = TILE * 2 ** l, x0 = tx * s - cam.x, z0 = tz * s - cam.z, t = want(l, tx, tz, Math.hypot(Math.max(x0, 0, -(x0 + s)), Math.max(z0, 0, -(z0 + s))));
       if (t.state !== 2) return false;
       const d = t.d = Math.hypot(t.d, Math.max(t.lo + 25 - cam.y, 0, cam.y - t.hi));
       // On a phone the finest ground, with every blade and frond, ends sooner than the rest would ask for.
       if (l > 0 && d < s * (t.split ? 1.12 : 1.05) * Q.detail * ease * (small && l === 1 ? .76 : 1)) {
-        const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => { const a = (tx * 2 + i) * s / 2 - cam.x, b = (tz * 2 + j) * s / 2 - cam.z; return want(l - 1, tx * 2 + i, tz * 2 + j, Math.hypot(Math.max(a, 0, -(a + s / 2)), Math.max(b, 0, -(b + s / 2)))); });
+        const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].filter(([i, j]) => !lands || lands.side(1, (tx * 2 + i) * s / 2, (tz * 2 + j) * s / 2, s / 2)).map(([i, j]) => { const a = (tx * 2 + i) * s / 2 - cam.x, b = (tz * 2 + j) * s / 2 - cam.z; return want(l - 1, tx * 2 + i, tz * 2 + j, Math.hypot(Math.max(a, 0, -(a + s / 2)), Math.max(b, 0, -(b + s / 2)))); });
         if (kids.every(k => k.state === 2)) { t.split = true; for (const k of kids) pick(k.l, k.tx, k.tz); return true; }
       }
       t.split = false; chosen.add(t);
@@ -340,10 +343,10 @@
         STAGE.forEach(stand);
       } else {
         const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs), R = 3;
-        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= R + .3) pick(ROOT, rx + i, rz + j);
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= R + .3 && (!lands || Math.hypot(i, j) * rs < lands.reach(1) + rs)) pick(ROOT, rx + i, rz + j);
         const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = 11;
         for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
-          if (i * i + j * j > C * C) continue;
+          if (i * i + j * j > C * C || lands && !lands.side(1, (ci + i) * CHUNK, (cj + j) * CHUNK, CHUNK)) continue;
           const X = (ci + i) * CHUNK - cam.x, Z = (cj + j) * CHUNK - cam.z;
           const seen = visible(X - 20, -60 - cam.y, Z - 20, X + CHUNK + 20, 75 - cam.y, Z + CHUNK + 20), close = Math.abs(i) < 3 && Math.abs(j) < 3;
           if (!seen && !close) continue;
@@ -386,7 +389,7 @@
       for (const { g, t } of all) {
         if (at > 3900) break;
         if (t) {
-          spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1, 1, 0, -1, t.fade);
+          spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(t.X - cam.x, t.Y - cam.y, t.Z - cam.z, 1, 1, 0, lands && lands.side(1, t.X, t.Z, TILE * 2 ** t.l) === 2 ? -2 : -1, t.fade);
           for (const w of ['solid', 'leaves'] as const) run(w, t.fade ? 1 : 0, t, 1);
           if (t.fade >= 0) { run('water', 0, t, 1); run('sheets', 0, t, 1); flash(t, 1, 1); }
           continue;
@@ -436,18 +439,26 @@
     };
     let struck = -1;
     const parts: Forest.World['parts'] = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
-    const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); };
+    const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); lands?.see(cam, uni(), clock, Q.detail, instant || snap); };
+    // What the forest's own programs read from. The guests in the picture bind their own.
+    const own = () => { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(5, null); bind(6, pages); bind(7, places); bind(8, strokes); };
+    let copy: Target | null = null;
     const draw = (w: number, h: number) => {
       drawn.triangles = drawn.particles = drawn.calls = 0;
       size(w, h); look(w, h);
       frustum(uni()); plan();
-      bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(6, pages); bind(7, places); bind(8, strokes);
+      own();
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } drawn.triangles += flyer?.solid(clock) ?? 0; if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(sky); full(); }
+      if (lands) { drawn.triangles += lands.solid(w, h); own(); }
+      gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+      // The skies add up, each as much as its biome is felt here.
+      if (lands) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
+      if (parts.sky && (!lands || lands.share(1) > 0 && !lands.wet)) { use(sky); full(); }
+      if (lands) { lands.sky(); gl.disable(gl.BLEND); own(); }
       flyer?.light(clock);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -457,19 +468,25 @@
       if (parts.mist) {
         fog.fill(mistAt, x.voltwood_mist(mistAt, 40000, cam.x, cam.y, cam.z, clock, small ? 130 : 260));
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.mist.f); gl.viewport(0, 0, T.mist.w, T.mist.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); gl.bindVertexArray(fog.va); strip(4, fog.n); gl.disable(gl.BLEND);
+        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); if (fog.n) { gl.bindVertexArray(fog.va); strip(4, fog.n); } if (lands) { lands.smoke(w, h, T.mist); own(); bind(4, T.depth); } gl.disable(gl.BLEND);
       }
       // Water mirrors a half-size copy of the picture so far.
       const c = T.tex[1], wet = parts.water && list.some(t => t.water);
       if (wet) { gl.bindVertexArray(none); gl.bindFramebuffer(gl.FRAMEBUFFER, c.f); gl.viewport(0, 0, c.w, c.h); gl.useProgram(lay.p); bind(0, T.tex[0].t); full(); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.viewport(0, 0, w, h);
       if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); pour(water, 'water'); bind(5, null); }
+      if (lands?.flows) {
+        if (!copy || copy.w !== w || copy.h !== h) { if (copy) { gl.deleteTexture(copy.t); gl.deleteFramebuffer(copy.f); } gl.activeTexture(gl.TEXTURE0); copy = target(w, h); }
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.tex[0].f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, copy.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); lands.over(copy.t, T.depth); own(); bind(4, T.depth);
+      }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (parts.water) { pour(sheets, 'sheets'); spray(falls); }
       if (parts.mist) { use(drape); gl.uniform2f(drape.u('uScale'), w / T.mist.w, h / T.mist.h); bind(0, T.mist.t); gl.bindVertexArray(none); full(); }
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
       if (parts.sky && U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
+      if (lands) { lands.glow(T.depth); own(); bind(4, T.depth); }
       flyer?.glow?.();
       if (parts.sparks) { use(motes); gl.bindVertexArray(none); strip(4, small ? 400 : 900); } gl.disable(gl.BLEND);
       if (parts.bloom) {
@@ -478,7 +495,7 @@
         gl.useProgram(up.p); gl.enable(gl.BLEND);
         for (let i = LEVELS; i > 1; i--) { const a = T.tex[i], b = T.tex[i - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); bind(0, a.t); gl.uniform2f(up.u('px'), 1 / a.w, 1 / a.h); gl.uniform1f(up.u('gain'), .7); full(); }
       }
-      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p); bind(0, T.tex[0].t); bind(1, T.tex[1].t);
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p); if (lands) gl.uniform4fv(grade.u('B'), lands.look); bind(0, T.tex[0].t); bind(1, T.tex[1].t);
       gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), clock % 100); full(); bind(1, null); bind(4, null);
     };
 
@@ -512,8 +529,8 @@
       return all; };
     await flyer?.open({ gl, near: standing, sprung: () => sprung, Q, small, push });
     stage?.open({ x, alloc, uni, errands, shapes, reach: REACH, settle, discard });
-    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + groves.length + workers.length - idle.length; }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
-      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && !groves.length && idle.length === workers.length && i > 12) return i; await new Promise(r => setTimeout(r, 5)); } return undefined; },
+    const world: Forest.World = window.voltwood = { cam, fall, wind, Q, push, set instant(v: boolean) { instant = v; }, live, list, stands, parts, drawn, shapes, draw, set clock(v) { clock = v; }, get growing() { return errands.length + groves.length + workers.length - idle.length + (lands?.growing ?? 0); }, get grown() { return wanted ? have / wanted : 0; }, get clock() { return clock; }, tiles, stats: () => ({ ...drawn, tiles: list.length, stands: stands.length, mb: bytes / 1e6 }),
+      settle: async (w, h) => { for (let i = 0; i < 20000; i++) { look(w, h); frustum(uni()); plan(); if (!errands.length && !groves.length && idle.length === workers.length && i > 12 && !lands?.growing) return i; if (lands) draw(w, h); await new Promise(r => setTimeout(r, 5)); } return undefined; },
       shot(w, h) { canvas.width = w; canvas.height = h; draw(w, h); return canvas.toDataURL('image/png'); } };
     if (location.hash === '#hold' || stage?.asked) { note.remove(); world.ready = true; return; }
 
@@ -583,19 +600,23 @@
     let rolled = -1, near = false;
     const hear = () => {
       if (!window.Sound || !shown) return;
+      // Each biome is heard as much as it is felt, see biomes/lands.ts.
+      const own = lands ? lands.share(VOLTWOOD) : 1;
       const U = uni(), side = (a: number, b: number, c: number) => a * U[20] + b * U[21] + c * U[22];
-      if (U[40] !== rolled && U[41] >= 0) {
+      if (U[40] !== rolled && U[41] >= 0 && own > .1) {
         rolled = U[40];
         const metres = U[42], pan = side(U[16], U[17], U[18]);
-        setTimeout(() => window.Sound.play('forest.thunder', { metres, pan }), metres / 343 * 1000);
+        setTimeout(() => window.Sound.play('forest.thunder', { metres, pan, strength: .7 * own }), metres / 343 * 1000);
       }
       const s = stands.find(s => s.d < 12 && !s.ghost && s.p.shape < 9), pulse = s ? (((.08 - clock * .21 + s.p.beat) % 1) + 1) % 1 < .12 : false;
       if (s && pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
       near = pulse;
       // Sounds that never stop: they only change with where you are.
       const f = fall();
-      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) });
-      window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 });
+      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
+      window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
+      window.Sound.felt?.(own);
+      if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); }
     };
     const tick = (now: number) => {
       requestAnimationFrame(tick);

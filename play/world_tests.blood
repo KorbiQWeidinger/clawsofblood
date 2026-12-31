@@ -1,0 +1,123 @@
+/// How the biomes meet. Only the one world has borders, so here these tests pass at once, and check.sh runs them again in the
+/// copy that biomes/world.sh makes.
+namespace play
+
+/// Places on borders: what `f` gets is x, z and the two biomes that meet there.
+priv fn on_borders() -> Vec<(f64, f64, u32, u32)> {
+    let out: Vec<(f64, f64, u32, u32)> = []
+    if !border.OPEN { return out }
+    for i in 0..60 {
+        let z = i.to_f64() * 171.0 - 5000.0
+        let x: f64 = -2600.0
+        let last = border.biome_at(x, z)
+        while x < 2600.0 {
+            let here = border.biome_at(x + 20.0, z)
+            if here != last {
+                let (lo, hi) = (x, x + 20.0)
+                for _ in 0..12 {
+                    let mid = (lo + hi) * 0.5
+                    if border.biome_at(mid, z) == last { lo = mid } else { hi = mid }
+                }
+                out.push((lo, z, last, border.biome_at(hi, z)))
+            }
+            last = here
+            x += 20.0
+        }
+    }
+    out
+}
+priv fn ground_of(biome: u32, x: f64, z: f64) -> f32 { if biome == border.VOLTWOOD { voltwood.floor_under(x, 60.0, z) } else { spot(biome, x, z).height } }
+
+test "the one world: at a border the ground of both sides is equally high, and dry" {
+    let seen: [bool; 9] = [false; 9]
+    for (x, z, a, b) in on_borders() {
+        assert (ground_of(a, x, z) - ground_of(b, x, z)).abs() < 0.45
+        for d in [-9.0f64, -4.0, 0.0, 4.0, 9.0] {
+            assert !too_deep(x + d, z)
+            assert under(x + d, 60.0, z) > 0.2 && under(x + d, 60.0, z) < 2.6
+        }
+        seen[((a - 1) * 3 + b - 1).to_u64()] = true
+    }
+    if border.OPEN { assert seen[1] || seen[3]
+        assert seen[2] || seen[6]
+        assert seen[5] || seen[7] }
+}
+
+test "the one world: nothing stands on a border" {
+    for (x, z, _, _) in on_borders() {
+        for p in coralmere.pillars_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.CORALMERE }
+        for p in cinderscar.pillars_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.CINDERSCAR }
+        for p in voltwood.props_in(x - 3.0, z - 3.0, x + 3.0, z + 3.0) { assert border.biome_at(p.x, p.z) != border.VOLTWOOD }
+    }
+}
+
+test "the one world: he flies over every border, and never through the ground" {
+    let n: u64 = 0
+    for (x, z, _, _) in on_borders() {
+        n += 1
+        if n % 24 != 1 { continue }
+        for way in [-1.0f64, 1.0] {
+            let b = hoozap_moves.Bird { x: x - way * 45.0, y: 9.0, z, yaw: (way * 1.5707963).to_f32() }
+            let w = Wood {}
+            for p in voltwood.props_in(x - 90.0, z - REACH, x + 90.0, z + REACH) { w.plant(p) }
+            w.beyond(x - way * 22.0, z)
+            w.beyond(x + way * 22.0, z)
+            let sky = Sky {}
+            let steer: f32 = 0.0
+            for i in 0..540 {
+                let near = sky.around(b, i.to_f64() / 60.0)
+                if i % 3 == 0 { steer = w.steer(b, 0.0, steer) }
+                let before = b.y
+                b.step(hoozap_moves.Wish { turn: steer, flap: 1.0 }, near, 1.0 / 60.0)
+                let _ = w.hold(mut b)
+                assert (b.y - before).abs() < 1.0
+                assert b.y.to_f32() > under(b.x, b.y + 1.0, b.z) - 0.05
+            }
+            assert (b.x - x) * way > 0.0
+        }
+    }
+}
+
+test "the one world: somebody new appears in Voltwood, and beside a friend wherever that one is, over firm ground" {
+    if !border.OPEN { return }
+    for seed in 0..12u32 {
+        let s = place([(700.0, 0.0)], seed)
+        assert border.within(border.VOLTWOOD, s.x, s.z) > 50.0
+        let f = place([], seed)
+        assert f.x == HOME.x
+    }
+    for (x, z) in [(900.0f64, 0.0f64), (-1100.0, 0.0)] {
+        let out: [f64; 4] = [0.0; 4]
+        for seed in 0..6u32 {
+            assert beside(mut out, x, 10.0, z, seed) == 1
+            assert !too_deep(out[0], out[2])
+            assert out[0] != HOME.x
+        }
+    }
+}
+
+test "the one world: a snake crosses every border, goes over lava, and no water keeps it" {
+    let n: u64 = 0
+    let seen: [bool; 4] = [false; 4]
+    for (x, z, _, _) in on_borders() {
+        n += 1
+        if n % 30 != 1 { continue }
+        for way in [-1.0f64, 1.0] {
+            let b = hoozap_moves.Bird { swift: SWIFT, x: x - way * 25.0, z, yaw: (way * 1.5707963).to_f32(), on: .Ground }
+            dress(mut b, 7)
+            b.y = (under(b.x, 60.0, z) + 1.0).to_f64()
+            let (m, floor) = (Limbs {}, Floor {})
+            for i in 0..1500u32 {
+                let w = hoozap_moves.Wish { go: 1.0, aim: (way * 1.5707963).to_f32() + 0.6 * std.f32.sin(i.to_f32() * 0.01), flap: if i % 120 < 10 { 1.0 } else { 0.0 } }
+                m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+                assert b.y > SEA.to_f64() - 1.0
+                if !m.air {
+                    let s = spot(if border.here(b.x, b.z) == border.VOLTWOOD { border.CORALMERE } else { border.here(b.x, b.z) }, b.x, b.z)
+                    if border.here(b.x, b.z) != border.VOLTWOOD { assert (b.y.to_f32() - b.body().stand() - s.top()).abs() < 0.8 }
+                }
+                seen[border.here(b.x, b.z).to_u64()] = true
+            }
+        }
+    }
+    if border.OPEN { assert seen[border.CORALMERE.to_u64()] && seen[border.CINDERSCAR.to_u64()] && seen[border.VOLTWOOD.to_u64()] }
+}

@@ -1,0 +1,73 @@
+/// What the drawing asks about the one world.
+namespace border
+
+@export("border_within")
+pub fn within_at(biome: u32, x: f64, z: f64) -> f32 { if OPEN { measured(biome, x, z) } else { 1.0e6 } }
+
+/// Writes what the shaders need for a camera at a place, all seen from there; see `FIELDS`, `WAVE` and `SIDE` in shaders.blood.
+/// First 12 fields of four numbers: x, z, biome, and 0. Then the 3 waves: metres, two wave numbers, and 0. Then for them two
+/// beginnings each, padded to four. Then for biomes 1 to 5 the way in which it lies, and how many metres inside it the camera is.
+/// Last the place of the camera, repeated every 1024 metres.
+@export("border_look")
+pub fn look(mut out: [f32], x: f64, z: f64) -> u32 {
+    if out.len() < 96 { return 0 }
+    let i = std.f64.round(x / FIELD).to_i64()
+    let j = std.f64.round(z / FIELD).to_i64()
+    let n: u64 = 0
+    // The nearest ones come first.
+    let all: Vec<(f64, Field)> = []
+    for k in 0..25 {
+        let f = field(i + (k % 5).to_i64() - 2, j + (k / 5).to_i64() - 2)
+        all.push(((f.x - x) * (f.x - x) + (f.z - z) * (f.z - z), f))
+    }
+    all.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    for (_, f) in all {
+        if n == 12 { break }
+        out[n * 4] = (f.x - x).to_f32()
+        out[n * 4 + 1] = (f.z - z).to_f32()
+        out[n * 4 + 2] = f.biome.to_f32()
+        out[n * 4 + 3] = 0.0
+        n += 1
+    }
+    let turn = std.f64.TAU
+    for k in 0..3u64 {
+        let w = WAVES[k]
+        out[48 + k * 4] = w[0].to_f32()
+        out[49 + k * 4] = w[1].to_f32()
+        out[50 + k * 4] = w[2].to_f32()
+        out[51 + k * 4] = 0.0
+        out[60 + k * 4] = std.f64.rem_euclid(w[1] * x + w[2] * z + w[3], turn).to_f32()
+        out[61 + k * 4] = std.f64.rem_euclid(w[2] * x - w[1] * z + w[4], turn).to_f32()
+        out[62 + k * 4] = 0.0
+        out[63 + k * 4] = 0.0
+    }
+    for b in 0..5u64 {
+        let id = b.to_u32() + 1
+        let there = false
+        for a in ALL { if a == id { there = true } }
+        let at = 72 + b * 4
+        if !there {
+            out[at] = 0.0
+            out[at + 1] = 0.0
+            out[at + 2] = -1.0e6
+            out[at + 3] = 0.0
+            continue
+        }
+        // Measured over a wide stretch, so that the way does not shiver with the wobble.
+        let e: f64 = 60.0
+        let gx = (measured(id, x + e, z) - measured(id, x - e, z)) / 120.0
+        let gz = (measured(id, x, z + e) - measured(id, x, z - e)) / 120.0
+        let long = std.f32.max(1.0, std.f32.sqrt(gx * gx + gz * gz))
+        out[at] = gx / long
+        out[at + 1] = gz / long
+        out[at + 2] = measured(id, x, z)
+        out[at + 3] = 1.0
+    }
+    out[92] = std.f64.rem_euclid(x, 1024.0).to_f32()
+    out[93] = std.f64.rem_euclid(z, 1024.0).to_f32()
+    out[94] = 0.0
+    out[95] = 0.0
+    96
+}
+
+pub fn root() {}

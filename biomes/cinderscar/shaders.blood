@@ -145,7 +145,7 @@ void main(){
   }
   // Below the horizon there is only air. Around a thing alone it is dark, so that one sees the thing.
   c=mix(c,far,smoothstep(.004,-.01,d.y)); c*=mix(1.,.45,ALONE*smoothstep(.05,-.5,d.y));
-  o=vec4(squeeze(c),1.);
+  o=vec4(ink(c)*OWN,1.);
 }
 """
 
@@ -172,8 +172,14 @@ vec3 stand(vec3 v){ return vec3(v.x*aTurn.x+v.z*aTurn.y,v.y,v.z*aTurn.x-v.x*aTur
 /// 8 blade of grass, 9 berry, 10 lava, 11 falling lava. Mirrored from mesh.blood.
 const SOLID_VS: str = """
 out vec3 vP; out vec3 vW; out mediump vec3 vN; out mediump vec4 vCol; out mediump vec4 vMisc; out mediump vec2 vUv; out mediump vec4 vAir; flat out mediump uint vKind; flat out float vFade;
+#ifdef OPEN
+flat out float vSeam;
+#endif
 void main(){
   find();
+#ifdef OPEN
+  vSeam=aTurn.z<-1.5?1.:0.;
+#endif
   vec3 p=stand(aPos)*aPlace.w+aPlace.xyz; vFade=aTurn.w;
   bool shape=aTurn.z>=0.;
   if(shape&&aKind!=0u&&aKind!=1u){
@@ -199,6 +205,9 @@ void fading(){ float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056
 const SOLID_FS: str = """
 uniform sampler3D uGrain;
 in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vUv; in mediump vec4 vAir; flat in mediump uint vKind; out vec4 o;
+#ifdef OPEN
+flat in float vSeam;
+#endif
 void main(){
 #ifdef FADE
   fading();
@@ -261,9 +270,16 @@ void main(){
     // Obsidian: flat faces that mirror the dusk, dark where one looks into them.
     n=normalize(mix(n,face,.75)+(g.rgb-.5)*.16+(h.rgb-.5)*.07);
     float fr=pow(1.-sat(dot(n,v)),4.); vec3 r=reflect(-v,n); vec3 q=heavens(normalize(vec3(r.x,abs(r.y)+.03,r.z)),3.).rgb;
+#ifdef OPEN
+    // Where another biome is felt the glass shows the light of that one.
+    q=mix(dome(vec3(r.x,abs(r.y)+.03,r.z)),q,S3);
+#endif
     mirror=1.; self+=q*(.16+1.25*fr)*ao*(1.+2.*ALONE); float hair=smoothstep(.022,.0,abs(g.a-.5+(h.a-.5)*.18))*smoothstep(26.,8.,dist); self+=(q*.9+vec3(.03,.024,.034))*hair*.55;
     self+=ember(sat(vMisc.w*.9-.22+dab*.3))*smoothstep(.022,.0,abs(g.a-.5+(h.a-.5)*.18))*.9+LAVA*vMisc.w*vMisc.w*.05;
     sheen=1.6; tight=90.;
+#ifdef OPEN
+    sheen*=mix(.12,1.,S3);
+#endif
   } else if(vKind==5u){
     n=normalize(n+(h.rgb-.5)*.35+(f.rgb-.5)*.5); alb*=.8+.5*sat(.5+dab); self+=ember(sat(vMisc.w*1.1-.1))*smoothstep(.60,.70,h.a)*.8; sheen=.03;
   } else {
@@ -286,6 +302,13 @@ void main(){
   // Smooth stone shines where it is skimmed: a line of copper toward the sun, violet from the sky, orange over the rivers.
   vec3 half_=normalize(v+SUN); float s=pow(sat(dot(n,half_)),tight)*sun, fr=pow(1.-sat(dot(n,v)),4.);
   c+=sheen*(SUNLIGHT*s*.55+(mirror>0.?vec3(0.):dome(reflect(-v,n))*fr*1.3*ao)*show+LAVA*glow*glow*(.12+fr)*under*.8);
+#ifdef OPEN
+#ifdef LEAF
+  if(vSeam>.5&&bInside(vP.xz)<0.) discard;
+#else
+  if(vSeam>.5){ float k; vec3 g_=bGround(vP,vec3(0.,1.,0.),sun,ao,k); if(vKind<2u) c=mix(c,g_,k); }
+#endif
+#endif
   c=mix(c,vAir.rgb,vAir.a);
   o=vec4(squeeze(c),a);
 }
@@ -405,7 +428,7 @@ void main(){
   float dist=length(p), r=max((.004+.008*h.y)*1.8,1.7*dist/PX), keep=min(1.,.022/r), low=exp(-max(p.y+EYE.y,0.)*.10);
   float blink=ash?.06:(.35+.65*pow(.5+.5*sin(TIME*(1.7+h.x*2.3)+h.y*30.),2.))*(.25+low);
   float edge=smoothstep(box*.5,box*.34,max(abs(p.x),max(abs(p.y),abs(p.z))))*smoothstep(1.2,3.5,dist);
-  vC=(ash?vec3(.55,.42,.44):vec3(1.,.34,.07)*2.2)*blink*edge*keep; vUv=q; p+=(RIGHT*q.x+UP*q.y)*r;
+  vC=(ash?vec3(.55,.42,.44):vec3(1.,.34,.07)*2.2)*blink*edge*keep*OWN; vUv=q; p+=(RIGHT*q.x+UP*q.y)*r;
   gl_Position=VP()*vec4(p,1.); vZ=gl_Position.w;
 }
 """
@@ -465,23 +488,25 @@ void main(){
 /// The complete source of program half `id`. The page asks by number, see `program` in draw.ts.
 pub fn shader(id: u32) -> str {
     let head = "#version 300 es\n"
+    // Surfaces in the light of the place, and what stays as it is; see biomes/border/shaders.blood.
+    let (body, paint, alone) = (border.mixed(border.CINDERSCAR, false), border.mixed(border.CINDERSCAR, true), border.apart(border.CINDERSCAR))
     let full = "$head$COMMON\n"
     match id {
         0 => "$full$FULL_VS",
         1 => "$full$HEAVEN_FS",
-        2 => "$full$SKYLOOK\n$SKY_FS",
-        3 => "$full$FIND\n$SOLID_VS",
-        4 => "$full$SKYLOOK\n$SOLID_FS",
-        5 => "$head#define FADE\n$COMMON\n$SKYLOOK\n$FADING\n$SOLID_FS",
-        6 => "$head#define LEAF\n$COMMON\n$SOLID_FS",
-        7 => "$head#define LEAF\n#define FADE\n$COMMON\n$FADING\n$SOLID_FS",
-        8 => "$full$FIND\n$MELT_VS",
-        9 => "$full$MELT_FS",
-        10 => "$head#define FADE\n$COMMON\n$FADING\n$MELT_FS",
-        11 => "$full$SMOKE_VS",
-        12 => "$full$SMOKE_FS",
+        2 => "$full$alone$SKYLOOK\n$SKY_FS",
+        3 => "$full$body$FIND\n$SOLID_VS",
+        4 => "$full$paint$SKYLOOK\n$SOLID_FS",
+        5 => "$head#define FADE\n$COMMON\n$paint$SKYLOOK\n$FADING\n$SOLID_FS",
+        6 => "$head#define LEAF\n$COMMON\n$paint$SOLID_FS",
+        7 => "$head#define LEAF\n#define FADE\n$COMMON\n$paint$FADING\n$SOLID_FS",
+        8 => "$full$body$FIND\n$MELT_VS",
+        9 => "$full$paint$MELT_FS",
+        10 => "$head#define FADE\n$COMMON\n$paint$FADING\n$MELT_FS",
+        11 => "$full$body$SMOKE_VS",
+        12 => "$full$paint$SMOKE_FS",
         13 => "$full$DRAPE_FS",
-        14 => "$full$MOTE_VS",
+        14 => "$full$alone$MOTE_VS",
         15 => "$full$MOTE_FS",
         16 => "$head$DOWN_FS",
         17 => "$head$UP_FS",

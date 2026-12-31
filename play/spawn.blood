@@ -24,7 +24,7 @@ const RISE: f32 = 0.30
 priv fn look_at(x: f64, z: f64, yaw: f32) -> Option<(f64, f32)> {
     // An island under him, wide enough that his light has ground to fall on.
     let foot = height(x, z, SEA)
-    if foot <= SEA { return .None }
+    if foot <= SEA || too_deep(x, z) { return .None }
     let (s, c) = std.f32.sin_cos(yaw)
     for i in 0..8 {
         let (a, b) = std.f32.sin_cos(i.to_f32() * 0.7854)
@@ -34,6 +34,7 @@ priv fn look_at(x: f64, z: f64, yaw: f32) -> Option<(f64, f32)> {
     let y = foot + LOW
     if y > ROOF[0] - 25.0 { return .None }
     let w = Wood {}
+    w.beyond(x, z)
     let trees: f32 = 0.0
     let r: f64 = 62.0
     for p in voltwood.props_in(x - r, z - r, x + r, z + r) {
@@ -70,8 +71,8 @@ pub fn nearest(all: Vec<(f64, f64)>, x: f64, z: f64) -> f64 {
 }
 
 /// The best of the first few free places in a ring around `(x, z)`, looking at its middle. The ring grows outward when it
-/// holds none. No place is closer to anybody in `all` than `apart`.
-priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64, grow: f64, mut c: voltwood.Cloud) -> Option<Spot> {
+/// holds none. No place is closer to anybody in `all` than `apart`. With `home` it lies in Voltwood, where Hoozaps are born.
+priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64, grow: f64, home: bool, mut c: voltwood.Cloud) -> Option<Spot> {
     let best = HOME
     let most: f32 = -1.0
     let found: u64 = 0
@@ -81,7 +82,7 @@ priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64,
         let (s, k) = std.f32.sin_cos(a)
         let px = x + s.to_f64() * far
         let pz = z + k.to_f64() * far
-        if nearest(all, px, pz) < apart { continue }
+        if nearest(all, px, pz) < apart || home && border.OPEN && border.within(border.VOLTWOOD, px, pz) < 60.0 { continue }
         // He looks at them, give or take a little.
         let yaw = std.f32.atan2(-s, k) + c.range(-0.3, 0.3)
         let .Some((y, good)) = look_at(px, pz, yaw) else { continue }
@@ -108,13 +109,13 @@ pub fn place(all: Vec<(f64, f64)>, seed: u32) -> Spot {
         z += p.1
         n += 1.0
     }
-    match ring(x / n, z / n, APART, NEAR, all, APART, 90.0, mut c) {
+    match ring(x / n, z / n, APART, NEAR, all, APART, 90.0, true, mut c) {
         .Some(s) => s,
         // So many that no ring is free: beyond the last of them.
         .None => {
             let far: f64 = 0.0
             for p in all { far = std.f64.max(far, nearest([(x / n, z / n)], p.0, p.1)) }
-            ring(x / n, z / n, far + APART, far + NEAR, all, APART, 90.0, mut c) ?? HOME
+            ring(x / n, z / n, far + APART, far + NEAR, all, APART, 90.0, true, mut c) ?? HOME
         },
     }
 }
@@ -141,7 +142,7 @@ pub fn spawn(mut out: [f64], players: [f64], seed: u32) -> u32 {
 pub fn beside(mut out: [f64], x: f64, y: f64, z: f64, seed: u32) -> u32 {
     let c = voltwood.Cloud.new(seed * 2 + 1)
     let _ = y
-    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, mut c) ?? HOME)
+    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, false, mut c) ?? HOME)
 }
 
 /// Moves a place of the two above to dry ground nearby and just above it, for form `which` if it has no wings. Returns 1 if it did.

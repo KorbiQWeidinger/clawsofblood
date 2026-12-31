@@ -145,6 +145,7 @@ priv const DRIFT: f64 = 15.0
 /// Writes the puffs of the mist sea around a camera, farthest first: position, radius, thickness, seed, height, spin.
 pub fn mist_into(mut out: [f32], x: f64, y: f64, z: f64, t: f64, reach: f32) -> u32 {
     let puffs: Vec<Puff> = Vec.with_capacity(2048)
+    let edge = border.OPEN && border.within(border.VOLTWOOD, x, z) < reach + 80.0
     // The whole sea drifts, and each puff rises and sinks a little within it.
     let sx = x - t * 0.55
     let sz = z - t * 0.20
@@ -162,11 +163,14 @@ pub fn mist_into(mut out: [f32], x: f64, y: f64, z: f64, t: f64, reach: f32) -> 
                 let heap = noise2(i.to_f64() / 3.7, j.to_f64() / 3.7, 3050) * 0.5 + 0.5
                 let bob = std.f32.sin((t * 0.11).to_f32() + rnd(i, j, s + 2) * 6.283)
                 // Two layers make the sea; a thin third one strays between the islands.
+                // The mist belongs to the forest and thins out toward its borders.
+                let here = if edge { sat(border.within(border.VOLTWOOD, x + px.to_f64(), z + pz.to_f64()) / 60.0) } else { 1.0 }
+                if here < 0.02 { continue }
                 let h = if k < 2 { -17.5 + 5.0 * k.to_f32() + 9.0 * heap * heap + bob * 0.8 } else { -9.0 + 13.0 * rnd(i, j, s + 5) + bob }
                 let thick = if k < 2 { 0.62 + 0.3 * rnd(i, j, s + 3) } else { 0.17 * step01(0.42, 0.75, heap) }
                 if thick < 0.02 { continue }
                 let p = v3(px, h - y.to_f32(), pz)
-                puffs.push(Puff { p, d: p.length(), r: (if k < 2 { 11.0 } else { 9.0 }) + 7.0 * rnd(i, j, s + 4), thick: thick * step01(reach, reach * 0.75, flat), seed: rnd(i, j, s + 6) })
+                puffs.push(Puff { p, d: p.length(), r: (if k < 2 { 11.0 } else { 9.0 }) + 7.0 * rnd(i, j, s + 4), thick: here * thick * step01(reach, reach * 0.75, flat), seed: rnd(i, j, s + 6) })
             }
         }
     }

@@ -186,7 +186,7 @@ pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
             let dz = (p.z - o.z).to_f32()
             if dx * dx + dz * dz < table[n].apart * table[n].apart { free = false }
         }
-        if free { out.push(p) }
+        if free && border.stands(border.CINDERSCAR, p.x, p.z, p.beat) { out.push(p) }
     }
     out
 }
@@ -207,6 +207,32 @@ pub fn smokes_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
             if x < x0 || z < z0 || x >= x1 || z >= z1 { continue }
             if lie(x, z, 0.0).lava > 0.5 { out.push(Prop { x, y: 0.0, z, shape: HAZE, turn: 0.0, size: 1.0, beat: rnd(i, j, WORLD + 92) }) }
         }
+    }
+    out
+}
+
+/// The ground at a place, or the lava there. How deep that is nobody has measured: a metre and a half.
+pub fn spot(x: f64, z: f64) -> rules.Spot {
+    let c = standing_on(x, z)
+    if c.lava { return rules.Spot { height: c.y - 1.5, kind: rules.MOLTEN, depth: 1.5 } }
+    rules.Spot { height: c.top(x, z), tilt: [c.sx, c.sz] }
+}
+
+/// The highest that ground lies anywhere.
+pub const SUMMIT: f32 = 22.0
+
+/// How fast the air rises at a place, in metres a second: over lava, less the higher.
+pub fn rising(x: f64, y: f64, z: f64) -> f32 { 3.2 * step01(-3.0, 3.0, lie(x, z, 0.0).lava) * std.f32.exp(-std.f32.max(y.to_f32(), 0.0) / 22.0) }
+
+/// What nobody flies through in a rectangle: trunks, towers and stones, as thick as [[thick]] has them.
+pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {
+    let out: Vec<border.Pillar> = []
+    for p in props_in(x0, z0, x1, z1) {
+        let foot = thick(p.shape, 0.0)
+        if foot <= 0.0 { continue }
+        let tall: f32 = 0.5
+        while tall < 12.0 && thick(p.shape, tall + 0.5) > 0.0 { tall += 0.5 }
+        out.push(border.Pillar { x: p.x, z: p.z, foot: p.y, tall: tall * p.size, wide: foot * p.size, top: thick(p.shape, tall) * p.size })
     }
     out
 }

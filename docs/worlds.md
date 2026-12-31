@@ -2,7 +2,7 @@
 
 How a biome is made, using Voltwood as the example. The steps to follow are in the skill `build-biome`.
 
-Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` with its own package, pages and assets. It is not in the game yet. Its rules are in `land_tests.blood`:
+Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` with its own package, pages and assets. Its rules are in `land_tests.blood`:
 - The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
 - Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
 - Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
@@ -74,6 +74,21 @@ A new rule gets its test first. When Korbi finds something wrong, ask which rule
 A new biome answers five questions, in metres, always the same for the same place: `spot(x, y, z)` with a `Spot` from `engine/rules/near.blood` (height and tilt of the highest ground below y, and what lies on it how deep: firm, water or lava), `within(x, y, z)`, `air(x, y, z, t)`, `props(x, z, size)` for what can be bumped into, and `homes(x, z, size)` for where creatures live.
 
 A biome never knows which creature is in it. `play/land.blood` puts the two together, see `docs/creatures.md`. It also repeats two things from the biome: how thick each trunk and crystal is at a height, and the wind. Change them there as well when you change them here.
+
+## The one world
+
+In the game the biomes lie beside each other, and one flies from one to the next without waiting. A page that shows a biome alone knows nothing of this.
+
+- **`biomes/border/` says which biome lies where**, how far a place is inside it (`within`), and the common ground at a border (`ground`). The world is cut into fields of about 1300 m, each of one biome, with ragged borders. Around the start lies Voltwood. The same place gives the same answer to everybody.
+- **`OPEN` is false in the repository.** `biomes/world.sh` copies the code to `build/world/` with `OPEN` true; `play/build.sh` builds the game from there. So the pages of single biomes stay as they are.
+- **Toward a border every biome goes over to the common ground by itself.** `border.own` is 1 from 150 m inside and 0 for the last 12 m: heights go over to `border.ground`, and water, lava and chasms end. `border.stands` thins out what stands there. Each biome has one place in its code for each of both.
+- **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash or black sand. The shaders for that are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
+- **Light, sky and haze follow the camera, not the ground**: they go over within 150 m on either side, in the brightness of Voltwood. So do the sounds.
+- **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `solid`, `sky`, `smoke`, `over`, `glow` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
+- **The game asks each biome** for `spot(x, z)` (the ground and the water or lava on it), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Nobody walks into lava or deep water.
+- **Its tests** are in `play/world_tests.blood`; `check.sh` runs them in the copy.
+
+To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its light in `border/shaders.blood` and `lands.ts`, a line in `biomes/world.sh`'s callers (`play/build.sh`), and its answers in `play/land.blood`. A new entry in `ALL` changes which biome lies where, so raise `VERSION` in `net/words.blood`.
 
 ## Shapes
 
