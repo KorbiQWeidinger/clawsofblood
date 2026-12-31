@@ -20,6 +20,17 @@ pub fn on_stone(form: u32) -> bool { family_of(form) == RAMS || family_of(form) 
 /// Whether an attack keeps its owner where he is. None of the others that a family may have borrowed does.
 priv fn roots(a: hoozap_moves.Attack) -> bool { a.kind != 0 && dash_of(a.kind) is .None && a.time < a.of.windup + STANDS_ON }
 
+/// The second in which one of their attacks lets go of its owner, below 0 for all that do so when they strike. From then on he
+/// moves by it and it no longer goes along with him.
+fn leaves(kind: u32) -> f32 {
+    match kind {
+        pebbleat_moves.CANYON_CHARGE | scorpyst_moves.WALL_DART => 0.0,
+        pebbleat_moves.HORN_HAMMER => pebbleat_moves.LEAPS,
+        scorpyst_moves.TAIL_SPIKE => scorpyst_moves.SPIKE_FACTS.windup - 0.14,
+        _ => -1.0,
+    }
+}
+
 /// How far the blow of an attack has led its owner over the ground after `t` seconds, and where to: 0 along +z, growing toward +x.
 priv fn led(a: hoozap_moves.Attack, t: f32) -> (f32, f32) {
     match a.kind {
@@ -51,6 +62,8 @@ fn Limbs.step_stone(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     m.dons(b)
     m.tends(a, dt)
     let still = roots(a)
+    // It stops before it strikes.
+    if still { b.speed *= 1.0 - hoozap_moves.ease(14.0, dt) }
     let (here, w) = m.sets_out(mut b, if still { hoozap_moves.Wish { aim: b.yaw } } else { wish }, false, DRY, mut floor, wood, dt)
     if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
         m.mark = a.mark
