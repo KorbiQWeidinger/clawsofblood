@@ -1,0 +1,207 @@
+/// What the moves and attacks have to hold, whatever world they are used in.
+namespace flurrup_moves
+
+const LAND: Around = Around { water: -1000.0 }
+const SEA: Around = Around { ground: -30.0, water: 0.0 }
+const RATES: [f32; 4] = [20.0, 30.0, 60.0, 144.0]
+
+priv fn after(w: Wolf, wish: Wish, near: Around, seconds: f32, fps: f32) -> Wolf {
+    let e = w
+    for _ in 0..(seconds * fps).to_u64() { e.step(wish, near, 1.0 / fps) }
+    e
+}
+priv fn target(x: f64, z: f64) -> hoozap_moves.Life { hoozap_moves.Life { x, y: 0.5, z, wide: 0.6, who: 7 } }
+
+/// Runs attack `kind` of a form against one target and returns what that lost.
+priv fn hurts(which: u32, kind: u32, l: hoozap_moves.Life, fps: f32, count: u64) -> i32 {
+    let w = Wolf { form: which }
+    let s = Strikes { count }
+    let hit = l
+    if !s.begin(kind, mut w, [hit]) { return -1 }
+    for _ in 0..(8.0 * fps).to_u64() {
+        let left = s.step(mut w, LAND, 1.0 / fps)
+        w.step(Wish {}, LAND, left)
+        let _ = s.strike(w, mut hit)
+    }
+    l.health - hit.health
+}
+
+/// What a table of forms and attacks has wrong, empty if nothing. The later form has to have the higher level and give more.
+priv fn wrong() -> str {
+    for i in 0..FORMS {
+        let f = form(i)
+        if f.number != 19 + i { return "number of ${f.name}" }
+        if i > 0 && (f.level <= form(i - 1).level || f.gives <= form(i - 1).gives) { return "level of ${f.name}" }
+        for k in 0..4 {
+            if facts(f.begins[k]).place != k.to_u32() { return "the attack ${f.name} begins with in place $k" }
+            if f.knows[k] != f.begins[k] || facts(f.begins[k]).level != 1 { return "what ${f.name} begins with" }
+        }
+    }
+    for i in 0..ALL.len() {
+        let k = facts(ALL[i])
+        if k.number != 96 + i.to_u32() || k.element != FROST { return "number or type of ${k.name}" }
+        if k.cost <= 0.0 || k.cost > 1.0 || k.windup > k.busy || k.busy > k.lasts { return "times or cost of ${k.name}" }
+        if k.hurt % k.parts.to_i32() != 0 { return "parts of ${k.name}" }
+    }
+    ""
+}
+
+test "the forms and the attacks fit together" { assert wrong() == "" }
+
+test "each form stands 30 to 50 percent taller than the one before, and the last one at most twice as tall as the first" {
+    // From the soles to the crown in units of the mesh, measured on it.
+    let tall: [f32; 3] = [3.08, 3.65, 4.65]
+    let high: [f32; 3] = [0.0; 3]
+    for i in 0..3 { high[i] = tall[i] * form(i.to_u32()).unit }
+    assert high[1] / high[0] > 1.3 && high[1] / high[0] < 1.5 && high[2] / high[1] > 1.3 && high[2] / high[1] < 1.5 && high[2] / high[0] <= 2.0
+}
+
+test "only the later forms have the ring and the snow" {
+    assert !has(FLURRUP, SHARD_RING) && has(FENRIME, SHARD_RING) && has(HOWLSTICE, SHARD_RING)
+    assert !has(FLURRUP, WHITEOUT) && !has(FENRIME, WHITEOUT) && has(HOWLSTICE, WHITEOUT)
+    for f in 0..3u32 { for k in [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE] { assert has(f, k) } }
+    let w = Wolf {}
+    let s = Strikes {}
+    assert !s.begin(SHARD_RING, mut w, []) && w.stamina == 1.0
+}
+
+test "a run goes as far at any frame rate, and each form is faster than the one before" {
+    let before: f64 = 0.0
+    for f in 0..3u32 {
+        let far = after(Wolf { form: f }, Wish { go: 1.0 }, LAND, 3.0, 60.0).z
+        for fps in RATES { assert (after(Wolf { form: f }, Wish { go: 1.0 }, LAND, 3.0, fps).z - far).abs() < 0.25 }
+        assert far < before - 1.0
+        before = far
+    }
+}
+
+test "a paw that stands stays where it is, walking and running" {
+    for f in 0..3u32 {
+        for go in [0.45f32, 1.0] {
+            let w = after(Wolf { form: f }, Wish { go }, LAND, 3.0, 60.0)
+            for _ in 0..200 {
+                let was: [(f32, f32); 4] = [w.foot(0), w.foot(1), w.foot(2), w.foot(3)]
+                let z = w.z
+                w.step(Wish { go }, LAND, 1.0 / 240.0)
+                for k in 0..4 {
+                    let (ahead, high) = w.foot(k)
+                    if was[k].1 > 0.0 || high > 0.0 { continue }
+                    assert ((z - w.z).to_f32() + ahead - was[k].0).abs() < 0.004
+                }
+            }
+        }
+    }
+}
+
+test "it leaps and lands on its feet, swims where the water is deep with its back dry, and climbs out" {
+    for f in 0..3u32 {
+        let w = after(after(Wolf { form: f }, Wish { go: 1.0 }, LAND, 0.5, 60.0), Wish { go: 1.0, leap: 1.0 }, LAND, 0.2, 60.0)
+        assert w.on == .Leap && w.y > 0.3
+        assert after(w, Wish {}, LAND, 2.0, 60.0).on == .Ground
+        let s = after(Wolf { form: f, y: 1.0, on: .Leap }, Wish { go: 1.0 }, SEA, 4.0, 60.0)
+        assert s.on == .Water && (s.y.to_f32() + form(f).draft()).abs() < 0.05 && s.z < -2.0
+        assert after(s, Wish { go: 1.0 }, Around { ground: -0.1, water: 0.0 }, 1.0, 60.0).on == .Ground
+    }
+}
+
+test "a wall stops it, running and in a lunge" {
+    let wall = Around { water: -1000.0, free: 0.2 }
+    assert after(Wolf {}, Wish { go: 1.0 }, wall, 2.0, 60.0).z > -0.3
+    let w = Wolf {}
+    let s = Strikes {}
+    assert s.begin(FROST_LUNGE, mut w, [])
+    for _ in 0..60 { let _ = s.step(mut w, wall, 1.0 / 60.0) }
+    assert w.z > -0.3
+}
+
+test "an attack takes the same at any frame rate, and what its table says when all of it hits" {
+    for kind in [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE] {
+        let l = target(0.0, if kind == FROST_HOWL { -4.0 } else { -6.0 })
+        let most: i32 = 0
+        for count in 0..60u64 {
+            let one = hurts(FLURRUP, kind, l, 60.0, count)
+            for fps in RATES { assert hurts(FLURRUP, kind, l, fps, count) == one }
+            most = std.num.max(most, one)
+        }
+        assert most == facts(kind).hurt
+    }
+}
+
+test "the ring cuts whoever stays close, six times at most, at any frame rate, and nobody further away" {
+    let most: i32 = 0
+    for count in 0..40u64 {
+        let one = hurts(FENRIME, SHARD_RING, target(0.0, -1.5), 60.0, count)
+        for fps in RATES { assert hurts(FENRIME, SHARD_RING, target(0.0, -1.5), fps, count) == one }
+        most = std.num.max(most, one)
+    }
+    assert most == facts(SHARD_RING).hurt
+    assert hurts(FENRIME, SHARD_RING, target(0.0, -4.5), 60.0, 1) == 0
+}
+
+test "while the ring stands less gets through, and other attacks go on inside it" {
+    let w = Wolf { form: FENRIME }
+    let s = Strikes {}
+    assert s.lets_through() == 1.0 && s.begin(SHARD_RING, mut w, [])
+    for _ in 0..60 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert s.lets_through() == 0.5
+    assert s.begin(SHARD_VOLLEY, mut w, []) && s.guarded()
+    for _ in 0..360 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert s.lets_through() == 1.0
+}
+
+test "in the snow it can't be found until it attacks, and that attack takes more" {
+    let w = Wolf { form: HOWLSTICE }
+    let s = Strikes {}
+    assert s.can_be_found() && s.begin(WHITEOUT, mut w, [])
+    for _ in 0..90 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert !s.can_be_found()
+    let still = s
+    for _ in 0..360 { let _ = still.step(mut w, LAND, 1.0 / 60.0) }
+    assert still.can_be_found()
+    assert s.begin(SHARD_VOLLEY, mut w, []) && s.now.might == OUT_OF_SNOW
+    for _ in 0..60 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert s.can_be_found()
+}
+
+test "the ice of the lunge is slippery on its way and nowhere else, and melts" {
+    let w = Wolf {}
+    let s = Strikes {}
+    assert s.begin(FROST_LUNGE, mut w, [])
+    for _ in 0..60 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert s.now.slippery(0.0, -4.0) == 1.0 && s.now.slippery(1.5, -4.0) == 0.0 && s.now.slippery(0.0, 3.0) == 0.0
+    for _ in 0..240 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
+    assert s.now.slippery(0.0, -4.0) == 0.0
+}
+
+test "the howl slows to half and lets go again" {
+    assert slowed(FROST_HOWL, 0.0) == CHILLED && slowed(FROST_HOWL, CHILL_LASTS) == 1.0 && slowed(GLACIER_BITE, 0.0) == 1.0
+}
+
+test "without stamina there is no attack, and one at a time" {
+    let w = Wolf { stamina: 0.1 }
+    let s = Strikes {}
+    assert !s.begin(GLACIER_BITE, mut w, [])
+    w.stamina = 1.0
+    assert s.begin(GLACIER_BITE, mut w, []) && !s.begin(SHARD_VOLLEY, mut w, [])
+}
+
+test "every pose of every move is finite and never jumps" {
+    for f in 0..3u32 {
+        for m in [STAND, WALK, RUN, HOP, PADDLE, SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, SHARD_RING, WHITEOUT] {
+            if !can(f, m) { continue }
+            let s = Show.new(f, m)
+            s.go(1.0 / 60.0)
+            let was = s.pose.joints
+            for _ in 0..600 {
+                s.go(1.0 / 60.0)
+                for i in 0..JOINTS {
+                    let v = s.pose.joints[i]
+                    assert v.is_finite()
+                    // The wave of the tail, how far the rings have turned, and feet in the air may move fast.
+                    if i != 17 && i != 20 && i < FEET { assert (v - was[i]).abs() < 0.34 }
+                }
+                was = s.pose.joints
+            }
+        }
+    }
+}

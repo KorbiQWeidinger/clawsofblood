@@ -21,6 +21,8 @@ pub struct Pose {
     look: Spring = Spring {}
     nod: Spring = Spring {}
     knee: Spring = Spring {}
+    /// How far the legs are drawn together while they are off the ground: 0 stretched, 1 gathered.
+    legs: f32 = 0.5
     /// How far it is on its feet, in the air and in the water: together 1.
     foot: f32 = 1.0
     hop: f32 = 0.0
@@ -69,6 +71,8 @@ priv fn Pose.tick(mut p: Pose, w: Wolf, dt: f32) {
     let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
     p.look.go(-w.lean * 0.45 + idle * 0.55 * about, 7.0, 0.9, dt)
     p.nod.go(idle * 0.08 * std.f32.sin(p.clock * 0.53) - 0.05 * run, 8.0, 0.95, dt)
+    let legs = if w.rise > 0.0 { mix(0.55, 0.10, smooth(1.0, 4.0, w.rise)) } else { mix(0.55, 0.05, smooth(0.0, -3.0, w.rise)) }
+    p.legs += (legs - p.legs) * ease(18.0, dt)
     p.knee.go(0.0, 14.0, 0.55, dt)
     let blinks = p.clock * 0.27 - std.f32.floor(p.clock * 0.27)
     p.blink = smooth(0.030, 0.012, (blinks - 0.5).abs())
@@ -99,7 +103,7 @@ priv fn Pose.set(mut p: Pose, w: Wolf) {
     j[9] = 0.86 * far + p.nod.at - 0.55 * p.pitch.at - 0.10 * run * foot * std.f32.sin(step - 0.9) + 0.18 * run * foot * bend - 0.10 * wet
     j[10] = 0.65 * p.look.at
     j[11] = -0.12 * p.look.at - 0.45 * p.roll.at + (if w.form == FLURRUP { 0.16 * (1.0 - goes) * std.f32.sin(p.clock * 0.41) } else { 0.0 })
-    j[12] = if w.rise > 0.0 { mix(0.55, 0.10, smooth(1.0, 4.0, w.rise)) } else { mix(0.55, 0.05, smooth(0.0, -3.0, w.rise)) }
+    j[12] = mix(p.legs, 0.75, wet)
     // The tail streams behind when it runs, and swings against the turns. A pup's wags.
     let wag: f32 = if w.form == FLURRUP { 1.0 } else { 0.0 }
     j[14] = mix(0.0, if w.form == HOWLSTICE { 0.55 } else { -0.35 }, std.f32.min(1.0, run * foot + hop)) + 0.25 * wet
@@ -111,7 +115,6 @@ priv fn Pose.set(mut p: Pose, w: Wolf) {
     j[19] = -0.06 * run * foot
     j[23] = 1.0
     j[24] = 0.95 * hop + 0.55 * wet
-    if wet > 0.0 { j[12] = mix(j[12], 0.75, wet) }
     j[27] = 0.25 * foot * (1.0 - run) + 0.15 * foot * std.f32.sin(p.clock * 0.7) - 0.45 * run * foot - 0.55 * hop
     // The feet go to their places on the ground, whatever the body above them does. In the water they paddle.
     for k in 0..4 {

@@ -149,12 +149,13 @@ void paint(){
   // Snow throws light back from below.
   c+=vec3(.10,.16,.24)*sat(-dot(N,up_))*.5*(.3+.7*white)*open;
   c+=CYAN*pulse.y*(.05+.22*f);
-  // Hidden in snow it turns white first, and then lets through what is behind it.
-  float veil=rig[5].z; if(veil>0.){ float h=vn(rest.xy*9.+rest.z*7.)*.7+hash(floor(gl_FragCoord.xy))*.3; c=mix(c,vec3(.80,.90,1.)*(.55+.45*lit),smoothstep(0.,.5,veil)); if(h<smoothstep(.35,1.,veil)*.93) discard; }
   o=vec4(c+add,1.);
 }
 void main(){
   paint();
+  // Hidden in snow it turns white first, and then lets through what is behind it.
+  float veil=rig[5].z;
+  if(veil>0.){ float h=vn(vRest.xy*9.+vRest.z*7.)*.7+hash(floor(gl_FragCoord.xy))*.3; if(vKind==14) o*=1.-veil; else { o.rgb=mix(o.rgb,vec3(.62,.76,.90)*(.55+.6*dot(o.rgb,vec3(.33))),smoothstep(0.,.5,veil)*.85); if(h<smoothstep(.35,1.,veil)*.95) discard; } }
   // A biome grades its colours at the end, while these are chosen for the screen. This undoes that grade, as for Hoozap.
   if(scene<=0.) return;
   vec3 c=max(o.rgb,0.)*scene, hot=max(c-.93,0.); c=min(c,.93);
