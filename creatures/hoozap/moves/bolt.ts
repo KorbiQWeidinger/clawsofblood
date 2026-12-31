@@ -15,6 +15,10 @@ type Strike = {
   level: number;
 };
 
+/** What each attack sounds like, by its number in book.blood. Those without a line are silent. */
+const CRIES: Record<number, string> = { 1: 'hoozap.jump', 5: 'hoozap.feather', 6: 'hoozap.dive', 7: 'hoozap.shield', 8: 'hoozap.chain' };
+const cry = (kind: number, how?: { metres: number }) => { const name = CRIES[kind]; if (name) window.Sound?.play(name, how); };
+
 const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {
   const at: Record<string, WebGLUniformLocation | null> = {}, u = (n: string) => at[n] ??= gl.getUniformLocation(p, n);
   // Mirrored in bolt.blood: strands times pieces, sparks, the ring; six feathers and their trails; rings and rays of a shock, its shell; the arcs of a charge.
