@@ -47,9 +47,11 @@ priv fn Plan.head(c: Plan, p: math.Vec3) -> f32 {
         d = melt(d, beard, 0.03 * c.k)
     }
     // The brow stands out over the eye.
-    let q = p.sub(v3(c.eye[0], c.eye[1] + k * 0.95, c.eye[2] + k * 0.05))
-    let along = std.f32.clamp(q.x, -k * 0.9, k * 0.9)
-    melt(d, q.distance(v3(along, along * 0.18, -along * 0.55)) - k * 0.24, k * 0.8)
+    // A child's is high and light. A grown one's is low, thick and falls toward the nose.
+    let heavy = c.heavy()
+    let q = p.sub(v3(c.eye[0], c.eye[1] + k * c.brow, c.eye[2] + k * mix(0.05, 0.16, heavy)))
+    let along = std.f32.clamp(q.x, -k * 0.9, k * mix(0.9, 1.15, heavy))
+    melt(d, q.distance(v3(along, along * mix(0.18, 0.40, heavy), -along * 0.55)) - k * mix(0.24, 0.31, heavy), k * mix(0.8, 0.5, heavy))
 }
 priv fn Plan.masses(c: Plan, p: math.Vec3) -> Masses {
     let trunk = melt(melt(c.barrel.off(p), c.chest.off(p), 0.16 * c.k), c.rump.off(p), 0.16 * c.k)
