@@ -147,13 +147,14 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     let best = of.reach
     for l in lives {
         let high = (l.y - b.y).to_f32()
-        let leaps = high.abs() > TALL && kind == slizzle_moves.BLAZE_LUNGE
+        let lunge = kind == slizzle_moves.BLAZE_LUNGE
+        let leaps = lunge && high.abs() > TALL
         let to = math.Vec3.new((l.x - b.x).to_f32(), if leaps { high } else { 0.0 }, (l.z - b.z).to_f32())
         let far = to.length()
         let flat = std.f32.sqrt(to.x * to.x + to.z * to.z)
-        if l.health <= 0 || flat < 0.3 || far > best || high.abs() > TALL && !leaps { continue }
+        if l.health <= 0 || flat < 0.3 || far > best || !lunge && high.abs() > TALL * 2.0 { continue }
         let on = to.scale(1.0 / far)
-        if flat > 1.5 && on.dot(way) < flat / far * (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
+        if !(leaps && flat < 1.5) && on.dot(way) < flat / far * (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
         best = far
         // It goes to where he will be when it comes by, unless he comes by himself before that.
         let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else { 0.15 })))
