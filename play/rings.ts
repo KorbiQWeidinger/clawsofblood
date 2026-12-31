@@ -24,28 +24,26 @@ const Rings = (() => {
   // ---- the drops
 
   type Kind = Blood | (() => Blood);
-  type Pool = { e: HTMLElement; blood: Kind; inside: boolean; chosen: number; part: number; shown: number; alarm: number; worn: number; anew: boolean; angry: () => boolean; drop?: ReturnType<typeof Drop.vessel> };
   const GOLD: Blood = { clears: [1, .72, .20], body: [.62, .33, .05], metal: 1 }, GREEN: Blood = { clears: [.25, .95, .45], body: [.02, .34, .12], metal: 0 }, RED: Blood = { clears: [.95, .14, .12], body: [.46, .010, .018], metal: 0 };
-  const pools = new Map<HTMLElement, Pool>(), BLOODS: Record<Ring, Blood> = { level: GOLD, stamina: GREEN, health: RED }; let time = 0, yaw = 0, turn = 0, veil = 0;
+  const BLOODS: Record<Ring, Blood> = { level: GOLD, stamina: GREEN, health: RED }; let yaw = 0, turn = 0, veil = 0, covered = false, open = false;
+  // The drops stand at their places on the page, see `Pools` in engine/drops/drops.ts. Those of the menu are there while it is
+  // open, all others while it is closed; an enemy's only while it is on.
+  let made: ReturnType<typeof Pools> | null = null; const inside = (e: HTMLElement) => !!e.closest('#menu');
+  const pools = () => made ??= Pools(full => Drop.vessel(full), e => { const within = inside(e); return {
+    on: !covered && within === open && !e.closest('[hidden]') && (!e.classList.contains('foe') || e.classList.contains('on')), now: covered,
+    alarm: e.classList.contains('strikes') || e.classList.contains('denied'), worn: e.classList.contains('worn'), chosen: within && !!e.closest('.vial.on'),
+  }; });
   /** How full the drop at the place of `e` is. With `anew` it is that at once, and nothing drips. */
-  const fill = (e: HTMLElement, blood: Kind, part: number, anew = false) => { let p = pools.get(e); if (!p) pools.set(e, p = { e, blood, inside: false, chosen: 0, part, shown: 0, alarm: 0, worn: 0, anew, angry: () => e.classList.contains('strikes') || e.classList.contains('denied') }); p.part = part; p.anew ||= anew || !p.shown; };
+  const fill = (e: HTMLElement, blood: Kind, part: number, anew = false) => pools().fill(e, blood, part, anew);
   /** Lets time pass. `to` is where the camera looks: when it turns, the blood swings. */
   const step = (dt: number, to: number) => {
-    if (!dt) return; time += dt; const by = Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) / dt, push = Math.max(-25, Math.min(25, (by - turn) * 9)); yaw = to; turn += (by - turn) * Math.min(1, dt * 10); const covered = document.documentElement.classList.contains('cover'), open = Menu.isOpen; veil = covered ? 0 : Math.max(0, Math.min(1, veil + (open ? dt : -dt) / .4));
-    for (const p of pools.values()) {
-      if (p.inside && !open && !p.shown && p.drop) { p.drop.close(); p.drop = undefined; }
-      if (!p.e.isConnected) { p.drop?.close(); pools.delete(p.e); continue; }
-      p.inside = !!p.e.closest('#menu'); const on = !covered && p.inside === open && !p.e.closest('[hidden]') && (!p.e.classList.contains('foe') || p.e.classList.contains('on')), near = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, dt * k);
-      p.shown = covered ? 0 : Math.max(0, Math.min(1, p.shown + (on ? dt : -dt) / .3)); p.alarm = near(p.alarm, +p.angry(), 14); p.worn = near(p.worn, +p.e.classList.contains('worn'), 6); p.chosen = near(p.chosen, +(p.inside && !!p.e.closest('.vial.on')), 16); if (!p.shown) continue; if (p.anew) { p.drop?.close(); p.drop = undefined; p.anew = false; } (p.drop ??= Drop.vessel(p.part)).step(dt, p.part, push);
-    }
+    if (!dt) return; const by = Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) / dt, push = Math.max(-25, Math.min(25, (by - turn) * 9)); yaw = to; turn += (by - turn) * Math.min(1, dt * 10); covered = document.documentElement.classList.contains('cover'); open = Menu.isOpen; veil = covered ? 0 : Math.max(0, Math.min(1, veil + (open ? dt : -dt) / .4));
+    pools().step(dt, push);
   };
   /** Draws them over the game, those of the menu on the dark behind it and only as far as its page goes. */
   const draw = (w: number, h: number) => {
-    const k = w / innerWidth; if (veil) Drop.dark(w, h, ...Menu.edge, veil * veil * (3 - 2 * veil)); const view = veil ? document.getElementById('page')!.getBoundingClientRect() : null;
-    for (const p of pools.values()) if (p.drop && p.shown) {
-      const r = p.e.getBoundingClientRect(), unit = r.width / 2 * k; if (!unit || p.inside && view && (r.top < view.top - 2 || r.bottom > view.bottom + 2)) continue;
-      p.drop.draw({ w, h, time, x: (r.left + r.width / 2) * k, y: r.top * k + 1.8 * unit, unit, blood: typeof p.blood === 'function' ? p.blood() : p.blood, shown: p.shown, alarm: p.alarm, worn: p.worn, chosen: p.chosen });
-    }
+    if (veil) Drop.dark(w, h, ...Menu.edge, veil * veil * (3 - 2 * veil)); const view = veil ? document.getElementById('page')!.getBoundingClientRect() : null;
+    pools().draw(w, h, (e, r) => !view || !inside(e) || r.top >= view.top - 2 && r.bottom <= view.bottom + 2);
   };
 
   // ---- the numbers

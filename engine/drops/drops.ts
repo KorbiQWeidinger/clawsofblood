@@ -135,3 +135,37 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
     },
   };
 };
+
+/** What a drop at the place of an element is like right now: whether it is there (`now`: at once), alarmed, worn, selected. */
+type PoolState = { on: boolean; now?: boolean; alarm?: boolean; worn?: boolean; chosen?: boolean };
+/**
+ * Drops that stand at the places of elements of a page, for the game and for every other page: `fill` gives an element a
+ * drop of some blood, `step` lets time pass, `draw` draws each one where its element stands, as wide as the element. A drop
+ * goes when its element leaves the page. `vessel` makes one, see `Drops`; `state` says what each is like.
+ */
+const Pools = (vessel: (full: number) => ReturnType<ReturnType<typeof Drops>['vessel']>, state: (e: HTMLElement) => PoolState = () => ({ on: true })) => {
+  type Pool = { e: HTMLElement; blood: Blood | (() => Blood); part: number; shown: number; alarm: number; worn: number; chosen: number; anew: boolean; drop?: ReturnType<typeof vessel> };
+  const pools = new Map<HTMLElement, Pool>(); let time = 0;
+  return {
+    /** How full the drop at the place of `e` is, 0 to 1. With `anew` it is that at once, and nothing drips. */
+    fill(e: HTMLElement, blood: Blood | (() => Blood), part: number, anew = false) { let p = pools.get(e); if (!p) pools.set(e, p = { e, blood, part, shown: 0, alarm: 0, worn: 0, chosen: 0, anew }); p.blood = blood; p.part = part; p.anew ||= anew || !p.shown; },
+    /** Lets time pass. `push` swings the blood to the side. */
+    step(dt: number, push = 0) {
+      if (!dt) return; time += dt; const near = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, dt * k);
+      for (const p of pools.values()) {
+        if (!p.e.isConnected) { p.drop?.close(); pools.delete(p.e); continue; }
+        const s = state(p.e); p.shown = s.now ? +s.on : Math.max(0, Math.min(1, p.shown + (s.on ? dt : -dt) / .3)); p.alarm = near(p.alarm, +!!s.alarm, 14); p.worn = near(p.worn, +!!s.worn, 6); p.chosen = near(p.chosen, +!!s.chosen, 16);
+        // What is not seen holds no drop.
+        if (!p.shown) { p.drop?.close(); p.drop = undefined; continue; } if (p.anew) { p.drop?.close(); p.drop = undefined; p.anew = false; } (p.drop ??= vessel(p.part)).step(dt, p.part, push);
+      }
+    },
+    /** Draws them into a picture of `w` by `h` that covers the window. `seen` can leave some out. */
+    draw(w: number, h: number, seen?: (e: HTMLElement, at: DOMRect) => boolean) {
+      const k = w / innerWidth;
+      for (const p of pools.values()) if (p.drop && p.shown) {
+        const r = p.e.getBoundingClientRect(), unit = r.width / 2 * k; if (!unit || seen && !seen(p.e, r)) continue;
+        p.drop.draw({ w, h, time, x: (r.left + r.width / 2) * k, y: r.top * k + 1.8 * unit, unit, blood: typeof p.blood === 'function' ? p.blood() : p.blood, shown: p.shown, alarm: p.alarm, worn: p.worn, chosen: p.chosen });
+      }
+    },
+  };
+};
