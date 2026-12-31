@@ -1,0 +1,781 @@
+/// The shapes that stand in Coralmere: trees of coral, reefs, shells and rocks. Each stands at the origin and comes in three
+/// forms, for close by, some way off and the horizon. All three have the same outline, so nothing changes when it is approached.
+namespace coralmere
+
+/// A bent rod on its way to become triangles.
+pub struct Limb {
+    pub at: Vec<math.Vec3>
+    pub r: Vec<f32>
+}
+pub fn Limb.new() -> Limb { Limb { at: [], r: [] } }
+pub fn Limb.to(mut l: Limb, p: math.Vec3, r: f32) {
+    l.at.push(p)
+    l.r.push(r)
+}
+
+const BONE: math.Vec3 = math.Vec3 { x: 0.62, y: 0.52, z: 0.40 }
+const BONE_LOW: math.Vec3 = math.Vec3 { x: 0.50, y: 0.41, z: 0.31 }
+
+/// How a limb is covered.
+@derive(Copy)
+pub struct Skin {
+    pub kind: u8
+    /// Its colour at the foot and at the tip.
+    pub low: math.Vec3
+    pub high: math.Vec3
+    pub sides: u64
+    /// How far its surface swells and sinks, as a share of its radius, and how long those swells are, in metres.
+    pub rough: f32 = 0.0
+    pub grain: f32 = 1.0
+    /// Ribs around a flaring foot.
+    pub ribs: f32 = 0.0
+    pub sway: f32 = 0.0
+    pub open: f32 = 1.0
+}
+
+/// Wraps a limb. Its `v` runs from foot to tip.
+pub fn Mesh.wrap(mut m: Mesh, l: Limb, s: Skin, seed: u32) {
+    let n = l.at.len()
+    let from = m.dots.len()
+    let side = side_of(unit3(l.at[1].sub(l.at[0])))
+    for i in 0..n {
+        let way = unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
+        side = unit3(side.sub(way.scale(side.dot(way))))
+        let up = way.cross(side)
+        let v = i.to_f32() / (n - 1).to_f32()
+        for k in 0..s.sides {
+            let a = k.to_f32() / s.sides.to_f32() * std.f32.TAU
+            let (sn, cs) = std.f32.sin_cos(a)
+            let out = side.scale(cs).add(up.scale(sn))
+            let r = l.r[i]
+            let bump = if s.rough == 0.0 { 0.0 } else { s.rough * noise3(l.at[i].add(out.scale(r)).scale(1.0 / s.grain).add(v3((seed & 63).to_f32(), 0.0, 7.0)), seed) }
+            let rib = s.ribs * (1.0 - v) * (1.0 - v) * std.f32.sin(a * 5.0 + 2.0 * v + (seed & 7).to_f32())
+            m.dots.push(Dot { pos: l.at[i].add(out.scale(r * (1.0 + bump + rib))), color: s.low.lerp(s.high, v), kind: s.kind, sky: s.open * (1.0 - 0.3 * sat(-rib * 3.0)), v, u: cs, sway: s.sway * v })
+        }
+    }
+    m.weave(from, s.sides, n, true)
+    // A round end.
+    let tip = m.dot(Dot { pos: l.at[n - 1].add(unit3(l.at[n - 1].sub(l.at[n - 2])).scale(l.r[n - 1] * 0.6)), color: s.high, kind: s.kind, sky: s.open, v: 1.0, sway: s.sway })
+    let last = from + (n - 1) * s.sides
+    for k in 0..s.sides { m.face(last + k, tip, last + (k + 1) % s.sides) }
+}
+
+/// A finger of coral: a small spike with three sides.
+priv fn Mesh.finger(mut m: Mesh, foot: math.Vec3, tip: math.Vec3, r: f32, low: math.Vec3, high: math.Vec3, open: f32, sway: f32) {
+    let way = unit3(tip.sub(foot))
+    let a = side_of(way)
+    let b = way.cross(a)
+    let from = m.dots.len()
+    for k in 0..3 {
+        let (sn, cs) = std.f32.sin_cos(k.to_f32() * 2.0944 + foot.x * 9.0)
+        m.dots.push(Dot { pos: foot.add(a.scale(cs * r)).add(b.scale(sn * r)), color: low, kind: CORAL, sky: open * 0.55, v: 0.0, sway })
+    }
+    let t = m.dot(Dot { pos: tip, color: high, kind: CORAL, sky: open, v: 1.0, sway })
+    for k in 0..3u64 { m.face(from + k, from + (k + 1) % 3, t) }
+}
+
+@derive(Copy)
+pub struct Tone {
+    pub low: math.Vec3
+    pub high: math.Vec3
+}
+
+/// The outline of a cushion.
+priv fn edge(a: f32, seed: u32) -> f32 { 1.0 + 0.16 * std.f32.sin(a * 3.0 + (seed & 31).to_f32()) + 0.10 * std.f32.sin(a * 5.0 + (seed >> 5 & 31).to_f32()) }
+
+/// A cushion of coral fingers, flat on top like the crown of an umbrella pine. `lift` is its height as a share of its radius.
+pub fn Mesh.pad(mut m: Mesh, mid: math.Vec3, r: f32, lift: f32, tone: Tone, fingers: u64, long: f32) {
+    let cols: u64 = [16u64, 11, 8][m.lod.to_u64()]
+    let rows: u64 = [5u64, 4, 3][m.lod.to_u64()]
+    let seed = m.bits()
+    let full = if m.lod == 2 { 1.0 + 0.15 * long } else { 1.0 }
+    // Above it is a dome, below it runs together toward the branch that carries it.
+    for top in 0..2 {
+        let from = m.dots.len()
+        for j in 0..rows {
+            let q = (j.to_f32() + (if j == 0 { 0.02 } else { 0.0 })) / (rows - 1).to_f32()
+            for i in 0..cols {
+                let a = i.to_f32() / cols.to_f32() * std.f32.TAU
+                let d = around(a).scale(q * r * edge(a, seed) * full)
+                let dome = std.f32.sqrt(std.f32.max(0.0, 1.0 - q * q * 0.96))
+                let lumps = 0.16 * noise3(v3(d.x / r * 2.7, (seed & 15).to_f32(), d.z / r * 2.7), seed) * (1.0 - q)
+                let y = if top == 0 { r * lift * (dome + lumps) } else { -r * lift * 0.9 * (1.0 - q) * (1.0 - 0.5 * q) }
+                // Below, branches run out to its edge like the ribs of an umbrella.
+                let rib = 0.5 + 0.5 * std.f32.cos(a * (cols / 2).to_f32())
+                let light = if top == 0 { 0.40 } else { (0.42 + 0.35 * q) * (0.60 + 0.40 * rib) }
+                m.dots.push(Dot { pos: mid.add(v3(d.x, y, d.z)), color: if top == 0 { tone.low.lerp(tone.high, 0.15) } else { tone.low.lerp(BONE, 0.62 * (1.0 - q)).lerp(tone.high, 0.25 * q) }, kind: CORAL, sky: light })
+            }
+        }
+        m.weave(from, cols, rows, true)
+    }
+    let n = fingers / [1u64, 3, 12][m.lod.to_u64()]
+    for k in 0..n {
+        // Spread evenly, a little denser at the edge where they are seen against the sky.
+        let q = std.f32.pow((k.to_f32() + 0.5) / n.to_f32(), 0.45)
+        let a = k.to_f32() * 2.39996 + m.range(-0.2, 0.2)
+        let d = around(a)
+        let h = r * lift * std.f32.sqrt(std.f32.max(0.0, 1.0 - q * q * 0.96))
+        let foot = mid.add(v3(d.x * q * r * edge(a, seed) * 0.97, h * 0.9, d.z * q * r * edge(a, seed) * 0.97))
+        let way = unit3(v3(d.x * (0.25 + 1.5 * q * q), 1.15 - 0.75 * q * q, d.z * (0.25 + 1.5 * q * q)).add(v3(m.range(-0.35, 0.35), m.range(-0.1, 0.2), m.range(-0.35, 0.35))))
+        let far = long * r * m.range(0.55, 1.0) * [1.0f32, 1.1, 1.0][m.lod.to_u64()]
+        let thick = far * [0.19f32, 0.36, 0.55][m.lod.to_u64()]
+        if m.lod > 0 {
+            m.finger(foot, foot.add(way.scale(far)), thick, tone.low, tone.high, 1.0, 0.0)
+            continue
+        }
+        // It forks half way.
+        let mid_ = foot.add(way.scale(far * 0.42))
+        m.finger(foot, foot.add(way.scale(far)), thick, tone.low, tone.high, 1.0, 0.0)
+        for s in [-1.0f32, 1.0] {
+            let off = side_of(way).scale(s * 0.55).add(v3(m.range(-0.3, 0.3), 0.15, m.range(-0.3, 0.3)))
+            m.finger(mid_, mid_.add(unit3(way.add(off)).scale(far * m.range(0.4, 0.62))), thick * 0.7, tone.low.lerp(tone.high, 0.4), tone.high, 1.0, 0.0)
+        }
+    }
+}
+
+/// How tall a coral tree stands, how wide its crown reaches and how thick its trunk is.
+@derive(Copy)
+pub struct Tree {
+    pub tall: f32
+    pub crown: f32
+    pub trunk: f32
+}
+pub fn tree_of(number: u32, great: bool) -> Tree {
+    let k = rnd(number.to_i64(), 3, WORLD)
+    if great { Tree { tall: 15.0 + 4.0 * k, crown: 10.5 + 2.5 * k, trunk: 2.2 + 0.5 * k } } else { Tree { tall: 5.2 + 2.6 * k, crown: 3.8 + 1.6 * k, trunk: 0.56 + 0.18 * k } }
+}
+
+/// A tree of coral: a pale old trunk, wide boughs, and a crown of living rose-coloured fingers.
+pub fn coral_tree(number: u32, great: bool, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), lod)
+    let t = tree_of(number, great)
+    let seed = m.bits()
+    let lean = around(m.range(0.0, std.f32.TAU)).scale(t.trunk * m.range(0.2, 0.8))
+    let fork = t.tall * m.range(0.33, 0.42)
+    let sides: u64 = [22u64, 12, 7][lod.to_u64()]
+    let steps: u64 = [13u64, 8, 5][lod.to_u64()]
+    let skin = Skin { kind: WOOD, low: BONE_LOW, high: BONE, sides, rough: 0.34, grain: t.trunk * 0.8, ribs: 0.30 }
+    let trunk = Limb.new()
+    for i in 0..steps {
+        let q = i.to_f32() / (steps - 1).to_f32()
+        let flare = 1.0 + 1.15 * std.f32.pow(1.0 - q, 3.5) + 0.32 * std.f32.pow(q, 3.0)
+        trunk.to(lean.scale(std.f32.sin(q * 2.6)).add(v3(0.0, -0.8 * t.trunk + q * (fork + 0.8 * t.trunk), 0.0)), t.trunk * 0.86 * flare)
+    }
+    m.wrap(trunk, skin, seed)
+    // Roots that hold on to the rock.
+    let roots: u64 = if great { 8 } else { 5 }
+    let turn = m.range(0.0, std.f32.TAU)
+    for k in 0..roots {
+        let d = around(turn + (k.to_f32() + m.range(-0.25, 0.25)) / roots.to_f32() * std.f32.TAU)
+        let far = t.trunk * m.range(1.5, 2.4)
+        let l = Limb.new()
+        let n: u64 = if lod == 0 { 7 } else { 4 }
+        let bend = m.range(-0.6, 0.6)
+        for i in 0..n {
+            let q = i.to_f32() / (n - 1).to_f32()
+            let p = d.scale(t.trunk * 0.9 + far * q).add(v3(-d.z, 0.0, d.x).scale(bend * q * q * t.trunk))
+            l.to(p.add(v3(0.0, t.trunk * (0.80 * (1.0 - q) * (1.0 - q) - 0.24 * q), 0.0)), t.trunk * (0.50 - 0.32 * q))
+        }
+        m.wrap(l, Skin { sides: [9u64, 6, 4][lod.to_u64()], ribs: 0.0, high: BONE_LOW, ..skin }, seed + k.to_u32())
+    }
+    let tones: [Tone; 3] = [Tone { low: paint(0.60, 0.33, 0.31), high: paint(0.90, 0.67, 0.61) }, Tone { low: paint(0.57, 0.32, 0.35), high: paint(0.89, 0.67, 0.67) }, Tone { low: paint(0.62, 0.38, 0.31), high: paint(0.92, 0.72, 0.61) }]
+    let tone = tones[(seed >> 3 & 0xffff).to_u64() % 3]
+    let boughs: u64 = if great { 6 } else { 4 }
+    let top = trunk.at[steps - 1]
+    let spin = m.range(0.0, std.f32.TAU)
+    for k in 0..=boughs {
+        // One goes straight up and carries the middle of the crown.
+        let middle = k == boughs
+        let a = spin + (k.to_f32() + m.range(-0.18, 0.18)) / boughs.to_f32() * std.f32.TAU
+        let d = around(a)
+        let reach = if middle { t.crown * 0.06 } else { t.crown * m.range(0.54, 0.72) }
+        let high = if middle { t.tall * 0.90 } else { t.tall * m.range(0.70, 0.86) }
+        let l = Limb.new()
+        let n: u64 = [9u64, 6, 4][lod.to_u64()]
+        let bend = m.range(-0.12, 0.12) * reach
+        for i in 0..n {
+            let q = i.to_f32() / (n - 1).to_f32()
+            let out = std.f32.sin(q * 1.45) * 0.5 + q * 0.5
+            let p = v3(mix(top.x, d.x * reach, out), mix(top.y - t.trunk * 0.5, high, 0.35 * q + 0.65 * q * q), mix(top.z, d.z * reach, out)).add(v3(-d.z, 0.0, d.x).scale(bend * std.f32.sin(q * 5.0)))
+            l.to(p, t.trunk * mix(0.58, 0.17, q))
+        }
+        m.wrap(l, Skin { sides: [10u64, 7, 4][lod.to_u64()], ribs: 0.0, rough: 0.28, low: BONE, ..skin }, seed + 20 + k.to_u32())
+        let end = l.at[n - 1]
+        let size = t.crown * m.range(0.36, 0.44)
+        let fingers: u64 = if great { 260 } else { 110 }
+        m.pad(end.add(v3(0.0, size * 0.22, 0.0)), size, 0.34, tone, fingers, 0.32)
+        if middle { continue }
+        // Lesser boughs to both sides fill the gaps.
+        for s in [-1.0f32, 1.0] {
+            let e = around(a + s * m.range(0.36, 0.52)).scale(t.crown * m.range(0.70, 0.84)).add(v3(0.0, high - t.tall * m.range(0.02, 0.09), 0.0))
+            let from = l.at[n / 2]
+            let twig = Limb.new()
+            let c: u64 = if lod == 0 { 6 } else { 4 }
+            for i in 0..c {
+                let q = i.to_f32() / (c - 1).to_f32()
+                twig.to(v3(mix(from.x, e.x, q), mix(from.y, e.y, q * (0.4 + 0.6 * q)), mix(from.z, e.z, q)), t.trunk * mix(0.25, 0.09, q))
+            }
+            m.wrap(twig, Skin { sides: [7u64, 5, 3][lod.to_u64()], ribs: 0.0, low: BONE, ..skin }, seed + 40)
+            let less = t.crown * m.range(0.24, 0.31)
+            m.pad(e.add(v3(0.0, less * 0.2, 0.0)), less, 0.34, tone, fingers / 2, 0.38)
+        }
+    }
+    m
+}
+
+/// Coral that grows in flat plates on a short stem, one above the other, to catch the light.
+pub fn table_coral(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 13, WORLD), lod)
+    let tones: [Tone; 3] = [Tone { low: paint(0.46, 0.30, 0.22), high: paint(0.80, 0.62, 0.44) }, Tone { low: paint(0.40, 0.22, 0.33), high: paint(0.78, 0.50, 0.62) }, Tone { low: paint(0.28, 0.32, 0.24), high: paint(0.60, 0.68, 0.46) }]
+    let tone = tones[(m.bits() >> 4).to_u64() % 3]
+    let n: u64 = 1 + (m.bits() % 3).to_u64()
+    let y: f32 = 0.0
+    for k in 0..n {
+        let r = m.range(0.65, 1.15) * (1.0 - 0.18 * k.to_f32())
+        y += m.range(0.38, 0.6)
+        let at = around(m.range(0.0, std.f32.TAU)).scale(if k == 0 { 0.0 } else { 0.45 }).add(v3(0.0, y, 0.0))
+        let l = Limb.new()
+        for i in 0..4 {
+            let q = i.to_f32() / 3.0
+            l.to(v3(at.x * q, mix(-0.25, y - 0.14, q), at.z * q), 0.15 * (1.0 + 0.9 * (2.0 * q - 1.0) * (2.0 * q - 1.0)))
+        }
+        m.wrap(l, Skin { kind: CORAL, low: tone.low, high: tone.low, sides: [8u64, 6, 4][lod.to_u64()], open: 0.5 }, 5)
+        m.pad(at, r, 0.13, tone, 170, 0.17)
+    }
+    m
+}
+
+/// A flat fan is bent a little by the current.
+priv fn bent(x: f32, y: f32, z: f32, curl: f32) -> math.Vec3 { v3(x, y, z + curl * x * x - 0.06 * y * y) }
+
+/// A fan of fine branches that stands across the current and combs it.
+pub fn sea_fan(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 14, WORLD), lod)
+    let tones: [Tone; 3] = [Tone { low: paint(0.42, 0.14, 0.36), high: paint(0.80, 0.38, 0.66) }, Tone { low: paint(0.60, 0.20, 0.14), high: paint(0.95, 0.52, 0.30) }, Tone { low: paint(0.55, 0.38, 0.12), high: paint(0.96, 0.78, 0.36) }]
+    let tone = tones[(m.bits() >> 4).to_u64() % 3]
+    let tall = m.range(1.0, 1.7)
+    let curl = m.range(0.10, 0.28)
+    let todo: Vec<(f32, f32, f32, f32, u32)> = [(0.0, -0.1, 0.0, tall * 0.30, 0)]
+    let deep: u32 = [7u32, 6, 4][lod.to_u64()]
+    let next: u64 = 0
+    while next < todo.len() {
+        let (x, y, a, long, depth) = todo[next]
+        next += 1
+        let (sn, cs) = std.f32.sin_cos(a)
+        // Where a simpler form ends early, its last twigs reach as far as the finer ones of the full form.
+        if depth >= deep { long *= [1.0f32, 1.7, 2.9][lod.to_u64()] }
+        let nx = x + sn * long
+        let ny = y + cs * long
+        let wide = 0.045 * std.f32.pow(0.78, depth.to_f32()) * (if lod == 2 { 2.6 } else if lod == 1 { 1.5 } else { 1.0 })
+        let v0 = sat(y / tall)
+        let v1 = sat(ny / tall)
+        let from = m.dots.len()
+        let c0 = tone.low.lerp(tone.high, v0)
+        let c1 = tone.low.lerp(tone.high, v1)
+        for (px, py, s, v, c) in [(x, y, -1.0f32, v0, c0), (x, y, 1.0f32, v0, c0), (nx, ny, -0.7f32, v1, c1), (nx, ny, 0.7f32, v1, c1)] {
+            m.dots.push(Dot { pos: bent(px + cs * wide * s, py - sn * wide * s, 0.0, curl), color: c, kind: CORAL, sky: 0.85, v: v * 0.8, sway: 0.35 * v })
+        }
+        m.face(from, from + 2, from + 1)
+        m.face(from + 1, from + 2, from + 3)
+        if depth >= deep { continue }
+        // Branches lean apart but keep upright.
+        let open = m.range(0.30, 0.48)
+        for s in [-1.0f32, 1.0] { todo.push((nx, ny, a * 0.93 + s * open, long * m.range(0.70, 0.90), depth + 1)) }
+        if depth < 3 { todo.push((nx, ny, a + m.range(-0.1, 0.1), long * 0.75, depth + 2)) }
+    }
+    m
+}
+
+/// A bush of coral with many antlers.
+pub fn antler_coral(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 15, WORLD), lod)
+    let tones: [Tone; 4] = [Tone { low: paint(0.50, 0.13, 0.13), high: paint(0.92, 0.42, 0.36) }, Tone { low: paint(0.48, 0.16, 0.24), high: paint(0.92, 0.50, 0.56) }, Tone { low: paint(0.52, 0.26, 0.12), high: paint(0.96, 0.66, 0.42) }, Tone { low: paint(0.34, 0.26, 0.42), high: paint(0.72, 0.62, 0.86) }]
+    let tone = tones[number.to_u64() % 4]
+    let n: u64 = 19
+    let size = m.range(0.55, 0.95)
+    for k in 0..n {
+        let a = k.to_f32() * 2.39996 + m.range(-0.3, 0.3)
+        let q = std.f32.sqrt((k.to_f32() + 0.3) / n.to_f32())
+        let d = around(a)
+        let way = unit3(v3(d.x * q * 1.15, 1.05 - 0.55 * q, d.z * q * 1.15))
+        let long = size * m.range(0.75, 1.05)
+        let foot = d.scale(0.16 * q * size).add(v3(0.0, -0.08, 0.0))
+        let thick: f32 = 0.042 * size * (if lod == 2 { 1.7 } else { 1.0 })
+        let tip = foot.add(way.scale(long)).add(v3(0.0, 0.18 * long * q, 0.0))
+        let mid = foot.add(way.scale(long * 0.5))
+        let l = Limb.new()
+        l.to(foot, thick * 1.5)
+        l.to(mid, thick * 1.1)
+        l.to(tip, thick * 0.55)
+        m.wrap(l, Skin { kind: CORAL, low: tone.low, high: tone.high, sides: [5u64, 4, 3][lod.to_u64()], open: 0.8 }, 3)
+        if lod == 2 { continue }
+        let twigs: u64 = if lod == 0 { 6 } else { 2 }
+        for t in 0..twigs {
+            let at = mix(0.30, 0.90, t.to_f32() / twigs.to_f32())
+            let from = if at < 0.5 { foot.lerp(mid, at * 2.0) } else { mid.lerp(tip, at * 2.0 - 1.0) }
+            let e = around(t.to_f32() * 2.4 + a)
+            m.finger(from, from.add(unit3(way.add(v3(e.x, 0.35, e.z).scale(0.95))).scale(long * m.range(0.24, 0.40))), thick * (if lod == 0 { 0.95 } else { 1.3 }), tone.low.lerp(tone.high, at * 0.6), tone.high, 0.9, 0.0)
+        }
+    }
+    m
+}
+
+/// A round boulder of coral, covered in winding ridges.
+pub fn brain_coral(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 16, WORLD), lod)
+    let tones: [math.Vec3; 4] = [paint(0.72, 0.62, 0.38), paint(0.52, 0.62, 0.42), paint(0.74, 0.48, 0.44), paint(0.60, 0.50, 0.62)]
+    let tone = tones[number.to_u64() % 4]
+    let r = m.range(0.45, 1.15)
+    let flat = m.range(0.62, 0.85)
+    let seed = m.bits()
+    let cols: u64 = [26u64, 16, 9][lod.to_u64()]
+    let rows: u64 = [11u64, 7, 5][lod.to_u64()]
+    let from = m.dots.len()
+    for j in 0..rows {
+        let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 1.9 + 0.01)
+        for i in 0..cols {
+            let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let p = v3(d.x * sn, cs, d.z * sn)
+            let s = r * (1.0 + 0.13 * noise3(p.scale(1.3), seed))
+            m.dots.push(Dot { pos: v3(p.x * s, p.y * s * flat, p.z * s), color: tone, kind: BRAIN, sky: mix(0.45, 1.0, sat(cs + 0.4)), v: sat(cs) })
+        }
+    }
+    m.weave(from, cols, rows, true)
+    m
+}
+
+/// Hollow sponges, a family of tubes that drink the water.
+pub fn tube_sponges(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 17, WORLD), lod)
+    let tones: [Tone; 3] = [Tone { low: paint(0.36, 0.26, 0.48), high: paint(0.72, 0.58, 0.88) }, Tone { low: paint(0.62, 0.42, 0.12), high: paint(0.98, 0.82, 0.38) }, Tone { low: paint(0.20, 0.38, 0.42), high: paint(0.50, 0.78, 0.78) }]
+    let tone = tones[number.to_u64() % 3]
+    let n: u64 = 4 + (m.bits() % 4).to_u64()
+    let sides: u64 = [11u64, 7, 5][lod.to_u64()]
+    for k in 0..n {
+        let d = around(k.to_f32() * 2.39996 + m.range(-0.2, 0.2))
+        let long = m.range(0.55, 1.35) * (if k == 0 { 1.15 } else { 0.9 })
+        let r = m.range(0.085, 0.14)
+        let near = if k == 0 { 0.0 } else { m.range(0.15, 0.27) }
+        // Up the outside, over the lip, and down inside.
+        let rows: [(f32, f32, f32, f32); 7] = [(-0.1, 0.8, 0.0, 0.5), (0.3, 0.95, 0.3, 0.8), (0.65, 1.1, 0.6, 0.95), (0.97, 1.25, 0.9, 1.0), (1.0, 1.08, 1.0, 1.0), (0.94, 0.86, 0.5, 0.45), (0.55, 0.75, 0.0, 0.05)]
+        let from = m.dots.len()
+        let ring: u64 = 0
+        for (h, wide, v, open) in rows {
+            if lod == 2 && (ring == 1 || ring == 2 || ring == 4) {
+                ring += 1
+                continue
+            }
+            ring += 1
+            for i in 0..sides {
+                let e = around(i.to_f32() / sides.to_f32() * std.f32.TAU)
+                let lump = 1.0 + 0.12 * noise3(v3(e.x * 1.5, h * 4.0, e.z * 1.5 + k.to_f32() * 3.0), number)
+                let bend = near + 0.22 * h * h * long
+                m.dots.push(Dot { pos: v3(d.x * bend + e.x * r * wide * lump, h * long, d.z * bend + e.z * r * wide * lump), color: tone.low.lerp(tone.high, v), kind: CORAL, sky: open, v: v * 0.8, sway: 0.05 * sat(h) })
+            }
+        }
+        m.weave(from, sides, if lod == 2 { 4 } else { 7 }, true)
+    }
+    m
+}
+
+/// How one tuft of blades grows.
+@derive(Copy)
+priv struct Tuft {
+    n: u64
+    wide: f32
+    tall: f32
+    /// How far they spread from the middle, and how far their tips hang over.
+    spread: f32
+    droop: f32
+    sway: f32
+    low: math.Vec3
+    high: math.Vec3
+}
+priv fn Mesh.blades(mut m: Mesh, t: Tuft) {
+    let n = if m.lod == 0 { t.n } else if m.lod == 1 { t.n * 3 / 5 } else { t.n / 4 }
+    let wide = t.wide * (if m.lod == 0 { 1.0 } else if m.lod == 1 { 1.5 } else { 3.2 })
+    let steps: u64 = [5u64, 4, 3][m.lod.to_u64()]
+    for k in 0..n {
+        let d = around(k.to_f32() * 2.39996)
+        let at = d.scale(t.spread * std.f32.sqrt((k.to_f32() + 0.4) / n.to_f32()))
+        let face = around(m.range(0.0, std.f32.TAU))
+        let lean = unit3(d.add(v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7)))).scale(t.droop * m.range(0.5, 1.2))
+        let tall = t.tall * m.range(0.6, 1.0)
+        let from = m.dots.len()
+        for j in 0..steps {
+            let q = j.to_f32() / (steps - 1).to_f32()
+            let w = wide * (1.0 - q * q) * 0.5 + 0.002
+            let p = at.add(lean.scale(q * q * tall)).add(v3(0.0, tall * q * (1.0 - 0.35 * t.droop * q) - 0.14, 0.0))
+            for s in [-1.0f32, 1.0] { m.dots.push(Dot { pos: p.add(face.scale(s * w)), color: t.low.lerp(t.high, q), kind: BLADE, sky: 0.45 + 0.55 * q, u: s, v: q, sway: t.sway * q * q }) }
+        }
+        m.weave(from, 2, steps, false)
+    }
+}
+
+/// Grass of the shallow sand, always moving with the swell.
+pub fn sea_grass(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 18, WORLD), lod)
+    let t = Tuft { n: 64, wide: 0.038, tall: m.range(0.55, 1.25), spread: 0.55, droop: 0.25, sway: 1.0, low: paint(0.10, 0.24, 0.12), high: paint(0.46, 0.66, 0.28) }
+    m.blades(t)
+    m
+}
+
+/// The dry grass that holds the sandbars together.
+pub fn dune_grass(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 19, WORLD), lod)
+    let t = Tuft { n: 54, wide: 0.022, tall: m.range(0.45, 0.85), spread: 0.20, droop: 0.75, sway: 0.5, low: paint(0.36, 0.38, 0.20), high: paint(0.80, 0.72, 0.42) }
+    m.blades(t)
+    m
+}
+
+const TURNS: f32 = 3.4
+/// The skin of a spiral shell at turn `t` and `u` around its tube, `inside` 1 for the outside. The tube winds around the x axis,
+/// and every turn is 2.2 times as large as the last.
+priv fn coil(t: f32, inside: f32, u: f32, climb: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos((t - TURNS) * std.f32.TAU + 2.75)
+    let large = std.f32.pow(2.2, t - TURNS)
+    let out = v3(0.0, cs, -sn)
+    let r = large * 0.52
+    let (su, cu) = std.f32.sin_cos(u)
+    // Knobs along its shoulder.
+    let knob = if inside < 1.0 { 0.0 } else { 0.10 * std.f32.pow(std.f32.max(0.0, std.f32.sin(t * std.f32.TAU * 2.5)), 2.0) * std.f32.max(0.0, std.f32.sin(u + 0.6)) }
+    let wide = r * inside * (1.0 + knob)
+    out.scale(large * 0.62 + cu * wide).add(v3(su * wide * 1.10 - climb * 1.5 * (1.0 - large), 0.0, 0.0))
+}
+
+/// The empty house of a giant sea snail, lying on its side. Its mouth opens toward +z.
+pub fn spiral_shell(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 20, WORLD), lod)
+    let size = m.range(1.45, 2.0)
+    let tones: [math.Vec3; 3] = [paint(0.86, 0.74, 0.60), paint(0.84, 0.70, 0.66), paint(0.78, 0.74, 0.70)]
+    let tone = tones[number.to_u64() % 3]
+    let rows: u64 = [92u64, 46, 24][lod.to_u64()]
+    let cols: u64 = [18u64, 11, 7][lod.to_u64()]
+    let climb = m.range(0.55, 0.8)
+    let sink: f32 = 1.02
+    let from = m.dots.len()
+    for j in 0..rows {
+        let q = j.to_f32() / (rows - 1).to_f32()
+        let t = 0.15 + (TURNS - 0.15) * q
+        for i in 0..cols {
+            let u = i.to_f32() / cols.to_f32() * std.f32.TAU
+            let flare = if q > 0.97 { 1.10 } else { 1.0 }
+            let p = coil(t, flare, u, climb)
+            m.dots.push(Dot { pos: v3(p.x, p.y + sink, p.z).scale(size), color: tone, kind: SHELL, sky: 0.65 + 0.35 * sat(p.y + 0.5), u: std.f32.sin(u), v: q })
+        }
+    }
+    m.weave(from, cols, rows, true)
+    // Mother of pearl inside, as far in as one can see.
+    let back: u64 = if lod == 2 { 3 } else { 9 }
+    let inner = m.dots.len()
+    for j in 0..back {
+        let q = j.to_f32() / (back - 1).to_f32()
+        for i in 0..cols {
+            let u = i.to_f32() / cols.to_f32() * std.f32.TAU
+            let p = coil(TURNS - 0.42 * q, if j == 0 { 1.10 } else { 0.93 - 0.35 * q * q }, u, climb)
+            m.dots.push(Dot { pos: v3(p.x, p.y + sink, p.z).scale(size), color: math.Vec3.ONE, kind: PEARL, sky: 1.0 - 0.72 * q, sun: 1.0 - 0.9 * q, u: 0.0, v: q })
+        }
+    }
+    m.weave(inner, cols, back, true)
+    m
+}
+
+/// A place on the upper (`up` 1) or lower valve of a clam: from the hinge (q 0) to the wavy lip (q 1), across from side to side (a -1 to 1).
+priv fn valve(up: f32, q: f32, a: f32, deep: f32, r: f32, ribs: f32, gape: f32) -> math.Vec3 {
+    let fan = a * 1.45
+    let wave = std.f32.cos(a * ribs * std.f32.PI)
+    let far = r * q * (1.0 - 0.22 * a * a) * (1.0 + 0.10 * wave * q)
+    let bulge = r * 0.42 * std.f32.sin(std.f32.min(q * 2.3, std.f32.PI)) * std.f32.sqrt(std.f32.max(0.0, 1.0 - 0.75 * a * a)) * deep + 0.05 * r * wave * q * q
+    let x = std.f32.sin(fan) * far
+    let z = std.f32.cos(fan) * far
+    let turn = if up > 0.0 { gape * 1.15 } else { -0.12 }
+    let (sn, cs) = std.f32.sin_cos(turn)
+    let y = up * bulge
+    v3(x, y * cs + z * sn + 0.42 * r, z * cs - y * sn - 0.45 * r)
+}
+
+/// A clam as large as a table, a little open, with a pearl.
+pub fn giant_clam(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 21, WORLD), lod)
+    let r = m.range(0.85, 1.25)
+    let ribs = 5.0 + (m.bits() % 3).to_f32()
+    let gape = m.range(0.26, 0.42)
+    let tones: [math.Vec3; 3] = [paint(0.82, 0.74, 0.62), paint(0.74, 0.66, 0.66), paint(0.80, 0.68, 0.54)]
+    let flesh: [math.Vec3; 3] = [paint(0.22, 0.46, 0.66), paint(0.46, 0.28, 0.62), paint(0.18, 0.56, 0.52)]
+    let cols: u64 = [41u64, 25, 13][lod.to_u64()]
+    let rows: u64 = [9u64, 6, 4][lod.to_u64()]
+    for up in [-1.0f32, 1.0] {
+        for inside in 0..2 {
+            let from = m.dots.len()
+            for j in 0..rows {
+                let q = 0.04 + 0.96 * j.to_f32() / (rows - 1).to_f32()
+                for i in 0..cols {
+                    let a = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
+                    let p = valve(up, q, a, if inside == 0 { 1.0 } else { 0.86 }, r, ribs, gape)
+                    let lip = step01(0.62, 0.95, q)
+                    if inside == 0 {
+                        m.dots.push(Dot { pos: p, color: tones[number.to_u64() % 3], kind: SHELL, sky: if up > 0.0 { 1.0 } else { 0.5 }, u: a, v: q })
+                    } else {
+                        // Coloured flesh lies along the lip.
+                        m.dots.push(Dot { pos: p.sub(v3(0.0, up * 0.07 * r * lip * (1.0 - step01(0.95, 1.0, q)), 0.0)), color: if lip > 0.3 { flesh[number.to_u64() % 3] } else { math.Vec3.ONE }, kind: if lip > 0.3 { CORAL } else { PEARL }, sky: 0.45 + 0.5 * q, u: a, v: 0.6 * q })
+                    }
+                }
+            }
+            m.weave(from, cols, rows, false)
+        }
+    }
+    let ball = m.dots.len()
+    let (c, h): (u64, u64) = if lod == 0 { (18, 11) } else if lod == 1 { (10, 7) } else { (6, 4) }
+    for j in 0..h {
+        let (sn, cs) = std.f32.sin_cos(j.to_f32() / (h - 1).to_f32() * 3.12 + 0.01)
+        for i in 0..c {
+            let d = around(i.to_f32() / c.to_f32() * std.f32.TAU)
+            m.dots.push(Dot { pos: v3(d.x * sn, cs, d.z * sn).scale(0.17 * r).add(v3(0.0, 0.35 * r, 0.08 * r)), color: math.Vec3.ONE, kind: PEARL, sky: 0.7 + 0.3 * cs, u: 1.0, v: 0.0 })
+        }
+    }
+    m.weave(ball, c, h, true)
+    m
+}
+
+const LIMESTONE: math.Vec3 = math.Vec3 { x: 0.50, y: 0.43, z: 0.34 }
+
+/// The planes that a block of rock is broken along, and how far each lies from its middle.
+priv fn clefts(seed: u32) -> [math.Vec3; 11] {
+    let out: [math.Vec3; 11] = [math.Vec3.Y; 11]
+    for k in 0..11i64 {
+        let y = 1.0 - 2.0 * (k.to_f32() + 0.5) / 11.0
+        let d = around(k.to_f32() * 2.39996 + 1.2 * rnd(k, 1, seed)).scale(std.f32.sqrt(1.0 - y * y))
+        out[k.to_u64()] = unit3(v3(d.x, y + 0.5 * (rnd(k, 2, seed) - 0.5), d.z)).scale(1.0 / (0.70 + 0.34 * rnd(k, 3, seed)))
+    }
+    out
+}
+/// How far a block of size 1 reaches in a direction.
+priv fn block(cuts: [math.Vec3; 11], d: math.Vec3, seed: u32) -> f32 {
+    let far: f32 = 1.12
+    for c in cuts {
+        let along = d.dot(c)
+        if along > 0.4 { far = std.f32.min(far, 1.0 / along) }
+    }
+    // The sea has eaten holes into it.
+    let hole = noise3(d.scale(2.6), seed)
+    let crumb = noise3(d.scale(5.5), seed + 2)
+    far * (1.0 + 0.12 * noise3(d.scale(1.5), seed + 1) + 0.09 * crumb - 0.60 * std.f32.max(0.0, hole - 0.20))
+}
+/// The size of a boulder or a small stone.
+pub fn stone_size(number: u32, small: bool) -> f32 {
+    let k = rnd(number.to_i64(), 4, WORLD)
+    if small { 0.10 + 0.20 * k * k } else { 0.8 + 0.9 * k }
+}
+priv fn squat(number: u32) -> f32 { 0.68 + 0.35 * rnd(number.to_i64(), 5, WORLD) }
+
+/// A piece of the old reef, full of holes.
+pub fn boulder(number: u32, small: bool, lod: u32) -> Mesh {
+    let m = Mesh.new(1, lod)
+    let seed = hash(number.to_i64(), if small { 23 } else { 22 }, WORLD)
+    let size = stone_size(number, small)
+    let cuts = clefts(seed)
+    let cols: u64 = if small { [11u64, 8, 5][lod.to_u64()] } else { [36u64, 18, 9][lod.to_u64()] }
+    let rows: u64 = if small { [7u64, 5, 4][lod.to_u64()] } else { [20u64, 11, 6][lod.to_u64()] }
+    for j in 0..rows {
+        let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 3.1 + 0.02)
+        for i in 0..cols {
+            let a = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let d = v3(a.x * sn, cs, a.z * sn)
+            let r = block(cuts, d, seed)
+            let pit = sat((noise3(d.scale(2.6), seed) - 0.15) * 2.0 - noise3(d.scale(5.5), seed + 2) * 0.7)
+            m.dots.push(Dot { pos: v3(d.x * r, d.y * r * squat(number) + 0.30, d.z * r).scale(size), color: LIMESTONE, kind: STONE, sky: mix(0.5, 1.0, sat(cs * 0.7 + 0.6)) * (1.0 - 0.75 * pit), v: 0.0 })
+        }
+    }
+    m.weave(0, cols, rows, true)
+    m
+}
+
+/// A tower of rock: where its middle is, how tall it is and how wide its foot. Height 0 is the surface of the sea; it goes on down
+/// to the sea floor.
+@derive(Copy)
+priv struct Tower {
+    x: f32
+    tall: f32
+    wide: f32
+    seed: u32
+}
+const TOWER_FOOT: f32 = -24.0
+priv fn stack_of(number: u32) -> Tower {
+    let k = rnd(number.to_i64(), 6, WORLD)
+    Tower { x: 0.0, tall: 15.0 + 27.0 * k, wide: 6.0 + 5.0 * rnd(number.to_i64(), 7, WORLD) + 4.0 * k, seed: hash(number.to_i64(), 24, WORLD) }
+}
+/// Pillars of different height stand shoulder to shoulder: which one stands in the direction `d`, from -1 to 1.
+priv fn Tower.pillar(t: Tower, d: math.Vec3) -> f32 { noise3(v3(d.x * 1.9, 0.3, d.z * 1.9), t.seed) }
+/// How high it is at its outer edge.
+priv fn Tower.edge(t: Tower, d: math.Vec3) -> f32 {
+    let k = t.pillar(d)
+    t.tall * (0.84 + 0.22 * std.f32.clamp(k * 2.0, -1.0, 0.6) + 0.04 * noise3(v3(d.x * 5.0, 1.0, d.z * 5.0), t.seed + 3))
+}
+/// How far it reaches from its middle at a height.
+priv fn Tower.reach(t: Tower, y: f32, a: f32) -> f32 {
+    let d = around(a)
+    let k = t.pillar(d)
+    let q = sat(y / t.tall)
+    let ledge = std.f32.floor(y / 4.5 + 2.0 * k)
+    let keep = 1.0 - 0.42 * q + 0.20 * k - 0.09 * rnd(ledge.to_i64(), (k * 5.0).to_i64(), t.seed)
+    // The waves cut a groove at the waterline, below it the foot widens.
+    let groove = 0.13 * std.f32.exp(-(y - 0.7) * (y - 0.7) * 0.5)
+    let below = if y < 0.0 { -y * 0.018 } else { 0.0 }
+    let rough = 0.17 * noise3(v3(d.x * 3.4, y * 0.10, d.z * 3.4), t.seed + 1) + 0.11 * noise3(v3(d.x * t.wide * 0.5, y * 0.35, d.z * t.wide * 0.5), t.seed + 2)
+    t.wide * (1.0 + 0.10 * std.f32.cos(2.0 * a + (t.seed & 7).to_f32())) * std.f32.max(0.12, keep + rough - groove + below)
+}
+priv fn Tower.holds(t: Tower, p: math.Vec3) -> bool {
+    let r = std.f32.sqrt((p.x - t.x) * (p.x - t.x) + p.z * p.z)
+    if p.y < TOWER_FOOT || p.y > t.tall || r > t.wide * 2.0 { return false }
+    let a = std.f32.atan2(p.z, p.x - t.x)
+    let far = t.reach(p.y, a)
+    r < far && p.y < mix(t.tall * 0.88, t.edge(around(a)), r / far)
+}
+priv fn Mesh.tower(mut m: Mesh, t: Tower) {
+    let cols: u64 = [54u64, 28, 15][m.lod.to_u64()]
+    let rows: u64 = [46u64, 24, 12][m.lod.to_u64()]
+    let from = m.dots.len()
+    // Its top first: a middle, half way out, and the edge.
+    for j in 0..rows {
+        for i in 0..cols {
+            let a = i.to_f32() / cols.to_f32() * std.f32.TAU
+            let d = around(a)
+            let high = t.edge(d)
+            let y = if j < 2 { mix(t.tall * 0.88, high, j.to_f32() * 0.6) } else { mix(high, TOWER_FOOT, (j - 2).to_f32() / (rows - 3).to_f32()) }
+            let far = t.reach(y, a)
+            let r = if j < 2 { far * (0.02 + 0.62 * j.to_f32()) } else { far }
+            let deep = sat((0.5 * (t.reach(y, a + 0.25) + t.reach(y, a - 0.25)) - far) * 0.55)
+            m.dots.push(Dot { pos: v3(t.x + d.x * r, y, d.z * r), color: LIMESTONE.scale(0.66), kind: STONE, sky: 1.0 - 0.6 * deep, v: 0.0 })
+        }
+    }
+    m.weave(from, cols, rows, true)
+}
+
+/// A tower of rock that the sea has left standing.
+pub fn sea_stack(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(1, lod)
+    m.tower(stack_of(number))
+    m
+}
+
+/// The two towers of an arch, and the middle line of the bridge between them.
+priv fn arch_of(number: u32) -> (Tower, Tower, Limb) {
+    let k = rnd(number.to_i64(), 8, WORLD)
+    let q = rnd(number.to_i64(), 9, WORLD)
+    let half = 14.0 + 4.0 * k
+    let one = Tower { x: -half, tall: 25.0 + 9.0 * q, wide: 7.5 + 2.0 * k, seed: hash(number.to_i64(), 25, WORLD) }
+    let two = Tower { x: half, tall: 19.0 + 5.0 * k, wide: 6.5 + 2.0 * q, seed: hash(number.to_i64(), 26, WORLD) }
+    let l = Limb.new()
+    for i in 0..=8 {
+        let t = i.to_f32() / 8.0 * 2.0 - 1.0
+        // It is thinnest at the top of the bow.
+        l.to(v3(t * half, 16.2 - 5.5 * t * t + 1.5 * q, 0.0), 2.7 + 3.3 * t * t)
+    }
+    (one, two, l)
+}
+/// A gate of rock that something large can fly through.
+pub fn rock_arch(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(1, lod)
+    let (one, two, coarse) = arch_of(number)
+    m.tower(one)
+    m.tower(two)
+    let l = Limb.new()
+    let parts: u64 = [3u64, 2, 1][lod.to_u64()]
+    for i in 0..8 {
+        for k in 0..parts {
+            let t = k.to_f32() / parts.to_f32()
+            l.to(coarse.at[i].lerp(coarse.at[i + 1], t), mix(coarse.r[i], coarse.r[i + 1], t))
+        }
+    }
+    l.to(coarse.at[8], coarse.r[8])
+    m.wrap(l, Skin { kind: STONE, low: LIMESTONE.scale(0.66), high: LIMESTONE.scale(0.66), sides: [26u64, 14, 8][lod.to_u64()], rough: 0.42, grain: 2.6 }, one.seed + 5)
+    m
+}
+
+/// How far something reaches to the sides, for what has to keep away from it and for its shadow.
+pub fn breadth(kind: u32, number: u32) -> f32 {
+    match kind {
+        TREE | SMALL_TREE => tree_of(number, kind == TREE).crown,
+        STACK => stack_of(number).wide,
+        ARCH => 26.0,
+        SPIRAL => 2.6,
+        _ => 1.0,
+    }
+}
+/// How much of the sun gets past something to a point, measured from its foot, that the sun stands over in the direction `s`.
+pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
+    match kind {
+        TREE | SMALL_TREE => {
+            // The crown is a flat disc with gaps.
+            let t = tree_of(number, kind == TREE)
+            let up = (t.tall * 0.82 - p.y) / s.y
+            if up < 0.0 { return 1.0 }
+            let x = p.x + s.x * up
+            let z = p.z + s.z * up
+            let q = std.f32.sqrt(x * x + z * z) / t.crown
+            if q > 1.15 { return 1.0 }
+            let gap = noise3(v3(x, 3.0, z).scale(3.2 / t.crown), number)
+            sat(0.12 + step01(0.72, 1.08, q + 0.35 * gap))
+        },
+        STACK | ARCH => {
+            let towers: Vec<Tower> = if kind == STACK { [stack_of(number)] } else {
+                let (one, two, _) = arch_of(number)
+                [one, two]
+            }
+            let light: f32 = 1.0
+            let flat = std.f32.sqrt(s.x * s.x + s.z * s.z)
+            for t in towers {
+                let dx = t.x - p.x
+                let along = (dx * s.x - p.z * s.z) / flat
+                if along < 0.0 { continue }
+                let off = ((dx * s.z + p.z * s.x) / flat).abs()
+                let top = t.tall * 0.86 - (p.y + along * s.y / flat)
+                light = std.f32.min(light, 1.0 - sat((t.wide * 0.8 - off) / (0.4 + along * 0.05)) * sat(top / (0.4 + along * 0.05)))
+            }
+            light
+        },
+        _ => 1.0,
+    }
+}
+
+/// Whether a point, measured from its foot, lies inside something solid. Plants give way and are never solid.
+pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
+    match kind {
+        TREE | SMALL_TREE => {
+            let t = tree_of(number, kind == TREE)
+            let q = p.y / (t.tall * 0.38)
+            if q > 1.0 || q < -1.0 { return false }
+            let r = t.trunk * 0.92 * (1.0 + 1.1 * std.f32.pow(1.0 - sat(q), 3.5))
+            p.x * p.x + p.z * p.z < r * r
+        },
+        BRAIN_CORAL => p.length_sq() < 0.5,
+        SPIRAL => {
+            // Around its body; the mouth stays open, so that something can lie in it.
+            let c = p.sub(v3(-0.5, 1.9, -0.7))
+            c.x * c.x / 1.7 + c.y * c.y / 1.7 + c.z * c.z / 2.2 < 1.0
+        },
+        CLAM => p.length_sq() < 0.7 && p.y < 0.5,
+        BOULDER => {
+            let size = stone_size(number, false)
+            let c = v3(p.x / size, (p.y / size - 0.30) / squat(number), p.z / size)
+            let far = c.length()
+            if far > 1.3 { return false }
+            if far < 0.3 { return true }
+            let seed = hash(number.to_i64(), 22, WORLD)
+            far < block(clefts(seed), c.scale(1.0 / far), seed)
+        },
+        STACK => stack_of(number).holds(p),
+        ARCH => {
+            let (one, two, l) = arch_of(number)
+            if one.holds(p) || two.holds(p) { return true }
+            for i in 0..8 {
+                let way = l.at[i + 1].sub(l.at[i])
+                let t = sat(p.sub(l.at[i]).dot(way) / way.length_sq())
+                let r = mix(l.r[i], l.r[i + 1], t) * 0.95
+                if p.distance_sq(l.at[i].add(way.scale(t))) < r * r { return true }
+            }
+            false
+        },
+        _ => false,
+    }
+}

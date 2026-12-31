@@ -1,0 +1,267 @@
+/// The ground cut into squares, fine near the camera and coarse far away, with the pools that lie in it and the water that
+/// runs over their rims.
+///
+/// A square is a grid of corners. Those near the edge of a step are moved onto it, so that rims and walls are clean lines
+/// although the grid is coarse. Where a corner moves depends only on its place and the width of the grid, so squares fit.
+namespace coralmere
+
+/// Metres along a square of level 0, and cells along each. Every level is twice as wide. Mirrored in host.ts.
+pub const TILE: f64 = 24.0
+pub const CELLS: u64 = 40
+
+/// A corner of the ground, with what its light needs.
+@derive(Copy)
+priv struct Spot {
+    x: f64
+    z: f64
+    g: Ground
+}
+
+/// The corner of the ground nearest to a point of the grid, moved onto the edge of a step if one is close.
+priv fn settle(l: Land, x: f64, z: f64, step: f32) -> Spot {
+    let g = l.ground(x, z)
+    let q = l.rise(x, z)
+    if q.rock < 0.3 || q.hole > -1.5 || step > 2.5 { return Spot { x, z, g } }
+    // Which way the land climbs.
+    let e: f64 = 0.4
+    let gx = (l.rise(x + e, z).e - l.rise(x - e, z).e) / 0.8
+    let gz = (l.rise(x, z + e).e - l.rise(x, z - e).e) / 0.8
+    let steep = std.f32.sqrt(gx * gx + gz * gz)
+    if steep < 0.04 { return Spot { x, z, g } }
+    let high = if q.e >= 0.0 { q.step } else { 2.0 }
+    // The foot of the wall, its upper edge, and the foot of the next one.
+    let to = high / q.slope
+    let marks: [f32; 4] = if step < 0.9 { [0.0, WALL, RIM + 0.3, to] } else { [0.0, WALL + 0.1, to, to + WALL + 0.1] }
+    let best: f32 = 1.0e3
+    for m in marks { if (m - g.edge).abs() < best.abs() { best = m - g.edge } }
+    // `edge` counts metres on the even slope of the island; here the land may be steeper or flatter.
+    let go = best * q.slope / steep
+    if go.abs() > step * 0.42 { return Spot { x, z, g } }
+    let nx = x + (gx / steep * go).to_f64()
+    let nz = z + (gz / steep * go).to_f64()
+    Spot { x: nx, z: nz, g: l.ground(nx, nz) }
+}
+
+/// How much of the sun reaches a height over a place, past the land and the crowns of the trees.
+pub fn sunlit(l: Land, tall: Vec<Stand>, x: f64, y: f32, z: f64, fine: bool) -> f32 {
+    let s = sun()
+    let flat = std.f32.sqrt(s.x * s.x + s.z * s.z)
+    let climb = s.y / flat
+    let light: f32 = 1.0
+    let far: [f64; 8] = [0.7, 1.6, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0]
+    for k in 0..8 {
+        if !fine && k % 2 == 0 { continue }
+        let t = far[k]
+        let ray = y + climb * t.to_f32()
+        if ray > 16.0 { break }
+        let h = l.ground(x + (s.x / flat).to_f64() * t, z + (s.z / flat).to_f64() * t).y
+        // The edge of a shadow is softer the further away what throws it is.
+        light = std.f32.min(light, sat(0.5 + (ray - h) / (0.10 + 0.07 * t.to_f32())))
+        if light <= 0.0 { return 0.0 }
+    }
+    for p in tall { light = std.f32.min(light, p.shade(x, y, z)) }
+    light
+}
+
+/// A square of ground at `level`, counted in squares of that level. Places are measured from its corner.
+pub fn square(tx: i32, tz: i32, level: u32) -> (Mesh, Vec<math.Vec3>) {
+    let size = TILE * (1u32 << level).to_f64()
+    let ox = tx.to_f64() * size
+    let oz = tz.to_f64() * size
+    let step = (size / CELLS.to_f64())
+    let l = Land.near(ox - 40.0, oz - 40.0, ox + size + 40.0, oz + size + 40.0)
+    let tall = large_in(ox - 50.0, oz - 50.0, ox + size + 50.0, oz + size + 50.0)
+    let m = Mesh.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level), level)
+    // One more row on every side, for the light at the seams.
+    let edge = CELLS + 3
+    let spots: Vec<Spot> = Vec.with_capacity(edge * edge)
+    for j in 0..edge {
+        for i in 0..edge { spots.push(settle(l, ox + (i.to_f64() - 1.0) * step, oz + (j.to_f64() - 1.0) * step, step.to_f32())) }
+    }
+    let lean: Vec<math.Vec3> = []
+    let fine = level < 2
+    for j in 1..edge - 1 {
+        for i in 1..edge - 1 {
+            let at = j * edge + i
+            let p = spots[at]
+            let e = spots[at + 1]
+            let w = spots[at - 1]
+            let n = spots[at + edge]
+            let s = spots[at - edge]
+            let a = v3((e.x - w.x).to_f32(), e.g.y - w.g.y, (e.z - w.z).to_f32())
+            let b = v3((n.x - s.x).to_f32(), n.g.y - s.g.y, (n.z - s.z).to_f32())
+            lean.push(unit3(b.cross(a)))
+            // Dark where the ground around is higher.
+            let around_ = (e.g.y + w.g.y + n.g.y + s.g.y) * 0.25 - p.g.y
+            let open = sat(1.0 - 0.75 * std.f32.max(0.0, around_) / step.to_f32().max(0.6)) * (if p.g.hole > 0.0 { std.f32.exp(-p.g.hole * 0.03) } else { 1.0 })
+            let lit = if level > 3 { 1.0 } else { sunlit(l, tall, p.x, p.g.y + 0.06, p.z, fine) }
+            let wet = if p.g.pool { step01(0.35, -0.05, p.g.y - p.g.level) } else { 0.0 }
+            m.dots.push(Dot { pos: v3((p.x - ox).to_f32(), p.g.y, (p.z - oz).to_f32()), color: v3(p.g.rock, wet, sat(p.g.edge / 8.0)), kind: GROUND, sky: open, sun: lit })
+        }
+    }
+    let cols = CELLS + 1
+    m.weave(0, cols, cols, false)
+    // Rows run along z, so the triangles have to be turned to face up.
+    if step < 2.5 {
+        flood(mut m, spots, edge)
+        overflow(mut m, l, ox, oz, size, level)
+    }
+    skirt(mut m, mut lean, cols, step.to_f32())
+    while lean.len() < m.dots.len() { lean.push(math.Vec3.Y) }
+    (m, lean)
+}
+
+priv fn f32.max(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+
+/// A curtain below the edges of a square, so that no gap opens to a neighbour of another width.
+priv fn skirt(mut m: Mesh, mut lean: Vec<math.Vec3>, cols: u64, step: f32) {
+    let last = cols - 1
+    // Still water and falls were laid behind the ground already, and their light is straight up.
+    while lean.len() < m.dots.len() { lean.push(math.Vec3.Y) }
+    for side in 0..4 {
+        let from = m.dots.len()
+        for k in 0..cols {
+            let at = [k, last * cols + (last - k), (last - k) * cols, k * cols + last][side]
+            let d = m.dots[at]
+            d.pos.y -= 0.6 * step + 0.2
+            m.dots.push(d)
+            lean.push(lean[at])
+        }
+        for k in 0..last {
+            let a = [k, last * cols + (last - k), (last - k) * cols, k * cols + last][side]
+            let b = [k + 1, last * cols + (last - k - 1), (last - k - 1) * cols, (k + 1) * cols + last][side]
+            m.face(a, b, from + k)
+            m.face(b, from + k + 1, from + k)
+        }
+    }
+}
+
+/// Lays still water into the pools of a square, ending exactly where the ground comes up through it.
+priv fn flood(mut m: Mesh, spots: Vec<Spot>, edge: u64) {
+    let cols = edge - 2
+    for f in 0..m.faces.len() / 3 {
+        let v: [u64; 3] = [m.faces[f * 3].to_u64(), m.faces[f * 3 + 1].to_u64(), m.faces[f * 3 + 2].to_u64()]
+        let g: [Ground; 3] = [spot_of(spots, v[0], cols, edge), spot_of(spots, v[1], cols, edge), spot_of(spots, v[2], cols, edge)]
+        for q in 0..3 {
+            if !g[q].pool || g[q].edge < WALL { continue }
+            // Each step once, however many corners lie on it.
+            let had = false
+            for r in 0..q { if g[r].pool && g[r].edge >= WALL && g[r].floor == g[q].floor { had = true } }
+            if had { continue }
+            pour(mut m, v, g, g[q].floor, g[q].level)
+        }
+    }
+}
+
+priv fn spot_of(spots: Vec<Spot>, at: u64, cols: u64, edge: u64) -> Ground { spots[(at / cols + 1) * edge + at % cols + 1].g }
+
+/// The part of a triangle that lies under the water of step `floor`.
+priv fn pour(mut m: Mesh, v: [u64; 3], g: [Ground; 3], floor: i32, level: f32) {
+    // What lies outside of the rim is lower, but not under this water.
+    let y: [f32; 3] = [0.0; 3]
+    for q in 0..3 { y[q] = if g[q].floor < floor || g[q].floor == floor && g[q].edge < WALL { level + 0.3 } else { g[q].y } }
+    if y[0] >= level && y[1] >= level && y[2] >= level { return }
+    let from = m.dots.len()
+    for q in 0..3 {
+        let r = (q + 1) % 3
+        let a = m.dots[v[q]].pos
+        let b = m.dots[v[r]].pos
+        let lit = m.dots[v[q]].sun
+        if y[q] < level { m.dots.push(Dot { pos: v3(a.x, level, a.z), kind: POOL, sun: lit }) }
+        if (y[q] < level) != (y[r] < level) {
+            let t = (level - y[q]) / (y[r] - y[q])
+            m.dots.push(Dot { pos: v3(mix(a.x, b.x, t), level, mix(a.z, b.z, t)), kind: POOL, sun: lit })
+        }
+    }
+    for q in from + 1..m.dots.len() - 1 {
+        m.water.push(from.to_u32())
+        m.water.push(q.to_u32())
+        m.water.push((q + 1).to_u32())
+    }
+}
+
+/// Water that runs over a rim and falls to the step below.
+@derive(Copy)
+pub struct Fall {
+    pub x: f64
+    pub z: f64
+    /// The way it falls, how wide it is, the height it leaves and the one it reaches.
+    pub ox: f32
+    pub oz: f32
+    pub wide: f32
+    pub from: f32
+    pub to: f32
+}
+
+/// The falls that begin in a rectangle. Water runs outward from an island in some directions and falls at every pool on its way.
+pub fn Land.falls(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Fall> {
+    let out: Vec<Fall> = []
+    for a in l.islands {
+        if a.wet == 0.0 { continue }
+        let m = a.r.to_f64() * 1.4
+        if a.x + m < x0 || a.x - m > x1 || a.z + m < z0 || a.z - m > z1 { continue }
+        let s = WORLD + 500 + (hash(a.i, a.j, 6) & 1023)
+        let n = 9 + (a.r * 0.35).to_i64()
+        for k in 0..n {
+            let way = around((k.to_f32() + 0.8 * rnd(k, 1, s)) / n.to_f32() * std.f32.TAU)
+            let t = a.r * 0.15
+            let last = l.ground(a.x + (way.x * t).to_f64(), a.z + (way.z * t).to_f64())
+            while t < a.r * 1.4 {
+                t += 0.25
+                let x = a.x + (way.x * t).to_f64()
+                let z = a.z + (way.z * t).to_f64()
+                let g = l.ground(x, z)
+                // Just past the rim of a pool.
+                if last.pool && last.edge >= WALL && g.floor == last.floor && g.edge < WALL && last.level > 0.0 && g.rock > 0.98 && x >= x0 && x < x1 && z >= z0 && z < z1 && rnd(k, g.floor.to_i64(), s + 1) < 0.72 {
+                    let e: f64 = 0.4
+                    let gx = l.rise(x + e, z).e - l.rise(x - e, z).e
+                    let gz = l.rise(x, z + e).e - l.rise(x, z - e).e
+                    let steep = std.f32.sqrt(gx * gx + gz * gz) + 1.0e-4
+                    out.push(Fall { x, z, ox: -gx / steep, oz: -gz / steep, wide: 1.2 + 3.2 * rnd(k, g.floor.to_i64(), s + 2), from: last.level, to: if g.floor == 0 { 0.0 } else { g.level } })
+                }
+                last = g
+            }
+        }
+    }
+    out
+}
+
+/// Draws the falls that begin in a square: a thin film that follows the rim, bends over it and drops.
+priv fn overflow(mut m: Mesh, l: Land, ox: f64, oz: f64, size: f64, level: u32) {
+    for f in l.falls(ox, oz, ox + size, oz + size) {
+        let cols: u64 = if level == 0 { 9 } else if level == 1 { 5 } else { 3 }
+        let side = v3(-f.oz, 0.0, f.ox)
+        let from = m.dots.len()
+        let drop = f.from - f.to
+        // Out from the outer edge of the rim, then down: metres outward, share of the drop, and strength.
+        let rows: [(f32, f32, f32); 6] = [(-1.3, 0.0, 0.0), (-0.7, 0.0, 0.55), (0.0, 0.03, 1.0), (0.32, 0.30, 1.0), (0.55, 0.75, 1.0), (0.62, 1.0, 1.0)]
+        let seed = rnd(std.f64.floor(f.x * 4.0).to_i64(), std.f64.floor(f.z * 4.0).to_i64(), 3)
+        for i in 0..cols {
+            let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
+            // Where the rim is, seen from here.
+            let bx = f.x + (side.x * u * f.wide * 0.5).to_f64()
+            let bz = f.z + (side.z * u * f.wide * 0.5).to_f64()
+            let shift: f32 = 0.0
+            let best: f32 = 9.0
+            for q in 0..15 {
+                let t = (q.to_f32() - 7.0) * 0.22
+                let g = l.ground(bx + (f.ox * t).to_f64(), bz + (f.oz * t).to_f64())
+                let miss = (g.edge - WALL).abs() + (if (g.level - f.from).abs() > 0.1 && (g.level - f.to).abs() > 0.1 && g.floor != 0 { 3.0 } else { 0.0 }) + t.abs() * 0.05
+                if miss < best {
+                    best = miss
+                    shift = t
+                }
+            }
+            for (out, down, much) in rows {
+                let t = shift + out
+                m.dots.push(Dot { pos: v3((bx - ox).to_f32() + f.ox * t, f.from + 0.10 * step01(-1.3, -0.4, out) - drop * down * (1.0 + 0.04 * down) - 0.08 * down, (bz - oz).to_f32() + f.oz * t), color: v3(f.ox * 0.5 + 0.5, seed, f.oz * 0.5 + 0.5), kind: FALL, sky: much, sun: 1.0, u, v: down * sat(drop / 4.0) })
+            }
+        }
+        for i in 0..cols - 1 {
+            for j in 0..5 {
+                let a = from + i * 6 + j
+                for q in [a, a + 1, a + 7, a, a + 7, a + 6] { m.falls.push(q.to_u32()) }
+            }
+        }
+    }
+}

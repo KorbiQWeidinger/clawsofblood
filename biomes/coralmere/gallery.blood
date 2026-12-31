@@ -1,0 +1,104 @@
+/// Everything that grows and stands in Coralmere, one thing at a time and in as many versions as there are numbers.
+///
+/// The index and the page of one asset show what [[ASSETS]] lists. The same number always grows the same thing, and the sea itself
+/// uses the first few numbers of each. To show something new, add a line to [[ASSETS]] and an arm to [[grow]].
+namespace coralmere
+
+/// One line an asset: its number, its word in links, its name, its rough width and height in metres, then `alone` for a thing or
+/// `isle` for the land itself, the numbers that stand in the sea, and last what the index says about it: its kind and a sentence.
+/// Its number in the index is its number here, so a new one gets the next that is free.
+pub const ASSETS: str = """
+1|great-coral-tree|Great coral tree|24|18|alone|1,2,3,4|Tree|Its pale trunk is old coral, its crown is alive. It stands on the highest step of an island.
+2|coral-tree|Coral tree|9|7|alone|1,2,3,4|Tree|A young tree between the pools of an island.
+3|table-coral|Table coral|2.2|1.2|alone|1,2,3,4|Coral|Grows in flat plates to catch as much light as it can.
+4|antler-coral|Antler coral|1.6|1|alone|1,2,3,4|Coral|Grows on the reef, and beside the pools where water splashes over the edge.
+5|brain-coral|Brain coral|1.7|0.8|alone|1,2,3,4|Coral|Round and very old. Winding ridges cover it.
+6|sea-fan|Sea fan|1.8|1.6|alone|1,2,3|Coral|Stands at the edge of the blue holes, where the current brings it food.
+7|tube-sponges|Tube sponges|0.9|1.2|alone|1,2,3|Coral|Hollow tubes that drink the water. They grow deeper than the corals.
+8|sea-grass|Sea grass|1.6|1|alone|1,2,3|Plant|Covers the shallow sand in meadows and moves with the swell.
+9|dune-grass|Dune grass|1|0.6|alone|1,2,3|Plant|Holds the sandbars together.
+10|spiral-shell|Spiral shell|5|3.4|alone|1,2,3|Shelter|The empty house of a giant sea snail, large enough to sleep in.
+11|giant-clam|Giant clam|2.4|1.5|alone|1,2,3|Shell|Lies open in the shallows and guards a pearl.
+12|boulder|Boulder|2.6|2|alone|1,2,3,4,5|Stone|A piece of the old reef, full of holes.
+13|small-stone|Small stone|0.4|0.3|alone|1,2,3|Stone|Lies where a boulder has crumbled.
+14|sea-stack|Sea stack|16|30|alone|1,2,3,4,5|Stone|A tower of rock that the sea has left standing.
+15|rock-arch|Rock arch|34|22|alone|1,2,3|Stone|A gate of rock, wide enough to fly through.
+16|island|Island|90|18|isle|1,2,3,4,5,6|Land|White steps full of clear pools. Water runs from one to the next.
+"""
+pub const TREE: u32 = 1
+pub const SMALL_TREE: u32 = 2
+pub const TABLE: u32 = 3
+pub const ANTLERS: u32 = 4
+pub const BRAIN_CORAL: u32 = 5
+pub const FAN: u32 = 6
+pub const SPONGES: u32 = 7
+pub const SEA_GRASS: u32 = 8
+pub const DUNE_GRASS: u32 = 9
+pub const SPIRAL: u32 = 10
+pub const CLAM: u32 = 11
+pub const BOULDER: u32 = 12
+pub const PEBBLE: u32 = 13
+pub const STACK: u32 = 14
+pub const ARCH: u32 = 15
+pub const ISLE: u32 = 16
+
+/// How many versions of an asset stand in the sea.
+pub fn versions(kind: u32) -> u32 {
+    for line in ASSETS.split("\n") {
+        let f = line.split("|")
+        if f.len() > 6 && f[0] == "$kind" { return f[6].split(",").len().to_u32() }
+    }
+    1
+}
+
+/// The island with a number. Number 1 is the one where a visit starts.
+pub fn isle(number: u32) -> Island {
+    if number == 1 { return island(0, 0) }
+    // Of the first large ones in a corner of the sea of its own.
+    let k: i64 = 0
+    while k < 200 {
+        let a = island((hash(number.to_i64(), k, 31) % 401).to_i64() - 200, (hash(number.to_i64(), k, 32) % 401).to_i64() - 200)
+        if a.r > 27.0 && a.wet > 0.4 { return a }
+        k += 1
+    }
+    island(0, 0)
+}
+
+/// A flat heap of sand to stand something on.
+priv fn mound(r: f32, lod: u32) -> Mesh {
+    let m = Mesh.new(1, lod)
+    let cols: u64 = 40
+    let rows: [(f32, f32); 7] = [(0.01, 0.0), (0.5, 0.0), (0.8, -0.01), (0.93, -0.05), (1.0, -0.14), (0.86, -0.27), (0.02, -0.36)]
+    for (far, y) in rows {
+        for i in 0..cols {
+            let d = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let bend = 1.0 + 0.07 * noise3(d.scale(1.6), 9)
+            m.dots.push(Dot { pos: v3(d.x * far * r * bend, y * r, d.z * far * r * bend), color: v3(0.0, 0.0, 1.0), kind: GROUND, sky: 1.0 + y * 1.4 })
+        }
+    }
+    m.weave(0, cols, 7, true)
+    m
+}
+
+/// Version `number` of an asset, standing at the origin.
+pub fn grow(kind: u32, number: u32, lod: u32) -> Mesh {
+    match kind {
+        0 => mound(number.to_f32() / 100.0, lod),
+        TREE => coral_tree(number, true, lod),
+        SMALL_TREE => coral_tree(number, false, lod),
+        TABLE => table_coral(number, lod),
+        ANTLERS => antler_coral(number, lod),
+        BRAIN_CORAL => brain_coral(number, lod),
+        FAN => sea_fan(number, lod),
+        SPONGES => tube_sponges(number, lod),
+        SEA_GRASS => sea_grass(number, lod),
+        DUNE_GRASS => dune_grass(number, lod),
+        SPIRAL => spiral_shell(number, lod),
+        CLAM => giant_clam(number, lod),
+        BOULDER => boulder(number, false, lod),
+        PEBBLE => boulder(number, true, lod),
+        STACK => sea_stack(number, lod),
+        ARCH => rock_arch(number, lod),
+        _ => Mesh.new(number, lod),
+    }
+}
