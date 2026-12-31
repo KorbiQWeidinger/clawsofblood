@@ -98,6 +98,38 @@ priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) ->
     }
 }
 
+/// The same for the lightning of a Joltlynx, by its own shader: the claws, the traces of a pounce behind it, and the burst of its ball.
+priv fn off_spark(a: hoozap_moves.Attack, q: [f64; 3]) -> f32 {
+    let since = a.time - a.of.windup
+    if since < 0.0 { return 99.0 }
+    match a.kind {
+        joltlynx_moves.SPARK_CLAWS => {
+            let s = spark(a)
+            let best: f32 = 99.0
+            for i in 0..joltlynx_moves.CLAWS {
+                if (a.time - s.lands(i)).abs() < 0.05 { best = std.f32.min(best, std.f32.max(0.0, joltlynx_moves.between(a.now, q).length() - 0.4) + (if (s.finds >> i) & 1 == 1 { 0.0 } else { 1.0 })) }
+            }
+            best
+        },
+        joltlynx_moves.BRANCH_POUNCE => {
+            let s = spark(a)
+            let k = hoozap_moves.sat(since / std.f32.clamp(a.far / joltlynx_moves.POUNCE_FAST, 0.20, 0.80))
+            if since > 0.8 { return 99.0 }
+            let to = joltlynx_moves.between(a.from, q)
+            let best: f32 = 99.0
+            for i in 0..=20 {
+                let t = k * i.to_f32() / 20.0
+                best = std.f32.min(best, to.sub(s.way.scale(s.far * t).add(math.Vec3.new(0.0, s.climbs * t + 4.0 * s.arc() * t * (1.0 - t), 0.0))).length())
+            }
+            std.f32.max(0.0, best - 0.8)
+        },
+        _ => {
+            let boom = if a.landed == 0 { -1.0 } else { a.time - a.landed.to_f32() * 0.001 }
+            if boom < 0.0 || boom > 0.4 { 99.0 } else { std.f32.max(0.0, joltlynx_moves.between(a.now, q).length() - 2.8 * (1.0 - std.f32.exp(-boom * 13.0))) }
+        },
+    }
+}
+
 /// How far `p` is from the block or the slabs of line `o` in `l`. The chips that fly about hurt nobody, nor does the hole he goes in by.
 priv fn off_stone(a: hoozap_moves.Attack, l: slizzle_moves.Lights, o: u64, p: math.Vec3) -> f32 {
     let to = p.sub(math.Vec3.new(l.all[o + 4], l.all[o + 5], l.all[o + 6]))
@@ -125,6 +157,10 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
     }
     if rules.family_of_attack(a.kind) == DRAGONS {
         for q in body { best = std.f32.min(best, off_water(a, b, math.Vec3.new((q[0] - b.x).to_f32(), (q[1] - b.y).to_f32(), (q[2] - b.z).to_f32()))) }
+        return best
+    }
+    if rules.family_of_attack(a.kind) == LYNXES {
+        for q in body { best = std.f32.min(best, off_spark(a, q)) }
         return best
     }
     if rules.family_of_attack(a.kind) == MOLES {
@@ -158,7 +194,7 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
 /// Places on the body of somebody: along both wings, or from the neck to the tip of the tail.
 priv fn places_on(b: hoozap_moves.Bird, p: hoozap_moves.Pose, m: Limbs, size: f32) -> Vec<[f64; 3]> {
     let all: Vec<[f64; 3]> = [[b.x, b.y, b.z]]
-    if family_of(b.form) == DRAGONS {
+    if family_of(b.form) != SNAKES && walks(b) {
         let (s, c) = std.f32.sin_cos(b.yaw)
         for w in [-0.7f64, 0.7] { all.push([b.x + s.to_f64() * w, b.y, b.z - c.to_f64() * w]) }
         return all
@@ -221,7 +257,7 @@ priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32,
 }
 
 /// Who meets whom, by their forms: a snake or a dragon against an owl and the other way round. Any two forms can fight here.
-const MEET: [(u32, u32); 7] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8)]
+const MEET: [(u32, u32); 11] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8), (9, 0), (6, 9), (15, 0), (6, 15)]
 
 /// The attacks with which the family of a form can hurt anybody, in the order they are tried.
 priv fn strikes_of(form: u32) -> Vec<u32> {

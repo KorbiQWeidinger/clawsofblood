@@ -10,20 +10,14 @@ namespace play
 
 /// How fast its wings carry it, in parts of the speeds of its own book. In the game all flying is slower than on the pages.
 const GLIDES: f32 = 0.75
-const FALLS_BY: f32 = 9.8
+/// No water is too deep for it.
+const SWIMS: f32 = 1000.0
 /// Whoever flies lower than this over mist or lava does not come down there.
 const ALOFT: f32 = 3.2
 /// The part of its best speed from which its wings carry it on.
 const CARRIES: f32 = 0.7
-/// How far its way is felt ahead, and how far to the side it looks for another one.
-const FEELER: f32 = 4.0
-const BESIDE: f32 = 0.9
 /// So long after a wave dash sets off it comes by whoever it is aimed at, in seconds.
 const COMES_BY: f32 = 0.38
-/// A dash does not lead down a step deeper than this.
-const STAIR: f32 = 2.5
-/// So far around it there has to be ground where it is thrown back to, in metres.
-const INLAND: f64 = 1.3
 /// How high the water of a whirlpool and its spray stand over the pool and in the spout over its middle, and how wide that is, in metres.
 const BRIM: f32 = 2.4
 const SPOUT: f32 = 3.8
@@ -39,26 +33,6 @@ const JET_ASIDE: f32 = 2.2
 const LEVEL: f32 = 10.0
 /// So many metres somebody else's height may differ from what he tells.
 const OFFSET: f32 = 8.0
-
-/// What is under a place: the ground, the top of the water, whether it can be there at all, and how high the mist or the lava is where it can't.
-@derive(Copy)
-priv struct Lie { ground: f32, water: f32 = -1000.0, some: bool = true, deadly: f32 = SEA }
-
-/// The world under somebody whose feet are at height `y`.
-priv fn Floor.lies(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> Lie {
-    let biome = border.here(x, z)
-    if biome == border.VOLTWOOD {
-        let s = floor.at(above, x, y, z)
-        return if s.some { Lie { ground: s.high, water: if s.wet > 0.0 { s.high + s.wet } else { -1000.0 } } } else { Lie { ground: SEA - 20.0, some: false } }
-    }
-    let s = spot(biome, x, z)
-    if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Lie { ground: high } } }
-    if s.kind == rules.MOLTEN { return Lie { ground: s.top() - 20.0, some: false, deadly: s.top() } }
-    if s.kind == rules.WATERY && s.depth > 0.0 { return Lie { ground: s.height, water: s.top() } }
-    Lie { ground: s.height }
-}
-/// What it stands or swims on.
-priv fn Lie.top(l: Lie) -> f32 { std.f32.max(l.ground, l.water) }
 
 /// Whether it is in deep water.
 pub fn Limbs.swims(m: Limbs) -> bool { family_of(m.form) == DRAGONS && m.dragon.on == .Water }
@@ -117,9 +91,24 @@ priv fn Limbs.carry(m: Limbs, mut b: hoozap_moves.Bird) {
 
 /// Throws it up so many metres.
 priv fn Limbs.tossed(mut m: Limbs, high: f32) {
-    m.dragon.on = .Leap
-    m.dragon.rise = std.f32.sqrt(2.0 * FALLS_BY * high)
-    m.dragon.climb = 0.0
+    let f = m.dragon.feet()
+    f.tossed(high)
+    m.dragon.put(f)
+}
+
+/// Its feet, for what it has in common with all who have some, and back again.
+priv fn puddrake_moves.Dragon.feet(d: puddrake_moves.Dragon) -> Feet { Feet { x: d.x, y: d.y, z: d.z, yaw: d.yaw, speed: d.speed, leaps: d.on == .Leap, rise: d.rise, floats: d.on == .Water } }
+priv fn puddrake_moves.Dragon.put(mut d: puddrake_moves.Dragon, f: Feet) {
+    d.x = f.x
+    d.y = f.y
+    d.z = f.z
+    d.yaw = f.yaw
+    d.speed = f.speed
+    d.rise = f.rise
+    if f.leaps && d.on != .Leap {
+        d.on = .Leap
+        d.climb = 0.0
+    }
 }
 
 /// Moves it by `dt` seconds, see [[Limbs.step]].
@@ -128,8 +117,8 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
     b.failed += dt
     floor.near(b.x, b.z)
     let f = puddrake_moves.form(m.dragon.form)
-    let here = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32(), m.dragon.z)
-    m.feel(here, mut floor, wood, dt)
+    let here = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32(), m.dragon.z, SWIMS)
+    if m.dragon.on != .Air { m.feel(m.dragon.feet(), here, SWIMS, mut floor, wood, dt) }
     let w = rules.Wish { turn: wish.turn, climb: if m.dragon.on == .Air { wish.climb } else { 0.0 }, flap: wish.flap, dive: wish.dive, go: wish.go, aim: wish.aim }
     if wish.flap <= 0.05 { m.ready = true }
     if m.dragon.on == .Air {
@@ -148,7 +137,9 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
             w.flap = 0.0
         }
     }
-    if m.thrown { m.homeward(mut w) }
+    let feet = m.dragon.feet()
+    m.homeward(mut feet, mut w)
+    m.dragon.put(feet)
     // How high its wings carry it counts from the mist and the lava too.
     let near = puddrake_moves.Around { ground: if m.dragon.on == .Air && !here.some { here.deadly } else { here.ground }, tilt: m.tilt, water: here.water }
     let left = dt
@@ -157,14 +148,17 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
         // The wave carries it along the ground, over the water or through the air.
         left = hit.ride(mut m.dragon, dt)
         if m.dragon.on != .Air {
-            let on = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32() + 0.2, m.dragon.z)
+            let on = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32() + 0.2, m.dragon.z, SWIMS)
             let floats = on.water - puddrake_moves.draft(f)
             if on.some && (on.ground - m.dragon.y.to_f32()).abs() < STAIR { m.dragon.y = std.f32.max(on.ground, if m.dragon.on == .Water { std.f32.min(floats, m.dragon.y.to_f32()) } else { floats }).to_f64() }
         }
     }
     if left > 0.0 { m.go(mut b, f, w, near, left) }
-    m.saved(here)
-    m.driven(mut b, mut floor, wood, dt)
+    let feet = m.dragon.feet()
+    m.saved(mut feet, here)
+    m.dragon.put(feet)
+    m.driven(mut feet, mut b, m.dragon.on == .Air, mut floor, wood, dt)
+    m.dragon.put(feet)
     m.carry(mut b)
     m.posture.follow(m.dragon, w, hit, dt)
 }
@@ -203,100 +197,6 @@ priv fn Limbs.go(mut m: Limbs, mut b: hoozap_moves.Bird, f: rules.Form, w: rules
         }
     }
     if was != .Ground && d.on == .Ground { b.fell = d.fell }
-}
-
-/// Throws it back onto the last firm ground from where it can't be. [[Limbs.feel]] remembers that ground.
-priv fn Limbs.saved(mut m: Limbs, here: Lie) {
-    let y = m.dragon.y.to_f32()
-    if here.some {
-        if m.dragon.on != .Leap { m.thrown = false }
-        return
-    }
-    if y > here.deadly + 0.3 || m.dragon.on == .Leap && m.dragon.rise > 0.0 { return }
-    m.snake.x = m.dragon.x
-    m.snake.z = m.dragon.z
-    // Thrown again before it stood anywhere: that place does not hold it, so another one is looked for.
-    if m.thrown { m.stood = false }
-    m.recall()
-    m.dragon.y = std.f64.max(m.dragon.y, here.deadly.to_f64())
-    m.thrown = true
-    m.tossed(std.f32.max(m.firm[1].to_f32() - y, 0.0) + THROWS)
-}
-
-/// On its way back it first rises above the edge it fell from, then goes over to it.
-priv fn Limbs.homeward(mut m: Limbs, mut w: rules.Wish) {
-    let d = m.dragon
-    if d.on != .Leap { return }
-    let to = [(m.firm[0] - d.x).to_f32(), (m.firm[2] - d.z).to_f32()]
-    let far = std.f32.sqrt(to[0] * to[0] + to[1] * to[1])
-    w.go = 0.0
-    if far > 0.3 { m.dragon.yaw = std.f32.atan2(to[0], -to[1]) }
-    // Never so slow that it comes down before it is there.
-    m.dragon.speed = if d.y > m.firm[1] + 0.3 && far > 0.1 { std.f32.clamp(far * 2.2, 4.0, 60.0) } else { 0.0 }
-}
-
-/// Now and then it feels how the ground slopes and how far its way is free: to its left, ahead and to its right.
-priv fn Limbs.feel(mut m: Limbs, here: Lie, mut floor: Floor, wood: Wood, dt: f32) {
-    m.felt -= dt
-    if m.felt > 0.0 || m.dragon.on == .Air { return }
-    m.felt = FEELS
-    let d = m.dragon
-    let e: f64 = 0.35
-    let y = d.y.to_f32() + 0.2
-    let side: [f32; 4] = [here.ground; 4]
-    for q in 0..4u64 {
-        let l = floor.lies(wood.above, d.x + (if q == 0 { -e } else if q == 1 { e } else { 0.0 }), y, d.z + (if q == 2 { -e } else if q == 3 { e } else { 0.0 }))
-        if l.some && (l.ground - here.ground).abs() < 0.8 { side[q] = l.ground }
-    }
-    // A place to be thrown back to has ground on all sides, so that nobody lands beside the edge he fell from.
-    if here.some && d.on != .Leap {
-        let round = !m.thrown
-        for q in 0..4u64 {
-            let l = floor.lies(wood.above, d.x + (if q == 0 { -INLAND } else if q == 1 { INLAND } else { 0.0 }), y, d.z + (if q == 2 { -INLAND } else if q == 3 { INLAND } else { 0.0 }))
-            if !l.some || l.top() < y - STAIR { round = false }
-        }
-        if round {
-            m.stood = true
-            m.firm = [d.x, d.y, d.z]
-        }
-    }
-    m.tilt = [(side[1] - side[0]) / (2.0 * e.to_f32()), (side[3] - side[2]) / (2.0 * e.to_f32())]
-    for k in 0..3u64 { m.near.free[k] = m.open_way(mut floor, wood, d.yaw + (k.to_f32() - 1.0) * BESIDE, FEELER) }
-}
-
-/// How far its way is free over the ground and the water in direction `yaw`, at most `far` metres.
-pub fn Limbs.open_way(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) -> f32 {
-    let d = m.dragon
-    let (s, c) = std.f32.sin_cos(yaw)
-    let y = d.y.to_f32()
-    let gone: f32 = 0.0
-    while gone < far {
-        let next = std.f32.min(gone + 0.5, far)
-        let (x, z) = (d.x + (s * next).to_f64(), d.z - (c * next).to_f64())
-        let l = floor.lies(wood.above, x, y, z)
-        if !l.some || l.ground > y + 0.8 || l.top() < y - STAIR || wood.taken(x, std.f32.max(l.top(), y) + 0.35, z, 0.6, 0.35) { return gone }
-        y = if m.dragon.on == .Water && l.water > l.ground { std.f32.max(l.ground, y) } else { l.ground }
-        gone = next
-    }
-    far
-}
-
-/// Follows a push for a moment, as far as nothing stands in the way.
-priv fn Limbs.driven(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, dt: f32) {
-    let v = b.thrown
-    if v.length() < 0.4 {
-        b.thrown = math.Vec3.new(0.0, 0.0, 0.0)
-        return
-    }
-    let d = m.dragon
-    let (x, z) = (d.x + (v.x * dt).to_f64(), d.z + (v.z * dt).to_f64())
-    let l = floor.lies(wood.above, x, d.y.to_f32() + 0.2, z)
-    if l.ground < d.y.to_f32() + 0.8 && !wood.taken(x, std.f32.max(l.top(), d.y.to_f32()) + 0.35, z, 0.6, 0.35) {
-        m.dragon.x = x
-        m.dragon.z = z
-        if d.on == .Air { m.dragon.y += (v.y * dt).to_f64() }
-    }
-    b.thrown = v.scale(1.0 - hoozap_moves.ease(4.5, dt))
 }
 
 /// Lets its body go on moving while something else says where it is: another player's device, the tunnel, its birth. Nobody
@@ -370,13 +270,6 @@ fn Limbs.hover_dragon(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
     m.mirror(still, hoozap_moves.Attack {}, dt)
 }
 
-/// The numbers of its joints, where those of an owl stand: see `flock.ts`.
-fn Limbs.pose_dragon(m: Limbs, mut p: hoozap_moves.Pose) {
-    let j = m.posture.joints
-    for i in 0..28 { p.joints[i] = j[i] }
-    for i in 0..8 { p.joints[hoozap_moves.FEET + i] = j[28 + i] }
-}
-
 // ---- Its attacks ----
 
 /// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
@@ -386,7 +279,7 @@ fn Limbs.way_of_dragon(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird,
         if b.on == .Air { return .Some((0, std.f32.max(std.f32.min(wood.room(b, p.ways[0], p.far), p.far), 0.5))) }
         let here = m
         here.mount(b)
-        return .Some((0, std.f32.max(here.open_way(mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far), 0.5)))
+        return .Some((0, std.f32.max(here.open_way(here.dragon.feet(), mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, SWIMS, false), 0.5)))
     }
     if p.of.place != hoozap_moves.SHOT && p.kind != puddrake_moves.TIDE_JET { return .Some((0, p.far)) }
     // Water flies through water, so there only what stands above it is in the way.
