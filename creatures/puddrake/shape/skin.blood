@@ -56,6 +56,13 @@ pub fn Skin.new(form: u64) -> Skin {
     s.skull.push(Egg { mid: vec(p.snout), size: vec(n) })
     s.skull.push(Egg { mid: v3(0.0, p.snout[1] - n[1] * 0.42, mix(p.skull[2], p.snout[2], 0.62)), size: v3(n[0] * 0.90, n[1] * 0.80, n[2] * 1.10) })
     s.skull.push(Egg { mid: v3(r[0] * 0.50, p.snout[1] + n[1] * 0.10, mix(p.skull[2], p.snout[2], 0.34)), size: v3(r[0] * 0.40, r[1] * 0.42, r[2] * 0.52) })
+    // A brow that runs from the nose over the eye to the back, a bridge between both, and an edge along the jaw.
+    if p.brow > 0.0 {
+        let e = p.eye
+        s.skull.push(Egg { mid: v3(e[0] * 1.02, e[1] + e[3] * 0.98, e[2] - 0.02), size: v3(e[3] * 0.62, e[3] * 0.36, e[3] * 1.70) })
+        s.skull.push(Egg { mid: v3(0.0, mix(p.snout[1], e[1], 0.62), e[2] + 0.18), size: v3(n[0] * 0.44, n[1] * 0.62, n[2] * 0.86) })
+        s.skull.push(Egg { mid: v3(r[0] * 0.66, p.snout[1] - n[1] * 0.18, p.skull[2] + 0.02), size: v3(r[0] * 0.26, r[1] * 0.34, r[2] * 0.62) })
+    }
     for area in [ON_FORE, ON_HIND] {
         let way = if area == ON_FORE { p.fore } else { p.hind }
         let ankle = vec([way[4][0], way[4][1], way[4][2]])
@@ -152,9 +159,9 @@ pub fn Plan.eye_axes(p: Plan) -> (math.Vec3, math.Vec3, math.Vec3) {
     (v3(sa * cb, sb, ca * cb), v3(ca, 0.0, -sa), v3(-sa * sb, cb, -ca * sb))
 }
 /// How far a place lies outside the opening between the lids: 1 on its edge. Mirrored in `look/shaders.blood`.
-pub fn lids(x: f32, y: f32, r: f32) -> f32 {
+pub fn lids(x: f32, y: f32, r: f32, brow: f32) -> f32 {
     let a = x / (r * 0.90)
-    let b = y / (r * (if y > 0.0 { 0.80 } else { 0.82 }))
+    let b = y / (r * (if y > 0.0 { 0.80 * (1.0 - brow * (1.0 - 0.75 * std.f32.clamp(a, -1.0, 1.0))) } else { 0.82 }))
     std.f32.sqrt(a * a + b * b)
 }
 
@@ -167,6 +174,7 @@ priv fn Skin.skull_off(s: Skin, p: math.Vec3) -> f32 {
     d = melt(d, s.skull[1].off(p), 0.34 * size)
     d = melt(d, s.skull[2].off(p), 0.22 * size)
     d = melt(d, s.skull[3].off(p), 0.30 * size)
+    for i in 4..s.skull.len() { d = melt(d, s.skull[i].off(p), 0.16 * size) }
     // Lids stand round the ball of the eye, and between them the face is open.
     let e = s.plan.eye
     let q = p.sub(v3(e[0], e[1], e[2]))
@@ -174,7 +182,7 @@ priv fn Skin.skull_off(s: Skin, p: math.Vec3) -> f32 {
     if far > e[3] * 2.2 { return d }
     let (out, right, up) = s.plan.eye_axes()
     let z = q.dot(out)
-    let open = (1.0 - lids(q.dot(right), q.dot(up), e[3])) * e[3] * 0.8
+    let open = (1.0 - lids(q.dot(right), q.dot(up), e[3], s.plan.brow)) * e[3] * 0.8
     let brow = 0.05 * e[3] * step01(-0.2, 0.9, q.dot(up) / e[3])
     let lid = std.f32.max(far - e[3] * 1.13 - brow, if z > 0.0 { open } else { -9.0 })
     d = melt(d, lid, 0.28 * e[3])
@@ -253,7 +261,7 @@ pub fn Plan.mouth(p: Plan, z: f32) -> f32 {
 pub fn Plan.corner(p: Plan) -> f32 { p.snout[2] - p.snout_r[2] * 0.62 }
 
 /// What a point of the skin on the right side hangs on.
-priv fn Skin.hang(s: Skin, area: u64, p: math.Vec3) -> Pull {
+pub fn Skin.hang(s: Skin, area: u64, p: math.Vec3) -> Pull {
     if area == ON_HEAD {
         let z = s.plan.corner()
         let low = step01(LIP * 0.8, -LIP * 0.8, p.y - s.plan.mouth(p.z)) * step01(z - 0.10, z + 0.16, p.z) * step01(0.02, 0.22, s.limb_off(s.limbs[0], p).0)

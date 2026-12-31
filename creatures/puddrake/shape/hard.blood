@@ -46,7 +46,8 @@ pub fn Mesh.claws(mut c: Mesh, s: Skin) {
     }
 }
 
-/// Two short horns in the second form, in the third they branch like coral.
+/// Two short horns in the second form. In the third they sweep back and curl up at the end like a breaking wave, with a smaller pair
+/// below them, and dark spines run over the head between them.
 pub fn Mesh.horns(mut c: Mesh, s: Skin) {
     if s.form == PUDDRAKE { return }
     let y = s.plan.skull[1]
@@ -57,13 +58,20 @@ pub fn Mesh.horns(mut c: Mesh, s: Skin) {
         if s.form == WAVERN {
             c.tube(HEAD, HORN, [[0.27, y + 0.36, z + 0.02, 0.105], [0.35, y + 0.55, z - 0.12, 0.088], [0.42, y + 0.68, z - 0.36, 0.062], [0.44, y + 0.82, z - 0.60, 0.004]], m, 0.1, on)
         } else {
-            // The beam sweeps back and out, then up. Four branches grow forward and up from it.
-            let beam: [[f32; 4]; 6] = [[0.21, y + 0.28, z - 0.02, 0.092], [0.34, y + 0.52, z - 0.16, 0.080], [0.56, y + 0.74, z - 0.36, 0.068], [0.80, y + 1.00, z - 0.48, 0.055], [0.94, y + 1.32, z - 0.50, 0.040], [0.96, y + 1.62, z - 0.44, 0.004]]
-            c.tube(HEAD, HORN, beam, m, 0.1, on)
-            for t in [[0.9f32, 0.20, 0.34, 0.24, 0.056], [1.9, 0.02, 0.46, 0.12, 0.052], [2.7, 0.36, 0.20, -0.14, 0.046], [3.5, 0.32, 0.28, 0.06, 0.038], [4.0, -0.18, 0.30, 0.10, 0.034]] {
-                let (p, _) = along(beam, t[0])
-                c.tube(HEAD, HORN, [[p.x, p.y, p.z, t[4]], [p.x + t[1] * 0.55, p.y + t[2] * 0.42, p.z + t[3] * 0.62, t[4] * 0.80], [p.x + t[1], p.y + t[2], p.z + t[3], 0.004]], m, t[0] * 0.2, on)
-            }
+            c.tube(HEAD, HORN, [[0.20, y + 0.24, z + 0.02, 0.150], [0.37, y + 0.48, z - 0.18, 0.140], [0.60, y + 0.68, z - 0.48, 0.120], [0.82, y + 0.78, z - 0.84, 0.092], [0.95, y + 0.96, z - 1.16, 0.058], [0.90, y + 1.26, z - 1.32, 0.004]], m, 0.1, on)
+            c.tube(HEAD, HORN, [[0.36, y + 0.06, z - 0.16, 0.090], [0.55, y + 0.14, z - 0.40, 0.082], [0.72, y + 0.14, z - 0.68, 0.060], [0.84, y + 0.22, z - 0.92, 0.036], [0.86, y + 0.40, z - 1.06, 0.004]], m, 0.2, on)
+            // Spines at the end of the brow and at the corner of the jaw.
+            c.tube(HEAD, FINGER, [[0.32, y + 0.20, z + 0.12, 0.070], [0.42, y + 0.29, z - 0.04, 0.052], [0.52, y + 0.42, z - 0.20, 0.003]], m, 0.3, on)
+            c.tube(HEAD, FINGER, [[0.34, y - 0.27, z + 0.02, 0.070], [0.45, y - 0.31, z - 0.16, 0.052], [0.56, y - 0.29, z - 0.38, 0.003]], m, 0.4, on)
         }
+    }
+    if s.form != TSUNAGON { return }
+    for k in 0..3 {
+        let a = 0.36 - 0.46 * k.to_f32()
+        let (sn, cs) = std.f32.sin_cos(a)
+        let r = s.plan.skull_r
+        let long = [0.26f32, 0.42, 0.46][k]
+        let from = v3(0.0, y + r[1] * cs * 0.92, z + r[2] * sn * 0.92)
+        c.tube(HEAD, FINGER, [[0.0, from.y, from.z, 0.088], [0.0, from.y + long * 0.52, from.z - long * 0.42, 0.058], [0.0, from.y + long * 0.80, from.z - long * 1.05, 0.003]], 1.0, 0.5, on)
     }
 }

@@ -65,8 +65,8 @@ const moduleOf = (name: string) => GROWN_FROM[name]?.[0] ?? name;
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
 const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65 };
 
-/** Forms whose shine also holds see-through cloud. It is laid over the picture, where the shine of the others is only added. */
-const VEILED = ['thunderhoo'];
+/** Forms whose shine also holds see-through cloud or water. It is laid over the picture, where the shine of the others is only added. */
+const VEILED = ['thunderhoo', 'tsunagon'];
 
 // Two doors a creature may have on top of Hoozap's:
 //   NAME_bones(stage, pose, 36, time, out, room)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and

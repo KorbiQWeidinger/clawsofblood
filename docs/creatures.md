@@ -128,6 +128,7 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 
 - **`shape/plan.blood` is one table of sizes per form.** Skin, fins, wings, horns and joints all follow from it, so a change to a form is a change of its numbers.
 - **`shape/skin.blood` is a field**: every point of space knows how far it is from the body, and the net of the skin is found where that is 0. Limbs melt into the body without seams. Points beside the mouth are moved onto its two lips, or it would open in teeth.
+- **`shape/streams.blood` is the water round Tsunagon.** The net only knows the middle line of each limb and its joints, so the water follows every move; the shader winds it round and lets it flow.
 - **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
 - **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `Wish`) and says where the dragon is. `creature.blood` holds the facts of each form as data: speeds, ceiling, points. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
