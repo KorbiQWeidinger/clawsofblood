@@ -189,3 +189,18 @@ test "the attacks of the ice wolf are clean, and begin and end in silence" {
         for side in 0..2 { assert h.out[side * h.n].abs() < 0.002 && h.out[side * h.n + h.n - 1].abs() < 0.002 }
     }
 }
+
+test "the wind over the ice closes on itself, and the ice sings when it cracks" {
+    let wind = hear(66, 0.0, 0.0, 1)
+    assert clean(wind)
+    for side in 0..2 {
+        let at = side * wind.n
+        let usual: f32 = 0.0
+        for i in 1..wind.n { usual = std.f32.max(usual, (wind.out[at + i] - wind.out[at + i - 1]).abs()) }
+        assert (wind.out[at] - wind.out[at + wind.n - 1]).abs() < usual * 0.7
+    }
+    let near = hear(67, 0.7, 40.0, 2)
+    let far = hear(67, 0.7, 400.0, 2)
+    assert clean(near) && clean(far) && power(far) < power(near) * 0.5
+    for side in 0..2 { assert near.out[side * near.n].abs() < 0.001 && near.out[side * near.n + near.n - 1].abs() < 0.001 }
+}

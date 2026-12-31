@@ -126,6 +126,28 @@ How it is drawn (`host.ts`): solid things and the sky first, then a copy of that
 - A sheet of water has no thickness: when the camera is within 22 cm of it, it is moved above or below.
 - Shares of land and sea are tested. After a change to `land.blood` that makes one island steeper, the ways are the first test to fail.
 
+## Rimefall
+
+The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn, its pages and some shapes began as copies of Coralmere's.
+
+| Rule | Where it lives |
+|---|---|
+| The sea stands at height 0 and the ice at 0.28. The ground has one height everywhere; what stands over open space is a thing, not ground. | `land.blood` |
+| Each mass of land is the cell around one point, and the fjords run along the lines between the cells, so they all hang together. | `Land.shore` |
+| More than two thirds of all land and ice around a place can be walked in one piece. Every mass of land has a side where snow climbs slowly. | `lie`, test |
+| The plates of ice are drawn, stood on and cracked by the same lines. Where a plate is missing the water is open. | `plate`, `Land.ice`, `floe`, test |
+| A frozen fall hangs only where a cliff is steep and high, and its foot stands in the ice. | `Land.falls`, `curtain` |
+| A den lies on a gentle slope with its door toward the water, no snow in it and nothing before it. | `Land.shelters`, test |
+| Crystals grow where rock breaks through the snow and along the water. Boulders lie by the shore. Trees keep out of the wind. | `wants`, `large_in` |
+| A thing keeps its outline over distance. | test |
+
+What a creature can ask, all in `root.blood`: `rimefall_spot` (the shared record of every biome), `_floor`, `_within`, `_air`, `_homes` (the dens) and `_stands`. Ice carries like firm ground.
+
+How it is drawn (`host.ts`): solid things and the plates of ice, the sky, then a copy of that picture. The open water and the ice look at the copy to mirror it; the ice adds only its mirror in a pass of its own. Then come mist, snowflakes and the glow. The northern lights are painted onto a small picture of their own every third frame (`LIGHTS` in `shaders.blood`), which the sky, the ice and the water look up.
+
+- Patterns in the shaders repeat after 2048 metres, so every pattern of the ground needs a frequency that is a multiple of 1/2048. Otherwise a line runs through the snow.
+- The piece of land on the page of a frozen fall is closed at its edge by a wall of its own (`rim` in `host.ts`).
+
 ## Echospire
 
 The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets, and is not in the game yet.
