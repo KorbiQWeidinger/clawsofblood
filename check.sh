@@ -20,3 +20,6 @@ biomes/world.sh copy
 (cd build/world/play && blood test --release -k 'the one world:')
 echo "== TypeScript"
 ./scripts.sh check
+# The helper judges by rules it takes out of the game, see helper/build.sh. It has to go on fitting together.
+echo "== helper"
+helper/build.sh

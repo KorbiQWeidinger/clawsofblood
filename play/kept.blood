@@ -6,21 +6,27 @@
 /// own: a win counts for the one he is.
 ///
 /// It is written down as plain numbers: which way of writing it is, the one worn, how often the player has died, the species
-/// of the one worn, and how many species have got somewhere; for each of these its number, its experience and its points in
-/// the six of `Powers`; then three for every creature: its species, its number and when it was won in milliseconds since
-/// 1970. The levels and the points still to spend follow from that. Every step from one note to the next follows from the
-/// note and what happened, so others can check it.
+/// of the one worn, how many species have got somewhere, and until when his wins are paid for, see `WIN`; for each species its
+/// number, its experience and its points in the six of `Powers`; then three for every creature: its species, its number and how
+/// many seconds after the one before it was won, the first one since 1970. The levels and the points still to spend follow from
+/// that. Every step from one note to the next follows from the note and what happened, so others can check it.
 namespace play
 
 /// The way of writing. It changes when the meaning of the numbers does.
-const FORM: f64 = 5.0
+const FORM: f64 = 6.0
 /// The number of the rules in `fair` below. Raise it whenever they, the note or the numbers in powers.blood change, and put the
 /// helper online again (docs/together.md): it only judges pages with the number it was built with.
-pub const RULES: u32 = 7
+pub const RULES: u32 = 8
 /// Numbers before those of the species, for each species, and before the creatures up to form 4.
-const HEAD: u64 = 5
+const HEAD: u64 = 6
+const HEAD_FIVE: u64 = 5
 const EACH: u64 = 8
 const OLD_HEAD: u64 = 10
+/// Which way of writing first had species, and which one still told every time by itself, in milliseconds.
+const WITH_SPECIES: f64 = 5.0
+/// The most creatures anybody has. Then a win only counts as experience: with more of them the note would not fit into one
+/// message any more, `NOTE_MOST` in net/keep.blood, and nobody could sign it.
+pub const HELD: u64 = 840
 /// How many species there can be, see beasts.blood.
 pub const SPECIES: u64 = 10
 
@@ -30,13 +36,23 @@ pub const COMMON_FIRST: f32 = 1.0
 /// Whether a species begins again at level 1 after its last one is gone.
 pub const AFRESH: bool = true
 
+/// **How quickly wins count**, in seconds. Every win costs time: so much for one over a wild one, more when the experience can
+/// only come from other players, and a little for every death. The note says until when all of it is paid for, and nobody
+/// signs a note that is paid for only in the future. So whoever is quicker for a while has all he won, and the others sign a
+/// little later. `WIN_CREDIT` seconds before the last stone count too, for a few quick ones after a quiet time.
+pub const WIN: f64 = 15.0
+pub const WIN_PERSON: f64 = 30.0
+const DEATH_COST: f64 = 5.0
+const WIN_CREDIT: f64 = 60.0
+
+/// `time` is in whole seconds since 1970.
 @derive(Copy)
 pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
 /// How far one species has come.
 @derive(Copy)
 pub struct Line { pub experience: u64 = 0, pub powers: Powers = Powers {} }
 
-pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub species: u32 = OWLS, pub deaths: u32 = 0, pub lines: [Line; 10] = [Line {}; 10] }
+pub struct Kept { pub all: Vec<Won> = [], pub worn: u32 = 0, pub species: u32 = OWLS, pub deaths: u32 = 0, pub paid: f64 = 0.0, pub lines: [Line; 10] = [Line {}; 10] }
 
 /// Somebody who has only the one they begin as.
 pub fn begin(species: u32, own: u32) -> Kept { Kept { all: [Won { species, seed: own, time: 0.0 }], worn: own, species } }
@@ -65,12 +81,12 @@ pub fn Kept.lives(k: Kept, species: u32) -> u64 {
 pub fn Kept.add(mut k: Kept, w: Won) {
     let last: f64 = if k.all.len() > 0 { k.all[k.all.len() - 1].time } else { 0.0 }
     // A clock that was set back does not change the order.
-    k.all.push(Won { time: std.f64.max(w.time, last), ..w })
+    k.all.push(Won { time: std.f64.max(std.f64.floor(w.time), last), ..w })
 }
 
 /// Somebody of this level was beaten: he is won, and it counts as experience, see `gain`. `person` when it was another player.
 pub fn Kept.beat(mut k: Kept, w: Won, level: u32, person: bool) {
-    k.add(w)
+    if k.all.len() < HELD { k.add(w) }
     let l = k.line()
     l.experience += gain(l.experience, level, person)
     k.lines[k.species.to_u64()] = l
@@ -136,7 +152,7 @@ pub fn Kept.lose(mut k: Kept, met: [f32], time: f64) -> u32 {
     if k.lives(k.species) == 0 && AFRESH { k.lines[k.species.to_u64()] = Line {} }
     if k.all.len() == 0 {
         if next == lost { next += 1 }
-        k.all.push(Won { species: k.species, seed: next, time })
+        k.add(Won { species: k.species, seed: next, time })
     }
     if !k.has(k.species, k.worn) {
         let same: Vec<Won> = [w for w in k.all if w.species == k.species]
@@ -150,16 +166,18 @@ pub fn Kept.lose(mut k: Kept, met: [f32], time: f64) -> u32 {
 
 pub fn Kept.numbers(k: Kept) -> Vec<f64> {
     let far: Vec<u64> = [i for i in 0..SPECIES if k.lines[i].experience > 0]
-    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.deaths.to_f64(), k.species.to_f64(), far.len().to_f64()]
+    let out: Vec<f64> = [FORM, k.worn.to_f64(), k.deaths.to_f64(), k.species.to_f64(), far.len().to_f64(), k.paid]
     for i in far {
         out.push(i.to_f64())
         out.push(k.lines[i].experience.to_f64())
         for n in k.lines[i].powers.each() { out.push(n.to_f64()) }
     }
+    let last: f64 = 0.0
     for w in k.all {
         out.push(w.species.to_f64())
         out.push(w.seed.to_f64())
-        out.push(w.time)
+        out.push(w.time - last)
+        last = w.time
     }
     out
 }
@@ -167,12 +185,14 @@ pub fn Kept.numbers(k: Kept) -> Vec<f64> {
 /// A whole number that fits.
 priv fn whole(x: f64) -> Option<u32> { if x >= 0.0 && x < 4294967296.0 && std.f64.floor(x) == x { .Some(x.to_u32()) } else { .None } }
 
+priv fn head_of(n: [f64]) -> u64 { if n[0] == WITH_SPECIES { HEAD_FIVE } else { HEAD } }
+
 /// Where the creatures begin in a note, and nothing if it is none.
 priv fn body_of(n: [f64]) -> Option<u64> {
     if n.len() >= OLD_HEAD && n[0] == 4.0 { return .Some(OLD_HEAD) }
-    if n.len() < HEAD || n[0] != FORM { return .None }
+    if n.len() < HEAD_FIVE || n[0] == FORM && n.len() < HEAD || n[0] < WITH_SPECIES || n[0] > FORM || std.f64.floor(n[0]) != n[0] { return .None }
     let .Some(far) = whole(n[4]) else { return .None }
-    let at = HEAD + far.to_u64() * EACH
+    let at = head_of(n) + far.to_u64() * EACH
     if far.to_u64() > SPECIES * 4 || at > n.len() { .None } else { .Some(at) }
 }
 
@@ -187,7 +207,7 @@ pub fn newer(n: [f64]) -> bool {
         if whole(n[o]) is .Some(species) { if !known(species) { return true } }
         o += 3
     }
-    if n[0] == FORM { for i in 0..(at - HEAD) / EACH { if whole(n[HEAD + i * EACH]) is .Some(species) { if !known(species) { return true } } } }
+    if n[0] >= WITH_SPECIES { for i in 0..(at - head_of(n)) / EACH { if whole(n[head_of(n) + i * EACH]) is .Some(species) { if !known(species) { return true } } } }
     false
 }
 
@@ -204,20 +224,23 @@ pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept {
     }
     let .Some(at) = body_of(n) else { return begin(species, own) }
     let k = Kept {}
+    let last: f64 = 0.0
     for i in 0..(n.len() - at) / 3 {
         let o = at + i * 3
         let .Some(species) = whole(n[o]) else { continue }
         let .Some(seed) = whole(n[o + 1]) else { continue }
         if !known(species) || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
-        k.add(Won { species, seed, time: n[o + 2] })
+        last = if n[0] == FORM { last + n[o + 2] } else { n[o + 2] / 1000.0 }
+        k.add(Won { species, seed, time: last })
     }
     if k.all.len() == 0 { return begin(species, own) }
     let _ = k.wear(k.all[0].species, k.all[0].seed)
-    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] == FORM { whole(n[3]) ?? OWLS } else { OWLS }, seed) }
+    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] >= WITH_SPECIES { whole(n[3]) ?? OWLS } else { OWLS }, seed) }
     k.deaths = whole(n[2]) ?? 0
     if n[0] == 4.0 { k.lines[OWLS.to_u64()] = line_from(n, 3) } else {
-        for i in 0..(at - HEAD) / EACH {
-            let o = HEAD + i * EACH
+        if n[0] == FORM && n[5] >= 0.0 && n[5] < 1.0e12 { k.paid = std.f64.floor(n[5]) }
+        for i in 0..(at - head_of(n)) / EACH {
+            let o = head_of(n) + i * EACH
             // A species of which nobody is left has got nowhere.
             if whole(n[o]) is .Some(species) { if known(species) && k.lives(species) > 0 { k.lines[species.to_u64()] = line_from(n, o + 1) } }
         }
@@ -236,66 +259,87 @@ priv fn line_from(n: [f64], o: u64) -> Line {
     l
 }
 
-/// The quickest a very good player beats one after the other, in seconds.
-const QUICK: f64 = 5.0
-
-/// How many of species `species` in `a` are not in `b`.
-priv fn missing(a: [Won], b: [Won], species: u32) -> u64 {
-    let left: Vec<u32> = [w.seed for w in b if w.species == species]
-    let n: u64 = 0
-    for w in a {
-        if w.species != species { continue }
-        let found: Option<u64> = .None
-        for i in 0..left.len() { if left[i] == w.seed { found = .Some(i) } }
-        if found is .Some(i) { let _ = left.try_remove(i) } else { n += 1 }
+/// How many wins it takes at least from one experience to the other, all of them over somebody as far above him as counts, and
+/// `ENDLESS` for more than anybody has.
+const ENDLESS: u64 = 10000
+priv fn takes(from: u64, to: u64, person: bool) -> u64 {
+    let (most, n) = (from, 0u64)
+    while most < to && n < ENDLESS {
+        n += 1
+        most += gain(most, LEVELS + ABOVE, person)
     }
     n
 }
 
-/// Whether the note `after` can honestly follow `before` within so many seconds. An empty `before` means a new player. The
-/// devices of other players ask this before they sign.
-pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
-    if newer(before) || newer(after) { return false }
+/// Until when the note `after` has to be paid for if it follows `before`, written at `since`, see `WIN`. Nothing when it can't
+/// follow at all. An empty `before` means a new player. The page writes it into the note that others shall sign.
+pub fn bill(before: [f64], after: [f64], since: f64) -> Option<f64> {
+    if newer(before) || newer(after) { return .None }
     let b = kept_from(after, OWLS, 0)
     // Read and written again it has to be the same, so nothing in it was left out as nonsense.
     let same = b.numbers()
-    if same.len() != after.len() || !(seconds >= 0.0) { return false }
-    for i in 0..same.len() { if same[i] != after[i] { return false } }
-    let a = if before.len() == 0 { begin(b.all[0].species, b.all[0].seed) } else { kept_from(before, OWLS, 0) }
-    if b.deaths < a.deaths || before.len() == 0 && (b.deaths > 0 || !starts(a.species)) { return false }
+    if same.len() != after.len() { return .None }
+    for i in 0..same.len() { if same[i] != after[i] { return .None } }
+    if before.len() == 0 { return if b.deaths == 0 && starts(b.species) && same_as(b, begin(b.species, b.worn)) { .Some(0.0) } else { .None } }
+    let a = kept_from(before, OWLS, 0)
+    if b.deaths < a.deaths { return .None }
     let deaths = (b.deaths - a.deaths).to_u64()
-    let wins = 1 + std.f64.min(seconds / QUICK, 1.0e6).to_u64()
-    if deaths > wins { return false }
-    // Nothing says whom he has beaten, so all may have been players far above him. Every win counts for one species.
-    let (lost, fresh, needs, grown): (u64, u64, u64, u64) = (0, 0, 0, 0)
-    let ended = false
-    for i in 0..SPECIES {
-        let s = i.to_u32()
-        let gone = missing(a.all, b.all, s)
-        lost += gone
-        fresh += missing(b.all, a.all, s)
-        let (p, q) = (a.lines[i], b.lines[i])
-        if gone > 0 && gone == a.lives(s) {
-            // All of them are gone, so it may have begun again.
-            ended = true
-            if q.experience < p.experience { p.experience = 0 }
-            p.powers = Powers {}
-        }
-        if q.experience < p.experience { return false }
-        for v in 0..THINGS.to_u64() { if q.powers.each()[v] < p.powers.each()[v] { return false } }
-        grown += q.experience - p.experience
-        let most = p.experience
-        while most < q.experience {
-            needs += 1
-            if needs > wins { return false }
-            most += gain(most, LEVELS + ABOVE, true)
+    // Who stays keeps his place and his time, and whoever is new comes behind them.
+    let gone: [u64; 10] = [0; 10]
+    let (lost, kept): (u64, u64) = (0, 0)
+    for w in a.all {
+        if kept < b.all.len() && b.all[kept].species == w.species && b.all[kept].seed == w.seed && b.all[kept].time == w.time { kept += 1 } else {
+            gone[w.species.to_u64()] += 1
+            lost += 1
         }
     }
-    // Nobody disappears without a death. When all are gone it goes on with one somebody new.
-    if lost > deaths { return false }
-    let given: u64 = if lost == a.all.len() && fresh > 0 { 1 } else { 0 }
-    // Whoever came and went in between was won too.
-    if fresh + deaths - lost > wins + given { return false }
+    // Nobody disappears without a death.
+    if lost > deaths { return .None }
+    // Every win brings a creature, also those who came and went in between. When all are gone it goes on with one somebody
+    // new, who was not won.
+    let fresh = b.all.len() - kept
+    let most = fresh + deaths - lost
+    let least = if lost == a.all.len() && fresh > 0 { most - 1 } else { most }
+    // Nothing says whom he has beaten, so all may have been far above him. Every win counts for one species.
+    let (wild, people, grown): (u64, u64, u64) = (0, 0, 0)
+    let ended = false
+    for i in 0..SPECIES {
+        let (p, q) = (a.lines[i], b.lines[i])
+        if gone[i] > 0 && gone[i] == a.lives(i.to_u32()) {
+            // All of them are gone, so it may have begun again, and it has if nobody else was won.
+            ended = true
+            if q.experience < p.experience || least == 0 && q.experience == p.experience { p.experience = 0 }
+            p.powers = Powers {}
+        }
+        if q.experience < p.experience { return .None }
+        for v in 0..THINGS.to_u64() { if q.powers.each()[v] < p.powers.each()[v] { return .None } }
+        grown += q.experience - p.experience
+        wild += takes(p.experience, q.experience, false)
+        people += takes(p.experience, q.experience, true)
+    }
     // Of a species that came and went in between nothing is left, neither its experience.
-    ended || deaths > lost || grown >= worth(1, 1) * fresh
+    if !ended && deaths == lost && grown < worth(1, 1) * fresh { return .None }
+    // Whoever has as many as he can hold wins without a new one.
+    if a.all.len() + most >= HELD { most = std.num.max(most, wild) }
+    if people > most || wild >= ENDLESS { return .None }
+    // One over a player gives twice as much, so there were at least so many of them.
+    let persons = if wild > most { std.num.min(wild - most, most) } else { 0u64 }
+    let wins = std.num.max(least, std.num.min(wild, most))
+    if wins + deaths == 0 { return .Some(a.paid) }
+    .Some(std.f64.max(a.paid, since - WIN_CREDIT) + wins.to_f64() * WIN + persons.to_f64() * (WIN_PERSON - WIN) + deaths.to_f64() * DEATH_COST)
+}
+
+/// Whether two are the same but for what is paid.
+priv fn same_as(a: Kept, b: Kept) -> bool {
+    let (p, q) = (a.numbers(), b.numbers())
+    if p.len() != q.len() { return false }
+    for i in 0..p.len() { if p[i] != q[i] && i != 5 { return false } }
+    true
+}
+
+/// Whether the note `after`, written at `now`, can honestly follow `before`, written at `since`. The devices of other players
+/// ask this before they sign.
+pub fn fair(before: [f64], after: [f64], since: f64, now: f64) -> bool {
+    let .Some(until) = bill(before, after, since) else { return false }
+    now >= since && after[5] >= until && after[5] <= now
 }
