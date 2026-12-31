@@ -1,0 +1,108 @@
+/// Checks the mole, his packed form and his joints, which the shaders trust blindly.
+namespace magmole
+
+test "every vertex is finite, of a known material and part, and has a direction to be lit by" {
+    let c = grow(0)
+    for p in c.verts {
+        assert p.pos.x.abs() < 1.2 && p.pos.y > -0.09 && p.pos.y < 1.4 && p.pos.z.abs() < 1.35
+        assert p.kind <= EMBER && p.part <= FEET
+        assert (p.normal.length_sq() - 1.0).abs() < 0.01
+        assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+        assert p.leaf[0] >= 0.0 && p.leaf[0] <= 1.0 && p.leaf[1] >= 0.0 && p.leaf[1] <= 1.0
+        assert p.pull.a < JOINTS && p.pull.b < JOINTS && p.pull.k >= 0.0 && p.pull.k <= 1.0
+    }
+}
+
+test "every index points at a vertex, three to a triangle, and only sparks are see-through" {
+    let c = grow(0)
+    assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.halo.len() > 0 && c.halo.len() % 3 == 0
+    for i in c.index { assert c.verts[i.to_u64()].kind < EMBER }
+    for i in c.halo { assert c.verts[i.to_u64()].kind == EMBER }
+}
+
+test "from far away he needs far fewer triangles" {
+    let full = grow(0).index.len()
+    let light = grow(1).index.len()
+    assert full / 3 < 80000 && light * 2 < full && grow(2).index.len() * 3 < light * 2
+}
+
+test "the skin is closed: every edge of it belongs to two squares" {
+    let c = Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new() }
+    let _ = c.skin(0.04)
+    // Each corner of a closed net is met as often as it is left: count directed edges.
+    let edges: Map<u64, i64> = Map.new()
+    for t in 0..c.index.len() / 3 {
+        for k in 0..3 {
+            let a = c.index[t * 3 + k].to_u64()
+            let b = c.index[t * 3 + (k + 1) % 3].to_u64()
+            let key = std.num.min(a, b) * 1000000 + std.num.max(a, b)
+            edges.insert(key, (edges.lookup(key) ?? 0) + 1)
+        }
+    }
+    let odd: u64 = 0
+    edges.for_each { _, n => if n % 2 != 0 { odd += 1 } }
+    assert odd == 0
+}
+
+test "skin and shell are the same on both sides" {
+    let c = grow(2)
+    let left: f32 = 0.0
+    let right: f32 = 0.0
+    for p in c.verts { if p.kind != PLATE || p.leaf[1] < 0.5 { if p.kind == PLATE { if p.pos.x > 0.0 { left += p.pos.x } else { right -= p.pos.x } } } }
+    assert (left - right).abs() < left * 0.05
+    for i in 0..50 {
+        let p = v3(piece(i, 90), piece(i, 91), piece(i, 92) * 2.0 - 1.0)
+        assert off(p) == off(on_side(p, -1.0))
+    }
+}
+
+test "his shell covers his back in many plates, with one mark" {
+    let c = grow(0)
+    let marks: u64 = 0
+    let plates: u64 = 0
+    for p in c.verts { if p.kind == MARK { marks += 1 } else if p.kind == PLATE { plates += 1 } }
+    assert marks > 20 && marks < 200 && plates > 3000
+}
+
+test "with a pose of nothing he hardly moves, and every joint keeps its length" {
+    let still: [f32; 36] = [0.0; 36]
+    let all = pose(still, 0.0)
+    let at = joint_places()
+    for i in 0..JOINTS { assert all[i].of(at[i]).distance(at[i]) < 0.03 }
+    for curl in [0.0f32, 0.3, 0.7, 1.0] {
+        let r: [f32; 36] = [0.0; 36]
+        r[11] = curl
+        r[28] = 0.15
+        r[29] = 0.10
+        let all = pose(r, 0.7)
+        for j in [FORELEG, FORELEG + 3, HINDLEG, HINDLEG + 3] {
+            assert (all[j].of(at[j + 1]).distance(all[j + 1].of(at[j + 1]))) < 0.01
+            assert (all[j + 1].of(at[j + 2]).distance(all[j + 2].of(at[j + 2]))) < 0.01
+        }
+        for t in all { assert (t.q.x * t.q.x + t.q.y * t.q.y + t.q.z * t.q.z + t.q.w * t.q.w - 1.0).abs() < 0.01 }
+    }
+}
+
+test "looks are as rare as the table says" {
+    let seen: [u64; 5] = [0; 5]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..5 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert kind_of(0) == COMMON_LOOK && traits_of(0)[0] == 1.0 && traits_of(4821) != traits_of(0)
+}
+
+test "the doors refuse what does not fit" {
+    let words: [u32; 4] = [0; 4]
+    let counts: [u32; 3] = [0; 3]
+    let few: [f32; 3] = [0.0; 3]
+    assert build_form(0, 0, mut words, mut counts) == 0 && counts[0] > 0
+    assert build_form(0, 10, mut words, mut counts) == 0
+    assert bones(0, [0.0f32, 0.0], 0.0, mut few) == 0 && traits(0, 0.0, mut few) == 0
+}
+
+test "every shader is there, and has one way in" {
+    for id in 0..5u32 { assert shader(id).len() > 100 && std.text.split(shader(id), "void main(){").len() == 2 }
+    assert shader(9).len() == 0
+}

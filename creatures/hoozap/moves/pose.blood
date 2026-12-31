@@ -2,15 +2,12 @@
 /// read by `creatures/hoozap/rig/rig.blood`, whose top says what each one means.
 namespace hoozap_moves
 
-/// Metres to one unit of his mesh. With this his wings span about two metres.
+/// Metres to one unit of Hoozap's mesh, for the other forms see creature.blood. With this his wings span about two metres.
 pub const SIZE: f32 = 0.30
 /// The joints `rig`, then the turn of the head as an axis as long as its angle, one number that is free for how much charge he
 /// shows, and from `FEET` on the joints `feet`.
 pub const JOINTS: u64 = 40
 pub const FEET: u64 = 32
-/// The ankle in the rest pose, down from his middle, and how high it is above the sole, in units of the mesh.
-const ANKLE: f32 = 1.20
-const SOLE: f32 = 0.15
 
 /// Follows a goal like something with weight on a spring.
 @derive(Copy)
@@ -158,7 +155,8 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     // On the ground he rises and sinks twice in a step, once over each foot.
     let bob = std.f32.cos((b.pace * 2.0 - 0.5) * std.f32.TAU) * mix(0.010, 0.030, smooth(WALK, RUN, b.speed)) * smooth(0.1, 0.8, b.speed)
     let firm = if b.on == .Ground { 1.0 } else { 0.0 }
-    p.heave = deep * (0.10 * stroke(beat - 0.30)) * -1.0 * (1.0 - stand) + firm * (bob + 0.006 * std.f32.sin(p.clock * 1.75)) - std.f32.clamp(p.knee.at, -0.05, 0.13) * firm - weak * mix(0.40, 0.05, firm)
+    let body = b.body()
+    p.heave = body.grown() * (deep * (0.10 * stroke(beat - 0.30)) * -1.0 * (1.0 - stand) + firm * (bob + 0.006 * std.f32.sin(p.clock * 1.75)) - std.f32.clamp(p.knee.at, -0.05, 0.13) * firm - weak * mix(0.40, 0.05, firm))
     let sway = 0.020 * std.f32.sin(p.clock * 1.9) + 0.012 * std.f32.sin(p.clock * 3.7 + 1.0)
     let change = std.f32.clamp(p.roll.v, -2.5, 2.5)
     for k in 0..2 {
@@ -189,13 +187,13 @@ priv fn Pose.set(mut p: Pose, b: Bird) {
     let tip = std.f32.asin(std.f32.clamp(-p.chest.y, -1.0, 1.0)) + std.f32.atan(b.slope)
     for k in 0..2 {
         let (fore, high, swing) = b.foot(k)
-        let down = -(STAND + p.heave) + fore * b.slope + high + SOLE * SIZE
-        let at = p.inside(math.Vec3.new(sy * fore, down, -cy * fore)).scale(1.0 / SIZE)
+        let down = -(body.stand() + p.heave) + fore * b.slope + high + body.sole * body.unit
+        let at = p.inside(math.Vec3.new(sy * fore, down, -cy * fore)).scale(1.0 / body.unit)
         let o = FEET + k * 4
         // Before he touches down his legs reach forward.
         let reach = if b.on == .Landing { 0.5 } else { 0.0 }
         p.joints[o] = mix(reach * stand, at.z + 0.02, firm * stand)
-        p.joints[o + 1] = mix(0.0, at.y + ANKLE, firm * stand)
+        p.joints[o + 1] = mix(0.0, at.y + body.ankle, firm * stand)
         let off = std.f32.sin(swing * std.f32.TAU) * mix(0.35, 0.8, smooth(WALK, RUN, b.speed)) * sat(b.speed)
         p.joints[o + 2] = stand * (tip / flat - off)
         p.joints[o + 3] = stand * 0.5 * std.f32.sin(swing * std.f32.PI) * sat(b.speed)

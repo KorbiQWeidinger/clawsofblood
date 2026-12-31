@@ -1,0 +1,29 @@
+/// Basalt Shell: he curls up into a ball of rock. As long as he lies there hardly anything gets through to him, but his
+/// strength must not come back either, or he could stay in there for ever: whoever keeps his stamina sees to that.
+namespace magmole_moves
+
+pub const SHELL_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.BURST, level: 10, cost: 0.30, hurt: 0, reach: 0.0, windup: 0.30, busy: 3.60, lasts: 3.75 }
+/// The second in which he opens again, and how much gets through until then.
+const OPENS: f32 = 3.20
+const THROUGH: f32 = 0.15
+
+pub fn Attack.shell_through(a: Attack) -> f32 { if a.time > SHELL_FACTS.windup && a.time < OPENS { THROUGH } else { 1.0 } }
+
+pub fn shell_pose(mut j: [f32; 36], t: f32) {
+    let shut = hill(0.02, 0.32, OPENS, OPENS + 0.42, t)
+    let hop = hill(0.02, 0.15, 0.17, 0.30, t)
+    let lands = hill(0.28, 0.34, 0.36, 0.50, t)
+    j[0] += 0.16 * hop - 0.05 * lands
+    j[11] = std.f32.max(j[11], shut)
+    j[14] = std.f32.max(j[14], 0.8 * hill(0.02, 0.18, 0.26, 0.42, t))
+}
+
+/// Where he drops, dust and chips fly up in a ring.
+pub fn Attack.shell_show(a: Attack, m: Mole, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
+    let s = a.time - 0.31
+    if s < 0.0 { return }
+    let at = m.spot(0.0, 0.0, 0.0)
+    stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed(), at, size: 0.30, way: [0.75, 0.0, 0.0], more: 30.0 })
+    fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: 0.8 * hill(0.0, 0.04, 0.25, 1.1, s), time: a.time, seed: a.seed(), at, size: 1.5 })
+    fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, strong: 0.7, time: s, seed: a.seed(), at, size: 0.9 })
+}

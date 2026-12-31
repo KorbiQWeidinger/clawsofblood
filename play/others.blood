@@ -7,6 +7,8 @@ namespace play
 /// a: yaw in the low 16 bits, climb in the high ones. b: lean, speed, effort, tuck, 8 bits each from the lowest.
 /// c: where in the beat he is, what his wings carry, how far he is asked to turn, then the flags.
 ///
+/// The highest two bits of c hold which of his forms he has.
+///
 /// While he is being born and hangs in the air, `BORN` is set, a holds the number of his birth in place of the climb, and
 /// b how long ago it began, in hundredths of a second.
 ///
@@ -19,6 +21,7 @@ const BEATING: u32 = 1
 const BORN: u32 = 2
 const LANDS: u32 = 4
 const GROUND: u32 = 8
+const WHICH: u32 = 30
 const SPARED: u32 = 1 << 20
 const STUNNED: u32 = 1 << 21
 
@@ -49,13 +52,13 @@ priv fn stand_of(d: u32) -> Stand {
 
 pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
-    if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), BORN << 24, s.word()] }
+    if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), (BORN << 24) | (b.form << WHICH), s.word()] }
     let foot = b.on == .Ground
     let flags = (if b.beating { BEATING } else { 0u32 }) | (if foot { GROUND } else if b.on == .Landing { LANDS } else { 0u32 })
     [
         yaw | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
         narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (if foot { narrow(b.slope, -1.0, 1.0, 255.0) } else { narrow(b.tuck, 0.0, 1.0, 255.0) } << 24),
-        narrow(if foot { b.pace } else { b.beat }, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
+        narrow(if foot { b.pace } else { b.beat }, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24) | (b.form << WHICH),
         s.word(),
     ]
 }
@@ -64,12 +67,14 @@ pub fn unpack(form: [u32; 4], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Com
     let stand = stand_of(form[3])
     let (a, b, c) = (form[0], form[1], form[2])
     let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
-    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { x, y, z, yaw, speed: HANG * ABOUT, swift: ABOUT }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, stand) }
+    // Nobody has a form that his level does not open.
+    let which = std.num.min(c >> WHICH, hoozap_moves.grown_at(stand.level))
+    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { form: which, x, y, z, yaw, speed: HANG * ABOUT, swift: ABOUT }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, stand) }
     let flags = c >> 24
     let foot = flags & GROUND != 0
     let part = widen(c & 0xff, 0.0, 1.0, 255.0)
     (hoozap_moves.Bird {
-        x, y, z, yaw
+        form: which, x, y, z, yaw
         climb: widen(a >> 16, -1.6, 1.6, 65535.0)
         bank: widen(b & 0xff, -1.6, 1.6, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0)
         effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: if foot { 0.0 } else { widen(b >> 24, 0.0, 1.0, 255.0) }
@@ -99,6 +104,8 @@ pub struct Other {
     /// What he is in a fight, see rivals.blood.
     pub me: Fighter
     pub calm: bool = true
+    /// How the last attack I saw hit him met his type, until his health tells of it.
+    meets: f32 = 1.0
     /// For how many seconds what I think I did to him counts more than what he says.
     guess: f32 = 0.0
     /// Seconds since one of us two struck at the other.
@@ -163,6 +170,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.bank += (goal.bank - b.bank) * q
     b.speed += (goal.speed - b.speed) * q
     b.swift = goal.swift
+    b.form = goal.form
     b.effort += (goal.effort - b.effort) * q
     b.tuck += (goal.tuck - b.tuck) * q
     b.load += (goal.load - b.load) * q
@@ -171,7 +179,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.on = goal.on
     if b.on == .Ground {
         // His steps go on with his speed, and are pulled gently towards his.
-        let rate = hoozap_moves.gait(b.speed).0 * hoozap_moves.smooth(0.0, 0.25, b.speed)
+        let rate = b.gait().0 * hoozap_moves.smooth(0.0, 0.25, b.speed)
         o.goal.pace += rate * dt
         o.goal.pace -= std.f32.floor(o.goal.pace)
         let off = o.goal.pace - b.pace

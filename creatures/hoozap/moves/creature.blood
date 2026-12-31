@@ -1,0 +1,75 @@
+/// Hoozap's three forms as plain facts: who they are, from which level on they are open, how large they are and what they
+/// give. The rules ask here, so what an evolution changes is a number in this table and no special case anywhere else.
+namespace hoozap_moves
+
+pub const FORMS: u32 = 3
+pub const HOOZAP: u32 = 0
+pub const HOOVOLT: u32 = 1
+pub const THUNDERHOO: u32 = 2
+
+/// A body. Everything but `unit` is in units of its mesh.
+@derive(Copy)
+pub struct Body {
+    /// Metres to one unit of the mesh.
+    pub unit: f32
+    /// The ankle in the rest pose, down from his middle, and how high it is above the sole.
+    pub ankle: f32
+    pub sole: f32
+    /// How high his middle is above the ground when he stands: a little lower than his legs are long.
+    pub stands: f32
+    /// How large he looks next to Hoozap, wings and all. By this the camera keeps away.
+    pub large: f32
+}
+
+// The order is mirrored in play/forms.ts, with the names and the levels.
+pub fn body(which: u32) -> Body {
+    match which {
+        HOOZAP => Body { unit: SIZE, ankle: 1.20, sole: 0.15, stands: STAND / SIZE, large: 1.0 },
+        HOOVOLT => Body { unit: 0.34, ankle: 1.893, sole: 0.167, stands: 1.96, large: 1.33 },
+        _ => Body { unit: 0.56, ankle: 1.08, sole: 0.21, stands: 1.23, large: 1.96 },
+    }
+}
+/// The level from which on a form is open.
+priv fn opens(which: u32) -> u32 { match which { HOOZAP => 1, HOOVOLT => 15, _ => 40 } }
+/// What a form adds to health, stamina and attack, in points. None of them gets above its highest value by it.
+pub fn gives(which: u32) -> u32 { match which { HOOZAP => 0, HOOVOLT => 5, _ => 10 } }
+
+/// The highest form somebody of this level can have.
+pub fn grown_at(level: u32) -> u32 { if level >= opens(THUNDERHOO) { THUNDERHOO } else if level >= opens(HOOVOLT) { HOOVOLT } else { HOOZAP } }
+
+/// How high his middle is above the ground when he stands, in metres.
+pub fn Body.stand(k: Body) -> f32 { k.unit * k.stands }
+/// How much longer his legs are than Hoozap's.
+pub fn Body.grown(k: Body) -> f32 { k.unit * (k.ankle + k.sole) / (SIZE * 1.35) }
+
+pub fn Bird.body(b: Bird) -> Body { body(b.form) }
+/// Changes him into another form where he is. On the ground his feet stay where they stand.
+pub fn Bird.become(mut b: Bird, which: u32) {
+    if which == b.form { return }
+    let lift = body(which).stand() - b.body().stand()
+    if b.on == .Ground { b.y += lift.to_f64() }
+    b.form = which
+}
+
+test "each form follows from the one before it, comes later, is larger and gives more" {
+    for i in 1..FORMS {
+        assert opens(i) > opens(i - 1) && gives(i) > gives(i - 1) && body(i).stand() > body(i - 1).stand()
+        assert grown_at(opens(i)) == i && grown_at(opens(i) - 1) == i - 1
+    }
+    assert gives(HOOZAP) == 0 && (body(HOOZAP).stand() - STAND).abs() < 0.0001 && (body(HOOZAP).grown() - 1.0).abs() < 0.001
+}
+
+test "every form lands on its own feet, and its feet stay on the ground when it changes" {
+    let field = Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6], land: true }
+    for i in 0..FORMS {
+        let b = Bird { y: 9.0, form: i }
+        for _ in 0..1500 { b.step(Wish {}, field, 1.0 / 60.0) }
+        assert b.on == .Ground && (b.y.to_f32() - body(i).stand()).abs() < 0.01
+        let c = b
+        c.become((i + 1) % FORMS)
+        assert (c.y.to_f32() - c.body().stand()).abs() < 0.01
+        // And from there he leaps into the air again.
+        for _ in 0..90 { b.step(Wish { flap: 1.0, climb: 0.5 }, field, 1.0 / 60.0) }
+        assert b.on == .Air && b.y > 2.0
+    }
+}

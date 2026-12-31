@@ -1,0 +1,112 @@
+/// The page of the types: what there is to show, from the numbers the fights use, and the light it is drawn with.
+///
+/// `blood run play.types.main PAGE SCRIPT OUTPUT` puts both into the page. A new element in elements.blood shows up by itself.
+namespace play.types
+
+/// Everything is a flat piece of light on the screen. `kind` 0 is one type: a ball, `spot` its middle and size in pixels.
+/// 1 is what flows from the one type to the other it is strong against, broad where it begins and a point where it hits, and 2 the sparks that run along with it.
+const LIGHT_V: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform int kind; uniform vec2 size; uniform float time;
+uniform vec4 spot, ends; uniform vec3 tint, other; uniform float shine, bow;
+out vec2 k; out float q;
+float hash(float a,float b){ vec3 p=fract(vec3(a,b,a)*.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+vec2 way(float s){ vec2 a=ends.xy, b=ends.zw, m=(a+b)*.5+vec2(a.y-b.y,b.x-a.x)*bow; return mix(mix(a,m,s),mix(m,b,s),s); }
+void main(){
+  int c=gl_VertexID%6; vec2 e=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vec2 p; k=e; q=0.;
+  if(kind==0){ p=spot.xy+e*spot.z*2.2; k.y=-e.y; }
+  else {
+    int i=gl_VertexID/6;
+    if(kind==1){ q=(float(i)+e.y*.5+.5)/40.; vec2 g=normalize(way(q+.01)-way(q-.01)); p=way(q)+vec2(-g.y,g.x)*e.x*spot.z*(1.5-1.25*q); }
+    else { float a=hash(float(i),1.), b=hash(float(i),2.); q=fract(a+time*(.16+.20*b)); vec2 g=normalize(way(q+.01)-way(q-.01));
+      float off=sin(q*9.+a*40.+time)*spot.z*.6*b*(1.5-1.3*q); p=way(q)+vec2(-g.y,g.x)*off+(g*e.y*(3.+5.*b)+vec2(-g.y,g.x)*e.x)*spot.w; }
+  }
+  gl_Position=vec4(p/size*2.-1.,0.,1.); gl_Position.y=-gl_Position.y;
+}
+"""
+const LIGHT_F: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform int kind; uniform float time, shine; uniform vec3 tint, other; uniform float number;
+in vec2 k; in float q; out vec4 o;
+float hash(vec2 p){ vec3 v=fract(vec3(p.xyx)*.1031); v+=dot(v,v.yzx+33.33); return fract((v.x+v.y)*v.z); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f*=f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float cloud(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
+void main(){
+  if(kind==0){
+    vec2 p=k*2.2; float r=length(p), z=sqrt(max(0.,1.-r*r)), in_=smoothstep(1.,.97,r), edge=pow(1.-z,2.4)*in_;
+    vec2 b=p*(1.+.35*(1.-z)); vec3 c=tint*.10*in_; float t=time;
+    if(number==1.){
+      // Storm: dark clouds that turn, and lightning that finds another way again and again.
+      float n=cloud(b*2.2+vec2(t*.10,0.)); c+=tint*n*n*.75*in_;
+      for(int i=0;i<3;i++){ float f=float(i), beat=floor(t*(1.3+.4*f)+f*.37), u=fract(t*(1.3+.4*f)+f*.37), a=hash(vec2(beat,f))*6.283; vec2 d=mat2(cos(a),-sin(a),sin(a),cos(a))*b;
+        float w=(cloud(vec2(d.y*3.+beat*7.,f*9.))-.47)*1.1, l=abs(d.x-w); c+=mix(tint,vec3(1.),.65)*(.012/(l+.008))*exp(-4.*u)*in_*smoothstep(1.,.6,abs(d.y)); }
+    } else if(number==2.){
+      // Water: it fills the ball up to a swaying line, light plays below it, and bubbles rise.
+      float line=.22+.07*sin(b.x*4.+t*1.8)+.04*sin(b.x*7.-t*2.6), in2=smoothstep(.015,-.015,b.y-line)*in_, w=cloud(b*2.4+vec2(sin(t*.4),-t*.18));
+      float net=pow(1.-abs(2.*noise(b*4.5+vec2(w*2.,t*.5))-1.),7.); c+=in2*tint*(.28+.55*w+.30*b.y)+in2*mix(tint,vec3(1.),.4)*net*.6+mix(tint,vec3(1.),.6)*.8*smoothstep(.03,0.,abs(b.y-line))*in_;
+      for(int i=0;i<6;i++){ float f=float(i), u=fract(t*(.12+.05*hash(vec2(f,2.)))+f*.31); vec2 at=vec2((hash(vec2(f,floor(t*.12+f*.31)))-.5)*1.1+.04*sin(t*3.+f),-.95+u*1.1); c+=in2*vec3(.7,.9,1.)*smoothstep(.02,0.,abs(length(b-at)-.035))*.6; }
+    } else if(number==3.){
+      // Fire: flames that climb and tear off, white where they are hottest.
+      float n=cloud(vec2(b.x*2.6,b.y*1.7-t*1.25)+cloud(b*3.-vec2(0.,t*.7))*.8), h=clamp(n*1.75-.42*(b.y+.75)-.55*b.x*b.x,0.,1.);
+      c+=in_*(tint*smoothstep(.12,.5,h)*1.1+vec3(1.,.75,.25)*smoothstep(.45,.8,h)*.8+vec3(.6)*smoothstep(.72,1.,h));
+    } else if(number==4.){
+      // Frost: a crystal of ice that turns in cold mist and grows its needles anew, and snow that drifts past it.
+      float turn=t*.12, w=cloud(b*2.6+vec2(t*.08,-t*.05)); vec2 g=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*b; float a=mod(atan(g.y,g.x)+.5236,1.0472)-.5236; g=length(g)*vec2(cos(a),abs(sin(a)));
+      float reach=.80+.04*sin(t*.7), ice=smoothstep(.030,.012,g.y)*step(g.x,reach), halo=.010/(g.y+.02)*smoothstep(reach+.1,.2,g.x);
+      for(int i=0;i<5;i++){ float f=float(i), from=.14+f*.13, long_=(.30-.045*f)*(.75+.25*sin(t*.5+f*1.7)); vec2 d=g-vec2(from,0.); float u=clamp(dot(d,vec2(.5,.866)),0.,long_), l=length(d-u*vec2(.5,.866)); ice=max(ice,smoothstep(.024,.009,l+u*.02)); halo+=.004/(l+.02); }
+      c+=in_*(tint*(.16+.75*w*w)+mix(tint,vec3(1.),.7)*ice*(.75+.25*sin(g.x*22.-t*3.))+tint*halo*.45);
+      for(int i=0;i<9;i++){ float k_=float(i), u=fract(t*(.06+.05*hash(vec2(k_,3.)))+k_*.23); vec2 at=vec2((hash(vec2(k_,8.))-.5)*1.7+.12*sin(t*.8+k_*2.),1.05-u*2.1); c+=in_*vec3(1.)*smoothstep(.045,.0,length(b-at)); }
+    } else if(number==5.){
+      // Stone: slabs of rock, lit from above, that shift against each other over a warm glow.
+      vec2 g=b*2.3+vec2(3.7,1.2), i=floor(g), f=fract(g), to=vec2(0); float n1=9., n2=9., id=0.;
+      for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 o_=vec2(x,y); float a=hash(i+o_), e_=hash(i+o_+31.); vec2 d=o_+vec2(a,e_)*.8+.1+.07*sin(t*.6+vec2(a,e_)*30.)-f; float l=length(d); if(l<n1){ n2=n1; n1=l; id=a; to=d; } else if(l<n2) n2=l; }
+      float gap=n2-n1, slab=smoothstep(.05,.13,gap), rough=cloud(b*9.+id*20.), lit=.45+.75*clamp(dot(normalize(vec3(-to*1.1+(rough-.45)*.9+p*.5,.75)),normalize(vec3(-.5,.7,.6))),0.,1.);
+      c=in_*mix(vec3(1.,.72,.30)*(.55+.45*sin(t*1.3+b.x*3.+b.y*2.))*1.1,mix(tint*vec3(.75,.62,.55),tint,id)*lit*(.35+.6*rough),slab);
+    } else {
+      // One without a picture of its own yet: its light, swirling.
+      float a=atan(b.y,b.x), n=cloud(vec2(a*1.2,r*3.)+vec2(t*.15,-t*.25)+cloud(b*2.)*1.4); c+=tint*n*n*1.6*in_+vec3(.5)*pow(n,6.)*in_;
+    }
+    // The glass around it, and its light on what is near.
+    c+=mix(tint,vec3(1.),.35)*edge*.8+vec3(1.)*pow(max(0.,1.-length(p-vec2(-.42,.55))*2.8),3.)*.55*in_;
+    float out_=max(0.,r-1.); c+=tint*(1.-in_)*(.42*exp(-out_*4.5)+.5*exp(-out_*26.))*smoothstep(2.2,1.3,r);
+    o=vec4(c*shine,in_*shine*.9); return;
+  }
+  vec3 c=mix(tint,mix(tint,other,.35),q); float ends_=smoothstep(0.,.10,q)*smoothstep(1.,.97,q)*(.55+.9*q*q);
+  if(kind==1){
+    // Strands that wind round each other, and waves of light that run toward the weaker one.
+    float s=0.; for(int i=0;i<3;i++){ float f=float(i), y=.42*sin(q*7.+f*2.1-time*1.5)*sin(3.1416*q)+.22*(noise(vec2(q*14.-time*3.,f*7.))-.5); s+=.045/(abs(k.x-y)+.035); }
+    float run=pow(.5+.5*sin(q*13.-time*4.2),6.); o=vec4(c*s*(.22+.85*run)*ends_*smoothstep(1.,.4,abs(k.x))*shine,0.);
+  } else { float a=max(0.,1.-abs(k.x)), b=1.-k.y*k.y; o=vec4(mix(c,vec3(1.),.10+.45*max(0.,k.y))*a*b*b*ends_*shine*1.3,0.); }
+}
+"""
+
+/// All elements as the page's script reads them.
+fn list() -> str {
+    let all = ""
+    for n in 1..hoozap_moves.ELEMENTS + 1 {
+        let e = hoozap_moves.element(n)
+        let beats = ""
+        for b in e.beats { if b != hoozap_moves.NO_ELEMENT { beats = "${beats}${b}, " } }
+        all = "${all}{ number: $n, name: '${e.name}', beats: [$beats], light: [${e.light[0]}, ${e.light[1]}, ${e.light[2]}] }, "
+    }
+    "{ all: [$all], strong: ${hoozap_moves.STRONG}, weak: ${hoozap_moves.WEAK} }"
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let page = std.sys.Fs.read_text(args[0])?
+        let script = std.sys.Fs.read_text(args[1])?
+        std.sys.write_text(args[2], page.replace("@@TYPES@@", list()).replace("@@LIGHT@@", "`${LIGHT_V.trim()}`, `${LIGHT_F.trim()}`").replace("@@HOST@@", script))?
+    }
+}
+
+test "every type is in the list with what it beats" {
+    let text = list()
+    for n in 1..hoozap_moves.ELEMENTS + 1 { assert text.contains("number: $n, name: '${hoozap_moves.element(n).name}'") }
+    assert text.contains("strong: 1.25") && text.contains("weak: 0.8")
+}
