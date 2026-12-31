@@ -28,6 +28,8 @@ const LINGERS: f32 = 0.6
 const ANGRY: f32 = 8.0
 /// A little more stamina than he can have, because news come unevenly.
 const CREDIT: f32 = 0.12
+/// A way that leads up or down as well may be so much longer than its reach, in metres.
+const CLIMBS: f32 = 6.0
 /// So much further away than an attack reaches somebody may be on my screen, in metres.
 const DRIFT: f32 = 6.0
 
@@ -48,7 +50,7 @@ const FALLS_NOW: u32 = 2
 /// how fast he was, and whom it goes on to.
 pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 7] {
     [
-        ATTACKS | (a.kind << 8) | (if a.missed { 0x1000u32 } else { 0u32 }) | (if a.walled { 0x2000u32 } else { 0u32 }) | (std.f32.round(a.might * BEGINS[5].to_f32()).to_u32() << 16) | (a.finds << 24),
+        ATTACKS | ((a.kind & 0xf) << 8) | (((a.kind >> 4) & 3) << 14) | ((a.kind >> 6) << 30) | (if a.missed { 0x1000u32 } else { 0u32 }) | (if a.walled { 0x2000u32 } else { 0u32 }) | (std.f32.round(a.might * BEGINS[5].to_f32()).to_u32() << 16) | (a.finds << 24),
         (a.mark & 0xffffffff).to_u32(),
         a.aimed,
         narrow(std.f32.atan2(a.way.x, -a.way.z), -std.f32.PI, std.f32.PI, 65535.0) | (narrow(std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)), -1.6, 1.6, 65535.0) << 16),
@@ -60,23 +62,24 @@ pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 7] {
 /// He is beaten: by whom.
 pub fn told_fall(by: u32) -> [u32; 7] { [FALLS_NOW, by, 0, 0, 0, 0, 0] }
 
-/// Nobody can have an attack that his `level` does not open, or a higher attack value than all its points make of it.
-priv fn heard_attack(who: u32, level: u32, w: [u32; 7]) -> Option<hoozap_moves.Heard> {
-    let kind = (w[0] >> 8) & 0xf
-    if !hoozap_moves.open_at(kind, level) { return .None }
+/// Nobody can have an attack that his `form` and `level` do not open, or a higher attack value than all its points make of it.
+priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoozap_moves.Heard> {
+    let kind = (w[0] >> 8) & 0xf | (((w[0] >> 14) & 3) << 4) | ((w[0] >> 30) << 6)
+    if !exists(kind) || !open_to(form, kind, level) { return .None }
+    let of = facts(kind)
     let yaw = widen(w[3] & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
     let up = widen(w[3] >> 16, -1.6, 1.6, 65535.0)
     let (sy, cy) = std.f32.sin_cos(yaw)
     let (su, cu) = std.f32.sin_cos(up)
     let far = widen(w[4] & 0xffff, 0.0, 65.535, 65535.0)
     // A burst goes nowhere, so its way means nothing.
-    if hoozap_moves.facts(kind).place != hoozap_moves.BURST && far > hoozap_moves.reach(kind) + 0.1 { return .None }
+    if of.place != hoozap_moves.BURST && far > of.reach + (if of.hurt == 0 { CLIMBS } else { 0.1 }) { return .None }
     let way = math.Vec3.new(sy * cu, su, -cy * cu)
     // A dive hits as hard as its way leads down. A step more, because the way was rounded.
     let finds = (w[0] >> 24) & 0x3f
     if kind == hoozap_moves.STORM_DIVE { finds = std.num.min(finds, hoozap_moves.dive_force(way, far) + 1) }
     let value = std.num.clamp((w[0] >> 16) & 0x7f, BEGINS[5], BEGINS[5] + all_in(level, 5))
-    .Some(hoozap_moves.Heard { kind, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way, far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds })
+    .Some(hoozap_moves.Heard { kind, of, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way, far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds })
 }
 
 // ---- One of the others ----
@@ -128,18 +131,19 @@ const FALLS_MORE: u32 = 12
 /// He begins an attack. `me` is who I am, and `b` where.
 priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_moves.Bird) {
     if h.mark == o.attack.mark || !o.me.alive() { return }
-    let price = hoozap_moves.cost(h.kind)
+    let price = h.of.cost
     if o.purse + CREDIT < price { return }
     o.purse -= price
     let h = h
     if h.aimed == me {
         // A dash goes to where I will be when he comes by.
-        let dash = hoozap_moves.facts(h.kind).place == hoozap_moves.DASH
+        let dash = h.of.place == hoozap_moves.DASH
         let soon = if h.kind == hoozap_moves.STORM_DIVE { hoozap_moves.dive_lands(h.far) } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }
         let to = math.Vec3.new((b.x - o.bird.x).to_f32(), (b.y - o.bird.y).to_f32(), (b.z - o.bird.z).to_f32())
         if dash { to = to.sub(hoozap_moves.sets_off(o.bird)).add(b.way().scale(b.speed * soon)) }
         let far = to.length()
-        if far > hoozap_moves.reach(h.kind) + DRIFT { h.aimed = 0; h.finds = 0; h.more = [0; 2] } else if dash && !h.missed && far > 0.5 {
+        if dash && walks(o.bird) { to.y = 0.0 }
+        if far > h.of.reach + DRIFT { h.aimed = 0; h.finds = 0; h.more = [0; 2] } else if dash && !h.missed && far > 0.5 {
             // News are late, so on my screen he does not stand quite where he does on his. What was aimed well comes at me here too.
             h.way = to.scale(1.0 / far)
             // A jump goes through me, a dive ends at me.
@@ -152,7 +156,7 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
     // The same for whoever a chain goes on to. Those before him may not be there on my screen, so it counts from the first one on.
     for i in 0..2u64 {
         if h.aimed == me || h.more[i] != me { continue }
-        if apart(b, o.bird) > hoozap_moves.reach(h.kind) + hoozap_moves.LINK * (i + 1).to_f32() + DRIFT { h.more[i] = 0 } else { o.angry = 0.0 }
+        if apart(b, o.bird) > h.of.reach + hoozap_moves.LINK * (i + 1).to_f32() + DRIFT { h.more[i] = 0 } else { o.angry = 0.0 }
     }
     if !o.attack.over() {
         let i: u64 = if o.past[0].over() || !o.past[1].over() && o.past[0].mark < o.past[1].mark { 0 } else { 1 }
@@ -172,7 +176,7 @@ fn Other.ready(o: Other) -> bool { !o.calm && o.birth.age < 0.0 && o.me.alive() 
 pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_moves.Bird) -> bool {
     for i in 0..q.all.len() {
         if q.all[i].id[0] != id[0] || q.all[i].id[1] != id[1] { continue }
-        if w[0] & 0xff == ATTACKS { if heard_attack(q.all[i].me.who, q.all[i].me.level, w) is .Some(h) { q.all[i].begins(h, me, b) } }
+        if w[0] & 0xff == ATTACKS { if heard_attack(q.all[i].me.who, q.all[i].bird.form, q.all[i].me.level, w) is .Some(h) { q.all[i].begins(h, me, b) } }
         if w[0] & 0xff == FALLS_NOW && q.all[i].me.alive() {
             q.all[i].me.gone = 0.0
             q.all[i].me.health = 0
@@ -204,13 +208,13 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                 let shell = j != i && q.all[j].me.shield.stands()
                 if all[j].who != a.aimed && a.linked(all[j].who) >= 3 && !shell { continue }
                 let there = all[j]
-                let done = a.strike(mut there)
-                if j != i && done is .Hit { hurt: _, push: _, stun: _ } { q.all[j].meets = hoozap_moves.meets(hoozap_moves.facts(a.kind).element, all[j].element) }
+                let done = strike(mut a, mut there)
+                if j != i && done is .Hit { hurt: _, push: _, stun: _ } { q.all[j].meets = hoozap_moves.meets(a.facts().element, all[j].element) }
                 if shell && done is .Hit { hurt, push: _, stun: _ } { let _ = q.all[j].me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird) }
             }
             if ready && me.alive() {
                 let l = hoozap_moves.Life { who, ..me.life(b, mine) }
-                match a.strike(mut l) {
+                match strike(mut a, mut l) {
                     .Nothing => {}
                     .Missed => { let _ = me.suffer(q.all[i].me.who, a.mark, 0) }
                     .Hit { hurt, push, stun } => {

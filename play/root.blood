@@ -4,6 +4,8 @@ namespace play
 
 pub struct Flight {
     bird: hoozap_moves.Bird = hoozap_moves.Bird {}
+    /// What moves him when he is no owl.
+    limbs: Limbs = Limbs {}
     pose: hoozap_moves.Pose = hoozap_moves.Pose {}
     camera: hoozap_moves.Camera = hoozap_moves.Camera {}
     wish: hoozap_moves.Wish = hoozap_moves.Wish {}
@@ -75,7 +77,7 @@ pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
         return
     }
     if kind == 0 { return }
-    if f.bird.tired(kind) {
+    if f.bird.too_tired(facts(kind).cost) {
         f.bird.fail(true)
         f.strikes.forget()
         return
@@ -87,7 +89,7 @@ pub fn Flight.fight(mut f: Flight, wish: hoozap_moves.Wish) {
 priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     let b = f.bird
     let ask = wish
-    if hoozap_moves.facts(kind).place == hoozap_moves.DASH && b.on != .Air {
+    if !walks(b) && facts(kind).place == hoozap_moves.DASH && b.on != .Air {
         // From the ground he jumps up and to where the stick points. A dive has nothing to fall there, so it is a weak dash.
         b.airborne(std.f32.max(b.speed, AWAY), 0.0)
         if wish.go > 0.1 { b.yaw = wish.aim } else {
@@ -99,9 +101,9 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     let lives = f.foes.clone()
     for t in f.crystals { lives.push(t.life) }
     for i in 0..lives.len() { lives[i].seen = f.camera.sees(lives[i].x, lives[i].y, lives[i].z, f.aspect) }
-    let plan = f.strikes.now.plan_at(kind, b, ask, lives, f.hold.who)
-    let (k, room) = free_way(plan, b, f.wood, lives)
-    if f.strikes.begin(mut b, plan, k, room) {
+    let p = plan(f.strikes.now, kind, b, ask, lives, f.hold.who)
+    let .Some((k, room)) = f.limbs.way_of(mut p, b, mut f.floor, f.wood, lives) else { return }
+    if f.strikes.begin(mut b, p, k, room) {
         f.bird = b
         f.me.wind = -1.0
         // Whoever strikes can be struck.
@@ -115,7 +117,7 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
 /// Hits whom he comes by. The wild ones learn of it in their next step.
 priv fn Flight.hits(mut f: Flight) {
     for i in 0..f.foes.len() {
-        let done: Option<Dealt> = match f.strikes.strike(mut f.foes[i]) {
+        let done: Option<Dealt> = match strike_all(mut f.strikes, mut f.foes[i]) {
             .Nothing => .None,
             .Missed => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt: 0, way: f.strikes.now.way, push: f.strikes.now.way, stun: 0.0, of: f.strikes.now }),
             .Hit { hurt, push, stun } => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].last, hurt, way: f.strikes.now.way, push, stun, of: f.strikes.now }),
@@ -143,18 +145,22 @@ priv fn Flight.own_wish(mut f: Flight, near: hoozap_moves.Around, d: f32) -> hoo
     if wins { f.me.wear() }
     if beat != f.beat && f.alone > 0.5 && f.me.stunned <= 0.0 {
         f.beat = beat
-        match f.mind.think(f.me, f.strikes.now, f.bird, f.others, beat, false, if wins { 0.0 } else { 0.5 }) {
+        match f.mind.think(f.me, f.strikes.now, f.bird, f.strikes.set, f.others, beat, false, if wins { 0.0 } else { 0.5 }) {
             .Fly => {}
             .Strike { kind } => {
                 f.me.wind = 0.0
                 f.me.kind = kind
             }
-            .Dodge { side } => { f.begin(hoozap_moves.THUNDER, hoozap_moves.Wish { turn: side, climb: 0.2 }) }
+            .Dodge { side } => { if !walks(f.bird) { f.begin(hoozap_moves.THUNDER, hoozap_moves.Wish { turn: side, climb: 0.2 }) } }
         }
     }
     if f.me.wind >= f.me.glows() {
         f.me.wind = -1.0
-        if foe is .Some(o) { f.begin(f.me.kind, at_foe(f.bird, o)) }
+        if foe is .Some(o) { f.begin(f.me.kind, if walks(f.bird) { hoozap_moves.Wish {} } else { at_foe(f.bird, o) }) }
+    }
+    if walks(f.bird) {
+        if foe is .Some(o) && !(wins && f.me.wind < 0.0) { return f.limbs.hunt(f.bird, o, if f.pilot.time % 20.0 < 10.0 { 1.0 } else { -1.0 }, f.pilot.time, f.me.wind >= 0.0, f.mind.fear > 0.0) }
+        return hoozap_moves.Wish { aim: f.bird.yaw }
     }
     if foe is .Some(o) && f.mind.fear <= 0.0 && !(wins && f.me.wind < 0.0) {
         let ground = near.ground
@@ -255,7 +261,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             if f.alone > 0.0 && (!foot || f.mind.foe != 0 || f.me.since < 3.0) {
                 let own = f.own_wish(near, d)
                 let k = f.alone
-                wants = hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) }
+                wants = if walks(f.bird) { if k > 0.5 { own } else { wants } } else { hoozap_moves.Wish { turn: hoozap_moves.mix(turn, own.turn, k), climb: hoozap_moves.mix(climb, own.climb, k), flap: hoozap_moves.mix(flap, own.flap, k), dive: hoozap_moves.mix(dive, own.dive, k) } }
             }
             if f.alone <= 0.0 && f.me.stunned <= 0.0 {
                 let foe: Option<hoozap_moves.Bird> = .None
@@ -276,17 +282,19 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
             f.me.shield.rise(f.strikes.now)
-            if fly > 0.0 { f.bird.step(f.wish, near, fly) }
+            let side = f.limbs.act.through
+            if fly > 0.0 { f.limbs.step(mut f.bird, f.strikes.now, f.wish, near, mut f.floor, f.wood, fly) }
+            // Through the portal the camera comes a moment later.
+            if f.limbs.act.through && !side { f.strikes.now.ahead = f.strikes.now.way.scale(f.strikes.now.far) }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
-                let _ = f.crystals[i].meet(mut f.strikes)
+                let done = strike_all(mut f.strikes, mut f.crystals[i].life)
+                let _ = f.crystals[i].takes(done)
             }
             f.hits()
             f.plant()
             f.touched = f.wood.hold(mut f.bird)
-            f.pose.follow(f.bird, f.wish, d)
-            f.pose.act(f.strikes)
-            f.pose.stiffen(f.me.stunned > 0.0, d)
+            f.posed(d)
             f.camera.follow(f.looked_at(), [look_x * d / whole, look_y * d / whole], aspect, d)
             f.time += d.to_f64()
             left -= d
@@ -301,6 +309,17 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
+}
+
+/// How he holds himself after he has moved.
+priv fn Flight.posed(mut f: Flight, d: f32) {
+    if walks(f.bird) {
+        f.limbs.pose(mut f.pose, f.bird)
+        return
+    }
+    f.pose.follow(f.bird, f.wish, d)
+    f.pose.act(f.strikes)
+    f.pose.stiffen(f.me.stunned > 0.0, d)
 }
 
 /// How far away the player wants the camera, in parts of the usual distance. Returns what it became within the limits.
@@ -336,7 +355,7 @@ priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
 @export("play_choose")
 pub fn choose_attacks(id: u64, shot: u32, dash: u32, burst: u32, blow: u32, level: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        f.strikes.choose([shot, dash, burst, blow], level)
+        f.strikes.set = set_of(f.bird.form, [shot, dash, burst, blow], level)
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -428,7 +447,17 @@ pub fn strength(id: u64, level: u32, health: u32, heal: f32) -> u32 {
 pub fn become(id: u64, which: u32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         if f.bird.form != which && f.me.alive() { f.part = f.me.health.to_f32() / f.me.most.to_f32() }
-        f.bird.become(std.num.min(which, hoozap_moves.FORMS - 1))
+        if known(family_of(which)) {
+            // The attacks he had belong to who he was.
+            if family_of(which) != family_of(f.bird.form) {
+                f.strikes = hoozap_moves.Strikes { now: hoozap_moves.Attack { mark: f.strikes.now.mark } }
+                f.strikes.set = first(family_of(which))
+            }
+            dress(mut f.bird, which)
+            f.me.element = element_of(family_of(which))
+            f.limbs.fit(f.bird)
+            f.posed(0.0)
+        }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -748,6 +777,7 @@ priv fn Flight.jolted(mut f: Flight, g: Guest) {
     f.bird.yaw = g.bird.yaw
     f.bird.bank = g.bird.bank
     f.bird.climb = g.bird.climb
+    f.bird.thrown = g.bird.thrown
     f.me = g.me
 }
 
@@ -825,7 +855,7 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         for w in f.all {
             // What is left over from the last step they fly on straight, so that no picture shows them standing still.
             let b = w.bird
-            if w.age > CRADLE && w.me.alive() && !w.attack.holds() {
+            if w.age > CRADLE && w.me.alive() && !w.attack.holds() && !walks(w.bird) {
                 let v = b.way().scale(b.speed * f.owed)
                 b.x += v.x.to_f64()
                 b.y += v.y.to_f64()

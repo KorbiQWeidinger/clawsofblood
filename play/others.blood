@@ -7,7 +7,7 @@ namespace play
 /// a: yaw in the low 16 bits, climb in the high ones. b: lean, speed, effort, tuck, 8 bits each from the lowest.
 /// c: where in the beat he is, what his wings carry, how far he is asked to turn, then the flags.
 ///
-/// The highest two bits of c hold which of his forms he has.
+/// The highest five bits of c hold his form: the number of the creature he is, counted from 0.
 ///
 /// While he is being born and hangs in the air, `BORN` is set, a holds the number of his birth in place of the climb, and
 /// b how long ago it began, in hundredths of a second.
@@ -18,10 +18,12 @@ namespace play
 /// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 12 bits; `SPARED` while nobody may
 /// fight him yet; `STUNNED` while he is paralyzed; and his full health in fives in the highest 10.
 const BEATING: u32 = 1
+/// How he is: 0 in the air, or one of these three.
+const HOW: u32 = 6
 const BORN: u32 = 2
 const LANDS: u32 = 4
-const GROUND: u32 = 8
-const WHICH: u32 = 30
+const GROUND: u32 = 6
+const WHICH: u32 = 27
 const SPARED: u32 = 1 << 20
 const STUNNED: u32 = 1 << 21
 
@@ -68,17 +70,20 @@ pub fn unpack(form: [u32; 4], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Com
     let (a, b, c) = (form[0], form[1], form[2])
     let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
     // Nobody has a form that his level does not open.
-    let which = std.num.min(c >> WHICH, hoozap_moves.grown_at(stand.level))
-    if (c >> 24) & BORN != 0 { return (hoozap_moves.Bird { form: which, x, y, z, yaw, speed: HANG * ABOUT, swift: ABOUT }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, stand) }
+    let which = c >> WHICH
+    if !known(family_of(which)) { which = 0 }
+    which = std.num.min(which, grown_at(family_of(which), stand.level))
+    let how = (c >> 24) & HOW
+    if how == BORN { return (hoozap_moves.Bird { form: which, x, y, z, yaw, speed: HANG * ABOUT, swift: ABOUT }, Coming { age: widen(b & 0xffff, 0.0, 655.35, 65535.0), seed: a >> 16 }, stand) }
     let flags = c >> 24
-    let foot = flags & GROUND != 0
+    let foot = how == GROUND
     let part = widen(c & 0xff, 0.0, 1.0, 255.0)
     (hoozap_moves.Bird {
         form: which, x, y, z, yaw
         climb: widen(a >> 16, -1.6, 1.6, 65535.0)
         bank: widen(b & 0xff, -1.6, 1.6, 255.0), speed: widen((b >> 8) & 0xff, 0.0, 42.5, 255.0)
         effort: widen((b >> 16) & 0xff, 0.0, 1.0, 255.0), tuck: if foot { 0.0 } else { widen(b >> 24, 0.0, 1.0, 255.0) }
-        slope: if foot { widen(b >> 24, -1.0, 1.0, 255.0) } else { 0.0 }, on: if foot { .Ground } else if flags & LANDS != 0 { .Landing } else { .Air }
+        slope: if foot { widen(b >> 24, -1.0, 1.0, 255.0) } else { 0.0 }, on: if foot { .Ground } else if how == LANDS { .Landing } else { .Air }
         beat: if foot { 0.0 } else { part }, pace: if foot { part } else { 0.0 }, load: widen((c >> 8) & 0xff, -0.5, 3.6, 255.0)
         lean: widen((c >> 16) & 0xff, -1.0, 1.0, 255.0), beating: flags & BEATING != 0, swift: ABOUT
     }, Coming {}, stand)
@@ -92,6 +97,8 @@ pub struct Other {
     pub id: [f64; 2]
     pub look: u32
     pub bird: hoozap_moves.Bird
+    /// What moves his body when he is no owl.
+    pub limbs: Limbs = Limbs {}
     pub pose: hoozap_moves.Pose = hoozap_moves.Pose {}
     /// What was heard last, moved on since then, and his clock at that time.
     goal: hoozap_moves.Bird
@@ -126,16 +133,19 @@ pub fn Other.step(mut o: Other, dt: f32) {
     o.passes(dt)
     // Beaten: nothing moves him any more. What has left him goes on, or it would hit again in every step. What had not, never does.
     if !o.me.alive() {
-        if o.attack.kind > 0 && (hoozap_moves.facts(o.attack.kind).place == hoozap_moves.DASH || o.attack.time < hoozap_moves.windup(o.attack.kind)) { o.attack.kind = 0 }
+        if o.attack.kind > 0 && (o.attack.facts().place == hoozap_moves.DASH || o.attack.time < o.attack.facts().windup) { o.attack.kind = 0 }
         let still = o.bird
         let _ = o.attack.step(mut still, dt)
         return
     }
     let goal = o.goal
+    o.wears(goal.form)
     if o.birth.age >= 0.0 {
         o.birth.age += dt
-        o.bird = goal
+        o.wears(goal.form)
+        o.bird = hoozap_moves.Bird { frame: o.bird.frame, ..goal }
         o.pose.follow(goal, hoozap_moves.Wish {}, dt)
+        if o.limbs.follow(mut o.bird, o.attack, dt) || walks(o.bird) { o.limbs.pose(mut o.pose, o.bird) }
         return
     }
     // He goes on as he was going, for as long as no news come.
@@ -170,7 +180,6 @@ pub fn Other.step(mut o: Other, dt: f32) {
     b.bank += (goal.bank - b.bank) * q
     b.speed += (goal.speed - b.speed) * q
     b.swift = goal.swift
-    b.form = goal.form
     b.effort += (goal.effort - b.effort) * q
     b.tuck += (goal.tuck - b.tuck) * q
     b.load += (goal.load - b.load) * q
@@ -207,9 +216,26 @@ pub fn Other.step(mut o: Other, dt: f32) {
             }
         }
     }
+    if walks(b) {
+        if o.limbs.follow(mut b, o.attack, dt) {
+            // News of where he was before he went off would only pull him back.
+            o.goal.x = b.x
+            o.goal.y = b.y
+            o.goal.z = b.z
+        }
+        o.bird = b
+        o.limbs.pose(mut o.pose, b)
+        return
+    }
     o.bird = b
     o.pose.follow(b, hoozap_moves.Wish { turn: b.lean, climb: 0.0, flap: if goal.beating { 1.0 } else { 0.0 }, dive: b.tuck }, dt)
     o.pose.stiffen(o.me.stunned > 0.0, dt)
+}
+
+/// Gives him the body of this form.
+priv fn Other.wears(mut o: Other, which: u32) {
+    dress(mut o.bird, which)
+    o.me.element = element_of(family_of(which))
 }
 
 /// Everyone I see.
@@ -245,6 +271,8 @@ pub fn Others.step(mut q: Others, news: [f64], dt: f32) {
         if !found {
             let o = Other { id: [news[n], news[n + 1]], look: news[n + 2].to_u32_sat(), bird: b, goal: b, stamp: news[n + 10], birth, me: Fighter { who: number(news[n].to_u32_sat()), heal: 0.0 } }
             o.stands(stand)
+            o.bird.form = 0
+            o.wears(b.form)
             o.pose.follow(b, hoozap_moves.Wish {}, 0.1)
             q.all.push(o)
         }

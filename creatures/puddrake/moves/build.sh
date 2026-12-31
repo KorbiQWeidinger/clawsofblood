@@ -7,4 +7,5 @@ mkdir -p "$out" ../../../build
 ../../../scripts.sh compile
 blood build puddrake_moves.root -o ../../../build/puddrake_moves.wasm --emit cdylib --target wasm32-unknown-unknown
 (cd .. && blood build puddrake.root -o ../../build/puddrake.wasm --emit cdylib --target wasm32-unknown-unknown)
-blood run puddrake_moves.bundle.main -- "$out/index.html"
+out=$(cd "$out" && pwd)
+(cd ../page && blood run puddrake_page.bundle.main -- "$out/index.html")

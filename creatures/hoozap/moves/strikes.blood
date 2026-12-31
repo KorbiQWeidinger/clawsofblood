@@ -17,7 +17,7 @@ pub struct Strikes {
     /// The attack he has of each type.
     pub set: [u32; 4] = FIRST
     /// The ones before, as long as something of them is under way.
-    past: [Attack; 2] = [Attack {}; 2]
+    pub past: [Attack; 2] = [Attack {}; 2]
     /// What he wants to do, and for how long he still tries it.
     asked: u32 = 0
     tries: f32 = 0.0
@@ -93,17 +93,7 @@ pub fn Strikes.step(mut s: Strikes, mut b: Bird, dt: f32) -> f32 {
 /// Lets all of them reach `l`, see `Attack.strike`.
 pub fn Strikes.strike(mut s: Strikes, mut l: Life) -> Struck {
     let all = Struck.Nothing
-    for i in 0..3 {
-        let one = if i < 2 { s.past[i].strike(mut l) } else { s.now.strike(mut l) }
-        all = match one {
-            .Nothing => all,
-            .Missed => match all { .Nothing => one, _ => all },
-            .Hit { hurt, push, stun } => match all {
-                .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
-                _ => one,
-            },
-        }
-    }
+    for i in 0..3 { all = all.and(if i < 2 { s.past[i].strike(mut l) } else { s.now.strike(mut l) }) }
     all
 }
 
@@ -111,7 +101,8 @@ pub fn Strikes.strike(mut s: Strikes, mut l: Life) -> Struck {
 pub fn Strikes.show(s: Strikes, b: Bird, mut out: [f32], at: u64) -> u32 {
     let n: u32 = 0
     for a in [s.past[0], s.past[1], s.now] {
-        if a.over() { continue }
+        // Those of other families are drawn by their own rules.
+        if a.over() || a.kind > KINDS { continue }
         n += a.show_all(b, mut out, at + n.to_u64() * SHOWN).to_u32()
     }
     n

@@ -27,7 +27,7 @@ test "nobody heals by changing his form, and his feet stay on the ground" {
 }
 
 test "a form is told to the others, and one that the level does not open is not believed" {
-    for (level, told, seen) in [(40u32, 2u32, 2u32), (40, 1, 1), (40, 0, 0), (39, 2, 1), (14, 2, 0), (99, 3, 2)] {
+    for (level, told, seen) in [(40u32, 2u32, 2u32), (40, 1, 1), (40, 0, 0), (39, 2, 1), (14, 2, 0), (99, 3, 0), (40, 8, 8), (15, 8, 7), (14, 8, 6)] {
         for birth in [Coming {}, Coming { age: 1.0, seed: 77 }] {
             let (c, b, s) = unpack(pack(hoozap_moves.Bird { form: told, yaw: 1.0 }, Stand { level, most: 100 }, birth), 1.0, 2.0, 3.0)
             assert c.form == seen && s.level == level && (b.age >= 0.0) == (birth.age >= 0.0) && (c.yaw - 1.0).abs() < 0.001
@@ -39,7 +39,7 @@ test "what a form gives counts with the others, and no more than that" {
     // All points of level 40 and what Thunderhoo gives are more than there is room for; at level 15 there is room.
     assert all_in(15, 5) == 33 && all_in(14, 5) == 26 && all_in(40, 0) == 80 && all_in(15, 4) == 15 && all_in(15, 3) == 28
     let a = hoozap_moves.Attack { kind: hoozap_moves.THUNDER, mark: 9, might: 99.0 / BEGINS[5].to_f32(), way: math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }, far: 5.0 }
-    let heard = heard_attack(1, 15, told_attack(a))
+    let heard = heard_attack(1, 0, 15, told_attack(a))
     assert heard is .Some(_)
     if heard is .Some(h) { assert (h.might - 53.0 / 20.0).abs() < 0.001 }
 }

@@ -97,19 +97,22 @@ pub struct Life {
 pub struct Attack {
     /// Which one it is, 0 before the first.
     pub kind: u32 = 0
+    /// The facts of an attack of another family, whose numbers this book does not know, and the form of whoever began it.
+    pub of: Facts = NO_FACTS
+    pub form: u32 = 0
     /// Counts his attacks. Give every fighter another start, such as his number shifted by 32, so that no two are the same.
     pub mark: u64 = 0
     /// Seconds since it began. Before the first one it lies far back.
     pub time: f32 = 1000.0
     /// The time before the last step.
-    before: f32 = 1000.0
+    pub before: f32 = 1000.0
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
     pub far: f32 = 0.0
     /// Where it left him, where he was before the last step and where he is now. For the attacks that leave him `now` is
     /// where they go: it follows whoever they are aimed at.
     pub from: [f64; 3] = [0.0; 3]
     was: [f64; 3] = [0.0; 3]
-    now: [f64; 3] = [0.0; 3]
+    pub now: [f64; 3] = [0.0; 3]
     /// Whom it is aimed at, 0 for nobody, and whether it goes past.
     pub aimed: u32 = 0
     pub missed: bool = false
@@ -134,11 +137,13 @@ pub struct Attack {
 /// Whether the attack moves him right now.
 pub fn Attack.holds(a: Attack) -> bool { a.kind == THUNDER && a.time < APART + GONE || a.kind == STORM_DIVE && a.dives() }
 /// Whether there is nothing more to see or to feel of it.
-pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { facts(a.kind).lasts }) }
+pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { a.facts().lasts }) }
+/// The plain facts of it, whichever family it is from.
+pub fn Attack.facts(a: Attack) -> Facts { if a.kind <= KINDS { facts(a.kind) } else { a.of } }
 /// How much of a charge can be seen in him: it grows until the attack leaves him, and is gone soon after. From 0 to 1.
 pub fn Attack.charge(a: Attack) -> f32 {
     if a.kind <= THUNDER { return 0.0 }
-    let w = windup(a.kind)
+    let w = a.facts().windup
     if a.time < w { sat(a.time / w) } else { sat(1.0 - (a.time - w) / 0.25) }
 }
 /// When feather `i` leaves him, how long it flies, and when it arrives.
@@ -171,13 +176,15 @@ pub fn Attack.glow(a: Attack) -> f32 {
 /// target, and the others lead round what is in the way, more and more upward, and are aimed at nobody. The other attacks
 /// have one way, all four the same. `far` is how much of it they need, `meets` how much of it a dive needs to come to its target.
 @derive(Copy)
-pub struct Plan { pub kind: u32 = THUNDER, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, goal: [f64; 3] = [0.0; 3], finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
+pub struct Plan { pub kind: u32 = THUNDER, pub of: Facts = NO_FACTS, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, pub goal: [f64; 3] = [0.0; 3], pub finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
 
 /// The chance to hit `l` with attack `kind` from `far` metres away, looking at it along `way`.
-pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 {
+pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 { chance_within(reach(kind), l, way, far) }
+/// The same for an attack that reaches so far.
+pub fn chance_within(reach: f32, l: Life, way: math.Vec3, far: f32) -> f32 {
     if l.evade >= 1.0 { return 0.0 }
     let across = l.go.sub(way.scale(l.go.dot(way))).length()
-    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / reach(kind)) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
+    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / reach) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
 }
 
 /// A number from 0 to 1 for attack `mark` and target `who`. Whole numbers only, so that no device rounds differently.
@@ -211,30 +218,30 @@ pub fn Attack.plan_at(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life], 
         THUNDER => a.plan_jump(b, wish, lives, kept),
         STORM_DIVE => a.plan_dive(b, wish, lives, kept),
         CHAIN_LIGHTNING => {
-            let p = a.plan_shot(kind, b, lives, kept)
+            let p = a.find(kind, facts(kind), b, lives, kept)
             p.go_on(a, b, lives)
             p
         }
-        _ => a.plan_shot(kind, b, lives, kept),
+        _ => a.find(kind, facts(kind), b, lives, kept),
     }
 }
 
 /// The closest one he sees in his picture, wherever his beak points. When there is nobody, the closest one in front of him.
-/// And what the dice say about it.
-priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life], kept: u32) -> Plan {
+/// And what the dice say about it. `of` are the facts of `kind`, so any family can ask.
+pub fn Attack.find(a: Attack, kind: u32, of: Facts, b: Bird, lives: [Life], kept: u32) -> Plan {
     let ahead = b.way()
     // With nobody there it goes where he looks: feathers to the end of their reach, lightning a little ahead of him.
-    let far = if facts(kind).place == SHOT { reach(kind) } else { 10.0f32 }
-    let p = Plan { kind, ways: [ahead; 4], far, goal: [b.x + (ahead.x * far).to_f64(), b.y + (ahead.y * far).to_f64(), b.z + (ahead.z * far).to_f64()] }
-    if facts(kind).place == BURST { return p }
-    let close = reach(kind)
+    let far = if of.place == SHOT { of.reach } else { 10.0f32 }
+    let p = Plan { kind, of, ways: [ahead; 4], far, goal: [b.x + (ahead.x * far).to_f64(), b.y + (ahead.y * far).to_f64(), b.z + (ahead.z * far).to_f64()] }
+    if of.place == BURST { return p }
+    let close = of.reach
     let sees = false
     for l in lives {
         if l.health <= 0 || sees && !l.seen { continue }
         let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32())
         let far = to.length()
         // The first one in the picture goes before all others, however close they are.
-        if far < 0.3 || far > (if l.seen && !sees { reach(kind) } else { close }) { continue }
+        if far < 0.3 || far > (if l.seen && !sees { of.reach } else { close }) { continue }
         if !l.seen && to.dot(ahead) < far * (if l.who == kept { KEPT } else { SIGHT }) { continue }
         sees = l.seen
         close = far
@@ -242,7 +249,7 @@ priv fn Attack.plan_shot(a: Attack, kind: u32, b: Bird, lives: [Life], kept: u32
         p.far = far
         p.goal = [l.x, l.y, l.z]
         p.aimed = l.who
-        p.chance = chance(kind, l, p.ways[0], far)
+        p.chance = chance_within(of.reach, l, p.ways[0], far)
         p.missed = dice(a.mark + 1, l.who) >= p.chance
         p.finds = 0
         for i in 0..FEATHERS { if lot(a.mark + 1, l.who, i) < p.chance { p.finds |= 1u32 << i } }
@@ -298,7 +305,9 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
 }
 
 /// Whether he has too little strength left for attack `kind`.
-pub fn Bird.tired(b: Bird, kind: u32) -> bool { b.worn || b.stamina < cost(kind) / b.reserve }
+pub fn Bird.tired(b: Bird, kind: u32) -> bool { b.too_tired(cost(kind)) }
+/// The same for an attack that costs so much.
+pub fn Bird.too_tired(b: Bird, cost: f32) -> bool { b.worn || b.stamina < cost / b.reserve }
 
 /// Which way of a plan to take when each is free for `room` metres: the first with a whole jump, else the longest.
 pub fn best(room: [f32; 4]) -> u64 {
@@ -310,38 +319,42 @@ pub fn best(room: [f32; 4]) -> u64 {
     k
 }
 
+pub fn Plan.facts(p: Plan) -> Facts { if p.kind <= KINDS { facts(p.kind) } else { p.of } }
+
 /// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false, and costs nothing, when
 /// he can't: the last one still keeps him busy, he is too tired, or walled in.
 pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
-    if a.time < facts(a.kind).busy || b.tired(p.kind) { return false }
+    let of = p.facts()
+    if a.time < a.facts().busy || b.too_tired(of.cost) { return false }
     if p.kind == THUNDER && std.f32.min(room, JUMP) < SHORT || p.kind == STORM_DIVE && room < DIVES { return false }
-    b.stamina -= cost(p.kind) / b.reserve
+    b.stamina -= of.cost / b.reserve
     b.rest = 0.0
     let speed = b.speed
     let far = std.f32.min(room, p.far)
-    a = Attack { kind: p.kind, mark: a.mark + 1, time: 0.0, before: 0.0, way: p.ways[k], far, aimed: if k == 0 { p.aimed } else { 0 }, missed: k == 0 && p.missed, finds: if p.kind == STORM_DIVE { dive_force(p.ways[k], far) } else { p.finds }, off: sets_off(b), more: p.more, speed, might: b.might, from: [b.x, b.y, b.z], was: [b.x, b.y, b.z], now: [b.x, b.y, b.z] }
-    if facts(p.kind).place == DASH || facts(p.kind).place == BURST { return true }
+    a = Attack { kind: p.kind, of, form: b.form, mark: a.mark + 1, time: 0.0, before: 0.0, way: p.ways[k], far, aimed: if k == 0 { p.aimed } else { 0 }, missed: k == 0 && p.missed, finds: if p.kind == STORM_DIVE { dive_force(p.ways[k], far) } else { p.finds }, off: sets_off(b), more: p.more, speed, might: b.might, from: [b.x, b.y, b.z], was: [b.x, b.y, b.z], now: [b.x, b.y, b.z] }
+    if of.place == DASH || of.place == BURST { return true }
     a.now = p.goal
     // What stands in between stops the feathers, all of them. Lightning comes from above.
-    if facts(p.kind).place == SHOT && room < p.far - 2.5 {
+    if of.place == SHOT && room < p.far - 2.5 {
         a.aimed = 0
         a.finds = 0
         a.now = [b.x + (a.way.x * a.far).to_f64(), b.y + (a.way.y * a.far).to_f64(), b.z + (a.way.z * a.far).to_f64()]
         a.walled = true
     }
-    if facts(p.kind).place == BLOW { a.far = p.far }
+    if of.place == BLOW { a.far = p.far }
     true
 }
 
 /// What others have to hear of an attack to see the same one.
 @derive(Copy)
-pub struct Heard { pub kind: u32, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
+pub struct Heard { pub kind: u32, pub of: Facts = NO_FACTS, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
 
 /// The same attack on the screen of another player, who has heard of it and lets it begin where he sees him.
 pub fn Attack.heard(b: Bird, h: Heard) -> Attack {
     let at = [b.x, b.y, b.z]
-    let goal = if facts(h.kind).place == SHOT || facts(h.kind).place == BLOW { [b.x + (h.way.x * h.far).to_f64(), b.y + (h.way.y * h.far).to_f64(), b.z + (h.way.z * h.far).to_f64()] } else { at }
-    Attack { kind: h.kind, mark: h.mark, time: 0.0, before: 0.0, way: h.way, far: h.far, speed: h.speed, aimed: h.aimed, missed: h.missed, finds: h.finds, walled: h.walled, more: h.more, might: h.might, off: sets_off(b), from: at, was: at, now: goal }
+    let place = Attack { kind: h.kind, of: h.of }.facts().place
+    let goal = if place == SHOT || place == BLOW { [b.x + (h.way.x * h.far).to_f64(), b.y + (h.way.y * h.far).to_f64(), b.z + (h.way.z * h.far).to_f64()] } else { at }
+    Attack { kind: h.kind, of: h.of, form: b.form, mark: h.mark, time: 0.0, before: 0.0, way: h.way, far: h.far, speed: h.speed, aimed: h.aimed, missed: h.missed, finds: h.finds, walled: h.walled, more: h.more, might: h.might, off: sets_off(b), from: at, was: at, now: goal }
 }
 /// How fast he was when it began.
 pub fn Attack.began(a: Attack) -> f32 { a.speed }
@@ -360,9 +373,12 @@ pub fn Attack.step(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
     if !a.holds() {
         if a.kind > THUNDER {
             // Until it leaves him it goes with him, and so does the middle of a shock.
-            let w = windup(a.kind)
-            if facts(a.kind).place == BURST || a.time < w {
-                let on = b.way().scale(b.speed * (if facts(a.kind).place == BURST { dt } else { w - a.time }))
+            let of = a.facts()
+            let w = of.windup
+            // Only his own shock goes on with him; what others let go runs on from where it began.
+            let along = of.place == BURST && a.kind <= KINDS
+            if along || a.time < w {
+                let on = b.way().scale(b.speed * (if along { dt } else { w - a.time }))
                 a.from = [b.x + on.x.to_f64(), b.y + on.y.to_f64(), b.z + on.z.to_f64()]
             }
             a.time = std.f32.min(a.time + dt, 1000.0)
@@ -408,9 +424,21 @@ fn Bird.fly_on(mut b: Bird, way: math.Vec3) {
 @derive(Copy)
 pub enum Struck { Nothing, Missed, Hit { hurt: i32, push: math.Vec3, stun: f32 } }
 
+/// What two attacks did in the same step, together.
+pub fn Struck.and(all: Struck, one: Struck) -> Struck {
+    match one {
+        .Nothing => all,
+        .Missed => match all { .Nothing => one, _ => all },
+        .Hit { hurt, push, stun } => match all {
+            .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
+            _ => one,
+        },
+    }
+}
+
 const STILL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
 
-fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
+pub fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
     let hurt = std.num.min(most, l.health)
     l.health -= hurt
     .Hit { hurt, push, stun }
@@ -435,7 +463,7 @@ pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
 }
 
 /// How hard it hits `l`: the strength of whoever began it, and how the two elements meet.
-priv fn Attack.force(a: Attack, l: Life) -> f32 { a.might * meets(facts(a.kind).element, l.element) }
+pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * meets(a.facts().element, l.element) }
 /// What it takes from `l` when it does `hurt` percent.
 pub fn Attack.takes(a: Attack, l: Life, hurt: i32) -> i32 { std.f32.round(hurt.to_f32() * a.force(l)).to_i32() }
 /// What the first `n` feathers take from `l` together. So all six together come out right, though each takes whole numbers.
