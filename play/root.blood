@@ -666,7 +666,7 @@ pub fn drawn(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera,
 }
 /// The same with `unit` metres to a unit of his mesh, and `tall` times as tall.
 priv fn stretched(b: hoozap_moves.Bird, p: hoozap_moves.Pose, c: hoozap_moves.Camera, lens: math.Mat4, aspect: f32, high: f32, unit: f32, tall: f32, mut out: [f32], o: u64) {
-    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + p.heave * unit / b.body().unit, (b.z - c.z).to_f32())
+    let from = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32() + (if walks(b) { p.heave } else { p.heave * unit / b.body().unit }), (b.z - c.z).to_f32())
     put(mut out, o, lens.mul(math.Mat4.from_cols(v4(p.left.scale(unit), 0.0), v4(p.crown.scale(unit * tall), 0.0), v4(p.chest.scale(unit), 0.0), v4(from, 1.0))))
     row(mut out, o + 16, p.inside(from.neg()).scale(1.0 / unit), c.wide * aspect)
     out[o + 17] /= tall
@@ -1389,7 +1389,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide)
+    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide) + limbs(0, 0, 0, 0, mut nums) + fires(0, 0, 0, 0, mut nums, mut seeds)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()

@@ -135,12 +135,16 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     p
 }
 
+/// The snake that began attack `a`, as it stood then. `out` is how far it was uncoiled.
+pub fn snake_of(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Snake {
+    let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
+    slizzle_moves.Snake { stage: stage_of(a.form).to_u64(), x: a.from[0], y: a.from[1] - stand, z: a.from[2], yaw: std.f32.atan2(a.way.x, a.way.z), out }
+}
+
 /// The attack as the snakes' own book knows it. `out` is how far its owner was uncoiled.
 pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
-    let stage = stage_of(a.form).to_u64()
-    let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
-    let yaw = std.f32.atan2(a.way.x, a.way.z)
-    let s = slizzle_moves.Snake { stage, x: a.from[0], y: a.from[1] - stand, z: a.from[2], yaw, out }
+    let s = snake_of(a, out)
+    let yaw = s.yaw
     let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
     let made = if a.kind == slizzle_moves.FIRE_PORTAL { slizzle_moves.Attack {}.open(s, yaw, a.far * flat, (s.y + (a.way.y * a.far).to_f64()).to_f32()) } else {
         let at = a.now

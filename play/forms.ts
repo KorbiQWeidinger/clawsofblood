@@ -1,34 +1,59 @@
-// Which of his forms the player has. Every form is open from its level on, and he can change to any of them whenever he likes,
-// but not in a fight. What a form gives is lost with it: play/powers.blood adds it, here is only the choice.
+// Which creature the player can be, and in which of its forms. Every form is open from its level on, and he can change to any
+// of them whenever he likes, but not in a fight. What a form gives is lost with it: play/powers.blood adds it, here is only
+// the choice. A form has one number for the whole game, see beasts.blood: three for every species.
 
-/** Mirrored in creatures/hoozap/moves/creature.blood: the package that draws him, his name, the level from which on he can be had, metres to a unit of his mesh, and how large he looks next to Hoozap. */
-type HoozapForm = { key: string; name: string; level: number; unit: number; large: number };
+/** Mirrored in creatures/hoozap/moves/creature.blood and play/beasts.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
+ * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. */
+type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean };
+/** The names of the looks of a species and how rare each is, by the numbers in its shape/looks.blood. */
+type SpeciesLooks = { name: string; rarity: number }[];
 
 const Forms = (() => {
-  const KEY = 'wildbeat.forms', ALL: HoozapForm[] = [
-    { key: 'hoozap', name: 'Hoozap', level: 1, unit: .30, large: 1 }, { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33 }, { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96 },
-  ], NEWEST = -1;
-  // The device remembers it, for offline and online each: the form he stays in, or that he takes every new one, and the
-  // highest one he has seen himself become. It is a choice and no progress, so nobody has to sign it.
-  const kept = [{ stays: NEWEST, seen: 0 }, { stays: NEWEST, seen: 0 }];
+  const KEY = 'wildbeat.forms', EACH = 3, NEWEST = -1, ALL: (GameForm | undefined)[] = [
+    { key: 'hoozap', name: 'Hoozap', level: 1, unit: .30, large: 1, from: 'hoozap', stage: 0, soles: 1.36, sizes: [98000, 25000, 9000] },
+    { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33, from: 'hoovolt', stage: 0, soles: 2.06, sizes: [105000, 27000, 10700] },
+    { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96, from: 'thunderhoo', stage: 0, soles: 1.29, sizes: [128000, 39500, 15800], veil: true },
+    undefined, undefined, undefined,
+    { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true },
+    { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true },
+    { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true },
+  ];
+  const LOOKS: Record<string, SpeciesLooks> = {
+    hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
+    slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
+  };
+  /** The species there are in the game. */
+  const SPECIES = ALL.flatMap((f, i) => f && i % EACH === 0 ? [i / EACH] : []);
+  const of = (which: number) => ALL[which] ?? ALL[0]!;
+  // The device remembers it, for each species and for offline and online each: the form he stays in, or that he takes every
+  // new one, and the highest one he has seen himself become, both counted within the species. It is a choice and no progress,
+  // so nobody has to sign it.
+  const kept = ALL.slice(0, ALL.length / EACH * 2).map(() => ({ stays: NEWEST, seen: 0 }));
   try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w) && !Collection.trial) kept.forEach((k, i) => { k.stays = Math.max(NEWEST, Math.min(2, Math.floor(Number(w[i * 2] ?? NEWEST)) || 0)); k.seen = Math.max(0, Math.min(2, Math.floor(Number(w[i * 2 + 1])) || 0)); }); } catch { /* Damaged: as on the first visit. */ }
   const keep = () => { try { Saved.set(KEY, JSON.stringify(kept.flatMap(k => [k.stays, k.seen]))); } catch { /* For this visit only. */ } };
-  const mine = () => kept[Collection.side], highest = () => { const l = Collection.strength().level; return ALL.reduce((n, f, i) => f.level <= l ? i : n, 0); };
+  const now = () => Beast.species(Collection.worn()), at = (species: number) => kept[species * 2 + Collection.side], mine = () => at(now());
+  const top = (level: number) => [0, 1, 2].reduce((n, i) => ALL[i]!.level <= level ? i : n, 0), highest = () => top(Collection.strength().level);
   return {
-    ALL,
-    /** All that are open to him, the first one first. */
-    open: () => ALL.slice(0, highest() + 1),
+    SPECIES, of,
+    /** The species of a form. */
+    species: (which: number) => Math.floor(which / EACH),
+    /** The looks of a species. */
+    looks: (species: number) => LOOKS[of(species * EACH).key],
+    /** All that are open to him in his species, the first one first, with their numbers. */
+    open: () => Array.from({ length: highest() + 1 }, (_, i) => now() * EACH + i),
     /** The one he should have now. */
-    want() { const k = mine(); return Math.min(highest(), k.stays === NEWEST ? k.seen : k.stays); },
+    want() { const k = mine(); return now() * EACH + Math.min(highest(), k.stays === NEWEST ? k.seen : k.stays); },
+    /** The one this creature of his would have. */
+    wants(who: number) { const s = Beast.species(who), k = at(s); return s * EACH + Math.min(top(Collection.levelOf(s)), k.stays === NEWEST ? k.seen : k.stays); },
     /** The next one he evolves into, or 0. Whoever stays in a form of his choice does not. */
-    due() { const k = mine(); return k.stays === NEWEST && k.seen < highest() ? k.seen + 1 : 0; },
+    due() { const k = mine(); return k.stays === NEWEST && k.seen < highest() ? now() * EACH + k.seen + 1 : 0; },
     /** He has evolved into this one. */
-    became(which: number) { const k = mine(); k.seen = Math.max(k.seen, which); keep(); },
+    became(which: number) { const k = mine(); k.seen = Math.max(k.seen, which % EACH); keep(); },
     /** Whoever chooses the highest one takes the next one too as soon as it opens. */
-    choose(which: number) { const k = mine(), top = highest(); if (which > top) return; k.stays = which === top ? NEWEST : which; k.seen = Math.max(k.seen, which); keep(); },
+    choose(which: number) { const k = mine(), i = which % EACH; if (i > highest()) return; k.stays = i === highest() ? NEWEST : i; k.seen = Math.max(k.seen, i); keep(); },
     /** Somebody else plays online here from now on. */
-    forget() { kept[1] = { stays: NEWEST, seen: 0 }; keep(); },
-    /** He has lost everything and begins again from the first level. */
-    fell() { const k = mine(), top = highest(); if (top && k.seen <= top) return; k.seen = top; k.stays = NEWEST; keep(); },
+    forget() { kept.forEach((k, i) => { if (i % 2) { k.stays = NEWEST; k.seen = 0; } }); keep(); },
+    /** One is gone, and with the last one of a species its level: it begins again from the first form. */
+    fell() { for (const s of SPECIES) { const k = at(s), t = top(Collection.levelOf(s)); if (t && k.seen <= t) continue; k.seen = t; k.stays = NEWEST; } keep(); },
   };
 })();

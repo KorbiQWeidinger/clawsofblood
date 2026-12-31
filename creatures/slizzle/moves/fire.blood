@@ -12,6 +12,8 @@ pub const HEAD: str = """
 #version 300 es
 precision highp float;
 precision highp int;
+// Where the page has its middle, if that moves: in the game it is the camera, and what lies on the ground must not move with it.
+uniform vec3 world;
 uniform mat4 lens; uniform vec3 eye; uniform float now; uniform vec4 kin[7];
 float sq(float x){ return x*x; }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -95,7 +97,7 @@ void main(){
   if(what==5){ float r=length(vK), n=vn(vK*2.1+vC.x*40.+vec2(0.,t*4.)), f=1.-r*(.80+1.1*n); if(f<=0.) discard; float k=vO, al=smoothstep(0.,.35,f)*smoothstep(1.,.62,k)*smoothstep(0.,.05,k)*strong*.55; vec3 c=burnt(mix(.80,.08,smoothstep(.0,.80,k+.35*(n-.5)))*(.45+.75*f)); o=vec4(c*al,al*mix(.75,1.,k)); return; }
   if(what==6){ float r=length(vK*vec2(1.,.9)); if(r>1.) discard; float g=sq(1.-r)*vO*strong; o=vec4(mix(zap(vec3(0.,.66,.58)),zap(vec3(.7,1.05,.7)),g)*g*2.4,g*.5); return; }
   // Cracks that glow, brighter toward the middle.
-  float r=vK.y, n=vn(vW.xz*2.1+vA.w)*.62+vn(vW.xz*4.9)*.38, crack=smoothstep(.040,.0,abs(n-.5)), m=vn(vW.xz*3.3+9.), edge=smoothstep(1.,.35,r+.35*(m-.5)); float g=(crack*(1.1-.5*r)+.34*sq(1.-r)*(.7+.3*sin(t*9.+m*6.)))*edge*strong, dark=.55*edge*min(1.,strong*1.6); o=vec4(burnt(.10+.40*g)*g,max(dark,g*.8));
+  float r=vK.y, n=vn((vW.xz+world.xz)*2.1+vA.w)*.62+vn((vW.xz+world.xz)*4.9)*.38, crack=smoothstep(.040,.0,abs(n-.5)), m=vn((vW.xz+world.xz)*3.3+9.), edge=smoothstep(1.,.35,r+.35*(m-.5)); float g=(crack*(1.1-.5*r)+.34*sq(1.-r)*(.7+.3*sin(t*9.+m*6.)))*edge*strong, dark=.55*edge*min(1.,strong*1.6); o=vec4(burnt(.10+.40*g)*g,max(dark,g*.8));
 }
 """
 

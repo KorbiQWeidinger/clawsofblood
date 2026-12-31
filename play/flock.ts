@@ -1,4 +1,4 @@
-// Draws every Hoozap in the picture, whoever steers him: the player, the wild ones, and other players. Each one is a number,
+// Draws every creature in the picture, whoever steers him: the player, the wild ones, and other players. Each one is a number,
 // which decides how he looks, and the 72 numbers `drawn` in play/root.blood writes for him.
 //
 // Each mesh exists in three steps of detail, see `Mesh` in creatures/hoozap/shape/kit.blood. The nearest get the fuller ones,
@@ -6,7 +6,8 @@
 // one, or appears a moment later. The picture never waits.
 //
 // Hoovolt and Thunderhoo (play/forms.ts) have modules and shaders of their own. They are loaded only when somebody near has
-// that form, and until all of it is ready he is drawn as the Hoozap he was. A graphics card gets a shader ready only when
+// that form, and until all of it is ready he is drawn as the Hoozap he was. All snakes share one module and its shaders, which
+// learn from `stage` which form it is; until theirs is there they can't be drawn at all. A graphics card gets a shader ready only when
 // it first draws with it, which can take a second. So each is drawn once beforehand, one in a picture, on a single pixel.
 
 type InFlock = {
@@ -14,6 +15,8 @@ type InFlock = {
   numbers: Float32Array;
   /** Which of the forms in play/forms.ts, 0 when it is not said. */
   form?: number;
+  /** For those who have more joints than `numbers` holds: what `play_limbs` in play/flames.blood says of them. */
+  body?: Float32Array | undefined;
   /** While he evolves: how much of him is there, how far he is light, 1 if he is the old form, and the seconds. See creatures/evolutions/wrap.blood. */
   evolve?: readonly [number, number, number, number];
   /** The one the camera follows, always in full. */
@@ -40,9 +43,9 @@ type Flock = {
   /** Gets the shaders ready with which one form becomes another: `wrap` stands behind both halves of their own. True once they are. */
   evolves(forms: readonly number[], wrap: readonly [string, string]): boolean;
   /** The 28 numbers that set him apart, as shape/looks.blood lists them. */
-  kin(seed: number): Float32Array;
-  /** The colour of his lightning, from 0 to 1. */
-  tint(seed: number): [r: number, g: number, b: number];
+  kin(seed: number, form?: number): Float32Array;
+  /** The colour of his lightning or his fire, from 0 to 1. */
+  tint(seed: number, form?: number): [r: number, g: number, b: number];
   /** For pictures: draws all, the player too, in this detail; -1 chooses again. */
   only(detail: number): void;
   /** For pictures: waits for every mesh that was asked for. */
@@ -68,10 +71,10 @@ const Programs = (gl: WebGL2RenderingContext) => {
 /** A module of one form. All of them have the same doors behind their own name. */
 type Doors = BloodModule & Record<string, (...a: number[]) => number>;
 
-const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, load: (file: string) => Promise<BloodModule>): Flock => {
-  const WORDS = 8, DETAILS = 3, LONG_EARS = 2;
+const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, load: (file: string) => Promise<BloodModule>, /** What lets somebody appear who has no shader for that, see `FADE_F` in flames.blood. */ fade: string): Flock => {
+  const WORDS = 8, DETAILS = 3, LONG_EARS = 2, /** From this form on it is no owl. */ OWLS = 3;
   /** Triangles for all but the player's own, and up to which distance in metres each detail is used. */
-  const LIMIT = small ? 60000 : 420000, REACH = small ? [0, 16] : [9, 42], SIZE = [[98000, 25000, 9000], [105000, 27000, 10700], [128000, 39500, 15800]];
+  const LIMIT = small ? 60000 : 420000, REACH = small ? [0, 16] : [9, 42];
   type Grown = { mesh: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ni: number; nh: number; /** From here on, up to `ni`, only his skin. */ skin: number; used: number };
   const grown = new Map<string, Grown>(), asked = new Map<string, Promise<void>>(), done = new Map<string, () => void>();
   /** How many meshes of each detail are kept. */
@@ -82,24 +85,27 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
 
   /** `full` draws all of him, `half` leaves out what is not there yet and lights the edge of it, `mask` only marks how near his skin is, and `turn` is for when he evolves. */
   type Use = 'full' | 'half' | 'mask' | 'turn';
-  type Kind = { x: Doors; textAt: At<Uint8Array>; kinAt: At<Float32Array>; kins: Map<number, Float32Array>; sets: Partial<Record<Use, Paint>>; /** Being made, and made but not drawn with yet. */ made: Partial<Record<Use, Paint>>; asked: Set<Use> };
+  type Kind = { x: Doors; textAt: At<Uint8Array>; kinAt: At<Float32Array>; /** Where a pose goes in and its joints come out. */ poseAt: At<Float32Array>; bonesAt: At<Float32Array>; kins: Map<number, Float32Array>; sets: Partial<Record<Use, Paint>>; /** Being made, and made but not drawn with yet. */ made: Partial<Record<Use, Paint>>; asked: Set<Use> };
+  const POSE = 108, BONES = 2048;
+  /** The first form of the package a form comes from: they share a module and its shaders. */
+  const base = (form: number) => Forms.ALL.findIndex(f => f?.from === Forms.of(form).from);
   const kinds: (Kind | undefined)[] = [], loading = new Map<number, Promise<void>>();
-  const kindOf = (module: BloodModule): Kind => { const x = module as Doors, textAt = x.blood_alloc(65536, 16) >>> 0 as At<Uint8Array>, kinAt = x.blood_alloc(112, 16) >>> 0 as At<Float32Array>; if (!textAt || !kinAt) throw Error('out of memory'); return { x, textAt, kinAt, kins: new Map(), sets: {}, made: {}, asked: new Set() }; };
+  const kindOf = (module: BloodModule): Kind => { const x = module as Doors, textAt = x.blood_alloc(65536, 16) >>> 0 as At<Uint8Array>, kinAt = x.blood_alloc(112, 16) >>> 0 as At<Float32Array>; const poseAt = x.blood_alloc(POSE * 4, 16) >>> 0 as At<Float32Array>, bonesAt = x.blood_alloc(BONES * 4, 16) >>> 0 as At<Float32Array>; if (!textAt || !kinAt || !poseAt || !bonesAt) throw Error('out of memory'); return { x, textAt, kinAt, poseAt, bonesAt, kins: new Map(), sets: {}, made: {}, asked: new Set() }; };
   const programs = Programs(gl); let wrap: readonly [string, string] = ['', ''];
   /** Begins to make a program, which the browser does beside the game. */
   const make = (form: number, set: Use): Paint => {
     const { x, textAt } = kinds[form]!, half = (i: 0 | 1) => {
       // Making the text may move the memory, so its buffer is only looked up afterwards.
-      const n = x[`${Forms.ALL[form].key}_shader`](i, textAt, 65536); let code = new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n));
-      if (set === 'half' && i) code = code.replace(/(#version.*\n)/, '$1#define BORN\n'); if (set === 'mask' && i) code = '#version 300 es\nprecision highp float;\nvoid main(){}'; if (set === 'turn') code = code.replace('void main(){', 'void body_(){') + wrap[i]; return code;
+      const n = x[`${Forms.of(form).from}_shader`](i, textAt, 65536); let code = new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n));
+      if (set === 'half' && i) code = code.includes('BORN') ? code.replace(/(#version.*\n)/, '$1#define BORN\n') : code.replace('void main(){', 'void body_(){') + fade; if (set === 'mask' && i) code = '#version 300 es\nprecision highp float;\nvoid main(){}'; if (set === 'turn') code = code.replace('void main(){', 'void body_(){') + wrap[i]; return code;
     };
     return programs.make(half(0), half(1));
   };
   const ask = (form: number, set: Use) => { const k = kinds[form]!; if (k.asked.has(set)) return; k.asked.add(set); k.made[set] = make(form, set); };
   const SETS: Use[] = ['full', 'half', 'mask'];
   /** Loads a form and has its shaders made. */
-  const open = (form: number) => { let p = loading.get(form); if (!p) { p = load(`${Forms.ALL[form].key}.wasm`).then(m => { kinds[form] = kindOf(m); for (const s of SETS) ask(form, s); void grow(0, 2, form); }); loading.set(form, p); p.catch(e => { console.error('form', e); setTimeout(() => loading.delete(form), 5000); }); } return p; };
-  const drawable = (form: number) => { const k = kinds[form]; if (!k) void open(form).catch(() => {}); return !!k && SETS.every(s => form === 0 && s === 'mask' || k.sets[s]); };
+  const open = (which: number) => { const form = base(which); let p = loading.get(form); if (!p) { p = load(`${Forms.of(form).from}.wasm`).then(m => { kinds[form] = kindOf(m); for (const s of SETS) ask(form, s); void grow(0, 2, form); }); loading.set(form, p); p.catch(e => { console.error('form', e); setTimeout(() => loading.delete(form), 5000); }); } return p; };
+  const drawable = (which: number) => { const form = base(which), k = kinds[form]; if (!k) void open(form).catch(() => {}); return !!k && SETS.every(s => form === 0 && s === 'mask' || k.sets[s]); };
   // Hoozap himself is needed before anything can begin, so his are waited for.
   kinds[0] = kindOf(owl); loading.set(0, Promise.resolve()); for (const s of ['full', 'half'] as const) { const p = make(0, s); programs.made(p, true); kinds[0].sets[s] = p; kinds[0].asked.add(s); }
   /** One new program a picture is drawn with, first solid and then as light, on one pixel at the picture's corner. */
@@ -126,8 +132,8 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
       for (let k = 0; k < ni; k += 3) { const n = at[turns[k / 3]]; to[n] = i[k]; to[n + 1] = i[k + 1]; to[n + 2] = i[k + 2]; at[turns[k / 3]] += 3; } to.set(i.subarray(ni), ni); i.set(to); return skin;
     };
     onmessage = async e => {
-      const { key, seed, detail, name } = e.data, { x, out, count } = await begin(name);
-      if (!x[name + '_build_form'](seed, detail, out, CAP, count, 3)) throw Error('mesh buffer too small');
+      const { key, seed, detail, name, stage } = e.data, { x, out, count } = await begin(name);
+      if (!x[name + '_build_form'](seed, detail + 10 * stage, out, CAP, count, 3)) throw Error('mesh buffer too small');
       const [nv, ni, nh] = new Uint32Array(x.memory.buffer, count, 3), end = out + nv * ${WORDS * 4};
       const corners = x.memory.buffer.slice(out, end), index = x.memory.buffer.slice(end, end + (ni + nh) * 4), i = new Uint32Array(index), skin = name === 'hoozap' ? ni : sorted(new Uint8Array(corners), i, ni);
       // The first corner of a triangle decides, as in the forest: see WEBGL_provoking_vertex in biomes/voltwood/host.ts.
@@ -151,22 +157,22 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     done.get(key)?.(); done.delete(key);
   };
 
-  /** In the distance nobody can tell one's feathers from another's, so all share a mesh and only the long ears have their own. */
-  const shape = (seed: number, detail: number) => detail === 2 ? (owl.hoozap_kind(seed) === LONG_EARS ? 24 : 0) : seed;
+  /** In the distance nobody can tell one's feathers from another's, so all share a mesh and only the long ears have their own. A snake's mesh is the same for all: only colours and size are its own. */
+  const shape = (seed: number, detail: number, form: number) => form >= OWLS ? 0 : detail === 2 ? (owl.hoozap_kind(seed) === LONG_EARS ? 24 : 0) : seed;
   const grow = (seed: number, detail: number, form: number) => {
-    const s = shape(seed, detail), key = `${form}:${s}:${detail}`; let p = asked.get(key);
-    if (!p) { p = new Promise(ok => done.set(key, ok)); asked.set(key, p); worker.postMessage({ key, seed: s, detail, name: Forms.ALL[form].key }); }
+    const s = shape(seed, detail, form), key = `${form}:${s}:${detail}`; let p = asked.get(key);
+    if (!p) { p = new Promise(ok => done.set(key, ok)); asked.set(key, p); worker.postMessage({ key, seed: s, detail, name: Forms.of(form).from, stage: Forms.of(form).stage }); }
     return p;
   };
-  const find = (seed: number, detail: number, form: number) => { const g = grown.get(`${form}:${shape(seed, detail)}:${detail}`); if (g) g.used = picture; else void grow(seed, detail, form); return g; };
+  const find = (seed: number, detail: number, form: number) => { const g = grown.get(`${form}:${shape(seed, detail, form)}:${detail}`); if (g) g.used = picture; else void grow(seed, detail, form); return g; };
   void grow(0, 2, 0);
 
   /** The numbers of one bird in a form. */
   const kinIn = (seed: number, form: number) => {
-    const { x, kins, kinAt } = kinds[form]!; let k = kins.get(seed);
-    if (!k) { x[`${Forms.ALL[form].key}_traits`](seed, -1, kinAt, 28); k = new Float32Array(x.memory.buffer, kinAt, 28).slice(); if (kins.size > 200) kins.clear(); kins.set(seed, k); }
+    const { x, kins, kinAt } = kinds[base(form)]!; let k = kins.get(seed);
+    if (!k) { x[`${Forms.of(form).from}_traits`](seed, -1, kinAt, 28); k = new Float32Array(x.memory.buffer, kinAt, 28).slice(); if (kins.size > 200) kins.clear(); kins.set(seed, k); }
     return k;
-  }, kin = (seed: number) => kinIn(seed, 0);
+  }, STILL = new Float32Array(28), kin = (seed: number, form = 0) => { if (form < OWLS) return kinIn(seed, 0); if (kinds[base(form)]) return kinIn(seed, form); void open(form).catch(() => {}); return STILL; };
 
   // A quick blink every few seconds, and now and then a charge that crackles through the chest.
   const chance = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -176,68 +182,89 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
   /** Whether any of him can be in the picture: his middle in the lens, with room for his wings. */
   const visible = (m: Float32Array) => { const w = m[15], far = w + 4; return w > -1.5 && Math.abs(m[12]) < far && Math.abs(m[13]) < far; };
   /** Metres from the camera to him: `drawn` counts the eye in units of his mesh. */
-  const metres = (b: InFlock) => Math.hypot(b.numbers[16], b.numbers[17], b.numbers[18]) * Forms.ALL[b.form ?? 0].unit;
-  /** The same bird as a Hoozap, for as long as his form can't be drawn. */
-  const plain = (b: InFlock): InFlock => {
-    if (!b.form || drawable(b.form)) return b; const k = Forms.ALL[0].unit / Forms.ALL[b.form].unit, numbers = b.numbers.slice();
+  const metres = (b: InFlock) => Math.hypot(b.numbers[16], b.numbers[17], b.numbers[18]) * Forms.of(b.form ?? 0).unit;
+  /** The same bird as a Hoozap, for as long as his form can't be drawn. Nothing else can stand for a snake. */
+  const plain = (b: InFlock): InFlock | null => {
+    if (!b.form || drawable(b.form)) return b; if (b.form >= OWLS) return null; const k = Forms.of(0).unit / Forms.of(b.form).unit, numbers = b.numbers.slice();
     for (let i = 0; i < 12; i++) numbers[i] *= k; for (let i = 16; i < 19; i++) numbers[i] /= k; return { ...b, numbers, form: 0 };
   };
 
-  type Shown = { b: InFlock; g: Grown; form: number };
+  type Shown = { b: InFlock; g: Grown; form: number; bones: Float32Array | null };
   let last: Shown[] = [], time = 0;
-  const NONE = [0, 0, 0, 0] as const, SOLES = [1.36, 2.06, 1.29], CLOUDY = 2;
-  const wear = (bird: Paint, b: InFlock, aura: number) => {
-    const form = b.form ?? 0; gl.useProgram(bird.p); if (b.whole !== undefined) gl.uniform4f(bird.u('born'), b.whole, b.tint?.[0] ?? 1, b.tint?.[1] ?? 1, b.tint?.[2] ?? 1);
-    if (b.evolve) { gl.uniform4f(bird.u('evolve'), ...b.evolve); gl.uniform1f(bird.u('soles'), SOLES[form]); gl.uniform1f(bird.u('aura'), aura); }
-    gl.uniform4f(bird.u('burst'), ...(b.burst ?? NONE));
+  const NONE = [0, 0, 0, 0] as const;
+  /** All joints of somebody who has more of them than `numbers` holds, at this moment. Without `body` it rests. */
+  const joints = (b: InFlock, form: number) => {
+    const { x, poseAt, bonesAt } = kinds[base(form)]!, bones = `${Forms.of(form).from}_bones`; if (!(bones in x)) return null;
+    const pose = new Float32Array(x.memory.buffer, poseAt, POSE); if (b.body) pose.set(b.body.subarray(0, POSE)); else { pose.fill(0); pose.set(b.numbers.subarray(32, 60)); pose.set(b.numbers.subarray(64, 72), 28); }
+    const n = x[bones](Forms.of(form).stage, poseAt, b.body ? POSE : 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
+  };
+  /** Whether it is half through its portal, so that both halves are drawn, each cut off where the other begins. */
+  const split = (b: InFlock) => !!b.body?.[POSE];
+  /** What a snake is drawn with: how it holds itself, and for its other half also the camera as seen from there. */
+  const limbs = (bird: Paint, b: InFlock, bones: Float32Array | null, twin: boolean) => {
+    if (!bones) return; gl.uniform4fv(bird.u('bones'), bones); if (!b.body) return;
+    const pose = b.body, rig = pose.slice(0, 28); rig.set([0, 1, 0], 24);
+    if (twin) {
+      const U = b.numbers.slice(0, 32), by = pose.subarray(POSE + 1, POSE + 4); for (let r = 0; r < 4; r++) U[12 + r] += U[r] * by[0] + U[4 + r] * by[1] + U[8 + r] * by[2]; for (let k = 0; k < 3; k++) U[16 + k] -= by[k];
+      gl.uniform4fv(bird.u('U'), U); rig.set(pose.subarray(POSE + 4, POSE + 8), 16);
+    }
+    gl.uniform4fv(bird.u('rig'), rig); gl.uniform4fv(bird.u('feet'), pose.subarray(28, 36));
+  };
+  const wear = (bird: Paint, b: InFlock, aura: number, bones: Float32Array | null = null, twin = false) => {
+    const form = b.form ?? 0; gl.useProgram(bird.p); const born = there(b), light = b.tint ?? (born < 1 ? tint(b.seed, form) : [1, 1, 1]); gl.uniform4f(bird.u('born'), born, light[0], light[1], light[2]); gl.uniform1i(bird.u('stage'), Forms.of(form).stage);
+    if (b.evolve) { gl.uniform4f(bird.u('evolve'), ...b.evolve); gl.uniform1f(bird.u('soles'), Forms.of(form).soles); gl.uniform1f(bird.u('aura'), aura); }
+    gl.uniform4f(bird.u('burst'), ...(form < OWLS && b.burst || NONE));
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
     gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('feet'), n.subarray(64, 72)); gl.uniform4fv(bird.u('kin'), kinIn(b.seed, form));
-    gl.uniform3f(bird.u('pulse'), t, b.charge ?? 0, blink(t)); gl.uniform1f(bird.u('surge'), Math.max(surge(t), b.charge ?? 0));
+    gl.uniform3f(bird.u('pulse'), t, Math.max(b.charge ?? 0, b.body?.[POSE + 8] ?? 0), blink(t)); gl.uniform1f(bird.u('surge'), Math.max(surge(t), b.charge ?? 0));
     gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
-    gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), .35); gl.uniform2f(bird.u('gaze'), 0, 0);
+    gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), form < OWLS ? .35 : 1); gl.uniform2f(bird.u('gaze'), 0, 0); limbs(bird, b, bones, twin);
   };
-  const pose = ({ b, form }: Shown, aura = 0) => { const k = kinds[form]!.sets; wear(b.evolve ? k.turn! : (b.whole ?? 1) < 1 ? k.half! : k.full!, b, aura); };
+  /** How much of him is there. An attack takes only an owl apart into light: anybody else goes as he came. */
+  const there = (b: InFlock) => Math.min(b.whole ?? 1, (b.form ?? 0) < OWLS ? 1 : 1 - (b.burst?.[0] ?? 0));
+  const pose = ({ b, form, bones }: Shown, aura = 0, twin = false) => { const k = kinds[base(form)]!.sets; wear(b.evolve ? k.turn! : there(b) < 1 ? k.half! : k.full!, b, aura, bones, twin); };
   /** Marks only how near something is, without paint. */
   const marked = (draw: () => void) => { gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); draw(); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true); };
-  /** Shine is added to the picture. Thunderhoo's also holds see-through cloud, which is laid over it. */
-  const shining = (form: number, shine: boolean, draw: () => void) => { const veil = shine && form === CLOUDY; if (veil) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(); if (veil) gl.blendFunc(gl.ONE, gl.ONE); };
+  /** Shine is added to the picture. Some also holds see-through cloud or flames, which are laid over it. */
+  const shining = (form: number, shine: boolean, draw: () => void) => { const veil = shine && !!Forms.of(form).veil; if (veil) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(); if (veil) gl.blendFunc(gl.ONE, gl.ONE); };
+  const tint = (seed: number, form = 0): [number, number, number] => {
+    const k = kin(seed, form); if (form >= OWLS) return [0, 1, 2].map(i => .75 * k[20 + i] + .25 * k[24 + i]) as [number, number, number];
+    // The same as `zap` in creatures/hoozap/look/shaders.blood does with the cyan of his lightning.
+    const [r, g, b] = [.10, .72, .92];
+    return [0, 1, 2].map(i => Math.min(1, Math.max(0, r + (g - r) * k[20 + i] + (b - r) * k[24 + i]))) as [number, number, number];
+  };
   return {
-    kin, ready: async (seed, form = 0) => { await open(form); await grow(seed, 0, form); },
-    has(seed, form) { const ok = drawable(form); return !!kinds[form] && !!find(seed, 0, form) && ok; },
-    evolves(forms, by) { wrap = by; let ok = true; for (const f of forms) { if (!kinds[f]) { void open(f).catch(() => {}); ok = false; continue; } ask(f, 'turn'); ok &&= !!kinds[f].sets.turn; } return ok; },
-    tint(seed) {
-      // The same as `zap` in creatures/hoozap/look/shaders.blood does with the cyan of his lightning.
-      const k = kin(seed), [r, g, b] = [.10, .72, .92];
-      return [0, 1, 2].map(i => Math.min(1, Math.max(0, r + (g - r) * k[20 + i] + (b - r) * k[24 + i]))) as [number, number, number];
-    },
+    kin, tint, ready: async (seed, form = 0) => { await open(form); await grow(seed, 0, form); },
+    has(seed, form) { const ok = drawable(form); return !!kinds[base(form)] && !!find(seed, 0, form) && ok; },
+    evolves(forms, by) { wrap = by; let ok = true; for (const f of forms.map(base)) { if (!kinds[f]) { void open(f).catch(() => {}); ok = false; continue; } ask(f, 'turn'); ok &&= !!kinds[f].sets.turn; } return ok; },
     only(detail) { only = detail; },
     async settled() { await Promise.all(asked.values()); },
     solid(all, clock) {
       picture++; time = clock % 1000; last = [];
-      const near = all.filter(b => b.me || visible(b.numbers)).map(plain).map(b => ({ b, d: b.me ? -1 : metres(b) })).sort((p, q) => (p.d - (p.b.player ? 30 : 0)) - (q.d - (q.b.player ? 30 : 0)));
+      const near = all.filter(b => b.me || split(b) || visible(b.numbers)).map(plain).filter(b => b !== null).map(b => ({ b, d: b.me ? -1 : metres(b) })).sort((p, q) => (p.d - (p.b.player ? 30 : 0)) - (q.d - (q.b.player ? 30 : 0)));
       // Everyone gets the simplest detail, and what is left of the limit goes to the nearest.
-      let left = LIMIT - near.reduce((n, { b }) => n + SIZE[b.form ?? 0][2], 0), sum = 0;
+      let left = LIMIT - near.reduce((n, { b }) => n + Forms.of(b.form ?? 0).sizes[2], 0), sum = 0;
       for (const { b, d } of near) {
-        const form = b.form ?? 0, size = SIZE[form], large = Forms.ALL[form].large; let detail = 2;
+        const form = b.form ?? 0, { sizes: size, large } = Forms.of(form); let detail = 2;
         if (b.me) detail = 0; else for (let f = 0; f < 2; f++) if (d < REACH[f] * large && left >= size[f] - size[2]) { detail = f; left -= size[f] - size[2]; break; }
         if (only >= 0) detail = only;
         let g: Grown | undefined; for (let f = detail; f < DETAILS && !g; f++) g = find(b.seed, f, form);
-        if (g) last.push({ b, g, form });
+        if (g) last.push({ b, g, form, bones: joints(b, form) });
       }
       for (const s of last) {
-        const { b, g, form } = s, there = b.evolve ? b.evolve[0] : b.whole ?? 1; gl.bindVertexArray(g.mesh);
+        const { b, g, form, bones } = s, all = b.evolve ? b.evolve[0] >= 1 : there(b) >= 1 && !b.burst?.[0]; gl.bindVertexArray(g.mesh);
         // First his skin without any paint: whatever is behind it is never seen.
-        if (g.skin < g.ni && there >= 1 && !b.burst?.[0]) { wear(kinds[form]!.sets.mask!, b, 0); marked(() => gl.drawElements(gl.TRIANGLES, g.ni - g.skin, gl.UNSIGNED_INT, g.skin * 4)); }
-        pose(s); gl.drawElements(gl.TRIANGLES, g.ni, gl.UNSIGNED_INT, 0); sum += (g.ni + g.nh) / 3;
+        if (g.skin < g.ni && all && !split(b)) { wear(kinds[base(form)]!.sets.mask!, b, 0, bones); marked(() => gl.drawElements(gl.TRIANGLES, g.ni - g.skin, gl.UNSIGNED_INT, g.skin * 4)); }
+        for (const twin of split(b) ? [false, true] : [false]) { pose(s, 0, twin); gl.drawElements(gl.TRIANGLES, g.ni, gl.UNSIGNED_INT, 0); sum += (g.ni + g.nh) / 3; }
       }
       warm(true); gl.bindVertexArray(null); return sum;
     },
     light() {
       for (const s of last) {
-        const { b, g, form } = s; if (!b.me && metres(b) > 40 * Forms.ALL[form].large) continue;
+        const { b, g, form } = s; if (!b.me && metres(b) > 40 * Forms.of(form).large) continue;
         // What shines on him goes out while he is all light, and he glows: his skin twice more, a little larger each time.
         const heat = b.evolve?.[1] ?? 0;
-        if (heat < 1 || form === CLOUDY) { pose(s); gl.bindVertexArray(g.mesh); shining(form, true, () => gl.drawElements(gl.TRIANGLES, g.nh, gl.UNSIGNED_INT, g.ni * 4)); }
+        if (heat < 1 || Forms.of(form).veil) for (const twin of split(b) ? [false, true] : [false]) { pose(s, 0, twin); gl.bindVertexArray(g.mesh); shining(form, true, () => gl.drawElements(gl.TRIANGLES, g.nh, gl.UNSIGNED_INT, g.ni * 4)); }
         const thin = heat > .02 ? find(b.seed, 1, form) : undefined; if (thin) { gl.blendEquation(gl.MAX); for (const aura of [.07, .17]) { pose(s, aura); gl.bindVertexArray(thin.mesh); gl.drawElements(gl.TRIANGLES, thin.ni, gl.UNSIGNED_INT, 0); } gl.blendEquation(gl.FUNC_ADD); }
       }
       warm(false); gl.bindVertexArray(null);

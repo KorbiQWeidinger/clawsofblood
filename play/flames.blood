@@ -1,0 +1,98 @@
+/// What the page needs to draw those who have no wings, beyond the numbers of [[drawn]]: how a snake holds itself, and the
+/// fire of its attacks. Both come from the snakes' own rules in creatures/slizzle/moves.
+namespace play
+
+/// Numbers of [[limbs]]: the pose of all joints; then 1 while it is half through its portal, how far away the other half is in
+/// its own axes, and the plane where that one begins; and how brightly its own fire burns.
+pub const LIMBS: u64 = 117
+const POSE: u64 = 108
+
+/// Those of the player with `who` 0, of wild one `who`, or of the other player who has this number in a fight. Returns 0 when
+/// there is nobody like that without wings.
+@export("play_limbs")
+pub fn limbs(id: u64, flock: u64, people: u64, who: u32, mut out: [f32]) -> u32 {
+    if out.len() < LIMBS { return 0 }
+    let m: Option<Limbs> = if who == 0 { std.hot.try_with_box<Flight, Limbs>(id) { f => f.limbs } } else {
+        let wild = std.hot.try_with_box<Flock, Option<Limbs>>(flock) { f =>
+            let found: Option<Limbs> = .None
+            for w in f.all { if w.seed == who { found = .Some(w.limbs) } }
+            found
+        } ?? .None
+        if wild is .Some(_) { wild } else {
+            std.hot.try_with_box<Others, Option<Limbs>>(people) { q =>
+                let found: Option<Limbs> = .None
+                for o in q.all { if o.me.who == who { found = .Some(o.limbs) } }
+                found
+            } ?? .None
+        }
+    }
+    let .Some(m) = m else { return 0 }
+    let (s, a) = (m.snake, m.act)
+    let pose = slizzle_moves.pose_of(s, a)
+    for i in 0..POSE { out[i] = pose[i] }
+    let twin = a.kind == slizzle_moves.FIRE_PORTAL && a.on() && a.time > slizzle_moves.PORTAL_FACTS.windup
+    let side: f64 = if a.through { -1.0 } else { 1.0 }
+    let by = s.seen([s.x + a.by[0] * side, s.y + a.by[1] * side, s.z + a.by[2] * side])
+    let plane = a.plane(s, true)
+    let more = [if twin { 1.0 } else { 0.0f32 }, by.x, by.y, by.z, plane[0], plane[1], plane[2], plane[3], a.posture().blaze]
+    for i in 0..9 { out[POSE + i] = more[i] }
+    1
+}
+
+/// Numbers for one attack in [[fires]]: how many lights it has, the form of whoever it is from, and the lights.
+pub const FIRE: u64 = 146
+
+/// Adds the lights of attack `a`, counted from the camera at `c`. `m` is what moves its owner.
+priv fn burning(a: hoozap_moves.Attack, m: Limbs, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != SNAKES || a.time > a.of.lasts { return }
+    let l = slizzle_moves.Lights {}
+    // The latest one moves its owner; the others have let go of it.
+    if m.moves(a) { m.act.show(m.snake, mut l) } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
+    if l.n == 0 { return }
+    all.push(l.n.to_f32())
+    all.push(a.form.to_f32())
+    let eye = [c.x.to_f32(), c.y.to_f32(), c.z.to_f32()]
+    for i in 0..slizzle_moves.LIGHTS {
+        let o = i * slizzle_moves.LIGHT
+        for k in 0..3 {
+            l.all[o + 4 + k] -= eye[k]
+            // A track also ends somewhere.
+            if l.all[o] == slizzle_moves.TRACK { l.all[o + 8 + k] -= eye[k] }
+        }
+    }
+    for v in l.all { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes every fire that burns, `FIRE` numbers for each attack, and into `whose` the look of whoever it is from. `mine` is that of the player. Returns
+/// how many.
+@export("play_fires")
+pub fn fires(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.limbs, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { burning(a, m, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { burning(a, o.limbs, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { burning(w.attack, w.limbs, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / FIRE, whose.len()))
+    for i in 0..n * FIRE { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
+
+/// How somebody comes into the world and leaves it who has no shaders of his own for that: behind his fragment shader, whose
+/// `main` is `body_` then. A line of light runs from his snout to the tip of his tail, and beyond it there is nothing.
+/// `born` says how much of him is there and the colour of the light.
+pub const FADE_F: str = """
+uniform vec4 born;
+void main(){
+  float far=length((vRest-vec3(0.,.15,.75))*vec3(.80,1.,1.))+(vn(vRest.xy*7.+vRest.z*5.)-.5)*.42, ends=born.x*4.9-.3-far; if(ends<0.) discard;
+  body_(); if(vKind<14) o.rgb=mix(o.rgb,born.yzw*1.3,exp(-ends*3.));
+}
+"""
