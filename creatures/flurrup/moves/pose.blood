@@ -28,6 +28,8 @@ pub struct Pose {
     hop: f32 = 0.0
     wet: f32 = 0.0
     clock: f32 = 0.0
+    /// How far its attacks have turned the rings of shards.
+    turned: f32 = 0.0
     was: Mode = .Ground
     /// How far the eyes are shut, and how bright the light in it is.
     pub blink: f32 = 0.0
@@ -40,6 +42,7 @@ pub fn Pose.follow(mut p: Pose, w: Wolf, s: Strikes, dt: f32) {
     while left > 1.0e-6 {
         let t = std.f32.min(left, 1.0 / 90.0)
         p.tick(w, t)
+        p.turned += whirls(s) * t
         left -= t
     }
     p.set(w)
@@ -129,6 +132,18 @@ priv fn Pose.set(mut p: Pose, w: Wolf) {
 /// How much of a gesture is to be seen that begins at `a`, is at its height at `b` and is over at `c`.
 pub fn swell(a: f32, b: f32, c: f32, t: f32) -> f32 { if t < b { smooth(a, b, t) } else { smooth(c, b, t) } }
 
+/// How fast the rings turn because of an attack, in radians a second. They never turn back.
+priv fn whirls(s: Strikes) -> f32 {
+    let t = s.now.time
+    let now: f32 = match s.now.kind {
+        SHARD_VOLLEY => 11.0 * swell(0.0, 0.20, 0.75, t),
+        FROST_HOWL => 3.2 * swell(0.40, 0.70, 1.5, t),
+        WHITEOUT => 4.0 * swell(0.0, 0.40, 1.0, t),
+        _ => 0.0,
+    }
+    std.f32.max(now, 5.2 * s.guard())
+}
+
 /// What an attack does to the body is laid over whatever it does otherwise.
 priv fn Pose.act(mut p: Pose, s: Strikes) {
     p.charge = s.now.charge()
@@ -136,7 +151,7 @@ priv fn Pose.act(mut p: Pose, s: Strikes) {
     let foot = p.foot
     let spread = s.guard()
     p.joints[25] = spread
-    p.joints[20] += 5.2 * std.f32.min(s.ring.time, RING_FACTS.lasts) * (if spread > 0.0 { 1.0 } else { 0.0 })
+    p.joints[20] = p.turned
     p.joints[22] = s.hidden()
     match s.now.kind {
         SHARD_VOLLEY => volley_pose(mut p.joints, t, foot),

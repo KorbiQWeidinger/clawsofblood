@@ -199,10 +199,11 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package for all three forms, a table of sizes in `shape/plan.blood`, a skin that is found in a field, joints calculated in `rig/rig.blood`. It is not in the game yet.
 
 - **Its fur is a coat of leaves** (`shape/coat.blood`): flat, folded shapes that overlap like tiles and follow the skin. No strands.
+- **The mouth is a hole.** The skin is split along `Plan.mouth`; what stretches between the lips is left out by the shader, and tongue and fangs (`shape/eyes.blood`) lie behind it.
 - **The shards round its body are joints** like any other, one each. `Plan.rings` says how many there are and where they circle; the numbers 19 to 22 and 25 of a pose spread them, turn them, send some of them away and make them a shield.
 - **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, and the records are those of `engine/rules`. `Around` is one `Spot` and how far the way ahead is free.
 - **Each attack is one file**: `shard_volley`, `frost_lunge`, `frost_howl`, `glacier_bite`, `shard_ring`, `whiteout`. The ring and the snow stay round it while it does other things, so `Strikes` keeps them apart from the last attack.
-- **What an attack leaves behind, others ask for**: `Attack.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
+- **What an attack leaves behind, others ask for**: `Strikes.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
 - **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there.
 
 ## Attacks

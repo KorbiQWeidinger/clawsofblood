@@ -43,7 +43,8 @@ void main(){
   if(aKind.x==11u) p+=n*(chest*.012*(.5+.5*sin(t*1.75))+aLeaf.x*aLeaf.x*.010*sin(t*2.1+aMore.x*20.+aPos.z*3.));
   vP=mix(moved(a,p),moved(b,p),k);
   vN=mix(spun(bones[a*2],n),spun(bones[b*2],n),k);
-  vJaw=b==5?k:0.;
+  // How far the jaw pulls at it, 0 while the mouth is shut.
+  vJaw=b==5&&length(bones[10]-bones[a*2])>.02?k:0.;
   if(aKind.x==14u){ float r=vSpot.z*(1.-bones[a*2+1].w); vP+=(U[5].xyz*vSpot.x+U[6].xyz*vSpot.y)*r; vN=vec3(0.,0.,1.); }
   vP=vP*kin[0].x+place; vRest=aPos; vSeed=aMore.x; vOpen=aMore.y; vKind=int(aKind.x);
   bool bare=only==9&&aKind.x>2u;
@@ -85,10 +86,16 @@ vec3 ice(vec3 N,vec3 V,vec3 key){
   c+=PALE*(pow(sat(dot(N,normalize(key+V))),36.)*.9+f*f*f*.55)+CYAN*pulse.y*(.25+.3*f);
   return c*mix(.72,1.06,clear);
 }
+// How high the line of the mouth runs. Mirrored in `Plan.mouth`.
+float mouth(float z){ float n=SNOUT_R[stage].z, u=sat((SNOUT_AT[stage].z+n-z)/(n*1.9)); return SNOUT_AT[stage].y+SNOUT_R[stage].y*(-.42+SMILE[stage]*u*u); }
 void paint(){
   float t=pulse.x;
   if(vKind==14){ float r=length(vSpot.xy); if(r>1.) discard; float g=1.-r; o=vec4(CYAN*g*g*g*(.13+.04*sin(t*2.+vSeed*20.)+.45*pulse.y),0.); return; }
   vec3 V=normalize(EYE-vP), N=normalize(vN), R=U[5].xyz, up_=dot(rig[6].xyz,rig[6].xyz)>.5?rig[6].xyz:vec3(0.,1.,0.), L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_));
+  // Where the lips part there is a hole, and what is in the mouth shows through it.
+  if(vKind==0&&vJaw>.02&&abs(vRest.y-mouth(vRest.z))<.0054) discard;
+  // The skin seen from within: the dark of the mouth.
+  if(vKind<=1&&dot(N,V)<-.2){ o=vec4(mix(vec3(.030,.008,.022),vec3(.260,.060,.120),smoothstep(SNOUT_AT[stage].z-SNOUT_R[stage].z*.9,SNOUT_AT[stage].z+SNOUT_R[stage].z,vRest.z)),1.); return; }
   if(dot(N,V)<0.) N=-N;
   // The lights ride with the camera, so every angle keeps its rosy and its green side.
   vec3 key=normalize(-.45*R+.74*up_+.72*L);
@@ -110,21 +117,21 @@ void paint(){
       soft=fur(normalize(vec2(q.x,q.y+.25)+1e-4).yx*vec2(.8,.5)*.9+q.z*.3)*.55;
       // The muzzle stands out from the cheeks by its shade.
       { float m=smoothstep(c.z-n.z*1.2,c.z+n.z*.2,rest.z); open*=mix(1.,mix(1.,.62,smoothstep(.25,.95,ax/n.x)*smoothstep(c.y+n.y*1.6,c.y+n.y*.2,rest.y)),1.-m); open*=1.-.35*smoothstep(c.y-n.y*.4,c.y-n.y*1.4,rest.y); }
-      // The line of the mouth. Mirrored in `Plan.mouth`. It curls up at its corners into a small smile.
-      float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=c.y+n.y*(-.42+.95*u*u*u), corner=MARK[stage].z, front=smoothstep(corner-.06,corner+.02,rest.z);
+      // The line of the mouth. It curls up at its corners into a small smile.
+      float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=mouth(rest.z), corner=MARK[stage].z, front=smoothstep(corner-.06,corner+.02,rest.z);
       vec2 h=vec2(ax,rest.y-c.y-n.y*.66)/n.x*.19; float nose=max(h.x*.86+h.y*-.62-.052,h.y-.056), on=step(c.z+n.z*.42,rest.z); nose=smoothstep(px,-px,nose)*on*smoothstep(-.13,-.09,h.y);
       float groove=smoothstep(.010,.004,ax)*step(line,rest.y)*step(h.y,-.04)*on, lips=smoothstep(.014,.004,abs(rest.y-line))*front*mix(.85,.45,u);
       // A dark line round the opening of the eye, drawn out at the outer corner. Mirrored in `lids` and `Plan.eye_axes`.
       vec3 w=EYE_WAY[stage], e=vec3(ax,rest.yz)-e0; float sa=sin(w.y),ca=cos(w.y),sb=sin(w.z),cb=cos(w.z); vec2 k=vec2(dot(e,vec3(ca,0.,-sa)),dot(e,vec3(-sa*sb,cb,-ca*sb)))/w.x; float z=dot(e,vec3(sa*cb,sb,ca*cb))/w.x;
       float l=length(k/vec2(.90,k.y>0.?.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82)), eyeOn=step(.05,z), wing=smoothstep(.13,.05,abs(k.y-.30-.45*(k.x-.8)))*smoothstep(.70,.85,k.x)*smoothstep(1.5,1.15,k.x);
       ink=max(ink,eyeOn*max(smoothstep(mix(1.13,1.30,smoothstep(-.2,.6,k.y)),1.05,l),wing));
-      float maw=smoothstep(.10,.25,vJaw)*smoothstep(.92,.75,vJaw)*step(abs(rest.y-line),.012)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.6);
-      ink=max(max(ink,maw),max(lips,groove*.8)); ink=max(ink,nose); gloss=mix(gloss,.85,nose);
+      ink=max(ink,max(lips,groove*.8)); ink=max(ink,nose); gloss=mix(gloss,.85,nose);
     }
   } else if(vKind==4){
     float u=vSpot.x, ac=vSpot.y, in_=step(0.,vSpot.z); soft=fur(vec2(ac*.25,u*.8)); white=0.;
     if(in_>.5&&abs(ac)<.86-.30*u) skin=mix(vec3(.34,.17,.27),vec3(.80,.62,.72),smoothstep(.0,.8,abs(ac))*.6+.4*u); open=mix(1.,mix(.55,1.,smoothstep(0.,.5,u)+.3*abs(ac)),in_);
   }
+  if(vKind==5){ white=0.; rim=0.; gloss=.55; float u=vSpot.x; skin=mix(vec3(.62,.20,.32),vec3(.96,.46,.56),u)*(1.-.30*smoothstep(.16,.0,abs(vSpot.y))*u); open=.45+.55*u; }
   if(vKind==11){
     // A leaf: a little darker where the next one lies over its root, its two halves folded along the ridge, a light rim.
     float u=vSpot.x, v=vSpot.y; soft=fur(vec2(v*.16+vSeed*3.,u*.42))*.6; open*=mix(.50,1.,smoothstep(.0,.55,u)); lit=sat(lit+.11*sign(v)+.16*(vSeed-.5)); add+=mix(vec3(.10,.075,.17),vec3(.05,.05,.07),white)*smoothstep(.62,1.,abs(v))*smoothstep(.15,.5,u)*open*(1.-ink); gloss=.16;

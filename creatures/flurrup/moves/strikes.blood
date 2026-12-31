@@ -24,6 +24,8 @@ pub struct Attack {
     /// Whom it is aimed at, 0 for nobody, and which of its parts find their target, one bit each.
     pub aimed: u32 = 0
     pub finds: u32 = 0
+    /// How far a lunge came before something stopped it.
+    pub stopped: f32 = 1000.0
     /// Which form it comes from, and how much it takes, in parts of `hurt`.
     pub form: u32 = 0
     pub might: f32 = 1.0
@@ -51,9 +53,15 @@ fn place(l: hoozap_moves.Life) -> [f64; 3] { [l.x, l.y, l.z] }
 /// The middle of its chest.
 pub fn Wolf.chest(w: Wolf) -> [f64; 3] { [w.x, w.y + form(w.form).stand().to_f64(), w.z] }
 
-/// Takes what an attack takes from `l`, or what is left of it.
+/// What the first `n` parts of an attack take from `l` together, in whole numbers. So the parts add up to the same however they
+/// arrive, and a little more might is never lost in rounding.
+fn Attack.takes(a: Attack, l: hoozap_moves.Life, n: u32) -> i32 {
+    let k = facts(a.kind)
+    (k.hurt.to_f32() * a.might * hoozap_moves.meets(k.element, l.element) * n.to_f32() / k.parts.to_f32() + 0.5).to_i32()
+}
+/// Takes `hurt` from `l`, or what is left of it.
 fn Attack.take(a: Attack, mut l: hoozap_moves.Life, hurt: i32, push: math.Vec3, stun: f32) -> hoozap_moves.Struck {
-    let lost = std.num.min(std.f32.round(hurt.to_f32() * a.might).to_i32(), l.health)
+    let lost = std.num.min(hurt, l.health)
     l.health -= lost
     l.last = a.mark
     .Hit { hurt: lost, push, stun }
@@ -62,9 +70,10 @@ fn Attack.take(a: Attack, mut l: hoozap_moves.Life, hurt: i32, push: math.Vec3, 
 /// All attacks of one wolf.
 @derive(Copy)
 pub struct Strikes {
-    /// The last one, and the one before it, whose shards may still fly while the next one begins.
+    /// The last one, and the two before it, whose shards may still fly and whose ice still lies there.
     pub now: Attack = Attack {}
     past: Attack = Attack {}
+    older: Attack = Attack {}
     /// The ring of shards and the snow that stand round it while it does other things.
     pub ring: Attack = Attack {}
     pub snow: Attack = Attack {}
@@ -73,9 +82,9 @@ pub struct Strikes {
 }
 
 /// Begins attack `kind`, aimed at the closest one of `lives` in front of it. Returns false, and costs nothing, when it can't: its
-/// form does not know it, the last one still keeps it busy, or it is too tired.
+/// form does not know it, the last one still keeps it busy, it is too tired, or it wants to lunge without ground below its feet.
 pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_moves.Life]) -> bool {
-    if !has(w.form, kind) { return false }
+    if !has(w.form, kind) || kind == FROST_LUNGE && w.on != .Ground { return false }
     let k = facts(kind)
     let cost = k.cost / w.reserve
     if s.now.kind != 0 && s.now.time < facts(s.now.kind).busy || w.stamina < cost { return false }
@@ -109,7 +118,11 @@ pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_move
         a.far = k.reach
     }
     if kind == GLACIER_BITE && a.aimed == 0 { a.far = 5.0 }
-    if !s.now.over() { s.past = s.now }
+    // The ring and the snow have places of their own.
+    if !s.now.over() && s.now.kind != SHARD_RING && s.now.kind != WHITEOUT {
+        s.older = s.past
+        s.past = s.now
+    }
     s.now = a
     if kind == SHARD_RING { s.ring = a }
     if kind == WHITEOUT { s.snow = a }
@@ -123,6 +136,7 @@ pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_move
 pub fn Strikes.step(mut s: Strikes, mut w: Wolf, near: Around, dt: f32) -> f32 {
     let left = dt
     s.past.pass(dt)
+    s.older.pass(dt)
     s.ring.pass(dt)
     s.snow.pass(dt)
     s.now.pass(dt)
@@ -138,12 +152,12 @@ priv fn Attack.pass(mut a: Attack, dt: f32) {
 pub fn Strikes.strike(s: Strikes, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 { return .Nothing }
     let sum: hoozap_moves.Struck = .Nothing
-    for i in 0..3 {
-        let one: hoozap_moves.Struck = if i == 2 { s.ring.cuts(w, mut l) } else {
-            let a = if i == 0 { s.past } else { s.now }
+    for i in 0..4 {
+        let one: hoozap_moves.Struck = if i == 3 { s.ring.cuts(w, mut l) } else {
+            let a = if i == 0 { s.older } else if i == 1 { s.past } else { s.now }
             match a.kind {
                 SHARD_VOLLEY => a.pierces(mut l),
-                FROST_LUNGE => a.rams(mut l),
+                FROST_LUNGE => a.rams(w, mut l),
                 FROST_HOWL => a.freezes(mut l),
                 GLACIER_BITE => a.bites(mut l),
                 _ => hoozap_moves.Struck.Nothing,
@@ -161,24 +175,27 @@ pub fn Strikes.strike(s: Strikes, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_m
     sum
 }
 
+/// How smooth the ground is at a place from its lunges, from 0 to 1: whoever stands there can hardly steer or stop.
+pub fn Strikes.slippery(s: Strikes, x: f64, y: f64, z: f64) -> f32 { std.f32.max(s.now.slippery(x, y, z), std.f32.max(s.past.slippery(x, y, z), s.older.slippery(x, y, z))) }
+
 /// What the page and the game draw an attack from: 16 numbers, places seen from (x, y, z).
-///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target
+///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target, or how far a lunge came before it was stopped
 ///     7 to 9 where its chest was   10 how high the ground was there   11 metres to a unit of its mesh   12 its number   13 windup   14 lasts   15 its form
 pub const SHOWN: u64 = 16
 pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
     let k = facts(a.kind)
     let all: [f32; 16] = [
-        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, a.finds.to_f32(),
+        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, if a.kind == FROST_LUNGE { a.stopped } else { a.finds.to_f32() },
         (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), form(a.form).unit, (a.mark % 97).to_f32(), k.windup, k.lasts, a.form.to_f32(),
     ]
     for i in 0..16 { out[at + i] = all[i] }
 }
-/// The four that can be seen at once: the last one, the one before, the ring and the snow. The ring and the snow begin as the last
+/// The five that can be seen at once: the last one, the two before, the ring and the snow. The ring and the snow begin as the last
 /// one, but are only drawn from their own place.
 pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
-    let all = [s.now, s.past, s.ring, s.snow]
-    for i in 0..4 {
+    let all = [s.now, s.past, s.older, s.ring, s.snow]
+    for i in 0..5 {
         all[i].show(x, y, z, mut out, at + i * SHOWN)
-        if i < 2 && (all[i].kind == SHARD_RING || all[i].kind == WHITEOUT) { out[at + i * SHOWN] = 0.0 }
+        if i < 3 && (all[i].kind == SHARD_RING || all[i].kind == WHITEOUT) { out[at + i * SHOWN] = 0.0 }
     }
 }

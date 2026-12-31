@@ -4,10 +4,12 @@ namespace flurrup_moves
 
 /// How long the cold runs, in seconds.
 const HOWL_RUNS: f32 = 0.70
+/// How far above and below its chest the cold reaches.
+const COLD_HIGH: f32 = 1.6
 /// How fast somebody it hit still moves, in parts, and for how many seconds.
 pub const CHILLED: f32 = 0.5
 pub const CHILL_LASTS: f32 = 3.0
-const HOWL_FACTS: rules.Facts = rules.Facts { number: FROST_HOWL, key: "frost-howl", name: "Frost Howl", place: rules.BURST, element: rules.FROST, cost: 0.26, hurt: 20, reach: 7.5, windup: 0.55, busy: 1.25, lasts: 2.7 }
+const HOWL_FACTS: rules.Facts = rules.Facts { number: FROST_HOWL, key: "frost-howl", name: "Frost Howl", place: rules.BURST, element: rules.FROST, cost: 0.24, hurt: 26, reach: 7.5, windup: 0.55, busy: 0.95, lasts: 2.7 }
 
 /// How far the cold has come after `t` seconds, in metres: fast at first. Mirrored in frost.blood.
 pub fn cold(t: f32) -> f32 {
@@ -18,11 +20,13 @@ pub fn cold(t: f32) -> f32 {
 fn Attack.freezes(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let to = between(a.from, place(l))
     let flat = std.f32.sqrt(to.x * to.x + to.z * to.z)
-    let far = std.f32.max(0.001, std.f32.max(flat - l.wide, to.y.abs() - 2.5))
-    if far <= cold(a.before) || far > cold(a.time) { return .Nothing }
+    let far = std.f32.max(0.001, flat - l.wide)
+    // Everybody once, whether the cold reaches them or they run into it.
+    if l.struck == a.mark || a.before >= HOWL_FACTS.windup + HOWL_RUNS || far > cold(a.time) || to.y.abs() > COLD_HIGH + l.wide { return .Nothing }
+    l.struck = a.mark
     let out = to.scale(1.0 / std.f32.max(to.length(), 0.01))
     if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_HOWL, l, out, far) { return .Missed }
-    a.take(mut l, HOWL_FACTS.hurt, v3(out.x, 0.0, out.z).scale(3.0), 0.0)
+    a.take(mut l, a.takes(l, 1), v3(out.x, 0.0, out.z).scale(3.0), 0.0)
 }
 
 /// How fast somebody still moves whom attack `kind` hit `since` seconds ago, in parts.
@@ -41,5 +45,4 @@ fn howl_pose(mut j: [f32; 36], t: f32, foot: f32) {
     j[27] = mix(j[27], -0.9, up)
     // The rings spring open and settle again.
     j[19] += -0.20 * low + 0.42 * swell(w - 0.05, w + 0.18, w + 0.95, t)
-    j[20] += 1.6 * smooth(w - 0.1, w + 0.9, t)
 }

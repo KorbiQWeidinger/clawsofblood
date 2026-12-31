@@ -11,6 +11,8 @@ pub const HEAD_HIDE: u8 = 0
 pub const HIDE: u8 = 1
 pub const LIMB_HIDE: u8 = 2
 pub const EAR_SHELL: u8 = 4
+/// The tongue.
+pub const TONGUE: u8 = 5
 pub const EYE: u8 = 8
 /// Clear ice with flat faces: claws, blades and the shards of the rings.
 pub const ICE: u8 = 9
@@ -79,30 +81,6 @@ pub fn Mesh.net(mut c: Mesh, first: u32, rows: u64, wide: u64) {
             c.tri(a + 1, a + w + 1, a + w)
         }
     }
-}
-
-/// A round limb through the points `way`, each with its thickness. It hangs on one joint.
-pub fn Mesh.tube(mut c: Mesh, part: u8, kind: u8, way: [[f32; 4]], m: f32, seed: f32, pull: Pull) {
-    let rows = (way.len() - 1) * c.pick(5, 3, 2)
-    let wide = c.pick(10, 6, 4)
-    let first = c.verts.len().to_u32()
-    let last = (way.len() - 1).to_f32()
-    for i in 0..=rows {
-        let u = i.to_f32() / rows.to_f32() * last
-        let (p, r) = along(way, u)
-        let (q, _) = along(way, std.f32.min(last, u + 0.05))
-        let (o, _) = along(way, std.f32.max(0.0, u - 0.05))
-        let axis = unit3(q.sub(o))
-        let side = unit3(axis.cross(if axis.z.abs() < 0.8 { math.Vec3.Z } else { math.Vec3.X }))
-        let up = axis.cross(side)
-        for k in 0..=wide {
-            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
-            let n = side.scale(cs).add(up.scale(sn))
-            let at = p.add(n.scale(r))
-            let _ = c.vertex(Vertex { pos: v3(at.x * m, at.y, at.z), normal: v3(n.x * m, n.y, n.z), spot: v3(u / last, cs, sn), kind, part, seed, pull })
-        }
-    }
-    c.net(first, rows, wide)
 }
 
 /// The place `along` a smooth line through points that carry a thickness; it counts the points.

@@ -259,7 +259,7 @@ pub fn Plan.on_spine(p: Plan, u: f32) -> Pull {
 /// How high the line of the mouth runs at a place of the head: it rises toward its corners. Mirrored in `look/shaders.blood`.
 pub fn Plan.mouth(p: Plan, z: f32) -> f32 {
     let t = sat((p.snout[2] + p.snout_r[2] - z) / (p.snout_r[2] * 1.9))
-    p.snout[1] + p.snout_r[1] * (-0.42 + 0.95 * t * t * t)
+    p.snout[1] + p.snout_r[1] * (-0.42 + p.smile * t * t)
 }
 /// Where the corner of the mouth is.
 pub fn Plan.corner(p: Plan) -> f32 { p.snout[2] - p.snout_r[2] * 0.12 }
@@ -268,7 +268,7 @@ pub fn Plan.corner(p: Plan) -> f32 { p.snout[2] - p.snout_r[2] * 0.12 }
 pub fn Skin.hang(s: Skin, area: u64, p: math.Vec3) -> Pull {
     if area == ON_HEAD {
         let z = s.plan.corner()
-        let low = step01(LIP * 0.8, -LIP * 0.8, p.y - s.plan.mouth(p.z)) * step01(z - 0.10, z + 0.16, p.z) * step01(0.02, 0.22, s.limb_off(s.limbs[0], p).0)
+        let low = step01(LIP * 0.8, -LIP * 0.8, p.y - s.plan.mouth(p.z)) * step01(z, z + 0.20, p.z) * step01(0.02, 0.22, s.limb_off(s.limbs[0], p).0)
         return Pull { a: SKULL, b: JAW, k: low }
     }
     if area == ON_FORE_PAW { return Pull { a: FORELEG + 2, b: FORELEG + 2 } }
@@ -317,11 +317,11 @@ pub fn Skin.white(s: Skin, area: u64, p: math.Vec3) -> f32 {
         let neck = step01(6.6, 8.2, u)
         return step01(-0.08, 0.08, c - mix(0.45, 0.62, neck)) * step01(4.2, 4.8, u)
     }
-    // Legs are plum on the outside down to the elbow or the knee, where the plum ends in a point.
+    // Low on the leg it is as dark as the paw. Legs are plum on the outside down to the elbow or the knee, where the plum ends in a point.
     let out = unit3(math.Vec3.X.sub(ahead.scale(ahead.x)))
     let c = q.dot(out)
     let end = if area == ON_FORE { 2.1 } else { 2.5 }
-    step01(-0.12, 0.12, u - end + 1.5 * (1.0 - c))
+    step01(-0.12, 0.12, u - end + 1.5 * (1.0 - c)) * step01(0.9, 1.6, u) * step01(-w.soles + w.paw[1] * 1.55, -w.soles + w.paw[1] * 2.05, p.y)
 }
 
 /// Where the paint of a point is looked up.
@@ -334,7 +334,8 @@ priv fn Skin.paint(s: Skin, area: u64, p: math.Vec3, n: math.Vec3) -> math.Vec3 
         // The belly side of the spine: down along the back, forward along the neck.
         let low = unit3(v3(0.0, -ahead.z, ahead.y))
         let c = q.dot(low)
-        return v3(long / 3.0 - 1.0, c, std.f32.atan2(q.x, c) * r * 0.8)
+        // The packed numbers end at 2, which the broadest chest reaches along its back.
+        return v3(long / 3.0 - 1.0, c, std.f32.clamp(std.f32.atan2(q.x, c) * r * 0.8, -2.0, 2.0))
     }
     let out = unit3(math.Vec3.X.sub(ahead.scale(ahead.x)))
     let c = q.dot(out)

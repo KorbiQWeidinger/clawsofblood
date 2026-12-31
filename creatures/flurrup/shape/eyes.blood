@@ -1,4 +1,4 @@
-/// The eyes.
+/// The eyes, and what is in the mouth.
 namespace flurrup
 
 /// The balls of the eyes. The skin leaves an opening for each, the paint does the rest.
@@ -21,5 +21,39 @@ pub fn Mesh.eyes(mut c: Mesh, s: Skin) {
             }
         }
         c.net(first, rows, wide)
+    }
+}
+
+/// The tongue and four fangs of ice. While the mouth is shut they lie inside the muzzle.
+pub fn Mesh.mouth(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let n = p.snout_r
+    let rows = c.pick(8, 5, 3)
+    let wide = c.pick(12, 8, 6)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        // From the root to the tip.
+        let u = i.to_f32() / rows.to_f32()
+        let z = p.snout[2] + n[2] * mix(-0.30, 0.66, u)
+        let r = std.f32.sqrt(sat(1.0 - std.f32.pow(u, 4.0)))
+        for k in 0..=wide {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let dip = if sn > 0.0 { 0.35 * (1.0 - cs.abs()) } else { 0.0 }
+            let at = v3(cs * 0.46 * n[0] * r, p.mouth(std.f32.max(z, p.snout[2])) + n[1] * (-0.12 + 0.13 * r * (sn - dip) + 0.06 * u), z)
+            let _ = c.vertex(Vertex { pos: at, normal: v3(cs * 0.4, sn, 0.3 * u), spot: v3(u, if sn > 0.0 { cs } else { 1.0 }, 0.0), kind: TONGUE, part: HEAD, pull: Pull { a: SKULL, b: JAW, k: step01(p.corner(), p.corner() + 0.20, z) } })
+        }
+    }
+    c.net(first, rows, wide)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for low in 0..2 {
+            let z = p.snout[2] + n[2] * (if low == 1 { 0.56 } else { 0.42 })
+            let x = n[0] * (if low == 1 { 0.46 } else { 0.56 }) * m
+            let y = p.mouth(z)
+            let up: f32 = if low == 1 { 1.0 } else { -1.0 }
+            let long = n[1] * (if low == 1 { 0.52 } else { 0.40 })
+            let joint = if low == 1 { JAW } else { SKULL }
+            c.blade(HEAD, v3(x, y - up * 0.12 * n[1], z), v3(x * 1.02, y + up * long * 0.4, z + 0.01), v3(x, y + up * long, z - 0.01), v3(m, 0.0, 0.4), n[0] * 0.13, 0.5, 1.0, Pull { a: joint, b: joint })
+        }
     }
 }

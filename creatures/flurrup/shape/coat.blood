@@ -77,6 +77,9 @@ priv fn Skin.stream(s: Skin, area: u64, p: math.Vec3) -> math.Vec3 {
     ahead.add(v3(0.0, -0.3, if area == ON_FORE { -0.25 } else { -0.20 }))
 }
 
+/// How much a place on the spine belongs to the ruff: most in the middle of the neck, nothing at the head.
+priv fn ruffled(u: f32) -> f32 { step01(7.3, 8.6, u) * step01(10.6, 9.6, u) }
+
 /// The space between leaves at `p`: small on the face, large on the neck and the back. Zero where none grow.
 priv fn Skin.room(s: Skin, area: u64, p: math.Vec3) -> f32 {
     let w = s.plan
@@ -92,7 +95,10 @@ priv fn Skin.room(s: Skin, area: u64, p: math.Vec3) -> f32 {
         let near = step01(w.skull[2] + w.skull_r[2] * 0.9, w.skull[2] - w.skull_r[2] * 0.2, p.z)
         return full * mix(0.48, 0.92, near) * mix(0.80, 1.0, step01(1.5, 2.6, far))
     }
-    if area == ON_SPINE { return full * mix(1.0, 1.12, step01(7.0, 9.0, s.beside(s.limbs[area], p).0)) }
+    if area == ON_SPINE {
+        let u = s.beside(s.limbs[area], p).0
+        return full * mix(1.0, 1.12, step01(7.0, 9.0, u)) * (1.0 + 0.30 * w.ruff * ruffled(u))
+    }
     full * mix(1.0, 0.66, step01(1.2, 3.6, s.beside(s.limbs[area], p).0))
 }
 
@@ -166,7 +172,7 @@ priv fn Mesh.tile(mut c: Mesh, s: Skin, t: Seat, i: u64, m: f32) {
     if d.sub(v3(e[0], e[1], e[2])).length() < e[3] * 1.32 || d.y < -w.soles + w.paw[1] * 1.0 { return }
     // The cheeks and the neck stand off the most: the ruff.
     let cheek = if t.area == ON_HEAD { step01(w.eye[1] + 0.05, w.snout[1], t.p.y) * step01(w.eye[2], w.skull[2], t.p.z) } else { 0.0 }
-    let lift = t.size * mix(0.25, 0.66, dice(twin_, 7)) * (1.0 + 1.5 * cheek)
+    let lift = t.size * mix(0.25, 0.66, dice(twin_, 7)) * (1.0 + 1.5 * cheek + (if t.area == ON_SPINE { 2.2 * w.ruff * ruffled(s.beside(s.limbs[ON_SPINE], t.p).0) } else { 0.0 }))
     // Its middle hangs clear of the skin, so that the bend does not cut into it.
     let mid = b.scale(2.0).sub(t.p.add(d).scale(0.5)).add(bn.scale(t.size * 0.18))
     let under = s.area(b)
