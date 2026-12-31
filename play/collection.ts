@@ -41,7 +41,7 @@ const Collection = (() => {
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
-  const own = first(), notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
+  let own = first(); const notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
   /** The one worn in a note. Before form 5 all were Hoozaps. */
   const wornIn = (n: number[]) => { const who = n[0] >= 5 ? Beast.of(n[3], n[1]) : n[1]; return beast(who) ? who : -1; };
   const wears = () => { const n = wornIn(notes[side]); return n < 0 ? own : n; }; let worn = wears();
@@ -74,6 +74,13 @@ const Collection = (() => {
   return {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
+    /** Whether nothing has happened yet in either world, so that he can still choose whom he begins as. */
+    get fresh() { return !sealed && notes.every(n => !n.length || n[0] >= 5 && !n[2] && !n[4] && n.length === 8); },
+    /** He begins as one of this species, one that nobody has chosen. */
+    start(species: number) {
+      if (!m || !this.fresh || species === Beast.species(worn)) return; const who = Beast.of(species, crypto.getRandomValues(new Uint32Array(1))[0]);
+      remember(who); own = worn = who; notes[0] = []; notes[1] = []; begin(m);
+    },
     /** Changes to another one of them. False when it is not there, or in a fight. */
     wear(who: number) { if (Fights.on || !m || !m.play_kept_wear(id, Beast.species(who), Beast.seed(who))) return false; keep(); return true; },
     /** The level he has with a species. */

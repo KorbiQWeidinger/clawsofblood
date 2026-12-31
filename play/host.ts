@@ -21,7 +21,7 @@ interface Window {
     title(w: number, h: number, stage: number, t: number, at?: [number, number, number, number]): Promise<string>;
     picture(w: number, h: number, around?: { yaw: number; up: number; far: number; wide?: number }): Promise<string>;
     /** Puts a wild one `ahead` metres in front of him, `side` to the right and `up` above, flying the same way. */
-    wild(seed: number, ahead: number, side: number, up: number): void;
+    wild(seed: number, ahead: number, side: number, up: number, form?: number, level?: number): void;
     /** Draws all in one form, to compare them: see flock.ts. */
     form(form: number): void;
     /** Flies towards the next nest from `far` metres away. The next egg there hatches in `wait` seconds. */
@@ -394,14 +394,16 @@ interface Window {
     const run = Left.running?.side === Collection.side ? Left.running : null, [px, py, pz, pw] = run?.me ?? []; if (run?.me.length) start(px, py, pz, pw); else start(...HOME); see(canvas.height);
     // The title, and how he comes into the world, are in title.ts, in the colour of his lightning: the same steps as `core`
     // in creatures/hoozap/look/shaders.blood, brought to full strength.
-    const plain = [.05, .55, 1], gold = [1, .62, .14], FLAME: [number, number, number] = [1, .5, .1]; comer = who => { const form = kindOf(who) * 3, kin = birds.kin(seedOf(who), form); if (form >= OWLS) { const tint = birds.tint(seedOf(who), form); return { species: Forms.of(form).key, tint: tint.some(v => v > 0) ? tint : FLAME }; } const shine = plain.map((_, k) => {
+    const plain = [.05, .55, 1], gold = [1, .62, .14], FLAME: [number, number, number] = [.9, .33, .05]; comer = who => { const form = kindOf(who) * 3, kin = birds.kin(seedOf(who), form); if (form >= OWLS) { const tint = birds.tint(seedOf(who), form); return { species: Forms.of(form).key, tint: tint.some(v => v > 0) ? tint : FLAME }; } const shine = plain.map((_, k) => {
       const own = plain[0] + (plain[1] - plain[0]) * kin[20 + k] + (plain[2] - plain[0]) * kin[24 + k];
       return Math.max(0, own + (gold[k] - own) * kin[19]);
     }), full = Math.max(...shine); return { species: 'hoozap', tint: shine.map(v => v / full) as [number, number, number] }; };
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
-      start, aspect, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      start, aspect,
+      starters: () => Collection.fresh ? Forms.STARTERS.map(s => ({ name: Forms.of(s * 3).name, on: s === kindOf(Collection.worn()), take() { Collection.start(s); const who = Collection.worn(), show = () => { if (who === Collection.worn()) Title.become(comer(who), ready(who)); }; show(); void ready(who).then(show); } })) : [],
+      land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -519,7 +521,7 @@ interface Window {
       const fires = x.play_fires(id, flock, others, seedOf(me), fireAt, FIRES * FIRE, burnAt, FIRES);
       if (fires) {
         const all = new Float32Array(x.memory.buffer as ArrayBuffer, fireAt, fires * FIRE).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, fires).slice();
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform1f(burn.u('scene'), .8); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform1f(burn.u('scene'), 1); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
         for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
@@ -567,9 +569,9 @@ interface Window {
       see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);
     },
-    wild(seed, ahead, side, up) {
+    wild(seed, ahead, side, up, form = 0, level = 1) {
       x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5), s = Math.sin(yaw), k = Math.cos(yaw);
-      x.play_wild_put(flock, 0, 1, seed, a + s * ahead + k * side, b + up, c - k * ahead + s * side, yaw); see(canvas.height);
+      x.play_wild_put(flock, form, level, seed, a + s * ahead + k * side, b + up, c - k * ahead + s * side, yaw); see(canvas.height);
     },
     nest(far, wait) {
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); roosts(a, c, 400);

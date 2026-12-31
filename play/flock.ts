@@ -230,7 +230,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
   /** Shine is added to the picture. Some also holds see-through cloud or flames, which are laid over it. */
   const shining = (form: number, shine: boolean, draw: () => void) => { const veil = shine && !!Forms.of(form).veil; if (veil) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(); if (veil) gl.blendFunc(gl.ONE, gl.ONE); };
   const tint = (seed: number, form = 0): [number, number, number] => {
-    const k = kin(seed, form); if (form >= OWLS) return [0, 1, 2].map(i => .75 * k[20 + i] + .25 * k[24 + i]) as [number, number, number];
+    const k = kin(seed, form); if (form >= OWLS) return [0, 1, 2].map(i => .45 * k[20 + i] + .55 * k[24 + i]) as [number, number, number];
     // The same as `zap` in creatures/hoozap/look/shaders.blood does with the cyan of his lightning.
     const [r, g, b] = [.10, .72, .92];
     return [0, 1, 2].map(i => Math.min(1, Math.max(0, r + (g - r) * k[20 + i] + (b - r) * k[24 + i]))) as [number, number, number];
