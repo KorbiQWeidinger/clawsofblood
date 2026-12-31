@@ -92,6 +92,7 @@ never `/tab.png`.
 - `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.
 - `helper/`: the small program that is always online, on Cloudflare: `worker.ts`, its settings, and `build.sh`, which gathers it with the game's own rules. See `docs/together.md`.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
+- `engine/rules/`: what all creatures, attacks and biomes have in common: their records, numbers and elements. See `docs/creatures.md`.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
   particles and a mix of both. Nothing new builds on them. The particle Voltwood still uses the module of the biome.
