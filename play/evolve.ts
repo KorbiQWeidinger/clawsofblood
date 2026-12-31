@@ -12,8 +12,8 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   /** From this step on it is no owl. A snake has the numbers of `play_limbs`. */
   const STANDS = 2, snake = (step: number) => step === 4 || step === 5;
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
-  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood. */
-  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
+  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood, `BREAKS` in ramolith.blood, `BREAK` in geode.blood. */
+  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'], 6: [4.7, 'ram.ring'], 9: [4.7, 'scorpyst.burst'] };
   // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
   // so there the same light has to be weaker, as `level` in creatures/hoozap/moves/bolt.blood.
   const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;

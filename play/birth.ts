@@ -14,7 +14,7 @@ const Births = (() => {
   /** How a species appears: the shaders of its particles and its threads of lightning (play/look.blood), how many, and its call. */
   type Way = { sparks: number; count: number; threads: number; many: number; call: string };
   // A new species adds a line here and its shaders; `birth` in birth.blood keeps the time.
-  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' }, puddrake: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'dragon.drop-shot' }, slizzle: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'snake.spit' } };
+  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' }, puddrake: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'dragon.drop-shot' }, slizzle: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'snake.spit' }, pebbleat: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'ram.ring' }, scorpyst: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'scorpyst.guard' } };
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 

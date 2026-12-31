@@ -58,7 +58,7 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 48, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, POURS = 12, NONE = new Float32Array(0);
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 48, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, POURS = 12, ROCK = 147, ROCKS = 24, NONE = new Float32Array(0);
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
@@ -69,7 +69,7 @@ interface Window {
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, /** The creature the player is, see `Beast`. */ me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
-  let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, limbsAt: At<Float32Array>, fireAt: At<Float32Array>, pourAt: At<Float32Array>, burnAt: At<Uint32Array>;
+  let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, limbsAt: At<Float32Array>, fireAt: At<Float32Array>, pourAt: At<Float32Array>, burnAt: At<Uint32Array>, rockAt: At<Float32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   // Which creature the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
   const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
@@ -78,7 +78,7 @@ interface Window {
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
   const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
   /** What is heard when somebody of a species is beaten. */
-  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave'];
+  const BREAKS: Record<number, string> = { 0: 'hoozap.jump', 1: 'dragon.ring-wave', 2: 'snake.wave', 8: 'ram.ring', 9: 'scorpyst.burst' };
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
@@ -356,7 +356,7 @@ interface Window {
   let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); pourAt = room(x, POURS * POUR * 4); burnAt = room(x, FIRES * 4); stateAt = room(x, 36); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); pourAt = room(x, POURS * POUR * 4); burnAt = room(x, ROCKS * 4); rockAt = room(x, ROCKS * ROCK * 4); stateAt = room(x, 36); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); noteAt = room(x, NOTE * 8); newsAt = room(x, 64 * 88); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 16); flashAt = room(x, FLASHES * 112); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -375,8 +375,10 @@ interface Window {
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
     const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
+    /** Rocks, crystals and the light of the scorpions, and how many corners a line of each has. Mirrored in stones.blood. */
+    const heaps = [30, 32, 34].map(i => program(own(i), own(i + 1).replace('void main(){', 'void bare_(){') + own(15))), HEAPS = [1728, 1080, 2304];
     // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
-    for (const p of [burn, flood]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    for (const p of [burn, flood, ...heaps]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
     Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => { const f = Forms.of(shape); return f.soles ? f.soles * f.unit : seen[1] + v[33]; });
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
@@ -489,6 +491,18 @@ interface Window {
 
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
+    /** The rocks and crystals of all attacks, or their light, which lies over the picture. Returns how many triangles that took. */
+    const pile = (clock: number, light: boolean) => {
+      const many = x.play_rocks(id, flock, others, seedOf(me), rockAt, ROCKS * ROCK, burnAt, ROCKS); if (!many) return 0; let n = 0;
+      const all = new Float32Array(x.memory.buffer as ArrayBuffer, rockAt, many * ROCK).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, many).slice();
+      gl.bindVertexArray(none); if (light) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (let i = 0; i < many; i++) {
+        const one = all.subarray(i * ROCK, i * ROCK + ROCK), [lines, form, what] = one, p = heaps[what]; if (light !== (what === 2)) continue;
+        gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(p.u('eye'), 0, 0, 0); gl.uniform1f(p.u('now'), clock % 1000); gl.uniform1f(p.u('scene'), 1); gl.uniform3f(p.u('world'), cam.x % 512, 0, cam.z % 512);
+        gl.uniform4fv(p.u('kin'), birds.kin(whose[i], form)); gl.uniform4fv(p.u('L'), one.subarray(3)); gl.drawArrays(gl.TRIANGLES, 0, HEAPS[what] * lines); n += HEAPS[what] * lines / 3;
+      }
+      gl.bindVertexArray(null); if (light) gl.blendFunc(gl.ONE, gl.ONE); return n;
+    };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
       if (Title.part > 0) { const seed = seedOf(Title.parting), form = leftAs(Title.parting); return birds.solid([{ seed, numbers: leaver, form, body: limbs(0, form, farewell), me: true, whole: Title.part, tint: birds.tint(seed, form) }], clock); }
@@ -497,7 +511,7 @@ interface Window {
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
         gl.bindVertexArray(null);
       }
-      surround(0); return eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : evolution?.now ? evolution.show(seedOf(me), bodyAs, limbs(0, shape)) : [{ seed: seedOf(me), numbers: mine(), form: shape, body: limbs(0, shape), me: true, whole: Math.min(Title.whole, whole()), tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, body: limbs(b.seed, b.form), charge: charged(b.charge, b.since) }))], clock);
+      surround(0); return pile(clock, false) + eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : evolution?.now ? evolution.show(seedOf(me), bodyAs, limbs(0, shape)) : [{ seed: seedOf(me), numbers: mine(), form: shape, body: limbs(0, shape), me: true, whole: Math.min(Title.whole, whole()), tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, body: limbs(b.seed, b.form), charge: charged(b.charge, b.since) }))], clock);
     };
     // Light is added after the sky: the shine of their feathers and their sparks.
     if (run) Title.resume();
@@ -551,6 +565,7 @@ interface Window {
         for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
+      pile(clock, true);
       // The water of all dragons lies over the picture too. Its shader counts places from the soles of whoever throws it.
       const waters = x.play_waters(id, flock, others, seedOf(me), pourAt, POURS * POUR, burnAt, POURS);
       if (waters) {

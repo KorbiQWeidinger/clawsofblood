@@ -17,6 +17,12 @@ const Attacks = (() => {
     { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15, form: 7 },
     { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
     { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
+    { kind: 128, name: 'Canyon Charge', place: 1, level: 1 }, { kind: 131, name: 'Rock Step', place: 1, level: 12 },
+    { kind: 129, name: 'Stone Ring', place: 2, level: 1 },
+    { kind: 130, name: 'Horn Hammer', place: 3, level: 1 }, { kind: 132, name: 'Mountainfall', place: 3, level: 40, form: 25 },
+    { kind: 144, name: 'Prism Beam', place: 0, level: 1 }, { kind: 145, name: 'Wall Dart', place: 1, level: 1 },
+    { kind: 146, name: 'Geode Burst', place: 2, level: 1 }, { kind: 148, name: 'Geode Guard', place: 2, level: 10 },
+    { kind: 147, name: 'Tail Spike', place: 3, level: 1 },
   ], listeners: (() => void)[] = [];
   /** What a species has from the book of another one. Together with its own, the first of each type is what it begins with. */
   const BORROWS: Record<number, number[]> = {}, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);

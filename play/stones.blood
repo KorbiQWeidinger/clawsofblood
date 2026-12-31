@@ -1,0 +1,62 @@
+/// What the page needs to draw the rocks of the rams, and the crystals and the light of the scorpions, beyond the fires and the
+/// stones that several families share.
+namespace play
+
+/// Numbers for one list in [[rocks]]: how many lines it has, the form of whoever it is from, what it is, and the lines.
+pub const ROCK: u64 = 147
+/// What a list is: rocks and slabs, crystals, or light.
+const SLATE: f32 = 0.0
+const CRYSTAL: f32 = 1.0
+const SHINE: f32 = 2.0
+
+priv fn heap(mut l: slizzle_moves.Lights, what: f32, form: u32, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if l.n == 0 { return }
+    all.push(l.n.to_f32())
+    all.push(form.to_f32())
+    all.push(what)
+    let eye = [c.x.to_f32(), c.y.to_f32(), c.z.to_f32()]
+    for i in 0..l.n {
+        let o = i * slizzle_moves.LIGHT
+        for k in 0..3 {
+            l.all[o + 4 + k] -= eye[k]
+            // A ray also ends somewhere.
+            if l.all[o] == scorpyst_moves.BEAM || l.all[o] == scorpyst_moves.TRAIL { l.all[o + 8 + k] -= eye[k] }
+        }
+    }
+    for v in l.all { all.push(v) }
+    whose.push(who)
+}
+
+priv fn heaps(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    let family = rules.family_of_attack(a.kind)
+    if family != RAMS && family != SCORPIONS || a.time > a.of.lasts { return }
+    if family == RAMS {
+        let seen = rubble(a)
+        heap(mut seen.rocks, SLATE, a.form, c, who, mut all, mut whose)
+        return
+    }
+    let seen = gleam(a, b)
+    heap(mut seen.gems, CRYSTAL, a.form, c, who, mut all, mut whose)
+    heap(mut seen.lights, SHINE, a.form, c, who, mut all, mut whose)
+}
+
+/// Writes all of them, `ROCK` numbers for each list, and into `whose` the look of whoever it is from, as [[fires]] does.
+@export("play_rocks")
+pub fn rocks(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { heaps(a, b, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { heaps(a, o.bird, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { heaps(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / ROCK, whose.len()))
+    for i in 0..n * ROCK { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
