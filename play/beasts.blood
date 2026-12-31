@@ -258,6 +258,11 @@ priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     let past = a.missed
     a.missed = past && !mine
     if mine && a.before < (if a.kind == slizzle_moves.EMBER_SPIT { fire(a, 1.0).lands() } else { a.of.windup }) { a.now = [l.x, l.y, l.z] }
+    // Fire out of the ground strikes in one moment. Outside of it nobody has to look how high the ground is.
+    if (a.kind == slizzle_moves.ERUPTION || a.kind == slizzle_moves.METEOR) && (a.time < a.of.windup || a.before - DELAY > a.of.windup + 0.2) {
+        a.missed = past
+        return .Nothing
+    }
     // The breath hurts several times, everything else once. That may come a moment late: the second in which it arrives
     // follows from where he is, and whoever comes toward it would slip through between two steps.
     let many = a.kind == slizzle_moves.FLAME_BREATH

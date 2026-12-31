@@ -19,6 +19,7 @@ pub const SPRING_COST: f32 = 0.16
 const THROWS: f32 = 4.0
 /// How fast the rest of his body sinks while he himself rises, in metres a second.
 const SAGS: f32 = 2.5
+const LASTS_LEVEL: f32 = 0.12
 /// How often he feels his way, in seconds.
 const FEELS: f32 = 0.05
 /// How high over the ground his way has to be free for what he spits, in metres.
@@ -51,6 +52,8 @@ pub struct Limbs {
     sinks: f32 = 0.0
     /// Whether `firm` is really ground.
     stood: bool = false
+    /// For how many seconds somebody who is moved from elsewhere has neither risen nor fallen.
+    level: f32 = 1.0
     /// How many leaps he has made since he last lay on something.
     pub leaps: u32 = 0
 }
@@ -169,7 +172,7 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
         }
         if room < LEAST { return .None }
         p.finds = 1
-        if p.ways[k].y > 0.0 { p.of.cost *= dearer(b, m.leaps) }
+        if p.ways[k].y >= 0.0 { p.of.cost *= dearer(b, m.leaps) }
         return .Some((k, room))
     }
     if m.air { return .None }
@@ -302,7 +305,7 @@ priv fn Limbs.takes(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
     m.act = fire(a, m.snake.out)
     m.act.time = std.f32.max(0.0, a.time - dt)
     m.act.from = [m.snake.x, m.snake.y, m.snake.z]
-    if leaps_with(a) && a.way.y > 0.0 { m.leaps += 1 }
+    if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
 }
 
 /// A leap carries him. The land stops him where it reaches higher than he thought.
@@ -342,7 +345,9 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     // What else his attack does with him he has told already.
     let still = m.snake
     m.act.step(mut still, open, dt)
-    m.air = b.climb.abs() > 0.04
+    // At the top of a leap he neither rises nor falls for a moment, so he has landed only when that lasts.
+    if b.climb.abs() > 0.04 { m.level = 0.0 } else { m.level += dt }
+    m.air = m.level < LASTS_LEVEL
     if m.air {
         // His body follows, and what still lies on the ground he left stays there.
         m.sinks = 0.6
@@ -473,6 +478,10 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
         if s.some { s.high.to_f64() } else { high }
     })
     let now = m.snake.y.to_f32()
+    if m.thrown && m.stood && go < 0.1 && left < 1.2 && m.up <= 0.0 && now.to_f64() <= m.firm[1] && y.to_f64() + 0.05 >= m.firm[1] {
+        // The last firm ground may lie right on the brink. Whoever doesn't steer is set down on it, or he would be thrown for ever.
+        m.snake.shift([m.firm[0] - m.snake.x, m.firm[1] - m.snake.y, m.firm[2] - m.snake.z])
+    }
     if m.up <= 0.0 {
         let below = holds_up(mut floor, wood, m.snake.x, y, m.snake.z)
         if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
@@ -484,6 +493,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
                 b.fell = -m.up
                 m.air = false
                 m.thrown = false
+                m.leaps = 0
                 m.up = 0.0
                 m.felt = 0.0
                 m.sinks = 0.6

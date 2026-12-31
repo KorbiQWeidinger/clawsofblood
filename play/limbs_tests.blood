@@ -252,6 +252,7 @@ test "others see the same leap, and the body follows him down again" {
     let (c, n) = (b, Limbs {})
     n.fit(c)
     let seen = hoozap_moves.Attack.heard(c, hoozap_moves.Heard { kind: a.kind, of: a.of, mark: a.mark, way: a.way, far: a.far, speed: a.speed, finds: a.finds })
+    let was = n.snake.trail
     for i in 0..150 {
         goes_on(mut m, mut b, mut a, mut floor)
         let _ = seen.step(mut c, 1.0 / 60.0)
@@ -260,6 +261,34 @@ test "others see the same leap, and the body follows him down again" {
         let _ = n.follow(mut c, seen, 1.0 / 60.0)
         assert (c.y - b.y).abs() < 1.2 && (c.x - b.x).abs() + (c.z - b.z).abs() < 1.2
         for p in n.snake.trail { assert p[1].is_finite() && (p[1] - n.snake.y).abs() < 9.0 }
+        for k in 0..was.len() { assert (n.snake.trail[k][1] - was[k][1]).abs() < 1.6 }
+        was = n.snake.trail
     }
     assert !m.air && c.climb == 0.0
+}
+
+test "a leap at somebody at his own height gets dearer too" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    m.air = true
+    m.leaps = 2
+    let a = hoozap_moves.Attack {}
+    b.reserve = 100.0
+    assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 4.0, who: 9 }])
+    assert ((1.0 - b.stamina) * 100.0 - 0.28 * 4.0).abs() < 0.001
+    goes_on(mut m, mut b, mut a, mut floor)
+    assert m.leaps == 3
+}
+
+test "whoever springs over an edge and lets go is back on firm ground soon" {
+    for turn in 0..24u32 {
+        let (b, m, floor) = snake_at(7, 0.0, 0.0)
+        let ways = hoozap_moves.Wish { go: 1.0, aim: turn.to_f32() * 0.2618 }
+        wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.2)
+        // On and on until there is an edge.
+        let steps: u32 = 0
+        while !m.thrown && steps < 1800 { wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.0168); steps += 1 }
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 12.0)
+        assert !m.air
+    }
 }
