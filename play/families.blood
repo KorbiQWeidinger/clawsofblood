@@ -6,6 +6,7 @@ namespace play
 pub const OWLS: u32 = 0
 pub const DRAGONS: u32 = 1
 pub const SNAKES: u32 = 2
+pub const MOLES: u32 = 5
 pub const RAMS: u32 = 8
 pub const SCORPIONS: u32 = 9
 
@@ -19,13 +20,14 @@ pub fn form_of(form: u32) -> rules.Form {
     match family_of(form) {
         DRAGONS => puddrake_moves.form(stage),
         SNAKES => slizzle_moves.form(stage.to_u64()),
+        MOLES => if stage == 0 { magmole_moves.MAGMOLE } else { hoozap_moves.form(0) },
         RAMS => pebbleat_moves.form(stage.to_u64()),
         SCORPIONS => scorpyst_moves.form(stage.to_u64()),
         _ => hoozap_moves.form(stage),
     }
 }
 /// Whether a player can be of this family and meet it. Its number is also the species in the saved note, see kept.blood.
-pub fn known(family: u32) -> bool { family == OWLS || family == DRAGONS || family == SNAKES }
+pub fn known(family: u32) -> bool { family == OWLS || family == DRAGONS || family == SNAKES || family == MOLES }
 
 /// Whether a new player can begin as this family.
 pub fn starts(family: u32) -> bool { family <= SNAKES && known(family) }
@@ -34,7 +36,7 @@ pub fn starts(family: u32) -> bool { family <= SNAKES && known(family) }
 pub fn home_of(family: u32) -> u32 {
     match family {
         DRAGONS => border.CORALMERE,
-        SNAKES => border.CINDERSCAR,
+        SNAKES | MOLES => border.CINDERSCAR,
         RAMS | SCORPIONS => border.ECHOSPIRE,
         _ => border.VOLTWOOD,
     }

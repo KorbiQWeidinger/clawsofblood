@@ -6,6 +6,7 @@ namespace magmole_moves
 /// One block at `at`, half `size` thick. It tumbles with `time`, and glows as much as `more`.
 pub const BLOCK: f32 = 21.0
 /// `more` pieces that fly up round `at`, `way[0]` metres from it, about `size` metres high, and lie on the ground at the end.
+/// `way[1]` is how far below `at` that is, for a world that says so.
 pub const SHARDS: f32 = 22.0
 /// Broken ground from `at` to `way`, `size` wide on each side, raised as far along as `more`. It sinks as `strong` goes to 0.
 pub const MOUND: f32 = 23.0
@@ -19,6 +20,7 @@ pub const PIECES: u32 = 48
 pub const STONE_CORNERS: u32 = 1728
 pub const CRACK_CORNERS: u32 = 576
 
+/// How the land lies says `hill`: x how hilly that of a page is. With y at 1, as in the game, the lines say it themselves.
 const STONES_V: str = """
 uniform vec4 L[36]; uniform vec2 hill;
 out vec3 vW, vQ; flat out float vOwn, vHot; out float vUp;
@@ -38,13 +40,13 @@ void main(){
     none=i>6; vec3 off=i==0?vec3(0.):normalize(own-.5)*.42; q=turned(two*6.)*q*(i==0?.80:.50+.14*own.y)+off; q=turned(vec3(t*.9+seed,seed*2.,t*.6))*q; p=B.xyz+q*B.w; vHot=C.w; }
   else if(what==22){
     none=float(i)>=C.w; float a=6.2832*own.x, out_=.25+own.y, up=.5+.55*own.z, g=9.8, v=sqrt(2.*g*B.w)*up, size=(.030+.085*two.x*two.x*two.x)*(.75+.35*B.w);
-    vec3 way=vec3(sin(a),0.,cos(a)); q.y*=.55; float ground=high(B.xz+way.xz*(C.x+out_*B.w))+size*.45, h0=B.y+.05, falls=max(h0-ground,0.), end=(v+sqrt(v*v+2.*g*falls))/g, s=min(t,end), after=max(0.,t-end);
+    vec3 way=vec3(sin(a),0.,cos(a)); q.y*=.55; float ground=(hill.y>.5?B.y-C.y:high(B.xz+way.xz*(C.x+out_*B.w)))+size*.45, h0=B.y+.05, falls=max(h0-ground,0.), end=(v+sqrt(v*v+2.*g*falls))/g, s=min(t,end), after=max(0.,t-end);
     p=B.xyz+way*C.x*(.75+.5*two.y)+way*out_*B.w*(s*1.5+.35*(1.-exp(-after*5.)))+vec3(0.,.05+v*s-.5*g*s*s,0.); if(t>=end) p.y=ground+.10*size*abs(sin(after*14.))*exp(-after*6.);
     float spin=s*(6.+9.*two.y)+.9*(1.-exp(-after*6.)); q=turned(vec3(spin,own.x*6.,spin*.7))*q; float shrink=1.-smoothstep(end+.7,end+1.5,t); p+=q*size*shrink; none=none||shrink<=0.; vHot=.9*exp(-t*1.6)*two.z;
   } else if(what==23){
     vec3 to=C.xyz-B.xyz; float far=length(to.xz), along=(float(i)+.5+.6*(own.x-.5))/float(PIECES), side=(i%3==0?0.:i%3==1?1.:-1.); vec3 d=vec3(to.x,0.,to.z)/max(far,.01), left=vec3(d.z,0.,-d.x);
     // It is highest right over him, and lies lower behind.
-    float past=C.w-along, up=smoothstep(0.,.05,past)*(.42+.58*exp(-max(past,0.)*far*1.1))*A.y; none=past<=0.||A.y<=.01; vec3 at=B.xyz+d*along*far+left*side*B.w*(.45+.35*own.y); at.y=high(at.xz);
+    float past=C.w-along, up=smoothstep(0.,.05,past)*(.42+.58*exp(-max(past,0.)*far*1.1))*A.y; none=past<=0.||A.y<=.01; vec3 at=B.xyz+d*along*far+left*side*B.w*(.45+.35*own.y); at.y=hill.y>.5?mix(B.y,C.y,along):high(at.xz);
     float wide=.17+.10*own.z; q*=vec3(wide,wide*.62,wide*1.1); q=turned(vec3(.25*(own.y-.5),atan(d.x,d.z)+(own.x-.5),0.))*q; float lean=-side*(.55+.35*two.x)*up; vec3 ax=d; float s=sin(lean), k=cos(lean); q=q*k+cross(ax,q)*s+ax*dot(ax,q)*(1.-k);
     p=at+q+vec3(0.,(side==0.?.30:.17)*up*B.w*1.6-.13,0.); vHot=.65*exp(-max(past,0.)*far*.7);
   } else {

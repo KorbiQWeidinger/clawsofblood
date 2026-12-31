@@ -51,8 +51,16 @@ priv fn between(a: [f64; 3], b: [f64; 3]) -> math.Vec3 { math.Vec3.new((b[0] - a
 
 /// Which place in the chain `who` has, 0 for the first, or 3 for none.
 pub fn Attack.linked(a: Attack, who: u32) -> u64 {
-    if a.kind != CHAIN_LIGHTNING || who == 0 { 3 } else if who == a.aimed { 0 } else if who == a.more[0] { 1 } else if who == a.more[1] { 2 } else { 3 }
+    if a.kind != CHAIN_LIGHTNING && a.more == [0; 2] || who == 0 { 3 } else if who == a.aimed { 0 } else if who == a.more[0] { 1 } else if who == a.more[1] { 2 } else { 3 }
 }
+
+/// An attack of another family that goes to several at once keeps them in the same places: tells it where the one at place `i` is, from 1 on.
+pub fn Attack.keep(mut a: Attack, i: u64, at: [f64; 3]) {
+    a.spots[i - 1] = at
+    a.known[i - 1] = true
+}
+/// Where that one is, if he is there on this device.
+pub fn Attack.kept(a: Attack, i: u64) -> Option<[f64; 3]> { if a.known[i - 1] { .Some(a.spots[i - 1]) } else { .None } }
 
 /// Lets it reach `l` in the last step, if it does, see `Attack.strike`. It also keeps the chain at the places of those in it.
 pub fn Attack.strike_chain(mut a: Attack, mut l: Life) -> Struck {

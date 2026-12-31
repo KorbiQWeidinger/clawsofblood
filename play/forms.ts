@@ -19,7 +19,9 @@ const Forms = (() => {
     { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true, walks: true },
     { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
     { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
-    ...Array<undefined>(15),
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    { key: 'magmole', name: 'Magmole', level: 1, unit: 1, large: 1.1, from: 'magmole', stage: 0, soles: 0, sizes: [75000, 19000, 7500], veil: true, walks: true }, undefined, undefined,
+    ...Array<undefined>(6),
     { key: 'pebbleat', name: 'Pebbleat', level: 1, unit: 1, large: .75, from: 'pebbleat', stage: 0, soles: 0, sizes: [38600, 15200, 6400], veil: true, walks: true },
     { key: 'ramolith', name: 'Ramolith', level: 25, unit: 1, large: 1.5, from: 'pebbleat', stage: 1, soles: 0, sizes: [63300, 25800, 11500], veil: true, walks: true },
     undefined,
@@ -31,6 +33,7 @@ const Forms = (() => {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
     puddrake: [['Blue', 0], ['Jade', 1], ['Lilac', 1], ['Abyss', 2], ['Pearl', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
+    magmole: [['Plum', 0], ['Sand', 1], ['Slate with violet fire', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     pebbleat: [['Slate', 0], ['Sandstone', 1], ['Jade', 1], ['Obsidian', 2], ['Marble', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     scorpyst: [['Amethyst', 0], ['Rose quartz', 1], ['Emerald', 1], ['Black with citrine', 2], ['White marble with aquamarine', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };

@@ -11,6 +11,7 @@ priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
         let f = puddrake_moves.form(stage_of(form))
         return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
     }
+    if family_of(form) == MOLES { return .Some(mole_frame()) }
     if family_of(form) == RAMS { return .Some(built(form, CHEST[stage_of(form).to_u64() % 2])) }
     if family_of(form) == SCORPIONS { return .Some(built(form, scorpyst_moves.body(stage_of(form).to_u64()).high)) }
     if family_of(form) != SNAKES { return .None }
@@ -70,6 +71,7 @@ priv fn book(kind: u32) -> rules.Facts {
     match rules.family_of_attack(kind) {
         DRAGONS => puddrake_moves.facts(kind),
         SNAKES => slizzle_moves.facts(kind),
+        MOLES => mole_facts(kind),
         RAMS => pebbleat_moves.facts(kind),
         SCORPIONS => scorpyst_moves.facts(kind),
         _ => hoozap_moves.facts(kind),
@@ -95,7 +97,7 @@ pub fn set_of(form: u32, wish: [u32; 4], level: u32) -> [u32; 4] {
 
 /// Whether the attack has taken him out of the world for a moment, so that nothing can hit him.
 pub fn hidden(a: hoozap_moves.Attack) -> bool {
-    a.burst() > 0.0 || a.kind == slizzle_moves.FIRE_PORTAL && a.time > a.of.windup && a.time < a.of.busy
+    a.burst() > 0.0 || a.kind == slizzle_moves.FIRE_PORTAL && a.time > a.of.windup && a.time < a.of.busy || digs(a)
 }
 
 /// How far to the side somebody may be to be aimed at by a dash over the ground, as a cosine; `KEEPS` is for his target.
@@ -124,6 +126,7 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     if rules.family_of_attack(kind) == RAMS { return plan_rocks(a, kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == SCORPIONS { return plan_gems(a, kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == MOLES { return plan_rock(a, kind, b, wish, lives, kept) }
     let of = facts(kind)
     if of.place != hoozap_moves.DASH {
         let p = a.find(kind, of, b, lives, kept)
@@ -173,7 +176,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         if !(leaps && flat < 1.5 && (wish.go <= 0.1 || on.dot(way) > 0.0)) && on.dot(way) < flat / far * (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
         best = far
         // It goes to where he will be when it comes by, unless he comes by himself before that.
-        let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else { 0.15 })))
+        let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else if kind == magmole_moves.BURROW { DIGS_FOR } else { 0.15 })))
         if ahead.dot(on) > 0.3 {
             far = std.f32.min(ahead.length(), of.reach)
             on = ahead.scale(1.0 / ahead.length())
@@ -181,7 +184,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         p.aimed = l.who
         p.chance = hoozap_moves.chance_within(of.reach, l, on, far)
         p.missed = hoozap_moves.dice(a.mark + 1, l.who) >= p.chance
-        p.far = std.f32.min(far + 1.2, of.reach)
+        p.far = if kind == magmole_moves.BURROW { std.f32.max(far - magmole_moves.CLOSE_BY, 0.5) } else { std.f32.min(far + 1.2, of.reach) }
         p.finds = if leaps { 1 } else { 0 }
         if p.missed {
             on = on.add(hoozap_moves.beside(on).scale(l.passed(on) * (l.wide + 1.8) / far))
@@ -242,6 +245,7 @@ pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mo
     if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
     let done = match rules.family_of_attack(a.kind) {
         DRAGONS => soak(mut a, mut l),
+        MOLES => crush(mut a, mut l),
         RAMS => pelt(mut a, mut l),
         SCORPIONS => sting(mut a, mut l),
         _ => burn(mut a, mut l),
