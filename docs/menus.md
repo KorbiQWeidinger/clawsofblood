@@ -25,11 +25,15 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `glass` | a pane; on a button, a button that stands alone |
 | `row` | a line in a pane: `<button class="row"><span><b>Name</b><i>small text</i></span></button>`, with a picture in front if it has one |
 | `row` with `role="switch"` | a switch; `aria-checked` turns it on, the knob draws itself |
-| `row on-to` | a row that leads to another page, with an arrow. On the menu's first screen they stand beside each other without one |
+| `row on-to` | a row that leads to another page, with an arrow |
+| `letters` | words to choose from that stand alone on the dark, as on the title; a small drop of blood marks the selected one (Korbi, 31 December 2026: a drop, not a claw) |
+| `turns`, `turn` | something to turn: a press takes the next of several, dots say how many there are and which is on. With one alone it is no button and has no dots. `turn way` leads to a page |
+| `vials`, `vial` | drops of blood in a row, each with its name |
+| `dex` | every creature there is as small tiles: plain, `met` or `unknown` |
 | `act` | a large button, several of them in `acts` |
 | `tabs` | choices beside each other; `aria-pressed` marks the chosen ones, `aria-current` the page among links. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
-| `ring`, `bar` | level, stamina, health: a drop of blood in the game, a bar in the menu. Speed and attack have only the bar |
+| `ring`, `bar` | level, stamina, health: a drop of blood, in the game and in the menu. `bar` is for the pages of the assets |
 | `kbd`, `gesture` | keys and thumbs |
 | `wordmark` | large words of glass that stand alone, such as the name of the game |
 | `small` | quiet text |
@@ -42,19 +46,28 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then Attacks, Controls, Settings, Play together and Assets. On a phone all of it fits without scrolling and leaves room for the creature: a low upright screen has the name at the top left, a low wide one the button Close beside the panel and the ways to the other pages right below the name. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. It opens with a press on the drop your creature looks out of, with Esc on a keyboard and with Options on a controller.
 
-    Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
+- **Your creature looks out of a drop at the top right** while you play, with the drops for level, stamina and health around it (`#open`, `Rings.me`). A press on it opens the menu, so a finger needs no other button.
+- **Opening it pulls the world into a large drop**, the one of the title (`Drop.step(dt, Menu.isOpen)`, hung by `Menu.front`): your creature is seen in it, live, and the rest is dark with blood in the colour of your creature (`DARK_F` in `engine/drops/look.blood`, drawn by `Rings.draw`). Glass panes on it are dark too, and the selection glows in the colour of the blood (`--blood`).
+- **The first screen is the creature** (Korbi, 31 December 2026). The name; then rarity and look, each a `turn` that goes on to the next one you have; then the values as drops of blood: level, stamina, rest, health, heal, attack, speed (`Rings.all`), where the number is how much there can be and the blood how much is left, and a press spends a point; then the four attacks, each a `turn` that goes on to the next one that is open and says when more come later ("a click on an attack switches to the next one, if there is another -> we must signal there is another"). At the bottom only Creatures and Settings, and "New version" when there is one. After the name stands the type as a small full drop in its light (`Rings.full`, `Forms.type`; Korbi: "show the type in a drop after the name").
+- **Creatures** shows every creature there is, made for hundreds: yours in colour with how many you have, those you have only come across grey, all others as a shadow called "???" (`Collection.knows`, `Collection.meet`). A press takes one of yours; in a fight it shakes and changes nothing. Below stand the forms of the one you are, from the second form on, and the looks you have won of it.
+- **Settings is one way in** (Korbi: "a single button entry point"): it leads to Controls, Multiplayer, What beats what and Assets, and has every switch: Sound, Show fps, Closest player (only online) and Invert up and down. A page added with `under: 'settings'` gets a row there.
+- The button at the top right closes it, and on a further page leads back.
+
+A script loaded after it adds a page:
+
+    Menu.add({ key: 'together', name: 'Multiplayer', under: 'settings', build(page) { page.append(...) } });
 
 With `says()` a page's row can have other words, and without words there is no row.
 
-Points of a level are spent on the first screen (Korbi, 30 December 2026: a page of its own was hard to find). While there are some, their number stands beside the level and each value is a button with a plus. Which values there are stands in `VALUES`.
+Points of a level are spent on the first screen (Korbi, 30 December 2026: a page of its own was hard to find). While there are some, their number stands under the level and each drop that can grow is a button with a plus. Which values there are stands in `VALUES`.
 
-`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`, in the order of the page Attacks. Where a page has nothing further to select, up and down move the page itself.
+`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`, in the order of the attacks in the menu. Where a page has nothing further to select, up and down move the page itself.
 
-The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engine/drops/vessel.blood`: `Rings.set('health', { part: .88, of: [176, 200] })`. A drop appears with its first value and is as full as `part`; what is lost runs out below, falls a little way and dissolves. The page only holds its place, its sign and its number, the blood is drawn over the finished picture (`Rings.draw`). `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the blood the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
+The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engine/drops/vessel.blood`: `Rings.set('health', { part: .88, of: [176, 200] })`. A drop appears with its first value and is as full as `part`; what is lost runs out below, falls a little way and dissolves. The page only holds its place, its sign and its number, the blood is drawn over the finished picture (`Rings.draw`). `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the blood the health. The number inside is what is left, the first of `of`, and for the level it is the level; in the menu it is the most there can be.
 
-`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker, each in the form you would have as that creature. In the game the tiles appear once one of your creature's species has been won, and only those of rarities you have. Under the name stand the switch between your species, from the second one on, and the switch between the forms, from the second form on; in a fight both shake and change nothing.
+`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker, each in the form you would have as that creature. In the game the tiles appear on the page Creatures once a second one of your creature's species has been won, and only those of rarities you have.
 
 ## A 3D page
 

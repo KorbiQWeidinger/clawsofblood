@@ -66,8 +66,6 @@ const Title = (() => {
 
   /** The room around the name in heights of its lower word, how large it is kept, and what drip.blood calls so, and how large the name is in that height. */
   const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, SIZE = LETTERS.blood.box[3] - LETTERS.blood.box[1], SPAN: [number, number] = [LETTERS.wide / SIZE, LETTERS.high / SIZE], ROWS = [LETTERS.claws, LETTERS.blood].map(({ box }) => (box[1] + box[3]) / 2 / SIZE) as [number, number];
-  /** The colour of the blood that the page has. */
-  let glows = '';
   /** Seconds the blood has been running. */
   let clock = calm * 20;
 
@@ -127,7 +125,7 @@ const Title = (() => {
     };
     ask = (at, wide) => { const n = x.play_ride(out, 4, at, wide); ride = new Float32Array(x.memory.buffer, out, 4).slice(); if (calm) ride[2] = 0; return n; };
     write = (w, h) => {
-      const shown = Drop.out ** 3 * named; if (!shown) return; const k = w / innerWidth, at = lies();
+      const shown = Drop.out ** 3 * named; if (!shown || kind === 'play') return; const k = w / innerWidth, at = lies();
       x.play_drips(blood, DRIP * WELLS, from, 2 * WELLS, name.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * name.wells); let low = 0; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
       film.draw({ ...Drop.kind(w, h), x: at.x * k, y: at.y * k, unit: at.unit * k, span: SPAN, margin: name.margin, shape: name.tex, rows: ROWS, shown, drips, low }); if (far < 1.5) Drop.sweep(w, h, path, far, large);
     };
@@ -210,7 +208,7 @@ const Title = (() => {
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
-    kind = 'ride'; t = 0; placed = opened = -1; spot = null; if (!grave) next = null; Left.here(); burst = Math.random(); dye = glows ? glows.split(' ').map(v => (+v / 255) ** 2.2) : who.tint;
+    kind = 'ride'; t = 0; placed = opened = -1; spot = null; if (!grave) next = null; Left.here(); burst = Math.random(); dye = Drop.blood.clears.map(v => v ** 2.2);
     const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     // The drop bursts: beads of it fly to all sides.
@@ -299,9 +297,8 @@ const Title = (() => {
     get departs() { return kind === 'farewell'; }, get cuts() { return cuts; }, depart, get full() { return kind === 'grow' ? full * .8 : 1; },
     /** Lays the drop into the page beside the name. */
     lay() {
-      const glow = Drop.glow; if (glow !== glows) page.style.setProperty('--blood', glows = glow);
       const r = box.getBoundingClientRect(), beside = innerWidth >= innerHeight;
-      if (kind === 'farewell') { dye = glows.split(' ').map(v => (+v / 255) ** 2.2); Drop.hang(0, 0, innerWidth, words.getBoundingClientRect().top, cuts); }
+      if (kind === 'farewell') { dye = Drop.blood.clears.map(v => v ** 2.2); Drop.hang(0, 0, innerWidth, words.getBoundingClientRect().top, cuts); }
       else if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
       const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
     },
