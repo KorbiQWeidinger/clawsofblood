@@ -34,7 +34,7 @@ interface Window {
     forms(): { now: number; evolving: number };
     /** The other players near him. */
     rivals(): Rival[];
-    wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
+    wilds(): { seed: number; level: number; size: number; metres: number; /** The same from himself. */ away: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
 
@@ -56,13 +56,13 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 47, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, NONE = new Float32Array(0);
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 48, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, NONE = new Float32Array(0);
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
-  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; stun: number; form: number; burst: readonly [number, number, number, number]; since: number; met: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
+  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; aims: boolean; stun: number; form: number; burst: readonly [number, number, number, number]; since: number; met: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
@@ -232,7 +232,7 @@ interface Window {
   };
   // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
   // circle covers another.
-  const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(); document.body.append(ring);
+  const MEET = 40, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(), second = Rings.foe(); let warned = { seed: 0, left: 0 }, aim = 0; document.body.append(ring, second.e);
   // Its circle stays inside the picture and beside what stands at the top. When he is out of the picture it waits at the
   // edge on his side.
   const EDGE = 34, corners = ['hud', 'online', 'news'].map(id => document.getElementById(id)!);
@@ -253,7 +253,7 @@ interface Window {
     for (const seed of met.keys()) { const b = rival(seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     // The one the player has as his target keeps it.
-    const held = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
+    const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
     if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.level, mine.health, mine); }
     else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
@@ -266,9 +266,13 @@ interface Window {
         met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health, next);
       }
     }
+    // Whoever else is about to strike nearby has a circle of his own for that moment.
+    warned.left -= dt; if (!Menu.isOpen && state[2] < 0 && warned.left <= 0) { const o = wild.find(b => b.aims && b.charge > 0 && b.gone < 0 && b.seed !== foe.seed && far(b) < MEET); if (o) warned = { seed: o.seed, left: 1.2 }; }
+    const other = warned.left > 0 && warned.seed !== foe.seed && state[2] < 0 && !Menu.isOpen ? wild.find(b => b.seed === warned.seed && b.gone < 0) : undefined;
+    second.e.classList.toggle('on', !!other); if (other) { second.set(other.level, other.health); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at[3]); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || inside(b));
     if (!on) foe.left = Math.min(foe.left, -FADES); else tell(b.level, b.health, b);
-    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b);
+    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at[3]);
   };
   // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
@@ -289,7 +293,7 @@ interface Window {
   const arm = () => { if (!id) return; const s = Collection.strength(); x.play_become(id, shape); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
-    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 46], stun: all[i * SHOWN + DRAWN + 44], form: all[i * SHOWN + DRAWN + 45], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
+    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], aims: all[i * SHOWN + DRAWN + 47] > 0, since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 46], stun: all[i * SHOWN + DRAWN + 44], form: all[i * SHOWN + DRAWN + 45], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
     const m = x.play_wild_eggs(flock, id, eggAt, EGGS * 6, seedAt, EGGS), laid = new Float32Array(x.memory.buffer, eggAt, m * 6).slice();
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));
   };
@@ -488,6 +492,12 @@ interface Window {
       // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar. On the ground there are none.
       gl.uniform1i(air.u('kind'), 2);
       for (const b of wild) { const k = Math.min(1, (b.way[3] - 2) / 4), [r, g, l] = birds.tint(b.seed); if (k <= 0) continue; gl.uniform4fv(air.u('at'), b.at); gl.uniform4fv(air.u('way'), b.way); gl.uniform3f(air.u('tint'), r * k, g * k, l * k); gl.drawArrays(gl.TRIANGLES, 0, SPARKS * 6); }
+      // A glow around each of them, so that they stand out from the dark. The target's shines through leaves too.
+      gl.uniform1i(air.u('kind'), 7);
+      for (const b of wild) if (b.gone < 0 && b.at[3] > .6) {
+        const mine = b.seed === aim, shine = (k: number) => { gl.uniform4fv(air.u('at'), b.at); gl.uniform4f(air.u('way'), b.seed % 97, 0, 0, k); gl.uniform3f(air.u('tint'), ...birds.tint(b.seed)); gl.drawArrays(gl.TRIANGLES, 0, 6); };
+        shine(mine ? .52 : .40); if (mine) { gl.disable(gl.DEPTH_TEST); shine(.08); gl.enable(gl.DEPTH_TEST); }
+      }
       // The light that breaks out of an egg goes over to the young one.
       for (const e of eggs) if (e.age > 0 && e.age < 1.6) {
         gl.uniform1i(air.u('kind'), 3); gl.uniform4f(air.u('at'), e.at[0], e.at[1], e.at[2], e.age); gl.uniform4f(air.u('way'), e.at[0], e.at[1] + .3, e.at[2], .3); gl.uniform3f(air.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, BURST * 6);
@@ -561,6 +571,6 @@ interface Window {
     form: form => birds.only(form),
     target: () => x.play_target(id) >>> 0,
     rivals: () => rivals,
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();
