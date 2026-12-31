@@ -7,7 +7,8 @@
   try {
     const form = await Form(gl, name), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed);
     // Whoever stands on the ground, at 0, is measured in metres. Here all are shown as large as a bird.
-    const snake = moduleOf(name) === 'slizzle', mole = name === 'magmole', ram = moduleOf(name) === 'pebbleat', wolf = moduleOf(name) === 'flurrup', low = !SOLES[name], s = standing(low ? 3.7 / it.box[2] : 1), mid = low ? 1.85 : SOLES[name];
+    // The last snake's ring of fire may reach higher, or the snake in it would be the smallest of the three.
+    const snake = moduleOf(name) === 'slizzle', mole = name === 'magmole', ram = moduleOf(name) === 'pebbleat', wolf = moduleOf(name) === 'flurrup', low = !SOLES[name], s = standing(low ? (snake && stageOf(name) === 2 ? 4.5 : 3.7) / it.box[2] : 1), mid = low ? 1.85 : SOLES[name];
     const home = { yaw: 0, pitch: 0, far: 14, focus: [0, 0, 0] as Vec3 };
     const draw = (view: View, w: number, h: number) => {
       const l = lensAt(view.yaw, view.pitch, view.far, [view.focus[0], view.focus[1] + mid, view.focus[2]], w, h);
