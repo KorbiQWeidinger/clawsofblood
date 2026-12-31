@@ -19,7 +19,7 @@ declare const WOLF_MOVES: string;
       ...[96, 97, 98, 99, 100, 101].map(id => { const name = read((at, n) => x.flurrup_moves_title(id, at, n)); return { key: name.toLowerCase().replaceAll(' ', '-'), name, id }; }),
     ].filter(m => !('id' in m) || m.id === undefined || x.flurrup_moves_can(which, m.id) === 1);
     const SEEN = 144, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
-    const form = await Form(gl, name), frost = Frost(gl, text), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
+    const form = await Form(gl, name), frost = WolfIce(gl, text), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
     /** What each attack sounds like. */
     const CRIES: Record<number, string> = { 96: 'wolf.shard-volley', 97: 'wolf.frost-lunge', 98: 'wolf.frost-howl', 99: 'wolf.glacier-bite', 100: 'wolf.shard-ring', 101: 'wolf.whiteout' };
     let now = LIST[1], id = 0n, heard = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);

@@ -10,7 +10,7 @@ type Winter = {
   attacks: Float32Array[]; gem: Float32Array;
 };
 
-const Frost = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
+const WolfIce = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
   const [place, ice, sheet, flake, crystal] = [0, 2, 4, 6, 8].map(i => programOf(gl, text(i), text(i + 1))), none = gl.createVertexArray();
   // Mirrored in frost.blood: corners of the ground, how many crystals each attack has, its sheets as [what, around, along], and its flakes.
   const PLACE = 96 * 56 * 6, CRYSTALS: Record<number, number> = { 96: 54, 97: 64, 98: 156, 99: 56 }, FLAKES = 300 * 6;
