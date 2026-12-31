@@ -1,0 +1,174 @@
+/// The joints. A pose is 28 numbers and four feet; from it every joint gets a turn and a shift, which the graphics card
+/// applies to the points that hang on it. With all numbers at 0 nothing moves, except for its breath.
+///
+/// The numbers, in radians where nothing else is said:
+///
+///     0 how far the body is lifted, in units of the mesh   1 nose up   2 leaning to its right   3 turned to its left
+///     4 all of it tipped up, feet and all, as on the trunk of a tree   5, 6 the chest against the hips: up, to its left
+///     7, 8 the neck up and to its left    9, 10, 11 the head up, to its left, tilted
+///     12 in the air: the legs stretched out (0) or gathered below it (1)    13 the mouth open, 0 to 1
+///     14, 15 the tail up and to its left   16, 18 how far a wave bends it up and down, and sideways   17 where the wave is
+///     23 is 1 when the pose is in use   24 the legs off the ground, 0 to 1   27 the ears pricked, or laid back below 0
+///     19 how much wider the rings are, 0 as at rest   20 how far they have turned on, on top of their own slow turning
+///     21 how many shards are away: the first of them shrink to nothing   25 the rings as a shield, level round its whole body
+///     22 how far snow hides it; only the shaders use that   26 is free
+///
+/// A foot is a place, not an angle: how far it is in front of where it rests and how far above. The leg follows. The feet
+/// are those at the front, +x first, then those behind.
+namespace flurrup
+
+pub const POSE: u64 = 36
+
+@derive(Copy)
+pub struct Turn {
+    pub q: math.Quat
+    pub t: math.Vec3
+    /// How large what hangs on it is; only the shards ever shrink.
+    pub s: f32 = 1.0
+}
+pub fn Turn.of(o: Turn, p: math.Vec3) -> math.Vec3 { o.q.mul_vec3(p.scale(o.s)).add(o.t) }
+/// `turn` round the joint that rests at `from`, which is now at `to`.
+priv fn round_joint(turn: math.Quat, from: math.Vec3, to: math.Vec3) -> Turn { Turn { q: turn, t: to.sub(turn.mul_vec3(from)) } }
+
+priv fn qx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+priv fn qy(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+priv fn qz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+
+/// The turn that takes direction `d` with the side `n` to `d2` with `n2`.
+priv fn swing(d: math.Vec3, n: math.Vec3, d2: math.Vec3, n2: math.Vec3) -> math.Quat {
+    let a = unit3(d)
+    let b = unit3(n.sub(a.scale(n.dot(a))))
+    let e = unit3(d2)
+    let f = unit3(n2.sub(e.scale(n2.dot(e))))
+    let first = math.Quat.from_rotation_arc(a, e)
+    // Then round the new direction until the sides agree.
+    let g = first.mul_vec3(b)
+    math.Quat.from_axis_angle(e, std.f32.atan2(g.cross(f).dot(e), g.dot(f))).mul(first)
+}
+
+/// Bends a leg so that its ankle comes to `goal`: turns of its upper and lower part and where the knee is. `hip` is where
+/// the hip is now, `body` how the body is turned.
+priv fn reach(rest: [math.Vec3; 3], hip: math.Vec3, body: math.Quat, goal: math.Vec3) -> (math.Quat, math.Quat, math.Vec3, math.Vec3) {
+    let a = rest[1].distance(rest[0])
+    let b = rest[2].distance(rest[1])
+    let to = goal.sub(hip)
+    let far = std.f32.clamp(to.length(), (a - b).abs() + 0.02, (a + b) * 0.998)
+    let way = unit3(to)
+    let ankle = hip.add(way.scale(far))
+    // The knee stays on the side where it is at rest.
+    let line = unit3(rest[2].sub(rest[0]))
+    let bow = rest[1].sub(rest[0])
+    let knee_side = body.mul_vec3(unit3(bow.sub(line.scale(bow.dot(line)))))
+    let side = unit3(knee_side.sub(way.scale(knee_side.dot(way))))
+    let x = (a * a - b * b + far * far) / (2.0 * far)
+    let knee = hip.add(way.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(0.0, a * a - x * x))))
+    let hinge = body.mul_vec3(math.Vec3.X)
+    (swing(rest[1].sub(rest[0]), math.Vec3.X, knee.sub(hip), hinge), swing(rest[2].sub(rest[1]), math.Vec3.X, ankle.sub(knee), hinge), knee, ankle)
+}
+
+/// Where a leg is held in the air, seen from its shoulder or hip, in parts of its length: stretched out, then gathered.
+const STRETCHED: [[f32; 3]; 2] = [[0.02, -0.34, 0.86], [0.04, -0.40, -0.86]]
+const GATHERED: [[f32; 3]; 2] = [[0.08, -0.66, 0.02], [0.08, -0.60, 0.30]]
+/// How far a paw hangs down then, for the front and the back.
+const HANGS: [[f32; 2]; 2] = [[0.45, 0.80], [1.55, 0.55]]
+
+pub fn pose(form: u64, r: [f32], time: f32) -> [Turn; 39] {
+    let p = plan(form)
+    let at = p.joints()
+    let still = Turn { q: math.Quat.IDENTITY, t: math.Vec3.ZERO }
+    let out: [Turn; 39] = [still; 39]
+    let breath = std.f32.sin(time * 1.75)
+    let slow = std.f32.sin(time * 0.62)
+
+    let hips = at[ROOT]
+    let root = round_joint(qy(r[3]).mul(qz(-r[2])).mul(qx(-r[1])), hips, hips.add(v3(0.0, r[0], 0.0)))
+    out[ROOT] = root
+    let chest = root.q.mul(qy(r[6])).mul(qx(-r[5] - 0.012 * breath))
+    out[CHEST] = round_joint(chest, at[CHEST], root.of(at[CHEST]))
+
+    // Neck and head: each takes its part of the turn.
+    let q = chest
+    let before = CHEST
+    for j in [NECK_LOW, NECK_HIGH] {
+        q = q.mul(qy(r[8] * 0.5 + 0.018 * slow)).mul(qx(-r[7] * 0.5 + 0.010 * breath))
+        out[j] = round_joint(q, at[j], out[before].of(at[j]))
+        before = j
+    }
+    q = q.mul(qy(r[10] - 0.020 * slow)).mul(qx(-r[9] - 0.012 * breath)).mul(qz(r[11]))
+    out[SKULL] = round_joint(q, at[SKULL], out[NECK_HIGH].of(at[SKULL]))
+    out[JAW] = round_joint(q.mul(qx(r[13] * 0.52)), at[JAW], out[SKULL].of(at[JAW]))
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        // Now and then an ear twitches.
+        let twitch = std.f32.max(0.0, std.f32.sin(time * 0.9 + 2.0 * side.to_f32()) - 0.93) * 3.0 * std.f32.sin(time * 19.0)
+        out[EAR + side] = round_joint(q.mul(qx(0.75 * std.f32.min(r[27], 0.0) + 0.16 * std.f32.max(r[27], 0.0))).mul(qy(m * (0.45 * std.f32.max(-r[27], 0.0) + 0.16 * twitch + 0.03 * breath))), at[EAR + side], out[SKULL].of(at[EAR + side]))
+    }
+
+    // The tail: a slow sway of its own, and the wave that runs through it as the wolf does.
+    q = root.q
+    before = ROOT
+    for i in 0..5 {
+        let j = TAILS + i
+        let k = i.to_f32()
+        let more = 0.55 + 0.20 * k
+        let up = r[14] * 0.2 + r[16] * more * std.f32.sin(r[17] - k * 0.85) + 0.010 * std.f32.sin(time * 1.3 - k * 0.7)
+        let left = r[15] * 0.2 + r[18] * more * std.f32.sin(r[17] - k * 0.85) + 0.045 * std.f32.sin(time * 0.85 - k * 0.75)
+        q = q.mul(qy(-left)).mul(qx(up))
+        out[j] = round_joint(q, at[j], out[before].of(at[j]))
+        before = j
+    }
+
+    for leg in 0..4 {
+        let hind = leg >= 2
+        let first = (if hind { HINDLEG } else { FORELEG }) + (leg % 2) * 3
+        let home = if hind { root } else { out[CHEST] }
+        let rest: [math.Vec3; 3] = [at[first], at[first + 1], at[first + 2]]
+        let hip = home.of(rest[0])
+        let ahead = r[28 + leg * 2]
+        let high = r[29 + leg * 2]
+        let stands = rest[2].add(v3(0.0, high, ahead))
+        let long = rest[1].distance(rest[0]) + rest[2].distance(rest[1])
+        let k: u64 = if hind { 1 } else { 0 }
+        let h = vec(STRETCHED[k]).lerp(vec(GATHERED[k]), r[12])
+        let m: f32 = if leg % 2 == 0 { 1.0 } else { -1.0 }
+        let held = home.of(rest[0].add(v3(h.x * m, h.y, h.z).scale(long)).add(v3(0.0, high, ahead)))
+        let goal = stands.lerp(held, r[24])
+        let (upper, lower, knee, ankle) = reach(rest, hip, home.q, goal)
+        out[first] = round_joint(upper, rest[0], hip)
+        out[first + 1] = round_joint(lower, rest[1], knee)
+        // A standing paw stays flat, a lifted one hangs down.
+        let level = qx(std.f32.min(1.1, high * 2.2))
+        out[first + 2] = round_joint(level.slerp(home.q.mul(qx(mix(HANGS[k][0], HANGS[k][1], r[12]))), r[24]), rest[2], ankle)
+    }
+
+    // The shards. Their rings go along with the chest or the neck, and turn slowly.
+    for i in 0..p.shards() {
+        let (ring, a) = p.shard(i)
+        let (from, way, side) = ring.place(a)
+        let high = i >= p.rings[0].count
+        let guard = r[25]
+        let far = p.soles * (if high { 0.95 } else { 1.18 })
+        let now = Ring {
+            mid: [0.0, mix(ring.mid[1], if high { 0.42 * p.soles } else { -0.16 * p.soles }, guard), mix(ring.mid[2], -0.42, guard)]
+            wide: mix(ring.wide, far, guard) * (1.0 + r[19])
+            tip: ring.tip * (1.0 - guard)
+            lean: ring.lean * (1.0 - guard)
+            ..ring
+        }
+        let on = time * (if high { -0.42 } else { 0.34 }) + (if high { -r[20] } else { r[20] })
+        let (to, way2, side2) = now.place(a + on)
+        let home = out[if high { NECK_LOW } else { CHEST }]
+        let bob = v3(0.0, 0.035 * std.f32.sin(time * 1.7 + a * 2.0), 0.0)
+        let size = 1.0 - sat(r[21] - i.to_f32())
+        let q = home.q.mul(swing(way, side, way2, side2))
+        out[SHARD + i] = Turn { q, t: home.of(to.add(bob)).sub(q.mul_vec3(from.scale(size))), s: size }
+    }
+
+    // All of it, round the place on the ground below its middle.
+    if r[4] != 0.0 {
+        let foot = v3(0.0, -p.soles, -0.45)
+        let tip = round_joint(qx(-r[4]), foot, foot)
+        for i in 0..JOINTS { out[i] = Turn { q: tip.q.mul(out[i].q), t: tip.of(out[i].t), s: out[i].s } }
+    }
+    out
+}

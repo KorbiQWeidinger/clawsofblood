@@ -1,0 +1,279 @@
+/// The coat: broad pointed leaves with a ridge, laid over each other from the nose to the tail like roof tiles. Fur is never drawn
+/// as strands. And the brush of the tail and the ears.
+namespace flurrup
+
+/// Where a leaf grows: `size` is the space it keeps to its neighbours.
+@derive(Copy)
+priv struct Seat { p: math.Vec3, n: math.Vec3, size: f32, area: u64, next: u32 }
+
+/// A leaf bends from `a` past `b` to its tip `d`, and faces `n` at its root and `e` at its tip.
+@derive(Copy)
+priv struct Leaf {
+    a: math.Vec3
+    b: math.Vec3
+    d: math.Vec3
+    n: math.Vec3
+    e: math.Vec3
+    half: f32
+    part: u8
+    white: f32
+    seed: f32
+    pull: Pull
+}
+
+/// Half the width of a leaf along it: quickly broad, then a long point.
+priv fn girth(u: f32) -> f32 { mix(0.52, 1.0, step01(0.0, 0.34, u)) * std.f32.pow(sat(1.0 - u), 0.62) }
+
+/// Adds a leaf of the right side on side `m`.
+priv fn Mesh.leaf(mut c: Mesh, l: Leaf, m: f32) {
+    let rows = c.pick(4, 3, 2)
+    let first = c.verts.len().to_u32()
+    for r in 0..=rows {
+        let u = r.to_f32() / rows.to_f32()
+        let p = bezier(l.a, l.b, l.d, u)
+        let n = unit3(l.n.lerp(l.e, u))
+        let way = unit3(bezier(l.a, l.b, l.d, std.f32.min(1.0, u + 0.1)).sub(bezier(l.a, l.b, l.d, std.f32.max(0.0, u - 0.1))))
+        let side = unit3(way.cross(n))
+        let up = side.cross(way)
+        let w = l.half * girth(u)
+        for k in 0..3 {
+            let v = k.to_f32() - 1.0
+            let at = p.add(side.scale(v * w)).add(up.scale(if k == 1 { 0.24 * w } else { -0.10 * w }))
+            let _ = c.vertex(Vertex { pos: mirrored(at, m), normal: mirrored(up.add(side.scale(v * 0.42)), m), spot: v3(u, v, 0.0), kind: LEAF, part: l.part, seed: l.seed, leaf: [u, l.white], pull: l.pull })
+        }
+    }
+    for r in 0..rows.to_u32() {
+        for k in 0..2u32 {
+            let a = first + r * 3 + k
+            c.tri(a, a + 1, a + 3)
+            c.tri(a + 1, a + 4, a + 3)
+        }
+    }
+}
+
+/// The same pull on the other side of the body.
+pub fn other(p: Pull) -> Pull {
+    Pull { a: if p.a < FORELEG { p.a } else { twin(p.a) }, b: if p.b < FORELEG { p.b } else { twin(p.b) }, k: p.k }
+}
+/// What of `v` runs along a surface that faces `n`, as a direction.
+priv fn flat(v: math.Vec3, n: math.Vec3) -> math.Vec3 { unit3(v.sub(n.scale(v.dot(n)))) }
+
+/// Which way the coat runs at `p` on the right side: away from the nose over the head, down the neck and back to the tail, down
+/// the legs.
+priv fn Skin.stream(s: Skin, area: u64, p: math.Vec3) -> math.Vec3 {
+    let w = s.plan
+    if area == ON_HEAD {
+        let q = p.sub(v3(0.0, w.snout[1] + w.snout_r[1], w.snout[2]))
+        let cheek = step01(w.eye[1], w.snout[1], p.y)
+        return unit3(q).add(v3(0.55 * cheek, -0.55 * cheek, -0.35))
+    }
+    if area == ON_FORE_PAW || area == ON_HIND_PAW { return v3(0.0, -1.0, 0.25) }
+    let (u, _, core, ahead, _) = s.beside(s.limbs[area], p)
+    if area == ON_SPINE {
+        let front = step01(6.4, 8.2, u)
+        // Down over the flanks and the chest, and outward beside the middle.
+        return ahead.scale(-1.0).add(v3(p.x * 0.5, mix(-0.35 * step01(0.05, 0.3, p.x), -0.75, front), 0.0))
+    }
+    ahead.add(v3(0.0, -0.3, if area == ON_FORE { -0.25 } else { -0.20 }))
+}
+
+/// The space between leaves at `p`: small on the face, large on the neck and the back. Zero where none grow.
+priv fn Skin.room(s: Skin, area: u64, p: math.Vec3) -> f32 {
+    let w = s.plan
+    let full = w.leaf
+    if area == ON_FORE_PAW || area == ON_HIND_PAW { return if p.y < -w.soles + w.paw[1] * 1.9 { 0.0 } else { full * 0.62 } }
+    if area == ON_HEAD {
+        // The muzzle and the lids are bare.
+        let e = w.eye
+        let q = p.sub(v3(e[0], e[1], e[2]))
+        let far = q.length() / e[3]
+        if far < 1.50 { return 0.0 }
+        if p.z > w.snout[2] - w.snout_r[2] * 0.55 { return 0.0 }
+        let near = step01(w.skull[2] + w.skull_r[2] * 0.9, w.skull[2] - w.skull_r[2] * 0.2, p.z)
+        return full * mix(0.48, 0.92, near) * mix(0.80, 1.0, step01(1.5, 2.6, far))
+    }
+    if area == ON_SPINE { return full * mix(1.0, 1.12, step01(7.0, 9.0, s.beside(s.limbs[area], p).0)) }
+    full * mix(1.0, 0.66, step01(1.2, 3.6, s.beside(s.limbs[area], p).0))
+}
+
+const BOX: f32 = 0.23
+const ACROSS: u64 = 9
+const HIGH: u64 = 34
+
+pub fn Mesh.coat(mut c: Mesh, s: Skin, net: Net) {
+    let none: u32 = 0xffffffff
+    let deep: u64 = 34
+    let heads: Vec<u32> = Vec.filled(ACROSS * HIGH * deep, none)
+    let seats: Vec<Seat> = Vec.new()
+    let total = net.spots.len()
+    let grown = c.pick(100, 175, 260).to_f32() / 100.0
+    let low = v3(0.0, -s.plan.soles - 0.2, s.plan.spine[1][2] - 0.4)
+    for k in 0..total * 3 {
+        // A stride that shares no factor with the count visits every point once, in no visible order.
+        let id = (k * 7919) % (total * 3)
+        let i = id / 3
+        let n = net.ways[i]
+        let side = unit3(n.cross(v3(0.31, 0.23, 0.92)))
+        let p = net.spots[i].add(side.scale((dice(id, 1) - 0.5) * net.cell)).add(side.cross(n).scale((dice(id, 2) - 0.5) * net.cell))
+        if p.x < 0.0 { continue }
+        let area = s.area(p)
+        let size = s.room(area, p) * grown
+        if size == 0.0 { continue }
+        // Beside the middle there is room for the twin.
+        if p.x > 0.28 * size && p.x < 0.48 * size { continue }
+        let p = if p.x <= 0.28 * size { v3(0.0, p.y, p.z) } else { p }
+        let bx = (p.x / (BOX * grown)).to_u64()
+        let by = std.num.min(((p.y - low.y) / (BOX * grown)).to_u64(), HIGH - 1)
+        let bz = std.num.min(((p.z - low.z) / (BOX * grown)).to_u64(), deep - 1)
+        let free = true
+        for a in (if bx == 0 { 0 } else { bx - 1 })..std.num.min(bx + 2, ACROSS) {
+            for b in (if by == 0 { 0 } else { by - 1 })..std.num.min(by + 2, HIGH) {
+                for d in (if bz == 0 { 0 } else { bz - 1 })..std.num.min(bz + 2, deep) {
+                    let at = heads[(d * HIGH + b) * ACROSS + a]
+                    while at != none && free {
+                        let o = seats[at.to_u64()]
+                        if o.p.sub(p).length_sq() < size * size { free = false }
+                        at = o.next
+                    }
+                }
+            }
+        }
+        if !free { continue }
+        let slot = (bz * HIGH + by) * ACROSS + bx
+        seats.push(Seat { p, n, size, area, next: heads[slot] })
+        heads[slot] = (seats.len() - 1).to_u32()
+    }
+    for i in 0..seats.len() {
+        let t = seats[i]
+        c.tile(s, t, i, 1.0)
+        // In the middle there is one leaf for both sides.
+        if t.p.x > 0.0 { c.tile(s, t, i, -1.0) }
+    }
+}
+
+/// One leaf of the coat on side `m`. It follows the skin and the stream and lifts off toward its tip.
+priv fn Mesh.tile(mut c: Mesh, s: Skin, t: Seat, i: u64, m: f32) {
+    let w = s.plan
+    let twin_ = if m > 0.0 { i } else { i + 9001 }
+    let long = t.size * mix(2.3, 3.0, dice(twin_, 3)) * mix(1.0, 1.25, step01(w.leaf * 0.9, w.leaf * 1.1, t.size))
+    let sway = v3(dice(twin_, 4) - 0.5, dice(twin_, 5) - 0.5, dice(twin_, 6) - 0.5).scale(0.42)
+    let first = flat(unit3(s.stream(t.area, t.p)).add(sway), t.n)
+    let (b, bn) = s.land(t.p.add(first.scale(long * 0.5)))
+    let next = flat(first.add(unit3(s.stream(s.area(b), b)).scale(0.6)), bn)
+    let (d, dn) = s.land(b.add(next.scale(long * 0.5)))
+    // It must not hang over an eye, the toes or the muzzle.
+    let e = w.eye
+    if d.sub(v3(e[0], e[1], e[2])).length() < e[3] * 1.32 || d.y < -w.soles + w.paw[1] * 1.0 { return }
+    // The cheeks and the neck stand off the most: the ruff.
+    let cheek = if t.area == ON_HEAD { step01(w.eye[1] + 0.05, w.snout[1], t.p.y) * step01(w.eye[2], w.skull[2], t.p.z) } else { 0.0 }
+    let lift = t.size * mix(0.25, 0.66, dice(twin_, 7)) * (1.0 + 1.5 * cheek)
+    // Its middle hangs clear of the skin, so that the bend does not cut into it.
+    let mid = b.scale(2.0).sub(t.p.add(d).scale(0.5)).add(bn.scale(t.size * 0.18))
+    let under = s.area(b)
+    let pull = s.hang(under, b)
+    c.leaf(Leaf {
+        a: t.p.sub(t.n.scale(0.012)), b: mid, d: d.add(dn.scale(lift)), n: t.n, e: unit3(dn.sub(next.scale(0.25)))
+        half: t.size * mix(0.62, 0.80, dice(twin_, 8))
+        part: if t.area == ON_HEAD { HEAD } else if t.area == ON_SPINE { if t.p.z < w.spine[4][2] + 0.1 { TAIL } else { BODY } } else { FEET }
+        white: if s.white(t.area, t.p.lerp(b, 0.5)) > 0.5 { 1.0 } else { 0.0 }
+        seed: dice(twin_, 9)
+        pull: if m > 0.0 { pull } else { other(pull) }
+    }, m)
+}
+
+/// The brush of the tail: rows of long leaves round it, those toward the tip clear ice.
+pub fn Mesh.brush(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let rows = p.brush
+    for r in 0..rows {
+        let along_ = r.to_f32() / (rows - 1).to_f32()
+        // The first row stands at the root and lies over the ones behind it.
+        let u = mix(3.5, 0.05, along_)
+        let (at, fat) = along(p.spine, u)
+        let ahead = unit3(along(p.spine, std.f32.max(0.0, u - 0.15)).0.sub(along(p.spine, u + 0.15).0))
+        let up = math.Vec3.X.cross(ahead)
+        let around: u64 = c.pick(if r + 1 == rows { 5 } else { 9 }, 6, 4)
+        let swell = std.f32.sin(mix(0.65, 2.35, along_))
+        for k in 0..around {
+            let id = 700 + r * 20 + k
+            let a = (k.to_f32() + (if r % 2 == 0 { 0.5 } else { 0.0 }) + 0.3 * (dice(id, 1) - 0.5)) / around.to_f32() * std.f32.TAU
+            let (sn, cs) = std.f32.sin_cos(a)
+            // Fuller above and below than at the sides, like a feather.
+            let out = unit3(math.Vec3.X.scale(sn * 0.75).add(up.scale(cs)))
+            let long = p.brush_long * swell * mix(0.82, 1.12, dice(id, 2))
+            let spread = mix(0.56, 0.34, along_)
+            let root = at.add(out.scale(fat * 0.62))
+            let mid = root.add(ahead.scale(long * 0.45)).add(out.scale(long * spread * 0.75))
+            let tip = root.add(ahead.scale(long)).add(out.scale(long * spread * 0.80)).add(v3(0.0, -0.05 * long, 0.0))
+            let pull = p.on_spine(u)
+            if along_ + 0.16 * (dice(id, 3) - 0.5) > 1.0 - p.brush_ice {
+                c.blade(TAIL, root, mid, tip, out, long * 0.150, dice(id, 4), 1.0, pull)
+            } else {
+                c.leaf(Leaf { a: root, b: mid, d: tip, n: out, e: out, half: long * 0.175, part: TAIL, white: 0.0, seed: dice(id, 5), pull }, 1.0)
+            }
+        }
+    }
+}
+
+/// A place on the right ear: `t` from the root to the tip, `x` across it from -1 to 1, `f` 1 on the inner face, -1 on the outer.
+priv fn Plan.ear_place(p: Plan, f: f32, t: f32, x: f32) -> math.Vec3 {
+    let a = vec(p.ear[0])
+    let b = vec(p.ear[1])
+    let d = vec(p.ear[2])
+    let at = bezier(a, b, d, t)
+    let up = unit3(bezier(a, b, d, std.f32.min(1.0, t + 0.05)).sub(bezier(a, b, d, std.f32.max(0.0, t - 0.05))))
+    // It is open to the front and a little outward; where it folds over, its inside turns down with it.
+    let first = unit3(b.sub(a))
+    let front = v3(0.42, 0.0, 1.0)
+    let front = unit3(front.sub(first.scale(front.dot(first))))
+    let open = math.Quat.from_rotation_arc(first, up).mul_vec3(front)
+    let side = up.cross(open)
+    let half = p.ear_wide * std.f32.pow(sat(1.0 - t), 0.70) * (0.92 + 0.24 * std.f32.sin(std.f32.min(t * 1.6, 1.0) * std.f32.PI))
+    let deep = half * 0.60 * (1.0 - x * x)
+    let shell = 0.024 * std.f32.sqrt(sat(1.0 - x * x)) + 0.004
+    at.add(side.scale(x * half)).add(open.scale(0.5 * half - deep + (if f > 0.0 { shell } else { -shell * 1.6 })))
+}
+
+/// Ears like shells with pale fur inside. A pup's fold over.
+pub fn Mesh.ears(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let rows = c.pick(12, 7, 4)
+    let wide = c.pick(12, 8, 4)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let ear = EAR + side
+        for face in 0..2 {
+            let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+            let first = c.verts.len().to_u32()
+            for i in 0..=rows {
+                let t = i.to_f32() / rows.to_f32()
+                for k in 0..=wide {
+                    let x = k.to_f32() / wide.to_f32() * 2.0 - 1.0
+                    let e: f32 = 0.02
+                    let t_ = std.f32.clamp(t, e, 1.0 - e * 2.0)
+                    let x_ = std.f32.clamp(x, -1.0 + e, 1.0 - e)
+                    let n = p.ear_place(f, t_, x_ + e).sub(p.ear_place(f, t_, x_ - e)).cross(p.ear_place(f, t_ + e, x_).sub(p.ear_place(f, t_ - e, x_))).scale(f)
+                    let _ = c.vertex(Vertex { pos: mirrored(p.ear_place(f, t, x), m), normal: mirrored(n, m), spot: v3(t, x, f), kind: EAR_SHELL, part: HEAD, seed: 0.5, pull: Pull { a: SKULL, b: ear, k: step01(0.02, 0.35, t) } })
+                }
+            }
+            c.net(first, rows, wide)
+        }
+        // Leaves on its back, and pale ones in the shell.
+        for i in 0..7 {
+            let k = i.to_f32()
+            let t = 0.04 + 0.13 * k
+            let x = (dice(i, 41) - 0.5) * 0.9 * (1.0 - t)
+            let a = p.ear_place(-1.0, t, x)
+            let d = p.ear_place(-1.0, std.f32.min(0.98, t + 0.34), x * 0.7)
+            let n = unit3(p.ear_place(-1.0, t, x).sub(p.ear_place(1.0, t, x)))
+            c.leaf(Leaf { a, b: a.lerp(d, 0.5).add(n.scale(0.035)), d: d.add(n.scale(0.02)), n, e: n, half: p.ear_wide * 0.46 * (1.0 - 0.6 * t), part: HEAD, white: 0.0, seed: dice(i, 42), pull: Pull { a: SKULL, b: ear, k: step01(0.02, 0.35, t) } }, m)
+        }
+        for i in 0..5 {
+            let k = i.to_f32() - 2.0
+            let a = p.ear_place(1.0, 0.03, k * 0.34)
+            let d = p.ear_place(1.0, 0.60 - 0.07 * k.abs(), k * 0.22)
+            let n = unit3(p.ear_place(1.0, 0.1, 0.0).sub(p.ear_place(-1.0, 0.1, 0.0)))
+            c.leaf(Leaf { a: a.sub(n.scale(0.02)), b: a.lerp(d, 0.5).add(n.scale(0.05)), d, n, e: n, half: p.ear_wide * 0.26, part: HEAD, white: 1.0, seed: 0.3 + 0.1 * k, pull: Pull { a: SKULL, b: ear, k: 0.4 } }, m)
+        }
+    }
+}

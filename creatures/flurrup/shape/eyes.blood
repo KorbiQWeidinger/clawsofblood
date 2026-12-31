@@ -1,0 +1,25 @@
+/// The eyes.
+namespace flurrup
+
+/// The balls of the eyes. The skin leaves an opening for each, the paint does the rest.
+pub fn Mesh.eyes(mut c: Mesh, s: Skin) {
+    let e = s.plan.eye
+    let (out, right, up) = s.plan.eye_axes()
+    let rows = c.pick(12, 7, 4)
+    let wide = c.pick(24, 14, 8)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let (sa, ca) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * 1.42)
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                let q = v3(sa * cs, sa * sn, ca)
+                let n = right.scale(q.x).add(up.scale(q.y)).add(out.scale(q.z))
+                let p = v3(e[0], e[1], e[2]).add(n.scale(e[3]))
+                let _ = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: q, kind: EYE, part: HEAD, pull: Pull { a: SKULL, b: SKULL } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
