@@ -1,0 +1,82 @@
+/// The joints. A pose is 28 numbers and, for the doors that all creatures share, eight more that are not used: it has no feet.
+/// From it every joint gets a turn and a shift, which the graphics card applies to the points that hang on it. With all numbers
+/// at 0 nothing moves, except for its breath and a slow ripple through its wings.
+///
+/// The numbers, in radians where nothing else is said:
+///
+///     0 how far the body is lifted, in units of the mesh   1 nose up   2 leaning to its right   3 turned to its left
+///     5 the right wing higher and the left one lower   9, 10, 11 the head up, to its left, tilted    13 the mouth open, 0 to 1
+///     14, 15 the tail up and to its left   16, 18 how far a wave bends it up and down, and sideways   17 where the wave is
+///     19 the wings up, all along them   20 how deep they beat   21 where the beat is: up at 0, down half a turn later
+///     22 the wings curled down round the body, 0 to 1   25 swept back   26 their front edge up   27 the horns spread, or rolled in below 0
+///     23 is 1 when the pose is in use; the others are free
+///
+/// A beat runs outward along the wing: every joint does the same as the one before, a little later. That is what makes it look
+/// like a ray and not like a bird.
+namespace coralray
+
+pub const POSE: u64 = 36
+
+@derive(Copy)
+pub struct Turn { pub q: math.Quat, pub t: math.Vec3 }
+pub fn Turn.of(o: Turn, p: math.Vec3) -> math.Vec3 { o.q.mul_vec3(p).add(o.t) }
+/// `turn` round the joint that rests at `from`, which is now at `to`.
+priv fn round_joint(turn: math.Quat, from: math.Vec3, to: math.Vec3) -> Turn { Turn { q: turn, t: to.sub(turn.mul_vec3(from)) } }
+
+priv fn qx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+priv fn qy(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+priv fn qz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+
+/// How much of a beat each joint of the wing takes, and how much later than the one before it comes.
+const SHARE: [f32; 5] = [0.34, 0.24, 0.20, 0.17, 0.15]
+const LATE: f32 = 0.52
+
+pub fn pose(form: u64, r: [f32], time: f32) -> [Turn; 20] {
+    let at = plan(form).joints()
+    let still = Turn { q: math.Quat.IDENTITY, t: math.Vec3.ZERO }
+    let out: [Turn; 20] = [still; 20]
+    let breath = std.f32.sin(time * 1.6)
+
+    let root = round_joint(qy(r[3]).mul(qz(-r[2])).mul(qx(-r[1])), math.Vec3.ZERO, v3(0.0, r[0], 0.0))
+    out[ROOT] = root
+    let head = root.q.mul(qy(r[10])).mul(qx(-r[9] - 0.010 * breath)).mul(qz(r[11]))
+    out[SKULL] = round_joint(head, at[SKULL], root.of(at[SKULL]))
+    out[JAW] = round_joint(head.mul(qx(r[13] * 0.46)), at[JAW], out[SKULL].of(at[JAW]))
+
+    let q = root.q
+    let before = ROOT
+    for i in 0..5 {
+        let j = TAILS + i
+        let k = i.to_f32()
+        let more = 0.55 + 0.20 * k
+        let up = r[14] * 0.2 + r[16] * more * std.f32.sin(r[17] - k * 0.8) + 0.018 * std.f32.sin(time * 1.1 - k * 0.7)
+        let left = r[15] * 0.2 + r[18] * more * std.f32.sin(r[17] - k * 0.8) + 0.035 * std.f32.sin(time * 0.8 - k * 0.75)
+        q = q.mul(qy(-left)).mul(qx(up))
+        out[j] = round_joint(q, at[j], out[before].of(at[j]))
+        before = j
+    }
+
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        // Now and then a horn twitches.
+        let twitch = std.f32.max(0.0, std.f32.sin(time * 0.8 + 2.2 * side.to_f32()) - 0.94) * 3.0 * std.f32.sin(time * 17.0)
+        let roll = qz(-m * 0.55 * r[27]).mul(qx(-0.35 * r[27] + 0.12 * twitch + 0.03 * breath))
+        out[HORN + side] = round_joint(head.mul(roll), at[HORN + side], out[SKULL].of(at[HORN + side]))
+        q = root.q
+        before = ROOT
+        for i in 0..5 {
+            let j = WING + side * 5 + i
+            let k = i.to_f32()
+            let own = SHARE[i]
+            let (sn, cs) = std.f32.sin_cos(r[21] - LATE * k)
+            let ripple = 0.030 * std.f32.sin(time * 1.25 - 0.8 * k)
+            // At +x seen from the front is its left.
+            let up = own * (r[19] - m * r[5]) + r[20] * own * cs + ripple * own * 3.0 - r[22] * (0.30 + 0.08 * k)
+            let front = own * r[26] - r[20] * 0.22 * own * sn
+            q = q.mul(qy(m * own * r[25])).mul(qz(m * up)).mul(qx(-front))
+            out[j] = round_joint(q, at[j], out[before].of(at[j]))
+            before = j
+        }
+    }
+    out
+}
