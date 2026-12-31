@@ -140,6 +140,8 @@ pub struct Flock {
     sky: Sky = Sky {}
     /// Who has fallen and is not yet told of.
     pub fallen: Vec<Fall> = []
+    /// What the wild ones are made of. Only a preview changes it, to try the elements while there is just one creature.
+    pub element: u32 = hoozap_moves.STORM
     /// Seconds since somebody last fought with the player.
     pub quiet: f32 = 1000.0
 }
@@ -435,6 +437,9 @@ pub fn Flock.hurt(mut f: Flock, who: u32, by: u32, mark: u64, hurt: i32, way: ma
     }
 }
 
+/// The player's attack `a` has just hit wild one `who`.
+pub fn Flock.feels(mut f: Flock, who: u32, a: hoozap_moves.Attack) { for i in 0..f.all.len() { if f.all[i].seed == who { f.all[i].me.feels(a) } } }
+
 priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     let beat = (std.f64.max(clock, 0.0) * 10.0).to_u64()
     let thinks = beat != f.beat
@@ -442,6 +447,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     f.quiet += TICK
     if thinks && g.ready && g.me.alive() && f.quiet > LULL && f.hunters(g, g.me.who) == 0 { f.call(g, beat) }
     for i in 0..f.all.len() {
+        if !f.all[i].ghost { f.all[i].me.element = f.element }
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)
         // Out of the other one's sight he has got away.
@@ -579,6 +585,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
             .Missed => { let _ = f.all[k].me.suffer(me.who, a.mark, 0) }
             .Hit { hurt, push, stun } => {
                 f.hurt(f.all[k].seed, me.who, a.mark, hurt, a.way, push, stun)
+                f.all[k].me.feels(a)
                 hit = true
             }
         }
@@ -591,6 +598,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
             .Hit { hurt, push, stun } => {
                 let (kept, back) = g.me.shield.meet(a.mark, hurt, me.who, f.all[i].bird)
                 let _ = g.me.suffer(me.who, a.mark, kept)
+                g.me.feels(a)
                 // Whoever is to win against the computer in the player's place is not finished off by this either.
                 if g.alone && f.all[i].wins() { back = std.num.min(back, f.all[i].me.health - 1) }
                 thrown_back(mut f.all[i].me, mut f.all[i].bird, g.me.who, back, a.way.neg())
@@ -716,6 +724,7 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.most = o.me.most
     w.me.health = std.num.max(1, o.me.health)
     w.me.since = o.me.since
+    w.me.met = o.me.met
     w.me.stunned = o.me.stunned
     w.me.proof = o.me.proof
     w.me.shield = o.me.shield

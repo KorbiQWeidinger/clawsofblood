@@ -390,3 +390,19 @@ test "behind the menu a shield does not turn a fight that the player is to lose"
     }
     assert hits >= 6
 }
+
+test "an attack takes more from a wild one it is strong against, less from one that is strong against it, and both show it" {
+    let up = math.Vec3.new(0.0, 1.0, 0.0)
+    for (element, hurt, met) in [(hoozap_moves.STORM, 55i32, 1.0f32), (hoozap_moves.WATER, 69, hoozap_moves.STRONG), (hoozap_moves.FIRE, 44, hoozap_moves.WEAK)] {
+        let f = Flock { all: [settle(11, (0.0, 0.0), 1.0, 5)] }
+        f.all[0].me.element = element
+        let a = hoozap_moves.Attack { kind: hoozap_moves.STRIKE }
+        assert a.takes(f.all[0].me.life(f.all[0].bird, f.all[0].attack), hoozap_moves.hurt(a.kind)) == hurt
+        f.hurt(11, PLAYER, 5, hurt, up, up, 0.0)
+        f.feels(11, a)
+        assert f.all[0].me.met == met
+        // What comes next begins as an even hit again.
+        f.hurt(11, PLAYER, 6, 1, up, up, 0.0)
+        assert f.all[0].me.met == 1.0
+    }
+}

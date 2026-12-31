@@ -2,16 +2,13 @@
 // serves all three forms; the address says which, such as /assets/creatures/wavern/moves/?move=climb.
 // How it moves is calculated in show.blood; this file starts the move that is picked and draws what it is given.
 
-/** The module of the moves, in base64, put into the page by bundle.blood. */
-declare const DRAGON_MOVES: string;
-
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
     const NAMES = ['puddrake', 'wavern', 'tsunagon'], which = Math.max(0, NAMES.findIndex(n => location.pathname.split('/').includes(n))), name = NAMES[which], title = name[0].toUpperCase() + name.slice(1);
     document.title = `${title} moves · Claws of Blood`; document.querySelector('header h1')!.textContent = title;
-    const x = (await WebAssembly.instantiate(bytesOf(DRAGON_MOVES), {})).instance.exports as unknown as PuddrakeMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as PuddrakeMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.puddrake_moves_shader(id, at, n));
     // `id` is the number in show.blood. Without one it stands as it was modelled. The numbers of attacks begin at 16.
     const LIST: { key: string; name: string; id?: number }[] = [
