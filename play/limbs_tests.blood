@@ -161,3 +161,134 @@ test "each form of a snake has only the attacks its record names" {
     assert set_of(7, most, 40) == [slizzle_moves.FLAME_BREATH, slizzle_moves.FIRE_PORTAL, slizzle_moves.FIRST[2], slizzle_moves.FIRST[3]]
     assert set_of(8, most, 40)[3] == slizzle_moves.METEOR && set_of(8, most, 39)[3] == slizzle_moves.FIRST[3]
 }
+
+/// Asks for a lunge as the game does, and returns whether it began. `lives` are who can be hit.
+fn lunge(m: Limbs, mut b: hoozap_moves.Bird, mut a: hoozap_moves.Attack, w: hoozap_moves.Wish, mut floor: Floor, lives: [hoozap_moves.Life]) -> bool {
+    let p = plan(a, slizzle_moves.BLAZE_LUNGE, b, w, lives, 0)
+    let .Some((k, room)) = m.way_of(mut p, b, mut floor, Wood {}, lives) else { return false }
+    a.start(mut b, p, k, room)
+}
+fn goes_on(mut m: Limbs, mut b: hoozap_moves.Bird, mut a: hoozap_moves.Attack, mut floor: Floor) {
+    let _ = a.step(mut b, 1.0 / 60.0)
+    wait(mut m, mut b, a, hoozap_moves.Wish {}, mut floor, 0.0168)
+}
+
+test "in the air a lunge goes up, each further one costs twice as much, and the ground makes them cheap again" {
+    for form in 6..9u32 {
+        let (b, m, floor) = snake_at(form, 0.0, 0.0)
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        let a = hoozap_moves.Attack { mark: 5 }
+        let ground = b.y
+        wait(mut m, mut b, a, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+        b.reserve = 100.0
+        for k in 0..4u32 {
+            assert m.air
+            b.stamina = 1.0
+            let y = b.y
+            assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [])
+            assert ((1.0 - b.stamina) * 100.0 - 0.28 * [1.0f32, 2.0, 4.0, 8.0][k.to_u64()]).abs() < 0.001
+            while a.time < 0.81 { goes_on(mut m, mut b, mut a, mut floor) }
+            assert b.y - y > 7.5 && b.y - y < 12.0
+        }
+        assert b.y - ground > 32.0
+        let steps: u32 = 0
+        while m.air && steps < 900 { goes_on(mut m, mut b, mut a, mut floor); steps += 1 }
+        assert !m.air
+        goes_on(mut m, mut b, mut a, mut floor)
+        assert m.leaps == 0
+        b.stamina = 1.0
+        wait(mut m, mut b, a, hoozap_moves.Wish {}, mut floor, 0.1)
+        wait(mut m, mut b, a, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+        let had = b.stamina
+        assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [])
+        assert ((had - b.stamina) * 100.0 - 0.28).abs() < 0.001
+    }
+}
+
+test "a lunge leaps at a bird above it and comes down on somebody below, and then it falls" {
+    for high in [-6.0f64, 5.0, 7.0] {
+        let (b, m, floor) = snake_at(8, 0.0, 0.0)
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        if high < 0.0 {
+            // From high up in the air.
+            m.air = true
+            m.snake.y += 6.5
+            b.y += 6.5
+        }
+        let l = hoozap_moves.Life { x: b.x, y: b.y + high, z: b.z - 3.0, wide: 0.6, who: 9 }
+        let a = hoozap_moves.Attack {}
+        for k in 0..30u64 {
+            a = hoozap_moves.Attack { mark: k * 100 }
+            if !plan(a, slizzle_moves.BLAZE_LUNGE, b, hoozap_moves.Wish {}, [l], 0).missed { break }
+        }
+        assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [l]) && a.aimed == 9 && a.finds == 1
+        let hits: u32 = 0
+        let near: f32 = 99.0
+        for _ in 0..240 {
+            goes_on(mut m, mut b, mut a, mut floor)
+            let mouth = m.snake.mouth()
+            near = std.f32.min(near, math.Vec3.new((mouth[0] - l.x).to_f32(), (mouth[1] - l.y).to_f32(), (mouth[2] - l.z).to_f32()).length())
+            if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { hits += 1 }
+        }
+        assert hits == 1 && near < 1.2 && !m.air
+    }
+}
+
+test "over the ground a lunge stays on it, and whoever can fly pays the same for every leap" {
+    let (b, m, floor) = snake_at(6, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let a = hoozap_moves.Attack {}
+    assert lunge(m, mut b, mut a, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, [])
+    assert a.finds == 0 && a.way.y == 0.0 && a.far > 8.9
+    assert dearer(hoozap_moves.Bird {}, 5) == 1.0 && dearer(b, 0) == 1.0 && dearer(b, 3) == 8.0
+}
+
+test "others see the same leap, and the body follows him down again" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    m.air = true
+    let a = hoozap_moves.Attack {}
+    assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [])
+    let (c, n) = (b, Limbs {})
+    n.fit(c)
+    let seen = hoozap_moves.Attack.heard(c, hoozap_moves.Heard { kind: a.kind, of: a.of, mark: a.mark, way: a.way, far: a.far, speed: a.speed, finds: a.finds })
+    let was = n.snake.trail
+    for i in 0..150 {
+        goes_on(mut m, mut b, mut a, mut floor)
+        let _ = seen.step(mut c, 1.0 / 60.0)
+        // His news come as he moves.
+        if !n.act.carries() { c.x = b.x; c.y = b.y; c.z = b.z; c.climb = b.climb; c.speed = b.speed; c.yaw = b.yaw }
+        let _ = n.follow(mut c, seen, 1.0 / 60.0)
+        assert (c.y - b.y).abs() < 1.2 && (c.x - b.x).abs() + (c.z - b.z).abs() < 1.2
+        for p in n.snake.trail { assert p[1].is_finite() && (p[1] - n.snake.y).abs() < 9.0 }
+        for k in 0..was.len() { assert (n.snake.trail[k][1] - was[k][1]).abs() < 1.6 }
+        was = n.snake.trail
+    }
+    assert !m.air && c.climb == 0.0
+}
+
+test "a leap at somebody at his own height gets dearer too" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    m.air = true
+    m.leaps = 2
+    let a = hoozap_moves.Attack {}
+    b.reserve = 100.0
+    assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 4.0, who: 9 }])
+    assert ((1.0 - b.stamina) * 100.0 - 0.28 * 4.0).abs() < 0.001
+    goes_on(mut m, mut b, mut a, mut floor)
+    assert m.leaps == 3
+}
+
+test "whoever springs over an edge and lets go is back on firm ground soon" {
+    for turn in 0..24u32 {
+        let (b, m, floor) = snake_at(7, 0.0, 0.0)
+        let ways = hoozap_moves.Wish { go: 1.0, aim: turn.to_f32() * 0.2618 }
+        wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.2)
+        // On and on until there is an edge.
+        let steps: u32 = 0
+        while !m.thrown && steps < 1800 { wait(mut m, mut b, hoozap_moves.Attack {}, ways, mut floor, 0.0168); steps += 1 }
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 12.0)
+        assert !m.air
+    }
+}

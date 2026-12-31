@@ -24,8 +24,8 @@ const BESIDE: f32 = 2.4
 /// Finds whom it goes on to from the one plan `p` is aimed at, see `Attack.plan_at`: each time the nearest one who is not in
 /// the chain yet, and of two just as near the one with the smaller number.
 pub fn Plan.go_on(mut p: Plan, a: Attack, b: Bird, lives: [Life]) {
-    p.finds = 0
     if p.aimed == 0 || p.missed { return }
+    p.finds = 0
     let at = p.goal
     for i in 0..2u64 {
         let next: Option<Life> = .None
@@ -90,9 +90,10 @@ pub fn Attack.show_links(a: Attack, b: Bird, mut out: [f32], at: u64) -> u64 {
         let k = at + n * SHOWN - SHOWN
         for j in 0..SHOWN { if i > 0 { out[k + j] = 0.0 } }
         let past = a.aimed != 0 && a.passes(i)
+        let aside: f32 = if a.finds & OTHER_SIDE != 0 { -1.0 } else { 1.0 }
         for j in 0..3u64 {
             out[k + j] = (from[j] - [b.x, b.y, b.z][j]).to_f32()
-            out[k + 3 + j] = (to[j] - [b.x, b.y, b.z][j]).to_f32() + (if past { [-way.z, 0.35, way.x][j] * BESIDE } else { 0.0 })
+            out[k + 3 + j] = (to[j] - [b.x, b.y, b.z][j]).to_f32() + (if past { [-way.z * aside, 0.35, way.x * aside][j] * BESIDE } else { 0.0 })
             out[k + 6 + j] = [way.x, way.y, way.z][j]
         }
         out[k + 9] = a.time
