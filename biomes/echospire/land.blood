@@ -13,10 +13,8 @@ pub const WORLD: u32 = 31122026
 pub const CELL: f64 = 1.6
 
 /// How much of a place is Echospire's own: 1 well inside, falling to 0 toward the border with another biome, where the
-/// ground is the same plain for both. For now Echospire is everywhere.
-pub fn own(_x: f64, _z: f64) -> f32 { 1.0 }
-/// The height of the plain at a border.
-pub const PLAIN: f32 = 1.2
+/// ground is the same for both, see `border.ground`.
+pub fn own(x: f64, z: f64) -> f32 { border.own(border.ECHOSPIRE, x, z) }
 
 /// What is known about a place. Between the corners of a triangle of the grid all of it is mixed evenly.
 @derive(Copy)
@@ -38,8 +36,9 @@ pub struct Lie {
     /// The height at the foot of the butte, and of its top.
     pub foot: f32
     pub head: f32
-    /// See [[own]].
+    /// See [[own]], and the height of the common ground.
     pub own: f32 = 1.0
+    pub plain: f32 = 0.0
 }
 
 /// Corners of the canyon's profile, by [[Lie.f]].
@@ -116,12 +115,12 @@ pub fn ledge_of(q: f32) -> i64 {
 }
 
 /// The height of the land at a place.
-pub fn Lie.high(l: Lie) -> f32 { mix(PLAIN, std.f32.max(l.canyon(part_of(l.f, RIVER)) + l.ledge(ledge_of(l.q)), l.butte(part_of(l.e, BUTTE))), l.own) }
+pub fn Lie.high(l: Lie) -> f32 { mix(l.plain, std.f32.max(l.canyon(part_of(l.f, RIVER)) + l.ledge(ledge_of(l.q)), l.butte(part_of(l.e, BUTTE))), l.own) }
 
 priv fn both(a: Lie, b: Lie, t: f32) -> Lie {
     Lie {
         f: mix(a.f, b.f, t), e: mix(a.e, b.e, t), q: mix(a.q, b.q, t), bench: mix(a.bench, b.bench, t), top: mix(a.top, b.top, t), back: mix(a.back, b.back, t),
-        ramp: mix(a.ramp, b.ramp, t), step: mix(a.step, b.step, t), foot: mix(a.foot, b.foot, t), head: mix(a.head, b.head, t), own: mix(a.own, b.own, t),
+        ramp: mix(a.ramp, b.ramp, t), step: mix(a.step, b.step, t), foot: mix(a.foot, b.foot, t), head: mix(a.head, b.head, t), own: mix(a.own, b.own, t), plain: mix(a.plain, b.plain, t),
     }
 }
 pub fn Lie.to(a: Lie, b: Lie, t: f32) -> Lie { both(a, b, t) }
@@ -247,12 +246,13 @@ pub fn lie_of(x: f64, z: f64, buttes: Vec<Butte>) -> Lie {
     // Near the rim they are higher, so that it is broken.
     let step = (0.72 + 1.0 * step01(38.0, 43.0, f) * step01(66.0, 46.0, f)) * step01(4.0, 16.0, f) * (1.0 - 0.75 * ramp)
     let l = Lie { f: f + fold * in_wall, e: -99.0, q, bench: bench_at(x, z), top, back: top + 1.2 + more, ramp, step, foot: 0.0, head: 0.0 }
+    let rough = fold * 0.85 + 1.5 * noise2(x / 21.0, z / 21.0, WORLD + 35)
     for b in buttes {
         let dx = (x - b.x).to_f32()
         let dz = (z - b.z).to_f32()
         let u = (dx * b.ax + dz * b.az) / b.long
         let v = dz * b.ax - dx * b.az
-        let e = b.r - std.f32.sqrt(u * u + v * v) + fold * 0.85 + 1.5 * noise2(x / 21.0, z / 21.0, WORLD + 35)
+        let e = b.r - std.f32.sqrt(u * u + v * v) + rough
         if e > l.e {
             l.e = e
             l.foot = b.foot
@@ -261,6 +261,7 @@ pub fn lie_of(x: f64, z: f64, buttes: Vec<Butte>) -> Lie {
     }
     l.e = std.f32.max(l.e, -30.0)
     l.own = own(x, z)
+    if l.own < 1.0 { l.plain = border.ground(x, z) }
     l
 }
 

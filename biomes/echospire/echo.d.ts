@@ -35,6 +35,8 @@ declare namespace Echo {
     alone?: boolean; clear?: boolean;
     /** Says what stands in a picture instead of the endless land. */
     plan?: (stand: (p: Standing) => void) => void;
+    /** Whose picture this is a part of, see biomes/lands.ts. */
+    host?: Lands.Host;
   }
 
   interface World {
@@ -58,6 +60,7 @@ declare namespace Echo {
     readonly growing: number; readonly grown: number;
     /** For pictures: carves everything the camera needs, then draws it and returns it. */
     settle(w: number, h: number): Promise<void>; shot(w: number, h: number): Promise<string>;
+    guest?: Lands.Guest & { stop(): void };
   }
 }
 

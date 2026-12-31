@@ -27,10 +27,10 @@
   };
 
   window.Echospire = async o => {
-    const gl = o.canvas.getContext('webgl2', { antialias: false, alpha: !!o.clear, powerPreference: 'high-performance' });
+    const host = o.host, HERE = 5, gl = host?.gl ?? o.canvas.getContext('webgl2', { antialias: false, alpha: !!o.clear, powerPreference: 'high-performance' });
     if (!gl) throw Error('It needs WebGL 2, which this browser does not offer.');
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw Error('It needs floating point render targets, which this device does not offer.');
-    const module = await WebAssembly.compile(await (await fetch(`${o.base}echospire.wasm?${o.mark}`)).arrayBuffer());
+    const file = `${o.base}echospire.wasm?${o.mark}`, module = await (host ? host.load(file) : fetch(file).then(async r => WebAssembly.compile(await r.arrayBuffer())));
     const x = (await WebAssembly.instantiate(module, {})).exports as unknown as EchospireModule; x.__wasm_call_ctors?.();
     const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
@@ -47,6 +47,9 @@
     };
     type Program = ReturnType<typeof program>;
     const P = { heaven: program(0, 1), sky: program(0, 2), solid: program(3, 4), solidFade: program(3, 5), leaves: program(3, 6), leavesFade: program(3, 7), clear: program(8, 9), clearFade: program(8, 10), shade: program(20, 21), shadeLeaves: program(20, 22), plates: program(0, 23), spray: program(11, 12), drape: program(0, 13), motes: program(14, 15), down: program(0, 16), up: program(0, 17), grade: program(0, o.clear ? 19 : 18) };
+    // A picture that is already being drawn must not wait for them.
+    const parallel = host && gl.getExtension('KHR_parallel_shader_compile');
+    if (parallel) while (!Object.values(P).every(p => gl.getProgramParameter(p.p, parallel.COMPLETION_STATUS_KHR))) await new Promise(r => setTimeout(r, 30));
     for (const [name, p] of Object.entries(P)) {
       if (!gl.getProgramParameter(p.p, gl.LINK_STATUS)) throw Error(`shader ${name}: ${p.parts.map(s => gl.getShaderInfoLog(s)).join('')}${gl.getProgramInfoLog(p.p)}`);
       gl.useProgram(p.p); for (const [n, i] of [['tex', 0], ['glow', 1], ['uGrain', 2], ['uSky', 3], ['uDepth', 4], ['uStands', 5], ['uPlates', 6], ['uShadow', 7]] as const) { const u = p.u(n); if (u) gl.uniform1i(u, i); }
@@ -65,7 +68,7 @@
     const cam: Echo.Camera = { x: 0, y: 4, z: 0, yaw: 0, pitch: 0 };
     const none = gl.createVertexArray(), full = () => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
     const drawn: Echo.World['drawn'] = { triangles: 0, shadow: 0, puffs: 0, calls: 0, bytes: 0 };
-    const uniAt = alloc<Float32Array>(144), uni = () => new Float32Array(x.memory.buffer, uniAt, 36), use = (p: Program) => { gl.useProgram(p.p); const u = p.u('U'); if (u) gl.uniform4fv(u, uni()); };
+    const uniAt = alloc<Float32Array>(144), uni = () => new Float32Array(x.memory.buffer, uniAt, 36), use = (p: Program) => { gl.useProgram(p.p); const u = p.u('U'); if (u) gl.uniform4fv(u, uni()); const b = host && p.u('B'); if (b) gl.uniform4fv(b, host.look); };
 
     const grainAt = alloc<Uint8Array>(64 ** 3 * 4); x.echospire_grain(grainAt, 64 ** 3 * 4);
     const grain = gl.createTexture(); bind(0, grain, gl.TEXTURE_3D);
@@ -152,9 +155,9 @@
       if (f.state === 2) { const b = f.block; b.dots.give(...f.dots); b.edges.give(...f.edges); slots.push(f.slot); drawn.bytes -= f.dots[1] * CORNER + f.edges[1] * 4; if (b.dots.empty && blocks.filter(Boolean).length > 1) { gl.deleteVertexArray(b.va); gl.deleteBuffer(b.corners); gl.deleteBuffer(b.list); blocks[b.i] = null; } }
       f.state = 3; forms.delete(f.k); live.delete(f);
     };
-    const hire = Math.max(1, Math.min(small || o.clear ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1)), url = URL.createObjectURL(new Blob([`(${carver})()`], { type: 'text/javascript' }));
+    const hands: Worker[] = [], hire = Math.max(1, Math.min(small || o.clear ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1)), url = URL.createObjectURL(new Blob([`(${carver})()`], { type: 'text/javascript' }));
     for (let i = 0; i < hire; i++) {
-      const w = new Worker(url); w.onerror = e => console.error('worker', e.message); w.postMessage({ module });
+      const w = new Worker(url); hands.push(w); w.onerror = e => console.error('worker', e.message); w.postMessage({ module });
       w.onmessage = ({ data: d }) => {
         idle.push(w);
         if (d.grove) {
@@ -186,18 +189,21 @@
       for (let i = 0; i < 24; i += 4) { const a = planes[i], b = planes[i + 1], c = planes[i + 2]; if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + planes[i + 3] < 0) return false; }
       return true;
     };
+    const side = (l: number, tx: number, tz: number) => { const s = TILE * 2 ** l; return host ? host.side(HERE, tx * s, tz * s, s) : 1; };
+    // Beyond this there is only haze.
+    let FAR = 1090;
     const tile = (l: number, tx: number, tz: number) => {
       const k = `${l}/${tx}/${tz}`, t = forms.get(k) ?? order(k, 'tile', [tx, tz, l], 0), s = TILE * 2 ** l, a = tx * s - cam.x, b = tz * s - cam.z;
       t.seen = frame; t.d = Math.hypot(Math.max(a, 0, -(a + s)), Math.max(b, 0, -(b + s)), Math.max(0, cam.y - 46)); t.rank = -l * 1e4 + t.d; return t;
     };
     const pick = (l: number, tx: number, tz: number) => {
+      if (!side(l, tx, tz)) return;
       const t = tile(l, tx, tz), s = TILE * 2 ** l; if (t.state !== 2) return;
       if (l > 0 && t.d < s * (l < 3 ? .74 : .92) * Q.detail) {
-        const kids = [0, 1, 2, 3].map(i => tile(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1)));
-        if (kids.every(k => k.state === 2)) { kids.forEach((_, i) => pick(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))); return; }
+        const kids = [0, 1, 2, 3].filter(i => side(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))).map(i => tile(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1)));
+        if (kids.every(k => k.state === 2)) { [0, 1, 2, 3].forEach(i => pick(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))); return; }
       }
-      // Beyond this there is only haze.
-      if (t.d < 1090) chosen.add(t);
+      if (t.d < FAR) chosen.add(t);
     };
     type Shown = { p: Echo.Standing; g: Form; a: number; b: number; c: number; d: number; fade: number };
     type Ground = { t: Form; X: number; Z: number; d: number; fade: number };
@@ -206,7 +212,7 @@
       const a = p.x - cam.x, b = p.y - cam.y, c = p.z - cam.z, d = Math.hypot(a, b, c);
       if (p.shape >= FOOT) { if (d < 260) falls.push({ a, b, c, size: p.size, beat: p.beat, d }); return; }
       const [wide, tall, first] = o.plan ? [(shapes[p.shape][0] as Form).far + .5, shapes[p.shape].find(f => f.state === 2)?.hi ?? 1, REACH[p.shape]?.[2] ?? 1e9] : REACH[p.shape], r = wide * p.size, long = !o.plan && p.shape === LIGHT ? p.beat : tall * p.size + 1;
-      const end = o.plan ? 1e9 : p.shape >= FLOATER ? 1060 : Math.min(1000, tall * 80) * (.35 + .65 * Q.detail); if (d > end || !visible(a - r, b - 48, c - r, a + r, b + long, c + r)) return;
+      const end = o.plan ? 1e9 : Math.min(FAR - 30, p.shape >= FLOATER ? 1060 : Math.min(1000, tall * 80) * (.35 + .65 * Q.detail)); if (d > end || !visible(a - r, b - 48, c - r, a + r, b + long, c + r)) return;
       const set = shapes[p.shape] as Form[]; let lod = 0; const near = first * (p.shape === LIGHT ? 1 : p.size) * Q.detail;
       if (!instant || o.plan) { const slack = p.lod === undefined ? 1 : 1.08; for (const f of [1, 3, 8]) if (d > near * f * (p.lod !== undefined && p.lod > lod ? 1 / slack : slack)) lod++; } else for (const f of [1, 3, 8]) if (d > near * f) lod++;
       while (lod < 3 && set[lod].state !== 2) lod++; while (lod > 0 && set[lod].state !== 2) lod--; if (set[lod].state !== 2) return;
@@ -218,10 +224,10 @@
     };
     const land = () => {
       const rs = TILE * 2 ** ROOT, rx = Math.floor(cam.x / rs), rz = Math.floor(cam.z / rs), R = 2;
-      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) pick(ROOT, rx + i, rz + j);
-      const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = small ? 11 : 14;
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (!host || Math.hypot(Math.max((rx + i) * rs - cam.x, 0, cam.x - (rx + i + 1) * rs), Math.max((rz + j) * rs - cam.z, 0, cam.z - (rz + j + 1) * rs)) < FAR) pick(ROOT, rx + i, rz + j);
+      const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), C = Math.min(small ? 11 : 14, Math.ceil(FAR / CHUNK));
       for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
-        if (i * i + j * j > C * C) continue; const X = (ci + i) * CHUNK - cam.x, Z = (cj + j) * CHUNK - cam.z, seen = visible(X - 10, -4 - cam.y, Z - 10, X + CHUNK + 10, 130 - cam.y, Z + CHUNK + 10); if (!seen && Math.max(Math.abs(i), Math.abs(j)) > 2) continue;
+        if (i * i + j * j > C * C || host && !host.side(HERE, (ci + i) * CHUNK, (cj + j) * CHUNK, CHUNK)) continue; const X = (ci + i) * CHUNK - cam.x, Z = (cj + j) * CHUNK - cam.z, seen = visible(X - 10, -4 - cam.y, Z - 10, X + CHUNK + 10, 130 - cam.y, Z + CHUNK + 10); if (!seen && Math.max(Math.abs(i), Math.abs(j)) > 2) continue;
         // Nothing stands before the ground below it is there.
         const k = `${ci + i}/${cj + j}`, c = chunks.get(k);
         if (c) { c.seen = frame; if (seen && forms.get(`${ROOT}/${Math.floor((ci + i) * CHUNK / rs)}/${Math.floor((cj + j) * CHUNK / rs)}`)?.state === 2) c.list.forEach(stand); } else if (!asked.has(k)) { asked.add(k); groves.push({ k, ask: [(ci + i) * CHUNK, (cj + j) * CHUNK, CHUNK], d: i * i + j * j }); }
@@ -254,7 +260,7 @@
       // Near ones first: what they hide then costs nothing.
       for (const e of [...list.map(t => ({ t, g: undefined, d: t.d })), ...[...groups.values()].map(g => ({ t: undefined, g, d: g.d }))].sort((a, b) => a.d - b.d)) {
         if (at + (e.g?.of.length ?? 1) > (ROWS - 8) * 128) break;
-        if (e.t) { const { t, X, Z, fade } = e.t; spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(X, low, Z, 1, 1, 0, -1, fade); run(t, fade ? 1 : 0, 1); }
+        if (e.t) { const { t, X, Z, fade } = e.t; spots[t.slot * 4] = spots[t.slot * 4 + 1] = at; put(X, low, Z, 1, 1, 0, t.door === 'tile' && side(t.ask[2], t.ask[0], t.ask[1]) === 2 ? -2 : -1, fade); run(t, fade ? 1 : 0, 1); }
         else { const { g, fade, of } = e.g!; spots[g.slot * 4 + fade] = at; for (const s of of) put(s.a, s.b, s.c, s.p.size, s.p.c, s.p.s, s.p.beat, s.fade); run(g, fade, of.length); }
       }
       bind(5, places); gl.activeTexture(gl.TEXTURE5); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 8 + Math.ceil(at / 128), gl.RGBA, gl.FLOAT, spots); gl.activeTexture(gl.TEXTURE0);
@@ -270,7 +276,7 @@
 
     // What throws a shadow close by: the land and all that stands on it, whether it is in sight or not.
     const shadow = () => {
-      if (o.plan || !parts.shadow) { shade.on = false; return; }
+      if (o.plan || !parts.shadow || host && !host.look[100]) { shade.on = false; shade.x = 1e9; return; }
       const R = shade.reach, x0 = cam.x + Math.sin(cam.yaw) * R * .5, z0 = cam.z - Math.cos(cam.yaw) * R * .5, near = R + 62;
       const lands: Ground[] = []; let key = 0;
       for (const t of chosen) { const [tx, tz, l] = t.ask, s = TILE * 2 ** l, X = tx * s, Z = tz * s; if (X > x0 + near || Z > z0 + near || X + s < x0 - near || Z + s < z0 - near) continue; lands.push({ t, X, Z, d: 0, fade: 0 }); key = (key * 31 + t.slot + 1) % 1e9; }
@@ -289,17 +295,22 @@
 
     const FALLS = 60, PUFFS = 720, fallsAt = alloc<Float32Array>(FALLS * 20), puffsAt = alloc<Float32Array>(PUFFS * 32), puffs = gl.createBuffer(), veil = gl.createVertexArray();
     gl.bindVertexArray(veil); gl.bindBuffer(gl.ARRAY_BUFFER, puffs); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
-    const spray = (w: number, h: number) => {
-      const near = falls.sort((a, b) => a.d - b.d).slice(0, small ? 24 : FALLS); if (!near.length) return false;
+    // The puffs of this picture; how many.
+    const puff = () => {
+      const near = falls.sort((a, b) => a.d - b.d).slice(0, small ? 24 : FALLS); if (!near.length) return 0;
       new Float32Array(x.memory.buffer, fallsAt, FALLS * 5).set(near.flatMap(f => [f.a, f.b, f.c, f.size, f.beat]));
-      const n = x.echospire_spray(puffsAt, PUFFS * 8, fallsAt, FALLS * 5, near.length, clock); if (!n) return false;
-      gl.bindBuffer(gl.ARRAY_BUFFER, puffs); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(x.memory.buffer, puffsAt, n * 8), gl.STREAM_DRAW);
+      const n = x.echospire_spray(puffsAt, PUFFS * 8, fallsAt, FALLS * 5, near.length, clock); if (!n) return 0;
+      gl.bindBuffer(gl.ARRAY_BUFFER, puffs); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(x.memory.buffer, puffsAt, n * 8), gl.STREAM_DRAW); return n;
+    };
+    const veils = (n: number, a: number, b: number) => { use(P.spray); gl.uniform2f(P.spray.u('uScale'), a, b); gl.bindVertexArray(veil); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); drawn.puffs = n; drawn.calls++; };
+    const spray = (w: number, h: number) => {
+      const n = puff(); if (!n) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.spray.f); gl.viewport(0, 0, T.spray.w, T.spray.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      use(P.spray); gl.uniform2f(P.spray.u('uScale'), w / T.spray.w, h / T.spray.h); gl.bindVertexArray(veil); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); drawn.puffs = n; drawn.calls++; gl.disable(gl.BLEND); return true;
+      veils(n, w / T.spray.w, h / T.spray.h); gl.disable(gl.BLEND); return true;
     };
 
     const parts: Echo.World['parts'] = { solid: true, leaves: true, clear: true, sky: !o.clear, shadow: true, spray: true, motes: !o.clear, bloom: true };
-    const look = (w: number, h: number) => { x.echospire_view(uniAt, 36, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock, o.alone ? 1 : 0); frustum(uni()); };
+    const look = (w: number, h: number) => { x.echospire_view(uniAt, 36, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock, o.alone ? 1 : 0); if (host) { const U = uni(), V = host.lens(); U.set(V.subarray(0, 16)); U.set(V.subarray(20, 32), 16); FAR = Math.min(1090, host.reach(HERE)); } frustum(uni()); };
     // Solid things, near ones first, then leaves.
     const solid = () => {
       gl.enable(gl.CULL_FACE); if (parts.solid) pour('solid', P.solid, P.solidFade); gl.disable(gl.CULL_FACE);
@@ -307,18 +318,23 @@
     };
     // What one sees through, after the sky: water, falls and beams.
     const over = () => { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (parts.clear) pour('clear', P.clear, P.clearFade); gl.disable(gl.BLEND); };
+    const motes = () => { use(P.motes); gl.bindVertexArray(none); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, small ? 60 : 120); drawn.calls++; };
     let before = 0;
-    const draw = (w: number, h: number) => {
+    // What is in this picture, and the sun's own picture of it.
+    const prepare = (w: number, h: number) => {
       const now = performance.now(); passed = Math.min(.1, (now - before) / 1000); before = now; drawn.triangles = drawn.puffs = drawn.calls = drawn.shadow = 0;
-      size(w, h); look(w, h); plan(); bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(6, plates.t);
-      shadow(); bind(7, shade.t); gather(list, stands, -cam.y);
+      look(w, h); plan(); shadow(); gather(list, stands, -cam.y);
+    };
+    const own = () => { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(5, places); bind(6, plates.t); bind(7, shade.t); };
+    const draw = (w: number, h: number) => {
+      size(w, h); prepare(w, h); own();
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       solid(); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); if (parts.sky) { use(P.sky); full(); } over(); gl.depthMask(true);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
       gl.disable(gl.DEPTH_TEST); bind(4, T.depth); const sprayed = parts.spray && spray(w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.viewport(0, 0, w, h); gl.enable(gl.BLEND);
       if (sprayed) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use(P.drape); gl.uniform2f(P.drape.u('uScale'), w / T.spray.w, h / T.spray.h); bind(0, T.spray.t); full(); }
-      gl.blendFunc(gl.ONE, gl.ONE); if (parts.motes) { use(P.motes); gl.bindVertexArray(none); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, small ? 60 : 120); drawn.calls++; }
+      gl.blendFunc(gl.ONE, gl.ONE); if (parts.motes) motes();
       gl.disable(gl.BLEND);
       if (parts.bloom) {
         gl.useProgram(P.down.p); for (let i = 1; i <= LEVELS; i++) { const a = T.tex[i - 1], b = T.tex[i]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); bind(0, a.t); gl.uniform2f(P.down.u('px'), 1 / a.w, 1 / a.h); gl.uniform1f(P.down.u('first'), i === 1 ? 1 : 0); full(); }
@@ -341,6 +357,21 @@
         return best < 80 ? { metres: best, pan } : null;
       },
       async shot(w, h) { await world.settle(w, h); o.canvas.width = w; o.canvas.height = h; draw(w, h); const url = o.canvas.toDataURL('image/png'); instant = false; return url; },
+    };
+    if (host) world.guest = {
+      cam, Q, get clock() { return clock; }, set clock(v) { clock = v; }, get instant() { return instant; }, set instant(v) { instant = v; }, get growing() { return world.growing; },
+      prepare,
+      solid() { own(); solid(); return drawn.triangles; },
+      sky() { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); use(P.sky); full(); },
+      clear() { own(); over(); },
+      smoke(w, h, to, depth) { const n = puff(); if (n) { bind(4, depth); bind(2, grain, gl.TEXTURE_3D); veils(n, w / to.w, h / to.h); } },
+      glow() { motes(); },
+      hear() { return world.closest('crystals'); },
+      stop() {
+        hands.forEach(w => w.terminate()); for (const b of blocks) if (b) { gl.deleteVertexArray(b.va); gl.deleteBuffer(b.corners); gl.deleteBuffer(b.list); }
+        for (const p of Object.values(P)) gl.deleteProgram(p.p); for (const t of [grain, heaven.t, plates.t, places, shade.t]) gl.deleteTexture(t);
+        for (const f of [heaven.f, plates.f, shade.f]) gl.deleteFramebuffer(f); gl.deleteBuffer(puffs); gl.deleteVertexArray(veil);
+      },
     };
     return world;
   };
