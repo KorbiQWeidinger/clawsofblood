@@ -57,7 +57,7 @@ declare const SCORPION_MOVES: string;
         const p = [a + 2 * (qy * z - qz * o) + tx, b + 2 * (qz * u - qx * z) + ty, c + 2 * (qx * o - qy * u) + tz]; for (let k = 0; k < 3; k++) shade[i * 4 + k] = place[k] + p[0] * own[0][k] + p[1] * own[1][k] + p[2] * own[2][k]; shade[i * 4 + 3] = r * big;
       });
       let g = 0;
-      for (let i = 0; i < m[18] && g < 4; i++) { const [what, strong, , , a, b, c, size, , , , more] = lines(0).subarray(i * 12, i * 12 + 12), k = Math.round(what); if (k === 43 || k === 44) glow.set([a, b + .3, c, strong * Math.min(2.6, .5 + size * .8)], g++ * 4); }
+      for (let i = 0; i < m[18] && g < 4; i++) { const [what, strong, , , a, b, c, size] = lines(0).subarray(i * 12, i * 12 + 12), k = Math.round(what); if (k === 43 || k === 44) glow.set([a, b + .3, c, strong * Math.min(2.6, .5 + size * .8)], g++ * 4); }
       for (let i = 0; i < m[20] && g < 4; i++) { const [what, strong, , , a, b, c, size] = lines(2).subarray(i * 12, i * 12 + 8); if (what <= 5) glow.set([a, b + .5, c, strong * Math.min(2, .5 + size)], g++ * 4); }
       world(room); gl.uniform3f(room.u('focus'), m[12], m[13], m[14]); gl.uniform4fv(room.u('blocks'), m.subarray(WALLS, WALLS + 24)); gl.uniform1i(room.u('only'), m[25]); gl.uniform1f(room.u('shore'), m[17]); gl.uniform4fv(room.u('shade'), shade); gl.uniform4fv(room.u('glow'), glow); gl.drawArrays(gl.TRIANGLES, 0, 492);
       form.sky(l);
