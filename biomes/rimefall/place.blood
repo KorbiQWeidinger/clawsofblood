@@ -56,48 +56,56 @@ priv fn Land.seaward(l: Land, x: f64, z: f64) -> math.Vec3 {
     unit3(v3(l.shore(x - e, z).s - l.shore(x + e, z).s, 0.0, l.shore(x, z - e).s - l.shore(x, z + e).s).add(v3(1.0e-5, 0.0, 0.0)))
 }
 
-/// Metres between two chances for a den, an arch, a great tree and a needle of rock.
-const DENS: f64 = 44.0
+/// Metres between two chances for a frozen wave, an arch, a great tree and a needle of rock.
+const WAVES: f64 = 28.0
 const ARCHES: f64 = 96.0
 const GREAT: f64 = 46.0
 const NEEDLES: f64 = 43.0
-/// How far a den keeps from another one, and an arch from a den.
-const APART: f64 = 15.0
+/// How far a frozen wave keeps from another one, and an arch from it.
+const APART: f64 = 30.0
 
-/// The dens and arches in a rectangle. They come before everything else, which keeps away from them.
+/// The frozen waves and arches in a rectangle. They come before everything else, which keeps away from them.
 priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     let s = WORLD + 700
-    let dens: Vec<Stand> = []
-    for j in std.f64.floor((z0 - 50.0) / DENS).to_i64()..=std.f64.floor((z1 + 50.0) / DENS).to_i64() {
-        for i in std.f64.floor((x0 - 50.0) / DENS).to_i64()..=std.f64.floor((x1 + 50.0) / DENS).to_i64() {
+    let waves: Vec<Stand> = []
+    for j in std.f64.floor((z0 - 60.0) / WAVES).to_i64()..=std.f64.floor((z1 + 60.0) / WAVES).to_i64() {
+        for i in std.f64.floor((x0 - 60.0) / WAVES).to_i64()..=std.f64.floor((x1 + 60.0) / WAVES).to_i64() {
             // It looks for a snowy slope just above the shore, within a short way.
-            let x = (i.to_f64() + 0.2 + 0.6 * rnd(i, j, s).to_f64()) * DENS
-            let z = (j.to_f64() + 0.2 + 0.6 * rnd(i, j, s + 1).to_f64()) * DENS
+            let x = (i.to_f64() + 0.2 + 0.6 * rnd(i, j, s).to_f64()) * WAVES
+            let z = (j.to_f64() + 0.2 + 0.6 * rnd(i, j, s + 1).to_f64()) * WAVES
             let q = l.shore(x, z)
             if q.s < -12.0 || q.s > 48.0 || q.steep > 0.6 { continue }
             let to = l.seaward(x, z)
-            let go = std.f32.clamp(q.s - 17.0, -28.0, 28.0)
-            let p = Stand { shape: DEN * 10000 + 1 + hash(i, j, s + 2) % 3, x: x + (to.x * go).to_f64(), y: 0.0, z: z + (to.z * go).to_f64(), turn: 0.0, size: 1.0, tint: 0.5 }
+            let go = std.f32.clamp(q.s - 13.0, -28.0, 28.0)
+            let p = Stand { shape: WAVE * 10000 + 1 + hash(i, j, s + 2) % 3, x: x + (to.x * go).to_f64(), y: 0.0, z: z + (to.z * go).to_f64(), turn: 0.0, size: 1.0, tint: 0.5 }
             if !p.lies_in(x0 - APART, z0 - APART, x1 + APART, z1 + APART) || own(p.x, p.z) < 0.5 { continue }
             let w = l.shore(p.x, p.z)
             let (low, rise) = l.under(p.x, p.z, 4.4)
-            if w.s < 9.0 || w.steep > 0.35 || low < 0.8 || rise > 3.3 || l.ground(p.x, p.z).rock > 0.5 { continue }
+            if w.s < 7.0 || w.steep > 0.35 || low < 0.8 || rise > 4.0 || l.ground(p.x, p.z).rock > 0.5 { continue }
             let d = l.seaward(p.x, p.z)
             p.turn = std.f32.atan2(d.x, d.z)
-            // Its door lies free, its back in the slope.
+            // Its hollow lies free, its back in the slope.
             let door = l.ground(p.x + (d.x * 3.2).to_f64(), p.z + (d.z * 3.2).to_f64()).y
             p.y = door
             // And no snow lies on its bed.
             for (a, b) in [(0.0f32, 0.0f32), (1.4, 0.0), (-1.4, 0.0), (-2.6, 0.0), (0.0, 2.0), (0.0, -2.0)] { p.y = std.f32.max(p.y, l.ground(p.x + (d.x * a - d.z * b).to_f64(), p.z + (d.z * a + d.x * b).to_f64()).y) }
-            if p.y > door + 0.75 { continue }
-            dens.push(p)
+            if p.y > door + 0.6 { continue }
+            // Nor does a hill hide it from the water, and both ends reach the ground.
+            let open = true
+            for a in [6.0f32, 9.0, 12.0] { if l.ground(p.x + (d.x * a).to_f64(), p.z + (d.z * a).to_f64()).y > p.y + 0.4 { open = false } }
+            for b in [-10.0f32, 10.0] {
+                let y = l.ground(p.x + (d.x * 3.0 - d.z * b).to_f64(), p.z + (d.z * 3.0 + d.x * b).to_f64()).y
+                if y < p.y - 1.0 || y > p.y + 4.0 { open = false }
+            }
+            if !open { continue }
+            waves.push(p)
         }
     }
     // Two that come too close to each other: the one further west stays.
     let out: Vec<Stand> = []
-    for p in dens {
+    for p in waves {
         let alone = p.lies_in(x0, z0, x1, z1)
-        for q in dens { if q.x < p.x && q.off(p.x, p.z) < APART.to_f32() { alone = false } }
+        for q in waves { if q.x < p.x && q.off(p.x, p.z) < APART.to_f32() { alone = false } }
         if alone { out.push(p) }
     }
     for j in std.f64.floor((z0 - 34.0) / ARCHES).to_i64()..=std.f64.floor((z1 + 34.0) / ARCHES).to_i64() {
@@ -115,7 +123,7 @@ priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand>
             let back = l.ground(p.x - (d.x * 9.0).to_f64(), p.z - (d.z * 9.0).to_f64())
             if back.y < 0.3 || back.y > 7.0 || l.shore(p.x, p.z).steep > 0.7 { continue }
             let near = false
-            for q in dens { if q.off(p.x, p.z) < APART.to_f32() { near = true } }
+            for q in waves { if q.off(p.x, p.z) < APART.to_f32() { near = true } }
             if near { continue }
             p.turn = std.f32.atan2(-d.z, d.x)
             out.push(p)
@@ -124,10 +132,10 @@ priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand>
     out
 }
 
-/// Trees, dens, arches and needles of rock whose middle lies in a rectangle.
+/// Trees, frozen waves, arches and needles of rock whose middle lies in a rectangle.
 pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     let l = Land.near(x0 - 60.0, z0 - 60.0, x1 + 60.0, z1 + 60.0)
-    let first = l.shelters(x0 - 20.0, z0 - 20.0, x1 + 20.0, z1 + 20.0)
+    let first = l.shelters(x0 - 24.0, z0 - 24.0, x1 + 24.0, z1 + 24.0)
     let out: Vec<Stand> = []
     for p in first { if p.lies_in(x0, z0, x1, z1) { out.push(p) } }
     for j in std.f64.floor(z0 / NEEDLES).to_i64()..=std.f64.floor(z1 / NEEDLES).to_i64() {
@@ -200,12 +208,15 @@ priv fn Land.wants(l: Land, kind: u32, g: Ground, x: f64, z: f64, roll: f32) -> 
 }
 
 /// Everything smaller whose middle lies in a rectangle.
-pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false) }
+pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false, large_in(x0 - KEEP, z0 - KEEP, x1 + KEEP, z1 + KEEP)) }
 
-priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
+/// How far a large thing can keep smaller ones away.
+const KEEP: f64 = 17.0
+
+/// Those smaller things, or only the firm ones. `tall` are the large ones in the rectangle and at least [[KEEP]] around it.
+priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool, tall: Vec<Stand>) -> Vec<Stand> {
     let out: Vec<Stand> = []
     let l = Land.near(x0 - 4.0, z0 - 4.0, x1 + 4.0, z1 + 4.0)
-    let tall = large_in(x0 - 14.0, z0 - 14.0, x1 + 14.0, z1 + 14.0)
     for (kind, apart) in LOTS {
         if firm && kind != BOULDER && kind != BLOCK_OF_ICE { continue }
         let s = WORLD + 900 + kind * 11
@@ -251,15 +262,16 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
     if y > -0.75 && y < ICE.to_f64() && l.ice(x, z) { return true }
     if l.in_fall(x, y, z) { return true }
     let h = y.to_f32()
-    for p in large_in(x - 16.0, z - 16.0, x + 16.0, z + 16.0) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
-    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    let tall = large_in(x - 22.0, z - 22.0, x + 22.0, z + 22.0)
+    for p in tall { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true, tall) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
     false
 }
 
-/// Where creatures live: the dens in a rectangle, each big enough to sleep in, with a door toward the water.
+/// Where creatures live: the hollows of the frozen waves in a rectangle, each big enough to sleep in and open toward the water.
 pub fn homes(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     let out: Vec<Stand> = []
-    for p in large_in(x0, z0, x1, z1) { if p.shape / 10000 == DEN { out.push(p) } }
+    for p in large_in(x0, z0, x1, z1) { if p.shape / 10000 == WAVE { out.push(p) } }
     out
 }
 
@@ -281,11 +293,12 @@ pub fn spot(x: f64, z: f64) -> rules.Spot {
 /// The highest that ground lies anywhere.
 pub const SUMMIT: f32 = 120.0
 
-/// What nobody flies through in a rectangle: trunks, needles, arches, dens, boulders, blocks of ice and frozen falls.
+/// What nobody flies through in a rectangle: trunks, needles, arches, frozen waves, boulders, blocks of ice and frozen falls.
 pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {
     let out: Vec<border.Pillar> = []
-    let all = large_in(x0, z0, x1, z1)
-    for p in chosen(x0, z0, x1, z1, true) { all.push(p) }
+    let tall = large_in(x0 - KEEP, z0 - KEEP, x1 + KEEP, z1 + KEEP)
+    let all = chosen(x0, z0, x1, z1, true, tall)
+    for p in tall { if p.lies_in(x0, z0, x1, z1) { all.push(p) } }
     for p in all {
         let (sn, cs) = std.f32.sin_cos(p.turn)
         for q in blocks(p.shape / 10000, p.shape % 10000) {
