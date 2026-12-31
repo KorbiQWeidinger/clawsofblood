@@ -514,7 +514,7 @@ interface Window {
       for (const b of wild) if (b.form < OWLS) { const k = Math.min(1, (b.way[3] - 2) / 4), [r, g, l] = birds.tint(b.seed); if (k <= 0) continue; gl.uniform4fv(air.u('at'), b.at); gl.uniform4fv(air.u('way'), b.way); gl.uniform3f(air.u('tint'), r * k, g * k, l * k); gl.drawArrays(gl.TRIANGLES, 0, SPARKS * 6); }
       // A glow around each of them, so that they stand out from the dark. The target's shines through leaves too.
       gl.uniform1i(air.u('kind'), 7);
-      for (const b of wild) if (b.gone < 0 && b.at[3] > .6) {
+      for (const b of wild) if (b.gone < 0 && (b.at[3] > .6 || b.way[3] > 2)) {
         const mine = b.seed === aim, shine = (k: number) => { gl.uniform4fv(air.u('at'), b.at); gl.uniform4f(air.u('way'), b.seed % 97, 0, 0, k); gl.uniform3f(air.u('tint'), ...birds.tint(b.seed, b.form)); gl.drawArrays(gl.TRIANGLES, 0, 6); };
         shine(mine ? .52 : .40); if (mine) { gl.disable(gl.DEPTH_TEST); shine(.08); gl.enable(gl.DEPTH_TEST); }
       }

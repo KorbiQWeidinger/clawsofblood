@@ -468,6 +468,20 @@ test "steering away from a target behind him lets view and wings alone until he 
     assert !h.flees
 }
 
+test "whoever turns away for long gets away, though his target comes round to the other side" {
+    let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+    let (right, left) = (hoozap_moves.Bird { x: 15.0, y: 40.0, z: 5.0 }, hoozap_moves.Bird { x: -15.0, y: 40.0, z: 5.0 })
+    let h = Hold { who: 5 }
+    for _ in 0..40 { let _ = h.help(hoozap_moves.Wish { turn: -1.0 }, b, .Some(right), 30.0, 1.0, 0.02) }
+    for _ in 0..40 { let _ = h.help(hoozap_moves.Wish { turn: -1.0 }, b, .Some(left), 30.0, 1.0, 0.02) }
+    assert h.flees
+    // He lets go, and nothing turns him back.
+    for _ in 0..80 { assert h.help(hoozap_moves.Wish {}, b, .Some(left), 30.0, 1.0, 0.02).turn == 0.0 }
+    // A strike ends it.
+    h.choose(b, [Seen { who: 5, bird: left, far: 15.0, friend: false, foe: PLAYER, ready: true, hunted: 0, spared: 0.0, mark: 0, aimed: 0 }], 5)
+    assert !h.flees
+}
+
 test "on the ground he stays in the picture himself while an enemy is high above him" {
     for aspect in [0.5f32, 1.8] {
         let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, speed: 0.0, on: .Ground }
