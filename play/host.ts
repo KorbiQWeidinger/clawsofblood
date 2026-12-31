@@ -202,7 +202,7 @@ interface Window {
   // that, has been put there, or is on his way to somewhere new.
   const SELF = 11, FOE = 14, NOTE = SELF + WILDS * FOE, BEATEN = 10, LONGEST = 30; let noteAt: At<Float64Array>, way: 'new' | 'coming' | 'there' = 'new', returning = { me: [] as number[], ghosts: [] as Ghost[], since: 0, stays: false, elsewhere: false };
   const keep = () => {
-    if (HELD || !WILD || !flock || !Title.begun || way === 'coming') return;
+    if (HELD || !WILD || !flock || !Title.begun || way === 'coming' || Title.departs) return;
     // On his way to a new place there is nothing to come back to but the game itself.
     if (!Title.over && way === 'new') { Left.keep(Collection.side, [], [], false, Title.grave); return; }
     const n = x.play_leave(id, flock, noteAt, NOTE); if (n) { const me = Array.from(new Float64Array(x.memory.buffer, noteAt, n)); Left.keep(Collection.side, me, duels.saved(), n > SELF || me[BEATEN] === 1); }
@@ -421,10 +421,12 @@ interface Window {
     // Who is to come out of the next drop, until he is worn.
     let goal = -1, patient = 0, had = Collection.worn(); Collection.changed(() => { if (Collection.worn() !== had) { had = Collection.worn(); goal = -1; } });
     await Drop.open(gl, await blood, {
-      blood: () => Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
-      there: () => (!window.voltwood?.growing || performance.now() > patient) && goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
+      // After a defeat it is the drop of the one who was lost, and letting it fall is the farewell.
+      blood: () => Title.departs && Title.parting ? Look.blood(birds.kin(seedOf(Title.parting), leftAs(Title.parting))) : Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
+      there: () => Title.departs ? Title.cuts : (!window.voltwood?.growing || performance.now() > patient) && goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
       grown: () => Title.full,
       next() {
+        if (Title.departs) { Title.depart(); return; }
         const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
         // First which kind, so that the many of one do not hide the few of another; then one of them, as far grown as it can be.
         const kinds = [...new Set(all.map(kindOf))].filter(k => k !== own), kind = kinds.length ? any(kinds) : own, one = any(all.filter(w => kindOf(w) === kind && w !== Collection.worn()));
@@ -473,6 +475,7 @@ interface Window {
         keep(); return 'on';
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
+      home() { start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
       parting(seed, t, dt, calm) {
         if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
         if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }
@@ -484,13 +487,13 @@ interface Window {
 
     /** Beaten while he was away. */
     const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), ready(next)); };
-    // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    const lose = () => { const still = Collection.list().length - 1, had = Forms.wants(Collection.worn()), gone = Collection.lose(who => birds.look(seedOf(who), kindOf(who) * 3).met); if (gone < 0) return; const { name, rarity } = Forms.looks(kindOf(gone))[birds.look(seedOf(gone), had).kind]; left.set(gone, kindOf(gone) === Forms.species(shape) ? shape : had); Title.lost(gone, name, RARITIES[rarity], still, birds.ready(seedOf(gone), leftAs(gone))); Forms.fell(); }, leave = (beaten: boolean) => {
+    // The player was beaten: one of theirs is gone. They say goodbye to it and go on from the home screen as the one they are now.
+    const lose = () => { const had = Forms.wants(Collection.worn()), gone = Collection.lose(who => birds.look(seedOf(who), kindOf(who) * 3).met); if (gone < 0) return; left.set(gone, kindOf(gone) === Forms.species(shape) ? shape : had); const all = Collection.list(); Title.lost(gone, Forms.of(leftAs(gone)).name, Forms.of(kindOf(gone) * 3).name, all.filter(w => kindOf(w) === kindOf(gone)).length, all.length, birds.ready(seedOf(gone), leftAs(gone))); Forms.fell(); }, leave = (beaten: boolean) => {
       evolution?.stop();
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
       const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, ready(next), beaten);
     };
-    fall = () => { lose(); Left.over(Collection.side); leave(true); };
+    fall = () => { lose(); Left.over(Collection.side); way = 'new'; leave(true); };
     // How a fight ended that he had left. In the world he comes apart like anybody who is beaten.
     Pledge.on({ lost() { if (Title.over && state[2] < 0) x.play_wounded(id, 0); else fall(); }, won: (who, level) => Collection.beat(who, level, true), hurt: part => { x.play_wounded(id, part); return Title.over; } });
     // Behind another window nothing is drawn, but the others still see him. The computer flies him on, so that nobody hides there.
@@ -615,7 +618,7 @@ interface Window {
   };
   let held = 0;
   window.flight = {
-    ready: false, fall: () => fall(), async grow(form) { Forms.became(form); await ready(me); put(form); }, forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
+    ready: false, fall: () => { x.play_wounded(id, 0); }, async grow(form) { Forms.became(form); await ready(me); put(form); }, forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();
