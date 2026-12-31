@@ -19,7 +19,7 @@ interface Window {
     grow(form: number): Promise<void>;
     start(x: number, y: number, z: number, yaw: number): void;
     fly(seconds: number, wish?: Partial<Asked>): Record<string, number>;
-    /** A moment on the way in: stage 0 is the title, 1 the journey, 2 the birth at a place. */
+    /** A moment on the way in: stage 0 is the title, 1 the blood that covers the picture, 2 the birth at a place. */
     title(w: number, h: number, stage: number, t: number, at?: [number, number, number, number]): Promise<string>;
     picture(w: number, h: number, around?: { yaw: number; up: number; far: number; wide?: number }): Promise<string>;
     /** Puts a wild one `ahead` metres in front of him, `side` to the right and `up` above, flying the same way. */
@@ -393,7 +393,7 @@ interface Window {
     if (Saved.test) { const of = { water: 2, fire: 3, frost: 4, stone: 5 }[new URLSearchParams(location.search).get('wild') ?? '']; if (of) x.play_wild_element(flock, of); }
     duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (who, level, at) => win(who, level, at, true), me: () => ({ who: me, level: Collection.strength().level }) });
 
-    // Whoever leaves the team has a flight of his own while he is seen in the tunnel.
+    // Whoever leaves the team has a flight of his own while he is seen before the blood.
     let farewell = 0n; /** The forms in which those left who are gone, by their numbers. */ const left = new Map<number, number>(), leftAs = (who: number) => left.get(who) ?? kindOf(who) * 3, leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
     const egg = (() => {

@@ -1,8 +1,9 @@
-// The home screen and the journey into the world. A drop of blood hangs there with your creature in it (drop.ts), beside the name
-// of the game, and one chooses to play alone or with others. Then one falls into the drop, he turns into light, one rides through a
-// tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
+// The home screen and the way into the world. A drop of blood hangs there with your creature in it (drop.ts), beside the name
+// of the game, and one chooses to play alone or with others. Then the drop bursts and its blood covers the picture, which hides
+// that the world around the new place grows, the blood runs off, and he is born there in his own way (birth.ts). Korbi, 31 December
+// 2026: "can we just pop the blood drop and spawn in with animation? No more warp animation".
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
-// stages in order and draws the name and the tunnel.
+// stages in order and draws the name and the blood.
 
 /** What the thread of the network offers, once its script is on the page. Everything here works without it. */
 type Friends = {
@@ -29,7 +30,7 @@ type Stage = {
   resume(): 'on' | 'lost' | 'over';
   /** He is there but not to be seen yet, while the forest grows. */
   wait(dt: number): void;
-  /** The one who left the team, `t` seconds after he appeared in the tunnel: how much of him is there, below 0 once he is gone. */
+  /** The one who left the team, `t` seconds after he appeared before the blood: how much of him is there, below 0 once he is gone. */
   parting(seed: number, t: number, dt: number, calm: number): number;
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
@@ -41,13 +42,15 @@ const Title = (() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
   // He has come to rest and the choice may appear, seconds after he set out. How long a slow device rides at most.
   const RESTED = calm ? .6 : 2.7, PATIENCE = 15;
+  /** How many beads fly when the drop bursts; a number for each burst, and the colour of its blood: that of the drop, or of whoever comes when there is no drop. */
+  const BEADS = 18; let burst = 0, dye: number[] = [0, 0, 0];
   /** HOME of spawn.blood, should the search fail. */
   const HOME = [-52.08, 13.39, -256.22, 2.45];
   type Kind = 'grow' | 'title' | 'ride' | 'birth' | 'play';
   let kind: Kind = 'grow', t = 0, since = 0, full = 0, stage: Stage, x: PlayModule, who: Comer, placed = -1, frames = 0, opened = -1;
   /** The numbers of `Ride` in title.blood. */
-  let ride = new Float32Array(5), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
-  /** He was there before, so he is not born. Whether the first forest has grown, and which journey this is. */
+  let ride = new Float32Array(4), again = false, alive = true, next: Promise<unknown> | null = null, born: ReturnType<typeof Births.begin> | null = null;
+  /** He was there before, so he is not born. Whether the first forest has grown, and which way in this is. */
   let returns = false, grown = false, trip = 0;
   /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
   let parted: { seed: number; look: string; rarity: string; still: number; there: boolean }[] = [], leaves = 0, part = 0;
@@ -83,7 +86,7 @@ const Title = (() => {
   const lies = () => { const r = logo.getBoundingClientRect(); return { x: r.left, y: r.top, unit: r.width / SPAN[0] }; };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
+    const flood = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
     const from = room<Float32Array>(8 * WELLS), blood = room<Float32Array>(4 * DRIP * WELLS), name = engrave(gl, from), film = Drop.film(...SPAN);
     // The blood of the name gives way to the finger, and a little to a mouse that only passes. A fast stroke throws some of it around, and so does a tap.
     const last = new Map<number, { at: [number, number]; time: number }>(), cover = $('cover'), place = (e: PointerEvent): [number, number] => { const { x, y, unit } = lies(); return [(e.clientX - x) / unit, (e.clientY - y) / unit]; };
@@ -116,7 +119,7 @@ const Title = (() => {
       }
       film.step(dt);
     };
-    ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
+    ask = (at, wide) => { const n = x.play_ride(out, 4, at, wide); ride = new Float32Array(x.memory.buffer, out, 4).slice(); if (calm) ride[2] = 0; return n; };
     write = (w, h) => {
       const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = lies();
       x.play_drips(blood, DRIP * WELLS, from, 2 * WELLS, name.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * name.wells); let low = 0; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
@@ -126,19 +129,19 @@ const Title = (() => {
       if (kind !== 'ride') return;
       gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (ride[1] > 0) {
-        gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint); gl.uniform1i(tunnel.u('uDepth'), 4); gl.uniform1f(tunnel.u('around'), part > 0 ? 1 : 0);
+        gl.useProgram(flood.p); gl.uniform2f(flood.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(flood.u('ride'), ride[1], ride[2], burst, ride[3]); gl.uniform3fv(flood.u('tint'), dye); gl.uniform1i(flood.u('uDepth'), 4); gl.uniform1f(flood.u('around'), part > 0 ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(null);
     };
   };
-  /** Nothing of the forest is drawn while the tunnel hides all of it, so that the phone has its strength for growing. */
+  /** Nothing of the forest is drawn while the blood hides all of it, so that the phone has its strength for growing. */
   const forest = (on: boolean) => { const p = window.voltwood?.parts; if (p) for (const k of Object.keys(p) as (keyof typeof p)[]) if (k !== 'bloom') p[k] = on ? 1 : 0; };
 
   // ---- who has left the team
 
   const PATIENT = 6, words = $('parted');
-  /** In the closed tunnel the player sees whom the defeat has cost him, one after the other if there are several. */
+  /** Before the blood the player sees whom the defeat has cost him, one after the other if there are several. */
   const parting = (dt: number) => {
     const p = parted[0]; part = 0; if (!p || ride[1] < 1 || opened >= 0 || !p.there && t < PATIENT) return;
     forest(false); if (!leaves) { words.children[1].firstChild!.textContent = p.look; words.children[1].lastElementChild!.textContent = p.rarity; words.children[2].textContent = p.still ? `${p.still} still with you` : 'That was your last one'; }
@@ -191,9 +194,11 @@ const Title = (() => {
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
-    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here();
+    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here(); burst = Math.random(); dye = glows ? glows.split(' ').map(v => (+v / 255) ** 2.2) : who.tint;
     const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
+    // The drop bursts: beads of it fly to all sides.
+    if (!calm) { const [a, b, c, d] = Drop.box; for (let i = 0; i < BEADS; i++) { const turn = (i + Math.random()) / BEADS * 2 * Math.PI, fast = c * (2 + 3 * Math.random()); Drop.spatter(a + c / 2 + Math.cos(turn) * c * .3, b + d * .6 + Math.sin(turn) * c * .3, Math.cos(turn) * fast, Math.sin(turn) * fast - c); } }
     arrive();
   };
   online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
@@ -229,7 +234,7 @@ const Title = (() => {
         // The end opens once the forest around the place has grown. A slow device does not wait for the last of it.
         if (opened < 0 && !parted.length && grown && ++frames > 4 && over && (!window.voltwood?.growing || t - placed > PATIENCE) && free()) {
           opened = 0; forest(true); const [a, b, c, yaw] = spot!; if (returns) stage.resume();
-          else born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .4 }); friends()?.enter();
+          else born = Births.begin({ ...who, seed: seed() % 65536, x: a, y: b, z: c, yaw, at: Births.clock + .6 }); friends()?.enter();
         }
         if (over === 2) { kind = 'birth'; page.classList.remove('cover'); }
       }
@@ -242,21 +247,21 @@ const Title = (() => {
   };
   return {
     open, step,
-    /** The same journey, to a new place away from the old one, where `comer` is born once `ready`: after a defeat, or because
+    /** The same way, to a new place away from the old one, where `comer` is born once `ready`: after a defeat, or because
      *  he goes on as somebody else. Whoever is about to leave the title only becomes that one. */
     again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>, beaten: boolean) {
       become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
-      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); forest(true); arrive(old, beaten);
+      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; burst = Math.random(); dye = who.tint; page.classList.add('cover'); forest(true); arrive(old, beaten);
     },
     /** The page was loaded again while the game ran: straight back into it, without the title. */
-    resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; arrive(); },
+    resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; burst = Math.random(); dye = who.tint; arrive(); },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
     /** It turns out that he was beaten while he was away, at this place: the new one appears in the same kind of biome. */
     fell(old: { x: number; z: number }) { away = old; beaten = true; },
     /** Where he was beaten, while he is on his way from there. */
     get grave() { return beaten ? away : undefined; },
-    /** Somebody has left the team. He is seen leaving on the next journey. */
+    /** Somebody has left the team. He is seen leaving on the next way in. */
     lost(seed: number, look: string, rarity: string, still: number, ready: Promise<unknown>) { const p = { seed, look, rarity, still, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
     /** How much of the one who is just leaving is there, 0 when nobody is, and who it is. */
     get part() { return part; }, get parting() { return parted[0]?.seed ?? 0; },
@@ -282,11 +287,11 @@ const Title = (() => {
     /** His birth, while it goes on. */
     get birth() { return born; },
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
-    /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
+    /** For pictures: a moment of a stage. 0 is the title, 1 the blood, 2 the birth at a place. */
     pose(k: number, at: number, place: number[]) {
       full = 1; clock = 6 + at; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
       if (!k) { kind = at < 0 ? 'grow' : 'title'; since = at; for (let i = Math.min(90, Math.max(1, Math.round(at * 60))); i--;) stage.title(at < 0 ? at : at - i / 60, 1 / 60, calm); return; }
-      const over = at - 3.4; if (k === 1) { kind = 'ride'; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
+      const over = at - 1.1 /* RIDE in title.blood */; if (k === 1) { kind = 'ride'; dye = who.tint; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
       stage.start(place[0], place[1], place[2], place[3]);
       const s = k === 1 ? over - .4 : at; born = Births.pose({ ...who, seed: 7, x: place[0], y: place[1], z: place[2], yaw: place[3] }, s);
       for (let i = 30; i--;) stage.born(0, 1, 1 / 60);
