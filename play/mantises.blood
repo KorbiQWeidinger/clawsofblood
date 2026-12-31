@@ -1,0 +1,429 @@
+/// How Preysicle moves in the game, and what its attacks do. Its own rules are in creatures/preysicle/moves; feet.blood tells it what
+/// the world is like and makes it leap, dash and come back, as all who stay on the ground.
+///
+/// Its Decoy Step leaves a copy of ice where it stood. The copy belongs to that attack: it stands as long as the attack lasts, and
+/// breaks when somebody comes close. Its Twin Scythes dart at whoever they are meant for, also up into the air. How it hides is told in
+/// lasting.blood.
+///
+/// What an attack looks like and whom it hits both follow from [[rime]] in every step, so nobody is hit by what he can't see.
+namespace play
+
+/// Water deeper than this, in metres, does not bear it.
+const WADES_DEEP: f32 = 0.4
+/// So far beside its target a blade or the fingers of ice go when they miss.
+const CUTS_ASIDE: f32 = 2.4
+/// The copy takes so long to stand, in seconds, and its splinters fly for so long.
+const COPY_READY: f32 = 0.25
+const COPY_BURSTS: f32 = 0.12
+/// Fingers of ice close around somebody in the air from so far below him.
+const GRIPS_BELOW: f32 = 1.0
+
+/// How it stood when it left the copy of attack `mark`.
+@derive(Copy)
+pub struct Leaves { mark: u64 = 0, yaw: f32 = 0.0, joints: [f32; 36] = [0.0; 36] }
+
+/// Takes over from its feet where it is.
+priv fn Limbs.mantis_on(mut m: Limbs) {
+    let f = m.feet
+    let l = m.mantis
+    l.x = f.x
+    l.y = f.y
+    l.z = f.z
+    if (l.yaw - f.yaw).abs() > 1.0e-6 { l.head_for(f.yaw) }
+    l.speed = f.speed
+    if f.leaps {
+        l.on = .Leap
+        l.rise = f.rise
+    }
+    m.mantis = l
+}
+priv fn Limbs.mantis_new(mut m: Limbs, b: hoozap_moves.Bird) { if m.form != b.form { m = Limbs { form: b.form } } }
+
+/// Lets its body follow what it does. An arm whose blade still flies is empty.
+priv fn Limbs.mantis_holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.blade.time = std.f32.min(m.blade.time + dt, 1000.0)
+    let now = preysicle_moves.Attack {}
+    if rules.family_of_attack(a.kind) == MANTISES {
+        now = rime(a, [a.from[0], a.from[1], a.from[2]])
+        if a.kind == preysicle_moves.FLYING_SICKLE { m.blade = now }
+        if a.kind == preysicle_moves.DECOY_STEP && a.time < a.of.windup && m.copies[0].mark != a.mark { m.copies = [Leaves { mark: a.mark }, m.copies[0], m.copies[1]] }
+        if a.kind == preysicle_moves.DECOY_STEP && a.time < a.of.windup { m.copies[0].yaw = m.mantis.yaw }
+    }
+    let past = [m.blade, preysicle_moves.Attack {}, preysicle_moves.Attack {}]
+    if m.blade.mark == now.mark { past[0] = preysicle_moves.Attack {} }
+    m.gesture.follow(m.mantis, preysicle_moves.Strikes { now, past }, dt)
+    if m.copies[0].mark == a.mark { m.copies[0].joints = m.gesture.copy }
+}
+
+/// Whether the dart of its scythes moves it, and where to.
+priv fn Limbs.darts(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
+    if a.kind != preysicle_moves.TWIN_SCYTHES || a.before >= preysicle_moves.DART_TO || a.time <= preysicle_moves.DART_FROM { return false }
+    let far = a.far * hoozap_moves.smooth(preysicle_moves.DART_FROM, preysicle_moves.DART_TO, a.time)
+    let f = m.feet
+    let y = f.y
+    f.x = a.from[0] + (a.way.x * far).to_f64()
+    f.y = a.from[1] - m.stand().to_f64() + (a.way.y * far).to_f64()
+    f.z = a.from[2] + (a.way.z * far).to_f64()
+    f.yaw = std.f32.atan2(a.way.x, -a.way.z)
+    f.speed = 0.0
+    let high = under(f.x, std.f64.max(y, f.y) + 1.0, f.z)
+    if a.way.y.abs() < 0.01 && !f.leaps && (high.to_f64() - y).abs() < STAIR.to_f64() { f.y = high.to_f64() } else {
+        f.leaps = true
+        f.rise = 0.0
+        if high.to_f64() > f.y { f.y = high.to_f64() }
+    }
+    m.feet = f
+    true
+}
+/// The step away moves it without turning it.
+priv fn Limbs.moved_by(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
+    let yaw = m.feet.yaw
+    if m.rides(a) {
+        m.feet.yaw = yaw
+        return true
+    }
+    m.darts(a)
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_mantis(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.mantis_new(b)
+    let (here, w) = m.sets_out(mut b, wish, false, WADES_DEEP, mut floor, wood, dt)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
+    }
+    if m.moved_by(a) {
+        if !m.feet.leaps { m.mantis.on = .Ground }
+        m.mantis_on()
+        m.mantis.calm(dt)
+    } else {
+        m.mantis_on()
+        let was = m.mantis.on
+        m.mantis.step(w, preysicle_moves.Around { ground: here.ground, tilt: m.tilt, free: m.ahead }, dt * b.swift / SWIFT)
+        if was == .Leap && m.mantis.on == .Ground {
+            b.fell = m.mantis.fell
+            m.leaps = 0
+        }
+    }
+    let l = m.mantis
+    m.feet = Feet { x: l.x, y: l.y, z: l.z, yaw: l.yaw, speed: l.speed, leaps: l.on == .Leap, rise: l.rise }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // It may have been thrown out of something, or pushed.
+    m.mantis_on()
+    b.bank = l.bank
+    b.lean = l.lean
+    b.spin = l.spin
+    b.slope = l.slope
+    b.pace = l.pace
+    m.mantis_holds(a, dt)
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
+fn Limbs.mirror_mantis(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.mantis_new(b)
+    let l = m.mantis
+    let was = l.on
+    l.x = b.x
+    l.y = b.y - b.body().stand().to_f64()
+    l.z = b.z
+    if (l.yaw - b.yaw).abs() > 1.0e-6 { l.head_for(b.yaw) }
+    l.speed = b.speed / (b.swift / SWIFT)
+    l.on = if b.climb.abs() > 0.05 { .Leap } else { .Ground }
+    l.rise = if l.on == .Leap { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 }
+    if was == .Leap && l.on == .Ground { l.landed = 0.0 }
+    l.bank = b.bank
+    l.lean = b.lean
+    l.slope = b.slope
+    l.pace += l.gait().0 * hoozap_moves.smooth(0.0, 0.25, l.speed) * dt
+    l.pace -= std.f32.floor(l.pace)
+    l.calm(dt)
+    m.mantis = l
+    m.mantis_holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_mantis(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw, leaps: b.climb.abs() > 0.05 }
+    if m.form != b.form || !m.moved_by(a) {
+        m.mirror_mantis(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    if !m.feet.leaps { m.mantis.on = .Ground }
+    m.mantis_on()
+    m.mantis.calm(dt)
+    m.mantis_holds(a, dt)
+    true
+}
+
+/// It runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_mantis(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_mantis(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+// ---- Its attacks ----
+
+/// The facts of its own attacks. A decoy stands there for a while, so it lasts longer than its leap, and the scythes set off early.
+pub fn mantis_facts(kind: u32) -> rules.Facts {
+    let f = preysicle_moves.facts(kind)
+    match kind {
+        preysicle_moves.DECOY_STEP => rules.Facts { lasts: f.windup + preysicle_moves.COPY_STANDS + preysicle_moves.COPY_FADES, ..f },
+        preysicle_moves.TWIN_SCYTHES => rules.Facts { windup: preysicle_moves.DART_FROM, ..f },
+        _ => f,
+    }
+}
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_mantis(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    let up = m.mantis.on == .Leap
+    if p.kind == preysicle_moves.TWIN_SCYTHES && p.ways[0].y.abs() < 0.01 && !up {
+        p.far = std.f32.min(p.far, std.f32.max(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far + 0.5, WADES_DEEP, false) - 0.5, 0.0))
+    }
+    if p.kind == preysicle_moves.TWIN_SCYTHES && (p.ways[0].y.abs() >= 0.01 || up) { p.far = open([b.x, f.y, b.z], wood, p.ways[0], p.far) }
+    if !lunges(p.kind) { return .Some((0, p.far)) }
+    m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, WADES_DEEP, false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]].
+fn plan_rime(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if kind == preysicle_moves.DECOY_STEP {
+        // It goes where it is asked to, and straight back when nothing is asked. Nobody is hurt by the leap itself.
+        let p = dash_over(a, kind, b, wish, [], 0)
+        if wish.go <= 0.1 && wish.dive <= 0.5 { p.ways[0] = math.Vec3.new(-std.f32.sin(b.yaw), 0.0, std.f32.cos(b.yaw)) }
+        return p
+    }
+    let p = a.find(kind, of, b, lives, kept)
+    match kind {
+        preysicle_moves.FLYING_SICKLE => {
+            // Each of its two cuts rolls its own dice.
+            p.missed = false
+            p.finds = 0
+            if p.aimed == 0 { p.far = preysicle_moves.NOBODY } else {
+                for i in 0..2u32 { if preysicle_moves.dice(a.mark + 1, p.aimed, i) < p.chance { p.finds |= 1u32 << i } }
+            }
+        },
+        preysicle_moves.COLD_GRIP => if p.aimed == 0 {
+            p.far = 6.0
+            p.goal = [b.x + (p.ways[0].x * 6.0).to_f64(), b.y, b.z + (p.ways[0].z * 6.0).to_f64()]
+        },
+        preysicle_moves.TWIN_SCYTHES => {
+            let (s, c) = std.f32.sin_cos(b.yaw)
+            p.ways = [math.Vec3.new(s, 0.0, -c); 4]
+            p.far = preysicle_moves.DART_NOBODY
+            for l in lives {
+                if l.who != p.aimed || p.aimed == 0 { continue }
+                let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32())
+                // Only at somebody clearly higher or lower it leaves the ground.
+                if to.y.abs() < TALL && b.climb.abs() < 0.05 { to.y = 0.0 }
+                let to = to.add(math.Vec3.new(l.go.x, if to.y == 0.0 { 0.0 } else { l.go.y }, l.go.z).scale(preysicle_moves.CUTS[0]))
+                if p.missed { to = to.add(hoozap_moves.beside(to).scale(CUTS_ASIDE * (if p.finds & hoozap_moves.OTHER_SIDE != 0 { -1.0 } else { 1.0 }))) }
+                let far = std.f32.max(to.length(), 0.1)
+                p.ways = [to.scale(1.0 / far); 4]
+                p.far = std.f32.clamp(far - preysicle_moves.DART_CLOSE, 0.0, preysicle_moves.DART_FAR)
+            }
+        },
+        _ => {},
+    }
+    p
+}
+
+/// How far on the blade is, from 0 to 2, when it passes its target on the way out.
+priv fn passes_on(meets: f32, far: f32) -> f32 { std.f32.asin(std.f32.clamp(meets / far, 0.0, 1.0)) / (std.f32.PI * 0.5) }
+
+/// The attack as its own book knows it, for how it looks and when it arrives, while its owner is at `home`. It follows from `a` alone.
+pub fn rime(a: hoozap_moves.Attack, home: [f64; 3]) -> preysicle_moves.Attack {
+    let r = preysicle_moves.Attack { kind: a.kind, mark: a.mark, time: a.time, from: a.from, goal: a.now, home, way: a.way, far: a.far, meets: a.far, aimed: a.aimed, might: a.might, found: a.landed == 1 }
+    let to = preysicle_moves.between(a.from, a.now)
+    let aside = hoozap_moves.beside(if to.length() > 0.1 { to } else { a.way }).scale(CUTS_ASIDE * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { -1.0 } else { 1.0 }))
+    match a.kind {
+        preysicle_moves.FLYING_SICKLE => {
+            r.way = to.scale(1.0 / std.f32.max(to.length(), 0.1))
+            r.meets = std.f32.max(to.length(), 0.6)
+            r.far = if a.walled || a.aimed == 0 { r.meets } else { r.meets + preysicle_moves.BEHIND }
+            // It passes its target once out and once back. In between, what it is thrown from becomes the hand it comes back to, and a
+            // cut that misses becomes one that hits.
+            let u = hoozap_moves.sat((a.time - a.of.windup) / r.flies()) * 2.0
+            let first = passes_on(r.meets, r.far)
+            let back = if first > 0.99 { hoozap_moves.smooth(1.0, 1.5, u) } else { hoozap_moves.smooth(1.0, 2.0 - first, u) }
+            let from = r.hand(a.from)
+            r.home = preysicle_moves.beyond(a.from, preysicle_moves.between(a.from, home).scale(back))
+            let held = preysicle_moves.beyond(from, preysicle_moves.between(a.from, r.home))
+            let off = if a.aimed == 0 { 0.0 } else { hoozap_moves.mix(if a.finds & 1 == 1 { 0.0 } else { 1.0 }, if a.finds & 2 == 2 { 0.0 } else { 1.0 }, back) }
+            let at = preysicle_moves.beyond(a.now, aside.scale(off))
+            let on = if u > 1.0 { held } else { from }
+            r.goal = preysicle_moves.beyond(on, preysicle_moves.between(on, at).scale(r.far / r.meets))
+        },
+        preysicle_moves.COLD_GRIP => {
+            let at = if a.missed { preysicle_moves.beyond(a.now, aside) } else { a.now }
+            let flat = std.f32.max(level(to), 0.1)
+            r.way = math.Vec3.new(to.x / flat, 0.0, to.z / flat)
+            r.far = flat
+            // Out of the ground, or out of the cold air below somebody who flies.
+            let ground = under(at[0], at[1] + 0.5, at[2])
+            r.goal = [at[0], std.f64.max(ground.to_f64(), if at[1] - ground.to_f64() > preysicle_moves.GRIP_HIGH.to_f64() { at[1] - GRIPS_BELOW.to_f64() } else { -1.0e4 }) + preysicle_moves.STAND.to_f64(), at[2]]
+            r.from[1] = under(a.from[0], a.from[1], a.from[2]).to_f64() + preysicle_moves.STAND.to_f64()
+        },
+        preysicle_moves.FROST_FAN => { r.from[1] = under(a.from[0], a.from[1], a.from[2]).to_f64() + preysicle_moves.STAND.to_f64() },
+        _ => {},
+    }
+    r
+}
+
+/// When a copy broke, in seconds since the attack began, or below 0.
+priv fn broke(a: hoozap_moves.Attack) -> f32 { if a.landed == 0 { -1.0 } else { a.landed.to_f32() * 0.001 } }
+/// The copy that a Decoy Step left, where it stood.
+priv fn copy_of(a: hoozap_moves.Attack, yaw: f32) -> preysicle_moves.Copy {
+    let w = a.of.windup
+    let by_itself = a.time - w >= preysicle_moves.COPY_STANDS && a.landed == 0
+    preysicle_moves.Copy { mark: a.mark, time: a.time - w, burst: if by_itself { preysicle_moves.COPY_STANDS } else if a.landed == 0 { -1.0 } else { broke(a) - w }, at: [a.from[0], under(a.from[0], a.from[1], a.from[2]).to_f64() + preysicle_moves.STAND.to_f64(), a.from[2]], yaw }
+}
+
+/// Lets one of its own attacks reach `l` in the last step, see [[strike]].
+fn slice(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if l.health <= 0 || a.before > a.of.lasts { return .Nothing }
+    let mine = a.aimed != 0 && l.who == a.aimed
+    let w = a.of.windup
+    let here = [l.x, l.y, l.z]
+    match a.kind {
+        preysicle_moves.FLYING_SICKLE => {
+            if !mine || a.landed >= 2 { return .Nothing }
+            a.now = here
+            let r = rime(a, a.from)
+            let first = passes_on(r.meets, r.far)
+            let hits: i32 = 0
+            let came = false
+            while a.landed < 2 && a.time >= w + r.flies() * 0.5 * (if a.landed == 0 { first } else { 2.0 - first }) {
+                came = true
+                if (a.finds >> a.landed) & 1 == 1 { hits += 1 }
+                a.landed += 1
+            }
+            if !came { return .Nothing }
+            if hits == 0 || l.evade >= 1.0 { return .Missed }
+            l.lose(std.f32.round((a.of.hurt * hits).to_f32() * 0.5 * a.force(l)).to_i32(), r.way.scale(if a.landed == 1 { 1.5 } else { -2.5 }), 0.0)
+        },
+        preysicle_moves.DECOY_STEP => {
+            let c = copy_of(a, 0.0)
+            let to = preysicle_moves.between(c.at, here)
+            let far = to.length() - l.wide
+            let burst = broke(a) + COPY_BURSTS
+            if a.landed == 0 && c.stands() && c.time > COPY_READY && far < preysicle_moves.COPY_NEAR && l.evade < 1.0 { a.landed = (a.time * 1000.0).to_u32() }
+            // Its splinters arrive all at once, so nobody is hurt twice.
+            if a.landed == 0 || a.before >= burst || a.time < burst || far > preysicle_moves.COPY_WIDE { return .Nothing }
+            l.struck = a.mark
+            if l.evade >= 1.0 { return .Missed }
+            l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), to.scale(4.0 / std.f32.max(to.length(), 0.1)), 0.4)
+        },
+        preysicle_moves.FROST_FAN => {
+            // Everybody once whom the ice is seen to reach.
+            let to = preysicle_moves.between(a.from, here)
+            let far = level(to) - l.wide
+            if had_turn(a, l) || a.time < w || a.before - DELAY > w + 0.65 || far > preysicle_moves.FAN_WIDE || far > preysicle_moves.spread(std.f32.min(a.time - w, 0.65)) { return .Nothing }
+            let high = l.y.to_f32() - l.wide - under(a.from[0], a.from[1], a.from[2])
+            if high > preysicle_moves.FAN_HIGH || high < -2.5 { return .Nothing }
+            l.struck = a.mark
+            if l.evade >= 1.0 { return .Missed }
+            l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), math.Vec3.new(to.x, 0.0, to.z).scale(2.0 / std.f32.max(level(to), 0.1)).add(math.Vec3.new(0.0, 1.5, 0.0)), preysicle_moves.FAN_STUN)
+        },
+        preysicle_moves.TWIN_SCYTHES => {
+            let hits: i32 = 0
+            let last = false
+            let missed = false
+            for i in 0..2u64 {
+                let at = preysicle_moves.CUTS[i]
+                if a.before >= at || a.time < at { continue }
+                let to = preysicle_moves.between(preysicle_moves.beyond(a.from, a.way.scale(a.far)), preysicle_moves.was(l, a.time - at))
+                let far = to.length() - l.wide
+                if far > preysicle_moves.ARMS || far > 0.4 && to.dot(a.way) < to.length() * 0.35 || mine && a.missed || l.evade >= 1.0 {
+                    if mine || far <= preysicle_moves.ARMS { missed = true }
+                    continue
+                }
+                hits += 1
+                last = i == 1
+            }
+            if hits == 0 { return if missed && mine { .Missed } else { .Nothing } }
+            if mine { a.landed = 1 }
+            l.lose(std.f32.round((a.of.hurt * hits).to_f32() * 0.5 * a.force(l)).to_i32(), a.way.scale(if last { 5.0 } else { 0.5 }), if last { 0.25 } else { 0.0 })
+        },
+        preysicle_moves.COLD_GRIP => {
+            // Until it strikes the ground, the place goes along with whom it is aimed at, and to where he will be.
+            if mine && a.before < w { a.now = [l.x + (l.go.x * preysicle_moves.GRIP_RISES).to_f64(), l.y, l.z + (l.go.z * preysicle_moves.GRIP_RISES).to_f64()] }
+            let shut = w + preysicle_moves.GRIP_RISES
+            if a.before >= shut || a.time < shut { return .Nothing }
+            let to = preysicle_moves.between(rime(a, a.from).goal, here)
+            let high = to.y + preysicle_moves.STAND - l.wide
+            if mine && a.missed || l.evade >= 1.0 || level(to) > preysicle_moves.GRIP_WIDE + l.wide || high > preysicle_moves.GRIP_HIGH || high < -2.0 { return if mine { .Missed } else { .Nothing } }
+            a.landed = 1
+            l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), math.Vec3.new(0.0, 0.0, 0.0), preysicle_moves.GRIP_HOLDS)
+        },
+        _ => .Nothing,
+    }
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[ice_of_mantises]]: the 20 of `Attack.show` in creatures/preysicle/moves, the 12 of `Copy.show`, how much the
+/// ground rises along x and z, the form of its owner, and from [[TWIN]] on the copy as [[drawn]] writes everybody.
+pub const RIMES: u64 = 36 + DRAWN
+const TWIN: u64 = 36
+
+@derive(Copy)
+priv struct Eye { c: hoozap_moves.Camera, lens: math.Mat4, aspect: f32, high: f32 }
+
+priv fn rimes(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, eye: Eye, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != MANTISES || a.time > a.of.lasts { return }
+    let c = eye.c
+    let one: Vec<f32> = Vec.filled(RIMES, 0.0)
+    if a.kind == preysicle_moves.DECOY_STEP {
+        if a.time < a.of.windup { return }
+        one[0] = a.kind.to_f32()
+        let left = m.copies[0]
+        for l in m.copies { if l.mark == a.mark { left = l } }
+        let copy = copy_of(a, left.yaw)
+        copy.show(c.x, c.y, c.z, mut one, 20)
+        if one[20] == 0.0 { return }
+        let (s, k) = std.f32.sin_cos(copy.yaw)
+        let p = hoozap_moves.Pose { left: math.Vec3.new(-k, 0.0, -s), crown: math.Vec3.new(0.0, 1.0, 0.0), chest: math.Vec3.new(s, 0.0, -k) }
+        holds_itself(mut p, left.joints)
+        drawn(hoozap_moves.Bird { x: copy.at[0], y: copy.at[1], z: copy.at[2], yaw: copy.yaw, form: b.form }, p, c, eye.lens, eye.aspect, eye.high, 1.0, mut one, TWIN)
+    } else {
+        let r = rime(a, [b.x, b.y, b.z])
+        r.ambush = a.might > b.might * 1.2
+        if r.over() { return }
+        r.show(c.x, c.y, c.z, mut one, 0)
+        if a.kind == preysicle_moves.FROST_FAN {
+            let (x, z) = lies_at(a.from[0], a.from[1], a.from[2])
+            one[32] = x
+            one[33] = z
+        }
+    }
+    one[34] = b.form.to_f32()
+    for v in one { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes the ice of every mantis's own attacks and the copies they left, as [[waters]] does with the dragons' water. `high` is that
+/// of the picture.
+@export("play_rimes")
+pub fn ice_of_mantises(id: u64, flock: u64, people: u64, mine: u32, high: f32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, aspect, b, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, f32, hoozap_moves.Bird, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.aspect, f.bird, f.limbs, f.strikes) } else { return 0 }
+    let eye = Eye { c, lens: c.lens(aspect, voltwood.NEAR, voltwood.FAR), aspect, high }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { rimes(a, m, b, eye, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { rimes(a, o.limbs, o.bird, eye, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { for a in [w.attack, w.copy] { rimes(a, w.limbs, w.bird, eye, w.seed, mut all, mut looks) } }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / RIMES, whose.len()))
+    for i in 0..n * RIMES { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}

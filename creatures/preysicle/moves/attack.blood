@@ -56,7 +56,7 @@ pub fn between(from: [f64; 3], to: [f64; 3]) -> math.Vec3 { v3((to[0] - from[0])
 pub fn beyond(from: [f64; 3], by: math.Vec3) -> [f64; 3] { [from[0] + by.x.to_f64(), from[1] + by.y.to_f64(), from[2] + by.z.to_f64()] }
 pub fn place(l: hoozap_moves.Life) -> [f64; 3] { [l.x, l.y, l.z] }
 /// Where it was `ago` seconds ago. What strikes between two pictures meets whoever moves where they were in that moment.
-fn was(l: hoozap_moves.Life, ago: f32) -> [f64; 3] { beyond(place(l), l.go.scale(-ago)) }
+pub fn was(l: hoozap_moves.Life, ago: f32) -> [f64; 3] { beyond(place(l), l.go.scale(-ago)) }
 
 /// The closest one of `lives` within `reach` in front of `from`, where `ahead` says what is in front. Returns its place in the list.
 pub fn nearest(lives: [hoozap_moves.Life], from: [f64; 3], ahead: math.Vec3, reach: f32, sight: f32) -> Option<u64> {
@@ -234,22 +234,24 @@ pub const MANY: u64 = PAST + 1
 pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
     for i in 0..MANY {
         let a = if i < PAST { s.past[i] } else { s.now }
-        let o = at + i * SHOWN
-        for j in 0..SHOWN { out[o + j] = 0.0 }
-        if a.over() { continue }
-        let from = between([x, y, z], if a.kind == FLYING_SICKLE { a.hand(a.from) } else { a.from })
-        let goal = between([x, y, z], if a.kind == TWIN_SCYTHES { a.home } else { a.goal })
-        let all: [f32; 18] = [
-            a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, goal.x, goal.y, goal.z,
-            a.way.x, a.way.y, a.way.z, a.far, a.meets, a.flies(), if a.ambush { 1.0 } else { 0.0 }, if a.found { 1.0 } else { 0.0 },
-        ]
-        for j in 0..18 { out[o + j] = all[j] }
-        if a.kind == FLYING_SICKLE {
-            let hand = between([x, y, z], a.hand(a.home))
-            out[o + 16] = hand.x
-            out[o + 17] = hand.y
-            out[o + 18] = hand.z
-        }
+        for j in 0..SHOWN { out[at + i * SHOWN + j] = 0.0 }
+        if !a.over() { a.show(x, y, z, mut out, at + i * SHOWN) }
     }
     s.copy.show(x, y, z, mut out, at + MANY * SHOWN)
+}
+/// Writes the 20 numbers of one attack.
+pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], o: u64) {
+    let from = between([x, y, z], if a.kind == FLYING_SICKLE { a.hand(a.from) } else { a.from })
+    let goal = between([x, y, z], if a.kind == TWIN_SCYTHES { a.home } else { a.goal })
+    let all: [f32; 18] = [
+        a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, goal.x, goal.y, goal.z,
+        a.way.x, a.way.y, a.way.z, a.far, a.meets, a.flies(), if a.ambush { 1.0 } else { 0.0 }, if a.found { 1.0 } else { 0.0 },
+    ]
+    for j in 0..18 { out[o + j] = all[j] }
+    if a.kind == FLYING_SICKLE {
+        let hand = between([x, y, z], a.hand(a.home))
+        out[o + 16] = hand.x
+        out[o + 17] = hand.y
+        out[o + 18] = hand.z
+    }
 }

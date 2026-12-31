@@ -86,6 +86,15 @@ pub struct Limbs {
     lynx: joltlynx_moves.Lynx = joltlynx_moves.Lynx {}
     stance: joltlynx_moves.Pose = joltlynx_moves.Pose {}
     pub climbs: bool = false
+    /// An ice wolf, how it holds itself, and seconds since its ring of shards opened, see wolves.blood.
+    wolf: flurrup_moves.Wolf = flurrup_moves.Wolf {}
+    bearing: flurrup_moves.Pose = flurrup_moves.Pose {}
+    ring: f32 = 1000.0
+    /// A Preysicle, how it holds itself, its blade that flies, and how it stood when it left its last copies, see mantises.blood.
+    mantis: preysicle_moves.Mantis = preysicle_moves.Mantis {}
+    gesture: preysicle_moves.Pose = preysicle_moves.Pose {}
+    blade: preysicle_moves.Attack = preysicle_moves.Attack {}
+    copies: [Leaves; 3] = [Leaves {}; 3]
 }
 
 /// The snake's direction for a yaw of the game, and the other way round.
@@ -168,6 +177,8 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
     if !walks(b) { return .Some(free_way(p, b, wood, lives)) }
     if family_of(b.form) == DRAGONS { return m.way_of_dragon(mut p, b, mut floor, wood, lives) }
     if family_of(b.form) == LYNXES { return m.way_of_lynx(mut p, b, mut floor, wood, lives) }
+    if family_of(b.form) == WOLVES { return m.way_of_wolf(mut p, b, mut floor, wood, lives) }
+    if family_of(b.form) == MANTISES { return m.way_of_mantis(mut p, b, mut floor, wood, lives) }
     if p.of.place == hoozap_moves.SHOT {
         return .Some(low_way(p, b, wood, lives))
     }
@@ -187,6 +198,8 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
 pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
     if family_of(b.form) == DRAGONS { return m.mirror(b, hoozap_moves.Attack {}, 0.0) }
     if family_of(b.form) == LYNXES { return m.mirror_lynx(b, hoozap_moves.Attack {}, 0.0) }
+    if family_of(b.form) == WOLVES { return m.mirror_wolf(b, hoozap_moves.Attack {}, 0.0) }
+    if family_of(b.form) == MANTISES { return m.mirror_mantis(b, hoozap_moves.Attack {}, 0.0) }
     let y = b.y - b.body().stand().to_f64()
     let s = m.snake
     let dx = b.x - s.x
@@ -207,6 +220,8 @@ pub fn Limbs.hover(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
     if !walks(b) { return }
     if family_of(b.form) == DRAGONS { return m.hover_dragon(b, go, dt) }
     if family_of(b.form) == LYNXES { return m.hover_lynx(b, go, dt) }
+    if family_of(b.form) == WOLVES { return m.hover_wolf(b, go, dt) }
+    if family_of(b.form) == MANTISES { return m.hover_mantis(b, go, dt) }
     m.fit(b)
     let y = b.y - b.body().stand().to_f64()
     m.snake.step(rules.Wish { aim: bearing(b.yaw), go }, slizzle_moves.Around { ground: y.to_f32() }, dt)
@@ -268,6 +283,8 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
     }
     if family_of(b.form) == DRAGONS { return m.step_dragon(mut b, a, wish, mut floor, wood, dt) }
     if family_of(b.form) == LYNXES { return m.step_lynx(mut b, a, wish, mut floor, wood, dt) }
+    if family_of(b.form) == WOLVES { return m.step_wolf(mut b, a, wish, mut floor, wood, dt) }
+    if family_of(b.form) == MANTISES { return m.step_mantis(mut b, a, wish, mut floor, wood, dt) }
     m.fit(b)
     b.failed += dt
     let quick = b.swift / SWIFT
@@ -338,6 +355,8 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     if !walks(b) { return false }
     if family_of(b.form) == DRAGONS { return m.follow_dragon(mut b, a, dt) }
     if family_of(b.form) == LYNXES { return m.follow_lynx(mut b, a, dt) }
+    if family_of(b.form) == WOLVES { return m.follow_wolf(mut b, a, dt) }
+    if family_of(b.form) == MANTISES { return m.follow_mantis(mut b, a, dt) }
     let y = b.y - b.body().stand().to_f64()
     let dx = (b.x - m.snake.x).to_f32()
     let dz = (b.z - m.snake.z).to_f32()
@@ -411,7 +430,7 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
     p.left = p.crown.cross(way)
     if four {
         p.heave = 0.0
-        holds_itself(mut p, if family_of(b.form) == LYNXES { m.stance.joints } else { m.posture.joints })
+        holds_itself(mut p, match family_of(b.form) { LYNXES => m.stance.joints, WOLVES => m.bearing.joints, MANTISES => m.gesture.joints, _ => m.posture.joints })
         return
     }
     p.heave = -b.body().stand()

@@ -18,7 +18,9 @@ pub fn choose_on_foot(set: [u32; 4], b: hoozap_moves.Bird, o: hoozap_moves.Bird,
     let low = high < OVERHEAD
     if low && flat < facts(set[2]).reach * 0.7 && k < 0.45 { return set[2] }
     // The lunge leaps at whoever is above it.
-    if (low || lunges(set[1])) && far < facts(set[1]).reach * 0.85 && facts(set[1]).hurt > 0 && k < 0.80 { return set[1] }
+    // A decoy is left behind only now and then: it is no way to strike.
+    let turn = if set[1] == preysicle_moves.DECOY_STEP { k > 0.45 && k < 0.65 } else { k < 0.80 }
+    if (low || lunges(set[1])) && far < facts(set[1]).reach * 0.85 && facts(set[1]).hurt > 0 && turn { return set[1] }
     // What lies on the ground or in the water reaches nobody above it, and in the air nothing is there to break a wave from.
     let water = set[3] == puddrake_moves.TSUNAMI || set[3] == puddrake_moves.WHIRLPOOL
     if far < facts(set[3]).reach * 0.85 && k > 0.72 && !(water && (!low || set[3] == puddrake_moves.TSUNAMI && b.on == .Air)) { return set[3] }
@@ -36,8 +38,9 @@ pub fn wild_set(form: u32, seed: u32, level: u32) -> [u32; 4] {
     out
 }
 
-/// Whoever has no wings strikes toward `o`.
-pub fn foot_at(b: hoozap_moves.Bird, o: hoozap_moves.Bird) -> hoozap_moves.Wish {
+/// Whoever has no wings strikes toward `o` with attack `kind`. From a decoy it leaps back.
+pub fn foot_at(b: hoozap_moves.Bird, o: hoozap_moves.Bird, kind: u32) -> hoozap_moves.Wish {
+    if kind == preysicle_moves.DECOY_STEP { return hoozap_moves.Wish {} }
     let to = lead(b, o, 0.2)
     hoozap_moves.Wish { go: 1.0, aim: std.f32.atan2(to.x, -to.z) }
 }

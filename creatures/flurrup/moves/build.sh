@@ -7,4 +7,4 @@ mkdir -p "$out" ../../../build
 ../../../scripts.sh compile
 blood build flurrup_moves.root -o ../../../build/flurrup_moves.wasm --emit cdylib --target wasm32-unknown-unknown
 (cd .. && blood build flurrup.root -o ../../build/flurrup.wasm --emit cdylib --target wasm32-unknown-unknown)
-cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" "Ice wolf" flurrup flurrup/moves/frost flurrup/moves/moves
+cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" "Ice wolf" flurrup flurrup/moves/freeze flurrup/moves/frost flurrup/moves/moves

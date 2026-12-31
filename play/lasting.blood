@@ -7,6 +7,10 @@ namespace play
 
 /// So many seconds before its end he gets faster again.
 const THAWS: f32 = 0.6
+/// So long whoever a fan has caught is slower.
+const FAN_CHILLS: f32 = 3.0
+/// Seconds in which he goes out of sight, and comes back.
+const FADES: f32 = 0.35
 /// Whoever flies is slowed only half as much, or he would fall.
 const ALOFT_HALF: f32 = 0.5
 
@@ -20,6 +24,8 @@ pub struct Lasting {
     /// Seconds he is still hidden, and by which attack.
     veil: f32 = 0.0
     kind: u32 = 0
+    /// How far he has gone out of sight, from 0 to 1.
+    pub gone: f32 = 0.0
     /// The number of the attack that hid him last.
     by: u64 = 0
     /// Seconds he is still slower, and how fast he is then, in parts.
@@ -63,7 +69,7 @@ priv fn veil_of(kind: u32) -> Option<Veil> {
 priv fn slows(kind: u32) -> (f32, f32) {
     match kind {
         flurrup_moves.FROST_HOWL => (flurrup_moves.CHILLED, flurrup_moves.CHILL_LASTS),
-        preysicle_moves.FROST_FAN => (preysicle_moves.FAN_SLOWS, 3.0),
+        preysicle_moves.FROST_FAN => (preysicle_moves.FAN_SLOWS, FAN_CHILLS),
         _ => (1.0, 0.0),
     }
 }
@@ -93,6 +99,7 @@ pub fn Lasting.rise(mut s: Lasting, a: hoozap_moves.Attack) {
 pub fn Lasting.wait(mut s: Lasting, dt: f32) {
     s.guards -= dt
     s.veil -= dt
+    s.gone = std.f32.clamp(s.gone + (if s.veil > 0.0 { dt } else { -dt }) / FADES, 0.0, 1.0)
     s.slow -= dt
 }
 

@@ -226,6 +226,7 @@ pub fn Other.step(mut o: Other, dt: f32) {
         }
         o.bird = b
         o.limbs.pose(mut o.pose, b)
+        o.me.veils(mut o.pose, b)
         return
     }
     o.bird = b
@@ -234,8 +235,13 @@ pub fn Other.step(mut o: Other, dt: f32) {
 }
 
 /// Gives him the body of this form.
-priv fn Other.wears(mut o: Other, which: u32) {
-    if family_of(which) != family_of(o.bird.form) { o.me.lasting.end() }
+fn Other.wears(mut o: Other, which: u32) {
+    if family_of(which) != family_of(o.bird.form) {
+        // The attacks he had belong to who he was.
+        o.attack = hoozap_moves.Attack { mark: o.attack.mark }
+        o.past = [hoozap_moves.Attack {}; 2]
+        o.me.lasting.end()
+    }
     dress(mut o.bird, which)
     o.me.element = element_of(family_of(which))
 }

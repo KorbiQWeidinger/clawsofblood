@@ -11,7 +11,7 @@ priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
         let f = puddrake_moves.form(stage_of(form))
         return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
     }
-    if family_of(form) == LYNXES {
+    if family_of(form) == LYNXES || family_of(form) == WOLVES || family_of(form) == MANTISES {
         let f = form_of(form)
         return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
     }
@@ -70,6 +70,8 @@ priv fn book(kind: u32) -> rules.Facts {
         DRAGONS => puddrake_moves.facts(kind),
         SNAKES => slizzle_moves.facts(kind),
         LYNXES => lynx_facts(kind),
+        WOLVES => flurrup_moves.facts(kind),
+        MANTISES => mantis_facts(kind),
         _ => hoozap_moves.facts(kind),
     }
 }
@@ -123,6 +125,8 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == LYNXES { return plan_spark(a, kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == WOLVES { return plan_frost(a, kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == MANTISES { return plan_rime(a, kind, b, wish, lives, kept) }
     let of = facts(kind)
     if of.place != hoozap_moves.DASH {
         let p = a.find(kind, of, b, lives, kept)
@@ -239,7 +243,7 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
-    let done = match rules.family_of_attack(a.kind) { DRAGONS => soak(mut a, mut l), LYNXES => discharge(mut a, mut l), _ => burn(mut a, mut l) }
+    let done = match rules.family_of_attack(a.kind) { DRAGONS => soak(mut a, mut l), LYNXES => discharge(mut a, mut l), WOLVES => chill(mut a, mut l), MANTISES => slice(mut a, mut l), _ => burn(mut a, mut l) }
     if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
     done
 }

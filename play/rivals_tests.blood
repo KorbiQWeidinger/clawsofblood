@@ -1,7 +1,8 @@
 /// Two players on two devices, each with his own calculation, and news that take their time.
 namespace play
 
-priv struct Side { bird: hoozap_moves.Bird, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, level: u32 = 1, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
+/// Only whoever `lands` has ground under his feet; the others move as if they flew.
+priv struct Side { bird: hoozap_moves.Bird, limbs: Limbs = Limbs {}, floor: Floor = Floor {}, lands: bool = false, me: Fighter = Fighter { who: PLAYER, most: 100, health: 100 }, strikes: hoozap_moves.Strikes = hoozap_moves.Strikes {}, others: Others = Others {}, half: u32, level: u32 = 1, mail: Vec<(u64, [u32; 7])> = [], told: Vec<(u64, Vec<f64>)> = [], won: bool = false, fell: bool = false }
 
 priv fn sides(gap: f64) -> [Side; 2] {
     let a = Side { bird: hoozap_moves.Bird { y: 60.0, speed: 7.0, swift: 0.6 }, half: 77 }
@@ -37,8 +38,8 @@ priv fn Side.frame(mut s: Side, from: [Side], at: u64, late: u64) {
     s.me.rest(d)
     if s.me.alive() {
         let fly = s.strikes.step(mut s.bird, d)
-        s.me.shield.rise(s.strikes.now)
-        if fly > 0.0 { s.bird.step(hoozap_moves.Wish { flap: 0.4 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, fly) }
+        s.me.rises(s.strikes.now)
+        if s.lands { s.limbs.step(mut s.bird, s.strikes.now, hoozap_moves.Wish {}, AIRLESS, mut s.floor, Wood {}, d) } else if fly > 0.0 { s.bird.step(hoozap_moves.Wish { flap: 0.4 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, fly) }
     } else if !s.fell {
         s.fell = true
         s.mail.push((at + late, told_fall(s.me.by)))
@@ -127,6 +128,62 @@ test "what a dragon hits is hit on the other's screen too, above it and below it
             // The pool lies on the ground, far below these two, and a ring passes over or under whoever is not as high as it.
             assert same >= 10 && (hits >= 8 || kind == puddrake_moves.WHIRLPOOL || kind == puddrake_moves.RING_WAVE && down != 0.0)
         }
+    }
+}
+
+/// Two on the ground of the forest, one behind the other or face to face.
+priv fn on_ground(form: u32, other: u32, gap: f64) -> [Side; 2] {
+    let two = sides(gap)
+    let (s, _, floor) = snake_at(7, 0.0, 0.0)
+    for i in 0..2u64 {
+        let b = hoozap_moves.Bird { x: s.x, z: s.z - gap * i.to_f64(), swift: SWIFT, on: .Ground, speed: 0.0, reserve: 100.0, yaw: if i == 1 { std.f32.PI } else { 0.0 } }
+        dress(mut b, if i == 0 { form } else { other })
+        b.y = (under(b.x, s.y + 2.0, b.z) + b.body().stand()).to_f64()
+        two[i].bird = b
+        two[i].floor = floor.clone()
+        two[i].limbs.fit(b)
+        two[i].lands = true
+        two[i].level = 40
+    }
+    two
+}
+
+test "what a wolf or a mantis hits is hit on the other's screen too, however late the news are" {
+    let bad = ""
+    for (form, kind, gap) in [(18u32, flurrup_moves.SHARD_VOLLEY, 9.0f64), (20, flurrup_moves.FROST_LUNGE, 7.0), (19, flurrup_moves.FROST_HOWL, 4.0), (20, flurrup_moves.GLACIER_BITE, 3.0), (20, flurrup_moves.SHARD_RING, 2.5), (21, preysicle_moves.FLYING_SICKLE, 8.0), (21, preysicle_moves.FROST_FAN, 4.0), (21, preysicle_moves.TWIN_SCYTHES, 3.0), (21, preysicle_moves.COLD_GRIP, 7.0)] {
+        for late in [4u64, 12] {
+            let (same, hits): (u32, u32) = (0, 0)
+            for k in 0..8u64 {
+                let two = on_ground(form, if form == 21 { 18 } else { 21 }, gap)
+                run(mut two, 0, 40, late)
+                two[0].strikes.now.mark += k
+                assert two[0].asks(kind, 40, late, hoozap_moves.Wish {})
+                let guess: i32 = 100
+                for t in 0..150u64 {
+                    run(mut two, 40 + t, 1, late)
+                    guess = std.num.min(guess, two[0].others.all[0].me.health)
+                }
+                if two[1].me.health < 100 { hits += 1 }
+                if (guess < 100) == (two[1].me.health < 100) { same += 1 }
+            }
+            if same < 7 || hits < 5 { bad = "$bad $kind late $late: same $same, hits $hits;" }
+        }
+    }
+    assert bad == ""
+}
+
+test "whoever is hidden on one screen is hidden on the other, until a hit shows him" {
+    for (form, kind) in [(20u32, flurrup_moves.WHITEOUT), (21, preysicle_moves.CLEAR_ICE), (21, preysicle_moves.DECOY_STEP)] {
+        let two = on_ground(form, 18, 12.0)
+        run(mut two, 0, 30, 6)
+        assert two[0].asks(kind, 30, 6, hoozap_moves.Wish {})
+        run(mut two, 30, 75, 6)
+        let o = two[1].others.all[0]
+        if !two[0].me.lasting.hides() || !o.me.lasting.hides() { assert "$kind ${two[0].me.lasting.hides()} ${o.me.lasting.hides()} ${o.attack.kind} ${o.attack.time} ${o.purse} ${o.bird.form} ${o.me.level}" == "" }
+        two[0].me.lasting.shows()
+        two[0].me.health -= 20
+        run(mut two, 105, 20, 6)
+        assert !two[1].others.all[0].me.lasting.hides()
     }
 }
 
@@ -602,4 +659,27 @@ test "nobody can say of a level dive that he fell on somebody" {
     a.finds = 63
     let _ = two[1].others.deed([two[0].half.to_f64(), 5.0], told_attack(a), number(two[1].half), two[1].bird)
     assert two[1].others.all[0].attack.finds <= FALLS_MORE + 2
+}
+
+test "somebody else breaks a copy of ice on my screen too, but not whoever left it, and who changes his creature leaves nothing behind" {
+    let (s, _, _) = snake_at(7, 0.0, 0.0)
+    let here = hoozap_moves.Bird { x: s.x, y: (under(s.x, s.y + 2.0, s.z) + 0.6).to_f64(), z: s.z, swift: SWIFT, on: .Ground, reserve: 100.0 }
+    dress(mut here, 21)
+    for near in [false, true] {
+        let left = hoozap_moves.Attack { kind: preysicle_moves.DECOY_STEP, of: facts(preysicle_moves.DECOY_STEP), mark: 7, time: 1.0, before: 0.98, from: [here.x, here.y, here.z], form: 21 }
+        let a = Other { id: [1.0, 0.0], look: 1, bird: here, goal: here, stamp: 0.0, calm: false, me: Fighter { who: number(1) }, attack: left }
+        let b = Other { ..a }
+        b.id = [2.0, 0.0]
+        b.me.who = number(2)
+        b.attack = hoozap_moves.Attack {}
+        if !near { b.bird.x += 20.0 }
+        let q = Others { all: [a, b] }
+        let me = Fighter { who: number(3) }
+        let mine = hoozap_moves.Bird { ..here }
+        mine.x += 30.0
+        let _ = q.strike(mut me, mut mine, hoozap_moves.Attack {}, number(3), true)
+        assert (q.all[0].attack.landed > 0) == near
+        q.all[0].wears(0)
+        assert q.all[0].attack.over() && q.all[0].attack.mark == 7
+    }
 }
