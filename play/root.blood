@@ -349,7 +349,7 @@ pub fn zoom(id: u64, far: f32) -> f32 {
 }
 
 /// Where the camera thinks he is: when he jumps it stays behind for a moment, so that one sees the bolt leave.
-priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
+fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
     let b = f.bird
     b.x -= f.strikes.now.ahead.x.to_f64()
     b.y -= f.strikes.now.ahead.y.to_f64()
@@ -605,6 +605,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     // The camera comes closer where rock or wood would stand between it and him: at once, and slowly back.
     let c = f.camera
     let seat = f.left_behind()
+    let before = c.low(seat.x, seat.y, seat.z)
     // On the ground it looks over his head, not along the ground.
     let over = 0.55 * c.foot.to_f64()
     let head = seat.y + over
@@ -619,6 +620,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
     let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
+    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned))
 }
 
 /// The trees and stones the page writes down as `voltwood_props` does: x, y, z, shape, turn, size and beat for each.
