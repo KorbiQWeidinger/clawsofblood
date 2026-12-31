@@ -2,7 +2,7 @@
 // the first colon names who draws it. Each kind of thing brings one painter with one graphics context for all of its tiles, because a
 // phone allows a page only a few contexts. Only what is on the screen is drawn. Painters: creatures/live.ts, biomes/voltwood/parts/tiles.ts.
 // A canvas that is also `held` is a drop of blood with the thing inside: the same drop as in the game, `vessel` in engine/drops,
-// in the blood its painter names, or that of the type whose number stands in `data-type`. The page loads engine/drops/drops.ts before this script, and drops.wasm lies beside it.
+// in the blood its painter names, or that of the type whose number stands in `data-type`. The page loads site/night.ts before this script.
 
 interface TilePainter {
   /** How many small ones it draws in one frame. When there are more on the screen, they take turns. */
@@ -15,8 +15,6 @@ interface TilePainter {
   blood?(key: string): Blood | undefined;
 }
 const PAINTERS: Record<string, TilePainter> = {};
-
-const LIVE = new URL((document.currentScript as HTMLScriptElement).src);
 
 // The painters stand in scripts of their own behind this one.
 addEventListener('DOMContentLoaded', () => {
@@ -36,18 +34,10 @@ addEventListener('DOMContentLoaded', () => {
 
   /** How full a drop is that only holds something, and its blood while nobody has named one. */
   const LITTLE = .1, PLAIN: Blood = { clears: [.42, .44, .50], body: [.07, .07, .09], metal: 0 };
-  const glass = document.createElement('canvas'); let drops: ReturnType<typeof Drops> | undefined;
-  if (all.some(s => s.held)) (async () => {
-    const gl = glass.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true }); if (!gl) throw Error('WebGL 2 is needed, which this browser does not offer');
-    const x = (await WebAssembly.instantiate(await fetch(new URL(`drops.wasm${LIVE.search}`, LIVE)).then(r => { if (!r.ok) throw Error(`${r.status}`); return r.arrayBuffer(); }), {})).instance.exports as unknown as DropsModule; x.__wasm_call_ctors?.();
-    const begin = () => { for (const s of all) { s.drop?.close(); s.drop = undefined; } drops = Drops(gl, x); wake(); };
-    // A phone may take the graphics away while the page is in the background.
-    glass.addEventListener('webglcontextlost', e => { e.preventDefault(); drops = undefined; }); glass.addEventListener('webglcontextrestored', begin); begin();
-    // Without motion a drop is only drawn anew when something changes, such as which one is selected.
-    const marks = new MutationObserver(es => { for (const e of es) for (const s of all) if (s.held && e.target.contains(s.canvas)) s.stale = true; wake(); });
-    for (const s of all) { const a = s.held && s.canvas.closest('a'); if (a) marks.observe(a, { attributes: true, attributeFilter: ['class'] }); }
-    // Without the drops everything is shown as it is.
-  })().catch(e => { console.error('the drops could not be drawn', e); for (const s of all) s.held = false; renew(); });
+  const glass = Night.glass; let drops: ReturnType<typeof Drops> | undefined;
+  // Without motion a drop is only drawn anew when something changes, such as which one is selected.
+  const marks = new MutationObserver(es => { for (const e of es) for (const s of all) if (s.held && e.target.contains(s.canvas)) s.stale = true; wake(); });
+  for (const s of all) { const a = s.held && s.canvas.closest('a'); if (a) marks.observe(a, { attributes: true, attributeFilter: ['class'] }); }
   /** Draws the drop of `s` and returns where in it the thing is seen: left, top and the side of that square. */
   const hold = (s: Shown, w: number, h: number, time: number): [number, number, number] => {
     const gl = glass.getContext('webgl2')!, unit = Math.min(w / 3, h / 3.6), x = w / 2, y = h - 1.5 * unit, side = Math.round(1.7 * unit);
@@ -60,16 +50,17 @@ addEventListener('DOMContentLoaded', () => {
 
   const draw = (s: Shown, time: number) => {
     // Small ones are always drawn at twice their size, or feathers and leaves would have ragged edges.
-    const sharp = s.whole ? Math.min(2, devicePixelRatio) : 2, w = Math.round(s.canvas.clientWidth * sharp), h = Math.round(s.canvas.clientHeight * sharp); if (!w || !h || s.held && (!drops || glass.getContext('webgl2')!.isContextLost())) return;
+    const sharp = s.whole ? Math.min(2, devicePixelRatio) : 2, w = Math.round(s.canvas.clientWidth * sharp), h = Math.round(s.canvas.clientHeight * sharp); if (!w || !h || s.held && (!Night.drops || glass.getContext('webgl2')!.isContextLost())) return;
     // The drop is there before what it holds.
     const [left, top, side] = s.held ? hold(s, w, h, time) : [0, 0, 0], from = PAINTERS[s.kind].draw(s.key, side || w, side || h, s.whole, time); if (!from && !s.held) return;
     if (s.canvas.width !== w || s.canvas.height !== h) { s.canvas.width = w; s.canvas.height = h; }
     s.to.clearRect(0, 0, w, h); if (s.held) s.to.drawImage(glass, 0, glass.height - h, w, h, 0, 0, w, h);
     if (from) { if (s.held) s.to.drawImage(from, 0, from.height - side, side, side, left, top, side, side); else s.to.drawImage(from, 0, from.height - h, w, h, 0, 0, w, h); }
+    if (s === one && !worn) { const blood = PAINTERS[s.kind].blood?.(s.key); if (blood) { worn = true; Night.wear(blood); } }
     s.canvas.classList.add('here'); s.stale = !from;
   };
 
-  let asked = 0, turn = 0;
+  let asked = 0, turn = 0, worn = false;
   const wake = () => { if (!asked) asked = requestAnimationFrame(frame); };
   const frame = (now: number) => {
     asked = 0; turn++;
@@ -83,6 +74,12 @@ addEventListener('DOMContentLoaded', () => {
   };
   const renew = () => { for (const s of all) s.stale = true; wake(); };
   addEventListener('resize', renew); still.addEventListener('change', renew);
+  // The graphics are the night's, see site/night.ts. They can go and come back, and then every drop is a new one.
+  Night.on(d => { for (const s of all) { s.drop?.close(); s.drop = undefined; } drops = d; renew(); });
+  // Without the drops everything is shown as it is.
+  Night.ready.catch(() => { for (const s of all) s.held = false; renew(); });
+  // The page of one thing lies in its blood: a creature's own, or that of the type of a biome and what stands in it.
+  const one = all.find(s => s.whole); if (one?.canvas.dataset.type) Night.wear(Look.typeBlood(+one.canvas.dataset.type));
   const eye = new IntersectionObserver(es => { for (const e of es) { const s = all.find(s => s.canvas === e.target)!; s.seen = e.isIntersecting; if (s.seen) begin(s.kind); } wake(); }, { rootMargin: '80px' });
   for (const s of all) eye.observe(s.canvas);
 });

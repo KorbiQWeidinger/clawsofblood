@@ -37,11 +37,11 @@ function begin() {
   print "<title>" name[me] " · Claws of Blood</title>"
   print "<link rel=\"icon\" href=\"" up(depth) "claws.png\" type=\"image/png\" sizes=\"64x64\">"
   print "<link rel=\"apple-touch-icon\" href=\"" up(depth) "apple-touch-icon.png\">\n<meta name=\"theme-color\" content=\"#050d26\">"
-  print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list\">\n<main>"
+  print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list night\">\n<main>"
 }
 function end(  from, key, i) {
   print "</main>\n<script src=\"" up(depth) "look.js?" mark "\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
-  if (held) print "<script src=\"" up(depth) "drops.js?" mark "\"></script>"
+  print "<script src=\"" up(depth) "night.js?" mark "\"></script>"
   print "<script src=\"" up(depth) "live.js?" mark "\"></script>"
   if ("creature" in painter) {
     from = up(depth) "assets/creatures/live/"
@@ -81,7 +81,7 @@ function nav(  i, top, tabs) {
 }
 function list(  tabs) {
   tabs = nav(); begin()
-  print "<header><h1>Assets</h1><a class=\"back glass\" href=\"" up(depth) "\">Game</a></header>\n" tabs
+  print "<header><h1 aria-label=\"Assets\">" title "</h1><a class=\"back glass\" href=\"" up(depth) "\">Game</a></header>\n" tabs
   index_of(open)
   end()
 }
@@ -91,8 +91,8 @@ function entry(  key, b, i, n, steps, numbers, look, moves, strikes, part) {
   for (i = 1; i <= rows; i++) if (at[i] == here "/moves") moves = "moves/"; else if (moves == "" && at[i] == at[b] "/moves") moves = "../" last_part(at[b]) "/moves/"
   begin()
   if (from[me] != "asset") print "<script>if (location.search || location.hash) location.replace('3d/' + location.search + location.hash);</script>"
-  print "<header><div><p class=\"small\">" number[me] " · " kind[me] "</p><h1>" name[me] "</h1></div><a class=\"back glass\" href=\"../\">Back</a></header>"
-  print "<div class=\"entry\">\n" live(shows(me), " whole") "\n<div>\n<p class=\"about\">" text[me] "</p>"
+  print "<header><div>" title "<p class=\"small\">" number[me] " · " kind[me] "</p><h1>" name[me] "</h1></div><a class=\"back glass\" href=\"../\">Back</a></header>"
+  print "<div class=\"entry\">\n" live(shows(me), " whole", type_of(me)) "\n<div>\n<p class=\"about\">" text[me] "</p>"
   if (from[me] == "creature") {
     for (i = 1; i <= rows; i++) if (from[i] == "creature" && base(i) == b) {
       n++
@@ -126,7 +126,7 @@ function entry(  key, b, i, n, steps, numbers, look, moves, strikes, part) {
   end()
 }
 
-BEGIN { FS = "|"; depth = split(here, _, "/"); for (n = split(marks, _, " "); n > 0; n--) { split(_[n], pair, "="); mark_of[pair[1]] = pair[2] } }
+BEGIN { title = "<canvas class=\"title\" aria-hidden=\"true\"></canvas>"; FS = "|"; depth = split(here, _, "/"); for (n = split(marks, _, " "); n > 0; n--) { split(_[n], pair, "="); mark_of[pair[1]] = pair[2] } }
 /^[ \t]*(#|$)/ { next }
 FNR == NR {
   key = trim($1); what = trim($3)
