@@ -22,6 +22,10 @@ const FACES: f32 = 2.5
 /// from the middle of the picture he may be, in parts of the way to its edge.
 const GLANCE: [f32; 2] = [1.80, 1.20]
 const INSIDE: f32 = 0.45
+/// On the ground: a stick pushed further than the first angle from his target leads away from it, one closer than the second
+/// leads to it. And whoever stands for so many seconds does not run away any more.
+const BACKS: [f32; 2] = [2.2, 1.0]
+const RESTS: f32 = 0.5
 /// How much of the height between them the camera makes up for, by rising above him or sinking below him, so that he never
 /// hides his target.
 const EVENS: [f32; 2] = [1.45, 1.05]
@@ -107,10 +111,23 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
         aside = [std.f32.copysign(far, side) * ahead, std.f32.clamp(high, -GLANCE[1], GLANCE[1]) * ahead]
     }
     if o is .Some(o) && b.on == .Ground {
-        h.flees = false
-        h.turned = 0.0
+        // On his feet the view stays on his target, see `Camera.locks`, and the stick steers by the picture. Whoever pushes it
+        // away from his target for a moment wants to get away: then the view comes round to where he runs. It goes back to
+        // his target when he stands, steers toward it, or strikes.
         h.sure = 0.0
-        // On his feet he turns round as a whole, see [[face]], so the camera only has to look up.
+        let away = around(std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32()), w.aim).abs()
+        if w.go < 0.1 {
+            h.faced += d
+            h.turned = 0.0
+            if h.faced > RESTS { h.flees = false }
+        } else {
+            h.faced = 0.0
+            if w.go > 0.5 && away > BACKS[0] { h.turned += d } else if away < BACKS[1] {
+                h.turned = 0.0
+                h.flees = false
+            }
+            if h.turned > MEANS_IT[0] { h.flees = true }
+        }
         let flat = std.f32.sqrt(((o.x - b.x) * (o.x - b.x) + (o.z - b.z) * (o.z - b.z)).to_f32())
         aside = [0.0, std.f32.clamp(std.f32.atan2((o.y - b.y).to_f32(), flat), 0.0, SKYWARD)]
     }
