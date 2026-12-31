@@ -101,11 +101,11 @@ pub struct Strikes {
 }
 
 /// Which way attack `kind` would take it, so that the caller can say how far that way is free. Only the Decoy Step goes backward.
-pub fn heads(kind: u32, l: Mantis, wish: Wish) -> math.Vec3 { if kind == DECOY_STEP { decoy_way(l, wish) } else { l.way() } }
+pub fn heads(kind: u32, l: Mantis, wish: rules.Wish) -> math.Vec3 { if kind == DECOY_STEP { decoy_way(l, wish) } else { l.way() } }
 
 /// Begins attack `kind`, aimed at the closest one of `lives` in front of it. The way of `heads` is free for `room` metres. Returns
 /// false, and costs nothing, when it can't: the last one still keeps it busy, it is too tired or there is no room.
-pub fn Strikes.begin(mut s: Strikes, kind: u32, mut l: Mantis, wish: Wish, lives: [hoozap_moves.Life], room: f32) -> bool {
+pub fn Strikes.begin(mut s: Strikes, kind: u32, mut l: Mantis, wish: rules.Wish, lives: [hoozap_moves.Life], room: f32) -> bool {
     let cost = facts(kind).cost / l.reserve
     if s.busy() || !has(kind) || l.stamina < cost { return false }
     let base = Attack { kind, mark: s.count + 1, time: 0.0, before: 0.0, from: l.middle(), goal: l.middle(), home: l.middle(), way: l.way(), might: l.might, ambush: l.hidden() }
@@ -185,7 +185,7 @@ priv fn Attack.strike(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.S
 /// What the page and the game draw an attack from: 20 numbers, places seen from (x, y, z).
 ///     0 kind   1 seconds since it began   2 windup   3 its number   4 to 6 where it began   7 to 9 where it goes
 ///     10 to 12 the way   13 how far it goes   14 how far away its target was   15 seconds until its busiest moment is over
-///     16 is 1 out of hiding   17 is 1 when it found somebody   18, 19 free
+///     16 is 1 out of hiding   17 is 1 when it found somebody; of Flying Sickle 16 to 18 are the hand it comes back to   19 free
 /// Then the copy with 12, see decoy_step.blood.
 pub const SHOWN: u64 = 20
 pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
@@ -194,13 +194,19 @@ pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64)
         let o = at + i * SHOWN
         for j in 0..SHOWN { out[o + j] = 0.0 }
         if a.over() { continue }
-        let from = between([x, y, z], if a.kind == FLYING_SICKLE { a.hand() } else { a.from })
+        let from = between([x, y, z], if a.kind == FLYING_SICKLE { a.hand(a.from) } else { a.from })
         let goal = between([x, y, z], if a.kind == TWIN_SCYTHES { a.home } else { a.goal })
         let all: [f32; 18] = [
             a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, goal.x, goal.y, goal.z,
             a.way.x, a.way.y, a.way.z, a.far, a.meets, a.flies(), if a.ambush { 1.0 } else { 0.0 }, if a.found { 1.0 } else { 0.0 },
         ]
         for j in 0..18 { out[o + j] = all[j] }
+        if a.kind == FLYING_SICKLE {
+            let hand = between([x, y, z], a.hand(a.home))
+            out[o + 16] = hand.x
+            out[o + 17] = hand.y
+            out[o + 18] = hand.z
+        }
     }
     s.copy.show(x, y, z, mut out, at + 2 * SHOWN)
 }

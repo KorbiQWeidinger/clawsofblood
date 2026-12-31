@@ -94,7 +94,7 @@ pub fn Mantis.reveal(mut l: Mantis) { l.hides = 0.0 }
 pub fn Mantis.hidden(l: Mantis) -> bool { l.veil >= HIDDEN }
 
 /// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
-pub fn Mantis.step(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+pub fn Mantis.step(mut l: Mantis, wish: rules.Wish, near: Around, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let t = std.f32.min(left, STEP)
@@ -146,7 +146,7 @@ pub fn Mantis.foot(l: Mantis, k: u64) -> (f32, f32) {
 }
 
 /// On its feet.
-priv fn Mantis.walk(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+priv fn Mantis.walk(mut l: Mantis, wish: rules.Wish, near: Around, dt: f32) {
     let go = sat(wish.go)
     let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN * l.swift, smooth(0.45, 0.95, go)) }
     // Uphill is slower. Before what it can't enter it stops.
@@ -182,7 +182,7 @@ pub fn Mantis.off(mut l: Mantis, rise: f32) {
 }
 
 /// Through the air. It can be steered a little. Its wings of ice are too heavy to fly with, but they slow its fall.
-priv fn Mantis.soar(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+priv fn Mantis.soar(mut l: Mantis, wish: rules.Wish, near: Around, dt: f32) {
     l.rise -= GRAVITY * (if l.rise > 0.0 { 1.0 } else { 0.62 }) * dt
     let _ = l.face(if wish.go > 0.05 { wish.aim } else { l.yaw }, 1.6, dt)
     l.bank -= l.bank * ease(4.0, dt)

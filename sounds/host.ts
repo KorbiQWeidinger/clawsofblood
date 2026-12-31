@@ -110,6 +110,34 @@
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
+      title: 'Flying Sickle', word: 'flying-sickle', kind: 'Preysicle', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Spinning blade', 'A thin blade rings out, and the beat of its turns goes away and comes back.']],
+    },
+    {
+      title: 'Decoy Step', word: 'decoy-step', kind: 'Preysicle', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sudden frost', 'A push off the ground, air that streams past, and something that freezes at once.']],
+    },
+    {
+      title: 'Decoy Step breaks', word: 'decoy-step-breaks', kind: 'Preysicle', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shattered', 'A hard crack, and pieces that ring as they fall.']],
+    },
+    {
+      title: 'Frost Fan', word: 'frost-fan', kind: 'Preysicle', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Breaking out', 'A shimmer, a blow, and ice that breaks out of the ground on all sides.']],
+    },
+    {
+      title: 'Twin Scythes', word: 'twin-scythes', kind: 'Preysicle', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Two cuts', 'One from the left, one from the right, each with the ring of a thin blade.']],
+    },
+    {
+      title: 'Cold Grip', word: 'cold-grip', kind: 'Preysicle', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Closing ice', 'A blow into the ground, a crack that runs away, and ice that closes with a groan.']],
+    },
+    {
+      title: 'Clear Ice', word: 'clear-ice', kind: 'Preysicle', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },

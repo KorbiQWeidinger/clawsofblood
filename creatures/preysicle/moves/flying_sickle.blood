@@ -11,7 +11,7 @@ const SPINS: f32 = 21.0
 const BOW: f32 = 1.5
 const BLADE_WIDE: f32 = 0.75
 
-pub fn sickle_facts() -> Facts { Facts { number: FLYING_SICKLE, key: "flying-sickle", name: "Flying Sickle", place: SHOT, cost: 0.17, hurt: 26, parts: 2, reach: 16.0, windup: 0.24, busy: 0.60, lasts: 2.6 } }
+pub fn sickle_facts() -> rules.Facts { rules.Facts { number: FLYING_SICKLE, key: "flying-sickle", name: "Flying Sickle", place: rules.SHOT, cost: 0.17, hurt: 26, parts: 2, reach: 16.0, windup: 0.24, busy: 0.60, lasts: 2.6, element: rules.FROST } }
 
 fn sickle(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
     let a = base
@@ -37,8 +37,8 @@ fn sickle(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
 
 /// Seconds until the blade is back.
 pub fn Attack.flies(a: Attack) -> f32 { if a.kind == FLYING_SICKLE { std.f32.max(2.0 * a.far / SPINS, 0.55) } else { 0.0 } }
-/// The hand it comes back to: the wrist of the arm at its left.
-pub fn Attack.hand(a: Attack) -> [f64; 3] { beyond(a.home, v3(a.way.z, 0.0, -a.way.x).scale(0.35).add(v3(0.0, 0.25, 0.0))) }
+/// The hand it leaves and comes back to, when the middle of the body is at `body`: the wrist of its left arm.
+pub fn Attack.hand(a: Attack, body: [f64; 3]) -> [f64; 3] { beyond(body, unit(v3(a.way.z, 0.0, -a.way.x)).scale(0.35).add(v3(0.0, 0.25, 0.0))) }
 /// Where the blade is `t` seconds after it left. It crosses the way at its target, once out and once back. Mirrored in frost.blood.
 pub fn Attack.blade_at(a: Attack, t: f32) -> [f64; 3] {
     let u = sat(t / a.flies()) * 2.0
@@ -47,8 +47,8 @@ pub fn Attack.blade_at(a: Attack, t: f32) -> [f64; 3] {
     let side = v3(-a.way.z, 0.0, a.way.x)
     let m = std.f32.max(a.meets, 0.5)
     let bow = 4.0 * BOW * q / m * (1.0 - q / m) * (if q > m { 0.7 } else { 1.0 }) * (if u > 1.0 { -1.0 } else { 1.0 })
-    // Out along the line from where it was thrown, back to where the hand is now.
-    let on = beyond(if u > 1.0 { a.hand() } else { a.from }, STILL)
+    // Out from where the hand was, back to where it is now.
+    let on = a.hand(if u > 1.0 { a.home } else { a.from })
     let line = between(on, a.goal).scale(out)
     beyond(on, line.add(side.scale(bow)))
 }

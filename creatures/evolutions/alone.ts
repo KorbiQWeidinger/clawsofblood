@@ -23,8 +23,8 @@
     Look.wear(form.kin(seed));
     Inspect({
       title, inspiration: 'inspiration.png', home, near: 3.5, distant: 28, draw,
-      parts: (snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
-      toggles: [...(name === 'puddrake' ? [] : [{ name: snake ? 'Stretch out' : 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
+      parts: (snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : name === 'preysicle' ? [['Body', 0], ['Head', 1], ['Wings', 2], ['Scythes', 3], ['Feet', 4]] as const : [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
+      toggles: [...(name === 'puddrake' ? [] : [{ name: snake ? 'Stretch out' : name === 'preysicle' ? 'Spread wings' : 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((it.ni + it.nh) / 3).toLocaleString('en')]],
     });
   } catch (e) { console.error(e); Inspect.fail(`${title} could not be drawn: ${(e as Error).message}`); }

@@ -41,7 +41,7 @@ priv fn swing(d: math.Vec3, n: math.Vec3, d2: math.Vec3, n2: math.Vec3) -> math.
 }
 
 /// Bends a leg so that its ankle comes to `goal`: turns of its thigh and shin and where the knee and the ankle are. `hip` is where the
-/// hip is now, `body` how the body is turned. The knee stays above the line from the hip to the ankle.
+/// hip is now, `body` how the body is turned. The knee stays on the side of the line from the hip to the ankle where it rests.
 priv fn reach(rest: [math.Vec3; 3], hip: math.Vec3, body: math.Quat, goal: math.Vec3) -> (math.Quat, math.Quat, math.Vec3, math.Vec3) {
     let a = rest[1].distance(rest[0])
     let b = rest[2].distance(rest[1])
@@ -49,7 +49,7 @@ priv fn reach(rest: [math.Vec3; 3], hip: math.Vec3, body: math.Quat, goal: math.
     let far = std.f32.clamp(to.length(), (a - b).abs() + 0.02, (a + b) * 0.998)
     let way = unit3(to)
     let ankle = hip.add(way.scale(far))
-    let up = body.mul_vec3(math.Vec3.Y)
+    let up = body.mul_vec3(rest[1].sub(rest[0]))
     let side = unit3(up.sub(way.scale(up.dot(way))))
     let x = (a * a - b * b + far * far) / (2.0 * far)
     let knee = hip.add(way.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(0.0, a * a - x * x))))

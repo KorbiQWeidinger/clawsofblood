@@ -50,7 +50,8 @@ pub fn Mesh.new(detail: u64) -> Mesh { Mesh { verts: Vec.new(), index: Vec.new()
 pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.detail == 0 { full } else if c.detail == 1 { light } else { far } }
 
 pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
-    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    // Where a piece ends in a point there may be no side left to look to.
+    c.verts.push(Vertex { normal: if v.normal.length_sq() < 1.0e-10 && v.kind != GLINT { math.Vec3.Y } else { unit3(v.normal) }, ..v })
     (c.verts.len() - 1).to_u32()
 }
 

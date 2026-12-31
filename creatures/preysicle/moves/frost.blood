@@ -1,0 +1,225 @@
+/// The ice and the frost of its attacks, and the piece of frozen fjord that its moves are shown on, as GLSL.
+///
+/// All of it is made in the vertex shader from the corner's number and the seconds since the attack began; nothing is kept
+/// between two pictures. frost.ts says what is drawn when. Places are in metres, seen from below the mantis, which looks along +z.
+namespace preysicle_moves
+
+const HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens; uniform vec3 eye; uniform float clock;
+// How this one tints its ice.
+uniform vec3 tint;
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+"""
+
+const PLACE_V: str = """
+// A round piece of the fjord at the height `high`. `at` is where the mantis is and which way the picture is turned.
+uniform float high; uniform vec4 at;
+out vec3 vW; out vec2 vG; out float vFar;
+const int AROUND=96, RINGS=40;
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; ivec2 k=ivec2(id%AROUND,id/AROUND)+ivec2(c==1||c==2||c==4?1:0,c==2||c==4||c==5?1:0); float a=6.2832*float(k.x%AROUND)/float(AROUND), t=float(k.y)/float(RINGS), r=24.*t*(.30+.70*t);
+  vec2 p=vec2(sin(a),cos(a))*r; vG=at.xy+vec2(-p.x*at.w+p.y*at.z,-p.x*at.z-p.y*at.w); vFar=t; vW=vec3(p.x,high,p.y); gl_Position=lens*vec4(vW,1.);
+}
+"""
+
+const PLACE_F: str = """
+uniform float shade;
+in vec3 vW; in vec2 vG; in float vFar; out vec4 o;
+void main(){
+  // Dark ice with snow blown across it. The snow lies soft, the ice is smooth and shows white cracks deep inside.
+  vec3 V=normalize(eye-vW); float drift=fbm(vG*vec2(.42,.70)+2.), snow=smoothstep(.40,.56,drift), px=length(fwidth(vG)), fine=smoothstep(.09,.01,px);
+  float g1=vn(vG*7.), g2=vn(vG*23.); vec3 n=normalize(vec3((vn(vG*2.6+.3)-vn(vG*2.6-.3))*.34*snow+(g2-.5)*.10*fine,1.,(vn(vG.yx*2.6+5.3)-vn(vG.yx*2.6+4.7))*.34*snow+(g1-.5)*.10*fine));
+  float lit=sat(dot(n,normalize(vec3(-.45,.80,.38)))); vec3 cSnow=mix(vec3(.225,.305,.420),vec3(.560,.670,.765),smoothstep(.55,1.,lit))*(.90+.14*g2*fine);
+  float cr=abs(fbm(vG*.9+7.)-.47), cr2=abs(fbm(vG*2.1+3.)-.5); vec3 cIce=mix(vec3(.050,.130,.190),vec3(.105,.235,.300),vn(vG*.8)); cIce+=vec3(.26,.40,.45)*(smoothstep(.010+px*.6,.0,cr)*.8+smoothstep(.008+px,.0,cr2)*.35*fine);
+  float f=pow(1.-sat(V.y),3.); vec3 R=reflect(-V,vec3(0.,1.,0.)); cIce+=(vec3(.08,.34,.26)*vn(vec2(R.x*7.,clock*.08))+vec3(.24,.10,.15))*f*.9;
+  vec3 c=mix(cIce,cSnow,snow); vec2 body=vec2(vW.x,vW.z+.05); c*=1.-.58*exp(-(body.x*body.x*2.4+body.y*body.y*1.3)*2.4)*shade;
+  float fade=smoothstep(1.,.45,vFar); o=vec4(c*fade,fade);
+}
+"""
+
+/// What all parts of an attack know, see `Strikes.show`, and the ways that are calculated in the rules as well.
+const KNOWN: str = """
+uniform float S[20]; uniform float C[12]; uniform int what; uniform float thin;
+#define TIME S[1]
+#define WINDUP S[2]
+#define MARK S[3]
+#define FROM vec3(S[4],S[5],S[6])
+#define NOW vec3(S[7],S[8],S[9])
+#define WAY vec3(S[10],S[11],S[12])
+#define FAR S[13]
+#define MEETS S[14]
+#define FLIES S[15]
+#define FOUND (S[17]>.5)
+const float PI=3.14159;
+const vec3 UP=vec3(0.,1.,0.);
+vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+// Mirrored in flying_sickle.blood: where the blade is `t` seconds after it left.
+vec3 blade(float t){
+  float u=sat(t/FLIES)*2., go=sin(u*PI*.5), q=go*FAR, m=max(MEETS,.5); vec3 side=vec3(-WAY.z,0.,WAY.x), on=u>1.?vec3(S[16],S[17],S[18]):FROM;
+  // In the picture left and right are the other way round than in the world.
+  return mix(on,NOW,go)-side*(BOW*4.*q/m*(1.-q/m)*(q>m?.7:1.)*(u>1.?-1.:1.));
+}
+"""
+
+const ICE_V: str = """
+// Solid ice: `what` 0 is the blade of a sickle, 1 the crystals of a fan, 2 the fingers of a grip, 3 the pieces of a copy, 4 splinters.
+out vec3 vW; out vec3 vL; flat out float vSeed; out float vHigh;
+// Corner `c` of side `s` of a crystal with six sides that stands at `p` along `a`: a waist, then a point.
+vec3 crystal(int j,vec3 p,vec3 a,float r,float l,float s){
+  int side=j/9, c=j%9; vec3 u=normalize(cross(a,abs(a.y)<.9?UP:vec3(1.,0.,0.))), v=cross(a,u); float w=6.2832*(float(side)+(c==1||c==2||c==4||c==7?1.:0.))/6.+s*9., up=c==2||c==4||c==5||c==6||c==7?1.:0.; if(c==8) up=2.;
+  float wide=up<.5?.62:up<1.5?1.:0., high=up<.5?0.:up<1.5?.62+.12*sin(w*2.+s*20.):1.; vHigh=high; vec3 at=(u*cos(w)+v*sin(w))*wide*r*(.8+.4*hash(vec2(floor(w*3.),s*31.)))+a*high*l; vL=at/max(r,.001)*.25; return p+at;
+}
+void main(){
+  int id=gl_VertexID; gl_Position=vec4(2.,2.,2.,1.); vSeed=0.; vHigh=.5; vL=vec3(0.); vW=vec3(0.); vec3 p; vec3 U=normalize(cross(WAY,UP)+vec3(1e-5,0.,0.));
+  if(what==0){
+    // A bent blade of 16 pieces with four sides, spinning about its middle.
+    float x=TIME-WINDUP; if(x<0.||x>FLIES) return; int j=id/24, side=id%24/6, c=id%6; float T=(float(j)+(c==2||c==4||c==5?1.:0.))/16., e=float(side)+(c==1||c==2||c==4?1.:0.), an=(T*2.-1.)*1.30, w=pow(sin(PI*clamp(T,.0,1.)),.75)*.115, q=e*PI*.5, spin=x*25.;
+    vec2 m=vec2(sin(an),cos(an)-.62)*.50, d=vec2(sin(an),cos(an)); float in_=cos(q)*w-w*.35, th=sin(q)*w*.28; m+=d*in_; m=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*m;
+    vec3 X=normalize(U+UP*.28), Y=normalize(WAY-X*dot(WAY,X)), Z=cross(X,Y); p=blade(x)+X*m.x+Y*m.y+Z*th; vL=vec3(T*3.,e*.3,0.); vSeed=hash(vec2(float(j),float(side))); vHigh=.5+.5*cos(q); vW=p; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(what==1){
+    // Crystals around it, each when the frost has come that far. They lean outward, and those far out are taller.
+    int n=id/54, j=id%54; float f=float(n), h=hash(vec2(f,MARK)), r=mix(1.05,FAN*.97,sqrt((f+.5)/230.)), a=f*2.39996+MARK+(h-.5)*.5, due=-log(1.-r/(FAN*1.03))/FAST, x=TIME-WINDUP-due; if(x<0.) return;
+    float grow=sat(x/.10), gone=smoothstep(.85+.7*h,1.55+.9*h,x), big=(1.-pow(1.-grow,3.))*(1.+.18*sin(sat(x/.28)*PI))*(1.-gone); if(big<=.001) return;
+    vec3 d=vec3(sin(a),0.,cos(a)), g=vec3(FROM.x,FROM.y-STAND-.03,FROM.z)+d*r, ax=normalize(UP+d*(.30+.45*hash(vec2(f,3.)))+rnd3(f,MARK)*.28); float l=mix(.22,.74,r/FAN)*(.55+.85*hash(vec2(f,MARK+4.)));
+    p=crystal(j,g,ax,l*.155*(.8+.5*h)*mix(.4,1.,big),l*big,h); vSeed=hash(vec2(f,float(j/9))); vW=p; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(what==2){
+    float x=TIME-WINDUP; if(x<0.) return; vec3 g=vec3(NOW.x,FROM.y-STAND,NOW.z);
+    if(id<26*54){
+      // Small crystals run along the ground to the place.
+      int n=id/54, j=id%54; float f=float(n), T=(f+.5)/26., y=x-T*RISES, h=hash(vec2(f,MARK+2.)); if(y<0.) return; float big=(1.-pow(1.-sat(y/.07),2.))*(1.-smoothstep(.5+.3*h,.9+.3*h,y)); if(big<=.001) return;
+      vec3 a=vec3(FROM.x,g.y,FROM.z)+WAY*.55, m=mix(a,g-WAY*.5,T)+U*(h-.5)*.34; p=crystal(j,m-UP*.02,normalize(UP+WAY*.55+U*(h-.5)*1.3),.050,(.16+.20*h)*big,h); vSeed=hash(vec2(f,float(j/9))); vW=p; gl_Position=lens*vec4(p,1.); return;
+    }
+    // Eight fingers of six bent pieces with five sides close over it. If they caught nobody, they break soon.
+    id-=26*54; int n=id/180, k=id%180/30, side=id%30/6, c=id%6; float f=float(n), h=hash(vec2(f,MARK+6.)), hold=FOUND?HOLDS:.40, y=x-RISES*.35-.03*h; if(y<0.||x>RISES+hold+.02) return;
+    float up=1.-pow(1.-sat(y/(RISES*.9)),3.), T=(float(k)+(c==2||c==4||c==5?1.:0.))/6., q=6.2832*(float(side)+(c==1||c==2||c==4?1.:0.))/5.+h*7., a=6.2832*(f+.35*(h-.5))/8., tall=(1.55+.45*h)*up;
+    float tremble=FOUND?.012*sin(clock*41.+f*2.)*smoothstep(RISES+hold-.45,RISES+hold,x):0.; vec3 d=vec3(sin(a),0.,cos(a)), t=vec3(d.z,0.,-d.x);
+    #define FINGER(T) (g+d*(.86*(1.-.62*(T)*(T)*(T)*up)+.16*sin((T)*PI)+tremble)+t*(.22*(T)*(T)*(h>.5?1.:-1.))+UP*tall*(T))
+    vec3 m=FINGER(T), go=normalize(FINGER(T+.02)-FINGER(T-.02)), X=normalize(cross(go,t)), Y=cross(X,go); float r=.155*(1.-T)*(.75+.5*h)*(1.+.22*sin(T*19.+h*9.))+.004; p=m+(X*cos(q)+Y*sin(q))*r; vL=vec3(T*3.,cos(q),sin(q))*.5; vSeed=hash(vec2(f*7.+float(k),float(side))); vHigh=T; vW=p; gl_Position=lens*vec4(p,1.); return;
+  }
+  if(what==3){
+    // The copy flies apart: pieces of its body, larger from its middle.
+    int n=id/54, j=id%54; float f=float(n), b=C[2], h=hash(vec2(f,C[3])), live=.75+.5*hash(vec2(f,C[3]+1.)); if(b<0.||b>live) return; vec3 r=rnd3(f,C[3]+2.), at=vec3(C[4],C[5],C[6]), s=at+r*vec3(.42,.58,.42), v=normalize(r*vec3(1.,.7,1.)+UP*.45)*mix(2.6,8.2,h);
+    float drag=(1.-exp(-b*3.2))/3.2, floor_=C[5]-STAND+.03; p=s+v*drag-UP*4.6*b*b; p.y=max(p.y,floor_); vec3 ax=normalize(rnd3(f,C[3]+7.)+.01); float w=b*mix(4.,15.,h)*step(floor_+.001,p.y); vec3 k=normalize(rnd3(f,C[3]+11.)+.01); ax=ax*cos(w)+cross(k,ax)*sin(w)+k*dot(k,ax)*(1.-cos(w));
+    float l=mix(.10,.36,h*h)*(1.-smoothstep(live*.6,live,b)); p=crystal(j,p-ax*l*.5,normalize(ax),l*.34,l,h); vSeed=hash(vec2(f,float(j/9))); vW=p; gl_Position=lens*vec4(p,1.); return;
+  }
+  // Splinters where a cut or a grip ends: 34 small pieces.
+  int n=id/54, j=id%54; float f=float(n), t0; vec3 s, dir=vec3(0.);
+  if(S[0]==SCYTHES){ if(!FOUND) return; bool two=n%2==1; t0=two?CUT2:CUT1; s=NOW+WAY*1.05+UP*.15; dir=U*(two?-1.2:1.2)+WAY*.5; }
+  else { t0=WINDUP+RISES+(FOUND?HOLDS:.40); s=vec3(NOW.x,FROM.y-STAND+.9*hash(vec2(f,5.))+.2,NOW.z); }
+  float b=TIME-t0, h=hash(vec2(f,MARK+3.)), live=.35+.35*h; if(b<0.||b>live) return; vec3 r=rnd3(f,MARK+8.), v=normalize(r+dir+UP*.35)*mix(1.8,5.5,h); p=s+r*.3+v*(1.-exp(-b*4.))/4.-UP*4.*b*b; p.y=max(p.y,FROM.y-STAND+.02);
+  float l=mix(.06,.20,h)*(1.-smoothstep(live*.55,live,b)); vec3 ax=normalize(rnd3(f,MARK+floor(b*9.))+.01); p=crystal(j,p,ax,l*.34,l,h); vSeed=hash(vec2(f,float(j/9))); vW=p; gl_Position=lens*vec4(p,1.);
+}
+"""
+
+const ICE_F: str = """
+in vec3 vW; in vec3 vL; flat in float vSeed; in float vHigh; out vec4 o;
+void main(){
+  // The same ice as its scythes: each side has a tone of its own, clouds inside, and an edge that mirrors the sky.
+  vec3 N=normalize(cross(dFdx(vW),dFdy(vW))), V=normalize(eye-vW); if(dot(N,V)<0.) N=-N; vec3 K=normalize(vec3(-.45,.74,.50)); float nv=sat(dot(N,V)), f=1.-nv, lit=smoothstep(.10,1.,dot(N,K)*.5+.5);
+  float cloud=vn(vL.xy*9.+vL.z*7.), tone=-.04+.60*lit+.55*(vSeed-.5)+.40*(cloud-.5)+.34*vHigh+.08; vec3 c=mix(mix(vec3(.040,.205,.300),vec3(.245,.560,.660),smoothstep(0.,.42,tone)),vec3(.800,.945,.975),smoothstep(.36,.98,tone))*tint;
+  vec3 R=reflect(-V,N); c=mix(c,mix(vec3(.10,.55,.42),vec3(.50,.26,.42),sat(.5+R.x*.5))*(.5+.6*sat(R.y)),.10+.45*f*f*f); c+=vec3(.52,.90,1.)*f*f*.40+vec3(1.)*pow(sat(dot(N,normalize(K+V))),50.)*.8; o=vec4(c,1.);
+}
+"""
+
+const MIST_V: str = """
+// Frost and light: `what` 0 is the trail of a sickle, 1 the cuts of the scythes, 2 the wave of a fan, 3 the breath over a grip, 4 what
+// a copy and a leap leave, 5 the shimmer of clear ice, 6 the frozen ground of a fan, 7 the shine of its rim.
+out vec2 vK; out float vA; out vec3 vM; flat out int vKind;
+// A soft flake of frost: a puff, or a small star when `kind` is 1.
+void flake(vec3 p,float r,float a,vec2 k,int kind){ if(a<=0.) return; vec3 z=normalize(eye-p), X=normalize(cross(UP,z)), Y=cross(z,X); r=max(r,length(eye-p)*thin*(kind==1?2.2:1.)); vKind=kind; vA=a; vK=k; gl_Position=lens*vec4(p+(X*k.x+Y*k.y)*r,1.); }
+void ribbon(vec3 p,vec3 go,float wide,float side,float bright){ vec3 q=p-eye; vKind=2; vK=vec2(side,0.); vA=bright; gl_Position=lens*vec4(p+normalize(cross(go,q)+1e-6)*side*max(wide,length(q)*thin*2.),1.); }
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k; vA=0.; vM=vec3(0.); vKind=0; gl_Position=vec4(2.,2.,2.,1.); vec3 U=normalize(cross(WAY,UP)+vec3(1e-5,0.,0.)); float x=TIME-WINDUP, f=float(id);
+  if(what==0){
+    if(x<0.) return; float back=.17;
+    if(id<48){ float T=(f+k.y*.5+.5)/48.; if(x-back>FLIES) return;
+      #define TRAIL(T) blade(clamp(x-back*(T),0.,FLIES))
+      ribbon(TRAIL(T),TRAIL(T+.03)-TRAIL(T-.03),.26*(1.-T),k.x,(1.-T)*(1.-T)*.55*smoothstep(0.,.05,x)*(1.-smoothstep(FLIES,FLIES+back,x))); return; }
+    // Flakes that fall behind it.
+    float n=f-48., b=n/90.*FLIES, y=x-b, h=hash(vec2(n,MARK)), live=.35+.45*h; if(y<0.||y>live) return; flake(blade(b)+rnd3(n,MARK+1.)*(.10+y*.5)-UP*y*y*.9,.035+.03*h,(1.-y/live)*(.5+.5*h),k,1); return;
+  }
+  if(what==1){
+    // Two sheets of 40 pieces that sweep before it, the first from its left, the second from its right, and flakes along their way.
+    int n=id<80?id/40:id-80<60?0:1; float t0=(n==0?CUT1:CUT2)-.085, y=TIME-t0; if(y<0.||y>.42) return; float side=n==0?1.:-1., sweep=mix(-1.65,1.20,1.-pow(1.-sat(y/.15),2.2)), fade=1.-smoothstep(.10,.34,y); vec3 m=NOW+UP*.22; bool hid=S[16]>.5;
+    #define ARC(A,R) (m+(U*(sin(A)*side)+WAY*cos(A))*(R)-UP*sin(A)*.72)
+    if(id<80){ float T=(float(id%40)+k.y*.5+.5)/40., a=sweep-T*min(1.75,sweep+1.65), r=mix(1.02,1.98,k.x*.5+.5)-.10*T; vKind=3; vK=vec2(k.x,T); vA=fade*(1.-T)*(hid?1.35:.95); vM=vec3(hid?1.:0.); gl_Position=lens*vec4(ARC(a,r),1.); return; }
+    float q=float((id-80)%60), h=hash(vec2(q,MARK+float(n))), a=mix(-1.5,1.1,h); if(a>sweep) return; flake(ARC(a,1.7+.5*hash(vec2(q,9.)))+rnd3(q,MARK)*y*.9,.030+.02*h,fade*.9,k,1); return;
+  }
+  if(what==2){
+    // The wave that runs outward: puffs of snow, and flakes thrown up.
+    if(x<0.||x>1.6) return; float r=FAN*(1.-exp(-x*FAST)); vec3 g=vec3(FROM.x,FROM.y-STAND,FROM.z);
+    if(id<120){ float a=6.2832*(f+hash(vec2(f,1.)))/120., h=hash(vec2(f,MARK)); flake(g+vec3(sin(a),0.,cos(a))*r*(.90+.14*h)+UP*(.10+.35*h*x),.22+.45*h+x*.35,.30*exp(-x*3.6)*(.4+.6*h),k,0); return; }
+    float n=f-120., h=hash(vec2(n,MARK+5.)), a=n*2.4, R=FAN*sqrt(hash(vec2(n,7.))), y=x+log(1.-R/(FAN*1.03))/FAST, live=.5+.6*h; if(y<0.||y>live) return; flake(g+vec3(sin(a),0.,cos(a))*(R+.3*y)+UP*(2.6*h*y-2.2*y*y+.1),.035+.03*h,1.-y/live,k,1); return;
+  }
+  if(what==3){
+    if(x<0.) return; float y=x-RISES, hold=FOUND?HOLDS:.40; vec3 g=vec3(NOW.x,FROM.y-STAND,NOW.z); float h=hash(vec2(f,MARK)), a=f*2.4;
+    // A puff when the fingers close and when they break, and cold air that sinks around them.
+    if(id<26){ float z=id<13?y+.06:y-hold; if(z<0.||z>.7) return; flake(g+vec3(sin(a),0.,cos(a))*(.45+z*1.5*h)+UP*(id<13?.12+.3*h*z:.3+1.1*h),.28+.5*z,.34*(1.-z/.7)*(1.-z/.7),k,0); return; }
+    if(!FOUND||y<0.||y>hold) return; float l=fract(clock*(.35+.3*h)+h*7.); flake(g+vec3(sin(a+l),0.,cos(a+l))*(.55+.35*h)+UP*(1.7*(1.-l)),.030+.02*h,sin(l*PI)*.9,k,1); return;
+  }
+  if(what==4){
+    if(id<40){ float b=C[2], h=hash(vec2(f,C[3])); if(b<0.||b>.9) return; vec3 r=rnd3(f,C[3]+4.); flake(vec3(C[4],C[5],C[6])+r*(.35+1.5*(1.-exp(-b*5.))),.30+.55*h+b*.5,.42*exp(-b*4.5),k,0); return; }
+    if(id<130){ float b=C[2], h=hash(vec2(f,C[3])), live=.5+.6*h; if(b<0.||b>live) return; vec3 r=normalize(rnd3(f,C[3]+6.)+UP*.3)*mix(2.,7.,h); flake(vec3(C[4],C[5],C[6])+r*(1.-exp(-b*3.))/3.-UP*b*b*1.4,.035+.03*h,1.-b/live,k,1); return; }
+    // Cold air that sinks from the copy while it stands, and the puff of the leap.
+    if(id<150){ if(C[2]>=0.) return; float h=hash(vec2(f,2.)), l=fract(C[1]*(.22+.2*h)+h*5.), a=f*2.4; flake(vec3(C[4]+sin(a)*.42,C[5]+.55-1.1*l,C[6]+cos(a)*.42),.030+.02*h,sin(l*PI)*.8*smoothstep(0.,.4,C[1]),k,1); return; }
+    float y=C[1], h=hash(vec2(f,C[3]+1.)); if(y>.8) return; float a=f*2.4; flake(vec3(C[4],C[5]-STAND+.1+.3*h*y,C[6])+vec3(sin(a),0.,cos(a))*(.3+1.1*(1.-exp(-y*6.))),.20+.35*h+y*.4,.26*(1.-y/.8),k,0); return;
+  }
+  if(what==5){
+    // A ring of light goes up along its body, and flakes stay behind where it was seen.
+    if(x<-.30) return; float y=x+.30; vec3 g=vec3(0.,FROM.y-STAND,0.);
+    if(id<72){ float a=6.2832*(f+k.y*.5+.5)/72., s=sat(y/.60); 
+      #define RING(A) (g+vec3(sin(A),0.,cos(A))*(.62-.22*s)+UP*(1.55*s+.03*sin((A)*5.+clock*3.)))
+      ribbon(RING(a),RING(a+.05)-RING(a-.05),.050,k.x,.8*sin(s*PI)); return; }
+    float n=f-72., h=hash(vec2(n,MARK)), born=h*.55, z=y-born, live=.6+.5*hash(vec2(n,3.)); if(z<0.||z>live) return; float a=n*2.4; flake(g+vec3(sin(a),0.,cos(a))*(.50+.18*z)+UP*(1.35*h+.12*z),.022+.022*hash(vec2(n,5.)),sin(z/live*PI),k,1); return;
+  }
+  // The ground a fan has frozen: 64 by 8 pieces, just above it.
+  if(x<0.) return; int w=id%64, r_=id/64; float a=6.2832*(float(w)+k.x*.5+.5)/64., T=(float(r_)+k.y*.5+.5)/8., R=FAN*1.04*(1.-exp(-x*FAST)); vM=vec3(sin(a),0.,cos(a))*T*R; vK=vec2(a,T); vKind=what; vA=1.-smoothstep(ENDS-WINDUP-1.1,ENDS-WINDUP,x); gl_Position=lens*vec4(vec3(FROM.x,FROM.y-STAND+.012,FROM.z)+vM,1.);
+}
+"""
+
+const MIST_F: str = """
+in vec2 vK; in float vA; in vec3 vM; flat in int vKind; out vec4 o;
+void main(){
+  if(vA<=.002) discard;
+  if(vKind==0){ float r=length(vK); if(r>1.) discard; float g=(1.-r)*(1.-r); o=vec4(vec3(.62,.80,.88)*g*vA,g*vA*.75); return; }
+  if(vKind==1){ vec2 a=abs(vK); float r=length(vK); if(r>1.) discard; float s=smoothstep(.14,.0,min(a.x,a.y))*(1.-r)*(1.-r)+pow(1.-r,4.)*1.1; o=vec4(vec3(.80,.96,1.)*s*vA,0.); return; }
+  if(vKind==2){ float g=1.-abs(vK.x); o=vec4(vec3(.50,.84,.95)*g*g*vA,g*vA*.12); return; }
+  if(vKind==3){ float e=vK.x*.5+.5, edge=smoothstep(.70,.97,e)*smoothstep(1.,.985,e), body=e*e*.42; vec3 c=mix(vec3(.42,.80,.95),vec3(.70,.60,1.),vM.x*.6)*body+vec3(.90,.99,1.)*edge*1.2; float line=smoothstep(.45,.75,vn(vec2(e*26.,vK.y*3.))); o=vec4(c*vA*(.65+.6*line),body*vA*.35); return; }
+  // Frozen ground: feathers of frost that grow outward and branch, brightest at the rim.
+  float a=vK.x, T=vK.y, r=length(vM.xz), n=fbm(vM.xz*1.4+4.), wave=a*19.+n*5., f1=abs(fract(wave/6.2832*2.+.5*r)-.5), f2=abs(fract(r*2.3+f1*3.2+n)-.5), feather=smoothstep(.10,.0,f1)*.5+smoothstep(.13,.02,f2)*smoothstep(.5,.05,f1)*.55, rim=smoothstep(.80,.99,T)*smoothstep(1.,.985,T);
+  float edge=smoothstep(1.,.90,T+.12*(vn(vec2(a*14.,3.))-.5)), lay=(.34+.40*feather+.25*n)*edge*vA; o=vec4(mix(vec3(.38,.62,.74),vec3(.86,.96,1.),sat(feather+rim*.6+n*.3))*lay,lay*.92);
+}
+"""
+
+/// A number the way GLSL wants it, with four places.
+priv fn num(x: f32) -> str {
+    let n = std.f32.round(x * 10000.0).to_u64()
+    let low = n % 10000
+    let zeros = if low < 10 { "000" } else if low < 100 { "00" } else if low < 1000 { "0" } else { "" }
+    "${n / 10000}.$zeros$low"
+}
+
+/// The complete source of program half `id`: the place, the solid ice, then the frost, each vertices first.
+pub fn frost_shader(id: u32) -> str {
+    match id {
+        0 => "$HEAD$PLACE_V",
+        1 => "$HEAD$PLACE_F",
+        2 => "$HEAD${numbers()}$KNOWN$ICE_V",
+        3 => "$HEAD$ICE_F",
+        4 => "$HEAD${numbers()}$KNOWN$MIST_V",
+        5 => "$HEAD$MIST_F",
+        _ => "",
+    }
+}
+/// The numbers of the rules by the names the shaders have for them, so that none stands in two places.
+priv fn numbers() -> str {
+    "const float STAND=${num(STAND)}, FAN=${num(FAN_WIDE)}, FAST=${num(FAN_FAST)}, ENDS=${num(fan_facts().lasts)}, HOLDS=${num(GRIP_HOLDS)}, RISES=${num(GRIP_RISES)}, BOW=${num(BOW)}, SCYTHES=${num(TWIN_SCYTHES.to_f32())}, CUT1=${num(CUTS[0])}, CUT2=${num(CUTS[1])};\n"
+}

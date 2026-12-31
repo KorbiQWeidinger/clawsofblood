@@ -31,7 +31,7 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 - **`Form`** (`form.blood`) is one form of a creature: number, name, element, the level that opens it, size, speeds, how high it flies, which ground it never enters, its attacks. A creature answers `form(stage)` with it. What an evolution unlocks is a number there, never an `if` in the rules. What only one creature needs stands in a record of its own beside it.
 - **`Facts`** (`attack.blood`) is one attack: number, name, type, element, level, cost, damage, reach and times.
 - **`Wish`** and **`Spot`** (`near.blood`) are what a creature is asked to do and what a biome says about a place.
-- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, a second Frost creature, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
+- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, Preysicle, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
 - **An attack of another family is borrowed by its number**, never copied.
 - Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
 
@@ -159,6 +159,18 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
+## A creature that hides
+
+Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
+
+- **Two materials.** Garnet is painted from noise in the space of the mesh, ice from flat facets, each with a tone of its own (`seed`). Every piece hangs on exactly one joint, as on an insect, so nothing stretches.
+- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.8 times as much.
+- **The copy of the Decoy Step is the mantis drawn a second time**, with `surge` from 1.5 on as frosted ice in the pose it had. In the rules it is a `Copy` that lies in the world on its own, as fire portals do.
+- **A thrown scythe is missing on the arm** (`rig[17]`, `rig[18]`) until it is back.
+- **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.
+- **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. The land has to ask for it.
+- **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end.
 
 ## Attacks
 

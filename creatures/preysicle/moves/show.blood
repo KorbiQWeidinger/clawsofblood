@@ -1,0 +1,266 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. The page asks for a
+/// move by its number, lets time pass, and reads how the body is placed, what its joints do and where the ice is.
+namespace preysicle_moves
+
+/// What `see` writes. First how it is placed:
+///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
+///     5 speed   6 metres above the ground   7 how fast it rises   8 0 on the ground, 1 in the air   9, 10 where it is
+///     11 which way the picture looks   12 the height of the ground
+///     13 how many attacks have begun   14 how often a copy broke   15 how clear it is
+/// From `POSED` on the pose, then its attacks and the copy, see `Strikes.show`; how many crystals there are and three free ones; the
+/// crystals, as `Target.show` of Hoozap's moves writes them; and the pose of the copy. Heights are seen from the ground, places from
+/// below the mantis, turned so that the picture looks along +z. All of this is mirrored in moves.ts.
+const POSED: u64 = 16
+const OWN: u64 = 52
+const COUNTS: u64 = OWN + 2 * SHOWN + COPY_SHOWN
+const GEMS: u64 = COUNTS + 4
+const TWIN: u64 = GEMS + 3 * hoozap_moves.TARGET
+const SEEN: u64 = TWIN + JOINTS
+
+/// The moves, numbered as in moves.ts. An attack is its own number.
+const STAND_STILL: u32 = 0
+const WALKS: u32 = 1
+const RUNS: u32 = 2
+const LEAPS: u32 = 3
+
+@derive(Copy)
+pub struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    pub mantis: Mantis = Mantis {}
+    pub pose: Pose = Pose {}
+    pub strikes: Strikes = Strikes {}
+    gems: [hoozap_moves.Target; 3] = [hoozap_moves.Target {}; 3]
+    many: u64 = 0
+    /// Counts the rounds of an attack.
+    rounds: u32 = 0
+    begun: u32 = 0
+    bursts: u32 = 0
+    view: f32 = 0.0
+}
+
+/// What the player does in move `which`, `t` seconds into it.
+priv fn part(which: u32, t: f32) -> rules.Wish {
+    match which {
+        WALKS => rules.Wish { go: 0.45, aim: 0.3 * std.f32.sin(t * 0.5) },
+        RUNS => rules.Wish { go: 1.0, aim: 0.45 * std.f32.sin(t * 0.8) },
+        LEAPS => rules.Wish { go: 0.85, leap: if t % 2.4 > 1.1 && t % 2.4 < 1.2 { 1.0 } else { 0.0 } },
+        // Clear, it stands, walks a little and stands again.
+        CLEAR_ICE => rules.Wish { go: if t > 3.4 && t < 5.4 { 0.45 } else { 0.0 } },
+        _ => rules.Wish {},
+    }
+}
+/// How long a round of an attack lasts, and how long it waits in it.
+priv fn round_of(which: u32) -> f32 {
+    match which {
+        DECOY_STEP => 5.4,
+        CLEAR_ICE => 8.4,
+        FROST_FAN => 5.8,
+        COLD_GRIP => 4.4,
+        STAND_STILL | WALKS | RUNS | LEAPS => 1.0e9,
+        _ => 3.2,
+    }
+}
+const BEGINS: f32 = 1.0
+
+pub fn Show.new(which: u32) -> Show {
+    let s = Show { which }
+    s.set()
+    if !has(which) { for _ in 0..90 { s.go(1.0 / 60.0) } }
+    s.time = 0.0
+    s
+}
+
+/// Puts everything where a round begins.
+priv fn Show.set(mut s: Show) {
+    s.time = 0.0
+    if !has(s.which) { return }
+    let old = s.pose.clock
+    s.mantis = Mantis {}
+    s.pose = Pose { clock: old }
+    s.strikes = Strikes { count: s.strikes.count }
+    s.view = 0.0
+    s.many = 0
+    match s.which {
+        FLYING_SICKLE => s.gem(0.4, -5.8),
+        DECOY_STEP => s.gem(0.3, -5.6),
+        FROST_FAN => {
+            s.gem(2.1, -2.8)
+            s.gem(-3.2, -1.2)
+        }
+        COLD_GRIP => s.gem(0.3, -5.0),
+        TWIN_SCYTHES => {
+            s.gem(0.2, -4.4)
+            // Every second time it strikes out of hiding.
+            if s.rounds % 2 == 1 {
+                s.mantis.veil = 1.0
+                s.mantis.hide(3.0)
+            }
+        }
+        _ => {}
+    }
+}
+priv fn Show.gem(mut s: Show, x: f64, z: f64) {
+    let t = hoozap_moves.Target.at((s.many + 1).to_u32(), [x, 0.95, z], math.Vec3.X, 0.0, 0.0)
+    t.life.wide = 0.5
+    s.gems[s.many] = t
+    s.many += 1
+}
+
+pub fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 60.0)
+        // It never tires here.
+        s.mantis.stamina = 1.0
+        if has(s.which) { s.fight(t) } else { s.mantis.step(part(s.which, s.time), Around {}, t) }
+        s.pose.follow(s.mantis, s.strikes, t)
+        s.time += t
+        if s.time > round_of(s.which) {
+            s.rounds += 1
+            s.set()
+        }
+        if !has(s.which) { s.view += wrapped(s.mantis.yaw - s.view) * ease(1.6, t) }
+        left -= t
+    }
+}
+
+/// One attack in each round.
+priv fn Show.fight(mut s: Show, dt: f32) {
+    let before = s.time
+    let lives = [s.gems[0].life, s.gems[1].life, s.gems[2].life]
+    if before < BEGINS && before + dt >= BEGINS {
+        // The page shows how it looks when it hits.
+        for _ in 0..200 {
+            let l = s.mantis
+            let k = s.strikes
+            if !k.begin(s.which, mut l, rules.Wish {}, lives[0..s.many], 100.0) { break }
+            if s.many == 0 || dice(k.now.mark, 1, 0) < 0.6 && dice(k.now.mark, 1, 1) < 0.6 && dice(k.now.mark, 2, 0) < 0.6 {
+                s.strikes = k
+                s.mantis = l
+                s.begun += 1
+                break
+            }
+            s.strikes.count += 1
+        }
+    }
+    // Somebody walks up to the copy.
+    if s.which == DECOY_STEP && before > 1.9 && s.strikes.copy.stands() { s.gems[0].carry(0.0, 0.0, (3.0 * dt).to_f64()) }
+    // At the end it shows itself again.
+    if s.which == CLEAR_ICE && before > 7.0 { s.mantis.reveal() }
+    let whole = s.strikes.copy.burst < 0.0
+    let left = s.strikes.step(mut s.mantis, Around {}, dt)
+    s.mantis.step(part(s.which, before), Around {}, left)
+    for i in 0..s.many {
+        s.gems[i].step(dt)
+        match s.strikes.strike(mut s.gems[i].life) {
+            .Hit { hurt, push: _, stun: _ } => {
+                s.gems[i].lost = hurt
+                s.gems[i].hit = 0.0
+            }
+            .Missed => { s.gems[i].missed = 0.0 }
+            .Nothing => {}
+        }
+    }
+    if whole && s.strikes.copy.burst >= 0.0 { s.bursts += 1 }
+}
+
+pub fn Show.write(s: Show, mut out: [f32]) {
+    let l = s.mantis
+    let sees: [f32; 16] = [
+        UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32(), s.pose.blink, s.pose.charge, l.speed, l.y.to_f32(), l.rise, if l.on == .Ground { 0.0 } else { 1.0 }
+        (l.x % 4096.0).to_f32(), (l.z % 4096.0).to_f32(), s.view, 0.0, s.begun.to_f32(), s.bursts.to_f32(), l.veil,
+    ]
+    for i in 0..16 { out[i] = sees[i] }
+    for i in 0..JOINTS {
+        out[POSED + i] = s.pose.joints[i]
+        out[TWIN + i] = s.pose.copy[i]
+    }
+    s.strikes.show(l.x, 0.0, l.z, mut out, OWN)
+    let turn = Turning.new(s.view)
+    out[COUNTS] = s.many.to_f32()
+    for i in 1..4 { out[COUNTS + i] = 0.0 }
+    for i in 0..s.many {
+        let o = GEMS + i * hoozap_moves.TARGET
+        s.gems[i].show(l.x, 0.0, l.z, mut out, o)
+        turn.at(mut out, o, o + 2)
+    }
+    for a in 0..2 {
+        let o = OWN + a * SHOWN
+        for at in [o + 4, o + 7, o + 10] { turn.at(mut out, at, at + 2) }
+        if out[o] == FLYING_SICKLE.to_f32() { turn.at(mut out, o + 16, o + 18) }
+    }
+    let c = OWN + 2 * SHOWN
+    turn.at(mut out, c + 4, c + 6)
+    out[c + 7] = -wrapped(out[c + 7] - s.view)
+}
+/// Turns places of the world into the picture.
+@derive(Copy)
+priv struct Turning { sin: f32, cos: f32 }
+priv fn Turning.new(view: f32) -> Turning {
+    let (sin, cos) = std.f32.sin_cos(view)
+    Turning { sin, cos }
+}
+priv fn Turning.at(t: Turning, mut out: [f32], i: u64, k: u64) {
+    let x = out[i]
+    let z = out[k]
+    out[i] = -(x * t.cos + z * t.sin)
+    out[k] = x * t.sin - z * t.cos
+}
+
+/// Starts to show move `which`. Returns a handle, 0 when there is no such move or no room.
+@export("preysicle_moves_start")
+pub fn start(which: u32) -> u64 {
+    if which > LEAPS && !has(which) { return 0 }
+    match std.hot.try_box_new(Show.new(which)) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("preysicle_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("preysicle_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how it looks right now, see `POSED`.
+@export("preysicle_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    s.write(mut out)
+    1
+}
+
+/// The attack at place `i` of its book, 0 behind the last one, and the name of an attack, copied into `out`: for the page's list.
+@export("preysicle_moves_attack")
+pub fn attack(i: u32) -> u32 { if i.to_u64() < ALL.len() { ALL[i.to_u64()] } else { 0 } }
+@export("preysicle_moves_title")
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy_text(facts(kind).name, mut out) }
+/// Copies half `id` of the programs in frost.blood into `out` and returns its length, or 0. From 10 on it is Hoozap's lightning, which
+/// draws the crystals to practise on.
+@export("preysicle_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy_text(if id >= 10 { hoozap_moves.bolt_shader(id - 10) } else { frost_shader(id) }, mut out) }
+priv fn copy_text(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("preysicle_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0)
+    end(start(1))
+    go(id, 0.0) + see(id, mut nums) + attack(0) + title_text(0, mut text) + shader_text(0, mut text)
+}
