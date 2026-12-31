@@ -105,7 +105,7 @@ const TALL: f32 = 2.4
 /// How late fire still counts as just arrived, in seconds.
 const DELAY: f32 = 0.1
 /// How far beside its target each goes when it misses: so far that nothing of what is seen touches him. A shot goes over him,
-/// at half of it to the side; the breath goes aside by an angle.
+/// at half of it to the side; the breath goes aside by an angle, which is larger the closer he is.
 const CLEARS: f32 = 1.9
 const ASTRAY: f32 = 0.80
 priv fn past_by(kind: u32) -> f32 { if kind == slizzle_moves.METEOR { 7.5 } else if kind == slizzle_moves.ERUPTION { 4.0 } else { CLEARS * 0.5 } }
@@ -131,14 +131,18 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     if of.hurt == 0 { return p }
     let best = of.reach
     for l in lives {
-        // Where he will be when it comes by.
-        let soon = of.windup + 0.15
-        let to = math.Vec3.new((l.x - b.x).to_f32() + l.go.x * soon, 0.0, (l.z - b.z).to_f32() + l.go.z * soon)
+        let to = math.Vec3.new((l.x - b.x).to_f32(), 0.0, (l.z - b.z).to_f32())
         let far = to.length()
         if l.health <= 0 || far < 0.3 || far > best || (l.y - b.y).to_f32().abs() > TALL { continue }
         let on = to.scale(1.0 / far)
         if on.dot(way) < (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
         best = far
+        // It goes to where he will be when it comes by, unless he comes by himself before that.
+        let ahead = to.add(math.Vec3.new(l.go.x, 0.0, l.go.z).scale(of.windup + 0.15))
+        if ahead.dot(on) > 0.3 {
+            far = std.f32.min(ahead.length(), of.reach)
+            on = ahead.scale(1.0 / ahead.length())
+        }
         p.aimed = l.who
         p.chance = hoozap_moves.chance_within(of.reach, l, on, far)
         p.missed = hoozap_moves.dice(a.mark + 1, l.who) >= p.chance
@@ -163,24 +167,27 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     let s = snake_of(a, out)
     let yaw = s.yaw
     let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
+    // What a wall stops ends there.
+    let past = a.missed && !a.walled
     let made = if a.kind == slizzle_moves.FIRE_PORTAL { slizzle_moves.Attack {}.open(s, yaw, a.far * flat, (s.y + (a.way.y * a.far).to_f64()).to_f32()) } else {
         let at = a.now
         // One that goes past does so where everybody can see it.
-        if a.missed && a.of.place != hoozap_moves.DASH {
+        if past && a.of.place != hoozap_moves.DASH {
             let by = past_by(a.kind)
             at[0] += (std.f32.cos(yaw) * by).to_f64()
             at[2] -= (std.f32.sin(yaw) * by).to_f64()
             if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
             if a.kind == slizzle_moves.FLAME_BREATH {
-                let (si, co) = std.f64.sin_cos((if a.finds == 1 { ASTRAY } else { -ASTRAY }).to_f64())
                 let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
+                let off = ASTRAY.to_f64() + std.f64.atan2(1.2, std.f64.sqrt(dx * dx + dz * dz))
+                let (si, co) = std.f64.sin_cos(if a.finds == 1 { off } else { -off })
                 at = [s.x + dx * co - dz * si, a.now[1], s.z + dz * co + dx * si]
             }
         }
         if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
         slizzle_moves.Attack {}.begin(a.kind, s, at, a.far)
     }
-    made.past = a.missed
+    made.past = past
     made.time = a.time
     made.mark = (a.mark % 65536).to_u32()
     made

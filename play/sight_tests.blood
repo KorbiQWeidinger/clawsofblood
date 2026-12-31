@@ -283,3 +283,26 @@ test "what looks like a hit is one, and what looks like a miss is none" {
     assert hits > 40 && misses > 10
     if odd_hits * 20 > hits || odd_misses * 6 > misses { assert "$odd_hits of $hits hits, $odd_misses of $misses misses: $text" == "" }
 }
+
+test "a missed breath goes past somebody close too, and a wall stops a shot that would have missed" {
+    for far in [1.5f64, 3.0, 8.0] {
+        for side in 0u32..2 {
+            let a = hoozap_moves.Attack { kind: slizzle_moves.FLAME_BREATH, of: facts(slizzle_moves.FLAME_BREATH), form: 8, missed: true, finds: side, way: math.Vec3.new(0.0, 0.0, -1.0), now: [0.0, 0.0, -far] }
+            for k in 0..100u64 {
+                a.time = k.to_f32() * 0.02
+                let l = slizzle_moves.Lights {}
+                fire(a, 1.0).show(snake_of(a, 1.0), mut l)
+                for i in 0..l.n { assert off_fire(l, i * slizzle_moves.LIGHT, math.Vec3.new(0.0, 0.0, (-far).to_f32()), false) > 0.6 }
+            }
+        }
+    }
+    let shot = hoozap_moves.Attack { kind: slizzle_moves.EMBER_SPIT, of: facts(slizzle_moves.EMBER_SPIT), form: 8, missed: true, walled: true, way: math.Vec3.new(0.0, 0.0, -1.0), now: [0.0, 0.0, -6.0], time: 1.0 }
+    assert !fire(shot, 1.0).past && fire(shot, 1.0).at == shot.now
+}
+
+test "a lunge finds somebody close who comes fast" {
+    for go in [-6.0f32, 6.0, 16.0] {
+        let p = plan(hoozap_moves.Attack {}, slizzle_moves.BLAZE_LUNGE, hoozap_moves.Bird { form: 8, x: 0.0, y: 0.0, z: 0.0 }, hoozap_moves.Wish {}, [hoozap_moves.Life { z: -3.0, y: 0.0, who: 7, go: math.Vec3.new(0.0, 0.0, go) }], 0)
+        assert p.aimed == 7
+    }
+}
