@@ -44,7 +44,7 @@ What building the first creature and the first biome taught us. `docs/creatures.
 
 - Version 0.0.26, fixed in every `package.blood`. Packages can use each other only as members of `workspace.blood`; it names the version, and its members must not. Its own guide is `share/skill/SKILL.md` in the installed toolchain, and `blood guide` lists more. Read it before writing Blood; the language is young and changes.
 - `cd` into the package, then `blood test --release` while working. `blood check` and `blood lint` once at the end. `./check.sh` does it for all packages.
-- Each package has at least one test. Exports start with the package's name: `voltwood_tile`.
+- Each package has at least one test. Exports start with the package's name: `voltwood_land`.
 - A file is one subject, starts with `///` saying what it is, and stays readable: another session continues it without you.
 - Places in the world are `f64`. Turn them into `f32` only after taking the camera's or the tile's place away.
 - State that lives on between calls stays behind a handle of `std.hot`. A handle is a `u64`, which is a `bigint` in TypeScript.

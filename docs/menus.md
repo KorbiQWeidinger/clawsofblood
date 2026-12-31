@@ -83,8 +83,6 @@ Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30
 - The entry of a biome also holds the grid of its assets.
 - Back always leads one step up: 3D page, entry, index, game. Where somebody came from that very page, it returns to the same place on it (`Look`). An attack of an evolved form leads to the moves of the first form if it has no page of its own.
 
-What is in `earlier/` gets no page.
-
 **To add something, write one line:**
 
 | New | Where |

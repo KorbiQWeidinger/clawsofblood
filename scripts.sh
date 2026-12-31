@@ -15,7 +15,7 @@ check)
   rm -rf build/doors
   mkdir -p build/doors
   doors=$(pwd)/build/doors
-  for package in $(find play net engine/drops creatures biomes sounds earlier -name package.blood 2>/dev/null | sort); do
+  for package in $(find play net engine/drops creatures biomes sounds -name package.blood 2>/dev/null | sort); do
     name=$(sed -n 's/^ *name: "\(.*\)".*/\1/p' "$package")
     entry=$(sed -n 's/^ *entry: "\(.*\)".*/\1/p' "$package")
     [ -n "$entry" ] || continue # a package that only others use has no exports

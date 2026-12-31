@@ -1,35 +1,6 @@
 /// How rock breaks: into angular blocks with flat faces, cracks between them, and level ledges.
 namespace voltwood
 
-/// The block of broken rock a place belongs to: its number and its heart.
-@derive(Copy)
-pub struct Block {
-    pub i: i64
-    pub j: i64
-    pub x: f64
-    pub z: f64
-}
-
-/// Blocks about `w` metres wide that fill the plane with straight sides.
-pub fn block_at(x: f64, z: f64, w: f64, seed: u32) -> Block {
-    let i = std.f64.floor(x / w).to_i64()
-    let j = std.f64.floor(z / w).to_i64()
-    let best = Block { i, j, x, z }
-    let near: f64 = 1.0e18
-    for b in j - 1..=j + 1 {
-        for a in i - 1..=i + 1 {
-            let cx = (a.to_f64() + 0.12 + 0.76 * rnd(a, b, seed).to_f64()) * w
-            let cz = (b.to_f64() + 0.12 + 0.76 * rnd(a, b, seed + 1).to_f64()) * w
-            let d = (x - cx) * (x - cx) + (z - cz) * (z - cz)
-            if d < near {
-                near = d
-                best = Block { i: a, j: b, x: cx, z: cz }
-            }
-        }
-    }
-    best
-}
-
 /// The three corners of the triangle a place lies in, on a grid of triangles with sides `w` long, and how much each counts.
 ///
 /// Whatever is known only at the corners becomes flat faces that meet in straight edges, without a gap anywhere.
