@@ -130,7 +130,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
 - **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon and the stone ram do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
-- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
+- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. A line of only two forms may take that in one step, as the ram does. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
 - **In the game** each form is a row of numbers in `creatures/hoozap/moves/creature.blood`: its level, what it adds, the size of its body and where its feet are. Flight, steps, camera and fights ask there and know no form by name. `play/forms.ts` holds the names and what the player chose, `play/flock.ts` draws all forms, each loaded only when somebody near wears it, and `play/evolve.ts` plays the steps from here in the middle of the forest. The forest makes bright things shine, so it weakens their light.
@@ -204,6 +204,8 @@ The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in 
 - **Rock Toss and Quake are Magmole's**, borrowed by their numbers: `left` and `large` in his `Attack` say where on the body they begin and how large the stones are. Only the pose is the ram's.
 - **Rock Step can be shared.** `step_height` follows only from the time. Whoever holds the world adds `Attack.lifts` to the height of the ground, for everybody, as long as the pillar stands, even if its owner has begun something else.
 - **Canyon Charge** does from 45% to all of its damage, by how far it has run.
+- **`Attack.touch` asks where a target was and where it is.** The charge hits whoever its horns pass, measured from where both really are, so somebody who runs toward it or away is hit once and never twice. It hits on slopes too.
+- **An attack begins where the ram stands when it strikes**, not where the button was pressed, because out of a gallop it still slides on. While it falls it can't begin one.
 - **Its rocks** (`rocks.blood`) are solid: the pillar, rings of slabs, boulders. Each is one line of 12 numbers, like the fires.
 
 ## Attacks

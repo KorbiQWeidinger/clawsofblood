@@ -35,8 +35,9 @@ declare const RAM_MOVES: string;
     const from = (l: Lens, p: Vec3): Lens => { const lens = l.lens.slice(); for (let r = 0; r < 4; r++) lens[12 + r] += lens[r] * p[0] + lens[4 + r] * p[1] + lens[8 + r] * p[2]; return { ...l, lens, eye: [l.eye[0] - p[0], l.eye[1] - p[1], l.eye[2] - p[2]] }; };
     // What throws a shadow: a joint, a place on it when Ramolith stands still, and how wide it is. And how large each form is.
     const SHADES = [[0, 0, .86, -.4, .36], [1, 0, .86, 0, .38], [1, 0, .86, .3, .36], [3, 0, 1.4, .6, .2], [3, .5, 1.5, .4, .26], [3, -.5, 1.5, .4, .26], [7, .27, .1, .34, .16], [10, -.27, .1, .34, .16], [13, .26, .1, -.43, .16], [16, -.26, .1, -.43, .16]], SIZE = [.5, 1];
+    // The climb is seen more from the side, along the edges of the rock.
     const draw = (view: View, w: number, h: number, free = 1) => {
-      const m = seen, far = view.far / 10 * m[8] / .72 / Math.max(.75, free), l = lensAt(view.yaw, Math.max(.02, view.pitch), far, [m[5], m[6] + .80 * SIZE[stage] + .02 * m[8], m[7]], w, h, 1 - free), place: Vec3 = [m[0], m[1], m[2]], mine = from(l, place);
+      const m = seen, yaw = view.yaw + .55 * m[10], far = view.far / 10 * m[8] / .72 / Math.max(.75, free), l = lensAt(yaw, Math.max(.02, x.pebbleat_moves_sight(id, yaw, view.pitch, far)), far, [m[5], m[6] + .80 * SIZE[stage] + .02 * m[8], m[7]], w, h, 1 - free), place: Vec3 = [m[0], m[1], m[2]], mine = from(l, place);
       const s = standing(1); s[Stance.yaw] = m[3]; s[Stance.charge] = m[4]; s[Stance.blink] = blink(clock); s.set(m.subarray(32, 68), Stance.rig);
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); form.draw(mine, s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the page of the ram' moves into the folder given as first argument. With a
+# Builds the page of the ram's moves into the folder given as first argument. With a
 # second one the page has been built already, for another form's address.
 set -eu
 out=$1

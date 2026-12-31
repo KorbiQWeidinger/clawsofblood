@@ -45,6 +45,13 @@ pub fn pose_of(m: Ram, a: Attack, clock: f32) -> [f32; 36] {
         j[28 + k * 2] = (ahead - rest) / b.k + air * (if k < 2 { 0.16 } else { -0.10f32 })
         j[29 + k * 2] = (high + m.feet[k]) / b.k + 0.14 * air
     }
+    // Before a high step a foreleg would fold into his chest: he rises and draws back from the wall instead.
+    let folds: f32 = 0.0
+    for k in 0..2 { folds = std.f32.max(folds, j[29 + k * 2] - b.fore / b.k * sn - 0.34) }
+    j[0] += 0.42 * folds
+    j[1] += 0.55 * folds
+    j[20] -= 0.36 * folds
+    j[11] -= 0.35 * folds
     a.act(mut j)
     j
 }

@@ -27,7 +27,7 @@ priv fn Leg.off(l: Leg, p: math.Vec3) -> (f32, f32) {
     let (d1, t1) = rod(l.way[1], l.way[2], [l.fat[1] * 0.96, l.fat[2]], p)
     // Below the fetlock it widens to a cuff of stone over the hoof.
     let foot = [l.hoof[0], l.way[2][1] * 0.42, l.hoof[2]]
-    let (d2, t2) = rod(l.way[2], foot, [l.fat[2], l.fat[2] * 1.16], p)
+    let (d2, t2) = rod(l.way[2], foot, [l.fat[2], l.fat[3]], p)
     let d = melt(melt(d0, d1, l.fat[1] * 0.5), d2, l.fat[2] * 0.4)
     let u = if d0 <= d1 && d0 <= d2 { t0 } else if d1 <= d2 { 1.0 + t1 } else { 2.0 + t2 }
     (std.f32.max(d, l.way[2][1] * 0.38 - p.y), u)
@@ -41,6 +41,11 @@ priv fn Plan.head(c: Plan, p: math.Vec3) -> f32 {
     let k = c.eye_r
     let d = melt(c.skull.off(p), c.cheek.off(p), k * 1.4)
     d = melt(d, melt(c.bridge.off(p), c.muzzle.off(p), k), k * 1.6)
+    if c.chin > 0.0 {
+        let chin = [0.0f32, c.muzzle.mid[1] - c.muzzle.size[1] * 0.55, c.muzzle.mid[2] - 0.01 * c.k]
+        let (beard, _) = rod(chin, [0.0f32, chin[1] - c.chin, chin[2] - c.chin * 0.45], [0.040 * c.k, 0.014 * c.k], p)
+        d = melt(d, beard, 0.03 * c.k)
+    }
     // The brow stands out over the eye.
     let q = p.sub(v3(c.eye[0], c.eye[1] + k * 0.95, c.eye[2] + k * 0.05))
     let along = std.f32.clamp(q.x, -k * 0.9, k * 0.9)

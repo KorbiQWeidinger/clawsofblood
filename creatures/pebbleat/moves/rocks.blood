@@ -5,14 +5,11 @@ namespace pebbleat_moves
 
 /// A pillar on the ground at `at`, `size` thick on each side, that stands `way[0]` metres out of it. `time` is how long it has.
 pub const PILLAR: f32 = 31.0
-/// `way[0]` slabs in a ring `size` metres round `at`, `more` metres tall, as far out of the ground as `strong`.
+/// `way[0]` slabs in a ring `size` metres round `at`, `more` metres tall, as far out of the ground as `strong`. In the direction
+/// `way[2]` the ring is open: `way[1]` is 0 for closed and 1 for half of it.
 pub const SLABS: f32 = 32.0
 /// A boulder at `at`, `size` thick on each side, that tumbles with `time`.
 pub const BOULDER: f32 = 33.0
-
-/// Corners of one line, and of the ground.
-pub const ROCK_CORNERS: u32 = 1728
-pub const GROUND_CORNERS: u32 = 117600
 
 /// The steps of rock he climbs in the move that shows it: two terraces up, one down, and one he jumps from. Mirrored in GROUND_V.
 pub fn terraces(z: f32) -> f32 {
@@ -33,7 +30,7 @@ void main(){
     int corner=id%36, i=id/36, face=corner/6, c=corner%6; vec3 own=h3(float(i)+seed*51.,seed), two=h3(float(i)+300.,seed+4.); none=none||float(i)>=C.x;
     vec2 uv=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vec3 q=face<2?vec3(uv,face==0?1.:-1.):face<4?vec3(face==2?1.:-1.,uv):vec3(uv.y,face==4?1.:-1.,uv.x);
     float k=dot(step(0.,q),vec3(1.,2.,4.)); vec3 knock=h3(float(i)*8.+k,seed+7.); vUp=q.y*.5+.5;
-    float a=6.2832*(float(i)+.35*(own.x-.5))/C.x, wide=B.w*6.2832/C.x*(.40+.16*own.y), tall=C.w*(.72+.45*two.x); vec3 way=vec3(sin(a),0.,cos(a)), side=vec3(way.z,0.,-way.x);
+    float a=6.2832*(float(i)+.35*(own.x-.5))/C.x, wide=B.w*6.2832/C.x*(.40+.16*own.y), tall=C.w*(.72+.45*two.x); vec3 way=vec3(sin(a),0.,cos(a)), side=vec3(way.z,0.,-way.x); none=none||cos(a-C.z)>1.-C.y;
     vec3 s=vec3(wide*(q.y>0.?.66:1.),tall*.5,wide*.42*(q.y>0.?.55:1.)); q=q*s*(.80+.36*knock); if(q.y>0.) q.y+=tall*.16*(knock.x-.5);
     float lean=.16+.22*two.y, late=clamp(A.y*1.3-.3*two.z,0.,1.); vec3 w=side*q.x+way*(q.z*cos(lean)+(q.y+tall*.5)*sin(lean))+vec3(0.,(q.y+tall*.5)*cos(lean)-q.z*sin(lean),0.);
     p=B.xyz+way*B.w*(.94+.12*own.z)+w-vec3(0.,(tall*1.25)*(1.-late)+.08*tall,0.); vQ=q+own*9.; vOwn=own.x; vHot=exp(-max(A.z,0.)*1.0);

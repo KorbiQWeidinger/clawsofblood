@@ -6,19 +6,26 @@ pub const HAMMER_FACTS: rules.Facts = rules.Facts { number: HORN_HAMMER, key: "h
 const HEART: f32 = 1.3
 const ROUND: f32 = 2.4
 const LESS: f32 = 0.40
-/// How far before him his horns come down, for a might of 1.
+/// The second in which he leaps.
+pub const LEAPS: f32 = 0.30
+/// How far before him his horns come down, for a might of 1, and how far before the middle of the target.
 const AHEAD: f32 = 1.05
+const SHORT: f32 = 0.35
 
-/// How far he leaps: so that his horns come down on the target.
-pub fn Attack.hammer_goal(a: Attack, target: f32) -> f32 { std.f32.clamp(target - AHEAD * build(a.stage).might, 0.0, HAMMER_FACTS.reach - AHEAD * build(a.stage).might) * (if a.many > 0 { 1.0 } else { 0.35 }) }
-pub fn Attack.hammer_goes(a: Attack, t: f32) -> f32 { a.far * smooth(0.30, HAMMER_FACTS.windup, t) }
+/// How far he leaps: so that his horns come down on the target and not in it.
+pub fn Attack.hammer_goal(a: Attack, target: f32) -> f32 { std.f32.clamp(target - SHORT - AHEAD * build(a.stage).might, 0.0, HAMMER_FACTS.reach - AHEAD * build(a.stage).might) * (if a.many > 0 { 1.0 } else { 0.35 }) }
+pub fn Attack.hammer_goes(a: Attack, t: f32) -> f32 { a.far * smooth(LEAPS, HAMMER_FACTS.windup, t) }
 /// Where his horns come down.
-priv fn Attack.struck(a: Attack) -> [f64; 3] { place(a.from, a.yaw, 0.0, 0.0, a.far + AHEAD * build(a.stage).might) }
+pub fn Attack.strike(mut a: Attack, near: Near) {
+    a.rise = near.rise
+    a.tilt = near.tilt
+    a.blow = a.on_hill(a.place, place(a.place, a.yaw, 0.0, 0.0, AHEAD * build(a.stage).might))
+}
 
 pub fn Attack.hammer_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     if !just(was, a.time, HAMMER_FACTS.windup) { return 0.0 }
-    let d = flat(a.struck(), at) - girth * 0.5
-    let high = (at[1] - a.from[1]).to_f32()
+    let d = flat(a.blow, at) - girth * 0.5
+    let high = a.over(a.blow, at)
     if d > ROUND || high > 2.0 + girth || high < -1.6 { 0.0 } else if d < HEART { 1.0 } else { LESS }
 }
 
@@ -51,18 +58,19 @@ pub fn Attack.hammer_show(a: Attack, mut out: Seen) {
     let t = a.time
     let s = t - HAMMER_FACTS.windup
     if s < 0.0 { return }
-    let at = a.struck()
+    let at = a.blow
     let b = build(a.stage)
     let gone = 1.0 - smooth(1.3, 2.0, s)
     // The ground bursts in a star, and what lay on it flies up.
     for i in 0..6 {
         let way = a.yaw + 0.35 + 1.0472 * i.to_f32() + 0.3 * std.f32.sin(i.to_f32() * 7.0 + a.seed())
-        let end = place(at, way, 0.0, 0.0, ROUND * mix(0.85, 1.15, 0.5 + 0.5 * std.f32.sin(i.to_f32() * 3.7 + a.seed())))
+        let end = a.on_hill(at, place(at, way, 0.0, 0.0, ROUND * mix(0.85, 1.15, 0.5 + 0.5 * std.f32.sin(i.to_f32() * 3.7 + a.seed()))))
         out.lights.add(slizzle_moves.Light { what: magmole_moves.CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at, size: 0.30, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat(s / 0.12) })
     }
     out.lights.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: 1.0 - smooth(0.10, 0.34, s), time: t, seed: a.seed(), at, size: 0.5 + 7.0 * s, way: [0.5, 0.0, 0.0], more: 0.55 })
     out.lights.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(-0.02, 0.03, 0.8, 1.9, s), time: t, seed: a.seed(), at, size: 1.6 })
     out.lights.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed(), at, size: 2.4 })
-    out.rocks.add(slizzle_moves.Light { what: SLABS, strong: hill(0.0, 0.09, 0.9, 1.6, s), time: s, seed: a.seed(), at, size: 1.15 * mix(0.7, 1.0, b.k), way: [9.0, 0.0, 0.0], more: 0.62 * mix(0.55, 1.0, sat((b.k - 0.6) / 0.4)) })
+    // The ring of slabs is open to his side, so that he is seen.
+    out.rocks.add(slizzle_moves.Light { what: SLABS, strong: hill(0.0, 0.09, 0.9, 1.6, s), time: s, seed: a.seed(), at, size: if a.stage == 0 { 0.85 } else { 1.15 }, way: [9.0, 0.75, a.yaw + std.f32.PI], more: if a.stage == 0 { 0.24 } else { 0.55 } })
     out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed(), at, size: 1.5, way: [0.35, 0.0, 0.0], more: 40.0 })
 }

@@ -9,7 +9,8 @@ pub const STEEP: f32 = 2.3
 const ASIDE: f32 = 0.9
 /// How fast he falls, in metres a second for every second.
 const PULLS: f32 = 15.0
-/// How fast he follows ground that goes down, in metres a second. Where it drops faster he falls.
+/// How fast he follows ground that goes down, in metres a second, besides what his own way takes him down. Where it
+/// drops faster he falls.
 const SINKS_BY: f32 = 9.0
 
 /// What he has to know of the world: the height of the ground under him, how it rises ahead and to his left in metres a metre, how
@@ -67,19 +68,29 @@ pub fn Near.of(m: Ram, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) ->
         let (left, ahead, _) = m.hoof(k)
         near.feet[k] = m.high(left, ahead, ask)
     }
-    for k in 0..3 { near.free[k] = clear(m, m.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask, within) }
+    for k in 0..3 { near.free[k] = if k == 1 { free_ahead(m, m.yaw, FEEL, ask, within) } else { clear(m, m.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask, within) } }
     near
 }
 
+/// The same straight ahead for all of him: his shoulders have to pass too. What is right beside them does not stop him.
+pub fn free_ahead(m: Ram, aim: f32, far: f32, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> f32 {
+    let b = build(m.stage)
+    let free = clear(m, aim, far, ask, within)
+    for side in [-b.wide, b.wide] { free = std.f32.min(free, ways(m, aim, side, b.shy * 0.6, far, ask, within)) }
+    free
+}
 /// How far the way in direction `aim` is free, at most `far` metres. A step down of any height is free, for he jumps.
-pub fn clear(m: Ram, aim: f32, far: f32, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> f32 {
+pub fn clear(m: Ram, aim: f32, far: f32, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> f32 { ways(m, aim, 0.0, 0.0, far, ask, within) }
+/// The same `left` metres beside it, from `skip` metres on.
+priv fn ways(m: Ram, aim: f32, left: f32, skip: f32, far: f32, ask: (f64, f64) -> rules.Spot, within: (f64, f64, f64) -> bool) -> f32 {
     let step: f32 = 0.20
-    let d: f32 = 0.0
+    let d = skip
     let f = form(m.stage)
-    let before = std.f32.max(ask(m.x, m.z).height, m.y.to_f32() - 0.3)
+    let begins = place([m.x, 0.0, m.z], aim, left, 0.0, skip)
+    let before = std.f32.max(ask(begins[0], begins[2]).height, m.y.to_f32() - 0.3)
     while d < far {
         let next = std.f32.min(d + step, far)
-        let p = place([m.x, 0.0, m.z], aim, 0.0, 0.0, next)
+        let p = place([m.x, 0.0, m.z], aim, left, 0.0, next)
         let spot = ask(p[0], p[2])
         if !f.may_enter(spot.kind, spot.depth) || spot.height - before > STEEP * (next - d) + 0.03 || within(p[0], (spot.height + 0.5 * f.large).to_f64(), p[2]) { return d }
         before = spot.height
@@ -121,7 +132,7 @@ pub fn Ram.step(mut m: Ram, wish: rules.Wish, near: Near, dt: f32) {
         m.speed += (want - m.speed) * ease(if want > m.speed { 2.6 } else { 5.0 }, dt)
         if want == 0.0 && m.speed < 0.05 { m.speed = 0.0 }
     }
-    m.slide(m.speed * dt, near)
+    let climbed = m.slide(m.speed * dt, near)
     if near.free[1] <= b.shy { m.speed = 0.0 }
     // Along a wall or a shore he keeps his shoulders clear of it.
     let left = std.f32.max(0.0, b.broad - near.free[0])
@@ -132,26 +143,32 @@ pub fn Ram.step(mut m: Ram, wish: rules.Wish, near: Near, dt: f32) {
         m.x = p[0]
         m.z = p[2]
     }
-    m.settle(near, dt)
+    m.settle(near, climbed, dt)
 }
 
 /// How much shorter a way is on the map than on the slope he stands on.
 pub fn Ram.short(m: Ram) -> f32 { 1.0 / std.f32.sqrt(1.0 + m.rise * m.rise) }
-/// Goes `d` metres ahead over the ground, as far as the way is free, and his legs go along.
-pub fn Ram.slide(mut m: Ram, d: f32, near: Near) {
+/// Goes `d` metres ahead over the ground, as far as the way is free, and his legs go along. Returns by how much the ground has
+/// risen meanwhile.
+pub fn Ram.slide(mut m: Ram, d: f32, near: Near) -> f32 {
     let flat = std.f32.min(d * m.short(), std.f32.max(0.0, near.free[1] - build(m.stage).shy))
     let p = m.spot(0.0, 0.0, flat)
     m.x = p[0]
     m.z = p[2]
-    if m.fall == 0.0 { m.pace += flat / (m.stride() * m.short()) }
+    if m.fall > 0.0 { return 0.0 }
+    m.pace += flat / (m.stride() * m.short())
+    m.y += (near.rise * flat).to_f64()
+    near.rise * flat
 }
-/// How his body follows the ground, and how he falls where there is none.
-pub fn Ram.settle(mut m: Ram, near: Near, dt: f32) {
+/// How his body follows the ground, and how he falls where there is none. `climbed` is what `slide` returned.
+pub fn Ram.settle(mut m: Ram, near: Near, climbed: f32, dt: f32) {
     let b = build(m.stage)
     if m.speed < 0.6 { m.pace += m.spin.abs() * dt * 0.45 * (1.0 - m.speed / 0.6) }
-    let under = near.ground.to_f64()
+    let under = (near.ground + climbed).to_f64()
     m.lands *= 1.0 - ease(6.0, dt)
     if m.fall > 0.0 || m.y - under > (0.45 * b.k).to_f64() {
+        // He leaps clear of the edge, or his rump would hang in the rock.
+        if m.fall == 0.0 && m.speed > 0.3 { m.speed = std.f32.max(m.speed, 3.0 * b.k) }
         m.fall += PULLS * dt
         m.y -= (m.fall * dt).to_f64()
         if m.y <= under {
@@ -162,7 +179,10 @@ pub fn Ram.settle(mut m: Ram, near: Near, dt: f32) {
     } else if m.y > under {
         // Downhill, and on a pillar that sinks, his hooves stay on the ground.
         m.y = std.f64.max(under, m.y - (SINKS_BY * dt).to_f64())
-    } else { m.y += (under - m.y) * ease(26.0, dt).to_f64() }
+    } else {
+        // Uphill, and on a pillar that rises, he hardly sinks into it.
+        m.y = std.f64.max(m.y + (under - m.y) * ease(26.0, dt).to_f64(), under - (0.05 * b.k).to_f64())
+    }
     let there = m.fall == 0.0
     m.rise += ((if there { near.rise } else { -0.25f32 }) - m.rise) * ease(if there { 11.0 } else { 4.0 }, dt)
     m.tilt += ((if there { near.tilt } else { 0.0f32 }) - m.tilt) * ease(9.0, dt)

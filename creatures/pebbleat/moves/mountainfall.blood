@@ -12,28 +12,34 @@ const SKY_HIGH: f32 = 13.0
 const BROKEN: f32 = 1.0
 
 priv fn lands_at(i: u64) -> f32 { FALL_FACTS.windup + RAINS * i.to_f32() / (ROCKS - 1).to_f32() }
-/// Where boulder `i` lands, how large it is, and whether it is meant for a target.
-priv fn Attack.boulder(a: Attack, i: u64) -> ([f64; 3], f32, bool) {
+/// Where boulder `i` lands and how large it is.
+pub fn Attack.boulder(a: Attack, i: u64) -> ([f64; 3], f32) {
     let n = i.to_f32() + a.seed() * 2.7
     let turn = n * 2.39996
     let slot = i % 3
     if slot < a.many {
         let (sn, cs) = std.f32.sin_cos(turn)
-        return ([a.at[slot][0] + (0.22 * sn).to_f64(), a.feet[slot], a.at[slot][2] + (0.22 * cs).to_f64()], 0.62, true)
+        return ([a.at[slot][0] + (0.22 * sn).to_f64(), a.rain[i], a.at[slot][2] + (0.22 * cs).to_f64()], 0.62)
     }
     let r = 2.0 + 1.3 * (0.5 + 0.5 * std.f32.sin(n * 5.3))
     let (sn, cs) = std.f32.sin_cos(turn)
-    ([a.at[0][0] + (r * sn).to_f64(), a.feet[0], a.at[0][2] + (r * cs).to_f64()], 0.34 + 0.16 * (0.5 + 0.5 * std.f32.sin(n * 3.1)), a.many == 0)
+    ([a.at[0][0] + (r * sn).to_f64(), a.rain[i], a.at[0][2] + (r * cs).to_f64()], 0.34 + 0.16 * (0.5 + 0.5 * std.f32.sin(n * 3.1)))
 }
 
-/// Each target gets hurt by its own three boulders. Whoever stands where the others come down is hit by those.
+priv fn Attack.reached(a: Attack, i: u64, at: [f64; 3], girth: f32) -> bool {
+    let (p, size) = a.boulder(i)
+    let high = (at[1] - p[1]).to_f32()
+    flat(p, at) < BROKEN * size / 0.62 + girth * 0.5 && high < 1.6 + girth && high > -1.2
+}
+/// Each target gets hurt by its own three boulders. Whoever stands where the others come down is hit by those. Of every three
+/// only the first one hurts the same one, however close together they stand.
 pub fn Attack.fall_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     let sum: f32 = 0.0
     for i in 0..ROCKS {
         if !just(was, a.time, lands_at(i)) { continue }
-        let (p, size, _) = a.boulder(i)
-        let high = (at[1] - p[1]).to_f32()
-        if flat(p, at) < BROKEN * size / 0.62 + girth * 0.5 && high < 1.6 + girth && high > -1.2 { sum += 1.0 / FALL_FACTS.parts.to_f32() }
+        let first = a.reached(i, at, girth)
+        for k in (i / 3 * 3)..i { first = first && !a.reached(k, at, girth) }
+        if first { sum += 1.0 / FALL_FACTS.parts.to_f32() }
     }
     sum
 }
@@ -58,13 +64,13 @@ pub fn fall_pose(mut j: [f32; 36], t: f32) {
 pub fn Attack.fall_show(a: Attack, mut out: Seen) {
     let t = a.time
     for i in 0..ROCKS {
-        let (p, size, _) = a.boulder(i)
+        let (p, size) = a.boulder(i)
         let s = t - lands_at(i)
         if s < 0.0 {
             // A boulder falls faster and faster.
             let k = 1.0 + s / FALLS
             if k > 0.0 { out.rocks.add(slizzle_moves.Light { what: BOULDER, time: t * 1.2 + i.to_f32(), seed: a.seed() + i.to_f32(), at: [p[0], p[1] + (SKY_HIGH * (1.0 - k * k) + size * 0.7).to_f64(), p[2]], size }) }
-            if i % 3 < std.num.max(a.many, 1) && s > -0.75 { out.lights.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: 0.8 * hill(-0.75, -0.5, 0.0, 0.3, s), time: t, seed: a.seed() + i.to_f32(), at: p, size: size * 1.9 }) }
+            if s > -0.75 { out.lights.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: 0.8 * hill(-0.75, -0.5, 0.0, 0.3, s), time: t, seed: a.seed() + i.to_f32(), at: p, size: size * 1.9 }) }
         } else {
             out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed() + i.to_f32() * 1.3, at: p, size: size * 1.9, way: [0.12, 0.0, 0.0], more: 24.0 })
             if s < 0.4 { out.lights.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: (0.9 - smooth(0.08, 0.30, s)) * size / 0.62, time: t, seed: a.seed() + i.to_f32(), at: p, size: 0.3 + 5.0 * s, way: [0.4, 0.0, 0.0], more: 0.45 }) }
