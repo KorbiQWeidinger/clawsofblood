@@ -781,3 +781,47 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
         _ => false,
     }
 }
+
+/// A piece of something solid: the middle of its foot, how tall it is, and how wide at the foot and at the top.
+@derive(Copy)
+pub struct Block { pub at: math.Vec3, pub tall: f32, pub wide: f32, pub top: f32 }
+
+/// Something solid in upright pieces, a little rounder than [[inside]] has it, for whoever flies past.
+pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
+    let out: Vec<Block> = []
+    match kind {
+        GREAT_TREE | TREE => {
+            let t = tree_of(number, kind == GREAT_TREE)
+            let m = Mesh.new(hash(number.to_i64(), if kind == GREAT_TREE { 11 } else { 12 }, WORLD), 2)
+            m.bits()
+            let s = m.stem(t)
+            for q in [0.0f32, 0.34, 0.67] {
+                let c = s.at(t, q + 0.165)
+                let foot = s.at(t, q).y
+                out.push(Block { at: v3(c.x, foot, c.z), tall: s.at(t, q + 0.33).y - foot, wide: t.trunk * (if q == 0.0 { 1.6 } else { 0.95 }), top: t.trunk * 0.85 })
+            }
+        },
+        BOULDER | BLOCK_OF_ICE => {
+            let icy = kind == BLOCK_OF_ICE
+            let size = if icy { ice_size(number) } else { stone_size(number, false) }
+            let flat = if icy { 0.62 } else { squat(number) }
+            out.push(Block { at: math.Vec3.ZERO, tall: size * (0.3 + 0.8 * flat), wide: size * 0.95, top: size * 0.6 })
+        },
+        NEEDLE => { for q in splinters(number) { out.push(Block { at: v3(q.x + q.lx * q.tall * 0.4, 0.0, q.z + q.lz * q.tall * 0.4), tall: q.tall, wide: q.wide, top: q.wide * 0.4 }) } },
+        ARCH => {
+            let l = bow(number)
+            for i in 0..=10 { out.push(Block { at: l.at[i].sub(v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
+        },
+        DEN => {
+            // Its walls without the door, and its roof.
+            let n = den_of(number)
+            for k in 2..=12 {
+                let e = around(std.f32.PI * 0.5 - k.to_f32() / 14.0 * std.f32.TAU).scale(n.r * 0.86)
+                out.push(Block { at: v3(e.x, 0.0, e.z), tall: n.tall * 0.62, wide: n.r * 0.22, top: n.r * 0.2 })
+            }
+            out.push(Block { at: v3(0.0, n.tall * 0.82, 0.0), tall: n.tall * 0.16, wide: n.r * 0.7, top: n.r * 0.4 })
+        },
+        _ => {},
+    }
+    out
+}

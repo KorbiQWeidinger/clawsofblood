@@ -316,7 +316,7 @@
       cam, Q, get clock() { return clock; }, set clock(v) { clock = v; }, get instant() { return instant; }, set instant(v) { instant = v; }, get growing() { return world.growing; },
       solid(w, h) { solids(w, h); return drawn.triangles; },
       sky() { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); use(P.sky); full(); },
-      smoke(w, h, to) { const n = puff(); if (n) { bind(2, grain, gl.TEXTURE_3D); veils(n, w / to.w, h / to.h); } },
+      smoke(w, h, to, depth) { const n = puff(); if (n) { bind(4, depth); bind(2, grain, gl.TEXTURE_3D); veils(n, w / to.w, h / to.h); } },
       glow() { motes(); },
       stop() {
         hands.forEach(w => w.terminate()); for (const b of blocks) if (b) { gl.deleteVertexArray(b.va); gl.deleteBuffer(b.corners); gl.deleteBuffer(b.list); }

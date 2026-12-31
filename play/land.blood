@@ -9,9 +9,18 @@ const ROOF: [f32; 2] = [85.0, 125.0]
 /// How much room his body needs around it in the air. His wings give way.
 const GIRTH: f32 = 0.95
 
-/// The ground at a place outside Voltwood, with the water or the lava on it.
-pub fn spot(biome: u32, x: f64, z: f64) -> rules.Spot { if biome == border.CORALMERE { coralmere.spot(x, z) } else { cinderscar.spot(x, z) } }
-priv fn summit(biome: u32) -> f32 { if biome == border.CORALMERE { coralmere.SUMMIT } else { cinderscar.SUMMIT } }
+/// The ground at a place outside Voltwood, with the water or the lava on it. What hangs over it is in [[Wood.above]].
+pub fn spot(biome: u32, x: f64, z: f64) -> rules.Spot {
+    match biome {
+        border.CORALMERE => coralmere.spot(x, z),
+        border.CINDERSCAR => cinderscar.spot(x, z),
+        border.RIMEFALL => rimefall.spot(x, z),
+        _ => echospire.spot(x, z),
+    }
+}
+priv fn summit(biome: u32) -> f32 {
+    match biome { border.CORALMERE => coralmere.SUMMIT, border.CINDERSCAR => cinderscar.SUMMIT, border.RIMEFALL => rimefall.SUMMIT, _ => echospire.SUMMIT }
+}
 
 /// The ground below somebody at height `y`. The sea and the lava count: nobody gets below them.
 pub fn under(x: f64, y: f64, z: f64) -> f32 {
@@ -56,8 +65,38 @@ pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32, tall: f32 =
 /// The shape of a trunk that is told as a `border.Pillar`: `tall`, and as thick as `wide` below and `top` above.
 const PILLAR: u32 = 1000
 
-/// The trunks around him.
-pub struct Wood { pub all: Vec<Trunk> = [] }
+/// The trunks around him, and the bridges and floating rocks he can stand on.
+pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [] }
+
+/// A square of Echospire: what stands there and what hangs over it. Finding that out takes a few milliseconds, so it is kept, and
+/// new squares are looked at one after the other before he gets there, see [[Wood.ahead]].
+struct Plot { i: i64, j: i64, all: Vec<border.Pillar>, above: echospire.Above }
+const PLOT: f64 = 32.0
+
+priv fn Wood.plot(mut w: Wood, i: i64, j: i64) -> bool {
+    for p in w.plots { if p.i == i && p.j == j { return false } }
+    let x = i.to_f64() * PLOT
+    let z = j.to_f64() * PLOT
+    if border.within(border.ECHOSPIRE, x + PLOT * 0.5, z + PLOT * 0.5) < -40.0 { return false }
+    let above = echospire.above_in(x, z, x + PLOT, z + PLOT)
+    w.plots.push(Plot { i, j, all: echospire.pillars_in(above, x, z, x + PLOT, z + PLOT), above })
+    true
+}
+
+/// Looks at one new square around him. Once in every step.
+pub fn Wood.ahead(mut w: Wood, x: f64, z: f64) {
+    if !border.OPEN || border.within(border.ECHOSPIRE, x, z) < -110.0 { return }
+    let far = REACH + 26.0
+    for j in std.f64.floor((z - far) / PLOT).to_i64()..=std.f64.floor((z + far) / PLOT).to_i64() {
+        for i in std.f64.floor((x - far) / PLOT).to_i64()..=std.f64.floor((x + far) / PLOT).to_i64() { if w.plot(i, j) { return } }
+    }
+}
+
+/// The trunks of `new`, with what is already known of Echospire.
+pub fn Wood.renew(mut w: Wood, new: Wood) {
+    w.all = new.all.clone()
+    w.above = echospire.Above {}
+}
 
 /// How far around him trunks have to be known.
 pub const REACH: f64 = 44.0
@@ -70,6 +109,27 @@ pub fn Wood.beyond(mut w: Wood, x: f64, z: f64) {
     }
     if border.within(border.CINDERSCAR, x, z) > -70.0 {
         for p in cinderscar.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.CINDERSCAR, p) }
+    }
+    if border.within(border.RIMEFALL, x, z) > -70.0 {
+        for p in rimefall.pillars_in(x - REACH, z - REACH, x + REACH, z + REACH) { w.pillar(border.RIMEFALL, p) }
+    }
+    if border.within(border.ECHOSPIRE, x, z) > -70.0 {
+        for j in std.f64.floor((z - REACH) / PLOT).to_i64()..=std.f64.floor((z + REACH) / PLOT).to_i64() {
+            for i in std.f64.floor((x - REACH) / PLOT).to_i64()..=std.f64.floor((x + REACH) / PLOT).to_i64() { let _ = w.plot(i, j) }
+        }
+        let k: u64 = 0
+        while k < w.plots.len() {
+            let far = std.f64.max(((w.plots[k].i.to_f64() + 0.5) * PLOT - x).abs(), ((w.plots[k].j.to_f64() + 0.5) * PLOT - z).abs())
+            if far > REACH + 80.0 {
+                try { let _ = w.plots.remove(k)? } catch { std.NotFound { .. } => return }
+                continue
+            }
+            if far < REACH + PLOT * 0.5 {
+                w.above.add(w.plots[k].above)
+                for q in w.plots[k].all { w.pillar(border.ECHOSPIRE, q) }
+            }
+            k += 1
+        }
     }
 }
 priv fn Wood.pillar(mut w: Wood, biome: u32, p: border.Pillar) {
@@ -134,7 +194,8 @@ pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32, girth: f32) -> boo
         let dx = (t.x - x).to_f32()
         let dz = (t.z - z).to_f32()
         let d = dx * dx + dz * dz
-        if d > 324.0 { continue }
+        // Only a floating rock is this wide.
+        if d > (if t.shape == PILLAR { 900.0 } else { 324.0 }) { continue }
         let r = t.wide(y)
         if r > 0.0 && d < (r + girth) * (r + girth) { return true }
     }
@@ -224,6 +285,13 @@ pub fn too_deep(x: f64, z: f64) -> bool {
     let biome = border.here(x, z)
     biome != border.VOLTWOOD && bars(spot(biome, x, z))
 }
+/// Whether that lies right before his feet, at height `feet`. From a bridge high above it he may walk on into the air.
+fn keeps_off(x: f64, feet: f32, z: f64) -> bool {
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { return false }
+    let s = spot(biome, x, z)
+    bars(s) && s.top() > feet - 2.0
+}
 fn bars(s: rules.Spot) -> bool { s.kind == rules.MOLTEN || s.depth > 0.6 }
 
 /// Pushes him out of walls and trunks, along which he slides. Returns whether he touched something.
@@ -248,7 +316,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
         // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
-        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && !walks(b) && too_deep(px, pz)) { continue }
+        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && !walks(b) && keeps_off(px, y - b.body().stand(), pz) && w.above.top(px, y, pz) is .None) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }
@@ -350,6 +418,11 @@ pub fn Sky.near(mut s: Sky, x: f64, z: f64) {
             if s.cells.contains((i + a, j + b)) { continue }
             s.cells.push((i + a, j + b))
             if lift_in(i + a, j + b) is .Some(l) { s.all.push(l) }
+            // In Echospire the light below a floating rock carries him up to it.
+            let (x0, z0) = ((i + a).to_f64() * CELL, (j + b).to_f64() * CELL)
+            if border.here(x0 + CELL * 0.5, z0 + CELL * 0.5) == border.ECHOSPIRE {
+                for p in echospire.floaters_in(x0, z0, x0 + CELL, z0 + CELL) { s.all.push(Lift { x: p.x, z: p.z, wide: echospire.floater_reach(p.shape) * p.size * 0.62, fast: 4.5, top: p.y }) }
+            }
             if some { return }
         }
     }
@@ -380,6 +453,8 @@ pub fn Sky.air(s: Sky, x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
     let biome = border.here(x, z)
     if biome == border.CORALMERE { up = std.f32.max(up, 3.2 * coralmere.rising(x, y, z)) }
     if biome == border.CINDERSCAR { up = std.f32.max(up, cinderscar.rising(x, y, z)) }
+    if biome == border.RIMEFALL { up = std.f32.max(up, rimefall.rising(x, y, z)) }
+    if biome == border.ECHOSPIRE { up = std.f32.max(up, echospire.rising(x, y, z)) }
     let still: f32 = 0.0
     for l in s.all {
         let dx = (x - l.x).to_f32()
