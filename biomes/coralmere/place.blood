@@ -72,7 +72,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
     for j in j0 - 1..=j1 + 1 {
         for i in i0 - 1..=i1 + 1 {
             for g in groves(i, j) {
-                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 { continue }
+                if g.x < x0 || g.x >= x1 || g.z < z0 || g.z >= z1 || !border.stands(border.CORALMERE, g.x, g.z, rnd(i, j, WORLD + 701 + g.number)) { continue }
                 let kind = if g.great { TREE } else { SMALL_TREE }
                 let k = hash(i * 8 + g.number.to_i64(), j, WORLD + 700)
                 out.push(Stand { shape: kind * 10000 + g.number, x: g.x, y: l.footing(g.x, g.z, if g.great { 2.6 } else { 0.8 }) + 0.1, z: g.z, turn: (k & 1023).to_f32() / 163.0, size: 0.9 + 0.2 * (k >> 10 & 255).to_f32() / 255.0, tint: (k >> 18 & 255).to_f32() / 255.0 })
@@ -90,7 +90,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
                 let side: f64 = if rnd(i, j, s + 2) < 0.5 && !first { -5.4 } else { 5.4 }
                 let x = mx - (nz - mz) / long * side
                 let z = mz + (nx - mx) / long * side
-                if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 { continue }
+                if x < x0 || x >= x1 || z < z0 || z >= z1 || l.way(x, z) < 5.0 || !border.stands(border.CORALMERE, x, z, 0.5) { continue }
                 // Its mouth looks toward the way.
                 let to = std.f32.atan2((mx - x).to_f32(), (mz - z).to_f32())
                 out.push(Stand { shape: SPIRAL * 10000 + 1 + hash(i, j, s + 3) % 3, x, y: l.footing(x, z, 1.4) - 0.15, z, turn: to + 0.7 * (rnd(i, j, s + 4) - 0.5), size: 1.0, tint: 0.5 })
@@ -175,7 +175,7 @@ priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
                 let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
                 if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
                 let roll = rnd(i, j, s + 2)
-                if !colony(kind, x, z, roll) { continue }
+                if !colony(kind, x, z, roll) || !border.stands(border.CORALMERE, x, z, rnd(i, j, s + 5)) { continue }
                 let g = l.ground(x, z)
                 if !wants(kind, g, l.way(x, z), roll) { continue }
                 let free = true

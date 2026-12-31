@@ -45,12 +45,14 @@ declare namespace Reef {
     settle(w: number, h: number, scene?: Scene): Promise<void>;
     shot(w: number, h: number, scene?: Scene): string;
     stop(): void;
+    /** For a picture of the one world, see biomes/lands.ts. */
+    guest?: Lands.Guest & { stop(): void };
   }
 }
 
-const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, clear = false): Promise<Reef.World> => {
+const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, clear = false, host?: Lands.Host): Promise<Reef.World> => {
   type Form = Reef.Form;
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: clear, premultipliedAlpha: true, powerPreference: 'high-performance' })!;
+  const gl = host?.gl ?? canvas.getContext('webgl2', { antialias: false, alpha: clear, premultipliedAlpha: true, powerPreference: 'high-performance' })!;
   if (!gl) throw Error('WebGL 2 is needed, which this browser does not offer');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw Error('floating point render targets are needed, which this device does not offer');
   // See docs/worlds.md, Traps: without it every flat value costs dearly on Apple's chips.
@@ -60,9 +62,10 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   x.__wasm_call_ctors?.();
   const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
-  const CORNER = 24, TILE = 24, TOP = 4, FAR = 860;
+  const CORNER = 24, TILE = 24, TOP = 4, HERE = 2;
+  let FAR = 860;
   // Things are asked for in squares: large ones as far as one can see, small ones only nearby.
-  const LAYERS = [{ wide: 192, far: FAR, large: 1 }, { wide: 48, far: 170, large: 0 }];
+  const LAYERS = [{ wide: 192, far: 860, large: 1 }, { wide: 48, far: 170, large: 0 }];
 
   // Everything is made off the main thread, so that moving never waits for it.
   const source = `let x, out, index, counts, stands; const V = 60000, I = 300000;
@@ -87,18 +90,24 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   const textAt = alloc<Uint8Array>(65536);
   const text = (id: number) => { const n = x.coralmere_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
   const program = (v: number, f: number) => {
-    const p = gl.createProgram();
+    const p = gl.createProgram(), made: WebGLShader[] = [];
     for (const [kind, id] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
       const s = gl.createShader(kind)!; let code = text(id); if (small) code = code.replace('#define STEPS 14', '#define STEPS 8');
-      gl.shaderSource(s, code); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(`shader ${id}: ${gl.getShaderInfoLog(s)}`); gl.attachShader(p, s);
+      gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s); made.push(s);
     }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(`program ${v}: ${gl.getProgramInfoLog(p)}`);
+    gl.linkProgram(p);
     const at: Record<string, WebGLUniformLocation | null> = {}, u = (n: string) => at[n] !== undefined ? at[n] : (at[n] = gl.getUniformLocation(p, n));
-    gl.useProgram(p); ['uGrain', 'uSky', 'uScene', 'uDepth', 'uGlow'].forEach((n, i) => { const l = u(n); if (l) gl.uniform1i(l, i); });
-    return { p, u };
+    return { p, u, check() {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(`program ${v}, ${f}: ${made.map(s => gl.getShaderInfoLog(s)).join('')}${gl.getProgramInfoLog(p)}`);
+      gl.useProgram(p); ['uGrain', 'uSky', 'uScene', 'uDepth', 'uGlow'].forEach((n, i) => { const l = u(n); if (l) gl.uniform1i(l, i); });
+    } };
   };
   type Program = ReturnType<typeof program>;
-  const solid = program(0, 1), solidFade = program(0, 2), paintSky = program(3, 4), skyward = program(3, 5), sea = program(6, 7), pools = program(8, 9), falling = program(10, 11), copy = program(3, 12), grade = program(3, 13);
+  const solid = program(0, 1), solidFade = program(0, 2), paintSky = program(3, 4), skyward = program(3, 5), sea = program(6, 7), pools = program(8, 9), falling = program(10, 11), copy = program(3, 12), grade = program(3, 13), beams = host && program(3, 14);
+  // They are translated side by side. A picture that is already being drawn must not wait for them.
+  const every = [solid, solidFade, paintSky, skyward, sea, pools, falling, copy, grade, ...(beams ? [beams] : [])], parallel = host && gl.getExtension('KHR_parallel_shader_compile');
+  if (parallel) while (!every.every(p => gl.getProgramParameter(p.p, parallel.COMPLETION_STATUS_KHR))) await new Promise(r => setTimeout(r, 30));
+  every.forEach(p => p.check());
   const bind = (unit: number, t: WebGLTexture | null, kind: number = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t); };
   const none = gl.createVertexArray(), drawn = { triangles: 0, calls: 0 };
   const full = () => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); drawn.calls++; };
@@ -118,7 +127,7 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
 
   const uniAt = alloc<Float32Array>(160), uni = () => new Float32Array(x.memory.buffer, uniAt, 40);
   let cut = [0, 0, 0, 0];
-  const use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const c = p.u('uCut'); if (c) gl.uniform4fv(c, cut); };
+  const use = (p: Program) => { gl.useProgram(p.p); gl.uniform4fv(p.u('U'), uni()); const c = p.u('uCut'); if (c) gl.uniform4fv(c, cut); const b = host && p.u('B'); if (b) gl.uniform4fv(b, host.look); };
 
   // The sky is painted once. It is also what the water mirrors, so blurred copies of it are kept.
   const heaven = target(1024, 512, gl.RGBA16F, 8); bind(1, heaven.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -199,14 +208,16 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   const chosen = new Set<Form>(), live = new Set<Form>(), ground: { f: Form; fade: number }[] = [];
   type Group = { f: Form; fade: boolean; at: number[]; d: number };
   const groups: Group[] = [];
+  const side = (l: number, tx: number, tz: number) => { const s = TILE * 2 ** l; return host ? host.side(HERE, tx * s, tz * s, s) : 1; };
   const square = (l: number, tx: number, tz: number) => {
     const s = TILE * 2 ** l, a = tx * s - cam.x, b = tz * s - cam.z, d = Math.hypot(Math.max(a, 0, -(a + s)), Math.max(b, 0, -(b + s)), Math.max(0, cam.y - 14));
     const f = order(`${l}/${tx}/${tz}`, [tx, tz, l], 0); f.rank = (l === TOP ? -1e7 : -l * 1e4) + d; f.d = d; f.x = tx * s; f.z = tz * s; return f;
   };
   const pick = (l: number, tx: number, tz: number) => {
+    if (!side(l, tx, tz)) return;
     const f = square(l, tx, tz), s = TILE * 2 ** l; if (f.state !== 2) { whole = false; return; }
     if (l > 0 && f.d < s * (f.split ? 1.15 : 1.05) * Q.detail * fine) {
-      const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => square(l - 1, tx * 2 + i, tz * 2 + j));
+      const kids = [[0, 0], [1, 0], [0, 1], [1, 1]].filter(([i, j]) => side(l - 1, tx * 2 + i, tz * 2 + j)).map(([i, j]) => square(l - 1, tx * 2 + i, tz * 2 + j));
       if (kids.every(k => k.state === 2)) { f.split = true; [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([i, j]) => pick(l - 1, tx * 2 + i, tz * 2 + j)); return; }
     }
     f.split = false; chosen.add(f);
@@ -234,9 +245,9 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
       const inside = (x0: number, z0: number, w: number, far: number) => Math.hypot(Math.max(x0 - mx, 0, mx - x0 - w), Math.max(z0 - mz, 0, mz - z0 - w)) < far;
       for (let j = -R - 1; j <= R + 1; j++) for (let i = -R - 1; i <= R + 1; i++) if (inside((rx + i) * s, (rz + j) * s, s, near ?? FAR)) pick(TOP, rx + i, rz + j);
       for (const { wide, far, large } of LAYERS) {
-        const reach = near ?? far * (Q.detail * .3 + .7), C = Math.ceil(reach / wide), ci = Math.floor(mx / wide), cj = Math.floor(mz / wide);
+        const reach = near ?? Math.min(FAR, far) * (Q.detail * .3 + .7), C = Math.ceil(reach / wide), ci = Math.floor(mx / wide), cj = Math.floor(mz / wide);
         for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
-          const X = (ci + i) * wide, Z = (cj + j) * wide, d = i * i + j * j; if (!inside(X, Z, wide, reach)) continue;
+          const X = (ci + i) * wide, Z = (cj + j) * wide, d = i * i + j * j; if (!inside(X, Z, wide, reach) || host && !host.side(HERE, X, Z, wide)) continue;
           if (d > 2 && !visible(X - cam.x - 26, -50 - cam.y, Z - cam.z - 26, X - cam.x + wide + 26, 60 - cam.y, Z - cam.z + wide + 26)) continue;
           const k = `${wide}/${ci + i}/${cj + j}`, c = chunks.get(k); if (!c) { chunks.set(k, { list: null, seen: frame }); groves.push({ k, ask: [X, Z, wide, large], d: d * wide }); whole = false; continue; }
           c.seen = frame; if (!c.list) whole = false; else for (const p of c.list) if (!near || Math.hypot(p.x - mx, p.z - mz) < near - 1) stand(p, step, scene.from ?? 0, by);
@@ -258,7 +269,7 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     use(p);
     for (const { f, fade } of ground) {
       const n = f[which]; if (!n || which === 'solid' && fade < 1 !== fading || which !== 'solid' && fade < 0) continue;
-      gl.bindVertexArray(f.va!); gl.vertexAttrib4f(5, f.x - cam.x, -cam.y, f.z - cam.z, 1); gl.vertexAttrib4f(6, 1, 0, .5, fade);
+      gl.bindVertexArray(f.va!); gl.vertexAttrib4f(5, f.x - cam.x, -cam.y, f.z - cam.z, 1); gl.vertexAttrib4f(6, 1, 0, side(f.ask[2], f.ask[0], f.ask[1]) === 2 ? 2 : .5, fade);
       gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, (which === 'solid' ? 0 : which === 'water' ? f.solid : f.solid + f.water) * 2); drawn.calls++; drawn.triangles += n / 3;
     }
   };
@@ -271,28 +282,42 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     }
   };
   const SEA = 80 * 120 * 6;
-  const draw = (w: number, h: number, scene: Reef.Scene = {}) => {
-    drawn.triangles = drawn.calls = 0; size(w, h); x.coralmere_view(uniAt, 40, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni());
-    const U = uni();
+  const at = new Map<Group, number>();
+  const look = (w: number, h: number) => {
+    x.coralmere_view(uniAt, 40, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock);
+    if (host) { const U = uni(), V = host.lens(); U.set(V.subarray(0, 16)); U.set(V.subarray(20, 28), 20); for (let i = 0; i < 3; i++) U[28 + i] = -V[28 + i]; U[31] = V[31]; U[35] = host.look[103]; FAR = Math.min(860, host.reach(HERE)); }
+    frustum(uni());
+  };
+  // Whatever is solid, into the picture that is bound.
+  const solids = (w: number, h: number, scene: Reef.Scene) => {
+    drawn.triangles = drawn.calls = 0; look(w, h); const U = uni();
     // The circle that stays, counted as the shaders count places.
     cut = scene.cut ? [scene.cut[0] - cam.x + U[16], scene.cut[1] - cam.z + U[18], 0, scene.cut[2]] : [0, 0, 0, 0];
     plan(scene);
-    const at = new Map<Group, number>(); let sum = 0; for (const g of groups) { at.set(g, sum); sum += g.at.length; }
+    at.clear(); let sum = 0; for (const g of groups) { at.set(g, sum); sum += g.at.length; }
     if (sum) { const all = new Float32Array(sum); for (const g of groups) all.set(g.at, at.get(g)!); gl.bindBuffer(gl.ARRAY_BUFFER, spots); gl.bufferData(gl.ARRAY_BUFFER, all, gl.STREAM_DRAW); }
     bind(0, grain, gl.TEXTURE_3D); bind(1, heaven.t); bind(2, null); bind(3, null); bind(4, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     things(solid, false, at); if (groups.some(g => g.fade)) things(solidFade, true, at);
     gl.enable(gl.CULL_FACE); squares(solid, 'solid', false); if (ground.some(g => g.fade < 1)) squares(solidFade, 'solid', true); gl.disable(gl.CULL_FACE);
-    if (!scene.clear) { gl.depthFunc(gl.LEQUAL); gl.depthMask(false); use(skyward); gl.uniform1f(skyward.u('uClear'), 0); full(); }
+  };
+  const heavens = () => { use(skyward); gl.uniform1f(skyward.u('uClear'), 0); full(); };
+  // The sea, pools and falls, over a picture of which `scene` is a copy.
+  const waters = (scene: WebGLTexture, depth: WebGLTexture) => {
+    bind(2, scene); bind(3, depth); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    use(sea); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, SEA); drawn.calls++; drawn.triangles += SEA / 3;
+    squares(pools, 'water', false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); squares(falling, 'falls', false); gl.disable(gl.BLEND);
+  };
+  const draw = (w: number, h: number, scene: Reef.Scene = {}) => {
+    size(w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    solids(w, h, scene);
+    if (!scene.clear) { gl.depthFunc(gl.LEQUAL); gl.depthMask(false); heavens(); }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.disable(gl.DEPTH_TEST);
     if (!scene.only) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.both); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.scene.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, T.color.f); bind(2, T.scene.t); bind(3, T.depth);
-      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      use(sea); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, SEA); drawn.calls++; drawn.triangles += SEA / 3;
-      squares(pools, 'water', false);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); squares(falling, 'falls', false); gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.color.f); waters(T.scene.t, T.depth);
     }
     bind(2, T.color.t); bind(3, T.depth);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.glow.f); gl.viewport(0, 0, T.glow.w, T.glow.h); use(copy); full(); bind(4, T.glow.t); gl.activeTexture(gl.TEXTURE4); gl.generateMipmap(gl.TEXTURE_2D);
@@ -307,11 +332,21 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
     form: (shape, lod) => order(`s/${shape}/${lod}`, [shape, lod], -1e6), draw,
     async settle(w, h, scene = {}) {
       const was = instant; instant = true;
-      for (let calm = 0; calm < 4;) { x.coralmere_view(uniAt, 40, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); frustum(uni()); plan(scene); calm = world.growing ? 0 : calm + 1; await new Promise(r => setTimeout(r, 4)); }
+      for (let calm = 0; calm < 4;) { look(w, h); plan(scene); calm = world.growing ? 0 : calm + 1; await new Promise(r => setTimeout(r, 4)); }
       instant = was;
     },
     shot(w, h, scene) { canvas.width = w; canvas.height = h; draw(w, h, scene); return canvas.toDataURL('image/png'); },
     stop() { workers.forEach(w => w.terminate()); },
+  };
+  if (host) world.guest = {
+    cam, Q, get clock() { return clock; }, set clock(v) { clock = v; }, get instant() { return instant; }, set instant(v) { instant = v; }, get growing() { return world.growing; },
+    solid(w, h) { solids(w, h, {}); return drawn.triangles; },
+    sky() { bind(0, grain, gl.TEXTURE_3D); bind(1, heaven.t); heavens(); },
+    over(scene, depth) {
+      bind(0, grain, gl.TEXTURE_3D); bind(1, heaven.t); waters(scene, depth);
+      if (host.look[103]) { bind(2, null); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); use(beams!); full(); gl.disable(gl.BLEND); }
+    },
+    stop() { world.stop(); for (const f of [...forms.values()]) discard(f); for (const p of every) gl.deleteProgram(p.p); for (const t of [grain, heaven.t]) gl.deleteTexture(t); gl.deleteFramebuffer(heaven.f); gl.deleteBuffer(spots); },
   };
   return world;
 };
