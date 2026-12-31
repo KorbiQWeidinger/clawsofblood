@@ -7,42 +7,25 @@ pub const PUDDRAKE: u32 = 0
 pub const WAVERN: u32 = 1
 pub const TSUNAGON: u32 = 2
 
-pub struct Form {
-    /// Its number in the index of creatures, its key in addresses and its name.
-    pub number: u32
-    pub key: str
-    pub name: str
-    pub element: str = "water"
-    /// The number of the creature it evolves from, 0 for none, and the level at which it does.
-    pub from: u32 = 0
-    pub level: u32 = 1
-    /// Metres to a unit of its mesh, and how far its soles are below the middle of the mesh, in those units.
-    pub unit: f32
-    pub soles: f32
-    /// Metres a second on its feet, and in the water.
-    pub walk: f32
-    pub run: f32
-    pub swim: f32
-    /// The speed at which its wings carry it best, in metres a second. 0: it can't fly.
-    pub fly: f32 = 0.0
-    /// How high above the ground or the water it can fly, in metres. 0: as high as it likes.
-    pub ceiling: f32 = 0.0
-    /// Wing beats a second.
-    pub beats: f32 = 0.0
-    /// The ground it can't enter. It is at home in the water, so only fire is left.
-    pub never: str = "lava"
-    /// Its attacks by number, one of each type to begin with. Which others there are, and from which level, says book.blood.
-    pub knows: [u32; 4] = [DROP_SHOT, WAVE_DASH, RING_WAVE, TIDE_JET]
-}
-
-pub fn form(which: u32) -> Form {
+/// The dragon is at home on the ground and in the water, so only lava is closed to it.
+pub fn form(which: u32) -> rules.Form {
+    let first = rules.Form {
+        number: 4, key: "puddrake", name: "Puddrake", element: rules.WATER, unit: 0.30, soles: 1.35, walk: 1.2, run: 5.4, swim: 6.4, shuns: [false, false, true], begins: [DROP_SHOT, WAVE_DASH, RING_WAVE, TIDE_JET],
+        knows: [DROP_SHOT, WAVE_DASH, RING_WAVE, TIDE_JET, 0, 0, 0, 0, 0, 0, 0, 0],
+    }
     match which {
-        PUDDRAKE => Form { number: 4, key: "puddrake", name: "Puddrake", unit: 0.30, soles: 1.35, walk: 1.2, run: 5.4, swim: 6.4 },
-        WAVERN => Form { number: 5, key: "wavern", name: "Wavern", from: 4, level: 15, unit: 0.37, soles: 1.65, walk: 1.6, run: 7.2, swim: 8.0, fly: 9.5, ceiling: 25.0, beats: 2.1 },
-        _ => Form { number: 6, key: "tsunagon", name: "Tsunagon", from: 5, level: 40, unit: 0.478, soles: 1.65, walk: 1.9, run: 8.4, swim: 9.5, fly: 12.5, beats: 1.45 },
+        PUDDRAKE => first,
+        WAVERN => rules.Form {
+            number: 5, key: "wavern", name: "Wavern", level: 15, gives: 5, unit: 0.37, soles: 1.65, large: 1.35, walk: 1.6, run: 7.2, swim: 8.0, fly: 9.5, ceiling: 25.0,
+            knows: [DROP_SHOT, WAVE_DASH, RING_WAVE, TIDE_JET, WHIRLPOOL, 0, 0, 0, 0, 0, 0, 0], ..first
+        },
+        _ => rules.Form {
+            number: 6, key: "tsunagon", name: "Tsunagon", level: 40, gives: 10, unit: 0.478, soles: 1.65, large: 1.8, walk: 1.9, run: 8.4, swim: 9.5, fly: 12.5,
+            knows: [DROP_SHOT, WAVE_DASH, RING_WAVE, TIDE_JET, WHIRLPOOL, TSUNAMI, 0, 0, 0, 0, 0, 0], ..first
+        },
     }
 }
-/// How high the middle of the mesh is above its soles, in metres.
-pub fn Form.stand(f: Form) -> f32 { f.unit * f.soles }
+/// Wing beats a second.
+pub fn beats(which: u32) -> f32 { match which { PUDDRAKE => 0.0, WAVERN => 2.1, _ => 1.45 } }
 /// How deep the soles are when it floats, and the depth of water from which on it swims.
-pub fn Form.draft(f: Form) -> f32 { f.unit * (f.soles - 0.14) }
+pub fn draft(f: rules.Form) -> f32 { f.unit * (f.soles - 0.14) }

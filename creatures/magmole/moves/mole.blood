@@ -53,12 +53,12 @@ pub fn place(from: [f64; 3], yaw: f32, left: f32, high: f32, ahead: f32) -> [f64
 }
 
 /// How high the ground is `ahead` metres before him and `left` metres to his left.
-priv fn Mole.high(m: Mole, left: f32, ahead: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
+priv fn Mole.high(m: Mole, left: f32, ahead: f32, ask: (f64, f64) -> rules.Spot) -> f32 {
     let p = m.spot(left, 0.0, ahead)
     ask(p[0], p[2]).height
 }
 /// What he feels, in a world that answers `ask(x, z)`.
-pub fn Near.of(m: Mole, ask: (f64, f64) -> slizzle_moves.Spot) -> Near {
+pub fn Near.of(m: Mole, ask: (f64, f64) -> rules.Spot) -> Near {
     let near = Near { ground: ask(m.x, m.z).height, rise: (m.high(0.0, 0.55, ask) - m.high(0.0, -0.55, ask)) / 1.1, tilt: m.high(0.5, 0.0, ask) - m.high(-0.5, 0.0, ask) }
     for k in 0..3 { near.free[k] = clear(m, m.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask) }
     // Ahead his shoulders have to pass too. What is right beside them already does not stop him.
@@ -70,9 +70,9 @@ pub fn Near.of(m: Mole, ask: (f64, f64) -> slizzle_moves.Spot) -> Near {
 }
 
 /// How far the way in direction `aim` is free, at most `far` metres.
-pub fn clear(m: Mole, aim: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 { ways(m, aim, 0.0, far, ask) }
+pub fn clear(m: Mole, aim: f32, far: f32, ask: (f64, f64) -> rules.Spot) -> f32 { ways(m, aim, 0.0, far, ask) }
 /// The same from `d` metres on.
-priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
+priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> rules.Spot) -> f32 {
     let step: f32 = 0.25
     let d = from
     let first = place([m.x, m.y, m.z], aim, 0.0, 0.0, d)
@@ -81,7 +81,7 @@ priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> slizzle_
         let next = std.f32.min(d + step, far)
         let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, next)
         let spot = ask(p[0], p[2])
-        if spot.solid || !MAGMOLE.may_enter(spot.kind) || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
+        if spot.solid || !MAGMOLE.may_enter(spot.kind, spot.depth) || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
         before = spot.height
         d = next
     }
@@ -89,7 +89,7 @@ priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> slizzle_
 }
 
 /// Lets `dt` seconds pass, at most a twentieth of one.
-pub fn Mole.step(mut m: Mole, wish: slizzle_moves.Wish, near: Near, dt: f32) {
+pub fn Mole.step(mut m: Mole, wish: rules.Wish, near: Near, dt: f32) {
     let dt = std.f32.clamp(dt, 0.0, 0.05)
     let f = MAGMOLE
     let aim = wish.aim
@@ -110,7 +110,7 @@ pub fn Mole.step(mut m: Mole, wish: slizzle_moves.Wish, near: Near, dt: f32) {
     aim += m.veer
     m.recoil += ((if ends && near.free[1] < SHY + 0.3 { 1.0 } else { 0.0f32 }) - m.recoil) * ease(if ends { 7.0 } else { 3.0 }, dt)
     let off = round_turn(aim - m.yaw)
-    let most = f.nimble * mix(1.0, 0.60, sat(m.speed / f.run))
+    let most = NIMBLE * mix(1.0, 0.60, sat(m.speed / f.run))
     let spin = if go > 0.05 || ends { std.f32.clamp(off * 5.0, -most, most) } else { 0.0 }
     m.spin += (spin - m.spin) * ease(9.0, dt)
     m.yaw = round_turn(m.yaw + m.spin * dt)
