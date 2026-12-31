@@ -29,8 +29,9 @@ const Rings = (() => {
   // The drops stand at their places on the page, see `Pools` in engine/drops/drops.ts. Those of the menu are there while it is
   // open, all others while it is closed; an enemy's only while it is on.
   let made: ReturnType<typeof Pools> | null = null; const inside = (e: HTMLElement) => !!e.closest('#menu');
-  const pools = () => made ??= Pools(full => Drop.vessel(full), e => { const within = inside(e); return {
-    on: !covered && within === open && !e.closest('[hidden]') && (!e.classList.contains('foe') || e.classList.contains('on')), now: covered,
+  const pools = () => made ??= Pools(full => Drop.vessel(full), e => { const within = inside(e), lead = e.classList.contains('lead'); return {
+    // Those of the title (`lead`) are there while it covers the game.
+    on: lead ? covered && !e.hidden : !covered && within === open && !e.closest('[hidden]') && (!e.classList.contains('foe') || e.classList.contains('on')), now: covered && !lead,
     alarm: e.classList.contains('strikes') || e.classList.contains('denied'), worn: e.classList.contains('worn'), chosen: within && !!e.closest('.vial.on'),
   }; });
   /** How full the drop at the place of `e` is. With `anew` it is that at once, and nothing drips. */

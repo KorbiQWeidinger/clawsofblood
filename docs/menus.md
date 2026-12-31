@@ -26,7 +26,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `row` | a line in a pane: `<button class="row"><span><b>Name</b><i>small text</i></span></button>`, with a picture in front if it has one |
 | `row` with `role="switch"` | a switch; `aria-checked` turns it on, the knob draws itself |
 | `row on-to` | a row that leads to another page, with an arrow |
-| `letters` | words to choose from that stand alone on the dark, as on the title; a small drop of blood marks the selected one (Korbi, 31 December 2026: a drop, not a claw) |
+| `letters` | words to choose from that stand alone on the dark, as on the title; a small drop of blood marks the selected one (Korbi, 31 December 2026: a drop, not a claw). On the title that drop and the one before the number online are the game's own drop (`ring lead`, `beads` in `play/title.ts`): in the colour of the creature's type, with its sign, half full, and the press to enter fills it fast |
 | `turns`, `turn` | something to turn: a press takes the next of several, dots say how many there are and which is on. With one alone it is no button and has no dots. `turn way` leads to a page |
 | `Pools` (engine/drops/drops.ts) | drops at the places of elements, for any page: `fill(element, blood, part)`, `step`, `draw`. The game's are in `play/rings.ts` |
 | `vials`, `vial` | drops of blood in a row, each with its name |

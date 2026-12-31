@@ -204,7 +204,14 @@ const Title = (() => {
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
   const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : f && !f.agreed ? `Multiplayer: ${f.words}` : ''; many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : f && !f.agreed ? `Multiplayer: ${f.words}` : ''; const n = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; if (n) many.replaceChildren(count, n); else many.textContent = ''; };
+  // The small drops of the title are the game's own drop (Korbi, 31 December 2026): one before the number online, and one in
+  // the colour of the creature's type, with its sign, beside the choice. It is half full; the press to enter fills it fast.
+  const type = () => Forms.type(Beast.species(Collection.worn())), bead = (sign: boolean) => { const r = document.createElement('div'); r.className = 'ring lead'; r.hidden = true; if (sign) r.innerHTML = '<i></i>'; return r; };
+  const count = bead(false), picks = [offline, online].map(b => { const r = bead(true); b.prepend(r); return r; }); let poured = false;
+  const beads = () => { const on = page.classList.contains('ready') || poured; count.hidden = !on; Rings.full(count, () => type().blood); picks.forEach(r => { const b = r.parentElement!; r.hidden = !on || !b.classList.contains('on'); r.firstElementChild!.className = type().name.toLowerCase(); Rings.full(r, () => type().blood, poured ? 1 : .5); }); };
+  /** The drop beside the choice fills up, then `then` happens. */
+  const pour = (then: () => void) => { if (!ready() || poured) return; if (calm) return then(); poured = true; beads(); setTimeout(() => { then(); poured = false; }, 300); };
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
@@ -215,7 +222,7 @@ const Title = (() => {
     if (!calm) { const [a, b, c, d] = Drop.box; for (let i = 0; i < BEADS; i++) { const turn = (i + Math.random()) / BEADS * 2 * Math.PI, fast = c * (2 + 3 * Math.random()); Drop.spatter(a + c / 2 + Math.cos(turn) * c * .3, b + d * .6 + Math.sin(turn) * c * .3, Math.cos(turn) * fast, Math.sin(turn) * fast - c); } }
     arrive(grave, !!grave); grave = undefined;
   };
-  online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
+  online.addEventListener('click', () => { if (ready()) Account.first(() => pour(() => go(true))); }); offline.addEventListener('click', () => pour(() => go(false))); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
   // Only one window or device plays an account online. The older one comes back to the title and says so.
   if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.
@@ -235,6 +242,7 @@ const Title = (() => {
 
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
+    beads();
     Births.step(dt); if (kind === 'play') return false;
     pad(); t += dt; clock += calm ? 0 : dt; if (home() || Drop.out) flows(dt); named = kind === 'farewell' ? 0 : Math.min(1, named + dt * 2);
     if (kind === 'farewell') { waits(dt); return true; }
