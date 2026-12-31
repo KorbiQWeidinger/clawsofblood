@@ -12,23 +12,26 @@ const POSE: u64 = 108
 @export("play_limbs")
 pub fn limbs(id: u64, flock: u64, people: u64, who: u32, mut out: [f32]) -> u32 {
     if out.len() < LIMBS { return 0 }
-    let m: Option<Limbs> = if who == 0 { std.hot.try_with_box<Flight, Limbs>(id) { f => f.limbs } } else {
-        let wild = std.hot.try_with_box<Flock, Option<Limbs>>(flock) { f =>
-            let found: Option<Limbs> = .None
-            for w in f.all { if w.seed == who { found = .Some(w.limbs) } }
+    let m: Option<(Limbs, f32)> = if who == 0 { std.hot.try_with_box<Flight, (Limbs, f32)>(id) { f => (f.limbs, f.bird.shakes) } } else {
+        let wild = std.hot.try_with_box<Flock, Option<(Limbs, f32)>>(flock) { f =>
+            let found: Option<(Limbs, f32)> = .None
+            for w in f.all { if w.seed == who { found = .Some((w.limbs, w.bird.shakes)) } }
             found
         } ?? .None
         if wild is .Some(_) { wild } else {
-            std.hot.try_with_box<Others, Option<Limbs>>(people) { q =>
-                let found: Option<Limbs> = .None
-                for o in q.all { if o.me.who == who { found = .Some(o.limbs) } }
+            std.hot.try_with_box<Others, Option<(Limbs, f32)>>(people) { q =>
+                let found: Option<(Limbs, f32)> = .None
+                for o in q.all { if o.me.who == who { found = .Some((o.limbs, o.bird.shakes)) } }
                 found
             } ?? .None
         }
     }
-    let .Some(m) = m else { return 0 }
+    let .Some((m, shakes)) = m else { return 0 }
     let (s, a) = (m.snake, m.act)
     let pose = slizzle_moves.pose_of(s, a)
+    // From behind one sees his head go to the side better than turn.
+    pose[6] += 0.45 * shakes
+    pose[7] += 1.0 * shakes
     for i in 0..POSE { out[i] = pose[i] }
     let twin = a.kind == slizzle_moves.FIRE_PORTAL && a.on() && a.time > slizzle_moves.PORTAL_FACTS.windup
     let side: f64 = if a.through { -1.0 } else { 1.0 }
