@@ -8,6 +8,9 @@ pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
 pub const SWOOP: f32 = 1.9
 pub const PUSH: f32 = 1.45
 
+/// The camera keeps further away from a larger form.
+priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().large } ?? 1.0 }
+
 /// Your Hoozap on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
 /// front of the camera and stays. Below 0 there is nobody yet. `calm` is for people who asked for less motion.
 @export("play_title")
@@ -37,7 +40,7 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     }
     if ok is .None { return 0 }
     hang(id, dt, aspect)
-    turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), -0.02, 1.75 + 0.75 * tall, 0.50 + 0.16 * tall)
+    turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), -0.02, (1.75 + 0.75 * tall) * large(id), 0.50 + 0.16 * tall)
     // The camera is set by the place he comes to; only now is he moved back along his way.
     let near = 0.45 * brake
     let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
@@ -143,7 +146,7 @@ pub fn parting(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> f32 {
     }
     if ok is .None { return -1.0 }
     hang(id, dt, aspect)
-    turn_camera(id, std.f32.PI + 0.35 * (1.0 - turn), -0.04, 2.5 + 0.7 * tall, 0.50 + 0.22 * tall)
+    turn_camera(id, std.f32.PI + 0.35 * (1.0 - turn), -0.04, (2.5 + 0.7 * tall) * large(id), 0.50 + 0.22 * tall)
     let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.bird.yaw = std.f32.PI * turn
         f.bird.y += 0.22

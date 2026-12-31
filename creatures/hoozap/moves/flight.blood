@@ -50,6 +50,8 @@ pub struct Around { pub air: math.Vec3, pub ground: f32, pub ahead: [f32; 6], pu
 
 @derive(Copy)
 pub struct Bird {
+    /// Which of his forms he has, see creature.blood.
+    pub form: u32 = 0
     pub x: f64 = 0.0
     pub y: f64 = 60.0
     pub z: f64 = 0.0
@@ -130,6 +132,9 @@ pub fn Bird.quicken(mut b: Bird, swift: f32) {
     b.swift = swift
 }
 
+/// How far above the ground his middle stays in the air: a larger one has larger wings.
+pub fn Bird.high(b: Bird) -> f32 { HIGH + b.body().stand() - STAND }
+
 /// The direction he flies in.
 pub fn Bird.way(b: Bird) -> math.Vec3 {
     let (sy, cy) = std.f32.sin_cos(b.yaw)
@@ -166,7 +171,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let own = b.own()
     let launch = sat(b.launch)
     b.launch = std.f32.max(0.0, b.launch - dt / 0.9)
-    b.low += (HIGH - b.low) * ease(1.6, dt)
+    b.low += (b.high() - b.low) * ease(1.6, dt)
     let ask = sat(wish.flap)
     let dive = sat(wish.dive)
     b.air = b.air.add(near.air.scale(b.swift).sub(b.air).scale(ease(2.5, dt)))
@@ -226,7 +231,7 @@ priv fn Bird.tick(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     let clear: f32 = -1.6
     // Where he can land only what rises before him matters, and the ground close ahead: he may come down steeply.
     let lands = b.may_settle(wish, near)
-    let over_it = if lands { 0.0 } else { LOW * 1.3 }
+    let over_it = if lands { 0.0 } else { LOW * 1.3 + b.high() - HIGH }
     for i in 0..AHEAD.len() {
         if lands && AHEAD[i] > 0.5 && near.ahead[i] < b.y.to_f32() { continue }
         let far = over * AHEAD[i]

@@ -1,0 +1,64 @@
+/// What an evolved form gives, what is lost without it, and what the others believe of it.
+namespace play
+
+test "a form raises health, stamina and attack, and staying in the base form gives nothing" {
+    let p = Powers { health: 10, stamina: 78, swift: 3 }
+    assert p.formed(hoozap_moves.HOOZAP).each() == p.each()
+    let v = p.formed(hoozap_moves.THUNDERHOO).values()
+    // Stamina was nearly full, and nothing gets above its highest value.
+    assert v[0] == 40 && v[1] == 100 && v[5] == 30
+    assert v[2] == BEGINS[2] && v[3] == BEGINS[3] && v[4] == 63
+    let q = Powers { health: 80, stamina: 80, might: 80 }
+    assert q.formed(hoozap_moves.THUNDERHOO).each() == q.each()
+}
+
+priv fn health_of(id: u64) -> i32 { std.hot.try_with_box<Flight, i32>(id) { f => f.me.health } ?? 0 }
+
+test "nobody heals by changing his form, and his feet stay on the ground" {
+    let id = start(0.0, 40.0, 34.0, 0.0, 1.5)
+    let _ = strength(id, 40, 200, 1.0) + wounded(id, 0.5)
+    for _ in 0..3 {
+        let _ = become(id, hoozap_moves.THUNDERHOO) + strength(id, 40, 250, 1.0)
+        assert health_of(id) == 125
+        let _ = become(id, hoozap_moves.HOOZAP) + strength(id, 40, 200, 1.0)
+        assert health_of(id) == 100
+    }
+    end(id)
+}
+
+test "a form is told to the others, and one that the level does not open is not believed" {
+    for (level, told, seen) in [(40u32, 2u32, 2u32), (40, 1, 1), (40, 0, 0), (39, 2, 1), (14, 2, 0), (99, 3, 2)] {
+        for birth in [Coming {}, Coming { age: 1.0, seed: 77 }] {
+            let (c, b, s) = unpack(pack(hoozap_moves.Bird { form: told, yaw: 1.0 }, Stand { level, most: 100 }, birth), 1.0, 2.0, 3.0)
+            assert c.form == seen && s.level == level && (b.age >= 0.0) == (birth.age >= 0.0) && (c.yaw - 1.0).abs() < 0.001
+        }
+    }
+}
+
+test "what a form gives counts with the others, and no more than that" {
+    // All points of level 40 and what Thunderhoo gives are more than there is room for; at level 15 there is room.
+    assert all_in(15, 5) == 33 && all_in(14, 5) == 26 && all_in(40, 0) == 80 && all_in(15, 4) == 15 && all_in(15, 3) == 28
+    let a = hoozap_moves.Attack { kind: hoozap_moves.THUNDER, mark: 9, might: 99.0 / BEGINS[5].to_f32(), way: math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }, far: 5.0 }
+    let heard = heard_attack(1, 15, told_attack(a))
+    assert heard is .Some(_)
+    if heard is .Some(h) { assert (h.might - 53.0 / 20.0).abs() < 0.001 }
+}
+
+test "he evolves where he is: he comes to a stop above the ground, turns to the player and nobody can fight him" {
+    let id = start(0.0, 40.0, 34.0, 0.5, 1.5)
+    let at: Vec<f64> = Vec.filled(5, 0.0)
+    for i in 0..240 { let _ = evolve(id, hoozap_moves.sat(i.to_f32() / 60.0), 1.4, 0.0, 1.0 / 60.0, 1.5) }
+    let _ = where_(id, mut at)
+    let was = at.clone()
+    for _ in 0..60 { let _ = evolve(id, 1.0, 1.4, 0.0, 1.0 / 60.0, 1.5) }
+    let _ = where_(id, mut at)
+    assert (at[0] - was[0]).abs() + (at[1] - was[1]).abs() + (at[2] - was[2]).abs() < 0.05
+    let _ = std.hot.try_with_box<Flight, bool>(id) { f =>
+        assert f.calm > 0.0 && f.bird.on == .Air
+        // The camera looks against the way he faces.
+        let off = f.camera.ahead() - f.bird.yaw
+        assert std.f32.cos(off) < -0.95
+        true
+    }
+    end(id)
+}
