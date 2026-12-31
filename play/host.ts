@@ -36,7 +36,7 @@ interface Window {
     forms(): { now: number; evolving: number };
     /** The other players near him. */
     rivals(): Rival[];
-    wilds(): { seed: number; level: number; size: number; metres: number; /** The same from himself. */ away: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
+    wilds(): { seed: number; level: number; size: number; metres: number; /** The same from himself. */ away: number; health: number; /** Seconds since an attack at him hit nobody. */ slipped: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
   };
 }
 
@@ -651,6 +651,6 @@ interface Window {
     form: form => birds.only(form),
     target: () => x.play_target(id) >>> 0,
     rivals: () => rivals,
-    wilds: () => wild.map(b => ({ seed: b.seed, form: b.form, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, form: b.form, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, slipped: b.slipped, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();
