@@ -1,0 +1,148 @@
+/// The module's doors: what a page may ask of Rimefall.
+namespace rimefall
+
+/// A square of ground: corners of [[CORNER]] words into `out`, corner numbers into `index`, and `counts` as [[Mesh.bake]] says.
+/// Returns 0 when a buffer is too small.
+@export("rimefall_square")
+pub fn square_into(mut out: [u32], mut index: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
+    let (m, lean) = square(tx, tz, level)
+    m.bake(mut out, mut index, mut counts, lean)
+}
+
+/// One place of the world, as every biome answers it.
+@derive(Copy)
+pub struct Spot {
+    /// How high the ground is, and how much it rises for a metre along x and z.
+    pub height: f32 = 0.0
+    pub tilt: [f32; 2] = [0.0, 0.0]
+    /// What lies on the ground, and how deep. 0 on firm ground.
+    pub kind: u32 = FIRM
+    pub depth: f32 = 0.0
+}
+/// Rimefall has one ground everywhere, so it does not matter from how high somebody looks. Ice is firm; it carries everybody.
+pub fn spot(x: f64, _y: f64, z: f64) -> Spot {
+    let (h, kind, depth) = footing(x, z)
+    if kind == FROZEN { return Spot { height: h } }
+    let e: f64 = 0.35
+    let l = Land.at(x, z)
+    let tx = (l.ground(x + e, z).y - l.ground(x - e, z).y) / 0.7
+    let tz = (l.ground(x, z + e).y - l.ground(x, z - e).y) / 0.7
+    Spot { height: h, tilt: [tx, tz], kind, depth }
+}
+
+/// Writes height, tilt along x and z, what lies there (0 firm, 1 water) and how deep it is.
+@export("rimefall_spot")
+pub fn spot_at(mut out: [f64], x: f64, y: f64, z: f64) {
+    let s = spot(x, y, z)
+    let v: [f64; 5] = [s.height.to_f64(), s.tilt[0].to_f64(), s.tilt[1].to_f64(), s.kind.to_f64(), s.depth.to_f64()]
+    for k in 0..5 { if k < out.len() { out[k] = v[k] } }
+}
+
+/// The height of what carries somebody at a place: snow, rock or ice, or else the ground under the water.
+@export("rimefall_floor")
+pub fn floor_at(x: f64, z: f64) -> f32 {
+    let (y, _, _) = footing(x, z)
+    y
+}
+
+@export("rimefall_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) { if out.len() >= 40 { look(mut out, x, y, z, yaw, pitch, wide, high, t) } }
+
+/// Fills `out`, [[GRAIN]] on a side with four bytes a point, with seamless noise.
+@export("rimefall_grain")
+pub fn grain(mut out: [u8]) -> u32 {
+    if out.len() < GRAIN * GRAIN * GRAIN * 4 { return 0 }
+    grain_into(mut out)
+    1
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("rimefall_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Writes how the air moves at a place, in metres a second along x, y and z.
+@export("rimefall_air")
+pub fn air_at(mut out: [f32], x: f64, y: f64, z: f64, t: f64) {
+    let a = air(x, y, z, t)
+    if out.len() < 3 { return }
+    out[0] = a.x
+    out[1] = a.y
+    out[2] = a.z
+}
+
+/// Writes the feet of the frozen falls in a square, where mist lies: x, y, z and how wide each is. Returns how many.
+@export("rimefall_feet")
+pub fn feet(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    for f in Land.near(x, z, x + size, z + size).falls(x, z, x + size, z + size) {
+        if n * 4 + 4 > out.len() { break }
+        let v: [f64; 4] = [f.x + (f.ox * f.run).to_f64(), 0.6, f.z + (f.oz * f.run).to_f64(), f.wide.to_f64()]
+        for k in 0..4 { out[n * 4 + k] = v[k] }
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Writes where creatures live in a square: x, y, z and the way their door looks, in radians. Returns how many.
+@export("rimefall_homes")
+pub fn homes_at(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    for p in homes(x, z, x + size, z + size) {
+        if n * 4 + 4 > out.len() { break }
+        let v: [f64; 4] = [p.x, p.y.to_f64(), p.z, p.turn.to_f64()]
+        for k in 0..4 { out[n * 4 + k] = v[k] }
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Writes what stands in a square: shape, x, y, z, turn, size and tint for each. With `large` it is trees, dens, arches and
+/// needles of rock that are seen from far away, else everything smaller. Its tint lies below 1, and every whole added to it is an
+/// eighth of the sun that the land and what stands around take from it. Returns how many.
+@export("rimefall_stands")
+pub fn stands(mut out: [f64], x: f64, z: f64, size: f64, large: u32) -> u32 {
+    let n: u64 = 0
+    let l = Land.near(x - 110.0, z - 110.0, x + size + 110.0, z + size + 110.0)
+    let tall = large_in(x - 30.0, z - 30.0, x + size + 30.0, z + size + 30.0)
+    for p in (if large == 1 { large_in(x, z, x + size, z + size) } else { small_in(x, z, x + size, z + size) }) {
+        let at = n * 7
+        if at + 7 > out.len() { break }
+        let around: Vec<Stand> = []
+        for q in tall { if q.off(p.x, p.z) > 0.1 && q.off(p.x, p.z) < 34.0 { around.push(q) } }
+        let v: [f64; 7] = [p.shape.to_f64(), p.x, p.y.to_f64(), p.z, p.turn.to_f64(), p.size.to_f64(), std.f64.min(p.tint.to_f64(), 0.99) + std.f64.floor(8.0 * (1.0 - sunlit(l, around, p.x, p.y + half(p.shape / 10000), p.z, large == 1).to_f64()) + 0.5)]
+        for k in 0..7 { out[at + k] = v[k] }
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// 1 where a place lies within the ground or something solid.
+@export("rimefall_within")
+pub fn within_at(x: f64, y: f64, z: f64) -> u32 { if within(x, y, z) { 1 } else { 0 } }
+
+/// Like [[square_into]], for a shape: ten thousand times the number of its asset, plus the number of its version.
+@export("rimefall_shape")
+pub fn shape_into(mut out: [u32], mut index: [u32], mut counts: [u32], shape: u32, lod: u32) -> u32 { grow(shape / 10000, shape % 10000, lod).bake(mut out, mut index, mut counts, []) }
+
+/// Copies the list of assets into `out` and returns its length, or 0 when it does not fit.
+@export("rimefall_assets")
+pub fn asset_list(mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(ASSETS)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Where the frozen fall with a number is: x, z, how far its piece of the land reaches, how high it is, and the camera's turn that
+/// shows its front.
+@export("rimefall_isle")
+pub fn isle_at(mut out: [f64], number: u32) {
+    let f = isle(number)
+    let v: [f64; 5] = [f.x + (f.ox * 10.0).to_f64(), f.z + (f.oz * 10.0).to_f64(), 24.0 + f.wide.to_f64() * 0.6, f.top.to_f64() + 6.0, std.f32.atan2(-f.ox, f.oz).to_f64() + 0.45]
+    for k in 0..5 { if k < out.len() { out[k] = v[k] } }
+}

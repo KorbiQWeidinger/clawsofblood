@@ -1,0 +1,62 @@
+/// What the index shows about each creature: the values it begins with and its attacks, as they count at level 1.
+/// The site's build reads it, so that the pages always show the numbers the game calculates with.
+///
+/// `blood run facts.main` prints one line for each: the creature's folder, what it is, its name, and the numbers. A value has
+/// the number it begins with and the most it can become, an attack the key of its move, the health it takes and the stamina
+/// it costs. Attacks come in the order of the menu: shot, dash, burst, strike.
+///
+/// A new creature needs one line in `attacks`. This is a package of its own because one that
+/// others use cannot be started.
+namespace facts
+
+/// The names of the values with their numbers in play/powers.blood, in the order of the game's menu.
+const VALUES: [(str, u64); 6] = [("Health", 0), ("Stamina", 1), ("Attack", 5), ("Speed", 4), ("Health recovery", 2), ("Stamina recovery", 3)]
+
+/// A number with one digit after the point, if that is not 0.
+priv fn short(v: f32) -> str {
+    let n = std.f32.round(v * 10.0).to_i32()
+    if n % 10 == 0 { "${n / 10}" } else { "${n / 10}.${n % 10}" }
+}
+/// The key of a move on its page: its name in small letters.
+priv fn key(name: str) -> str { name.lower().replace(" ", "-") }
+
+/// The line of an attack, if it is of the type that is asked for. `hurt` is in hundredths of the attack value, `cost` a part of the
+/// stamina, both of those everybody begins with.
+priv fn known(who: str, f: rules.Facts, place: u32) -> str {
+    if f.place != place { return "" }
+    "$who | attack | ${f.name} | ${key(f.name)} | ${short(f.hurt.to_f32() / 100.0 * play.BEGINS[5].to_f32())} | ${short(f.cost * play.BEGINS[1].to_f32())}\n"
+}
+
+/// The attacks of one type, of every creature and each of its forms.
+pub fn attacks(place: u32) -> str {
+    let out = ""
+    for stage in 0..hoozap_moves.FORMS { for kind in hoozap_moves.form(stage).knows { if kind != 0 { out = "$out${known(hoozap_moves.form(stage).key, hoozap_moves.facts(kind), place)}" } } }
+    for stage in 0..puddrake_moves.FORMS { for kind in puddrake_moves.form(stage).knows { if kind != 0 { out = "$out${known(puddrake_moves.form(stage).key, puddrake_moves.facts(kind), place)}" } } }
+    for stage in 0..slizzle_moves.FORMS { for kind in slizzle_moves.form(stage).knows { if kind != 0 { out = "$out${known(slizzle_moves.form(stage).key, slizzle_moves.facts(kind), place)}" } } }
+    for stage in 0..coralray_moves.FORMS { for kind in coralray_moves.form(stage).knows { if kind != 0 { out = "$out${known(coralray_moves.form(stage).key, coralray_moves.facts(kind), place)}" } } }
+    for stage in 0..flurrup_moves.FORMS { for kind in flurrup_moves.form(stage).knows { if kind != 0 { out = "$out${known(flurrup_moves.form(stage).key, flurrup_moves.facts(kind), place)}" } } }
+    for stage in 0..pebbleat_moves.FORMS { for kind in pebbleat_moves.form(stage).knows { if kind != 0 { out = "$out${known(pebbleat_moves.form(stage).key, pebbleat_moves.facts(kind), place)}" } } }
+    for stage in 0..1u32 { for kind in preysicle_moves.form(stage).knows { if kind != 0 { out = "$out${known(preysicle_moves.form(stage).key, preysicle_moves.facts(kind), place)}" } } }
+    for form in [scorpyst_moves.SCORPYST, scorpyst_moves.SCORPEAK] { for kind in form.knows { if kind != 0 { out = "$out${known(form.key, scorpyst_moves.facts(kind), place)}" } } }
+    for kind in magmole_moves.MAGMOLE.knows { if kind != 0 { out = "$out${known("magmole", magmole_moves.facts(kind), place)}" } }
+    for kind in joltlynx_moves.JOLTLYNX.knows { if kind != 0 { out = "$out${known("joltlynx", joltlynx_moves.facts(kind), place)}" } }
+    out
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        for (name, i) in VALUES { std.sys.Stdio.write_out("hoozap | value | $name | ${play.BEGINS[i]} | ${play.ENDS[i]}\n")? }
+        for place in 0..4u32 { std.sys.Stdio.write_out(attacks(place))? }
+    }
+}
+
+test "every attack is named once for each creature, with a move to look at" {
+    let seen = ""
+    for place in 0..4u32 { for line in attacks(place).split("\n") {
+        if line == "" { continue }
+        let parts = line.split(" | ")
+        assert parts.len() == 6 && parts[2] != "" && parts[3] != "" && !seen.contains("${parts[0]} ${parts[3]};")
+        seen = "$seen${parts[0]} ${parts[3]};"
+    } }
+    assert seen.contains("hoozap feather-volley;") && seen.contains("wavern tide-jet;") && seen.contains("magmole quake;") && !seen.contains("slizzle meteor;")
+}

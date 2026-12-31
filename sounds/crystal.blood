@@ -1,0 +1,114 @@
+/// Scorpyst's own attacks: stone and glass. They begin with their attack and follow the times of creatures/scorpyst/moves: the
+/// beam leaves its sting after 0.46 s; it lets go of the rock after 0.18 s; its light bursts out after 0.44 s; its tail comes
+/// down after 0.34 s; its shield is there after 0.24 s and goes after 2.60 s. When a Wall Dart lands depends on the way, so
+/// that is a sound of its own.
+namespace sounds
+
+/// The notes its crystals ring in, in semitones above D2: a chord that never sounds sad or finished.
+priv const CHIME: [f32; 8] = [36.0, 38.0, 43.0, 45.0, 48.0, 50.0, 55.0, 57.0]
+
+/// Splinters of crystal that fall and ring, from `from` to `to`, fewer all the time.
+priv fn Desk.slivers(mut d: Desk, mut dice: Dice, from: f32, to: f32, many: u64, gain: f32) {
+    for _ in 0..many {
+        let u = dice.between(0.0, 1.0)
+        let hz = dice.between(2600.0, 7800.0)
+        d.bell(mix(from, to, u * u), hz, gain * dice.between(0.3, 1.0) * (1.0 - 0.8 * u), dice.white() * 0.8, 0.35, dice.between(0.06, 0.22))
+    }
+}
+
+/// Light gathers in its sting, chime after chime, and leaves as one bright ray.
+priv fn ray(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.4, rate, false)
+    let t: f32 = 0.03
+    for k in 0..7u64 {
+        d.bell(t, note(CHIME[k]), (0.10 + 0.03 * k.to_f32()) * force, dice.white() * 0.4, 0.4, 0.35)
+        t += 0.085 - 0.007 * k.to_f32()
+    }
+    d.play(Tone { attack: 0.38, release: 0.05, slope: 1.2, cutoff: 5000.0, players: 3, ..Tone.new(0.06, 0.40, note(24.0), 0.15 * force) })
+    d.spark(0.46, 5200.0, 0.05, 1.6 * force, 0.0, 0.3, 7)
+    d.drum(0.46, 900.0, 180.0, 0.16, 0.7 * force, 0.5, 0.0, 0.3)
+    for k in 0..4u64 {
+        d.play(Tone { attack: 0.002, release: 0.30, slope: 0.7, cutoff: 9000.0, fade: 5.0, dull: 5.0, players: 3, pan: 0.2 * k.to_f32() - 0.3, hall: 0.5, ..Tone.new(0.46, 0.30, note(24.0 + CHIME[2 * k] - 36.0), 0.62 * force) })
+        d.bell(0.46 + 0.012 * k.to_f32(), note(CHIME[2 * k + 1] + 12.0), 0.34 * force, 0.5 - 0.3 * k.to_f32(), 0.6, 1.3)
+    }
+    d.slivers(mut dice, 0.62, 1.5, 10, 0.25 * force)
+    d
+}
+
+/// Eight feet scratch over the rock, and it is gone through the air.
+priv fn lets_go(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.0, rate, false)
+    for k in 0..6u64 { d.clack(mut dice, 0.02 + 0.024 * k.to_f32(), 0.12, 0.7 * force, if k % 2 == 0 { -0.4 } else { 0.4 }) }
+    d.drum(0.18, 210.0, 80.0, 0.20, 0.9 * force, 0.4, 0.0, 0.2)
+    d.rush(mut dice, 0.16, 0.46, 700.0, 2600.0, 0.7, 0.25, 2.4 * force, -0.3, 0.4)
+    d.bell(0.18, note(50.0), 0.20 * force, 0.0, 0.4, 0.4)
+    d
+}
+
+/// It holds on: a hard knock, claws that bite into the rock, and a short ring.
+priv fn holds_on(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.2, rate, false)
+    d.clack(mut dice, 0.005, 0.7, 1.4 * force, 0.0)
+    d.drum(0.005, 190.0, 70.0, 0.24, 1.0 * force, 0.5, 0.0, 0.25)
+    for k in 0..6u64 { d.clack(mut dice, 0.03 + 0.017 * k.to_f32(), 0.15, 0.6 * force, if k % 2 == 0 { 0.5 } else { -0.5 }) }
+    d.bell(0.01, note(45.0), 0.28 * force, 0.1, 0.4, 0.6)
+    d.rubble(mut dice, 0.12, 0.75, 6, 0.25, 0.4 * force)
+    d
+}
+
+/// Its hollows hum louder and louder, burst with a crash of glass, and crystals ring as they grow out of the rock.
+priv fn geode(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.2, rate, false)
+    d.play(Tone { attack: 0.40, release: 0.04, slope: 1.1, cutoff: 3500.0, players: 4, ..Tone.new(0.02, 0.42, note(12.0), 0.42 * force) })
+    d.play(Tone { attack: 0.34, release: 0.04, slope: 1.1, cutoff: 5000.0, players: 3, ..Tone.new(0.12, 0.32, note(31.0), 0.30 * force) })
+    d.drum(0.44, 240.0, 46.0, 0.70, 1.7 * force, 0.8, 0.0, 0.35)
+    d.clack(mut dice, 0.44, 0.9, 1.4 * force, -0.2)
+    d.clack(mut dice, 0.45, 0.4, 1.1 * force, 0.3)
+    d.rush(mut dice, 0.42, 0.50, 5200.0, 1400.0, 0.7, 0.08, 1.7 * force, 0.0, 0.0)
+    d.slivers(mut dice, 0.45, 1.3, 26, 0.55 * force)
+    for k in 0..5u64 { d.bell(0.56 + 0.075 * k.to_f32(), note(CHIME[k + 1]), 0.42 * force, 0.7 * std.f32.sin(k.to_f32() * 2.4), 0.6, 1.5) }
+    d
+}
+
+/// The tail whips over its back, and the sting goes into the ground like a chisel into glass.
+priv fn sting(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.7, rate, false)
+    d.rush(mut dice, 0.09, 0.26, 500.0, 2400.0, 0.7, 0.80, 1.1 * force, 0.3, 0.0)
+    for k in 0..4u64 { d.clack(mut dice, 0.12 + 0.045 * k.to_f32(), 0.10, 0.4 * force, 0.3 - 0.1 * k.to_f32()) }
+    d.drum(0.34, 330.0, 74.0, 0.34, 1.8 * force, 0.9, 0.0, 0.25)
+    d.clack(mut dice, 0.34, 0.5, 1.6 * force, 0.0)
+    d.bell(0.34, note(43.0), 0.50 * force, -0.1, 0.4, 0.8)
+    d.bell(0.342, note(43.0) * 1.51, 0.40 * force, 0.1, 0.4, 0.6)
+    d.slivers(mut dice, 0.36, 0.95, 14, 0.45 * force)
+    d
+}
+
+/// Pane after pane of light swings open, the shield hums softly, and at the end it rings out.
+priv fn panes(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(4.0, rate, false)
+    for k in 0..6u64 { d.bell(0.04 + 0.04 * k.to_f32(), note(CHIME[k]), 0.42 * force, if k % 2 == 0 { -0.45 } else { 0.45 }, 0.5, 1.1) }
+    d.clack(mut dice, 0.06, 0.5, 0.8 * force, 0.2)
+    d.drum(0.24, 180.0, 92.0, 0.30, 0.8 * force, 0.2, 0.0, 0.35)
+    for k in 0..3u64 {
+        d.play(Tone { attack: 0.25, release: 0.45, slope: 1.9, cutoff: 2600.0, vibrato: 0.004, players: 3, hall: 0.5, ..Tone.new(0.20, 2.35, note(24.0 + CHIME[2 * k] - 36.0), 0.17 * force) })
+    }
+    for k in 0..4u64 { d.bell(2.58 + 0.05 * k.to_f32(), note(CHIME[4 - k]), 0.22 * force, 0.3 - 0.2 * k.to_f32(), 0.6, 0.9) }
+    d
+}
+
+/// Sound `id` of Scorpyst: 0 Prism Beam, 1 Wall Dart, 2 its landing, 3 Geode Burst, 4 Tail Spike, 5 Geode Guard.
+pub fn crystal_attack(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let force = mix(0.6, 1.1, strength)
+    let dice = Dice.new(seed)
+    let d = match id {
+        0 => ray(force, mut dice, rate),
+        1 => lets_go(force, mut dice, rate),
+        2 => holds_on(force, mut dice, rate),
+        3 => geode(force, mut dice, rate),
+        4 => sting(force, mut dice, rate),
+        _ => panes(force, mut dice, rate),
+    }
+    d.travel(metres, 160.0)
+    d.hall(if id == 0 || id == 3 { 1.8 } else { 1.0 }, 1.0, 6000.0)
+    d
+}

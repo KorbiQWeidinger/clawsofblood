@@ -1,0 +1,59 @@
+/// Rock Step, shared with the stone ram: rules, pillar and sound are his, see creatures/pebbleat/moves/rock_step.blood. Here is
+/// what is different for somebody who holds on to rock on all sides: the pillar is more rock to walk on, its sides too.
+namespace scorpyst_moves
+
+/// How far the place `p` is from the rock and from the pillar, if one stands. `rock` is what the world says without it. The
+/// pillar outlives the attack and the next one too, so whoever moves the scorpion always asks this. What an attack itself is
+/// given is the world without the pillar.
+pub fn Attack.off(a: Attack, p: [f64; 3], rock: f32) -> f32 {
+    if !a.rock.on() { return rock }
+    // At the end it goes on sinking: on a slope its lower side still stands out of the ground then.
+    let high = pebbleat_moves.step_height(a.rock.time) - 3.0 * std.f32.max(0.0, a.rock.time - pebbleat_moves.GONE)
+    let to = from_to(a.rock.from, p)
+    let out = std.f32.sqrt(to.x * to.x + to.z * to.z) - pebbleat_moves.STEP_WIDE
+    let over = to.y - high
+    let far = if out < 0.0 && over < 0.0 { std.f32.max(out, over) } else { let x = std.f32.max(out, 0.0); let y = std.f32.max(over, 0.0); std.f32.sqrt(x * x + y * y) }
+    std.f32.min(rock, far)
+}
+
+/// Whether there is room above it for the pillar and for its body.
+pub fn Crawler.has_room(m: Crawler, off: [f64; 3] -> f32) -> bool {
+    let wide = 0.55 * body(m.stage).big
+    let step = (pebbleat_moves.STEP_TALL + wide) / 24.0
+    for i in 0..25u64 { if off(plus(m.at, math.Vec3.Y.scale(wide + step * i.to_f32()))) < 0.7 * wide { return false } }
+    true
+}
+
+/// Lets `dt` seconds pass for the pillar, which takes along whoever stands on it.
+pub fn Attack.lift(mut a: Attack, mut m: Crawler, dt: f32) {
+    if !a.rock.on() { return }
+    let was = pebbleat_moves.step_height(a.rock.time)
+    let to = from_to(a.rock.from, m.at)
+    let on_top = m.up.y > 0.80 && to.x * to.x + to.z * to.z < pebbleat_moves.STEP_WIDE * pebbleat_moves.STEP_WIDE && (to.y - was).abs() < 0.20
+    a.rock.time += dt
+    if on_top { m.at[1] += (pebbleat_moves.step_height(a.rock.time) - was).to_f64() }
+}
+
+/// The pillar comes out where it stands in that moment.
+pub fn Attack.step_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
+    if just(was, a.time, pebbleat_moves.STEP_FACTS.windup) {
+        a.rock = pebbleat_moves.Attack { kind: ROCK_STEP, time: was, mark: a.mark, from: m.at }
+        a.lift(mut m, a.time - was)
+    }
+    let it = a
+    m.speed *= 1.0 - ease(24.0, dt)
+    m.slide_dry(m.speed * dt, { p => it.off(p, off(p)) }, wet, dt)
+}
+
+/// It ducks and spreads its legs as it is pushed up, and springs a little at the top.
+pub fn step_pose(mut j: [f32; 52], t: f32, big: f32) {
+    let low = hill(0.0, 0.24, 0.62, 0.80, t)
+    let up = hill(0.70, 0.84, 0.88, 1.10, t)
+    j[0] += big * (0.06 * up - 0.14 * low)
+    j[4] += 0.14 * up - 0.10 * low
+    j[7] += 0.45 * low - 0.30 * up
+    j[13] += big * 0.10 * up
+    j[17] += big * 0.10 * up
+    j[33] += 0.18 * low
+    j[23] = std.f32.max(j[23], hill(0.02, 0.28, 0.8, 1.5, t))
+}

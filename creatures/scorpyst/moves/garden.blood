@@ -1,0 +1,34 @@
+/// The crystals that stand about after a Geode Burst. They hurt nobody and stop nobody. A Prism Beam bends in them and comes
+/// out stronger. After a while they crumble.
+namespace scorpyst_moves
+
+pub const CRYSTALS: u64 = 10
+/// How long one stands, in seconds, and how high it is.
+pub const STANDS: f32 = 14.0
+pub const TALL: f32 = 1.15
+
+@derive(Copy)
+pub struct Crystal { pub at: [f64; 3] = [0.0; 3], pub up: math.Vec3 = math.Vec3 { x: 0.0, y: 1.0, z: 0.0 }, pub age: f32 = 99.0, pub big: f32 = 1.0, pub seed: f32 = 0.0 }
+
+/// All that belong to one scorpion. A new one takes the place of the oldest.
+@derive(Copy)
+pub struct Garden { pub all: [Crystal; 10] = [Crystal {}; 10] }
+
+pub fn Garden.plant(mut g: Garden, c: Crystal) {
+    let old: u64 = 0
+    for i in 0..CRYSTALS { if g.all[i].age > g.all[old].age { old = i } }
+    g.all[old] = Crystal { age: 0.0, ..c }
+}
+pub fn Garden.step(mut g: Garden, dt: f32) { for i in 0..CRYSTALS { g.all[i].age += dt } }
+/// Whether a beam can bend in it: it has grown, and not begun to crumble.
+pub fn Crystal.whole(c: Crystal) -> bool { c.age > 0.25 && c.age < STANDS - 0.5 }
+/// Where a beam enters and leaves it.
+pub fn Crystal.heart(c: Crystal) -> [f64; 3] { plus(c.at, c.up.scale(TALL * 0.55 * c.big)) }
+
+pub fn Garden.show(g: Garden, mut gems: slizzle_moves.Lights) {
+    for c in g.all {
+        if c.age > STANDS { continue }
+        let there = hill(0.0, 0.22, STANDS - 0.45, STANDS, c.age)
+        gems.add(slizzle_moves.Light { what: CLUSTER, strong: there * (1.0 + 0.18 * std.f32.sin(sat(c.age / 0.5) * std.f32.PI)), time: c.age, seed: c.seed, at: c.at, size: TALL * c.big, way: [c.up.x, c.up.y, c.up.z], more: 0.9 * std.f32.exp(-c.age * 2.2) })
+    }
+}

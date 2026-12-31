@@ -1,0 +1,44 @@
+/// Turns how it moves, and on top of it what its attack does, into the numbers for its joints, see rig/rig.blood. The last
+/// sixteen are the rock under its feet.
+namespace scorpyst_moves
+
+/// `clock` is any time that goes on, for what it does while it stands.
+pub fn pose_of(m: Crawler, a: Attack, feet: [f32; 16], clock: f32) -> [f32; 52] {
+    let f = body(m.stage)
+    let j: [f32; 52] = [0.0; 52]
+    let going = sat(m.speed / 0.5)
+    let run = smooth(f.walk, f.run, m.speed)
+    let round = m.pace * std.f32.TAU
+    let idle = 1.0 - smooth(0.0, 0.4, m.speed)
+    // Eight legs carry it evenly: the body hardly moves, and lies lower the faster it runs.
+    j[0] = m.lift - f.big * (0.030 * run + 0.05 * m.recoil) + f.big * 0.010 * going * std.f32.cos(round * 2.0)
+    j[1] = 0.020 * going * std.f32.sin(round * 2.0) - 0.04 * run - 0.05 * m.recoil
+    j[2] = 0.030 * going * std.f32.sin(round) + 0.04 * m.spin * run
+    j[3] = 0.030 * going * std.f32.cos(round)
+    // Standing it looks about, and its small claw opens and shuts.
+    let about = smooth(0.35, 0.8, std.f32.sin(clock * 0.8)) - smooth(0.45, 0.85, std.f32.sin(clock * 0.61 + 2.0))
+    let snaps = smooth(0.80, 0.95, std.f32.sin(clock * 0.53 + 1.0)) * idle
+    j[4] = 0.10 * m.recoil + 0.03 * run
+    j[5] = 0.26 * idle * about * (1.0 - m.recoil) + 0.12 * m.spin
+    j[6] = 0.05 * idle * about
+    // Its tail swings behind its turns and streams back a little when it runs.
+    j[7] = -0.30 * run + 0.06 * going * std.f32.sin(round * 2.0 + 1.0) + 0.25 * m.recoil
+    j[8] = -0.10 * m.spin - 0.06 * going * std.f32.cos(round)
+    j[13] = f.big * (0.05 * going + 0.015 * going * std.f32.sin(round))
+    j[17] = f.big * (0.03 * going - 0.015 * going * std.f32.sin(round))
+    j[24] = 0.05 * about * idle
+    j[25] = 0.10 * m.spin
+    j[27] = 0.8 * snaps * std.f32.sin(clock * 11.0)
+    // Which way is up in the world, for the light.
+    j[20] = m.left().y
+    j[21] = m.up.y
+    j[22] = m.ahead.y
+    j[23] = 0.10 * run
+    j[28] = m.pace
+    j[29] = m.stride() * going
+    j[31] = if m.speed < 0.6 { TURN * std.f32.clamp(m.spin * 5.0, -1.0, 1.0) * (1.0 - m.speed / 0.6) } else { 0.0 }
+    if m.falls > 0.0 { j[11] = 0.35; j[33] = 0.2 }
+    for k in 0..16 { j[36 + k] = feet[k] }
+    a.act(m, mut j)
+    j
+}

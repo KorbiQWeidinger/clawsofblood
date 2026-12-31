@@ -1,0 +1,322 @@
+/// What large things stand where. Each has a reason: spires stand in the valleys as what is left of old walls, trees on
+/// level ground in groves, crystals at the foot of walls and under the rocks they carry, geodes where a wall let them fall.
+namespace echospire
+
+/// The shared shapes, by their numbers. Each kind has a few. Mirrored in REACH of draw.ts.
+pub const SPIRE: u32 = 0
+pub const RING: u32 = 6
+pub const GEODE: u32 = 8
+pub const CRYSTALS: u32 = 11
+pub const TREE: u32 = 15
+pub const SMALL_TREE: u32 = 18
+pub const SHELTER: u32 = 20
+pub const FLOATER: u32 = 21
+pub const LIGHT: u32 = 25
+pub const SHAPES: u32 = 26
+/// What gives off spray but has no shape: the foot of a spring's fall.
+pub const FOOT: u32 = 100
+
+@derive(Copy)
+pub struct Prop {
+    pub x: f64
+    pub y: f32
+    pub z: f64
+    pub shape: u32
+    pub turn: f32
+    pub size: f32
+    /// Of a beam: how many metres long it is. Of the others a number from 0 to 1.
+    pub beat: f32
+}
+
+/// The seed of a shared shape: that of the asset with the number it has in the gallery.
+pub fn seed_of(shape: u32) -> u32 { WORLD + number_of(shape) }
+pub fn number_of(shape: u32) -> u32 { 100 + shape * 7 }
+
+/// A shared shape, made for distance `lod`.
+pub fn shape(id: u32, lod: u64) -> Mesh {
+    let s = seed_of(id)
+    if id < RING { spire(s, lod) }
+    else if id < GEODE { ring(s, lod) }
+    else if id < CRYSTALS { geode(s, lod) }
+    else if id < TREE { crystals(s, lod) }
+    else if id < SMALL_TREE { dragon_tree(s, lod, tall_of(s, false)) }
+    else if id < SHELTER { dragon_tree(s, lod, tall_of(s, true)) }
+    else if id < FLOATER { shelter(s, lod) }
+    else if id < LIGHT { floater(s, lod, floater_reach(id)) }
+    else { beam(lod) }
+}
+
+/// How much level ground a shape needs around it, in metres.
+pub fn needs(shape: u32) -> f32 {
+    if shape < RING { 5.0 } else if shape < GEODE { 4.6 } else if shape < CRYSTALS { 2.4 } else if shape < TREE { 2.2 } else if shape < SMALL_TREE { 2.6 } else if shape < SHELTER { 1.4 } else { 4.6 }
+}
+
+/// Whether a place lies in a shape at size 1, measured from its foot.
+pub fn holds(shape: u32, p: math.Vec3) -> bool {
+    let far = std.f32.sqrt(p.x * p.x + p.z * p.z)
+    if shape < RING {
+        for (x, z, base, tall) in towers(seed_of(shape)) {
+            if p.y < tall && (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < std.f32.pow(girth(base, tall, p.y) * 0.92, 2.0) { return true }
+        }
+        return false
+    }
+    if shape < GEODE {
+        let (r, fat, high) = ring_size(seed_of(shape))
+        let a = std.f32.sqrt(p.x * p.x + (p.y - high) * (p.y - high)) - r
+        return a * a + p.z * p.z < fat * fat
+    }
+    if shape < CRYSTALS {
+        // Closed at the back, open in front.
+        let s = geode_size(seed_of(shape))
+        let q = p.sub(v3(0.0, s * 0.52, 0.0))
+        let d = q.length()
+        return d < s && (d > s * 0.72 || q.z < 0.0 || q.y < 0.0) && q.z < s * 0.45
+    }
+    if shape < TREE { return p.y < 3.0 && far < 0.75 }
+    if shape < SHELTER {
+        let tall = tall_of(seed_of(shape), shape >= SMALL_TREE)
+        return p.y < tall * 0.5 && far < tall * 0.13
+    }
+    if shape < FLOATER { return p.y < 2.1 && (p.x.abs() > 1.9 && p.x.abs() < 3.5 && p.z.abs() < 1.9 || p.z < -1.7 && p.z > -2.9 && p.x.abs() < 2.4) || p.y > 2.2 && p.y < 3.3 && p.x.abs() < 3.8 && p.z.abs() < 3.0 }
+    shape < LIGHT && floater_holds(shape, p.x, p.y, p.z)
+}
+
+/// The height of the ground for something that needs `r` metres of it, where it is dry and level and off the ways.
+pub fn footing(x: f64, z: f64, r: f32, slack: f32) -> Option<f32> {
+    let near = buttes_in(x - 7.0, z - 7.0, x + 7.0, z + 7.0)
+    let c = lie_near(x, z, near)
+    if c.ramp > 0.2 || c.f < 3.0 || c.own < 0.5 { return .None }
+    let lo = c.high()
+    let hi = lo
+    let sum = lo
+    for q in 0..6 {
+        let a = around(q.to_f32() * 1.0472 + 0.3).scale(r)
+        let l = lie_near(x + a.x.to_f64(), z + a.z.to_f64(), near)
+        if l.ramp > 0.6 { return .None }
+        let h = l.high()
+        sum += h
+        lo = std.f32.min(lo, h)
+        hi = std.f32.max(hi, h)
+    }
+    if hi - lo > slack + 0.16 * r { return .None }
+    .Some(lo + 0.35 * (sum / 7.0 - lo))
+}
+
+/// One kind of large thing: how wide the fields are in which it is looked for, once each, and how many tries it gets there.
+@derive(Copy)
+priv struct Kind {
+    shape: u32
+    cell: f64
+    tries: i64
+    seed: u32
+    /// It keeps this far from everything that comes before it in the list.
+    apart: f32
+    /// How far its stone or wood reaches to each side.
+    wide: f64
+}
+
+/// First come those that need the most room.
+priv fn kinds() -> [Kind; 6] {
+    [
+        Kind { shape: SHELTER, cell: 140.0, tries: 14, seed: 300, apart: 0.0, wide: 5.5 },
+        Kind { shape: SPIRE, cell: 27.0, tries: 4, seed: 320, apart: 13.0, wide: 11.0 },
+        Kind { shape: RING, cell: 88.0, tries: 8, seed: 340, apart: 14.0, wide: 8.5 },
+        Kind { shape: TREE, cell: 21.0, tries: 4, seed: 360, apart: 10.0, wide: 1.5 },
+        Kind { shape: GEODE, cell: 30.0, tries: 7, seed: 380, apart: 11.0, wide: 2.8 },
+        Kind { shape: CRYSTALS, cell: 29.0, tries: 7, seed: 400, apart: 7.0, wide: 1.0 },
+    ]
+}
+
+/// How much higher than here the land is close by.
+priv fn walled(x: f64, z: f64, y: f32, far: f32) -> f32 {
+    let most: f32 = 0.0
+    for q in 0..8 {
+        let a = around(q.to_f32() * 0.7854).scale(far)
+        most = std.f32.max(most, land(x + a.x.to_f64(), z + a.z.to_f64()) - y)
+    }
+    most
+}
+
+/// What a field of the grid of one kind holds, before others claim its place.
+priv fn found(k: Kind, i: i64, j: i64) -> Option<Prop> {
+    let s = WORLD + k.seed
+    let luck = rnd(i, j, s + 1)
+    let pick = rnd(i, j, s + 2)
+    for t in 0..k.tries {
+        let e = s + t.to_u32() * 2 + 20000
+        let x = (i.to_f64() + rnd(i, j, e).to_f64()) * k.cell
+        let z = (j.to_f64() + rnd(i, j, e + 1).to_f64()) * k.cell
+        let shape = k.shape
+        let size = 0.85 + 0.35 * rnd(i, j, s + 3)
+        let slack: f32 = 0.9
+        let turn = rnd(i, j, s + 4) * std.f32.TAU
+        if k.shape == SPIRE {
+            // In rows that follow old walls, in the valleys and on the benches.
+            let row = step01(0.42, 0.10, noise2(x / 60.0, z / 60.0, s + 9).abs())
+            if luck > 0.10 + 0.62 * row { return .None }
+            let (f, _) = canyon_at(x, z)
+            if f < 5.0 || f > 36.0 && luck > 0.16 { continue }
+            let l = lie(x, z)
+            if l.f < 7.0 || l.f > 31.0 && luck > 0.16 || l.e > -6.0 { continue }
+            shape += (pick * 5.999).to_u32()
+            size = 0.62 + 0.62 * rnd(i, j, s + 3)
+            slack = 3.6
+        } else if k.shape == RING {
+            if luck > 0.75 { return .None }
+            shape += (pick * 1.999).to_u32()
+        } else if k.shape == TREE {
+            let grove = step01(-0.15, 0.45, noise2(x / 75.0, z / 75.0, s + 9))
+            if luck > mix(0.08, 0.62, grove) { return .None }
+            shape = if pick < 0.42 { SMALL_TREE + (pick * 997.0).to_u32() % 2 } else { TREE + (pick * 997.0).to_u32() % 3 }
+        } else if k.shape == GEODE {
+            if luck > 0.42 { return .None }
+            shape += (pick * 2.999).to_u32()
+        } else if k.shape == CRYSTALS {
+            if luck > 0.42 { return .None }
+            shape += (pick * 3.999).to_u32()
+            size = 0.40 + 0.55 * rnd(i, j, s + 3)
+        } else { size = 1.0 }
+        if footing(x, z, needs(shape) * size, slack) is .Some(y) {
+            if k.shape == CRYSTALS && walled(x, z, y, 6.5) < 4.0 { continue }
+            // The way over a bridge stays open.
+            if k.shape == SPIRE && bridges_in(x - 6.0, z - 6.0, x + 6.0, z + 6.0).len() > 0 { continue }
+            if k.shape == GEODE && walled(x, z, y, 9.0) < 0.6 && luck > 0.12 { continue }
+            return .Some(Prop { x, y: y - 0.08, z, shape, turn, size, beat: rnd(i, j, s + 5) })
+        }
+    }
+    .None
+}
+
+/// The grid of the floating rocks.
+priv const SKY: f64 = 124.0
+
+/// The floating rock of a field over a valley, with dry level ground below it for the crystals that carry it, if its middle
+/// lies in a rectangle.
+priv fn afloat(i: i64, j: i64, r: [f64; 4]) -> Option<Prop> {
+    let s = WORLD + 440
+    if rnd(i, j, s) > 0.92 { return .None }
+    for t in 0..10u32 {
+        let x = (i.to_f64() + 0.12 + 0.76 * rnd(i, j, s + 10 + t * 2).to_f64()) * SKY
+        let z = (j.to_f64() + 0.12 + 0.76 * rnd(i, j, s + 11 + t * 2).to_f64()) * SKY
+        let (f, way) = canyon_at(x, z)
+        if t < 8 && f > 24.0 || f < 6.5 || f > 27.0 && f < 45.0 || way < 14.0 || own(x, z) < 0.9 { continue }
+        // The first good place is the only one that is tried, and only when it matters.
+        if x < r[0] || z < r[1] || x >= r[2] || z >= r[3] { return .None }
+        if footing(x, z, 3.0, 1.6) is .Some(y) {
+            let l = lie(x, z)
+            let pick = rnd(i, j, s + 2)
+            let shape = FLOATER + (pick * pick * 3.999).to_u32()
+            let size = 0.85 + 0.3 * rnd(i, j, s + 3)
+            // Its lowest crystal stays above whatever is near.
+            let low = floater_deep(floater_reach(shape)) + 1.05 * floater_reach(shape)
+            // Its stone is a bowl: deep in the middle, half as deep near its rim. Neither may touch a wall.
+            let reach = floater_reach(shape) * size
+            let deep = floater_deep(floater_reach(shape)) * size
+            let free = std.f32.max(walled(x, z, y, reach * 0.55) + 0.92 * deep, walled(x, z, y, reach * 1.15) + 0.62 * deep) + 3.0
+            let high = std.f32.max(std.f32.max(l.top + 9.0 + 22.0 * rnd(i, j, s + 4), y + low * size + 14.0), y + free)
+            return .Some(Prop { x, y: high, z, shape, turn: 0.0, size, beat: y })
+        }
+        return .None
+    }
+    .None
+}
+
+/// The floating rocks whose middle lies in a rectangle. Their `beat` is the height of the ground below them.
+pub fn floaters_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    for j in std.f64.floor(z0 / SKY).to_i64()..=std.f64.floor(z1 / SKY).to_i64() {
+        for i in std.f64.floor(x0 / SKY).to_i64()..=std.f64.floor(x1 / SKY).to_i64() {
+            if afloat(i, j, [x0, z0, x1, z1]) is .Some(p) { out.push(p) }
+        }
+    }
+    out
+}
+
+/// A tree on a floating rock.
+priv fn rider(p: Prop, n: u32) -> Option<Prop> {
+    let s = p.shape * 31 + n * 7
+    let i = std.f64.floor(p.x).to_i64()
+    let j = std.f64.floor(p.z).to_i64()
+    let reach = floater_reach(p.shape)
+    let a = around(rnd(i, j, s) * 2.0 + n.to_f32() * 2.39996).scale(reach * (if n == 0 { 0.2 } else { 0.62 }))
+    if floater_top(p.shape, a.x, a.z) is .Some(h) {
+        let shape = if n == 0 && reach > 9.0 { TREE + hash(i, j, s) % 3 } else { SMALL_TREE + hash(i, j, s) % 2 }
+        return .Some(Prop { x: p.x + (a.x * p.size).to_f64(), y: p.y + (h - 0.12) * p.size, z: p.z + (a.z * p.size).to_f64(), shape, turn: rnd(i, j, s + 1) * std.f32.TAU, size: 0.75 + 0.3 * rnd(i, j, s + 2), beat: rnd(i, j, s + 3) })
+    }
+    .None
+}
+
+/// All whose stone or wood may reach a place, before some give way to others.
+pub fn claims_at(x: f64, z: f64) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    for p in floaters_in(x - 24.0, z - 24.0, x + 24.0, z + 24.0) {
+        out.push(foot_of(p))
+        for n in 0..riders(p) { if rider(p, n) is .Some(t) { out.push(t) } }
+    }
+    for k in kinds() {
+        let far = k.wide
+        for j in std.f64.floor((z - far) / k.cell).to_i64()..=std.f64.floor((z + far) / k.cell).to_i64() {
+            for i in std.f64.floor((x - far) / k.cell).to_i64()..=std.f64.floor((x + far) / k.cell).to_i64() { if found(k, i, j) is .Some(p) { out.push(p) } }
+        }
+    }
+    out
+}
+
+/// The crystals on the ground below a floating rock.
+priv fn foot_of(p: Prop) -> Prop { Prop { x: p.x, y: p.beat - 0.1, z: p.z, shape: CRYSTALS + hash(p.x.to_i64(), p.z.to_i64(), 7) % 4, turn: 1.0, size: 0.75 + 0.05 * floater_reach(p.shape), beat: 0.5 } }
+/// How many trees grow on it at most.
+priv fn riders(p: Prop) -> u32 { 2 + (floater_reach(p.shape) / 5.0).to_u32() }
+
+/// Everything large that stands in a rectangle. The same place always gives the same, whatever rectangle asks.
+pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let near: f64 = 17.0
+    let all: Vec<(Prop, u64)> = []
+    let out: Vec<Prop> = []
+    let inside = [x0, z0, x1, z1]
+    for p in floaters_in(x0 - 24.0, z0 - 24.0, x1 + 24.0, z1 + 24.0) {
+        all.push((foot_of(p), 0))
+        let top = p
+        top.beat = 0.5
+        if within(inside, p) {
+            out.push(top)
+            // The beam goes from the ground up into the crystals below the rock.
+            out.push(Prop { x: p.x, y: p.beat, z: p.z, shape: LIGHT, turn: 0.0, size: floater_reach(p.shape) * p.size * 0.62, beat: p.y - floater_deep(floater_reach(p.shape)) * p.size * 0.72 - p.beat })
+        }
+        for n in 0..riders(p) { if rider(p, n) is .Some(t) { if within(inside, t) { out.push(t) } } }
+    }
+    let table = kinds()
+    for n in 0..6 {
+        let k = table[n]
+        for j in std.f64.floor((z0 - near) / k.cell).to_i64()..=std.f64.floor((z1 + near) / k.cell).to_i64() {
+            for i in std.f64.floor((x0 - near) / k.cell).to_i64()..=std.f64.floor((x1 + near) / k.cell).to_i64() {
+                if found(k, i, j) is .Some(p) { all.push((p, n + 1)) }
+            }
+        }
+    }
+    for (p, n) in all {
+        if !within(inside, p) { continue }
+        let free = true
+        for (o, m) in all {
+            if m >= n { continue }
+            let dx = (p.x - o.x).to_f32()
+            let dz = (p.z - o.z).to_f32()
+            let far = if m == 0 { 11.0 } else { table[n - 1].apart }
+            if dx * dx + dz * dz < far * far { free = false }
+        }
+        if free { out.push(p) }
+    }
+    out
+}
+
+priv fn within(r: [f64; 4], p: Prop) -> bool { p.x >= r[0] && p.z >= r[1] && p.x < r[2] && p.z < r[3] }
+
+/// The places where spray rises in a rectangle: where springs come down.
+pub fn sprays_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    for s in springs_in(x0 - 8.0, z0 - 8.0, x1 + 8.0, z1 + 8.0) {
+        let far = s.out(s.y)
+        let p = Prop { x: s.x + (s.ox * far).to_f64(), y: 0.0, z: s.z + (s.oz * far).to_f64(), shape: FOOT, turn: 0.0, size: s.wide, beat: rnd(std.f64.floor(s.x).to_i64(), std.f64.floor(s.z).to_i64(), 5) }
+        if within([x0, z0, x1, z1], p) { out.push(p) }
+    }
+    out
+}

@@ -30,11 +30,13 @@ interface Shown {
   parts?: { name: string; id: number }[];
   draw(view: View, w: number, h: number): void;
   bones?(view: View, w: number, h: number): Joint[];
-  toggles?: { name: string; key: Toggle }[];
+  toggles?: { name: string; key: Toggle; aside?: boolean }[];
+  angles?: boolean;
   panel?: HTMLElement[];
   acts?: { name: string; go: () => string }[];
   fits?: { tan(aspect: number): number; wide: number; tall: number };
   whole?(): boolean;
+  one?(): void;
   stats?(): Line[];
 }
 
@@ -42,6 +44,8 @@ interface Inspector {
   (it: Shown): void;
   /** Shows a message instead of the page. */
   fail(message: string): void;
+  /** Puts the list of moves above the buttons. `pick` is called with the key of the one pressed; call what comes back with the key of the one shown. */
+  moves(list: { key: string; name: string; attack?: boolean }[], pick: (key: string) => void): (key: string) => void;
   /** Shows the tools in place of the panel, or the panel again. */
   tools?(on: boolean): void;
   /** Set to stop drawing on every frame. */

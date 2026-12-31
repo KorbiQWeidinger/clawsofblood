@@ -10,5 +10,4 @@ if [ $# = 1 ]; then
   blood build pebbleat_moves.root -o ../../../build/pebbleat_moves.wasm --emit cdylib --target wasm32-unknown-unknown
   (cd .. && blood build pebbleat.root -o ../../build/pebbleat.wasm --emit cdylib --target wasm32-unknown-unknown)
 fi
-cd ..
-blood run pebbleat.bundle.main -- "$out/index.html"
+cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" "Stone ram" pebbleat pebbleat/moves/moves

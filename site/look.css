@@ -22,7 +22,7 @@ a{color:inherit}
 
 /* A pane of glass, and what can be pressed. */
 .glass{border-radius:14px;background:var(--glass);box-shadow:var(--rim)}
-:where(button,a.act,a.row,a.back,a.tile){font:inherit;letter-spacing:inherit;color:var(--ink);background:none;border:0;border-radius:10px;margin:0;padding:0;cursor:pointer;outline:0;text-decoration:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:where(button,a.act,a.row,a.back,a.tile,.tabs a){font:inherit;letter-spacing:inherit;color:var(--ink);background:none;border:0;border-radius:10px;margin:0;padding:0;cursor:pointer;outline:0;text-decoration:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .act{display:flex;align-items:center;justify-content:center;flex:1;min-height:58px;padding:0 14px;font-size:18px;font-weight:500;text-align:center}
 .act.glass,.back.glass{border-radius:14px}
 .back{display:inline-flex;align-items:center;justify-content:center;min-width:78px;min-height:44px;padding:0 14px;font-size:15px;font-weight:500}
@@ -36,11 +36,13 @@ a{color:inherit}
 [role=switch]::after{content:'';flex:none;margin-left:auto;width:44px;height:26px;border-radius:13px;background:radial-gradient(circle at 13px 13px,var(--soft) 9.5px,transparent 10px),var(--key);box-shadow:inset 0 0 0 1px var(--edge)}
 [role=switch][aria-checked=true]::after{background:radial-gradient(circle at 31px 13px,var(--deep) 9.5px,transparent 10px),var(--accent);box-shadow:none}
 /* Several choices beside each other. The chosen ones are lit. */
-.tabs{display:flex;gap:2px;padding:4px}
-.tabs button{flex:1 1 auto;min-height:44px;padding:0 12px;font-size:15px;font-weight:500;white-space:nowrap}
-.tabs button[aria-pressed=true]{background:var(--lit);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tabs{display:flex;gap:2px;padding:4px}.tabs[hidden]{display:none}
+.tabs :is(button,a){flex:1 1 auto;min-height:44px;padding:0 12px;font-size:15px;font-weight:500;white-space:nowrap}
+.tabs a{display:grid;place-items:center}
+.tabs :is([aria-pressed=true],[aria-current]){background:var(--lit);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .tabs button i{display:block;font-style:normal;font-size:13px;color:var(--soft)}
 .kind-of h2{padding:0 6px 6px}.kind-of .tabs button{flex:1 1 0}
+.glide .tabs :is([aria-pressed=true],[aria-current]):not(.on){box-shadow:none}
 .tabs.one button[aria-pressed=true]{background:none;box-shadow:none}
 .off,button:disabled,[aria-disabled=true]{color:var(--soft);opacity:.62}
 
@@ -74,6 +76,7 @@ a{color:inherit}
 .kinds button[hidden],.faces[hidden]{display:none}
 .kinds b{font-weight:500}.kinds i{font-style:normal;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
 .kinds .face{width:58px;height:58px;margin-bottom:2px}
+@media(max-width:640px){.kinds button{min-height:88px}.kinds .face{width:46px;height:46px}}
 .kinds .on,.kinds [aria-pressed=true]{color:var(--ink)}
 .kinds [aria-pressed=true]:not(.on)::after{content:'';position:absolute;bottom:0;left:50%;width:16px;height:2.5px;margin-left:-8px;border-radius:2px;background:var(--accent)}
 .faces{display:flex;min-height:55px;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:10px;padding:4px 6px;touch-action:pan-x}
@@ -102,7 +105,7 @@ a{color:inherit}
 .ring.good b,.ring.bad b{font-size:.86em;letter-spacing:-.04em}.ring.good b{color:rgb(120 240 150)}.ring.bad b{color:rgb(255 122 116)}
 .ring.denied{animation:deny .45s;background:rgb(200 40 48/.42)}.ring.denied circle{stroke:rgb(255 107 107/.9)}
 @keyframes deny{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
-.bars{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px;padding:0 6px}.bars:empty{display:none}
+.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 18px;padding:0 6px}.bars:empty{display:none}
 .bar{display:grid;grid-template-columns:1fr auto;gap:5px 6px;font-size:14px;white-space:nowrap;color:var(--soft);font-variant-numeric:tabular-nums}
 .bar b{font-weight:500;color:var(--ink)}
 .bar.level{grid-column:1/3;grid-template-columns:auto 1fr auto}.bar.level i{grid-column:1/4}
@@ -112,6 +115,7 @@ a{color:inherit}
 .bar.more{grid-template-columns:1fr auto 24px;align-content:center;min-height:50px;padding:6px 10px 7px 12px;margin:0 -6px;text-align:left;background:var(--key)}
 .bar.more i{grid-row:2}
 .bar.more::after{content:'';grid-area:1/3/3/4;place-self:center end;width:14px;height:14px;background:linear-gradient(var(--ink) 0 0) 50%/2px 100% no-repeat,linear-gradient(var(--ink) 0 0) 50%/100% 2px no-repeat}
+@media(max-width:400px){.bar.more{grid-template-columns:1fr auto 18px;padding:6px 8px 7px 9px;font-size:13px}}
 .on.down.bar.more :is(span,b){color:var(--deep)}
 .bar i{grid-column:1/3;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--fill) calc(var(--part)*1%),var(--key) 0)}
 
@@ -125,25 +129,27 @@ kbd.round{border-radius:50%;padding:0}
 .list main{max-width:1080px;margin:0 auto;padding:calc(16px + var(--safe-t)) calc(14px + var(--safe-r)) calc(28px + var(--safe-b)) calc(14px + var(--safe-l))}
 .list header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:6px;min-height:46px}
 .list header+p{padding:4px 6px 0}
-.list ul{list-style:none;margin:0;padding:0}
+.list nav{margin-top:12px}.list nav.tabs a{flex:1 1 0}
 .list section,.line{margin-top:12px}.list main>h2{padding-left:6px;margin-top:20px}
 .list section.glass,.line{padding:4px}
 .list h2{padding:10px 14px 4px}
 /* The index. Every tile is the same, drawn live into its canvas, see site/live.ts. Creatures that come from the same one share a pane. */
 .live{display:block;width:100%;opacity:0;transition:opacity .4s}.live.here{opacity:1}
-.lines{display:flex;flex-wrap:wrap;gap:0 12px}
-.line{display:flex;flex:0 1 auto;max-width:100%}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 12px}
-.tile{position:relative;flex:1 1 0;width:342px;min-width:0;padding:8px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
-.tile .live{aspect-ratio:1.35}
-.tile>i{position:absolute;left:10px;top:7px;font-style:normal;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
-.tile>b{font-size:17px;font-weight:500}.tile>span{font-size:14px;line-height:1.25;color:var(--soft)}
+.line{display:flex}
+/* Six small tiles in a row, or three on a phone. A pane takes as many places as it has tiles, so a gap is filled by a later one. */
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:dense;gap:0 12px}.grid .line{grid-column:span var(--n,1)}.grid.wide .line{grid-column:span 2}
+.tile{position:relative;flex:1 1 0;min-width:0;padding:26px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.tile .live{aspect-ratio:1.35;margin-bottom:4px}
+.tile>i{position:absolute;left:8px;top:6px;font-style:normal;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.tile>b{font-size:16px;font-weight:500;line-height:1.2}.tile>span{font-size:13px;line-height:1.25;color:var(--soft)}
 .tile[aria-current]{border-radius:10px;background:var(--key)}
 .then{flex:none;align-self:center;width:8px;height:8px;margin:0 3px 0 -3px;border:solid var(--soft);border-width:2px 2px 0 0;rotate:45deg}
 .entry .live.whole{height:min(42dvh,380px)}
 .entry h2{padding:0 6px;margin-top:24px}.entry .about{padding:0 6px;font-size:17px;line-height:1.45}
 .entry section.bars{padding:14px 16px}
 @media (min-width:820px){.entry{display:grid;grid-template-columns:1fr minmax(400px,480px);gap:28px;align-items:start}.entry .live.whole{position:sticky;top:20px;height:min(76dvh,620px)}}
-.entry .tile{padding-top:24px}.entry .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}.entry .grid .tile{padding-top:8px}
-@media (max-width:480px){.grid,.entry .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.tile{padding:24px 2px 10px}.tile>b{font-size:15.5px}.tile>span{font-size:13px}}
+/* A phone held sideways has the picture beside the text too. */
+@media (max-height:520px) and (min-width:600px){.entry{display:grid;grid-template-columns:2fr 3fr;gap:18px;align-items:start}.entry .live.whole{position:sticky;top:12px;height:calc(100dvh - 90px)}}
+.entry .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}.entry .grid .tile{padding-top:8px}
+@media (max-width:640px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}.grid.wide .line{grid-column:1/-1}.wide .live{aspect-ratio:2.1}.tile>b{font-size:15px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
