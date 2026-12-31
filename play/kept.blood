@@ -7,20 +7,25 @@
 ///
 /// It is written down as plain numbers: which way of writing it is, the one worn, how often the player has died, the species
 /// of the one worn, and how many species have got somewhere; for each of these its number, its experience and its points in
-/// the six of `Powers`; then three for every creature: its species, its number and when it was won in milliseconds since
-/// 1970. The levels and the points still to spend follow from that. Every step from one note to the next follows from the
+/// the six of `Powers`; then three for every creature: its species, its number and how many seconds after the one before it was
+/// won, the first one since 1970. The levels and the points still to spend follow from that. Every step from one note to the next follows from the
 /// note and what happened, so others can check it.
 namespace play
 
 /// The way of writing. It changes when the meaning of the numbers does.
-const FORM: f64 = 5.0
+const FORM: f64 = 6.0
 /// The number of the rules in `fair` below. Raise it whenever they, the note or the numbers in powers.blood change, and put the
 /// helper online again (docs/together.md): it only judges pages with the number it was built with.
-pub const RULES: u32 = 7
+pub const RULES: u32 = 8
 /// Numbers before those of the species, for each species, and before the creatures up to form 4.
 const HEAD: u64 = 5
 const EACH: u64 = 8
 const OLD_HEAD: u64 = 10
+/// Which way of writing first had species, and which one still told every time by itself, in milliseconds.
+const WITH_SPECIES: f64 = 5.0
+/// The most creatures anybody has. Then a win only counts as experience: with more of them the note would not fit into one
+/// message any more, `NOTE_MOST` in net/keep.blood, and nobody could sign it.
+pub const HELD: u64 = 840
 /// How many species there can be, see beasts.blood.
 pub const SPECIES: u64 = 10
 
@@ -30,6 +35,14 @@ pub const COMMON_FIRST: f32 = 1.0
 /// Whether a species begins again at level 1 after its last one is gone.
 pub const AFRESH: bool = true
 
+/// **How quickly wins count**, in seconds: `WIN_RUN` of them after one another take at least `WIN_RUN` times `WIN_PACE`, and one over
+/// another player comes at least `DUEL_PACE` after the win before. Whoever is quicker for a while has them all, only the time
+/// written down is later, and the others sign when it has come. So a changed page can't write itself wins faster than that.
+pub const WIN_PACE: f64 = 15.0
+const WIN_RUN: u64 = 5
+pub const DUEL_PACE: f64 = 30.0
+
+/// `time` is in whole seconds since 1970.
 @derive(Copy)
 pub struct Won { pub species: u32, pub seed: u32, pub time: f64 }
 /// How far one species has come.
@@ -61,16 +74,26 @@ pub fn Kept.lives(k: Kept, species: u32) -> u64 {
     n
 }
 
-/// Adds a creature. Two can look the same: whoever beats another player twice has won two.
-pub fn Kept.add(mut k: Kept, w: Won) {
+/// Puts a creature behind the others.
+priv fn Kept.put(mut k: Kept, w: Won) {
     let last: f64 = if k.all.len() > 0 { k.all[k.all.len() - 1].time } else { 0.0 }
     // A clock that was set back does not change the order.
-    k.all.push(Won { time: std.f64.max(w.time, last), ..w })
+    k.all.push(Won { time: std.f64.max(std.f64.floor(w.time), last), ..w })
+}
+
+/// Adds a creature that was won, see `WIN_PACE`. Two can look the same: whoever beats another player twice has won two.
+pub fn Kept.add(mut k: Kept, w: Won, person: bool) {
+    let n = k.all.len()
+    if n >= HELD { return }
+    let time = w.time
+    if n >= WIN_RUN { time = std.f64.max(time, k.all[n - WIN_RUN].time + WIN_RUN.to_f64() * WIN_PACE) }
+    if person && n > 0 { time = std.f64.max(time, k.all[n - 1].time + DUEL_PACE) }
+    k.put(Won { time, ..w })
 }
 
 /// Somebody of this level was beaten: he is won, and it counts as experience, see `gain`. `person` when it was another player.
 pub fn Kept.beat(mut k: Kept, w: Won, level: u32, person: bool) {
-    k.add(w)
+    k.add(w, person)
     let l = k.line()
     l.experience += gain(l.experience, level, person)
     k.lines[k.species.to_u64()] = l
@@ -156,10 +179,12 @@ pub fn Kept.numbers(k: Kept) -> Vec<f64> {
         out.push(k.lines[i].experience.to_f64())
         for n in k.lines[i].powers.each() { out.push(n.to_f64()) }
     }
+    let last: f64 = 0.0
     for w in k.all {
         out.push(w.species.to_f64())
         out.push(w.seed.to_f64())
-        out.push(w.time)
+        out.push(w.time - last)
+        last = w.time
     }
     out
 }
@@ -170,7 +195,7 @@ priv fn whole(x: f64) -> Option<u32> { if x >= 0.0 && x < 4294967296.0 && std.f6
 /// Where the creatures begin in a note, and nothing if it is none.
 priv fn body_of(n: [f64]) -> Option<u64> {
     if n.len() >= OLD_HEAD && n[0] == 4.0 { return .Some(OLD_HEAD) }
-    if n.len() < HEAD || n[0] != FORM { return .None }
+    if n.len() < HEAD || n[0] < WITH_SPECIES || n[0] > FORM || std.f64.floor(n[0]) != n[0] { return .None }
     let .Some(far) = whole(n[4]) else { return .None }
     let at = HEAD + far.to_u64() * EACH
     if far.to_u64() > SPECIES * 4 || at > n.len() { .None } else { .Some(at) }
@@ -187,7 +212,7 @@ pub fn newer(n: [f64]) -> bool {
         if whole(n[o]) is .Some(species) { if !known(species) { return true } }
         o += 3
     }
-    if n[0] == FORM { for i in 0..(at - HEAD) / EACH { if whole(n[HEAD + i * EACH]) is .Some(species) { if !known(species) { return true } } } }
+    if n[0] >= WITH_SPECIES { for i in 0..(at - HEAD) / EACH { if whole(n[HEAD + i * EACH]) is .Some(species) { if !known(species) { return true } } } }
     false
 }
 
@@ -204,16 +229,18 @@ pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept {
     }
     let .Some(at) = body_of(n) else { return begin(species, own) }
     let k = Kept {}
+    let last: f64 = 0.0
     for i in 0..(n.len() - at) / 3 {
         let o = at + i * 3
         let .Some(species) = whole(n[o]) else { continue }
         let .Some(seed) = whole(n[o + 1]) else { continue }
         if !known(species) || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
-        k.add(Won { species, seed, time: n[o + 2] })
+        last = if n[0] == FORM { last + n[o + 2] } else { n[o + 2] / 1000.0 }
+        k.put(Won { species, seed, time: last })
     }
     if k.all.len() == 0 { return begin(species, own) }
     let _ = k.wear(k.all[0].species, k.all[0].seed)
-    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] == FORM { whole(n[3]) ?? OWLS } else { OWLS }, seed) }
+    if whole(n[1]) is .Some(seed) { let _ = k.wear(if n[0] >= WITH_SPECIES { whole(n[3]) ?? OWLS } else { OWLS }, seed) }
     k.deaths = whole(n[2]) ?? 0
     if n[0] == 4.0 { k.lines[OWLS.to_u64()] = line_from(n, 3) } else {
         for i in 0..(at - HEAD) / EACH {
@@ -236,25 +263,10 @@ priv fn line_from(n: [f64], o: u64) -> Line {
     l
 }
 
-/// The quickest a very good player beats one after the other, in seconds.
-const QUICK: f64 = 5.0
-
-/// How many of species `species` in `a` are not in `b`.
-priv fn missing(a: [Won], b: [Won], species: u32) -> u64 {
-    let left: Vec<u32> = [w.seed for w in b if w.species == species]
-    let n: u64 = 0
-    for w in a {
-        if w.species != species { continue }
-        let found: Option<u64> = .None
-        for i in 0..left.len() { if left[i] == w.seed { found = .Some(i) } }
-        if found is .Some(i) { let _ = left.try_remove(i) } else { n += 1 }
-    }
-    n
-}
-
-/// Whether the note `after` can honestly follow `before` within so many seconds. An empty `before` means a new player. The
-/// devices of other players ask this before they sign.
-pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
+/// Whether the note `after`, written at `now`, can honestly follow `before`, written at `since`. The time in between counts
+/// as `seconds` of playing, which may be fewer. An empty `before` means a new player. The devices of other players ask this before they sign. If it says no only because it went too quickly, it
+/// says yes a little later.
+pub fn fair(before: [f64], after: [f64], seconds: f64, since: f64, now: f64) -> bool {
     if newer(before) || newer(after) { return false }
     let b = kept_from(after, OWLS, 0)
     // Read and written again it has to be the same, so nothing in it was left out as nonsense.
@@ -264,18 +276,41 @@ pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
     let a = if before.len() == 0 { begin(b.all[0].species, b.all[0].seed) } else { kept_from(before, OWLS, 0) }
     if b.deaths < a.deaths || before.len() == 0 && (b.deaths > 0 || !starts(a.species)) { return false }
     let deaths = (b.deaths - a.deaths).to_u64()
-    let wins = 1 + std.f64.min(seconds / QUICK, 1.0e6).to_u64()
+    let wins = 1 + std.f64.min(seconds / WIN_PACE, 1.0e6).to_u64()
     if deaths > wins { return false }
-    // Nothing says whom he has beaten, so all may have been players far above him. Every win counts for one species.
-    let (lost, fresh, needs, grown): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    // Who stays keeps his place and his time, and whoever is new comes behind them.
+    let gone: [u64; 10] = [0; 10]
+    let (lost, kept): (u64, u64) = (0, 0)
+    for w in a.all {
+        if kept < b.all.len() && b.all[kept].species == w.species && b.all[kept].seed == w.seed && b.all[kept].time == w.time { kept += 1 } else {
+            gone[w.species.to_u64()] += 1
+            lost += 1
+        }
+    }
+    // Nobody disappears without a death.
+    if lost > deaths { return false }
+    // Whoever came and went in between was won too.
+    let fresh = b.all.len() - kept
+    let hidden = deaths - lost
+    // When all are gone it goes on with one somebody new.
+    let given: u64 = if lost == a.all.len() && fresh > 0 { 1 } else { 0 }
+    if fresh + hidden > wins + given { return false }
+    // The times of the new ones have to be as `add` gives them. Up to `people` of the wins may have been over other players.
+    let full = a.all.len() + fresh >= HELD
+    let people = if full { wins } else { hidden }
+    for i in kept..b.all.len() {
+        let t = b.all[i].time
+        if t < since || t > now || i >= WIN_RUN && t < b.all[i - WIN_RUN].time + WIN_RUN.to_f64() * WIN_PACE { return false }
+        if i == 0 || t >= b.all[i - 1].time + DUEL_PACE { people += 1 }
+    }
+    // Nothing says whom he has beaten, so all may have been far above him. Every win brings a creature, and counts for one
+    // species.
+    let turns = if full { wins } else { fresh + hidden }
+    let (needs, grown): (u64, u64) = (0, 0)
     let ended = false
     for i in 0..SPECIES {
-        let s = i.to_u32()
-        let gone = missing(a.all, b.all, s)
-        lost += gone
-        fresh += missing(b.all, a.all, s)
         let (p, q) = (a.lines[i], b.lines[i])
-        if gone > 0 && gone == a.lives(s) {
+        if gone[i] > 0 && gone[i] == a.lives(i.to_u32()) {
             // All of them are gone, so it may have begun again.
             ended = true
             if q.experience < p.experience { p.experience = 0 }
@@ -284,18 +319,14 @@ pub fn fair(before: [f64], after: [f64], seconds: f64) -> bool {
         if q.experience < p.experience { return false }
         for v in 0..THINGS.to_u64() { if q.powers.each()[v] < p.powers.each()[v] { return false } }
         grown += q.experience - p.experience
-        let most = p.experience
+        let (most, own) = (p.experience, 0u64)
         while most < q.experience {
             needs += 1
-            if needs > wins { return false }
-            most += gain(most, LEVELS + ABOVE, true)
+            own += 1
+            if needs > turns { return false }
+            most += gain(most, LEVELS + ABOVE, own <= people)
         }
     }
-    // Nobody disappears without a death. When all are gone it goes on with one somebody new.
-    if lost > deaths { return false }
-    let given: u64 = if lost == a.all.len() && fresh > 0 { 1 } else { 0 }
-    // Whoever came and went in between was won too.
-    if fresh + deaths - lost > wins + given { return false }
     // Of a species that came and went in between nothing is left, neither its experience.
-    ended || deaths > lost || grown >= worth(1, 1) * fresh
+    ended || hidden > 0 || grown >= worth(1, 1) * fresh
 }

@@ -18,7 +18,7 @@ const Chain = (() => {
   const u32 = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
 
   // A note is whole numbers. Each takes seven bits a byte, the lowest first.
-  const write = (note: number[]) => { const out: number[] = []; for (let n of note) { if (!Number.isSafeInteger(n) || n < 0) return null; for (; n > 127; n = Math.floor(n / 128)) out.push(n % 128 | 128); out.push(n); } return out.length < 6000 ? out : null; };
+  const write = (note: number[]) => { const out: number[] = []; for (let n of note) { if (!Number.isSafeInteger(n) || n < 0) return null; for (; n > 127; n = Math.floor(n / 128)) out.push(n % 128 | 128); out.push(n); } return out.length <= 7800 ? out : null; };
   const read = (b: Bytes) => { const out: number[] = []; let n = 0, by = 1; for (const v of b) { n += (v & 127) * by; by *= 128; if (v < 128) { out.push(n); n = 0; by = 1; } } return out; };
 
   // The bytes of a stone are laid out in `read_stone` of net/keep.blood.
@@ -59,14 +59,14 @@ const Chain = (() => {
     const long = b[1] | b[2] << 8, old = long ? open(b.slice(3, 3 + long)) : null, s = open(b.slice(3 + long));
     if (!s || long && !old || Math.abs(s.time - now()) > CLOCK || !await byOwner(s)) return null;
     if (old ? !await good(old) || !equal(s.before, (await print(old)).subarray(0, MARK)) : s.before.some(v => v)) return null;
-    return Collection.fair(old?.note ?? [], s.note, old ? Math.min(s.time - old.time, LONGEST) : 0) ? (await print(s)).slice(0, MARK) : null;
+    return Collection.fair(old?.note ?? [], s.note, old ? Math.min(s.time - old.time, LONGEST) : 0, old?.time ?? 0, s.time) ? (await print(s)).slice(0, MARK) : null;
   };
 
   const lay = async () => {
     const n = net, note = Collection.note(); if (!n || !me || laid || since < SETTLED || last && equal(last.note, note)) return;
     // Everybody's first stone is what he began with. What he has done since then follows from it.
     const next = last ? note : first!, bytes = write(next), time = now(), old = last;
-    if (!bytes || old && !Collection.fair(old.note, next, Math.min(time - old.time, LONGEST))) return;
+    if (!bytes || old && !Collection.fair(old.note, next, Math.min(time - old.time, LONGEST), old.time, time)) return;
     since = SETTLED - PAUSE; const body = join([1], me, u32((old?.number ?? 0) + 1), u32(time), old ? (await print(old)).subarray(0, MARK) : new Uint8Array(MARK), [bytes.length & 255, bytes.length >> 8], bytes), sign = await Player.sign(said('stone', body)); if (!sign) return;
     const fresh = open(join(body, sign, [0]))!, p = await print(fresh); if (net !== n || last !== old || laid) return;
     const long = old?.whole.length ?? 0; laid = { print: p, at: performance.now(), ask: join([VOUCH, long & 255, long >> 8], old?.whole ?? NONE, fresh.whole) }; n.lay(old?.whole ?? NONE, fresh.whole, p.slice(0, MARK));
@@ -84,7 +84,7 @@ const Chain = (() => {
     /** There is something that another code would take away. */
     get any() { return !!last; },
     /** The number of his newest stone, 0 without one, and whether the others have had the time to send him a newer one. */
-    get number() { return last?.number ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
+    get number() { return last?.number ?? 0; }, /** When it was written, in seconds since 1970. */ get time() { return last?.time ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
     /** What he began with, as long as he has no stone, and the moment from which on it is known what this device has. */
     get first() { return last ? null : first; }, had,
     /** The player is in the network now. */

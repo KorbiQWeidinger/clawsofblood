@@ -60,6 +60,8 @@ const Collection = (() => {
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, form, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
+  /** Now, but not before the last stone, or nobody would sign it when the clock was set back. */
+  const moment = () => Math.max(Date.now(), side ? Chain.time * 1000 : 0);
   const keep = () => { read(m!); if (!side && real && !sealed) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
   const begin = (module: PlayModule) => {
     const old = id, note = notes[side];
@@ -84,10 +86,10 @@ const Collection = (() => {
     /** The level he has with a species. */
     levelOf: (species: number) => m ? m.play_kept_level(id, species) : 1,
     /** The player has beaten a wild one, or another player: that one is theirs now, and it counts as experience. */
-    beat(who: number, level: number, person = false) { if (!m) return; m.play_kept_beat(id, Beast.species(who), Beast.seed(who), level, person ? 1 : 0, Date.now()); keep(); },
+    beat(who: number, level: number, person = false) { if (!m) return; m.play_kept_beat(id, Beast.species(who), Beast.seed(who), level, person ? 1 : 0, moment()); keep(); },
     /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. It is one of the species he is. Who the player is from now on is `worn`. Returns the one who is gone, below 0 if nobody. */
     lose(met: (who: number) => number) {
-      if (!m) return -1; const n = list.length, left = list, species = Beast.species(worn), seed = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, Date.now()); }), gone = seed < 0 ? -1 : Beast.of(species, seed);
+      if (!m) return -1; const n = list.length, left = list, species = Beast.species(worn), seed = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, moment()); }), gone = seed < 0 ? -1 : Beast.of(species, seed);
       keep(); if (side && !sealed && !left.includes(worn)) remember(worn);
       if (side && real && !sealed && (Together.links || Helper.up)) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
       return gone;
@@ -107,9 +109,9 @@ const Collection = (() => {
     online(on: boolean) { if (side === +on) return; turning.from(); side = +on; worn = wears(); turning.to(); if (m) begin(m); },
     /** What the page does right before that, and as soon as `worn` is the other one. */
     turn(does: typeof turning) { turning = does; },
-    /** Whether a note can honestly follow another within so many seconds. An empty `before` is a new player. */
-    fair(before: number[], after: number[], seconds: number) {
-      return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds) === 1; });
+    /** Whether a note written at `now` can honestly follow another written at `since`, see play/kept.blood. An empty `before` is a new player. */
+    fair(before: number[], after: number[], seconds: number, since: number, now: number) {
+      return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds, since, now) === 1; });
     },
     /** He has another form now, and with it other values. */
     grow(to: number) { if (form === to) return; form = to; if (m) read(m); for (const f of listeners) f(); }, get form() { return form; },
