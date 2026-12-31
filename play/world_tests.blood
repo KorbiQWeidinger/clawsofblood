@@ -612,3 +612,60 @@ test "the one world: Magmole digs while he walks, in hills and on bridges, comes
     }
     assert "only $n, $up up there, $steep steep" == ""
 }
+
+test "the one world: Magmole does not dig in the step in which he walks over an edge, nor up onto a root" {
+    if !border.OPEN { return }
+    // Whose soles are high above the ground does not begin.
+    let n: u32 = 0
+    for k in 0..40u32 {
+        let (x, z) = (-1383.0 + k.to_f64() * 9.0, -935.0f64)
+        let high = under(x, 90.0, z)
+        if high < SEA + 1.0 { continue }
+        let floor = Floor {}
+        assert dug_way([x, high.to_f64() + 3.0, z], 0.0, 9.0, mut floor, Wood {}) is .None
+        if dug_way([x, high.to_f64(), z], 0.0, 9.0, mut floor, Wood {}) is .Some(_) { n += 1 }
+    }
+    assert n > 8
+    for p in [(494.0f64, 559.0f64, 3.14f32), (215.0, 26.0, 4.71)] {
+        let wood = Wood {}
+        wood.beyond(p.0, p.1)
+        let floor = Floor {}
+        floor.near(p.0, p.1)
+        let high = floor.lies(wood.above, p.0, under(p.0, 90.0, p.1), p.1, 0.3).top()
+        for i in 4..48u32 {
+            let .Some((way, far)) = dug_way([p.0, high.to_f64(), p.1], p.2, i.to_f32() * 0.25, mut floor, wood) else { continue }
+            let (x, y, z) = (p.0 + (way.x * far).to_f64(), high + way.y * far, p.1 + (way.z * far).to_f64())
+            assert (y - floor.lies(wood.above, x, y, z, 0.3).top()).abs() < 0.1
+        }
+    }
+}
+
+test "the one world: a wild Magmole stays on top of the ground while he fights" {
+    if !border.OPEN { return }
+    let (steps, deep): (u32, u32) = (0, 0)
+    for (px, pz) in [(-1330.0f64, -1000.0f64), (-1266.0, -792.0), (-1318.0, -907.0)] {
+        let g = Guest { bird: hoozap_moves.Bird { swift: SWIFT, speed: 0.0, x: px, z: pz, on: .Ground } }
+        dress(mut g.bird, 15)
+        g.bird.y = (under(px, 90.0, pz) + g.bird.body().stand()).to_f64()
+        g.me.level = 40
+        let f = Flock {}
+        let w = settle(2077, (px + 7.0, pz), 1.0, 9)
+        w.bird.x = px + 7.0
+        w.bird.z = pz
+        w.bird.y = (under(w.bird.x, 90.0, pz) + 1.5).to_f64()
+        w.take(15)
+        f.all.push(w)
+        for k in 0..600u32 {
+            f.step(mut g, 1.0 / 60.0, k.to_f64() / 60.0)
+            for o in f.all {
+                if o.seed != 2077 || k < 60 { continue }
+                steps += 1
+                let low = o.bird.y.to_f32() - o.bird.body().stand() - under(o.bird.x, 90.0, o.bird.z)
+                if low < -0.7 && !(o.attack.kind == magmole_moves.BURROW && o.attack.time < o.attack.of.busy) {
+                    deep += 1
+                }
+            }
+        }
+    }
+    assert steps > 1200 && deep == 0
+}
