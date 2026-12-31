@@ -94,9 +94,34 @@ test "nothing small floats, and nothing is buried" {
     assert seen > 600
 }
 
-test "every den has a door one can walk through, and room inside" {
+test "whoever flies past a frozen wave meets ice where ice is, and nowhere else" {
+    for number in 1..4u32 {
+        let all = blocks(WAVE, number)
+        let (ice, holes, shut): (u64, u64, u64) = (0, 0, 0)
+        for i in 0..40 {
+            for j in 0..20 {
+                for k in 0..50 {
+                    let p = v3((i.to_f32() - 19.5) * 0.65, 0.3 + j.to_f32() * 0.5, (k.to_f32() - 34.0) * 0.5)
+                    // He is about a metre wide and high himself.
+                    let near: f32 = 99.0
+                    for q in all { if p.y >= q.at.y - 0.95 && p.y <= q.at.y + q.tall + 0.95 { near = std.f32.min(near, std.f32.sqrt((p.x - q.at.x) * (p.x - q.at.x) + (p.z - q.at.z) * (p.z - q.at.z)) - q.wide) } }
+                    if inside(WAVE, number, p) { ice += 1 }
+                    if inside(WAVE, number, p) && near >= 0.95 { holes += 1 }
+                    // The hollow stays free.
+                    if p.x.abs() < 2.5 && p.y < 2.0 && p.z > 0.8 && near <= 0.0 { shut += 1 }
+                }
+            }
+        }
+        assert ice > 1000
+        // Only the outermost tip of its lip may give way.
+        assert holes * 1000 < ice
+        assert shut == 0
+    }
+}
+
+test "below every frozen wave is room, and the way to the water is free" {
     let seen: u64 = 0
-    for k in 0..14i64 {
+    for k in 0..40i64 {
         let (x, z) = place(k)
         for p in homes(x - 150.0, z - 150.0, x + 150.0, z + 150.0) {
             seen += 1
@@ -152,7 +177,7 @@ test "a frozen fall stands where it stands, whichever square asks for it" {
 }
 
 test "what carries snow is not wound inside out" {
-    for kind in [ARCH, BOULDER, BLOCK_OF_ICE, DEN] {
+    for kind in [ARCH, BOULDER, BLOCK_OF_ICE, WAVE] {
         for number in 1..4u32 {
             let m = grow(kind, number, 0)
             // The sum of these over a closed shape is six times its volume.
@@ -170,13 +195,13 @@ test "everything there is stands within a short way of the start" {
     let had: [u32; 12] = [0u32; 12]
     for p in large_in(x - 300.0, z - 300.0, x + 300.0, z + 300.0) { had[(p.shape / 10000).to_u64()] += 1 }
     for p in small_in(x - 90.0, z - 90.0, x + 90.0, z + 90.0) { had[(p.shape / 10000).to_u64()] += 1 }
-    for k in [GREAT_TREE, TREE, BUSH, CRYSTALS, DEN, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
+    for k in [GREAT_TREE, TREE, BUSH, CRYSTALS, WAVE, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
         assert had[k.to_u64()] > 0
     }
 }
 
 test "a thing keeps its outline over every distance" {
-    for kind in [GREAT_TREE, TREE, BUSH, CRYSTALS, DEN, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
+    for kind in [GREAT_TREE, TREE, BUSH, CRYSTALS, WAVE, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
         for number in 1..4u32 {
             let near = reach(grow(kind, number, 0))
             for lod in 1..3u32 {
