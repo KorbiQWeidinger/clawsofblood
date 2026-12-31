@@ -86,15 +86,18 @@ void paint(){
   if(vKind==8){
     // The eye. `s` is the place on the ball: outward, up, out of the head.
     vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
-    // An almond that rises outward: at rest it looks a little stern.
-    float round_=pow(max(1.-sq((k.x+.02)/.97),0.),.62), line_=.24*k.x, top=mix(line_+.62*round_,-.60,shut), low=mix(line_-.80*round_,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
+    // A narrow almond that rises outward under a straight upper lid: it never looks friendly.
+    float round_=pow(max(1.-sq((k.x+.02)/.97),0.),.62), line_=.30*k.x, top=mix(line_+.36*round_,-.60,shut), low=mix(line_-.76*round_,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     vec2 g=vec2(gaze.x*m-.30,gaze.y-.02), q=k-g; float r=length(q), an=atan(q.y,q.x), fib=.5+.5*sin(an*37.+sin(an*9.)*2.5), fine=vn(vec2(an*22.,r*9.));
-    vec3 amber=mix(vec3(.62,.20,.015),vec3(1.,.74,.16),smoothstep(.40,-.60,q.y))*(.80+.16*fib+.20*fine); amber.g*=1.+.16*kin[2].x; amber=mix(amber,vec3(.42,.10,.02),smoothstep(.55,.90,r)*.95); amber+=vec3(.45,.30,.05)*smoothstep(.10,.0,abs(r-.42))*smoothstep(.4,-.6,q.y);
-    vec3 c=mix(vec3(.030,.010,.012),amber,smoothstep(.255,.300,length(q*vec2(1.12,.92))));
-    c*=mix(.22,1.,smoothstep(0.,.42,top-k.y)); c*=.70+.35*s.z;
-    c=mix(c,vec3(1.,.99,.95),smoothstep(1.15,.80,length((q-vec2(-.15*m,.24))/vec2(.120,.100)))); c+=vec3(.55,.60,.62)*smoothstep(1.2,.2,length((q-vec2(.20*m,-.26))/vec2(.085,.055)))*.5;
-    c+=around(reflect(-V,N)*vec3(1.))*.10+COLD*f*f*.25;
-    vec3 lid=mix(SHELL*.45,SHELL_LIGHT*.8,lit); lid=mix(vec3(.018,.004,.010),lid,smoothstep(.05,.18,over)); c=mix(c,lid,smoothstep(-px,px,over));
+    // Light pools low in the iris, a dark ring closes it, and the pupil is a standing slit.
+    vec3 amber=mix(vec3(.50,.13,.010),vec3(1.,.72,.15),smoothstep(.30,-.62,q.y))*(.78+.18*fib+.20*fine); amber.g*=1.+.16*kin[2].x; amber=mix(amber,vec3(.20,.035,.012),smoothstep(.42,.86,r)*.96); amber+=vec3(.40,.26,.04)*smoothstep(.10,.0,abs(r-.40))*smoothstep(.3,-.6,q.y);
+    float slit=length(q*vec2(2.30,.74)); vec3 c=mix(vec3(.022,.008,.012),amber,smoothstep(.270,.330,slit)); c=mix(c,amber*.42,smoothstep(.10,.0,abs(slit-.34))*.55);
+    // The upper lid lays its shadow over it.
+    c*=mix(.14,1.,smoothstep(0.,.40,top-k.y))*mix(.40,1.,smoothstep(0.,.20,k.y-low)); c*=.70+.35*s.z;
+    c=mix(c,vec3(1.,.95,.84),.92*smoothstep(1.15,.70,length((q-vec2(-.17*m,.085))/vec2(.085,.066)))); c+=vec3(.55,.60,.62)*smoothstep(1.2,.2,length((q-vec2(.20*m,-.28))/vec2(.085,.050)))*.35;
+    c+=around(reflect(-V,N)*vec3(1.))*.08+COLD*f*f*.20;
+    // Lids are nearly black, with a thin worn rim where they end.
+    vec3 lid=mix(vec3(.016,.004,.010),SHELL*.34,lit*smoothstep(.04,.40,over)); lid+=SHELL_LIGHT*.22*smoothstep(.030,.012,abs(over-.035))*(.4+.6*lit); c=mix(c,lid,smoothstep(-px,px,over));
     if(copy) c=mix(vec3(.30,.60,.68),vec3(.86,.96,.98),lit)+f*f*.3;
     o=vec4(c,1.); return;
   }
@@ -110,31 +113,36 @@ void paint(){
     vec3 bent=refract(-V,N,.76); vec3 in1=rest+bent*.10, in2=rest+bent*.24;
     float veil=fbm(in1.xy*3.1+in1.z*2.3), w1=abs(vn(in1.yx*5.2+in1.z*4.)-.5), w2=abs(vn(in2.xz*6.4+in2.y*5.)-.5), crack=smoothstep(.030,.0,w1)*smoothstep(.35,.7,veil)+.6*smoothstep(.022,.0,w2);
     vec3 through=around(normalize(vec3(dot(bent,R),dot(bent,up_)*.9+.10,dot(bent,L))));
-    float tone=-.17+.58*lit+.66*(vSeed-.5)+.75*(veil-.5)+.12*f;
+    // Every facet has a tone of its own and is darker toward one corner, as if its neighbour lay over it. A piece is deep where it
+    // is rooted and where it is thick, and pale where it ends and where it is thin.
+    float thin=min(abs(vSpot.y),1.), from=smoothstep(0.,.34,vSpot.x), tone=-.32+.52*lit+1.20*(vSeed-.5)+.62*(veil-.5)+.12*f+(icy?.26*(vLeaf.x-.33):0.);
+    tone+=icy?-.30*(1.-from)+(vKind==2?.16*smoothstep(.72,1.,vSpot.x):.50*(thin*thin-.70)):0.;
     vec3 deep=vec3(.018,.120,.205), mid=vec3(.165,.470,.590), pale=vec3(.760,.925,.965);
-    c=mix(mix(deep,mid,smoothstep(.0,.42,tone)),pale,smoothstep(.36,.98,tone))*TINT; c=mix(c,through*1.35+vec3(.05,.11,.13),.42*nv);
+    c=mix(mix(deep,mid,smoothstep(.0,.42,tone)),pale,smoothstep(.46,1.12,tone))*TINT; c=mix(c,through*1.35+vec3(.05,.11,.13),.42*nv);
     // Thin ice breaks light into colours toward its edges.
-    if(vKind==4||vKind==5){ float e=abs(vSpot.y), hue=vSpot.x*1.3+vSeed*.5+dot(N,V)*.9; vec3 film=.5+.5*cos(6.2832*(hue+vec3(.0,.36,.62))); c=mix(c,mix(LILAC,vec3(.72,.94,1.),film.g)*(.72+.35*lit),(.20+.42*e)*(vKind==4?.80:.50)); }
-    c+=vec3(.55,.72,.76)*crack*.38; c=mix(c,glass*1.15,.10+.55*f*f*f); c+=vec3(.78,.93,1.)*cut*(.12+.36*lit);
-    c+=(COLD*cold*.55+WARM*warm*.34)*f*f; c+=vec3(1.)*(pow(sat(dot(N,H)),60.)*.85+pow(sat(dot(N,H)),9.)*.10);
+    if(vKind==4||vKind==5){ float e=abs(vSpot.y), hue=vSpot.x*1.3+vSeed*.5+dot(N,V)*.9; vec3 film=.5+.5*cos(6.2832*(hue+vec3(.0,.36,.62))); c=mix(c,mix(LILAC,vec3(.72,.94,1.),film.g)*(.66+.34*lit),(.05+.50*e*e)*from*(vKind==4?.80:.50)); c+=vec3(.50,.72,.86)*smoothstep(.84,1.,e)*(.10+.16*lit); }
+    c+=vec3(.50,.70,.76)*crack*.20; c=mix(c,glass*1.15,.10+.55*f*f*f); c+=vec3(.74,.92,1.)*cut*(.14+.38*lit);
+    c+=(COLD*cold*.55+WARM*warm*.34)*f*f; c+=vec3(.74,.90,1.)*(pow(sat(dot(N,H)),60.)*.30+pow(sat(dot(N,H)),9.)*.07); c=min(c,vec3(.88,.95,.97));
     c*=mix(.62,1.,open); c+=COLD*pulse.y*(vKind==4?.30:.10)*(.5+f);
     if(vKind==5){
       // Veins run along a pane and branch toward its edge.
-      float e=vSpot.y, vein=min(abs(e),min(abs(abs(e)-.42+.25*vSpot.x),abs(fract(vSpot.x*7.+abs(e)*1.6)-.5)*.35)); c+=vec3(.45,.62,.68)*smoothstep(.030,.0,vein)*.55; a=mix(.70,.97,max(max(cut,smoothstep(.035,.0,vein)),max(f*f,smoothstep(.75,1.,abs(e)))));
+      float e=vSpot.y, vein=min(abs(e),min(abs(abs(e)-.42+.25*vSpot.x),abs(fract(vSpot.x*7.+abs(e)*1.6)-.5)*.35)); c+=vec3(.30,.52,.62)*smoothstep(.030,.0,vein)*.26*from; a=mix(.80,.98,max(max(cut,smoothstep(.035,.0,vein)),max(max(f*f,1.-from),smoothstep(.75,1.,abs(e)))));
     }
     cIce=c;
   }
   if(ice<1.){
     // Polished garnet: dark and speckled like granite, with a sharp gloss.
     vec3 q=rest*1.; float fine=smoothstep(.030,.010,length(fwidth(q))), g1=vn3(q*24.), grain=mix(.5,g1*.5+vn3(q*55.)*.5,fine), spark=smoothstep(.72,.86,vn3(q*47.+9.))*fine, fleck=smoothstep(.58,.80,g1)*fine, cloud=vn3(q*3.1)*.65+vn3(q*7.3)*.35;
-    float crease=vKind==0&&vLeaf.y>.1?smoothstep(max(.050,fwidth(vLeaf.x)*1.2),0.,min(vLeaf.x,1.-vLeaf.x)):0.;
+    float crease=0.;
     // Cut and polished: the light finds flat sides. On a pale shell the grain would look like dirt.
-    vec3 flat_=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(flat_,V)<0.) flat_=-flat_; N=normalize(mix(N,flat_,.55)); nv=sat(dot(N,V)); f=1.-nv; lit=smoothstep(.10,1.,dot(N,key)*.5+.5);
+    vec3 flat_=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(flat_,V)<0.) flat_=-flat_; N=normalize(mix(N,flat_,vKind==1?.88:.60)); nv=sat(dot(N,V)); f=1.-nv; lit=smoothstep(.10,1.,dot(N,key)*.5+.5);
     float pearly=smoothstep(.35,.7,SHELL.g); fleck*=.45*(1.-pearly); grain=mix(grain,.52,.45+.5*pearly);
-    vec3 dark=SHELL*vec3(.13,.09,.22), midR=SHELL*(.36+.62*cloud), light=mix(SHELL*1.5,SHELL_LIGHT,.55);
-    // Every plate is dark where it goes under its neighbour and lets light through in its middle. Its worn rim is the crease.
-    float plate=vKind==0&&vLeaf.y>.1?smoothstep(0.,.34,min(vLeaf.x,1.-vLeaf.x)):1.;
-    float pale=0., line=0., soft=0.;
+    vec3 dark=SHELL*vec3(.075,.05,.19), midR=SHELL*(.20+.50*cloud), light=mix(SHELL*1.5,SHELL_LIGHT,.55);
+    // Every plate is dark where it goes under its neighbour, darker on one flank, and lets light through in its middle. Its worn
+    // rim is the crease. A piece is dark where it is rooted and lighter where it ends.
+    bool cutp=vKind==0&&vLeaf.y>.1; float plate=cutp?smoothstep(0.,.36,min(vLeaf.x,1.-vLeaf.x))*mix(.58,1.14,vLeaf.x):1., root=vKind==0?mix(.46,1.,smoothstep(0.,.40,vSpot.x))+.14*smoothstep(.74,1.,vSpot.x):1.;
+    crease=vKind==0&&vLeaf.y>.1?smoothstep(max(.034,fwidth(vLeaf.x)*1.2),0.,min(vLeaf.x,1.-vLeaf.x)):0.;
+    float pale=0., line=0., soft=0., table=0., seam=0., fall=1.;
     if(vKind==1){
       // The mask. `h` is the height from the middle of the skull, `w` how far from the middle of the face.
       float h=rest.y-SKULL_Y, w=abs(rest.x); bool front=rest.z>SKULL_Z-.02;
@@ -143,13 +151,15 @@ void paint(){
         float jaw=h+.315-.95*w*w-.30*w, p2=fwidth(h)+.002; pale=smoothstep(p2,-p2,jaw+.006*sin(w*60.)); line=smoothstep(.013,.004,abs(jaw));
         // A ridge down its nose.
         soft=smoothstep(.045,.0,w)*smoothstep(-.26,-.05,h)*smoothstep(.36,.10,h)*.45;
+        // The crown is cut like a gem: one flat table between the brows, its seam dark and its rim worn.
+        float d=w/.150+abs(h-.115)/.200-1.; table=smoothstep(.02,-.04,d); seam=smoothstep(.075,.020,abs(d))*smoothstep(-.02,.02,d); soft+=smoothstep(.06,.0,abs(d+.07))*.30; fall=mix(.58,1.08,smoothstep(-.34,.22,h))*mix(1.,.74,smoothstep(.16,.46,w));
         // The dark ring the eye lies in.
         vec2 e=vec2(w-EYE_X,h-EYE_Y); float ring=length((e-vec2(0.,.24*e.x))*vec2(.90,1.25)); line=max(line,smoothstep(.245,.215,ring)*.85);
       }
     }
-    midR*=(.70+.55*grain)*(1.-.45*fleck); c=mix(dark,midR,smoothstep(.0,.58,lit*mix(.5,1.,open))); c=mix(c,light,smoothstep(.66,1.,lit)*.36*open); c*=mix(.45,1.,plate); c+=SHELL_LIGHT*(spark*.06+soft*.4+crease*(.20+.36*lit));
-    vec3 bone=mix(mix(vec3(.26,.42,.50),vec3(.66,.86,.90),smoothstep(0.,.6,lit)),vec3(.95,.99,1.),smoothstep(.5,1.,lit))*(.90+.14*cloud); c=mix(c,bone,pale); c=mix(c,vec3(.050,.008,.016),line);
-    c+=pearly*.10*(.5+.5*cos(6.2832*(nv*1.1+cloud*.6+vec3(.0,.36,.62))))*(1.-line); c=mix(c,glass*1.05,(.05+.42*f*f*f)*(1.-line)); c+=(COLD*cold*.42+WARM*warm*.50)*f*f*(1.-line*.6); c+=vec3(1.,.95,.92)*(pow(sat(dot(N,H)),90.)*.95+pow(sat(dot(N,H)),14.)*.06)*open*(1.-line);
+    midR*=(.70+.55*grain)*(1.-.45*fleck); c=mix(dark,midR,smoothstep(.10,.78,lit*mix(.5,1.,open))); c=mix(c,light,smoothstep(.72,1.,lit)*.24*open); c*=mix(.30,1.,plate)*root*fall*(1.+.16*table)*(1.-.55*seam); c+=SHELL_LIGHT*(spark*.06+soft*.4+crease*(.16+.40*lit)*root);
+    vec3 bone=mix(mix(vec3(.13,.30,.40),vec3(.50,.76,.84),smoothstep(0.,.6,lit)),vec3(.82,.94,.96),smoothstep(.5,1.,lit))*(.90+.14*cloud); c=mix(c,bone,pale); c=mix(c,vec3(.050,.008,.016),line);
+    c+=pearly*.10*(.5+.5*cos(6.2832*(nv*1.1+cloud*.6+vec3(.0,.36,.62))))*(1.-line); c=mix(c,glass*1.05,(.03+.30*f*f*f)*(1.-line)); c+=(COLD*cold*.46+WARM*warm*.50)*f*f*(1.-line*.6); c+=vec3(1.,.80,.74)*(pow(sat(dot(N,H)),70.)*.24+pow(sat(dot(N,H)),14.)*.05)*open*(1.-line);
     c*=mix(.50,1.,open); c+=COLD*pulse.y*.10*f; cRed=c;
   }
   c=mix(cRed,cIce,ice);
