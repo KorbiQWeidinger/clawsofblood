@@ -79,6 +79,9 @@ pub struct Limbs {
     pub dragon: puddrake_moves.Dragon = puddrake_moves.Dragon {}
     posture: puddrake_moves.Pose = puddrake_moves.Pose {}
     tilt: [f32; 2] = [0.0, 0.0]
+    /// How fast the ground he is on lets him be, in parts of his speed, and how fast and which way he slides on ice.
+    pace: f32 = 1.0
+    slid: [f32; 2] = [0.0, 0.0]
     /// The feet of a creature that stays on the ground, and how far its way ahead is free, see feet.blood.
     pub feet: Feet = Feet {}
     ahead: f32 = 1000.0
@@ -270,8 +273,11 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
     if family_of(b.form) == LYNXES { return m.step_lynx(mut b, a, wish, mut floor, wood, dt) }
     m.fit(b)
     b.failed += dt
-    let quick = b.swift / SWIFT
     floor.near(m.snake.x, m.snake.z)
+    // What the ground under him does with him, as with everybody, see feet.blood.
+    let (go, aim) = m.treads(form_of(b.form), floor.lies_there(wood.above, m.snake.x, m.snake.y.to_f32() + 0.5, m.snake.z), m.air, wish.go, wish.aim, dt)
+    let led = hoozap_moves.Wish { go, aim, ..wish }
+    let quick = m.quick(b)
     // An attack of his own has begun: from now on it moves him.
     if a.mark != m.mark && rules.family_of_attack(a.kind) == SNAKES && a.time < a.of.busy {
         m.takes(a, dt)
@@ -284,8 +290,8 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         m.tell(mut b, 1.0)
         return
     }
-    if wish.flap <= 0.05 { m.ready = true }
-    if !m.air && !busy && wish.flap > 0.05 && m.ready {
+    if led.flap <= 0.05 { m.ready = true }
+    if !m.air && !busy && led.flap > 0.05 && m.ready {
         m.ready = false
         if b.too_tired(SPRING_COST * b.toll) { b.fail(false) } else {
             b.stamina -= SPRING_COST * b.toll / b.reserve
@@ -302,11 +308,11 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         b.rest = 0.0
         m.face = .No
         m.act.time += dt
-        m.fall(mut b, wish, mut floor, wood, quick, dt)
+        m.fall(mut b, led, mut floor, wood, quick, dt)
     } else {
         m.fresh = false
         b.breathe(dt)
-        m.crawl(mut b, wish, busy, mut floor, wood, quick, dt)
+        m.crawl(mut b, led, busy, mut floor, wood, quick, dt)
     }
     m.pushed(mut b, mut floor, wood, dt)
     m.tell(mut b, quick)

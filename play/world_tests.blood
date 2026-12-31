@@ -488,11 +488,32 @@ test "the one world: a dragon's dash follows bridges and hanging rocks, and neve
                 let _ = a.step(mut b, 1.0 / 60.0)
                 m.step(mut b, a, hoozap_moves.Wish {}, still, mut floor, wood, 1.0 / 60.0)
             }
-            let l = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32() + 1.5, m.dragon.z, SWIMS)
+            let l = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32() + 1.5, m.dragon.z, puddrake_moves.form(0))
             // It is on the rock, or it has shot out over its edge.
             assert l.ground - m.dragon.y.to_f32() < 0.4
             if (l.ground - m.dragon.y.to_f32()).abs() < 0.4 { done += 1 }
         }
     }
     assert done >= 10
+}
+
+test "the one world: snow and ice lie in Rimefall and nowhere else, and both carry everybody" {
+    if !border.OPEN { return }
+    let seen: [u32; 5] = [0; 5]
+    let floor = Floor {}
+    for i in -30i64..=30 {
+        for j in -30i64..=30 {
+            let (x, z) = (i.to_f64() * 47.0, j.to_f64() * 47.0)
+            let biome = border.here(x, z)
+            if biome == border.VOLTWOOD { continue }
+            let kind = spot(biome, x, z).kind
+            seen[kind.to_u64()] += 1
+            assert (kind == rules.SNOWY || kind == rules.ICY) == (biome == border.RIMEFALL && kind != rules.WATERY)
+            if kind == rules.SNOWY || kind == rules.ICY {
+                let l = floor.lies(echospire.Above {}, x, 200.0, z, form_of(LYNXES * rules.FORMS_EACH))
+                assert l.some && l.kind == kind
+            }
+        }
+    }
+    assert seen[rules.SNOWY.to_u64()] > 20 && seen[rules.ICY.to_u64()] > 5
 }
