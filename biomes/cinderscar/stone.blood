@@ -1,7 +1,7 @@
 /// Stone: blades of obsidian, towers of basalt, broken columns, boulders, vents, and the den of a snake.
 namespace cinderscar
 
-pub fn basalt(tone: f32) -> math.Vec3 { paint(0.135, 0.125, 0.140).lerp(paint(0.25, 0.225, 0.235), tone) }
+pub fn basalt(tone: f32) -> math.Vec3 { paint(0.092, 0.086, 0.100).lerp(paint(0.185, 0.168, 0.180), tone) }
 
 /// One blade of black glass, `tall` metres long, that leans the way of `lean`.
 priv fn blade(mut m: Mesh, mut d: Dice, at: math.Vec3, tall: f32, lean: math.Vec3, ember: f32) {
@@ -39,7 +39,7 @@ pub fn obsidian(seed: u32, lod: u64) -> Mesh {
     let m = Mesh.new(lod)
     let d = Dice.new(seed)
     let a = d.range(0.0, std.f32.TAU)
-    let tall = d.range(3.0, 6.2)
+    let tall = d.range(3.6, 7.4)
     let much = d.range(0.22, 0.55)
     blade(mut m, mut d, math.Vec3.ZERO, tall, around(a).scale(much), 0.9)
     for i in 0..3 + (d.unit() * 3.0).to_u64() {
@@ -98,26 +98,41 @@ pub fn pillar(mut m: Mesh, mut d: Dice, x: f32, z: f32, wide: f32, foot: f32, to
     }
 }
 
-/// A tower of columns, the tallest in the middle, that lava once pushed up.
+/// A tower of thin columns that lava once pushed up: two or three needles of unequal height that share a foot.
 pub fn spire(seed: u32, lod: u64) -> Mesh {
     let m = Mesh.new(lod)
     let d = Dice.new(seed)
-    let tall = d.range(11.0, 21.0)
-    let fat = d.range(2.1, 3.3)
-    let ox = d.range(-0.8, 0.8)
-    let oz = d.range(-0.8, 0.8)
-    let wide: f32 = 0.78
-    for r in -4..=4i64 {
-        for q in -4..=4i64 {
+    let wide: f32 = 0.56
+    // Each needle: where it stands, how tall it is and how fat.
+    let tips: [(f32, f32, f32, f32); 3] = [(0.0, 0.0, 0.0, 1.0); 3]
+    let first = d.range(0.0, std.f32.TAU)
+    let tall = d.range(19.0, 31.0)
+    let n: u64 = 2 + (d.unit() * 1.999).to_u64()
+    for i in 0..3 {
+        let e = around(first + i.to_f32() * 2.3 + d.range(-0.4, 0.4)).scale(if i == 0 { d.range(0.0, 0.5) } else { d.range(2.0, 2.9) })
+        let share: f32 = if i == 0 { 1.0 } else { d.range(0.34, 0.68) }
+        tips[i] = (e.x, e.z, if i < n { tall * share } else { 0.0 }, d.range(1.25, 1.75) * mix(0.72, 1.0, share))
+    }
+    let lean = around(d.range(0.0, std.f32.TAU)).scale(d.range(0.0, 0.035))
+    for r in -5..=5i64 {
+        for q in -5..=5i64 {
             let x = (q.to_f32() + r.to_f32() * 0.5) * 1.7320508 * wide
             let z = r.to_f32() * 1.5 * wide
-            let far = std.f32.sqrt((x - ox) * (x - ox) + (z - oz) * (z - oz))
-            let luck = d.range(0.55, 1.12)
+            let luck = d.range(0.50, 1.08)
             let had = d.state
-            if far < fat * 1.45 {
-                let y = tall * std.f32.exp(-far * far / (fat * fat) * 1.15) * luck
-                if y > 0.7 { pillar(mut m, mut d, x, z, wide * 1.01, -1.2, y, v3(0.0, 0.0, 0.0), mix(0.7, 1.0, sat(far / fat)), true) }
+            let y: f32 = 0.0
+            let open: f32 = 1.0
+            for (tx, tz, high, fat) in tips {
+                let far = (x - tx) * (x - tx) + (z - tz) * (z - tz)
+                // A handful of columns reach nearly as high as the middle one; around them it falls off quickly.
+                let here = high * std.f32.exp(-far * far / (fat * fat * fat * fat))
+                if here > y {
+                    y = here
+                    open = mix(0.7, 1.0, sat(std.f32.sqrt(far) / fat))
+                }
             }
+            y *= luck
+            if y > 0.9 { pillar(mut m, mut d, x, z, wide * 1.01, -1.2, y, lean, open, true) }
             d.state = had ^ hash(q, r, seed) | 1
         }
     }
