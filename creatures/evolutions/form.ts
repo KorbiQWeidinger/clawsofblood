@@ -60,17 +60,17 @@ type Form = {
 
 /** Later forms that grow from the package of the first of their line: that package, and which of its forms they are. The doors
  *  are the package's then: `NAME_build_form` takes ten times the form on top of `detail`, and the shaders get it as `stage`. */
-const GROWN_FROM: Record<string, [from: string, stage: number]> = { scorchiss: ['slizzle', 1], infernaconda: ['slizzle', 2], wavern: ['puddrake', 1], tsunagon: ['puddrake', 2], fenrime: ['flurrup', 1], howlstice: ['flurrup', 2] };
+const GROWN_FROM: Record<string, [from: string, stage: number]> = { scorchiss: ['slizzle', 1], infernaconda: ['slizzle', 2], wavern: ['puddrake', 1], tsunagon: ['puddrake', 2], ramolith: ['pebbleat', 1], fenrime: ['flurrup', 1], howlstice: ['flurrup', 2] };
 /** Which form of its line it is, counted from 0, if the line shares a package. */
 const stageOf = (name: string) => GROWN_FROM[name]?.[1] ?? 0;
 /** The module that holds a form. */
 const moduleOf = (name: string) => GROWN_FROM[name]?.[0] ?? name;
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65, coralray: .62, magmole: 0, joltlynx: 1.5, preysicle: 2.15, flurrup: 1.30, fenrime: 1.55, howlstice: 1.75 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65, coralray: .62, magmole: 0, joltlynx: 1.5, preysicle: 2.15, pebbleat: 0, ramolith: 0, flurrup: 1.30, fenrime: 1.55, howlstice: 1.75 };
 
 /** Forms whose shine also holds see-through cloud, flames or water. It is laid over the picture, where the shine of the others is only added. */
-const VEILED = ['thunderhoo', 'slizzle', 'scorchiss', 'infernaconda', 'tsunagon', 'magmole'];
+const VEILED = ['thunderhoo', 'slizzle', 'scorchiss', 'infernaconda', 'tsunagon', 'magmole', 'pebbleat', 'ramolith'];
 
 // Two doors a creature may have on top of Hoozap's:
 //   NAME_bones(stage, pose, 36, time, out, floats)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and

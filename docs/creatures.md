@@ -131,9 +131,9 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
-- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon and the ice wolf do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
+- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon, the stone ram and the ice wolf do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
 - **The face grows up with the form.** The first has a child's face: large round eyes, wide pupils, lids wide open, a high arched brow. Each later one has smaller pupils, an upper lid that lies lower and slants down toward the beak, and a brow that is lower and straighter; the last also has smaller eyes for its head, a ridge over them and ears that stand up. Most of it is a few numbers in the eye and in `mask` of `look/shaders.blood`.
-- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
+- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. A line of only two forms may take that in one step, as the ram does. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
 - **In the game** each form is a row of numbers in `creatures/hoozap/moves/creature.blood`: its level, what it adds, the size of its body and where its feet are. Flight, steps, camera and fights ask there and know no form by name. `play/forms.ts` holds the names and what the player chose, `play/flock.ts` draws all forms, each loaded only when somebody near wears it, and `play/evolve.ts` plays the steps from here in the middle of the forest. The forest makes bright things shine, so it weakens their light.
@@ -211,6 +211,20 @@ Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and 
 - **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.
 - **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. The land has to ask for it.
 - **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end.
+
+## Pebbleat and Ramolith
+
+The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in the game yet. **Proposed**, until Korbi has seen it.
+
+- **Its coat is stone, never hair.** `shape/plates.blood` spreads places evenly over the skin and grows a plate on each, whose edge follows the skin, so plates never cross. `shape/plan.blood` is the table of sizes for both forms.
+- **A pose is 28 numbers and four hooves**, listed at the top of `rig/rig.blood`.
+- **`moves/` is a second package**, as ignorant of the world as Magmole's: `Near` says how the ground lies. It climbs what rises no steeper than `STEEP`, 66 degrees, jumps down where the ground ends, and never goes into water.
+- **Rock Toss and Quake are Magmole's**, borrowed by their numbers: `left` and `large` in his `Attack` say where on the body they begin and how large the stones are. Only the pose is the ram's.
+- **Rock Step can be shared.** `step_height` follows only from the time. Whoever holds the world adds `Attack.lifts` to the height of the ground, for everybody, as long as the pillar stands, even if its owner has begun something else.
+- **Canyon Charge** does from 45% to all of its damage, by how far it has run.
+- **`Attack.touch` asks where a target was and where it is.** The charge hits whoever its horns pass, measured from where both really are, so somebody who runs toward it or away is hit once and never twice. It hits on slopes too.
+- **An attack begins where the ram stands when it strikes**, not where the button was pressed, because out of a gallop it still slides on. While it falls it can't begin one.
+- **Its rocks** (`rocks.blood`) are solid: the pillar, rings of slabs, boulders. Each is one line of 12 numbers, like the fires.
 
 ## Flurrup, Fenrime and Howlstice
 
