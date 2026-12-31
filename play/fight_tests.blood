@@ -573,3 +573,74 @@ test "whoever is hit on his way to a player strikes back, and those who come do 
         assert f.all.len() <= MOST
     }
 }
+
+test "an attack that hits nobody is told of once, one that has hit never" {
+    for kind in [hoozap_moves.VOLLEY, hoozap_moves.STRIKE, slizzle_moves.FLAME_BREATH, puddrake_moves.DROP_SHOT, joltlynx_moves.SPARK_CLAWS] {
+        let a = hoozap_moves.Attack { kind, of: facts(kind), aimed: 7, time: 0.0 }
+        assert !misses(mut a)
+        a.time = 60.0
+        assert misses(mut a) && !misses(mut a)
+        let b = hoozap_moves.Attack { kind, of: facts(kind), aimed: 7, time: 60.0, fate: 1 }
+        assert !misses(mut b)
+        // Only somebody who is known here and stands can have been missed.
+        let l = hoozap_moves.Life { who: 7, health: 20 }
+        assert passed_by(a, 0, [l]) == 7 && passed_by(a, 0, []) == 0
+        l.health = 0
+        assert passed_by(a, 0, [l]) == 0
+    }
+    // The head goes to both sides and comes to rest again.
+    let me = Fighter { astray: 0.0 }
+    let (least, most): (f32, f32) = (0.0, 0.0)
+    for _ in 0..60u32 {
+        me.rest(1.0 / 60.0)
+        least = std.f32.min(least, me.shakes())
+        most = std.f32.max(most, me.shakes())
+    }
+    assert least < -0.8 && most > 0.8 && me.shakes() == 0.0
+}
+
+test "a wild one whose attack goes past the player shakes his head" {
+    let (missed, hurt) = (0u32, 0u32)
+    for k in 0..12u32 {
+        let f = Flock { squares: [(0, 0)] }
+        meet_at(mut f, seed_of(k * 200, true), 7, 0.0, -14.0, 3.1)
+        f.all[0].attack = first_attack(f.all[0].seed, k.to_f64())
+        let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 } }
+        for i in 0..900u64 {
+            let was = (g.me.health, f.all[0].me.astray)
+            f.clock = i.to_f64() / 30.0
+            f.step(mut g, 1.0 / 30.0, f.clock)
+            if f.all.len() == 0 || !g.me.alive() { break }
+            if g.me.health < was.0 { hurt += 1 }
+            if f.all[0].me.astray < was.1 {
+                missed += 1
+                assert g.me.slipped < 0.1
+            }
+        }
+    }
+    assert missed > 0 && hurt > 0
+}
+
+test "every attack that comes in parts or misses by the dice either hits or is told of as missed" {
+    let passed: u32 = 0
+    for kind in [hoozap_moves.VOLLEY, puddrake_moves.DROP_SHOT, puddrake_moves.TIDE_JET, slizzle_moves.EMBER_SPIT, slizzle_moves.FLAME_BREATH, joltlynx_moves.SPARK_CLAWS, joltlynx_moves.BRANCH_POUNCE] {
+        let hits: u32 = 0
+        for k in 0..80u64 {
+            let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+            let l = hoozap_moves.Life { who: 7, x: 0.0, y: 40.0, z: if kind == joltlynx_moves.SPARK_CLAWS || kind == joltlynx_moves.BRANCH_POUNCE || kind == slizzle_moves.FLAME_BREATH { -5.0 } else { -12.0 }, health: 1000, wide: 0.8 }
+            let a = hoozap_moves.Attack { mark: 1000 + k }
+            if !a.start(mut b, plan(a, kind, b, hoozap_moves.Wish {}, [l], 0), 0, 100.0) { continue }
+            let aimed = a.aimed == 7
+            let (hit, told) = (false, false)
+            for _ in 0..300u32 {
+                let _ = a.step(mut b, 1.0 / 60.0)
+                if strike(mut a, mut l) is .Hit { hurt: _, push: _, stun: _ } { hit = true }
+                if misses(mut a) { told = true }
+            }
+            assert !aimed || hit != told
+            if aimed && hit { hits += 1 } else if aimed { passed += 1 }
+        }
+        assert hits > 0
+    }
+    assert passed > 0
+}

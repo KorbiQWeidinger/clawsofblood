@@ -58,7 +58,7 @@ priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) ->
                 let found = (w.finds >> i) & 1 == 1
                 let x = a.time - puddrake_moves.ball_leaves(i)
                 if x < 0.0 || x > (w.ball_lands(i) - puddrake_moves.ball_leaves(i)) * (if found { 1.0 } else { 1.6 }) + 0.02 { continue }
-                best = std.f32.min(best, to.sub(w.ball_at(i, x)).length() - 0.25)
+                best = std.f32.min(best, to.sub(w.ball_at(i, x)).length() - 0.3)
             }
             std.f32.max(best, 0.0)
         },
@@ -66,13 +66,16 @@ priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) ->
             let end = std.f32.min(since * 48.0, w.far)
             let begin = std.f32.max(0.0, (since - 0.85) * 48.0)
             if since < 0.0 || begin >= end { return 99.0 }
-            std.f32.max(0.0, off_line(to, w.way.scale(begin), w.way.scale(end)) - 0.25)
+            std.f32.max(0.0, off_line(to, w.way.scale(begin), w.way.scale(end)) - 0.3)
         },
         puddrake_moves.WAVE_DASH => {
-            if since < 0.0 || since > 0.7 { return 99.0 }
-            let flat = std.f32.max(0.0, level_of_way(p) - large * 1.2)
-            let high = std.f32.max(0.0, p.y.abs() - large)
-            std.f32.sqrt(flat * flat + high * high)
+            // The body itself is the water, and streams out behind.
+            let .Some(d) = dash_of(a.kind) else { return 99.0 }
+            // Soon after it has arrived the last water falls.
+            if since < 0.0 || a.time > d.ends(a) + 0.1 { return 99.0 }
+            let part = hoozap_moves.sat(since / d.takes(a))
+            let tail = hoozap_moves.sat((since - 0.19) / d.takes(a))
+            std.f32.max(0.0, std.f32.min(off_line(to, w.way.scale(w.far * tail), w.way.scale(w.far * part)), p.length()) - 0.75 * large)
         },
         puddrake_moves.RING_WAVE => {
             if since < 0.0 || since > 1.0 { return 99.0 }

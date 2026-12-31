@@ -85,6 +85,12 @@ vec3 ballAt(int i,float t){
 }
 float ballLeaves(int i){ return WINDUP+.13*float(i); }
 float ballLands(int i){ return ballLeaves(i)+max(FAR/27.,.12)*(finds(i)?1.:1.6); }
+// Mirrored in wave_dash.blood: which part of its way a dash has come, and where its body is there. A[15] is how high the arc is for each metre, A[6] how much higher the ground has led it.
+float dashTakes(){ return clamp(FAR/27.,.20,.80); }
+float dashPart(float t){ return sat((t-WINDUP)/dashTakes()); }
+vec3 dashAt(float s){ return FROM+WAY*FAR*s+UP*(4.*A[15]*FAR*length(WAY.xz)*max(0.,s*(1.-s))+A[6]*s/max(dashPart(TIME),.05)); }
+// How low its soles were when it began.
+float startLow(){ return FROM.y-1.5*A[11]; }
 // Mirrored in ring_wave.blood and tsunami.blood.
 float ringAt(float t){ float u=1.-sat((t-WINDUP)/.55); return 7.*(1.-u*u); }
 float wallAt(float t){ return -4.+17.*max(0.,t-WINDUP); }
@@ -98,8 +104,8 @@ vec3 sheet(vec2 k,int n,out float lit,out float foam){
   float t=TIME, u=k.x, v=k.y, a=u*2.*PI; lit=1.; foam=0.;
   if(what==0){
     // A ball of water with a tail.
-    float x=t-ballLeaves(n); lit=x>0.&&t<ballLands(n)?1.:0.; vec3 q=ballAt(n,x), w=normalize(ballAt(n,x+.01)-q), s=normalize(cross(UP,w)), h=cross(w,s); float r=.17*sqrt(UNIT)*smoothstep(0.,.05,x), z=cos(v*PI), wob=1.+.10*sin(a*2.+t*31.)*sin(v*PI)+.06*sin(v*9.-t*40.);
-    float back=z<0.?1.+1.9*z*z:1.; foam=smoothstep(-.2,-1.,z)*.8; return q+(s*cos(a)+h*sin(a))*sin(v*PI)*r*wob*(z<0.?1.-.55*z*z:1.)+w*z*r*back;
+    float x=t-ballLeaves(n); lit=x>0.&&t<ballLands(n)?1.:0.; vec3 q=ballAt(n,x), w=normalize(ballAt(n,x+.01)-q), s=normalize(cross(UP,w)), h=cross(w,s); float r=.27*sqrt(UNIT)*smoothstep(0.,.05,x), z=cos(v*PI), wob=1.+.10*sin(a*2.+t*31.)*sin(v*PI)+.06*sin(v*9.-t*40.);
+    float back=z<0.?1.+3.6*z*z:1.; foam=.22+smoothstep(-.1,-1.,z)*.8; return q+(s*cos(a)+h*sin(a))*sin(v*PI)*r*wob*(z<0.?1.-.55*z*z:1.)+w*z*r*back;
   }
   if(what==1){
     // The wave that runs out on all sides, curling outward.
@@ -107,15 +113,25 @@ vec3 sheet(vec2 k,int n,out float lit,out float foam){
     float r=max(.05,R-.62*h+q.x); return vec3(sin(a)*r+FROM.x,LAND-.03+q.y,cos(a)*r+FROM.z);
   }
   if(what==2){
-    // The jet: a hard tube that widens and shivers.
-    float x=t-WINDUP, to=min(x*48.,FAR), from=max(0.,(x-.85)*48.); lit=x>0.&&from<to?1.:0.; float s=mix(min(from,to),to,u), th=v*2.*PI; vec3 S=side(), H=cross(WAY,S); float r=sqrt(UNIT)*mix(.055,.21,sat(s/14.))*(1.+.16*sin(s*5.-t*70.+th)+.10*sin(s*11.-t*95.)); r*=1.+.9*smoothstep(FAR-.7,FAR,s);
-    foam=.35+.4*smoothstep(FAR-1.5,FAR,s); return FROM+WAY*s+(S*cos(th)+H*sin(th))*r+(S*sin(s*.9-t*9.)+H*cos(s*.7-t*8.))*.05*sat(s*.4);
+    // The jet: a hard core that widens and shivers, and two strands that wind round it.
+    float x=t-WINDUP, to=min(x*48.,FAR), from=max(0.,(x-.85)*48.); lit=x>0.&&from<to?1.:0.; float s=mix(min(from,to),to,u), th=v*2.*PI; vec3 S=side(), H=cross(WAY,S); float r=sqrt(UNIT)*mix(.085,.27,sat(s/12.))*(1.+.16*sin(s*5.-t*70.+th)+.10*sin(s*11.-t*95.)); r*=1.+1.1*smoothstep(FAR-.7,FAR,s);
+    vec3 mid=FROM+WAY*s+(S*sin(s*.9-t*9.)+H*cos(s*.7-t*8.))*.05*sat(s*.4); foam=.42+.4*smoothstep(FAR-1.5,FAR,s); if(n==0) return mid+(S*cos(th)+H*sin(th))*r;
+    float g=s*2.6-t*34.+float(n)*PI; vec3 out_=S*cos(g)+H*sin(g); foam=.70; return mid+out_*r*1.45+(out_*cos(th)+WAY*sin(th))*r*.30*(.6+.4*sin(s*3.7-t*50.));
   }
   if(what==3){
-    // The wave it rides: high in front, with two walls that trail behind.
-    float x=t-WINDUP, on=smoothstep(-.12,.06,x)*smoothstep(.95,.50,x), b=mix(-2.75,2.75,u), s=UNIT*.62, tail=smoothstep(1.2,2.75,abs(b)); vec3 S=side(), W=normalize(vec3(WAY.x,0.,WAY.z)); lit=on;
-    float h=s*1.55*on*(.62+.38*cos(b*.8))*(.82+.36*vn(vec2(b*2.4,t*7.))); vec2 q=poly(v)*h*vec2(.8,1.); vec3 d=W*cos(b)+S*sin(b); foam=smoothstep(.30,.48,v)*smoothstep(.74,.56,v)+tail*.40;
-    return vec3(0.,LAND-.04,0.)+d*(s*1.25+q.x)-W*tail*s*3.2*smoothstep(0.,.35,x)+UP*q.y;
+    // The stream it has become: it hangs on its body and runs out behind, twisting, two strands round a clear middle.
+    float now=dashPart(t), to=now+(n==0?1.35*UNIT/FAR*smoothstep(0.,.12,now):0.), from=dashPart(t-.19), rest=smoothstep(.42,.10,t-WINDUP-dashTakes()), s=mix(from,to,u), x=(to-s)*FAR; vec3 q=dashAt(s)+UP*.16*UNIT, w=normalize(dashAt(s+.02)-dashAt(s-.02)), S=normalize(cross(UP,w)+vec3(1e-5,0.,0.)), H=cross(w,S); float th=v*2.*PI;
+    lit=t>WINDUP&&to-from>.002?rest:0.; float thin=smoothstep(0.,.30,u)*pow(max(0.,1.-pow(max(u,0.),4.5)),.75), turn=x*2.1-t*17.+float(n)*PI;
+    if(n==0){ float r=UNIT*(.22+.32*u)*thin*(1.+.22*sin(th*2.+turn)+.12*sin(th*3.-x*3.+t*23.)); foam=.40+.55*smoothstep(.65,.0,u); return q+(S*cos(th)+H*sin(th))*r; }
+    float far=UNIT*(.42+.30*(1.-u))*thin, r=UNIT*.11*thin*(1.+.3*sin(x*7.+t*20.)); vec3 out_=S*cos(turn)+H*sin(turn); foam=.55; return q+out_*far+(out_*cos(th)+w*sin(th))*r;
+  }
+  if(what==7){
+    // A splash that bursts open: where a dash pushes off, up from the ground or back where it goes up, and where a drop or the jet strikes.
+    int kind=int(A[0]+.5); float x=t-WINDUP+.03, up=smoothstep(.12,.55,abs(WAY.y)), large=UNIT; vec3 n_=normalize(mix(UP,-WAY,up)), mid=mix(vec3(FROM.x,startLow(),FROM.z),FROM,up); lit=1.;
+    if(kind==16){ x=t-ballLands(n)+.02; mid=ballAt(n,max(FAR/27.,.12)); n_=-WAY; large=.55*sqrt(UNIT); if(!finds(n)) lit=0.; }
+    if(kind==19){ x=t-WINDUP-FAR/48.-float(n)*.26; mid=FROM+WAY*FAR; n_=-WAY; large=.75*sqrt(UNIT); }
+    float on=smoothstep(0.,.12,x)*smoothstep(.62,.22,x), h=large*(1.25+.8*vn(vec2(sin(a),cos(a))*4.+7.+float(n)*5.))*on; vec3 S=normalize(cross(n_,vec3(.13,.05,1.))), H=cross(n_,S);
+    float r=large*(.25+2.6*sat(x*2.6)*(1.-.5*sat(x*1.6)))+.55*h*v*v; lit*=x>0.?smoothstep(.62,.40,x):0.; foam=.30+smoothstep(.15,.9,v)*.85+smoothstep(.10,.5,x)*.35; return mid+(S*cos(a)+H*sin(a))*r+n_*(h*v*(1.-.25*v)-1.4*x*x*v);
   }
   if(what==4){
     // The pool turns: low in its middle, with a rim that rises.
@@ -138,17 +154,21 @@ vec3 sheet(vec2 k,int n,out float lit,out float foam){
 }
 // Drop `i`: where it is; how large and how bright.
 vec3 dropAt(int i,out float big,out float lit){
-  float f=float(i), a=hash(vec2(f,1.)), b=hash(vec2(f,2.)), c=hash(vec2(f,3.)), d=hash(vec2(f,4.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5); vec3 S=side(), p=vec3(0.), v=vec3(0.); float born=0., lasts=.5+.5*d; big=.022+.040*c*c; lit=0.;
+  float f=float(i), a=hash(vec2(f,1.)), b=hash(vec2(f,2.)), c=hash(vec2(f,3.)), d=hash(vec2(f,4.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5); vec3 S=side(), p=vec3(0.), v=vec3(0.); float born=0., lasts=.5+.5*d; big=.016+.046*c*c*c; lit=0.;
   if(t<w&&what==9){
     // Before an attack water gathers at its mouth, or round it.
-    float own=fract(a+t*2.4), r=(kind==16||kind==19?.55:1.5)*UNIT*(1.-own*own); vec3 mid=kind==16||kind==19?FROM:vec3(0.,LAND+.25,0.); float g=6.2832*b+own*4.; lit=smoothstep(0.,.3,own)*sat(t/w*2.); big*=1.-.5*own;
+    float own=fract(a+t*2.4), r=(kind==16||kind==19?.55:1.5)*UNIT*(1.-own*own); vec3 mid=kind==16||kind==19?FROM:vec3(0.,kind==17?startLow()+.25:LAND+.25,0.); float g=6.2832*b+own*4.; lit=smoothstep(0.,.3,own)*sat(t/w*2.); big*=1.-.5*own;
     return mid+(S*cos(g)+cross(WAY,S)*sin(g)*(kind==16||kind==19?1.:.25))*r+WAY*(c-.5)*r;
   }
   if(what==9) return p;
-  if(kind==16){ int n=i%3; bool trail=i%5<2; if(trail){ float x=a*max(FAR/27.,.12); born=ballLeaves(n)+x; p=ballAt(n,x); v=(vec3(b,c,d)-.5)*1.6; lasts=.35; } else { if(!finds(n)) return p; born=ballLands(n); p=ballAt(n,max(FAR/27.,.12)); v=(vec3(a,c,b)*2.-1.)*4.2-WAY*2.2+UP*2.6; } }
-  else if(kind==17){ born=w+a*.55; float x=t-born; p=vec3(0.,LAND+.25,0.)-WAY*21.*max(0.,min(x,w+.55-born))*.9; v=S*(b<.5?-1.:1.)*(1.+3.*c)*UNIT*.7+UP*(1.5+3.2*d); p+=S*(b<.5?-1.:1.)*.45*UNIT; }
-  else if(kind==18){ born=w+a*.42; float g=6.2832*b, r=ringAt(born); vec3 e=vec3(sin(g),0.,cos(g)); p=vec3(FROM.x,LAND+1.1,FROM.z)+e*r; v=e*(3.+3.*c)+UP*(1.+3.6*d); }
-  else if(kind==19){ if(i%3==0){ born=w+a*.85; p=FROM+WAY*FAR*b; v=WAY*9.+(vec3(c,d,a)-.5)*3.; lasts=.3; } else { born=w+FAR/48.+a*.85; p=FROM+WAY*FAR; v=(vec3(b,c,d)*2.-1.)*5.-WAY*3.5+UP*2.6; lasts=.45+.35*d; } }
+  if(kind==16){ int n=i%3; bool trail=i%5<2; if(trail){ float x=a*max(FAR/27.,.12); born=ballLeaves(n)+x; p=ballAt(n,x); v=(vec3(b,c,d)-.5)*1.6; lasts=.35; } else { if(!finds(n)) return p; born=ballLands(n); p=ballAt(n,max(FAR/27.,.12)); v=(vec3(a,c,b)*2.-1.)*5.-WAY*2.6+UP*2.8; } }
+  else if(kind==17){
+    // A third bursts up where it sets off, the rest is shed along its way.
+    if(i%3==0){ born=w-.02+.05*a; float g=6.2832*b, up=smoothstep(.12,.55,abs(WAY.y)); vec3 e=vec3(sin(g),0.,cos(g)); p=mix(vec3(FROM.x,startLow()+.1,FROM.z),FROM,up)+e*.35*UNIT; v=(e*(1.5+3.*c)+UP*(2.+4.5*d))*sqrt(UNIT)-WAY*4.*up; big*=1.35; lasts=.45+.45*c; }
+    else { float s=a, g=6.2832*b; born=w+s*dashTakes()+.02; p=dashAt(s)+(S*cos(g)+cross(WAY,S)*sin(g))*.45*UNIT; v=(S*cos(g)+cross(WAY,S)*sin(g))*(.8+2.6*c)+WAY*(2.+6.*d)+UP*1.2; big*=1.2; lasts=.35+.5*c; }
+  }
+  else if(kind==18){ born=w+a*.42; float g=6.2832*b, r=ringAt(born); vec3 e=vec3(sin(g),0.,cos(g)); p=vec3(FROM.x,LAND+.5+.7*c,FROM.z)+e*r; v=e*(3.+4.5*c)+UP*(1.+4.6*d); }
+  else if(kind==19){ if(i%3==0){ born=w+a*.85; p=FROM+WAY*FAR*b; v=WAY*9.+(vec3(c,d,hash(vec2(f,5.)))-.5)*5.; lasts=.35; } else { born=w+FAR/48.+a*.85; p=FROM+WAY*FAR; v=(vec3(b,c,d)*2.-1.)*6.-WAY*4.5+UP*3.; lasts=.45+.35*d; } }
   else if(kind==20){ float on=smoothstep(w,w+.5,t)*smoothstep(w+2.6,w+2.2,t), g=6.2832*a-t*(3.+3.*b), r=4.6*sqrt(b), y=.3+1.7*c*(1.-b)+fract(d+t*.8)*2.4; lit=on*(1.-abs(fract(d+t*.8)*2.-1.)); return vec3(FROM.x,LAND+y,FROM.z)+WAY*FAR+vec3(sin(g),0.,cos(g))*r; }
   else if(FAILS){
     // Bubbles rise under water; high in the air the drops just fall.
@@ -156,7 +176,7 @@ vec3 dropAt(int i,out float big,out float lit){
     return under==1?p+UP*(1.1+1.3*c)*x+S*.10*sin(x*9.+f)+WAY*.08*cos(x*8.+f*2.):p-UP*4.9*x*x+S*(c-.5)*x-WAY*3.*x;
   }
   else { born=mix(.45,w+(FAR+4.)/17.,a); float D=wallAt(born); p=vec3(FROM.x,LAND+4.3*smoothstep(.2,w,born),FROM.z)+S*(b-.5)*14.+WAY*(D+2.4*smoothstep(.2,w,born)); v=WAY*(9.*step(w,born)+3.*c)+UP*(1.+3.5*d); big*=1.7; lasts=.6+.6*c; }
-  float x=t-born; if(x<0.||x>lasts) return p; lit=smoothstep(0.,.04,x)*smoothstep(lasts,lasts*.6,x); p+=v*x-UP*4.9*x*x; if(p.y<LAND+.01){ p.y=LAND+.01; lit*=.5; } return p;
+  float x=t-born; if(x<0.||x>lasts) return p; lit=smoothstep(0.,.04,x)*smoothstep(lasts,lasts*.6,x); p+=v*x-UP*4.9*x*x; float low=LAND+(kind==17?min(0.,A[6]):0.)+.01; if(p.y<low){ p.y=low; lit*=.5; } return p;
 }
 void main(){
   int c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.); vOwn=0.; gl_Position=vec4(2.,2.,2.,1.); vN=vec3(0.,0.,1.); vFoam=0.;
@@ -174,19 +194,21 @@ const THROWN_F: str = """
 uniform int what; in vec3 vW; in vec3 vN; in vec2 vK; in float vA; in float vFoam; flat in float vOwn; out vec4 o;
 void main(){
   vec3 V=normalize(eye-vW), cyan=zap(vec3(.10,.74,.92));
-  if(vOwn>.5){ float r=length(vK); if(r>1.) discard; float a=vA*smoothstep(1.,.75,r); vec3 c=mix(zap(vec3(.10,.50,.66)),vec3(.86,.98,1.),smoothstep(.55,.95,r)*.55+smoothstep(.45,.0,length(vK-vec2(-.3,.35)))); o=vec4(c*a,a*.9); return; }
+  if(vOwn>.5){ float r=length(vK); if(r>1.) discard; float a=vA*smoothstep(1.,.75,r); vec3 c=mix(zap(vec3(.45,.84,.92)),vec3(.95,1.,1.),smoothstep(.2,.9,r)*.6+smoothstep(.55,.0,length(vK-vec2(-.3,.35)))); a*=mix(.62,1.,r); o=vec4(c*a,a*.9); return; }
   vec3 N=normalize(vN); if(dot(N,V)<0.) N=-N; float f=1.-sat(dot(N,V)), t=TIME; vec2 g; float streak=0.;
-  if(what==0) g=vK*vec2(5.,4.); else if(what==1) g=vec2(vK.x*34.,vK.y*3.-t*2.); else if(what==2){ g=vec2(vK.x*FAR*1.6-t*42.,vK.y*3.); streak=.5; } else if(what==3) g=vec2(vK.x*12.,vK.y*3.-t*5.);
+  if(what==0) g=vK*vec2(5.,4.); else if(what==1){ g=vec2(vK.x*34.,vK.y*3.-t*2.); streak=1.4*smoothstep(.40,.66,.6*vn(vec2(vK.x*95.,vK.y*3.-t*4.))+.4*vn(vec2(vK.x*420.+vK.y*4.,vK.y*17.-t*9.)))*smoothstep(.10,.45,vK.y); } else if(what==2){ g=vec2(vK.x*FAR*1.6-t*42.,vK.y*3.); streak=.3+1.2*smoothstep(.45,.68,vn(vec2(vK.y*12.+vK.x*FAR*.5,vK.x*FAR*.9-t*40.))); } else if(what==3){ g=vec2(vK.x*FAR*.9-t*16.,vK.y*4.); streak=1.7*smoothstep(.46,.70,.65*vn(vec2(vK.y*16.+vK.x*7.,vK.x*4.-t*11.))+.35*vn(vec2(vK.y*34.+vK.x*15.,vK.x*9.-t*19.))); } else if(what==7){ g=vec2(vK.x*16.,vK.y*3.-t*5.); streak=1.3*smoothstep(.42,.70,vn(vec2(vK.x*38.,vK.y*2.-t*5.))); }
   else if(what==4){ float a=vK.x*6.2832, r=vK.y*4.5; g=vec2(vK.x*14.+r*.9+t*2.2,r*1.1); streak=.5+.5*sin(a*3.+9.*log(max(r,.15))+t*9.); streak=smoothstep(.62,.98,streak+.35*(vn(vec2(a*6.,r*4.-t))-.5)); }
   else if(what==5){ float a=vK.x*6.2832; g=vec2(vK.x*7.+vK.y*2.+t*2.,vK.y*6.+t*1.5); streak=smoothstep(.60,.97,.5+.5*sin(a*2.-vK.y*11.+t*13.)); }
-  else { g=vec2(vK.x*17.,vK.y*8.+t*2.4); streak=smoothstep(.55,.95,vn(vec2(vK.x*46.,vK.y*3.+t*3.)))*.55; }
-  float line=smoothstep(.16,.0,net(g,t*2.))*.7, churn=vn(g*2.3+t*3.)*.55+vn(g*5.1-t*4.)*.45, fine=vn(vW.xz*7.+vW.y*5.-t*2.)*.5+vn(vW.xy*17.+vW.z*9.+t*3.)*.5, foam=smoothstep(.42,.82,vFoam*.90+(churn-.5)*1.0+(fine-.5)*.5+streak*.40);
+  else { g=vec2(vK.x*17.,vK.y*8.+t*2.4); streak=1.5*smoothstep(.44,.74,.6*vn(vec2(vK.x*46.,vK.y*3.+t*3.))+.4*vn(vec2(vK.x*120.,vK.y*7.+t*6.)))*(.35+.65*smoothstep(.15,.5,vK.y)); }
+  // The lines of light are bent and torn, or they would look like a net.
+  vec2 bent=g+(vec2(vn(g*1.3+t),vn(g*1.3+9.-t))-.5)*1.1; float line=smoothstep(.20,.0,net(bent,t*2.))*smoothstep(.30,.72,vn(g*.8-t*.7))*.8, churn=vn(g*2.3+t*3.)*.55+vn(g*5.1-t*4.)*.45, fine=vn(g*9.+t*3.)*.5+vn(g*19.-t*5.)*.5, foam=smoothstep(.42,.82,vFoam*.90+(churn-.5)*1.0+(fine-.5)*.5+streak*.40);
   float lit=.5+.5*dot(N,normalize(vec3(-.45,.75,.4)));
-  vec3 c=mix(zap(vec3(.010,.130,.270)),zap(vec3(.025,.400,.540)),lit*.70+.15*vK.y); c+=zap(vec3(.12,.40,.44))*(line+.4*streak)*(.4+.6*lit)+cyan*f*f*.30; c+=vec3(.7,.9,.95)*pow(sat(dot(N,normalize(V+normalize(vec3(-.45,.75,.4))))),70.)*.6;
-  c=mix(c,mix(zap(vec3(.30,.66,.78)),vec3(.90,.99,1.),smoothstep(.25,.70,fine*.7+churn*.3))*(.58+.46*lit),foam); float a=vA*max(mix(.78,.94,f),foam);
+  // Thin water is clear and green, deep water blue; its rim mirrors the sky.
+  vec3 c=mix(zap(vec3(.015,.230,.420)),zap(vec3(.070,.600,.720)),sat(lit*.75+.20*vK.y+.25*(churn-.5))); c+=zap(vec3(.20,.50,.50))*(line+.5*streak)*(.45+.55*lit)+mix(cyan,vec3(.85,.97,1.),.5)*f*f*f*.55; c+=vec3(.7,.9,.95)*pow(sat(dot(N,normalize(V+normalize(vec3(-.45,.75,.4))))),70.)*.6;
+  c=mix(c,mix(zap(vec3(.30,.66,.78)),vec3(.90,.99,1.),smoothstep(.25,.70,fine*.7+churn*.3))*(.58+.46*lit),foam); float a=vA*max(mix(what==1||what>=6?.62:.70,.96,f*f)+.18*line,foam); a=min(a,vA);
   // It breaks up along its ends, and where a wall fails also along its foot.
   if(FAILS) a*=smoothstep(0.,.22,min(vK.x,1.-vK.x)*(.2+1.6*churn))*smoothstep(0.,.20,vK.y*(.2+1.7*churn));
-  if(what==6) a*=smoothstep(0.,.05,min(vK.x,1.-vK.x)*(.4+1.2*churn)); if(what==3) a*=smoothstep(0.,.09,min(vK.x,1.-vK.x)*(.4+1.2*churn)); o=vec4(c*a,a);
+  if(what==6) a*=smoothstep(0.,.05,min(vK.x,1.-vK.x)*(.4+1.2*churn)); if(what==1) a*=smoothstep(.02,.30,vK.y*(.5+churn)); if(what==3) a*=mix(.42,1.,max(f,foam))*smoothstep(0.,.35,vK.x*(.4+1.2*churn)); if(what==7) a*=smoothstep(1.,.55,vK.y*(.55+.7*churn)); o=vec4(c*a,a);
 }
 """
 

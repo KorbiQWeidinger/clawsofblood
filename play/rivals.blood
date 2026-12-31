@@ -114,6 +114,10 @@ fn Other.passes(mut o: Other, dt: f32) {
     o.guess -= dt
     o.angry += dt
     o.me.since += dt
+    o.me.astray += dt
+    o.me.slipped += dt
+    o.goal.shakes = o.me.shakes()
+    o.bird.shakes = o.goal.shakes
     o.me.shield.wait(dt)
     o.me.lasting.wait(dt)
     o.me.stunned -= dt
@@ -146,7 +150,7 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
     if h.aimed == me {
         // A dash goes to where I will be when he comes by.
         let dash = h.of.place == hoozap_moves.DASH
-        let soon = if h.kind == hoozap_moves.STORM_DIVE { hoozap_moves.dive_lands(h.far) } else if h.kind == puddrake_moves.WAVE_DASH { h.of.windup + COMES_BY } else if dash_of(h.kind) is .Some(d) { d.starts + std.f32.min(apart(b, o.bird), h.of.reach) / d.fast } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }
+        let soon = if h.kind == hoozap_moves.STORM_DIVE { hoozap_moves.dive_lands(h.far) } else if dash_of(h.kind) is .Some(d) { d.starts + std.f32.min(apart(b, o.bird), h.of.reach) / d.fast } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }
         let to = math.Vec3.new((b.x - o.bird.x).to_f32(), (b.y - o.bird.y).to_f32(), (b.z - o.bird.z).to_f32())
         if dash { to = to.sub(hoozap_moves.sets_off(o.bird)).add(b.way().scale(b.speed * soon)) }
         let far = to.length()
@@ -211,7 +215,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
         if me.shield.follow(q.all[i].me.who, q.all[i].bird) { hit = true }
         for k in 0..3u64 {
             let a = if k < 2 { q.all[i].past[k] } else { q.all[i].attack }
-            if a.over() { continue }
+            if a.over() && (a.kind == 0 || a.fate == 1 || a.fate == 3) { continue }
             // Feathers and lightning follow whom they are meant for, on every screen.
             for j in 0..all.len() {
                 // And what hits a shell uses it up. A ball that waits is set off by anybody.
@@ -238,6 +242,18 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                         hit = true
                     }
                 }
+            }
+            if misses(mut a) {
+                let lives = q.lives()
+                let mine = me.life(b, mine)
+                mine.who = who
+                lives.push(mine)
+                let missed = passed_by(a, if q.all[i].angry < ANGRY { who } else { 0 }, lives)
+                if missed != 0 { q.all[i].me.astray = 0.0 }
+                if missed == who {
+                    me.slipped = 0.0
+                    hit = true
+                } else { q.slips(missed) }
             }
             if k < 2 { q.all[i].past[k] = a } else { q.all[i].attack = a }
         }
@@ -277,6 +293,9 @@ pub fn Others.feels(mut q: Others, who: u32, a: hoozap_moves.Attack) { for i in 
 pub fn Others.stun(mut q: Others, who: u32, stun: f32) {
     for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.stun(stun) } }
 }
+
+/// An attack at `who` has hit nobody.
+pub fn Others.slips(mut q: Others, who: u32) { for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.slipped = 0.0 } } }
 
 /// Everyone who can be hit.
 pub fn Others.lives(q: Others) -> Vec<hoozap_moves.Life> {

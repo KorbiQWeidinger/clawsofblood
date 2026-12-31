@@ -234,6 +234,7 @@ pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub wide: 
 pub fn dash_of(kind: u32) -> Option<Dash> {
     match kind {
         joltlynx_moves.BRANCH_POUNCE => .Some(Dash { starts: joltlynx_moves.POUNCE_FACTS.windup, fast: joltlynx_moves.POUNCE_FAST, arc: joltlynx_moves.POUNCE_HIGH, wide: joltlynx_moves.POUNCE_WIDE, push: joltlynx_moves.POUNCE_PUSH }),
+        puddrake_moves.WAVE_DASH => .Some(Dash { starts: puddrake_moves.WAVE_DASH_FACTS.windup, fast: puddrake_moves.WAVE_FAST, arc: puddrake_moves.WAVE_HIGH, wide: puddrake_moves.WAVE_WIDE, push: puddrake_moves.WAVE_PUSH, stun: puddrake_moves.WAVE_STUN }),
         _ => .None,
     }
 }
@@ -249,7 +250,8 @@ pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { std.f32.clamp(a.far 
 pub fn Dash.ends(d: Dash, a: hoozap_moves.Attack) -> f32 { d.starts + d.takes(a) }
 priv fn Dash.part(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 { hoozap_moves.sat((time - d.starts) / d.takes(a)) }
 /// How high the arc is there. The steeper it leads up, the less of one it has.
-priv fn Dash.over(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
+fn Dash.over(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
+    if a.kind == puddrake_moves.WAVE_DASH && !bows(a) { return 0.0 }
     let s = d.part(a, time)
     4.0 * d.arc * a.far * level(a.way) * s * (1.0 - s)
 }

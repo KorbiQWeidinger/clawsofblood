@@ -204,6 +204,8 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
 - **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `rules.Wish`) and says where the dragon is. `creature.blood` holds the `rules.Form` of each form. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
+- **Wave Dash turns the dragon into water and throws it ahead** (Korbi, 31 December 2026: "catapult him forward (turning him into water) and work like the snakes"). In the game it is one of the dashes of `play/feet.blood` (`dash_of`), so it is steered, leads up and is paid for as the snakes' lunge is; `Limbs.flows` in `dragons.blood` adds what only a dragon does: it goes on swimming as deep as it was, and on its wings the stick bends the way as an owl's jump. Joint 12 of a pose says how much of the body is water. The body's own shader (`MELT`) draws it out and paints it, and the stream round it is sheet 3 in `water.blood`.
+- **Legs never hang still.** In the water Puddrake paddles and the large ones kick with their tail, in a leap the hind legs push off and all reach for the ground on the way down, and on the wings they sway (`Pose.set`; Korbi, 31 December 2026: "the legs should not act so frozen").
 - **Tsunami needs a surface.** `Attack.start` is told what is around him and sets `Attack.fails`. From that alone follow the price, the pose (`tsunami_fails_pose`), the water that only wobbles, its bubbles or drops (`FAILS` in `water.blood`) and the sound `attack.fails`. The page shows both as moves of their own: `?move=tsunami-under-water` and `?move=tsunami-in-the-air`.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
@@ -326,6 +328,8 @@ The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Gliding close to the ground lands; there he walks, runs and jumps back into the air.
 
 A move he has no stamina for calls `Bird.fail`. From that alone follow the failing pose, the red circle (`Rings.deny`) and the sound `hoozap.tired`, so a new move only has to call it.
+
+An attack that hits nobody needs nothing from you but the head: `strike` and `misses` in `play/beasts.blood` notice it for every line, and `Bird.shakes` goes from -1 to 1 and back while he shakes his head. **The pose of a new line adds it to the turn of the head** (owl: `pose.blood`, all on four legs: `play/limbs.blood`, snake: `play/flames.blood`).
 
 ## Tests every creature needs
 
