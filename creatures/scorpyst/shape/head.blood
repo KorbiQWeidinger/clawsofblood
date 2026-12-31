@@ -8,18 +8,24 @@ pub const EYE_R: f32 = 0.100
 /// The neck of the head as it is described here.
 const NECK: [f32; 3] = [0.0, 0.42, 0.24]
 
-/// How far a place of the described head is from its skin.
-priv fn skull(at: math.Vec3) -> f32 {
+/// How far a place of the described head is from its skin. The face of `b` decides the muzzle and the brows.
+priv fn skull(b: Plan, at: math.Vec3) -> f32 {
     let p = v3(at.x.abs(), at.y, at.z)
-    let d = egg(p, v3(0.0, 0.400, 0.385), v3(0.228, 0.158, 0.200))
-    // The cheeks, the snout and the chin.
-    d = melt(d, egg(p, v3(0.105, 0.330, 0.455), v3(0.120, 0.088, 0.118)), 0.09)
-    d = melt(d, egg(p, v3(0.0, 0.340, 0.520), v3(0.105, 0.072, 0.092)), 0.09)
-    // A brow stands out over each eye and comes down toward the nose.
-    let a = v3(0.030, 0.432, 0.572)
-    let b = v3(0.124, 0.508, 0.545)
-    let e = v3(0.224, 0.492, 0.420)
-    melt(d, std.f32.min(rod(p, a, b, 0.028, 0.046), rod(p, b, e, 0.046, 0.028)), 0.030)
+    let g = b.brow
+    let w = b.muzzle
+    let mid = v3(0.0, 0.400, 0.385)
+    let d = egg(p, mid, v3(0.228, 0.158, 0.200))
+    // The cheeks, the snout and the chin. A grown one has a wedge of a muzzle: narrower, flatter and further ahead.
+    d = melt(d, egg(p, v3(0.105 - 0.010 * w, 0.330, 0.455 - 0.006 * w), v3(0.120 - 0.020 * w, 0.088 - 0.010 * w, 0.118)), 0.09)
+    d = melt(d, egg(p, v3(0.0, 0.340 - 0.004 * w, 0.520 + 0.026 * w), v3(0.105 - 0.026 * w, 0.072 - 0.008 * w, 0.092 + 0.030 * w)), 0.09 - 0.03 * w)
+    // A brow stands out over each eye and comes down toward the nose: arched on a child, low, straight and heavy later.
+    let a = v3(0.030 - 0.004 * g, 0.432 - 0.020 * g, 0.572 + 0.016 * g)
+    let k = v3(0.124 + 0.006 * g, 0.508 - 0.030 * g, 0.545 + 0.014 * g)
+    let e = v3(0.224 + 0.004 * g, 0.492 + 0.010 * g, 0.420)
+    let ridge = std.f32.min(rod(p, a, k, 0.028 + 0.006 * g, 0.046 + 0.008 * g), rod(p, k, e, 0.046 + 0.008 * g, 0.028 + 0.008 * g))
+    // Its far end rises into a blunt crest, nearly straight away from the middle of the net, so that the net still finds it.
+    if g > 0.0 { ridge = std.f32.min(ridge, rod(p, e, e.add(unit3(unit3(e.sub(v3(0.0, 0.385, 0.42))).add(v3(0.0, 0.5, -0.1))).scale(0.085 * g)), 0.036, 0.012)) }
+    melt(d, ridge, 0.030)
 }
 priv fn rod(p: math.Vec3, a: math.Vec3, b: math.Vec3, from: f32, to: f32) -> f32 {
     let w = b.sub(a)
@@ -27,9 +33,10 @@ priv fn rod(p: math.Vec3, a: math.Vec3, b: math.Vec3, from: f32, to: f32) -> f32
     p.distance(a.add(w.scale(t))) - mix(from, to, t)
 }
 /// How far a place lies above the edge of the hood; below it the face is pale.
-priv fn hood(at: math.Vec3) -> f32 {
+priv fn hood(b: Plan, at: math.Vec3) -> f32 {
     let x = at.x.abs()
-    let line = 0.402 + 0.35 * x - 0.55 * std.f32.max(0.0, 0.50 - at.z)
+    // On a grown one the stone comes further down, over the cheeks and along the nose.
+    let line = 0.402 + (0.35 - 0.27 * b.brow) * x - 0.55 * std.f32.max(0.0, 0.50 - at.z) - 0.028 * b.brow
     at.y - std.f32.max(line, 0.300)
 }
 
@@ -45,8 +52,8 @@ pub fn Mesh.head(mut c: Mesh, b: Plan) {
     let first = c.verts.len().to_u32()
     for i in 0..=rows {
         for j in 0..=wide {
-            let p = leaves(s.mid, s.ray(i.to_f32() / rows.to_f32(), (j % wide).to_f32() / wide.to_f32()), { q => skull(q) })
-            let _ = c.vertex(Vertex { pos: b.worn(p), normal: slope(p, { q => skull(q) }), spot: v3(std.f32.clamp(hood(p) * 8.0, -2.0, 2.0), p.x * 4.0, (p.y - 0.36) * 4.0), leaf: [sat((p.z - 0.2) * 2.0), 0.0], ..like })
+            let p = leaves(s.mid, s.ray(i.to_f32() / rows.to_f32(), (j % wide).to_f32() / wide.to_f32()), { q => skull(b, q) })
+            let _ = c.vertex(Vertex { pos: b.worn(p), normal: slope(p, { q => skull(b, q) }), spot: v3(std.f32.clamp(hood(b, p) * 8.0, -2.0, 2.0), p.x * 4.0, (p.y - 0.36) * 4.0), leaf: [sat((p.z - 0.2) * 2.0), 0.0], ..like })
         }
     }
     c.net(first, rows, wide)
@@ -60,7 +67,7 @@ pub fn Mesh.head(mut c: Mesh, b: Plan) {
             for j in 0..=wide {
                 let (sv, cv) = std.f32.sin_cos(j.to_f32() / wide.to_f32() * std.f32.TAU)
                 let n = v3(sn * cv, sn * sv, cs)
-                let _ = c.vertex(Vertex { pos: b.worn(at.add(n.scale(EYE_R))), normal: n, spot: n, kind: EYE, seed: if m > 0.0 { 1.0 } else { 0.0 }, ..like })
+                let _ = c.vertex(Vertex { pos: b.worn(at.add(n.scale(EYE_R * b.eye))), normal: n, spot: n, kind: EYE, seed: if m > 0.0 { 1.0 } else { 0.0 }, ..like })
             }
         }
         c.net(first, rows, wide)
