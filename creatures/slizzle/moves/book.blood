@@ -16,33 +16,10 @@ pub const METEOR: u32 = 38
 pub const FIRST_KIND: u32 = 32
 pub const KINDS: u32 = 7
 
-/// The types, in the order of the menu.
-pub const SHOT: u32 = 0
-pub const DASH: u32 = 1
-pub const BURST: u32 = 2
-pub const BLOW: u32 = 3
 /// What every fire snake begins with, by type.
 pub const FIRST: [u32; 4] = [EMBER_SPIT, BLAZE_LUNGE, HEAT_WAVE, ERUPTION]
 
-@derive(Copy)
-pub struct Facts {
-    /// Its type, and the level from which on it can be chosen.
-    pub place: u32
-    pub level: u32 = 1
-    /// What it costs, in parts of the stamina everybody begins with.
-    pub cost: f32
-    /// What it takes from whoever it hits in all, as a percentage of the attacker's attack value.
-    pub hurt: i32
-    /// How far it reaches, in metres.
-    pub reach: f32
-    /// How long it can be seen coming, how long the snake can't begin another one, and when there is nothing more to see or to
-    /// feel of it. In seconds since it began.
-    pub windup: f32
-    pub busy: f32
-    pub lasts: f32
-}
-
-pub fn facts(kind: u32) -> Facts {
+pub fn facts(kind: u32) -> rules.Facts {
     match kind {
         EMBER_SPIT => SPIT_FACTS,
         BLAZE_LUNGE => LUNGE_FACTS,
@@ -62,20 +39,4 @@ pub fn heard_at(kind: u32) -> f32 {
         HEAT_WAVE | ERUPTION | METEOR => facts(kind).windup - 0.30,
         _ => 0.0,
     }
-}
-
-/// Its name, and its key in the addresses of pages.
-pub fn title(kind: u32) -> str {
-    match kind { EMBER_SPIT => "Ember Spit", BLAZE_LUNGE => "Blaze Lunge", HEAT_WAVE => "Heat Wave", ERUPTION => "Eruption", FIRE_PORTAL => "Fire Portal", FLAME_BREATH => "Flame Breath", METEOR => "Meteor", _ => "" }
-}
-pub fn key(kind: u32) -> str {
-    match kind { EMBER_SPIT => "ember-spit", BLAZE_LUNGE => "blaze-lunge", HEAT_WAVE => "heat-wave", ERUPTION => "eruption", FIRE_PORTAL => "fire-portal", FLAME_BREATH => "flame-breath", METEOR => "meteor", _ => "" }
-}
-
-/// Whether form `stage` can have it at all: from the level on at which it evolved, or as soon as the attack opens before the
-/// next evolution would come.
-pub fn knows(stage: u64, kind: u32) -> bool {
-    if kind < FIRST_KIND || kind >= FIRST_KIND + KINDS { return false }
-    let until: u32 = if stage + 1 < FORMS { form(stage + 1).level } else { 1000 }
-    facts(kind).level < until
 }

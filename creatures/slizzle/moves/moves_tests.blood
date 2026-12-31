@@ -5,23 +5,23 @@ namespace slizzle_moves
 const DT: f32 = 1.0 / 60.0
 
 /// Flat rock without an end.
-priv fn rock(_x: f64, _z: f64) -> Spot { Spot {} }
+priv fn rock(_x: f64, _z: f64) -> rules.Spot { rules.Spot {} }
 /// Water from 6 metres on, along +z.
-priv fn shore(_x: f64, z: f64) -> Spot { Spot { kind: if z > 6.0 { WATER } else { FIRM } } }
+priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if z > 6.0 { rules.WATERY } else { rules.FIRM } } }
 
 test "from standing it uncoils, gathers its full speed and goes where it is sent" {
     for stage in 0..FORMS {
         let s = Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
-        for _ in 0..180 { s.step(Wish { aim: 1.2, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
-        assert s.speed > form(stage).speed * 0.95 && s.speed <= form(stage).speed && s.out > 0.95
+        for _ in 0..180 { s.step(rules.Wish { aim: 1.2, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+        assert s.speed > form(stage).run * 0.95 && s.speed <= form(stage).run && s.out > 0.95
         assert (s.yaw - 1.2).abs() < 0.05 && s.x > s.z && s.y == 0.0
-        for _ in 0..240 { s.step(Wish {}, Around.of(s, { x, z => rock(x, z) }), DT) }
+        for _ in 0..240 { s.step(rules.Wish {}, Around.of(s, { x, z => rock(x, z) }), DT) }
         assert s.speed == 0.0 && s.out < 0.05
     }
 }
 
 test "no form can fly, and none may enter water" {
-    for stage in 0..FORMS { assert form(stage).ceiling == 0.0 && !form(stage).may_enter(WATER) && form(stage).may_enter(FIRM) }
+    for stage in 0..FORMS { assert form(stage).ceiling == 0.0 && !form(stage).may_enter(rules.WATERY, 1.0) && form(stage).may_enter(rules.MOLTEN, 1.0) && form(stage).may_enter(rules.FIRM, 0.0) }
 }
 
 test "it never touches water, however it is sent into it" {
@@ -32,7 +32,7 @@ test "it never touches water, however it is sent into it" {
             for i in 0..900 {
                 // The player pushes toward the water all the time, and now and then to and fro.
                 let turn: f32 = if i % 240 > 200 { 2.0 } else { 0.0 }
-                s.step(Wish { aim: aim + turn, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+                s.step(rules.Wish { aim: aim + turn, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
                 assert s.z < 6.0
                 for p in s.trail { assert p[2] < 6.0 }
             }
@@ -44,11 +44,11 @@ test "sent straight at the water it rears up before it, and can still get away" 
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
     let most: f32 = 0.0
     for _ in 0..240 {
-        s.step(Wish { aim: 0.0, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+        s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
         most = std.f32.max(most, s.recoil)
     }
     assert most > 0.5
-    for _ in 0..240 { s.step(Wish { aim: std.f32.PI, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT) }
+    for _ in 0..240 { s.step(rules.Wish { aim: std.f32.PI, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT) }
     assert s.z < -2.0 && s.recoil < 0.05
 }
 
@@ -56,7 +56,7 @@ test "it does not go through what is solid, nor up what is too steep" {
     for steep in [false, true] {
         let s = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
         for _ in 0..400 {
-            s.step(Wish { aim: 0.0, go: 1.0 }, Around.of(s, { _, z => if steep { Spot { height: if z > 4.0 { (z - 4.0).to_f32() * 3.0 } else { 0.0 } } } else { Spot { solid: z > 4.0 } } }), DT)
+            s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, { _, z => if steep { rules.Spot { height: if z > 4.0 { (z - 4.0).to_f32() * 3.0 } else { 0.0 } } } else { rules.Spot { solid: z > 4.0 } } }), DT)
             assert s.z < 4.2
         }
     }
@@ -64,10 +64,10 @@ test "it does not go through what is solid, nor up what is too steep" {
 
 test "the body follows the way it came" {
     let s = Snake.at(2, 0.0, 0.0, 0.0, 0.0)
-    for i in 0..600 { s.step(Wish { aim: 0.9 * std.f32.sin(i.to_f32() * DT), go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+    for i in 0..600 { s.step(rules.Wish { aim: 0.9 * std.f32.sin(i.to_f32() * DT), go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
     let came = s.came()
     assert came[0] == [0.0, 0.0, 0.0]
-    let pace = form(2).pace()
+    let pace = body(2).pace()
     for i in 1..PATH {
         let x = came[i][0] - came[i - 1][0]
         let z = came[i][2] - came[i - 1][2]
@@ -80,7 +80,7 @@ test "however the time is cut, it comes to nearly the same place" {
     let far: [f64; 2] = [0.0; 2]
     for (k, steps) in [(0u64, 30u32), (1, 120)] {
         let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
-        for _ in 0..steps * 3 { s.step(Wish { aim: 0.5, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), 1.0 / steps.to_f32()) }
+        for _ in 0..steps * 3 { s.step(rules.Wish { aim: 0.5, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), 1.0 / steps.to_f32()) }
         far[k] = s.z
     }
     assert (far[0] - far[1]).abs() < 0.6
@@ -88,7 +88,7 @@ test "however the time is cut, it comes to nearly the same place" {
 
 test "the portal opens to the second form: about 25 metres, 40 for the last one, and none for the first" {
     let one = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
-    assert one.may_pass(0.0, 25.0, { x, z => rock(x, z) }).is_none() && !knows(0, FIRE_PORTAL) && knows(1, FIRE_PORTAL)
+    assert one.may_pass(0.0, 25.0, { x, z => rock(x, z) }).is_none() && !form(0).can(FIRE_PORTAL) && form(1).can(FIRE_PORTAL)
     for (stage, far) in [(1u64, 25.0f32), (2, 40.0)] {
         let s = Snake.at(stage, 3.0, 0.0, 0.0, 0.0)
         assert s.may_pass(0.0, 99.0, { x, z => rock(x, z) }) == .Some(0.0)
@@ -103,11 +103,11 @@ test "the portal opens to the second form: about 25 metres, 40 for the last one,
 
 test "a portal never leads into water or a wall, but over water it does" {
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
-    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 20.0 { WATER } else { FIRM } } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 27.0 { WATER } else { FIRM } } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => Spot { solid: z > 24.0 } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => Spot { kind: if z > 6.0 && z < 20.0 { WATER } else { FIRM } } }) == .Some(0.0)
-    assert s.may_pass(0.0, 25.0, { _, z => Spot { height: if z > 15.0 { 3.0 } else { 0.0 } } }) == .Some(3.0)
+    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 20.0 { rules.WATERY } else { rules.FIRM } } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 27.0 { rules.WATERY } else { rules.FIRM } } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { solid: z > 24.0 } }).is_none()
+    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 6.0 && z < 20.0 { rules.WATERY } else { rules.FIRM } } }) == .Some(0.0)
+    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { height: if z > 15.0 { 3.0 } else { 0.0 } } }) == .Some(3.0)
 }
 
 test "of the two pictures of a snake in a portal each shows what the other leaves out" {
@@ -127,12 +127,12 @@ test "of the two pictures of a snake in a portal each shows what the other leave
 }
 
 test "every attack has its place and its facts, and all begin with the same four" {
-    for place in 0..4u32 { assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1 && knows(0, FIRST[place.to_u64()]) }
+    for place in 0..4u32 { assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1 && form(0).can(FIRST[place.to_u64()]) }
     for kind in FIRST_KIND..FIRST_KIND + KINDS {
         let f = facts(kind)
-        assert title(kind) != "" && key(kind) != "" && f.cost > 0.0 && f.cost < 1.0 && f.windup > 0.1 && f.lasts > f.busy && knows(2, kind)
+        assert facts(kind).name != "" && facts(kind).key != "" && f.cost > 0.0 && f.cost < 1.0 && f.windup > 0.1 && f.lasts > f.busy && form(2).can(kind)
     }
-    assert !knows(1, METEOR) && knows(1, FLAME_BREATH) && !knows(0, FLAME_BREATH)
+    assert !form(1).can(METEOR) && form(1).can(FLAME_BREATH) && !form(0).can(FLAME_BREATH)
 }
 
 /// How much of its hurt an attack does to somebody who stands still there.
@@ -201,7 +201,7 @@ test "every move of every form can be shown, and never more lights than there is
     for stage in 0..3u32 {
         for which in [0u32, 1, 2, 3, 32, 33, 34, 35, 36, 37, 38] {
             let id = start(stage, which)
-            assert (id != 0) == (which < 32 || knows(stage.to_u64(), which))
+            assert (id != 0) == (which < 32 || form(stage.to_u64()).can(which))
             if id == 0 { continue }
             for _ in 0..90 {
                 assert go(id, 0.1) == 1 && see(id, mut out) == 1
@@ -217,4 +217,12 @@ test "every move of every form can be shown, and never more lights than there is
     // Every attack is heard, and only as itself: four, six and seven of them can be shown, each at least once.
     assert cries >= 4 + 6 + 7
     assert start(3, 0) == 0 && see(0, mut out) == 0
+}
+
+test "the three forms and their attacks fit the shared records" {
+    let forms: Vec<rules.Form> = []
+    for stage in 0..FORMS { forms.push(form(stage)) }
+    let own: Vec<rules.Facts> = []
+    for kind in FIRST_KIND..FIRST_KIND + KINDS { own.push(facts(kind)) }
+    assert rules.wrong(forms, own) == ""
 }

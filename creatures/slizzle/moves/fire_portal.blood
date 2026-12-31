@@ -5,17 +5,17 @@
 /// free and firm, and how high it lies. Scorchiss gets 25 metres far, Infernaconda 40.
 namespace slizzle_moves
 
-pub const PORTAL_FACTS: Facts = Facts { place: DASH, level: 15, cost: 0.34, hurt: 0, reach: 40.0, windup: 0.50, busy: 1.45, lasts: 2.0 }
+pub const PORTAL_FACTS: rules.Facts = rules.Facts { number: FIRE_PORTAL, key: "fire-portal", name: "Fire Portal", place: rules.DASH, element: rules.FIRE, level: 15, cost: 0.34, hurt: 0, reach: 40.0, windup: 0.50, busy: 1.45, lasts: 2.0 }
 /// How far before the snake the ring opens, against how high it carries its head, and how long it takes to go through.
 const GATE_AHEAD: f32 = 1.5
 const PASSES: f32 = 0.95
 
 /// How wide the ring is, in metres.
-pub fn gate_wide(stage: u64) -> f32 { form(stage).rest * 0.74 }
-priv fn gate_ahead(stage: u64) -> f32 { form(stage).rest * GATE_AHEAD }
+pub fn gate_wide(stage: u64) -> f32 { body(stage).rest * 0.74 }
+priv fn gate_ahead(stage: u64) -> f32 { body(stage).rest * GATE_AHEAD }
 
 /// How far the snake goes until its tail is through as well.
-priv fn whole_way(stage: u64) -> f32 { gate_ahead(stage) + form(stage).long * 0.92 }
+priv fn whole_way(stage: u64) -> f32 { gate_ahead(stage) + body(stage).long * 0.92 }
 /// How much of that it has made.
 priv fn passed(t: f32) -> f32 { let k = sat((t - PORTAL_FACTS.windup) / PASSES); k * k * (1.6 - 0.6 * k) }
 
@@ -23,18 +23,18 @@ priv fn passed(t: f32) -> f32 { let k = sat((t - PORTAL_FACTS.windup) / PASSES);
 /// It needs the ground from there on for its own length.
 pub fn Snake.gate(s: Snake, yaw: f32, far: f32) -> [f64; 3] {
     let (sn, cs) = std.f32.sin_cos(yaw)
-    let d = std.f32.min(far, form(s.stage).portal)
+    let d = std.f32.min(far, body(s.stage).portal)
     [s.x + (sn * d).to_f64(), s.y, s.z + (cs * d).to_f64()]
 }
 
 /// Whether the snake can come out there in the world `ask`: firm and free where it comes out and as far as it then slithers.
 /// Gives how high the ground is there.
-pub fn Snake.may_pass(s: Snake, yaw: f32, far: f32, ask: (f64, f64) -> Spot) -> Option<f32> {
+pub fn Snake.may_pass(s: Snake, yaw: f32, far: f32, ask: (f64, f64) -> rules.Spot) -> Option<f32> {
     let f = form(s.stage)
-    if f.portal <= 0.0 || clear(Snake { yaw, ..s }, yaw, gate_ahead(s.stage) + 0.3, ask) < gate_ahead(s.stage) { return .None }
+    if body(s.stage).portal <= 0.0 || clear(Snake { yaw, ..s }, yaw, gate_ahead(s.stage) + 0.3, ask) < gate_ahead(s.stage) { return .None }
     let to = s.gate(yaw, far)
     let spot = ask(to[0], to[2])
-    if spot.solid || !f.may_enter(spot.kind) { return .None }
+    if spot.solid || !f.may_enter(spot.kind, spot.depth) { return .None }
     let there = Snake { x: to[0], y: spot.height.to_f64(), z: to[2], yaw, ..s }
     if clear(there, yaw, whole_way(s.stage) + SHY, ask) < whole_way(s.stage) + SHY { return .None }
     .Some(spot.height)
@@ -49,7 +49,7 @@ pub fn Attack.open(before: Attack, s: Snake, yaw: f32, far: f32, height: f32) ->
 pub fn Attack.portal_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
     let d = a.far * (passed(a.time) - passed(was))
     s.slide(d, near.ground)
-    s.speed = if a.time < PORTAL_FACTS.windup { 0.0 } else { form(s.stage).speed * smooth(PORTAL_FACTS.windup, PORTAL_FACTS.windup + 0.2, a.time) }
+    s.speed = if a.time < PORTAL_FACTS.windup { 0.0 } else { form(s.stage).run * smooth(PORTAL_FACTS.windup, PORTAL_FACTS.windup + 0.2, a.time) }
     s.wind = mix(s.wind, 0.30, 0.15)
     // The foot of its neck goes through: from now on the snake stands on the other side, and its tail still lies on this one.
     if !a.through && a.far * passed(a.time) >= gate_ahead(s.stage) {
