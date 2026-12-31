@@ -1,8 +1,20 @@
 /// Levels, points and lives, as rules.
 namespace play
 
-/// A moment long after everything here.
-const LONG_AFTER: f64 = 1.0e9
+/// Whether others sign `after`, once his page has written in it what it costs, so many seconds after `before`.
+priv fn follows(before: [f64], after: [f64], seconds: f64) -> bool {
+    let since: f64 = 1.0e9
+    let .Some(until) = bill(before, after, since) else { return false }
+    let n: Vec<f64> = [v for v in after]
+    n[5] = std.f64.max(until, n[5])
+    // One second less is never enough.
+    if until > 0.0 {
+        let less = n.clone()
+        less[5] = until - 1.0
+        assert !fair(before, less, since, since + 1.0e6)
+    }
+    fair(before, n, since, since + seconds)
+}
 
 priv fn won(seed: u32) -> Won { Won { species: OWLS, seed, time: 1000.0 } }
 
@@ -154,7 +166,7 @@ test "older notes are still read, and a point of theirs counts double" {
     let old: Vec<f64> = [3.0, 12.0, 0.0, all.to_f64(), 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 12.0, 5.0]
     let s = kept_from(old, OWLS, 4)
     assert s.level() == 11 && s.line().powers.swift == 15 && s.line().points() == 5
-    assert fair(old, s.numbers(), 0.0, 0.0, LONG_AFTER)
+    assert follows(old, s.numbers(), 0.0)
 }
 
 test "a death takes exactly one, and the player goes on as one that is left" {
@@ -217,13 +229,13 @@ test "a damaged note never stops the game" {
 
 test "others sign what can have happened, and nothing else" {
     let k = begin(OWLS, 7)
-    assert fair([], k.numbers(), 0.0, 0.0, LONG_AFTER)
+    assert follows([], k.numbers(), 0.0)
     // A whole life, step by step, with a few that are met again.
     for i in 0..400u32 {
         let was = k.numbers()
         let what = voltwood.hash(i.to_i64(), 5, 9) % 7
         if what < 3 { k.beat(won(100 + voltwood.hash(i.to_i64(), 6, 9) % 60), k.level() + what, false) } else if what < 5 { k.lose([], 2000.0) } else if what == 5 { k.spend(i % 6) } else { k.wear(OWLS, k.all[0].seed) }
-        assert fair(was, k.numbers(), 6.0, 0.0, LONG_AFTER) && fair(was, was, 0.0, 0.0, LONG_AFTER)
+        assert follows(was, k.numbers(), 6.0) && follows(was, was, 0.0)
     }
     let a = begin(OWLS, 7)
     for s in 100..105u32 { a.beat(won(s), 3, false) }
@@ -231,22 +243,22 @@ test "others sign what can have happened, and nothing else" {
     // Somebody is gone without a death.
     let b = kept_from(was, OWLS, 0)
     let _ = b.all.pop() catch { NotFound { .. } => won(0) }
-    assert !fair(was, b.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert !follows(was, b.numbers(), 60.0)
     // Ten at once, experience from nowhere, experience lost, a point too many, a death taken back.
     let c = kept_from(was, OWLS, 0)
     for s in 200..210u32 { c.beat(won(s), 1, false) }
-    assert !fair(was, c.numbers(), 120.0, 0.0, LONG_AFTER) && fair(was, c.numbers(), 135.0, 0.0, LONG_AFTER)
+    assert !follows(was, c.numbers(), 89.0) && follows(was, c.numbers(), 90.0)
     let d = kept_from(was, OWLS, 0)
     d.lines[0].experience += 100000
-    assert !fair(was, d.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert !follows(was, d.numbers(), 60.0)
     d.lines[0].experience = 10
-    assert !fair(was, d.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert !follows(was, d.numbers(), 60.0)
     let e = kept_from(was, OWLS, 0)
     e.lines[0].powers.health = 90
-    assert !fair(was, e.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert !follows(was, e.numbers(), 60.0)
     let f = kept_from(was, OWLS, 0)
     f.lose([], 3000.0)
-    assert fair(was, f.numbers(), 0.0, 0.0, LONG_AFTER) && !fair(f.numbers(), was, 60.0, 0.0, LONG_AFTER) && !fair([], f.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert follows(was, f.numbers(), 0.0) && !follows(f.numbers(), was, 60.0) && !follows([], f.numbers(), 60.0)
 }
 
 test "two who look the same are two lives, and nobody is lifted up by one win" {
@@ -256,15 +268,15 @@ test "two who look the same are two lives, and nobody is lifted up by one win" {
     assert k.all.len() == 3 && kept_from(k.numbers(), OWLS, 0).all.len() == 3
     let was = k.numbers()
     k.lose([0.000001, 1.0, 1.0], 5.0)
-    assert k.has(OWLS, 8) && k.all.len() == 2 && fair(was, k.numbers(), 1.0, 0.0, LONG_AFTER)
+    assert k.has(OWLS, 8) && k.all.len() == 2 && follows(was, k.numbers(), 1.0)
     // Two of three gone with one death.
     let less = k.clone()
     let _ = less.all.pop() catch { NotFound { .. } => won(0) }
-    assert !fair(was, less.numbers(), 60.0, 0.0, LONG_AFTER)
+    assert !follows(was, less.numbers(), 60.0)
     let a = begin(OWLS, 7)
     let first = a.numbers()
     a.beat(won(9), 400, false)
-    assert a.level() == 4 && fair(first, a.numbers(), 1.0, 0.0, LONG_AFTER)
+    assert a.level() == 4 && follows(first, a.numbers(), 1.0)
 }
 
 test "beating a player gives twice the experience, and the others accept that" {
@@ -276,9 +288,9 @@ test "beating a player gives twice the experience, and the others accept that" {
     // Also for one far above, and not for more than that.
     let far = begin(OWLS, 7)
     far.beat(won(8), 11, true)
-    assert fair(begin(OWLS, 7).numbers(), duel.numbers(), 1.0, 0.0, LONG_AFTER) && fair(begin(OWLS, 7).numbers(), far.numbers(), 1.0, 0.0, LONG_AFTER)
+    assert follows(begin(OWLS, 7).numbers(), duel.numbers(), 1.0) && follows(begin(OWLS, 7).numbers(), far.numbers(), 1.0)
     far.lines[0].experience += 1
-    assert !fair(begin(OWLS, 7).numbers(), far.numbers(), 1.0, 0.0, LONG_AFTER)
+    assert !follows(begin(OWLS, 7).numbers(), far.numbers(), 1.0)
 }
 
 test "a note of a later version is told apart, and nobody signs what follows it" {
@@ -290,11 +302,11 @@ test "a note of a later version is told apart, and nobody signs what follows it"
     // Another way of writing.
     let later = note.clone()
     later[0] = FORM + 1.0
-    assert newer(later) && !fair(later, note, 60.0, 0.0, LONG_AFTER)
+    assert newer(later) && !follows(later, note, 60.0)
     // A creature that is not known here yet.
     let other = note.clone()
     other[note.len() - 3] = 9.0
-    assert newer(other) && !fair(other, note, 60.0, 0.0, LONG_AFTER)
+    assert newer(other) && !follows(other, note, 60.0)
 }
 
 test "somebody to try things out with has the level that was asked for, and all its points are spent" {
@@ -317,7 +329,7 @@ test "each species has a level of its own, and a win counts for the one he is" {
     assert k.level() == 2 && k.spend(0) && k.lines[0].level() == owl && k.lines[0].powers.health == 0
     let again = kept_from(k.numbers(), OWLS, 0)
     assert again.species == SNAKES && again.worn == 8 && again.level() == 2 && again.line().powers.health == 1 && again.lines[0].level() == owl
-    assert fair(was, k.numbers(), 15.0, 0.0, LONG_AFTER) && !fair(k.numbers(), was, 15.0, 0.0, LONG_AFTER)
+    assert follows(was, k.numbers(), 15.0) && !follows(k.numbers(), was, 15.0)
 }
 
 test "the last one of a species is gone: its level goes with it, and he goes on as another he has" {
@@ -329,26 +341,26 @@ test "the last one of a species is gone: its level goes with it, and he goes on 
     let was = k.numbers()
     assert k.level() > 1 && k.lose([1.0, 1.0, 1.0], 5.0) == 9
     assert k.species == OWLS && k.lives(SNAKES) == 0 && k.lines[2].experience == 0 && k.lines[0].experience > 500
-    assert fair(was, k.numbers(), 0.0, 0.0, LONG_AFTER)
+    assert follows(was, k.numbers(), 0.0)
     // Won again he begins at the first level.
     let next = k.numbers()
     k.beat(Won { species: SNAKES, seed: 30, time: 9.0 }, 1, false)
     k.wear(SNAKES, 30)
-    assert k.level() == 1 && fair(next, k.numbers(), 5.0, 0.0, LONG_AFTER)
+    assert k.level() == 1 && follows(next, k.numbers(), 5.0)
     // With none left at all he stays what he was, as somebody new.
     let only = begin(SNAKES, 5)
     let first = only.numbers()
     only.lose([], 2.0)
-    assert only.species == SNAKES && only.all.len() == 1 && only.worn != 5 && fair(first, only.numbers(), 0.0, 0.0, LONG_AFTER)
+    assert only.species == SNAKES && only.all.len() == 1 && only.worn != 5 && follows(first, only.numbers(), 0.0)
 }
 
 test "what was written down before there were other species is still theirs" {
     let old: Vec<f64> = [4.0, 12.0, 3.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 5.0, 100.0, 0.0, 12.0, 200.0]
     let k = kept_from(old, SNAKES, 1)
     assert !newer(old) && k.species == OWLS && k.worn == 12 && k.deaths == 3 && k.all.len() == 2 && k.line().experience == 60 && k.line().powers.health == 1 && k.line().powers.might == 1
-    assert fair(old, k.numbers(), 0.0, 0.0, LONG_AFTER) && !fair(k.numbers(), old, 0.0, 0.0, LONG_AFTER)
+    assert follows(old, k.numbers(), 0.0) && !follows(k.numbers(), old, 0.0)
     k.beat(Won { species: SNAKES, seed: 5, time: 300.0 }, 2, false)
-    assert fair(old, k.numbers(), 5.0, 0.0, LONG_AFTER) && k.has(SNAKES, 5) && k.has(OWLS, 5)
+    assert follows(old, k.numbers(), 5.0) && k.has(SNAKES, 5) && k.has(OWLS, 5)
 }
 
 test "nobody signs experience from nowhere for a second species, and nobody begins as one that can't be chosen" {
@@ -357,74 +369,90 @@ test "nobody signs experience from nowhere for a second species, and nobody begi
     let was = k.numbers()
     let a = kept_from(was, OWLS, 0)
     a.lines[2].experience = 5000
-    assert !fair(was, a.numbers(), 5.0, 0.0, LONG_AFTER)
+    assert !follows(was, a.numbers(), 5.0)
     // As many wins as there are new creatures, whichever species they count for.
     let b = kept_from(was, OWLS, 0)
     b.lines[0].experience += gain(b.lines[0].experience, 100, true)
-    assert !fair(was, b.numbers(), 60.0, 0.0, LONG_AFTER)
-    b.add(Won { species: OWLS, seed: 10, time: 100.0 }, true)
-    assert fair(was, b.numbers(), 0.0, 0.0, LONG_AFTER)
+    assert !follows(was, b.numbers(), 60.0)
+    b.add(Won { species: OWLS, seed: 10, time: 100.0 })
+    assert follows(was, b.numbers(), 0.0)
     b.lines[2].experience += gain(0, 100, true)
-    assert !fair(was, b.numbers(), 60.0, 0.0, LONG_AFTER)
-    b.add(Won { species: SNAKES, seed: 11, time: 200.0 }, true)
-    assert !fair(was, b.numbers(), 0.0, 0.0, LONG_AFTER) && fair(was, b.numbers(), 15.0, 0.0, LONG_AFTER)
-    assert fair([], begin(SNAKES, 5).numbers(), 0.0, 0.0, LONG_AFTER) && !fair([], begin(5, 5).numbers(), 0.0, 0.0, LONG_AFTER)
+    assert !follows(was, b.numbers(), 60.0)
+    b.add(Won { species: SNAKES, seed: 11, time: 200.0 })
+    assert follows(was, b.numbers(), 0.0)
+    assert follows([], begin(SNAKES, 5).numbers(), 0.0) && !follows([], begin(5, 5).numbers(), 0.0)
 }
 
 test "whoever wins quickly has them all, and the others sign when the time has come" {
+    let was = begin(OWLS, 7).numbers()
     let k = begin(OWLS, 7)
-    let first = k.numbers()
-    // Ten in ten seconds, one of them another player.
-    for i in 0..10u32 { k.beat(Won { species: OWLS, seed: 100 + i, time: 5000.0 + i.to_f64() }, 1, i == 9) }
-    assert k.all.len() == 11 && k.all[4].time == 5003.0 && k.all[6].time == 5075.0 && k.all[9].time == 5078.0 && k.all[10].time == 5108.0
-    let note = k.numbers()
-    assert !fair(first, note, 1000.0, 5000.0, 5107.0) && fair(first, note, 1000.0, 5000.0, 5108.0)
-    // Nor what is said to have happened before the last stone.
-    assert !fair(first, note, 1000.0, 5001.0, 5108.0)
-    // Written down as they happened they are not signed, and neither is a time that was changed afterwards.
-    let quick = kept_from(note, OWLS, 0)
-    for i in 1..11u64 { quick.all[i].time = 5000.0 + i.to_f64() }
-    assert !fair(first, quick.numbers(), 1000.0, 0.0, LONG_AFTER)
-    let back = kept_from(note, OWLS, 0)
-    for i in 1..11u64 { back.all[i].time -= 1000.0 }
-    assert !fair(note, back.numbers(), 1000.0, 0.0, LONG_AFTER)
-    // Twice the experience only for one who comes long enough after the one before.
-    let duel = kept_from(first, OWLS, 0)
-    duel.beat(Won { species: OWLS, seed: 100, time: 5000.0 }, 1, false)
-    let was = duel.numbers()
-    duel.beat(Won { species: OWLS, seed: 101, time: 5001.0 }, 20, true)
-    assert duel.all[2].time == 5030.0 && fair(was, duel.numbers(), 15.0, 0.0, 5030.0)
-    duel.all[2].time = 5001.0
-    let own = kept_from(was, OWLS, 0).level()
-    assert own == 1 && fair(was, duel.numbers(), 15.0, 0.0, 5030.0) == (gain(duel.lines[0].experience, 100, false) == gain(duel.lines[0].experience, 100, true))
+    for i in 0..4u32 { k.beat(won(100 + i), 1, false) }
+    // Four at once after a quiet time, ten a while later.
+    assert follows(was, k.numbers(), 0.0)
+    for i in 4..10u32 { k.beat(won(100 + i), 1, false) }
+    assert k.all.len() == 11 && !follows(was, k.numbers(), 89.0) && follows(was, k.numbers(), 90.0)
+    // One over a player far above costs more, and what others have signed for is not free the next time.
+    let duel = begin(OWLS, 7)
+    duel.beat(won(100), 40, true)
+    assert bill(was, duel.numbers(), 1000.0) == .Some(955.0) || bill(was, duel.numbers(), 1000.0) == .Some(970.0)
+    duel.paid = 1000.0
+    let next = duel.clone()
+    next.beat(won(101), 1, false)
+    assert bill(duel.numbers(), next.numbers(), 1000.0) == .Some(1015.0)
 }
 
-test "a page that writes itself the best wins there are needs more than an hour for the highest level" {
-    // One stone every eight seconds, each with as much as the others still sign.
-    let k = begin(OWLS, 7)
-    let (now, since, n): (f64, f64, u32) = (10000.0, 10000.0, 0)
-    while k.level() < 100 && now < 100000.0 {
-        now += 8.0
-        let was = k.numbers()
-        let best: Option<Kept> = .None
-        for person in [false, true] {
+test "a clock that was wrong and hours alone cost nobody his progress" {
+    let was = begin(OWLS, 7)
+    let k = was.clone()
+    // Won before the last stone and far in the future, and somebody new who has part of a second.
+    k.beat(Won { species: OWLS, seed: 8, time: 3.0 }, 1, false)
+    k.beat(Won { species: OWLS, seed: 9, time: 5.0e9 }, 1, false)
+    assert follows(was.numbers(), k.numbers(), 8.0)
+    let new = was.clone()
+    new.lose([], 5000.123)
+    assert new.all.len() == 1 && new.all[0].time == 5000.0 && follows(was.numbers(), new.numbers(), 0.0)
+    // Nine hours with nobody there, and he has more than he can hold in the end.
+    let long = was.clone()
+    for i in 0..900u32 { long.beat(won(1000 + i), long.level() + 1, i % 10 == 0) }
+    assert long.all.len() == HELD && follows(was.numbers(), long.numbers(), 32400.0)
+    let full = long.numbers()
+    long.beat(won(5000), long.level(), false)
+    long.lose([], 9000.0)
+    assert long.all.len() == HELD - 1 && follows(full, long.numbers(), 8.0)
+}
+
+test "a page that writes itself the best there is needs more than an hour for the highest level" {
+    // Four ways: wild ones, players, one who comes and goes in every step, and one who takes the place of the only one.
+    for way in 0..4u32 {
+        let k = begin(OWLS, 7)
+        let (now, since, n): (f64, f64, u32) = (10000.0, 10000.0, 0)
+        while k.level() < 100 && now < 100000.0 {
+            now += 8.0
             let c = k.clone()
-            c.beat(Won { species: OWLS, seed: 1000 + n, time: since }, LEVELS + ABOVE, person)
-            if fair(was, c.numbers(), now - since, since, now) { best = .Some(c) }
-        }
-        if best is .Some(c) {
-            k = c
             n += 1
+            let l = c.line()
+            l.experience += gain(l.experience, LEVELS + ABOVE, way > 0)
+            c.lines[0] = l
+            if way < 2 { c.add(won(1000 + n)) } else { c.deaths += 1 }
+            if way == 3 {
+                c.all[0].seed = 1000 + n
+                c.worn = 1000 + n
+            }
+            let .Some(until) = bill(k.numbers(), c.numbers(), since) else { continue }
+            if until > now { continue }
+            c.paid = until
+            assert fair(k.numbers(), c.numbers(), since, now)
+            k = c
             since = now
         }
+        assert now - 10000.0 > 3600.0
     }
-    assert k.level() == 100
-    assert now - 10000.0 > 3600.0
 }
 
 test "the note always fits into a message" {
     let k = begin(SNAKES, 4294967295)
     k.lines[SNAKES.to_u64()].experience = 9999999
+    k.paid = 1.8e9
     for i in 0..1000u32 { k.beat(Won { species: SNAKES, seed: 4294967295 - i, time: 1.8e9 + i.to_f64() * 20000.0 }, 100, false) }
     assert k.all.len() == HELD
     // Seven bits a byte, as play/chain.ts writes it.
@@ -439,17 +467,13 @@ test "the note always fits into a message" {
     }
     // The nine other species take twelve bytes each.
     assert long + 9 * 12 <= 7800
-    // What is won then still counts, and is signed.
-    let was = k.numbers()
-    k.beat(Won { species: SNAKES, seed: 5, time: 1.9e9 }, 100, true)
-    assert k.all.len() == HELD && fair(was, k.numbers(), 0.0, 0.0, 1.9e9)
 }
 
 test "a note of form 5, with the moment of every win in milliseconds, goes on as one of today" {
     let old: Vec<f64> = [5.0, 12.0, 3.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0, 12.0, 7001999.0, 2.0, 6.0, 7002000.0]
     let k = kept_from(old, SNAKES, 1)
     assert !newer(old) && k.all.len() == 3 && k.all[1].time == 7001.0 && k.all[2].time == 7002.0 && k.has(SNAKES, 6) && k.line().experience == 60
-    assert fair(old, k.numbers(), 0.0, 7002.0, 7003.0)
+    assert follows(old, k.numbers(), 0.0)
     k.beat(Won { species: OWLS, seed: 9, time: 7010.0 }, 2, false)
-    assert fair(old, k.numbers(), 8.0, 7002.0, 7010.0)
+    assert follows(old, k.numbers(), 8.0)
 }

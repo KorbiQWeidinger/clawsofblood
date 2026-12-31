@@ -48,14 +48,14 @@ const good = async (s: Stone) => {
 };
 
 // The game's own rules.
-type Rules = { memory: WebAssembly.Memory; blood_alloc(bytes: number, align: number): number; blood_free(at: number, bytes: number): void; play_kept_fair(a: number, n: number, b: number, m: number, seconds: number, since: number, now: number): number; __wasm_call_ctors?(): void };
+type Rules = { memory: WebAssembly.Memory; blood_alloc(bytes: number, align: number): number; blood_free(at: number, bytes: number): void; play_kept_fair(a: number, n: number, b: number, m: number, since: number, now: number): number; __wasm_call_ctors?(): void };
 let game: Rules | null = null;
 /** Whether one stone can honestly follow another: `fair` in play/kept.blood. */
 const fair = (old: Stone | null, s: Stone) => {
   const before = old?.note ?? [], after = s.note, since = old?.time ?? 0;
   if (!game) { game = new WebAssembly.Instance(rules, {}).exports as unknown as Rules; game.__wasm_call_ctors?.(); }
   const n = (before.length + after.length) * 8, at = game.blood_alloc(n, 16) >>> 0; if (!at) return false;
-  try { new Float64Array(game.memory.buffer, at, before.length + after.length).set([...before, ...after]); return game.play_kept_fair(at, before.length, at + before.length * 8, after.length, old ? Math.max(0, s.time - since) : 0, since, s.time) === 1; } finally { game.blood_free(at, n); }
+  try { new Float64Array(game.memory.buffer, at, before.length + after.length).set([...before, ...after]); return game.play_kept_fair(at, before.length, at + before.length * 8, after.length, since, s.time) === 1; } finally { game.blood_free(at, n); }
 };
 
 /** What is known of a connection. It is kept with it, because the object sleeps in between. */

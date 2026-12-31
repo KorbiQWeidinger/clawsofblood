@@ -10,8 +10,8 @@ const Chain = (() => {
   type Net = { name(key: Bytes, login: number, oath: Bytes): void; own(stone: Bytes): void; lay(last: Bytes, fresh: Bytes, mark: Bytes): void; trust(from: bigint, message: Bytes, mark: Bytes): void; send(to: bigint, message: Bytes): void; links(): number };
   const KEEP = 'wildbeat.chain', LOGIN = 'wildbeat.login', KEY = 32, SIGN = 64, MARK = 16, HEAD = 1 + KEY + 8 + MARK + 2, NONE = new Uint8Array(0);
   const STONE = 9, CRY = 10, TALE = 11, VOUCH = 13, CHECK = 9, SIGNS = 10, MINE = 11, ELSEWHERE = 12, ENDED = 14, END = 16;
-  // Clocks may differ by ten minutes. However long nobody has seen him, he can't have done more than an hour's work.
-  const CLOCK = 600, LONGEST = 3600, SETTLED = 8, PAUSE = 8, GIVEN_UP = 500;
+  // Clocks may differ by ten minutes.
+  const CLOCK = 600, SETTLED = 8, PAUSE = 8, GIVEN_UP = 500;
   const now = () => Math.floor(Date.now() / 1000), label = new TextEncoder(), equal = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.prototype.every.call(a, (v, i) => v === b[i]);
   const join = (...all: ArrayLike<number>[]) => { const out = new Uint8Array(all.reduce((n, a) => n + a.length, 0)); let at = 0; for (const a of all) { out.set(a, at); at += a.length; } return out; };
   const said = (what: string, ...all: ArrayLike<number>[]) => join(label.encode(`wildbeat ${what} `), ...all);
@@ -59,14 +59,15 @@ const Chain = (() => {
     const long = b[1] | b[2] << 8, old = long ? open(b.slice(3, 3 + long)) : null, s = open(b.slice(3 + long));
     if (!s || long && !old || Math.abs(s.time - now()) > CLOCK || !await byOwner(s)) return null;
     if (old ? !await good(old) || !equal(s.before, (await print(old)).subarray(0, MARK)) : s.before.some(v => v)) return null;
-    return Collection.fair(old?.note ?? [], s.note, old ? Math.min(s.time - old.time, LONGEST) : 0, old?.time ?? 0, s.time) ? (await print(s)).slice(0, MARK) : null;
+    return Collection.fair(old?.note ?? [], s.note, old?.time ?? 0, s.time) ? (await print(s)).slice(0, MARK) : null;
   };
 
   const lay = async () => {
-    const n = net, note = Collection.note(); if (!n || !me || laid || since < SETTLED || last && equal(last.note, note)) return;
+    const n = net, note = Collection.note(); if (!n || !me || laid || since < SETTLED || last && Collection.same(last.note, note)) return;
     // Everybody's first stone is what he began with. What he has done since then follows from it.
-    const next = last ? note : first!, bytes = write(next), time = now(), old = last;
-    if (!bytes || old && !Collection.fair(old.note, next, Math.min(time - old.time, LONGEST), old.time, time)) return;
+    // Whoever has won quicker than others believe waits until they do.
+    const time = now(), old = last, next = Collection.paid(old?.note ?? [], old ? note : first!, old?.time ?? 0), bytes = next && write(next.note);
+    if (!bytes || next.until > time || old && time < old.time) return;
     since = SETTLED - PAUSE; const body = join([1], me, u32((old?.number ?? 0) + 1), u32(time), old ? (await print(old)).subarray(0, MARK) : new Uint8Array(MARK), [bytes.length & 255, bytes.length >> 8], bytes), sign = await Player.sign(said('stone', body)); if (!sign) return;
     const fresh = open(join(body, sign, [0]))!, p = await print(fresh); if (net !== n || last !== old || laid) return;
     const long = old?.whole.length ?? 0; laid = { print: p, at: performance.now(), ask: join([VOUCH, long & 255, long >> 8], old?.whole ?? NONE, fresh.whole) }; n.lay(old?.whole ?? NONE, fresh.whole, p.slice(0, MARK));
@@ -84,7 +85,7 @@ const Chain = (() => {
     /** There is something that another code would take away. */
     get any() { return !!last; },
     /** The number of his newest stone, 0 without one, and whether the others have had the time to send him a newer one. */
-    get number() { return last?.number ?? 0; }, /** When it was written, in seconds since 1970. */ get time() { return last?.time ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
+    get number() { return last?.number ?? 0; }, get settled() { return !!net && !give && performance.now() - begun > 3000; },
     /** What he began with, as long as he has no stone, and the moment from which on it is known what this device has. */
     get first() { return last ? null : first; }, had,
     /** The player is in the network now. */
