@@ -556,6 +556,8 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
+/// The same for somebody who dives. The camera stays above the water, so it has to look down after him, and his body hangs below him.
+const DIVES_LOW: f32 = 0.36
 /// The speed his body moves by while he hangs in the air.
 const HOVERS: f32 = 7.0
 
@@ -566,8 +568,9 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
     if out.len() < DRAWN { return 0 }
     let .Some((b, p, c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Pose, hoozap_moves.Camera, f32)>(id) { f => (f.bird, f.pose, f.camera, f.aspect) } else { return 0 }
     let one = hoozap_moves.Bird { form: which, ..b }
-    // A dragon keeps its soles where they are, however large it is.
-    if family_of(which) == DRAGONS { one.y += (puddrake_moves.form(stage_of(which)).soles * metre * tall - b.body().stand()).to_f64() }
+    // Whoever stands keeps his soles where they are, however large he is.
+    let soles = form_of(which).soles
+    if family_of(which) != OWLS && soles > 0.0 { one.y += (soles * metre * tall - b.body().stand()).to_f64() }
     stretched(one, p, c, c.lens(aspect, voltwood.NEAR, voltwood.FAR), aspect, high, metre, tall, mut out, 0)
     1
 }
@@ -630,7 +633,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
     let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
-    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned))
+    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST })
 }
 
 /// The trees and stones the page writes down as `voltwood_props` does: x, y, z, shape, turn, size and beat for each.

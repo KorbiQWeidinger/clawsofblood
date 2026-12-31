@@ -60,21 +60,24 @@ pub fn walks(b: hoozap_moves.Bird) -> bool { family_of(b.form) != OWLS }
 /// Whether he goes where the stick points, by those rules: on the ground, in the water and in a leap.
 pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 
-/// The plain facts of an attack of any family.
-pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(match rules.family_of_attack(kind) { DRAGONS => puddrake_moves.facts(kind), SNAKES => slizzle_moves.facts(kind), _ => hoozap_moves.facts(kind) }) }
+/// The facts of an attack from the book it stands in. A new family adds a line here.
+priv fn book(kind: u32) -> rules.Facts {
+    match rules.family_of_attack(kind) {
+        DRAGONS => puddrake_moves.facts(kind),
+        SNAKES => slizzle_moves.facts(kind),
+        _ => hoozap_moves.facts(kind),
+    }
+}
+pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(book(kind)) }
 
 /// Whether the attack stands in a book at all, so that nothing invented comes in from another device.
-pub fn exists(kind: u32) -> bool { kind >= 1 && kind <= hoozap_moves.KINDS || kind >= puddrake_moves.FIRST && kind <= puddrake_moves.LAST || kind >= slizzle_moves.FIRST_KIND && kind < slizzle_moves.FIRST_KIND + slizzle_moves.KINDS }
+pub fn exists(kind: u32) -> bool { book(kind).number == kind }
 
 /// What a family begins with, by type.
-pub fn first(family: u32) -> [u32; 4] { match family { DRAGONS => puddrake_moves.form(0).begins, SNAKES => slizzle_moves.FIRST, _ => hoozap_moves.FIRST } }
+pub fn first(family: u32) -> [u32; 4] { form_of(family * rules.FORMS_EACH).begins }
 
-/// Whether somebody of this form and level can have attack `kind`.
-pub fn open_to(form: u32, kind: u32, level: u32) -> bool {
-    if family_of(form) == DRAGONS { return rules.family_of_attack(kind) == DRAGONS && exists(kind) && puddrake_moves.facts(kind).level <= level && puddrake_moves.form(stage_of(form)).can(kind) }
-    if family_of(form) != SNAKES { return hoozap_moves.open_at(kind, level) }
-    rules.family_of_attack(kind) == SNAKES && exists(kind) && slizzle_moves.facts(kind).level <= level && slizzle_moves.form(stage_of(form).to_u64()).can(kind)
-}
+/// Whether somebody of this form and level can have attack `kind`. Some attacks are shared by several families.
+pub fn open_to(form: u32, kind: u32, level: u32) -> bool { exists(kind) && book(kind).level <= level && form_of(form).can(kind) }
 
 /// The attack of each type somebody of this form and level has who would like to have `wish`.
 pub fn set_of(form: u32, wish: [u32; 4], level: u32) -> [u32; 4] {

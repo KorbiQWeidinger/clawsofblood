@@ -67,3 +67,20 @@ test "he evolves where he is: he comes to a stop above the ground, turns to the 
     }
     end(id)
 }
+
+test "each family grows by its own book, and has nothing that is not in one" {
+    for family in 0..10u32 {
+        if !known(family) { continue }
+        let first = family * rules.FORMS_EACH
+        assert grown_at(family, 1) == first && form_of(first).number == first + 1
+        let top = grown_at(family, 100)
+        assert family_of(top) == family
+        for form in first..top + 1 {
+            let f = form_of(form)
+            assert f.number == form + 1 && grown_at(family, f.level) == form && gives(form) == f.gives && f.element == element_of(family)
+            for place in 0..4u32 { assert f.can(f.begins[place.to_u64()]) && facts(f.begins[place.to_u64()]).place == place && open_to(form, f.begins[place.to_u64()], 1) }
+            for kind in f.knows { assert kind == 0 || exists(kind) }
+        }
+    }
+    assert !exists(0) && !exists(9) && !exists(22) && !exists(39) && !exists(160) && !exists(1023)
+}
