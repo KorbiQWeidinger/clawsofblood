@@ -1,0 +1,90 @@
+/// Everything that grows and stands in Rimefall, one thing at a time and in as many versions as there are numbers.
+///
+/// The index and the page of one asset show what [[ASSETS]] lists. The same number always grows the same thing, and the land itself
+/// uses the first few numbers of each. To show something new, add a line to [[ASSETS]] and an arm to [[grow]].
+namespace rimefall
+
+/// One line an asset: its number, its word in links, its name, its rough width and height in metres, then `alone` for a thing or
+/// `isle` for a piece of the land itself, the numbers that stand in the land, and last what the index says about it: its kind and a
+/// sentence. Its number in the index is its number here, so a new one gets the next that is free.
+pub const ASSETS: str = """
+1|great-rime-tree|Great rime tree|17|12|alone|1,2,3,4|Tree|The wind has bent it and the frost has covered every twig.
+2|rime-tree|Rime tree|6|4.5|alone|1,2,3,4|Tree|Stands in small groves where the hills keep the wind away.
+3|frost-bush|Frost bush|1.8|1.1|alone|1,2,3|Plant|A low bush, white with hoarfrost.
+4|ice-crystals|Ice crystals|1.8|2|alone|1,2,3,4,5|Crystal|Grow where rock breaks through the snow, and along the water.
+5|snow-den|Snow den|10|3.8|alone|1,2,3|Shelter|A warm hollow in a drift of snow. Its moss glows all winter.
+6|ice-arch|Ice arch|21|9|alone|1,2,3|Ice|A gate of old blue ice between the shore and the fjord, wide enough to fly through.
+7|rock-needle|Rock needle|16|36|alone|1,2,3,4,5|Stone|A splintered needle of slate that stands alone in the ice.
+8|boulder|Boulder|2.8|2.2|alone|1,2,3,4,5|Stone|Broken from the cliffs, with a cap of snow.
+9|small-stone|Small stone|0.5|0.3|alone|1,2,3|Stone|Lies along the shore.
+10|drifting-ice|Drifting ice|2|0.9|alone|1,2,3,4,5|Ice|Broken off a plate, it drifts at the edge of the open water.
+11|frost-grass|Frost grass|0.9|0.6|alone|1,2,3|Plant|Dry grass that still stands out of the snow.
+12|frozen-fall|Frozen fall|76|60|isle|1,2,3,4,5,6|Land|A waterfall that froze while it fell. It glows blue from within.
+"""
+pub const GREAT_TREE: u32 = 1
+pub const TREE: u32 = 2
+pub const BUSH: u32 = 3
+pub const CRYSTALS: u32 = 4
+pub const DEN: u32 = 5
+pub const ARCH: u32 = 6
+pub const NEEDLE: u32 = 7
+pub const BOULDER: u32 = 8
+pub const PEBBLE: u32 = 9
+pub const BLOCK_OF_ICE: u32 = 10
+pub const GRASS: u32 = 11
+
+/// How many versions of an asset stand in the land.
+pub fn versions(kind: u32) -> u32 {
+    match kind {
+        GREAT_TREE | TREE => 4,
+        CRYSTALS | NEEDLE | BOULDER | BLOCK_OF_ICE => 5,
+        _ => 3,
+    }
+}
+
+/// The frozen fall with a number, and how high it is.
+pub fn isle(number: u32) -> Fall {
+    let k: i64 = 0
+    loop {
+        // Of the first that the sun reaches in a corner of the world of its own.
+        let i = (hash(number.to_i64(), k, 31) % 401).to_i64() - 200
+        let j = (hash(number.to_i64(), k, 32) % 401).to_i64() - 200
+        let m = mass(i, j)
+        let l = Land.near(m.x - 200.0, m.z - 200.0, m.x + 200.0, m.z + 200.0)
+        for f in l.falls(m.x - 200.0, m.z - 200.0, m.x + 200.0, m.z + 200.0) { if f.wide > 10.0 && f.top > 24.0 && f.ox * sun().x + f.oz * sun().z > 0.2 { return f } }
+        k += 1
+    }
+}
+
+/// A flat heap of snow to stand something on.
+priv fn mound(r: f32, lod: u32) -> Mesh {
+    let m = Mesh.new(1, lod)
+    let cols: u64 = 40
+    let rows: [(f32, f32); 7] = [(0.01, 0.0), (0.5, 0.0), (0.8, -0.01), (0.93, -0.05), (1.0, -0.14), (0.86, -0.27), (0.02, -0.36)]
+    for (far, y) in rows {
+        for i in 0..cols {
+            let d = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let bend = 1.0 + 0.07 * noise3(d.scale(1.6), 9)
+            m.dots.push(Dot { pos: v3(d.x * far * r * bend, y * r, d.z * far * r * bend), color: math.Vec3.ONE, kind: SNOW, sky: 1.0 + y * 1.4, v: 1.0 })
+        }
+    }
+    m.weave(0, cols, 7, true)
+    m
+}
+
+/// Version `number` of an asset, standing at the origin.
+pub fn grow(kind: u32, number: u32, lod: u32) -> Mesh {
+    match kind {
+        0 => mound(number.to_f32() / 100.0, lod),
+        GREAT_TREE => rime_tree(number, true, lod),
+        TREE => rime_tree(number, false, lod),
+        BUSH => frost_bush(number, lod),
+        CRYSTALS => ice_crystals(number, lod),
+        DEN => snow_den(number, lod),
+        ARCH => ice_arch(number, lod),
+        NEEDLE => rock_needle(number, lod),
+        BOULDER | PEBBLE | BLOCK_OF_ICE => boulder(number, kind, lod),
+        GRASS => frost_grass(number, lod),
+        _ => Mesh.new(number, lod),
+    }
+}
