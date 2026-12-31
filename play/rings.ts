@@ -12,8 +12,8 @@ type RingValue = {
   /** Used up: it has to fill before it can be used again. */
   worn?: boolean;
 };
-/** Seconds since somebody was hit, and how many times as much as an even hit it took. */
-type Hit = { since: number; met: number };
+/** Seconds since somebody was hit, how many times as much as an even hit it took, and seconds since an attack at him hit nobody. */
+type Hit = { since: number; met: number; slipped: number };
 /** One of the six values a point can go into. Only health and stamina run low, so only they have a circle. */
 type Value = { name: string; on: Power; ring?: Ring; value: number; end: number };
 
@@ -52,10 +52,11 @@ const Rings = (() => {
   /**
    * How a hit met the element of whoever it hit, see `Fighter.met` in play/fight.blood: for a moment `1.25×` or `0.8×` stands in
    * place of the level, green when that is good for the player and red when it is bad. After an even hit there is nothing.
+   * After an attack at him that hit nobody it is `miss`.
    */
   const MOMENT = 1.2;
   const factor = (e: HTMLElement, level: number, hit: Hit | undefined, mine: boolean) => {
-    const on = !!hit && hit.since < MOMENT && Math.abs(hit.met - 1) > .01, text = on ? `${Number(hit.met.toFixed(2))}×` : String(level), good = on && (hit.met > 1) !== mine, b = e.lastElementChild!;
+    const miss = !!hit && hit.slipped < Math.min(MOMENT, hit.since), on = miss || !!hit && hit.since < MOMENT && Math.abs(hit.met - 1) > .01, text = miss ? 'miss' : on ? `${Number(hit!.met.toFixed(2))}×` : String(level), good = on && (miss ? mine : (hit!.met > 1) !== mine), b = e.lastElementChild!;
     if (b.textContent !== text) b.textContent = text; e.classList.toggle('good', good); e.classList.toggle('bad', on && !good);
   };
   /** The same for the player, called in every picture. */
