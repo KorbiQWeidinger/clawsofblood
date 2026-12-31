@@ -600,19 +600,22 @@
     let rolled = -1, near = false;
     const hear = () => {
       if (!window.Sound || !shown) return;
+      // Each biome is heard as much as it is felt, see biomes/lands.ts.
+      const own = lands ? lands.share(VOLTWOOD) : 1;
       const U = uni(), side = (a: number, b: number, c: number) => a * U[20] + b * U[21] + c * U[22];
-      if (U[40] !== rolled && U[41] >= 0) {
+      if (U[40] !== rolled && U[41] >= 0 && own > .1) {
         rolled = U[40];
         const metres = U[42], pan = side(U[16], U[17], U[18]);
-        setTimeout(() => window.Sound.play('forest.thunder', { metres, pan }), metres / 343 * 1000);
+        setTimeout(() => window.Sound.play('forest.thunder', { metres, pan, strength: .7 * own }), metres / 343 * 1000);
       }
       const s = stands.find(s => s.d < 12 && !s.ghost && s.p.shape < 9), pulse = s ? (((.08 - clock * .21 + s.p.beat) % 1) + 1) % 1 < .12 : false;
       if (s && pulse && !near) window.Sound.play('forest.vein', { metres: s.d, pan: side(s.a, s.b, s.c) / Math.max(1, Math.hypot(s.a, s.b, s.c)) });
       near = pulse;
       // Sounds that never stop: they only change with where you are.
       const f = fall();
-      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) });
-      window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 });
+      window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
+      window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
+      if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); }
     };
     const tick = (now: number) => {
       requestAnimationFrame(tick);

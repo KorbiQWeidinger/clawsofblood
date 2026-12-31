@@ -14,5 +14,9 @@ for package in $(find play net engine creatures biomes sounds earlier -name pack
   esac
   (cd "$folder" && blood test --release)
 done
+# In the one world the biomes lie beside each other, see biomes/world.sh.
+echo "== the one world"
+biomes/world.sh copy
+(cd build/world/play && blood test --release -k 'the one world:')
 echo "== TypeScript"
 ./scripts.sh check

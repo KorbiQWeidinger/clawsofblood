@@ -100,11 +100,22 @@ pub struct Spill {
 priv const SPRING: f64 = 62.0
 priv const COURSE: f64 = 48.0
 
-/// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it.
-priv fn spill_at(i: i64, j: i64) -> Option<Spill> {
+/// Whether [[lie]] has lava at a place, for less work.
+priv fn molten(x: f64, z: f64) -> bool {
+    let r = line(x, z, 150.0, WORLD + 20, 0.22)
+    let lava = 5.6 + 3.4 * noise2(x / 70.0, z / 70.0, WORLD + 23) - r.far.abs()
+    if lava <= 0.0 || lava <= 26.0 * (1.0 - border.own(border.CINDERSCAR, x, z)) { return false }
+    step01(6.5, 3.6, line(x, z, 170.0, WORLD + 40, 0.12).far.abs()) <= 0.5
+}
+
+/// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it. Its pool and its lip lie
+/// within 26 metres of the place that is drawn by lot, so for a rectangle farther away than `ASIDE` there is nothing to look for.
+priv const ASIDE: f64 = 36.0
+priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Spill> {
     if rnd(i, j, WORLD + 100) > 0.80 { return .None }
     let x = (i.to_f64() + rnd(i, j, WORLD + 101).to_f64()) * SPRING
     let z = (j.to_f64() + rnd(i, j, WORLD + 102).to_f64()) * SPRING
+    if x < x0 - ASIDE || x > x1 + ASIDE || z < z0 - ASIDE || z > z1 + ASIDE { return .None }
     // Down to the nearest river.
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
     if r.far.abs() > 24.0 { return .None }
@@ -114,7 +125,7 @@ priv fn spill_at(i: i64, j: i64) -> Option<Spill> {
     let far: f64 = 0.0
     let edge: f64 = -1.0
     while far < 26.0 {
-        if lie(x + ox.to_f64() * far, z + oz.to_f64() * far, 0.0).lava > 0.0 {
+        if molten(x + ox.to_f64() * far, z + oz.to_f64() * far) {
             edge = far
             break
         }
@@ -148,7 +159,7 @@ pub fn spills_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spill> {
     let out: Vec<Spill> = []
     for j in std.f64.floor((z0 - COURSE) / SPRING).to_i64()..=std.f64.floor((z1 + COURSE) / SPRING).to_i64() {
         for i in std.f64.floor((x0 - COURSE) / SPRING).to_i64()..=std.f64.floor((x1 + COURSE) / SPRING).to_i64() {
-            if spill_at(i, j) is .Some(s) {
+            if spill_at(i, j, x0, z0, x1, z1) is .Some(s) {
                 let m = 9.0
                 if std.f64.max(s.x, s.lx) + m < x0 || std.f64.min(s.x, s.lx) - m > x1 || std.f64.max(s.z, s.lz) + m < z0 || std.f64.min(s.z, s.lz) - m > z1 { continue }
                 // Near another biome no lava springs up.
