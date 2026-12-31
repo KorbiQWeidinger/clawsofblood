@@ -179,8 +179,8 @@ pub fn Snake.shift(mut s: Snake, by: [f64; 3]) {
 }
 
 /// Through the air its body follows like a rope: it goes `by` metres further, every part behind it is pulled along by the one
-/// before, and falls by `drop` metres until it lies on what `low` says is below a place.
-pub fn Snake.fly(mut s: Snake, by: math.Vec3, drop: f32, low: (f64, f64, f64) -> f64) {
+/// before, and falls by `drop` metres until it lies as high as `low` says for each part.
+pub fn Snake.fly(mut s: Snake, by: math.Vec3, drop: f32, low: [f64; 24]) {
     s.x += by.x.to_f64()
     s.y += by.y.to_f64()
     s.z += by.z.to_f64()
@@ -190,7 +190,7 @@ pub fn Snake.fly(mut s: Snake, by: math.Vec3, drop: f32, low: (f64, f64, f64) ->
     let last = [s.x, s.y, s.z]
     for i in 0..PATH {
         let p = s.trail[i]
-        let ground = low(p[0], p[1], p[2])
+        let ground = low[i]
         if p[1] > ground { p[1] = std.f64.max(p[1] - drop.to_f64(), ground) }
         let long = if i == 0 { std.f32.max(s.since, 0.01) } else { pace }
         let to = math.Vec3.new((p[0] - last[0]).to_f32(), (p[1] - last[1]).to_f32(), (p[2] - last[2]).to_f32())
