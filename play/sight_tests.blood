@@ -205,10 +205,21 @@ priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32,
 /// Who meets whom, by their forms: a snake or a dragon against an owl and the other way round. Any two forms can fight here.
 const MEET: [(u32, u32); 7] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8)]
 
+/// The attacks with which the family of a form can hurt anybody, in the order they are tried.
+priv fn strikes_of(form: u32) -> Vec<u32> {
+    match family_of(form) {
+        OWLS => [1, 2, 3, 4, 5, 6, 8],
+        DRAGONS => [16, 17, 18, 19, 20, 21, 16],
+        SNAKES => [32, 33, 34, 35, 37, 38, 32],
+        _ => {
+            let all: Vec<u32> = []
+            for kind in form_of(grown_at(family_of(form), 100)).knows { if kind != 0 && facts(kind).hurt > 0 { all.push(kind) } }
+            all
+        },
+    }
+}
+
 test "what looks like a hit is one, and what looks like a miss is none" {
-    let owls: [u32; 7] = [1, 2, 3, 4, 5, 6, 8]
-    let snakes: [u32; 7] = [32, 33, 34, 35, 37, 38, 32]
-    let dragons: [u32; 7] = [16, 17, 18, 19, 20, 21, 16]
     let seconds: u32 = 26
     let hits: u32 = 0
     let odd_hits: u32 = 0
@@ -217,8 +228,8 @@ test "what looks like a hit is one, and what looks like a miss is none" {
     let text: str = ""
     for (one, two) in MEET {
         let n = (one + two) % 5
-        let first = if one > 5 { snakes } else if one > 2 { dragons } else { owls }
-        let second = if two > 5 { snakes } else if two > 2 { dragons } else { owls }
+        let first = strikes_of(one)
+        let second = strikes_of(two)
         let level: u32 = 50
         let x = (n % 7).to_f64() * 31.0
         let .Some(ground) = settle_on_foot(6, n + 1, (x, 0.0), 60.0, level) else { continue }

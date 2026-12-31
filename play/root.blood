@@ -23,6 +23,8 @@ pub struct Flight {
     look: f32 = 0.0
     /// How far back the camera stands, in parts of where it would like to be.
     room: f32 = 1.0
+    /// How far from the middle of the picture he may be now, see `Camera.keeps`.
+    lowest: f32 = hoozap_moves.LOWEST
     touched: bool = false
     /// Who flies him while the menu is open, how much of the flying that is, 0 to 1, and the wild one he keeps away from.
     pilot: Pilot = Pilot {}
@@ -556,7 +558,8 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
-/// The same for somebody who dives. The camera stays above the water, so it has to look down after him, and his body hangs below him.
+/// How far below the middle of the picture somebody who swims may be, where 1 is its edge. The camera stays above the water, so
+/// it has to look down after him when he dives.
 const DIVES_LOW: f32 = 0.36
 /// The speed his body moves by while he hangs in the air.
 const HOVERS: f32 = 7.0
@@ -633,7 +636,8 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
     let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
-    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST })
+    f.lowest += ((if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST }) - f.lowest) * hoozap_moves.ease(3.0, dt)
+    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), f.lowest)
 }
 
 /// The trees and stones the page writes down as `voltwood_props` does: x, y, z, shape, turn, size and beat for each.
