@@ -1,0 +1,25 @@
+/// Stone Ring: he stamps, and slabs of slate shoot up out of the ground all round him.
+namespace pebbleat_moves
+
+pub const RING_FACTS: rules.Facts = rules.Facts { number: STONE_RING, key: "stone-ring", name: "Stone Ring", place: rules.BURST, element: rules.STONE, cost: 0.26, hurt: 26, reach: 3.6, windup: 0.42, busy: 0.85, lasts: 2.6 }
+
+/// Whoever stands within its reach is hit, unless he is above the slabs.
+pub fn Attack.ring_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    let high = a.over(a.from, at)
+    if just(was, a.time, RING_FACTS.windup) && flat(a.from, at) < RING_FACTS.reach + girth * 0.5 && high < 1.6 + girth && high > -1.6 { 1.0 } else { 0.0 }
+}
+
+pub fn Attack.ring_show(a: Attack, mut out: Seen) {
+    let s = a.time - RING_FACTS.windup
+    if s < 0.0 { return }
+    let b = build(a.stage)
+    let up = hill(0.0, 0.13, 1.25, 1.95, s)
+    let tall = 0.25 + 0.75 * b.k
+    // The inner ring keeps clear of his own body.
+    out.rocks.add(slizzle_moves.Light { what: SLABS, strong: up, time: s, seed: a.seed(), at: a.from, size: 2.75, way: [17.0, 0.0, 0.0], more: 1.35 * tall })
+    out.rocks.add(slizzle_moves.Light { what: SLABS, strong: hill(-0.03, 0.09, 1.1, 1.8, s), time: s, seed: a.seed() + 3.0, at: a.from, size: 1.9 * mix(0.8, 1.0, b.k), way: [13.0, 0.0, 0.0], more: 0.72 * tall })
+    out.lights.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: 0.9 * hill(-0.02, 0.05, 0.9, 1.9, s), time: a.time, seed: a.seed(), at: a.from, size: RING_FACTS.reach })
+    out.lights.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: 0.8 - smooth(0.08, 0.30, s), time: a.time, seed: a.seed(), at: a.from, size: 1.0 + 9.0 * s, way: [0.4, 0.0, 0.0], more: 0.40 })
+    out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed(), at: a.from, size: 0.9, way: [2.4, 0.0, 0.0], more: 44.0 })
+    out.rubble.add(slizzle_moves.Light { what: magmole_moves.SHARDS, time: s, seed: a.seed() + 5.0, at: a.from, size: 0.5, way: [1.6, 0.0, 0.0], more: 30.0 })
+}

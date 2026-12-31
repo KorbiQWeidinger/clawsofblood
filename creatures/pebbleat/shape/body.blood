@@ -1,0 +1,215 @@
+/// The masses of the ram and the one skin that lies round all of them: a closed net of nearly even squares, which bends well at
+/// every joint. Where the slate lies on it the skin glows; everywhere else it is limestone, and the face is painted on it.
+namespace pebbleat
+
+/// How far `p` lies outside, below zero inside.
+priv fn Egg.off(e: Egg, p: math.Vec3) -> f32 {
+    let size = vec(e.size)
+    let q = p.sub(vec(e.mid)).div(size)
+    let k = std.f32.sqrt(q.length_sq())
+    if k < 1.0e-4 { return -std.f32.min(size.x, std.f32.min(size.y, size.z)) }
+    k * (k - 1.0) / std.f32.sqrt(q.div(size).length_sq())
+}
+/// The smaller of two distances, rounded where they are closer than `k`.
+priv fn melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(0.0, k - (a - b).abs()) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+/// The distance to a rod from `a` to `b`, `r` thick at its ends, and how far along it.
+priv fn rod(a: [f32; 3], b: [f32; 3], r: [f32; 2], p: math.Vec3) -> (f32, f32) {
+    let w = vec(b).sub(vec(a))
+    let t = sat(p.sub(vec(a)).dot(w) / w.length_sq())
+    (p.distance(vec(a).add(w.scale(t))) - mix(r[0], r[1], t), t)
+}
+/// The distance to a leg, and how far along it: 0 at its root, 1 at the knee, 2 at the fetlock, 3 on the ground.
+priv fn Leg.off(l: Leg, p: math.Vec3) -> (f32, f32) {
+    let (d0, t0) = rod(l.way[0], l.way[1], [l.fat[0], l.fat[1]], p)
+    let (d1, t1) = rod(l.way[1], l.way[2], [l.fat[1] * 0.96, l.fat[2]], p)
+    // Below the fetlock it widens to a cuff of stone over the hoof.
+    let foot = [l.hoof[0], l.way[2][1] * 0.42, l.hoof[2]]
+    let (d2, t2) = rod(l.way[2], foot, [l.fat[2], l.fat[3]], p)
+    let d = melt(melt(d0, d1, l.fat[1] * 0.5), d2, l.fat[2] * 0.4)
+    let u = if d0 <= d1 && d0 <= d2 { t0 } else if d1 <= d2 { 1.0 + t1 } else { 2.0 + t2 }
+    (std.f32.max(d, l.way[2][1] * 0.38 - p.y), u)
+}
+
+/// How far each of the masses is from `p`, which is on the side of +x.
+@derive(Copy)
+priv struct Masses { trunk: f32, neck: f32, head: f32, tail: f32, fore: f32, hind: f32, along: f32 }
+
+priv fn Plan.head(c: Plan, p: math.Vec3) -> f32 {
+    let k = c.eye_r
+    let d = melt(c.skull.off(p), c.cheek.off(p), k * 1.4)
+    d = melt(d, melt(c.bridge.off(p), c.muzzle.off(p), k), k * 1.6)
+    if c.chin > 0.0 {
+        let chin = [0.0f32, c.muzzle.mid[1] - c.muzzle.size[1] * 0.55, c.muzzle.mid[2] - 0.01 * c.k]
+        let (beard, _) = rod(chin, [0.0f32, chin[1] - c.chin, chin[2] - c.chin * 0.45], [0.040 * c.k, 0.014 * c.k], p)
+        d = melt(d, beard, 0.03 * c.k)
+    }
+    // The brow stands out over the eye.
+    let q = p.sub(v3(c.eye[0], c.eye[1] + k * 0.95, c.eye[2] + k * 0.05))
+    let along = std.f32.clamp(q.x, -k * 0.9, k * 0.9)
+    melt(d, q.distance(v3(along, along * 0.18, -along * 0.55)) - k * 0.24, k * 0.8)
+}
+priv fn Plan.masses(c: Plan, p: math.Vec3) -> Masses {
+    let trunk = melt(melt(c.barrel.off(p), c.chest.off(p), 0.16 * c.k), c.rump.off(p), 0.16 * c.k)
+    let (neck, along) = rod(c.neck[0], c.neck[1], c.neck_fat, p)
+    let (tail, _) = rod(c.tail[0], c.tail[1], [c.tail_fat, c.tail_fat * 1.15], p)
+    let (fore, _) = c.fore.off(p)
+    let (hind, _) = c.hind.off(p)
+    Masses { trunk, neck, head: c.head(p), tail, fore, hind, along }
+}
+/// How far `at` lies outside the skin, below zero inside.
+pub fn Plan.off(c: Plan, at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let m = c.masses(p)
+    let d = melt(melt(m.trunk, m.neck, 0.20 * c.k), m.head, 0.07 * c.k)
+    d = melt(d, m.tail, 0.06 * c.k)
+    melt(melt(d, m.fore, 0.11 * c.k), m.hind, 0.12 * c.k)
+}
+priv fn Plan.slope(c: Plan, p: math.Vec3) -> math.Vec3 {
+    let e = 0.005 * c.k
+    v3(c.off(p.add(v3(e, 0.0, 0.0))) - c.off(p.sub(v3(e, 0.0, 0.0))), c.off(p.add(v3(0.0, e, 0.0))) - c.off(p.sub(v3(0.0, e, 0.0))), c.off(p.add(v3(0.0, 0.0, e))) - c.off(p.sub(v3(0.0, 0.0, e)))).scale(0.5 / e)
+}
+/// The point of the skin next to `p`, and the way out there.
+pub fn Plan.land(c: Plan, p: math.Vec3) -> (math.Vec3, math.Vec3) {
+    let q = p
+    for _ in 0..3 {
+        let g = c.slope(q)
+        q = q.sub(g.scale(std.f32.clamp(c.off(q), -0.12 * c.k, 0.12 * c.k) / std.f32.max(g.length_sq(), 0.2)))
+    }
+    (q, unit3(c.slope(q)))
+}
+
+/// What a place of the skin is made of: how much of it is under the slate, and how much under the plates of the throat.
+pub fn Plan.stuff(c: Plan, at: math.Vec3, n: math.Vec3) -> (f32, f32) {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let m = c.masses(p)
+    let body = std.f32.min(m.trunk, std.f32.min(m.neck, m.tail))
+    let legs = std.f32.min(m.fore, m.hind)
+    // The head has no plates, only a collar of them behind the ears.
+    let head = step01(0.025 * c.k, 0.06 * c.k, m.head - std.f32.min(body, legs))
+    let (_, u) = if m.fore < m.hind { c.fore.off(p) } else { c.hind.off(p) }
+    // Slate goes down to the knee.
+    let knee = if m.fore < m.hind { 0.95f32 } else { 0.90 }
+    let leg = if legs < body { step01(knee + 0.06, knee - 0.06, u) } else { 1.0f32 }
+    let front = step01(0.10, 0.34, n.z - 0.62 * n.x.abs()) * step01(c.chest.mid[2] - 0.02 * c.k, c.chest.mid[2] + 0.10 * c.k, p.z) * step01(-0.02 * c.k, 0.02 * c.k, m.fore - std.f32.min(m.trunk, m.neck))
+    let below = step01(c.belly + 0.03 * c.k, c.belly - 0.03 * c.k, p.y - 0.10 * c.k * n.y) * step01(-0.02 * c.k, 0.02 * c.k, legs - body)
+    let chalk = front * head
+    (head * leg * (1.0 - front) * (1.0 - below), chalk)
+}
+/// How much of the open sky a place sees.
+priv fn Plan.open(c: Plan, p: math.Vec3, n: math.Vec3) -> f32 {
+    let sum: f32 = 0.0
+    for d in [0.05f32, 0.12, 0.24] { sum += sat(c.off(p.add(n.scale(d * c.k))) / (d * c.k)) / 3.0 }
+    sum
+}
+
+/// What a point hangs on, see rig/rig.blood.
+pub fn Plan.hang(c: Plan, at: math.Vec3) -> Pull {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let other: u64 = if at.x < 0.0 { 1 } else { 0 }
+    let m = c.masses(p)
+    let body = std.f32.min(m.trunk, std.f32.min(m.neck, m.head))
+    let legs = std.f32.min(m.fore, m.hind)
+    if legs < std.f32.min(body, m.tail) + 0.04 * c.k {
+        let front = m.fore < m.hind
+        let first = (if front { FORELEG } else { HINDLEG }) + other * 3
+        let (_, u) = if front { c.fore.off(p) } else { c.hind.off(p) }
+        if u > 1.60 { return Pull { a: first + 1, b: first + 2, k: step01(1.65, 2.15, u) } }
+        if u > 0.62 { return Pull { a: first, b: first + 1, k: step01(0.70, 1.30, u) } }
+        // Where it grows out of the body it stays with the body.
+        return Pull { a: if front { CHEST } else { ROOT }, b: first, k: step01(-0.05 * c.k, 0.12 * c.k, body - legs) * step01(-0.05, 0.55, u) }
+    }
+    if m.tail < body { return Pull { a: ROOT, b: TAIL, k: step01(0.0, 0.05 * c.k, body - m.tail) } }
+    let up = if m.head < std.f32.min(m.neck, m.trunk) { 1.0f32 } else { m.along }
+    if m.trunk < std.f32.min(m.neck, m.head) - 0.02 * c.k { return Pull { a: ROOT, b: CHEST, k: step01(c.rump.mid[2] + 0.06 * c.k, c.chest.mid[2] - 0.02 * c.k, p.z) } }
+    if up > 0.72 { return Pull { a: NECK, b: HEAD, k: std.f32.max(step01(0.78, 1.0, up) * step01(0.05 * c.k, -0.01 * c.k, m.head - m.neck), step01(0.02 * c.k, -0.03 * c.k, m.head - m.neck)) } }
+    Pull { a: CHEST, b: NECK, k: step01(0.02, 0.60, up) * step01(-0.03 * c.k, 0.06 * c.k, m.trunk - m.neck) }
+}
+
+@derive(Copy)
+priv struct Grid { cell: f32, low: math.Vec3, nx: u64, ny: u64, nz: u64 }
+priv fn Grid.at(g: Grid, i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - g.nx.to_f32() * 0.5) * g.cell, g.low.y + j.to_f32() * g.cell, g.low.z + k.to_f32() * g.cell) }
+/// The skin, from squares of about `cell` metres. Returns the points of its net: the coat grows on them.
+pub fn Mesh.skin(mut c: Mesh, cell: f32) -> u64 {
+    let s = plan(c.stage)
+    let half = ((s.chest.size[0] + 0.14 * s.k) / cell).to_u64() + 1
+    let back = s.tail[1][2] - s.tail_fat - 0.08 * s.k
+    let front = s.muzzle.mid[2] + s.muzzle.size[2] + 0.06 * s.k
+    let g = Grid { cell, low: v3(0.0, -0.03 * s.k, back), nx: half * 2 + 1, ny: ((s.tall + 0.08 * s.k) / cell).to_u64() + 1, nz: ((front - back) / cell).to_u64() + 1 }
+    let sy = g.nx + 1
+    let sz = sy * (g.ny + 1)
+    let field: Vec<f32> = Vec.filled(sz * (g.nz + 1), 1.0f32)
+    // Blocks of the grid that lie well inside or outside need no closer look.
+    for bz in 0..=g.nz / 4 {
+        for by in 0..=g.ny / 4 {
+            for bx in 0..=g.nx / 4 {
+                let d = s.off(g.at(bx * 4, by * 4, bz * 4).add(math.Vec3.splat(cell * 1.5)))
+                for k in bz * 4..std.num.min(bz * 4 + 4, g.nz + 1) {
+                    for j in by * 4..std.num.min(by * 4 + 4, g.ny + 1) {
+                        for i in bx * 4..std.num.min(bx * 4 + 4, g.nx + 1) { field[k * sz + j * sy + i] = if d.abs() > cell * 8.0 { d } else { s.off(g.at(i, j, k)) } }
+                    }
+                }
+            }
+        }
+    }
+    // One point in every cell that the skin passes through, moved onto the skin.
+    let none: u32 = 0xffffffff
+    let point: Vec<u32> = Vec.filled(field.len(), none)
+    for k in 0..g.nz {
+        for j in 0..g.ny {
+            for i in 0..g.nx {
+                let here = k * sz + j * sy + i
+                let sum = math.Vec3.ZERO
+                let cuts: f32 = 0.0
+                for e in 0..12 {
+                    let axis = e / 4
+                    let a = e & 1
+                    let b = (e >> 1) & 1
+                    let x: u64 = if axis == 0 { 0 } else { a }
+                    let y: u64 = if axis == 0 { a } else if axis == 1 { 0 } else { b }
+                    let z: u64 = if axis == 2 { 0 } else { b }
+                    let from = here + x + y * sy + z * sz
+                    let to = from + (if axis == 0 { 1 } else if axis == 1 { sy } else { sz })
+                    if (field[from] < 0.0) == (field[to] < 0.0) { continue }
+                    let p = g.at(i + x, j + y, k + z)
+                    let q = g.at(i + x + (if axis == 0 { 1 } else { 0 }), j + y + (if axis == 1 { 1 } else { 0 }), k + z + (if axis == 2 { 1 } else { 0 }))
+                    sum = sum.add(p.lerp(q, field[from] / (field[from] - field[to])))
+                    cuts += 1.0
+                }
+                if cuts == 0.0 { continue }
+                let start = sum.scale(1.0 / cuts)
+                let (p, n) = s.land(start)
+                // Where the skin is sharply bent the way onto it may overshoot.
+                let p = if p.distance_sq(start) > cell * cell { start } else { p }
+                let pull = s.hang(p)
+                let (slate, chalk) = s.stuff(p, n)
+                point[here] = c.vertex(Vertex { pos: p, normal: n, spot: v3(slate, chalk, 0.0), kind: HIDE, part: part_of(pull), leaf: [s.open(p, n), 0.0], pull })
+            }
+        }
+    }
+    // A square around every grid line that the skin cuts.
+    for k in 1..g.nz {
+        for j in 1..g.ny {
+            for i in 1..g.nx {
+                let here = k * sz + j * sy + i
+                for axis in 0..3 {
+                    let step = if axis == 0 { 1 } else if axis == 1 { sy } else { sz }
+                    if (field[here] < 0.0) == (field[here + step] < 0.0) { continue }
+                    let a = if axis == 0 { sy } else { 1 }
+                    let b = if axis == 2 { sy } else { sz }
+                    let q: [u32; 4] = [point[here - a - b], point[here - b], point[here], point[here - a]]
+                    if q[0] == none || q[1] == none || q[2] == none || q[3] == none { continue }
+                    for v in [0u64, 1, 2, 0, 2, 3] { c.index.push(q[v]) }
+                }
+            }
+        }
+    }
+    c.verts.len()
+}
+/// The part of him that hangs on these joints.
+pub fn part_of(p: Pull) -> u8 {
+    let j = if p.k > 0.5 { p.b } else { p.a }
+    if j == HEAD || j == NECK { HEAD_PART } else if j >= FORELEG && j < EARS { HOOVES } else { BODY }
+}
