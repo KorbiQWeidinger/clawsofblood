@@ -43,7 +43,7 @@ All creatures use these records. Hoozap still has a `Wish` of his own, and `crea
 
 Everybody in the game is a `Bird` of `creatures/hoozap/moves/`: that is the body all rules know, with place, speed, stamina and `form`, the number of the creature counted from 0. What a family does differently stands in `play/`:
 
-- **`beasts.blood`** is the list of families: which exist, what a form gives, the facts of any attack, which attacks somebody of a level has, who can begin as it.
+- **`beasts.blood`** is the list of families: which exist, what a form gives, the facts of any attack, which attacks somebody of a level has, who can begin as it, and which biome is the home of its wild ones (`home_of`; several families can share one).
 - **`limbs.blood`** moves everybody without wings: it asks the family's own body what it does, tells it what the land is like, and writes the result into the `Bird`. It also lets the family's own attacks begin and hit. A creature that can't get out of the mist by itself is thrown back onto land.
 - **`flames.blood`** hands the drawing the joints of a snake and its fires. Its shader puts the fire into the forest's light.
 - **`forms.ts`** has a line for every form: the package that draws it, its size, its triangles and its looks. **`attacks.ts`** has one for every attack.

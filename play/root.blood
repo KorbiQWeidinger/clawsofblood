@@ -1098,7 +1098,11 @@ pub fn kept_try(species: u32, own: u32, level: u32) -> u64 {
 
 /// Whether the note `after` can honestly follow `before` within so many seconds: see `fair` in kept.blood.
 @export("play_kept_fair")
-pub fn kept_fair(before: [f64], after: [f64], seconds: f64) -> u32 { if fair(before, after, seconds) { 1 } else { 0 } }
+pub fn kept_fair(before: [f64], after: [f64], since: f64, now: f64) -> u32 { if fair(before, after, since, now) { 1 } else { 0 } }
+
+/// Until when it has to be paid for, below 0 when it can't follow at all: see `bill` in kept.blood.
+@export("play_kept_bill")
+pub fn kept_bill(before: [f64], after: [f64], since: f64) -> f64 { bill(before, after, since) ?? -1.0 }
 
 /// Whether a note was written by a later version of the game: see `newer` in kept.blood.
 @export("play_kept_newer")
@@ -1112,17 +1116,17 @@ pub fn kept_close(id: u64) { std.hot.box_drop<Kept>(id) }
 @export("play_kept_beat")
 pub fn kept_beat(id: u64, species: u32, seed: u32, level: u32, person: u32, time: f64) -> u32 {
     let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k =>
-        if known(species) { k.beat(Won { species, seed, time }, level, person == 1) }
+        if known(species) { k.beat(Won { species, seed, time: time / 1000.0 }, level, person == 1) }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
 
-/// The player has died at `time`: takes one away and returns his number, see `Kept.lose`, which also says what `met` is. The
+/// The player has died at `time`, in milliseconds too: takes one away and returns his number, see `Kept.lose`, which also says what `met` is. The
 /// note tells who is left and who he is now. Below 0 when there is no such collection.
 @export("play_kept_lose")
 pub fn kept_lose(id: u64, met: [f32], time: f64) -> f64 {
-    let ok = std.hot.try_with_box_mut<Kept, u32>(id) { k => k.lose(met, time) }
+    let ok = std.hot.try_with_box_mut<Kept, u32>(id) { k => k.lose(met, time / 1000.0) }
     if ok is .Some(seed) { seed.to_f64() } else { -1.0 }
 }
 
@@ -1458,7 +1462,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_homes(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide) + limbs(0, 0, 0, 0, mut nums) + fires(0, 0, 0, 0, mut nums, mut seeds)
+    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0, 0.0) + kept_bill(wide, wide, 0.0).to_u32() + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide) + limbs(0, 0, 0, 0, mut nums) + fires(0, 0, 0, 0, mut nums, mut seeds)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()

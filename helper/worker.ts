@@ -15,7 +15,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 // What is said. Each message begins with one of these; the same list is in play/helper.ts.
 const HELLO = 1, LOGIN = 2, STONE = 3, GONE = 4, KEEP = 5, VOUCH = 13;
 // Stones: the lengths are those of play/chain.ts and net/keep.blood.
-const KEY = 32, SIGN = 64, MARK = 16, HEAD = 1 + KEY + 8 + MARK + 2, MOST = 6000, CLOCK = 600;
+const KEY = 32, SIGN = 64, MARK = 16, HEAD = 1 + KEY + 8 + MARK + 2, MOST = 7800, CLOCK = 600;
 /** The longest message, the least seconds between two of one page that cost work, and how many may wait. */
 const LONGEST = 16384, PAUSE = 2, BURST = 6;
 /** Where players look for each other. Every address of the game begins with this. */
@@ -48,13 +48,14 @@ const good = async (s: Stone) => {
 };
 
 // The game's own rules.
-type Rules = { memory: WebAssembly.Memory; blood_alloc(bytes: number, align: number): number; blood_free(at: number, bytes: number): void; play_kept_fair(a: number, n: number, b: number, m: number, seconds: number): number; __wasm_call_ctors?(): void };
+type Rules = { memory: WebAssembly.Memory; blood_alloc(bytes: number, align: number): number; blood_free(at: number, bytes: number): void; play_kept_fair(a: number, n: number, b: number, m: number, since: number, now: number): number; __wasm_call_ctors?(): void };
 let game: Rules | null = null;
-/** Whether one note can honestly follow another within so many seconds: `fair` in play/kept.blood. */
-const fair = (before: number[], after: number[], seconds: number) => {
+/** Whether one stone can honestly follow another: `fair` in play/kept.blood. */
+const fair = (old: Stone | null, s: Stone) => {
+  const before = old?.note ?? [], after = s.note, since = old?.time ?? 0;
   if (!game) { game = new WebAssembly.Instance(rules, {}).exports as unknown as Rules; game.__wasm_call_ctors?.(); }
   const n = (before.length + after.length) * 8, at = game.blood_alloc(n, 16) >>> 0; if (!at) return false;
-  try { new Float64Array(game.memory.buffer, at, before.length + after.length).set([...before, ...after]); return game.play_kept_fair(at, before.length, at + before.length * 8, after.length, seconds) === 1; } finally { game.blood_free(at, n); }
+  try { new Float64Array(game.memory.buffer, at, before.length + after.length).set([...before, ...after]); return game.play_kept_fair(at, before.length, at + before.length * 8, after.length, since, s.time) === 1; } finally { game.blood_free(at, n); }
 };
 
 /** What is known of a connection. It is kept with it, because the object sleeps in between. */
@@ -118,7 +119,7 @@ export class World extends DurableObject<Env> {
   /** A finished stone. It has to follow honestly from the newest one that is known here, whatever lies between them. */
   async keep(key: Bytes, b: Bytes) {
     const s = open(b); if (!s || !equal(s.key, key) || !await good(s)) return;
-    const old = this.known(key); if (old && (s.number <= old.number || !fair(old.note, s.note, Math.max(0, s.time - old.time)))) return;
+    const old = this.known(key); if (old && (s.number <= old.number || !fair(old, s))) return;
     this.ctx.storage.sql.exec('UPDATE players SET number = ?, whole = ? WHERE key = ?', s.number, s.whole, key);
   }
 
@@ -130,7 +131,7 @@ export class World extends DurableObject<Env> {
     const row = this.row(key), known = this.known(key);
     // He has forgotten something, or wants it to be forgotten.
     if (known && known.number >= s.number) { ws.send(join([STONE], u32(row!.turn), known.whole)); return; }
-    if (known && !fair(known.note, s.note, Math.max(0, s.time - known.time)) || !fair(old?.note ?? [], s.note, old ? Math.max(0, s.time - old.time) : 0)) return;
+    if (known && !fair(known, s) || !fair(old, s)) return;
     const p = await print(s), mark = p.slice(0, MARK), name = key.join(), t = now(), word = this.words.get(name);
     if (word && t - word.at < CLOCK && (word.number > s.number || word.number === s.number && !equal(word.mark, mark))) return;
     if (this.words.size > 5000) this.words.clear(); this.words.set(name, { number: s.number, mark, at: t });
