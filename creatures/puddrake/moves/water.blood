@@ -19,6 +19,7 @@ uniform float A[16];
 #define LAND A[10]
 #define UNIT (A[11]/.30)
 #define WINDUP A[13]
+#define FAILS (A[15]<-.5)
 float sat(float x){ return clamp(x,0.,1.); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -69,10 +70,12 @@ void main(){
 """
 
 const THROWN_V: str = """
-uniform int what; uniform ivec2 net_;
+uniform int what, under; uniform ivec2 net_;
 out vec3 vW; out vec3 vN; out vec2 vK; out float vA; out float vFoam; flat out float vOwn;
 const float PI=3.14159;
 vec3 UP=vec3(0.,1.,0.);
+// Where an attack that fails has its water: in the air it hangs behind the dragon as it flies on, and falls.
+vec3 tried(){ return under==1?vec3(FROM.x,0.,FROM.z):vec3(0.); }
 vec3 side(){ return normalize(cross(UP,WAY)+vec3(1e-5,0.,0.)); }
 bool finds(int i){ return (int(A[6]+.5)>>i&1)==1; }
 // Mirrored in drop_shot.blood: ball `i`, `t` seconds after it left. One that misses goes past.
@@ -124,6 +127,11 @@ vec3 sheet(vec2 k,int n,out float lit,out float foam){
     float x=t-WINDUP, on=smoothstep(.05,.55,x)*smoothstep(2.65,2.2,x), y=v*3.8*on, r=(.20+.85*pow(v,1.7))*(.6+.4*on)*(1.+.16*sin(a*3.+v*9.-t*14.)); vec3 mid=vec3(FROM.x,LAND,FROM.z)+WAY*FAR+vec3(sin(t*3.+v*3.),0.,cos(t*2.6+v*2.7))*.28*v; lit=smoothstep(0.,.2,on);
     foam=smoothstep(.80,1.,v)*.9; return mid+vec3(sin(a)*r,y,cos(a)*r);
   }
+  if(FAILS){
+    // No wall comes: a little water bulges behind it, wobbles and comes apart.
+    float on=smoothstep(.25,.80,t)*smoothstep(WINDUP+.75,WINDUP+.10,t), e=abs(u*2.-1.), H=1.7*on*(1.-e*e)*(1.+.22*sin(u*11.+t*13.)+.16*sin(u*23.-t*19.)); vec2 q=poly(v)*H; lit=.75*smoothstep(0.,.25,on); foam=.25*smoothstep(.93,1.,v)+(1.-on)*.5;
+    float down=under==1?0.:max(0.,t-WINDUP); return tried()+UP*(LAND+.2+.25*sin(t*9.+u*5.)*on-4.*down*down)+side()*(u-.5)*5.5+WAY*(q.x-2.6-e*e*.8)+UP*q.y;
+  }
   // The wall of water.
   float D=wallAt(t), x=(u-.5)*15., e=abs(u*2.-1.), on=smoothstep(.20,WINDUP,t)*(1.-smoothstep(FAR-3.,FAR+3.5,D)), H=5.2*on*(1.-.55*e*e*e)*(.90+.20*vn(vec2(x*.5,t*1.3))); vec2 q=poly(v)*H; lit=smoothstep(0.,.12,on);
   foam=smoothstep(.34,.52,v)*smoothstep(.72,.56,v)+.55*smoothstep(.93,1.,v)+smoothstep(.75,1.,e)*.5; return vec3(FROM.x,LAND-.05,FROM.z)+side()*x+WAY*(D+q.x-e*e*1.2)+UP*q.y;
@@ -142,6 +150,11 @@ vec3 dropAt(int i,out float big,out float lit){
   else if(kind==18){ born=w+a*.42; float g=6.2832*b, r=ringAt(born); vec3 e=vec3(sin(g),0.,cos(g)); p=vec3(FROM.x,LAND+1.1,FROM.z)+e*r; v=e*(3.+3.*c)+UP*(1.+3.6*d); }
   else if(kind==19){ if(i%3==0){ born=w+a*.85; p=FROM+WAY*FAR*b; v=WAY*9.+(vec3(c,d,a)-.5)*3.; lasts=.3; } else { born=w+FAR/48.+a*.85; p=FROM+WAY*FAR; v=(vec3(b,c,d)*2.-1.)*5.-WAY*3.5+UP*2.6; lasts=.45+.35*d; } }
   else if(kind==20){ float on=smoothstep(w,w+.5,t)*smoothstep(w+2.6,w+2.2,t), g=6.2832*a-t*(3.+3.*b), r=4.6*sqrt(b), y=.3+1.7*c*(1.-b)+fract(d+t*.8)*2.4; lit=on*(1.-abs(fract(d+t*.8)*2.-1.)); return vec3(FROM.x,LAND+y,FROM.z)+WAY*FAR+vec3(sin(g),0.,cos(g))*r; }
+  else if(FAILS){
+    // Bubbles rise under water; high in the air the drops just fall.
+    if(i>=90) return p; born=.35+a*1.1; float x=t-born; lasts=.7+.9*c; if(x<0.||x>lasts) return p; p=tried()+UP*(LAND+.3+.9*d)+S*(b-.5)*4.6-WAY*(1.4+1.6*d); lit=smoothstep(0.,.10,x)*smoothstep(lasts,lasts*.7,x); big*=1.9;
+    return under==1?p+UP*(1.1+1.3*c)*x+S*.10*sin(x*9.+f)+WAY*.08*cos(x*8.+f*2.):p-UP*4.9*x*x+S*(c-.5)*x-WAY*3.*x;
+  }
   else { born=mix(.45,w+(FAR+4.)/17.,a); float D=wallAt(born); p=vec3(FROM.x,LAND+4.3*smoothstep(.2,w,born),FROM.z)+S*(b-.5)*14.+WAY*(D+2.4*smoothstep(.2,w,born)); v=WAY*(9.*step(w,born)+3.*c)+UP*(1.+3.5*d); big*=1.7; lasts=.6+.6*c; }
   float x=t-born; if(x<0.||x>lasts) return p; lit=smoothstep(0.,.04,x)*smoothstep(lasts,lasts*.6,x); p+=v*x-UP*4.9*x*x; if(p.y<LAND+.01){ p.y=LAND+.01; lit*=.5; } return p;
 }

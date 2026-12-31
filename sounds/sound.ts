@@ -81,6 +81,7 @@ var Sound = (() => {
     'lynx.orb': { id: 41, when: 'The Tail Orb', level: .9, strength: .8, metres: 5, gap: .3 },
     'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.strong': { id: 43, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
+    'attack.fails': { id: 44, when: 'An attack that can’t work where somebody is, such as a wave under water', level: .9, strength: 1, metres: 5, gap: .3 },
     'hit.weak': { id: 44, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },

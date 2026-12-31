@@ -27,6 +27,13 @@ const CURVE: u32 = 9
 const CLIMB: u32 = 10
 const PLUNGE: u32 = 11
 const TOUCH_DOWN: u32 = 12
+/// The Tsunami where it fails: under water and high in the air.
+const TOO_DEEP: u32 = 13
+const TOO_HIGH: u32 = 14
+/// The attack a move shows, 0 for none.
+priv fn thrown(which: u32) -> u32 { if which == TOO_DEEP || which == TOO_HIGH { TSUNAMI } else if which >= FIRST { which } else { 0 } }
+/// How deep it is when it is under water.
+const UNDER: f32 = -6.5
 /// Where there is no water.
 const DRY: f32 = -1000.0
 
@@ -50,7 +57,7 @@ pub struct Show {
 /// Whether a form can do a move at all: this is where the table of forms decides, not the page.
 pub fn can(which: u32, move_: u32) -> bool {
     let f = form(which)
-    if move_ >= FIRST { return f.can(move_) }
+    if thrown(move_) != 0 { return f.can(thrown(move_)) }
     move_ <= DIVE || f.fly > 0.0 && move_ <= TOUCH_DOWN
 }
 
@@ -67,6 +74,8 @@ priv fn part(which: u32, t: f32) -> (rules.Wish, Around) {
         TAKE_OFF => (rules.Wish { go: if t < 1.3 { 1.0 } else { 0.0 }, flap: if t > 1.0 { 1.0 } else { 0.0 }, climb: if t > 1.6 { 0.5 } else { 0.0 } }, land),
         FLAP => (rules.Wish { flap: if t % 6.0 < 4.0 { 1.0 } else { 0.0 } }, sea),
         GLIDE => (rules.Wish {}, sea),
+        TOO_DEEP => (rules.Wish { go: 0.12 }, sea),
+        TOO_HIGH => (rules.Wish { flap: 0.6 }, sea),
         CURVE => {
             let k = t % 9.0
             (rules.Wish { turn: if k < 3.4 { 1.0 } else if k < 4.5 { 0.0 } else if k < 7.9 { -1.0 } else { 0.0 }, flap: 0.6 }, sea)
@@ -87,7 +96,8 @@ priv fn placed(form_: u32, which: u32) -> Dragon {
     match which {
         SWIM | DIVE => Dragon { form: form_, y: -draft(f).to_f64(), on: .Water, speed: f.swim * 0.8 },
         PLUNGE => Dragon { form: form_, y: 40.0, on: .Air, speed: f.fly * 1.05 },
-        FLAP | GLIDE | CURVE => Dragon { form: form_, y: 14.0, on: .Air, speed: f.fly * 1.05 },
+        TOO_DEEP => Dragon { form: form_, y: UNDER.to_f64(), on: .Water },
+        FLAP | GLIDE | CURVE | TOO_HIGH => Dragon { form: form_, y: 14.0, on: .Air, speed: f.fly * 1.05 },
         CLIMB => Dragon { form: form_, y: 4.0, on: .Air, speed: f.fly * 1.1 },
         TOUCH_DOWN => Dragon { form: form_, y: 4.2, on: .Air, speed: f.fly * 0.95, climb: -0.1 },
         _ => Dragon { form: form_ },
@@ -117,13 +127,18 @@ pub fn Show.go(mut s: Show, dt: f32) {
         // It never tires here. Climbing shows the ceiling, gliding would end in the water.
         s.dragon.stamina = 1.0
         s.dragon.worn = false
-        if s.which == GLIDE || s.which == FLAP || s.which == CURVE || s.which == PLUNGE {
+        if s.which == GLIDE || s.which == FLAP || s.which == CURVE || s.which == PLUNGE || s.which == TOO_HIGH {
             // Over an endless sea it is always about as high.
             let level: f32 = if s.which == PLUNGE { 40.0 } else { 14.0 }
             s.dragon.y += ((level - s.dragon.y.to_f32()) * ease(if s.which == PLUNGE { 0.45 } else { 0.8 }, t)).to_f64()
         }
-        let free = if s.which >= FIRST { s.fight(t) } else { t }
+        let free = if thrown(s.which) != 0 { s.fight(t) } else { t }
         s.dragon.step(wish, near, free)
+        if s.which == TOO_DEEP {
+            // The water would lift it to the top.
+            s.dragon.y = (UNDER + 0.12 * std.f32.sin(s.time * 0.9)).to_f64()
+            s.dragon.climb = 0.0
+        }
         s.pose.follow(s.dragon, wish, s.attack, t)
         s.time += t
         if s.time > again(s.which) {
@@ -142,7 +157,9 @@ pub fn Show.go(mut s: Show, dt: f32) {
 
 /// One attack again and again, at a new crystal each time.
 priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
-    let k = facts(s.which)
+    let kind = thrown(s.which)
+    let k = facts(kind)
+    let (_, near) = part(s.which, s.time)
     let begins: f32 = 0.9
     let before = s.round
     s.round += dt
@@ -155,7 +172,7 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
         let far: f32 = match s.which { DROP_SHOT => 12.0, WAVE_DASH => 8.0, RING_WAVE => 4.5, TIDE_JET => 10.0, WHIRLPOOL => 9.0, _ => 13.0 }
         let (sy, cy) = std.f32.sin_cos(s.dragon.yaw)
         let m = s.dragon.mouth()
-        s.gem = Life { x: m[0] + (sy * far).to_f64(), y: s.dragon.y + 0.95, z: m[2] - (cy * far).to_f64(), wide: 0.7, who: 1 }
+        s.gem = Life { x: m[0] + (sy * far).to_f64(), y: s.dragon.y + 0.95, z: m[2] - (cy * far).to_f64(), wide: if kind == s.which { 0.7 } else { 0.0 }, who: 1 }
         s.grown = 0.0
         s.hit = 100.0
         s.missed = 100.0
@@ -163,8 +180,8 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
     if before < begins && s.round >= begins {
         // The page shows how it looks when it hits.
         while true {
-            if !s.attack.start(s.which, mut s.dragon, [s.gem]) { break }
-            if s.which == RING_WAVE || s.which == WAVE_DASH || s.which == TSUNAMI || s.which == WHIRLPOOL || s.attack.finds == (1u32 << k.parts) - 1 { break }
+            if !s.attack.start(kind, mut s.dragon, [s.gem], near) { break }
+            if s.which == RING_WAVE || s.which == WAVE_DASH || kind == TSUNAMI || s.which == WHIRLPOOL || s.attack.finds == (1u32 << k.parts) - 1 { break }
             s.attack.time = 1000.0
             s.dragon.stamina = 1.0
         }

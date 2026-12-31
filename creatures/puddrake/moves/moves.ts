@@ -16,6 +16,7 @@
       { key: 'swim', name: 'Swim', id: 4 }, { key: 'dive', name: 'Dive', id: 5 }, { key: 'take-off', name: 'Take off', id: 6 }, { key: 'fly', name: 'Fly', id: 7 }, { key: 'glide', name: 'Glide', id: 8 },
       { key: 'turn', name: 'Turn', id: 9 }, { key: 'climb', name: 'Climb', id: 10 }, { key: 'plunge', name: 'Dive in the air', id: 11 }, { key: 'land', name: 'Land', id: 12 },
       ...[16, 17, 18, 19, 20, 21].map(id => { const name = read((at, n) => x.puddrake_moves_title(id, at, n)); return { key: name.toLowerCase().replaceAll(' ', '-'), name, id }; }),
+      { key: 'tsunami-under-water', name: 'Tsunami under water', id: 13 }, { key: 'tsunami-in-the-air', name: 'Tsunami in the air', id: 14 },
     ].filter(m => !('id' in m) || m.id === undefined || x.puddrake_moves_can(which, m.id) === 1);
     const SEEN = 80, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, name), water = Water(gl, text), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
@@ -27,7 +28,7 @@
       if (id) x.puddrake_moves_end(id);
       id = now.id === undefined ? 0n : x.puddrake_moves_start(which, now.id);
       if (now.id !== undefined && !id) throw Error('the move could not start');
-      heard = 0; if (CRIES[now.id ?? 0]) window.Sound?.prepare(CRIES[now.id ?? 0]);
+      heard = 0; if (now.id === 13 || now.id === 14) window.Sound?.prepare('attack.fails'); if (CRIES[now.id ?? 0]) window.Sound?.prepare(CRIES[now.id ?? 0]);
     };
     const go = (dt: number) => {
       const t = dt * (slow ? .25 : 1); clock += t;
@@ -37,14 +38,14 @@
         if (!x.puddrake_moves_see(id, at, SEEN)) throw Error('the move is gone');
         seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
         // Number 12 of an attack counts them. In slow motion the sound would run ahead of it.
-        if (seen[52] && seen[64] !== heard) { heard = seen[64]; if (!slow) window.Sound?.play(CRIES[seen[52]]); }
+        if (seen[52] && seen[64] !== heard) { heard = seen[64]; if (!slow) window.Sound?.play(seen[67] < 0 ? 'attack.fails' : CRIES[seen[52]]); }
       } else { seen = new Float32Array(SEEN); x.puddrake_moves_see(rest, at, SEEN); seen.set(new Float32Array(x.memory.buffer, at, 1)); seen[13] = -1000; }
     };
     // Only to know how large it is while it stands as it was modelled.
     const rest = x.puddrake_moves_start(which, 0);
     const TALL = [.98, 1.4, 1.96][which], home = { yaw: .75, pitch: .16, far: 14 * TALL * .36, focus: [0, 0, 0] as Vec3 };
     /** For attacks: how much further away the camera stands, for the largest form, and how far ahead of it it looks, in metres. */
-    const STEPS_BACK: Record<number, [number, number]> = { 16: [1.8, 6.5], 17: [1.35, 0], 18: [1.7, 0], 19: [1.7, 5.5], 20: [1.9, 5], 21: [2.6, 3] };
+    const STEPS_BACK: Record<number, [number, number]> = { 16: [1.8, 6.5], 17: [1.35, 0], 18: [1.7, 0], 19: [1.7, 5.5], 20: [1.9, 5], 21: [2.6, 3], 13: [1.7, 0], 14: [1.7, 0] };
     // `free` is the part of the picture above the buttons, in whose middle it moves.
     const draw = (view: View, w: number, h: number, free = 1) => {
       const unit = seen[0], attack = seen.slice(52, 68), [wide, ahead] = STEPS_BACK[now.id ?? 0] ?? [1, 0];
