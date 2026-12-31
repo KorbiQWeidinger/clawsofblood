@@ -22,8 +22,6 @@ The first line is its entry in the index of creatures, see `docs/menus.md`.
 
 A later form, such as `creatures/thunderhoo/`, is a package of its own that began as a copy of the base form. What only he has stands in its own files: `shape/storm.blood` and `look/storm.blood`. How he comes about is one file in `creatures/evolutions/`.
 
-Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds on them.
-
 ## Facts and numbers
 
 `engine/rules/` holds the records that all creatures share. It knows none of them. A creature's package becomes a member of `workspace.blood` to use it.

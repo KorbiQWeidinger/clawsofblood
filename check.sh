@@ -4,7 +4,7 @@ set -eu
 # The packages of workspace.blood are tested together, by the first of them. Their blood-lint.json is the one next to it: it
 # allows exports that nothing in the workspace uses, because engine/rules is also there for the packages outside of it.
 members=" $(sed -n 's/^ *members: \[\(.*\)\].*/\1/p' workspace.blood | tr -d '",') " together=
-for package in $(find play net site engine creatures biomes sounds earlier -name package.blood 2>/dev/null | sort); do
+for package in $(find play net site engine creatures biomes sounds -name package.blood 2>/dev/null | sort); do
   folder=$(dirname "$package")
   echo "== $folder"
   (cd "$folder" && blood check && blood lint)

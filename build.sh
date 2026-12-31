@@ -16,7 +16,6 @@ up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # t
 # What the index says about creatures, from the game's own numbers.
 (cd site/facts && blood run facts.main) > build/site/facts.txt
 
-# What is in earlier/ is kept as code only and gets no page.
 # The table, without what does not exist yet, plus every folder with a build.sh that it does not know.
 table=build/site/pages.txt
 grep -v '^#' site/pages.txt | while IFS= read -r row; do
