@@ -366,7 +366,7 @@ const Account = (() => {
     Menu.redraw();
   };
   Menu.add({
-    key: 'together', name: 'Play together', left: () => { note = ''; },
+    key: 'together', name: 'Multiplayer', left: () => { note = ''; },
     build(page) {
       const pane = document.createElement('div'), p = document.createElement('p'), acts = document.createElement('div'); pane.className = 'glass pane words'; acts.className = 'acts'; p.setAttribute('role', 'status');
       p.textContent = Together.on ? note || `${status()}.` : Together.words; pane.append(p);

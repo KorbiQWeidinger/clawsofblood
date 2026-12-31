@@ -223,9 +223,9 @@ const Menu = (() => {
       const to = menu.open ? 1 : 0, dock = body.firstElementChild;
       front = matchMedia('(prefers-reduced-motion: reduce)').matches ? to : front + Math.sign(to - front) * Math.min(Math.abs(to - front), dt / .55);
       if (!front) return null;
-      if (to && dock && (now === 'home' || front < .1)) {
-        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3, x = r.left / innerWidth, y = r.top / innerHeight;
-        edge = beside ? [x, 0] : [0, Math.max(.01, y)]; free = beside ? { x: x - 1, y: 0, wide: 2 * x, high: 1.8 } : { x: 0, y: 1 - y - .04, wide: 1.9, high: 2 * y - .1 };
+      if (to && dock) {
+        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3, x = r.left / innerWidth, y = r.top / innerHeight; edge = beside ? [x, 0] : [0, Math.max(.01, y)];
+        if (now === 'home' || front < .1) free = beside ? { x: x - 1, y: 0, wide: 2 * x, high: 1.8 } : { x: 0, y: 1 - y - .04, wide: 1.9, high: 2 * y - .1 };
       }
       return { k: front * front * (3 - 2 * front), ...free };
     },
