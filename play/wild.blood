@@ -41,6 +41,8 @@ const PACE: f32 = 9.5
 const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
+/// Whoever can't fly is only sent to the player from so near: further on there may be mist between them.
+const STROLLS: f32 = 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
 const LULL: f32 = 9.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
@@ -289,6 +291,7 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if !young && !first && away < 110.0 { continue }
             if f.owls() >= (if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
+            f.dead.retain({ s => s != p.seed })
             if f.won.contains(p.seed) { continue }
             // He has come back out of a fight: he only gets his place in the nest again.
             let there = false
@@ -644,7 +647,7 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
     for i in 0..f.all.len() {
         let w = f.all[i]
         let far = apart(w.bird, g.bird)
-        if far < best && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+        if far < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
             best = far
             next = .Some(i)
         }
@@ -653,7 +656,7 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
         for i in 0..f.all.len() {
             let w = f.all[i]
             let far = apart(w.bird, g.bird)
-            if far < best && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+            if far < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
                 best = far
                 next = .Some(i)
             }
