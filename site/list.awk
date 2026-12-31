@@ -40,7 +40,7 @@ function begin() {
   print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list\">\n<main>"
 }
 function end(  from, key, i) {
-  print "</main>\n<script src=\"" up(depth) "look.js\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
+  print "</main>\n<script src=\"" up(depth) "look.js?" mark "\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
   if (held) print "<script src=\"" up(depth) "drops.js?" mark "\"></script>"
   print "<script src=\"" up(depth) "live.js?" mark "\"></script>"
   if ("creature" in painter) {
