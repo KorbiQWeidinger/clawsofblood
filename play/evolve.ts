@@ -10,6 +10,9 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
   /** When the lightning strikes, in seconds: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood. */
   const STRIKES = [5.55, 3.2];
+  // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
+  // so there the same light has to be weaker, as `level` in creatures/hoozap/moves/bolt.blood.
+  const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;
   type Pass = { pass: number; corners: number; p: Paint };
   const programs = Programs(gl);
   let x: EvolutionsModule | null = null, asked = false, at: At<Float32Array>, textAt: At<Uint8Array>, wrap: [string, string] = ['', ''], now: Evolving | null = null, m = new Float32Array(MOMENT), struck = false, made = false, warmed = 0;
@@ -35,9 +38,9 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   return {
     /** Gets step `step` ready, a little in each picture, and says whether it is. `seed` is who evolves. */
     ready(step: number, seed: number) {
-      if (!asked) { asked = true; load('evolutions.wasm').then(e => { const y = e as unknown as EvolutionsModule; at = (y.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>; textAt = (y.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; x = y; wrap = [text(0), text(1)]; }).catch(e => { console.error('evolutions', e); setTimeout(() => { asked = false; }, 5000); }); }
+      if (!asked) { asked = true; load('evolutions.wasm').then(e => { const y = e as unknown as EvolutionsModule; at = (y.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>; textAt = (y.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; x = y; wrap = [text(0), dimmed(text(1), 'o.rgb=mix(o.rgb,min(o.rgb*.55,vec3(.56)),evolve.y);')]; }).catch(e => { console.error('evolutions', e); setTimeout(() => { asked = false; }, 5000); }); }
       if (!x || !birds.has(seed, step) || !birds.has(seed, step + 1) || !birds.evolves([step, step + 1], wrap)) return false;
-      if (!passes[step]) { passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
+      if (!passes[step]) { passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), p ? dimmed(text(11 + 10 * step + 2 * p), 'o.rgb=min(o.rgb*.62,vec3(.68));') : text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
       made ||= passes[step].every(e => programs.made(e.p)); return warmed > 2;
     },
     begin(step: number) { see(step, 0); struck = false; now = { step, t: 0 }; },
@@ -64,6 +67,6 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); if (which === warmed) { see(step, 3.3); around(step, which, 3.3, lens, place, yaw, high, wide, kin); warmed++; } gl.disable(gl.SCISSOR_TEST);
     },
     /** How bright he lights the forest around him. */
-    get glow() { return now ? m[100] : 0; },
+    get glow() { return now ? m[100] * .6 : 0; },
   };
 };

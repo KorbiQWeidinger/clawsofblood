@@ -49,7 +49,6 @@ type Flock = {
   settled(): Promise<void>;
 };
 
-type Paint = { p: WebGLProgram; u(name: string): WebGLUniformLocation | null };
 /** Makes programs beside the game: `make` begins with it, and `made` says without waiting whether it is done, where the browser can tell. */
 const Programs = (gl: WebGL2RenderingContext) => {
   const patient = gl.getExtension('KHR_parallel_shader_compile');
@@ -239,7 +238,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
         // What shines on him goes out while he is all light, and he glows: his skin twice more, a little larger each time.
         const heat = b.evolve?.[1] ?? 0;
         if (heat < 1 || form === CLOUDY) { pose(s); gl.bindVertexArray(g.mesh); shining(form, true, () => gl.drawElements(gl.TRIANGLES, g.nh, gl.UNSIGNED_INT, g.ni * 4)); }
-        const thin = heat > .02 ? find(b.seed, 1, form) : undefined; if (thin) for (const aura of [.07, .17]) { pose(s, aura); gl.bindVertexArray(thin.mesh); gl.drawElements(gl.TRIANGLES, thin.ni, gl.UNSIGNED_INT, 0); }
+        const thin = heat > .02 ? find(b.seed, 1, form) : undefined; if (thin) { gl.blendEquation(gl.MAX); for (const aura of [.07, .17]) { pose(s, aura); gl.bindVertexArray(thin.mesh); gl.drawElements(gl.TRIANGLES, thin.ni, gl.UNSIGNED_INT, 0); } gl.blendEquation(gl.FUNC_ADD); }
       }
       warm(false); gl.bindVertexArray(null);
     },

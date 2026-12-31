@@ -27,6 +27,8 @@ interface Window {
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
     target(): number;
+    /** Which form he has, and the seconds since he began to evolve, below 0 while he does not. */
+    forms(): { now: number; evolving: number };
     /** The other players near him. */
     rivals(): Rival[];
     wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
@@ -466,7 +468,9 @@ interface Window {
       // First the shade he throws on the ground.
       if (!Title.hidden && burst()[0] < 1 && v[150] > .01) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u('lens'), false, v.subarray(0, 16)); gl.uniform4fv(shade.u('spot'), v.subarray(144, 148)); gl.uniform4fv(shade.u('lie'), v.subarray(148, 152)); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); surround(1); gl.blendFunc(gl.ONE, gl.ONE);
-      birds.light(); surround(2);
+      birds.light();
+      // Of many bolts in one place only the brightest counts, or they would blind.
+      gl.blendEquation(gl.MAX); surround(2); gl.blendEquation(gl.FUNC_ADD);
       gl.useProgram(air.p); gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(air.u('time'), clock % 1000); gl.bindVertexArray(none);
       // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar. On the ground there are none.
       gl.uniform1i(air.u('kind'), 2);
@@ -511,7 +515,7 @@ interface Window {
   };
   let held = 0;
   window.flight = {
-    ready: false, fall: () => fall(),
+    ready: false, fall: () => fall(), forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();
