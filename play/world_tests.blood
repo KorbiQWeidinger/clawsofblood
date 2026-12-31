@@ -125,7 +125,9 @@ test "the one world: a snake crosses every border, goes over lava, and no water 
 
 test "the one world: a snake that arrives over deep water is thrown to firm ground and stays there" {
     if !border.OPEN { return }
-    for (x, z) in [(900.0f64, 0.0f64), (960.0, 140.0), (1040.0, -220.0), (720.0, 140.0)] {
+    for k in 0..48u64 {
+        let (x, z) = (700.0 + (k % 8).to_f64() * 40.0, (k / 8).to_f64() * 70.0 - 140.0)
+        if !too_deep(x, z) { continue }
         let b = hoozap_moves.Bird { swift: SWIFT, x, y: 12.0, z }
         dress(mut b, 7)
         let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
@@ -150,7 +152,7 @@ test "the one world: no ground is higher than its biome says" {
         for j in -150i64..150 {
             let (x, z) = (i.to_f64() * 23.0, j.to_f64() * 23.0)
             let biome = border.here(x, z)
-            if biome != border.VOLTWOOD { assert spot(biome, x, z).top() < summit(biome) - 1.0 }
+            assert biome == border.VOLTWOOD || spot(biome, x, z).top() < summit(biome) - 1.0
         }
     }
 }
