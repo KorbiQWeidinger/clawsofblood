@@ -1,0 +1,215 @@
+/// The mesh and the small geometry kit the scorpion is built with. One unit is one metre.
+///
+/// It looks along +z and stands on the ground at y = 0, straight and at rest: its right side is on -x, where its big claw is.
+/// It is made of hard pieces, and every piece hangs on one joint, so nothing ever stretches.
+namespace scorpyst
+
+/// What a surface is painted as. Mirrored in `look/shaders.blood`. The page draws kinds up to 2 last, because they are the
+/// large pieces that hide everything else, and from 14 on they are see-through and laid over the picture at the end.
+pub const SHELL: u8 = 0
+pub const HEAD_SKIN: u8 = 1
+/// The dark ends of the legs.
+pub const TOE: u8 = 5
+/// A crystal. `spot` holds the place along it, across its face, and how much light it has of its own.
+pub const CRYSTAL: u8 = 6
+pub const EYE: u8 = 8
+/// A star of light on a crystal. All four corners stand on one spot, `leaf` tells them apart.
+pub const GLINT: u8 = 15
+
+/// Parts that can be shown alone.
+pub const BODY: u8 = 0
+pub const HEAD_PART: u8 = 1
+pub const CLAWS: u8 = 2
+pub const TAIL_PART: u8 = 3
+pub const FEET: u8 = 4
+
+@derive(Copy)
+pub struct Vertex {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    pub spot: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub kind: u8
+    pub part: u8
+    /// A number of its own for every piece, in `[0, 1]`.
+    pub seed: f32 = 0.0
+    pub leaf: [f32; 2] = [0.0, 0.0]
+    /// The joint it hangs on, see rig/rig.blood.
+    pub joint: u64
+}
+
+/// `index` holds the scorpion itself, `halo` its glints. Both take three to a triangle. `detail` is how simply it is built: 0
+/// with everything, 1 for a few steps away, 2 for the distance.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub detail: u64 = 0 }
+
+/// One of three numbers, by the detail.
+pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.detail == 0 { full } else if c.detail == 1 { light } else { far } }
+
+pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
+    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    (c.verts.len() - 1).to_u32()
+}
+
+/// Adds a triangle unless it has no area.
+pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
+    let p = c.verts[i.to_u64()].pos
+    let q = c.verts[j.to_u64()].pos
+    let r = c.verts[k.to_u64()].pos
+    if q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-16 { return }
+    for x in [i, j, k] { c.index.push(x) }
+}
+
+/// Joins a net of `rows` by `wide` cells whose corners begin at `first`.
+pub fn Mesh.net(mut c: Mesh, first: u32, rows: u64, wide: u64) {
+    let w = (wide + 1).to_u32()
+    for r in 0..rows.to_u32() {
+        for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// A flat triangle with corners of its own, which looks away from `core`.
+pub fn Mesh.facet(mut c: Mesh, like: Vertex, at: [math.Vec3; 3], spots: [math.Vec3; 3], core: math.Vec3) {
+    let n = at[1].sub(at[0]).cross(at[2].sub(at[0]))
+    if n.length_sq() < 1.0e-16 { return }
+    let n = if n.dot(at[0].sub(core)) < 0.0 { n.neg() } else { n }
+    for i in 0..3 {
+        let v = c.vertex(Vertex { pos: at[i], normal: n, spot: spots[i], ..like })
+        c.index.push(v)
+    }
+}
+
+/// A long crystal along the bend `a`, `b`, `d` with `sides` flat faces. `fat` is how thick it is on its way, `flat` how much
+/// thinner it is across, and `way` where its broad side looks.
+pub fn Mesh.spike(mut c: Mesh, like: Vertex, a: math.Vec3, b: math.Vec3, d: math.Vec3, way: math.Vec3, fat: [f32], flat: f32, sides: u64, rows: u64) {
+    let ring: Vec<math.Vec3> = Vec.new()
+    let mids: Vec<math.Vec3> = Vec.new()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32()
+        let axis = unit3(bezier(a, b, d, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, d, std.f32.max(0.0, u - 0.02))))
+        let y = unit3(way.sub(axis.scale(way.dot(axis))))
+        let x = axis.cross(y)
+        let r = std.f32.max(0.0, table(fat, u))
+        let mid = bezier(a, b, d, u)
+        mids.push(mid)
+        for k in 0..sides {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / sides.to_f32() * std.f32.TAU)
+            ring.push(mid.add(x.scale(cs * r).add(y.scale(sn * r * flat))))
+        }
+    }
+    for i in 0..rows {
+        let u = i.to_f32() / rows.to_f32()
+        let w = (i + 1).to_f32() / rows.to_f32()
+        let core = mids[i].lerp(mids[i + 1], 0.5)
+        for k in 0..sides {
+            let k2 = (k + 1) % sides
+            let like = Vertex { seed: piece(k * 7 + 3, (like.seed * 1000.0).to_u64()), ..like }
+            let p = [ring[i * sides + k], ring[i * sides + k2], ring[(i + 1) * sides + k], ring[(i + 1) * sides + k2]]
+            let s = like.spot.z
+            c.facet(like, [p[0], p[1], p[3]], [v3(u, -1.0, s), v3(u, 1.0, s), v3(w, 1.0, s)], core)
+            c.facet(like, [p[0], p[3], p[2]], [v3(u, -1.0, s), v3(w, 1.0, s), v3(w, -1.0, s)], core)
+        }
+    }
+}
+
+/// A crystal that stands on `root` and points along `way`: six sides and a tip that is not quite in the middle.
+pub fn Mesh.crystal(mut c: Mesh, like: Vertex, root: math.Vec3, way: math.Vec3, long: f32, fat: f32, own: u64) {
+    let way = unit3(way)
+    let (x, y) = across(way)
+    let turn = piece(own, 61) * std.f32.TAU
+    let neck = mix(0.56, 0.74, piece(own, 62))
+    let tip = root.add(way.scale(long)).add(x.scale((piece(own, 63) - 0.5) * fat * 0.7)).add(y.scale((piece(own, 64) - 0.5) * fat * 0.7))
+    let low: Vec<math.Vec3> = Vec.new()
+    let high: Vec<math.Vec3> = Vec.new()
+    // The small ones have four sides.
+    let sides: u64 = if long < 0.16 { 4 } else { 6 }
+    for k in 0..sides {
+        let (sn, cs) = std.f32.sin_cos(turn + (k.to_f32() + 0.35 * (piece(own * 6 + k, 65) - 0.5)) / sides.to_f32() * std.f32.TAU)
+        let r = fat * mix(0.86, 1.10, piece(own * 6 + k, 66))
+        let out = x.scale(cs).add(y.scale(sn))
+        low.push(root.add(out.scale(r * 0.92)))
+        high.push(root.add(way.scale(long * (neck + 0.10 * (piece(own * 6 + k, 67) - 0.5)))).add(out.scale(r)))
+    }
+    let core = root.add(way.scale(long * 0.4))
+    let s = like.spot.z
+    for k in 0..sides {
+        let j = (k + 1) % sides
+        let like = Vertex { seed: piece(own * 6 + k, 68), ..like }
+        c.facet(like, [low[k], low[j], high[j]], [v3(0.0, -1.0, s), v3(0.0, 1.0, s), v3(neck, 1.0, s)], core)
+        c.facet(like, [low[k], high[j], high[k]], [v3(0.0, -1.0, s), v3(neck, 1.0, s), v3(neck, -1.0, s)], core)
+        c.facet(Vertex { seed: piece(own * 6 + k, 69), ..like }, [high[k], high[j], tip], [v3(neck, -1.0, s), v3(neck, 1.0, s), v3(1.0, 0.0, s)], core)
+    }
+}
+
+pub fn Mesh.glint(mut c: Mesh, part: u8, joint: u64, at: math.Vec3, size: f32, own: f32) {
+    let first = c.verts.len().to_u32()
+    for k in 0..4 { let _ = c.vertex(Vertex { pos: at, normal: math.Vec3.Y, kind: GLINT, part, joint, spot: v3(size, 0.0, 0.0), seed: own, leaf: [(k % 2).to_f32(), (k / 2).to_f32()] }) }
+    for k in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + k) }
+}
+
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that scorpion `seed` has for the feature called `name`. Every feature has a hash of its own, so one that is
+/// added later leaves all others as they are. A name must never change: scorpions that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 140009)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+/// The same as a number from -1 to 1: how far it strays from the standard one there. Scorpion 0 is the standard.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+/// A number from 0 to 1 for piece `i`, the same in every scorpion.
+pub fn piece(i: u64, k: u64) -> f32 { (stir(i * 69621 + k * 16807 + 777) % 10001).to_f32() / 10000.0 }
+
+/// Smooth noise in space from 0 to 1, one hill to a metre.
+pub fn noise(p: math.Vec3) -> f32 {
+    let f = v3(std.f32.floor(p.x), std.f32.floor(p.y), std.f32.floor(p.z))
+    let t = p.sub(f)
+    let t = v3(t.x * t.x * (3.0 - 2.0 * t.x), t.y * t.y * (3.0 - 2.0 * t.y), t.z * t.z * (3.0 - 2.0 * t.z))
+    let sum: f32 = 0.0
+    for i in 0..8 {
+        let a = (i & 1).to_f32()
+        let b = ((i >> 1) & 1).to_f32()
+        let d = (i >> 2).to_f32()
+        let id = (f.x + a + 500.0).to_u64() * 1009 + (f.y + b + 500.0).to_u64() * 9176 + (f.z + d + 500.0).to_u64() * 6421
+        sum += piece(id, 5) * mix(1.0 - t.x, t.x, a) * mix(1.0 - t.y, t.y, b) * mix(1.0 - t.z, t.z, d)
+    }
+    sum
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn vec(p: [f32; 3]) -> math.Vec3 { v3(p[0], p[1], p[2]) }
+/// The same place on the side `m`: 1 is as it is, -1 is mirrored.
+pub fn on_side(p: math.Vec3, m: f32) -> math.Vec3 { v3(p.x * m, p.y, p.z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }
+
+/// Two directions across `n`, square to each other.
+pub fn across(n: math.Vec3) -> (math.Vec3, math.Vec3) {
+    let x = unit3((if n.x.abs() < 0.8 { math.Vec3.X } else { math.Vec3.Z }).sub(n.scale(if n.x.abs() < 0.8 { n.x } else { n.z })))
+    (x, n.cross(x))
+}
+
+/// Samples an evenly spaced table smoothly at `t` in `[0, 1]`.
+pub fn table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}

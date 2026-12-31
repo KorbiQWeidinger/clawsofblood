@@ -209,6 +209,20 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 - **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
 - **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
 
+## Scorpyst and Scorpeak
+
+The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in metres and on the height 0. It is not in the game yet. **Proposed**, until Korbi has seen it.
+
+- **`shape/plan.blood` is one table of sizes per form.** Scorpeak is half as large again.
+- **A pose is 36 numbers, and for each of eight feet how high the rock is there and how far the foot is drawn in to hold on at an edge**, listed at the top of `rig/rig.blood`. The legs make their steps by themselves: number 28 says how many rounds they have made, 29 to 31 how far one takes it.
+- **It walks on any side of the rock** (`moves/crawler.blood`). It has no height but a place, a direction that is up for it, and one that is ahead. The world answers two questions for any point of space: `off`, how far the next rock is (below 0 inside it), and `wet`, whether water is there. A biome that only knows the height of its ground has to learn the first before Scorpyst can walk in it. Where the rock ends in the air it walks round the edge; without rock under it, it falls.
+- **A page draws it in its own directions**: the camera is turned into them, and pose 20 to 22 tell its light which way is up in the world.
+- **Prism Beam and Geode Burst belong together.** A burst leaves up to five crystals for 14 seconds (`garden.blood`). A beam finds its way through one or two of them, round corners, and takes more with each.
+- **`Attack.touch` says who is where it hurts**, as long as he is there. Each is hurt once per attack: the caller remembers whom it hit until the next one begins.
+- **Whoever wants to hurt it asks `Attack.gets_through` first.** Behind the shield of a Geode Guard it is hurt a fifth, and shots fly back.
+- **Quake is Magmole's own**, rules, cracks and sound alike. It has to stand on the ground for it. Because Magmole's moves are used by another package, their `bundle.blood` lies in `creatures/magmole/`: only a package that nobody needs may read files.
+- **Rock Step is the ram's own**, his pillar and his sound. What is different (`moves/rock_step.blood`): the pillar is rock like any other, so Scorpyst can climb down its side while it stands. It outlives the next attack, so whoever moves Scorpyst always asks `Attack.off` instead of the world's own `off`. It needs the ground and room above it, and only one stands at a time.
+
 ## A creature that hides
 
 Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.

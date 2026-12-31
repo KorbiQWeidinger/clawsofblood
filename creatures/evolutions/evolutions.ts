@@ -13,11 +13,12 @@ const STEPS: { id: number; key: string; line: string; name: string; from: string
   { id: 6, key: 'ramolith', line: 'pebbleat', name: 'Pebbleat to Ramolith', from: 'pebbleat', to: 'ramolith' },
   { id: 7, key: 'fenrime', line: 'flurrup', name: 'Flurrup to Fenrime', from: 'flurrup', to: 'fenrime' },
   { id: 8, key: 'howlstice', line: 'flurrup', name: 'Fenrime to Howlstice', from: 'fenrime', to: 'howlstice' },
+  { id: 9, key: 'scorpeak', line: 'scorpyst', name: 'Scorpyst to Scorpeak', from: 'scorpyst', to: 'scorpeak' },
 ];
 /** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
-const PLACES: Record<string, number[]> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20], pebbleat: [-1.05, .75], flurrup: [-1.35, -.35, .95] };
+const PLACES: Record<string, number[]> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20], pebbleat: [-1.05, .75], flurrup: [-1.35, -.35, .95], scorpyst: [-1.45, .95] };
 /** How much further away the camera is for a line that needs more room. */
-const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 1.05 };
+const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 1.05, scorpyst: 1.15 };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -67,7 +68,7 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // The rock, wide enough for all of them.
-      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[30] = Number(line === 'pebbleat'); fx[31] = Number(line === 'slizzle' || line === 'flurrup' || line === 'pebbleat');
+      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[30] = Number(line === 'pebbleat' || line === 'scorpyst'); fx[31] = Number(line === 'slizzle' || line === 'flurrup' || line === 'pebbleat' || line === 'scorpyst');
       gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.u('lens'), false, wide); gl.uniform3f(ground.u('eye'), l.eye[0] / 1.9, l.eye[1], l.eye[2]); gl.uniform3f(ground.u('now'), 0, 0, h); gl.uniform4fv(ground.u('kin'), kin); gl.uniform4fv(ground.u('fx'), fx); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, GROUND);
       all[0].form.sky(l);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, true); gl.depthMask(true); gl.disable(gl.BLEND);
