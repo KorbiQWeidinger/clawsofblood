@@ -88,14 +88,14 @@ flowchart LR
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby. They come in the form their level opens, so evolved ones live in the world too (Korbi, 31 December 2026); the young from an egg have the first form.
 - Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
-- **After a defeat you see who left your team** (Korbi, 30 December 2026): in the tunnel the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.
+- **After a defeat you see who left your team** (Korbi, 30 December 2026): before the blood the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.
 
 **Proposed**
 
 - Common variants are lost more often than rare ones, as often as they are met in the wild. It is one number in the code, `COMMON_FIRST`.
 - The one you begin with is a life too. If you still have the look you wore, you come back as it, otherwise as a random one of yours.
 - When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again as a random new one at level 1.
-- After a defeat, the journey and the birth from the title bring you to a new place, at least 500 metres from the old one.
+- After a defeat, the same blood and the birth bring you to a new place, at least 500 metres from the old one.
 
 ## Title screen and spawning
 
@@ -106,8 +106,8 @@ flowchart LR
 - **The name is liquid blood too**: letters like claw cuts, clear as glass, in the colour of the creature, and the world in the drop shows through them (Korbi picked them from three pictures). The logo, a claw mark of three drops, is the same glass. It gives way to finger and mouse, tears, splashes and flows back. On a controller X sweeps a claw across the whole screen.
 - While the world loads, the drop grows. Below the name are two choices, **Solo** and **Multiplayer**, and a claw in the colour of the blood points at the selected one. PvP and Clans become choices inside Multiplayer later. At the start one falls into the drop.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
-- A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
-- The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
+- **The drop bursts and you spawn** (Korbi, 31 December 2026: "can we just pop the blood drop and spawn in with animation? No more warp animation"). Its blood covers the screen while the world around your place loads, then runs off, and your animal comes into the world there in the way of its kind: lightning for the Hoozap, a pillar of fire for the snake, a ball of water that bursts for the dragon. Other players see it too.
+- The entrance depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
 - The title screen shows in its upper left corner how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
@@ -116,7 +116,7 @@ flowchart LR
 **Proposed**
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
-- The world loads behind the title, and the forest around your place during the journey, so there is no separate loading screen.
+- The world loads behind the title, and the land around your place behind the blood of the drop, so there is no separate loading screen.
 - You start in a random biome. After a defeat you come back in the same kind of biome you were beaten in, at least 500 metres away (Korbi, 31 December 2026).
 - You start facing the other players.
 - You start at most 800 metres from the nearest player, or as little farther away as the biome allows. "Close" means within 1 kilometre.
