@@ -50,6 +50,8 @@ const LULL: f32 = 9.0
 const EASY: f32 = 3.0
 /// How high above the ground they fight, so that nobody has to beat his wings all the time.
 const HIGH: f32 = 12.0
+/// So near somebody on the ground they come down to him, where he sees and reaches them.
+const COMES_DOWN: f32 = 24.0
 const CALLS: f32 = 300.0
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
@@ -520,9 +522,13 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     all
 }
 
-/// Whether he leaves the player alone: a beginner because he is of a higher level, and everybody else because he is of a young
+/// So many seconds after hatching he is still too small to go for a player.
+const PLAYS: f32 = 100.0
+
+/// Whether he leaves the player alone: because he is still small, a beginner because he is of a higher level, and everybody else because he is of a young
 /// family or an ancient one. Hit first he fights back all the same.
 priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool {
+    for w in f.all { if w.seed == me.who && w.age < PLAYS { return true } }
     if f.near < EASY { return me.level.to_f32() > f.near + 0.5 }
     let kind = rank(if me.family != 0 { me.family } else { me.who })
     kind == 0 || kind == 3
@@ -648,7 +654,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         } else if foe is .Some(o) && mind.fear <= 0.0 {
             let ground = near.ground
             for h in near.ahead { ground = std.f32.max(ground, h) }
-            wish = mind.chase(b, o, ground + (if o.own() < 6.0 && mind.pause < 0.9 { 2.0 } else if me.wind >= 0.0 { 4.0 } else { HIGH }), f.all[i].me.wind >= 0.0)
+            wish = mind.chase(b, o, ground + (if o.own() < 6.0 && mind.pause < 0.9 { 2.0 } else if me.wind >= 0.0 || o.on == .Ground && apart(b, o) < COMES_DOWN { 4.0 } else { HIGH }), f.all[i].me.wind >= 0.0)
             f.all[i].pilot.over_to(b)
             f.all[i].pilot.down = false
         } else {

@@ -37,7 +37,7 @@ const Collection = (() => {
   const STARTERS = [0, 2];
   const first = () => {
     // `?level=30&species=2` in the address of a preview begins as one of that species.
-    if (trial) { const n = Number(new URLSearchParams(location.search).get('species')); if (Number.isInteger(n) && n > 0 && n < 10) return Beast.of(n, 0); }
+    if (trial) { const n = Number(new URLSearchParams(location.search).get('species') ?? -1); if (Number.isInteger(n) && n >= 0 && n < 10) return Beast.of(n, 0); }
     if (hold) return 0;
     try { const n = Saved.get(FIRST); if (n && beast(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
     const [seed, some] = crypto.getRandomValues(new Uint32Array(2)), n = Beast.of(STARTERS[some % STARTERS.length], seed); remember(n); return n;
