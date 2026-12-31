@@ -237,7 +237,7 @@ pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], ke
     // With nobody there it goes where he looks: feathers to the end of their reach, lightning a little ahead of him.
     let far = if of.place == SHOT { of.reach } else { 10.0f32 }
     let p = Plan { kind, of, ways: [ahead; 4], far, goal: [b.x + (ahead.x * far).to_f64(), b.y + (ahead.y * far).to_f64(), b.z + (ahead.z * far).to_f64()] }
-    if of.place == BURST { return p }
+    if of.stays() { return p }
     let close = of.reach
     let sees = false
     for l in lives {
@@ -336,7 +336,7 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
     let speed = b.speed
     let far = std.f32.min(room, p.far)
     a = Attack { kind: p.kind, of, form: b.form, mark: a.mark + 1, time: 0.0, before: 0.0, way: p.ways[k], far, aimed: if k == 0 { p.aimed } else { 0 }, missed: k == 0 && p.missed, finds: if p.kind == STORM_DIVE { dive_force(p.ways[k], far) } else { p.finds }, off: sets_off(b), more: p.more, speed, might: b.might, from: [b.x, b.y, b.z], was: [b.x, b.y, b.z], now: [b.x, b.y, b.z] }
-    if of.place == DASH || of.place == BURST { return true }
+    if of.place == DASH || of.stays() { return true }
     a.now = p.goal
     // What stands in between stops the feathers, all of them. Lightning comes from above.
     if of.place == SHOT && room < p.far - 2.5 {
@@ -356,8 +356,8 @@ pub struct Heard { pub kind: u32, pub of: Numbers = NO_NUMBERS, pub mark: u64, p
 /// The same attack on the screen of another player, who has heard of it and lets it begin where he sees him.
 pub fn Attack.heard(b: Bird, h: Heard) -> Attack {
     let at = [b.x, b.y, b.z]
-    let place = Attack { kind: h.kind, of: h.of }.facts().place
-    let goal = if place == SHOT || place == BLOW { [b.x + (h.way.x * h.far).to_f64(), b.y + (h.way.y * h.far).to_f64(), b.z + (h.way.z * h.far).to_f64()] } else { at }
+    let of = Attack { kind: h.kind, of: h.of }.facts()
+    let goal = if of.place != DASH && !of.stays() { [b.x + (h.way.x * h.far).to_f64(), b.y + (h.way.y * h.far).to_f64(), b.z + (h.way.z * h.far).to_f64()] } else { at }
     Attack { kind: h.kind, of: h.of, form: b.form, mark: h.mark, time: 0.0, before: 0.0, way: h.way, far: h.far, speed: h.speed, aimed: h.aimed, missed: h.missed, finds: h.finds, walled: h.walled, more: h.more, might: h.might, off: sets_off(b), from: at, was: at, now: goal }
 }
 /// How fast he was when it began.
