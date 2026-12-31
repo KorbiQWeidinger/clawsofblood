@@ -1,0 +1,85 @@
+/// How a Joltlynx comes into the world. Lightning does not fall on him from the sky: it comes running. Sparks race in over
+/// the ground from all sides, and arcs leap towards the place in bounds, as he pounces; where they meet he stands, and what
+/// is left of them flies apart. The game gives the place and the time and draws both with the ribbons of play/look.blood
+/// (VESSEL_F), so the names and meanings of the uniforms are those of SPARK_V there.
+namespace joltlynx_moves
+
+/// The sparks. Each is a short streak along its way.
+const RUN_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// Where he appears, from the camera, and how high the picture is at one metre; the seconds since the birth began and when
+// they meet; how high he is above the ground; his number.
+uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 at(float s,vec4 h){
+  // Each sets out at its own moment and all arrive together. It runs in jags, a little faster at the end.
+  float t=s-when.y, set=1.6*h.y, u=clamp((s-set)/(when.y-set),0.,1.), near=u*u, far=mix(5.+9.*h.z,.1+.25*h.w,near);
+  float jag=floor(u*(5.+6.*h.w)), a=h.x*6.2832+(hash(vec2(jag,h.x*91.))-.5)*1.1*(1.-near);
+  // It keeps to the ground and hops over it.
+  float y=-when.z+.05+.35*abs(sin(u*(9.+8.*h.z)))*(1.-near)+near*(.2+.9*h.w)*when.z+near*.5*h.w;
+  vec3 p=vec3(cos(a)*far,y,sin(a)*far);
+  if(t>0.){
+    // Where they meet they are thrown apart, and the air slows them.
+    float slow=(1.-exp(-3.*t))/3.; p+=vec3(cos(a+2.*h.w),.1+.6*h.z,sin(a+2.*h.w))*mix(1.5,7.,h.z*h.w)*slow; p.y-=1.5*t*t*h.y;
+  }
+  return p;
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float n=float(gl_InstanceID)+when.w; vec4 h=vec4(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.)),hash(vec2(n,4.)));
+  float s=when.x, t=s-when.y, back=.07*(1.-k.y);
+  vec3 p=heart.xyz+at(max(0.,s-back),h), way=at(s,h)-at(max(0.,s-.07),h)+vec3(0.,1e-4,0.); float d=length(p);
+  float life=smoothstep(1.6*h.y,1.6*h.y+.25,s)*(t<0.?1.:exp(-t*mix(1.2,3.,h.y)))*(.55+.45*sin(s*(30.+40.*h.w)+n));
+  float wide=mix(.012,.03,h.w), w=max(wide,1.4*d/heart.w); vA=life*min(1.,wide/w*2.)*(.5+.5*k.y)*mix(.5,1.3,h.y);
+  // White where they are fast, his own colour around it.
+  float hot=t<0.?.3+.5*smoothstep(.6,1.,(s-1.6*h.y)/(when.y-1.6*h.y)):.6*exp(-t*3.); vHot=.06+.22*hot; vC=mix(tint,vec3(.85,.92,1.),.25+.5*hot*h.x);
+  p+=normalize(cross(way,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(life<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The arcs: ribbons of 16 pieces, each one bound of lightning from the ground to the ground, nearer with every bound.
+const LEAP_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens; uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+const float LONG=16., BOUNDS=4.;
+// How bright a bound is at `u` along it, `since` seconds after it began: it runs from one end to the other and its light
+// stays a moment behind it.
+float lit(float since,float each,float u){ return since<0.?0.:smoothstep(0.,.08,since/each-u+.08)*exp(-max(0.,since-each*u)*9.); }
+// Which bound an arc is at this moment, and how far through it: each arc of a row is the next bound of the same lightning.
+vec3 at(float u,float bound,vec4 h,float flick){
+  // The bounds get shorter towards the place: from `from` metres out to `to`.
+  float out0=4.+7.*h.z, from=out0*pow(.42,bound), to=bound>BOUNDS-1.5?0.:out0*pow(.42,bound+1.), far=mix(from,to,u);
+  // It turns a little with every bound, and each begins where the last one landed.
+  float a=h.x*6.2832+mix(hash(vec2(bound,h.x*57.)),hash(vec2(bound+1.,h.x*57.)),u)*.9, high=(.5+1.3*h.w)*sqrt(max(from-to,0.))*.6;
+  // Jagged like lightning, and never the same twice.
+  vec3 jag=(vec3(hash(vec2(u*LONG+flick,h.y*31.)),hash(vec2(u*LONG+flick,h.y*47.)),hash(vec2(u*LONG+flick,h.y*83.)))-.5)*.15*sin(u*3.1416)*sqrt(from-to+.2);
+  float end=bound>BOUNDS-1.5?when.z*u:0.;
+  return vec3(cos(a)*far,-when.z+.05+sin(u*3.1416)*high+end,sin(a)*far)+jag;
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float i=mod(float(gl_InstanceID),LONG), row=floor(float(gl_InstanceID)/LONG), s=when.x, t=s-when.y;
+  // Four arcs share a lightning: they are its bounds.
+  float bound=mod(row,BOUNDS), n=floor(row/BOUNDS)+when.w; vec4 h=vec4(hash(vec2(n,11.)),hash(vec2(n,13.)),hash(vec2(n,15.)),hash(vec2(n,17.)));
+  // A lightning sets out so that its last bound lands when they meet; about half of them have come once before.
+  float each=.16, since=s-(when.y-BOUNDS*each)-bound*each, u=(i+k.y)/LONG;
+  float on=max(lit(since,each,u),h.y>.5?0.:lit(since+.5+2.*h.y,each,u));
+  float flick=floor(s*24.);
+  vec3 a=heart.xyz+at(i/LONG,bound,h,flick), b=heart.xyz+at((i+1.)/LONG,bound,h,flick), p=mix(a,b,k.y); float d=length(p), wide=.05+.05*h.w, w=max(wide,1.3*d/heart.w);
+  vA=on*min(1.,wide/w*2.)*(.55+.45*h.w); vHot=.3*on; vC=mix(tint,vec3(.85,.92,1.),.45);
+  p+=normalize(cross(b-a,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(on<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The vertex shaders of his birth: 0 the sparks, 1 the arcs.
+pub fn birth_shader(id: u32) -> str {
+    match id {
+        0 => RUN_V,
+        1 => LEAP_V,
+        _ => "",
+    }
+}
