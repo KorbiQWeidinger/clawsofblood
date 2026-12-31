@@ -62,15 +62,35 @@ test "the journey never goes backward and ends open" {
 
 test "the name keeps to the picture and leaves room for him" {
     for aspect in [0.46f32, 0.75, 1.33, 1.78, 2.16] {
-        let n: [f32; 14] = [0.0; 14]
+        let n: [f32; 15] = [0.0; 15]
         for t in [0.0f32, 1.5, 1.7, 2.0, 9.0] {
-            name(mut n, t, aspect, 4.0, 1.6, 4.1, 0)
+            name(0, mut n, t, aspect, 4.0, 1.6, 4.1, 0)
             let half = 0.5 + 0.16 * hoozap_moves.smooth(1.25, 0.5, aspect)
             for o in [0u64, 4, 8] {
                 assert n[o].abs() + n[o + 2] / 2.0 < half * aspect * 1.10
                 assert n[o + 1].abs() + n[o + 3] / 2.0 < half
             }
         }
+    }
+}
+
+test "on the title whoever has no wings crawls up to the camera and rests on the ground" {
+    for form in [6u32, 7, 8] {
+        let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
+        become(id, form)
+        let last: f64 = 1.0e9
+        for i in 0..300u32 {
+            title(id, i.to_f32() / 60.0, 1.0 / 60.0, 1.6, 0)
+            let z = std.hot.try_with_box<Flight, f64>(id) { f => f.bird.z } ?? 0.0
+            assert z <= last && (i == 0 || last - z < 0.6)
+            last = z
+        }
+        let (feet, high, out) = std.hot.try_with_box_mut<Flight, (f32, f32, f32)>(id) { f =>
+            ((f.bird.y - f.bird.body().stand().to_f64()).to_f32(), f.floor.at(f.bird.x, f.bird.y.to_f32(), f.bird.z).high, f.limbs.snake.out)
+        } ?? (9.0, 0.0, 9.0)
+        end(id)
+        // On the ground, and coiled up.
+        assert last == STAGE_AT[2] && (feet - high).abs() < 0.02 && out < 0.05
     }
 }
 
