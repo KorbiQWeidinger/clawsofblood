@@ -110,7 +110,7 @@ priv fn fought(kind: u32, by: Ray, far: f32, y: f64, mark: u64, fps: f32) -> (i3
     let a = puddrake_moves.Attack { mark }
     if !begin(mut a, kind, mut r, [l]) { return (0, r) }
     for _ in 0..(5.0 * fps).to_u64() {
-        let left = go_on(mut a, mut r, 1.0 / fps)
+        let left = go_on(mut a, mut r, SEA, 1.0 / fps)
         r.step(Wish {}, SEA, left)
         let _ = struck(a, mut l)
     }
@@ -158,14 +158,35 @@ test "Breach reaches the surface from below, never ends in the air, and flies hi
         assert begin(mut a, BREACH, mut r, [l])
         let top = r.y
         while holds(a) {
-            let left = go_on(mut a, mut r, 1.0 / 60.0)
+            let left = go_on(mut a, mut r, near, 1.0 / 60.0)
             r.step(Wish {}, near, left)
             top = std.f64.max(top, r.y)
         }
-        assert top > 2.0
+        assert top > (if from.on == .Land { 1.0 } else { 2.0 })
         for _ in 0..60 { r.step(Wish {}, near, 1.0 / 60.0) }
         assert r.on == from.on && r.y <= std.f32.max(near.ground, near.water).to_f64() + 0.05 && r.y > near.ground.to_f64() - 0.01
     }
+}
+
+test "a Breach never jumps: not over land that rises, nor over a cliff, and it can't begin in the air" {
+    for land in [3.0f32, 0.5, -10.0] {
+        let r = Ray { y: if land < -5.0 { 0.0 } else { -form(0).draft().to_f64() }, on: if land < -5.0 { .Land } else { .Water } }
+        let a = puddrake_moves.Attack {}
+        assert begin(mut a, BREACH, mut r, [])
+        for _ in 0..240 {
+            // Land that slopes up from 2 m ahead, or falls away there.
+            let slope = sat((-r.z.to_f32() - 2.0) / 4.0)
+            let near = if land < -5.0 { Around { ground: 10.0 * -slope, water: -9.0 } } else { Around { ground: mix(-3.0, land, slope), water: 0.0 } }
+            let old = r.y
+            let left = go_on(mut a, mut r, near, 1.0 / 60.0)
+            r.step(Wish {}, near, left)
+            assert (r.y - old).abs() < 0.45 && r.y.to_f32() >= near.ground - 0.01
+        }
+        assert r.on != .Air
+    }
+    let r = Ray { y: 4.0, on: .Air, speed: 6.0 }
+    let a = puddrake_moves.Attack {}
+    assert !begin(mut a, BREACH, mut r, []) && r.stamina == 1.0
 }
 
 test "Undertow pulls toward the ray and leaves alone who is close already" {
@@ -181,7 +202,7 @@ test "Undertow pulls toward the ray and leaves alone who is close already" {
         }
         let hits: u32 = 0
         for _ in 0..180 {
-            let _ = go_on(mut a, mut r, 1.0 / 60.0)
+            let _ = go_on(mut a, mut r, SEA, 1.0 / 60.0)
             if struck(a, mut l) is .Took { hurt: _, push, stun: _ } {
                 hits += 1
                 assert if far > CLOSE { push.z > 1.0 } else { push.length() == 0.0 }
@@ -193,6 +214,10 @@ test "Undertow pulls toward the ray and leaves alone who is close already" {
 
 test "Skip Disc stays low: it passes below whoever flies high" {
     for mark in 0..12u64 { assert fought(SKIP_DISC, afloat(), 10.0, 5.0, mark, 60.0).0 == 0 }
+    // From a little below the surface it still runs along it.
+    let hits: u32 = 0
+    for mark in 0..12u64 { if fought(SKIP_DISC, Ray { y: -3.0 }, 8.0, 0.3, mark, 60.0).0 > 0 { hits += 1 } }
+    assert hits > 6
 }
 
 test "the shared attacks have the numbers of the water dragon" {

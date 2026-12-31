@@ -38,7 +38,7 @@
     const CRIES: Record<number, string> = { 64: 'coralray.breach', 65: 'coralray.undertow', 66: 'coralray.disc' };
     const TALL = .5, home = { yaw: .75, pitch: .24, far: 6.5, focus: [0, 0, 0] as Vec3 };
     /** For moves that need room: how much further away the camera stands, and how far ahead of it it looks, in metres. */
-    const STEPS_BACK: Record<number, [number, number]> = { 5: [1.5, 0], 16: [2.2, 6.8], 18: [2.0, 0], 20: [2.4, 5.5], 64: [2.1, 1], 65: [1.8, 5.5], 66: [2.5, 8.2] };
+    const STEPS_BACK: Record<number, [number, number]> = { 5: [1.5, 0], 16: [2.1, 5.6], 18: [2.0, 0], 20: [2.4, 4.6], 64: [2.0, 1], 65: [1.85, 4.8], 66: [2.3, 6.2] };
     // `free` is the part of the picture above the buttons, in whose middle it moves.
     const draw = (view: View, w: number, h: number, free = 1) => {
       const unit = seen[0], attack = seen.slice(52, 68), [wide, ahead] = STEPS_BACK[now.id ?? 0] ?? [1, 0];

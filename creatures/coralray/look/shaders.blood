@@ -93,7 +93,7 @@ void paint(){
     vec3 q=vRest; float ax=abs(q.x), s=vSpot.x, c=vSpot.y, w=vLeaf.y*.6, m=q.x<0.?-1.:1.;
     float horn=vLeaf.x>.499?(vLeaf.x-.5)*10.:0., tail=vLeaf.x<.495?vLeaf.x/.49:0., head=smoothstep(.62,.95,q.z)*smoothstep(1.05,.85,ax);
     // The line between back and belly wavers a little.
-    float over=vSpot.z+.10*(vn(q.xz*7.)-.5)*(1.-.6*head), side=sat(smoothstep(-.030,.030,over)+step(.05,horn)+smoothstep(.02,.10,tail));
+    float over=vSpot.z+.10*(vn(q.xz*7.)-.5)*(1.-.6*head), side=sat(smoothstep(-.030,.030,over)+step(.05,horn)+smoothstep(.10,.34,tail+.10*(vn(q.xz*9.)-.5)));
     // Out on the wing the skin gets thin: first a clear blue, then coral toward the tip and the edges.
     float out_=smoothstep(.30,.74,s), edge=smoothstep(.17+.10*s,.0,w+.05*(vn(q.xz*6.)-.5)), wing=smoothstep(.26,.44,s), warm_=sat(max(smoothstep(.66,1.02,s+.10*(vn(q.xz*5.+7.)-.5)),edge*wing*(.62+.38*smoothstep(.5,.8,s))));
     warm_=max(warm_,smoothstep(2.6,4.3,horn+.5*(vn(q.yz*9.)-.5)));
@@ -128,25 +128,23 @@ void paint(){
     { float on=smoothstep(.46,.54,s)*smoothstep(.90,.80,s), run=.65+.55*smoothstep(.55,1.,sin(s*9.-t*2.2-2.)); a=max(a,glow(abs(c-.330-.12*sin(s*8.6-3.2))*chord,.010)*on*vec2(1.,.8)*run); }
     a=max(a,glow(abs(length(p-vec2(1.92,.16))-.060),.011)); a=max(a,glow(abs(length(p-vec2(2.16,-.34))-.044),.009)); a=max(a,glow(length(p-vec2(1.92,.16))-.012,.008)); a=max(a,glow(abs(length(p-vec2(1.40,-.42))-.050),.010));
     if(q.y>.1&&q.z>.5&&ax<.45){ vec2 k=vec2(q.x,.72*(q.y-.375)-.70*(q.z-1.19)); float r=length(k), an=atan(k.x,k.y); a=max(a,glow(abs(r-.165-.020*an),.017)*smoothstep(-2.0,-1.6,an)*smoothstep(2.3,1.9,an)); vec2 k2=k+vec2(.012,-.004); float r2=length(k2), a2=atan(-k2.x,-k2.y+.02); a=max(a,glow(abs(r2-.082-.014*a2),.015)*smoothstep(-2.1,-1.7,a2)*smoothstep(1.7,1.3,a2)); }
-    { float k=smoothstep(.0,.3,tail); a=max(a,vec2(0.)*k); }
     mid=mix(mid,vec3(0.),a.x*.85); light=mix(light,vec3(0.),a.x*.85); dark=mix(dark,vec3(0.),a.x*.85); add+=mix(CYAN,vec3(.78,.98,1.),a.x*.62)*a.x*min(1.25,shine)+CYAN*a.y*.34*shine*(1.-a.x);
     // The mouth. Its line is mirrored in `Plan.lips`, the edges of the lips in `LIP`.
     float u=min(ax/MOUTH.z,1.4), line=MOUTH.x+MOUTH.y*u*u, front=smoothstep(MOUTH.w-.04,MOUTH.w+.05,q.z)*smoothstep(MOUTH.z+.03,MOUTH.z-.02,ax), ink=smoothstep(.017,.006,abs(q.y-line))*front;
-    ink=max(ink,.75*smoothstep(.060,.035,length(vec2((ax-MOUTH.z-.01)*.7,q.y-MOUTH.x-MOUTH.y*1.02)))*smoothstep(.95,1.,q.z)*step(q.y,line+.2)*.6);
     // The lower lip catches the light.
     mid*=1.+.10*smoothstep(.05,.02,abs(q.y-line+.045))*front;
-    float maw=smoothstep(.06,.18,vJaw)*smoothstep(.94,.80,vJaw)*step(abs(q.y-line),.012)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.5);
+    float maw=smoothstep(.06,.18,vJaw)*smoothstep(.985,.93,vJaw)*step(abs(q.y-line),.012)*smoothstep(2.,4.,length(fwidth(vP).yz)/max(fwidth(vRest.y),1e-5));
     // The nostrils, two small dents above the mouth.
     { vec2 h=vec2(ax-.150,q.y-line-.150)/vec2(.026,.018); ink=max(ink,.8*smoothstep(1.2,.7,length(h))*step(1.2,q.z)); }
     // A black line round the opening of the eye. Mirrored in `lids` and `Plan.eye_axes`.
     vec3 e=vec3(ax,q.yz)-EYE_AT; float sa=sin(EYE_WAY.y),ca=cos(EYE_WAY.y),sb=sin(EYE_WAY.z),cb=cos(EYE_WAY.z); vec2 k=vec2(dot(e,vec3(ca,0.,-sa)),dot(e,vec3(-sa*sb,cb,-ca*sb)))/EYE_WAY.x; float z=dot(e,vec3(sa*cb,sb,ca*cb))/EYE_WAY.x;
-    float l=length(k/vec2(.90,k.y>0.?.76:.80)), on=step(.05,z)*step(horn,.02); ink=max(ink,on*smoothstep(mix(1.11,1.19,smoothstep(-.3,.5,k.y)),1.04,l));
-    add+=vec3(.12,.26,.38)*on*smoothstep(1.19,1.27,l)*smoothstep(1.52,1.32,l)*smoothstep(-.1,.7,k.y);
+    float l=length(k/vec2(.90,k.y>0.?.76:.80)), on=step(.05,z)*step(horn,.02); ink=max(ink,on*smoothstep(mix(1.16,1.24,smoothstep(-.3,.5,k.y)),mix(1.12,1.19,smoothstep(-.3,.5,k.y)),l));
+    add+=vec3(.12,.26,.38)*on*smoothstep(1.22,1.29,l)*smoothstep(1.54,1.36,l)*smoothstep(-.1,.7,k.y);
     // Below the eye runs a pale rim, as in the picture.
-    { float rim_=on*smoothstep(1.16,1.24,l)*smoothstep(1.48,1.36,l)*smoothstep(.2,-.3,k.y); mid=mix(mid,vec3(.70,.78,.86),rim_*.8); light=mix(light,vec3(.95,.98,1.),rim_*.8); dark=mix(dark,vec3(.28,.36,.48),rim_*.8); }
+    { float rim_=on*smoothstep(1.17,1.24,l)*smoothstep(1.50,1.37,l)*smoothstep(.2,-.3,k.y); mid=mix(mid,vec3(.70,.78,.86),rim_*.8); light=mix(light,vec3(.95,.98,1.),rim_*.8); dark=mix(dark,vec3(.28,.36,.48),rim_*.8); }
     dark=mix(dark,vec3(.008,.012,.030),ink); mid=mix(mid,vec3(.016,.022,.050),ink); light=mix(light,vec3(.05,.07,.12),ink); add*=1.-ink; rim*=1.-.8*ink; dye*=1.-ink;
-    vec3 red=mix(vec3(.10,.018,.030),vec3(.72,.24,.22),smoothstep(.45,.85,vJaw)); dark=mix(dark,red*.7,maw); mid=mix(mid,red,maw); light=mix(light,red*1.1,maw); add*=1.-maw; rim*=1.-maw; dye*=1.-maw;
-    gloss=mix(.25,.75,side)*(1.-ink)*(1.-maw); rim*=mix(.60,1.,side);
+    vec3 red=mix(vec3(.17,.030,.040),vec3(.86,.36,.32),smoothstep(.50,.62,vJaw-.55*ax*ax)); dark=mix(dark,red*.7,maw); mid=mix(mid,red,maw); light=mix(light,red*1.1,maw); add*=1.-maw; rim*=1.-maw; dye*=1.-maw;
+    gloss=mix(.25,.75,side)*(1.-ink)*(1.-maw)*(1.-.6*out_); rim*=mix(.60,1.,side);
   } else if(vKind==3){
     // The fin of the tail: blue at its root, coral at its edge.
     float u=vSpot.x, ray=vLeaf.y, v=vSpot.y, c=sat(smoothstep(.20,.62,u)+.12*(vn(vec2(u*7.,v*9.))-.5)); vec3 web=mix(vec3(.030,.085,.220),vec3(.060,.300,.460),smoothstep(0.,.5,u)), hot=mix(CORAL,PEACH,smoothstep(.55,1.,u)); mid=mix(web,hot,c);
@@ -155,7 +153,7 @@ void paint(){
   } else {
     // The eye. `s` is the place on the ball: outward, up, out of the head.
     vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
-    float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.66,-.60,shut)-.05*k.x, low=bow*mix(-.86,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
+    float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.56,-.52,shut)-.05*k.x, low=bow*mix(-.86,-.54,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // It looks ahead, though the ball sits on the side of the head.
     vec2 g=vec2(gaze.x*m-.24,gaze.y+.01), q=k-g; float r=length(q*vec2(1.06,1.)), an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
     vec3 iris=mix(vec3(.64,.25,.015),vec3(1.,.72,.12),smoothstep(.40,-.55,q.y))*(.80+.18*fib+.22*fine); iris=mix(iris,vec3(.17,.06,.01),smoothstep(.56,.68,r)); iris+=vec3(.45,.26,.03)*smoothstep(.09,.0,abs(r-.49))*smoothstep(.3,-.5,q.y); iris*=vec3(1.,1.+.12*kin[2].x,1.+.10*kin[2].x);
@@ -164,7 +162,7 @@ void paint(){
     c=mix(c,vec3(.98,.99,1.),smoothstep(1.12,.88,length((q-vec2(-.16*m,.19))/vec2(.135,.115)))); c+=vec3(.5,.72,.85)*smoothstep(1.2,.2,length((q-vec2(.17*m,-.22))/vec2(.085,.060)))*.55;
     c+=vec3(.12,.40,.50)*smoothstep(.14,.0,abs(length(k)-.80))*smoothstep(-.1,-.7,k.y)*.5;
     c*=mix(.35,1.,smoothstep(1.0,.80,length(k/vec2(.90,k.y>0.?.76:.80))));
-    vec3 lid=dyed(mix(vec3(.030,.080,.220),vec3(.100,.230,.480),lit)); lid=mix(vec3(.012,.016,.035),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
+    vec3 lid=dyed(mix(vec3(.030,.085,.240),vec3(.150,.340,.660),smoothstep(-.7,.8,k.y+.25*lit))); lid+=vec3(.10,.20,.30)*smoothstep(.45,.0,length((k-vec2(-.15*m,.38))/vec2(1.3,1.)))*shut; lid=mix(vec3(.012,.016,.035),lid,smoothstep(.02,.08,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
   }
   dark=mix(dark,dyed(dark),dye); mid=mix(mid,dyed(mid),dye); light=mix(light,dyed(light),dye);
   float shade=mix(.45,1.,open); vec3 c=mix(dark,mid,smoothstep(.0,.52,lit*shade)); c=mix(c,light,smoothstep(.45,1.,lit)*shade*.85); c*=mix(.62,1.,open);

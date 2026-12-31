@@ -70,8 +70,8 @@ pub fn Show.new(which: u32) -> Show {
     let f = form(0)
     let s = Show { which, ray: if which == CRAWL { Ray { on: .Land } } else { Ray { y: -(f.draft() + deep(which)).to_f64(), speed: match which { GLIDE => 3.0, SWIM | CURVE | DIVE | SAIL => 6.0, _ => 0.0 } } } }
     s.high = s.ray.y.to_f32()
-    // A little of it is over already, so that it does not begin with a jerk.
-    for _ in 0..90 { s.go(1.0 / 60.0) }
+    // A little of it is over already, so that it does not begin with a jerk, but no attack yet.
+    for _ in 0..(if which > CRAWL { 40u32 } else { 90u32 }) { s.go(1.0 / 60.0) }
     s.time = 0.0
     s.round = 0.0
     s.attack = puddrake_moves.Attack {}
@@ -86,7 +86,7 @@ pub fn Show.go(mut s: Show, dt: f32) {
         // It never tires here.
         s.ray.stamina = 1.0
         s.ray.worn = false
-        let free = if s.which > CRAWL { s.fight(t) } else { t }
+        let free = if s.which > CRAWL { s.fight(near, t) } else { t }
         s.ray.step(wish, near, free)
         if s.ray.on == .Water && s.which != DIVE && !holds(s.attack) { s.ray.y += ((s.ray.depth - deep(s.which)) * ease(2.0, t)).to_f64() }
         s.pose.follow(s.ray, s.attack, t)
@@ -101,7 +101,7 @@ pub fn Show.go(mut s: Show, dt: f32) {
 }
 
 /// One attack again and again, at a new crystal each time.
-priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
+priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
     let k = facts(s.which)
     let begins: f32 = 0.9
     let before = s.round
@@ -112,7 +112,7 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
     if s.round > begins + k.lasts + 0.6 || s.gem.who == 0 {
         s.round = 0.0
         before = 0.0
-        let far: f32 = match s.which { BREACH => 7.5, RING_WAVE => 4.0, UNDERTOW => 9.0, WHIRLPOOL => 8.0, SKIP_DISC => 14.0, _ => 11.0 }
+        let far: f32 = match s.which { BREACH => 7.5, RING_WAVE => 4.0, UNDERTOW => 8.0, WHIRLPOOL => 7.0, SKIP_DISC => 10.5, _ => 9.0 }
         let (sy, cy) = std.f32.sin_cos(s.ray.yaw)
         let m = s.ray.mouth()
         s.gem = puddrake_moves.Life { x: m[0] + (sy * far).to_f64(), y: 0.55, z: m[2] - (cy * far).to_f64(), wide: 0.6, who: 1 }
@@ -130,7 +130,7 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
         }
         s.cry = s.which
     }
-    let left = go_on(mut s.attack, mut s.ray, dt)
+    let left = go_on(mut s.attack, mut s.ray, near, dt)
     match struck(s.attack, mut s.gem) {
         .Took { hurt: _, push, stun: _ } => {
             s.hit = 0.0
