@@ -51,7 +51,12 @@ pub fn Target.step(mut t: Target, dt: f32) {
 
 /// Lets attack `a` hit it. Returns whether it was hit or missed right now.
 pub fn Target.meet(mut t: Target, mut a: Strikes) -> bool {
-    match a.strike(mut t.life) {
+    let done = a.strike(mut t.life)
+    t.takes(done)
+}
+/// What an attack has just done to it.
+pub fn Target.takes(mut t: Target, done: Struck) -> bool {
+    match done {
         .Hit { hurt, push: _, stun } => {
             if stun > 0.0 { t.held = stun }
             t.lost = if t.hit < 0.3 { t.lost + hurt } else { hurt }
