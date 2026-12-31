@@ -24,8 +24,17 @@ const COMES_BY: f32 = 0.38
 const STAIR: f32 = 2.5
 /// So far around it there has to be ground where it is thrown back to, in metres.
 const INLAND: f64 = 1.3
-/// Nobody higher than this over the pool of a whirlpool is caught by it.
-const SPOUT: f64 = 4.5
+/// How high the water of a whirlpool and its spray stand over the pool and in the spout over its middle, and how wide that is, in metres.
+const BRIM: f32 = 2.4
+const SPOUT: f32 = 3.8
+const SPOUT_WIDE: f32 = 1.4
+/// The ring wave is this high for a dragon of the first size and so much higher for each time as large.
+const CREST: f32 = 1.05
+const CREST_MORE: f32 = 0.35
+/// Whoever is so far below the foot of a wave is not reached by it, on a slope or under a rock.
+const UNDER: f32 = 1.5
+/// So far beside its target a jet goes when it misses.
+const JET_ASIDE: f32 = 2.2
 /// The tsunami tells in `Attack.far` how high above the ground or the water it began, counted from this.
 const LEVEL: f32 = 10.0
 /// So many metres somebody else's height may differ from what he tells.
@@ -485,7 +494,7 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
                 to.y = 0.0
             } else if a.kind == puddrake_moves.TIDE_JET {
                 // A jet that misses goes past where everybody can see it.
-                if a.missed { to = to.add(math.Vec3.new(-over.z, 0.0, over.x).scale(past_by(a.kind))) }
+                if a.missed && a.aimed != 0 { to = to.add(math.Vec3.new(-to.z, 0.0, to.x).scale(JET_ASIDE / std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.1))) }
                 out.finds = if a.aimed != 0 && !a.missed { 31 } else { 0 }
             }
             out.far = std.f32.max(to.length(), 0.1)
@@ -493,6 +502,36 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
         },
     }
     out
+}
+
+/// The drops or parts of a jet that have got to its target since the last step: how many hit, whether any went past, and how it
+/// pushes. Each is counted once, however he moves meanwhile.
+priv fn hoozap_moves.Attack.arrives(mut a: hoozap_moves.Attack, w: puddrake_moves.Attack) -> (u32, bool, math.Vec3, f32) {
+    let jet = a.kind == puddrake_moves.TIDE_JET
+    let hits: u32 = 0
+    let missed = false
+    while a.landed < w.facts.parts && a.time >= (if jet { w.jet_lands(a.landed) } else { w.ball_lands(a.landed) }) {
+        if (w.finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
+        // All of a jet goes past together.
+        a.landed = if jet && missed { w.facts.parts } else { a.landed + 1 }
+    }
+    (hits, missed, w.way.scale(if jet { 2.0 } else { 1.5 }), 0.0)
+}
+
+/// Whether `l` is as high as the water of a wave or a pool stands where he is.
+priv fn puddrake_moves.Attack.stands(w: puddrake_moves.Attack, l: hoozap_moves.Life) -> bool {
+    let up = (l.y - w.ground).to_f32()
+    let high = match w.kind {
+        puddrake_moves.RING_WAVE => CREST + CREST_MORE * w.unit / 0.30,
+        puddrake_moves.TSUNAMI => w.wall_high((l.x - w.from[0]).to_f32() * w.way.z - (l.z - w.from[2]).to_f32() * w.way.x),
+        puddrake_moves.WHIRLPOOL => {
+            let x = (l.x - w.from[0]).to_f32() - w.way.x * w.far
+            let z = (l.z - w.from[2]).to_f32() - w.way.z * w.far
+            if x * x + z * z < (SPOUT_WIDE + l.wide) * (SPOUT_WIDE + l.wide) { SPOUT } else { BRIM }
+        },
+        _ => return true,
+    }
+    up - l.wide < high && up + l.wide > -UNDER
 }
 
 /// Lets one of its attacks reach `l` in the last step, see [[strike]].
@@ -517,15 +556,16 @@ fn soak(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.St
         if l.struck == a.mark { return .Nothing }
         // It may come a moment late: whoever comes toward the wave would slip through between two steps.
         w.before = std.f32.max(0.0, w.before - DELAY)
-    } else if a.kind == puddrake_moves.WHIRLPOOL && l.y > a.now[1] + SPOUT { return .Nothing }
-    let (parts, missed, push, stun) = w.touch(there)
+    }
+    if !w.stands(l) { return .Nothing }
+    let (parts, missed, push, stun) = if a.kind == puddrake_moves.DROP_SHOT || a.kind == puddrake_moves.TIDE_JET { if mine { a.arrives(w) } else { return .Nothing } } else { w.touch(there) }
+    // Whoever is in the pool is hurt each time it turns.
+    if a.kind == puddrake_moves.WHIRLPOOL && missed { parts += 1 }
     if parts == 0 && !missed { return .Nothing }
     if once {
         l.struck = a.mark
-        // The dice for his target have been cast when it began.
-        let far = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32())
-        let hits = if mine { !a.missed } else { hoozap_moves.dice(a.mark, l.who) < hoozap_moves.chance_within(a.of.reach, hoozap_moves.Life { go: math.Vec3.new(0.0, 0.0, 0.0), ..l }, a.way, far.length()) }
-        if !hits || l.evade >= 1.0 { return .Missed }
+        // The dice only say where a dash goes. Whoever a wave is seen to reach it hits, unless he is out of the world just then.
+        if mine && a.missed && a.of.place == hoozap_moves.DASH || l.evade >= 1.0 { return .Missed }
         let (push, stun) = w.push(there)
         return l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), push, stun)
     }
@@ -539,11 +579,19 @@ fn soak(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.St
 /// Numbers of one attack in [[waters]]: what `Attack.show` in creatures/puddrake/moves writes, then where its owner's soles are, seen from the camera, his form, and 1 if it began under water.
 pub const POURS: u64 = 21
 
+/// The attack as it is drawn while `b` makes it.
+fn poured(a: hoozap_moves.Attack, b: hoozap_moves.Bird) -> puddrake_moves.Attack {
+    let now = a
+    // The jet goes on coming out of its mouth while it flies.
+    if a.kind == puddrake_moves.TIDE_JET { now.from = [b.x, b.y, b.z] }
+    wave(now)
+}
+
 priv fn pouring(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
     if rules.family_of_attack(a.kind) != DRAGONS || a.time > a.of.lasts { return }
     let y = b.y - b.body().stand().to_f64()
     let one: [f32; 16] = [0.0; 16]
-    wave(a).show(b.x, y, b.z, mut one, 0)
+    poured(a, b).show(b.x, y, b.z, mut one, 0)
     if one[0] == 0.0 { return }
     for v in one { all.push(v) }
     all.push((b.x - c.x).to_f32())
