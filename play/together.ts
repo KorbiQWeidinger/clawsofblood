@@ -345,7 +345,7 @@ const Account = (() => {
 
 // The dot at the top left, and the page in the menu.
 (() => {
-  const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.className = 'ring'; dot.type = 'button'; dot.hidden = true; dot.append(metres, count); document.body.append(dot);
+  const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.className = 'ring'; dot.type = 'button'; dot.hidden = true; const sign = document.createElement('i'); sign.className = 'people'; dot.append(metres, sign, count); document.body.append(dot);
   // A drop says how many players are close: grey with nobody, green once somebody is (Korbi, 31 December 2026).
   const NOBODY: Blood = { clears: [.72, .76, .80], body: [.20, .22, .25], metal: 0 }, SOMEBODY: Blood = { clears: [.25, .95, .45], body: [.02, .34, .12], metal: 0 }; Rings.full(dot, () => Together.near ? SOMEBODY : NOBODY);
   dot.addEventListener('click', () => Menu.open('together'));
