@@ -97,6 +97,20 @@ pub struct Life {
     pub last: u64 = 0
     /// Whether whoever plans an attack has it in his picture right now.
     pub seen: bool = false
+    /// Whether nobody can aim at him now. What is already under way, and what reaches all around, still finds him.
+    pub hid: bool = false
+    /// How much of a hit gets through his guard, which way he holds it, and the cosine of the angle up to which it covers him to
+    /// each side. Without a way it covers him all around.
+    pub through: f32 = 1.0
+    pub guards: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub open: f32 = 1.0
+}
+
+/// How much of a hit gets through to him that comes from `from`.
+pub fn Life.bears(l: Life, from: [f64; 3]) -> f32 {
+    if l.through >= 1.0 || l.guards.length() < 0.5 { return l.through }
+    let to = math.Vec3.new((from[0] - l.x).to_f32(), (from[1] - l.y).to_f32(), (from[2] - l.z).to_f32())
+    if to.dot(l.guards) >= to.length() * l.open { l.through } else { 1.0 }
 }
 
 @derive(Copy)
@@ -148,6 +162,8 @@ pub fn Attack.holds(a: Attack) -> bool { a.kind == THUNDER && a.time < APART + G
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { a.facts().lasts }) }
 /// The plain facts of it, whichever family it is from.
 pub fn Attack.facts(a: Attack) -> Numbers { if a.kind <= KINDS { numbers(facts(a.kind)) } else { a.of } }
+/// Seconds until nothing is left of it, below 0 when that is so already.
+pub fn Attack.left(a: Attack) -> f32 { if a.over() { -1.0 } else { a.facts().lasts - a.time } }
 /// How much of a charge can be seen in him: it grows until the attack leaves him, and is gone soon after. From 0 to 1.
 pub fn Attack.charge(a: Attack) -> f32 {
     if a.kind <= THUNDER { return 0.0 }
@@ -395,10 +411,8 @@ pub fn Attack.step(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
             // Until it leaves him it goes with him, and so does the middle of a shock.
             let of = a.facts()
             let w = of.windup
-            // Only his own shock goes on with him; what others let go runs on from where it began.
-            let along = of.place == BURST && a.kind <= KINDS
-            if along || a.time < w {
-                let on = b.way().scale(b.speed * (if along { dt } else { w - a.time }))
+            if of.follows || a.time < w {
+                let on = b.way().scale(b.speed * (if of.follows { dt } else { w - a.time }))
                 a.from = [b.x + on.x.to_f64(), b.y + on.y.to_f64(), b.z + on.z.to_f64()]
             }
             a.time = std.f32.min(a.time + dt, 1000.0)
@@ -470,8 +484,8 @@ pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
     done
 }
 
-/// How hard it hits `l`: the strength of whoever began it, and how the two elements meet.
-pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * rules.meets(a.facts().element, l.element) }
+/// How hard it hits `l`: the strength of whoever began it, how the two elements meet, and what gets through a guard.
+pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * rules.meets(a.facts().element, l.element) * l.bears(a.from) }
 /// What it takes from `l` when it does `hurt` percent.
 pub fn Attack.takes(a: Attack, l: Life, hurt: i32) -> i32 { std.f32.round(hurt.to_f32() * a.force(l)).to_i32() }
 /// What the first `n` feathers take from `l` together. So all six together come out right, though each takes whole numbers.

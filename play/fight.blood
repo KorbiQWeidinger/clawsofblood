@@ -52,6 +52,8 @@ pub struct Fighter {
     pub gone: f32 = -1.0
     /// The shell around him that throws half of a hit back.
     pub shield: hoozap_moves.Shield = hoozap_moves.Shield {}
+    /// What his attacks and those of others leave with him for a while.
+    pub lasting: Lasting = Lasting {}
     pub level: u32 = 5
     /// What he is made of. It decides which attacks are strong against him.
     pub element: u32 = hoozap_moves.STORM
@@ -76,7 +78,13 @@ pub fn Fighter.glows(f: Fighter) -> f32 { if facts(f.kind).place == hoozap_moves
 /// How he looks to the attacks of others. On his jump nothing can hit him. Attacks take no more than somebody has, so behind
 /// a shield, which halves what they take, he seems to have twice as much.
 pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) -> hoozap_moves.Life {
-    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), back: tail_of(b), evade: if hidden(a) { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
+    f.lasting.guard(hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), back: tail_of(b), evade: if hidden(a) { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }, b.yaw)
+}
+
+/// What stands around him or hides him since his attack `a`. Call it after each step.
+pub fn Fighter.rises(mut f: Fighter, a: hoozap_moves.Attack) {
+    f.shield.rise(a)
+    f.lasting.rise(a)
 }
 
 /// Lets `dt` seconds pass for his health.
@@ -86,6 +94,7 @@ pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.stunned -= dt
     f.proof -= dt
     f.shield.wait(dt)
+    f.lasting.wait(dt)
     if f.wind >= 0.0 { f.wind += dt }
     if !f.alive() {
         f.gone += dt
@@ -116,15 +125,20 @@ pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
     f.since = 0.0
     f.met = 1.0
     f.by = by
+    f.lasting.shows()
     if f.health > 0 { return false }
     f.gone = 0.0
     f.wind = -1.0
     f.shield.end()
+    f.lasting.end()
     true
 }
 
-/// The hit he just suffered came from attack `a`: how it met his element shows in him. Call it right after `suffer`.
-pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) { f.met = hoozap_moves.meets(a.facts().element, f.element) }
+/// The hit he just suffered came from attack `a`: how it met his element shows in him, and it may leave him slower. Call it right after `suffer`.
+pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) {
+    f.met = hoozap_moves.meets(a.facts().element, f.element)
+    if f.alive() { f.lasting.chill(a.kind) }
+}
 
 /// The same when the shell of `by` threw it back at him: `hurt` along `way`. It is no attack of its own, so his own shell
 /// does not meet it, and it says nothing about which attack hit him last.
@@ -219,9 +233,12 @@ priv fn free_dive(plan: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood) -> 
     (k, room[k])
 }
 
+/// Those of `lives` somebody can aim at.
+pub fn aimable(lives: [hoozap_moves.Life]) -> Vec<hoozap_moves.Life> { [l for l in lives if !l.hid] }
+
 /// Begins attack `kind`, which finds its target among `lives`. Returns whether he could.
 pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, m: Limbs, kind: u32, mut floor: Floor, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
-    let p = plan(a, kind, b, wish, lives, 0)
+    let p = plan(a, kind, b, wish, aimable(lives), 0)
     let .Some((k, room)) = m.way_of(mut p, b, mut floor, wood, lives) else { return false }
     a.start(mut b, p, k, room)
 }
@@ -301,6 +318,8 @@ pub struct Seen {
     /// Whom he goes for, whether he can be fought at all, and how many already go for him.
     pub foe: u32 = 0
     pub ready: bool = true
+    /// Whether nobody can aim at him now. Whoever goes for him already stays after him.
+    pub hid: bool = false
     pub hunted: u32 = 0
     /// Seconds until somebody may strike at him again.
     pub spared: f32 = 0.0
@@ -353,9 +372,11 @@ pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE
 /// Whether an attack of somebody this strong could finish off `l`. In a fight the player leaves to the computer such an
 /// attack misses when it comes from the one who is to lose, who has `form`. All others hit or miss as always.
 pub fn near_end(l: hoozap_moves.Life, form: u32, might: f32) -> bool {
+    // A guard may not cover him on every side.
+    let bare = hoozap_moves.Life { through: 1.0, ..l }
     let most: i32 = 0
     for kind in form_of(form).knows {
-        if open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(l, facts(kind).hurt)) }
+        if open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(bare, facts(kind).hurt)) }
     }
     l.health <= most + 1
 }
@@ -412,7 +433,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         let best: f32 = 1.0e9
         let next: u32 = 0
         for o in all {
-            if o.friend || !o.ready || o.hunted >= HUNTERS { continue }
+            if o.friend || !o.ready || o.hid || o.hunted >= HUNTERS { continue }
             let threat = false
             for q in all { if q.friend && q.who == o.foe && q.far < NOTICE * 1.4 { threat = true } }
             let mine = o.foe == me.who
@@ -427,7 +448,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         return .Fly
     }
     let .Some(o) = foe else { return .Fly }
-    if m.pause > 0.0 || m.shaken > SHAKEN[1] || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
+    if m.pause > 0.0 || m.shaken > SHAKEN[1] || me.wind >= 0.0 || !free || o.hid || o.spared > 0.0 { return .Fly }
     let k = luck(me.who, beat, 6)
     let kind = if walks(b) { choose_on_foot(set, b, o.bird, k) } else { choose(b, o.bird, k) }
     if kind == 0 || b.stamina < facts(kind).cost / b.reserve { return .Fly }
