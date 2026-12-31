@@ -95,3 +95,79 @@ test "the one world: somebody new appears in Voltwood, and beside a friend where
         }
     }
 }
+
+test "the one world: a snake crosses every border, goes over lava, and no water keeps it" {
+    let n: u64 = 0
+    let seen: [bool; 4] = [false; 4]
+    for (x, z, _, _) in on_borders() {
+        n += 1
+        if n % 30 != 1 { continue }
+        for way in [-1.0f64, 1.0] {
+            let b = hoozap_moves.Bird { swift: SWIFT, x: x - way * 25.0, z, yaw: (way * 1.5707963).to_f32(), on: .Ground }
+            dress(mut b, 7)
+            b.y = (under(b.x, 60.0, z) + 1.0).to_f64()
+            let (m, floor) = (Limbs {}, Floor {})
+            for i in 0..1500u32 {
+                let w = hoozap_moves.Wish { go: 1.0, aim: (way * 1.5707963).to_f32() + 0.6 * std.f32.sin(i.to_f32() * 0.01), flap: if i % 120 < 10 { 1.0 } else { 0.0 } }
+                m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+                let _ = Wood {}.hold(mut b)
+                assert b.y > SEA.to_f64() - 1.0 && b.y.to_f32() < under(b.x, 90.0, b.z) + 25.0
+                if !m.air {
+                    let s = spot(if border.here(b.x, b.z) == border.VOLTWOOD { border.CORALMERE } else { border.here(b.x, b.z) }, b.x, b.z)
+                    if border.here(b.x, b.z) != border.VOLTWOOD { assert (b.y.to_f32() - b.body().stand() - s.top()).abs() < 0.8 }
+                }
+                seen[border.here(b.x, b.z).to_u64()] = true
+            }
+        }
+    }
+    if border.OPEN { assert seen[border.CORALMERE.to_u64()] && seen[border.CINDERSCAR.to_u64()] && seen[border.VOLTWOOD.to_u64()] }
+}
+
+test "the one world: a snake that arrives over deep water is thrown to firm ground and stays there" {
+    if !border.OPEN { return }
+    for k in 0..48u64 {
+        let (x, z) = (700.0 + (k % 8).to_f64() * 40.0, (k / 8).to_f64() * 70.0 - 140.0)
+        if !too_deep(x, z) { continue }
+        let b = hoozap_moves.Bird { swift: SWIFT, x, y: 12.0, z }
+        dress(mut b, 7)
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        let at = (1.0e9f64, 0.0f64)
+        // A minute at most, until it has been ashore for two seconds.
+        let ashore: u32 = 0
+        for _ in 0..3600 {
+            if (b.x - at.0).abs() + (b.z - at.1).abs() > 10.0 {
+                at = (b.x, b.z)
+                wood = Wood {}
+                wood.beyond(b.x, b.z)
+            }
+            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
+            assert b.y < 20.0
+            ashore = if m.air || too_deep(b.x, b.z) { 0 } else { ashore + 1 }
+            if ashore == 120 { break }
+        }
+        assert ashore == 120
+    }
+}
+
+test "the one world: no ground is higher than its biome says" {
+    if !border.OPEN { return }
+    for i in -150i64..150 {
+        for j in -150i64..150 {
+            let (x, z) = (i.to_f64() * 23.0, j.to_f64() * 23.0)
+            let biome = border.here(x, z)
+            assert biome == border.VOLTWOOD || spot(biome, x, z).top() < summit(biome) - 1.0
+        }
+    }
+}
+
+test "the one world: the wild ones appear in Voltwood only" {
+    if !border.OPEN { return }
+    for (x, z) in [(900.0f64, 0.0f64), (-1100.0, 0.0), (400.0, 300.0), (-500.0, -200.0)] {
+        for k in 0..6 {
+            let f = Flock {}
+            f.gather(x, z, k.to_f64() * 700.0, true)
+            for w in f.all { assert border.here(w.bird.x, w.bird.z) == border.VOLTWOOD }
+        }
+    }
+}

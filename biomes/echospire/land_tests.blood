@@ -62,6 +62,12 @@ test "one can walk from the rivers up to the high country" {
     assert(joined * 100 > all * 55)
 }
 
+test "a bridge ends where the wall itself is" {
+    let all = bridges_in(-3000.0, -3000.0, 3000.0, 3000.0)
+    assert(all.len() > 200)
+    for b in all { for (x, z) in [(b.ax, b.az), (b.bx, b.bz)] { assert(lie_of(x, z, []).f > 31.5) } }
+}
+
 test "a bridge starts and ends on its walls, with room below it" {
     let all = bridges_in(-700.0, -700.0, 700.0, 700.0)
     assert(all.len() > 15)
@@ -75,6 +81,11 @@ test "a bridge starts and ends on its walls, with room below it" {
         assert(height_below(x, b.deck(0.5).to_f64() + 1.0, z) > b.deck(0.5) - 0.1)
         assert(height_below(x, b.deck(0.5).to_f64() - b.thick(0.5).to_f64() - 1.0, z) < b.deck(0.5) - 8.0)
         assert(within_stone(x, b.deck(0.5).to_f64() - 1.0, z) == 1)
+        // Its skin looks outward: up from the way, down from the arch.
+        let m = Mesh.new(0)
+        arch(mut m, b, x, z, 0)
+        let mid = b.deck(0.5) - 0.5 * b.thick(0.5)
+        for c in m.corners { if c.pos.x.abs() + c.pos.z.abs() < 1.5 { assert((c.pos.y - mid) * c.nor.y > 0.0) } }
     }
 }
 

@@ -166,6 +166,16 @@ pub fn Snake.shift(mut s: Snake, by: [f64; 3]) {
     for i in 0..PATH { for k in 0..3 { s.trail[i][k] += by[k] } }
 }
 
+/// Lets its trail hang at most this steeply above or below it, as metres up for each metre back: whoever falls or springs
+/// takes his body along.
+pub fn Snake.drape(mut s: Snake, steep: f32) {
+    let pace = body(s.stage).pace()
+    for i in 0..PATH {
+        let most = ((s.since + pace * i.to_f32()) * steep).to_f64()
+        s.trail[i][1] = std.f64.clamp(s.trail[i][1], s.y - most, s.y + most)
+    }
+}
+
 /// A place of the world as the snake sees it from the foot of its neck: to its left, up and ahead.
 pub fn Snake.seen(s: Snake, p: [f64; 3]) -> math.Vec3 {
     let (sn, cs) = std.f32.sin_cos(s.yaw)

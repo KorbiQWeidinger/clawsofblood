@@ -38,7 +38,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## Colours of a creature
 
-`Look.wear(traits)` takes the numbers of `hoozap_traits` and sets the theme: a base from the coat, an accent from the lightning, light text. Lightness is set in OKLCH, so red reads as well as blue. The device keeps the last theme, so the lists have it too. A second species needs its own way from its dyes to `theme`.
+`Look.wear(traits)` takes the numbers of `hoozap_traits` and sets the theme: a base from the coat, an accent from the lightning, light text. Lightness is set in OKLCH, so red reads as well as blue. The device keeps the last theme, so the lists have it too. Every species writes its traits in the same order, so all of them get their theme the same way.
 
 ## The game's menu
 
@@ -54,7 +54,7 @@ Points of a level are spent on the first screen (Korbi, 30 December 2026: a page
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
-`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have. The switch between the forms stands under the name from the second form on; in a fight it shakes and changes nothing.
+`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once one of your creature's species has been won, and only those of rarities you have. Under the name stand the switch between your species, from the second one on, and the switch between the forms, from the second form on; in a fight both shake and change nothing.
 
 ## A 3D page
 

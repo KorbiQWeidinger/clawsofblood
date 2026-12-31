@@ -1,6 +1,12 @@
 /// Fights end, they are fair, and they come out the same for everyone who calculates them.
 namespace play
 
+/// An owl begins an attack, see [[launch]].
+fn sent(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, kind: u32, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
+    let floor = Floor {}
+    launch(mut a, mut b, Limbs {}, kind, mut floor, wood, wish, lives)
+}
+
 /// A piece of the sky high above the forest with wild ones in it: `who` of family `family`, `far` metres ahead.
 priv fn meet_at(mut f: Flock, seed: u32, family: u32, x: f64, z: f64, yaw: f32) {
     let w = settle(seed, (x, z), 1.0, 1)
@@ -57,12 +63,12 @@ priv fn bout(first: u32, many: u32, watch: f32, active: bool) -> Bout {
         for w in f.all {
             if w.mind.foe == PLAYER && w.me.wind > 0.3 && w.attack.mark != seen {
                 seen = w.attack.mark
-                if hoozap_moves.dice(seen, 99) < watch { if launch(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, hoozap_moves.Wish { turn: 1.0 }, lives) { rest = 0.9 } }
+                if hoozap_moves.dice(seen, 99) < watch { if sent(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, hoozap_moves.Wish { turn: 1.0 }, lives) { rest = 0.9 } }
             }
         }
         if active && rest <= 0.0 && foe is .Some(o) {
             let to = lead(g.bird, o, 0.2)
-            if to.length() < 9.0 && to.dot(g.bird.way()) > 0.6 * to.length() && launch(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, at_foe(g.bird, o), lives) {
+            if to.length() < 9.0 && to.dot(g.bird.way()) > 0.6 * to.length() && sent(mut g.attack, mut g.bird, hoozap_moves.THUNDER, wood, at_foe(g.bird, o), lives) {
                 rest = 1.0
                 r.tries += 1
             }
@@ -324,13 +330,13 @@ priv fn at_shield(kind: u32, k: u64, shell: bool, health: (i32, i32), alone: boo
     let none: [hoozap_moves.Life; 0] = []
     if shell {
         let a = hoozap_moves.Attack {}
-        assert launch(mut a, mut g.bird, hoozap_moves.STATIC_SHIELD, Wood {}, hoozap_moves.Wish {}, none)
+        assert sent(mut a, mut g.bird, hoozap_moves.STATIC_SHIELD, Wood {}, hoozap_moves.Wish {}, none)
         let _ = a.step(mut g.bird, 0.2)
         g.me.shield.rise(a)
         assert g.me.shield.stands()
     }
     f.all[0].attack.mark += k
-    assert launch(mut f.all[0].attack, mut f.all[0].bird, kind, Wood {}, hoozap_moves.Wish {}, [g.me.life(g.bird, g.attack)])
+    assert sent(mut f.all[0].attack, mut f.all[0].bird, kind, Wood {}, hoozap_moves.Wish {}, [g.me.life(g.bird, g.attack)])
     // Nobody thinks here: only the one attack counts.
     f.all[0].mind.pause = 100.0
     f.all[0].mind.calm = 100.0

@@ -31,6 +31,8 @@ type Stage = {
   wait(dt: number): void;
   /** The one who left the team, `t` seconds after he appeared in the tunnel: how much of him is there, below 0 once he is gone. */
   parting(seed: number, t: number, dt: number, calm: number): number;
+  /** A place to be born at, moved to the ground nearby for somebody without wings. */
+  land(at: number[]): number[];
   aspect(): number;
 };
 
@@ -128,7 +130,7 @@ const Title = (() => {
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
     new Float64Array(x.memory.buffer, all, n * 2).set(places.flatMap(p => [p.x, p.z]));
     if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed()); else x.play_spawn(out, 4, all, n * 2, seed());
-    const found = [...new Float64Array(x.memory.buffer, out, 4)]; x.blood_free(at as At<unknown>, n * 16 + 32); return found;
+    const found = stage.land([...new Float64Array(x.memory.buffer, out, 4)]); x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
 
   /** Finds the place, and waits until whoever is born there has grown. */

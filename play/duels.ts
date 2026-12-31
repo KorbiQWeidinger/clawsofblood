@@ -6,7 +6,7 @@
 /** Another player as he is drawn: who he is on this visit, how he looks, where he is from the camera, and how he stands in a fight. */
 type Rival = { id: string; who: number; seed: number; level: number; health: number; since: number; charge: number; gone: number; stun: number; form: number; met: number; numbers: Float32Array; at: Float32Array; place: ArrayLike<number> };
 
-const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: number) => At<A>, does: { won(seed: number, level: number, place: ArrayLike<number>): void; me(): { seed: number; level: number } }) => {
+const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: number) => At<A>, does: { /** `who` is the creature that was beaten, see `Beast`. */ won(who: number, level: number, place: ArrayLike<number>): void; me(): { who: number; level: number } }) => {
   // The others give somebody up after two and a half seconds of silence. A device that slept that long was away itself.
   const WORDS = 7, SLEPT = 2, CLOSE = 150, CALM = 5, SECOND = 1000;
   const wordsAt = room<Uint32Array>(WORDS * 4), numbersAt = room<Float64Array>(48 * 8), hex = (low: number, high: number) => (BigInt(low) | BigInt(high) << 32n).toString(16).padStart(16, '0');
@@ -21,7 +21,7 @@ const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: nu
       for (const d of Together.deeds()) {
         if (d.words.length < WORDS) continue; new Uint32Array(x.memory.buffer, wordsAt, WORDS).set(d.words.subarray(0, WORDS)); const n = BigInt('0x' + d.id);
         if (!x.play_others_deed(others, id, Number(n & 0xffffffffn), Number(n >> 32n), wordsAt, WORDS)) continue;
-        const r = rivals.find(r => r.id === d.id); if (r) does.won(r.seed, r.level, r.place);
+        const r = rivals.find(r => r.id === d.id); if (r) does.won(Beast.of(Forms.species(r.form), r.seed), r.level, r.place);
       }
     },
     /** After that: pledges, and those who have left a fight. */
@@ -35,7 +35,7 @@ const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: nu
         if (!x.play_haunted(flock, id, look, numbersAt, 6)) { judge(g, Pledge.OVER, 0, 0, [0, 0, 0], 1); ghosts.delete(look); continue; }
         const at = new Float64Array(x.memory.buffer, numbersAt, 6).slice(), [a, b, c, part, idle, beaten] = at, me = does.me();
         const back = rivals.some(r => r.seed === look && r.gone < 0 && Math.hypot(r.place[0] - a, r.place[1] - b, r.place[2] - c) < CLOSE);
-        if (beaten) judge(g, Pledge.WON, me.seed, me.level, at, part);
+        if (beaten) judge(g, Pledge.WON, me.who, me.level, at, part);
         else if (back || idle > CALM) judge(g, Pledge.OVER, 0, 0, at, part);
         else { if (now - g.told > SECOND && part > 0) { g.told = now; judge(g, Pledge.GOES_ON, 0, 0, at, part); } continue; }
         x.play_unhaunt(flock, look); ghosts.delete(look);
