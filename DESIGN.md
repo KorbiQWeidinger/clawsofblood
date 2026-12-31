@@ -115,7 +115,7 @@ flowchart LR
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon:
+**Decided**:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
@@ -154,7 +154,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - The values at level 1 are 20 health, 20 stamina, 20 health recovery, 20 stamina recovery, 20 attack and 60 speed, 160 together. One point adds one. Speed ends at 75, the others at 100, so level 100 has 358 of the 575 there are, and nobody is the best in everything.
 - 20 and not 5, so that one point is a twentieth more at first and not a fifth: with 5, somebody of level 3 would already be almost twice as strong as a beginner.
-- Feather Volley does 18% of the attack value, Thunder Jump 25%, Thunder Shock 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
+- Feather Volley does 18% of the attack value, Thunder Jump 25%, Storm Burst 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
 - Speed is in percent of the speed from before levels existed. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
 - Beating an enemy gives 10 times its level as experience, and a fifth more for each level it is above yours, up to three times as much at 10 levels above. One win lifts you by at most three levels.
 - The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
@@ -168,7 +168,7 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
-- Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
+- Each move costs its own amount of stamina. There is no separate counter of uses for a move.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
 - **An attack comes after a slight delay**, in which a combination can go on. The quicker your creature, the shorter the delay.
@@ -182,25 +182,25 @@ This replaces the wheel and switching in the middle of a fight.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.
-- There are seven elements: fire, ice, water, nature, storm, shadow and light. Each is strong against some and weak against others.
+- **There are five types** (Korbi, 31 December 2026): storm, water, fire, frost and stone. Each beats two others and loses to two, so none is the best:
+
+| Type | Beats | Because |
+|---|---|---|
+| Storm | Water, frost | water conducts, ice shatters |
+| Water | Fire, stone | it puts out the fire and wears down the rock |
+| Fire | Storm, frost | it burns through the wind and melts the ice |
+| Stone | Storm, fire | it grounds the lightning and smothers the flames |
+| Frost | Water, stone | it freezes the water and cracks the rock |
+
+- **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
+- **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
+- **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
 
 **Proposed**
 
-- The first five form a circle, in which each beats one and loses to one. Shadow and light stand apart and are strong against each other:
-
-| Element | Strong against | Because |
-|---|---|---|
-| Fire | Ice | it melts it |
-| Ice | Nature | it freezes it |
-| Nature | Storm | roots ground the lightning |
-| Storm | Water | it electrifies it |
-| Water | Fire | it puts it out |
-| Shadow | Light | it swallows it |
-| Light | Shadow | it drives it away |
-
+- A creature and all its attacks have one type, and nothing is added for an attack of one's own type.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
-- A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
-- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes.
+- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
 
 | Attack | Type | From level | Stamina | What it does |
@@ -213,8 +213,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Whoever is paralyzed can't attack, dash or steer, but keeps gliding. Afterwards nobody can paralyze him for 4 seconds. A shield does not stop it.
 - You choose your attacks in the menu, on the page Attacks. Those of a higher level are there too and say from which one on they can be had.
 - Wild ones, and the computer when it flies for you, only use the first four attacks.
-- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
-- Of the 20 stamina at level 1 Feather Volley costs 3, Thunder Shock 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Storm Burst, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
+- Of the 20 stamina at level 1 Feather Volley costs 3, Storm Burst 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again and does 25% of the attack value as damage. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
@@ -319,7 +319,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 **Decided**
 
 - All sounds are calculated in Blood, without recordings.
-- Korbi picks each sound from three options, when the thing it belongs to is built.
+- Claude makes and picks each sound itself, when the thing it belongs to is built (Korbi, 31 December 2026).
 
 **Proposed**: the world has a heartbeat you can hear and see. It is strong when many people play and faint when few are left.
 
@@ -334,7 +334,6 @@ None of these blocks what is being built now.
 | 3 | What happens to a species' level when its lives run out? | With one species: a new start at level 1. With several: open |
 | 4 | How many lives does the species you start with have? | One |
 | 5 | At which levels do further attacks come? | Those at 5, 10, 20 and 30 are built; each later one is designed when its attack is |
-| 6 | Which element beats which? | The table under [Fighting](#fighting) |
 | 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
 | 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
@@ -358,6 +357,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Flying | Flap, glide, rising wind; no hovering | |
 | Controls on the screen | None, on any device; only in the menu, for the device last used | |
 | Keys | As few as possible; attacks as combinations of two buttons | A key for each attack |
+| Names of others | No name that another monster game uses, and that game is never named in ours or its advertising | ~~Thunder Shock~~, now Storm Burst |
 | New attacks | Come with levels; each only replaces one of its own type | Any attack on any button |
 | Hitting | Aims by itself, can miss, evading helps | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
@@ -372,7 +372,8 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Cost of moves | Stamina, a different amount for each move | PP, a number of uses for each move |
 | Movement | Each animal in its own way | Everyone flies; flight as a reward |
 | Joining friends | By link | Swapping long invite codes |
-| Elements | Fire, ice, water, nature, storm, shadow and light, with strengths and weaknesses | The first five only; elements for style only; none |
+| Types | Storm, water, fire, frost and stone; each beats two and loses to two | ~~Seven: fire, ice, water, nature, storm, shadow and light~~; types for style only; none |
+| How much types matter | Little: 1.25 times and 0.8 times | 1.5 times and two thirds |
 | Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
 | Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |

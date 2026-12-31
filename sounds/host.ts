@@ -34,12 +34,28 @@
       ],
     },
     {
+      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Strong', 'A deep blow with a hard edge, and cracks that break away from it.'], ['Weak', 'A dull pat, and a fizzle that goes out.']],
+    },
+    {
       title: 'Hoozap charges', word: 'charge', kind: 'Hoozap', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
     {
       title: 'Thunder Jump', word: 'thunder-jump', kind: 'Hoozap', first: 12, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
+    },
+    {
+      title: 'Feather Volley', word: 'feather-volley', kind: 'Hoozap', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Flurry', 'Six quick cuts through the air and six small ticks where they land.']],
+    },
+    {
+      title: 'Storm Burst', word: 'storm-burst', kind: 'Hoozap', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Outburst', 'The air is drawn in, then a deep push and a ring of wind that runs away.']],
+    },
+    {
+      title: 'Lightning Strike', word: 'lightning-strike', kind: 'Hoozap', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sky crack', 'A charge that tightens, a breath of silence, and one crack with a long roll.']],
     },
     {
       title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],

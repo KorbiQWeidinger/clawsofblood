@@ -55,6 +55,8 @@ pub struct Fighter {
     pub level: u32 = 5
     /// What he is made of. It decides which attacks are strong against him.
     pub element: u32 = hoozap_moves.STORM
+    /// How the last hit met his element, see `hoozap_moves.meets`: above 1 it was a strong one, below 1 a weak one.
+    pub met: f32 = 1.0
 }
 
 /// The attacks of fighter `who` before his first one. They are counted from his own number, so that no two in the world are
@@ -112,6 +114,7 @@ pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
     if hurt <= 0 || !f.alive() { return false }
     f.health = std.num.max(0, f.health - hurt)
     f.since = 0.0
+    f.met = 1.0
     f.by = by
     if f.health > 0 { return false }
     f.gone = 0.0
@@ -119,6 +122,9 @@ pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
     f.shield.end()
     true
 }
+
+/// The hit he just suffered came from attack `a`: how it met his element shows in him. Call it right after `suffer`.
+pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) { f.met = hoozap_moves.meets(hoozap_moves.facts(a.kind).element, f.element) }
 
 /// The same when the shell of `by` threw it back at him: `hurt` along `way`. It is no attack of its own, so his own shell
 /// does not meet it, and it says nothing about which attack hit him last.

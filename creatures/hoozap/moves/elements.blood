@@ -1,8 +1,8 @@
 /// The elements. Every creature has one and every attack has one, and when an attack hits, its own element meets the one of
 /// whoever it hits. A strong hit takes `STRONG` times as much, a weak one `WEAK` times, and all others what they always take.
 ///
-/// A new element is one line in `element`: its name and what it is strong against. What it is weak against follows from
-/// the lines of the others. Creatures and attacks only name theirs, see `Life.element` and `Facts.element`.
+/// A new element is one line in `element`, and `ELEMENTS` one more: its name, what it is strong against and its light.
+/// What it is weak against follows from the lines of the others. Creatures and attacks only name theirs, see `Life.element` and `Facts.element`.
 namespace hoozap_moves
 
 /// The elements by number. 0 is none: a practice crystal, for example, is even with everything. Numbers never change.
@@ -10,18 +10,27 @@ pub const NO_ELEMENT: u32 = 0
 pub const STORM: u32 = 1
 pub const WATER: u32 = 2
 pub const FIRE: u32 = 3
+pub const FROST: u32 = 4
+pub const STONE: u32 = 5
 
 /// How many there are.
-pub const ELEMENTS: u32 = 3
+pub const ELEMENTS: u32 = 5
 
-pub struct Element { pub name: str, pub beats: [u32; 2] = [NO_ELEMENT; 2] }
+pub struct Element {
+    pub name: str
+    pub beats: [u32; 2] = [NO_ELEMENT; 2]
+    /// The colour of its light, where it is shown by itself.
+    pub light: [f32; 3] = [0.7, 0.8, 0.9]
+}
 
 /// The element with this number. One nobody knows, as another device may tell it, is none.
 pub fn element(number: u32) -> Element {
     match number {
-        STORM => Element { name: "Storm", beats: [WATER, NO_ELEMENT] },
-        WATER => Element { name: "Water", beats: [FIRE, NO_ELEMENT] },
-        FIRE => Element { name: "Fire", beats: [STORM, NO_ELEMENT] },
+        STORM => Element { name: "Storm", beats: [WATER, FROST], light: [0.62, 0.52, 1.0] },
+        WATER => Element { name: "Water", beats: [FIRE, STONE], light: [0.10, 0.70, 1.0] },
+        FIRE => Element { name: "Fire", beats: [STORM, FROST], light: [1.0, 0.42, 0.10] },
+        FROST => Element { name: "Frost", beats: [WATER, STONE], light: [0.62, 0.90, 1.0] },
+        STONE => Element { name: "Stone", beats: [STORM, FIRE], light: [0.86, 0.66, 0.40] },
         _ => Element { name: "" },
     }
 }
@@ -52,7 +61,7 @@ test "every element has a name, and no two beat each other or themselves" {
     }
 }
 
-test "every element beats somebody and is beaten by somebody" {
+test "every element beats two others and loses to two" {
     for a in 1..ELEMENTS + 1 {
         let wins: u32 = 0
         let losses: u32 = 0
@@ -60,7 +69,7 @@ test "every element beats somebody and is beaten by somebody" {
             if beats(a, b) { wins += 1 }
             if beats(b, a) { losses += 1 }
         }
-        assert wins > 0 && losses > 0
+        assert wins == 2 && losses == 2
     }
 }
 
