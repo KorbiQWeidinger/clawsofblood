@@ -35,7 +35,7 @@ window.Moves = (async () => {
     { key: 'turn', name: 'Turn', id: 3 }, { key: 'dive', name: 'Dive', id: 4 }, { key: 'stall', name: 'Too slow', id: 5 }, { key: 'wind', name: 'Rising air', id: 6 },
     { key: 'land', name: 'Land', id: 7 }, { key: 'stand', name: 'Stand', id: 8 }, { key: 'walk', name: 'Walk', id: 9 }, { key: 'run', name: 'Run', id: 10 }, { key: 'leap', name: 'Leap', id: 11 }, { key: 'tired', name: 'Out of stamina', id: 12 },
     { key: 'thunder-jump', name: 'Thunder Jump', id: 20 }, { key: 'thunder-jump-moving', name: 'Jump at a moving target', id: 21 }, { key: 'thunder-jump-aside', name: 'Jump aside', id: 22 },
-    { key: 'feather-volley', name: 'Feather Volley', id: 23 }, { key: 'thunder-shock', name: 'Thunder Shock', id: 24 }, { key: 'lightning-strike', name: 'Lightning Strike', id: 25 },
+    { key: 'feather-volley', name: 'Feather Volley', id: 23 }, { key: 'storm-burst', name: 'Storm Burst', id: 24 }, { key: 'lightning-strike', name: 'Lightning Strike', id: 25 },
     { key: 'static-feather', name: 'Static Feather', id: 26 }, { key: 'storm-dive', name: 'Storm Dive', id: 27 }, { key: 'static-shield', name: 'Static Shield', id: 28 }, { key: 'chain-lightning', name: 'Chain Lightning', id: 29 },
   ];
   const SEEN = 172, TEXT = 65536, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
