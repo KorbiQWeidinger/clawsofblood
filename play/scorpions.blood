@@ -39,7 +39,7 @@ pub fn dart_lands(a: hoozap_moves.Attack) -> f32 { scorpyst_moves.Attack { far: 
 pub fn spike_goes(a: hoozap_moves.Attack, t: f32) -> f32 {
     let (s, m) = gem(a)
     s.time = t
-    s.lunges(0.0, m)
+    std.f32.min(s.lunges(0.0, m), a.far)
 }
 
 /// The attack as the scorpions' own book knows it, and the scorpion as it stands meanwhile. Both follow from `a` alone, on every
@@ -84,7 +84,7 @@ pub fn gem(a: hoozap_moves.Attack) -> (scorpyst_moves.Attack, scorpyst_moves.Cra
             m.at = on_way(home, a.way, darted(a, a.time))
         },
         scorpyst_moves.TAIL_SPIKE => {
-            m.at = on_way(m.at, m.ahead, s.lunges(0.0, m))
+            m.at = on_way(m.at, m.ahead, std.f32.min(s.lunges(0.0, m), a.far))
             // Its tail strikes up or down at him.
             let to = scorpyst_moves.from_to(m.middle(), a.now)
             if a.aimed != 0 && to.length() > 0.2 {
@@ -178,7 +178,7 @@ fn sting(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.S
     let dart = a.kind == scorpyst_moves.WALL_DART
     if l.struck == a.mark || a.time < a.of.windup || a.before > a.of.windup + 0.5 { return .Nothing }
     let (s, m) = gem(a)
-    if dart && a.way.y == 0.0 && scorpyst_moves.distance(m.at, [l.x, m.at[1], l.z]) < 4.0 {
+    if dart && !leaps_with(a) && scorpyst_moves.distance(m.at, [l.x, m.at[1], l.z]) < 4.0 {
         // Over the ground it goes up and down with it.
         let y = under(m.at[0], l.y + 1.0, m.at[2]).to_f64()
         s.last[1] += y - m.at[1]
@@ -217,7 +217,7 @@ pub fn gleam(a: hoozap_moves.Attack, b: hoozap_moves.Bird) -> Gleam {
     let (s, m) = gem(a)
     let (fires, stones, rocks) = (slizzle_moves.Lights {}, slizzle_moves.Lights {}, slizzle_moves.Lights {})
     match a.kind {
-        scorpyst_moves.WALL_DART => if a.way.y == 0.0 { m.at[1] = under(m.at[0], m.at[1] + 3.0, m.at[2]).to_f64() },
+        scorpyst_moves.WALL_DART => if !leaps_with(a) { m.at[1] = under(m.at[0], m.at[1] + 3.0, m.at[2]).to_f64() },
         scorpyst_moves.GEODE_BURST => {
             m.up = upright(m.at)
             s.from.up = m.up

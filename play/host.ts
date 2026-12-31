@@ -492,9 +492,11 @@ interface Window {
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
     /** The rocks and crystals of all attacks, or their light, which lies over the picture. Returns how many triangles that took. */
+    let piled: { all: Float32Array; whose: Uint32Array } = { all: new Float32Array(0), whose: new Uint32Array(0) };
     const pile = (clock: number, light: boolean) => {
-      const many = x.play_rocks(id, flock, others, seedOf(me), rockAt, ROCKS * ROCK, burnAt, ROCKS); if (!many) return 0; let n = 0;
-      const all = new Float32Array(x.memory.buffer as ArrayBuffer, rockAt, many * ROCK).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, many).slice();
+      // Asked for once a picture: the light comes after the rocks.
+      if (!light) { const many = x.play_rocks(id, flock, others, seedOf(me), rockAt, ROCKS * ROCK, burnAt, ROCKS); piled = { all: new Float32Array(x.memory.buffer as ArrayBuffer, rockAt, many * ROCK).slice(), whose: new Uint32Array(x.memory.buffer, burnAt, many).slice() }; }
+      const { all, whose } = piled, many = whose.length; if (!many) return 0; let n = 0;
       gl.bindVertexArray(none); if (light) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (let i = 0; i < many; i++) {
         const one = all.subarray(i * ROCK, i * ROCK + ROCK), [lines, form, what] = one, p = ores[what]; if (light !== (what === 2)) continue;

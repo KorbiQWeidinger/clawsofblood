@@ -267,8 +267,14 @@ fn Limbs.way_of_stone(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, 
     if dash_of(p.kind) is .Some(_) { return m.lunge(mut p, b, if m.feet.leaps { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, DRY, false)) }, wood) }
     // What comes out of the ground or strikes it needs ground under him.
     if m.feet.leaps && p.kind != magmole_moves.ROCK_TOSS && p.kind != scorpyst_moves.PRISM_BEAM && p.kind != scorpyst_moves.GEODE_GUARD { return .None }
-    // Two pillars at once would stand in each other.
-    if p.kind == pebbleat_moves.ROCK_STEP && wood.above.steps.len() > 0 { return .None }
+    // Two pillars so close would stand in each other.
+    if p.kind == pebbleat_moves.ROCK_STEP { for o in wood.above.steps { if (o.x - f.x) * (o.x - f.x) + (o.z - f.z) * (o.z - f.z) < 9.0 { return .None } } }
+    if p.kind == pebbleat_moves.HORN_HAMMER || p.kind == scorpyst_moves.TAIL_SPIKE {
+        // The blow takes him no further than he can go.
+        let free = m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, DRY, true)
+        if free < p.far { p.far = std.f32.max(free - 0.6, 0.1) }
+        return .Some((0, p.far))
+    }
     .Some(if p.of.place == hoozap_moves.SHOT { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) })
 }
 

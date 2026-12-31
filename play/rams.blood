@@ -47,7 +47,8 @@ pub fn stone(a: hoozap_moves.Attack) -> pebbleat_moves.Attack {
     match a.kind {
         pebbleat_moves.CANYON_CHARGE => {
             out.far = a.far
-            out.climb = if a.way.y == 0.0 { 0.0 } else { std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)) }
+            // A way over the ground comes to others a little rounded.
+            out.climb = if !leaps_with(a) || a.way.y == 0.0 { 0.0 } else { std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)) }
             out.place = on_way(from, a.way, out.charged(a.time))
             out.last = on_way(from, a.way, out.charged(a.before))
             out.at[0] = a.now
@@ -58,7 +59,8 @@ pub fn stone(a: hoozap_moves.Attack) -> pebbleat_moves.Attack {
             if to[0] * to[0] + to[1] * to[1] > 0.04 { out.yaw = std.f32.atan2(to[0], to[1]) }
             out.at[0] = a.now
             out.many = if a.aimed != 0 { 1 } else { 0 }
-            out.far = out.hammer_goal(pebbleat_moves.flat(from, a.now))
+            // Where something stands in his way he strikes before it.
+            out.far = std.f32.min(out.hammer_goal(pebbleat_moves.flat(from, a.now)), a.far)
             out.place = pebbleat_moves.place(from, out.yaw, 0.0, 0.0, out.hammer_goes(a.time))
         },
         pebbleat_moves.MOUNTAINFALL => {
@@ -155,6 +157,7 @@ fn pelt(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.St
     // He follows him with his eyes until he leaps, and a charge meets him wherever he is by then.
     if mine && (if charge { l.struck != a.mark } else { a.before < pebbleat_moves.LEAPS }) { a.now = here }
     if l.struck == a.mark || a.time < a.of.windup || !charge && a.before > a.of.windup + 0.2 { return .Nothing }
+    if !charge && !pebbleat_moves.just(a.before, a.time, a.of.windup + (if a.kind == pebbleat_moves.ROCK_STEP { 0.10 } else { 0.0 })) { return .Nothing }
     let s = if charge { stone(a) } else { on_land(a, 0, 0) }
     let was = here
     if charge {

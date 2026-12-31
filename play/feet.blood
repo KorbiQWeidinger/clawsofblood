@@ -243,8 +243,10 @@ pub fn dash_of(kind: u32) -> Option<Dash> {
 /// Whether a dash can leave the ground. Whoever can't fly makes his way up with it, and each one costs twice as much as the last.
 pub fn lunges(kind: u32) -> bool { kind == slizzle_moves.BLAZE_LUNGE || dash_of(kind) is .Some(_) }
 
+/// Seconds from when it sets off until it has led `far` metres.
+pub fn Dash.reaches(d: Dash, far: f32) -> f32 { if d.gains > 0.0 { (std.f32.sqrt(d.fast * d.fast + 2.0 * d.gains * far) - d.fast) / d.gains } else { far / d.fast } }
 /// How long it is under way, and when it is over.
-pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { if d.gains > 0.0 { std.f32.max((std.f32.sqrt(d.fast * d.fast + 2.0 * d.gains * a.far) - d.fast) / d.gains, 0.05) } else { std.f32.clamp(a.far / d.fast, if a.kind == scorpyst_moves.WALL_DART { 0.14 } else { 0.20 }, 0.80) } }
+pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { if d.gains > 0.0 { std.f32.max(d.reaches(a.far), 0.05) } else { std.f32.clamp(a.far / d.fast, if a.kind == scorpyst_moves.WALL_DART { 0.14 } else { 0.20 }, 0.80) } }
 pub fn Dash.ends(d: Dash, a: hoozap_moves.Attack) -> f32 { d.starts + d.takes(a) }
 priv fn Dash.part(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
     if d.gains <= 0.0 { return hoozap_moves.sat((time - d.starts) / d.takes(a)) }
@@ -293,8 +295,7 @@ fn Limbs.rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
     true
 }
 priv fn Limbs.stand(m: Limbs) -> f32 {
-    let f = form_of(m.form)
-    f.unit * f.soles
+    hoozap_moves.Bird { form: m.form, frame: frame_of(m.form) }.body().stand()
 }
 
 /// Whether such a dash comes by `l` in the last step. The dice only say where it goes: whom it is seen to touch it hits.
