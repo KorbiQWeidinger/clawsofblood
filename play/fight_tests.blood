@@ -130,7 +130,7 @@ test "whoever dodges now and then beats one of his level within two minutes, and
 test "never two strike at the same moment, and jumping aside in the glow saves him" {
     let calm: f32 = 0.0
     let awake: f32 = 0.0
-    for i in 0..4u32 {
+    for i in 0..10u32 {
         let a = bout(1000 + i * 1000, 3, 0.0, true)
         let b = bout(1000 + i * 1000, 3, 1.0, true)
         assert a.close == 1 && b.close == 1
@@ -411,4 +411,51 @@ test "an attack takes more from a wild one it is strong against, less from one t
         f.hurt(11, PLAYER, 6, 1, up, up, 0.0)
         assert f.all[0].me.met == 1.0
     }
+}
+
+test "whoever flies away without striking is let go soon and then left alone, and one who strikes is not" {
+    for strikes in [false, true] {
+        let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+        let o = hoozap_moves.Bird { x: 0.0, y: 40.0, z: -15.0 }
+        let m = Mind { foe: PLAYER }
+        let gone: f32 = 0.0
+        for k in 1..=600u32 { if gone == 0.0 && m.loses(b, o, strikes, 1.0 / 60.0) { gone = k.to_f32() / 60.0 } }
+        assert if strikes { gone == 0.0 && m.foe == PLAYER } else { (gone - SHAKEN[0]).abs() < 0.1 && m.foe == 0 }
+    }
+    // Coming toward him is no flight.
+    let m = Mind { foe: PLAYER }
+    for _ in 0..600 { assert !m.loses(hoozap_moves.Bird { y: 40.0 }, hoozap_moves.Bird { y: 40.0, z: -15.0, yaw: 3.1 }, false, 1.0 / 60.0) }
+    // Neither is it one from somebody who is still on his way to him.
+    let m = Mind { foe: PLAYER }
+    for _ in 0..600 { assert !m.loses(hoozap_moves.Bird { y: 40.0 }, hoozap_moves.Bird { y: 40.0, z: -120.0 }, false, 1.0 / 60.0) }
+    // After that nobody comes for him, until he strikes.
+    let f = Flock { squares: [(0, 0)], respite: RESPITE }
+    meet_at(mut f, seed_of(1000, true), 7, 0.0, -15.0, 3.1)
+    let g = Guest { bird: hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, yaw: 3.1 }, attack: first_attack(PLAYER, 1.0) }
+    for k in 0..300u64 {
+        f.clock = k.to_f64() / 60.0
+        f.step(mut g, 1.0 / 60.0, f.clock)
+        assert f.all[0].mind.foe == 0
+    }
+    g.attack.time = 0.0
+    f.step(mut g, 1.0 / 60.0, 5.1)
+    assert f.respite <= 0.0
+}
+
+test "beating the wings costs little until an enemy is near" {
+    assert toll(1000.0) < 0.1 && toll(10.0) > 5.0 * toll(1000.0) && toll(10.0) < 1.0
+}
+
+test "steering away from a target behind him lets view and wings alone until he turns to it again" {
+    let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+    let right = hoozap_moves.Bird { x: 15.0, y: 40.0, z: 5.0 }
+    let h = Hold { who: 5 }
+    // Short dodges are not meant so.
+    for k in 0..200u32 { let _ = h.help(hoozap_moves.Wish { turn: if k % 40 < 5 { -1.0 } else { 0.0 } }, b, .Some(right), 30.0, 1.0, 0.02) }
+    assert !h.flees
+    for _ in 0..60 { let _ = h.help(hoozap_moves.Wish { turn: -1.0 }, b, .Some(right), 30.0, 1.0, 0.02) }
+    assert h.flees && h.glance[0].abs() < 0.05
+    assert h.help(hoozap_moves.Wish { flap: 1.0 }, b, .Some(right), 30.0, 1.0, 5.0).turn == 0.0
+    let _ = h.help(hoozap_moves.Wish { turn: 1.0 }, b, .Some(right), 30.0, 1.0, 0.02)
+    assert !h.flees
 }

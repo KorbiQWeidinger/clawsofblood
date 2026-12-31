@@ -102,6 +102,11 @@ var Sound = (() => {
     'magmole.burrow': { id: 32, when: 'The Burrow', level: .9, strength: .8, metres: 5, gap: .3 },
     'magmole.shell': { id: 33, when: 'The Basalt Shell', level: .9, strength: .8, metres: 5, gap: .3 },
     'magmole.quake': { id: 34, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.charge': { id: 53, when: 'The Canyon Charge', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.ring': { id: 54, when: 'The Stone Ring', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.hammer': { id: 55, when: 'The Horn Hammer', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.step': { id: 56, when: 'The Rock Step', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.fall': { id: 57, when: 'The Mountainfall', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };

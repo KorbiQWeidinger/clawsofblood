@@ -1,0 +1,162 @@
+/// The mesh and the small geometry kit the ram is built with. One unit is one metre.
+///
+/// He looks along +z and stands on the ground at y = 0, straight and mirrored: his right side is on -x. Every point knows the
+/// two joints it hangs on and how much of each, so one rig moves skin, plates and horns alike.
+namespace pebbleat
+
+/// What a surface is painted as. Mirrored in `look/shaders.blood`. The pages draw kinds up to 2 last, because they are the skin
+/// that hides everything else, and from 14 on they are see-through and laid over the picture at the end.
+pub const HIDE: u8 = 0
+/// The horns. `spot` is the place along one, and round it.
+pub const HORN: u8 = 3
+pub const EAR: u8 = 4
+pub const BARK: u8 = 5
+/// A plate of slate. `spot` holds the place on it and how high above the skin.
+pub const SLATE: u8 = 6
+/// The crystal on the brow.
+pub const GEM: u8 = 7
+pub const EYE: u8 = 8
+pub const HOOF: u8 = 9
+/// A plate of pale limestone, on the throat and the chest.
+pub const CHALK: u8 = 10
+pub const CRYSTAL: u8 = 11
+/// Red rock: the pillars on the back, and the stones that hover round the horns. Those have a `leaf` of 1.
+pub const ROCK: u8 = 12
+pub const MOSS: u8 = 13
+/// A grain of light that rises from between the plates. All four corners stand on one spot, `leaf` tells them apart.
+pub const EMBER: u8 = 15
+
+/// Parts that can be shown alone.
+pub const BODY: u8 = 0
+pub const HEAD_PART: u8 = 1
+pub const PLATES: u8 = 2
+pub const HORNS: u8 = 3
+pub const HOOVES: u8 = 4
+
+/// The two joints a point hangs on, and how much of it hangs on the second one.
+@derive(Copy)
+pub struct Pull { pub a: u64 = 0, pub b: u64 = 0, pub k: f32 = 0.0 }
+
+@derive(Copy)
+pub struct Vertex {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    pub spot: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub kind: u8
+    pub part: u8
+    /// A number of its own for every piece, in `[0, 1]`.
+    pub seed: f32 = 0.0
+    pub leaf: [f32; 2] = [0.0, 0.0]
+    pub pull: Pull = Pull {}
+}
+
+/// `index` holds the ram himself, `halo` his sparks. Both take three to a triangle. `stage` is the form, 0 Pebbleat and 1 Ramolith. `detail` is how simply he is built: 0 with
+/// everything, 1 for a few steps away, 2 for the distance.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub detail: u64 = 0, pub stage: u64 = 0 }
+
+/// One of three numbers, by the detail.
+pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.detail == 0 { full } else if c.detail == 1 { light } else { far } }
+
+pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
+    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    (c.verts.len() - 1).to_u32()
+}
+
+/// Adds a triangle unless it has no area.
+pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
+    let p = c.verts[i.to_u64()].pos
+    let q = c.verts[j.to_u64()].pos
+    let r = c.verts[k.to_u64()].pos
+    if q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-16 { return }
+    for x in [i, j, k] { c.index.push(x) }
+}
+
+/// A flat triangle with corners of its own, which looks away from `core`. `spots` are handed to the shader.
+pub fn Mesh.facet(mut c: Mesh, like: Vertex, at: [math.Vec3; 3], spots: [math.Vec3; 3], core: math.Vec3) {
+    let n = at[1].sub(at[0]).cross(at[2].sub(at[0]))
+    if n.length_sq() < 1.0e-16 { return }
+    let n = if n.dot(at[0].sub(core)) < 0.0 { n.neg() } else { n }
+    for i in 0..3 {
+        let v = c.vertex(Vertex { pos: at[i], normal: n, spot: spots[i], ..like })
+        c.index.push(v)
+    }
+}
+
+/// A round limb along the bend `a`, `b`, `d`. `fat` is how thick it is on its way, `flat` how much thinner it is across.
+/// `spot` is the place along it, and how far round it as a sine and a cosine.
+pub fn Mesh.limb(mut c: Mesh, like: Vertex, a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32], flat: f32, rows: u64, wide: u64) {
+    let side = unit3(b.sub(a).cross(d.sub(b)))
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32()
+        let axis = unit3(bezier(a, b, d, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, d, std.f32.max(0.0, u - 0.02))))
+        let up = axis.cross(side)
+        let r = std.f32.max(0.0, table(fat, u))
+        for k in 0..=wide {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let _ = c.vertex(Vertex { pos: bezier(a, b, d, u).add(side.scale(cs * flat).add(up.scale(sn)).scale(r)), normal: side.scale(cs / flat).add(up.scale(sn)), spot: v3(u, cs, sn), ..like })
+        }
+    }
+    c.net(first, rows, wide)
+}
+
+/// Joins a net of `rows` by `wide` cells whose corners begin at `first`.
+pub fn Mesh.net(mut c: Mesh, first: u32, rows: u64, wide: u64) {
+    let w = (wide + 1).to_u32()
+    for r in 0..rows.to_u32() {
+        for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that ram `seed` has for the feature called `name`. Every feature has a hash of its own, so one that is added
+/// later leaves all others as they are. A name must never change: rams that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 90001)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+/// The same as a number from -1 to 1: how far the ram strays from the standard one there. Ram 0 is the standard.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+/// A number from 0 to 1 for piece `i`, the same in every ram.
+pub fn piece(i: u64, k: u64) -> f32 { (stir(i * 69621 + k * 16807 + 777) % 10001).to_f32() / 10000.0 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn vec(p: [f32; 3]) -> math.Vec3 { v3(p[0], p[1], p[2]) }
+/// The same place on the side `m`: 1 is as it is, -1 is mirrored.
+pub fn on_side(p: math.Vec3, m: f32) -> math.Vec3 { v3(p.x * m, p.y, p.z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-30)) }
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }
+
+/// Two directions across `n`, square to each other.
+pub fn across(n: math.Vec3) -> (math.Vec3, math.Vec3) {
+    let x = unit3((if n.x.abs() < 0.8 { math.Vec3.X } else { math.Vec3.Z }).sub(n.scale(if n.x.abs() < 0.8 { n.x } else { n.z })))
+    (x, n.cross(x))
+}
+
+/// Samples an evenly spaced table smoothly at `t` in `[0, 1]`.
+pub fn table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}

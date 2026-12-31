@@ -245,6 +245,16 @@ const PATIENT: f32 = 40.0
 const ARRIVES: f32 = 45.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 6.0
+/// Whoever flies away from him and strikes no more has shaken him off after so many seconds, in half of them from `WELL_OFF`
+/// metres on. After the second number of seconds he does not strike at him any more. Then nobody starts a fight with the one
+/// who got away for `RESPITE` seconds.
+const SHAKEN: [f32; 2] = [6.0, 2.0]
+const WELL_OFF: f32 = 24.0
+pub const RESPITE: f32 = 30.0
+/// What beating the wings costs, in parts of the full cost: while nobody fights him, and in a fight. It begins to count as one
+/// when the enemy is closer than the first distance, and all of it below the second.
+const TOLLS: [f32; 2] = [0.08, 0.55]
+const COUNTS: [f32; 2] = [34.0, 20.0]
 /// The seconds between two strikes of the same one.
 const PAUSES: [f32; 2] = [4.2, 6.0]
 /// So much more against a beginner.
@@ -257,10 +267,12 @@ const CLOSE: f32 = 3.5
 const STRIKES: f32 = 9.0
 /// Between two strikes: how far ahead of the other one he likes to be, the fastest he flies there, how hard he turns, and how
 /// far his way bends aside.
-const AWAY_FROM: f32 = 11.0
+const AWAY_FROM: f32 = 7.5
 const LEADS: f32 = 10.5
 const CALMLY: f32 = 0.6
 const WEAVE: f32 = 0.25
+/// The same when he has got too far ahead: he bends round and lets the other one catch up.
+const BENDS: f32 = 1.25
 /// How far to the side one may be to be struck at, as a cosine. A jump can be steered as far as that.
 const AHEAD_OF: f32 = 0.45
 /// How often he sees a strike coming and jumps aside, and how often he flees when he has lost heart: never at level 1, more
@@ -314,6 +326,10 @@ pub struct Mind {
     /// The last attack on him he has thought about.
     minded: u64 = 0
     lost_heart: bool = false
+    /// For how long his foe has been getting away from him, see `SHAKEN`.
+    pub shaken: f32 = 0.0
+    /// Whether he has been near this foe. Who is still on his way gives up nothing.
+    met: bool = false
     /// He plays for somebody who is not there: with little health left he always tries to get away.
     pub careful: bool = false
 }
@@ -394,7 +410,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
         return .Fly
     }
     let .Some(o) = foe else { return .Fly }
-    if m.pause > 0.0 || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
+    if m.pause > 0.0 || m.shaken > SHAKEN[1] || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
     let k = luck(me.who, beat, 6)
     let kind = if walks(b) { choose_on_foot(set, b, o.bird, k) } else { choose(b, o.bird, k) }
     if kind == 0 || b.stamina < facts(kind).cost / b.reserve { return .Fly }
@@ -416,8 +432,29 @@ priv fn choose(b: hoozap_moves.Bird, o: hoozap_moves.Bird, k: f32) -> u32 {
     if ahead > 0.85 && k > 0.85 { hoozap_moves.STRIKE } else { hoozap_moves.THUNDER }
 }
 
+/// What beating his wings costs somebody whose closest enemy is `far` metres away, see `Bird.toll`. The same for everyone.
+pub fn toll(far: f32) -> f32 { hoozap_moves.mix(TOLLS[0], TOLLS[1], hoozap_moves.smooth(COUNTS[0], COUNTS[1], far)) }
+
+/// Watches in step `dt` whether his foe `o`, a player, is getting away. `strikes` tells that that one still fights. Returns whether
+/// he lets him go just now.
+pub fn Mind.loses(mut m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, strikes: bool, dt: f32) -> bool {
+    let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32())
+    let far = to.length()
+    if far < NOTICE { m.met = true }
+    let runs = m.met && !strikes && far > 5.0 && o.own() > 3.0 && to.dot(o.way()) > 0.35 * far
+    m.shaken = if runs { m.shaken + dt * (if far > WELL_OFF { 2.0 } else { 1.0 }) } else { std.f32.max(0.0, m.shaken - 2.0 * dt) }
+    if strikes { m.shaken = 0.0 }
+    if m.shaken < SHAKEN[0] { return false }
+    m.shaken = 0.0
+    m.foe = 0
+    m.calm = SULK
+    true
+}
+
 priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.foe = who
+    m.shaken = 0.0
+    m.met = false
     m.dull = 0.0
     m.calm = 0.0
     m.pause = hoozap_moves.mix(0.8, 2.0, k)
@@ -468,11 +505,11 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
     let want: f32 = 9.0
     let up: f32 = 0.0
     let side = around(b.yaw, std.f32.atan2(to.x, -to.z))
-    if !aims && m.pause > 0.9 && far < 22.0 {
+    if !aims && m.pause > 1.3 && far < 22.0 {
         // Between his strikes he flies on ahead of the other one, away from him in a calm bend, a little slower than he is, so
         // that whoever turns to him has him in front of himself and catches up.
         if to.dot(o.way()) < -0.4 * far {
-            side = around(b.yaw, std.f32.atan2(-to.x, to.z) + m.side * WEAVE)
+            side = around(b.yaw, std.f32.atan2(-to.x, to.z) + m.side * hoozap_moves.mix(WEAVE, BENDS, hoozap_moves.smooth(AWAY_FROM, 2.0 * AWAY_FROM, far)))
             turn = std.f32.clamp(side * 1.2, -CALMLY, CALMLY)
             want = std.f32.min(his, LEADS) + std.f32.clamp((AWAY_FROM - far) * 0.35, -2.5, 2.0)
         } else {
@@ -498,7 +535,9 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
         turn = std.f32.clamp(side * 1.7, -1.0, 1.0)
         want = his * std.f32.max(along, 0.6) + hoozap_moves.mix(2.5, 7.0, hoozap_moves.smooth(7.0, 18.0, far))
     }
-    let want = std.f32.clamp(want + 5.0 * hoozap_moves.smooth(30.0, 60.0, far), 7.8, hoozap_moves.mix(13.0, 22.0, hoozap_moves.smooth(30.0, 60.0, far)))
+    // He does not catch up with somebody who is getting away.
+    if m.shaken > SHAKEN[1] { want = std.f32.min(want, 9.5) }
+    let want = std.f32.clamp(want + (if m.shaken > SHAKEN[1] { 0.0 } else { 5.0 }) * hoozap_moves.smooth(30.0, 60.0, far), 7.8, hoozap_moves.mix(13.0, 22.0, hoozap_moves.smooth(30.0, 60.0, far)))
     // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
     let brake = if b.y < o.y + 6.0 && turn != 0.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.own()) } else { 0.0 }
     if side.abs() < 0.9 { brake *= 0.4 }
