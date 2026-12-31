@@ -8,7 +8,9 @@ mkdir -p build/pages build/site dist
 cp -R public/. dist/
 cp -R site/look.css site/404.html site/fonts dist/
 ./scripts.sh compile
-cp build/js/engine/look.js build/js/site/live.js dist/
+cp build/js/engine/look.js build/js/site/live.js build/js/engine/drops/drops.js dist/
+# The drops of blood that the index holds its creatures in, see site/live.ts.
+(cd engine/drops && blood build drops.root -o ../../dist/drops.wasm --emit cdylib --target wasm32-unknown-unknown)
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
@@ -48,7 +50,7 @@ for name in $(grep -E '^[^|]*\| *creature ' "$table" | cut -d'|' -f1); do
   [ -e "creatures/$name/package.blood" ] || continue
   (cd "creatures/$name" && blood build "$name.root" -o "../../$live/$name.wasm" --emit cdylib --target wasm32-unknown-unknown)
 done
-mark=$(cat "$live"/* dist/live.js | cksum | cut -d' ' -f1)
+mark=$(cat "$live"/* dist/live.js dist/drops.js dist/drops.wasm | cksum | cut -d' ' -f1)
 
 # A page's build.sh gets the folder to write its index.html into. For the second address of a folder it also gets the way
 # from there to the first one, to load the files from there instead of having them twice; it may ignore that.
