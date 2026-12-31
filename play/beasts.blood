@@ -1,48 +1,16 @@
-/// Every creature of the game by its number, and the one place where the rules of each family are asked for. A family is one
-/// creature with all it can become: family f has the forms 3f to 3f + 2 and the attacks 16f to 16f + 15, see engine/rules.
+/// The one place where the rules of each family are asked for. Which families there are stands in families.blood.
 ///
 /// In the game everybody has a [[hoozap_moves.Bird]] as his body and a [[hoozap_moves.Attack]] as what others see and hear of
 /// his attack, whatever he is. Here an attack becomes one of the family it belongs to, which then says whom it touches. How
 /// those move who are no birds is in limbs.blood.
 namespace play
 
-pub const OWLS: u32 = 0
-pub const SNAKES: u32 = 2
-
-/// The family of a form, and which one of it, counted from 0.
-pub fn family_of(form: u32) -> u32 { rules.family_of(form + 1) }
-pub fn stage_of(form: u32) -> u32 { rules.stage_of(form + 1) }
-/// Whether a player can be of this family and meet it. Its number is also the species in the saved note, see kept.blood.
-pub fn known(family: u32) -> bool { family == OWLS || family == SNAKES }
-
-/// Whether a new player can begin as this family.
-pub fn starts(family: u32) -> bool { family <= SNAKES && known(family) }
-
-/// The biome that is the home of a family's wild ones. A biome can be home to several families.
-pub fn home_of(family: u32) -> u32 {
-    match family {
-        SNAKES => border.CINDERSCAR,
-        _ => border.VOLTWOOD,
-    }
-}
-/// Whether wild ones of a family live at a place. As long as there is one biome only, they all live there.
-pub fn at_home(family: u32, x: f64, z: f64) -> bool { !border.OPEN || border.here(x, z) == home_of(family) }
-
-/// The highest form somebody of this family and level can have.
-pub fn grown_at(family: u32, level: u32) -> u32 {
-    match family {
-        SNAKES => family * rules.FORMS_EACH + (if level >= slizzle_moves.form(2).level { 2 } else if level >= slizzle_moves.form(1).level { 1 } else { 0u32 }),
-        _ => hoozap_moves.grown_at(level),
-    }
-}
-/// What a form adds to health, stamina and attack, in points.
-pub fn gives(form: u32) -> u32 { hoozap_moves.gives(stage_of(form)) }
-
-/// What a family is made of.
-pub fn element_of(family: u32) -> u32 { if family == SNAKES { rules.FIRE } else { hoozap_moves.STORM } }
-
-/// The body of a form that is no owl. Its mesh is in metres.
+/// The body of a form that is no owl. A snake's mesh is in metres.
 priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
+    if family_of(form) == DRAGONS {
+        let f = puddrake_moves.form(stage_of(form))
+        return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
+    }
     if family_of(form) != SNAKES { return .None }
     let f = slizzle_moves.body(stage_of(form).to_u64())
     // Its middle is halfway up its neck.
@@ -65,22 +33,26 @@ pub fn dress(mut b: hoozap_moves.Bird, which: u32) {
     b.bank = 0.0
     b.beating = false
     // Whoever has no wings stands where he is, or falls from there.
-    if family_of(which) != OWLS { b.on = .Ground } else if b.on == .Ground { b.on = .Air }
+    if winged(which) && b.on == .Air {} else if family_of(which) != OWLS { b.on = .Ground } else if b.on == .Ground { b.on = .Air }
 }
 
+/// Whether he is no owl, so that [[Limbs]] move him, on his wings too if he has any.
 pub fn walks(b: hoozap_moves.Bird) -> bool { family_of(b.form) != OWLS }
+/// Whether he goes where the stick points, by those rules: on the ground, in the water and in a leap.
+pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 
 /// The plain facts of an attack of any family.
-pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(if rules.family_of_attack(kind) == SNAKES { slizzle_moves.facts(kind) } else { hoozap_moves.facts(kind) }) }
+pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(match rules.family_of_attack(kind) { DRAGONS => puddrake_moves.facts(kind), SNAKES => slizzle_moves.facts(kind), _ => hoozap_moves.facts(kind) }) }
 
 /// Whether the attack stands in a book at all, so that nothing invented comes in from another device.
-pub fn exists(kind: u32) -> bool { kind >= 1 && kind <= hoozap_moves.KINDS || kind >= slizzle_moves.FIRST_KIND && kind < slizzle_moves.FIRST_KIND + slizzle_moves.KINDS }
+pub fn exists(kind: u32) -> bool { kind >= 1 && kind <= hoozap_moves.KINDS || kind >= puddrake_moves.FIRST && kind <= puddrake_moves.LAST || kind >= slizzle_moves.FIRST_KIND && kind < slizzle_moves.FIRST_KIND + slizzle_moves.KINDS }
 
 /// What a family begins with, by type.
-pub fn first(family: u32) -> [u32; 4] { if family == SNAKES { slizzle_moves.FIRST } else { hoozap_moves.FIRST } }
+pub fn first(family: u32) -> [u32; 4] { match family { DRAGONS => puddrake_moves.form(0).begins, SNAKES => slizzle_moves.FIRST, _ => hoozap_moves.FIRST } }
 
 /// Whether somebody of this form and level can have attack `kind`.
 pub fn open_to(form: u32, kind: u32, level: u32) -> bool {
+    if family_of(form) == DRAGONS { return rules.family_of_attack(kind) == DRAGONS && exists(kind) && puddrake_moves.facts(kind).level <= level && puddrake_moves.form(stage_of(form)).can(kind) }
     if family_of(form) != SNAKES { return hoozap_moves.open_at(kind, level) }
     rules.family_of_attack(kind) == SNAKES && exists(kind) && slizzle_moves.facts(kind).level <= level && slizzle_moves.form(stage_of(form).to_u64()).can(kind)
 }
@@ -112,9 +84,15 @@ const PAST: f32 = 1.6
 /// Plans attack `kind` of any family, see `Attack.plan_at`.
 pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
     let of = facts(kind)
     if of.place != hoozap_moves.DASH { return a.find(kind, of, b, lives, kept) }
-    // A dash over the ground: where the stick points, or to whoever is there.
+    dash_over(a, kind, b, wish, lives, kept)
+}
+
+/// A dash over the ground: where the stick points, or to whoever is there.
+fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
     let yaw = if wish.go > 0.1 { wish.aim } else { b.yaw }
     let (s, c) = std.f32.sin_cos(yaw)
     let way = math.Vec3.new(s, 0.0, -c)
@@ -172,7 +150,7 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
-    let done = burn(mut a, mut l)
+    let done = if rules.family_of_attack(a.kind) == DRAGONS { soak(mut a, mut l) } else { burn(mut a, mut l) }
     if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
     done
 }

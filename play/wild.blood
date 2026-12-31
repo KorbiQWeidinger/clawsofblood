@@ -244,7 +244,9 @@ pub fn settle_on_foot(form: u32, seed: u32, home: (f64, f64), wide: f32, level: 
         if high < SEA + 2.0 { continue }
         floor.near(x, z)
         let here = floor.bears(echospire.Above {}, x, high + 0.6, z)
-        if !here.some || here.wet > 0.02 { continue }
+        // Who swims may live in the water too.
+        let swims = family_of(form) == DRAGONS
+        if !here.some || here.wet > 0.02 && !swims { continue }
         let w = settle(seed, home, wide, level)
         w.bird.x = x
         w.bird.y = here.high.to_f64() + w.bird.body().stand().to_f64()
@@ -379,8 +381,10 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             if off(q, x, z) > COMES || f.squares.contains(q) { continue }
             let home = ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE)
             let crawler = crawls_in(q.0, q.1, stretch)
+            let kin = dweller(crawler, home.0, home.1)
+            if kin is .None { crawler = 0 }
             // Where there is no room now somebody can still come later.
-            if crawler != 0 && at_home(SNAKES, home.0, home.1) && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(MOST - SPARE) { continue }
+            if crawler != 0 && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(MOST - SPARE) { continue }
             // Nobody appears before one's eyes, except when the world begins.
             f.squares.push(q)
             if !first && off(q, x, z) < 110.0 { continue }
@@ -388,10 +392,10 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
                 let level = level_of(crawler, crawler, f.near)
                 let near = false
                 for w in f.all { if w.seed == crawler { near = true } }
-                if !near {
-                    if settle_on_foot(grown_at(SNAKES, level), crawler, home, 60.0, level) is .Some(w) {
+                if kin is .Some(family) && !near {
+                    if settle_on_foot(grown_at(family, level), crawler, home, 60.0, level) is .Some(w) {
                         w.big = stature(level, f.near)
-                        if at_home(SNAKES, w.bird.x, w.bird.z) { f.all.push(w) }
+                        if at_home(family, w.bird.x, w.bird.z) { f.all.push(w) }
                     }
                 }
             }
@@ -633,10 +637,12 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         }
         let near = f.all[i].feel(f.sky, now)
         let wish = hoozap_moves.Wish {}
-        if walks(b) {
+        if afoot(b) {
             f.all[i].hop -= TICK
             if f.all[i].hop > 0.0 { wish = hoozap_moves.Wish { go: 1.0, aim: f.all[i].aside, flap: 1.0 } } else if foe is .Some(o) {
                 wish = f.all[i].limbs.hunt(b, o, mind.side, f.all[i].pilot.time, f.all[i].me.wind >= 0.0, mind.fear > 0.0)
+                // Whoever has wings goes after somebody high above him.
+                if winged(b.form) && o.y - b.y > OVERHEAD.to_f64() * 2.0 && b.stamina > 0.4 { wish.flap = 1.0 }
             } else {
                 let (other, alarm) = f.stranger(i, g.bird)
                 let m = f.all[i].limbs
@@ -658,6 +664,11 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
                 f.all[i].pilot.fright = 0.5
             }
             wish = f.all[i].pilot.wish(b, near, other, alarm, TICK)
+            // With nobody to fight a dragon comes down again: it is at home on the ground and in the water.
+            if walks(b) && mind.foe == 0 {
+                wish.flap = 0.0
+                wish.climb = std.f32.min(wish.climb, -0.2)
+            }
         }
         // Paralyzed he only glides on.
         if me.stunned > 0.0 { wish = hoozap_moves.Wish {} }

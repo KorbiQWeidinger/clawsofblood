@@ -15,9 +15,8 @@ type Shore = {
 
 const Water = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
   const [place, thrown, crystal, below] = [0, 2, 4, 6].map(i => programOf(gl, text(i), text(i + 1))), none = gl.createVertexArray();
-  // Mirrored in water.blood: corners of the ground, and for each kind of attack its sheets as [what, around, along, how many of them].
-  const PLACE = 96 * 56 * 6, DROPS = 260 * 6, GATHER = 46 * 6;
-  const SHEETS: Record<number, [what: number, wide: number, long: number, many: number][]> = { 16: [[0, 20, 14, 3]], 17: [[3, 72, 16, 1]], 18: [[1, 120, 18, 1]], 19: [[2, 90, 14, 1]], 20: [[4, 96, 24, 1], [5, 36, 36, 1]], 21: [[6, 110, 40, 1]] };
+  // Mirrored in water.blood: corners of the ground.
+  const PLACE = 96 * 56 * 6;
   const wear = ({ p, u }: Program, s: Shore) => { gl.useProgram(p); gl.uniformMatrix4fv(u('lens'), false, s.lens); gl.uniform3fv(u('eye'), s.eye); gl.uniform1f(u('clock'), s.clock); gl.uniform4fv(u('kin'), s.kin); gl.uniform1fv(u('A'), s.attack); };
   return {
     /** The crystal is solid: it comes before the sky. */
@@ -41,12 +40,8 @@ const Water = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
       gl.uniform1i(place.u('wet'), Number(sea)); gl.uniform1f(place.u('high'), high); gl.uniform1f(place.u('wide'), 26 + Math.min(9, Math.max(0, -high))); gl.uniform4f(place.u('at'), s.at[0], s.at[1], Math.sin(s.at[2]), Math.cos(s.at[2])); gl.uniform1f(place.u('there'), 1 - Math.min(1, Math.max(0, (-high - 5) / 6))); gl.uniform1f(place.u('speed'), s.swims); gl.uniform1f(place.u('unit'), high < -2 ? 1e-3 : s.unit / .3);
       gl.drawArrays(gl.TRIANGLES, 0, PLACE);
       }
-      const kind = s.attack[0]; if (!SHEETS[kind]) return;
-      wear(thrown, s); const { u } = thrown; gl.uniform1i(u('under'), Number(sea && s.attack[10] < s.sea));
-      for (const [what, wide, long, many] of SHEETS[kind]) { gl.uniform1i(u('what'), what); gl.uniform2i(u('net_'), wide, long); gl.drawArraysInstanced(gl.TRIANGLES, 0, wide * long * 6, many); }
-      gl.depthMask(false);
-      if (s.attack[1] < s.attack[13]) { gl.uniform1i(u('what'), 9); gl.drawArrays(gl.TRIANGLES, 0, GATHER); }
-      gl.uniform1i(u('what'), 8); gl.drawArrays(gl.TRIANGLES, 0, DROPS); gl.depthMask(true);
+      if (!SHEETS[s.attack[0]]) return;
+      wear(thrown, s); pour(gl, thrown.u, s.attack, sea && s.attack[10] < s.sea);
     },
   };
 };

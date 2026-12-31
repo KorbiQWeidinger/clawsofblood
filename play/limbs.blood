@@ -43,6 +43,10 @@ pub struct Limbs {
     sinks: f32 = 0.0
     /// Whether `firm` is really ground.
     stood: bool = false
+    /// A water dragon, how it holds itself, and how the ground slopes under it, see dragons.blood.
+    pub dragon: puddrake_moves.Dragon = puddrake_moves.Dragon {}
+    posture: puddrake_moves.Pose = puddrake_moves.Pose {}
+    tilt: [f32; 2] = [0.0, 0.0]
 }
 
 /// The snake's direction for a yaw of the game, and the other way round.
@@ -108,6 +112,7 @@ priv fn near_to(s: slizzle_moves.Snake, x: f64, z: f64, far: f32) -> bool { (x -
 /// dashes of those without wings lead over the ground.
 pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
     if !walks(b) { return .Some(free_way(p, b, wood, lives)) }
+    if family_of(b.form) == DRAGONS { return m.way_of_dragon(mut p, b, mut floor, wood, lives) }
     if p.of.place == hoozap_moves.SHOT {
         // What it spits flies in an arc from its mouth, so only what stands higher than this over the ground is in the way.
         let above = b
@@ -126,6 +131,7 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
 
 /// Makes them those of `b` where he is, if they are somebody else's or he was put somewhere else.
 pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
+    if family_of(b.form) == DRAGONS { return m.mirror(b, hoozap_moves.Attack {}, 0.0) }
     let y = b.y - b.body().stand().to_f64()
     let s = m.snake
     let dx = b.x - s.x
@@ -144,6 +150,7 @@ pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
 /// how fast, from 0 to 1.
 pub fn Limbs.hover(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
     if !walks(b) { return }
+    if family_of(b.form) == DRAGONS { return m.hover_dragon(b, go, dt) }
     m.fit(b)
     let y = b.y - b.body().stand().to_f64()
     m.snake.step(rules.Wish { aim: bearing(b.yaw), go }, slizzle_moves.Around { ground: y.to_f32() }, dt)
@@ -153,7 +160,7 @@ pub fn Limbs.hover(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
 }
 
 /// How far his head is ahead of the middle of his body as it lies there, in metres.
-pub fn Limbs.trails(m: Limbs) -> math.Vec3 { m.snake.way().scale(slizzle_moves.body(m.snake.stage).long * 0.38 * m.snake.out) }
+pub fn Limbs.trails(m: Limbs) -> math.Vec3 { if family_of(m.form) != SNAKES { math.Vec3.new(0.0, 0.0, 0.0) } else { m.snake.way().scale(slizzle_moves.body(m.snake.stage).long * 0.38 * m.snake.out) } }
 
 /// Writes where he is and how he moves into his body.
 priv fn Limbs.tell(m: Limbs, mut b: hoozap_moves.Bird, quick: f32) {
@@ -180,6 +187,7 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         b.step(wish, near, dt)
         return
     }
+    if family_of(b.form) == DRAGONS { return m.step_dragon(mut b, a, wish, mut floor, wood, dt) }
     m.fit(b)
     b.failed += dt
     let quick = b.swift / SWIFT
@@ -222,6 +230,7 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
 /// move him here as they do there, and then `b` follows. Returns whether one does.
 pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
     if !walks(b) { return false }
+    if family_of(b.form) == DRAGONS { return m.follow_dragon(mut b, a, dt) }
     let y = b.y - b.body().stand().to_f64()
     let dx = (b.x - m.snake.x).to_f32()
     let dz = (b.z - m.snake.z).to_f32()
@@ -257,10 +266,17 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
 /// How he holds himself: what the drawing of an owl gets from [[hoozap_moves.Pose]], here only which way he looks and that his
 /// place is where he touches the ground.
 pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
-    let way = m.snake.way()
+    let dragon = family_of(b.form) == DRAGONS
+    let (s, c) = std.f32.sin_cos(b.yaw)
+    let way = if dragon { math.Vec3.new(s, 0.0, -c) } else { m.snake.way() }
     p.crown = math.Vec3.new(0.0, 1.0, 0.0)
     p.chest = way
     p.left = p.crown.cross(way)
+    if dragon {
+        p.heave = 0.0
+        m.pose_dragon(mut p)
+        return
+    }
     p.heave = -b.body().stand()
 }
 
@@ -375,7 +391,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
 }
 
 /// Whoever has never stood anywhere, as somebody who flew until now, is sent to some ground close by.
-priv fn Limbs.recall(mut m: Limbs) {
+fn Limbs.recall(mut m: Limbs) {
     if m.stood { return }
     m.stood = true
     for wide in [60.0f32, 250.0] {

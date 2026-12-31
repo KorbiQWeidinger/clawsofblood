@@ -1,10 +1,10 @@
 // Which creature the player can be, and in which of its forms. Every form is open from its level on, and he can change to any
 // of them whenever he likes, but not in a fight. What a form gives is lost with it: play/powers.blood adds it, here is only
-// the choice. A form has one number for the whole game, see beasts.blood: three for every species.
+// the choice. A form has one number for the whole game, see families.blood: three for every species.
 
-/** Mirrored in creatures/hoozap/moves/creature.blood and play/beasts.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
- * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings. */
-type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean };
+/** Mirrored in creatures/hoozap/moves/creature.blood and play/families.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
+ * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings, `swims` for those of them that can swim. */
+type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean; swims?: boolean };
 /** The names of the looks of a species and how rare each is, by the numbers in its shape/looks.blood. */
 type SpeciesLooks = { name: string; rarity: number }[];
 
@@ -13,13 +13,16 @@ const Forms = (() => {
     { key: 'hoozap', name: 'Hoozap', level: 1, unit: .30, large: 1, from: 'hoozap', stage: 0, soles: 1.36, sizes: [98000, 25000, 9000] },
     { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33, from: 'hoovolt', stage: 0, soles: 2.06, sizes: [105000, 27000, 10700] },
     { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96, from: 'thunderhoo', stage: 0, soles: 1.29, sizes: [128000, 39500, 15800], veil: true },
-    undefined, undefined, undefined,
+    { key: 'puddrake', name: 'Puddrake', level: 1, unit: .30, large: 1, from: 'puddrake', stage: 0, soles: 1.35, sizes: [55000, 15600, 6800], walks: true, swims: true },
+    { key: 'wavern', name: 'Wavern', level: 15, unit: .37, large: 1.35, from: 'puddrake', stage: 1, soles: 1.65, sizes: [67700, 19300, 8500] },
+    { key: 'tsunagon', name: 'Tsunagon', level: 40, unit: .478, large: 1.8, from: 'puddrake', stage: 2, soles: 1.65, sizes: [96000, 29600, 12200], veil: true },
     { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true, walks: true },
     { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
     { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
   ];
   const LOOKS: Record<string, SpeciesLooks> = {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
+    puddrake: [['Blue', 0], ['Jade', 1], ['Lilac', 1], ['Abyss', 2], ['Pearl', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };
   /** The species there are in the game. */
