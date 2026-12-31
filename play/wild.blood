@@ -267,6 +267,12 @@ priv fn hatch(n: Nest, k: u64, p: Place, level: u32) -> Wild {
 /// How large he is, in parts of a grown one.
 pub fn Wild.size(w: Wild) -> f32 { w.big * hoozap_moves.mix(0.45, 1.0, hoozap_moves.smooth(CRADLE, GROWN, w.age)) }
 
+/// How he looks to the attacks of others: as big as he is drawn, so that what looks like a hit is one.
+pub fn Wild.life(w: Wild) -> hoozap_moves.Life {
+    let l = w.me.life(w.bird, w.attack)
+    hoozap_moves.Life { wide: l.wide * w.size(), ..l }
+}
+
 /// Tells it of a nest tree. The same one twice changes nothing.
 pub fn Flock.nest(mut f: Flock, p: voltwood.Prop) {
     let n = nest_of(p)
@@ -513,7 +519,7 @@ pub fn Wild.stands(w: Wild) -> bool { w.age > CRADLE + 2.0 && w.me.alive() }
 /// Everyone who can be hit by `me`: all but his friends and himself.
 pub fn Flock.lives(f: Flock, me: Fighter) -> Vec<hoozap_moves.Life> {
     let all: Vec<hoozap_moves.Life> = []
-    for w in f.all { if w.stands() && w.seed != me.who && !me.friend(w.me) { all.push(w.me.life(w.bird, w.attack)) } }
+    for w in f.all { if w.stands() && w.seed != me.who && !me.friend(w.me) { all.push(w.life()) } }
     all
 }
 
@@ -707,7 +713,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let hit = false
     for k in 0..f.all.len() {
         if k == i || !f.all[k].stands() || me.friend(f.all[k].me) { continue }
-        let l = f.all[k].me.life(f.all[k].bird, f.all[k].attack)
+        let l = f.all[k].life()
         match strike(mut a, mut l) {
             .Nothing => {}
             .Missed => { let _ = f.all[k].me.suffer(me.who, a.mark, 0) }
