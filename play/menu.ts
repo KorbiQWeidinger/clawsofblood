@@ -45,12 +45,17 @@ const Menu = (() => {
   };
   const known = () => faces.known.get(Collection.worn());
   /** The name under the creature. */
-  const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b>Hoozap</b><span></span>'; if (k) { const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k.kind)]; d.lastElementChild!.append(LOOK_NAMES[k.kind], em); } return d; };
+  const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b></b><span></span>'; d.firstElementChild!.textContent = Forms.ALL[Collection.form].name; if (k) { const em = document.createElement('em'); em.textContent = RARITIES[rarityOf(k.kind)]; d.lastElementChild!.append(LOOK_NAMES[k.kind], em); } return d; };
+  /** His forms, as soon as there is more than one. In a fight he stays as he is. */
+  const forms = () => {
+    const all = Forms.open(), box = document.createElement('div'); box.className = 'glass tabs'; box.hidden = all.length < 2; if (box.hidden) return box; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Form');
+    box.append(...all.map((f, i) => { const b = make('', '<span></span>', () => { if (Fights.on) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; } Forms.choose(i); redraw(); }); b.firstElementChild!.textContent = f.name; b.setAttribute('aria-pressed', String(Forms.want() === i)); return b; })); return box;
+  };
   // A level gives two points. Where they go is chosen on the first screen, whenever the player likes.
   const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Health', 0, 'health'], ['Attack', 5], ['Speed', 4], ['Stamina recovery', 3], ['Health recovery', 2]];
-  let points = 0;
-  /** A point was spent or won: the first screen is built again. */
-  const counted = () => { if (!menu.open || now !== 'home' || Collection.strength().points === points) return; redraw(); };
+  let points = 0, formed = 0;
+  /** A point was spent or won, or he has another form: the first screen is built again. */
+  const counted = () => { if (!menu.open || now !== 'home' || Collection.strength().points === points && Collection.form === formed) return; redraw(); };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const home: MenuPage = {
     key: 'home', name: 'Menu',
@@ -59,8 +64,8 @@ const Menu = (() => {
       // With only one there is nothing to choose from.
       const mine = ++asked, seeds = Collection.list(), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${BASE}assets/`; assets.innerHTML = '<b>Assets</b>';
-      const s = Collection.strength(); points = s.points;
-      page.append(who(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
+      const s = Collection.strength(); points = s.points; formed = Collection.form;
+      page.append(who(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
       ));
       if (won) void faces.know(seeds).then(() => {

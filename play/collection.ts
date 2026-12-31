@@ -22,6 +22,8 @@ type Strength = { level: number; experience: number; needed: number; points: num
 /** Hoozaps are named by their numbers. These are never shown to players. */
 const Collection = (() => {
   const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
+  /** Which of his forms he has right now: what it gives is in his values, see forms.ts. */
+  let form = 0;
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
@@ -45,7 +47,7 @@ const Collection = (() => {
     const n = lent<Float64Array, number>(m, 0, at => m.play_kept_note(id, at, 0));
     const note = notes[side] = lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
     worn = note[1]; list = []; for (let i = 11; i < note.length; i += 3) list.push(note[i]);
-    const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
+    const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, form, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
   const keep = () => { read(m!); if (!side && real) try { Saved.set(ALONE, JSON.stringify(notes[0])); } catch { /* For this visit only. */ } for (const f of listeners) f(); };
@@ -92,6 +94,8 @@ const Collection = (() => {
     fair(before: number[], after: number[], seconds: number) {
       return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds) === 1; });
     },
+    /** He has another form now, and with it other values. */
+    grow(to: number) { if (form === to) return; form = to; if (m) read(m); for (const f of listeners) f(); }, get form() { return form; },
     changed(tell: () => void) { listeners.push(tell); },
     open(module: PlayModule) { begin(module); },
     /** Whether this is only to try things out. */
@@ -99,6 +103,6 @@ const Collection = (() => {
     /** 0 offline, 1 online. */
     get side() { return side; }, settle,
     /** Another player goes on here. */
-    forget() { Saved.set(OWED, ''); },
+    forget() { Saved.set(OWED, ''); Forms.fell(); },
   };
 })();
