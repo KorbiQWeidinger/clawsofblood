@@ -8,10 +8,6 @@ const CUTS_EACH: f32 = 0.8
 const CUT: i32 = 6
 const RING_FACTS: Facts = Facts { number: SHARD_RING, key: "shard-ring", name: "Shard Ring", place: BURST, level: 15, cost: 0.30, hurt: 36, parts: 6, reach: 2.6, windup: 0.30, busy: 0.60, lasts: 5.9 }
 
-/// Whether the ring stands right now, and what of a hit still gets through it.
-pub fn Strikes.guarded(s: Strikes) -> bool { s.ring.kind == SHARD_RING && s.ring.time >= RING_FACTS.windup && s.ring.time < RING_FACTS.windup + RING_STANDS }
-pub fn Strikes.lets_through(s: Strikes) -> f32 { if s.guarded() { 0.5 } else { 1.0 } }
-
 /// It cuts at fixed moments, so that it takes the same at any frame rate.
 fn Attack.cuts(a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if a.kind != SHARD_RING || a.before > RING_FACTS.lasts { return .Nothing }
@@ -27,8 +23,8 @@ fn Attack.cuts(a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Str
     .Nothing
 }
 
-/// How far its rings have become that ring, from 0 to 1.
-fn Attack.spread(a: Attack) -> f32 { if a.kind == SHARD_RING { smooth(0.05, RING_FACTS.windup + 0.1, a.time) * smooth(RING_FACTS.lasts, RING_FACTS.windup + RING_STANDS, a.time) } else { 0.0 } }
+/// How far its rings have become that ring, from 0 to 1. A hit on the wolf loses half of itself times this.
+pub fn Strikes.guard(s: Strikes) -> f32 { if s.ring.kind == SHARD_RING { smooth(0.05, RING_FACTS.windup + 0.1, s.ring.time) * smooth(RING_FACTS.lasts, RING_FACTS.windup + RING_STANDS, s.ring.time) } else { 0.0 } }
 
 /// It shakes itself, and the ring flies open. How the ring turns goes on after that, whatever the body does.
 fn ring_pose(mut j: [f32; 36], t: f32, foot: f32) {

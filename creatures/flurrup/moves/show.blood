@@ -37,6 +37,8 @@ pub struct Show {
     grown: f32 = 100.0
     /// Seconds since the cold slowed the crystal, and how far it has turned.
     chilled: f32 = 100.0
+    /// How fast the crystal still slides after a push, in metres a second.
+    slides: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     turned: f32 = 0.0
     begun: u32 = 0
     /// Seconds into the round of an attack, which way the picture looks and how high it is.
@@ -107,6 +109,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
         s.hit = 100.0
         s.missed = 100.0
         s.chilled = 100.0
+        s.slides = v3(0.0, 0.0, 0.0)
     }
     if before < BEGINS && s.round >= BEGINS {
         // The page shows how it looks when it hits.
@@ -123,12 +126,15 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
         .Hit { hurt: _, push, stun: _ } => {
             s.hit = 0.0
             if s.which == FROST_HOWL { s.chilled = 0.0 }
-            s.gem.x += (push.x * 0.03).to_f64()
-            s.gem.z += (push.z * 0.03).to_f64()
+            s.slides = s.slides.add(v3(push.x, 0.0, push.z).scale(0.3))
         }
         .Missed => { s.missed = 0.0 }
         .Nothing => {}
     }
+    // It soon stands still again, but not on smooth ice.
+    s.slides = s.slides.scale(1.0 - ease(mix(9.0, 0.6, s.strikes.now.slippery(s.gem.x, s.gem.z)), dt))
+    s.gem.x += (s.slides.x * dt).to_f64()
+    s.gem.z += (s.slides.z * dt).to_f64()
     left
 }
 

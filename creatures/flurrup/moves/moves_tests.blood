@@ -138,29 +138,29 @@ test "the ring cuts whoever stays close, six times at most, at any frame rate, a
     assert hurts(FENRIME, SHARD_RING, target(0.0, -4.5), 60.0, 1) == 0
 }
 
-test "while the ring stands less gets through, and other attacks go on inside it" {
+test "the ring stands for five seconds, and other attacks go on inside it" {
     let w = Wolf { form: FENRIME }
     let s = Strikes {}
-    assert s.lets_through() == 1.0 && s.begin(SHARD_RING, mut w, [])
+    assert s.guard() == 0.0 && s.begin(SHARD_RING, mut w, [])
     for _ in 0..60 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
-    assert s.lets_through() == 0.5
-    assert s.begin(SHARD_VOLLEY, mut w, []) && s.guarded()
+    assert s.guard() == 1.0
+    assert s.begin(SHARD_VOLLEY, mut w, []) && s.guard() == 1.0
     for _ in 0..360 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
-    assert s.lets_through() == 1.0
+    assert s.guard() == 0.0
 }
 
 test "in the snow it can't be found until it attacks, and that attack takes more" {
     let w = Wolf { form: HOWLSTICE }
     let s = Strikes {}
-    assert s.can_be_found() && s.begin(WHITEOUT, mut w, [])
+    assert s.hidden() < 0.5 && s.begin(WHITEOUT, mut w, [])
     for _ in 0..90 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
-    assert !s.can_be_found()
+    assert s.hidden() > 0.5
     let still = s
     for _ in 0..360 { let _ = still.step(mut w, LAND, 1.0 / 60.0) }
-    assert still.can_be_found()
+    assert still.hidden() < 0.5
     assert s.begin(SHARD_VOLLEY, mut w, []) && s.now.might == OUT_OF_SNOW
     for _ in 0..60 { let _ = s.step(mut w, LAND, 1.0 / 60.0) }
-    assert s.can_be_found()
+    assert s.hidden() < 0.5
 }
 
 test "the ice of the lunge is slippery on its way and nowhere else, and melts" {
