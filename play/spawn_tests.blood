@@ -1,7 +1,7 @@
 /// Where players appear: Korbi's distances, and air they can fly in.
 namespace play
 
-priv fn flies(s: Spot) -> bool {
+fn flies(s: Spot) -> bool {
     let q = Trip { b: hoozap_moves.Bird { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, wood: Wood {} }
     for i in 0..240u64 {
         q.on(hoozap_moves.Wish { flap: if i < 110 { 1.0 } else { 0.0 }, climb: if i < 90 { 0.7 } else { 0.0 } }, true)
@@ -13,7 +13,7 @@ priv fn flies(s: Spot) -> bool {
 }
 
 test "nobody online: the glade, and it is free" {
-    assert place([], 5).z == HOME.z
+    assert place([], border.VOLTWOOD, 5).z == HOME.z
     assert flies(HOME)
 }
 
@@ -21,7 +21,7 @@ test "500 to 800 metres from a group, never closer than 500 to anybody, in free 
     for seed in 0..6u32 {
         let far = (seed * 7919).to_f64() * 13.0
         let all: Vec<(f64, f64)> = [(far, 100.0), (far + 60.0, 40.0), (far - 80.0, 190.0), (far + 900.0, -300.0)]
-        let s = place(all, seed)
+        let s = place(all, border.VOLTWOOD, seed)
         let d = nearest(all, s.x, s.z)
         assert d >= APART
         assert d <= NEAR + 160.0
@@ -32,7 +32,7 @@ test "500 to 800 metres from a group, never closer than 500 to anybody, in free 
 test "a dense crowd still keeps its distance" {
     let all: Vec<(f64, f64)> = []
     for i in 0..8 { for j in 0..8 { all.push((i.to_f64() * 400.0, j.to_f64() * 400.0)) } }
-    let s = place(all, 3)
+    let s = place(all, border.VOLTWOOD, 3)
     assert nearest(all, s.x, s.z) >= APART
 }
 

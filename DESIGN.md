@@ -115,8 +115,9 @@ flowchart LR
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
 - The world loads behind the title, and the forest around your place during the journey, so there is no separate loading screen.
-- You start facing the other players. With nobody online it is always the same clearing between two old trees.
-- You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
+- You start in a random biome. After a defeat you come back in the same kind of biome you were beaten in, at least 500 metres away (Korbi, 31 December 2026).
+- You start facing the other players.
+- You start at most 800 metres from the nearest player, or as little farther away as the biome allows. "Close" means within 1 kilometre.
 
 ## Health, stamina and level
 
@@ -271,7 +272,7 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 
 **Decided**
 
-- The world is infinite and has many regions, not one style. Voltwood is the first; a player begins there.
+- The world is infinite and has many regions, not one style. Voltwood was the first; a player begins in a random one.
 - It should feel magical, look like a big-budget game or better, and run extremely fast.
 - The look is a dark, cinematic storm in a painted, comic-like style. Shapes are bold and simple.
 - Things are built from triangles. Particles are for mist, spray, sparks, lightning and transformations. This replaces a world made only of particles.

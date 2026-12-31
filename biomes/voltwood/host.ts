@@ -435,7 +435,7 @@
       blades.fill(shedAt, n); use(shed); gl.bindVertexArray(blades.va); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, n); drawn.triangles += 4 * n; drawn.calls++;
     };
     let struck = -1;
-    const parts: Forest.World['parts'] = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1 };
+    const parts: Forest.World['parts'] = { solid: 1, leaves: 1, veins: 1, sky: 1, mist: 1, water: 1, sparks: 1, bloom: 1, lands: 1 };
     const look = (w: number, h: number) => { x.voltwood_view(uniAt, 96, cam.x, cam.y, cam.z, cam.yaw, cam.pitch, w, h, clock); flyer?.view(uni(), w, h); lands?.see(cam, uni(), clock, Q.detail, instant || snap); };
     // What the forest's own programs read from. The guests in the picture bind their own.
     const own = () => { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); bind(5, null); bind(6, pages); bind(7, places); bind(8, strokes); };
@@ -450,12 +450,14 @@
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.CULL_FACE); if (parts.solid) surfaces(solid, solidFade, 'solid'); gl.disable(gl.CULL_FACE);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (parts.leaves) { surfaces(leaves, leavesFade, 'leaves'); falling(); } drawn.triangles += flyer?.solid(clock) ?? 0; if (parts.veins) { charges(); } gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      if (lands) { drawn.triangles += lands.solid(w, h); own(); }
+      // The other biomes also say in `solid` what has to grow next, so while they are hidden it is called without painting anything.
+      const guests = parts.lands ? lands : null;
+      if (lands) { if (!guests) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 0, 0); } drawn.triangles += lands.solid(w, h); own(); gl.disable(gl.SCISSOR_TEST); }
       gl.bindVertexArray(none); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
       // The skies add up, each as much as its biome is felt here.
       if (lands) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
       if (parts.sky && (!lands || lands.share(1) > 0 && !lands.wet)) { use(sky); full(); }
-      if (lands) { lands.sky(); gl.disable(gl.BLEND); own(); }
+      if (guests) { guests.sky(); gl.disable(gl.BLEND); own(); }
       flyer?.light(clock);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.both);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -465,17 +467,17 @@
       if (parts.mist) {
         fog.fill(mistAt, x.voltwood_mist(mistAt, 40000, cam.x, cam.y, cam.z, clock, small ? 130 : 260));
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.mist.f); gl.viewport(0, 0, T.mist.w, T.mist.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); if (fog.n) { gl.bindVertexArray(fog.va); strip(4, fog.n); } if (lands) { lands.smoke(w, h, T.mist, T.depth); own(); bind(4, T.depth); } gl.disable(gl.BLEND);
+        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); if (fog.n) { gl.bindVertexArray(fog.va); strip(4, fog.n); } if (guests) { guests.smoke(w, h, T.mist, T.depth); own(); bind(4, T.depth); } gl.disable(gl.BLEND);
       }
       // Water mirrors a half-size copy of the picture so far.
       const c = T.tex[1], wet = parts.water && list.some(t => t.water);
       if (wet) { gl.bindVertexArray(none); gl.bindFramebuffer(gl.FRAMEBUFFER, c.f); gl.viewport(0, 0, c.w, c.h); gl.useProgram(lay.p); bind(0, T.tex[0].t); full(); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); gl.viewport(0, 0, w, h);
       if (wet) { bind(5, c.t); use(water); gl.uniform2f(water.u('uSize'), w, h); pour(water, 'water'); bind(5, null); }
-      if (lands?.flows) {
+      if (guests?.flows) {
         if (!copy || copy.w !== w || copy.h !== h) { if (copy) { gl.deleteTexture(copy.t); gl.deleteFramebuffer(copy.f); } gl.activeTexture(gl.TEXTURE0); copy = target(w, h); }
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.tex[0].f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, copy.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); lands.over(copy.t, T.depth); own(); bind(4, T.depth);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, T.tex[0].f); guests.over(copy.t, T.depth); own(); bind(4, T.depth);
       }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (parts.water) { pour(sheets, 'sheets'); spray(falls); }
@@ -483,7 +485,7 @@
       gl.blendFunc(gl.ONE, gl.ONE);
       const U = uni(); if (U[40] !== struck) { struck = U[40]; stroke.fill(boltAt, x.voltwood_bolt(boltAt, 9600, struck)); }
       if (parts.sky && U[41] > 0 && U[41] < 2) { use(bolt); gl.bindVertexArray(stroke.va); strip(4, stroke.n); }
-      if (lands) { lands.glow(T.depth); own(); bind(4, T.depth); }
+      if (guests) { guests.glow(T.depth); own(); bind(4, T.depth); }
       flyer?.glow?.();
       if (parts.sparks) { use(motes); gl.bindVertexArray(none); strip(4, small ? 400 : 900); } gl.disable(gl.BLEND);
       if (parts.bloom) {

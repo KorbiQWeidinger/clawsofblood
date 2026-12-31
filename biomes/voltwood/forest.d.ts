@@ -99,7 +99,7 @@ declare namespace Forest {
     readonly grown: number;
     ready?: boolean; clock: number; instant: boolean; cam: Camera; Q: Quality;
     /** Set one to 0 to leave it out of the picture. */
-    parts: Record<'solid' | 'leaves' | 'veins' | 'sky' | 'mist' | 'water' | 'sparks' | 'bloom', number>;
+    parts: Record<'solid' | 'leaves' | 'veins' | 'sky' | 'mist' | 'water' | 'sparks' | 'bloom' | 'lands', number>;
     drawn: { triangles: number; particles: number; calls: number };
     tiles: Map<string, Form>; shapes: Form[][]; live: Set<Form>; list: Form[]; stands: { p: Standing; d: number }[];
     fall(): Fall | null; wind(): number; push: Push; stats(): Record<string, number>;
