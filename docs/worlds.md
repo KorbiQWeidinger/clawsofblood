@@ -69,6 +69,8 @@ A new rule gets its test first. When Korbi finds something wrong, ask which rule
 - **Air:** the wind at a place, the same one that moves the leaves.
 - **A push:** wing beats and later blows push the air at a place, and leaves answer (`voltwood.push` on the page).
 
+A new biome answers five questions, in metres, always the same for the same place: `spot(x, y, z)` with a `Spot` from `engine/rules/near.blood` (height and tilt of the highest ground below y, and what lies on it how deep: firm, water or lava), `within(x, y, z)`, `air(x, y, z, t)`, `props(x, z, size)` for what can be bumped into, and `homes(x, z, size)` for where creatures live.
+
 A biome never knows which creature is in it. `play/land.blood` puts the two together, see `docs/creatures.md`. It also repeats two things from the biome: how thick each trunk and crystal is at a height, and the wind. Change them there as well when you change them here.
 
 ## Shapes
