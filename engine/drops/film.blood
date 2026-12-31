@@ -1,0 +1,163 @@
+/// Blood that lies in a shape, such as the letters of a name, and gives way to a finger. It clings to its shape like a soft skin:
+/// what is pushed is carried along, passes the push on to what is beside it, and swings back. A fast finger parts it, and the
+/// gap closes again. Lengths are in the units of the shape, y goes down.
+namespace drops
+
+/// How far apart the points of the film are, and how far it reaches beyond the shape on every side. Mirrored in drops.ts.
+pub const CELL: f32 = 0.04
+pub const BEYOND: f32 = 0.2
+/// What is written for each point.
+pub const POINT: u64 = 4
+
+/// How hard it is pulled back, how fast a push spreads, and how soon it comes to rest.
+priv const PULLS: f32 = 95.0
+priv const SPREADS: f32 = 1.0
+priv const RESTS: f32 = 4.6
+/// How fast a gap closes, and the furthest that blood can be carried.
+priv const HEALS: f32 = 1.5
+priv const FAR: f32 = 0.20
+/// From this speed on a finger parts the blood, in units a second.
+priv const PARTS: f32 = 2.2
+
+pub struct Film {
+    pub wide: u64
+    pub high: u64
+    /// For every point: how far it is carried to the side and down, how fast it moves, and how much it is parted, 0 to 1.
+    pub x: Vec<f32>
+    pub y: Vec<f32>
+    pub u: Vec<f32>
+    pub v: Vec<f32>
+    pub gap: Vec<f32>
+    /// Whether nothing moves in it.
+    pub still: bool = true
+}
+
+pub fn lay(wide: f32, high: f32) -> Film {
+    let w = ((wide + 2.0 * BEYOND) / CELL).to_u64() + 1
+    let h = ((high + 2.0 * BEYOND) / CELL).to_u64() + 1
+    let none = Vec.filled<f32>(w * h, 0.0)
+    Film { wide: w, high: h, x: none.clone(), y: none.clone(), u: none.clone(), v: none.clone(), gap: none }
+}
+
+/// A finger that goes from one place to another in `dt` seconds. `force` is 1 for a finger and less for a mouse that only passes.
+/// Returns whether it was fast enough to part the blood.
+pub fn Film.stroke(mut f: Film, ax: f32, ay: f32, bx: f32, by: f32, dt: f32, force: f32) -> bool {
+    let (dx, dy) = (bx - ax, by - ay)
+    let long = std.f32.sqrt(dx * dx + dy * dy)
+    if long < 1.0e-5 { return false }
+    let speed = long / std.f32.max(dt, 0.004)
+    let (sx, sy) = (dx / long, dy / long)
+    let cuts = force >= 1.0 && speed > PARTS
+    f.still = false
+    for j in 1..f.high - 1 {
+        for i in 1..f.wide - 1 {
+            let (px, py) = (i.to_f32() * CELL - BEYOND - ax, j.to_f32() * CELL - BEYOND - ay)
+            let k = std.f32.clamp(px * sx + py * sy, 0.0, long)
+            let (qx, qy) = (px - sx * k, py - sy * k)
+            let r = qx * qx + qy * qy
+            if r > 0.09 { continue }
+            let n = j * f.wide + i
+            let near = std.f32.exp(-r / 0.0100) * force
+            // It is carried along, and goes on moving when the finger has passed.
+            let carried = near * std.f32.min(long, 0.12) * 0.62 / long
+            f.x[n] += dx * carried
+            f.y[n] += dy * carried
+            let fast = near * std.f32.min(speed, 4.0) * 0.32
+            f.u[n] += sx * fast
+            f.v[n] += sy * fast
+            if cuts {
+                let side = if px * sy - py * sx > 0.0 { 1.0f32 } else { -1.0f32 }
+                f.u[n] += side * sy * near * 0.55
+                f.v[n] -= side * sx * near * 0.55
+                f.gap[n] = std.f32.max(f.gap[n], std.f32.exp(-r / 0.0016))
+            }
+        }
+    }
+    cuts
+}
+
+/// A tap: the blood jumps away to all sides.
+pub fn Film.tap(mut f: Film, ax: f32, ay: f32) {
+    f.still = false
+    for j in 1..f.high - 1 {
+        for i in 1..f.wide - 1 {
+            let (px, py) = (i.to_f32() * CELL - BEYOND - ax, j.to_f32() * CELL - BEYOND - ay)
+            let r = px * px + py * py
+            if r > 0.16 { continue }
+            let n = j * f.wide + i
+            let near = 2.6 * std.f32.exp(-r / 0.018) / std.f32.sqrt(r + 0.002)
+            f.u[n] += px * near
+            f.v[n] += py * near
+            f.gap[n] = std.f32.max(f.gap[n], 0.9 * std.f32.exp(-r / 0.0022))
+        }
+    }
+}
+
+/// Lets `dt` seconds pass.
+pub fn Film.step(mut f: Film, dt: f32) {
+    if f.still { return }
+    let left = std.f32.clamp(dt, 0.0, 0.05)
+    let steps = (left / 0.009).to_u64() + 1
+    let h = left / steps.to_f32()
+    let far = SPREADS * SPREADS / (CELL * CELL)
+    let slow = std.f32.exp(-RESTS * h)
+    let heal = std.f32.exp(-HEALS * h)
+    let w = f.wide
+    let most: f32 = 0.0
+    for _ in 0..steps {
+        for j in 1..f.high - 1 {
+            for i in 1..w - 1 {
+                let n = j * w + i
+                let ax = far * (f.x[n - 1] + f.x[n + 1] + f.x[n - w] + f.x[n + w] - 4.0 * f.x[n]) - PULLS * f.x[n]
+                let ay = far * (f.y[n - 1] + f.y[n + 1] + f.y[n - w] + f.y[n + w] - 4.0 * f.y[n]) - PULLS * f.y[n]
+                f.u[n] = (f.u[n] + ax * h) * slow
+                f.v[n] = (f.v[n] + ay * h) * slow
+            }
+        }
+        most = 0.0
+        for j in 1..f.high - 1 {
+            for i in 1..w - 1 {
+                let n = j * w + i
+                f.x[n] = std.f32.clamp(f.x[n] + f.u[n] * h, -FAR, FAR)
+                f.y[n] = std.f32.clamp(f.y[n] + f.v[n] * h, -FAR, FAR)
+                f.gap[n] *= heal
+                most = std.f32.max(most, std.f32.max(f.x[n].abs() + f.y[n].abs() + 0.05 * (f.u[n].abs() + f.v[n].abs()), f.gap[n]))
+            }
+        }
+    }
+    if most < 0.0004 { f.still = true }
+}
+
+@export("drops_film")
+pub fn film(wide: f32, high: f32) -> u64 { match std.hot.try_box_new(lay(wide, high)) { .Ok(id) => id, .Err(_) => 0 } }
+
+/// See [[Film.stroke]]. Returns 1 if it parted the blood.
+@export("drops_film_stroke")
+pub fn film_stroke(id: u64, ax: f32, ay: f32, bx: f32, by: f32, dt: f32, force: f32) -> u32 {
+    std.hot.try_with_box_mut<Film, u32>(id) { f => if f.stroke(ax, ay, bx, by, dt, force) { 1 } else { 0 } } ?? 0
+}
+
+@export("drops_film_tap")
+pub fn film_tap(id: u64, x: f32, y: f32) -> u32 {
+    std.hot.try_with_box_mut<Film, u32>(id) { f =>
+        f.tap(x, y)
+        1
+    } ?? 0
+}
+
+/// Lets time pass and writes for every point, line by line, how far it is carried to the side and down, its gap, and how fast it is.
+/// Returns how many points a line has.
+@export("drops_film_step")
+pub fn film_step(id: u64, dt: f32, mut out: [f32]) -> u32 {
+    std.hot.try_with_box_mut<Film, u32>(id) { f =>
+        f.step(dt)
+        if out.len() < f.x.len() * POINT { return 0 }
+        for n in 0..f.x.len() {
+            out[n * POINT] = f.x[n]
+            out[n * POINT + 1] = f.y[n]
+            out[n * POINT + 2] = f.gap[n]
+            out[n * POINT + 3] = std.f32.sqrt(f.u[n] * f.u[n] + f.v[n] * f.v[n])
+        }
+        f.wide.to_u32()
+    } ?? 0
+}

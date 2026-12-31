@@ -494,8 +494,10 @@
         gl.useProgram(up.p); gl.enable(gl.BLEND);
         for (let i = LEVELS; i > 1; i--) { const a = T.tex[i], b = T.tex[i - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); bind(0, a.t); gl.uniform2f(up.u('px'), 1 / a.w, 1 / a.h); gl.uniform1f(up.u('gain'), .7); full(); }
       }
-      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(grade.p); if (lands) gl.uniform4fv(grade.u('B'), lands.look); bind(0, T.tex[0].t); bind(1, T.tex[1].t);
+      // Whoever flies may take the finished picture and show it in one of his own.
+      const into = flyer?.into?.(w, h) ?? null; gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, into); gl.viewport(0, 0, w, h); gl.useProgram(grade.p); if (lands) gl.uniform4fv(grade.u('B'), lands.look); bind(0, T.tex[0].t); bind(1, T.tex[1].t);
       gl.uniform2f(grade.u('size'), w, h); gl.uniform1f(grade.u('time'), clock % 100); full(); bind(1, null); bind(4, null);
+      if (into) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); flyer!.over!(w, h); }
     };
 
     // What the ears need: the nearest waterfall, wherever along its drop it comes closest, and the wind at the camera.

@@ -101,14 +101,16 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own creature, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist, or without wings over the ground, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
+- **The title screen is a drop of blood in the dark** (Korbi's own picture, 31 December 2026). The name stands on the left. On the right a claw reaches down, and from it hangs a drop in the colour of your creature's blood. Inside it your creature lives in its own biome. On an upright phone the drop hangs above the name.
+- **The drop is severed** with the finger, the mouse, a key or a button of the controller, and behaves like real blood. The next one holds another creature of yours, drawn by chance and as far grown as it can be. During the game creatures are changed in the menu, not by the drop.
+- **The name is liquid blood too**: letters like claw cuts, clear as glass, in the colour of the creature, and the world in the drop shows through them (Korbi picked them from three pictures). The logo, a claw mark of three drops, is the same glass. It gives way to finger and mouse, tears, splashes and flows back. On a controller X sweeps a claw across the whole screen.
+- While the world loads, the drop grows. Below the name are two choices, **Solo** and **Multiplayer**, and a claw in the colour of the blood points at the selected one. PvP and Clans become choices inside Multiplayer later. At the start one falls into the drop.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
-- The title screen shows how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
+- The title screen shows in its upper left corner how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
 - People have a name they choose and a yellow level above them, Hoozaps of the computer only a grey level.
 
 **Proposed**
@@ -402,7 +404,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
 | Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
-| Title screen | Your own Hoozap, eye to eye, in front of the name, whose glass letters bleed in his colour | ~~Dark metal letters~~; ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
+| Title screen | The name as claw cuts of clear glass blood, and your creature in its biome inside a drop of blood that can be severed | ~~Eye to eye in front of a name of bleeding glass letters~~; ~~Brushed letters~~; ~~Dark metal letters~~; ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
 | Speed readout in the game | A switch in the menu, off by default | ~~Always visible during development~~; shown with a key |
 | Browser code | TypeScript, the game stays in Blood | JavaScript |

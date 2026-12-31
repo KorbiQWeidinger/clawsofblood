@@ -1,0 +1,133 @@
+/// Drops of blood for every page: the title, the menu and what the player has left. How blood flows is in flow.blood, how it
+/// looks in look.blood, and drops.ts carries both to the graphics card.
+namespace drops
+
+/// How many numbers are written for a piece before its shape, and at how many heights that is given.
+pub const HEAD: u64 = 4
+pub const HEIGHTS: u64 = 64
+
+/// A new drop with `volume` times pi blood at a claw whose tip has the radius `tip`. Returns its handle, 0 without room.
+@export("drops_open")
+pub fn open(tip: f32, volume: f32) -> u64 {
+    match std.hot.try_box_new(hang(tip, volume)) {
+        .Ok(id) => id
+        .Err(_) => 0
+    }
+}
+
+@export("drops_close")
+pub fn close(id: u64) { std.hot.box_drop<Drop>(id) }
+
+/// Lets `dt` seconds pass, while `flow` times pi blood a second comes in until there is `want`. Returns how often it has torn.
+@export("drops_step")
+pub fn step(id: u64, dt: f32, want: f32, flow: f32) -> u32 {
+    std.hot.try_with_box_mut<Drop, u32>(id) { d =>
+        d.want = want
+        d.flow = flow
+        d.step(dt)
+        d.torn
+    } ?? 0
+}
+
+/// A finger that holds the blood: `on` 1 takes hold of it at the height `y`, 2 moves it there and `x` to the side, 0 lets go.
+@export("drops_hold")
+pub fn hold(id: u64, on: u32, x: f32, y: f32) -> u32 {
+    std.hot.try_with_box_mut<Drop, u32>(id) { d =>
+        if on == 1 {
+            d.hand = Hand { on: true, at: std.f32.clamp(y, 0.1, d.pieces[0].end()), x, y }
+        }
+        if on == 2 && d.hand.on {
+            d.hand.x = x
+            d.hand.y = y
+        }
+        if on == 0 { d.hand.on = false }
+        if d.hand.on { 1 } else { 0 }
+    } ?? 0
+}
+
+/// Cuts through it at the height `y`, or below 0 at its neck. `u` and `v` are how fast the blade goes to the side and down.
+@export("drops_cut")
+pub fn cut(id: u64, y: f32, u: f32, v: f32) -> u32 {
+    std.hot.try_with_box_mut<Drop, u32>(id) { d =>
+        let at = if y < 0.0 { d.neck() } else { y }
+        if at > d.pieces[0].end() - 0.12 { return 0 }
+        d.sever(std.f32.max(0.16, at), std.f32.clamp(u, -7.0, 7.0), std.f32.clamp(v, -7.0, 7.0))
+        1
+    } ?? 0
+}
+
+/// Writes the beads of the spray: where each is to the side and down, how fast it goes that way, and its radius. Returns how many.
+@export("drops_spray")
+pub fn spray(id: u64, mut out: [f32]) -> u32 {
+    std.hot.try_with_box<Drop, u32>(id) { d =>
+        let n = d.spray.len()
+        if n * 5 > out.len() { return 0 }
+        for i in 0..n {
+            let b = d.spray[i]
+            out[i * 5] = b.x
+            out[i * 5 + 1] = b.y
+            out[i * 5 + 2] = b.u
+            out[i * 5 + 3] = b.v
+            out[i * 5 + 4] = b.r
+        }
+        n.to_u32()
+    } ?? 0
+}
+
+/// Writes every piece: where it begins and ends, the seconds since it tore off, below 0 for the one at the claw, and its volume;
+/// then at `HEIGHTS` heights from its top to its end the radius squared and how far its middle is to the side. Returns how many.
+@export("drops_write")
+pub fn write(id: u64, mut out: [f32]) -> u32 {
+    std.hot.try_with_box<Drop, u32>(id) { d =>
+        let each = HEAD + 2 * HEIGHTS
+        let count: u32 = 0
+        for q in 0..d.pieces.len() {
+            let o = q * each
+            if o + each > out.len() { return count }
+            let p = d.pieces[q].clone()
+            let (top, end) = (p.top(), p.end())
+            out[o] = top
+            out[o + 1] = end
+            out[o + 2] = if p.held { -1.0 } else { p.age }
+            out[o + 3] = p.volume()
+            let n = p.count()
+            let i: u64 = 0
+            for k in 0..HEIGHTS {
+                let y = top + (end - top) * k.to_f32() / (HEIGHTS - 1).to_f32()
+                while i + 1 < n && y > p.y[i + 1] { i += 1 }
+                // Thickness is known in the middle of the slices.
+                let mid = 0.5 * (p.y[i] + p.y[i + 1])
+                let here = p.wide(i)
+                let a = if y < mid {
+                    let (ya, aa) = if i > 0 { (0.5 * (p.y[i - 1] + p.y[i]), p.wide(i - 1)) } else { (top, if p.held { d.tip } else { 0.0f32 }) }
+                    aa + (here - aa) * (y - ya) / (mid - ya)
+                } else {
+                    let (yb, ab) = if i + 1 < n { (0.5 * (p.y[i + 1] + p.y[i + 2]), p.wide(i + 1)) } else { (end, 0.0f32) }
+                    here + (ab - here) * (y - mid) / (yb - mid)
+                }
+                out[o + HEAD + 2 * k] = std.f32.max(0.0, a)
+                let s = std.f32.clamp((y - p.y[i]) / (p.y[i + 1] - p.y[i]), 0.0, 1.0)
+                out[o + HEAD + 2 * k + 1] = p.side[i] + (p.side[i + 1] - p.side[i]) * s
+            }
+            count += 1
+        }
+        count
+    } ?? 0
+}
+
+/// Throws a few beads from any place, along the way `u` and `v`.
+@export("drops_spatter")
+pub fn spatter(id: u64, x: f32, y: f32, u: f32, v: f32) -> u32 {
+    std.hot.try_with_box_mut<Drop, u32>(id) { d =>
+        d.thrown += 1
+        d.throw(3, y, x, std.f32.clamp(u, -6.0, 6.0), std.f32.clamp(v, -6.0, 6.0), 1.2)
+        1
+    } ?? 0
+}
+
+/// How low its neck is.
+@export("drops_neck")
+pub fn neck(id: u64) -> f32 { std.hot.try_with_box<Drop, f32>(id) { d => d.neck() } ?? 0.0 }
+
+/// Where the compiler begins. What a page can call are the exports.
+pub fn root() -> u32 { 0 }
