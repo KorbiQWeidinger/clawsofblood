@@ -85,7 +85,7 @@ flowchart LR
 - **Dying removes a random one** from the collection of that species. Rarity plays a part in which one; how is [open](#open-questions) (question 2).
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
-- Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
+- Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby. They come in the form their level opens, so evolved ones live in the world too (Korbi, 31 December 2026); the young from an egg have the first form.
 - Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
 - **After a defeat you see who left your team** (Korbi, 30 December 2026): in the tunnel the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.

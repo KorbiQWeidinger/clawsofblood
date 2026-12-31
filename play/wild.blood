@@ -216,9 +216,14 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     Wild { seed, bird, level, me, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
 }
 
-/// Gives him another form than a Hoozap's, with the attacks and the element that belong to it.
+/// Gives him another form than a Hoozap's, with the attacks and the element that belong to it, and what it adds to his values.
 pub fn Wild.take(mut w: Wild, form: u32) {
     dress(mut w.bird, form)
+    let powers = powers_of(w.seed, w.level).formed(form)
+    powers.arm(mut w.bird)
+    let part = w.me.health.to_f32() / w.me.most.to_f32()
+    w.me.most = (powers.most_health() * frail(w.level)).to_i32()
+    w.me.health = (part * w.me.most.to_f32()).to_i32()
     w.me.element = element_of(family_of(form))
     w.set = wild_set(form, w.seed, w.level)
     w.limbs.fit(w.bird)
@@ -312,7 +317,11 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             let level = level_of(p.seed, n.family(), f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
             w.big = stature(level, f.near)
-            if !young { w.age = p.age.to_f32() }
+            if !young {
+                w.age = p.age.to_f32()
+                // Those from the egg keep their first form until they are as large as the others.
+                if w.age >= GROWN { w.take(grown_at(OWLS, level)) }
+            }
             w.family = n.family()
             w.me.family = w.family
             w.pilot.roam = ROAM_NEST
@@ -356,7 +365,12 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
     while i < f.all.len() {
         let b = f.all[i].bird
         let away = gap(b.x, b.z, x, z)
-        if away > GOES || away > 120.0 && f.old(f.all[i]) { let _ = try f.all.swap_remove(i) } else { i += 1 }
+        if away > GOES || away > 120.0 && f.old(f.all[i]) { let _ = try f.all.swap_remove(i) } else {
+            // Whoever has grown up since he left the egg gets his form out of sight.
+            let w = f.all[i]
+            if away > 120.0 && w.round != 0.0 && w.age >= GROWN && w.mind.foe == 0 && w.bird.form != grown_at(OWLS, w.level) { f.all[i].take(grown_at(OWLS, w.level)) }
+            i += 1
+        }
     }
     f.breed(x, z, first)
     for a in -3i64..=3 {
@@ -388,6 +402,7 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             if same { continue }
             let level = level_of(seed, seed, f.near)
             let w = settle(seed, home, 40.0, level)
+            w.take(grown_at(OWLS, level))
             w.big = stature(level, f.near)
             if at_home(OWLS, w.bird.x, w.bird.z) { f.all.push(w) }
             if !first { return }
