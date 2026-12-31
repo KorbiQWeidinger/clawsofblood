@@ -102,7 +102,7 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
         ask = hoozap_moves.Wish { climb: 0.45 }
     }
     if f.strikes.now.mark == 0 { f.strikes.now = first_attack(f.number, f.time) }
-    let lives = f.foes.clone()
+    let lives = aimable(f.foes)
     for t in f.crystals { lives.push(t.life) }
     for i in 0..lives.len() { lives[i].seen = f.camera.sees(lives[i].x, lives[i].y, lives[i].z, f.aspect) }
     let p = plan(f.strikes.now, kind, b, ask, lives, f.hold.who)
@@ -119,6 +119,8 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
         // Whoever strikes can be struck.
         f.calm = std.f32.min(f.calm, 0.0)
         f.deeds.push(told_attack(f.strikes.now))
+        // The others work this out by themselves.
+        f.strikes.now.might *= f.me.lasting.ambush(kind)
         // Without others nobody asks for them.
         if f.deeds.len() > 20 { let _ = f.deeds.try_remove(0) }
     }
@@ -129,8 +131,8 @@ priv fn Flight.hits(mut f: Flight) {
     for i in 0..f.foes.len() {
         let done: Option<Dealt> = match strike_all(mut f.strikes, mut f.foes[i]) {
             .Nothing => .None,
-            .Missed => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt: 0, way: f.strikes.now.way, push: f.strikes.now.way, stun: 0.0, of: f.strikes.now }),
-            .Hit { hurt, push, stun } => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].last, hurt, way: f.strikes.now.way, push, stun, of: f.strikes.now }),
+            .Missed => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].struck, hurt: 0, way: f.strikes.now.way, push: f.strikes.now.way, stun: 0.0, of: f.strikes.made(f.foes[i].struck) }),
+            .Hit { hurt, push, stun } => .Some(Dealt { who: f.foes[i].who, mark: f.foes[i].last, hurt, way: f.strikes.now.way, push, stun, of: f.strikes.made(f.foes[i].last) }),
         }
         let .Some(d) = done else { continue }
         if d.hurt > 0 { f.mind.cheer() }
@@ -306,10 +308,15 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, flap: wants.flap, dive: wants.dive, go, aim })
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
-            f.me.shield.rise(f.strikes.now)
+            f.me.rises(f.strikes.now)
             let side = f.limbs.act.through
             f.limbs.climbs = true
-            if fly > 0.0 { f.limbs.step(mut f.bird, f.strikes.now, f.wish, near, mut f.floor, f.wood, fly) }
+            if fly > 0.0 {
+                let quick = f.bird.swift
+                f.bird.swift *= f.me.lasting.pace(f.bird)
+                f.limbs.step(mut f.bird, f.strikes.now, f.wish, near, mut f.floor, f.wood, fly)
+                f.bird.swift = quick
+            }
             // Through the portal the camera comes a moment later.
             if f.limbs.act.through && !side { f.strikes.now.ahead = f.strikes.now.way.scale(f.strikes.now.far) }
             for i in 0..f.crystals.len() {
@@ -486,6 +493,7 @@ pub fn become(id: u64, which: u32) -> u32 {
             if family_of(which) != family_of(f.bird.form) {
                 f.strikes = hoozap_moves.Strikes { now: hoozap_moves.Attack { mark: f.strikes.now.mark } }
                 f.strikes.set = first(family_of(which))
+                f.me.lasting.end()
             }
             dress(mut f.bird, which)
             f.me.element = element_of(family_of(which))
