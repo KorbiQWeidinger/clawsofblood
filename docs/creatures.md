@@ -133,6 +133,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
+- **In the game** each form is a row of numbers in `creatures/hoozap/moves/creature.blood`: its level, what it adds, the size of its body and where its feet are. Flight, steps, camera and fights ask there and know no form by name. `play/forms.ts` holds the names and what the player chose, `play/flock.ts` draws all forms, each loaded only when somebody near wears it, and `play/evolve.ts` plays the steps from here in the middle of the forest. The forest makes bright things shine, so it weakens their light.
 - At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
 
 ## Puddrake, Wavern and Tsunagon
@@ -159,6 +160,18 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
+## Magmole
+
+The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in the game yet. **Proposed**, until Korbi has seen him.
+
+- **Everything is in metres**, he stands on 0 and looks along +z. The plates are found on the skin itself (`shape/plates.blood`), so they fit whatever the body becomes.
+- **A pose is 28 numbers and four paws**, listed at the top of `rig/rig.blood`. A paw is a place, and the leg follows. Number 11 curls him up into a ball.
+- **`moves/` is a second package**, as ignorant of the world as the snakes' one: `Near` says how the ground lies and how far the way is free. He is slow, can't fly and can't go into water.
+- **Two attacks are the fire snakes' own.** Heat Wave and Eruption come from `slizzle_moves`, rules, fires and sounds alike. Only what his body does for them is in his package. Another creature can share an attack in the same way.
+- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell. While he is curled up his stamina must not come back, or he could stay in there for ever: the game has to see to that when he joins it.
+- **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
+- **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
 
 ## A creature that hides
 

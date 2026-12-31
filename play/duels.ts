@@ -4,7 +4,7 @@
 // pledge (pledge.ts).
 
 /** Another player as he is drawn: who he is on this visit, how he looks, where he is from the camera, and how he stands in a fight. */
-type Rival = { id: string; who: number; seed: number; level: number; health: number; since: number; charge: number; gone: number; stun: number; numbers: Float32Array; at: Float32Array; place: ArrayLike<number> };
+type Rival = { id: string; who: number; seed: number; level: number; health: number; since: number; charge: number; gone: number; stun: number; form: number; numbers: Float32Array; at: Float32Array; place: ArrayLike<number> };
 
 const Duels = (x: PlayModule, flock: bigint, others: bigint, room: <A>(bytes: number) => At<A>, does: { won(seed: number, level: number, place: ArrayLike<number>): void; me(): { seed: number; level: number } }) => {
   // The others give somebody up after two and a half seconds of silence. A device that slept that long was away itself.

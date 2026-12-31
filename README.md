@@ -100,7 +100,7 @@ never `/tab.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `frost.blood` those of Preysicle, `tide.blood` those of the water dragon. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `frost.blood` those of Preysicle. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.

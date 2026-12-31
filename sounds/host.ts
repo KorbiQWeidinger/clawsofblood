@@ -110,31 +110,47 @@
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
-      title: 'Flying Sickle', word: 'flying-sickle', kind: 'Preysicle', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Rock Toss', word: 'rock-toss', kind: 'Magmole', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rip and hurl', 'The ground crunches, a block tears loose with a crack, and off it goes.']],
+    },
+    {
+      title: 'Burrow', word: 'burrow', kind: 'Magmole', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Under the ground', 'Claws dig in, the ground mutters where he runs, and then it breaks open.']],
+    },
+    {
+      title: 'Basalt Shell', word: 'basalt-shell', kind: 'Magmole', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Plates shut', 'Plate after plate falls shut, and the last one locks with a deep knock.']],
+    },
+    {
+      title: 'Quake', word: 'quake', kind: 'Magmole', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
+    },
+    {
+      title: 'Flying Sickle', word: 'flying-sickle', kind: 'Preysicle', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Spinning blade', 'A thin blade rings out, and the beat of its turns goes away and comes back.']],
     },
     {
-      title: 'Decoy Step', word: 'decoy-step', kind: 'Preysicle', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Decoy Step', word: 'decoy-step', kind: 'Preysicle', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Sudden frost', 'A push off the ground, air that streams past, and something that freezes at once.']],
     },
     {
-      title: 'Decoy Step breaks', word: 'decoy-step-breaks', kind: 'Preysicle', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Decoy Step breaks', word: 'decoy-step-breaks', kind: 'Preysicle', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Shattered', 'A hard crack, and pieces that ring as they fall.']],
     },
     {
-      title: 'Frost Fan', word: 'frost-fan', kind: 'Preysicle', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Frost Fan', word: 'frost-fan', kind: 'Preysicle', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Breaking out', 'A shimmer, a blow, and ice that breaks out of the ground on all sides.']],
     },
     {
-      title: 'Twin Scythes', word: 'twin-scythes', kind: 'Preysicle', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Twin Scythes', word: 'twin-scythes', kind: 'Preysicle', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Two cuts', 'One from the left, one from the right, each with the ring of a thin blade.']],
     },
     {
-      title: 'Cold Grip', word: 'cold-grip', kind: 'Preysicle', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Cold Grip', word: 'cold-grip', kind: 'Preysicle', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Closing ice', 'A blow into the ground, a crack that runs away, and ice that closes with a groan.']],
     },
     {
-      title: 'Clear Ice', word: 'clear-ice', kind: 'Preysicle', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Clear Ice', word: 'clear-ice', kind: 'Preysicle', first: 41, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
     },
     {

@@ -1,0 +1,123 @@
+/// His face, his claws and his coat: what grows on the skin.
+namespace magmole
+
+/// How long, how thick and how far aside each claw of a forepaw is, and how it fans out.
+const CLAWS: [[f32; 4]; 5] = [[0.240, 0.041, -0.146, -0.32], [0.340, 0.053, -0.077, -0.14], [0.375, 0.057, 0.0, 0.0], [0.340, 0.053, 0.077, 0.14], [0.240, 0.041, 0.146, 0.32]]
+
+pub fn Mesh.claws(mut c: Mesh) {
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for i in 0..5 {
+            let k = CLAWS[i]
+            let (sn, cs) = std.f32.sin_cos(k[3])
+            let way = v3(sn, 0.0, cs)
+            let root = v3(PAW[0] + k[2], 0.150, PAW[2] + 0.150 - 1.6 * k[2] * k[2])
+            // It leaves the knuckle upward and comes down to the ground in one bend.
+            let bend = root.add(way.scale(k[0] * 0.56)).add(v3(0.0, 0.085, 0.0))
+            let tip = root.add(way.scale(k[0])).add(v3(0.0, -0.140, 0.0))
+            let like = Vertex { pos: root, normal: math.Vec3.Y, kind: CLAW, part: FEET, seed: piece(i, 31), leaf: [1.0, 0.0], pull: Pull { a: CLAW_JOINT + side } }
+            c.limb(like, on_side(root, m), on_side(bend, m), on_side(tip, m), [k[1] * 0.92, k[1] * 1.10, k[1] * 1.12, k[1] * 0.98, k[1] * 0.70, k[1] * 0.36, 0.0], 0.80, c.pick(18, 9, 5), c.pick(14, 8, 6))
+        }
+        for i in 0..5 {
+            let a = (i.to_f32() - 2.0) * 0.30
+            let (sn, cs) = std.f32.sin_cos(a)
+            let root = v3(FOOT[0] + sn * 0.095, 0.065, FOOT[2] + 0.055 + cs * 0.085)
+            let like = Vertex { pos: root, normal: math.Vec3.Y, kind: CLAW, part: FEET, seed: piece(i, 32), leaf: [0.0, 0.0], pull: Pull { a: HINDLEG + 2 + side * 3 } }
+            c.limb(like, on_side(root, m), on_side(root.add(v3(sn * 0.06, 0.030, cs * 0.06)), m), on_side(root.add(v3(sn * 0.115, -0.055, cs * 0.115)), m), [0.026, 0.028, 0.024, 0.015, 0.0], 0.8, c.pick(8, 5, 3), c.pick(9, 6, 4))
+        }
+    }
+}
+
+/// The middle of his nose.
+pub const NOSE_AT: [f32; 3] = [0.0, 0.452, 0.952]
+
+pub fn Mesh.face(mut c: Mesh) {
+    let on_head = Pull { a: HEAD }
+    for m in [1.0f32, -1.0] {
+        let at = on_side(vec(EYE_AT), m)
+        c.ball(Vertex { pos: at, normal: math.Vec3.Z, kind: EYE, part: HEAD_PART, seed: if m > 0.0 { 1.0 } else { 0.0 }, pull: on_head }, v3(EYE_R, EYE_R, EYE_R), 26, 30)
+        // Two teeth that he digs with.
+        let root = v3(0.0205 * m, 0.386, 0.905)
+        c.limb(Vertex { pos: root, normal: math.Vec3.Z, kind: TOOTH, part: HEAD_PART, pull: on_head }, root, root.add(v3(0.0, -0.030, 0.014)), root.add(v3(0.0, -0.056, 0.011)), [0.020, 0.0205, 0.0205, 0.0205, 0.0195, 0.0], 0.62, 8, 10)
+        for i in 0..7 {
+            let a = -0.30 + 0.14 * i.to_f32() + 0.05 * piece(i, 41)
+            let long = 0.20 + 0.09 * piece(i, 42)
+            let root = v3((0.085 + 0.010 * (i % 2).to_f32()) * m, 0.408 + 0.011 * i.to_f32(), 0.900 - 0.020 * (i % 3).to_f32())
+            let way = unit3(v3(m, std.f32.sin(a) * 0.8, 0.22))
+            c.limb(Vertex { pos: root, normal: math.Vec3.Y, kind: WHISKER, part: HEAD_PART, seed: piece(i, 43), pull: on_head }, root, root.add(way.scale(long * 0.55)).add(v3(0.0, 0.02, 0.0)), root.add(way.scale(long)).add(v3(0.0, -0.035, -0.05)), [0.0026, 0.0022, 0.0016, 0.0004], 1.0, c.pick(8, 4, 3), 4)
+        }
+    }
+    let nose = vec(NOSE_AT)
+    c.ball(Vertex { pos: nose, normal: math.Vec3.Z, kind: NOSE, part: HEAD_PART, pull: on_head }, v3(0.073, 0.060, 0.056), 22, 26)
+    // The star round it, with which he feels his way under the ground.
+    for i in 0..16 {
+        let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.5) / 16.0 * std.f32.TAU)
+        // On both sides, but none at the top and at the bottom.
+        if cs.abs() > 0.80 { continue }
+        let long = 0.040 + 0.014 * piece(if sn < 0.0 { 15 - i } else { i }, 44)
+        let root = nose.add(v3(sn * 0.050, cs * 0.042, 0.004))
+        let out = v3(sn, cs * 0.86, 0.0)
+        c.limb(Vertex { pos: root, normal: math.Vec3.Z, kind: NOSE, part: HEAD_PART, seed: 1.0, pull: on_head }, root, root.add(out.scale(long * 0.6)).add(v3(0.0, 0.0, 0.020)), root.add(out.scale(long)).add(v3(0.0, 0.0, 0.040)), [0.012, 0.0125, 0.0115, 0.0105, 0.0085, 0.0], 1.0, c.pick(8, 5, 3), c.pick(8, 6, 4))
+    }
+}
+
+priv fn Mesh.ball(mut c: Mesh, like: Vertex, size: math.Vec3, rows: u64, wide: u64) {
+    let rows = rows / c.pick(1, 2, 3)
+    let wide = wide / c.pick(1, 2, 3)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * std.f32.PI)
+        for k in 0..=wide {
+            let (sv, cv) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let n = v3(sn * cv, sn * sv, cs)
+            let _ = c.vertex(Vertex { pos: like.pos.add(n.mul(size)), normal: n.div(size), spot: n, ..like })
+        }
+    }
+    c.net(first, rows, wide)
+}
+
+/// The way the coat lies at a place: from the nose backward, on the legs downward.
+priv fn lies(p: math.Vec3, on: Pull) -> math.Vec3 {
+    let leg = on.b >= FORELEG && on.k > 0.4 || on.a >= FORELEG
+    if leg { return v3(p.x * 0.35, -1.0, if p.z > 0.0 { 0.15 } else { -0.10 }) }
+    // On the face it runs away from the nose on all sides.
+    if p.z > 0.45 { return p.sub(v3(0.0, 0.46, 0.98)).add(v3(0.0, -0.02, -0.10)) }
+    v3(p.x * 0.6, -0.55, -0.80)
+}
+
+/// The coat: short locks on the first `n` points of the skin, each lying over the roots of the next ones.
+pub fn Mesh.coat(mut c: Mesh, n: u64, cell: f32) {
+    let many = c.pick(2, 1, 1)
+    let eye = vec(EYE_AT)
+    for i in 0..n {
+        let v = c.verts[i]
+        if v.spot.x > 0.55 || v.pos.y < 0.03 { continue }
+        let side = v3(v.pos.x.abs(), v.pos.y, v.pos.z)
+        // Not in the eyes, on the nose, the lips and under the claws.
+        if side.distance(eye) < EYE_R * 1.30 || v.pos.z > 0.905 || (v.pos.z > 0.80 && v.pos.y < 0.385) { continue }
+        // Nor through the plate over each eye.
+        if side.distance(eye.add(v3(0.0, 0.105, 0.0))) < 0.075 && v.pos.y > eye.y + 0.075 { continue }
+        let on_paw = side.distance(vec(PAW))
+        if on_paw < 0.24 && (v.pos.y < 0.075 || v.pos.z > PAW[2] + 0.06) { continue }
+        let face = step01(0.52, 0.80, v.pos.z)
+        for k in 0..many {
+            let own = i * 3 + k
+            let (x, y) = across(v.normal)
+            let root = v.pos.add(x.scale((piece(own, 51) - 0.5) * cell * 1.1)).add(y.scale((piece(own, 52) - 0.5) * cell * 1.1))
+            let way = lies(root, v.pull)
+            let way = unit3(way.sub(v.normal.scale(way.dot(v.normal))))
+            let way = unit3(way.add(v.normal.cross(way).scale((piece(own, 53) - 0.5) * 0.7)))
+            let long = mix(0.078, 0.040, face) * mix(0.75, 1.30, piece(own, 54)) * c.pick(10, 15, 24).to_f32() * 0.1
+            let wide = long * mix(0.23, 0.28, piece(own, 55))
+            let rise = mix(0.24, 0.42, piece(own, 56)) * (1.0 - 0.45 * face)
+            let aside = v.normal.cross(way)
+            let first = c.verts.len().to_u32()
+            // How far along the lock, across it, and how dark it is where it grows.
+            for q in [[0.0f32, -0.6, -0.10], [0.0, 0.6, -0.10], [0.45, -1.0, 0.12], [0.45, 1.0, 0.12], [1.0, 0.0, 0.30]] {
+                let pos = root.add(way.scale(long * q[0])).add(aside.scale(wide * q[1] * 0.5)).add(v.normal.scale(long * q[2] * rise / 0.30))
+                let _ = c.vertex(Vertex { pos, normal: v.normal.add(aside.scale(q[1] * 0.35)).add(way.scale(0.25 * q[0])), spot: v3(q[0], q[1], face), kind: LOCK, part: v.part, seed: piece(own, 57), leaf: v.leaf, pull: v.pull })
+            }
+            for t in [[0u32, 1, 2], [1, 3, 2], [2, 3, 4]] { c.tri(first + t[0], first + t[1], first + t[2]) }
+        }
+    }
+}
