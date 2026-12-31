@@ -56,6 +56,8 @@ pub struct Flight {
     swing: f32 = 0.0
     /// His number among the other players, what he did to them, and what they still have to be told, see rivals.blood.
     number: u32 = PLAYER
+    /// The pillars that others have raised.
+    raised: Vec<border.Pillar> = []
     blows: Vec<Dealt> = []
     deeds: Vec<[u32; 7]> = []
     told: bool = false
@@ -115,6 +117,7 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     }
     if f.strikes.begin(mut b, p, k, room) {
         f.bird = b
+        bend(mut f.strikes.now, f.limbs.garden)
         f.me.wind = -1.0
         // Whoever strikes can be struck.
         f.calm = std.f32.min(f.calm, 0.0)
@@ -267,6 +270,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 left -= d
                 continue
             }
+            f.wood.raise(f.steps())
             let foot = f.bird.on != .Air
             let near = f.floor.meet(f.sky.around(f.bird, f.time), f.wood, f.bird)
             f.below = [near.ground, near.tilt[0], near.tilt[1]]
@@ -426,8 +430,10 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
         (f.nearest_to(g.bird), if g.alone { f.lives_alone(g) } else { f.lives(g.me) }, f.others(g, g.me, g.bird))
     } else { return 0 }
     let who = std.hot.try_with_box<Flight, u32>(id) { f => f.number } ?? PLAYER
-    let met = std.hot.try_with_box<Others, (Vec<hoozap_moves.Life>, Vec<Seen>)>(people) { q => (q.lives(), q.seen(g.bird, who)) }
-    if met is .Some((more, seen)) {
+    let met = std.hot.try_with_box<Others, (Vec<hoozap_moves.Life>, Vec<Seen>, Vec<border.Pillar>)>(people) { q => (q.lives(), q.seen(g.bird, who), q.steps()) }
+    let raised: Vec<border.Pillar> = []
+    if met is .Some((more, seen, steps)) {
+        raised = steps
         for l in more { lives.push(l) }
         for s in seen { others.push(s) }
     }
@@ -440,6 +446,7 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
         f.other = other
         f.foes = lives.clone()
         f.others = others.clone()
+        f.raised = raised.clone()
         f.hold.choose(f.bird, others, if f.strikes.now.time < 1.0 { f.strikes.now.aimed } else { 0 })
         true
     }
@@ -450,12 +457,19 @@ pub fn alone(id: u64, flock: u64, people: u64, k: f32) -> u32 {
 @export("play_target")
 pub fn target(id: u64) -> u32 { std.hot.try_with_box<Flight, u32>(id) { f => if f.me.alive() { f.hold.who } else { 0 } } ?? 0 }
 
+/// All pillars that stand round him. Wild ones raise none.
+priv fn Flight.steps(f: Flight) -> Vec<border.Pillar> {
+    let all = pillars([f.strikes.now, f.strikes.past[0], f.strikes.past[1]])
+    for p in f.raised { all.push(p) }
+    all
+}
+
 /// The player of flight `id` as the wild ones meet him.
 priv fn guest(id: u64) -> Option<Guest> {
     std.hot.try_with_box<Flight, Guest>(id) { f =>
         // Whom he has just struck at is the one he goes for.
         let foe = if f.alone > 0.5 { f.mind.foe } else if f.strikes.now.time < 6.0 { f.strikes.now.aimed } else { 0 }
-        Guest { bird: f.bird, me: f.me, attack: f.strikes.now, ready: f.calm <= 0.0, foe, alone: f.alone > 0.5 }
+        Guest { bird: f.bird, me: f.me, attack: f.strikes.now, ready: f.calm <= 0.0, foe, alone: f.alone > 0.5, past: f.strikes.past }
     }
 }
 

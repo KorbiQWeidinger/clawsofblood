@@ -1,0 +1,278 @@
+/// How the stone rams and the scorpions move in the game. Their own rules are in creatures/pebbleat/moves and
+/// creatures/scorpyst/moves; feet.blood tells them what the world is like and makes them leap, dash and come back, as all who
+/// stay on the ground. What their attacks do is in rams.blood and scorpions.blood.
+///
+/// Whoever strikes stands still until the attack has left him, because it begins where he stood. A blow takes him along.
+namespace play
+
+/// Water deeper than this, in metres, bears neither of them.
+const DRY: f32 = 0.25
+/// So long after the blow he stands yet, in seconds.
+const STANDS_ON: f32 = 0.12
+/// The ground may lie so much below his feet before he falls, in metres.
+const LEDGE: f32 = 0.45
+/// The furthest it is felt that the way is free. What is free that far counts as free for good.
+const BOUNDLESS: f32 = 1000.0
+
+/// Whether somebody is one of these two.
+pub fn on_stone(form: u32) -> bool { family_of(form) == RAMS || family_of(form) == SCORPIONS }
+
+/// Whether an attack keeps its owner where he is. None of the others that a family may have borrowed does.
+priv fn roots(a: hoozap_moves.Attack) -> bool { a.kind != 0 && dash_of(a.kind) is .None && a.time < a.of.windup + STANDS_ON }
+
+/// How far the blow of an attack has led its owner over the ground after `t` seconds, and where to: 0 along +z, growing toward +x.
+priv fn led(a: hoozap_moves.Attack, t: f32) -> (f32, f32) {
+    match a.kind {
+        pebbleat_moves.HORN_HAMMER => (hammer_goes(a, t), stone(a).yaw),
+        scorpyst_moves.TAIL_SPIKE => {
+            let (_, m) = gem(a)
+            (spike_goes(a, t), std.f32.atan2(m.ahead.x, m.ahead.z))
+        },
+        _ => (0.0, 0.0),
+    }
+}
+
+/// How the ground rises ahead of him and to his left, in metres a metre.
+priv fn Limbs.hill(m: Limbs, yaw: f32) -> (f32, f32) {
+    let (s, c) = std.f32.sin_cos(yaw)
+    (m.tilt[0] * s - m.tilt[1] * c, -m.tilt[0] * c - m.tilt[1] * s)
+}
+priv fn as_felt(free: f32) -> f32 { if free >= FEELER { BOUNDLESS } else { free } }
+
+/// Takes over who he is. What grows in his garden stays.
+priv fn Limbs.dons(mut m: Limbs, b: hoozap_moves.Bird) {
+    if m.form == b.form { return }
+    let stage = stage_of(b.form).to_u64()
+    m = Limbs { form: b.form, climbs: m.climbs, garden: m.garden, ram: pebbleat_moves.Ram { stage }, crawler: scorpyst_moves.Crawler { stage } }
+}
+
+/// Moves one of them by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_stone(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.dons(b)
+    m.tends(a, dt)
+    let still = roots(a)
+    let (here, w) = m.sets_out(mut b, if still { hoozap_moves.Wish { aim: b.yaw } } else { wish }, false, DRY, mut floor, wood, dt)
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
+    }
+    if m.rides(a) { m.strides(dt) } else if m.feet.leaps { m.soars(mut b, here, dt) } else {
+        if still && a.aimed != 0 && a.of.place != hoozap_moves.BURST {
+            // He turns to whom he strikes at.
+            let to = [(a.now[0] - m.feet.x).to_f32(), (a.now[2] - m.feet.z).to_f32()]
+            if to[0] * to[0] + to[1] * to[1] > 0.1 { m.feet.yaw += around(m.feet.yaw, std.f32.atan2(to[0], -to[1])) * hoozap_moves.ease(14.0, dt) }
+        }
+        if family_of(m.form) == RAMS { m.trots(w, here, dt * b.swift / SWIFT) } else { m.scuttles(w, here, dt * b.swift / SWIFT) }
+        let (far, way) = led(a, a.time)
+        let by = far - led(a, a.before).0
+        if by > 0.0 && m.ahead > by + 0.5 {
+            let f = m.feet
+            f.x += (std.f32.sin(way) * by).to_f64()
+            f.z += (std.f32.cos(way) * by).to_f64()
+            m.feet = f
+        }
+    }
+    if !m.feet.leaps { m.leaps = 0 }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    b.slope = std.f32.clamp(if family_of(m.form) == RAMS { m.ram.rise } else { 0.0 }, -1.0, 1.0)
+    m.holds(a, dt)
+}
+
+/// In the air he goes on as he set off, and comes down by himself.
+priv fn Limbs.soars(mut m: Limbs, mut b: hoozap_moves.Bird, here: Lie, dt: f32) {
+    let f = m.feet
+    let by = f.speed * b.swift / SWIFT * dt
+    if m.thrown || m.ahead > by + 0.5 {
+        f.x += (std.f32.sin(f.yaw) * by).to_f64()
+        f.z -= (std.f32.cos(f.yaw) * by).to_f64()
+    } else { f.speed = 0.0 }
+    f.y += (f.rise * dt).to_f64()
+    f.rise -= FALLS_BY * dt
+    if here.some && f.rise <= 0.0 && f.y <= here.ground.to_f64() {
+        f.y = here.ground.to_f64()
+        f.leaps = false
+        b.fell = -f.rise
+        m.ram.lands = pebbleat_moves.sat(-f.rise / 9.0)
+        f.rise = 0.0
+    }
+    m.feet = f
+    m.strides(dt)
+}
+
+/// He walks off an edge.
+priv fn Limbs.drops(mut m: Limbs) {
+    m.feet.leaps = true
+    m.feet.rise = 0.0
+}
+
+/// A ram on his feet.
+priv fn Limbs.trots(mut m: Limbs, w: rules.Wish, here: Lie, dt: f32) {
+    let r = m.ram
+    let f = m.feet
+    r.x = f.x
+    r.y = f.y
+    r.z = f.z
+    r.yaw = bearing(f.yaw)
+    r.speed = f.speed
+    r.fall = 0.0
+    let (rise, tilt) = m.hill(f.yaw)
+    let near = pebbleat_moves.Near { ground: here.ground, rise, tilt, free: [as_felt(m.near.free[0]), as_felt(m.ahead), as_felt(m.near.free[2])] }
+    for k in 0..4u64 {
+        let (left, ahead, _) = r.hoof(k)
+        near.feet[k] = rise * ahead + tilt * left
+    }
+    r.step(rules.Wish { go: w.go, aim: bearing(w.aim) }, near, dt)
+    let falls = r.fall > 0.0
+    r.fall = 0.0
+    m.ram = r
+    m.feet = Feet { x: r.x, y: r.y, z: r.z, yaw: bearing(r.yaw), speed: r.speed }
+    if falls { m.drops() }
+}
+
+/// A scorpion on its feet. For its own rules the ground is level round it, as it slopes there, and where its way ends water begins.
+priv fn Limbs.scuttles(mut m: Limbs, w: rules.Wish, here: Lie, dt: f32) {
+    let f = m.feet
+    if f.y - here.ground.to_f64() > LEDGE.to_f64() { m.drops(); return }
+    let up = scorpyst_moves.unit(math.Vec3.new(-m.tilt[0], 1.0, -m.tilt[1]))
+    m.lies_on(f, up)
+    let c = m.crawler
+    c.speed = f.speed
+    let ground = [f.x, here.ground.to_f64(), f.z]
+    let ends = [as_felt(m.near.free[0]), as_felt(m.ahead), as_felt(m.near.free[2])]
+    let (ahead, left) = (c.ahead, c.left())
+    c.step(rules.Wish { go: w.go, aim: bearing(w.aim) }, { p => scorpyst_moves.from_to(ground, p).dot(up) }, { p =>
+        let to = scorpyst_moves.from_to(ground, p)
+        let side = std.f32.atan2(to.dot(left), to.dot(ahead))
+        to.length() > (if side > 0.5 { ends[0] } else if side < -0.5 { ends[2] } else { ends[1] })
+    }, dt)
+    c.falls = 0.0
+    m.crawler = c
+    m.feet = Feet { x: c.at[0], y: c.at[1], z: c.at[2], yaw: bearing(std.f32.atan2(c.ahead.x, c.ahead.z)), speed: c.speed }
+}
+
+/// Puts the scorpion where its feet are, looks where they do, and tells it which way is up and where +z is.
+priv fn Limbs.lies_on(mut m: Limbs, f: Feet, up: math.Vec3) {
+    let c = m.crawler
+    let (s, k) = std.f32.sin_cos(bearing(f.yaw))
+    c.at = [f.x, f.y, f.z]
+    c.up = up
+    c.ahead = scorpyst_moves.unit(math.Vec3.new(s, -(s * up.x + k * up.z) / std.f32.max(up.y, 0.2), k))
+    c.north = scorpyst_moves.unit(math.Vec3.new(0.0, -up.z / std.f32.max(up.y, 0.2), 1.0))
+    m.crawler = c
+}
+
+/// His legs go along while something else moves him: a dash, a leap, another player's device.
+priv fn Limbs.strides(mut m: Limbs, dt: f32) {
+    let f = m.feet
+    let run = if f.leaps { 0.0 } else { f.speed }
+    let r = m.ram
+    r.x = f.x
+    r.y = f.y
+    r.z = f.z
+    r.yaw = bearing(f.yaw)
+    r.spin = 0.0
+    r.speed = run
+    r.pace += run * dt / r.stride()
+    r.fall = if f.leaps { std.f32.max(1.0, f.rise.abs()) } else { 0.0 }
+    r.lands *= 1.0 - hoozap_moves.ease(6.0, dt)
+    let (rise, tilt) = if f.leaps { (std.f32.clamp(f.rise * 0.05, -0.35, 0.35), 0.0f32) } else { m.hill(f.yaw) }
+    r.rise += (rise - r.rise) * hoozap_moves.ease(9.0, dt)
+    r.tilt += (tilt - r.tilt) * hoozap_moves.ease(9.0, dt)
+    for k in 0..4u64 { r.feet[k] *= 1.0 - hoozap_moves.ease(9.0, dt) }
+    m.ram = r
+    let c = m.crawler
+    let up = c.up.lerp(math.Vec3.new(0.0, 1.0, 0.0), if f.leaps { hoozap_moves.ease(6.0, dt) } else { 0.0 })
+    c.speed = run
+    c.spin = 0.0
+    c.pace += run * dt / c.stride()
+    c.lift *= 1.0 - hoozap_moves.ease(14.0, dt)
+    m.crawler = c
+    m.lies_on(f, scorpyst_moves.unit(up))
+}
+
+/// Works out how he holds himself. `a` is what he does.
+priv fn Limbs.holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.lives += dt
+    if family_of(m.form) == RAMS {
+        // What he has from Magmole's book he does in his own way.
+        let own = if rules.family_of_attack(a.kind) == RAMS { stone(a) } else { pebbleat_moves.Attack { kind: a.kind, time: a.time, stage: m.ram.stage } }
+        let j = pebbleat_moves.pose_of(m.ram, own, m.lives)
+        for i in 0..36 { m.joints[i] = j[i] }
+        return
+    }
+    let c = m.crawler
+    if m.feet.leaps { c.falls = 1.0 }
+    let own = if rules.family_of_attack(a.kind) == SCORPIONS { gem(a).0 } else { scorpyst_moves.Attack { kind: a.kind, time: a.time, from: c } }
+    let (at, up) = (c.at, c.up)
+    m.joints = scorpyst_moves.pose_of(c, own, c.feet({ p => scorpyst_moves.from_to(at, p).dot(up) }), m.lives)
+}
+
+/// What grows in a scorpion's garden gets older, and a Geode Burst plants more.
+priv fn Limbs.tends(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.garden.step(dt)
+    if a.kind != scorpyst_moves.GEODE_BURST || a.before >= a.of.windup || a.time < a.of.windup { return }
+    let (all, n) = sprouts(a)
+    for i in 0..n { m.garden.plant(all[i]) }
+}
+
+/// Lets his body go on moving while something else says where he is, see [[Limbs.mirror]].
+fn Limbs.mirror_stone(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.dons(b)
+    m.tends(a, dt)
+    let leaps = b.climb.abs() > 0.05
+    if m.feet.leaps && !leaps { m.ram.lands = 0.6 }
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw, speed: b.speed / (b.swift / SWIFT), leaps, rise: if leaps { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 } }
+    // How the ground slopes ahead of him he has told.
+    let (s, c) = std.f32.sin_cos(b.yaw)
+    m.tilt = [b.slope * s, -b.slope * c]
+    m.strides(dt)
+    m.holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_stone(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw, leaps: m.feet.leaps }
+    if m.form != b.form || !m.rides(a) {
+        m.mirror_stone(b, a, dt)
+        return false
+    }
+    m.tends(a, dt)
+    m.stands(mut b)
+    m.strides(dt)
+    m.holds(a, dt)
+    true
+}
+
+/// He walks on the spot, see [[Limbs.hover]].
+fn Limbs.hover_stone(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_stone(hoozap_moves.Bird { on: .Ground, climb: 0.0, slope: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+/// Which way a dash of theirs takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_stone(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    if dash_of(p.kind) is .Some(_) { return m.lunge(mut p, b, if m.feet.leaps { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, DRY, false)) }, wood) }
+    // What comes out of the ground or strikes it needs ground under him.
+    if m.feet.leaps && p.kind != magmole_moves.ROCK_TOSS && p.kind != scorpyst_moves.PRISM_BEAM && p.kind != scorpyst_moves.GEODE_GUARD { return .None }
+    // Two pillars at once would stand in each other.
+    if p.kind == pebbleat_moves.ROCK_STEP && wood.above.steps.len() > 0 { return .None }
+    .Some(if p.of.place == hoozap_moves.SHOT { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) })
+}
+
+// ---- The pillar of a Rock Step ----
+
+/// The pillar an attack holds up right now. It is firm ground for everybody.
+pub fn pillar(a: hoozap_moves.Attack) -> Option<border.Pillar> {
+    if a.kind != pebbleat_moves.ROCK_STEP || a.time > a.of.lasts { return .None }
+    let high = pebbleat_moves.step_height(a.time)
+    if high < 0.1 { return .None }
+    let soles = a.from[1] - hoozap_moves.Bird { form: a.form, frame: frame_of(a.form) }.body().stand().to_f64()
+    .Some(border.Pillar { x: a.from[0], z: a.from[2], foot: soles.to_f32(), tall: high, wide: pebbleat_moves.STEP_WIDE, top: pebbleat_moves.STEP_WIDE })
+}
+
+/// All of them that some attacks hold up.
+pub fn pillars(all: [hoozap_moves.Attack]) -> Vec<border.Pillar> {
+    let out: Vec<border.Pillar> = []
+    for a in all { if pillar(a) is .Some(p) { out.push(p) } }
+    out
+}

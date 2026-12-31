@@ -1,0 +1,134 @@
+namespace play
+
+const STONES: [u32; 4] = [24, 25, 27, 28]
+
+/// One of them where [[plateau]] `n` is.
+fn on_plateau(form: u32, n: u64) -> (hoozap_moves.Bird, Limbs, Floor) {
+    let b = stands_at(form, plateau(n))
+    let m = Limbs {}
+    m.fit(b)
+    (b, m, Floor {})
+}
+
+test "rams and scorpions run where the stick points, leap once for each press and come down again" {
+    for form in STONES {
+        let (b, m, floor) = on_plateau(form, 0)
+        let (x, z) = (b.x, b.z)
+        let runs = form_of(form).run
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, 1.2)
+        assert b.on == .Ground && z - b.z > (runs * 0.6).to_f64() && z - b.z < (runs * 1.3).to_f64() && (b.x - x).abs() < 0.6
+        assert (b.y.to_f32() - b.body().stand() - under(b.x, b.y, b.z)).abs() < 0.3
+        // To his right: +x.
+        let x = b.x
+        let (b, m, floor) = on_plateau(form, 0)
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 1.5708 }, mut floor, 1.2)
+        assert b.x - x > 1.5 && (b.yaw - 1.5708).abs() < 0.2
+        let (b, m, floor) = on_plateau(form, 0)
+        let (y, top) = (b.y, b.y)
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.1)
+        for _ in 0..150 {
+            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0, go: 0.3, aim: 0.0 }, mut floor, 0.017)
+            top = std.f64.max(top, b.y)
+        }
+        assert top - y > 4.5 && top - y < 5.5 && b.climb == 0.0 && b.stamina > 0.8
+    }
+}
+
+test "a dash leads its owner where its book says, on the ground and up into the air, and he falls down again" {
+    for form in STONES {
+        let kind = if family_of(form) == RAMS { pebbleat_moves.CANYON_CHARGE } else { scorpyst_moves.WALL_DART }
+        for up in [false, true] {
+            let (b, m, floor) = on_plateau(form, 0)
+            let a = hoozap_moves.Attack {}
+            let from = b
+            let l = hoozap_moves.Life { x: b.x, y: b.y + (if up { 6.0 } else { 0.0 }), z: b.z - 5.0, wide: 0.6, who: 9, health: 1000, seen: true }
+            assert launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish { aim: 0.0, go: 0.0 }, [l])
+            assert leaps_with(a) == up
+            let o = b
+            let theirs = Limbs {}
+            theirs.fit(o)
+            let far: f64 = 0.0
+            while a.time < a.of.lasts {
+                let _ = a.step(mut b, 0.0167)
+                m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 0.0167)
+                if theirs.follow(mut o, a, 0.0167) { assert (o.x - b.x).abs() < 0.05 && (o.z - b.z).abs() < 0.05 } else { o = b }
+                far = std.f64.max(far, from.z - b.z)
+                if up { continue }
+                let there = if family_of(form) == RAMS { charged(a, a.time) } else { darted(a, a.time) }
+                if a.time < 0.4 { assert ((from.z - b.z).to_f32() - there).abs() < 0.1 }
+            }
+            assert far > 4.0
+            wait(mut m, mut b, a, hoozap_moves.Wish {}, mut floor, 1.5)
+            assert b.climb == 0.0 && (b.y.to_f32() - b.body().stand() - under(b.x, b.y, b.z)).abs() < 0.3
+        }
+    }
+}
+
+test "the blow of the horns and of the tail takes its owner along, and he stands where the attack thinks he does" {
+    for form in STONES {
+        let kind = if family_of(form) == RAMS { pebbleat_moves.HORN_HAMMER } else { scorpyst_moves.TAIL_SPIKE }
+        let (b, m, floor) = on_plateau(form, 0)
+        let a = hoozap_moves.Attack {}
+        let from = b
+        let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 3.2, wide: 0.6, who: 9, health: 1000, seen: true }
+        assert launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+        let hits = false
+        while a.time < a.of.windup + 0.05 {
+            let _ = a.step(mut b, 0.0167)
+            m.step(mut b, a, hoozap_moves.Wish { go: 1.0, aim: 1.0 }, AIRLESS, mut floor, Wood {}, 0.0167)
+            if strike(mut a, mut l) is .Hit { hurt: _, push: _, stun: _ } { hits = true }
+        }
+        let place = if family_of(form) == RAMS { stone(a).place } else { gem(a).1.at }
+        assert hits && from.z - b.z > 0.2 && (place[0] - b.x).abs() < 0.1 && (place[2] - b.z).abs() < 0.1
+    }
+}
+
+test "a pillar lifts whoever stands on it, is a wall for others, and sinks again" {
+    for form in STONES {
+        let (b, m, floor) = on_plateau(form, 0)
+        let wood = Wood {}
+        let a = hoozap_moves.Attack {}
+        let y = b.y
+        assert launch(mut a, mut b, m, pebbleat_moves.ROCK_STEP, mut floor, wood, hoozap_moves.Wish {}, [])
+        let (x, z) = (b.x, b.z)
+        let top = y
+        for _ in 0..240 {
+            let _ = a.step(mut b, 0.0167)
+            wood.raise(pillars([a]))
+            m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, wood, 0.0167)
+            let _ = wood.hold(mut b)
+            top = std.f64.max(top, b.y)
+            if a.time > 1.5 && a.time < 1.52 {
+                assert wood.taken(x + 1.6, (y + 0.5).to_f32(), z, 0.0, 0.5) && !wood.taken(x, (y + 4.0).to_f32(), z, 0.0, 0.5)
+                assert floor.at(wood.above, x, (y + 3.5).to_f32(), z).high - under(x, y, z) > 3.0
+            }
+        }
+        assert (top - y - 3.5).abs() < 0.2 && (b.x - x).abs() < 0.3 && (b.z - z).abs() < 0.3
+        for _ in 0..90 {
+            let _ = a.step(mut b, 0.0167)
+            wood.raise(pillars([a]))
+            m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, wood, 0.0167)
+        }
+        assert (b.y - y).abs() < 0.3 && wood.all.len() == 0 && wood.above.steps.len() == 0
+    }
+}
+
+test "the crystals of a burst stand in the garden, for the one who planted them and for who watches" {
+    let (b, m, floor) = on_plateau(27, 0)
+    let a = hoozap_moves.Attack {}
+    assert launch(mut a, mut b, m, scorpyst_moves.GEODE_BURST, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+    let (o, theirs) = (b, Limbs {})
+    theirs.fit(o)
+    for _ in 0..70 {
+        let _ = a.step(mut b, 0.0167)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 0.0167)
+        let _ = theirs.follow(mut o, a, 0.0167)
+    }
+    let n: u64 = 0
+    for i in 0..scorpyst_moves.CRYSTALS {
+        if !m.garden.all[i].whole() { continue }
+        n += 1
+        assert theirs.garden.all[i].at == m.garden.all[i].at
+    }
+    assert n >= 3
+}

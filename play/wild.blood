@@ -182,6 +182,7 @@ pub struct Guest {
     pub bird: hoozap_moves.Bird
     pub me: Fighter = Fighter { who: PLAYER }
     pub attack: hoozap_moves.Attack = hoozap_moves.Attack {}
+    pub past: [hoozap_moves.Attack; 2] = [hoozap_moves.Attack {}; 2]
     /// Whether they may go for him already.
     pub ready: bool = true
     /// Whom the computer goes for in his place, and how many strikes have hit him in this step.
@@ -578,7 +579,9 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     // Whoever strikes again is no longer left alone.
     f.respite = if g.attack.time < 1.0 { 0.0 } else { f.respite - TICK }
     if thinks && g.ready && g.me.alive() && f.quiet > LULL && f.respite <= 0.0 && f.hunters(g, g.me.who) == 0 { f.call(g, beat) }
+    let steps = pillars([g.attack, g.past[0], g.past[1]])
     for i in 0..f.all.len() {
+        f.all[i].wood.raise(steps.clone())
         if !f.all[i].ghost && f.element != 0 { f.all[i].me.element = f.element }
         f.all[i].me.rest(TICK)
         f.all[i].mind.wait(TICK)

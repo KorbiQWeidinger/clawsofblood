@@ -75,7 +75,7 @@ pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32, tall: f32 =
 const PILLAR: u32 = 1000
 
 /// The trunks around him, and the bridges and floating rocks he can stand on.
-pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [], roots: Vec<Vec<voltwood.Root>> = [] }
+pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [], raised: u64 = 0, roots: Vec<Vec<voltwood.Root>> = [] }
 
 /// A square of Echospire: what stands there and what hangs over it. Finding that out takes a few milliseconds, so it is kept, and
 /// new squares are looked at one after the other before he gets there, see [[Wood.ahead]].
@@ -104,8 +104,18 @@ pub fn Wood.ahead(mut w: Wood, x: f64, z: f64) {
 /// The trunks of `new`, with what is already known of Echospire.
 pub fn Wood.renew(mut w: Wood, new: Wood) {
     w.all = new.all.clone()
+    w.raised = 0
     if w.roots.len() == 0 { w.roots = new.roots.clone() }
     w.above = echospire.Above {}
+}
+
+/// Lets the pillars that stand right now be ground and walls, in place of those of the last step.
+pub fn Wood.raise(mut w: Wood, steps: Vec<border.Pillar>) {
+    if w.raised == 0 && steps.len() == 0 { return }
+    w.all.truncate(w.all.len() - w.raised)
+    w.raised = steps.len()
+    for p in steps { w.all.push(Trunk { x: p.x, z: p.z, foot: p.foot, size: 1.0, shape: PILLAR, tall: p.tall, wide: p.wide, top: p.top }) }
+    w.above.steps = steps.clone()
 }
 
 /// How far around him trunks have to be known.

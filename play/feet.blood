@@ -224,16 +224,19 @@ fn Limbs.stands(m: Limbs, mut b: hoozap_moves.Bird) {
 
 // ---- Their dashes ----
 
-/// How a dash runs whose owner leaps along a way: when it sets off, in seconds, how fast it is, in metres a second, how high its
+/// How a dash runs whose owner leaps along a way: when it sets off, in seconds, how fast it is and how
+/// much faster it gets every second, in metres a second, how high its
 /// arc is over the ground for each metre, how close it has to pass to hit, in metres, and how hard it pushes.
 @derive(Copy)
-pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
+pub struct Dash { pub starts: f32, pub fast: f32, pub gains: f32 = 0.0, pub arc: f32 = 0.0, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
 
 /// The dash of an attack, or nothing when it is moved by its own book. A new family adds a line here. All of these go over the
 /// ground, or up when somebody is up there, a wall stands in the way or their owner is in the air, as the lunge of the snakes does.
 pub fn dash_of(kind: u32) -> Option<Dash> {
     match kind {
         joltlynx_moves.BRANCH_POUNCE => .Some(Dash { starts: joltlynx_moves.POUNCE_FACTS.windup, fast: joltlynx_moves.POUNCE_FAST, arc: joltlynx_moves.POUNCE_HIGH, wide: joltlynx_moves.POUNCE_WIDE, push: joltlynx_moves.POUNCE_PUSH }),
+        pebbleat_moves.CANYON_CHARGE => .Some(Dash { starts: pebbleat_moves.CHARGE_FACTS.windup, fast: pebbleat_moves.STARTS, gains: pebbleat_moves.GAINS, wide: 1.0 }),
+        scorpyst_moves.WALL_DART => .Some(Dash { starts: scorpyst_moves.DART_FACTS.windup, fast: scorpyst_moves.FAST, wide: 1.0 }),
         _ => .None,
     }
 }
@@ -241,9 +244,13 @@ pub fn dash_of(kind: u32) -> Option<Dash> {
 pub fn lunges(kind: u32) -> bool { kind == slizzle_moves.BLAZE_LUNGE || dash_of(kind) is .Some(_) }
 
 /// How long it is under way, and when it is over.
-pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { std.f32.clamp(a.far / d.fast, 0.20, 0.80) }
+pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { if d.gains > 0.0 { std.f32.max((std.f32.sqrt(d.fast * d.fast + 2.0 * d.gains * a.far) - d.fast) / d.gains, 0.05) } else { std.f32.clamp(a.far / d.fast, if a.kind == scorpyst_moves.WALL_DART { 0.14 } else { 0.20 }, 0.80) } }
 pub fn Dash.ends(d: Dash, a: hoozap_moves.Attack) -> f32 { d.starts + d.takes(a) }
-priv fn Dash.part(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 { hoozap_moves.sat((time - d.starts) / d.takes(a)) }
+priv fn Dash.part(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
+    if d.gains <= 0.0 { return hoozap_moves.sat((time - d.starts) / d.takes(a)) }
+    let s = std.f32.max(time - d.starts, 0.0)
+    hoozap_moves.sat((d.fast * s + 0.5 * d.gains * s * s) / std.f32.max(a.far, 0.1))
+}
 /// How high the arc is there. The steeper it leads up, the less of one it has.
 priv fn Dash.over(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
     let s = d.part(a, time)

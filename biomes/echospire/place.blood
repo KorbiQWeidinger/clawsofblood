@@ -342,7 +342,8 @@ pub fn spot(x: f64, z: f64) -> rules.Spot {
 pub const SUMMIT: f32 = 96.0
 
 /// What one can stand on high over the ground: bridges and floating rocks.
-pub struct Above { bridges: Vec<Bridge> = [], floaters: Vec<Prop> = [] }
+/// `steps` are pillars that somebody has raised for a while.
+pub struct Above { bridges: Vec<Bridge> = [], floaters: Vec<Prop> = [], pub steps: Vec<border.Pillar> = [] }
 
 /// All of it that touches a rectangle.
 pub fn above_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Above {
@@ -356,13 +357,24 @@ pub fn Above.add(mut a: Above, b: Above) {
 
 /// The highest of it at a place that lies at or below height `y`.
 pub fn Above.top(a: Above, x: f64, y: f32, z: f64) -> Option<f32> {
-    let best: Option<f32> = .None
+    let best = a.step(x, y, z)
     for b in a.bridges { if b.over(x, z) is .Some((h, _)) { if h <= y && h > (best ?? -99.0) { best = .Some(h) } } }
     for p in a.floaters {
         if floater_top(p.shape, (x - p.x).to_f32() / p.size, (z - p.z).to_f32() / p.size) is .Some(t) {
             let h = p.y + t * p.size
             if h <= y && h > (best ?? -99.0) { best = .Some(h) }
         }
+    }
+    best
+}
+
+/// The same for the pillars alone.
+pub fn Above.step(a: Above, x: f64, y: f32, z: f64) -> Option<f32> {
+    let best: Option<f32> = .None
+    for p in a.steps {
+        let (dx, dz) = ((x - p.x).to_f32(), (z - p.z).to_f32())
+        let h = p.foot + p.tall
+        if dx * dx + dz * dz < p.top * p.top && h <= y && h > (best ?? -99.0) { best = .Some(h) }
     }
     best
 }
