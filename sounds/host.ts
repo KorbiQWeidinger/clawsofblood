@@ -86,23 +86,47 @@
       options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
     },
     {
-      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three plops', 'Three round plops, and a small splash for each where it lands.']],
+    },
+    {
+      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Surf', 'A wave swells up, races past and breaks.']],
+    },
+    {
+      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Stamp', 'A breath, a heavy stamp in the water, and a ring that runs off on both sides.']],
+    },
+    {
+      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 28, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Pressure', 'It draws breath, then a hard, dense jet with spray where it strikes.']],
+    },
+    {
+      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 29, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Down the drain', 'Water goes round and round, deeper all the time, and ends with a gulp.']],
+    },
+    {
+      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 30, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
+    },
+    {
+      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Three rips', 'Three quick rips of lightning from left to right, and a snap where each lands.']],
     },
     {
-      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Snarl', 'A short snarl, a push off the ground and air that rushes past.']],
     },
     {
-      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Heavy paws', 'Two thuds close together in a ring of sparks.']],
     },
     {
-      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 28, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Waiting hum', 'The ball sings on its way, touches down like a small bell and then hums.']],
     },
     {
-      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 29, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
     },
     {
