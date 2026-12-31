@@ -41,7 +41,7 @@ const Water = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
       gl.drawArrays(gl.TRIANGLES, 0, PLACE);
       }
       if (!SHEETS[s.attack[0]]) return;
-      wear(thrown, s); pour(gl, thrown.u, s.attack, sea && s.attack[10] < s.sea);
+      wear(thrown, s); pour(gl, thrown.u, s.attack, sea && s.attack[10] < s.sea, true);
     },
   };
 };

@@ -418,7 +418,7 @@ interface Window {
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
-      start, aspect, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      start, aspect, get flight() { return id; }, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -556,9 +556,9 @@ interface Window {
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(flood.p); gl.bindVertexArray(none); gl.uniform1f(flood.u('clock'), clock % 1000); gl.uniform1f(flood.u('scene'), 1);
         for (let i = 0; i < waters; i++) {
           const one = all.subarray(i * POUR, i * POUR + POUR), [px, py, pz, form, under] = one.subarray(16); for (let r = 0; r < 4; r++) lens[12 + r] = v[r] * px + v[4 + r] * py + v[8 + r] * pz + v[12 + r];
-          gl.uniformMatrix4fv(flood.u('lens'), false, lens); gl.uniform3f(flood.u('eye'), -px, -py, -pz); gl.uniform4fv(flood.u('kin'), birds.kin(whose[i], form)); pour(gl, flood.u, one.subarray(0, 16), under > 0);
+          gl.uniformMatrix4fv(flood.u('lens'), false, lens); gl.uniform3f(flood.u('eye'), -px, -py, -pz); gl.uniform4fv(flood.u('kin'), birds.kin(whose[i], form)); pour(gl, flood.u, one.subarray(0, 16), under > 0, false);
         }
-        gl.depthMask(false); gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
+        gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
       // The jumps of the others, and the lightning that strikes whoever is beaten.
       const flash = (shown: Float32Array, seed: number) => strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets: NONE, kin: birds.kin(seed), clock: clock % 1000, high: canvas.height, level: .5 }), bolts = (shown: Float32Array) => shown[16] < OWNS;

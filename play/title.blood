@@ -1,7 +1,7 @@
 /// The title screen, where your own Hoozap looks at you, and the journey from there to the place he is born at.
 namespace play
 
-/// Where he is on the title: over the mist beside the glade a visit starts in.
+/// Where he is on the title: over the mist at the edge of the glade a visit starts in, or on the ground below, if he has no wings.
 pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
 
 /// Seconds: his way in from the mist, and when he is so close that he breaks through the name.
@@ -11,8 +11,43 @@ pub const PUSH: f32 = 1.45
 /// The camera keeps further away from a larger form.
 priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().large } ?? 1.0 }
 
-/// Your Hoozap on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
-/// front of the camera and stays. Below 0 there is nobody yet. `calm` is for people who asked for less motion.
+/// For somebody without wings, in metres: how far ahead the rim of the glade is looked for, and how far below it he begins.
+const RIM: f64 = 24.0
+const BELOW: f64 = 3.5
+/// How far away the camera is and how far below his middle it looks, so that the buttons stay free, both for each metre his
+/// middle is above the ground.
+const FRONT: f32 = 4.9
+const LOWER: f32 = 0.50
+
+/// Somebody without wings on the title: he comes over the rim of the glade, crawls up to the camera and stays there on the
+/// ground. `left` is how much of his way is still ahead of him, from 1 to 0.
+priv fn Flight.enters(mut f: Flight, left: f32, lower: f32, dt: f32) {
+    let stand = f.bird.body().stand().to_f64()
+    let (x, z) = (STAGE_AT[0], STAGE_AT[2])
+    f.floor.near(x, z)
+    let firm = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z).high.to_f64()
+    let rim = 4.0
+    while rim < RIM && f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + rim).some { rim += 0.5 }
+    let way = (rim + 1.5) * left.to_f64()
+    let here = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + way)
+    let over = hoozap_moves.smooth((rim - 1.5).to_f32(), (rim + 1.5).to_f32(), way.to_f32()).to_f64()
+    let was = f.bird.z
+    f.bird.x = x
+    f.bird.y = (if here.some { here.high.to_f64() } else { firm }) + stand - BELOW * over
+    f.bird.z = z + way
+    f.below = [if here.some { here.high } else { firm.to_f32() }, 0.0, 0.0]
+    f.bird.yaw = 0.0
+    f.bird.speed = if dt > 0.0 { std.f32.min((was - f.bird.z).abs().to_f32() / dt, 9.0) } else { 0.0 }
+    f.limbs.trail(mut f.bird, dt)
+    f.limbs.pose(mut f.pose, f.bird)
+    // The camera looks at where he will be.
+    f.bird.y = firm + stand * (1.0 - lower).to_f64()
+    f.bird.z = z
+}
+
+/// Your creature on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
+/// front of the camera and stays. Who has no wings comes over the ground. Below 0 there is nobody yet. `calm` is for people
+/// who asked for less motion.
 @export("play_title")
 pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     let still = calm != 0
@@ -20,6 +55,24 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     let tall = hoozap_moves.smooth(1.25, 0.5, aspect)
     let u = if still { 1.0 } else { hoozap_moves.sat(t / SWOOP) }
     let left = 1.0 - u
+    let on_foot = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+        if !walks(f.bird) { return false }
+        f.aspect = aspect
+        f.swing = 0.0
+        f.enters(left * left, LOWER * (1.0 - tall), std.f32.clamp(dt, 0.0, 0.05))
+        true
+    }
+    if on_foot is .Some(true) {
+        let stand = std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().stand() } ?? 1.0
+        turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), LOWER * (1.0 - tall) / FRONT, FRONT * (1.0 + 0.35 * tall) * stand, 0.50 + 0.16 * tall)
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.bird.x = f.limbs.snake.x
+            f.bird.y = f.limbs.snake.y + f.bird.body().stand().to_f64()
+            f.bird.z = f.limbs.snake.z
+            true
+        }
+        return 1
+    }
     let brake = hoozap_moves.smooth(0.55, 0.85, u) * (1.0 - hoozap_moves.smooth(SWOOP * 0.9, SWOOP + 0.9, t))
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.bird.x = STAGE_AT[0]
@@ -55,10 +108,12 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
 /// Where the three words of the name stand, `t` as in [[title]], as x, y, width and height of each, seen from the camera one
 /// metre ahead. `claws`, `of` and `blood` are how wide the words are for their height. The name is whole until he comes; then he
 /// smashes OF and stays in its place, and the others give way to the sides, or where the screen is too narrow for that, up and
-/// down. Behind the places stand the seconds since OF broke, below 0 while it is whole, and how much of it is still seen.
+/// down. Behind the places stand the seconds since OF broke, below 0 while it is whole, how much of it is still seen, and how
+/// many metres ahead the words are: where they are above and below somebody who stands on the ground, close enough that it
+/// does not hide the lower one.
 @export("play_name")
-pub fn name(mut out: [f32], t: f32, aspect: f32, claws: f32, of: f32, blood: f32, calm: u32) -> u32 {
-    if out.len() < 14 { return 0 }
+pub fn name(id: u64, mut out: [f32], t: f32, aspect: f32, claws: f32, of: f32, blood: f32, calm: u32) -> u32 {
+    if out.len() < 15 { return 0 }
     let tall = hoozap_moves.smooth(1.25, 0.5, aspect)
     let half = 0.50 + 0.16 * tall
     let s = t - PUSH
@@ -67,7 +122,10 @@ pub fn name(mut out: [f32], t: f32, aspect: f32, claws: f32, of: f32, blood: f32
     // Who asked for less motion sees it fade instead of break.
     out[12] = if calm != 0 { -1.0 } else { s }
     out[13] = if calm != 0 { 1.0 - apart } else { 1.0 - hoozap_moves.smooth(0.5, 1.5, s) }
+    out[14] = 3.0 + tall
     if aspect < 1.05 {
+        let stand = std.hot.try_with_box<Flight, f32>(id) { f => if walks(f.bird) { f.bird.body().stand() } else { 0.0 } } ?? 0.0
+        if stand > 0.0 { out[14] = 1.7 * stand }
         let w = 1.70 * aspect
         let (a, c) = (w / claws, w / blood)
         let step = 1.18 * a

@@ -18,12 +18,18 @@ const CARRIES: f32 = 0.7
 /// How far its way is felt ahead, and how far to the side it looks for another one.
 const FEELER: f32 = 4.0
 const BESIDE: f32 = 0.9
+/// So long after a wave dash sets off it comes by whoever it is aimed at, in seconds.
+const COMES_BY: f32 = 0.38
 /// A dash does not lead down a step deeper than this.
 const STAIR: f32 = 2.5
+/// So far around it there has to be ground where it is thrown back to, in metres.
+const INLAND: f64 = 1.3
 /// Nobody higher than this over the pool of a whirlpool is caught by it.
 const SPOUT: f64 = 4.5
 /// The tsunami tells in `Attack.far` how high above the ground or the water it began, counted from this.
 const LEVEL: f32 = 10.0
+/// So many metres somebody else's height may differ from what he tells.
+const OFFSET: f32 = 8.0
 
 /// What is under a place: the ground, the top of the water, whether it can be there at all, and how high the mist or the lava is where it can't.
 @derive(Copy)
@@ -190,14 +196,11 @@ priv fn Limbs.go(mut m: Limbs, mut b: hoozap_moves.Bird, f: rules.Form, w: rules
     if was != .Ground && d.on == .Ground { b.fell = d.fell }
 }
 
-/// Remembers firm ground, and throws it back there from where it can't be.
+/// Throws it back onto the last firm ground from where it can't be. [[Limbs.feel]] remembers that ground.
 priv fn Limbs.saved(mut m: Limbs, here: Lie) {
     let y = m.dragon.y.to_f32()
     if here.some {
-        if m.dragon.on == .Leap || m.dragon.on == .Air { return }
-        m.thrown = false
-        m.stood = true
-        m.firm = [m.dragon.x, m.dragon.y, m.dragon.z]
+        if m.dragon.on != .Leap { m.thrown = false }
         return
     }
     if y > here.deadly + 0.3 || m.dragon.on == .Leap && m.dragon.rise > 0.0 { return }
@@ -217,7 +220,8 @@ priv fn Limbs.homeward(mut m: Limbs, mut w: rules.Wish) {
     let far = std.f32.sqrt(to[0] * to[0] + to[1] * to[1])
     w.go = 0.0
     if far > 0.3 { m.dragon.yaw = std.f32.atan2(to[0], -to[1]) }
-    m.dragon.speed = if d.y > m.firm[1] + 0.3 { std.f32.min(far * 2.2, 60.0) } else { 0.0 }
+    // Never so slow that it comes down before it is there.
+    m.dragon.speed = if d.y > m.firm[1] + 0.3 && far > 0.1 { std.f32.clamp(far * 2.2, 4.0, 60.0) } else { 0.0 }
 }
 
 /// Now and then it feels how the ground slopes and how far its way is free: to its left, ahead and to its right.
@@ -232,6 +236,18 @@ priv fn Limbs.feel(mut m: Limbs, here: Lie, mut floor: Floor, wood: Wood, dt: f3
     for q in 0..4u64 {
         let l = floor.lies(wood.above, d.x + (if q == 0 { -e } else if q == 1 { e } else { 0.0 }), y, d.z + (if q == 2 { -e } else if q == 3 { e } else { 0.0 }))
         if l.some && (l.ground - here.ground).abs() < 0.8 { side[q] = l.ground }
+    }
+    // A place to be thrown back to has ground on all sides, so that nobody lands beside the edge he fell from.
+    if here.some && d.on != .Leap {
+        let round = !m.thrown
+        for q in 0..4u64 {
+            let l = floor.lies(wood.above, d.x + (if q == 0 { -INLAND } else if q == 1 { INLAND } else { 0.0 }), y, d.z + (if q == 2 { -INLAND } else if q == 3 { INLAND } else { 0.0 }))
+            if !l.some || l.top() < y - STAIR { round = false }
+        }
+        if round || !m.stood && !m.thrown {
+            m.stood = true
+            m.firm = [d.x, d.y, d.z]
+        }
     }
     m.tilt = [(side[1] - side[0]) / (2.0 * e.to_f32()), (side[3] - side[2]) / (2.0 * e.to_f32())]
     for k in 0..3u64 { m.near.free[k] = m.open_way(mut floor, wood, d.yaw + (k.to_f32() - 1.0) * BESIDE, FEELER) }
@@ -383,8 +399,23 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     let p = a.find(kind, of, b, lives, kept)
     match kind {
         puddrake_moves.WAVE_DASH => {
-            // In the air it goes where it looks, or through whoever is there and a little further.
+            // In the air it goes where it looks, or through the place where whoever is there will be, and a little further.
             p.far = if p.aimed != 0 { std.f32.min(p.far + 1.2, of.reach) } else { of.reach }
+            for l in lives {
+                if l.who != p.aimed || p.aimed == 0 { continue }
+                let to = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32()).add(l.go.scale(of.windup + COMES_BY))
+                // He comes by himself before that.
+                if to.dot(p.ways[0]) < 0.3 { continue }
+                let far = to.length()
+                let on = to.scale(1.0 / far)
+                p.far = std.f32.min(far + 1.2, of.reach)
+                if p.missed {
+                    // Past him, on the side he comes from.
+                    let (sb, cb) = std.f32.sin_cos((if on.x * l.go.z - on.z * l.go.x > 0.0 { -1.0 } else { 1.0f32 }) * std.f32.atan((l.wide + 1.8) / far))
+                    on = math.Vec3.new(on.x * cb - on.z * sb, on.y, on.z * cb + on.x * sb)
+                }
+                p.ways = [on; 4]
+            }
         },
         puddrake_moves.WHIRLPOOL => {
             // The pool lies on the ground or on the water below him.
@@ -398,13 +429,21 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
             p.ways = [to.scale(1.0 / p.far); 4]
         },
         puddrake_moves.TSUNAMI => {
-            let above = (b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(under(b.x, b.y + 0.5, b.z), SEA)
-            p.far = std.f32.clamp(LEVEL + above, 0.0, of.reach)
+            p.far = std.f32.clamp(LEVEL + above_all(b), 0.0, of.reach)
             p.of.cost = price(kind, b.form, p.far)
         },
         _ => {},
     }
     p
+}
+
+/// How high the soles of `b` are above the ground or the water.
+priv fn above_all(b: hoozap_moves.Bird) -> f32 { (b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(under(b.x, b.y + 0.5, b.z), SEA) }
+
+/// The `far` that `b` can tell of a tsunami on this device. News are late, so it may be off by some metres.
+pub fn honest(b: hoozap_moves.Bird, far: f32) -> f32 {
+    let mine = LEVEL + above_all(b)
+    if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, facts(puddrake_moves.TSUNAMI).reach) }
 }
 
 /// What an attack costs that was told with this `far`: little where it can't work.
@@ -444,7 +483,7 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
                 to.y = 0.0
             } else if a.kind == puddrake_moves.TIDE_JET {
                 // A jet that misses goes past where everybody can see it.
-                if a.missed { to = to.add(math.Vec3.new(-over.z, 0.0, over.x).scale(PAST)) }
+                if a.missed { to = to.add(math.Vec3.new(-over.z, 0.0, over.x).scale(past_by(a.kind))) }
                 out.finds = if a.aimed != 0 && !a.missed { 31 } else { 0 }
             }
             out.far = std.f32.max(to.length(), 0.1)

@@ -3,12 +3,13 @@
 
 // Mirrored in water.blood: for each kind of attack its sheets as [what, around, along, how many of them].
 const SHEETS: Record<number, [what: number, wide: number, long: number, many: number][]> = { 16: [[0, 20, 14, 3]], 17: [[3, 72, 16, 1]], 18: [[1, 120, 18, 1]], 19: [[2, 90, 14, 1]], 20: [[4, 96, 24, 1], [5, 36, 36, 1]], 21: [[6, 110, 40, 1]] };
-/** `attack` is what Attack.show writes, `under` whether it began under water. Something without triangles of its own has to be bound. */
-const pour = (gl: WebGL2RenderingContext, u: (name: string) => WebGLUniformLocation | null, attack: Float32Array, under: boolean) => {
+/** `attack` is what Attack.show writes, `under` whether it began under water, `solid` whether its sheets hide what is behind them. Something without triangles of its own has to be bound. */
+const pour = (gl: WebGL2RenderingContext, u: (name: string) => WebGLUniformLocation | null, attack: Float32Array, under: boolean, solid: boolean) => {
   const DROPS = 260 * 6, GATHER = 46 * 6, sheets = SHEETS[attack[0]]; if (!sheets) return;
   gl.uniform1fv(u('A'), attack); gl.uniform1i(u('under'), Number(under));
+  gl.depthMask(solid);
   for (const [what, wide, long, many] of sheets) { gl.uniform1i(u('what'), what); gl.uniform2i(u('net_'), wide, long); gl.drawArraysInstanced(gl.TRIANGLES, 0, wide * long * 6, many); }
   gl.depthMask(false);
   if (attack[1] < attack[13]) { gl.uniform1i(u('what'), 9); gl.drawArrays(gl.TRIANGLES, 0, GATHER); }
-  gl.uniform1i(u('what'), 8); gl.drawArrays(gl.TRIANGLES, 0, DROPS); gl.depthMask(true);
+  gl.uniform1i(u('what'), 8); gl.drawArrays(gl.TRIANGLES, 0, DROPS); gl.depthMask(solid);
 };

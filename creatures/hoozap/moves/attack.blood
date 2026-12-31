@@ -21,7 +21,8 @@
 /// Aiming: whoever is close to the way he is asked to go is aimed at. Whether that hits is a matter of chance, which
 /// falls with the distance, with how fast the other one moves across, and with how well it evades. The dice are rolled
 /// from the number of the attack and the number of its target, so every device rolls the same. An attack that misses goes
-/// past its target where everybody can see it.
+/// past its target where everybody can see it. The dice only say where an attack goes: a jump, a dive
+/// and a burst also hit others they reach, without dice. Only a jump of his own saves somebody from them.
 namespace hoozap_moves
 
 pub const FEATHERS: u32 = 6
@@ -48,6 +49,9 @@ pub const GLOW: f32 = 0.64
 const AFTER: f32 = 13.0
 /// How close he has to pass to hit, in metres.
 const TOUCH: f32 = 1.5
+/// How much further than that a jump and a dive go past when they miss, and how far away the one they go past still notices it.
+const ASIDE_OF: f32 = 2.4
+const NOTICED: f32 = 4.0
 /// How far to the side and how far up or down a jump can be steered.
 const ASIDE: f32 = 1.25
 const UPWARD: f32 = 0.70
@@ -297,7 +301,7 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
             let side = math.Vec3.new(-way.z, 0.0, way.x)
             let flat = std.f32.max(side.length(), 0.05)
             let side = side.scale((if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 }) / flat)
-            let past = to.add(side.scale(l.wide + TOUCH + 0.7))
+            let past = to.add(side.scale(l.wide + TOUCH + ASIDE_OF))
             p.ways[0] = past.scale(1.0 / past.length())
         }
     }
@@ -481,7 +485,7 @@ priv fn Attack.strike_around(a: Attack, mut l: Life) -> Struck {
     if far - l.wide > r { return .Nothing }
     l.struck = a.mark
     let out = if far > 0.01 { to.scale(1.0 / far) } else { a.way }
-    if l.evade >= 1.0 || dice(a.mark, l.who) >= chance(SHOCK, Life { go: STILL, ..l }, out, far) { return .Missed }
+    if l.evade >= 1.0 { return .Missed }
     l.lose(a.takes(l, hurt(SHOCK)), out.scale(SHOVE), 0.0)
 }
 
@@ -495,8 +499,7 @@ priv fn Attack.strike_down(mut a: Attack, mut l: Life) -> Struck {
         let to = math.Vec3.new((l.x - a.now[0]).to_f32(), (l.y - a.now[1]).to_f32(), (l.z - a.now[2]).to_f32())
         if a.aimed != 0 || to.length() > l.wide + FALLS { return .Nothing }
     }
-    let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(STRIKE, l, a.way, a.far) }
-    if missed || l.evade >= 1.0 {
+    if mine && a.missed || l.evade >= 1.0 {
         a.missed = true
         return .Missed
     }
@@ -519,10 +522,9 @@ priv fn Attack.strike_through(a: Attack, mut l: Life) -> Struck {
     let dz = pz - wz * t
     let mine = l.who == a.aimed
     // Whoever it goes past notices that as well.
-    let r = (l.wide + TOUCH + (if mine { 2.0 } else { 0.0 })).to_f64()
+    let r = (l.wide + TOUCH + (if !mine { 0.0 } else if a.missed { NOTICED } else { 2.0 })).to_f64()
     if dx * dx + dy * dy + dz * dz > r * r { return .Nothing }
     l.struck = a.mark
-    let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(THUNDER, l, a.way, a.far * 0.5) }
-    if missed || l.evade >= 1.0 { return .Missed }
+    if mine && a.missed || l.evade >= 1.0 { return .Missed }
     l.lose(a.takes(l, hurt(THUNDER)), STILL, 0.0)
 }
