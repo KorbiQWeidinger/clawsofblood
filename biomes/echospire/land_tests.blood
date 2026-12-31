@@ -117,10 +117,14 @@ test "a floating rock touches nothing and one can stand on it" {
     for p in all {
         let reach = floater_reach(p.shape) * p.size
         let low = p.y - floater_deep(floater_reach(p.shape)) * p.size
-        for q in 0..9 {
-            let a = around(q.to_f32() * 0.7854).scale(if q == 8 { 0.0 } else { reach * 0.4 })
-            assert(land(p.x + a.x.to_f64(), p.z + a.z.to_f64()) < low)
+        // Its stone is a bowl, half as deep at its rim as in the middle.
+        for q in 0..24 {
+            let k = (q / 8).to_f32() * 0.5
+            let a = around(q.to_f32() * 0.7854).scale(reach * k)
+            assert(land(p.x + a.x.to_f64(), p.z + a.z.to_f64()) < p.y + (low - p.y) * (1.0 - 0.45 * k))
         }
+        let h = height_below(p.x + 2.0, p.y.to_f64() + 6.0, p.z)
+        assert(floaters_in(p.x, p.z, p.x + 0.01, p.z + 0.01).len() == 1 && within_stone(p.x + 2.0, h.to_f64() - 0.1, p.z) == 1)
         assert(height_below(p.x, p.y.to_f64() + 3.0, p.z) >= p.y)
         assert(within_stone(p.x, p.y.to_f64() - 1.0, p.z) == 1)
     }
@@ -159,4 +163,12 @@ test "one place answers all it is asked" {
     let x = 40.0 - (r.gx * r.far).to_f64()
     let z = 52.0 - (r.gz * r.far).to_f64()
     assert(spot_at(mut out, x, 2.0, z) == 1 && out[3] == 1.0 && out[4] > 0.4 && out[0] + out[4] == 0.0)
+}
+
+test "the gusts go on where the shaders begin to count again" {
+    for i in 0..40 {
+        let x = i.to_f64() * 137.0
+        let t = i.to_f64() * 61.0
+        assert((gust(x, 40.0, t) - gust(x + 4096.0, 40.0 - 8192.0, t + 3600.0)).abs() < 0.001)
+    }
 }

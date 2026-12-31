@@ -35,22 +35,23 @@ vec3 dome(vec3 n){ return mix(vec3(.42,.27,.19),vec3(.44,.57,.82),smoothstep(-.7
 // The colour of the air far away, the same the sky has at the horizon.
 vec3 airColor(vec3 d){
   float m=sat(dot(normalize(d.xz+1e-4),normalize(SUN.xz))*.5+.5);
-  return mix(vec3(.40,.56,.80),vec3(.66,.71,.76),m*m);
+  return mix(vec3(.30,.48,.78),vec3(.56,.64,.76),m*m);
 }
 // The air: clear close by, then a blue haze that lies thicker in the canyons.
 vec3 through(vec3 c,vec3 rel){
   float dist=length(rel); vec3 d=rel/max(dist,1e-3);
   float a=max(EYE.y,0.)/26., b=max(EYE.y+rel.y,0.)/26., dy=b-a, m=abs(dy)>.01?(exp(-a)-exp(-b))/dy:exp(-a);
-  float way=max(dist-14.,0.), f=1.-exp(-way*(.00060+.0020*m)); f=max(f,smoothstep(760.,1080.,dist));
+  float way=max(dist-14.,0.), f=1.-exp(-way*(.0011+.0024*m)); f=max(f,smoothstep(760.,1080.,dist));
   return mix(c,airColor(d),f*(1.-ALONE));
 }
 // The one wind of this land. The same gusts as `gust` in view.blood.
 vec3 wind(vec3 rel){
   vec2 w=rel.xz+EYE.xz;
-  float s=dot(w,WIND), c=dot(w,vec2(-WIND.y,WIND.x));
-  float g=(.5+.5*sin(s*.071-TIME*.9+1.2*sin(c*.041+TIME*.19)))*(.6+.4*sin(s*.019-TIME*.33+c*.027));
+  // Whole waves fit into the 4096 metres and the hour after which place and time begin again.
+  w*=6.2831853/4096.; float t=TIME*6.2831853/3600.;
+  float g=(.5+.5*sin(dot(w,vec2(43.,-18.))-t*516.+1.2*sin(dot(w,vec2(10.,25.))+t*109.)))*(.6+.4*sin(dot(w,vec2(18.,11.))-t*189.));
   g=.2+1.05*max(g,0.)*max(g,0.);
-  return vec3(WIND.x,0.,WIND.y)*g+vec3(-WIND.y,0.,WIND.x)*.2*sin(TIME*.8+s*.13+c*.21);
+  return vec3(WIND.x,0.,WIND.y)*g+vec3(-WIND.y,0.,WIND.x)*.2*sin(t*458.+dot(w,vec2(131.,93.)));
 }
 """
 
@@ -63,7 +64,9 @@ void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.
 const HEAVEN_FS: str = """
 uniform sampler3D uGrain;
 in vec2 uv; out vec4 o;
-float puff(vec2 p,float z){ float a=0., k=.55; for(int i=0;i<6;i++){ float n=texture(uGrain,vec3(p,z+.13*float(i))).a; a+=k*(1.-abs(n*2.-1.)*1.25); p=mat2(1.55,1.15,-1.15,1.55)*p+.17; k*=.52; } return a; }
+float knot(vec2 p,float z){ float a=0., k=.55; for(int i=0;i<6;i++){ float n=texture(uGrain,vec3(p,z+.13*float(i))).a; a+=k*(1.-abs(n*2.-1.)*1.25); p=mat2(1.55,1.15,-1.15,1.55)*p+.17; k*=.52; } return a; }
+// Once around, the clouds run over into where they began.
+float puff(vec2 p,float z,float turn,float w){ float a=knot(p,z); return w>0.?mix(a,knot(p-vec2(turn,0.),z),w):a; }
 void main(){
   float az=(uv.x-.5)*6.2831853, el=mix(-.12,1.5708,uv.y);
   vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
@@ -77,9 +80,9 @@ void main(){
     float f=float(i), k=2.6-f*.8, foot=.030+.055*f+.03*sin(az*(3.+f)+f*2.), tall=.10+.10*f;
     vec2 p=vec2(az*k/6.2831853*3.,el*k*.62)+vec2(f*.37,f*.21);
     float where=texture(uGrain,vec3(az/6.2831853*2.+f*.31,.2+f*.3,.7)).a, y=(el-foot)/tall;
-    float body=puff(p,f*.29), rise=smoothstep(.50,.80,where)*1.35;
+    float body=puff(p,f*.29,k*3.,smoothstep(2.4,3.14159,az)), rise=smoothstep(.50,.80,where)*1.35;
     float a=smoothstep(.0,.10,body*.75+rise*.62-.62-max(y,0.)*.42)*smoothstep(-.05,.10,y)*smoothstep(2.6,1.4,y);
-    float lit=sat(.42+(body-puff(p+to,f*.29))*3.0+y*.30);
+    float lit=sat(.42+(body-puff(p+to,f*.29,k*3.,smoothstep(2.4,3.14159,az)))*3.0+y*.30);
     vec3 white=mix(vec3(.42,.52,.70),vec3(1.30,1.20,1.06),lit); white=mix(airColor(d)*1.05,white,.55+.2*f);
     c=mix(c,white,a*(.86+.07*f));
   }
@@ -124,8 +127,8 @@ void main(){
     float f=float(i), a=az/6.2831853;
     float n=texture(uGrain,vec3(a*3.+f*.4,.1+f*.27,.35)).a-.5, s=texture(uGrain,vec3(a*13.,.6+f*.2,.1)).a-.5, t=texture(uGrain,vec3(a*41.,.3,.7+f*.1)).a-.5;
     float mesa=smoothstep(-.02,.03,n)*(.034-.010*f)+smoothstep(.12,.15,n+s*.4)*.018+smoothstep(.16,.20,s)*.016+t*.003;
-    float e=.004+mesa; vec3 tone=mix(vec3(.42,.30,.30),far,.70-.16*f); tone*=1.-.10*smoothstep(-.4,.4,sin(el*260.+n*7.));
-    c=mix(c,mix(tone,far,smoothstep(e,.0,el)*.8),smoothstep(-px,px,e-el));
+    float e=.004+mesa; vec3 tone=mix(vec3(.42,.30,.30),far,.52-.14*f); tone*=1.-.10*smoothstep(-.4,.4,sin(el*260.+n*7.));
+    c=mix(c,mix(tone,far,smoothstep(e,.0,el)*.5),smoothstep(-px,px,e-el));
   }
   c=mix(c,far,smoothstep(.006,-.012,d.y));
   // Around a thing alone it is dark below, so that one sees the thing.
@@ -215,7 +218,7 @@ float sunny(vec3 p,vec3 n,float baked){
 const SOLID_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uPlates;
 in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec4 vMisc; in mediump vec2 vUv; flat in mediump uint vKind; out vec4 o;
-const vec3 RUST=vec3(.350,.112,.066), CLAY=vec3(.460,.185,.105), ROSE=vec3(.540,.285,.180), CREAM=vec3(.680,.525,.375), DARK=vec3(.235,.080,.055);
+const vec3 RUST=vec3(.350,.112,.066), CLAY=vec3(.460,.185,.105), ROSE=vec3(.540,.285,.180), CREAM=vec3(.560,.415,.290), DARK=vec3(.235,.080,.055);
 const vec3 LAYER[18]=vec3[18](CLAY,RUST,CLAY,ROSE,RUST,CREAM,ROSE,CLAY,RUST,DARK,CREAM,CLAY,RUST,ROSE,CREAM,CLAY,RUST,CLAY);
 vec3 layers(float y){ float k=mod(y/4.6+1.,18.), i=floor(k), f=k-i; return mix(LAYER[int(i)],LAYER[(int(i)+1)%18],smoothstep(.86,1.,f)); }
 void main(){
@@ -238,11 +241,11 @@ void main(){
   float near=smoothstep(16.,4.,dist); if(near>0.) f=mix(f,texture(uGrain,vW.yzx*4.90625),near);
   float dab=(g.a-.5)*.7+(h.a-.5)*.55+(f.a-.5)*.5, soft=smoothstep(140.,25.,dist);
   if(vKind==0u){
-    float up=smoothstep(.62,.86,n.y+(h.a-.5)*.20), green=vCol.r, paved=vCol.g;
+    float low=.50*smoothstep(4.5,2.,vW.y)*(1.-vCol.g), up=smoothstep(.62-low,.86-low,n.y+(h.a-.5)*.20), green=vCol.r, paved=vCol.g;
     // The wall: layers by height, each made of thinner ones, with dark stains that ran down from above.
-    float y=vW.y+(wide.a-.5)*4.+(g.a-.5)*.45; vec3 rock=mix(layers(y),vec3(.60,.385,.235),vCol.b*.65);
+    float y=vW.y+(wide.a-.5)*1.6+(g.a-.5)*.30; vec3 rock=mix(layers(y),vec3(.60,.385,.235),vCol.b*.65);
     float fine=texture(uGrain,vec3(vW.x*.015625,y*.390625,vW.z*.015625)).a, bed=texture(uGrain,vec3(vW.x*.03125,y*1.296875,vW.z*.03125+.4)).a;
-    rock*=mix(1.,.62+.76*fine,.85); rock*=mix(1.,.70+.60*bed,.75*soft);
+    rock*=mix(1.,.62+.76*fine,.85); rock*=mix(1.,.70+.60*bed,.50*soft);
     float stain=texture(uGrain,vec3(vW.x*.296875,vW.y*.0234375,vW.z*.296875)).a; rock=mix(rock,rock*vec3(.50,.42,.42),smoothstep(.52,.78,stain)*.75);
     rock=mix(rock,CREAM*vec3(.95,.88,.80),smoothstep(.64,.82,texture(uGrain,vec3(vW.x*.203125+.5,vW.y*.015625,vW.z*.203125)).a)*.28);
     rock*=.78+.5*sat(.45+dab);
@@ -252,13 +255,13 @@ void main(){
     // The level ground: slabs of pale stone, sand in their cracks, earth and grass near the river.
     vec2 p=vW.xz; vec4 s1=texture(uPlates,p*.0234375+(wide.rg-.5)*.02), s2=texture(uPlates,p.yx*.078125+.3);
     float slab=smoothstep(.0,.16,s1.r+(g.a-.5)*.10), small=smoothstep(.0,.13,s2.r+(h.a-.5)*.10);
-    float broken=smoothstep(.40,.62,s1.g+(wide.g-.5)); vec3 stone=mix(vec3(.52,.335,.215),vec3(.66,.485,.335),s1.g);
+    float broken=smoothstep(.40,.62,s1.g+(wide.g-.5)); vec3 stone=mix(vec3(.40,.235,.135),vec3(.52,.345,.215),s1.g);
     stone=mix(stone,vec3(.60,.30,.17),smoothstep(.52,.75,wide.a)*.45); stone*=mix(1.,.88+.24*s2.g,broken); stone*=.66+.70*sat(.5+dab);
-    float gap=max(1.-slab,(1.-small)*broken*.8)*soft; vec3 sand=vec3(.62,.425,.280)*(.86+.28*h.a);
+    float gap=max(1.-slab,(1.-small)*broken*.8)*soft; vec3 sand=vec3(.50,.315,.185)*(.86+.28*h.a);
     float sandy=smoothstep(.55,.72,wide.b+(g.a-.5)*.4)*.75;
     vec3 paving=mix(mix(stone,stone*vec3(.42,.34,.31),gap),sand,sandy);
     vec3 earth=mix(sand,vec3(.20,.225,.065)*(.75+.6*h.a),smoothstep(.36,.62,g.a*.4+wide.g*.6+(h.a-.5)*.25)*green);
-    earth=mix(earth,vec3(.80,.66,.46)*(.88+.2*h.a),smoothstep(1.9,.7,vW.y)); earth*=mix(1.,.55,smoothstep(.45,.08,vW.y+(g.a-.5)*.3));
+    earth=mix(earth,vec3(.66,.52,.35)*(.88+.2*h.a),smoothstep(1.9,.7,vW.y)); earth*=mix(1.,.55,smoothstep(.45,.08,vW.y+(g.a-.5)*.3));
     if(vW.y<0.) earth=mix(earth,vec3(.36,.42,.30)*(.7+.6*g.a),sat(-vW.y*.5));
     vec3 top=mix(earth,paving,paved);
     // Dry grass and moss gather on the high country too, in patches.
@@ -324,7 +327,7 @@ void main(){
     float t=texture(uGrain,vec3(vCol.r*2.,y*.012-TIME*.030,vCol.g)).a, s=texture(uGrain,vec3(vCol.r*6.,y*.004-TIME*.018,vCol.g+.4)).a;
     float thread=smoothstep(.50,.74,s)*.9+smoothstep(.40,.80,t)*.5, ends=smoothstep(0.,.04,vUv.y)*(.30+.70*vUv.y*vUv.y+.5*exp(-vUv.y*9.));
     c=mix(VIOLET,vec3(.85,.62,1.),thread*.5)*(.05+.42*thread)*ends*smoothstep(.0,.5,face)*exp(-dist*.0016);
-    o=vec4(c*.62,0.); return;
+    o=vec4(c*.34,0.); return;
   }
   float sun=sunny(vP,vec3(0.,1.,0.),vMisc.y);
   if(vKind==9u){

@@ -45,7 +45,7 @@ pub fn spot(x: f64, y: f64, z: f64) -> Spot {
 }
 
 /// The highest ground at or below a place, five numbers: its height, how much it rises for a metre along x and z, what lies on
-/// it, 0 for nothing and 1 for water, and how deep.
+/// it, 0 for nothing and 1 for water, and how deep. At an edge the rise can be very large.
 @export("echospire_spot")
 pub fn spot_at(mut out: [f32], x: f64, y: f64, z: f64) -> u32 {
     if out.len() < 5 { return 0 }
@@ -65,10 +65,11 @@ pub fn floor_at(x: f64, y: f64, z: f64) -> f32 { std.f32.max(height_below(x, y, 
 /// 1 where a place lies inside stone or wood: below the ground, in a bridge, in a floating rock or in what stands there.
 @export("echospire_within")
 pub fn within_stone(x: f64, y: f64, z: f64) -> u32 {
+    // Exactly on the ground is outside, whatever is lost in rounding.
     let h = y.to_f32()
-    if h < land(x, z) { return 1 }
-    for b in bridges_in(x, z, x, z) { if b.over(x, z) is .Some((top, low)) { if h < top && h > low { return 1 } } }
-    for p in floaters_in(x - 27.0, z - 27.0, x + 27.0, z + 27.0) { if floater_holds(p.shape, (x - p.x).to_f32() / p.size, (h - p.y) / p.size, (z - p.z).to_f32() / p.size) { return 1 } }
+    if h + 0.002 < land(x, z) { return 1 }
+    for b in bridges_in(x, z, x, z) { if b.over(x, z) is .Some((top, low)) { if h + 0.002 < top && h > low { return 1 } } }
+    for p in floaters_in(x - 27.0, z - 27.0, x + 27.0, z + 27.0) { if floater_holds(p.shape, (x - p.x).to_f32() / p.size, (h + 0.002 - p.y) / p.size, (z - p.z).to_f32() / p.size) { return 1 } }
     for p in claims_at(x, z) {
         let dx = (x - p.x).to_f32() / p.size
         let dz = (z - p.z).to_f32() / p.size
@@ -121,7 +122,7 @@ pub fn homes(mut out: [f64], x0: f64, z0: f64, x1: f64, z1: f64) -> u32 {
 }
 
 /// Writes what stands in a square and where water sprays there: x, y, z, shape, turn, size and beat for each. Shapes from
-/// 100 on are only spray. Returns how many.
+/// 100 on are only spray, and 25 is the light below a floating rock, `beat` metres high. Returns how many.
 @export("echospire_props")
 pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
     let n: u64 = 0

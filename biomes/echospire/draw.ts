@@ -118,7 +118,7 @@
       };
     };
     type Block = { i: number; va: WebGLVertexArrayObject; corners: WebGLBuffer; list: WebGLBuffer; dots: ReturnType<typeof shelf>; edges: ReturnType<typeof shelf> };
-    type Form = Echo.Form & Record<Kind, number> & { at: Record<Kind, number>; block: Block; dots: [at: number, n: number]; edges: [at: number, n: number]; slot: number };
+    type Form = Echo.Form & Record<Kind, number> & { at: Record<Kind, number>; block: Block; dots: [at: number, n: number]; edges: [at: number, n: number]; slot: number; box: number[] };
     const blocks: (Block | null)[] = [], slots = Array.from({ length: SLOTS }, (_, i) => SLOTS - 1 - i);
     const block = (): Block => {
       let i = blocks.findIndex(b => !b); if (i < 0) i = blocks.length;
@@ -133,11 +133,13 @@
       let home!: Block, at = -1, from = -1;
       for (let i = 0; !home; i++) { const b = blocks[i] ?? (i >= blocks.length ? block() : null); if (!b) continue; at = b.dots.take(dots); if (at < 0) continue; from = b.edges.take(edges); if (from < 0) { b.dots.give(at, dots); continue; } home = b; }
       const slot = slots.pop()!, marks = new Uint16Array(m.corners), v = new Float32Array(m.corners), idx = new Uint32Array(m.edges); let far = 0;
-      for (let i = 0; i < dots; i++) { marks[i * 14 + 13] = slot; far = Math.max(far, v[i * 7] ** 2 + v[i * 7 + 2] ** 2); }
+      // A bridge reaches out of the square it belongs to.
+      const box = [0, 0, 0, 0];
+      for (let i = 0; i < dots; i++) { marks[i * 14 + 13] = slot; for (const q of [0, 1]) { const e = v[i * 7 + q * 2]; if (e < box[q]) box[q] = e; if (e > box[q + 2]) box[q + 2] = e; } far = Math.max(far, v[i * 7] ** 2 + v[i * 7 + 2] ** 2); }
       for (let i = 0; i < edges; i += 3) { const a = idx[i] + at, b = idx[i + 1] + at, c = idx[i + 2] + at; if (early) { idx[i] = c; idx[i + 1] = a; idx[i + 2] = b; } else { idx[i] = a; idx[i + 1] = b; idx[i + 2] = c; } }
       gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, home.corners); gl.bufferSubData(gl.ARRAY_BUFFER, at * CORNER, m.corners); gl.bindVertexArray(home.va); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx); gl.bindVertexArray(null);
       drawn.bytes += m.corners.byteLength + m.edges.byteLength;
-      Object.assign(t, { block: home, dots: [at, dots], edges: [from, edges], slot, solid, leaves, clear, at: { solid: from, leaves: from + solid, clear: from + solid + leaves }, lo: m.lo, hi: m.hi, far: Math.sqrt(far), triangles: edges / 3, state: 2 } satisfies Partial<Form>);
+      Object.assign(t, { block: home, box, dots: [at, dots], edges: [from, edges], slot, solid, leaves, clear, at: { solid: from, leaves: from + solid, clear: from + solid + leaves }, lo: m.lo, hi: m.hi, far: Math.sqrt(far), triangles: edges / 3, state: 2 } satisfies Partial<Form>);
     };
 
     // Carving
@@ -159,7 +161,7 @@
           const f = new Float64Array(d.all), list: Echo.Standing[] = []; asked.delete(d.grove);
           for (let q = 0; q + 7 <= f.length; q += 7) { const [x, y, z, shape, turn, size, beat] = f.subarray(q, q + 7); list.push({ x, y, z, shape, c: Math.cos(turn), s: Math.sin(turn), size, beat }); }
           chunks.set(d.grove, { list, seen: frame });
-        } else if (d.k) { have++; const t = forms.get(d.k); if (t) { if (d.n) settle(t, d); else { t.state = 3; console.error('too large', d.k); } } }
+        } else if (d.k) { have++; const t = forms.get(d.k); if (t?.state === 1) { if (d.n) settle(t, d); else { t.state = 3; console.error('too large', d.k); } } }
       };
     }
     const pump = () => {
@@ -232,7 +234,7 @@
       for (const t of live) {
         const on = chosen.has(t); t.shown = on ? Math.min(1, t.shown + step) : t.shown - step; if (t.shown <= 0) { live.delete(t); t.shown = 0; continue; }
         const [tx, tz, l] = t.ask, s = TILE * 2 ** l, X = tx * s - cam.x, Z = tz * s - cam.z; t.seen = frame;
-        if (visible(X - 4, t.lo - cam.y - 1, Z - 4, X + s + 4, t.hi - cam.y + 1, Z + s + 4)) list.push({ t, X, Z, d: t.d, fade: t.shown >= 1 ? 0 : on ? t.shown : -t.shown });
+        if (visible(X + t.box[0], t.lo - cam.y - 1, Z + t.box[1], X + t.box[2], t.hi - cam.y + 1, Z + t.box[3])) list.push({ t, X, Z, d: t.d, fade: t.shown >= 1 ? 0 : on ? t.shown : -t.shown });
       }
       pump();
       if (frame % 60) return;
@@ -272,9 +274,12 @@
       const R = shade.reach, x0 = cam.x + Math.sin(cam.yaw) * R * .5, z0 = cam.z - Math.cos(cam.yaw) * R * .5, near = R + 62;
       const lands: Ground[] = []; let key = 0;
       for (const t of chosen) { const [tx, tz, l] = t.ask, s = TILE * 2 ** l, X = tx * s, Z = tz * s; if (X > x0 + near || Z > z0 + near || X + s < x0 - near || Z + s < z0 - near) continue; lands.push({ t, X, Z, d: 0, fade: 0 }); key = (key * 31 + t.slot + 1) % 1e9; }
+      const c0 = Math.floor((x0 - near) / CHUNK), c1 = Math.floor((x0 + near) / CHUNK), k0 = Math.floor((z0 - near) / CHUNK), k1 = Math.floor((z0 + near) / CHUNK);
+      // What has only just been carved throws its shadow too.
+      for (let j = k0; j <= k1; j++) for (let i = c0; i <= c1; i++) if (chunks.has(`${i}/${j}`)) key++; for (const s of shapes) for (const f of s) if ((f as Form).state === 2) key++;
       const far = Math.hypot(x0 - shade.x, z0 - shade.z) > R * .16; if (!instant && !(far && frame - shade.frame > 5) && !(key !== shade.key && frame - shade.frame > 40)) return;
       Object.assign(shade, { x: x0, y: Math.min(cam.y, x.echospire_floor(x0, 60, z0)), z: z0, frame, key, on: true });
-      const things: Shown[] = [], c0 = Math.floor((x0 - near) / CHUNK), c1 = Math.floor((x0 + near) / CHUNK), k0 = Math.floor((z0 - near) / CHUNK), k1 = Math.floor((z0 + near) / CHUNK);
+      const things: Shown[] = [];
       for (let j = k0; j <= k1; j++) for (let i = c0; i <= c1; i++) for (const p of chunks.get(`${i}/${j}`)?.list ?? []) { if (p.shape >= LIGHT) continue; const g = (shapes[p.shape] as Form[]).slice(small ? 2 : 1).find(f => f.state === 2); if (g) things.push({ p, g, a: p.x - x0, b: p.y - shade.y, c: p.z - z0, d: 0, fade: 0 }); }
       x.echospire_shade(shadeAt, 16, x0, shade.y, z0, R, shade.size); sees.set(new Float32Array(x.memory.buffer, shadeAt, 16));
       gather(lands.map(l => ({ ...l, X: l.X - x0, Z: l.Z - z0 })), things, -shade.y, small);

@@ -160,14 +160,14 @@
   }
 
   open(); step(); world.ready = true; if (location.hash === '#hold') { note.remove(); Object.assign(world, { step }); return; }
-  let before = 0, slow = 0;
+  let before = 0, slow = 0, gone = false;
   const tick = (now: number) => {
-    requestAnimationFrame(tick); const gap = before ? now - before : 16; before = now; world.clock += Math.min(.1, gap / 1000);
+    if (gone) return; requestAnimationFrame(tick); const gap = before ? now - before : 16; before = now; world.clock += Math.min(.1, gap / 1000);
     // Fewer pixels when pictures keep coming late.
     if (gap < 250) slow = slow * .96 + gap * .04; if (slow > 26 && Q.scale > .6) { Q.scale *= .85; slow = 16; }
     const r = Math.min(small ? 1.76 : 2, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     step(); world.draw(w, h); label(); tell(); note.hidden = pieces.some(p => p.there);
   };
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); note.hidden = false; note.textContent = 'The graphics driver reset. Reload the page to come back.'; });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); gone = true; note.hidden = false; note.textContent = 'The graphics driver reset. Reload the page to come back.'; });
   requestAnimationFrame(tick);
 })();

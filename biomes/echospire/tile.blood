@@ -8,7 +8,6 @@ namespace echospire
 
 /// Width of the smallest square in metres. Each level doubles it. Mirrored in draw.ts.
 pub const TILE: f64 = 32.0
-pub const LEVELS: u32 = 5
 /// How many cells of the grid lie along a square of each level.
 priv fn cells(level: u32) -> u64 { match level { 0 => 20, 1 => 20, 2 => 22, 3 => 28, _ => 32 } }
 
@@ -320,7 +319,7 @@ pub fn carve(x0: f64, z0: f64, wide: f64, n: u64, level: u32, round: f64) -> Mes
             }
         }
     }
-    if round > 0.0 { rim(mut m, mid.to_f32(), round.to_f32(), x0, z0) } else { apron(mut m, wide.to_f32(), (1.6 + 0.9 * c32)) }
+    if round > 0.0 { rim(mut m, mid.to_f32(), round.to_f32(), x0, z0) } else { apron(mut m, wide.to_f32(), 1.6 + 0.9 * c32, 2.1 * c32) }
     let bridges = bridges_in(x0, z0, x0 + wide, z0 + wide)
     for b in bridges {
         let (bx, bz) = b.at(0.5)
@@ -380,9 +379,25 @@ priv fn water(mut m: Mesh, c: Cut, x0: f64, z0: f64) {
     }
 }
 
-/// Hangs a strip of ground down from the four sides of a square.
-priv fn apron(mut m: Mesh, wide: f32, deep: f32) {
+/// How far a corner on the side of a square lies along that side, or nothing for one inside.
+priv fn along(p: math.Vec3, side: u64, wide: f32) -> Option<f32> {
+    let off = match side { 0 => p.x, 1 => p.z, 2 => wide - p.x, _ => wide - p.z }
+    if off < 0.001 { .Some(if side & 1 == 0 { p.z } else { p.x }) } else { .None }
+}
+
+/// The lowest ground of the sides of a square within `near` metres of a corner that lies on one.
+priv fn lowest(p: math.Vec3, sides: [Vec<(f32, f32)>; 4], wide: f32, near: f32) -> f32 {
+    let low = p.y
+    for s in 0..4u64 { if along(p, s, wide) is .Some(k) { for (q, y) in sides[s] { if (q - k).abs() < near { low = std.f32.min(low, y) } } } }
+    low
+}
+
+/// Hangs a strip of ground down from the four sides of a square. A wall stands a little elsewhere in a coarser neighbour, so
+/// the strip reaches `deep` below the lowest ground within `near` metres along the side.
+priv fn apron(mut m: Mesh, wide: f32, deep: f32, near: f32) {
     let n = m.solid.len() / 3
+    let sides: [Vec<(f32, f32)>; 4] = [[], [], [], []]
+    for c in m.corners { if c.kind == LAND { for s in 0..4u64 { if along(c.pos, s, wide) is .Some(k) { sides[s].push((k, c.pos.y)) } } } }
     for f in 0..n {
         for k in 0..3 {
             let a = m.solid[f * 3 + k].to_u64()
@@ -392,8 +407,8 @@ priv fn apron(mut m: Mesh, wide: f32, deep: f32) {
             let e: f32 = 0.001
             let out = p.x < e && q.x < e || p.z < e && q.z < e || p.x > wide - e && q.x > wide - e || p.z > wide - e && q.z > wide - e
             if !out { continue }
-            let c = m.dot(Corner { pos: p.sub(v3(0.0, deep, 0.0)), ..m.corners[a] })
-            let d = m.dot(Corner { pos: q.sub(v3(0.0, deep, 0.0)), ..m.corners[b] })
+            let c = m.dot(Corner { pos: v3(p.x, lowest(p, sides, wide, near) - deep, p.z), ..m.corners[a] })
+            let d = m.dot(Corner { pos: v3(q.x, lowest(q, sides, wide, near) - deep, q.z), ..m.corners[b] })
             m.tri(a, c, d)
             m.tri(a, d, b)
         }

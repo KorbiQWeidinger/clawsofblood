@@ -43,3 +43,19 @@ test "a shape keeps its outline in the distance and gets lighter" {
         assert(far.solid.len() + far.leaves.len() < near.solid.len() + near.leaves.len())
     }
 }
+
+test "no shape is inside out" {
+    for id in 0..LIGHT {
+        for lod in 0..4u64 {
+            let m = shape(id, lod)
+            let volume: f32 = 0.0
+            for f in 0..m.solid.len() / 3 {
+                let a = m.corners[m.solid[f * 3].to_u64()].pos
+                let b = m.corners[m.solid[f * 3 + 1].to_u64()].pos
+                let c = m.corners[m.solid[f * 3 + 2].to_u64()].pos
+                volume += a.dot(b.cross(c))
+            }
+            assert(volume > 0.0)
+        }
+    }
+}

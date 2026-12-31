@@ -27,7 +27,7 @@
     async begin() {
       const script = document.createElement('script'), here = new Promise((done, failed) => { script.onload = done; script.onerror = () => failed(Error('draw.js')); });
       script.src = new URL('draw.js' + from.search, from).href; document.head.append(script); await here;
-      canvas = document.createElement('canvas'); canvas.addEventListener('webglcontextrestored', () => location.reload());
+      canvas = document.createElement('canvas'); canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => location.reload());
       made = await window.EchospirePieces({ canvas, base: new URL('.', from).href, mark: from.search.slice(1), clear: true });
     },
     draw(key, w, h, whole, time) {

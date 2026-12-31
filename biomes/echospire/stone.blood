@@ -89,7 +89,7 @@ priv fn layers(seed: u32, tall: f32) -> Vec<(f32, f32)> {
 /// How wide a tower is at a height, on average: broad at its foot, with a shoulder half way up.
 pub fn girth(base: f32, tall: f32, y: f32) -> f32 {
     let t = sat(y / tall)
-    base * (1.0 - 0.42 * t - 0.20 * step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
+    base * (1.0 - 0.42 * t - 0.12 * step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
 }
 
 priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
@@ -109,7 +109,7 @@ priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
             for i in 0..cols {
                 let e = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
                 let rib = 1.0 - 1.5 * noise3(e.scale(1.9).add(v3((seed % 91).to_f32(), y * 0.03, 0.0)), 72).abs() + 0.16 * noise3(e.scale(2.6).add(v3(0.0, y * 0.5, (seed % 83).to_f32())), 73)
-                let r = girth(base, tall, y) * k * (0.55 + 0.52 * rib)
+                let r = girth(base, tall, y) * k * (0.48 + 0.62 * rib)
                 s.dots.push(Corner { pos: at.add(v3(e.x * r, y, e.z * r)), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.62, 1.0, sat(rib)) * mix(0.7, 1.0, sat(y / 4.0 + 0.2)) })
             }
             rows += 1
@@ -127,7 +127,7 @@ priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
 pub fn towers(seed: u32) -> Vec<(f32, f32, f32, f32)> {
     let d = Dice.new(seed)
     let tall = d.range(17.0, 34.0)
-    let base = tall * d.range(0.105, 0.145)
+    let base = tall * d.range(0.13, 0.175)
     let out: Vec<(f32, f32, f32, f32)> = [(0.0, 0.0, base, tall)]
     let turn = d.range(0.0, std.f32.TAU)
     for i in 0..(d.unit() * 3.99).to_u64() {
@@ -171,12 +171,12 @@ pub fn ring(seed: u32, lod: u64) -> Mesh {
         let w = (a / std.f32.TAU + 1.0) * 13.0 + 0.6 * std.f32.sin(a * 3.0 + off)
         let block = std.f32.floor(w)
         let joint = std.f32.min(w - block, block + 1.0 - w)
-        let size = fat * (0.78 + 0.48 * rnd(block.to_i64() % 13, seed.to_i64(), 22)) * mix(0.80, 1.0, step01(0.0, 0.18, joint)) * (1.0 + 0.35 * step01(0.0, -0.9, sa))
+        let size = fat * (0.78 + 0.48 * rnd((block.to_i64() + 13) % 13, seed.to_i64(), 22)) * mix(0.80, 1.0, step01(0.0, 0.18, joint)) * (1.0 + 0.35 * step01(0.0, -0.9, sa))
         for i in 0..cols {
             let (sb, cb) = std.f32.sin_cos(i.to_f32() / cols.to_f32() * std.f32.TAU)
-            let n = out.scale(cb).add(v3(0.0, 0.0, sb))
+            let n = out.scale(cb).add(v3(0.0, 0.0, -sb))
             let k = size * (1.0 + 0.24 * noise3(out.scale(r).add(n.scale(1.1)).add(v3(off, 0.0, 0.0)), 74))
-            s.dots.push(Corner { pos: out.scale(r).add(n.scale(k)).add(v3(0.0, high, 0.0)), color: sand(0.55 + 0.4 * rnd(block.to_i64() % 13, seed.to_i64(), 23)), kind: ROCK, sky: mix(0.62, 1.0, step01(0.0, 0.16, joint)) * mix(0.8, 1.0, sat(0.5 - 0.5 * cb * sa)) })
+            s.dots.push(Corner { pos: out.scale(r).add(n.scale(k)).add(v3(0.0, high, 0.0)), color: sand(0.55 + 0.4 * rnd((block.to_i64() + 13) % 13, seed.to_i64(), 23)), kind: ROCK, sky: mix(0.62, 1.0, step01(0.0, 0.16, joint)) * mix(0.8, 1.0, sat(0.5 - 0.5 * cb * sa)) })
         }
     }
     s.weave(0, cols, rows + 1)
@@ -191,16 +191,16 @@ pub fn floater_reach(shape: u32) -> f32 { match shape - FLOATER { 0 => 8.0, 1 =>
 priv fn bulk(seed: u32, reach: f32, a: f32, t: f32) -> f32 {
     let e = around(a)
     let off = v3((seed % 71).to_f32(), 0.0, (seed % 59).to_f32())
-    let wide = 1.0 + 0.26 * noise3(e.scale(1.1).add(off), 75) + 0.17 * (1.0 - 1.7 * noise3(e.scale(3.0).add(off), 76).abs()) + 0.15 * noise3(e.scale(7.0).add(v3(0.0, t * 0.8, 0.0)).add(off), 84)
+    let wide = 1.0 + 0.26 * noise3(e.scale(1.1).add(off), 75) + 0.24 * (1.0 - 1.7 * noise3(e.scale(3.0).add(off), 76).abs()) + 0.15 * noise3(e.scale(7.0).add(v3(0.0, t * 0.8, 0.0)).add(off), 84)
     // Layers that stand out and layers that are worn back, then broken teeth toward its underside.
     let n = std.f32.floor(t * 9.0)
     let layer = 0.92 + 0.10 * rnd(n.to_i64(), seed.to_i64(), 24) + 0.17 * noise3(e.scale(1.7).add(v3(0.0, n * 3.7, 0.0)).add(off), 85)
-    let under = std.f32.pow(sat(t / 0.50), 0.55)
+    let under = std.f32.pow(sat(t / 0.50), 0.45)
     let tooth = 1.0 + 0.70 * noise3(e.scale(2.6).add(v3(0.0, t * 2.4, 0.0)).add(off), 77) * step01(0.62, 0.15, t)
     reach * wide * (if t > 0.55 { layer } else { 1.0 }) * under * tooth
 }
 /// How high the stone of a floating rock is from its lowest point to its rim.
-pub fn floater_deep(reach: f32) -> f32 { 3.0 + 0.80 * reach }
+pub fn floater_deep(reach: f32) -> f32 { 3.8 + 0.92 * reach }
 priv fn dome(reach: f32, k: f32) -> f32 { 0.045 * reach * (1.0 - k * k) }
 
 /// The height of the top of a floating rock over its rim at a place on it, or nothing beside it.
@@ -345,7 +345,8 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
         let flat = x.scale(cs).add(y.scale(sn))
         let (sa, ca) = std.f32.sin_cos(a)
         let way = axis.scale(ca).sub(flat.scale(sa))
-        let foot = mid.sub(way.scale(size * 0.76))
+        let back = way.scale(-1.0)
+        let foot = mid.add(back.scale(size * 0.74 * (1.0 + 0.20 * noise3(back.scale(1.5).add(off), 80) + 0.07 * noise3(back.scale(4.2).add(off), 81))))
         let low = sat(0.5 + way.y * 0.6)
         let long = size * d.range(0.24, 0.42) * mix(0.75, 1.75, low * low)
         let lean = unit3(way.add(d.dir().scale(0.28)).add(axis.scale(0.35)))

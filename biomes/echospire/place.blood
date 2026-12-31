@@ -122,7 +122,7 @@ priv fn kinds() -> [Kind; 6] {
         Kind { shape: SPIRE, cell: 27.0, tries: 4, seed: 320, apart: 13.0, wide: 11.0 },
         Kind { shape: RING, cell: 88.0, tries: 8, seed: 340, apart: 14.0, wide: 8.5 },
         Kind { shape: TREE, cell: 21.0, tries: 4, seed: 360, apart: 10.0, wide: 1.5 },
-        Kind { shape: GEODE, cell: 30.0, tries: 7, seed: 380, apart: 8.0, wide: 2.8 },
+        Kind { shape: GEODE, cell: 30.0, tries: 7, seed: 380, apart: 11.0, wide: 2.8 },
         Kind { shape: CRYSTALS, cell: 29.0, tries: 7, seed: 400, apart: 7.0, wide: 1.0 },
     ]
 }
@@ -178,6 +178,8 @@ priv fn found(k: Kind, i: i64, j: i64) -> Option<Prop> {
         } else { size = 1.0 }
         if footing(x, z, needs(shape) * size, slack) is .Some(y) {
             if k.shape == CRYSTALS && walled(x, z, y, 6.5) < 4.0 { continue }
+            // The way over a bridge stays open.
+            if k.shape == SPIRE && bridges_in(x - 6.0, z - 6.0, x + 6.0, z + 6.0).len() > 0 { continue }
             if k.shape == GEODE && walled(x, z, y, 9.0) < 0.6 && luck > 0.12 { continue }
             return .Some(Prop { x, y: y - 0.08, z, shape, turn, size, beat: rnd(i, j, s + 5) })
         }
@@ -207,7 +209,11 @@ priv fn afloat(i: i64, j: i64, r: [f64; 4]) -> Option<Prop> {
             let size = 0.85 + 0.3 * rnd(i, j, s + 3)
             // Its lowest crystal stays above whatever is near.
             let low = floater_deep(floater_reach(shape)) + 1.05 * floater_reach(shape)
-            let high = std.f32.max(l.top + 9.0 + 22.0 * rnd(i, j, s + 4), y + low * size + 14.0)
+            // Its stone is a bowl: deep in the middle, half as deep near its rim. Neither may touch a wall.
+            let reach = floater_reach(shape) * size
+            let deep = floater_deep(floater_reach(shape)) * size
+            let free = std.f32.max(walled(x, z, y, reach * 0.55) + 0.92 * deep, walled(x, z, y, reach * 1.15) + 0.62 * deep) + 3.0
+            let high = std.f32.max(std.f32.max(l.top + 9.0 + 22.0 * rnd(i, j, s + 4), y + low * size + 14.0), y + free)
             return .Some(Prop { x, y: high, z, shape, turn: 0.0, size, beat: y })
         }
         return .None
