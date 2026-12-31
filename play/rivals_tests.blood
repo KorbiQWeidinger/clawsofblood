@@ -130,6 +130,56 @@ test "what a dragon hits is hit on the other's screen too, above it and below it
     }
 }
 
+test "a wave dash at somebody who crosses its way hits on both screens" {
+    for gap in [4.0f64, 8.0] {
+        let (same, well): (u32, u32) = (0, 0)
+        for k in 0..40u64 {
+            let two = sides(gap)
+            for i in 0..2 {
+                two[i].level = 40
+                dress(mut two[i].bird, 5)
+            }
+            // He comes from the side at a steady speed, and is before it when it sets off.
+            two[0].bird.speed = 7.0
+            two[1].bird = hoozap_moves.Bird { x: -8.5, z: -gap - 4.7, yaw: std.f32.PI * 0.5, speed: 10.0, swift: 0.6, ..two[1].bird }
+            run(mut two, 0, 40, 6)
+            two[0].strikes.now.mark += k
+            assert two[0].asks(puddrake_moves.WAVE_DASH, 40, 6, hoozap_moves.Wish {})
+            // The dice decide first, and against somebody so fast often for a miss.
+            if two[0].strikes.now.missed { continue }
+            well += 1
+            let guess: i32 = 100
+            for t in 0..90u64 {
+                run(mut two, 40 + t, 1, 6)
+                guess = std.num.min(guess, two[0].others.all[0].me.health)
+            }
+            if guess < 100 && two[1].me.health < 100 { same += 1 }
+        }
+        assert well >= 5
+        assert same + 1 >= well
+    }
+}
+
+test "whoever says that his tsunami failed pays a quarter only if it did" {
+    let (low, _, _) = dragon_at(5)
+    let two = sides(20.0)
+    for i in 0..2 {
+        two[i].level = 40
+        dress(mut two[i].bird, 5)
+    }
+    two[0].bird = hoozap_moves.Bird { y: low.y + 1.0, speed: 7.0, ..two[0].bird }
+    run(mut two, 0, 20, 6)
+    let b = two[0].bird
+    let p = plan(two[0].strikes.now, puddrake_moves.TSUNAMI, b, hoozap_moves.Wish {}, [], 0)
+    p.far = LEVEL + 14.0
+    assert two[0].strikes.begin(mut b, p, 0, p.far)
+    let had = two[1].others.all[0].purse
+    let _ = two[1].others.deed([77.0, 5.0], told_attack(two[0].strikes.now), 9, two[1].bird)
+    let o = two[1].others.all[0]
+    assert o.attack.kind == puddrake_moves.TSUNAMI && !wave(o.attack).fails
+    assert (had - o.purse - facts(puddrake_moves.TSUNAMI).cost * (1.0 - BACK)).abs() < 0.001
+}
+
 test "a whirlpool lies no further to the side than it reaches, however far away somebody says it is" {
     let two = sides(7.0)
     dress(mut two[0].bird, 5)

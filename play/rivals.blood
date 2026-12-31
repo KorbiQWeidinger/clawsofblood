@@ -135,16 +135,16 @@ const DROPS: f32 = 30.0
 /// He begins an attack. `me` is who I am, and `b` where.
 priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_moves.Bird) {
     if h.mark == o.attack.mark || !o.me.alive() { return }
+    let h = h
+    if h.kind == puddrake_moves.TSUNAMI { h.far = honest(o.bird, h.far) }
     let price = price(h.kind, o.bird.form, h.far)
     if o.purse + CREDIT < price { return }
     // Whom it hit is known only there, so it counts as if it had hit.
     o.purse -= price * (1.0 - BACK)
-    let h = h
-    if h.kind == puddrake_moves.TSUNAMI { h.far = honest(o.bird, h.far) }
     if h.aimed == me {
         // A dash goes to where I will be when he comes by.
         let dash = h.of.place == hoozap_moves.DASH
-        let soon = if h.kind == hoozap_moves.STORM_DIVE { hoozap_moves.dive_lands(h.far) } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }
+        let soon = if h.kind == hoozap_moves.STORM_DIVE { hoozap_moves.dive_lands(h.far) } else if h.kind == puddrake_moves.WAVE_DASH { h.of.windup + COMES_BY } else { hoozap_moves.APART + hoozap_moves.GONE * 0.4 }
         let to = math.Vec3.new((b.x - o.bird.x).to_f32(), (b.y - o.bird.y).to_f32(), (b.z - o.bird.z).to_f32())
         if dash { to = to.sub(hoozap_moves.sets_off(o.bird)).add(b.way().scale(b.speed * soon)) }
         let far = to.length()

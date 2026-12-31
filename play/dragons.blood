@@ -206,6 +206,8 @@ priv fn Limbs.saved(mut m: Limbs, here: Lie) {
     if y > here.deadly + 0.3 || m.dragon.on == .Leap && m.dragon.rise > 0.0 { return }
     m.snake.x = m.dragon.x
     m.snake.z = m.dragon.z
+    // Thrown again before it stood anywhere: that place does not hold it, so another one is looked for.
+    if m.thrown { m.stood = false }
     m.recall()
     m.dragon.y = std.f64.max(m.dragon.y, here.deadly.to_f64())
     m.thrown = true
@@ -244,7 +246,7 @@ priv fn Limbs.feel(mut m: Limbs, here: Lie, mut floor: Floor, wood: Wood, dt: f3
             let l = floor.lies(wood.above, d.x + (if q == 0 { -INLAND } else if q == 1 { INLAND } else { 0.0 }), y, d.z + (if q == 2 { -INLAND } else if q == 3 { INLAND } else { 0.0 }))
             if !l.some || l.top() < y - STAIR { round = false }
         }
-        if round || !m.stood && !m.thrown {
+        if round {
             m.stood = true
             m.firm = [d.x, d.y, d.z]
         }
