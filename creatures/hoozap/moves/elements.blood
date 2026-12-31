@@ -1,83 +1,15 @@
-/// The elements. Every creature has one and every attack has one, and when an attack hits, its own element meets the one of
-/// whoever it hits. A strong hit takes `STRONG` times as much, a weak one `WEAK` times, and all others what they always take.
-///
-/// A new element is one line in `element`, and `ELEMENTS` one more: its name, what it is strong against and its light.
-/// What it is weak against follows from the lines of the others. Creatures and attacks only name theirs, see `Life.element` and `Facts.element`.
+/// The elements stand in engine/rules/elements.blood. These are the names play/ still uses for them.
 namespace hoozap_moves
 
-/// The elements by number. 0 is none: a practice crystal, for example, is even with everything. Numbers never change.
-pub const NO_ELEMENT: u32 = 0
-pub const STORM: u32 = 1
-pub const WATER: u32 = 2
-pub const FIRE: u32 = 3
-pub const FROST: u32 = 4
-pub const STONE: u32 = 5
-
-/// How many there are.
-pub const ELEMENTS: u32 = 5
-
-pub struct Element {
-    pub name: str
-    pub beats: [u32; 2] = [NO_ELEMENT; 2]
-    /// The colour of its light, where it is shown by itself.
-    pub light: [f32; 3] = [0.7, 0.8, 0.9]
-}
-
-/// The element with this number. One nobody knows, as another device may tell it, is none.
-pub fn element(number: u32) -> Element {
-    match number {
-        STORM => Element { name: "Storm", beats: [WATER, FROST], light: [0.62, 0.52, 1.0] },
-        WATER => Element { name: "Water", beats: [FIRE, STONE], light: [0.10, 0.70, 1.0] },
-        FIRE => Element { name: "Fire", beats: [STORM, FROST], light: [1.0, 0.42, 0.10] },
-        FROST => Element { name: "Frost", beats: [WATER, STONE], light: [0.62, 0.90, 1.0] },
-        STONE => Element { name: "Stone", beats: [STORM, FIRE], light: [0.86, 0.66, 0.40] },
-        _ => Element { name: "" },
-    }
-}
-
-/// How much a strong and a weak hit take, in parts of an even one.
-pub const STRONG: f32 = 1.25
-pub const WEAK: f32 = 0.80
-
-/// Whether an attack of element `a` is strong against somebody of element `b`.
-pub fn beats(a: u32, b: u32) -> bool {
-    if b == NO_ELEMENT { return false }
-    for k in element(a).beats { if k == b { return true } }
-    false
-}
-
-/// What an attack of element `attack` takes from somebody of element `target`, in parts of an even hit.
-pub fn meets(attack: u32, target: u32) -> f32 { if beats(attack, target) { STRONG } else if beats(target, attack) { WEAK } else { 1.0 } }
-
-test "every element has a name, and no two beat each other or themselves" {
-    for a in 1..ELEMENTS + 1 {
-        assert element(a).name != ""
-        assert meets(a, a) == 1.0
-        for b in 1..ELEMENTS + 1 {
-            assert !(beats(a, b) && beats(b, a))
-            // Strong one way is weak the other way.
-            assert (meets(a, b) == STRONG) == (meets(b, a) == WEAK)
-        }
-    }
-}
-
-test "every element beats two others and loses to two" {
-    for a in 1..ELEMENTS + 1 {
-        let wins: u32 = 0
-        let losses: u32 = 0
-        for b in 1..ELEMENTS + 1 {
-            if beats(a, b) { wins += 1 }
-            if beats(b, a) { losses += 1 }
-        }
-        assert wins == 2 && losses == 2
-    }
-}
-
-test "without an element, or with one nobody knows, every hit is even" {
-    for a in 0..ELEMENTS + 1 {
-        for none in [NO_ELEMENT, 77u32] { assert meets(a, none) == 1.0 && meets(none, a) == 1.0 }
-    }
-}
+pub const NO_ELEMENT: u32 = rules.NO_ELEMENT
+pub const STORM: u32 = rules.STORM
+pub const WATER: u32 = rules.WATER
+pub const FIRE: u32 = rules.FIRE
+pub const ELEMENTS: u32 = rules.ELEMENTS
+pub const STRONG: f32 = rules.STRONG
+pub const WEAK: f32 = rules.WEAK
+pub fn element(number: u32) -> rules.Element { rules.element(number) }
+pub fn meets(attack: u32, target: u32) -> f32 { rules.meets(attack, target) }
 
 test "every attack takes more from who it is strong against, and less from who is strong against it" {
     for kind in 1..KINDS + 1 {
@@ -86,9 +18,9 @@ test "every attack takes more from who it is strong against, and less from who i
         for might in [1.0f32, 2.3, 5.0] {
             let a = Attack { kind, might }
             let even = a.takes(Life {}, hurt(kind))
-            for other in 1..ELEMENTS + 1 {
+            for other in 1..rules.ELEMENTS + 1 {
                 let there = a.takes(Life { element: other }, hurt(kind))
-                if beats(of, other) { assert there > even } else if beats(other, of) { assert there < even } else { assert there == even }
+                if rules.beats(of, other) { assert there > even } else if rules.beats(other, of) { assert there < even } else { assert there == even }
             }
         }
     }

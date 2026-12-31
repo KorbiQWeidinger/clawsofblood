@@ -31,11 +31,12 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 - **`Form`** (`form.blood`) is one form of a creature: number, name, element, the level that opens it, size, speeds, how high it flies, which ground it never enters, its attacks. A creature answers `form(stage)` with it. What an evolution unlocks is a number there, never an `if` in the rules. What only one creature needs stands in a record of its own beside it.
 - **`Facts`** (`attack.blood`) is one attack: number, name, type, element, level, cost, damage, reach and times.
 - **`Wish`** and **`Spot`** (`near.blood`) are what a creature is asked to do and what a biome says about a place.
-- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, a second Frost creature, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
+- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, Preysicle, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
 - **An attack of another family is borrowed by its number**, never copied.
 - Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
+- **What beats what** stands in `elements.blood`: a new element is one line there.
 
-Hoozap was built before them and still has records of its own.
+All creatures use these records. Hoozap still has a `Wish` of his own, and `creatures/hoozap/moves/elements.blood` keeps the old names of the elements until `play/` uses the new ones.
 
 ## Shape
 
@@ -130,6 +131,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
 - **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake and the water dragon do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
+- **The face grows up with the form.** The first has a child's face: large round eyes, wide pupils, lids wide open, a high arched brow. Each later one has smaller pupils, an upper lid that lies lower and slants down toward the beak, and a brow that is lower and straighter; the last also has smaller eyes for its head, a ridge over them and ears that stand up. Most of it is a few numbers in the eye and in `mask` of `look/shaders.blood`.
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
@@ -193,6 +195,18 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 - **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell. While he is curled up his stamina must not come back, or he could stay in there for ever: the game has to see to that when he joins it.
 - **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
 - **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
+
+## A creature that hides
+
+Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
+
+- **Two materials.** Garnet is painted from noise in the space of the mesh, ice from flat facets, each with a tone of its own (`seed`). Every piece hangs on exactly one joint, as on an insect, so nothing stretches.
+- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.5 times as much.
+- **The copy of the Decoy Step is the mantis drawn a second time**, with `surge` from 1.5 on as frosted ice in the pose it had. In the rules it is a `Copy` that lies in the world on its own, as fire portals do.
+- **A thrown scythe is missing on the arm** (`rig[17]`, `rig[18]`) until it is back.
+- **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.
+- **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. The land has to ask for it.
+- **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end.
 
 ## Attacks
 

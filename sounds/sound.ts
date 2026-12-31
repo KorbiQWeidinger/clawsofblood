@@ -82,6 +82,13 @@ var Sound = (() => {
     'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.strong': { id: 43, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.weak': { id: 44, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
+    'mantis.sickle': { id: 45, when: 'The Flying Sickle', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.decoy': { id: 46, when: 'The Decoy Step', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.decoy-breaks': { id: 47, when: 'The copy of the Decoy Step breaks', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.fan': { id: 48, when: 'The Frost Fan', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.scythes': { id: 49, when: 'The Twin Scythes', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.grip': { id: 50, when: 'The Cold Grip', level: .9, strength: .8, metres: 5, gap: .3 },
+    'mantis.clear': { id: 51, when: 'The Clear Ice', level: .6, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
     'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
@@ -100,8 +107,8 @@ var Sound = (() => {
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
-    'reef.surf': { id: 45, when: 'In Coralmere', level: .5, strength: 1, reach: 70 },
-    'cinder.lava': { id: 46, when: 'In Cinderscar', level: .5, strength: 1, reach: 70 },
+    'reef.surf': { id: 52, when: 'In Coralmere', level: .5, strength: 1, reach: 70 },
+    'cinder.lava': { id: 53, when: 'In Cinderscar', level: .5, strength: 1, reach: 70 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
