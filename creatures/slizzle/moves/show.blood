@@ -147,16 +147,18 @@ priv fn begun(stage: u64, which: u32) -> Show {
 /// The pose for the joints, see rig/spine.blood: how it moves, and on top of it what its attack does.
 pub fn pose_of(s: Snake, a: Attack) -> [f32; 108] {
     let p = a.posture()
+    let (up, side) = a.eyes(s)
     let out: [f32; 108] = [0.0; 108]
     out[0] = s.out
     out[1] = s.gone
     out[2] = s.wind
     // Going it holds its head low and its hood half closed. Before water it rears up and shakes its head.
-    out[4] = p.high + 0.30 * s.recoil
+    // Whatever it spits or strikes at it looks at, and it rears up toward what is high above it.
+    out[4] = p.high + 0.30 * s.recoil + 0.22 * std.f32.max(up, 0.0)
     out[5] = p.ahead - 0.34 * s.recoil
     out[6] = p.aside
-    out[7] = p.yaw + std.f32.clamp(s.spin * 0.14, -0.5, 0.5) * (1.0 - s.recoil)
-    out[8] = p.pitch + 0.08 * s.recoil
+    out[7] = p.yaw + side + std.f32.clamp(s.spin * 0.14, -0.5, 0.5) * (1.0 - s.recoil)
+    out[8] = p.pitch + up + 0.08 * s.recoil
     out[9] = p.lean - std.f32.clamp(s.spin * 0.05, -0.2, 0.2)
     out[10] = p.hood - 0.55 * s.out * (1.0 - s.recoil)
     out[11] = std.f32.max(p.mouth, 0.35 * s.recoil)

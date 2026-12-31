@@ -41,8 +41,11 @@ All creatures use these records. Hoozap still has a `Wish` of his own, and `crea
 
 Everybody in the game is a `Bird` of `creatures/hoozap/moves/`: that is the body all rules know, with place, speed, stamina and `form`, the number of the creature counted from 0. What a family does differently stands in `play/`:
 
-- **`beasts.blood`** is the list of families: which exist, what a form gives, the facts of any attack, which attacks somebody of a level has, who can begin as it, and which biome is the home of its wild ones (`home_of`; several families can share one).
-- **`limbs.blood`** moves everybody without wings: it asks the family's own body what it does, tells it what the land is like, and writes the result into the `Bird`. It also lets the family's own attacks begin and hit. A creature that can't get out of the mist by itself is thrown back onto land.
+- **`families.blood`** is the list of families: which exist, what a form gives, what it is made of, who can begin as it, and which biome is the home of its wild ones (`home_of`; several families can share one). The helper takes it too, so it knows no land and no attack. **`beasts.blood`** asks each family for its own rules: its body, the facts of any attack, which attacks somebody of a level has, whom one reaches.
+- **`limbs.blood`** moves everybody who is no owl: it asks the family's own body what it does, tells it what the land is like, and writes the result into the `Bird`. It also lets the family's own attacks begin and hit. A creature that can't get out of the mist by itself is thrown back onto land.
+- **`dragons.blood`** is the part of it for the water dragons: walking, swimming, leaping and flying by their own `Dragon`, on the land as `Floor.lies` tells it. A dragon stays a `Bird` on `.Ground` while it swims; only on its wings it is in the air. It also hands the drawing the water of their attacks, which `creatures/puddrake/moves/pour.ts` draws for the page of moves and for the game.
+- **Who can fly where** is answered in one place, `can_fly` in `beasts.blood`, by form and biome. Whoever can't fly where he is pays twice as much for each further leap he makes in the air, ×2, ×4, ×8, until he lies on something again (`dearer`; Korbi, 31 December 2026). A leap down costs the normal price. Whoever can fly pays the same each time. Any dash that carries a creature without wings upward has to ask it, as `Limbs.way_of` does.
+- **Tops carry them.** A snake lands on trunks and pillars that are wide enough (`Wood.seat`).
 - **`flames.blood`** hands the drawing the joints of a snake and its fires. Its shader puts the fire into the forest's light.
 - **`forms.ts`** has a line for every form: the package that draws it, its size, its triangles and its looks. **`attacks.ts`** has one for every attack.
 - **Kept and sent**: a creature a player owns is a species and a seed, and each species has a level of its own (`kept.blood`). Messages between players hold 8 bits for the creature and 10 for the attack, enough for 64 families.
@@ -156,7 +159,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 
 ## Puddrake, Wavern and Tsunagon
 
-The water dragon is one package, `creatures/puddrake/`, that grows all three forms. It is not in the game yet.
+The water dragon is one package, `creatures/puddrake/`, that grows all three forms. How it comes into the game stands under [Into the game](#into-the-game).
 
 - **`shape/plan.blood` is one table of sizes per form.** Skin, fins, wings, horns and joints all follow from it, so a change to a form is a change of its numbers.
 - **The three grow up in their faces.** `brow`, `smile`, the size of the eye and the length of the muzzle are numbers of the plan: Puddrake has round eyes and a wide smile, Wavern a first brow, Tsunagon small eyes under a heavy brow, a long muzzle, a mouth whose corners turn down (`smile` below 0) and four fangs that stay with the skull when the jaw opens (`Mesh.horns` in `shape/hard.blood`). The paint follows: the pupil narrows to a standing slit, and the scales go from smooth skin to armour (`rough` in `look/shaders.blood`).
@@ -189,6 +192,7 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **`creature.blood`** holds the `rules.Form` of each form: how fast it is, that it cannot fly, and that it may not go into water. `Body` beside it says what only a snake has: its length, how fast it turns and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
 - **What the land is like, it asks.** It gets a `rules.Spot` for any place: how high, what lies there how deep, and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
+- **The lunge leaves the ground.** In the air Blaze Lunge goes up, or down at somebody or with the dive key; from the ground it leaps at whoever is above it, or up where a wall, a shore or an edge leaves no room ahead, and otherwise stays on the ground. The caller says which with `Attack.leap`. While `Attack.carries` it moves the snake, then the snake falls. In the air the body follows like a rope (`Snake.fly`), and `Snake.pitch` turns the whole snake up or down.
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
