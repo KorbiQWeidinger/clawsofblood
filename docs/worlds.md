@@ -51,6 +51,7 @@ The world obeys rules, and the rules are tests. They run over a fixed list of pl
 |---|---|
 | Water runs down: spring, pool, stream, lip, fall, then the next pool or the mist. It is closed in by ground. | `Brook`, `top` |
 | Cliffs and ground are one closed skin. | `cliff.blood` |
+| Around the start the land is nearly one piece. From 300 m out it breaks up into islands: about a third of the world is open mist, a bridge only spans a narrow gap, and a cliff with no island below it ends inside the mist. | `open`, `inside`, test |
 | Rock is at least about a metre wide, and never thinner at its foot than above. | `cliff.blood`, test |
 | Large things stand on firm, dry, level ground, with rock under all of their roots. | `footing`, `seated` |
 | A branch starts inside its parent and is thinner than it. | `joints`, `wrap_on` |
