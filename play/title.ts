@@ -25,8 +25,8 @@ type Stage = {
   arrived(): void;
   /** Where he goes on: in a fight he had left, or where he was when the page was loaded again. Null when he is born anew. */
   back(): Promise<number[] | null>;
-  /** Puts him back there, or lets the time since then pass. False when that is over and he is born somewhere else after all. */
-  resume(): boolean;
+  /** Puts him back there, or lets the time since then pass. When he was beaten or his fight is over he is born somewhere else after all. */
+  resume(): 'on' | 'lost' | 'over';
   /** He is there but not to be seen yet, while the forest grows. */
   wait(dt: number): void;
   /** The one who left the team, `t` seconds after he appeared in the tunnel: how much of him is there, below 0 once he is gone. */
@@ -120,13 +120,13 @@ const Title = (() => {
   // ---- where he appears
 
   let spot: number[] | null = null;
-  /** The place he comes from after a defeat, when he told the others where he goes, whether that is next to a friend, and how often he had to choose again. */
-  let away: { x: number; z: number } | undefined, said = 0, visits = false, tries = 0, seeking = false;
+  /** The place he comes from, and whether he was beaten there; when he told the others where he goes, whether that is next to a friend, and how often he had to choose again. */
+  let away: { x: number; z: number } | undefined, beaten = false, said = 0, visits = false, tries = 0, seeking = false;
   const seed = () => Math.floor(Math.random() * 1e6);
   const choose = async (quick = false) => {
     const f = friends(), within = <A>(p: Promise<A>, none: A) => Promise.race([p.catch(() => none), new Promise<A>(r => setTimeout(() => r(none), 11500))]);
     let friend: { x: number; y: number; z: number } | null = null, places: { x: number; z: number }[] = [];
-    if (f?.agreed) { if (f.invited) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(quick), []); }
+    if (f?.agreed) { if (f.invited && !beaten) friend = await within(f.landing(), null); if (!friend) places = await within(f.places(quick), []); }
     places = places.slice(0, 199); visits = !!friend; if (away) places.push(away); const n = places.length, at = x.blood_alloc(n * 16 + 32, 16) >>> 0;
     if (!at) throw Error('out of memory');
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
@@ -136,14 +136,14 @@ const Title = (() => {
   };
 
   /** Finds the place, and waits until whoever is born there has grown. */
-  const arrive = (from?: typeof away) => {
-    away = from; tries = 0; seeking = returns = false; const mine = ++trip;
+  const arrive = (from?: typeof away, lost = false) => {
+    away = from; beaten = lost; tries = 0; seeking = returns = false; const mine = ++trip;
     void (async () => { const s = await stage.back(); if (mine === trip) returns = !!s; return s ?? await choose(); })().then(async s => { await next; return s; }).catch(e => { console.error(e); if (mine === trip) returns = false; return HOME; }).then(s => { if (mine === trip) head(s); });
   };
   const head = (s: number[]) => { spot = s; said = t; const f = friends(); if (f?.agreed) f.head({ x: s[0], y: s[1], z: s[2] }); };
   const place = (s: number[]) => {
-    placed = t; frames = 0; stage.start(s[0], s[1], s[2], s[3]); if (!returns || stage.resume()) return;
-    placed = -1; spot = null; arrive({ x: s[0], z: s[2] });
+    placed = t; frames = 0; stage.start(s[0], s[1], s[2], s[3]); if (!returns) return; const how = stage.resume(); if (how === 'on') return;
+    placed = -1; spot = null; if (how === 'lost') arrive({ x: s[0], z: s[2] }, true); else arrive();
   };
   /** Two who set out at the same moment do not know of each other yet when they choose. So everyone tells where he goes, waits
    *  for a second whether somebody else is going there, and then one of the two chooses again. */
@@ -217,14 +217,16 @@ const Title = (() => {
      *  he goes on as somebody else. Whoever is about to leave the title only becomes that one. */
     again(comer: Comer, old: { x: number; z: number }, ready: Promise<unknown>, beaten: boolean) {
       become(comer); next = ready; if (kind === 'grow' || kind === 'title' || this.leaving && !again) return;
-      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); forest(true); arrive(old);
+      kind = 'ride'; again = true; alive = !beaten; t = 0; placed = opened = -1; spot = null; page.classList.add('cover'); forest(true); arrive(old, beaten);
     },
     /** The page was loaded again while the game ran: straight back into it, without the title. */
     resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; arrive(); },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
     /** It turns out that he was beaten while he was away, at this place: the new one appears in the same kind of biome. */
-    fell(old: { x: number; z: number }) { away = old; },
+    fell(old: { x: number; z: number }) { away = old; beaten = true; },
+    /** Where he was beaten, while he is on his way from there. */
+    get grave() { return beaten ? away : undefined; },
     /** Somebody has left the team. He is seen leaving on the next journey. */
     lost(seed: number, look: string, rarity: string, still: number, ready: Promise<unknown>) { const p = { seed, look, rarity, still, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
     /** How much of the one who is just leaving is there, 0 when nobody is, and who it is. */

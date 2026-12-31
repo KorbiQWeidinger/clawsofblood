@@ -271,7 +271,7 @@ No legendary has been designed yet. **Open**: [what happens while its player is 
 
 **Decided**
 
-- The world is infinite and has many regions, not one style. Voltwood is the first; a player begins there.
+- The world is infinite and has many regions, not one style. Voltwood was the first; a player begins in a random one.
 - It should feel magical, look like a big-budget game or better, and run extremely fast.
 - The look is a dark, cinematic storm in a painted, comic-like style. Shapes are bold and simple.
 - Things are built from triangles. Particles are for mist, spray, sparks, lightning and transformations. This replaces a world made only of particles.

@@ -5,6 +5,8 @@ namespace play
 
 /// Nobody appears closer to another player than this, in metres.
 pub const APART: f64 = 500.0
+/// So much farther away a place is looked for, because somebody without wings may still be moved a little, see [[land]].
+const SPARE_WAY: f64 = 8.0
 /// And, while there is room, not further from the nearest one than this.
 pub const NEAR: f64 = 800.0
 /// How far from a friend whose invite was opened.
@@ -138,13 +140,13 @@ pub fn place(all: Vec<(f64, f64)>, biome: u32, seed: u32) -> Spot {
         z += p.1
         n += 1.0
     }
-    match ring(x / n, z / n, APART, NEAR, all, APART, 90.0, biome, mut c) {
+    match ring(x / n, z / n, APART + SPARE_WAY, NEAR, all, APART + SPARE_WAY, 90.0, biome, mut c) {
         .Some(s) => s,
         // So many that no ring is free: beyond the last of them.
         .None => {
             let far: f64 = 0.0
             for p in all { far = std.f64.max(far, nearest([(x / n, z / n)], p.0, p.1)) }
-            ring(x / n, z / n, far + APART, far + NEAR, all, APART, 90.0, biome, mut c) ?? field_near(biome, x / n, z / n, mut c)
+            ring(x / n, z / n, far + APART + SPARE_WAY, far + NEAR, all, APART + SPARE_WAY, 90.0, biome, mut c) ?? field_near(biome, x / n, z / n, mut c)
         },
     }
 }
