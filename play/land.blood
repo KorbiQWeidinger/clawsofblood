@@ -156,33 +156,58 @@ pub fn Wood.plant(mut w: Wood, p: voltwood.Prop) {
     }
 }
 
-/// How thick a trunk is at height `y`, 0 above and below it. The numbers follow the shapes in biomes/voltwood.
+/// How high above its foot a trunk ends, in its own size. The numbers follow the shapes in biomes/voltwood.
+priv fn Trunk.ends(t: Trunk) -> f32 {
+    if t.shape == PILLAR { t.tall } else if t.shape < voltwood.PARASOL { 26.0 } else if t.shape < voltwood.STONE { 9.0 } else if t.shape < voltwood.NEST { 4.6 } else if t.shape == voltwood.NEST { 36.0 } else if t.shape < voltwood.FALLEN { 8.5 } else if t.shape < voltwood.STUMP { 1.0 } else if t.shape == voltwood.STUMP { 2.0 } else if t.shape == voltwood.CLUSTER { 1.25 } else { 19.0 }
+}
+
+/// Thinner ones carry nobody.
+const SEAT: f32 = 0.6
+
+/// The highest top of a trunk or a pillar at a place that somebody can lie on whose feet are at height `y`.
+pub fn Wood.seat(w: Wood, x: f64, y: f32, z: f64) -> Option<f32> {
+    let best: Option<f32> = .None
+    for t in w.all {
+        let dx = (t.x - x).to_f32()
+        let dz = (t.z - z).to_f32()
+        if dx * dx + dz * dz > 900.0 { continue }
+        let high = t.foot + t.ends() * t.size
+        if high > y + 0.8 { continue }
+        let r = t.wide(high - 0.05)
+        if r < SEAT || dx * dx + dz * dz > r * r { continue }
+        if best is .Some(b) { if b >= high { continue } }
+        best = .Some(high)
+    }
+    best
+}
+
+/// How thick a trunk is at height `y`, 0 above and below it. These numbers follow the shapes too.
 pub fn Trunk.wide(t: Trunk, y: f32) -> f32 {
     if t.shape == PILLAR {
         let h = y - t.foot
         return if h < -1.0 || h > t.tall { 0.0 } else { hoozap_moves.mix(t.wide, t.top, hoozap_moves.sat(h / t.tall)) }
     }
     let h = (y - t.foot) / t.size
-    if h < -1.0 { return 0.0 }
+    if h < -1.0 || h > t.ends() { return 0.0 }
     let h = std.f32.max(h, 0.0)
     let r = if t.shape < voltwood.PARASOL {
-        if h > 26.0 { 0.0 } else { 2.75 * (0.40 + 0.42 * std.f32.exp(-h / 7.5) + 0.42 * std.f32.exp(-h / 1.3)) * (1.0 - 0.70 * hoozap_moves.smooth(15.0, 26.0, h)) + 0.035 * h }
+        2.75 * (0.40 + 0.42 * std.f32.exp(-h / 7.5) + 0.42 * std.f32.exp(-h / 1.3)) * (1.0 - 0.70 * hoozap_moves.smooth(15.0, 26.0, h)) + 0.035 * h
     } else if t.shape < voltwood.STONE {
-        if h > 9.0 { 0.0 } else { 0.92 * (0.50 + 0.65 * std.f32.exp(-h / 0.9)) + 0.03 * h }
+        0.92 * (0.50 + 0.65 * std.f32.exp(-h / 0.9)) + 0.03 * h
     } else if t.shape < voltwood.NEST {
-        if h > 4.6 { 0.0 } else { 1.25 - 0.14 * h }
+        1.25 - 0.14 * h
     } else if t.shape == voltwood.NEST {
-        if h > 36.0 { 0.0 } else { 5.4 * (0.42 + 0.42 * std.f32.exp(-h / 13.0) + 0.30 * std.f32.exp(-h / 1.8)) + 0.04 * h }
+        5.4 * (0.42 + 0.42 * std.f32.exp(-h / 13.0) + 0.30 * std.f32.exp(-h / 1.8)) + 0.04 * h
     } else if t.shape < voltwood.FALLEN {
-        if h > 8.5 { 0.0 } else { 0.95 }
+        0.95
     } else if t.shape < voltwood.STUMP {
-        if h > 1.0 { 0.0 } else { 0.55 }
+        0.55
     } else if t.shape == voltwood.STUMP {
-        if h > 2.0 { 0.0 } else { 1.3 }
+        1.3
     } else if t.shape == voltwood.CLUSTER {
-        if h > 1.25 { 0.0 } else { 0.42 - 0.15 * h }
+        0.42 - 0.15 * h
     } else {
-        if h > 19.0 { 0.0 } else { 2.6 * (1.0 - 0.042 * h) }
+        2.6 * (1.0 - 0.042 * h)
     }
     r * t.size
 }

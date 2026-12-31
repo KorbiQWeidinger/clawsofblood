@@ -33,7 +33,7 @@ pub fn Attack.spit_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
 pub fn spit_pose(t: f32) -> Posture {
     let back = hill(0.0, 0.16, 0.18, 0.26, t)
     let out = hill(0.18, 0.25, 0.30, 0.65, t)
-    Posture { ahead: -0.26 * back + 0.34 * out, high: 0.05 * back - 0.05 * out, pitch: 0.30 * back - 0.10 * out, mouth: 0.25 * back + out, blaze: hill(0.0, 0.15, 0.3, 0.8, t), hood: 0.10 * back }
+    Posture { ahead: -0.42 * back + 0.50 * out, high: 0.12 * back - 0.08 * out, pitch: 0.36 * back - 0.12 * out, mouth: 0.25 * back + out, blaze: hill(0.0, 0.15, 0.3, 0.8, t), hood: 0.30 * back - 0.20 * out, tail: 0.25 * back }
 }
 
 pub fn Attack.spit_show(a: Attack, mut l: Lights) {
@@ -45,7 +45,14 @@ pub fn Attack.spit_show(a: Attack, mut l: Lights) {
         let n = d.scale(1.0 / std.f32.max(d.length(), 0.0001))
         l.add(Light { what: BALL, strong: if a.past { 1.0 - smooth(end - 0.25, end, a.time) } else { 1.0 }, time: a.time, seed: a.seed(), at: p, size: SPIT_BALL, way: [n.x, n.y, n.z], more: 1.1 * sat((a.time - SPIT_FACTS.windup) * 9.0) })
     }
-    l.add(Light { what: SPARKS, strong: if a.time > SPIT_FACTS.windup { 0.7 } else { 0.0 }, time: a.time - SPIT_FACTS.windup, seed: a.seed(), at: a.mouth, size: 0.5 })
+    l.add(Light { what: SPARKS, strong: if a.time > SPIT_FACTS.windup { 0.7 } else { 0.0 }, time: a.time - SPIT_FACTS.windup, seed: a.seed(), at: a.mouth, size: 0.9 })
+    // A tongue of fire leaves its mouth together with the ball.
+    let gone = a.time - SPIT_FACTS.windup
+    if gone > 0.0 && gone < 0.22 {
+        let n = math.Vec3.new((a.at[0] - a.mouth[0]).to_f32(), (a.at[1] - a.mouth[1]).to_f32(), (a.at[2] - a.mouth[2]).to_f32())
+        let n = n.scale(1.0 / std.f32.max(n.length(), 0.01))
+        l.add(Light { what: BREATH, strong: 1.0 - smooth(0.06, 0.22, gone), time: gone, seed: a.seed(), at: a.mouth, size: 2.4, way: [n.x, n.y, n.z], more: 0.22 })
+    }
     if a.time > end && !a.past {
         l.add(Light { what: SPARKS, time: a.time - end, seed: a.seed() + 3.0, at: a.at, size: 1.4 })
         l.add(Light { what: BALL, strong: 1.0 - smooth(end, end + 0.28, a.time), time: a.time, seed: a.seed(), at: a.at, size: SPIT_BALL * (1.6 + 9.0 * (a.time - end)), way: [0.0, -1.0, 0.0], more: 0.3 })

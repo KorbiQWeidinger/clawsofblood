@@ -1,5 +1,6 @@
-/// Blaze Lunge: it draws itself together and shoots forward over the ground, wrapped in fire. The ground burns where it has
-/// been. It never leaves the ground, so water stops it.
+/// Blaze Lunge: it draws itself together and shoots forward, wrapped in fire. Over the ground water stops it, and the ground
+/// burns where it has been. It can also leap: up at somebody in the air, down at somebody below, or simply up, and again from
+/// the air. How far, and what each further leap costs, the caller sees to. After a leap it falls.
 namespace slizzle_moves
 
 pub const LUNGE_FACTS: rules.Facts = rules.Facts { number: BLAZE_LUNGE, key: "blaze-lunge", name: "Blaze Lunge", place: rules.DASH, element: rules.FIRE, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.24, busy: 0.80, lasts: 2.1 }
@@ -9,7 +10,32 @@ const LUNGE_LASTS: f32 = 0.34
 /// How much of its way it has made: it leaves at once and slows down at the end.
 priv fn lunged(t: f32) -> f32 { let k = sat((t - LUNGE_FACTS.windup) / LUNGE_LASTS); k * (1.75 - 0.75 * k * k) }
 
+/// The same through the air, where it keeps some of its speed for the time after that.
+const LEAP_LASTS: f32 = 0.36
+priv fn leapt(t: f32) -> f32 { let k = sat((t - LUNGE_FACTS.windup) / LEAP_LASTS); k * (1.7 - 0.7 * k) }
+/// How fast it still is at the end of a leap, in metres a second.
+pub const LEAP_ON: f32 = 7.0
+
+/// Begins a leap of `far` metres along `way`.
+pub fn Attack.leap(before: Attack, s: Snake, way: math.Vec3, far: f32) -> Attack {
+    Attack { kind: BLAZE_LUNGE, mark: before.mark + 1, from: [s.x, s.y, s.z], mouth: s.mouth(), yaw: std.f32.atan2(way.x, way.z), far, leaps: true, way, middle: body(s.stage).middle(), at: [s.x + (way.x * far).to_f64(), s.y + (way.y * far).to_f64(), s.z + (way.z * far).to_f64()] }
+}
+/// Whether the leap still carries it.
+pub fn Attack.carries(a: Attack) -> bool { a.leaps && a.kind == BLAZE_LUNGE && a.time < LUNGE_FACTS.windup + LEAP_LASTS }
+
 pub fn Attack.lunge_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
+    if a.leaps {
+        if !a.carries() && was >= LUNGE_FACTS.windup + LEAP_LASTS {
+            s.speed *= 0.86
+            return
+        }
+        let on = std.f32.max(0.0, leapt(a.time) - leapt(was)) * a.far
+        s.pitch = mix(s.pitch, std.f32.asin(std.f32.clamp(a.way.y, -0.99, 0.99)), 0.22)
+        if on > 0.0 { s.fly(a.way.scale(on), 0.0, { _, _, _ => -1.0e6 }) }
+        s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { std.f32.max(LEAP_ON * std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.2) }
+        s.wind = mix(s.wind, 0.35, 0.2)
+        return
+    }
     let d = std.f32.max(0.0, a.far - SHY) * (lunged(a.time) - lunged(was))
     s.slide(d, near.ground)
     s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { form(s.stage).run * 0.5 * (1.0 - smooth(0.5, 0.8, a.time)) }
@@ -18,6 +44,13 @@ pub fn Attack.lunge_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
 
 /// It hits whoever its head passes.
 pub fn Attack.lunge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    if a.leaps {
+        // Whoever is close to the way of its neck.
+        let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), (at[1] - a.from[1]).to_f32() - a.middle, (at[2] - a.from[2]).to_f32())
+        let on = to.dot(a.way)
+        let off = to.sub(a.way.scale(on)).length()
+        return if off < girth + 0.55 && on > -girth && just(a.far * leapt(was) - 0.0001, a.far * leapt(a.time), std.f32.max(on - 0.6 - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
+    }
     let (sn, cs) = std.f32.sin_cos(a.yaw)
     let x = (at[0] - a.from[0]).to_f32()
     let z = (at[2] - a.from[2]).to_f32()
@@ -37,6 +70,7 @@ pub fn lunge_pose(t: f32) -> Posture {
 pub fn Attack.lunge_show(a: Attack, s: Snake, mut l: Lights) {
     let t = a.time
     let size = mix(0.55, 1.15, body(s.stage).rest - 0.6)
+    if a.leaps { return a.leap_show(s, size, mut l) }
     let whole = std.f32.max(0.0, a.far - SHY)
     let gone = whole * lunged(t)
     if gone < 0.05 { return }
@@ -54,4 +88,26 @@ pub fn Attack.lunge_show(a: Attack, s: Snake, mut l: Lights) {
     let head = s.mouth()
     l.add(Light { what: BALL, strong: hill(0.24, 0.30, 0.50, 0.66, t) * 0.8, time: t, seed: a.seed(), at: [head[0] + (sn * 0.35).to_f64(), head[1] - 0.12, head[2] + (cs * 0.35).to_f64()], size: 0.42 * size, way: [sn, 0.0, cs], more: 2.2 * size })
     l.add(Light { what: SPARKS, time: t - LUNGE_FACTS.windup - LUNGE_LASTS * 0.8, strong: if t > LUNGE_FACTS.windup + LUNGE_LASTS * 0.8 { 1.0 } else { 0.0 }, seed: a.seed(), at: end, size: 1.2 * size })
+}
+
+/// A leap: a ring of fire where it pushes itself off, flames round its head that trail behind it, and where it comes down on
+/// somebody the fire bursts out on all sides.
+priv fn Attack.leap_show(a: Attack, s: Snake, size: f32, mut l: Lights) {
+    let t = a.time - LUNGE_FACTS.windup
+    let neck = [a.from[0], a.from[1] + 0.05, a.from[2]]
+    if t > -0.1 && t < 0.6 { l.add(Light { what: WALL, strong: hill(-0.1, 0.04, 0.12, 0.6, t), time: a.time, seed: a.seed(), at: neck, size: (0.35 + 2.4 * sat(t * 2.2)) * size, way: [0.7, 0.0, 0.0], more: 0.55 * size }) }
+    if t <= 0.0 { return }
+    l.add(Light { what: SPARKS, time: t, seed: a.seed(), at: neck, size: 1.8 * size })
+    let head = s.mouth()
+    let (way, _) = s.frame()
+    let hot = hill(0.0, 0.05, LEAP_LASTS, LEAP_LASTS + 0.30, t)
+    for k in 0..2 { l.add(Light { what: BALL, strong: hot * (if k == 0 { 0.9 } else { 0.5 }), time: a.time + k.to_f32() * 3.0, seed: a.seed() + k.to_f32() * 5.0, at: [head[0] + (way.x * 0.35).to_f64(), head[1] + (way.y * 0.35).to_f64(), head[2] + (way.z * 0.35).to_f64()], size: (0.44 + 0.16 * k.to_f32()) * size, way: [way.x, way.y, way.z], more: (3.4 + 1.6 * k.to_f32()) * size }) }
+    let since = t - LEAP_LASTS * 0.85
+    if since <= 0.0 { return }
+    let end = [a.from[0] + (a.way.x * a.far).to_f64(), a.from[1] + (a.way.y * a.far).to_f64() + 0.05, a.from[2] + (a.way.z * a.far).to_f64()]
+    l.add(Light { what: SPARKS, time: since, seed: a.seed() + 2.0, at: end, size: 1.6 * size })
+    if a.way.y > -0.25 { return }
+    let fade = 1.0 - smooth(0.15, 0.75, since)
+    l.add(Light { what: WALL, strong: fade, time: a.time, seed: a.seed() + 4.0, at: end, size: (0.4 + 2.6 * (1.0 - std.f32.exp(-since * 6.0))) * size, way: [0.5, 0.0, 0.0], more: 1.2 * size * fade })
+    l.add(Light { what: SCORCH, strong: hill(0.0, 0.1, 0.7, 1.4, since), time: a.time, seed: a.seed(), at: end, size: 2.2 * size })
 }
