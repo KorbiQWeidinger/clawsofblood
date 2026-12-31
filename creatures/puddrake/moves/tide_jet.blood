@@ -6,15 +6,14 @@ const JET_LASTS: f32 = 0.85
 const JET_PARTS: u32 = 5
 const TIDE_JET_FACTS: rules.Facts = rules.Facts { number: TIDE_JET, key: "tide-jet", name: "Tide Jet", place: rules.BLOW, element: rules.WATER, cost: 0.38, hurt: 55, parts: 5, reach: 18.0, windup: 0.46, busy: 1.20, lasts: 1.9 }
 
-/// When it gets there.
-pub fn Attack.jet_lands(a: Attack) -> f32 { TIDE_JET_FACTS.windup + a.far / JET_FAST }
+/// When part `i` of it gets there.
+pub fn Attack.jet_lands(a: Attack, i: u32) -> f32 { TIDE_JET_FACTS.windup + a.far / JET_FAST + JET_LASTS * i.to_f32() / JET_PARTS.to_f32() }
 
 pub fn Attack.tide_jet(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
     if l.who != a.aimed { return (0, false, math.Vec3.ZERO, 0.0) }
-    let first = a.jet_lands()
-    if a.finds == 0 { return (0, a.now(first), math.Vec3.ZERO, 0.0) }
+    if a.finds == 0 { return (0, a.now(a.jet_lands(0)), math.Vec3.ZERO, 0.0) }
     let hits: u32 = 0
-    for i in 0..JET_PARTS { if a.now(first + JET_LASTS * i.to_f32() / JET_PARTS.to_f32()) { hits += 1 } }
+    for i in 0..JET_PARTS { if a.now(a.jet_lands(i)) { hits += 1 } }
     (hits, false, a.way.scale(2.0), 0.0)
 }
 

@@ -494,7 +494,7 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
                 to.y = 0.0
             } else if a.kind == puddrake_moves.TIDE_JET {
                 // A jet that misses goes past where everybody can see it.
-                if a.missed && a.aimed != 0 { to = to.add(math.Vec3.new(-over.z, 0.0, over.x).scale(JET_ASIDE)) }
+                if a.missed && a.aimed != 0 { to = to.add(math.Vec3.new(-to.z, 0.0, to.x).scale(JET_ASIDE / std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.1))) }
                 out.finds = if a.aimed != 0 && !a.missed { 31 } else { 0 }
             }
             out.far = std.f32.max(to.length(), 0.1)
@@ -504,12 +504,26 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
     out
 }
 
+/// The drops or parts of a jet that have got to its target since the last step: how many hit, whether any went past, and how it
+/// pushes. Each is counted once, however he moves meanwhile.
+priv fn hoozap_moves.Attack.arrives(mut a: hoozap_moves.Attack, w: puddrake_moves.Attack) -> (u32, bool, math.Vec3, f32) {
+    let jet = a.kind == puddrake_moves.TIDE_JET
+    let hits: u32 = 0
+    let missed = false
+    while a.landed < w.facts.parts && a.time >= (if jet { w.jet_lands(a.landed) } else { w.ball_lands(a.landed) }) {
+        if (w.finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
+        // All of a jet goes past together.
+        a.landed = if jet && missed { w.facts.parts } else { a.landed + 1 }
+    }
+    (hits, missed, w.way.scale(if jet { 2.0 } else { 1.5 }), 0.0)
+}
+
 /// Whether `l` is as high as the water of a wave or a pool stands where he is.
 priv fn puddrake_moves.Attack.stands(w: puddrake_moves.Attack, l: hoozap_moves.Life) -> bool {
     let up = (l.y - w.ground).to_f32()
     let high = match w.kind {
         puddrake_moves.RING_WAVE => CREST + CREST_MORE * w.unit / 0.30,
-        puddrake_moves.TSUNAMI => puddrake_moves.WALL_HIGH,
+        puddrake_moves.TSUNAMI => w.wall_high((l.x - w.from[0]).to_f32() * w.way.z - (l.z - w.from[2]).to_f32() * w.way.x),
         puddrake_moves.WHIRLPOOL => {
             let x = (l.x - w.from[0]).to_f32() - w.way.x * w.far
             let z = (l.z - w.from[2]).to_f32() - w.way.z * w.far
@@ -534,14 +548,7 @@ fn soak(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.St
             puddrake_moves.WHIRLPOOL if a.before < a.of.windup => { a.now = [l.x, a.now[1], l.z] },
             _ => {},
         }
-        let next = wave(a)
-        // What is on its way arrives sooner when he comes toward it. Counted from both places it arrives exactly once.
-        match a.kind {
-            puddrake_moves.DROP_SHOT => { next.before += next.ball_lands(0) - w.ball_lands(0) },
-            puddrake_moves.TIDE_JET => { next.before += next.jet_lands() - w.jet_lands() },
-            _ => {},
-        }
-        w = next
+        w = wave(a)
     }
     let there = puddrake_moves.Life { x: l.x, y: l.y, z: l.z, wide: l.wide, go: l.go, who: l.who, evade: l.evade }
     let once = a.of.place == hoozap_moves.DASH || a.kind == puddrake_moves.RING_WAVE || a.kind == puddrake_moves.TSUNAMI
@@ -551,7 +558,9 @@ fn soak(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.St
         w.before = std.f32.max(0.0, w.before - DELAY)
     }
     if !w.stands(l) { return .Nothing }
-    let (parts, missed, push, stun) = w.touch(there)
+    let (parts, missed, push, stun) = if a.kind == puddrake_moves.DROP_SHOT || a.kind == puddrake_moves.TIDE_JET { if mine { a.arrives(w) } else { return .Nothing } } else { w.touch(there) }
+    // Whoever is in the pool is hurt each time it turns.
+    if a.kind == puddrake_moves.WHIRLPOOL && missed { parts += 1 }
     if parts == 0 && !missed { return .Nothing }
     if once {
         l.struck = a.mark
