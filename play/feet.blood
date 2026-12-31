@@ -163,6 +163,19 @@ fn low_way(p: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hooza
 // ---- What each kind of ground does ----
 
 /// How fast he comes round on ice who is not sure there, in parts a second of what is missing.
+/// So far under the top of the water somebody dives, in metres, and so far he has to come up again to swim on it.
+const DIVES: [f32; 2] = [0.6, 0.25]
+
+/// Diving follows like flying, for everybody who swims (Korbi, 31 December 2026): under water the stick turns him and takes
+/// him up and down, he keeps swimming ahead, and nothing lifts him by itself. `under` is how deep he is below where he
+/// floats. Only who is steered by a player's stick right now dives so (`steered`, see `Wish.free`); the others, and he while the menu is open or he is paralyzed, keep saying where they want to go and float up. Returns the wish
+/// his own book swims by. At the top of the water all is as before, and `Wish.dive` takes him down.
+pub fn Limbs.dive(mut m: Limbs, wish: rules.Wish, steered: bool, swims: bool, under: f32, yaw: f32) -> rules.Wish {
+    m.dived = swims && steered && under > (if m.dived { DIVES[1] } else { DIVES[0] })
+    if !m.dived { return wish }
+    rules.Wish { go: 1.0, aim: yaw, free: true, ..wish }
+}
+
 const SLIDES: f32 = 1.6
 
 /// How much faster or slower than his record says he is right now: by his own swiftness and by the ground he is on.

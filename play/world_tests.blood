@@ -363,6 +363,63 @@ test "the one world: a dragon floats on the sea, dives and comes up again" {
     }
 }
 
+/// Lets a steered dragon and one that is not swim by the same wish for `n` steps. The other one never dives as in flight.
+fn dived_on(mut m: Limbs, mut b: hoozap_moves.Bird, mut wild: Limbs, mut other: hoozap_moves.Bird, mut floor: Floor, w: hoozap_moves.Wish, n: u32) {
+    let around = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }
+    for _ in 0..n {
+        // `free` says that a player's stick steers it right now.
+        m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { free: true, ..w }, around, mut floor, Wood {}, 1.0 / 60.0)
+        let _ = Wood {}.hold(mut b)
+        wild.step(mut other, hoozap_moves.Attack {}, w, around, mut floor, Wood {}, 1.0 / 60.0)
+        assert !wild.dived
+    }
+}
+
+test "the one world: diving follows like flying: the stick turns a dragon under water and takes it up and down, and it keeps its depth" {
+    if !border.OPEN { return }
+    for form in 3..6u32 {
+        let b = hoozap_moves.Bird { swift: SWIFT, x: 900.0, z: 0.0, on: .Ground }
+        dress(mut b, form)
+        b.y = (under(b.x, 60.0, b.z) + 1.0).to_f64()
+        let (m, floor, wild, other) = (Limbs {}, Floor {}, Limbs {}, b)
+        let around = hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish {}, 90)
+        assert m.swims() && !m.dived
+        // The dive button takes it under.
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { dive: 1.0 }, 80)
+        if !m.dived { let s = spot(border.CORALMERE, b.x, b.z)
+ assert "form $form: soles ${b.y.to_f32() - b.body().stand()} top ${s.top()} ground ${s.height} dragon y ${m.dragon.y} on water ${m.swims()} climbs ${m.climbs}" == "" }
+        // Left alone it keeps its depth and swims on, as a bird glides on.
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish {}, 90)
+        let (x, y, z) = (b.x, b.y, b.z)
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish {}, 120)
+        let went = std.f64.sqrt((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z))
+        // Only the bottom of the sea lifts it, where that rises.
+        let room = b.y.to_f32() - b.body().stand() - spot(border.CORALMERE, b.x, b.z).height
+        if !m.dived || (b.y - y).abs() > 0.35 && room > 1.5 || went < 3.0 { assert "form $form left alone under water: dived ${m.dived}, rose ${b.y - y}, went $went, $room above the bottom" == "" }
+        // The stick to one side turns it the way it turns in the air.
+        let yaw = b.yaw
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { turn: 1.0, go: 1.0, aim: 0.0 }, 60)
+        let round = b.yaw - yaw
+        let bird = hoozap_moves.Bird { y: 60.0, speed: 12.0 }
+        for _ in 0..60 { bird.step(hoozap_moves.Wish { turn: 1.0 }, around, 1.0 / 60.0) }
+        if round * bird.yaw <= 0.0 || round.abs() < 0.5 * bird.yaw.abs() || round.abs() > 2.0 * bird.yaw.abs() { assert "form $form turned by $round under water and a bird by ${bird.yaw} in the air" == "" }
+        // With the menu open nobody steers it: it stops swimming on and floats up by itself.
+        let down = b.y
+        for _ in 0..240 {
+            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+            let _ = Wood {}.hold(mut b)
+        }
+        assert !m.dived && b.y > down + 1.0
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { dive: 1.0 }, 80)
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { climb: -1.0, go: 1.0, aim: 3.14 }, 30)
+        assert m.dived
+        // Up with the stick, to the top of the water, and there it swims as before.
+        dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { climb: 1.0, go: 1.0, aim: b.yaw }, 240)
+        assert m.swims() && !m.dived
+    }
+}
+
 test "the one world: a dragon walks from the beach into the sea and back without stopping where it gets deep" {
     if !border.OPEN { return }
     let wet: u32 = 0

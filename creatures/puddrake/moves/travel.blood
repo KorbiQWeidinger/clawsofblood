@@ -225,7 +225,11 @@ priv fn Dragon.walk(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around
     if wish.flap > 0.05 && d.ready { d.off(f, LEAP) }
 }
 
+/// How fast it comes round under water with the stick fully to one side, in radians a second.
+const DIVE_TURNS: f32 = 0.9
+
 /// In the water. Left alone it floats with its back above the surface. `Wish.dive` takes it down, `Wish.climb` up or down.
+/// With `Wish.free` it is steered as in the air.
 priv fn Dragon.swim(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around, dt: f32) {
     d.calm(dt)
     let floats = near.water - draft(f)
@@ -239,12 +243,14 @@ priv fn Dragon.swim(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around
     let go = sat(wish.go)
     let under = floats - d.y.to_f32()
     let down = std.f32.max(sat(wish.dive), sat(-wish.climb))
-    let _ = d.face(if go > 0.05 { wish.aim } else { d.yaw }, mix(3.4, 2.4, sat(d.speed / f.swim)), dt)
+    // Steered freely the stick turns it, as fast as it is held to one side.
+    let _ = if wish.free { d.face(d.yaw + wish.turn, DIVE_TURNS * wish.turn.abs(), dt) } else { d.face(if go > 0.05 { wish.aim } else { d.yaw }, mix(3.4, 2.4, sat(d.speed / f.swim)), dt) }
     d.speed += (f.swim * go * (1.0 - 0.12 * smooth(0.0, 0.6, under)) - d.speed) * ease(if go > 0.05 { 1.9 } else { 1.1 }, dt)
     d.bank += (std.f32.clamp(d.spin * 0.30, -0.6, 0.6) - d.bank) * ease(4.0, dt)
     // Up again by itself, softly at the surface.
     let up = std.f32.clamp(under * 0.7, 0.0, 0.55)
-    let goal = if down > 0.05 { -0.85 * down } else { std.f32.max(up, 0.9 * sat(wish.climb) * smooth(0.0, 0.8, under)) }
+    // Steered freely it goes up and down as it is told, and keeps its depth when it is told nothing.
+    let goal = if wish.free { 0.85 * std.f32.clamp(wish.climb - sat(wish.dive), -1.0, 1.0) } else if down > 0.05 { -0.85 * down } else { std.f32.max(up, 0.9 * sat(wish.climb) * smooth(0.0, 0.8, under)) }
     // It turns up before it meets the ground.
     let room = d.y.to_f32() - near.ground
     goal = std.f32.max(goal, -0.5 * room)
@@ -253,7 +259,7 @@ priv fn Dragon.swim(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around
     d.stroke -= std.f32.floor(d.stroke)
     let v = d.way().scale(d.speed)
     // Slow or not, the water lifts it.
-    let lift = if down > 0.05 { -1.2 * down } else { std.f32.min(under * 1.6, 1.4) }
+    let lift = if wish.free { 0.0 } else if down > 0.05 { -1.2 * down } else { std.f32.min(under * 1.6, 1.4) }
     d.x += (v.x * dt).to_f64()
     d.z += (v.z * dt).to_f64()
     d.y += ((v.y + lift * (1.0 - 0.6 * sat(d.speed / f.swim))) * dt).to_f64()
