@@ -25,9 +25,6 @@ pub struct Particle {
     pub tip: math.Vec3 = math.Vec3.ZERO
     pub color: math.Vec3
     pub normal: math.Vec3 = math.Vec3.Y
-    pub kind: u8 = 0
-    /// How much moonlight reaches it, 0 to 1.
-    pub moon: f32 = 1.0
     /// How open it is to the sky, 0 to 1.
     pub sky: f32 = 1.0
     /// How much light it gets from lightning nearby. For lightning itself, how far along its path it lies.
@@ -218,9 +215,9 @@ pub fn pack(mut out: [u32], at: u64, p: Particle) {
     out[at + 3] = q16(p.tip.x, TIP_RANGE) | (q16(p.tip.y, TIP_RANGE) << 16)
     out[at + 4] = q16(p.tip.z, TIP_RANGE) | (std.f32.round(sat(p.width / WIDTH_RANGE) * 65535.0).to_u32() << 16)
     // Colours are stored as square roots, so dark ones keep their steps.
-    out[at + 5] = q8(std.f32.sqrt(sat(p.color.x))) | (q8(std.f32.sqrt(sat(p.color.y))) << 8) | (q8(std.f32.sqrt(sat(p.color.z))) << 16) | (q8(p.moon) << 24)
+    out[at + 5] = q8(std.f32.sqrt(sat(p.color.x))) | (q8(std.f32.sqrt(sat(p.color.y))) << 8) | (q8(std.f32.sqrt(sat(p.color.z))) << 16)
     let n = unit3(p.normal)
-    out[at + 6] = s8(n.x) | (s8(n.y) << 8) | (s8(n.z) << 16) | (p.kind.to_u32() << 24)
+    out[at + 6] = s8(n.x) | (s8(n.y) << 8) | (s8(n.z) << 16)
     out[at + 7] = q8(p.volt) | (q8(p.gold) << 8) | (q8(p.sky) << 16) | (q8(p.sway) << 24)
 }
 

@@ -1,12 +1,9 @@
 /// One square piece of the forest floor: rock, moss, cliffs, pools, gold in the ground and what grows there.
 ///
-/// The world is cut into square tiles at several sizes. A tile of any size holds about the same number
-/// of particles, so far tiles are coarse and near tiles are fine, and the two can sit side by side
-/// without seams because discs overlap.
+/// The world is cut into square tiles at several sizes. A tile of any size has about as many cells, so far tiles are
+/// coarse and near tiles are fine. [[Tile.carve]] makes them of triangles.
 namespace voltwood
 
-/// Ground cells along one side of a tile.
-pub const CELLS: u64 = 96
 /// Width of the smallest tile, in metres. Each level doubles it.
 pub const TILE: f32 = 16.0
 
@@ -73,7 +70,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
         let some = false
         let shards = Shards.new(k)
         // Up close a rim of two more samples shows which corners are thinner than a metre; those are cut off.
-        let rim: u64 = if cells != CELLS && step < 0.8 { 2 } else { 0 }
+        let rim: u64 = if step < 0.8 { 2 } else { 0 }
         let e = edge + 2 * rim
         let all: Vec<f32> = Vec.with_capacity(e * e)
         for j in 0..e {
@@ -82,7 +79,7 @@ pub fn Tile.survey(tx: i32, tz: i32, level: u32, cells: u64) -> Tile {
                 let pz = oz + (j.to_f64() - 1.0 - rim.to_f64()) * d
                 let raw = inside(k, px, pz)
                 if i >= rim && j >= rim && i < e - rim && j < e - rim { room.push(shards.room(px, pz, raw)) }
-                all.push(if cells == CELLS { shards.trim(px, pz, raw) } else { shards.cut(px, pz, raw, brooks) })
+                all.push(shards.cut(px, pz, raw, brooks))
             }
         }
         if rim > 0 { opened(mut all, e, true) }

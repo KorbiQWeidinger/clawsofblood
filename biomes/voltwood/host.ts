@@ -160,9 +160,7 @@
         spray.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spray.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.loose, many * STRIDE, spray.n * STRIDE), gl.STATIC_DRAW);
         spray.a = gl.createVertexArray(); gl.bindVertexArray(spray.a);
         attr(0, 3, gl.FLOAT, false, STRIDE, 0, 1); attr(1, 3, gl.SHORT, true, STRIDE, 12, 1); attr(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, 18, 1);
-        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 20, 1); attr(4, 3, gl.BYTE, true, STRIDE, 24, 1);
-        gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, 27); gl.vertexAttribDivisor(5, 1);
-        attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
+        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 20, 1); attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
       }
       const size = m.out.byteLength + m.index.byteLength + m.loose.byteLength; bytes += size;
       Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[3], sheets: m.n[4], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[3] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 } satisfies Partial<Form>);
@@ -415,12 +413,11 @@
     };
     // The surfaces of everything in sight, or its leaves.
     const surfaces = (sure: Program, fading: Program, which: Kind) => { pour(sure, which); if (runs[which][1].some(b => b?.n)) pour(fading, which, 1); };
-    const wrap = (a: number) => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
     // Drops of falling water.
     const spray = (p: Program) => {
       if (!list.some(t => t.spray.n)) return;
-      use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
-      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.spray.a!); strip(4, t.spray.n); }
+      use(p);
+      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.bindVertexArray(t.spray.a!); strip(4, t.spray.n); }
     };
     const charges = () => {
       const s = sparks_; if (!s.n) return;
