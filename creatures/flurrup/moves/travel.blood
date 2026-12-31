@@ -1,0 +1,238 @@
+/// How the ice wolf gets about: it walks, runs, leaps, and paddles where the water is deep. This file knows nothing of the world.
+/// Whoever calls it says how high the ground is, how it slopes, where the water stands and how far the way ahead is free, so the
+/// same moves work in every biome.
+///
+/// Metres, seconds and radians. At yaw 0 it looks along -z, a positive yaw turns right.
+namespace flurrup_moves
+
+const GRAVITY: f32 = 9.8
+/// Stamina that comes back a second, after a short rest.
+const REST: f32 = 0.085
+const PAUSE: f32 = 0.6
+/// How fast it leaves the ground when it leaps.
+const LEAP: f32 = 5.4
+/// A step down deeper than this is a fall.
+const DROP: f32 = 0.5
+/// The longest step that is calculated at once.
+const STEP: f32 = 1.0 / 120.0
+
+@derive(Copy, Eq)
+pub enum Mode { Ground, Leap, Water }
+
+/// The world where it is: the ground and what lies on it, and for how many metres the way ahead is free of walls and lava.
+@derive(Copy)
+pub struct Around { pub spot: rules.Spot = rules.Spot {}, pub free: f32 = 1000.0 }
+/// How deep the water is there.
+pub fn Around.deep(near: Around) -> f32 { if near.spot.kind == rules.WATERY { near.spot.depth } else { 0.0 } }
+
+@derive(Copy)
+pub struct Wolf {
+    /// Which of the three it is.
+    pub form: u32 = 0
+    /// Where its soles are.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    /// Where it goes, and how far its body still has to turn to look there.
+    pub yaw: f32 = 0.0
+    pub twist: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub on: Mode = .Ground
+    /// How far it leans into a turn, to the right; how far it is asked to turn, eased; how fast it turns on its feet.
+    pub bank: f32 = 0.0
+    pub lean: f32 = 0.0
+    pub spin: f32 = 0.0
+    pub slope: f32 = 0.0
+    /// How fast it rises while it leaps.
+    pub rise: f32 = 0.0
+    /// Where it is in a step, from 0 to 1.
+    pub pace: f32 = 0.0
+    /// Stamina, in parts of all it can have. How much that is, how fast it is and how much its attacks take are parts of what
+    /// everybody begins with, as Hoozap's; levels raise them.
+    pub stamina: f32 = 1.0
+    pub reserve: f32 = 1.0
+    pub swift: f32 = 1.0
+    pub might: f32 = 1.0
+    pub rest: f32 = 0.0
+    /// Seconds since it touched the ground, and how fast it came down.
+    pub landed: f32 = 100.0
+    pub fell: f32 = 0.0
+    /// Whether it has let go of the leap since then.
+    ready: bool = false
+}
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+/// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+/// The same angle, between half a turn to the left and half a turn to the right.
+pub fn wrapped(a: f32) -> f32 { a - std.f32.round(a / std.f32.TAU) * std.f32.TAU }
+
+/// The direction it moves in, level.
+pub fn Wolf.way(w: Wolf) -> math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(w.yaw)
+    v3(sy, 0.0, -cy)
+}
+/// Turns where it goes to `yaw` at once. Its body follows.
+pub fn Wolf.head_for(mut w: Wolf, yaw: f32) {
+    w.twist = wrapped(w.yaw + w.twist - yaw)
+    w.yaw = wrapped(yaw)
+}
+
+/// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
+pub fn Wolf.step(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, STEP)
+        w.calm(t)
+        // Nobody leaps by holding on from before: the wish has to be new.
+        if wish.leap <= 0.05 && w.on != .Leap { w.ready = true }
+        match w.on {
+            .Ground => w.walk(wish, near, t),
+            .Leap => w.fly(wish, near, t),
+            .Water => w.swim(wish, near, t),
+        }
+        left -= t
+    }
+}
+/// What goes on whatever it does, also while an attack moves it.
+pub fn Wolf.calm(mut w: Wolf, dt: f32) {
+    w.landed += dt
+    w.rest += dt
+    if w.rest > PAUSE { w.stamina = std.f32.min(1.0, w.stamina + REST * dt) }
+    w.twist -= w.twist * ease(9.0, dt)
+}
+
+/// Turns it toward `aim`, at most `most` radians a second. Returns how far that still is.
+priv fn Wolf.face(mut w: Wolf, aim: f32, most: f32, dt: f32) -> f32 {
+    let off = wrapped(aim - w.yaw)
+    w.spin += (std.f32.clamp(off * 7.0, -most, most) - w.spin) * ease(12.0, dt)
+    w.yaw = wrapped(w.yaw + w.spin * dt)
+    w.lean += (std.f32.clamp(w.spin / 2.6, -1.0, 1.0) - w.lean) * ease(7.0, dt)
+    off
+}
+
+/// Steps a second of one foot and the part of a step it stands on the ground, at `speed`. With both, a foot that stands stays
+/// where it is: see `Wolf.foot`.
+pub fn Wolf.gait(w: Wolf) -> (f32, f32) {
+    let f = form(w.form)
+    if w.on == .Water { return (1.9, 0.5) }
+    // Longer legs take fewer steps.
+    let slow = std.f32.sqrt(form(FLURRUP).stand() / f.stand())
+    let run = smooth(f.walk, f.run * 0.8, w.speed)
+    (mix(mix(1.5, 3.0, sat(w.speed / f.walk)), 4.0, run) * slow, mix(0.66, 0.22, run))
+}
+/// Where foot `k` is, the front left one first, then the front right one and those behind: how far in front of where it rests and
+/// how high above the ground, in metres. It walks with the feet that lie across from each other together. The faster it
+/// runs, the more the two in front go together and the two behind: then it bounds.
+pub fn Wolf.foot(w: Wolf, k: u64) -> (f32, f32) {
+    let (rate, stands) = w.gait()
+    let v = w.speed
+    let long = if w.on == .Water { 0.62 * form(w.form).unit } else { v * stands / rate }
+    let f = form(w.form)
+    let bound = if w.on == .Water { 0.0 } else { smooth(f.walk * 1.5, f.run * 0.8, w.speed) }
+    let trot: [f32; 4] = [0.0, 0.5, 0.45, 0.95]
+    let run: [f32; 4] = [0.0, 0.14, 0.45, 0.57]
+    let u = w.pace + mix(trot[k], run[k], bound)
+    let u = u - std.f32.floor(u)
+    if u < stands { return (long * (0.5 - u / stands), 0.0) }
+    let t = (u - stands) / (1.0 - stands)
+    let high = f.unit * mix(0.26, 0.55, smooth(f.walk, f.run, v.abs())) * std.f32.max(smooth(0.05, 0.5, v.abs()), smooth(0.4, 2.0, w.spin.abs()))
+    (long * (smooth(0.0, 1.0, t) - 0.5), high * std.f32.sin(t * std.f32.PI))
+}
+priv fn Wolf.tread(mut w: Wolf, dt: f32) {
+    let (rate, _) = w.gait()
+    w.pace += rate * (if w.on == .Water { 1.0 } else { std.f32.max(smooth(0.0, 0.25, w.speed.abs()), smooth(0.5, 2.0, w.spin.abs())) }) * dt
+    w.pace -= std.f32.floor(w.pace)
+}
+
+/// On its feet.
+priv fn Wolf.walk(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
+    let f = form(w.form)
+    let deep = near.deep()
+    if deep > draft(f) && w.y.to_f32() < near.spot.top() - draft(f) * 0.8 {
+        w.on = .Water
+        return
+    }
+    let go = sat(wish.go)
+    let asked = if go <= 0.05 { 0.0 } else { mix(f.walk * sat(go / 0.45), f.run * w.swift, smooth(0.45, 0.95, go)) }
+    // Uphill and through shallow water it is slower. Before what it can't enter it stops.
+    asked *= mix(1.0, 0.65, sat(w.slope * 1.2)) * (1.0 - 0.45 * sat(deep / draft(f)))
+    let off = w.face(if go > 0.05 { wish.aim } else { w.yaw }, mix(7.0, 4.2, sat(w.speed / f.run)), dt)
+    asked *= smooth(2.4, 0.9, off.abs())
+    asked = std.f32.min(asked, std.f32.sqrt(std.f32.max(0.0, near.free - 0.4) * 2.0 * 12.0))
+    w.speed += std.f32.clamp(asked - w.speed, -18.0 * dt, 13.0 * dt)
+    if near.free < 0.4 { w.speed = 0.0 }
+    w.bank += (std.f32.clamp(w.spin * w.speed / GRAVITY * 0.45, -0.35, 0.35) - w.bank) * ease(8.0, dt)
+    let way = w.way()
+    let slope = std.f32.clamp(near.spot.tilt[0] * way.x + near.spot.tilt[1] * way.z, -0.8, 0.8)
+    w.slope += (slope - w.slope) * ease(10.0, dt)
+    w.tread(dt)
+    w.x += (way.x * w.speed * dt).to_f64()
+    w.z += (way.z * w.speed * dt).to_f64()
+    let high = w.y.to_f32() - near.spot.height
+    if high > DROP {
+        w.off(0.0)
+        return
+    }
+    w.y -= (high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
+    if wish.leap > 0.05 && w.ready { w.off(LEAP) }
+}
+
+/// Up into the air.
+pub fn Wolf.off(mut w: Wolf, rise: f32) {
+    w.rise = rise
+    w.ready = false
+    w.on = .Leap
+}
+
+/// Through the air. It can be steered a little.
+priv fn Wolf.fly(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
+    w.rise -= GRAVITY * dt
+    let _ = w.face(if wish.go > 0.05 { wish.aim } else { w.yaw }, 1.6, dt)
+    w.bank -= w.bank * ease(4.0, dt)
+    if near.free < 0.4 { w.speed = 0.0 }
+    let way = w.way()
+    w.x += (way.x * w.speed * dt).to_f64()
+    w.z += (way.z * w.speed * dt).to_f64()
+    w.y += (w.rise * dt).to_f64()
+    let wet = near.deep() > draft(form(w.form))
+    let floor = if wet { near.spot.top() - draft(form(w.form)) } else { near.spot.height }
+    if w.rise < 0.0 && w.y.to_f32() <= floor {
+        w.fell = -w.rise
+        w.landed = 0.0
+        w.on = if wet { .Water } else { .Ground }
+        if !wet {
+            w.rise = 0.0
+            w.y = floor.to_f64()
+        }
+    }
+}
+
+/// Paddling: it can't dive, and the water lifts it until its back is dry. It climbs out where it can stand.
+priv fn Wolf.swim(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
+    let f = form(w.form)
+    if near.deep() < draft(f) * 0.9 {
+        w.on = .Ground
+        w.rise = 0.0
+        return
+    }
+    let go = sat(wish.go)
+    let _ = w.face(if go > 0.05 { wish.aim } else { w.yaw }, 2.4, dt)
+    let asked = std.f32.min(f.swim * go, std.f32.sqrt(std.f32.max(0.0, near.free - 0.4) * 8.0))
+    w.speed += (asked - w.speed) * ease(2.2, dt)
+    if near.free < 0.4 { w.speed = 0.0 }
+    w.bank -= w.bank * ease(5.0, dt)
+    w.slope -= w.slope * ease(6.0, dt)
+    w.rise += ((near.spot.top() - draft(f) - w.y.to_f32()) * 34.0 - w.rise * 7.0) * dt
+    w.tread(dt)
+    let way = w.way()
+    w.x += (way.x * w.speed * dt).to_f64()
+    w.y += (w.rise * dt).to_f64()
+    w.z += (way.z * w.speed * dt).to_f64()
+}

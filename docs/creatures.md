@@ -138,7 +138,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
-- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon and the stone ram do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
+- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon, the stone ram and the ice wolf do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
 - **The face grows up with the form.** The first has a child's face: large round eyes, wide pupils, lids wide open, a high arched brow. Each later one has smaller pupils, an upper lid that lies lower and slants down toward the beak, and a brow that is lower and straighter; the last also has smaller eyes for its head, a ridge over them and ears that stand up. Most of it is a few numbers in the eye and in `mask` of `look/shaders.blood`.
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. A line of only two forms may take that in one step, as the ram does. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
@@ -234,6 +234,18 @@ The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in 
 - **`Attack.touch` asks where a target was and where it is.** The charge hits whoever its horns pass, measured from where both really are, so somebody who runs toward it or away is hit once and never twice. It hits on slopes too.
 - **An attack begins where the ram stands when it strikes**, not where the button was pressed, because out of a gallop it still slides on. While it falls it can't begin one.
 - **Its rocks** (`rocks.blood`) are solid: the pillar, rings of slabs, boulders. Each is one line of 12 numbers, like the fires.
+
+## Flurrup, Fenrime and Howlstice
+
+The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package for all three forms, a table of sizes in `shape/plan.blood`, a skin that is found in a field, joints calculated in `rig/rig.blood`. It is not in the game yet.
+
+- **Its fur is a coat of leaves** (`shape/coat.blood`): flat, folded shapes that overlap like tiles and follow the skin. No strands.
+- **The mouth is a hole.** The skin is split along `Plan.mouth`; what stretches between the lips is left out by the shader, and tongue and fangs (`shape/eyes.blood`) lie behind it.
+- **The shards round its body are joints** like any other, one each. `Plan.rings` says how many there are and where they circle; the numbers 19 to 22 and 25 of a pose spread them, turn them, send some of them away and make them a shield.
+- **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, and the records are those of `engine/rules`. `Around` is one `Spot` and how far the way ahead is free.
+- **Each attack is one file**: `shard_volley`, `frost_lunge`, `frost_howl`, `glacier_bite`, `shard_ring`, `whiteout`. The ring and the snow stay round it while it does other things, so `Strikes` keeps them apart from the last attack.
+- **What an attack leaves behind, others ask for**: `Strikes.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
+- **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there.
 
 ## Attacks
 
