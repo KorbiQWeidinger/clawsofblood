@@ -25,7 +25,7 @@ type FilmScene = Pick<DropScene, 'w' | 'h' | 'time' | 'murk' | 'live' | 'blood' 
   /** Where the shape begins, how long one unit of it is, and how large it is in units, without the `margin` in its field. */
   x: number; y: number; unit: number; span: [number, number]; margin: number;
   /** Its distances to the edge, in units. */
-  shape: WebGLTexture; shown: number;
+  shape: WebGLTexture; rows: [number, number]; shown: number;
   /** What drips from it, and how low that reaches. */
   drips: Float32Array; low: number;
 };
@@ -93,7 +93,7 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
           const { p, u } = film; gl.useProgram(p); gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, cloth); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, line, lines, gl.RGBA, gl.FLOAT, new Float32Array(x.memory.buffer as ArrayBuffer, to, size));
           gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, s.shape); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.live);
-          shared(u, s); gl.uniform1i(u('shape'), 1); gl.uniform1i(u('film'), 2); gl.uniform3f(u('place'), s.x, s.y, s.unit); gl.uniform2fv(u('span'), s.span); gl.uniform1f(u('margin'), s.margin); gl.uniform1f(u('shown'), s.shown); gl.uniform1f(u('low'), s.low);
+          shared(u, s); gl.uniform1i(u('shape'), 1); gl.uniform1i(u('film'), 2); gl.uniform3f(u('place'), s.x, s.y, s.unit); gl.uniform2fv(u('span'), s.span); gl.uniform2fv(u('rows'), s.rows); gl.uniform1f(u('margin'), s.margin); gl.uniform1f(u('shown'), s.shown); gl.uniform1f(u('low'), s.low);
           gl.uniform1i(u('count'), s.drips.length / 12); if (s.drips.length) gl.uniform4fv(u('drips'), s.drips);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); for (const i of [gl.TEXTURE1, gl.TEXTURE2, gl.TEXTURE0]) { gl.activeTexture(i); gl.bindTexture(gl.TEXTURE_2D, null); } gl.disable(gl.BLEND); gl.bindVertexArray(null);
         },

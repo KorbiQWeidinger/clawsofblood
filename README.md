@@ -49,8 +49,8 @@ description shows the link and whether it is ready. A preview is the pull reques
 when either changes. Pull requests from forks get no preview, and those with "do not merge" in the title are not
 built again when `main` changes.
 
-A preview lives in a folder, not at the root, so pages may only use relative addresses: `tab.png` or `../../tab.png`,
-never `/tab.png`.
+A preview lives in a folder, not at the root, so pages may only use relative addresses: `claws.png` or `../../claws.png`,
+never `/claws.png`.
 
 ## Files
 

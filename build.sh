@@ -68,7 +68,7 @@ while IFS= read -r row <&3; do
   (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
     here=$address${below:+/$below} file=$out${below:+/$below}/index.html
     root=$(up "$here")
-    sed -E -e "s#(\.\./)+(tab\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    sed -E -e "s#(\.\./)+(claws\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
     if grep -q '<!--tabs-->' "$file"; then
       awk -v here="$address" -v only=tabs -f site/list.awk build/site/facts.txt "$table" > build/site/tabs

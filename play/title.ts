@@ -56,21 +56,26 @@ const Title = (() => {
   // ---- what is drawn
 
   /** The room around the name in heights of its lower word, how large it is kept, and what drip.blood calls so, and how large the name is in that height. */
-  const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, SIZE = LETTERS.blood.box[3] - LETTERS.blood.box[1], SPAN: [number, number] = [LETTERS.wide / SIZE, LETTERS.high / SIZE];
+  const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, SIZE = LETTERS.blood.box[3] - LETTERS.blood.box[1], SPAN: [number, number] = [LETTERS.wide / SIZE, LETTERS.high / SIZE], ROWS = [LETTERS.claws, LETTERS.blood].map(({ box }) => (box[1] + box[3]) / 2 / SIZE) as [number, number];
+  /** The colour of the blood that the page has. */
+  let glows = '';
   /** Seconds the blood has been running. */
   let clock = calm * 20;
 
   const home = () => kind === 'grow' || kind === 'title';
   const become = (comer: Comer) => { who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' ')); };
-  /** The name as the distances to the edge of its letters, with some room around them, where its blood wells up, and a coarse copy to feel it with. */
+  /** The name as the distances to the edge of its letters, with some room around them, and which of its two words is the closer one; where its blood wells up, and a coarse copy to feel it with. */
   const engrave = (gl: WebGL2RenderingContext, from: At<Float32Array>) => {
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, unit = SIZE * LARGE, pad = Math.round(unit * ROOM), [w, h] = [c.width, c.height] = [Math.round(LETTERS.wide * LARGE) + 2 * pad, Math.round(LETTERS.high * LARGE) + 2 * pad];
-    g.setTransform(LARGE, 0, 0, LARGE, pad, pad); for (const { path } of [LETTERS.claws, LETTERS.blood]) g.fill(new Path2D(path));
-    const n = w * h, seen = g.getImageData(0, 0, w, h).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>; if (!at) throw Error('out of memory');
-    const near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
-    x.play_field(at, n, w, h, unit); const wells = x.play_wells(from, 2 * WELLS, at, n, w, h, pad, unit), field = new Float32Array(x.memory.buffer, at >>> 0, n), STEP = 8, line = Math.ceil(w / STEP), coarse = new Float32Array(line * Math.ceil(h / STEP));
+    const n = w * h, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, both = new Float32Array(n * 2); if (!at) throw Error('out of memory');
+    const [upper, lower] = [LETTERS.claws, LETTERS.blood].map(({ path }) => {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(LARGE, 0, 0, LARGE, pad, pad); g.fill(new Path2D(path)); const seen = g.getImageData(0, 0, w, h).data, near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
+      x.play_field(at, n, w, h, unit); return new Float32Array(x.memory.buffer, at >>> 0, n).slice();
+    });
+    for (let k = 0; k < n; k++) { both[k * 2] = Math.max(upper[k], lower[k]); both[k * 2 + 1] = +(lower[k] > upper[k]); } new Float32Array(x.memory.buffer, at >>> 0, n).set(both.filter((_, k) => !(k % 2)));
+    const wells = x.play_wells(from, 2 * WELLS, at, n, w, h, pad, unit), field = new Float32Array(x.memory.buffer, at >>> 0, n), STEP = 8, line = Math.ceil(w / STEP), coarse = new Float32Array(line * Math.ceil(h / STEP));
     for (let b = 0; b < h; b += STEP) for (let a = 0; a < w; a += STEP) coarse[b / STEP * line + a / STEP] = field[b * w + a];
-    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, field);
+    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, w, h, 0, gl.RG, gl.FLOAT, both);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
     x.blood_free(at as At<unknown>, n * 4); return { tex, wells, margin: pad / unit, feels: ([a, b]: [number, number]) => { const i = Math.round((a * unit + pad) / STEP), j = Math.round((b * unit + pad) / STEP); return i >= 0 && i < line && (coarse[j * line + i] ?? -1) > -.02; } };
   };
@@ -115,7 +120,7 @@ const Title = (() => {
     write = (w, h) => {
       const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = lies();
       x.play_drips(blood, DRIP * WELLS, from, 2 * WELLS, name.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * name.wells); let low = 0; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
-      film.draw({ ...Drop.kind(w, h), x: at.x * k, y: at.y * k, unit: at.unit * k, span: SPAN, margin: name.margin, shape: name.tex, shown, drips, low }); if (far < 1.5) Drop.sweep(w, h, path, far, large);
+      film.draw({ ...Drop.kind(w, h), x: at.x * k, y: at.y * k, unit: at.unit * k, span: SPAN, margin: name.margin, shape: name.tex, rows: ROWS, shown, drips, low }); if (far < 1.5) Drop.sweep(w, h, path, far, large);
     };
     draw = lens => {
       if (kind !== 'ride') return;
@@ -266,6 +271,7 @@ const Title = (() => {
     get home() { return home(); }, get full() { return kind === 'grow' ? full * .8 : 1; },
     /** Lays the drop into the page beside the name. */
     lay() {
+      const glow = Drop.glow; if (glow !== glows) page.style.setProperty('--blood', glows = glow);
       const r = box.getBoundingClientRect(), beside = innerWidth >= innerHeight; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
       const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
     },

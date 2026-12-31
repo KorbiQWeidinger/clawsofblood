@@ -82,6 +82,8 @@ const Drop = (() => {
     sweep(w: number, h: number, path: number[], far: number, large: number) { const k = w / innerWidth; drops.sweep(w, h, path.map(v => v * k), far, large * k, blood); },
     /** What a film needs to be drawn as this blood, with the same world behind it. */
     kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time: flow, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
+    /** The colour its blood glows in, for what stands on the page. */
+    get glow() { return blood.clears.map(v => Math.round(v * 255)).join(' '); },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
     /** Lets time pass; `shown` is whether the home screen is there. */
