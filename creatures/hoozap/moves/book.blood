@@ -29,20 +29,20 @@ pub const FIRST: [u32; 4] = [VOLLEY, THUNDER, SHOCK, STRIKE]
 /// The numbers of an attack without its names: what an attack under way takes along. Whichever family it is from, the rules
 /// in attack.blood ask these.
 @derive(Copy)
-pub struct Numbers { pub place: u32, pub level: u32, pub cost: f32, pub hurt: i32, pub element: u32, pub reach: f32, pub windup: f32, pub busy: f32, pub lasts: f32, pub thrown: bool = false }
+pub struct Numbers { pub place: u32, pub level: u32, pub cost: f32, pub hurt: i32, pub element: u32, pub reach: f32, pub windup: f32, pub busy: f32, pub lasts: f32, pub thrown: bool = false, pub follows: bool = false }
 
 /// Whether it is a burst around its owner. Everything else goes somewhere.
 pub fn Numbers.stays(n: Numbers) -> bool { n.place == BURST && !n.thrown }
 /// Those of no attack at all.
 pub const NO_NUMBERS: Numbers = Numbers { place: SHOT, level: 1, cost: 0.0, hurt: 0, element: rules.NO_ELEMENT, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 }
 /// Those of `f`.
-pub fn numbers(f: rules.Facts) -> Numbers { Numbers { place: f.place, level: f.level, cost: f.cost, hurt: f.hurt, element: f.element, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts, thrown: f.thrown } }
+pub fn numbers(f: rules.Facts) -> Numbers { Numbers { place: f.place, level: f.level, cost: f.cost, hurt: f.hurt, element: f.element, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts, thrown: f.thrown, follows: f.follows } }
 
 pub fn facts(kind: u32) -> rules.Facts {
     match kind {
         THUNDER => rules.Facts { number: THUNDER, key: "thunder-jump", name: "Thunder Jump", element: rules.STORM, place: rules.DASH, cost: 0.28, hurt: 25, reach: JUMP, windup: APART, busy: APART + GONE + TOGETHER * 0.5, lasts: 1.7 },
         VOLLEY => rules.Facts { number: VOLLEY, key: "feather-volley", name: "Feather Volley", element: rules.STORM, place: rules.SHOT, cost: 0.15, hurt: FEATHERS.to_i32() * FEATHER_HURT, reach: 32.0, windup: 0.10, busy: 0.24, lasts: 1.7 },
-        SHOCK => rules.Facts { number: SHOCK, key: "storm-burst", name: "Storm Burst", element: rules.STORM, place: rules.BURST, cost: 0.24, hurt: 30, reach: 7.0, windup: 0.20, busy: 0.40, lasts: 1.7 },
+        SHOCK => rules.Facts { number: SHOCK, key: "storm-burst", name: "Storm Burst", element: rules.STORM, place: rules.BURST, cost: 0.24, hurt: 30, reach: 7.0, windup: 0.20, busy: 0.40, lasts: 1.7, follows: true },
         STATIC_FEATHER => FEATHER_FACTS,
         STORM_DIVE => DIVE_FACTS,
         STATIC_SHIELD => SHIELD_FACTS,

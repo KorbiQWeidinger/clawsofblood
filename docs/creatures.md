@@ -64,7 +64,8 @@ Look at how pull request 149 did it for the water dragons. `creatures/<name>/` a
 6. `wild.blood`, `settle_on_foot`: where wild ones may stand. `on_foot.blood`: which attack they take when, if the general choice doesn't fit; only Blaze Lunge is used against somebody higher up. `Wild.step` lets wild dragons turn away from what stops them.
 7. `rivals.blood`, `begins`: when its dash comes by whom it is aimed at (`soon`), and whether it may lead up. Without that it gets the time of the Thunder Jump and is flattened, and misses on the other screen.
 8. A borrowed attack is worked out with the body of its lender (`snake_of`, `wave`): where its mouth is and how high it stands has to come from the borrower.
-9. `net/words.blood`: the next free `VERSION`, because older pages don't know the creature. `RULES` in `kept.blood` stays: note and helper accept all ten species already.
+9. `lasting.blood`: what an attack leaves with somebody for a while, whatever he does next: a guard that lets only a part of each hit through (all around or only before him), hiding, so that nobody can aim at him until he strikes or is hit, and being slower. A line adds its attacks to the tables there and nothing else; every device works it out from the attack itself, so nothing more is sent. A burst that goes along with its owner says `follows` in its facts.
+10. `net/words.blood`: the next free `VERSION`, because older pages don't know the creature. `RULES` in `kept.blood` stays: note and helper accept all ten species already.
 
 **Its look, in TypeScript**
 

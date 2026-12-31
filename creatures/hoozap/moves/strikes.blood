@@ -61,8 +61,8 @@ pub fn Strikes.begin(mut s: Strikes, mut b: Bird, p: Plan, k: u64, room: f32) ->
     let next = s.now
     if !next.start(mut b, p, k, room) { return false }
     if !s.now.over() {
-        // The one that is nearly over makes room.
-        let i: u64 = if s.past[0].over() || (!s.past[1].over() && s.past[0].mark < s.past[1].mark) { 0 } else { 1 }
+        // The one that is over soonest makes room.
+        let i: u64 = if s.past[0].left() <= s.past[1].left() { 0 } else { 1 }
         s.past[i] = s.now
     }
     s.now = next
@@ -88,6 +88,12 @@ pub fn Strikes.step(mut s: Strikes, mut b: Bird, dt: f32) -> f32 {
         let _ = s.past[i].step(mut still, dt)
     }
     s.now.step(mut b, dt)
+}
+
+/// The one with the number `mark`, or the last one when it is gone.
+pub fn Strikes.made(s: Strikes, mark: u64) -> Attack {
+    for a in s.past { if a.mark == mark { return a } }
+    s.now
 }
 
 /// Lets all of them reach `l`, see `Attack.strike`.
