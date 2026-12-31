@@ -756,3 +756,55 @@ test "the player's own shots, as the game deals them: each is told to the wild o
         assert hit > 0
     }
 }
+
+test "on the ground the view stays on his target while he runs round it, and never whips round" {
+    for aspect in [0.5f32, 1.8] {
+        let b = hoozap_moves.Bird { x: 0.0, y: 55.0, z: 0.0, speed: 5.0, on: .Ground }
+        let c = hoozap_moves.Camera.behind(b, aspect)
+        c.foot = 1.0
+        let o = [0.0f64, 55.0, -10.0]
+        let turned: f32 = 0.0
+        for i in 0..360u32 {
+            // He runs to the left of the picture all the time, so round his target.
+            b.yaw = c.ahead() - 1.57
+            b.x += (b.way().x * b.speed / 60.0).to_f64()
+            b.z += (b.way().z * b.speed / 60.0).to_f64()
+            // After three seconds his target jumps through him to the other side.
+            if i == 180 { o = [b.x * 2.0 - o[0], 55.0, b.z * 2.0 - o[2]] }
+            c.fights = true
+            c.toward = std.f32.atan2((o[0] - b.x).to_f32(), (b.z - o[2]).to_f32())
+            c.locks = 1.0
+            let was = c.ahead()
+            c.follow(b, [0.0, 0.0], aspect, 1.0 / 60.0)
+            turned = std.f32.max(turned, around(was, c.ahead()).abs() * 60.0)
+            if i > 60 && i < 180 || i > 300 { assert c.sees(o[0], o[1], o[2], aspect) }
+        }
+        assert turned < 3.5
+    }
+}
+
+priv fn pushed(mut h: Hold, b: hoozap_moves.Bird, o: hoozap_moves.Bird, aim: f32, go: f32, frames: u32) {
+    for _ in 0..frames { let _ = h.help(hoozap_moves.Wish { go, aim }, b, .Some(o), 0.0, 1.0, 1.0 / 60.0) }
+}
+
+test "whoever pushes the stick away from his target on the ground runs away, until he stands or steers back" {
+    let b = hoozap_moves.Bird { x: 0.0, y: 55.0, z: 0.0, speed: 5.0, on: .Ground }
+    let o = hoozap_moves.Bird { x: 0.0, y: 55.0, z: -10.0, on: .Ground }
+    let h = Hold { who: 5 }
+    // Round it and toward it he keeps it.
+    pushed(mut h, b, o, 1.57, 1.0, 120)
+    assert !h.flees
+    pushed(mut h, b, o, 3.14, 1.0, 20)
+    assert !h.flees
+    pushed(mut h, b, o, 3.14, 1.0, 30)
+    assert h.flees
+    // Running on to the side is still running away, standing is not.
+    pushed(mut h, b, o, 1.57, 1.0, 60)
+    assert h.flees
+    pushed(mut h, b, o, 0.0, 0.0, 40)
+    assert !h.flees
+    pushed(mut h, b, o, 3.14, 1.0, 60)
+    assert h.flees
+    pushed(mut h, b, o, 0.0, 1.0, 5)
+    assert !h.flees
+}
