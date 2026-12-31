@@ -7,7 +7,10 @@
 type Evolving = { form: number; step: number; t: number };
 
 const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) => Promise<BloodModule>, /** How high his middle is above his soles now, in metres, for those who stand on the ground. */ stands: () => number) => {
-  const stepOf = (form: number) => Forms.species(form) * 2 + form % 3, /** From this step on it is no owl, and from the second one on it has the numbers of `play_limbs`. */ STANDS = 2, FIRES = 4;
+  /** The step in creatures/evolutions/evolutions.blood with which a form becomes the next one. */
+  const STEPS: Record<number, number> = { 0: 0, 1: 1, 3: 2, 4: 3, 6: 4, 7: 5, 18: 7, 19: 8, 24: 6, 27: 9 }, stepOf = (form: number) => STEPS[form];
+  /** From this step on it is no owl. A snake has the numbers of `play_limbs`. */
+  const STANDS = 2, snake = (step: number) => step === 4 || step === 5;
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
   /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood. */
   const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
@@ -62,8 +65,8 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       for (const [k, tall] of [m[101], m[102]].entries()) { const o = k * STANCE, there = m[o]; if (there <= 0) continue; const numbers = body(form + k, m[o + 2], tall), lies = limbs?.slice(); lies?.set(m.subarray(o + 12, o + 48));
         // How much of Thunderhoo's storm is held back.
         if (now.step < STANDS) numbers[59] = m[o + 39];
-        // The moment says how a dragon holds itself, and how high it floats.
-        else if (now.step < FIRES) { numbers.set(m.subarray(o + 12, o + 40), 32); numbers.set(m.subarray(o + 40, o + 48), 64); const up = m[o + 3] / (m[o + 2] * tall); for (let r = 0; r < 4; r++) numbers[12 + r] += numbers[4 + r] * up; numbers[17] -= up; }
+        // The moment says how it holds itself, and how high it floats.
+        else if (!snake(now.step)) { numbers.set(m.subarray(o + 12, o + 40), 32); numbers.set(m.subarray(o + 40, o + 48), 64); const up = m[o + 3] / (m[o + 2] * tall); for (let r = 0; r < 4; r++) numbers[12 + r] += numbers[4 + r] * up; numbers[17] -= up; }
         all.push({ seed, me: true, form: form + k, numbers, body: lies, charge: m[o + 4], evolve: [there, m[o + 1], k ? 0 : 1, 2 + t] }); }
       return all;
     },

@@ -50,6 +50,39 @@ Everybody in the game is a `Bird` of `creatures/hoozap/moves/`: that is the body
 - **`forms.ts`** has a line for every form: the package that draws it, its size, its triangles and its looks. **`attacks.ts`** has one for every attack.
 - **Kept and sent**: a creature a player owns is a species and a seed, and each species has a level of its own (`kept.blood`). Messages between players hold 8 bits for the creature and 10 for the attack, enough for 64 families.
 
+### Adding a line
+
+Look at how pull request 149 did it for the water dragons. `creatures/<name>/` and its `moves/` stay as they are where possible; what the game needs besides stands in a file of its own, `play/<name>s.blood`, with its tests beside it. In the shared files a line only adds its own branch.
+
+**Its rules, in Blood**
+
+1. `play/package.blood`: the package of its moves. It must be a member of `workspace.blood`.
+2. `families.blood`: its number (the species, never changed), a line in `form_of`, in `known` and in `home_of`. Everything else about forms follows from its `rules.Form`: levels, points, element, wings, what it begins with and can learn. So `begins` and `knows` have to be complete there. `starts` stays as it is unless Korbi wants another starter.
+3. `beasts.blood`: a line in `book` (facts of its attacks), in `frame_of` (its body: how high its middle stands, how large it is), in `plan` (whom an attack is aimed at) and in `strike` (whom it reaches). `can_fly` answers by the wings of its form. An attack goes to the family whose book it stands in, whoever uses it. `hidden` says when nothing can hit it.
+4. `limbs.blood`: its own body in `Limbs`, and a branch in `way_of`, `fit`, `hover`, `trail`, `step`, `follow` and `pose`. `step` moves the player and the wild ones, `follow` the other players. What comes of it is written into the `Bird`. Whoever is no family with a branch there is moved as a snake, so none may be missing.
+5. The land answers through `Floor.bears` (the surface of water) or `Floor.lies` (what is below it), `Wood.taken` (what stands in the way) and `border.here`. Never ask for a biome by name to decide how somebody moves. `swims` (now in `dragons.blood`) says who is in the water, for the camera and the picture.
+6. `wild.blood`, `settle_on_foot`: where wild ones may stand. `on_foot.blood`: which attack they take when, if the general choice doesn't fit; only Blaze Lunge is used against somebody higher up. `Wild.step` lets wild dragons turn away from what stops them.
+7. `rivals.blood`, `begins`: when its dash comes by whom it is aimed at (`soon`), and whether it may lead up. Without that it gets the time of the Thunder Jump and is flattened, and misses on the other screen.
+8. A borrowed attack is worked out with the body of its lender (`snake_of`, `wave`): where its mouth is and how high it stands has to come from the borrower.
+9. `net/words.blood`: the next free `VERSION`, because older pages don't know the creature. `RULES` in `kept.blood` stays: note and helper accept all ten species already.
+
+**Its look, in TypeScript**
+
+1. `build.sh`: `module ../creatures/<name> <name>`, and its `.wasm` (and any new script, also in `page.html`) in `files`.
+2. `forms.ts`: a line for each of its three places in `ALL` (`undefined` where the family has no form, and for families before it that are not in the game yet), and its looks. `soles` and `unit` are those of its `rules.Form`.
+3. `attacks.ts`: a line for each attack of its own; `form` is the first form that can have it. What it takes from another family's book goes into `BORROWS`.
+4. Its pose is 28 numbers and 8 more, in `Pose.joints` and behind `FEET`; its module turns them into joints (`<name>_bones`). Only the snakes send more, through `play_limbs`.
+5. Its effects: one export like `play_waters` writes them for all who are there, and `host.ts` draws them with the shader of the creature's own package. They are drawn from the same attack that hits, so that what looks like a hit is one.
+6. `CRIES` in `creatures/hoozap/moves/bolt.ts` has the sound of each attack, `BREAKS` in `host.ts` the one when it is beaten, `WAYS` in `birth.ts` how it appears on the title.
+7. `evolve.ts`: its step in `STEPS` and the sound in `STRIKES`. The steps themselves are finished in `creatures/evolutions/`.
+8. `collection.ts` and `controls.ts` need nothing, unless a button means something else for it (`swims`).
+
+**Before it is called ready**
+
+- Tests: walking, leaping and falling at edges, in shallow and deep water, in lava and in mist, in all five biomes (`world_tests.blood`); it always comes back to firm ground and never stands still where the ground changes. Wild ones appear only in their home, in the form of their level. Each attack hits on both screens (`rivals_tests.blood`), also somebody higher, lower and crossing its way. Add the family to `MEET` in `sight_tests.blood`, which measures how far each attack was drawn from the body it hurt.
+- By hand on the built page: `?level=40&species=N` begins as one. Play it on the title, in its home and in another biome, with every attack; evolve; fight a wild one, win it, switch to it; meet somebody online with two browsers.
+- An older saved game still opens, and other species keep their level.
+
 ## Shape
 
 The bird is a mesh of about 100,000 triangles, grown in Blood in this order:

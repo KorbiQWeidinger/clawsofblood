@@ -18,9 +18,11 @@ const Attacks = (() => {
     { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
     { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
   ], listeners: (() => void)[] = [];
+  /** What a species has from the book of another one. Together with its own, the first of each type is what it begins with. */
+  const BORROWS: Record<number, number[]> = {}, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.
   let wish: number[] = []; try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w)) wish = w.map(v => Number(v) || 0); } catch { /* Damaged: the first ones. */ }
-  const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && Math.floor(m.kind / EACH) === mine());
+  const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && has(mine(), m.kind));
   /** The one he has of this type. */
   const now = (place: number) => of(place).find(m => m.kind === wish[mine() * TYPES.length + place] && open(m)) ?? of(place)[0];
   return {
