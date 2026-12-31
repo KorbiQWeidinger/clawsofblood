@@ -179,7 +179,12 @@ pub fn Attack.to(a: Attack, l: Life) -> math.Vec3 { v3((l.x - a.from[0]).to_f32(
 /// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
 pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
     if a.kind == 0 || a.fails || l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
-    let (parts, missed, push, stun) = match a.kind {
+    let (parts, missed, push, stun) = a.touch(l)
+    a.take(parts, missed, push, stun, mut l)
+}
+/// How many of its parts reach `l` in the last step, whether any goes past, and how it pushes and paralyzes.
+pub fn Attack.touch(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
+    match a.kind {
         DROP_SHOT => a.drop_shot(l),
         WAVE_DASH => a.wave_dash(l),
         RING_WAVE => a.ring_wave(l),
@@ -187,7 +192,18 @@ pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
         WHIRLPOOL => a.whirlpool(l),
         _ => a.tsunami(l),
     }
-    a.take(parts, missed, push, stun, mut l)
+}
+/// How the wave dash, the ring wave and the tsunami push whom they reach, and for how many seconds they paralyze him.
+pub fn Attack.push(a: Attack, l: Life) -> (math.Vec3, f32) {
+    match a.kind {
+        WAVE_DASH => (a.way.scale(8.0), 0.3),
+        RING_WAVE => {
+            let to = a.to(l)
+            let far = std.f32.max(to.length(), 0.01)
+            (v3(to.x / far, 0.25, to.z / far).scale(12.0), 0.8)
+        },
+        _ => (a.way.add(v3(0.0, 0.3, 0.0)).scale(15.0), 1.0),
+    }
 }
 /// Turns what a rule said into a hit: how many parts of the attack arrived, whether any missed, and what comes with it.
 pub fn Attack.take(a: Attack, parts: u32, missed: bool, push: math.Vec3, stun: f32, mut l: Life) -> Hit {

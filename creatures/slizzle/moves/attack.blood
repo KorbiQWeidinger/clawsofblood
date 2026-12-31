@@ -25,6 +25,13 @@ pub struct Attack {
     pub through: bool = false
     /// Whether it goes past its target, so that `at` is a place beside him.
     pub past: bool = false
+    /// The lunge: whether it leaves the ground, and then its way through the air, one metre long.
+    pub leaps: bool = false
+    pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 1.0 }
+    /// How far above its feet the middle of the snake is, which goes along that way.
+    pub middle: f32 = 0.0
+    /// How high the ground under its target is, if the caller knows.
+    pub ground: Option<f64> = .None
 }
 
 /// How the snake holds itself, on top of how it moves. The numbers of rig/spine.blood by name.
@@ -54,14 +61,19 @@ pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { let t = t.to_f64(
 /// Where its mouth is while it stands or goes.
 pub fn Snake.mouth(s: Snake) -> [f64; 3] {
     let f = body(s.stage)
-    let way = s.way()
+    let (way, up) = s.frame()
     let high = mix(f.rest, f.going, s.out)
     let ahead = high * mix(0.10, 0.62, s.out) + 0.30
-    [s.x + (way.x * ahead).to_f64(), s.y + high.to_f64(), s.z + (way.z * ahead).to_f64()]
+    let to = way.scale(ahead).add(up.scale(high))
+    [s.x + to.x.to_f64(), s.y + to.y.to_f64(), s.z + to.z.to_f64()]
 }
 
-/// Where the ground under its target is taken to be: as high as the snake stands, unless the target is far below that.
-pub fn Attack.foot(a: Attack) -> [f64; 3] { [a.at[0], if a.at[1] < a.from[1] - 1.0 { a.at[1] - 0.6 } else { a.from[1] }, a.at[2]] }
+/// Where the ground under its target is. Whoever doesn't know takes it to be as high as the snake stands, unless the target is
+/// far below that.
+pub fn Attack.foot(a: Attack) -> [f64; 3] {
+    if a.ground is .Some(high) { return [a.at[0], high, a.at[2]] }
+    [a.at[0], if a.at[1] < a.from[1] - 1.0 { a.at[1] - 0.6 } else { a.from[1] }, a.at[2]]
+}
 
 /// Begins attack `kind` at a target in the middle `at`. `free` is how far the way toward it is free: only the lunge needs it.
 pub fn Attack.begin(before: Attack, kind: u32, s: Snake, at: [f64; 3], free: f32) -> Attack {
@@ -86,6 +98,7 @@ pub fn Attack.step(mut a: Attack, mut s: Snake, near: Around, dt: f32) {
     if !a.on() { return }
     let dt = std.f32.clamp(dt, 0.0, 0.05)
     let was = a.time
+    let flies = a.carries()
     a.time += dt
     if !a.busy() { return }
     // It turns to its target before anything leaves it.
@@ -102,7 +115,7 @@ pub fn Attack.step(mut a: Attack, mut s: Snake, near: Around, dt: f32) {
         },
     }
     if a.kind == BLAZE_LUNGE || a.kind == FIRE_PORTAL { s.still = 0.0 }
-    s.settle(near.ground, dt)
+    if !flies { s.settle(near.ground, dt) }
 }
 
 /// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
@@ -134,6 +147,17 @@ pub fn Attack.posture(a: Attack) -> Posture {
         METEOR => meteor_pose(t),
         _ => Posture {},
     }
+}
+
+/// How far up and to its left it looks to see its target, as angles: from when it begins until it has let go.
+pub fn Attack.eyes(a: Attack, s: Snake) -> (f32, f32) {
+    let f = facts(a.kind)
+    if !a.on() || f.place != rules.SHOT && f.place != rules.BLOW { return (0.0, 0.0) }
+    // The meteor is called from the sky, and it follows its fall.
+    let k = if a.kind == METEOR { hill(0.95, 1.40, 1.70, 2.1, a.time) } else if a.kind == ERUPTION { hill(0.55, 0.85, 1.15, 1.6, a.time) } else { hill(0.0, f.windup * 0.8, f.busy - 0.1, f.busy + 0.35, a.time) }
+    let to = s.seen(a.at)
+    let high = to.y - mix(body(s.stage).rest, body(s.stage).going, s.out)
+    (std.f32.clamp(std.f32.atan2(high, std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.5)), -0.7, 1.15) * k, std.f32.clamp(std.f32.atan2(to.x, std.f32.max(to.z, 0.3)), -0.9, 0.9) * k)
 }
 
 /// The lights of an attack: a list of simple fires, each with twelve numbers. Mirrored in `fire.blood`, which draws them.
@@ -173,7 +197,7 @@ pub fn Attack.show(a: Attack, s: Snake, mut l: Lights) {
         EMBER_SPIT => a.spit_show(mut l),
         BLAZE_LUNGE => a.lunge_show(s, mut l),
         HEAT_WAVE => a.wave_show(mut l),
-        ERUPTION => a.eruption_show(mut l),
+        ERUPTION => a.eruption_show(s, mut l),
         FIRE_PORTAL => a.portal_show(s, mut l),
         FLAME_BREATH => a.breath_show(s, mut l),
         METEOR => a.meteor_show(mut l),
