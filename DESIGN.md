@@ -202,10 +202,12 @@ This replaces the wheel and switching in the middle of a fight.
 - **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
 - **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
 - **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
+- **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Every creature always has at least one that works. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
 
 **Proposed**
 
 - A creature and all its attacks have one type, and nothing is added for an attack of one's own type.
+- A failed attack costs a quarter of its stamina. Tsunami fails deeper than 1 metre under water and from 6 metres above the ground or the water. Shots work everywhere.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
@@ -381,6 +383,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Joining friends | By link | Swapping long invite codes |
 | Types | Storm, water, fire, frost and stone; each beats two and loses to two | ~~Seven: fire, ice, water, nature, storm, shadow and light~~; types for style only; none |
 | How much types matter | Little: 1.25 times and 0.8 times | 1.5 times and two thirds |
+| Attacks and places | An attack that can't work where you are fails and costs little | A bonus for each biome |
 | Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
 | Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
