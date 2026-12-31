@@ -1,6 +1,6 @@
 // The page of the types. All of them stand in a circle; the one that is picked comes to the middle, what it beats goes to its
 // right, or below it on a tall screen, and what beats it to the other side. Light flows from the stronger one to the weaker one.
-// What there is comes from play/types.blood. The address keeps the pick: ?type=storm.
+// What there is comes from site/facts/types.blood. The address keeps the pick: ?type=storm.
 
 type Force = { number: number; name: string; beats: number[]; light: number[] };
 declare const TYPES: { all: Force[]; strong: number; weak: number };
@@ -14,8 +14,9 @@ declare const LIGHT: [string, string];
   // Where each one is on its way to: its middle and half its width in pixels, and how brightly it shines.
   type Spot = { x: number; y: number; r: number; shine: number };
   const spots = new Map<Force, Spot>(), beats = (a: Force, b: Force) => a.beats.includes(b.number);
+  let room = 76;
   const goal = (k: Force): Spot => {
-    const w = innerWidth, h = innerHeight, top = 76, x = w / 2, y = top + (h - top) / 2 - 12, tall = h > w, long = tall ? h - top : w, short = tall ? w : h - top, size = Math.min(short * .15, long * .1, 96);
+    const w = innerWidth, h = innerHeight, top = room, x = w / 2, y = top + (h - top) / 2 - 12, tall = h > w, long = tall ? h - top : w, short = tall ? w : h - top, size = Math.min(short * .15, long * .1, 96);
     if (!picked) {
       const a = (all.indexOf(k) / all.length - .25) * 2 * Math.PI, r = size * .78, far = short / 2 - r * 1.75;
       return { x: x + Math.cos(a) * far * (tall ? 1 : 1.35), y: y + Math.sin(a) * (tall ? Math.min(far * 1.9, long / 2 - r - 50) : far), r, shine: 1 };
@@ -71,11 +72,11 @@ declare const LIGHT: [string, string];
   };
   const wake = () => { if (!asked) asked = requestAnimationFrame(frame); };
   // Below each other they have their names above, beside and below them, out of the way of the light.
-  const turn = () => { box.classList.toggle('tall', !!picked && innerHeight > innerWidth); wake(); };
+  const turn = () => { room = (document.querySelector('nav')?.getBoundingClientRect().bottom ?? 64) + 12; box.classList.toggle('tall', !!picked && innerHeight > innerWidth); wake(); };
   addEventListener('resize', turn); still.addEventListener('change', wake); begin(); label(); turn();
 
   // The arrow keys and a controller go from one to the next by where they are; a button of the page's own selection would hide the balls.
-  const items = () => [...buttons, document.querySelector<HTMLElement>('.back')!];
+  const items = () => [...buttons, ...document.querySelectorAll<HTMLElement>('.tabs a, .back')];
   const step = (x: number, y: number) => {
     const mid = (e: Element) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, from = items().find(e => e === document.activeElement); if (!from) return buttons[picked ? all.indexOf(picked) : 0].focus();
     const [a, b] = mid(from); let best: HTMLElement | null = null, least = Infinity;
