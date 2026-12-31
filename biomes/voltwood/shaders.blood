@@ -722,7 +722,7 @@ void main(){
   vec3 c=texture(tex,uv).rgb; c/=max(.03,1.-max(c.r,max(c.g,c.b)));
 #ifdef OPEN
   // The film of each biome, by how much of it is felt here.
-  float bite=.42*S1+.38*S3, spread=.34*S1+.30*S2+.22*S3, edge=.68*S1+.86*S2+.66*S3; vec3 darks=vec3(-.006,.002,.008)*S1+vec3(.006,-.003,.010)*S3, brights=vec3(.016,.006,-.016)*S1;
+  float bite=.42*S1+.38*S3+.08*S4+.30*S5, spread=.34*S1+.30*S2+.22*S3+.42*S4+.16*S5, edge=.68*S1+.86*S2+.66*S3+.86*(S4+S5); vec3 darks=vec3(-.006,.002,.008)*S1+vec3(.006,-.003,.010)*S3+vec3(.004,.010,.034)*S4+vec3(.004,.002,.012)*S5, brights=vec3(.016,.006,-.016)*S1;
 #else
   float bite=.42, spread=.34, edge=.68; vec3 darks=vec3(-.006,.002,.008), brights=vec3(.016,.006,-.016);
 #endif
@@ -734,6 +734,9 @@ void main(){
   float l=dot(c,vec3(.2126,.7152,.0722));
   c+=darks*(1.-l)*(1.-l)+brights*l*l;
   c=mix(c,c*c*(3.-2.*c),bite);
+#ifdef OPEN
+  c=max(mix(vec3(l),c,1.+.06*(S4+S5)),0.);
+#endif
   float there=1.;
 #ifdef ALONE
   // Without a sky: where nothing stands it is see-through, except for what glows.
