@@ -10,5 +10,5 @@ if [ $# = 1 ]; then
   blood build slizzle_moves.root -o ../../../build/slizzle_moves.wasm --emit cdylib --target wasm32-unknown-unknown
   (cd .. && blood build slizzle.root -o ../../build/slizzle.wasm --emit cdylib --target wasm32-unknown-unknown)
 fi
-out=$(cd "$out" && pwd)
-(cd ../page && blood run slizzle_page.bundle.main -- "$out/index.html")
+cd ..
+blood run slizzle.bundle.main -- "$out/index.html"
