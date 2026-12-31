@@ -404,3 +404,33 @@ test "the buttons for up and down and the stick go before somebody who is elsewh
     assert !aims(b, hoozap_moves.Wish { dive: 1.0, ..ahead }, 5.0, 3.0) && aims(b, hoozap_moves.Wish { dive: 1.0, ..ahead }, -5.0, 3.0)
     assert !aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, -5.0, 3.0) && !aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, 0.0, 5.0) && aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, 5.0, 3.0)
 }
+
+test "each kind of ground does the same with everybody: snow slows, ice makes slide, and who is at home there is spared" {
+    let lynx = form_of(LYNXES * rules.FORMS_EACH)
+    let wolf = rules.Form { pace: [1.0, 1.0, 0.0, 1.0, 1.0], sure: true, ..form_of(LYNXES * rules.FORMS_EACH) }
+    let bird = hoozap_moves.Bird {}
+    let firm = Lie { ground: 0.0 }
+    let snow = Lie { ground: 0.0, kind: rules.SNOWY }
+    let ice = Lie { ground: 0.0, kind: rules.ICY }
+    let m = Limbs {}
+    let plain = m.quick(bird)
+    assert m.treads(lynx, firm, false, 1.0, 0.5, 0.02) == (1.0, 0.5) && m.quick(bird) == plain
+    let _ = m.treads(lynx, snow, false, 1.0, 0.5, 0.02)
+    assert (m.quick(bird) - plain * rules.DEEP_SNOW).abs() < 0.001
+    // In the air above it nothing slows him.
+    let _ = m.treads(lynx, snow, true, 1.0, 0.5, 0.02)
+    assert m.quick(bird) == plain
+    let _ = m.treads(wolf, snow, false, 1.0, 0.5, 0.02)
+    assert m.quick(bird) == plain
+    // On ice he goes on the way he went, and comes round and to a stand only little by little.
+    let m = Limbs {}
+    for i in 0..50 { let _ = m.treads(lynx, ice, false, 1.0, 0.0, 0.02) }
+    let (go, way) = m.treads(lynx, ice, false, 1.0, 1.5, 0.02)
+    assert go == 1.0 && way > 0.0 && way < 0.2 && m.quick(bird) == plain
+    // Who lets go of the stick stops as anywhere, and then sets off the way he wants.
+    assert m.treads(lynx, ice, false, 0.0, 1.5, 0.02) == (0.0, 1.5) && m.treads(lynx, ice, false, 1.0, 1.5, 0.02) == (1.0, 1.5)
+    assert m.treads(wolf, ice, false, 1.0, 1.5, 0.02) == (1.0, 1.5)
+    // What he may not enter does not bear him, by his record alone.
+    assert !lynx.may_enter(rules.MOLTEN, 1.0) && !lynx.may_enter(rules.WATERY, 1.0) && lynx.may_enter(rules.WATERY, 0.2) && lynx.may_enter(rules.ICY, 0.0)
+    assert form_of(SNAKES * rules.FORMS_EACH).may_enter(rules.MOLTEN, 1.0) && form_of(DRAGONS * rules.FORMS_EACH).may_enter(rules.WATERY, 9.0)
+}

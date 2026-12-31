@@ -10,8 +10,6 @@ namespace play
 
 /// How fast its wings carry it, in parts of the speeds of its own book. In the game all flying is slower than on the pages.
 const GLIDES: f32 = 0.75
-/// No water is too deep for it.
-const SWIMS: f32 = 1000.0
 /// Whoever flies lower than this over mist or lava does not come down there.
 const ALOFT: f32 = 3.2
 /// The part of its best speed from which its wings carry it on.
@@ -40,7 +38,7 @@ const OFFSET: f32 = 8.0
 pub fn Limbs.swims(m: Limbs) -> bool { family_of(m.form) == DRAGONS && m.dragon.on == .Water }
 
 /// How much faster it is than at the beginning, on its feet and in the water, or on its wings.
-priv fn Limbs.haste(m: Limbs, b: hoozap_moves.Bird) -> f32 { b.swift / SWIFT * (if m.dragon.on == .Air { GLIDES } else { 1.0 }) }
+priv fn Limbs.haste(m: Limbs, b: hoozap_moves.Bird) -> f32 { if m.dragon.on == .Air { b.swift / SWIFT * GLIDES } else { m.quick(b) } }
 
 /// Takes over from the body where it is and what has happened to it.
 priv fn Limbs.mount(mut m: Limbs, b: hoozap_moves.Bird) {
@@ -119,9 +117,10 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
     b.failed += dt
     floor.near(b.x, b.z)
     let f = puddrake_moves.form(m.dragon.form)
-    let here = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32(), m.dragon.z, SWIMS)
-    if m.dragon.on != .Air { m.feel(m.dragon.feet(), here, SWIMS, mut floor, wood, dt) }
-    let w = rules.Wish { turn: wish.turn, climb: if m.dragon.on == .Air { wish.climb } else { 0.0 }, flap: wish.flap, dive: wish.dive, go: wish.go, aim: wish.aim }
+    let here = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32(), m.dragon.z, f)
+    if m.dragon.on != .Air { m.feel(m.dragon.feet(), here, f, mut floor, wood, dt) }
+    let (go, aim) = m.treads(f, here, m.dragon.on != .Ground, wish.go, wish.aim, dt)
+    let w = rules.Wish { turn: wish.turn, climb: if m.dragon.on == .Air { wish.climb } else { 0.0 }, flap: wish.flap, dive: wish.dive, go, aim }
     if wish.flap <= 0.05 { m.ready = true }
     if m.dragon.on == .Air {
         if wish.flap > 0.05 && m.ready && b.worn {
@@ -165,7 +164,7 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
 /// of `floor`, which also knows bridges and hanging rocks: nobody tells where those stand around another player.
 priv fn ground_for(known: bool, mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> (f32, f32) {
     if known {
-        let l = floor.lies(above, x, y + 0.2, z, SWIMS)
+        let l = floor.lies(above, x, y + 0.2, z, puddrake_moves.form(0))
         return if l.some { (l.ground, l.water) } else { (-1000.0, -1000.0) }
     }
     let biome = border.here(x, z)
@@ -359,7 +358,7 @@ fn Limbs.way_of_dragon(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird,
         if b.on == .Air { return .Some((0, std.f32.max(std.f32.min(wood.room(b, p.ways[0], p.far), p.far), 0.5))) }
         let here = m
         here.mount(b)
-        let free: Option<f32> = if m.dragon.on == .Leap { .None } else { .Some(here.open_way(here.dragon.feet(), mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, SWIMS, false)) }
+        let free: Option<f32> = if m.dragon.on == .Leap { .None } else { .Some(here.open_way(here.dragon.feet(), mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }
         // Up it goes from the top of the water, however deep it swims.
         let soles = b.y - b.body().stand().to_f64()
         let from = b
