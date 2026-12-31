@@ -146,7 +146,7 @@ const Title = (() => {
 
   const PATIENT = 6, words = $('parted');
   /** Korbi's words, 31 December 2026. */
-  const say = (p: Parted) => { words.children[0].textContent = `${p.name} is ready to depart`; words.children[1].textContent = `${p.kind} ${p.same} left`; words.children[2].textContent = `A total of ${p.still} left`; };
+  const say = (p: Parted) => { words.children[0].textContent = `You lost ${/^[aeiou]/i.test(p.name) ? 'an' : 'a'} ${p.name}`; words.children[1].textContent = `${p.kind} ${p.same} left`; words.children[2].textContent = `A total of ${p.still} left`; };
   /** On the black page the lost one appears in the blood of his drop and stays. */
   const waits = (dt: number) => {
     const p = parted[0]; part = 0; cuts = false; ask(Math.max(0, t - SHRINKS), -1); if (ride[1] < 1) { stage.gone(dt); return; } forest(false); if (!p) { depart(); return; } if (!p.there && t < PATIENT) return;
