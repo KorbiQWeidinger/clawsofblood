@@ -1,0 +1,86 @@
+/// The elements. Every creature has one and every attack has one, and when an attack hits, its own element meets the one of
+/// whoever it hits. A strong hit takes `STRONG` times as much, a weak one `WEAK` times, and all others what they always take.
+///
+/// A new element is one line in `element`: its name and what it is strong against. What it is weak against follows from
+/// the lines of the others. Creatures and attacks only name theirs, see `Life.element` and `Facts.element`.
+namespace hoozap_moves
+
+/// The elements by number. 0 is none: a practice crystal, for example, is even with everything. Numbers never change.
+pub const NO_ELEMENT: u32 = 0
+pub const STORM: u32 = 1
+pub const WATER: u32 = 2
+pub const FIRE: u32 = 3
+
+/// How many there are.
+pub const ELEMENTS: u32 = 3
+
+pub struct Element { pub name: str, pub beats: [u32; 2] = [NO_ELEMENT; 2] }
+
+/// The element with this number. One nobody knows, as another device may tell it, is none.
+pub fn element(number: u32) -> Element {
+    match number {
+        STORM => Element { name: "Storm", beats: [WATER, NO_ELEMENT] },
+        WATER => Element { name: "Water", beats: [FIRE, NO_ELEMENT] },
+        FIRE => Element { name: "Fire", beats: [STORM, NO_ELEMENT] },
+        _ => Element { name: "" },
+    }
+}
+
+/// How much a strong and a weak hit take, in parts of an even one.
+pub const STRONG: f32 = 1.25
+pub const WEAK: f32 = 0.80
+
+/// Whether an attack of element `a` is strong against somebody of element `b`.
+pub fn beats(a: u32, b: u32) -> bool {
+    if b == NO_ELEMENT { return false }
+    for k in element(a).beats { if k == b { return true } }
+    false
+}
+
+/// What an attack of element `attack` takes from somebody of element `target`, in parts of an even hit.
+pub fn meets(attack: u32, target: u32) -> f32 { if beats(attack, target) { STRONG } else if beats(target, attack) { WEAK } else { 1.0 } }
+
+test "every element has a name, and no two beat each other or themselves" {
+    for a in 1..ELEMENTS + 1 {
+        assert element(a).name != ""
+        assert meets(a, a) == 1.0
+        for b in 1..ELEMENTS + 1 {
+            assert !(beats(a, b) && beats(b, a))
+            // Strong one way is weak the other way.
+            assert (meets(a, b) == STRONG) == (meets(b, a) == WEAK)
+        }
+    }
+}
+
+test "every element beats somebody and is beaten by somebody" {
+    for a in 1..ELEMENTS + 1 {
+        let wins: u32 = 0
+        let losses: u32 = 0
+        for b in 1..ELEMENTS + 1 {
+            if beats(a, b) { wins += 1 }
+            if beats(b, a) { losses += 1 }
+        }
+        assert wins > 0 && losses > 0
+    }
+}
+
+test "without an element, or with one nobody knows, every hit is even" {
+    for a in 0..ELEMENTS + 1 {
+        for none in [NO_ELEMENT, 77u32] { assert meets(a, none) == 1.0 && meets(none, a) == 1.0 }
+    }
+}
+
+test "every attack takes more from who it is strong against, and less from who is strong against it" {
+    for kind in 1..KINDS + 1 {
+        if hurt(kind) == 0 { continue }
+        let of = facts(kind).element
+        for might in [1.0f32, 2.3, 5.0] {
+            let a = Attack { kind, might }
+            let even = a.takes(Life {}, hurt(kind))
+            for other in 1..ELEMENTS + 1 {
+                let there = a.takes(Life { element: other }, hurt(kind))
+                if beats(of, other) { assert there > even } else if beats(other, of) { assert there < even } else { assert there == even }
+            }
+        }
+    }
+}

@@ -53,6 +53,8 @@ pub struct Fighter {
     /// The shell around him that throws half of a hit back.
     pub shield: hoozap_moves.Shield = hoozap_moves.Shield {}
     pub level: u32 = 5
+    /// What he is made of. It decides which attacks are strong against him.
+    pub element: u32 = hoozap_moves.STORM
 }
 
 /// The attacks of fighter `who` before his first one. They are counted from his own number, so that no two in the world are
@@ -72,7 +74,7 @@ pub fn Fighter.glows(f: Fighter) -> f32 { if f.kind == hoozap_moves.STRIKE { WIN
 /// How he looks to the attacks of others. On his jump nothing can hit him. Attacks take no more than somebody has, so behind
 /// a shield, which halves what they take, he seems to have twice as much.
 pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) -> hoozap_moves.Life {
-    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if a.burst() > 0.0 { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck }
+    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if a.burst() > 0.0 { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
 }
 
 /// Lets `dt` seconds pass for his health.
@@ -314,8 +316,8 @@ pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE
 /// attack misses when it comes from the one who is to lose. All others hit or miss as always.
 pub fn near_end(l: hoozap_moves.Life, might: f32) -> bool {
     let most: i32 = 0
-    for kind in 1..hoozap_moves.KINDS + 1 { most = std.num.max(most, hoozap_moves.hurt(kind)) }
-    l.health.to_f32() <= most.to_f32() * might + 1.0
+    for kind in 1..hoozap_moves.KINDS + 1 { most = std.num.max(most, hoozap_moves.Attack { kind, might }.takes(l, hoozap_moves.hurt(kind))) }
+    l.health <= most + 1
 }
 
 /// Whether he goes for strangers by himself. The others only fight back.
