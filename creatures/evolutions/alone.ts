@@ -23,7 +23,7 @@
     Look.wear(form.kin(seed));
     Inspect({
       title, inspiration: 'inspiration.png', home, near: 3.5, distant: 28, draw,
-      parts: (snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ...(name === 'coralray' ? [] : [['Feet', 4], ['Bare skin', 9]] as const)] as const).map(([name, id]) => ({ name, id })),
+      parts: (name === 'coralray' ? [] : snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : [['Body', 0], ['Head', 1], ['Wings', 2], ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
       toggles: [...(name === 'puddrake' || name === 'coralray' ? [] : [{ name: snake ? 'Stretch out' : 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((it.ni + it.nh) / 3).toLocaleString('en')]],
     });
