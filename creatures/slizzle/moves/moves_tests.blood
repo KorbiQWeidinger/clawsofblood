@@ -12,10 +12,10 @@ priv fn shore(_x: f64, z: f64) -> rules.Spot { rules.Spot { depth: 1.0, kind: if
 test "from standing it uncoils, gathers its full speed and goes where it is sent" {
     for stage in 0..FORMS {
         let s = Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
-        for _ in 0..180 { s.step(rules.Wish { aim: 1.2, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+        for _ in 0..180 { s.step(rules.Wish { aim: 1.2, go: 1.0 }, Around.of(s, EASY, { x, z => rock(x, z) }), DT) }
         assert s.speed > form(stage).run * 0.95 && s.speed <= form(stage).run && s.out > 0.95
         assert (s.yaw - 1.2).abs() < 0.05 && s.x > s.z && s.y == 0.0
-        for _ in 0..240 { s.step(rules.Wish {}, Around.of(s, { x, z => rock(x, z) }), DT) }
+        for _ in 0..240 { s.step(rules.Wish {}, Around.of(s, EASY, { x, z => rock(x, z) }), DT) }
         assert s.speed == 0.0 && s.out < 0.05
     }
 }
@@ -32,7 +32,7 @@ test "it never touches water, however it is sent into it" {
             for i in 0..900 {
                 // The player pushes toward the water all the time, and now and then to and fro.
                 let turn: f32 = if i % 240 > 200 { 2.0 } else { 0.0 }
-                s.step(rules.Wish { aim: aim + turn, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+                s.step(rules.Wish { aim: aim + turn, go: 1.0 }, Around.of(s, EASY, { x, z => shore(x, z) }), DT)
                 assert s.z < 6.0
                 for p in s.trail { assert p[2] < 6.0 }
             }
@@ -44,11 +44,11 @@ test "sent straight at the water it rears up before it, and can still get away" 
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
     let most: f32 = 0.0
     for _ in 0..240 {
-        s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT)
+        s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, EASY, { x, z => shore(x, z) }), DT)
         most = std.f32.max(most, s.recoil)
     }
     assert most > 0.5
-    for _ in 0..240 { s.step(rules.Wish { aim: std.f32.PI, go: 1.0 }, Around.of(s, { x, z => shore(x, z) }), DT) }
+    for _ in 0..240 { s.step(rules.Wish { aim: std.f32.PI, go: 1.0 }, Around.of(s, EASY, { x, z => shore(x, z) }), DT) }
     assert s.z < -2.0 && s.recoil < 0.05
 }
 
@@ -56,7 +56,7 @@ test "it does not go through what is solid, nor up what is too steep" {
     for steep in [false, true] {
         let s = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
         for _ in 0..400 {
-            s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, { _, z => if steep { rules.Spot { height: if z > 4.0 { (z - 4.0).to_f32() * 3.0 } else { 0.0 } } } else { rules.Spot { solid: z > 4.0 } } }), DT)
+            s.step(rules.Wish { aim: 0.0, go: 1.0 }, Around.of(s, EASY, { _, z => if steep { rules.Spot { height: if z > 4.0 { (z - 4.0).to_f32() * 3.0 } else { 0.0 } } } else { rules.Spot { solid: z > 4.0 } } }), DT)
             assert s.z < 4.2
         }
     }
@@ -64,7 +64,7 @@ test "it does not go through what is solid, nor up what is too steep" {
 
 test "the body follows the way it came" {
     let s = Snake.at(2, 0.0, 0.0, 0.0, 0.0)
-    for i in 0..600 { s.step(rules.Wish { aim: 0.9 * std.f32.sin(i.to_f32() * DT), go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), DT) }
+    for i in 0..600 { s.step(rules.Wish { aim: 0.9 * std.f32.sin(i.to_f32() * DT), go: 1.0 }, Around.of(s, EASY, { x, z => rock(x, z) }), DT) }
     let came = s.came()
     assert came[0] == [0.0, 0.0, 0.0]
     let pace = body(2).pace()
@@ -80,7 +80,7 @@ test "however the time is cut, it comes to nearly the same place" {
     let far: [f64; 2] = [0.0; 2]
     for (k, steps) in [(0u64, 30u32), (1, 120)] {
         let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
-        for _ in 0..steps * 3 { s.step(rules.Wish { aim: 0.5, go: 1.0 }, Around.of(s, { x, z => rock(x, z) }), 1.0 / steps.to_f32()) }
+        for _ in 0..steps * 3 { s.step(rules.Wish { aim: 0.5, go: 1.0 }, Around.of(s, EASY, { x, z => rock(x, z) }), 1.0 / steps.to_f32()) }
         far[k] = s.z
     }
     assert (far[0] - far[1]).abs() < 0.6
@@ -93,7 +93,7 @@ test "the portal opens to the second form: about 25 metres, 40 for the last one,
         let s = Snake.at(stage, 3.0, 0.0, 0.0, 0.0)
         assert s.may_pass(0.0, 99.0, { x, z => rock(x, z) }) == .Some(0.0)
         let a = Attack {}.open(s, 0.0, 99.0, 0.0)
-        while a.on() { a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT) }
+        while a.on() { a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT) }
         assert a.through && (s.x - 3.0).abs() < 0.01
         // The portal itself takes it exactly as far as it says; the rest it has slithered.
         assert (s.z.to_f32() - far - s.gone).abs() < 0.05
@@ -120,7 +120,7 @@ test "of the two pictures of a snake in a portal each shows what the other leave
         let q = a.plane(s, true)
         if p[2] == -q[2] && p[3] == -q[3] && p[2].abs() == 1.0 { good += 1 }
         frames += 1
-        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
+        a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT)
     }
     assert good == frames && frames > 60
     assert a.plane(s, false) == [0.0; 4]
@@ -142,7 +142,7 @@ priv fn done(kind: u32, at: [f64; 3], aimed: [f64; 3]) -> f32 {
     let sum: f32 = 0.0
     while a.on() {
         let was = a.time
-        a.step(mut s, Around.of(s, { x, z => rock(x, z) }), DT)
+        a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT)
         sum += a.touch(was, at, 0.4)
     }
     sum
@@ -177,7 +177,7 @@ test "whoever flies high is safe from the wave, and whoever leaves in time from 
 test "a lunge stops before water" {
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
     let a = Attack {}.begin(BLAZE_LUNGE, s, [0.0, 0.5, 9.0], clear(s, 0.0, 9.0, { x, z => shore(x, z) }))
-    while a.on() { a.step(mut s, Around.of(s, { x, z => shore(x, z) }), DT) }
+    while a.on() { a.step(mut s, Around.of(s, EASY, { x, z => shore(x, z) }), DT) }
     assert s.z < 6.0 && s.z > 4.5
 }
 

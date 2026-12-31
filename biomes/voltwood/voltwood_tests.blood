@@ -548,3 +548,18 @@ test "far from the start the land is islands in open mist, a quarter to a half o
         assert empty > 900 && empty < 1800
     }
 }
+
+test "the roots one stands on are the ones that are drawn" {
+    for shape in [0u32, 1, 2, 3, 4, NEST, DEAD, DEAD + 1, STUMP] {
+        let all = roots(shape)
+        assert all.len() >= 6
+        let drawn = carved_shape(shape, 0)
+        for root in all {
+            // Bark is no further from the middle of a root than it is thick.
+            let (p, r) = (root.p[4], root.r[4])
+            let near: f32 = 99.0
+            for d in drawn.clay.dots { near = std.f32.min(near, d.pos.sub(p).length()) }
+            assert near < r * 1.25 + 0.15
+        }
+    }
+}

@@ -292,3 +292,38 @@ test "whoever springs over an edge and lets go is back on firm ground soon" {
         assert !m.air
     }
 }
+
+/// Land made of steps: flat, but `rise` metres higher from four metres ahead on.
+priv fn step_of(rise: f32, z: f64) -> rules.Spot { rules.Spot { height: if z > 4.0 { rise } else { 0.0 } } }
+
+test "a face of up to three metres is part of a snake's way, up and down" {
+    for stage in 0..3u64 {
+        for rise in [0.3f32, 1.1, 2.8, -0.6, -2.5] {
+            let s = slizzle_moves.Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
+            let near = slizzle_moves.Around.of(s, slizzle_moves.CLIMBS, { _, z => step_of(rise, z) })
+            assert near.free[1] == slizzle_moves.FEEL
+            if rise > 0.0 { assert (near.face.far - 4.0).abs() < 0.06 && (near.face.top - rise).abs() < 0.001 } else { assert near.face.far > 100.0 }
+        }
+        let s = slizzle_moves.Snake.at(stage, 0.0, 0.0, 0.0, 0.0)
+        for rise in [3.3f32, -5.5] { assert (slizzle_moves.Around.of(s, slizzle_moves.CLIMBS, { _, z => step_of(rise, z) }).free[1] - 4.0).abs() < 0.26 }
+        // Somebody tired only takes the easy ones.
+        assert slizzle_moves.Around.of(s, slizzle_moves.EASY, { _, z => step_of(1.1, z) }).free[1] == slizzle_moves.FEEL
+        assert slizzle_moves.Around.of(s, slizzle_moves.EASY, { _, z => step_of(1.6, z) }).free[1] < 4.01
+    }
+}
+
+test "a root is solid up to its top, and nothing is above it" {
+    let up: u32 = 0
+    let w = Wood { roots: [voltwood.roots(0)] }
+    w.plant(voltwood.Prop { x: 0.0, y: 3.0, z: 0.0, shape: 0, turn: 0.7, size: 1.0, beat: 0.0 })
+    for way in 0..40u32 {
+        let (s, c) = std.f64.sin_cos(way.to_f64() * 0.157)
+        for r in [4.5f64, 6.0, 7.5] {
+            let top = w.root(s * r, 3.0, c * r) ?? -9.0
+            if top < 3.4 { continue }
+            up += 1
+            assert top < 7.0 && w.in_root(s * r, 3.1, c * r) && w.in_root(s * r, top - 0.05, c * r) && !w.in_root(s * r, top + 0.05, c * r)
+        }
+    }
+    assert up >= 8 && up < 100
+}

@@ -26,10 +26,20 @@ const FEELS: f32 = 0.05
 const ARC: f32 = 1.6
 /// A step down deeper than this he falls.
 const EDGE: f32 = 0.8
+/// What a climb costs for each metre beyond the easy ones, in parts of the stamina at the beginning.
+const CLIMB_COST: f32 = 0.08
+/// How far above him he still sees ground that steps may lead up to, in metres.
+const SEES_UP: f32 = 7.0
+/// How fast he climbs, in parts of his speed over the ground.
+const CLIMB_SPEED: f32 = 0.75
 /// With less room than this ahead of him he lunges up instead, in metres.
 const WALLED: f32 = 2.5
 /// The shortest leap there is, in metres.
 const LEAST: f32 = 1.5
+
+/// At a face he goes up along it, over its edge, or down it.
+@derive(Copy, std.Eq)
+enum Climb { No, Up, Over, Down }
 
 @derive(Copy)
 pub struct Limbs {
@@ -61,6 +71,10 @@ pub struct Limbs {
     level: f32 = 1.0
     /// How many leaps he has made since he last lay on something.
     pub leaps: u32 = 0
+    /// What he does at a face, how high its top lies, and how far he still goes on at that height.
+    face: Climb = .No
+    high: f32 = 0.0
+    left: f32 = 0.0
     /// A water dragon, how it holds itself, and how the ground slopes under it, see dragons.blood.
     pub dragon: puddrake_moves.Dragon = puddrake_moves.Dragon {}
     posture: puddrake_moves.Pose = puddrake_moves.Pose {}
@@ -85,11 +99,20 @@ pub fn Floor.bears(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: 
 priv fn holds_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> Step {
     let s = floor.bears(wood.above, x, y, z)
     if wood.seat(x, y, z) is .Some(high) { if !s.some || high > s.high { return Step { high, some: true } } }
+    if wood.root(x, y, z) is .Some(high) {
+        if high > y + EDGE { return Step {} }
+        if !s.some || high > s.high { return Step { high, some: true } }
+    }
     s
 }
 
 /// What the land is like at a place, for somebody whose feet are at height `y`.
 priv fn felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let low = felt_at(mut floor, wood, x, y, z)
+    // What he can't stand on there may lead up.
+    if low.solid { felt_at(mut floor, wood, x, y + SEES_UP, z) } else { low }
+}
+priv fn felt_at(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
     let s = holds_up(mut floor, wood, x, y, z)
     if !s.some { return rules.Spot { height: y, solid: true } }
     // Water throws him out as soon as he touches it, so all of it counts as deep.
@@ -242,7 +265,7 @@ priv fn Limbs.tell(m: Limbs, mut b: hoozap_moves.Bird, quick: f32) {
     b.y = s.y + b.body().stand().to_f64()
     b.z = s.z
     b.yaw = bearing(s.yaw)
-    b.speed = s.speed * quick
+    b.speed = if m.face == .Up || m.face == .Down { 0.0 } else { s.speed * quick }
     b.climb = if m.air { std.f32.clamp(std.f32.atan2(m.up, std.f32.max(b.speed, 3.0)), -0.6, 0.6) } else { 0.0 }
     b.spin = -s.spin
     b.low = b.body().stand()
@@ -307,7 +330,7 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
     } else {
         m.fresh = false
         b.breathe(dt)
-        m.crawl(wish, busy, mut floor, wood, quick, dt)
+        m.crawl(mut b, wish, busy, mut floor, wood, quick, dt)
     }
     m.pushed(mut b, mut floor, wood, dt)
     m.tell(mut b, quick)
@@ -374,6 +397,15 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
         m.snake.fly(math.Vec3.new(dx, (y - m.snake.y).to_f32(), dz), (SAGS + std.f32.max(0.0, -up)) * dt, [low; 24])
         return false
     }
+    let rises = (y - m.snake.y).to_f32()
+    if rises.abs() > std.f32.max(0.02, far * 1.5) && rises.abs() < 4.0 {
+        // He climbs, and so does his body.
+        m.snake.rise(rises, dt)
+        m.snake.x = b.x
+        m.snake.z = b.z
+        m.snake.yaw = bearing(b.yaw)
+        return false
+    }
     if far > 0.001 && far <= 12.0 {
         m.snake.yaw = std.f32.atan2(dx, dz)
         m.snake.slide(far, y.to_f32())
@@ -408,12 +440,29 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
 }
 
 /// Over the ground, by the snakes' own rules.
-priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
+priv fn Limbs.crawl(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wish, busy: bool, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
     let y = m.snake.y.to_f32()
-    let here = holds_up(mut floor, wood, m.snake.x, y, m.snake.z)
-    if !here.some || y - here.high > EDGE {
+    let here = holds_up(mut floor, wood, m.snake.x, y + slizzle_moves.EASY - EDGE, m.snake.z)
+    let keeps = slizzle_moves.body(m.snake.stage).keeps()
+    let wants = !busy && wish.go > 0.05 && slizzle_moves.round_turn(bearing(wish.aim) - m.snake.yaw).abs() < 1.3
+    let fast = slizzle_moves.form(m.snake.stage).run * CLIMB_SPEED * quick * dt
+    let deep = y - here.high
+    if busy { m.face = .No }
+    if m.face == .No && !busy && here.some && m.near.ground - here.high > 0.15 + slizzle_moves.STEEP * m.snake.speed * quick * dt {
+        // An edge: his neck goes on a little, so that his body has room to follow him down.
+        m.face = .Over
+        m.high = y
+        m.left = keeps
+    }
+    if m.face == .Up && !wants { m.face = .Down }
+    if m.face == .Over && (deep < 0.15 || m.left <= 0.0) {
+        m.face = if deep < 0.15 { .No } else { .Down }
+        m.felt = 0.0
+    }
+    if !here.some || deep > (if busy { slizzle_moves.EASY + 0.3 } else if m.face == .No { EDGE } else if m.face == .Over { 1.0e3 } else { slizzle_moves.CLIMBS + 0.2 }) {
         m.air = true
         m.up = 0.0
+        m.face = .No
         return
     }
     if here.wet > 0.06 {
@@ -427,10 +476,28 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
     }
     m.felt -= dt
     if m.felt <= 0.0 {
-        m.near = slizzle_moves.Around.of(m.snake, { x, z => felt(mut floor, wood, x, y, z) })
+        // Too tired for a high wall he does not begin with it.
+        let up = if m.face == .No && b.too_tired((slizzle_moves.CLIMBS - slizzle_moves.EASY) * CLIMB_COST * b.toll) { slizzle_moves.EASY } else { slizzle_moves.CLIMBS }
+        m.near = slizzle_moves.Around.of(m.snake, up, { x, z => felt(mut floor, wood, x, y, z) })
         m.felt = FEELS
     }
-    m.near.ground = here.high
+    m.near.ground = if m.face == .Over { m.high } else { here.high }
+    let next = m.near.face
+    if wants && (m.face == .No || m.face == .Over) && next.top > y + 0.15 && next.far - m.snake.speed * quick * dt <= keeps {
+        m.face = .Up
+        m.high = next.top
+        m.left = next.far + next.wide + 0.1
+        b.stamina -= std.f32.max(0.0, next.top - y - slizzle_moves.EASY) * CLIMB_COST * b.toll / b.reserve
+    }
+    if m.face == .Up || m.face == .Down {
+        let to = if m.face == .Up { m.high - y } else { here.high - y }
+        m.snake.rise(std.f32.clamp(to, -fast, fast), dt)
+        if to.abs() <= fast {
+            m.face = if m.face == .Up { .Over } else { .No }
+            m.felt = 0.0
+        }
+        return
+    }
     if m.sinks > 0.0 {
         m.sinks -= dt
         for i in 0..m.snake.trail.len() {
@@ -446,13 +513,19 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
     let was = m.snake.gone
     let through = m.act.through
     m.act.step(mut m.snake, m.near, dt)
-    if m.act.through != through { m.felt = 0.0 }
+    if m.act.through != through {
+        m.felt = 0.0
+        m.near.ground = m.snake.y.to_f32()
+    }
     if !busy {
         let go = wish.go * (if wish.dive > 0.5 { 0.4 } else { 1.0 })
         m.snake.step(rules.Wish { aim: bearing(wish.aim), go }, m.near, dt * quick)
     }
     // Until he feels again he remembers how much of the free way he has used up.
-    for i in 0..3 { m.near.free[i] = std.f32.max(0.0, m.near.free[i] - (m.snake.gone - was)) }
+    let gone = m.snake.gone - was
+    for i in 0..3 { m.near.free[i] = std.f32.max(0.0, m.near.free[i] - gone) }
+    m.near.face.far -= gone
+    m.left -= gone
 }
 
 /// Through the air: he keeps his way, and the stick bends it.
@@ -518,6 +591,8 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
                 m.spat_out(1.8)
             } else {
                 m.snake.y = below.high.to_f64()
+                m.near.ground = below.high
+                m.face = .No
                 b.fell = -m.up
                 m.air = false
                 m.thrown = false
