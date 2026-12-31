@@ -160,7 +160,9 @@ pub fn Land.falls(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Fall> {
                     let gx = l.shore(x + e, z).s - l.shore(x - e, z).s
                     let gz = l.shore(x, z + e).s - l.shore(x, z - e).s
                     let d = unit3(v3(-gx, 0.0, -gz))
-                    if d.x * c.dx + d.z * c.dz > 0.45 { out.push(Fall { x, z, ox: d.x, oz: d.z, wide: c.wide, top: lie(q, x, z), run: 24.0 }) }
+                    // The land sinks toward another biome and its cliffs with it: there no water ever fell.
+                    let whole = own(x - (d.x * 8.0).to_f64(), z - (d.z * 8.0).to_f64()) == 1.0 && own(x + (d.x * 33.0).to_f64(), z + (d.z * 33.0).to_f64()) == 1.0
+                    if whole && d.x * c.dx + d.z * c.dz > 0.45 { out.push(Fall { x, z, ox: d.x, oz: d.z, wide: c.wide, top: lie(q, x, z), run: 24.0 }) }
                 }
             }
             had = inland

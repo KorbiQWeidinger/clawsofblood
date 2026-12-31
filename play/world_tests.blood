@@ -235,6 +235,24 @@ test "the one world: a snake stands on bridges and hanging rocks, high above the
     assert false
 }
 
+test "the one world: a frozen fall hangs on its cliff, also where the mountains sink toward a border" {
+    if !border.OPEN { return }
+    let n: u64 = 0
+    for i in -24i64..24 {
+        for j in -24i64..24 {
+            let (x0, z0) = (i.to_f64() * 100.0, j.to_f64() * 100.0)
+            if border.within(border.RIMEFALL, x0 + 50.0, z0 + 50.0) < -80.0 { continue }
+            for f in rimefall.Land.near(x0, z0, x0 + 100.0, z0 + 100.0).falls(x0, z0, x0 + 100.0, z0 + 100.0) {
+                // Behind its edge the land is about as high as the ice, and its foot stands where the fjord still has all its water.
+                assert spot(border.RIMEFALL, f.x - (f.ox * 5.0).to_f64(), f.z - (f.oz * 5.0).to_f64()).top() > f.top - 6.0
+                assert rimefall.own(f.x + (f.ox * 33.0).to_f64(), f.z + (f.oz * 33.0).to_f64()) == 1.0
+                n += 1
+            }
+        }
+    }
+    assert n > 40
+}
+
 test "the one world: where a bridge ends inside a wall, one stands on the wall" {
     if !border.OPEN { return }
     let n: u64 = 0
