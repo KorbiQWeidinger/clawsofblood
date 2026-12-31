@@ -1,9 +1,12 @@
 /// Where a player comes into the world: near others but not on top of them, low over the ground of an island, with trees
-/// around that take on his light, and with a free way up and out. Nobody else online: always the same clearing.
+/// around that take on his light, and with a free way up and out. A new visit begins in a biome drawn by lot; whoever was beaten
+/// comes back in the kind of biome he was beaten in.
 namespace play
 
 /// Nobody appears closer to another player than this, in metres.
 pub const APART: f64 = 500.0
+/// So much farther away a place is looked for, because somebody without wings may still be moved a little, see [[land]].
+const SPARE_WAY: f64 = 8.0
 /// And, while there is room, not further from the nearest one than this.
 pub const NEAR: f64 = 800.0
 /// How far from a friend whose invite was opened.
@@ -12,11 +15,13 @@ pub const FRIEND: [f64; 2] = [42.0, 62.0]
 @derive(Copy)
 pub struct Spot { pub x: f64, pub y: f64, pub z: f64, pub yaw: f32 }
 
-/// Between two old trees, with the forest open ahead.
+/// Between two old trees, with the forest open ahead: where one begins in Voltwood with nobody else online.
 pub const HOME: Spot = Spot { x: -52.08, y: 13.39, z: -256.22, yaw: 2.45 }
 
 /// How far ahead the way has to be free, in metres, how high over the ground he is born, and how steeply he leaves.
 const AHEAD: f32 = 50.0
+/// How far inside a biome he appears, in metres, so that he sees where he is.
+const WELL_IN: f32 = 60.0
 const LOW: f32 = 4.4
 const RISE: f32 = 0.30
 
@@ -35,6 +40,8 @@ priv fn look_at(x: f64, z: f64, yaw: f32) -> Option<(f64, f32)> {
     if y > ROOF[0] - 25.0 { return .None }
     let w = Wood {}
     w.beyond(x, z)
+    // No bridge right over him.
+    if w.above.top(x, y + 14.0, z) is .Some(_) { return .None }
     let trees: f32 = 0.0
     let r: f64 = 62.0
     for p in voltwood.props_in(x - r, z - r, x + r, z + r) {
@@ -71,8 +78,8 @@ pub fn nearest(all: Vec<(f64, f64)>, x: f64, z: f64) -> f64 {
 }
 
 /// The best of the first few free places in a ring around `(x, z)`, looking at its middle. The ring grows outward when it
-/// holds none. No place is closer to anybody in `all` than `apart`. With `home` it lies in Voltwood, where Hoozaps are born.
-priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64, grow: f64, home: bool, mut c: voltwood.Cloud) -> Option<Spot> {
+/// holds none. No place is closer to anybody in `all` than `apart`. It lies well inside `biome`, or anywhere if that is 0.
+priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64, grow: f64, biome: u32, mut c: voltwood.Cloud) -> Option<Spot> {
     let best = HOME
     let most: f32 = -1.0
     let found: u64 = 0
@@ -82,7 +89,7 @@ priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64,
         let (s, k) = std.f32.sin_cos(a)
         let px = x + s.to_f64() * far
         let pz = z + k.to_f64() * far
-        if nearest(all, px, pz) < apart || home && border.OPEN && border.within(border.VOLTWOOD, px, pz) < 60.0 { continue }
+        if nearest(all, px, pz) < apart || biome != 0 && border.OPEN && border.within(biome, px, pz) < WELL_IN { continue }
         // He looks at them, give or take a little.
         let yaw = std.f32.atan2(-s, k) + c.range(-0.3, 0.3)
         let .Some((y, good)) = look_at(px, pz, yaw) else { continue }
@@ -91,15 +98,39 @@ priv fn ring(x: f64, z: f64, lo: f64, hi: f64, all: Vec<(f64, f64)>, apart: f64,
             most = good
             best = Spot { x: px, y, z: pz, yaw }
         }
+        // Outside Voltwood no trees are counted, so all places are equally good.
+        if border.here(px, pz) != border.VOLTWOOD { break }
         if most >= 2.4 || found >= 3 || most >= 0.8 && t > 300 { break }
     }
     if found > 0 { .Some(best) } else { .None }
 }
 
-/// A place 500 to 800 metres from a group of the players at `all`, chosen by `seed`.
-pub fn place(all: Vec<(f64, f64)>, seed: u32) -> Spot {
-    if all.len() == 0 { return HOME }
+/// The biome a new visit begins in: each as often as the others.
+pub fn lot(seed: u32) -> u32 { if border.OPEN { border.ALL[(hoozap_moves.dice(61, seed) * border.ALL.len().to_f32()).to_u64() % border.ALL.len()] } else { border.VOLTWOOD } }
+
+/// A free place in the field of `biome` nearest to `(x, z)`, whoever else is there.
+priv fn field_near(biome: u32, x: f64, z: f64, mut c: voltwood.Cloud) -> Spot {
+    let best = border.field(0, 0)
+    let least: f64 = 1.0e18
+    let i = std.f64.round(x / border.FIELD).to_i64()
+    let j = std.f64.round(z / border.FIELD).to_i64()
+    for a in -2i64..=2 {
+        for b in -2i64..=2 {
+            let f = border.field(i + a, j + b)
+            let far = nearest([(x, z)], f.x, f.z)
+            if f.biome != biome || far >= least { continue }
+            least = far
+            best = f
+        }
+    }
+    ring(best.x, best.z, 0.0, 400.0, [], 0.0, 10.0, biome, mut c) ?? HOME
+}
+
+/// A place in `biome` for somebody new, chosen by `seed`: 500 to 800 metres from a group of the players at `all`, or as little
+/// farther away as the biome allows.
+pub fn place(all: Vec<(f64, f64)>, biome: u32, seed: u32) -> Spot {
     let c = voltwood.Cloud.new(seed * 2 + 1)
+    if all.len() == 0 { return if biome == border.VOLTWOOD { HOME } else { field_near(biome, 0.0, 0.0, mut c) } }
     // One of them, then the middle of everybody close to that one.
     let one = all[(c.unit() * all.len().to_f32()).to_u64() % all.len()]
     let (x, z, n) = (0.0f64, 0.0f64, 0.0f64)
@@ -109,13 +140,13 @@ pub fn place(all: Vec<(f64, f64)>, seed: u32) -> Spot {
         z += p.1
         n += 1.0
     }
-    match ring(x / n, z / n, APART, NEAR, all, APART, 90.0, true, mut c) {
+    match ring(x / n, z / n, APART + SPARE_WAY, NEAR, all, APART + SPARE_WAY, 90.0, biome, mut c) {
         .Some(s) => s,
         // So many that no ring is free: beyond the last of them.
         .None => {
             let far: f64 = 0.0
             for p in all { far = std.f64.max(far, nearest([(x / n, z / n)], p.0, p.1)) }
-            ring(x / n, z / n, far + APART, far + NEAR, all, APART, 90.0, true, mut c) ?? HOME
+            ring(x / n, z / n, far + APART + SPARE_WAY, far + NEAR, all, APART + SPARE_WAY, 90.0, biome, mut c) ?? field_near(biome, x / n, z / n, mut c)
         },
     }
 }
@@ -129,12 +160,14 @@ priv fn put_spot(mut out: [f64], s: Spot) -> u32 {
     1
 }
 
-/// Writes x, y, z and yaw of a place to appear at. `players` holds x and z of everybody known.
+/// Writes x, y, z and yaw of a place to appear at. `players` holds x and z of everybody known. With `back` the last
+/// of them is where the player himself was, and he appears in the same kind of biome; otherwise the biome is drawn by lot.
 @export("play_spawn")
-pub fn spawn(mut out: [f64], players: [f64], seed: u32) -> u32 {
+pub fn spawn(mut out: [f64], players: [f64], back: u32, seed: u32) -> u32 {
     let all: Vec<(f64, f64)> = []
     for i in 0..players.len() / 2 { all.push((players[i * 2], players[i * 2 + 1])) }
-    put_spot(mut out, place(all, seed))
+    let biome = if back != 0 && all.len() > 0 { border.here(all[all.len() - 1].0, all[all.len() - 1].1) } else { lot(seed) }
+    put_spot(mut out, place(all, biome, seed))
 }
 
 /// Writes a place about 50 metres from a friend.
@@ -142,20 +175,32 @@ pub fn spawn(mut out: [f64], players: [f64], seed: u32) -> u32 {
 pub fn beside(mut out: [f64], x: f64, y: f64, z: f64, seed: u32) -> u32 {
     let c = voltwood.Cloud.new(seed * 2 + 1)
     let _ = y
-    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, false, mut c) ?? HOME)
+    put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, 0, mut c) ?? HOME)
 }
 
-/// Moves a place of the two above to dry ground nearby and just above it, for form `which` if it has no wings. Returns 1 if it did.
+/// Moves a place of the two above to dry ground nearby and just above it, for form `which` if it has no wings. It stays in the
+/// same biome, off the lava, and clear of trunks and rocks. Returns 1 if it did.
 @export("play_land")
-pub fn land(which: u32, mut out: [f64], seed: u32) -> u32 {
-    if family_of(which) == OWLS || out.len() < 4 { return 0 }
+pub fn land(which: u32, mut out: [f64], seed: u32) -> u32 { if grounded(which, mut out, seed) { 1 } else { 0 } }
+
+fn grounded(which: u32, mut out: [f64], seed: u32) -> bool {
+    if family_of(which) == OWLS || out.len() < 4 { return false }
+    let biome = border.here(out[0], out[2])
     // As the wild ones look for their home, farther away each time.
     for wide in [6.0f32, 20.0, 45.0, 90.0] {
-        let .Some(w) = settle_on_foot(which, seed, (out[0], out[2]), wide, 1) else { continue }
-        out[0] = w.bird.x
-        out[1] = w.bird.y + 0.8
-        out[2] = w.bird.z
-        return 1
+        for k in 0..4u32 {
+            let .Some(w) = settle_on_foot(which, seed + k * 7919, (out[0], out[2]), wide, 1) else { continue }
+            let b = w.bird
+            if border.here(b.x, b.z) != biome || too_deep(b.x, b.z) { continue }
+            let wood = Wood {}
+            wood.beyond(b.x, b.z)
+            for p in voltwood.props_in(b.x - 20.0, b.z - 20.0, b.x + 20.0, b.z + 20.0) { wood.plant(p) }
+            if wood.taken(b.x, b.y.to_f32() + 0.8, b.z, 0.0, GIRTH) { continue }
+            out[0] = b.x
+            out[1] = b.y + 0.8
+            out[2] = b.z
+            return true
+        }
     }
-    0
+    false
 }

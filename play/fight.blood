@@ -76,7 +76,7 @@ pub fn Fighter.glows(f: Fighter) -> f32 { if facts(f.kind).place == hoozap_moves
 /// How he looks to the attacks of others. On his jump nothing can hit him. Attacks take no more than somebody has, so behind
 /// a shield, which halves what they take, he seems to have twice as much.
 pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) -> hoozap_moves.Life {
-    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if hidden(a) { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
+    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), back: tail_of(b), evade: if hidden(a) { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
 }
 
 /// Lets `dt` seconds pass for his health.
@@ -348,9 +348,8 @@ pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE
 /// attack misses when it comes from the one who is to lose, who has `form`. All others hit or miss as always.
 pub fn near_end(l: hoozap_moves.Life, form: u32, might: f32) -> bool {
     let most: i32 = 0
-    let from = family_of(form) * rules.ATTACKS_EACH
-    for kind in from..from + rules.ATTACKS_EACH {
-        if exists(kind) && open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(l, facts(kind).hurt)) }
+    for kind in form_of(form).knows {
+        if open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(l, facts(kind).hurt)) }
     }
     l.health <= most + 1
 }

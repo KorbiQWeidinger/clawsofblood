@@ -14,7 +14,7 @@ priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
     if family_of(form) != SNAKES { return .None }
     let f = slizzle_moves.body(stage_of(form).to_u64())
     // Its middle is halfway up its neck.
-    let stands = f.rest * 0.62
+    let stands = f.middle()
     .Some(hoozap_moves.Body { unit: 1.0, ankle: stands, sole: 0.0, stands, large: f.rest * 1.5 + 0.2 })
 }
 
@@ -36,26 +36,48 @@ pub fn dress(mut b: hoozap_moves.Bird, which: u32) {
     if winged(which) && b.on == .Air {} else if family_of(which) != OWLS { b.on = .Ground } else if b.on == .Ground { b.on = .Air }
 }
 
+/// Where the middle of what he drags along behind him lies, seen from his own middle.
+pub fn tail_of(b: hoozap_moves.Bird) -> math.Vec3 {
+    if family_of(b.form) != SNAKES { return math.Vec3.new(0.0, 0.0, 0.0) }
+    let (s, c) = std.f32.sin_cos(b.yaw)
+    math.Vec3.new(-s, 0.0, c).scale(slizzle_moves.body(stage_of(b.form).to_u64()).long * 0.4)
+}
+
+/// Whether a form can fly in a biome (their numbers are in biomes/border). Everything that differs between those who can and
+/// those who can't asks here, so a new creature or biome only has to answer this.
+pub fn can_fly(form: u32, _biome: u32) -> bool { family_of(form) == OWLS || winged(form) }
+
+/// How much more a leap into the air costs him who has made `leaps` of them since he last stood somewhere: whoever can't fly
+/// where he is pays twice as much for each further one (Korbi, 31 December 2026).
+pub fn dearer(b: hoozap_moves.Bird, leaps: u32) -> f32 {
+    let k: f32 = 1.0
+    if !can_fly(b.form, border.here(b.x, b.z)) { for _ in 0..std.num.min(leaps, 10u32) { k *= 2.0 } }
+    k
+}
+
 /// Whether he is no owl, so that [[Limbs]] move him, on his wings too if he has any.
 pub fn walks(b: hoozap_moves.Bird) -> bool { family_of(b.form) != OWLS }
 /// Whether he goes where the stick points, by those rules: on the ground, in the water and in a leap.
 pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 
-/// The plain facts of an attack of any family.
-pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(match rules.family_of_attack(kind) { DRAGONS => puddrake_moves.facts(kind), SNAKES => slizzle_moves.facts(kind), _ => hoozap_moves.facts(kind) }) }
+/// The facts of an attack from the book it stands in. A new family adds a line here.
+priv fn book(kind: u32) -> rules.Facts {
+    match rules.family_of_attack(kind) {
+        DRAGONS => puddrake_moves.facts(kind),
+        SNAKES => slizzle_moves.facts(kind),
+        _ => hoozap_moves.facts(kind),
+    }
+}
+pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(book(kind)) }
 
 /// Whether the attack stands in a book at all, so that nothing invented comes in from another device.
-pub fn exists(kind: u32) -> bool { kind >= 1 && kind <= hoozap_moves.KINDS || kind >= puddrake_moves.FIRST && kind <= puddrake_moves.LAST || kind >= slizzle_moves.FIRST_KIND && kind < slizzle_moves.FIRST_KIND + slizzle_moves.KINDS }
+pub fn exists(kind: u32) -> bool { book(kind).number == kind }
 
 /// What a family begins with, by type.
-pub fn first(family: u32) -> [u32; 4] { match family { DRAGONS => puddrake_moves.form(0).begins, SNAKES => slizzle_moves.FIRST, _ => hoozap_moves.FIRST } }
+pub fn first(family: u32) -> [u32; 4] { form_of(family * rules.FORMS_EACH).begins }
 
-/// Whether somebody of this form and level can have attack `kind`.
-pub fn open_to(form: u32, kind: u32, level: u32) -> bool {
-    if family_of(form) == DRAGONS { return rules.family_of_attack(kind) == DRAGONS && exists(kind) && puddrake_moves.facts(kind).level <= level && puddrake_moves.form(stage_of(form)).can(kind) }
-    if family_of(form) != SNAKES { return hoozap_moves.open_at(kind, level) }
-    rules.family_of_attack(kind) == SNAKES && exists(kind) && slizzle_moves.facts(kind).level <= level && slizzle_moves.form(stage_of(form).to_u64()).can(kind)
-}
+/// Whether somebody of this form and level can have attack `kind`. Some attacks are shared by several families.
+pub fn open_to(form: u32, kind: u32, level: u32) -> bool { exists(kind) && book(kind).level <= level && form_of(form).can(kind) }
 
 /// The attack of each type somebody of this form and level has who would like to have `wish`.
 pub fn set_of(form: u32, wish: [u32; 4], level: u32) -> [u32; 4] {
@@ -72,8 +94,12 @@ pub fn hidden(a: hoozap_moves.Attack) -> bool {
 /// How far to the side somebody may be to be aimed at by a dash over the ground, as a cosine; `KEEPS` is for his target.
 const BOWS: f32 = 0.80
 const KEEPS: f32 = 0.34
-/// Over the ground nobody is reached who is higher than this, in metres.
-const TALL: f32 = 2.4
+/// Whoever is so much higher or lower than he is, in metres, he leaps at instead of going over the ground.
+const TALL: f32 = 1.2
+/// How steeply he leaps up when nobody is there: with the stick pushed all the way, without it, and where there is no room for
+/// that. And how steeply down when he wants to.
+const STEEP: [f32; 3] = [0.60, 1.31, 1.50]
+const DOWN: f32 = -0.95
 /// How late fire still counts as just arrived, in seconds.
 const DELAY: f32 = 0.1
 /// How far beside its target each goes when it misses: so far that nothing of what is seen touches him. A shot goes over him,
@@ -81,6 +107,9 @@ const DELAY: f32 = 0.1
 const CLEARS: f32 = 1.9
 const ASTRAY: f32 = 0.80
 fn past_by(kind: u32) -> f32 { if kind == slizzle_moves.METEOR { 7.5 } else if kind == slizzle_moves.ERUPTION { 4.0 } else { CLEARS * 0.5 } }
+
+/// From ground further below its target than this no fire reaches up to him, in metres. Then it begins in the air.
+const DEEPEST: f64 = 16.0
 
 /// Plans attack `kind` of any family, see `Attack.plan_at`.
 pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
@@ -92,31 +121,50 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
         if kind == slizzle_moves.FLAME_BREATH {
             // On which side the breath goes past him: the one he comes from, or he would fly into it.
             p.finds = 0
-            for l in lives { if l.who == p.aimed && p.ways[0].x * l.go.z - p.ways[0].z * l.go.x < 0.0 { p.finds = 1 } }
+            for l in lives { if l.who == p.aimed && l.passed(p.ways[0]) > 0.0 { p.finds = 1 } }
         }
         return p
     }
     dash_over(a, kind, b, wish, lives, kept)
 }
 
-/// A dash over the ground: where the stick points, or to whoever is there.
+/// A dash: where the stick points, or to whoever is there. The first way is the one over the ground, the others of a lunge lead
+/// up, see [[Limbs.way_of]].
 fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     let of = facts(kind)
     let yaw = if wish.go > 0.1 { wish.aim } else { b.yaw }
     let (s, c) = std.f32.sin_cos(yaw)
     let way = math.Vec3.new(s, 0.0, -c)
     let p = hoozap_moves.Plan { kind, of, ways: [way; 4], far: of.reach }
+    if kind == slizzle_moves.BLAZE_LUNGE {
+        for i in 1..4 {
+            // The further the stick is pushed, the flatter; with the flap button it is steep all the same.
+            let far = if wish.flap > 0.5 { 0.0 } else { hoozap_moves.sat(wish.go) }
+            let (up, on) = std.f32.sin_cos(if i == 1 { hoozap_moves.mix(STEEP[1], STEEP[0], far) } else { STEEP[i - 1] })
+            p.ways[i] = math.Vec3.new(s * on, up, -c * on)
+        }
+        if wish.dive > 0.5 {
+            let (up, on) = std.f32.sin_cos(DOWN)
+            p.ways[0] = math.Vec3.new(s * on, up, -c * on)
+        }
+    }
     if of.hurt == 0 { return p }
     let best = of.reach
     for l in lives {
-        let to = math.Vec3.new((l.x - b.x).to_f32(), 0.0, (l.z - b.z).to_f32())
+        let high = (l.y - b.y).to_f32()
+        let lunge = kind == slizzle_moves.BLAZE_LUNGE
+        let leaps = lunge && high.abs() > TALL
+        let to = math.Vec3.new((l.x - b.x).to_f32(), if leaps { high } else { 0.0 }, (l.z - b.z).to_f32())
         let far = to.length()
-        if l.health <= 0 || far < 0.3 || far > best || (l.y - b.y).to_f32().abs() > TALL { continue }
+        let flat = std.f32.sqrt(to.x * to.x + to.z * to.z)
+        if l.health <= 0 || flat < 0.3 || far > best || !lunge && high.abs() > TALL * 2.0 { continue }
+        // The buttons for up and down say where he wants to go.
+        if lunge && (wish.dive > 0.5 && high > TALL || wish.flap > 0.5 && high <= TALL) { continue }
         let on = to.scale(1.0 / far)
-        if on.dot(way) < (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
+        if !(leaps && flat < 1.5 && (wish.go <= 0.1 || on.dot(way) > 0.0)) && on.dot(way) < flat / far * (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
         best = far
         // It goes to where he will be when it comes by, unless he comes by himself before that.
-        let ahead = to.add(math.Vec3.new(l.go.x, 0.0, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else { 0.15 })))
+        let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else { 0.15 })))
         if ahead.dot(on) > 0.3 {
             far = std.f32.min(ahead.length(), of.reach)
             on = ahead.scale(1.0 / ahead.length())
@@ -125,11 +173,12 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         p.chance = hoozap_moves.chance_within(of.reach, l, on, far)
         p.missed = hoozap_moves.dice(a.mark + 1, l.who) >= p.chance
         p.far = std.f32.min(far + 1.2, of.reach)
-        // Past him, on the side he comes from.
-        let side = if on.x * l.go.z - on.z * l.go.x > 0.0 { -1.0 } else { 1.0f32 }
-        let bent = if p.missed { side * std.f32.atan((l.wide + 1.8) / far) } else { 0.0 }
-        let (sb, cb) = std.f32.sin_cos(bent)
-        p.ways = [math.Vec3.new(on.x * cb - on.z * sb, 0.0, on.z * cb + on.x * sb); 4]
+        p.finds = if leaps { 1 } else { 0 }
+        if p.missed {
+            on = on.add(hoozap_moves.beside(on).scale(l.passed(on) * (l.wide + 1.8) / far))
+            on = on.scale(1.0 / on.length())
+        }
+        p.ways = [on; 4]
     }
     p
 }
@@ -139,6 +188,9 @@ pub fn snake_of(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Snake {
     let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
     slizzle_moves.Snake { stage: stage_of(a.form).to_u64(), x: a.from[0], y: a.from[1] - stand, z: a.from[2], yaw: std.f32.atan2(a.way.x, a.way.z), out }
 }
+
+/// Whether the attack is a lunge that leaves the ground. That is told to other players in `finds`.
+pub fn leaps_with(a: hoozap_moves.Attack) -> bool { a.kind == slizzle_moves.BLAZE_LUNGE && a.finds == 1 }
 
 /// The attack as the snakes' own book knows it. `out` is how far its owner was uncoiled.
 pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
@@ -151,7 +203,7 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
         let at = a.now
         // One that goes past does so where everybody can see it.
         if past && a.of.place != hoozap_moves.DASH {
-            let by = past_by(a.kind)
+            let by = past_by(a.kind) * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
             at[0] += (std.f32.cos(yaw) * by).to_f64()
             at[2] -= (std.f32.sin(yaw) * by).to_f64()
             if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
@@ -163,7 +215,12 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
             }
         }
         if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
-        slizzle_moves.Attack {}.begin(a.kind, s, at, a.far)
+        if leaps_with(a) { slizzle_moves.Attack {}.leap(s, math.Vec3.new(a.way.x, a.way.y, a.way.z), a.far) } else { slizzle_moves.Attack {}.begin(a.kind, s, at, a.far) }
+    }
+    // Fire that comes out of the ground comes out of the real one.
+    if a.kind == slizzle_moves.ERUPTION || a.kind == slizzle_moves.METEOR {
+        let high = under(made.at[0], made.at[1], made.at[2])
+        if made.at[1] - high.to_f64() < DEEPEST { made.ground = .Some(high.to_f64()) }
     }
     made.past = past
     made.time = a.time
@@ -187,6 +244,11 @@ priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     let past = a.missed
     a.missed = past && !mine
     if mine && a.before < (if a.kind == slizzle_moves.EMBER_SPIT { fire(a, 1.0).lands() } else { a.of.windup }) { a.now = [l.x, l.y, l.z] }
+    // Fire out of the ground strikes in one moment. Outside of it nobody has to look how high the ground is.
+    if (a.kind == slizzle_moves.ERUPTION || a.kind == slizzle_moves.METEOR) && (a.time < a.of.windup || a.before - DELAY > a.of.windup + 0.2) {
+        a.missed = past
+        return .Nothing
+    }
     // The breath hurts several times, everything else once. That may come a moment late: the second in which it arrives
     // follows from where he is, and whoever comes toward it would slip through between two steps.
     let many = a.kind == slizzle_moves.FLAME_BREATH

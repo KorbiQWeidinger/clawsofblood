@@ -37,6 +37,67 @@ priv fn off_fire(l: slizzle_moves.Lights, o: u64, p: math.Vec3, full: bool) -> f
     99.0
 }
 
+/// How far something `land` metres over the ground is above or below what stands there `high` metres tall.
+priv fn over_top(land: f32, high: f32) -> f32 { std.f32.max(0.0, std.f32.max(land - high, -land - 0.5)) }
+
+/// How far `p` is from the water of a dragon's attack `a`, as creatures/puddrake/moves/water.blood draws it.
+priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) -> f32 {
+    let w = poured(a, b)
+    if w.fails { return 99.0 }
+    let from = math.Vec3.new((w.from[0] - b.x).to_f32(), (w.from[1] - b.y).to_f32(), (w.from[2] - b.z).to_f32())
+    let to = p.sub(from)
+    let side = math.Vec3.new(w.way.z, 0.0, -w.way.x)
+    let side = side.scale(1.0 / std.f32.max(side.length(), 0.001))
+    let land = p.y - (w.ground - b.y).to_f32()
+    let large = w.unit / 0.30
+    let since = a.time - a.of.windup
+    match a.kind {
+        puddrake_moves.DROP_SHOT => {
+            let best: f32 = 99.0
+            for i in 0u32..puddrake_moves.BALLS {
+                let found = (w.finds >> i) & 1 == 1
+                let x = a.time - puddrake_moves.ball_leaves(i)
+                if x < 0.0 || x > (w.ball_lands(i) - puddrake_moves.ball_leaves(i)) * (if found { 1.0 } else { 1.6 }) + 0.02 { continue }
+                best = std.f32.min(best, to.sub(w.ball_at(i, x)).length() - 0.25)
+            }
+            std.f32.max(best, 0.0)
+        },
+        puddrake_moves.TIDE_JET => {
+            let end = std.f32.min(since * 48.0, w.far)
+            let begin = std.f32.max(0.0, (since - 0.85) * 48.0)
+            if since < 0.0 || begin >= end { return 99.0 }
+            std.f32.max(0.0, off_line(to, w.way.scale(begin), w.way.scale(end)) - 0.25)
+        },
+        puddrake_moves.WAVE_DASH => {
+            if since < 0.0 || since > 0.7 { return 99.0 }
+            let flat = std.f32.max(0.0, level_of_way(p) - large * 1.2)
+            let high = std.f32.max(0.0, p.y.abs() - large)
+            std.f32.sqrt(flat * flat + high * high)
+        },
+        puddrake_moves.RING_WAVE => {
+            if since < 0.0 || since > 1.0 { return 99.0 }
+            let flat = std.f32.max(0.0, (level_of_way(to) - puddrake_moves.ring(a.time)).abs() - 0.4)
+            let high = over_top(land, 1.05 + 0.35 * large)
+            std.f32.sqrt(flat * flat + high * high)
+        },
+        puddrake_moves.WHIRLPOOL => {
+            if since < 0.0 || since > 2.5 { return 99.0 }
+            let off = level_of_way(to.sub(w.way.scale(w.far)))
+            let flat = std.f32.max(0.0, off - 4.5)
+            // Over its middle stands a spout.
+            let high = std.f32.min(over_top(land, 2.4), if off < 2.0 { over_top(land, 3.8) } else { 99.0f32 })
+            std.f32.sqrt(flat * flat + high * high)
+        },
+        _ => {
+            if since < 0.0 || puddrake_moves.wall(a.time) > w.far { return 99.0 }
+            let ahead = std.f32.max(0.0, (to.dot(w.way) - puddrake_moves.wall(a.time) - 0.5).abs() - 1.5)
+            let aside = std.f32.max(0.0, to.dot(side).abs() - puddrake_moves.WALL_WIDE * 0.5)
+            let high = over_top(land, w.wall_high(to.dot(side)))
+            std.f32.sqrt(ahead * ahead + aside * aside + high * high)
+        },
+    }
+}
+
 /// How far what is drawn of attack `a` right now is from the places `body` of the other one, from `b`, who strikes.
 priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: Vec<[f64; 3]>) -> f32 {
     let best: f32 = 99.0
@@ -47,6 +108,10 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
         for i in 0..l.n {
             for p in body { best = std.f32.min(best, off_fire(l, i * slizzle_moves.LIGHT, math.Vec3.new(p[0].to_f32(), p[1].to_f32(), p[2].to_f32()), a.of.place == hoozap_moves.BLOW)) }
         }
+        return best
+    }
+    if rules.family_of_attack(a.kind) == DRAGONS {
+        for q in body { best = std.f32.min(best, off_water(a, b, math.Vec3.new((q[0] - b.x).to_f32(), (q[1] - b.y).to_f32(), (q[2] - b.z).to_f32()))) }
         return best
     }
     let out: Vec<f32> = Vec.filled(hoozap_moves.PARTS * hoozap_moves.SHOWN, 0.0)
@@ -75,6 +140,11 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
 /// Places on the body of somebody: along both wings, or from the neck to the tip of the tail.
 priv fn places_on(b: hoozap_moves.Bird, p: hoozap_moves.Pose, m: Limbs, size: f32) -> Vec<[f64; 3]> {
     let all: Vec<[f64; 3]> = [[b.x, b.y, b.z]]
+    if family_of(b.form) == DRAGONS {
+        let (s, c) = std.f32.sin_cos(b.yaw)
+        for w in [-0.7f64, 0.7] { all.push([b.x + s.to_f64() * w, b.y, b.z - c.to_f64() * w]) }
+        return all
+    }
     if walks(b) {
         let mouth = m.snake.mouth()
         all.push(mouth)
@@ -100,7 +170,7 @@ priv fn look_on(mut all: Vec<Look>, a: hoozap_moves.Attack, gap: f32, dt: f32, f
     if i == all.len() { all.push(Look { mark: a.mark, kind: a.kind, aimed: a.aimed != 0, far, high, go }) }
     let l = all[i]
     // Then the next one strikes, and is put somewhere else for it.
-    if a.time > (if a.kind == slizzle_moves.METEOR { 2.4 } else { 1.3 }) { return }
+    if a.time > (if a.kind == slizzle_moves.METEOR || a.kind == puddrake_moves.TSUNAMI { 2.4 } else { 1.3 }) { return }
     if hid && a.time < 2.0 { l.hid = true }
     l.ever = std.f32.min(l.ever, gap)
     // The last tenth of a second.
@@ -132,13 +202,25 @@ priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32,
     b.yaw = std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32())
 }
 
-/// Who meets whom, by their forms: a snake against an owl and the other way round. Any two forms can fight here.
-const MEET: [(u32, u32); 4] = [(8, 0), (0, 8), (6, 2), (8, 6)]
+/// Who meets whom, by their forms: a snake or a dragon against an owl and the other way round. Any two forms can fight here.
+const MEET: [(u32, u32); 7] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8)]
+
+/// The attacks with which the family of a form can hurt anybody, in the order they are tried.
+priv fn strikes_of(form: u32) -> Vec<u32> {
+    match family_of(form) {
+        OWLS => [1, 2, 3, 4, 5, 6, 8],
+        DRAGONS => [16, 17, 18, 19, 20, 21, 16],
+        SNAKES => [32, 33, 34, 35, 37, 38, 32],
+        _ => {
+            let all: Vec<u32> = []
+            for kind in form_of(grown_at(family_of(form), 100)).knows { if kind != 0 && facts(kind).hurt > 0 { all.push(kind) } }
+            all
+        },
+    }
+}
 
 test "what looks like a hit is one, and what looks like a miss is none" {
-    let owls: [u32; 7] = [1, 2, 3, 4, 5, 6, 8]
-    let snakes: [u32; 7] = [32, 33, 34, 35, 37, 38, 32]
-    let seconds: u32 = 40
+    let seconds: u32 = 26
     let hits: u32 = 0
     let odd_hits: u32 = 0
     let misses: u32 = 0
@@ -146,8 +228,8 @@ test "what looks like a hit is one, and what looks like a miss is none" {
     let text: str = ""
     for (one, two) in MEET {
         let n = (one + two) % 5
-        let first = if one > 5 { snakes } else { owls }
-        let second = if two > 5 { snakes } else { owls }
+        let first = strikes_of(one)
+        let second = strikes_of(two)
         let level: u32 = 50
         let x = (n % 7).to_f64() * 31.0
         let .Some(ground) = settle_on_foot(6, n + 1, (x, 0.0), 60.0, level) else { continue }
@@ -265,7 +347,7 @@ test "what looks like a hit is one, and what looks like a miss is none" {
                 if l.hurt > 0 {
                     // The whole owl is lightning on his jump, and its branches reach far.
                     hits += 1
-                    if l.at_hit > (if l.kind == hoozap_moves.THUNDER { 2.2 } else { 0.7 }) {
+                    if l.at_hit > (if l.kind == hoozap_moves.THUNDER { 1.3 } else { 0.7 }) {
                         odd_hits += 1
                         text.push("attack ${l.kind} hit ${l.at_hit} m away; ")
                     }
@@ -304,5 +386,32 @@ test "a lunge finds somebody close who comes fast" {
     for go in [-6.0f32, 6.0, 16.0] {
         let p = plan(hoozap_moves.Attack {}, slizzle_moves.BLAZE_LUNGE, hoozap_moves.Bird { form: 8, x: 0.0, y: 0.0, z: 0.0 }, hoozap_moves.Wish {}, [hoozap_moves.Life { z: -3.0, y: 0.0, who: 7, go: math.Vec3.new(0.0, 0.0, go) }], 0)
         assert p.aimed == 7
+    }
+}
+
+test "a ring wave reaches nobody high above it, and drops and a jet arrive once each at somebody who moves" {
+    for (kind, y, go, hurt) in [(puddrake_moves.RING_WAVE, 1.0f64, 0.0f32, 30i32), (puddrake_moves.RING_WAVE, 5.0, 0.0, 0), (puddrake_moves.DROP_SHOT, 1.0, 12.0, 18), (puddrake_moves.DROP_SHOT, 1.0, -12.0, 18), (puddrake_moves.TIDE_JET, 1.0, -10.0, 55), (puddrake_moves.TIDE_JET, 1.0, 10.0, 55), (puddrake_moves.DROP_SHOT, 1.0, 0.5, 18), (puddrake_moves.TIDE_JET, 1.0, 0.5, 55)] {
+        let l = hoozap_moves.Life { x: 0.0, y, z: if go > 1.0 { -18.0 } else { -3.0 }, wide: 0.6, who: 7, health: 1000 }
+        let b = hoozap_moves.Bird { form: 3, x: 0.0, y: 0.7, z: 0.0 }
+        let a = hoozap_moves.Attack { kind, of: facts(kind), form: 3, mark: 5, time: 0.0, before: 0.0, way: math.Vec3.new(0.0, 0.0, -1.0), far: 10.0, from: [b.x, b.y, b.z], now: [l.x, l.y, l.z], aimed: 7, finds: 7 }
+        for k in 0..130 {
+            a.before = a.time
+            a.time += 1.0 / 60.0
+            l.z += (go / 60.0).to_f64()
+            // Then he leaps away, faster than water flies.
+            if go == 0.5 && k > 14 && k < 27 { l.z -= 0.9 }
+            let _ = strike(mut a, mut l)
+        }
+        assert (1000 - l.health - hurt).abs() <= 2
+    }
+}
+
+test "a jet that misses goes past him wherever he runs meanwhile" {
+    for k in 0..12 {
+        let (s, c) = std.f64.sin_cos(k.to_f64() * 0.5235987755982988)
+        let at = [s * 5.0, 1.0, -c * 5.0]
+        let b = hoozap_moves.Bird { form: 3, x: 0.0, y: 0.7, z: 0.0 }
+        let a = hoozap_moves.Attack { kind: puddrake_moves.TIDE_JET, of: facts(puddrake_moves.TIDE_JET), form: 3, time: 0.9, way: math.Vec3.new(0.0, 0.0, -1.0), from: [b.x, b.y, b.z], now: at, aimed: 7, missed: true }
+        assert off_water(a, b, math.Vec3.new(at[0].to_f32(), 0.3, at[2].to_f32())) > 1.0
     }
 }

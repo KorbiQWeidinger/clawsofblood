@@ -23,6 +23,8 @@ pub struct Flight {
     look: f32 = 0.0
     /// How far back the camera stands, in parts of where it would like to be.
     room: f32 = 1.0
+    /// How far from the middle of the picture he may be now, see `Camera.keeps`.
+    lowest: f32 = hoozap_moves.LOWEST
     touched: bool = false
     /// Who flies him while the menu is open, how much of the flying that is, 0 to 1, and the wild one he keeps away from.
     pilot: Pilot = Pilot {}
@@ -105,6 +107,12 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
     for i in 0..lives.len() { lives[i].seen = f.camera.sees(lives[i].x, lives[i].y, lives[i].z, f.aspect) }
     let p = plan(f.strikes.now, kind, b, ask, lives, f.hold.who)
     let .Some((k, room)) = f.limbs.way_of(mut p, b, mut f.floor, f.wood, lives) else { return }
+    if f.bird.too_tired(p.facts().cost) {
+        // A further leap costs more than the first.
+        f.bird.fail(true)
+        f.strikes.forget()
+        return
+    }
     if f.strikes.begin(mut b, p, k, room) {
         f.bird = b
         f.me.wind = -1.0
@@ -295,7 +303,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
             f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..wants }
-            f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, go, aim })
+            f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, flap: wants.flap, dive: wants.dive, go, aim })
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
             f.me.shield.rise(f.strikes.now)
@@ -550,6 +558,9 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
     }
     if ok is .Some(_) { 1 } else { 0 }
 }
+/// How far below the middle of the picture somebody who swims may be, where 1 is its edge. The camera stays above the water, so
+/// it has to look down after him when he dives.
+const DIVES_LOW: f32 = 0.36
 /// The speed his body moves by while he hangs in the air.
 const HOVERS: f32 = 7.0
 
@@ -560,8 +571,9 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
     if out.len() < DRAWN { return 0 }
     let .Some((b, p, c, aspect)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, hoozap_moves.Pose, hoozap_moves.Camera, f32)>(id) { f => (f.bird, f.pose, f.camera, f.aspect) } else { return 0 }
     let one = hoozap_moves.Bird { form: which, ..b }
-    // A dragon keeps its soles where they are, however large it is.
-    if family_of(which) == DRAGONS { one.y += (puddrake_moves.form(stage_of(which)).soles * metre * tall - b.body().stand()).to_f64() }
+    // Whoever stands keeps his soles where they are, however large he is.
+    let soles = form_of(which).soles
+    if family_of(which) != OWLS && soles > 0.0 { one.y += (soles * metre * tall - b.body().stand()).to_f64() }
     stretched(one, p, c, c.lens(aspect, voltwood.NEAR, voltwood.FAR), aspect, high, metre, tall, mut out, 0)
     1
 }
@@ -624,7 +636,8 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
     let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
-    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned))
+    f.lowest += ((if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST }) - f.lowest) * hoozap_moves.ease(3.0, dt)
+    f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), f.lowest)
 }
 
 /// The trees and stones the page writes down as `voltwood_props` does: x, y, z, shape, turn, size and beat for each.
@@ -638,6 +651,7 @@ priv fn standing(props: [f64]) -> Vec<voltwood.Prop> {
 }
 priv fn woods(all: Vec<voltwood.Prop>) -> Wood {
     let w = Wood {}
+    for shape in 0..voltwood.SHAPES { w.roots.push(voltwood.roots(shape)) }
     for p in all { w.plant(p) }
     w
 }
@@ -1482,5 +1496,5 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
     kept_close(kept_open(wide, 0, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(id, mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + land(0, mut wide, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(0, 1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(id, mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 0, 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + land(0, mut wide, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(0, 1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }

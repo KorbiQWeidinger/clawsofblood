@@ -76,11 +76,13 @@ interface Window {
   // Which of his forms the player has now, and how he turns into another one when he has chosen it: he dissolves into light and
   // comes back out of it. How he evolves is in evolve.ts.
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
-  const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 6;
+  const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
+  /** What is heard when somebody of a species is beaten. */
+  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave'];
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
-  const limbs = (who: number, form: number, flight = id) => form >= SNAKES && x.play_limbs(flight, flock, others, who, limbsAt, LIMBS) ? new Float32Array(x.memory.buffer as ArrayBuffer, limbsAt, LIMBS).slice() : undefined;
+  const limbs = (who: number, form: number, flight = id) => Forms.species(form) === SNAKES && x.play_limbs(flight, flock, others, who, limbsAt, LIMBS) ? new Float32Array(x.memory.buffer as ArrayBuffer, limbsAt, LIMBS).slice() : undefined;
   const put = (form: number) => { shape = form; if (kindOf(me) !== Forms.species(form)) me = Collection.worn(); x.play_become(id, form); Collection.grow(form); arm(); };
   /** How much of him is there while he changes. */
   const whole = () => change < 0 ? 1 : change < CHANGES ? 1 - change / CHANGES : (change - CHANGES) / CHANGES;
@@ -202,7 +204,7 @@ interface Window {
   const keep = () => {
     if (HELD || !WILD || !flock || !Title.begun || way === 'coming') return;
     // On his way to a new place there is nothing to come back to but the game itself.
-    if (!Title.over && way === 'new') { Left.keep(Collection.side, [], [], false); return; }
+    if (!Title.over && way === 'new') { Left.keep(Collection.side, [], [], false, Title.grave); return; }
     const n = x.play_leave(id, flock, noteAt, NOTE); if (n) { const me = Array.from(new Float64Array(x.memory.buffer, noteAt, n)); Left.keep(Collection.side, me, duels.saved(), n > SELF || me[BEATEN] === 1); }
   };
   /** Lets the computer fight in his place for as long as he was away. Offline nobody can play on for him, so there the fight waits. It ends early when he is beaten or nobody fights him any more. */
@@ -227,7 +229,7 @@ interface Window {
     x.play_state(id, flock, others, stateAt, 9); state = new Float32Array(x.memory.buffer, stateAt, 9).slice(); const [health, most, gone, , , , on] = state;
     Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Rings.struck({ since: state[3], met: state[8] }); beat(); Fights.on = on > 0;
     falls = falls.filter(f => (f.since += dt) < 1.4);
-    const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play(form < OWLS ? 'hoozap.jump' : form < SNAKES ? 'dragon.ring-wave' : 'snake.wave', { metres: Math.hypot(at[0], at[1], at[2]) }); } };
+    const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play(BREAKS[Forms.species(form)], { metres: Math.hypot(at[0], at[1], at[2]) }); } };
     for (const b of wild) {
       if (b.gone >= 0) begin(b.seed, b.seed, b.form, b.at);
       const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3) cry(b.shown[16], { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }
@@ -428,17 +430,17 @@ interface Window {
       arrived() { x.play_swing(id, 0); shown(); },
       async back() {
         way = 'coming'; const side = Collection.side, run = Left.take(), seed = asked || (side && await Chain.had, Collection.worn()); Title.become(comer(seed), ready(seed));
-        const nowhere = () => { Left.over(side); way = 'new'; return null; };
+        const nowhere = (at?: number[]) => { if (at?.length) Title.fell({ x: at[0], z: at[2] }); else if (run?.side === side && run.grave) Title.fell(run.grave); Left.over(side); way = 'new'; return null; };
         const stays = run?.side === side && run.me.length > 0; let m = stays ? run : Left.fight(side);
         if (side && (Pledge.left || Pledge.back)) {
           await Together.fight(); const p = Pledge.back;
           // The other one's device knows where the computer has flown him and what is left of him.
           if (p) { const [, , , yaw = 0, , , strength = .6] = m?.me ?? []; returning = { me: [p.x, p.y, p.z, yaw, 0, 11, strength, p.part, 0, 0, 0, ...m?.me.slice(SELF) ?? []], ghosts: m?.ghosts ?? [], since: 0, stays: true, elsewhere: true }; return [p.x, p.y, p.z, yaw]; }
           // It is over. What came of it follows from what they have told.
-          if (Pledge.told === Pledge.LOST) return nowhere(); if (Pledge.told === Pledge.WON) m = stays ? { ...run, me: run.me.slice(0, SELF), ghosts: [] } : null;
+          if (Pledge.told === Pledge.LOST) return nowhere(m?.me); if (Pledge.told === Pledge.WON) m = stays ? { ...run, me: run.me.slice(0, SELF), ghosts: [] } : null;
         }
         if (!m?.me.length) return nowhere();
-        if (m.me[BEATEN] === 1) { beaten(); return nowhere(); }
+        if (m.me[BEATEN] === 1) { beaten(); return nowhere(m.me); }
         returning = { me: m.me, ghosts: m.ghosts, since: m.at, stays, elsewhere: false }; return m.me.slice(0, 4);
       },
       resume() {
@@ -451,9 +453,9 @@ interface Window {
         // While another device plays on for him, nothing happens to him here.
         const how = c.elsewhere ? 'on' : c.me.length > SELF ? pass(c.since / 1000, Collection.side ? (now - c.since) / 1000 : 0) : 'over'; c.since = now;
         // Beaten while the forest grew, he is seen falling.
-        if (first && how === 'lost') { beaten(); Left.over(Collection.side); return false; }
-        if (first && how === 'over' && !c.stays) { Left.over(Collection.side); return false; }
-        keep(); return true;
+        if (first && how === 'lost') { beaten(); Left.over(Collection.side); return 'lost'; }
+        if (first && how === 'over' && !c.stays) { Left.over(Collection.side); return 'over'; }
+        keep(); return 'on';
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
       parting(seed, t, dt, calm) {

@@ -80,14 +80,70 @@ test "the one world: he flies over every border, and never through the ground" {
     }
 }
 
-test "the one world: somebody new appears in Voltwood, and beside a friend wherever that one is, over firm ground" {
+test "the one world: a new visit begins in every biome equally often, and there one can fly, stand and walk" {
     if !border.OPEN { return }
-    for seed in 0..12u32 {
-        let s = place([(700.0, 0.0)], seed)
-        assert border.within(border.VOLTWOOD, s.x, s.z) > 50.0
-        let f = place([], seed)
-        assert f.x == HOME.x
+    let n: [u32; 6] = [0; 6]
+    for seed in 0..1000u32 { n[lot(seed).to_u64()] += 1 }
+    for a in border.ALL { assert n[a.to_u64()] > 150 }
+    let nobody: [f64; 0] = []
+    for seed in 0..25u32 {
+        let out: [f64; 4] = [0.0; 4]
+        assert spawn(mut out, nobody, 0, seed) == 1
+        good_place(out, lot(seed), seed)
     }
+}
+
+/// Fails unless everybody can begin at `out`, in `biome`.
+priv fn good_place(out: [f64; 4], biome: u32, seed: u32) {
+    assert border.here(out[0], out[2]) == biome
+    assert !too_deep(out[0], out[2])
+    assert flies(Spot { x: out[0], y: out[1], z: out[2], yaw: out[3].to_f32() })
+    let form = 3 + seed % 6
+    let at = out
+    assert grounded(form, mut at, seed)
+    assert border.here(at[0], at[2]) == biome && !too_deep(at[0], at[2])
+    // In some direction it gets away from there without a leap.
+    let most: f64 = 0.0
+    for k in 0..8u32 {
+        if most > 10.0 { break }
+        let b = hoozap_moves.Bird { swift: SWIFT, x: at[0], y: at[1], z: at[2], on: .Ground }
+        dress(mut b, form)
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        wood.beyond(b.x, b.z)
+        for p in voltwood.props_in(b.x - 44.0, b.z - 44.0, b.x + 44.0, b.z + 44.0) { wood.plant(p) }
+        for _ in 0..240 {
+            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: k.to_f32() * 0.7854 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
+        }
+        assert b.y > at[1] - 60.0 && b.y < at[1] + 60.0
+        most = std.f64.max(most, nearest([(at[0], at[2])], b.x, b.z))
+    }
+    assert most > 10.0
+}
+
+test "the one world: whoever was beaten comes back in the same kind of biome, 500 metres away or more" {
+    if !border.OPEN { return }
+    let n: u32 = 0
+    for i in 0..20u32 {
+        let x = (i % 5).to_f64() * 810.0 - 1700.0
+        let z = (i / 5).to_f64() * 890.0 - 1500.0
+        let out: [f64; 4] = [0.0; 4]
+        assert spawn(mut out, [x, z], 1, i) == 1
+        assert nearest([(x, z)], out[0], out[2]) >= APART
+        good_place(out, border.here(x, z), i)
+        n += 1
+        assert grounded(3 + i % 6, mut out, i)
+        assert nearest([(x, z)], out[0], out[2]) >= APART
+        // Others near him, and he himself beaten in the middle of them.
+        assert spawn(mut out, [x + 300.0, z, x - 200.0, z + 260.0, x, z], 1, i) == 1
+        assert border.here(out[0], out[2]) == border.here(x, z)
+        assert nearest([(x, z), (x + 300.0, z), (x - 200.0, z + 260.0)], out[0], out[2]) >= APART
+    }
+    assert n == 20
+}
+
+test "the one world: beside a friend one appears wherever that one is, over firm ground" {
+    if !border.OPEN { return }
     for (x, z) in [(900.0f64, 0.0f64), (-1200.0, 0.0), (0.0, 1000.0), (0.0, -1150.0)] {
         let out: [f64; 4] = [0.0; 4]
         for seed in 0..6u32 {
@@ -118,7 +174,9 @@ test "the one world: a snake crosses every border, goes over lava, and no water 
                 assert b.y > SEA.to_f64() - 1.0 && (ground < -1000.0 || b.y.to_f32() < ground + 25.0)
                 if !m.air {
                     let s = spot(if border.here(b.x, b.z) == border.VOLTWOOD { border.CORALMERE } else { border.here(b.x, b.z) }, b.x, b.z)
-                    if border.here(b.x, b.z) != border.VOLTWOOD { assert (b.y.to_f32() - b.body().stand() - s.top()).abs() < 0.8 }
+                    if border.here(b.x, b.z) != border.VOLTWOOD { let over = b.y.to_f32() - b.body().stand() - s.top()
+                        // At a face he may hang above the ground.
+                        assert over > -1.3 && over < 5.3 }
                 }
                 seen[border.here(b.x, b.z).to_u64()] = true
             }
@@ -177,6 +235,24 @@ test "the one world: a snake stands on bridges and hanging rocks, high above the
         if n == 12 { return }
     }
     assert false
+}
+
+test "the one world: a frozen fall hangs on its cliff, also where the mountains sink toward a border" {
+    if !border.OPEN { return }
+    let n: u64 = 0
+    for i in -24i64..24 {
+        for j in -24i64..24 {
+            let (x0, z0) = (i.to_f64() * 100.0, j.to_f64() * 100.0)
+            if border.within(border.RIMEFALL, x0 + 50.0, z0 + 50.0) < -80.0 { continue }
+            for f in rimefall.Land.near(x0, z0, x0 + 100.0, z0 + 100.0).falls(x0, z0, x0 + 100.0, z0 + 100.0) {
+                // Behind its edge the land is about as high as the ice, and its foot stands where the fjord still has all its water.
+                assert spot(border.RIMEFALL, f.x - (f.ox * 5.0).to_f64(), f.z - (f.oz * 5.0).to_f64()).top() > f.top - 6.0
+                assert rimefall.own(f.x + (f.ox * 33.0).to_f64(), f.z + (f.oz * 33.0).to_f64()) == 1.0
+                n += 1
+            }
+        }
+    }
+    assert n > 40
 }
 
 test "the one world: where a bridge ends inside a wall, one stands on the wall" {
@@ -329,4 +405,29 @@ test "the one world: each wild one appears in the biome that is its home" {
         }
     }
     assert seen[0] >= 3 && seen[1] >= 12 && seen[2] >= 12
+}
+
+test "the one world: a snake finds its way through Cinderscar from anywhere" {
+    let n: u64 = 0
+    for q in 0..200u32 {
+        if !border.OPEN || n == 9 { break }
+        let x = (voltwood.rnd(q.to_i64(), 5, 77).to_f64() - 0.5) * 3000.0
+        let z = (voltwood.rnd(q.to_i64(), 9, 78).to_f64() - 0.5) * 3000.0
+        if border.within(border.CINDERSCAR, x, z) < 90.0 { continue }
+        let b = hoozap_moves.Bird { swift: SWIFT, x, z, yaw: q.to_f32(), on: .Ground }
+        dress(mut b, 6 + (n % 3).to_u32())
+        n += 1
+        b.y = (under(x, 90.0, z) + 1.0).to_f64()
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        wood.beyond(x, z)
+        for i in 0..480u32 {
+            let w = hoozap_moves.Wish { go: 1.0, aim: q.to_f32() + 0.3 * std.f32.sin(i.to_f32() * 0.01) }
+            m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
+        }
+        // In eight seconds it gets at least a quarter as far as over flat ground.
+        let gone = std.f64.sqrt((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z)).to_f32()
+        assert gone > slizzle_moves.form(stage_of(b.form).to_u64()).run * 2.0
+    }
+    if border.OPEN { assert n == 9 }
 }
