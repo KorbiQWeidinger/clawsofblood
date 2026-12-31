@@ -185,7 +185,7 @@
     const pick = (l: number, tx: number, tz: number) => {
       if (!side(l, tx, tz)) return;
       const t = tile(l, tx, tz), s = TILE * 2 ** l; if (t.state !== 2) return;
-      if (l > 0 && t.d < s * (l < 3 ? .74 : .92) * Q.detail) {
+      if (l > 0 && t.d < s * (l < 3 ? .74 : .92) * Q.detail * (host && small && l > 2 ? .68 : 1)) {
         const kids = [0, 1, 2, 3].filter(i => side(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))).map(i => tile(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1)));
         if (kids.every(k => k.state === 2)) { [0, 1, 2, 3].forEach(i => pick(l - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))); return; }
       }

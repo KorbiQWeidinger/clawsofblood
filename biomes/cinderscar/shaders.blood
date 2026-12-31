@@ -270,9 +270,16 @@ void main(){
     // Obsidian: flat faces that mirror the dusk, dark where one looks into them.
     n=normalize(mix(n,face,.75)+(g.rgb-.5)*.16+(h.rgb-.5)*.07);
     float fr=pow(1.-sat(dot(n,v)),4.); vec3 r=reflect(-v,n); vec3 q=heavens(normalize(vec3(r.x,abs(r.y)+.03,r.z)),3.).rgb;
+#ifdef OPEN
+    // Where another biome is felt the glass shows the light of that one.
+    q=mix(dome(vec3(r.x,abs(r.y)+.03,r.z)),q,S3);
+#endif
     mirror=1.; self+=q*(.16+1.25*fr)*ao*(1.+2.*ALONE); float hair=smoothstep(.022,.0,abs(g.a-.5+(h.a-.5)*.18))*smoothstep(26.,8.,dist); self+=(q*.9+vec3(.03,.024,.034))*hair*.55;
     self+=ember(sat(vMisc.w*.9-.22+dab*.3))*smoothstep(.022,.0,abs(g.a-.5+(h.a-.5)*.18))*.9+LAVA*vMisc.w*vMisc.w*.05;
     sheen=1.6; tight=90.;
+#ifdef OPEN
+    sheen*=mix(.12,1.,S3);
+#endif
   } else if(vKind==5u){
     n=normalize(n+(h.rgb-.5)*.35+(f.rgb-.5)*.5); alb*=.8+.5*sat(.5+dab); self+=ember(sat(vMisc.w*1.1-.1))*smoothstep(.60,.70,h.a)*.8; sheen=.03;
   } else {

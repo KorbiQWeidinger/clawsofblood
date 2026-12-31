@@ -6,7 +6,7 @@ What building the first creature and the first biome taught us. `docs/creatures.
 
 - **One step, one look.** After each step Korbi gets a link that opens on the phone, two or three pictures, and one line on what to judge. The next step starts from the verdict.
 - **Order of work, set by Korbi:** the creature and the biome each look right standing still; then the rig and the moves; then both together; then physics and fighting; evolutions last.
-- **Korbi tests each step on its preview first, one step at a time.** Only after the OK is it merged, because merging puts it live. Changes to documents alone don't have to wait.
+- **A step goes live once it was tried by hand, another agent has reviewed it and the checks are green** (Korbi, 31 December 2026). Korbi tests in the live game or on the preview. Merging puts it live. Changes to documents alone need no review.
 - **Try it by hand first.** Menu buttons that could not be clicked once reached Korbi, although every test had passed. The skill `check-look` says how to try a page.
 - **Judge it yourself first.** Compare close-ups with the target picture before showing anything (skill `check-look`). Korbi looks where things meet: neck, eye, wing joint, roots, shores, cliff edges, branch forks.
 - **Minimal.** Build what was asked and nothing beside it. A menu once came with an "invert up and down" switch, a "start over" button and the name of the game, and Korbi had asked for none of them. Before showing something, go through every button, option and line of text on it: who asked for this? If nobody did, take it out and suggest it in words.
