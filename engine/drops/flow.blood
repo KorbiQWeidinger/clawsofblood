@@ -13,6 +13,9 @@ pub const WEIGHT: f32 = 7.0
 priv const FALLS: f32 = 15.0
 pub const TENSION: f32 = 24.0
 pub const THICK: f32 = 0.16
+/// How much of its weight does not count while nobody touches it, and how fast it calms down then.
+priv const CLINGS: f32 = 0.18
+priv const EASES: f32 = 1.0
 /// Seconds of one step, and how long a slice should be.
 priv const STEP: f32 = 0.0002
 priv const SLICE: f32 = 0.065
@@ -55,7 +58,7 @@ pub struct Hand {
     pub y: f32 = 0.0
 }
 
-/// A cut: something sharp presses all around at the height `y`, for `left` more seconds.
+/// A cut: something sharp presses all around at the height `y`, for `left` more seconds. Below 0 it is over, and says for how long.
 @derive(Copy)
 pub struct Cut {
     pub y: f32 = 0.0
@@ -202,6 +205,8 @@ priv fn flow(mut p: Piece, d_tip: f32, inflow: f32, hand: Hand, cut: Cut, h: f32
         pull[i] = (holds * (p.side[i + 1] - p.side[i]) + 1.2 * a * (p.along[i + 1] - p.along[i])) / long
         under += p.full[i]
     }
+    // Blood that nobody has touched for a moment clings to the claw a little, so that a drop only ever falls because of a hand.
+    let left_alone = p.held && !hand.on && cut.left <= -CUTS
     let first: u64 = if p.held { 1 } else { 0 }
     for j in first..n + 1 {
         let (above, below) = (if j > 0 { p.full[j - 1] } else { 0.0 }, if j < n { p.full[j] } else { 0.0f32 })
@@ -210,6 +215,7 @@ priv fn flow(mut p: Piece, d_tip: f32, inflow: f32, hand: Hand, cut: Cut, h: f32
         let aside = (if j < n { pull[j] } else { 0.0 }) - (if j > 0 { pull[j - 1] } else { 0.0f32 })
         let down = force / heavy + (if p.held { WEIGHT } else { FALLS })
         let along = aside / heavy
+        if left_alone { down -= CLINGS * WEIGHT + EASES * p.down[j] }
         if p.held {
             if cut.left > 0.0 {
                 let k = (p.y[j] - cut.y) / CUT_WIDE
@@ -238,10 +244,10 @@ priv fn flow(mut p: Piece, d_tip: f32, inflow: f32, hand: Hand, cut: Cut, h: f32
 }
 
 /// How wide the edge of a cut is and how hard it presses.
-priv const CUT_WIDE: f32 = 0.12
+priv const CUT_WIDE: f32 = 0.14
 /// Nothing flows faster than this.
 priv const FASTEST: f32 = 30.0
-priv const CUT_HARD: f32 = 150.0
+priv const CUT_HARD: f32 = 230.0
 /// How long a cut presses.
 pub const CUTS: f32 = 0.30
 
@@ -343,7 +349,7 @@ pub fn Drop.step(mut d: Drop, dt: f32) {
             d.hand.at += smooth_at(d.pieces[0].y, d.pieces[0].down, d.hand.at, mut k) * h * steps.to_f32()
             d.hand.at = std.f32.clamp(d.hand.at, 0.1, d.pieces[0].end())
         }
-        d.cut.left = std.f32.max(0.0, d.cut.left - h * steps.to_f32())
+        d.cut.left = std.f32.max(-CUTS, d.cut.left - h * steps.to_f32())
         d.tear()
     }
     let rain: Vec<Bead> = []
