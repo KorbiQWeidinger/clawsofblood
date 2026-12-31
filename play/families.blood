@@ -50,7 +50,10 @@ pub fn habitat(biome: u32) -> Habitat {
 pub fn habitat_at(x: f64, z: f64) -> Habitat {
     if border.OPEN { return habitat(border.here(x, z)) }
     let all = Habitat {}
-    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { all.lives.push(d) } }
+    let homes: u32 = 0
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { if habitat(biome).walked() > 0 { homes += 1 } }
+    // So that the one land is not more crowded than each of them alone.
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { all.lives.push(if d.family == OWLS { d } else { Dweller { family: d.family, of_hundred: d.of_hundred / homes } }) } }
     all
 }
 
