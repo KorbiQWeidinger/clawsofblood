@@ -7,4 +7,5 @@ mkdir -p "$out" ../../../build
 ../../../scripts.sh compile
 blood build magmole_moves.root -o ../../../build/magmole_moves.wasm --emit cdylib --target wasm32-unknown-unknown
 (cd .. && blood build magmole.root -o ../../build/magmole.wasm --emit cdylib --target wasm32-unknown-unknown)
-blood run magmole_moves.bundle.main -- "$out/index.html"
+cd ..
+blood run magmole.bundle.main -- "$out/index.html"

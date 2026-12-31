@@ -1,0 +1,120 @@
+/// Checks the rams, their packed form and their joints, which the shaders trust blindly.
+namespace pebbleat
+
+test "every vertex is finite, of a known material and part, and has a direction to be lit by" {
+    for stage in 0..FORMS {
+        let c = grow(stage, 1)
+        let k = plan(stage).tall
+        for p in c.verts {
+            assert p.pos.x.abs() < k && p.pos.y > -0.02 && p.pos.y < 1.6 * k && p.pos.z.abs() < k
+            assert p.kind <= EMBER && p.part <= HOOVES
+            assert (p.normal.length_sq() - 1.0).abs() < 0.01
+            assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+            assert p.leaf[0] >= 0.0 && p.leaf[0] <= 1.0 && p.leaf[1] >= 0.0 && p.leaf[1] <= 1.0
+            assert p.pull.a < JOINTS && p.pull.b < JOINTS && p.pull.k >= 0.0 && p.pull.k <= 1.0
+        }
+    }
+}
+
+test "every index points at a vertex, three to a triangle, and only grains of light are see-through" {
+    for stage in 0..FORMS {
+        let c = grow(stage, 1)
+        assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.halo.len() > 0 && c.halo.len() % 3 == 0
+        for i in c.index { assert c.verts[i.to_u64()].kind < EMBER }
+        for i in c.halo { assert c.verts[i.to_u64()].kind == EMBER }
+    }
+}
+
+test "from far away they need far fewer triangles" {
+    for stage in 0..FORMS {
+        let full = grow(stage, 0).index.len()
+        let light = grow(stage, 1).index.len()
+        assert full / 3 < 100000 && light * 2 < full && grow(stage, 2).index.len() * 4 < full
+    }
+}
+
+test "the skin is closed, and the same on both sides" {
+    for stage in 0..FORMS {
+        let c = Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new(), stage }
+        let _ = c.skin(plan(stage).cell * 2.0)
+        let edges: Map<u64, i64> = Map.new()
+        for t in 0..c.index.len() / 3 {
+            for k in 0..3 {
+                let a = c.index[t * 3 + k].to_u64()
+                let b = c.index[t * 3 + (k + 1) % 3].to_u64()
+                let key = std.num.min(a, b) * 1000000 + std.num.max(a, b)
+                edges.insert(key, (edges.lookup(key) ?? 0) + 1)
+            }
+        }
+        let odd: u64 = 0
+        edges.for_each { _, n => if n % 2 != 0 { odd += 1 } }
+        assert odd == 0
+        for i in 0..50 {
+            let p = v3(piece(i, 90), piece(i, 91) * 1.5, piece(i, 92) * 2.0 - 1.0)
+            assert plan(stage).off(p) == plan(stage).off(on_side(p, -1.0))
+        }
+    }
+}
+
+test "slate covers the back and both sides alike, limestone the throat, and Ramolith is twice as tall" {
+    for stage in 0..FORMS {
+        let all = plan(stage).seats()
+        let left: f32 = 0.0
+        let right: f32 = 0.0
+        let pale: u64 = 0
+        for s in all {
+            if s.at.x > 0.0 { left += s.at.x } else { right -= s.at.x }
+            if s.kind == CHALK { pale += 1 }
+        }
+        assert all.len() > 40 && (left - right).abs() < 0.001 * left && pale > 2 && pale * 3 < all.len()
+    }
+    let ratio = plan(1).tall / plan(0).tall
+    assert ratio > 1.8 && ratio <= 2.0
+}
+
+test "with a pose of nothing they hardly move, and every joint keeps its length" {
+    for stage in 0..FORMS {
+        let still: [f32; 36] = [0.0; 36]
+        let all = pose(stage, still, 0.0)
+        let at = joint_places(stage)
+        for i in 0..JOINTS { assert all[i].of(at[i]).distance(at[i]) < 0.03 }
+        for lift in [0.0f32, 0.3, 0.7, 1.0] {
+            let r: [f32; 36] = [0.0; 36]
+            r[1] = lift
+            r[11] = -lift
+            r[19] = lift
+            r[28] = 0.15
+            r[29] = 0.10
+            let all = pose(stage, r, 0.7)
+            for j in [FORELEG, FORELEG + 3, HINDLEG, HINDLEG + 3] {
+                assert (all[j].of(at[j + 1]).distance(all[j + 1].of(at[j + 1]))) < 0.01
+                assert (all[j + 1].of(at[j + 2]).distance(all[j + 2].of(at[j + 2]))) < 0.01
+            }
+            for t in all { assert (t.q.x * t.q.x + t.q.y * t.q.y + t.q.z * t.q.z + t.q.w * t.q.w - 1.0).abs() < 0.01 }
+        }
+    }
+}
+
+test "looks are as rare as the table says" {
+    let seen: [u64; 5] = [0; 5]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..5 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert kind_of(0) == COMMON_LOOK && traits_of(0)[0] == 1.0 && traits_of(4821) != traits_of(0)
+}
+
+test "the doors refuse what does not fit" {
+    let words: [u32; 4] = [0; 4]
+    let counts: [u32; 3] = [0; 3]
+    let few: [f32; 3] = [0.0; 3]
+    assert build_form(0, 0, mut words, mut counts) == 0 && counts[0] > 0
+    assert build_form(0, 20, mut words, mut counts) == 0
+    assert bones(0, [0.0f32, 0.0], 0.0, mut few) == 0 && traits(0, 0.0, mut few) == 0
+}
+
+test "every shader is there, and has one way in" {
+    for id in 0..5u32 { assert shader(id).len() > 100 && std.text.split(shader(id), "void main(){").len() == 2 }
+    assert shader(9).len() == 0
+}

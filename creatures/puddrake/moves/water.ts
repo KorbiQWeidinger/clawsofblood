@@ -42,7 +42,7 @@ const Water = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
       gl.drawArrays(gl.TRIANGLES, 0, PLACE);
       }
       const kind = s.attack[0]; if (!SHEETS[kind]) return;
-      wear(thrown, s); const { u } = thrown;
+      wear(thrown, s); const { u } = thrown; gl.uniform1i(u('under'), Number(sea && s.attack[10] < s.sea));
       for (const [what, wide, long, many] of SHEETS[kind]) { gl.uniform1i(u('what'), what); gl.uniform2i(u('net_'), wide, long); gl.drawArraysInstanced(gl.TRIANGLES, 0, wide * long * 6, many); }
       gl.depthMask(false);
       if (s.attack[1] < s.attack[13]) { gl.uniform1i(u('what'), 9); gl.drawArrays(gl.TRIANGLES, 0, GATHER); }
