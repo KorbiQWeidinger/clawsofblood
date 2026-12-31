@@ -90,6 +90,12 @@ var Sound = (() => {
     'mantis.scythes': { id: 49, when: 'The Twin Scythes', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.grip': { id: 50, when: 'The Cold Grip', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.clear': { id: 51, when: 'The Clear Ice', level: .6, strength: .8, metres: 5, gap: .3 },
+    'wolf.shard-volley': { id: 58, when: 'The Shard Volley', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.frost-lunge': { id: 59, when: 'The Frost Lunge', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.frost-howl': { id: 60, when: 'The Frost Howl', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.glacier-bite': { id: 61, when: 'The Glacier Bite', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.shard-ring': { id: 62, when: 'The Shard Ring', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.whiteout': { id: 63, when: 'The Whiteout', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
     'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
@@ -113,8 +119,8 @@ var Sound = (() => {
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
-    'canyon.wind': { id: 58, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
-    'canyon.crystals': { id: 59, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
+    'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
+    'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
