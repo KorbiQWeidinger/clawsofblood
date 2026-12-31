@@ -5,7 +5,7 @@ namespace magmole_moves
 
 /// One block at `at`, half `size` thick. It tumbles with `time`, and glows as much as `more`.
 pub const BLOCK: f32 = 21.0
-/// `more` pieces that fly up from `at` and lie on the ground at the end, about `size` metres high.
+/// `more` pieces that fly up round `at`, `way[0]` metres from it, about `size` metres high, and lie on the ground at the end.
 pub const SHARDS: f32 = 22.0
 /// Broken ground from `at` to `way`, `size` wide on each side, raised as far along as `more`. It sinks as `strong` goes to 0.
 pub const MOUND: f32 = 23.0
@@ -37,9 +37,9 @@ void main(){
     // Seven stones that have grown into one lump.
     none=i>6; vec3 off=i==0?vec3(0.):normalize(own-.5)*.42; q=turned(two*6.)*q*(i==0?.80:.50+.14*own.y)+off; q=turned(vec3(t*.9+seed,seed*2.,t*.6))*q; p=B.xyz+q*B.w; vHot=C.w; }
   else if(what==22){
-    none=float(i)>=C.w; float a=6.2832*own.x, out_=.25+own.y, up=.5+.55*own.z, g=9.8, v=sqrt(2.*g*B.w)*up, size=(.045+.10*two.x*two.x)*(.75+.35*B.w);
-    vec3 way=vec3(sin(a),0.,cos(a)); float ground=high(B.xz+way.xz*out_*B.w)+size*.45, h0=B.y+.05, falls=max(h0-ground,0.), end=(v+sqrt(v*v+2.*g*falls))/g, s=min(t,end), after=max(0.,t-end);
-    p=B.xyz+way*out_*B.w*(s*1.5+.35*(1.-exp(-after*5.)))+vec3(0.,.05+v*s-.5*g*s*s,0.); if(t>=end) p.y=ground+.10*size*abs(sin(after*14.))*exp(-after*6.);
+    none=float(i)>=C.w; float a=6.2832*own.x, out_=.25+own.y, up=.5+.55*own.z, g=9.8, v=sqrt(2.*g*B.w)*up, size=(.030+.085*two.x*two.x*two.x)*(.75+.35*B.w);
+    vec3 way=vec3(sin(a),0.,cos(a)); q.y*=.55; float ground=high(B.xz+way.xz*(C.x+out_*B.w))+size*.45, h0=B.y+.05, falls=max(h0-ground,0.), end=(v+sqrt(v*v+2.*g*falls))/g, s=min(t,end), after=max(0.,t-end);
+    p=B.xyz+way*C.x*(.75+.5*two.y)+way*out_*B.w*(s*1.5+.35*(1.-exp(-after*5.)))+vec3(0.,.05+v*s-.5*g*s*s,0.); if(t>=end) p.y=ground+.10*size*abs(sin(after*14.))*exp(-after*6.);
     float spin=s*(6.+9.*two.y)+.9*(1.-exp(-after*6.)); q=turned(vec3(spin,own.x*6.,spin*.7))*q; float shrink=1.-smoothstep(end+.7,end+1.5,t); p+=q*size*shrink; none=none||shrink<=0.; vHot=.9*exp(-t*1.6)*two.z;
   } else if(what==23){
     vec3 to=C.xyz-B.xyz; float far=length(to.xz), along=(float(i)+.5+.6*(own.x-.5))/float(PIECES), side=(i%3==0?0.:i%3==1?1.:-1.); vec3 d=vec3(to.x,0.,to.z)/max(far,.01), left=vec3(d.z,0.,-d.x);

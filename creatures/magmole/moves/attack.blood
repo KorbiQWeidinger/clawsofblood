@@ -22,8 +22,11 @@ pub struct Attack {
     /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
     pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
     pub many: u64 = 0
-    /// How far it carries him, in metres.
+    /// How high the ground lies at each of them.
+    pub feet: [f64; 5] = [0.0; 5]
+    /// How far it carries him, in metres, and how high he stands now.
     pub far: f32 = 0.0
+    pub high: f64 = 0.0
     /// The attack of the fire snakes, if it is one of theirs.
     pub fire: slizzle_moves.Attack = slizzle_moves.Attack {}
 }
@@ -34,24 +37,32 @@ pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { slizzle_moves.bet
 /// Whether the moment `at` lies in what has just passed.
 pub fn just(was: f32, now: f32, at: f32) -> bool { slizzle_moves.just(was, now, at) }
 
-/// Begins attack `kind` at `targets`, the nearest first. `far` is how far Burrow carries him, see `Mole.may_dig`.
-pub fn Attack.begin(before: Attack, kind: u32, m: Mole, targets: [[f64; 3]], far: f32) -> Attack {
+/// Begins attack `kind` at `targets`, the nearest first, in a world that answers `ask(x, z)`. Without a target it goes
+/// straight ahead.
+pub fn Attack.begin(before: Attack, kind: u32, m: Mole, targets: [[f64; 3]], ask: (f64, f64) -> slizzle_moves.Spot) -> Attack {
     let here = [m.x, m.y, m.z]
-    let a = Attack { kind, mark: before.mark + 1, from: here, yaw: m.yaw, far }
+    let a = Attack { kind, mark: before.mark + 1, from: here, yaw: m.yaw, high: m.y }
     let reach = facts(kind).reach
     for t in targets {
         if a.many >= SEEKS || (kind == QUAKE && flat(here, t) > reach) { continue }
         // What is out of reach is aimed at as far as it goes.
         let d = distance(here, t)
         a.at[a.many] = if d > reach && reach > 0.0 { between(here, t, reach / d) } else { t }
+        a.feet[a.many] = ask(a.at[a.many][0], a.at[a.many][2]).height.to_f64()
         a.many += 1
+    }
+    if a.many == 0 {
+        a.at[0] = m.spot(0.0, 0.5, std.f32.max(reach, 3.0))
+        a.feet[0] = ask(a.at[0][0], a.at[0][2]).height.to_f64()
     }
     if a.many > 0 && kind != BASALT_SHELL && kind != HEAT_WAVE {
         let dx = (a.at[0][0] - m.x).to_f32()
         let dz = (a.at[0][2] - m.z).to_f32()
         if dx * dx + dz * dz > 0.01 { a.yaw = std.f32.atan2(dx, dz) }
     }
-    if shared(kind) { a.fire = slizzle_moves.Attack { mark: before.mark }.begin(kind, m.as_snake(), if a.many > 0 { a.at[0] } else { m.spot(0.0, 0.5, 3.0) }, 0.0) }
+    if shared(kind) { a.fire = slizzle_moves.Attack { mark: before.mark }.begin(kind, m.as_snake(), a.at[0], 0.0) }
+    // He comes out close before his target, so that he does not get stuck in it.
+    if kind == BURROW { a.far = m.may_dig(a.yaw, if a.many > 0 { std.f32.max(0.5, flat(here, a.at[0]) - 0.9) } else { reach }, ask) ?? 0.0 }
     a
 }
 /// What the attacks of the fire snakes have to know of him: where he stands.
@@ -69,6 +80,9 @@ pub fn Attack.gets_through(a: Attack) -> f32 {
         _ => 1.0,
     }
 }
+
+/// Whether his strength comes back meanwhile. Curled up it does not, or he could stay in his shell for ever.
+pub fn Attack.recovers(a: Attack) -> bool { a.kind != BASALT_SHELL || !a.busy() }
 
 /// Lets `dt` seconds pass, at most a twentieth of one, and moves him if the attack does. While it is busy he goes nowhere by
 /// himself.
@@ -88,6 +102,7 @@ pub fn Attack.step(mut a: Attack, mut m: Mole, near: Near, dt: f32) {
         m.slide(std.f32.min(m.speed * dt, std.f32.max(0.0, near.free[1] - SHY)))
     }
     m.settle(near, dt)
+    a.high = m.y
 }
 
 /// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
@@ -124,6 +139,7 @@ pub fn Attack.show(a: Attack, m: Mole, mut fires: slizzle_moves.Lights, mut ston
         BURROW => a.burrow_show(m, mut fires, mut stones),
         QUAKE => a.quake_show(mut fires, mut stones),
         HEAT_WAVE | ERUPTION => a.fire.show(m.as_snake(), mut fires),
+        BASALT_SHELL => a.shell_show(m, mut fires, mut stones),
         _ => {},
     }
 }

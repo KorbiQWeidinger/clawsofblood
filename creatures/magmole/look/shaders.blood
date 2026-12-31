@@ -94,9 +94,7 @@ void main(){
     rim=mix(.55,1.05,u)*mix(1.,.5,ink);
     // Under the shell his skin is lava, and lights the coat next to it.
     if(vKind==0){
-      float s=sat(vSpot.x), flow=vn(vAt.xz*9.+vec2(t*.12,-t*.08))*.6+vn(vAt.zy*17.-t*.15)*.4, f=.40+.42*(flow-.5)+.07*beat+.36*HEAT; vec3 hot=lava(f*smoothstep(.0,.5,s)+.05)*(1.+.25*HEAT);
-      // Curled up he bends his wrists so far that the skin before the plates is bare: there it is nearly cold.
-      hot*=1.-.93*rig[2].w*step(.40,abs(vAt.x))*step(.20,vAt.z);
+      float s=sat(vSpot.x), flow=vn(vAt.xz*9.+vec2(t*.12,-t*.08))*.6+vn(vAt.zy*17.-t*.15)*.4, f=.40+.42*(flow-.5)+.07*beat+.36*HEAT-.20*rig[2].w; vec3 hot=lava(f*smoothstep(.0,.5,s)+.05)*(1.+.25*HEAT);
       if(s>.5){ o=vec4(hot,1.); return; } add+=hot*smoothstep(.0,.5,s);
     }
     float near=vKind==3?sat(vSpot.x)*sat(1.-abs(vAt.y-.62)*3.):0.; add+=DEEP*.05*near;
@@ -104,12 +102,12 @@ void main(){
     // Basalt: broken faces, lighter where it was worn, and hot at its foot where it meets the lava.
     vec3 q=vAt*1.; float h=sat(vSpot.z), g=grain(q,N,16.)*.55+grain(q+3.,N,41.)*.45, pit=smoothstep(.62,.80,grain(q+9.,N,30.)), r=length(vSpot.xy), stone=kin[2].z;
     mid=mix(vec3(.090,.070,.078),vec3(.175,.140,.142),g)*mix(.78,1.22,vSeed); dark=vec3(.030,.021,.030)+.03*g; light=mix(vec3(.30,.245,.240),vec3(.50,.42,.40),g); mid*=1.-.40*pit; light*=1.-.35*pit;
-    mid*=stone; dark*=stone; light*=stone; if(stone>1.5){ mid=mid/(.45+mid)*.95; light=light/(.35+light); }
+    mid*=stone*.70; dark*=stone*.8; light*=stone*.84; if(stone>1.5){ mid=mid/(.45+mid)*.95; light=light/(.35+light); }
     float edge=smoothstep(.72,1.,h)*smoothstep(.55,.80,r); light+=.10*edge; mid+=.045*edge; gloss=.35; rim=.85;
     float foot=1.-h; bool block=vLeaf.y>.5; float hot=block?smoothstep(.65,.0,h)*.55:smoothstep(.35,1.,foot);
     // Fine cracks run in from the edge, and glow when he gathers his strength.
     float w=abs(vn(vSpot.xy*2.6+vSeed*31.)-.5), px=fwidth(w), crack=smoothstep(.016+px,.0,w)*smoothstep(.35,.85,r)*step(.35,h); mid*=1.-.32*crack; light*=1.-.28*crack;
-    add+=lava(.16+.52*hot+.10*beat+.25*HEAT)*sq(hot)*(vAt.z>.55?.62:1.15+.6*HEAT)+lava(.45+.3*HEAT)*crack*HEAT*1.1; add+=DEEP*.22*smoothstep(.0,.9,foot)*(1.+HEAT);
+    add+=lava(.16+.52*hot+.10*beat+.25*HEAT)*sq(hot)*(vAt.z>.55?.36:1.15+.6*HEAT)+lava(.45+.3*HEAT)*crack*HEAT*1.1; add+=DEEP*.22*smoothstep(.0,.9,foot)*(1.+HEAT);
     if(vKind==7){
       // His mark: a hexagon, one line that glows.
       vec2 m=abs(vSpot.xy)/kin[1].x; float d=max(m.x*.866+m.y*.5,m.y)-.44, line=exp(-sq(d/.055)), halo=exp(-abs(d)*7.)*step(.5,h); line*=step(.5,h); mid*=1.-.8*line; light*=1.-.8*line; add=add*(1.-line)+lava(.62+.12*beat+.4*HEAT)*line*1.12+DEEP*halo*(.45+.4*HEAT);

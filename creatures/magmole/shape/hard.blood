@@ -37,8 +37,8 @@ pub fn Mesh.face(mut c: Mesh) {
         let at = on_side(vec(EYE_AT), m)
         c.ball(Vertex { pos: at, normal: math.Vec3.Z, kind: EYE, part: HEAD_PART, seed: if m > 0.0 { 1.0 } else { 0.0 }, pull: on_head }, v3(EYE_R, EYE_R, EYE_R), 26, 30)
         // Two teeth that he digs with.
-        let root = v3(0.0215 * m, 0.372, 0.885)
-        c.limb(Vertex { pos: root, normal: math.Vec3.Z, kind: TOOTH, part: HEAD_PART, pull: on_head }, root, root.add(v3(0.0, -0.028, 0.020)), root.add(v3(0.0, -0.062, 0.018)), [0.018, 0.021, 0.021, 0.0205, 0.018, 0.0], 0.62, 8, 10)
+        let root = v3(0.0205 * m, 0.386, 0.905)
+        c.limb(Vertex { pos: root, normal: math.Vec3.Z, kind: TOOTH, part: HEAD_PART, pull: on_head }, root, root.add(v3(0.0, -0.030, 0.014)), root.add(v3(0.0, -0.056, 0.011)), [0.020, 0.0205, 0.0205, 0.0205, 0.0195, 0.0], 0.62, 8, 10)
         for i in 0..7 {
             let a = -0.30 + 0.14 * i.to_f32() + 0.05 * piece(i, 41)
             let long = 0.20 + 0.09 * piece(i, 42)
@@ -48,11 +48,13 @@ pub fn Mesh.face(mut c: Mesh) {
         }
     }
     let nose = vec(NOSE_AT)
-    c.ball(Vertex { pos: nose, normal: math.Vec3.Z, kind: NOSE, part: HEAD_PART, pull: on_head }, v3(0.068, 0.056, 0.048), 22, 26)
+    c.ball(Vertex { pos: nose, normal: math.Vec3.Z, kind: NOSE, part: HEAD_PART, pull: on_head }, v3(0.073, 0.060, 0.056), 22, 26)
     // The star round it, with which he feels his way under the ground.
     for i in 0..16 {
         let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.5) / 16.0 * std.f32.TAU)
-        let long = 0.052 + 0.014 * piece(if sn < 0.0 { 15 - i } else { i }, 44)
+        // On both sides, but none at the top and at the bottom.
+        if cs.abs() > 0.80 { continue }
+        let long = 0.040 + 0.014 * piece(if sn < 0.0 { 15 - i } else { i }, 44)
         let root = nose.add(v3(sn * 0.050, cs * 0.042, 0.004))
         let out = v3(sn, cs * 0.86, 0.0)
         c.limb(Vertex { pos: root, normal: math.Vec3.Z, kind: NOSE, part: HEAD_PART, seed: 1.0, pull: on_head }, root, root.add(out.scale(long * 0.6)).add(v3(0.0, 0.0, 0.020)), root.add(out.scale(long)).add(v3(0.0, 0.0, 0.040)), [0.012, 0.0125, 0.0115, 0.0105, 0.0085, 0.0], 1.0, c.pick(8, 5, 3), c.pick(8, 6, 4))
@@ -93,6 +95,8 @@ pub fn Mesh.coat(mut c: Mesh, n: u64, cell: f32) {
         let side = v3(v.pos.x.abs(), v.pos.y, v.pos.z)
         // Not in the eyes, on the nose, the lips and under the claws.
         if side.distance(eye) < EYE_R * 1.30 || v.pos.z > 0.905 || (v.pos.z > 0.80 && v.pos.y < 0.385) { continue }
+        // Nor through the plate over each eye.
+        if side.distance(eye.add(v3(0.0, 0.105, 0.0))) < 0.075 && v.pos.y > eye.y + 0.075 { continue }
         let on_paw = side.distance(vec(PAW))
         if on_paw < 0.24 && (v.pos.y < 0.075 || v.pos.z > PAW[2] + 0.06) { continue }
         let face = step01(0.52, 0.80, v.pos.z)

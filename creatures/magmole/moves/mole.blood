@@ -13,6 +13,8 @@ pub const STEEP: f32 = 1.1
 const ASIDE: f32 = 0.9
 /// How far it has to be free there, so that he fits between.
 const BROAD: f32 = 1.0
+/// How far his shoulders are from his middle.
+const SHOULDER: f32 = 0.45
 
 /// What he has to know of the world: the height of the ground under him, how it rises ahead and to his left in metres a metre,
 /// and how far his way is free to his left, ahead and to his right, at most `FEEL` metres.
@@ -36,6 +38,9 @@ pub struct Mole {
     /// How much he shrinks back from water, from 0 to 1, and how long he has stood still, in seconds.
     pub recoil: f32 = 0.0
     pub still: f32 = 9.0
+    /// How far he goes aside from where he is sent, because something is in his way, and for how long yet.
+    pub veer: f32 = 0.0
+    pub veers: f32 = 0.0
 }
 
 /// The way he looks, over the ground.
@@ -56,14 +61,22 @@ priv fn Mole.high(m: Mole, left: f32, ahead: f32, ask: (f64, f64) -> slizzle_mov
 pub fn Near.of(m: Mole, ask: (f64, f64) -> slizzle_moves.Spot) -> Near {
     let near = Near { ground: ask(m.x, m.z).height, rise: (m.high(0.0, 0.55, ask) - m.high(0.0, -0.55, ask)) / 1.1, tilt: m.high(0.5, 0.0, ask) - m.high(-0.5, 0.0, ask) }
     for k in 0..3 { near.free[k] = clear(m, m.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask) }
+    // Ahead his shoulders have to pass too. What is right beside them already does not stop him.
+    for side in [-SHOULDER, SHOULDER] {
+        let p = m.spot(side, 0.0, 0.0)
+        near.free[1] = std.f32.min(near.free[1], ways(Mole { x: p[0], z: p[2], ..m }, m.yaw, 0.75, FEEL, ask))
+    }
     near
 }
 
 /// How far the way in direction `aim` is free, at most `far` metres.
-pub fn clear(m: Mole, aim: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
+pub fn clear(m: Mole, aim: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 { ways(m, aim, 0.0, far, ask) }
+/// The same from `d` metres on.
+priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
     let step: f32 = 0.25
-    let d: f32 = 0.0
-    let before = ask(m.x, m.z).height
+    let d = from
+    let first = place([m.x, m.y, m.z], aim, 0.0, 0.0, d)
+    let before = ask(first[0], first[2]).height
     while d < far {
         let next = std.f32.min(d + step, far)
         let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, next)
@@ -81,14 +94,20 @@ pub fn Mole.step(mut m: Mole, wish: slizzle_moves.Wish, near: Near, dt: f32) {
     let f = MAGMOLE
     let aim = wish.aim
     let go = sat(wish.go)
-    // Where his way ends he goes along the edge, on the side that is free. If there is none he stops.
-    let ends = near.free[1] < SHY + 0.5 + m.speed * 0.35 && go > 0.05 && round_turn(aim - m.yaw).abs() < 1.2
+    // Where his way ends he goes along the edge or round it, on the side that is free. He keeps to that side for a moment, or
+    // he would turn back at once. If there is none he stops.
+    let ends = near.free[1] < SHY + 0.5 + m.speed * 0.35 && go > 0.05 && round_turn(aim + m.veer - m.yaw).abs() < 1.2
     if ends {
-        let left = near.free[0] + 0.6 * std.f32.sin(aim - m.yaw)
-        let right = near.free[2] - 0.6 * std.f32.sin(aim - m.yaw)
-        if std.f32.max(near.free[0], near.free[2]) > SHY + 0.4 { aim = m.yaw + (if left >= right { 1.0 } else { -1.0f32 }) }
+        let off = 0.6 * std.f32.sin(aim - m.yaw)
+        if m.veers <= 0.0 { m.veer = if near.free[0] + off >= near.free[2] - off { 0.6 } else { -0.6 } }
+        if std.f32.max(near.free[0], near.free[2]) > SHY + 0.4 { m.veer = std.f32.clamp(m.veer * (1.0 + 3.0 * dt), -1.75, 1.75) }
+        m.veers = 0.6
         go *= sat((near.free[1] - SHY) / 1.2)
+    } else {
+        m.veers -= dt
+        if m.veers <= 0.0 { m.veer = 0.0 }
     }
+    aim += m.veer
     m.recoil += ((if ends && near.free[1] < SHY + 0.3 { 1.0 } else { 0.0f32 }) - m.recoil) * ease(if ends { 7.0 } else { 3.0 }, dt)
     let off = round_turn(aim - m.yaw)
     let most = f.nimble * mix(1.0, 0.60, sat(m.speed / f.run))
@@ -104,7 +123,7 @@ pub fn Mole.step(mut m: Mole, wish: slizzle_moves.Wish, near: Near, dt: f32) {
     // Along a wall or a shore he keeps his shoulders clear of it.
     let left = std.f32.max(0.0, BROAD - near.free[0])
     let right = std.f32.max(0.0, BROAD - near.free[2])
-    let by = std.f32.clamp(right - left, -0.02, 0.02) * sat(m.speed * 2.0)
+    let by = std.f32.clamp(right - left, -1.2 * dt, 1.2 * dt) * sat(m.speed * 2.0)
     if left == 0.0 || right == 0.0 {
         let p = m.spot(by, 0.0, 0.0)
         m.x = p[0]

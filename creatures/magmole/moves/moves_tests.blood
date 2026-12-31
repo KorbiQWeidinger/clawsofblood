@@ -13,9 +13,9 @@ priv fn river(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { kind
 priv fn wall(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { solid: z > 4.0 && z < 5.0 } }
 
 /// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
-priv fn done(kind: u32, targets: [[f64; 3]], far: f32) -> ([f32; 5], Mole) {
+priv fn done(kind: u32, targets: [[f64; 3]]) -> ([f32; 5], Mole) {
     let m = Mole {}
-    let a = Attack {}.begin(kind, m, targets, far)
+    let a = Attack {}.begin(kind, m, targets, { x, z => rock(x, z) })
     let got: [f32; 5] = [0.0; 5]
     while a.on() {
         let was = a.time
@@ -93,10 +93,10 @@ test "he digs through under a wall, but not under water, and comes out where he 
 
 test "Burrow takes him to the place, hits who stands there once, and nobody can hurt him under the ground" {
     let foe: [f64; 3] = [0.0, 0.5, 6.0]
-    let (got, m) = done(BURROW, [foe, [0.0, 0.5, 2.5]], 5.0)
-    assert got[0] == 1.0 && got[1] == 0.0 && (m.z - 5.0).abs() < 0.02 && m.y == 0.0
+    let (got, m) = done(BURROW, [foe, [0.0, 0.5, 2.5]])
+    assert got[0] == 1.0 && got[1] == 0.0 && (m.z - 5.1).abs() < 0.02 && m.y == 0.0
     let safe: f32 = 0.0
-    let a = Attack {}.begin(BURROW, Mole {}, [foe], 5.0)
+    let a = Attack {}.begin(BURROW, Mole {}, [foe], { x, z => rock(x, z) })
     let n = Mole {}
     while a.on() {
         a.step(mut n, Near.of(n, { x, z => rock(x, z) }), DT)
@@ -112,10 +112,10 @@ test "Burrow takes him to the place, hits who stands there once, and nobody can 
 
 test "Rock Toss hits what it was thrown at, once, and not who has stepped aside" {
     for far in [3.0f64, 12.0, 25.0] {
-        let (got, _) = done(ROCK_TOSS, [[0.0, 0.6, far]], 0.0)
+        let (got, _) = done(ROCK_TOSS, [[0.0, 0.6, far]])
         assert got[0] == 1.0
         let m = Mole {}
-        let a = Attack {}.begin(ROCK_TOSS, m, [[0.0, 0.6, far]], 0.0)
+        let a = Attack {}.begin(ROCK_TOSS, m, [[0.0, 0.6, far]], { x, z => rock(x, z) })
         while a.on() {
             let was = a.time
             a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
@@ -125,25 +125,85 @@ test "Rock Toss hits what it was thrown at, once, and not who has stepped aside"
 }
 
 test "Quake hits all who stand near, each once, and nobody in the air or far away" {
-    let (got, _) = done(QUAKE, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, -3.0], [4.0, 4.0, 0.2], [0.0, 0.5, 14.0]], 0.0)
+    let (got, _) = done(QUAKE, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, -3.0], [4.0, 4.0, 0.2], [0.0, 0.5, 14.0]])
     assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0 && got[4] == 0.0
     // Two who stand close together get one crack each, and one hit each.
-    let (twins, _) = done(QUAKE, [[0.0, 0.5, 5.0], [0.5, 0.5, 5.0]], 0.0)
+    let (twins, _) = done(QUAKE, [[0.0, 0.5, 5.0], [0.5, 0.5, 5.0]])
     assert twins[0] == 1.0 && twins[1] == 1.0
 }
 
+test "whoever walks between two cracks of a Quake is hit once, at any frame rate" {
+    for fps in [20.0f32, 30.0, 60.0, 144.0] {
+        for pace in [-2.0f32, 0.0, 2.0] {
+            let m = Mole {}
+            let a = Attack {}.begin(QUAKE, m, [[0.0, 0.5, 4.0], [0.0, 0.5, 6.0]], { x, z => rock(x, z) })
+            let got: f32 = 0.0
+            while a.on() {
+                let was = a.time
+                a.step(mut m, Near.of(m, { x, z => rock(x, z) }), 1.0 / fps)
+                got += a.touch(was, [0.0, 0.5, 5.0 + (pace * (a.time - 1.0)).to_f64()], 0.4)
+            }
+            assert got == 1.0
+        }
+    }
+}
+
+/// A plateau 3 metres up, from 4 metres on.
+priv fn plateau(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { height: if z > 4.0 { 3.0 } else { 0.0 } } }
+
+test "Quake and Burrow reach who stands higher, and not who is above or below" {
+    for kind in [QUAKE, BURROW] {
+        let m = Mole {}
+        let a = Attack {}.begin(kind, m, [[0.0, 3.5, 7.0]], { x, z => plateau(x, z) })
+        let got: [f32; 3] = [0.0; 3]
+        while a.on() {
+            let was = a.time
+            a.step(mut m, Near.of(m, { x, z => plateau(x, z) }), DT)
+            for i in 0..3 { got[i] += a.touch(was, [0.0, [3.5f64, 6.5, 0.5][i], 7.0], 0.4) }
+        }
+        assert got[0] == 1.0 && got[1] == 0.0 && got[2] == 0.0
+    }
+}
+
+test "without a target Rock Toss flies straight ahead" {
+    let m = Mole { x: 300.0, z: 300.0, yaw: 0.5 }
+    let a = Attack {}.begin(ROCK_TOSS, m, [], { x, z => rock(x, z) })
+    assert (distance([m.x, 0.5, m.z], a.at[0]) - TOSS_FACTS.reach).abs() < 0.1 && (a.at[0][0] - 300.0) > 10.0 && a.toss_lands() < TOSS_FACTS.lasts
+}
+
+test "beside a wall he goes the same way at any frame rate, and round a post he keeps his shoulders clear" {
+    let ends: [f64; 4] = [0.0; 4]
+    for i in 0..4 {
+        let m = Mole { z: 3.1, yaw: 1.57 }
+        let fps = [20.0f32, 30.0, 60.0, 144.0][i]
+        for _ in 0..(fps * 2.0).to_u64() { m.step(slizzle_moves.Wish { aim: 1.57, go: 1.0 }, Near.of(m, { x, z => wall(x, z) }), 1.0 / fps) }
+        ends[i] = m.z
+    }
+    for e in ends { assert (e - ends[2]).abs() < 0.12 }
+    for aside in [-0.6f64, -0.3, 0.0, 0.3, 0.6] {
+        let m = Mole {}
+        for _ in 0..600 {
+            m.step(slizzle_moves.Wish { aim: 0.0, go: 1.0 }, Near.of(m, { x, z => slizzle_moves.Spot { solid: (x - aside).abs() < 0.2 && (z - 5.0).abs() < 0.2 } }), DT)
+            assert flat([m.x, 0.0, m.z], [aside, 0.0, 5.0]) > 0.60
+        }
+        // He gets past it.
+        assert m.z > 8.0
+    }
+}
+
 test "the shared attacks hurt as they do from a fire snake" {
-    let (wave, _) = done(HEAT_WAVE, [[0.0, 0.5, 3.0], [0.0, 0.5, -3.0]], 0.0)
-    let (blow, _) = done(ERUPTION, [[0.0, 0.5, 5.0]], 0.0)
+    let (wave, _) = done(HEAT_WAVE, [[0.0, 0.5, 3.0], [0.0, 0.5, -3.0]])
+    let (blow, _) = done(ERUPTION, [[0.0, 0.5, 5.0]])
     assert wave[0] > 0.9 && wave[1] > 0.9 && blow[0] > 0.9
 }
 
 test "in his shell hardly anything gets through, and only as long as he is curled up" {
     let m = Mole {}
-    let a = Attack {}.begin(BASALT_SHELL, m, [], 0.0)
+    let a = Attack {}.begin(BASALT_SHELL, m, [], { x, z => rock(x, z) })
     while a.on() {
         a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
         let curl = pose_of(m, a, 0.0)[11]
+        assert a.recovers() == !a.busy()
         if a.gets_through() < 1.0 { assert curl > 0.95 && a.gets_through() <= 0.2 }
     }
     assert a.gets_through() == 1.0

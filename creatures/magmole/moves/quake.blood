@@ -1,29 +1,32 @@
-/// Quake: he rears up and brings both claws down. From them a crack runs through the ground to everybody nearby, and where it
-/// arrives the rock shoots up. Who has left that place by then, or is in the air, is not hit.
+/// Quake: he rears up and brings both claws down. From them a crack runs through the ground to everybody nearby, up to five
+/// of them. All cracks arrive in the same moment, so nobody can be hit twice, and there the rock shoots up. Who has left that
+/// place by then, or is in the air, is not hit.
 namespace magmole_moves
 
 pub const QUAKE_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.BLOW, level: 25, cost: 0.42, hurt: 45, reach: 9.0, windup: 0.62, busy: 1.15, lasts: 3.4 }
-/// How fast the cracks run, in metres a second, and how far round their ends the rock comes up.
-const RUNS: f32 = 17.0
+/// When the cracks arrive, and how far round their ends the rock comes up.
+const ARRIVE: f32 = QUAKE_FACTS.windup + 0.38
 const SPIKE_WIDE: f32 = 0.95
 
 /// Where the cracks begin: under his claws.
 priv fn Attack.struck(a: Attack) -> [f64; 3] { place(a.from, a.yaw, 0.0, 0.0, 0.80) }
-/// Where the end of crack `i` lies on the ground.
-priv fn Attack.crack_end(a: Attack, i: u64) -> [f64; 3] { [a.at[i][0], a.from[1], a.at[i][2]] }
-/// When it gets there.
-priv fn Attack.crack_there(a: Attack, i: u64) -> f32 { QUAKE_FACTS.windup + 0.05 + flat(a.struck(), a.at[i]) / RUNS }
+/// It begins at the claw on the side of its target.
+priv fn Attack.crack_from(a: Attack, i: u64) -> [f64; 3] {
+    let c = a.struck()
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    let left = (a.at[i][0] - c[0]).to_f32() * cs - (a.at[i][2] - c[2]).to_f32() * sn
+    place(a.from, a.yaw, if left > 0.0 { 0.50 } else { -0.50 }, 0.0, 0.85)
+}
+/// Where the end of crack `i` lies on the ground. The first one runs straight ahead if there is no target.
+priv fn Attack.crack_end(a: Attack, i: u64) -> [f64; 3] { [a.at[i][0], a.feet[i], a.at[i][2]] }
 
-/// Several cracks may end near the same one, but nobody is hit twice at once.
 pub fn Attack.quake_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
-    if (at[1] - a.from[1]).to_f32() - girth > 1.4 { return 0.0 }
-    let first: Option<u64> = .None
-    let best: f32 = 99.0
-    for i in 0..a.many {
-        let d = flat(a.at[i], at)
-        if d < SPIKE_WIDE + girth * 0.5 && d < best { best = d; first = .Some(i) }
+    if !just(was, a.time, ARRIVE) { return 0.0 }
+    for i in 0..std.num.max(a.many, 1) {
+        let high = (at[1] - a.feet[i]).to_f32()
+        if flat(a.at[i], at) < SPIKE_WIDE + girth * 0.5 && high < 1.4 + girth && high > -1.0 { return 1.0 }
     }
-    if first is .Some(i) && just(was, a.time, a.crack_there(i)) { 1.0 } else { 0.0 }
+    0.0
 }
 
 pub fn Attack.quake_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
@@ -33,16 +36,18 @@ pub fn Attack.quake_show(a: Attack, mut fires: slizzle_moves.Lights, mut stones:
     let s = t - hit
     let gone = 1.0 - smooth(2.3, QUAKE_FACTS.lasts, t)
     let from = a.struck()
-    stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed(), at: from, size: 1.2, more: 24.0 })
-    fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(0.0, 0.06, 0.8, 2.2, s), time: t, seed: a.seed(), at: from, size: 1.7 })
-    fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed(), at: from, size: 1.8 })
-    for i in 0..a.many {
+    // The blow: a flash that runs out low over the ground, and chips from under both claws.
+    fires.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: 1.0 - smooth(0.10, 0.34, s), time: t, seed: a.seed(), at: from, size: 0.55 + 5.0 * s, way: [0.5, 0.0, 0.0], more: 0.50 })
+    fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(-0.02, 0.03, 0.8, 2.2, s), time: t, seed: a.seed(), at: from, size: 2.1 })
+    fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed(), at: from, size: 2.0 })
+    for side in [-0.5f32, 0.5] { stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + side, at: place(a.from, a.yaw, side, 0.0, 0.85), size: 0.55, way: [0.42, 0.0, 0.0], more: 20.0 }) }
+    for i in 0..std.num.max(a.many, 1) {
         let end = a.crack_end(i)
-        let there = a.crack_there(i)
-        fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at: from, size: 0.42, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat((t - hit) / (there - hit)) })
-        if t > there - 0.03 {
-            stones.add(slizzle_moves.Light { what: SPIKES, strong: hill(0.0, 0.10, 1.0, 1.9, t - there + 0.03), time: t - there, seed: a.seed() + i.to_f32() * 3.0, at: end, size: SPIKE_WIDE * 0.62, more: 1.0 })
-            if i < 3 { fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: t - there + 0.03, seed: a.seed() + i.to_f32(), at: end, size: 1.8 }) }
+        fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed() + i.to_f32() * 3.0, at: a.crack_from(i), size: 0.42, way: [end[0].to_f32(), end[1].to_f32(), end[2].to_f32()], more: sat(s / (ARRIVE - hit)) })
+        let up = t - ARRIVE + 0.03
+        if up > 0.0 {
+            stones.add(slizzle_moves.Light { what: SPIKES, strong: hill(0.0, 0.10, 1.0, 1.9, up), time: up, seed: a.seed() + i.to_f32() * 3.0, at: end, size: SPIKE_WIDE * 0.62, more: 1.0 })
+            if i < 3 { fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: up, seed: a.seed() + i.to_f32(), at: end, size: 1.8 }) }
         }
     }
 }

@@ -7,10 +7,10 @@ pub const BURROW_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizz
 const BURSTS: f32 = 1.28
 const BURST_WIDE: f32 = 1.45
 /// He is safe from the moment he is all under the ground.
-const UNDER: f32 = 0.50
+const UNDER: f32 = 0.60
 
 /// How much of his way he has made.
-priv fn dug(t: f32) -> f32 { smooth(BURROW_FACTS.windup * 0.72, BURSTS + 0.03, t) }
+priv fn dug(t: f32) -> f32 { smooth(0.36, BURSTS + 0.03, t) }
 
 /// How far he can dig toward `aim`: `want` metres, or as much of it as ends on ground he can come out of. None if it is not
 /// worth it.
@@ -24,7 +24,7 @@ pub fn Mole.may_dig(m: Mole, aim: f32, want: f32, ask: (f64, f64) -> slizzle_mov
         let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, d)
         let spot = ask(p[0], p[2])
         if !MAGMOLE.may_enter(spot.kind) || (spot.height.to_f64() - m.y).abs() > 6.0 { return good }
-        if d < 1.5 || spot.solid { continue }
+        if spot.solid { continue }
         // All of him has to fit there.
         let fits = true
         for k in 0..6 {
@@ -38,10 +38,10 @@ pub fn Mole.may_dig(m: Mole, aim: f32, want: f32, ask: (f64, f64) -> slizzle_mov
 }
 
 pub fn Attack.burrow_step(a: Attack, mut m: Mole, was: f32) {
-    let way = m.way()
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
     let d = a.far * (dug(a.time) - dug(was))
-    m.x += (way.x * d).to_f64()
-    m.z += (way.z * d).to_f64()
+    m.x += (sn * d).to_f64()
+    m.z += (cs * d).to_f64()
     m.speed = 0.0
 }
 
@@ -50,21 +50,24 @@ pub fn Attack.dug_through(a: Attack) -> f32 { if a.time > UNDER && a.time < BURS
 /// It hits everybody near the place where he comes out.
 pub fn Attack.burrow_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     let out = place(a.from, a.yaw, 0.0, 0.0, a.far)
-    if just(was, a.time, BURSTS) && flat(out, at) < BURST_WIDE + girth * 0.5 && (at[1] - out[1]).to_f32().abs() < 3.2 { 1.0 } else { 0.0 }
+    let high = (at[1] - a.high).to_f32()
+    if just(was, a.time, BURSTS) && flat(out, at) < BURST_WIDE + girth * 0.5 && high < 1.6 + girth && high > -1.0 { 1.0 } else { 0.0 }
 }
 
 pub fn burrow_pose(mut j: [f32; 36], t: f32) {
     let ready = hill(0.0, 0.13, 0.15, 0.30, t)
-    let dive = smooth(0.14, 0.50, t) * (1.0 - smooth(0.70, 0.90, t))
-    let under = smooth(0.18, 0.52, t) * (1.0 - smooth(BURSTS - 0.14, BURSTS + 0.10, t))
+    let dive = smooth(0.13, 0.34, t) * (1.0 - smooth(0.70, 0.90, t))
+    let under = smooth(0.27, 0.62, t) * (1.0 - smooth(BURSTS - 0.14, BURSTS + 0.10, t))
     let leap = hill(BURSTS - 0.04, BURSTS + 0.14, BURSTS + 0.16, BURSTS + 0.38, t)
     let rise = smooth(0.90, 1.05, t) * (1.0 - smooth(BURSTS + 0.10, BURSTS + 0.36, t))
     let lands = hill(BURSTS + 0.30, BURSTS + 0.39, BURSTS + 0.41, BURSTS + 0.57, t)
-    j[0] += 0.10 * ready - 1.95 * under + 0.62 * leap - 0.14 * lands
-    j[1] += 0.28 * ready - 1.05 * dive + 0.95 * rise - 0.06 * lands
+    // Head and claws go in first, while his back is still up.
+    let tips = hill(0.13, 0.30, 0.34, 0.60, t)
+    j[0] += 0.16 * tips + 0.10 * ready - 1.95 * under + 0.62 * leap - 0.14 * lands
+    j[1] += 0.28 * ready - 1.20 * dive + 0.95 * rise - 0.06 * lands
     j[6] += -0.35 * dive + 0.20 * rise
     j[9] += -0.25 * rise + 0.45 * lands
-    j[19] = std.f32.max(j[19], std.f32.max(under, std.f32.max(smooth(0.16, 0.3, t) * (1.0 - smooth(1.0, 1.1, t)), std.f32.max(leap, rise))))
+    j[19] = std.f32.max(j[19], std.f32.max(under, std.f32.max(smooth(0.18, 0.34, t) * (1.0 - smooth(1.0, 1.1, t)), std.f32.max(leap, rise))))
     // His claws go through the rock like oars.
     let digs = std.f32.sin(t * 24.0) * dive
     for side in 0..2 {
@@ -81,15 +84,19 @@ pub fn burrow_pose(mut j: [f32; 36], t: f32) {
 pub fn Attack.burrow_show(a: Attack, m: Mole, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
     let t = a.time
     let start = place(a.from, a.yaw, 0.0, 0.0, 0.70)
+    let hole = place(a.from, a.yaw, 0.0, 0.0, 0.35)
     let out = place(a.from, a.yaw, 0.0, 0.0, a.far)
     out[1] = m.y
     let gone = 1.0 - smooth(2.7, BURROW_FACTS.lasts, t)
     if t > 0.24 {
-        stones.add(slizzle_moves.Light { what: SHARDS, time: t - 0.24, seed: a.seed() + 5.0, at: start, size: 0.95, more: 20.0 })
+        // The ground breaks open round him, and glows until it closes.
+        stones.add(slizzle_moves.Light { what: SPIKES, strong: hill(0.24, 0.36, 1.1, 2.0, t), time: t - 0.24, seed: a.seed() + 7.0, at: hole, size: 0.85, more: 0.5 })
+        stones.add(slizzle_moves.Light { what: SHARDS, time: t - 0.24, seed: a.seed() + 5.0, at: hole, size: 0.75, way: [0.70, 0.0, 0.0], more: 30.0 })
+        fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(0.20, 0.36, 0.9, 2.2, t), time: t, seed: a.seed() + 5.0, at: hole, size: 1.5 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, strong: 0.8, time: t - 0.24, seed: a.seed() + 5.0, at: start, size: 1.0 })
     }
     // The ground bulges where he digs, and stays broken for a while.
-    let front = sat((dug(t) * a.far - 0.4) / std.f32.max(a.far - 0.7, 0.1))
+    let front = sat((dug(t) * a.far + 0.1) / std.f32.max(a.far - 0.7, 0.1))
     if t > 0.36 && a.far > 1.5 {
         stones.add(slizzle_moves.Light { what: MOUND, strong: gone, time: t, seed: a.seed(), at: start, size: 0.62, way: [out[0].to_f32(), out[1].to_f32(), out[2].to_f32()], more: front })
         fires.add(slizzle_moves.Light { what: CRACK, strong: gone, time: t, seed: a.seed(), at: start, size: 0.34, way: [out[0].to_f32(), out[1].to_f32(), out[2].to_f32()], more: front })
@@ -97,7 +104,7 @@ pub fn Attack.burrow_show(a: Attack, m: Mole, mut fires: slizzle_moves.Lights, m
     if t > BURSTS - 0.06 {
         let s = t - BURSTS + 0.06
         stones.add(slizzle_moves.Light { what: SPIKES, strong: hill(0.0, 0.12, 1.3, 2.4, s), time: s, seed: a.seed(), at: out, size: BURST_WIDE * 0.80, more: 0.62 })
-        stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + 1.0, at: out, size: 2.1, more: 46.0 })
+        stones.add(slizzle_moves.Light { what: SHARDS, time: s, seed: a.seed() + 1.0, at: out, size: 1.7, way: [0.65, 0.0, 0.0], more: 46.0 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.WALL, strong: hill(0.0, 0.10, 0.22, 0.85, s), time: t, seed: a.seed(), at: out, size: BURST_WIDE * 0.75, way: [0.35, 0.0, 0.0], more: 1.5 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.SCORCH, strong: hill(0.0, 0.1, 0.9, 2.3, s), time: t, seed: a.seed(), at: out, size: BURST_WIDE * 1.45 })
         fires.add(slizzle_moves.Light { what: slizzle_moves.SPARKS, time: s, seed: a.seed() + 1.0, at: out, size: 3.0 })
