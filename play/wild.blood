@@ -39,7 +39,7 @@ const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
-const LULL: f32 = 12.0
+const LULL: f32 = 9.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
 const EASY: f32 = 3.0
 /// How high above the ground they fight, so that nobody has to beat his wings all the time.
@@ -101,6 +101,8 @@ pub struct Wild {
     place: u64 = 0
     round: f64 = 0.0
     pub level: u32 = 1
+    /// See [[stature]].
+    big: f32 = 1.0
     /// What he is in a fight, what he is about to do there, and his attack.
     pub me: Fighter = Fighter {}
     pub mind: Mind = Mind {}
@@ -206,7 +208,7 @@ priv fn hatch(n: Nest, k: u64, p: Place, level: u32) -> Wild {
 }
 
 /// How large he is, in parts of a grown one.
-pub fn Wild.size(w: Wild) -> f32 { hoozap_moves.mix(0.45, 1.0, hoozap_moves.smooth(CRADLE, GROWN, w.age)) }
+pub fn Wild.size(w: Wild) -> f32 { w.big * hoozap_moves.mix(0.45, 1.0, hoozap_moves.smooth(CRADLE, GROWN, w.age)) }
 
 /// Tells it of a nest tree. The same one twice changes nothing.
 pub fn Flock.nest(mut f: Flock, p: voltwood.Prop) {
@@ -242,8 +244,9 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
                 there = true
             }
             if there { continue }
-            let level = level_of(p.seed, f.near)
+            let level = level_of(p.seed, n.family(), f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
+            w.big = stature(level, f.near)
             if !young { w.age = p.age.to_f32() }
             w.family = n.family()
             w.me.family = w.family
@@ -291,7 +294,10 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }
-            f.all.push(settle(seed, ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE), 40.0, level_of(seed, f.near)))
+            let level = level_of(seed, seed, f.near)
+            let w = settle(seed, ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE), 40.0, level)
+            w.big = stature(level, f.near)
+            f.all.push(w)
             if !first { return }
         }
     }
@@ -408,7 +414,10 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
 }
 
 /// Whether he leaves a beginner alone, because he is of a higher level. Hit first he fights back all the same.
-priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool { f.near < EASY && me.level.to_f32() > f.near + 0.5 }
+priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool {
+    let above = me.level.to_f32() - f.near
+    f.near < EASY && above > 0.5 || above > 5.5 || above < -1.5
+}
 
 /// How many go for `who`.
 priv fn Flock.hunters(f: Flock, g: Guest, who: u32) -> u32 {

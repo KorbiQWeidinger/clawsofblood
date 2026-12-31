@@ -31,13 +31,15 @@ pub struct Flight {
     mind: Mind = Mind {}
     beat: u64 = 0
     /// Seconds until the wild ones may go for him: whoever has just come into the world is left alone.
-    calm: f32 = 7.0
+    calm: f32 = 4.0
     level: u32 = 1
     /// The wild ones as they were after the last step: whom he can hit, and what his mind has to know of them.
     foes: Vec<hoozap_moves.Life> = []
     others: Vec<Seen> = []
     /// What his attacks did to them and what they do not know yet.
     dealt: Vec<Dealt> = []
+    /// The last attack that has given him strength back, see `BACK`.
+    paid: u64 = 0
     hold: Hold = Hold {}
     /// How far the camera has gone round to his front, and where he stands in the picture then.
     turned: f32 = 0.0
@@ -122,6 +124,11 @@ priv fn Flight.hits(mut f: Flight) {
         }
         let .Some(d) = done else { continue }
         if d.hurt > 0 { f.mind.cheer() }
+        // One attack gives strength back once, however many it hits.
+        if d.hurt > 0 && f.paid != f.strikes.now.mark {
+            f.paid = f.strikes.now.mark
+            f.bird.stamina = std.f32.min(1.0, f.bird.stamina + BACK * hoozap_moves.cost(f.strikes.now.kind) / f.bird.reserve)
+        }
         // Whom the number belongs to, a wild one or a player, they know themselves.
         f.dealt.push(d)
         f.blows.push(d)
@@ -940,6 +947,36 @@ pub fn wild_eggs(flock: u64, id: u64, mut out: [f32], mut seeds: [u32]) -> u32 {
     n.to_u32()
 }
 
+/// `f32` numbers to one nest whose light shows from afar: its middle from the camera, and what kind of family lives there.
+pub const LIT: u64 = 4
+
+/// Writes the nests around where somebody is at home, as the player of flight `id` sees them, and into `seeds` one who lives
+/// there. Returns how many.
+@export("play_wild_homes")
+pub fn wild_homes(flock: u64, id: u64, mut out: [f32], mut seeds: [u32]) -> u32 {
+    let .Some((_, c, _)) = seen_by(id) else { return 0 }
+    let .Some(all) = std.hot.try_with_box<Flock, Vec<(f64, f64, f64, f32, u32)>>(flock) { f =>
+        let all: Vec<(f64, f64, f64, f32, u32)> = []
+        for h in f.nests {
+            let who: u32 = 0
+            for k in 0..PLACES {
+                let p = h.place(k, f.clock)
+                if p.age > 0.0 && !f.won.contains(p.seed) { who = p.seed }
+            }
+            if who != 0 { all.push((h.x, h.y, h.z, rank(h.family()).to_f32(), who)) }
+        }
+        all
+    } else { return 0 }
+    let n: u64 = 0
+    for (x, y, z, kind, who) in all {
+        if (n + 1) * LIT > out.len() || n + 1 > seeds.len() { break }
+        row(mut out, n * LIT, math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32()), kind)
+        seeds[n] = who
+        n += 1
+    }
+    n.to_u32()
+}
+
 /// For pictures and for trying out: the nest next to the player of flight `id` and when something happens there. Writes
 /// its x, y, z, the way that leads out of it, and the seconds until the next egg hatches after `clock`.
 @export("play_wild_nest")
@@ -974,7 +1011,7 @@ pub fn wild_nest(flock: u64, id: u64, clock: f64, mut at: [f64]) -> u32 {
 /// For pictures and tests: puts wild one `seed` at a place, looking along `yaw`.
 @export("play_wild_put")
 pub fn wild_put(flock: u64, seed: u32, x: f64, y: f64, z: f64, yaw: f32) -> u32 {
-    let w = settle(seed, (x, z), 1.0, level_of(seed, 1.0))
+    let w = settle(seed, (x, z), 1.0, level_of(seed, seed, 1.0))
     w.bird.x = x
     w.bird.y = y
     w.bird.z = z
@@ -1365,7 +1402,7 @@ pub fn root(flag: u32) -> u32 {
     let seeds: [u32; 1] = [0]
     let f = wild_open()
     let k = kept_open(wide, 0)
-    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
+    let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_homes(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
     let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]

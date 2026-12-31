@@ -83,14 +83,21 @@ test "those of one nest are friends, everybody else is a stranger" {
     assert at_home > 3 && at_home * 4 >= f.all.len().to_u32() * 3
 }
 
-test "levels stay close to those of the players around" {
-    let same: u32 = 0
-    for seed in 1u32..1000 {
-        assert level_of(seed, 1.0) >= 1 && level_of(seed, 1.0) <= 3
-        assert level_of(seed, 20.0) >= 19 && level_of(seed, 20.0) <= 22
-        if level_of(seed, 20.0) == 20 { same += 1 }
+test "half of the families are of the players' own level, others are young, strong or ancient, and beginners are spared" {
+    let kinds: [u32; 4] = [0; 4]
+    for home in 1u32..2001 {
+        kinds[rank(home).to_u64()] += 1
+        for near in [1.0f32, 2.0] { assert level_of(home, home, near).to_f32() <= near + 2.0 }
+        assert level_of(home, home, 5.0) <= 9
+        let l = level_of(home, home, 20.0)
+        assert l >= 16 && l <= 30
+        assert match rank(home) { 0 => { l <= 18 }, 1 => { l >= 19 && l <= 21 }, 2 => { l >= 23 && l <= 25 }, _ => { l >= 26 } }
+        // All of one nest are of one kind.
+        assert (level_of(home + 5000, home, 20.0).to_i64() - l.to_i64()).abs() <= 4
+        assert level_of(home, home, 100.0) <= 100
     }
-    assert same > 350 && same < 510
+    assert kinds[1] > 960 && kinds[1] < 1160 && kinds[0] > 450 && kinds[2] > 230 && kinds[3] > 60 && kinds[3] < 150
+    assert stature(20, 20.0) == 1.0 && stature(30, 20.0) > 1.35 && stature(16, 20.0) < 0.9
 }
 
 test "the same place at the same time is home to the same ones, and later to others" {
