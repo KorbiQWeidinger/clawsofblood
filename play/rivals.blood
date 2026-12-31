@@ -95,6 +95,8 @@ fn Other.stands(mut o: Other, s: Stand) {
         // Blows of others are seen too.
         if health < o.me.health - 1 && o.guess <= 0.0 {
             o.me.since = 0.0
+            o.me.met = o.meets
+            o.meets = 1.0
             // It was used up by somebody I don't see, such as a wild one of his.
             if o.me.shield.stands() { o.me.shield.burst() }
         }
@@ -203,6 +205,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                 if all[j].who != a.aimed && a.linked(all[j].who) >= 3 && !shell { continue }
                 let there = all[j]
                 let done = a.strike(mut there)
+                if j != i && done is .Hit { hurt: _, push: _, stun: _ } { q.all[j].meets = hoozap_moves.meets(hoozap_moves.facts(a.kind).element, all[j].element) }
                 if shell && done is .Hit { hurt, push: _, stun: _ } { let _ = q.all[j].me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird) }
             }
             if ready && me.alive() {
@@ -213,6 +216,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                     .Hit { hurt, push, stun } => {
                         let (kept, back) = me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird)
                         let _ = me.suffer(q.all[i].me.who, a.mark, kept)
+                        me.feels(a)
                         if back > 0 { q.all[i].seems_hit(back) }
                         jolt(mut b, a.way)
                         shove(mut me, mut b, push, stun)
@@ -231,6 +235,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
 priv fn Other.seems_hit(mut o: Other, hurt: i32) {
     o.me.health = std.num.max(1, o.me.health - hurt)
     o.me.since = 0.0
+    o.me.met = 1.0
     o.guess = GUESS
 }
 
@@ -249,6 +254,9 @@ pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32, b: hoozap_move
     }
     thrown
 }
+
+/// The hit was one of attack `a`.
+pub fn Others.feels(mut q: Others, who: u32, a: hoozap_moves.Attack) { for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.feels(a) } } }
 
 /// It should have paralyzed him, too. Whether it did he says himself a moment later, to everybody.
 pub fn Others.stun(mut q: Others, who: u32, stun: f32) {

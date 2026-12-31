@@ -12,6 +12,8 @@ type RingValue = {
   /** Used up: it has to fill before it can be used again. */
   worn?: boolean;
 };
+/** Seconds since somebody was hit, and how many times as much as an even hit it took. */
+type Hit = { since: number; met: number };
 /** One of the six values a point can go into. Only health and stamina run low, so only they have a circle. */
 type Value = { name: string; on: Power; ring?: Ring; value: number; end: number };
 
@@ -47,16 +49,27 @@ const Rings = (() => {
     }
     return box;
   };
+  /**
+   * How a hit met the element of whoever it hit, see `Fighter.met` in play/fight.blood: for a moment `1.25×` or `0.8×` stands in
+   * place of the level, green when that is good for the player and red when it is bad. After an even hit there is nothing.
+   */
+  const MOMENT = 1.2;
+  const factor = (e: HTMLElement, level: number, hit: Hit | undefined, mine: boolean) => {
+    const on = !!hit && hit.since < MOMENT && Math.abs(hit.met - 1) > .01, text = on ? `${Number(hit.met.toFixed(2))}×` : String(level), good = on && (hit.met > 1) !== mine, b = e.lastElementChild!;
+    if (b.textContent !== text) b.textContent = text; e.classList.toggle('good', good); e.classList.toggle('bad', on && !good);
+  };
+  /** The same for the player, called in every picture. */
+  const struck = (hit: Hit) => { const v = now.level; if (v) factor(at('level'), v.shown ?? 0, hit, true); };
   /** A small circle to put beside somebody else: the number is the level, the ring what is left of the health, 0 to 1. */
   const small = (look: string) => {
     const e = document.createElement('div'); let last = ''; e.className = `ring ${look}`; e.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b>';
-    return { e, set(level: number, health: number) { const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.lastElementChild!.textContent = String(level); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
+    return { e, set(level: number, health: number, hit?: Hit) { factor(e, level, hit, false); const p = percent({ part: health }), key = `${level} ${p}`; if (key === last) return; last = key; e.style.setProperty('--part', String(p)); e.setAttribute('aria-label', `Level ${level}, health ${p}`); } };
   };
   const foe = () => small('foe');
   /** What stands above another person: the name, if there is one, and the same circle in yellow. */
   const person = () => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
-    return { e, set(level: number, name: string, health: number) { if (b.textContent !== name) b.textContent = name; ring.set(level, health); } };
+    return { e, set(level: number, name: string, health: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(level, health, hit); } };
   };
-  return { set, deny, bars, foe, person };
+  return { set, deny, struck, bars, foe, person };
 })();
