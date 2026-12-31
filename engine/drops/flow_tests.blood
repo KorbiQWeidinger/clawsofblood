@@ -1,0 +1,38 @@
+/// What blood has to do by itself.
+namespace drops
+
+priv fn after(mut d: Drop, seconds: f32) { for _ in 0..(seconds * 60.0).to_u64() { d.step(0.0166) } }
+
+test "a full drop hangs, comes to rest and loses nothing" {
+    let d = hang(0.3, 1.25)
+    after(mut d, 5.0)
+    assert d.pieces.len() == 1
+    assert (d.pieces[0].volume() - 1.25).abs() < 0.01
+    let e = d.pieces[0].end()
+    after(mut d, 1.0)
+    assert (d.pieces[0].end() - e).abs() < 0.03
+}
+
+test "cut at the neck it tears, falls and grows again" {
+    let d = hang(0.3, 1.25)
+    after(mut d, 3.0)
+    d.cut = Cut { y: d.neck(), left: CUTS }
+    after(mut d, 0.7)
+    assert d.torn == 1
+    assert d.pieces.len() >= 2
+    d.flow = 1.2
+    after(mut d, 3.0)
+    assert d.pieces[0].volume() > 1.2
+    assert d.torn == 1
+}
+
+test "a finger that pulls hard enough tears it" {
+    let d = hang(0.3, 1.25)
+    after(mut d, 3.0)
+    d.hand = Hand { on: true, at: 1.4, x: 0.0, y: 1.4 }
+    for i in 0..60u64 {
+        d.hand.y = 1.4 + i.to_f32() * 0.06
+        d.step(0.0166)
+    }
+    assert d.torn == 1
+}

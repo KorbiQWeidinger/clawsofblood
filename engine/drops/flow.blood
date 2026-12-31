@@ -1,0 +1,374 @@
+/// How blood flows: a drop that hangs from the tip of a claw, swells, swings, is pulled and pressed, gets a neck and tears.
+/// It is round when looked at from above, so all there is to know is how thick it is at every height and how far its middle
+/// is moved to the side there. It is cut into slices that keep their volume. What moves them is what moves a real drop: its
+/// weight, the tension of its surface and how thick the blood is (Eggers and Dupont, 1994). Nothing here is played back:
+/// when and where it tears, the small drops that are left of the neck and how both ends spring back all follow by themselves.
+///
+/// One unit is about the radius of a full drop. `y` goes down, and the claw's tip is at 0.
+namespace drops
+
+/// The weight of the blood, the tension of its surface and how thick it is, for a density of 1.
+pub const WEIGHT: f32 = 7.0
+/// What has torn off falls faster than its weight says, or it would seem to hang in the air.
+priv const FALLS: f32 = 15.0
+pub const TENSION: f32 = 24.0
+pub const THICK: f32 = 0.16
+/// Seconds of one step, and how long a slice should be.
+priv const STEP: f32 = 0.0002
+priv const SLICE: f32 = 0.065
+priv const MOST: u64 = 44
+priv const LEAST: u64 = 5
+/// A neck this thin tears; squared, like all thicknesses here.
+priv const TEARS: f32 = 0.0016
+/// Blood with less volume than this is gone.
+priv const NOTHING: f32 = 0.00002
+/// Loose blood shorter than this is a ball that only falls. At the claw at least `STUB` always stays, times pi.
+priv const SMALL: f32 = 0.40
+priv const STUB: f32 = 0.045
+/// So far down nobody sees it any more.
+pub const GONE: f32 = 9.0
+/// How many pieces there can be at once.
+pub const PIECES: u64 = 8
+
+/// One piece of blood. Slice `i` lies between the places `y[i]` and `y[i + 1]`; `full` is its volume divided by pi, so that
+/// it divided by its height is the radius squared. `side` is how far its middle is to the side at each place, `down` and
+/// `along` how fast each place moves down and to the side.
+pub struct Piece {
+    pub y: Vec<f32>
+    pub side: Vec<f32>
+    pub down: Vec<f32>
+    pub along: Vec<f32>
+    pub full: Vec<f32>
+    /// Whether it still hangs at the claw, and the seconds since it was torn off.
+    pub held: bool
+    pub age: f32
+    /// Whether it is so small that it is only a ball.
+    pub ball: bool = false
+}
+
+/// What a finger does to the hanging blood: it holds it at `at` and wants to have that at `y`, moved by `x` to the side.
+@derive(Copy)
+pub struct Hand {
+    pub on: bool = false
+    pub at: f32 = 0.0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// A cut: something sharp presses all around at the height `y`, for `left` more seconds.
+@derive(Copy)
+pub struct Cut {
+    pub y: f32 = 0.0
+    pub left: f32 = 0.0
+}
+
+pub struct Drop {
+    pub pieces: Vec<Piece>
+    /// The radius of the claw's tip squared, how much blood should hang there and how much of it flows in every second.
+    pub tip: f32
+    pub want: f32
+    pub flow: f32
+    pub hand: Hand
+    pub cut: Cut
+    /// How often it has torn so far.
+    pub torn: u32
+}
+
+pub fn Piece.count(p: Piece) -> u64 { p.full.len() }
+pub fn Piece.volume(p: Piece) -> f32 {
+    let all: f32 = 0.0
+    for i in 0..p.full.len() { all += p.full[i] }
+    all
+}
+pub fn Piece.top(p: Piece) -> f32 { p.y[0] }
+pub fn Piece.end(p: Piece) -> f32 { p.y[p.full.len()] }
+/// The radius squared of slice `i`.
+pub fn Piece.wide(p: Piece, i: u64) -> f32 { p.full[i] / (p.y[i + 1] - p.y[i]) }
+
+/// The value at `at` of what is `v` at the places `y`, on a smooth line through its neighbours. `from` is where to begin
+/// looking, and moves on.
+priv fn smooth_at(y: [f32], v: [f32], at: f32, mut from: u64) -> f32 {
+    let n = y.len() - 1
+    while from + 1 < n && y[from + 1] < at { from += 1 }
+    let i = from
+    let long = y[i + 1] - y[i]
+    let k = std.f32.clamp((at - y[i]) / long, 0.0, 1.0)
+    let here = (v[i + 1] - v[i]) / long
+    let before = if i > 0 { (v[i] - v[i - 1]) / (y[i] - y[i - 1]) } else { here }
+    let after = if i + 1 < n { (v[i + 2] - v[i + 1]) / (y[i + 2] - y[i + 1]) } else { here }
+    let a = bent(before, here)
+    let b = bent(here, after)
+    let k2 = k * k
+    let k3 = k2 * k
+    v[i] * (2.0 * k3 - 3.0 * k2 + 1.0) + v[i + 1] * (3.0 * k2 - 2.0 * k3) + long * (a * (k3 - 2.0 * k2 + k) + b * (k3 - k2))
+}
+
+/// The slope between two slopes that never overshoots.
+priv fn bent(a: f32, b: f32) -> f32 { if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) } }
+
+/// Cuts a piece into even slices again. Its volume stays the same to the last drop.
+priv fn even(mut p: Piece) {
+    let n = p.count()
+    let (first, last) = (p.top(), p.end())
+    let long = last - first
+    let m = std.num.clamp((long / SLICE).to_u64() + 1, LEAST, MOST)
+    let sum = Vec.filled<f32>(n + 1, 0.0)
+    for i in 0..n { sum[i + 1] = sum[i] + p.full[i] }
+    let y = Vec.filled<f32>(m + 1, last)
+    let side = Vec.filled<f32>(m + 1, 0.0)
+    let down = Vec.filled<f32>(m + 1, 0.0)
+    let along = Vec.filled<f32>(m + 1, 0.0)
+    let full = Vec.filled<f32>(m, 0.0)
+    let (a, b, c, d): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    let was: f32 = 0.0
+    for j in 0..m + 1 {
+        let at = if j == m { last } else { first + long * j.to_f32() / m.to_f32() }
+        y[j] = at
+        side[j] = smooth_at(p.y, p.side, at, mut a)
+        down[j] = smooth_at(p.y, p.down, at, mut b)
+        along[j] = smooth_at(p.y, p.along, at, mut c)
+        let s = if j == m { sum[n] } else { smooth_at(p.y, sum, at, mut d) }
+        if j > 0 { full[j - 1] = std.f32.max(s - was, 0.0000001) }
+        was = s
+    }
+    p.y = y
+    p.side = side
+    p.down = down
+    p.along = along
+    p.full = full
+}
+
+priv fn uneven(p: Piece) -> bool {
+    let (least, most): (f32, f32) = (1.0e9, 0.0)
+    for i in 0..p.count() {
+        let l = p.y[i + 1] - p.y[i]
+        least = std.f32.min(least, l)
+        most = std.f32.max(most, l)
+    }
+    least < 0.55 * most || most > 1.4 * SLICE && p.count() < MOST
+}
+
+/// One step of `h` seconds for one piece. `push` and `pull` are only room to work in.
+priv fn flow(mut p: Piece, d_tip: f32, inflow: f32, hand: Hand, cut: Cut, h: f32, mut push: [f32], mut pull: [f32]) {
+    let n = p.count()
+    if p.ball {
+        for j in 0..n + 1 {
+            p.down[j] += FALLS * h
+            p.y[j] += p.down[j] * h
+            p.side[j] += p.along[j] * h
+        }
+        return
+    }
+    // What flows in comes slowly and from everywhere behind the claw, so it swells where the blood already is and never
+    // shoots out like a jet.
+    if p.held && inflow > 0.0 {
+        let more = 1.0 + inflow * h / p.volume()
+        for i in 0..n { p.full[i] *= more }
+    }
+    // Below each slice hangs what is under it. That keeps the middle straight, like a chain.
+    let under: f32 = 0.0
+    for r in 0..n {
+        let i = n - 1 - r
+        let long = p.y[i + 1] - p.y[i]
+        let a = p.full[i] / long
+        let mid = 0.5 * (p.y[i] + p.y[i + 1])
+        // Its neighbours: the claw above the first one, nothing below the last.
+        let (ya, aa) = if i > 0 { (0.5 * (p.y[i - 1] + p.y[i]), p.full[i - 1] / (p.y[i] - p.y[i - 1])) } else { (p.y[0], if p.held { d_tip } else { 0.0 }) }
+        let (yb, ab) = if i + 1 < n { (0.5 * (p.y[i + 1] + p.y[i + 2]), p.full[i + 1] / (p.y[i + 2] - p.y[i + 1])) } else { (p.y[n], 0.0f32) }
+        let (da, db) = (mid - ya, yb - mid)
+        let (ga, gb) = ((a - aa) / da, (ab - a) / db)
+        let slope = (ga * db + gb * da) / (da + db)
+        let bow = 2.0 * (gb - ga) / (da + db)
+        let q = std.f32.sqrt(a + 0.25 * slope * slope) + 0.0001
+        // The pull of the surface through this slice, and the blood that does not want to be drawn out.
+        push[i] = TENSION * a * a * (1.0 + 0.5 * bow) / (q * q * q) + 3.0 * THICK * a * (p.down[i + 1] - p.down[i]) / long
+        let r_ = std.f32.sqrt(a)
+        let holds = 0.35 * TENSION * r_ * a / (a + 0.02) + (if p.held { WEIGHT * under } else { 0.0 })
+        pull[i] = (holds * (p.side[i + 1] - p.side[i]) + 1.2 * a * (p.along[i + 1] - p.along[i])) / long
+        under += p.full[i]
+    }
+    let first: u64 = if p.held { 1 } else { 0 }
+    for j in first..n + 1 {
+        let (above, below) = (if j > 0 { p.full[j - 1] } else { 0.0 }, if j < n { p.full[j] } else { 0.0f32 })
+        let heavy = 0.5 * (above + below)
+        let force = (if j < n { push[j] } else { 0.0 }) - (if j > 0 { push[j - 1] } else { 0.0f32 })
+        let aside = (if j < n { pull[j] } else { 0.0 }) - (if j > 0 { pull[j - 1] } else { 0.0f32 })
+        let down = force / heavy + (if p.held { WEIGHT } else { FALLS })
+        let along = aside / heavy
+        if p.held {
+            if cut.left > 0.0 {
+                let k = (p.y[j] - cut.y) / CUT_WIDE
+                down += 2.0 * k / CUT_WIDE * CUT_HARD * std.f32.exp(-k * k)
+            }
+            if hand.on {
+                let k = (p.y[j] - hand.at) / 0.55
+                let w = std.f32.exp(-k * k)
+                down += w * std.f32.clamp((hand.y - hand.at) * 90.0, -60.0, 60.0) - w * 5.0 * p.down[j]
+                along += w * std.f32.clamp((hand.x - p.side[j]) * 160.0, -110.0, 110.0) - w * 9.0 * p.along[j]
+            }
+        }
+        p.down[j] += down * h
+        p.along[j] += (along - 1.1 * p.along[j]) * h
+    }
+    for j in first..n + 1 {
+        p.down[j] = std.f32.clamp(p.down[j], -FASTEST, FASTEST)
+        p.y[j] += p.down[j] * h
+        p.side[j] += p.along[j] * h
+    }
+    // No slice is ever turned inside out.
+    for j in 1..n + 1 { if p.y[j] < p.y[j - 1] + 0.004 {
+        p.y[j] = p.y[j - 1] + 0.004
+        p.down[j] = p.down[j - 1]
+    } }
+}
+
+/// How wide the edge of a cut is and how hard it presses.
+priv const CUT_WIDE: f32 = 0.16
+/// Nothing flows faster than this.
+priv const FASTEST: f32 = 30.0
+priv const CUT_HARD: f32 = 150.0
+/// How long a cut presses.
+pub const CUTS: f32 = 0.30
+
+/// Where it is thin enough to tear, as a slice, or 0.
+priv fn weak(p: Piece) -> u64 {
+    let n = p.count()
+    if p.ball { return 0 }
+    let (at, least): (u64, f32) = (0, TEARS)
+    if n < 6 { return 0 }
+    for i in 2..n - 2 {
+        let a = p.wide(i)
+        if a < least && a <= p.wide(i - 1) && a <= p.wide(i + 1) {
+            at = i
+            least = a
+        }
+    }
+    at
+}
+
+priv fn part(p: Piece, from: u64, to: u64, held: bool) -> Piece {
+    Piece {
+        y: p.y.slice(from, to + 1), side: p.side.slice(from, to + 1), down: p.down.slice(from, to + 1), along: p.along.slice(from, to + 1)
+        full: p.full.slice(from, to), held, age: 0.0
+    }
+}
+
+/// `n` slices of a ball, or with `half` of its lower half, with the volume `volume` from `top` on.
+priv fn round(volume: f32, top: f32, side: f32, down: f32, along: f32, half: bool) -> Piece {
+    let r = std.f32.pow((if half { 1.5 } else { 0.75 }) * volume, 0.3333)
+    let n: u64 = 6
+    let long = if half { r } else { 2.0 * r }
+    let from = if half { r } else { 0.0 }
+    // How much of a ball lies above a height, divided by pi.
+    let above = [(from + long * i.to_f32() / n.to_f32()) for i in 0..n + 1]
+    let full = [cap(r, above[i + 1]) - cap(r, above[i]) for i in 0..n]
+    Piece {
+        y: [top + long * i.to_f32() / n.to_f32() for i in 0..n + 1], side: Vec.filled<f32>(n + 1, side), down: Vec.filled<f32>(n + 1, down)
+        along: Vec.filled<f32>(n + 1, along), full, held: half, age: 0.0, ball: !half
+    }
+}
+priv fn cap(r: f32, h: f32) -> f32 { h * h * (r - h / 3.0) }
+
+/// What is left after it tore: too little to flow is a ball, or at the claw a small dome.
+priv fn settled(move p: Piece) -> Piece {
+    let long = p.end() - p.top()
+    let volume = p.volume()
+    if p.held {
+        if volume >= STUB { return p }
+        return round(STUB, 0.0, 0.0, 0.0, 0.0, true)
+    }
+    if long > SMALL && volume > 0.004 { return p }
+    let r = std.f32.pow(0.75 * volume, 0.3333)
+    let m = p.count() / 2
+    let b = round(volume, 0.5 * (p.top() + p.end()) - r, p.side[m], p.down[m], p.along[m], false)
+    b.age = p.age
+    b
+}
+
+/// A drop that hangs still, or almost, with the volume `volume` times pi.
+pub fn hang(tip: f32, volume: f32) -> Drop {
+    let r = std.f32.pow(0.75 * volume, 0.3333)
+    let n: u64 = 30
+    let long = 2.0 * r + 0.3
+    let y = [long * i.to_f32() / n.to_f32() for i in 0..n + 1]
+    let full = Vec.filled<f32>(n, 0.0)
+    let all: f32 = 0.0
+    for i in 0..n {
+        let k = (i.to_f32() + 0.5) / n.to_f32()
+        full[i] = 4.0 * k * (1.0 - k) + 0.35 * (1.0 - k) * (1.0 - k)
+        all += full[i]
+    }
+    for i in 0..n { full[i] = full[i] * volume / all }
+    let p = Piece { y, side: Vec.filled<f32>(n + 1, 0.0), down: Vec.filled<f32>(n + 1, 0.0), along: Vec.filled<f32>(n + 1, 0.0), full, held: true, age: 0.0 }
+    let pieces: Vec<Piece> = []
+    pieces.push(p)
+    Drop { pieces, tip: tip * tip, want: volume, flow: 0.0, hand: Hand {}, cut: Cut {}, torn: 0 }
+}
+
+/// Lets `dt` seconds pass.
+pub fn Drop.step(mut d: Drop, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.05)
+    let push = Vec.filled<f32>(MOST + 2, 0.0)
+    let pull = Vec.filled<f32>(MOST + 2, 0.0)
+    // Tearing is looked for several times in one picture.
+    let turns = (left / 0.002).to_u64() + 1
+    let steps = (left / turns.to_f32() / STEP).to_u64() + 1
+    let h = left / (turns * steps).to_f32()
+    for _ in 0..turns {
+        let hangs = d.pieces[0].volume()
+        let lacks = std.f32.clamp((d.want - hangs) * 5.0, 0.0, 1.0)
+        for i in 0..d.pieces.len() {
+            for _ in 0..steps { flow(mut d.pieces[i], d.tip, d.flow * lacks, d.hand, d.cut, h, mut push, mut pull) }
+            d.pieces[i].age += h * steps.to_f32()
+            if !d.pieces[i].ball && uneven(d.pieces[i]) { even(mut d.pieces[i]) }
+        }
+        // The finger keeps hold of the same blood.
+        if d.hand.on {
+            let k: u64 = 0
+            d.hand.at += smooth_at(d.pieces[0].y, d.pieces[0].down, d.hand.at, mut k) * h * steps.to_f32()
+            d.hand.at = std.f32.clamp(d.hand.at, 0.1, d.pieces[0].end())
+        }
+        d.cut.left = std.f32.max(0.0, d.cut.left - h * steps.to_f32())
+        d.tear()
+    }
+    // Those that are gone, and what is too little to be seen.
+    let all: Vec<Piece> = []
+    for i in 0..d.pieces.len() { if i == 0 || d.pieces[i].top() < GONE && d.pieces[i].volume() > NOTHING { all.push(d.pieces[i].clone()) } }
+    d.pieces = all
+}
+
+priv fn Drop.tear(mut d: Drop) {
+    let i: u64 = 0
+    while i < d.pieces.len() && d.pieces.len() < PIECES {
+        let at = weak(d.pieces[i])
+        if at == 0 {
+            i += 1
+            continue
+        }
+        let p = d.pieces[i].clone()
+        let above = part(p, 0, at, p.held)
+        let below = part(p, at, p.count(), false)
+        if !p.held { above.age = p.age }
+        if !p.held { below.age = p.age }
+        even(mut above)
+        even(mut below)
+        d.pieces[i] = settled(move above)
+        d.pieces.push(settled(move below))
+        if p.held {
+            d.torn += 1
+            d.cut.left = 0.0
+            d.hand.on = false
+        }
+    }
+}
+
+/// How low the thinnest place above the belly is: where a cut without a finger goes.
+pub fn Drop.neck(d: Drop) -> f32 {
+    let p = d.pieces[0].clone()
+    let n = p.count()
+    let belly: u64 = 0
+    for i in 0..n { if p.wide(i) > p.wide(belly) { belly = i } }
+    let at: u64 = 0
+    for i in 0..belly { if p.wide(i) < p.wide(at) { at = i } }
+    std.f32.max(0.22, 0.5 * (p.y[at] + p.y[at + 1]))
+}
