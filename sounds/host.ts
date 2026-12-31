@@ -190,11 +190,31 @@
       options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
     },
     {
-      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 53, loop: true,
+      title: 'Canyon Charge', word: 'canyon-charge', kind: 'Stone ram', first: 53, about: 'The stronger, the further he runs.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Run and ram', 'Two scrapes, hooves that get faster and faster, and a hard blow.']],
+    },
+    {
+      title: 'Stone Ring', word: 'stone-ring', kind: 'Stone ram', first: 54, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Slab after slab', 'A stamp, and stones shoot up all round. Later they slide back.']],
+    },
+    {
+      title: 'Horn Hammer', word: 'horn-hammer', kind: 'Stone ram', first: 55, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Horns on rock', 'He swings up, and his horns come down like a hammer on stone.']],
+    },
+    {
+      title: 'Rock Step', word: 'rock-step', kind: 'Stone ram', first: 56, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rising pillar', 'Rock grinds up out of the ground and locks. Later it grinds back down.']],
+    },
+    {
+      title: 'Mountainfall', word: 'mountainfall', kind: 'Stone ram', first: 57, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The mountain falls', 'The sky mutters, boulders howl down, and each one bursts on the ground.']],
+    },
+    {
+      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 58, loop: true,
       options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
     },
     {
-      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 54, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
+      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 59, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
       options: [['Singing ice', 'The ice splits and sings: tones that fall, and the shores that send them back.']],
     },
     {

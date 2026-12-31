@@ -1,0 +1,129 @@
+/// Pebbleat becomes Ramolith. It lowers its head and stamps, and slabs of slate rise out of the ground all round it. They close
+/// over it like a geode, whose seams glow brighter with every beat. Then it bursts: Ramolith stands on his hind legs in the middle
+/// of the flying slabs, comes down with both front hooves, and shakes his horns.
+///
+/// The `rig` of a ram is his pose, see creatures/pebbleat/rig/rig.blood.
+namespace evolutions
+
+const RAMOLITH_SECONDS: f32 = 8.4
+/// How much taller Ramolith is than Pebbleat.
+const HEAVIER: f32 = 1.95
+/// When it stamps, when the slabs have closed over it, when they burst, and when his hooves come down.
+const STAMPS: f32 = 1.35
+const CLOSED: f32 = 2.75
+const BREAKS: f32 = 4.7
+const LANDS: f32 = 5.55
+/// How many slabs there are.
+const SLABS: u32 = 44
+
+priv fn ram_held(t: f32) -> ([f32; 28], [f32; 8]) {
+    let rig: [f32; 28] = [0.0; 28]
+    let feet: [f32; 8] = [0.0; 8]
+    // First a small stamp, later the great one.
+    let up = 0.55 * ramp(0.75, 1.12, t) * (1.0 - ramp(1.18, STAMPS, t)) + 1.05 * ramp(BREAKS - 0.55, BREAKS + 0.10, t) * (1.0 - ramp(LANDS - 0.28, LANDS, t))
+    let down = ramp(STAMPS - 0.05, STAMPS + 0.03, t) * (1.0 - ramp(STAMPS + 0.2, STAMPS + 0.8, t)) + ramp(LANDS - 0.05, LANDS + 0.03, t) * (1.0 - ramp(LANDS + 0.25, LANDS + 0.95, t))
+    // Inside the slabs it draws itself together.
+    let low = ramp(1.9, 2.7, t) * (1.0 - ramp(BREAKS - 0.9, BREAKS - 0.2, t))
+    // And at the end he tosses his head.
+    let toss = ramp(6.5, 6.8, t) * (1.0 - ramp(7.3, 8.0, t))
+    rig[0] = 0.04 * up - 0.13 * down - 0.17 * low
+    rig[1] = 0.80 * up - 0.10 * down
+    rig[4] = 0.16 * up - 0.06 * down
+    rig[6] = -0.10 * up + 0.10 * down - 0.35 * low + 0.24 * toss
+    rig[7] = 0.16 * toss * std.f32.sin((t - 6.5) * 9.0)
+    rig[8] = 0.12 * toss * std.f32.sin((t - 6.5) * 9.0 + 0.6)
+    rig[9] = 0.30 * down - 0.20 * up
+    rig[11] = -0.35 * up - 0.20 * down - 0.45 * low + 0.16 * toss
+    rig[14] = std.f32.max(ramp(0.5, 1.4, t) * (1.0 - ramp(6.6, 8.1, t)), 0.0)
+    for side in 0..2 {
+        let own = if side == 0 { 1.0 } else { 0.86f32 }
+        rig[15 + side] = -0.70 * up
+        rig[17 + side] = -0.4 * down - 0.5 * low
+        feet[side * 2] = 0.18 * up * own + 0.06 * down
+        feet[side * 2 + 1] = 0.86 * up * own
+    }
+    (rig, feet)
+}
+
+priv fn ramolith(t: f32) -> Moment {
+    let grown = ramp(3.0, 4.4, t)
+    let size = mix(1.0, HEAVIER, grown)
+    let heat = ramp(2.3, 3.0, t) * (1.0 - ramp(BREAKS + 0.05, BREAKS + 1.2, t))
+    let there = ramp(3.1, 4.2, t)
+    let (rig, feet) = ram_held(t)
+    let blink = ramp(1.9, 2.2, t) * (1.0 - ramp(BREAKS, BREAKS + 0.3, t))
+    let old = Stance { there: 1.0 - there, heat, size, charge: rig[14], blink, rig, feet }
+    let new = Stance { there, heat, size: size / HEAVIER, charge: rig[14], blink, rig, feet }
+    // Three beats, each brighter than the last.
+    let beat: f32 = 0.0
+    for i in 0..3 { beat += (0.5 + 0.25 * i.to_f32()) * swell(t, 3.05 + 0.55 * i.to_f32(), 0.22) }
+    let glow = std.f32.max(0.30 * rig[14], std.f32.max(0.25 * heat + 0.45 * beat * (1.0 - ramp(BREAKS, BREAKS + 0.2, t)), ramp(BREAKS - 0.1, BREAKS + 0.05, t) * (1.0 - ramp(BREAKS + 0.2, BREAKS + 1.3, t))))
+    let fx: [f32; 32] = [0.0; 32]
+    fx[0] = ramp(1.5, 2.2, t) * (1.0 - ramp(BREAKS - 0.6, BREAKS, t))
+    fx[1] = t - BREAKS
+    fx[2] = 0.9 * size / HEAVIER + 0.2
+    fx[3] = mix(1.0, 1.5, grown)
+    fx[5] = mix(0.42, 0.85, grown)
+    // How far the slabs are out of the ground, how far they have closed, the seconds since they burst, and how large the shell is.
+    fx[8] = ramp(STAMPS - 0.02, STAMPS + 0.45, t)
+    fx[9] = ramp(STAMPS + 0.55, CLOSED, t)
+    fx[10] = t - BREAKS
+    fx[11] = mix(0.62, 1.0, grown) + 0.035 * beat
+    fx[12] = std.f32.max(0.35 * ramp(STAMPS, STAMPS + 0.3, t) + 0.10 * ramp(CLOSED, BREAKS, t), beat)
+    fx[13] = SLABS.to_f32()
+    // No moss on this rock.
+    fx[31] = 1.0
+    // It is the red rock of the canyon, in the sun.
+    fx[30] = 1.0
+    let wide = ramp(BREAKS - 0.8, BREAKS, t) * (1.0 - ramp(LANDS, LANDS + 1.3, t))
+    let shake = 0.0
+    for at in [STAMPS, BREAKS, LANDS] { if t > at { shake += std.f32.exp((at - t) * 5.0) * std.f32.sin((t - at) * 45.0) * ramp(at, at + 0.06, t) } }
+    Moment {
+        old, new
+        // For the burst there is more room, so that he is seen whole on his hind legs.
+        far: mix(4.1, 7.8, ramp(1.4, 4.2, t)) + 1.9 * wide, high: mix(0.40, 0.92, ramp(1.4, 4.2, t)) + 0.32 * wide + 0.025 * shake, round: mix(-0.50, 0.0, ramp(0.0, 7.2, t)), above: 0.08
+        glow, fx
+    }
+}
+
+priv fn geode_corners(pass: u32) -> u32 { match pass { 0 => SLABS * 36, 2 => 220 * 6, _ => 0 } }
+priv fn geode_shader(half: u32) -> str { match half { 0 => GEODE_V.clone(), 1 => GEODE_F.clone(), 4 => SPARKS_V.clone(), 5 => SPARKS_F.clone(), _ => "" } }
+
+const GEODE_V: str = """
+out vec3 vW, vQ; flat out float vOwn;
+vec3 h3(float n){ return vec3(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.))); }
+vec3 turned(vec3 v,vec3 axis,float a){ return v*cos(a)+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-cos(a)); }
+void main(){
+  int i=gl_VertexID/36, id=gl_VertexID%36, face=id/6, c=id%6; float n=float(i), many=fx[3].y; vec3 own=h3(n), two=h3(n+90.);
+  vec2 uv=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vec3 q=face<2?vec3(uv,face==0?1.:-1.):face<4?vec3(face==2?1.:-1.,uv):vec3(uv.y,face==4?1.:-1.,uv.x);
+  float k=dot(step(0.,q),vec3(1.,2.,4.)); vec3 knock=h3(n*8.+k+400.);
+  // Evenly over a dome: from the ground up to its top.
+  float R=fx[2].w, v=(n+.5)/many, y=-.10+1.08*v, a=n*2.39996+.3*own.x; vec3 out_=normalize(vec3(sin(a)*sqrt(max(0.,1.-y*y)),y,cos(a)*sqrt(max(0.,1.-y*y))));
+  vec3 flatway=vec3(sin(a),0.,cos(a)), side=vec3(flatway.z,0.,-flatway.x), rise=normalize(cross(out_,side)); if(rise.y<0.) rise=-rise;
+  vec3 s=vec3(.33,.40,.11)*(.80+.4*two)*R; q=q*s*(.78+.40*knock);
+  // First they stand in a ring, leaning out, then they fold together over it. Those for the top come last.
+  float late=clamp(fx[2].x*1.6-.6*two.x,0.,1.), shut=clamp(fx[2].y*1.7-.7*v,0.,1.); shut=shut*shut*(3.-2.*shut);
+  vec3 stands=flatway*(1.02+.42*own.y)*R*1.15+vec3(0.,(.30+.22*own.z)*R-(1.-late)*1.1*R,0.), closed=out_*vec3(1.38,1.66,1.38)*R*(.96+.12*two.z)+vec3(0.,.62*R,0.);
+  vec3 at=mix(stands,closed,shut)+out_*.45*R*sin(3.1416*shut), up=normalize(mix(vec3(0.,1.,0.)+flatway*.35,rise+side*(own.y-.5)*.7+out_*(two.x-.3)*.5,shut)), across=side, face_=normalize(cross(across,up));
+  // With every beat what is inside pushes them apart, further each time.
+  if(fx[2].z<0.&&fx[2].y>=1.) at+=out_*R*(.10+.30*own.z)*max(0.,fx[3].x-.45);
+  vec3 w=across*q.x+up*q.y+face_*q.z;
+  float b=max(fx[2].z,0.);
+  if(b>0.){ // Those in front of him fly aside, not into the picture.
+    vec3 E=normalize(vec3(eye.x,0.,eye.z)); float to=dot(out_,E); vec3 aside=out_-E*to; aside=normalize(aside+vec3(E.z,0.,-E.x)*(own.x>.5?.35:-.35)); vec3 way=(to>0.?mix(out_,aside,smoothstep(0.,.5,to)):out_)*(4.4+3.2*own.x+3.*max(0.,to))+vec3(0.,1.7+1.6*own.y,0.), axis=normalize(two-.5+vec3(.01,0.,0.)); w=turned(w,axis,b*(5.+6.*own.z)); at+=way*b*.95-vec3(0.,4.9*b*b,0.); }
+  // None flies into the eye, and in the air they crumble.
+  w*=smoothstep(1.,2.6,distance(at,eye))*(1.-smoothstep(.65,1.25,b)); vW=at+w; vQ=q+own*7.; vOwn=own.x; gl_Position=late>0.&&b<1.6?lens*vec4(vW,1.):vec4(2.,2.,2.,1.);
+}
+"""
+
+const GEODE_F: str = """
+in vec3 vW, vQ; flat in float vOwn; out vec4 o;
+void main(){
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW))), V=normalize(eye-vW); if(dot(n,V)<0.) n=-n; float g=vn(vQ.xy*6.+vQ.z*4.)*.6+vn(vQ.zy*15.+vOwn*5.)*.4, l=.5+.5*dot(n,normalize(vec3(-.45,.78,.42)));
+  vec3 c=mix(vec3(.050,.048,.085),mix(vec3(.17,.18,.24),vec3(.46,.47,.56),smoothstep(.62,1.,l)),smoothstep(.1,.8,l))*(.70+.6*g)*(.85+.3*vOwn);
+  c+=vec3(.20,.28,.46)*pow(1.-max(0.,dot(n,V)),4.)*.35;
+  // What is inside shines through the cracks and on every side that is turned to it.
+  vec3 in_=vec3(0.,.8,0.)-vW; float inner=max(0.,dot(n,normalize(in_)))/(1.+.5*dot(in_,in_)), crack=smoothstep(.055,.0,abs(g-.5)), h=fx[3].x*exp(-1.6*max(0.,fx[2].z));
+  c+=zap(vec3(.04,.62,.90))*h*(1.0*crack+1.5*inner)+zap(vec3(.5,1.,.8))*h*h*crack*crack*.8; o=vec4(c,1.);
+}
+"""

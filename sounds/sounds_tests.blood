@@ -164,8 +164,16 @@ test "the ice of Preysicle is clean, and begins and ends in silence" {
     }
 }
 
+test "the ram's attacks are clean, and begin and end in silence" {
+    for id in 53u32..58 {
+        assert clean(hear(id, 0.8, 5.0, 2)) && clean(hear(id, 0.0, 400.0, 65535))
+        let h = hear(id, 1.0, 0.0, 5)
+        for side in 0..2 { assert h.out[side * h.n].abs() < 0.002 && h.out[side * h.n + h.n - 1].abs() < 0.001 }
+    }
+}
+
 test "the wind over the ice closes on itself, and the ice sings when it cracks" {
-    let wind = hear(53, 0.0, 0.0, 1)
+    let wind = hear(58, 0.0, 0.0, 1)
     assert clean(wind)
     for side in 0..2 {
         let at = side * wind.n
@@ -173,8 +181,8 @@ test "the wind over the ice closes on itself, and the ice sings when it cracks" 
         for i in 1..wind.n { usual = std.f32.max(usual, (wind.out[at + i] - wind.out[at + i - 1]).abs()) }
         assert (wind.out[at] - wind.out[at + wind.n - 1]).abs() < usual * 0.7
     }
-    let near = hear(54, 0.7, 40.0, 2)
-    let far = hear(54, 0.7, 400.0, 2)
+    let near = hear(59, 0.7, 40.0, 2)
+    let far = hear(59, 0.7, 400.0, 2)
     assert clean(near) && clean(far) && power(far) < power(near) * 0.5
     for side in 0..2 { assert near.out[side * near.n].abs() < 0.001 && near.out[side * near.n + near.n - 1].abs() < 0.001 }
 }

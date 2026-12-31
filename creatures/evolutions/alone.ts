@@ -7,7 +7,7 @@
   try {
     const form = await Form(gl, name), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed);
     // Whoever stands on the ground, at 0, is measured in metres. Here all are shown as large as a bird.
-    const snake = moduleOf(name) === 'slizzle', mole = name === 'magmole', low = !SOLES[name], s = standing(low ? 3.7 / it.box[2] : 1), mid = low ? 1.85 : SOLES[name];
+    const snake = moduleOf(name) === 'slizzle', mole = name === 'magmole', ram = moduleOf(name) === 'pebbleat', low = !SOLES[name], s = standing(low ? 3.7 / it.box[2] : 1), mid = low ? 1.85 : SOLES[name];
     const home = { yaw: 0, pitch: 0, far: 14, focus: [0, 0, 0] as Vec3 };
     const draw = (view: View, w: number, h: number) => {
       const l = lensAt(view.yaw, view.pitch, view.far, [view.focus[0], view.focus[1] + mid, view.focus[2]], w, h);
@@ -23,8 +23,8 @@
     Look.wear(form.kin(seed));
     Inspect({
       title, inspiration: 'inspiration.png', home, near: 3.5, distant: 28, draw,
-      parts: (name === 'coralray' ? [] : mole ? [['Body', 0], ['Head', 1], ['Shell', 2], ['Tail', 3], ['Paws', 4]] as const : snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : name === 'preysicle' ? [['Body', 0], ['Head', 1], ['Wings', 2], ['Scythes', 3], ['Feet', 4]] as const : [['Body', 0], ['Head', 1], ...(name === 'joltlynx' ? [] : [['Wings', 2] as const]), ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
-      toggles: [...(name === 'puddrake' || name === 'coralray' || name === 'joltlynx' ? [] : [{ name: snake ? 'Stretch out' : mole ? 'Curl up' : name === 'preysicle' ? 'Spread wings' : 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
+      parts: (ram ? [['Body', 0], ['Head', 1], ['Plates', 2], ['Horns', 3], ['Hooves', 4]] as const : name === 'coralray' ? [] : mole ? [['Body', 0], ['Head', 1], ['Shell', 2], ['Tail', 3], ['Paws', 4]] as const : snake ? [['Body', 0], ['Head', 1], ...(stageOf(name) === 2 ? [['Ring of fire', 2] as const] : [])] as const : name === 'preysicle' ? [['Body', 0], ['Head', 1], ['Wings', 2], ['Scythes', 3], ['Feet', 4]] as const : [['Body', 0], ['Head', 1], ...(name === 'joltlynx' ? [] : [['Wings', 2] as const]), ['Tail', 3], ['Feet', 4], ['Bare skin', 9]] as const).map(([name, id]) => ({ name, id })),
+      toggles: [...(ram || name === 'puddrake' || name === 'coralray' || name === 'joltlynx' ? [] : [{ name: snake ? 'Stretch out' : mole ? 'Curl up' : name === 'preysicle' ? 'Spread wings' : 'Fold wings', key: 'fold' } as const]), { name: 'Charge', key: 'charge' }],
       stats: () => [['triangles', ((it.ni + it.nh) / 3).toLocaleString('en')]],
     });
   } catch (e) { console.error(e); Inspect.fail(`${title} could not be drawn: ${(e as Error).message}`); }
