@@ -1,0 +1,37 @@
+/// Flurrup becomes Fenrime. Snow gathers round the pup, frost creeps over the rock, and it ducks. Crystals shoot out of the ground
+/// and close over it. Light grows inside the ice, higher and higher, until it bursts, and out of the splinters steps a wolf round
+/// which nine shards of ice fly.
+namespace evolutions
+
+const FENRIME_SECONDS: f32 = 7.6
+/// When the crystals begin to shoot up, and when they burst.
+const FREEZES: f32 = 1.5
+const BREAKS: f32 = 4.7
+
+priv fn fenrime(t: f32) -> Moment {
+    let grown = ramp(3.0, 4.5, t)
+    let tall = mix(stature(0), stature(1), grown)
+    let heat = ramp(2.3, 3.0, t) * (1.0 - ramp(BREAKS - 0.1, BREAKS + 0.75, t))
+    let there = ramp(3.1, 4.3, t)
+    let quiver = std.f32.sin(t * 38.0) * (0.10 * ramp(0.5, 1.4, t) * (1.0 - ramp(2.0, 2.6, t)))
+    let shakes = std.f32.sin((t - 5.5) * 24.0) * swell(t, 5.85, 0.30)
+    let held = Carried {
+        duck: 0.75 * ramp(1.0, 2.1, t) * (1.0 - ramp(BREAKS - 0.1, BREAKS + 0.5, t)), howl: 0.25 * swell(t, 0.75, 0.35)
+        yaw: 0.35 * std.f32.sin(t * 2.2) * (1.0 - ramp(0.6, 1.4, t)), shake: quiver + shakes, wave: t * 4.0
+    }
+    let blink = ramp(1.5, 1.9, t) * (1.0 - ramp(BREAKS + 0.1, BREAKS + 0.4, t))
+    let old = Stance { there: 1.0 - there, heat, size: tall / WOLF_TALL[0], charge: heat, blink, rig: wolf(held, -0.35 * ramp(1.2, 2.2, t), 6.0 * ramp(1.8, 2.5, t)) }
+    // The new shards come out of the splinters.
+    let new = Stance { there, heat, size: tall / WOLF_TALL[1], charge: heat, blink, rig: wolf(held, 1.5 * (1.0 - spring(t - BREAKS, 5.0, 3.2)), 9.0 * (1.0 - ramp(BREAKS, BREAKS + 0.35, t))) }
+    let ice = Ice {
+        grown: ramp(FREEZES, 2.7, t) * 1.0, burst: t - BREAKS, lit: ramp(2.2, 4.4, t), tall: tall * mix(1.10, 1.0, grown), snow: ramp(0.3, 1.2, t) * (1.0 - ramp(2.6, 3.4, t))
+        frost: 1.75 * ramp(0.5, 3.0, t), shade: 0.42 * tall
+    }
+    let shake = if t < BREAKS { 0.35 * ramp(3.6, BREAKS, t) * std.f32.sin(t * 52.0) } else { std.f32.exp((BREAKS - t) * 4.5) * std.f32.sin((t - BREAKS) * 45.0) }
+    Moment {
+        old, new
+        far: mix(3.9, 5.5, ramp(1.2, 4.6, t)), high: mix(0.44, 0.66, ramp(1.2, 4.6, t)) + 0.018 * shake, round: mix(-0.60, 0.0, ramp(0.0, 6.6, t)), above: mix(0.10, 0.07, grown)
+        glow: 0.85 * std.f32.max(ice.lit * (1.0 - ramp(BREAKS, BREAKS + 0.9, t)), swell(t, BREAKS + 0.05, 0.15))
+        fx: frozen(ice)
+    }
+}
