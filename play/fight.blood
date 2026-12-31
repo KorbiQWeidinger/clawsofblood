@@ -137,7 +137,7 @@ pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
 /// The hit he just suffered came from attack `a`: how it met his element shows in him, and it may leave him slower. Call it right after `suffer`.
 pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) {
     f.met = hoozap_moves.meets(a.facts().element, f.element)
-    f.lasting.chill(a.kind)
+    if f.alive() { f.lasting.chill(a.kind) }
 }
 
 /// The same when the shell of `by` threw it back at him: `hurt` along `way`. It is no attack of its own, so his own shell
@@ -366,9 +366,11 @@ pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE
 /// Whether an attack of somebody this strong could finish off `l`. In a fight the player leaves to the computer such an
 /// attack misses when it comes from the one who is to lose, who has `form`. All others hit or miss as always.
 pub fn near_end(l: hoozap_moves.Life, form: u32, might: f32) -> bool {
+    // A guard may not cover him on every side.
+    let bare = hoozap_moves.Life { through: 1.0, ..l }
     let most: i32 = 0
     for kind in form_of(form).knows {
-        if open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(l, facts(kind).hurt)) }
+        if open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(bare, facts(kind).hurt)) }
     }
     l.health <= most + 1
 }

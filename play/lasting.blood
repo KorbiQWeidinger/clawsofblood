@@ -17,9 +17,8 @@ pub struct Lasting {
     guards: f32 = 0.0
     through: f32 = 1.0
     open: f32 = -1.0
-    /// Seconds he is still hidden, how long he has been, and by which attack.
+    /// Seconds he is still hidden, and by which attack.
     veil: f32 = 0.0
-    veiled: f32 = 0.0
     kind: u32 = 0
     /// The number of the attack that hid him last.
     by: u64 = 0
@@ -88,24 +87,20 @@ pub fn Lasting.rise(mut s: Lasting, a: hoozap_moves.Attack) {
     if a.time < v.from { return }
     s.by = a.mark
     s.kind = a.kind
-    if s.veil <= 0.0 { s.veiled = a.time - v.from }
     s.veil = v.to - a.time
 }
 
 pub fn Lasting.wait(mut s: Lasting, dt: f32) {
     s.guards -= dt
     s.veil -= dt
-    s.veiled += dt
     s.slow -= dt
 }
 
 /// Whether nobody can aim at him now.
 pub fn Lasting.hides(s: Lasting) -> bool { s.veil > 0.0 }
-/// How far he can't be seen, from 0 to 1.
-pub fn Lasting.unseen(s: Lasting) -> f32 { hoozap_moves.smooth(0.0, 0.35, s.veil) * hoozap_moves.smooth(0.0, 0.35, s.veiled) }
 /// Something has hit him: everybody sees him.
 pub fn Lasting.shows(mut s: Lasting) { s.veil = 0.0 }
-/// He is beaten: nothing of it stays.
+/// He is beaten or has become somebody else: nothing of it stays.
 pub fn Lasting.end(mut s: Lasting) { s = Lasting { by: s.by } }
 /// How many times as much attack `kind` takes when it begins now.
 pub fn Lasting.ambush(s: Lasting, kind: u32) -> f32 {

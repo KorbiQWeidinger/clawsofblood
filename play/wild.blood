@@ -687,6 +687,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
 
 /// Sends the nearest bold one who has nothing else to do to the player, and where none is, after a longer quiet the nearest one.
 priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
+    if g.me.lasting.hides() { return }
     let best = CALLS
     let next: Option<u64> = .None
     for i in 0..f.all.len() {
@@ -730,7 +731,7 @@ priv fn Wild.wins(w: Wild) -> bool { !w.ghost && loses_alone(w.seed) }
 priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
     let l = g.me.life(g.bird, g.attack)
     let w = f.all[i]
-    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.form, w.bird.might) { l.evade = 1.0 }
+    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.form, std.f32.max(w.bird.might, w.attack.might)) { l.evade = 1.0 }
     l
 }
 
@@ -738,7 +739,7 @@ priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
 pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
     let all = f.lives(g.me)
     for i in 0..all.len() {
-        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.form, g.bird.might) { all[i].evade = 1.0 } }
+        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.form, std.f32.max(g.bird.might, g.attack.might)) { all[i].evade = 1.0 } }
     }
     all
 }
@@ -915,7 +916,8 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.stunned = o.me.stunned
     w.me.proof = o.me.proof
     w.me.shield = o.me.shield
-    w.me.lasting = o.me.lasting
+    // His own attacks are counted from the beginning again.
+    w.me.lasting = Lasting { by: 0, ..o.me.lasting }
     w.ghost = true
     w.mind.careful = true
     w.mind.come(PLAYER, 0.5)
