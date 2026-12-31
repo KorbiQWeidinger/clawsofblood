@@ -310,6 +310,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             let fly = f.strikes.step(mut f.bird, d)
             f.me.rises(f.strikes.now)
             let side = f.limbs.act.through
+            f.limbs.climbs = true
             if fly > 0.0 {
                 let quick = f.bird.swift
                 f.bird.swift *= f.me.lasting.pace(f.bird)
@@ -384,7 +385,12 @@ priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
     b.yaw += f.hold.glance[0]
     b.climb += f.hold.glance[1]
     // From a little higher up, so that he does not hide his own way.
-    if afoot(b) { b.climb -= 0.16 }
+    if hangs(b) {
+        // Up a trunk it stays level, and comes round with him before the trunk stands between them.
+        b.climb = 0.0
+        b.on = .Air
+        b.speed = 8.0
+    } else if afoot(b) { b.climb -= 0.16 }
     // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
     if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
     b
