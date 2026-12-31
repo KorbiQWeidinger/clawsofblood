@@ -62,7 +62,7 @@ const Drop = (() => {
   return {
     async open(of: WebGL2RenderingContext, module: DropsModule, g: DropGame, page: HTMLElement) {
       gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, FULL); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true;
-      page.addEventListener('pointerdown', down); page.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel'] as const) page.addEventListener(k, up);
+      page.addEventListener('pointerdown', down); page.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel'] as const) addEventListener(k, up);
     },
     /** Hangs it into the free part of the page. Without room for it, it fades into the dark behind the page. `cuts` is whether it can be severed there. */
     hang(left: number, top: number, wide: number, high: number, cuts: boolean) {
@@ -79,7 +79,7 @@ const Drop = (() => {
     get free() { const u = rest.unit; return { x: rest.x / innerWidth * 2 - 1, y: 1 - (rest.y + (MID + .08) * u) / innerHeight * 2, wide: 1.8 * u / innerWidth * 2, high: 1.75 * u / innerHeight * 2 }; },
     /** Lets time pass; `shown` is whether the menu is open. */
     step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; shade = mix(shade, dark, by); chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { way = null; return; }
+      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; shade = mix(shade, dark, by); chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { way = null; if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
       if (!was) murk = 0; const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
       if (tugs > 0 && (tugs -= dt) <= 0 && !way) x.drops_hold(id, 0, 0, 0); if (!full) { waits += dt; full = waits > .45 && game.there() || waits > 9; } murk = full ? Math.max(0, murk - dt / .6) : 1;

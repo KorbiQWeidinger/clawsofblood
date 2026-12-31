@@ -47,7 +47,7 @@ const Menu = (() => {
   };
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
-    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') body.querySelector('.name')?.replaceWith(who());
+    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') { const was = title; was.replaceWith(title = who()); }
   };
   const known = () => faces.get(Collection.worn());
   /** The name under the creature. */
@@ -67,7 +67,7 @@ const Menu = (() => {
   // A level gives two points. Where they go is chosen on the first screen, whenever the player likes.
   const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Health', 0, 'health'], ['Attack', 5], ['Speed', 4], ['Stamina recovery', 3], ['Health recovery', 2]];
   let points = 0, formed = 0, worn = 0;
-  /** A point was spent or won, or he has another form: the first screen is built again. */
+  /** A point was spent or won, or he has another form: the page is built again. */
   const counted = () => { if (!menu.open || now !== 'home' && now !== 'creature' || Collection.strength().points === points && Collection.form === formed && Beast.species(Collection.worn()) === Beast.species(worn)) return; redraw(); };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const home: MenuPage = {
@@ -155,13 +155,12 @@ const Menu = (() => {
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
-  // It begins on the look that is worn, if that is on the screen.
   const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
-  // On the first screen buttons come and go, so there the selection stays on what it was on by its name.
+  // On the first screen and on Creature buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
     if (!menu.open) return; const was = glide.at, at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; if (at < 0) return;
-    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home') start();
+    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' && now !== 'creature' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home' || now === 'creature') start();
   };
   /** To the next button, or along the page where there is none, as in the list of controls. */
   const move = (x: number, y: number) => { if (!glide.step(x, y) && y) body.scrollBy({ top: y * 150, behavior: 'smooth' }); };
@@ -210,7 +209,7 @@ const Menu = (() => {
         const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3;
         const main = now === 'home'; if (beside) Drop.hang(0, 0, r.left, innerHeight, main); else Drop.hang(0, 0, innerWidth, r.top, main);
         // The name goes with the old one and comes with the new one.
-        if (main) title.style.opacity = String(Drop.clear); const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` });
+        if (main) { title.style.opacity = String(Drop.clear); const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); }
       }
       Drop.chosen = menu.open && now === 'home' && heart.classList.contains('on'); return Drop.out ? { k: Drop.out, ...Drop.free } : null;
     },
