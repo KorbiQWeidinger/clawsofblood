@@ -1,0 +1,201 @@
+/// What large things stand where. Each has a reason: obsidian where lava cooled, vents low down by the rivers, towers on
+/// high ground, trees in groves, and dens where the ground is wide and level.
+namespace cinderscar
+
+/// The shared shapes, by their numbers. Each kind has a few.
+pub const TREE: u32 = 0
+pub const SMALL_TREE: u32 = 3
+pub const SNAG: u32 = 5
+pub const FALLEN: u32 = 7
+pub const OBSIDIAN: u32 = 9
+pub const SPIRE: u32 = 13
+pub const VENT: u32 = 15
+pub const DEN: u32 = 17
+pub const SHAPES: u32 = 18
+/// What gives off smoke and light but has no shape: the foot of a lava fall, and lava in a river.
+pub const FOOT: u32 = 100
+pub const HAZE: u32 = 102
+
+@derive(Copy)
+pub struct Prop {
+    pub x: f64
+    pub y: f32
+    pub z: f64
+    pub shape: u32
+    pub turn: f32
+    pub size: f32
+    pub beat: f32
+}
+
+/// The seed of a shared shape: that of the asset with the number it has in the gallery.
+pub fn seed_of(shape: u32) -> u32 { WORLD + number_of(shape) }
+pub fn number_of(shape: u32) -> u32 { 100 + shape * 7 }
+
+/// The height of an ember tree with a seed.
+pub fn tall_of(seed: u32, small: bool) -> f32 { if small { 3.2 + 1.5 * rnd(seed.to_i64(), 5, 9) } else { 6.8 + 3.4 * rnd(seed.to_i64(), 5, 9) } }
+
+/// A shared shape, made for distance `lod`.
+pub fn shape(id: u32, lod: u64) -> Mesh {
+    let s = seed_of(id)
+    if id < SMALL_TREE { ember_tree(s, lod, tall_of(s, false)) }
+    else if id < SNAG { ember_tree(s, lod, tall_of(s, true)) }
+    else if id < FALLEN { snag(s, lod) }
+    else if id < OBSIDIAN { fallen(s, lod) }
+    else if id < SPIRE { obsidian(s, lod) }
+    else if id < VENT { spire(s, lod) }
+    else if id < DEN { vent(s, lod) }
+    else { den(s, lod) }
+}
+
+/// How much level ground a shape needs around it, in metres.
+pub fn needs(shape: u32) -> f32 {
+    if shape < SMALL_TREE { 2.6 } else if shape < SNAG { 1.5 } else if shape < FALLEN { 1.7 } else if shape < OBSIDIAN { 3.4 } else if shape < SPIRE { 1.1 } else if shape < VENT { 2.6 } else if shape < DEN { 1.9 } else { 4.2 }
+}
+
+/// How thick a shape is at a height above its foot, at size 1: nobody gets in there.
+pub fn thick(shape: u32, y: f32) -> f32 {
+    if shape < SMALL_TREE { if y < 4.5 { 0.75 } else { 0.0 } }
+    else if shape < SNAG { if y < 2.2 { 0.35 } else { 0.0 } }
+    else if shape < FALLEN { if y < 5.0 { 0.45 } else { 0.0 } }
+    else if shape < OBSIDIAN { 0.0 }
+    else if shape < SPIRE { if y < 3.0 { 0.45 } else { 0.0 } }
+    else if shape < VENT { if y < 9.0 { 1.9 - 0.14 * y } else { 0.0 } }
+    else if shape < DEN { if y < 1.5 { 1.0 - 0.4 * y } else { 0.0 } }
+    else { 0.0 }
+}
+
+/// The height of the ground for something that needs `r` metres of it, where that is firm and level and off the road.
+pub fn footing(x: f64, z: f64, r: f32, shore: f32, spills: Vec<Spill>) -> Option<f32> {
+    let m = lie(x, z, 0.0)
+    if m.road > 0.0 || m.lava > -shore { return .None }
+    for s in spills { if s.wet(x, z) > -(r + 1.6) { return .None } }
+    let sum = m.high
+    let lo = m.high
+    let hi = m.high
+    for q in 0..6 {
+        let a = around(q.to_f32() * 1.0472 + 0.3).scale(r)
+        let l = lie(x + a.x.to_f64(), z + a.z.to_f64(), 0.0)
+        if l.lava > -shore || l.road > 0.4 { return .None }
+        sum += l.high
+        lo = std.f32.min(lo, l.high)
+        hi = std.f32.max(hi, l.high)
+    }
+    if hi - lo > 0.35 + 0.12 * r { return .None }
+    .Some(sum / 7.0)
+}
+
+/// One kind of large thing: how wide the fields are in which it is looked for, once each, and how many tries it gets there.
+@derive(Copy)
+priv struct Kind {
+    shape: u32
+    cell: f64
+    tries: i64
+    seed: u32
+    /// It keeps this far from everything that comes before it in the list.
+    apart: f32
+}
+
+/// First come those that need the most room.
+priv fn kinds() -> [Kind; 5] {
+    [
+        Kind { shape: DEN, cell: 150.0, tries: 24, seed: 300, apart: 0.0 },
+        Kind { shape: SPIRE, cell: 70.0, tries: 5, seed: 320, apart: 12.0 },
+        Kind { shape: VENT, cell: 46.0, tries: 6, seed: 340, apart: 9.0 },
+        Kind { shape: TREE, cell: 23.0, tries: 5, seed: 360, apart: 8.0 },
+        Kind { shape: OBSIDIAN, cell: 16.0, tries: 4, seed: 380, apart: 4.5 },
+    ]
+}
+
+/// What a field of the grid of one kind holds, before others claim its place.
+priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
+    let s = WORLD + k.seed
+    for t in 0..k.tries {
+        let e = s + t.to_u32() * 2 + 20000
+        let x = (i.to_f64() + rnd(i, j, e).to_f64()) * k.cell
+        let z = (j.to_f64() + rnd(i, j, e + 1).to_f64()) * k.cell
+        let luck = rnd(i, j, s + 1)
+        let pick = rnd(i, j, s + 2)
+        let shape = k.shape
+        let size = 0.82 + 0.36 * rnd(i, j, s + 3)
+        let shore: f32 = 1.4
+        if k.shape == TREE {
+            let grove = step01(-0.25, 0.40, noise2(x / 85.0, z / 85.0, s + 9))
+            if luck > mix(0.10, 0.72, grove) { return .None }
+            // At the rim of a grove stand those that burnt down.
+            let burnt = 0.42 - 0.30 * grove
+            shape = if pick < burnt * 0.65 { SNAG + (pick * 997.0).to_u32() % 2 } else if pick < burnt { FALLEN + (pick * 997.0).to_u32() % 2 } else if pick < 0.62 { SMALL_TREE + (pick * 997.0).to_u32() % 2 } else { TREE + (pick * 997.0).to_u32() % 3 }
+            shore = 3.0
+        } else if k.shape == OBSIDIAN {
+            if luck > 0.62 { return .None }
+            let l = lie(x, z, 0.0)
+            if (l.lava < -13.0 || l.lava > -1.6) && luck > 0.10 { continue }
+            shape += (pick * 3.999).to_u32()
+            size = 0.55 + 0.65 * rnd(i, j, s + 3)
+        } else if k.shape == VENT {
+            if luck > 0.42 { return .None }
+            if lie(x, z, 0.0).high > 6.8 && luck > 0.15 { continue }
+            shape += (pick * 1.999).to_u32()
+        } else if k.shape == SPIRE {
+            if luck > 0.72 { return .None }
+            if lie(x, z, 0.0).high < 5.5 { continue }
+            shape += (pick * 1.999).to_u32()
+        } else {
+            size = 1.0
+            shore = 7.0
+        }
+        if footing(x, z, needs(shape) * size, shore, spills) is .Some(y) {
+            // Everything goes a little into the ground, because the columns below it are not quite level.
+            return .Some(Prop { x, y: y - 0.10, z, shape, turn: rnd(i, j, s + 4) * std.f32.TAU, size, beat: rnd(i, j, s + 5) })
+        }
+    }
+    .None
+}
+
+/// Everything large that stands in a rectangle. The same place always gives the same, whatever rectangle asks.
+pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let near: f64 = 12.0
+    let all: Vec<(Prop, u64)> = []
+    let spills = spills_in(x0 - near - 6.0, z0 - near - 6.0, x1 + near + 6.0, z1 + near + 6.0)
+    let table = kinds()
+    for n in 0..5 {
+        let k = table[n]
+        for j in std.f64.floor((z0 - near) / k.cell).to_i64()..=std.f64.floor((z1 + near) / k.cell).to_i64() {
+            for i in std.f64.floor((x0 - near) / k.cell).to_i64()..=std.f64.floor((x1 + near) / k.cell).to_i64() {
+                if found(k, i, j, spills) is .Some(p) { all.push((p, n)) }
+            }
+        }
+    }
+    let out: Vec<Prop> = []
+    for (p, n) in all {
+        if p.x < x0 || p.z < z0 || p.x >= x1 || p.z >= z1 { continue }
+        let free = true
+        for (o, m) in all {
+            if m >= n { break }
+            let dx = (p.x - o.x).to_f32()
+            let dz = (p.z - o.z).to_f32()
+            if dx * dx + dz * dz < table[n].apart * table[n].apart { free = false }
+        }
+        if free { out.push(p) }
+    }
+    out
+}
+
+/// The places that smoke and shine in a rectangle: feet of lava falls, and lava here and there in the rivers.
+pub fn smokes_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
+    let out: Vec<Prop> = []
+    for s in spills_in(x0 - 6.0, z0 - 6.0, x1 + 6.0, z1 + 6.0) {
+        let x = s.lx + (s.ox * 2.0).to_f64()
+        let z = s.lz + (s.oz * 2.0).to_f64()
+        if x >= x0 && z >= z0 && x < x1 && z < z1 { out.push(Prop { x, y: 0.0, z, shape: FOOT, turn: std.f32.atan2(s.ox, s.oz), size: s.y, beat: rnd(std.f64.floor(s.x).to_i64(), std.f64.floor(s.z).to_i64(), 5) }) }
+    }
+    let cell: f64 = 13.0
+    for j in std.f64.floor(z0 / cell).to_i64()..=std.f64.floor(z1 / cell).to_i64() {
+        for i in std.f64.floor(x0 / cell).to_i64()..=std.f64.floor(x1 / cell).to_i64() {
+            let x = (i.to_f64() + rnd(i, j, WORLD + 90).to_f64()) * cell
+            let z = (j.to_f64() + rnd(i, j, WORLD + 91).to_f64()) * cell
+            if x < x0 || z < z0 || x >= x1 || z >= z1 { continue }
+            if lie(x, z, 0.0).lava > 0.5 { out.push(Prop { x, y: 0.0, z, shape: HAZE, turn: 0.0, size: 1.0, beat: rnd(i, j, WORLD + 92) }) }
+        }
+    }
+    out
+}
