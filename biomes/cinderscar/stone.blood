@@ -98,7 +98,7 @@ pub fn pillar(mut m: Mesh, mut d: Dice, x: f32, z: f32, wide: f32, foot: f32, to
     }
 }
 
-/// A tower of thin columns that lava once pushed up: two or three needles of unequal height that share a foot.
+/// A tower of thin columns that lava once pushed up: two or three needles of unequal height on a broad foot.
 pub fn spire(seed: u32, lod: u64) -> Mesh {
     let m = Mesh.new(lod)
     let d = Dice.new(seed)
@@ -111,7 +111,7 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
     for i in 0..3 {
         let e = around(first + i.to_f32() * 2.3 + d.range(-0.4, 0.4)).scale(if i == 0 { d.range(0.0, 0.5) } else { d.range(2.0, 2.9) })
         let share: f32 = if i == 0 { 1.0 } else { d.range(0.34, 0.68) }
-        tips[i] = (e.x, e.z, if i < n { tall * share } else { 0.0 }, d.range(1.25, 1.75) * mix(0.72, 1.0, share))
+        tips[i] = (e.x, e.z, if i < n { tall * share } else { 0.0 }, d.range(1.45, 2.0) * mix(0.72, 1.0, share))
     }
     let lean = around(d.range(0.0, std.f32.TAU)).scale(d.range(0.0, 0.035))
     for r in -5..=5i64 {
@@ -130,6 +130,12 @@ pub fn spire(seed: u32, lod: u64) -> Mesh {
                     y = here
                     open = mix(0.7, 1.0, sat(std.f32.sqrt(far) / fat))
                 }
+            }
+            // A broad foot of broken columns, a quarter as high, carries the needles: without it they are masts.
+            let heap = tall * 0.24 * std.f32.exp(-(x * x + z * z) / 9.5)
+            if heap > y {
+                y = heap
+                open = 1.0
             }
             y *= luck
             if y > 0.9 { pillar(mut m, mut d, x, z, wide * 1.01, -1.2, y, lean, open, true) }
