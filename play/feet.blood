@@ -263,10 +263,12 @@ fn Limbs.rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
     let f = m.feet
     let to = d.at(a, a.time)
     f.yaw = std.f32.atan2(a.way.x, -a.way.z)
-    f.x = a.from[0] + to.x.to_f64()
-    f.z = a.from[2] + to.z.to_f64()
+    // It begins ahead of where he was, as far as he moves meanwhile: until it starts he drifts there.
+    let part = (if a.time < d.starts { hoozap_moves.sat((a.time - a.before) / (d.starts - a.before)) } else { 1.0 }).to_f64()
+    f.x += (a.from[0] + to.x.to_f64() - f.x) * part
+    f.z += (a.from[2] + to.z.to_f64() - f.z) * part
     if leaps_with(a) {
-        f.y = a.from[1] - m.stand().to_f64() + to.y.to_f64()
+        f.y += (a.from[1] - m.stand().to_f64() + to.y.to_f64() - f.y) * part
         f.leaps = true
         f.rise = a.way.y * slizzle_moves.LEAP_ON
         f.speed = if a.time < d.starts { 0.0 } else { std.f32.max(slizzle_moves.LEAP_ON * level(a.way), 0.2) }
