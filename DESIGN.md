@@ -42,6 +42,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - a wild creature for Voltwood: Joltlynx, the lightning lynx. **Decided**: its picture and which moves it has, three of its own and four shared with Hoozap. **Proposed**, to be seen on pages of its own: all numbers, its four rare looks and its sounds. It is not in the game yet
 - a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 - a creature for Rimefall: Preysicle, the ice mantis, of the type Frost. **Decided**: its picture, that it has one form, and its six moves by name and idea. **Proposed**, to be seen on pages of its own: all numbers, the levels of the two later moves, its four rare looks and its sounds. It is not in the game yet
+- an ice wolf in three forms, picked by Korbi as a picture on 31 December 2026, of the type Frost and at home in Rimefall. **Proposed**, to be seen on pages of its own: the names Flurrup, Fenrime and Howlstice, evolving at levels 15 and 40, and the numbers of its six attacks. It is not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
