@@ -12,7 +12,7 @@ const News = (() => {
   const look = async () => {
     clearTimeout(waits); waits = 0; looked = now();
     try {
-      const r = await fetch(`${BASE}version.txt`, { cache: 'no-store' }); if (!r.ok) return; const [mark, net] = (await r.text()).trim().split(' ').map(Number);
+      const r = await fetch(`${ROOT}version.txt`, { cache: 'no-store' }); if (!r.ok) return; const [mark, net] = (await r.text()).trim().split(' ').map(Number);
       if (!Number.isInteger(mark) || !Number.isInteger(net) || mark === out) return;
       out = mark; meets = net === NET; asked.add(out); show(); tell(say());
     } catch { /* No internet right now. */ }

@@ -154,16 +154,18 @@ const Title = (() => {
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
   const box = $('choose'), told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const tell = () => { const f = friends(); told.textContent = !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
-    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null;
+    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here();
     const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     arrive();
   };
-  online.addEventListener('click', () => go(true)); offline.addEventListener('click', () => go(false));
+  online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false));
+  // Only one window or device plays an account online. The older one comes back to the title and says so.
+  if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.
   addEventListener('keydown', e => {
     if (kind === 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -174,7 +176,7 @@ const Title = (() => {
     const way = Look.WAYS[e.key]; if (way) glide.step(...way); else if (e.key === 'Enter' || e.key === ' ') glide.press();
   }, true);
   const pad = () => {
-    const pressed = Look.pad(ready()), over = document.querySelector('dialog[open]'); if (over) { if (pressed.has('do') && over.contains(document.activeElement)) (document.activeElement as HTMLElement).click(); return; }
+    const pressed = Look.pad(ready()), over = document.querySelector('dialog[open]'); if (Account.pad(pressed)) return; if (over) { if (pressed.has('do') && over.contains(document.activeElement)) (document.activeElement as HTMLElement).click(); return; }
     for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press();
   };
 
