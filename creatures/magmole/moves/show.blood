@@ -39,26 +39,26 @@ priv struct Show {
 }
 
 /// The land each move is shown in. Mirrored in the shaders of the land and the stones.
-priv fn ground_of(which: u32, x: f64, z: f64) -> slizzle_moves.Spot {
+priv fn ground_of(which: u32, x: f64, z: f64) -> rules.Spot {
     let x = x.to_f32()
     let z = z.to_f32()
     match which {
-        HILL => slizzle_moves.Spot { height: 0.5 * (1.0 - std.f32.cos(z * 0.55)) },
-        SHORE => slizzle_moves.Spot { kind: if z > 5.0 + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0) { slizzle_moves.WATER } else { slizzle_moves.FIRM } },
-        _ => slizzle_moves.Spot {},
+        HILL => rules.Spot { height: 0.5 * (1.0 - std.f32.cos(z * 0.55)) },
+        SHORE => rules.Spot { depth: 1.0, kind: if z > 5.0 + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0) { rules.WATERY } else { rules.FIRM } },
+        _ => rules.Spot {},
     }
 }
 
 /// Where the player wants to go.
-priv fn asked(s: Show) -> slizzle_moves.Wish {
+priv fn asked(s: Show) -> rules.Wish {
     let t = s.time
     match s.which {
         // Walking in bends, then running, then a rest.
-        WALK => { let k = t % 13.0; slizzle_moves.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { 0.38 } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
-        HILL => slizzle_moves.Wish { aim: 0.35 * std.f32.sin(t * 0.6), go: 0.75 },
+        WALK => { let k = t % 13.0; rules.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { 0.38 } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
+        HILL => rules.Wish { aim: 0.35 * std.f32.sin(t * 0.6), go: 0.75 },
         // He is sent straight into the water, and away again.
-        SHORE => { let k = t % 11.0; if k < 6.5 { slizzle_moves.Wish { aim: 0.0, go: 0.8 } } else { slizzle_moves.Wish { aim: std.f32.PI * 0.92, go: 0.8 } } }
-        _ => slizzle_moves.Wish {},
+        SHORE => { let k = t % 11.0; if k < 6.5 { rules.Wish { aim: 0.0, go: 0.8 } } else { rules.Wish { aim: std.f32.PI * 0.92, go: 0.8 } } }
+        _ => rules.Wish {},
     }
 }
 
@@ -164,7 +164,7 @@ priv fn begun(which: u32) -> Show {
 /// Starts to show move `which`. Returns a handle, 0 when there is no room or no such move.
 @export("magmole_moves_start")
 pub fn start(which: u32) -> u64 {
-    if which > SHORE && !known(which) { return 0 }
+    if which > SHORE && !MAGMOLE.can(which) { return 0 }
     match std.hot.try_box_new(begun(which)) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -212,16 +212,16 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     1
 }
 
-/// Copies the name (0) or the key (1) of the attack at place `i` of `KNOWN` into `out` and returns the length, or 0.
+/// Copies the name (0) or the key (1) of the attack at place `i` of what he knows into `out` and returns the length, or 0.
 @export("magmole_moves_book")
 pub fn book(i: u32, what: u32, mut out: [u8]) -> u32 {
-    if i.to_u64() >= KNOWN.len() { return 0 }
-    let kind = KNOWN[i.to_u64()]
-    say(if what == 0 { title(kind) } else { key(kind) }, mut out)
+    if number(i) == 0 { return 0 }
+    let kind = number(i)
+    say(if what == 0 { facts(kind).name } else { facts(kind).key }, mut out)
 }
-/// The number of the attack at place `i` of `KNOWN`, 0 behind its end.
+/// The number of the attack at place `i` of what he knows, 0 behind its end.
 @export("magmole_moves_number")
-pub fn number(i: u32) -> u32 { if i.to_u64() < KNOWN.len() { KNOWN[i.to_u64()] } else { 0 } }
+pub fn number(i: u32) -> u32 { if i.to_u64() < MAGMOLE.knows.len() { MAGMOLE.knows[i.to_u64()] } else { 0 } }
 
 /// Copies shader `id` into `out` and returns its length, or 0.
 @export("magmole_moves_shader")

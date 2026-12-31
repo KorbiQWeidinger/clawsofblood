@@ -2,7 +2,7 @@
 /// been. It never leaves the ground, so water stops it.
 namespace slizzle_moves
 
-pub const LUNGE_FACTS: Facts = Facts { place: DASH, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.24, busy: 0.80, lasts: 2.1 }
+pub const LUNGE_FACTS: rules.Facts = rules.Facts { number: BLAZE_LUNGE, key: "blaze-lunge", name: "Blaze Lunge", place: rules.DASH, element: rules.FIRE, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.24, busy: 0.80, lasts: 2.1 }
 /// How long it is on its way, in seconds.
 const LUNGE_LASTS: f32 = 0.34
 
@@ -12,7 +12,7 @@ priv fn lunged(t: f32) -> f32 { let k = sat((t - LUNGE_FACTS.windup) / LUNGE_LAS
 pub fn Attack.lunge_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
     let d = std.f32.max(0.0, a.far - SHY) * (lunged(a.time) - lunged(was))
     s.slide(d, near.ground)
-    s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { form(s.stage).speed * 0.5 * (1.0 - smooth(0.5, 0.8, a.time)) }
+    s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { form(s.stage).run * 0.5 * (1.0 - smooth(0.5, 0.8, a.time)) }
     s.wind = mix(s.wind, 0.35, 0.2)
 }
 
@@ -36,7 +36,7 @@ pub fn lunge_pose(t: f32) -> Posture {
 
 pub fn Attack.lunge_show(a: Attack, s: Snake, mut l: Lights) {
     let t = a.time
-    let size = mix(0.55, 1.15, form(s.stage).rest - 0.6)
+    let size = mix(0.55, 1.15, body(s.stage).rest - 0.6)
     let whole = std.f32.max(0.0, a.far - SHY)
     let gone = whole * lunged(t)
     if gone < 0.05 { return }

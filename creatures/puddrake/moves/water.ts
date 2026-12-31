@@ -1,6 +1,9 @@
 // Draws what water.blood describes: the ground or the sea below the dragon, what its attacks throw, and the crystal to practise on.
 // Used by the page of its moves. Water lies over the picture, so it is drawn last.
 
+/** The module of the moves on this page, in base64, put into it by creatures/evolutions/bundle.blood. */
+declare const MOVES_MODULE: string;
+
 /** Everything for one picture. Places are in metres, seen from below the dragon. */
 type Shore = {
   lens: Float32Array; eye: Vec3; kin: Float32Array; clock: number;
@@ -38,7 +41,7 @@ const Water = (gl: WebGL2RenderingContext, text: (half: number) => string) => {
       gl.uniform1i(place.u('wet'), Number(sea)); gl.uniform1f(place.u('high'), high); gl.uniform1f(place.u('wide'), 26 + Math.min(9, Math.max(0, -high))); gl.uniform4f(place.u('at'), s.at[0], s.at[1], Math.sin(s.at[2]), Math.cos(s.at[2])); gl.uniform1f(place.u('there'), 1 - Math.min(1, Math.max(0, (-high - 5) / 6))); gl.uniform1f(place.u('speed'), s.swims); gl.uniform1f(place.u('unit'), high < -2 ? 1e-3 : s.unit / .3);
       gl.drawArrays(gl.TRIANGLES, 0, PLACE);
       }
-      const kind = s.attack[0]; if (!kind) return;
+      const kind = s.attack[0]; if (!SHEETS[kind]) return;
       wear(thrown, s); const { u } = thrown;
       for (const [what, wide, long, many] of SHEETS[kind]) { gl.uniform1i(u('what'), what); gl.uniform2i(u('net_'), wide, long); gl.drawArraysInstanced(gl.TRIANGLES, 0, wide * long * 6, many); }
       gl.depthMask(false);

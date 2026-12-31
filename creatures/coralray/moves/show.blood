@@ -1,0 +1,230 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. It writes the same numbers as the
+/// page of the water dragon, see creatures/puddrake/moves/show.blood, so that both pages are drawn alike.
+namespace coralray_moves
+
+/// What `see` writes. How it is placed:
+///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its belly is   3 eyes shut   4 charge
+///     5 speed   6 metres above ground or water, below 0 under water   7 how fast it rises   8 on: 0 ground, 1 water, 2 air
+///     9, 10 where it is   11 which way the picture looks   12 the height of the ground   13 that of the water
+///     14 the attack that begins right now, 0 if none does
+/// From 16 on the pose, from 52 on the attack, from 68 on the crystal.
+const SEEN: u64 = 80
+const POSED: u64 = 16
+const THROWN: u64 = 52
+const GEM: u64 = 68
+
+/// The moves, numbered as in moves.ts. The attacks have their own numbers.
+const FLOAT: u32 = 0
+const GLIDE: u32 = 1
+const SWIM: u32 = 2
+const CURVE: u32 = 3
+const DIVE: u32 = 4
+const SAIL: u32 = 5
+const CRAWL: u32 = 6
+/// Where there is no water.
+const DRY: f32 = -1000.0
+
+@derive(Copy)
+pub struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    pub ray: Ray = Ray {}
+    pub pose: Pose = Pose {}
+    pub attack: puddrake_moves.Attack = puddrake_moves.Attack {}
+    gem: puddrake_moves.Life = puddrake_moves.Life {}
+    hit: f32 = 100.0
+    missed: f32 = 100.0
+    grown: f32 = 100.0
+    /// Seconds into the round of an attack, which way the picture looks and how high it is.
+    round: f32 = 0.0
+    view: f32 = 0.0
+    high: f32 = 0.0
+    cry: u32 = 0
+}
+
+pub fn can(which: u32) -> bool { which <= CRAWL || form(0).can(which) }
+
+/// Which way the player steers in move `which`, `t` seconds into it, and the world there.
+priv fn part(which: u32, t: f32) -> (rules.Wish, Around) {
+    let sea = Around { ground: -14.0, water: 0.0 }
+    match which {
+        GLIDE => (rules.Wish { go: 0.42, aim: 0.35 * std.f32.sin(t * 0.35) }, sea),
+        SWIM => (rules.Wish { go: 1.0, flap: if t % 7.0 > 4.0 { 1.0 } else { 0.0 }, aim: 0.3 * std.f32.sin(t * 0.4) }, sea),
+        CURVE => (rules.Wish { go: 0.85, aim: 1.7 * std.f32.sin(t * 0.8) }, sea),
+        DIVE => {
+            let k = t % 7.0
+            (rules.Wish { go: 0.9, dive: if k > 0.6 && k < 2.4 { 1.0 } else { 0.0 }, climb: if k > 3.2 && k < 6.0 { 0.42 } else { 0.0 } }, sea)
+        }
+        SAIL => (rules.Wish { go: 1.0, flap: if t % 5.2 > 1.6 && t % 5.2 < 1.7 { 1.0 } else { 0.0 } }, sea),
+        CRAWL => (rules.Wish { go: if t % 6.0 < 4.0 { 1.0 } else { 0.3 }, flap: if t % 6.0 > 4.4 && t % 6.0 < 4.5 { 1.0 } else { 0.0 } }, Around { ground: 0.0, water: DRY }),
+        _ => (rules.Wish {}, sea),
+    }
+}
+/// How far its back is below the surface where a move is shown. It comes back there when it has left it.
+priv fn deep(which: u32) -> f32 { match which { GLIDE | SWIM | CURVE => 5.0, _ => 0.0 } }
+
+pub fn Show.new(which: u32) -> Show {
+    let f = form(0)
+    let s = Show { which, ray: if which == CRAWL { Ray { on: .Land } } else { Ray { y: -(draft(f) + deep(which)).to_f64(), speed: match which { GLIDE => 3.0, SWIM | CURVE | DIVE | SAIL => 6.0, _ => 0.0 } } } }
+    s.high = s.ray.y.to_f32()
+    // A little of it is over already, so that it does not begin with a jerk, but no attack yet.
+    for _ in 0..(if which > CRAWL { 40u32 } else { 90u32 }) { s.go(1.0 / 60.0) }
+    s.time = 0.0
+    s.round = 0.0
+    s.attack = puddrake_moves.Attack {}
+    s
+}
+
+pub fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 60.0)
+        let (wish, near) = part(s.which, s.time)
+        // It never tires here.
+        s.ray.stamina = 1.0
+        s.ray.worn = false
+        let free = if s.which > CRAWL { s.fight(near, t) } else { t }
+        s.ray.step(wish, near, free)
+        if s.ray.on == .Water && s.which != DIVE && !holds(s.attack) { s.ray.y += ((s.ray.depth - deep(s.which)) * ease(2.0, t)).to_f64() }
+        s.pose.follow(s.ray, s.attack, t)
+        s.time += t
+        let off = s.ray.yaw - s.view
+        s.view += (off - std.f32.round(off / std.f32.TAU) * std.f32.TAU) * ease(if s.which == CURVE { 0.6 } else { 2.2 }, t)
+        // The picture follows a dive, but neither a leap nor a breach.
+        let wanted = if s.which == CRAWL { 0.0 } else if s.which == DIVE || deep(s.which) > 0.0 { s.ray.y.to_f32() } else { -draft(form(0)) }
+        s.high += (wanted - s.high) * ease(6.0, t)
+        left -= t
+    }
+}
+
+/// One attack again and again, at a new crystal each time.
+priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
+    let k = facts(s.which)
+    let begins: f32 = 0.9
+    let before = s.round
+    s.round += dt
+    s.hit += dt
+    s.missed += dt
+    s.grown += dt
+    if s.round > begins + k.lasts + 0.6 || s.gem.who == 0 {
+        s.round = 0.0
+        before = 0.0
+        let far: f32 = match s.which { BREACH => 7.5, RING_WAVE => 4.0, UNDERTOW => 8.0, WHIRLPOOL => 7.0, SKIP_DISC => 10.5, _ => 9.0 }
+        let (sy, cy) = std.f32.sin_cos(s.ray.yaw)
+        let m = s.ray.mouth()
+        s.gem = puddrake_moves.Life { x: m[0] + (sy * far).to_f64(), y: 0.55, z: m[2] - (cy * far).to_f64(), wide: 0.6, who: 1 }
+        s.grown = 0.0
+        s.hit = 100.0
+        s.missed = 100.0
+    }
+    if before < begins && s.round >= begins {
+        // The page shows how it looks when it hits.
+        while true {
+            if !begin(mut s.attack, s.which, mut s.ray, [s.gem]) { break }
+            if s.which == RING_WAVE || s.which == BREACH || s.attack.finds == (1u32 << k.parts) - 1 { break }
+            s.attack.time = 1000.0
+            s.ray.stamina = 1.0
+        }
+        s.cry = s.which
+    }
+    let left = go_on(mut s.attack, mut s.ray, near, dt)
+    match struck(s.attack, mut s.gem) {
+        .Took { hurt: _, push, stun: _ } => {
+            s.hit = 0.0
+            if s.which != UNDERTOW {
+                s.gem.x += (push.x * 0.03).to_f64()
+                s.gem.z += (push.z * 0.03).to_f64()
+            }
+        }
+        .Missed => { s.missed = 0.0 }
+        .Nothing => {}
+    }
+    if s.attack.kind == UNDERTOW && s.attack.time < pulls(PULLS) {
+        let by = draws(s.attack.far, s.attack.time) - draws(s.attack.far, s.attack.before)
+        s.gem.x += (s.attack.way.x * by).to_f64()
+        s.gem.z += (s.attack.way.z * by).to_f64()
+    }
+    left
+}
+
+pub fn Show.write(s: Show, mut out: [f32]) {
+    let r = s.ray
+    let f = form(r.form)
+    let (_, near) = part(s.which, s.time)
+    let h = s.high.to_f64()
+    let sees: [f32; 16] = [
+        f.unit, -(r.yaw - s.view), r.y.to_f32() - s.high, s.pose.blink, s.pose.charge, r.speed,
+        if near.water > near.ground { -r.depth } else { r.y.to_f32() - near.ground }, if r.on == .Air { r.rise } else { r.way().y * r.speed },
+        match r.on { .Land => 0.0, .Water => 1.0, .Air => 2.0 }, (r.x % 4096.0).to_f32(), (r.z % 4096.0).to_f32(), s.view,
+        near.ground - s.high, near.water - s.high, s.cry.to_f32(), 0.0,
+    ]
+    for i in 0..16 { out[i] = sees[i] }
+    for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
+    s.attack.show(r.x, h, r.z, mut out, THROWN)
+    let g = s.gem
+    let gem: [f32; 9] = [(g.x - r.x).to_f32(), (g.y - h).to_f32(), (g.z - r.z).to_f32(), if g.who > 0 { g.wide } else { 0.0 }, g.health.to_f32() / 100.0, s.hit, s.missed, s.grown, 0.0]
+    for i in 0..9 { out[GEM + i] = gem[i] }
+    // Turned into the picture.
+    let (sy, cy) = std.f32.sin_cos(s.view)
+    for at in [THROWN + 2, THROWN + 7, GEM] {
+        let x = out[at]
+        let z = out[at + 2]
+        out[at] = -(x * cy + z * sy)
+        out[at + 2] = x * sy - z * cy
+    }
+}
+
+/// Starts to show move `which`. Returns a handle, 0 when it can't do that or there is no room.
+@export("coralray_moves_start")
+pub fn start(which: u32) -> u64 {
+    if !can(which) { return 0 }
+    match std.hot.try_box_new(Show.new(which)) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("coralray_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("coralray_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.cry = 0
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how it looks right now, see `SEEN`.
+@export("coralray_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    s.write(mut out)
+    1
+}
+
+/// The name of an attack, copied into `out`.
+@export("coralray_moves_title")
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(facts(kind).name, mut out) }
+/// Copies half `id` of a program into `out` and returns its length, or 0: up to 7 those of the water dragon, from 8 on its own.
+@export("coralray_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy(if id < 8 { puddrake_moves.water_shader(id) } else { surf_shader(id - 8) }, mut out) }
+priv fn copy(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("coralray_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0)
+    end(start(1))
+    go(id, 0.0) + see(id, mut nums) + title_text(0, mut text) + shader_text(0, mut text)
+}
