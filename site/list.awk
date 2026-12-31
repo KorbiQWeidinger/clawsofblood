@@ -21,9 +21,10 @@ function shows(i, number,  biome) {
 }
 function first(i,  n) { split(more[i], n, ","); return n[1] }
 function live(what, whole) { return "<canvas class=\"live" whole "\" data-show=\"" what "\" aria-hidden=\"true\"></canvas>" }
-# Every tile is the same: a live picture, a number, a name and its kind.
+# Every tile is the same: a live picture, a number, a name and its kind. A creature is seen in a drop of its blood.
 function tile(i) {
-  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(shows(i)) \
+  if (from[i] == "creature") held = 1
+  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(shows(i), from[i] == "creature" ? " held" : "") \
     "<i>" number[i] "</i><b>" name[i] "</b><span>" kind[i] "</span>" (i == me ? "</div>" : "</a>")
 }
 
@@ -37,6 +38,7 @@ function begin() {
 }
 function end(  from, key, i) {
   print "</main>\n<script src=\"" up(depth) "look.js\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
+  if (held) print "<script src=\"" up(depth) "drops.js?" mark "\"></script>"
   print "<script src=\"" up(depth) "live.js?" mark "\"></script>"
   if ("creature" in painter) {
     from = up(depth) "assets/creatures/live/"
@@ -55,7 +57,7 @@ function end(  from, key, i) {
 function base(i,  steps) { while (from[i] == "creature" && more[i] in creature && steps++ < 9) i = creature[more[i]]; return i }
 function line(b,  i, n, tiles) {
   for (i = 1; i <= rows; i++) if (is_entry(i) && base(i) == b) tiles = tiles (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i) "\n"
-  print "<div class=\"line glass\" style=\"--n:" n "\">" tiles "</div>"
+  print "<div class=\"line" (from[b] == "creature" ? "" : " glass") "\" style=\"--n:" n "\">" tiles "</div>"
 }
 function index_of(address,  i, n, order, k) {
   for (i = 1; i <= rows; i++) if (is_entry(i) && above(at[i]) == address && base(i) == i) { for (k = n++; k > 0 && number[order[k]] > number[i]; k--) order[k + 1] = order[k]; order[k + 1] = i }
