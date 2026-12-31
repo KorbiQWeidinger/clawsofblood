@@ -1,0 +1,120 @@
+/// Slizzle, the fire snake, with its later forms Scorchiss and Infernaconda: one package that grows all three.
+/// This file builds a snake, packs it for the graphics card and holds the doors the pages may use.
+///
+/// A page asks for form `stage` (0, 1, 2) as `detail + 10 * stage`, see GROWN_FROM in creatures/evolutions/form.ts.
+namespace slizzle
+
+/// `u32` words per packed vertex, laid out as Hoozap's.
+pub const WORDS: u64 = 8
+
+/// The shape is the same for every seed: a snake differs from the next in its colours, marks and size.
+pub fn grow(stage: u64, detail: u64) -> Mesh {
+    let c = Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new(), form: detail }
+    let b = build_of(stage)
+    c.skin(b)
+    c.jaw(b)
+    c.face(b)
+    c.crown(b, stage)
+    c.fire(b, stage)
+    c
+}
+
+priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
+priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+priv fn unorm16(x: f32) -> u32 { std.f32.round(sat(x) * 65535.0).to_u32() }
+/// `[-2, 2]` in 16 bits.
+priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_u32() }
+
+/// Packs the vertices into `out`, then the indices of the snake and of its fire. Writes the three counts and returns 1, or 0
+/// when `out` is too small. `form` is the detail, 0 to 2, plus ten times the stage.
+@export("slizzle_build_form")
+pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    let stage = (form / 10).to_u64()
+    if stage >= FORMS { return 0 }
+    let c = grow(stage, (form % 10).to_u64())
+    let n = c.verts.len()
+    counts[0] = n.to_u32()
+    counts[1] = c.index.len().to_u32()
+    counts[2] = c.halo.len().to_u32()
+    if n * WORDS + c.index.len() + c.halo.len() > out.len() { return 0 }
+    for i in 0..n {
+        let p = c.verts[i]
+        let o = i * WORDS
+        out[o] = p.pos.x.to_bits()
+        out[o + 1] = p.pos.y.to_bits()
+        out[o + 2] = p.pos.z.to_bits()
+        out[o + 3] = snorm8(p.normal.x) | (snorm8(p.normal.y) << 8) | (snorm8(p.normal.z) << 16)
+        out[o + 4] = wide16(p.spot.x) | (wide16(p.spot.y) << 16)
+        out[o + 5] = wide16(p.spot.z) | (unorm8(p.seed) << 16) | (255u32 << 24)
+        out[o + 6] = p.kind.to_u32() | (p.part.to_u32() << 8) | (unorm8(p.leaf[0]) << 16) | (unorm8(p.leaf[1]) << 24)
+        out[o + 7] = unorm16(p.pull[0]) | (unorm16(p.pull[1]) << 16)
+    }
+    for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
+    for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
+    let _ = seed
+    1
+}
+
+/// Which look `seed` has, and one in how many snakes has look `kind`: see `shape/looks.blood`.
+@export("slizzle_kind")
+pub fn kind(seed: u32) -> u32 { kind_of(seed.to_u64()).to_u32() }
+@export("slizzle_one_in")
+pub fn one_in(kind: u32) -> u32 { if kind.to_u64() < ONE_IN.len() { ONE_IN[kind.to_u64()].to_u32() } else { 0 } }
+/// How often one that looks like snake `seed` is met, from 0 to 1.
+@export("slizzle_met")
+pub fn how_often(seed: u32) -> f32 { met(seed.to_u64()) }
+
+/// Writes what sets snake `seed` apart, `TRAITS` numbers that the shaders take as `kin`. `shade` is not used here.
+@export("slizzle_traits")
+pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
+    let _ = shade
+    if out.len() < TRAITS { return 0 }
+    let all = traits_of(seed.to_u64())
+    for i in 0..TRAITS { out[i] = all[i] }
+    1
+}
+
+/// Lays out the joints for `pose`, see rig/spine.blood, and returns how many vec4 they are: a turn and a place for each. 0
+/// when something is too small.
+@export("slizzle_bones")
+pub fn bones(stage: u32, pose: [f32], time: f32, mut out: [f32]) -> u32 {
+    if pose.len() < POSE || stage.to_u64() >= FORMS || out.len() < BONES * 4 { return 0 }
+    let all = joints(stage.to_u64(), pose, time)
+    for i in 0..all.len() {
+        let j = all[i]
+        for k in 0..4 { out[i * 8 + k] = j.turn[k] }
+        out[i * 8 + 4] = j.at.x
+        out[i * 8 + 5] = j.at.y
+        out[i * 8 + 6] = j.at.z
+        out[i * 8 + 7] = 0.0
+    }
+    BONES.to_u32()
+}
+
+@export("slizzle_box")
+pub fn reach(stage: u32, mut out: [f32]) -> u32 {
+    if out.len() < 3 { return 0 }
+    let b = box_of(stage.to_u64())
+    for i in 0..3 { out[i] = b[i] }
+    1
+}
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("slizzle_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("slizzle_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let words: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
+    let text: [u8; 1] = [0]
+    let nums: [f32; 1] = [0.0]
+    build_form(0, 1, mut words, mut counts) + traits(0, 0.0, mut nums) + kind(0) + one_in(0) + how_often(0).to_u32() + shader_text(0, mut text) + bones(0, [0.0f32], 0.0, mut nums) + reach(0, mut nums)
+}

@@ -45,6 +45,8 @@ mkdir -p "$live"
 cp build/js/creatures/evolutions/form.js build/js/creatures/live.js "$live/"
 for name in $(grep -E '^[^|]*\| *creature ' "$table" | cut -d'|' -f1); do
   name=$(basename "$name")
+  # A later form may grow from the package of an earlier one, see GROWN_FROM in creatures/evolutions/form.ts.
+  [ -e "creatures/$name/package.blood" ] || continue
   (cd "creatures/$name" && blood build "$name.root" -o "../../$live/$name.wasm" --emit cdylib --target wasm32-unknown-unknown)
 done
 mark=$(cat "$live"/* dist/live.js | cksum | cut -d' ' -f1)

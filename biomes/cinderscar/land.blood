@@ -1,0 +1,294 @@
+/// The land of Cinderscar: basalt columns that stand like giant stairs, and rivers of lava that cut them into pieces.
+///
+/// Everything is a pure function of a place, so any piece of the world can be made at any time, on any machine, and comes
+/// out the same. There is one height for each place: the top of the column that stands there. Nothing floats.
+namespace cinderscar
+
+/// The one Cinderscar everybody shares.
+pub const WORLD: u32 = 30122026
+/// How high one terrace stands above the next, in metres.
+pub const STEP: f32 = 5.0
+/// The lowest land lies this far above the lava of the rivers, which stands at height 0 everywhere.
+pub const BANK: f32 = 1.3
+/// From the middle of a column to its corners, in metres.
+pub const WIDE: f32 = 1.0
+/// The sine of 60 degrees.
+priv const S60: f64 = 0.8660254037844386
+
+/// What the land does at a place, before it breaks into columns.
+@derive(Copy)
+pub struct Lie {
+    /// Height of the ground, had it no lava.
+    pub high: f32
+    /// How many metres inside a river a place is. Below zero it is land.
+    pub lava: f32
+    /// Which way the lava flows.
+    pub fx: f32
+    pub fz: f32
+    /// 1 on a road: ground that goes up and down in small steps and crosses the rivers.
+    pub road: f32
+}
+
+/// How far a place is from where a noise is zero, in metres, and the way in which it grows.
+@derive(Copy)
+priv struct Line {
+    far: f32
+    gx: f32
+    gz: f32
+}
+
+priv fn wave(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> f32 { noise2(x / size, z / size, seed) + wild * noise2(x / size * 2.9, z / size * 2.9, seed + 1) }
+
+/// `size` is the wavelength in metres. Where the noise is flat the distance is only estimated, so that no line grows into a sea.
+priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
+    let e: f64 = 1.5
+    let a = wave(x, z, size, seed, wild)
+    let gx = (wave(x + e, z, size, seed, wild) - a) / 1.5
+    let gz = (wave(x, z + e, size, seed, wild) - a) / 1.5
+    let g = std.f32.sqrt(gx * gx + gz * gz) + 1.0e-6
+    Line { far: a / std.f32.max(g, 0.42 / size.to_f32()), gx: gx / g, gz: gz / g }
+}
+
+/// How high the land is at a place, counted in terraces, before it is cut into steps.
+pub fn rise(x: f64, z: f64) -> f32 { std.f32.max(0.0, 1.25 + 3.1 * fbm(x / 210.0, z / 210.0, 3, WORLD + 1)) }
+
+/// The land at a place. `loose` is how far this column goes its own way, from -1 to 1: it frays every edge.
+pub fn lie(x: f64, z: f64, loose: f32) -> Lie {
+    let r = line(x, z, 150.0, WORLD + 20, 0.22)
+    let m = line(x, z, 170.0, WORLD + 40, 0.12)
+    let road = step01(6.5, 3.6, m.far.abs())
+    let half = 5.6 + 3.4 * noise2(x / 70.0, z / 70.0, WORLD + 23)
+    let lava = half - r.far.abs() + 0.7 * loose
+    // Terraces: the land is level, then goes up a whole step, either at once or as a long flight of stairs.
+    let c = rise(x, z)
+    let ease = step01(0.02, 0.42, noise2(x / 52.0, z / 52.0, WORLD + 3))
+    let slope = mix(mix(0.012, 0.40, ease), 0.5, road)
+    let up = c + loose * 0.022 * (1.0 - road)
+    let k = std.f32.floor(up)
+    let high = BANK + STEP * (k + sat((up - k - 0.5) / (2.0 * slope) + 0.5))
+    // Toward a river the columns are broken off lower and lower, sometimes over a few metres, sometimes all at once.
+    let shore = 0.6 + 8.0 * step01(-0.10, 0.45, noise2(x / 34.0, z / 34.0, WORLD + 24))
+    let near = sat((-lava + loose * 1.1) / shore)
+    let bank = std.f32.min(high, mix(0.75, high, near) + 0.25 * loose * (1.0 - near))
+    let flat = noise2(x / 13.0, z / 13.0, WORLD + 5) * 0.22 * (1.0 - 0.5 * road)
+    Lie { high: std.f32.max(0.55, mix(bank, high, road) + flat), lava: if road > 0.5 { std.f32.min(lava, -0.5) } else { lava }, fx: -r.gz, fz: r.gx, road }
+}
+
+/// Lava on its way down: a pool on a terrace, a channel from it to the edge, and the fall into the river below.
+@derive(Copy)
+pub struct Spill {
+    /// The middle of the pool, its radius and the height of its lava.
+    pub x: f64
+    pub z: f64
+    pub r: f32
+    pub y: f32
+    /// The lip, the way the lava falls there, and its width.
+    pub lx: f64
+    pub lz: f64
+    pub ox: f32
+    pub oz: f32
+    pub width: f32
+}
+
+/// The grid on which spills are looked for, and the furthest any of one lies from its field.
+priv const SPRING: f64 = 62.0
+priv const COURSE: f64 = 48.0
+
+/// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it.
+priv fn spill_at(i: i64, j: i64) -> Option<Spill> {
+    if rnd(i, j, WORLD + 100) > 0.80 { return .None }
+    let x = (i.to_f64() + rnd(i, j, WORLD + 101).to_f64()) * SPRING
+    let z = (j.to_f64() + rnd(i, j, WORLD + 102).to_f64()) * SPRING
+    // Down to the nearest river.
+    let r = line(x, z, 150.0, WORLD + 20, 0.22)
+    if r.far.abs() > 24.0 { return .None }
+    let side: f32 = if r.far > 0.0 { 1.0 } else { -1.0 }
+    let ox = -r.gx * side
+    let oz = -r.gz * side
+    let far: f64 = 0.0
+    let edge: f64 = -1.0
+    while far < 26.0 {
+        if lie(x + ox.to_f64() * far, z + oz.to_f64() * far, 0.0).lava > 0.0 {
+            edge = far
+            break
+        }
+        far += 0.5
+    }
+    if edge < 0.0 { return .None }
+    let lx = x + ox.to_f64() * edge
+    let lz = z + oz.to_f64() * edge
+    let width = 1.5 + 1.3 * rnd(i, j, WORLD + 103)
+    let long = 9.0 + 6.0 * rnd(i, j, WORLD + 104)
+    let px = lx - (ox * long).to_f64()
+    let pz = lz - (oz * long).to_f64()
+    let y = lie(px, pz, 0.0).high
+    if y < 5.5 { return .None }
+    // The ground around the pool and the channel is about as high as they are, so nothing is dammed up in the open.
+    for q in 0..6 {
+        let a = around(q.to_f32() / 6.0 * std.f32.TAU).scale(width + 3.0)
+        let l = lie(px + a.x.to_f64(), pz + a.z.to_f64(), 0.0)
+        if (l.high - y).abs() > 1.6 || l.road > 0.0 || l.lava > -1.0 { return .None }
+    }
+    for q in [-9.0f32, -5.0, 0.0, 5.0, 9.0] {
+        if lie(lx - (oz * q).to_f64(), lz + (ox * q).to_f64(), 0.0).road > 0.0 { return .None }
+    }
+    // It needs a river below that is wide enough to take it.
+    if lie(lx + (ox * 3.5).to_f64(), lz + (oz * 3.5).to_f64(), 0.0).lava < 1.2 { return .None }
+    .Some(Spill { x: px, z: pz, r: width * 0.5 + 1.6, y: y - 0.35, lx, lz, ox, oz, width })
+}
+
+/// All spills that touch a rectangle.
+pub fn spills_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spill> {
+    let out: Vec<Spill> = []
+    for j in std.f64.floor((z0 - COURSE) / SPRING).to_i64()..=std.f64.floor((z1 + COURSE) / SPRING).to_i64() {
+        for i in std.f64.floor((x0 - COURSE) / SPRING).to_i64()..=std.f64.floor((x1 + COURSE) / SPRING).to_i64() {
+            if spill_at(i, j) is .Some(s) {
+                let m = 9.0
+                if std.f64.max(s.x, s.lx) + m < x0 || std.f64.min(s.x, s.lx) - m > x1 || std.f64.max(s.z, s.lz) + m < z0 || std.f64.min(s.z, s.lz) - m > z1 { continue }
+                // Two that come too close would run into each other; the first one stays.
+                let alone = true
+                for o in out { if (o.lx - s.lx).abs() + (o.lz - s.lz).abs() < 16.0 { alone = false } }
+                if alone { out.push(s) }
+            }
+        }
+    }
+    out
+}
+
+/// How many metres inside the pool or the channel of a spill a place is.
+pub fn Spill.wet(s: Spill, x: f64, z: f64) -> f32 {
+    let dx = (x - s.x).to_f32()
+    let dz = (z - s.z).to_f32()
+    let pool = s.r * (1.0 + 0.2 * noise2(x / 2.6, z / 2.6, WORLD + 120)) - std.f32.sqrt(dx * dx + dz * dz)
+    let long = ((s.lx - s.x) * s.ox.to_f64() + (s.lz - s.z) * s.oz.to_f64()).to_f32()
+    let along = std.f32.clamp(dx * s.ox + dz * s.oz, 0.0, long)
+    let qx = dx - s.ox * along
+    let qz = dz - s.oz * along
+    std.f32.max(pool, s.width * 0.5 - std.f32.sqrt(qx * qx + qz * qz))
+}
+
+/// What a column is.
+@derive(Copy)
+pub struct Column {
+    /// The middle of its top, seen from above.
+    pub x: f64
+    pub z: f64
+    /// The height of its top, or of the lava that stands there instead.
+    pub y: f32
+    pub lava: bool
+    /// Which way its top leans: metres up for a metre along x and z.
+    pub sx: f32
+    pub sz: f32
+    /// Which way lava flows here, and how hot it is, 0 to 1.
+    pub fx: f32
+    pub fz: f32
+    pub heat: f32
+    /// How many metres inside the lava it is; below zero on land.
+    pub deep: f32
+    pub road: f32
+}
+
+/// The column `(q, r)` of the lattice whose columns are `size` times as wide as those one can stand on.
+pub fn column(q: i64, r: i64, size: f64, spills: Vec<Spill>) -> Column {
+    let x = (q.to_f64() + r.to_f64() * 0.5) * 2.0 * S60 * size
+    let z = r.to_f64() * 1.5 * size
+    let s = WORLD + 200 + size.to_u32() * 7
+    let loose = rnd(q, r, s) * 2.0 - 1.0
+    let l = lie(x, z, loose)
+    let c = Column { x, z, y: l.high, lava: l.lava > 0.0, sx: 0.0, sz: 0.0, fx: l.fx, fz: l.fz, heat: 0.0, deep: l.lava, road: l.road }
+    if c.lava { c.y = 0.0 }
+    for p in spills {
+        let w = p.wet(x, z)
+        if w < -5.0 { continue }
+        let ahead = ((x - p.lx) * p.ox.to_f64() + (z - p.lz) * p.oz.to_f64()).to_f32()
+        if c.lava {
+            // Where the fall comes down the river is hottest.
+            let dx = (x - p.lx).to_f32() - p.ox * 2.2
+            let dz = (z - p.lz).to_f32() - p.oz * 2.2
+            c.heat = std.f32.max(c.heat, std.f32.exp(-std.f32.sqrt(dx * dx + dz * dz) / 4.5))
+            continue
+        }
+        // Lava lies in the channel; the columns beside it always stand above it.
+        if w > 0.0 {
+            c.lava = true
+            c.y = p.y
+            c.deep = w
+            c.heat = 0.75
+            c.fx = if ahead > -2.0 || w < p.r { p.ox } else { 0.0 }
+            c.fz = if ahead > -2.0 || w < p.r { p.oz } else { 0.0 }
+            return c
+        }
+        let close = step01(-5.0, -1.8, w)
+        c.y = mix(c.y, p.y + 0.42 + 0.22 * (loose + 1.0), close)
+    }
+    if !c.lava {
+        c.y += (rnd(q, r, s + 1) - 0.5) * mix(0.30, 0.16, c.road)
+        c.sx = (rnd(q, r, s + 2) - 0.5) * 0.10
+        c.sz = (rnd(q, r, s + 3) - 0.5) * 0.10
+    }
+    c
+}
+
+/// The height of the top of a column at a place on it.
+pub fn Column.top(c: Column, x: f64, z: f64) -> f32 { c.y + c.sx * (x - c.x).to_f32() + c.sz * (z - c.z).to_f32() }
+
+/// Corner `k` of column `(q, r)`. The three columns that meet there find the same one.
+pub fn corner_of(q: i64, r: i64, k: u64, size: f64) -> (f64, f64) {
+    let (a, b): (i64, i64) = match k {
+        0 => (0, 2),
+        1 => (1, 1),
+        2 => (1, -1),
+        3 => (0, -2),
+        4 => (-1, -1),
+        _ => (-1, 1),
+    }
+    let i = 2 * q + r + a
+    let j = 3 * r + b
+    let s = WORLD + 210 + size.to_u32() * 7
+    ((i.to_f64() + (rnd(i, j, s).to_f64() - 0.5) * 0.46) * S60 * size, (j.to_f64() + (rnd(i, j, s + 1).to_f64() - 0.5) * 0.80) * 0.5 * size)
+}
+
+/// The column beside `(q, r)` across the side from corner `k` to the next one.
+pub fn beside(q: i64, r: i64, k: u64) -> (i64, i64) {
+    match k {
+        0 => (q, r + 1),
+        1 => (q + 1, r),
+        2 => (q + 1, r - 1),
+        3 => (q, r - 1),
+        4 => (q - 1, r),
+        _ => (q - 1, r + 1),
+    }
+}
+
+/// The column a place belongs to.
+pub fn column_under(x: f64, z: f64) -> (i64, i64) {
+    let size = WIDE.to_f64()
+    let r0 = std.f64.round(z / (1.5 * size)).to_i64()
+    let best = (0i64, 0i64)
+    let far: f64 = 1.0e9
+    for r in r0 - 1..=r0 + 1 {
+        let q0 = std.f64.round(x / (2.0 * S60 * size) - r.to_f64() * 0.5).to_i64()
+        for q in q0 - 1..=q0 + 1 {
+            let within = true
+            for k in 0..6u64 {
+                let (ax, az) = corner_of(q, r, k, size)
+                let (bx, bz) = corner_of(q, r, (k + 1) % 6, size)
+                if (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0.0 { within = false }
+            }
+            if within { return (q, r) }
+            let dx = x - (q.to_f64() + r.to_f64() * 0.5) * 2.0 * S60 * size
+            let dz = z - r.to_f64() * 1.5 * size
+            if dx * dx + dz * dz < far {
+                far = dx * dx + dz * dz
+                best = (q, r)
+            }
+        }
+    }
+    best
+}
+
+/// The column at a place, with everything that is known about it.
+pub fn standing_on(x: f64, z: f64) -> Column {
+    let (q, r) = column_under(x, z)
+    column(q, r, WIDE.to_f64(), spills_in(x - 2.0, z - 2.0, x + 2.0, z + 2.0))
+}

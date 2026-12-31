@@ -3,8 +3,8 @@ namespace evolutions
 
 test "a step begins with the old form alone, ends with the new one alone, and all its numbers are finite" {
     let out: [f32; 136] = [0.0; 136]
-    for step in 0..2u32 {
-        assert seconds(step) > 1.0
+    for step in 0..STEPS {
+        if seconds(step) == 0.0 { continue }
         assert see(step, 0.0, mut out) == 1
         assert out[0] == 1.0 && out[STANCE] == 0.0 && out[1] == 0.0
         assert see(step, seconds(step), mut out) == 1
@@ -20,7 +20,7 @@ test "a step begins with the old form alone, ends with the new one alone, and al
 test "a buffer that is too small is refused, and every pass that has corners has both shaders" {
     let few: [f32; 4] = [0.0; 4]
     assert see(0, 0.0, mut few) == 0
-    for step in 0..2u32 { for pass in 0..3u32 { if corners(step, pass) > 0 { assert text(10 + 10 * step + 2 * pass).len() > 100 && text(11 + 10 * step + 2 * pass).len() > 100 } } }
+    for step in 0..STEPS { for pass in 0..3u32 { if corners(step, pass) > 0 { assert text(10 + 10 * step + 2 * pass).len() > 100 && text(11 + 10 * step + 2 * pass).len() > 100 } } }
     for id in 0..4u32 { assert text(id).len() > 10 }
 }
 
@@ -50,4 +50,27 @@ test "he ends at rest, on the ground and as large as Hoovolt is" {
     let m: [f32; 136] = [0.0; 136]
     let _ = see(HOOVOLT, HOOVOLT_SECONDS, mut m)
     assert m[STANCE + 2] == LARGE && m[STANCE + 3].abs() < 0.002 && m[STANCE + 4] == 0.0 && m[STANCE + 5] < 0.01
+}
+
+test "a snake sheds its skin as one body: as tall, as hot and in the same posture, but for its hood" {
+    let m: [f32; 136] = [0.0; 136]
+    for (step, taller) in [(SCORCHISS, RAISED), (INFERNACONDA, TOWERS)] {
+        for i in 0..=900 {
+            let _ = see(step, i.to_f32() / 100.0, mut m)
+            assert (m[0] + m[STANCE] - 1.0).abs() < 0.001 && (m[2] - m[STANCE + 2] * taller).abs() < 0.001 && m[1] == m[STANCE + 1]
+            if m[0] > 0.0 && m[0] < 1.0 { assert m[1] > 0.99 }
+            for k in 12..40 { if k != 22 { assert m[k] == m[STANCE + k] } }
+        }
+        // It ends at rest, as large as its form is.
+        assert m[STANCE + 2] == 1.0 && m[STANCE + 5] == 0.0
+        for k in 12..40 { assert m[STANCE + k].abs() < 0.02 }
+    }
+}
+
+test "the second step of the snake begins where the first has ended" {
+    let a: [f32; 136] = [0.0; 136]
+    let b: [f32; 136] = [0.0; 136]
+    assert see(SCORCHISS, 99.0, mut a) == 1 && see(INFERNACONDA, 0.0, mut b) == 1
+    for k in 0..48 { if k != 12 + 14 { assert (a[STANCE + k] - b[k]).abs() < 0.02 } }
+    for k in 96..100 { assert (a[k] - b[k]).abs() < 0.01 }
 }

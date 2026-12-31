@@ -1,0 +1,169 @@
+/// The camera, the smoke, and the noise all surfaces are drawn with.
+namespace cinderscar
+
+/// Half the height of the view, as a tangent.
+pub const TAN_HALF: f32 = 0.52
+pub const NEAR: f32 = 0.12
+pub const FAR: f32 = 3000.0
+
+priv fn put(mut out: [f32], slot: u64, v: math.Vec3, w: f32) {
+    out[slot * 4] = v.x
+    out[slot * 4 + 1] = v.y
+    out[slot * 4 + 2] = v.z
+    out[slot * 4 + 3] = w
+}
+
+/// Fills the uniforms for a camera at `(x, y, z)`: nine times four numbers, named in COMMON of shaders.blood. At yaw 0 it looks
+/// along -z.
+pub fn look(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64, alone: f32) {
+    let aspect = wide / std.f32.max(high, 1.0)
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let (sp, cp) = std.f32.sin_cos(pitch)
+    let ahead = v3(sy * cp, sp, -cy * cp)
+    let right = v3(cy, 0.0, sy)
+    let up = right.cross(ahead)
+    // Held upright a phone would see too little to the sides, so the view opens up.
+    let tan = TAN_HALF * std.f32.clamp(1.25 / aspect, 1.0, 1.5)
+    // The camera sits at the origin of what is drawn, so the world can be any size without jitter.
+    let view = math.Mat4.look_to_rh(math.Vec3.ZERO, ahead, up)
+    let proj = math.Mat4.perspective_rh_no(2.0 * std.f32.atan(tan), aspect, NEAR, FAR)
+    let m = proj.mul(view)
+    put(mut out, 0, v3(m.x_axis.x, m.x_axis.y, m.x_axis.z), m.x_axis.w)
+    put(mut out, 1, v3(m.y_axis.x, m.y_axis.y, m.y_axis.z), m.y_axis.w)
+    put(mut out, 2, v3(m.z_axis.x, m.z_axis.y, m.z_axis.z), m.z_axis.w)
+    put(mut out, 3, v3(m.w_axis.x, m.w_axis.y, m.w_axis.z), m.w_axis.w)
+    put(mut out, 4, right, tan * aspect)
+    put(mut out, 5, up, tan)
+    put(mut out, 6, ahead.neg(), high / (2.0 * tan))
+    put(mut out, 7, sun(), std.f64.rem_euclid(t, 3600.0).to_f32())
+    // The noise repeats every 4096 metres, and so does the place the shaders know.
+    let wrap: f64 = 4096.0
+    put(mut out, 8, v3((std.f64.rem_euclid(x + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32(), y.to_f32(), (std.f64.rem_euclid(z + 0.5 * wrap, wrap) - 0.5 * wrap).to_f32()), alone)
+}
+
+/// The one wind of Cinderscar blows this way. Mirrored in WIND of shaders.blood.
+pub const WIND_X: f32 = 0.83
+pub const WIND_Z: f32 = 0.56
+
+/// How strong the wind is at a place, from about 0.2 in a lull to 1.3. The same gusts as `wind` in shaders.blood.
+pub fn gust(x: f64, z: f64, t: f64) -> f32 {
+    let s = x * WIND_X.to_f64() + z * WIND_Z.to_f64()
+    let c = z * WIND_X.to_f64() - x * WIND_Z.to_f64()
+    let g = (0.5 + 0.5 * std.f64.sin(s * 0.071 - t * 0.9 + 1.2 * std.f64.sin(c * 0.041 + t * 0.19))) * (0.6 + 0.4 * std.f64.sin(s * 0.019 - t * 0.33 + c * 0.027))
+    let k = std.f64.max(g, 0.0).to_f32()
+    0.2 + 1.05 * k * k
+}
+
+@derive(Copy)
+priv struct Puff {
+    p: math.Vec3
+    d: f32
+    r: f32
+    thick: f32
+    seed: f32
+    warm: f32
+}
+
+/// Writes the smoke that rises from `from`, farthest first, eight numbers a puff: place, radius, how thick, seed, how much
+/// it glows from below, and its turn. `from` holds five for each source, seen from the camera: x, y, z, shape and beat.
+/// Returns how many puffs.
+pub fn smoke_into(mut out: [f32], from: [f32], n: u32, t: f64) -> u32 {
+    let puffs: Vec<Puff> = Vec.with_capacity(1024)
+    for i in 0..n.to_u64() {
+        let at = v3(from[i * 5], from[i * 5 + 1], from[i * 5 + 2])
+        let kind = from[i * 5 + 3].to_u32()
+        let beat = from[i * 5 + 4]
+        // How many puffs, how long each lives, how far it rises, how wide it gets, how thick it is, and how it glows.
+        let (many, life, high, wide, thick, warm): (u64, f32, f32, f32, f32, f32) = if kind == FOOT { (10, 7.0, 6.0, 3.0, 0.50, 0.95) }
+            else if kind == HAZE { (2, 11.0, 3.6, 4.8, 0.20, 0.72) }
+            else { (11, 12.0, 17.0, 3.0, 0.50, 0.62) }
+        let gone = step01(230.0, 150.0, at.length())
+        if gone <= 0.0 { continue }
+        for k in 0..many {
+            let seed = std.f32.fract(beat * 7.31 + k.to_f32() * 0.618)
+            let age = std.f64.rem_euclid(t / life.to_f64() + (k.to_f32() / many.to_f32() + beat).to_f64(), 1.0).to_f32()
+            let a = seed * 40.0
+            let away = (if kind == FOOT { 2.4 } else if kind == HAZE { 4.0 } else { 0.25 }) * (0.5 + 0.5 * seed)
+            // The higher it is, the more the wind takes it along.
+            let drift = age * age * (if kind == FOOT || kind == HAZE { 3.0 } else { 9.0 })
+            let p = at.add(v3(std.f32.cos(a) * away + WIND_X * drift, (if kind == HAZE { 0.6 } else { 0.3 }) + high * age, std.f32.sin(a) * away + WIND_Z * drift))
+            let there = step01(0.0, 0.14, age) * step01(1.0, 0.45, age)
+            puffs.push(Puff { p, d: p.length(), r: wide * mix(0.35, 1.25, std.f32.sqrt(age)) * (0.8 + 0.4 * seed), thick: thick * there * gone, seed, warm: warm * std.f32.exp(-age * high / 4.0) })
+        }
+    }
+    puffs.sort_by { a, b => if a.d > b.d { .Less } else if a.d < b.d { .Greater } else { .Equal } }
+    let m: u64 = 0
+    for q in puffs {
+        let at = m * 8
+        if at + 8 > out.len() { break }
+        if q.thick < 0.004 { continue }
+        out[at] = q.p.x
+        out[at + 1] = q.p.y
+        out[at + 2] = q.p.z
+        out[at + 3] = q.r
+        out[at + 4] = q.thick
+        out[at + 5] = q.seed
+        out[at + 6] = q.warm
+        out[at + 7] = (t * 0.05).to_f32() * (if q.seed > 0.5 { 1.0 } else { -1.0 }) + q.seed * 40.0
+        m += 1
+    }
+    m.to_u32()
+}
+
+@overflow(wrap)
+priv fn tiled(p: math.Vec3, period: i64, seed: u32) -> f32 {
+    let bx = std.f32.floor(p.x)
+    let by = std.f32.floor(p.y)
+    let bz = std.f32.floor(p.z)
+    let fx = p.x - bx
+    let fy = p.y - by
+    let fz = p.z - bz
+    let u = fx * fx * (3.0 - 2.0 * fx)
+    let v = fy * fy * (3.0 - 2.0 * fy)
+    let w = fz * fz * (3.0 - 2.0 * fz)
+    let sum: f32 = 0.0
+    for k in 0..8 {
+        let ix = (k & 1).to_i64()
+        let iy = ((k >> 1) & 1).to_i64()
+        let iz = ((k >> 2) & 1).to_i64()
+        let x = (bx.to_i64() + ix) % period
+        let y = (by.to_i64() + iy) % period
+        let z = (bz.to_i64() + iz) % period
+        let h = hash(x + z * 131, y * 17 + z, seed)
+        let a = (h & 1023).to_f32() / 511.5 - 1.0
+        let b = ((h >> 10) & 1023).to_f32() / 511.5 - 1.0
+        let c = ((h >> 20) & 1023).to_f32() / 511.5 - 1.0
+        let g = a * (fx - ix.to_f32()) + b * (fy - iy.to_f32()) + c * (fz - iz.to_f32())
+        sum += g * (if ix == 1 { u } else { 1.0 - u }) * (if iy == 1 { v } else { 1.0 - v }) * (if iz == 1 { w } else { 1.0 - w })
+    }
+    sum
+}
+
+priv fn grain_at(v: Vec<f32>, x: u64, y: u64, z: u64) -> f32 { v[(z & 63) * 4096 + (y & 63) * 64 + (x & 63)] }
+priv fn grade(f: f32) -> u8 { std.f32.round(sat(f * 0.5 + 0.5) * 255.0).to_u8() }
+
+/// Seamless noise in space: its slope along x, y and z, then its value, each in a byte.
+pub fn grain_into(mut out: [u8]) {
+    let n: u64 = 64
+    let v: Vec<f32> = Vec.with_capacity(n * n * n)
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let p = v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
+                let a = tiled(p.scale(4.0), 4, 61) + 0.55 * tiled(p.scale(8.0), 8, 62) + 0.32 * tiled(p.scale(16.0), 16, 63)
+                v.push(a * 0.75 - 0.42 * tiled(p.scale(9.0), 9, 64).abs() + 0.10)
+            }
+        }
+    }
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                let o = (z * n * n + y * n + x) * 4
+                out[o] = grade((grain_at(v, x + 1, y, z) - grain_at(v, x + n - 1, y, z)) * 3.2)
+                out[o + 1] = grade((grain_at(v, x, y + 1, z) - grain_at(v, x, y + n - 1, z)) * 3.2)
+                out[o + 2] = grade((grain_at(v, x, y, z + 1) - grain_at(v, x, y, z + n - 1)) * 3.2)
+                out[o + 3] = grade(grain_at(v, x, y, z) * 1.5)
+            }
+        }
+    }
+}

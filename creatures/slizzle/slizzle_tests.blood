@@ -1,0 +1,151 @@
+/// Checks the three snakes, their packed form and their joints, which the shaders trust blindly.
+namespace slizzle
+
+test "every vertex is finite, of a known material and part, and has a direction to be lit by" {
+    for stage in 0..FORMS {
+        let c = grow(stage, 0)
+        let b = build_of(stage)
+        for p in c.verts {
+            assert p.pos.x.abs() < b.long && p.pos.y.abs() < b.long && p.pos.z < b.long && p.pos.z > -b.long * 1.1
+            assert p.kind <= EMBER && p.part <= RING
+            assert (p.normal.length_sq() - 1.0).abs() < 0.01
+            assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+            assert p.leaf[0] >= 0.0 && p.leaf[0] <= 1.0 && p.leaf[1] >= 0.0 && p.leaf[1] <= 1.0
+            assert p.pull[0] >= 0.0 && p.pull[0] <= 1.0 && p.pull[1] >= 0.0 && p.pull[1] <= 1.0
+        }
+    }
+}
+
+test "every index points at a vertex, three to a triangle, and only fire is see-through" {
+    for stage in 0..FORMS {
+        let c = grow(stage, 0)
+        assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.halo.len() % 3 == 0
+        for i in c.index { assert c.verts[i.to_u64()].kind < FLAME }
+        for i in c.halo { assert c.verts[i.to_u64()].kind >= FLAME }
+    }
+    assert grow(0, 0).halo.len() > 0 && grow(1, 0).halo.len() == 0 && grow(2, 0).halo.len() > 0
+}
+
+test "from far away a snake needs far fewer triangles" {
+    for stage in 0..FORMS {
+        let full = grow(stage, 0).index.len()
+        assert full / 3 < 60000
+        assert grow(stage, 1).index.len() * 2 < full && grow(stage, 2).index.len() < grow(stage, 1).index.len()
+    }
+}
+
+test "the skin is the same on both sides" {
+    for stage in 0..FORMS {
+        let b = build_of(stage)
+        for i in 0..40 {
+            let s = b.long * (i.to_f32() + 0.5) / 40.0
+            for a in [0.4f32, 1.2, 1.57, 2.3, 3.0] {
+                let r = b.skin(s, a)
+                let l = b.skin(s, std.f32.TAU - a)
+                assert (r.x + l.x).abs() < 0.0001 && (r.y - l.y).abs() < 0.0001
+            }
+        }
+    }
+}
+
+/// Some ways to stand and to go: at rest, half uncoiled, stretched out and winding, bent, reared up.
+priv fn poses() -> Vec<[f32; 36]> {
+    let all: Vec<[f32; 36]> = []
+    for set in [[0.0f32, 0.0, 0.0, 0.0], [0.5, 0.3, 1.0, 0.0], [1.0, 2.0, 1.0, 0.0], [1.0, 5.0, 1.0, 0.4], [1.0, 1.0, 0.5, -0.6]] {
+        let pose: [f32; 36] = [0.0; 36]
+        for k in 0..4 { pose[k] = set[k] }
+        all.push(pose)
+    }
+    let reared: [f32; 36] = [0.0; 36]
+    reared[4] = 0.25
+    reared[5] = 0.4
+    reared[13] = 0.5
+    all.push(reared)
+    all
+}
+
+test "the body keeps its length and stays above the ground, whatever it does" {
+    for stage in 0..FORMS {
+        let b = build_of(stage)
+        for pose in poses() {
+            let all = joints(stage, pose, 1.7)
+            assert all.len() == JOINTS + 2
+            let long: f32 = 0.0
+            for i in 3..all.len() { long += all[i].at.sub(all[i - 1].at).length() }
+            assert (long / (b.long - b.skull) - 1.0).abs() < 0.06
+            for i in 2..all.len() {
+                let s = b.skull + (b.long - b.skull) * (i - 2).to_f32() / (JOINTS - 1).to_f32()
+                assert all[i].at.y > b.radius(s) * 0.6
+                let q = all[i].turn
+                assert (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] - 1.0).abs() < 0.02
+            }
+        }
+    }
+}
+
+test "neighbouring joints never flip over" {
+    for stage in 0..FORMS {
+        for pose in poses() {
+            let all = joints(stage, pose, 0.0)
+            for i in 3..all.len() {
+                let p = all[i - 1].turn
+                let q = all[i].turn
+                assert p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] > 0.80
+            }
+        }
+    }
+}
+
+test "each form is 30 to 50 percent taller than the one before, and the last at most twice the first" {
+    let tall: [f32; 3] = [0.0; 3]
+    let still: [f32; 36] = [0.0; 36]
+    for stage in 0..FORMS { tall[stage] = joints(stage, still, 0.0)[0].at.y + build_of(stage).high }
+    assert tall[1] / tall[0] >= 1.3 && tall[1] / tall[0] <= 1.5
+    assert tall[2] / tall[1] >= 1.3 && tall[2] / tall[1] <= 1.5
+    assert tall[2] / tall[0] <= 2.0
+}
+
+test "a snake knows the way it came" {
+    let b = build_of(1)
+    // A way that runs straight back and climbs: the tail lies higher than the neck's foot.
+    let pose: [f32; 108] = [0.0; 108]
+    pose[0] = 1.0
+    for i in 0..PATH {
+        pose[POSE + i * 3 + 1] = 0.2 * i.to_f32() * b.pace()
+        pose[POSE + i * 3 + 2] = -i.to_f32() * b.pace()
+    }
+    let all = joints(1, pose, 0.0)
+    assert all[JOINTS + 1].at.y > 0.4 && all[JOINTS + 1].at.z < -2.0
+}
+
+test "looks are as rare as the table says" {
+    let seen: [u64; 5] = [0; 5]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..5 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert kind_of(0) == COMMON_LOOK && met(26) == 0.001 && met(74) == 0.05
+}
+
+test "these snakes keep their features for ever" {
+    let own = traits_of(4821)
+    let plain = traits_of(0)
+    assert plain[0] == 1.0 && plain[1] == 0.0 && plain[4] == 1.0
+    assert own != plain && own[0] > 0.94 && own[0] < 1.06
+    assert kind_of(74) == AMBER && kind_of(8) == VIOLET && kind_of(22) == BLUE_FIRE && kind_of(26) == WHITE_GOLD
+}
+
+test "the doors refuse what does not fit" {
+    let words: [u32; 4] = [0; 4]
+    let counts: [u32; 3] = [0; 3]
+    let few: [f32; 3] = [0.0; 3]
+    assert build_form(0, 0, mut words, mut counts) == 0 && counts[0] > 0
+    assert build_form(0, 30, mut words, mut counts) == 0
+    assert bones(0, [0.0f32, 0.0], 0.0, mut few) == 0 && traits(0, 0.0, mut few) == 0 && reach(2, mut few) == 1
+}
+
+test "every shader is there, and has one way in" {
+    for id in 0..5u32 { assert shader(id).len() > 100 && std.text.split(shader(id), "void main(){").len() == 2 }
+    assert shader(9).len() == 0
+}

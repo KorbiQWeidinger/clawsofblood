@@ -1,0 +1,140 @@
+/// The mesh and the small geometry kit the snake is built with. One unit is one metre.
+///
+/// The snake is built stretched out along -z with its snout at the middle, its back up, straight and mirrored. Where along
+/// it a point is, is all the joints need to know: see rig/spine.blood.
+namespace slizzle
+
+/// What a surface is painted as. Mirrored in `look/shaders.blood`. The page draws kinds up to 2 last, because they are the
+/// skin that hides everything else, and from 14 on they are see-through and laid over the picture at the end.
+pub const SKIN: u8 = 0
+pub const JAW: u8 = 1
+pub const TONGUE: u8 = 6
+pub const FANG: u8 = 7
+pub const EYE: u8 = 8
+pub const HORN: u8 = 9
+pub const BLADE: u8 = 10
+pub const GOLD: u8 = 11
+/// A strip of flames: `spot` holds the place along it, how far out, and how high the flames are there.
+pub const FLAME: u8 = 14
+/// A spark that drifts up from the fire. All four corners stand on one spot, `leaf` tells them apart.
+pub const EMBER: u8 = 15
+
+/// Which joints move a point. Parts can also be shown alone.
+pub const BODY: u8 = 0
+pub const HEAD: u8 = 1
+/// The ring of fire that floats behind the head.
+pub const RING: u8 = 2
+
+@derive(Copy)
+pub struct Vertex {
+    pub pos: math.Vec3
+    pub normal: math.Vec3
+    pub spot: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub kind: u8
+    pub part: u8
+    /// A number of its own for every piece, in `[0, 1]`.
+    pub seed: f32 = 0.0
+    pub leaf: [f32; 2] = [0.0, 0.0]
+    /// How far it goes along with the head, and the place in the pattern of scales, see `Build.scaled`.
+    pub pull: [f32; 2] = [0.0, 0.0]
+}
+
+/// `index` holds the snake itself, `halo` its fire. Both take three to a triangle. `form` is how simply it is built: 0 with
+/// everything, 1 for a few steps away, 2 for the distance.
+pub struct Mesh { pub verts: Vec<Vertex>, pub index: Vec<u32>, pub halo: Vec<u32>, pub form: u64 = 0 }
+
+/// One of three numbers, by the form.
+pub fn Mesh.pick(c: Mesh, full: u64, light: u64, far: u64) -> u64 { if c.form == 0 { full } else if c.form == 1 { light } else { far } }
+
+pub fn Mesh.vertex(mut c: Mesh, v: Vertex) -> u32 {
+    c.verts.push(Vertex { normal: unit3(v.normal), ..v })
+    (c.verts.len() - 1).to_u32()
+}
+
+/// Adds a triangle unless it has no area.
+pub fn Mesh.tri(mut c: Mesh, i: u32, j: u32, k: u32) {
+    let p = c.verts[i.to_u64()].pos
+    let q = c.verts[j.to_u64()].pos
+    let r = c.verts[k.to_u64()].pos
+    let fire = c.verts[i.to_u64()].kind >= FLAME
+    if !fire && q.sub(p).cross(r.sub(p)).length_sq() < 1.0e-16 { return }
+    for x in [i, j, k] { if fire { c.halo.push(x) } else { c.index.push(x) } }
+}
+
+/// Covers the surface `f(u, v)` in a net of `rows` by `wide` cells, `u` and `v` from 0 to 1. `dress` finishes each vertex.
+pub fn Mesh.net(mut c: Mesh, rows: u64, wide: u64, f: (f32, f32) -> math.Vec3, core: f32 -> math.Vec3, dress: (f32, f32, math.Vec3, math.Vec3) -> Vertex) {
+    let rows = std.num.max(std.num.min(rows, 4), rows / c.pick(1, 2, 4))
+    let wide = std.num.max(std.num.min(wide, 5), wide / c.pick(1, 2, 3))
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let u = i.to_f32() / rows.to_f32()
+        for k in 0..=wide {
+            let v = k.to_f32() / wide.to_f32()
+            let e: f32 = 0.0015
+            // At a pole the ring has no size, so its normal is taken a little way in.
+            let w = std.f32.clamp(u, 2.0 * e, 1.0 - 2.0 * e)
+            let n = unit3(f(w + e, v).sub(f(w - e, v)).cross(f(w, v + e).sub(f(w, v - e))))
+            let n = if n.dot(f(w, v).sub(core(w))) < 0.0 { n.neg() } else { n }
+            let _ = c.vertex(dress(u, v, f(u, v), n))
+        }
+    }
+    let w = (wide + 1).to_u32()
+    for r in 0..rows.to_u32() {
+        for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// A round limb along the bend `a`, `b`, `d`, whose thickness follows `fat`. `spot` is the place along it and round it.
+pub fn Mesh.limb(mut c: Mesh, part: u8, kind: u8, seed: f32, a: math.Vec3, b: math.Vec3, d: math.Vec3, fat: [f32], rows: u64, wide: u64) {
+    let side = unit3(b.sub(a).cross(d.sub(b)))
+    c.net(rows, wide, { u, v =>
+        let axis = unit3(bezier(a, b, d, std.f32.min(1.0, u + 0.02)).sub(bezier(a, b, d, std.f32.max(0.0, u - 0.02))))
+        let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+        bezier(a, b, d, u).add(side.scale(cs).add(axis.cross(side).scale(sn)).scale(std.f32.max(0.0, table(fat, u))))
+    }, { u => bezier(a, b, d, u) }, { u, v, pos, normal => Vertex { pos, normal, spot: v3(u, v, 0.0), kind, part, seed, pull: [if part == HEAD { 1.0 } else { 0.0 }, 0.0] } })
+}
+
+/// A whole number below 2147483647 that follows from `x` alone. No fractions, so every device gets the same one.
+priv fn stir(from: u64) -> u64 {
+    let x = from % 2147483647
+    for _ in 0..4 { x = (x * x + 1234567) % 2147483647 }
+    x
+}
+
+/// The number that snake `seed` has for the feature called `name`. Every feature has a hash of its own, so one that is
+/// added later leaves all others as they are. A name must never change: snakes that exist would.
+pub fn feature(seed: u64, name: str) -> u64 {
+    let x = stir(seed * 48271 + 54321)
+    let b = std.bytes.of_str(name)
+    for i in 0..b.len() { x = stir(x * 257 + b[i].to_u64() + 1) }
+    x
+}
+/// The same as a number from -1 to 1: how far the snake strays from the standard one there. Snake 0 is the standard.
+pub fn trait_of(seed: u64, name: str) -> f32 { if seed == 0 { 0.0 } else { (feature(seed, name) % 20001).to_f32() / 10000.0 - 1.0 } }
+/// A number from 0 to 1 for piece `i`, the same in every snake.
+pub fn piece(i: u64, k: u64) -> f32 { (stir(i * 69621 + k * 16807 + 777) % 10001).to_f32() / 10000.0 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+pub fn bell(x: f32) -> f32 { std.f32.exp(-x * x) }
+pub fn bezier(a: math.Vec3, b: math.Vec3, c: math.Vec3, t: f32) -> math.Vec3 { a.lerp(b, t).lerp(b.lerp(c, t), t) }
+
+/// Samples an evenly spaced table smoothly at `t` in `[0, 1]`.
+pub fn table(xs: [f32], t: f32) -> f32 {
+    let n = xs.len() - 1
+    let f = sat(t) * n.to_f32()
+    let i = std.num.min(f.to_u64(), n - 1)
+    let u = f - i.to_f32()
+    let b = xs[i]
+    let c = xs[i + 1]
+    let a = if i == 0 { 2.0 * b - c } else { xs[i - 1] }
+    let d = if i + 2 > n { 2.0 * c - b } else { xs[i + 2] }
+    b + 0.5 * u * (c - a + u * (2.0 * a - 5.0 * b + 4.0 * c - d + u * (3.0 * (b - c) + d - a)))
+}

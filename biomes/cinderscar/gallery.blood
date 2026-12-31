@@ -1,0 +1,122 @@
+/// Everything that stands and grows in Cinderscar, one thing at a time and in as many versions as there are numbers.
+///
+/// The index and the page of one asset show what [[ASSETS]] lists. The same number always grows the same thing, with the same
+/// code as in the land: a shape's seed is [[WORLD]] plus its number, so the shapes the land itself uses have numbers too.
+/// To show something new, add a line to [[ASSETS]] and an arm to [[grow]].
+namespace cinderscar
+
+/// One line an asset: its number, its word in links, its name, its rough width and height in metres, then how it is
+/// drawn: `shape` for what stands as a shared shape, `tile` for what is part of the ground, or `land` for a piece of the
+/// land itself. Then come the numbers the land uses, where they are only a few, and last what the index says about it: its
+/// kind and a sentence. Its number in the index is its number here, so a new one gets the next that is free.
+pub const ASSETS: str = """
+1|ember-tree|Ember tree|17|10|shape|100,107,114|Tree|Its bark is burnt black, but the fire inside never went out.
+2|small-ember-tree|Small ember tree|8|5|shape|121,128|Tree|A young tree. It grows in groves with the old ones.
+3|burnt-tree|Burnt tree|5|7|shape|135,142|Dead wood|What a fire left standing.
+4|fallen-tree|Fallen tree|9|2.5|shape|149,156|Dead wood|A burnt trunk that came down and still glows.
+5|obsidian|Obsidian|5|6|shape|163,170,177,184|Stone|Black glass. It grows where lava cooled in a hurry.
+6|basalt-tower|Basalt tower|8|19|shape|191,198|Stone|Columns that were pushed up from below, the tallest in the middle.
+7|vent|Vent|4|2.5|shape|205,212|Stone|The ground breathes here. Smoke and sparks rise from its throat.
+8|snake-den|Snake den|9|3.5|shape|219|Shelter|A ring of broken columns around a hollow of warm ash.
+9|fire-lilies|Fire lilies|0.8|0.8|tile||Plant|They grow only where lava keeps the ground warm.
+10|ash-grass|Ash grass|0.9|0.6|tile||Plant|Dry and pale. It holds on in the joints between the columns.
+11|cinder-thorn|Cinder thorn|1.6|1.2|tile||Plant|A black shrub in the lee of the walls. Its berries glow.
+12|broken-column|Broken column|2.2|1.2|tile||Stone|It broke off a wall and lies at its foot.
+13|boulder|Boulder|1.6|1.2|tile||Stone|A lump of old lava.
+14|basalt-steps|Basalt steps|30|16|land||Land|A piece of the land with its river of lava.
+15|lava-fall|Lava fall|30|16|land||Land|Lava runs from a pool to the edge and falls into the river.
+"""
+const STEPS: u32 = 14
+const LAVA_FALL: u32 = 15
+/// From the middle of a piece of land to its edge, in metres.
+pub const PIECE: f64 = 13.0
+
+/// Version `number` of an asset, standing at the origin. Kind 0 is the ground below the small ones, `number` centimetres wide.
+pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
+    let seed = WORLD + number
+    let small = seed % 9999 + 1
+    match kind {
+        0 => clod(number.to_f32() / 100.0),
+        1 => ember_tree(seed, lod, tall_of(seed, false)),
+        2 => ember_tree(seed, lod, tall_of(seed, true)),
+        3 => snag(seed, lod),
+        4 => fallen(seed, lod),
+        5 => obsidian(seed, lod),
+        6 => spire(seed, lod),
+        7 => vent(seed, lod),
+        8 => den(seed, lod),
+        9 => lily(small, 0),
+        10 => grass(small, 0),
+        11 => thorn(small, 0),
+        12 => broken_column(small, 0),
+        13 => boulder(small, 0, 0.35 + 0.5 * rnd(number.to_i64(), 2, WORLD)),
+        _ => piece(kind, number),
+    }
+}
+
+/// A few low columns, for what is part of the ground to stand on.
+priv fn clod(r: f32) -> Mesh {
+    let m = Mesh.new(0)
+    let d = Dice.new(77)
+    let wide = std.f32.max(0.30, r * 0.42)
+    for b in -2..=2i64 {
+        for a in -2..=2i64 {
+            if (a + b).abs() > 2 { continue }
+            let x = (a.to_f32() + b.to_f32() * 0.5) * 1.7320508 * wide
+            let z = b.to_f32() * 1.5 * wide
+            let far = std.f32.sqrt(x * x + z * z) / wide
+            let top = if a == 0 && b == 0 { 0.0 } else { -0.05 * wide - 0.10 * far * wide * d.unit() }
+            let foot = -wide * (3.2 - 0.55 * far) * d.range(0.8, 1.2)
+            pillar(mut m, mut d, x, z, wide, foot, top, math.Vec3.ZERO, 1.0)
+        }
+    }
+    m
+}
+
+/// The place of a piece of land with a number: among places thrown at random over the land, the first with a river
+/// beside high ground, or with a lava fall.
+pub fn place_of(kind: u32, number: u32) -> (f64, f64) {
+    let h = number.to_i64()
+    for t in 0..400i64 {
+        let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
+        let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
+        if kind == LAVA_FALL {
+            let near = spills_in(x - 40.0, z - 40.0, x + 40.0, z + 40.0)
+            if near.len() > 0 {
+                let s = near[0]
+                // It faces those who look: the pages show everything from this side first.
+                if s.ox * -0.91 + s.oz * -0.42 < 0.75 { continue }
+                return (std.f64.floor(s.lx - (s.ox * 3.0).to_f64()), std.f64.floor(s.lz - (s.oz * 3.0).to_f64()))
+            }
+            continue
+        }
+        let m = lie(x, z, 0.0)
+        if m.lava > -4.0 || m.lava < -8.0 { continue }
+        let hi: f32 = 0.0
+        for q in 0..6 {
+            let a = around(q.to_f32() * 1.0472).scale(8.0)
+            hi = std.f32.max(hi, lie(x + a.x.to_f64(), z + a.z.to_f64(), 0.0).high)
+        }
+        if hi > 6.0 && hi < 13.0 { return (x, z) }
+    }
+    (0.0, 0.0)
+}
+
+priv fn piece(kind: u32, number: u32) -> Mesh {
+    let (x, z) = place_of(kind, number)
+    let f = field(x - PIECE, z - PIECE, x + PIECE, z + PIECE, 1.0)
+    let m = carve(move Mesh.new(0), f, x - PIECE, z - PIECE, x + PIECE, z + PIECE, 0, PIECE)
+    for p in props_in(x - PIECE, z - PIECE, x + PIECE, z + PIECE) {
+        let dx = p.x - x
+        let dz = p.z - z
+        let r = PIECE - needs(p.shape).to_f64()
+        if dx * dx + dz * dz > r * r { continue }
+        let c = standing_on(p.x, p.z)
+        m.join(shape(p.shape, 0), v3((dx + PIECE).to_f32(), p.y, (dz + PIECE).to_f32()), p.turn, p.size, 1.0, f.shine(c, p.x, p.y, p.z), sunlit(p.x, p.y + 1.0, p.z))
+    }
+    for i in 0..m.corners.len() {
+        let p = m.corners[i].pos
+        m.corners[i].pos = v3(p.x - PIECE.to_f32(), p.y, p.z - PIECE.to_f32())
+    }
+    m
+}

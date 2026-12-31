@@ -1,0 +1,80 @@
+/// What grows on the later forms: horns, and blades along the back like small flames.
+namespace slizzle
+
+priv struct Horn { a: [f32; 3], b: [f32; 3], d: [f32; 3], fat: f32 }
+
+/// The horns of the right side, in metres from the snout: aside, up, back.
+priv fn horns(stage: u64) -> Vec<Horn> {
+    match stage {
+        0 => [],
+        1 => [
+            Horn { a: [0.080, 0.095, 0.235], b: [0.235, 0.190, 0.360], d: [0.170, 0.335, 0.350], fat: 0.044 },
+        ],
+        _ => [
+            // The great ones sweep out and up again, a smaller pair stands behind the brows, a third one at the cheeks.
+            Horn { a: [0.135, 0.135, 0.320], b: [0.560, 0.190, 0.480], d: [0.400, 0.560, 0.360], fat: 0.075 },
+            Horn { a: [0.085, 0.175, 0.270], b: [0.230, 0.420, 0.400], d: [0.130, 0.560, 0.260], fat: 0.048 },
+            Horn { a: [0.185, 0.050, 0.360], b: [0.380, 0.030, 0.460], d: [0.420, 0.170, 0.500], fat: 0.036 },
+        ],
+    }
+}
+
+priv fn on_side(p: [f32; 3], m: f32) -> math.Vec3 { v3(p[0] * m, p[1], -p[2]) }
+
+pub fn Mesh.crown(mut c: Mesh, b: Build, stage: u64) {
+    let all = horns(stage)
+    for h in all {
+        for m in [1.0f32, -1.0] {
+            c.limb(HEAD, HORN, h.fat, on_side(h.a, m), on_side(h.b, m), on_side(h.d, m), [h.fat, h.fat * 0.98, h.fat * 0.86, h.fat * 0.66, h.fat * 0.40, 0.0], 30, 14)
+        }
+    }
+    if stage == 2 {
+        // A golden point on the brow, with four faces, and a smaller one on each side.
+        for k in 0..3 {
+            let m = k.to_f32() - 1.0
+            let tall: f32 = if k == 1 { 0.215 } else { 0.120 }
+            let half: f32 = if k == 1 { 0.036 } else { 0.022 }
+            let foot = v3(m * 0.052, b.high * 0.93, -0.215 - 0.02 * m.abs())
+            let tip = foot.add(v3(m * 0.030, tall, -0.050))
+            let ring = [foot.add(v3(0.0, tall * 0.34, half)), foot.add(v3(half, tall * 0.34, 0.0)), foot.add(v3(0.0, tall * 0.34, -half)), foot.add(v3(-half, tall * 0.34, 0.0))]
+            for i in 0..4 {
+                for end in [tip, foot.add(v3(0.0, -0.02, 0.0))] {
+                    let q = ring[i]
+                    let r = ring[(i + 1) % 4]
+                    let n = r.sub(q).cross(end.sub(q))
+                    let n = if n.dot(q.add(r).scale(0.5).sub(foot.add(v3(0.0, tall * 0.34, 0.0)))) < 0.0 { n.neg() } else { n }
+                    let ids = [0u32; 3]
+                    let at = [q, r, end]
+                    for j in 0..3 { ids[j] = c.vertex(Vertex { pos: at[j], normal: n, kind: GOLD, part: HEAD, spot: v3(if j == 2 { 1.0 } else { 0.0 }, 0.0, 0.0), pull: [1.0, 0.0] }) }
+                    c.tri(ids[0], ids[1], ids[2])
+                }
+            }
+        }
+    }
+    c.blades(b, stage)
+}
+
+/// Flat blades with two sharp edges along the back. Each has a ridge, so it is no mere sheet.
+priv fn Mesh.blades(mut c: Mesh, b: Build, stage: u64) {
+    let many: u64 = match stage { 0 => 0, 1 => 22, _ => 30 }
+    let tall: f32 = if stage == 1 { 0.085 } else { 0.150 }
+    let from = b.skull * 1.25
+    for i in 0..many {
+        let t = (i.to_f32() + 0.5) / many.to_f32()
+        let s = from + (b.long * 0.93 - from) * t
+        let h = tall * (0.55 + 0.45 * std.f32.sin(std.f32.PI * std.f32.pow(t, 0.7))) * (0.82 + 0.36 * piece(i, 1))
+        let long = h * 1.15
+        let y = b.radius(s) * 0.93
+        // The outline: a flame that leans toward the tail.
+        let line = [[-0.50f32, 0.0], [-0.10, 0.42], [0.42, 0.74], [1.02, 1.0], [0.72, 0.60], [0.62, 0.28], [0.55, 0.0]]
+        let first = c.verts.len().to_u32()
+        for side in [1.0f32, -1.0] {
+            let _ = c.vertex(Vertex { pos: v3(0.13 * h * side, y + 0.10 * h, -s - 0.10 * long), normal: v3(side, 0.15, 0.0), kind: BLADE, part: BODY, spot: v3(0.15, 0.0, side), seed: piece(i, 2), pull: [0.0, 0.0] })
+            for p in line { let _ = c.vertex(Vertex { pos: v3(0.0, y - 0.02 + p[1] * h, -s - p[0] * long), normal: v3(side, 0.35 * p[1], 0.35 * (0.3 - p[0])), kind: BLADE, part: BODY, spot: v3(p[1], 1.0, side), seed: piece(i, 2) }) }
+        }
+        for side in 0..2u32 {
+            let o = first + side * 8
+            for k in 0..6u32 { c.tri(o, o + 1 + k, o + 2 + k) }
+        }
+    }
+}

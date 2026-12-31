@@ -77,10 +77,6 @@ const Chain = (() => {
     since = net?.links() ? since + 1 : Math.min(since, 0); if (laid && performance.now() - laid.at > GIVEN_UP * 1000) laid = null; void lay();
   }, 1000);
 
-  const elsewhere = () => {
-    Together.stop(); const d = document.getElementById('else') as HTMLDialogElement; Menu.close();
-    d.addEventListener('cancel', e => e.preventDefault()); document.getElementById('here')!.addEventListener('click', () => location.reload()); if (!d.open) d.showModal();
-  };
   return {
     /** There is something that another code would take away. */
     get any() { return !!last; },
@@ -105,14 +101,14 @@ const Chain = (() => {
         const s = open(b); if (s) void print(s).then(async p => { const sign = await Player.sign(said('vouch', p)); if (sign && net === n) n.send(to, join([VOUCH], p.subarray(0, MARK), me!, sign)); });
       } else if (kind === ELSEWHERE) {
         try { Saved.set(LOGIN, String(new DataView(b.buffer).getBigUint64(0, true))); } catch { /* The clock will do. */ }
-        elsewhere();
+        Together.stop(); Left.replace();
       } else if (kind === ENDED) Pledge.ended(b); else { const s = open(b); if (s && s.number > (last?.number ?? 0)) { keep(s); if (kind === MINE) give = true; } }
       return true;
     },
     /** Goes on as the player of these twelve words. False if they are not right. */
     async become(words: string) {
       const bits = await Twelve.read(words); if (!bits) return false;
-      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(); Left.over(1); sessionStorage.clear(); location.reload(); return true;
+      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(); Left.over(1); Account.known(); sessionStorage.clear(); location.reload(); return true;
     },
   };
 })();
