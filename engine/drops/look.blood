@@ -287,13 +287,84 @@ void main(){
 }
 """
 
-const LOOKS: [str; 6] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F]
+/// A drop that shows how much there is, see vessel.blood.
+const VESSEL_V: str = """
+#version 300 es
+precision highp float;
+// The middle of its belly and how long one unit is, in points of the picture from the upper left.
+uniform vec2 size; uniform vec3 place;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1), p=place.xy+mix(vec2(-1.5,-2.1),vec2(1.5,3.4),k)*place.z; gl_Position=vec4(p/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }
+"""
 
-/// Writes shader `which` as text: 0 is the triangle, 1 the scene, 2 and 3 blood that lies in a shape, 4 and 5 the claws. Returns its length, or 0 when there is no such or no room.
+/// The game is seen through what is empty, so this is drawn over it with how much it covers.
+const VESSEL_F: str = """
+uniform vec3 place;
+// The height of the surface, its slant, its waves, how fast it runs out; then what hangs at the bottom: its height and its thickness.
+uniform vec4 inside; uniform vec2 hangs; uniform vec4 falls[4];
+// How much of it is there; how alarmed it is, how worn, 0 to 1.
+uniform float shown, alarm, worn;
+// Half its width at a height. The same as `wide_at` in vessel.blood.
+float wide(float y){ return y>-.66?sqrt(max(0.,1.-y*y)):.02+.7313*pow(clamp((y+1.8)/1.14,0.,1.),1.38); }
+void over(inout vec4 k, vec3 c, float a){ k=vec4(c*a+k.rgb*(1.-a),a+k.a*(1.-a)); }
+void main(){
+  vec2 px=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y), p=(px-place.xy)/place.z; float one=1./place.z; vec4 k=vec4(0.);
+  vec3 c=clears, b=body; b=mix(b,vec3(dot(b,vec3(.33)))*.8+b*.25,worn); c=mix(c,vec3(dot(c,vec3(.33)))*.7+c*.2,worn);
+  // It hangs from its tip and swings a little with the blood inside.
+  float hang=max(0.,p.y+1.8); p.x+=inside.y*.05*hang*hang;
+  float r=wide(p.y), slope=(wide(p.y+.01)-wide(p.y-.01))*50., d=p.y>-.66?1.-length(p):(r-abs(p.x))/sqrt(1.+slope*slope); if(p.y<-1.8) d=-1.8-p.y>0.?-length(p+vec2(0.,1.8)):d;
+  float x=clamp(p.x/max(r,.02),-1.,1.); // The light bends softly where the belly turns into the neck.
+  float bend=mix((wide(p.y+.24)-wide(p.y-.24))/.48,slope,smoothstep(-.42,-.05,p.y)); vec3 n=normalize(vec3(p.x,-r*bend,sqrt(max(0.,r*r-p.x*p.x))+.001)); if(p.y>.9) n=vec3(p,sqrt(max(0.,1.-dot(p,p))));
+  float whole=d, bottom=0.;
+  // What gathers at the bottom melts into it.
+  if(hangs.y>0.&&p.y>.6){ vec2 q=p-vec2(0.,hangs.x); float e=hangs.y-length(q), h=clamp(.5+.5*(e-d)/.16,0.,1.); vec2 m=q/max(hangs.y,.01); m/=max(1.,length(m));
+    whole=mix(d,e,h)+.16*h*(1.-h); n=normalize(mix(n,vec3(m,sqrt(max(0.,1.-dot(m,m)))+.05),h)); bottom=h; }
+  // A breath of dark around it, so that it can be read over snow too.
+  k=vec4(vec3(0.),.34*exp(min(whole,0.)*7.)*smoothstep(3.2,1.2,p.y));
+  k.rgb+=vec3(1.,.36,.32)*alarm*.85*exp(min(whole,0.)*6.);
+  float solid=smoothstep(-one*.8,one*.8,whole);
+  if(solid>0.){
+    n.z=clamp(n.z,0.,1.); float rim=1.-n.z, black=smoothstep(.20,.05,max(b.r,max(b.g,b.b)));
+    // The surface is a round pool seen from a little above.
+    float wave=inside.z*(.6*sin(p.x*5.+time*8.)+.4*sin(p.x*9.-time*12.)), y=inside.x+inside.y*p.x+wave, wide_=wide(inside.x), e=.17*wide_*sqrt(max(0.,1.-p.x*p.x/max(wide_*wide_,1e-3)));
+    float under=max(smoothstep(-one,one,p.y-y-e),bottom), pool=smoothstep(-one,one,p.y-y+e)*(1.-under)*step(.01,wide_);
+    // The blood: thick, dark toward its rim, with light that gathers at the lower right.
+    float swirl=fbm(p*1.7+vec2(sin(time*.3)*.4,-time*.16)+n.xy*.5), deep=clamp((p.y-y)*.8,0.,1.);
+    vec3 own=thick(n,.30+.25*deep,b,c)*1.25+(b*.55+c*.10)*(.25+.75*swirl)*n.z;
+    float a=max(0.,dot(normalize(n.xy+1e-5),normalize(vec2(.55,.83)))); own+=(c*.75+b*.6)*mix(1.,.2,black)*pow(a,3.)*smoothstep(.10,.55,rim)*smoothstep(1.,.72,rim)*.65;
+    own*=1.-mix(.62,.80,black)*smoothstep(.22,.68,rim)*(1.-.5*max(0.,n.x*.55+n.y*.83));
+    own+=mix(b*.9+c*.3,vec3(.30,.34,.42),black)*smoothstep(.62,.93,rim)*(.08+.80*pow(max(0.,n.x*.55+n.y*.83),1.5));
+    // Where it was a moment ago it still runs down the inside.
+    float runs=smoothstep(.50,.72,ns(vec2(x*4.+3.,p.y*1.1-time*.8)))*smoothstep(y-1.3,y,p.y)*clamp(inside.w*3.,0.,1.);
+    vec4 skin=vec4(b*.10,.26+.52*pow(rim,1.6)); over(skin,b*.85+c*.05,runs*.62);
+    over(skin,b*1.15+c*.16*(1.-(p.y-y+e)/max(2.*e,.01)),pool*.96); over(skin,own,under*.97);
+    // In a small drop the shine is thinner than a point of the picture, so it is looked at three times.
+    vec3 aside=vec3(one*.45/max(r,.12),0.,0.), shine=(room(n)+room(normalize(n+aside))+room(normalize(n-aside)))/3.;
+    vec3 tone=mix(vec3(1.),b*1.6+.25,metal); skin.rgb+=shine*tone*.95+(b*.5+c*.35)*(1.-under)*smoothstep(.55,.92,rim)*(.12+.5*pow(max(0.,n.x*.55+n.y*.83),1.5));
+    // An alarm turns all of it red and its rim white.
+    skin=mix(skin,vec4(vec3(.95,.10,.08)*(.55+.6*n.z)+room(n),1.),alarm*.72); skin.rgb+=alarm*smoothstep(.45,.85,rim)*vec3(1.,.93,.90);
+    k=mix(k,skin,solid);
+  }
+  for(int i=0;i<4;i++){
+    vec4 f=falls[i]; if(f.w>=1.||f.y<=0.) continue; vec2 q=p-vec2(0.,f.x); float s=1.+f.z; q/=vec2(1./sqrt(s),q.y<0.?s*1.25:s); float far=(f.y*(1.+.35*f.w)-length(q));
+    if(far<-one*2.) continue; vec2 m=q/f.y; m/=max(1.,length(m)); vec3 e=vec3(m,sqrt(max(0.,1.-dot(m,m))));
+    // It dissolves from its edge on into specks, and those into nothing.
+    float grain=ns(p*vec2(13.,11.)+float(i)*7.)*.65+ns(p*27.)*.35, left=smoothstep(f.w*1.15-.12,f.w*1.15+.10,grain*.8+.35*(far/f.y));
+    if(f.w<=0.) left=1.;
+    vec3 t=thick(e,.25,b,c)*1.4*(1.-.4*smoothstep(.3,.7,1.-e.z))+room(e)*.8+(b+c*.3)*pow(max(0.,dot(e.xy,vec2(.55,.83))),2.)*.7;
+    over(k,t,smoothstep(-one,one,far)*left*(1.-f.w*f.w));
+  }
+  o=k*shown;
+}
+"""
+
+const LOOKS: [str; 8] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F, VESSEL_V, VESSEL_F]
+
+/// Writes shader `which` as text: 0 is the triangle, 1 the scene, 2 and 3 blood that lies in a shape, 4 and 5 the claws, 6 and 7 a drop that
+/// shows how much there is. Returns its length, or 0 when there is no such or no room.
 @export("drops_shader")
 pub fn shader(which: u32, mut out: [u8]) -> u32 {
     if which.to_u64() >= LOOKS.len() { return 0 }
-    let text = if which == 4 { SWEEP_V.trim() } else if which % 2 == 0 { "${EYE.trim()}\n${LOOKS[which.to_u64()].trim()}" } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
+    let text = if which == 4 || which == 6 { LOOKS[which.to_u64()].trim() } else if which % 2 == 0 { "${EYE.trim()}\n${LOOKS[which.to_u64()].trim()}" } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
     let bytes = std.bytes.of_str(text)
     if bytes.len() > out.len() { return 0 }
     for i in 0..bytes.len() { out[i] = bytes[i] }

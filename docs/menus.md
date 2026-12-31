@@ -29,7 +29,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `act` | a large button, several of them in `acts` |
 | `tabs` | choices beside each other; `aria-pressed` marks the chosen ones, `aria-current` the page among links. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
-| `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu. Speed and attack have only the bar |
+| `ring`, `bar` | level, stamina, health: a drop of blood in the game, a bar in the menu. Speed and attack have only the bar |
 | `kbd`, `gesture` | keys and thumbs |
 | `wordmark` | large words of glass that stand alone, such as the name of the game |
 | `small` | quiet text |
@@ -52,7 +52,7 @@ Points of a level are spent on the first screen (Korbi, 30 December 2026: a page
 
 `Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`, in the order of the page Attacks. Where a page has nothing further to select, up and down move the page itself.
 
-The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
+The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engine/drops/vessel.blood`: `Rings.set('health', { part: .88, of: [176, 200] })`. A drop appears with its first value and is as full as `part`; what is lost runs out below, falls a little way and dissolves. The page only holds its place, its sign and its number, the blood is drawn over the finished picture (`Rings.draw`). `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the blood the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
 `creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once one of your creature's species has been won, and only those of rarities you have. Under the name stand the switch between your species, from the second one on, and the switch between the forms, from the second form on; in a fight both shake and change nothing.
 

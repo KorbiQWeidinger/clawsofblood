@@ -59,7 +59,7 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, JOLT = 32, POURS = 12, NONE = new Float32Array(0);
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Drop.step(dt, false); Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Drop.step(dt, false); Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
@@ -242,21 +242,21 @@ interface Window {
     if (gone > FALLEN && !down) { down = true; Fights.on = false; fall(); }
   };
   // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
-  // circle covers another.
+  // drop covers another.
   const MEET = 40, COMES = 130, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(), second = Rings.foe(); let warned = { seed: 0, left: 0 }, aim = 0; document.body.append(ring, second.e);
-  // Its circle stays inside the picture and beside what stands at the top. When he is out of the picture it waits at the
+  // Its drop stays inside the picture and beside what stands at the top. When he is out of the picture it waits at the
   // edge on his side.
-  const EDGE = 34, corners = ['hud', 'online', 'news'].map(id => document.getElementById(id)!);
-  // The further away he is, the smaller his circle, so that whoever runs away sees whether he gains ground.
+  const EDGE = 34, HIGH = 23, corners = ['hud', 'online', 'news'].map(id => document.getElementById(id)!);
+  // The further away he is, the smaller his drop, so that whoever runs away sees whether he gains ground.
   const sides = new Map<number, number>(), place = (n: Float32Array, at: ArrayLike<number>, seed: number) => {
     const size = at[3], nearby = 1.12 - .5 * Math.min(1, Math.max(0, Math.hypot(at[0] - seen[0], at[1] - seen[1], at[2] - seen[2]) - 8) / 40);
-    const w = n[15], wide = innerWidth / 2, high = innerHeight / 2, boxes = corners.map(e => e.getBoundingClientRect()), hud = boxes[0], side = innerWidth - hud.right + EDGE / 2, top = hud.top + EDGE / 2;
-    // From the middle of the picture to the middle of the circle. Whoever is behind is mostly to the side.
-    // Straight behind he keeps to the side he was on, or his circle would jump from one edge to the other.
+    const w = n[15], wide = innerWidth / 2, high = innerHeight / 2, boxes = corners.map(e => e.getBoundingClientRect()), hud = boxes[0], side = innerWidth - hud.right + EDGE / 2, top = hud.top + HIGH, low = HIGH + 14;
+    // From the middle of the picture to the middle of the drop. Whoever is behind is mostly to the side.
+    // Straight behind he keeps to the side he was on, or his drop would jump from one edge to the other.
     if (w > 0 || Math.abs(n[12]) > -w * .5 || !sides.has(seed)) { if (sides.size > 40) sides.clear(); sides.set(seed, Math.sign(n[12]) || 1); }
-    let px = w > 0 ? n[12] / w * wide : sides.get(seed)! * Math.max(Math.abs(n[12]), -w) * wide, py = (w > 0 ? -n[13] / w : -n[13]) * high - (w > 1 ? 1.15 * size / (n[23] * w) * high + EDGE / 2 : 0);
-    const out = Math.max(Math.abs(px) / (wide - side), Math.abs(py) / (high - top)); if (w <= 0 || out > 1) { px /= out; py /= out; }
-    for (const b of boxes) if (b.width && px + wide > b.left - EDGE / 2 - 6 && px + wide < b.right + EDGE / 2 + 6) py = Math.max(py, b.bottom + 24 + EDGE / 2 - high);
+    let px = w > 0 ? n[12] / w * wide : sides.get(seed)! * Math.max(Math.abs(n[12]), -w) * wide, py = (w > 0 ? -n[13] / w : -n[13]) * high - (w > 1 ? 1.15 * size / (n[23] * w) * high + HIGH : 0);
+    const out = Math.max(Math.abs(px) / (wide - side), -py / (high - top), py / (high - low)); if (w <= 0 || out > 1) { px /= out; py /= out; }
+    for (const b of boxes) if (b.width && px + wide > b.left - EDGE / 2 - 6 && px + wide < b.right + EDGE / 2 + 6) py = Math.max(py, b.bottom + 18 + HIGH - high);
     return `translate(${(px + wide).toFixed(1)}px,${(py + high).toFixed(1)}px) translate(-50%,-50%) scale(${nearby.toFixed(2)})`;
   };
   /** Who has this number, wherever he is. */
@@ -271,8 +271,8 @@ interface Window {
     const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
     // Whoever is on his way to the player shows from afar on which side he comes.
     const comer = held || Menu.isOpen || state[2] >= 0 ? undefined : wild.filter(b => b.aims && b.gone < 0 && far(b) < COMES).sort((a, b) => far(a) - far(b))[0];
-    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.level, mine.health, mine); }
-    else if (comer) { foe.seed = comer.seed; foe.left = SHOWS; met.set(comer.seed, comer.health); tell(comer.level, comer.health, comer); }
+    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.level, mine.health, mine, held); }
+    else if (comer) { foe.seed = comer.seed; foe.left = SHOWS; met.set(comer.seed, comer.health); tell(comer.level, comer.health, comer, comer.seed); }
     else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
@@ -281,20 +281,20 @@ interface Window {
         if (d - (hit ? 1000 : 0) < first) { first = d - (hit ? 1000 : 0); next = b; }
       }
       if (next) {
-        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health, next);
+        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health, next, next.seed);
       }
     }
-    // Whoever else is about to strike nearby has a circle of his own for that moment.
+    // Whoever else is about to strike nearby has a drop of his own for that moment.
     warned.left -= dt; if (!Menu.isOpen && state[2] < 0 && warned.left <= 0) { const o = wild.find(b => b.aims && b.charge > 0 && b.gone < 0 && b.seed !== foe.seed && far(b) < MEET); if (o) warned = { seed: o.seed, left: 1.2 }; }
     const other = warned.left > 0 && warned.seed !== foe.seed && state[2] < 0 && !Menu.isOpen ? wild.find(b => b.seed === warned.seed && b.gone < 0) : undefined;
-    second.e.classList.toggle('on', !!other); if (other) { second.set(other.level, other.health); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
+    second.e.classList.toggle('on', !!other); if (other) { second.set(other.level, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || b.seed === comer?.seed || inside(b));
-    if (!on) foe.left = Math.min(foe.left, -FADES); else tell(b.level, b.health, b);
+    if (!on) foe.left = Math.min(foe.left, -FADES); else tell(b.level, b.health, b, b.seed);
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
   };
   // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
-  // ahead, at the bottom behind. Once his name stands in the picture, or his circle, it is not needed.
+  // ahead, at the bottom behind. Once his name stands in the picture, or his drop, it is not needed.
   const edge = document.createElement('div'); edge.className = 'toward'; edge.setAttribute('aria-hidden', 'true'); edge.innerHTML = '<i></i>'.repeat(4); document.body.append(edge);
   const lights = [...edge.children] as HTMLElement[], FAR = -9999;
   const point = () => {
@@ -306,7 +306,7 @@ interface Window {
     const across = [py, high - py].map((back, k) => lies(!side && (k ? cos < 0 : cos > 0), px, !side, back, sin > 0, wide)), down = [px, wide - px].map((back, k) => lies(side && (k ? sin > 0 : sin < 0), py, side, back, cos < 0, high));
     across.forEach((v, k) => { lights[k].style.transform = `translateX(${v.toFixed(1)}px)`; }); down.forEach((v, k) => { lights[2 + k].style.transform = `translateY(${v.toFixed(1)}px)`; });
   };
-  /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
+  /** What the level gives: the drop, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
   const arm = () => { if (!id) return; const s = Collection.strength(); x.play_become(id, shape); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
   let homes: { seed: number; at: Float32Array }[] = [], homely = 1;
@@ -608,7 +608,7 @@ interface Window {
     cam, open, seen,
     arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(seedOf(me), shape), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
-    into: (w, h) => Drop.into(w, h), over(w, h) { Drop.draw(w, h); Title.write(w, h); },
+    into: (w, h) => Drop.into(w, h), over(w, h) { Drop.draw(w, h); Title.write(w, h); Rings.draw(w, h); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { window.flight.ready = true; if (Together.agreed && !Left.replaced && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },

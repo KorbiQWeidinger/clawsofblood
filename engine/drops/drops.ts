@@ -30,6 +30,16 @@ type FilmScene = Pick<DropScene, 'w' | 'h' | 'time' | 'murk' | 'live' | 'blood' 
   drips: Float32Array; low: number;
 };
 
+/** A drop that shows how much there is of something, see vessel.blood. Lengths are in points of the picture, counted from the upper left. */
+type VesselScene = {
+  w: number; h: number; time: number;
+  /** The middle of its belly and the radius of that. It is 1.8 of these high above it, and what falls from it needs 2.4 below. */
+  x: number; y: number; unit: number;
+  blood: Blood; shown: number;
+  /** Something was asked for that there is too little left for; and whether it is used up. */
+  alarm: number; worn: number;
+};
+
 const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
   const TEXT = 65536, PIECES = 8, HEIGHTS = 64, BEADS = 24, EACH = 4 + 2 * HEIGHTS, MOST = PIECES * EACH, outAt = (x.blood_alloc(MOST * 4, 16) >>> 0) as At<Float32Array>, textAt = (x.blood_alloc(TEXT, 16) >>> 0) as At<Uint8Array>; if (!outAt || !textAt) throw Error('out of memory');
   const text = (i: number) => { const n = x.drops_shader(i, textAt, TEXT); if (!n) throw Error('no such shader of the drops'); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n)); };
@@ -39,7 +49,7 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link');
     return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
   };
-  const { p, u } = program(0), film = program(2), sweep = program(4);
+  const { p, u } = program(0), film = program(2), sweep = program(4), glass = program(6);
   const none = gl.createVertexArray(), table = gl.createTexture(), cells = new Float32Array(PIECES * HEIGHTS * 2), heads = new Float32Array(PIECES * 4);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, table); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, HEIGHTS, PIECES); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); gl.activeTexture(gl.TEXTURE0);
   const beads = new Float32Array(BEADS * 4), sizes = new Float32Array(BEADS); let many = 0, sprayed = 0;
@@ -77,6 +87,22 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
       const { p, u } = sweep; gl.useProgram(p); gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform2f(u('size'), w, h); gl.uniform2fv(u('way'), way); gl.uniform1f(u('far'), far); gl.uniform1f(u('large'), large); gl.uniform3fv(u('clears'), blood.clears); gl.uniform3fv(u('body'), blood.body);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 96, 3); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+    },
+    /** A drop that is `full` at first. */
+    vessel(full: number) {
+      const id = x.drops_vessel(full), now = new Float32Array(24); if (!id) throw Error('no room for a drop'); let there = false;
+      return {
+        /** Lets time pass: how full it is now, and how much the player turns. */
+        step(dt: number, part: number, push: number) { there = !!x.drops_vessel_step(id, dt, part, push, outAt, 24); if (there) now.set(new Float32Array(x.memory.buffer as ArrayBuffer, outAt, 24)); },
+        /** Draws it over whatever is bound. */
+        draw(s: VesselScene) {
+          if (!there || s.shown <= 0) return; const { p, u } = glass; gl.useProgram(p); gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          gl.uniform2f(u('size'), s.w, s.h); gl.uniform1f(u('time'), s.time % 1000); gl.uniform3f(u('place'), s.x, s.y, s.unit); gl.uniform3fv(u('clears'), s.blood.clears); gl.uniform3fv(u('body'), s.blood.body); gl.uniform1f(u('metal'), s.blood.metal);
+          gl.uniform4fv(u('inside'), now.subarray(0, 4)); gl.uniform2fv(u('hangs'), now.subarray(4, 6)); gl.uniform4fv(u('falls'), now.subarray(8)); gl.uniform1f(u('shown'), s.shown); gl.uniform1f(u('alarm'), s.alarm); gl.uniform1f(u('worn'), s.worn);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+        },
+        close() { x.drops_vessel_close(id); there = false; },
+      };
     },
     /** Blood in a shape of this size, in its own units. */
     film(wide: number, high: number) {

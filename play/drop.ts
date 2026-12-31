@@ -76,6 +76,8 @@ const Drop = (() => {
     /** Blood of the same kind that lies in a shape, see `film` in drops.ts, and a few beads of it, thrown from a place of the page. */
     film: (wide: number, high: number) => drops.film(wide, high),
     spatter(a: number, b: number, u: number, v: number) { const at = units(a, b), k = place().unit; x.drops_spatter(id, at[0], at[1], u / k, v / k); },
+    /** A drop that shows how much there is of something, see `vessel` in drops.ts. */
+    vessel: (full: number) => drops.vessel(full),
     /** Something sharp that goes from one place of the page to another. */
     slice: (a: [number, number], b: [number, number]) => through(units(...a), units(...b)),
     /** Three claws on their way, see `sweep` in drops.ts, in points of the page. */
@@ -109,6 +111,7 @@ const Drop = (() => {
     /** Where the forest puts its finished picture, or null when it goes straight to the screen. */
     into(w: number, h: number) { return ready && out > 0 ? picture(live, w, h).f : null; },
     draw(w: number, h: number) {
+      if (!ready || out <= 0) return;
       const k = w / innerWidth, p = place(), seen = lens(), scale = (m: [number, number]): [number, number] => [m[0] * k, m[1] * k], old = pictures[1 - live] ?? pictures[live]!;
       drops.draw({ w, h, time: flow, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, slash: [slash[0], slant], out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(seen.middle), seen: seen.unit * k, oldMiddle: scale(before.middle), oldUnit: before.unit * k });
     },

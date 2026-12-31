@@ -88,7 +88,7 @@ never `/claws.png`.
   `collection.ts` holds that note for the page, `chain.ts` has other players sign it and keeps it. `flock.ts` draws every Hoozap in the picture.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like and where each creature is shown (`PERCHES`), `letters.ts` the name as outlines, `drip.blood` the blood on it, `drop.ts` the drop of blood that is severed there, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
-  number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
+  number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the drops of blood for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on. `?level=30` begins as somebody of level 30 with all attacks: only in previews and on your own computer, in a world of its own, and nothing of it is kept.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
@@ -97,7 +97,7 @@ never `/claws.png`.
 - `helper/`: the small program that is always online, on Cloudflare: `worker.ts`, its settings, and `build.sh`, which gathers it with the game's own rules. See `docs/together.md`.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/rules/`: what all creatures, attacks and biomes have in common: their records, numbers and elements. See `docs/creatures.md`.
-- `engine/drops/`: blood as a drop: `flow.blood` how it hangs, tears and springs back, `look.blood` how it is drawn. See `docs/menus.md`.
+- `engine/drops/`: blood as a drop: `flow.blood` how it hangs, tears and springs back, `vessel.blood` how a small one fills, sways and drips, `look.blood` how it is drawn. See `docs/menus.md`.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.

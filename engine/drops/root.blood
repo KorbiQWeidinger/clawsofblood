@@ -129,5 +129,29 @@ pub fn spatter(id: u64, x: f32, y: f32, u: f32, v: f32) -> u32 {
 @export("drops_neck")
 pub fn neck(id: u64) -> f32 { std.hot.try_with_box<Drop, f32>(id) { d => d.neck() } ?? 0.0 }
 
+/// A drop that shows how much there is of something, see vessel.blood. Returns its handle, 0 without room.
+@export("drops_vessel")
+pub fn new_vessel(full: f32) -> u64 {
+    match std.hot.try_box_new(vessel(full)) {
+        .Ok(id) => id
+        .Err(_) => 0
+    }
+}
+
+/// Lets `dt` seconds pass, see `Vessel.step`, and writes `VESSEL` numbers.
+@export("drops_vessel_step")
+pub fn step_vessel(id: u64, dt: f32, part: f32, push: f32, mut out: [f32]) -> u32 {
+    std.hot.try_with_box_mut<Vessel, u32>(id) { d =>
+        d.step(dt, part, push)
+        let all = d.numbers()
+        if out.len() < all.len() { return 0 }
+        for i in 0..all.len() { out[i] = all[i] }
+        1
+    } ?? 0
+}
+
+@export("drops_vessel_close")
+pub fn close_vessel(id: u64) { std.hot.box_drop<Vessel>(id) }
+
 /// Where the compiler begins. What a page can call are the exports.
 pub fn root() -> u32 { 0 }
