@@ -107,7 +107,7 @@ void paint(){
   else if(vKind==2){
     soft=fur(vec2(vSpot.z,(vSpot.x+1.)*1.5)*1.1);
     // Dark soft paws, with a line between the toes.
-    float r=PAW_R[stage].y, paw=1.-white; if(vSpot.x>1.85){ bool front=rest.z>-.45; vec2 q=vec2(abs(rest.x),rest.z)-(front?FORE_AT[stage].xz:HIND_AT[stage].xz); q/=PAW_R[stage].xz; float an=atan(q.x,q.y), e=min(abs(an),min(abs(an-.42),abs(an+.42))); ink=smoothstep(.075,.02,e)*smoothstep(.62,.95,length(q))*smoothstep(-.2,.3,N.y+.3)*paw; gloss=.30; }
+    float r=PAW_R[stage].y, paw=1.-white; if(vSpot.x>1.85){ bool front=rest.z>-.45; vec2 q=vec2(abs(rest.x),rest.z)-(front?FORE_AT[stage].xz:HIND_AT[stage].xz); q/=PAW_R[stage].xz; float an=atan(q.x,q.y), e=min(abs(an),min(abs(an-.42),abs(an+.42))); ink=smoothstep(.075,.02,e)*smoothstep(.62,.95,length(q))*smoothstep(-.2,.3,N.y+.3)*paw; gloss=.16; }
   } else if(vKind==0||vKind==11&&rest.y>MARK[stage].x-MARK[stage].y*1.4&&rest.z>SKULL_AT[stage].z-.2){
     vec3 q=rest-SKULL_AT[stage], n=SNOUT_R[stage], c=SNOUT_AT[stage], e0=EYE_AT[stage]; float ax=abs(rest.x), px=fwidth(rest.y)+.002;
     // The glowing mark on its forehead, a wave that is drawn out at both ends.
@@ -125,6 +125,8 @@ void paint(){
       vec3 w=EYE_WAY[stage], e=vec3(ax,rest.yz)-e0; float sa=sin(w.y),ca=cos(w.y),sb=sin(w.z),cb=cos(w.z); vec2 k=vec2(dot(e,vec3(ca,0.,-sa)),dot(e,vec3(-sa*sb,cb,-ca*sb)))/w.x; float z=dot(e,vec3(sa*cb,sb,ca*cb))/w.x;
       float l=length(k/vec2(.90,k.y>0.?.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82)), eyeOn=step(.05,z), wing=smoothstep(.13,.05,abs(k.y-.30-.45*(k.x-.8)))*smoothstep(.70,.85,k.x)*smoothstep(1.5,1.15,k.x);
       ink=max(ink,eyeOn*max(smoothstep(mix(1.13,1.30,smoothstep(-.2,.6,k.y)),1.05,l),wing));
+      // A grown wolf has a dark brow that lies straight and low on the lid.
+      { float lx=clamp(k.x/.90,-1.,1.), d=k.y-.80*(1.-BROW[stage]*(1.-.75*lx))*sqrt(max(0.,1.-lx*lx)); ink=max(ink,.80*BROW[stage]*smoothstep(.85,.30,d)*step(0.,d)*smoothstep(1.75,1.25,abs(k.x)/.90)*eyeOn); }
       ink=max(ink,max(lips,groove*.8)); ink=max(ink,nose); gloss=mix(gloss,.85,nose);
     }
   } else if(vKind==4){
@@ -133,23 +135,37 @@ void paint(){
   }
   if(vKind==5){ white=0.; rim=0.; gloss=.55; float u=vSpot.x; skin=mix(vec3(.62,.20,.32),vec3(.96,.46,.56),u)*(1.-.30*smoothstep(.16,.0,abs(vSpot.y))*u); open=.45+.55*u; }
   if(vKind==11){
-    // A leaf: a little darker where the next one lies over its root, its two halves folded along the ridge, a light rim.
-    float u=vSpot.x, v=vSpot.y; soft=fur(vec2(v*.16+vSeed*3.,u*.42))*.6; open*=mix(.50,1.,smoothstep(.0,.55,u)); lit=sat(lit+.11*sign(v)+.16*(vSeed-.5)); add+=mix(vec3(.10,.075,.17),vec3(.05,.05,.07),white)*smoothstep(.62,1.,abs(v))*smoothstep(.15,.5,u)*open*(1.-ink); gloss=.16;
+    // A leaf is a clump of fur: deep at its root, where the tip of the one before it throws a pointed shadow, lighter toward its
+    // free end, parted into three locks, with a thin light rim. Fine things fade before they get smaller than a pixel.
+    float u=vSpot.x, v=vSpot.y, px=fwidth(v)+1e-4, near=smoothstep(.60,.15,px); soft=fur(vec2(v*.16+vSeed*3.,u*.42))*.9;
+    float under=smoothstep(-.05,.17,u-.46*(1.-v*v)), root=smoothstep(.0,.66,u), tip=smoothstep(.30,1.,u);
+    vec2 part=vec2(-.36,.34)+(vec2(vSeed,fract(vSeed*7.3))-.5)*.30; float lock=v<part.x?0.:v<part.y?1.:2., cleft=min(abs(v-part.x),abs(v-part.y)), w=.05+px;
+    float split=smoothstep(w*2.2,w*.4,cleft)*smoothstep(.22,.55,u)*near, bend=(lock<.5?v+1.:lock<1.5?v-part.x:v-part.y)-.3;
+    open*=mix(.36,1.,root)*mix(.50,1.,under)*(1.-.42*split); lit=sat(lit+.20*tip-.06+.20*(vSeed-.5)+(.10*(fract(vSeed*3.7+lock*.37)-.5)+.07*bend)*near);
+    float worn=smoothstep(1.-max(.16,px*2.5),1.,abs(v))*smoothstep(.12,.5,u); add+=mix(vec3(.150,.120,.270),vec3(.050,.055,.045),white)*worn*(.45+.55*tip)*open*(1.-ink); gloss=.14;
   } else if(vKind==8){
     // The eye. `s` is the place on the ball: outward, up, out of the head.
     vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
     float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.70,-.60,shut)-.05*k.x, low=bow*mix(-.86,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
-    // It looks straight ahead, though the ball sits on the side of the head.
-    vec2 g=vec2(gaze.x*m-.15,gaze.y+.02), q=k-g; float r=length(q*vec2(1.06,1.)), an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
-    vec3 iris=mix(vec3(.36,.03,.22),vec3(.98,.32,.72),smoothstep(.42,-.55,q.y))*(.78+.20*fib+.22*fine); iris=mix(iris,vec3(.12,.01,.10),smoothstep(.60,.72,r)); iris+=vec3(.55,.20,.42)*smoothstep(.10,.0,abs(r-.50))*smoothstep(.3,-.5,q.y); iris.b*=1.+.20*kin[2].x;
-    vec3 c=mix(vec3(.014,.008,.020)+vec3(.07,.02,.06)*smoothstep(-.4,.4,q.y)*smoothstep(.1,.35,r),iris,smoothstep(.345,.385,r)); c=mix(c,vec3(.84,.84,.90),smoothstep(.71,.75,r));
-    c*=mix(.35,1.,smoothstep(0.,.36,top-k.y));
-    c=mix(c,vec3(.98,.99,1.),smoothstep(1.12,.88,length((q-vec2(-.17*m,.20))/vec2(.135,.115)))); c+=vec3(.6,.75,.85)*smoothstep(1.2,.2,length((q-vec2(.17*m,-.22))/vec2(.085,.060)))*.55;
-    c*=mix(.35,1.,smoothstep(1.0,.80,length(k/vec2(.90,k.y>0.?.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82))));
+    // The edge of the upper lid, as the skin leaves it open: mirrored in `lids`.
+    float lx=clamp(k.x/.90,-1.,1.), brow=.80*(1.-BROW[stage]*(1.-.75*lx)), roof=brow*sqrt(max(0.,1.-lx*lx)), l=length(k/vec2(.90,k.y>0.?brow:.82));
+    // It looks straight ahead, though the ball sits on the side of the head. The iris nearly fills the opening.
+    vec2 g=vec2(gaze.x*m-.15,gaze.y+.02), q=(k-g)*.86; float P=PUPIL[stage], r=length(q*vec2(1.06,1.)), an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
+    // Light pools low in the iris, under the shadow of the lid, and a dark ring holds it.
+    float low_=smoothstep(.40,-.60,q.y); vec3 iris=mix(vec3(.200,.012,.130),vec3(1.,.36,.74),low_*low_)*(.74+.22*fib+.24*fine); iris+=vec3(.50,.30,.42)*smoothstep(.13,.0,abs(r-.52))*smoothstep(.1,-.6,q.y);
+    iris=mix(iris,vec3(.070,.006,.060),smoothstep(.56,.72,r)); iris.b*=1.+.20*kin[2].x;
+    // The pupil of a pup is wide and round, that of a grown wolf small and narrow.
+    float rp=length(q/vec2(P,max(P,mix(P,.36,.55))));
+    vec3 c=mix(vec3(.010,.006,.016),iris,smoothstep(.94,1.06,rp)); c=mix(c,vec3(.42,.42,.58),smoothstep(.71,.76,r));
+    c*=mix(.16,1.,smoothstep(.0,.46,min(top,roof)-k.y))*mix(.30,1.,smoothstep(1.02,.74,l));
+    // One highlight, low enough to stay clear of the lid.
+    vec2 h=g+vec2(-.20*m,.24); h.y=min(h.y,.80*(1.-BROW[stage]*(1.-.75*clamp(h.x/.90,-1.,1.)))*sqrt(max(0.,1.-sq(h.x/.90)))-.19);
+    c=mix(c,vec3(.95,.97,1.),smoothstep(1.12,.86,length((k-h)/vec2(.150,.125))));
     vec3 lid=dyed(mix(vec3(.070,.055,.120),vec3(.24,.20,.36),lit)); // A closed lid is fur, with a dark line where it meets the lower one.
     lid=mix(lid,dyed(mix(vec3(.135,.108,.215),vec3(.36,.31,.50),lit))*mix(.62,1.,smoothstep(1.,.6,length(k))),shut); lid=mix(vec3(.02,.012,.035),lid,smoothstep(.03,.10,over)); o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;
   }
-  vec3 dark=mix(dyed(vec3(.050,.036,.098)),vec3(.420,.390,.580),white), mid=mix(dyed(vec3(.148,.116,.240)),vec3(.800,.780,.860),white), light=mix(dyed(vec3(.345,.290,.500)),vec3(1.,.985,.99),white);
+  // The white of its coat is shaded toward a deep blue, never grey, and is nowhere pure white.
+  vec3 dark=mix(dyed(vec3(.034,.024,.076)),vec3(.250,.255,.470),white), mid=mix(dyed(vec3(.112,.086,.204)),vec3(.730,.745,.885),white), light=mix(dyed(vec3(.320,.265,.490)),vec3(.945,.955,.995),white);
   if(skin.x>=0.){ dark=skin*.45; mid=skin; light=min(skin*1.35,1.); }
   vec3 inked=vec3(.022,.016,.036); dark=mix(dark,inked*.6,ink); mid=mix(mid,inked,ink); light=mix(light,vec3(.10,.09,.14),ink);
   mid*=1.+.40*soft;

@@ -21,8 +21,8 @@ priv struct Leaf {
     pull: Pull
 }
 
-/// Half the width of a leaf along it: quickly broad, then a long point.
-priv fn girth(u: f32) -> f32 { mix(0.52, 1.0, step01(0.0, 0.34, u)) * std.f32.pow(sat(1.0 - u), 0.62) }
+/// Half the width of a leaf along it: quickly broad, then a point that stays broad to the last, so that it never ends in a strand.
+priv fn girth(u: f32) -> f32 { mix(0.52, 1.0, step01(0.0, 0.34, u)) * std.f32.pow(sat(1.0 - u), 0.50) }
 
 /// Adds a leaf of the right side on side `m`.
 priv fn Mesh.leaf(mut c: Mesh, l: Leaf, m: f32) {
@@ -38,8 +38,8 @@ priv fn Mesh.leaf(mut c: Mesh, l: Leaf, m: f32) {
         let w = l.half * girth(u)
         for k in 0..3 {
             let v = k.to_f32() - 1.0
-            let at = p.add(side.scale(v * w)).add(up.scale(if k == 1 { 0.24 * w } else { -0.10 * w }))
-            let _ = c.vertex(Vertex { pos: mirrored(at, m), normal: mirrored(up.add(side.scale(v * 0.42)), m), spot: v3(u, v, 0.0), kind: LEAF, part: l.part, seed: l.seed, leaf: [u, l.white], pull: l.pull })
+            let at = p.add(side.scale(v * w)).add(up.scale(if k == 1 { 0.17 * w } else { -0.07 * w }))
+            let _ = c.vertex(Vertex { pos: mirrored(at, m), normal: mirrored(up.add(side.scale(v * 0.34)), m), spot: v3(u, v, 0.0), kind: LEAF, part: l.part, seed: l.seed, leaf: [u, l.white], pull: l.pull })
         }
     }
     for r in 0..rows.to_u32() {
@@ -170,9 +170,9 @@ priv fn Mesh.tile(mut c: Mesh, s: Skin, t: Seat, i: u64, m: f32) {
     // It must not hang over an eye, the toes or the muzzle.
     let e = w.eye
     if d.sub(v3(e[0], e[1], e[2])).length() < e[3] * 1.32 || d.y < -w.soles + w.paw[1] * 1.0 { return }
-    // The cheeks and the neck stand off the most: the ruff.
+    // The cheeks and the neck stand off the most: the ruff. On the brow and the crown the coat lies flat.
     let cheek = if t.area == ON_HEAD { step01(w.eye[1] + 0.05, w.snout[1], t.p.y) * step01(w.eye[2], w.skull[2], t.p.z) } else { 0.0 }
-    let lift = t.size * mix(0.25, 0.66, dice(twin_, 7)) * (1.0 + 1.5 * cheek + (if t.area == ON_SPINE { 2.2 * w.ruff * ruffled(s.beside(s.limbs[ON_SPINE], t.p).0) } else { 0.0 }))
+    let lift = t.size * mix(0.25, 0.66, dice(twin_, 7)) * ((if t.area == ON_HEAD { 0.30 } else { 1.0 }) + 1.5 * cheek + (if t.area == ON_SPINE { 2.2 * w.ruff * ruffled(s.beside(s.limbs[ON_SPINE], t.p).0) } else { 0.0 }))
     // Its middle hangs clear of the skin, so that the bend does not cut into it.
     let mid = b.scale(2.0).sub(t.p.add(d).scale(0.5)).add(bn.scale(t.size * 0.18))
     let under = s.area(b)
