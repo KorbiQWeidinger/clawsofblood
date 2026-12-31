@@ -157,15 +157,19 @@ fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, 
     c.z = b.z + to.z.to_f64()
 }
 
-/// Tips forward or back until this place is no further than `LOWEST` from the middle of the picture. For when a wall or a
-/// ledge has pushed the camera so near that it would look past him.
-pub fn Camera.keeps(mut c: Camera, x: f64, y: f64, z: f64) {
+/// How far below the middle of the picture a place is, as an angle.
+pub fn Camera.low(c: Camera, x: f64, y: f64, z: f64) -> f32 {
     let to = math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32())
-    if to.length() < 0.05 { return }
-    let low = std.f32.atan2(-to.dot(c.up), -to.dot(c.back))
+    std.f32.atan2(-to.dot(c.up), -to.dot(c.back))
+}
+
+/// Tips forward or back until this place is no further than `LOWEST` from the middle of the picture. For when a wall or a
+/// ledge has pushed the camera so near that it would look past him. `before` is how low he was before that: whoever looks up
+/// by himself may lose him from the picture. `part` is how much of it is done, from 0 to 1.
+pub fn Camera.keeps(mut c: Camera, x: f64, y: f64, z: f64, before: f32, part: f32) {
+    let low = c.low(x, y, z)
     let most = std.f32.atan(LOWEST * c.wide)
-    let by = low - std.f32.clamp(low, -most, most)
-    let (s, k) = std.f32.sin_cos(by)
+    let (s, k) = std.f32.sin_cos(part * (low - std.f32.clamp(low, std.f32.min(-most, before), std.f32.max(most, before))))
     let (up, back) = (c.up, c.back)
     c.back = back.scale(k).add(up.scale(s))
     c.up = up.scale(k).sub(back.scale(s))
