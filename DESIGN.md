@@ -115,8 +115,9 @@ flowchart LR
 
 - The first input also starts the sound, because browsers keep a page silent until the player interacts with it.
 - The world loads behind the title, and the forest around your place during the journey, so there is no separate loading screen.
-- You start facing the other players. With nobody online it is always the same clearing between two old trees.
-- You start at most 800 metres from the nearest player. "Close" means within 1 kilometre.
+- You start in a random biome. After a defeat you come back in the same kind of biome you were beaten in, at least 500 metres away (Korbi, 31 December 2026).
+- You start facing the other players.
+- You start at most 800 metres from the nearest player, or as little farther away as the biome allows. "Close" means within 1 kilometre.
 
 ## Health, stamina and level
 

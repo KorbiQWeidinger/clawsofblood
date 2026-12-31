@@ -131,7 +131,7 @@ const Title = (() => {
     if (!at) throw Error('out of memory');
     const out = at as At<Float64Array>, all = (at + 32) as At<Float64Array>;
     new Float64Array(x.memory.buffer, all, n * 2).set(places.flatMap(p => [p.x, p.z]));
-    if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed()); else x.play_spawn(out, 4, all, n * 2, seed());
+    if (friend) x.play_beside(out, 4, friend.x, friend.y, friend.z, seed()); else x.play_spawn(out, 4, all, n * 2, away ? 1 : 0, seed());
     const found = stage.land([...new Float64Array(x.memory.buffer, out, 4)]); x.blood_free(at as At<unknown>, n * 16 + 32); return found;
   };
 
@@ -223,6 +223,8 @@ const Title = (() => {
     resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; arrive(); },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
+    /** It turns out that he was beaten while he was away, at this place: the new one appears in the same kind of biome. */
+    fell(old: { x: number; z: number }) { away = old; },
     /** Somebody has left the team. He is seen leaving on the next journey. */
     lost(seed: number, look: string, rarity: string, still: number, ready: Promise<unknown>) { const p = { seed, look, rarity, still, there: false }; parted.push(p); void ready.then(() => { p.there = true; }); },
     /** How much of the one who is just leaving is there, 0 when nobody is, and who it is. */

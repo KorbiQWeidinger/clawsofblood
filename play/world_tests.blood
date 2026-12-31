@@ -80,14 +80,68 @@ test "the one world: he flies over every border, and never through the ground" {
     }
 }
 
-test "the one world: somebody new appears in Voltwood, and beside a friend wherever that one is, over firm ground" {
+test "the one world: a new visit begins in every biome equally often, and there one can fly, stand and walk" {
     if !border.OPEN { return }
-    for seed in 0..12u32 {
-        let s = place([(700.0, 0.0)], seed)
-        assert border.within(border.VOLTWOOD, s.x, s.z) > 50.0
-        let f = place([], seed)
-        assert f.x == HOME.x
+    let n: [u32; 6] = [0; 6]
+    for seed in 0..1000u32 { n[lot(seed).to_u64()] += 1 }
+    for a in border.ALL { assert n[a.to_u64()] > 150 }
+    let nobody: [f64; 0] = []
+    for seed in 0..25u32 {
+        let out: [f64; 4] = [0.0; 4]
+        assert spawn(mut out, nobody, 0, seed) == 1
+        good_place(out, lot(seed), seed)
     }
+}
+
+/// Fails unless everybody can begin at `out`, in `biome`.
+priv fn good_place(out: [f64; 4], biome: u32, seed: u32) {
+    assert border.here(out[0], out[2]) == biome
+    assert !too_deep(out[0], out[2])
+    assert flies(Spot { x: out[0], y: out[1], z: out[2], yaw: out[3].to_f32() })
+    let form = 6 + seed % 3
+    let at = out
+    assert grounded(form, mut at, seed)
+    assert border.here(at[0], at[2]) == biome && !too_deep(at[0], at[2])
+    // In some direction it gets away from there without a leap.
+    let most: f64 = 0.0
+    for k in 0..8u32 {
+        if most > 10.0 { break }
+        let b = hoozap_moves.Bird { swift: SWIFT, x: at[0], y: at[1], z: at[2], on: .Ground }
+        dress(mut b, form)
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        wood.beyond(b.x, b.z)
+        for p in voltwood.props_in(b.x - 44.0, b.z - 44.0, b.x + 44.0, b.z + 44.0) { wood.plant(p) }
+        for _ in 0..240 {
+            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: k.to_f32() * 0.7854 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
+        }
+        assert b.y > at[1] - 60.0 && b.y < at[1] + 60.0
+        most = std.f64.max(most, nearest([(at[0], at[2])], b.x, b.z))
+    }
+    assert most > 10.0
+}
+
+test "the one world: whoever was beaten comes back in the same kind of biome, 500 metres away or more" {
+    if !border.OPEN { return }
+    let n: u32 = 0
+    for i in 0..20u32 {
+        let x = (i % 5).to_f64() * 810.0 - 1700.0
+        let z = (i / 5).to_f64() * 890.0 - 1500.0
+        let out: [f64; 4] = [0.0; 4]
+        assert spawn(mut out, [x, z], 1, i) == 1
+        assert nearest([(x, z)], out[0], out[2]) >= APART
+        good_place(out, border.here(x, z), i)
+        n += 1
+        // Others near him, and he himself beaten in the middle of them.
+        assert spawn(mut out, [x + 300.0, z, x - 200.0, z + 260.0, x, z], 1, i) == 1
+        assert border.here(out[0], out[2]) == border.here(x, z)
+        assert nearest([(x, z), (x + 300.0, z), (x - 200.0, z + 260.0)], out[0], out[2]) >= APART
+    }
+    assert n == 20
+}
+
+test "the one world: beside a friend one appears wherever that one is, over firm ground" {
+    if !border.OPEN { return }
     for (x, z) in [(900.0f64, 0.0f64), (-1200.0, 0.0), (0.0, 1000.0), (0.0, -1150.0)] {
         let out: [f64; 4] = [0.0; 4]
         for seed in 0..6u32 {
