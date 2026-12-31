@@ -110,27 +110,55 @@
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
-      title: 'Shard Volley', word: 'shard-volley', kind: 'Ice wolf', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Rock Toss', word: 'rock-toss', kind: 'Magmole', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rip and hurl', 'The ground crunches, a block tears loose with a crack, and off it goes.']],
+    },
+    {
+      title: 'Burrow', word: 'burrow', kind: 'Magmole', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Under the ground', 'Claws dig in, the ground mutters where he runs, and then it breaks open.']],
+    },
+    {
+      title: 'Basalt Shell', word: 'basalt-shell', kind: 'Magmole', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Plates shut', 'Plate after plate falls shut, and the last one locks with a deep knock.']],
+    },
+    {
+      title: 'Quake', word: 'quake', kind: 'Magmole', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
+    },
+    {
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
+    },
+    {
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
+    },
+    {
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
+    },
+    {
+      title: 'Shard Volley', word: 'shard-volley', kind: 'Ice wolf', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Shard Volley', 'Six cracks in a row, six shards that whistle away and shatter.']],
     },
     {
-      title: 'Frost Lunge', word: 'frost-lunge', kind: 'Ice wolf', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Frost Lunge', word: 'frost-lunge', kind: 'Ice wolf', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Frost Lunge', 'A crack that runs ahead over a frozen lake, and paws that glide over it.']],
     },
     {
-      title: 'Frost Howl', word: 'frost-howl', kind: 'Ice wolf', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Frost Howl', word: 'frost-howl', kind: 'Ice wolf', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Frost Howl', 'The wolf howls, others answer from far away, and the cold runs out cracking.']],
     },
     {
-      title: 'Glacier Bite', word: 'glacier-bite', kind: 'Ice wolf', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Glacier Bite', word: 'glacier-bite', kind: 'Ice wolf', first: 41, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Glacier Bite', 'Ice creaks, jaws snap shut, and all of it breaks.']],
     },
     {
-      title: 'Shard Ring', word: 'shard-ring', kind: 'Ice wolf', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Shard Ring', word: 'shard-ring', kind: 'Ice wolf', first: 42, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Shard Ring', 'A ring of glass, and shards that pass your ears again and again.']],
     },
     {
-      title: 'Whiteout', word: 'whiteout', kind: 'Ice wolf', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Whiteout', word: 'whiteout', kind: 'Ice wolf', first: 43, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
     },
     {

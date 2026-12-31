@@ -12,13 +12,16 @@ module . play
 module ../net net
 module ../biomes/voltwood voltwood
 module ../creatures/hoozap hoozap
+module ../creatures/hoovolt hoovolt
+module ../creatures/thunderhoo thunderhoo
+module ../creatures/evolutions evolutions
 module ../sounds sounds
 ../scripts.sh compile
 js=../build/js
-cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/rings.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$build/"
+cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"
-files="play.wasm net.wasm voltwood.wasm hoozap.wasm bolt.js controls.js looks.js fights.js collection.js attacks.js left.js flock.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js forest.js"
+files="play.wasm net.wasm voltwood.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm evolutions.wasm bolt.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js forest.js"
 # The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there
 # is a newer one, see news.ts, and whether it still meets them online.
 # Written to a file first, because a missing one stops the build only outside a pipe.

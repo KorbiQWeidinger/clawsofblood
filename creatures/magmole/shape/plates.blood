@@ -1,0 +1,192 @@
+/// His shell: plates of basalt that lie on the glowing skin. Their middles are strewn over it at random but never too close,
+/// and each plate takes the ground that is nearer to it than to any other, less a gap. So they fit into each other like
+/// cooled lava does, and the glow is seen between them.
+namespace magmole
+
+/// Where a plate sits, how far it is to the next one, and what it hangs on.
+@derive(Copy)
+priv struct Seat { at: math.Vec3, n: math.Vec3, size: f32, pull: Pull, kind: u8 = PLATE }
+
+/// How large the plates are at a place: small on the head and on the tail.
+priv fn wide_at(z: f32) -> f32 { if z > 0.40 { mix(0.215, 0.150, step01(0.40, 0.56, z)) } else { mix(0.110, 0.215, step01(-0.86, -0.58, z)) } }
+
+priv fn seats() -> Vec<Seat> {
+    let all: Vec<Seat> = Vec.new()
+    // The one with his mark comes first, in the middle of his brow, then those along the back.
+    let (p, n) = land_torso(leaves(v3(0.0, 0.50, 0.55), unit3(v3(0.0, 0.72, 0.62))))
+    all.push(Seat { at: p, n, size: 0.175, pull: hang_torso(p), kind: MARK })
+    // A brow over each eye.
+    for m in [1.0f32, -1.0] {
+        let (p, n) = land_torso(vec(EYE_AT).add(v3(0.040, 0.105, -0.045)))
+        all.push(Seat { at: on_side(p, m), n: on_side(n, m), size: 0.128, pull: hang_torso(p) })
+    }
+    for i in 0..15000 {
+        // The first ones lie on the middle line, all others come in pairs.
+        let middle = i < 400
+        let d = v3(if middle { 0.0 } else { piece(i, 1) }, piece(i, 2) * 2.0 - 1.0, piece(i, 3) * 2.0 - 1.0)
+        if d.length_sq() > 1.0 || d.length_sq() < 0.01 { continue }
+        let mid = v3(0.0, 0.46, mix(-1.02, 0.55, piece(i, 4)))
+        let (p, n) = land_torso(leaves(if mid.z < -0.5 { v3(0.0, mix(0.33, 0.42, step01(-1.02, -0.6, mid.z)), mid.z) } else { mid }, unit3(d)))
+        let p = if middle { v3(0.0, p.y, p.z) } else { p }
+        if shell(p) < 0.6 { continue }
+        let size = wide_at(p.z) * mix(0.84, 1.18, piece(i, 5))
+        if !middle && p.x < size * 0.46 { continue }
+        let free = true
+        for s in all { if s.at.distance(p) < (s.size + size) * 0.5 { free = false } }
+        if !free { continue }
+        for m in [1.0f32, -1.0] {
+            if middle && m < 0.0 { continue }
+            let q = on_side(p, m)
+            all.push(Seat { at: q, n: on_side(n, m), size, pull: hang_torso(q) })
+        }
+    }
+    all
+}
+
+/// The knuckles of his paws: two rows of small plates from which the claws grow.
+priv fn knuckles(m: f32) -> Vec<Seat> {
+    let all: Vec<Seat> = Vec.new()
+    let paw = vec(PAW)
+    for i in 0..9 {
+        let front = i < 5
+        let k = if front { i.to_f32() - 2.0 } else { i.to_f32() - 6.5 }
+        let d = v3(k * (if front { 0.42 } else { 0.40 }), if front { 0.62 } else { 1.10 }, if front { 0.80 - 0.05 * k * k } else { 0.10 - 0.05 * k * k })
+        let (p, n) = land(paw.add(unit3(d).scale(0.15)))
+        all.push(Seat { at: on_side(p, m), n: on_side(n, m), size: if front { 0.092 } else { 0.105 }, pull: Pull { a: FORELEG + 2 + (if m < 0.0 { 3 } else { 0 }), b: 0 } })
+    }
+    all
+}
+
+/// Cuts off what lies further than `far` along `way`.
+priv fn cut(shape: Vec<[f32; 2]>, way: [f32; 2], far: f32) -> Vec<[f32; 2]> {
+    let out: Vec<[f32; 2]> = Vec.new()
+    let n = shape.len()
+    for i in 0..n {
+        let a = shape[i]
+        let b = shape[(i + 1) % n]
+        let da = a[0] * way[0] + a[1] * way[1] - far
+        let db = b[0] * way[0] + b[1] * way[1] - far
+        if da <= 0.0 { out.push(a) }
+        if (da < 0.0 && db > 0.0) || (da > 0.0 && db < 0.0) {
+            let t = da / (da - db)
+            out.push([mix(a[0], b[0], t), mix(a[1], b[1], t)])
+        }
+    }
+    out
+}
+
+/// One plate among `all`, `thick` metres high.
+priv fn Mesh.plate(mut c: Mesh, all: [Seat], which: u64, thick: f32, part: u8, own: f32) {
+    let s = all[which]
+    let (x, y) = across(s.n)
+    // It starts as a rough round shape, from which its neighbours take their share.
+    let shape: Vec<[f32; 2]> = Vec.new()
+    for i in 0..9 {
+        let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.35 * piece(which * 9 + i, 6)) / 9.0 * std.f32.TAU)
+        let r = s.size * mix(0.76, 0.92, piece(which * 9 + i, 7))
+        shape.push([cs * r, sn * r])
+    }
+    for i in 0..all.len() {
+        let to = all[i].at.sub(s.at)
+        let far = to.length()
+        if i == which || far > (s.size + all[i].size) * 1.3 || all[i].n.dot(s.n) < -0.2 { continue }
+        let a = to.dot(x)
+        let b = to.dot(y)
+        let flat = std.f32.sqrt(a * a + b * b)
+        if flat < 0.001 { continue }
+        shape = cut(shape, [a / flat, b / flat], far * s.size / (s.size + all[i].size) - 0.0070)
+    }
+    let n = shape.len()
+    if n < 3 { return }
+    let like = Vertex { pos: s.at, normal: s.n, kind: s.kind, part, seed: own, pull: s.pull }
+    let r = s.size * 0.60
+    let mid = math.Vec3.ZERO
+    let foot: Vec<math.Vec3> = Vec.new()
+    for q in shape {
+        let (p, _) = if part == FEET { land(s.at.add(x.scale(q[0])).add(y.scale(q[1]))) } else { land_torso(s.at.add(x.scale(q[0])).add(y.scale(q[1]))) }
+        foot.push(p)
+        mid = mid.add(p.scale(1.0 / n.to_f32()))
+    }
+    // Three rings: in the glow, the edge that stands up steeply, and the flat top, broken a little unevenly.
+    let core = mid.sub(s.n.scale(0.05))
+    let peak = mid.add(s.n.scale(thick * 1.06 + s.at.sub(mid).dot(s.n) * 0.8))
+    let rings: Vec<[math.Vec3; 3]> = Vec.new()
+    let spots: Vec<math.Vec3> = Vec.new()
+    for i in 0..n {
+        let p = foot[i]
+        let rough = piece(which * 9 + i, 8)
+        rings.push([p.sub(s.n.scale(0.012)), p.lerp(mid, 0.03).add(s.n.scale(thick * mix(0.46, 0.74, rough))), p.lerp(mid, mix(0.16, 0.30, rough)).add(s.n.scale(thick * mix(0.92, 1.06, piece(which * 9 + i, 9))))])
+        spots.push(v3(shape[i][0] / r, shape[i][1] / r, 0.0))
+    }
+    for i in 0..n {
+        let j = (i + 1) % n
+        let a = spots[i]
+        let b = spots[j]
+        for k in 0..2 {
+            let low = k.to_f32() * 0.6
+            let high = if k == 0 { 0.6 } else { 1.0f32 }
+            c.facet(like, [rings[i][k], rings[j][k], rings[j][k + 1]], [v3(a.x, a.y, low), v3(b.x, b.y, low), v3(b.x, b.y, high)], core)
+            c.facet(like, [rings[i][k], rings[j][k + 1], rings[i][k + 1]], [v3(a.x, a.y, low), v3(b.x, b.y, high), v3(a.x, a.y, high)], core)
+        }
+        c.facet(like, [rings[i][2], rings[j][2], peak], [v3(a.x * 0.78, a.y * 0.78, 1.0), v3(b.x * 0.78, b.y * 0.78, 1.0), v3(0.0, 0.0, 1.0)], core)
+    }
+}
+
+/// Blocks that hover over his back: a corner of the grid of a cube each, moved about.
+const FLOATS: [[f32; 4]; 8] = [[0.05, 1.22, -0.02, 0.064], [-0.29, 1.08, 0.18, 0.046], [0.31, 1.11, -0.16, 0.050], [-0.46, 0.96, -0.18, 0.036], [0.20, 1.09, 0.30, 0.034], [-0.16, 1.14, -0.40, 0.044], [0.49, 0.94, 0.04, 0.030], [0.29, 0.98, -0.58, 0.036]]
+
+priv fn float_spot(p: math.Vec3, mid: math.Vec3, r: f32) -> math.Vec3 { v3((p.x - mid.x) / r, (p.z - mid.z) / r, sat((p.y - mid.y) / r * 0.5 + 0.55)) }
+
+priv fn Mesh.floats(mut c: Mesh) {
+    for i in 0..FLOATS.len() {
+        let f = FLOATS[i]
+        let mid = v3(f[0], f[1], f[2])
+        let at: Vec<math.Vec3> = Vec.new()
+        for k in 0..8 {
+            let q = v3((k & 1).to_f32() * 2.0 - 1.0, ((k >> 1) & 1).to_f32() * 2.0 - 1.0, (k >> 2).to_f32() * 2.0 - 1.0)
+            at.push(mid.add(v3(q.x * mix(0.55, 1.1, piece(i * 8 + k, 11)) * (if k == i % 8 { 0.45 } else { 1.0 }), q.y * mix(0.5, 0.95, piece(i * 8 + k, 12)), q.z * mix(0.55, 1.1, piece(i * 8 + k, 13))).scale(f[3])))
+        }
+        let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: PLATE, part: SHELL, seed: piece(i, 14), leaf: [0.0, 1.0], pull: Pull { a: if mid.z > 0.0 { CHEST } else { ROOT } } }
+        // Every corner is broken off, so a face has eight.
+        for face in [[0u64, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]] {
+            let ring: Vec<math.Vec3> = Vec.new()
+            for t in 0..4u64 {
+                let here = at[face[t]]
+                ring.push(here.lerp(at[face[(t + 3) % 4]], broken(i, face[t])))
+                ring.push(here.lerp(at[face[(t + 1) % 4]], broken(i, face[t])))
+            }
+            for t in 1..7u64 { c.chip(like, [ring[0], ring[t], ring[t + 1]], mid, f[3]) }
+        }
+        for k in 0..8u64 {
+            let cut = broken(i, k)
+            c.chip(like, [at[k].lerp(at[k ^ 1], cut), at[k].lerp(at[k ^ 2], cut), at[k].lerp(at[k ^ 4], cut)], mid, f[3])
+        }
+    }
+}
+priv fn broken(i: u64, k: u64) -> f32 { mix(0.22, 0.44, piece(i * 8 + k, 17)) }
+priv fn Mesh.chip(mut c: Mesh, like: Vertex, q: [math.Vec3; 3], mid: math.Vec3, r: f32) { c.facet(like, q, [float_spot(q[0], mid, r), float_spot(q[1], mid, r), float_spot(q[2], mid, r)], mid) }
+
+pub fn Mesh.plates(mut c: Mesh) {
+    let all = seats()
+    for i in 0..all.len() {
+        let z = all[i].at.z
+        c.plate(all, i, if z > 0.45 { mix(0.036, 0.050, piece(i, 10)) } else if z < -0.80 { 0.038 } else { mix(0.052, 0.084, piece(i, 10)) }, if z > 0.42 { HEAD_PART } else if z < -0.80 { TAIL_PART } else { SHELL }, piece(i, 15))
+    }
+    for m in [1.0f32, -1.0] {
+        let few = knuckles(m)
+        for i in 0..few.len() { c.plate(few, i, 0.030, FEET, piece(i, 16)) }
+    }
+    c.floats()
+}
+
+/// Sparks that rise from between the plates.
+pub fn Mesh.embers(mut c: Mesh) {
+    for i in 0..18 {
+        let (sn, cs) = std.f32.sin_cos(piece(i, 21) * std.f32.TAU)
+        let r = std.f32.sqrt(piece(i, 22)) * 0.36
+        let p = v3(sn * r, 0.86 + 0.12 - r * r * 0.9, cs * r * 1.3 - 0.10)
+        let first = c.verts.len().to_u32()
+        for k in 0..4 { let _ = c.vertex(Vertex { pos: p, normal: math.Vec3.Y, kind: EMBER, part: SHELL, seed: piece(i, 23), leaf: [(k % 2).to_f32(), (k / 2).to_f32()], pull: Pull { a: if p.z > 0.0 { CHEST } else { ROOT } } }) }
+        for k in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + k) }
+    }
+}

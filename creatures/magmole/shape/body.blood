@@ -1,0 +1,265 @@
+/// The masses of the mole and the one skin that lies round all of them: a closed net of nearly even squares, which bends well
+/// at every joint. Where the shell lies on it, the skin is lava; everywhere else the coat grows out of it.
+namespace magmole
+
+@derive(Copy)
+priv struct Egg { mid: math.Vec3, size: math.Vec3 }
+priv fn egg(mid: [f32; 3], size: [f32; 3]) -> Egg { Egg { mid: vec(mid), size: vec(size) } }
+
+/// How far `p` lies outside, below zero inside.
+priv fn Egg.off(e: Egg, p: math.Vec3) -> f32 {
+    let q = p.sub(e.mid).div(e.size)
+    let k = std.f32.sqrt(q.length_sq())
+    if k < 1.0e-4 { return -std.f32.min(e.size.x, std.f32.min(e.size.y, e.size.z)) }
+    k * (k - 1.0) / std.f32.sqrt(q.div(e.size).length_sq())
+}
+
+/// The smaller of two distances, rounded where they are closer than `k`.
+priv fn melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(0.0, k - (a - b).abs()) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+
+/// The joints of the legs at rest, on the side of +x: shoulder or hip, elbow or knee, wrist or ankle.
+pub const FORE: [[f32; 3]; 3] = [[0.35, 0.54, 0.22], [0.590, 0.42, 0.28], [0.56, 0.185, 0.46]]
+pub const HIND: [[f32; 3]; 3] = [[0.25, 0.36, -0.46], [0.42, 0.27, -0.36], [0.39, 0.10, -0.50]]
+const FORE_FAT: [f32; 3] = [0.225, 0.200, 0.160]
+const HIND_FAT: [f32; 3] = [0.215, 0.150, 0.105]
+/// The middle of his paws.
+pub const PAW: [f32; 3] = [0.565, 0.125, 0.54]
+pub const FOOT: [f32; 3] = [0.40, 0.075, -0.41]
+pub const TAIL_ROOT: [f32; 3] = [0.0, 0.40, -0.70]
+pub const CLUB: [f32; 3] = [0.0, 0.33, -1.00]
+/// His right eye mirrored: where it is and how large.
+pub const EYE_AT: [f32; 3] = [0.152, 0.548, 0.748]
+pub const EYE_R: f32 = 0.070
+
+/// The distance to a leg, and how far along it: 0 at its root, 1 at the elbow, 2 at the wrist.
+priv fn leg(way: [[f32; 3]; 3], fat: [f32; 3], p: math.Vec3) -> (f32, f32) {
+    let best: f32 = 99.0
+    let at: f32 = 0.0
+    for i in 0..2 {
+        let a = vec(way[i])
+        let w = vec(way[i + 1]).sub(a)
+        let t = sat(p.sub(a).dot(w) / w.length_sq())
+        let d = p.distance(a.add(w.scale(t))) - mix(fat[i], fat[i + 1], t)
+        if d < best { best = d; at = i.to_f32() + t }
+    }
+    (best, at)
+}
+
+/// How far each of the masses is from `p`, which is on the side of +x.
+@derive(Copy)
+priv struct Masses { trunk: f32, head: f32, tail: f32, fore: f32, hind: f32 }
+
+priv fn trunk(p: math.Vec3) -> f32 {
+    let d = egg([0.0, 0.57, -0.13], [0.47, 0.46, 0.53]).off(p)
+    d = melt(d, egg([0.0, 0.53, 0.20], [0.39, 0.37, 0.32]).off(p), 0.18)
+    melt(d, egg([0.0, 0.46, -0.46], [0.37, 0.35, 0.29]).off(p), 0.18)
+}
+priv fn head(p: math.Vec3) -> f32 {
+    let d = egg([0.0, 0.50, 0.55], [0.275, 0.245, 0.27]).off(p)
+    d = melt(d, egg([0.115, 0.405, 0.66], [0.150, 0.120, 0.155]).off(p), 0.10)
+    d = melt(d, egg([0.0, 0.430, 0.82], [0.132, 0.096, 0.130]).off(p), 0.12)
+    // The brow stands out over the eye and comes down toward the nose.
+    let e = EYE_AT
+    let q = p.sub(v3(e[0], e[1] + 0.066, e[2] - 0.005))
+    let along = std.f32.clamp(q.x, -0.085, 0.085)
+    melt(d, q.distance(v3(along, along * 0.30, -0.35 * along)) - 0.020, 0.07)
+}
+priv fn tail(p: math.Vec3) -> f32 {
+    let a = vec(TAIL_ROOT)
+    let w = vec(CLUB).sub(a)
+    let t = sat(p.sub(a).dot(w) / w.length_sq())
+    let d = p.distance(a.add(w.scale(t))) - mix(0.140, 0.085, t)
+    melt(d, egg(CLUB, [0.135, 0.130, 0.145]).off(p), 0.06)
+}
+priv fn paw(p: math.Vec3) -> f32 {
+    let d = egg(PAW, [0.175, 0.118, 0.170]).off(p)
+    std.f32.max(d, 0.004 - p.y)
+}
+priv fn foot(p: math.Vec3) -> f32 {
+    let d = egg(FOOT, [0.118, 0.078, 0.165]).off(p)
+    std.f32.max(d, 0.002 - p.y)
+}
+priv fn masses(p: math.Vec3) -> Masses {
+    let (fore, _) = leg(FORE, FORE_FAT, p)
+    let (hind, _) = leg(HIND, HIND_FAT, p)
+    Masses { trunk: trunk(p), head: head(p), tail: tail(p), fore: melt(fore, paw(p), 0.08), hind: melt(hind, foot(p), 0.06) }
+}
+/// Without his legs, which is what the shell lies on.
+priv fn torso(p: math.Vec3) -> f32 {
+    let q = v3(p.x.abs(), p.y, p.z)
+    melt(melt(trunk(q), head(q), 0.12), tail(q), 0.10)
+}
+/// How far `at` lies outside the skin, below zero inside.
+pub fn off(at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let m = masses(p)
+    let d = melt(melt(m.trunk, m.head, 0.12), m.tail, 0.10)
+    melt(melt(d, m.fore, 0.10), m.hind, 0.10)
+}
+
+priv fn slope(p: math.Vec3, f: math.Vec3 -> f32) -> math.Vec3 {
+    let e: f32 = 0.004
+    v3(f(p.add(v3(e, 0.0, 0.0))) - f(p.sub(v3(e, 0.0, 0.0))), f(p.add(v3(0.0, e, 0.0))) - f(p.sub(v3(0.0, e, 0.0))), f(p.add(v3(0.0, 0.0, e))) - f(p.sub(v3(0.0, 0.0, e)))).scale(0.5 / e)
+}
+/// The point of the skin next to `p`, and the way out there.
+pub fn land(p: math.Vec3) -> (math.Vec3, math.Vec3) { landed(p, { q => off(q) }) }
+/// The same without his legs.
+pub fn land_torso(p: math.Vec3) -> (math.Vec3, math.Vec3) { landed(p, { q => torso(q) }) }
+priv fn landed(p: math.Vec3, f: math.Vec3 -> f32) -> (math.Vec3, math.Vec3) {
+    let q = p
+    for _ in 0..3 {
+        let g = slope(q, f)
+        q = q.sub(g.scale(std.f32.clamp(f(q), -0.08, 0.08) / std.f32.max(g.length_sq(), 0.2)))
+    }
+    (q, unit3(slope(q, f)))
+}
+/// Where the way from `from` along `way` leaves his torso.
+pub fn leaves(from: math.Vec3, way: math.Vec3) -> math.Vec3 {
+    let t: f32 = 0.0
+    for _ in 0..60 {
+        let d = torso(from.add(way.scale(t)))
+        if d > -0.003 { return from.add(way.scale(t)) }
+        t += std.f32.max(-d * 0.8, 0.004)
+    }
+    from.add(way.scale(t))
+}
+
+/// The lower edge of the shell from the tail to the brow, every 0.15 metres from z = -0.85 on.
+const EDGE: [f32; 13] = [0.10, 0.27, 0.36, 0.40, 0.43, 0.46, 0.49, 0.52, 0.54, 0.555, 0.615, 0.690, 0.76]
+/// How far the shell reaches at a place: 1 under it, 0 where the coat begins.
+pub fn shell(at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    if p.z < -0.84 { return 1.0 }
+    let m = masses(p)
+    // Between the plates on the backs of his forepaws he glows too.
+    if m.fore < m.trunk - 0.06 && p.y < 0.36 {
+        let q = p.sub(vec(PAW))
+        return step01(-0.01, 0.02, q.y - 0.055 + 0.25 * q.z) * step01(-0.045, -0.015, q.z) * step01(0.150, 0.120, q.y) * step01(0.150, 0.125, q.x.abs()) * step01(0.150, 0.12, q.z)
+    }
+    let body = std.f32.min(m.trunk, std.f32.min(m.head, m.tail))
+    // The hind legs swing far, so the coat reaches higher there.
+    let legs = std.f32.min(m.fore, m.hind - 0.045)
+    step01(-0.012, 0.022, p.y - table(EDGE, (p.z + 0.85) / 1.8)) * step01(0.015, 0.065, legs - body) * step01(1.25, 1.45, p.distance(vec(EYE_AT)) / EYE_R)
+}
+/// How much of the open sky a place sees: the shell, the head and the legs shade what is below and between them.
+priv fn open(p: math.Vec3, n: math.Vec3) -> f32 {
+    let sum: f32 = 0.0
+    for d in [0.05f32, 0.12, 0.24] { sum += sat(off(p.add(n.scale(d))) / d) / 3.0 }
+    sum
+}
+
+/// What a point of the skin hangs on, see rig/rig.blood.
+pub fn hang(at: math.Vec3) -> Pull {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let other: u64 = if at.x < 0.0 { 1 } else { 0 }
+    let m = masses(p)
+    let body = std.f32.min(m.trunk, m.head)
+    let legs = std.f32.min(m.fore, m.hind)
+    if legs < std.f32.min(body, m.tail) + 0.03 {
+        let front = m.fore < m.hind
+        let first = (if front { FORELEG } else { HINDLEG }) + other * 3
+        let (_, u) = leg(if front { FORE } else { HIND }, if front { FORE_FAT } else { HIND_FAT }, p)
+        let sole = if front { paw(p) } else { foot(p) }
+        let (upper, _) = leg(if front { FORE } else { HIND }, if front { FORE_FAT } else { HIND_FAT }, p)
+        if sole < upper || u > 1.62 { return Pull { a: first + 1, b: first + 2, k: std.f32.max(step01(1.62, 1.95, u), step01(0.02, -0.01, sole - upper)) } }
+        if u > 0.6 { return Pull { a: first, b: first + 1, k: step01(0.65, 1.35, u) } }
+        // Where it grows out of the body it stays with the body.
+        return Pull { a: if front { CHEST } else { ROOT }, b: first, k: step01(-0.03, 0.10, body - legs) * step01(-0.1, 0.45, u + 0.12) }
+    }
+    trunk_hang(p, m)
+}
+/// The same for what lies on his torso, however near a leg is.
+pub fn hang_torso(at: math.Vec3) -> Pull { let p = v3(at.x.abs(), at.y, at.z); trunk_hang(p, masses(p)) }
+priv fn trunk_hang(p: math.Vec3, m: Masses) -> Pull {
+    let body = std.f32.min(m.trunk, m.head)
+    if m.tail < body { return Pull { a: TAIL, b: TAIL + 1, k: step01(-0.84, -0.94, p.z) } }
+    if p.z < -0.55 { return Pull { a: ROOT, b: TAIL, k: step01(0.10, -0.02, m.tail - body) } }
+    if p.z < 0.22 { return Pull { a: ROOT, b: CHEST, k: step01(-0.34, 0.20, p.z) } }
+    Pull { a: CHEST, b: HEAD, k: step01(0.10, -0.06, m.head - m.trunk) }
+}
+
+@derive(Copy)
+priv struct Grid { cell: f32, low: math.Vec3, nx: u64, ny: u64, nz: u64 }
+priv fn Grid.at(g: Grid, i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - g.nx.to_f32() * 0.5) * g.cell, g.low.y + j.to_f32() * g.cell, g.low.z + k.to_f32() * g.cell) }
+
+/// The skin, from squares of about `cell` metres. Returns the points of its net: the coat grows on them.
+pub fn Mesh.skin(mut c: Mesh, cell: f32) -> u64 {
+    let half = (0.86 / cell).to_u64() + 1
+    let g = Grid { cell, low: v3(0.0, -0.10, -1.26), nx: half * 2 + 1, ny: (1.26 / cell).to_u64() + 1, nz: (2.32 / cell).to_u64() + 1 }
+    let sy = g.nx + 1
+    let sz = sy * (g.ny + 1)
+    let field: Vec<f32> = Vec.filled(sz * (g.nz + 1), 1.0f32)
+    // Blocks of the grid that lie well inside or outside need no closer look.
+    for bz in 0..=g.nz / 4 {
+        for by in 0..=g.ny / 4 {
+            for bx in 0..=g.nx / 4 {
+                let d = off(g.at(bx * 4, by * 4, bz * 4).add(math.Vec3.splat(cell * 1.5)))
+                for k in bz * 4..std.num.min(bz * 4 + 4, g.nz + 1) {
+                    for j in by * 4..std.num.min(by * 4 + 4, g.ny + 1) {
+                        for i in bx * 4..std.num.min(bx * 4 + 4, g.nx + 1) { field[k * sz + j * sy + i] = if d.abs() > cell * 8.0 { d } else { off(g.at(i, j, k)) } }
+                    }
+                }
+            }
+        }
+    }
+    // One point in every cell that the skin passes through, moved onto the skin.
+    let none: u32 = 0xffffffff
+    let point: Vec<u32> = Vec.filled(field.len(), none)
+    for k in 0..g.nz {
+        for j in 0..g.ny {
+            for i in 0..g.nx {
+                let here = k * sz + j * sy + i
+                let sum = math.Vec3.ZERO
+                let cuts: f32 = 0.0
+                for e in 0..12 {
+                    let axis = e / 4
+                    let a = e & 1
+                    let b = (e >> 1) & 1
+                    let x: u64 = if axis == 0 { 0 } else { a }
+                    let y: u64 = if axis == 0 { a } else if axis == 1 { 0 } else { b }
+                    let z: u64 = if axis == 2 { 0 } else { b }
+                    let from = here + x + y * sy + z * sz
+                    let to = from + (if axis == 0 { 1 } else if axis == 1 { sy } else { sz })
+                    if (field[from] < 0.0) == (field[to] < 0.0) { continue }
+                    let p = g.at(i + x, j + y, k + z)
+                    let q = g.at(i + x + (if axis == 0 { 1 } else { 0 }), j + y + (if axis == 1 { 1 } else { 0 }), k + z + (if axis == 2 { 1 } else { 0 }))
+                    sum = sum.add(p.lerp(q, field[from] / (field[from] - field[to])))
+                    cuts += 1.0
+                }
+                if cuts == 0.0 { continue }
+                let start = sum.scale(1.0 / cuts)
+                let (p, n) = land(start)
+                // Where the skin is sharply bent the way onto it may overshoot.
+                let p = if p.distance_sq(start) > cell * cell { start } else { p }
+                let pull = hang(p)
+                point[here] = c.vertex(Vertex { pos: p, normal: n, spot: v3(shell(p), 0.0, 0.0), kind: HIDE, part: part_of(pull), leaf: [open(p, n), 0.0], pull })
+            }
+        }
+    }
+    // A square around every grid line that the skin cuts.
+    for k in 1..g.nz {
+        for j in 1..g.ny {
+            for i in 1..g.nx {
+                let here = k * sz + j * sy + i
+                for axis in 0..3 {
+                    let step = if axis == 0 { 1 } else if axis == 1 { sy } else { sz }
+                    if (field[here] < 0.0) == (field[here + step] < 0.0) { continue }
+                    let a = if axis == 0 { sy } else { 1 }
+                    let b = if axis == 2 { sy } else { sz }
+                    let q: [u32; 4] = [point[here - a - b], point[here - b], point[here], point[here - a]]
+                    if q[0] == none || q[1] == none || q[2] == none || q[3] == none { continue }
+                    for v in [0u64, 1, 2, 0, 2, 3] { c.index.push(q[v]) }
+                }
+            }
+        }
+    }
+    c.verts.len()
+}
+/// The part of him that hangs on these joints.
+pub fn part_of(p: Pull) -> u8 {
+    let j = if p.k > 0.5 { p.b } else { p.a }
+    if j == HEAD { HEAD_PART } else if j >= FORELEG { FEET } else if j >= TAIL { TAIL_PART } else { BODY }
+}
