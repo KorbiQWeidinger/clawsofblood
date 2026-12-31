@@ -73,7 +73,7 @@ pub struct Attack {
     /// How large the attacker is, in metres to a unit of its mesh, and how much its attacks take, in parts of `hurt`.
     pub unit: f32 = 0.30
     pub might: f32 = 1.0
-    /// How high it goes, for attacks that need to know.
+    /// How high it goes, for attacks that need to know: a dash the height of its arc for each metre of its way.
     pub high: f32 = 0.0
     /// It can't work here: it is tried, nothing comes of it, and nobody is hit.
     pub fails: bool = false
@@ -106,6 +106,12 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
     [d.x + (sy * ahead * f.unit).to_f64(), d.y + (up * f.unit).to_f64(), d.z - (cy * ahead * f.unit).to_f64()]
 }
 
+/// The middle of its body, which is what a dash throws.
+priv fn Dragon.middle(d: Dragon) -> [f64; 3] {
+    let f = form(d.form)
+    [d.x, d.y + (f.unit * f.soles).to_f64(), d.z]
+}
+
 /// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it. `near` decides
 /// whether it can work here.
 pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
@@ -114,8 +120,9 @@ pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near
     let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
     if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
     d.stamina -= cost
-    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: d.mouth(), ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
     a.fails = fails
+    if kind == WAVE_DASH { a.high = WAVE_HIGH }
     true
 }
 /// How attack `kind` of this book aims. A wave runs along the ground or the water, and so does whoever rides one, unless it flies.
@@ -196,7 +203,7 @@ pub fn Attack.touch(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
 /// How the wave dash, the ring wave and the tsunami push whom they reach, and for how many seconds they paralyze him.
 pub fn Attack.push(a: Attack, l: Life) -> (math.Vec3, f32) {
     match a.kind {
-        WAVE_DASH => (a.way.scale(8.0), 0.3),
+        WAVE_DASH => (a.way.scale(WAVE_PUSH), WAVE_STUN),
         RING_WAVE => {
             let to = a.to(l)
             let far = std.f32.max(to.length(), 0.01)
@@ -216,13 +223,13 @@ pub fn Attack.take(a: Attack, parts: u32, missed: bool, push: math.Vec3, stun: f
 }
 
 /// What the page and the game draw from: 16 numbers.
-///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target
+///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target; for a dash how much higher the ground has led it, which the game writes
 ///     7 to 9 where it began, seen from (x, y, z)   10 how high the ground was there, seen from y   11 the unit of the attacker   12 its number   13 windup   14 lasts   15 how high it goes, -1 if it fails
 pub const SHOWN: u64 = 16
 pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
     let k = a.facts
     let all: [f32; 16] = [
-        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, a.finds.to_f32(),
+        if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, if a.kind == WAVE_DASH { 0.0 } else { a.finds.to_f32() },
         (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), a.unit, (a.mark % 97).to_f32(), k.windup, k.lasts, if a.fails { -1.0 } else { a.high },
     ]
     for i in 0..16 { out[at + i] = all[i] }
