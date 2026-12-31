@@ -70,15 +70,31 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
-      title: 'Breach', word: 'breach', kind: 'Coralray', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Hiss and spit', 'A breath hisses in, the tongue snaps, and the coal flies off with a rush.']],
+    },
+    {
+      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 22, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Growling fire', 'A growl from the snake’s throat, with the flames over it.']],
+    },
+    {
+      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 23, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Volcano', 'The ground growls, a deep blow rolls on, and stones rain down.']],
+    },
+    {
+      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 24, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
+    },
+    {
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
     },
     {
-      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 22, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
     },
     {
-      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 23, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
     },
     {
