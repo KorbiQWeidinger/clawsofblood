@@ -116,7 +116,7 @@ void main(){
       // The nose, dark and shaped like a heart, and the line of the mouth, which rises to its corners.
       float nx=abs(vAt.x)/NOSE_AT.z, front=smoothstep(.45,.75,m.y); float pad=smoothstep(.06,-.03,length(vec2(nx*1.55,(m.x-.42)*2.0+.62*nx))-.52)*front; mid=mix(mid,vec3(.085,.065,.085),pad); light=mix(light,vec3(.42,.38,.44),pad); dark=mix(dark,vec3(.02),pad); gloss=.6*pad;
       float hole=smoothstep(.17,.08,length(vec2((nx-.20)*1.2,(m.x-.42+.05)*2.)))*front; mid*=1.-.85*hole; light*=1.-.85*hole;
-      float line=max(smoothstep(.070,.025,abs(m.x+.36-(stage==0?.42:.16)*nx*nx))*smoothstep(.90,.76,nx)*step(-.35,m.y),smoothstep(.055,.02,nx)*smoothstep(-.42,-.34,m.x)*smoothstep(.12,.0,m.x)*front); mid*=1.-.75*line; light*=1.-.7*line; dark*=1.-.5*line;
+      float line=max(smoothstep(.070,.025,abs(m.x+.36-(stage==0?.42:-.05)*nx*nx))*smoothstep(.90,.76,nx)*step(-.35,m.y),smoothstep(.055,.02,nx)*smoothstep(-.42,-.34,m.x)*smoothstep(.12,.0,m.x)*front); mid*=1.-.75*line; light*=1.-.7*line; dark*=1.-.5*line;
       // He blushes a little.
       if(stage==0){ float blush=smoothstep(1.1,.2,length(e-vec3(.55,-1.55,-.2))); mid=mix(mid,chalk(vec3(.88,.55,.45)),.35*blush*(1.-shade)); }
     }
@@ -128,8 +128,9 @@ void main(){
     float w=abs(grain(q+vSeed*7.,Rn,11.*K)-.5), px=fwidth(w), crack=smoothstep(.014+px,.0,w)*smoothstep(.45,.62,vn(q.xy*9.+vSeed*20.));
     if(pale){ dark=chalk(vec3(.45,.32,.27)); mid=chalk(mix(vec3(.72,.59,.46),vec3(.88,.77,.63),g)*mix(.92,1.06,vSeed)); light=chalk(vec3(1.,.94,.82)); rim=.45; }
     else { dark=slate(vec3(.080,.072,.112)); mid=slate(mix(vec3(.190,.190,.240),vec3(.315,.312,.378),g)*mix(.82,1.18,vSeed)); light=slate(vec3(.60,.60,.685)); if(kin[2].x>3.){ mid=mid/(.42+mid)*1.12; light=light/(.55+light)*1.35; dark=dark/(.4+dark); } }
-    pit*=pale?.35:1.; mid*=1.-.25*pit; light*=1.-.22*pit; mid*=1.-.40*crack; light*=1.-.35*crack; gloss=pale?.1:.28;
-    float foot=1.-h; mid*=mix(.62,1.,smoothstep(.0,.45,h)); light*=mix(.55,1.,smoothstep(.0,.45,h));
+    pit*=pale?.35:1.; mid*=1.-.25*pit; light*=1.-.22*pit; mid*=1.-.40*crack; light*=1.-.35*crack; gloss=pale?.1:.16;
+    // Dark at its foot, where the next one shades it, and worn pale along the edge.
+    float foot=1.-h, worn=smoothstep(.45,.66,h+.22*(g-.5))*smoothstep(.99,.78,h)*(pale?.5:1.); mid*=mix(.45,1.,smoothstep(.0,.55,h))*(1.+.55*worn); light*=mix(.45,1.,smoothstep(.0,.55,h))*(1.+.16*worn);
     if(!pale) add+=glow(.30+.10*beat+.35*SHINE)*sq(smoothstep(.45,1.,foot))*(.85+.5*SHINE)+DEEP*.28*smoothstep(.1,.9,foot)*(1.+SHINE)+glow(.4+.4*SHINE)*crack*SHINE*.7;
   } else if(vKind==3){
     // Horns: bands of red and pale rock, laid down one after the other.
@@ -152,7 +153,7 @@ void main(){
     float top=mix(stage==0?.74-.22*k.x*k.x+.10*k.x:.36+.42*k.x-.20*k.x*k.x,-.42,shut), under=mix(stage==0?-.74+.16*k.x*k.x:-.60+.14*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
     vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.03,-.02); float r=length(w)*(stage==0?1.02:1.08), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*37.+sin(ang*11.)*2.);
     vec3 iris=mix(vec3(.50,.17,.02),vec3(1.,.66,.13),smoothstep(.45,-.55,w.y))*(.78+.26*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(1.,.86,.36),smoothstep(.52,.26,r)*.35); iris*=1.+vec3(.0,.18,.25)*kin[2].w; iris=mix(iris,vec3(.16,.05,.01),smoothstep(.58,.70,r));
-    vec3 c=mix(vec3(.018,.008,.012),iris,smoothstep(.40,.44,r)); c=mix(c,vec3(.93,.88,.82),smoothstep(.70,.75,r)); c*=mix(.40,1.,smoothstep(-.02,.36,top-k.y));
+    vec3 c=mix(vec3(.018,.008,.012),iris,smoothstep(stage==0?.40:.33,stage==0?.44:.37,r)); c=mix(c,vec3(.93,.88,.82),smoothstep(.70,.75,r)); c*=mix(.40,1.,smoothstep(-.02,.36,top-k.y));
     vec2 z=k-vec2(-.17*m-.06,.24); c=mix(c,vec3(1.,.99,.96),smoothstep(1.15,.90,length(z/vec2(.150,.135)))); c+=vec3(.9,.75,1.)*smoothstep(1.2,.2,length((k-vec2(.16,-.36))/vec2(.18,.09)))*.35;
     vec3 lid=slate(mix(vec3(.10,.09,.13),vec3(.42,.42,.49),sat(dot(N,key)*.6+.4))); lid=mix(vec3(.020,.012,.020),lid,smoothstep(.05,.15,over)); lid=mix(lid,vec3(.03,.02,.03),smoothstep(.35,.05,front));
     o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;

@@ -60,7 +60,7 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // The rock, wide enough for all of them.
-      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[31] = Number(line === 'slizzle' || line === 'pebbleat');
+      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[30] = Number(line === 'pebbleat'); fx[31] = Number(line === 'slizzle' || line === 'pebbleat');
       gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.u('lens'), false, wide); gl.uniform3f(ground.u('eye'), l.eye[0] / 1.9, l.eye[1], l.eye[2]); gl.uniform3f(ground.u('now'), 0, 0, h); gl.uniform4fv(ground.u('kin'), kin); gl.uniform4fv(ground.u('fx'), fx); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, GROUND);
       all[0].form.sky(l);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, true); gl.depthMask(true); gl.disable(gl.BLEND);
