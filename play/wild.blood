@@ -852,12 +852,12 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
 
 /// Lets everybody see it when attack `a` of wild one `i` has hit nobody.
 priv fn Flock.went_past(mut f: Flock, i: u64, mut a: hoozap_moves.Attack, mut g: Guest) {
-    let who = misses(mut a, f.all[i].mind.foe)
+    if !misses(mut a) { return }
+    let lives: Vec<hoozap_moves.Life> = [g.me.life(g.bird, g.attack)]
+    for w in f.all { lives.push(w.me.life(w.bird, w.attack)) }
+    let who = passed_by(a, f.all[i].mind.foe, lives)
     if who == 0 { return }
-    if who == g.me.who {
-        if !g.me.alive() { return }
-        g.me.slipped = 0.0
-    } else { f.slips(who) }
+    if who == g.me.who { g.me.slipped = 0.0 } else { f.slips(who) }
     f.all[i].me.astray = 0.0
 }
 

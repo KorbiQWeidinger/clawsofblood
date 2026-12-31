@@ -243,11 +243,17 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                     }
                 }
             }
-            let missed = misses(mut a, if q.all[i].angry < ANGRY { who } else { 0 })
-            if missed != 0 {
-                q.all[i].me.astray = 0.0
-                if missed == who { me.slipped = 0.0 } else { q.slips(missed) }
-                hit = hit || missed == who
+            if misses(mut a) {
+                let lives = q.lives()
+                let mine = me.life(b, mine)
+                mine.who = who
+                lives.push(mine)
+                let missed = passed_by(a, if q.all[i].angry < ANGRY { who } else { 0 }, lives)
+                if missed != 0 { q.all[i].me.astray = 0.0 }
+                if missed == who {
+                    me.slipped = 0.0
+                    hit = true
+                } else { q.slips(missed) }
             }
             if k < 2 { q.all[i].past[k] = a } else { q.all[i].attack = a }
         }
