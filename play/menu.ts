@@ -61,54 +61,57 @@ const Menu = (() => {
   // His type stands after the name as a drop of its own.
   const element = document.createElement('div'); element.className = 'element'; element.innerHTML = '<div class="ring" role="img"><i></i></div>';
   const who = () => { const d = document.createElement('div'), type = Forms.type(Beast.species(Collection.worn())); d.className = 'name'; d.innerHTML = '<b></b>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; element.querySelector('i')!.className = type.name.toLowerCase(); Rings.full(element.firstElementChild as HTMLElement, () => Forms.type(Beast.species(Collection.worn())).blood); element.firstElementChild!.setAttribute('aria-label', `Type ${type.name}`); d.append(element); return d; };
-  /** His forms, as soon as there is more than one. In a fight he stays as he is. */
+  /** The looks of his creatures are asked for once at a time. */
   let asking: Promise<void> | null = null;
   /** His creatures, one of each species: the one he was last, on this visit. */
   const lately = new Map<number, number>();
   const GREY: Blood = { clears: [.62, .66, .70], body: [.16, .17, .19], metal: 0 }, DARK: Blood = { clears: [.10, .11, .13], body: [.02, .02, .03], metal: 0 };
+  // The glass of each drop in a grid is kept by its key while the page is built again, so that it does not fade in anew.
+  const glass = new Map<string, HTMLElement>(), pending = new Map<Element, (img: HTMLImageElement) => void>();
+  let eye: IntersectionObserver | null = null;
   /**
    * Somebody in a drop, for a grid of them: his face in the glass over a little blood, his name below. `look` is '' for one
    * of his own, 'met' for one he has only come across and 'unknown' for a shadow, which has a question mark for a face.
+   * `face` draws him as soon as the drop is in sight.
    */
-  const drop = (look: string, name: string, more: string, blood: Blood, face: ((img: HTMLImageElement) => void) | null, go: () => void) => {
-    const b = make(look, '<div class="ring"></div><b></b><i></i>', go), ring = b.firstElementChild as HTMLElement; b.children[1].textContent = name; b.children[2].textContent = more;
-    if (face) ring.append(faces.face()); else ring.innerHTML = '<b>?</b>'; Rings.full(ring, blood, look === 'unknown' ? 0 : .1); return b;
+  const drop = (key: string, look: string, name: string, more: string, blood: Blood, face: ((img: HTMLImageElement) => void) | null, go: () => void) => {
+    const b = make(look, '<b></b><i></i>', go), old = glass.get(key), ring = old ?? document.createElement('div'); b.children[0].textContent = name; b.children[1].textContent = more; b.dataset.name = key; b.prepend(ring);
+    if (!old) { ring.className = 'ring'; glass.set(key, ring); }
+    if (!face) ring.innerHTML = '<b>?</b>'; else { if (!ring.querySelector('img')) ring.replaceChildren(faces.face()); pending.set(b, face); }
+    Rings.full(ring, blood, look === 'unknown' ? 0 : .1); return b;
   };
   const no = (b: HTMLElement) => { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); };
-  let eye: IntersectionObserver | null = null;
-  /** A grid of drops. With hundreds of them only the faces in sight are drawn: `faces` has one for each drop that has a face. */
-  const grid = (label: string, all: HTMLElement[], draw: Map<Element, (img: HTMLImageElement) => void>) => {
+  /** A grid of drops. With hundreds of them only the faces in sight are drawn. */
+  const grid = (label: string, all: HTMLElement[]) => {
     const box = document.createElement('div'); box.className = 'dex'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); box.append(...all);
     const see = eye ??= new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const img = e.target.querySelector('img'); if (img) pending.get(e.target)?.(img); pending.delete(e.target); see.unobserve(e.target); } }, { root: body, rootMargin: '200px' });
-    for (const [e, f] of draw) { pending.set(e, f); see.observe(e); } return box;
+    for (const e of all) if (pending.has(e)) see.observe(e); return box;
   };
-  const pending = new Map<Element, (img: HTMLImageElement) => void>();
   /**
    * Every creature there is, in the order of their numbers, each in a drop (Korbi, 31 December 2026): those he has in
    * colour, with how many; those he has only come across grey; all others dark, without a name. A press on one of his own
    * goes one level deeper, to that species, and he becomes one of them; in a fight only his own species opens.
    */
   const species = () => {
-    const all = Collection.list(), worn = Collection.worn(), now = Beast.species(worn), draw = new Map<Element, (img: HTMLImageElement) => void>(); lately.set(now, worn);
+    const all = Collection.list(), worn = Collection.worn(), now = Beast.species(worn); lately.set(now, worn);
     return grid('Creatures', Forms.SPECIES.map(s => {
       const mine = all.filter(w => Beast.species(w) === s), one = mine.find(w => w === lately.get(s)) ?? mine[0], known = Collection.knows(s), name = known ? Forms.of(one === undefined ? s * 3 : Forms.wants(one)).name : '???';
-      const b = drop(mine.length ? '' : known ? 'met' : 'unknown', name, mine.length > 1 ? `×${mine.length}` : '', mine.length ? Forms.type(s).blood : known ? GREY : DARK, known ? img => one === undefined ? faces.form(img, s * 3, 0) : faces.into(img, one) : null, () => { if (s !== now) { if (Fights.on) return no(b); Collection.wear(one!); } go('kind'); });
-      if (mine.length) b.setAttribute('aria-pressed', String(s === now)); else b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-label', mine.length ? `${name}, ${mine.length}` : known ? `${name}, seen` : 'Unknown'); const f = known ? (img: HTMLImageElement) => one === undefined ? faces.form(img, s * 3, 0) : faces.into(img, one) : null; if (f) draw.set(b, f); else draw.delete(b);
+      const b = drop(`species ${s}`, mine.length ? '' : known ? 'met' : 'unknown', name, mine.length > 1 ? `×${mine.length}` : '', mine.length ? Forms.type(s).blood : known ? GREY : DARK, known ? img => one === undefined ? faces.form(img, s * 3, 0) : faces.into(img, one) : null, () => { if (s !== now) { if (Fights.on) return no(b); Collection.wear(one!); } go('kind'); });
+      if (mine.length) b.setAttribute('aria-pressed', String(s === now)); else b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-label', mine.length ? `${name}, ${mine.length}` : known ? `${name}, seen` : 'Unknown');
       return b;
-    }), draw);
+    }));
   };
   /** The forms of his species that are open to him, each in a drop. A press takes it, but not in a fight. */
   const forms = () => {
-    const worn = Collection.worn(), open = Forms.open(), draw = new Map<Element, (img: HTMLImageElement) => void>(), type = Forms.type(Beast.species(worn)).blood;
-    const box = grid('Forms', open.map(f => { const b = drop('', Forms.of(f).name, '', type, () => {}, () => { if (Fights.on) return no(b); Forms.choose(f); redraw(); }); b.setAttribute('aria-pressed', String(Forms.want() === f)); draw.set(b, img => faces.form(img, f, Beast.seed(worn))); return b; }), draw);
-    box.hidden = open.length < 2; return box;
+    const worn = Collection.worn(), type = Forms.type(Beast.species(worn)).blood;
+    return grid('Forms', Forms.open().map(f => { const b = drop(`form ${f}`, '', Forms.of(f).name, '', type, img => faces.form(img, f, Beast.seed(worn)), () => { if (Fights.on) return no(b); Forms.choose(f); redraw(); }); b.setAttribute('aria-pressed', String(Forms.want() === f)); return b; }));
   };
   /** All he has of his species, the rarest first, each in a drop. A press makes him that one, but not in a fight. */
   const yours = () => {
-    const worn = Collection.worn(), seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(worn)), draw = new Map<Element, (img: HTMLImageElement) => void>(), type = Forms.type(Beast.species(worn)).blood;
-    if (seeds.some(s => !faces.get(s))) { asking ??= faces.know(seeds).then(() => { asking = null; if (seeds.every(s => faces.get(s))) redraw(); }, e => { asking = null; console.error('looks', e); }); return document.createElement('div'); }
+    const worn = Collection.worn(), seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(worn)), type = Forms.type(Beast.species(worn)).blood;
+    if (seeds.some(s => !faces.get(s))) { asking ??= faces.know(seeds).then(() => { asking = null; redraw(); }, e => { asking = null; console.error('looks', e); }); return document.createElement('div'); }
     const look = (s: number) => faces.look(s, faces.get(s)!.kind);
-    return grid('Yours', [...seeds].sort((a, b) => look(b).rarity - look(a).rarity).map(s => { const b = drop('', look(s).name, RARITIES[look(s).rarity], type, () => {}, () => { if (Fights.on) return no(b); Collection.wear(s); redraw(); }); b.setAttribute('aria-pressed', String(s === worn)); draw.set(b, img => faces.into(img, s)); return b; }), draw);
+    return grid('Yours', [...seeds].sort((a, b) => look(b).rarity - look(a).rarity).map(s => { const b = drop(`one ${s}`, '', look(s).name, RARITIES[look(s).rarity], type, img => faces.into(img, s), () => { if (Fights.on) return no(b); Collection.wear(s); redraw(); }); b.setAttribute('aria-pressed', String(s === worn)); return b; }));
   };
   // A level gives two points. Where they go is chosen on the first screen, whenever the player likes.
   const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Rest', 3], ['Health', 0, 'health'], ['Heal', 2], ['Attack', 5], ['Speed', 4]];
@@ -130,7 +133,7 @@ const Menu = (() => {
     const worn = Collection.worn(), seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(worn)), box = document.createElement('div'), open = Forms.open(), at = open.indexOf(Forms.want()); box.className = 'turns';
     // The form he is, as soon as he has become more than one (Korbi, 31 December 2026: it must not be missing here).
     if (open.length > 1) box.append(turn('Form', Forms.of(Forms.want()).name, open.length, at, () => { Forms.choose(open[(at + 1) % open.length]); }, '', true));
-    if (seeds.some(s => !faces.get(s))) { asking ??= faces.know(seeds).then(() => { asking = null; if (now === 'home' && seeds.every(s => faces.get(s))) redraw(); }, e => { asking = null; console.error('looks', e); }); return box; }
+    if (seeds.some(s => !faces.get(s))) { asking ??= faces.know(seeds).then(() => { asking = null; redraw(); }, e => { asking = null; console.error('looks', e); }); return box; }
     const rarity = (s: number) => faces.look(s, faces.get(s)!.kind).rarity, groups = RARITIES.map((_, r) => seeds.filter(s => rarity(s) === r)), had = groups.flatMap((g, r) => g.length ? [r] : []), r = rarity(worn), mine = groups[r], i = mine.indexOf(worn);
     box.append(turn('Rarity', RARITIES[r], had.length, had.indexOf(r), () => { Collection.wear(groups[had[(had.indexOf(r) + 1) % had.length]][0]); }, '', true),
       turn('Look', faces.look(worn, faces.get(worn)!.kind).name, mine.length, i, () => { Collection.wear(mine[(i + 1) % mine.length]); }, '', true));
@@ -157,7 +160,7 @@ const Menu = (() => {
   /** Every creature there is. */
   const creatures: MenuPage = { key: 'creatures', name: 'Creatures', build(page) { page.append(species()); } };
   /** One level deeper: the species he is, its forms and all he has of it. */
-  const kind: MenuPage = { key: 'kind', name: 'Creature', under: 'creatures', says: () => Forms.of(Beast.species(Collection.worn()) * 3).name, build(page) { page.append(forms(), yours()); } };
+  const kind: MenuPage = { key: 'kind', name: 'Creature', under: 'creatures', says: () => Forms.of(Beast.species(Collection.worn()) * 3).name, build(page) { if (Forms.open().length > 1) page.append(forms()); page.append(yours()); } };
 
   // Controls
   const GESTURES: Record<string, string> = {
@@ -202,13 +205,13 @@ const Menu = (() => {
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {
-    const p = page(now); switches = []; back.textContent = now === 'home' ? 'Close' : 'Back'; menu.dataset.page = now; menu.setAttribute('aria-label', p.name);
-    const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.says?.() || p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); refresh();
+    const p = page(now); switches = []; eye?.disconnect(); pending.clear(); back.textContent = now === 'home' ? 'Close' : 'Back'; menu.dataset.page = now; menu.setAttribute('aria-label', p.name);
+    const fresh = document.createElement('div'); fresh.className = 'dock'; if (now !== 'home') { const h = document.createElement('h1'); h.className = 'name'; h.innerHTML = '<b></b>'; h.firstElementChild!.textContent = p.says?.() || p.name; fresh.append(h); } p.build(fresh); body.replaceChildren(fresh); for (const [k, e] of glass) if (!e.isConnected) glass.delete(k); refresh();
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
   // It begins on the look that is worn, if that is on the screen.
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? body.querySelector<HTMLElement>('[aria-pressed=true]') ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? body.querySelector<HTMLElement>('[aria-pressed=true]') ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first !== back) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.dataset.name ?? e.getAttribute('aria-label') ?? e.textContent;
   // On these screens buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
