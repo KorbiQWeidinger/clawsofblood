@@ -13,13 +13,13 @@ type Painter = (vertex: number, fragment: number) => Paint;
 const Births = (() => {
   /** How a species appears: the shaders of its particles and of its ribbons (`shader` and `entrance` in play/look.blood), how many
    *  of each, and its call. `sky: false` is for one who comes without lightning from the sky, `strike` what is heard at that
-   *  moment instead of thunder. `gone` is the shader of its departure when it is beaten (`departure` in play/look.blood) and
+   *  moment instead of thunder, `lead: 0` when that sound begins with its blow. `gone` is the shader of its departure when it is beaten (`departure` in play/look.blood) and
    *  `dust` how many particles that has. */
-  type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string; gone: number; dust: number };
+  type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string; lead?: 0; gone: number; dust: number };
   // One line for each species; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
   const WAYS: Record<string, Way> = {
     hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello', gone: 300, dust: 500 },
-    joltlynx: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'lynx.pounce', gone: 300, dust: 500 },
+    joltlynx: { sparks: 204, count: 1300, threads: 205, many: 40, call: 'lynx.pounce', sky: false, strike: 'lynx.landing', lead: 0, gone: 300, dust: 500 },
     slizzle: { sparks: 200, count: 1500, threads: 201, many: 28, call: 'snake.spit', sky: false, strike: 'snake.eruption', gone: 301, dust: 900 },
     puddrake: { sparks: 202, count: 1400, threads: 203, many: 36, call: 'dragon.drop-shot', sky: false, strike: 'dragon.ring-wave', gone: 302, dust: 800 },
   };
@@ -95,8 +95,8 @@ const Births = (() => {
       for (const b of shown) {
         look(b); const s = clock - b.at, near = Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z), metres = Math.max(25, near);
         // Thunder comes from the sky, far away; what a line has instead is heard from its place, and begins `LEAD` before the blow.
-        const { strike } = WAYS[b.species];
-        if (!b.told && s >= STRIKE - (strike ? LEAD : 0)) { b.told = 1; window.Sound?.play(strike ?? 'forest.thunder', { metres: strike ? Math.max(5, near) : metres, wait: true }); }
+        const { strike, lead = LEAD } = WAYS[b.species];
+        if (!b.told && s >= STRIKE - (strike ? lead : 0)) { b.told = 1; window.Sound?.play(strike ?? 'forest.thunder', { metres: strike ? Math.max(5, near) : metres, wait: true }); }
         if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; if (metres < 60) window.Sound?.play(WAYS[b.species].call, { wait: true }); }
       }
       shown = shown.filter(b => { if (b.phase < 3) return true; forget(b); return false; });
