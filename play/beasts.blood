@@ -102,18 +102,27 @@ const BOWS: f32 = 0.80
 const KEEPS: f32 = 0.34
 /// Over the ground nobody is reached who is higher than this, in metres.
 const TALL: f32 = 2.4
-/// Whoever is lower than this above the snake's feet is hit from the ground, in metres.
-const LOW_ENOUGH: f64 = 3.0
 /// How late fire still counts as just arrived, in seconds.
 const DELAY: f32 = 0.1
-/// A shot that misses goes this far past.
-const PAST: f32 = 1.6
+/// How far beside its target each goes when it misses: so far that nothing of what is seen touches him. A shot goes over him,
+/// at half of it to the side; the breath goes aside by an angle.
+const CLEARS: f32 = 1.9
+const ASTRAY: f32 = 0.80
+priv fn past_by(kind: u32) -> f32 { if kind == slizzle_moves.METEOR { 7.5 } else if kind == slizzle_moves.ERUPTION { 4.0 } else { CLEARS * 0.5 } }
 
 /// Plans attack `kind` of any family, see `Attack.plan_at`.
 pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
     let of = facts(kind)
-    if of.place != hoozap_moves.DASH { return a.find(kind, of, b, lives, kept) }
+    if of.place != hoozap_moves.DASH {
+        let p = a.find(kind, of, b, lives, kept)
+        if kind == slizzle_moves.FLAME_BREATH {
+            // On which side the breath goes past him: the one he comes from, or he would fly into it.
+            p.finds = 0
+            for l in lives { if l.who == p.aimed && p.ways[0].x * l.go.z - p.ways[0].z * l.go.x < 0.0 { p.finds = 1 } }
+        }
+        return p
+    }
     // A dash over the ground: where the stick points, or to whoever is there.
     let yaw = if wish.go > 0.1 { wish.aim } else { b.yaw }
     let (s, c) = std.f32.sin_cos(yaw)
@@ -122,7 +131,9 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     if of.hurt == 0 { return p }
     let best = of.reach
     for l in lives {
-        let to = math.Vec3.new((l.x - b.x).to_f32(), 0.0, (l.z - b.z).to_f32())
+        // Where he will be when it comes by.
+        let soon = of.windup + 0.15
+        let to = math.Vec3.new((l.x - b.x).to_f32() + l.go.x * soon, 0.0, (l.z - b.z).to_f32() + l.go.z * soon)
         let far = to.length()
         if l.health <= 0 || far < 0.3 || far > best || (l.y - b.y).to_f32().abs() > TALL { continue }
         let on = to.scale(1.0 / far)
@@ -134,7 +145,7 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
         p.far = std.f32.min(far + 1.2, of.reach)
         // Past him, on the side he comes from.
         let side = if on.x * l.go.z - on.z * l.go.x > 0.0 { -1.0 } else { 1.0f32 }
-        let bent = if p.missed { side * std.f32.atan((l.wide + 1.2) / far) } else { 0.0 }
+        let bent = if p.missed { side * std.f32.atan((l.wide + 1.8) / far) } else { 0.0 }
         let (sb, cb) = std.f32.sin_cos(bent)
         p.ways = [math.Vec3.new(on.x * cb - on.z * sb, 0.0, on.z * cb + on.x * sb); 4]
     }
@@ -156,14 +167,20 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
         let at = a.now
         // One that goes past does so where everybody can see it.
         if a.missed && a.of.place != hoozap_moves.DASH {
-            at[0] += (std.f32.cos(yaw) * PAST).to_f64()
-            at[2] -= (std.f32.sin(yaw) * PAST).to_f64()
+            let by = past_by(a.kind)
+            at[0] += (std.f32.cos(yaw) * by).to_f64()
+            at[2] -= (std.f32.sin(yaw) * by).to_f64()
+            if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
+            if a.kind == slizzle_moves.FLAME_BREATH {
+                let (si, co) = std.f64.sin_cos((if a.finds == 1 { ASTRAY } else { -ASTRAY }).to_f64())
+                let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
+                at = [s.x + dx * co - dz * si, a.now[1], s.z + dz * co + dx * si]
+            }
         }
-        // Fire from the ground comes from the ground, unless he flies high above it.
-        if a.of.place == hoozap_moves.BLOW { at[1] = if at[1] - s.y < LOW_ENOUGH { s.y } else { at[1] - 1.0 } }
-        if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH || a.kind == slizzle_moves.FLAME_BREATH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
+        if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
         slizzle_moves.Attack {}.begin(a.kind, s, at, a.far)
     }
+    made.past = a.missed
     made.time = a.time
     made.mark = (a.mark % 65536).to_u32()
     made
@@ -180,9 +197,10 @@ pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mo
 priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 || a.before > a.of.lasts { return .Nothing }
     let mine = a.aimed != 0 && l.who == a.aimed
-    // Until it arrives it follows whom it is aimed at. What has left stays where it is.
+    // Until it arrives it follows whom it is aimed at. What has left stays where it is. The one it goes past notices it as if it
+    // came to him, all others meet it where it is seen.
     let past = a.missed
-    a.missed = false
+    a.missed = past && !mine
     if mine && a.before < (if a.kind == slizzle_moves.EMBER_SPIT { fire(a, 1.0).lands() } else { a.of.windup }) { a.now = [l.x, l.y, l.z] }
     // The breath hurts several times, everything else once. That may come a moment late: the second in which it arrives
     // follows from where he is, and whoever comes toward it would slip through between two steps.
@@ -191,11 +209,8 @@ priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     a.missed = past
     if part <= 0.0 || !many && l.struck == a.mark { return .Nothing }
     if !many { l.struck = a.mark }
-    let missed = if mine { past } else {
-        let far = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32())
-        hoozap_moves.dice(a.mark, l.who) >= hoozap_moves.chance_within(a.of.reach, hoozap_moves.Life { go: math.Vec3.new(0.0, 0.0, 0.0), ..l }, a.way, far.length())
-    }
-    if missed || l.evade >= 1.0 { return .Missed }
+    // The dice only say where it goes. Whom it is seen to reach it hits, unless he is out of the world just then.
+    if mine && past || l.evade >= 1.0 { return .Missed }
     l.lose(std.f32.round(a.of.hurt.to_f32() * part * a.force(l)).to_i32(), math.Vec3.new(0.0, 0.0, 0.0), 0.0)
 }
 

@@ -1,0 +1,285 @@
+/// What is seen of an attack and what it does have to be the same thing: here two fight each other for a while, whatever
+/// they are, and of every attack it is measured how close what is drawn of it came to the other one's body.
+namespace play
+
+/// How far `p` is from the line between `a` and `b`.
+priv fn off_line(p: math.Vec3, a: math.Vec3, b: math.Vec3) -> f32 {
+    let w = b.sub(a)
+    let t = std.f32.clamp(p.sub(a).dot(w) / std.f32.max(w.dot(w), 0.0001), 0.0, 1.0)
+    p.sub(a.add(w.scale(t))).length()
+}
+priv fn level_of_way(p: math.Vec3) -> f32 { std.f32.sqrt(p.x * p.x + p.z * p.z) }
+
+/// How far `p` is from the flames of light `o` in `l`. Glowing ground and sparks hurt nobody.
+priv fn off_fire(l: slizzle_moves.Lights, o: u64, p: math.Vec3, full: bool) -> f32 {
+    let what = l.all[o]
+    let at = math.Vec3.new(l.all[o + 4], l.all[o + 5], l.all[o + 6])
+    let size = l.all[o + 7]
+    let way = math.Vec3.new(l.all[o + 8], l.all[o + 9], l.all[o + 10])
+    let more = l.all[o + 11]
+    let to = p.sub(at)
+    if l.all[o + 1] < 0.15 { return 99.0 }
+    if what == slizzle_moves.BALL { return std.f32.max(0.0, to.length() - 1.4 * size) }
+    if what == slizzle_moves.TRACK { return std.f32.max(0.0, off_line(p, at, way) - size) }
+    if what == slizzle_moves.WALL {
+        let v = std.f32.clamp(to.y / std.f32.max(more, 0.01), 0.0, 0.8)
+        let r = size + way.x * more * v
+        let high = std.f32.max(0.0, std.f32.max(to.y - 0.8 * more, -to.y))
+        let d = level_of_way(to) - r
+        let side = if full && d < 0.0 { 0.0 } else { d.abs() }
+        return std.f32.sqrt(side * side + high * high)
+    }
+    if what == slizzle_moves.BREATH {
+        let n = way.scale(1.0 / way.length())
+        let along = std.f32.clamp(to.dot(n), 0.0, size * std.f32.min(1.0, l.all[o + 2] * 4.0))
+        return std.f32.max(0.0, to.sub(n.scale(along)).length() - along * more * 0.8 - 0.07 - 0.07 * along)
+    }
+    99.0
+}
+
+/// How far what is drawn of attack `a` right now is from the places `body` of the other one, from `b`, who strikes.
+priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: Vec<[f64; 3]>) -> f32 {
+    let best: f32 = 99.0
+    if a.kind == 0 || a.over() { return best }
+    if rules.family_of_attack(a.kind) == SNAKES {
+        let l = slizzle_moves.Lights {}
+        if m.moves(a) { m.act.show(m.snake, mut l) } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
+        for i in 0..l.n {
+            for p in body { best = std.f32.min(best, off_fire(l, i * slizzle_moves.LIGHT, math.Vec3.new(p[0].to_f32(), p[1].to_f32(), p[2].to_f32()), a.of.place == hoozap_moves.BLOW)) }
+        }
+        return best
+    }
+    let out: Vec<f32> = Vec.filled(hoozap_moves.PARTS * hoozap_moves.SHOWN, 0.0)
+    let _ = a.show_all(b, mut out, 0)
+    let from = math.Vec3.new(out[0], out[1], out[2])
+    let to = math.Vec3.new(out[3], out[4], out[5])
+    let since = a.time - a.facts().windup
+    if since < 0.0 { return best }
+    for q in body {
+        let p = math.Vec3.new((q[0] - b.x).to_f32(), (q[1] - b.y).to_f32(), (q[2] - b.z).to_f32())
+        let d = match a.kind {
+            hoozap_moves.THUNDER => if since < 0.4 { std.f32.max(0.0, off_line(p, from, to) - 0.5) } else { 99.0f32 }
+            hoozap_moves.VOLLEY => if since > a.flies() && since < a.flies() + 0.25 { p.sub(to).length() + (if a.finds == 0 && !a.walled { 2.0 } else { 0.0 }) } else { 99.0f32 }
+            hoozap_moves.STATIC_FEATHER => if since > a.flies() && since < a.flies() + 0.05 { p.sub(to).length() + (if a.sticks() { 0.0 } else { 2.0 }) } else { 99.0f32 }
+            hoozap_moves.SHOCK => if since < 0.4 { std.f32.max(0.0, p.sub(from).length() - out[21]) } else { 99.0f32 }
+            hoozap_moves.STRIKE => if since < 0.4 { std.f32.max(0.0, off_line(p, from, to) - 0.3) } else { 99.0f32 }
+            hoozap_moves.CHAIN_LIGHTNING => if since < 0.4 { std.f32.max(0.0, off_line(p, from, to) - 0.3) } else { 99.0f32 }
+            hoozap_moves.STORM_DIVE => std.f32.min(p.length(), if out[22] > 0.0 && out[22] < 0.3 { std.f32.max(0.0, p.sub(to).length() - out[21]) } else { 99.0f32 })
+            _ => 99.0f32,
+        }
+        best = std.f32.min(best, d)
+    }
+    best
+}
+
+/// Places on the body of somebody: along both wings, or from the neck to the tip of the tail.
+priv fn places_on(b: hoozap_moves.Bird, p: hoozap_moves.Pose, m: Limbs, size: f32) -> Vec<[f64; 3]> {
+    let all: Vec<[f64; 3]> = [[b.x, b.y, b.z]]
+    if walks(b) {
+        let mouth = m.snake.mouth()
+        all.push(mouth)
+        for t in m.snake.trail { all.push([t[0], t[1] + 0.2, t[2]]) }
+        return all
+    }
+    for k in 0..4 {
+        let w = [-0.75f32, -0.4, 0.4, 0.75][k] * b.body().large * size
+        all.push([b.x + (p.left.x * w).to_f64(), b.y + (p.left.y * w).to_f64(), b.z + (p.left.z * w).to_f64()])
+    }
+    all
+}
+
+/// What became of one attack: whether it hit, how close it was drawn to the other one around that moment, and ever, and how far
+/// from the other's middle.
+@derive(Copy)
+priv struct Look { mark: u64, kind: u32, hurt: i32 = 0, when: f32 = 0.0, at_hit: f32 = 99.0, ever: f32 = 99.0, late: f32 = 99.0, told: bool = false, aimed: bool = false, far: f32 = 0.0, high: f32 = 0.0, go: f32 = 0.0, hid: bool = false }
+
+priv fn look_on(mut all: Vec<Look>, a: hoozap_moves.Attack, gap: f32, dt: f32, far: f32, high: f32, go: f32, hid: bool) {
+    if a.kind == 0 || a.over() { return }
+    let i: u64 = 0
+    while i < all.len() && all[i].mark != a.mark { i += 1 }
+    if i == all.len() { all.push(Look { mark: a.mark, kind: a.kind, aimed: a.aimed != 0, far, high, go }) }
+    let l = all[i]
+    // Then the next one strikes, and is put somewhere else for it.
+    if a.time > (if a.kind == slizzle_moves.METEOR { 2.4 } else { 1.3 }) { return }
+    if hid && a.time < 2.0 { l.hid = true }
+    l.ever = std.f32.min(l.ever, gap)
+    // The last tenth of a second.
+    l.late = std.f32.min(l.late + dt * 40.0, gap)
+    if l.hurt > 0 && a.time < l.when + 0.10 { l.at_hit = std.f32.min(l.at_hit, gap) }
+    all[i] = l
+}
+priv fn tell_hit(mut all: Vec<Look>, a: hoozap_moves.Attack, mark: u64, hurt: i32) {
+    for i in 0..all.len() {
+        if all[i].mark != mark { continue }
+        if all[i].hurt == 0 && hurt > 0 {
+            all[i].at_hit = all[i].late
+            all[i].when = a.time
+        }
+        all[i].hurt += hurt
+        all[i].told = true
+    }
+}
+
+/// Puts whichever of the two has wings somewhere within reach of the other one, so that every distance and height comes about, and
+/// turns `b`, who is about to strike, to him.
+priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32, n: u64) {
+    let r = facts(kind).reach * (0.25 + 0.6 * hoozap_moves.dice(n, 1))
+    let (s, c) = std.f32.sin_cos(hoozap_moves.dice(n, 2) * std.f32.TAU)
+    let up = std.f32.min(r * 0.7, 9.0) * hoozap_moves.dice(n, 3)
+    let flat = std.f32.sqrt(r * r - up * up)
+    let to = [(s * flat).to_f64(), (up + 0.5).to_f64(), (c * flat).to_f64()]
+    if !walks(b) { b = hoozap_moves.Bird { x: o.x + to[0], y: o.y + to[1], z: o.z + to[2], climb: -std.f32.asin(up / r) * 0.8, ..b } } else if !walks(o) { o = hoozap_moves.Bird { x: b.x + to[0], y: b.y + to[1], z: b.z + to[2], ..o } }
+    b.yaw = std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32())
+}
+
+/// Who meets whom, by their forms: a snake against an owl and the other way round. Any two forms can fight here.
+const MEET: [(u32, u32); 4] = [(8, 0), (0, 8), (6, 2), (8, 6)]
+
+test "what looks like a hit is one, and what looks like a miss is none" {
+    let owls: [u32; 7] = [1, 2, 3, 4, 5, 6, 8]
+    let snakes: [u32; 7] = [32, 33, 34, 35, 37, 38, 32]
+    let seconds: u32 = 40
+    let hits: u32 = 0
+    let odd_hits: u32 = 0
+    let misses: u32 = 0
+    let odd_misses: u32 = 0
+    let text: str = ""
+    for (one, two) in MEET {
+        let n = (one + two) % 5
+        let first = if one > 5 { snakes } else { owls }
+        let second = if two > 5 { snakes } else { owls }
+        let level: u32 = 50
+        let x = (n % 7).to_f64() * 31.0
+        let .Some(ground) = settle_on_foot(6, n + 1, (x, 0.0), 60.0, level) else { continue }
+        let (gx, gy, gz) = (ground.bird.x, ground.bird.y, ground.bird.z)
+        let id = start(gx, gy + (if family_of(one) == OWLS { 9.0 } else { 0.0 }), gz, 0.0, 1.6)
+        let flock = wild_open()
+        let seed = n * 1000 + 1
+        while !bold(seed) || loses_alone(seed) { seed += 1 }
+        let _ = become(id, one) + strength(id, level, 90000, 1.0)
+        let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+            let w = settle(seed, (gx, gz), 1.0, level)
+            w.bird = hoozap_moves.Bird { x: gx + 3.0, y: gy + 6.0, z: gz - 11.0, yaw: 3.1, ..w.bird }
+            if family_of(two) != OWLS { if settle_on_foot(two, seed, (gx, gz - 9.0), 12.0, level) is .Some(s) { w = s } }
+            if two != 0 && family_of(two) == OWLS { w.bird.become(two) }
+            w.pilot.keep = gy.to_f32() + 8.0
+            w.age = 9000.0
+            w.big = [1.0f32, 0.86, 1.4][(n % 3).to_u64()]
+            w.me.most = 90000
+            w.me.health = 90000
+            f.near = level.to_f32()
+            f.all.push(w)
+            true
+        }
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.calm = 0.0
+            true
+        }
+        let mine: Vec<Look> = []
+        let his: Vec<Look> = []
+        for k in 0..seconds * 60 {
+            let t = n.to_f64() * 37.0 + k.to_f64() / 60.0
+            if k % 80 == 0 {
+                let .Some(a) = std.hot.try_with_box<Flight, hoozap_moves.Bird>(id) { f => f.bird } else { break }
+                let .Some(c) = std.hot.try_with_box<Flock, hoozap_moves.Bird>(flock) { f => f.all[0].bird } else { break }
+                let dice = (n * 100000 + k).to_u64()
+                if k % 160 == 0 { square_up(mut a, mut c, first[(k.to_u64() / 160) % first.len()], dice) } else { square_up(mut c, mut a, second[(k.to_u64() / 160) % second.len()], dice) }
+                let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+                    f.bird = a
+                    true
+                }
+                let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+                    f.all[0].bird = c
+                    true
+                }
+            }
+            let _ = alone(id, flock, 0, 1.0)
+            // Now and then one of them strikes, the player and the wild one by turns.
+            
+            let .Some(theirs) = std.hot.try_with_box<Flock, (hoozap_moves.Bird, Limbs, hoozap_moves.Pose, hoozap_moves.Attack)>(flock) { f => (f.all[0].bird, f.all[0].limbs, f.all[0].pose, f.all[0].attack) } else { break }
+            let .Some(own) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Limbs, hoozap_moves.Pose, hoozap_moves.Strikes)>(id) { f => (f.bird, f.limbs, f.pose, f.strikes) } else { break }
+            let apart_ = apart(own.0, theirs.0)
+            let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+                f.bird.stamina = 1.0
+                f.mind.pause = 9.0
+                f.mind.dull = 0.0
+                f.mind.foe = seed
+                f.me.health = 90000
+                if k % 160 == 0 {
+                    let kind = first[(k.to_u64() / 160) % first.len()]
+                    if apart_ < facts(kind).reach * 0.9 { 
+                    f.me.kind = kind
+                    f.me.wind = 9.0
+                }
+                }
+                true
+            }
+            let _ = fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 / 60.0, t, 1.6)
+            let .Some(g) = guest(id) else { break }
+            let dealt = std.hot.try_with_box_mut<Flight, Vec<Dealt>>(id) { f =>
+                let all = f.dealt.clone()
+                f.dealt = []
+                all
+            } ?? []
+            let before = g.me.health
+            let _ = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
+                f.clock = t
+                for d in dealt { f.hurt(d.who, PLAYER, d.mark, d.hurt, d.way, d.push, d.stun) }
+                f.all[0].me.health = 90000
+                f.all[0].bird.stamina = 1.0
+                f.all[0].mind.pause = 9.0
+                f.all[0].mind.dull = 0.0
+                f.all[0].mind.foe = PLAYER
+                f.all[0].mind.fear = 0.0
+                if k % 160 == 80 {
+                    let kind = second[(k.to_u64() / 160) % second.len()]
+                    let b = f.all[0].bird
+                    if apart_ < facts(kind).reach * 0.9 {
+                        let wood = f.all[0].wood.clone()
+                        let m = f.all[0].limbs
+                        let lives: Vec<hoozap_moves.Life> = [g.me.life(g.bird, g.attack)]
+                        let _ = launch(mut f.all[0].attack, mut f.all[0].bird, m, kind, mut f.all[0].floor, wood, if walks(b) { foot_at(b, g.bird) } else { at_foe(b, g.bird) }, lives)
+                    }
+                }
+                f.step(mut g, 1.0 / 60.0, t)
+                true
+            }
+            let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+                f.bird = hoozap_moves.Bird { speed: g.bird.speed, bank: g.bird.bank, climb: g.bird.climb, yaw: if g.me.stunned > f.me.stunned { g.bird.yaw } else { f.bird.yaw }, ..f.bird }
+                f.me = g.me
+                true
+            }
+            // Now both are as they are drawn.
+            let .Some(w) = std.hot.try_with_box<Flock, (hoozap_moves.Bird, Limbs, hoozap_moves.Pose, hoozap_moves.Attack)>(flock) { f => (f.all[0].bird, f.all[0].limbs, f.all[0].pose, f.all[0].attack) } else { break }
+            let .Some(p) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Limbs, hoozap_moves.Pose, hoozap_moves.Strikes)>(id) { f => (f.bird, f.limbs, f.pose, f.strikes) } else { break }
+            let there = places_on(w.0, w.2, w.1, [1.0f32, 0.86, 1.4][(n % 3).to_u64()])
+            for a in [p.3.past[0], p.3.past[1], p.3.now] { look_on(mut mine, a, seen_gap(a, p.1, p.0, there), 1.0 / 60.0, apart_, (w.0.y - p.0.y).to_f32(), w.0.speed, hidden(w.3)) }
+            for d in dealt { tell_hit(mut mine, p.3.now, d.mark, d.hurt) }
+            look_on(mut his, w.3, seen_gap(w.3, w.1, w.0, places_on(p.0, p.2, p.1, 1.0)), 1.0 / 60.0, apart_, (p.0.y - w.0.y).to_f32(), p.0.speed, hidden(p.3.now))
+            if g.me.health < before { tell_hit(mut his, w.3, w.3.mark, before - g.me.health) }
+        }
+        end(id)
+        std.hot.box_drop<Flock>(flock)
+        for all in [mine.clone(), his.clone()] {
+            for l in all {
+                if l.hurt > 0 {
+                    // The whole owl is lightning on his jump, and its branches reach far.
+                    hits += 1
+                    if l.at_hit > (if l.kind == hoozap_moves.THUNDER { 2.2 } else { 0.7 }) {
+                        odd_hits += 1
+                        text.push("attack ${l.kind} hit ${l.at_hit} m away; ")
+                    }
+                } else if l.aimed && !l.hid {
+                    misses += 1
+                    if l.ever < 0.3 {
+                        odd_misses += 1
+                        text.push("attack ${l.kind} missed ${l.ever} m away; ")
+                    }
+                }
+            }
+        }
+    }
+    // Before what is drawn went along with whom it is aimed at, every second hit of a snake looked like a miss.
+    assert hits > 40 && misses > 10
+    if odd_hits * 20 > hits || odd_misses * 6 > misses { assert "$odd_hits of $hits hits, $odd_misses of $misses misses: $text" == "" }
+}

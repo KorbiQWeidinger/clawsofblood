@@ -173,6 +173,16 @@ priv fn Limbs.tell(m: Limbs, mut b: hoozap_moves.Bird, quick: f32) {
     b.tuck = 0.0
 }
 
+/// What is under way goes where `a` goes, so that it is seen where it hits: it follows whom it is aimed at, and until it leaves
+/// him it goes with his mouth.
+priv fn Limbs.keep_aim(mut m: Limbs, a: hoozap_moves.Attack) {
+    if !m.moves(a) || a.of.place != hoozap_moves.SHOT && a.of.place != hoozap_moves.BLOW { return }
+    if a.time < a.of.windup { m.act.mouth = m.snake.mouth() }
+    let goes = fire(a, m.snake.out)
+    m.act.at = goes.at
+    m.act.yaw = goes.yaw
+}
+
 /// Moves him by `dt` seconds. `a` is his latest attack. An owl flies by its own rules.
 pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, near: hoozap_moves.Around, mut floor: Floor, wood: Wood, dt: f32) {
     if !walks(b) {
@@ -190,6 +200,7 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         m.act.time = std.f32.max(0.0, a.time - dt)
         m.act.from = [m.snake.x, m.snake.y, m.snake.z]
     }
+    m.keep_aim(a)
     let busy = m.act.busy()
     if wish.flap <= 0.05 { m.ready = true }
     if !m.air && !busy && wish.flap > 0.05 && m.ready {
@@ -232,6 +243,7 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
         m.act.time = std.f32.max(0.0, a.time - dt)
         m.act.from = [m.snake.x, m.snake.y, m.snake.z]
     }
+    m.keep_aim(a)
     let open = slizzle_moves.Around { ground: m.snake.y.to_f32() }
     if m.act.busy() && facts(m.act.kind).place == hoozap_moves.DASH {
         m.act.step(mut m.snake, open, dt)
