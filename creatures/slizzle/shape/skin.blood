@@ -22,8 +22,11 @@ priv fn round_tip(xs: [f32], t: f32) -> f32 {
 pub fn Build.lip(b: Build, s: f32) -> f32 {
     let t = sat(s / b.skull)
     let k = t / CORNER
-    -b.high * 0.20 + b.high * (0.17 * b.smile * std.f32.min(k, 1.2) * std.f32.min(k, 1.2) - 0.08 * std.f32.sin(sat(k) * std.f32.PI))
+    -b.high * 0.20 + b.high * (0.17 * b.smile * std.f32.min(k, 1.2) * std.f32.min(k, 1.2) - 0.08 * mix(0.3, 1.0, sat(b.smile)) * std.f32.sin(sat(k) * std.f32.PI))
 }
+
+/// Half the width of the head `s` metres behind the snout, in parts of `wide`.
+pub fn Build.half(b: Build, s: f32) -> f32 { let t = s / b.skull; round_tip(SIDE, t) * mix(b.snout, 1.0, step01(0.0, 0.62, t)) }
 
 /// How far a brow stands out at this place of the head: a ridge that runs down toward the snout.
 priv fn Build.brow_at(b: Build, s: f32, x: f32, y: f32) -> f32 {
@@ -47,14 +50,14 @@ pub fn Build.skin(b: Build, s: f32, a: f32) -> math.Vec3 {
     // The upper jaw is flat below, so that both jaws meet all along the lips.
     let flat: f32 = 1.0
     if head > 0.0 {
-        half = mix(r, b.wide * round_tip(SIDE, t), head)
+        half = mix(r, b.wide * b.half(s), head)
         top = mix(r, b.high * round_tip(TOP, t), head)
         // In front the head ends at the mouth: what is below belongs to the jaw.
         let open = step01(CORNER + 0.30, CORNER - 0.06, t)
-        flat = mix(1.0, 0.22, open * step01(0.0, 0.10, t))
+        flat = mix(1.0, 0.12, open * step01(0.0, 0.10, t))
         low = mix(mix(r * 0.90, b.deep * 1.1 + b.high * 0.10, head), -b.lip(s), open)
-        // The upper lip comes down to the line of the mouth right behind the tip, so that the jaw's top never shows.
-        if t < 0.045 { low = low * round_tip([0.0, 1.0], t * 2.8) }
+        // The upper lip reaches down to the line of the mouth at the very tip too, where the head has no width: nothing is
+        // open between it and the jaw there.
     }
     // Toward the hood's rim the body runs out into a thin sheet that bends forward like a spoon.
     let flare = b.flare(s)
@@ -117,11 +120,11 @@ priv fn turned(v: f32) -> f32 { v * std.f32.TAU + 0.16 * std.f32.sin(v * std.f32
 pub fn Mesh.jaw(mut c: Mesh, b: Build) {
     let long = b.skull * 0.86
     // It begins in a point, or one would look into it from the front.
-    let from = b.skull * 0.002
+    let from: f32 = 0.0
     c.net(36, 32, { u, v =>
         let s = from + (long - from) * u
         let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
-        let half = b.wide * round_tip(SIDE, s / b.skull) * 0.965
+        let half = b.wide * b.half(s) * 0.965
         let lip = b.lip(s) - 0.002
         let y = if cs > 0.0 { lip - cs * b.deep * round_tip(CHIN, s / b.skull) } else { lip }
         v3(half * (if sn < 0.0 { -1.0 } else { 1.0f32 }) * std.f32.pow(sn.abs(), 0.80), y, -s)
@@ -138,8 +141,11 @@ pub fn Mesh.face(mut c: Mesh, b: Build) {
         let at = v3(b.eye[1] * m, b.eye[2], -b.eye[0])
         c.net(26, 30, { u, v => at.add(ball(u, v).scale(b.ball)) }, { _ => at }, { _, _, pos, normal => Vertex { pos, normal, kind: EYE, part: HEAD, spot: normal, seed: if m > 0.0 { 1.0 } else { 0.0 }, pull: [1.0, 0.0] } })
         let s = b.skull * 0.13
-        let root = v3(b.wide * 0.30 * m, b.lip(s) + 0.012, -s)
-        c.limb(HEAD, FANG, 0.0, root, root.add(v3(0.0, -b.deep * 0.45, 0.004)), root.add(v3(0.0, -b.deep * 0.85, -b.deep * 0.35)), [0.13 * b.deep, 0.11 * b.deep, 0.07 * b.deep, 0.0], 6, 8)
+        // The last form shows its fangs: they stand at the edge of the lip and reach down over the lower one.
+        let bared = b.snout < 0.9
+        let root = v3(b.wide * (if bared { b.half(s) * 0.90 } else { 0.30 }) * m, b.lip(s) + 0.012, -s)
+        let fat = if bared { 0.105 * b.deep } else { 0.13 * b.deep }
+        c.limb(HEAD, FANG, 0.0, root, root.add(v3(0.0, -b.deep * 0.45, 0.004)), root.add(v3(0.0, -b.deep * 0.85, -b.deep * 0.35)), [fat, fat * 0.85, fat * 0.50, 0.0], 6, 8)
     }
     // The tongue: two flat strips that part at their end. `spot` holds how far out it is and which tip.
     for m in [1.0f32, -1.0] {

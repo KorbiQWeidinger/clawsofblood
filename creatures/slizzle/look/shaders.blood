@@ -70,8 +70,8 @@ void main(){
     if(kind==6){ float out_=max(life*flick(t)*(1.-MOUTH),MOUTH*.55), u=spot.x; p.z-=(1.-out_)*H.x*.60; p.y+=out_*u*u*(.030*sin(t*31.)-.022)*H.x*3.; p.x*=.72; }
     p-=k; float c=cos(a), q=sin(a); p.yz=vec2(c*p.y-q*p.z,c*p.z+q*p.y); n.yz=vec2(c*n.y-q*n.z,c*n.z+q*n.y); p+=k;
   }
-  // The fangs fold away behind closed lips.
-  if(kind==7) p.y=mix(-.02*H.z,p.y,smoothstep(.05,.5,MOUTH));
+  // The fangs fold away behind closed lips. Only the last form bares them.
+  if(kind==7) p.y=mix(-.02*H.z,p.y,stage==2?1.:smoothstep(.05,.5,MOUTH));
   vec3 P, N, T;
   if(part==2){ p*=1.+rig[3].z; P=bones[3].xyz+spun(bones[2],p); N=spun(bones[2],n); T=vec3(0.,1.,0.); }
   else {
@@ -140,6 +140,8 @@ void flame(){
   } else {
     float lick=licks(x,t); if(vSeed>.4) lick=mix(lick,licks(x-14.,t),smoothstep(11.,14.,x)); float tear=mix(vn(vec2(x*2.4+v*1.5+40.,v*2.6-t*3.2)),vn(vec2((x-14.)*2.4+v*1.5+40.,v*2.6-t*3.2)),vSeed>.4?smoothstep(11.,14.,x):0.);
     f=(.16+1.05*lick)*(1.+.25*BLAZE)-v-(tear-.5)*.55*v;
+    // A strip on the body ends before its edges do, or it would show as a pane.
+    if(vSeed<.4) f-=1.3*smoothstep(.55,1.,v)+1.-smoothstep(.3,1.7,x)*smoothstep(6.,5.,x);
     // The ring has a bright line of its own.
     if(vSeed>.4) f=max(f,.62-abs(v-.10)*4.2);
   }
@@ -179,43 +181,43 @@ void paint(){
     float line=smoothstep(edge+.055,edge,c.z)*fine, trim=smoothstep(.115,.035,c.z)*(1.-line)*smoothstep(.75,1.25,c.y)*fine;
     vec3 copper=mix(vec3(.93,.47,.24),vec3(.50,.29,.21),coal); mid=mix(mid,copper*.60,trim*.60); light=mix(light,copper*1.30,trim*.85); mid*=1.-.86*line; light*=1.-.82*line; dark*=1.-.7*line; gloss=.16*(1.-line);
     // The face of the hood is darker, so that its mark and the pale neck stand out.
-    float k=vSpot.z, face_=smoothstep(.49,.51,abs(round_))*smoothstep(.02,.30,k); rim*=1.-.75*face_; mid*=1.-.55*face_; light*=1.-.45*face_; mid=mix(mid,vec3(.60,.17,.09),smoothstep(.80,.99,k)*.7);
+    float k=vSpot.z, face_=smoothstep(.49,.51,abs(round_))*smoothstep(.02,.30,k); rim*=1.-.75*face_; mid*=1.-.55*face_; light*=1.-.45*face_; mid=mix(mid,vec3(.60,.17,.09),smoothstep(.95,.995,k)*.6); rim*=1.-.7*smoothstep(.45,.85,k);
     // Lava between the scales.
     float seam=smoothstep(stage==2?.17:.10,.0,c.z)*fine+.22*(1.-fine), where_=stage==2?smoothstep(H.x*1.9,B.x*.36,s)*smoothstep(.22,.55,vn(vec2(at.x*.42+kin[2].y,at.y*.33))+.24*vn(at*1.1)):0.;
     where_=max(where_*(.65+.35*ember),max(BLAZE*.85*smoothstep(.2,.8,vn(at*.5+pulse.x*.7)),face_*(stage==0?.0:.30))); heat=where_;
     add+=(mix(DEEP,YELLOW,smoothstep(.3,1.,seam*where_*1.25))*seam*1.25+DEEP*smoothstep(.34,.0,c.z)*.40*fine)*where_;
     // Pale plates under the chin and down the front, each a wide band that hangs over the next.
     float pale=smoothstep(.035,-.035,bib)*smoothstep(H.x*.75,H.x*1.1,s), lipline=-.20*H.z+.15*SMILES[stage]*H.z*sq(min(s/(H.x*.66),1.2));
-    float cheek=(1.-smoothstep(.0,.12,vSpot.z))*smoothstep(.030*H.y*4.,-.01,vAt.y-lipline-H.z*mix(.15,.34,smoothstep(.0,.8,s/H.x))*(stage==2?.5:1.)+.16*H.z*muzzle*vn(vec2(abs(at.x),at.y)*1.4))*smoothstep(H.x*1.10,H.x*.80,s);
-    // The later forms have red lips, and only the chin below them is pale.
-    float lips=stage==0?0.:1.-smoothstep(stage==1?.10:.20,stage==1?.30:.48,(lipline-vAt.y)/H.w);
+    float cheek=(1.-smoothstep(.0,.12,vSpot.z))*smoothstep(.030,-.004,vAt.y-lipline-H.z*mix(.15,.34,smoothstep(.0,.8,s/H.x))+.16*H.z*muzzle*vn(vec2(abs(at.x),at.y)*1.4))*smoothstep(H.x*1.10,H.x*.80,s);
+    // The second form has thin red lips.
+    float lips=stage!=1?0.:1.-smoothstep(.10,.30,(lipline-vAt.y)/H.w);
     if(vKind==1){ pale=1.-lips; cheek=pale; }
     float x=clamp(vAt.x/(C.w*.9),-1.4,1.4), band=vRow*(stage==0?1.55:1.45)+.36*x*x, b=fract(band), wide=max(fwidth(band),.004);
     if(s<H.x*.9) b=.55;
     // Each plate comes out of the shade of the one above it, is streaked along its length like horn and ends in a worn
     // lighter lip. Toward the scales the belly darkens to ochre.
-    vec3 cream=mix(vec3(.730,.490,.275),vec3(.860,.680,.430),smoothstep(-1.,.4,kin[0].w)); float seat_=mix(.50,1.,smoothstep(.0,.50,b)), turn_=smoothstep(-.62,-.02,bib);
+    vec3 cream=mix(vec3(.800,.560,.330),vec3(.930,.760,.500),smoothstep(-1.,.4,kin[0].w)); float seat_=mix(.50,1.,smoothstep(.0,.50,b)), turn_=smoothstep(-.62,-.02,bib);
     float grain=.90+.20*vn(vec2(vAt.x/B.y*17.,band*.9))*smoothstep(.9,.3,wide), chin=smoothstep(H.x*.9,H.x*1.5,s); grain=mix(1.,grain,chin);
     // The head throws its shadow on the throat.
-    float throat=mix(1.,.62+.38*smoothstep(H.x*1.0,H.x*2.3,s),chin);
-    vec3 pmid=cream*.78*seat_*grain*throat, plight=cream*1.10*mix(.80,1.,seat_)*throat, pdark=cream*vec3(.27,.145,.135);
-    pmid=mix(pmid,pmid*vec3(.70,.50,.42),turn_*.8); plight=mix(plight,plight*vec3(.82,.62,.50),turn_*.8);
+    float throat=mix(1.,.80+.20*smoothstep(H.x*1.0,H.x*2.3,s),chin);
+    vec3 pmid=cream*.78*seat_*grain*throat, plight=cream*1.10*mix(.80,1.,seat_)*throat, pdark=cream*vec3(.38,.26,.24);
+    pmid=mix(pmid,pmid*vec3(.74,.56,.47),turn_*.6); plight=mix(plight,plight*vec3(.86,.68,.56),turn_*.6);
     float gap=smoothstep(wide+.060,wide*.5,b)+smoothstep(1.-wide*.5-.012,1.,b); pmid*=1.-.80*sat(gap); plight*=1.-.70*sat(gap); pdark*=1.-.5*sat(gap); plight+=.13*smoothstep(.72,.94,b)*(1.-sat(gap)); pmid+=cream*.07*smoothstep(.80,.95,b)*(1.-sat(gap));
     pale=max(pale,cheek);
     vec2 pb=vec2(0.,(b-.55)*.42)*smoothstep(.7,.2,wide);
     mid=mix(mid,pmid,pale); light=mix(light,plight,pale); dark=mix(dark,pdark,pale); bump=mix(bump,pb*step(H.x*.9,s),pale); add*=1.-pale; gloss=mix(gloss,.07,pale); rim*=mix(1.,.60,pale);
     // A row of plates along both lips of the later forms.
-    if(stage>0&&s<H.x*.84){ float lab=smoothstep(.075,.02,abs(fract(s/(H.x*.105))-.5))*smoothstep(.34,.10,abs(vAt.y-lipline)/H.z)*smoothstep(H.x*.10,H.x*.20,s); mid*=1.-.42*lab; light*=1.-.42*lab; }
+    if(stage>0&&s<H.x*.84){ float lab=smoothstep(.075,.02,abs(fract(s/(H.x*.105))-.5))*smoothstep(.34,.10,abs(vAt.y-lipline)/H.z)*smoothstep(H.x*.10,H.x*.20,s); mid*=1.-.26*lab; light*=1.-.26*lab; }
     // A thin copper line parts the two.
     float hem=exp(-sq(bib/.055))*step(H.x*1.05,s); mid=mix(mid,vec3(.66,.31,.16),hem*.75); light=mix(light,vec3(1.,.62,.36),hem*.7);
     if(vKind==0&&s<H.x*1.1){
       // Dark round the eyes, and the nostrils.
       float d=length(vec3(abs(vAt.x),vAt.yz)-E.xyz)/E.w, ink=smoothstep(stage==2?1.42:1.17,1.04,d); mid=mix(mid,vec3(.055,.018,.030),ink); light=mix(light,vec3(.20,.07,.07),ink); dark=mix(dark,vec3(.015,.006,.012),ink); add*=1.-ink;
       vec2 q=vec2(abs(vAt.x)-H.y*.21+.25*(vAt.y-H.z*.20),vAt.y-H.z*.20)/(H.y*vec2(.065,.040)); float hole=smoothstep(1.15,.7,length(q))*step(s,H.x*.25); mid*=1.-.85*hole; light*=1.-.85*hole;
-      float mouth=smoothstep(.010,.002,vAt.y-lipline)*smoothstep(H.x*.80,H.x*.66,s); mid*=1.-.75*mouth; light*=1.-.7*mouth;
+      float mouth=smoothstep(.060,.012,(vAt.y-lipline)/H.z)*smoothstep(H.x*.80,H.x*.66,s); mid*=1.-.85*mouth; light*=1.-.85*mouth; dark*=1.-.6*mouth;
     }
-    // The inside of the mouth. Shut, only the dark line between the lips is seen of it.
-    if(vKind==1&&vSpot.y>0.){ float agape=smoothstep(.02,.30,MOUTH); mid=mix(vec3(.040,.008,.014),vec3(.30,.045,.060),agape); dark=mix(vec3(.02,.004,.008),vec3(.09,.01,.02),agape); light=mix(vec3(.07,.014,.02),vec3(.62,.14,.13),agape); gloss=.4*agape; bump=vec2(0.); rim=0.; add=vec3(0.); }
+    // The inside of the mouth. Shut, its rim is lip and only a thin dark line shows between the two.
+    if(vKind==1&&vSpot.y>0.){ float agape=smoothstep(.02,.30,MOUTH), in_=smoothstep(.47,.38,abs(round_))*smoothstep(.03,.10,vSpot.z); mid=mix(mix(mid*.8,vec3(.040,.008,.014),in_),vec3(.30,.045,.060),agape); dark=mix(mix(dark,vec3(.02,.004,.008),in_),vec3(.09,.01,.02),agape); light=mix(mix(light*.8,vec3(.07,.014,.02),in_),vec3(.62,.14,.13),agape); gloss=.4*agape; bump=vec2(0.); rim=0.; add=vec3(0.); }
     // The mark: a ring of embers on the brow, later a burning one on each side of the hood.
     if(vKind==0&&stage<2){
       vec2 m=stage==0?vec2(vAt.x,s-H.x*.50):vec2(abs(vAt.x)-(C.w+C.z*.44),(s-mix(C.x,C.y,.36))*.92); float r=(stage==0?.036:.092)*kin[1].x, w=stage==0?.0065:.0105, on=stage==0?step(abs(round_),.5):step(.5,abs(round_));
