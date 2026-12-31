@@ -5,10 +5,15 @@ namespace rules
 /// Each family has room for this many forms. So its number follows from the number of any of them.
 pub const FORMS_EACH: u32 = 3
 
-/// The kinds of ground.
+/// The kinds of ground. Every biome says which of them lies at a place, and nobody asks for a biome to know how to move.
 pub const FIRM: u32 = 0
 pub const WATERY: u32 = 1
 pub const MOLTEN: u32 = 2
+pub const SNOWY: u32 = 3
+pub const ICY: u32 = 4
+pub const GROUNDS: u64 = 5
+/// How fast somebody is in snow who is not at home there, in parts of his speed.
+pub const DEEP_SNOW: f32 = 0.85
 
 pub struct Form {
     /// Its number in the index of creatures. Never used for another one later.
@@ -31,9 +36,13 @@ pub struct Form {
     pub fly: f32 = 0.0
     /// How high above the ground or the water it can fly, in metres. 0: as high as it likes.
     pub ceiling: f32 = 0.0
-    /// The kinds of ground it never enters, and the depth of water from which on it is water for it, in metres.
-    pub shuns: [bool; 3] = [false, true, true]
+    /// How fast it is on each kind of ground, in parts of its speed. 0: it never enters it, and is thrown back from there. In
+    /// water this counts where it can't swim.
+    pub pace: [f32; 5] = [1.0, 0.0, 0.0, DEEP_SNOW, 1.0]
+    /// The depth of water from which on it is water for it, in metres, and whether ice is as firm for it as any ground. Whoever
+    /// is not sure on ice slides there: he comes round slowly.
     pub wade: f32 = 0.3
+    pub sure: bool = false
     /// Its attacks when it begins, one of each type, and all it can ever have. 0 fills up.
     pub begins: [u32; 4]
     pub knows: [u32; 12]
@@ -47,7 +56,9 @@ pub fn stage_of(number: u32) -> u32 { (number - 1) % FORMS_EACH }
 /// How high the middle of its mesh is above its soles, in metres.
 pub fn Form.stand(f: Form) -> f32 { f.unit * f.soles }
 /// Whether it may go onto a kind of ground that is so deep.
-pub fn Form.may_enter(f: Form, kind: u32, depth: f32) -> bool { kind == FIRM || !f.shuns[kind.to_u64()] || kind == WATERY && depth < f.wade }
+pub fn Form.may_enter(f: Form, kind: u32, depth: f32) -> bool { kind == FIRM || f.pace[kind.to_u64()] > 0.0 || kind == WATERY && (f.swim > 0.0 || depth < f.wade) }
+/// How fast it is on a kind of ground that lies so deep, in parts of its speed.
+pub fn Form.pace_on(f: Form, kind: u32, depth: f32) -> f32 { if kind == WATERY && (f.swim > 0.0 || depth < f.wade) { 1.0 } else { f.pace[kind.to_u64()] } }
 
 /// Whether this form can have an attack at all.
 pub fn Form.can(f: Form, attack: u32) -> bool {

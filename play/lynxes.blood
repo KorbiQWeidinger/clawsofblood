@@ -7,8 +7,6 @@
 /// On a trunk its body is told as [[HANGS]], steeper than any leap, so other players see it climb without another word.
 namespace play
 
-/// Water deeper than this, in metres, does not bear it.
-const WADES: f32 = 0.25
 /// The way its body points while it climbs, and from which on it counts as that.
 const HANGS: f32 = 1.5
 const HUNG: f32 = 1.3
@@ -70,8 +68,8 @@ priv fn Limbs.lynx_on(mut m: Limbs, f: Feet) {
 fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
     if m.form != b.form { m = Limbs { form: b.form, climbs: m.climbs } }
     let hung = m.lynx.on == .Trunk
-    let (here, w) = m.sets_out(mut b, wish, hung, WADES, mut floor, wood, dt)
-    let k = b.swift / SWIFT
+    let (here, w) = m.sets_out(mut b, wish, hung, mut floor, wood, dt)
+    let k = m.quick(b)
     if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
         m.mark = a.mark
         if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
@@ -198,7 +196,7 @@ fn Limbs.way_of_lynx(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, m
     let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
     // From a trunk it leaps as from the air.
     let up = m.lynx.on != .Ground
-    m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, WADES, false)) }, wood)
+    m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
 }
 
 /// Plans one of its own attacks, see [[plan]].
