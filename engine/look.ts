@@ -44,6 +44,17 @@ const Look = (() => {
     return { accent, base, ink: toRgb([.985, .006, h]), soft: toRgb([.90, .02, h]), deep: toRgb([.20, .05, h]), pane: over(accent, .20, base) };
   };
 
+  /**
+   * The blood of a creature, from the same numbers: gold for those that are white and gold, black for the dark ones, and for all
+   * others the colour of their lightning or fire.
+   */
+  const blood = (traits: ArrayLike<number>) => {
+    const t = traits, grey = t[15], [r, g, b] = [.10, .74, 1], [, , hue] = toLch([0, 1, 2].map(k => Math.max(0, t[20 + k] * (g - r) + t[24 + k] * (b - r))) as Rgb);
+    if (grey > 2) return { clears: [1, .72, .20] as Rgb, body: [.62, .33, .05] as Rgb, metal: 1 };
+    if (grey < .7) return { clears: over([.30, .27, .29], .62, toRgb([.75, .16, hue])), body: over([.012, .010, .013], .95, toRgb([.75, .16, hue])), metal: 0 };
+    return { clears: toRgb([.68, .20, hue]).map(v => Math.max(.10, v)) as Rgb, body: toRgb([.33, .15, hue]), metal: 0 };
+  };
+
   // The last colours are kept, so that the lists of assets have them too and a page starts in them.
   const root = document.documentElement, KEPT = 'wildbeat.colours';
   const paint = (all: Record<string, string>) => {
@@ -156,7 +167,7 @@ const Look = (() => {
       let g: Gamepad | null | undefined; try { g = [...navigator.getGamepads()].find(p => p?.connected && p.mapping === 'standard'); } catch { /* Not allowed here. */ }
       const now = new Set<string>(); if (!g) { before = now; return now; }
       const b = (i: number) => (g.buttons[i]?.value || 0) > .5, x = sticks ? g.axes[0] || 0 : 0, y = sticks ? g.axes[1] || 0 : 0, was = before;
-      if (b(0)) now.add('do'); if (b(1)) now.add('back'); if (b(9)) now.add('menu');
+      if (b(0)) now.add('do'); if (b(1)) now.add('back'); if (b(9)) now.add('menu'); if (b(2)) now.add('swish');
       if (b(14) || x < -.6) now.add('left'); if (b(15) || x > .6) now.add('right'); if (b(12) || y < -.6) now.add('up'); if (b(13) || y > .6) now.add('down');
       before = now; return new Set([...now].filter(k => !was.has(k)));
     };
@@ -189,5 +200,5 @@ const Look = (() => {
   };
   /** A button. `html` is the page's own, never anything from outside. */
   const button = (cls: string, html: string, act?: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (act) b.addEventListener('click', act); return b; };
-  return { theme, wear, reads, glide, one, page, pad, WAYS, way, button };
+  return { theme, blood, wear, reads, glide, one, page, pad, WAYS, way, button };
 })();
