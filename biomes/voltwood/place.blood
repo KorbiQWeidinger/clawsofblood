@@ -99,6 +99,12 @@ priv fn laid(brooks: Vec<Brook>, k: u64, x: f64, z: f64, turn: f32, half: f32) -
     hi - 0.10
 }
 
+/// Whether an island of some height reaches `f` metres past a place.
+priv fn wide_enough(x: f64, z: f64, f: f32) -> bool {
+    for k in 0..LAYERS { if inside(k, x, z) >= f { return true } }
+    false
+}
+
 priv const WOOD: f64 = 27.0
 priv const RING: f64 = 13.0
 /// Of so many cells in a row the middle ones may carry a nest tree.
@@ -168,6 +174,18 @@ pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
             let turn = rnd(i, j, s + 3) * std.f32.TAU
             let beat = rnd(i, j, s + 4)
             let kind = hash(i, j, s + 5)
+            // Among the islands far out a tree that would stand in the mist looks for rock close by, so that few islands stay bare.
+            if open(x, z) > 0.0 && !wide_enough(x, z, 3.0) {
+                for t in 0..8 {
+                    let off = around(turn + t.to_f32() * 2.4).scale(4.0 + 1.3 * t.to_f32())
+                    let (px, pz) = (x + off.x.to_f64(), z + off.z.to_f64())
+                    let (u, w) = (px / WOOD - i.to_f64(), pz / WOOD - j.to_f64())
+                    if u < 0.06 || u > 0.94 || w < 0.06 || w > 0.94 || !wide_enough(px, pz, 4.0) { continue }
+                    x = px
+                    z = pz
+                    break
+                }
+            }
             // The highest island that is wide enough here carries the tree.
             for q in 0..LAYERS {
                 let k = [3u64, 2, 0, 1][q]
@@ -180,7 +198,8 @@ pub fn props_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Prop> {
                 let g = Ground { y: 0.0, firm: false, held: false, uneven: 0.0 }
                 if great != shape {
                     // A great tree looks around for a place that has room for all of its roots.
-                    let big = if great == NEST { 0.85 + 0.2 * beat } else { 0.72 + 0.38 * roll }
+                    // One elder in six is a giant that is seen from far away.
+                    let big = if great == NEST { 0.85 + 0.2 * beat } else { 0.72 + 0.38 * roll + 0.34 * step01(0.83, 0.95, roll) }
                     for t in 0..7 {
                         let off = around(turn + t.to_f32() * 1.0472).scale(if t == 0 { 0.0 } else { 6.5 })
                         let (px, pz) = (x + off.x.to_f64(), z + off.z.to_f64())
