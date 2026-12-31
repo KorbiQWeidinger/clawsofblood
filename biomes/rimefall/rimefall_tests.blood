@@ -127,6 +127,44 @@ test "the same things stand there however the world is cut into squares" {
     }
 }
 
+test "a frozen fall stands where it stands, whichever square asks for it" {
+    let seen: u64 = 0
+    for k in 0..6i64 {
+        let (x, z) = place(k)
+        let whole = Land.near(x, z, x + 384.0, z + 384.0).falls(x, z, x + 384.0, z + 384.0)
+        let found: u64 = 0
+        for j in 0..8 {
+            for i in 0..8 {
+                let px = x + i.to_f64() * 48.0
+                let pz = z + j.to_f64() * 48.0
+                for f in Land.near(px, pz, px + 48.0, pz + 48.0).falls(px, pz, px + 48.0, pz + 48.0) {
+                    let same = false
+                    for w in whole { if (w.x - f.x).abs() < 1.0e-6 && (w.z - f.z).abs() < 1.0e-6 { same = true } }
+                    assert same
+                    found += 1
+                }
+            }
+        }
+        assert found == whole.len()
+        seen += found
+    }
+    assert seen > 10
+}
+
+test "what carries snow is not wound inside out" {
+    for kind in [ARCH, BOULDER, BLOCK_OF_ICE, DEN] {
+        for number in 1..4u32 {
+            let m = grow(kind, number, 0)
+            // The sum of these over a closed shape is six times its volume.
+            let holds: f32 = 0.0
+            for q in 0..m.faces.len() / 3 {
+                holds += m.dots[m.faces[q * 3].to_u64()].pos.dot(m.dots[m.faces[q * 3 + 1].to_u64()].pos.cross(m.dots[m.faces[q * 3 + 2].to_u64()].pos))
+            }
+            assert holds > 0.0
+        }
+    }
+}
+
 test "everything there is stands within a short way of the start" {
     let (x, z) = place(0)
     let had: [u32; 12] = [0u32; 12]

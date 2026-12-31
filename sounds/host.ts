@@ -34,6 +34,10 @@
       ],
     },
     {
+      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 43, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Strong', 'A deep blow with a hard edge, and cracks that break away from it.'], ['Weak', 'A dull pat, and a fizzle that goes out.']],
+    },
+    {
       title: 'Hoozap charges', word: 'charge', kind: 'Hoozap', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
@@ -126,11 +130,43 @@
       options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
     },
     {
-      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 35, loop: true,
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
+    },
+    {
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
+    },
+    {
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
+    },
+    {
+      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three rips', 'Three quick rips of lightning from left to right, and a snap where each lands.']],
+    },
+    {
+      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Snarl', 'A short snarl, a push off the ground and air that rushes past.']],
+    },
+    {
+      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Heavy paws', 'Two thuds close together in a ring of sparks.']],
+    },
+    {
+      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 41, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Waiting hum', 'The ball sings on its way, touches down like a small bell and then hums.']],
+    },
+    {
+      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 42, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
+    },
+    {
+      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 45, loop: true,
       options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
     },
     {
-      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 36, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
+      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 46, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
       options: [['Singing ice', 'The ice splits and sings: tones that fall, and the shores that send them back.']],
     },
     {

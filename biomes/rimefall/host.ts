@@ -44,7 +44,6 @@ declare namespace Rime {
     /** Waits until everything in the picture is there. */
     settle(w: number, h: number, scene?: Scene): Promise<void>;
     shot(w: number, h: number, scene?: Scene): string;
-    stop(): void;
   }
 }
 
@@ -76,11 +75,11 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
   type Made = { key: string; failed?: number; n: number[]; lo: number; hi: number; dots: ArrayBuffer; list: ArrayBuffer };
   const forms = new Map<string, Form>(), errands: Form[] = [], chunks = new Map<string, { list: Rime.Stand[] | null; feet: number[][]; seen: number }>(), groves: { k: string; ask: number[]; d: number }[] = [];
   const idle: Worker[] = [], workers: Worker[] = [], url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-  let wanted = 0, have = 0, bytes = 0, frame = 0;
+  let awake = 0, wanted = 0, have = 0, bytes = 0, frame = 0;
   for (let i = Math.max(1, Math.min(small ? 3 : 5, (navigator.hardwareConcurrency || 4) - 1)); i > 0; i--) {
     const w = new Worker(url); workers.push(w);
     w.onerror = e => console.error('worker', e.message);
-    w.onmessage = e => { idle.push(w); if (e.data.chunk) plant(e.data.chunk, new Float64Array(e.data.list), new Float64Array(e.data.feet)); else if (!e.data.ready) settleForm(e.data); };
+    w.onmessage = e => { idle.push(w); if (e.data.ready && ++awake === workers.length) URL.revokeObjectURL(url); if (e.data.chunk) plant(e.data.chunk, new Float64Array(e.data.list), new Float64Array(e.data.feet)); else if (!e.data.ready) settleForm(e.data); };
     w.postMessage({ module: compiled });
   }
 
@@ -271,10 +270,11 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
     }
   };
   // Where a piece is cut out of the land, a wall shows what it is made of.
-  const rims = new Map<string, { va: WebGLVertexArrayObject; n: number }>(), PARTS = 360;
+  let rimmed: { key: string; va: WebGLVertexArrayObject; n: number; of: WebGLBuffer[] } | undefined; const PARTS = 360;
   const rim = (p: Program, [mx, mz, far]: [number, number, number]) => {
-    const key = `${mx}/${mz}`; let r = rims.get(key);
-    if (!r) {
+    const key = `${mx}/${mz}`; let r = rimmed;
+    if (r?.key !== key) {
+      if (r) { gl.deleteVertexArray(r.va); r.of.forEach(b => gl.deleteBuffer(b)); }
       const dots = new Float32Array(PARTS * 12), sides = new Int8Array(dots.buffer), look = new Uint8Array(dots.buffer), list: number[] = [];
       for (let i = 0; i < PARTS; i++) {
         const a = i / PARTS * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), y = x.rimefall_floor(mx + c * far, mz + s * far), j = (i + 1) % PARTS;
@@ -282,8 +282,8 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
         // Around the ice the water shows.
         if (y > .3) list.push(i * 2, j * 2, i * 2 + 1, j * 2, j * 2 + 1, i * 2 + 1);
       }
-      const va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, dots, gl.STATIC_DRAW); corners();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(list), gl.STATIC_DRAW); rims.set(key, r = { va, n: list.length });
+      const va = gl.createVertexArray(), of = [gl.createBuffer(), gl.createBuffer()]; gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, of[0]); gl.bufferData(gl.ARRAY_BUFFER, dots, gl.STATIC_DRAW); corners();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, of[1]); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(list), gl.STATIC_DRAW); rimmed = r = { key, va, n: list.length, of };
     }
     use(p); gl.bindVertexArray(r.va); gl.vertexAttrib4f(5, mx - cam.x, -cam.y, mz - cam.z, 1); gl.vertexAttrib4f(6, 1, 0, .5, 1); gl.drawElements(gl.TRIANGLES, r.n, gl.UNSIGNED_SHORT, 0); drawn.calls++; drawn.triangles += r.n / 3;
   };
@@ -371,7 +371,6 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
       instant = was;
     },
     shot(w, h, scene) { canvas.width = w; canvas.height = h; draw(w, h, scene); return canvas.toDataURL('image/png'); },
-    stop() { workers.forEach(w => w.terminate()); },
   };
   return world;
 };

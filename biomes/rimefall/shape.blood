@@ -40,7 +40,7 @@ pub fn Mesh.wrap(mut m: Mesh, l: Limb, s: Skin, seed: u32) {
     for i in 0..n {
         let way = unit3(l.at[std.num.min(i + 1, n - 1)].sub(l.at[if i == 0 { 0 } else { i - 1 }]))
         side = unit3(side.sub(way.scale(side.dot(way))))
-        let up = way.cross(side)
+        let up = side.cross(way)
         let v = i.to_f32() / (n - 1).to_f32()
         for k in 0..s.sides {
             let a = k.to_f32() / s.sides.to_f32() * std.f32.TAU
@@ -71,7 +71,7 @@ priv fn Mesh.feather(mut m: Mesh, foot: math.Vec3, way: math.Vec3, up: math.Vec3
     let side = unit3(way.cross(up))
     let pairs: u64 = [5u64, 3, 0][m.lod.to_u64()]
     let low = FROST_LOW.lerp(FROST_HIGH, 0.15 * tone)
-    let high = FROST_HIGH.lerp(v3(0.80, 0.74, 0.98), 0.6 * tone)
+    let high = FROST_HIGH.lerp(v3(0.78, 0.80, 1.0), 0.6 * tone)
     let end = foot.add(way.scale(long)).add(up.scale(-0.16 * long))
     if pairs == 0 {
         // Far away one broad leaf stands for all needles.
@@ -83,12 +83,12 @@ priv fn Mesh.feather(mut m: Mesh, foot: math.Vec3, way: math.Vec3, up: math.Vec3
         m.face(b, d, c)
         return
     }
-    let wide = long * (if m.lod == 0 { 0.10 } else { 0.17 })
+    let wide = long * (if m.lod == 0 { 0.070 } else { 0.17 })
     for k in 0..=pairs {
         let t = k.to_f32() / pairs.to_f32()
         let at = foot.lerp(end, t * 0.86)
         // The needles in the middle are the longest.
-        let far = long * (0.20 + 0.36 * std.f32.sin((0.18 + 0.72 * t) * std.f32.PI))
+        let far = long * (0.20 + 0.36 * std.f32.sin((0.18 + 0.72 * t) * std.f32.PI)) * (if m.lod == 0 { m.range(0.78, 1.22) } else { 1.0 })
         if k == pairs {
             let a = m.dot(Dot { pos: at.sub(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
             let b = m.dot(Dot { pos: at.add(side.scale(wide)), color: low.lerp(high, 0.7), kind: FROST, sky: open, v: 0.7, sway: 0.35 })
@@ -123,7 +123,7 @@ priv fn Mesh.cushion(mut m: Mesh, mid: math.Vec3, r: f32, many: u64, tint: f32) 
         let foot = mid.add(d.scale(r * 0.66 * q)).add(v3(0.0, r * (0.34 * (1.0 - q * q) + 1.6 * y), 0.0))
         let way = unit3(around(turn).add(v3(0.0, lift, 0.0)))
         let up = unit3(v3(-way.x * way.y, 1.0 - way.y * way.y, -way.z * way.y).add(v3(m.range(-0.7, 0.7), 0.0, m.range(-0.7, 0.7))))
-        m.feather(foot, way, up, long * grow, sat(tone * 0.6 + tint * 0.4), mix(0.62, 1.0, sat(q * 0.7 + 0.3 + y * 2.0)))
+        m.feather(foot, way, up, long * grow, sat(tone * 0.6 + tint * 0.4), mix(0.45, 1.0, sat(q * 0.7 + 0.3 + y * 2.0)))
     }
 }
 
@@ -139,6 +139,24 @@ pub fn tree_of(number: u32, great: bool) -> Tree {
     if great { Tree { tall: 9.5 + 3.0 * k, crown: 7.4 + 1.8 * k, trunk: 0.80 + 0.22 * k } } else { Tree { tall: 3.4 + 1.9 * k, crown: 2.3 + 1.0 * k, trunk: 0.21 + 0.09 * k } }
 }
 
+/// How a trunk bends, and how high it forks.
+@derive(Copy)
+priv struct Stem {
+    lean: math.Vec3
+    kink: math.Vec3
+    fork: f32
+}
+priv fn Mesh.stem(mut m: Mesh, t: Tree) -> Stem {
+    // Its foot leans out, its head comes back, as trees do on a windy shore.
+    let lean = around(m.range(0.0, std.f32.TAU)).scale(t.tall * m.range(0.13, 0.22))
+    let kink = around(m.range(0.0, std.f32.TAU)).scale(t.trunk * m.range(0.5, 0.9))
+    Stem { lean, kink, fork: t.tall * m.range(0.40, 0.48) }
+}
+/// The middle of the trunk at the share `q` of the way to its fork.
+priv fn Stem.at(s: Stem, t: Tree, q: f32) -> math.Vec3 {
+    s.lean.scale(std.f32.sin(q * 2.2)).add(s.kink.scale(std.f32.sin(q * 6.5))).add(v3(0.0, -0.9 * t.trunk + q * (s.fork + 0.9 * t.trunk), 0.0))
+}
+
 /// A tree that the wind has bent and the frost has covered: a dark twisted trunk under flat white crowns.
 pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), lod)
@@ -147,15 +165,12 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
     let sides: u64 = [14u64, 8, 5][lod.to_u64()]
     let steps: u64 = [12u64, 7, 5][lod.to_u64()]
     let skin = Skin { kind: WOOD, low: BARK_LOW, high: BARK, sides, rough: 0.42, grain: t.trunk * 0.9, ribs: 0.32 }
-    // Its foot leans out, its head comes back, as trees do on a windy shore.
-    let lean = around(m.range(0.0, std.f32.TAU)).scale(t.tall * m.range(0.13, 0.22))
-    let kink = around(m.range(0.0, std.f32.TAU)).scale(t.trunk * m.range(0.5, 0.9))
-    let fork = t.tall * m.range(0.40, 0.48)
+    let stem = m.stem(t)
     let trunk = Limb.new()
     for i in 0..steps {
         let q = i.to_f32() / (steps - 1).to_f32()
         let flare = 1.0 + 0.9 * std.f32.pow(1.0 - q, 4.0) + 0.15 * q
-        trunk.to(lean.scale(std.f32.sin(q * 2.2)).add(kink.scale(std.f32.sin(q * 6.5))).add(v3(0.0, -0.9 * t.trunk + q * (fork + 0.9 * t.trunk), 0.0)), t.trunk * mix(1.0, 0.68, q) * flare)
+        trunk.to(stem.at(t, q), t.trunk * mix(1.0, 0.68, q) * flare)
     }
     m.wrap(trunk, skin, seed)
     let turn = m.range(0.0, std.f32.TAU)
@@ -204,7 +219,7 @@ pub fn rime_tree(number: u32, great: bool, lod: u32) -> Mesh {
             let c: u64 = if lod == 0 { 5 } else { 3 }
             for i in 0..c {
                 let q = i.to_f32() / (c - 1).to_f32()
-                twig.to(v3(mix(half.x, e.x, q), mix(half.y, e.y, q * (0.5 + 0.5 * q)), mix(half.z, e.z, q)), t.trunk * mix(0.22, 0.07, q))
+                twig.to(v3(mix(half.x, e.x, q), mix(half.y, e.y, q * (0.5 + 0.5 * q)), mix(half.z, e.z, q)), t.trunk * mix(0.22, 0.03, q))
             }
             m.wrap(twig, Skin { sides: [6u64, 4, 3][lod.to_u64()], ribs: 0.0, low: BARK, ..skin }, seed + 40)
             m.cushion(e, t.crown * m.range(0.25, 0.33), twigs / 2, 0.7)
@@ -366,10 +381,10 @@ pub fn boulder(number: u32, kind: u32, lod: u32) -> Mesh {
     for j in 0..rows {
         let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 3.1 + 0.02)
         for i in 0..cols {
-            let a = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let a = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
             let d = v3(a.x * sn, cs, a.z * sn)
             let r = block(cuts, d, seed)
-            m.dots.push(Dot { pos: v3(d.x * r, d.y * r * flat + (if icy { 0.10 } else { 0.30 }), d.z * r).scale(size), color: if icy { v3(0.5, 0.0, 0.0) } else { SLATE }, kind: if icy { FALL } else { STONE }, sky: mix(0.5, 1.0, sat(cs * 0.7 + 0.6)), v: 0.5 })
+            m.dots.push(Dot { pos: v3(d.x * r, d.y * r * flat + (if icy { 0.10 } else { 0.30 }), d.z * r).scale(size), color: if icy { v3(0.5, 1.0, 0.0) } else { SLATE }, kind: if icy { FALL } else { STONE }, sky: mix(0.5, 1.0, sat(cs * 0.7 + 0.6)), v: 0.5 })
         }
     }
     m.weave(0, cols, rows, true)
@@ -406,7 +421,7 @@ priv fn splinters(number: u32) -> Vec<Splinter> {
 /// How wide a splinter still is at the share `q` of its height.
 priv fn Splinter.keeps(p: Splinter, q: f32) -> f32 {
     let step = std.f32.floor(q * 6.0 + 0.3 * rnd(1, 1, p.seed))
-    p.wide * (1.0 - 0.66 * std.f32.pow(sat(q), 1.3)) * (0.88 + 0.24 * rnd(step.to_i64(), 2, p.seed))
+    p.wide * (1.0 - 0.66 * std.f32.pow(sat(q), 1.3)) * (0.76 + 0.38 * rnd(step.to_i64(), 2, p.seed))
 }
 
 /// A needle of slate that stands alone in the ice, splintered by the frost.
@@ -449,7 +464,7 @@ priv fn bow(number: u32) -> Limb {
     for i in 0..=10 {
         let t = i.to_f32() / 10.0 * 2.0 - 1.0
         let up = std.f32.sqrt(std.f32.max(0.0, 1.0 - t * t))
-        l.to(v3(t * half, -3.0 + (9.6 + 2.0 * q) * std.f32.pow(up, 0.85), 1.6 * (q - 0.5) * std.f32.sin(t * 2.4)), 1.15 + 1.35 * std.f32.pow(t.abs(), 2.2) + 0.25 * std.f32.sin(t * 5.0 + 9.0 * k))
+        l.to(v3(t * half, -3.0 + (9.6 + 2.0 * q) * std.f32.pow(up, 0.85), 1.6 * (q - 0.5) * std.f32.sin(t * 2.4)), 1.15 + 1.85 * std.f32.pow(t.abs(), 2.2) + 0.25 * std.f32.sin(t * 5.0 + 9.0 * k) + 0.20 * std.f32.sin(t * 11.0 + 7.0 * q))
     }
     l
 }
@@ -466,12 +481,24 @@ pub fn ice_arch(number: u32, lod: u32) -> Mesh {
         }
     }
     l.to(coarse.at[10], coarse.r[10])
-    m.wrap(l, Skin { kind: FALL, low: v3(0.45, 0.0, 0.0), high: v3(0.6, 0.0, 0.0), sides: [26u64, 13, 8][lod.to_u64()], rough: 0.40, grain: 1.7 }, number + 5)
+    let sides: u64 = [26u64, 13, 8][lod.to_u64()]
+    m.wrap(l, Skin { kind: FALL, low: v3(0.45, 1.0, 0.0), high: v3(0.6, 1.0, 0.0), sides, rough: 0.40, grain: 1.7 }, number + 5)
+    // Snow lies thick on its back.
+    for i in 0..l.at.len() {
+        for k in 0..sides {
+            let d = m.dots[i * sides + k]
+            let high = step01(0.35, 0.80, (d.pos.y - l.at[i].y) / l.r[i])
+            m.dots[i * sides + k] = Dot { pos: d.pos.add(v3(0.0, high * (0.38 + 0.16 * noise3(d.pos.scale(0.6), number)), 0.0)), ..d }
+        }
+    }
     let n: u64 = 46
     for k in 0..n {
-        let t = m.range(0.17, 0.83)
+        // They hang in bundles, the longest in the middle of each.
+        let off = m.range(-1.0, 1.0)
+        let bundle = (k % 4).to_i64()
+        let t = 0.22 + 0.18 * bundle.to_f32() + 0.10 * rnd(bundle, 12, number) + 0.07 * off
         let side = m.range(-0.75, 0.75)
-        let long = m.range(0.5, 2.5) * m.range(0.5, 1.0)
+        let long = m.range(0.5, 1.0) * (0.5 + (1.2 + 2.6 * rnd(bundle, 13, number)) * (1.0 - off * off))
         if k % [1u64, 2, 4][lod.to_u64()] != 0 { continue }
         let s = t * (l.at.len() - 1).to_f32()
         let i = s.to_u64()
@@ -514,10 +541,11 @@ priv fn Den.snow(n: Den, a: f32, q: f32, seed: u32) -> math.Vec3 {
     let d = v3(std.f32.sin(a), 0.0, std.f32.cos(a))
     // Behind it runs out into the slope, in front it stands upright over the door.
     let back = 0.5 - 0.5 * d.z
-    let far = n.r * (1.0 + 0.75 * back * q) * std.f32.sin(std.f32.min(q * 1.25, 1.0) * 1.5708) * (1.0 + 0.22 * std.f32.max(0.0, q - 0.8) * 5.0) * (if d.z > 0.0 { 1.0 - 0.24 * d.z * d.z } else { 1.0 })
+    let far = n.r * (1.0 + 0.75 * back * q) * std.f32.sin(std.f32.min(q * 1.25, 1.0) * 1.5708) * (1.0 + 0.45 * back * std.f32.max(0.0, q - 0.75) * 4.0) * (if d.z > 0.0 { 1.0 - 0.24 * d.z * d.z } else { 1.0 })
     let y = n.tall * std.f32.pow(std.f32.max(0.0, std.f32.cos(sat(q) * 1.5708)), 0.72) - 0.55 * q * q
-    let lump = 0.28 * noise3(v3(d.x * 1.7, q * 2.0, d.z * 1.7), seed) * q
-    v3(d.x * far, y + lump, d.z * far)
+    let lump = 0.50 * noise3(v3(d.x * 1.3, q * 1.6, d.z * 1.3), seed) * q
+    // Its rim reaches down into the ground.
+    v3(d.x * far, y + lump - 0.9 * std.f32.pow(q, 9.0), d.z * far)
 }
 
 /// A den in a drift of snow: a door between stones, and a warm bed inside. It looks toward +z.
@@ -558,8 +586,8 @@ pub fn snow_den(number: u32, lod: u32) -> Mesh {
         let y = sn * (n.high + 0.10) - 0.05
         // The front of the snow leans back with its height.
         let z = front - 0.85 * sat(y / n.tall) * sat(y / n.tall) * n.r * 0.55 - 0.10 * (x * x) + 0.05
-        let r = m.range(0.34, 0.50) * [1.0f32, 1.0, 1.35][lod.to_u64()]
-        m.lump(v3(x, y, z), r, seed + k.to_u32() * 3)
+        let r = m.range(0.28, 0.66) * [1.0f32, 1.0, 1.35][lod.to_u64()]
+        m.lump(v3(x, y - 0.10 * r, z), r, seed + k.to_u32() * 3)
     }
     // Inside: a hollow of rock around a bed.
     let hc: u64 = [22u64, 12, 8][lod.to_u64()]
@@ -570,7 +598,7 @@ pub fn snow_den(number: u32, lod: u32) -> Mesh {
         for i in 0..hc {
             // From one side of the door around the back to the other side.
             let a = mix(0.42, std.f32.TAU - 0.42, i.to_f32() / (hc - 1).to_f32())
-            let r = n.r * 0.74 * std.f32.sin(mix(0.08, 1.5708, q)) * (1.0 + 0.10 * noise3(v3(a * 2.0, q * 3.0, 1.0), seed))
+            let r = n.r * 0.74 * std.f32.sin(mix(0.005, 1.5708, q)) * (1.0 + 0.16 * noise3(v3(a * 2.0, q * 3.0, 1.0), seed) + 0.09 * noise3(v3(a * 5.0, q * 7.0, 1.0), seed + 1))
             m.dots.push(Dot { pos: v3(std.f32.sin(a) * r, n.tall * 0.82 * std.f32.cos(q * 1.5708) - 0.1, std.f32.cos(a) * r), color: v3(0.24, 0.18, 0.15), kind: NEST, sky: 0.12, sun: 0.0, v: 0.0 })
         }
     }
@@ -585,17 +613,17 @@ pub fn snow_den(number: u32, lod: u32) -> Mesh {
     for j in 0..4 {
         for i in 0..hc {
             let d = around(-i.to_f32() / hc.to_f32() * std.f32.TAU)
-            let r = n.r * 0.92 * [0.02f32, 0.35, 0.72, 1.0][j]
-            m.dots.push(Dot { pos: v3(d.x * r, [0.10f32, 0.16, 0.12, -0.10][j], d.z * r * 0.90 - 0.10), color: v3(0.42, 0.26, 0.13), kind: NEST, sky: 0.15, sun: 0.0, v: 0.5 })
+            let r = n.r * 0.92 * [0.002f32, 0.35, 0.86, 1.0][j]
+            m.dots.push(Dot { pos: v3(d.x * r, [0.10f32, 0.16, 0.10, -0.90][j], d.z * r * 0.93 - 0.05), color: v3(0.42, 0.26, 0.13), kind: NEST, sky: 0.15, sun: 0.0, v: 0.5 })
         }
     }
     m.weave(bed, hc, 4, true)
     // Glowing moss at the back keeps it warm.
-    let many: u64 = [90u64, 40, 12][lod.to_u64()]
+    let many: u64 = [130u64, 40, 12][lod.to_u64()]
     for k in 0..many {
         let d = around(k.to_f32() * 2.39996).scale(0.95 * std.f32.sqrt(k.to_f32() / many.to_f32()))
         let foot = v3(d.x, 0.10, d.z - 1.1)
-        let r = 0.055 * [1.0f32, 1.5, 3.0][lod.to_u64()]
+        let r = 0.06 * [1.0f32, 1.5, 3.0][lod.to_u64()]
         let e = around(k.to_f32() * 1.7)
         let at = m.dots.len()
         let h = m.range(0.12, 0.34)
@@ -613,7 +641,7 @@ priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
     for j in 0..rows {
         let (sn, cs) = std.f32.sin_cos(j.to_f32() / (rows - 1).to_f32() * 3.1 + 0.02)
         for i in 0..cols {
-            let a = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let a = around(-i.to_f32() / cols.to_f32() * std.f32.TAU)
             let d = v3(a.x * sn, cs, a.z * sn)
             m.dots.push(Dot { pos: mid.add(d.scale(r * block(cuts, d, seed))), color: SLATE.scale(1.25), kind: STONE, sky: 0.8, v: 0.4 })
         }
@@ -621,6 +649,16 @@ priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
     m.weave(from, cols, rows, true)
 }
 
+/// About half the height of something, in metres.
+pub fn half(kind: u32) -> f32 {
+    match kind {
+        GREAT_TREE => 7.0,
+        TREE | ARCH => 3.0,
+        NEEDLE => 9.0,
+        DEN => 0.9,
+        _ => 0.5,
+    }
+}
 /// How far something reaches to the sides, for what has to keep away from it.
 pub fn breadth(kind: u32, number: u32) -> f32 {
     match kind {
@@ -656,6 +694,19 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
             let n = den_of(number)
             1.0 - sat((n.r - off) / soft) * sat((n.tall * 0.85 - y) / soft) * sat((along - n.r) / 1.5)
         },
+        ARCH => {
+            let l = bow(number)
+            let long = s.length()
+            let most: f32 = 0.0
+            for i in 0..l.at.len() {
+                let to = l.at[i].sub(p)
+                let way = to.dot(s) / long
+                if way < 0.0 { continue }
+                let far = std.f32.sqrt(std.f32.max(0.0, to.length_sq() - way * way))
+                most = std.f32.max(most, sat((l.r[i] - far) / (0.4 + way * 0.05) + 0.5))
+            }
+            1.0 - 0.8 * most
+        },
         _ => 1.0,
     }
 }
@@ -665,10 +716,17 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
     match kind {
         GREAT_TREE | TREE => {
             let t = tree_of(number, kind == GREAT_TREE)
-            if p.y > t.tall * 0.4 || p.y < -1.0 { return false }
-            // The trunk leans, so near its foot is what can be told for certain.
-            let r = t.trunk * (1.5 - 0.6 * sat(p.y / t.trunk / 2.0))
-            p.y < t.tall * 0.18 && p.x * p.x + p.z * p.z < r * r
+            let far = t.tall * 0.3 + t.trunk * 2.0
+            if p.y > t.tall * 0.48 || p.y < -1.0 || p.x * p.x + p.z * p.z > far * far { return false }
+            let great = kind == GREAT_TREE
+            let m = Mesh.new(hash(number.to_i64(), if great { 11 } else { 12 }, WORLD), 2)
+            m.bits()
+            let s = m.stem(t)
+            if p.y > s.fork { return false }
+            let q = sat((p.y + 0.9 * t.trunk) / (s.fork + 0.9 * t.trunk))
+            let c = s.at(t, q)
+            let r = t.trunk * mix(1.0, 0.68, q) * (1.0 + 0.9 * std.f32.pow(1.0 - q, 4.0))
+            (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z) < r * r
         },
         BOULDER | BLOCK_OF_ICE => {
             let icy = kind == BLOCK_OF_ICE
@@ -703,12 +761,22 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
         DEN => {
             // A shell of snow with a door; inside one can lie.
             let n = den_of(number)
-            let q = v3(p.x / n.r, p.y / n.tall, p.z / (n.r * (if p.z > 0.0 { 0.84 } else { 1.0 })))
-            if q.y > 1.0 || q.y < -0.2 || q.length_sq() > 1.0 { return false }
+            let off = std.f32.sqrt(p.x * p.x + p.z * p.z)
+            if p.y > n.tall || p.y < -0.6 || off > n.r * 2.2 { return false }
+            // How far its snow reaches at this height.
+            let a = std.f32.atan2(p.x, p.z)
+            let (low, high): (f32, f32) = (0.0, 1.0)
+            for _ in 0..8 {
+                let q = (low + high) * 0.5
+                if n.snow(a, q, 0).y > p.y { low = q } else { high = q }
+            }
+            let edge = n.snow(a, low, 0)
+            if off * off > edge.x * edge.x + edge.z * edge.z { return false }
             let w = p.x / n.door
             let h = std.f32.max(0.0, p.y) / n.high
             if p.z > 0.0 && w * w + h * h < 0.9 { return false }
-            q.length_sq() > 0.5
+            let y = (p.y + 0.1) / (n.tall * 0.82)
+            y > 1.0 || off > n.r * 0.74 * std.f32.sqrt(1.0 - std.f32.max(0.0, y) * std.f32.max(0.0, y))
         },
         _ => false,
     }

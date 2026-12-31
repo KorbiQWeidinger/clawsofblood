@@ -78,6 +78,7 @@ What is in `earlier/` gets no page.
 | creature or biome | `site/pages.txt`, with `creature` or `biome` in place of the folder, and a line for each of its pages below that address |
 | asset of a biome | `ASSETS` in the biome's `gallery.blood` |
 | sound | `groups` in `sounds/host.ts` |
+| type | `element` in `creatures/hoozap/moves/elements.blood`; it then stands on the page `types/`. A picture of its own inside the ball is one more branch in `play/types.blood` |
 
 `site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1. The assets of a biome are read from its `gallery.blood`.
 

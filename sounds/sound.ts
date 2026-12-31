@@ -72,6 +72,16 @@ var Sound = (() => {
     'dragon.tide-jet': { id: 28, when: 'The Tide Jet', level: .9, strength: .8, metres: 5, gap: .3 },
     'dragon.whirlpool': { id: 29, when: 'The Whirlpool', level: .9, strength: .8, metres: 5, gap: .3 },
     'dragon.tsunami': { id: 30, when: 'The Tsunami', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.breach': { id: 35, when: 'The Breach', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.undertow': { id: 36, when: 'The Undertow', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.disc': { id: 37, when: 'The Skip Disc', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.claws': { id: 38, when: 'The Spark Claws', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.pounce': { id: 39, when: 'The Branch Pounce', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.landing': { id: 40, when: 'It lands after the Branch Pounce', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.orb': { id: 41, when: 'The Tail Orb', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hit.strong': { id: 43, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hit.weak': { id: 44, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
     'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
@@ -86,12 +96,12 @@ var Sound = (() => {
     'magmole.quake': { id: 34, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
-    'fjord.ice': { id: 36, when: 'The ice of the fjord cracks, somewhere far out', level: .7, strength: .6, metres: 120, gap: 8 },
+    'fjord.ice': { id: 46, when: 'The ice of the fjord cracks, somewhere far out', level: .7, strength: .6, metres: 120, gap: 8 },
   };
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
-    'fjord.wind': { id: 35, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
+    'fjord.wind': { id: 45, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },

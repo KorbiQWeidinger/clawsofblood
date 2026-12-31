@@ -1,8 +1,8 @@
 // The stage of the page that shows an asset from all sides: which versions, where they stand and where the camera is.
 // biomes/rimefall/host.ts draws them; what there is to see comes from biomes/rimefall/gallery.blood. It works like the page of Voltwood.
 //
-//   ?fern=4821              one version alone
-//   ?fern=4821,77,1203      several side by side
+//   ?ice-arch=4821          one version alone
+//   ?ice-arch=4821,77,1203  several side by side
 //   nothing                 leads to the biome's page, where all assets are
 
 {

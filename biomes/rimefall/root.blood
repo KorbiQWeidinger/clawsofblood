@@ -102,14 +102,19 @@ pub fn homes_at(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
 }
 
 /// Writes what stands in a square: shape, x, y, z, turn, size and tint for each. With `large` it is trees, dens, arches and
-/// needles of rock that are seen from far away, else everything smaller. Returns how many.
+/// needles of rock that are seen from far away, else everything smaller. Its tint lies below 1, and every whole added to it is an
+/// eighth of the sun that the land and what stands around take from it. Returns how many.
 @export("rimefall_stands")
 pub fn stands(mut out: [f64], x: f64, z: f64, size: f64, large: u32) -> u32 {
     let n: u64 = 0
+    let l = Land.near(x - 110.0, z - 110.0, x + size + 110.0, z + size + 110.0)
+    let tall = large_in(x - 30.0, z - 30.0, x + size + 30.0, z + size + 30.0)
     for p in (if large == 1 { large_in(x, z, x + size, z + size) } else { small_in(x, z, x + size, z + size) }) {
         let at = n * 7
         if at + 7 > out.len() { break }
-        let v: [f64; 7] = [p.shape.to_f64(), p.x, p.y.to_f64(), p.z, p.turn.to_f64(), p.size.to_f64(), p.tint.to_f64()]
+        let around: Vec<Stand> = []
+        for q in tall { if q.off(p.x, p.z) > 0.1 && q.off(p.x, p.z) < 34.0 { around.push(q) } }
+        let v: [f64; 7] = [p.shape.to_f64(), p.x, p.y.to_f64(), p.z, p.turn.to_f64(), p.size.to_f64(), std.f64.min(p.tint.to_f64(), 0.99) + std.f64.floor(8.0 * (1.0 - sunlit(l, around, p.x, p.y + half(p.shape / 10000), p.z, large == 1).to_f64()) + 0.5)]
         for k in 0..7 { out[at + k] = v[k] }
         n += 1
     }

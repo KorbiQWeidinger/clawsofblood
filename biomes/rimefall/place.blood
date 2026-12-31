@@ -30,7 +30,7 @@ pub fn Stand.shade(p: Stand, x: f64, y: f32, z: f64) -> f32 {
     let (sn, cs) = std.f32.sin_cos(p.turn)
     shade(p.shape / 10000, p.shape % 10000, p.from(x, y, z), v3(s.x * cs - s.z * sn, s.y, s.z * cs + s.x * sn))
 }
-priv fn Stand.off(p: Stand, x: f64, z: f64) -> f32 {
+pub fn Stand.off(p: Stand, x: f64, z: f64) -> f32 {
     let dx = (x - p.x).to_f32()
     let dz = (z - p.z).to_f32()
     std.f32.sqrt(dx * dx + dz * dz)
@@ -85,9 +85,11 @@ priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand>
             let d = l.seaward(p.x, p.z)
             p.turn = std.f32.atan2(d.x, d.z)
             // Its door lies free, its back in the slope.
-            p.y = l.ground(p.x + (d.x * 2.6).to_f64(), p.z + (d.z * 2.6).to_f64()).y - 0.05
-            // And no snow lies in it.
-            if l.ground(p.x, p.z).y > p.y + 0.40 || l.ground(p.x - (d.x * 2.2).to_f64(), p.z - (d.z * 2.2).to_f64()).y > p.y + 0.95 { continue }
+            let door = l.ground(p.x + (d.x * 3.2).to_f64(), p.z + (d.z * 3.2).to_f64()).y
+            p.y = door
+            // And no snow lies on its bed.
+            for (a, b) in [(0.0f32, 0.0f32), (1.4, 0.0), (-1.4, 0.0), (-2.6, 0.0), (0.0, 2.0), (0.0, -2.0)] { p.y = std.f32.max(p.y, l.ground(p.x + (d.x * a - d.z * b).to_f64(), p.z + (d.z * a + d.x * b).to_f64()).y) }
+            if p.y > door + 0.75 { continue }
             dens.push(p)
         }
     }
@@ -225,7 +227,9 @@ priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
                 }
                 if blocked { continue }
                 let k = hash(i, j, s + 4)
-                let size = 0.7 + 0.6 * (k >> 10 & 255).to_f32() / 255.0
+                let roll = (k >> 10 & 255).to_f32() / 255.0
+                // Many small boulders and a few big ones.
+                let size = if kind == BOULDER { 0.45 + 1.15 * roll * roll } else { 0.7 + 0.6 * roll }
                 // The lowest ground under it, so that it never floats on a slope.
                 let foot = if kind == BOULDER { 0.7f32 } else if kind == CRYSTALS { 0.45 } else { 0.2 }
                 let y = if kind == BLOCK_OF_ICE { if l.ice(x, z) { ICE - 0.1 } else { 0.0 } } else {
