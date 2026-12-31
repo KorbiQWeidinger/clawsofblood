@@ -5,11 +5,14 @@
   // Seen from the front, a little from above, with the sun over the shoulder.
   const FRONT = .25;
 
+  /** A rock in the air is seen from its own height, so that one sees what carries it. */
+  const hangs = (p: Echo.Piece) => p.lo < -3;
+
   /** As close as it fits from every side: how far away the camera is and how high the middle of the picture lies. */
   const frame = (p: Echo.Piece, tilt: number, tan: number, wide: number) => {
     const sn = Math.sin(tilt), cs = Math.cos(tilt), r = p.r, how = p.asset.how;
     // It is taken for three rings: its ground, the foot of that ground, and its top.
-    const rings = how === 'land' ? [[r * 1.05, 1], [r * .95, -5.5], [r * .9, p.hi]] : how === 'tile' ? [[r * 1.3, 0], [r * .8, r * -1.1], [r * .7, p.hi]] : p.hi < r * .75 ? [[r, 0], [r, p.hi]] : [[r * .55, Math.max(p.lo, -.6)], [r * .9, p.hi * .97]];
+    const rings = how === 'land' ? [[r * 1.05, 1], [r * .95, -5.5], [r * .9, p.hi]] : how === 'tile' ? [[r * 1.3, 0], [r * .8, r * -1.1], [r * .7, p.hi]] : hangs(p) ? [[r, 0], [r * .3, p.lo], [r * .8, p.hi]] : p.hi < r * .75 ? [[r, 0], [r, p.hi]] : [[r * .55, Math.max(p.lo, -.6)], [r * .9, p.hi * .97]];
     let far = r * 4, mid = 0;
     for (let n = 0; n < 12; n++) {
       let top = -9, low = 9, side = 0;
@@ -29,7 +32,7 @@
     },
     draw(key, w, h, whole, time) {
       const { world, assets, grow, shown } = made, { cam } = world, [word, number] = key.split(':'), asset = assets.find(a => a.word === word); if (!asset) return;
-      const p = grow(asset, +number, whole || asset.how !== 'shape' ? 0 : 1), tilt = asset.how === 'land' ? .5 : .24;
+      const p = grow(asset, +number, whole || asset.how !== 'shape' ? 0 : 1), tilt = asset.how === 'land' ? .5 : hangs(p) ? .04 : .24;
       // The opening angle depends on the shape of the picture, see `look` in view.blood.
       const tan = .52 * Math.min(1.5, Math.max(1, 1.25 * h / w)), { far, mid } = frame(p, tilt, tan, tan * w / h);
       cam.yaw = FRONT + Math.sin(time * .45 + asset.id * 1.7) * .35; cam.pitch = -tilt; cam.x = -Math.sin(cam.yaw) * Math.cos(tilt) * far; cam.y = mid + Math.sin(tilt) * far; cam.z = Math.cos(cam.yaw) * Math.cos(tilt) * far;

@@ -56,7 +56,7 @@
     const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b, 0); gaps = [];
     const facts = [`${fps.toFixed(0)} fps`, `${count(world.drawn.triangles)} triangles in view`];
     const p = pieces[0];
-    if (pieces.length === 1 && p.there) facts.push(`${count(p.forms.find(f => f.state === 2)!.triangles)} for it alone${p.asset.how === 'shape' ? ', up close' : ''}`, `${metres(p.hi)} tall`);
+    if (pieces.length === 1 && p.there) facts.push(`${count(p.forms.find(f => f.state === 2)!.triangles)} for it alone${p.asset.how === 'shape' ? ', up close' : ''}`, `${metres(p.hi - (p.lo < -3 ? p.lo : 0))} tall`);
     const sharp = canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 3); if (sharp < .98) facts.push(`${Math.round(sharp * 100)}% resolution`);
     if (world.growing) facts.push('growing');
     $('facts').textContent = facts.join(' · ');

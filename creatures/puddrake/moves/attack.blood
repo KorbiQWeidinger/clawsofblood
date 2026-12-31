@@ -48,15 +48,16 @@ pub struct Caster { pub from: [f64; 3], pub ground: f64, pub ahead: math.Vec3, p
 @derive(Copy)
 pub struct Aim { pub seeks: bool = true, pub whole: bool = false, pub each: bool = false, pub level: bool = false }
 
-/// The facts of no attack at all.
-const NOTHING: Facts = Facts { place: SHOT, cost: 0.0, hurt: 0, reach: 1.0, windup: 0.0, busy: 0.0, lasts: 0.0 }
+/// The numbers of its facts that an attack takes along on its way.
+@derive(Copy)
+pub struct Course { pub hurt: i32 = 0, pub parts: u32 = 1, pub reach: f32 = 1.0, pub windup: f32 = 0.0, pub busy: f32 = 0.0, pub lasts: f32 = 0.0 }
 
 @derive(Copy)
 pub struct Attack {
     /// Which one it is, 0 before the first, and a number that counts them.
     pub kind: u32 = 0
-    /// Its page of the book, which may be that of another creature.
-    pub facts: Facts = NOTHING
+    /// From its page of the book, which may be that of another creature.
+    pub facts: Course = Course {}
     pub mark: u64 = 0
     /// Seconds since it began, now and before the last step.
     pub time: f32 = 1000.0
@@ -117,9 +118,9 @@ pub fn aim(kind: u32, low: bool) -> Aim {
 }
 
 /// Begins an attack for whoever has already paid for it, a dragon or not.
-pub fn Attack.cast(mut a: Attack, kind: u32, k: Facts, by: Caster, aim: Aim, lives: [Life]) {
+pub fn Attack.cast(mut a: Attack, kind: u32, k: rules.Facts, by: Caster, aim: Aim, lives: [Life]) {
     let from = by.from
-    let next = Attack { kind, facts: k, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: by.ground, way: by.ahead, far: k.reach, unit: by.unit, might: a.might }
+    let next = Attack { kind, facts: Course { hurt: k.hurt, parts: k.parts, reach: k.reach, windup: k.windup, busy: k.busy, lasts: k.lasts }, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: by.ground, way: by.ahead, far: k.reach, unit: by.unit, might: a.might }
     if !aim.seeks {
         a = next
         return

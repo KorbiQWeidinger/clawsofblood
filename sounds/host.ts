@@ -34,6 +34,10 @@
       ],
     },
     {
+      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 43, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Strong', 'A deep blow with a hard edge, and cracks that break away from it.'], ['Weak', 'A dull pat, and a fizzle that goes out.']],
+    },
+    {
       title: 'Hoozap charges', word: 'charge', kind: 'Hoozap', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },
@@ -166,11 +170,11 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
-      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 43, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
+      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 45, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
       options: [['Singing rings', 'A low wind between walls, and in it the notes of far stone rings.']],
     },
     {
-      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 44, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
+      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 46, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
       options: [['Glass choir', 'A soft chord that beats slowly, with single grains that ring high above it.']],
     },
   ];

@@ -7,7 +7,7 @@ const ARC_HIGH: f32 = 2.7
 /// How far it gets at most on land.
 const DRY_FAR: f32 = 4.0
 pub const SPLASH: f32 = 2.6
-const BREACH_FACTS: puddrake_moves.Facts = puddrake_moves.Facts { place: puddrake_moves.DASH, cost: 0.28, hurt: 28, reach: 12.0, windup: 0.24, busy: 1.15, lasts: 2.0 }
+const BREACH_FACTS: rules.Facts = rules.Facts { number: BREACH, key: "breach", name: "Breach", place: rules.DASH, element: rules.WATER, cost: 0.28, hurt: 28, reach: 12.0, windup: 0.24, busy: 1.15, lasts: 2.0 }
 
 /// `way` leads along the ground here, one metre of it to a metre of `far`, and `way.y` says how much it rises on each. It comes down where
 /// the target is, but never ends in the air: in the water at its surface or below, on land not far from the height it began at. Without water to push against it
@@ -41,7 +41,7 @@ priv fn breach_flies(a: puddrake_moves.Attack, mut r: Ray, near: Around, dt: f32
     r.y += ((h - g) * a.high + a.way.y * by).to_f64()
     r.z += (a.way.z * by).to_f64()
     r.y = std.f64.max(r.y, near.ground.to_f64())
-    r.depth = near.water - form(r.form).draft() - r.y.to_f32()
+    r.depth = near.water - draft(form(r.form)) - r.y.to_f32()
     if a.time > BREACH_FACTS.windup { r.on = .Air }
     let off = std.f32.atan2(a.way.x, -a.way.z) - r.yaw
     let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
@@ -55,7 +55,7 @@ priv fn breach_flies(a: puddrake_moves.Attack, mut r: Ray, near: Around, dt: f32
     r.rise = -4.0 * a.high / ARC
     r.up = 0.0
     r.ready = false
-    if r.depth > -0.05 && near.water - near.ground > form(r.form).draft() {
+    if r.depth > -0.05 && near.water - near.ground > draft(form(r.form)) {
         r.on = .Water
         r.climb = -0.10
         r.landed = 0.0
