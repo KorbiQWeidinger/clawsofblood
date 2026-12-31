@@ -88,14 +88,22 @@ flowchart LR
 - Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby. They come in the form their level opens, so evolved ones live in the world too (Korbi, 31 December 2026); the young from an egg have the first form.
 - Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
+<<<<<<< HEAD
 - **After a defeat you say goodbye and come back to the home screen** (Korbi, 31 December 2026: "You should see the blood drop with your lost one inside pop and then a new one animate and the game go back to the title screen. This would make it feel full circle."). The world shrinks into a drop on a black screen, and the one you lost is in it. Below it stands "<its name> is ready to depart", "<its kind> x left" and "A total of y left". It is gone already; a click, a slice, a key or a button lets the drop fall, which says that you have understood. The next drop swells with the one you are now, the name comes back, and you start again.
+=======
+- **After a defeat you see who left your team** (Korbi, 30 December 2026): before the blood the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.
+>>>>>>> a5fa50cdf7bb6f07efad1f5c46019d06f659fa2f
 
 **Proposed**
 
 - Common variants are lost more often than rare ones, as often as they are met in the wild. It is one number in the code, `COMMON_FIRST`.
 - The one you begin with is a life too. If you still have the look you wore, you come back as it, otherwise as a random one of yours.
 - When a species has no lives left, you carry on as a random one that still has some. If there is none, you start again as a random new one at level 1.
+<<<<<<< HEAD
 - After a defeat, starting again from the home screen brings you to a new place, at least 500 metres from the old one.
+=======
+- After a defeat, the same blood and the birth bring you to a new place, at least 500 metres from the old one.
+>>>>>>> a5fa50cdf7bb6f07efad1f5c46019d06f659fa2f
 
 ## Title screen and spawning
 
