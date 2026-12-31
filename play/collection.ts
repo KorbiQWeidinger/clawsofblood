@@ -53,10 +53,20 @@ const Collection = (() => {
     const size = Math.max(16, bytes), at = (m.blood_alloc(size, 16) >>> 0) as At<A>; if (!at) throw Error('out of memory');
     try { return use(at); } finally { m.blood_free(at, size); }
   };
-  const read = (m: PlayModule) => {
+  /** Two notes for one question. */
+  const both = (m: PlayModule, before: number[], after: number[], ask: (a: At<Float64Array>, b: At<Float64Array>) => number) => lent<Float64Array, number>(m, (before.length + after.length) * 8, at => { new Float64Array(m.memory.buffer, at, before.length + after.length).set([...before, ...after]); return ask(at, (at + before.length * 8) as At<Float64Array>); });
+  /** Where a note says until when its wins are paid for. */
+  const PAID = 5;
+  const written = (m: PlayModule, id: bigint) => {
     const n = lent<Float64Array, number>(m, 0, at => m.play_kept_note(id, at, 0));
-    const note = notes[side] = lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
-    worn = wornIn(note); list = []; for (let i = 5 + 8 * note[4]; i + 2 < note.length; i += 3) list.push(Beast.of(note[i], note[i + 1]));
+    return lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
+  };
+  const opened = (m: PlayModule, note: number[]) => lent<Float64Array, bigint>(m, note.length * 8, at => { new Float64Array(m.memory.buffer, at, note.length).set(note); return m.play_kept_open(at, note.length, Beast.species(worn), Beast.seed(worn)); });
+  /** A note as it is written today. The page before may have had an older way. */
+  const today = (m: PlayModule, note: number[]) => { const id = opened(m, note); if (!id) return note; const n = written(m, id); m.play_kept_close(id); return n; };
+  const read = (m: PlayModule) => {
+    const note = notes[side] = written(m, id);
+    worn = wornIn(note); list = []; for (let i = 6 + 8 * note[4]; i + 2 < note.length; i += 3) list.push(Beast.of(note[i], note[i + 1]));
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, form, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
@@ -65,7 +75,7 @@ const Collection = (() => {
     const old = id, note = notes[side];
     // Written by a later version of the game: it stays as it is, and what happens here now is not kept.
     sealed = lent<Float64Array, boolean>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_newer(at, note.length) === 1; });
-    id = trial && !note.length ? module.play_kept_try(Beast.species(worn), Beast.seed(worn), trial) : lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, Beast.species(worn), Beast.seed(worn)); });
+    id = trial && !note.length ? module.play_kept_try(Beast.species(worn), Beast.seed(worn), trial) : opened(module, note);
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
     m = module; keep();
   };
@@ -107,10 +117,12 @@ const Collection = (() => {
     online(on: boolean) { if (side === +on) return; turning.from(); side = +on; worn = wears(); turning.to(); if (m) begin(m); },
     /** What the page does right before that, and as soon as `worn` is the other one. */
     turn(does: typeof turning) { turning = does; },
-    /** Whether a note can honestly follow another within so many seconds. An empty `before` is a new player. */
-    fair(before: number[], after: number[], seconds: number) {
-      return !!m && lent<Float64Array, boolean>(m, (before.length + after.length) * 8, at => { new Float64Array(m!.memory.buffer, at, before.length + after.length).set([...before, ...after]); return m!.play_kept_fair(at, before.length, (at + before.length * 8) as At<Float64Array>, after.length, seconds) === 1; });
-    },
+    /** Whether a note written at `now` can honestly follow another written at `since`, see play/kept.blood. An empty `before` is a new player. */
+    fair: (before: number[], after: number[], since: number, now: number) => !!m && both(m, before, after, (a, b) => m!.play_kept_fair(a, before.length, b, after.length, since, now)) === 1,
+    /** The same note, written so that others sign it, and from when on they do. Null when it can't follow. */
+    paid(before: number[], after: number[], since: number) { if (m && !before.length) after = today(m, after); const until = m ? both(m, before, after, (a, b) => m!.play_kept_bill(a, before.length, b, after.length, since)) : -1; return until < 0 ? null : { note: after.map((v, i) => i === PAID ? until : v), until }; },
+    /** Whether two notes say the same, whatever is paid. */
+    same: (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i] || i === PAID),
     /** He has another form now, and with it other values. */
     grow(to: number) { if (form === to) return; form = to; if (m) read(m); for (const f of listeners) f(); }, get form() { return form; },
     changed(tell: () => void) { listeners.push(tell); },

@@ -41,7 +41,7 @@ vec3 airColor(vec3 d){
 vec3 through(vec3 c,vec3 rel){
   float dist=length(rel); vec3 d=rel/max(dist,1e-3);
   float a=max(EYE.y,0.)/26., b=max(EYE.y+rel.y,0.)/26., dy=b-a, m=abs(dy)>.01?(exp(-a)-exp(-b))/dy:exp(-a);
-  float way=max(dist-14.,0.), f=1.-exp(-way*(.0011+.0024*m)); f=max(f,smoothstep(760.,1080.,dist));
+  float way=max(dist-45.,0.), f=1.-exp(-way*(.0009+.0019*m)); f=max(f,smoothstep(760.,1080.,dist));
   return mix(c,airColor(d),f*(1.-ALONE));
 }
 // The one wind of this land. The same gusts as `gust` in view.blood.
@@ -81,7 +81,7 @@ void main(){
     vec2 p=vec2(az*k/6.2831853*3.,el*k*.62)+vec2(f*.37,f*.21);
     float where=texture(uGrain,vec3(az/6.2831853*2.+f*.31,.2+f*.3,.7)).a, y=(el-foot)/tall;
     float body=puff(p,f*.29,k*3.,smoothstep(2.4,3.14159,az)), rise=smoothstep(.50,.80,where)*1.35;
-    float a=smoothstep(.0,.10,body*.75+rise*.62-.62-max(y,0.)*.42)*smoothstep(-.05,.10,y)*smoothstep(2.6,1.4,y);
+    float a=smoothstep(.0,.07,body*.75+rise*.62-.62-max(y,0.)*.42)*smoothstep(-.05,.10,y)*smoothstep(2.6,1.4,y);
     float lit=sat(.42+(body-puff(p+to,f*.29,k*3.,smoothstep(2.4,3.14159,az)))*3.0+y*.30);
     vec3 white=mix(vec3(.42,.52,.70),vec3(1.30,1.20,1.06),lit); white=mix(airColor(d)*1.05,white,.55+.2*f);
     c=mix(c,white,a*(.86+.07*f));
@@ -216,7 +216,7 @@ float sunny(vec3 p,vec3 n,float baked){
   if(uShadeAt.w<.5) return baked;
   vec3 q=(uShade*vec4(p-uShadeAt.xyz+n*.10,1.)).xyz; float near=smoothstep(1.,.82,max(abs(q.x),abs(q.y))); if(near<=0.) return baked;
   q=q*.5+.5; q.z-=.0009; vec2 s=1./vec2(textureSize(uShadow,0)); float l=0.;
-  for(int i=0;i<4;i++) l+=texture(uShadow,vec3(q.xy+(vec2(i&1,i>>1)-.5)*1.7*s,q.z));
+  for(int i=0;i<4;i++) l+=texture(uShadow,vec3(q.xy+(vec2(i&1,i>>1)-.5)*2.3*s,q.z));
 #ifdef OPEN
   // Where another biome is felt the light comes from elsewhere.
   near*=OWN;
@@ -231,8 +231,8 @@ in vec3 vP; in vec3 vW; in mediump vec3 vN; in mediump vec4 vCol; in mediump vec
 #ifdef OPEN
 flat in float vSeam;
 #endif
-const vec3 RUST=vec3(.350,.112,.066), CLAY=vec3(.460,.185,.105), ROSE=vec3(.540,.285,.180), CREAM=vec3(.560,.415,.290), DARK=vec3(.235,.080,.055);
-const vec3 LAYER[18]=vec3[18](CLAY,RUST,CLAY,ROSE,RUST,CREAM,ROSE,CLAY,RUST,DARK,CREAM,CLAY,RUST,ROSE,CREAM,CLAY,RUST,CLAY);
+const vec3 RUST=vec3(.330,.092,.050), CLAY=vec3(.430,.155,.080), ROSE=vec3(.480,.225,.130), CREAM=vec3(.520,.350,.225), DARK=vec3(.235,.080,.055);
+const vec3 LAYER[18]=vec3[18](CLAY,RUST,CLAY,ROSE,RUST,CLAY,CREAM,ROSE,RUST,DARK,CLAY,RUST,CLAY,ROSE,CREAM,CLAY,RUST,CLAY);
 vec3 layers(float y){ float k=mod(y/4.6+1.,18.), i=floor(k), f=k-i; return mix(LAYER[int(i)],LAYER[(int(i)+1)%18],smoothstep(.86,1.,f)); }
 void main(){
 #ifdef FADE
@@ -251,65 +251,95 @@ void main(){
   } else { thin=.5; alb*=.8+.4*vUv.y; }
 #else
   vec4 g=texture(uGrain,vW*.234375), h=texture(uGrain,vW.zxy*.9375+.37), wide=texture(uGrain,vW*.03125), f=vec4(.5);
-  float near=smoothstep(16.,4.,dist); if(near>0.) f=mix(f,texture(uGrain,vW.yzx*4.90625),near);
+  float near=smoothstep(16.,4.,dist), hand=smoothstep(9.,2.,dist); if(near>0.) f=mix(f,texture(uGrain,vW.yzx*4.90625),near); if(hand>0.) f+=(texture(uGrain,vW.zxy*13.078125+.2)-.5)*.8*hand;
   float dab=(g.a-.5)*.7+(h.a-.5)*.55+(f.a-.5)*.5, soft=smoothstep(140.,25.,dist);
   if(vKind==0u){
     float low=.50*smoothstep(4.5,2.,vW.y)*(1.-vCol.g), up=smoothstep(.62-low,.86-low,n.y+(h.a-.5)*.20), green=vCol.r, paved=vCol.g;
     // The wall: layers by height, each made of thinner ones, with dark stains that ran down from above.
-    float y=vW.y+(wide.a-.5)*1.6+(g.a-.5)*.30; vec3 rock=mix(layers(y),vec3(.60,.385,.235),vCol.b*.65);
+    // From region to region the layers dip a little and have another tint.
+    vec4 region=texture(uGrain,vW.xzx*vec3(.00390625,.00390625,0.)+vec3(0.,0.,.6));
+    float y=vW.y+(region.a-.5)*17.+(wide.a-.5)*1.6+(g.a-.5)*.30; vec3 rock=mix(layers(y)*mix(vec3(1.10,.90,.84),vec3(.92,1.08,1.12),smoothstep(.35,.65,region.g)),vec3(.50,.300,.175),vCol.b*.65);
     float fine=texture(uGrain,vec3(vW.x*.015625,y*.390625,vW.z*.015625)).a, bed=texture(uGrain,vec3(vW.x*.03125,y*1.296875,vW.z*.03125+.4)).a;
     rock*=mix(1.,.62+.76*fine,.85); rock*=mix(1.,.70+.60*bed,.50*soft);
-    float stain=texture(uGrain,vec3(vW.x*.296875,vW.y*.0234375,vW.z*.296875)).a; rock=mix(rock,rock*vec3(.50,.42,.42),smoothstep(.52,.78,stain)*.75);
-    rock=mix(rock,CREAM*vec3(.95,.88,.80),smoothstep(.64,.82,texture(uGrain,vec3(vW.x*.203125+.5,vW.y*.015625,vW.z*.203125)).a)*.28);
-    rock*=.78+.5*sat(.45+dab);
-    // Cracks: upright ones between the ribs, and the joints of the layers.
-    float crack=smoothstep(.030,.004,abs(texture(uGrain,vec3(vW.x*.140625,vW.y*.0078125,vW.z*.140625)).a-.47))*soft; rock*=1.-.30*crack;
-    float joint=smoothstep(.44,.30,bed)*soft; rock*=1.-.20*joint; 
+    float stain=texture(uGrain,vec3(vW.x*.296875,vW.y*.0234375,vW.z*.296875)).a; rock=mix(rock,rock*vec3(.50,.42,.42),smoothstep(.55,.80,stain)*.55);
+    // It breaks into upright blocks: large ones, and smaller ones where it is worn.
+    vec3 flat0=normalize(vN), dx=dFdx(vW), dy=dFdy(vW); bool side=abs(flat0.x)>abs(flat0.z); vec2 at=side?vW.zy:vW.xy, ax=side?dx.zy:dx.xy, ay=side?dy.zy:dy.xy, bend=(wide.rg-.5)*.03+(side?.4:0.);
+    const vec2 LARGE=vec2(.029296875,.0068), SMALL=vec2(.041015625,.0742); vec2 p1=at*LARGE+bend, p2=at*SMALL+bend;
+    float clear=smoothstep(330.,60.,dist)*smoothstep(.80,.50,flat0.y)*step(up,.99), worn=smoothstep(.40,.62,wide.b+(h.b-.5)*.2)*soft*step(up,.99);
+    vec4 b1=vec4(.5), b2=b1; if(clear>0.) b1=textureGrad(uPlates,p1,ax*LARGE,ay*LARGE); if(worn>0.) b2=textureGrad(uPlates,p2,ax*SMALL,ay*SMALL);
+    float split=max((1.-smoothstep(.0,mix(.012,.055,smoothstep(2.,16.,dist)),b1.r+(h.a-.5)*.016))*clear*(1.-.35*hand),(1.-smoothstep(.0,mix(.09,.035,hand),b2.r+(h.a-.5)*.03))*.6*worn);
+    rock*=mix(1.,.74+.52*b1.g,clear); rock*=mix(1.,.84+.32*b2.g,worn); rock*=1.-.55*split;
+    float pits=smoothstep(.58,.74,f.a)*near; rock*=(.78+.5*sat(.45+dab))*(1.-.10*pits); rock*=1.-.20*smoothstep(.44,.30,bed)*soft;
     // The level ground: slabs of pale stone, sand in their cracks, earth and grass near the river.
     vec2 p=vW.xz; vec4 s1=texture(uPlates,p*.0234375+(wide.rg-.5)*.02), s2=texture(uPlates,p.yx*.078125+.3);
-    float slab=smoothstep(.0,.16,s1.r+(g.a-.5)*.10), small=smoothstep(.0,.13,s2.r+(h.a-.5)*.10);
-    float broken=smoothstep(.40,.62,s1.g+(wide.g-.5)); vec3 stone=mix(vec3(.40,.235,.135),vec3(.52,.345,.215),s1.g);
-    stone=mix(stone,vec3(.60,.30,.17),smoothstep(.52,.75,wide.a)*.45); stone*=mix(1.,.88+.24*s2.g,broken); stone*=.66+.70*sat(.5+dab);
-    float gap=max(1.-slab,(1.-small)*broken*.8)*soft; vec3 sand=vec3(.50,.315,.185)*(.86+.28*h.a);
-    float sandy=smoothstep(.55,.72,wide.b+(g.a-.5)*.4)*.75;
-    vec3 paving=mix(mix(stone,stone*vec3(.42,.34,.31),gap),sand,sandy);
-    vec3 earth=mix(sand,vec3(.20,.225,.065)*(.75+.6*h.a),smoothstep(.36,.62,g.a*.4+wide.g*.6+(h.a-.5)*.25)*green);
-    earth=mix(earth,vec3(.66,.52,.35)*(.88+.2*h.a),smoothstep(1.9,.7,vW.y)); earth*=mix(1.,.55,smoothstep(.45,.08,vW.y+(g.a-.5)*.3));
+    float slab=smoothstep(.0,.09,s1.r+(h.a-.5)*.05), small=smoothstep(.0,.12,s2.r+(h.a-.5)*.08);
+    float broken=smoothstep(.40,.62,s1.g+(wide.g-.5)); vec3 stone=mix(vec3(.385,.225,.135),vec3(.56,.385,.255),s1.g);
+    stone=mix(stone,vec3(.60,.30,.17),smoothstep(.52,.75,wide.a)*.45); stone*=mix(1.,.88+.24*s2.g,broken); stone*=(.70+.62*sat(.5+dab))*(1.-.28*pits);
+    float gap=max(1.-slab,(1.-small)*broken*.6)*soft; vec3 sand=vec3(.47,.29,.165)*(.80+.40*h.a);
+    float sandy=max(smoothstep(.55,.72,wide.b+(g.a-.5)*.4)*.75,smoothstep(.96,.86,vN.y)*.9);
+    // What came down the slopes is red like the walls.
+    sand=mix(sand,vec3(.43,.205,.115)*(.80+.5*h.a),smoothstep(.97,.80,vN.y)*smoothstep(.42,.62,wide.g*.5+g.a*.5)*.8);
+    // Flat stones lie half buried in the sand.
+    float buried=smoothstep(.10,.18,s2.r+(h.a-.5)*.12)*smoothstep(.60,.64,s2.g)*soft; sandy*=1.-.8*buried;
+    vec3 paving=mix(mix(stone,stone*vec3(.42,.34,.31),gap*(1.-buried)),sand,sandy);
+    vec3 earth=mix(mix(sand,stone,buried*smoothstep(.40,.55,wide.b)*.8),vec3(.20,.225,.065)*(.75+.6*h.a),smoothstep(.36,.62,g.a*.4+wide.g*.6+(h.a-.5)*.25)*green);
+    earth*=.80+.55*sat(.36+dab);
+    earth=mix(earth,vec3(.57,.42,.265)*(.84+.3*h.a),smoothstep(1.9,.7,vW.y)); earth*=mix(1.,.55,smoothstep(.45,.08,vW.y+(g.a-.5)*.3));
     if(vW.y<0.) earth=mix(earth,vec3(.36,.42,.30)*(.7+.6*g.a),sat(-vW.y*.5));
     vec3 top=mix(earth,paving,paved);
     // Dry grass and moss gather on the high country too, in patches.
     top=mix(top,vec3(.34,.31,.12)*(.75+.55*h.a),smoothstep(.56,.74,wide.r*.6+g.a*.4)*.55*paved+green*paved*.45);
+    top=mix(top,rock*1.15,vUv.x*.85);
     alb=mix(rock,top,up);
     vec3 tilt=vec3((s1.b-.5)*.30,0.,(s1.a-.5)*.30)*(1.-sandy)*paved*soft;
     // The edges of the slabs are worn round and catch the light.
-    if(dist<60.){
-      vec2 q=p*.0234375+(wide.rg-.5)*.02; float e=.0028, h0=smoothstep(.0,.34,s1.r), hx=smoothstep(.0,.34,textureGrad(uPlates,q+vec2(e,0.),dFdx(q),dFdy(q)).r), hz=smoothstep(.0,.34,textureGrad(uPlates,q+vec2(0.,e),dFdx(q),dFdy(q)).r);
+    if(dist<60.&&up>0.){
+      vec2 q=p*.0234375+(wide.rg-.5)*.02; float e=.0028, h0=smoothstep(.0,.20,s1.r), hx=smoothstep(.0,.20,textureGrad(uPlates,q+vec2(e,0.),dFdx(q),dFdy(q)).r), hz=smoothstep(.0,.20,textureGrad(uPlates,q+vec2(0.,e),dFdx(q),dFdy(q)).r);
       tilt-=vec3(hx-h0,0.,hz-h0)*1.5*(1.-sandy)*paved*smoothstep(60.,25.,dist);
     }
+    // Each block faces a little elsewhere, and its edges are worn round.
+    vec2 face=((b1.ba-.5)*vec2(.75,.35)+(b2.ba-.5)*vec2(.35,.45)*worn)*clear;
+    if(dist<60.&&clear>0.){
+      const float E=.0032; float near1=smoothstep(60.,30.,dist)*1.1;
+      #define EDGE1(o) smoothstep(.0,.26,textureGrad(uPlates,p1+o,ax*LARGE,ay*LARGE).r)
+      #define EDGE2(o) smoothstep(.0,.30,textureGrad(uPlates,p2+o,ax*SMALL,ay*SMALL).r)
+      face-=near1*(vec2(EDGE1(vec2(E,0.)),EDGE1(vec2(0.,E)))-smoothstep(.0,.26,b1.r))*vec2(1.6,.5);
+      if(worn>0.) face-=near1*worn*(vec2(EDGE2(vec2(E,0.)),EDGE2(vec2(0.,E)))-smoothstep(.0,.30,b2.r));
+    }
+    n=normalize(n+(1.-up)*(side?vec3(0.,face.y,face.x):vec3(face,0.)));
     n=normalize(n+up*tilt+((g.rgb-.5)*.75+(h.rgb-.5)*.65+(f.rgb-.5)*.7)*mix(.72,.45,up)*(.35+.65*soft)+vec3(0.,(bed-.5)*.9*(1.-up)*soft,0.));
-    ao*=1.-.35*gap*up*paved; ao*=mix(1.,.72+.5*fine,(1.-up)*.6); sheen=.05;
+    ao*=1.-.35*gap*up*paved; ao*=1.-.45*split*(1.-up); ao*=mix(1.,.72+.5*fine,(1.-up)*.6); sheen=.05;
   } else if(vKind==2u){
     // Smooth pale bark with rings and wrinkles.
     float ring=texture(uGrain,vec3(vW.x*.09375,vW.y*1.09375,vW.z*.09375)).a; n=normalize(n+(g.rgb-.5)*.5+(h.rgb-.5)*.5+(f.rgb-.5)*.6);
-    alb*=.66+.38*ring+.35*dab; alb=mix(alb,alb*vec3(.72,.60,.50),smoothstep(.5,.75,g.a)*.6); sheen=.08; tight=14.;
+    alb*=.86+.34*ring+.35*dab; alb=mix(alb,alb*vec3(.72,.60,.50),smoothstep(.5,.75,g.a)*.6); sheen=.02; tight=14.;
   } else if(vKind==3u){
     // Crystal: flat faces that mirror the sky, and light that wanders deep inside.
     vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face; n=normalize(mix(n,face,.8)+(g.rgb-.5)*.05);
     float fr=.05+.95*pow(1.-sat(dot(n,v)),5.); vec3 in_=refract(-v,n,.65), deep=vW+in_*.7;
     float veil=texture(uGrain,deep*.28125).a, flaw=smoothstep(.035,.0,abs(texture(uGrain,deep.yzx*.359375+.2).a-.5));
     float edge=pow(1.-abs(dot(in_,n)),1.5), beat=.86+.14*sin(TIME*.7+vW.x*.21+vW.z*.17);
-    vec3 body=mix(vec3(.12,.028,.36),vec3(.46,.17,.92),sat(veil*1.3-.2+.45*edge)); body=mix(body,vec3(.86,.62,1.),flaw*.13*smoothstep(60.,10.,dist)+sat(vCol.r-.35)*.8); body*=.42+.95*sat(.5+.5*dot(n,SUN));
+    vec3 body=mix(vec3(.12,.028,.36),vec3(.46,.17,.92),sat(veil*1.3-.2+.45*edge)); body=mix(body,vec3(.86,.62,1.),flaw*.13*smoothstep(60.,10.,dist)+sat(vCol.r-.35)*.35); body*=.42+.95*sat(.5+.5*dot(n,SUN));
     self=body*(.42+.95*vMisc.w*beat)*(.62+.38*ao)+sky(reflect(-v,n),1.)*fr*.9; alb=body*.55; sheen=2.2; tight=160.; glow*=.2;
   } else {
-    n=normalize(n+(g.rgb-.5)*.6+(h.rgb-.5)*.6+(f.rgb-.5)*.7); alb*=.62+.75*sat(.5+dab); alb=mix(alb,alb*vec3(.66,.52,.48),smoothstep(.55,.8,h.a)*.6);
+    n=normalize(n+(g.rgb-.5)*.6+(h.rgb-.5)*.6+(f.rgb-.5)*.7);
+    if(vKind==1u){
+      // It is cracked into blocks, each worn a little differently.
+      vec3 dx=dFdx(vW), dy=dFdy(vW), m=abs(vN); vec2 p=vW.xy, ax=dx.xy, ay=dy.xy; if(m.y>max(m.x,m.z)){ p=vW.xz; ax=dx.xz; ay=dy.xz; } else if(m.x>m.z){ p=vW.zy; ax=dx.zy; ay=dy.zy; }
+      const vec2 K=vec2(.031005859375,.035888671875); vec4 b=textureGrad(uPlates,p*K+(g.rg-.5)*.02,ax*K,ay*K); float split=(1.-smoothstep(.0,.09,b.r+(h.a-.5)*.05))*soft;
+      alb*=(.80+.40*b.g)*(1.-.55*split); ao*=1.-.4*split; n=normalize(n+vec3(b.b-.5,0.,b.a-.5)*.45);
+    }
+    alb*=.62+.75*sat(.5+dab); alb=mix(alb,alb*vec3(.66,.52,.48),smoothstep(.55,.8,h.a)*.6);
     if(vKind==1u){ float bed=texture(uGrain,vec3(vW.x*.046875,vW.y*1.09375,vW.z*.046875)).a; alb*=.74+.52*bed; } sheen=.05; tight=16.;
   }
 #endif
+  // Even deep in the shade some light comes from the walls around.
+  ao=.10+.90*ao;
   // Where the sun only grazes a wall, small bumps must not cut hard dark patches into it.
   float flat_=dot(normalize(vN),SUN), ndl=thin>0.?dot(n,SUN):mix(flat_,dot(n,SUN),.35+.65*smoothstep(.0,.5,flat_)), sun=ndl>-.2||thin>0.?sunny(vP,normalize(vN),vMisc.y):0.;
   vec3 e=SUNLIGHT*sun*(sat(ndl)*(1.-thin*.35)+thin*(.20+.55*pow(sat(dot(-v,SUN)),3.)));
   // Sunlit ground lights up the walls around it.
-  e+=dome(n)*ao*1.12+vec3(.34,.185,.10)*OWN*ao*ao*(.30+.45*sat(.5-n.y*.6));
+  e+=dome(n)*ao*1.42+vec3(.40,.215,.115)*OWN*ao*ao*(.36+.60*sat(.5-n.y*.6));
   // Violet light on red stone stays violet.
   vec3 c=alb*e+mix(alb,vec3(dot(alb,vec3(.3,.5,.2))),.75)*VIOLET*(glow*glow*1.9+glow*.35)+self;
   if(sheen>0.){ vec3 mid=normalize(v+SUN); c+=SUNLIGHT*sun*pow(sat(dot(n,mid)),tight)*sheen*.5; }
@@ -361,7 +391,7 @@ void main(){
     o=vec4(lay(through(c,vP))*a,a); return;
   }
   // The river: clear at its shore, turquoise in the middle.
-  float deep=vCol.a*4.; vec2 flow=vCol.rg*2.-1., p=vW.xz; vec2 s=vec2(0.); float foam=0.;
+  float deep=vCol.a*4.-1.; vec2 flow=vCol.rg*2.-1., p=vW.xz; vec2 s=vec2(0.); float foam=0.;
   for(int k=0;k<2;k++){
     float ph=fract(TIME*.11+.5*float(k)), show=1.-abs(ph*2.-1.); vec2 q=p-flow*(ph-.5)*7.;
     vec4 g=texture(uGrain,vec3(q*.109375,.2+.4*float(k)+TIME*.01)), h=texture(uGrain,vec3(q.yx*.4375,.6+TIME*.02));

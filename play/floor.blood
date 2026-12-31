@@ -69,8 +69,9 @@ pub fn Floor.at(mut g: Floor, above: echospire.Above, x: f64, y: f32, z: f64) ->
     let best = Step {}
     let biome = border.here(x, z)
     if biome != border.VOLTWOOD {
-        if above.top(x, y + 0.8, z) is .Some(high) { return Step { high, some: true } }
         let s = spot(biome, x, z)
+        // The ends of a bridge lie inside its walls.
+        if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Step { high, some: true } } }
         let high = std.f32.max(s.height, s.top() - WADE)
         return if bars(s) || high >= y + 0.8 { best } else { Step { high, wet: std.f32.min(s.depth, WADE), some: true } }
     }

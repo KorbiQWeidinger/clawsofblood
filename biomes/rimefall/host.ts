@@ -345,7 +345,7 @@ const Rimefall = async (canvas: HTMLCanvasElement, base: string, mark: string, c
     plan(scene);
     at.clear(); let sum = 0; for (const g of groups) { at.set(g, sum); sum += g.at.length; }
     if (sum) { const all = new Float32Array(sum); for (const g of groups) all.set(g.at, at.get(g)!); gl.bindBuffer(gl.ARRAY_BUFFER, spots); gl.bufferData(gl.ARRAY_BUFFER, all, gl.STREAM_DRAW); }
-    bind(0, grain, gl.TEXTURE_3D); if (instant || frame % 3 === 1) paint();
+    bind(0, grain, gl.TEXTURE_3D); if ((instant || frame % 3 === 1) && !(host && !host.look[99])) paint();
   };
   const own = () => { bind(0, grain, gl.TEXTURE_3D); bind(1, heaven.t); bind(2, null); bind(3, null); bind(4, null); bind(5, curtains.t); };
   // Solid things and the ice, into the picture that is bound.

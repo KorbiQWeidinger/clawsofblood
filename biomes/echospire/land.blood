@@ -226,11 +226,11 @@ pub fn buttes_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Butte> {
     out
 }
 
-/// The folds of a wall: ribs of stone with cracks between them, that run from its foot to its head.
+/// The folds of a wall: round buttresses with deep cracks between them, that run from its foot to its head.
 priv fn folds(x: f64, z: f64) -> f32 {
-    let a = 1.0 - 2.2 * noise2(x / 13.0, z / 13.0, WORLD + 31).abs()
-    let b = 1.0 - 2.2 * noise2(x / 5.6, z / 5.6, WORLD + 32).abs()
-    2.7 * a + 1.05 * b - 1.6
+    let a = std.f32.min(2.6 * noise2(x / 15.0, z / 15.0, WORLD + 31).abs(), 1.0)
+    let b = std.f32.min(2.6 * noise2(x / 6.4, z / 6.4, WORLD + 32).abs(), 1.0)
+    4.4 * a + 1.5 * b - 3.6
 }
 
 /// All that is known about a place, straight from its fields.
@@ -243,7 +243,8 @@ pub fn lie_of(x: f64, z: f64, buttes: Vec<Butte>) -> Lie {
     // Behind the rim the land goes up once more, here and there.
     let more = 15.0 * step01(0.02, 0.40, noise2(x / 190.0, z / 190.0, WORLD + 29))
     let q = 2.3 * noise2(x / 38.0, z / 38.0, WORLD + 33) + 0.42 * noise2(x / 8.0, z / 8.0, WORLD + 34) + 0.5
-    let step = 0.72 * step01(4.0, 16.0, f) * (1.0 - 0.75 * ramp)
+    // Near the rim they are higher, so that it is broken.
+    let step = (0.72 + 1.0 * step01(38.0, 43.0, f) * step01(66.0, 46.0, f)) * step01(4.0, 16.0, f) * (1.0 - 0.75 * ramp)
     let l = Lie { f: f + fold * in_wall, e: -99.0, q, bench: bench_at(x, z), top, back: top + 1.2 + more, ramp, step, foot: 0.0, head: 0.0 }
     let rough = fold * 0.85 + 1.5 * noise2(x / 21.0, z / 21.0, WORLD + 35)
     for b in buttes {

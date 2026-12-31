@@ -285,6 +285,13 @@ pub fn too_deep(x: f64, z: f64) -> bool {
     let biome = border.here(x, z)
     biome != border.VOLTWOOD && bars(spot(biome, x, z))
 }
+/// Whether that lies right before his feet, at height `feet`. From a bridge high above it he may walk on into the air.
+fn keeps_off(x: f64, feet: f32, z: f64) -> bool {
+    let biome = border.here(x, z)
+    if biome == border.VOLTWOOD { return false }
+    let s = spot(biome, x, z)
+    bars(s) && s.top() > feet - 2.0
+}
 fn bars(s: rules.Spot) -> bool { s.kind == rules.MOLTEN || s.depth > 0.6 }
 
 /// Pushes him out of walls and trunks, along which he slides. Returns whether he touched something.
@@ -309,7 +316,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
         // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
-        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && !walks(b) && too_deep(px, pz) && w.above.top(px, y, pz) is .None) { continue }
+        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && !walks(b) && keeps_off(px, y - b.body().stand(), pz) && w.above.top(px, y, pz) is .None) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }

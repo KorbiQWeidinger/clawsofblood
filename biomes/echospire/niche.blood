@@ -41,7 +41,7 @@ pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, r
             let heart = colony(x, z)
             let roll = rnd(i, j, s + 3)
             // Most places are ruled out before the land is asked, because that takes the longest.
-            if heart <= 0.0 && luck > 0.075 && (luck > 0.30 || level > 0) { continue }
+            if heart <= 0.0 && luck > 0.12 && (luck > 0.30 || level > 0) { continue }
             if level == 2 && (heart < 0.25 || roll < 0.55) { continue }
             let l = lie(x, z)
             if l.f < 1.5 { continue }
@@ -55,7 +55,7 @@ pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, r
             let seed = hash(i, j, s + 5) % 9999 + 1
             let river = step01(27.0, 14.0, l.f)
             if steep > 2.2 { continue }
-            if heart > 0.0 && luck < 0.20 + 0.42 * heart && l.ramp < 0.7 {
+            if heart > 0.0 && luck < (0.20 + 0.42 * heart) * (1.0 - 0.6 * l.ramp) {
                 // The oldest stand in the middle of a colony.
                 let size = mix(0.75, 1.75, heart) * (0.8 + 0.4 * roll)
                 m.join(sage(seed, std.num.min(lod, 2)), at, turn, size, open, glow, lit)
@@ -63,18 +63,29 @@ pub fn sprout(mut m: Mesh, r: Relief, x0: f64, z0: f64, wide: f64, level: u32, r
             }
             if level > 1 { continue }
             if glow > 0.10 && luck < 0.30 * glow {
-                m.join(shard(seed, lod), at, turn, 0.7 + 0.9 * roll, open, 1.0, lit)
+                if steep > 1.2 { continue }
+                m.join(shard(seed, lod), at.sub(v3(0.0, 0.06 + 0.28 * steep, 0.0)), turn, 0.7 + 0.9 * roll, open, 1.0, lit)
+                continue
+            }
+            // Down by the river there is water enough for single bushes too.
+            if luck < 0.055 * river {
+                m.join(sage(seed, lod + 1), at, turn, 1.0 + 1.1 * roll, open, glow, lit)
                 continue
             }
             if river > 0.0 && luck < 0.24 * river {
                 m.join(grass(seed, lod), at, turn, 0.8 + 0.8 * roll, open, glow, lit)
                 continue
             }
-            // Below something higher lies what came down from it.
+            // Below something higher lies what came down from it, where it is not too steep to lie.
+            if steep > 1.1 || (y - land(x - 0.7, z)).abs() + (y - land(x, z - 0.7)).abs() > 1.1 { continue }
             let above = r.at(x + 2.6, z) + r.at(x - 2.6, z) + r.at(x, z + 2.6) + r.at(x, z - 2.6) - 4.0 * y
-            if above > 2.2 && luck < 0.045 || luck < 0.007 {
-                if roll < 0.35 && l.f > 25.0 { m.join(loose_slab(seed, lod + 1), at, turn, 0.8 + 0.9 * roll, open, glow, lit) }
-                else { m.join(boulder(seed, lod + 1, 0.18 + 0.75 * roll * roll * roll), at, turn, 1.0, open, glow, lit) }
+            if above > 2.2 && luck < 0.12 || luck < 0.007 {
+                // The higher it fell from, the larger it is.
+                // This asks the land itself, so that it is as large at every level of detail.
+                let fell = land(x + 2.6, z) + land(x - 2.6, z) + land(x, z + 2.6) + land(x, z - 2.6) - 4.0 * y
+                let size = 0.26 + (0.8 + 1.0 * step01(3.0, 14.0, fell)) * roll * roll
+                if roll < 0.35 && l.f > 25.0 { m.join(loose_slab(seed, lod + 1), at, turn, 0.8 + 1.6 * roll, open, glow, lit) }
+                else { m.join(boulder(seed, lod + 1, size), at, turn, 1.0, open, glow, lit) }
             } else if luck < 0.035 { m.join(boulder(seed, 2, 0.06 + 0.12 * roll), at, turn, 1.0, open, glow, lit) }
             else if luck < 0.085 && l.f > 27.0 { m.join(grass(seed, lod), at, turn, 0.55 + 0.5 * roll, open, glow, lit) }
         }

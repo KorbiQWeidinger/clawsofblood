@@ -364,7 +364,7 @@
       solid() { own(); solid(); return drawn.triangles; },
       sky() { bind(2, grain, gl.TEXTURE_3D); bind(3, heaven.t); use(P.sky); full(); },
       clear() { own(); over(); },
-      smoke(w, h, to) { const n = puff(); if (n) { bind(2, grain, gl.TEXTURE_3D); veils(n, w / to.w, h / to.h); } },
+      smoke(w, h, to, depth) { const n = puff(); if (n) { bind(4, depth); bind(2, grain, gl.TEXTURE_3D); veils(n, w / to.w, h / to.h); } },
       glow() { motes(); },
       hear() { return world.closest('crystals'); },
       stop() {
