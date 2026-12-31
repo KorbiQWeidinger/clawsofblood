@@ -64,6 +64,14 @@ The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200
 - **`one`** is what "Done" does after "Compare": the page shows one again.
 - **`aside: true`** on a switch turns the creature to the side, for what cannot be seen from the front.
 
+## The drop on the home screen
+
+- **`Drop` in `play/drop.ts`** hangs into the part of the page that `Title.lay` gives it, takes finger, mouse, key and button, and calls `next()` once it is severed. `Blood` (`Look.blood` in `engine/look.ts`) is the colour, made from the creature's own.
+- **The world is drawn once**, into a picture (`Flyer.into`), and the drop shows the square around the creature (`Drop.lens`). So a drop costs one more full-screen shader and no second world.
+- **A new family needs a place on the title** if its biome has none yet: `PERCHES` in `play/title.blood`, with something beautiful behind him. Whoever has no wings needs firm ground there.
+- **Undisturbed blood must never fall by itself.** After a change to `flow.blood`, let the tests cut it many times.
+- What makes it look like blood: a dark, dense rim, light that gathers at the lower right, one short highlight, beads of different sizes. An even bright rim looks like glass.
+
 ## The index
 
 Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30 December 2026: "One uniform asset UI that is simple to use and understand"). Do not give a new kind of thing a page of another make.

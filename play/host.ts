@@ -422,7 +422,7 @@ interface Window {
     let goal = -1, had = Collection.worn(); Collection.changed(() => { if (Collection.worn() !== had) { had = Collection.worn(); goal = -1; } });
     await Drop.open(gl, await blood, {
       blood: () => Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
-      there: () => goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
+      there: () => !window.voltwood?.growing && goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
       grown: () => Title.full,
       next() {
         const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
