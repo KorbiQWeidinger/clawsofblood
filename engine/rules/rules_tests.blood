@@ -28,3 +28,33 @@ test "nobody enters what he shuns, but shallow water is no water" {
     assert f.may_enter(FIRM, 0.0) && f.may_enter(WATERY, 0.1) && !f.may_enter(WATERY, 2.0) && !f.may_enter(MOLTEN, 0.1)
     assert Form { shuns: [false, false, true], ..small() }.may_enter(WATERY, 9.0)
 }
+
+test "every element has a name, and no two beat each other or themselves" {
+    for a in 1..ELEMENTS + 1 {
+        assert element(a).name != ""
+        assert meets(a, a) == 1.0
+        for b in 1..ELEMENTS + 1 {
+            assert !(beats(a, b) && beats(b, a))
+            // Strong one way is weak the other way.
+            assert (meets(a, b) == STRONG) == (meets(b, a) == WEAK)
+        }
+    }
+}
+
+test "every element beats two others and loses to two" {
+    for a in 1..ELEMENTS + 1 {
+        let wins: u32 = 0
+        let losses: u32 = 0
+        for b in 1..ELEMENTS + 1 {
+            if beats(a, b) { wins += 1 }
+            if beats(b, a) { losses += 1 }
+        }
+        assert wins == 2 && losses == 2
+    }
+}
+
+test "without an element, or with one nobody knows, every hit is even" {
+    for a in 0..ELEMENTS + 1 {
+        for none in [NO_ELEMENT, 77u32] { assert meets(a, none) == 1.0 && meets(none, a) == 1.0 }
+    }
+}

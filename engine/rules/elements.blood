@@ -1,20 +1,50 @@
-/// The elements by number. Every creature and every attack has one. Numbers never change and are never used again.
+/// The elements. Every creature has one and every attack has one, and when an attack hits, its own element meets the one of
+/// whoever it hits. A strong hit takes `STRONG` times as much, a weak one `WEAK` times, and all others what they always take.
+///
+/// A new element is one line in `element`, and `ELEMENTS` one more: its name, what it is strong against and its light.
+/// What it is weak against follows from the lines of the others. Creatures and attacks only name theirs, see `Form.element` and `Facts.element`.
 namespace rules
 
+/// The elements by number. 0 is none: a practice crystal, for example, is even with everything. Numbers never change.
+pub const NO_ELEMENT: u32 = 0
 pub const STORM: u32 = 1
 pub const WATER: u32 = 2
 pub const FIRE: u32 = 3
 pub const FROST: u32 = 4
 pub const STONE: u32 = 5
 
-/// Its name, or nothing for a number nobody knows.
-pub fn element_name(number: u32) -> str {
+/// How many there are.
+pub const ELEMENTS: u32 = 5
+
+pub struct Element {
+    pub name: str
+    pub beats: [u32; 2] = [NO_ELEMENT; 2]
+    /// The colour of its light, where it is shown by itself.
+    pub light: [f32; 3] = [0.7, 0.8, 0.9]
+}
+
+/// The element with this number. One nobody knows, as another device may tell it, is none.
+pub fn element(number: u32) -> Element {
     match number {
-        STORM => "Storm",
-        WATER => "Water",
-        FIRE => "Fire",
-        FROST => "Frost",
-        STONE => "Stone",
-        _ => "",
+        STORM => Element { name: "Storm", beats: [WATER, FROST], light: [0.62, 0.52, 1.0] },
+        WATER => Element { name: "Water", beats: [FIRE, STONE], light: [0.10, 0.70, 1.0] },
+        FIRE => Element { name: "Fire", beats: [STORM, FROST], light: [1.0, 0.42, 0.10] },
+        FROST => Element { name: "Frost", beats: [WATER, STONE], light: [0.62, 0.90, 1.0] },
+        STONE => Element { name: "Stone", beats: [STORM, FIRE], light: [0.86, 0.66, 0.40] },
+        _ => Element { name: "" },
     }
 }
+
+/// How much a strong and a weak hit take, in parts of an even one.
+pub const STRONG: f32 = 1.25
+pub const WEAK: f32 = 0.80
+
+/// Whether an attack of element `a` is strong against somebody of element `b`.
+pub fn beats(a: u32, b: u32) -> bool {
+    if b == NO_ELEMENT { return false }
+    for k in element(a).beats { if k == b { return true } }
+    false
+}
+
+/// What an attack of element `attack` takes from somebody of element `target`, in parts of an even hit.
+pub fn meets(attack: u32, target: u32) -> f32 { if beats(attack, target) { STRONG } else if beats(target, attack) { WEAK } else { 1.0 } }
