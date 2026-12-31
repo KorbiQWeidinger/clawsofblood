@@ -1,6 +1,24 @@
 /// A hit that is strong or weak against the type of whoever it hits. Both come on top of the attack's own sound.
 namespace sounds
 
+/// An attack that can't work where somebody is, from the moment it comes apart: a plop, and the water sinks back with a sigh.
+pub fn failed_attack(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let d = Desk.new(1.4, rate, false)
+    let dice = Dice.new(seed)
+    d.drum(0.0, dice.between(210.0, 235.0), 620.0, 0.09, mix(0.35, 0.55, strength), 0.0, 0.0, 0.15)
+    d.drum(0.11, 300.0, 85.0, 0.34, 0.4, 0.05, 0.0, 0.2)
+    d.rush(mut dice, 0.05, 0.85, 900.0, 220.0, 0.7, 0.12, 0.5, 0.0, 0.0)
+    let at: f32 = 0.22
+    for k in 0..7 {
+        let hz = dice.between(380.0, 900.0)
+        d.drum(at, hz, hz * 1.7, 0.05, 0.16 * std.f32.exp(-k.to_f32() * 0.25), 0.0, dice.white() * 0.5, 0.3)
+        at += dice.between(0.05, 0.13)
+    }
+    d.travel(metres, 40.0)
+    d.hall(0.7, 0.6, 1800.0)
+    d
+}
+
 /// Strong: a deep blow with a hard edge, and a crack that breaks away from it.
 pub fn strong_hit(strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
     let d = Desk.new(1.3, rate, false)

@@ -1,60 +1,131 @@
-/// Rimefall: the wind over the ice, a loop, and the ice itself, which sings when it cracks.
+/// The attacks of Preysicle, the ice mantis. They follow the times of creatures/preysicle/moves: the sickle leaves at 0.24 s, the leap
+/// begins at 0.09 s, the fan breaks out at 0.36 s, the scythes cut at 0.34 s and 0.50 s, the grip strikes the ground at 0.34 s and
+/// closes at 0.50 s, and it is clear from 0.45 s on. The copy that breaks is a sound of its own, because nobody knows when that will be.
 namespace sounds
 
-/// Wind that finds nothing to hold it: a low push, and a thin, hollow howl whose pitch wanders. It closes on itself.
-pub fn ice_wind(rate: f32) -> Desk {
-    let d = Desk.new(ROUND, rate, true)
-    for side in 0..2 {
-        let s = side.to_f32()
-        let low = Filter.new()
-        let howl = Filter.new()
-        let high = Filter.new()
-        for round in 0..2 {
-            // The same noise both rounds: the first only sets the filters ringing.
-            let dice = Dice.new(860 + side.to_u32())
-            for i in 0..d.n {
-                let u = i.to_f32() / d.n.to_f32()
-                let gust = 0.55 + 0.25 * std.f32.sin((u + 0.06 * s) * TAU) + 0.20 * std.f32.sin((u * 3.0 + 0.3 + 0.05 * s) * TAU)
-                let white = dice.white()
-                let hz = 360.0 + 210.0 * gust + 45.0 * std.f32.sin((u * 5.0 + 0.2 * s) * TAU)
-                let x = low.around(white, 130.0 + 90.0 * gust, 0.8, rate) * 1.3 * gust + howl.around(white, hz, 0.10, rate) * 0.42 * gust * gust + high.around(white, 3400.0, 1.3, rate) * 0.05 * gust * gust
-                if round == 1 { d.add(i, x, s * 1.7 - 0.85, 0.3) }
-            }
-        }
+/// Ice that cracks: `many` short snaps from `from` to `to`, deeper at the end, with a small glassy ring in some of them.
+priv fn Desk.crackle(mut d: Desk, mut dice: Dice, from: f32, to: f32, many: u64, gain: f32, wide: f32) {
+    for i in 0..many {
+        let u = i.to_f32() / many.to_f32()
+        let at = mix(from, to, u) + dice.white().abs() * 0.012
+        let side = dice.white() * mix(0.15, wide, u)
+        let loud = gain * mix(1.0, 0.35, u) * dice.between(0.4, 1.0)
+        d.spark(at, dice.between(900.0, 5200.0) * mix(1.0, 0.7, u), dice.between(0.004, 0.012), 2.2 * loud, side, 0.3, dice.state)
+        if i % 4 == 0 { d.bell(at, dice.between(1500.0, 3600.0), 0.16 * loud, side, 0.4, 0.16) }
     }
-    d.hall(3.2, 1.7, 2600.0)
+}
+/// Small bells of ice, each a little off the last, upward or downward.
+priv fn Desk.icicles(mut d: Desk, mut dice: Dice, from: f32, to: f32, low: f32, high: f32, many: u64, gain: f32) {
+    for i in 0..many {
+        let u = i.to_f32() / many.to_f32()
+        d.bell(mix(from, to, u) + dice.white() * 0.015, note(mix(low, high, u) + dice.white() * 0.7), gain * dice.between(0.5, 1.0), dice.white() * 0.6, 0.6, 0.45)
+    }
+}
+
+/// The arm draws back, a blade rings out and spins away, and its beat comes back from the other side.
+priv fn thrown_blade(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.8, rate, false)
+    d.rush(mut dice, 0.02, 0.24, 500.0, 1700.0, 0.7, 0.7, 0.9 * force, 0.2, 0.2)
+    d.bell(0.24, note(50.0), 0.34 * force, 0.2, 0.3, 0.5)
+    d.bell(0.24, note(57.3), 0.20 * force, 0.2, 0.3, 0.35)
+    d.crackle(mut dice, 0.24, 0.30, 5, 0.6 * force, 0.3)
+    // Each turn of the blade is a short breath, quieter while it is far.
+    for k in 0..9 {
+        let u = k.to_f32() / 8.0
+        let near = 0.45 + 0.55 * (2.0 * u - 1.0).abs()
+        let side = 0.5 * std.f32.sin(u * std.f32.TAU)
+        d.rush(mut dice, 0.24 + 0.105 * k.to_f32(), 0.115, 1700.0, 3600.0, 0.45, 0.4, 1.7 * force * near, side, side)
+    }
+    d
+}
+/// A push off the ground, air that streams past, and behind it water that freezes at once.
+priv fn left_copy(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.9, rate, false)
+    d.drum(0.09, 210.0, 85.0, 0.14, 0.7 * force, 0.4, 0.0, 0.1)
+    d.rush(mut dice, 0.07, 0.46, 2600.0, 500.0, 0.8, 0.2, 1.7 * force, 0.0, -0.4)
+    d.crackle(mut dice, 0.10, 0.50, 26, 0.55 * force, 0.4)
+    d.icicles(mut dice, 0.16, 0.62, 36.0, 55.0, 9, 0.22 * force)
+    d.drum(0.53, 170.0, 80.0, 0.12, 0.35 * force, 0.3, -0.3, 0.1)
+    d
+}
+/// The copy breaks: a hard crack, and pieces that ring as they fall.
+priv fn broken_copy(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.0, rate, false)
+    d.drum(0.0, 300.0, 78.0, 0.30, 0.9 * force, 0.9, 0.0, 0.2)
+    d.crackle(mut dice, 0.0, 0.10, 22, 1.2 * force, 0.7)
+    d.rush(mut dice, 0.0, 0.40, 4600.0, 1800.0, 0.9, 0.08, 1.5 * force, 0.0, 0.0)
+    for _ in 0..22 {
+        let at = 0.05 + dice.white().abs() * 0.75
+        d.bell(at, dice.between(1300.0, 4300.0), 0.24 * force * mix(1.0, 0.35, at), dice.white() * 0.8, 0.5, dice.between(0.12, 0.40))
+    }
+    d.crackle(mut dice, 0.35, 1.0, 16, 0.5 * force, 0.8)
+    d
+}
+/// Its wings open with a shimmer. Then a blow, and ice that breaks out of the ground and runs off on both sides.
+priv fn frozen_ground(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.6, rate, false)
+    d.icicles(mut dice, 0.02, 0.32, 38.0, 50.0, 6, 0.16 * force)
+    d.rush(mut dice, 0.0, 0.36, 700.0, 2800.0, 0.6, 0.85, 0.9 * force, 0.0, 0.0)
+    d.drum(0.36, 240.0, 46.0, 0.75, 1.3 * force, 0.7, 0.0, 0.3)
+    d.crackle(mut dice, 0.36, 1.15, 70, 1.0 * force, 0.95)
+    d.rush(mut dice, 0.36, 0.95, 3400.0, 1100.0, 0.8, 0.10, 1.3 * force, -0.1, -0.9)
+    d.rush(mut dice, 0.36, 0.95, 3200.0, 1000.0, 0.8, 0.10, 1.3 * force, 0.1, 0.9)
+    d.icicles(mut dice, 1.2, 1.9, 48.0, 34.0, 9, 0.12 * force)
+    d
+}
+/// Two cuts, from the left and from the right, each with the ring of a thin blade. The second is the harder one.
+priv fn two_cuts(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.6, rate, false)
+    d.rush(mut dice, 0.10, 0.24, 300.0, 1100.0, 0.7, 0.8, 1.0 * force, 0.0, 0.0)
+    for k in 0..2 {
+        let u = k.to_f32()
+        let at = 0.34 + 0.16 * u
+        let side = if k == 0 { -0.55 } else { 0.55 }
+        let hard = (0.85 + 0.35 * u) * force
+        d.rush(mut dice, at - 0.09, 0.17, 1300.0, 6000.0, 0.6, 0.55, 2.5 * hard, side, -side)
+        d.bell(at, note(53.0 - 5.0 * u), 0.34 * hard, side * 0.4, 0.4, 0.55)
+        d.bell(at, note(60.4 - 5.0 * u), 0.22 * hard, side * 0.4, 0.4, 0.35)
+        d.drum(at, 380.0, 130.0, 0.10, 0.6 * hard, 0.7, side * 0.3, 0.2)
+        d.crackle(mut dice, at, at + 0.10, 8, 0.8 * hard, 0.5)
+    }
+    d
+}
+/// Both scythes drive into the ice, a crack runs away through it, and fingers of ice close with a groan.
+priv fn closing_ice(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.2, rate, false)
+    d.rush(mut dice, 0.12, 0.22, 500.0, 1600.0, 0.7, 0.8, 0.8 * force, 0.0, 0.0)
+    d.drum(0.34, 260.0, 60.0, 0.30, 1.0 * force, 0.8, 0.0, 0.2)
+    d.crackle(mut dice, 0.34, 0.50, 26, 1.0 * force, 0.4)
+    for k in 0..6 { d.drum(0.42 + 0.016 * k.to_f32(), 420.0 - 30.0 * k.to_f32(), 170.0, 0.07, 0.5 * force, 0.8, 0.5 * std.f32.sin(k.to_f32() * 2.3), 0.2) }
+    // Ice under strain sings: a tone that bends downward, rough and quiet.
+    d.wire(0.52, 0.75, 310.0, 205.0, 2.6, 23.0, 0.20 * force, 0.0, 0.5)
+    d.wire(0.60, 0.70, 1250.0, 840.0, 1.2, 0.0, 0.10 * force, 0.2, 0.6)
+    d.crackle(mut dice, 0.55, 1.5, 18, 0.45 * force, 0.5)
+    d
+}
+/// Quiet, as somebody who wants to be gone: a breath of cold air and glass bells that climb until nobody hears them.
+priv fn gone_clear(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.4, rate, false)
+    d.rush(mut dice, 0.05, 1.3, 1200.0, 5200.0, 0.5, 0.35, 0.8 * force, -0.3, 0.3)
+    d.icicles(mut dice, 0.12, 1.05, 31.0, 62.0, 14, 0.24 * force)
+    d.wire(0.10, 1.1, note(26.0), note(38.0), 0.3, 5.0, 0.10 * force, 0.0, 0.7)
     d
 }
 
-/// Ice that cracks, far out on the fjord. High tones run through the plate faster than low ones, so each crack arrives as a tone
-/// that falls, and the shores send it back.
-pub fn ice_crack(power: f32, metres: f32, seed: u32, rate: f32) -> Desk {
-    let d = Desk.new(4.6, rate, false)
-    let dice = Dice.new(seed + 870)
-    let many = 2 + (power * 3.0).to_u64()
-    for k in 0..many {
-        let first = k == 0
-        let at = if first { 0.03 } else { dice.between(0.12, 1.5) }
-        let gain = (if first { 1.0 } else { dice.between(0.2, 0.6) }) * mix(0.35, 1.0, power)
-        let top = dice.between(2300.0, 4200.0)
-        let base = dice.between(150.0, 260.0)
-        let quick = dice.between(9.0, 15.0)
-        let pan = dice.white() * 0.6
-        let phase: f32 = 0.0
-        let n = d.count(0.9)
-        let from = d.count(at)
-        for i in 0..n {
-            let t = i.to_f32() / rate
-            phase += (base + top * std.f32.exp(-t * quick)) / rate
-            if phase >= 1.0 { phase -= 1.0 }
-            let tone = std.f32.sin(phase * TAU) + 0.25 * std.f32.sin(phase * 2.0 * TAU)
-            d.add(from + i, tone * std.f32.exp(-t * 6.5) * ramp(0.0, 0.0015, t) * ramp(0.9, 0.6, t) * gain * 0.5, pan, 0.6)
-        }
-        // The split itself: a dry tick, and a dull blow from the water below.
-        d.spark(at, 2600.0, 0.012, gain * 0.6, pan, 0.5, seed + k.to_u32() * 13)
-        d.drum(at, 120.0, 46.0, 0.6, gain * 0.55, 0.0, pan * 0.5, 0.4)
+/// Sound `id` of Preysicle: 0 Flying Sickle, 1 Decoy Step, 2 the copy that breaks, 3 Frost Fan, 4 Twin Scythes, 5 Cold Grip, 6 Clear Ice.
+pub fn frost(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let force = mix(0.6, 1.1, strength)
+    let dice = Dice.new(seed)
+    let d = match id {
+        0 => thrown_blade(force, mut dice, rate),
+        1 => left_copy(force, mut dice, rate),
+        2 => broken_copy(force, mut dice, rate),
+        3 => frozen_ground(force, mut dice, rate),
+        4 => two_cuts(force, mut dice, rate),
+        5 => closing_ice(force, mut dice, rate),
+        _ => gone_clear(force, mut dice, rate),
     }
-    d.travel(metres, 60.0)
-    d.hall(3.4, 1.9, 3600.0)
+    d.travel(metres, 160.0)
+    d.hall(if id == 6 { 1.9 } else { 1.2 }, 1.0, 5200.0)
     d
 }
