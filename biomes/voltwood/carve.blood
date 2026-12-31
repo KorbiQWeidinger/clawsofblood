@@ -310,38 +310,88 @@ pub fn Limb.on_mesh(l: Limb, s: f32, a: f32, b: Bark, lod: u32) -> Skin {
 pub fn rooted(mut c: Cloud, mut trunk: Limb, b: Bark, r0: f32, n: u64, far: f32, thick: f32, open: f32) {
     let turn = c.range(0.0, std.f32.TAU)
     for i in 0..n {
-        let a = turn + (i.to_f32() + c.range(-0.22, 0.22)) / n.to_f32() * std.f32.TAU
-        let long = r0 * far * c.range(0.65, 1.25)
-        let w = r0 * thick * c.range(0.75, 1.25)
-        let high = r0 * c.range(1.3, 2.3)
-        let bend = c.range(-0.45, 0.45)
-        let phase = c.range(0.0, 6.0)
-        let lift = c.range(0.42, 0.55)
-        let off = std.f32.rem_euclid(a - std.f32.PI * 0.5 + std.f32.PI, std.f32.TAU) - std.f32.PI
-        if off.abs() < open { continue }
-        // Every third root is a long thin one. The trunk swells out to meet each root, so that it grows from the wood instead of leaning on it.
-        let (slim, reach) = if i % 3 == 1 { (0.72f32, 1.0f32) } else { (1.0f32, 0.86f32) }
-        let (w, long) = (w * slim, long * reach)
-        trunk.toes.push((a, w / r0 * 1.15, w * 1.9, high * 1.3))
+        let Some(root) = one_root(mut c, turn, i, r0, n, far, thick, open) else { continue }
+        trunk.toes.push(root.toe)
+        let skin = Bark { seed: b.seed + 11 + i.to_u32(), rough: 0.8, moss: 1.0 }
         let l = Limb.new()
         for k in 0..=9 {
-            let t = k.to_f32() / 9.0
-            let out = around(a + bend * t * t + 0.20 * std.f32.sin(phase + t * 7.0) * t)
-            let y = high * (lift + 0.12) * std.f32.pow(1.0 - t, 2.4) + 0.20 * w * std.f32.sin(phase + t * 9.0) * t + mix(0.05, -0.80, t * t)
-            let r = w * (0.12 + 0.88 * step01(0.0, 0.50, t)) * (0.92 * std.f32.pow(1.0 - t, 0.75) + 0.10)
-            l.to(out.scale(r0 * 0.27 + (long + 0.26 * r0) * t).add(v3(0.0, y, 0.0)), r)
+            l.to(root.p[k], root.r[k])
             // Whatever simpler forms leave out must not change the chances of what follows, or another tree would grow.
             let had = c.state
-            if k == 4 && i % 2 == 0 && c.lod < 2 { fork_root(mut c, l.p[4], out, long * 0.55, w * 0.42, b) }
+            if k == 4 && i % 2 == 0 && c.lod < 2 { fork_root(mut c, l.p[4], root.out, root.long * 0.55, root.w * 0.42, b) }
             c.state = had
         }
-        let skin = Bark { seed: b.seed + 11 + i.to_u32(), rough: 0.8, moss: 1.0 }
         wrap_limb(mut c, l, skin)
         if i % 3 == 0 { charge(mut c, l, skin, l.length() * 0.25, l.length() * 0.95, std.f32.PI * c.range(0.8, 1.2), 0.035, 1) }
     }
     let had = c.state
     mound(mut c, r0 * 0.75, r0 * 0.9 + r0 * far * 0.72, 0.20 + 0.16 * r0, 4 + (r0 * 4.0).to_u64(), open)
     c.state = had ^ 0x9e37
+}
+
+/// Where a root runs, from the trunk outward, and how thick it is there.
+@derive(Copy)
+pub struct Root {
+    pub p: [math.Vec3; 10]
+    pub r: [f32; 10]
+    /// Which way it leaves its middle, how long and how thick it is, and how the trunk swells out to meet it.
+    out: math.Vec3
+    long: f32
+    w: f32
+    toe: (f32, f32, f32, f32)
+}
+
+/// Root `i` of `n`, see [[rooted]]. Nothing for one that would grow into the opening.
+priv fn one_root(mut c: Cloud, turn: f32, i: u64, r0: f32, n: u64, far: f32, thick: f32, open: f32) -> Option<Root> {
+    let a = turn + (i.to_f32() + c.range(-0.22, 0.22)) / n.to_f32() * std.f32.TAU
+    let long = r0 * far * c.range(0.65, 1.25)
+    let w = r0 * thick * c.range(0.75, 1.25)
+    let high = r0 * c.range(1.3, 2.3)
+    let bend = c.range(-0.45, 0.45)
+    let phase = c.range(0.0, 6.0)
+    let lift = c.range(0.42, 0.55)
+    let off = std.f32.rem_euclid(a - std.f32.PI * 0.5 + std.f32.PI, std.f32.TAU) - std.f32.PI
+    if off.abs() < open { return .None }
+    // Every third root is a long thin one. The trunk swells out to meet each root, so that it grows from the wood instead of leaning on it.
+    let (slim, reach) = if i % 3 == 1 { (0.72f32, 1.0f32) } else { (1.0f32, 0.86f32) }
+    let (w, long) = (w * slim, long * reach)
+    let root = Root { p: [math.Vec3.ZERO; 10], r: [0.0; 10], out: math.Vec3.ZERO, long, w, toe: (a, w / r0 * 1.15, w * 1.9, high * 1.3) }
+    for k in 0..=9 {
+        let t = k.to_f32() / 9.0
+        let out = around(a + bend * t * t + 0.20 * std.f32.sin(phase + t * 7.0) * t)
+        let y = high * (lift + 0.12) * std.f32.pow(1.0 - t, 2.4) + 0.20 * w * std.f32.sin(phase + t * 9.0) * t + mix(0.05, -0.80, t * t)
+        let r = w * (0.12 + 0.88 * step01(0.0, 0.50, t)) * (0.92 * std.f32.pow(1.0 - t, 0.75) + 0.10)
+        root.p[k] = out.scale(r0 * 0.27 + (long + 0.26 * r0) * t).add(v3(0.0, y, 0.0))
+        root.r[k] = r
+        if k == 4 { root.out = out }
+    }
+    .Some(root)
+}
+
+/// The roots of a shared shape, in its own size: the same ones that [[carved_shape]] draws, without drawing them.
+pub fn roots(shape: u32) -> Vec<Root> {
+    let out: Vec<Root> = []
+    // What each shape rolls before its roots: `rolled` times, or for an old tree its thickness first.
+    let (seed, rolled, r0, n, far, thick, open): (u32, u64, f32, u64, f32, f32, f32) = if shape < PARASOL { (WORLD + 100 + shape * 7, 3, 0.0, 9, 2.2, 0.30, 0.0) }
+        else if shape < STONE { (WORLD + 200 + shape * 7, 3, 0.98, 6, 2.3, 0.27, 0.0) }
+        else if shape == NEST { (WORLD + 401, 0, 5.0, 13, 1.35, 0.20, 0.80) }
+        else if shape >= DEAD && shape < FALLEN { (WORLD + 500 + shape * 7, 1, 1.05, 6, 2.0, 0.27, 0.0) }
+        else if shape == STUMP { (WORLD + 540, 0, 0.85, 6, 1.9, 0.27, 0.0) }
+        else { return out }
+    let c = Cloud.new(seed)
+    let r0 = if shape < PARASOL { c.range(2.5, 3.0) } else { r0 }
+    for _ in 0..rolled { let _ = c.unit() }
+    let turn = c.range(0.0, std.f32.TAU)
+    for i in 0..n {
+        let Some(root) = one_root(mut c, turn, i, r0, n, far, thick, open) else { continue }
+        out.push(root)
+        // The lightning in every third one, see [[charge]].
+        if i % 3 == 0 {
+            let _ = c.unit()
+            c.state ^= 0x2b71
+        }
+    }
+    out
 }
 
 /// Soil and moss heaped around whatever stands at the middle, with stones, ferns and mushrooms leaning on it.

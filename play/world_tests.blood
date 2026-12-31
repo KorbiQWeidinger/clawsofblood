@@ -174,7 +174,9 @@ test "the one world: a snake crosses every border, goes over lava, and no water 
                 assert b.y > SEA.to_f64() - 1.0 && (ground < -1000.0 || b.y.to_f32() < ground + 25.0)
                 if !m.air {
                     let s = spot(if border.here(b.x, b.z) == border.VOLTWOOD { border.CORALMERE } else { border.here(b.x, b.z) }, b.x, b.z)
-                    if border.here(b.x, b.z) != border.VOLTWOOD { assert (b.y.to_f32() - b.body().stand() - s.top()).abs() < 0.8 }
+                    if border.here(b.x, b.z) != border.VOLTWOOD { let over = b.y.to_f32() - b.body().stand() - s.top()
+                        // At a face he may hang above the ground.
+                        assert over > -1.3 && over < 5.3 }
                 }
                 seen[border.here(b.x, b.z).to_u64()] = true
             }
@@ -403,4 +405,29 @@ test "the one world: each wild one appears in the biome that is its home" {
         }
     }
     assert seen[0] >= 3 && seen[1] >= 12 && seen[2] >= 12
+}
+
+test "the one world: a snake finds its way through Cinderscar from anywhere" {
+    let n: u64 = 0
+    for q in 0..200u32 {
+        if !border.OPEN || n == 9 { break }
+        let x = (voltwood.rnd(q.to_i64(), 5, 77).to_f64() - 0.5) * 3000.0
+        let z = (voltwood.rnd(q.to_i64(), 9, 78).to_f64() - 0.5) * 3000.0
+        if border.within(border.CINDERSCAR, x, z) < 90.0 { continue }
+        let b = hoozap_moves.Bird { swift: SWIFT, x, z, yaw: q.to_f32(), on: .Ground }
+        dress(mut b, 6 + (n % 3).to_u32())
+        n += 1
+        b.y = (under(x, 90.0, z) + 1.0).to_f64()
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        wood.beyond(x, z)
+        for i in 0..480u32 {
+            let w = hoozap_moves.Wish { go: 1.0, aim: q.to_f32() + 0.3 * std.f32.sin(i.to_f32() * 0.01) }
+            m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
+        }
+        // In eight seconds it gets at least a quarter as far as over flat ground.
+        let gone = std.f64.sqrt((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z)).to_f32()
+        assert gone > slizzle_moves.form(stage_of(b.form).to_u64()).run * 2.0
+    }
+    if border.OPEN { assert n == 9 }
 }
