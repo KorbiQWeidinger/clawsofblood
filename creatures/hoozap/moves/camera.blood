@@ -18,7 +18,7 @@ const FURTHEST: f32 = 11.5
 /// at one metre, in which both have room.
 const OPENS: f32 = 0.90
 /// He himself is never further from the middle than this, where 1 is the edge of the picture, see `keeps`.
-const LOWEST: f32 = 0.78
+pub const LOWEST: f32 = 0.78
 /// How far down and up one can look.
 const STEEP: [f32; 2] = [-1.35, 1.25]
 /// The closest and the farthest, in parts of the usual distance.
@@ -163,12 +163,12 @@ pub fn Camera.low(c: Camera, x: f64, y: f64, z: f64) -> f32 {
     std.f32.atan2(-to.dot(c.up), -to.dot(c.back))
 }
 
-/// Tips forward or back until this place is no further than `LOWEST` from the middle of the picture. For when a wall or a
+/// Tips forward or back until this place is no further than `lowest`, for most [[LOWEST]], from the middle of the picture. For when a wall or a
 /// ledge has pushed the camera so near that it would look past him. `before` is how low he was before that: whoever looks up
 /// by himself may lose him from the picture. `part` is how much of it is done, from 0 to 1.
-pub fn Camera.keeps(mut c: Camera, x: f64, y: f64, z: f64, before: f32, part: f32) {
+pub fn Camera.keeps(mut c: Camera, x: f64, y: f64, z: f64, before: f32, part: f32, lowest: f32) {
     let low = c.low(x, y, z)
-    let most = std.f32.atan(LOWEST * c.wide)
+    let most = std.f32.atan(lowest * c.wide)
     let (s, k) = std.f32.sin_cos(part * (low - std.f32.clamp(low, std.f32.min(-most, before), std.f32.max(most, before))))
     let (up, back) = (c.up, c.back)
     c.back = back.scale(k).add(up.scale(s))
