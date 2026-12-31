@@ -20,8 +20,9 @@ Stop after each step, show it (skill `check-look`) and wait for the verdict. Don
 5. **Coat and long shapes**, then colours and painted light. Large shapes first, fine ones last. *Done when Korbi says the look is right.*
 6. **Joint test.** Turn the head, fold or bend each limb to its end. Look for stretched feathers and folds at the neck, shoulder and hip. Fix the shape now: later it is fixed for good.
 7. **Seeds.** Subtle differences, then rare looks. Show a few side by side.
-8. **Moves**, in `creatures/x/moves/`, one at a time and in the order Korbi gives. For each: write how it has to feel as tests, then the rules, then the pose, then the camera. Add it to the page of moves (one arm in `part`, one line in `LIST`), look at it there, then try it in the empty biome.
-9. **Sounds**, each when its move is right: skill `add-sound`.
+8. **Facts** as records from `engine/rules/`, with its test, see `docs/creatures.md`, Facts and numbers.
+9. **Moves**, in `creatures/x/moves/`, one at a time and in the order Korbi gives. For each: write how it has to feel as tests, then the rules, then the pose, then the camera. Add it to the page of moves (one arm in `part`, one line in `LIST`), look at it there, then try it in the empty biome.
+10. **Sounds**, each when its move is right: skill `add-sound`.
 
 ## Changing one that exists
 

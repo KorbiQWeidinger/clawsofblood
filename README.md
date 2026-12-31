@@ -61,7 +61,9 @@ never `/tab.png`.
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
 - `creatures/hoovolt/`: what Hoozap becomes. `creatures/evolutions/`: how one form turns into the next, one file for each step, and the pages of the later forms, see `docs/creatures.md`.
 - `creatures/puddrake/`: the water dragon in all its three forms; `creatures/wavern/` and `creatures/tsunagon/` only build the pages of the later ones. Its moves and attacks are in `creatures/puddrake/moves/`.
+- `creatures/coralray/`: Coralray, the manta ray of Coralmere. Its moves are in `creatures/coralray/moves/` and share three attacks with the water dragon.
 - `creatures/slizzle/`: the fire snake, all three forms from one package. `creatures/scorchiss/` and `creatures/infernaconda/` hold only their pages.
+- `creatures/joltlynx/`: the lightning lynx of Voltwood. How it runs, climbs and fights is in `creatures/joltlynx/moves/`, which takes the attacks it shares from Hoozap's.
 - `site/live.ts` with `creatures/live.ts` and `biomes/voltwood/parts/tiles.ts`: draws everything in the index live, see `docs/menus.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
@@ -89,7 +91,9 @@ never `/tab.png`.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
   `left.ts` and `again.blood` write down where the player is, so that loading the page again leads back into the game and into a fight. `news.ts` is the button for a newer version; `build.sh` writes its number into `version.txt` and puts its files into `v/<number>/`.
 - `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.
+- `helper/`: the small program that is always online, on Cloudflare: `worker.ts`, its settings, and `build.sh`, which gathers it with the game's own rules. See `docs/together.md`.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
+- `engine/rules/`: what all creatures, attacks and biomes have in common: their records, numbers and elements. See `docs/creatures.md`.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
 - `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
   particles and a mix of both. Nothing new builds on them. The particle Voltwood still uses the module of the biome.
@@ -97,7 +101,7 @@ never `/tab.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` the attacks that come with levels. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.

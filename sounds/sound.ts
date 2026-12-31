@@ -63,7 +63,35 @@ var Sound = (() => {
     'hoozap.dive': { id: 15, when: 'The Storm Dive', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.shield': { id: 16, when: 'The Static Shield', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.chain': { id: 17, when: 'The Chain Lightning', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hoozap.volley': { id: 18, when: 'The Feather Volley', level: .8, strength: .8, metres: 5, gap: .2 },
+    'hoozap.burst': { id: 19, when: 'The Storm Burst', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hoozap.bolt': { id: 20, when: 'The Lightning Strike', level: 1, strength: .8, metres: 5, gap: .3 },
+    'dragon.drop-shot': { id: 25, when: 'The Drop Shot', level: .9, strength: .8, metres: 5, gap: .3 },
+    'dragon.wave-dash': { id: 26, when: 'The Wave Dash', level: .9, strength: .8, metres: 5, gap: .3 },
+    'dragon.ring-wave': { id: 27, when: 'The Ring Wave', level: .9, strength: .8, metres: 5, gap: .3 },
+    'dragon.tide-jet': { id: 28, when: 'The Tide Jet', level: .9, strength: .8, metres: 5, gap: .3 },
+    'dragon.whirlpool': { id: 29, when: 'The Whirlpool', level: .9, strength: .8, metres: 5, gap: .3 },
+    'dragon.tsunami': { id: 30, when: 'The Tsunami', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.breach': { id: 35, when: 'The Breach', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.undertow': { id: 36, when: 'The Undertow', level: .9, strength: .8, metres: 5, gap: .3 },
+    'coralray.disc': { id: 37, when: 'The Skip Disc', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.claws': { id: 38, when: 'The Spark Claws', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.pounce': { id: 39, when: 'The Branch Pounce', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.landing': { id: 40, when: 'It lands after the Branch Pounce', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.orb': { id: 41, when: 'The Tail Orb', level: .9, strength: .8, metres: 5, gap: .3 },
+    'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
+    'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
+    'snake.breath': { id: 22, when: 'The Flame Breath', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.wave': { id: 23, when: 'The Heat Wave', level: .9, strength: .15, metres: 5, gap: .3 },
+    'snake.eruption': { id: 23, when: 'The Eruption', level: .9, strength: .5, metres: 5, gap: .3 },
+    'snake.meteor': { id: 23, when: 'The Meteor', level: .9, strength: 1, metres: 5, gap: .3 },
+    'snake.portal': { id: 24, when: 'The Fire Portal', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.toss': { id: 31, when: 'The Rock Toss', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.burrow': { id: 32, when: 'The Burrow', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.shell': { id: 33, when: 'The Basalt Shell', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.quake': { id: 34, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
@@ -168,7 +196,7 @@ var Sound = (() => {
     if (!open) return;
     for (const name of wanted) stock[name] ??= craftOne(events[name], {}).catch(e => { wanted.delete(name); throw e; });
   };
-  const prepare = (name: string) => { if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
+  const prepare = (name: string) => { begin(); if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
   const sound = async (name: string, how: SoundHow) => {
     const it = events[name], { audio, out } = speakers(), ready = stock[name], far = wanted.has(name) ? away(how.metres ?? it.metres) : null;
     if (ready) { stock[name] = undefined; stockUp(); }
@@ -278,7 +306,7 @@ var Sound = (() => {
     button.setAttribute('aria-pressed', String(muted)); button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); button.title = `${muted ? 'Sound on' : 'Sound off'} (M)`;
     button.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="${muted ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a8 8 0 0 1 0 11'}"/></svg>`;
   };
-  // Runs at the first call of `play` or `scene`, so a page that only borrows the workshop gets no button.
+  // Runs at the first call of `play`, `prepare`, `keep` or `scene`, so a page that only borrows the workshop gets no button.
   const begin = () => {
     if (button) return;
     try { muted = localStorage.getItem('wildbeat.muted') === '1'; } catch { /* See above. */ }

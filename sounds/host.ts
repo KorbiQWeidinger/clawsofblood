@@ -42,6 +42,18 @@
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
+      title: 'Feather Volley', word: 'feather-volley', kind: 'Hoozap', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Flurry', 'Six quick cuts through the air and six small ticks where they land.']],
+    },
+    {
+      title: 'Storm Burst', word: 'storm-burst', kind: 'Hoozap', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Outburst', 'The air is drawn in, then a deep push and a ring of wind that runs away.']],
+    },
+    {
+      title: 'Lightning Strike', word: 'lightning-strike', kind: 'Hoozap', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sky crack', 'A charge that tightens, a breath of silence, and one crack with a long roll.']],
+    },
+    {
       title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Blade', 'A flick and a blade through the air, then the crackle that holds whoever it hits.']],
     },
@@ -56,6 +68,94 @@
     {
       title: 'Chain Lightning', word: 'chain-lightning', kind: 'Hoozap', first: 17, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
+    },
+    {
+      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Hiss and spit', 'A breath hisses in, the tongue snaps, and the coal flies off with a rush.']],
+    },
+    {
+      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 22, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Growling fire', 'A growl from the snake’s throat, with the flames over it.']],
+    },
+    {
+      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 23, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Volcano', 'The ground growls, a deep blow rolls on, and stones rain down.']],
+    },
+    {
+      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 24, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
+    },
+    {
+      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three plops', 'Three round plops, and a small splash for each where it lands.']],
+    },
+    {
+      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Surf', 'A wave swells up, races past and breaks.']],
+    },
+    {
+      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Stamp', 'A breath, a heavy stamp in the water, and a ring that runs off on both sides.']],
+    },
+    {
+      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 28, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Pressure', 'It draws breath, then a hard, dense jet with spray where it strikes.']],
+    },
+    {
+      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 29, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Down the drain', 'Water goes round and round, deeper all the time, and ends with a gulp.']],
+    },
+    {
+      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 30, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
+    },
+    {
+      title: 'Rock Toss', word: 'rock-toss', kind: 'Magmole', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rip and hurl', 'The ground crunches, a block tears loose with a crack, and off it goes.']],
+    },
+    {
+      title: 'Burrow', word: 'burrow', kind: 'Magmole', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Under the ground', 'Claws dig in, the ground mutters where he runs, and then it breaks open.']],
+    },
+    {
+      title: 'Basalt Shell', word: 'basalt-shell', kind: 'Magmole', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Plates shut', 'Plate after plate falls shut, and the last one locks with a deep knock.']],
+    },
+    {
+      title: 'Quake', word: 'quake', kind: 'Magmole', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
+    },
+    {
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
+    },
+    {
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
+    },
+    {
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
+    },
+    {
+      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three rips', 'Three quick rips of lightning from left to right, and a snap where each lands.']],
+    },
+    {
+      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Snarl', 'A short snarl, a push off the ground and air that rushes past.']],
+    },
+    {
+      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Heavy paws', 'Two thuds close together in a ring of sparks.']],
+    },
+    {
+      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 41, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Waiting hum', 'The ball sings on its way, touches down like a small bell and then hums.']],
+    },
+    {
+      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 42, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
     },
     {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },

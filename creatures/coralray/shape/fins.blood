@@ -1,0 +1,101 @@
+/// What is not skin: the balls of the eyes, the fin at the end of the tail and the drops that hang from the wings.
+namespace coralray
+
+/// The balls of the eyes. The skin leaves an opening for each, the paint does the rest.
+pub fn Mesh.eyes(mut c: Mesh, s: Skin) {
+    let e = s.plan.eye
+    let (out, right, up) = s.plan.eye_axes()
+    let rows = c.pick(12, 7, 4)
+    let wide = c.pick(24, 14, 8)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let (sa, ca) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * 1.42)
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                let q = v3(sa * cs, sa * sn, ca)
+                let n = right.scale(q.x).add(up.scale(q.y)).add(out.scale(q.z))
+                let p = v3(e[0], e[1], e[2]).add(n.scale(e[3]))
+                let _ = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: q, kind: EYE, part: HEAD, pull: Pull { a: SKULL, b: SKULL } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
+
+/// Spreads a skin over `rays` rays. `at(x, t)` gives the place for ray `x` and `t` from the root to the tip. The same as the water dragon's.
+priv fn Mesh.web(mut c: Mesh, part: u8, rays: u64, cut: f32, thick: f32, calm: f32, seed: f32, fine: u64, pull: Pull, at: (f32, f32) -> math.Vec3) {
+    let per = std.num.max(2, fine / c.pick(1, 2, 3))
+    let long = std.num.max(3, fine * 3 / 2 / c.pick(1, 2, 3))
+    let wide = (rays - 1) * per
+    let last = (rays - 1).to_f32()
+    for face in 0..2 {
+        let m: f32 = if face == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=long {
+            let t = i.to_f32() / long.to_f32()
+            for k in 0..=wide {
+                let x = k.to_f32() / per.to_f32()
+                let e: f32 = 0.02
+                let t_ = std.f32.clamp(t, e, 1.0 - e)
+                let x_ = std.f32.clamp(x, e, last - e)
+                let n = unit3(at(x_, curved(cut, x, t_ + e)).sub(at(x_, curved(cut, x, t_ - e))).cross(at(x_ + e, curved(cut, x, t_)).sub(at(x_ - e, curved(cut, x, t_)))))
+                let off = x - std.f32.round(x)
+                let ray = std.f32.exp(-off * off * 60.0)
+                // Both faces meet in a thin edge all round.
+                let rim = std.f32.sqrt(sat((1.0 - t) * 6.0)) * std.f32.sqrt(sat(std.f32.min(x, last - x) * 5.0 + 0.04))
+                let h = thick * (0.55 + 0.45 * ray) * (1.0 - 0.7 * t) * rim
+                let _ = c.vertex(Vertex { pos: at(x, curved(cut, x, t)).add(n.scale(h * m)), normal: n.scale(m), spot: v3(t, x / last * 2.0 - 1.0, m), kind: FIN, part, seed, leaf: [sat(t * t * (1.0 - calm)), ray], pull })
+            }
+        }
+        c.net(first, long, wide)
+    }
+}
+/// How far out a point is that would be at `t` if the edge ran straight.
+priv fn curved(cut: f32, x: f32, t: f32) -> f32 {
+    let f = x - std.f32.floor(x)
+    t * (1.0 - cut * std.f32.pow(std.f32.max(0.0, std.f32.sin(f * std.f32.PI)), 0.75))
+}
+priv fn pick_at(xs: [f32], x: f32) -> f32 {
+    let i = std.num.min(std.f32.max(x, 0.0).to_u64(), xs.len() - 2)
+    mix(xs[i], xs[i + 1], std.f32.clamp(x - i.to_f32(), 0.0, 1.0))
+}
+
+const LOBE_TURN: [f32; 5] = [0.05, 0.50, 0.86, 1.08, 1.22]
+const LOBE_LONG: [f32; 5] = [0.26, 0.34, 0.52, 0.80, 1.12]
+
+/// The end of the tail: a crescent that stands upright, as in the picture.
+pub fn Mesh.fluke(mut c: Mesh, s: Skin) {
+    let (tip, _) = along(s.plan.tail, 5.0)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        c.web(TAIL, 5, 0.0, 0.042, 0.5, 0.8, 8, Pull { a: TAILS + 4, b: TAILS + 4 }) { x, t =>
+            let (sn, cs) = std.f32.sin_cos(pick_at(LOBE_TURN, x))
+            let long = s.plan.fluke * pick_at(LOBE_LONG, x)
+            let a = tip.add(v3(0.0, 0.012 * m, 0.10))
+            let d = a.add(v3(0.0, sn * long * m, -cs * long))
+            // Its tips curl back.
+            let b = a.add(v3(0.0, sn * long * 0.62 * m, -cs * long * 0.20))
+            bezier(a, b, d.add(v3(0.0, 0.0, -0.16 * long * sn)), t)
+        }
+    }
+}
+
+/// Drops hang from the rear edge of the wings.
+pub fn Mesh.drops(mut c: Mesh, s: Skin) {
+    if c.detail > 0 { return }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for d in 0..12 {
+            let x = 1.1 + 2.4 * (d.to_f32() + 0.8 * dice(d, 3 + side)) / 12.0
+            let r = s.plan.rib(x)
+            let p = v3(x, r[3], if d % 4 == 3 { r[0] } else { r[1] })
+            let pull = s.hang(p)
+            let pull = if side == 1 { Pull { a: twin(pull.a), b: twin(pull.b), k: pull.k } } else { pull }
+            let first = c.verts.len().to_u32()
+            for k in [[-1.0f32, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]] { let _ = c.vertex(Vertex { pos: mirrored(p, m), normal: math.Vec3.Z, spot: v3(k[0], k[1], 0.0), kind: DROP, part: WINGS, seed: dice(d, 7 + side), pull }) }
+            for i in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + i) }
+        }
+    }
+}

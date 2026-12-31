@@ -1,0 +1,255 @@
+/// How Coralray gets about: gliding through the water, and for a moment through the air. This file knows nothing of the world. Whoever
+/// calls it says how high the ground is and where the water stands, so the same moves work in every biome.
+///
+/// In the water it stays at the depth it is brought to and goes where it is steered, up and down too. Beating its wings hard costs
+/// stamina and makes it fast. When it comes up through the surface fast enough, or leaps from it, it sails on its spread wings,
+/// sinks and dives in again. It can't stay up: there is nothing to push against. On dry land it drags itself along and hops.
+///
+/// Metres, seconds and radians. At yaw 0 it looks along -z, a positive yaw turns right, a positive climb goes up.
+namespace coralray_moves
+
+const GRAVITY: f32 = 9.0
+/// Stamina a second: what beating hard costs, and what comes back after a short rest.
+const COST: f32 = 0.14
+const REST: f32 = 0.085
+const PAUSE: f32 = 0.6
+const READY: f32 = 0.22
+/// How fast it has to come up to break through the surface.
+const BREAKS: f32 = 2.6
+/// How fast it hops on land.
+const HOP: f32 = 3.2
+/// The longest step that is calculated at once.
+const STEP: f32 = 1.0 / 120.0
+
+@derive(Copy, Eq)
+pub enum Mode { Water, Air, Land }
+
+/// What the player asks for, the same as for the other creatures: climb from -1 to 1, beat the wings or leap, and dive, from 0 to 1.
+/// `go` says how fast, from 0 to 1, and `aim` which way, as a yaw.
+@derive(Copy)
+pub struct Wish { pub climb: f32 = 0.0, pub flap: f32 = 0.0, pub dive: f32 = 0.0, pub go: f32 = 0.0, pub aim: f32 = 0.0 }
+
+/// The world where it is: the height of the ground and of the surface of the water, far below where there is none.
+@derive(Copy)
+pub struct Around { pub ground: f32 = -1000.0, pub water: f32 = 0.0 }
+
+@derive(Copy)
+pub struct Ray {
+    pub form: u32 = 0
+    /// Where its belly is.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub climb: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub on: Mode = .Water
+    /// How far its back is below the surface, below 0 above it. Without water, below 0.
+    pub depth: f32 = 0.0
+    /// How far it leans into a turn, to the right; how far it is asked to turn, eased; how fast it turns.
+    pub bank: f32 = 0.0
+    pub lean: f32 = 0.0
+    pub spin: f32 = 0.0
+    /// How fast it rises in the air, and how long it has been there.
+    pub rise: f32 = 0.0
+    pub up: f32 = 0.0
+    /// Where its wings are in a beat, from 0 to 1, and how hard they beat.
+    pub beat: f32 = 0.0
+    pub effort: f32 = 0.0
+    /// How far the wings are drawn in for a dive.
+    pub tuck: f32 = 0.0
+    pub stamina: f32 = 1.0
+    pub worn: bool = false
+    rest: f32 = 0.0
+    /// Seconds since it came down on ground or water, and how fast it did.
+    pub landed: f32 = 100.0
+    pub fell: f32 = 0.0
+    /// Whether the wish to flap has been let go since it left the water.
+    ready: bool = false
+}
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+/// The direction it looks in.
+pub fn Ray.way(r: Ray) -> math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(r.yaw)
+    let (sc, cc) = std.f32.sin_cos(r.climb)
+    v3(sy * cc, sc, -cy * cc)
+}
+
+/// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
+pub fn Ray.step(mut r: Ray, wish: Wish, near: Around, dt: f32) {
+    let f = form(r.form)
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, STEP)
+        r.landed += t
+        r.rest += t
+        if r.rest > PAUSE { r.stamina = std.f32.min(1.0, r.stamina + REST * t) }
+        if r.stamina >= READY { r.worn = false }
+        if wish.flap <= 0.05 && r.on != .Air { r.ready = true }
+        match r.on {
+            .Water => r.swim(f, wish, near, t),
+            .Air => r.sail(f, wish, near, t),
+            .Land => r.drag(f, wish, near, t),
+        }
+        r.depth = near.water - f.draft() - r.y.to_f32()
+        left -= t
+    }
+}
+
+pub fn Ray.veer(mut r: Ray, by: f32) {
+    r.yaw += by
+    if r.yaw > std.f32.PI { r.yaw -= std.f32.TAU }
+    if r.yaw < -std.f32.PI { r.yaw += std.f32.TAU }
+}
+/// Turns it toward `aim`, at most `most` radians a second, and leans it into the turn.
+priv fn Ray.face(mut r: Ray, aim: f32, most: f32, dt: f32) {
+    let off = aim - r.yaw
+    let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
+    r.spin += (std.f32.clamp(off * 5.0, -most, most) - r.spin) * ease(7.0, dt)
+    r.veer(r.spin * dt)
+    r.lean += (std.f32.clamp(r.spin / 2.2, -1.0, 1.0) - r.lean) * ease(6.0, dt)
+}
+
+/// Wings that beat with `rate` a second, `hard` from 0 to 1.
+priv fn Ray.wings(mut r: Ray, rate: f32, hard: f32, dt: f32) {
+    r.effort += (hard - r.effort) * ease(5.0, dt)
+    r.beat += rate * dt
+    r.beat -= std.f32.floor(r.beat)
+}
+
+priv fn Ray.swim(mut r: Ray, f: Form, wish: Wish, near: Around, dt: f32) {
+    let floats = near.water - f.draft()
+    if near.ground > floats - 0.02 {
+        r.on = .Land
+        r.y = std.f64.max(r.y, near.ground.to_f64())
+        r.climb = 0.0
+        return
+    }
+    let go = sat(wish.go)
+    let under = floats - r.y.to_f32()
+    if r.stamina <= 0.0 { r.worn = true }
+    // At the surface a new wish to flap is a leap; below it, or held on, it is a dash.
+    if wish.flap > 0.05 && r.ready && under < 0.45 {
+        r.off(f, f.leap)
+        return
+    }
+    let hard = if r.worn { 0.0 } else { sat(wish.flap) }
+    if hard > 0.05 {
+        r.stamina = std.f32.max(0.0, r.stamina - COST * hard * dt)
+        r.rest = 0.0
+    }
+    r.face(if go > 0.05 { wish.aim } else { r.yaw }, mix(2.8, 1.9, sat(r.speed / f.swim)), dt)
+    r.bank += (std.f32.clamp(r.spin * 0.42, -0.85, 0.85) - r.bank) * ease(4.0, dt)
+    let asked = mix(f.swim * go, f.dash, hard * (if go > 0.05 { 1.0 } else { 0.6 }))
+    r.speed += (asked - r.speed) * ease(if asked > r.speed { 1.8 } else { 0.8 }, dt)
+    r.tuck += (0.0 - r.tuck) * ease(4.0, dt)
+    r.wings(f.beats * mix(0.30, 1.0, sat(r.speed / f.swim)) * mix(1.0, 1.55, hard), std.f32.max(mix(0.22, 0.62, smooth(0.2, 1.0, r.speed / f.swim)), hard), dt)
+
+    let up = std.f32.clamp(wish.climb - sat(wish.dive), -1.0, 1.0)
+    let goal = up * 0.95
+    // It turns up before it meets the ground, and level at the surface unless it wants out.
+    let room = r.y.to_f32() - near.ground
+    goal = std.f32.max(goal, -0.45 * std.f32.max(room - 0.15, 0.0) + (if room < 0.4 { 0.25 } else { 0.0 }) * sat(r.speed))
+    let out = r.speed * std.f32.sin(std.f32.max(goal, 0.0)) > BREAKS
+    if goal > 0.0 && !out { goal *= smooth(0.0, 0.9, under) }
+    r.climb += (goal - r.climb) * ease(3.0, dt)
+    let v = r.way().scale(r.speed)
+    // Hardly moving it can still be brought up and down.
+    let lift = up * 1.1 * (1.0 - sat(r.speed / f.glide))
+    r.x += (v.x * dt).to_f64()
+    r.z += (v.z * dt).to_f64()
+    r.y += ((v.y + lift) * dt).to_f64()
+    if r.y.to_f32() > floats {
+        if v.y > BREAKS {
+            r.off(f, std.f32.min(v.y * 0.95, f.leap))
+            return
+        }
+        r.y = floats.to_f64()
+        r.climb = std.f32.min(r.climb, 0.0)
+    }
+    if r.y.to_f32() < near.ground { r.y = near.ground.to_f64() }
+}
+
+/// Into the air.
+priv fn Ray.off(mut r: Ray, f: Form, rise: f32) {
+    let over = r.speed * std.f32.cos(r.climb)
+    r.on = .Air
+    r.up = 0.0
+    r.ready = false
+    r.rise = rise
+    // Out of the water it never leaps on the spot.
+    r.speed = std.f32.clamp(over, if rise > HOP { f.glide } else { 0.8 }, f.dash)
+    r.climb = std.f32.atan2(rise, r.speed)
+}
+
+priv fn Ray.sail(mut r: Ray, f: Form, wish: Wish, near: Around, dt: f32) {
+    r.up += dt
+    r.tuck += (sat(std.f32.max(wish.dive, -wish.climb)) - r.tuck) * ease(6.0, dt)
+    r.rise -= GRAVITY * dt
+    // Spread wings let it down slowly, for a while.
+    let carries = mix(1.5 + 2.8 * std.f32.max(0.0, r.up - f.sails), 14.0, r.tuck)
+    if r.rise < -carries { r.rise += (-carries - r.rise) * ease(7.0, dt) }
+    r.face(if wish.go > 0.05 { wish.aim } else { r.yaw }, 1.5, dt)
+    r.bank += (std.f32.clamp(r.spin * 0.45, -0.7, 0.7) - r.bank) * ease(4.0, dt)
+    r.speed -= 0.35 * r.speed * dt * (1.0 - r.tuck)
+    r.climb = std.f32.atan2(r.rise, std.f32.max(r.speed, 2.0))
+    r.wings(0.55, 0.16, dt)
+    let (sy, cy) = std.f32.sin_cos(r.yaw)
+    r.x += (sy * r.speed * dt).to_f64()
+    r.z -= (cy * r.speed * dt).to_f64()
+    r.y += (r.rise * dt).to_f64()
+    let wet = near.water - near.ground > f.draft()
+    let floor = if wet { near.water - f.draft() } else { near.ground }
+    if r.rise >= 0.0 {
+        // Land that rises below it lifts it.
+        if r.y.to_f32() < near.ground { r.y = near.ground.to_f64() }
+        return
+    }
+    if r.y.to_f32() > floor { return }
+    r.fell = -r.rise
+    r.landed = 0.0
+    r.on = if wet { .Water } else { .Land }
+    if wet {
+        // It goes on below in the direction it came.
+        r.speed = std.f32.min(std.f32.sqrt(r.speed * r.speed + r.rise * r.rise), f.dash)
+    } else {
+        r.climb = 0.0
+        r.y = near.ground.to_f64()
+    }
+    r.rise = 0.0
+}
+
+/// On land: it slides until it has lost its speed, then drags itself along with its wings.
+priv fn Ray.drag(mut r: Ray, f: Form, wish: Wish, near: Around, dt: f32) {
+    if near.water - near.ground > f.draft() + 0.04 {
+        r.on = .Water
+        return
+    }
+    let go = sat(wish.go)
+    r.face(if go > 0.05 { wish.aim } else { r.yaw }, 1.6, dt)
+    r.bank += (0.0 - r.bank) * ease(8.0, dt)
+    r.climb += (0.0 - r.climb) * ease(8.0, dt)
+    r.tuck += (0.0 - r.tuck) * ease(8.0, dt)
+    let asked = f.crawl * go
+    r.speed += std.f32.clamp(asked - r.speed, -7.0 * dt, 3.0 * dt)
+    r.wings(1.2 * std.f32.max(go, 0.2), 0.55 * go, dt)
+    let (sy, cy) = std.f32.sin_cos(r.yaw)
+    // It moves in pushes, one with every beat.
+    let push = r.speed * (if r.speed <= f.crawl + 0.01 { 1.0 - std.f32.cos(r.beat * std.f32.TAU) } else { 1.0 })
+    r.x += (sy * push * dt).to_f64()
+    r.z -= (cy * push * dt).to_f64()
+    let high = r.y.to_f32() - near.ground
+    if high > 0.5 {
+        r.off(f, 0.0)
+        return
+    }
+    r.y -= (high * ease(if high < 0.0 { 26.0 } else { 14.0 }, dt)).to_f64()
+    if wish.flap > 0.05 && r.ready { r.off(f, HOP) }
+}

@@ -1,0 +1,359 @@
+/// One skin over the whole animal: body, head, horns, wings and tail are masses that melt into each other, and the skin is the surface
+/// round all of them, a closed net of nearly even squares.
+///
+/// The way to find it is the water dragon's. New is that the wings get thinner than a square of the net is wide, so the net is
+/// squeezed together there from above and below: see `Grid.corner`.
+namespace coralray
+
+/// A straight piece of a limb; `u` and `v` are its ends, counted in points of the limb.
+@derive(Copy)
+priv struct Piece { a: math.Vec3, way: math.Vec3, inv: f32, fat: f32, thin: f32, u: f32, v: f32 }
+
+/// The masses, made ready for fast questions. Only the right side is kept.
+pub struct Skin {
+    pub plan: Plan
+    pub form: u64
+    tail: Vec<Piece>
+    horn: Vec<Piece>
+    /// The wing at places close to each other, so that the net can look it up.
+    ribs: Vec<[f32; 4]>
+}
+priv const FINE: u64 = 320
+
+priv fn pieces(way: [[f32; 4]], per: u64) -> Vec<Piece> {
+    let out: Vec<Piece> = Vec.new()
+    for i in 0..(way.len() - 1) * per {
+        let u = i.to_f32() / per.to_f32()
+        let v = (i + 1).to_f32() / per.to_f32()
+        let (a, fat) = along(way, u)
+        let (b, thin) = along(way, v)
+        let step = b.sub(a)
+        out.push(Piece { a, way: step, inv: 1.0 / step.length_sq(), fat, thin, u, v })
+    }
+    out
+}
+pub fn Skin.new(form: u64) -> Skin {
+    let p = plan(form)
+    let ribs: Vec<[f32; 4]> = Vec.new()
+    for i in 0..FINE + 1 { ribs.push(p.rib(SPAN * i.to_f32() / FINE.to_f32())) }
+    Skin { plan: plan(form), form, tail: pieces(p.tail, 3), horn: pieces(p.horn, 5), ribs }
+}
+
+priv fn Egg.off(e: Egg, p: math.Vec3) -> f32 {
+    let size = vec(e.size)
+    let q = p.sub(vec(e.mid)).div(size)
+    let k = std.f32.sqrt(q.length_sq())
+    if k < 1.0e-4 { return -std.f32.min(size.x, std.f32.min(size.y, size.z)) }
+    k * (k - 1.0) / std.f32.sqrt(q.div(size).length_sq())
+}
+/// The smaller of two distances, rounded where they are closer than `k`.
+priv fn melt(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(0.0, k - (a - b).abs()) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+/// The distance to a limb, and the place along it that is nearest, counted in its points.
+priv fn limb_off(limb: [Piece], p: math.Vec3) -> (f32, f32) {
+    let best: f32 = 99.0
+    let at: f32 = 0.0
+    for g in limb {
+        let q = p.sub(g.a)
+        let t = sat(q.dot(g.way) * g.inv)
+        let d = std.f32.sqrt(q.sub(g.way.scale(t)).length_sq()) - mix(g.fat, g.thin, t)
+        if d < best {
+            best = d
+            at = mix(g.u, g.v, t)
+        }
+    }
+    (best, at)
+}
+
+priv fn Skin.rib(s: Skin, x: f32) -> [f32; 4] {
+    let u = std.f32.clamp(x / SPAN, 0.0, 1.0) * FINE.to_f32()
+    let i = std.num.min(u.to_u64(), FINE - 1)
+    let t = u - i.to_f32()
+    let a = s.ribs[i]
+    let b = s.ribs[i + 1]
+    [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)]
+}
+/// How far inside the outline of the wing a place is, seen from above, below 0 outside; and how far it is there from an edge to where the wing is thickest.
+pub fn Skin.inside(s: Skin, x: f32, z: f32) -> (f32, f32) {
+    let r = s.rib(x)
+    let e: f32 = 0.03
+    let q = s.rib(std.f32.min(x + e, SPAN))
+    let o = s.rib(std.f32.max(std.f32.min(x, SPAN) - e, 0.0))
+    let a = (q[0] - o[0]) / (2.0 * e)
+    let b = (q[1] - o[1]) / (2.0 * e)
+    let front = (r[0] - z) / std.f32.sqrt(1.0 + a * a)
+    let rear = (z - r[1]) / std.f32.sqrt(1.0 + b * b)
+    let w = melt(melt(front, rear, 0.06), SPAN + 0.02 - x, 0.10)
+    (w, std.f32.max(0.5 * (r[0] - r[1]) / std.f32.sqrt(1.0 + a * a), 0.05))
+}
+priv fn Skin.wing_off(s: Skin, p: math.Vec3) -> f32 {
+    let r = s.rib(p.x)
+    let thick = r[2]
+    let (w, half) = s.inside(p.x, p.z)
+    // Its cross-section is an ellipse that is thickest in the middle.
+    let k = sat(w / half)
+    let g = if w < 0.0 { 2.0 * w / half } else { k * (2.0 - k) }
+    let y = p.y - r[3]
+    let f = y * y / (thick * thick) - g
+    let steep = 2.0 * y / (thick * thick)
+    let flat = (if w < 0.0 { 2.0 } else { 2.0 * (1.0 - k) }) / half
+    f / std.f32.sqrt(steep * steep + flat * flat + 0.36 / (thick * thick))
+}
+
+/// The right eye: which way it looks, and what is to its right and above it.
+pub fn Plan.eye_axes(p: Plan) -> (math.Vec3, math.Vec3, math.Vec3) {
+    let (sa, ca) = std.f32.sin_cos(p.eye_way[0])
+    let (sb, cb) = std.f32.sin_cos(p.eye_way[1])
+    (v3(sa * cb, sb, ca * cb), v3(ca, 0.0, -sa), v3(-sa * sb, cb, -ca * sb))
+}
+/// How far a place lies outside the opening between the lids: 1 on its edge. Mirrored in `look/shaders.blood`.
+pub fn lids(x: f32, y: f32, r: f32) -> f32 {
+    let a = x / (r * 0.90)
+    let b = y / (r * (if y > 0.0 { 0.76 } else { 0.80 }))
+    std.f32.sqrt(a * a + b * b)
+}
+/// Lids stand round the ball of the eye, and between them the face is open.
+priv fn Skin.lid(s: Skin, d: f32, p: math.Vec3) -> f32 {
+    let e = s.plan.eye
+    let q = p.sub(v3(e[0], e[1], e[2]))
+    let far = q.length()
+    if far > e[3] * 2.4 { return d }
+    let (out, right, up) = s.plan.eye_axes()
+    let z = q.dot(out)
+    let open = (1.0 - lids(q.dot(right), q.dot(up), e[3])) * e[3] * 0.8
+    let brow = 0.07 * e[3] * step01(-0.2, 0.9, q.dot(up) / e[3])
+    let lid = std.f32.max(far - e[3] * 1.14 - brow, if z > 0.0 { open } else { -9.0 })
+    let d = melt(d, lid, 0.34 * e[3])
+    -melt(-d, -std.f32.min(open, z - 0.30 * e[3]), 0.16 * e[3])
+}
+
+/// How far `at` lies outside the skin, below zero inside. Near the skin this is close to a true distance.
+pub fn Skin.off(s: Skin, at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let d = s.wing_off(p)
+    if p.x < 1.5 {
+        for m in s.plan.masses { d = melt(d, m.off(p), m.soft) }
+        if p.z > 0.4 {
+            if p.y > 0.05 { d = melt(d, limb_off(s.horn, p).0, 0.13) }
+            d = s.lid(d, p)
+        }
+        if p.z < -0.6 { d = melt(d, limb_off(s.tail, p).0, 0.20) }
+    }
+    d
+}
+
+/// What a point of the skin on the right side hangs on. Between two joints it goes over from one to the other.
+pub fn Skin.hang(s: Skin, p: math.Vec3) -> Pull {
+    let q = s.plan
+    let (horn, u) = limb_off(s.horn, p)
+    if horn < 0.05 && u > 0.35 && p.y > 0.45 { return Pull { a: SKULL, b: HORN, k: step01(0.45, 1.6, u) } }
+    // Beside the head the wing begins further out.
+    let x = p.x - 0.62 * step01(0.45, 0.95, p.z) * step01(1.7, 1.1, p.x)
+    if x > 0.45 && p.z > -1.6 {
+        let last = 4u64
+        for i in 0..last {
+            let far = q.knuckles[i + 1]
+            let near = q.knuckles[i]
+            let mid = (near + far) * 0.5
+            if x < mid { return Pull { a: if i == 0 { ROOT } else { WING + i - 1 }, b: WING + i, k: if i == 0 { step01(0.45, mid, x) } else { step01((q.knuckles[i - 1] + near) * 0.5, mid, x) } } }
+        }
+        return Pull { a: WING + 3, b: WING + 4, k: step01((q.knuckles[3] + q.knuckles[4]) * 0.5, 3.24, x) }
+    }
+    if p.z < -0.95 {
+        for i in 0..5 {
+            let low = if i == 0 { -0.95 } else { (q.links[i - 1] + q.links[i]) * 0.5 }
+            let high = if i == 4 { -3.15 } else { (q.links[i] + q.links[i + 1]) * 0.5 }
+            if p.z > high || i == 4 { return Pull { a: if i == 0 { ROOT } else { TAILS + i - 1 }, b: TAILS + i, k: step01(low, high, p.z) } }
+        }
+    }
+    // The jaw, as wide as the mouth.
+    let low = step01(LIP * 0.8, -LIP * 0.8, p.y - q.lips(p.x)) * step01(q.mouth[2], q.mouth[2] * 0.45, p.x) * step01(q.mouth[3] - 0.30, q.mouth[3] + 0.16, p.z)
+    if low > 0.0 { return Pull { a: SKULL, b: JAW, k: low } }
+    Pull { a: ROOT, b: SKULL, k: step01(0.30, 0.85, p.z) * step01(0.45, 0.26, x) }
+}
+
+/// The way out of the skin at `p`, as steep as the distance grows there.
+priv fn Skin.slope(s: Skin, p: math.Vec3) -> math.Vec3 {
+    let e = 0.006 * squeeze(s.rib(p.x.abs())[2])
+    v3(
+        s.off(p.add(v3(e, 0.0, 0.0))) - s.off(p.sub(v3(e, 0.0, 0.0))),
+        s.off(p.add(v3(0.0, e, 0.0))) - s.off(p.sub(v3(0.0, e, 0.0))),
+        s.off(p.add(v3(0.0, 0.0, e))) - s.off(p.sub(v3(0.0, 0.0, e))),
+    ).scale(0.5 / e)
+}
+
+/// The point of the skin next to `p`, and the way out there.
+pub fn Skin.land(s: Skin, p: math.Vec3) -> (math.Vec3, math.Vec3) {
+    let q = p
+    for _ in 0..3 {
+        let g = s.slope(q)
+        q = q.sub(g.scale(std.f32.clamp(s.off(q), -0.08, 0.08) / std.f32.max(g.length_sq(), 0.15)))
+    }
+    (q, unit3(s.slope(q)))
+}
+
+/// The mouth opens along a line that the net of the skin does not know. Points beside it are moved onto one of two edges just
+/// above and below, so that the lips are smooth when they part.
+priv fn Skin.lip(s: Skin, p: math.Vec3, n: math.Vec3, cell: f32) -> (math.Vec3, math.Vec3) {
+    let m = s.plan.mouth
+    let off = p.y - s.plan.lips(p.x)
+    if p.z < m[3] || p.x > m[2] || off.abs() > cell * 2.0 { return (p, n) }
+    let away = std.f32.max(LIP, (off.abs() - cell) * 2.0)
+    let q = p
+    for _ in 0..3 {
+        q = v3(q.x, s.plan.lips(q.x) + (if off < 0.0 { -away } else { away }), q.z)
+        let g = s.slope(q)
+        let flat = v3(if p.x == 0.0 { 0.0 } else { g.x }, 0.0, g.z)
+        q = q.sub(flat.scale(std.f32.clamp(s.off(q), -0.08, 0.08) / std.f32.max(flat.length_sq(), 0.15)))
+    }
+    (q, unit3(s.slope(q)))
+}
+/// How far the two lips are from the line between them. Mirrored in `look/shaders.blood`.
+const LIP: f32 = 0.006
+
+/// How much the net is squeezed where the wing is `thick`.
+priv fn squeeze(thick: f32) -> f32 { std.f32.clamp(thick / 0.15, 0.12, 1.0) }
+
+/// The grid the skin is found on. Its first row of cells holds the middle of the body. `rows` says how far the net is squeezed in each
+/// row, and toward which height.
+priv struct Grid { cell: f32, low: math.Vec3, nx: u64, ny: u64, nz: u64, rows: Vec<[f32; 2]> }
+priv fn Grid.corner(g: Grid, i: u64, j: u64, k: u64) -> math.Vec3 {
+    let row = g.rows[i]
+    v3((i.to_f32() - 0.5) * g.cell, row[1] + (g.low.y + j.to_f32() * g.cell) * row[0], g.low.z + k.to_f32() * g.cell)
+}
+priv fn Skin.grid(s: Skin, cell: f32) -> Grid {
+    let low = v3(0.0, -0.62, s.plan.tail[5][2] - 0.15)
+    let g = Grid { cell, low, nx: ((SPAN + 0.10) / cell).to_u64() + 1, ny: (1.75 / cell).to_u64() + 1, nz: ((1.68 - low.z) / cell).to_u64() + 1, rows: Vec.new() }
+    for i in 0..g.nx + 2 {
+        let r = s.rib(std.f32.max(0.0, (i.to_f32() - 0.5) * cell))
+        let q = squeeze(r[2])
+        g.rows.push([q, r[3] * (1.0 - q)])
+    }
+    g
+}
+
+/// Adds the whole skin, from squares of about `cell`.
+pub fn Mesh.skin(mut c: Mesh, s: Skin, cell: f32) {
+    let g = s.grid(cell)
+    let stride_y = g.nx + 1
+    let stride_z = stride_y * (g.ny + 1)
+    let total = stride_z * (g.nz + 1)
+    let field: Vec<f32> = Vec.filled(total, 1.0f32)
+    // Blocks of the grid that lie well inside or outside need no closer look.
+    for bz in 0..=g.nz / 4 {
+        for by in 0..=g.ny / 4 {
+            for bx in 0..=g.nx / 4 {
+                let mid = g.corner(std.num.min(bx * 4 + 2, g.nx), by * 4 + 2, bz * 4 + 2)
+                let d = s.off(mid)
+                for k in bz * 4..std.num.min(bz * 4 + 4, g.nz + 1) {
+                    for j in by * 4..std.num.min(by * 4 + 4, g.ny + 1) {
+                        for i in bx * 4..std.num.min(bx * 4 + 4, g.nx + 1) {
+                            field[k * stride_z + j * stride_y + i] = if d.abs() > cell * 7.0 { d } else { s.off(g.corner(i, j, k)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // One point in every cell that the skin passes through, moved onto the skin.
+    let none: u32 = 0xffffffff
+    let point: Vec<u32> = Vec.filled(total, none)
+    let spots: Vec<math.Vec3> = Vec.new()
+    let ways: Vec<math.Vec3> = Vec.new()
+    for k in 0..g.nz {
+        for j in 0..g.ny {
+            for i in 0..g.nx {
+                let here = k * stride_z + j * stride_y + i
+                let inside = field[here] < 0.0
+                if inside == (field[here + 1] < 0.0) && inside == (field[here + stride_y] < 0.0) && inside == (field[here + stride_y + 1] < 0.0)
+                    && inside == (field[here + stride_z] < 0.0) && inside == (field[here + stride_z + 1] < 0.0) && inside == (field[here + stride_z + stride_y] < 0.0)
+                    && inside == (field[here + stride_z + stride_y + 1] < 0.0) { continue }
+                let sum = math.Vec3.ZERO
+                let cuts: f32 = 0.0
+                for axis in 0..3 {
+                    for q in 0..4 {
+                        let a = q & 1
+                        let b = q >> 1
+                        let from: [u64; 3] = if axis == 0 { [i, j + a, k + b] } else if axis == 1 { [i + a, j, k + b] } else { [i + a, j + b, k] }
+                        let to: [u64; 3] = if axis == 0 { [i + 1, j + a, k + b] } else if axis == 1 { [i + a, j + 1, k + b] } else { [i + a, j + b, k + 1] }
+                        let x = field[from[2] * stride_z + from[1] * stride_y + from[0]]
+                        let y = field[to[2] * stride_z + to[1] * stride_y + to[0]]
+                        if (x < 0.0) == (y < 0.0) { continue }
+                        sum = sum.add(g.corner(from[0], from[1], from[2]).lerp(g.corner(to[0], to[1], to[2]), x / (x - y)))
+                        cuts += 1.0
+                    }
+                }
+                let start = sum.scale(1.0 / cuts)
+                let (p, n) = s.land(start)
+                // Where the skin is sharply bent the way onto it may overshoot.
+                let (p, n) = if p.distance_sq(start) > cell * cell { (start, n) } else { (p, n) }
+                let (p, n) = s.lip(p, n, cell)
+                let (p, n) = if i == 0 { (v3(0.0, p.y, p.z), unit3(v3(0.0, n.y, n.z))) } else { (p, n) }
+                point[here] = spots.len().to_u32()
+                spots.push(p)
+                ways.push(n)
+            }
+        }
+    }
+    // A square around every grid line that the skin cuts, on both sides of the body.
+    let made: Vec<u32> = Vec.filled(spots.len() * 2, none)
+    for k in 1..g.nz {
+        for j in 1..g.ny {
+            for i in 1..g.nx {
+                let here = k * stride_z + j * stride_y + i
+                for axis in 0..3 {
+                    let step = if axis == 0 { 1 } else if axis == 1 { stride_y } else { stride_z }
+                    if (field[here] < 0.0) == (field[here + step] < 0.0) { continue }
+                    let a = if axis == 0 { stride_y } else { 1 }
+                    let b = if axis == 2 { stride_y } else { stride_z }
+                    let around: [u32; 4] = [point[here - a - b], point[here - b], point[here], point[here - a]]
+                    c.square(s, spots, ways, mut made, around)
+                }
+            }
+        }
+    }
+}
+
+/// Where the paint of a point is looked up: see `Vertex.spot`.
+priv fn Skin.paint(s: Skin, p: math.Vec3, n: math.Vec3) -> math.Vec3 {
+    let r = s.rib(p.x)
+    // On the wing back and belly meet along its edge, on the head below the eyes and just above the mouth.
+    let head = step01(0.62, 0.98, p.z) * step01(1.05, 0.86, p.x)
+    let line = s.plan.lips(p.x) + 0.085 - 0.10 * step01(0.30, 0.62, p.x)
+    let over = mix(std.f32.clamp(n.y * 0.30, -0.3, 0.3), std.f32.clamp(p.y - line, -0.3, 0.3), head)
+    v3(p.x / SPAN, std.f32.clamp((p.z - r[1]) / std.f32.max(r[0] - r[1], 0.05), -0.9, 1.9), over * 4.0)
+}
+
+/// Adds one square of the net and its mirror image.
+priv fn Mesh.square(mut c: Mesh, s: Skin, spots: [math.Vec3], ways: [math.Vec3], mut made: [u32], around: [u32; 4]) {
+    for q in around { if q == 0xffffffff { return } }
+    let mid = math.Vec3.ZERO
+    for q in around { mid = mid.add(spots[q.to_u64()].scale(0.25)) }
+    let part = if mid.z < -1.16 && mid.x < 0.3 { TAIL } else if mid.z > 0.62 && mid.x < 0.95 { HEAD } else if mid.x > 0.85 { WINGS } else { BODY }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let ids: [u32; 4] = [0, 0, 0, 0]
+        for i in 0..4 {
+            let q = around[i].to_u64()
+            let slot = q * 2 + (if spots[q].x == 0.0 { 0 } else { side })
+            if made[slot] == 0xffffffff {
+                let p = spots[q]
+                let n = ways[q]
+                let pull = s.hang(p)
+                let pull = if side == 1 { Pull { a: twin(pull.a), b: twin(pull.b), k: pull.k } } else { pull }
+                let (horn, u) = limb_off(s.horn, p)
+                let limb = if horn < 0.05 && p.y > 0.3 { 0.5 + 0.1 * u } else if p.z < -1.0 && p.x < 0.35 { sat((-1.0 - p.z) / 2.4) * 0.49 } else { 0.0 }
+                let (w, _) = s.inside(p.x, p.z)
+                made[slot] = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: s.paint(p, n), kind: HIDE, part, leaf: [limb, sat(w / 0.6)], pull })
+            }
+            ids[i] = made[slot]
+        }
+        let one = spots[around[0].to_u64()].distance_sq(spots[around[2].to_u64()])
+        let two = spots[around[1].to_u64()].distance_sq(spots[around[3].to_u64()])
+        // Even the smallest triangle stays, so that the net has no holes.
+        let turn: [u64; 6] = if one < two { [0, 1, 2, 0, 2, 3] } else { [0, 1, 3, 1, 2, 3] }
+        for i in turn { c.index.push(ids[i]) }
+    }
+}

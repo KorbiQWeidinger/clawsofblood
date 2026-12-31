@@ -36,9 +36,11 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the [attacks](#fighting), one after the other, the Thunder Jump first, and four more that come with levels
 - [fighting](#fighting) wild Hoozaps, with health for both sides
 - collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
-- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo. They can be seen and tried on a page of their own, not in the game yet
+- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo, and you choose the form to play in
 - a second creature to start with, asked for by Korbi on 30 December 2026: a water dragon in three forms. The first cannot fly, the second flies up to about 25 metres, the last flies like a bird. **Proposed**: the names Puddrake, Wavern and Tsunagon, their looks and their six attacks. Not in the game yet
 - a second starter: a fire snake in three forms. **Decided**: it can't fly and can't go into water. **Proposed**, to be seen on pages of its own: the names Slizzle, Scorchiss and Infernaconda, a fire portal of 25 metres from the second form on and of 40 metres for the third, and the other six attacks. It is not in the game yet
+- a wild creature for Voltwood: Joltlynx, the lightning lynx. **Decided**: its picture and which moves it has, three of its own and four shared with Hoozap. **Proposed**, to be seen on pages of its own: all numbers, its four rare looks and its sounds. It is not in the game yet
+- a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -115,7 +117,7 @@ flowchart LR
 
 ## Health, stamina and level
 
-**Decided**, inspired by Pokémon:
+**Decided**:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
 - Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
@@ -148,27 +150,31 @@ This replaces the wheel and switching in the middle of a fight.
 - **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
 - **Beating higher levels gives a multiplier on the experience, and level 100 takes about 1,000 fights** (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
-- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first, then in the game.
+- **You can change into any form you have reached, whenever you like. What a form adds is lost with it, so whoever stays in the base form does without** (Korbi, 30 December 2026).
 
 **Proposed**
 
 - The values at level 1 are 20 health, 20 stamina, 20 health recovery, 20 stamina recovery, 20 attack and 60 speed, 160 together. One point adds one. Speed ends at 75, the others at 100, so level 100 has 358 of the 575 there are, and nobody is the best in everything.
 - 20 and not 5, so that one point is a twentieth more at first and not a fifth: with 5, somebody of level 3 would already be almost twice as strong as a beginner.
-- Feather Volley does 18% of the attack value, Thunder Jump 25%, Thunder Shock 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
+- Feather Volley does 18% of the attack value, Thunder Jump 25%, Storm Burst 30% and Lightning Strike 55%. With attack 20 against health 20, four Thunder Jumps win.
 - Speed is in percent of the speed from before levels existed. A slower Hoozap beats its wings, climbs and turns just as before and only covers less ground, in the air and running. Attacks begin a little sooner the quicker it is.
 - Beating an enemy gives 10 times its level as experience, and a fifth more for each level it is above yours, up to three times as much at 10 levels above. One win lifts you by at most three levels.
 - The first levels are quick and the last ones long: about 23 fights to level 15, 130 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks come with levels, next to the six values: Static Feather at level 5, Storm Dive at 10, Static Shield at 20 and Chain Lightning at 30, see [Fighting](#fighting).
 - You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
-- An animal evolves at levels 15 and 40.
+- An animal evolves at levels 15 and 40. It happens by itself in the world, as soon as a fight is over, and takes about ten seconds in which nobody can attack you and you cannot steer.
+- Whoever is past these levels already evolves soon after coming into the world, one step after the other.
+- The second form adds 5 to health, stamina and attack and the third 10, still at most 100 each. Speed and recovery stay as they are.
+- The switch between the forms is in the menu, under the name, and not in a fight. Whoever stays in an earlier form keeps it at the next level too.
 
 ## Fighting
 
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
-- Each move costs its own amount of stamina. There is no separate counter of uses for a move, no PP as in Pokémon.
+- Each move costs its own amount of stamina. There is no separate counter of uses for a move.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
 - **An attack comes after a slight delay**, in which a combination can go on. The quicker your creature, the shorter the delay.
@@ -200,7 +206,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - A strong hit does 1.5 times the damage and a weak hit two thirds. The advantage should matter without deciding the fight alone.
-- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Thunder Shock, a ring that pushes.
+- Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
 
 | Attack | Type | From level | Stamina | What it does |
@@ -213,8 +219,8 @@ This replaces the wheel and switching in the middle of a fight.
 - Whoever is paralyzed can't attack, dash or steer, but keeps gliding. Afterwards nobody can paralyze him for 4 seconds. A shield does not stop it.
 - You choose your attacks in the menu, on the page Attacks. Those of a higher level are there too and say from which one on they can be had.
 - Wild ones, and the computer when it flies for you, only use the first four attacks.
-- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Thunder Shock, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
-- Of the 20 stamina at level 1 Feather Volley costs 3, Thunder Shock 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
+- The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Storm Burst, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
+- Of the 20 stamina at level 1 Feather Volley costs 3, Storm Burst 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again and does 25% of the attack value as damage. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
@@ -275,7 +281,7 @@ Every player's device grows the same world from the same starting number, so no 
 
 **Decided**
 
-- Multiplayer works without a game server. A first version is being built now; it no longer waits for a finished single-player game.
+- Multiplayer works without a game server. One small helper is always online: it introduces players, keeps their newest progress and signs it while hardly anybody is there. The game goes on without it. A first version is being built now; it no longer waits for a finished single-player game.
 - There is one connected world for everyone. Players connect directly to each other, and only when they are close.
 - A free public service introduces players to each other.
 - A friend's link brings you together.
@@ -319,7 +325,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 **Decided**
 
 - All sounds are calculated in Blood, without recordings.
-- Korbi picks each sound from three options, when the thing it belongs to is built.
+- Claude makes and picks each sound itself, when the thing it belongs to is built (Korbi, 31 December 2026).
 
 **Proposed**: the world has a heartbeat you can hear and see. It is strong when many people play and faint when few are left.
 
@@ -335,7 +341,7 @@ None of these blocks what is being built now.
 | 4 | How many lives does the species you start with have? | One |
 | 5 | At which levels do further attacks come? | Those at 5, 10, 20 and 30 are built; each later one is designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
-| 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
+| 7 | How do evolutions appear in the menu? | As a switch under the name, from the second form on |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
 | 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
 | 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |
@@ -358,10 +364,11 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Flying | Flap, glide, rising wind; no hovering | |
 | Controls on the screen | None, on any device; only in the menu, for the device last used | |
 | Keys | As few as possible; attacks as combinations of two buttons | A key for each attack |
+| Names of others | No name that another monster game uses, and that game is never named in ours or its advertising | ~~Thunder Shock~~, now Storm Burst |
 | New attacks | Come with levels; each only replaces one of its own type | Any attack on any button |
 | Hitting | Aims by itself, can miss, evading helps | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
-| Players | Multiplayer without a server, first version now | ~~Single-player first~~; single-player only |
+| Players | Multiplayer without a game server, with one small helper that is always online | ~~Without any server~~; ~~single-player first~~; single-player only |
 | Start in the world | Close to others but at least about 500 m away, about 50 m with a friend's link | |
 | Player count | Players close in the game, the total only on the title screen | ~~Total in the game~~ |
 | Accounts | One account on several devices, never logged in twice | |
