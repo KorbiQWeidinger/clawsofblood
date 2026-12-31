@@ -23,12 +23,12 @@ declare const SLITHER: string;
     let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
     const open = (m: typeof move, s: number) => m.id < 32 || !!x.slizzle_moves_knows(s, m.id);
     const start = () => {
-      if (!open(move, stage)) move = LIST[1]; if (move.id > 31) window.Sound?.prepare(CRIES[move.id]);
+      if (!open(move, stage)) move = LIST[1];
       if (id) x.slizzle_moves_end(id);
       id = x.slizzle_moves_start(stage, move.id); if (!id) throw Error('no such move');
     };
     const go = (dt: number) => { for (let left = dt; left > 0; left -= .1) x.slizzle_moves_go(id, Math.min(left, .1)); if (!x.slizzle_moves_see(id, at, SEEN)) throw Error('the move is gone'); seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; if (seen[25] && !Inspect.held) window.Sound?.play(CRIES[seen[25]]); };
-    let form = await formOf(stage); start(); go(1 / 60);
+    let form = await formOf(stage); start(); go(1 / 60); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
 
     // How much the camera has to take in, by form.
     const SIZE = [.62, 1, 1.5], home = { yaw: 1.1, pitch: .14, far: 10, focus: [0, 0, 0] as Vec3 };

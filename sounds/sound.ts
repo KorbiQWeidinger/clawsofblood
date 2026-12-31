@@ -175,7 +175,7 @@ var Sound = (() => {
     if (!open) return;
     for (const name of wanted) stock[name] ??= craftOne(events[name], {}).catch(e => { wanted.delete(name); throw e; });
   };
-  const prepare = (name: string) => { if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
+  const prepare = (name: string) => { begin(); if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
   const sound = async (name: string, how: SoundHow) => {
     const it = events[name], { audio, out } = speakers(), ready = stock[name], far = wanted.has(name) ? away(how.metres ?? it.metres) : null;
     if (ready) { stock[name] = undefined; stockUp(); }
