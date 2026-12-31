@@ -42,6 +42,18 @@
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
+      title: 'Feather Volley', word: 'feather-volley', kind: 'Hoozap', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Flurry', 'Six quick cuts through the air and six small ticks where they land.']],
+    },
+    {
+      title: 'Storm Burst', word: 'storm-burst', kind: 'Hoozap', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Outburst', 'The air is drawn in, then a deep push and a ring of wind that runs away.']],
+    },
+    {
+      title: 'Lightning Strike', word: 'lightning-strike', kind: 'Hoozap', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sky crack', 'A charge that tightens, a breath of silence, and one crack with a long roll.']],
+    },
+    {
       title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Blade', 'A flick and a blade through the air, then the crackle that holds whoever it hits.']],
     },
@@ -58,15 +70,15 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
-      title: 'Breach', word: 'breach', kind: 'Coralray', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
     },
     {
-      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 22, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
     },
     {
-      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 23, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
     },
     {
