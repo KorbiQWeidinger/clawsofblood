@@ -147,3 +147,24 @@ How it is drawn (`host.ts`): solid things and the plates of ice, the sky, then a
 
 - Patterns in the shaders repeat after 2048 metres, so every pattern of the ground needs a frequency that is a multiple of 1/2048. Otherwise a line runs through the snow.
 - The piece of land on the page of a frozen fall is closed at its edge by a wall of its own (`rim` in `host.ts`).
+
+## Echospire
+
+The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets, and is not in the game yet.
+
+| Rule | Where it lives |
+|---|---|
+| The land is one height for every place, cut from tables of stone. Every wall follows the same row of steps (`RIVER`, `BUTTE`), so one layer of stone runs through the whole land at one height. | `land.blood` |
+| One can walk from the rivers up to the high country: dry side canyons climb gently, and what is level hangs together. | `canyon_at`, test |
+| A bridge starts and ends on its walls, and there is room below it. | `spans.blood`, test |
+| Water leaves a wall only where it comes down in a river. | `Spring`, test |
+| Rocks float only above large crystals, touch nothing, and can be stood on. The air rises in the light below them. | `place.blood`, tests |
+| What is drawn is what one stands on. | test |
+
+What the game can ask: `echospire_spot`, `_floor`, `_within`, `_air`, `_props` and `_homes`, all in `root.blood`. `floor` and `within` are asked every frame, so they look only at what can reach that place. Measure them again after a change.
+
+How it is drawn (`draw.ts`): the sun takes its own picture of the land close by and takes it anew only when the camera has gone some way. Further out the light comes from what the land knows about itself. There is one function for each part of a picture.
+
+- Far squares cut the walls at fewer steps (`RIVER_FAR`, `BUTTE_FAR`). Both lists must hold the first and the last step, or a hole opens.
+- Where the sun only grazes a wall, small bumps make hard dark patches. That is why the fine relief counts less there.
+- A test place can lie inside a table of stone. Ask `echospire_floor` first and look from above it.

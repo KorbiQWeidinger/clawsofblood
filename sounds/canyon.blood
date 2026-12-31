@@ -1,0 +1,58 @@
+/// The sounds of Echospire: the wind that sings in its canyons, and the hum of the crystals that carry its floating rocks.
+/// Both are loops of [[ROUND]] seconds; a page lets their level follow the gusts and the distance.
+namespace sounds
+
+/// A wide low wind between walls, and in it the notes of far stone rings, that come and go.
+pub fn canyon_wind(depth: f32, rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        let low = Filter.new()
+        let wall = Filter.new()
+        let rings: [Filter; 4] = [Filter.new(); 4]
+        for round in 0..2 {
+            // The same noise both rounds: the first only sets the filters ringing.
+            let dice = Dice.new(1430 + side.to_u32())
+            for i in 0..d.n {
+                let u = i.to_f32() / d.n.to_f32()
+                let g = gust(u, side.to_f32() * 2.0, mix(0.35, 1.0, depth))
+                let white = dice.white()
+                let x = low.around(white, 130.0 + 230.0 * g, 0.8, rate) * 1.7 * g + wall.around(white, 620.0 + 500.0 * g, 0.7, rate) * 0.22 * g * g
+                // D, A, D and E: the ground note of all music here, so that they never clash.
+                for k in 0..4 {
+                    let turn = 0.5 + 0.5 * std.f32.sin((u * [1.0f32, 2.0, 1.0, 3.0][k] + [0.10f32, 0.35, 0.62, 0.80][k]) * TAU)
+                    let sung = rings[k].around(white, note([12.0f32, 19.0, 24.0, 26.0][k]), 0.012, rate)
+                    x += sung * turn * turn * turn * g * [15.0f32, 12.0, 9.0, 6.0][k]
+                }
+                if round == 1 { d.add(i, x, side.to_f32() * 1.7 - 0.85, 0.5) }
+            }
+        }
+    }
+    d.hall(3.6, 1.5, 2600.0)
+    d
+}
+
+/// A soft glass chord that beats slowly, with single grains of light that ring high above it.
+pub fn crystal_hum(rate: f32) -> Desk {
+    let d = Desk.new(ROUND, rate, true)
+    for side in 0..2 {
+        for k in 0..6 {
+            // Every partial and every swell fits a whole number of times into the loop.
+            let hz = std.f32.floor(note([12.0f32, 19.0, 24.0, 28.0, 31.0, 38.0][k]) * ROUND + 0.5) / ROUND + (side.to_f32() * 2.0 - 1.0) * (1.0 + (k % 3).to_f32()) / ROUND
+            let gain = [0.30f32, 0.24, 0.17, 0.08, 0.07, 0.035][k]
+            for i in 0..d.n {
+                let t = i.to_f32() / rate
+                let swell = 0.65 + 0.35 * std.f32.sin((t / ROUND * (1 + k % 3).to_f32() + k.to_f32() * 0.27) * TAU)
+                // Counted in turns and taken apart early, so that it stays exact to the end.
+                let turns = std.f32.rem_euclid(std.f32.floor(hz) * std.f32.rem_euclid(t, 1.0) + (hz - std.f32.floor(hz)) * t, 1.0)
+                d.add(i, std.f32.sin(turns * TAU) * gain * swell, side.to_f32() * 1.4 - 0.7, 0.35)
+            }
+        }
+    }
+    let dice = Dice.new(1450)
+    for i in 0..26 {
+        let hz = note([36.0f32, 43.0, 48.0, 50.0, 55.0][(i * 7 + 3) % 5])
+        d.play(Tone { attack: 0.004, release: 1.2, fade: 3.4, slope: 2.6, pan: dice.white() * 0.8, hall: 0.7, seed: i.to_u32() + 1, ..Tone.new(dice.between(0.0, ROUND), 0.02, hz, dice.between(0.02, 0.07)) })
+    }
+    d.hall(2.6, 1.2, 6000.0)
+    d
+}

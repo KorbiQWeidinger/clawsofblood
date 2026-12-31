@@ -115,12 +115,14 @@ var Sound = (() => {
     'ram.fall': { id: 57, when: 'The Mountainfall', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
-    'fjord.ice': { id: 65, when: 'The ice of the fjord cracks, somewhere far out', level: .7, strength: .6, metres: 120, gap: 8 },
+    'fjord.ice': { id: 67, when: 'The ice of the fjord cracks, somewhere far out', level: .7, strength: .6, metres: 120, gap: 8 },
   };
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
-    'fjord.wind': { id: 64, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
+    'fjord.wind': { id: 66, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
+    'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
+    'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
