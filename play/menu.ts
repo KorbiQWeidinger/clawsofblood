@@ -133,8 +133,8 @@ const Menu = (() => {
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
-  // It begins on the look that is worn.
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
+  // It begins on the look that is worn, if that is on the screen.
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden && looks.box.getBoundingClientRect().bottom <= innerHeight ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
   // On the first screen buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
@@ -155,7 +155,7 @@ const Menu = (() => {
   menu.addEventListener('cancel', e => { e.preventDefault(); up(); });
   back.addEventListener('click', up); button.addEventListener('click', () => open());
   // Chrome lets a page hold a dialog open only once until something else is pressed, so a second Esc would close all of it.
-  menu.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); if (!e.repeat) up(); } });
+  menu.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) up(); } });
   menu.addEventListener('keydown', e => { const w = Look.way(e); if (!w) return; e.preventDefault(); move(...w); });
   menu.addEventListener('keydown', () => using('keys')); menu.addEventListener('pointerdown', e => using(e.pointerType === 'mouse' ? 'keys' : 'touch'));
   addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && controls && performance.now() - closed > 200) { e.preventDefault(); open(); } });

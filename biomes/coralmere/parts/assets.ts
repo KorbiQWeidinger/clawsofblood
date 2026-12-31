@@ -112,11 +112,12 @@
     $('many').hidden = a.how === 'isle';
     $('many').setAttribute('aria-pressed', String(many)); $('random').setAttribute('aria-label', many ? 'Six random versions' : 'A random version');
     ($('back') as HTMLButtonElement).disabled = !history.state?.deep;
-    const own = $('own'); own.hidden = a.how === 'isle'; own.replaceChildren();
+    const own = $('own'); own.hidden = a.how === 'isle'; const held = own.contains(document.activeElement); own.replaceChildren();
     if (!own.hidden) {
       own.append('In the sea:');
       for (const n of a.own) { const b = document.createElement('button'); b.textContent = String(n); b.setAttribute('aria-pressed', String(!many && list[0] === n)); b.onclick = () => show(a, [n]); own.append(b); }
     }
+    if (held) own.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
     $<HTMLAnchorElement>('back-to').href = `../${a.word}/`;
   };
   const name = () => many ? `${asset.name}, ${numbers.length} versions` : `${asset.name} ${numbers[0]}`;

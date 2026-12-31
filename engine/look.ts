@@ -119,7 +119,7 @@ const Look = (() => {
     // What cannot be done now says so with a shake.
     box.addEventListener('click', e => { const b = of(e.target); if (b?.getAttribute('aria-disabled') !== 'true') return; e.preventDefault(); e.stopImmediatePropagation(); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }, true);
     const step = (x: number, y: number) => {
-      const all = [...box.querySelectorAll<HTMLElement>(CAN)].filter(seen); if (!at || !all.includes(at)) { all[0]?.focus({ preventScroll: true }); return all.length > 0; }
+      const all = [...box.querySelectorAll<HTMLElement>(CAN)].filter(seen); if (!at || !all.includes(at)) { (all.find(e => e.hasAttribute('aria-current')) ?? all[0])?.focus({ preventScroll: true }); return all.length > 0; }
       const middle = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, a = at.getBoundingClientRect(), [u, v] = middle(at);
       let best: { e: HTMLElement; d: number } | null = null;
       for (const e of all) {
@@ -172,7 +172,13 @@ const Look = (() => {
     return w ?? null;
   };
   // On every page of an asset Escape goes back. The game has its menu there.
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog') && !(e.target as HTMLElement).matches?.('input,textarea')) document.querySelector<HTMLElement>('a.back')?.click(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog') && !(e.target as HTMLElement).matches?.('input:not([type=range]),textarea')) document.querySelector<HTMLElement>('a.back')?.click(); });
+  // Back returns to the very place somebody came from, if that is the page it leads to or, from a page that shows one thing, any entry.
+  addEventListener('click', e => {
+    const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a.back') : null; if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || history.length < 2 || !document.referrer) return;
+    const from = new URL(document.referrer), entry = !document.body.classList.contains('list') && /\/assets\/(creatures|biomes)\/[^/]+\/([^/]+\/)?$/.test(from.pathname);
+    if (from.origin === location.origin && from.pathname !== location.pathname && (from.pathname === new URL(a.href).pathname || entry)) { e.preventDefault(); history.back(); }
+  });
 
   /** A whole page of buttons and links: the arrow keys and a controller move the selection, B goes back. */
   const page = (box: HTMLElement) => {

@@ -16,7 +16,7 @@ declare const LIGHT: [string, string];
   const spots = new Map<Force, Spot>(), beats = (a: Force, b: Force) => a.beats.includes(b.number);
   let room = 76;
   const goal = (k: Force): Spot => {
-    const w = innerWidth, h = innerHeight, top = room, x = w / 2, y = top + (h - top) / 2 - 12, tall = h > w, long = tall ? h - top : w, short = tall ? w : h - top, size = Math.min(short * .15, long * .1, 96);
+    const w = innerWidth, h = innerHeight, top = room + (picked && h > w ? 24 : 0), x = w / 2, y = top + (h - top) / 2 - 12, tall = h > w, long = tall ? h - top : w, short = tall ? w : h - top, size = Math.min(short * .15, long * .1, 96);
     if (!picked) {
       const a = (all.indexOf(k) / all.length - .25) * 2 * Math.PI, r = size * .78, far = short / 2 - r * 1.75;
       return { x: x + Math.cos(a) * far * (tall ? 1 : 1.35), y: y + Math.sin(a) * (tall ? Math.min(far * 1.9, long / 2 - r - 50) : far), r, shine: 1 };
@@ -32,7 +32,7 @@ declare const LIGHT: [string, string];
     const b = Look.button('', '<b><span></span><i></i></b>', () => pick(k === picked ? undefined : k)); b.querySelector('span')!.textContent = k.name; box.append(b); return b;
   });
   const label = () => all.forEach((k, i) => {
-    const b = buttons[i], wins = !!picked && beats(picked, k), loses = !!picked && beats(k, picked), text = wins || loses ? `${strong}×` : '';
+    const b = buttons[i], wins = !!picked && beats(picked, k), loses = !!picked && beats(k, picked), text = wins ? `takes ${strong}×` : loses ? `deals ${strong}×` : '';
     b.setAttribute('aria-pressed', String(k === picked)); b.classList.toggle('above', loses); b.classList.toggle('strong', wins); b.classList.toggle('weak', loses); b.querySelector('i')!.textContent = text;
     b.setAttribute('aria-label', wins ? `${k.name}: ${picked!.name} hits it ${strong}×` : loses ? `${k.name}: it hits ${picked!.name} ${strong}×, and is hit ${weak}×` : k.name);
   });
@@ -80,7 +80,8 @@ declare const LIGHT: [string, string];
   const step = (x: number, y: number) => {
     const mid = (e: Element) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, from = items().find(e => e === document.activeElement); if (!from) return buttons[picked ? all.indexOf(picked) : 0].focus();
     const [a, b] = mid(from); let best: HTMLElement | null = null, least = Infinity;
-    for (const e of items()) { const [c, d] = mid(e), along = (c - a) * x + (d - b) * y, off = Math.abs((c - a) * y + (d - b) * x); if (e !== from && along > 8 && along + off * 2 < least) { least = along + off * 2; best = e; } }
+    const balls = x && buttons.includes(from as HTMLButtonElement);
+    for (const e of balls ? buttons : items()) { const [c, d] = mid(e), along = (c - a) * x + (d - b) * y, off = Math.abs((c - a) * y + (d - b) * x); if (e !== from && along > 8 && along + off * 2 < least) { least = along + off * 2; best = e; } }
     best?.focus();
   };
   addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); step(...w); });

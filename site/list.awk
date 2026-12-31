@@ -83,7 +83,7 @@ function list(  tabs) {
 
 function entry(  key, b, i, n, steps, numbers, look, moves, strikes, part) {
   key = last_part(here); b = base(me)
-  for (i = 1; i <= rows; i++) if (at[i] == here "/moves") moves = 1
+  for (i = 1; i <= rows; i++) if (at[i] == here "/moves") moves = "moves/"; else if (moves == "" && at[i] == at[b] "/moves") moves = "../" last_part(at[b]) "/moves/"
   begin()
   if (from[me] != "asset") print "<script>if (location.search || location.hash) location.replace('3d/' + location.search + location.hash);</script>"
   print "<header><div><p class=\"small\">" number[me] " · " kind[me] "</p><h1>" name[me] "</h1></div><a class=\"back glass\" href=\"../\">Back</a></header>"
@@ -95,12 +95,12 @@ function entry(  key, b, i, n, steps, numbers, look, moves, strikes, part) {
     }
     if (n > 1) { print "<h2>Evolution</h2>"; line(b); if (steps != "" && evolutions) print "<section class=\"glass\">" steps "</section>" }
     if (values[key] != "") print "<h2>Base values</h2>\n<section class=\"glass bars\">" values[key] "</section>"
-    # Each leads to the move that shows it, if this creature has a page of its moves.
+    # Each leads to the move that shows it, if this creature has a page of its moves, or the one it comes from.
     if (attacks[key]) {
       print "<h2>Attacks</h2>\n<section class=\"glass\">"
       for (i = 1; i <= attacks[key]; i++) {
         split(attack[key, i], part, "|"); strikes = "<i>" (part[3] == "0" ? "" : "Damage " part[3] " · ") "Stamina " part[4] "</i>"
-        print moves ? row("moves/?move=" part[2], part[1], strikes) : "<div class=\"row\"><span><b>" part[1] "</b>" strikes "</span></div>"
+        print moves ? row(moves "?move=" part[2], part[1], strikes) : "<div class=\"row\"><span><b>" part[1] "</b>" strikes "</span></div>"
       }
       print "</section>"
     }

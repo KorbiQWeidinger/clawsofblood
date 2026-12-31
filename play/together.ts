@@ -374,19 +374,19 @@ const Account = (() => {
       name.addEventListener('input', () => { Player.name = name.value; tell(); });
       if (Together.on) acts.append(button('Invite', () => { void share(); }));
       else acts.append(button('Go online', () => Account.first(() => { void Together.join().then(() => Menu.redraw()); })));
-      const code = button('Your words', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); })); page.append(pane, name, acts);
+      const code = button('Your account', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); })); page.append(pane, name, acts);
     },
   });
   // His twelve words, and the way to go on as the player of other ones.
   let words: string[] = [];
   Menu.add({
-    key: 'code', name: 'Your words', under: 'together', left: () => { note = other = ''; sure = false; },
+    key: 'code', name: 'Your account', under: 'together', left: () => { note = other = ''; sure = false; },
     build(page) {
       if (!words.length) void Player.words().then(w => { words = w; Menu.redraw(); });
       const pane = document.createElement('div'), p = document.createElement('p'), acts = document.createElement('div'), text = document.createElement('textarea'), more = document.createElement('div'); pane.className = 'glass pane words'; acts.className = more.className = 'acts';
       p.textContent = words.join(' ') || ' '; pane.append(p);
       const copy = button(note || 'Copy', () => { void navigator.clipboard.writeText(words.join(' ')).then(() => { note = 'Copied'; Menu.redraw(); }, () => {}); }); acts.append(copy);
-      text.className = 'code'; text.rows = 2; text.placeholder = 'Other words'; text.setAttribute('aria-label', 'Other words'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false; text.value = other;
+      text.className = 'code'; text.rows = 2; text.placeholder = 'Twelve words of another account'; text.setAttribute('aria-label', text.placeholder); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false; text.value = other;
       const use = button('Use these words', () => {
         // One stray tap must not cost him what he has.
         if (sure || !Chain.any) { void Chain.become(other).then(ok => { if (!ok) wrong(); }, wrong); return; }

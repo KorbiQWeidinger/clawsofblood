@@ -42,7 +42,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then Attacks, Controls, Settings, Play together and Assets. On a phone all of it fits without scrolling and leaves room for the creature: a low upright screen has the name at the top left, a low wide one the button Close beside the panel. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then Attacks, Controls, Settings, Play together and Assets. On a phone all of it fits without scrolling and leaves room for the creature: a low upright screen has the name at the top left, a low wide one the button Close beside the panel and the ways to the other pages right below the name. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
@@ -72,7 +72,7 @@ Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30
 - **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid, three beside each other on a phone. Creatures that evolve into each other share a pane as wide as they are many (`--n`).
 - **An entry:** number and kind, name, a large live picture, a sentence or two, then what there is of it, such as versions, evolution, base values and attacks, and at the end "Look closer" with its 3D pages. Only what is built is there.
 - The entry of a biome also holds the grid of its assets.
-- Back always leads one step up: 3D page, entry, index, game.
+- Back always leads one step up: 3D page, entry, index, game. Where somebody came from that very page, it returns to the same place on it (`Look`). An attack of an evolved form leads to the moves of the first form if it has no page of its own.
 
 What is in `earlier/` gets no page.
 

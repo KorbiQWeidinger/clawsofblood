@@ -52,7 +52,9 @@ const Inspect = ((it: Shown) => {
   const pick = (i: number) => { shown = i; now.part = i < 0 ? -1 : parts![i].id; if (apart) { apart.textContent = i < 0 ? 'Parts' : `Parts: ${parts![i].name}`; press(apart, i >= 0); } };
   if (parts?.length) extra.push(['Parts', b => { apart = b; pick(shown + 1 < parts.length ? shown + 1 : -1); }]);
   for (const { name, key, aside } of it.toggles || []) { now[key] = goal[key] = 0; extra.push([name, b => { const to = 1 - goal[key]!; goal[key] = to; press(b, to > 0); if (aside) angles[to]?.click(); }]); }
+  let beside: HTMLButtonElement | null = null;
   if (inspiration) extra.push(['Compare', b => {
+    beside = b;
     const on = body.classList.toggle('compare'), img = $('muse').querySelector('img')!;
     if (!img.src) img.src = inspiration;
     $('muse').hidden = !on; press(b, on); if (on) pick(-1);
@@ -65,14 +67,14 @@ const Inspect = ((it: Shown) => {
   if (it.acts || panel) {
     const acts = document.createElement('div'); acts.className = 'acts'; dock.append(acts);
     for (const { name, go } of it.acts ?? []) { const a = document.createElement('a'); a.className = 'act glass'; a.textContent = name; a.href = go(); a.addEventListener('click', () => { a.href = go(); }); acts.append(a); }
-    if (panel) { const b = Look.button('act glass', 'Tools', () => { if (it.whole?.()) it.one?.(); else Inspect.tools!(!body.classList.contains('tools')); }); acts.append(b); Inspect.tools = on => { body.classList.toggle('tools', on); b.textContent = on ? 'Done' : 'Tools'; }; }
+    if (panel) { const b = Look.button('act glass', 'Tools', () => { if (body.classList.contains('compare')) beside?.click(); if (it.whole?.()) it.one?.(); else Inspect.tools!(!body.classList.contains('tools')); }); acts.append(b); Inspect.tools = on => { body.classList.toggle('tools', on); b.textContent = on ? 'Done' : 'Tools'; }; }
   }
   const glide = Look.glide(dock);
   new ResizeObserver(() => document.documentElement.style.setProperty('--dock', `${dock.offsetHeight}px`)).observe(dock);
   // The object stands in the middle of what the panel leaves free, and as large as it fits there.
   const placed = (w: number, h: number): View => {
-    // Beside its picture it has half the page, so the camera comes closer.
-    if (body.classList.contains('compare')) return { ...now, far: now.far * .75 };
+    // Beside its picture it has half the page, so the camera comes closer, unless that half is wide and low.
+    if (body.classList.contains('compare')) return w > h * 1.2 ? now : { ...now, far: now.far * .75 };
     if (!panel || !fits || it.whole?.()) return now;
     const r = dock.getBoundingClientRect(), W = canvas.clientWidth, H = canvas.clientHeight, beside = r.left > W * .3, top = 56 / H;
     const x = beside ? r.left / W - 1 : 0, y = beside ? 0 : 1 - r.top / H - top, wide = beside ? r.left / W : 1, tall = beside ? .94 : Math.max(.2, r.top / H - top);
