@@ -4,7 +4,7 @@
   const fail = (m: string) => { note.textContent = m; note.style.opacity = '1'; };
   let world: Cinder.World;
   try { world = window.cinderscar = await window.Cinderscar({ canvas, base: './', mark: document.documentElement.dataset.mark! }); } catch (e) { console.error(e); return fail('Cinderscar could not be drawn. ' + (e as Error).message); }
-  const { x, cam, Q, drawn, small } = world, fly = Fly(canvas, { x: 71, y: 11, z: -199, yaw: .1, pitch: -.06, clearance: 1.5 });
+  const { x, cam, Q, drawn, small } = world, fly = Fly(canvas, { x: 239, y: 6, z: 111, yaw: -.05, pitch: -.05, clearance: 1.5 });
   fly.floor = (a, _b, c) => x.cinderscar_floor(a, c); fly.solid = (a, b, c) => x.cinderscar_within(a, b, c) > 0;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
   Object.assign(cam, { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
