@@ -1,4 +1,4 @@
-/// The shapes that stand in Rimefall: trees of hoarfrost, crystals, frozen waves, arches of ice and needles of rock. Each stands at the
+/// The shapes that stand in Rimefall: trees of hoarfrost, crystals, rings of stones, arches of ice and needles of rock. Each stands at the
 /// origin and comes in three forms, for close by, some way off and the horizon, all with the same outline.
 ///
 /// Limbs, their skin, tufts and the clefts of a boulder began as copies of Coralmere's.
@@ -524,172 +524,200 @@ priv fn Mesh.icicle(mut m: Mesh, top: math.Vec3, long: f32, r: f32) {
     for k in 0..sides { m.face(from + 3 * sides + k, tip, from + 3 * sides + (k + 1) % sides) }
 }
 
-/// How high a frozen wave stands, how far it reaches to each side, and how far its highest place lies off its middle.
+/// One stone of a ring: the middle of its foot, the way it points from there, the side that is carved, how long, wide and deep it is,
+/// and how strongly its signs still glow.
 @derive(Copy)
-priv struct Wave {
-    tall: f32
+priv struct Menhir {
+    at: math.Vec3
+    up: math.Vec3
+    face: math.Vec3
+    long: f32
     wide: f32
-    skew: f32
+    deep: f32
+    glow: f32
     seed: u32
+    broken: bool = false
 }
-priv fn wave_of(number: u32) -> Wave {
-    let k = rnd(number.to_i64(), 11, WORLD)
-    Wave { tall: 8.6 + 2.2 * k, wide: 11.5 + 2.5 * rnd(number.to_i64(), 12, WORLD), skew: (0.36 + 0.12 * rnd(number.to_i64(), 14, WORLD)) * (if number % 2 == 0 { 1.0 } else { -1.0 }), seed: hash(number.to_i64(), 18, WORLD) }
-}
-/// Its outline from the side, z and y as shares of its height: from the foot of its back over the crest to the lip, and below it back
-/// down to the ground. First where it curls over, then where it only swells.
-const CURL: [(f32, f32); 15] = [(-1.55, -0.35), (-1.15, 0.03), (-0.80, 0.27), (-0.44, 0.63), (-0.02, 0.98), (0.48, 1.04), (0.92, 0.90), (1.16, 0.58), (0.90, 0.76), (0.56, 0.86), (0.16, 0.79), (-0.14, 0.53), (-0.22, 0.22), (-0.10, -0.03), (0.22, -0.35)]
-const SWELL: [(f32, f32); 15] = [(-1.60, -0.35), (-1.20, 0.02), (-0.84, 0.26), (-0.52, 0.58), (-0.22, 0.90), (0.02, 1.00), (0.20, 0.93), (0.31, 0.79), (0.24, 0.76), (0.14, 0.68), (0.06, 0.55), (0.02, 0.38), (0.04, 0.18), (0.14, 0.00), (0.35, -0.35)]
-/// Where its lip lies in these lists.
-const LIP_AT: f32 = 7.0
+/// How far the stones of a ring stand from its middle.
+pub const RING_R: f32 = 8.2
+/// How deep a standing stone goes on below the ground, so that none hangs over a slope.
+const SUNK: f32 = 2.4
 
-/// How high it is at a share of its way to the side, -1 to 1, against its highest place.
-priv fn Wave.swell(w: Wave, u: f32) -> f32 {
-    let at = u + w.skew * (1.0 - u * u)
-    // Steep on one side, with a long tail on the other.
-    std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow(at.abs(), 2.1)), if at * w.skew > 0.0 { 1.8 } else { 0.95 }) * (1.0 + 0.12 * noise3(v3(u * 3.1, 0.0, 4.0), w.seed) + 0.09 * noise3(v3(u * 8.0, 0.0, 8.0), w.seed))
-}
-/// A corner of its outline there, with `s` for how high it swells, before anything uneven.
-priv fn Wave.corner(w: Wave, u: f32, s: f32, k: u64) -> (f32, f32) {
-    let curl = step01(0.42, 0.86, s)
-    let (az, ay) = SWELL[k]
-    let (bz, by) = CURL[k]
-    // Its ends come forward around the hollow and run out into the ground.
-    ((mix(az, bz, curl) * s + 0.34 * u * u) * w.tall, mix(ay, by, curl) * s * w.tall - 1.1 * (1.0 - s))
-}
-/// A place on that outline, with `t` running through the corners, round between them.
-priv fn Wave.at(w: Wave, u: f32, s: f32, t: f32) -> (f32, f32) {
-    let k = std.num.min(std.f32.max(t, 0.0).to_u64(), 13)
-    let f = t - k.to_f32()
-    let a = w.corner(u, s, if k == 0 { 0 } else { k - 1 })
-    let b = w.corner(u, s, k)
-    let c = w.corner(u, s, k + 1)
-    let d = w.corner(u, s, std.num.min(k + 2, 14))
-    (round4(a.0, b.0, c.0, d.0, f), round4(a.1, b.1, c.1, d.1, f))
-}
-/// A curve through `b` and `c` that takes its direction from the points around them.
-priv fn round4(a: f32, b: f32, c: f32, d: f32, f: f32) -> f32 { b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a))) }
-
-/// A great wave of the fjord that froze while it broke. Below its lip lies a hollow, open toward +z, and in it moss that glows.
-pub fn frozen_wave(number: u32, lod: u32) -> Mesh {
-    let m = Mesh.new(hash(number.to_i64(), 18, WORLD), lod)
-    let w = wave_of(number)
-    let cols: u64 = [104u64, 44, 17][lod.to_u64()]
-    let rows: u64 = [44u64, 23, 15][lod.to_u64()]
-    let moss = v3(0.0, 0.45, 0.2)
-    let from = m.dots.len()
-    for j in 0..rows {
-        let t = j.to_f32() / (rows - 1).to_f32() * 14.0
-        let near_lip = std.f32.exp(-0.9 * (t - LIP_AT) * (t - LIP_AT))
-        for i in 0..cols {
-            let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
-            let s = w.swell(u)
-            let x = u * w.wide
-            let (z, y) = w.at(u, s, t)
-            let (z0, y0) = w.at(u, s, std.f32.max(t - 0.2, 0.0))
-            let (z1, y1) = w.at(u, s, std.f32.min(t + 0.2, 14.0))
-            let long = std.f32.sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0)) + 1.0e-4
-            // The water ran up its face in cords, and they froze.
-            let cord = noise3(v3(x * 0.85, t * 0.16, 1.0), w.seed)
-            let thin = noise3(v3(x * 2.3, t * 0.30, 5.0), w.seed + 1)
-            let lump = noise3(v3(x * 0.5, t * 0.8, 9.0), w.seed + 2)
-            let out = (0.40 * cord + 0.17 * thin + 0.26 * lump) * sat(s * 1.4)
-            // Its lip is torn into fingers.
-            let finger = (1.3 * noise3(v3(x * 0.75, 0.0, 3.0), w.seed + 3) + 0.8 * noise3(v3(x * 1.9, 0.0, 6.0), w.seed + 4)) * near_lip * step01(0.35, 0.8, s)
-            let pos = v3(x, y + out * (z1 - z0) / long * -1.0 - 0.9 * finger, z + out * (y1 - y0) / long + 0.45 * finger)
-            let below = step01(LIP_AT, LIP_AT + 1.5, t)
-            let d = pos.sub(moss)
-            let warm = below * std.f32.exp(-d.length_sq() / 20.0)
-            m.dots.push(Dot { pos, color: v3(sat(0.46 + 0.34 * cord + 0.34 * near_lip - 0.10 * below), mix(1.0, 0.45, step01(2.2, 4.6, t)), warm), kind: FALL, sky: mix(1.0, 0.50, below * step01(0.4, 0.8, s)), sun: 1.0 - 0.6 * below, u, v: t / 14.0 })
+priv fn ring_of(number: u32) -> Vec<Menhir> {
+    let out: Vec<Menhir> = []
+    let s = hash(number.to_i64(), 31, WORLD)
+    // Ten places around the middle. Two beside +z are the gate and always stand, and of the others time has taken some.
+    let roof = 4 + (s % 2).to_i64()
+    // What fell lies at the back, where the snow climbs.
+    let fell = if roof == 4 && s / 7 % 2 == 0 { 6 } else { 3i64 }
+    for k in 0..10i64 {
+        let gate = k == 0 || k == 9
+        let held = k == roof || k == roof + 1
+        let lot = rnd((k * 7 + number.to_i64() * 3) % 10, 1, s)
+        let a = 1.5707963 + (k.to_f32() + 0.5) * 0.62831853
+        let d = around(a + (if gate || held { 0.0 } else { 0.10 * (rnd(k, 2, s) - 0.5) }))
+        let foot = d.scale(RING_R * (if gate { 1.0 } else { 0.97 + 0.08 * rnd(k, 3, s) }))
+        let inward = d.scale(-1.0)
+        let tall = if gate { 6.2 } else if held { 5.0 } else { 3.8 + 2.4 * rnd(k, 4, s) }
+        let wide = tenths(1.75 + 0.55 * rnd(k, 5, s))
+        let deep = 1.0 + 0.3 * rnd(k, 6, s)
+        let rest = hash(k, 7, s)
+        if !gate && !held && k == fell {
+            // It fell to the side and lies half in the snow.
+            let way = unit3(around(a + (1.15 + 0.15 * lot) * (if k > 4 { -1.0 } else { 1.0 })).add(v3(0.0, 0.03, 0.0)))
+            out.push(Menhir { at: d.scale(RING_R + 0.5).add(v3(0.0, -0.12, 0.0)), up: way, face: unit3(v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: quarters(std.f32.min(tall, 4.6)), wide, deep, glow: 0.35, seed: rest })
+            continue
+        }
+        let stump = !gate && !held && (k == 7 || lot > 0.65 && k > 1 && k < 8 && (k - fell).abs() > 1)
+        let lean = if gate || held { 0.015 } else { 0.10 }
+        let up = unit3(v3(lean * (rnd(k, 8, s) - 0.5) * 2.0, 1.0, lean * (rnd(k, 9, s) - 0.5) * 2.0))
+        let face = unit3(inward.sub(up.scale(inward.dot(up))))
+        let high = if stump { 1.3 + 1.3 * rnd(k, 10, s) } else { tall }
+        out.push(Menhir { at: foot.sub(up.scale(SUNK)), up, face, long: quarters(high + SUNK), wide, deep, glow: if stump { 0.25 } else { 1.0 }, seed: rest, broken: stump })
+        if stump {
+            // What broke off lies before it.
+            let way = unit3(around(a + 2.2 * (rnd(k, 11, s) - 0.5)).add(v3(0.0, 0.06, 0.0)))
+            out.push(Menhir { at: d.scale(RING_R + 1.3).add(v3(0.0, -0.15, 0.0)), up: way, face: unit3(v3(0.0, 1.0, 0.0).sub(way.scale(way.y))), long: 2.0, wide: tenths(wide * 0.9), deep, glow: 0.0, seed: rest + 1, broken: true })
         }
     }
-    m.weave(from, cols, rows, false)
-    // What dripped from its lip.
-    let many: u64 = 34
-    for k in 0..many {
-        let u = m.range(-0.62, 0.62)
-        let long = m.range(0.35, 1.0) * m.range(0.5, 1.9) * w.swell(u)
-        let i = ((u + 1.0) * 0.5 * (cols - 1).to_f32() + 0.5).to_u64()
-        if k % [1u64, 2, 5][lod.to_u64()] != 0 || w.swell(u) < 0.6 { continue }
-        let j = ((LIP_AT + m.range(0.0, 0.45)) / 14.0 * (rows - 1).to_f32() + 0.5).to_u64()
-        m.icicle(m.dots[from + j * cols + i].pos, long, 0.06 + 0.055 * long)
-    }
-    // Its hollow: snow blew in and lies level, and on it grows moss on dry grass, between a few stones.
-    let sc: u64 = [30u64, 18, 10][lod.to_u64()]
-    let drift = m.dots.len()
-    for j in 0..7 {
-        for i in 0..sc {
-            let d = around(-i.to_f32() / sc.to_f32() * std.f32.TAU)
-            let far = [0.002f32, 1.6, 2.4, 3.2, 4.0, 4.8, 5.8][j]
-            let r = far * (1.0 + 0.22 * noise3(d.scale(1.3), w.seed + 7))
-            let pos = v3(d.x * r * 1.25, drift_at(far), d.z * r * 0.8 + 0.5)
-            m.dots.push(Dot { pos, color: v3(std.f32.exp(-pos.sub(moss).length_sq() / 3.4), 0.0, 0.0), kind: SNOW, sky: 0.8, sun: 0.7, v: 0.5 })
+    // A stone lies across the gate, and one across two stones behind it.
+    for (k, high) in [(9i64, 6.2f32), (roof, 5.0f32)] {
+        let a = around(1.5707963 + (k.to_f32() + 0.5) * 0.62831853).scale(RING_R)
+        let b = around(1.5707963 + (k.to_f32() + 1.5) * 0.62831853).scale(RING_R)
+        if k == roof && s % 5 < 3 {
+            // This one slid off and leans against the stone that held it.
+            let foot = b.scale(0.80).add(v3(0.0, -0.5, 0.0))
+            let way = a.scale(0.90).add(v3(0.0, high * 0.93, 0.0)).sub(foot)
+            let up = unit3(way)
+            let face = a.scale(-1.0)
+            out.push(Menhir { at: foot, up, face: unit3(face.sub(up.scale(face.dot(up)))), long: quarters(way.length() + 0.7), wide: tenths(1.0 + 0.3 * rnd(k, 13, s)), deep: 1.2, glow: 0.5, seed: hash(k, 12, s) })
+            continue
         }
-    }
-    m.weave(drift, sc, 7, true)
-    let hc: u64 = [22u64, 12, 8][lod.to_u64()]
-    let bed = m.dots.len()
-    for j in 0..4 {
-        for i in 0..hc {
-            let d = around(-i.to_f32() / hc.to_f32() * std.f32.TAU)
-            let r = 2.2 * [0.002f32, 0.35, 0.80, 1.12][j] * (1.0 + 0.45 * noise3(d.scale(1.6), w.seed))
-            m.dots.push(Dot { pos: v3(d.x * r, [0.10f32, 0.12, 0.07, -0.12][j], d.z * r * 0.8 + 0.5), color: v3(0.17, 0.13, 0.08), kind: NEST, sky: 0.15, sun: 0.0, v: 0.5 })
-        }
-    }
-    m.weave(bed, hc, 4, true)
-    let blades: u64 = [260u64, 90, 20][lod.to_u64()]
-    for k in 0..blades {
-        // It grows in cushions.
-        let c = (k % 5).to_f32()
-        let d = around(k.to_f32() * 2.39996).scale((0.72 - 0.08 * c) * std.f32.sqrt(k.to_f32() / blades.to_f32())).add(around(c * 2.39996 + 0.7).scale(0.42 * c))
-        let foot = v3(d.x, 0.10, d.z + moss.z)
-        let r = 0.05 * [1.0f32, 1.6, 3.4][lod.to_u64()]
-        let e = around(k.to_f32() * 1.7)
-        let at = m.dots.len()
-        let h = m.range(0.10, 0.32)
-        for (p, v) in [(foot.add(e.scale(r)), 0.6f32), (foot.sub(e.scale(r)), 0.6), (foot.add(v3(e.z * 0.5 * h, h, e.x * 0.5 * h)), 1.0)] { m.dots.push(Dot { pos: p, color: v3(1.0, 0.62, 0.22), kind: NEST, sky: 0.3, sun: 0.0, v }) }
-        m.face(at, at + 1, at + 2)
-    }
-    for k in 0..4u32 {
-        let d = around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(2.3, 3.4))
-        let r = m.range(0.22, 0.62)
-        m.lump(v3(d.x, drift_at(d.length()) - r * 0.1, d.z * 0.7 + 0.8), r, w.seed + k * 3)
-    }
-    m
-}
-/// How high the snow in its hollow lies, by the way from the middle.
-priv fn drift_at(r: f32) -> f32 { 0.02 - 1.35 * step01(1.6, 6.6, r) }
-/// Where a level line at height `y` goes into its ice and out of it again, from the back to the front.
-priv fn Wave.cut(w: Wave, u: f32, y: f32) -> Vec<f32> {
-    let out: Vec<f32> = []
-    let s = w.swell(u)
-    let (z0, y0) = w.corner(u, s, 14)
-    for k in 0..15 {
-        let (z1, y1) = w.corner(u, s, k)
-        if (y0 > y) != (y1 > y) {
-            let z = z0 + (z1 - z0) * (y - y0) / (y1 - y0)
-            let at = out.len()
-            out.push(z)
-            while at > 0 && out[at - 1] > z {
-                out[at] = out[at - 1]
-                at -= 1
-            }
-            out[at] = z
-        }
-        z0 = z1
-        y0 = y1
+        let way = unit3(b.sub(a))
+        let mid = a.add(b).scale(0.5)
+        let long = b.sub(a).length() + 2.4 + 0.5 * rnd(k, 14, s)
+        out.push(Menhir { at: mid.sub(way.scale(long * 0.5)).add(v3(0.0, high + 0.42, 0.0)), up: way, face: unit3(mid.scale(-1.0)), long: quarters(long), wide: tenths(1.0 + 0.3 * rnd(k, 13, s)), deep: 1.35, glow: if k == 9 { 1.0 } else { 0.6 }, seed: hash(k, 12, s) })
     }
     out
 }
-/// Whether a point lies in its ice.
-priv fn Wave.holds(w: Wave, p: math.Vec3) -> bool {
-    let u = p.x / w.wide
-    if u.abs() >= 1.0 || p.y > w.tall * 1.2 || p.y < -1.5 || p.z.abs() > w.tall * 2.0 { return false }
-    // It lies within when an odd number of edges lies behind it.
-    let behind: u64 = 0
-    for z in w.cut(u, p.y) { if z < p.z { behind += 1 } }
-    behind % 2 == 1
+/// Sizes go to the shader in steps, and what is carved into a stone follows from them.
+priv fn tenths(a: f32) -> f32 { std.f32.floor(a * 10.0 + 0.5) / 10.0 }
+priv fn quarters(a: f32) -> f32 { std.f32.floor(a * 4.0 + 0.5) / 4.0 }
+/// How much of its width a stone still has at the share `t` of its length.
+priv fn Menhir.keeps(p: Menhir, t: f32) -> f32 { (1.0 - 0.26 * t) * (0.96 + 0.10 * noise3(v3(t * 3.0, 1.0, 2.0), p.seed)) }
+/// The third side of it, across its carved face.
+priv fn Menhir.side(p: Menhir) -> math.Vec3 { p.up.cross(p.face) }
+
+/// Draws a stone, worn round at its edges and split by the frost.
+priv fn Mesh.menhir(mut m: Mesh, p: Menhir) {
+    let cols: u64 = [28u64, 16, 8][m.lod.to_u64()]
+    let rows: u64 = [20u64, 9, 4][m.lod.to_u64()]
+    let side = p.side()
+    let from = m.dots.len()
+    // What lies there is closed at its foot too. The last rows close its head.
+    if p.up.y < 0.9 { for i in 0..cols { m.dots.push(Dot { pos: p.at, color: v3(0.0, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: 0.7 }) } }
+    let more: u64 = if p.up.y < 0.9 { 1 } else { 0 }
+    for j in 0..rows + 3 {
+        let last = j >= rows - 1
+        let t = std.f32.min(1.0, j.to_f32() / (rows - 1).to_f32())
+        let shut = if j <= rows - 1 { 1.0 } else { [0.86f32, 0.45, 0.02][j - rows] }
+        for i in 0..cols {
+            let d = around((i.to_f32() + 0.5) / cols.to_f32() * std.f32.TAU)
+            // Nearly a square, with round corners.
+            let r = 1.0 / std.f32.pow(std.f32.pow(d.x.abs(), 5.0) + std.f32.pow(d.z.abs(), 5.0), 0.2)
+            let w = d.x * r * p.wide * 0.5 * p.keeps(t) * shut
+            let q = d.z * r * p.deep * 0.5 * p.keeps(t) * shut
+            // Its head is slanted, and rough where it broke.
+            let head = if t < 0.55 { 0.0 } else { (t - 0.55) / 0.45 }
+            let slant = (0.30 * (rnd(1, 1, p.seed) - 0.5) * w * 2.0 + (if p.broken { 0.60 } else { 0.22 }) * noise3(v3(w * 1.7, 2.0, q * 1.7), p.seed + 3)) * head
+            let h = t * p.long + slant + (if j < rows { 0.0 } else { [0.07f32, 0.12, 0.13][j - rows] })
+            let c = v3(w, h, q)
+            let edge = sat((r - 1.08) * 5.0)
+            let worn = 0.22 * noise3(c.scale(0.8), p.seed + 1) + 0.09 * noise3(c.scale(2.6), p.seed + 2) - (0.20 + 0.55 * edge) * std.f32.max(0.0, noise3(c.scale(1.3), p.seed + 4) - 0.12)
+            // The carved side stays flat enough to read.
+            let flat = if d.z.abs() > 0.6 { 0.5 } else { 1.0 }
+            let out = worn * flat * (if last { shut } else { 1.0 })
+            let pos = p.at.add(side.scale(w + d.x * out)).add(p.up.scale(h)).add(p.face.scale(q + d.z * out))
+            m.dots.push(Dot { pos, color: v3(if j > rows - 1 { 0.0 } else if d.z > 0.30 { p.glow } else if d.z < -0.30 { p.glow * 0.7 } else { 0.0 }, (p.long * 4.0 + 0.5) / 64.0, (p.wide * 10.0 + 0.5) / 32.0), kind: CARVED, sky: mix(0.62, 1.0, sat(pos.y / 2.5)), u: std.f32.clamp(d.x * r, -1.0, 1.0), v: t })
+        }
+    }
+    m.weave(from, cols, rows + 3 + more, true)
+    if p.up.y < 0.95 { return }
+    // Wind has blown snow around its foot. The ground falls toward the water, mostly by about this much.
+    let foot = p.at.add(p.up.scale(SUNK))
+    let lies = -0.11 * foot.z
+    let drift = m.dots.len()
+    let round: u64 = [18u64, 10, 7][m.lod.to_u64()]
+    for (far, y) in [(0.35f32, 0.30f32), (1.05, 0.14), (1.9, -0.22), (3.0, -1.30)] {
+        for i in 0..round {
+            let d = around(-i.to_f32() / round.to_f32() * std.f32.TAU)
+            let r = far * (1.0 + 0.35 * noise3(d.scale(1.4), p.seed + 5))
+            m.dots.push(Dot { pos: v3(foot.x + d.x * r, lies + y + 0.22 * noise3(d.scale(1.1), p.seed + 6), foot.z + d.z * r), kind: SNOW, sky: 0.9, sun: 0.6, v: 0.5 })
+        }
+    }
+    m.weave(drift, round, 4, true)
 }
+/// A point as the stone sees it: across it, along it and out of its carved side.
+priv fn Menhir.from(p: Menhir, x: math.Vec3) -> math.Vec3 {
+    let d = x.sub(p.at)
+    v3(d.dot(p.side()), d.dot(p.up), d.dot(p.face))
+}
+priv fn Menhir.holds(p: Menhir, x: math.Vec3) -> bool {
+    let q = p.from(x)
+    if q.y < 0.0 || q.y > p.long { return false }
+    let k = 0.5 * p.keeps(q.y / p.long)
+    q.x.abs() < p.wide * k && q.z.abs() < p.deep * k
+}
+/// How far a way from `x` toward `s`, a unit long, leads through it.
+priv fn Menhir.cut(p: Menhir, x: math.Vec3, s: math.Vec3) -> f32 {
+    let q = p.from(x)
+    let w = v3(s.dot(p.side()), s.dot(p.up), s.dot(p.face))
+    let (a, b): (f32, f32) = (0.0, 99.0)
+    for (o, d, low, high) in [(q.x, w.x, -p.wide * 0.45, p.wide * 0.45), (q.y, w.y, 0.0f32, p.long), (q.z, w.z, -p.deep * 0.45, p.deep * 0.45)] {
+        let by = if d.abs() < 1.0e-4 { 1.0e-4f32 } else { d }
+        let (g, h) = ((low - o) / by, (high - o) / by)
+        a = std.f32.max(a, std.f32.min(g, h))
+        b = std.f32.min(b, std.f32.max(g, h))
+    }
+    std.f32.max(0.0, b - a)
+}
+
+/// A ring of old stones that somebody raised. Their gate is open toward +z, their signs glow, and in the middle lies a round carved slab.
+pub fn stone_ring(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 31, WORLD), lod)
+    for p in ring_of(number) { m.menhir(p) }
+    let seed = hash(number.to_i64(), 31, WORLD)
+    // The slab. It rises so little above the snow that whoever comes walks over it.
+    let cols: u64 = [44u64, 24, 12][lod.to_u64()]
+    let from = m.dots.len()
+    for (far, y) in [(1.08f32, -1.4f32), (1.06, 0.03), (1.0, 0.11), (0.55, 0.12), (0.002, 0.12)] {
+        for i in 0..cols {
+            let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
+            let r = SLAB * far * (1.0 + (if far > 0.9 { 0.035 * noise3(d.scale(3.0), seed) } else { 0.0 }))
+            m.dots.push(Dot { pos: v3(d.x * r, y, d.z * r), color: v3(if y > 0.1 { 1.0 } else { 0.0 }, 0.0, 0.0), kind: CARVED, sky: 0.95, v: 0.0 })
+        }
+    }
+    m.weave(from, cols, 5, true)
+    for k in 0..7u32 {
+        let d = around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(3.6, 9.4))
+        let r = m.range(0.16, 0.42)
+        m.lump(v3(d.x, -r * 0.1, d.z), r, seed + k * 3)
+    }
+    m
+}
+/// Where stones of a ring lie on the ground, so that somebody can see to it that ground is there.
+pub fn ring_rests(number: u32) -> Vec<math.Vec3> {
+    let out: Vec<math.Vec3> = []
+    for p in ring_of(number) {
+        for t in [0.15f32, 0.85] {
+            let at = p.at.add(p.up.scale(p.long * t))
+            if p.up.y < 0.9 && at.y < 1.0 { out.push(at) }
+        }
+    }
+    out
+}
+/// How wide the slab in the middle is, from there to its edge.
+const SLAB: f32 = 2.3
 
 /// A stone of a wall.
 priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
@@ -714,7 +742,7 @@ pub fn half(kind: u32) -> f32 {
         GREAT_TREE => 7.0,
         TREE | ARCH => 3.0,
         NEEDLE => 9.0,
-        WAVE => 5.0,
+        RING => 3.0,
         _ => 0.5,
     }
 }
@@ -724,7 +752,7 @@ pub fn breadth(kind: u32, number: u32) -> f32 {
         GREAT_TREE | TREE => tree_of(number, kind == GREAT_TREE).crown,
         NEEDLE => splinters(number)[0].wide * 2.6,
         ARCH => 10.0,
-        WAVE => wave_of(number).wide * 1.1,
+        RING => RING_R + 3.7,
         _ => 1.0,
     }
 }
@@ -734,8 +762,8 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
     // How far away it is along the shadow, and how far to the side.
     let along = (-p.x * s.x - p.z * s.z) / flat
     let off = ((p.x * s.z - p.z * s.x) / flat).abs()
-    // A wave reaches far to all sides of its middle.
-    if along < (if kind == WAVE { -18.0 } else { 0.0 }) { return 1.0 }
+    // A ring reaches to all sides of its middle.
+    if along < (if kind == RING { -12.0 } else { 0.0 }) { return 1.0 }
     let y = p.y + along * s.y / flat
     let soft = 0.4 + along * 0.05
     match kind {
@@ -750,20 +778,12 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
             let q = splinters(number)[0]
             1.0 - sat((q.wide * 1.7 * (1.0 - 0.7 * sat(y / q.tall)) - off) / soft) * sat((q.tall * 0.95 - y) / soft)
         },
-        WAVE => {
-            let w = wave_of(number)
-            let long = s.length()
-            // Only where the way to the sun comes past it.
-            if off > w.wide * 1.2 + 2.0 { return 1.0 }
-            let from = std.f32.max(along - 18.0, 0.0) / flat * long
-            if p.y + from * s.y / long > w.tall * 1.2 { return 1.0 }
-            let step = 36.0 / flat * long / 22.0
-            let hit: f32 = 0.0
-            for k in 0..22 {
-                if w.holds(p.add(s.scale((from + 0.6 + k.to_f32() * step) / long))) { hit += 1.0 }
-                if hit > 1.5 { break }
-            }
-            1.0 - 0.85 * sat(hit * 0.7)
+        RING => {
+            if off > RING_R + 3.7 || y > 8.2 + (RING_R + 3.7) * s.y / flat { return 1.0 }
+            let way = s.scale(1.0 / s.length())
+            let most: f32 = 0.0
+            for q in ring_of(number) { most += q.cut(p, way) }
+            1.0 - 0.85 * sat(most * 1.6)
         },
         ARCH => {
             let l = bow(number)
@@ -829,7 +849,11 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
             }
             false
         },
-        WAVE => wave_of(number).holds(p),
+        RING => {
+            if p.y > 8.0 || p.x * p.x + p.z * p.z > 150.0 { return false }
+            for q in ring_of(number) { if q.holds(p) { return true } }
+            false
+        },
         _ => false,
     }
 }
@@ -864,24 +888,21 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
             let l = bow(number)
             for i in 0..=10 { out.push(Block { at: l.at[i].sub(v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
         },
-        WAVE => {
-            // Slice by slice from one end to the other and from the ground up, wherever there is ice.
-            let w = wave_of(number)
-            let high: f32 = 1.0
-            for i in 0..17 {
-                let u = (i.to_f32() - 8.0) / 8.4
-                for j in 0..13 {
-                    let y = j.to_f32() * high
-                    let z = w.cut(u, y + high * 0.5)
-                    // The tip of the lip may end within a slice.
-                    let low = w.cut(u, y + high * 0.95)
-                    if low.len() > z.len() { z = low }
-                    for k in 0..z.len() / 2 {
-                        let long = z[2 * k + 1] - z[2 * k]
-                        let r = std.f32.clamp(long * 0.5, 0.9, 1.8)
-                        let room = std.f32.max(0.0, long - 2.0 * r)
-                        let n = std.f32.ceil(room / (r * 1.6)).to_i64()
-                        for q in 0..=n { out.push(Block { at: v3(u * w.wide, y, z[2 * k] + long * 0.5 + room * (if n == 0 { 0.0 } else { q.to_f32() / n.to_f32() - 0.5 })), tall: high, wide: r, top: r }) }
+        RING => {
+            for p in ring_of(number) {
+                let r = p.deep * 0.5
+                // A wide stone is two round ones side by side.
+                for q in [-0.5f32, 0.5] {
+                    let foot = p.at.add(p.side().scale(q * std.f32.max(0.0, p.wide * 0.85 - p.deep)))
+                    if p.up.y > 0.9 {
+                        let mid = foot.add(p.up.scale(p.long * 0.6))
+                        out.push(Block { at: v3(mid.x, p.at.y, mid.z), tall: p.long, wide: r, top: r })
+                        continue
+                    }
+                    let n = std.f32.ceil(p.long / 0.8).to_i64()
+                    for k in 0..n {
+                        let c = foot.add(p.up.scale(p.long * (k.to_f32() + 0.5) / n.to_f32()))
+                        out.push(Block { at: v3(c.x, c.y - 0.45, c.z), tall: 0.9, wide: 0.5, top: 0.5 })
                     }
                 }
             }
