@@ -172,6 +172,16 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
+## A creature that climbs
+
+Joltlynx (`creatures/joltlynx/`) is not in the game yet. Its `moves/` know no biome: `Around` tells them the ground, the free way and the nearest trunk.
+
+- **Fur is skin, not hair.** The coat is painted on the skin in fine strokes. Only the ruff, the ear tufts and the locks at the tail are flat locks of triangles that lie close to the body, so nothing looks like loose strands.
+- **`travel.blood`** has three ways to be: on the ground, in a leap, on a trunk. Running into a trunk grips it, a leap lets go of it. In a leap it can be steered only a little.
+- **A paw that stands never slides.** The steps follow from the way the lynx has gone, not from time.
+- **Shared attacks are taken, not copied.** `Strikes` in `attack.blood` holds the three of its own and one `Strikes` of Hoozap's moves for the rest; `Lynx.as_bird` hands the lynx over to it. `book.blood` lists all seven.
+- **The ball of the Tail Orb outlives its attack** and lies in the world on its own (`Orb`). Whoever comes near sets it off.
+
 ## Magmole
 
 The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in the game yet. **Proposed**, until Korbi has seen him.
@@ -190,7 +200,7 @@ The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package
 
 - **Its fur is a coat of leaves** (`shape/coat.blood`): flat, folded shapes that overlap like tiles and follow the skin. No strands.
 - **The shards round its body are joints** like any other, one each. `Plan.rings` says how many there are and where they circle; the numbers 19 to 22 and 25 of a pose spread them, turn them, send some of them away and make them a shield.
-- **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, so the package is a member of the workspace. `Form`, `Facts` and `Wish` have the names and fields all creatures are to share.
+- **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, and the records are those of `engine/rules`. `Around` is one `Spot` and how far the way ahead is free.
 - **Each attack is one file**: `shard_volley`, `frost_lunge`, `frost_howl`, `glacier_bite`, `shard_ring`, `whiteout`. The ring and the snow stay round it while it does other things, so `Strikes` keeps them apart from the last attack.
 - **What an attack leaves behind, others ask for**: `Attack.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
 - **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there.

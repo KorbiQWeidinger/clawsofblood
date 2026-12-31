@@ -19,23 +19,11 @@ const STEP: f32 = 1.0 / 120.0
 @derive(Copy, Eq)
 pub enum Mode { Ground, Leap, Water }
 
-/// What the player or the computer asks for. Each creature takes what it can do and leaves the rest.
+/// The world where it is: the ground and what lies on it, and for how many metres the way ahead is free of walls and lava.
 @derive(Copy)
-pub struct Wish {
-    pub turn: f32 = 0.0
-    pub climb: f32 = 0.0
-    pub flap: f32 = 0.0
-    pub dive: f32 = 0.0
-    /// On the ground: how fast, from 0 to 1, and which way.
-    pub go: f32 = 0.0
-    pub aim: f32 = 0.0
-    pub leap: f32 = 0.0
-}
-
-/// The world where it is: the ground, how much that rises for a metre along x and z, the surface of the water, far below where
-/// there is none, and for how many metres the way ahead is free of walls and lava.
-@derive(Copy)
-pub struct Around { pub ground: f32 = 0.0, pub tilt: [f32; 2] = [0.0, 0.0], pub water: f32 = -1000.0, pub free: f32 = 1000.0 }
+pub struct Around { pub spot: rules.Spot = rules.Spot {}, pub free: f32 = 1000.0 }
+/// How deep the water is there.
+pub fn Around.deep(near: Around) -> f32 { if near.spot.kind == rules.WATERY { near.spot.depth } else { 0.0 } }
 
 @derive(Copy)
 pub struct Wolf {
@@ -97,7 +85,7 @@ pub fn Wolf.head_for(mut w: Wolf, yaw: f32) {
 }
 
 /// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
-pub fn Wolf.step(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
+pub fn Wolf.step(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let t = std.f32.min(left, STEP)
@@ -164,17 +152,17 @@ priv fn Wolf.tread(mut w: Wolf, dt: f32) {
 }
 
 /// On its feet.
-priv fn Wolf.walk(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
+priv fn Wolf.walk(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
     let f = form(w.form)
-    let deep = near.water - near.ground
-    if deep > f.draft() && w.y.to_f32() < near.water - f.draft() * 0.8 {
+    let deep = near.deep()
+    if deep > draft(f) && w.y.to_f32() < near.spot.top() - draft(f) * 0.8 {
         w.on = .Water
         return
     }
     let go = sat(wish.go)
     let asked = if go <= 0.05 { 0.0 } else { mix(f.walk * sat(go / 0.45), f.run * w.swift, smooth(0.45, 0.95, go)) }
     // Uphill and through shallow water it is slower. Before what it can't enter it stops.
-    asked *= mix(1.0, 0.65, sat(w.slope * 1.2)) * (1.0 - 0.45 * sat(deep / f.draft()))
+    asked *= mix(1.0, 0.65, sat(w.slope * 1.2)) * (1.0 - 0.45 * sat(deep / draft(f)))
     let off = w.face(if go > 0.05 { wish.aim } else { w.yaw }, mix(7.0, 4.2, sat(w.speed / f.run)), dt)
     asked *= smooth(2.4, 0.9, off.abs())
     asked = std.f32.min(asked, std.f32.sqrt(std.f32.max(0.0, near.free - 0.4) * 2.0 * 12.0))
@@ -182,12 +170,12 @@ priv fn Wolf.walk(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
     if near.free < 0.4 { w.speed = 0.0 }
     w.bank += (std.f32.clamp(w.spin * w.speed / GRAVITY * 0.45, -0.35, 0.35) - w.bank) * ease(8.0, dt)
     let way = w.way()
-    let slope = std.f32.clamp(near.tilt[0] * way.x + near.tilt[1] * way.z, -0.8, 0.8)
+    let slope = std.f32.clamp(near.spot.tilt[0] * way.x + near.spot.tilt[1] * way.z, -0.8, 0.8)
     w.slope += (slope - w.slope) * ease(10.0, dt)
     w.tread(dt)
     w.x += (way.x * w.speed * dt).to_f64()
     w.z += (way.z * w.speed * dt).to_f64()
-    let high = w.y.to_f32() - near.ground
+    let high = w.y.to_f32() - near.spot.height
     if high > DROP {
         w.off(0.0)
         return
@@ -204,7 +192,7 @@ pub fn Wolf.off(mut w: Wolf, rise: f32) {
 }
 
 /// Through the air. It can be steered a little.
-priv fn Wolf.fly(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
+priv fn Wolf.fly(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
     w.rise -= GRAVITY * dt
     let _ = w.face(if wish.go > 0.05 { wish.aim } else { w.yaw }, 1.6, dt)
     w.bank -= w.bank * ease(4.0, dt)
@@ -213,8 +201,8 @@ priv fn Wolf.fly(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
     w.x += (way.x * w.speed * dt).to_f64()
     w.z += (way.z * w.speed * dt).to_f64()
     w.y += (w.rise * dt).to_f64()
-    let wet = near.water - near.ground > form(w.form).draft()
-    let floor = if wet { near.water - form(w.form).draft() } else { near.ground }
+    let wet = near.deep() > draft(form(w.form))
+    let floor = if wet { near.spot.top() - draft(form(w.form)) } else { near.spot.height }
     if w.rise < 0.0 && w.y.to_f32() <= floor {
         w.fell = -w.rise
         w.landed = 0.0
@@ -227,9 +215,9 @@ priv fn Wolf.fly(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
 }
 
 /// Paddling: it can't dive, and the water lifts it until its back is dry. It climbs out where it can stand.
-priv fn Wolf.swim(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
+priv fn Wolf.swim(mut w: Wolf, wish: rules.Wish, near: Around, dt: f32) {
     let f = form(w.form)
-    if near.water - near.ground < f.draft() * 0.9 {
+    if near.deep() < draft(f) * 0.9 {
         w.on = .Ground
         w.rise = 0.0
         return
@@ -241,7 +229,7 @@ priv fn Wolf.swim(mut w: Wolf, wish: Wish, near: Around, dt: f32) {
     if near.free < 0.4 { w.speed = 0.0 }
     w.bank -= w.bank * ease(5.0, dt)
     w.slope -= w.slope * ease(6.0, dt)
-    w.rise += ((near.water - f.draft() - w.y.to_f32()) * 34.0 - w.rise * 7.0) * dt
+    w.rise += ((near.spot.top() - draft(f) - w.y.to_f32()) * 34.0 - w.rise * 7.0) * dt
     w.tread(dt)
     let way = w.way()
     w.x += (way.x * w.speed * dt).to_f64()

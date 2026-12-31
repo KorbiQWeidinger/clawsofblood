@@ -10,35 +10,7 @@ pub const SHARD_RING: u32 = 100
 pub const WHITEOUT: u32 = 101
 pub const ALL: [u32; 6] = [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, SHARD_RING, WHITEOUT]
 
-/// The type of an attack. Everybody has one of each type at a time, on the same four buttons.
-pub const SHOT: u32 = 0
-pub const DASH: u32 = 1
-pub const BURST: u32 = 2
-pub const BLOW: u32 = 3
-
-/// The same fields as for every attack of the game.
-pub struct Facts {
-    pub number: u32
-    pub key: str
-    pub name: str
-    pub place: u32
-    pub element: u32 = FROST
-    /// The level from which on it can be had.
-    pub level: u32 = 1
-    /// Stamina, in parts of all of it at the beginning.
-    pub cost: f32
-    /// What it takes from somebody it hits, of the 100 health everybody begins with, and in how many parts it arrives.
-    pub hurt: i32
-    pub parts: u32 = 1
-    /// How far away it still helps to aim, in metres.
-    pub reach: f32
-    /// Seconds until it strikes, until its owner can do something else, and until nothing is left of it to see.
-    pub windup: f32
-    pub busy: f32
-    pub lasts: f32
-}
-
-pub fn facts(kind: u32) -> Facts {
+pub fn facts(kind: u32) -> rules.Facts {
     match kind {
         SHARD_VOLLEY => VOLLEY_FACTS,
         FROST_LUNGE => LUNGE_FACTS,
@@ -48,8 +20,8 @@ pub fn facts(kind: u32) -> Facts {
         _ => WHITEOUT_FACTS,
     }
 }
-/// Whether a form can have attack `kind`: its level says so.
+/// Whether a form can have attack `kind`.
 pub fn has(which: u32, kind: u32) -> bool {
-    for k in ALL { if k == kind { return facts(kind).level <= form(which).level } }
+    for k in form(which).knows { if k != 0 && k == kind { return true } }
     false
 }

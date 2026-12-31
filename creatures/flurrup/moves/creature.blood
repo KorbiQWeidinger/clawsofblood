@@ -1,7 +1,5 @@
 /// The three forms as plain facts: who they are, where they can go and how fast. The rules in travel.blood ask here, so what an
 /// evolution unlocks is a number in this table and no special case anywhere else.
-///
-/// `Form` has the names, fields and units that all creatures of the game are to share.
 namespace flurrup_moves
 
 pub const FORMS: u32 = 3
@@ -9,51 +7,25 @@ pub const FLURRUP: u32 = 0
 pub const FENRIME: u32 = 1
 pub const HOWLSTICE: u32 = 2
 
-/// The kinds of ground.
-pub const FIRM: u32 = 0
-pub const WATERY: u32 = 1
-pub const MOLTEN: u32 = 2
+const FOUR: [u32; 4] = [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE]
 
-/// Its type is Frost, by the number it has in the list of types.
-pub const FROST: u32 = 4
-
-pub struct Form {
-    /// Its number in the index of creatures. Never used for another one later.
-    pub number: u32
-    pub key: str
-    pub name: str
-    pub element: u32 = FROST
-    /// The level from which on this form is open, and what it adds to health, stamina and attack, in points.
-    pub level: u32 = 1
-    pub gives: u32 = 0
-    /// Metres to a unit of its mesh, and how far its soles are below the middle of the mesh, in those units.
-    pub unit: f32
-    pub soles: f32
-    /// How large it looks next to Hoozap. By this the camera keeps away.
-    pub large: f32 = 1.0
-    /// Metres a second on the ground, in water and in the air. 0: it can't.
-    pub walk: f32
-    pub run: f32
-    pub swim: f32 = 0.0
-    pub fly: f32 = 0.0
-    /// How high above the ground or the water it can fly, in metres. 0: as high as it likes.
-    pub ceiling: f32 = 0.0
-    /// The kinds of ground it never enters, and the depth of water from which on it is water for it, in metres.
-    pub shuns: [bool; 3] = [false, false, true]
-    pub wade: f32 = 0.3
-    /// Its attacks when it begins, one of each type, and all it can ever have. 0 fills up.
-    pub begins: [u32; 4] = [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE]
-    pub knows: [u32; 12] = [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, SHARD_RING, WHITEOUT, 0, 0, 0, 0, 0, 0]
-}
-
-pub fn form(which: u32) -> Form {
+/// All of them walk, and swim where it is deep. None goes near lava. Their type is Frost.
+pub fn form(which: u32) -> rules.Form {
+    let first = rules.Form {
+        number: 19, key: "flurrup", name: "Flurrup", element: rules.FROST, unit: 0.28, soles: 1.30, walk: 1.2, run: 6.2, swim: 2.2, shuns: [false, false, true], wade: 0.24, begins: FOUR,
+        knows: [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, 0, 0, 0, 0, 0, 0, 0, 0],
+    }
     match which {
-        FLURRUP => Form { number: 19, key: "flurrup", name: "Flurrup", unit: 0.28, soles: 1.30, walk: 1.2, run: 6.2, swim: 2.2, wade: 0.24 },
-        FENRIME => Form { number: 20, key: "fenrime", name: "Fenrime", level: 15, gives: 10, unit: 0.335, soles: 1.55, large: 1.3, walk: 1.5, run: 8.2, swim: 2.8, wade: 0.36 },
-        _ => Form { number: 21, key: "howlstice", name: "Howlstice", level: 40, gives: 20, unit: 0.365, soles: 1.75, large: 1.8, walk: 1.8, run: 9.4, swim: 3.4, wade: 0.48 },
+        FLURRUP => first,
+        FENRIME => rules.Form {
+            number: 20, key: "fenrime", name: "Fenrime", level: 15, gives: 10, unit: 0.335, soles: 1.55, large: 1.3, walk: 1.5, run: 8.2, swim: 2.8, wade: 0.36,
+            knows: [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, SHARD_RING, 0, 0, 0, 0, 0, 0, 0], ..first
+        },
+        _ => rules.Form {
+            number: 21, key: "howlstice", name: "Howlstice", level: 40, gives: 20, unit: 0.365, soles: 1.75, large: 1.8, walk: 1.8, run: 9.4, swim: 3.4, wade: 0.48,
+            knows: [SHARD_VOLLEY, FROST_LUNGE, FROST_HOWL, GLACIER_BITE, SHARD_RING, WHITEOUT, 0, 0, 0, 0, 0, 0], ..first
+        },
     }
 }
-/// How high the middle of the mesh is above its soles, in metres.
-pub fn Form.stand(f: Form) -> f32 { f.unit * f.soles }
 /// How deep the soles are when it swims: its back stays dry.
-pub fn Form.draft(f: Form) -> f32 { f.unit * (f.soles - 0.42) }
+pub fn draft(f: rules.Form) -> f32 { f.unit * (f.soles - 0.42) }

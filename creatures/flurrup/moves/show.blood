@@ -20,6 +20,7 @@ const RUN: u32 = 2
 const HOP: u32 = 3
 const PADDLE: u32 = 4
 /// Where there is no water.
+/// Where the surface of the water is drawn when there is none.
 const DRY: f32 = -1000.0
 /// Seconds before an attack in each round.
 const BEGINS: f32 = 0.9
@@ -51,21 +52,21 @@ pub struct Show {
 pub fn can(which: u32, move_: u32) -> bool { move_ <= PADDLE || has(which, move_) }
 
 /// Which way the player steers in move `which`, `t` seconds into it, and the world there.
-priv fn part(which: u32, t: f32) -> (Wish, Around) {
-    let land = Around { water: DRY }
+priv fn part(which: u32, t: f32) -> (rules.Wish, Around) {
+    let land = Around {}
     match which {
-        WALK => (Wish { go: 0.45 }, land),
-        RUN => (Wish { go: 1.0, aim: 0.35 * std.f32.sin(t * 0.9) }, land),
-        HOP => (Wish { go: if t % 2.6 < 1.9 { 0.8 } else { 0.4 }, leap: if t % 2.6 > 1.2 && t % 2.6 < 1.5 { 1.0 } else { 0.0 } }, land),
-        PADDLE => (Wish { go: 0.9, aim: 0.6 * std.f32.sin(t * 0.55) }, Around { ground: -9.0, water: 0.0 }),
+        WALK => (rules.Wish { go: 0.45 }, land),
+        RUN => (rules.Wish { go: 1.0, aim: 0.35 * std.f32.sin(t * 0.9) }, land),
+        HOP => (rules.Wish { go: if t % 2.6 < 1.9 { 0.8 } else { 0.4 }, leap: if t % 2.6 > 1.2 && t % 2.6 < 1.5 { 1.0 } else { 0.0 } }, land),
+        PADDLE => (rules.Wish { go: 0.9, aim: 0.6 * std.f32.sin(t * 0.55) }, Around { spot: rules.Spot { height: -9.0, kind: rules.WATERY, depth: 9.0 } }),
         // Hidden in the snow it walks away.
-        WHITEOUT => (Wish { go: if t > BEGINS + 1.0 && t < BEGINS + 6.0 { 0.45 } else { 0.0 } }, land),
-        _ => (Wish {}, land),
+        WHITEOUT => (rules.Wish { go: if t > BEGINS + 1.0 && t < BEGINS + 6.0 { 0.45 } else { 0.0 } }, land),
+        _ => (rules.Wish {}, land),
     }
 }
 
 pub fn Show.new(form_: u32, which: u32) -> Show {
-    let s = Show { which, wolf: if which == PADDLE { Wolf { form: form_, y: -form(form_).draft().to_f64(), on: .Water } } else { Wolf { form: form_ } } }
+    let s = Show { which, wolf: if which == PADDLE { Wolf { form: form_, y: -draft(form(form_)).to_f64(), on: .Water } } else { Wolf { form: form_ } } }
     // A little of it is over already, so that it does not begin with a jerk.
     if which <= PADDLE { for _ in 0..90 { s.go(1.0 / 60.0) } }
     s.time = 0.0
@@ -114,7 +115,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
     if before < BEGINS && s.round >= BEGINS {
         // The page shows how it looks when it hits.
         while s.strikes.begin(s.which, mut s.wolf, [s.gem]) {
-            if k.place == BURST || s.which == WHITEOUT || s.strikes.now.finds == (1u32 << k.parts) - 1 { break }
+            if k.place == rules.BURST || s.which == WHITEOUT || s.strikes.now.finds == (1u32 << k.parts) - 1 { break }
             s.strikes.now.time = 1000.0
             s.wolf.stamina = 1.0
         }
@@ -146,7 +147,7 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     let sees: [f32; 16] = [
         f.unit, -wrapped(w.yaw - s.view), up, s.pose.blink, s.pose.charge, w.speed, w.rise,
         match w.on { .Ground => 0.0, .Leap => 1.0, .Water => 2.0 }, (w.x % 4096.0).to_f32(), (w.z % 4096.0).to_f32(), s.view,
-        near.ground - s.high, near.water - s.high, up + f.stand(), s.begun.to_f32(), 0.0,
+        near.spot.height - s.high, if near.deep() > 0.0 { near.spot.top() - s.high } else { DRY }, up + f.stand(), s.begun.to_f32(), 0.0,
     ]
     for i in 0..16 { out[i] = sees[i] }
     for i in 0..36 { out[POSED + i] = s.pose.joints[i] }

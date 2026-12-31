@@ -7,7 +7,7 @@ const SLIDE: f32 = 0.42
 const SLIDE_WIDE: f32 = 0.9
 pub const ICE_WIDE: f32 = 0.75
 pub const ICE_STAYS: f32 = 3.6
-const LUNGE_FACTS: Facts = Facts { number: FROST_LUNGE, key: "frost-lunge", name: "Frost Lunge", place: DASH, cost: 0.22, hurt: 22, reach: 9.0, windup: 0.16, busy: 0.78, lasts: 4.6 }
+const LUNGE_FACTS: rules.Facts = rules.Facts { number: FROST_LUNGE, key: "frost-lunge", name: "Frost Lunge", place: rules.DASH, element: rules.FROST, cost: 0.22, hurt: 22, reach: 9.0, windup: 0.16, busy: 0.78, lasts: 4.6 }
 
 /// How much of its way it has come after `t` seconds: quick at once, softer at the end. Mirrored in frost.blood.
 pub fn slid(t: f32) -> f32 { let u = sat((t - LUNGE_FACTS.windup) / SLIDE); u * (1.5 - 0.5 * u) }
@@ -24,7 +24,7 @@ fn Attack.slide(mut a: Attack, mut w: Wolf, near: Around, dt: f32) -> f32 {
     }
     w.x += (a.way.x * by).to_f64()
     w.z += (a.way.z * by).to_f64()
-    if w.on == .Ground { w.y = near.ground.to_f64() }
+    if w.on == .Ground { w.y = near.spot.height.to_f64() }
     let off = wrapped(std.f32.atan2(a.way.x, -a.way.z) - w.yaw)
     w.head_for(w.yaw + off * sat(dt / std.f32.max(LUNGE_FACTS.windup - a.before, dt)))
     w.calm(dt)
