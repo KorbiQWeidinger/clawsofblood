@@ -891,11 +891,11 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
     n.to_u32()
 }
 
-/// Who has fallen since the last call, one at a time: writes the place and the level into `at` and returns his number, with
+/// Who has fallen since the last call, one at a time: writes the place, the level and the form into `at` and returns his number, with
 /// `at[4]` 1 when the player has won him. 0 when there is none left.
 @export("play_wild_fallen")
 pub fn wild_fallen(flock: u64, mut at: [f64]) -> u32 {
-    if at.len() < 5 { return 0 }
+    if at.len() < 6 { return 0 }
     let one = std.hot.try_with_box_mut<Flock, Option<Fall>>(flock) { f => (try f.fallen.pop()).ok() } ?? .None
     let .Some(w) = one else { return 0 }
     at[0] = w.x
@@ -903,6 +903,7 @@ pub fn wild_fallen(flock: u64, mut at: [f64]) -> u32 {
     at[2] = w.z
     at[3] = w.level.to_f64()
     at[4] = if w.by == PLAYER { 1.0 } else { 0.0 }
+    at[5] = w.form.to_f64()
     w.seed
 }
 
@@ -989,16 +990,16 @@ pub fn wild_nest(flock: u64, id: u64, clock: f64, mut at: [f64]) -> u32 {
     1
 }
 
-/// For pictures and tests: puts wild one `seed` at a place, looking along `yaw`.
+/// For pictures and tests: puts wild one `seed` of form `which` and this level at a place, looking along `yaw`.
 @export("play_wild_put")
-pub fn wild_put(flock: u64, seed: u32, x: f64, y: f64, z: f64, yaw: f32) -> u32 {
-    let w = settle(seed, (x, z), 1.0, level_of(seed, 1.0))
+pub fn wild_put(flock: u64, which: u32, level: u32, seed: u32, x: f64, y: f64, z: f64, yaw: f32) -> u32 {
+    let w = settle(seed, (x, z), 1.0, level)
     w.bird.x = x
     w.bird.y = y
     w.bird.z = z
     w.bird.yaw = yaw
     w.pilot.keep = y.to_f32()
-    w.pose.follow(w.bird, hoozap_moves.Wish {}, 0.1)
+    w.take(which)
     let ok = std.hot.try_with_box_mut<Flock, bool>(flock) { f =>
         f.all.push(w.clone())
         true
@@ -1007,10 +1008,10 @@ pub fn wild_put(flock: u64, seed: u32, x: f64, y: f64, z: f64, yaw: f32) -> u32 
 }
 
 /// Opens the collection from what was written down last time, see kept.blood; with nothing it is empty. `own` is the
-/// Hoozap the player begins as. Returns its handle, 0 when there is no room.
+/// creature the player begins as. Returns its handle, 0 when there is no room.
 @export("play_kept_open")
-pub fn kept_open(note: [f64], own: u32) -> u64 {
-    match std.hot.try_box_new(kept_from(note, own)) {
+pub fn kept_open(note: [f64], species: u32, own: u32) -> u64 {
+    match std.hot.try_box_new(kept_from(note, species, own)) {
         .Ok(h) => h,
         .Err(_) => 0,
     }
@@ -1019,8 +1020,8 @@ pub fn kept_open(note: [f64], own: u32) -> u64 {
 /// To try things out: opens the collection of somebody of this level who has only `own`. His points are spread as those of a
 /// wild one.
 @export("play_kept_try")
-pub fn kept_try(own: u32, level: u32) -> u64 {
-    match std.hot.try_box_new(trial(own, level)) {
+pub fn kept_try(species: u32, own: u32, level: u32) -> u64 {
+    match std.hot.try_box_new(trial(species, own, level)) {
         .Ok(h) => h,
         .Err(_) => 0,
     }
@@ -1038,11 +1039,11 @@ pub fn kept_newer(note: [f64]) -> u32 { if newer(note) { 1 } else { 0 } }
 @export("play_kept_close")
 pub fn kept_close(id: u64) { std.hot.box_drop<Kept>(id) }
 
-/// The player has beaten the Hoozap `seed` of this level, at `time` in milliseconds since 1970. `person` is 1 when it was another player.
+/// The player has beaten `seed` of this species and level, at `time` in milliseconds since 1970. `person` is 1 when it was another player.
 @export("play_kept_beat")
-pub fn kept_beat(id: u64, seed: u32, level: u32, person: u32, time: f64) -> u32 {
+pub fn kept_beat(id: u64, species: u32, seed: u32, level: u32, person: u32, time: f64) -> u32 {
     let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k =>
-        k.beat(Won { species: HOOZAP, seed, time }, level, person == 1)
+        if known(species) { k.beat(Won { species, seed, time }, level, person == 1) }
         true
     }
     if ok is .Some(_) { 1 } else { 0 }
@@ -1072,7 +1073,7 @@ pub const STATE: u64 = 22
 @export("play_kept_state")
 pub fn kept_state(id: u64, which: u32, mut out: [f32]) -> u32 {
     if out.len() < STATE { return 0 }
-    let .Some((experience, points, p)) = std.hot.try_with_box<Kept, (u64, u64, Powers)>(id) { k => (k.experience, k.points(), k.powers) } else { return 0 }
+    let .Some((experience, points, p)) = std.hot.try_with_box<Kept, (u64, u64, Powers)>(id) { k => (k.line().experience, k.line().points(), k.line().powers) } else { return 0 }
     let (level, so_far) = level_from(experience)
     out[0] = level.to_f32()
     out[1] = so_far.to_f32()
@@ -1087,6 +1088,10 @@ pub fn kept_state(id: u64, which: u32, mut out: [f32]) -> u32 {
     }
     1
 }
+
+/// The level one species has here.
+@export("play_kept_level")
+pub fn kept_level(id: u64, species: u32) -> u32 { std.hot.try_with_box<Kept, u32>(id) { k => if known(species) { k.lines[species.to_u64()].level() } else { 0 } } ?? 0 }
 
 /// Gives the player's flight his stamina, how much he can have and how much comes back in a second, his speed as a
 /// percentage, and how much he takes with an attack, see `Powers.strong`. What is left of his stamina stays the same part of it.
@@ -1112,10 +1117,10 @@ pub fn wild_near(flock: u64, level: f32) -> u32 {
     if ok is .Some(_) { 1 } else { 0 }
 }
 
-/// Changes to the look of `seed`. Returns 0 when he is not there.
+/// Changes to the look of `seed` of this species. Returns 0 when he is not there.
 @export("play_kept_wear")
-pub fn kept_wear(id: u64, seed: u32) -> u32 {
-    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.wear(seed) }
+pub fn kept_wear(id: u64, species: u32, seed: u32) -> u32 {
+    let ok = std.hot.try_with_box_mut<Kept, bool>(id) { k => k.wear(species, seed) }
     if ok is .Some(true) { 1 } else { 0 }
 }
 
@@ -1382,9 +1387,9 @@ pub fn root(flag: u32) -> u32 {
     let text: [u8; 1] = [0]
     let seeds: [u32; 1] = [0]
     let f = wild_open()
-    let k = kept_open(wide, 0)
+    let k = kept_open(wide, 0, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 1) + kept_note(k, mut wide)
+    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0) + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()
@@ -1392,7 +1397,7 @@ pub fn root(flag: u32) -> u32 {
     let _ = others_step(all, id, wide, 0.0) + others_foes(all, mut wide)
     let _ = wild_element(f, 0) + haunt(f, all, 0, mut wide, mut three) + haunted(f, id, 0, mut wide) + unhaunt(f, 0) + wounded(id, 1.0) + leave(id, f, mut wide) + rejoin(id, f, wide)
     let _ = others_see(all, id, 1.0, mut nums, mut three, mut wide)
-    kept_close(kept_open(wide, 0))
+    kept_close(kept_open(wide, 0, 0))
     end(start(0.0, 0.0, 0.0, 0.0, 1.0))
-    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
+    fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0) + turn_camera(id, 0.0, 0.0, 1.0, 1.0) + front(id, 0.0, 0.0, 0.0, 1.0, 1.0) + alone(id, f, all, 0.0) + become(id, 0) + strength(id, 1, 100, 1.0) + evolve(id, 0.0, 1.0, 0.0, 0.0, 1.0) + body(id, 0, 0.3, 1.0, 1.0, mut nums) + state(id, f, all, mut nums) + see(id, 1.0, mut nums, mut wide) + wood(id, wide) + where_(id, mut wide) + title(id, 0.0, 0.0, 1.0, 0) + name(mut nums, 0.0, 1.0, 1.0, 1.0, 1.0, 0) + field(mut nums, 0, 0, 1.0) + wells(mut nums, [], 0, 0, 0, 0) + drips(mut nums, [], 0, 0.0, 0) + parting(id, 0.0, 0.0, 1.0, 0).to_u32() + hang(id, 0.0, 1.0) + ride_into(mut nums, 0.0, 0.0) + birth_into(mut nums, 0.0, 0) + swing(id, 0.0) + spawn(mut wide, [], 1) + beside(mut wide, 0.0, 0.0, 0.0, 1) + vessels_into(mut nums, 0.0, 0.0, 0.0, 1) + stroke_into(mut nums, 1) + ground_at(0.0, 0.0, 0.0).to_u32() + wild + kept + shader_text(0, mut text) + attack(id, 1) + choose_attacks(id, 0, 0, 0, 0, 1) + kept_try(0, 1, 1).to_u32() + strikes(id, mut nums) + practise(id) + zoom(id, 1.0).to_u32()
 }
