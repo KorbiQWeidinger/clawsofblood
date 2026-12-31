@@ -229,6 +229,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         // A picture without a step does not begin his flight again.
         if left > 0.0 { f.drift = -1.0 }
         f.sky.near(f.bird.x, f.bird.z)
+        f.wood.ahead(f.bird.x, f.bird.z)
         let whole = std.f32.max(left, 1.0e-6)
         while left > 1.0e-6 {
             let d = std.f32.min(left, 1.0 / 60.0)
@@ -460,6 +461,7 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
         b.stalled = false
         f.time += d.to_f64()
         f.sky.near(b.x, b.z)
+        f.wood.ahead(b.x, b.z)
         let v = b.way().scale(f.drift * d)
         b.x += v.x.to_f64()
         b.y += v.y.to_f64()
@@ -586,7 +588,7 @@ pub fn wood(id: u64, props: [f64]) -> u32 {
     let all = standing(props)
     let w = woods(all)
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        f.wood = w.clone()
+        f.wood.renew(w)
         f.wood.beyond(f.bird.x, f.bird.z)
         f.floor.plant(all.clone())
         true

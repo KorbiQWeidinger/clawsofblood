@@ -3,23 +3,6 @@
 /// Everything about the land is a pure function of a place, so the server, a page and a game always agree.
 namespace echospire
 
-/// What lies on the ground, as every biome says it.
-pub const FIRM: u32 = 0
-pub const WATER_LIES: u32 = 1
-
-/// One place of the world, as every biome answers it.
-@derive(Copy)
-pub struct Spot {
-    /// How high the ground is, and how much it rises for a metre along x and z.
-    pub height: f32 = 0.0
-    pub tilt: [f32; 2] = [0.0, 0.0]
-    /// What lies on the ground, and how deep. 0 on firm ground.
-    pub kind: u32 = FIRM
-    pub depth: f32 = 0.0
-}
-/// The height at which somebody comes down there: the ground, or the surface of what lies on it.
-pub fn Spot.top(s: Spot) -> f32 { s.height + s.depth }
-
 /// The highest ground at or below a height: the land, a bridge, or the top of a floating rock.
 pub fn height_below(x: f64, y: f64, z: f64) -> f32 {
     let h = land(x, z)
@@ -33,12 +16,13 @@ pub fn height_below(x: f64, y: f64, z: f64) -> f32 {
     h
 }
 
-pub fn spot(x: f64, y: f64, z: f64) -> Spot {
+/// The ground at or below a height, with bridges and floating rocks.
+priv fn spot_below(x: f64, y: f64, z: f64) -> rules.Spot {
     let h = height_below(x, y, z)
     let e: f64 = 0.25
-    let s = Spot { height: h, tilt: [(height_below(x + e, y, z) - height_below(x - e, y, z)) / 0.5, (height_below(x, y, z + e) - height_below(x, y, z - e)) / 0.5] }
+    let s = rules.Spot { height: h, tilt: [(height_below(x + e, y, z) - height_below(x - e, y, z)) / 0.5, (height_below(x, y, z + e) - height_below(x, y, z - e)) / 0.5] }
     if h < 0.0 {
-        s.kind = WATER_LIES
+        s.kind = rules.WATERY
         s.depth = -h
     }
     s
@@ -49,7 +33,7 @@ pub fn spot(x: f64, y: f64, z: f64) -> Spot {
 @export("echospire_spot")
 pub fn spot_at(mut out: [f32], x: f64, y: f64, z: f64) -> u32 {
     if out.len() < 5 { return 0 }
-    let s = spot(x, y, z)
+    let s = spot_below(x, y, z)
     out[0] = s.height
     out[1] = s.tilt[0]
     out[2] = s.tilt[1]

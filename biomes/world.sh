@@ -1,7 +1,7 @@
 #!/bin/sh
 # The one world, in which the biomes lie beside each other: a copy of the code in which `OPEN` in biomes/border is true.
 #   biomes/world.sh copy             makes the copy in build/world/
-#   biomes/world.sh build NAME...    makes it and builds modules from it: border voltwood coralmere cinderscar play
+#   biomes/world.sh build NAME...    makes it and builds modules from it: border voltwood coralmere cinderscar rimefall echospire play
 set -eu
 cd "$(dirname "$0")/.."
 world=$(pwd)/build/world
