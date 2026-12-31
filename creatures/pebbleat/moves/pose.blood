@@ -1,0 +1,57 @@
+/// Turns how he moves, and on top of it what his attack does, into the numbers for his joints, see rig/rig.blood.
+namespace pebbleat_moves
+
+/// `clock` is any time that goes on, for what he does while he stands.
+pub fn pose_of(m: Ram, a: Attack, clock: f32) -> [f32; 36] {
+    let j: [f32; 36] = [0.0; 36]
+    let b = build(m.stage)
+    let going = sat(m.speed / 0.5)
+    let run = m.gallop()
+    let walk = going * (1.0 - run)
+    let round = m.pace * std.f32.TAU
+    let idle = 1.0 - smooth(0.0, 0.4, m.speed)
+    let air = sat(m.fall / 3.0)
+    // His body lies as the ground does, and stays above his hooves. Over an edge he lifts his belly.
+    let up = std.f32.atan(m.rise) * 0.80
+    let edge = std.f32.clamp(-0.25 * (m.feet[0] + m.feet[1] + m.feet[2] + m.feet[3]) / b.k, 0.0, 0.30)
+    let (sn, cs) = std.f32.sin_cos(up)
+    j[0] = b.rump / b.k * sn + 0.04 * sn * sn + 0.35 * edge - 0.13 * m.lands - 0.05 * m.recoil
+    j[20] = b.rump / b.k * (cs - 1.0)
+    j[1] = up
+    // Walking he sways from leg to leg. Galloping he pushes off behind, stretches, and catches himself in front.
+    j[0] += 0.012 * walk * std.f32.cos(round * 2.0 + 0.6) + 0.055 * run * std.f32.cos(round - 5.2)
+    j[1] += 0.085 * run * std.f32.cos(round - 1.6)
+    j[2] = -std.f32.atan(m.tilt) + 0.030 * walk * std.f32.sin(round) + 0.09 * m.spin * run
+    j[3] = 0.020 * walk * std.f32.cos(round)
+    j[4] = 0.10 * run * std.f32.cos(round - 0.6) - 0.10 * m.lands
+    j[5] = -0.030 * walk * std.f32.cos(round) + 0.10 * m.spin
+    // His head stays calm while the body works, and looks where he goes. Uphill he looks up the slope, but not as steeply.
+    j[11] = -0.45 * up + 0.030 * walk * std.f32.cos(round * 2.0) - 0.09 * run - 0.10 * run * std.f32.cos(round - 1.2) - 0.20 * m.lands + 0.10 * m.recoil
+    j[12] = 0.10 * m.spin
+    // Standing he looks about, and now and then down to the ground.
+    let about = smooth(0.35, 0.8, std.f32.sin(clock * 0.8)) - smooth(0.45, 0.85, std.f32.sin(clock * 0.61 + 2.0))
+    let sniffs = smooth(0.62, 0.92, std.f32.sin(clock * 0.47 + 1.0)) * idle
+    j[11] -= 0.30 * sniffs
+    j[6] = -0.25 * up - 0.18 * sniffs + 0.05 * run + 0.025 * walk * std.f32.cos(round * 2.0 + 1.0) + 0.10 * m.recoil
+    j[7] = 0.38 * idle * about * (1.0 - m.recoil) + 0.12 * m.spin + 0.25 * m.recoil * std.f32.sin(clock * 9.0)
+    j[8] = 0.10 * idle * about
+    j[9] = 0.30 * run + 0.10 * run * std.f32.cos(round) + 0.25 * air
+    j[10] = 0.12 * walk * std.f32.sin(round) + 0.25 * idle * smooth(0.7, 0.9, std.f32.sin(clock * 0.9)) * std.f32.sin(clock * 15.0)
+    for side in 0..2 { j[17 + side] = -0.35 * run - 0.25 * m.recoil + 0.30 * air }
+    // The hooves find the ground as it lies. In the air he draws them up.
+    for k in 0..4 {
+        let (_, ahead, high) = m.hoof(k)
+        let rest = if k < 2 { b.fore } else { b.hind }
+        j[28 + k * 2] = (ahead - rest) / b.k + air * (if k < 2 { 0.16 } else { -0.10f32 })
+        j[29 + k * 2] = (high + m.feet[k]) / b.k + 0.14 * air
+    }
+    // Before a high step a foreleg would fold into his chest: he rises and draws back from the wall instead.
+    let folds: f32 = 0.0
+    for k in 0..2 { folds = std.f32.max(folds, j[29 + k * 2] - b.fore / b.k * sn - 0.34) }
+    j[0] += 0.42 * folds
+    j[1] += 0.55 * folds
+    j[20] -= 0.36 * folds
+    j[11] -= 0.35 * folds
+    a.act(mut j)
+    j
+}
