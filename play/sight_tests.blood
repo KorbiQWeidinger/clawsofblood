@@ -70,9 +70,11 @@ priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) ->
         },
         puddrake_moves.WAVE_DASH => {
             // The body itself is the water, and streams out behind.
-            if since < 0.0 || since > 0.6 { return 99.0 }
-            let part = hoozap_moves.sat(since * puddrake_moves.WAVE_FAST / std.f32.max(w.far, 0.1))
-            let tail = hoozap_moves.sat((since - 0.19) * puddrake_moves.WAVE_FAST / std.f32.max(w.far, 0.1))
+            let .Some(d) = dash_of(a.kind) else { return 99.0 }
+            // Soon after it has arrived the last water falls.
+            if since < 0.0 || a.time > d.ends(a) + 0.1 { return 99.0 }
+            let part = hoozap_moves.sat(since / d.takes(a))
+            let tail = hoozap_moves.sat((since - 0.19) / d.takes(a))
             std.f32.max(0.0, std.f32.min(off_line(to, w.way.scale(w.far * tail), w.way.scale(w.far * part)), p.length()) - 0.75 * large)
         },
         puddrake_moves.RING_WAVE => {
