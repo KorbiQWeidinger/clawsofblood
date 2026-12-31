@@ -38,9 +38,10 @@ const Menu = (() => {
   let closest = !kept('wildbeat.noclosest');
 
   // The faces and colours of each species come from its own module, see creatures/hoozap/looks.ts. Here a creature is named as in `Beast`.
-  const each = new Map<number, ReturnType<typeof Faces>>(), of = (species: number) => { let f = each.get(species); if (!f) { const { from } = Forms.of(species * 3); each.set(species, f = Faces(own(`${from}.wasm`), from)); } return f; };
+  // What is known of a creature comes from the first form of its species, its picture from the form he would have as it.
+  const each = new Map<number, ReturnType<typeof Faces>>(), drawn = (form: number) => { let f = each.get(form); if (!f) { const { from, stage } = Forms.of(form); each.set(form, f = Faces(own(`${from}.wasm`), from, stage)); } return f; }, of = (species: number) => drawn(species * 3);
   const faces = {
-    get: (who: number) => of(Beast.species(who)).known.get(Beast.seed(who)), face: () => of(0).face(), into: (img: HTMLImageElement, who: number) => of(Beast.species(who)).into(img, Beast.seed(who)),
+    get: (who: number) => of(Beast.species(who)).known.get(Beast.seed(who)), face: () => of(0).face(), into: (img: HTMLImageElement, who: number) => drawn(Forms.wants(who)).into(img, Beast.seed(who)),
     know: (some: number[]) => Promise.all([...new Set(some.map(Beast.species))].map(s => of(s).know(some.filter(w => Beast.species(w) === s).map(Beast.seed)))),
     /** The name and the rarity of its look. */
     look: (who: number, kind: number) => Forms.looks(Beast.species(who))[kind],

@@ -10,10 +10,10 @@ const RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
 /** The rarity of a look: one in 20 is rare, one in 100 epic, one in 1,000 legendary. Mirrored in `ONE_IN` in shape/looks.blood. */
 const rarityOf = (kind: number) => kind === 0 ? 0 : kind < 3 ? 1 : kind < 5 ? 2 : 3;
 
-/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after. */
-const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
+/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after, `stage` which of the package's forms is drawn. */
+const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
   // Runs in a worker, so it can only use what is inside it.
-  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string) => {
+  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string, stage: number) => {
     const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>; x.__wasm_call_ctors?.();
     const room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     const CAP = 1500000, WORDS = 8, kinAt = room<Float32Array>(112);
@@ -31,9 +31,9 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
       if (`${from}_frame` in x) { new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x[`${from}_frame`](frameAt, 32, viewAt, 8); gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); }
       else {
         gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
-        const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](0, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
+        const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](stage, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
       }
-      gl.uniform1f(u('life'), 1); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
+      gl.uniform1f(u('life'), 1); gl.uniform1i(u('stage'), stage); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
       const [mesh, index] = [gl.createBuffer(), gl.createBuffer()]; gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
       const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
       part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
@@ -55,7 +55,7 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
         gl.uniform4fv(u('U'), [...lens, ...eye, tan, ...X, tan, ...Y, size, ...Z, 0]);
       };
       return (seed: number) => {
-        if (!x[`${from}_build_form`](seed, 0, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+        if (!x[`${from}_build_form`](seed, stage * 10, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
         const [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), memory = x.memory.buffer as ArrayBuffer;
         gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(memory, meshAt, nv * WORDS), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(memory, meshAt + nv * WORDS * 4, ni + nh), gl.STREAM_DRAW);
         gl.uniform4fv(u('kin'), traits(seed)); if (!(`${from}_frame` in x)) aim(nv, ni); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -76,10 +76,10 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
   const begin = () => {
     // Without a canvas for workers the page draws the faces itself.
     if (typeof OffscreenCanvas === 'undefined') {
-      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c, from));
+      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c, from, stage));
       return async (w: Wish) => 'know' in w ? (await own).know(w.know) : (await own).face(w.face);
     }
-    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}),${JSON.stringify(from)});return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
+    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}),${JSON.stringify(from)},${stage});return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), worker = new Worker(url), waiting = new Map<number, { done(r: unknown): void; no(e: Error): void }>(); let count = 0;
     const sent = module.then(m => worker.postMessage({ bytes: m }));
     worker.onmessage = e => { const f = waiting.get(e.data.n); waiting.delete(e.data.n); if (e.data.error) f?.no(Error(e.data.error)); else f?.done(e.data.r); };
@@ -93,7 +93,7 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
   const know = async (seeds: number[]) => { const some = [...new Set(seeds)].filter(s => !known.has(s)); if (some.length) (await send<Known[]>({ know: some })).forEach((k, i) => known.set(some[i], k)); };
   /** Puts the face of a number into a picture, as soon as it is drawn. */
   const into = (img: HTMLImageElement, seed: number) => {
-    const who = `${from} ${seed}`; if (img.dataset.who === who) return; img.dataset.who = who;
+    const who = `${from} ${stage} ${seed}`; if (img.dataset.who === who) return; img.dataset.who = who;
     let f = drawn.get(seed); if (!f) drawn.set(seed, f = send<Blob>({ face: seed }).then(b => URL.createObjectURL(b)));
     f.then(url => { if (img.dataset.who === who) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
   };
@@ -129,7 +129,7 @@ const Looks = (faces: Pick<ReturnType<typeof Faces>, 'face' | 'into'>, on: { wea
       // With hundreds of them only those in sight are drawn.
       const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) faces.into(e.target.firstElementChild as HTMLImageElement, mine[[...row.children].indexOf(e.target)]); }, { root: row, rootMargin: '0px 120px' });
       for (const f of row.children) eye.observe(f);
-    }
+    } else [...row.children].forEach((f, i) => { const img = f.firstElementChild as HTMLImageElement; if (img.dataset.who) faces.into(img, mine[i]); }); // Those already drawn follow another form.
     [...row.children].forEach((f, i) => f.setAttribute('aria-pressed', String(i === places[type])));
     const f = row.children[places[type]] as HTMLElement | undefined;
     if (f) row.scrollTo({ left: f.offsetLeft - row.offsetLeft - (row.clientWidth - f.offsetWidth) / 2, behavior: old !== now || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
