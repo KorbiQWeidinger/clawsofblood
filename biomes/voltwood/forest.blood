@@ -25,9 +25,8 @@ pub fn cushion(mut c: Cloud, mid: math.Vec3, wide: f32) {
 /// The hollow tree with its glowing nest, carved.
 priv fn carved_nest(seed: u32, lod: u32) -> Cloud {
     let c = Cloud.new(seed)
-    c.carved = true
     c.lod = lod
-    let b = Bark { seed, gap: 0.10, rough: 0.62, moss: 0.85, hollow: 0.80 }
+    let b = Bark { seed, rough: 0.62, moss: 0.85, hollow: 0.80 }
     let trunk = Limb.new()
     for i in 0..=16 {
         let y = -1.0 + 37.0 * i.to_f32() / 16.0
@@ -40,7 +39,7 @@ priv fn carved_nest(seed: u32, lod: u32) -> Cloud {
         let from = c.range(1.0, 7.0)
         charge(mut c, trunk, b, from, from + c.range(14.0, 28.0), i.to_f32() / 6.0 * std.f32.TAU + c.range(-0.3, 0.3), c.range(0.07, 0.11), 2)
     }
-    let sb = Bark { seed: seed + 3, gap: 0.095, rough: 1.1, moss: 0.7 }
+    let sb = Bark { seed: seed + 3, rough: 1.1, moss: 0.7 }
     let spire = Limb.new()
     for i in 0..=9 {
         let t = i.to_f32() / 9.0
@@ -49,7 +48,7 @@ priv fn carved_nest(seed: u32, lod: u32) -> Cloud {
     wrap_limb(mut c, spire, sb)
     charge(mut c, spire, sb, 2.0, 17.0, 0.6, 0.06, 2)
     weave_nest(mut c, v3(-0.05, 1.15, 2.9), 2.35, 1.15)
-    let twigs = Bark { seed: seed + 40, gap: 0.12, rough: 0.85, moss: 0.5 }
+    let twigs = Bark { seed: seed + 40, rough: 0.85, moss: 0.5 }
     for i in 0..9 {
         let t = i.to_f32() / 9.0
         let (p, r, _, _) = trunk.at(mix(19.0, 36.0, t))
@@ -65,7 +64,6 @@ pub fn carved_shape(id: u32, lod: u32) -> Cloud {
     if id < PARASOL { carved_tree(WORLD + 100 + id * 7, lod) }
     else if id < STONE {
         let c = Cloud.new(WORLD + 200 + id * 7)
-        c.carved = true
         c.lod = lod
         grow_umbrella(mut c, WORLD + 200 + id * 7)
         c
@@ -489,7 +487,7 @@ priv fn Tile.twig(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, long: f32) {
             p = p.add(around(a + 0.35 * std.f32.sin(v * 4.0 + way)).scale(reach / 4.0))
         }
         start = fork
-        wrap_limb(mut c, l, Bark { seed: 700 + b.to_u32(), gap: 0.06, rough: 0.8, moss: 0.8 })
+        wrap_limb(mut c, l, Bark { seed: 700 + b.to_u32(), rough: 0.8, moss: 0.8 })
     }
     for q in from..c.clay.dots.len() { c.clay.dots[q].color = c.clay.dots[q].color.scale(0.6).add(paint(0.33, 0.30, 0.28).scale(0.6)) }
 }
@@ -668,7 +666,7 @@ pub fn Tile.trail(t: Tile, mut c: Cloud, k: u64, at: math.Vec3, size: f32) {
         l.to(rim.add(out.scale(0.27)).add(v3(0.0, -0.52, 0.0)), thick * 0.60)
         l.to(rim.add(out.scale(0.12)).add(side.scale(0.4 * skew)).add(v3(0.0, -0.95, 0.0)), thick * 0.25)
         let had = c.state
-        if t.level == 0 { wrap_limb(mut c, l, Bark { seed: 760 + i.to_u32(), gap: 0.05, rough: 0.7, moss: 0.6 }) }
+        if t.level == 0 { wrap_limb(mut c, l, Bark { seed: 760 + i.to_u32(), rough: 0.7, moss: 0.6 }) }
         c.state = had
         vine(mut c, rim.add(out.scale(0.30)).add(v3(0.0, -0.20, 0.0)), out, size, long)
         if t.level == 0 && c.unit() < 0.6 { vine(mut c, rim.add(out.scale(0.29)).add(side.scale(0.06)).add(v3(0.0, -0.42, 0.0)), out, size * 0.8, long * 0.6) }
@@ -685,7 +683,6 @@ pub fn carved_tile(tx: i32, tz: i32, level: u32) -> Cloud { carve_surveyed(Tile.
 pub fn carve_surveyed(t: Tile, tx: i32, tz: i32) -> Cloud {
     let level = t.level
     let c = Cloud.new(hash(tx.to_i64(), tz.to_i64(), WORLD + level))
-    c.carved = true
     c.clay.off = v3(centred(t.ox), 0.0, centred(t.oz))
     t.carve(mut c)
     t.gild(mut c, false)

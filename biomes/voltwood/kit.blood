@@ -1,7 +1,6 @@
-/// The particle everything in Voltwood is built from, and the small maths kit around it.
+/// The particles of Voltwood's lightning, gold and falling water, and the small maths kit around everything.
 ///
-/// Every visible thing is a [[Particle]]: an oriented disc (rock, bark, moss) or a tapered blade
-/// (leaves, moss threads, lightning). Nothing is loaded; meshes and pictures do not exist here.
+/// All else is made of triangles; see [[Clay]]. Nothing is loaded; meshes and pictures do not exist here.
 namespace voltwood
 
 /// Packed size of one particle, in 32-bit words.
@@ -11,25 +10,18 @@ pub const TIP_RANGE: f32 = 8.0
 /// Widest particle the packed form can hold, in metres.
 pub const WIDTH_RANGE: f32 = 64.0
 
-/// Disc materials, read by the shaders.
+/// What a surface is made of, read by the shaders.
 pub const ROCK: u8 = 0
 pub const BARK: u8 = 1
-pub const MOSS: u8 = 2
 pub const GLASS: u8 = 3
 pub const CAP: u8 = 4
-pub const EMBER: u8 = 5
-/// Blade materials.
-pub const THREAD: u8 = 0
-pub const LEAF: u8 = 1
-pub const FROND: u8 = 2
-pub const TWIG: u8 = 3
 
 @derive(Copy)
 pub struct Particle {
     pub pos: math.Vec3
-    /// Disc radius, or blade width at the root.
+    /// Width at the root.
     pub width: f32
-    /// Offset from `pos` to the far end. Unused by discs.
+    /// Offset from `pos` to the far end.
     pub tip: math.Vec3 = math.Vec3.ZERO
     pub color: math.Vec3
     pub normal: math.Vec3 = math.Vec3.Y
@@ -46,19 +38,14 @@ pub struct Particle {
     pub sway: f32 = 0.0
 }
 
-/// Growing particles, sorted by how they are drawn.
+/// Something growing: its triangles, and its particles sorted by how they are drawn.
 pub struct Cloud {
-    pub discs: Vec<Particle>
-    pub blades: Vec<Particle>
     /// Lightning in wood and stone, and gold in the ground.
     pub veins: Vec<Particle>
-    /// Still water, as square grains that fit edge to edge.
-    pub water: Vec<Particle>
     /// Falling water.
     pub falls: Vec<Particle>
-    /// Surfaces of triangles, for things that are carved instead of grown from particles.
+    /// Its surfaces of triangles.
     pub clay: Clay
-    pub carved: bool
     /// How far away a carved thing is made for: 0 close, 3 at the horizon.
     pub lod: u32
     /// Whether no leaves hide its thin wood from afar.
@@ -69,7 +56,7 @@ pub struct Cloud {
 }
 
 pub fn Cloud.new(seed: u32) -> Cloud {
-    Cloud { discs: Vec.with_capacity(16_384), blades: Vec.with_capacity(16_384), veins: [], water: [], falls: [], clay: Clay.new(), carved: false, lod: 0, state: seed | 1 }
+    Cloud { veins: [], falls: [], clay: Clay.new(), lod: 0, state: seed | 1 }
 }
 
 @overflow(wrap)
@@ -237,69 +224,22 @@ pub fn pack(mut out: [u32], at: u64, p: Particle) {
     out[at + 7] = q8(p.volt) | (q8(p.gold) << 8) | (q8(p.sky) << 16) | (q8(p.sway) << 24)
 }
 
-priv fn Cloud.stir(mut c: Cloud, mut v: Vec<Particle>) {
-    for i in 1..v.len() {
-        let j = c.bits().to_u64() % (i + 1)
-        let a = v[i]
-        v[i] = v[j]
-        v[j] = a
-    }
-}
-
 /// Sorts the lightning into wide, middling and thin, so that far away its thin forks can be left out.
-priv fn Cloud.wide_first(mut c: Cloud) {
+priv fn Cloud.wide_first(c: Cloud) -> Vec<Particle> {
     let most: f32 = 0.0
     for v in c.veins { most = std.f32.max(most, v.width) }
     let out: Vec<Particle> = []
     for v in c.veins { if v.width > most * 0.5 { out.push(v) } }
     for v in c.veins { if v.width <= most * 0.5 && v.width > most * 0.28 { out.push(v) } }
     for v in c.veins { if v.width <= most * 0.28 { out.push(v) } }
-    c.veins = out
+    out
 }
 
-/// How many kinds of particle a cloud holds, and so how many counts [[Cloud.pack_into]] writes.
-pub const GROUPS: u64 = 5
-
-/// Packs discs, blades, veins, water and falls, in that order. Discs and blades are shuffled when
-/// `stir` is set, so that the first part of either is an even thinning of the whole; lightning then goes widest first.
-/// Writes the counts, then the lowest and highest point as float bits. Returns 0 when `out` is too small.
-pub fn Cloud.pack_into(mut c: Cloud, mut out: [u32], mut counts: [u32], stir: bool) -> u32 {
-    let total = c.discs.len() + c.blades.len() + c.veins.len() + c.water.len() + c.falls.len()
-    if total * WORDS > out.len() || counts.len() < GROUPS + 2 { return 0 }
-    if stir {
-        let d = std.mem.take(mut c.discs)
-        c.stir(mut d)
-        c.discs = d
-        let b = std.mem.take(mut c.blades)
-        c.stir(mut b)
-        c.blades = b
-        c.wide_first()
-    } else {
-        // Ferns come before moss and grass, which are thinned from the end.
-        let ferns: Vec<Particle> = []
-        for b in c.blades { if b.kind == FROND { ferns.push(b) } }
-        for b in c.blades { if b.kind != FROND { ferns.push(b) } }
-        c.blades = ferns
-    }
-    let lo: f32 = 1.0e9
-    let hi: f32 = -1.0e9
+/// Packs the lightning, widest first, and then the falling water. Returns 0 when `out` is too small.
+pub fn Cloud.pack_into(c: Cloud, mut out: [u32]) -> u32 {
+    if (c.veins.len() + c.falls.len()) * WORDS > out.len() { return 0 }
     let at: u64 = 0
-    for p in c.discs {
-        pack(mut out, at, p)
-        at += WORDS
-        lo = std.f32.min(lo, p.pos.y - p.width)
-        hi = std.f32.max(hi, p.pos.y + p.width)
-    }
-    for p in c.blades {
-        pack(mut out, at, p)
-        at += WORDS
-        hi = std.f32.max(hi, p.pos.y + p.tip.length())
-    }
-    for p in c.veins {
-        pack(mut out, at, p)
-        at += WORDS
-    }
-    for p in c.water {
+    for p in c.wide_first() {
         pack(mut out, at, p)
         at += WORDS
     }
@@ -307,12 +247,5 @@ pub fn Cloud.pack_into(mut c: Cloud, mut out: [u32], mut counts: [u32], stir: bo
         pack(mut out, at, p)
         at += WORDS
     }
-    counts[0] = c.discs.len().to_u32()
-    counts[1] = c.blades.len().to_u32()
-    counts[2] = c.veins.len().to_u32()
-    counts[3] = c.water.len().to_u32()
-    counts[4] = c.falls.len().to_u32()
-    counts[5] = std.f32.to_bits(lo)
-    counts[6] = std.f32.to_bits(hi)
     1
 }

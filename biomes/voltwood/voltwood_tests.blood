@@ -3,30 +3,24 @@ namespace voltwood
 
 priv fn fits(v: math.Vec3, reach: f32) -> bool { v.x.abs() <= reach && v.y.abs() <= reach && v.z.abs() <= reach }
 
+priv fn sound_particle(p: Particle, reach: f32) -> bool { fits(p.pos, reach) && fits(p.tip, TIP_RANGE) && p.width > 0.0 && p.width < WIDTH_RANGE }
+
 priv fn whole(c: Cloud, reach: f32) -> bool {
-    for p in c.discs { if !fits(p.pos, reach) || !(p.width > 0.0 && p.width < 64.0) || p.kind > 5 { return false } }
-    for p in c.blades { if !fits(p.pos, reach) || !fits(p.tip, 8.0) || !(p.width > 0.0 && p.width < 64.0) { return false } }
-    for p in c.veins { if !fits(p.pos, reach) || !fits(p.tip, 8.0) { return false } }
+    for p in c.veins { if !sound_particle(p, reach) { return false } }
+    for p in c.falls { if !sound_particle(p, reach) { return false } }
     true
 }
 
-test "the ground is made of particles that fit their packed ranges" {
-    let c = tile_cloud(0, -1, 1)
-    assert c.discs.len() > 5000
-    assert whole(c, 300.0)
-}
-
-test "a shared shape is made of particles that fit their packed ranges" {
-    let c = shape(3)
-    assert c.discs.len() > 5000 && c.blades.len() > 1000 && c.veins.len() > 50
-    assert whole(c, 60.0)
+test "lightning, gold and spray fit their packed ranges" {
+    let (land, tree) = (carved_tile(0, -1, 1), carved_shape(3, 0))
+    assert land.veins.len() + land.falls.len() > 50 && whole(land, 300.0)
+    assert tree.veins.len() > 50 && whole(tree, 60.0)
 }
 
 test "the same place always grows the same, however far away it is" {
-    let a = tile_cloud(-40_000, 70_001, 3)
-    let b = tile_cloud(-40_000, 70_001, 3)
-    assert a.discs.len() == b.discs.len() && a.blades.len() == b.blades.len()
-    for i in 0..a.discs.len() { assert a.discs[i].pos.y == b.discs[i].pos.y }
+    let (a, b) = (carved_tile(-40_000, 70_001, 3), carved_tile(-40_000, 70_001, 3))
+    assert a.clay.dots.len() > 100 && a.clay.dots.len() == b.clay.dots.len()
+    for i in 0..a.clay.dots.len() { assert a.clay.dots[i].pos.y == b.clay.dots[i].pos.y }
 }
 
 test "there is land everywhere: every square kilometre holds trees and stones" {
@@ -46,8 +40,10 @@ test "the camera starts above firm ground" {
 
 test "a buffer that is too small is refused" {
     let words: [u32; 8] = [0; 8]
-    let counts: [u32; 8] = [0; 8]
-    assert shape_into(mut words, mut counts, 5) == 0
+    let index: [u32; 8] = [0; 8]
+    let loose: [u32; 8] = [0; 8]
+    let counts: [u32; 9] = [0; 9]
+    assert standing(mut words, mut index, mut loose, mut counts, 5, 0) == 0
 }
 
 test "carved shapes only join corners that exist, and point every corner somewhere" {
@@ -223,7 +219,6 @@ test "cliffs and ground are one closed skin without folds" {
         for level in [0u32, 1, 2] {
             let t = Tile.survey(tx, tz, level, PATCH)
             let c = Cloud.new(1)
-            c.carved = true
             t.carve(mut c)
             let edges: Map<(u32, u32), i32> = Map.new()
             for list in [0u64, 1] {
@@ -442,7 +437,6 @@ test "nothing that grows dips into the ground or through a stone" {
 
 test "a stone is closed at its top and sides, and faces outward" {
     let c = Cloud.new(5)
-    c.carved = true
     boulder_carved(mut c, math.Vec3.ZERO, 1.0, 11)
     let first = c.clay.faces.len()
     pebble(mut c, v3(9.0, 0.0, 0.0), 1.0, 12)

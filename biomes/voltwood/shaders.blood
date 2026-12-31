@@ -90,197 +90,6 @@ vec3 gust(vec3 w){
 }
 """
 
-// What a particle hands to its pixels, packed tightly: millions of them pass through the graphics memory each frame.
-const HAND: str = """
-flat out uvec4 vA; flat out uvec4 vB;
-void hand(vec3 n,uint kind,vec3 alb,vec4 lit,vec4 fog,float seed){
-  vA=uvec4(packSnorm2x16(n.xy),packSnorm2x16(vec2(n.z,float(kind)/8.)),packUnorm2x16(alb.rg),packUnorm2x16(vec2(alb.b,lit.x)));
-  vB=uvec4(packHalf2x16(lit.yz),packHalf2x16(vec2(lit.w,fog.a)),packHalf2x16(fog.rg),packHalf2x16(vec2(fog.b,seed)));
-}
-"""
-
-const TAKE: str = """
-flat in uvec4 vA; flat in uvec4 vB;
-vec3 vN, vAlb; vec4 vLit, vAir; uint vKind; float vSeed;
-void take(){
-  vec2 a=unpackSnorm2x16(vA.x), b=unpackSnorm2x16(vA.y), c=unpackUnorm2x16(vA.z), d=unpackUnorm2x16(vA.w);
-  vec2 e=unpackHalf2x16(vB.x), f=unpackHalf2x16(vB.y), g=unpackHalf2x16(vB.z), h=unpackHalf2x16(vB.w);
-  vN=normalize(vec3(a,b.x)+1e-5); vKind=uint(b.y*8.+.5); vAlb=vec3(c,d.x); vLit=vec4(d.y,e,f.x); vAir=vec4(g,h.x,f.y); vSeed=h.y;
-}
-"""
-
-const DISC_VS: str = """
-out vec3 vP; out vec2 vUv;
-void main(){
-  vec3 p=stand(aPos)*uStand.z+uOrigin;
-  vec3 n=normalize(stand(aNor));
-  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
-  float dist=length(p);
-  // What faces away lies behind what faces the camera.
-  if(uStand.w>=0.&&aKind!=5u&&dot(n,p)>.35*dist){ gl_Position=vec4(2.,2.,2.,1.); return; }
-  float r=max(aWide*64.*uStand.z*uThin,.75*dist/PX);
-  vec3 face=aKind==5u?-p/dist:n;
-  vec3 t=normalize(cross(face,abs(face.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.)));
-  vec3 b=cross(face,t);
-  vP=p+(t*q.x+b*q.y)*r;
-  hand(n,aKind,aCol.rgb*aCol.rgb,vec4(aCol.a,aMisc.z,aMisc.x*power(aPos.y),aMisc.y),air(p),0.);
-  vUv=q;
-  gl_Position=VP()*vec4(vP,1.);
-}
-"""
-
-const DISC_FS: str = """
-uniform sampler3D uGrain;
-in vec3 vP; in vec2 vUv; out vec4 o;
-uniform vec3 uOrigin; uniform vec3 uWorld; uniform vec4 uStand;
-void main(){
-  float d=dot(vUv,vUv);
-  // Whole until the last pixel of the rim: small discs that overlap must add up to a solid surface.
-  float a=clamp((1.-d)/max(fwidth(d),1e-4)+.5,0.,1.);
-  if(a<.02) discard;
-  take();
-  vec3 v=normalize(-vP);
-  vec3 c;
-  // Its place on the ground, or on the shape it belongs to, for the grain.
-  vec3 w=vP-uOrigin, vW=uStand.w<0.?w+uWorld:vec3(w.x*uStand.x-w.z*uStand.y,w.y,w.z*uStand.x+w.x*uStand.y)/uStand.z;
-  if(vKind==5u){ c=vAlb*vLit.w*9.*(1.-d)*(1.-d); }
-  else {
-    vec4 g=texture(uGrain,vW*2.3), h=texture(uGrain,vW.zxy*.47+.37);
-    float rough=vKind==3u?.42:(vKind==2u?1.5:(vKind==4u?.12:1.15));
-    vec3 n=normalize(vN+((g.rgb-.5)*1.5+(h.rgb-.5)*1.5)*rough);
-    if(vKind==4u) n=vN;
-    float dist=length(vP), close=smoothstep(14.,4.,dist);
-    vec4 f=vec4(.5);
-    if(close>0.&&vKind!=4u){ f=mix(f,texture(uGrain,vW.yzx*8.7+.11),close); n=normalize(n+(f.rgb-.5)*1.6*rough); }
-    float grain=vKind==4u?.75+.5*g.a:mix(.3,1.65,g.a)*mix(.35,1.6,h.a);
-    // Hairline cracks and pits.
-    if(vKind<2u) grain*=(.30+.70*smoothstep(.0,.09,abs(h.a-.47)))*(.55+.45*smoothstep(0.,.10,abs(g.a-.52)));
-    grain*=.25+1.5*f.a;
-    vec3 alb=vAlb*grain;
-    float ndl=dot(n,MOON);
-    float lit=vKind==2u?sat(ndl*.6+.4):sat(ndl*.85+.15);
-    vec3 e=MOONLIGHT*vLit.x*lit*.55+dome(n)*vLit.y*2.1;
-    e+=FLASH*vec3(.55,.75,1.)*1.5*sat(dot(n,FLASHDIR)*.6+.4)*vLit.y;
-    e+=VOLT*vLit.z*vLit.z*5.5+VOLT*vLit.z*1.1+GOLD*(vLit.w*vLit.w*3.8+vLit.w*.5)*(vKind==4u?.12:1.);
-    c=alb*e;
-    // Wet stone and bark catch the moon and the sky.
-    float wet=vKind==0u?.26:(vKind==1u?.22:(vKind==3u?1.:.04));
-    wet*=.15+1.5*h.a*g.a;
-    vec3 half_=normalize(v+MOON);
-    float s=pow(sat(dot(n,half_)),70.)*vLit.x;
-    float fr=pow(1.-sat(dot(n,v)),4.);
-    vec3 r=reflect(-v,n);
-    c+=wet*(MOONLIGHT*s*.85+dome(r)*(.035+.75*fr)*vLit.y+VOLT*vLit.z*vLit.z*.45+GOLD*vLit.w*vLit.w*.25);
-    if(vKind==4u) c+=vAlb*vec3(1.,.40,.09)*(.02+.62*vLit.w*vLit.w)*(.6+.8*fr)+vAlb*fr*.05;
-  }
-  c=mix(c,vAir.rgb,vAir.a);
-  o=vec4(squeeze(c),a);
-}
-"""
-
-const BLADE_VS: str = """
-out vec3 vP; out vec2 vUv;
-uniform float uStep;
-void main(){
-  vec3 p=stand(aPos)*uStand.z+uOrigin, tip=stand(aTip*8.)*uStand.z, n=normalize(stand(aNor));
-  float t=float(gl_VertexID>>1)*uStep;
-  float side=float(gl_VertexID&1)*2.-1.;
-  float len=length(tip);
-  vec3 w=gust(uStand.w<0.?aPos+uWorld:p+EYE)*aMisc.w;
-  bool flat_=aKind==1u||aKind==2u;
-  vec3 bend=w*len*(aKind==1u?.5:.35);
-  // Leaves hang in a slight curve.
-  if(flat_) bend+=n*len*-.16;
-  vec3 P=p+w*.10*(flat_?1.:0.)+tip*t+bend*t*t;
-  vec3 dir=tip+2.*bend*t;
-  float dist=length(P); vec3 v=-P/max(dist,1e-3);
-  vec3 across=flat_?normalize(cross(dir,n)+1e-5):normalize(cross(dir,v)+1e-5);
-  float wide=max(aWide*64.*uStand.z*(uStand.w<0.&&aKind==2u?1.:uThin),(flat_?1.1:.8)*dist/PX);
-  float taper=flat_?1.:(aKind==3u?1.-.35*t:1.-.88*t);
-  P+=across*side*wide*.5*taper;
-  vec3 alb=aCol.rgb*aCol.rgb;
-  if(aKind==0u) alb*=.45+.95*t;
-  hand(flat_&&dot(n,v)<0.?-n:n,aKind,alb,vec4(aCol.a,aMisc.z*(aKind==0u?.45+.55*t:1.),aMisc.x*(aKind==2u?1.:power(aPos.y)),aMisc.y),air(P),fract(float(gl_InstanceID)*.61803));
-  vP=P; vUv=vec2(side,t);
-  gl_Position=VP()*vec4(P,1.);
-}
-"""
-
-const BLADE_FS: str = """
-in vec3 vP; in vec2 vUv; out vec4 o;
-void main(){
-  take();
-  float e=abs(vUv.x), t=vUv.y, a;
-  vec3 v=normalize(-vP), n=vN, alb=vAlb, glow=vec3(0.);
-  if(vKind==1u){
-    // A feather: broad below the middle, pointed, its edge cut by a few splits and rimmed with gold.
-    float shape=1.05*pow(sat(t*1.04),.42)*pow(sat(1.-t),.55)*1.28;
-    float barb=fract((t*1.0-e*.34)*11.+vSeed*7.);
-    float fw=max(fwidth(e),1e-4);
-    float fine=smoothstep(.30,.04,fw);
-    shape-=.10*smoothstep(.80,1.,barb)*fine;
-    a=clamp((shape-e)/fw+.5,0.,1.);
-    if(a<.02) discard;
-    float in_=(shape-e);
-    float rim=smoothstep(.17,.04,in_)*smoothstep(.25,.75,t);
-    rim=max(rim,smoothstep(.78,.98,t));
-    float rib=smoothstep(.10,.02,e)*fine;
-    alb=mix(alb*(.72+.55*barb*fine),vec3(.95,.50,.15),rim*.85);
-    alb=mix(alb,vec3(.80,.45,.18),rib*.5);
-    n=normalize(vN+vec3(.35*sign(vUv.x)*e,0.,0.));
-    glow=vec3(1.,.46,.12)*(rim*.055+rib*.008);
-  } else if(vKind==2u){
-    // One leaflet of a fern, brighter toward its tip and along its middle.
-    float lobes=abs(fract(t*7.+.2-e*.5)-.5)*2.;
-    float shape=pow(sat(1.-t),.6)*(.45+.55*smoothstep(0.,.2,t))*(.42+.58*smoothstep(.85,.35,lobes));
-    float teeth=0.;
-    a=clamp((shape-teeth-e)/max(fwidth(e),1e-4)+.5,0.,1.);
-    if(a<.02) discard;
-    glow=vAlb*vec3(.45,1.,1.2)*(.06+.70*vLit.z*vLit.z)*(.35+.65*t)*(.35+1.3*pow(1.-e,3.));
-    alb*=.6;
-  } else {
-    a=clamp((1.-e)/max(fwidth(e),1e-4),0.,1.);
-    if(a<.02) discard;
-  }
-  float ndl=dot(n,MOON);
-  vec3 l=MOONLIGHT*vLit.x*(sat(ndl*.7+.3)*.55+.25*pow(sat(dot(v,-MOON)),3.))+dome(n)*vLit.y*2.1;
-  l+=FLASH*vec3(.55,.75,1.)*1.4*vLit.y;
-  float vz=vKind==2u?0.:vLit.z;
-  l+=VOLT*(vz*vz*5.5+vz*1.1)+GOLD*(vLit.w*vLit.w*3.8+vLit.w*.5);
-  vec3 c=alb*l+glow;
-  vec3 h=normalize(v+MOON);
-  float s=pow(sat(abs(dot(n,h))),30.)*vLit.x;
-  c+=MOONLIGHT*s*(vKind==1u?.30:(vKind==3u?.08:.04));
-  c=mix(c,vAir.rgb,vAir.a);
-  o=vec4(squeeze(c),a);
-}
-"""
-
-const VEIN_VS: str = """
-out vec3 vC; out vec2 vUv; flat out vec4 vAir;
-void main(){
-  vec3 p=stand(aPos)*uStand.z+uOrigin, tip=stand(aTip*8.)*uStand.z;
-  if(uStand.w>=0.) p+=swing(aPos,p);
-  float t=float(gl_VertexID>>1), side=float(gl_VertexID&1)*2.-1.;
-  bool gold=aMisc.y>.5;
-  vec3 P=p+tip*t;
-  float dist=length(P); vec3 v=-P/max(dist,1e-3);
-  // Far ground draws its gold broader to keep it visible; seen close while the finer ground still grows, it must stay a vein.
-  float wide=aWide*64.*uStand.z; if(gold) wide=min(wide,.030+.0035*dist)*(.75+.35*sin(aMisc.x*97.));
-  float w=max(wide,1.3*dist/PX);
-  // A line too thin to see keeps its light by growing dimmer as it is drawn wider.
-  float keep=min(1.,wide/w*2.2);
-  vec3 across=normalize(cross(tip,v)+1e-6);
-  P+=across*side*w*.5+v*.02;
-  float s=gold?.42+1.25*exp(-fract(aMisc.x-TIME*.10)*7.)+.12*sin(TIME*5.+aMisc.x*60.):surge(aMisc.x*(uStand.w<0.?1.:1.),max(uStand.w,0.));
-  // Gold in the ground is a vein of embers, and from far away only a hint.
-  vec3 col=gold?vec3(1.,.42,.09)*1.25*mix(1.,.15,smoothstep(40.,170.,dist)):vec3(.10,.68,1.)*2.6;
-  vC=col*aMisc.w*s*keep;
-  vAir=air(P); vAir.a*=.55; vUv=vec2(side,t);
-  gl_Position=VP()*vec4(P,1.);
-}
-"""
-
 const VEIN_FS: str = """
 in vec3 vC; in vec2 vUv; flat in vec4 vAir; out vec4 o;
 void main(){
@@ -396,23 +205,9 @@ void main(){
 }
 """
 
-const WATER_VS: str = """
-out vec3 vP; out vec3 vW; flat out vec4 vLit; flat out float vDeep;
-void main(){
-  vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
-  vP=aPos+uOrigin+vec3(q.x,0.,q.y)*aWide*64.;
-  vW=vP-uOrigin+uWorld; vLit=vec4(aCol.a,aMisc.z,aMisc.x,aMisc.y); vDeep=aMisc.w;
-  gl_Position=VP()*vec4(vP,1.);
-}
-"""
-
 const WATER_FS: str = """
 uniform sampler3D uGrain; uniform sampler2D uScene; uniform sampler2D uDepth; uniform vec2 uSize;
-#ifdef MESH
 in vec3 vP; in vec3 vW; in vec4 vLit; in float vDeep; in float vFoam; in vec2 vRun; out vec4 o;
-#else
-in vec3 vP; in vec3 vW; flat in vec4 vLit; flat in float vDeep; out vec4 o;
-#endif
 void main(){
   vec2 px=gl_FragCoord.xy/uSize;
   float here=1./gl_FragCoord.w, back=depthOf(texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r);
@@ -421,7 +216,6 @@ void main(){
   float calm=1./(1.+dist*.03);
   vec3 g1=texture(uGrain,vec3(vW.xz*.16+TIME*vec2(.010,.006),TIME*.030)).rgb-.5, g2=texture(uGrain,vec3(vW.zx*.55-TIME*vec2(.013,.02),TIME*.05+.4)).rgb-.5;
   vec2 dent=(g1.xy*.050+g2.xy*.030)*calm; float froth=0., crest=0.;
-#ifdef MESH
   // A stream carries its surface along: two pictures of it take turns, each starting anew while the other is seen.
   float run=length(vRun); run=run<.06?0.:run;
   if(run>0.){
@@ -440,7 +234,6 @@ void main(){
   // Now and then a drop falls from the leaves and draws a ring.
   { vec2 cell=floor(vW.xz/1.7); float id=hash(cell), beat=TIME*.17+id*7., age=fract(beat)*5.9; vec2 mid=(cell+.5+(vec2(hash(cell+floor(beat)+3.1),hash(cell+floor(beat)+7.7))-.5)*.35)*1.7, d=vW.xz-mid;
     float r=length(d), ring=(r-age*.34); if(age<1.8&&id>.35){ float w=exp(-ring*ring*900./(1.+dist*.4))*(1.-age/1.8)*smoothstep(.85,.6,r); dent+=d/max(r,.01)*w*.35*calm; crest+=w*.30; } }
-#endif
   vec3 n=normalize(vec3(dent.x,1.,dent.y));
   // What lies under the surface, bent a little and drowned with depth.
   float gap=max(0.,back-here);
@@ -481,14 +274,12 @@ void main(){
   c=mix(loosen(texelFetch(uScene,ivec2(px*vec2(textureSize(uScene,0))),0).rgb)*.8,c,smoothstep(0.,.05,gap+.004));
   // A thin bright line where it touches the shore.
   float edge=gap+(g2.x+g1.y)*.05+.012*sin(TIME*1.1+g1.z*20.); c+=MOONLIGHT*.13*smoothstep(.01,.03,edge)*smoothstep(.07,.03,edge)*smoothstep(-.06,.10,g1.z+g2.z*.5);
-#ifdef MESH
   // White water: thick where a fall lands, in torn streaks where a stream runs, a line on the crest of a wave.
   float lace=smoothstep(-.10,.16,g2.y+g1.z*.6);
   c=mix(c,vec3(.27,.37,.41)*(1.+2.*FLASH),sat(froth*(.45+.55*lace))*.85*smoothstep(0.,.04,gap));
   c+=vec3(.10,.16,.19)*crest*(1.-sat(froth));
   // The moon breaks on every small slope that faces it.
   float glint=pow(sat(dot(normalize(v+MOON),normalize(vec3(dent.x*9.+(g2.z)*.10,1.,dent.y*9.+(g1.z)*.10)))),420.); c+=MOONLIGHT*smoothstep(.10,.95,glint)*.13*vLit.y;
-#endif
   vec4 a=air(vP);
   o=vec4(squeeze(mix(c,a.rgb,a.a)),1.);
 }
@@ -1102,18 +893,11 @@ pub fn shader(id: u32) -> str {
     let shape = "$head$COMMON\n$body"
     let skin = "$head$COMMON\n$paint"
     match id {
-        0 => "$full$VERT\n$HAND\n$DISC_VS",
-        1 => "$full$TAKE\n$DISC_FS",
-        2 => "$full$VERT\n$HAND\n$BLADE_VS",
-        3 => "$full$TAKE\n$BLADE_FS",
-        4 => "$full$VERT\n$VEIN_VS",
         5 => "$skin$VEIN_FS",
         6 => "$head$FULL_VS",
         7 => "$full$SKYLOOK\n$SKY_FS",
         8 => "$full$PUFF_VS",
         9 => "$full$PUFF_FS",
-        10 => "$full$VERT\n$WATER_VS",
-        11 => "$full$SKYLOOK\n$WATER_FS",
         12 => "$shape$VERT\n$FALL_VS",
         13 => "$skin$FALL_FS",
         14 => "$shape$MIST_VS",
@@ -1130,7 +914,7 @@ pub fn shader(id: u32) -> str {
         31 => "$skin$CARVED_FS",
         32 => "$head#define LEAF\n$COMMON\n$paint$CARVED_FS",
         33 => "$shape$FIND\n$STREAM_VS",
-        34 => "$head#define MESH\n$COMMON\n$paint$SKYLOOK\n$WATER_FS",
+        34 => "$head$COMMON\n$paint$SKYLOOK\n$WATER_FS",
         35 => "$shape$FIND\n$SHEET_VS",
         36 => "$skin$SHEET_FS",
         37 => "$head#define FADE\n$COMMON\n$paint$CARVED_FS",

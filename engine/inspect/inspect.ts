@@ -1,4 +1,4 @@
-// The page that shows one thing alone: turn it, look at its joints or parts, compare it with its picture.
+// The page that shows one thing alone: turn it, look at its parts, compare it with its picture.
 //
 // `it` is what is shown:
 //   title, inspiration   its name, and the address of its picture if it has one
@@ -7,7 +7,6 @@
 //   parts                [{ name, id }], each of which can be shown alone
 //   draw(view, w, h)     draws into the canvas `view`; `view` is like `home` with `part`, an id or -1,
 //                        and `time` in seconds
-//   bones(view, w, h)    joints as [{ x, y, name, parent }] in pixels of a w by h picture, if it has any
 //   toggles              [{ name, key }], buttons that run view[key] smoothly between 0 and 1; with `aside` it is then seen from the side
 //   angles               false leaves out the buttons for angles, where one turns it by hand
 //   panel                what stands below the object, or beside it on a wide screen, such as its name and its looks;
@@ -20,7 +19,7 @@
 const Inspect = ((it: Shown) => {
   type Eased = 'yaw' | 'pitch' | 'far' | Toggle;
   type Button = [label: string, act: (b: HTMLButtonElement) => void];
-  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, svg = $('bones'), body = document.body;
+  const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, body = document.body;
   const home = { pitch: 0, focus: [0, 0, 0] as Vec3, ...it.home }, near = it.near ?? home.far * .3, distant = it.distant ?? home.far * 2;
   const now: View = { ...home, focus: [...home.focus], part: -1, time: 0 }, goal: Pick<View, Eased> = { yaw: home.yaw, pitch: home.pitch, far: home.far };
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), STEEP = 1.5;
@@ -45,9 +44,8 @@ const Inspect = ((it: Shown) => {
     for (const a of angles) press(a, a === b);
   }]));
   if (angles.length) { press(angles[0], true); Look.one(angles[0].parentElement!); }
-  let rigged = false, shown = -1;
-  const extra: Button[] = [], { bones, parts, inspiration } = it;
-  if (bones) extra.push(['Rig', b => { rigged = !rigged; press(b, rigged); if (!rigged) svg.replaceChildren(); }]);
+  let shown = -1;
+  const extra: Button[] = [], { parts, inspiration } = it;
   let apart: HTMLButtonElement | null = null;
   const pick = (i: number) => { shown = i; now.part = i < 0 ? -1 : parts![i].id; if (apart) { apart.textContent = i < 0 ? 'Parts' : `Parts: ${parts![i].name}`; press(apart, i >= 0); } };
   if (parts?.length) extra.push(['Parts', b => { apart = b; pick(shown + 1 < parts.length ? shown + 1 : -1); }]);
@@ -114,18 +112,6 @@ const Inspect = ((it: Shown) => {
     if (z) zoom(Math.exp(z * dt * 1.2));
   };
 
-  const line = (a: Joint, b: Joint) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); for (const [k, v] of [['x1', a.x], ['y1', a.y], ['x2', b.x], ['y2', b.y]] as const) l.setAttribute(k, String(v)); return l; };
-  const skeleton = (bones: NonNullable<Shown['bones']>) => {
-    const w = canvas.clientWidth, h = canvas.clientHeight, js = bones(placed(w, h), w, h), out: SVGElement[] = [];
-    for (const [i, j] of js.entries()) if (j.parent !== i) { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.append(line(js[j.parent], j), line(js[j.parent], j)); out.push(g); }
-    for (const j of js) {
-      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('cx', String(j.x)); c.setAttribute('cy', String(j.y)); c.setAttribute('r', '5');
-      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('x', String(j.x + 9)); t.setAttribute('y', String(j.y - 7)); t.textContent = j.name;
-      out.push(c, t);
-    }
-    svg.replaceChildren(...out);
-  };
-
   // The readout is always on. Every particle is always drawn: only the resolution may ever give way, it
   // says so when it does, and it comes back if that did not help. A phone that saves power holds the page
   // at a steady 30 frames a second, which fewer pixels cannot change.
@@ -160,7 +146,6 @@ const Inspect = ((it: Shown) => {
     const w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     body.classList.toggle('many', !!it.whole?.()); it.draw(placed(w, h), w, h);
-    if (rigged && bones) skeleton(bones);
     if (++beats > 10) gaps.push(gap);
     if (gaps.length && t - renewed > 700) { const mean = show(); renewed = t; if (gaps.length > 8 || mean > 80) adapt(mean); gaps = []; }
     if (beats === 1) { $('note').style.opacity = '0'; Inspect.ready = true; }
