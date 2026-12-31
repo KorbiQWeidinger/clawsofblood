@@ -162,26 +162,24 @@ fn low_way(p: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hooza
 
 // ---- What each kind of ground does ----
 
-/// How fast he turns and stops on ice who is not sure there, in parts a second of what is missing.
+/// How fast he comes round on ice who is not sure there, in parts a second of what is missing.
 const SLIDES: f32 = 1.6
 
 /// How much faster or slower than his record says he is right now: by his own swiftness and by the ground he is on.
 pub fn Limbs.quick(m: Limbs, b: hoozap_moves.Bird) -> f32 { b.swift / SWIFT * m.pace }
 
 /// Takes note of the ground under somebody of form `of`: snow slows whoever is not at home in it, and on ice whoever is not
-/// sure there slides. Returns how fast and which way he may want to go there. `off` that he is in the air or holds on to something.
+/// sure there slides on the way he went and comes round slowly. Returns how fast and which way he may want to go there. `off` that he is in the air or holds on to something.
 pub fn Limbs.treads(mut m: Limbs, of: rules.Form, here: Lie, off: bool, go: f32, aim: f32, dt: f32) -> (f32, f32) {
     let pace = if off || !here.some { 1.0 } else { of.pace_on(here.kind, here.water - here.ground) }
     m.pace = if pace > 0.0 { pace } else { 1.0 }
-    if off || !here.some || here.kind != rules.ICY || of.sure {
+    // Who stands still or lets go of the stick sets off the way he wants at once.
+    if off || !here.some || here.kind != rules.ICY || of.sure || go < 0.05 || m.slid[0] < 0.05 {
         m.slid = [go, aim]
         return (go, aim)
     }
-    let k = hoozap_moves.ease(SLIDES, dt)
-    // Who stands still sets off the way he wants at once.
-    let way = if m.slid[0] < 0.05 { aim } else if go < 0.05 { m.slid[1] } else { m.slid[1] + around(m.slid[1], aim) * k }
-    m.slid = [m.slid[0] + (go - m.slid[0]) * k, way]
-    (m.slid[0], m.slid[1])
+    m.slid[1] += around(m.slid[1], aim) * hoozap_moves.ease(SLIDES, dt)
+    (go, m.slid[1])
 }
 
 // ---- Those who stay on the ground ----
