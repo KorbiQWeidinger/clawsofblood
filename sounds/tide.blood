@@ -1,0 +1,167 @@
+/// The six attacks of the water dragon. They follow the times of creatures/puddrake/moves: three balls leave after 0.16, 0.29 and
+/// 0.42 s, the dash rides from 0.16 to 0.71 s, the stamp falls at 0.34 s, the jet blows from 0.46 to 1.31 s, the pool turns from
+/// 0.42 to 2.8 s, and the great wave rises for 0.95 s and then rolls for 1.4 s.
+///
+/// Water is made of two things: a rush, which is noise in a wide band that never holds still, and bubbles, whose pitch climbs.
+namespace sounds
+
+/// Bubbles between `from` and `to`, dense at first. Large ones are low.
+priv fn Desk.bubbles(mut d: Desk, mut dice: Dice, from: f32, to: f32, count: u64, low: f32, high: f32, gain: f32, wide: f32) {
+    for _ in 0..count {
+        let u = dice.white() * 0.5 + 0.5
+        let k = dice.white() * 0.5 + 0.5
+        let hz = low * std.f32.pow(high / low, k)
+        drop(mut d, mix(from, to, u * u), hz, mix(0.11, 0.025, k), gain * mix(1.0, 0.35, k) * dice.between(0.4, 1.0), dice.white() * wide, 0.35)
+    }
+}
+
+/// Water that hits something: a slap, a body under it, spray that hisses out and bubbles after. `big` is 1 for a bucket.
+priv fn Desk.splash(mut d: Desk, mut dice: Dice, at: f32, big: f32, gain: f32, pan: f32) {
+    let long = 0.35 + 0.55 * big
+    let first = d.count(at)
+    let slap = Filter.new()
+    let spray = Filter.new()
+    for i in 0..d.count(long) {
+        let t = i.to_f32() / d.rate
+        let u = t / long
+        let body = slap.below(dice.white(), 260.0 + 4200.0 * std.f32.exp(-t * 16.0 / (0.4 + big)), d.rate) * std.f32.exp(-u * 5.5)
+        let mist = spray.around(dice.white(), 3600.0 - 1700.0 * u, 1.1, d.rate) * ramp(0.0, 0.10, u) * ramp(1.0, 0.15, u) * 0.55
+        d.add(first + i, (std.f32.tanh(body * 2.2) + mist) * ramp(0.0, 0.003, t) * ramp(1.0, 0.8, u) * gain, pan, 0.3)
+    }
+    d.drum(at, 170.0 - 60.0 * big, 78.0 - 34.0 * big, 0.16 + 0.5 * big, gain * (0.45 + 0.35 * big), 0.15, pan, 0.25)
+    d.bubbles(mut dice, at + 0.03, at + 0.15 + 0.6 * big, (8.0 + 22.0 * big).to_u64(), 320.0 - 120.0 * big, 1900.0, 0.34 * gain, 0.3 + 0.5 * big)
+}
+
+/// Water that runs: from `low` to `high` hertz, swelling until `peak` of its way. `rough` is how much it boils, `turn` how often a
+/// second it goes round the listener.
+priv fn Desk.torrent(mut d: Desk, mut dice: Dice, at: f32, long: f32, low: f32, high: f32, peak: f32, rough: f32, turn: f32, gain: f32) {
+    let first = d.count(at)
+    for side in 0..2 {
+        let deep = Filter.new()
+        let thin = Filter.new()
+        let slow = Filter.new()
+        for i in 0..d.count(long) {
+            let u = i.to_f32() / d.rate / long
+            slow.feed(dice.white(), 9.0, 1.0, d.rate)
+            let boil = std.f32.clamp(1.0 + 9.0 * rough * slow.low, 0.3, 1.8)
+            let round = if turn > 0.0 { std.f32.sin(std.f32.rem_euclid(i.to_f32() / d.rate * turn + side.to_f32() * 0.5, 1.0) * TAU) } else { 0.0 }
+            let hz = low * std.f32.pow(high / low, u) * boil * (1.0 + 0.35 * round)
+            let x = deep.around(dice.white(), hz, 0.9, d.rate) + thin.around(dice.white(), hz * 3.1, 1.2, d.rate) * 0.5
+            d.add(first + i, std.f32.tanh(x * 1.6) * boil * (1.0 + 0.45 * round) * ramp(0.0, peak, u) * ramp(1.0, peak, u) * gain, side.to_f32() * 1.6 - 0.8, 0.22)
+        }
+    }
+}
+
+/// Three round plops, each with a ball that whistles away, and three splashes where they land.
+priv fn plops(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.9, rate, false)
+    for k in 0..3 {
+        let at = 0.16 + 0.13 * k.to_f32()
+        let side = 0.35 * (k.to_f32() - 1.0)
+        drop(mut d, at - 0.02, 300.0 + 70.0 * k.to_f32(), 0.13, 1.7 * force, side, 0.25)
+        d.spark(at, 1500.0, 0.02, 0.8 * force, side, 0.2, k.to_u32() + 3)
+        d.rush(mut dice, at, 0.34, 2300.0, 900.0, 0.6, 0.15, 0.9 * force, side, side * 0.3)
+        d.splash(mut dice, at + 0.44, 0.18, 0.85 * force, side * 0.5)
+    }
+    d
+}
+
+/// The wave swells up under it, races past and breaks.
+priv fn surf(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.3, rate, false)
+    d.rush(mut dice, 0.0, 0.22, 220.0, 700.0, 0.8, 0.9, 1.0 * force, 0.0, 0.0)
+    d.torrent(mut dice, 0.08, 0.80, 380.0, 1050.0, 0.55, 0.5, 0.0, 1.5 * force)
+    d.rush(mut dice, 0.14, 0.62, 900.0, 3300.0, 0.7, 0.6, 1.3 * force, -0.8, 0.8)
+    d.bubbles(mut dice, 0.12, 0.74, 34, 260.0, 1600.0, 0.55 * force, 0.8)
+    d.splash(mut dice, 0.70, 0.7, 1.1 * force, 0.3)
+    d.bubbles(mut dice, 0.75, 1.7, 22, 260.0, 1500.0, 0.22 * force, 0.8)
+    d
+}
+
+/// A breath as it rears up, a heavy stamp, and a ring of water that runs off on both sides.
+priv fn stamp(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.5, rate, false)
+    d.rush(mut dice, 0.0, 0.32, 260.0, 900.0, 0.8, 0.8, 0.8 * force, 0.0, 0.0)
+    d.drum(0.34, 190.0, 41.0, 0.9, 1.5 * force, 0.5, 0.0, 0.3)
+    d.splash(mut dice, 0.34, 1.0, 1.1 * force, 0.0)
+    d.rush(mut dice, 0.36, 0.95, 2600.0, 420.0, 0.8, 0.12, 1.5 * force, -0.1, -1.0)
+    d.rush(mut dice, 0.36, 0.95, 2600.0, 420.0, 0.8, 0.12, 1.5 * force, 0.1, 1.0)
+    d
+}
+
+/// It draws breath, holds it for a moment, and then the jet comes hard and dense, with the water that falls from it.
+priv fn jet(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.6, rate, false)
+    d.rush(mut dice, 0.0, 0.42, 420.0, 1900.0, 0.5, 0.85, 1.0 * force, 0.0, 0.0)
+    d.bubbles(mut dice, 0.10, 0.44, 9, 260.0, 620.0, 0.30 * force, 0.2)
+    d.drum(0.46, 240.0, 64.0, 0.4, 1.0 * force, 0.8, 0.0, 0.2)
+    let first = d.count(0.46)
+    let core = Filter.new()
+    let hiss = Filter.new()
+    let push = Filter.new()
+    let slow = Filter.new()
+    let long: f32 = 1.0
+    for i in 0..d.count(long) {
+        let t = i.to_f32() / d.rate
+        slow.feed(dice.white(), 24.0, 1.0, d.rate)
+        let shake = std.f32.clamp(1.0 + 5.0 * slow.low, 0.5, 1.5)
+        let on = ramp(0.0, 0.03, t) * ramp(long, 0.80, t)
+        let hz = mix(1500.0, 1150.0, t) * shake
+        let x = std.f32.tanh(core.around(dice.white(), hz, 0.6, d.rate) * 3.2) * 0.75 + hiss.around(dice.white(), 4300.0, 1.0, d.rate) * 0.7 + std.f32.tanh(push.below(dice.white(), 150.0, d.rate) * 9.0) * 0.6
+        d.add(first + i, x * on * shake * force, 0.0, 0.2)
+    }
+    // Where it strikes, spray flies all the time.
+    for k in 0..5 { d.splash(mut dice, 0.68 + 0.17 * k.to_f32(), 0.25, 0.5 * force, 0.5 * std.f32.sin(k.to_f32() * 2.1)) }
+    d.bubbles(mut dice, 1.35, 2.2, 20, 300.0, 1700.0, 0.26 * force, 0.7)
+    d
+}
+
+/// The water goes round and round, deeper and faster, and is swallowed at the end.
+priv fn swirl(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.9, rate, false)
+    d.bubbles(mut dice, 0.0, 0.4, 8, 240.0, 700.0, 0.34 * force, 0.4)
+    d.splash(mut dice, 0.42, 0.5, 0.7 * force, 0.0)
+    d.torrent(mut dice, 0.38, 2.5, 640.0, 300.0, 0.35, 0.35, 1.7, 1.5 * force)
+    d.torrent(mut dice, 0.38, 2.5, 150.0, 95.0, 0.5, 0.6, 0.85, 1.1 * force)
+    for k in 0..30 { drop(mut d, 0.6 + 0.07 * k.to_f32(), mix(520.0, 210.0, k.to_f32() / 30.0) * dice.between(0.85, 1.2), 0.08, 0.62 * force, std.f32.sin(k.to_f32() * 0.75) * 0.8, 0.3) }
+    // The last gulp.
+    drop(mut d, 2.82, 150.0, 0.24, 1.3 * force, 0.0, 0.3)
+    drop(mut d, 2.98, 210.0, 0.15, 0.8 * force, 0.15, 0.3)
+    d.bubbles(mut dice, 3.0, 3.5, 10, 280.0, 900.0, 0.24 * force, 0.4)
+    d
+}
+
+/// The ground hums while the sea draws back; then a wall of water rolls over everything and runs out in foam.
+priv fn wall(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(5.2, rate, false)
+    d.torrent(mut dice, 0.0, 1.5, 55.0, 130.0, 0.72, 0.4, 0.0, 1.5 * force)
+    d.rush(mut dice, 0.0, 0.95, 1500.0, 380.0, 0.8, 0.5, 0.7 * force, 0.0, 0.0)
+    d.drum(0.95, 120.0, 32.0, 2.2, 1.3 * force, 0.3, 0.0, 0.3)
+    d.torrent(mut dice, 0.80, 2.7, 210.0, 420.0, 0.35, 0.5, 0.0, 2.3 * force)
+    d.rush(mut dice, 0.95, 2.4, 900.0, 2400.0, 0.9, 0.35, 1.5 * force, -0.5, 0.6)
+    d.splash(mut dice, 1.35, 1.0, 1.0 * force, -0.5)
+    d.splash(mut dice, 1.80, 1.0, 1.2 * force, 0.5)
+    d.splash(mut dice, 2.30, 1.0, 0.9 * force, 0.0)
+    d.bubbles(mut dice, 0.95, 3.0, 90, 150.0, 1400.0, 0.70 * force, 0.9)
+    // Foam that settles.
+    d.rush(mut dice, 2.3, 2.6, 3300.0, 1900.0, 1.2, 0.1, 0.7 * force, 0.3, -0.2)
+    d.bubbles(mut dice, 2.4, 4.6, 40, 280.0, 2000.0, 0.20 * force, 0.9)
+    d
+}
+
+/// The sound of attack `id`: 0 Drop Shot, 1 Wave Dash, 2 Ring Wave, 3 Tide Jet, 4 Whirlpool, 5 Tsunami.
+pub fn tide(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let force = mix(0.6, 1.1, strength)
+    let dice = Dice.new(seed)
+    let d = match id {
+        0 => plops(force, mut dice, rate),
+        1 => surf(force, mut dice, rate),
+        2 => stamp(force, mut dice, rate),
+        3 => jet(force, mut dice, rate),
+        4 => swirl(force, mut dice, rate),
+        _ => wall(force, mut dice, rate),
+    }
+    d.travel(metres, 160.0)
+    d.hall(if id == 5 { 2.6 } else { 1.3 }, 1.0, 4200.0)
+    d
+}

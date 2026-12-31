@@ -8,6 +8,8 @@ declare const SLITHER: string;
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
+  /** What each attack sounds like, by its number in book.blood. */
+  const CRIES: Record<number, string> = { 32: 'snake.spit', 33: 'snake.lunge', 34: 'snake.wave', 35: 'snake.eruption', 36: 'snake.portal', 37: 'snake.breath', 38: 'snake.meteor' };
   try {
     const x = (await WebAssembly.instantiate(bytesOf(SLITHER), {})).instance.exports as unknown as SlizzleMovesModule; x.__wasm_call_ctors?.();
     const NAMES = ['slizzle', 'scorchiss', 'infernaconda'], read = reader(x as unknown as BloodModule), program = (id: number) => programOf(gl, read((at, n) => x.slizzle_moves_shader(id, at, n)), read((at, n) => x.slizzle_moves_shader(id + 1, at, n)));
@@ -25,8 +27,8 @@ declare const SLITHER: string;
       if (id) x.slizzle_moves_end(id);
       id = x.slizzle_moves_start(stage, move.id); if (!id) throw Error('no such move');
     };
-    const go = (dt: number) => { for (let left = dt; left > 0; left -= .1) x.slizzle_moves_go(id, Math.min(left, .1)); if (!x.slizzle_moves_see(id, at, SEEN)) throw Error('the move is gone'); seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; };
-    let form = await formOf(stage); start(); go(1 / 60);
+    const go = (dt: number) => { for (let left = dt; left > 0; left -= .1) x.slizzle_moves_go(id, Math.min(left, .1)); if (!x.slizzle_moves_see(id, at, SEEN)) throw Error('the move is gone'); seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; if (seen[25] && !Inspect.held) window.Sound?.play(CRIES[seen[25]]); };
+    let form = await formOf(stage); start(); go(1 / 60); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
 
     // How much the camera has to take in, by form.
     const SIZE = [.62, 1, 1.5], home = { yaw: 1.1, pitch: .14, far: 10, focus: [0, 0, 0] as Vec3 };

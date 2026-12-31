@@ -144,6 +144,7 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
+- **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
 ## Attacks
