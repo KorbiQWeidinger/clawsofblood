@@ -192,7 +192,7 @@ const Title = (() => {
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
-    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here(); burst = Math.random(); dye = glows ? glows.split(' ').map(v => (+v / 255) ** 2.2) : who.tint;
+    kind = 'ride'; t = 0; placed = opened = -1; spot = next = null; Left.here(); burst = Math.random(); dye = Drop.blood.clears.map(v => v ** 2.2);
     const f = friends(); if (together) void f?.join(); else if (f?.agreed) f.leave();
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     // The drop bursts: beads of it fly to all sides.
