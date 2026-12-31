@@ -62,7 +62,7 @@ pub struct Attack {
     /// Seconds since it began, now and before the last step.
     pub time: f32 = 1000.0
     pub before: f32 = 1000.0
-    /// Where its mouth was when it began, the way the attack goes and how far; `ground` is how high its soles were.
+    /// Where its mouth was when it began, the way the attack goes and how far; `ground` is how high its soles were, or what an attack that needs a surface rises from.
     pub from: [f64; 3] = [0.0; 3]
     pub ground: f64 = 0.0
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
@@ -75,6 +75,8 @@ pub struct Attack {
     pub might: f32 = 1.0
     /// How high it goes, for attacks that need to know.
     pub high: f32 = 0.0
+    /// It can't work here: it is tried, nothing comes of it, and nobody is hit.
+    pub fails: bool = false
 }
 
 /// A number from 0 to 1 for part `i` of attack `mark` on target `who`. Whole numbers only, so that no device rounds differently.
@@ -104,12 +106,16 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
     [d.x + (sy * ahead * f.unit).to_f64(), d.y + (up * f.unit).to_f64(), d.z - (cy * ahead * f.unit).to_f64()]
 }
 
-/// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it.
-pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life]) -> bool {
+/// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it. `near` decides
+/// whether it can work here.
+pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
     let k = facts(kind)
-    if a.kind != 0 && a.time < a.facts.busy || d.stamina < k.cost || d.worn { return false }
-    d.stamina -= k.cost
-    a.cast(kind, k, Caster { from: d.mouth(), ground: d.y, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    let fails = !rules.works(k.needs, d.y.to_f32() - near.below(), draft(form(d.form)))
+    let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
+    if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
+    d.stamina -= cost
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: d.mouth(), ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    a.fails = fails
     true
 }
 /// How attack `kind` of this book aims. A wave runs along the ground or the water, and so does whoever rides one, unless it flies.
@@ -154,7 +160,7 @@ pub fn Attack.cast(mut a: Attack, kind: u32, k: rules.Facts, by: Caster, aim: Ai
 pub fn Attack.step(mut a: Attack, mut d: Dragon, dt: f32) -> f32 {
     a.before = a.time
     a.time += dt
-    if a.kind == WAVE_DASH { return a.ride(mut d, dt) }
+    if a.kind == WAVE_DASH && !a.fails { return a.ride(mut d, dt) }
     dt
 }
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > a.facts.lasts }
@@ -172,7 +178,7 @@ pub fn Attack.to(a: Attack, l: Life) -> math.Vec3 { v3((l.x - a.from[0]).to_f32(
 
 /// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
 pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
-    if a.kind == 0 || l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
+    if a.kind == 0 || a.fails || l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
     let (parts, missed, push, stun) = match a.kind {
         DROP_SHOT => a.drop_shot(l),
         WAVE_DASH => a.wave_dash(l),
@@ -195,13 +201,13 @@ pub fn Attack.take(a: Attack, parts: u32, missed: bool, push: math.Vec3, stun: f
 
 /// What the page and the game draw from: 16 numbers.
 ///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target
-///     7 to 9 where it began, seen from (x, y, z)   10 how high the ground was there, seen from y   11 the unit of the attacker   12 its number   13 windup   14 lasts   15 how high it goes
+///     7 to 9 where it began, seen from (x, y, z)   10 how high the ground was there, seen from y   11 the unit of the attacker   12 its number   13 windup   14 lasts   15 how high it goes, -1 if it fails
 pub const SHOWN: u64 = 16
 pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
     let k = a.facts
     let all: [f32; 16] = [
         if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, a.finds.to_f32(),
-        (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), a.unit, (a.mark % 97).to_f32(), k.windup, k.lasts, a.high,
+        (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), a.unit, (a.mark % 97).to_f32(), k.windup, k.lasts, if a.fails { -1.0 } else { a.high },
     ]
     for i in 0..16 { out[at + i] = all[i] }
 }
