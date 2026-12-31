@@ -4,7 +4,7 @@ A 3D action game in the browser, written in [Blood](https://github.com/anomalyco
 `DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
 made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for Claude.
 
-The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome in the game, Voltwood, and flying. A second biome, Coralmere, can be looked at on its own pages.
+The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome in the game, Voltwood, and flying. Other biomes, among them Coralmere and Rimefall, can be looked at on their own pages.
 The first version, with its world, nine creatures and menus, is on the branch
 [`existing-game`](https://github.com/KorbiQWeidinger/clawsofblood/tree/existing-game).
 

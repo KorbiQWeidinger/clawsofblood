@@ -19,7 +19,9 @@
       const r = Math.min(small ? 1.76 : 2, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       world.draw(w, h);
-      if (!shown) { if (world.growing) { note.textContent = `Growing Rimefall ${Math.floor(100 * world.grown)}%`; return; } shown = true; note.textContent = ''; }
+      if (!shown) { if (world.growing) { note.textContent = `Growing Rimefall ${Math.floor(100 * world.grown)}%`; return; } shown = true; note.textContent = ''; window.Sound?.scene('fjord'); }
+      // The wind blows in long gusts, as `air` in place.blood has it.
+      window.Sound?.keep('fjord.wind', { strength: .6 + .3 * Math.sin(world.clock * .31 + cam.x * .013 + cam.z * .009) });
       if (gap < 250) {
         // Late pictures are answered with fewer pixels; what did not help is taken back.
         gaps.push(gap); ema += (gap - ema) * .06; wait -= gap;

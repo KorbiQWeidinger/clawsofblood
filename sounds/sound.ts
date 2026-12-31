@@ -86,13 +86,16 @@ var Sound = (() => {
     'magmole.quake': { id: 34, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
+    'fjord.ice': { id: 36, when: 'The ice of the fjord cracks, somewhere far out', level: .7, strength: .6, metres: 120, gap: 8 },
   };
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
+    'fjord.wind': { id: 35, when: 'The wind over the ice of Rimefall', level: .5, strength: 0, reach: 70 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
+    fjord: { often: { event: 'fjord.ice', from: 12, to: 40, metres: [50, 260] } },
     hoozap: { often: { event: 'hoozap.idle', from: 18, to: 45 } },
     start: { id: 4, when: 'Start screen', level: .7, later: true },
     fight: { id: 5, when: 'Fights', level: .65, later: true },
