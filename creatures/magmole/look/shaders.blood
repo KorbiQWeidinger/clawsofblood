@@ -83,6 +83,12 @@ void main(){
     // The coat: plum in the shade, warm brown in the light.
     float u=vKind==3?sat(vSpot.x):.12, own=vKind==3?vSeed:.5, e=length(vec3(abs(vAt.x),vAt.yz)-EYE_AT.xyz)/EYE_AT.w; sky_=mix(.42,1.,vLeaf.x);
     mid=mix(vec3(.120,.052,.056),vec3(.262,.120,.104),smoothstep(0.,.85,u))*mix(.84,1.16,own); dark=mix(vec3(.050,.020,.032),vec3(.125,.048,.052),u); light=mix(vec3(.22,.105,.095),vec3(.50,.262,.215),smoothstep(.1,1.,u))*mix(.9,1.1,own);
+    // Every lock is dark where it grows from under the one before it, and has a thin worn edge toward its tip. The coat is not one brown all over.
+    float worn=0.; if(vKind==3){
+      float wide=u<.45?mix(.6,1.,u/.45):(1.-u)/.55, e_=abs(vSpot.y)/max(wide,.05), root=smoothstep(.34,.0,u); worn=smoothstep(.55,.95,e_)*smoothstep(.12,.45,u)*smoothstep(1.,.86,u);
+      mid*=1.-.62*root; light*=1.-.70*root; dark*=1.-.45*root; mid=mix(mid,light*.80,worn*.55); mid*=1.-.16*smoothstep(.45,.0,e_)*smoothstep(.2,.6,u);
+    }
+    float patch_=vn(vAt.xy*5.+vAt.z*3.)*.6+vn(vAt.zy*11.+4.)*.4; mid*=mix(.80,1.16,patch_); light*=mix(.86,1.10,patch_);
     // Paler round the snout and on the cheeks, dark round the eyes.
     float snout=smoothstep(.30,.10,length((vAt-vec3(0.,.42,.90))*vec3(1.,1.15,1.))); mid=mix(mid,vec3(.43,.225,.170),snout*.75); light=mix(light,vec3(.70,.43,.33),snout*.7); dark=mix(dark,vec3(.19,.085,.075),snout*.6);
     float ink=smoothstep(1.55,1.12,e); mid=mix(mid,vec3(.050,.020,.026),ink); light=mix(light,vec3(.15,.07,.06),ink); dark=mix(dark,vec3(.012,.006,.010),ink);
@@ -100,20 +106,27 @@ void main(){
     rim=mix(.55,1.05,u)*mix(1.,.5,ink);
     // Under the shell his skin is lava, and lights the coat next to it.
     if(vKind==0){
-      float s=sat(vSpot.x), flow=vn(vAt.xz*9.+vec2(t*.12,-t*.08))*.6+vn(vAt.zy*17.-t*.15)*.4, f=.40+.42*(flow-.5)+.07*beat+.36*HEAT-.20*rig[2].w; vec3 hot=lava(f*smoothstep(.0,.5,s)+.05)*(1.+.25*HEAT);
+      float s=sat(vSpot.x), flow=vn(vAt.xz*9.+vec2(t*.12,-t*.08))*.6+vn(vAt.zy*17.-t*.15)*.4, vein=1.-abs(2.*(vn(vAt.xz*13.+vec2(-t*.06,t*.05))*.5+vn(vAt.xy*13.+5.+t*.04)*.5)-1.), f=.30+.34*(flow-.5)+.30*sq(vein)+.07*beat+.36*HEAT-.20*rig[2].w; vec3 hot=lava(f*smoothstep(.0,.5,s)+.05)*(1.+.25*HEAT);
       if(s>.5){ o=vec4(hot,1.); return; } add+=hot*smoothstep(.0,.5,s);
     }
-    float near=vKind==3?sat(vSpot.x)*sat(1.-abs(vAt.y-.62)*3.):0.; add+=DEEP*.05*near;
+    // The locks that lie next to it catch its light, most at their tips.
+    if(vKind==3){ float near=vLeaf.y*smoothstep(.05,.9,sat(vSpot.x)); add+=lava(.34+.25*HEAT)*near*(.30+.3*HEAT)+DEEP*.10*vLeaf.y; }
   } else if(vKind==6||vKind==7){
-    // Basalt: broken faces, lighter where it was worn, and hot at its foot where it meets the lava.
-    vec3 q=vAt*1.; float h=sat(vSpot.z), g=grain(q,N,16.)*.55+grain(q+3.,N,41.)*.45, pit=smoothstep(.62,.80,grain(q+9.,N,30.)), r=length(vSpot.xy), stone=kin[2].z;
-    mid=mix(vec3(.090,.070,.078),vec3(.175,.140,.142),g)*mix(.78,1.22,vSeed); dark=vec3(.030,.021,.030)+.03*g; light=mix(vec3(.30,.245,.240),vec3(.50,.42,.40),g); mid*=1.-.40*pit; light*=1.-.35*pit;
-    mid*=stone*.70; dark*=stone*.8; light*=stone*.84; if(stone>1.5){ mid=mid/(.45+mid)*.95; light=light/(.35+light); }
-    float edge=smoothstep(.72,1.,h)*smoothstep(.55,.80,r); light+=.10*edge; mid+=.045*edge; gloss=.35; rim=.85;
-    float foot=1.-h; bool block=vLeaf.y>.5; float hot=block?smoothstep(.65,.0,h)*.55:smoothstep(.35,1.,foot);
+    // Basalt: nearly black, broken and pitted, with a thin worn edge where its top breaks off, and hot at its foot where it meets the lava.
+    vec3 q=vAt*1.; float h=sat(vSpot.z), in_=max(vSpot.z-1.,0.)*2.5, g=grain(q,N,16.)*.55+grain(q+3.,N,41.)*.45, coarse=grain(q+5.,N,7.), pits=grain(q+9.,N,85.)*.8+grain(q+2.,N,30.)*.2, pit=smoothstep(.63,.70,pits), r=length(vSpot.xy), stone=kin[2].z;
+    bool block=vLeaf.y>.5;
+    mid=mix(vec3(.044,.033,.040),vec3(.122,.096,.098),g)*mix(.74,1.24,vSeed)*mix(.86,1.10,coarse); dark=vec3(.015,.009,.017)+.018*g; light=mix(vec3(.185,.145,.145),vec3(.335,.270,.255),g)*mix(.85,1.1,coarse);
+    // Small pits, where gas left the stone while it cooled.
+    mid*=1.-.42*pit; light*=1.-.50*pit;
+    if(stone>1.5){ mid=mid*4.2; light=light*2.9; dark*=2.4; mid=mid/(.45+mid)*.95; light=light/(.35+light); } else { mid*=stone; dark*=stone; light*=stone; }
+    // The free edge of a plate is worn pale; toward its middle it is dull, and its wall lies in the shadow of the next plate.
+    float worn=block?smoothstep(.72,1.,h)*smoothstep(.55,.80,r):max(smoothstep(.82,1.,h)*step(vSpot.z,1.),smoothstep(.09,.0,in_)*step(1.,vSpot.z)), fine=block?0.:smoothstep(.022,.0,abs(vSpot.z-1.))*(.5+.5*vn(vSpot.xy*9.+vSeed*17.));
+    light+=(.07*worn+.20*fine)*vec3(1.,.82,.72)*stone; mid+=(.022*worn+.085*fine)*vec3(1.,.80,.70)*stone; mid*=1.-.22*smoothstep(.1,.8,in_); if(!block){ float shade=smoothstep(.80,.25,h); mid*=1.-.55*shade; light*=1.-.65*shade; }
+    gloss=.16; rim=.85;
+    float foot=1.-h; float hot=block?smoothstep(.65,.0,h)*.55:smoothstep(.30,1.,foot);
     // Fine cracks run in from the edge, and glow when he gathers his strength.
-    float w=abs(vn(vSpot.xy*2.6+vSeed*31.)-.5), px=fwidth(w), crack=smoothstep(.016+px,.0,w)*smoothstep(.35,.85,r)*step(.35,h); mid*=1.-.32*crack; light*=1.-.28*crack;
-    add+=lava(.16+.52*hot+.10*beat+.25*HEAT)*sq(hot)*(vAt.z>.55?.36:1.15+.6*HEAT)+lava(.45+.3*HEAT)*crack*HEAT*1.1; add+=DEEP*.22*smoothstep(.0,.9,foot)*(1.+HEAT);
+    float w=abs(vn(vSpot.xy*2.6+vSeed*31.)-.5), px=fwidth(w), crack=smoothstep(.012+px,.0,w)*smoothstep(.35,.85,r)*step(.35,h); mid*=1.-.45*crack; light*=1.-.40*crack;
+    add+=lava(.16+.56*hot+.10*beat+.25*HEAT)*sq(hot)*(vAt.z>.55?.40:1.25+.6*HEAT)+lava(.45+.3*HEAT)*crack*HEAT*1.1; add+=DEEP*(.26*smoothstep(.0,.9,foot)+(block?0.:.10*fine+.05*smoothstep(.5,.0,in_)*step(1.,vSpot.z)))*(1.+HEAT);
     if(vKind==7){
       // His mark: a hexagon, one line that glows.
       vec2 m=abs(vSpot.xy)/kin[1].x; float d=max(m.x*.866+m.y*.5,m.y)-.44, line=exp(-sq(d/.055)), halo=exp(-abs(d)*7.)*step(.5,h); line*=step(.5,h); mid*=1.-.8*line; light*=1.-.8*line; add=add*(1.-line)+lava(.62+.12*beat+.4*HEAT)*line*1.12+DEEP*halo*(.45+.4*HEAT);
@@ -124,22 +137,43 @@ void main(){
     // The upper lid comes down toward the nose: he looks grim, but not mean.
     float top=mix(.40+.50*k.x-.22*k.x*k.x,-.42,shut), under=mix(-.63+.12*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
     vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.13,-.04); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*41.+sin(ang*13.)*2.);
-    vec3 iris=mix(vec3(.01,.22,.26),vec3(.10,.86,.80),smoothstep(.45,-.55,w.y))*(.74+.30*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.62,1.,.92),smoothstep(.50,.24,r)*.40); iris*=1.+vec3(.3,.0,-.15)*kin[2].x; iris=mix(iris,vec3(.0,.05,.065),smoothstep(.60,.76,r));
-    vec3 c=mix(vec3(.004,.010,.014),iris,smoothstep(.245,.285,r)); c=mix(c,vec3(.60,.55,.54),smoothstep(.80,.86,r)); c*=mix(.28,1.,smoothstep(-.02,.34,top-k.y));
-    vec2 z=k-vec2(-.30,.16); c=mix(c,vec3(1.,.97,.93),smoothstep(1.15,.90,length(z/vec2(.120,.110)))); c+=vec3(1.,.62,.36)*smoothstep(1.2,.2,length((k-vec2(.12,-.36))/vec2(.16,.07)))*.35;
-    vec3 lid=dyed(mix(vec3(.10,.040,.042),vec3(.33,.16,.125),sat(dot(N,key)*.6+.4))); lid=mix(vec3(.012,.005,.010),lid,smoothstep(.05,.13,over)); lid=mix(lid,vec3(.02,.008,.012),smoothstep(.35,.05,front));
+    float grain_=vn(vec2(ang*30.,r*8.))*.6+vn(vec2(ang*75.,r*12.))*.4;
+    // Light pools at the bottom of the iris, the lid shades its top. A paler ring lies round the pupil, a dark one round the iris.
+    vec3 iris=mix(vec3(.006,.15,.19),vec3(.10,.86,.80),smoothstep(.48,-.58,w.y))*(.60+.26*fib*smoothstep(.2,.6,r)+.32*grain_);
+    iris+=vec3(.10,.50,.42)*smoothstep(.13,.0,abs(r-.50))*smoothstep(.30,-.50,w.y)*.55; iris=mix(iris,vec3(.62,1.,.92),smoothstep(.46,.24,r)*.36);
+    iris*=1.+vec3(.3,.0,-.15)*kin[2].x; iris=mix(iris,vec3(.0,.040,.055),smoothstep(.57,.76,r));
+    vec3 pupil=mix(vec3(.004,.010,.014),vec3(.016,.050,.060),smoothstep(.06,.27,r)*smoothstep(-.20,.25,w.y));
+    vec3 c=mix(pupil,iris,smoothstep(.245,.285,r)); c=mix(c,vec3(.115,.070,.072)*(1.+.8*smoothstep(.3,-.6,k.y)),smoothstep(.78,.86,r));
+    // The glow of the lava, mirrored low in the wet front.
+    c+=ORANGE*.30*smoothstep(.10,.0,abs(length(k-vec2(0.,.04))-.62))*smoothstep(-.12,-.55,k.y);
+    c*=mix(.20,1.,smoothstep(-.02,.36,top-k.y));
+    // One clear window light that the lid leaves alone, a small one across from it, and a wet line on the lower lid.
+    vec2 z=mat2(.95,.31,-.31,.95)*(k-vec2(-.31,.10)); c=mix(c,vec3(1.,.96,.88),smoothstep(1.15,.88,length(z/vec2(.112,.090)))); c+=vec3(.55,.85,.80)*smoothstep(1.2,.2,length((k-vec2(.14,-.34))/vec2(.085,.055)))*.45;
+    c+=vec3(.95,.66,.46)*smoothstep(.030,.008,abs(k.y-under-.050))*smoothstep(.55,.0,abs(k.x))*.26;
+    // It lies deep between its lids, which shade it all round.
+    c*=mix(.30,1.,smoothstep(-.01,.14,-over));
+    // The lids are nearly black at their edge, which is fine and worn, and go over into the coat.
+    vec3 lid=mix(vec3(.020,.008,.013),dyed(mix(vec3(.060,.024,.028),vec3(.20,.092,.078),sat(dot(N,key)*.6+.4))),smoothstep(.04,.60,over)); lid+=dyed(vec3(.30,.14,.10))*smoothstep(.045,.008,over)*smoothstep(-.6,.5,dot(N,key))*.8;
+    lid=mix(lid,vec3(.016,.007,.011),smoothstep(.35,.05,front));
     o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;
   } else if(vKind==9){
     // Volcanic glass: black within, and where it is thin the glow behind it shines through.
-    float u=vSpot.x, side=abs(vSpot.y), big=vLeaf.x, thin=smoothstep(.45,1.,side)*(.35+.65*u)+smoothstep(.66,1.,u)*.9, root=smoothstep(.20,.0,u);
-    dark=vec3(.016,.010,.018); mid=vec3(.050,.034,.044); light=vec3(.26,.20,.21); gloss=1.25; rim=1.1; float g=sat(thin*(.55+.45*HEAT)+root*.65+.08*beat*thin); add+=lava(g*.82)*sq(g)*(big>.5?1.35:.8)*mix(1.,1.5,HEAT);
+    float u=vSpot.x, side=abs(vSpot.y), big=vLeaf.x, thin=smoothstep(.58,1.,side)*(.30+.70*u)+smoothstep(.70,1.,u)*.9, root=smoothstep(.24,.0,u);
+    // Streaks run along it, as in glass that was drawn out while it cooled.
+    float streak=vn(vec2(atan(vSpot.z,vSpot.y)*7.+vSeed*40.,u*2.5));
+    dark=vec3(.008,.005,.011); mid=vec3(.026,.017,.026)*(.7+.6*streak); light=vec3(.125,.088,.105)*(.6+.8*streak); gloss=1.1; rim=.62; float g=sat(thin*(.55+.45*HEAT)+root*.65+.08*beat*thin); add+=lava(g*.82)*sq(g)*(big>.5?1.35:.8)*mix(1.,1.5,HEAT);
     float band=grain(vAt,N,26.); add+=DEEP*.10*smoothstep(.5,.8,band)*u;
   } else if(vKind==10){
-    dark=vec3(.36,.115,.105); mid=vec3(.80,.375,.325); light=vec3(1.,.70,.62); gloss=.55; rim=.45;
-    if(vSeed<.5){ vec3 q=normalize(vSpot); vec2 n_=vec2(abs(q.x)-.40+.18*q.y,q.y+.10); float hole=smoothstep(1.12,.72,length(n_/vec2(.20,.27)))*step(0.,q.z); mid=mix(mid,vec3(.17,.035,.045),hole); light=mix(light,vec3(.24,.06,.06),hole); dark=mix(dark,vec3(.08,.01,.02),hole); gloss*=1.-hole; float fold=smoothstep(.07,.0,abs(q.x))*smoothstep(.5,-.6,q.y)*.35; mid*=1.-fold; }
-    else { mid=mix(vec3(.70,.27,.245),vec3(.96,.58,.50),vSpot.x); light=vec3(1.,.80,.72); }
-  } else if(vKind==5){ dark=vec3(.40,.30,.22); mid=vec3(.88,.79,.62); light=vec3(1.,.96,.84); gloss=.5; rim=.2; mid*=mix(.7,1.,smoothstep(.0,.35,vSpot.x)); }
-  else { dark=vec3(.35,.24,.20); mid=vec3(.62,.46,.38); light=vec3(.95,.80,.70); rim=.6; }
+    // Bare skin, not a ball of plastic: fine pores, deep red in the shade, and the nostrils dark with a pale rim.
+    dark=vec3(.20,.040,.052); mid=vec3(.60,.235,.215); light=vec3(.93,.56,.48); gloss=.20; rim=.50;
+    if(vSeed<.5){ vec3 q=normalize(vSpot); vec2 n_=vec2(abs(q.x)-.40+.18*q.y,q.y+.10); float d=length(n_/vec2(.20,.27)), hole=smoothstep(1.12,.72,d)*step(0.,q.z), lip=smoothstep(.22,.0,abs(d-1.22))*step(0.,q.z)*smoothstep(-.9,.3,n_.y);
+      float pore=vn(q.xy*46.)*.6+vn(q.xy*90.+3.)*.4; mid*=mix(.84,1.10,pore); light*=mix(.80,1.12,pore); mid*=mix(.72,1.,smoothstep(-.9,.5,q.y)); mid+=vec3(.16,.09,.075)*lip;
+      mid=mix(mid,vec3(.085,.016,.026),hole); light=mix(light,vec3(.15,.035,.040),hole); dark=mix(dark,vec3(.030,.004,.010),hole); gloss*=1.-hole; float fold=smoothstep(.07,.0,abs(q.x))*smoothstep(.5,-.6,q.y)*.42; mid*=1.-fold; light*=1.-fold; }
+    else { float u=vSpot.x; mid=mix(vec3(.36,.105,.115),vec3(.86,.47,.40),smoothstep(.0,.9,u)); light=mix(vec3(.55,.22,.20),vec3(1.,.74,.64),u); dark=mix(vec3(.12,.02,.035),vec3(.30,.08,.08),u); mid*=1.-.25*smoothstep(.3,-.9,vSpot.z)*(1.-u); }
+  } else if(vKind==5){
+    // Teeth: ivory, darker where the lip lies over them, and a line where the two halves of each meet.
+    float u=vSpot.x; dark=vec3(.26,.155,.105); mid=vec3(.77,.66,.47); light=vec3(.98,.91,.74); gloss=.28; rim=.2; float lip=smoothstep(.0,.42,u); mid*=mix(.38,1.,lip); light*=mix(.45,1.,lip); mid*=1.-.10*vn(vec2(vSpot.y*9.,u*3.)); mid=mix(mid,light,.35*smoothstep(.72,.95,u)); }
+  else { float u=vSpot.x; dark=mix(vec3(.10,.045,.045),vec3(.30,.20,.17),u); mid=mix(vec3(.17,.080,.072),vec3(.60,.44,.36),smoothstep(.0,.7,u)); light=mix(vec3(.34,.18,.15),vec3(.92,.76,.66),smoothstep(.0,.7,u)); rim=.6; }
   float nv=sat(dot(N,V)), f=1.-nv, lit=smoothstep(.20,1.,dot(N,key)*.5+.5), x=dot(N,R);
   vec3 c=mix(mix(dark,mid,smoothstep(0.,.55,lit)),light,smoothstep(.52,1.,lit)*.85)*sky_;
   // Shade close to the ground, and the glow of hot stone from below.
