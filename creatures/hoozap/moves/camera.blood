@@ -14,6 +14,9 @@ const SWINGS: [f32; 2] = [4.2, 6.5]
 const LONG: [f32; 2] = [4.0, 16.0]
 const LONGEST: f32 = 2.1
 const FURTHEST: f32 = 11.5
+/// On the ground his target is above him, and the camera stays low. So there it has no long lens but an open one, half so high
+/// at one metre, in which both have room.
+const OPENS: f32 = 0.80
 /// How far down and up one can look.
 const STEEP: [f32; 2] = [-1.35, 1.25]
 /// The closest and the farthest, in parts of the usual distance.
@@ -98,12 +101,12 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * further(b.body().large) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
     c.zoom = std.f32.clamp(c.zoom, ZOOM[0], ZOOM[1])
     c.zoomed += (c.zoom - c.zoomed) * ease(9.0, dt)
-    let long = if c.fights { mix(1.0, LONGEST, smooth(LONG[0], LONG[1], c.apart)) } else { 1.0 }
+    let long = if c.fights { mix(1.0, LONGEST, smooth(LONG[0], LONG[1], c.apart) * (1.0 - c.foot)) } else { 1.0 }
     long = std.f32.max(1.0, std.f32.min(long, FURTHEST * further(b.body().large) / std.f32.max(c.far * c.zoomed, 1.0)))
     c.long += (long - c.long) * ease(1.8, dt)
     // With something close behind it there is no room to step back, and he would fill the picture.
     let lens = mix(1.0, c.long, c.free)
-    c.open += (mix(0.56, 0.80, fast) - c.open) * ease(2.5, dt)
+    c.open += (mix(mix(0.56, 0.80, fast), OPENS, c.foot * c.keen) - c.open) * ease(2.5, dt)
     c.wide = c.open / lens
     c.place(b, c.yaw, c.tilt, c.roll, c.far * c.zoomed * c.long, [0.0, c.above()])
 }
