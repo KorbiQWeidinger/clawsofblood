@@ -8,7 +8,7 @@ const Attacks = (() => {
   const KEY = 'wildbeat.attacks', TYPES = ['Shot', 'Dash', 'Burst', 'Strike'], ALL: AttackMove[] = [
     { kind: 2, name: 'Feather Volley', place: 0, level: 1 }, { kind: 5, name: 'Static Feather', place: 0, level: 5 },
     { kind: 1, name: 'Thunder Jump', place: 1, level: 1 }, { kind: 6, name: 'Storm Dive', place: 1, level: 10 },
-    { kind: 3, name: 'Thunder Shock', place: 2, level: 1 }, { kind: 7, name: 'Static Shield', place: 2, level: 20 },
+    { kind: 3, name: 'Storm Burst', place: 2, level: 1 }, { kind: 7, name: 'Static Shield', place: 2, level: 20 },
     { kind: 4, name: 'Lightning Strike', place: 3, level: 1 }, { kind: 8, name: 'Chain Lightning', place: 3, level: 30 },
   ], listeners: (() => void)[] = [];
   // The device remembers it. Whoever falls back to a lower level has the first ones again until he is back up.
