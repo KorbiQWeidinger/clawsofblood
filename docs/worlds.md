@@ -82,10 +82,10 @@ In the game the biomes lie beside each other, and one flies from one to the next
 - **`biomes/border/` says which biome lies where**, how far a place is inside it (`within`), and the common ground at a border (`ground`). The world is cut into fields of about 1300 m, each of one biome, with ragged borders. Around the start lies Voltwood. The same place gives the same answer to everybody.
 - **`OPEN` is false in the repository.** `biomes/world.sh` copies the code to `build/world/` with `OPEN` true; `play/build.sh` builds the game from there. So the pages of single biomes stay as they are.
 - **Toward a border every biome goes over to the common ground by itself.** `border.own` is 1 from 150 m inside and 0 for the last 12 m: heights go over to `border.ground`, and water, lava and chasms end. `border.stands` thins out what stands there. Each biome has one place in its code for each of both.
-- **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash or black sand. The shaders for that are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
+- **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash, black sand, snow or red stone. The shaders for that are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
 - **Light, sky and haze follow the camera, not the ground**: they go over within 150 m on either side, in the brightness of Voltwood. So do the sounds.
-- **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `solid`, `sky`, `smoke`, `over`, `glow` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
-- **The game asks each biome** for `spot(x, z)` (the ground and the water or lava on it), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Nobody walks into lava or deep water.
+- **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `prepare` (pictures of its own: the sun's shadows, the northern lights), `solid`, `sky`, `clear` (what one sees through without a copy of the picture), `smoke`, `over`, `glow`, `hear` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
+- **The game asks each biome** for `spot(x, z)` (the ground and the water or lava on it), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Nobody walks into lava or deep water. Bridges and floating rocks hang over other ground, so they are not in `spot`: `play/land.blood` keeps those of Echospire near him in `Wood.above`, one square of 32 m per step, and one lands and walks on them.
 - **Its tests** are in `play/world_tests.blood`; `check.sh` runs them in the copy.
 
 To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its light in `border/shaders.blood` and `lands.ts`, a line in `biomes/world.sh`'s callers (`play/build.sh`), and its answers in `play/land.blood`. A new entry in `ALL` changes which biome lies where, so raise `VERSION` in `net/words.blood`.
@@ -167,7 +167,7 @@ How it is drawn (`host.ts`): solid things and the plates of ice, the sky, then a
 
 ## Echospire
 
-The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets, and is not in the game yet.
+The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets.
 
 | Rule | Where it lives |
 |---|---|
