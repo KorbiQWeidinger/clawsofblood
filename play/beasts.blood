@@ -236,12 +236,50 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     made
 }
 
+/// Whether it comes in several parts, each with its own luck: then the next one can still hit when one has missed.
+priv fn in_parts(kind: u32) -> bool { kind == puddrake_moves.DROP_SHOT || kind == puddrake_moves.WHIRLPOOL || kind == slizzle_moves.FLAME_BREATH || kind == joltlynx_moves.SPARK_CLAWS }
+
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
-    let done = match rules.family_of_attack(a.kind) { DRAGONS => soak(mut a, mut l), LYNXES => discharge(mut a, mut l), _ => burn(mut a, mut l) }
-    if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
+    let owl = rules.family_of_attack(a.kind) == OWLS
+    let done = if owl { a.strike(mut l) } else { match rules.family_of_attack(a.kind) { DRAGONS => soak(mut a, mut l), LYNXES => discharge(mut a, mut l), _ => burn(mut a, mut l) } }
+    match done {
+        .Hit { hurt: _, push: _, stun: _ } => {
+            a.fate = 1
+            if !owl { l.last = a.mark }
+        }
+        .Missed => { if a.fate == 0 && l.who == a.aimed && !in_parts(a.kind) { a.fate = 2 } }
+        .Nothing => {}
+    }
     done
+}
+
+/// Whether attack `a` has hit nobody, told once: when it goes past whom it is aimed at, or when it is over.
+pub fn misses(mut a: hoozap_moves.Attack) -> bool {
+    if a.kind == 0 || a.fate == 1 || a.fate == 3 || a.fate == 0 && !a.over() { return false }
+    a.fate = 3
+    a.facts().hurt > 0
+}
+/// Whom of `lives` it has missed then, 0 for nobody. One that bursts all around is aimed at nobody, so there it is `foe`, his enemy,
+/// if he was near. Whoever has been beaten meanwhile, or is not known here, was not missed.
+pub fn passed_by(a: hoozap_moves.Attack, foe: u32, lives: [hoozap_moves.Life]) -> u32 {
+    let burst = a.aimed == 0 && a.facts().place == hoozap_moves.BURST
+    let who = if burst { foe } else { a.aimed }
+    if who == 0 { return 0 }
+    for l in lives {
+        if l.who != who || l.health <= 0 { continue }
+        let (x, y, z) = (l.x - a.from[0], l.y - a.from[1], l.z - a.from[2])
+        let near = a.facts().reach.to_f64() * 1.5
+        return if burst && x * x + y * y + z * z > near * near { 0 } else { who }
+    }
+    0
+}
+/// The same for all attacks of one fighter: whom each of them has missed just now.
+pub fn misses_all(mut s: hoozap_moves.Strikes, foe: u32, lives: [hoozap_moves.Life]) -> [u32; 3] {
+    let who: [u32; 3] = [0; 3]
+    for i in 0..2u64 { if misses(mut s.past[i]) { who[i] = passed_by(s.past[i], foe, lives) } }
+    if misses(mut s.now) { who[2] = passed_by(s.now, foe, lives) }
+    who
 }
 
 priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {

@@ -114,6 +114,10 @@ fn Other.passes(mut o: Other, dt: f32) {
     o.guess -= dt
     o.angry += dt
     o.me.since += dt
+    o.me.astray += dt
+    o.me.slipped += dt
+    o.goal.shakes = o.me.shakes()
+    o.bird.shakes = o.goal.shakes
     o.me.shield.wait(dt)
     o.me.lasting.wait(dt)
     o.me.stunned -= dt
@@ -211,7 +215,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
         if me.shield.follow(q.all[i].me.who, q.all[i].bird) { hit = true }
         for k in 0..3u64 {
             let a = if k < 2 { q.all[i].past[k] } else { q.all[i].attack }
-            if a.over() { continue }
+            if a.over() && (a.kind == 0 || a.fate == 1 || a.fate == 3) { continue }
             // Feathers and lightning follow whom they are meant for, on every screen.
             for j in 0..all.len() {
                 // And what hits a shell uses it up. A ball that waits is set off by anybody.
@@ -238,6 +242,18 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                         hit = true
                     }
                 }
+            }
+            if misses(mut a) {
+                let lives = q.lives()
+                let mine = me.life(b, mine)
+                mine.who = who
+                lives.push(mine)
+                let missed = passed_by(a, if q.all[i].angry < ANGRY { who } else { 0 }, lives)
+                if missed != 0 { q.all[i].me.astray = 0.0 }
+                if missed == who {
+                    me.slipped = 0.0
+                    hit = true
+                } else { q.slips(missed) }
             }
             if k < 2 { q.all[i].past[k] = a } else { q.all[i].attack = a }
         }
@@ -277,6 +293,9 @@ pub fn Others.feels(mut q: Others, who: u32, a: hoozap_moves.Attack) { for i in 
 pub fn Others.stun(mut q: Others, who: u32, stun: f32) {
     for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.stun(stun) } }
 }
+
+/// An attack at `who` has hit nobody.
+pub fn Others.slips(mut q: Others, who: u32) { for i in 0..q.all.len() { if q.all[i].me.who == who { q.all[i].me.slipped = 0.0 } } }
 
 /// Everyone who can be hit.
 pub fn Others.lives(q: Others) -> Vec<hoozap_moves.Life> {
