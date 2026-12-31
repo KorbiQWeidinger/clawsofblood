@@ -147,6 +147,17 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
+## Coralray
+
+The manta ray of Coralmere is one package, `creatures/coralray/`, made like the water dragon and with the same doors. It has one form. A later one would be another `Plan` in `shape/plan.blood` and another record in `moves/creature.blood`.
+
+- **The body is one skin.** `shape/plan.blood` lists the ribs of a wing from the body to its tip: where each begins and ends, how thick and how high it is. `shape/skin.blood` puts its net closer together where the wings are thin.
+- **Each wing has five joints in a row.** `rig/rig.blood` sends a wave through them, so the tip follows late. The top of that file lists the numbers of a pose.
+- **`moves/travel.blood` knows three states**: water, air and land. In the water it keeps its depth. It can't stay in the air: spread wings only let it sink slowly for a while.
+- **It shares attacks with the water dragon.** Drop Shot, Ring Wave and Whirlpool are called from `creatures/puddrake/moves/` with their numbers, rules and looks, only the gestures of the body are its own (`pose.blood`). For this both packages are members of `workspace.blood`. Whoever wants to share attacks calls `Attack.cast` with a `Caster` and an `Aim`, and keeps its own `Facts` for its own attacks.
+- **Breach, Undertow and Skip Disc have a file each.** `surf.blood` draws them; what it needs to know from the rules is marked there as mirrored.
+- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its attacks, those of the dragon among them.
+
 ## A creature that slithers
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.

@@ -40,6 +40,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - a second creature to start with, asked for by Korbi on 30 December 2026: a water dragon in three forms. The first cannot fly, the second flies up to about 25 metres, the last flies like a bird. **Proposed**: the names Puddrake, Wavern and Tsunagon, their looks and their six attacks. Not in the game yet
 - a second starter: a fire snake in three forms. **Decided**: it can't fly and can't go into water. **Proposed**, to be seen on pages of its own: the names Slizzle, Scorchiss and Infernaconda, a fire portal of 25 metres from the second form on and of 40 metres for the third, and the other six attacks. It is not in the game yet
 - a wild creature for Voltwood: Joltlynx, the lightning lynx. **Decided**: its picture and which moves it has, three of its own and four shared with Hoozap. **Proposed**, to be seen on pages of its own: all numbers, its four rare looks and its sounds. It is not in the game yet
+- a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
