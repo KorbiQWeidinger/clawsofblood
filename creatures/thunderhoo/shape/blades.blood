@@ -53,8 +53,9 @@ priv fn wing_on(m: f32, seed: u64) -> Vec<Blade> {
 }
 
 /// Where the long feathers of the wing are rooted and where they end, in pixels, from the outermost inward: he wears thirteen.
+/// The outermost stand up past his ears, so that the open wings frame the head.
 const WING_ROOTS: [[f32; 7]; 2] = [[352.0, 372.0, 402.0, 436.0, 478.0, 528.0, 588.0], [106.0, 146.0, 192.0, 238.0, 284.0, 322.0, 350.0]]
-const WING_TIPS: [[f32; 7]; 2] = [[126.0, 118.0, 168.0, 250.0, 338.0, 430.0, 528.0], [-20.0, 160.0, 306.0, 430.0, 512.0, 552.0, 548.0]]
+const WING_TIPS: [[f32; 7]; 2] = [[167.0, 86.0, 75.0, 133.0, 242.0, 382.0, 531.0], [-130.0, -19.0, 146.0, 325.0, 469.0, 555.0, 578.0]]
 const WING_WIDE: [f32; 7] = [33.0, 37.0, 37.0, 36.0, 35.0, 34.0, 32.0]
 const LONG_FEATHERS: u64 = 13
 
@@ -110,6 +111,17 @@ const EAR_FAN: [[f32; 5]; 10] = [
     [336.0, 330.0, 74.0, -52.0, 47.0], [376.0, 306.0, 226.0, 44.0, 36.0], [314.0, 356.0, 92.0, 122.0, 42.0], [300.0, 384.0, 134.0, 254.0, 32.0],
 ]
 const EAR_PLAIN: u64 = 6
+
+/// The fan of the ear is drawn together toward `EAR_WAY` degrees above straight out, and its golden feathers are longer
+/// and slimmer than drawn: the ears stand up like horns instead of spreading like hands.
+const EAR_WAY: f32 = 64.0
+priv fn raised(f: [f32; 5], golden: bool) -> [f32; 5] {
+    let dx = f[0] - f[2]
+    let dy = f[1] - f[3]
+    let long = std.f32.sqrt(dx * dx + dy * dy) * (if golden { 1.16 } else { 1.04 })
+    let (sn, cs) = std.f32.sin_cos((EAR_WAY + (std.f32.atan2(dy, dx) * 180.0 / std.f32.PI - 55.0) * 0.50) * std.f32.PI / 180.0)
+    [f[0], f[1], f[0] - cs * long, f[1] - sn * long, f[4] * (if golden { 0.86 } else { 0.94 })]
+}
 
 /// The seed of a blade that stays blue to its tip and does not shine.
 const PLAIN: f32 = 0.97
@@ -227,6 +239,13 @@ pub fn sheet(px: f32) -> f32 {
     -0.16 + 0.62 * s - 0.98 * s * s
 }
 
+/// How much further back a long feather lies under a pixel than the sheet of the wing: the further from the arm, the more,
+/// and most at the hand. So the open wing is a shallow bowl, and from the side its feathers fan out behind him.
+pub fn swept(px: f32, py: f32) -> f32 {
+    let (d, _) = to_line(px, py, [352.0, 106.0], [588.0, 350.0])
+    -mix(0.30, 0.80, sat((560.0 - px) / 400.0)) * d / 90000.0
+}
+
 pub fn Mesh.blades(mut c: Mesh, skin: Skin) {
     let seed = skin.seed
     let tall: f32 = if kind_of(seed) == LONG_EARS { 1.34 } else { 1.0 }
@@ -243,9 +262,9 @@ pub fn Mesh.blades(mut c: Mesh, skin: Skin) {
             c.blade(wing[i], Lay { ridge: 0.034, part: WINGS, kind: FLIGHT, seed: own + n / 30.0 }, { x, y, z =>
                 // It bows: a little forward in the middle, back at the tip.
                 let s = ((x - root[0]) * (x - root[0]) + (y - root[1]) * (y - root[1])) / long
-                beside(m, x, y, sheet(x) - 0.03 - 0.022 * n + z + 0.10 * std.f32.sqrt(s) - 0.20 * s)
+                beside(m, x, y, sheet(x) + swept(x, y) - 0.03 - 0.022 * n + z + 0.10 * std.f32.sqrt(s) - 0.20 * s)
             })
-            c.kindle(first, charged(i, wing.len()), beside(m, root[0], root[1], sheet(root[0])), beside(m, tip[0], tip[1], sheet(tip[0])))
+            c.kindle(first, charged(i, wing.len()), beside(m, root[0], root[1], sheet(root[0])), beside(m, tip[0], tip[1], sheet(tip[0]) + swept(tip[0], tip[1])))
             let start = beside(1.0, root[0], root[1], 0.0)
             c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - root[1], root[0] - tip[0]) * 180.0 / std.f32.PI)
         }
@@ -257,7 +276,7 @@ pub fn Mesh.blades(mut c: Mesh, skin: Skin) {
             let first = c.verts.len()
             for k in 0..4 {
                 let spot = v3(if k & 1 == 0 { -1.0 } else { 1.0 }, if k < 2 { -1.0 } else { 1.0 }, 0.0)
-                ids[k] = c.vertex(Vertex { pos: beside(m, tip[0], tip[1], sheet(tip[0]) - 0.05), normal: v3(0.0, 0.0, 1.0), spot, kind: EMBER, part: WINGS, seed: own_seed })
+                ids[k] = c.vertex(Vertex { pos: beside(m, tip[0], tip[1], sheet(tip[0]) + swept(tip[0], tip[1]) - 0.05), normal: v3(0.0, 0.0, 1.0), spot, kind: EMBER, part: WINGS, seed: own_seed })
             }
             let start = beside(1.0, b.quill[0][0], b.quill[0][1], 0.0)
             c.wing_feather(first, start.x, start.y, std.f32.atan2(tip[1] - b.quill[0][1], b.quill[0][0] - tip[0]) * 180.0 / std.f32.PI)
@@ -281,7 +300,7 @@ pub fn Mesh.blades(mut c: Mesh, skin: Skin) {
             c.blade(grown(feather([f[0], f[1]], [f[2], f[3]], f[4], 0.0, 14 + i), Way { id: 14 + i, m, seed, wild: 1.0 }), Lay { ridge: 0.030, part: TAIL, kind: TAIL_BLADE, seed: own + n / 30.0 }, { x, y, z => hang(m, x, y, z - 0.022 * n) })
         }
         for i in 0..EAR_FAN.len() {
-            let f = EAR_FAN[i]
+            let f = raised(EAR_FAN[i], i >= EAR_PLAIN)
             let n = i.to_f32()
             let plain = i < EAR_PLAIN
             let drawn = feather([f[0], f[1]], [f[2], f[3]], f[4], 0.05, 20 + i)

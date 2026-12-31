@@ -49,7 +49,7 @@ pub fn shape(id: u32, lod: u64) -> Mesh {
 
 /// How much level ground a shape needs around it, in metres.
 pub fn needs(shape: u32) -> f32 {
-    if shape < SMALL_TREE { 2.6 } else if shape < SNAG { 1.5 } else if shape < FALLEN { 1.7 } else if shape < OBSIDIAN { 3.4 } else if shape < SPIRE { 1.1 } else if shape < VENT { 2.6 } else if shape < DEN { 1.9 } else { 4.2 }
+    if shape < SMALL_TREE { 2.6 } else if shape < SNAG { 1.5 } else if shape < FALLEN { 1.7 } else if shape < OBSIDIAN { 3.4 } else if shape < SPIRE { 1.1 } else if shape < VENT { 3.6 } else if shape < DEN { 1.9 } else { 4.2 }
 }
 
 /// How thick a shape is at a height above its foot, at size 1: nobody gets in there.
@@ -59,7 +59,7 @@ pub fn thick(shape: u32, y: f32) -> f32 {
     else if shape < FALLEN { if y < 5.0 { 0.45 } else { 0.0 } }
     else if shape < OBSIDIAN { 0.0 }
     else if shape < SPIRE { if y < 3.0 { 0.45 } else { 0.0 } }
-    else if shape < VENT { if y < 9.0 { 1.9 - 0.14 * y } else { 0.0 } }
+    else if shape < VENT { if y < 5.0 { 3.4 - 0.36 * y } else if y < 14.0 { 1.9 - 0.08 * y } else { 0.0 } }
     else if shape < DEN { if y < 1.5 { 1.0 - 0.4 * y } else { 0.0 } }
     else { 0.0 }
 }
@@ -102,7 +102,7 @@ priv fn kinds() -> [Kind; 5] {
         Kind { shape: SPIRE, cell: 70.0, tries: 5, seed: 320, apart: 12.0 },
         Kind { shape: VENT, cell: 46.0, tries: 6, seed: 340, apart: 9.0 },
         Kind { shape: TREE, cell: 23.0, tries: 5, seed: 360, apart: 8.0 },
-        Kind { shape: OBSIDIAN, cell: 16.0, tries: 4, seed: 380, apart: 4.5 },
+        Kind { shape: OBSIDIAN, cell: 21.0, tries: 6, seed: 380, apart: 5.5 },
     ]
 }
 
@@ -119,18 +119,18 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
         let size = 0.82 + 0.36 * rnd(i, j, s + 3)
         let shore: f32 = 1.4
         if k.shape == TREE {
-            let grove = step01(-0.25, 0.40, noise2(x / 85.0, z / 85.0, s + 9))
-            if luck > mix(0.10, 0.72, grove) { return .None }
+            let grove = step01(-0.05, 0.32, noise2(x / 85.0, z / 85.0, s + 9))
+            if luck > mix(0.03, 0.86, grove) { return .None }
             // At the rim of a grove stand those that burnt down.
             let burnt = 0.42 - 0.30 * grove
             shape = if pick < burnt * 0.65 { SNAG + (pick * 997.0).to_u32() % 2 } else if pick < burnt { FALLEN + (pick * 997.0).to_u32() % 2 } else if pick < 0.62 { SMALL_TREE + (pick * 997.0).to_u32() % 2 } else { TREE + (pick * 997.0).to_u32() % 3 }
             shore = 3.0
         } else if k.shape == OBSIDIAN {
-            if luck > 0.62 { return .None }
+            if luck > 0.74 { return .None }
             let l = lie(x, z, 0.0)
-            if (l.lava < -13.0 || l.lava > -1.6) && luck > 0.10 { continue }
+            if (l.lava < -11.0 || l.lava > -1.6) && luck > 0.06 { continue }
             shape += (pick * 3.999).to_u32()
-            size = 0.55 + 0.65 * rnd(i, j, s + 3)
+            size = 0.75 + 1.15 * rnd(i, j, s + 3) * rnd(i, j, s + 6)
         } else if k.shape == VENT {
             if luck > 0.42 { return .None }
             if lie(x, z, 0.0).high > 6.8 && luck > 0.15 { continue }
@@ -144,8 +144,19 @@ priv fn found(k: Kind, i: i64, j: i64, spills: Vec<Spill>) -> Option<Prop> {
             shore = 7.0
         }
         if footing(x, z, needs(shape) * size, shore, spills) is .Some(y) {
+            let turn = rnd(i, j, s + 4) * std.f32.TAU
+            if shape >= DEN {
+                // The way out of a den is level too: a wall can pass between the places that were looked at.
+                let (sn, cs) = std.f32.sin_cos(turn)
+                let level = true
+                for (along, side) in [(4.0f32, 0.0f32), (5.8, 0.0), (4.0, 1.7), (4.0, -1.7), (2.4, 0.0)] {
+                    let way = lie(x + (sn * along + cs * side).to_f64(), z + (cs * along - sn * side).to_f64(), 0.0)
+                    if (way.high - y).abs() > 0.6 || way.lava > -1.4 { level = false }
+                }
+                if !level { continue }
+            }
             // Everything goes a little into the ground, because the columns below it are not quite level.
-            return .Some(Prop { x, y: y - 0.10, z, shape, turn: rnd(i, j, s + 4) * std.f32.TAU, size, beat: rnd(i, j, s + 5) })
+            return .Some(Prop { x, y: y - 0.10, z, shape, turn, size, beat: rnd(i, j, s + 5) })
         }
     }
     .None

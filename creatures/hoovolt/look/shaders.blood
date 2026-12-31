@@ -168,8 +168,8 @@ float mask(vec2 q){
   q+=(vec2(vn(q*.021+3.),vn(q*.021+40.))-.5)*7.*smoothstep(35.,90.,length(q));
   vec2 p=vec2(abs(q.x),q.y);
   vec2 a=p; a.y-=kin[1].x*smoothstep(10.,60.,p.x);
-  float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(5.,-34.,20.),vec3(12.,0.,21.)),seg(a,vec3(12.,0.,21.),vec3(34.,42.,27.))),
-    max(max(seg(a,vec3(34.,42.,27.),vec3(68.,80.,29.)),seg(a,vec3(68.,80.,29.),vec3(106.,108.,25.))),max(seg(a,vec3(106.,108.,25.),vec3(144.,126.,15.)),seg(a,vec3(144.,126.,15.),vec3(186.,134.,0.)))));
+  float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(5.,-34.,20.),vec3(12.,0.,21.)),seg(a,vec3(12.,0.,21.),vec3(36.,38.,27.))),
+    max(max(seg(a,vec3(36.,38.,27.),vec3(74.,70.,29.)),seg(a,vec3(74.,70.,29.),vec3(112.,95.,25.))),max(seg(a,vec3(112.,95.,25.),vec3(150.,114.,15.)),seg(a,vec3(150.,114.,15.),vec3(192.,126.,0.)))));
   float disc=(1.-length((p-vec2(0.,-4.))/vec2(182.,137.)))*137.;
   float patch_=(length((p-vec2(110.,8.))/vec2(88.,66.))-1.)*66.;
   float low=26.-(p.y-(p.x-60.)*.10);
@@ -345,27 +345,28 @@ void paint(){
     // Nothing of the ball shows past its lids.
     vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l, rim_=1./length(vec2(ex/.80,ey/(ey>0.?.60:.735)));
     if(l>rim_+.10*exp(-5.*sqrt(max(0.,2.-2.*max(ex*.972+ey*.235,-ex*.905-ey*.425))))+.035) discard;
-    // The black lids: the upper one rests a little over the iris and comes down when the eye shuts.
-    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.565,-.50,shut)+.02-.03*k.x, low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
+    // The black lids: the upper one slants down toward the beak, so that he scowls a little, and comes down when the eye shuts.
+    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.47,-.50,shut)+.01+.40*k.x*(1.-shut), low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
     float over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // The iris lies behind the clear front of the eye, so it shifts as you walk round it.
     vec2 q=s.xy-gaze-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
     float r=length(q)*(1.+.12*s.z), g=atan(q.y,q.x);
     float fib=.5+.5*sin(g*47.+sin(g*13.)*2.), fine=vn(vec2(g*38.,r*7.))*.6+vn(vec2(g*90.,r*11.))*.4;
     // Light pools at the bottom of the iris, the lid shades its top.
-    float deep=smoothstep(.54,.86,r);
-    vec3 iris=mix(vec3(.50,.20,.020),vec3(1.,.70,.16),smoothstep(.50,-.62,q.y))*(.74+.18*fib*smoothstep(.56,.66,r)+.34*fine);
+    float deep=smoothstep(.50,.86,r);
+    vec3 iris=mix(vec3(.50,.20,.020),vec3(1.,.70,.16),smoothstep(.50,-.62,q.y))*(.74+.18*fib*smoothstep(.51,.62,r)+.34*fine);
     iris+=vec3(.42,.24,.03)*smoothstep(.10,.0,abs(r-.62))*smoothstep(.35,-.5,q.y);
     iris=mix(iris,vec3(.16,.06,.015),smoothstep(.76,.88,r)); iris*=mix(.72,1.,deep)*vec3(1.,1.+.10*kin[2].x,1.+.10*kin[2].x);
-    vec3 pupil=mix(vec3(.010,.016,.024),vec3(.040,.085,.110),smoothstep(.12,.52,r)*smoothstep(-.35,.6,q.y));
-    vec3 c=mix(pupil,iris,smoothstep(.515,.555,r));
+    // His pupil is no longer a child's.
+    vec3 pupil=mix(vec3(.010,.016,.024),vec3(.040,.085,.110),smoothstep(.11,.47,r)*smoothstep(-.35,.6,q.y));
+    vec3 c=mix(pupil,iris,smoothstep(.46,.50,r));
     // The stormy sky and the horizon mirrored in the wet front.
     c+=vec3(.10,.20,.25)*smoothstep(.62,.10,length((s.xy-vec2(-.10,.36))/vec2(1.25,.62)))*.75*smoothstep(-.05,.12,s.y);
     c+=vec3(.16,.42,.50)*smoothstep(.10,.0,abs(length(s.xy-vec2(0.,.03))-.66))*smoothstep(-.15,-.62,s.y)*.50;
     c*=mix(.22,1.,smoothstep(.0,.34,top-k.y));
     // One clear window light, a small one across from it, and a wet line on the lower lid.
-    vec2 w=s.xy-vec2(-.05,.330); w=mat2(.95,.31,-.31,.95)*w;
-    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.135,.100))));
+    vec2 w=s.xy-vec2(-.08,.235); w=mat2(.95,.31,-.31,.95)*w;
+    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.118,.088))));
     c+=vec3(.55,.75,.85)*smoothstep(1.2,.2,length((s.xy-vec2(.23,-.29))/vec2(.075,.055)))*.50;
     float brim=rim_-l;
     c+=vec3(.75,.85,.90)*smoothstep(.022,.006,abs(brim-.028))*smoothstep(-.25,-.55,s.y)*(.25+.55*smoothstep(.35,.0,abs(k.x+.12)));

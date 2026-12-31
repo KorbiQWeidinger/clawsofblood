@@ -6,6 +6,8 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
 - The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
 - Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
 - Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
+- Every river lies in a valley: the land comes down to it one terrace after the other, each 14 to 26 m deep, so that lava is seen from the steps above it. A flat plain hid it in trenches. Stairs take up some of the walls, or the terraces would not hang together on foot.
+- A den's way out is level: it is looked at on its own, because a wall can pass between the places where a thing's footing is tested.
 
 ## Folders
 
@@ -123,3 +125,24 @@ How it is drawn (`host.ts`): solid things and the sky first, then a copy of that
 
 - A sheet of water has no thickness: when the camera is within 22 cm of it, it is moved above or below.
 - Shares of land and sea are tested. After a change to `land.blood` that makes one island steeper, the ways are the first test to fail.
+
+## Echospire
+
+The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets, and is not in the game yet.
+
+| Rule | Where it lives |
+|---|---|
+| The land is one height for every place, cut from tables of stone. Every wall follows the same row of steps (`RIVER`, `BUTTE`), so one layer of stone runs through the whole land at one height. | `land.blood` |
+| One can walk from the rivers up to the high country: dry side canyons climb gently, and what is level hangs together. | `canyon_at`, test |
+| A bridge starts and ends on its walls, and there is room below it. | `spans.blood`, test |
+| Water leaves a wall only where it comes down in a river. | `Spring`, test |
+| Rocks float only above large crystals, touch nothing, and can be stood on. The air rises in the light below them. | `place.blood`, tests |
+| What is drawn is what one stands on. | test |
+
+What the game can ask: `echospire_spot`, `_floor`, `_within`, `_air`, `_props` and `_homes`, all in `root.blood`. `floor` and `within` are asked every frame, so they look only at what can reach that place. Measure them again after a change.
+
+How it is drawn (`draw.ts`): the sun takes its own picture of the land close by and takes it anew only when the camera has gone some way. Further out the light comes from what the land knows about itself. There is one function for each part of a picture.
+
+- Far squares cut the walls at fewer steps (`RIVER_FAR`, `BUTTE_FAR`). Both lists must hold the first and the last step, or a hole opens.
+- Where the sun only grazes a wall, small bumps make hard dark patches. That is why the fine relief counts less there.
+- A test place can lie inside a table of stone. Ask `echospire_floor` first and look from above it.

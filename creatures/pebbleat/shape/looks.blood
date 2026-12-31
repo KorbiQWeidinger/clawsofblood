@@ -1,0 +1,71 @@
+/// What makes every ram a little different: its looks, how rare they are, and its colours. Looks only, never strength.
+namespace pebbleat
+
+/// The looks, from common to legendary.
+pub const COMMON_LOOK: u64 = 0
+pub const SANDSTONE: u64 = 1
+pub const JADE: u64 = 2
+pub const OBSIDIAN: u64 = 3
+pub const MARBLE: u64 = 4
+
+/// One in how many rams has each look, and the name its chance is drawn by. All others are common.
+pub const ONE_IN: [u64; 5] = [1, 20, 20, 100, 1000]
+const NAMES: [str; 5] = ["common", "sandstone", "jade", "obsidian", "marble"]
+
+/// The look of ram `seed`: the rarest that its numbers grant. Ram 0 is the standard one.
+pub fn kind_of(seed: u64) -> u64 {
+    if seed == 0 { return COMMON_LOOK }
+    for i in 1..ONE_IN.len() {
+        let kind = ONE_IN.len() - i
+        if feature(seed, NAMES[kind]) % ONE_IN[kind] == 0 { return kind }
+    }
+    COMMON_LOOK
+}
+
+/// How often a ram that looks like ram `seed` is met, from 0 to 1.
+pub fn met(seed: u64) -> f32 {
+    let kind = kind_of(seed)
+    if kind != COMMON_LOOK { return 1.0 / ONE_IN[kind].to_f32() }
+    let rest: f32 = 1.0
+    for i in 1..ONE_IN.len() { rest -= 1.0 / ONE_IN[i].to_f32() }
+    rest
+}
+
+/// Colours of one look: how the slate, the limestone and the horns are tinted, and the two colours all light of his crystals is
+/// mixed from: the bright one and the deep one.
+@derive(Copy)
+priv struct Dye { slate: [f32; 3] = [1.0; 3], chalk: [f32; 3] = [1.0; 3], light: [f32; 3] = [0.72, 0.50, 1.0], deep: [f32; 3] = [0.36, 0.08, 0.95], grey: f32 = 1.0 }
+
+priv fn dye(kind: u64) -> Dye {
+    match kind {
+        SANDSTONE => Dye { slate: [2.30, 1.18, 0.72], chalk: [1.04, 0.98, 0.88], light: [0.35, 0.95, 0.95], deep: [0.0, 0.38, 0.62] },
+        JADE => Dye { slate: [0.70, 1.55, 1.02], chalk: [0.96, 1.04, 0.96], light: [0.55, 1.0, 0.55], deep: [0.04, 0.56, 0.20] },
+        OBSIDIAN => Dye { slate: [0.32, 0.29, 0.34], chalk: [0.50, 0.46, 0.52], light: [1.0, 0.45, 0.30], deep: [0.85, 0.05, 0.10], grey: 0.4 },
+        MARBLE => Dye { slate: [4.60, 4.35, 3.85], chalk: [1.10, 1.08, 1.06], light: [1.0, 0.80, 0.32], deep: [0.86, 0.42, 0.04], grey: 3.0 },
+        _ => Dye {},
+    }
+}
+
+pub const TRAITS: u64 = 28
+
+/// The size, the tone and the lightness of the stone, a free place; a free place, how fast the light pulses, a free place, where
+/// the grain of the stone lies; the tint of the slate and the colour of the eyes; then what menus take their colours from, the
+/// tint of the limestone, and the light.
+pub fn traits_of(seed: u64) -> [f32; 28] {
+    let d = dye(kind_of(seed))
+    let out: [f32; 28] = [0.0; 28]
+    out[0] = 1.0 + 0.05 * trait_of(seed, "size")
+    out[1] = trait_of(seed, "tone")
+    out[2] = trait_of(seed, "lightness")
+    out[5] = 1.0 + 0.15 * trait_of(seed, "pulse")
+    out[7] = (if seed == 0 { 0 } else { feature(seed, "grain") } % 97).to_f32()
+    out[11] = trait_of(seed, "eyes")
+    out[15] = d.grey
+    for k in 0..3 {
+        out[8 + k] = d.slate[k]
+        out[16 + k] = d.chalk[k]
+        out[20 + k] = d.light[k]
+        out[24 + k] = d.deep[k]
+    }
+    out
+}

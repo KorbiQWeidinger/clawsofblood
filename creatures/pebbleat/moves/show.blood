@@ -1,0 +1,250 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. The page asks for a form
+/// and a move, lets time pass, and reads how he stands and what is seen round him.
+namespace pebbleat_moves
+
+/// The moves that are no attack. The others go by their number in the book.
+const REST: u32 = 0
+const WALK: u32 = 1
+const CLIMB: u32 = 2
+const SHORE: u32 = 3
+
+/// What `see` writes: where he is and which way he looks; how his crystals shine; where the camera looks and how many metres wide
+/// the picture has to be; the speed; whether the land has terraces and whether there is water; how many lights, how many lines of
+/// rubble and how many of rocks; the attack whose sound begins now. Then three targets with their place, the seconds since they
+/// were hit and how hard, and how many of them there are. Then the pose, the lights, the rubble and the rocks.
+const SEEN: u64 = 32 + 36 + 144 * 3
+const MARKS: u64 = 16
+const POSE: u64 = 32
+const LINES: u64 = POSE + 36
+
+/// A target: a stone that stands upright, and the seconds since it was hit.
+@derive(Copy)
+priv struct Mark { at: [f64; 3] = [0.0; 3], since: f32 = 99.0, last: f32 = 0.0 }
+
+@derive(Copy)
+priv struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    ram: Ram = Ram {}
+    attack: Attack = Attack {}
+    marks: [Mark; 3] = [Mark {}; 3]
+    many: u64 = 0
+    cry: u32 = 0
+    next: f32 = 1.2
+    focus: [f64; 3] = [0.0; 3]
+}
+
+/// The land each move is shown in. Mirrored in the shader of the ground.
+priv fn ground_of(which: u32, x: f64, z: f64) -> rules.Spot {
+    let x = x.to_f32()
+    let z = z.to_f32()
+    match which {
+        CLIMB => rules.Spot { height: terraces(z) },
+        SHORE => if z > 5.0 + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0) { rules.Spot { kind: rules.WATERY, depth: 2.0 } } else { rules.Spot {} },
+        _ => rules.Spot {},
+    }
+}
+/// The same with the pillar of his Rock Step in it.
+priv fn land_of(which: u32, a: Attack, x: f64, z: f64) -> rules.Spot {
+    let s = ground_of(which, x, z)
+    rules.Spot { height: s.height + a.lifts(x, z), ..s }
+}
+/// Nothing solid stands in it.
+pub fn open(_x: f64, _y: f64, _z: f64) -> bool { false }
+
+/// Where the player wants to go.
+priv fn asked(s: Show) -> rules.Wish {
+    let t = s.time
+    match s.which {
+        // Walking in bends, then galloping, then a rest.
+        WALK => { let k = t % 13.0; rules.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { form(s.ram.stage).walk / form(s.ram.stage).run } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
+        CLIMB => rules.Wish { aim: 0.25 * std.f32.sin(t * 0.6), go: if s.ram.stage == 0 { 0.62 } else { 0.42 } },
+        // He is sent straight into the water, and away again.
+        SHORE => { let k = t % 11.0; if k < 6.5 { rules.Wish { aim: 0.0, go: 0.5 } } else { rules.Wish { aim: std.f32.PI * 0.92, go: 0.5 } } }
+        _ => rules.Wish {},
+    }
+}
+
+/// Where the targets of an attack stand, ahead and to the left of him, how many they are, and how many metres wide the picture
+/// has to be.
+priv fn setting(which: u32, stage: u64) -> ([[f32; 2]; 3], u64, f32) {
+    match which {
+        ROCK_TOSS => ([[8.0, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 11.5),
+        CANYON_CHARGE => ([[if stage == 0 { 7.5 } else { 10.0 }, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, if stage == 0 { 12.5 } else { 14.0 }),
+        STONE_RING => ([[2.8, 0.9], [-1.6, 2.6], [-0.9, -3.0]], 3, 9.0),
+        HORN_HAMMER => ([[3.4, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 8.0),
+        ROCK_STEP => ([[1.4, 1.5], [0.0, 0.0], [0.0, 0.0]], 1, 9.5),
+        QUAKE => ([[5.6, 0.7], [1.6, 4.4], [0.4, -4.0]], 3, 11.5),
+        MOUNTAINFALL => ([[8.0, 0.5], [6.5, 4.2], [6.0, -3.6]], 3, 15.0),
+        _ => ([[0.0; 2]; 3], 0, 0.0),
+    }
+}
+/// The same for the moves without an attack, by the form.
+priv fn wide(which: u32, stage: u64) -> f32 {
+    let (_, many, w) = setting(which, stage)
+    if many > 0 { return w * (if stage == 0 { 0.80 } else { 1.0 }) }
+    (if which == REST { 4.4 } else if which == CLIMB { 7.5 } else { 6.4f32 }) * (if stage == 0 { 0.52 } else { 1.0 })
+}
+
+priv fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let d = std.f32.min(left, 1.0 / 60.0)
+        let which = s.which
+        let a = s.attack
+        let near = Near.of(s.ram, { x, z => land_of(which, a, x, z) }, { x, y, z => open(x, y, z) })
+        let was = s.attack.time
+        let held = s.attack.busy()
+        s.attack.step(mut s.ram, near, d)
+        if !held { s.ram.step(asked(s), near, d) }
+        for i in 0..s.many {
+            s.marks[i].since += d
+            if !s.attack.on() { continue }
+            let middle = [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]]
+            let part = s.attack.touch(was, middle, middle, 0.40)
+            if part > 0.0 {
+                s.marks[i].last = std.f32.min(1.0, 0.35 + part)
+                s.marks[i].since = 0.0
+            }
+        }
+        if which > SHORE { s.fight(d) }
+        s.time += d
+        // The camera follows softly, and looks at what lies between him and his targets.
+        let goal = [s.ram.x, s.ram.y, s.ram.z]
+        if s.many > 0 { goal = between(goal, s.marks[0].at, if s.many == 1 { 0.5 } else { 0.2f32 }) }
+        let k = ease(5.0, d).to_f64()
+        for i in 0..3 { s.focus[i] += (goal[i] - s.focus[i]) * k }
+        left -= d
+    }
+}
+
+/// The same attack again and again, each time at new targets.
+priv fn Show.fight(mut s: Show, dt: f32) {
+    let before = s.next
+    s.next -= dt
+    if before > 0.8 && s.next <= 0.8 { s.place() }
+    if s.next > 0.0 { return }
+    s.next = facts(s.which).lasts + 1.6
+    let which = s.which
+    let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
+    for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
+    s.attack = s.attack.begin(which, s.ram, targets[0..s.many], { x, z => ground_of(which, x, z) }, { x, y, z => open(x, y, z) })
+    s.cry = which
+}
+
+/// Puts the targets round him.
+priv fn Show.place(mut s: Show) {
+    let (where_, many, _) = setting(s.which, s.ram.stage)
+    s.many = many
+    for i in 0..many {
+        let at = s.ram.spot(where_[i][1], 0.0, where_[i][0])
+        if flat(at, s.marks[i].at) > 0.5 { s.marks[i] = Mark { at } }
+    }
+}
+
+priv fn begun(stage: u64, which: u32) -> Show {
+    let s = Show { which, ram: Ram { stage } }
+    s.place()
+    if s.many > 0 { s.focus = between([0.0; 3], s.marks[0].at, if s.many == 1 { 0.5 } else { 0.2 }) }
+    s
+}
+
+/// Starts to show move `which` by form `stage`. Returns a handle, 0 when there is no room or he has no such move.
+@export("pebbleat_moves_start")
+pub fn start(stage: u32, which: u32) -> u64 {
+    if stage.to_u64() >= FORMS || which > SHORE && !knows(stage.to_u64(), which) { return 0 }
+    match std.hot.try_box_new(begun(stage.to_u64(), which)) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("pebbleat_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("pebbleat_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.cry = 0
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how everything looks right now, see `SEEN`.
+@export("pebbleat_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    let m = s.ram
+    let pose = pose_of(m, s.attack, s.time)
+    let seen = Seen {}
+    s.attack.show(mut seen)
+    let some: [f32; 16] = [m.x.to_f32(), m.y.to_f32(), m.z.to_f32(), m.yaw, pose[14], s.focus[0].to_f32(), s.focus[1].to_f32(), s.focus[2].to_f32(), wide(s.which, m.stage), m.speed
+        if s.which == CLIMB { 1.0 } else { 0.0 }, if s.which == SHORE { 1.0 } else { 0.0 }, seen.lights.n.to_f32(), seen.rubble.n.to_f32(), seen.rocks.n.to_f32(), s.cry.to_f32()]
+    for i in 0..16 { out[i] = some[i] }
+    for i in 0..3 {
+        let k = s.marks[i]
+        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]
+        for j in 0..5 { out[MARKS + i * 5 + j] = five[j] }
+    }
+    out[MARKS + 15] = s.many.to_f32()
+    for i in 0..36 { out[POSE + i] = pose[i] }
+    for i in 0..144 {
+        out[LINES + i] = seen.lights.all[i]
+        out[LINES + 144 + i] = seen.rubble.all[i]
+        out[LINES + 288 + i] = seen.rocks.all[i]
+    }
+    1
+}
+
+/// How steeply the camera has to look down at him, in radians, so that no rock lies between them. It looks from the direction
+/// `yaw`, `far` metres away, and would like to look down by `pitch`.
+@export("pebbleat_moves_sight")
+pub fn sight(id: u64, yaw: f32, pitch: f32, far: f32) -> f32 {
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return pitch }
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    let most = pitch
+    for i in 1..25 {
+        let d = far * i.to_f32() / 24.0
+        let p = [s.ram.x + (sn * d).to_f64(), s.ram.z + (cs * d).to_f64()]
+        let rises = ground_of(s.which, p[0], p[1]).height - s.ram.y.to_f32() + 0.1
+        most = std.f32.max(most, std.f32.atan2(rises, d))
+    }
+    std.f32.min(most, 1.2)
+}
+
+/// Copies the name (0) or the key (1) of the attack at place `i` of `KNOWN` into `out` and returns the length, or 0.
+@export("pebbleat_moves_book")
+pub fn book(i: u32, what: u32, mut out: [u8]) -> u32 {
+    if i.to_u64() >= KNOWN.len() { return 0 }
+    let f = facts(KNOWN[i.to_u64()])
+    say(if what == 0 { f.name } else { f.key }, mut out)
+}
+/// The number of the attack at place `i` of `KNOWN`, 0 behind its end.
+@export("pebbleat_moves_number")
+pub fn number(i: u32) -> u32 { if i.to_u64() < KNOWN.len() { KNOWN[i.to_u64()] } else { 0 } }
+/// Whether form `stage` can ever have attack `which`.
+@export("pebbleat_moves_knows")
+pub fn can_have(stage: u32, which: u32) -> u32 { if stage.to_u64() < FORMS && knows(stage.to_u64(), which) { 1 } else { 0 } }
+
+/// Copies shader `id` into `out` and returns its length, or 0.
+@export("pebbleat_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { say(shader(id), mut out) }
+priv fn say(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("pebbleat_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0, 0)
+    end(start(1, 1))
+    go(id, 0.0) + see(id, mut nums) + shader_text(0, mut text) + book(0, 0, mut text) + number(0) + can_have(0, 0) + sight(id, 0.0, 0.0, 0.0).to_u32()
+}

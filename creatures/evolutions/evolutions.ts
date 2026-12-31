@@ -10,11 +10,14 @@ const STEPS: { id: number; key: string; line: string; name: string; from: string
   { id: 3, key: 'tsunagon', line: 'puddrake', name: 'Wavern to Tsunagon', from: 'wavern', to: 'tsunagon' },
   { id: 4, key: 'scorchiss', line: 'slizzle', name: 'Slizzle to Scorchiss', from: 'slizzle', to: 'scorchiss' },
   { id: 5, key: 'infernaconda', line: 'slizzle', name: 'Scorchiss to Infernaconda', from: 'scorchiss', to: 'infernaconda' },
+  { id: 6, key: 'ramolith', line: 'pebbleat', name: 'Pebbleat to Ramolith', from: 'pebbleat', to: 'ramolith' },
+  { id: 7, key: 'fenrime', line: 'flurrup', name: 'Flurrup to Fenrime', from: 'flurrup', to: 'fenrime' },
+  { id: 8, key: 'howlstice', line: 'flurrup', name: 'Fenrime to Howlstice', from: 'fenrime', to: 'howlstice' },
 ];
 /** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
-const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20] };
+const PLACES: Record<string, number[]> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20], pebbleat: [-1.05, .75], flurrup: [-1.35, -.35, .95] };
 /** How much further away the camera is for a line that needs more room. */
-const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
+const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 1.05 };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -40,6 +43,7 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
       const all = [{ name: own[0].from, s: see(own[0].i, 0).subarray(0, 48) }, ...own.map(e => ({ name: e.to, s: see(e.i, x.evolutions_seconds(e.id)).subarray(48, 96) }))];
       return Promise.all(all.map(async ({ name, s }, i) => {
         // Who uses his joints folds his wings by them, the others by one number.
+        if (line === 'flurrup') return { form: await form(name).then(f => { f.grow(seed); return f; }), x: PLACES[line][i], s };
         if (s[Stance.rig + 23]) { s[Stance.rig + 4] = s[Stance.rig + 12] = s[Stance.rig + 22] = 1; } else s[Stance.fold] = 1;
         const it = await form(name); it.grow(seed); return { form: it, x: PLACES[line][i], s };
       }));
@@ -63,7 +67,7 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // The rock, wide enough for all of them.
-      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[31] = Number(line === 'slizzle');
+      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[30] = Number(line === 'pebbleat'); fx[31] = Number(line === 'slizzle' || line === 'flurrup' || line === 'pebbleat');
       gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.u('lens'), false, wide); gl.uniform3f(ground.u('eye'), l.eye[0] / 1.9, l.eye[1], l.eye[2]); gl.uniform3f(ground.u('now'), 0, 0, h); gl.uniform4fv(ground.u('kin'), kin); gl.uniform4fv(ground.u('fx'), fx); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, GROUND);
       all[0].form.sky(l);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, true); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -139,7 +143,7 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
     }));
     // Only the steps of this line: there is no room for more on a phone, and the page of each creature leads to its own steps.
     tabs.forEach((b, i) => { if (STEPS[i].line !== line) b.style.display = 'none'; });
-    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
+    tabs.push(button(which, PLACES[line].length === 2 ? 'Both' : 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`They could not be drawn: ${(e as Error).message}`); }); }));
     const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${known.includes(came) ? `&from=${came}` : ''}${location.hash}`); };
     button(again, 'Again', play);
     tell(); bar.prepend(time, which, again); Look.one(which);

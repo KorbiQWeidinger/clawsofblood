@@ -1,0 +1,173 @@
+/// How an ice wolf grows: ice closes round it, and what steps out of the ice is larger. This is what both steps share: the
+/// crystals that shoot out of the ground and burst, the northern lights that turn round it, and the snow. When what happens
+/// stands in `fenrime.blood` and `howlstice.blood`.
+///
+/// The wolf's `rig` is explained at the top of creatures/flurrup/rig/rig.blood.
+namespace evolutions
+
+/// How high each form is from its soles to its crown, in units of its mesh, and its size at the end, metres to a unit: those
+/// of creatures/flurrup/moves/creature.blood.
+const WOLF_TALL: [f32; 3] = [3.08, 3.65, 4.65]
+const WOLF_SIZE: [f32; 3] = [0.28, 0.335, 0.365]
+priv fn stature(form: u64) -> f32 { WOLF_TALL[form] * WOLF_SIZE[form] }
+
+/// How the wolf holds itself, the same for both forms, so that they are one body while they change places.
+@derive(Copy)
+priv struct Carried {
+    /// How far it ducks and how far its nose points up, both from 0 to 1, and which way it looks, to its left.
+    duck: f32 = 0.0
+    howl: f32 = 0.0
+    yaw: f32 = 0.0
+    /// How far it shakes itself, from -1 to 1, and the wave of its tail.
+    shake: f32 = 0.0
+    wave: f32 = 0.0
+}
+/// `wide` is how much wider than at rest its rings are, `away` how many of its shards are missing.
+priv fn wolf(c: Carried, wide: f32, away: f32) -> [f32; 28] {
+    let rig: [f32; 28] = [0.0; 28]
+    rig[0] = -0.34 * c.duck - 0.10 * c.howl
+    rig[1] = 0.20 * c.howl
+    rig[7] = -0.42 * c.duck + 0.42 * c.howl
+    rig[9] = 0.05 * c.duck + 0.70 * c.howl
+    rig[10] = 0.6 * c.yaw
+    rig[8] = 0.4 * c.yaw
+    rig[11] = 0.34 * c.shake
+    rig[6] = -0.12 * c.shake
+    rig[13] = 0.85 * c.howl * c.howl
+    rig[14] = -0.45 * c.duck + 0.30 * c.howl
+    rig[16] = 0.03
+    rig[17] = c.wave
+    rig[18] = 0.08
+    rig[19] = wide
+    rig[21] = away
+    rig[23] = 1.0
+    rig[27] = -0.9 * std.f32.max(c.duck, c.howl)
+    rig
+}
+
+/// What stands round the wolf.
+@derive(Copy)
+priv struct Ice {
+    /// How far the crystals have grown, from 0 to 1, the seconds since they burst (below 0: not yet), and how much light is in them.
+    grown: f32 = 0.0
+    burst: f32 = -9.0
+    lit: f32 = 0.0
+    /// How high the wolf is, and whether the ice closes over it, 0, or opens round it like a crown, 1.
+    tall: f32 = 1.0
+    crown: f32 = 0.0
+    /// The northern lights: how strong, how far from it and how high. How strongly snow gathers, and how far frost covers the ground.
+    lights: f32 = 0.0
+    round: f32 = 1.0
+    high: f32 = 1.0
+    snow: f32 = 0.0
+    frost: f32 = 0.0
+    shade: f32 = 0.5
+}
+priv fn frozen(i: Ice) -> [f32; 32] {
+    let fx: [f32; 32] = [0.0; 32]
+    let some: [f32; 11] = [i.grown, i.burst, i.lit, i.tall, i.crown, i.shade, i.lights, i.round, i.high, i.snow, i.frost]
+    for k in 0..11 { fx[k] = some[k] }
+    // No moss on this rock: it is frozen.
+    fx[31] = 1.0
+    fx
+}
+
+priv fn freeze_corners(pass: u32) -> u32 { match pass { 0 => 96 * 36, 1 => 96 * 32 * 6, _ => 3 * 160 * 8 * 6 + 260 * 6 } }
+priv fn freeze_shader(half: u32) -> str {
+    match half { 0 => "\n$FROZEN\n$CRYSTALS_V", 1 => "\n$FROZEN\n$CRYSTALS_F", 2 => "\n$FROZEN\n$RIME_V", 3 => "\n$FROZEN\n$RIME_F", 4 => "\n$FROZEN\n$LIGHTS_V", 5 => "\n$FROZEN\n$LIGHTS_F", _ => "" }
+}
+
+const FROZEN: str = """
+#define GROWN fx[0].x
+#define BURST fx[0].y
+#define LIT fx[0].z
+#define TALL fx[0].w
+#define CROWN fx[1].x
+#define LIGHTS fx[1].z
+#define ROUND fx[1].w
+#define HIGH fx[2].x
+#define SNOWS fx[2].y
+#define FROST fx[2].z
+const float TURN=6.28318; const vec3 UP=vec3(0.,1.,0.), SUN=vec3(-.47,.79,.40);
+"""
+
+/// Long crystals with six sides and two points.
+const CRYSTALS_V: str = """
+flat out vec3 vN; out vec3 vW; out vec3 vE; out float vHigh;
+void main(){
+  int id=gl_VertexID/36, i=(gl_VertexID%36)/3, c=gl_VertexID%3, n=i%6; float top=i<6?1.:-1., f=float(id), a=hash(vec2(f,1.)), b=hash(vec2(f,2.)), d=hash(vec2(f,3.)), g=f*2.39996+a*.5; vec3 e=vec3(sin(g),0.,cos(g)), at, axis; float len, wide, born=.55*b;
+  gl_Position=vec4(2.,2.,2.,1.); vN=UP; vW=vE=vec3(0.); vHigh=0.;
+  if(CROWN<.5){
+    // They lean together over it, the inner ones the highest, and small ones stand round their feet.
+    float s=f/96.; if(id<44){ float r=(.42+.22*s)*TALL*(1.05-.2*a); at=e*r; at.z*=1.35; axis=normalize(UP-at*vec3(.52,0.,.40)/TALL+e*.10*(d-.5)); len=TALL*(1.95-.55*s*2.2*a); wide=TALL*(.150+.05*d); }
+    else { float r=(.62+.42*d)*TALL; at=e*r; at.z*=1.25; axis=normalize(UP+e*(.35+.5*a)); len=TALL*(.30+.55*b*b); wide=len*.17; born=.35*a; }
+  } else {
+    // A crown: two rows that open outward, the outer one lower.
+    if(id<30){ bool in_=id%2==0; float u=TURN*(float(id)+.35*a)/30.; e=vec3(sin(u),0.,cos(u)); at=e*TALL*(in_?.94:1.16); axis=normalize(UP+e*(in_?.36+.12*b:.74+.2*b)); len=TALL*(in_?1.18+.42*d:.72+.35*d); wide=len*.105; born=.45*fract(float(id)/30.*2.)+.1*b; }
+    else { float r=(.70+.75*d)*TALL; at=e*r; axis=normalize(UP+e*(.3+.6*a)); len=TALL*(.24+.45*b*b); wide=len*.17; born=.4*a; }
+  }
+  at.y=-.04-.45*max(0.,length(at.xz)-1.25);
+  float x=(GROWN-born)/.45; if(x<=0.) return; float up=min(x,1.); up=1.-(1.-up)*(1.-up); up*=1.+.10*sin(min(x*3.,6.28))*exp(-x); vec3 foot=at; at+=axis*len*(.12*up-.62*(1.-up)); len*=.35+.65*up;
+  float turn=a*TURN, s=1.;
+  if(BURST>0.){
+    // They fly apart, tumble and are gone before they are all down.
+    float y=BURST-.10*b; if(y>0.){ vec3 v=normalize(at*vec3(1.,.25,1.)+e*.2+vec3(0.,.12,0.))*(2.2+2.4*d)*TALL+UP*(1.1+1.6*a); at+=v*(1.-exp(-1.7*y))/1.7-UP*3.4*y*y; axis=normalize(axis+vec3(a-.5,b-.5,d-.5)*min(y,1.)*7.); turn+=y*8.; s=smoothstep(1.15,.10,y)*mix(1.,.42,smoothstep(0.,.10,y)); if(at.y<.03) at.y=.03; }
+  }
+  if(s<=.01) return; len*=s; wide*=s*(.4+.6*up);
+  vec3 X=normalize(cross(axis,abs(axis.y)<.9?UP:vec3(1.,0.,0.))), Y=cross(axis,X), P[3];
+  for(int k=0;k<3;k++){ float q=TURN*(float(n)+float(k==1))/6.+turn, r=wide*(mod(float(n)+float(k==1),2.)<.5?1.:.80); P[k]=k==2?axis*len*(top>0.?.62:-.38):(X*cos(q)+Y*sin(q))*r+axis*len*(top>0.?.24:.24); }
+  vN=normalize(cross(P[1]-P[0],P[2]-P[0])); if(dot(vN,X*cos(TURN*(float(n)+.5)/6.+turn)+Y*sin(TURN*(float(n)+.5)/6.+turn))<0.) vN=-vN; vE=vec3(c==0,c==1,c==2); vW=at+P[c]; vHigh=c==2?(top>0.?1.:0.):.6; gl_Position=lens*vec4(vW,1.);
+}
+"""
+
+const CRYSTALS_F: str = """
+flat in vec3 vN; in vec3 vW; in vec3 vE; in float vHigh; out vec4 o;
+void main(){
+  vec3 V=normalize(eye-vW); float l=.5+.5*dot(vN,SUN), f=1.-abs(dot(vN,V)), e=min(vE.x,vE.y), w=fwidth(e)+1e-4, line=smoothstep(w*1.8,w*.4,e), vein=vn(vW.xy*7.+vW.z*5.)*.6+vn(vW.zy*17.)*.4;
+  vec3 c=mix(vec3(.018,.110,.260),vec3(.260,.700,.860),l*l)*(.75+.5*vein), R=reflect(-V,vN); c+=vec3(.22,.55,.62)*f*f*.7+mix(vec3(.05,.50,.40),vec3(.40,.20,.66),clamp(R.x*.5+.5,0.,1.))*max(R.y,0.)*.40; c+=vec3(.9,1.,1.)*pow(max(dot(R,SUN),0.),26.)*.9;
+  // The light of what is inside comes through, most where one looks straight at it.
+  float in_=exp(-length(vW-vec3(0.,TALL*.5,0.))/TALL*(1.6-.6*CROWN))*LIT*(1.+.5*CROWN); c+=vec3(.12,.66,.95)*in_*(.35+1.5*(1.-f)*(.5+vein))*(.35+.9*l); c+=vec3(.75,1.,1.05)*smoothstep(.55,1.2,in_*(1.3-f)*(.6+vein))*.8; c=mix(c,vec3(.80,.97,1.),line*.45); o=vec4(zap(c),1.);
+}
+"""
+
+/// Frost that spreads over the rock.
+const RIME_V: str = """
+out vec3 vW; out float vR;
+// Mirrored in `GROUND_V` of wrap.blood, a little above it.
+float high(vec2 p){
+  float r=length(p), rough=vn(p*1.7+3.)*.6+vn(p*4.3+9.)*.28+vn(p*11.)*.12, brim=1.75+.55*(vn(vec2(atan(p.x,p.y)*1.3+9.,4.))-.5);
+  return -.050*(1.-smoothstep(.45,.62,vn(p*5.)+.2))*smoothstep(.2,.9,r)+(rough-.62)*.34*smoothstep(.95,1.7,r)-1.5*pow(max(0.,r-brim+.35),1.6)-.02*(1.-rough);
+}
+void main(){ int c=gl_VertexID%6, id=gl_VertexID/6; ivec2 k=ivec2(id%96,id/96)+ivec2(c==1||c==2||c==4?1:0,c==2||c==4||c==5?1:0); vR=float(k.y)/32.; float a=TURN*float(k.x)/96., r=vR*FROST; vec2 p=vec2(sin(a),cos(a))*r; vW=vec3(p.x,high(p)+.018,p.y); gl_Position=FROST>0.?lens*vec4(vW,1.):vec4(2.,2.,2.,1.); gl_Position.z-=.0008*gl_Position.w; }
+"""
+const RIME_F: str = """
+in vec3 vW; in float vR; out vec4 o;
+float net(vec2 p){ vec2 i=floor(p), f=p-i; float a=9., b=9.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), c=g+.5+.42*sin(TURN*vec2(hash(i+g),hash(i+g+31.)))-f; float d=dot(c,c); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return sqrt(b)-sqrt(a); }
+void main(){
+  vec2 g=vW.xz; float fern=smoothstep(.16,.0,net(g*3.+.4*vn(g*6.)))*.6+smoothstep(.14,.0,net(g*7.))*.4, e=vR+.25*(vn(g*6.)-.5), a=smoothstep(1.,.86,e)*(.42+.45*fern+.5*smoothstep(.70,.88,e))*smoothstep(-.7,-.1,vW.y);
+  vec3 c=mix(vec3(.16,.42,.58),vec3(.80,.95,1.),min(1.,fern*.7+smoothstep(.72,.95,e)))*(.55+.9*LIT*exp(-dot(g,g)*.9))*(1.-.45*exp(-dot(g,g)/(fx[1].y*fx[1].y))); a=min(a,.92); o=vec4(zap(c)*a,a);
+}
+"""
+
+/// Curtains of northern lights that turn round it, and flakes of snow.
+const LIGHTS_V: str = """
+out vec2 vK; out float vA; flat out int vWhat;
+void main(){
+  const int WALLS=3*160*8*6; float t=now.x; int c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.);
+  if(gl_VertexID<WALLS){
+    int id=gl_VertexID/6, wall=id/1280, cell=id%1280; float f=float(wall), u=(float(cell%160)+q.x)/160., v=(float(cell/160)+q.y)/8., a=u*4.4+f*2.0944+t*(.9-.25*f), r=ROUND*(1.+.13*f+.09*sin(a*3.-t*2.)+.02*sin(a*7.+t*3.)); vK=vec2(u+f*3.,v); vA=LIGHTS*smoothstep(0.,.16,u)*smoothstep(1.,.84,u); vWhat=0;
+    vec3 p=vec3(sin(a)*r,.02+v*HIGH*(.7+.5*vn(vec2(a*1.5,t*.7+f*9.))),cos(a)*r), n=normalize(vec3(p.x,0.,p.z)); vA*=smoothstep(.12,.70,abs(dot(normalize(eye-p),n))); gl_Position=LIGHTS>0.?lens*vec4(p,1.):vec4(2.,2.,2.,1.); return;
+  }
+  float n=float((gl_VertexID-WALLS)/6), a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), d=hash(vec2(n,3.)), e=hash(vec2(n,4.)); vec3 p; float size=(.007+.012*e)*TALL; vWhat=1; vK=q*2.-1.;
+  if(n<130.){ float s=fract(t*(.28+.22*b)+a), turn=TURN*d+s*4.5, r=TALL*mix(1.7,.35,s*s); p=vec3(sin(turn)*r,TALL*mix(.05+.5*e,.3+1.2*b,s),cos(turn)*r); vA=SNOWS*smoothstep(0.,.2,s)*smoothstep(1.,.8,s); }
+  else { float s=BURST-.08*b, turn=TURN*d; vec3 v=vec3(sin(turn)*(1.+2.4*a),.5+2.4*b,cos(turn)*(1.+2.4*a))*TALL; p=vec3(0.,TALL*.5,0.)+v*(1.-exp(-2.2*max(s,0.)))/2.2-UP*.40*max(s,0.)*max(s,0.); vA=s>0.?exp(-.95*s)*(.65+.35*sin(t*17.+n*3.)):0.; size*=1.25; }
+  vec3 right=normalize(vec3(lens[0][0],lens[1][0],lens[2][0])), up=cross(normalize(eye-p),right); gl_Position=vA>.004?lens*vec4(p+(right*vK.x+up*vK.y)*size,1.):vec4(2.,2.,2.,1.);
+}
+"""
+const LIGHTS_F: str = """
+in vec2 vK; in float vA; flat in int vWhat; out vec4 o;
+void main(){
+  if(vWhat==1){ float r=length(vK); if(r>1.) discard; o=vec4(zap(vec3(.62,.94,1.))*(smoothstep(.5,.0,r)+.3*(1.-r))*vA,1.); return; }
+  float t=now.x, y=vK.y, ray=vn(vec2(vK.x*46.,t*1.5))*.6+vn(vec2(vK.x*120.,t*2.2))*.4, a=vA*smoothstep(0.,.10,y)*pow(1.-y,1.3)*(.20+1.1*ray); o=vec4(zap(mix(vec3(.10,.95,.68),vec3(.52,.24,.95),smoothstep(.12,.75,y+.25*ray-.1)))*a*.52,1.);
+}
+"""
