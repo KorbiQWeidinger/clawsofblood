@@ -34,8 +34,9 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 - **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, a second Frost creature, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
 - **An attack of another family is borrowed by its number**, never copied.
 - Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
+- **What beats what** stands in `elements.blood`: a new element is one line there.
 
-Hoozap was built before them and still has records of its own.
+All creatures use these records. Hoozap still has a `Wish` of his own, and `creatures/hoozap/moves/elements.blood` keeps the old names of the elements until `play/` uses the new ones.
 
 ## Shape
 
