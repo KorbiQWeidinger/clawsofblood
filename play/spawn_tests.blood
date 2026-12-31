@@ -86,8 +86,13 @@ test "on the title whoever has no wings crawls up to the camera and rests on the
             last = z
         }
         let (feet, high, out) = std.hot.try_with_box_mut<Flight, (f32, f32, f32)>(id) { f =>
-            ((f.bird.y - f.bird.body().stand().to_f64()).to_f32(), f.floor.at(f.bird.x, f.bird.y.to_f32(), f.bird.z).high, f.limbs.snake.out)
+            ((f.bird.y - f.bird.body().stand().to_f64()).to_f32(), f.floor.at(f.wood.above, f.bird.x, f.bird.y.to_f32(), f.bird.z).high, f.limbs.snake.out)
         } ?? (9.0, 0.0, 9.0)
+        // On an upright picture the lower word stands in front of the ground: this far ahead it is still above it.
+        let n: [f32; 15] = [0.0; 15]
+        name(id, mut n, 9.0, 0.46, 4.0, 1.6, 4.1, 0)
+        let stand = std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().stand() } ?? 0.0
+        assert n[14] * (n[9] - n[11] / 2.0) > -stand
         end(id)
         // On the ground, and coiled up.
         assert last == STAGE_AT[2] && (feet - high).abs() < 0.02 && out < 0.05

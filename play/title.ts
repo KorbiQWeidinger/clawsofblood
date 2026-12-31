@@ -79,7 +79,7 @@ const Title = (() => {
   };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(56);
+    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
     await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
     const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(4 * DRIP * WELLS);
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };

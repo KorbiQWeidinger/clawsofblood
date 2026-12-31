@@ -1,7 +1,7 @@
 /// The title screen, where your own Hoozap looks at you, and the journey from there to the place he is born at.
 namespace play
 
-/// Where he is on the title: over the mist beside the glade a visit starts in.
+/// Where he is on the title: over the mist at the edge of the glade a visit starts in, or on the ground below, if he has no wings.
 pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
 
 /// Seconds: his way in from the mist, and when he is so close that he breaks through the name.
@@ -11,11 +11,11 @@ pub const PUSH: f32 = 1.45
 /// The camera keeps further away from a larger form.
 priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().large } ?? 1.0 }
 
-/// How far the rim of the glade is from where he stands there who has no wings, at most, in metres, how far below it he
-/// begins. For each metre his middle is above the ground, how far away the camera is and how far below his middle it looks,
-/// so that the buttons stay free.
+/// For somebody without wings, in metres: how far ahead the rim of the glade is looked for, and how far below it he begins.
 const RIM: f64 = 24.0
 const BELOW: f64 = 3.5
+/// How far away the camera is and how far below his middle it looks, so that the buttons stay free, both for each metre his
+/// middle is above the ground.
 const FRONT: f32 = 4.9
 const LOWER: f32 = 0.50
 
@@ -25,16 +25,17 @@ priv fn Flight.enters(mut f: Flight, left: f32, lower: f32, dt: f32) {
     let stand = f.bird.body().stand().to_f64()
     let (x, z) = (STAGE_AT[0], STAGE_AT[2])
     f.floor.near(x, z)
-    let firm = f.floor.at(x, STAGE_AT[1].to_f32(), z).high.to_f64()
+    let firm = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z).high.to_f64()
     let rim = 4.0
-    while rim < RIM && f.floor.at(x, STAGE_AT[1].to_f32(), z + rim).some { rim += 0.5 }
+    while rim < RIM && f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + rim).some { rim += 0.5 }
     let way = (rim + 1.5) * left.to_f64()
-    let here = f.floor.at(x, STAGE_AT[1].to_f32(), z + way)
+    let here = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + way)
     let over = hoozap_moves.smooth((rim - 1.5).to_f32(), (rim + 1.5).to_f32(), way.to_f32()).to_f64()
     let was = f.bird.z
     f.bird.x = x
     f.bird.y = (if here.some { here.high.to_f64() } else { firm }) + stand - BELOW * over
     f.bird.z = z + way
+    f.below = [if here.some { here.high } else { firm.to_f32() }, 0.0, 0.0]
     f.bird.yaw = 0.0
     f.bird.speed = if dt > 0.0 { std.f32.min((was - f.bird.z).abs().to_f32() / dt, 9.0) } else { 0.0 }
     f.limbs.trail(mut f.bird, dt)
@@ -44,8 +45,9 @@ priv fn Flight.enters(mut f: Flight, left: f32, lower: f32, dt: f32) {
     f.bird.z = z
 }
 
-/// Your Hoozap on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
-/// front of the camera and stays. Below 0 there is nobody yet. `calm` is for people who asked for less motion.
+/// Your creature on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
+/// front of the camera and stays. Who has no wings comes over the ground. Below 0 there is nobody yet. `calm` is for people
+/// who asked for less motion.
 @export("play_title")
 pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     let still = calm != 0
