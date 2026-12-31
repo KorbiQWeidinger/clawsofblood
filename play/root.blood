@@ -399,6 +399,10 @@ priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
         b.climb = 0.0
         b.on = .Air
         b.speed = 8.0
+    } else if f.limbs.dived {
+        // Diving follows like flying: the camera stays behind him and looks where he swims.
+        b.on = .Air
+        b.speed = std.f32.max(b.speed, 8.0)
     } else if afoot(b) { b.climb -= 0.16 }
     // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
     if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
@@ -649,16 +653,18 @@ fn keep_clear(mut f: Flight, dt: f32) {
     // On the ground it looks over his head, not along the ground.
     let over = 0.55 * c.foot.to_f64()
     let head = seat.y + over
-    let room = f.wood.sight(seat, over, c.x, c.y, c.z)
+    let room = f.wood.sight(seat, over, c.x, c.y, c.z, f.limbs.dived)
     f.room += (room - f.room) * hoozap_moves.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
     let to = [c.x - seat.x, c.y - head, c.z - seat.z]
     // While it still comes closer it may pass behind something, but never through the inside of it.
-    while f.room > room && f.wood.solid(seat.x + to[0] * f.room.to_f64(), head + to[1] * f.room.to_f64(), seat.z + to[2] * f.room.to_f64()) { f.room = std.f32.max(room, f.room - 0.04) }
+    while f.room > room && f.wood.dense(seat.x + to[0] * f.room.to_f64(), head + to[1] * f.room.to_f64(), seat.z + to[2] * f.room.to_f64(), f.limbs.dived) { f.room = std.f32.max(room, f.room - 0.04) }
     f.camera.x = seat.x + to[0] * f.room.to_f64()
     f.camera.y = head + to[1] * f.room.to_f64()
     f.camera.z = seat.z + to[2] * f.room.to_f64()
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
-    let low = (std.f32.max(SEA + 0.6, under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
+    // The camera stays above the ground and the water. Behind a diver it goes under water with him, down to the bottom.
+    let bottom = if f.limbs.dived { f.floor.lies_there(f.wood.above, f.camera.x, f.camera.y.to_f32(), f.camera.z).ground } else { under(f.camera.x, f.camera.y, f.camera.z) }
+    let low = (std.f32.max(SEA + 0.6, bottom) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
     f.lowest += ((if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST }) - f.lowest) * hoozap_moves.ease(3.0, dt)
     f.camera.keeps(seat.x, seat.y, seat.z, before, std.f32.max(0.0, 1.0 - f.turned), f.lowest)

@@ -428,7 +428,10 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
 }
 
 /// Whether the camera would stand in wood, rock or the ground at a place.
-pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool {
+pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool { w.dense(x, y, z, false) }
+
+/// The same for whoever is under water with him (`wet`): there only what lies below the water stands in the way.
+pub fn Wood.dense(w: Wood, x: f64, y: f64, z: f64, wet: bool) -> bool {
     let low = y.to_f32() - 0.35
     for q in w.all {
         let dx = (q.x - x).to_f32()
@@ -437,19 +440,20 @@ pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool {
         if r > 0.3 && dx * dx + dz * dz < r * r { return true }
     }
     if w.in_root(x, low, z) { return true }
+    if wet && border.here(x, z) != border.VOLTWOOD { return bed(x, y, z) }
     let h = height(x, z, low)
     if border.here(x, z) != border.VOLTWOOD { return h > low }
     h > low && h < low + 1.2 || rock(x, y, z)
 }
 
 /// How far the camera may stand from him, in parts of the way from `up` metres above him to where it would like to be.
-pub fn Wood.sight(w: Wood, b: hoozap_moves.Bird, up: f64, x: f64, y: f64, z: f64) -> f32 {
+pub fn Wood.sight(w: Wood, b: hoozap_moves.Bird, up: f64, x: f64, y: f64, z: f64, wet: bool) -> f32 {
     let from = b.y + up
     let far = std.f64.sqrt((x - b.x) * (x - b.x) + (y - from) * (y - from) + (z - b.z) * (z - b.z)).to_f32()
     let steps = std.f32.clamp(std.f32.ceil(far / 0.65), 7.0, 26.0).to_u64()
     for i in 1..=steps {
         let t = i.to_f64() / steps.to_f64()
-        if w.solid(b.x + (x - b.x) * t, from + (y - from) * t, b.z + (z - b.z) * t) { return std.f32.min(1.0, std.f32.max(1.0 / far, (i.to_f32() - 1.0) / steps.to_f32())) }
+        if w.dense(b.x + (x - b.x) * t, from + (y - from) * t, b.z + (z - b.z) * t, wet) { return std.f32.min(1.0, std.f32.max(1.0 / far, (i.to_f32() - 1.0) / steps.to_f32())) }
     }
     1.0
 }
