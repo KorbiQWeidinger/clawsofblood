@@ -7,6 +7,8 @@ namespace flurrup_moves
 
 /// How far to the side it finds a target, as the cosine of the angle.
 const SIGHT: f32 = 0.65
+/// How many a howl or a lunge can hit.
+const CROWD: u64 = 16
 
 @derive(Copy)
 pub struct Attack {
@@ -29,6 +31,9 @@ pub struct Attack {
     /// Which form it comes from, and how much it takes, in parts of `hurt`.
     pub form: u32 = 0
     pub might: f32 = 1.0
+    /// Who had their turn already, and how many they are. A `Life` only remembers the last attack that struck it, and two can overlap.
+    whom: [u32; 16] = [0; 16]
+    many: u64 = 0
 }
 
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > facts(a.kind).lasts }
@@ -49,6 +54,17 @@ pub fn dice(mark: u64, who: u32, i: u32) -> f32 { hoozap_moves.dice(mark + (i.to
 
 pub fn between(from: [f64; 3], to: [f64; 3]) -> math.Vec3 { v3((to[0] - from[0]).to_f32(), (to[1] - from[1]).to_f32(), (to[2] - from[2]).to_f32()) }
 fn place(l: hoozap_moves.Life) -> [f64; 3] { [l.x, l.y, l.z] }
+
+/// Whether `l` had its turn, or there is no room for one more.
+fn Attack.met(a: Attack, l: hoozap_moves.Life) -> bool {
+    for i in 0..a.many { if a.whom[i] == l.who { return true } }
+    a.many == CROWD
+}
+fn Attack.meets(mut a: Attack, mut l: hoozap_moves.Life) {
+    a.whom[a.many] = l.who
+    a.many += 1
+    l.struck = a.mark
+}
 
 /// The middle of its chest.
 pub fn Wolf.chest(w: Wolf) -> [f64; 3] { [w.x, w.y + form(w.form).stand().to_f64(), w.z] }
@@ -120,7 +136,8 @@ pub fn Strikes.begin(mut s: Strikes, kind: u32, mut w: Wolf, lives: [hoozap_move
     if kind == GLACIER_BITE && a.aimed == 0 { a.far = 5.0 }
     // The ring and the snow have places of their own.
     if !s.now.over() && s.now.kind != SHARD_RING && s.now.kind != WHITEOUT {
-        s.older = s.past
+        // Ice that still lies there stays longer than shards that have flown.
+        if s.older.kind != FROST_LUNGE || s.older.over() || s.past.kind == FROST_LUNGE && !s.past.over() { s.older = s.past }
         s.past = s.now
     }
     s.now = a
@@ -148,20 +165,23 @@ priv fn Attack.pass(mut a: Attack, dt: f32) {
     a.time = std.f32.min(a.time + dt, 1000.0)
 }
 
+priv fn Attack.strikes(mut a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    match a.kind {
+        SHARD_VOLLEY => a.pierces(mut l),
+        FROST_LUNGE => a.rams(w, mut l),
+        FROST_HOWL => a.freezes(mut l),
+        GLACIER_BITE => a.bites(mut l),
+        _ => .Nothing,
+    }
+}
+
 /// What all of it did to `l` in the last step, `w` being who attacks. Ask once after each step for everybody else.
-pub fn Strikes.strike(s: Strikes, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+pub fn Strikes.strike(mut s: Strikes, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 { return .Nothing }
     let sum: hoozap_moves.Struck = .Nothing
     for i in 0..4 {
         let one: hoozap_moves.Struck = if i == 3 { s.ring.cuts(w, mut l) } else {
-            let a = if i == 0 { s.older } else if i == 1 { s.past } else { s.now }
-            match a.kind {
-                SHARD_VOLLEY => a.pierces(mut l),
-                FROST_LUNGE => a.rams(w, mut l),
-                FROST_HOWL => a.freezes(mut l),
-                GLACIER_BITE => a.bites(mut l),
-                _ => hoozap_moves.Struck.Nothing,
-            }
+            if i == 0 { s.older.strikes(w, mut l) } else if i == 1 { s.past.strikes(w, mut l) } else { s.now.strikes(w, mut l) }
         }
         sum = match one {
             .Nothing => sum,

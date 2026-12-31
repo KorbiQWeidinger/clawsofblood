@@ -52,7 +52,7 @@ declare const WOLF_MOVES: string;
     const draw = (view: View, w: number, h: number, free = 1) => {
       const unit = seen[0], reach = REACHES[now.id ?? 0] ?? 0, [wide, ahead] = STEPS_BACK[now.id ?? 0] ?? [1, reach / 2];
       const fits = reach && (reach / 2 * Math.sin(home.yaw) + TALL * .8) / (1.5 * TAN) + reach / 2 * Math.cos(home.yaw);
-      const l = lensAt(view.yaw, Math.max(.02, view.pitch), view.far * (fits / home.far || 1 + (wide - 1) * 1.7 / TALL) / Math.max(.75, free), [view.focus[0], view.focus[1] + TALL * .5 + Math.max(0, seen[2]) * .5, view.focus[2] + ahead], w, h, 1 - free);
+      const l = lensAt(view.yaw, Math.max(.02, view.pitch), view.far * (fits / home.far || 1 + (wide - 1) * 1.7 / TALL) / Math.max(.75, free), [view.focus[0], view.focus[1] + TALL * .5 + Math.max(0, seen[2]) * .85, view.focus[2] + ahead], w, h, 1 - free);
       const s = standing(unit); s[Stance.lift] = seen[2]; s[Stance.yaw] = seen[1]; s[Stance.blink] = seen[3]; s[Stance.charge] = view.charge || seen[4]; s.set(seen.subarray(16, 52), Stance.rig);
       const attacks = [52, 68, 84, 100, 116].map(i => seen.slice(i, i + 16)).filter(a => a[0]);
       const scene: Winter = { lens: l.lens, eye: l.eye, kin, clock, ground: seen[11], sea: seen[12], at: [seen[8], seen[9], seen[10]], swims: seen[7] === 2 ? seen[5] : 0, unit, chest: seen[13], hidden: seen[16 + 22], attacks, gem: seen.subarray(132, 144) };

@@ -48,15 +48,15 @@ fn Attack.slide(mut a: Attack, mut w: Wolf, near: Around, dt: f32) -> f32 {
 }
 
 /// It hits whoever its chest passes, `w` being where it is by now, and everybody once.
-fn Attack.rams(a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+fn Attack.rams(mut a: Attack, w: Wolf, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let from = a.came(a.before)
     let to = a.came(a.time)
-    if l.struck == a.mark || to <= from { return .Nothing }
+    if a.met(l) || to <= from { return .Nothing }
     let q = between(a.from, place(l))
     let along = q.dot(a.way)
     let side = v3(q.x, 0.0, q.z).sub(a.way.scale(std.f32.clamp(along, from, to))).length()
     if side > SLIDE_WIDE + l.wide || (l.y - w.chest()[1]).to_f32().abs() > 1.5 + l.wide { return .Nothing }
-    l.struck = a.mark
+    a.meets(mut l)
     if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_LUNGE, l, a.way, std.f32.clamp(along, 0.0, a.far)) { return .Missed }
     a.take(mut l, a.takes(l, 1), v3(a.way.x, 0.2, a.way.z).scale(8.0), 0.3)
 }

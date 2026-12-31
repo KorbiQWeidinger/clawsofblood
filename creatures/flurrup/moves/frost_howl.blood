@@ -17,13 +17,13 @@ pub fn cold(t: f32) -> f32 {
     HOWL_FACTS.reach * (1.0 - u * u)
 }
 
-fn Attack.freezes(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+fn Attack.freezes(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let to = between(a.from, place(l))
     let flat = std.f32.sqrt(to.x * to.x + to.z * to.z)
     let far = std.f32.max(0.001, flat - l.wide)
     // Everybody once, whether the cold reaches them or they run into it.
-    if l.struck == a.mark || a.before >= HOWL_FACTS.windup + HOWL_RUNS || far > cold(a.time) || to.y.abs() > COLD_HIGH + l.wide { return .Nothing }
-    l.struck = a.mark
+    if a.met(l) || a.before >= HOWL_FACTS.windup + HOWL_RUNS || far > cold(a.time) || to.y.abs() > COLD_HIGH + l.wide { return .Nothing }
+    a.meets(mut l)
     let out = to.scale(1.0 / std.f32.max(to.length(), 0.01))
     if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_HOWL, l, out, far) { return .Missed }
     a.take(mut l, a.takes(l, 1), v3(out.x, 0.0, out.z).scale(3.0), 0.0)

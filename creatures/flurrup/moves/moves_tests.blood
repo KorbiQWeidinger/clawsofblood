@@ -311,3 +311,38 @@ test "all shards arrive, whatever it does after a volley" {
     }
     assert most == facts(SHARD_VOLLEY).hurt
 }
+
+test "a howl and a lunge that overlap, and two wolves that howl at once, hit somebody once each" {
+    for count in 0..40u64 {
+        for both in [false, true] {
+            let w = Wolf {}
+            let v = Wolf { x: 3.0 }
+            let s = Strikes { count }
+            let q = Strikes { count: count + (1u64 << 32) }
+            let l = target(0.0, -2.0)
+            assert s.begin(FROST_HOWL, mut w, [l]) && (!both || q.begin(FROST_HOWL, mut v, [l]))
+            let told: u32 = 0
+            for _ in 0..150 {
+                if !both && s.now.kind == FROST_HOWL { let _ = s.begin(FROST_LUNGE, mut w, [l]) }
+                let left = s.step(mut w, LAND, 1.0 / 60.0)
+                w.step(rules.Wish {}, LAND, left)
+                let _ = q.step(mut v, LAND, 1.0 / 60.0)
+                match s.strike(w, mut l) { .Nothing => {}, _ => { told += 1 } }
+                match q.strike(v, mut l) { .Nothing => {}, _ => { told += 1 } }
+            }
+            assert told == 2
+        }
+    }
+}
+
+test "the ice of a lunge lies there until it has melted, whatever it does next" {
+    let w = Wolf {}
+    let s = Strikes {}
+    assert s.begin(FROST_LUNGE, mut w, [])
+    for _ in 0..180 {
+        w.stamina = 1.0
+        let _ = s.begin(SHARD_VOLLEY, mut w, [])
+        let _ = s.step(mut w, LAND, 1.0 / 60.0)
+    }
+    assert s.slippery(0.0, 0.0, -1.0) == 1.0
+}
