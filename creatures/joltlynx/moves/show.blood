@@ -47,13 +47,13 @@ pub struct Show {
 }
 
 /// What the player does in move `which`, `t` seconds into it.
-priv fn part(which: u32, t: f32) -> Wish {
+priv fn part(which: u32, t: f32) -> rules.Wish {
     match which {
-        WALKS => Wish { go: 0.45, aim: 0.3 * std.f32.sin(t * 0.5) },
-        RUNS => Wish { go: 1.0, aim: 0.45 * std.f32.sin(t * 0.8) },
-        LEAPS => Wish { go: 0.85, leap: if t % 2.2 > 1.1 && t % 2.2 < 1.2 { 1.0 } else { 0.0 } },
-        CLIMBS => if t < 1.0 { Wish { go: 0.9 } } else if t < 2.9 { Wish { climb: 1.0 } } else if t < 3.9 { Wish { climb: 0.3, turn: 0.7 } } else if t < 4.7 { Wish { climb: -0.8 } } else if t < 4.9 { Wish {} } else { Wish { leap: if t < 5.0 { 1.0 } else { 0.0 }, go: if t < 6.8 { 0.6 } else { 0.0 }, aim: 2.2 } },
-        _ => Wish {},
+        WALKS => rules.Wish { go: 0.45, aim: 0.3 * std.f32.sin(t * 0.5) },
+        RUNS => rules.Wish { go: 1.0, aim: 0.45 * std.f32.sin(t * 0.8) },
+        LEAPS => rules.Wish { go: 0.85, leap: if t % 2.2 > 1.1 && t % 2.2 < 1.2 { 1.0 } else { 0.0 } },
+        CLIMBS => if t < 1.0 { rules.Wish { go: 0.9 } } else if t < 2.9 { rules.Wish { climb: 1.0 } } else if t < 3.9 { rules.Wish { climb: 0.3, turn: 0.7 } } else if t < 4.7 { rules.Wish { climb: -0.8 } } else if t < 4.9 { rules.Wish {} } else { rules.Wish { leap: if t < 5.0 { 1.0 } else { 0.0 }, go: if t < 6.8 { 0.6 } else { 0.0 }, aim: 2.2 } },
+        _ => rules.Wish {},
     }
 }
 /// How long a round of a move lasts that begins anew at its first place, and how long an attack waits in it.
@@ -158,7 +158,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
         for _ in 0..200 {
             let l = s.lynx
             let k = s.strikes
-            if !k.begin(kind, mut l, Wish {}, lives[0..s.many], 100.0) { break }
+            if !k.begin(kind, mut l, rules.Wish {}, lives[0..s.many], 100.0) { break }
             let good = match kind {
                 SPARK_CLAWS => k.now.finds == (1u32 << CLAWS) - 1,
                 BRANCH_POUNCE => !k.now.missed,
@@ -186,7 +186,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
     }
     let up = s.lynx.on == .Leap
     let left = s.strikes.step(mut s.lynx, near, dt)
-    s.lynx.step(Wish {}, near, left)
+    s.lynx.step(rules.Wish {}, near, left)
     if up && s.lynx.on == .Ground { s.lands += 1 }
     let quiet = s.strikes.orb.burst < 0.0
     for i in 0..s.many {
@@ -261,7 +261,7 @@ priv fn Turning.at(t: Turning, mut out: [f32], i: u64, k: u64) {
 /// Starts to show move `which`. Returns a handle, 0 when there is no such move or no room.
 @export("joltlynx_moves_start")
 pub fn start(which: u32) -> u64 {
-    if which > CLIMBS && (which < ATTACKS || !has(which - ATTACKS)) { return 0 }
+    if which > CLIMBS && (which < ATTACKS || !JOLTLYNX.can(which - ATTACKS)) { return 0 }
     match std.hot.try_box_new(Show.new(which)) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -290,9 +290,9 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
 
 /// The attack at place `i` of its book, 0 behind the last one, and the name of an attack, copied into `out`: for the page's list.
 @export("joltlynx_moves_attack")
-pub fn attack(i: u32) -> u32 { if i.to_u64() < ALL.len() { ALL[i.to_u64()] } else { 0 } }
+pub fn attack(i: u32) -> u32 { if i.to_u64() < JOLTLYNX.knows.len() { JOLTLYNX.knows[i.to_u64()] } else { 0 } }
 @export("joltlynx_moves_title")
-pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(title(kind), mut out) }
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(facts(kind).name, mut out) }
 /// Copies half `id` of the programs in spark.blood into `out` and returns its length, or 0. From 10 on it is Hoozap's lightning.
 @export("joltlynx_moves_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy(if id >= 10 { hoozap_moves.bolt_shader(id - 10) } else { spark_shader(id) }, mut out) }

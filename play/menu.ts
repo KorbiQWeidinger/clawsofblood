@@ -78,7 +78,7 @@ const Menu = (() => {
       const mine = ++asked, seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(Collection.worn())), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${ROOT}assets/`; assets.innerHTML = '<b>Assets</b>';
       const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
-      page.append(species(), who(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
+      page.append(who(), species(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
       ));
       if (won) void faces.know(seeds).then(() => {
@@ -107,7 +107,7 @@ const Menu = (() => {
     key: 'controls', name: 'Controls',
     build(page) {
       const d = shown = controls.now(), list = document.createElement('div'); list.className = 'glass pane moves';
-      for (const m of [...MOVES, ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name }))]) { if (!m[d]) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d])); l.append(b, s); list.append(l); }
+      for (const m of [...MOVES, ...COMBOS.map(c => ({ ...c, name: Attacks.now(c.place).name }))]) { if (!m[d] || 'walks' in m && m.walks !== !!Forms.of(Collection.form).walks) continue; const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); l.className = 'line'; b.textContent = m.name; s.append(...how(m[d])); l.append(b, s); list.append(l); }
       page.append(list);
     },
   };

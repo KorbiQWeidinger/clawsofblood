@@ -3,8 +3,8 @@
 // the choice. A form has one number for the whole game, see beasts.blood: three for every species.
 
 /** Mirrored in creatures/hoozap/moves/creature.blood and play/beasts.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
- * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. */
-type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean };
+ * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings. */
+type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean };
 /** The names of the looks of a species and how rare each is, by the numbers in its shape/looks.blood. */
 type SpeciesLooks = { name: string; rarity: number }[];
 
@@ -14,9 +14,9 @@ const Forms = (() => {
     { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33, from: 'hoovolt', stage: 0, soles: 2.06, sizes: [105000, 27000, 10700] },
     { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96, from: 'thunderhoo', stage: 0, soles: 1.29, sizes: [128000, 39500, 15800], veil: true },
     undefined, undefined, undefined,
-    { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true },
-    { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true },
-    { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true },
+    { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true, walks: true },
+    { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
+    { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
   ];
   const LOOKS: Record<string, SpeciesLooks> = {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),

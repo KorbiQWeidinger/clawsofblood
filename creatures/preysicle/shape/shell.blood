@@ -1,0 +1,102 @@
+/// Everything solid: the body, the arms and the legs. Garnet plates hold cut pieces of clear ice, as in the picture.
+namespace preysicle
+
+/// A line from `a` to `b` with the thickness `r[0]` at the first, `r[1]` in the middle and `r[2]` at the second, between `from` and `to`
+/// of the way.
+priv fn line(a: math.Vec3, b: math.Vec3, from: f32, to: f32, r: [f32; 3]) -> [[f32; 4]; 3] {
+    let out: [[f32; 4]; 3] = [[0.0; 4]; 3]
+    for i in 0..3 {
+        let p = a.lerp(b, mix(from, to, i.to_f32() * 0.5))
+        out[i] = [p.x, p.y, p.z, r[i]]
+    }
+    out
+}
+
+pub fn Mesh.body(mut c: Mesh) {
+    let red = Cut { kind: GARNET, part: BODY, joint: ROOT, id: 1, soft: 0.45, sides: 10, rows: 9 }
+    // The hips, where the legs and the wings meet.
+    c.hull([[-0.92, -0.06, 0.10, 0.12], [-0.76, -0.04, 0.27, 0.30], [-0.52, -0.02, 0.29, 0.30], [-0.34, 0.03, 0.19, 0.21], [-0.24, 0.07, 0.12, 0.13]], red)
+    // The long chest: narrow at the waist, broad at the shoulders.
+    let chest = Cut { joint: CHEST, id: 2, rows: 14, ..red }
+    c.hull([[-0.46, 0.08, 0.10, 0.10], [-0.20, 0.12, 0.20, 0.17], [0.12, 0.22, 0.30, 0.23], [0.40, 0.32, 0.37, 0.25], [0.58, 0.37, 0.25, 0.19], [0.70, 0.40, 0.11, 0.11]], chest)
+    // A shield runs down its front to a point.
+    c.limb([[0.0, 0.60, 0.565, 0.055], [0.0, 0.36, 0.575, 0.090], [0.0, 0.02, 0.450, 0.075], [0.0, -0.36, 0.285, 0.010]], Cut { flat: 2.3, sides: 6, id: 3, soft: 0.25, ..chest })
+    // And one from the hips upward, which meets it at the waist.
+    c.limb([[0.0, -0.42, 0.235, 0.012], [0.0, -0.60, 0.300, 0.060], [0.0, -0.80, 0.225, 0.055], [0.0, -1.02, 0.060, 0.008]], Cut { flat: 2.4, sides: 6, id: 4, ..red })
+    // The neck: rings that turn against each other.
+    for i in 0..3 {
+        let y = 0.70 + 0.085 * i.to_f32()
+        c.hull([[y - 0.045, 0.395 + 0.015 * i.to_f32(), 0.075, 0.075], [y, 0.40 + 0.015 * i.to_f32(), 0.115 - 0.010 * i.to_f32(), 0.115 - 0.010 * i.to_f32()], [y + 0.045, 0.405 + 0.015 * i.to_f32(), 0.075, 0.075]], Cut { joint: NECK, part: HEAD, id: 5 + i, soft: 0.8, sides: 10, rows: 5, ..red })
+    }
+    // The rear: four rings of ice, each a little inside the one before, under a garnet ridge.
+    for i in 0..4 {
+        let a = REAR[i]
+        let b = REAR[i + 1]
+        let ice = Cut { kind: ICE, joint: TAILS + i, id: 10 + i, sides: 8, rows: 2, soft: 0.0, rough: 0.10, ..red }
+        c.hull([[a[0], a[1], a[2] * 0.90, a[3] * 0.90], [mix(a[0], b[0], 0.45), mix(a[1], b[1], 0.45), mix(a[2], b[2], 0.4) * 1.08, mix(a[3], b[3], 0.4) * 1.08], [mix(a[0], b[0], 1.08), mix(a[1], b[1], 1.08), b[2] * 1.02 + 0.01, b[3] * 1.02 + 0.01]], ice)
+        let top = mix(a[3], b[3], 0.45)
+        c.limb([[0.0, a[0] + a[3] * 0.92, a[1] + 0.05, 0.02], [0.0, mix(a[0], b[0], 0.5) + top * 1.06, mix(a[1], b[1], 0.5), 0.055], [0.0, b[0] + b[3] * 1.04, b[1] - 0.05, 0.012]], Cut { joint: TAILS + i, id: 16 + i, flat: 2.0, front: math.Vec3.Y, sides: 6, rows: 6, ..red })
+    }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        // Ice on the flanks of the chest and of the hips.
+        let ice = Cut { kind: ICE, joint: CHEST, m, id: 22, soft: 0.0, sides: 6, rows: 3, rough: 0.16, flat: 0.62, front: v3(0.75, 0.0, 0.65), ..red }
+        c.limb([[0.25, 0.54, 0.41, 0.045], [0.255, 0.32, 0.40, 0.150], [0.195, 0.00, 0.28, 0.150], [0.100, -0.34, 0.17, 0.020]], Cut { flat: 1.35, front: v3(0.85, 0.0, 0.52), ..ice })
+        c.limb([[0.20, 0.50, 0.22, 0.03], [0.25, 0.26, 0.14, 0.14], [0.13, -0.14, 0.03, 0.03]], Cut { id: 23, rows: 4, front: v3(0.8, 0.0, -0.6), flat: 1.2, ..ice })
+        c.limb([[0.10, -0.36, 0.20, 0.03], [0.22, -0.56, 0.23, 0.145], [0.19, -0.82, 0.14, 0.115], [0.06, -1.02, 0.03, 0.012]], Cut { joint: ROOT, id: 24, front: v3(0.8, 0.0, 0.6), flat: 1.2, ..ice })
+        c.limb([[0.12, -0.34, -0.10, 0.03], [0.25, -0.58, -0.17, 0.115], [0.16, -0.90, -0.13, 0.02]], Cut { joint: ROOT, id: 25, rows: 4, front: v3(0.9, 0.0, -0.4), flat: 1.2, ..ice })
+        // A garnet plate over each shoulder.
+        c.limb([[0.17, 0.66, 0.36, 0.03], [0.31, 0.60, 0.37, 0.10], [0.43, 0.46, 0.40, 0.09], [0.47, 0.34, 0.43, 0.015]], Cut { joint: CHEST, m, id: 26, flat: 1.5, sides: 7, rows: 7, front: v3(0.6, 0.8, 0.0), ..red })
+    }
+}
+
+/// The arms up to the wrist.
+pub fn Mesh.arms(mut c: Mesh) {
+    let (s, e, w) = (vec(SHOULDER), vec(ELBOW), vec(WRIST))
+    for side in 0..2 {
+        let joint = ARM + side * 3
+        let red = Cut { kind: GARNET, part: SCYTHES, joint, m: if side == 0 { 1.0 } else { -1.0 }, id: 30, soft: 0.45, sides: 8, rows: 7, front: v3(0.0, 0.7, 0.7) }
+        let ice = Cut { kind: ICE, id: 31, soft: 0.0, sides: 6, rows: 3, rough: 0.14, ..red }
+        c.ball(s, 0.125, red)
+        c.limb(line(s, e, 0.05, 1.0, [0.075, 0.115, 0.080]), Cut { id: 32, ..red })
+        c.limb(line(s.add(v3(0.02, 0.06, 0.05)), e.add(v3(0.02, 0.07, 0.03)), 0.22, 0.86, [0.02, 0.105, 0.02]), Cut { id: 33, rows: 2, ..ice })
+        c.ball(e, 0.105, Cut { joint: joint + 1, ..red })
+        // The forearm is the thickest piece of ice it has, held by a garnet cup at each end.
+        c.limb([[0.90, 0.13, 0.65, 0.085], [1.01, 0.32, 0.67, 0.200], [1.08, 0.60, 0.70, 0.185], [1.14, 0.90, 0.73, 0.080]], Cut { joint: joint + 1, id: 34, sides: 7, rows: 4, front: v3(0.0, 0.0, 1.0), flat: 1.10, ..ice })
+        c.limb([[0.85, 0.02, 0.64, 0.060], [0.90, 0.13, 0.65, 0.120], [0.945, 0.23, 0.655, 0.140]], Cut { joint: joint + 1, id: 35, front: v3(0.0, 0.0, 1.0), notch: [0.0, 0.09], ..red })
+        c.limb([[1.10, 0.74, 0.705, 0.128], [1.13, 0.86, 0.725, 0.118], [1.16, 0.98, 0.74, 0.085]], Cut { joint: joint + 1, id: 36, front: v3(0.0, 0.0, 1.0), notch: [0.10, 0.0], ..red })
+        // Spines on the inner side of the forearm, where it holds what it has caught.
+        for i in 0..4 {
+            let k = i.to_f32()
+            let p = e.lerp(w, 0.34 + 0.13 * k).add(v3(0.165 - 0.025 * k, 0.0, 0.05))
+            c.limb([[p.x, p.y, p.z, 0.035], [p.x + 0.07, p.y + 0.01, p.z + 0.015, 0.024], [p.x + 0.15, p.y + 0.05, p.z + 0.03, 0.002]], Cut { joint: joint + 1, id: 40 + i, sides: 4, rows: 2, rough: 0.0, ..ice })
+        }
+        // The knob the scythe turns on.
+        c.ball(w, 0.115, Cut { joint: joint + 2, ..red })
+        c.limb([[1.10, 0.99, 0.74, 0.050], [1.22, 1.04, 0.77, 0.125], [1.36, 1.035, 0.81, 0.120], [1.52, 1.10, 0.86, 0.012]], Cut { joint: joint + 2, id: 45, front: v3(0.0, 0.0, 1.0), flat: 1.0, ..red })
+    }
+}
+
+pub fn Mesh.legs(mut c: Mesh) {
+    for leg in 0..4 {
+        let l = LEGS[leg / 2]
+        let (h, k, a, t) = (vec(l[0]), vec(l[1]), vec(l[2]), vec(l[3]))
+        let joint = LEG + leg * 3
+        let base = 50 + (leg / 2) * 8
+        let red = Cut { kind: GARNET, part: FEET, joint, m: if leg % 2 == 0 { 1.0 } else { -1.0 }, id: base, soft: 0.45, sides: 8, rows: 6, front: v3(0.0, 1.0, 0.0) }
+        let ice = Cut { kind: ICE, soft: 0.0, sides: 6, rows: 3, rough: 0.14, ..red }
+        c.ball(h, 0.125, red)
+        c.limb(line(h, k, 0.0, 0.30, [0.090, 0.125, 0.135]), Cut { id: base + 1, notch: [0.0, 0.08], ..red })
+        c.limb(line(h, k, 0.16, 0.90, [0.080, 0.180, 0.085]), Cut { id: base + 2, ..ice })
+        c.limb(line(h, k, 0.70, 1.02, [0.140, 0.135, 0.095]), Cut { id: base + 3, notch: [0.11, 0.0], ..red })
+        let shin = Cut { joint: joint + 1, front: v3(0.6, 0.0, if leg < 2 { 0.8 } else { -0.8 }), ..red }
+        c.ball(k, 0.110, shin)
+        c.limb(line(k, a, 0.0, 0.26, [0.095, 0.115, 0.125]), Cut { id: base + 4, notch: [0.0, 0.12], ..shin })
+        // The shin is a long shard, thickest near the knee.
+        let (p, q, r) = (k.lerp(a, 0.12), k.lerp(a, 0.38), k.lerp(a, 0.97))
+        c.limb([[p.x, p.y, p.z, 0.085], [q.x, q.y, q.z, 0.180], [mix(q.x, r.x, 0.5), mix(q.y, r.y, 0.5), mix(q.z, r.z, 0.5), 0.125], [r.x, r.y, r.z, 0.050]], Cut { joint: joint + 1, id: base + 5, front: shin.front, rows: 4, ..ice })
+        let foot = Cut { joint: joint + 2, ..shin }
+        c.limb([[mix(a.x, k.x, 0.09), mix(a.y, k.y, 0.09), mix(a.z, k.z, 0.09), 0.055], [a.x, a.y, a.z, 0.088], [mix(a.x, t.x, 0.24), mix(a.y, t.y, 0.24), mix(a.z, t.z, 0.24), 0.074]], Cut { id: base + 6, notch: [0.03, 0.07], ..foot })
+        c.limb([[mix(a.x, t.x, 0.10), mix(a.y, t.y, 0.10), mix(a.z, t.z, 0.10), 0.055], [mix(a.x, t.x, 0.42), mix(a.y, t.y, 0.42), mix(a.z, t.z, 0.42), 0.095], [t.x, t.y, t.z, 0.004]], Cut { joint: joint + 2, id: base + 7, front: shin.front, rows: 3, ..ice })
+    }
+}

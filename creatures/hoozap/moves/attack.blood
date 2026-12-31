@@ -84,7 +84,7 @@ pub struct Life {
     pub who: u32 = 0
     pub health: i32 = 100
     /// Its element, see elements.blood.
-    pub element: u32 = NO_ELEMENT
+    pub element: u32 = rules.NO_ELEMENT
     /// The attack that hit it last. One attack hits only once.
     pub struck: u64 = 0
     /// The attack that took something from it last. Feathers count here too.
@@ -98,7 +98,7 @@ pub struct Attack {
     /// Which one it is, 0 before the first.
     pub kind: u32 = 0
     /// The facts of an attack of another family, whose numbers this book does not know, and the form of whoever began it.
-    pub of: Facts = NO_FACTS
+    pub of: Numbers = NO_NUMBERS
     pub form: u32 = 0
     /// Counts his attacks. Give every fighter another start, such as his number shifted by 32, so that no two are the same.
     pub mark: u64 = 0
@@ -139,7 +139,7 @@ pub fn Attack.holds(a: Attack) -> bool { a.kind == THUNDER && a.time < APART + G
 /// Whether there is nothing more to see or to feel of it.
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { a.facts().lasts }) }
 /// The plain facts of it, whichever family it is from.
-pub fn Attack.facts(a: Attack) -> Facts { if a.kind <= KINDS { facts(a.kind) } else { a.of } }
+pub fn Attack.facts(a: Attack) -> Numbers { if a.kind <= KINDS { numbers(facts(a.kind)) } else { a.of } }
 /// How much of a charge can be seen in him: it grows until the attack leaves him, and is gone soon after. From 0 to 1.
 pub fn Attack.charge(a: Attack) -> f32 {
     if a.kind <= THUNDER { return 0.0 }
@@ -176,7 +176,7 @@ pub fn Attack.glow(a: Attack) -> f32 {
 /// target, and the others lead round what is in the way, more and more upward, and are aimed at nobody. The other attacks
 /// have one way, all four the same. `far` is how much of it they need, `meets` how much of it a dive needs to come to its target.
 @derive(Copy)
-pub struct Plan { pub kind: u32 = THUNDER, pub of: Facts = NO_FACTS, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, pub goal: [f64; 3] = [0.0; 3], pub finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
+pub struct Plan { pub kind: u32 = THUNDER, pub of: Numbers = NO_NUMBERS, pub ways: [math.Vec3; 4], pub far: f32 = JUMP, pub aimed: u32 = 0, pub missed: bool = false, pub chance: f32 = 0.0, pub goal: [f64; 3] = [0.0; 3], pub finds: u32 = 0, pub more: [u32; 2] = [0; 2], pub meets: f32 = 0.0 }
 
 /// The chance to hit `l` with attack `kind` from `far` metres away, looking at it along `way`.
 pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 { chance_within(reach(kind), l, way, far) }
@@ -218,17 +218,17 @@ pub fn Attack.plan_at(a: Attack, kind: u32, b: Bird, wish: Wish, lives: [Life], 
         THUNDER => a.plan_jump(b, wish, lives, kept),
         STORM_DIVE => a.plan_dive(b, wish, lives, kept),
         CHAIN_LIGHTNING => {
-            let p = a.find(kind, facts(kind), b, lives, kept)
+            let p = a.find(kind, numbers(facts(kind)), b, lives, kept)
             p.go_on(a, b, lives)
             p
         }
-        _ => a.find(kind, facts(kind), b, lives, kept),
+        _ => a.find(kind, numbers(facts(kind)), b, lives, kept),
     }
 }
 
 /// The closest one he sees in his picture, wherever his beak points. When there is nobody, the closest one in front of him.
 /// And what the dice say about it. `of` are the facts of `kind`, so any family can ask.
-pub fn Attack.find(a: Attack, kind: u32, of: Facts, b: Bird, lives: [Life], kept: u32) -> Plan {
+pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], kept: u32) -> Plan {
     let ahead = b.way()
     // With nobody there it goes where he looks: feathers to the end of their reach, lightning a little ahead of him.
     let far = if of.place == SHOT { of.reach } else { 10.0f32 }
@@ -319,7 +319,7 @@ pub fn best(room: [f32; 4]) -> u64 {
     k
 }
 
-pub fn Plan.facts(p: Plan) -> Facts { if p.kind <= KINDS { facts(p.kind) } else { p.of } }
+pub fn Plan.facts(p: Plan) -> Numbers { if p.kind <= KINDS { numbers(facts(p.kind)) } else { p.of } }
 
 /// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false, and costs nothing, when
 /// he can't: the last one still keeps him busy, he is too tired, or walled in.
@@ -347,7 +347,7 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
 
 /// What others have to hear of an attack to see the same one.
 @derive(Copy)
-pub struct Heard { pub kind: u32, pub of: Facts = NO_FACTS, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
+pub struct Heard { pub kind: u32, pub of: Numbers = NO_NUMBERS, pub mark: u64, pub way: math.Vec3, pub far: f32, pub speed: f32, pub aimed: u32 = 0, pub missed: bool = false, pub finds: u32 = 0, pub walled: bool = false, pub might: f32 = 1.0, pub more: [u32; 2] = [0; 2] }
 
 /// The same attack on the screen of another player, who has heard of it and lets it begin where he sees him.
 pub fn Attack.heard(b: Bird, h: Heard) -> Attack {
@@ -451,7 +451,7 @@ pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
 }
 
 /// How hard it hits `l`: the strength of whoever began it, and how the two elements meet.
-pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * meets(a.facts().element, l.element) }
+pub fn Attack.force(a: Attack, l: Life) -> f32 { a.might * rules.meets(a.facts().element, l.element) }
 /// What it takes from `l` when it does `hurt` percent.
 pub fn Attack.takes(a: Attack, l: Life, hurt: i32) -> i32 { std.f32.round(hurt.to_f32() * a.force(l)).to_i32() }
 /// What the first `n` feathers take from `l` together. So all six together come out right, though each takes whole numbers.
