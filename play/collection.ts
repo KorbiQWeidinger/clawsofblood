@@ -27,6 +27,7 @@ const Collection = (() => {
   const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
   /** Which of his forms he has right now: what it gives is in his values, see forms.ts. */
   let form = 0;
+  const MET = 'wildbeat.met', met = new Set<number>(); try { const w: unknown = JSON.parse(Saved.get(MET) ?? '[]'); if (Array.isArray(w)) for (const s of w) if (Number.isInteger(s)) met.add(s); } catch { /* Damaged: as on the first visit. */ }
   const dressed = new Set<number>(); let ready: (who: number) => Promise<unknown> = async () => {};
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
@@ -126,6 +127,10 @@ const Collection = (() => {
     /** He has another form now, and with it other values. */
     grow(to: number) { if (form === to) return; form = to; if (m) read(m); for (const f of listeners) f(); }, get form() { return form; },
     changed(tell: () => void) { listeners.push(tell); },
+    /** He has come across one of a species. The device remembers which he has seen: it is no progress, so nobody signs it. */
+    meet(species: number) { if (met.has(species)) return; met.add(species); try { Saved.set(MET, JSON.stringify([...met])); } catch { /* For this visit only. */ } },
+    /** Whether he has ever come across one of a species, or been one. */
+    knows: (species: number) => met.has(species) || list.some(w => Beast.species(w) === species),
     open(module: PlayModule) { begin(module); },
     /** What he has here comes from a later version of the game, so it is not shown and nothing is written over it. */
     get sealed() { return sealed; },

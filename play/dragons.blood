@@ -257,10 +257,9 @@ priv fn Limbs.go(mut m: Limbs, mut b: hoozap_moves.Bird, f: rules.Form, w: rules
             b.rest = 0.0
             b.stamina = std.f32.max(0.0, b.stamina - std.f32.max(spent, 0.0) * b.toll / b.reserve)
         } else {
-            b.rest += dt
-            if b.rest > 0.6 { b.stamina = std.f32.min(1.0, b.stamina + hoozap_moves.REST * b.refill / b.reserve * dt) }
+            b.recover(dt)
         }
-        b.worn = b.stamina <= 0.0 || b.worn && b.stamina < hoozap_moves.READY
+        if b.stamina <= 0.0 { b.worn = true }
     } else {
         d.step(w, near, dt * k)
         b.breathe(dt)
@@ -271,7 +270,7 @@ priv fn Limbs.go(mut m: Limbs, mut b: hoozap_moves.Bird, f: rules.Form, w: rules
     if (d.on == .Leap || d.on == .Air) && (was == .Ground || was == .Water) && w.flap > 0.05 {
         m.ready = false
         if f.fly <= 0.0 {
-            b.stamina -= SPRING_COST * b.toll / b.reserve
+            b.spend(SPRING_COST * b.toll)
             m.tossed(SPRINGS)
         }
     }
@@ -497,13 +496,8 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
 /// pushes. Each is counted once, however he moves meanwhile.
 priv fn hoozap_moves.Attack.arrives(mut a: hoozap_moves.Attack, w: puddrake_moves.Attack) -> (u32, bool, math.Vec3, f32) {
     let jet = a.kind == puddrake_moves.TIDE_JET
-    let hits: u32 = 0
-    let missed = false
-    while a.landed < w.facts.parts && a.time >= (if jet { w.jet_lands(a.landed) } else { w.ball_lands(a.landed) }) {
-        if (w.finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
-        // All of a jet goes past together.
-        a.landed = if jet && missed { w.facts.parts } else { a.landed + 1 }
-    }
+    // All of a jet goes past together.
+    let (hits, missed) = volley(mut a, w.facts.parts, w.finds, jet, { i => if jet { w.jet_lands(i) } else { w.ball_lands(i) } })
     (hits, missed, w.way.scale(if jet { 2.0 } else { 1.5 }), 0.0)
 }
 

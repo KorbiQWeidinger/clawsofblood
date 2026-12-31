@@ -302,7 +302,7 @@ uniform vec3 place;
 // The height of the surface, its slant, its waves, how fast it runs out; then what hangs at the bottom: its height and its thickness.
 uniform vec4 inside; uniform vec2 hangs; uniform vec4 falls[4];
 // How much of it is there; how alarmed it is, how worn, 0 to 1.
-uniform float shown, alarm, worn;
+uniform float shown, alarm, worn, chosen;
 // Half its width at a height. The same as `wide_at` in vessel.blood.
 float wide(float y){ return y>-.66?sqrt(max(0.,1.-y*y)):.02+.7313*pow(clamp((y+1.8)/1.14,0.,1.),1.38); }
 void over(inout vec4 k, vec3 c, float a){ k=vec4(c*a+k.rgb*(1.-a),a+k.a*(1.-a)); }
@@ -320,7 +320,7 @@ void main(){
     whole=mix(d,e,h)+.16*h*(1.-h); n=normalize(mix(n,vec3(m,sqrt(max(0.,1.-dot(m,m)))+.05),h)); bottom=h; }
   // A breath of dark around it, so that it can be read over snow too.
   k=vec4(vec3(0.),.34*exp(min(whole,0.)*7.)*smoothstep(3.2,1.2,p.y));
-  k.rgb+=vec3(1.,.36,.32)*alarm*.85*exp(min(whole,0.)*6.);
+  k.rgb+=vec3(1.,.36,.32)*alarm*.85*exp(min(whole,0.)*6.)+(c*.9+.1)*chosen*.75*exp(min(whole,0.)*7.);
   float solid=smoothstep(-one*.8,one*.8,whole);
   if(solid>0.){
     n.z=clamp(n.z,0.,1.); float rim=1.-n.z, black=smoothstep(.20,.05,max(b.r,max(b.g,b.b)));
@@ -336,12 +336,18 @@ void main(){
     // Where it was a moment ago it still runs down the inside.
     float runs=smoothstep(.50,.72,ns(vec2(x*4.+3.,p.y*1.1-time*.8)))*smoothstep(y-1.3,y,p.y)*clamp(inside.w*3.,0.,1.);
     vec4 skin=vec4(b*.10,.26+.52*pow(rim,1.6)); over(skin,b*.85+c*.05,runs*.62);
+    // The empty glass takes a little of the colour of what is in it: most just above the surface, and along its rim.
+    float above=exp(-max(0.,y-p.y)*1.7), lit=max(0.,n.x*.55+n.y*.83);
+    skin.rgb+=(c*.62+b*.50)*(.07+.16*above+pow(rim,2.)*(.20+.55*above)); skin.a=max(skin.a,.34+.20*above);
+    // It is round: darker where it turns away from the light, with a second, softer light from the other side.
+    skin.rgb*=1.-.45*smoothstep(.35,.9,rim)*(1.-lit); skin.rgb+=(vec3(.55,.62,.75)+c*.45)*pow(max(0.,dot(n,normalize(vec3(-.62,.30,.55)))),9.)*.22;
     over(skin,b*1.15+c*.16*(1.-(p.y-y+e)/max(2.*e,.01)),pool*.96); over(skin,own,under*.97);
     // In a small drop the shine is thinner than a point of the picture, so it is looked at three times.
     vec3 aside=vec3(one*.45/max(r,.12),0.,0.), shine=(room(n)+room(normalize(n+aside))+room(normalize(n-aside)))/3.;
     vec3 tone=mix(vec3(1.),b*1.6+.25,metal); skin.rgb+=shine*tone*.95+(b*.5+c*.35)*(1.-under)*smoothstep(.55,.92,rim)*(.12+.5*pow(max(0.,n.x*.55+n.y*.83),1.5));
     // An alarm turns all of it red and its rim white.
     skin=mix(skin,vec4(vec3(.95,.10,.08)*(.55+.6*n.z)+room(n),1.),alarm*.72); skin.rgb+=alarm*smoothstep(.45,.85,rim)*vec3(1.,.93,.90);
+    skin.rgb+=chosen*smoothstep(.50,.90,rim)*(c*.5+.5);
     k=mix(k,skin,solid);
   }
   for(int i=0;i<4;i++){
@@ -357,10 +363,24 @@ void main(){
 }
 """
 
-const LOOKS: [str; 8] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F, VESSEL_V, VESSEL_F]
+/// The dark behind a menu, with blood deep in it. It begins beside or below the creature, which stays clear.
+const DARK_F: str = """
+// Where it begins, 0 to 1 from the left and from the top; one of them is 0. How much of it is there.
+uniform vec2 from; uniform float shown;
+void main(){
+  vec2 px=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y), p=px/size; bool beside=from.x>0.; float along=beside?p.x-from.x:p.y-from.y, wide=beside?.24:.16;
+  vec2 q=px/min(size.x,size.y); float slow=time*.035, a=fbm(q*2.1+vec2(slow,-slow*1.7)), b=fbm(q*3.4+a*2.2-vec2(0.,slow*2.)), veins=pow(1.-abs(b*2.1-1.),6.);
+  float there=smoothstep(-wide,wide*.25,along+(a-.45)*.16), edge=there*(1.-smoothstep(.0,.55,along));
+  vec3 k=vec3(.010,.009,.012)+body*(.05+.16*a*a)+(body*.55+clears*.10)*veins*(.10+.35*edge);
+  float over=there*.90+(1.-there)*.12;
+  o=vec4(k*there,over)*shown;
+}
+"""
+
+const LOOKS: [str; 10] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F, VESSEL_V, VESSEL_F, WHOLE_V, DARK_F]
 
 /// Writes shader `which` as text: 0 is the triangle, 1 the scene, 2 and 3 blood that lies in a shape, 4 and 5 the claws, 6 and 7 a drop that
-/// shows how much there is. Returns its length, or 0 when there is no such or no room.
+/// shows how much there is, 8 and 9 the dark behind a menu. Returns its length, or 0 when there is no such or no room.
 @export("drops_shader")
 pub fn shader(which: u32, mut out: [u8]) -> u32 {
     if which.to_u64() >= LOOKS.len() { return 0 }

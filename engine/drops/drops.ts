@@ -38,6 +38,8 @@ type VesselScene = {
   blood: Blood; shown: number;
   /** Something was asked for that there is too little left for; and whether it is used up. */
   alarm: number; worn: number;
+  /** Whether it is selected, 0 to 1. */
+  chosen: number;
 };
 
 const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
@@ -49,7 +51,7 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link');
     return { p, u: (n: string) => at[n] ??= gl.getUniformLocation(p, n) };
   };
-  const { p, u } = program(0), film = program(2), sweep = program(4), glass = program(6);
+  const { p, u } = program(0), film = program(2), sweep = program(4), glass = program(6), dark = program(8);
   const none = gl.createVertexArray(), table = gl.createTexture(), cells = new Float32Array(PIECES * HEIGHTS * 2), heads = new Float32Array(PIECES * 4);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, table); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, HEIGHTS, PIECES); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); gl.activeTexture(gl.TEXTURE0);
   const beads = new Float32Array(BEADS * 4), sizes = new Float32Array(BEADS); let many = 0, sprayed = 0;
@@ -88,6 +90,12 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
       gl.uniform2f(u('size'), w, h); gl.uniform2fv(u('way'), way); gl.uniform1f(u('far'), far); gl.uniform1f(u('large'), large); gl.uniform3fv(u('clears'), blood.clears); gl.uniform3fv(u('body'), blood.body);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 96, 3); gl.disable(gl.BLEND); gl.bindVertexArray(null);
     },
+    /** The dark behind a menu, over whatever is bound. It begins `left` or `top` of the way across the picture, the other one is 0. */
+    dark(w: number, h: number, time: number, blood: Blood, left: number, top: number, shown: number) {
+      const { p, u } = dark; gl.useProgram(p); gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform2f(u('size'), w, h); gl.uniform1f(u('time'), time % 1000); gl.uniform3fv(u('clears'), blood.clears); gl.uniform3fv(u('body'), blood.body); gl.uniform2f(u('from'), left, top); gl.uniform1f(u('shown'), shown);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+    },
     /** A drop that is `full` at first. */
     vessel(full: number) {
       const id = x.drops_vessel(full), now = new Float32Array(24); if (!id) throw Error('no room for a drop'); let there = false;
@@ -98,7 +106,7 @@ const Drops = (gl: WebGL2RenderingContext, x: DropsModule) => {
         draw(s: VesselScene) {
           if (!there || s.shown <= 0) return; const { p, u } = glass; gl.useProgram(p); gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.uniform2f(u('size'), s.w, s.h); gl.uniform1f(u('time'), s.time % 1000); gl.uniform3f(u('place'), s.x, s.y, s.unit); gl.uniform3fv(u('clears'), s.blood.clears); gl.uniform3fv(u('body'), s.blood.body); gl.uniform1f(u('metal'), s.blood.metal);
-          gl.uniform4fv(u('inside'), now.subarray(0, 4)); gl.uniform2fv(u('hangs'), now.subarray(4, 6)); gl.uniform4fv(u('falls'), now.subarray(8)); gl.uniform1f(u('shown'), s.shown); gl.uniform1f(u('alarm'), s.alarm); gl.uniform1f(u('worn'), s.worn);
+          gl.uniform4fv(u('inside'), now.subarray(0, 4)); gl.uniform2fv(u('hangs'), now.subarray(4, 6)); gl.uniform4fv(u('falls'), now.subarray(8)); gl.uniform1f(u('shown'), s.shown); gl.uniform1f(u('alarm'), s.alarm); gl.uniform1f(u('worn'), s.worn); gl.uniform1f(u('chosen'), s.chosen);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.bindVertexArray(null);
         },
         close() { x.drops_vessel_close(id); there = false; },

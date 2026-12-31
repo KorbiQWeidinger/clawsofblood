@@ -140,6 +140,8 @@ pub struct Attack {
     pub fate: u32 = 0
     /// How many of its parts have arrived, for what comes in several at somebody who moves.
     pub landed: u32 = 0
+    /// Whether the last of its parts has arrived.
+    pub spent: bool = false
     /// The feathers that find their target, one bit each. For a chain the ones of `more` that are hit.
     pub finds: u32 = 0
     /// Whom it goes on to after the one it is aimed at, 0 for nobody.
@@ -365,8 +367,7 @@ pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> b
     let of = p.facts()
     if a.time < a.facts().busy || b.too_tired(of.cost) { return false }
     if p.kind == THUNDER && std.f32.min(room, JUMP) < SHORT || p.kind == STORM_DIVE && room < DIVES { return false }
-    b.stamina -= of.cost / b.reserve
-    b.rest = 0.0
+    b.spend(of.cost)
     let speed = b.speed
     let far = std.f32.min(room, p.far)
     a = Attack { kind: p.kind, of, form: b.form, mark: a.mark + 1, time: 0.0, before: 0.0, way: p.ways[k], far, aimed: if k == 0 { p.aimed } else { 0 }, missed: k == 0 && p.missed, finds: if p.kind == STORM_DIVE { dive_force(p.ways[k], far) } else { p.finds }, off: sets_off(b), more: p.more, speed, might: b.might, from: [b.x, b.y, b.z], was: [b.x, b.y, b.z], now: [b.x, b.y, b.z] }

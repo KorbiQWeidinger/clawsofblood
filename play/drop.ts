@@ -29,6 +29,7 @@ const Drop = (() => {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return pictures[i] = { t, f, w, h };
   };
+  let glows = '', since2 = 1;
   const ease = (k: number) => k * k * (3 - 2 * k), mix = (a: number, b: number, k: number) => a + (b - a) * k;
   /** Where the drop is right now, in points of the page: from far around the screen to where it hangs. */
   const place = () => {
@@ -65,7 +66,7 @@ const Drop = (() => {
 
   return {
     async open(of: WebGL2RenderingContext, module: DropsModule, g: DropGame, page: HTMLElement) {
-      gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, SEED); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true;
+      gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, SEED); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true; document.documentElement.classList.add('bled');
       page.addEventListener('pointerdown', down); page.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel'] as const) addEventListener(k, up);
     },
     /** Hangs it into this part of the page. `cuts` is whether it can be severed now. */
@@ -79,20 +80,24 @@ const Drop = (() => {
     spatter(a: number, b: number, u: number, v: number) { const at = units(a, b), k = place().unit; x.drops_spatter(id, at[0], at[1], u / k, v / k); },
     /** A drop that shows how much there is of something, see `vessel` in drops.ts. */
     vessel: (full: number) => drops.vessel(full),
+    /** The dark behind the menu, in this blood, see `dark` in drops.ts. */
+    dark: (w: number, h: number, left: number, top: number, shown: number) => { if (ready) drops.dark(w, h, flow, blood, left, top, shown); },
+    /** The blood of the creature one is. */
+    get blood() { return blood; },
     /** Something sharp that goes from one place of the page to another. */
     slice: (a: [number, number], b: [number, number]) => through(units(...a), units(...b)),
     /** Three claws on their way, see `sweep` in drops.ts, in points of the page. */
     sweep(w: number, h: number, path: number[], far: number, large: number) { const k = w / innerWidth; drops.sweep(w, h, path.map(v => v * k), far, large * k, blood); },
     /** What a film needs to be drawn as this blood, with the same world behind it. */
     kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time: flow, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
-    /** The colour its blood glows in, for what stands on the page. */
-    get glow() { return blood.clears.map(v => Math.round(v * 255)).join(' '); },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
-    /** Lets time pass; `shown` is whether the home screen is there. */
-    step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; if (!calm) flow += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
-      if (!was) { murk = 1; full = false; waits = 0; } const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
+    /** Lets time pass; `shown` is whether the home screen or the menu is there. In the menu it is `plain`: whoever is in it is seen at once. */
+    step(dt: number, shown: boolean, plain = false) {
+      if (!ready) return; if (plain) first = false; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; if (!calm) flow += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); // The menu and what stands on the page have the blood of whoever he is now, also far from the title.
+      if (!out && (since2 += dt) > .4) { since2 = 0; blood = game.blood(); } const glow = blood.clears.map(v => Math.round(v * 255)).join(' '); if (glow !== glows) document.documentElement.style.setProperty('--blood', glows = glow);
+      if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
+      if (!was) { murk = plain ? 0 : 1; full = plain; waits = 0; } const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
       first = false; const grows = game.grown(); if (!full) { waits += dt; full = grows >= 1 && (waits > .45 && game.there() || waits > 9); if (grows < 1) waits = 0; } murk = full ? Math.max(0, murk - dt / .6) : 1;
       const t = x.drops_step(id, dt, mix(SEED, FULL, grows), 1);
