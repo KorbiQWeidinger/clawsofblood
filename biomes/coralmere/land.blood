@@ -310,6 +310,15 @@ pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
         }
         out.hole = into
     }
+    // Toward another biome the sea floor rises to a beach, then to the common ground.
+    let own = border.own(border.CORALMERE, x, z)
+    if own < 1.0 {
+        out.e = mix(border.ground(x, z), out.e, own)
+        let firm = step01(0.75, 1.0, own)
+        out.rock = out.rock * firm
+        out.pool = out.pool * step01(0.985, 1.0, own)
+        out.hole = std.f32.min(out.hole, mix(-20.0, out.hole, firm))
+    }
     out
 }
 

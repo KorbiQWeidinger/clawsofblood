@@ -71,6 +71,12 @@ pub fn lie(x: f64, z: f64, loose: f32) -> Lie {
     let near = sat((-lava + loose * 1.1) / shore)
     let bank = std.f32.min(high, mix(0.75, high, near) + 0.25 * loose * (1.0 - near))
     let flat = noise2(x / 13.0, z / 13.0, WORLD + 5) * 0.22 * (1.0 - 0.5 * road)
+    // Toward another biome the steps lead down to the common ground, and no lava gets there.
+    let own = border.own(border.CINDERSCAR, x, z)
+    if own < 1.0 {
+        let level = mix(border.ground(x, z) + 0.10 * loose * own, std.f32.max(0.55, mix(bank, high, road) + flat), own)
+        return Lie { high: level, lava: std.f32.min(lava, if road > 0.5 { -0.5 } else { lava }) - 26.0 * (1.0 - own), fx: -r.gz, fz: r.gx, road }
+    }
     Lie { high: std.f32.max(0.55, mix(bank, high, road) + flat), lava: if road > 0.5 { std.f32.min(lava, -0.5) } else { lava }, fx: -r.gz, fz: r.gx, road }
 }
 

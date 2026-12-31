@@ -1,0 +1,58 @@
+namespace border
+
+priv fn spread(k: i64) -> (f64, f64) { ((rnd(k, 1, 5) - 0.5) * 60000.0, (rnd(k, 2, 5) - 0.5) * 60000.0) }
+
+test "the start lies in Voltwood, and the short cut around it is true" {
+    for k in 0..400i64 {
+        let x = (rnd(k, 3, 5) - 0.5) * 798.0
+        let z = (rnd(k, 4, 5) - 0.5) * 798.0 - 45.0
+        assert biome_at(x, z) == VOLTWOOD
+        assert measured(VOLTWOOD, x, z) > WHOLE
+    }
+}
+
+test "a place is inside its own biome and outside of all others" {
+    for k in 0..3000i64 {
+        let (x, z) = spread(k)
+        let b = biome_at(x, z)
+        for a in ALL { assert (measured(a, x, z) >= 0.0) == (a == b) }
+    }
+}
+
+test "on both sides of a border one is equally far from it" {
+    let met: i64 = 0
+    for k in 0..6000i64 {
+        let (x, z) = spread(k)
+        let b = biome_at(x, z)
+        let m = measured(b, x, z)
+        if m > 60.0 { continue }
+        let other: f32 = -1.0e9
+        for a in ALL { if a != b { other = std.f32.max(other, measured(a, x, z)) } }
+        assert (other + m).abs() < 0.6 + 0.12 * m
+        met += 1
+    }
+    assert met > 200
+}
+
+test "it never jumps" {
+    for k in 0..3000i64 {
+        let (x, z) = spread(k)
+        for a in ALL {
+            let m = measured(a, x, z)
+            if m.abs() > 200.0 { continue }
+            assert (measured(a, x + 1.0, z) - m).abs() < 2.6
+            assert (measured(a, x, z + 1.0) - m).abs() < 2.6
+        }
+    }
+}
+
+test "every biome has its share, and the common ground lies above the sea" {
+    let n: [i64; 6] = [0; 6]
+    for k in 0..6000i64 {
+        let (x, z) = spread(k)
+        n[biome_at(x, z).to_u64()] += 1
+        let g = ground(x, z)
+        assert g > 0.6 && g < 1.9
+    }
+    for a in ALL { assert n[a.to_u64()] > 1400 }
+}

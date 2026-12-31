@@ -81,6 +81,9 @@ pub fn inside(k: u64, x: f64, z: f64) -> f32 {
         }
     }
     let f = if g > 0.0 { mix(wild, laid_out(k, x.to_f32(), z.to_f32()) + noise2(x / 11.0, z / 11.0, s + 7) * 1.6, g) } else { wild }
+    // Toward another biome the lowest islands grow together into firm ground, and there are no others.
+    let alone = 1.0 - border.own(border.VOLTWOOD, x, z)
+    if alone > 0.0 { f += alone * (if k == 0 { 95.0 } else { -95.0 }) }
     f + rough
 }
 
@@ -298,6 +301,8 @@ pub fn brooks_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Brook> {
 
 /// Finds the edge near a place, puts a spring behind it, and keeps the brooks that touch `r`.
 priv fn spring(mut out: Vec<Brook>, r: Span, k: u64, x: f64, z: f64, width: f32, bend: f32) {
+    // Water needs the open air between the islands to fall into.
+    if border.OPEN && border.within(border.VOLTWOOD, x, z) < border.WHOLE + COURSE.to_f32() { return }
     if edge_near(k, x, z) is .Some(e) {
         let ex = e.x - x
         let ez = e.z - z
@@ -355,6 +360,8 @@ pub fn top(k: u64, x: f64, z: f64, f: f32, brooks: Vec<Brook>, step: f32) -> f32
     h -= 0.24 * std.f32.exp(-std.f32.max(f, 0.0) / 0.35)
     // Along the edge of an island whole blocks have sunk, so its rim is broken into steps instead of one level line.
     if step < 1.5 { h -= 0.75 * step01(3.2, 1.4, f) * step01(0.50, 0.62, facet(x, z, 4.5, s + 20)) }
+    let own = border.own(border.VOLTWOOD, x, z)
+    if own < 1.0 { return mix(border.ground(x, z), base(k) - WATER + std.f32.max(h + WATER, 0.1), own) }
     // Dry ground always stays a little above the water's level.
     let over = h + WATER - 0.10
     let dry = 0.10 + (if over > 0.3 { over } else { 0.3 * std.f32.exp((over - 0.3) / 0.3) })
