@@ -20,8 +20,8 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - **Creatures**: Hoozap, the thunder owl, and Slizzle, the fire snake, each with its evolutions. A new player begins as one of the two, by chance. Every single one looks a little different, and a few are rare.
 - **Biomes**: Voltwood, an endless magical forest on islands of rock above a sea of mist; Coralmere, a lagoon at first light; Cinderscar, steps of basalt with rivers of lava. They lie beside each other in one world, and ground, plants, light and sound change gradually over about 300 m (Korbi agreed, 31 December 2026).
-- **Frost biome, not in the game yet**: Rimefall, a frozen fjord under northern lights, home of the frost creatures. Korbi said yes to its picture on 31 December 2026.
-- **Echospire, not in the game yet**: canyons of banded stone where violet crystals hold rocks in the air, home of the stone creatures. Korbi said yes to its picture on 31 December 2026.
+- **Frost biome**: Rimefall, a frozen fjord under northern lights, home of the frost creatures. Korbi said yes to its picture on 31 December 2026.
+- **Stone biome**: Echospire, canyons of banded stone where violet crystals hold rocks in the air, home of the stone creatures. Korbi said yes to its picture on 31 December 2026.
 - **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs a little stamina, much more with an enemy near, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. In the air up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
@@ -85,7 +85,7 @@ flowchart LR
 - **Dying removes a random one** from the collection of that species. Rarity plays a part in which one; how is [open](#open-questions) (question 2).
 - The number a look grows from is not shown to players.
 - Your other animals keep their levels when one dies.
-- Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby.
+- Computer-controlled creatures live around you. They fight you and each other, and their level is random, close to that of the players nearby. They come in the form their level opens, so evolved ones live in the world too (Korbi, 31 December 2026); the young from an egg have the first form.
 - Wild Hoozaps are not spread at random. Some live near nests and are friendly with each other. Nests have eggs that hatch. Players are never friendly with anyone. They keep about 60 m apart, and now and then they land, walk about and take off again; when a stranger comes close they leap up.
 - The game should be something to play forever, and the best in its category.
 - **After a defeat you see who left your team** (Korbi, 30 December 2026): in the tunnel the one you lost faces you in its own colours, with its look, its rarity and how many are still with you, then it turns and flies away.

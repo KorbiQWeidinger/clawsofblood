@@ -65,11 +65,13 @@ priv fn Floor.corner(mut g: Floor, k: u64, i: i64, j: i64) -> Corner {
 }
 
 /// The highest ground at a place that somebody can step on whose feet are at height `y`.
-pub fn Floor.at(mut g: Floor, x: f64, y: f32, z: f64) -> Step {
+pub fn Floor.at(mut g: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> Step {
     let best = Step {}
     let biome = border.here(x, z)
     if biome != border.VOLTWOOD {
         let s = spot(biome, x, z)
+        // The ends of a bridge lie inside its walls.
+        if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Step { high, some: true } } }
         let high = std.f32.max(s.height, s.top() - WADE)
         return if bars(s) || high >= y + 0.8 { best } else { Step { high, wet: std.f32.min(s.depth, WADE), some: true } }
     }
@@ -104,9 +106,10 @@ const LOOKS: f32 = 16.0
 pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap_moves.Bird) -> hoozap_moves.Around {
     let out = near
     let feet = b.y.to_f32() - b.body().stand()
-    if feet - near.ground > LOOKS { return out }
+    if wood.above.top(b.x, feet + 0.8, b.z) is .Some(high) { out.ground = std.f32.max(out.ground, high) }
+    if feet - out.ground > LOOKS { return out }
     g.near(b.x, b.z)
-    let here = g.at(b.x, feet, b.z)
+    let here = g.at(wood.above, b.x, feet, b.z)
     if !here.some { return out }
     out.ground = here.high
     out.wet = here.wet
@@ -115,7 +118,7 @@ pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap
     let side: [f32; 4] = [0.0; 4]
     for q in 0..4 {
         let (dx, dz): (f32, f32) = if q == 0 { (-e, 0.0) } else if q == 1 { (e, 0.0) } else if q == 2 { (0.0, -e) } else { (0.0, e) }
-        let s = g.at(b.x + dx.to_f64(), up, b.z + dz.to_f64())
+        let s = g.at(wood.above, b.x + dx.to_f64(), up, b.z + dz.to_f64())
         side[q] = if s.some && (s.high - here.high).abs() < 0.8 { s.high } else { here.high }
     }
     out.tilt = [(side[1] - side[0]) / (2.0 * e), (side[3] - side[2]) / (2.0 * e)]
@@ -133,7 +136,7 @@ pub fn Floor.meet(mut g: Floor, near: hoozap_moves.Around, wood: Wood, b: hoozap
         let d = far * i.to_f32() / 3.0
         let x = b.x + (sy * d).to_f64()
         let z = b.z - (cy * d).to_f64()
-        let s = g.at(x, here.high + 1.4, z)
+        let s = g.at(wood.above, x, here.high + 1.4, z)
         if !s.some || (s.high - here.high).abs() > 0.5 + 0.35 * d || wood.taken(x, here.high + 0.5, z, 0.7, 0.45) { out.land = false }
     }
     out

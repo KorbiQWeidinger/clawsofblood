@@ -50,17 +50,18 @@ pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
 
 /// The ground under somebody without wings, see [[Floor.at]]. Lava carries him here, and water has its surface there, so
 /// that it can throw him out as soon as he touches it.
-pub fn Floor.bears(mut floor: Floor, x: f64, y: f32, z: f64) -> Step {
+pub fn Floor.bears(mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> Step {
     let biome = border.here(x, z)
-    if biome == border.VOLTWOOD { return floor.at(x, y, z) }
+    if biome == border.VOLTWOOD { return floor.at(above, x, y, z) }
     let s = spot(biome, x, z)
+    if above.top(x, y + 0.8, z) is .Some(high) { if high >= s.top() { return Step { high, some: true } } }
     let high = s.top()
     if high >= y + 0.8 { Step {} } else { Step { high, wet: if s.kind == rules.WATERY { s.depth } else { 0.0 }, some: true } }
 }
 
 /// What the land is like at a place, for somebody whose feet are at height `y`.
 priv fn felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
-    let s = floor.bears(x, y, z)
+    let s = floor.bears(wood.above, x, y, z)
     if !s.some { return rules.Spot { height: y, solid: true } }
     // Water throws him out as soon as he touches it, so all of it counts as deep.
     let wet = s.wet > 0.06
@@ -278,7 +279,7 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
 /// Over the ground, by the snakes' own rules.
 priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor: Floor, wood: Wood, quick: f32, dt: f32) {
     let y = m.snake.y.to_f32()
-    let here = floor.bears(m.snake.x, y, m.snake.z)
+    let here = floor.bears(wood.above, m.snake.x, y, m.snake.z)
     if !here.some || y - here.high > EDGE {
         m.air = true
         m.up = 0.0
@@ -302,7 +303,7 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
         m.sinks -= dt
         for i in 0..m.snake.trail.len() {
             let p = m.snake.trail[i]
-            let below = floor.bears(p[0], std.f32.max(p[1].to_f32(), y), p[2])
+            let below = floor.bears(wood.above, p[0], std.f32.max(p[1].to_f32(), y), p[2])
             // Over an edge there is no ground for it: there it goes on as the part before it.
             let before = if i == 0 { m.snake.y } else { m.snake.trail[i - 1][1] }
             let lies = if below.some && (below.high.to_f64() - before).abs() < 0.8 { below.high.to_f64() } else { before }
@@ -362,7 +363,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
     m.snake.drape(HANGS)
     let now = m.snake.y.to_f32()
     if m.up <= 0.0 {
-        let below = floor.bears(m.snake.x, y, m.snake.z)
+        let below = floor.bears(wood.above, m.snake.x, y, m.snake.z)
         if below.some && now <= below.high && y + 0.05 >= below.high - 0.8 {
             if below.wet > 0.06 {
                 m.recall()
