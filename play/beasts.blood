@@ -11,6 +11,10 @@ priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
         let f = puddrake_moves.form(stage_of(form))
         return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
     }
+    if family_of(form) == LYNXES {
+        let f = form_of(form)
+        return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
+    }
     if family_of(form) != SNAKES { return .None }
     let f = slizzle_moves.body(stage_of(form).to_u64())
     // Its middle is halfway up its neck.
@@ -65,6 +69,7 @@ priv fn book(kind: u32) -> rules.Facts {
     match rules.family_of_attack(kind) {
         DRAGONS => puddrake_moves.facts(kind),
         SNAKES => slizzle_moves.facts(kind),
+        LYNXES => lynx_facts(kind),
         _ => hoozap_moves.facts(kind),
     }
 }
@@ -113,8 +118,11 @@ const DEEPEST: f64 = 16.0
 
 /// Plans attack `kind` of any family, see `Attack.plan_at`.
 pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let wish = wants_away(b, wish)
+    let b = turned_away(b)
     if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == LYNXES { return plan_spark(a, kind, b, wish, lives, kept) }
     let of = facts(kind)
     if of.place != hoozap_moves.DASH {
         let p = a.find(kind, of, b, lives, kept)
@@ -136,7 +144,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     let (s, c) = std.f32.sin_cos(yaw)
     let way = math.Vec3.new(s, 0.0, -c)
     let p = hoozap_moves.Plan { kind, of, ways: [way; 4], far: of.reach }
-    if kind == slizzle_moves.BLAZE_LUNGE {
+    if lunges(kind) {
         for i in 1..4 {
             // The further the stick is pushed, the flatter; with the flap button it is steep all the same.
             let far = if wish.flap > 0.5 { 0.0 } else { hoozap_moves.sat(wish.go) }
@@ -152,7 +160,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     let best = of.reach
     for l in lives {
         let high = (l.y - b.y).to_f32()
-        let lunge = kind == slizzle_moves.BLAZE_LUNGE
+        let lunge = lunges(kind)
         let leaps = lunge && high.abs() > TALL
         let to = math.Vec3.new((l.x - b.x).to_f32(), if leaps { high } else { 0.0 }, (l.z - b.z).to_f32())
         let far = to.length()
@@ -164,7 +172,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         if !(leaps && flat < 1.5 && (wish.go <= 0.1 || on.dot(way) > 0.0)) && on.dot(way) < flat / far * (if l.who == kept && wish.go <= 0.1 { KEEPS } else { BOWS }) { continue }
         best = far
         // It goes to where he will be when it comes by, unless he comes by himself before that.
-        let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else { 0.15 })))
+        let ahead = to.add(math.Vec3.new(l.go.x, if leaps { l.go.y } else { 0.0 }, l.go.z).scale(of.windup + (if kind == puddrake_moves.WAVE_DASH { COMES_BY } else if dash_of(kind) is .Some(d) { d.meets(far, l.go.dot(on), of.windup) } else { 0.15 })))
         if ahead.dot(on) > 0.3 {
             far = std.f32.min(ahead.length(), of.reach)
             on = ahead.scale(1.0 / ahead.length())
@@ -190,7 +198,7 @@ pub fn snake_of(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Snake {
 }
 
 /// Whether the attack is a lunge that leaves the ground. That is told to other players in `finds`.
-pub fn leaps_with(a: hoozap_moves.Attack) -> bool { a.kind == slizzle_moves.BLAZE_LUNGE && a.finds == 1 }
+pub fn leaps_with(a: hoozap_moves.Attack) -> bool { lunges(a.kind) && a.finds == 1 }
 
 /// The attack as the snakes' own book knows it. `out` is how far its owner was uncoiled.
 pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
@@ -228,17 +236,19 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     made
 }
 
+/// Whether it comes in several parts, each with its own luck: then the next one can still hit when one has missed.
+priv fn in_parts(kind: u32) -> bool { kind == puddrake_moves.DROP_SHOT || kind == puddrake_moves.WHIRLPOOL || kind == slizzle_moves.FLAME_BREATH || kind == joltlynx_moves.SPARK_CLAWS }
+
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let owl = rules.family_of_attack(a.kind) == OWLS
-    let done = if owl { a.strike(mut l) } else if rules.family_of_attack(a.kind) == DRAGONS { soak(mut a, mut l) } else { burn(mut a, mut l) }
+    let done = if owl { a.strike(mut l) } else { match rules.family_of_attack(a.kind) { DRAGONS => soak(mut a, mut l), LYNXES => discharge(mut a, mut l), _ => burn(mut a, mut l) } }
     match done {
         .Hit { hurt: _, push: _, stun: _ } => {
             a.fate = 1
             if !owl { l.last = a.mark }
         }
-        // What comes in several parts can still hit with the next one.
-        .Missed => { if a.fate == 0 && l.who == a.aimed && a.kind != puddrake_moves.DROP_SHOT && a.kind != puddrake_moves.WHIRLPOOL && a.kind != slizzle_moves.FLAME_BREATH { a.fate = 2 } }
+        .Missed => { if a.fate == 0 && l.who == a.aimed && !in_parts(a.kind) { a.fate = 2 } }
         .Nothing => {}
     }
     done

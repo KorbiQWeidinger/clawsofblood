@@ -16,7 +16,7 @@ pub struct Attack {
     pub mark: u64 = 0
     /// Seconds since it began, now and before the last step.
     pub time: f32 = 1000.0
-    before: f32 = 1000.0
+    pub before: f32 = 1000.0
     /// Where it began, where it goes or has come to, and where that was before the last step.
     pub from: [f64; 3] = [0.0; 3]
     pub now: [f64; 3] = [0.0; 3]
@@ -195,15 +195,18 @@ pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64)
         let a = if i < 2 { s.past[i] } else { s.now }
         let o = at + i * SHOWN
         for j in 0..SHOWN { out[o + j] = 0.0 }
-        if a.over() || a.kind == TAIL_ORB { continue }
-        let from = between([x, y, z], a.from)
-        let now = between([x, y, z], a.now)
-        let more = if a.kind == SPARK_CLAWS { a.go } else { v3(a.climbs, a.lasts_leap(), a.arc()) }
-        let all: [f32; 20] = [
-            a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, now.x, now.y, now.z,
-            a.way.x, a.way.y, a.way.z, a.flies(), a.finds.to_f32(), a.far, more.x, more.y, more.z, if a.walled || a.perched { 1.0 } else { 0.0 },
-        ]
-        for j in 0..SHOWN { out[o + j] = all[j] }
+        a.show(x, y, z, mut out, o)
     }
     s.orb.show(x, y, z, mut out, at + 3 * SHOWN)
+}
+pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
+    if a.over() || a.kind == TAIL_ORB { return }
+    let from = between([x, y, z], a.from)
+    let now = between([x, y, z], a.now)
+    let more = if a.kind == SPARK_CLAWS { a.go } else { v3(a.climbs, a.lasts_leap(), a.arc()) }
+    let all: [f32; 20] = [
+        a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, now.x, now.y, now.z,
+        a.way.x, a.way.y, a.way.z, a.flies(), a.finds.to_f32(), a.far, more.x, more.y, more.z, if a.walled || a.perched { 1.0 } else { 0.0 },
+    ]
+    for j in 0..SHOWN { out[at + j] = all[j] }
 }

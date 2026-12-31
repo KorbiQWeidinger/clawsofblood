@@ -58,7 +58,7 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, POURS = 12, NONE = new Float32Array(0);
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, JOLT = 32, POURS = 12, NONE = new Float32Array(0);
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
@@ -78,7 +78,7 @@ interface Window {
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
   const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
   /** What is heard when somebody of a species is beaten. */
-  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave'];
+  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave', 'lynx.orb-burst'];
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
@@ -356,7 +356,7 @@ interface Window {
   let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); pourAt = room(x, POURS * POUR * 4); burnAt = room(x, FIRES * 4); stateAt = room(x, STATE * 4); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); pourAt = room(x, POURS * JOLT * 4); burnAt = room(x, FIRES * 4); stateAt = room(x, STATE * 4); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); noteAt = room(x, NOTE * 8); newsAt = room(x, 64 * 88); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 16); flashAt = room(x, FLASHES * 112); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -374,9 +374,9 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
+    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), charge = program(own(18), own(19).replace('void main(){', 'void bare_(){') + '\n// In the forest what is bright shines beyond its edge, so the light is weaker.\nvoid main(){ bare_(); o.rgb*=.5; }'), went = new Set<number>(), OWNS = 16, CORNERS = 4608;
     // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
-    for (const p of [burn, flood]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    for (const p of [burn, flood, charge]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
     Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => { const f = Forms.of(shape); return f.soles ? f.soles * f.unit : seen[1] + v[33]; });
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
@@ -562,6 +562,19 @@ interface Window {
         }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
+      // The lightning of every Joltlynx's own attacks, its ball before the light.
+      const jolts = x.play_jolts(id, flock, others, seedOf(me), pourAt, POURS * JOLT, burnAt, POURS);
+      if (jolts) {
+        const all = new Float32Array(x.memory.buffer as ArrayBuffer, pourAt, jolts * JOLT).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, jolts).slice(), { u } = charge;
+        gl.useProgram(charge.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(u('lens'), false, v.subarray(0, 16)); gl.uniform3f(u('eye'), 0, 0, 0); gl.uniform1f(u('clock'), clock % 1000); gl.uniform1f(u('thin'), .8 / canvas.height);
+        for (let i = 0; i < jolts; i++) {
+          const one = all.subarray(i * JOLT, i * JOLT + JOLT), ball = one.subarray(20); gl.uniform4fv(u('dye'), birds.kin(whose[i], 9).subarray(20, 28));
+          gl.blendFunc(gl.ONE, gl.ZERO); jolt(gl, u, null, ball, true); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); jolt(gl, u, one.subarray(0, 20), ball, false);
+          // It goes off when somebody comes close, long after it was thrown.
+          const mark = whose[i] % 9973 * 100 + ball[3]; if (ball[0] && ball[10] < 0) went.delete(mark); else if (ball[0] && !went.has(mark)) { went.add(mark); window.Sound?.play('lynx.orb-burst', { metres: Math.hypot(ball[4], ball[5], ball[6]) }); }
+        }
+        gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
+      }
       // The jumps of the others, and the lightning that strikes whoever is beaten.
       const flash = (shown: Float32Array, seed: number) => strike({ lens: v.subarray(0, 16), eye: [0, 0, 0], unit: 1, shown, targets: NONE, kin: birds.kin(seed), clock: clock % 1000, high: canvas.height, level: .5 }), bolts = (shown: Float32Array) => shown[16] < OWNS;
       for (const b of wild) if (b.shown[9] < 1.9 && bolts(b.shown)) { const s = b.shown.slice(); for (let k = 0; k < 3; k++) { s[k] += b.at[k]; s[k + 3] += b.at[k]; s[k + 24] += b.at[k]; } flash(s, b.seed); }
@@ -619,6 +632,6 @@ interface Window {
     form: form => birds.only(form),
     target: () => x.play_target(id) >>> 0,
     rivals: () => rivals,
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, form: b.form, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();
