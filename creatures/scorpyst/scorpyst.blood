@@ -86,6 +86,29 @@ pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
     1
 }
 
+/// How far form `stage` reaches to the side, down and up, for the pages that show all of it. Its big claw is far in front, so it
+/// reaches further when it turns a little to its side, and looks larger because it is nearer.
+@export("scorpyst_box")
+pub fn reach_of(stage: u32, mut out: [f32]) -> u32 {
+    if out.len() < 3 || stage.to_u64() >= FORMS { return 0 }
+    let box: [f32; 3] = [0.0; 3]
+    let all = grow(stage.to_u64(), 2).verts
+    for v in all { box[2] = std.f32.max(box[2], v.pos.y) }
+    let eye = box[2] / 2.0
+    for v in all {
+        for way in [-0.45f32, 0.0, 0.45] {
+            let x = v.pos.x * std.f32.cos(way) + v.pos.z * std.f32.sin(way)
+            let z = v.pos.z * std.f32.cos(way) - v.pos.x * std.f32.sin(way)
+            box[0] = std.f32.max(box[0], x.abs() * AWAY / (AWAY - z))
+            box[1] = std.f32.min(box[1], eye + (v.pos.y - eye) * AWAY / (AWAY - z))
+        }
+    }
+    for i in 0..3 { out[i] = box[i] }
+    1
+}
+/// About how far away such a page looks at it from, in metres.
+const AWAY: f32 = 5.0
+
 /// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
 @export("scorpyst_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {

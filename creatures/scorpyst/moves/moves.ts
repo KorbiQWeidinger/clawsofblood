@@ -1,6 +1,5 @@
 // The page of Scorpyst's moves: pick one, and look at it from all sides, also in slow motion. What happens is calculated in
-// show.blood; this file starts the move that is picked and draws what it is given. The address keeps it: ?move=wall-dart, and
-// ?form=scorpeak for its later form.
+// show.blood; this file starts the move that is picked and draws what it is given. The address keeps it: ?form=scorpeak&move=wall-dart.
 
 /** The module of the moves, in base64, put into the page by bundle.blood. */
 declare const SCORPION_MOVES: string;
@@ -20,7 +19,7 @@ declare const SCORPION_MOVES: string;
     // Where `see` puts what, see SEEN in show.blood.
     const SEEN = 692, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 116, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), NAMES = ['scorpyst', 'scorpeak'], FORMS_ = await Promise.all(NAMES.map(n => Form(gl, n))), kin = FORMS_[0].kin(seed);
-    let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? '')), form = FORMS_[stage]; form.grow(seed);
+    let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), form = FORMS_[stage]; form.grow(seed);
     let move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
     const start = () => { if (id) x.scorpyst_moves_end(id); id = x.scorpyst_moves_start(move.id, stage); if (!id) throw Error('no such move'); };
     const go = (dt: number) => {
@@ -80,7 +79,7 @@ declare const SCORPION_MOVES: string;
     const tell = () => {
       LIST.forEach((m, i) => all[i].setAttribute('aria-pressed', String(m === move))); both.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
       const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
-      history.replaceState(null, '', `${location.pathname}?${stage ? `form=${NAMES[stage]}&` : ''}move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
+      history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
     };
     const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
     const both = ['Scorpyst', 'Scorpeak'].map((n, i) => button(forms, n, () => { stage = i; form = FORMS_[i]; form.grow(seed); start(); go(1 / 60); tell(); }));
