@@ -33,7 +33,7 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap', stage = 0) => {
         gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
         const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](stage, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
       }
-      gl.uniform1f(u('life'), 1); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
+      gl.uniform1f(u('life'), 1); gl.uniform1i(u('stage'), stage); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
       const [mesh, index] = [gl.createBuffer(), gl.createBuffer()]; gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
       const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
       part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
@@ -129,7 +129,7 @@ const Looks = (faces: Pick<ReturnType<typeof Faces>, 'face' | 'into'>, on: { wea
       // With hundreds of them only those in sight are drawn.
       const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) faces.into(e.target.firstElementChild as HTMLImageElement, mine[[...row.children].indexOf(e.target)]); }, { root: row, rootMargin: '0px 120px' });
       for (const f of row.children) eye.observe(f);
-    }
+    } else [...row.children].forEach((f, i) => { const img = f.firstElementChild as HTMLImageElement; if (img.dataset.who) faces.into(img, mine[i]); }); // Those already drawn follow another form.
     [...row.children].forEach((f, i) => f.setAttribute('aria-pressed', String(i === places[type])));
     const f = row.children[places[type]] as HTMLElement | undefined;
     if (f) row.scrollTo({ left: f.offsetLeft - row.offsetLeft - (row.clientWidth - f.offsetWidth) / 2, behavior: old !== now || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
