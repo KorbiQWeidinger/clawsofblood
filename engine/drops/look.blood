@@ -21,6 +21,13 @@ float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h
 float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*ns(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
 // The kind of blood: what it lets through, what it is itself, and how much of a metal it is.
 uniform vec3 clears, body; uniform float metal;
+// The living picture, its size, and what of it is seen through the middle of the drop. Seconds, and how murky the blood is.
+uniform sampler2D live; uniform vec2 size; uniform vec4 lens; uniform float time, murk;
+// How far the eye opens: wide for a forest at night, hardly for a sea in the sun.
+float eye(){
+  float sum=0.; for(int i=0;i<9;i++) sum+=dot(texture(live,clamp(lens.xy+vec2(i%3-1,i/3-1)*.55*lens.zw,.01,.99)).rgb,vec3(.3,.5,.2));
+  return mix(2.9,1.25,smoothstep(.10,.42,sum/9.));
+}
 /// The room that is mirrored in the blood: a tall window at the upper left, a strip of light at the right, a dim floor. `n` is
 /// where the surface looks: right, down and toward the eye.
 vec3 room(vec3 n){
@@ -46,10 +53,10 @@ vec3 thick(vec3 n, float deep, vec3 body, vec3 clears){
 
 /// The scene: the dark, the claw, the drop at its tip with the living picture inside, and whatever has torn off.
 const SCENE_F: str = """
-uniform sampler2D live, shape;
+uniform sampler2D shape;
 uniform sampler2D old;
 // The size of the picture; where the tip of the claw is and how long one unit is, in its points from the upper left.
-uniform vec2 size; uniform vec3 place;
+uniform vec3 place;
 // How many pieces there are, and of each its top, its end, its age and its volume.
 uniform int count; uniform vec4 pieces[8];
 // The spray: where each bead is, how fast it goes, and how large it is.
@@ -58,7 +65,7 @@ uniform int sprayed; uniform vec4 beads[24]; uniform float sizes[24];
 // middle of the drop lies in the living picture.
 // Where it is being cut, how slanted, and whether that is still to be seen.
 uniform vec2 slash;
-uniform float time, murk, chosen, out_; uniform vec4 lens;
+uniform float chosen, out_;
 uniform vec4 oldLens; uniform vec3 oldClears, oldBody;
 
 // Thickness squared, how fast it changes and the middle, at height `y` of piece `i`. A smooth line through the table.
@@ -104,12 +111,6 @@ vec3 inside(sampler2D tex, vec2 p, vec2 mid, vec3 n, vec4 l, float turned){
   vec2 q=(p-mid)*mix(1.,.94,turned)+n.xy*turned*(.30*rim+1.5*pow(rim,3.));
   vec2 u=l.xy+q*l.zw; u=abs(u); u=1.-abs(1.-u);
   return texture(tex,clamp(u,.001,.999)).rgb;
-}
-
-// How far the eye opens: wide for a forest at night, hardly for a sea in the sun.
-float eye(){
-  float sum=0.; for(int i=0;i<9;i++) sum+=dot(texture(live,clamp(lens.xy+vec2(i%3-1,i/3-1)*.55*lens.zw,.01,.99)).rgb,vec3(.3,.5,.2));
-  return mix(2.9,1.25,smoothstep(.10,.42,sum/9.));
 }
 
 void main(){
@@ -183,13 +184,104 @@ void main(){
 }
 """
 
-const LOOKS: [str; 2] = [WHOLE_V, SCENE_F]
+/// A flat piece of the picture for blood that lies in a shape.
+const FILM_V: str = """
+#version 300 es
+precision highp float;
+// Where the shape begins and how long one unit is, in points of the picture from the upper left; how large it is in units.
+uniform vec2 size; uniform vec3 place; uniform vec2 span; uniform float low;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1), p=place.xy+mix(vec2(-.24),vec2(span.x+.24,max(span.y+.24,low)),k)*place.z; gl_Position=vec4(p/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }
+"""
 
-/// Writes shader `which` as text: 0 is the triangle, 1 the scene. Returns its length, or 0 when there is no such or no room.
+/// Blood that lies in a shape. The world is seen through it, as through the drop.
+const FILM_F: str = """
+// The shape as distances to its edge, with `margin` around it; how the blood in it is carried (film.blood).
+uniform sampler2D shape, film; uniform vec3 place; uniform vec2 span; uniform float margin, shown;
+// What drips from it, three times four numbers each, see play/drip.blood.
+uniform vec4 drips[36]; uniform int count;
+// Every shape is a distance to its edge, above 0 inside, and the direction in which it grows.
+vec3 within(vec2 p){
+  vec2 all=span+2.*margin, c=clamp(p,vec2(.01-margin),span+margin-.01), u=(c+margin)/all, e=vec2(.0075)/all;
+  float l=texture(shape,u-vec2(e.x,0.)).r, r=texture(shape,u+vec2(e.x,0.)).r, a=texture(shape,u-vec2(0.,e.y)).r, b=texture(shape,u+vec2(0.,e.y)).r;
+  return vec3((l+r+a+b)*.25-length(p-c),vec2(r-l,b-a)/.015);
+}
+vec3 melt(vec3 a,vec3 b,float k){ float h=clamp(.5+.5*(a.x-b.x)/k,0.,1.); vec3 m=mix(b,a,h); m.x+=k*h*(1.-h); return m; }
+vec3 ball(vec2 p,float r){ float l=length(p); return vec3(r-l,-p/max(l,1e-4)); }
+void main(){
+  vec2 px=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y), p=(px-place.xy)/place.z; float one=1./place.z;
+  vec4 f=texture(film,(p+.2)/(vec2(textureSize(film,0)-1)*.04)+.0);
+  // It is never quite still.
+  vec2 q=p-f.xy-.0035*vec2(sin(time*.9+p.y*7.),sin(time*.7+p.x*6.+1.));
+  vec3 d=within(q); d.x-=f.z*.10;
+  for(int i=0;i<count;i++){
+    vec4 a=drips[i*3], b=drips[i*3+1], c=drips[i*3+2]; vec2 s=q-a.xy; if(abs(s.x)>.16) continue;
+    // The hanging drop with its neck, melted into the film.
+    if(a.w>0.){
+      vec3 hang=ball(s-vec2(0.,a.z),a.w); float n=clamp(s.y/max(a.z,1e-3),0.,1.);
+      if(a.z>0.) hang=melt(hang,vec3(mix(b.x*1.25,b.x,smoothstep(0.,.5,n))-length(s-vec2(0.,n*a.z)),-normalize(s-vec2(0.,n*a.z)+1e-5)),.024);
+      d=melt(d,hang,.012+.030*b.y);
+    }
+    if(b.w>0.){ vec3 e=ball((p-vec2(a.x,b.z))*vec2(1.+c.x*.5,1.-c.x*.8),b.w), g=ball(p-vec2(a.x,c.y),c.z); d=d.x>e.x?d:e; d=d.x>g.x?d:g; }
+  }
+  vec3 b=body, c=clears; float black=smoothstep(.20,.05,max(b.r,max(b.g,b.b)));
+  // A breath of its colour lies on the dark around it.
+  vec3 breath=(b+c*.10)*.09*exp(min(d.x,0.)*15.)*(1.-black*.7);
+  float solid=smoothstep(-one*.8,one*.8,d.x); if(solid<=0.){ o=vec4(breath,0.)*shown; return; }
+  // Thick in the middle of a stroke and round toward its edge. Slow waves go down through it, and more where it was touched.
+  float t=clamp(d.x/.042,0.,1.), stir=min(1.,f.w*.8+length(f.xy)*6.); vec2 dir=d.yz/max(length(d.yz),.25);
+  vec2 w=q*vec2(8.,4.5)-vec2(0.,time*.10); float z0=fbm(w); vec2 wave=vec2(fbm(w+vec2(.12,0.))-z0,fbm(w+vec2(0.,.12))-z0)/.12;
+  vec3 n=normalize(vec3(-dir*(1.-t)*1.05-wave*(.16+.30*stir)*smoothstep(0.,.6,t)-f.xy*2.2,sqrt(max(0.,1.-(1.-t)*(1.-t)))+.16)); float rim=1.-n.z;
+  // The word below is thicker blood than the one above.
+  float low=smoothstep(.62,.84,q.y);
+  vec2 at=gl_FragCoord.xy/size+n.xy*vec2(-1.,1.)*.16*place.z/size; at=1.-abs(1.-abs(at));
+  // A little soft, so that the shape of the letters is stronger than what lies behind them.
+  vec3 seen=vec3(0.); for(int i=0;i<8;i++){ float a=float(i)*2.4; seen+=texture(live,clamp(at+vec2(cos(a),sin(a))*sqrt(float(i)+.5)*.0085*place.z/size,.001,.999)).rgb*.125; } seen=1.-pow(1.-min(seen,1.),vec3(eye()*1.7));
+  float way=.12+.42*low+.25*z0+1.5*pow(rim,1.4)+murk*3.; vec3 own=thick(n,.35,b,c);
+  vec3 k=mix(seen*exp(-(1.-c)*way*1.9)*1.15+b*.25,own*1.7,clamp(.14+.26*low+.45*smoothstep(.25,.75,rim)+murk*.7,0.,1.)); k=max(k,own*1.2);
+  k*=1.-mix(.30,.55,black)*smoothstep(.18,.62,rim)*(1.-.5*max(0.,n.x*.55+n.y*.83));
+  float line=smoothstep(.50,.85,rim)*(.12+.88*pow(max(0.,n.x*.55+n.y*.83),1.4)); vec3 tone=mix(vec3(1.),b*1.6+.25,metal);
+  k+=mix(b*.9+c*.30,vec3(.30,.34,.42),black)*line+room(n)*tone*mix(1.05,1.3,metal);
+  // One long shine along the upper left edge of every stroke.
+  k+=tone*.55*pow(max(0.,dot(n,normalize(vec3(-.45,-.62,.75)))),46.)*smoothstep(.0,.35,t);
+  o=vec4(mix(breath,k,solid),solid)*shown;
+}
+"""
+
+/// Three claws that sweep across the picture, with blood on their way.
+const SWEEP_V: str = """
+#version 300 es
+precision highp float;
+// The way: where it begins, what draws it aside, where it ends, in points of the picture; how far the claws are on it, from 0 to 1 and beyond; how large they are.
+uniform vec2 size; uniform vec2 way[3]; uniform float far, large;
+out vec2 vP; flat out int which;
+vec2 on(float t){ return mix(mix(way[0],way[1],t),mix(way[1],way[2],t),t); }
+void main(){
+  which=gl_InstanceID; float a=float(gl_VertexID>>1)/47., side=float(gl_VertexID&1)*2.-1., t=far-.045*abs(float(which)-1.)-(1.-a)*.42;
+  vec2 d=normalize(mix(way[1]-way[0],way[2]-way[1],t)), n=vec2(-d.y,d.x);
+  // A thread that swells into the claw, and the claw runs out into its point.
+  float c=clamp((a-.70)/.30,0.,1.), w=large*(.02+.07*a*a+.12*smoothstep(.63,.71,a))*pow(1.-c,.7);
+  vec2 p=on(t)+n*(float(which-1)*large*.62+side*w+large*.42*c*c); vP=vec2(a,side); gl_Position=vec4(p/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+}
+"""
+
+const SWEEP_F: str = """
+in vec2 vP; flat in int which;
+void main(){
+  float a=vP.x, s=vP.y, claw=smoothstep(.68,.78,a), z=sqrt(max(0.,1.-s*s)); vec3 n=vec3(s*.9,-.25,z);
+  vec3 b=body, c=clears; float hair=ns(vec2(s*5.+float(which)*9.,a*7.)), wet=smoothstep(.45,.75,ns(vec2(a*16.,s*1.5+float(which)*5.)));
+  vec3 horn=vec3(.17,.14,.13)*(.25+.9*max(0.,dot(n,normalize(vec3(-.4,-.7,.6)))))*(.7+.5*hair)+vec3(.5)*pow(max(0.,dot(normalize(n),normalize(vec3(-.35,-.55,.75)))),24.);
+  vec3 blood_=thick(normalize(n),.2,b,c)*1.5+(b+c*.2)*.35; vec3 k=mix(blood_,mix(horn,blood_,wet*.55*smoothstep(1.,.8,a)),claw);
+  float f=mix(pow(min(1.,a/.7),1.6)*(1.-s*s*s*s)*(.7+.3*hair),smoothstep(1.,.80,abs(s)),claw); o=vec4(k*f,f);
+}
+"""
+
+const LOOKS: [str; 6] = [WHOLE_V, SCENE_F, FILM_V, FILM_F, SWEEP_V, SWEEP_F]
+
+/// Writes shader `which` as text: 0 is the triangle, 1 the scene, 2 and 3 blood that lies in a shape, 4 and 5 the claws. Returns its length, or 0 when there is no such or no room.
 @export("drops_shader")
 pub fn shader(which: u32, mut out: [u8]) -> u32 {
     if which.to_u64() >= LOOKS.len() { return 0 }
-    let text = if which == 0 { WHOLE_V.trim() } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
+    let text = if which % 2 == 0 { LOOKS[which.to_u64()].trim() } else { "${COMMON.trim()}\n${LOOKS[which.to_u64()].trim()}" }
     let bytes = std.bytes.of_str(text)
     if bytes.len() > out.len() { return 0 }
     for i in 0..bytes.len() { out[i] = bytes[i] }

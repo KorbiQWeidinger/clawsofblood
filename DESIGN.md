@@ -101,15 +101,16 @@ flowchart LR
 
 **Decided**
 
-- **The title screen is a drop of blood in the dark** (Korbi's own picture, 31 December 2026). The brushed name stands on the left, CLAWS as dry as bone and BLOOD wet and red. On the right a claw reaches down, and from it hangs a drop in the colour of your creature's blood. Inside it your creature lives in its own biome. On an upright phone the drop hangs above the name.
+- **The title screen is a drop of blood in the dark** (Korbi's own picture, 31 December 2026). The brushed name stands on the left. On the right a claw reaches down, and from it hangs a drop in the colour of your creature's blood. Inside it your creature lives in its own biome. On an upright phone the drop hangs above the name.
 - **The drop is severed** with the finger, the mouse, a key or a button of the controller, and behaves like real blood. The next one holds another creature of yours, drawn by chance and as far grown as it can be. During the game creatures are changed in the menu, not by the drop.
-- While the world loads, the drop grows. Below the name are two choices: **Offline** and **Online**. At the start one falls into the drop.
+- **The name is liquid blood too**, in the colour of the creature, and the world in the drop shows through it. It gives way to finger and mouse, tears, splashes and flows back. On a controller X sweeps a claw across the whole screen.
+- While the world loads, the drop grows. Below the name are two choices, **Solo** and **Multiplayer**, and a claw in the colour of the blood points at the selected one. Friendly, PvP and Clans become choices inside Multiplayer later. At the start one falls into the drop.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
 - You start at level 1.
 - **You always start close to other players, but at least about 500 metres away.** With a friend's link it is about 50 metres.
-- The title screen shows how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
+- The title screen shows in its upper left corner how many players are online in total. In the game you see only how many are close, and how many metres it is to the closest.
 - People have a name they choose and a yellow level above them, Hoozaps of the computer only a grey level.
 
 **Proposed**

@@ -44,15 +44,16 @@ const Drop = (() => {
   let open = false, meant = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
   let slash: [number, number] = [0, 0], slant = 0, since = 0;
   const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || !open || out < .9 || murk > .3) return; const y = at < 0 ? x.drops_neck(id) : at; if (x.drops_cut(id, at, u, v)) { meant = true; slash = [y, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; since = time; } };
+  /** Something sharp goes from one place to another. From the outside through its middle, that is a cut at the height where it goes through. */
+  const through = ([a, b]: [number, number], [c, d]: [number, number]) => { if (a * c >= 0 && Math.abs(c) >= .02) return; const y = b + (d - b) * (a / ((a - c) || 1)), u = c - a, v = d - b, fast = 5.5 / (Math.hypot(u, v) || 1); if (y > 0 && y < drops.end) sever(y, u * fast, v * fast); };
   const down = (e: PointerEvent) => {
     if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),dialog')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
     way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) { meant = true; x.drops_hold(id, 1, at[0], at[1]); }
   };
   const move = (e: PointerEvent) => {
-    if (!way || e.pointerId !== way.id) return; const at = units(e.clientX, e.clientY), [a, b] = way.at;
+    if (!way || e.pointerId !== way.id) return; const at = units(e.clientX, e.clientY);
     if (way.holds) x.drops_hold(id, 2, at[0] - way.from[0], at[1]);
-    // From the outside through its middle: that is a cut, at the height where it goes through.
-    else if (a * at[0] < 0 || Math.abs(at[0]) < .02) { const y = b + (at[1] - b) * (a / ((a - at[0]) || 1)); const u = at[0] - a, v = at[1] - b, fast = 5.5 / (Math.hypot(u, v) || 1); if (y > 0 && y < drops.end) sever(y, u * fast, v * fast); }
+    else through(way.at, at);
     way.at = at;
   };
   const up = (e: PointerEvent) => {
@@ -72,8 +73,15 @@ const Drop = (() => {
     },
     /** Where it is on the page: left, top, width and height. */
     get box() { const { x, y, unit } = goes; return [x - .9 * unit, y, 1.8 * unit, 2.6 * unit]; },
-    /** How clearly the creature is seen, 0 to 1. */
-    get clear() { return 1 - murk; },
+    /** Blood of the same kind that lies in a shape, see `film` in drops.ts, and a few beads of it, thrown from a place of the page. */
+    film: (wide: number, high: number) => drops.film(wide, high),
+    spatter(a: number, b: number, u: number, v: number) { const at = units(a, b), k = place().unit; x.drops_spatter(id, at[0], at[1], u / k, v / k); },
+    /** Something sharp that goes from one place of the page to another. */
+    slice: (a: [number, number], b: [number, number]) => through(units(...a), units(...b)),
+    /** Three claws on their way, see `sweep` in drops.ts, in points of the page. */
+    sweep(w: number, h: number, path: number[], far: number, large: number) { const k = w / innerWidth; drops.sweep(w, h, path.map(v => v * k), far, large * k, blood); },
+    /** What a film needs to be drawn as this blood, with the same world behind it. */
+    kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
     /** Lets time pass; `shown` is whether the home screen is there. */

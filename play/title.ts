@@ -34,8 +34,6 @@ type Stage = {
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
   aspect(): number;
-  /** What the one who is worn is called, and his look. */
-  called(): { name: string; look: string; rarity: string };
   /** His handle in play/root.blood. */
   readonly flight: bigint;
 };
@@ -56,43 +54,70 @@ const Title = (() => {
   let returns = false, grown = false, trip = 0;
   /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
   let parted: { seed: number; look: string; rarity: string; still: number; there: boolean }[] = [], leaves = 0, part = 0;
-  let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array) => {}, write = (_w: number, _h: number) => {};
+  let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array) => {}, write = (_w: number, _h: number) => {}, flows = (_dt: number) => {}, swish = () => {};
 
   // ---- what is drawn
 
-  /** The room around the letters in their own heights, how large they are kept, and what drip.blood calls so. */
-  const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, BONE = [.84, .79, .71];
+  /** The room around the name in heights of its lower word, how large it is kept, and what drip.blood calls so, and how large the name is in that height. */
+  const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, SIZE = LETTERS.blood.box[3] - LETTERS.blood.box[1], SPAN: [number, number] = [LETTERS.wide / SIZE, LETTERS.high / SIZE];
   /** Seconds the blood has been running. */
-  let clock = calm * 20, ink = [.7, .05, .05];
+  let clock = calm * 20;
 
+  const home = () => kind === 'grow' || kind === 'title';
   const become = (comer: Comer) => { who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' ')); };
-  /** A part of the name as the distances to the edge of its letters, with some room around them, and the places its blood wells up at. */
-  const word = (gl: WebGL2RenderingContext, room: <A>(bytes: number) => At<A>, { box: [l, t, r, b], path }: { box: number[]; path: string }, bleeds: boolean) => {
-    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, high = Math.round((b - t) * LARGE), pad = Math.round(high * ROOM), wide = Math.round((r - l) * LARGE);
-    c.width = wide + 2 * pad; c.height = high + 2 * pad; g.setTransform(LARGE, 0, 0, LARGE, pad - l * LARGE, pad - t * LARGE); g.fill(new Path2D(path));
-    const n = c.width * c.height, seen = g.getImageData(0, 0, c.width, c.height).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, from = room<Float32Array>(8 * WELLS); if (!at) throw Error('out of memory');
+  /** The name as the distances to the edge of its letters, with some room around them, where its blood wells up, and a coarse copy to feel it with. */
+  const engrave = (gl: WebGL2RenderingContext, from: At<Float32Array>) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, unit = SIZE * LARGE, pad = Math.round(unit * ROOM), [w, h] = [c.width, c.height] = [Math.round(LETTERS.wide * LARGE) + 2 * pad, Math.round(LETTERS.high * LARGE) + 2 * pad];
+    g.setTransform(LARGE, 0, 0, LARGE, pad, pad); for (const { path } of [LETTERS.claws, LETTERS.blood]) g.fill(new Path2D(path));
+    const n = w * h, seen = g.getImageData(0, 0, w, h).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>; if (!at) throw Error('out of memory');
     const near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
-    x.play_field(at, n, c.width, c.height, high); const wells = bleeds ? x.play_wells(from, 2 * WELLS, at, n, c.width, c.height, pad) : 0;
-    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, c.width, c.height, 0, gl.RED, gl.FLOAT, new Float32Array(x.memory.buffer, at >>> 0, n));
+    x.play_field(at, n, w, h, unit); const wells = x.play_wells(from, 2 * WELLS, at, n, w, h, pad, unit), field = new Float32Array(x.memory.buffer, at >>> 0, n), STEP = 8, line = Math.ceil(w / STEP), coarse = new Float32Array(line * Math.ceil(h / STEP));
+    for (let b = 0; b < h; b += STEP) for (let a = 0; a < w; a += STEP) coarse[b / STEP * line + a / STEP] = field[b * w + a];
+    const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, field);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
-    x.blood_free(at as At<unknown>, n * 4); return { tex, from, wells, wide: wide / high, box: [l, t, r, b] };
+    x.blood_free(at as At<unknown>, n * 4); return { tex, wells, margin: pad / unit, feels: ([a, b]: [number, number]) => { const i = Math.round((a * unit + pad) / STEP), j = Math.round((b * unit + pad) / STEP); return i >= 0 && i < line && (coarse[j * line + i] ?? -1) > -.02; } };
   };
+  /** Where the name is on the page, and how long its unit is. */
+  const lies = () => { const r = logo.getBoundingClientRect(); return { x: r.left, y: r.top, unit: r.width / SPAN[0] }; };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
-    const words = [word(gl, room, LETTERS.claws, false), word(gl, room, LETTERS.blood, true)], blood = room<Float32Array>(4 * DRIP * WELLS);
+    const tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
+    const from = room<Float32Array>(8 * WELLS), blood = room<Float32Array>(4 * DRIP * WELLS), name = engrave(gl, from), film = Drop.film(...SPAN);
+    // The blood of the name gives way to the finger, and a little to a mouse that only passes. A fast stroke throws some of it around, and so does a tap.
+    let last: { at: [number, number]; time: number } | null = null, held = false; const cover = $('cover'), place = (e: PointerEvent): [number, number] => { const { x, y, unit } = lies(); return [(e.clientX - x) / unit, (e.clientY - y) / unit]; };
+    cover.addEventListener('pointerdown', e => { if (!home()) return; const at = place(e); held = true; last = { at, time: e.timeStamp }; if (!name.feels(at)) return; film.tap(at); Drop.spatter(e.clientX, e.clientY, 0, -260); });
+    cover.addEventListener('pointermove', e => {
+      if (!home()) return; const at = place(e), was = last; last = { at, time: e.timeStamp }; if (!was || e.timeStamp - was.time > 200) return;
+      const dt = Math.max(.004, (e.timeStamp - was.time) / 1000), mid: [number, number] = [(at[0] + was.at[0]) / 2, (at[1] + was.at[1]) / 2], { unit } = lies();
+      if (film.stroke(was.at, at, dt, held ? 1 : .3) && (name.feels(mid) || name.feels(at))) Drop.spatter(e.clientX, e.clientY, (at[0] - was.at[0]) / dt * unit * .3, (at[1] - was.at[1]) / dt * unit * .3);
+    });
+    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { held = false; last = null; });
+    // One press on the controller: three claws sweep over the page and tear what they meet. On an upright page their way is bent, so that it leads through the drop and the name.
+    const SWEEP = .5; let far = 9, path: number[] = [], large = 0;
+    swish = () => {
+      if (far < 1.5) return; const { x, y, unit } = lies(), [a, b, , d] = Drop.box, W = innerWidth, H = innerHeight, mid = y + unit * SPAN[1] / 2; far = 0; large = Math.min(W, H) * .15;
+      path = a > x + unit * SPAN[0] ? [-.1 * W, mid - .22 * H, .45 * W, mid + .16 * H, 1.1 * W, b + d * .22] : [1.15 * W, b - d * .08, -.45 * W, (b + d * .2 + mid) / 2, 1.15 * W, mid + unit * .35];
+    };
+    /** Where claw `i` is, `t` of the way. The same as in the shader of the claws. */
+    const tip = (i: number, t: number): [number, number] => {
+      const s = t - .045 * Math.abs(i - 1), on = (k: number) => (1 - s) ** 2 * path[k] + 2 * s * (1 - s) * path[k + 2] + s * s * path[k + 4], go = (k: number) => (path[k + 2] - path[k]) * (1 - s) + (path[k + 4] - path[k + 2]) * s, long = Math.hypot(go(0), go(1)) || 1, off = ((i - 1) * .62 + .42) * large;
+      return [on(0) - go(1) / long * off, on(1) + go(0) / long * off];
+    };
+    flows = dt => {
+      if (far < 1.5) {
+        const was = far, { x, y, unit } = lies(); far += dt / SWEEP;
+        for (const i of [0, 1, 2]) if (was < 1.1) {
+          const a = tip(i, was), b = tip(i, far), p = (v: [number, number]): [number, number] => [(v[0] - x) / unit, (v[1] - y) / unit];
+          film.stroke(p(a), p(b), dt, 1); if (name.feels(p(b)) || name.feels(p([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]))) Drop.spatter(b[0], b[1], (b[0] - a[0]) / dt * .2, (b[1] - a[1]) / dt * .2); if (i === 1) Drop.slice(a, b);
+        }
+      }
+      film.step(dt);
+    };
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
     write = (w, h) => {
-      const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = logo.getBoundingClientRect(), one = at.width / LETTERS.wide;
-      gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(letters.p); gl.uniform1i(letters.u('letters'), 0); gl.activeTexture(gl.TEXTURE0);
-      for (const p of words) {
-        const [l, t, r, b] = p.box, wet = p.wells > 0, half = [(r - l) / 2 * one, (b - t) / 2 * one], mid = [at.left + (l + r) / 2 * one, at.top + (t + b) / 2 * one];
-        x.play_drips(blood, DRIP * WELLS, p.from, 2 * WELLS, p.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * p.wells); let low = 1.1; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
-        gl.bindTexture(gl.TEXTURE_2D, p.tex); gl.uniform4f(letters.u('word'), mid[0] * k / w * 2 - 1, 1 - mid[1] * k / h * 2, half[0] * k / w * 2, half[1] * k / h * 2); gl.uniform1f(letters.u('wide'), p.wide); gl.uniform1f(letters.u('low'), low);
-        gl.uniform3fv(letters.u('ink'), wet ? ink : BONE); gl.uniform1f(letters.u('wet_'), +wet); gl.uniform1f(letters.u('shown'), shown); gl.uniform1f(letters.u('clock'), clock); gl.uniform1f(letters.u('room'), ROOM); gl.uniform1i(letters.u('count'), p.wells); if (wet) gl.uniform4fv(letters.u('drips'), drips);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      }
-      gl.disable(gl.BLEND); gl.bindVertexArray(null);
+      const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = lies();
+      x.play_drips(blood, DRIP * WELLS, from, 2 * WELLS, name.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * name.wells); let low = 0; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
+      film.draw({ ...Drop.kind(w, h), x: at.x * k, y: at.y * k, unit: at.unit * k, span: SPAN, margin: name.margin, shape: name.tex, shown, drips, low }); if (far < 1.5) Drop.sweep(w, h, path, far, large);
     };
     draw = lens => {
       if (kind !== 'ride') return;
@@ -155,11 +180,11 @@ const Title = (() => {
 
   // ---- the page around it
 
-  // Two buttons, and with a press on one of them it begins. "Online" is the player's yes to being connected, "Offline" takes
+  // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Solo" takes
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
-  const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, whose = box.querySelector('.whose')!, told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
+  const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
-  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
+  const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : f && !f.agreed ? `Multiplayer: ${f.words}` : ''; many.textContent = f?.agreed && f.total ? `${f.total.toLocaleString('en')} online` : ''; };
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
@@ -182,13 +207,13 @@ const Title = (() => {
   }, true);
   const pad = () => {
     const pressed = Look.pad(ready()), over = document.querySelector('dialog[open]'); if (Account.pad(pressed)) return; if (over) { if (pressed.has('do') && over.contains(document.activeElement)) (document.activeElement as HTMLElement).click(); return; }
-    for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press();
+    for (const k of pressed) if (!ready()) return; else if (Look.WAYS[k]) glide.step(...Look.WAYS[k]); else if (k === 'do') glide.press(); else if (k === 'swish') swish();
   };
 
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
     Births.step(dt); if (kind === 'play') return false;
-    pad(); t += dt; clock += calm ? 0 : dt;
+    pad(); t += dt; clock += calm ? 0 : dt; if (home()) flows(dt);
     if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
     if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
@@ -240,12 +265,11 @@ const Title = (() => {
     /** Writes the name of the game over the finished picture. */
     write(w: number, h: number) { write(w, h); },
     /** Whether the home screen is there, and how far its world has grown. */
-    get home() { return kind === 'grow' || kind === 'title'; }, get full() { return kind === 'grow' ? full * .8 : 1; },
-    /** Lays the drop into the page beside the name, and the name of who is in it below that. */
+    get home() { return home(); }, get full() { return kind === 'grow' ? full * .8 : 1; },
+    /** Lays the drop into the page beside the name. */
     lay() {
       const r = box.getBoundingClientRect(), beside = r.right < innerWidth * .7; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
       const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
-      const { name, look, rarity } = stage.called(); [name, look, rarity].forEach((t, i) => { const e = whose.children[i]; if (e.textContent !== t) e.textContent = t; }); (whose as HTMLElement).style.opacity = page.classList.contains('ready') ? String(Drop.clear) : '';
     },
     /** The forest behind the title has grown. */
     grown() { grown = true; if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },

@@ -90,6 +90,8 @@ pub struct Drop {
     pub cut: Cut
     /// How often it has torn so far.
     pub torn: u32
+    /// How often beads were thrown from elsewhere.
+    pub thrown: u32 = 0
 }
 
 pub fn Piece.count(p: Piece) -> u64 { p.full.len() }
@@ -405,10 +407,10 @@ priv fn any(n: u32) -> f32 {
 }
 
 /// Throws `many` beads from a place, along a way and to all sides of it.
-priv fn Drop.throw(mut d: Drop, many: u32, y: f32, x: f32, u: f32, v: f32, wide: f32) {
+pub fn Drop.throw(mut d: Drop, many: u32, y: f32, x: f32, u: f32, v: f32, wide: f32) {
     for i in 0..many {
         if d.spray.len() >= BEADS { return }
-        let n = i * 5 + d.torn * 97 + many * 13
+        let n = i * 5 + (d.thrown % 1000) * 31 + d.torn * 97 + many * 13
         // Most are small and fast, a few are large and slow.
         let r = 0.013 + 0.058 * any(n) * any(n) * any(n)
         let fast = (0.35 + 0.95 * any(n + 1)) * (1.15 - 6.0 * r)

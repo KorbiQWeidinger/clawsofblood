@@ -167,7 +167,7 @@ const Look = (() => {
       let g: Gamepad | null | undefined; try { g = [...navigator.getGamepads()].find(p => p?.connected && p.mapping === 'standard'); } catch { /* Not allowed here. */ }
       const now = new Set<string>(); if (!g) { before = now; return now; }
       const b = (i: number) => (g.buttons[i]?.value || 0) > .5, x = sticks ? g.axes[0] || 0 : 0, y = sticks ? g.axes[1] || 0 : 0, was = before;
-      if (b(0)) now.add('do'); if (b(1)) now.add('back'); if (b(9)) now.add('menu');
+      if (b(0)) now.add('do'); if (b(1)) now.add('back'); if (b(9)) now.add('menu'); if (b(2)) now.add('swish');
       if (b(14) || x < -.6) now.add('left'); if (b(15) || x > .6) now.add('right'); if (b(12) || y < -.6) now.add('up'); if (b(13) || y > .6) now.add('down');
       before = now; return new Set([...now].filter(k => !was.has(k)));
     };
