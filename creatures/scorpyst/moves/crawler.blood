@@ -69,11 +69,12 @@ pub fn Crawler.toward(m: Crawler, aim: f32) -> math.Vec3 { let (sn, cs) = std.f3
 /// How far it is from `from` along `way` to the rock, or `far` when there is none so close. `way` is one metre long.
 pub fn cast(from: [f64; 3], way: math.Vec3, far: f32, off: [f64; 3] -> f32) -> f32 {
     let t: f32 = 0.0
-    for _ in 0..64 {
+    // Close along a wall it takes many small steps.
+    for _ in 0..240 {
         if t >= far { return far }
         let d = off(plus(from, way.scale(t)))
         if d < 0.004 { return t }
-        t += std.f32.max(d * 0.95, 0.004)
+        t += std.f32.max(d * 0.95, 0.004 + 0.003 * t)
     }
     std.f32.min(t, far)
 }
@@ -101,11 +102,13 @@ pub fn Crawler.tilt(mut m: Crawler, up: math.Vec3) {
 pub fn Crawler.step(mut m: Crawler, wish: slizzle_moves.Wish, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
     let dt = std.f32.clamp(dt, 0.0, 0.05)
     if m.falls > 0.0 { m.fall(off, dt); return }
+    // If it ever stands in water it goes to the nearest shore, whatever it is asked.
+    let wish = if m.stands_wet(wet) { m.ashore(wish, wet) } else { wish }
     let f = form(m.stage)
     let go = sat(wish.go)
     let shy = SHY * f.big
     // At the water it goes along the shore, on the side that is free, and keeps to it for a moment.
-    let free = m.clear(0.0, FEEL, wet)
+    let free = if m.stands_wet(wet) { FEEL } else { m.clear(0.0, FEEL, wet) }
     let turn = m.off_course(wish.aim + m.veer)
     let ends = go > 0.05 && free < shy + 0.4 + m.speed * 0.35 && turn.abs() < 1.2
     if ends {
@@ -157,6 +160,32 @@ pub fn Crawler.clear(m: Crawler, aside: f32, far: f32, wet: [f64; 3] -> bool) ->
     far
 }
 
+/// Whether water is where it stands.
+priv fn Crawler.stands_wet(m: Crawler, wet: [f64; 3] -> bool) -> bool { wet(plus(m.at, m.up.scale(0.12))) }
+/// The wish to go where it is dry soonest.
+priv fn Crawler.ashore(m: Crawler, wish: slizzle_moves.Wish, wet: [f64; 3] -> bool) -> slizzle_moves.Wish {
+    for ring in 1..25u64 {
+        for i in 0..16u64 {
+            let aim = i.to_f32() / 16.0 * std.f32.TAU
+            if !wet(plus(m.at, m.toward(aim).scale(ring.to_f32() * 0.5).add(m.up.scale(0.12)))) { return slizzle_moves.Wish { aim, go: 1.0 } }
+        }
+    }
+    wish
+}
+
+/// Goes `d` metres ahead as `slide` does, but stops where the way ends in water.
+pub fn Crawler.slide_dry(mut m: Crawler, d: f32, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
+    let shy = SHY * form(m.stage).big
+    // In small steps, or it would lose the rock at an edge.
+    let many = std.f32.ceil(d / 0.15)
+    for _ in 0..many.to_u64() {
+        let before = m
+        if m.clear(0.0, shy, wet) >= shy { m.slide(d / many, off, dt / many) }
+        if before.at == m.at || m.stands_wet(wet) { m = before; m.speed = 0.0; m.slide(0.0, off, dt / many) }
+    }
+    if many == 0.0 { m.slide(0.0, off, dt) }
+}
+
 /// Goes `d` metres ahead over the rock, whichever way that leads, and its legs go along.
 pub fn Crawler.slide(mut m: Crawler, d: f32, off: [f64; 3] -> f32, dt: f32) {
     let high = form(m.stage).high
@@ -183,7 +212,7 @@ pub fn Crawler.slide(mut m: Crawler, d: f32, off: [f64; 3] -> f32, dt: f32) {
 }
 
 /// There is nothing below it: it falls, turns its feet down and holds on to whatever comes.
-priv fn Crawler.fall(mut m: Crawler, off: [f64; 3] -> f32, dt: f32) {
+pub fn Crawler.fall(mut m: Crawler, off: [f64; 3] -> f32, dt: f32) {
     m.falls = std.f32.min(m.falls + 9.8 * dt, 25.0)
     m.spin = 0.0
     m.tilt(unit(m.up.lerp(math.Vec3.new(0.0, 1.0, 0.0), ease(6.0, dt)).add(m.left().scale(0.001))))
@@ -194,15 +223,27 @@ priv fn Crawler.fall(mut m: Crawler, off: [f64; 3] -> f32, dt: f32) {
     if t < d { m.falls = 0.0; m.lift = 0.0; m.speed = 0.0 }
 }
 
-/// How high the rock is under each of its feet, against the rock below its middle: along its own `up`, in metres.
-pub fn Crawler.feet(m: Crawler, off: [f64; 3] -> f32) -> [f32; 8] {
+/// How high the rock is under each of its feet, against the rock below its middle: along its own `up`, in metres. Then for each
+/// how far it is drawn in, 0 to 1: at an edge there is none below it, and it holds on to the next side of the rock.
+pub fn Crawler.feet(m: Crawler, off: [f64; 3] -> f32) -> [f32; 16] {
     let f = form(m.stage)
-    let out: [f32; 8] = [0.0; 8]
+    let out: [f32; 16] = [0.0; 16]
     let most = 0.48 * f.big
     for k in 0..8 {
         let p = f.feet[k / 2]
-        let from = m.spot(if k % 2 == 0 { p[0] } else { -p[0] }, most, p[1])
-        out[k] = most - cast(from, m.up.neg(), 2.0 * most, off) - m.lift
+        let side = if k % 2 == 0 { p[0] } else { -p[0] }
+        let d = cast(m.spot(side, most, p[1]), m.up.neg(), 2.0 * most, off)
+        out[k] = most - d - m.lift
+        if d < 2.0 * most || m.falls > 0.0 { continue }
+        // From further down it looks back toward its body, and takes what is nearest.
+        let far = std.f32.sqrt(side * side + p[1] * p[1])
+        let back = m.left().scale(-side / far).add(m.ahead.scale(-p[1] / far))
+        let best: f32 = 9.0
+        for deep in [0.22f32, 0.50, 0.80, 1.10] {
+            let low = deep * most
+            let in_ = cast(m.spot(side, -low, p[1]), back, far, off)
+            if in_ < far && in_ + 0.5 * low < best { best = in_ + 0.5 * low; out[k] = -low - m.lift; out[8 + k] = in_ / far }
+        }
     }
     out
 }

@@ -17,7 +17,7 @@ declare const SCORPION_MOVES: string;
     const LIST = [{ id: 0, key: 'rest', name: 'Rest' }, { id: 1, key: 'walk', name: 'Walk and run' }, { id: 2, key: 'climb', name: 'Walls and ceilings' }, { id: 3, key: 'water', name: 'At the water' }];
     for (let i = 0, id = 0; (id = x.scorpyst_moves_number(i)); i++) LIST.push({ id, key: read((at, n) => x.scorpyst_moves_book(i, 1, at, n)), name: read((at, n) => x.scorpyst_moves_book(i, 0, at, n)) });
     // Where `see` puts what, see SEEN in show.blood.
-    const SEEN = 692, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 116, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+    const SEEN = 700, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 124, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), NAMES = ['scorpyst', 'scorpeak'], FORMS_ = await Promise.all(NAMES.map(n => Form(gl, n))), kin = FORMS_[0].kin(seed);
     let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), form = FORMS_[stage]; form.grow(seed);
     let move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
@@ -41,7 +41,7 @@ declare const SCORPION_MOVES: string;
     const SHADES = [[0, 0, .4, .1, .34], [0, 0, .4, -.35, .34], [1, 0, .4, .45, .22], [12, -.7, .3, .45, .32], [16, .52, .35, .55, .14], [4, 0, .9, -.6, .13], ...[0, 1, 2, 3].flatMap(k => [1, -1].map(s => [19 + 4 * k + (s > 0 ? 0 : 2), s * [.33, .53, .53, .41][k], .08, [.44, .1, -.3, -.62][k], .09]))];
     const draw = (view: View, w: number, h: number, free = 1) => {
       const m = seen, far = view.far / 10 * m[15] / .72 / Math.max(.75, free), l = lensAt(view.yaw, Math.max(.02, view.pitch), far, [m[12], m[13] + .35 + .03 * m[15], m[14]], w, h, 1 - free), place: Vec3 = [m[0], m[1], m[2]], v = (i: number) => [m[i], m[i + 1], m[i + 2]] as Vec3, own: Frame = [v(3), v(6), v(9)], mine = from(l, place, own);
-      const s = standing(1), way = m.subarray(POSE + 36, POSE + 44); s[Stance.charge] = m[POSE + 23]; s[Stance.blink] = blink(clock); s.set(m.subarray(POSE, POSE + 36), Stance.rig);
+      const s = standing(1), way = m.subarray(POSE + 36, POSE + 52); s[Stance.charge] = m[POSE + 23]; s[Stance.blink] = blink(clock); s.set(m.subarray(POSE, POSE + 36), Stance.rig);
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); form.draw(mine, s, seed, clock, false, { way }); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform1f(p.u('now'), clock); gl.uniform4fv(p.u('kin'), kin); gl.bindVertexArray(none); };

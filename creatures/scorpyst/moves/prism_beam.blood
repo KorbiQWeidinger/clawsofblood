@@ -11,7 +11,15 @@ const BROAD: f32 = 0.22
 const SEEN_FOR: f32 = 0.34
 const LONGEST: f32 = 30.0
 
-pub fn Crawler.sting(m: Crawler) -> [f64; 3] { let s = form(m.stage).sting; m.spot(0.0, s[0], s[1]) }
+/// The tip of its sting, or where the rock stops it on the way up from its body.
+pub fn Crawler.sting(m: Crawler, off: [f64; 3] -> f32) -> [f64; 3] {
+    let s = form(m.stage).sting
+    let c = m.middle()
+    let way = from_to(c, m.spot(0.0, s[0], s[1]))
+    let far = way.length()
+    let free = cast(c, unit(way), far + 0.05, off) - 0.05
+    plus(c, way.scale(std.f32.max(0.0, std.f32.min(free, far)) / far))
+}
 
 /// Whether nothing stands between `a` and `b`.
 pub fn sees(a: [f64; 3], b: [f64; 3], off: [f64; 3] -> f32) -> bool {
@@ -26,7 +34,7 @@ pub fn Attack.beam_begin(mut a: Attack, garden: Garden, off: [f64; 3] -> f32) {
     let m = a.from
     let to = from_to(m.at, a.at[0])
     m.turn(std.f32.atan2(to.dot(m.left()), to.dot(m.ahead)))
-    let from = m.sting()
+    let from = m.sting(off)
     let end = a.at[0]
     let best: f32 = LONGEST
     a.path[0] = from
@@ -75,7 +83,7 @@ pub fn Attack.beam_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     most
 }
 
-pub fn beam_pose(mut j: [f32; 44], t: f32, big: f32) {
+pub fn beam_pose(mut j: [f32; 52], t: f32, big: f32) {
     let hit = BEAM_FACTS.windup
     let aims = hill(0.0, 0.30, 0.74, 1.0, t)
     let kick = hill(hit - 0.02, hit + 0.04, hit + 0.06, hit + 0.34, t)

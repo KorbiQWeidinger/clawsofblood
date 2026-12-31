@@ -1,5 +1,6 @@
 /// Wall Dart: it lets go of the rock, shoots straight to the nearest wall or ceiling, and holds on there. Whoever is in its
-/// way is hit. If there is none it shoots over the ground.
+/// way is hit. If there is none it shoots over the
+/// ground, toward its target.
 namespace scorpyst_moves
 
 pub const DART_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.DASH, cost: 0.15, hurt: 16, reach: 14.0, windup: 0.18, busy: 0.86, lasts: 1.05 }
@@ -19,7 +20,6 @@ pub fn Attack.dart_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> b
     let c = m.middle()
     let high = form(m.stage).high
     let best: f32 = 99.0
-    a.many = 0
     for l in LOOKS {
         let way = unit(m.left().scale(l[0]).add(m.up.scale(l[1])).add(m.ahead.scale(l[2])))
         let d = cast(c, way, DART_FACTS.reach, off)
@@ -27,7 +27,7 @@ pub fn Attack.dart_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> b
         let hit = plus(c, way.scale(d))
         // Which way is up there. The same rock it stands on already is no other place.
         let up = away(plus(hit, way.scale(-0.3 * high)), high * 0.5, off)
-        if up.dot(m.up) > 0.80 || up.dot(way) > -0.25 || wet(plus(hit, up.scale(0.12))) { continue }
+        if up.dot(m.up) > 0.80 || up.dot(way) > -0.25 || shore(hit, up, 0.8 * form(m.stage).big, wet) || !m.fits(c, plus(hit, up.scale(high)), off) { continue }
         // What lies ahead counts as nearer than what lies above or beside it.
         let as_far = d * (2.0 - way.dot(m.ahead))
         if as_far < best {
@@ -37,20 +37,31 @@ pub fn Attack.dart_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> b
             a.far = d
         }
     }
-    if a.far == 0.0 { a.goal = [0.0, std.f32.min(OVER_GROUND, std.f32.max(0.0, m.clear(0.0, OVER_GROUND + 2.0, wet) - SHY * form(m.stage).big)).to_f64(), 0.0] }
+    // On its way to a wall it turns to nobody.
+    if a.far > 0.0 { a.many = 0 }
+}
+/// Whether the place `p` lies in water, or so close above it that it would slip in.
+priv fn shore(p: [f64; 3], up: math.Vec3, near: f32, wet: [f64; 3] -> bool) -> bool {
+    wet(plus(p, up.scale(0.12))) || wet(plus(p, up.scale(0.12).add(math.Vec3.new(0.0, -near, 0.0))))
+}
+/// Whether its body gets through between `a` and `b`.
+priv fn Crawler.fits(m: Crawler, a: [f64; 3], b: [f64; 3], off: [f64; 3] -> f32) -> bool {
+    for i in 1..24u64 { if off(between(a, b, i.to_f32() / 24.0)) < 0.45 * form(m.stage).high { return false } }
+    true
 }
 
 /// The second in which it lands. Over the ground it takes as long as it takes.
 pub fn Attack.lands(a: Attack) -> f32 { DART_FACTS.windup + (if a.far > 0.0 { std.f32.clamp(a.far / FAST, 0.14, 0.47) } else { 0.32 }) }
 
-pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -> f32, dt: f32) {
+pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
+    m.speed *= 1.0 - ease(9.0, dt)
     let hit = DART_FACTS.windup
     let lands = a.lands()
     if a.time <= hit || was >= lands { m.slide(0.0, off, dt); return }
     if a.far == 0.0 {
-        // It keeps to the rock, whichever way that leads. In small steps, or it would lose it at an edge.
-        let d = a.goal[1].to_f32() * (sat((a.time - hit) / (lands - hit)) - sat((was - hit) / (lands - hit)))
-        for _ in 0..6 { m.slide(d / 6.0, off, dt / 6.0) }
+        // It keeps to the rock, whichever way that leads.
+        let d = OVER_GROUND * (sat((a.time - hit) / (lands - hit)) - sat((was - hit) / (lands - hit)))
+        m.slide_dry(d, off, wet, dt)
         return
     }
     let t = sat((a.time - hit) / (lands - hit))
@@ -77,12 +88,10 @@ pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -
 pub fn Attack.dart_touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -> f32 {
     if a.time <= DART_FACTS.windup || was >= a.lands() { return 0.0 }
     let r = 0.50 * form(m.stage).big + girth * 0.5
-    // Only as it reaches somebody, not as long as it is close: whoever was touched a moment ago is not touched again.
-    if distance(at, a.last) < r && was > DART_FACTS.windup { return 0.0 }
     if beside(at, a.last, m.middle()) < r { 1.0 } else { 0.0 }
 }
 
-pub fn dart_pose(mut j: [f32; 44], t: f32, lands: f32) {
+pub fn dart_pose(mut j: [f32; 52], t: f32, lands: f32) {
     let hit = DART_FACTS.windup
     let low = hill(0.0, hit * 0.8, hit * 0.9, hit + 0.05, t)
     let flies = hill(hit - 0.02, hit + 0.08, lands - 0.06, lands + 0.04, t)

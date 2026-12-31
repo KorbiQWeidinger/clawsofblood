@@ -1,4 +1,4 @@
-/// The joints. A pose is 36 numbers, and may be followed by eight more; from it every joint gets a turn and a shift, which the
+/// The joints. A pose is 36 numbers, and may be followed by sixteen more; from it every joint gets a turn and a shift, which the
 /// graphics card applies to the piece that hangs on it. With all numbers at 0 nothing moves, except for its breath.
 ///
 /// The numbers, in radians where nothing else is said:
@@ -15,10 +15,11 @@
 ///     28 how many rounds its legs have made   29, 30, 31 how far one round takes it: ahead, to its left (metres), and turned to its left
 ///     32 how far the legs go along with the body instead of standing on the ground, 0 to 1   33 how much wider it stands, in parts
 ///     34, 35 free   36 to 43 how high the ground is under each foot, in metres, the front ones first and each time its left one first
+///     44 to 51 how far each foot is drawn in from there toward its body, 0 to 1: at an edge it holds on to the rock beside it
 namespace scorpyst
 
 pub const POSE: u64 = 36
-pub const LONG: u64 = 44
+pub const LONG: u64 = 52
 
 pub const ROOT: u64 = 0
 pub const HEAD: u64 = 1
@@ -184,8 +185,11 @@ pub fn pose(stage: u64, r: [f32], time: f32) -> [Turn; 34] {
         // Over one round the ground passes below it, and turns.
         let (sn, cs) = std.f32.sin_cos(r[31] * part)
         let wide = 1.0 + r[33]
-        let p = v3(rest[2].x * wide, 0.0, rest[2].z * wide)
         let ground: f32 = if r.len() >= LONG { r[36 + k] } else { 0.0 }
+        let near = if r.len() >= LONG { 1.0 - r[44 + k] } else { 1.0f32 }
+        let p = v3(rest[2].x * wide * near, 0.0, rest[2].z * wide * near)
+        // Where it is drawn in, its steps are short.
+        let part = part * mix(0.25, 1.0, sat(near * 2.0 - 1.0))
         let foot = v3(p.x * cs + p.z * sn + r[30] * part, ground + 0.13 * b.leg * high * goes, p.z * cs - p.x * sn + r[29] * part)
         // Drawn in, the legs lie along the body and point back.
         let folded = root.of(v3(rest[2].x * 0.74, b.body[1] - b.girth[1] * 0.75, rest[2].z * 0.60 - b.girth[2] * 0.62))

@@ -19,8 +19,8 @@ priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]]
     let got: [f32; 6] = [0.0; 6]
     while a.on() {
         let was = a.time
-        a.step(mut m, mut g, { p => r.off(p) }, dt)
-        for i in 0..targets.len() { got[i] += a.touch(m, was, targets[i], 0.4) }
+        a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, dt)
+        for i in 0..targets.len() { got[i] = std.f32.max(got[i], a.touch(m, was, targets[i], 0.4)) }
     }
     (got, m, g)
 }
@@ -164,8 +164,8 @@ test "Wall Dart lands on the nearest wall or ceiling and holds on, at any frame 
                 let before = m.up
                 while a.on() {
                     let was = a.time
-                    a.step(mut m, mut g, { p => r.off(p) }, 1.0 / fps)
-                    if round == 0 { got += a.touch(m, was, foe, 0.4) }
+                    a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, 1.0 / fps)
+                    if round == 0 { got = std.f32.max(got, a.touch(m, was, foe, 0.4)) }
                     assert r.off(m.middle()) > 0.1
                 }
                 assert m.falls == 0.0 && r.off(m.at).abs() < 0.08
@@ -194,6 +194,72 @@ test "Geode Burst hits all who stand near, each once, and leaves crystals that g
         assert there == 5
         g.step(STANDS)
         for c in g.all { assert !c.whole() }
+    }
+}
+
+test "whoever moves is hit once by a burst that reaches him, wherever he goes" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        for pace in [-12.0f32, -4.0, 5.0, 9.0] {
+            let m = here(0)
+            let g = Garden {}
+            let a = Attack {}.begin(GEODE_BURST, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+            let got: f32 = 0.0
+            while a.on() {
+                let was = a.time
+                a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
+                got = std.f32.max(got, a.touch(m, was, [0.0, 0.5, 2.0 + (pace * (a.time - BURST_FACTS.windup)).to_f64()], 0.4))
+            }
+            assert got == 1.0
+        }
+    }
+}
+
+test "over open ground the dart goes to its target, and at a shore it stops before the water" {
+    for stage in 0..FORMS {
+        let (got, m, _) = done(WALL_DART, stage, OPEN, Garden {}, [[4.0, 0.5, 2.0]], DT)
+        assert got[0] == 1.0 && m.at[0] > 4.0
+        // Down from a rock at whose foot the water begins.
+        let r = Room { many: 1, shore: 3.0 }
+        r.blocks[0] = Block { low: [-6.0, -0.5, -6.0], high: [6.0, 1.0, 2.0] }
+        for kind in [WALL_DART, TAIL_SPIKE] {
+            for z in [-3.0f64, -1.0, 0.5, 1.2] {
+                let m = Crawler.standing(stage, [0.0, 1.0, z], 0.0)
+                m.speed = form(stage).run
+                let g = Garden {}
+                let a = Attack {}.begin(kind, m, [], g, { p => r.off(p) }, { p => r.wet(p) })
+                while a.on() { a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, DT); assert !r.wet(m.at) }
+            }
+        }
+    }
+}
+
+test "if it ever stands in water it comes out again" {
+    let r = Room { shore: 4.0 }
+    let m = Crawler.standing(0, [0.0, 0.0, 9.0], 0.0)
+    for _ in 0..400 { walk(mut m, r, 0.0, 1.0, DT) }
+    assert !r.wet(m.at) && m.falls == 0.0
+}
+
+test "a ray close along a wall goes on, and starts at the sting of one who came running" {
+    let r = Room { many: 1 }
+    r.blocks[0] = Block { low: [-3.0, -0.5, -2.0], high: [-0.15, 6.0, 30.0] }
+    let foe: [f64; 3] = [0.0, 0.9, 16.0]
+    let m = here(0)
+    m.speed = SCORPYST.run
+    let g = Garden {}
+    let a = Attack {}.begin(PRISM_BEAM, m, [foe], g, { p => r.off(p) }, { p => r.wet(p) })
+    assert a.knots == 2 && distance(a.path[1], foe) < 0.01
+    while a.time < BEAM_FACTS.windup { a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, DT) }
+    assert distance(a.path[0], m.sting({ p => r.off(p) })) < 0.02
+}
+
+test "at an edge its feet hold on to the next side of the rock" {
+    let r = Room { many: 1 }
+    r.blocks[0] = Block { low: [-6.0, 0.0, -6.0], high: [6.0, 5.0, 0.2] }
+    for stage in 0..FORMS {
+        let f = Crawler.standing(stage, [0.0, 5.0, 0.0], 0.0).feet({ p => r.off(p) })
+        for k in 0..2 { assert f[8 + k] > 0.2 && f[k] < -0.05 }
+        for k in 4..8 { assert f[8 + k] == 0.0 && f[k].abs() < 0.02 }
     }
 }
 
@@ -241,8 +307,8 @@ test "every attack ends with the scorpion as it stands otherwise" {
         for stage in 0..FORMS {
             let m = here(stage)
             let a = Attack { kind: k, time: facts(k).lasts - 0.001, from: m }
-            let calm = pose_of(m, Attack {}, [0.0; 8], 0.0)
-            let last = pose_of(m, a, [0.0; 8], 0.0)
+            let calm = pose_of(m, Attack {}, [0.0; 16], 0.0)
+            let last = pose_of(m, a, [0.0; 16], 0.0)
             for i in 0..36 { assert (calm[i] - last[i]).abs() < 0.06 }
         }
     }
@@ -253,7 +319,7 @@ test "every move can be shown, fits the page's lists, and stops when it is ended
         for which in [REST, WALK, CLIMB, SHORE, PRISM_BEAM, WALL_DART, GEODE_BURST, TAIL_SPIKE, GEODE_GUARD, QUAKE] {
             let id = start(which, stage)
             assert id != 0
-            let out: [f32; 692] = [0.0; 692]
+            let out: [f32; 700] = [0.0; 700]
             for _ in 0..400 {
                 assert go(id, 0.05) == 1 && see(id, mut out) == 1
                 for x in out { assert x.abs() < 1.0e5 }

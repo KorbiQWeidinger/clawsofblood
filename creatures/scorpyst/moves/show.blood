@@ -16,11 +16,11 @@ const LANDS: u32 = 1
 /// fires, stones; the damage that was done; the attack whose sound begins now, or `LANDS`; how many targets and how many blocks there are.
 /// Then the targets, five numbers each: their place, the seconds since they were hit and how hard. Then the blocks, the pose and
 /// the four lists of lines.
-const SEEN: u64 = 32 + 16 + 24 + 44 + 144 * 4
+const SEEN: u64 = 32 + 16 + 24 + 52 + 144 * 4
 const MARKS: u64 = 32
 const WALLS: u64 = MARKS + 16
 const POSE: u64 = WALLS + 24
-const LISTS: u64 = POSE + 44
+const LISTS: u64 = POSE + 52
 
 /// A target: a stone that stands upright, and the seconds since it was hit.
 @derive(Copy)
@@ -35,6 +35,8 @@ priv struct Show {
     garden: Garden = Garden {}
     room: Room = Room {}
     marks: [Mark; 3] = [Mark {}; 3]
+    /// Whom the attack has hit already.
+    hit: [bool; 3] = [false; 3]
     many: u64 = 0
     /// How often it has done the attack.
     round: u64 = 0
@@ -104,15 +106,15 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let room = s.room
         let was = s.attack.time
         let held = s.attack.busy()
-        s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, d)
+        s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, { p => room.wet(p) }, d)
         if s.attack.kind == WALL_DART && just(was, s.attack.time, s.attack.lands()) { s.cry = LANDS }
         if !held { s.it.step(asked(s), { p => room.off(p) }, { p => room.wet(p) }, d) }
         s.garden.step(d)
         for i in 0..s.many {
             s.marks[i].since += d
-            if !s.attack.on() { continue }
+            if !s.attack.on() || s.hit[i] { continue }
             let part = s.attack.touch(s.it, was, [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]], 0.40)
-            if part > 0.0 { s.hurt(i, part, part * facts(s.which).hurt.to_f32()) }
+            if part > 0.0 { s.hit[i] = true; s.hurt(i, part, part * facts(s.which).hurt.to_f32()) }
         }
         if s.which == GEODE_GUARD { s.under_fire(d) }
         if s.which > SHORE { s.fight(d) }
@@ -151,6 +153,7 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
     for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
     if s.it.may_begin(s.which) { s.attack = s.attack.begin(s.which, s.it, targets[0..s.many], s.garden, { p => room.off(p) }, { p => room.wet(p) }) }
+    s.hit = [false; 3]
     s.cry = s.which
     s.round += 1
 }
@@ -237,7 +240,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     let (_, _, wide) = setting(s.which, m.stage)
     // In the air its legs find nothing.
     let feet = m.feet({ p => room.off(p) })
-    if s.attack.kind == WALL_DART && s.attack.time > DART_FACTS.windup && s.attack.time < s.attack.lands() && s.attack.far > 0.0 { feet = [0.0; 8] }
+    if s.attack.kind == WALL_DART && s.attack.time > DART_FACTS.windup && s.attack.time < s.attack.lands() && s.attack.far > 0.0 { feet = [0.0; 16] }
     let pose = pose_of(m, s.attack, feet, s.time)
     let lights = slizzle_moves.Lights {}
     let gems = slizzle_moves.Lights {}
