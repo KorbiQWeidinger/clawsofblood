@@ -382,10 +382,20 @@ pub fn shader(id: u32) -> str {
     }
 }
 
-/// Copies shader `id`, from 100 on those that draw attacks, into `out` and returns its length, or 0 if it does not exist or does not fit.
+/// How each line comes into the world, see `WAYS` in birth.ts: two vertex shaders a line, its particles and its ribbons, kept
+/// in the line's own package. Hoozap's are SPARK_V and THREAD_V above.
+pub fn entrance(id: u32) -> str {
+    match id / 2 {
+        0 => slizzle_moves.birth_shader(id % 2),
+        1 => puddrake_moves.birth_shader(id % 2),
+        _ => "",
+    }
+}
+
+/// Copies shader `id`, from 100 on those that draw attacks and from 200 on those of [[entrance]], into `out` and returns its length, or 0 if it does not exist or does not fit.
 @export("play_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
-    let b = std.bytes.of_str(if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
+    let b = std.bytes.of_str(if id >= 200 { entrance(id - 200) } else if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
     if b.len() > out.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
     b.len().to_u32()

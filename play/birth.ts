@@ -12,9 +12,13 @@ type Painter = (vertex: number, fragment: number) => Paint;
 
 const Births = (() => {
   /** How a species appears: the shaders of its particles and its threads of lightning (play/look.blood), how many, and its call. */
-  type Way = { sparks: number; count: number; threads: number; many: number; call: string };
+  /** `sky: false` is for one who comes without lightning from the sky, `strike` what is heard at that moment instead of thunder. */
+  type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string };
   // A new species adds a line here and its shaders; `birth` in birth.blood keeps the time.
   const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' }, puddrake: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'dragon.drop-shot' }, slizzle: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'snake.spit' } };
+  // Each line's own way, kept in its package (creatures/<name>/moves/birth.blood, `entrance` in look.blood), one line each here.
+  WAYS.slizzle = { sparks: 200, count: 1500, threads: 201, many: 40, call: 'snake.spit', sky: false, strike: 'snake.eruption' };
+  WAYS.puddrake = { sparks: 202, count: 1400, threads: 203, many: 36, call: 'dragon.drop-shot', sky: false, strike: 'dragon.ring-wave' };
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 
@@ -53,7 +57,7 @@ const Births = (() => {
         gl.useProgram(line.p); gl.uniform1i(line.u('uDepth'), 4); gl.uniformMatrix4fv(line.u('lens'), false, lens); gl.uniform3fv(line.u('tint'), b.tint);
         gl.uniform4f(line.u('beats'), s - STRIKE, b.veins, calm ? 0 : 1, s);
         gl.uniform4f(line.u('heart'), px, b.foot - cam.y, pz, high); gl.bindVertexArray(b.vessels.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.vessels.n);
-        if (!calm && s > STRIKE && s < STRIKE + 1.2) { gl.uniform4f(line.u('heart'), px, py, pz, high); gl.bindVertexArray(b.bolt.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.bolt.n); }
+        if (!calm && way.sky !== false && s > STRIKE && s < STRIKE + 1.2) { gl.uniform4f(line.u('heart'), px, py, pz, high); gl.bindVertexArray(b.bolt.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.bolt.n); }
         gl.bindVertexArray(none);
         for (const [p, n] of [[spark, way.count], [thread, calm ? 0 : way.many * LONG]] as const) {
           if (!n) continue;
@@ -76,7 +80,7 @@ const Births = (() => {
       clock += dt; if (!shown.length) return;
       for (const b of shown) {
         look(b); const s = clock - b.at, metres = Math.max(25, Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z));
-        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play('forest.thunder', { metres, wait: true }); }
+        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play(WAYS[b.species].strike ?? 'forest.thunder', { metres, wait: true }); }
         if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; if (metres < 60) window.Sound?.play(WAYS[b.species].call, { wait: true }); }
       }
       shown = shown.filter(b => { if (b.phase < 3) return true; forget(b); return false; });

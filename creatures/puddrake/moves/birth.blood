@@ -1,0 +1,79 @@
+/// How a water dragon comes into the world. Drops bead out of the ground around the place and rise like rain that falls
+/// upward, thin jets spring up beside them, and all of it gathers into a trembling ball of water. Then the ball bursts: the
+/// drops fly apart, fall as water falls and splash on the ground, and he is there. The game gives the place and the time
+/// and draws both with the ribbons of play/look.blood (VESSEL_F), so the names and meanings of the uniforms are those of
+/// SPARK_V there.
+namespace puddrake_moves
+
+/// The drops. Each is a short streak along its way.
+const DROP_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// Where he appears, from the camera, and how high the picture is at one metre; the seconds since the birth began and when
+// the ball bursts; how high he is above the ground; his number.
+uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+// Where a drop is, and in w whether it is still in the air.
+vec4 at(float s,vec4 h){
+  float t=s-when.y, ground=-when.z, set=1.4*h.y, u=clamp((s-set)/(when.y-.1-.5*h.x-set),0.,1.);
+  // Its place on the ball, which trembles.
+  float a=h.x*6.2832, lift=h.w*2.-1., flat_=sqrt(max(0.,1.-lift*lift)); vec3 out_=vec3(cos(a)*flat_,lift,sin(a)*flat_);
+  vec3 ball=out_*(.34+.30*h.z)*(1.+.07*sin(s*8.+h.x*31.)*u), from=vec3(cos(a*3.+h.z*9.),0.,sin(a*3.+h.z*9.))*(.5+3.6*sqrt(h.z));
+  // Straight up first, slowly and then faster, and only near the top to the ball.
+  float in_=smoothstep(.25,1.,u), rise=u*u*(3.-2.*u); vec3 p=vec3(mix(from.xz,ball.xz,in_),mix(ground,ball.y,rise)).xzy;
+  if(t<=0.) return vec4(p,1.);
+  // The burst. A fifth of them run out over the ground as the rim of the splash, the others are thrown and fall.
+  if(h.y<.2){ float far=(1.-exp(-2.4*t))*(2.2+3.2*h.z); return vec4(cos(a)*far,ground+.05+.5*h.w*max(0.,sin(min(t*2.2,3.1416))),sin(a)*far,1.); }
+  vec3 v=out_*mix(1.2,4.,h.z)+vec3(0.,mix(1.5,4.2,hash(vec2(h.x*91.,h.w*57.))),0.); p=ball+v*t; p.y-=4.9*t*t;
+  return vec4(p.x,max(p.y,ground+.02),p.z,step(ground,p.y));
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float n=float(gl_InstanceID)+when.w; vec4 h=vec4(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.)),hash(vec2(n,4.)));
+  float s=when.x, t=s-when.y, back=.045*(1.-k.y);
+  vec4 here=at(s,h); vec3 p=heart.xyz+at(max(0.,s-back),h).xyz, way=here.xyz-at(max(0.,s-.03),h).xyz+vec3(0.,1e-4,0.); float d=length(p);
+  float life=smoothstep(1.4*h.y,1.4*h.y+.35,s)*(t<0.?1.:here.w*exp(-t*mix(.25,.9,h.y)))*(.8+.2*sin(s*(4.+6.*h.w)+n));
+  float wide=mix(.012,.03,h.w), w=max(wide,1.4*d/heart.w); vA=life*min(1.,wide/w*2.)*(.45+.55*k.y)*mix(.3,.8,h.y); vHot=.2;
+  // His own colour, and the light of the sky in every third.
+  vC=mix(tint,vec3(.72,.92,1.),.1+.4*step(.66,h.x));
+  p+=normalize(cross(way,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(life<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The jets: 16 pieces each. Before the burst they spring out of the ground in a bow into the ball and water runs along
+/// them; after it they fall from the middle outward as the crown of a fountain.
+const JET_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens; uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+const float LONG=16.;
+vec3 at(float u,vec4 h,float burst){
+  float a=h.x*6.2832, ground=-when.z, s=when.x; vec3 side=vec3(cos(a),0.,sin(a));
+  if(burst>0.){ float far=1.3+2.6*h.z; return side*far*u+vec3(0.,mix(0.,ground,u*u)+sin(u*3.1416)*(.5+1.1*h.w),0.); }
+  float far=1.1+2.3*h.z; vec3 from=side*far+vec3(0.,ground,0.), to=side*.3+vec3(0.,(h.w-.5)*.5,0.);
+  return mix(from,to,u)+vec3(0.,sin(u*3.1416)*(.5+.5*far)*(.9+.1*sin(s*3.+h.x*20.)),0.);
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float i=mod(float(gl_InstanceID),LONG), n=floor(float(gl_InstanceID)/LONG)+when.w, s=when.x, t=s-when.y;
+  vec4 h=vec4(hash(vec2(n,21.)),hash(vec2(n,23.)),hash(vec2(n,25.)),hash(vec2(n,27.)));
+  float burst=step(0.,t), u=(i+k.y)/LONG, set=.4+1.3*h.y;
+  // A jet grows from its foot to the ball; the crown grows from the middle and is gone when it has fallen.
+  float front=burst>0.?t*2.6:(s-set)*1.6, on=smoothstep(front,front-.12,u)*(burst>0.?exp(-t*1.5)*smoothstep(-.35,0.,u-t*1.3+.35):step(set,s));
+  vec3 a=heart.xyz+at(i/LONG,h,burst), b=heart.xyz+at((i+1.)/LONG,h,burst), p=mix(a,b,k.y); float d=length(p), wide=mix(.035,.016,burst>0.?u:1.-u), w=max(wide,1.3*d/heart.w);
+  // Water runs along it in beads.
+  float run=.55+.45*sin(u*15.-s*(burst>0.?6.:11.)+n*2.3); vA=on*min(1.,wide/w*2.)*run*mix(.4,.55,burst); vHot=.2; vC=mix(tint,vec3(.72,.92,1.),.15);
+  p+=normalize(cross(b-a,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(on<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The vertex shaders of his birth: 0 the drops, 1 the jets.
+pub fn birth_shader(id: u32) -> str {
+    match id {
+        0 => DROP_V,
+        1 => JET_V,
+        _ => "",
+    }
+}
