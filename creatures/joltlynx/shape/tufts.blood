@@ -52,10 +52,13 @@ pub fn Mesh.tufts(mut c: Mesh, s: Skin) {
         for i in 0..RUFF.len() {
             let r = RUFF[i]
             let a = v3(r[0], r[1], r[2])
-            let d = v3(r[3], r[4], r[5])
+            // No two are alike in length and angle, so the ruff is no row of equal units.
+            let n = i.to_f32()
+            let (long, back) = std.f32.sin_cos(n * 2.4 + 0.7)
+            let d = a.add(v3(r[3], r[4], r[5]).sub(a).scale(1.0 + 0.20 * long)).add(v3(0.0, 0.05 * back, 0.05 * std.f32.sin_cos(n * 4.1).0))
             // Out first, then down.
             let b = v3(mix(a.x, d.x, 0.72), mix(a.y, d.y, 0.36), mix(a.z, d.z, 0.40))
-            c.lock(HEAD, Lock { a, b, d, wide: r[6], thick: 0.055, face: unit3(v3(0.38, 0.10, 1.0)) }, m, r[7], 0.1 * i.to_f32(), head)
+            c.lock(HEAD, Lock { a, b, d, wide: r[6] * (1.0 - 0.14 * back), thick: 0.055, face: unit3(v3(0.38, 0.10, 1.0)) }, m, r[7], 0.1 * i.to_f32(), head)
         }
         // Behind the elbow, and at the bend of the hind leg.
         let e = along(p.fore, 1.9).0
