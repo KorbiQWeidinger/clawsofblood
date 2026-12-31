@@ -262,7 +262,7 @@ const LOSES: f32 = 75.0
 /// For how long one goes after somebody without a hit on either side before he lets it be.
 const PATIENT: f32 = 40.0
 /// How long one who comes from far away may take.
-const ARRIVES: f32 = 45.0
+const ARRIVES: f32 = 20.0
 /// Whom he fought is left alone for so long afterwards.
 const SULK: f32 = 6.0
 /// Whoever flies away from him and strikes no more has shaken him off after so many seconds, in half of them from `WELL_OFF`
@@ -271,16 +271,18 @@ const SULK: f32 = 6.0
 const SHAKEN: [f32; 2] = [6.0, 2.0]
 const WELL_OFF: f32 = 24.0
 pub const RESPITE: f32 = 30.0
+/// Whoever only flew by, without a blow on either side, has not got away from a fight: the next one may come after so many seconds.
+pub const PASSED: f32 = 6.0
 /// What beating the wings costs, in parts of the full cost: while nobody fights him, and in a fight. It begins to count as one
 /// when the enemy is closer than the first distance, and all of it below the second.
 /// Whoever is hit strikes back after so many seconds at the latest, at level 1 and from level 2 on.
-const ANSWERS: [f32; 2] = [3.0, 1.7]
+const ANSWERS: [f32; 2] = [2.0, 1.7]
 const TOLLS: [f32; 2] = [0.08, 0.35]
 const COUNTS: [f32; 2] = [34.0, 20.0]
 /// The seconds between two strikes of the same one.
 const PAUSES: [f32; 2] = [4.2, 6.0]
 /// So much more against a beginner.
-const GREEN: f32 = 3.0
+const GREEN: f32 = 2.0
 /// Below this part of his health he may lose heart, and he flees this long.
 const FAINT: f32 = 0.25
 const RUNS: f32 = 5.0
@@ -354,6 +356,10 @@ pub struct Mind {
     pub shaken: f32 = 0.0
     /// Whether he has been near this foe. Who is still on his way gives up nothing.
     met: bool = false
+    /// Whether he was sent to this foe from far away. If he does not get there in time, somebody else has to come.
+    sent: bool = false
+    /// Whether the two have fought: his foe has struck, or he has hit.
+    pub fought: bool = false
     /// He plays for somebody who is not there: with little health left he always tries to get away.
     pub careful: bool = false
 }
@@ -397,6 +403,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     // Whoever hit him becomes his foe, unless he has lost heart.
     if me.since < 0.15 {
         m.dull = 0.0
+        m.sent = false
         m.pause = std.f32.min(m.pause, if me.level < 2 { ANSWERS[0] } else { ANSWERS[1] })
         if !m.lost_heart && me.health.to_f32() < FAINT * me.most.to_f32() {
             m.lost_heart = true
@@ -412,11 +419,13 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     if m.fear > 0.0 { return .Fly }
     let foe: Option<Seen> = .None
     for o in all { if o.who == m.foe && o.ready { foe = .Some(o) } }
+    if foe is .Some(o) { if o.far < NOTICE { m.met = true } }
     if m.foe != 0 {
-        let lost = if foe is .Some(o) { o.far > LOSES && m.dull > 0.0 } else { true }
+        let lost = if foe is .Some(o) { (o.far > LOSES || m.sent && !m.met) && m.dull > 0.0 } else { true }
         if lost || m.dull > PATIENT {
+            // Who has not got there does not try again at once: it is somebody else's turn.
+            m.calm = if m.sent && !m.met { ARRIVES } else { SULK }
             m.foe = 0
-            m.calm = SULK
         }
     }
     if m.foe == 0 {
@@ -469,10 +478,12 @@ pub fn toll(far: f32) -> f32 { hoozap_moves.mix(TOLLS[0], TOLLS[1], hoozap_moves
 pub fn Mind.loses(mut m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, strikes: bool, dt: f32) -> bool {
     let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32())
     let far = to.length()
-    if far < NOTICE { m.met = true }
     let runs = m.met && !strikes && far > 5.0 && o.own() > 3.0 && to.dot(o.way()) > 0.35 * far
     m.shaken = if runs { m.shaken + dt * (if far > WELL_OFF { 2.0 } else { 1.0 }) } else { std.f32.max(0.0, m.shaken - 2.0 * dt) }
-    if strikes { m.shaken = 0.0 }
+    if strikes {
+        m.shaken = 0.0
+        if m.met { m.fought = true }
+    }
     if m.shaken < SHAKEN[0] { return false }
     m.shaken = 0.0
     m.foe = 0
@@ -484,19 +495,34 @@ priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.foe = who
     m.shaken = 0.0
     m.met = false
+    m.sent = false
+    m.fought = false
     m.dull = 0.0
     m.calm = 0.0
     m.pause = hoozap_moves.mix(0.8, 2.0, k)
     m.side = if k < 0.5 { -1.0 } else { 1.0 }
 }
 
-/// Whether he would come from further away for a fight.
+/// Whether he has nobody to fight, and whether he would come from further away for one.
 pub fn Mind.idle(m: Mind) -> bool { m.foe == 0 && m.fear <= 0.0 }
+pub fn Mind.rested(m: Mind) -> bool { m.idle() && m.calm <= 0.0 }
+
+/// Whether he is still on his way to his foe.
+pub fn Mind.comes(m: Mind) -> bool { m.foe != 0 && m.sent && !m.met && m.fear <= 0.0 }
 
 /// Sends him to `who`, who is still far away, and gives him the time to get there.
 pub fn Mind.come(mut m: Mind, who: u32, k: f32) {
     m.go_for(who, k)
     m.dull = -ARRIVES
+    m.sent = true
+}
+
+/// Goes on with a fight against `who` that was broken off.
+pub fn Mind.goes_on(mut m: Mind, who: u32) {
+    m.come(who, 0.5)
+    m.sent = false
+    m.met = true
+    m.fought = true
 }
 
 /// Lets `dt` seconds pass. `hit` tells that his foe was hit.
@@ -514,7 +540,10 @@ pub fn Mind.wait(mut m: Mind, dt: f32) {
 }
 
 /// His strike has hit, so it is worth going on.
-pub fn Mind.cheer(mut m: Mind) { m.dull = 0.0 }
+pub fn Mind.cheer(mut m: Mind) {
+    m.dull = 0.0
+    m.fought = true
+}
 
 /// The way from one to where the other will be in `s` seconds, when both fly on.
 priv fn lead(b: hoozap_moves.Bird, o: hoozap_moves.Bird, s: f32) -> math.Vec3 {
