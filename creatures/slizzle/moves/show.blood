@@ -10,7 +10,8 @@ const SHORE: u32 = 3
 
 /// What `see` writes: where the snake is and which way it looks; how its veins glow and how far its eyes are shut; where the
 /// camera looks and how many metres wide the picture has to be; the speed; whether there is a second picture of the
-/// snake and how far away; the stone and how it was hit; how hilly the land is and whether there is water; how many lights.
+/// snake and how far away; the stone and how it was hit; how hilly the land is and whether there is water; how many lights;
+/// how much the stone was hurt, and the attack whose sound begins now.
 /// Then the pose, the plane for the second picture, and the lights.
 const SEEN: u64 = 28 + 108 + 4 + 144
 const POSE: u64 = 28
@@ -22,7 +23,7 @@ const FIRES: u64 = PLANE + 4
 priv struct Stone { at: [f64; 3] = [0.0; 3], there: bool = false, hurt: f32 = 0.0, since: f32 = 99.0, last: f32 = 0.0 }
 
 @derive(Copy)
-priv struct Show { which: u32 = 0, time: f32 = 0.0, snake: Snake = Snake {}, attack: Attack = Attack {}, stone: Stone = Stone {}, next: f32 = 1.0, focus: [f64; 3] = [0.0; 3], recoil: f32 = 0.0 }
+priv struct Show { which: u32 = 0, time: f32 = 0.0, snake: Snake = Snake {}, attack: Attack = Attack {}, stone: Stone = Stone {}, next: f32 = 1.0, focus: [f64; 3] = [0.0; 3], recoil: f32 = 0.0, cry: u32 = 0 }
 
 /// The land each move is shown in. Mirrored in LAND_V and LAND_F in fire.blood.
 priv fn ground_of(which: u32, x: f64, z: f64) -> Spot {
@@ -84,6 +85,7 @@ priv fn Show.go(mut s: Show, dt: f32) {
             s.attack.step(mut s.snake, near, d)
             s.snake.step(asked(s), near, d)
         }
+        if s.attack.on() && was <= heard_at(s.attack.kind) && s.attack.time > heard_at(s.attack.kind) { s.cry = s.attack.kind }
         s.stone.since += d
         if s.stone.there && s.attack.on() {
             let part = s.attack.touch(was, [s.stone.at[0], s.stone.at[1] + 0.5, s.stone.at[2]], 0.40)
@@ -184,6 +186,7 @@ pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
 @export("slizzle_moves_go")
 pub fn go(id: u64, dt: f32) -> u32 {
     std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.cry = 0
         s.go(dt)
         1u32
     } ?? 0
@@ -203,7 +206,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     let some: [f32; 28] = [n.x.to_f32(), n.y.to_f32(), n.z.to_f32(), n.yaw, blaze, 0.0, s.focus[0].to_f32(), s.focus[1].to_f32(), s.focus[2].to_f32(), wide, n.speed
         if twin { 1.0 } else { 0.0 }, (a.by[0] * side).to_f32(), (a.by[1] * side).to_f32(), (a.by[2] * side).to_f32()
         if s.stone.there { 1.0 } else { 0.0 }, s.stone.at[0].to_f32(), s.stone.at[1].to_f32(), s.stone.at[2].to_f32(), s.stone.since, s.stone.last
-        if s.which == HILL { 1.0 } else { 0.0 }, if s.which == SHORE { 1.0 } else { 0.0 }, 0.0, s.stone.hurt, 0.0, 0.0, 0.0]
+        if s.which == HILL { 1.0 } else { 0.0 }, if s.which == SHORE { 1.0 } else { 0.0 }, 0.0, s.stone.hurt, s.cry.to_f32(), 0.0, 0.0]
     for i in 0..28 { out[i] = some[i] }
     let pose = pose_of(n, a)
     for i in 0..108 { out[POSE + i] = pose[i] }
