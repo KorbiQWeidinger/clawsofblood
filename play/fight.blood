@@ -87,6 +87,20 @@ pub fn Fighter.rises(mut f: Fighter, a: hoozap_moves.Attack) {
     f.lasting.rise(a)
 }
 
+/// How far a player in the snow is hidden from himself.
+const DRIFTS: f32 = 0.6
+/// What can be seen of that in how he holds himself. Call it after [[Limbs.pose]]. The player himself, `own`, always finds himself in
+/// the snow; of clear ice he sees the edges and the eyes, as everybody.
+pub fn Fighter.veils(f: Fighter, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird, own: bool = false) {
+    if family_of(b.form) == WOLVES { p.joints[22] = if own { std.f32.min(f.lasting.gone, DRIFTS) } else { f.lasting.gone } }
+    // Clear ice can be seen a little while it moves.
+    if family_of(b.form) == MANTISES {
+        p.joints[16] = f.lasting.gone * hoozap_moves.mix(1.0, preysicle_moves.SHIMMER, hoozap_moves.smooth(0.2, 1.0, b.speed))
+        // For the page, which shows no name or circle of whoever is hidden, however he moves.
+        p.joints[31] = f.lasting.gone
+    }
+}
+
 /// Lets `dt` seconds pass for his health.
 pub fn Fighter.rest(mut f: Fighter, dt: f32) {
     f.since += dt

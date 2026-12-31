@@ -130,6 +130,66 @@ priv fn off_spark(a: hoozap_moves.Attack, q: [f64; 3]) -> f32 {
     }
 }
 
+/// The same for the ice of a wolf, by its own shader: the shards in flight, the way of a lunge, the cold that runs out, the jaws and the ring.
+priv fn off_ice(a: hoozap_moves.Attack, q: [f64; 3]) -> f32 {
+    let since = a.time - a.of.windup
+    if since < 0.0 { return 99.0 }
+    let f = frost(a)
+    let to = flurrup_moves.between(a.from, q)
+    let best: f32 = 99.0
+    match a.kind {
+        flurrup_moves.SHARD_VOLLEY => {
+            for i in 0..flurrup_moves.SHARDS {
+                let hits = (a.finds >> i) & 1 == 1
+                let t = a.time - flurrup_moves.leaves(i)
+                if t < 0.0 || t > f.flies() * (if hits { 1.0 } else { 1.5 }) + 0.05 { continue }
+                let k = t * 25.0 / f.far
+                let side = hoozap_moves.beside(f.way).scale(if hits { 0.0 } else { (1.9 + 0.12 * i.to_f32()) * k * k * (if i % 2 == 0 { 1.0 } else { -1.0 }) })
+                best = std.f32.min(best, std.f32.max(0.0, to.sub(f.way.scale(std.f32.min(t * 25.0, f.far * 1.5))).sub(side).length() - 0.3))
+            }
+            best
+        },
+        flurrup_moves.FROST_LUNGE => {
+            if since > 0.8 { return 99.0 }
+            for i in 0..=20 { best = std.f32.min(best, to.sub(f.way.scale(f.far * flurrup_moves.slid(f.time) * i.to_f32() / 20.0)).length()) }
+            std.f32.max(0.0, best - 0.9)
+        },
+        flurrup_moves.FROST_HOWL => if since > 0.8 { 99.0 } else { std.f32.max(0.0, level(to) - flurrup_moves.cold(a.time)) + std.f32.max(0.0, (q[1] - f.ground).to_f32() - 2.2) },
+        flurrup_moves.GLACIER_BITE => if since > 0.5 { 99.0 } else { std.f32.max(0.0, to.sub(f.way.scale(f.far)).length() - 1.0) },
+        flurrup_moves.SHARD_RING => if since > flurrup_moves.RING_STANDS { 99.0 } else { std.f32.max(0.0, to.length() - 2.6 * form_of(a.form).unit * form_of(a.form).soles - 0.3) },
+        _ => 99.0,
+    }
+}
+
+/// The same for the ice of a mantis, whose middle is at `home`: the blade, the edge of a fan, the arms, the fingers and a copy that breaks.
+priv fn off_rime(a: hoozap_moves.Attack, home: [f64; 3], q: [f64; 3]) -> f32 {
+    let since = a.time - a.of.windup
+    if since < 0.0 { return 99.0 }
+    let r = rime(a, home)
+    match a.kind {
+        preysicle_moves.FLYING_SICKLE => if since > r.flies() + 0.05 { 99.0 } else {
+            let best: f32 = 99.0
+            // It leaves a trail.
+            for i in 0..4 { best = std.f32.min(best, preysicle_moves.between(r.blade_at(std.f32.max(0.0, since - i.to_f32() * 0.01)), q).length()) }
+            std.f32.max(0.0, best - 0.5)
+        },
+        preysicle_moves.FROST_FAN => if since > 1.0 { 99.0 } else {
+            let to = preysicle_moves.between(r.from, q)
+            std.f32.max(0.0, level(to) - preysicle_moves.spread(since)) + std.f32.max(0.0, to.y + preysicle_moves.STAND - 1.8)
+        },
+        preysicle_moves.TWIN_SCYTHES => if a.time < 0.25 || a.time > 0.7 { 99.0 } else { std.f32.max(0.0, preysicle_moves.between(preysicle_moves.beyond(home, a.way.scale(0.9)), q).length() - 1.1) },
+        preysicle_moves.COLD_GRIP => if since < preysicle_moves.GRIP_RISES * 0.8 || since > 0.6 { 99.0 } else {
+            let to = preysicle_moves.between(r.goal, q)
+            std.f32.max(0.0, level(to) - 0.8) + std.f32.max(0.0, to.y + preysicle_moves.STAND - 2.0) + std.f32.max(0.0, -to.y - preysicle_moves.STAND)
+        },
+        preysicle_moves.DECOY_STEP => {
+            let boom = if a.landed == 0 { -1.0 } else { a.time - a.landed.to_f32() * 0.001 }
+            if boom < 0.0 || boom > 0.4 { 99.0 } else { std.f32.max(0.0, preysicle_moves.between([a.from[0], under(a.from[0], a.from[1], a.from[2]).to_f64() + 0.645, a.from[2]], q).length() - 2.4) }
+        },
+        _ => 99.0,
+    }
+}
+
 /// How far what is drawn of attack `a` right now is from the places `body` of the other one, from `b`, who strikes.
 priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: Vec<[f64; 3]>) -> f32 {
     let best: f32 = 99.0
@@ -148,6 +208,14 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
     }
     if rules.family_of_attack(a.kind) == LYNXES {
         for q in body { best = std.f32.min(best, off_spark(a, q)) }
+        return best
+    }
+    if rules.family_of_attack(a.kind) == WOLVES {
+        for q in body { best = std.f32.min(best, off_ice(a, q)) }
+        return best
+    }
+    if rules.family_of_attack(a.kind) == MANTISES {
+        for q in body { best = std.f32.min(best, off_rime(a, [b.x, b.y, b.z], q)) }
         return best
     }
     let out: Vec<f32> = Vec.filled(hoozap_moves.PARTS * hoozap_moves.SHOWN, 0.0)
@@ -239,7 +307,7 @@ priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32,
 }
 
 /// Who meets whom, by their forms: a snake or a dragon against an owl and the other way round. Any two forms can fight here.
-const MEET: [(u32, u32); 9] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8), (9, 0), (6, 9)]
+const MEET: [(u32, u32); 15] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8), (9, 0), (6, 9), (18, 0), (0, 20), (20, 8), (21, 0), (0, 21), (21, 18)]
 
 /// The attacks with which the family of a form can hurt anybody, in the order they are tried.
 priv fn strikes_of(form: u32) -> Vec<u32> {
@@ -356,7 +424,7 @@ test "what looks like a hit is one, and what looks like a miss is none" {
                         let wood = f.all[0].wood.clone()
                         let m = f.all[0].limbs
                         let lives: Vec<hoozap_moves.Life> = [g.me.life(g.bird, g.attack)]
-                        let _ = launch(mut f.all[0].attack, mut f.all[0].bird, m, kind, mut f.all[0].floor, wood, if walks(b) { foot_at(b, g.bird) } else { at_foe(b, g.bird) }, lives)
+                        let _ = launch(mut f.all[0].attack, mut f.all[0].bird, m, kind, mut f.all[0].floor, wood, if walks(b) { foot_at(b, g.bird, kind) } else { at_foe(b, g.bird) }, lives)
                     }
                 }
                 f.step(mut g, 1.0 / 60.0, t)

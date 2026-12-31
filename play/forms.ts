@@ -3,8 +3,8 @@
 // the choice. A form has one number for the whole game, see families.blood: three for every species.
 
 /** Mirrored in creatures/hoozap/moves/creature.blood and play/families.blood: the package that draws it, its name, the level from which on it can be had, metres to a unit of its mesh, and how large it looks next to Hoozap.
- * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings, `swims` for those of them that can swim. */
-type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean; swims?: boolean };
+ * `stage` is which form of its package it is. `soles` is how far its soles are below the middle of its mesh, `sizes` how many triangles it has in each detail, and `veil` says that its shine also holds what is laid over the picture: cloud, flames, water. `walks` is for those without wings, `swims` for those of them that can swim. `fades` is the place in the numbers of `drawn` (play/root.blood) that says how far it is hidden. */
+type GameForm = { key: string; name: string; level: number; unit: number; large: number; from: string; stage: number; soles: number; sizes: [number, number, number]; veil?: boolean; walks?: boolean; swims?: boolean; fades?: number };
 /** The names of the looks of a species and how rare each is, by the numbers in its shape/looks.blood. */
 type SpeciesLooks = { name: string; rarity: number }[];
 
@@ -20,12 +20,20 @@ const Forms = (() => {
     { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
     { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
     { key: 'joltlynx', name: 'Joltlynx', level: 1, unit: .30, large: 1, from: 'joltlynx', stage: 0, soles: 1.5, sizes: [59400, 18000, 7100], walks: true }, undefined, undefined,
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    { key: 'flurrup', name: 'Flurrup', level: 1, unit: .28, large: 1, from: 'flurrup', stage: 0, soles: 1.30, sizes: [37500, 12500, 5100], walks: true, swims: true, fades: 54 },
+    { key: 'fenrime', name: 'Fenrime', level: 15, unit: .335, large: 1.3, from: 'flurrup', stage: 1, soles: 1.55, sizes: [43000, 14500, 6100], walks: true, swims: true, fades: 54 },
+    { key: 'howlstice', name: 'Howlstice', level: 40, unit: .365, large: 1.8, from: 'flurrup', stage: 2, soles: 1.75, sizes: [65000, 22600, 9600], walks: true, swims: true, fades: 54 },
+    { key: 'preysicle', name: 'Preysicle', level: 1, unit: .30, large: 1.2, from: 'preysicle', stage: 0, soles: 2.15, sizes: [11900, 7800, 4500], walks: true, fades: 63 },
+    undefined, undefined,
   ];
   const LOOKS: Record<string, SpeciesLooks> = {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
     puddrake: [['Blue', 0], ['Jade', 1], ['Lilac', 1], ['Abyss', 2], ['Pearl', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     joltlynx: [['Gold', 0], ['Silver', 1], ['Ember', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
+    flurrup: [['Plum', 0], ['Silver', 1], ['Dusk', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
+    preysicle: [['Crimson', 0], ['Cobalt', 1], ['Moss', 1], ['Raven', 2], ['Pearl', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };
   /** The species there are in the game. */
   const SPECIES = ALL.flatMap((f, i) => f && i % EACH === 0 ? [i / EACH] : []);
@@ -40,6 +48,8 @@ const Forms = (() => {
   const /** The highest form somebody of a species and level can have, counted within the species. */ top = (species: number, level: number) => [0, 1, 2].reduce((n, i) => (ALL[species * EACH + i]?.level ?? Infinity) <= level ? i : n, 0), highest = () => top(now(), Collection.strength().level);
   return {
     SPECIES, of,
+    /** How far somebody is hidden, 0 to 1, by the numbers of his picture. */
+    hidden: ({ form = 0, numbers }: { form?: number; numbers: Float32Array }) => { const at = of(form).fades; return at ? numbers[at] : 0; },
     /** The first form of the package a form comes from: they share a module and its shaders. */
     base: (which: number) => ALL.findIndex(f => f?.from === of(which).from),
     /** The species of a form. */

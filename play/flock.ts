@@ -200,6 +200,8 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     const pose = new Float32Array(x.memory.buffer, poseAt, POSE); if (b.body) pose.set(b.body.subarray(0, POSE)); else { pose.fill(0); pose.set(b.numbers.subarray(32, 60)); pose.set(b.numbers.subarray(64, 72), 28); }
     const n = x[bones](Forms.of(form).stage, poseAt, b.body ? POSE : 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
   };
+  /** Whether it is hidden, so that one sees through it. */
+  const clear = (b: InFlock) => Forms.hidden(b) > .01;
   /** Whether it is half through its portal, so that both halves are drawn, each cut off where the other begins. */
   const split = (b: InFlock) => !!b.body?.[POSE];
   /** What a snake is drawn with: how it holds itself, and for its other half also the camera as seen from there. */
@@ -259,7 +261,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
       for (const s of last) {
         const { b, g, form, bones } = s, all = b.evolve ? b.evolve[0] >= 1 : there(b) >= 1 && !b.burst?.[0]; gl.bindVertexArray(g.mesh);
         // First his skin without any paint: whatever is behind it is never seen.
-        if (g.skin < g.ni && all && !split(b)) { wear(kinds[base(form)]!.sets.mask!, b, 0, bones); marked(() => gl.drawElements(gl.TRIANGLES, g.ni - g.skin, gl.UNSIGNED_INT, g.skin * 4)); }
+        if (g.skin < g.ni && all && !split(b) && !clear(b)) { wear(kinds[base(form)]!.sets.mask!, b, 0, bones); marked(() => gl.drawElements(gl.TRIANGLES, g.ni - g.skin, gl.UNSIGNED_INT, g.skin * 4)); }
         for (const twin of split(b) ? [false, true] : [false]) { pose(s, 0, twin); gl.drawElements(gl.TRIANGLES, g.ni, gl.UNSIGNED_INT, 0); sum += (g.ni + g.nh) / 3; }
       }
       warm(true); gl.bindVertexArray(null); return sum;

@@ -13,6 +13,8 @@ precision highp int;
 uniform mat4 lens; uniform vec3 eye; uniform float clock; uniform vec4 kin[7];
 // What an attack writes, see `Attack.show`, with its places turned into this picture, and the middle of its chest right now.
 uniform float A[16]; uniform vec3 body;
+// How much the ground rises for a metre along x and z, around where the attack began.
+uniform vec2 lie;
 #define TIME A[1]
 #define WAY vec3(A[2],A[3],A[4])
 #define FAR A[5]
@@ -42,8 +44,12 @@ float cold(float t){ float u=1.-sat((t-WINDUP)/.70); return 7.5*(1.-u*u); }
 float coldAt(float r){ return WINDUP+.70*(1.-sqrt(max(0.,1.-r/7.5))); }
 // Mirrored in creatures/flurrup/rig/rig.blood: how large the ring of shards is while it cuts, in metres.
 const float SOLES[3]=float[3](1.30,1.55,1.75);
-float ring(){ return 1.68*SOLES[int(A[15])]*A[11]; }
+float ring(){ return 2.60*SOLES[int(A[15])]*A[11]; }
 vec3 side(){ return normalize(cross(UP,WAY)+vec3(1e-5,0.,0.)); }
+// How high the ground is under `p`. A lunge that leads up or down leaves its ice in the air.
+bool leaps(){ return int(A[0]+.5)==97 && abs(WAY.y)>.02; }
+float low(vec3 p){ return LAND+(leaps()?0.:dot(lie,p.xz-FROM.xz)); }
+vec3 along(){ return leaps()?WAY:normalize(vec3(WAY.x,1e-5,WAY.z)); }
 """
 
 const PLACE_V: str = """
@@ -93,14 +99,14 @@ float leaves(int i){ return WINDUP+.05*float(i); }
 float lands(int i){ return leaves(i)+max(FAR/25.,.12)*(finds(i)?1.:1.5); }
 vec3 shardAt(int i,float t){
   float go=t*25., k=go/max(FAR,.1), a=TURN*float(i)/6.+.5, out_=1.15*A[11]*(1.-smoothstep(0.,.55,k)); vec3 S=side(), H=cross(WAY,S), q=FROM+WAY*go+(S*cos(a)+H*sin(a))*(out_+.42*sin(PI*min(k,1.)));
-  return finds(i)?q:q+((i&1)==0?S:-S)*(.9+.2*float(i))*k*k+UP*.5*k*k;
+  return finds(i)?q:q+((i&1)==0?S:-S)*(1.9+.12*float(i))*k*k+UP*.5*k*k;
 }
 // A splinter that flies from `p` with `v` and lies down.
 Piece chip(vec3 p,vec3 v,float x,float lasts,float big,vec2 r){
-  Piece c; c.at=p+v*x-UP*4.9*x*x; float low=LAND+.02; if(c.at.y<low) c.at.y=low; c.axis=normalize(vec3(sin(r.x*TURN+x*9.*(r.y-.5)),cos(r.y*TURN+x*7.),sin(r.y*17.+x*8.))+1e-3); c.len=big*step(0.,x)*smoothstep(lasts,lasts*.55,x); c.wide=c.len*.30; c.glow=.35; c.turn=r.x*TURN+x*6.; return c;
+  Piece c; c.at=p+v*x-UP*4.9*x*x; float down=low(p)+.02; if(c.at.y<down && !leaps()) c.at.y=down; c.axis=normalize(vec3(sin(r.x*TURN+x*9.*(r.y-.5)),cos(r.y*TURN+x*7.),sin(r.y*17.+x*8.))+1e-3); c.len=big*step(0.,x)*smoothstep(lasts,lasts*.55,x); c.wide=c.len*.30; c.glow=.35; c.turn=r.x*TURN+x*6.; return c;
 }
 Piece piece(int i){
-  float f=float(i), a=hash(vec2(f,MARK)), b=hash(vec2(f,MARK+2.)), d=hash(vec2(f,MARK+5.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5); vec3 S=side(), F=normalize(vec3(WAY.x,1e-5,WAY.z)); Piece p=Piece(vec3(0.),UP,0.,0.,0.,0.); float big=sqrt(UNIT);
+  float f=float(i), a=hash(vec2(f,MARK)), b=hash(vec2(f,MARK+2.)), d=hash(vec2(f,MARK+5.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5); vec3 S=side(), F=along(); Piece p=Piece(vec3(0.),UP,0.,0.,0.,0.); float big=sqrt(UNIT);
   if(kind==96){
     if(i<6){ float x=t-leaves(i); if(x<0.||t>lands(i)) return p; p.at=shardAt(i,x); p.axis=normalize(shardAt(i,x+.01)-p.at); p.len=.42*big*smoothstep(0.,.04,x); p.wide=.095*big; p.glow=.8; p.turn=x*14.; return p; }
     int n=i%6; float x=t-lands(n); if(x<0.) return p; vec3 q=shardAt(n,lands(n)-leaves(n)); return chip(q,(vec3(a,b,d)*2.-1.)*4.2-WAY*1.6+UP*2.4,x,.55+.4*d,(.07+.10*b)*big,vec2(a,b));
@@ -108,15 +114,15 @@ Piece piece(int i){
   if(kind==97){
     if(i<36){
       // Small crystals along both edges of the ice.
-      float s=(float(i/2)+.6*a)/18., R=(i&1)==0?1.:-1., born=w+.42*(1.5-sqrt(max(0.,2.25-2.*s))), x=t-born, g=smoothstep(0.,.14,x)*(1.+.25*exp(-x*9.)*sin(x*30.))*smoothstep(LASTS,LASTS-.5,t+.4*b); if(FAR*s>A[6]) return p; vec3 at=vec3(FROM.x,LAND-.03,FROM.z)+F*FAR*s+S*R*(.70+.16*b);
+      float s=(float(i/2)+.6*a)/18., R=(i&1)==0?1.:-1., born=w+.42*(1.5-sqrt(max(0.,2.25-2.*s))), x=t-born, g=smoothstep(0.,.14,x)*(1.+.25*exp(-x*9.)*sin(x*30.))*(leaps()?smoothstep(.9,.4,x):smoothstep(LASTS,LASTS-.5,t+.4*b)); if(FAR*s>A[6]) return p; vec3 at=vec3(FROM.x,LAND-.03,FROM.z)+F*FAR*s+S*R*(.70+.16*b); if(!leaps()) at.y=low(at)-.03;
       p.at=at; p.axis=normalize(UP*(.8+.5*d)+S*R*(.55+.4*a)+F*(.35+.4*b)); p.len=(.17+.36*d*d)*big*g; p.wide=p.len*.24; p.glow=.30; p.turn=a*TURN; p.at+=p.axis*p.len*.06; return p;
     }
-    float born=w+.40*a, x=t-born; if(slid(born)*FAR>A[6]) return p; return chip(vec3(FROM.x,LAND+.05,FROM.z)+F*FAR*slid(born)+S*(b-.5)*.8,F*(2.+5.*d)+S*(b-.5)*5.+UP*(1.6+2.6*a),x,.5+.4*b,(.05+.08*d)*big,vec2(d,a));
+    float born=w+.40*a, x=t-born; if(slid(born)*FAR>A[6]) return p; vec3 q=vec3(FROM.x,LAND+.05,FROM.z)+F*FAR*slid(born)+S*(b-.5)*.8; if(!leaps()) q.y=low(q)+.05; return chip(q,F*(2.+5.*d)+S*(b-.5)*5.+UP*(1.6+2.6*a),x,.5+.4*b,(.05+.08*d)*big,vec2(d,a));
   }
   if(kind==98){
     // The ground bristles where the cold has passed, higher further out.
     float m=float(i/3), h=i%3==0?1.:.62; b=hash(vec2(m,MARK+2.)); float r=.9+6.4*sqrt((m+.5)/52.), g=m*2.39996+hash(vec2(m,MARK))*.5, x=t-coldAt(r); vec3 e=vec3(sin(g),0.,cos(g)); float up=smoothstep(0.,.13,x)*(1.+.22*exp(-x*8.)*sin(x*28.))*smoothstep(1.25,.75,x+.35*b);
-    p.axis=normalize(UP*(1.+.3*d)+e*(.35+.35*b)+vec3(a-.5,0.,d-.5)*(1.6-h)); d=hash(vec2(m,MARK+5.)); p.len=(.46+1.0*d*d)*(.60+.09*r)*up*h; p.wide=p.len*(.15+.06*a); p.at=vec3(FROM.x,LAND-.03,FROM.z)+e*r+p.axis*p.len*.05; p.glow=.25+.9*exp(-max(x,0.)*5.); p.turn=b*TURN; return p;
+    p.axis=normalize(UP*(1.+.3*d)+e*(.35+.35*b)+vec3(a-.5,0.,d-.5)*(1.6-h)); d=hash(vec2(m,MARK+5.)); p.len=(.46+1.0*d*d)*(.60+.09*r)*up*h; p.wide=p.len*(.15+.06*a); p.at=vec3(FROM.x,LAND-.03,FROM.z)+e*r+p.axis*p.len*.05; p.at.y+=dot(lie,e.xz)*r; p.glow=.25+.9*exp(-max(x,0.)*5.); p.turn=b*TURN; return p;
   }
   if(kind==99){
     // Two jaws, hinged on the side of the wolf: each a long bow of thick ice with teeth on it. The upper one is thrown open, the
@@ -154,18 +160,18 @@ void main(){
 const SHEET_V: str = """
 uniform int what; uniform ivec2 net_; out vec3 vW; out vec2 vK; out float vA;
 vec3 sheet(vec2 k,out float lit){
-  float t=TIME, w=WINDUP; vec3 S=side(), F=normalize(vec3(WAY.x,1e-5,WAY.z)); lit=1.;
+  float t=TIME, w=WINDUP; vec3 S=side(), F=along(), p; lit=1.;
   if(what==0){
     // The ice it slides on.
-    float to=came(t), s=-.7+k.y*(to+1.4); lit=step(w,t)*smoothstep(LASTS,LASTS-.8,t); return vec3(FROM.x,LAND+.022,FROM.z)+F*s+S*(k.x-.5)*2.*.95;
+    float to=came(t), s=-.7+k.y*(to+1.4); lit=step(w,t)*(leaps()?smoothstep(1.4,.6,t):smoothstep(LASTS,LASTS-.8,t)); p=vec3(FROM.x,LAND+.022,FROM.z)+F*s+S*(k.x-.5)*2.*.95; if(!leaps()) p.y=low(p)+.022; return p;
   }
   if(what==1){
     // A curtain of northern lights that runs out with the cold.
-    float a=k.x*TURN, x=t-w, r=(cold(t)+.12)*(1.+k.y*smoothstep(.05,.7,x)*(.06*sin(a*5.+t*3.)+.03*sin(a*11.-t*4.))), h=(1.1+.9*vn(vec2(sin(a),cos(a))*2.4+t*.8))*(1.+.5*UNIT)*smoothstep(0.,.25,x); lit=step(0.,x)*smoothstep(1.55,.45,x); return vec3(FROM.x+sin(a)*r,LAND+k.y*h,FROM.z+cos(a)*r);
+    float a=k.x*TURN, x=t-w, r=(cold(t)+.12)*(1.+k.y*smoothstep(.05,.7,x)*(.06*sin(a*5.+t*3.)+.03*sin(a*11.-t*4.))), h=(1.1+.9*vn(vec2(sin(a),cos(a))*2.4+t*.8))*(1.+.5*UNIT)*smoothstep(0.,.25,x); lit=step(0.,x)*smoothstep(1.55,.45,x); p=vec3(FROM.x+sin(a)*r,0.,FROM.z+cos(a)*r); p.y=low(p)+k.y*h; return p;
   }
   if(what==2){
     // Frost that covers the ground behind the edge of the cold.
-    float a=k.x*TURN, r=k.y*(cold(t)+.15); lit=step(w,t)*smoothstep(LASTS,LASTS-1.,t); return vec3(FROM.x+sin(a)*r,LAND+.02,FROM.z+cos(a)*r);
+    float a=k.x*TURN, r=k.y*(cold(t)+.15); lit=step(w,t)*smoothstep(LASTS,LASTS-1.,t); p=vec3(FROM.x+sin(a)*r,0.,FROM.z+cos(a)*r); p.y=low(p)+.02; return p;
   }
   // The path of the whirling shards, a thin band of light at the height of its chest.
   float a=k.x*TURN, on=smoothstep(.10,w+.10,t)*smoothstep(LASTS,LASTS-.6,t), r=ring()*(1.+.10*(k.y-.5)); lit=on; return body+vec3(sin(a)*r,(k.y-.5)*.30*A[11]-.16*SOLES[int(A[15])]*A[11],cos(a)*r-.42*A[11]);
@@ -192,7 +198,7 @@ const FLAKE_V: str = """
 out vec2 vK; out float vA; flat out float vSoft; out float vY;
 void main(){
   int i=gl_VertexID/6, c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.)*2.-1.; float f=float(i), a=hash(vec2(f,1.)), b=hash(vec2(f,2.)), d=hash(vec2(f,3.)), e=hash(vec2(f,4.)), t=TIME, w=WINDUP; int kind=int(A[0]+.5);
-  bool soft=i%4==0; float big=soft?.34+.40*b:.012+.022*b*b, lit=0., born=0., lasts=.6+.7*e; vec3 S=side(), F=normalize(vec3(WAY.x,1e-5,WAY.z)), p=vec3(0.), v=vec3(0.); float fall=.6;
+  bool soft=i%4==0; float big=soft?.34+.40*b:.012+.022*b*b, lit=0., born=0., lasts=.6+.7*e; vec3 S=side(), F=along(), p=vec3(0.), v=vec3(0.); float fall=.6;
   gl_Position=vec4(2.,2.,2.,1.); vK=q; vA=0.; vSoft=soft?1.:0.; vY=0.;
   if(kind==101){
     // A whirl that closes over it, and then a thin drift that goes along with it.
@@ -205,13 +211,13 @@ void main(){
       if(kind==97) return; float own=fract(a+t*2.1), r=.9*UNIT*(1.-own*own), g=TURN*b+own*4.; p=FROM+vec3(0.,.35*UNIT,0.)+F*.5*UNIT+(S*cos(g)+UP*sin(g))*r+F*(d-.5)*r; lit=smoothstep(0.,.3,own)*sat(t/w*2.)*(soft?.16:1.); if(soft) big*=.5;
     } else {
       if(kind==96){ int n=i%6; float x0=w+.05*float(n), to=max(FAR/25.,.12); if(i%5<3){ born=x0+to*d; p=FROM+WAY*FAR*d+(vec3(a,b,e)-.5)*.5; v=(vec3(b,e,a)-.5)*1.; lasts=.45; fall=.4; if(soft) big*=.45; } else { born=x0+to; p=FROM+WAY*FAR; v=(vec3(a,b,e)*2.-1.)*(soft?1.4:4.); lasts=soft?.6:.7; fall=soft?0.:3.; } }
-      else if(kind==97){ born=w+.42*a; if(slid(born)*FAR>A[6]) return; p=vec3(FROM.x,LAND+.12,FROM.z)+F*FAR*slid(born)+S*(b-.5)*1.2; v=S*(b-.5)*4.5+UP*(soft?.7:1.4+2.6*d)-F*1.5*e; lasts=soft?.9:.8; fall=soft?0.:3.; }
-      else if(kind==98){ float g=TURN*b, r=.4+7.*sqrt(a); vec3 k=vec3(sin(g),0.,cos(g)); born=coldAt(r); p=vec3(FROM.x,LAND+.15,FROM.z)+k*r; v=k*(soft?1.6:2.6)*e+UP*(soft?.35:1.+2.6*d); lasts=soft?1.1:1.; fall=soft?0.:1.6; if(soft) big*=1.5; }
+      else if(kind==97){ born=w+.42*a; if(slid(born)*FAR>A[6]) return; p=vec3(FROM.x,LAND+.12,FROM.z)+F*FAR*slid(born)+S*(b-.5)*1.2; if(!leaps()) p.y=low(p)+.12; v=S*(b-.5)*4.5+UP*(soft?.7:1.4+2.6*d)-F*1.5*e; lasts=soft?.9:.8; fall=soft?0.:3.; }
+      else if(kind==98){ float g=TURN*b, r=.4+7.*sqrt(a); vec3 k=vec3(sin(g),0.,cos(g)); born=coldAt(r); p=vec3(FROM.x,LAND+.15,FROM.z)+k*r; p.y=low(p)+.15; v=k*(soft?1.6:2.6)*e+UP*(soft?.35:1.+2.6*d); lasts=soft?1.1:1.; fall=soft?0.:1.6; if(soft) big*=1.5; }
       else { born=w+(i%3==0?.50+.15*a:.12); vec3 k=normalize(vec3(a,b,e)*2.-1.+1e-3); p=FROM+WAY*FAR+k*.4; v=k*(soft?1.7:4.5); lasts=soft?.8:.7; fall=soft?0.:3.; if(soft) big*=1.3; }
       float x=t-born; if(x<0.||x>lasts) return; p+=v*(1.-exp(-x*2.6))/2.6-UP*.5*fall*x*x; lit=smoothstep(0.,.05,x)*smoothstep(lasts,lasts*.3,x)*(soft?.34:1.); if(soft) big*=.6+.9*x/lasts;
     }
   }
-  if(lit<=.004) return; vec3 z=normalize(eye-p), r=normalize(cross(UP,z)); p+=(r*q.x+cross(z,r)*q.y)*big; vA=lit; vY=p.y-LAND; gl_Position=lens*vec4(p,1.);
+  if(lit<=.004) return; vec3 z=normalize(eye-p), r=normalize(cross(UP,z)); p+=(r*q.x+cross(z,r)*q.y)*big; vA=lit; vY=leaps()?1.:p.y-low(p); gl_Position=lens*vec4(p,1.);
 }
 """
 

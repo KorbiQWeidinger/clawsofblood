@@ -61,7 +61,7 @@ Look at how pull request 149 did it for the water dragons. `creatures/<name>/` a
 3. `beasts.blood`: a line in `book` (facts of its attacks), in `frame_of` (its body: how high its middle stands, how large it is), in `plan` (whom an attack is aimed at) and in `strike` (whom it reaches). `can_fly` answers by the wings of its form. An attack goes to the family whose book it stands in, whoever uses it. `hidden` says when nothing can hit it.
 4. `limbs.blood`: its own body in `Limbs` (or for whoever goes on feet the helpers in `feet.blood`: `sets_out`, `arrives` and `stands` around its own step, as `lynxes.blood` does it), and a branch in `way_of`, `fit`, `hover`, `trail`, `step`, `follow` and `pose`. `step` moves the player and the wild ones, `follow` the other players. What comes of it is written into the `Bird`. Whoever is no family with a branch there is moved as a snake, so none may be missing.
 5. The land answers through `Floor.bears` (the surface of water) or `Floor.lies` (what is below it), `Wood.taken` (what stands in the way) and `border.here`. Never ask for a biome by name to decide how somebody moves. `swims` (now in `dragons.blood`) says who is in the water, for the camera and the picture.
-6. `wild.blood`, `settle_on_foot`: where wild ones may stand. `on_foot.blood`: which attack they take when, if the general choice doesn't fit; only Blaze Lunge is used against somebody higher up. `Wild.step` lets wild dragons turn away from what stops them.
+6. `wild.blood`, `settle_on_foot`: where wild ones may stand. `on_foot.blood`: which attack they take when, if the general choice doesn't fit; only attacks for which `lunges` is true are used against somebody higher up. `Wild.step` lets wild dragons turn away from what stops them.
 7. A dash that runs along the ground or leads up, like the lunge of the snakes, only needs a line in `dash_of` in `feet.blood`; `rides` and `run_into` do the rest. Any other: `rivals.blood`, `begins`: when it comes by whom it is aimed at (`soon`), and whether it may lead up. Without that it gets the time of the Thunder Jump and is flattened, and misses on the other screen.
 8. A borrowed attack is worked out with the body of its lender (`snake_of`, `wave`): where its mouth is and how high it stands has to come from the borrower.
 9. `lasting.blood`: what an attack leaves with somebody for a while, whatever he does next: a guard that lets only a part of each hit through (all around or only before him), hiding, so that nobody can aim at him until he strikes or is hit, and being slower. A line adds its attacks to the tables there and nothing else; every device works it out from the attack itself, so nothing more is sent. A burst that goes along with its owner says `follows` in its facts.
@@ -273,15 +273,16 @@ The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in m
 
 ## A creature that hides
 
-Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
+Preysicle (`creatures/preysicle/`) has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way. In the game it is at home in Rimefall, can't swim, and `play/mantises.blood` connects it.
 
 - **Two materials.** Garnet is painted from noise in the space of the mesh, ice from flat facets, each with a tone of its own (`seed`). Every piece hangs on exactly one joint, as on an insect, so nothing stretches.
-- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.5 times as much.
-- **The copy of the Decoy Step is the mantis drawn a second time**, with `surge` from 1.5 on as frosted ice in the pose it had. In the rules it is a `Copy` that lies in the world on its own, as fire portals do.
+- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. On its page `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. In the game `veil_of` in `play/lasting.blood` says so: nobody can aim at it until it strikes or is hit, no circle, name or glow shows it, and Twin Scythes take 1.5 times as much out of hiding.
+- **The copy of the Decoy Step is the mantis drawn a second time**, with `surge` from 1.5 on as frosted ice in the pose it had. In the rules it is a `Copy` that lies in the world on its own, as fire portals do. In the game it follows from the attack alone (`copy_of`), so every device breaks the same one.
 - **A thrown scythe is missing on the arm** (`rig[17]`, `rig[18]`) until it is back.
 - **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.
-- **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. The land has to ask for it.
-- **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end.
+- **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. In the game whoever the fan hits is slower for 3 seconds instead (`slows` in `play/lasting.blood`).
+- **The scythes dart up** in the game: `darts` in `play/mantises.blood` takes it to whoever flies up to 4 m above it.
+- **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end. `moves/rime.ts` draws it, for its page and for the game.
 
 ## Pebbleat and Ramolith
 
@@ -299,7 +300,7 @@ The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in 
 
 ## Flurrup, Fenrime and Howlstice
 
-The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package for all three forms, a table of sizes in `shape/plan.blood`, a skin that is found in a field, joints calculated in `rig/rig.blood`. It is not in the game yet.
+The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package for all three forms, a table of sizes in `shape/plan.blood`, a skin that is found in a field, joints calculated in `rig/rig.blood`. In the game it is at home in Rimefall, swims at the surface, and `play/wolves.blood` connects it.
 
 - **Its fur is a coat of leaves** (`shape/coat.blood`): flat, folded shapes that overlap like tiles and follow the skin. No strands.
 - **The mouth is a hole.** The skin is split along `Plan.mouth`; what stretches between the lips is left out by the shader, and tongue and fangs (`shape/eyes.blood`) lie behind it.
@@ -307,7 +308,8 @@ The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package
 - **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, and the records are those of `engine/rules`. `Around` is one `Spot` and how far the way ahead is free.
 - **Each attack is one file**: `shard_volley`, `frost_lunge`, `frost_howl`, `glacier_bite`, `shard_ring`, `whiteout`. The ring and the snow stay round it while it does other things, so `Strikes` keeps them apart from the last attack.
 - **What an attack leaves behind, others ask for**: `Strikes.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
-- **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there.
+- **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there. `lie` says how much the ground rises, so that ice on a slope lies on it. `freeze.ts` draws one attack, for the page and for the game.
+- **Whoever hides in the snow is gone for all others**, and faint for himself (`Fighter.veils` in `play/fight.blood`).
 
 ## Attacks
 

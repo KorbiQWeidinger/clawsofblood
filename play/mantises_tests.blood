@@ -1,0 +1,176 @@
+namespace play
+
+/// A Preysicle on firm ground in the forest.
+fn mantis_at() -> (hoozap_moves.Bird, Limbs, Floor) {
+    let (s, _, floor) = snake_at(7, 0.0, 0.0)
+    let b = hoozap_moves.Bird { x: s.x, z: s.z, swift: SWIFT, on: .Ground, reserve: 100.0 }
+    dress(mut b, 21)
+    b.y = s.y - s.body().stand().to_f64() + b.body().stand().to_f64()
+    let m = Limbs {}
+    m.fit(b)
+    (b, m, floor)
+}
+
+test "a mantis runs as fast as its book says, leaps once for each press and comes down again" {
+    let (b, m, floor) = mantis_at()
+    let z = b.z
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, 1.5)
+    assert b.on == .Ground && z - b.z > 5.5 && (b.speed - preysicle_moves.RUN * b.swift / SWIFT).abs() < 0.8
+    let (b, m, floor) = mantis_at()
+    let y = b.y
+    let top = y
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.1)
+    for _ in 0..200 {
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0, go: 0.4, aim: 0.0 }, mut floor, 0.017)
+        top = std.f64.max(top, b.y)
+    }
+    assert top - y > 4.5 && top - y < 5.5 && b.climb == 0.0
+}
+
+/// How much `l` loses to attack `kind`, and how high the mantis got.
+priv fn sliced(kind: u32, up: f64, ahead: f64, finds: bool, rate: f32) -> (i32, f64) {
+    let (b, m, floor) = mantis_at()
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let l = hoozap_moves.Life { x: b.x, y: b.y + up, z: b.z - ahead, wide: 0.6, who: 9 }
+    let a = hoozap_moves.Attack {}
+    for k in 0..400u64 {
+        a = hoozap_moves.Attack { mark: k * 100 }
+        let p = plan(a, kind, b, hoozap_moves.Wish {}, [l], 0)
+        if p.missed != finds || kind == preysicle_moves.FLYING_SICKLE { break }
+    }
+    let y = b.y
+    let top = y
+    assert launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+    if kind == preysicle_moves.FLYING_SICKLE { a.finds = if finds { 3 } else { 0 } }
+    let lost: i32 = 0
+    for _ in 0..(rate * 4.0).to_u32() {
+        let _ = a.step(mut b, 1.0 / rate)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / rate)
+        top = std.f64.max(top, b.y)
+        if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt }
+    }
+    (lost, top - y)
+}
+
+test "each attack of the mantis takes what its facts say, at any frame rate, and nothing when it misses" {
+    for rate in [30.0f32, 60.0, 120.0] {
+        for (kind, up, ahead) in [(preysicle_moves.FLYING_SICKLE, 0.0f64, 8.0f64), (preysicle_moves.FLYING_SICKLE, 5.0, 8.0), (preysicle_moves.FROST_FAN, 0.0, 4.0), (preysicle_moves.TWIN_SCYTHES, 0.0, 3.5), (preysicle_moves.TWIN_SCYTHES, 2.5, 3.5), (preysicle_moves.COLD_GRIP, 0.0, 8.0), (preysicle_moves.COLD_GRIP, 6.0, 8.0)] {
+            let (lost, top) = sliced(kind, up, ahead, true, rate)
+            if (lost - facts(kind).hurt).abs() > 1 { assert "$kind $up lost $lost at $rate" == "" }
+            if kind == preysicle_moves.TWIN_SCYTHES { assert (top > 1.2) == (up > 0.0) }
+            if facts(kind).place != hoozap_moves.BURST {
+                let (none, _) = sliced(kind, up, ahead, false, rate)
+                assert none == 0
+            }
+        }
+    }
+    assert sliced(preysicle_moves.FROST_FAN, 5.0, 3.0, true, 60.0).0 == 0
+}
+
+test "the blade goes through its target out and back, and comes back to the hand" {
+    let far: f32 = 9.0
+    let a = hoozap_moves.Attack { kind: preysicle_moves.FLYING_SICKLE, of: facts(preysicle_moves.FLYING_SICKLE), form: 21, mark: 3, finds: 3, aimed: 9, from: [0.0, 50.0, 0.0], now: [0.0, 52.0, -far.to_f64()], way: math.Vec3.new(0.0, 0.2, -0.98), far }
+    let home = [4.0f64, 50.0, 2.0]
+    let close: [f32; 2] = [99.0; 2]
+    let last = a.from
+    for i in 0..400 {
+        a.time = 0.24 + i.to_f32() / 200.0
+        let r = rime(a, home)
+        if a.time - 0.24 > r.flies() { break }
+        let at = r.blade_at(a.time - 0.24)
+        // It never jumps.
+        assert i == 0 || preysicle_moves.between(last, at).length() < 0.6
+        last = at
+        let half: u64 = if a.time - 0.24 < r.flies() * 0.5 { 0 } else { 1 }
+        close[half] = std.f32.min(close[half], preysicle_moves.between(at, a.now).length())
+    }
+    assert close[0] < 0.15 && close[1] < 0.15 && preysicle_moves.between(last, rime(a, home).hand(home)).length() < 0.4
+}
+
+test "a decoy step leads back where it stood, or where the stick points, and its copy hurts who comes close, once" {
+    let (b, m, floor) = mantis_at()
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let (x, z, yaw) = (b.x, b.z, b.yaw)
+    let a = hoozap_moves.Attack { mark: 7 }
+    let l = hoozap_moves.Life { x, y: b.y, z: z - 6.0, wide: 0.6, who: 9 }
+    assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+    let lost: i32 = 0
+    let hits: u32 = 0
+    for i in 0..300u32 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+        if i > 60 { l.z += 0.05 }
+        if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt; hits += 1; assert l.z < z - 0.9 }
+    }
+    assert lost == 22 && hits == 1 && b.z - z > 4.5 && (b.x - x).abs() < 0.8 && around(b.yaw, yaw).abs() < 0.05 && b.on == .Ground && b.climb == 0.0
+    let (b, m, floor) = mantis_at()
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let x = b.x
+    let a = hoozap_moves.Attack {}
+    assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish { go: 1.0, aim: 1.5708 }, [])
+    wait(mut m, mut b, a, hoozap_moves.Wish {}, mut floor, 0.01)
+    for _ in 0..40 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+    }
+    assert b.x - x > 5.0
+}
+
+test "a copy hurts somebody once, also after a newer attack has hit him, and at any frame rate" {
+    for rate in [30.0f32, 60.0, 144.0] {
+        let (b, m, floor) = mantis_at()
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        let a = hoozap_moves.Attack { mark: 7 }
+        let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 1.0, wide: 0.6, who: 9, health: 1000, struck: 9 }
+        assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+        let lost: i32 = 0
+        for _ in 0..(rate * 6.0).to_u32() {
+            let _ = a.step(mut b, 1.0 / rate)
+            let here = l
+            if strike(mut a, mut here) is .Hit { hurt, push: _, stun: _ } { lost += hurt }
+        }
+        if lost != facts(preysicle_moves.DECOY_STEP).hurt { assert "$rate $lost" == "" }
+    }
+}
+
+test "scythes take the same from a runner at any frame rate" {
+    for (x, go) in [(0.0f64, math.Vec3.new(5.0, 0.0, 0.0)), (0.0, math.Vec3.new(0.0, 0.0, 5.0)), (-1.5, math.Vec3.new(5.0, 0.0, 0.0))] {
+        let first: i32 = -1
+        for rate in [20.0f32, 30.0, 60.0, 144.0] {
+            let (b, m, floor) = mantis_at()
+            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+            let start = [b.x + x, b.y, b.z - 4.0]
+            let l = hoozap_moves.Life { x: start[0], y: start[1], z: start[2], go, wide: 0.6, who: 9 }
+            let a = hoozap_moves.Attack { mark: 700 }
+            assert launch(mut a, mut b, m, preysicle_moves.TWIN_SCYTHES, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+            a.missed = false
+            let lost: i32 = 0
+            for _ in 0..rate.to_u32() {
+                let _ = a.step(mut b, 1.0 / rate)
+                l.x = start[0] + (go.x * a.time).to_f64()
+                l.z = start[2] + (go.z * a.time).to_f64()
+                if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt }
+            }
+            if first < 0 { first = lost }
+            if lost != first { assert "$x $rate $lost $first" == "" }
+        }
+    }
+}
+
+test "each copy keeps the way it stood when the next one is left" {
+    let (b, m, floor) = mantis_at()
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let a = hoozap_moves.Attack { mark: 7 }
+    assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+    let first = a.mark
+    for _ in 0..80 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+    }
+    let yaw = m.copies[0].yaw
+    wait(mut m, mut b, a, hoozap_moves.Wish { go: 1.0, aim: 2.0 }, mut floor, 1.5)
+    b.stamina = 1.0
+    assert launch(mut a, mut b, m, preysicle_moves.DECOY_STEP, mut floor, Wood {}, hoozap_moves.Wish {}, []) && a.mark != first
+    wait(mut m, mut b, a, hoozap_moves.Wish {}, mut floor, 0.05)
+    assert m.copies[0].mark == a.mark && m.copies[1].mark == first && m.copies[1].yaw == yaw && (m.copies[0].yaw - yaw).abs() > 0.5
+}

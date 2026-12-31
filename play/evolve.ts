@@ -11,9 +11,11 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   const STEPS: Record<number, number> = { 0: 0, 1: 1, 3: 2, 4: 3, 6: 4, 7: 5, 18: 7, 19: 8, 24: 6, 27: 9 }, stepOf = (form: number) => STEPS[form];
   /** From this step on it is no owl. A snake has the numbers of `play_limbs`. */
   const STANDS = 2, snake = (step: number) => step === 4 || step === 5;
+  /** Where what stands around him is ice that shines from within: it is dimmed as light is. */
+  const FROZEN = [7, 8];
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
-  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood. */
-  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
+  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood, `ICE_BREAKS` in fenrime.blood, `SHATTERS` in howlstice.blood. */
+  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'], 7: [4.7, 'mantis.decoy-breaks'], 8: [5.4, 'wolf.frost-howl'] };
   // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
   // so there the same light has to be weaker, as `level` in creatures/hoozap/moves/bolt.blood.
   const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;
@@ -45,7 +47,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       const step = stepOf(form);
       if (!asked) { asked = true; load('evolutions.wasm').then(e => { const y = e as unknown as EvolutionsModule; at = (y.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>; textAt = (y.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; x = y; wrap = [text(0), dimmed(text(1), 'o.rgb=mix(o.rgb,min(o.rgb*.55,vec3(.56)),evolve.y);')]; }).catch(e => { console.error('evolutions', e); setTimeout(() => { asked = false; }, 5000); }); }
       if (!x || !birds.has(seed, form) || !birds.has(seed, form + 1) || !birds.evolves([form, form + 1], wrap)) return false;
-      if (!passes[step]) { latest = step; passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), p ? dimmed(text(11 + 10 * step + 2 * p), 'o.rgb=min(o.rgb*.62,vec3(.68));') : text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
+      if (!passes[step]) { latest = step; passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), p || FROZEN.includes(step) ? dimmed(text(11 + 10 * step + 2 * p), 'o.rgb=min(o.rgb*.62,vec3(.68));') : text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
       made ||= passes[step].every(e => programs.made(e.p)); return warmed > 2;
     },
     begin(form: number) { const step = stepOf(form); see(step, 0); struck = false; now = { form, step, t: 0 }; },
