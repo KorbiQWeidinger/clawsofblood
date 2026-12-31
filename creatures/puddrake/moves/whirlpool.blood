@@ -1,0 +1,39 @@
+/// Whirlpool: the water begins to turn below its target. Whoever is in it is dragged to its middle and hurt again and again.
+namespace puddrake_moves
+
+/// How wide it is, how long it turns, and how fast it pulls.
+pub const POOL_WIDE: f32 = 4.5
+const POOL_TURNS: f32 = 2.4
+const POOL_PARTS: u32 = 4
+const POOL_PULL: f32 = 5.0
+const WHIRLPOOL_FACTS: Facts = Facts { place: BURST, level: 15, cost: 0.32, hurt: 44, parts: 4, reach: 16.0, windup: 0.42, busy: 0.90, lasts: 3.4 }
+
+pub fn Attack.whirlpool(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
+    let mid = a.way.scale(a.far)
+    let to = mid.sub(a.to(l))
+    let flat = v3(to.x, 0.0, to.z)
+    if flat.length() > POOL_WIDE + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
+    let hits: u32 = 0
+    let missed = false
+    for i in 0..POOL_PARTS {
+        if !a.now(WHIRLPOOL_FACTS.windup + 0.35 + (POOL_TURNS - 0.35) * i.to_f32() / POOL_PARTS.to_f32()) { continue }
+        if dice(a.mark, l.who, i) < chance(WHIRLPOOL, l, a.way, a.far) { hits += 1 } else { missed = true }
+    }
+    (hits, missed, flat.scale(POOL_PULL / std.f32.max(flat.length(), 1.0)), 0.0)
+}
+
+/// The head draws a circle, and the tail follows it.
+pub fn whirlpool_pose(mut j: [f32], t: f32, foot: f32) {
+    let w = WHIRLPOOL_FACTS.windup
+    let on = smooth(0.0, 0.18, t) * smooth(w + 0.55, w + 0.05, t)
+    let (sn, cs) = std.f32.sin_cos(t * 11.0)
+    j[6] += 0.18 * on * sn
+    j[8] += 0.45 * on * sn
+    j[7] += 0.22 * on * cs
+    j[9] += 0.16 * on
+    j[2] += 0.10 * on * sn
+    j[15] += 0.9 * on * cs
+    j[13] = std.f32.max(j[13], 0.35 * on)
+    j[0] -= 0.12 * on * foot
+    j[27] += 0.4 * on
+}

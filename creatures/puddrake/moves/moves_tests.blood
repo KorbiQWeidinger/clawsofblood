@@ -1,0 +1,194 @@
+/// What the moves and attacks have to hold, whatever world they are used in.
+namespace puddrake_moves
+
+priv fn after(d: Dragon, wish: Wish, near: Around, seconds: f32, fps: f32) -> Dragon {
+    let e = d
+    for _ in 0..(seconds * fps).to_u64() { e.step(wish, near, 1.0 / fps) }
+    e
+}
+const LAND: Around = Around { water: -1000.0 }
+const SEA: Around = Around { ground: -30.0, water: 0.0 }
+
+test "each form stands 30 to 50 percent taller than the one before, and the last one at most twice as tall as the first" {
+    // From the soles to the crown in units of the mesh, measured on it.
+    let tall: [f32; 3] = [3.27, 3.78, 4.10]
+    let high: [f32; 3] = [0.0; 3]
+    for i in 0..3 { high[i] = tall[i] * form(i.to_u32()).unit }
+    assert high[1] / high[0] > 1.3 && high[1] / high[0] < 1.5 && high[2] / high[1] > 1.3 && high[2] / high[1] < 1.5 && high[2] / high[0] <= 2.01
+}
+
+test "only the later forms fly, and what they can do comes from their table" {
+    assert !can(PUDDRAKE, TAKE_OFF) && can(WAVERN, TAKE_OFF) && can(TSUNAGON, TAKE_OFF)
+    assert !can(PUDDRAKE, WHIRLPOOL) && can(WAVERN, WHIRLPOOL) && !can(WAVERN, TSUNAMI) && can(TSUNAGON, TSUNAMI)
+    for f in 0..3u32 { for m in [STAND, SWIM, DIVE, DROP_SHOT, TIDE_JET] { assert can(f, m) } }
+    let d = after(after(Dragon {}, Wish { go: 1.0 }, LAND, 0.4, 60.0), Wish { flap: 1.0, go: 1.0 }, LAND, 0.4, 60.0)
+    assert d.on == .Leap
+    assert after(d, Wish {}, LAND, 2.0, 60.0).on == .Ground
+}
+
+test "Wavern never rises above 25 metres, over land and sea, and Tsunagon does" {
+    let up = Wish { climb: 1.0, flap: 1.0 }
+    for near in [LAND, SEA] {
+        let d = Dragon { form: WAVERN, y: 5.0, on: .Air, speed: 9.5 }
+        let top: f32 = 0.0
+        for _ in 0..3600 {
+            d.stamina = 1.0
+            d.step(up, near, 1.0 / 60.0)
+            top = std.f32.max(top, d.y.to_f32() - near.below())
+        }
+        assert top <= 25.0 && top > 22.0
+    }
+    let d = Dragon { form: TSUNAGON, y: 5.0, on: .Air, speed: 12.5 }
+    for _ in 0..1800 {
+        d.stamina = 1.0
+        d.step(up, LAND, 1.0 / 60.0)
+    }
+    assert d.y > 60.0
+}
+
+test "where the ground falls away below Wavern it sinks back to its height without a jerk" {
+    let d = Dragon { form: WAVERN, y: 24.0, on: .Air, speed: 9.5 }
+    let deep = Around { ground: -30.0, water: -1000.0 }
+    let before = d.y
+    for _ in 0..3600 {
+        d.stamina = 1.0
+        d.step(Wish { flap: 1.0, climb: 1.0 }, deep, 1.0 / 60.0)
+        assert (d.y - before).abs() < 0.25
+        before = d.y
+    }
+    assert d.y < -4.0
+}
+
+test "gliding sinks slowly, and without its wings it lands on its feet or in the water" {
+    let d = after(Dragon { form: TSUNAGON, y: 100.0, on: .Air, speed: 12.5 }, Wish {}, LAND, 10.0, 60.0)
+    assert d.y < 97.0 && d.y > 70.0 && d.on == .Air
+    assert after(Dragon { form: WAVERN, y: 4.0, on: .Air, speed: 9.5 }, Wish {}, LAND, 12.0, 60.0).on == .Ground
+    assert after(Dragon { form: WAVERN, y: 4.0, on: .Air, speed: 9.5 }, Wish {}, SEA, 12.0, 60.0).on == .Water
+}
+
+test "it swims where the water is deep, faster than it runs, floats back up, and walks out of the shallows" {
+    for which in 0..3u32 {
+        let f = form(which)
+        let d = after(Dragon { form: which }, Wish { go: 1.0 }, SEA, 4.0, 60.0)
+        assert d.on == .Water && d.speed > f.run
+        let deep = after(d, Wish { go: 1.0, dive: 1.0 }, SEA, 2.0, 60.0)
+        assert deep.y.to_f32() < -f.draft() - 1.5
+        assert (after(deep, Wish {}, SEA, 12.0, 60.0).y.to_f32() + f.draft()).abs() < 0.05
+        assert after(d, Wish { go: 0.5 }, Around { ground: -0.1, water: 0.0 }, 1.0, 60.0).on == .Ground
+    }
+}
+
+test "a foot that stands does not slide" {
+    for which in 0..3u32 {
+        let f = form(which)
+        for go in [0.45f32, 1.0] {
+            let d = after(Dragon { form: which }, Wish { go }, LAND, 3.0, 120.0)
+            for k in 0..4u64 {
+                let e = d
+                let stood: u32 = 0
+                for _ in 0..120 {
+                    let (a, high) = e.foot(k)
+                    let z = e.z
+                    e.step(Wish { go }, LAND, 1.0 / 120.0)
+                    let (b, higher) = e.foot(k)
+                    if high == 0.0 && higher == 0.0 {
+                        assert ((z - e.z).to_f32() + b - a).abs() < 0.03 * f.unit
+                        stood += 1
+                    }
+                }
+                assert stood > 20
+            }
+        }
+    }
+}
+
+test "moves come to nearly the same place at any frame rate" {
+    for which in 0..3u32 {
+        let start = Dragon { form: which, y: if which == 0 { 0.0 } else { 20.0 }, on: if which == 0 { .Ground } else { .Air }, speed: 9.0 }
+        let wish = Wish { go: 1.0, aim: 0.8, turn: 0.5, flap: if which == 0 { 0.0 } else { 0.8 } }
+        let a = after(start, wish, LAND, 5.0, 30.0)
+        let b = after(start, wish, LAND, 5.0, 120.0)
+        assert (a.x - b.x).abs() < 0.3 && (a.z - b.z).abs() < 0.3 && (a.y - b.y).abs() < 0.3
+    }
+}
+
+/// Attack `kind` on somebody ahead: what it took, how often it hit, and where the attacker ends.
+priv fn fought(kind: u32, far: f32, mark: u64, fps: f32) -> (i32, u32, f64) {
+    let d = Dragon { form: TSUNAGON }
+    let m = d.mouth()
+    let l = Life { x: m[0], y: 1.0, z: m[2] - far.to_f64(), wide: 0.6, who: 7, health: 1000 }
+    let a = Attack { mark }
+    if !a.start(kind, mut d, [l]) { return (0, 0, 0.0) }
+    let hits: u32 = 0
+    for _ in 0..(5.0 * fps).to_u64() {
+        let _ = a.step(mut d, 1.0 / fps)
+        match a.strike(mut l) {
+            .Took { hurt: _, push: _, stun: _ } => { hits += 1 }
+            _ => {}
+        }
+    }
+    (1000 - l.health, hits, d.z)
+}
+
+test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it when each part hits" {
+    for kind in FIRST..LAST + 1 {
+        let most: i32 = 0
+        for mark in 0..24u64 {
+            let (one, _, at) = fought(kind, 5.0, mark, 60.0)
+            for fps in [20.0f32, 30.0, 144.0] {
+                let (other, _, there) = fought(kind, 5.0, mark, fps)
+                assert one == other && (at - there).abs() < 0.01
+            }
+            most = std.num.max(most, one)
+        }
+        assert most == facts(kind).hurt
+    }
+}
+
+test "nobody out of reach is hit, and an attack costs its stamina" {
+    for kind in FIRST..LAST + 1 {
+        for mark in 0..12u64 { assert fought(kind, facts(kind).reach + 6.0, mark, 60.0).0 == 0 }
+        let d = Dragon { form: TSUNAGON }
+        let a = Attack {}
+        assert a.start(kind, mut d, []) && (d.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
+        assert !a.start(kind, mut d, [])
+        d.stamina = 0.05
+        a.time = 100.0
+        assert !a.start(kind, mut d, [])
+    }
+    // Whoever flies above the wall is safe.
+    let d = Dragon { form: TSUNAGON }
+    let l = Life { y: 9.0, z: -10.0, who: 3 }
+    let a = Attack {}
+    assert a.start(TSUNAMI, mut d, [l])
+    for _ in 0..240 { let _ = a.step(mut d, 1.0 / 60.0) }
+    assert l.health == 100
+}
+
+test "every move of every form can be shown for a while with finite numbers and joints that do not jump" {
+    for which in 0..3u32 {
+        for m in 0..LAST + 1 {
+            if !can(which, m) || m > TOUCH_DOWN && m < FIRST { continue }
+            let s = Show.new(which, m)
+            let out: [f32; 80] = [0.0; 80]
+            let old: [f32; 36] = s.pose.joints
+            for i in 0..600 {
+                s.go(1.0 / 60.0)
+                s.write(mut out)
+                for x in out { assert x.abs() < 5000.0 }
+                let new = s.pose.joints
+                // 17 is where the wave in the tail is, which goes round.
+                if s.time > 0.05 { for k in 0..28 { assert k == 17 || (new[k] - old[k]).abs() < 0.42 } }
+                old = new
+            }
+        }
+    }
+}
+
+test "every program is there, and a buffer that is too small is refused" {
+    let text: Vec<u8> = Vec.filled(65536, 0u8)
+    for id in 0u32..8 { assert shader_text(id, mut text) > 100 }
+    let few: [f32; 4] = [0.0; 4]
+    assert shader_text(8, mut text) == 0 && see(0, mut few) == 0
+    for kind in FIRST..LAST + 1 { assert title(kind).len() > 3 }
+}

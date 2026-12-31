@@ -1,0 +1,32 @@
+/// Tide Jet: it draws breath and throws a hard jet of water from its mouth, which stays on its target for a moment.
+namespace puddrake_moves
+
+const JET_FAST: f32 = 48.0
+const JET_LASTS: f32 = 0.85
+const JET_PARTS: u32 = 5
+const TIDE_JET_FACTS: Facts = Facts { place: BLOW, cost: 0.38, hurt: 55, parts: 5, reach: 18.0, windup: 0.46, busy: 1.20, lasts: 1.9 }
+
+pub fn Attack.tide_jet(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
+    if l.who != a.aimed { return (0, false, math.Vec3.ZERO, 0.0) }
+    let first = TIDE_JET_FACTS.windup + a.far / JET_FAST
+    if a.finds == 0 { return (0, a.now(first), math.Vec3.ZERO, 0.0) }
+    let hits: u32 = 0
+    for i in 0..JET_PARTS { if a.now(first + JET_LASTS * i.to_f32() / JET_PARTS.to_f32()) { hits += 1 } }
+    (hits, false, a.way.scale(2.0), 0.0)
+}
+
+/// The neck draws back and the chest fills, then all of it goes forward.
+pub fn tide_jet_pose(mut j: [f32], t: f32, foot: f32) {
+    let w = TIDE_JET_FACTS.windup
+    let breath = swell(0.0, w * 0.85, w + 0.05, t)
+    let blow = smooth(w - 0.06, w + 0.05, t) * smooth(w + JET_LASTS + 0.18, w + JET_LASTS - 0.05, t)
+    let shake = blow * std.f32.sin(t * 61.0)
+    j[1] += 0.20 * breath - 0.05 * blow
+    j[5] += 0.16 * breath
+    j[7] += 0.42 * breath - 0.42 * blow
+    j[9] += 0.10 * breath + 0.36 * blow + 0.012 * shake
+    j[13] = std.f32.max(j[13], blow)
+    j[0] -= 0.16 * blow * foot + 0.010 * shake
+    j[27] += 0.5 * breath - 0.4 * blow
+    j[14] += 0.20 * blow * foot
+}

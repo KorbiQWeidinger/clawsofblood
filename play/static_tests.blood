@@ -82,8 +82,11 @@ test "a paralyzed player cannot begin an attack, steer or beat his wings, and ca
 
 test "everybody hears who is paralyzed, and whoever did it sees it at once and is put right" {
     let b = hoozap_moves.Bird { y: 60.0 }
-    let (_, _, s) = unpack(pack(b, Stand { level: 4095, most: 5115, stunned: true }, Coming {}), 0.0, 60.0, 0.0)
-    assert s.stunned && !s.calm && s.level == 4095 && s.most == 5115
+    let (_, _, s) = unpack(pack(b, Stand { level: LEVELS, most: 500, stunned: true }, Coming {}), 0.0, 60.0, 0.0)
+    assert s.stunned && !s.calm && s.level == LEVELS && s.most == 500
+    // Numbers that are too large don't reach the signs next to them.
+    let (_, _, t) = unpack(pack(b, Stand { level: 4095, most: 5115 }, Coming {}), 0.0, 60.0, 0.0)
+    assert !t.stunned && !t.calm
     // Somebody who only watches hears it from him, for as long as it lasts.
     let q = Others {}
     q.step(news(7.0, b, Stand { stunned: true }, 1.0), 0.016)

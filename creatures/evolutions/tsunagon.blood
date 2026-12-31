@@ -1,0 +1,50 @@
+/// Wavern becomes Tsunagon. It folds its wings, and the water round it begins to turn, faster and higher, until a spout lifts
+/// it off the rock. Up there it turns to light and grows. The spout falls down on itself and runs out as one great wave, and
+/// out of it steps Tsunagon, spreads its wings and looks at you.
+namespace evolutions
+
+const TSUNAGON_SECONDS: f32 = 8.8
+/// When the spout falls.
+const FALLS: f32 = 5.3
+
+priv fn tsunagon(t: f32) -> Moment {
+    let before = wavern(WAVERN_SECONDS)
+    let grown = ramp(3.6, 5.1, t)
+    let there = ramp(3.7, 5.0, t)
+    let heat = ramp(2.8, 3.6, t) * (1.0 - ramp(5.4, 6.8, t))
+    let floats = ramp(2.0, 3.4, t) * (1.0 - ramp(FALLS, FALLS + 0.65, t))
+    let up = ramp(2.4, 3.6, t) * (1.0 - ramp(5.2, 6.4, t))
+    let shut = ramp(0.4, 1.3, t)
+    let open = ramp(5.5, 6.9, t)
+    let bow = ramp(5.5, 5.95, t) * (1.0 - ramp(6.4, 7.6, t))
+    let call = ramp(6.75, 7.05, t) * (1.0 - ramp(7.6, 8.1, t))
+    let held = Swims {
+        nose: 0.34 * up, neck: -0.16 * shut * (1.0 - ramp(2.0, 2.8, t)) + 0.24 * up - 0.34 * bow + 0.10 * call, head: 0.20 * up - 0.24 * bow + 0.16 * call
+        side: 0.30 * shut * std.f32.sin(t * 1.9) * (1.0 - ramp(1.8, 2.8, t))
+        tail: 0.10 * up, sway: 0.24 * floats + 0.05 * ramp(0.0, 1.0, t) * (1.0 - ramp(7.4, 8.6, t)), phase: t * 2.4
+        tuck: 0.8 * floats, mouth: 0.75 * call, ears: -0.4 * up + 0.3 * call
+    }
+    let blink = ramp(2.6, 3.0, t) * (1.0 - ramp(6.0, 6.4, t))
+    let lift = floats * (0.42 + 0.04 * std.f32.sin(t * 2.0))
+    let size = mix(WAVERN_SIZE, WAVERN_TALL, grown)
+    let charge = 0.8 * ramp(1.2, 2.8, t)
+    let old = Stance { there: 1.0 - there, heat, size, lift, charge, blink, rig: swims(Swims { fold: shut, ..held }) }
+    let new = Stance { there, heat, size: size * TSUNAGON_SIZE / WAVERN_TALL, lift, charge: 0.8 * (1.0 - ramp(7.2, 8.7, t)), blink, rig: swims(Swims { fold: 1.0 - open, stroke: 0.32 * call, ..held }) }
+    let run = ramp(FALLS + 0.05, FALLS + 1.8, t)
+    let water = Flood {
+        wide: mix(1.25 * ramp(0.5, 2.0, t), 2.6, run), there: ramp(0.5, 0.9, t) * (1.0 - ramp(7.0, 8.6, t))
+        turned: 1.1 * t * t * 0.5, swirl: ramp(0.8, 2.4, t) * (1.0 - run)
+        crest: 0.45 + 2.1 * run, high: 0.40 * ramp(FALLS + 0.1, FALLS + 0.4, t) * (1.0 - ramp(6.3, 7.2, t))
+        spout: 1.0, round: mix(0.74, 1.12, ramp(2.8, 4.9, t)), top: 3.1, risen: ramp(1.3, 3.3, t), torn: std.f32.clamp((t - FALLS) / 0.70, 0.0, 1.0)
+        climb: ramp(1.1, 2.0, t) * (1.0 - ramp(4.8, 5.3, t)), burst: t - FALLS - 0.1
+        shade: mix(before.fx[5], 0.80, grown)
+    }
+    let back = ramp(1.0, 3.0, t)
+    Moment {
+        old, new
+        far: mix(mix(before.far, 7.2, back), 7.6, ramp(5.0, 6.6, t)), high: mix(mix(before.high, 1.22, back), 1.12, ramp(5.0, 7.0, t))
+        round: before.round + 0.5 * ramp(0.6, 4.2, t) * (1.0 - ramp(4.8, 7.8, t)), above: before.above + 0.10 * back * (1.0 - ramp(5.2, 7.4, t))
+        glow: 0.22 * ramp(1.0, 2.6, t) * (1.0 - ramp(6.0, 8.2, t)) + 0.62 * heat
+        fx: flooded(water)
+    }
+}
