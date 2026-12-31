@@ -1,0 +1,155 @@
+/// The rules of the land: what a game may rely on, wherever it is.
+namespace cinderscar
+
+test "the corners of a column turn one way round" {
+    let (x, z) = corner_of(3, -4, 0, 1.0)
+    let (a, b) = corner_of(3, -4, 1, 1.0)
+    let mx = (3.0 - 2.0) * 1.7320508
+    assert((a - x) * (-6.0 - z) - (b - z) * (mx - x) < 0.0)
+}
+
+test "a place on a column finds it" {
+    for i in 0..200i64 {
+        let q = i * 37 - 3000
+        let r = 911 - i * 13
+        let c = column(q, r, 1.0, [])
+        assert(column_under(c.x, c.z) == (q, r))
+    }
+}
+
+test "a square of land and a single step agree on every column" {
+    let f = field(60.0, -240.0, 92.0, -208.0, 1.0)
+    for j in 2..f.rows - 2 {
+        for i in 3..f.wide - 3 {
+            let c = f.c[j * f.wide + i]
+            let o = standing_on(c.x, c.z)
+            assert(o.lava == c.lava && o.y == c.y)
+        }
+    }
+}
+
+test "firm ground hangs together on foot" {
+    // A field of steps two metres wide. Who climbs a little over a metre at once reaches nearly all of it.
+    let n: u64 = 300
+    let high: Vec<f32> = Vec.with_capacity(n * n)
+    let firm: u64 = 0
+    for j in 0..n {
+        for i in 0..n {
+            let c = standing_on(i.to_f64() * 2.0 - 300.0, j.to_f64() * 2.0 - 300.0)
+            high.push(if c.lava { -99.0 } else { c.y })
+            if !c.lava { firm += 1 }
+        }
+    }
+    let most: u64 = 0
+    let seen: Vec<bool> = Vec.filled(n * n, false)
+    for from in 0..n * n {
+        if seen[from] || high[from] < -9.0 { continue }
+        let todo: Vec<u64> = [from]
+        seen[from] = true
+        let size: u64 = 0
+        while todo.len() > 0 {
+            let a = todo.pop()?
+            size += 1
+            for k in 0..4 {
+                if k == 0 && a % n == 0 || k == 1 && a % n == n - 1 || k == 2 && a < n || k == 3 && a + n >= n * n { continue }
+                let b = match k { 0 => a - 1, 1 => a + 1, 2 => a - n, _ => a + n }
+                if seen[b] || high[b] < -9.0 || (high[a] - high[b]).abs() > 1.2 { continue }
+                seen[b] = true
+                todo.push(b)
+            }
+        }
+        most = std.num.max(most, size)
+    }
+    assert(most * 100 > firm * 90)
+}
+
+test "a portal of 25 metres crosses the lava from every place at its shore" {
+    let found: u64 = 0
+    for i in 0..3000i64 {
+        let x = (rnd(i, 1, 5) - 0.5).to_f64() * 9000.0
+        let z = (rnd(i, 2, 5) - 0.5).to_f64() * 9000.0
+        if lie(x, z, 0.0).lava <= 0.0 { continue }
+        found += 1
+        let best: f64 = 99.0
+        for k in 0..8 {
+            let e = around(k.to_f32() * 0.3927)
+            let across: f64 = 0.0
+            for s in [1.0f64, -1.0] {
+                let t: f64 = 0.0
+                while t < 40.0 && lie(x + e.x.to_f64() * s * t, z + e.z.to_f64() * s * t, 0.0).lava > 0.0 { t += 0.5 }
+                across += t
+            }
+            best = std.f64.min(best, across)
+        }
+        assert(best < 25.0)
+    }
+    assert(found > 100)
+}
+
+test "lava lies in beds of stone and only leaves them over an edge" {
+    let count: u64 = 0
+    for s in spills_in(-400.0, -400.0, 400.0, 400.0) {
+        count += 1
+        assert(s.y > 5.0)
+        // Its foot lies in a river.
+        assert(lie(s.lx + (s.ox * 3.5).to_f64(), s.lz + (s.oz * 3.5).to_f64(), 0.0).lava > 0.0)
+        let (q0, r0) = column_under(s.x, s.z)
+        for r in r0 - 6..=r0 + 6 {
+            for q in q0 - 6..=q0 + 6 {
+                let c = column(q, r, 1.0, spills_in(s.x - 30.0, s.z - 30.0, s.x + 30.0, s.z + 30.0))
+                if !c.lava || c.y == 0.0 { continue }
+                for k in 0..6 {
+                    let (a, b) = beside(q, r, k)
+                    let o = column(a, b, 1.0, spills_in(s.x - 30.0, s.z - 30.0, s.x + 30.0, s.z + 30.0))
+                    let ahead = (o.x - s.lx) * s.ox.to_f64() + (o.z - s.lz) * s.oz.to_f64()
+                    assert(o.lava || o.y > c.y || ahead > -2.5)
+                }
+            }
+        }
+    }
+    assert(count > 10)
+}
+
+test "what stands in the land is the same whoever asks, and stands on firm ground" {
+    let all = props_in(-128.0, -128.0, 128.0, 128.0)
+    assert(all.len() > 60)
+    let parts: u64 = 0
+    for j in 0..4 {
+        for i in 0..4 {
+            let x = i.to_f64() * 64.0 - 128.0
+            let z = j.to_f64() * 64.0 - 128.0
+            for p in props_in(x, z, x + 64.0, z + 64.0) {
+                parts += 1
+                let same = false
+                for o in all { if o.x == p.x && o.z == p.z && o.shape == p.shape && o.y == p.y { same = true } }
+                assert(same)
+            }
+        }
+    }
+    assert(parts == all.len())
+    for p in all {
+        let c = standing_on(p.x, p.z)
+        assert(!c.lava && (c.y - p.y).abs() < 0.8)
+    }
+}
+
+test "the snake has homes, each with a way out on level ground" {
+    let n: u64 = 0
+    for p in props_in(-600.0, -600.0, 600.0, 600.0) {
+        if p.shape != DEN { continue }
+        n += 1
+        let (s, c) = std.f32.sin_cos(p.turn)
+        let o = standing_on(p.x + (s * 4.0).to_f64(), p.z + (c * 4.0).to_f64())
+        assert(!o.lava && (o.y - p.y).abs() < 1.3)
+    }
+    assert(n > 10)
+}
+
+test "the air rises over lava and not over stone" {
+    let out: [f32; 3] = [0.0; 3]
+    let s = spills_in(-400.0, -400.0, 400.0, 400.0)[0]
+    let _ = air_at(mut out, s.lx + (s.ox * 5.0).to_f64(), 2.0, s.lz + (s.oz * 5.0).to_f64(), 0.0)
+    assert(out[2] > 1.0)
+    let _ = air_at(mut out, s.x - (s.ox * 14.0).to_f64(), 2.0, s.z - (s.oz * 14.0).to_f64(), 0.0)
+    assert(out[2] < 0.5)
+}
