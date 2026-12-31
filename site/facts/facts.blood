@@ -19,30 +19,23 @@ priv fn short(v: f32) -> str {
 }
 /// The key of a move on its page: its name in small letters.
 priv fn key(name: str) -> str { name.lower().replace(" ", "-") }
-/// `hurt` is in hundredths of the attack value, `cost` a part of the stamina, both of those everybody begins with.
-priv fn attack(who: str, name: str, move_: str, hurt: i32, cost: f32) -> str {
-    "$who | attack | $name | $move_ | ${short(hurt.to_f32() / 100.0 * play.BEGINS[5].to_f32())} | ${short(cost * play.BEGINS[1].to_f32())}\n"
-}
 
-/// The line of an attack from one of the common records, if it is of the type that is asked for.
-priv fn known(who: str, f: rules.Facts, place: u32) -> str { if f.place == place { attack(who, f.name, key(f.name), f.hurt, f.cost) } else { "" } }
+/// The line of an attack, if it is of the type that is asked for. `hurt` is in hundredths of the attack value, `cost` a part of the
+/// stamina, both of those everybody begins with.
+priv fn known(who: str, f: rules.Facts, place: u32) -> str {
+    if f.place != place { return "" }
+    "$who | attack | ${f.name} | ${key(f.name)} | ${short(f.hurt.to_f32() / 100.0 * play.BEGINS[5].to_f32())} | ${short(f.cost * play.BEGINS[1].to_f32())}\n"
+}
 
 /// The attacks of one type, of every creature and each of its forms.
 pub fn attacks(place: u32) -> str {
     let out = ""
-    for who in ["hoozap", "hoovolt", "thunderhoo"] { for kind in 1..hoozap_moves.KINDS + 1 {
-        let f = hoozap_moves.facts(kind)
-        if f.place == place { out = "$out${attack(who, hoozap_moves.title(kind), hoozap_moves.key(kind), f.hurt, f.cost)}" }
-    } }
+    for stage in 0..hoozap_moves.FORMS { for kind in hoozap_moves.form(stage).knows { if kind != 0 { out = "$out${known(hoozap_moves.form(stage).key, hoozap_moves.facts(kind), place)}" } } }
     for stage in 0..puddrake_moves.FORMS { for kind in puddrake_moves.form(stage).knows { if kind != 0 { out = "$out${known(puddrake_moves.form(stage).key, puddrake_moves.facts(kind), place)}" } } }
     for stage in 0..slizzle_moves.FORMS { for kind in slizzle_moves.form(stage).knows { if kind != 0 { out = "$out${known(slizzle_moves.form(stage).key, slizzle_moves.facts(kind), place)}" } } }
     for stage in 0..coralray_moves.FORMS { for kind in coralray_moves.form(stage).knows { if kind != 0 { out = "$out${known(coralray_moves.form(stage).key, coralray_moves.facts(kind), place)}" } } }
     for kind in magmole_moves.MAGMOLE.knows { if kind != 0 { out = "$out${known("magmole", magmole_moves.facts(kind), place)}" } }
-    for kind in joltlynx_moves.ALL {
-        let f = joltlynx_moves.facts(kind)
-        let name = joltlynx_moves.title(kind)
-        if f.place == place { out = "$out${attack("joltlynx", name, key(name), f.hurt, f.cost)}" }
-    }
+    for kind in joltlynx_moves.JOLTLYNX.knows { if kind != 0 { out = "$out${known("joltlynx", joltlynx_moves.facts(kind), place)}" } }
     out
 }
 
