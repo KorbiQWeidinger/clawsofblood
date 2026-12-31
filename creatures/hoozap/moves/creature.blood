@@ -21,26 +21,7 @@ pub struct Body {
     pub large: f32
 }
 
-pub struct Form {
-    /// Its number in the index of creatures, its key in addresses and its name.
-    pub number: u32
-    pub key: str
-    pub name: str
-    /// The number of the creature it evolves from, 0 for none, and the level at which it does.
-    pub from: u32 = 0
-    pub level: u32 = 1
-    /// What this form adds to health, stamina and attack, in points. None of them gets above its highest value by it.
-    pub boost: u32 = 0
-}
-
-// Names, levels and the order are mirrored in play/forms.ts.
-pub fn form(which: u32) -> Form {
-    match which {
-        HOOZAP => Form { number: 1, key: "hoozap", name: "Hoozap" },
-        HOOVOLT => Form { number: 2, key: "hoovolt", name: "Hoovolt", from: 1, level: opens(HOOVOLT), boost: gives(HOOVOLT) },
-        _ => Form { number: 3, key: "thunderhoo", name: "Thunderhoo", from: 2, level: opens(THUNDERHOO), boost: gives(THUNDERHOO) },
-    }
-}
+// The order is mirrored in play/forms.ts, with the names and the levels.
 pub fn body(which: u32) -> Body {
     match which {
         HOOZAP => Body { unit: SIZE, ankle: 1.20, sole: 0.15, stands: STAND / SIZE, large: 1.0 },
@@ -48,7 +29,9 @@ pub fn body(which: u32) -> Body {
         _ => Body { unit: 0.56, ankle: 1.08, sole: 0.21, stands: 1.23, large: 1.96 },
     }
 }
+/// The level from which on a form is open.
 priv fn opens(which: u32) -> u32 { match which { HOOZAP => 1, HOOVOLT => 15, _ => 40 } }
+/// What a form adds to health, stamina and attack, in points. None of them gets above its highest value by it.
 pub fn gives(which: u32) -> u32 { match which { HOOZAP => 0, HOOVOLT => 5, _ => 10 } }
 
 /// The highest form somebody of this level can have.
@@ -70,11 +53,10 @@ pub fn Bird.become(mut b: Bird, which: u32) {
 
 test "each form follows from the one before it, comes later, is larger and gives more" {
     for i in 1..FORMS {
-        let (f, was) = (form(i), form(i - 1))
-        assert f.from == was.number && f.level > was.level && f.boost > was.boost && body(i).stand() > body(i - 1).stand()
-        assert grown_at(f.level) == i && grown_at(f.level - 1) == i - 1
+        assert opens(i) > opens(i - 1) && gives(i) > gives(i - 1) && body(i).stand() > body(i - 1).stand()
+        assert grown_at(opens(i)) == i && grown_at(opens(i) - 1) == i - 1
     }
-    assert form(HOOZAP).boost == 0 && (body(HOOZAP).stand() - STAND).abs() < 0.0001 && (body(HOOZAP).grown() - 1.0).abs() < 0.001
+    assert gives(HOOZAP) == 0 && (body(HOOZAP).stand() - STAND).abs() < 0.0001 && (body(HOOZAP).grown() - 1.0).abs() < 0.001
 }
 
 test "every form lands on its own feet, and its feet stay on the ground when it changes" {

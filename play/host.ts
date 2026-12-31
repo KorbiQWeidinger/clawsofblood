@@ -5,6 +5,9 @@
 
 /** On a page that shares the game's files the forest stays empty, to try moves in. */
 declare const WILD: boolean;
+/** The way to the game's own page; its files are in a folder of their version, BASE. `own` takes one of them. */
+declare const ROOT: string;
+declare const own: (file: string) => Promise<ArrayBuffer>;
 
 interface Window {
   /** For pictures and tests, with #hold in the address. */
@@ -38,7 +41,7 @@ interface Window {
 (() => {
   const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement;
   const load = async <M extends BloodModule>(file: string) => {
-    const x = (await WebAssembly.instantiate(await (await fetch(`${BASE}${file}?${MARK}`)).arrayBuffer(), {})).instance.exports as unknown as M;
+    const x = (await WebAssembly.instantiate(await own(file), {})).instance.exports as unknown as M;
     x.__wasm_call_ctors?.(); return x;
   };
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
@@ -49,7 +52,7 @@ interface Window {
   const controls = Controls(canvas); Menu.begin(controls);
 
   // The page for trying his moves is this one too, but without the title.
-  const TRY = BASE !== './', shown = () => { started = true; $('hud').hidden = false; };
+  const TRY = ROOT !== './', shown = () => { started = true; $('hud').hidden = false; };
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
@@ -511,7 +514,7 @@ interface Window {
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(me), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
-    ready() { window.flight.ready = true; if (Together.agreed && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },
+    ready() { window.flight.ready = true; if (Together.agreed && !Left.replaced && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },
   };
   let held = 0;
   window.flight = {

@@ -52,6 +52,27 @@ test "he ends at rest, on the ground and as large as Hoovolt is" {
     assert m[STANCE + 2] == LARGE && m[STANCE + 3].abs() < 0.002 && m[STANCE + 4] == 0.0 && m[STANCE + 5] < 0.01
 }
 
+test "a dragon changes in light, both bodies as tall as each other, and ends at rest, on the ground and as large as its form" {
+    let m: [f32; 136] = [0.0; 136]
+    for (step, ratio, size) in [(WAVERN, PUDDRAKE_TALL / WAVERN_SIZE, WAVERN_SIZE), (TSUNAGON, WAVERN_TALL / TSUNAGON_SIZE, TSUNAGON_SIZE)] {
+        for i in 0..=1000 {
+            let _ = see(step, i.to_f32() / 100.0, mut m)
+            assert (m[0] + m[STANCE] - 1.0).abs() < 0.001 && (m[2] - m[STANCE + 2] * ratio).abs() < 0.002 && m[3] == m[STANCE + 3] && m[1] == m[STANCE + 1]
+            if m[0] > 0.0 && m[0] < 1.0 { assert m[1] > 0.99 }
+        }
+        assert (m[STANCE + 2] - size).abs() < 0.0001 && m[STANCE + 3] == 0.0 && m[STANCE + 5] == 0.0
+    }
+}
+
+test "the second step of the dragon begins where the first has ended" {
+    let a: [f32; 136] = [0.0; 136]
+    let b: [f32; 136] = [0.0; 136]
+    assert see(WAVERN, 99.0, mut a) == 1 && see(TSUNAGON, 0.0, mut b) == 1
+    // Where the wave in its tail is does not matter once the tail is still.
+    for k in 0..48 { if k != 12 + 17 { assert (a[STANCE + k] - b[k]).abs() < 0.01 } }
+    for k in 96..100 { assert (a[k] - b[k]).abs() < 0.01 }
+}
+
 test "a snake sheds its skin as one body: as tall, as hot and in the same posture, but for its hood" {
     let m: [f32; 136] = [0.0; 136]
     for (step, taller) in [(SCORCHISS, RAISED), (INFERNACONDA, TOWERS)] {

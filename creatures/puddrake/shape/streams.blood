@@ -1,0 +1,105 @@
+/// The water that Tsunagon carries with it: streams that wind round its neck, body, legs, wings and tail and never stand still,
+/// as if it flew inside a drop.
+///
+/// A stream is a flat rope of water on a screw line round a limb. The mesh only knows the limb: every point stands on its middle
+/// line and hangs on the joints that are there, so the water follows every move. The shader winds it, see `STREAM` in
+/// `look/shaders.blood`. What a point tells it: `normal` is one side of the limb, `spot` the way along it, as long as the stream is
+/// far from the middle; `leaf` how far along the stream and how far round the rope it is, from 0 to 1.
+namespace puddrake
+
+/// One stream: how often it winds round, where it begins, in turns, how wide it is, and how long the limb is there.
+@derive(Copy)
+pub struct Stream { pub turns: f32, pub from: f32, pub wide: f32, pub long: f32 = 1.0 }
+pub const STREAMS: u64 = 12
+
+/// Two round the neck, two round the body down to the tail, one round each leg, right and left, two round each wing.
+/// Those on the left wind the other way, so that both sides mirror each other.
+const WOUND: [[f32; 3]; 12] = [
+    [1.55, 0.05, 0.150], [1.55, 0.55, 0.120], [2.60, 0.20, 0.200], [2.60, 0.70, 0.165],
+    [1.45, 0.30, 0.100], [-1.45, -0.30, 0.100], [1.45, 0.05, 0.100], [-1.45, -0.05, 0.100],
+    [2.40, 0.10, 0.105], [-2.40, -0.10, 0.105], [1.70, 0.60, 0.080], [-1.70, -0.60, 0.080],
+]
+/// How far `u` counts along its limb: from, to.
+const REACH: [[f32; 2]; 12] = [[7.3, 11.0], [7.5, 10.9], [8.3, 0.7], [8.0, 1.0], [0.5, 4.1], [0.5, 4.1], [0.6, 4.1], [0.6, 4.1], [0.15, 2.9], [0.15, 2.9], [1.1, 2.8], [1.1, 2.8]]
+
+/// The middle line of the limb that stream `i` winds round at `t`, how far away the water is there, and what it hangs on.
+priv fn Skin.core(s: Skin, i: u64, t: f32) -> (math.Vec3, f32, Pull) {
+    let p = s.plan
+    let u = mix(REACH[i][0], REACH[i][1], t)
+    if i < 4 {
+        let (at, fat) = along(p.spine, u)
+        // Round the body it keeps clear of the shoulders and draws together behind, like the end of a drop.
+        let far = if i < 2 { fat + 0.12 } else { fat + 0.10 + 0.34 * step01(3.6, 6.2, u) }
+        return (at, far, p.on_spine(u))
+    }
+    if i < 8 {
+        let hind = i >= 6
+        let (at, fat) = along(if hind { p.hind } else { p.fore }, u)
+        let area = if hind { ON_HIND } else { ON_FORE }
+        return (at, fat + 0.075, s.hang(area, at))
+    }
+    if u <= 2.0 {
+        let (at, fat) = along(p.arm, u)
+        return (at, fat + 0.09, s.hang(ON_ARM, at))
+    }
+    // On along the first finger, whose skin it leaves near the tip.
+    let (at, j) = p.wing_ray(0, u - 2.0)
+    (at, mix(p.arm[2][3] + 0.09, 0.05, u - 2.0), Pull { a: FOREARM, b: j, k: step01(2.0, 2.12, u) })
+}
+
+/// All streams with their lengths, for the shader.
+pub fn streams() -> [Stream; 12] {
+    let s = Skin.new(TSUNAGON)
+    let out: [Stream; 12] = [Stream { turns: 0.0, from: 0.0, wide: 0.0 }; 12]
+    for i in 0..STREAMS {
+        let long: f32 = 0.0
+        let before = s.core(i, 0.0).0
+        for k in 1..=24 {
+            let (at, _, _) = s.core(i, k.to_f32() / 24.0)
+            long += at.distance(before)
+            before = at
+        }
+        out[i] = Stream { turns: WOUND[i][0], from: WOUND[i][1], wide: WOUND[i][2], long }
+    }
+    out
+}
+
+/// A point of stream `i` before the shader moves it off the limb: `leaf` says how far along and how far around it is.
+fn Skin.wet(s: Skin, i: u64, t: f32, kind: u8, across: f32) -> Vertex {
+    let (at, far, pull) = s.core(i, t)
+    let (a, _, _) = s.core(i, std.f32.max(0.0, t - 0.02))
+    let (b, _, _) = s.core(i, std.f32.min(1.0, t + 0.02))
+    let way = unit3(b.sub(a))
+    let up = if i < 8 { math.Vec3.Z } else { math.Vec3.Y }
+    // On the spine the side is square to the way in the middle plane, which works even where the neck stands upright.
+    let n = if i < 4 { unit3(v3(0.0, way.z, -way.y)) } else { unit3(up.sub(way.scale(up.dot(way)))) }
+    let left = i >= 4 && i % 2 == 1
+    let m: f32 = if left { -1.0 } else { 1.0 }
+    let pull = if left { Pull { a: twin(pull.a), b: twin(pull.b), k: pull.k } } else { pull }
+    let part = if i < 2 { HEAD } else if i < 4 { BODY } else if i < 8 { FEET } else { WINGS }
+    Vertex { pos: mirrored(at, m), normal: mirrored(n, m), spot: mirrored(way.scale(far), m), kind, part, seed: i.to_f32() / 255.0, leaf: [t, across], pull }
+}
+
+pub fn Mesh.streams(mut c: Mesh, s: Skin) {
+    if s.form != TSUNAGON { return }
+    for i in 0..STREAMS {
+        let rows = if i < 4 { c.pick(84, 40, 20) } else { c.pick(52, 26, 13) }
+        let wide = c.pick(10, 6, 4)
+        let first = c.verts.len().to_u32()
+        for r in 0..=rows { for k in 0..=wide {
+            let _ = c.vertex(s.wet(i, r.to_f32() / rows.to_f32(), STREAM, k.to_f32() / wide.to_f32()))
+        } }
+        // Drops fly along with it, all four corners at one place.
+        let drops = if i < 4 { c.pick(16, 6, 0) } else { c.pick(7, 3, 0) }
+        for d in 0..drops {
+            let four = c.verts.len().to_u32()
+            for k in 0..4u64 { let _ = c.vertex(s.wet(i, (d.to_f32() + dice(d, 20 + i)) / drops.to_f32(), BEAD, k.to_f32() / 3.0)) }
+            for x in [0u32, 1, 2, 1, 3, 2] { c.halo.push(four + x) }
+        }
+        let w = (wide + 1).to_u32()
+        for r in 0..rows.to_u32() { for k in 0..wide.to_u32() {
+            let a = first + r * w + k
+            for x in [a, a + 1, a + w, a + 1, a + w + 1, a + w] { c.halo.push(x) }
+        } }
+    }
+}

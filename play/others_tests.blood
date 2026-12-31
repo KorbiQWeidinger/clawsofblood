@@ -82,3 +82,13 @@ test "somebody on the ground stands and walks on the ground" {
     assert q.all[0].bird.on == .Air
 }
 
+
+test "nobody can claim more health or a higher level than there is" {
+    let b = hoozap_moves.Bird {}
+    let (_, _, young) = unpack(pack(b, Stand { level: 1, most: 5000 }, Coming {}), 0.0, 0.0, 0.0)
+    assert young.level == 1 && young.most == 100
+    let (_, _, old) = unpack(pack(b, Stand { level: 4000, most: 5000 }, Coming {}), 0.0, 0.0, 0.0)
+    assert old.level == LEVELS && old.most == 500
+    let (_, _, true_one) = unpack(pack(b, Stand { level: 11, most: 200 }, Coming {}), 0.0, 0.0, 0.0)
+    assert true_one.level == 11 && true_one.most == 200
+}
