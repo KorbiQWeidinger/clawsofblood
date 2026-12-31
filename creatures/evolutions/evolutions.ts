@@ -10,11 +10,12 @@ const STEPS: { id: number; key: string; line: string; name: string; from: string
   { id: 3, key: 'tsunagon', line: 'puddrake', name: 'Wavern to Tsunagon', from: 'wavern', to: 'tsunagon' },
   { id: 4, key: 'scorchiss', line: 'slizzle', name: 'Slizzle to Scorchiss', from: 'slizzle', to: 'scorchiss' },
   { id: 5, key: 'infernaconda', line: 'slizzle', name: 'Scorchiss to Infernaconda', from: 'scorchiss', to: 'infernaconda' },
+  { id: 6, key: 'scorpeak', line: 'scorpyst', name: 'Scorpyst to Scorpeak', from: 'scorpyst', to: 'scorpeak' },
 ];
 /** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
-const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20] };
+const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20], scorpyst: [-1.45, .95, 0] };
 /** How much further away the camera is for a line that needs more room. */
-const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
+const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, scorpyst: 1.15 };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);

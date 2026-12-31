@@ -1,0 +1,103 @@
+/// Scorpyst becomes Scorpeak. It draws in its legs and claws, and crystals push up out of the rock all round it and close over
+/// it. Light grows inside, beats three times, and the geode breaks: its pieces fly apart, and where the small scorpion hid a
+/// larger one stands up and opens its claws.
+///
+/// The scorpion's `rig` is explained in creatures/scorpyst/rig/rig.blood.
+namespace evolutions
+
+const SCORPEAK_SECONDS: f32 = 7.6
+/// How much larger Scorpeak is than Scorpyst.
+const BROADER: f32 = 1.5
+/// When the crystals begin to rise and when they have closed, and when they break.
+const UPWARD: f32 = 0.9
+const CLOSED: f32 = 2.7
+const BREAK: f32 = 4.7
+
+priv fn scorpeak(t: f32) -> Moment {
+    // It has no room to grow before the crystals break.
+    let grown = ramp(BREAK - 0.1, BREAK + 0.9, t)
+    let back = ramp(0.6, 2.6, t)
+    let size = mix(1.0, BROADER, grown)
+    let heat = ramp(2.0, 2.9, t) * (1.0 - ramp(BREAK, 5.9, t))
+    let there = ramp(3.0, 4.4, t)
+    // Three beats, each stronger.
+    let beat = 0.45 * swell(t, 3.1, 0.22) + 0.7 * swell(t, 3.75, 0.22) + swell(t, 4.4, 0.26)
+    let close = ramp(0.7, 2.2, t) * (1.0 - spring(t - BREAK, 6.0, 5.0))
+    let proud = ramp(5.0, 5.7, t) * (1.0 - ramp(6.4, SCORPEAK_SECONDS, t))
+    let charge = std.f32.min(1.0, ramp(0.2, 1.6, t) * (1.0 - ramp(5.6, 7.2, t)) * 0.8 + 0.2 * beat)
+    let rig: [f32; 28] = [0.0; 28]
+    rig[0] = -0.10 * close + 0.05 * proud
+    rig[1] = 0.10 * proud - 0.05 * close
+    rig[4] = 0.16 * swell(t, 0.5, 0.4) + 0.20 * proud - 0.28 * close
+    rig[7] = 0.10 * close - 0.10 * proud
+    rig[11] = 0.75 * close
+    rig[12] = 0.22 * proud
+    rig[13] = 0.24 * proud
+    rig[15] = 0.35 * proud
+    rig[16] = 0.18 * proud
+    rig[17] = 0.18 * proud
+    rig[19] = 0.30 * proud
+    rig[27] = 0.8 * proud - 0.3 * close
+    let blink = ramp(1.7, 2.2, t) * (1.0 - ramp(4.9, 5.2, t))
+    let old = Stance { there: 1.0 - there, heat, size, charge, blink, rig }
+    // These are metres of its own mesh, and that of the new one is larger.
+    let wide = rig
+    for i in [0u64, 12, 13, 16, 17] { wide[i] = rig[i] * BROADER }
+    let new = Stance { there, heat, size: size / BROADER, charge, blink, rig: wide }
+    let fx: [f32; 32] = [0.0; 32]
+    // The sparks of the snakes' steps, see `burning`.
+    fx[0] = ramp(1.6, 2.6, t) * (1.0 - ramp(4.0, 4.6, t))
+    fx[1] = t - BREAK
+    fx[2] = 0.75
+    fx[3] = 1.05
+    fx[5] = mix(0.75, 1.10, grown)
+    fx[8] = ramp(UPWARD, CLOSED, t)
+    fx[9] = t - BREAK
+    fx[10] = std.f32.min(1.0, 0.35 * ramp(2.6, 4.4, t) + 0.75 * beat)
+    fx[11] = beat
+    Moment {
+        old, new
+        far: mix(4.4, 6.4, back), high: mix(0.45, 0.78, back), round: mix(-0.60, 0.0, ramp(0.0, 6.6, t)), above: mix(0.16, 0.08, grown)
+        glow: std.f32.min(1.0, 0.20 * charge + 0.6 * heat * ramp(BREAK - 0.1, BREAK, t) + 0.35 * beat)
+        fx
+    }
+}
+
+/// How many crystals close round it.
+const WALLS: u32 = 52
+priv fn geode_corners(pass: u32) -> u32 { match pass { 0 => WALLS * 54, 2 => 220 * 6, _ => 0 } }
+priv fn geode_shader(half: u32) -> str { match half { 0 => SHELL_V.clone(), 1 => SHELL_F.clone(), 4 => SPARKS_V.clone(), 5 => SPARKS_F.clone(), _ => "" } }
+
+const SHELL_V: str = """
+out vec3 vW; flat out vec3 vOwn; out vec2 vK;
+void main(){
+  int c=gl_VertexID%54, i=gl_VertexID/54, side=c/9, k=c%9; float n=float(i), s=fx[2].y; vec3 own=vec3(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.))), two=vec3(hash(vec2(n,4.)),hash(vec2(n,5.)),hash(vec2(n,6.)));
+  // One side: two triangles of its wall, and one of its tip.
+  float a=6.2832*(float(side)+(k==1||k==2||k==4||k==7?1.:0.))/6., h=k==0||k==1||k==3?0.:k==8?1.:.72, r=k==8?0.:h==0.?.72:1.;
+  // Three rings: tall ones that meet above it, broad ones that close the gaps, and small ones that lean out.
+  int ring=i<16?0:i<34?1:2; float many=ring==0?16.:18., f=6.2832*(n+(ring==1?.5:0.)+.5*(own.x-.5))/many;
+  float from=ring==0?1.22:ring==1?1.32:1.42, tall=ring==0?mix(1.75,2.05,own.y):ring==1?mix(1.05,1.50,own.y):mix(.35,.75,own.y), lean=ring==0?-.62:ring==1?-.42:.50+.3*own.z, fat=ring==0?.21:ring==1?.24:.12;
+  vec3 out_=vec3(sin(f),0.,cos(f)), up=normalize(vec3(0.,1.,0.)+out_*lean), u=normalize(cross(up,out_)), w=cross(u,up), foot=out_*from-vec3(0.,.12,0.);
+  float late=ring==2?.0:.35*own.z, g=smoothstep(late,late+.6,fx[2].x*(1.+late*.2)); g*=1.+.05*sin(3.14*g);
+  vec3 p=(u*sin(a)+w*cos(a))*r*fat*mix(.5,1.,g)+up*tall*h;
+  // It breaks: every crystal goes its own way, turns, falls, and is gone.
+  if(s>0.){
+    float q=s*(1.+.4*two.x), ax=q*(3.+5.*two.y)*(two.z<.5?-1.:1.); vec3 mid=up*tall*.5, d=normalize(vec3(two.x-.5,.3*(two.y-.5),two.z-.5)); p-=mid; p=p*cos(ax)+cross(d,p)*sin(ax)+d*dot(d,p)*(1.-cos(ax));
+    p*=1.-smoothstep(.35+.5*own.x,.8+.6*own.x,s); p+=mid+(out_*(1.5+1.8*two.y)+vec3(0.,1.6+1.6*own.y,0.))*q-vec3(0.,3.6*q*q,0.);
+  }
+  vW=foot+p; vOwn=vec3(own.x,float(side)/6.,fx[2].z); vK=vec2(h,a); gl_Position=g<=.002||s>1.5?vec4(2.,2.,2.,1.):lens*vec4(vW,1.);
+}
+"""
+
+/// The colours of the crystals it wears, as in creatures/scorpyst/moves/lights.blood.
+const SHELL_F: str = """
+in vec3 vW; flat in vec3 vOwn; in vec2 vK; out vec4 o;
+vec3 gem(float f){ vec3 LIT=kin[5].xyz, DEEP=kin[6].xyz, c=mix(DEEP*.30,DEEP,smoothstep(0.,.30,f)); c=mix(c,mix(DEEP,LIT,.62),smoothstep(.25,.58,f)); c=mix(c,LIT,smoothstep(.50,.80,f)); return mix(c,vec3(1.),smoothstep(.78,1.05,f)*.85); }
+void main(){
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW))), V=normalize(eye-vW), key=normalize(vec3(-.45,.80,.42)); if(dot(n,V)<0.) n=-n; float face=dot(n,key)*.5+.5, vein=vn(vW.xy*5.+vW.z*4.+vOwn.x*9.), u=vK.x;
+  // The light inside comes through where a crystal is thin: at its edges and toward its tip.
+  float e=abs(fract(vK.y/6.2832*6.)-.5)*2., line=smoothstep(.90,1.,e), in_=vOwn.z*(.35+.45*vein+.35*smoothstep(.55,1.,e)+.25*u);
+  float f=.06+.36*face+.16*vOwn.y+.16*vein+.12*smoothstep(.1,1.,u)+.55*in_; f*=mix(.45,1.,smoothstep(-.05,.5,vW.y));
+  vec3 c=gem(f)+kin[5].xyz*(.22*line+.45*pow(1.-max(0.,dot(n,V)),2.5)+.45*in_*in_); c+=vec3(1.)*pow(max(0.,dot(n,normalize(key+V))),30.)*.7; o=vec4(c,1.);
+}
+"""

@@ -6,7 +6,8 @@ namespace magmole
 priv fn numbers() -> str {
     let e = EYE_AT
     let n = NOSE_AT
-    "\n#define JOINTS $JOINTS\nconst vec4 EYE_AT=vec4(${e[0]},${e[1]},${e[2]},$EYE_R); const vec3 NOSE_AT=vec3(${n[0]},${n[1]},${n[2]});\n"
+    let w = PAW
+    "\n#define JOINTS $JOINTS\nconst vec4 EYE_AT=vec4(${e[0]},${e[1]},${e[2]},$EYE_R); const vec3 NOSE_AT=vec3(${n[0]},${n[1]},${n[2]}), PAW=vec3(${w[0]},${w[1]},${w[2]});\n"
 }
 
 const COMMON: str = """
@@ -88,6 +89,11 @@ void main(){
     if(vKind==0&&vAt.z>.80&&vAt.y<.42){
       // The mouth, a line that rises to its corners.
       float x=abs(vAt.x), l=.372+1.6*x*x-.10*x; float line=smoothstep(.0075,.0025,abs(vAt.y-l))*smoothstep(.115,.095,x); mid*=1.-.85*line; light*=1.-.85*line; dark*=1.-.8*line;
+    }
+    // The palm, seen when he lifts a paw: one broad pad and four small ones.
+    vec2 q_=vec2(abs(vAt.x),vAt.z)-PAW.xz; if(vKind==0&&length(q_)<.26&&vAt.z>0.){
+      float d=length((q_-vec2(0.,-.02))/vec2(.105,.070)); for(int i=0;i<4;i++){ float s=float(i)-1.5; d=min(d,length((q_-vec2(s*.060,.098-.012*s*s))/vec2(.027,.032))); }
+      float pad=smoothstep(1.12,.92,d)*smoothstep(.060,.030,vAt.y); mid=mix(mid,vec3(.30,.135,.125),pad); light=mix(light,vec3(.58,.32,.28),pad); dark=mix(dark,vec3(.13,.05,.055),pad);
     }
     vec3 own_=(1.+.14*kin[0].z)*(1.+vec3(.0,.18,-.10)*kin[0].y); mid=dyed(mid*own_); light=dyed(light*own_); dark=dyed(dark);
     if(kin[3].w>1.9){ mid=mid/(.42+mid)*.95; light=light/(.30+light); }

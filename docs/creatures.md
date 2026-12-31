@@ -24,6 +24,19 @@ A later form, such as `creatures/thunderhoo/`, is a package of its own that bega
 
 Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds on them.
 
+## Facts and numbers
+
+`engine/rules/` holds the records that all creatures share. It knows none of them. A creature's package becomes a member of `workspace.blood` to use it.
+
+- **`Form`** (`form.blood`) is one form of a creature: number, name, element, the level that opens it, size, speeds, how high it flies, which ground it never enters, its attacks. A creature answers `form(stage)` with it. What an evolution unlocks is a number there, never an `if` in the rules. What only one creature needs stands in a record of its own beside it.
+- **`Facts`** (`attack.blood`) is one attack: number, name, type, element, level, cost, damage, reach and times.
+- **`Wish`** and **`Spot`** (`near.blood`) are what a creature is asked to do and what a biome says about a place.
+- **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, a second Frost creature, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
+- **An attack of another family is borrowed by its number**, never copied.
+- Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
+
+Hoozap, the dragon and the snake were built before and still have records of their own.
+
 ## Shape
 
 The bird is a mesh of about 100,000 triangles, grown in Blood in this order:
@@ -155,9 +168,21 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 - **A pose is 28 numbers and four paws**, listed at the top of `rig/rig.blood`. A paw is a place, and the leg follows. Number 11 curls him up into a ball.
 - **`moves/` is a second package**, as ignorant of the world as the snakes' one: `Near` says how the ground lies and how far the way is free. He is slow, can't fly and can't go into water.
 - **Two attacks are the fire snakes' own.** Heat Wave and Eruption come from `slizzle_moves`, rules, fires and sounds alike. Only what his body does for them is in his package. Another creature can share an attack in the same way.
-- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell. While he is curled up his stamina must not come back (`Attack.recovers`), or he could stay in there for ever.
+- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell. While he is curled up his stamina must not come back, or he could stay in there for ever: the game has to see to that when he joins it.
 - **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
 - **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
+
+## Scorpyst and Scorpeak
+
+The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in metres and on the height 0. It is not in the game yet. **Proposed**, until Korbi has seen it.
+
+- **`shape/plan.blood` is one table of sizes per form.** Scorpeak is half as large again.
+- **A pose is 36 numbers and the height of the ground under eight feet**, listed at the top of `rig/rig.blood`. The legs make their steps by themselves: number 28 says how many rounds they have made, 29 to 31 how far one takes it.
+- **It walks on any side of the rock** (`moves/crawler.blood`). It has no height but a place, a direction that is up for it, and one that is ahead. The world answers two questions for any point of space: `off`, how far the next rock is (below 0 inside it), and `wet`, whether water is there. A biome that only knows the height of its ground has to learn the first before Scorpyst can walk in it. Where the rock ends in the air it walks round the edge; without rock under it, it falls.
+- **A page draws it in its own directions**: the camera is turned into them, and pose 20 to 22 tell its light which way is up in the world.
+- **Prism Beam and Geode Burst belong together.** A burst leaves five crystals for 14 seconds (`garden.blood`). A beam finds its way through one or two of them, round corners, and takes more with each.
+- **Whoever wants to hurt it asks `Attack.gets_through` first.** Behind the shield of a Geode Guard it is hurt a fifth, and shots fly back.
+- **Quake is Magmole's own**, rules, cracks and sound alike, on whatever side of the rock it stands. Because Magmole's moves are used by another package, their `bundle.blood` lies in `creatures/magmole/`: only a package that nobody needs may read files.
 
 ## Attacks
 

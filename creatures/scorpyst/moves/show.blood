@@ -8,9 +8,12 @@ const WALK: u32 = 1
 const CLIMB: u32 = 2
 const SHORE: u32 = 3
 
+/// Said instead of an attack when a Wall Dart lands, which has a sound of its own.
+const LANDS: u32 = 1
+
 /// What `see` writes. First 32 numbers: where it is, and its directions to its left, up and ahead; where the camera looks and how
 /// many metres wide the picture has to be; the speed; where the water begins; how many lines there are of light, crystals,
-/// fires, stones; the damage that was done; the attack whose sound begins now; how many targets and how many blocks there are.
+/// fires, stones; the damage that was done; the attack whose sound begins now, or `LANDS`; how many targets and how many blocks there are.
 /// Then the targets, five numbers each: their place, the seconds since they were hit and how hard. Then the blocks, the pose and
 /// the four lists of lines.
 const SEEN: u64 = 32 + 16 + 24 + 44 + 144 * 4
@@ -102,6 +105,7 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let was = s.attack.time
         let held = s.attack.busy()
         s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, d)
+        if s.attack.kind == WALL_DART && just(was, s.attack.time, s.attack.lands()) { s.cry = LANDS }
         if !held { s.it.step(asked(s), { p => room.off(p) }, { p => room.wet(p) }, d) }
         s.garden.step(d)
         for i in 0..s.many {

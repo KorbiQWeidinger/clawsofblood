@@ -6,6 +6,8 @@ declare const BASE: string;
 declare const MARK: string;
 /** The number of the rules online, from net/words.blood. Pages with another one do not meet. */
 declare const NET: number;
+/** The number of the rules a step in progress is judged by, `RULES` in play/kept.blood. */
+declare const RULES: number;
 /** `world`, or the one thing the page shows. */
 declare const SHOW: string;
 

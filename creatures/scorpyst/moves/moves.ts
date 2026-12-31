@@ -12,6 +12,8 @@ declare const SCORPION_MOVES: string;
     const x = (await WebAssembly.instantiate(bytesOf(SCORPION_MOVES), {})).instance.exports as unknown as ScorpystMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.scorpyst_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
     const gems = program(0), lights = program(2), room = program(4), stones = program(10), cracks = program(12), fires = program(20), rock = program(24), none = gl.createVertexArray();
+    /** What each attack sounds like, by its number in book.blood. 1 is the moment when a Wall Dart lands. */
+    const CRIES: Record<number, string> = { 1: 'scorpyst.land', 83: 'magmole.quake', 144: 'scorpyst.beam', 145: 'scorpyst.dart', 146: 'scorpyst.burst', 147: 'scorpyst.spike', 148: 'scorpyst.guard' };
     // `id` is the number in show.blood, for attacks the one in the book.
     const LIST = [{ id: 0, key: 'rest', name: 'Rest' }, { id: 1, key: 'walk', name: 'Walk and run' }, { id: 2, key: 'climb', name: 'Walls and ceilings' }, { id: 3, key: 'water', name: 'At the water' }];
     for (let i = 0, id = 0; (id = x.scorpyst_moves_number(i)); i++) LIST.push({ id, key: read((at, n) => x.scorpyst_moves_book(i, 1, at, n)), name: read((at, n) => x.scorpyst_moves_book(i, 0, at, n)) });
@@ -23,9 +25,9 @@ declare const SCORPION_MOVES: string;
     const start = () => { if (id) x.scorpyst_moves_end(id); id = x.scorpyst_moves_start(move.id, stage); if (!id) throw Error('no such move'); };
     const go = (dt: number) => {
       for (let left = dt; left > 0; left -= .1) { x.scorpyst_moves_go(id, Math.min(left, .1)); if (!x.scorpyst_moves_see(id, at, SEEN)) throw Error('the move is gone'); }
-      seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt;
+      seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; if (seen[23] && !Inspect.held) window.Sound?.play(CRIES[seen[23]]);
     };
-    start(); go(1 / 60);
+    start(); go(1 / 60); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
 
     const home = { yaw: 1.0, pitch: .16, far: 10, focus: [0, 0, 0] as Vec3 };
     type Frame = [left: Vec3, up: Vec3, ahead: Vec3];
