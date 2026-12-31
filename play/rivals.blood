@@ -103,6 +103,7 @@ fn Other.stands(mut o: Other, s: Stand) {
             o.meets = 1.0
             // It was used up by somebody I don't see, such as a wild one of his.
             if o.me.shield.stands() { o.me.shield.burst() }
+            o.me.lasting.shows()
         }
         o.me.health = health
     }
@@ -114,6 +115,7 @@ fn Other.passes(mut o: Other, dt: f32) {
     o.angry += dt
     o.me.since += dt
     o.me.shield.wait(dt)
+    o.me.lasting.wait(dt)
     o.me.stunned -= dt
     o.me.proof -= dt
     if !o.me.alive() { o.me.gone += dt }
@@ -165,10 +167,11 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
         if apart(b, o.bird) > h.of.reach + hoozap_moves.LINK * (i + 1).to_f32() + DRIFT { h.more[i] = 0 } else { o.angry = 0.0 }
     }
     if !o.attack.over() {
-        let i: u64 = if o.past[0].over() || !o.past[1].over() && o.past[0].mark < o.past[1].mark { 0 } else { 1 }
+        let i: u64 = if o.past[0].left() <= o.past[1].left() { 0 } else { 1 }
         o.past[i] = o.attack
     }
     o.attack = hoozap_moves.Attack.heard(o.bird, h)
+    o.attack.might *= o.me.lasting.ambush(h.kind)
 }
 
 /// How far he has come apart, on a jump or for good.
@@ -187,6 +190,7 @@ pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_
             q.all[i].me.gone = 0.0
             q.all[i].me.health = 0
             q.all[i].me.shield.end()
+            q.all[i].me.lasting.end()
             q.all[i].me.by = w[1]
             // He says that it was me, and I have struck at him.
             return w[1] == me && q.all[i].angry < WALKS_OUT * 2.0
@@ -247,6 +251,7 @@ priv fn Other.seems_hit(mut o: Other, hurt: i32) {
     o.me.since = 0.0
     o.me.met = 1.0
     o.guess = GUESS
+    o.me.lasting.shows()
 }
 
 /// My attack `mark` has reached `who`, on my screen, where I am at `b`. Returns how much of it his shell throws back at me.
@@ -285,7 +290,7 @@ pub fn Others.seen(q: Others, b: hoozap_moves.Bird, who: u32) -> Vec<Seen> {
     let all: Vec<Seen> = []
     for o in q.all {
         let new = o.attack.time < hoozap_moves.APART
-        all.push(Seen { who: o.me.who, bird: o.bird, far: apart(b, o.bird), friend: false, foe: if o.angry < ANGRY { PLAYER } else { 0 }, ready: o.ready(), mark: if new { o.attack.mark } else { 0 }, aimed: if o.attack.aimed == who { PLAYER } else { o.attack.aimed } })
+        all.push(Seen { who: o.me.who, bird: o.bird, far: apart(b, o.bird), friend: false, foe: if o.angry < ANGRY { PLAYER } else { 0 }, ready: o.ready(), hid: o.me.lasting.hides(), mark: if new { o.attack.mark } else { 0 }, aimed: if o.attack.aimed == who { PLAYER } else { o.attack.aimed } })
     }
     all
 }
