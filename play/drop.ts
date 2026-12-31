@@ -1,6 +1,7 @@
 // The drop of blood on the home screen. It grows while the world loads, hangs from a claw in the dark, and the living creature is
 // seen inside. Whoever severs it, with a finger, the mouse, a key or a button, lets it fall, and the next drop that swells
-// holds another creature of theirs. At the start one falls into it. How blood flows and looks is in engine/drops.
+// holds another creature of theirs. At the start one falls into it. After a defeat the one who was lost hangs in it, and
+// severing it is the farewell (play/title.ts). How blood flows and looks is in engine/drops.
 
 /** What the drop has to know about the game. */
 type DropGame = {

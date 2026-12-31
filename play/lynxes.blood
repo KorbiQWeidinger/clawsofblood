@@ -256,15 +256,8 @@ fn discharge(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
             if !mine || a.landed >= joltlynx_moves.CLAWS { return .Nothing }
             a.now = [l.x, l.y, l.z]
             let s = spark(a)
-            let hits: i32 = 0
-            let missed = false
-            while a.landed < joltlynx_moves.CLAWS && a.time >= s.lands(a.landed) {
-                if (s.finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
-                a.landed += 1
-            }
-            if hits == 0 && !missed { return .Nothing }
-            if hits == 0 || l.evade >= 1.0 { return .Missed }
-            l.lose(std.f32.round((a.of.hurt * hits).to_f32() / joltlynx_moves.CLAWS.to_f32() * a.force(l)).to_i32(), math.Vec3.new(0.0, 0.0, 0.0), 0.0)
+            let (hits, missed) = volley(mut a, joltlynx_moves.CLAWS, s.finds, false, { i => s.lands(i) })
+            lands_on(a, hits, missed, joltlynx_moves.CLAWS, math.Vec3.new(0.0, 0.0, 0.0), 0.0, mut l)
         },
         _ => a.ball_near(mine, mut l),
     }

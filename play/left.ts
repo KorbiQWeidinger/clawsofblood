@@ -37,6 +37,8 @@ const Left = (() => {
     get replaced() { return replaced; },
     /** He has chosen to play here again. */
     here() { replaced = false; try { sessionStorage.removeItem(GONE); } catch { /* As above. */ } },
+    /** He is back at the home screen: loading the page again begins there. */
+    home() { if (real) try { sessionStorage.removeItem(GAME); } catch { /* As above. */ } },
     /** That fight is over for him. */
     over(side: number) { fight(side, null); },
   };
