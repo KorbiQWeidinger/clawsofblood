@@ -34,6 +34,10 @@
       ],
     },
     {
+      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Strong', 'A deep blow with a hard edge, and cracks that break away from it.'], ['Weak', 'A dull pat, and a fizzle that goes out.']],
+    },
+    {
       title: 'Hoozap charges', word: 'charge', kind: 'Hoozap', first: 9, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Rising purr', 'A purr in his chest that climbs, with sparks that come faster and faster.']],
     },

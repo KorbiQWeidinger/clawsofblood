@@ -66,6 +66,8 @@ var Sound = (() => {
     'hoozap.volley': { id: 18, when: 'The Feather Volley', level: .8, strength: .8, metres: 5, gap: .2 },
     'hoozap.burst': { id: 19, when: 'The Storm Burst', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.bolt': { id: 20, when: 'The Lightning Strike', level: 1, strength: .8, metres: 5, gap: .3 },
+    'hit.strong': { id: 25, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hit.weak': { id: 26, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
     'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
