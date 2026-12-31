@@ -372,3 +372,20 @@ test "whoever runs into the roots of a tree comes out again, and only snakes lie
     }
     assert on > 60
 }
+
+test "in the air the stick steers the lunge" {
+    for (go, flap, dive, low, high) in [(0.0f32, 0.0f32, 0.0f32, 1.25f32, 1.35f32), (0.5, 0.0, 0.0, 0.9, 1.0), (1.0, 0.0, 0.0, 0.55, 0.65), (1.0, 1.0, 0.0, 1.25, 1.35), (1.0, 0.0, 1.0, -1.0, -0.9)] {
+        for aim in [0.4f32, -1.9] {
+            let (b, m, floor) = snake_at(7, 0.0, 0.0)
+            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+            m.air = true
+            m.snake.y += 14.0
+            b.y += 14.0
+            let a = hoozap_moves.Attack {}
+            assert lunge(m, mut b, mut a, hoozap_moves.Wish { go, aim, flap, dive }, mut floor, [])
+            let up = std.f32.asin(a.way.y)
+            assert up > low && up < high
+            assert go < 0.1 || std.f32.sin(std.f32.atan2(a.way.x, -a.way.z) - aim).abs() < 0.01
+        }
+    }
+}
