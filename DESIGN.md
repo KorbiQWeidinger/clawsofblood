@@ -125,13 +125,13 @@ flowchart LR
 
 **Decided**:
 
-- Three circles at the top right, in this order: **level, stamina, health**.
-- Each circle has a number in it and a ring round it, and at the ring a small sign: an arrow up for the level, a flash for stamina, a drop for health. (The signs are Claude's choice.) The ring shows how much is there: experience towards the next level, stamina left, health left.
-- The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
-- In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
+- Three drops of blood at the top right, in the look of the drop on the title, in this order: **level** (gold), **stamina** (green), **health** (red). What is lost drips out below, falls a little way and dissolves (Korbi, 31 December 2026).
+- Each drop has a number in it and above that a small sign: an arrow up for the level, a flash for stamina, a cross for health. (The signs and the colours are Claude's choice.) How full it is shows how much is there: experience towards the next level, stamina left, health left.
+- The drops show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
+- In the menu your creature stands above bars instead of drops, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones, and in a fight it mostly loses, see [Fighting](#fighting).
 - Online a slight, steady light in the yellow of the level on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
-- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. It lights up white and red while its owner glows before a strike, and an enemy who is not your target gets a circle for that moment. The circle of one that comes for you is there from 130 metres on, at the edge on his side. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side. The further away he is, the smaller it is, so whoever runs away sees whether he gains ground.
+- A flying enemy that comes near shows its level and health in a small drop of blood above it for about three seconds, one enemy at a time, and again when it is hit. It lights up white and red while its owner glows before a strike, and an enemy who is not your target gets a drop for that moment. The drop of one that comes for you is there from 130 metres on, at the edge on his side. The drop of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side. The further away he is, the smaller it is, so whoever runs away sees whether he gains ground.
 
 This replaces the two curved particle bars.
 
@@ -169,7 +169,7 @@ This replaces the wheel and switching in the middle of a fight.
 - The first levels are quick and the last ones long: about 23 fights to level 15, 110 to level 40 and 1,000 to level 100.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks come with levels, next to the six values: Static Feather at level 5, Storm Dive at 10, Static Shield at 20 and Chain Lightning at 30, see [Fighting](#fighting).
-- You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
+- You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its drop, so a fight is never interrupted.
 - An animal evolves at levels 15 and 40. It happens by itself in the world, as soon as a fight is over, and takes about ten seconds in which nobody can attack you and you cannot steer.
 - Whoever is past these levels already evolves soon after coming into the world, one step after the other.
 - The second form adds 5 to health, stamina and attack and the third 10, still at most 100 each. Speed and recovery stay as they are.
@@ -181,7 +181,7 @@ This replaces the wheel and switching in the middle of a fight.
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move.
-- Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
+- Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina drop turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
 - **An attack comes after a slight delay**, in which a combination can go on. The quicker your creature, the shorter the delay.
 - **Whoever is idle loses four of five fights** (Korbi, 30 December 2026), at every level, so that nobody rises by leaving the game alone.
@@ -205,8 +205,8 @@ This replaces the wheel and switching in the middle of a fight.
 | Frost | Water, stone | it freezes the water and cracks the rock |
 
 - **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
-- **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
-- **A miss shows too** (Korbi, 31 December 2026): whoever strikes at somebody and hits nobody shakes his head, and the circle of the one he missed has a small `miss` in place of the level for a moment, green when it is good for you and red when it is bad. It counts for every creature and every attack.
+- **A hit shows it** (Korbi, 31 December 2026): the drop of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
+- **A miss shows too** (Korbi, 31 December 2026): whoever strikes at somebody and hits nobody shakes his head, and the drop of the one he missed has a small `miss` in place of the level for a moment, green when it is good for you and red when it is bad. It counts for every creature and every attack.
 - **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
 - **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Every creature always has at least one that works. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
 
@@ -240,7 +240,7 @@ This replaces the wheel and switching in the middle of a fight.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
 - **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. Until you are level 3, those of a higher level than yours only fight back. From level 4 on a wild one has all its health, and it dodges and flees more often with each level.
-- **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its circle stays on, the camera looks toward it, also up and down, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges. Whoever steers away for more than half a second gets away: for 4 seconds nothing turns him or his view back, unless he strikes.
+- **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its drop stays on, the camera looks toward it, also up and down, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges. Whoever steers away for more than half a second gets away: for 4 seconds nothing turns him or his view back, unless he strikes.
 - **Only those who are a match for you come for you.** Young families and ancient ones only fight back, and so do the small ones in the first 100 seconds after hatching, so you choose whether to take on an ancient one, and it is worth up to three times the experience. Beginners meet nobody more than two levels above them, and that grows with their level.
 - **A soft shaft of light stands over every nest where somebody is at home**, in the colour of the lightning of one who lives there, taller and brighter over strong families. So there is always somewhere to go. It is not there in a fight and fades when you are near.
 - When nobody has fought you for 9 seconds and you have not just run away, the nearest bold one within 160 metres comes for you, and where nobody can come, after 14 seconds somebody new does who is at home there, from 125 metres ahead of you. One without wings comes from 80 metres away, from behind when you are on the ground. Whoever comes is faster than you until he has met you, and when he is not there after 20 seconds, it is somebody else's turn. Whoever only flew past you without a blow has not been in a fight, so the next one may come after 6 seconds. Whoever has just come into the world is left alone for 4 seconds.
@@ -402,7 +402,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |
 | Switching control | The menu | ~~[Wheel, opened by holding a button](design/images/look-switching.jpg)~~; ring of animals in the world; row of portraits |
-| Health and stamina | Three circles with level, stamina and health | ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
+| Health and stamina | Three drops of blood with level, stamina and health | ~~Three circles~~; ~~[Two curved particle bars](design/images/look-bars.jpg)~~; heart ring; heartbeat line |
 | Overall look | [Cinematic storm](design/images/look-gameplay.jpg) | Bright storybook; world of light points |
 | Title screen | The name as claw cuts of clear glass blood, and your creature in its biome inside a drop of blood that can be severed | ~~Eye to eye in front of a name of bleeding glass letters~~; ~~Brushed letters~~; ~~Dark metal letters~~; ~~[Red lightning that spreads through the ground like blood vessels](design/images/look-title.jpg)~~; Pulse through a valley; beating heart; lightning that becomes animals; red veins; red river; falling drop |
 | Level and abilities screen | [Abilities circling your animal](design/images/look-level.jpg), to be looked at again with the new menus | Menus with panels; veins of light; swirling orbs; lightning tree |
