@@ -1,0 +1,80 @@
+/// Checks the built mantis and its packed form, which the shaders trust blindly.
+namespace preysicle
+
+test "every vertex is finite, of a known material and part, has a direction and hangs on a joint that exists" {
+    for detail in 0..3 {
+        let c = grow(detail)
+        for p in c.verts {
+            assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 6.0
+            let known = false
+            for k in [GARNET, MASK, ICE, EDGE, PANE, EYE, GLINT] { if p.kind == k { known = true } }
+            assert known && p.part <= FEET && p.joint < JOINTS
+            assert p.kind == GLINT || (p.normal.length_sq() - 1.0).abs() < 0.01
+            assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+        }
+    }
+}
+
+test "every index points at a vertex, three to a triangle, and less detail has fewer" {
+    let last: u64 = 90000 * 3
+    for detail in 0..3 {
+        let c = grow(detail)
+        assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.index.len() < last
+        last = c.index.len()
+        for i in c.index { assert c.verts[i.to_u64()].kind < GLINT }
+        assert c.halo.len() % 3 == 0
+        for i in c.halo { assert c.verts[i.to_u64()].kind == GLINT }
+    }
+}
+
+test "it stands on its soles" {
+    let low: f32 = 0.0
+    for p in grow(0).verts { low = std.f32.min(low, p.pos.y) }
+    assert (low + SOLES).abs() < 0.03
+}
+
+test "at rest nothing moves" {
+    let still: [f32; 36] = [0.0; 36]
+    let at = joints()
+    let all = pose(still, 0.0)
+    for i in 0..JOINTS { assert all[i].of(at[i]).distance(at[i]) < 0.06 && all[i].q.w.abs() > 0.99 }
+}
+
+test "whatever its body does, its feet stay where they are" {
+    let r: [f32; 36] = [0.0; 36]
+    r[0] = -0.45
+    r[1] = 0.15
+    r[3] = 0.20
+    r[4] = -0.5
+    r[7] = 0.7
+    let at = joints()
+    for i in 0..20 {
+        let all = pose(r, i.to_f32() * 0.37)
+        // The last joint of a leg is its ankle, the foot hangs half a unit below it.
+        for leg in 0..4 {
+            let j = LEG + leg * 3 + 2
+            let foot = vec(LEGS[leg / 2][3])
+            if at[j].x < 0.0 { foot.x = -foot.x }
+            assert all[j].of(foot).distance(foot) < 0.05
+        }
+    }
+}
+
+test "looks are as rare as the table says, and colours follow from the number" {
+    let seen: [u64; 5] = [0; 5]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..5 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert traits_of(4821) == traits_of(4821) && traits_of(4821) != traits_of(0) && traits_of(0)[0] == 1.0
+}
+
+test "a buffer that is too small is refused, and every shader is there" {
+    let words: [u32; 8] = [0; 8]
+    let counts: [u32; 3] = [0; 3]
+    assert build_form(0, 2, mut words, mut counts) == 0 && counts[0] > 0
+    let text: Vec<u8> = Vec.filled(65536, 0u8)
+    for id in 0u32..5 { assert shader_text(id, mut text) > 100 }
+    assert shader_text(9, mut text) == 0
+}
