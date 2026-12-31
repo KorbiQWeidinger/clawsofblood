@@ -349,7 +349,8 @@ const AIR_F: str = """
 precision highp float;
 in vec2 vK; in float vA; in vec3 vC; out vec4 o;
 void main(){
-  if(vA<-99.){ float a=1.-vK.x*vK.x; o=vec4(vC*(-100.-vA)*a*a*a*pow(1.-vK.y,1.6),1.); return; }
+  // At its very top a pixel can lie a hair above 1. The power of a number below 0 would be no number, and glares as a white ball.
+  if(vA<-99.){ float a=1.-vK.x*vK.x; o=vec4(max(vec3(0.),vC*(-100.-vA)*a*a*a*pow(max(0.,1.-vK.y),1.6)),1.); return; }
   if(vA<-9.){ float r=min(1.,dot(vK,vK)); o=vec4(vC*(-10.-vA)*(.45*pow(1.-r,3.)+.55*pow(1.-r,12.)),1.); return; }
   if(vA<0.){ float r=min(1.,dot(vK,vK)), f=pow(1.-r,4.)*(.2+1.8*r); o=vec4(vC*-vA*f,1.); return; }
   float a=1.-abs(vK.x), b=1.-vK.y*vK.y; o=vec4(vC*vA*a*b*b*1.35,1.); }

@@ -98,8 +98,6 @@ never `/tab.png`.
 - `workspace.blood`: the Blood packages that use each other. A package that is a member names no `toolchain` of its own.
 - `engine/rules/`: what all creatures, attacks and biomes have in common: their records, numbers and elements. See `docs/creatures.md`.
 - `engine/inspect/`: the page every creature and biome asset can use to be looked at alone. `inspect.ts` says what it needs.
-- `earlier/`: first versions, kept as code without a page: Hoozap and Voltwood from particles, and a page that switches Hoozap between triangles,
-  particles and a mix of both. Nothing new builds on them. The particle Voltwood still uses the module of the biome.
 - `sounds/sound.ts`: how every page plays sounds. It becomes `/assets/sounds/sound.js`, holds the one list of what is heard when, and its top says how
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
