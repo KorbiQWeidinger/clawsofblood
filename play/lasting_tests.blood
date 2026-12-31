@@ -1,0 +1,120 @@
+namespace play
+
+/// Attack `kind` as it is after `time` seconds, the `n`-th of somebody.
+priv fn after(kind: u32, time: f32, n: u64) -> hoozap_moves.Attack {
+    let of = if kind <= hoozap_moves.KINDS { facts(kind) } else if rules.family_of_attack(kind) == 6 { hoozap_moves.numbers(flurrup_moves.facts(kind)) } else { hoozap_moves.numbers(preysicle_moves.facts(kind)) }
+    hoozap_moves.Attack { kind, of, mark: 7 * 4294967296 + n, time, before: time }
+}
+const HERE: hoozap_moves.Bird = hoozap_moves.Bird { x: 0.0, y: 60.0, z: 0.0 }
+
+test "a guard halves every hit as long as it stands, at any frame rate and whatever he does meanwhile" {
+    for rate in [20.0f32, 60.0, 144.0] {
+        let f = Fighter { who: 3 }
+        for k in 0..(rate * 7.0).to_u32() {
+            let t = (k + 1).to_f32() / rate
+            f.rest(1.0 / rate)
+            // After two seconds he does something else.
+            f.rises(if t < 2.0 { after(flurrup_moves.SHARD_RING, t, 1) } else { after(hoozap_moves.VOLLEY, t - 2.0, 2) })
+            let l = f.life(HERE, hoozap_moves.Attack {})
+            let stands = t > 0.3 && t < 5.3
+            if (t - 0.3).abs() < 0.06 || (t - 5.3).abs() < 0.06 { continue }
+            let a = hoozap_moves.Attack { kind: hoozap_moves.STRIKE }
+            assert a.takes(l, 50) == (if stands { a.takes(l.unguarded(), 50) / 2 } else { a.takes(l.unguarded(), 50) })
+        }
+    }
+}
+priv fn hoozap_moves.Life.unguarded(l: hoozap_moves.Life) -> hoozap_moves.Life { hoozap_moves.Life { through: 1.0, ..l } }
+
+test "whoever is beaten keeps neither guard nor veil nor cold" {
+    let f = Fighter { who: 3 }
+    f.rises(after(preysicle_moves.CLEAR_ICE, 1.0, 1))
+    f.rises(after(flurrup_moves.SHARD_RING, 1.0, 2))
+    f.feels(after(flurrup_moves.FROST_HOWL, 1.0, 3))
+    let _ = f.suffer(9, 9 * 4294967296 + 1, 10000)
+    assert !f.alive() && !f.lasting.hides() && f.lasting.pace(HERE) == 1.0 && f.life(HERE, hoozap_moves.Attack {}).through == 1.0
+}
+
+test "a guard before him covers only the side he looks to" {
+    for yaw in [0.0f32, 1.0, -2.5] {
+        let l = Lasting { guards: 1.0, through: 0.2, open: std.f32.cos(1.25) }.guard(hoozap_moves.Life {}, yaw)
+        for off in [0.0f32, 0.6, 1.2, 1.3, 2.0, 3.1, -1.2, -1.3] {
+            let (s, c) = std.f32.sin_cos(yaw + off)
+            assert l.bears([(s * 5.0).to_f64(), 0.0, (-c * 5.0).to_f64()]) == (if off.abs() < 1.25 { 0.2 } else { 1.0f32 })
+        }
+    }
+}
+
+test "nobody can aim at him while he is hidden, until he strikes or is hit" {
+    for kind in [flurrup_moves.WHITEOUT, preysicle_moves.DECOY_STEP, preysicle_moves.CLEAR_ICE] {
+        let f = Fighter { who: 3 }
+        f.rises(after(kind, 0.02, 1))
+        assert !f.lasting.hides()
+        f.rises(after(kind, 1.0, 1))
+        assert f.lasting.hides() && f.life(HERE, hoozap_moves.Attack {}).hid
+        let foe = hoozap_moves.Bird { z: 10.0, ..HERE }
+        let lives: [hoozap_moves.Life] = [f.life(HERE, hoozap_moves.Attack {})]
+        assert plan(hoozap_moves.Attack {}, hoozap_moves.VOLLEY, foe, hoozap_moves.Wish {}, lives, 0).aimed == 3
+        assert plan(hoozap_moves.Attack {}, hoozap_moves.VOLLEY, foe, hoozap_moves.Wish {}, aimable(lives), 0).aimed == 0
+        // What reaches all around finds him all the same.
+        let burst = hoozap_moves.Attack { kind: hoozap_moves.SHOCK, mark: 5, from: [0.0, 60.0, 2.0], time: 0.5, before: 0.4 }
+        let l = lives[0]
+        assert strike(mut burst, mut l) is .Hit { hurt: _, push: _, stun: _ }
+        let hit = f
+        let _ = hit.suffer(9, 9 * 4294967296 + 1, 10)
+        hit.rises(after(kind, 1.1, 1))
+        assert !hit.lasting.hides()
+        f.rises(after(hoozap_moves.VOLLEY, 0.01, 2))
+        assert !f.lasting.hides()
+        // The old one is still seen for a while, and does not hide him again.
+        f.rises(after(kind, 1.5, 1))
+        assert !f.lasting.hides()
+    }
+}
+
+test "hiding ends by itself, and what comes out of it takes more" {
+    for (kind, lasts) in [(flurrup_moves.WHITEOUT, flurrup_moves.SNOW_STANDS), (preysicle_moves.DECOY_STEP, preysicle_moves.DECOY_HIDES), (preysicle_moves.CLEAR_ICE, preysicle_moves.CLEAR_LASTS)] {
+        let f = Fighter {}
+        let w = after(kind, 0.0, 1).of.windup
+        for k in 1..900u32 {
+            let t = k.to_f32() / 60.0
+            f.rest(1.0 / 60.0)
+            f.rises(after(kind, t, 1))
+            if (t - w).abs() > 0.02 && (t - w - lasts).abs() > 0.02 { assert f.lasting.hides() == (t > w && t < w + lasts) }
+            let wolf = kind == flurrup_moves.WHITEOUT
+            let on = f.lasting.hides()
+            assert f.lasting.ambush(kind) == 1.0
+            assert f.lasting.ambush(preysicle_moves.TWIN_SCYTHES) == (if !on { 1.0 } else if wolf { 1.4 } else { 1.5f32 })
+            assert f.lasting.ambush(hoozap_moves.VOLLEY) == (if on && wolf { 1.4 } else { 1.0f32 })
+        }
+    }
+}
+
+test "whoever is hit by the cold is slower for three seconds, and an owl does not fall from it" {
+    for kind in [flurrup_moves.FROST_HOWL, preysicle_moves.FROST_FAN] {
+        let f = Fighter {}
+        let b = hoozap_moves.Bird { y: 80.0, speed: 9.0 }
+        assert f.lasting.pace(b) == 1.0
+        f.feels(after(kind, 1.0, 1))
+        assert f.lasting.pace(hoozap_moves.Bird { on: .Ground, ..b }) < 0.6 && f.lasting.pace(b) > 0.7
+        for k in 0..240 {
+            f.rest(1.0 / 60.0)
+            let quick = b.swift
+            b.swift *= f.lasting.pace(b)
+            b.step(hoozap_moves.Wish { flap: if k % 60 < 30 { 1.0 } else { 0.0 } }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, 1.0 / 60.0)
+            b.swift = quick
+            assert !b.stalled
+        }
+        assert f.lasting.pace(b) == 1.0 && b.y > 72.0
+    }
+}
+
+test "a long attack stays while quick ones follow it" {
+    let b = HERE
+    let s = hoozap_moves.Strikes { now: after(flurrup_moves.SHARD_RING, 1.0, 1) }
+    for _ in 0..4 {
+        b.stamina = 1.0
+        assert s.begin(mut b, s.now.plan(hoozap_moves.VOLLEY, b, hoozap_moves.Wish {}, []), 0, 100.0)
+        for _ in 0..30 { let _ = s.step(mut b, 1.0 / 60.0) }
+        assert s.made(7 * 4294967296 + 1).kind == flurrup_moves.SHARD_RING
+    }
+}
