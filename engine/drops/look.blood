@@ -70,7 +70,10 @@ vec4 at(int i, float y){
   if(s<.5){ float t=s; vec2 m=.5*(a+b); v=mix(a,m,t*2.); d=(m-a)*2.; }
   else if(s>62.5){ float t=(63.-s); vec2 m=.5*(b+c); v=mix(c,m,t*2.); d=(c-m)*2.; }
   else { vec2 l=.5*(a+b), r=.5*(b+c); float t=f+.5; v=mix(mix(l,b,t),mix(b,r,t),t); d=2.*mix(b-l,r-b,t); }
-  d*=63./(p.y-p.x); return vec4(max(v.x,0.),d.x,v.y,d.y);
+  d*=63./(p.y-p.x);
+  // What springs back after a cut would lie flat below the claw. It hangs from the tip, so it widens from there.
+  if(i==0){ float r=.30+1.5*max(0.,y-p.x), k=.01+.9*max(0.,y-p.x), h=clamp(.5+.5*(r*r-v.x)/k,0.,1.); v.x=mix(r*r,v.x,h)-k*h*(1.-h); d.x=mix(3.*r,d.x,h); }
+  return vec4(max(v.x,0.),d.x,v.y,d.y);
 }
 
 vec3 behind(vec2 p){
