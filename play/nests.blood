@@ -65,9 +65,30 @@ pub fn Nest.bed(n: Nest, k: u64) -> (f64, f64, f64) {
     (n.x + (c * r).to_f64(), n.y + 0.46, n.z + (s * r).to_f64())
 }
 
-/// The level of Hoozap `seed` when the players around are at level `near`: most often theirs, sometimes one less or up to
-/// two more, but never below 1 or above the highest. It is given once, when he comes into the world.
-pub fn level_of(seed: u32, near: f32) -> u32 {
-    let step = [-1.0f32, 0.0, 0.0, 0.0, 1.0, 1.0, 2.0][(voltwood.hash(seed.to_i64(), 1, voltwood.WORLD + 7603) % 7).to_u64()]
-    std.f32.clamp(std.f32.round(near) + step, 1.0, LEVELS.to_f32()).to_u32()
+/// What kind of family lives at home `home`, a nest's family or a loner's own number: 0 young ones, 1 those of the players'
+/// own level, 2 strong ones, 3 ancient ones. So whoever flies on meets easy and hard ones, and a nest keeps its kind.
+pub fn rank(home: u32) -> u32 {
+    let k = voltwood.hash(home.to_i64(), 2, voltwood.WORLD + 7603) % 100
+    if k < 27 { 0 } else if k < 80 { 1 } else if k < 95 { 2 } else { 3 }
+}
+
+/// The level of Hoozap `seed` from `home` when the players around are at level `near`. The kind of his family gives how far
+/// it is from theirs. Beginners meet nobody more than two above them, and that grows with their level up to ten. It is given
+/// once, when he comes into the world.
+pub fn level_of(seed: u32, home: u32, near: f32) -> u32 {
+    let k = voltwood.hash(seed.to_i64(), 1, voltwood.WORLD + 7603)
+    let step = match rank(home) {
+        0 => -2.0 - (k % 3).to_f32()
+        1 => (k % 3).to_f32() - 1.0
+        2 => 3.0 + (k % 3).to_f32()
+        _ => 6.0 + (k % 5).to_f32()
+    }
+    std.f32.clamp(std.f32.round(near) + std.f32.min(step, std.f32.max(2.0, std.f32.floor(0.6 * near + 1.0))), 1.0, LEVELS.to_f32()).to_u32()
+}
+
+/// How much larger or smaller than usual one of this level is when the players around are at level `near`, so that a
+/// dangerous one is known before his level can be read.
+pub fn stature(level: u32, near: f32) -> f32 {
+    let d = level.to_f32() - near
+    1.0 + 0.40 * hoozap_moves.smooth(2.0, 7.0, d) - 0.14 * hoozap_moves.smooth(1.0, 4.0, -d)
 }
