@@ -28,6 +28,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `row on-to` | a row that leads to another page, with an arrow |
 | `letters` | words to choose from that stand alone on the dark, as on the title; a small drop of blood marks the selected one (Korbi, 31 December 2026: a drop, not a claw) |
 | `turns`, `turn` | something to turn: a press takes the next of several, dots say how many there are and which is on. With one alone it is no button and has no dots. `turn way` leads to a page |
+| `Pools` (engine/drops/drops.ts) | drops at the places of elements, for any page: `fill(element, blood, part)`, `step`, `draw`. The game's are in `play/rings.ts` |
 | `vials`, `vial` | drops of blood in a row, each with its name |
 | `dex` | every creature there is as small tiles: plain, `met` or `unknown` |
 | `act` | a large button, several of them in `acts` |
