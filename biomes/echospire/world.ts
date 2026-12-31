@@ -4,7 +4,7 @@
   const fail = (m: string) => { note.textContent = m; note.style.opacity = '1'; };
   let world: Echo.World;
   try { world = window.echospire = await window.Echospire({ canvas, base: './', mark: document.documentElement.dataset.mark! }); } catch (e) { console.error(e); return fail('Echospire could not be drawn. ' + (e as Error).message); }
-  const { x, cam, Q, drawn, small } = world, fly = Fly(canvas, { x: 71, y: 53, z: -199, yaw: .1, pitch: -.08, clearance: 1.5 });
+  const { x, cam, Q, drawn, small } = world, fly = Fly(canvas, { x: 2170, y: 23.9, z: 5458, yaw: -2, pitch: -.1, clearance: 1.5 });
   fly.floor = (a, b, c) => x.echospire_floor(a, b, c); fly.solid = (a, b, c) => x.echospire_within(a, b, c) > 0;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver reset. Reload the page to come back.'); });
   Object.assign(cam, { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
