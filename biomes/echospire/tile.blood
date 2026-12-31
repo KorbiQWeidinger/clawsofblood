@@ -203,8 +203,24 @@ priv fn butte_of(l: Lie, k: u64, kept: [u64]) -> f32 {
     mix(l.head_at(a), l.head_at(b), (l.e - BUTTE[a]) / (BUTTE[b] - BUTTE[a]))
 }
 
+/// Which way the ground faces at the corners of a square's grid, `cell` metres apart, `row` in a row.
+struct Lean { nor: Vec<math.Vec3>, row: u64, cell: f32 }
+
+/// The same anywhere in the square.
+priv fn Lean.at(s: Lean, x: f32, z: f32) -> math.Vec3 {
+    let last = (s.row - 2).to_f32()
+    let i = std.f32.clamp(std.f32.floor(x / s.cell), 0.0, last)
+    let j = std.f32.clamp(std.f32.floor(z / s.cell), 0.0, last)
+    let a = j.to_u64() * s.row + i.to_u64()
+    let u = x / s.cell - i
+    unit3(s.nor[a].lerp(s.nor[a + 1], u).lerp(s.nor[a + s.row].lerp(s.nor[a + s.row + 1], u), z / s.cell - j))
+}
+
 /// Lays one triangle of the grid.
-priv fn lay(mut m: Mesh, c: Cut, coarse: bool, river: [u64], block: [u64]) {
+priv fn lay(mut m: Mesh, lean: Lean, c: Cut, coarse: bool, river: [u64], block: [u64]) {
+    // How far the ground rises within this metre or two.
+    let (h0, h1, h2) = (c.p[0].l.high(), c.p[1].l.high(), c.p[2].l.high())
+    let rise = std.f32.max(h0, std.f32.max(h1, h2)) - std.f32.min(h0, std.f32.min(h1, h2))
     let vf = values(c, 0)
     let (f0, f1) = ends(c, vf)
     let first = before(f0, RIVER, river)
@@ -239,14 +255,14 @@ priv fn lay(mut m: Mesh, c: Cut, coarse: bool, river: [u64], block: [u64]) {
                     over[i] = butte_of(l, k, block) - canyon_of(l, n, river) - (if l0 == l1 && coarse { l.ledge(ledge_of(l.q)) } else { l.ledge(q) })
                 }
                 let (o0, o1) = ends(d, over)
-                if o0 < 0.0 { m.piece(if o1 > 0.0 { cut(d, over, 0.0, true) } else { d }, n, k, if l0 == l1 && coarse { -999 } else { q }, false, river, block) }
-                if o1 > 0.0 { m.piece(if o0 < 0.0 { cut(d, over, 0.0, false) } else { d }, n, k, q, true, river, block) }
+                if o0 < 0.0 { m.piece(lean, if o1 > 0.0 { cut(d, over, 0.0, true) } else { d }, n, k, if l0 == l1 && coarse { -999 } else { q }, false, rise, river, block) }
+                if o1 > 0.0 { m.piece(lean, if o0 < 0.0 { cut(d, over, 0.0, false) } else { d }, n, k, q, true, rise, river, block) }
             }
         }
     }
 }
 
-priv fn Mesh.piece(mut m: Mesh, c: Cut, n: u64, k: u64, q: i64, butte: bool, river: [u64], block: [u64]) {
+priv fn Mesh.piece(mut m: Mesh, lean: Lean, c: Cut, n: u64, k: u64, q: i64, butte: bool, rise: f32, river: [u64], block: [u64]) {
     if c.n < 3 { return }
     let at: [math.Vec3; 12] = [math.Vec3.ZERO; 12]
     for i in 0..c.n {
@@ -258,14 +274,20 @@ priv fn Mesh.piece(mut m: Mesh, c: Cut, n: u64, k: u64, q: i64, butte: bool, riv
     for i in 1..c.n - 1 { sum = sum.add(at[i + 1].sub(at[0]).cross(at[i].sub(at[0]))) }
     if sum.length_sq() < 1.0e-9 { return }
     let nor = unit3(sum)
-    // Level ground is one skin, walls have faces.
-    if nor.y > 0.90 { nor = unit3(nor.lerp(math.Vec3.Y, 0.55)) }
+    // Slopes and level ground are one skin, walls have faces.
+    let slope = step01(0.50, 0.62, nor.y) * step01(0.985, 0.93, nor.y)
+    let shore = !butte && c.p[0].l.f < 9.0
+    nor = unit3(nor.lerp(math.Vec3.Y, 0.6 * (if shore { step01(0.40, 0.75, nor.y) } else { step01(0.74, 0.92, nor.y) })))
+    // A scrap of a ledge in the middle of a wall is of the wall's own stone.
+    let scrap = step01(0.9, 0.25, 0.5 * std.f32.sqrt(sum.length_sq())) * step01(1.5, 3.0, rise)
     let first = m.corners.len()
     for i in 0..c.n {
         let l = c.p[i].l
         // Green lies along the river, and where water gathers on the benches.
         let green = if butte { 0.0 } else { step01(30.0, 6.0, l.f) * step01(0.2, 1.4, at[i].y) }
-        let _ = m.dot(Corner { pos: at[i], nor, color: v3(green, if l.f > 27.0 || butte { 1.0 } else { step01(14.0, 27.0, l.f) }, l.ramp), kind: LAND, u: 0.0, v: 0.0 })
+        // The low ledges are of the same pale stone as the ground.
+        let pale = if !butte && q != -999 && q & 1 == 1 { std.f32.max(l.ramp, step01(24.0, 17.0, l.f) + step01(41.3, 43.0, l.f)) } else { l.ramp }
+        let _ = m.dot(Corner { pos: at[i], nor: if slope > 0.0 { unit3(nor.lerp(lean.at(at[i].x, at[i].z), slope)) } else { nor }, color: v3(green, if l.f > 27.0 || butte { 1.0 } else { step01(14.0, 27.0, l.f) }, pale), kind: LAND, u: scrap, v: 0.0 })
     }
     for i in 1..c.n - 1 {
         if at[i + 1].sub(at[0]).cross(at[i].sub(at[0])).length_sq() < 1.0e-10 { continue }
@@ -283,19 +305,29 @@ pub fn tile(tx: i32, tz: i32, level: u32) -> Mesh {
 pub fn carve(x0: f64, z0: f64, wide: f64, n: u64, level: u32, round: f64) -> Mesh {
     let m = Mesh.new(if level == 0 { 0 } else if level == 1 { 1 } else if level == 2 { 2 } else { 3 })
     let cell = wide / n.to_f64()
-    let buttes = buttes_in(x0 - cell, z0 - cell, x0 + wide + cell, z0 + wide + cell)
-    let row = n + 1
+    let buttes = buttes_in(x0 - 2.0 * cell, z0 - 2.0 * cell, x0 + wide + 2.0 * cell, z0 + wide + 2.0 * cell)
+    // One corner more on each side, so that neighbours agree on which way the ground faces between them.
+    let row = n + 3
     let g: Vec<Lie> = Vec.with_capacity(row * row)
-    for j in 0..row { for i in 0..row { g.push(lie_of(x0 + i.to_f64() * cell, z0 + j.to_f64() * cell, buttes)) } }
+    let y: Vec<f32> = Vec.with_capacity(row * row)
+    for j in 0..row {
+        for i in 0..row {
+            let l = lie_of(x0 + (i.to_f64() - 1.0) * cell, z0 + (j.to_f64() - 1.0) * cell, buttes)
+            y.push(l.high())
+            g.push(l)
+        }
+    }
+    let lean = Lean { nor: Vec.with_capacity((n + 1) * (n + 1)), row: n + 1, cell: cell.to_f32() }
+    for j in 1..n + 2 { for i in 1..n + 2 { lean.nor.push(unit3(v3(y[j * row + i - 1] - y[j * row + i + 1], 2.0 * lean.cell, y[(j - 1) * row + i] - y[(j + 1) * row + i]))) } }
     let r = relief(x0, z0, wide, level)
     let c32 = cell.to_f32()
     let mid = wide * 0.5
     for j in 0..n {
         for i in 0..n {
-            let a = Spot2 { x: i.to_f32() * c32, z: j.to_f32() * c32, l: g[j * row + i] }
-            let b = Spot2 { x: (i + 1).to_f32() * c32, z: j.to_f32() * c32, l: g[j * row + i + 1] }
-            let c = Spot2 { x: i.to_f32() * c32, z: (j + 1).to_f32() * c32, l: g[(j + 1) * row + i] }
-            let d = Spot2 { x: (i + 1).to_f32() * c32, z: (j + 1).to_f32() * c32, l: g[(j + 1) * row + i + 1] }
+            let a = Spot2 { x: i.to_f32() * c32, z: j.to_f32() * c32, l: g[(j + 1) * row + i + 1] }
+            let b = Spot2 { x: (i + 1).to_f32() * c32, z: j.to_f32() * c32, l: g[(j + 1) * row + i + 2] }
+            let c = Spot2 { x: i.to_f32() * c32, z: (j + 1).to_f32() * c32, l: g[(j + 2) * row + i + 1] }
+            let d = Spot2 { x: (i + 1).to_f32() * c32, z: (j + 1).to_f32() * c32, l: g[(j + 2) * row + i + 2] }
             if round > 0.0 {
                 let ex = (i.to_f64() + 0.5) * cell - mid
                 let ez = (j.to_f64() + 0.5) * cell - mid
@@ -314,7 +346,7 @@ pub fn carve(x0: f64, z0: f64, wide: f64, n: u64, level: u32, round: f64) -> Mes
                 let one = Cut { p, n: 3 }
                 if round > 0.0 { one = trimmed(one, mid.to_f32(), round.to_f32()) }
                 if one.n < 3 { continue }
-                if level < 3 { lay(mut m, one, level > 1, RIVER_NEAR, BUTTE_NEAR) } else { lay(mut m, one, true, RIVER_FAR, BUTTE_FAR) }
+                if level < 3 { lay(mut m, lean, one, level > 1, RIVER_NEAR, BUTTE_NEAR) } else { lay(mut m, lean, one, true, RIVER_FAR, BUTTE_FAR) }
                 water(mut m, one, x0, z0)
             }
         }
@@ -370,7 +402,7 @@ priv fn water(mut m: Mesh, c: Cut, x0: f64, z0: f64) {
     for i in 0..c.n {
         let p = c.p[i]
         let r = river_line(x0 + p.x.to_f64(), z0 + p.z.to_f64())
-        let _ = m.dot(Corner { pos: v3(p.x, 0.0, p.z), kind: WATER, color: v3(0.5 - 0.5 * r.gz, 0.5 + 0.5 * r.gx, 0.0), sky: sat(-p.l.high() / 4.0 + 0.02) })
+        let _ = m.dot(Corner { pos: v3(p.x, 0.0, p.z), kind: WATER, color: v3(0.5 - 0.5 * r.gz, 0.5 + 0.5 * r.gx, 0.0), sky: sat(0.25 - p.l.high() / 4.0) })
     }
     for i in 1..c.n - 1 {
         m.clear.push(first.to_u32())
@@ -461,9 +493,9 @@ pub fn arch(mut m: Mesh, b: Bridge, x0: f64, z0: f64, level: u32) {
             // Across, from -1 to 1. The upper half is the way one walks on, the lower half the arch.
             let k = std.f32.clamp(cs * 1.08, -1.0, 1.0)
             let rough = 0.5 * noise3(v3(u * long * 0.35, cs * 1.6, sn * 1.6 + (b.seed % 50).to_f32()), 71)
-            let y = if sn > 0.0 { b.deck(u) - 0.9 * std.f32.pow(k.abs(), 6.0) } else { b.deck(u) - b.thick(u) * (std.f32.sqrt(std.f32.max(0.0, 1.0 - k * k * 0.9)) + 0.18 * rough) }
+            let y = if sn > 0.0 { b.deck(u) - 0.35 * std.f32.pow(k.abs(), 10.0) } else { b.deck(u) - b.thick(u) * (std.f32.sqrt(std.f32.max(0.0, 1.0 - k * k * 0.9)) + 0.18 * rough) }
             let v = b.half(u) * k * (1.0 + (if sn > 0.0 { 0.0 } else { 0.12 * rough }))
-            s.dots.push(Corner { pos: v3((px - x0).to_f32() + ez * v, y, (pz - z0).to_f32() - ex * v), color: v3(0.0, 1.0, 1.0), kind: LAND, sky: if sn > 0.0 { 1.0 } else { 0.62 } })
+            s.dots.push(Corner { pos: v3((px - x0).to_f32() - ez * v, y, (pz - z0).to_f32() + ex * v), color: v3(0.0, 1.0, 1.0), kind: LAND, sky: if sn > 0.0 { 1.0 } else { 0.62 } })
         }
     }
     s.weave(0, cols, rows)

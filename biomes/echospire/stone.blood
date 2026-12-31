@@ -89,7 +89,7 @@ priv fn layers(seed: u32, tall: f32) -> Vec<(f32, f32)> {
 /// How wide a tower is at a height, on average: broad at its foot, with a shoulder half way up.
 pub fn girth(base: f32, tall: f32, y: f32) -> f32 {
     let t = sat(y / tall)
-    base * (1.0 - 0.42 * t - 0.12 * step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
+    base * (1.0 - 0.46 * t - 0.12 * step01(0.42, 0.52, t) + 0.55 * std.f32.exp(-std.f32.max(y, 0.0) / (0.10 * tall)))
 }
 
 priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
@@ -105,12 +105,14 @@ priv fn tower(mut m: Mesh, at: math.Vec3, seed: u32, base: f32, tall: f32) {
         let y1 = if to < all.len() { all[to].0 } else { tall }
         let k: f32 = 0.0
         for q in from..to { k += all[q].1 / (to - from).to_f32() }
-        for y in [y0 + 0.04, y1 - 0.04] {
+        for y in [y0 + 0.14, y1 - 0.14] {
             for i in 0..cols {
                 let e = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
-                let rib = 1.0 - 1.5 * noise3(e.scale(1.9).add(v3((seed % 91).to_f32(), y * 0.03, 0.0)), 72).abs() + 0.16 * noise3(e.scale(2.6).add(v3(0.0, y * 0.5, (seed % 83).to_f32())), 73)
-                let r = girth(base, tall, y) * k * (0.48 + 0.62 * rib)
-                s.dots.push(Corner { pos: at.add(v3(e.x * r, y, e.z * r)), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.62, 1.0, sat(rib)) * mix(0.7, 1.0, sat(y / 4.0 + 0.2)) })
+                let rib = std.f32.min(2.8 * noise3(e.scale(1.9).add(v3((seed % 91).to_f32(), y * 0.03, 0.0)), 72).abs(), 1.0) + 0.16 * noise3(e.scale(2.6).add(v3(0.0, y * 0.5, (seed % 83).to_f32())), 73)
+                let r = girth(base, tall, y) * k * (0.60 + 0.56 * rib)
+                // Its head is broken off unevenly.
+                let high = y + 0.15 * tall * noise3(e.scale(1.3).add(v3(0.0, 5.0, (seed % 67).to_f32())), 86) * step01(0.45, 1.0, y / tall)
+                s.dots.push(Corner { pos: at.add(v3(e.x * r, high, e.z * r)), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.62, 1.0, sat(rib)) * mix(0.7, 1.0, sat(y / 4.0 + 0.2)) })
             }
             rows += 1
         }
@@ -191,16 +193,16 @@ pub fn floater_reach(shape: u32) -> f32 { match shape - FLOATER { 0 => 8.0, 1 =>
 priv fn bulk(seed: u32, reach: f32, a: f32, t: f32) -> f32 {
     let e = around(a)
     let off = v3((seed % 71).to_f32(), 0.0, (seed % 59).to_f32())
-    let wide = 1.0 + 0.26 * noise3(e.scale(1.1).add(off), 75) + 0.24 * (1.0 - 1.7 * noise3(e.scale(3.0).add(off), 76).abs()) + 0.15 * noise3(e.scale(7.0).add(v3(0.0, t * 0.8, 0.0)).add(off), 84)
+    let wide = 1.0 + 0.26 * noise3(e.scale(1.1).add(off), 75) + 0.34 * (std.f32.min(3.2 * noise3(e.scale(2.6).add(off), 76).abs(), 1.0) - 0.7) + 0.14 * noise3(e.scale(7.0).add(v3(0.0, t * 0.8, 0.0)).add(off), 84)
     // Layers that stand out and layers that are worn back, then broken teeth toward its underside.
     let n = std.f32.floor(t * 9.0)
-    let layer = 0.92 + 0.10 * rnd(n.to_i64(), seed.to_i64(), 24) + 0.17 * noise3(e.scale(1.7).add(v3(0.0, n * 3.7, 0.0)).add(off), 85)
-    let under = std.f32.pow(sat(t / 0.50), 0.45)
+    let layer = 0.84 + 0.12 * t + 0.09 * rnd(n.to_i64(), seed.to_i64(), 24) + 0.10 * noise3(e.scale(1.7).add(v3(0.0, n * 3.7, 0.0)).add(off), 85)
+    let under = std.f32.pow(sat(t / 0.52), 0.62)
     let tooth = 1.0 + 0.70 * noise3(e.scale(2.6).add(v3(0.0, t * 2.4, 0.0)).add(off), 77) * step01(0.62, 0.15, t)
     reach * wide * (if t > 0.55 { layer } else { 1.0 }) * under * tooth
 }
 /// How high the stone of a floating rock is from its lowest point to its rim.
-pub fn floater_deep(reach: f32) -> f32 { 3.8 + 0.92 * reach }
+pub fn floater_deep(reach: f32) -> f32 { 5.0 + 1.05 * reach }
 priv fn dome(reach: f32, k: f32) -> f32 { 0.045 * reach * (1.0 - k * k) }
 
 /// The height of the top of a floating rock over its rim at a place on it, or nothing beside it.
@@ -239,7 +241,7 @@ pub fn floater(seed: u32, lod: u64, reach: f32) -> Mesh {
         for i in 0..cols {
             let a = i.to_f32() / cols.to_f32() * std.f32.TAU
             let r = bulk(seed, reach, a, t)
-            let hang = 0.10 * deep * noise3(around(a).scale(3.0).add(v3(t * 3.0, 0.0, (seed % 47).to_f32())), 78) * step01(0.6, 0.3, t)
+            let hang = 0.20 * deep * noise3(around(a).scale(3.0).add(v3(t * 3.0, 0.0, (seed % 47).to_f32())), 78) * step01(0.6, 0.3, t)
             s.dots.push(Corner { pos: v3(std.f32.cos(a) * r, (t - 1.0) * deep + hang, std.f32.sin(a) * r), color: v3(0.0, 1.0, 0.0), kind: LAND, sky: mix(0.45, 1.0, step01(0.1, 0.8, t)), glow: 0.95 * step01(0.60, 0.05, t) })
         }
         rows += 1
@@ -329,7 +331,7 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
             let edge = 0.22 * noise3(flat.scale(2.6).add(off), 79) * step01(1.2, 1.85, a)
             let (sa, ca) = std.f32.sin_cos(a + edge)
             let n = axis.scale(-ca).add(flat.scale(sa))
-            let r = size * (1.0 + 0.20 * noise3(n.scale(1.5).add(off), 80) + 0.07 * noise3(n.scale(4.2).add(off), 81)) * (if inner { 0.76 } else { 1.0 })
+            let r = size * (1.0 + 0.28 * noise3(n.scale(1.5).add(off), 80) + 0.13 * noise3(n.scale(4.2).add(off), 81)) * (if inner { 0.76 } else { 1.0 })
             s.dots.push(Corner { pos: mid.add(n.scale(r)), color: if inner { paint(0.36, 0.17, 0.50) } else { sand(0.25 + 0.4 * sat(n.y)) }, kind: ROCK, sky: if inner { 0.55 } else { mix(0.5, 1.0, sat(n.y * 0.6 + 0.6)) }, glow: if inner { 0.85 } else { 0.0 } })
         }
         rows += 1
@@ -350,7 +352,8 @@ pub fn geode(seed: u32, lod: u64) -> Mesh {
         let low = sat(0.5 + way.y * 0.6)
         let long = size * d.range(0.24, 0.42) * mix(0.75, 1.75, low * low)
         let lean = unit3(way.add(d.dir().scale(0.28)).add(axis.scale(0.35)))
-        let fat = d.range(0.15, 0.23)
+        // Those on the back wall point at whoever looks in: short and broad, they sit close like a crust.
+        let fat = d.range(0.15, 0.23) * mix(1.9, 1.0, low)
         let had = d.state
         if lod < 2 || i % (if lod == 2 { 2 } else { 4 }) == 0 { gem(mut m, mut d, foot, lean, long * (if lod > 1 { 1.25 } else { 1.0 }), long * fat, 0.85) }
         d.state = had ^ (0x9e37 * (i.to_u32() + 1)) | 1
@@ -421,9 +424,10 @@ pub fn boulder(seed: u32, lod: u64, size: f32) -> Mesh {
     let off = v3((seed % 71).to_f32(), (seed % 53).to_f32(), (seed % 67).to_f32())
     // Planes cut it to shape.
     let cuts: Vec<(math.Vec3, f32)> = []
-    for _ in 0..7 { cuts.push((d.dir(), d.range(0.62, 0.95))) }
+    for _ in 0..9 { cuts.push((d.dir(), d.range(0.50, 0.90))) }
     let flat = d.range(0.62, 0.9)
     let tone = d.unit()
+    let low: f32 = 0.0
     for j in 0..rows {
         let e = (j.to_f32() / (rows - 1).to_f32() - 0.5) * std.f32.PI
         for i in 0..cols {
@@ -433,9 +437,14 @@ pub fn boulder(seed: u32, lod: u64, size: f32) -> Mesh {
             let r: f32 = 1.0 + 0.18 * noise3(n.scale(1.6).add(off), 61)
             for (c, far) in cuts { if n.dot(c) > 0.05 { r = std.f32.min(r, far / n.dot(c)) } }
             let p = n.scale(r * size)
-            s.dots.push(Corner { pos: v3(p.x, (p.y * flat + 0.42 * size), p.z), color: sand(tone * 0.8).lerp(paint(0.62, 0.42, 0.40), 0.35 * step01(0.7, 1.0, tone)), kind: PEBBLE, sky: mix(0.40, 1.0, sat(n.y * 0.8 + 0.6)) })
+            // It lies on a broad side.
+            let y = p.y * (if p.y < 0.0 { 0.5 * flat } else { flat })
+            low = std.f32.min(low, y)
+            s.dots.push(Corner { pos: v3(p.x, y, p.z), color: sand(tone * 0.8).lerp(paint(0.62, 0.42, 0.40), 0.35 * step01(0.7, 1.0, tone)), kind: PEBBLE, sky: mix(0.40, 1.0, sat(n.y * 0.8 + 0.6)) })
         }
     }
+    // A little of it is buried, however it is cut.
+    for i in 0..s.dots.len() { s.dots[i].pos.y -= low + 0.14 * size }
     s.weave(0, cols, rows)
     s.bake(mut m, 0.90)
     m
