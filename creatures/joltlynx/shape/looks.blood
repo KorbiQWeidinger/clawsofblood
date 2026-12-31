@@ -1,0 +1,67 @@
+/// What makes every lynx a little different: its colours and how rare they are. Looks only, never strength.
+namespace joltlynx
+
+pub const COMMON_LOOK: u64 = 0
+pub const SILVER: u64 = 1
+pub const EMBER: u64 = 2
+pub const NIGHT: u64 = 3
+pub const SNOW: u64 = 4
+
+/// One in how many has each look, and the name its chance is drawn by. All others are common.
+pub const ONE_IN: [u64; 5] = [1, 20, 20, 100, 1000]
+const NAMES: [str; 5] = ["common", "silver", "ember", "night", "snow"]
+
+/// The look of lynx `seed`: the rarest that its numbers grant. Lynx 0 is the standard one.
+pub fn kind_of(seed: u64) -> u64 {
+    if seed == 0 { return COMMON_LOOK }
+    for i in 1..ONE_IN.len() {
+        let kind = ONE_IN.len() - i
+        if feature(seed, NAMES[kind]) % ONE_IN[kind] == 0 { return kind }
+    }
+    COMMON_LOOK
+}
+
+/// How often one that looks like lynx `seed` is met, from 0 to 1.
+pub fn met(seed: u64) -> f32 {
+    let kind = kind_of(seed)
+    if kind != COMMON_LOOK { return 1.0 / ONE_IN[kind].to_f32() }
+    let rest: f32 = 1.0
+    for i in 1..ONE_IN.len() { rest -= 1.0 / ONE_IN[i].to_f32() }
+    rest
+}
+
+/// A gold of its coat is taken apart into its grey, what green has over blue, and what red has over green. `coat` says what becomes
+/// of them: how much grey stays, then the colour that stands for yellow and the one for red. `volt` says what becomes of the
+/// green and the blue over the grey in its lightning.
+@derive(Copy)
+priv struct Dye { grey: f32, coat: [[f32; 3]; 2], volt: [[f32; 3]; 2] }
+const DYES: [Dye; 5] = [
+    Dye { grey: 1.00, coat: [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]], volt: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] },
+    Dye { grey: 0.95, coat: [[0.46, 0.53, 0.64], [0.30, 0.33, 0.40]], volt: [[0.0, 1.0, 0.1], [0.05, 0.05, 1.0]] },
+    Dye { grey: 0.95, coat: [[1.02, 0.52, 0.12], [0.92, 0.10, 0.02]], volt: [[0.75, 0.65, 0.0], [0.45, 0.15, 0.10]] },
+    Dye { grey: 0.60, coat: [[0.20, 0.16, 0.42], [0.12, 0.08, 0.26]], volt: [[0.55, 0.20, 0.60], [0.35, 0.10, 0.75]] },
+    Dye { grey: 1.60, coat: [[1.12, 1.14, 1.20], [0.80, 0.86, 0.98]], volt: [[0.90, 0.72, 0.10], [0.55, 0.32, 0.05]] },
+]
+
+pub const TRAITS: u64 = 28
+
+/// The numbers the shaders take as `kin`. Their places are those of Hoozap: 0 the size, 8 the colour of the eyes, 12 to 14 and 16
+/// to 18 the dyes of the coat, 15 its grey, 20 to 22 and 24 to 26 those of its lightning.
+pub fn traits_of(seed: u64) -> [f32; 28] {
+    let d = DYES[kind_of(seed)]
+    let out: [f32; 28] = [0.0; 28]
+    out[0] = 1.0 + 0.06 * trait_of(seed, "size")
+    out[8] = trait_of(seed, "eyes")
+    // Every one has a tint of its own: some are paler, some redder.
+    let tint = trait_of(seed, "tint")
+    for n in 0..2 {
+        for k in 0..3 {
+            out[12 + n * 4 + k] = d.coat[n][k]
+            out[20 + n * 4 + k] = d.volt[n][k]
+        }
+    }
+    out[13] -= 0.07 * tint
+    out[14] += 0.10 * std.f32.max(0.0, -tint)
+    out[15] = d.grey * (1.0 + 0.10 * trait_of(seed, "lightness"))
+    out
+}

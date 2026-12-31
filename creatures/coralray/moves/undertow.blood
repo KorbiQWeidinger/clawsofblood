@@ -1,0 +1,44 @@
+/// Undertow: a current gets hold of its target and drags it toward the ray, spinning. It hurts five times on the way.
+namespace coralray_moves
+
+/// How many times it pulls, how long that takes in all, and how fast it drags, in metres a second.
+const PULLS: u32 = 5
+const DRAGS: f32 = 1.15
+const DRAG: f32 = 9.0
+/// Closer than this nobody is drawn.
+const CLOSE: f32 = 2.2
+const UNDERTOW_FACTS: rules.Facts = rules.Facts { number: UNDERTOW, key: "undertow", name: "Undertow", place: rules.BLOW, element: rules.WATER, cost: 0.34, hurt: 35, parts: 5, reach: 15.0, windup: 0.40, busy: 1.55, lasts: 2.0 }
+
+/// How far away its target is, or would be, after `t` seconds, when it was `far` away: this is where the current is drawn from.
+pub fn draws(far: f32, t: f32) -> f32 { mix(far, std.f32.min(far, std.f32.max(CLOSE, far * 0.45)), smooth(0.0, 1.0, (t - UNDERTOW_FACTS.windup) / DRAGS)) }
+/// When pull `i` comes.
+pub fn pulls(i: u32) -> f32 { UNDERTOW_FACTS.windup + DRAGS * (i.to_f32() + 0.5) / PULLS.to_f32() }
+
+priv fn undertow(a: puddrake_moves.Attack, l: puddrake_moves.Life) -> (u32, bool, math.Vec3, f32) {
+    if l.who != a.aimed { return (0, false, math.Vec3.ZERO, 0.0) }
+    let hits: u32 = 0
+    for i in 0..PULLS { if a.now(pulls(i)) { hits += 1 } }
+    if hits == 0 { return (0, false, math.Vec3.ZERO, 0.0) }
+    // Once it has hold of somebody it does not let go; whether it gets hold is decided once.
+    if a.finds == 0 { return (0, a.now(pulls(0)), math.Vec3.ZERO, 0.0) }
+    let to = a.to(l)
+    let far = to.length()
+    let back = if far > CLOSE { to.scale(-DRAG / far * sat((far - CLOSE) / 1.5)) } else { math.Vec3.ZERO }
+    (hits, false, back, 0.30)
+}
+
+/// It rears up, breathes in and beats its wings backward, one stroke for every pull.
+pub fn undertow_pose(mut j: [f32], t: f32) {
+    let w = UNDERTOW_FACTS.windup
+    let on = smooth(0.0, 0.22, t) * smooth(w + DRAGS + 0.25, w + DRAGS, t)
+    let sway = std.f32.sin((t - w) / DRAGS * PULLS.to_f32() * std.f32.TAU) * smooth(w - 0.05, w + 0.1, t)
+    j[1] += 0.40 * on
+    j[9] -= 0.25 * on
+    j[13] = std.f32.max(j[13], 0.85 * on)
+    j[19] += on * (0.55 + 0.30 * sway)
+    j[20] *= 1.0 - on
+    j[26] += on * (0.5 - 0.7 * sway)
+    j[25] += on * -0.35
+    j[14] -= 0.6 * on
+    j[27] += 0.8 * on
+}

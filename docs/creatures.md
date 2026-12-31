@@ -148,6 +148,17 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
+## Coralray
+
+The manta ray of Coralmere is one package, `creatures/coralray/`, made like the water dragon and with the same doors. It has one form. A later one would be another `Plan` in `shape/plan.blood` and another record in `moves/creature.blood`.
+
+- **The body is one skin.** `shape/plan.blood` lists the ribs of a wing from the body to its tip: where each begins and ends, how thick and how high it is. `shape/skin.blood` puts its net closer together where the wings are thin.
+- **Each wing has five joints in a row.** `rig/rig.blood` sends a wave through them, so the tip follows late. The top of that file lists the numbers of a pose.
+- **`moves/travel.blood` knows three states**: water, air and land. In the water it keeps its depth. It can't stay in the air: spread wings only let it sink slowly for a while.
+- **It shares attacks with the water dragon.** Drop Shot, Ring Wave and Whirlpool are called from `creatures/puddrake/moves/` with their numbers, rules and looks, only the gestures of the body are its own (`pose.blood`). For this both packages are members of `workspace.blood`. Whoever wants to share attacks calls `Attack.cast` with a `Caster` and an `Aim`, and keeps its own `Facts` for its own attacks.
+- **Breach, Undertow and Skip Disc have a file each.** `surf.blood` draws them; what it needs to know from the rules is marked there as mirrored.
+- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its attacks, those of the dragon among them.
+
 ## A creature that slithers
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
@@ -160,6 +171,16 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
+## A creature that climbs
+
+Joltlynx (`creatures/joltlynx/`) is not in the game yet. Its `moves/` know no biome: `Around` tells them the ground, the free way and the nearest trunk.
+
+- **Fur is skin, not hair.** The coat is painted on the skin in fine strokes. Only the ruff, the ear tufts and the locks at the tail are flat locks of triangles that lie close to the body, so nothing looks like loose strands.
+- **`travel.blood`** has three ways to be: on the ground, in a leap, on a trunk. Running into a trunk grips it, a leap lets go of it. In a leap it can be steered only a little.
+- **A paw that stands never slides.** The steps follow from the way the lynx has gone, not from time.
+- **Shared attacks are taken, not copied.** `Strikes` in `attack.blood` holds the three of its own and one `Strikes` of Hoozap's moves for the rest; `Lynx.as_bird` hands the lynx over to it. `book.blood` lists all seven.
+- **The ball of the Tail Orb outlives its attack** and lies in the world on its own (`Orb`). Whoever comes near sets it off.
 
 ## Magmole
 
