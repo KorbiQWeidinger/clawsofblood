@@ -29,13 +29,24 @@ pub fn body(which: u32) -> Body {
         _ => Body { unit: 0.56, ankle: 1.08, sole: 0.21, stands: 1.23, large: 1.96 },
     }
 }
-/// The level from which on a form is open.
-priv fn opens(which: u32) -> u32 { match which { HOOZAP => 1, HOOVOLT => 15, _ => 40 } }
+/// He begins with one attack of each type, and every form can have all of them. The level of an attack is in book.blood.
+pub fn form(which: u32) -> rules.Form {
+    let k = body(which)
+    let first = rules.Form {
+        number: 1, key: "hoozap", name: "Hoozap", element: rules.STORM, unit: k.unit, soles: k.stands, large: k.large, walk: WALK, run: RUN, fly: CRUISE, begins: FIRST,
+        knows: [VOLLEY, THUNDER, SHOCK, STRIKE, STATIC_FEATHER, STORM_DIVE, STATIC_SHIELD, CHAIN_LIGHTNING, 0, 0, 0, 0],
+    }
+    match which {
+        HOOZAP => first,
+        HOOVOLT => rules.Form { number: 2, key: "hoovolt", name: "Hoovolt", level: 15, gives: 5, ..first },
+        _ => rules.Form { number: 3, key: "thunderhoo", name: "Thunderhoo", level: 40, gives: 10, ..first },
+    }
+}
 /// What a form adds to health, stamina and attack, in points. None of them gets above its highest value by it.
-pub fn gives(which: u32) -> u32 { match which { HOOZAP => 0, HOOVOLT => 5, _ => 10 } }
+pub fn gives(which: u32) -> u32 { form(which).gives }
 
 /// The highest form somebody of this level can have.
-pub fn grown_at(level: u32) -> u32 { if level >= opens(THUNDERHOO) { THUNDERHOO } else if level >= opens(HOOVOLT) { HOOVOLT } else { HOOZAP } }
+pub fn grown_at(level: u32) -> u32 { if level >= form(THUNDERHOO).level { THUNDERHOO } else if level >= form(HOOVOLT).level { HOOVOLT } else { HOOZAP } }
 
 /// How high his middle is above the ground when he stands, in metres.
 pub fn Body.stand(k: Body) -> f32 { k.unit * k.stands }
@@ -51,10 +62,10 @@ pub fn Bird.become(mut b: Bird, which: u32) {
     b.form = which
 }
 
-test "each form follows from the one before it, comes later, is larger and gives more" {
+test "each form is larger than the one before it, and is open from its level on" {
     for i in 1..FORMS {
-        assert opens(i) > opens(i - 1) && gives(i) > gives(i - 1) && body(i).stand() > body(i - 1).stand()
-        assert grown_at(opens(i)) == i && grown_at(opens(i) - 1) == i - 1
+        assert body(i).stand() > body(i - 1).stand()
+        assert grown_at(form(i).level) == i && grown_at(form(i).level - 1) == i - 1
     }
     assert gives(HOOZAP) == 0 && (body(HOOZAP).stand() - STAND).abs() < 0.0001 && (body(HOOZAP).grown() - 1.0).abs() < 0.001
 }
