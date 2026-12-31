@@ -26,7 +26,9 @@ const Forms = (() => {
     became(which: number) { const k = mine(); k.seen = Math.max(k.seen, which); keep(); },
     /** Whoever chooses the highest one takes the next one too as soon as it opens. */
     choose(which: number) { const k = mine(), top = highest(); if (which > top) return; k.stays = which === top ? NEWEST : which; k.seen = Math.max(k.seen, which); keep(); },
-    /** He has lost everything and begins again from the first level, or somebody else does. */
-    fell() { const k = mine(), top = highest(); if (k.seen <= top) return; k.seen = top; k.stays = NEWEST; keep(); },
+    /** Somebody else plays online here from now on. */
+    forget() { kept[1] = { stays: NEWEST, seen: 0 }; keep(); },
+    /** He has lost everything and begins again from the first level. */
+    fell() { const k = mine(), top = highest(); if (top && k.seen <= top) return; k.seen = top; k.stays = NEWEST; keep(); },
   };
 })();

@@ -44,6 +44,8 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       made ||= passes[step].every(e => programs.made(e.p)); return warmed > 2;
     },
     begin(step: number) { see(step, 0); struck = false; now = { step, t: 0 }; },
+    /** Breaks off: he has left the world, or the player wants the menu. Before the new form was there it begins anew later. */
+    stop() { now = null; },
     get now() { return now; },
       /** Moves it on. Returns how far the camera is at his front, how many metres it sees up and down, how high above his middle that is, and whether more of the new one is there; and nothing once it is over. */
     step(dt: number) {

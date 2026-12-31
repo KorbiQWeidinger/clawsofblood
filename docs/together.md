@@ -1,10 +1,10 @@
 # Playing together
 
-Players see each other fly in Voltwood, fight each other, and keep each other's progress. There is no game server: browsers connect directly, each to a few others, and pass the news on.
+Players see each other fly in Voltwood, fight each other, and keep each other's progress. There is no game server: browsers connect directly, each to a few others, and pass the news on. One small helper is always online for what players cannot do for each other while hardly anybody is there.
 
 ## Rules
 
-- **Nothing is contacted before the player agrees.** Other players and the public service can see the internet address, and the page says so (`Together.words`), on the title and in the menu. Pressing "Online" on the title is the yes. The device remembers it and then connects while the forest loads; "Offline" on the title and "Leave" in the menu take it back.
+- **Nothing is contacted before the player agrees.** Other players and the services that introduce them (the helper and the public ones) can see the internet address, and the page says so (`Together.words`), on the title and in the menu. Pressing "Online" on the title is the yes. The device remembers it and then connects while the forest loads; "Offline" on the title and "Leave" in the menu take it back.
 - **People can be told from the computer's Hoozaps** (Korbi, 30 December 2026): within 60 m a person has the name they chose and a yellow level above them, a wild one shows a grey level for a moment. The ring round the level is the health that is left. The name is typed on the page "Play together" and can be left empty. It is no proof of who somebody is; the level is what their own page says.
 - **In the game you see how many are close** (within 1 km) and how many metres it is to the closest. How many are online in total is only for the title screen: `Together.total`.
 - **A slight yellow light on a short piece of the picture's edge shows the way to the closest person** (Korbi, 30 December 2026: "to make hunting easier", "a slight highlight of the edge", in the yellow of the level; it stays steady and never flickers), as on a compass: at the top they are ahead, at the bottom behind. It goes once their name stands in the picture. "Closest player" in the menu turns it off (`point` in `play/host.ts`).
@@ -23,6 +23,7 @@ Players see each other fly in Voltwood, fight each other, and keep each other's 
 | Progress: writing, signing and checking it | `play/chain.ts`, what a step may contain: `fair` in `play/kept.blood` |
 | Name and level, metres to the closest | `net/tag.blood` |
 | Who keeps whose progress, and how it is found again | `net/keep.blood` |
+| The helper that is always online, and how the page talks to it | `helper/worker.ts`, `play/helper.ts` |
 | The others' flight, steps, form, health and level, packed into 16 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
 | What players do to each other | `play/rivals.blood`; the messages are carried by `net/deed.blood` and `play/duels.ts` |
 | Who leaves a fight: pledges, the computer in his place, how it ended | `play/pledge.ts`, `play/duels.ts`, `Flock.haunt` in `play/wild.blood`, `net/end.blood` |
@@ -80,9 +81,21 @@ Korbi, 30 December 2026: a code of twelve words, one account on several devices 
 - **Keeping.** A finished stone goes to about 40 players and to the player's own device. Everyone keeps up to 1,000, passes one on now and then, and gives some to every new neighbour, so that copies outlive those who leave.
 - **Coming back.** The device's own stone counts at once, also alone. In the network the page asks everybody; the longest chain wins. So putting back an older copy does not undo a defeat, as long as somebody who knows better is online.
 - **The newest login wins.** The same question carries the signed moment of the login. The older window goes back to the title and says so (Korbi, 30 December 2026); it connects again only when its player presses "Online" (`Left.replace` in `play/left.ts`).
-- **What nobody has seen is not saved.** Whoever chose online while nobody else is there keeps the progress for that visit only. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
+- **What nobody has seen is not saved.** The helper counts as somebody. Without it, whoever chose online while nobody else is there keeps the progress for that visit only. If others come online during it, they sign it as far as the time since the last stone allows, at most one hour's worth at once.
 - **Each preview is a world of its own** (Korbi, 30 December 2026). Its number is part of the topic at the public service (`Saved.world`), so its players meet only each other, never the live game or another preview. Connections, invites and signatures all begin there, so none of them cross either.
 - **A preview never changes the live progress.** Both have the same storage in the browser, so a preview begins with a copy of the progress there and keeps its own (`Saved` in `play/collection.ts`). A note from a later version, in a way of writing or with a creature this page does not know, is left as it is: the page says so on the title, keeps nothing over it, and signs nothing that follows it (`newer` in `play/kept.blood`). So an update can be taken back without costing anybody his progress. When a note gets a new form, raise `VERSION` in `net/words.blood`, so that old and new pages don't meet and refuse each other's steps.
+
+### The helper
+
+Korbi, 30 December 2026: "one small helper", on Cloudflare, and "can we not only rely on Cloudflare if we reach under 5 players". `helper/worker.ts` is a small program there with one store for the live game and one for each preview. It is no game server, and everything goes on without it.
+
+- **It introduces players**, like the public services, which stay as well.
+- **It knows the newest stone of an account.** So the twelve words bring it back when nobody who has it is online.
+- **It knows where an account came in last** and tells the older window at once.
+- **It signs new stones** while fewer than 5 players are online (`FEW` in `play/chain.ts`), or when nobody else has signed for 20 seconds. It then gets the finished stone at most once a minute, otherwise every ten minutes, and when the player leaves.
+- It asks `fair` like every player does (`helper/rules.blood`), and always from the newest stone it knows itself. So two accounts of one person can't sign something for each other that it then keeps. It only judges pages with the `RULES` it was built with: **raise `RULES` in `play/kept.blood` and put the helper online again whenever `fair`, the note or the numbers of levels and experience change.** A new `VERSION` alone doesn't touch it.
+- An account proves itself by signing a random number. The twelve words and the key never leave the device. The helper does get the lasting key's public half and the progress; the public services never do.
+- `helper/build.sh` gathers it in `build/helper/`, where `wrangler dev` runs it on your own computer. `?helper=8787` in the address of the game uses it at that port.
 
 ### What this does not prevent
 
@@ -92,7 +105,7 @@ Editing what the browser has stored does nothing, and a changed page gets no sig
 - `fair` allows what a very good player could do, one win every 5 seconds. A changed page can claim that pace all the time.
 - A program that plays by itself looks like a player.
 - The device remembers a defeat that nobody has signed yet and counts it at the next visit (`wildbeat.defeats`). Whoever deletes that within the first 10 seconds gets away with it.
-- When everybody who knew the newer chain is gone, an older copy counts again.
+- When everybody who knew the newer chain is gone and the helper has not got it yet, an older copy counts again.
 - What a player begins with is his own word, so he can choose the look of his first Hoozap.
 
 ## What the simulation says

@@ -226,7 +226,8 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
         let left = std.f32.clamp(dt, 0.0, 0.1)
         f.aspect = aspect
         f.time = now - left.to_f64()
-        f.drift = -1.0
+        // A picture without a step does not begin his flight again.
+        if left > 0.0 { f.drift = -1.0 }
         f.sky.near(f.bird.x, f.bird.z)
         let whole = std.f32.max(left, 1.0e-6)
         while left > 1.0e-6 {
@@ -412,7 +413,7 @@ priv fn guest(id: u64) -> Option<Guest> {
 pub fn strength(id: u64, level: u32, health: u32, heal: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         let most = std.num.max(1, health.to_i32())
-        f.me.health = if f.part >= 0.0 { std.f32.ceil(f.part * most.to_f32()).to_i32() } else { std.num.min(most, f.me.health + std.num.max(0, most - f.me.most)) }
+        f.me.health = if f.part >= 0.0 { std.num.max(1, std.f32.round(f.part * most.to_f32()).to_i32()) } else { std.num.min(most, f.me.health + std.num.max(0, most - f.me.most)) }
         f.part = -1.0
         f.me.most = most
         f.me.heal = heal
@@ -449,6 +450,8 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
         f.wish = hoozap_moves.Wish {}
         b.on = .Air
         b.stalled = false
+        f.time += d.to_f64()
+        f.sky.near(b.x, b.z)
         let v = b.way().scale(f.drift * d)
         b.x += v.x.to_f64()
         b.y += v.y.to_f64()
@@ -462,6 +465,8 @@ pub fn evolve(id: u64, k: f32, half: f32, over: f32, dt: f32, aspect: f32) -> u3
         b.load += (1.0 - b.load) * slow
         b.speed += (HOVERS * b.swift - b.speed) * slow
         b.low = b.high()
+        let near = f.floor.meet(f.sky.around(b, f.time), f.wood, b)
+        f.below = [near.ground, near.tilt[0], near.tilt[1]]
         let least = (f.below[0] + b.high() + 0.5).to_f64()
         if b.y < least { b.y += (least - b.y) * hoozap_moves.ease(1.8, d).to_f64() }
         // Slow strokes hold him.
@@ -1082,7 +1087,7 @@ pub fn kept_note(id: u64, mut out: [f64]) -> u32 {
 /// `seed` began, below 0 once he flies.
 @export("play_form")
 pub fn form(id: u64, age: f32, seed: u32, mut out: [u32]) -> u32 {
-    let .Some((b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Stand)>(id) { f => (f.bird, Stand { part: if f.me.alive() { f.me.health.to_f32() / f.me.most.to_f32() } else { 0.0 }, level: f.level, calm: f.calm > 0.0, most: f.me.most, stunned: f.me.stunned > 0.0 && f.me.alive() }) } else { return 0 }
+    let .Some((b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Bird, Stand)>(id) { f => (hoozap_moves.Bird { speed: if f.drift >= 0.0 { f.drift } else { f.bird.speed }, ..f.bird }, Stand { part: if f.me.alive() { f.me.health.to_f32() / f.me.most.to_f32() } else { 0.0 }, level: f.level, calm: f.calm > 0.0, most: f.me.most, stunned: f.me.stunned > 0.0 && f.me.alive() }) } else { return 0 }
     if out.len() < 4 { return 0 }
     let f = pack(b, s, Coming { age, seed })
     for i in 0..4 { out[i] = f[i] }

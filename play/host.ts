@@ -78,11 +78,11 @@ interface Window {
   const suit = (dt: number) => {
     if (HELD || !evolution || evolution.now) return; const want = Forms.want();
     if (change >= 0) { const was = change; change += dt; if (was < CHANGES && change >= CHANGES) put(want); if (change >= 2 * CHANGES) change = -1; return; }
-    if (want === shape || !birds.has(me, want)) return; if (Title.hidden) put(want); else change = 0;
+    if (want === shape || !birds.has(me, want) || Fights.on && !Title.hidden) return; if (Title.hidden) put(want); else change = 0;
   };
   /** He evolves once nothing else is going on: in the world, with the menu closed and nobody fighting him. True while he does. */
   const evolves = (dt: number, now: number) => {
-    const e = evolution; if (HELD || !e) return false;
+    const e = evolution; if (HELD || !e) return false; if (e.now && (Menu.isOpen || !Title.over || state[2] >= 0)) { e.stop(); calm = 0; }
     if (!e.now) {
       const next = Forms.due(), quiet = next > 0 && started && WILD && Title.over && !Menu.isOpen && !document.hidden && !Fights.on && state[1] > 0 && state[2] < 0 && change < 0 && shape === next - 1; calm = quiet ? calm + dt : 0;
       if (!next || shape !== next - 1 || !Title.over) return false;
@@ -436,6 +436,7 @@ interface Window {
     const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), birds.ready(next, shape)); };
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
     const lose = () => { const still = Collection.list().length - 1, gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], still, birds.ready(gone, shape)); left = shape; Forms.fell(); }, leave = (beaten: boolean) => {
+      evolution?.stop();
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
       const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next, shape), beaten);
     };
@@ -445,10 +446,10 @@ interface Window {
     // Behind another window nothing is drawn, but the others still see him. The computer flies him on, so that nobody hides there.
     let behind = 0; setInterval(() => {
       const now = performance.now(), gone = behind ? Math.min(1.5, (now - behind) / 1000) : 0; behind = document.hidden ? now : 0; if (!document.hidden || !started || !Together.on || !Title.over || HELD) return;
-      for (let left = gone; left > .001; left -= .1) { const d = Math.min(.1, left); clock += d; move(REST, d, clock); }
+      for (let left = gone; left > .001; left -= .1) { const d = Math.min(.1, left); clock += d; if (!evolves(d, clock)) move(REST, d, clock); }
     }, 250);
     // Between offline and online he is somebody else with a world of his own. Whoever has just been beaten has lost first.
-    Collection.turn({ from() { if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
+    Collection.turn({ from() { evolution?.stop(); if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
     setInterval(keep, 500); addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
 
     // What flock.ts needs of him: his feet stand further back in the view.

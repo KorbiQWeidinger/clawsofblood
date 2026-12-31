@@ -23,6 +23,10 @@ test "nobody heals by changing his form, and his feet stay on the ground" {
         let _ = become(id, hoozap_moves.HOOZAP) + strength(id, 40, 200, 1.0)
         assert health_of(id) == 100
     }
+    // At the edge of defeat neither: one of 100 is one of 125.
+    let _ = strength(id, 40, 100, 1.0) + wounded(id, 0.1)
+    for _ in 0..5 { let _ = become(id, hoozap_moves.HOOVOLT) + strength(id, 40, 125, 1.0) + become(id, hoozap_moves.HOOZAP) + strength(id, 40, 100, 1.0) }
+    assert health_of(id) == 10
     end(id)
 }
 
@@ -47,10 +51,11 @@ test "what a form gives counts with the others, and no more than that" {
 test "he evolves where he is: he comes to a stop above the ground, turns to the player and nobody can fight him" {
     let id = start(0.0, 40.0, 34.0, 0.5, 1.5)
     let at: Vec<f64> = Vec.filled(5, 0.0)
-    for i in 0..240 { let _ = evolve(id, hoozap_moves.sat(i.to_f32() / 60.0), 1.4, 0.0, 1.0 / 60.0, 1.5) }
+    // Between two steps the page asks for pictures without one.
+    for i in 0..240 { let _ = fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5) + evolve(id, hoozap_moves.sat(i.to_f32() / 60.0), 1.4, 0.0, 1.0 / 60.0, 1.5) }
     let _ = where_(id, mut at)
     let was = at.clone()
-    for _ in 0..60 { let _ = evolve(id, 1.0, 1.4, 0.0, 1.0 / 60.0, 1.5) }
+    for _ in 0..60 { let _ = fly(id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5) + evolve(id, 1.0, 1.4, 0.0, 1.0 / 60.0, 1.5) }
     let _ = where_(id, mut at)
     assert (at[0] - was[0]).abs() + (at[1] - was[1]).abs() + (at[2] - was[2]).abs() < 0.05
     let _ = std.hot.try_with_box<Flight, bool>(id) { f =>
