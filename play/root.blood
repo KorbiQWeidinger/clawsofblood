@@ -826,16 +826,16 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
 /// the way he flies and his speed, then his level, his health from 0 to 1, the glow
 /// before a strike and the seconds since he was hit, then his attack, how brightly static runs over him, his form, and last
-/// how the hit met his element, see `Fighter.met`.
-pub const SHOWN: u64 = 119
+/// how the hit met his element, see `Fighter.met`, and whether he goes for the player.
+pub const SHOWN: u64 = 120
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
 @export("play_wild_see")
 pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]) -> u32 {
     let .Some((_, c, aspect)) = seen_by(id) else { return 0 }
-    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack)>>(flock) { f =>
-        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack)> = []
+    let .Some(all) = std.hot.try_with_box<Flock, Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack, bool)>>(flock) { f =>
+        let all: Vec<(u32, hoozap_moves.Bird, hoozap_moves.Pose, f32, u32, Fighter, hoozap_moves.Attack, bool)> = []
         for w in f.all {
             // What is left over from the last step they fly on straight, so that no picture shows them standing still.
             let b = w.bird
@@ -845,13 +845,13 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
                 b.y += v.y.to_f64()
                 b.z += v.z.to_f64()
             }
-            all.push((w.seed, b, w.pose, w.size(), w.level, w.me, w.attack))
+            all.push((w.seed, b, w.pose, w.size(), w.level, w.me, w.attack, w.mind.foe == PLAYER))
         }
         all
     } else { return 0 }
     let lens = c.lens(aspect, voltwood.NEAR, voltwood.FAR)
     let n: u64 = 0
-    for (seed, b, p, size, level, me, a) in all {
+    for (seed, b, p, size, level, me, a, aims) in all {
         if (n + 1) * SHOWN > out.len() || n + 1 > seeds.len() { break }
         let o = n * SHOWN
         drawn(b, p, c, lens, aspect, high, size, mut out, o)
@@ -864,6 +864,7 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         out[o + DRAWN + 44] = me.crackles()
         out[o + DRAWN + 45] = b.form.to_f32()
         out[o + DRAWN + 46] = me.met
+        out[o + DRAWN + 47] = if aims { 1.0 } else { 0.0 }
         seeds[n] = seed
         n += 1
     }

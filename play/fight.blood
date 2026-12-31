@@ -323,6 +323,8 @@ pub struct Mind {
     lost_heart: bool = false
     /// For how long his foe has been getting away from him, see `SHAKEN`.
     pub shaken: f32 = 0.0
+    /// Whether he has been near this foe. Who is still on his way gives up nothing.
+    met: bool = false
     /// He plays for somebody who is not there: with little health left he always tries to get away.
     pub careful: bool = false
 }
@@ -432,7 +434,8 @@ pub fn toll(far: f32) -> f32 { hoozap_moves.mix(TOLLS[0], TOLLS[1], hoozap_moves
 pub fn Mind.loses(mut m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, strikes: bool, dt: f32) -> bool {
     let to = math.Vec3.new((o.x - b.x).to_f32(), (o.y - b.y).to_f32(), (o.z - b.z).to_f32())
     let far = to.length()
-    let runs = !strikes && far > 5.0 && o.own() > 3.0 && to.dot(o.way()) > 0.35 * far
+    if far < NOTICE { m.met = true }
+    let runs = m.met && !strikes && far > 5.0 && o.own() > 3.0 && to.dot(o.way()) > 0.35 * far
     m.shaken = if runs { m.shaken + dt * (if far > WELL_OFF { 2.0 } else { 1.0 }) } else { std.f32.max(0.0, m.shaken - 2.0 * dt) }
     if strikes { m.shaken = 0.0 }
     if m.shaken < SHAKEN[0] { return false }
@@ -445,6 +448,7 @@ pub fn Mind.loses(mut m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, strik
 priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.foe = who
     m.shaken = 0.0
+    m.met = false
     m.dull = 0.0
     m.calm = 0.0
     m.pause = hoozap_moves.mix(0.8, 2.0, k)

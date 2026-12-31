@@ -124,7 +124,7 @@ test "whoever dodges now and then beats one of his level within two minutes, and
 test "never two strike at the same moment, and jumping aside in the glow saves him" {
     let calm: f32 = 0.0
     let awake: f32 = 0.0
-    for i in 0..4u32 {
+    for i in 0..10u32 {
         let a = bout(1000 + i * 1000, 3, 0.0, true)
         let b = bout(1000 + i * 1000, 3, 1.0, true)
         assert a.close == 1 && b.close == 1
@@ -419,6 +419,9 @@ test "whoever flies away without striking is let go soon and then left alone, an
     // Coming toward him is no flight.
     let m = Mind { foe: PLAYER }
     for _ in 0..600 { assert !m.loses(hoozap_moves.Bird { y: 40.0 }, hoozap_moves.Bird { y: 40.0, z: -15.0, yaw: 3.1 }, false, 1.0 / 60.0) }
+    // Neither is it one from somebody who is still on his way to him.
+    let m = Mind { foe: PLAYER }
+    for _ in 0..600 { assert !m.loses(hoozap_moves.Bird { y: 40.0 }, hoozap_moves.Bird { y: 40.0, z: -120.0 }, false, 1.0 / 60.0) }
     // After that nobody comes for him, until he strikes.
     let f = Flock { squares: [(0, 0)], respite: RESPITE }
     meet_at(mut f, seed_of(1000, true), 7, 0.0, -15.0, 3.1)
@@ -441,6 +444,9 @@ test "steering away from a target behind him lets view and wings alone until he 
     let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
     let right = hoozap_moves.Bird { x: 15.0, y: 40.0, z: 5.0 }
     let h = Hold { who: 5 }
+    // Short dodges are not meant so.
+    for k in 0..200u32 { let _ = h.help(hoozap_moves.Wish { turn: if k % 40 < 5 { -1.0 } else { 0.0 } }, b, .Some(right), 30.0, 1.0, 0.02) }
+    assert !h.flees
     for _ in 0..60 { let _ = h.help(hoozap_moves.Wish { turn: -1.0 }, b, .Some(right), 30.0, 1.0, 0.02) }
     assert h.flees && h.glance[0].abs() < 0.05
     assert h.help(hoozap_moves.Wish { flap: 1.0 }, b, .Some(right), 30.0, 1.0, 5.0).turn == 0.0
