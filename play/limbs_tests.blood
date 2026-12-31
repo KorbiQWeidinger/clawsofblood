@@ -385,7 +385,22 @@ test "in the air the stick steers the lunge" {
             assert lunge(m, mut b, mut a, hoozap_moves.Wish { go, aim, flap, dive }, mut floor, [])
             let up = std.f32.asin(a.way.y)
             assert up > low && up < high
-            assert go < 0.1 || std.f32.sin(std.f32.atan2(a.way.x, -a.way.z) - aim).abs() < 0.01
+            assert go < 0.1 || std.f32.cos(std.f32.atan2(a.way.x, -a.way.z) - aim) > 0.999
         }
     }
+}
+
+/// Whether a lunge with `wish` aims at somebody who is `high` metres above and `on` metres ahead.
+priv fn aims(b: hoozap_moves.Bird, wish: hoozap_moves.Wish, high: f64, on: f64) -> bool {
+    let l = hoozap_moves.Life { x: b.x, y: b.y + high, z: b.z - on, wide: 0.6, who: 9 }
+    plan(hoozap_moves.Attack {}, slizzle_moves.BLAZE_LUNGE, b, wish, [l], 0).aimed == 9
+}
+
+test "the buttons for up and down and the stick go before somebody who is elsewhere" {
+    let (b, _, _) = snake_at(7, 0.0, 0.0)
+    b.y += 14.0
+    let ahead = hoozap_moves.Wish { go: 1.0 }
+    assert aims(b, ahead, 5.0, 3.0) && aims(b, ahead, -5.0, 3.0) && !aims(b, ahead, -3.0, -1.2)
+    assert !aims(b, hoozap_moves.Wish { dive: 1.0, ..ahead }, 5.0, 3.0) && aims(b, hoozap_moves.Wish { dive: 1.0, ..ahead }, -5.0, 3.0)
+    assert !aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, -5.0, 3.0) && !aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, 0.0, 5.0) && aims(b, hoozap_moves.Wish { flap: 1.0, ..ahead }, 5.0, 3.0)
 }
