@@ -1,14 +1,11 @@
 // The page of Scorpyst's moves: pick one, and look at it from all sides, also in slow motion. What happens is calculated in
 // show.blood; this file starts the move that is picked and draws what it is given. The address keeps it: ?form=scorpeak&move=wall-dart.
 
-/** The module of the moves, in base64, put into the page by bundle.blood. */
-declare const SCORPION_MOVES: string;
-
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
-    const x = (await WebAssembly.instantiate(bytesOf(SCORPION_MOVES), {})).instance.exports as unknown as ScorpystMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as ScorpystMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.scorpyst_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
     const gems = program(0), lights = program(2), room = program(4), stones = program(10), cracks = program(12), fires = program(20), rocks = program(6), rock = program(24), none = gl.createVertexArray();
     /** What each attack sounds like, by its number in book.blood. 1 is the moment when a Wall Dart lands. */
@@ -18,8 +15,8 @@ declare const SCORPION_MOVES: string;
     for (let i = 0, id = 0; (id = x.scorpyst_moves_number(i)); i++) LIST.push({ id, key: read((at, n) => x.scorpyst_moves_book(i, 1, at, n)), name: read((at, n) => x.scorpyst_moves_book(i, 0, at, n)) });
     // Where `see` puts what, see SEEN in show.blood.
     const SEEN = 712, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 124, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
-    const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), NAMES = ['scorpyst', 'scorpeak'], FORMS_ = await Promise.all(NAMES.map(n => Form(gl, n))), kin = FORMS_[0].kin(seed);
-    let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), form = FORMS_[stage]; form.grow(seed);
+    const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), NAMES = ['scorpyst', 'scorpeak'], stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), form = await Form(gl, NAMES[stage]), kin = form.kin(seed); form.grow(seed);
+    const title = NAMES[stage][0].toUpperCase() + NAMES[stage].slice(1); document.title = `${title} moves · Claws of Blood`; document.querySelector('header h1')!.textContent = title;
     let move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
     const start = () => { if (id) x.scorpyst_moves_end(id); id = x.scorpyst_moves_start(move.id, stage); if (!id) throw Error('no such move'); };
     const go = (dt: number) => {
@@ -74,25 +71,15 @@ declare const SCORPION_MOVES: string;
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Look.wear(kin);
 
-    const bar = document.getElementById('bar')!, box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
-    const button = (to: HTMLElement, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); to.append(b); return b; };
-    const moves = box('Moves'), pace = box('Pace'), forms = box('Forms'); moves.classList.add('long');
-    const tell = () => {
-      LIST.forEach((m, i) => all[i].setAttribute('aria-pressed', String(m === move))); both.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
-      const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
-      document.querySelector('header h1')!.textContent = `Moves of ${['Scorpyst', 'Scorpeak'][stage]}`;
-      history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
-    };
-    const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
-    const both = ['Scorpyst', 'Scorpeak'].map((n, i) => button(forms, n, () => { stage = i; form = FORMS_[i]; form.grow(seed); start(); go(1 / 60); tell(); }));
-    const calm = button(pace, 'Slow motion', () => { slow = !slow; calm.setAttribute('aria-pressed', String(slow)); }); calm.setAttribute('aria-pressed', 'false');
-    bar.prepend(forms, moves); tell(); Look.one(forms); Look.one(moves);
+    const mark = Inspect.moves(LIST.map(m => ({ ...m, attack: m.id >= 80 })), key => { move = LIST.find(m => m.key === key)!; start(); go(1 / 60); tell(); });
+    const tell = () => { mark(move.key); q.set('move', move.key); history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); }; tell();
     const dock = document.getElementById('dock')!; let last = 0;
     Inspect({
-      title: 'Moves', home, near: 3.5, distant: 22,
+      title, angles: false, home, near: 3.5, distant: 22,
       draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; go(dt * (slow ? .2 : 1)); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [['km/h', Math.round(seen[16] * 3.6)]],
     });
-    bar.append(pace);
+    const pace = document.createElement('div'), slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false');
+    pace.className = 'glass tabs'; pace.append(slower); document.getElementById('bar')!.append(pace);
   } catch (e) { console.error(e); Inspect.fail(`The moves could not be drawn: ${(e as Error).message}`); }
 })();

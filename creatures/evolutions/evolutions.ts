@@ -52,8 +52,12 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
     // Who asks a device for less motion gets the first moment, and starts it by hand.
+    // Back leads to the creature it was opened from.
+    const known = STEPS.flatMap(s => [s.from, s.to]), came = q.get('from') ?? '';
     const picked = STEPS.findIndex(s => q.get('step') === 'all' ? s.line === q.get('line') : s.key === q.get('step'));
     let now = await ready(Math.max(0, picked)), row: Beside[] | null = q.get('step') === 'all' ? await beside(STEPS[now.step].line) : null, t = 0, after = 0, running = !still;
+
+    (document.getElementById('back') as HTMLAnchorElement).href = `../${known.includes(came) ? came : STEPS[now.step].to}/`;
 
     let last = 0;
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
@@ -141,17 +145,15 @@ const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30, flurrup: 
     // Only the steps of this line: there is no room for more on a phone, and the page of each creature leads to its own steps.
     tabs.forEach((b, i) => { if (STEPS[i].line !== line) b.style.display = 'none'; });
     tabs.push(button(which, PLACES[line].length === 2 ? 'Both' : 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`They could not be drawn: ${(e as Error).message}`); }); }));
-    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${known.includes(came) ? `&from=${came}` : ''}${location.hash}`); };
     button(again, 'Again', play);
     tell(); bar.prepend(time, which, again); Look.one(which);
 
     const dock = document.getElementById('dock')!;
     Inspect({
-      title: 'Evolutions', home, near: 4, distant: 20,
+      title: 'Evolutions', angles: false, home, near: 4, distant: 20,
       draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; if (!row) cross(dt); if (running && !row) { t = Math.min(now.seconds, t + dt); place(); if (t >= now.seconds) running = false; } after = !row && t < now.seconds ? 0 : after + (still ? 0 : dt); if (!row && !now.warm) warm(view, w, h); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [...(row ? [] : [['s', t.toFixed(1)] as [string, string]]), ['triangles', (row ? row.map(e => e.form) : [now.old, now.new]).reduce((n, f) => { const g = f.grow(seed); return n + (g.ni + g.nh) / 3; }, 0).toLocaleString('en')]],
     });
-    // One turns him by hand here, and the picture needs the room.
-    bar.querySelector('[aria-label=Angle]')?.remove();
   } catch (e) { console.error(e); Inspect.fail(`The evolutions could not be drawn: ${(e as Error).message}`); }
 })();

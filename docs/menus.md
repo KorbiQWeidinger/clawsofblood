@@ -25,16 +25,16 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `glass` | a pane; on a button, a button that stands alone |
 | `row` | a line in a pane: `<button class="row"><span><b>Name</b><i>small text</i></span></button>`, with a picture in front if it has one |
 | `row` with `role="switch"` | a switch; `aria-checked` turns it on, the knob draws itself |
-| `row on-to` | a row that leads to another page, with an arrow |
+| `row on-to` | a row that leads to another page, with an arrow. On the menu's first screen they stand beside each other without one |
 | `act` | a large button, several of them in `acts` |
-| `tabs` | choices beside each other; `aria-pressed` marks the chosen ones. `Look.one(box)` lets the light glide when there is always exactly one |
+| `tabs` | choices beside each other; `aria-pressed` marks the chosen ones, `aria-current` the page among links. `Look.one(box)` lets the light glide when there is always exactly one |
 | `dock`, `name` | the column with name, panel and buttons of a creature |
 | `ring`, `bar` | level, stamina, health: a circle in the game, a bar in the menu. Speed and attack have only the bar |
 | `kbd`, `gesture` | keys and thumbs |
 | `wordmark` | large words of glass that stand alone, such as the name of the game |
 | `small` | quiet text |
 
-`Look.glide(box)` gives a box its selection; `Look.page(box)` does it for a whole page of links. Buttons made later take part by themselves.
+`Look.glide(box)` gives a box its selection; `Look.page(box)` does it for a whole page of links. Buttons made later take part by themselves. `Look.way(event)` says where a key moves the selection, also out of a field; use it in place of asking for arrow keys. On every asset page Esc presses `a.back`.
 
 ## Colours of a creature
 
@@ -42,7 +42,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then the rows Attacks, Controls, Settings, Play together and Assets. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options. One screen beside or below your creature: its name, what it has left, the looks you have won, then Attacks, Controls, Settings, Play together and Assets. On a phone all of it fits without scrolling and leaves room for the creature: a low upright screen has the name at the top left, a low wide one the button Close beside the panel and the ways to the other pages right below the name. On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need. Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down. The button at the top right closes it, and on a further page leads back. A script loaded after it adds a page, which gets a row:
 
     Menu.add({ key: 'together', name: 'Play together', build(page) { page.append(...) } });
 
@@ -50,7 +50,7 @@ With `says()` a page's row can have other words, and without words there is no r
 
 Points of a level are spent on the first screen (Korbi, 30 December 2026: a page of its own was hard to find). While there are some, their number stands beside the level and each value is a button with a plus. Which values there are stands in `VALUES`.
 
-`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`.
+`Menu.redraw()` builds the open page again, `Menu.open('together')` opens it. How to do a move stands in `play/controls.ts`: `{A}` is drawn as a key; `{tap}`, `{hold}`, `{up}`, `{down}`, `{side}` and `{slide}` as gestures. A move without a text for a device is left out there. Combos go into `COMBOS`, in the order of the page Attacks. Where a page has nothing further to select, up and down move the page itself.
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
@@ -60,14 +60,19 @@ The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200
 
 `engine/inspect/`. Give it a `panel` and `acts` as `creatures/hoozap/host.ts` does, and `fits`, so that the object stands in the free part of the page. The buttons for angles and parts then wait behind "Tools". Without a panel they are simply at the bottom.
 
+- **`Inspect.moves(list, pick)`** makes the buttons of a page of moves: attacks in the first row, everything else in the second, side by side on a wide screen. It returns a function that marks the one that is shown. Such a page passes `angles: false`, because its moves bring their own view, and has its title from the creature, such as "Slizzle".
+- **`one`** is what "Done" does after "Compare": the page shows one again.
+- **`aside: true`** on a switch turns the creature to the side, for what cannot be seen from the front.
+
 ## The index
 
 Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30 December 2026: "One uniform asset UI that is simple to use and understand"). Do not give a new kind of thing a page of another make.
 
-- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid. Creatures that evolve into each other share a pane.
+- **One page with tabs:** Creatures, Biomes, Types, Sounds. `/assets/` is the same as its first tab. The tabs are the pages right below `assets` in `site/pages.txt`. A page that is not made from the table, such as Types, writes `<!--tabs-->` where they belong and "Game" as its way back.
+- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid, three beside each other on a phone. Creatures that evolve into each other share a pane as wide as they are many (`--n`).
 - **An entry:** number and kind, name, a large live picture, a sentence or two, then what there is of it, such as versions, evolution, base values and attacks, and at the end "Look closer" with its 3D pages. Only what is built is there.
 - The entry of a biome also holds the grid of its assets.
-- Back always leads one step up: 3D page, entry, index, `/assets/`.
+- Back always leads one step up: 3D page, entry, index, game. Where somebody came from that very page, it returns to the same place on it (`Look`). An attack of an evolved form leads to the moves of the first form if it has no page of its own.
 
 What is in `earlier/` gets no page.
 
@@ -78,12 +83,12 @@ What is in `earlier/` gets no page.
 | creature or biome | `site/pages.txt`, with `creature` or `biome` in place of the folder, and a line for each of its pages below that address |
 | asset of a biome | `ASSETS` in the biome's `gallery.blood` |
 | sound | `groups` in `sounds/host.ts` |
-| type | `element` in `engine/rules/elements.blood`; it then stands on the page `types/`. A picture of its own inside the ball is one more branch in `play/types.blood` |
+| type | `element` in `engine/rules/elements.blood`; it then stands on the page `types/`. A picture of its own inside the ball is one more branch in `site/facts/types.blood` |
 
-`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1. The assets of a biome are read from its `gallery.blood`.
+`site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `site/facts/facts.blood` prints them from the numbers the game calculates with, at level 1. A new creature needs one line in it. The assets of a biome are read from its `gallery.blood`.
 
 `site/live.ts` draws every `<canvas class="live" data-show="creature:hoozap">`. The word before the first colon names a painter: `creatures/live.ts` for all creatures (each needs the doors of `creatures/evolutions/form.ts` and its depth in `SOLES`), and one for each biome, named like its folder: `biomes/voltwood/parts/tiles.ts` for `voltwood:fern:4`, an asset and the number of a version. It lets the biome's own `host.ts` draw, one thing at a time and without the sky.
 
 - One graphics context for each painter, which copies every picture into its own canvas: a phone allows a page only a few contexts, and the canvases scroll with the page.
 - Tiles use a light form: a creature with a quarter of its triangles, a tree with its first simpler form. The large picture of an entry (`whole`) has all of them.
-- Only what is on the screen is drawn. Of the small ones at most six creatures or three assets come in one frame, and take turns. A biome is only loaded when its first tile comes near the screen. With reduced motion each is one still picture.
+- Only what is on the screen is drawn. Of the small ones at most six creatures or three assets come in one frame, and take turns. A creature or a biome is only loaded when its first tile comes near the screen, one creature after the other. With reduced motion each is one still picture.

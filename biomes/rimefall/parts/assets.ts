@@ -113,11 +113,12 @@
     $('many').hidden = a.how === 'isle';
     $('many').setAttribute('aria-pressed', String(many)); $('random').setAttribute('aria-label', many ? 'Six random versions' : 'A random version');
     ($('back') as HTMLButtonElement).disabled = !history.state?.deep;
-    const own = $('own'); own.hidden = a.how === 'isle'; own.replaceChildren();
+    const own = $('own'); own.hidden = a.how === 'isle'; const held = own.contains(document.activeElement); own.replaceChildren();
     if (!own.hidden) {
       own.append('In the fjord:');
       for (const n of a.own) { const b = document.createElement('button'); b.textContent = String(n); b.setAttribute('aria-pressed', String(!many && list[0] === n)); b.onclick = () => show(a, [n]); own.append(b); }
     }
+    if (held) own.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
     $<HTMLAnchorElement>('back-to').href = `../${a.word}/`;
   };
   const name = () => many ? `${asset.name}, ${numbers.length} versions` : `${asset.name} ${numbers[0]}`;
@@ -133,7 +134,7 @@
     world = await Rimefall(canvas, new URL('.', beside).href, beside.search.slice(1)); cam = world.cam; made = RimePieces(world);
     world.instant = true; cam.yaw = START.yaw; (window as unknown as { rimefall: object }).rimefall = Object.assign(world, { ready: true });
     $('random').onclick = () => show(asset, some(many ? 6 : 1));
-    $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [numbers[0], ...some(6).filter(n => n !== numbers[0]).slice(0, 5)]);
+    $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [...new Set([numbers[0], ...asset.own, 1, 2, 3, 4, 5, 6])].slice(0, 6));
     $('back').onclick = () => history.back();
     const typed = () => { const n = parseInt(field.value, 10); if (n >= 1 && n <= MOST) { if (many || n !== numbers[0]) show(asset, [n]); } else field.value = many ? '' : String(numbers[0]); };
     field.onfocus = () => field.select();
@@ -141,7 +142,7 @@
     let quiet = 0;
     $('copy').onclick = async () => {
       const b = $('copy'); clearTimeout(quiet);
-      try { await navigator.clipboard.writeText(`${name()}: ${new URL(address(), location.href)}`); b.textContent = 'Copied'; } catch { b.textContent = 'Not allowed'; }
+      try { await navigator.clipboard.writeText(`${name()}: ${new URL(address(), location.href)}`); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; }
       quiet = setTimeout(() => { b.textContent = 'Copy'; }, 1600);
     };
     addEventListener('popstate', read);

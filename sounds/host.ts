@@ -382,18 +382,18 @@
   if (one) {
     document.title = `${one.title} · Claws of Blood`; document.querySelector('main')!.classList.add('sounds');
     document.querySelector('h1')!.textContent = one.title; document.getElementById('kind')!.textContent = `${numberOf(one)} · ${one.kind}`;
-    document.querySelector<HTMLAnchorElement>('a.back')!.href = './';
+    const back = document.querySelector<HTMLAnchorElement>('a.back')!; back.href = './'; back.textContent = 'Back'; document.querySelector('nav')?.remove();
     if (one.about) { const p = document.createElement('p'); p.textContent = one.about; page.append(p); }
     const values = startOf(one); if (one.dials) page.append(dialsOf(one, values));
     const { make } = Sound.workshop(), quiet = new Set<() => void>(), options = one.options.map((_, i) => option(one, i, make, () => values, quiet));
     page.append(...options.map(o => o.box));
     for (const o of options) { o.draw(); if (one.loop) o.ready().catch(fail); }
   } else {
-    page.className = 'grid';
+    page.className = 'grid'; const quiet = new Set<() => void>();
     const tiles = groups.map(group => {
       // The one that is heard in the game stands for the others.
       const heard = group.options.findIndex(([, , id], i) => [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].some(e => e.id === (id ?? group.first + i) && !e.later));
-      const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, new Set());
+      const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, quiet);
       const pane = document.createElement('div'); pane.className = 'line glass';
       pane.innerHTML = '<div class="tile"><div class="wave"></div><i></i><a><b></b></a><span></span></div>';
       pane.querySelector('.wave')!.append(...it.box.querySelectorAll('canvas, button'));
