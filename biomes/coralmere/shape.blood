@@ -142,7 +142,7 @@ pub struct Tree {
 }
 pub fn tree_of(number: u32, great: bool) -> Tree {
     let k = rnd(number.to_i64(), 3, WORLD)
-    if great { Tree { tall: 15.0 + 4.0 * k, crown: 10.5 + 2.5 * k, trunk: 2.2 + 0.5 * k } } else { Tree { tall: 5.2 + 2.6 * k, crown: 3.8 + 1.6 * k, trunk: 0.56 + 0.18 * k } }
+    if great { Tree { tall: 15.0 + 4.0 * k, crown: 10.5 + 2.5 * k, trunk: 2.2 + 0.5 * k } } else { Tree { tall: 5.2 + 2.6 * k, crown: 3.8 + 1.6 * k, trunk: 0.74 + 0.20 * k } }
 }
 
 /// A tree of coral: a pale old trunk, wide boughs, and a crown of living rose-coloured fingers.
@@ -226,7 +226,7 @@ pub fn coral_tree(number: u32, great: bool, lod: u32) -> Mesh {
 /// Coral that grows in flat plates on a short stem, one above the other, to catch the light.
 pub fn table_coral(number: u32, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), 13, WORLD), lod)
-    let tones: [Tone; 3] = [Tone { low: paint(0.46, 0.30, 0.22), high: paint(0.80, 0.62, 0.44) }, Tone { low: paint(0.40, 0.22, 0.33), high: paint(0.78, 0.50, 0.62) }, Tone { low: paint(0.28, 0.32, 0.24), high: paint(0.60, 0.68, 0.46) }]
+    let tones: [Tone; 3] = [Tone { low: paint(0.52, 0.30, 0.18), high: paint(0.93, 0.68, 0.40) }, Tone { low: paint(0.48, 0.20, 0.30), high: paint(0.92, 0.54, 0.60) }, Tone { low: paint(0.30, 0.34, 0.22), high: paint(0.70, 0.76, 0.44) }]
     let tone = tones[(m.bits() >> 4).to_u64() % 3]
     let n: u64 = 1 + (m.bits() % 3).to_u64()
     let y: f32 = 0.0
@@ -286,6 +286,86 @@ pub fn sea_fan(number: u32, lod: u32) -> Mesh {
     m
 }
 
+/// One flat fan of a few forked twigs, standing at `at` and facing `face`, leaning outward.
+priv fn Mesh.fan(mut m: Mesh, at: math.Vec3, face: math.Vec3, tall: f32, tone: Tone, deep: u32) {
+    let side = v3(-face.z, 0.0, face.x)
+    let todo: Vec<(f32, f32, f32, f32, u32)> = [(0.0, -0.06, 0.0, tall * 0.34, 0)]
+    let next: u64 = 0
+    while next < todo.len() {
+        let (x, y, a, long, depth) = todo[next]
+        next += 1
+        let (sn, cs) = std.f32.sin_cos(a)
+        // Where a simpler form ends early, its last twigs reach as far as the finer ones of the full form.
+        if depth >= deep { long *= [2.7f32, 2.7, 2.7, 2.15, 1.5][deep.to_u64()] }
+        let nx = x + sn * long
+        let ny = y + cs * long
+        let wide = tall * 0.085 * std.f32.pow(0.72, depth.to_f32()) * (if deep < 3 { 1.7 } else { 1.0 })
+        let v0 = sat(y / tall)
+        let v1 = sat(ny / tall)
+        let from = m.dots.len()
+        for (px, py, w, v) in [(x, y, -1.0f32, v0), (x, y, 1.0f32, v0), (nx, ny, -0.6f32, v1), (nx, ny, 0.6f32, v1)] {
+            // It leans away from the middle of its bush the higher it gets.
+            let p = at.add(side.scale(px + cs * wide * w)).add(v3(0.0, py - sn * wide * w, 0.0)).add(face.scale(0.45 * py * py / tall))
+            m.dots.push(Dot { pos: p, color: tone.low.lerp(tone.high, v), kind: CORAL, sky: 0.6 + 0.4 * v, v: v * 0.8, sway: 0.0 })
+        }
+        m.face(from, from + 2, from + 1)
+        m.face(from + 1, from + 2, from + 3)
+        if depth >= deep { continue }
+        let open = m.range(0.34, 0.56)
+        for w in [-1.0f32, 1.0] { todo.push((nx, ny, a * 0.9 + w * open, long * m.range(0.66, 0.88), depth + 1)) }
+    }
+}
+
+/// A bush of red fans that lives above the water, where spray keeps the rock wet.
+pub fn shore_coral(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 27, WORLD), lod)
+    let tones: [Tone; 4] = [Tone { low: paint(0.40, 0.08, 0.10), high: paint(0.90, 0.30, 0.26) }, Tone { low: paint(0.42, 0.10, 0.20), high: paint(0.93, 0.42, 0.50) }, Tone { low: paint(0.44, 0.14, 0.08), high: paint(0.95, 0.48, 0.28) }, Tone { low: paint(0.36, 0.07, 0.14), high: paint(0.84, 0.26, 0.36) }]
+    let tone = tones[(m.bits() >> 4).to_u64() % 4]
+    let turn = m.range(0.0, std.f32.TAU)
+    let tall = m.range(0.75, 1.30)
+    let seed = m.bits()
+    for k in 0..6u64 {
+        // Each fan grows from a lot of its own, so that leaving some out in the distance changes none of the others.
+        m.state = hash(k.to_i64(), 3, seed) | 1
+        let face = around(turn + (k.to_f32() + m.range(-0.3, 0.3)) / 6.0 * std.f32.TAU)
+        let high = tall * (if k < 2 { 1.0 } else { m.range(0.55, 0.9) })
+        if lod == 1 && k == 5 || lod == 2 && k > 2 { continue }
+        m.fan(face.scale(0.10 * tall), face, high, tone, 3)
+    }
+    m
+}
+
+/// Kelp in long ribbons that stand in the current and bend with it.
+pub fn ribbon_kelp(number: u32, lod: u32) -> Mesh {
+    let m = Mesh.new(hash(number.to_i64(), 28, WORLD), lod)
+    let tall = m.range(2.3, 3.6)
+    let low = paint(0.13, 0.17, 0.06)
+    let high = paint(0.52, 0.50, 0.16)
+    let steps: u64 = [7u64, 5, 3][lod.to_u64()]
+    let seed = m.bits()
+    for k in 0..9u64 {
+        m.state = hash(k.to_i64(), 4, seed) | 1
+        let d = around(k.to_f32() * 2.39996)
+        let at = d.scale(0.34 * std.f32.sqrt((k.to_f32() + 0.3) / 9.0))
+        let face = around(m.range(0.0, std.f32.TAU))
+        let lean = unit3(d.add(v3(m.range(-0.6, 0.6), 0.0, m.range(-0.6, 0.6)))).scale(if k < 3 { 0.26 } else { m.range(0.08, 0.20) })
+        // The first three are the longest and lean the furthest, and stay when the others are left out in the distance.
+        let long = tall * (if k < 3 { 1.0 } else { m.range(0.5, 0.92) })
+        let wave = m.range(0.0, std.f32.TAU)
+        if lod == 1 && k > 5 || lod == 2 && k > 2 { continue }
+        let wide = [0.10f32, 0.13, 0.20][lod.to_u64()]
+        let from = m.dots.len()
+        for j in 0..steps {
+            let q = j.to_f32() / (steps - 1).to_f32()
+            let w = wide * (0.35 + 0.65 * std.f32.sin(q * 2.6)) * (1.0 - 0.75 * q * q * q)
+            let p = at.add(lean.scale(q * long)).add(face.scale(0.07 * long * std.f32.sin(q * 4.2 + wave) * std.f32.sin(q * 3.1416))).add(v3(0.0, long * q - 0.12, 0.0))
+            for s in [-1.0f32, 1.0] { m.dots.push(Dot { pos: p.add(face.scale(s * w)), color: low.lerp(high, q), kind: BLADE, sky: 0.45 + 0.55 * q, u: s, v: q, sway: q * q }) }
+        }
+        m.weave(from, 2, steps, false)
+    }
+    m
+}
+
 /// A bush of coral with many antlers.
 pub fn antler_coral(number: u32, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), 15, WORLD), lod)
@@ -323,7 +403,7 @@ pub fn antler_coral(number: u32, lod: u32) -> Mesh {
 /// A round boulder of coral, covered in winding ridges.
 pub fn brain_coral(number: u32, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), 16, WORLD), lod)
-    let tones: [math.Vec3; 4] = [paint(0.72, 0.62, 0.38), paint(0.52, 0.62, 0.42), paint(0.74, 0.48, 0.44), paint(0.60, 0.50, 0.62)]
+    let tones: [math.Vec3; 4] = [paint(0.86, 0.68, 0.30), paint(0.60, 0.70, 0.40), paint(0.86, 0.50, 0.42), paint(0.70, 0.54, 0.70)]
     let tone = tones[number.to_u64() % 4]
     let r = m.range(0.45, 1.15)
     let flat = m.range(0.62, 0.85)

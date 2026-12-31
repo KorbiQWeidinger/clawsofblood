@@ -80,16 +80,19 @@ test "most of the ground stays free" {
 }
 
 test "every asset can be found within a short flight of the start" {
-    let there: [u32; 16] = [0; 16]
+    let there: [u32; 19] = [0; 19]
     for p in large_in(-240.0, -240.0, 360.0, 360.0) { there[(p.shape / 10000).to_u64()] += 1 }
     for p in small_in(-60.0, -60.0, 180.0, 180.0) { there[(p.shape / 10000).to_u64()] += 1 }
-    for k in 1..16 {
+    for k in 1..19 {
+        // The island is land, not a thing that stands.
+        if k.to_u32() == ISLE { continue }
         assert there[k] > 0
     }
 }
 
 test "a thing keeps its outline over distance and gets simpler" {
-    for kind in 1..16u32 {
+    for kind in 1..19u32 {
+        if kind == ISLE { continue }
         for number in [1u32, 2, 3, 4821] {
             let last: u64 = 1000000
             let tall: f32 = 0.0
@@ -145,4 +148,26 @@ test "whoever lives in a shell gets out on foot and to the water" {
         }
         assert deep > 1.5
     }
+}
+
+test "shore coral stands on dry rock off the ways, kelp in water deeper than its length" {
+    let (coral, kelp): (u64, u64) = (0, 0)
+    for k in 0..12i64 {
+        let (x, z) = place(k)
+        let l = Land.near(x - 4.0, z - 4.0, x + 76.0, z + 76.0)
+        for p in small_in(x, z, x + 72.0, z + 72.0) {
+            let g = l.ground(p.x, p.z)
+            if p.shape / 10000 == SHORE_CORAL {
+                coral += 1
+                assert g.y > 0.2 && g.rock > 0.5
+                for b in l.bars { assert b.off(p.x, p.z) > 4.0 }
+            }
+            if p.shape / 10000 == KELP {
+                kelp += 1
+                // The longest is 3.6 m at size 1.
+                assert g.y < -3.6 * p.size - 0.6
+            }
+        }
+    }
+    assert coral > 60 && kelp > 20
 }

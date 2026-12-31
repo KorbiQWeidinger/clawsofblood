@@ -116,6 +116,8 @@ The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture
 | A pool is closed in by its rim, because rims follow lines of equal height. Water runs over it only as a fall. | `Rise.cut`, test |
 | A tree gets dry ground around it, between the ways. | `groves` |
 | Corals need rock, water and light; sponges live deeper; sea fans stand at the edge of blue holes; antler coral also grows where a pool splashes. | `wants`, test |
+| Everything of the reef grows in shared thickets, all kinds together, with bare sand between. | `colony` |
+| Shore coral lives above the water, on the rock of the islands and never on the ways; kelp stands where the water is deeper than it is long. | `wants`, test |
 | 60 to 95% of the ground has nothing standing on it. | test |
 | A thing keeps its outline over distance. | test |
 
