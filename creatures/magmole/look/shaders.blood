@@ -1,0 +1,193 @@
+/// The GLSL. Light is painted: soft gradients between chosen colours and strong coloured rims, not measured physics.
+/// Lava and sparks are mixed from two colours of his own, so a mole with blue fire is blue wherever he glows.
+namespace magmole
+
+/// The numbers the shaders need, straight from the shape.
+priv fn numbers() -> str {
+    let e = EYE_AT
+    let n = NOSE_AT
+    "\n#define JOINTS $JOINTS\nconst vec4 EYE_AT=vec4(${e[0]},${e[1]},${e[2]},$EYE_R); const vec3 NOSE_AT=vec3(${n[0]},${n[1]},${n[2]});\n"
+}
+
+const COMMON: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform vec4 U[8];
+// Seconds on the clock, how far an attack is charged and how far the eyes are shut, both from 0 to 1.
+uniform vec3 pulse;
+// What sets this mole apart: see `traits_of` in shape/looks.blood. And where he stands.
+uniform vec4 kin[7]; uniform vec3 place;
+// The numbers of rig/rig.blood; from 24 on which way is up for him.
+uniform vec4 rig[7];
+#define EYE U[4].xyz
+#define HEAT clamp(max(rig[3].z,pulse.y),0.,1.)
+float sat(float x){ return clamp(x,0.,1.); }
+float sq(float x){ return x*x; }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+"""
+
+const VERT: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aSpot;
+layout(location=3) in vec2 aMore;
+layout(location=4) in uvec2 aKind;
+layout(location=5) in vec2 aLeaf;
+// The two joints it hangs on in one number, and how much of it hangs on the second one.
+layout(location=6) in vec2 aRig;
+uniform int only;
+uniform vec4 bones[JOINTS*2];
+out vec3 vP; out vec3 vN; out vec3 vRest; out vec3 vSpot; out vec2 vLeaf; out vec3 vAt; out vec3 vFace; flat out float vSeed; flat out int vKind;
+vec3 spun(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
+void main(){
+  int kind=int(aKind.x), part=int(aKind.y), id=int(aRig.x*65535.+.5), a=id%64, b=id/64; float k=aRig.y, t=pulse.x;
+  vec3 p=aPos, n=aNor, spot=(aSpot*2.-1.)*2.;
+  // The blocks over his back hover, and rise when he gathers his strength.
+  if(kind==6&&aLeaf.y>.5) p+=vec3(.012*sin(t*.9+aMore.x*20.),.022*sin(t*1.3+aMore.x*40.)+.10*HEAT,.012*cos(t*.8+aMore.x*30.));
+  vec4 qa=bones[a*2], qb=bones[b*2]; vec3 P=mix(spun(qa,p)+bones[a*2+1].xyz,spun(qb,p)+bones[b*2+1].xyz,k), N=normalize(mix(spun(qa,n),spun(qb,n),k));
+  vFace=spun(qa,vec3(0.,0.,1.)); vLeaf=aLeaf;
+  if(kind==15){
+    float own=aMore.x, f=fract(t*(.22+.22*own)+own*7.3), w=6.2832*fract(own*17.); vec2 e=aLeaf*2.-1.;
+    P+=vec3(.10*sin(w+t*1.3+f*4.),.70*f,.10*cos(w*1.7+f*3.)); P+=(U[5].xyz*e.x+U[6].xyz*e.y)*(.004+.007*fract(own*31.))*(1.-f)*(1.+HEAT); vLeaf=e; spot=vec3(f,own,0.);
+  }
+  vP=P*kin[0].x+place; vN=N; vAt=aPos; vSpot=spot; vSeed=aMore.x; vKind=kind; vRest=aPos*3.2-vec3(0.,1.5,0.);
+  gl_Position=only>=0&&part!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
+}
+"""
+
+const FRAG: str = """
+in vec3 vP; in vec3 vN; in vec3 vRest; in vec3 vSpot; in vec2 vLeaf; in vec3 vAt; in vec3 vFace; flat in float vSeed; flat in int vKind;
+uniform vec2 gaze;
+out vec4 o;
+// His own colours: what becomes of a brown of the coat, and of the two colours of his fire, written as if it were cyan.
+vec3 dyed(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w*kin[3].w+(c.r-w)*kin[3].xyz+(c.g-w)*kin[4].xyz+vec3(0.,0.,c.b-w)); }
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*kin[5].xyz+(c.b-w)*kin[6].xyz); }
+vec3 core(vec3 c){ return zap(c); }
+#define DEEP zap(vec3(0.,.10,.80))
+#define ORANGE zap(vec3(0.,.72,.55))
+#define YELLOW zap(vec3(.22,1.10,.34))
+#define WHITE zap(vec3(.74,1.,.86))
+vec3 lava(float f){ vec3 c=mix(DEEP*.55,DEEP,smoothstep(0.,.25,f)); c=mix(c,ORANGE,smoothstep(.2,.5,f)); c=mix(c,YELLOW,smoothstep(.45,.78,f)); return mix(c,WHITE,smoothstep(.8,1.1,f)*.8); }
+// Noise on whatever way the surface looks.
+float grain(vec3 p,vec3 n,float k){ vec3 a=abs(n); return (vn(p.yz*k)*a.x+vn(p.zx*k+7.)*a.y+vn(p.xy*k+13.)*a.z)/(a.x+a.y+a.z); }
+void main(){
+  if(vKind==15){ float r=length(vLeaf); if(r>1.) discard; float g=sq(1.-r)*(1.-vSpot.x)*smoothstep(0.,.08,vSpot.x); o=vec4(mix(ORANGE,WHITE,sq(1.-r))*g*1.9,g*.4); return; }
+  vec3 V=normalize(EYE-vP), N=normalize(vN), R=U[5].xyz, up_=rig[6].xyz; if(dot(up_,up_)<.5) up_=vec3(0.,1.,0.);
+  if(vKind==3&&dot(N,V)<0.) N=normalize(N+V*(.1-dot(N,V)));
+  vec3 L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_)), key=normalize(-.55*R+.80*up_+.62*L);
+  float t=pulse.x*kin[1].y, beat=.5+.5*sin(t*1.25+vn(vAt.xz*3.+kin[2].y)*6.), low=smoothstep(.0,.42,vP.y/kin[0].x), gloss=.0, rim=1., sky_=1.; vec3 dark, mid, light, add=vec3(0.);
+  if(vKind==0||vKind==3){
+    // The coat: plum in the shade, warm brown in the light.
+    float u=vKind==3?sat(vSpot.x):.12, own=vKind==3?vSeed:.5, e=length(vec3(abs(vAt.x),vAt.yz)-EYE_AT.xyz)/EYE_AT.w; sky_=mix(.42,1.,vLeaf.x);
+    mid=mix(vec3(.120,.052,.056),vec3(.262,.120,.104),smoothstep(0.,.85,u))*mix(.84,1.16,own); dark=mix(vec3(.050,.020,.032),vec3(.125,.048,.052),u); light=mix(vec3(.22,.105,.095),vec3(.50,.262,.215),smoothstep(.1,1.,u))*mix(.9,1.1,own);
+    // Paler round the snout and on the cheeks, dark round the eyes.
+    float snout=smoothstep(.30,.10,length((vAt-vec3(0.,.42,.90))*vec3(1.,1.15,1.))); mid=mix(mid,vec3(.43,.225,.170),snout*.75); light=mix(light,vec3(.70,.43,.33),snout*.7); dark=mix(dark,vec3(.19,.085,.075),snout*.6);
+    float ink=smoothstep(1.55,1.12,e); mid=mix(mid,vec3(.050,.020,.026),ink); light=mix(light,vec3(.15,.07,.06),ink); dark=mix(dark,vec3(.012,.006,.010),ink);
+    if(vKind==0&&vAt.z>.80&&vAt.y<.42){
+      // The mouth, a line that rises to its corners.
+      float x=abs(vAt.x), l=.372+1.6*x*x-.10*x; float line=smoothstep(.0075,.0025,abs(vAt.y-l))*smoothstep(.115,.095,x); mid*=1.-.85*line; light*=1.-.85*line; dark*=1.-.8*line;
+    }
+    vec3 own_=(1.+.14*kin[0].z)*(1.+vec3(.0,.18,-.10)*kin[0].y); mid=dyed(mid*own_); light=dyed(light*own_); dark=dyed(dark);
+    if(kin[3].w>1.9){ mid=mid/(.42+mid)*.95; light=light/(.30+light); }
+    rim=mix(.55,1.05,u)*mix(1.,.5,ink);
+    // Under the shell his skin is lava, and lights the coat next to it.
+    if(vKind==0){
+      float s=sat(vSpot.x), flow=vn(vAt.xz*9.+vec2(t*.12,-t*.08))*.6+vn(vAt.zy*17.-t*.15)*.4, f=.40+.42*(flow-.5)+.07*beat+.36*HEAT; vec3 hot=lava(f*smoothstep(.0,.5,s)+.05)*(1.+.25*HEAT);
+      // Curled up he bends his wrists so far that the skin before the plates is bare: there it is nearly cold.
+      hot*=1.-.93*rig[2].w*step(.40,abs(vAt.x))*step(.20,vAt.z);
+      if(s>.5){ o=vec4(hot,1.); return; } add+=hot*smoothstep(.0,.5,s);
+    }
+    float near=vKind==3?sat(vSpot.x)*sat(1.-abs(vAt.y-.62)*3.):0.; add+=DEEP*.05*near;
+  } else if(vKind==6||vKind==7){
+    // Basalt: broken faces, lighter where it was worn, and hot at its foot where it meets the lava.
+    vec3 q=vAt*1.; float h=sat(vSpot.z), g=grain(q,N,16.)*.55+grain(q+3.,N,41.)*.45, pit=smoothstep(.62,.80,grain(q+9.,N,30.)), r=length(vSpot.xy), stone=kin[2].z;
+    mid=mix(vec3(.090,.070,.078),vec3(.175,.140,.142),g)*mix(.78,1.22,vSeed); dark=vec3(.030,.021,.030)+.03*g; light=mix(vec3(.30,.245,.240),vec3(.50,.42,.40),g); mid*=1.-.40*pit; light*=1.-.35*pit;
+    mid*=stone; dark*=stone; light*=stone; if(stone>1.5){ mid=mid/(.45+mid)*.95; light=light/(.35+light); }
+    float edge=smoothstep(.72,1.,h)*smoothstep(.55,.80,r); light+=.10*edge; mid+=.045*edge; gloss=.35; rim=.85;
+    float foot=1.-h; bool block=vLeaf.y>.5; float hot=block?smoothstep(.65,.0,h)*.55:smoothstep(.35,1.,foot);
+    // Fine cracks run in from the edge, and glow when he gathers his strength.
+    float w=abs(vn(vSpot.xy*2.6+vSeed*31.)-.5), px=fwidth(w), crack=smoothstep(.016+px,.0,w)*smoothstep(.35,.85,r)*step(.35,h); mid*=1.-.32*crack; light*=1.-.28*crack;
+    add+=lava(.16+.52*hot+.10*beat+.25*HEAT)*sq(hot)*(vAt.z>.55?.62:1.15+.6*HEAT)+lava(.45+.3*HEAT)*crack*HEAT*1.1; add+=DEEP*.22*smoothstep(.0,.9,foot)*(1.+HEAT);
+    if(vKind==7){
+      // His mark: a hexagon, one line that glows.
+      vec2 m=abs(vSpot.xy)/kin[1].x; float d=max(m.x*.866+m.y*.5,m.y)-.44, line=exp(-sq(d/.055)), halo=exp(-abs(d)*7.)*step(.5,h); line*=step(.5,h); mid*=1.-.8*line; light*=1.-.8*line; add=add*(1.-line)+lava(.62+.12*beat+.4*HEAT)*line*1.12+DEEP*halo*(.45+.4*HEAT);
+    }
+  } else if(vKind==8){
+    vec3 q=normalize(vSpot); float m=vSeed>.5?1.:-1., a=.52; vec3 g=normalize(vec3(m*sin(a),.03,cos(a))), ax=normalize(cross(vec3(0.,1.,0.),g)), ay=cross(g,ax);
+    vec2 k=vec2(dot(q,ax)*m,dot(q,ay)); float front=dot(q,g), shut=pulse.z;
+    // The upper lid comes down toward the nose: he looks grim, but not mean.
+    float top=mix(.40+.50*k.x-.22*k.x*k.x,-.42,shut), under=mix(-.63+.12*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
+    vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.13,-.04); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*41.+sin(ang*13.)*2.);
+    vec3 iris=mix(vec3(.01,.22,.26),vec3(.10,.86,.80),smoothstep(.45,-.55,w.y))*(.74+.30*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.62,1.,.92),smoothstep(.50,.24,r)*.40); iris*=1.+vec3(.3,.0,-.15)*kin[2].x; iris=mix(iris,vec3(.0,.05,.065),smoothstep(.60,.76,r));
+    vec3 c=mix(vec3(.004,.010,.014),iris,smoothstep(.245,.285,r)); c=mix(c,vec3(.60,.55,.54),smoothstep(.80,.86,r)); c*=mix(.28,1.,smoothstep(-.02,.34,top-k.y));
+    vec2 z=k-vec2(-.30,.16); c=mix(c,vec3(1.,.97,.93),smoothstep(1.15,.90,length(z/vec2(.120,.110)))); c+=vec3(1.,.62,.36)*smoothstep(1.2,.2,length((k-vec2(.12,-.36))/vec2(.16,.07)))*.35;
+    vec3 lid=dyed(mix(vec3(.10,.040,.042),vec3(.33,.16,.125),sat(dot(N,key)*.6+.4))); lid=mix(vec3(.012,.005,.010),lid,smoothstep(.05,.13,over)); lid=mix(lid,vec3(.02,.008,.012),smoothstep(.35,.05,front));
+    o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;
+  } else if(vKind==9){
+    // Volcanic glass: black within, and where it is thin the glow behind it shines through.
+    float u=vSpot.x, side=abs(vSpot.y), big=vLeaf.x, thin=smoothstep(.45,1.,side)*(.35+.65*u)+smoothstep(.66,1.,u)*.9, root=smoothstep(.20,.0,u);
+    dark=vec3(.016,.010,.018); mid=vec3(.050,.034,.044); light=vec3(.26,.20,.21); gloss=1.25; rim=1.1; float g=sat(thin*(.55+.45*HEAT)+root*.65+.08*beat*thin); add+=lava(g*.82)*sq(g)*(big>.5?1.35:.8)*mix(1.,1.5,HEAT);
+    float band=grain(vAt,N,26.); add+=DEEP*.10*smoothstep(.5,.8,band)*u;
+  } else if(vKind==10){
+    dark=vec3(.36,.115,.105); mid=vec3(.80,.375,.325); light=vec3(1.,.70,.62); gloss=.55; rim=.45;
+    if(vSeed<.5){ vec3 q=normalize(vSpot); vec2 n_=vec2(abs(q.x)-.40+.18*q.y,q.y+.10); float hole=smoothstep(1.12,.72,length(n_/vec2(.20,.27)))*step(0.,q.z); mid=mix(mid,vec3(.17,.035,.045),hole); light=mix(light,vec3(.24,.06,.06),hole); dark=mix(dark,vec3(.08,.01,.02),hole); gloss*=1.-hole; float fold=smoothstep(.07,.0,abs(q.x))*smoothstep(.5,-.6,q.y)*.35; mid*=1.-fold; }
+    else { mid=mix(vec3(.70,.27,.245),vec3(.96,.58,.50),vSpot.x); light=vec3(1.,.80,.72); }
+  } else if(vKind==5){ dark=vec3(.40,.30,.22); mid=vec3(.88,.79,.62); light=vec3(1.,.96,.84); gloss=.5; rim=.2; mid*=mix(.7,1.,smoothstep(.0,.35,vSpot.x)); }
+  else { dark=vec3(.35,.24,.20); mid=vec3(.62,.46,.38); light=vec3(.95,.80,.70); rim=.6; }
+  float nv=sat(dot(N,V)), f=1.-nv, lit=smoothstep(.20,1.,dot(N,key)*.5+.5), x=dot(N,R);
+  vec3 c=mix(mix(dark,mid,smoothstep(0.,.55,lit)),light,smoothstep(.52,1.,lit)*.85)*sky_;
+  // Shade close to the ground, and the glow of hot stone from below.
+  c*=mix(.50,1.,low); c+=ORANGE*.13*(1.-.7*low)*sat(-dot(N,up_)+.30)*sky_;
+  c+=light*pow(sat(dot(reflect(-V,N),key)),22.)*gloss*.8+vec3(1.,.86,.74)*pow(sat(dot(N,normalize(key+V))),70.)*gloss*.6;
+  // Fire light from behind on both sides, stronger on one.
+  float hot=smoothstep(-.10,.90,x), cool=smoothstep(-.05,.95,-x); c+=(ORANGE*hot*.62+mix(ORANGE,vec3(.45,.35,.55),.45)*cool*.55+ORANGE*.12*sat(dot(N,up_)))*pow(f,2.4)*rim*mix(.4,1.,low)*mix(.5,1.,sky_);
+  o=vec4(c+add,1.);
+}
+"""
+
+const FULL: str = """
+#version 300 es
+precision highp float;
+out vec2 uv;
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,1.,1.); }
+"""
+
+/// Dusk over Cinderscar: a low sun behind smoke, spires of basalt before it. It is drawn small and stretched.
+const SKY: str = """
+in vec2 uv; out vec4 o;
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+void main(){
+  vec2 p=uv*2.-1.; vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[4].w+U[6].xyz*p.y*U[5].w);
+  d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float y=d.y, a=atan(d.x,-d.z), x=dot(d,U[5].xyz);
+  // The two ends of the round melt into each other behind it.
+  float end_=smoothstep(2.4,3.1416,abs(a)); float n=mix(fbm(vec2(a*2.2,y*6.)+fbm(vec2(a*2.,y*5.)+2.)*1.5),fbm(vec2(-a*2.2,y*6.)+fbm(vec2(-a*2.,y*5.)+2.)*1.5),.5*end_);
+  vec3 c=mix(vec3(.250,.090,.070),vec3(.070,.042,.062),smoothstep(-.02,.42,y));
+  c+=vec3(.26,.085,.045)*smoothstep(.38,.80,n)*smoothstep(.50,.0,y); c+=vec3(.55,.170,.045)*exp(-sq((y-.02)/.09))*(.45+.8*n)*(.55+.45*smoothstep(-.6,.6,x));
+  // Columns of basalt that climb in steps, in two rows.
+  for(int i=0;i<2;i++){ float k=float(i), q=abs(a)*(58.+40.*k), s=floor(q)/(58.+40.*k), n_=vn(vec2(s*(3.1+2.*k)+k*9.,3.)), g=.012+(.16-.07*k)*n_*n_*n_+.014*hash(vec2(floor(q),4.+k)); c=mix(c,mix(vec3(.150,.058,.048),vec3(.060,.032,.036),k),smoothstep(.004,-.003,y-g)); }
+  if(y<0.){ float far=.6/max(-y,.004); vec2 w=vec2(x*far*2.2,far); float m=abs(vn(w*1.3)+.5*vn(w*2.9)-.75); vec3 land=vec3(.044,.030,.034)+vec3(.95,.30,.05)*smoothstep(.060,.0,m)*smoothstep(-.02,-.16,y)*.50; c=mix(c,land,smoothstep(.0,-.02,y)); }
+  o=vec4(c*(1.-.35*smoothstep(.75,1.45,length(p))),1.);
+}
+"""
+
+const STRETCH: str = """
+#version 300 es
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
+"""
+
+/// The complete source of program half `id`: the mole, then the sky and what stretches it.
+pub fn shader(id: u32) -> str {
+    match id {
+        0 => "$COMMON${numbers()}$VERT",
+        1 => "$COMMON${numbers()}$FRAG",
+        2 => FULL.clone(),
+        3 => "$COMMON$SKY",
+        4 => STRETCH.clone(),
+        _ => "",
+    }
+}

@@ -71,6 +71,10 @@ var Sound = (() => {
     'snake.eruption': { id: 20, when: 'The Eruption', level: .9, strength: .5, metres: 5, gap: .3 },
     'snake.meteor': { id: 20, when: 'The Meteor', level: .9, strength: 1, metres: 5, gap: .3 },
     'snake.portal': { id: 21, when: 'The Fire Portal', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.toss': { id: 22, when: 'The Rock Toss', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.burrow': { id: 23, when: 'The Burrow', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.shell': { id: 24, when: 'The Basalt Shell', level: .9, strength: .8, metres: 5, gap: .3 },
+    'magmole.quake': { id: 25, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };

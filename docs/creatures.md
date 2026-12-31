@@ -147,6 +147,17 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
+## Magmole
+
+The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in the game yet. **Proposed**, until Korbi has seen him.
+
+- **Everything is in metres**, he stands on 0 and looks along +z. The plates are found on the skin itself (`shape/plates.blood`), so they fit whatever the body becomes.
+- **A pose is 28 numbers and four paws**, listed at the top of `rig/rig.blood`. A paw is a place, and the leg follows. Number 11 curls him up into a ball.
+- **`moves/` is a second package**, as ignorant of the world as the snakes' one: `Near` says how the ground lies and how far the way is free. He is slow, can't fly and can't go into water.
+- **Two attacks are the fire snakes' own.** Heat Wave and Eruption come from `slizzle_moves`, rules, fires and sounds alike. Only what his body does for them is in his package. Another creature can share an attack in the same way.
+- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell.
+- **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
+
 ## Attacks
 
 `attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. `book.blood` is the book of all there are: number, type, level, cost, damage, reach and times. A player and a computer use it in the same way.

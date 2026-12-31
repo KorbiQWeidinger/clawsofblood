@@ -1,0 +1,189 @@
+/// Checks what Magmole's moves have to hold: he walks, he can't fly or swim, nothing hurts him under the ground and little
+/// in his shell, and every attack does what the book says.
+namespace magmole_moves
+
+const DT: f32 = 1.0 / 60.0
+
+/// Flat rock without an end.
+priv fn rock(_x: f64, _z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot {} }
+/// Water from 6 metres on, along +z.
+priv fn shore(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { kind: if z > 6.0 { slizzle_moves.WATER } else { slizzle_moves.FIRM } } }
+/// A river that is 2 metres wide, and a wall behind it that is one metre thick.
+priv fn river(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { kind: if z > 6.0 && z < 8.0 { slizzle_moves.WATER } else { slizzle_moves.FIRM } } }
+priv fn wall(_x: f64, z: f64) -> slizzle_moves.Spot { slizzle_moves.Spot { solid: z > 4.0 && z < 5.0 } }
+
+/// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
+priv fn done(kind: u32, targets: [[f64; 3]], far: f32) -> ([f32; 5], Mole) {
+    let m = Mole {}
+    let a = Attack {}.begin(kind, m, targets, far)
+    let got: [f32; 5] = [0.0; 5]
+    while a.on() {
+        let was = a.time
+        a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
+        for i in 0..targets.len() { got[i] += a.touch(was, targets[i], 0.4) }
+    }
+    (got, m)
+}
+
+test "the attacks shared with the fire snakes have their numbers, and all others are his own" {
+    assert HEAT_WAVE == slizzle_moves.HEAT_WAVE && ERUPTION == slizzle_moves.ERUPTION
+    for k in KNOWN {
+        assert title(k) != "" && key(k) != "" && (shared(k) || (k >= 80 && k <= 95))
+        let f = facts(k)
+        assert f.windup < f.busy && f.busy <= f.lasts && f.cost > 0.0 && f.cost < 0.6 && heard_at(k) >= 0.0 && heard_at(k) < f.windup
+    }
+    // He begins with one of each type.
+    for place in 0..4u64 { assert facts(KNOWN[place]).level == 1 && facts(KNOWN[place]).place == place.to_u32() }
+}
+
+test "he gathers his speed, goes where he is sent, and stands still again" {
+    let m = Mole {}
+    for _ in 0..240 { m.step(slizzle_moves.Wish { aim: 1.2, go: 1.0 }, Near.of(m, { x, z => rock(x, z) }), DT) }
+    assert m.speed > MAGMOLE.run * 0.95 && m.speed <= MAGMOLE.run && (m.yaw - 1.2).abs() < 0.05 && m.y == 0.0 && MAGMOLE.ceiling == 0.0
+    for _ in 0..240 { m.step(slizzle_moves.Wish {}, Near.of(m, { x, z => rock(x, z) }), DT) }
+    assert m.speed == 0.0
+}
+
+test "a standing paw does not slide over the ground" {
+    let m = Mole {}
+    for _ in 0..200 { m.step(slizzle_moves.Wish { aim: 0.0, go: 1.0 }, Near.of(m, { x, z => rock(x, z) }), DT) }
+    let before = m
+    let stood: u32 = 0
+    for _ in 0..200 {
+        m.step(slizzle_moves.Wish { aim: 0.0, go: 1.0 }, Near.of(m, { x, z => rock(x, z) }), DT)
+        for k in 0..4u64 {
+            let (a, high) = before.paw(k)
+            let (b, still) = m.paw(k)
+            if high == 0.0 && still == 0.0 && b < a {
+                stood += 1
+                assert ((m.z - before.z).to_f32() + b - a).abs() < 0.002
+            }
+        }
+        before = m
+    }
+    assert stood > 300
+}
+
+test "he never goes into water or into what is solid, however he is sent there" {
+    for k in 0..9 {
+        let wet = Mole {}
+        let dry = Mole {}
+        let aim = -1.4 + 0.35 * k.to_f32()
+        for i in 0..900 {
+            let turn: f32 = if i % 240 > 200 { 2.0 } else { 0.0 }
+            wet.step(slizzle_moves.Wish { aim: aim + turn, go: 1.0 }, Near.of(wet, { x, z => shore(x, z) }), DT)
+            dry.step(slizzle_moves.Wish { aim: aim + turn, go: 1.0 }, Near.of(dry, { x, z => wall(x, z) }), DT)
+            assert wet.z < 5.5 && dry.z < 3.5
+        }
+    }
+}
+
+test "he digs through under a wall, but not under water, and comes out where he has room" {
+    let m = Mole {}
+    let .Some(through) = m.may_dig(0.0, 9.0, { x, z => wall(x, z) }) else { assert false; return }
+    assert through == 9.0
+    // Aimed into the wall he comes out before it.
+    let .Some(before) = m.may_dig(0.0, 4.5, { x, z => wall(x, z) }) else { assert false; return }
+    assert before > 2.0 && before < 3.2
+    let .Some(bank) = m.may_dig(0.0, 12.0, { x, z => river(x, z) }) else { assert false; return }
+    assert bank < 5.2
+    let close = Mole { z: 5.0 }
+    assert close.may_dig(0.0, 12.0, { x, z => river(x, z) }) is .None
+}
+
+test "Burrow takes him to the place, hits who stands there once, and nobody can hurt him under the ground" {
+    let foe: [f64; 3] = [0.0, 0.5, 6.0]
+    let (got, m) = done(BURROW, [foe, [0.0, 0.5, 2.5]], 5.0)
+    assert got[0] == 1.0 && got[1] == 0.0 && (m.z - 5.0).abs() < 0.02 && m.y == 0.0
+    let safe: f32 = 0.0
+    let a = Attack {}.begin(BURROW, Mole {}, [foe], 5.0)
+    let n = Mole {}
+    while a.on() {
+        a.step(mut n, Near.of(n, { x, z => rock(x, z) }), DT)
+        let lift = pose_of(n, a, 0.0)[0]
+        // Safe only while he can't be seen.
+        if a.gets_through() == 0.0 {
+            safe += DT
+            assert lift < -1.2
+        }
+    }
+    assert safe > 0.5 && safe < 1.0
+}
+
+test "Rock Toss hits what it was thrown at, once, and not who has stepped aside" {
+    for far in [3.0f64, 12.0, 25.0] {
+        let (got, _) = done(ROCK_TOSS, [[0.0, 0.6, far]], 0.0)
+        assert got[0] == 1.0
+        let m = Mole {}
+        let a = Attack {}.begin(ROCK_TOSS, m, [[0.0, 0.6, far]], 0.0)
+        while a.on() {
+            let was = a.time
+            a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
+            assert a.touch(was, [2.0, 0.6, far], 0.4) == 0.0
+        }
+    }
+}
+
+test "Quake hits all who stand near, each once, and nobody in the air or far away" {
+    let (got, _) = done(QUAKE, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [-3.0, 0.5, -3.0], [4.0, 4.0, 0.2], [0.0, 0.5, 14.0]], 0.0)
+    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0 && got[4] == 0.0
+    // Two who stand close together get one crack each, and one hit each.
+    let (twins, _) = done(QUAKE, [[0.0, 0.5, 5.0], [0.5, 0.5, 5.0]], 0.0)
+    assert twins[0] == 1.0 && twins[1] == 1.0
+}
+
+test "the shared attacks hurt as they do from a fire snake" {
+    let (wave, _) = done(HEAT_WAVE, [[0.0, 0.5, 3.0], [0.0, 0.5, -3.0]], 0.0)
+    let (blow, _) = done(ERUPTION, [[0.0, 0.5, 5.0]], 0.0)
+    assert wave[0] > 0.9 && wave[1] > 0.9 && blow[0] > 0.9
+}
+
+test "in his shell hardly anything gets through, and only as long as he is curled up" {
+    let m = Mole {}
+    let a = Attack {}.begin(BASALT_SHELL, m, [], 0.0)
+    while a.on() {
+        a.step(mut m, Near.of(m, { x, z => rock(x, z) }), DT)
+        let curl = pose_of(m, a, 0.0)[11]
+        if a.gets_through() < 1.0 { assert curl > 0.95 && a.gets_through() <= 0.2 }
+    }
+    assert a.gets_through() == 1.0
+}
+
+test "a pose begins and ends at rest, and never jumps" {
+    for kind in KNOWN {
+        let j: [f32; 36] = [0.0; 36]
+        let a = Attack { kind, time: 0.0, far: 5.0 }
+        let last: [f32; 36] = [0.0; 36]
+        for i in 0..600 {
+            a.time = i.to_f32() / 120.0
+            let now: [f32; 36] = [0.0; 36]
+            a.act(mut now)
+            for k in 0..36 {
+                if i == 0 { assert now[k].abs() < 0.001 }
+                assert (now[k] - last[k]).abs() < 0.30
+            }
+            last = now
+        }
+        for k in 0..36 { assert last[k] == j[k] }
+    }
+}
+
+test "every move can be shown, is heard, and never needs more lights than there is room for" {
+    let out: [f32; 356] = [0.0; 356]
+    for which in [0u32, 1, 2, 3, 34, 35, 80, 81, 82, 83] {
+        let id = start(which)
+        assert id != 0
+        let cries: u32 = 0
+        for _ in 0..90 {
+            assert go(id, 0.1) == 1 && see(id, mut out) == 1
+            for x in out { assert x.abs() < 100000.0 }
+            assert out[12] < 12.0 && out[13] < 12.0 && (out[15] == 0.0 || out[15] == which.to_f32())
+            if out[15] != 0.0 { cries += 1 }
+        }
+        // Whatever hits is seen to hit. In his shell he takes a little himself.
+        if which > SHORE { assert out[14] > 0.0 && cries >= 1 } else { assert out[14] == 0.0 && cries == 0 }
+        if which == BASALT_SHELL { assert out[14] < 30.0 }
+        end(id)
+    }
+    assert start(4) == 0 && start(32) == 0 && see(0, mut out) == 0
+}

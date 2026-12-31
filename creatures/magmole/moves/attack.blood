@@ -1,0 +1,162 @@
+/// What all his attacks share: how one begins, goes on and ends, whom it touches, how he holds himself, and what is seen of it.
+/// Each attack answers these in a file of its own. The two he shares with the fire snakes are theirs, rules and fires alike;
+/// only what his body does for them is his own.
+///
+/// An attack knows nothing of the world. The caller says where its targets are, lets it hurt whoever `touch` says, and asks
+/// `gets_through` before anybody hurts him.
+namespace magmole_moves
+
+/// How many targets one attack can seek at once.
+pub const SEEKS: u64 = 5
+
+@derive(Copy)
+pub struct Attack {
+    /// Its number in the book, 0 for none, and the seconds since it began.
+    pub kind: u32 = 0
+    pub time: f32 = 0.0
+    /// How many he has begun: what is seen of it looks different each time.
+    pub mark: u32 = 0
+    /// Where he stood when it began, and which way he looks for it.
+    pub from: [f64; 3] = [0.0; 3]
+    pub yaw: f32 = 0.0
+    /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
+    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub many: u64 = 0
+    /// How far it carries him, in metres.
+    pub far: f32 = 0.0
+    /// The attack of the fire snakes, if it is one of theirs.
+    pub fire: slizzle_moves.Attack = slizzle_moves.Attack {}
+}
+
+pub fn distance(a: [f64; 3], b: [f64; 3]) -> f32 { slizzle_moves.far(a, b) }
+pub fn flat(a: [f64; 3], b: [f64; 3]) -> f32 { slizzle_moves.flat_far(a, b) }
+pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { slizzle_moves.between(a, b, t) }
+/// Whether the moment `at` lies in what has just passed.
+pub fn just(was: f32, now: f32, at: f32) -> bool { slizzle_moves.just(was, now, at) }
+
+/// Begins attack `kind` at `targets`, the nearest first. `far` is how far Burrow carries him, see `Mole.may_dig`.
+pub fn Attack.begin(before: Attack, kind: u32, m: Mole, targets: [[f64; 3]], far: f32) -> Attack {
+    let here = [m.x, m.y, m.z]
+    let a = Attack { kind, mark: before.mark + 1, from: here, yaw: m.yaw, far }
+    let reach = facts(kind).reach
+    for t in targets {
+        if a.many >= SEEKS || (kind == QUAKE && flat(here, t) > reach) { continue }
+        // What is out of reach is aimed at as far as it goes.
+        let d = distance(here, t)
+        a.at[a.many] = if d > reach && reach > 0.0 { between(here, t, reach / d) } else { t }
+        a.many += 1
+    }
+    if a.many > 0 && kind != BASALT_SHELL && kind != HEAT_WAVE {
+        let dx = (a.at[0][0] - m.x).to_f32()
+        let dz = (a.at[0][2] - m.z).to_f32()
+        if dx * dx + dz * dz > 0.01 { a.yaw = std.f32.atan2(dx, dz) }
+    }
+    if shared(kind) { a.fire = slizzle_moves.Attack { mark: before.mark }.begin(kind, m.as_snake(), if a.many > 0 { a.at[0] } else { m.spot(0.0, 0.5, 3.0) }, 0.0) }
+    a
+}
+/// What the attacks of the fire snakes have to know of him: where he stands.
+priv fn Mole.as_snake(m: Mole) -> slizzle_moves.Snake { slizzle_moves.Snake.at(0, m.x, m.y, m.z, m.yaw) }
+
+/// Whether it still holds him, and whether there is still something to see of it.
+pub fn Attack.busy(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).busy }
+pub fn Attack.on(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).lasts }
+
+/// How much of what others do to him gets through, from 0 to 1.
+pub fn Attack.gets_through(a: Attack) -> f32 {
+    match a.kind {
+        BURROW => a.dug_through(),
+        BASALT_SHELL => a.shell_through(),
+        _ => 1.0,
+    }
+}
+
+/// Lets `dt` seconds pass, at most a twentieth of one, and moves him if the attack does. While it is busy he goes nowhere by
+/// himself.
+pub fn Attack.step(mut a: Attack, mut m: Mole, near: Near, dt: f32) {
+    if !a.on() { return }
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    let was = a.time
+    let held = a.busy()
+    a.time += dt
+    a.fire.time = a.time
+    if !held { return }
+    // He turns to his target before anything leaves him.
+    if was < facts(a.kind).windup { m.yaw = round_turn(m.yaw + round_turn(a.yaw - m.yaw) * ease(13.0, dt)) }
+    m.spin = 0.0
+    if a.kind == BURROW { a.burrow_step(mut m, was) } else {
+        m.speed = m.speed * (1.0 - ease(9.0, dt))
+        m.slide(std.f32.min(m.speed * dt, std.f32.max(0.0, near.free[1] - SHY)))
+    }
+    m.settle(near, dt)
+}
+
+/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
+/// `girth` thick, from 0 to 1.
+pub fn Attack.touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    match a.kind {
+        ROCK_TOSS => a.toss_touch(was, at, girth),
+        BURROW => a.burrow_touch(was, at, girth),
+        QUAKE => a.quake_touch(was, at, girth),
+        HEAT_WAVE | ERUPTION => a.fire.touch(was, at, girth),
+        _ => 0.0,
+    }
+}
+
+/// What his body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
+pub fn Attack.act(a: Attack, mut j: [f32; 36]) {
+    if !a.on() { return }
+    match a.kind {
+        ROCK_TOSS => toss_pose(mut j, a.time),
+        BURROW => burrow_pose(mut j, a.time),
+        BASALT_SHELL => shell_pose(mut j, a.time),
+        QUAKE => rear(mut j, a.time, QUAKE_FACTS.windup, 1.0),
+        HEAT_WAVE => wave_pose(mut j, a.time),
+        ERUPTION => rear(mut j, a.time, 0.36, 0.62),
+        _ => {},
+    }
+}
+
+/// Everything there is to see of it: its fires, drawn as the fire snakes' are, and its stones, see rubble.blood.
+pub fn Attack.show(a: Attack, m: Mole, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
+    if !a.on() { return }
+    match a.kind {
+        ROCK_TOSS => a.toss_show(mut fires, mut stones),
+        BURROW => a.burrow_show(m, mut fires, mut stones),
+        QUAKE => a.quake_show(mut fires, mut stones),
+        HEAT_WAVE | ERUPTION => a.fire.show(m.as_snake(), mut fires),
+        _ => {},
+    }
+}
+/// The seed of what is seen of it.
+pub fn Attack.seed(a: Attack) -> f32 { (a.mark % 17).to_f32() }
+
+/// He rises on his hind legs and comes down with both forepaws at the second `hits`; `much` is how high he gets.
+priv fn rear(mut j: [f32; 36], t: f32, hits: f32, much: f32) {
+    let up = hill(0.02, hits * 0.62, hits * 0.74, hits, t) * much
+    let down = hill(hits * 0.86, hits, hits + 0.12, hits + 0.50, t)
+    j[0] += 0.05 * up - 0.13 * down
+    j[1] += 0.72 * up - 0.14 * down
+    j[4] += 0.16 * up - 0.10 * down
+    j[6] += 0.10 * up + 0.14 * down
+    j[9] -= 0.45 * up - 0.35 * down
+    for side in 0..2 {
+        j[28 + side * 2] += -0.05 * up + 0.10 * down
+        j[29 + side * 2] += 0.95 * up
+        j[15 + side] += 0.60 * up
+        j[17 + side] -= 0.06 * up
+        j[12 + side] += 0.30 * down - 0.20 * up
+    }
+    j[14] = std.f32.max(j[14], hill(0.05, hits, hits + 0.4, hits + 1.2, t))
+}
+
+/// For the Heat Wave he crouches, his lava flares up, and he throws himself up on all fours.
+priv fn wave_pose(mut j: [f32; 36], t: f32) {
+    let low = hill(0.0, 0.24, 0.28, 0.38, t)
+    let up = hill(0.29, 0.40, 0.56, 1.05, t)
+    j[0] += -0.15 * low + 0.07 * up
+    j[4] += -0.10 * low + 0.12 * up
+    j[6] += -0.30 * low + 0.42 * up
+    j[9] += -0.3 * low + 0.7 * up
+    for side in 0..2 { j[12 + side] -= 0.25 * up }
+    j[14] = std.f32.max(j[14], hill(0.0, 0.26, 0.7, 1.5, t))
+}
