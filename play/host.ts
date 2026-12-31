@@ -182,10 +182,10 @@ interface Window {
     const begin = (who: number, seed: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play('hoozap.jump', { metres: Math.hypot(at[0], at[1], at[2]) }); } };
     for (const b of wild) {
       if (b.gone >= 0) begin(b.seed, b.seed, b.at);
-      const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3 && b.shown[16] === 1) window.Sound?.play('hoozap.jump', { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }
+      const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3) cry(b.shown[16], { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }
     }
     for (const r of rivals) if (r.gone >= 0) begin(r.who, r.seed, r.at);
-    for (const { seed, shown } of leaps) { if (shown[16] === 1 && shown[9] < .3 && struck.get(seed) !== shown[12]) window.Sound?.play('hoozap.jump', { metres: Math.hypot(shown[3], shown[4], shown[5]) }); struck.set(seed, shown[12]); }
+    for (const { seed, shown } of leaps) { if (shown[9] < .3 && struck.get(seed) !== shown[12]) cry(shown[16], { metres: Math.hypot(shown[3], shown[4], shown[5]) }); struck.set(seed, shown[12]); }
     if (struck.size > 60) for (const seed of struck.keys()) if (!wild.some(b => b.seed === seed) && !leaps.some(l => l.seed === seed)) struck.delete(seed);
     if (gone < 0) down = false; else if (gone < 1) begin(-1, me, seen);
     // Beaten. Once the lightning has died away the next one comes into the world.
@@ -266,7 +266,7 @@ interface Window {
     if (w && WILD) hunt(dt, now);
     see(canvas.height); meet(dt, canvas.height); if (w && WILD) { fight(dt); greet(dt); point(); } controls.afoot = v[140] > 1.5;
     // The number of the attack counts up with each one.
-    if (v[116] !== jump) { jump = v[116]; if (v[113] < .3 && v[120] === 1) window.Sound?.play('hoozap.jump'); }
+    if (v[116] !== jump) { jump = v[116]; if (v[113] < .3) cry(v[120]); }
     // Each wing beat is a gust for whatever hangs around him.
     if (v[103] > .5 && !beating) forest.push(bx, by - 1, bz, 1.6); beating = v[103] > .5 && v[100] < .9;
     const most = Collection.strength().values[1]; Rings.set('stamina', { part: v[95], of: [v[95] * most, most], worn: v[96] > .5 });
@@ -349,7 +349,7 @@ interface Window {
       return Math.max(0, own + (gold[k] - own) * kin[19]);
     }), full = Math.max(...shine); return { species: 'hoozap', tint: shine.map(v => v / full) as [number, number, number] }; };
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
-    Births.open(gl, x, paint, space); window.Sound?.prepare('hoozap.jump');
+    Births.open(gl, x, paint, space); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
       start, aspect,
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },

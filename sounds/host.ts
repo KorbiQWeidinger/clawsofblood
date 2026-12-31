@@ -42,6 +42,22 @@
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
+      title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Blade', 'A flick and a blade through the air, then the crackle that holds whoever it hits.']],
+    },
+    {
+      title: 'Storm Dive', word: 'storm-dive', kind: 'Hoozap', first: 15, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Hammer', 'The air is sucked in and holds still, then a deep blow with a long roll.']],
+    },
+    {
+      title: 'Static Shield', word: 'static-shield', kind: 'Hoozap', first: 16, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Closing dome', 'A rising hum that locks into a held chord with a fine crackle.']],
+    },
+    {
+      title: 'Chain Lightning', word: 'chain-lightning', kind: 'Hoozap', first: 17, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },

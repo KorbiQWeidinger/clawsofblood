@@ -1,0 +1,384 @@
+/// The shape of Coralmere: white islands in steps, sandbars between them, a sandy sea floor and deep blue holes.
+///
+/// Everything is a pure function of a place, so any piece of the world can be made at any time, at any detail, on any
+/// machine, and always comes out the same. The sea stands at height 0. The ground has one height everywhere: what
+/// stands over open space, such as arches and trees, is in place.blood.
+///
+/// First [[Land.rise]] gives a smooth height, highest in the middle of an island. Then [[Land.steps]] cuts it into terraces.
+/// A pool lies on a terrace behind a rim, and rims follow lines of equal height, so every pool is closed in by itself.
+namespace coralmere
+
+/// The one Coralmere everybody shares.
+pub const WORLD: u32 = 20261231
+/// Metres from one island to the next, roughly.
+pub const CELL: f64 = 120.0
+/// Nothing lies deeper than this.
+pub const DEEPEST: f32 = -46.0
+/// How far the wall of a terrace and its rim reach, in metres from its outer edge.
+pub const WALL: f32 = 0.55
+pub const RIM: f32 = 1.5
+/// Still water lies this far below the height of its terrace.
+pub const FULL: f32 = 0.06
+/// How high a step under water is.
+const SHELF: f32 = 2.0
+/// How wide the sand between two islands is above water, to each side of its middle.
+const BAR: f32 = 2.6
+
+@derive(Copy)
+pub struct Island {
+    pub i: i64
+    pub j: i64
+    pub x: f64
+    pub z: f64
+    /// Its radius, the height of its top, and the height of each step.
+    pub r: f32
+    pub peak: f32
+    pub step: f32
+    /// How much of it carries pools, 0 to 1.
+    pub wet: f32
+}
+
+/// A round hole in the sea floor.
+@derive(Copy)
+pub struct Hole {
+    pub x: f64
+    pub z: f64
+    pub r: f32
+}
+
+/// The way over the sand from an island to a neighbour.
+@derive(Copy)
+pub struct Bar {
+    pub ax: f64
+    pub az: f64
+    pub bx: f64
+    pub bz: f64
+    pub bend: f32
+    pub there: bool
+}
+
+/// The island of a cell. Each has one.
+pub fn island(i: i64, j: i64) -> Island {
+    // Where a visit starts lies a large one with many pools.
+    if i == 0 && j == 0 { return Island { i, j, x: 60.0, z: 60.0, r: 40.0, peak: 11.0, step: 1.5, wet: 1.0 } }
+    let s = WORLD + 100
+    let size = rnd(i, j, s + 2)
+    let r = 20.0 + 25.0 * std.f32.pow(size, 1.2)
+    Island {
+        i, j,
+        x: (i.to_f64() + 0.5 + 0.34 * (rnd(i, j, s).to_f64() - 0.5)) * CELL,
+        z: (j.to_f64() + 0.5 + 0.34 * (rnd(i, j, s + 1).to_f64() - 0.5)) * CELL,
+        r,
+        peak: 2.5 + r * 0.17 * (0.75 + 0.6 * rnd(i, j, s + 3)),
+        step: 1.15 + 0.85 * rnd(i, j, s + 4),
+        wet: if rnd(i, j, s + 5) < 0.30 { 0.0 } else { 0.35 + 0.65 * rnd(i, j, s + 6) },
+    }
+}
+
+/// The blue hole between an island and its neighbours to the right and towards the start of z, if there is one.
+pub fn hole(i: i64, j: i64) -> Option<Hole> {
+    if i == 0 && j == 0 { return .Some(Hole { x: 113.0, z: 3.0, r: 20.0 }) }
+    let s = WORLD + 200
+    if rnd(i, j, s) > 0.45 { return .None }
+    .Some(Hole { x: (i.to_f64() + 1.0) * CELL + 14.0 * (rnd(i, j, s + 1).to_f64() - 0.5), z: j.to_f64() * CELL + 14.0 * (rnd(i, j, s + 2).to_f64() - 0.5), r: 12.0 + 11.0 * rnd(i, j, s + 3) })
+}
+
+/// The sandbar from an island to the next along x (`way` 0) or along z (`way` 1).
+pub fn bar(i: i64, j: i64, way: i64) -> Bar {
+    let a = island(i, j)
+    let b = if way == 0 { island(i + 1, j) } else { island(i, j + 1) }
+    let s = WORLD + 300 + way.to_u32() * 10
+    // Whoever starts can walk to all four neighbours.
+    let first = i == 0 && j == 0 || i == -1 && j == 0 && way == 0 || i == 0 && j == -1 && way == 1
+    Bar { ax: a.x, az: a.z, bx: b.x, bz: b.z, bend: 44.0 * (rnd(i, j, s) - 0.5), there: first || rnd(i, j, s + 1) < 0.62 }
+}
+
+/// A place on a bar, `t` from 0 at its island to 1 at the next.
+pub fn Bar.at(b: Bar, t: f32) -> (f64, f64) {
+    let dx = b.bx - b.ax
+    let dz = b.bz - b.az
+    let long = std.f64.sqrt(dx * dx + dz * dz)
+    let off = (b.bend * std.f32.sin(t * std.f32.PI)).to_f64()
+    (b.ax + dx * t.to_f64() - dz / long * off, b.az + dz * t.to_f64() + dx / long * off)
+}
+
+/// How many metres a place lies from the middle of a bar; far too many where it has none.
+pub fn Bar.off(b: Bar, x: f64, z: f64) -> f32 {
+    if !b.there { return 1.0e3 }
+    let dx = b.bx - b.ax
+    let dz = b.bz - b.az
+    let long2 = dx * dx + dz * dz
+    let t = ((x - b.ax) * dx + (z - b.az) * dz) / long2
+    if t < -0.1 || t > 1.1 { return 1.0e3 }
+    let u = std.f64.clamp(t, 0.0, 1.0)
+    let long = std.f64.sqrt(long2)
+    let side = ((z - b.az) * dx - (x - b.ax) * dz) / long
+    let bent = side.to_f32() - b.bend * std.f32.sin(u.to_f32() * std.f32.PI)
+    let past = ((t - u) * long).to_f32()
+    std.f32.sqrt(bent * bent + past * past)
+}
+
+/// A place on an island that is kept dry for a tree.
+@derive(Copy)
+pub struct Grove {
+    pub x: f64
+    pub z: f64
+    /// How far around it no pool lies.
+    pub r: f32
+    pub great: bool
+    pub number: u32
+}
+/// Where the trees of an island stand: between the ways over the sand, so that nobody runs into a trunk.
+pub fn groves(i: i64, j: i64) -> Vec<Grove> {
+    let a = island(i, j)
+    let ways: Vec<f32> = []
+    for (b, t) in [(bar(i, j, 0), 0.12f32), (bar(i, j, 1), 0.12f32), (bar(i - 1, j, 0), 0.88f32), (bar(i, j - 1, 1), 0.88f32)] {
+        if !b.there { continue }
+        let (x, z) = b.at(t)
+        ways.push(std.f32.atan2((z - a.z).to_f32(), (x - a.x).to_f32()))
+    }
+    let out: Vec<Grove> = []
+    let s = WORLD + 600 + (hash(i, j, 7) & 1023)
+    let great = a.r > 27.0
+    let n = (if great { 1i64 } else { 0 }) + 1 + (a.r / 13.0).to_i64()
+    for k in 0..n {
+        let first = k == 0 && great
+        let far = a.r * (if first { 0.24 } else { mix(0.38, 0.72, rnd(k, 3, s)) })
+        // Of a dozen directions, the one furthest from all ways and from the trees that stand already.
+        let best: f32 = if first { 4.5 } else { 6.0 }
+        let turn: f32 = -1.0
+        for q in 0..12i64 {
+            let c = (q.to_f32() + rnd(k * 16 + q, 4, s)) / 12.0 * std.f32.TAU
+            let free: f32 = 1.0e3
+            for w in ways {
+                let off = (c - w) - std.f32.round((c - w) / std.f32.TAU) * std.f32.TAU
+                free = std.f32.min(free, if off.abs() < 1.5 { std.f32.sin(off.abs()) * far } else { far })
+            }
+            for g in out {
+                let dx = (a.x - g.x).to_f32() + around(c).x * far
+                let dz = (a.z - g.z).to_f32() + around(c).z * far
+                free = std.f32.min(free, std.f32.sqrt(dx * dx + dz * dz) * (if g.great { 0.5 } else { 0.7 }))
+            }
+            if free > best {
+                best = free
+                turn = c
+            }
+        }
+        if turn < 0.0 { continue }
+        let d = around(turn).scale(far)
+        out.push(Grove { x: a.x + d.x.to_f64(), z: a.z + d.z.to_f64(), r: if first { 6.5 } else { 3.0 }, great: first, number: 1 + hash(k, 5, s) % 4 })
+    }
+    out
+}
+
+/// The islands, bars and holes that can reach a square of the world, looked up once.
+pub struct Land {
+    pub islands: Vec<Island>
+    pub bars: Vec<Bar>
+    pub holes: Vec<Hole>
+    pub groves: Vec<Grove>
+}
+
+/// Everything within reach of a rectangle.
+pub fn Land.near(x0: f64, z0: f64, x1: f64, z1: f64) -> Land {
+    let l = Land { islands: [], bars: [], holes: [], groves: [] }
+    let far: f64 = 105.0
+    let (i0, i1) = (std.f64.floor((x0 - far) / CELL).to_i64(), std.f64.floor((x1 + far) / CELL).to_i64())
+    let (j0, j1) = (std.f64.floor((z0 - far) / CELL).to_i64(), std.f64.floor((z1 + far) / CELL).to_i64())
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let a = island(i, j)
+            let m = a.r.to_f64() * 1.4 + 48.0
+            if a.x + m > x0 && a.x - m < x1 && a.z + m > z0 && a.z - m < z1 {
+                l.islands.push(a)
+                for g in groves(i, j) { if g.x + 9.0 > x0 && g.x - 9.0 < x1 && g.z + 9.0 > z0 && g.z - 9.0 < z1 { l.groves.push(g) } }
+            }
+        }
+    }
+    for j in j0 - 1..=j1 {
+        for i in i0 - 1..=i1 {
+            for way in 0..2i64 {
+                let b = bar(i, j, way)
+                if !b.there { continue }
+                let m: f64 = 55.0
+                if std.f64.max(b.ax, b.bx) + m > x0 && std.f64.min(b.ax, b.bx) - m < x1 && std.f64.max(b.az, b.bz) + m > z0 && std.f64.min(b.az, b.bz) - m < z1 { l.bars.push(b) }
+            }
+        }
+    }
+    for j in j0..=j1 + 1 {
+        for i in i0 - 1..=i1 {
+            if hole(i, j) is .Some(h) {
+                let m = h.r.to_f64() + 12.0
+                if h.x + m > x0 && h.x - m < x1 && h.z + m > z0 && h.z - m < z1 { l.holes.push(h) }
+            }
+        }
+    }
+    l
+}
+
+pub fn Land.at(x: f64, z: f64) -> Land { Land.near(x, z, x, z) }
+
+/// The smooth land at a place, before it is cut into steps.
+@derive(Copy)
+pub struct Rise {
+    /// Its height, and how fast it climbs, in metres a metre.
+    pub e: f32
+    pub slope: f32
+    /// How far it is cut into terraces: 1 rock, 0 sand.
+    pub rock: f32
+    /// The height of a step above water, and how much this place wants to be a pool.
+    pub step: f32
+    pub pool: f32
+    /// How far inside a blue hole it lies, in metres.
+    pub hole: f32
+}
+
+/// The smooth height at a place.
+pub fn Land.rise(l: Land, x: f64, z: f64) -> Rise {
+    // The open sea floor, with wide basins in it.
+    let wide = fbm(x / 230.0, z / 230.0, 2, WORLD + 1)
+    let bed = -5.2 + 2.6 * fbm(x / 47.0, z / 47.0, 2, WORLD + 2) - 14.0 * step01(-0.25, 0.10, wide)
+    let out = Rise { e: bed, slope: 0.22, rock: 0.0, step: 1.5, pool: 0.0, hole: -1.0e3 }
+    // Patches of living reef lie on the sand, where there is light enough.
+    let reef = step01(0.20, 0.36, noise2(x / 14.0, z / 14.0, WORLD + 17)) * step01(-13.0, -9.0, bed)
+    out.e += 0.9 * reef
+    out.rock = 0.75 * reef
+    let land: f32 = -1.0e3
+    let inner: f32 = 2.0
+    for a in l.islands {
+        let dx = (x - a.x).to_f32()
+        let dz = (z - a.z).to_f32()
+        let d = std.f32.sqrt(dx * dx + dz * dz)
+        if d > a.r * 1.4 + 46.0 { continue }
+        let s = WORLD + 400 + (hash(a.i, a.j, 5) & 1023)
+        let q = d / (a.r * (1.0 + 0.30 * noise2(x / (a.r.to_f64() * 0.95), z / (a.r.to_f64() * 0.95), s) + 0.105 * noise2(x / 9.0, z / 9.0, s + 1)))
+        let slope = a.peak / a.r / 0.80
+        let e = if q < 1.0 { std.f32.min(a.peak / 0.80 * (1.0 - q), a.peak) } else { (1.0 - q) * a.r * 0.45 }
+        if e > land {
+            land = e
+            inner = q
+            out.step = a.step
+            out.slope = if e > 0.0 { slope } else { 0.45 }
+            let some = noise2(x / 17.0, z / 17.0, s + 2) * 0.55 + 0.5
+            out.pool = if e > 0.0 && e < a.peak - 0.4 { step01(1.0 - a.wet - 0.10, 1.0 - a.wet + 0.12, some + 0.12) } else { 0.0 }
+        }
+    }
+    if land > bed - 3.0 {
+        // The foot of an island runs out into the sand.
+        let k = sat(0.5 + (land - bed) / 3.0)
+        out.e = mix(bed, land, k) + 0.75 * k * (1.0 - k)
+        out.rock = std.f32.max(out.rock * (1.0 - k), step01(2.0, 1.35, inner) * step01(0.35, 0.75, k))
+        out.e += 0.9 * reef * (1.0 - k)
+        if out.e <= 0.0 { out.pool = 0.0 }
+    }
+    let off: f32 = 1.0e3
+    for b in l.bars { off = std.f32.min(off, b.off(x, z)) }
+    if off < 60.0 {
+        // Its width comes and goes, and is never less than what a creature needs to walk.
+        let wander = off * (1.0 + 0.32 * noise2(x / 31.0, z / 31.0, WORLD + 12)) + 1.1 * noise2(x / 9.0, z / 9.0, WORLD + 3)
+        let sand = 0.85 + 0.22 * noise2(x / 13.0, z / 13.0, WORLD + 4) - 0.17 * std.f32.max(0.0, wander - BAR) - 0.008 * std.f32.max(0.0, wander - BAR) * std.f32.max(0.0, wander - BAR)
+        // Where it reaches an island the sand goes on as a way up to the top.
+        let way = step01(1.8, 4.2, off)
+        out.rock = out.rock * (if land > sand - 1.5 { way } else { step01(0.0, 2.5, out.e - sand) })
+        out.e = std.f32.max(out.e, sand)
+        // No pool where the way is, nor on its banks.
+        out.pool = out.pool * step01(0.985, 1.0, way)
+    }
+    for g in l.groves {
+        let dx = (x - g.x).to_f32()
+        let dz = (z - g.z).to_f32()
+        out.pool = out.pool * step01(g.r * 0.75, g.r * 1.15, std.f32.sqrt(dx * dx + dz * dz))
+    }
+    for h in l.holes {
+        let dx = (x - h.x).to_f32()
+        let dz = (z - h.z).to_f32()
+        let d = std.f32.sqrt(dx * dx + dz * dz)
+        if d > h.r + 11.0 { continue }
+        let edge = h.r * (1.0 + 0.05 * noise2(x / 9.0, z / 9.0, WORLD + 5)) + 0.7 * noise2(x / 3.7, z / 3.7, WORLD + 6)
+        let into = edge - d
+        // A shallow reef surrounds it.
+        let lip = step01(-10.0, -1.0, into)
+        out.e = mix(out.e, std.f32.max(out.e, -3.4), lip)
+        out.rock = std.f32.max(out.rock, lip)
+        out.slope = mix(out.slope, 0.30, lip)
+        if into > 0.0 {
+            // Its wall drops in ledges.
+            let ledge = 0.5 + 0.5 * std.f32.sin(into * 1.7 + 1.5 * noise2(x / 6.0, z / 6.0, WORLD + 7))
+            out.e = std.f32.max(out.e - into * 3.0 - 2.2 * ledge * step01(0.0, 2.0, into), DEEPEST + 1.5 * noise2(x / 7.0, z / 7.0, WORLD + 8))
+            out.rock = step01(0.8, 0.0, into) * out.rock
+            out.pool = 0.0
+        }
+        out.hole = into
+    }
+    out
+}
+
+/// The ground at a place.
+@derive(Copy)
+pub struct Ground {
+    pub y: f32
+    pub rock: f32
+    /// Metres from the outer edge of its step, and the number of the step: 0 is the first above water.
+    pub edge: f32
+    pub floor: i32
+    /// The height of its pool, and whether it has one. In front of the rim the water of the step below still counts.
+    pub level: f32
+    pub pool: bool
+    pub hole: f32
+}
+
+/// How far a place is from the line between its basin and the next, 0 on that line.
+priv fn parted(x: f64, z: f64) -> f32 {
+    let px = x / 7.5 + 0.35 * noise2(x / 5.0, z / 5.0, WORLD + 13).to_f64()
+    let pz = z / 7.5 + 0.35 * noise2(x / 5.0, z / 5.0, WORLD + 14).to_f64()
+    let i = std.f64.floor(px).to_i64()
+    let j = std.f64.floor(pz).to_i64()
+    let first: f32 = 9.0
+    let second: f32 = 9.0
+    for b in j - 1..=j + 1 {
+        for a in i - 1..=i + 1 {
+            let dx = (a.to_f64() + 0.15 + 0.7 * rnd(a, b, WORLD + 15).to_f64() - px).to_f32()
+            let dz = (b.to_f64() + 0.15 + 0.7 * rnd(a, b, WORLD + 16).to_f64() - pz).to_f32()
+            let d = std.f32.sqrt(dx * dx + dz * dz)
+            if d < first {
+                second = first
+                first = d
+            } else if d < second { second = d }
+        }
+    }
+    second - first
+}
+
+/// Cuts a [[Rise]] into steps.
+pub fn Rise.cut(q: Rise, x: f64, z: f64) -> Ground {
+    let above = q.e >= 0.0
+    let high = if above { q.step } else { SHELF }
+    let n = std.f32.floor(q.e / high)
+    let edge = (q.e - n * high) / q.slope
+    // Level of the step, and of the one below.
+    let at = if above { 0.5 + n * high } else { -0.9 + (n + 1.0) * high }
+    let under = if above && n < 0.5 { -0.9 } else { at - high }
+    // Rims also part the pools of one step from each other.
+    let sunk = 0.50 * q.pool * step01(0.10, 0.34, parted(x, z))
+    let rise = step01(0.0, WALL, edge)
+    let under_floor = under - (if n < 0.5 { 0.0 } else { sunk })
+    let y = if edge < WALL { mix(under_floor, at, rise) } else { at - sunk * step01(WALL + 0.35, RIM + 0.4, edge) }
+    if !above && edge >= WALL { y -= 0.05 * std.f32.min(edge, 6.0) * step01(0.0, 1.0, (high / q.slope - edge) * 0.5) }
+    // Rock is a little uneven, but rims stay level or the water would run out.
+    let bump = noise2(x / 3.1, z / 3.1, WORLD + 9) * 0.5 + noise2(x / 1.2, z / 1.2, WORLD + 10) * 0.25
+    y += bump * (if above { 0.10 * (1.0 - q.pool) } else { 0.55 }) * step01(-0.2, 0.6, (y - 0.0).abs())
+    let sand = q.e + 0.05 * noise2(x / 2.3, z / 2.3, WORLD + 11)
+    let level = at - FULL
+    Ground { y: mix(sand, y, q.rock), rock: q.rock, edge, floor: n.to_i32(), level: if edge < WALL { level - high } else { level }, pool: above && q.pool > 0.0 && (edge >= WALL || n >= 1.0), hole: q.hole }
+}
+
+pub fn Land.ground(l: Land, x: f64, z: f64) -> Ground { l.rise(x, z).cut(x, z) }
+
+/// The height of the ground at a place.
+pub fn height(x: f64, z: f64) -> f32 { Land.at(x, z).ground(x, z).y }
+
+/// The height of still water at a place, of the sea or of a pool. The ground is dry where it is higher.
+pub fn Land.water(l: Land, x: f64, z: f64) -> f32 {
+    let g = l.ground(x, z)
+    if g.pool && g.y < g.level { g.level } else { 0.0 }
+}
