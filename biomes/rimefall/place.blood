@@ -57,7 +57,7 @@ priv fn Land.seaward(l: Land, x: f64, z: f64) -> math.Vec3 {
 }
 
 /// Metres between two chances for a frozen wave, an arch, a great tree and a needle of rock.
-const WAVES: f64 = 40.0
+const WAVES: f64 = 28.0
 const ARCHES: f64 = 96.0
 const GREAT: f64 = 46.0
 const NEEDLES: f64 = 43.0
@@ -81,7 +81,7 @@ priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand>
             if !p.lies_in(x0 - APART, z0 - APART, x1 + APART, z1 + APART) || own(p.x, p.z) < 0.5 { continue }
             let w = l.shore(p.x, p.z)
             let (low, rise) = l.under(p.x, p.z, 4.4)
-            if w.s < 7.0 || w.steep > 0.35 || low < 0.8 || rise > 3.3 || l.ground(p.x, p.z).rock > 0.5 { continue }
+            if w.s < 7.0 || w.steep > 0.35 || low < 0.8 || rise > 4.0 || l.ground(p.x, p.z).rock > 0.5 { continue }
             let d = l.seaward(p.x, p.z)
             p.turn = std.f32.atan2(d.x, d.z)
             // Its hollow lies free, its back in the slope.
@@ -89,13 +89,13 @@ priv fn Land.shelters(l: Land, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand>
             p.y = door
             // And no snow lies on its bed.
             for (a, b) in [(0.0f32, 0.0f32), (1.4, 0.0), (-1.4, 0.0), (-2.6, 0.0), (0.0, 2.0), (0.0, -2.0)] { p.y = std.f32.max(p.y, l.ground(p.x + (d.x * a - d.z * b).to_f64(), p.z + (d.z * a + d.x * b).to_f64()).y) }
-            if p.y > door + 0.45 { continue }
+            if p.y > door + 0.6 { continue }
             // Nor does a hill hide it from the water, and both ends reach the ground.
             let open = true
             for a in [6.0f32, 9.0, 12.0] { if l.ground(p.x + (d.x * a).to_f64(), p.z + (d.z * a).to_f64()).y > p.y + 0.4 { open = false } }
             for b in [-10.0f32, 10.0] {
                 let y = l.ground(p.x + (d.x * 3.0 - d.z * b).to_f64(), p.z + (d.z * 3.0 + d.x * b).to_f64()).y
-                if y < p.y - 1.3 || y > p.y + 3.0 { open = false }
+                if y < p.y - 1.0 || y > p.y + 4.0 { open = false }
             }
             if !open { continue }
             waves.push(p)
