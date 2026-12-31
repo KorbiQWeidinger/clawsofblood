@@ -41,12 +41,12 @@ const Drop = (() => {
   // ---- the finger
 
   /** The way of the finger: whether it came from outside, and where it is. */
-  let open = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
+  let open = false, meant = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
   let slash: [number, number] = [0, 0], slant = 0, since = 0;
-  const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || !open || out < .9 || murk > .3) return; const y = at < 0 ? x.drops_neck(id) : at; if (x.drops_cut(id, at, u, v)) { slash = [y, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; since = time; } };
+  const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || !open || out < .9 || murk > .3) return; const y = at < 0 ? x.drops_neck(id) : at; if (x.drops_cut(id, at, u, v)) { meant = true; slash = [y, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; since = time; } };
   const down = (e: PointerEvent) => {
     if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),dialog')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
-    way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) x.drops_hold(id, 1, at[0], at[1]);
+    way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) { meant = true; x.drops_hold(id, 1, at[0], at[1]); }
   };
   const move = (e: PointerEvent) => {
     if (!way || e.pointerId !== way.id) return; const at = units(e.clientX, e.clientY), [a, b] = way.at;
@@ -85,8 +85,8 @@ const Drop = (() => {
       const t = x.drops_step(id, dt, mix(SEED, FULL, grows), 1);
       if (t !== torn) {
         torn = t; way = null;
-        // What is left of a drop that was cut in its middle falls a little later, and that is no second cut.
-        if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { ...lens(), blood }; game.next(); waits = 0; murk = 1; full = false;
+        // What is left of a drop that was cut in its middle can fall a little later. That is no second cut, and the same one comes back.
+        if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { ...lens(), blood }; if (meant) game.next(); meant = false; waits = 0; murk = 1; full = false;
       }
       drops.see(id);
       // The slant comes with the blade and is gone soon after both ends have sprung back, or when the blood has held.
