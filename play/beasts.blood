@@ -94,6 +94,8 @@ const KEEPS: f32 = 0.34
 const TALL: f32 = 2.4
 /// Whoever is lower than this above the snake's feet is hit from the ground, in metres.
 const LOW_ENOUGH: f64 = 3.0
+/// How late fire still counts as just arrived, in seconds.
+const DELAY: f32 = 0.1
 /// A shot that misses goes this far past.
 const PAST: f32 = 1.6
 
@@ -172,10 +174,11 @@ priv fn burn(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     let past = a.missed
     a.missed = false
     if mine && a.before < (if a.kind == slizzle_moves.EMBER_SPIT { fire(a, 1.0).lands() } else { a.of.windup }) { a.now = [l.x, l.y, l.z] }
-    let part = fire(a, 1.0).touch(a.before, [l.x, l.y, l.z], l.wide)
-    a.missed = past
-    // The breath hurts several times, everything else once.
+    // The breath hurts several times, everything else once. That may come a moment late: the second in which it arrives
+    // follows from where he is, and whoever comes toward it would slip through between two steps.
     let many = a.kind == slizzle_moves.FLAME_BREATH
+    let part = fire(a, 1.0).touch(if many { a.before } else { a.before - DELAY }, [l.x, l.y, l.z], l.wide)
+    a.missed = past
     if part <= 0.0 || !many && l.struck == a.mark { return .Nothing }
     if !many { l.struck = a.mark }
     let missed = if mine { past } else {

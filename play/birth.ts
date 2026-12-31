@@ -27,8 +27,9 @@ const Births = (() => {
   const numbers = new Float32Array(8);
 
   const open = (gl: WebGL2RenderingContext, x: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>) => {
-    const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), none = gl.createVertexArray();
-    const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: paint(way.sparks, 1), thread: paint(way.threads, 1) }); } return w; };
+    const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), made = new Map<number, Paint>(), none = gl.createVertexArray();
+    const painted = (n: number) => { let p = made.get(n); if (!p) made.set(n, p = paint(n, 1)); return p; };
+    const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: painted(way.sparks), thread: painted(way.threads) }); } return w; };
     known('hoozap');
     const bed = room<Float32Array>(PIECES * 32), out = room<Float32Array>(16);
     const ribbons = (n: number): Ribbons => {

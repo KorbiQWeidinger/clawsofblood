@@ -27,6 +27,7 @@ const Collection = (() => {
   const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
   /** Which of his forms he has right now: what it gives is in his values, see forms.ts. */
   let form = 0;
+  const dressed = new Set<number>(); let ready: (who: number) => Promise<unknown> = async () => {};
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
@@ -76,8 +77,10 @@ const Collection = (() => {
   return {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
+    /** What has to be there before he can be one of another species: he has its strength and its attacks at once. */
+    dresses(f: typeof ready) { ready = f; },
     /** Changes to another one of them. False when it is not there, or in a fight. */
-    wear(who: number) { if (Fights.on || !m || !m.play_kept_wear(id, Beast.species(who), Beast.seed(who))) return false; keep(); return true; },
+    wear(who: number): boolean { if (Beast.species(who) !== Beast.species(worn) && !dressed.has(Beast.species(who))) { if (!Fights.on) void ready(who).then(() => { dressed.add(Beast.species(who)); this.wear(who); }, e => console.error('not loaded', e)); return false; } if (Fights.on || !m || !m.play_kept_wear(id, Beast.species(who), Beast.seed(who))) return false; keep(); remember(who); return true; },
     /** The level he has with a species. */
     levelOf: (species: number) => m ? m.play_kept_level(id, species) : 1,
     /** The player has beaten a wild one, or another player: that one is theirs now, and it counts as experience. */

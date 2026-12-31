@@ -16,7 +16,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;
   type Pass = { pass: number; corners: number; p: Paint };
   const programs = Programs(gl);
-  let x: EvolutionsModule | null = null, asked = false, at: At<Float32Array>, textAt: At<Uint8Array>, wrap: [string, string] = ['', ''], now: Evolving | null = null, m = new Float32Array(MOMENT), struck = false, made = false, warmed = 0;
+  let x: EvolutionsModule | null = null, asked = false, at: At<Float32Array>, textAt: At<Uint8Array>, wrap: [string, string] = ['', ''], now: Evolving | null = null, m = new Float32Array(MOMENT), struck = false, made = false, warmed = 0, latest = 0;
   const passes: Pass[][] = [];
   const text = (id: number) => { const n = x!.evolutions_shader(id, textAt, 65536); return new TextDecoder().decode(new Uint8Array(x!.memory.buffer, textAt, n)); };
   const see = (step: number, t: number) => { if (!x!.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); m = new Float32Array(x!.memory.buffer, at, MOMENT).slice(); };
@@ -42,7 +42,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       const step = stepOf(form);
       if (!asked) { asked = true; load('evolutions.wasm').then(e => { const y = e as unknown as EvolutionsModule; at = (y.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>; textAt = (y.blood_alloc(65536, 16) >>> 0) as At<Uint8Array>; x = y; wrap = [text(0), dimmed(text(1), 'o.rgb=mix(o.rgb,min(o.rgb*.55,vec3(.56)),evolve.y);')]; }).catch(e => { console.error('evolutions', e); setTimeout(() => { asked = false; }, 5000); }); }
       if (!x || !birds.has(seed, form) || !birds.has(seed, form + 1) || !birds.evolves([form, form + 1], wrap)) return false;
-      if (!passes[step]) { passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), p ? dimmed(text(11 + 10 * step + 2 * p), 'o.rgb=min(o.rgb*.62,vec3(.68));') : text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
+      if (!passes[step]) { latest = step; passes[step] = [0, 1, 2].filter(p => x!.evolutions_corners(step, p)).map(p => ({ pass: p, corners: x!.evolutions_corners(step, p), p: programs.make(text(10 + 10 * step + 2 * p), p ? dimmed(text(11 + 10 * step + 2 * p), 'o.rgb=min(o.rgb*.62,vec3(.68));') : text(11 + 10 * step + 2 * p)) })); warmed = 0; made = false; }
       made ||= passes[step].every(e => programs.made(e.p)); return warmed > 2;
     },
     begin(form: number) { const step = stepOf(form); see(step, 0); struck = false; now = { form, step, t: 0 }; },
@@ -67,7 +67,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
     /** What is around him, while it goes on. Before the first time each is drawn once on a single pixel. */
     draw(which: number, lens: Float32Array, place: ArrayLike<number>, yaw: number, high: number, wide: number, kin: Float32Array) {
       if (now) { around(now.step, which, now.t, lens, place, yaw, high, wide, kin); return; }
-      const step = passes.length - 1; if (warmed > 2 || !made) return;
+      const step = latest; if (warmed > 2 || !made) return;
       gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); if (which === warmed) { see(step, 3.3); around(step, which, 3.3, lens, place, yaw, high, wide, kin); warmed++; } gl.disable(gl.SCISSOR_TEST);
     },
     /** How bright he lights the forest around him. */

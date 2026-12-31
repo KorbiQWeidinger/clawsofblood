@@ -71,7 +71,7 @@ What is not solved:
 
 Korbi, 30 December 2026: a code of twelve words, one account on several devices but never logged in twice, progress held by the other players, kept on the own device as well only if cheating stays hard: "let us say make it hard to cheat". And: "The offline state and progress is independent and isolated from the online state and levels".
 
-- **Offline and online are two separate states** (`Collection.online` in `play/collection.ts`): the Hoozaps, the level, its points and the lives. Nothing goes from one to the other. Which one counts follows from the player's choice, on the title or with "Play together" and "Leave" in the menu, not from whether the connection works at the moment. Changing it in the menu leads through the tunnel to a new place. Both begin with the same first Hoozap. Everything below is about the online one.
+- **Offline and online are two separate states** (`Collection.online` in `play/collection.ts`): the creatures, each species with its level and points, and the lives. Nothing goes from one to the other. Which one counts follows from the player's choice, on the title or with "Play together" and "Leave" in the menu, not from whether the connection works at the moment. Changing it in the menu leads through the tunnel to a new place. Both begin with the same first creature. Everything below is about the online one.
 - **Offline** is written down on this device only (`wildbeat.offline`), at every change. Nobody checks it, so it can be edited, and it never counts online. The twelve words don't bring it to another device.
 
 - **The key** is made on the first visit from 128 random bits. The twelve words under "Your code" are those bits (BIP 39). Whoever has the words is that player; nobody can give them back.
@@ -106,7 +106,7 @@ Editing what the browser has stored does nothing, and a changed page gets no sig
 - A program that plays by itself looks like a player.
 - The device remembers a defeat that nobody has signed yet and counts it at the next visit (`wildbeat.defeats`). Whoever deletes that within the first 10 seconds gets away with it.
 - When everybody who knew the newer chain is gone and the helper has not got it yet, an older copy counts again.
-- What a player begins with is his own word, so he can choose the look of his first Hoozap.
+- What a player begins with is his own word, so he can choose which of the starters he is and how he looks.
 
 ## What the simulation says
 

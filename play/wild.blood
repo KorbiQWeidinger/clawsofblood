@@ -577,7 +577,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
                 if g.ready { lives.push(f.guest_life(i, g)) }
                 let wood = f.all[i].wood.clone()
                 let m = f.all[i].limbs
-                let _ = launch(mut f.all[i].attack, mut f.all[i].bird, m, me.kind, mut f.all[i].floor, wood, if walks(b) { hoozap_moves.Wish {} } else { at_foe(b, o) }, lives)
+                let _ = launch(mut f.all[i].attack, mut f.all[i].bird, m, me.kind, mut f.all[i].floor, wood, if walks(b) { foot_at(b, o) } else { at_foe(b, o) }, lives)
             }
         }
         let near = f.all[i].feel(f.sky, now)
@@ -652,7 +652,7 @@ priv fn Wild.wins(w: Wild) -> bool { !w.ghost && loses_alone(w.seed) }
 priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
     let l = g.me.life(g.bird, g.attack)
     let w = f.all[i]
-    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.might) { l.evade = 1.0 }
+    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.form, w.bird.might) { l.evade = 1.0 }
     l
 }
 
@@ -660,7 +660,7 @@ priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
 pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
     let all = f.lives(g.me)
     for i in 0..all.len() {
-        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.might) { all[i].evade = 1.0 } }
+        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.form, g.bird.might) { all[i].evade = 1.0 } }
     }
     all
 }

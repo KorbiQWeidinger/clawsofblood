@@ -54,7 +54,7 @@ const Menu = (() => {
   const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b></b><span></span>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; if (k) { const em = document.createElement('em'), look = faces.look(Collection.worn(), k.kind); em.textContent = RARITIES[look.rarity]; d.lastElementChild!.append(look.name, em); } return d; };
   /** His forms, as soon as there is more than one. In a fight he stays as he is. */
   const forms = () => tabs('Form', Forms.open().map(f => ({ name: Forms.of(f).name, on: Forms.want() === f, take: () => Forms.choose(f) })));
-  /** His creatures, one of each species: the one he was last. */
+  /** His creatures, one of each species: the one he was last, on this visit. */
   const lately = new Map<number, number>();
   const species = () => {
     const all = Collection.list(), worn = Collection.worn(), now = Beast.species(worn); lately.set(now, worn);

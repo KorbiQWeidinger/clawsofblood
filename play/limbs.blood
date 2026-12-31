@@ -15,6 +15,8 @@ pub const SPRING_COST: f32 = 0.16
 const THROWS: f32 = 4.0
 /// How often he feels his way, in seconds.
 const FEELS: f32 = 0.05
+/// How high over the ground his way has to be free for what he spits, in metres.
+const ARC: f32 = 1.6
 /// A step down deeper than this he falls.
 const EDGE: f32 = 0.8
 /// How steeply his body hangs behind him in the air, in metres up for each metre back.
@@ -39,6 +41,8 @@ pub struct Limbs {
     firm: [f64; 3] = [0.0; 3]
     /// For how many seconds his body still comes down after he has.
     sinks: f32 = 0.0
+    /// Whether `firm` is really ground.
+    stood: bool = false
 }
 
 /// The snake's direction for a yaw of the game, and the other way round.
@@ -66,12 +70,16 @@ pub fn Limbs.free(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) ->
 /// be higher or lower than this one.
 pub fn Limbs.gate(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32) -> Option<(math.Vec3, f32)> {
     let far = slizzle_moves.body(stage_of(m.form).to_u64()).portal
+    // The ground there is further away than the one he moves on knows its brooks.
+    let there = Floor { props: floor.props.clone() }
+    let mid = m.snake.gate(bearing(yaw), far * 0.75)
+    there.near(mid[0], mid[2])
     for part in [1.0f32, 0.8, 0.62, 0.45] {
         for aside in [0.0f32, 0.22, -0.22, 0.5, -0.5] {
             let aim = bearing(yaw) + aside
             // From high up he sees ground on every layer below, and a little above.
             for y in [m.snake.y.to_f32() + 0.6, m.snake.y.to_f32() + 9.0] {
-                let high = m.snake.may_pass(aim, far * part, { x, z => spot(mut floor, wood, x, if near_to(m.snake, x, z, far * part * 0.5) { m.snake.y.to_f32() + 0.6 } else { y }, z) })
+                let high = m.snake.may_pass(aim, far * part, { x, z => if near_to(m.snake, x, z, far * part * 0.5) { spot(mut floor, wood, x, m.snake.y.to_f32() + 0.6, z) } else { spot(mut there, wood, x, y, z) } })
                 if high is .Some(h) {
                     let to = m.snake.gate(aim, far * part)
                     let by = math.Vec3.new((to[0] - m.snake.x).to_f32(), h - m.snake.y.to_f32(), (to[2] - m.snake.z).to_f32())
@@ -88,7 +96,14 @@ priv fn near_to(s: slizzle_moves.Snake, x: f64, z: f64, far: f32) -> bool { (x -
 /// Which way of plan `p` he takes from `b`, and how many metres of it are free, or nothing when he can't begin it here. The
 /// dashes of those without wings lead over the ground.
 pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
-    if !walks(b) || p.of.place != hoozap_moves.DASH { return .Some(free_way(p, b, wood, lives)) }
+    if !walks(b) { return .Some(free_way(p, b, wood, lives)) }
+    if p.of.place == hoozap_moves.SHOT {
+        // What it spits flies in an arc from its mouth, so only what stands higher than this over the ground is in the way.
+        let above = b
+        above.y += (ARC - b.body().stand()).to_f64()
+        return .Some(free_way(p, above, wood, lives))
+    }
+    if p.of.place != hoozap_moves.DASH { return .Some(free_way(p, b, wood, lives)) }
     if m.air { return .None }
     let yaw = std.f32.atan2(p.ways[0].x, -p.ways[0].z)
     if p.kind != slizzle_moves.FIRE_PORTAL { return .Some((0, m.free(mut floor, wood, yaw, p.far))) }
@@ -251,7 +266,10 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
         m.spat_out(1.2)
         return
     }
-    if !m.act.on() || m.act.kind != slizzle_moves.FIRE_PORTAL { m.firm = [m.snake.x, m.snake.y, m.snake.z] }
+    if !m.act.on() || m.act.kind != slizzle_moves.FIRE_PORTAL {
+        m.firm = [m.snake.x, m.snake.y, m.snake.z]
+        m.stood = true
+    }
     m.felt -= dt
     if m.felt <= 0.0 {
         m.near = slizzle_moves.Around.of(m.snake, { x, z => spot(mut floor, wood, x, y, z) })
@@ -329,7 +347,14 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
             return
         }
     }
-    if now < SEA + 0.4 && m.up < 0.0 { m.spat_out(std.f32.max(m.firm[1].to_f32() - now, 0.0) + THROWS) }
+    if now < SEA + 0.4 && m.up < 0.0 {
+        // Whoever has never stood anywhere, as somebody who flew until now, is sent to some ground close by.
+        if !m.stood {
+            if settle_on_foot(m.form, 1, (m.snake.x, m.snake.z), 60.0, 1) is .Some(w) { m.firm = [w.bird.x, w.bird.y, w.bird.z] }
+            m.stood = true
+        }
+        m.spat_out(std.f32.max(m.firm[1].to_f32() - now, 0.0) + THROWS)
+    }
 }
 
 /// Mist or water throws him up so many metres.

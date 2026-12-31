@@ -71,6 +71,8 @@ interface Window {
   const HELD = location.hash === '#hold';
   let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, limbsAt: At<Float32Array>, fireAt: At<Float32Array>, burnAt: At<Uint32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
+  // Which creature the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
+  const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
   // Which of his forms the player has now, and how he turns into another one when he has chosen it: he dissolves into light and
   // comes back out of it. How he evolves is in evolve.ts.
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
@@ -83,9 +85,9 @@ interface Window {
   /** How much of him is there while he changes. */
   const whole = () => change < 0 ? 1 : change < CHANGES ? 1 - change / CHANGES : (change - CHANGES) / CHANGES;
   const suit = (dt: number) => {
-    if (HELD || !evolution || evolution.now) return; const want = Forms.want();
+    if (HELD || asked || !evolution || evolution.now) return; const want = Forms.want();
     if (change >= 0) { const was = change; change += dt; if (was < CHANGES && change >= CHANGES) put(want); if (change >= 2 * CHANGES) change = -1; return; }
-    if (want === shape || !birds.has(seedOf(Forms.species(want) === kindOf(me) ? me : Collection.worn()), want) || Fights.on && !Title.hidden) return; if (Title.hidden) put(want); else change = 0;
+    if (want === shape || !birds.has(seedOf(Forms.species(want) === kindOf(me) ? me : Collection.worn()), want) || Fights.on && !Title.hidden && Forms.species(want) === kindOf(me)) return; if (Title.hidden) put(want); else change = 0;
   };
   /** He evolves once nothing else is going on: in the world, with the menu closed and nobody fighting him. True while he does. */
   const evolves = (dt: number, now: number) => {
@@ -362,9 +364,9 @@ interface Window {
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
     const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
+    // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
+    gl.useProgram(burn.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
-    const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
     Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => seen[1] + v[33]);
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
     me = asked || Collection.worn();
@@ -374,14 +376,14 @@ interface Window {
     await birds.ready(seedOf(me), shape);
     let worn = Collection.worn(); level();
     Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); if (!Title.leaving) void dress(worn); } });
-    Attacks.changed(arm);
+    Collection.dresses(ready); Attacks.changed(arm);
     flock = x.play_wild_open(); if (!flock) throw Error('no room for the wild ones');
     // `?wild=water` in the address of a preview: the wild ones count as water or fire, to try strong and weak hits.
     if (Saved.test) { const of = { water: 2, fire: 3, frost: 4, stone: 5 }[new URLSearchParams(location.search).get('wild') ?? '']; if (of) x.play_wild_element(flock, of); }
     duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (who, level, at) => win(who, level, at, true), me: () => ({ who: me, level: Collection.strength().level }) });
 
     // Whoever leaves the team has a flight of his own while he is seen in the tunnel.
-    let farewell = 0n, left = 0; const leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
+    let farewell = 0n; /** The forms in which those left who are gone, by their numbers. */ const left = new Map<number, number>(), leftAs = (who: number) => left.get(who) ?? kindOf(who) * 3, leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
     const egg = (() => {
       const N = 32000, textO = room<Uint8Array>(owl, TEXT), make = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); }, p = program(make(5), make(6));
@@ -445,8 +447,8 @@ interface Window {
         keep(); return true;
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
-      parting(_seed, t, dt, calm) {
-        if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, left); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
+      parting(seed, t, dt, calm) {
+        if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
         if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }
         x.play_see(farewell, canvas.height, viewAt, VIEW, camAt, 5); const n = new Float32Array(x.memory.buffer, viewAt, VIEW); leaver.set(n.subarray(16, 80)); leaver.set(n.subarray(132, 140), 64); return part;
       },
@@ -457,7 +459,7 @@ interface Window {
     /** Beaten while he was away. */
     const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), ready(next)); };
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    const lose = () => { const still = Collection.list().length - 1, had = Forms.wants(Collection.worn()), gone = Collection.lose(who => birds.look(seedOf(who), kindOf(who) * 3).met); if (gone < 0) return; const { name, rarity } = Forms.looks(kindOf(gone))[birds.look(seedOf(gone), had).kind]; left = kindOf(gone) === Forms.species(shape) ? shape : had; Title.lost(gone, name, RARITIES[rarity], still, birds.ready(seedOf(gone), left)); Forms.fell(); }, leave = (beaten: boolean) => {
+    const lose = () => { const still = Collection.list().length - 1, had = Forms.wants(Collection.worn()), gone = Collection.lose(who => birds.look(seedOf(who), kindOf(who) * 3).met); if (gone < 0) return; const { name, rarity } = Forms.looks(kindOf(gone))[birds.look(seedOf(gone), had).kind]; left.set(gone, kindOf(gone) === Forms.species(shape) ? shape : had); Title.lost(gone, name, RARITIES[rarity], still, birds.ready(seedOf(gone), leftAs(gone))); Forms.fell(); }, leave = (beaten: boolean) => {
       evolution?.stop();
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
       const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, ready(next), beaten);
@@ -478,7 +480,7 @@ interface Window {
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
-      if (Title.part > 0) return birds.solid([{ seed: seedOf(Title.parting), numbers: leaver, form: left, body: limbs(0, left, farewell), me: true, whole: Title.part, tint: birds.tint(seedOf(Title.parting), left) }], clock);
+      if (Title.part > 0) { const seed = seedOf(Title.parting), form = leftAs(Title.parting); return birds.solid([{ seed, numbers: leaver, form, body: limbs(0, form, farewell), me: true, whole: Title.part, tint: birds.tint(seed, form) }], clock); }
       if (eggs.length) {
         gl.useProgram(egg.p.p); gl.bindVertexArray(egg.va); gl.uniformMatrix4fv(egg.p.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(egg.p.u('clock'), clock % 1000);
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
