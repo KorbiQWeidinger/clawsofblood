@@ -1,0 +1,177 @@
+/// What the body does while it moves and attacks: from how the lynx gets about to the 36 numbers of a pose, whose meaning is
+/// explained at the top of creatures/joltlynx/rig/rig.blood.
+namespace joltlynx_moves
+
+pub const JOINTS: u64 = 36
+const FEET: u64 = 28
+
+/// Follows a goal like something with weight on a spring.
+@derive(Copy)
+priv struct Spring { at: f32 = 0.0, v: f32 = 0.0 }
+priv fn Spring.go(mut s: Spring, goal: f32, stiff: f32, damp: f32, dt: f32) {
+    s.v += ((goal - s.at) * stiff * stiff - s.v * 2.0 * damp * stiff) * dt
+    s.at += s.v * dt
+}
+
+@derive(Copy)
+pub struct Pose {
+    pitch: Spring = Spring {}
+    roll: Spring = Spring {}
+    side: Spring = Spring {}
+    look: Spring = Spring {}
+    nod: Spring = Spring {}
+    knee: Spring = Spring {}
+    /// How far it is on its feet, in the air and on a trunk: together 1.
+    foot: f32 = 1.0
+    hop: f32 = 0.0
+    hang: f32 = 0.0
+    clock: f32 = 0.0
+    was: Mode = .Ground
+    /// How far the eyes are shut, and how bright the light in it is.
+    pub blink: f32 = 0.0
+    pub charge: f32 = 0.0
+    pub joints: [f32; 36] = [0.0; 36]
+}
+
+pub fn Pose.follow(mut p: Pose, l: Lynx, s: Strikes, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 90.0)
+        p.tick(l, if s.kind == 0 { 1.0 } else { smooth(0.9, 1.6, s.time) }, t)
+        left -= t
+    }
+    p.set(l)
+    p.act(s)
+}
+
+/// `calm` is 0 while it attacks: then it keeps its eyes on what is ahead.
+priv fn Pose.tick(mut p: Pose, l: Lynx, calm: f32, dt: f32) {
+    p.clock += dt
+    if l.on != p.was {
+        if l.on == .Ground { p.knee.v += 0.8 + 0.5 * l.fell }
+        if p.was == .Ground { p.knee.v -= 2.2 }
+    }
+    p.was = l.on
+    p.foot += ((if l.on == .Ground { 1.0 } else { 0.0 }) - p.foot) * ease(if l.on == .Ground { 20.0 } else { 12.0 }, dt)
+    p.hop += ((if l.on == .Leap { 1.0 } else { 0.0 }) - p.hop) * ease(12.0, dt)
+    p.hang += ((if l.on == .Trunk { 1.0 } else { 0.0 }) - p.hang) * ease(14.0, dt)
+    let run = smooth(WALK, RUN, l.speed)
+    let tilt = match l.on {
+        .Ground => std.f32.atan(l.slope),
+        .Leap => std.f32.clamp(std.f32.atan2(l.rise, std.f32.max(l.speed, 3.0)) * 0.7, -0.7, 0.7),
+        .Trunk => 0.0,
+    }
+    p.pitch.go(tilt, 10.0, 0.9, dt)
+    p.roll.go(l.bank, 11.0, 0.85, dt)
+    p.side.go(l.lean, 6.5, 0.7, dt)
+    // Standing still it looks about: to one side, back, to the other side.
+    let idle = (1.0 - smooth(0.1, 0.6, l.speed)) * p.foot * calm
+    let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
+    p.look.go(-l.lean * 0.45 + idle * 0.55 * about, 7.0, 0.9, dt)
+    p.nod.go(idle * 0.08 * std.f32.sin(p.clock * 0.53) - 0.05 * run, 8.0, 0.95, dt)
+    p.knee.go(0.0, 14.0, 0.55, dt)
+    let blinks = p.clock * 0.27 - std.f32.floor(p.clock * 0.27)
+    p.blink = smooth(0.030, 0.012, (blinks - 0.5).abs())
+}
+
+priv fn Pose.set(mut p: Pose, l: Lynx) {
+    let j: [f32; 36] = [0.0; 36]
+    let (foot, hop, hang) = (p.foot, p.hop, p.hang)
+    let run = smooth(WALK, RUN, l.speed)
+    let goes = smooth(0.1, 0.8, l.speed) * foot
+    let climbs = smooth(0.1, 1.2, l.rise.abs()) * hang
+    let step = l.pace * std.f32.TAU
+    // In a walk the body rises and sinks twice in a step. In a run it bounds once: the back bends and stretches.
+    let bob = mix(0.026 * std.f32.cos(step * 2.0 - 0.9), 0.10 * std.f32.sin(step - 2.2), run) * goes
+    let bend = std.f32.sin(step - 0.5)
+    j[0] = bob - std.f32.clamp(p.knee.at, -0.10, 0.36) * foot - 0.13 * run * foot - 0.05 * hang
+    j[1] = p.pitch.at + 0.13 * run * foot * std.f32.sin(step - 0.9)
+    j[2] = p.roll.at + 0.030 * goes * (1.0 - run) * std.f32.sin(step) + 0.05 * climbs * std.f32.sin(step)
+    j[3] = (0.04 * goes * (1.0 - run) + 0.10 * climbs) * std.f32.cos(step)
+    j[4] = l.tip * std.f32.PI * 0.5
+    j[5] = -0.24 * run * foot * bend + 0.10 * hop
+    j[6] = -(0.08 * goes * (1.0 - run) + 0.16 * climbs) * std.f32.cos(step) - 0.18 * p.side.at * (foot + hang)
+    // Running and in the air the neck reaches forward, and the head stays level. On a trunk both look up along it.
+    let far = 0.72 * run * foot + 0.70 * hop + 1.05 * hang
+    j[7] = -far
+    j[8] = 0.35 * p.look.at
+    j[9] = 0.86 * far + p.nod.at - 0.55 * p.pitch.at - 0.10 * run * foot * std.f32.sin(step - 0.9) + 0.18 * run * foot * bend - 0.42 * hang
+    j[10] = 0.65 * p.look.at
+    j[11] = -0.12 * p.look.at - 0.45 * p.roll.at
+    j[12] = if l.rise > 0.0 { mix(0.55, 0.10, smooth(1.0, 4.0, l.rise)) } else { mix(0.55, 0.05, smooth(0.0, -3.0, l.rise)) }
+    // The tail goes low and straight behind when it runs, and swings against the turns.
+    j[14] = -0.70 * run * foot - 0.65 * hop - 0.55 * hang + 5.0 * l.tip * (1.0 - l.tip)
+    j[15] = -0.85 * p.side.at + 0.5 * hang * std.f32.sin(p.clock * 1.6)
+    j[16] = 0.16 * run * foot + 0.03
+    j[17] = if l.speed > 0.1 && l.on == .Ground { step } else { p.clock * 1.8 }
+    j[18] = 0.10 * goes * (1.0 - run) + 0.06 * (1.0 - goes)
+    j[20] = hang
+    j[23] = 1.0
+    j[24] = 0.95 * hop
+    j[27] = 0.25 * foot * (1.0 - run) + 0.15 * foot * std.f32.sin(p.clock * 0.7) - 0.45 * run * foot - 0.55 * hop
+    // The feet go to their places on the ground or the bark, whatever the body above them does.
+    for k in 0..4 {
+        let (ahead, high) = l.foot(k)
+        let rest: f32 = if k < 2 { 0.18 } else { -1.30 }
+        j[FEET + k * 2] = (foot + hang) * ahead / UNIT
+        j[FEET + k * 2 + 1] = foot * (high / UNIT + l.slope * (rest + ahead / UNIT)) + hang * high / UNIT
+    }
+    p.joints = j
+}
+
+/// How much of a gesture is to be seen that begins at `a`, is at its height at `b` and is over at `c`.
+pub fn swell(a: f32, b: f32, c: f32, t: f32) -> f32 { if t < b { smooth(a, b, t) } else { smooth(c, b, t) } }
+
+/// What an attack does to the body is laid over whatever it does otherwise.
+priv fn Pose.act(mut p: Pose, s: Strikes) {
+    p.charge = charge(s.kind, s.time)
+    let t = s.time
+    let foot = p.foot
+    match s.kind {
+        SPARK_CLAWS => claws_pose(mut p.joints, t, foot),
+        BRANCH_POUNCE => pounce_pose(mut p.joints, s.now, foot),
+        TAIL_ORB => orb_pose(mut p.joints, t, foot),
+        hoozap_moves.SHOCK => burst_pose(mut p.joints, t, facts(s.kind).windup, foot),
+        hoozap_moves.STRIKE => call_pose(mut p.joints, t, facts(s.kind).windup, foot),
+        hoozap_moves.STATIC_SHIELD => burst_pose(mut p.joints, t, facts(s.kind).windup, foot * 0.7),
+        hoozap_moves.CHAIN_LIGHTNING => point_pose(mut p.joints, t, facts(s.kind).windup, foot),
+        _ => {},
+    }
+}
+
+// What the body does for the attacks it shares with Hoozap. `w` is when the attack leaves it.
+
+/// It gathers itself and springs open: for what bursts out of it on all sides.
+priv fn burst_pose(mut j: [f32; 36], t: f32, w: f32, foot: f32) {
+    let low = swell(0.0, w * 0.85, w + 0.05, t)
+    let open = swell(w - 0.03, w + 0.08, w + 0.50, t)
+    j[0] += (-0.34 * low + 0.12 * open) * foot
+    j[7] += -0.35 * low + 0.25 * open
+    j[9] += -0.10 * low + 0.20 * open
+    j[13] = std.f32.max(j[13], open)
+    j[14] += -0.5 * low + 0.7 * open
+    j[27] = mix(j[27], -0.9, std.f32.max(low, open))
+}
+/// It throws back its head and calls: for the lightning that falls from the sky.
+priv fn call_pose(mut j: [f32; 36], t: f32, w: f32, foot: f32) {
+    let up = swell(0.0, w * 0.75, w + 0.35, t)
+    let nod = swell(w - 0.05, w + 0.08, w + 0.45, t)
+    j[1] += 0.20 * up * foot
+    j[7] += 0.30 * up - 0.35 * nod
+    j[9] += 0.45 * up - 0.45 * nod
+    j[13] = std.f32.max(j[13], up)
+    j[14] += 0.75 * up
+    j[27] = mix(j[27], -0.6, up)
+}
+/// It crouches and points with its tail, over its head: for the lightning that leaps from one to the next.
+priv fn point_pose(mut j: [f32; 36], t: f32, w: f32, foot: f32) {
+    let low = swell(0.0, w * 0.8, w + 0.75, t)
+    let whip = swell(w - 0.12, w + 0.04, w + 0.75, t)
+    j[0] -= 0.22 * low * foot
+    j[1] -= 0.10 * low * foot
+    j[7] -= 0.25 * low
+    j[9] += 0.30 * low
+    j[13] = std.f32.max(j[13], 0.7 * whip)
+    j[14] += -0.6 * low * (1.0 - whip) + 1.5 * whip
+    j[27] = mix(j[27], -0.7, low)
+}
