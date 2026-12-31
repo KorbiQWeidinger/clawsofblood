@@ -2,7 +2,7 @@
 /// don't stop him down there, but water does, and he has to come out on firm and open ground.
 namespace magmole_moves
 
-pub const BURROW_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.DASH, cost: 0.30, hurt: 28, reach: 12.0, windup: 0.42, busy: 1.85, lasts: 3.9 }
+pub const BURROW_FACTS: rules.Facts = rules.Facts { number: BURROW, key: "burrow", name: "Burrow", place: rules.DASH, element: rules.FIRE, cost: 0.30, hurt: 28, reach: 12.0, windup: 0.42, busy: 1.85, lasts: 3.9 }
 /// The second in which he is out again, and how far round him he hurts, in metres.
 const BURSTS: f32 = 1.28
 const BURST_WIDE: f32 = 1.45
@@ -14,7 +14,7 @@ priv fn dug(t: f32) -> f32 { smooth(0.36, BURSTS + 0.03, t) }
 
 /// How far he can dig toward `aim`: `want` metres, or as much of it as ends on ground he can come out of. None if it is not
 /// worth it.
-pub fn Mole.may_dig(m: Mole, aim: f32, want: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> Option<f32> {
+pub fn Mole.may_dig(m: Mole, aim: f32, want: f32, ask: (f64, f64) -> rules.Spot) -> Option<f32> {
     let far = std.f32.min(want, BURROW_FACTS.reach)
     let step: f32 = 0.25
     let good: Option<f32> = .None
@@ -23,14 +23,14 @@ pub fn Mole.may_dig(m: Mole, aim: f32, want: f32, ask: (f64, f64) -> slizzle_mov
         d = std.f32.min(d + step, far)
         let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, d)
         let spot = ask(p[0], p[2])
-        if !MAGMOLE.may_enter(spot.kind) || (spot.height.to_f64() - m.y).abs() > 6.0 { return good }
+        if !MAGMOLE.may_enter(spot.kind, spot.depth) || (spot.height.to_f64() - m.y).abs() > 6.0 { return good }
         if spot.solid { continue }
         // All of him has to fit there.
         let fits = true
         for k in 0..6 {
             let q = place([p[0], 0.0, p[2]], k.to_f32() * std.f32.TAU / 6.0, 0.0, 0.0, 0.9)
             let edge = ask(q[0], q[2])
-            if edge.solid || !MAGMOLE.may_enter(edge.kind) || (edge.height - spot.height).abs() > STEEP * 0.9 { fits = false }
+            if edge.solid || !MAGMOLE.may_enter(edge.kind, edge.depth) || (edge.height - spot.height).abs() > STEEP * 0.9 { fits = false }
         }
         if fits { good = .Some(d) }
     }

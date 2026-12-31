@@ -35,7 +35,7 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 - **An attack of another family is borrowed by its number**, never copied.
 - Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
 
-Hoozap, the dragon and the snake were built before and still have records of their own.
+Hoozap was built before them and still has records of its own.
 
 ## Shape
 
@@ -144,7 +144,7 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **`shape/skin.blood` is a field**: every point of space knows how far it is from the body, and the net of the skin is found where that is 0. Limbs melt into the body without seams. Points beside the mouth are moved onto its two lips, or it would open in teeth.
 - **`shape/streams.blood` is the water round Tsunagon.** The net only knows the middle line of each limb and its joints, so the water follows every move; the shader winds it round and lets it flow.
 - **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
-- **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `Wish`) and says where the dragon is. `creature.blood` holds the facts of each form as data: speeds, ceiling, points. Wavern flies up to 25 m above whatever is below it.
+- **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `rules.Wish`) and says where the dragon is. `creature.blood` holds the `rules.Form` of each form. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
@@ -152,9 +152,9 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
 
-- **`creature.blood`** holds the plain facts of each form: how fast it is, how high it may fly (not at all), where it may not go (water) and how far its portal reaches.
+- **`creature.blood`** holds the `rules.Form` of each form: how fast it is, that it cannot fly, and that it may not go into water. `Body` beside it says what only a snake has: its length, how fast it turns and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
-- **What the land is like, it asks.** `Around` answers for any place: how high, what it stands on (`FIRM`, `WATER`), and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
+- **What the land is like, it asks.** It gets a `rules.Spot` for any place: how high, what lies there how deep, and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
