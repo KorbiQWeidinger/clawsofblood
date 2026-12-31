@@ -115,3 +115,20 @@ test "in play a chain goes from one wild one to the next, by the same buttons as
     }
     assert sums[0] > 0 && sums[1] > 0 && sums[2] > 0
 }
+
+test "a snake that runs over ledges and along walls stays in the picture" {
+    let (gone, all): (u32, u32) = (0, 0)
+    for n in 0..8u32 {
+        let id = start(-147.0, under(-147.0, 60.0, -65.0).to_f64() + 1.0, -65.0, n.to_f32() * 0.78, 0.56)
+        let _ = become(id, 6)
+        for k in 0..900u32 {
+            let _ = fly(id, 0.5 * std.f32.sin(k.to_f32() * 0.007 + n.to_f32()), 1.0, if k % 90 < 10 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0, 1.0 / 60.0, k.to_f64() / 60.0, 0.56)
+            all += 1
+            gone += std.hot.try_with_box<Flight, u32>(id) { f =>
+                let s = f.left_behind()
+                if f.camera.sees(s.x, s.y, s.z, 0.56) { 0 } else { 1 }
+            } ?? 0
+        }
+    }
+    assert gone * 200 < all
+}

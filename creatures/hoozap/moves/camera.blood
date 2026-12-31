@@ -17,6 +17,8 @@ const FURTHEST: f32 = 11.5
 /// On the ground his target is above him, and the camera stays low. So there it has no long lens but an open one, half so high
 /// at one metre, in which both have room.
 const OPENS: f32 = 0.80
+/// He himself is never further from the middle than this, where 1 is the edge of the picture, see `keeps`.
+const LOWEST: f32 = 0.78
 /// How far down and up one can look.
 const STEEP: [f32; 2] = [-1.35, 1.25]
 /// The closest and the farthest, in parts of the usual distance.
@@ -153,6 +155,20 @@ fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, 
     c.x = b.x + to.x.to_f64()
     c.y = b.y + to.y.to_f64()
     c.z = b.z + to.z.to_f64()
+}
+
+/// Tips forward or back until this place is no further than `LOWEST` from the middle of the picture. For when a wall or a
+/// ledge has pushed the camera so near that it would look past him.
+pub fn Camera.keeps(mut c: Camera, x: f64, y: f64, z: f64) {
+    let to = math.Vec3.new((x - c.x).to_f32(), (y - c.y).to_f32(), (z - c.z).to_f32())
+    if to.length() < 0.05 { return }
+    let low = std.f32.atan2(-to.dot(c.up), -to.dot(c.back))
+    let most = std.f32.atan(LOWEST * c.wide)
+    let by = low - std.f32.clamp(low, -most, most)
+    let (s, k) = std.f32.sin_cos(by)
+    let (up, back) = (c.up, c.back)
+    c.back = back.scale(k).add(up.scale(s))
+    c.up = up.scale(k).sub(back.scale(s))
 }
 
 /// Whether a place is in the picture.
