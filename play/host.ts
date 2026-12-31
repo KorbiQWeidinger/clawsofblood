@@ -419,16 +419,16 @@ interface Window {
     }), full = Math.max(...shine); return { species: 'hoozap', tint: shine.map(v => v / full) as [number, number, number] }; };
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
     // Who is to come out of the next drop, until he is worn.
-    let goal = -1, had = Collection.worn(); Collection.changed(() => { if (Collection.worn() !== had) { had = Collection.worn(); goal = -1; } });
+    let goal = -1, patient = 0, had = Collection.worn(); Collection.changed(() => { if (Collection.worn() !== had) { had = Collection.worn(); goal = -1; } });
     await Drop.open(gl, await blood, {
       blood: () => Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
-      there: () => !window.voltwood?.growing && goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
+      there: () => (!window.voltwood?.growing || performance.now() > patient) && goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
       grown: () => Title.full,
       next() {
         const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
         // First which kind, so that the many of one do not hide the few of another; then one of them, as far grown as it can be.
         const kinds = [...new Set(all.map(kindOf))].filter(k => k !== own), kind = kinds.length ? any(kinds) : own, one = any(all.filter(w => kindOf(w) === kind && w !== Collection.worn()));
-        Forms.grown(kind); if (one === undefined) return; goal = one; Collection.wear(one); Title.become(comer(one), ready(one));
+        Forms.grown(kind); if (one === undefined) return; goal = one; patient = performance.now() + 5000; Collection.wear(one); Title.become(comer(one), ready(one));
       },
     }, $('cover'));
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
