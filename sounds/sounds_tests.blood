@@ -104,8 +104,8 @@ test "the tired wings are clean, begin and end in silence, and differ from time 
     assert other
 }
 
-test "the attacks of Hoozap, of the water dragon and of Joltlynx are clean, and begin and end in silence" {
-    for id in 14..SOUNDS {
+test "the attacks of Hoozap and of the water dragon are clean, and begin and end in silence" {
+    for id in 14u32..31 {
         if id >= 21 && id < 25 { continue }
         assert clean(hear(id, 0.8, 5.0, 1)) && clean(hear(id, 0.0, 400.0, 65535))
         let h = hear(id, 1.0, 0.0, 5)
@@ -129,5 +129,29 @@ test "a stronger jet burns longer and a stronger blast rolls longer" {
             for i in (RATE * 1.0).to_u64()..h.n { late[k] += h.out[i] * h.out[i] }
         }
         assert late[1] > late[0] * 2.0
+    }
+}
+
+test "Magmole's attacks are clean, begin and end in silence, and break the ground when he does" {
+    for id in 31u32..35 {
+        assert clean(hear(id, 0.8, 5.0, 2)) && clean(hear(id, 0.0, 400.0, 65535))
+        let h = hear(id, 1.0, 0.0, 5)
+        for side in 0..2 { assert h.out[side * h.n].abs() < 0.002 && h.out[side * h.n + h.n - 1].abs() < 0.001 }
+    }
+    // Burrow is louder in the tenth of a second after he bursts out than in the one before.
+    let h = hear(32, 0.8, 5.0, 3)
+    let part: [f32; 2] = [0.0; 2]
+    for k in 0..2u64 {
+        let from = (RATE * (1.17 + 0.12 * k.to_f32())).to_u64()
+        for i in 0..(RATE * 0.1).to_u64() { part[k] += h.out[from + i] * h.out[from + i] }
+    }
+    assert part[1] > part[0] * 2.0
+}
+
+test "the attacks of Joltlynx are clean, and begin and end in silence" {
+    for id in 35..SOUNDS {
+        assert clean(hear(id, 0.8, 5.0, 1)) && clean(hear(id, 0.0, 400.0, 65535))
+        let h = hear(id, 1.0, 0.0, 5)
+        for side in 0..2 { assert h.out[side * h.n].abs() < 0.001 && h.out[side * h.n + h.n - 1].abs() < 0.001 }
     }
 }

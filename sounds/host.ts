@@ -110,23 +110,39 @@
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
-      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Rock Toss', word: 'rock-toss', kind: 'Magmole', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rip and hurl', 'The ground crunches, a block tears loose with a crack, and off it goes.']],
+    },
+    {
+      title: 'Burrow', word: 'burrow', kind: 'Magmole', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Under the ground', 'Claws dig in, the ground mutters where he runs, and then it breaks open.']],
+    },
+    {
+      title: 'Basalt Shell', word: 'basalt-shell', kind: 'Magmole', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Plates shut', 'Plate after plate falls shut, and the last one locks with a deep knock.']],
+    },
+    {
+      title: 'Quake', word: 'quake', kind: 'Magmole', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
+    },
+    {
+      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Three rips', 'Three quick rips of lightning from left to right, and a snap where each lands.']],
     },
     {
-      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Snarl', 'A short snarl, a push off the ground and air that rushes past.']],
     },
     {
-      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Branch Pounce lands', word: 'branch-pounce-lands', kind: 'Joltlynx', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Heavy paws', 'Two thuds close together in a ring of sparks.']],
     },
     {
-      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Waiting hum', 'The ball sings on its way, touches down like a small bell and then hums.']],
     },
     {
-      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
     },
     {
