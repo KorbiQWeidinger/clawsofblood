@@ -39,14 +39,28 @@ pub struct Life {
 @derive(Copy)
 pub enum Hit { Nothing, Missed, Took { hurt: i32, push: math.Vec3, stun: f32 } }
 
+/// Who begins an attack, for creatures of every kind: where its mouth is, how high its soles are or the water it is in, which way it
+/// looks and how large it is.
+@derive(Copy)
+pub struct Caster { pub from: [f64; 3], pub ground: f64, pub ahead: math.Vec3, pub unit: f32 }
+/// How an attack finds its way: whether it is aimed at somebody, runs its whole reach instead of ending at the target, rolls the dice for
+/// each of its parts, and runs level instead of up or down.
+@derive(Copy)
+pub struct Aim { pub seeks: bool = true, pub whole: bool = false, pub each: bool = false, pub level: bool = false }
+
+/// The facts of no attack at all.
+const NOTHING: Facts = Facts { place: SHOT, cost: 0.0, hurt: 0, reach: 1.0, windup: 0.0, busy: 0.0, lasts: 0.0 }
+
 @derive(Copy)
 pub struct Attack {
     /// Which one it is, 0 before the first, and a number that counts them.
     pub kind: u32 = 0
+    /// Its page of the book, which may be that of another creature.
+    pub facts: Facts = NOTHING
     pub mark: u64 = 0
     /// Seconds since it began, now and before the last step.
     pub time: f32 = 1000.0
-    before: f32 = 1000.0
+    pub before: f32 = 1000.0
     /// Where its mouth was when it began, the way the attack goes and how far; `ground` is how high its soles were.
     pub from: [f64; 3] = [0.0; 3]
     pub ground: f64 = 0.0
@@ -58,6 +72,8 @@ pub struct Attack {
     /// How large the attacker is, in metres to a unit of its mesh, and how much its attacks take, in parts of `hurt`.
     pub unit: f32 = 0.30
     pub might: f32 = 1.0
+    /// How high it goes, for attacks that need to know.
+    pub high: f32 = 0.0
 }
 
 /// A number from 0 to 1 for part `i` of attack `mark` on target `who`. Whole numbers only, so that no device rounds differently.
@@ -72,10 +88,11 @@ priv fn mix_up(n: u64) -> u64 {
     let h = (h ^ (h >> 27)) * 0x94d049bb133111eb
     h ^ (h >> 31)
 }
-pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 {
+pub fn chance(kind: u32, l: Life, way: math.Vec3, far: f32) -> f32 { odds(facts(kind).reach, l, way, far) }
+pub fn odds(reach: f32, l: Life, way: math.Vec3, far: f32) -> f32 {
     if l.evade >= 1.0 { return 0.0 }
     let across = l.go.sub(way.scale(l.go.dot(way))).length()
-    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / facts(kind).reach) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
+    std.f32.max(LUCKY, (SURE - LOST_FAR * sat(far / reach) - LOST_QUICK * sat(across / QUICK)) * (1.0 - sat(l.evade)))
 }
 
 /// Where its mouth is, in metres.
@@ -89,38 +106,45 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
 /// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it.
 pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life]) -> bool {
     let k = facts(kind)
-    if a.kind != 0 && a.time < facts(a.kind).busy || d.stamina < k.cost || d.worn { return false }
+    if a.kind != 0 && a.time < a.facts.busy || d.stamina < k.cost || d.worn { return false }
     d.stamina -= k.cost
-    let from = d.mouth()
-    let ahead = d.way()
-    let next = Attack { kind, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: d.y, way: ahead, far: k.reach, unit: form(d.form).unit, might: a.might }
-    if kind == RING_WAVE {
+    a.cast(kind, k, Caster { from: d.mouth(), ground: d.y, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    true
+}
+/// How attack `kind` of this book aims. A wave runs along the ground or the water, and so does whoever rides one, unless it flies.
+pub fn aim(kind: u32, low: bool) -> Aim {
+    Aim { seeks: kind != RING_WAVE, whole: kind == WAVE_DASH || kind == TSUNAMI, each: kind == DROP_SHOT, level: kind == TSUNAMI || kind == WHIRLPOOL || kind == WAVE_DASH && low }
+}
+
+/// Begins an attack for whoever has already paid for it, a dragon or not.
+pub fn Attack.cast(mut a: Attack, kind: u32, k: Facts, by: Caster, aim: Aim, lives: [Life]) {
+    let from = by.from
+    let next = Attack { kind, facts: k, mark: a.mark + 1, time: 0.0, before: 0.0, from, ground: by.ground, way: by.ahead, far: k.reach, unit: by.unit, might: a.might }
+    if !aim.seeks {
         a = next
-        return true
+        return
     }
     let close = k.reach
     for l in lives {
         if l.health <= 0 { continue }
         let to = v3((l.x - from[0]).to_f32(), (l.y - from[1]).to_f32(), (l.z - from[2]).to_f32())
         let far = to.length()
-        if far < 0.3 || far > close || to.dot(ahead) < far * SIGHT { continue }
+        if far < 0.3 || far > close || to.dot(by.ahead) < far * SIGHT { continue }
         close = far
         next.aimed = l.who
         next.way = to.scale(1.0 / far)
         // What has to get there goes as far as the target is; the dash and the wave run their whole way.
-        next.far = if kind == WAVE_DASH || kind == TSUNAMI { k.reach } else { far }
+        next.far = if aim.whole { k.reach } else { far }
         next.finds = 0
-        let odds = chance(kind, l, next.way, far)
-        for i in 0..k.parts { if dice(next.mark, l.who, if kind == DROP_SHOT { i } else { 0 }) < odds { next.finds |= 1u32 << i } }
+        let sure = odds(k.reach, l, next.way, far)
+        for i in 0..k.parts { if dice(next.mark, l.who, if aim.each { i } else { 0 }) < sure { next.finds |= 1u32 << i } }
     }
-    // A wave runs along the ground or the water, and so does whoever rides one, unless it flies.
-    if kind == TSUNAMI || kind == WHIRLPOOL || kind == WAVE_DASH && d.on != .Air {
-        let flat = std.f32.sqrt(next.way.x * next.way.x + next.way.z * next.way.z)
+    if aim.level {
+        let flat = std.f32.max(std.f32.sqrt(next.way.x * next.way.x + next.way.z * next.way.z), 0.001)
         next.way = v3(next.way.x / flat, 0.0, next.way.z / flat)
     }
     if kind == WHIRLPOOL && next.aimed == 0 { next.far = 8.0 }
     a = next
-    true
 }
 
 /// Lets `dt` seconds pass. A dash moves the dragon; what is left of the time after it is returned, for its own way of moving.
@@ -130,11 +154,11 @@ pub fn Attack.step(mut a: Attack, mut d: Dragon, dt: f32) -> f32 {
     if a.kind == WAVE_DASH { return a.ride(mut d, dt) }
     dt
 }
-pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > facts(a.kind).lasts }
+pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > a.facts.lasts }
 /// How much of a charge can be seen in it: it grows until the attack leaves it, and is gone soon after. From 0 to 1.
 pub fn Attack.charge(a: Attack) -> f32 {
     if a.kind == 0 { return 0.0 }
-    let w = facts(a.kind).windup
+    let w = a.facts.windup
     if a.time < w { sat(a.time / w) } else { sat(1.0 - (a.time - w) / 0.45) }
 }
 
@@ -145,7 +169,7 @@ pub fn Attack.to(a: Attack, l: Life) -> math.Vec3 { v3((l.x - a.from[0]).to_f32(
 
 /// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
 pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
-    if a.kind == 0 || l.health <= 0 || a.before > facts(a.kind).lasts { return .Nothing }
+    if a.kind == 0 || l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
     let (parts, missed, push, stun) = match a.kind {
         DROP_SHOT => a.drop_shot(l),
         WAVE_DASH => a.wave_dash(l),
@@ -154,8 +178,12 @@ pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
         WHIRLPOOL => a.whirlpool(l),
         _ => a.tsunami(l),
     }
+    a.take(parts, missed, push, stun, mut l)
+}
+/// Turns what a rule said into a hit: how many parts of the attack arrived, whether any missed, and what comes with it.
+pub fn Attack.take(a: Attack, parts: u32, missed: bool, push: math.Vec3, stun: f32, mut l: Life) -> Hit {
     if parts == 0 { return if missed { .Missed } else { .Nothing } }
-    let k = facts(a.kind)
+    let k = a.facts
     let hurt = std.f32.round((k.hurt * parts.to_i32()).to_f32() / k.parts.to_f32() * a.might).to_i32()
     l.health -= hurt
     if l.health < 0 { l.health = 0 }
@@ -164,13 +192,13 @@ pub fn Attack.strike(a: Attack, mut l: Life) -> Hit {
 
 /// What the page and the game draw from: 16 numbers.
 ///     0 kind   1 seconds since it began   2 to 4 the way   5 how far   6 which parts find their target
-///     7 to 9 where it began, seen from (x, y, z)   10 how high the ground was there, seen from y   11 the unit of the attacker   12 its number   13 windup   14 lasts
+///     7 to 9 where it began, seen from (x, y, z)   10 how high the ground was there, seen from y   11 the unit of the attacker   12 its number   13 windup   14 lasts   15 how high it goes
 pub const SHOWN: u64 = 16
 pub fn Attack.show(a: Attack, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
-    let k = facts(a.kind)
+    let k = a.facts
     let all: [f32; 16] = [
         if a.over() { 0.0 } else { a.kind.to_f32() }, a.time, a.way.x, a.way.y, a.way.z, a.far, a.finds.to_f32(),
-        (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), a.unit, (a.mark % 97).to_f32(), k.windup, k.lasts, 0.0,
+        (a.from[0] - x).to_f32(), (a.from[1] - y).to_f32(), (a.from[2] - z).to_f32(), (a.ground - y).to_f32(), a.unit, (a.mark % 97).to_f32(), k.windup, k.lasts, a.high,
     ]
     for i in 0..16 { out[at + i] = all[i] }
 }

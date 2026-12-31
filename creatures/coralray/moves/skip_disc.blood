@@ -1,0 +1,30 @@
+/// Skip Disc: a flat disc of water that leaves its mouth spinning and skips over the sea like a stone, up to its target.
+/// How far and how high it skips is only seen and changes nothing: surf.blood says it.
+namespace coralray_moves
+
+const DISC_FAST: f32 = 25.0
+const SKIP_DISC_FACTS: puddrake_moves.Facts = puddrake_moves.Facts { place: puddrake_moves.SHOT, level: 10, cost: 0.20, hurt: 26, reach: 36.0, windup: 0.22, busy: 0.60, lasts: 2.6 }
+
+/// When it arrives.
+pub fn disc_lands(far: f32) -> f32 { SKIP_DISC_FACTS.windup + std.f32.max(far / DISC_FAST, 0.10) }
+
+priv fn skip_disc(a: puddrake_moves.Attack, l: puddrake_moves.Life) -> (u32, bool, math.Vec3, f32) {
+    if l.who != a.aimed || !a.now(disc_lands(a.far)) { return (0, false, math.Vec3.ZERO, 0.0) }
+    // It stays low: who is high above the water or deep below it is safe.
+    if a.finds == 0 || a.to(l).y.abs() > 2.2 + l.wide { return (0, true, math.Vec3.ZERO, 0.0) }
+    (1, false, v3(a.way.x, 0.2, a.way.z).scale(4.0), 0.0)
+}
+
+/// It turns its whole body to the side, and flings the disc out of the turn.
+pub fn skip_disc_pose(mut j: [f32], t: f32) {
+    let w = SKIP_DISC_FACTS.windup
+    let back = swell(0.0, w * 0.75, w + 0.04, t)
+    let fling = swell(w - 0.05, w + 0.07, w + 0.36, t)
+    j[3] += 0.45 * back - 0.40 * fling
+    j[2] += -0.45 * back + 0.60 * fling
+    j[10] += 0.25 * back - 0.25 * fling
+    j[5] += -0.5 * back + 0.7 * fling
+    j[13] = std.f32.max(j[13], 0.9 * fling)
+    j[15] += 1.0 * back - 1.4 * fling
+    j[27] += 0.4 * fling
+}

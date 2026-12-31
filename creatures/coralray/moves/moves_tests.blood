@@ -1,0 +1,225 @@
+/// What the moves and attacks have to hold, whatever world they are used in.
+namespace coralray_moves
+
+const SEA: Around = Around { ground: -30.0, water: 0.0 }
+const LAND: Around = Around { ground: 0.0, water: -1000.0 }
+
+priv fn afloat() -> Ray { Ray { y: -form(0).draft().to_f64() } }
+priv fn after(r: Ray, wish: Wish, near: Around, seconds: f32, fps: f32) -> Ray {
+    let e = r
+    for _ in 0..(seconds * fps).to_u64() { e.step(wish, near, 1.0 / fps) }
+    e
+}
+
+test "it stays at the depth it is brought to, and comes up again when it is asked to" {
+    let deep = after(afloat(), Wish { go: 1.0, dive: 1.0 }, SEA, 2.0, 60.0)
+    assert deep.on == .Water && deep.depth > 4.0
+    let level = after(deep, Wish { go: 0.5 }, SEA, 1.5, 60.0)
+    let later = after(level, Wish { go: 0.5 }, SEA, 6.0, 60.0)
+    assert (later.depth - level.depth).abs() < 0.1
+    let up = after(later, Wish { go: 0.3, climb: 1.0 }, SEA, 12.0, 60.0)
+    assert up.on == .Water && up.depth.abs() < 0.05
+    // Standing still it can be brought down and up too.
+    assert after(afloat(), Wish { dive: 1.0 }, SEA, 3.0, 60.0).depth > 1.5
+}
+
+test "it never swims into the ground" {
+    for climb in [-0.2f32, -0.6, -1.0] {
+        let r = afloat()
+        let near = Around { ground: -4.0, water: 0.0 }
+        for _ in 0..900 {
+            r.stamina = 1.0
+            r.step(Wish { go: 1.0, flap: 1.0, climb }, near, 1.0 / 60.0)
+            assert r.on != .Air || r.y.to_f32() >= -1.0
+            assert r.y.to_f32() >= near.ground - 0.001
+        }
+        assert r.on == .Water
+    }
+}
+
+test "it leaps out of the water, sails for two to four seconds and always comes down again" {
+    let r = after(afloat(), Wish { go: 1.0 }, SEA, 3.0, 60.0)
+    r.step(Wish { go: 1.0, flap: 1.0 }, SEA, 1.0 / 60.0)
+    assert r.on == .Air
+    // Flapping on does not help: there is nothing to push against.
+    for wish in [Wish { go: 1.0 }, Wish { go: 1.0, flap: 1.0, climb: 1.0 }] {
+        let e = r
+        let top: f32 = 0.0
+        let there: f32 = 0.0
+        while e.on == .Air && there < 20.0 {
+            e.step(wish, SEA, 1.0 / 60.0)
+            top = std.f32.max(top, -e.depth)
+            there += 1.0 / 60.0
+        }
+        assert there > 2.0 && there < 4.0 && top > 2.0 && top < 4.5 && e.on == .Water
+    }
+    // Held on it does not leap again and again.
+    let held = after(r, Wish { go: 1.0, flap: 1.0 }, SEA, 5.0, 60.0)
+    assert held.on == .Water
+}
+
+test "coming up fast it breaks through the surface, slowly it does not" {
+    let deep = after(afloat(), Wish { go: 1.0, dive: 1.0 }, SEA, 3.0, 60.0)
+    let fast = deep
+    let out = false
+    for _ in 0..400 {
+        fast.stamina = 1.0
+        fast.step(Wish { go: 1.0, flap: 1.0, climb: 1.0 }, SEA, 1.0 / 60.0)
+        if fast.on == .Air { out = true }
+    }
+    assert out
+    for _ in 0..1200 {
+        deep.step(Wish { go: 0.3, climb: 1.0 }, SEA, 1.0 / 60.0)
+        assert deep.on == .Water
+    }
+}
+
+test "on land it is slow, hops, and gets back into the water" {
+    let r = after(Ray { on: .Land }, Wish { go: 1.0 }, LAND, 4.0, 60.0)
+    assert r.on == .Land && r.speed < form(0).glide && r.z < -2.0 && r.y.abs() < 0.001
+    let hop = after(r, Wish { go: 1.0, flap: 1.0 }, LAND, 0.2, 60.0)
+    assert hop.on == .Air && after(hop, Wish {}, LAND, 2.0, 60.0).on == .Land
+    assert after(r, Wish { go: 1.0 }, Around { ground: -2.0, water: 0.0 }, 1.0, 60.0).on == .Water
+    // And from the water onto a beach.
+    assert after(afloat(), Wish { go: 1.0 }, Around { ground: -0.05, water: 0.0 }, 1.0, 60.0).on == .Land
+}
+
+test "beating its wings hard makes it fast and tires it" {
+    let slow = after(Ray { y: -9.0 }, Wish { go: 1.0 }, SEA, 5.0, 60.0)
+    let fast = after(Ray { y: -9.0 }, Wish { go: 1.0, flap: 1.0 }, SEA, 5.0, 60.0)
+    assert fast.speed > slow.speed * 1.3 && fast.stamina < 0.4 && slow.stamina > 0.999
+    let tired = after(fast, Wish { go: 1.0, flap: 1.0 }, SEA, 5.0, 60.0)
+    assert tired.speed < slow.speed * 1.2
+}
+
+test "moves come to nearly the same place at any frame rate" {
+    for (start, near) in [(Ray { y: -9.0 }, SEA), (Ray { on: .Land }, LAND), (Ray { y: 6.0, on: .Air, speed: 7.0 }, SEA)] {
+        let wish = Wish { go: 1.0, aim: 0.8 }
+        let a = after(start, wish, near, 4.0, 30.0)
+        let b = after(start, wish, near, 4.0, 120.0)
+        assert (a.x - b.x).abs() < 0.3 && (a.z - b.z).abs() < 0.3 && (a.y - b.y).abs() < 0.3 && a.on == b.on
+    }
+}
+
+/// Attack `kind` on somebody `far` ahead at the height `y`: what it took and where the attacker ends.
+priv fn fought(kind: u32, by: Ray, far: f32, y: f64, mark: u64, fps: f32) -> (i32, Ray) {
+    let r = by
+    r.step(Wish {}, SEA, 0.001)
+    let m = r.mouth()
+    let l = puddrake_moves.Life { x: m[0], y, z: m[2] - far.to_f64(), wide: 0.6, who: 7, health: 1000 }
+    let a = puddrake_moves.Attack { mark }
+    if !begin(mut a, kind, mut r, [l]) { return (0, r) }
+    for _ in 0..(5.0 * fps).to_u64() {
+        let left = go_on(mut a, mut r, 1.0 / fps)
+        r.step(Wish {}, SEA, left)
+        let _ = struck(a, mut l)
+    }
+    (1000 - l.health, r)
+}
+
+test "every attack takes the same at 20, 30, 60 and 144 frames a second, and all of it when each part hits" {
+    for kind in ALL {
+        let most: i32 = 0
+        for mark in 0..24u64 {
+            let (one, at) = fought(kind, afloat(), 5.0, 0.4, mark, 60.0)
+            for fps in [20.0f32, 30.0, 144.0] {
+                let (other, there) = fought(kind, afloat(), 5.0, 0.4, mark, fps)
+                assert one == other && (at.z - there.z).abs() < 0.2
+            }
+            most = std.num.max(most, one)
+        }
+        assert most == facts(kind).hurt
+    }
+}
+
+test "nobody out of reach is hit, and an attack costs its stamina" {
+    for kind in ALL {
+        for mark in 0..12u64 { assert fought(kind, afloat(), facts(kind).reach + 6.0, 0.4, mark, 60.0).0 == 0 }
+        let r = afloat()
+        let a = puddrake_moves.Attack {}
+        assert begin(mut a, kind, mut r, []) && (r.stamina - (1.0 - facts(kind).cost)).abs() < 0.001
+        assert !begin(mut a, kind, mut r, [])
+        r.stamina = 0.05
+        a.time = 100.0
+        assert !begin(mut a, kind, mut r, [])
+    }
+}
+
+test "Breach reaches the surface from below, never ends in the air, and flies high in between" {
+    let hits: u32 = 0
+    for mark in 0..12u64 { if fought(BREACH, Ray { y: -5.0 }, 6.0, 0.3, mark, 60.0).0 > 0 { hits += 1 } }
+    assert hits > 6
+    for (from, target) in [(afloat(), 6.0f64), (Ray { y: -5.0 }, 6.0), (Ray { y: -5.0 }, -5.0), (Ray { on: .Land }, 0.5)] {
+        let near = if from.on == .Land { LAND } else { SEA }
+        let r = from
+        r.step(Wish {}, near, 0.001)
+        let a = puddrake_moves.Attack {}
+        let l = puddrake_moves.Life { y: target, z: -7.0, who: 2 }
+        assert begin(mut a, BREACH, mut r, [l])
+        let top = r.y
+        while holds(a) {
+            let left = go_on(mut a, mut r, 1.0 / 60.0)
+            r.step(Wish {}, near, left)
+            top = std.f64.max(top, r.y)
+        }
+        assert top > 2.0
+        for _ in 0..60 { r.step(Wish {}, near, 1.0 / 60.0) }
+        assert r.on == from.on && r.y <= std.f32.max(near.ground, near.water).to_f64() + 0.05 && r.y > near.ground.to_f64() - 0.01
+    }
+}
+
+test "Undertow pulls toward the ray and leaves alone who is close already" {
+    for far in [9.0f32, 1.0] {
+        let r = afloat()
+        let m = r.mouth()
+        let l = puddrake_moves.Life { x: m[0], y: m[1], z: m[2] - far.to_f64(), who: 7, health: 1000 }
+        let a = puddrake_moves.Attack {}
+        while a.finds == 0 {
+            a.time = 100.0
+            r.stamina = 1.0
+            assert begin(mut a, UNDERTOW, mut r, [l])
+        }
+        let hits: u32 = 0
+        for _ in 0..180 {
+            let _ = go_on(mut a, mut r, 1.0 / 60.0)
+            if struck(a, mut l) is .Took { hurt: _, push, stun: _ } {
+                hits += 1
+                assert if far > CLOSE { push.z > 1.0 } else { push.length() == 0.0 }
+            }
+        }
+        assert hits == PULLS && l.health == 1000 - UNDERTOW_FACTS.hurt
+    }
+}
+
+test "Skip Disc stays low: it passes below whoever flies high" {
+    for mark in 0..12u64 { assert fought(SKIP_DISC, afloat(), 10.0, 5.0, mark, 60.0).0 == 0 }
+}
+
+test "the shared attacks have the numbers of the water dragon" {
+    assert DROP_SHOT == puddrake_moves.DROP_SHOT && RING_WAVE == puddrake_moves.RING_WAVE && WHIRLPOOL == puddrake_moves.WHIRLPOOL
+    for kind in ALL { assert title(kind).len() > 3 }
+}
+
+test "every move can be shown for a while with finite numbers and joints that do not jump" {
+    for m in [FLOAT, GLIDE, SWIM, CURVE, DIVE, SAIL, CRAWL, DROP_SHOT, BREACH, RING_WAVE, UNDERTOW, SKIP_DISC, WHIRLPOOL] {
+        let s = Show.new(m)
+        let out: [f32; 80] = [0.0; 80]
+        let old: [f32; 36] = s.pose.joints
+        for i in 0..900 {
+            s.go(1.0 / 60.0)
+            s.write(mut out)
+            for x in out { assert x.abs() < 5000.0 }
+            let new = s.pose.joints
+            // 17 and 21 are where the waves in the tail and the wings are, which go round.
+            for k in 0..28 { assert i == 0 || k == 17 || k == 21 || (new[k] - old[k]).abs() < 0.42 }
+            old = new
+        }
+    }
+}
+
+test "every program is there, and a buffer that is too small is refused" {
+    let text: Vec<u8> = Vec.filled(65536, 0u8)
+    for id in 0u32..10 { assert shader_text(id, mut text) > 100 }
+    let few: [f32; 4] = [0.0; 4]
+    assert shader_text(10, mut text) == 0 && see(0, mut few) == 0 && start(7) == 0
+}
