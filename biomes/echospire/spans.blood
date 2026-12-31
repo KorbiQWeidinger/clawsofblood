@@ -1,0 +1,189 @@
+/// What crosses a canyon and what falls into it: bridges of stone, and springs that break out of a wall.
+namespace echospire
+
+/// A bridge that wind and water left between two walls. One can walk over it and under it.
+@derive(Copy)
+pub struct Bridge {
+    pub ax: f64
+    pub az: f64
+    pub bx: f64
+    pub bz: f64
+    pub ya: f32
+    pub yb: f32
+    /// Half its width in the middle.
+    pub wide: f32
+    pub seed: u32
+}
+
+/// The grid on which bridges are looked for, one in each field at most, and the furthest any reaches from its middle.
+priv const FORD: f64 = 86.0
+priv const SPAN: f64 = 54.0
+
+/// The bridge of a field, if it may touch a rectangle.
+priv fn bridge_in(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Bridge> {
+    let s = WORLD + 100
+    for t in 0..16u32 {
+        let x = (i.to_f64() + rnd(i, j, s + 1 + t * 2).to_f64()) * FORD
+        let z = (j.to_f64() + rnd(i, j, s + 2 + t * 2).to_f64()) * FORD
+        let r = river_line(x, z)
+        if r.far.abs() > 60.0 { continue }
+        // The middle of the river. It lies well inside its field, so that no two bridges run into each other.
+        let mx = x - (r.gx * r.far).to_f64()
+        let mz = z - (r.gz * r.far).to_f64()
+        let u = mx / FORD - i.to_f64()
+        let v = mz / FORD - j.to_f64()
+        if u < 0.25 || u > 0.75 || v < 0.25 || v > 0.75 || shore(mx, mz) > -2.0 || floor_width(mx, mz) > 30.0 || way_at(mx, mz) < 24.0 { continue }
+        // The first good place is the only one that is tried, and only when it matters.
+        let c = river_line(mx, mz)
+        let wx = (x0 + x1) * 0.5 - mx
+        let wz = (z0 + z1) * 0.5 - mz
+        let round = (x1 - x0 + z1 - z0) * 0.5 + 9.0
+        if (wx * c.gz.to_f64() - wz * c.gx.to_f64()).abs() > round || (wx * c.gx.to_f64() + wz * c.gz.to_f64()).abs() > SPAN + round { return .None }
+        return grown(mx, mz, c, hash(i, j, s + 40))
+    }
+    .None
+}
+
+/// The bridge over the middle of a river, if both walls can hold it: from rim to rim, or else from bench to bench.
+priv fn grown(mx: f64, mz: f64, c: Line, seed: u32) -> Option<Bridge> {
+    for rim in (if seed % 5 < 3 { [42.6f32, 33.2] } else { [33.2f32, 42.6] }) {
+        let far: [f32; 2] = [0.0; 2]
+        let y: [f32; 2] = [0.0; 2]
+        for k in 0..2u64 {
+            let side: f32 = if k == 0 { -1.0 } else { 1.0 }
+            let d: f32 = 6.0
+            while d < 50.0 && lie_of(mx + (c.gx * side * d).to_f64(), mz + (c.gz * side * d).to_f64(), []).f < rim { d += 0.9 }
+            far[k] = d + 1.5
+            y[k] = land(mx + (c.gx * side * far[k]).to_f64(), mz + (c.gz * side * far[k]).to_f64())
+        }
+        if (y[0] - y[1]).abs() > 6.0 || far[0] > 51.0 || far[1] > 51.0 || far[0] + far[1] > 86.0 { continue }
+        let b = Bridge {
+            ax: mx - (c.gx * far[0]).to_f64(), az: mz - (c.gz * far[0]).to_f64(), bx: mx + (c.gx * far[1]).to_f64(), bz: mz + (c.gz * far[1]).to_f64(),
+            ya: y[0], yb: y[1], wide: 2.3 + 1.6 * (seed % 101).to_f32() / 101.0, seed,
+        }
+        // Nothing stands in its way.
+        let fits = true
+        for k in 2..9 {
+            let u = k.to_f32() / 10.0
+            let (px, pz) = b.at(u)
+            if u > 0.26 && u < 0.74 && land(px, pz) > b.deck(u) - b.thick(u) - 1.0 { fits = false }
+        }
+        if fits { return .Some(b) }
+    }
+    .None
+}
+
+/// All bridges that touch a rectangle.
+pub fn bridges_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Bridge> {
+    let out: Vec<Bridge> = []
+    let m: f64 = SPAN + 9.0
+    for j in std.f64.floor((z0 - m) / FORD).to_i64()..=std.f64.floor((z1 + m) / FORD).to_i64() {
+        for i in std.f64.floor((x0 - m) / FORD).to_i64()..=std.f64.floor((x1 + m) / FORD).to_i64() {
+            if bridge_in(i, j, x0, z0, x1, z1) is .Some(b) { out.push(b) }
+        }
+    }
+    out
+}
+
+pub fn Bridge.at(b: Bridge, u: f32) -> (f64, f64) { (b.ax + (b.bx - b.ax) * u.to_f64(), b.az + (b.bz - b.az) * u.to_f64()) }
+pub fn Bridge.long(b: Bridge) -> f32 {
+    let dx = (b.bx - b.ax).to_f32()
+    let dz = (b.bz - b.az).to_f32()
+    std.f32.sqrt(dx * dx + dz * dz)
+}
+/// The height of its upper side, `u` going from 0 to 1 along it.
+pub fn Bridge.deck(b: Bridge, u: f32) -> f32 {
+    let w = u * 9.0 + (b.seed % 100).to_f32()
+    mix(b.ya, b.yb, u) + 0.15 + 0.045 * b.long() * 4.0 * u * (1.0 - u) + 0.35 * std.f32.sin(w) * 4.0 * u * (1.0 - u)
+}
+/// How thick it is: a slender arch in the middle that spreads into the walls.
+pub fn Bridge.thick(b: Bridge, u: f32) -> f32 {
+    let k = (2.0 * u - 1.0).abs()
+    2.4 + 0.26 * b.long() * std.f32.pow(k, 2.6)
+}
+/// Half its width.
+pub fn Bridge.half(b: Bridge, u: f32) -> f32 {
+    let k = (2.0 * u - 1.0).abs()
+    let w = u * 13.0 + (b.seed % 77).to_f32()
+    b.wide * (1.0 + 1.1 * k * k * k + 0.13 * std.f32.sin(w) + 0.08 * std.f32.sin(w * 2.3))
+}
+
+/// Where a place lies on a bridge: how far along it, from 0 to 1, and how many metres beside its middle.
+pub fn Bridge.on(b: Bridge, x: f64, z: f64) -> (f32, f32) {
+    let long = b.long()
+    let ex = (b.bx - b.ax).to_f32() / long
+    let ez = (b.bz - b.az).to_f32() / long
+    let dx = (x - b.ax).to_f32()
+    let dz = (z - b.az).to_f32()
+    ((dx * ex + dz * ez) / long, dz * ex - dx * ez)
+}
+
+/// The height of a bridge at a place and that of its lower side, or nothing beside it.
+pub fn Bridge.over(b: Bridge, x: f64, z: f64) -> Option<(f32, f32)> {
+    let (u, v) = b.on(x, z)
+    if u < 0.0 || u > 1.0 { return .None }
+    let k = v.abs() / b.half(u)
+    if k > 1.0 { return .None }
+    let y = b.deck(u)
+    .Some((y - 0.9 * std.f32.pow(k, 6.0), y - b.thick(u) * std.f32.sqrt(1.0 - k * k * 0.9)))
+}
+
+/// A spring: water breaks out of a crack in a wall and falls into the river below.
+@derive(Copy)
+pub struct Spring {
+    pub x: f64
+    pub y: f32
+    pub z: f64
+    /// The way it leaves the wall, and its width.
+    pub ox: f32
+    pub oz: f32
+    pub wide: f32
+}
+
+priv const WELL: f64 = 56.0
+
+priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
+    let s = WORLD + 140
+    for t in 0..16u32 {
+        let x = (i.to_f64() + rnd(i, j, s + 1 + t * 2).to_f64()) * WELL
+        let z = (j.to_f64() + rnd(i, j, s + 2 + t * 2).to_f64()) * WELL
+        if floor_width(x, z) > 10.0 { continue }
+        let r = river_line(x, z)
+        if r.far.abs() > 24.0 { continue }
+        let mx = x - (r.gx * r.far).to_f64()
+        let mz = z - (r.gz * r.far).to_f64()
+        if shore(mx, mz) > -2.0 { continue }
+        let side: f32 = if r.far > 0.0 { 1.0 } else { -1.0 }
+        let near = buttes_in(mx - 26.0, mz - 26.0, mx + 26.0, mz + 26.0)
+        let l = lie_near(mx, mz, near)
+        let y = mix(9.0, l.bench - 1.5, 0.35 + 0.65 * rnd(i, j, s + 30))
+        let d: f32 = 2.0
+        while d < 24.0 {
+            let l2 = lie_near(mx + (r.gx * side * d).to_f64(), mz + (r.gz * side * d).to_f64(), near)
+            if l2.ramp > 0.0 { d = 99.0 }
+            if l2.high() > y { break }
+            d += 0.4
+        }
+        // It has to reach the water, even though it only falls and never runs.
+        if d > 23.0 { continue }
+        let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 1.0 + 1.3 * rnd(i, j, s + 31) }
+        let far = d - one.out(y)
+        if lie_near(mx + (r.gx * side * far).to_f64(), mz + (r.gz * side * far).to_f64(), near).high() < -0.4 { return .Some(one) }
+    }
+    .None
+}
+
+/// The springs whose water leaves its wall in a rectangle.
+pub fn springs_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spring> {
+    let out: Vec<Spring> = []
+    let m: f64 = 30.0
+    for j in std.f64.floor((z0 - m) / WELL).to_i64()..=std.f64.floor((z1 + m) / WELL).to_i64() {
+        for i in std.f64.floor((x0 - m) / WELL).to_i64()..=std.f64.floor((x1 + m) / WELL).to_i64() {
+            if spring_at(i, j) is .Some(s) { if s.x >= x0 && s.z >= z0 && s.x < x1 && s.z < z1 { out.push(s) } }
+        }
+    }
+    out
+}
+
+/// How far from the wall its water comes down: it leaves with some speed.
+pub fn Spring.out(s: Spring, drop: f32) -> f32 { 2.3 * std.f32.sqrt(drop / 4.9) }

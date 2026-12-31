@@ -241,6 +241,14 @@
       title: 'Wind in the leaves', word: 'wind', kind: 'Voltwood', first: 11, loop: true, about: 'With gusts of its own. In the forest it follows the gusts that move the leaves.', as: { strength: 1, metres: 0 },
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
+    {
+      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 64, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
+      options: [['Singing rings', 'A low wind between walls, and in it the notes of far stone rings.']],
+    },
+    {
+      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 65, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
+      options: [['Glass choir', 'A soft chord that beats slowly, with single grains that ring high above it.']],
+    },
   ];
 
   const note = document.getElementById('note')!;

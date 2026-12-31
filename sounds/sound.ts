@@ -119,6 +119,8 @@ var Sound = (() => {
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
+    'canyon.wind': { id: 64, when: 'Wind in the canyons, louder in a gust', level: .6, strength: 0, reach: 70 },
+    'canyon.crystals': { id: 65, when: 'Near large crystals', level: .5, strength: 1, reach: 45 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
