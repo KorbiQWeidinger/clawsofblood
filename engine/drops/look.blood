@@ -237,11 +237,13 @@ void main(){
   vec3 breath=(b+c*.10)*.09*exp(min(d.x,0.)*15.)*(1.-black*.7);
   float solid=smoothstep(-one*.8,one*.8,d.x); if(solid<=0.){ o=vec4(breath,0.)*shown; return; }
   // Clear glass in the middle of a stroke and round toward its edge. Slow waves go down through it, and more where it was touched.
-  float t=clamp(d.x/.095,0.,1.), stir=min(1.,f.w*.8+length(f.xy)*6.); vec2 dir=slope(q)*.75+d.yz*.25; dir/=max(length(dir),.25);
+  float t=clamp(d.x/.095,0.,1.), stir=min(1.,f.w*.8+length(f.xy)*6.); vec2 here=texture(shape,(q+margin)/(span+2.*margin)).rg;
+  // Outside the letters hang the drops, and those are round by themselves.
+  vec2 dir=mix(d.yz,slope(q)*.75+d.yz*.25,smoothstep(-.015,.015,here.x)); dir/=max(length(dir),.25);
   vec2 w=q*vec2(5.,3.)-vec2(0.,time*.08); float z0=fbm(w); vec2 wave=vec2(fbm(w+vec2(.12,0.))-z0,fbm(w+vec2(0.,.12))-z0)/.12;
-  float lean=1.-t; vec3 n=normalize(vec3(-dir*lean-wave*(.05+.30*stir)*smoothstep(0.,.6,t)-f.xy*2.2,sqrt(max(0.,1.-lean*lean))+.05)); float rim=1.-n.z, out_=max(0.,dot(normalize(n.xy+1e-5),normalize(vec2(.55,.83))));
+  float lean=1.-t; vec3 n=normalize(vec3(-dir*lean-wave*(.05+.30*stir)*smoothstep(0.,.6,t)-f.xy*2.2,sqrt(max(0.,1.-lean*lean))+.05)); float rim=max(0.,1.-n.z), out_=max(0.,dot(normalize(n.xy+1e-5),normalize(vec2(.55,.83))));
   // Beside the drop each word shows the middle of the world. Toward the rim more of it is squeezed in, as in the drop.
-  float line_=mix(rows.x,rows.y,texture(shape,(q+margin)/(span+2.*margin)).g); vec2 at=gl_FragCoord.xy/size; if(size.x>size.y) at=vec2(at.x*.78,.5+(line_-q.y)*place.z/size.y);
+  float line_=mix(rows.x,rows.y,here.y); vec2 at=gl_FragCoord.xy/size; if(size.x>size.y) at=vec2(at.x*.78,.5+(line_-q.y)*place.z/size.y);
   at+=n.xy*vec2(1.,-1.)*(.10*rim+.35*rim*rim*rim)*place.z/size; at=1.-abs(1.-abs(at)); vec3 seen=1.-pow(1.-min(texture(live,clamp(at,.001,.999)).rgb,1.),vec3(eye*1.4));
   // Little light comes from above, so the letters are deep there and clear below.
   float above=smoothstep(.34,-.46,q.y-line_), way=.18+.22*z0+.70*above+2.8*pow(rim,1.3)+murk*6.; vec3 own=thick(n,.45,b,c);
