@@ -264,7 +264,15 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
                 wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, f.camera.wide * aspect, d)
             } else { f.hold.look([0.0, 0.0], d) }
-            f.camera.fights = f.alone <= 0.0 && f.hold.who != 0
+            f.camera.fights = f.alone <= 0.0 && f.hold.who != 0 && !f.hold.flees
+            // Beating his wings costs little until somebody goes for him or he for somebody.
+            let close: f32 = 1.0e3
+            for o in f.others {
+                if !o.ready || !(o.foe == PLAYER || o.foe == f.number || o.who == f.hold.who || o.who == f.mind.foe) { continue }
+                close = std.f32.min(close, o.far)
+                if o.who == f.hold.who { f.camera.apart = o.far }
+            }
+            f.bird.toll = toll(close)
             // Paralyzed he only glides on.
             if f.me.stunned > 0.0 { wants = hoozap_moves.Wish {} }
             if f.look <= 0.0 {
@@ -551,6 +559,7 @@ fn keep_clear(mut f: Flight, dt: f32) {
     f.camera.x = seat.x + to[0] * f.room.to_f64()
     f.camera.y = head + to[1] * f.room.to_f64()
     f.camera.z = seat.z + to[2] * f.room.to_f64()
+    f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
     let low = (std.f32.max(SEA + 0.6, voltwood.floor_under(f.camera.x, f.camera.y, f.camera.z)) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
 }
