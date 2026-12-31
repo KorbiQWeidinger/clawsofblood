@@ -22,7 +22,7 @@ const Menu = (() => {
   const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement, body = $('page'), back = $('back') as HTMLButtonElement;
   const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : ''); } catch { /* A page without storage forgets it. */ } };
   const pages: MenuPage[] = [], places: Record<string, string> = {}, { button: make } = Look;
-  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, heart: HTMLButtonElement, title: HTMLElement;
+  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, front = 0, free = { x: 0, y: 0, wide: 2, high: 2 };
   const glide = Look.glide(menu, true);
 
   // Pieces of a page
@@ -47,11 +47,11 @@ const Menu = (() => {
   };
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
-    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') { const was = title; was.replaceWith(title = who()); }
+    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') body.querySelector('.name')?.replaceWith(who());
   };
   const known = () => faces.get(Collection.worn());
   /** The name under the creature. */
-  const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.style.opacity = String(Drop.clear); d.innerHTML = '<b></b><span></span>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; if (k) { const em = document.createElement('em'), look = faces.look(Collection.worn(), k.kind); em.textContent = RARITIES[look.rarity]; d.lastElementChild!.append(look.name, em); } return d; };
+  const who = () => { const d = document.createElement('div'), k = known(); d.className = 'name'; d.innerHTML = '<b></b><span></span>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; if (k) { const em = document.createElement('em'), look = faces.look(Collection.worn(), k.kind); em.textContent = RARITIES[look.rarity]; d.lastElementChild!.append(look.name, em); } return d; };
   /** His forms, as soon as there is more than one. In a fight he stays as he is. */
   const forms = () => tabs('Form', Forms.open().map(f => ({ name: Forms.of(f).name, on: Forms.want() === f, take: () => Forms.choose(f) })));
   /** His creatures, one of each species: the one he was last, on this visit. */
@@ -67,28 +67,20 @@ const Menu = (() => {
   // A level gives two points. Where they go is chosen on the first screen, whenever the player likes.
   const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Health', 0, 'health'], ['Attack', 5], ['Speed', 4], ['Stamina recovery', 3], ['Health recovery', 2]];
   let points = 0, formed = 0, worn = 0;
-  /** A point was spent or won, or he has another form: the page is built again. */
-  const counted = () => { if (!menu.open || now !== 'home' && now !== 'creature' || Collection.strength().points === points && Collection.form === formed && Beast.species(Collection.worn()) === Beast.species(worn)) return; redraw(); };
+  /** A point was spent or won, or he has another form: the first screen is built again. */
+  const counted = () => { if (!menu.open || now !== 'home' || Collection.strength().points === points && Collection.form === formed && Beast.species(Collection.worn()) === Beast.species(worn)) return; redraw(); };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const home: MenuPage = {
     key: 'home', name: 'Menu',
     build(page) {
+      looks ??= Looks(faces, { counts: true, wear: who => Collection.wear(who) });
+      // With only one there is nothing to choose from.
+      const mine = ++asked, seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(Collection.worn())), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${ROOT}assets/${WILD ? '' : 'creatures/hoozap/'}`; assets.innerHTML = '<b>Assets</b>';
       const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
-      // With keys and a controller the drop is severed like a button is pressed. A finger and the mouse cut the blood itself, see drop.ts.
-      heart = make('heart', ''); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); }); heart.setAttribute('aria-label', 'Another creature');
-      page.append(heart, title = who(), pane(
-        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; if (p.key === 'creature' && Collection.strength().points) b.append(Object.assign(document.createElement('em'), { textContent: String(Collection.strength().points) })); return b; }), assets,
+      page.append(who(), species(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
       ));
-    },
-  };
-  const creature: MenuPage = {
-    key: 'creature', name: 'Creature',
-    build(page) {
-      looks ??= Looks(faces, { counts: true, wear: who => Collection.wear(who) });
-      const mine = ++asked, seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(Collection.worn())), won = seeds.length > 1; looks.box.hidden = !won;
-      const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
-      page.append(species(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box);
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;
         const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[faces.look(s, faces.get(s)!.kind).rarity].push(s);
@@ -146,7 +138,7 @@ const Menu = (() => {
       ));
     },
   };
-  pages.push(creature, attacks, guide, settings);
+  pages.push(attacks, guide, settings);
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {
@@ -155,12 +147,13 @@ const Menu = (() => {
   };
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
+  // It begins on the look that is worn, if that is on the screen.
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden && looks.box.getBoundingClientRect().bottom <= innerHeight ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
-  // On the first screen and on Creature buttons come and go, so there the selection stays on what it was on by its name.
+  // On the first screen buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
     if (!menu.open) return; const was = glide.at, at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; if (at < 0) return;
-    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' && now !== 'creature' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home' || now === 'creature') start();
+    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home') start();
   };
   /** To the next button, or along the page where there is none, as in the list of controls. */
   const move = (x: number, y: number) => { if (!glide.step(x, y) && y) body.scrollBy({ top: y * 150, behavior: 'smooth' }); };
@@ -202,16 +195,16 @@ const Menu = (() => {
       for (const k of pressed) if (Look.WAYS[k]) move(...Look.WAYS[k]);
       if (pressed.has('do')) glide.press(); else if (pressed.has('back')) up();
     },
-    /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture: in the middle of the drop. */
-    front() {
-      const dock = body.firstElementChild;
-      if (menu.open && dock) {
-        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3;
-        const main = now === 'home'; if (beside) Drop.hang(0, 0, r.left, innerHeight, main); else Drop.hang(0, 0, innerWidth, r.top, main);
-        // The name goes with the old one and comes with the new one.
-        if (main) { title.style.opacity = String(Drop.clear); const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); }
+    /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture. */
+    front(dt: number) {
+      const to = menu.open ? 1 : 0, dock = body.firstElementChild;
+      front = matchMedia('(prefers-reduced-motion: reduce)').matches ? to : front + Math.sign(to - front) * Math.min(Math.abs(to - front), dt / .55);
+      if (!front) return null;
+      if (to && dock && (now === 'home' || front < .1)) {
+        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3, x = r.left / innerWidth, y = r.top / innerHeight;
+        free = beside ? { x: x - 1, y: 0, wide: 2 * x, high: 1.8 } : { x: 0, y: 1 - y - .04, wide: 1.9, high: 2 * y - .1 };
       }
-      Drop.chosen = menu.open && now === 'home' && heart.classList.contains('on'); return Drop.out ? { k: Drop.out, ...Drop.free } : null;
+      return { k: front * front * (3 - 2 * front), ...free };
     },
   };
 })();
