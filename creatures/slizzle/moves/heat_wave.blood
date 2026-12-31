@@ -10,8 +10,9 @@ priv fn waved(t: f32) -> f32 { let k = sat((t - WAVE_FACTS.windup) / WAVE_RUNS);
 
 pub fn Attack.wave_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     let d = std.f32.max(0.02, flat_far(a.from, at) - girth)
-    // Whoever flies above the flames is not hit.
-    if a.time > WAVE_FACTS.windup && (at[1] - a.from[1]).to_f32() - girth < 1.6 && just(waved(was), waved(a.time), d) { 1.0 } else { 0.0 }
+    // Whoever flies above the flames, or is far below them at the foot of a rock, is not hit.
+    let up = (at[1] - a.from[1]).to_f32()
+    if a.time > WAVE_FACTS.windup && up - girth < 1.6 && up + girth > -1.0 && just(waved(was), waved(a.time), d) { 1.0 } else { 0.0 }
 }
 
 pub fn wave_pose(t: f32) -> Posture {
