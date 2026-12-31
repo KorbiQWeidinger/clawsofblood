@@ -10,7 +10,7 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 - **Minimal** (Korbi, 30 December 2026). A menu holds only what Korbi asked for: no second way to do the same, no explaining sentence, no row that cannot be pressed. Something new needs Korbi's word first.
 - **Nothing on the screen explains the controls.** They stand in the menu, only for the device last used.
 - **Press everything yourself before showing it**: every button of every page, at its place on the screen, with mouse, touch, keys and controller. Asking the page to click a button proves nothing. Once an invisible box lay over the buttons and only a real press showed it.
-- **The world stays visible and sharp.** A pane is a tint of 50 %, the world behind a menu gets a veil of 50 %. **No `backdrop-filter`**: blurring a moving picture costs the phone its frames.
+- **The world stays visible and sharp.** A pane is a tint of 50 %, the world behind a page of its own gets a veil of 50 %; behind the game's menu are the dark and the drop. **No `backdrop-filter`**: blurring a moving picture costs the phone its frames.
 - **One thing glows**: the selection, with a thin edge in the accent colour. It glides from button to button. Pressed is the solid accent.
 - **Colours follow the creature.** Never write a colour into a page; use `--ink`, `--soft`, `--accent`, `--deep`. Only stamina (green), level (yellow) and health (red) keep theirs, a little see-through like everything else.
 - **Text stays readable over anything.** `Look.reads(traits)` gives the weakest contrast with pure white behind the glass. It must not fall below 4.3; check it after changing `--veil`, `--pane` or the theme.

@@ -40,8 +40,8 @@ const Drop = (() => {
 
   /** The way of the finger: whether it came from outside, and where it is. */
   let open = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
-  let tugs = 0, slash: [number, number] = [0, 0], slant = 0;
-  const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) { slash = [at < 0 ? x.drops_neck(id) : at, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; x.drops_cut(id, at, u, v); } else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
+  let tugs = 0, slash: [number, number] = [0, 0], slant = 0, since = 0;
+  const sever = (at = -1, u = 4.5, v = 2) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) { const y = at < 0 ? x.drops_neck(id) : at; if (x.drops_cut(id, at, u, v)) { slash = [y, Math.max(-.8, Math.min(.8, v / (Math.abs(u) + .5) * Math.sign(u)))]; since = time; } } else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
   const down = (e: PointerEvent) => {
     if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),a,input,textarea,.pane')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
     way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) x.drops_hold(id, 1, at[0], at[1]);
@@ -79,7 +79,7 @@ const Drop = (() => {
     get free() { const u = rest.unit; return { x: rest.x / innerWidth * 2 - 1, y: 1 - (rest.y + (MID + .08) * u) / innerHeight * 2, wide: 1.8 * u / innerWidth * 2, high: 1.75 * u / innerHeight * 2 }; },
     /** Lets time pass; `shown` is whether the menu is open. */
     step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; shade = mix(shade, dark, by); chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { way = null; if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
+      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; shade = mix(shade, dark, by); chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
       if (!was) murk = 0; const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
       if (tugs > 0 && (tugs -= dt) <= 0 && !way) x.drops_hold(id, 0, 0, 0); if (!full) { waits += dt; full = waits > .45 && game.there() || waits > 9; } murk = full ? Math.max(0, murk - dt / .6) : 1;
@@ -90,7 +90,8 @@ const Drop = (() => {
         if (murk > .3) { drops.see(id); return; } live = 1 - live; before = { middle: p.middle, unit: p.unit, blood }; if (game.free()) game.next(); waits = 0; murk = 1; full = false;
       }
       drops.see(id);
-      // The slant comes with the blade and is gone soon after both ends have sprung back.
+      // The slant comes with the blade and is gone soon after both ends have sprung back, or when the blood has held.
+      if (!murk && time - since > 1) slash = [slash[0], 0];
       slant = murk ? slant * Math.exp(-dt * 7) : mix(slant, slash[1], Math.min(1, dt * 30)); if (murk && slant * slant < 1e-4) slash = [slash[0], 0];
     },
     sever,
