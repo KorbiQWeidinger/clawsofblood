@@ -42,6 +42,18 @@
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
+      title: 'Feather Volley', word: 'feather-volley', kind: 'Hoozap', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Flurry', 'Six quick cuts through the air and six small ticks where they land.']],
+    },
+    {
+      title: 'Storm Burst', word: 'storm-burst', kind: 'Hoozap', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Outburst', 'The air is drawn in, then a deep push and a ring of wind that runs away.']],
+    },
+    {
+      title: 'Lightning Strike', word: 'lightning-strike', kind: 'Hoozap', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sky crack', 'A charge that tightens, a breath of silence, and one crack with a long roll.']],
+    },
+    {
       title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Blade', 'A flick and a blade through the air, then the crackle that holds whoever it hits.']],
     },
@@ -58,19 +70,19 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
-      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Hiss and spit', 'A breath hisses in, the tongue snaps, and the coal flies off with a rush.']],
     },
     {
-      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 19, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 22, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Growling fire', 'A growl from the snake’s throat, with the flames over it.']],
     },
     {
-      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 20, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 23, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Volcano', 'The ground growls, a deep blow rolls on, and stones rain down.']],
     },
     {
-      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 24, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
     },
     {
