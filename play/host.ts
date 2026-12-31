@@ -76,13 +76,13 @@ interface Window {
   // Which of his forms the player has now, and how he turns into another one when he has chosen it: he dissolves into light and
   // comes back out of it. How he evolves is in evolve.ts.
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
-  const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
+  const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2, SCORPIONS = 9;
   /** What is heard when somebody of a species is beaten. */
   const BREAKS: Record<number, string> = { 0: 'hoozap.jump', 1: 'dragon.ring-wave', 2: 'snake.wave', 5: 'magmole.burrow', 8: 'ram.ring', 9: 'scorpyst.burst' };
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
-  const limbs = (who: number, form: number, flight = id) => Forms.species(form) === SNAKES && x.play_limbs(flight, flock, others, who, limbsAt, LIMBS) ? new Float32Array(x.memory.buffer as ArrayBuffer, limbsAt, LIMBS).slice() : undefined;
+  const limbs = (who: number, form: number, flight = id) => [SNAKES, SCORPIONS].includes(Forms.species(form)) && x.play_limbs(flight, flock, others, who, limbsAt, LIMBS) ? new Float32Array(x.memory.buffer as ArrayBuffer, limbsAt, LIMBS).slice() : undefined;
   const put = (form: number) => { shape = form; if (kindOf(me) !== Forms.species(form)) me = Collection.worn(); x.play_become(id, form); Collection.grow(form); arm(); };
   /** How much of him is there while he changes. */
   const whole = () => change < 0 ? 1 : change < CHANGES ? 1 - change / CHANGES : (change - CHANGES) / CHANGES;

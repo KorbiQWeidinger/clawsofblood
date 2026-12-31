@@ -393,7 +393,7 @@ test "the one world: no ground is higher than its biome says" {
 
 test "the one world: each wild one appears in the biome that is its home" {
     if !border.OPEN { return }
-    let seen: [u32; 3] = [0; 3]
+    let seen: [u32; 10] = [0; 10]
     for (x, z) in [(900.0f64, 0.0f64), (0.0, 1100.0), (-1100.0, 0.0), (400.0, 300.0), (-500.0, -200.0)] {
         for k in 0..6 {
             let f = Flock {}
@@ -404,7 +404,7 @@ test "the one world: each wild one appears in the biome that is its home" {
             }
         }
     }
-    assert seen[0] >= 3 && seen[1] >= 12 && seen[2] >= 12
+    assert seen[0] >= 3 && seen[1] >= 12 && seen[2] >= 4 && seen[MOLES.to_u64()] >= 4
 }
 
 test "the one world: a snake finds its way through Cinderscar from anywhere" {
@@ -430,4 +430,65 @@ test "the one world: a snake finds its way through Cinderscar from anywhere" {
         assert gone > slizzle_moves.form(stage_of(b.form).to_u64()).run * 2.0
     }
     if border.OPEN { assert n == 9 }
+}
+
+test "the one world: Magmole crosses every border, and mist and water give him back" {
+    let n: u64 = 0
+    let seen: [bool; 8] = [false; 8]
+    for (x, z, _, _) in on_borders() {
+        n += 1
+        if n % 45 != 1 { continue }
+        for way in [-1.0f64, 1.0] {
+            let b = hoozap_moves.Bird { swift: SWIFT, speed: 0.0, x: x - way * 15.0, z, yaw: (way * 1.5707963).to_f32(), on: .Ground }
+            dress(mut b, 15)
+            b.y = (under(b.x, 60.0, z) + 1.0).to_f64()
+            let (m, floor, since) = (Limbs {}, Floor {}, 0.0f32)
+            for i in 0..1500u32 {
+                let w = hoozap_moves.Wish { go: 1.0, aim: (way * 1.5707963).to_f32() + 0.6 * std.f32.sin(i.to_f32() * 0.01), flap: if i % 200 < 10 { 1.0 } else { 0.0 } }
+                b.stamina = 1.0
+                m.step(mut b, hoozap_moves.Attack {}, w, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+                let _ = Wood {}.hold(mut b)
+                since = if m.thrown { since + 1.0 / 60.0 } else { 0.0 }
+                assert since < 8.0
+                let here = border.here(b.x, b.z)
+                if here != border.VOLTWOOD {
+                    let s = spot(here, b.x, b.z)
+                    let soles = b.y.to_f32() - b.body().stand()
+                    assert soles > (if s.kind == rules.WATERY { s.height } else { s.top() }) - 1.0
+                }
+                seen[here.to_u64()] = true
+            }
+        }
+    }
+    if border.OPEN { assert seen[border.CORALMERE.to_u64()] && seen[border.CINDERSCAR.to_u64()] && seen[border.VOLTWOOD.to_u64()] }
+}
+
+test "the one world: Magmole finds his way through Cinderscar, walks on lava, and digs only to where he can stand" {
+    let n: u64 = 0
+    let (digs, lava) = (0u32, 0u32)
+    for q in 0..200u32 {
+        if !border.OPEN || n == 9 { break }
+        let x = (voltwood.rnd(q.to_i64(), 5, 77).to_f64() - 0.5) * 3000.0
+        let z = (voltwood.rnd(q.to_i64(), 9, 78).to_f64() - 0.5) * 3000.0
+        if border.within(border.CINDERSCAR, x, z) < 90.0 { continue }
+        n += 1
+        let b = hoozap_moves.Bird { swift: SWIFT, speed: 0.0, x, z, yaw: q.to_f32(), on: .Ground }
+        dress(mut b, 15)
+        b.y = (under(x, 90.0, z) + 1.0).to_f64()
+        let (m, floor, went, a) = (Limbs {}, Floor {}, 0.0f64, hoozap_moves.Attack {})
+        for i in 0..1800u32 {
+            let (px, pz) = (b.x, b.z)
+            b.stamina = 1.0
+            let w = hoozap_moves.Wish { go: 1.0, aim: q.to_f32() + 0.8 * std.f32.sin(i.to_f32() * 0.006), flap: if i % 240 < 10 { 1.0 } else { 0.0 } }
+            if i % 300 == 200 { if launch(mut a, mut b, m, magmole_moves.BURROW, mut floor, Wood {}, w, []) { digs += 1 } }
+            let _ = a.step(mut b, 1.0 / 60.0)
+            m.step(mut b, a, w, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+            let _ = Wood {}.hold(mut b)
+            assert (b.x - px).abs() + (b.z - pz).abs() < 3.0
+            if !m.feet.leaps && spot(border.here(b.x, b.z), b.x, b.z).kind == rules.MOLTEN { lava += 1 }
+            went += std.f64.sqrt((b.x - px) * (b.x - px) + (b.z - pz) * (b.z - pz))
+        }
+        if went < 45.0 { assert "from $x $z only $went m" == "" }
+    }
+    if border.OPEN { assert digs > 10 && lava > 60 }
 }

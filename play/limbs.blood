@@ -93,6 +93,10 @@ pub struct Limbs {
     pub joints: [f32; 52] = [0.0; 52]
     lives: f32 = 0.0
     pub garden: scorpyst_moves.Garden = scorpyst_moves.Garden {}
+    /// A Magmole, the attack that moves its body, and its own time, see moles.blood.
+    mole: magmole_moves.Mole = magmole_moves.Mole {}
+    digs: magmole_moves.Attack = magmole_moves.Attack {}
+    aged: f32 = 0.0
 }
 
 /// The snake's direction for a yaw of the game, and the other way round.
@@ -176,6 +180,7 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
     if family_of(b.form) == DRAGONS { return m.way_of_dragon(mut p, b, mut floor, wood, lives) }
     if family_of(b.form) == LYNXES { return m.way_of_lynx(mut p, b, mut floor, wood, lives) }
     if on_stone(b.form) { return m.way_of_stone(mut p, b, mut floor, wood, lives) }
+    if family_of(b.form) == MOLES { return m.way_of_mole(mut p, b, mut floor, wood, lives) }
     if p.of.place == hoozap_moves.SHOT {
         return .Some(low_way(p, b, wood, lives))
     }
@@ -196,6 +201,7 @@ pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
     if family_of(b.form) == DRAGONS { return m.mirror(b, hoozap_moves.Attack {}, 0.0) }
     if family_of(b.form) == LYNXES { return m.mirror_lynx(b, hoozap_moves.Attack {}, 0.0) }
     if on_stone(b.form) { return m.mirror_stone(b, hoozap_moves.Attack {}, 0.0) }
+    if family_of(b.form) == MOLES { return m.mirror_mole(b, hoozap_moves.Attack {}, 0.0) }
     let y = b.y - b.body().stand().to_f64()
     let s = m.snake
     let dx = b.x - s.x
@@ -217,6 +223,7 @@ pub fn Limbs.hover(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
     if family_of(b.form) == DRAGONS { return m.hover_dragon(b, go, dt) }
     if family_of(b.form) == LYNXES { return m.hover_lynx(b, go, dt) }
     if on_stone(b.form) { return m.hover_stone(b, go, dt) }
+    if family_of(b.form) == MOLES { return m.hover_mole(b, go, dt) }
     m.fit(b)
     let y = b.y - b.body().stand().to_f64()
     m.snake.step(rules.Wish { aim: bearing(b.yaw), go }, slizzle_moves.Around { ground: y.to_f32() }, dt)
@@ -276,9 +283,11 @@ pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack
         b.step(wish, near, dt)
         return
     }
+    floor.lava = form_of(b.form).may_enter(rules.MOLTEN, 1.0)
     if family_of(b.form) == DRAGONS { return m.step_dragon(mut b, a, wish, mut floor, wood, dt) }
     if family_of(b.form) == LYNXES { return m.step_lynx(mut b, a, wish, mut floor, wood, dt) }
     if on_stone(b.form) { return m.step_stone(mut b, a, wish, mut floor, wood, dt) }
+    if family_of(b.form) == MOLES { return m.step_mole(mut b, a, wish, mut floor, wood, dt) }
     m.fit(b)
     b.failed += dt
     let quick = b.swift / SWIFT
@@ -350,6 +359,7 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
     if family_of(b.form) == DRAGONS { return m.follow_dragon(mut b, a, dt) }
     if family_of(b.form) == LYNXES { return m.follow_lynx(mut b, a, dt) }
     if on_stone(b.form) { return m.follow_stone(mut b, a, dt) }
+    if family_of(b.form) == MOLES { return m.follow_mole(mut b, a, dt) }
     let y = b.y - b.body().stand().to_f64()
     let dx = (b.x - m.snake.x).to_f32()
     let dz = (b.z - m.snake.z).to_f32()
@@ -429,7 +439,7 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
             holds_itself(mut p, j)
             return
         }
-        holds_itself(mut p, if family_of(b.form) == LYNXES { m.stance.joints } else { m.posture.joints })
+        holds_itself(mut p, match family_of(b.form) { LYNXES => m.stance.joints, MOLES => magmole_moves.pose_of(m.mole, m.digs, m.aged), _ => m.posture.joints })
         return
     }
     p.heave = -b.body().stand()

@@ -40,19 +40,34 @@ priv fn heaps(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Came
     heap(mut seen.lights, SHINE, a.form, c, who, mut all, mut whose)
 }
 
+/// The crystals of a Geode Burst stand on after it.
+priv fn grove(m: Limbs, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if family_of(m.form) != SCORPIONS { return }
+    let l = slizzle_moves.Lights {}
+    m.garden.show(mut l)
+    heap(mut l, CRYSTAL, m.form, c, who, mut all, mut whose)
+}
+
 /// Writes all of them, `ROCK` numbers for each list, and into `whose` the look of whoever it is from, as [[fires]] does.
 @export("play_rocks")
 pub fn rocks(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
-    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let .Some((c, b, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.limbs, f.strikes) } else { return 0 }
     let all: Vec<f32> = []
     let looks: Vec<u32> = []
     for a in [s.now, s.past[0], s.past[1]] { heaps(a, b, c, mine, mut all, mut looks) }
+    grove(m, c, mine, mut all, mut looks)
     let _ = std.hot.try_with_box<Others, bool>(people) { q =>
-        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { heaps(a, o.bird, c, o.look, mut all, mut looks) } }
+        for o in q.all {
+            for a in [o.attack, o.past[0], o.past[1]] { heaps(a, o.bird, c, o.look, mut all, mut looks) }
+            grove(o.limbs, c, o.look, mut all, mut looks)
+        }
         true
     }
     let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
-        for w in f.all { heaps(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        for w in f.all {
+            heaps(w.attack, w.bird, c, w.seed, mut all, mut looks)
+            grove(w.limbs, c, w.seed, mut all, mut looks)
+        }
         true
     }
     let n = std.num.min(looks.len(), std.num.min(out.len() / ROCK, whose.len()))

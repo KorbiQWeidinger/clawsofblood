@@ -86,3 +86,123 @@ test "a quake runs to the three nearest on the ground, and to nobody in the air"
 test "under the ground nobody hurts him" {
     for (time, safe) in [(0.3f32, false), (0.8, true), (1.1, true), (1.4, false)] { assert hidden(hoozap_moves.Attack { kind: magmole_moves.BURROW, of: facts(magmole_moves.BURROW), time }) == safe }
 }
+
+test "he digs only to where there is firm ground to come out on, and is told how high it lies" {
+    let (b, _, floor) = snake_at(7, 0.0, 0.0)
+    let at = [b.x, b.y - b.body().stand().to_f64(), b.z]
+    let went: u32 = 0
+    let short: u32 = 0
+    for i in 0..24 {
+        let yaw = i.to_f32() * std.f32.TAU / 24.0
+        let .Some((way, far)) = dug_way(at, yaw, 12.0, mut floor, Wood {}) else { short += 1; continue }
+        let end = [at[0] + (way.x * far).to_f64(), at[1] + (way.y * far).to_f64(), at[2] + (way.z * far).to_f64()]
+        let s = floor.bears(echospire.Above {}, end[0], end[1].to_f32() + 0.3, end[2])
+        assert s.some && s.wet <= 0.06 && (s.high.to_f64() - end[1]).abs() < 0.35
+        if far > 11.5 { went += 1 } else { short += 1 }
+    }
+    assert went > 3
+}
+
+/// Magmole on firm ground in the forest, with the ground around him.
+fn mole_at() -> (hoozap_moves.Bird, Limbs, Floor) {
+    let (s, _, floor) = snake_at(7, 0.0, 0.0)
+    let b = hoozap_moves.Bird { x: s.x, z: s.z, swift: SWIFT, on: .Ground, speed: 0.0 }
+    dress(mut b, MAGMOLE)
+    b.y = s.y - s.body().stand().to_f64() + b.body().stand().to_f64()
+    let m = Limbs {}
+    m.fit(b)
+    (b, m, floor)
+}
+
+test "he walks where the stick points, leaps once for each press and comes down again" {
+    let (b, m, floor) = mole_at()
+    let (x, z) = (b.x, b.z)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, 2.0)
+    assert b.on == .Ground && z - b.z > 3.5 && z - b.z < 7.5 && (b.x - x).abs() < 1.0 && b.speed > 3.0
+    let (b, m, floor) = mole_at()
+    let y = b.y
+    let top = y
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.1)
+    for _ in 0..180 {
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.017)
+        top = std.f64.max(top, b.y)
+    }
+    assert top - y > 4.5 && top - y < 5.5 && b.climb == 0.0 && (b.y - y).abs() < 0.8
+}
+
+test "the mist throws him back to firm ground, and an edge is no end" {
+    let falls: u32 = 0
+    for k in 0..8u32 {
+        let (b, m, floor) = mole_at()
+        let was = false
+        let since: f32 = 0.0
+        for _ in 0..2400u32 {
+            let w = if was { hoozap_moves.Wish {} } else { hoozap_moves.Wish { go: 1.0, aim: k.to_f32() * 0.7854 } }
+            m.step(mut b, hoozap_moves.Attack {}, w, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+            let _ = Wood {}.hold(mut b)
+            if m.thrown && !was { was = true; falls += 1 }
+            since = if m.thrown { since + 1.0 / 60.0 } else { 0.0 }
+            assert since < 8.0
+        }
+        assert !m.thrown
+    }
+    assert falls >= 3
+}
+
+test "each attack begins on the ground only, reaches whom it is aimed at, and a burrow takes him there" {
+    for kind in [magmole_moves.ROCK_TOSS, magmole_moves.BURROW, magmole_moves.QUAKE, slizzle_moves.HEAT_WAVE, slizzle_moves.ERUPTION] {
+        let (b, m, floor) = mole_at()
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+        let far: f64 = if kind == slizzle_moves.HEAT_WAVE { 2.0 } else { 5.0 }
+        let high = under(b.x, b.y + 0.5, b.z - far).to_f64()
+        let l = hoozap_moves.Life { x: b.x, y: high + 0.6, z: b.z - far, wide: 0.6, who: 9, health: 1000 }
+        let a = hoozap_moves.Attack {}
+        for k in 0..60u64 {
+            a = hoozap_moves.Attack { mark: k * 100 }
+            if !plan(a, kind, b, hoozap_moves.Wish {}, [l], 0).missed { break }
+        }
+        let (start, stamina) = (b.z, 1.0f32)
+        b.stamina = stamina
+        assert launch(mut a, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish {}, [l])
+        let other = Limbs {}
+        for _ in 0..150 {
+            let _ = a.step(mut b, 1.0 / 60.0)
+            m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+            let theirs = b
+            let _ = other.follow(mut theirs, a, 1.0 / 60.0)
+            assert (theirs.x - b.x).abs() < 0.05 && (theirs.z - b.z).abs() < 0.05 && (theirs.y - b.y).abs() < 0.3
+            let _ = strike(mut a, mut l)
+        }
+        if l.health == 1000 { assert "$kind lost nothing" == "" }
+        let went = start - b.z
+        if kind == magmole_moves.BURROW { assert went > 3.5 && went < 4.6 && b.climb == 0.0 } else { assert went.abs() < 0.2 }
+        // In the air nothing comes out of the ground.
+        if rules.family_of_attack(kind) == MOLES {
+            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+            let c = hoozap_moves.Attack {}
+            assert !launch(mut c, mut b, m, kind, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+        }
+    }
+}
+
+test "curled up he gets no strength back" {
+    let (b, m, floor) = mole_at()
+    b.stamina = 0.9
+    let a = hoozap_moves.Attack {}
+    assert launch(mut a, mut b, m, magmole_moves.BASALT_SHELL, mut floor, Wood {}, hoozap_moves.Wish {}, [])
+    let had = b.stamina
+    for _ in 0..200 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish { go: 1.0 }, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+        assert b.stamina <= had && b.speed < 0.6
+    }
+}
+
+test "his shell lets little through while it stands, and all of it before and after" {
+    let l = hoozap_moves.Life { who: 9, wide: 0.6 }
+    for (time, part) in [(0.1f32, 1.0f32), (0.5, magmole_moves.THROUGH), (3.0, magmole_moves.THROUGH), (3.4, 1.0)] {
+        let s = Lasting {}
+        s.rise(hoozap_moves.Attack { kind: magmole_moves.BASALT_SHELL, of: facts(magmole_moves.BASALT_SHELL), mark: 1, time })
+        assert s.guard(l, 0.0).through == part
+    }
+}

@@ -73,7 +73,7 @@ Look at how pull request 149 did it for the water dragons. `creatures/<name>/` a
 2. `forms.ts`: a line for each of its three places in `ALL` (`undefined` where the family has no form, and for families before it that are not in the game yet), and its looks. `soles` and `unit` are those of its `rules.Form`.
 3. `attacks.ts`: a line for each attack of its own; `form` is the first form that can have it. What it takes from another family's book goes into `BORROWS`.
 4. Its pose is 28 numbers and 8 more, in `Pose.joints` and behind `FEET`; its module turns them into joints (`<name>_bones`). Only the snakes send more, through `play_limbs`.
-5. Its effects: one export like `play_waters` writes them for all who are there, and `host.ts` draws them with the shader of the creature's own package. They are drawn from the same attack that hits, so that what looks like a hit is one.
+5. Its effects: one export like `play_waters` writes them for all who are there, and `host.ts` draws them with the shader of the creature's own package. Solid stones go through `play_stones` and stand in the land, flames and cracks through `play_fires`. They are drawn from the same attack that hits, so that what looks like a hit is one.
 6. `CRIES` in `creatures/hoozap/moves/bolt.ts` has the sound of each attack, `BREAKS` in `host.ts` the one when it is beaten, `WAYS` in `birth.ts` how it appears on the title.
 7. `evolve.ts`: its step in `STEPS` and the sound in `STRIKES`. The steps themselves are finished in `creatures/evolutions/`.
 8. `collection.ts` and `controls.ts` need nothing, unless a button means something else for it (`swims`).
@@ -247,14 +247,15 @@ Joltlynx (`creatures/joltlynx/`) is not in the game yet. Its `moves/` know no bi
 
 ## Magmole
 
-The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in the game yet. **Proposed**, until Korbi has seen him.
+The lava mole of Cinderscar (`creatures/magmole/`), base form only. In the game he walks by his own `Mole`, crosses lava, is thrown out of water and mist, and wild ones live in Cinderscar beside the fire snakes. **Proposed**, until Korbi has seen him.
 
 - **Everything is in metres**, he stands on 0 and looks along +z. The plates are found on the skin itself (`shape/plates.blood`), so they fit whatever the body becomes.
 - **A pose is 28 numbers and four paws**, listed at the top of `rig/rig.blood`. A paw is a place, and the leg follows. Number 11 curls him up into a ball.
 - **`moves/` is a second package**, as ignorant of the world as the snakes' one: `Near` says how the ground lies and how far the way is free. He is slow, can't fly and can't go into water.
 - **Two attacks are the fire snakes' own.** Heat Wave and Eruption come from `slizzle_moves`, rules, fires and sounds alike. Only what his body does for them is in his package. Another creature can share an attack in the same way.
-- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Whoever wants to hurt him asks `Attack.gets_through` first: 0 under the ground, 0.15 in his Basalt Shell. While he is curled up his stamina must not come back, or he could stay in there for ever: the game has to see to that when he joins it.
+- **Burrow** asks `Mole.may_dig` how far he can go: under walls, not under water, and he needs room to come out. Under the ground nothing hurts him (`hidden` in `play/beasts.blood`), and his Basalt Shell lets 15% through. While he is curled up his stamina must not come back, or he could stay in there for ever: `Limbs.step_mole` sees to that. The guard itself is a line in `play/lasting.blood`.
 - **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
+- **In the game** his attacks stand in `play/moles.blood`. `dig` turns the attack everybody hears of into his own, and both the hit (`crush`) and the picture follow from that. A block that misses comes down beside its target, a crack that misses ends there. A Quake goes to three at most, and only to those on the ground or close above it. Who borrows Rock Toss or Quake adds a line to `grip`.
 - **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
 
 ## Scorpyst and Scorpeak

@@ -2,13 +2,15 @@
 namespace scorpyst_moves
 
 pub const SPIKE_FACTS: rules.Facts = rules.Facts { number: TAIL_SPIKE, key: "tail-spike", name: "Tail Spike", place: rules.BLOW, element: rules.STONE, cost: 0.18, hurt: 34, reach: 3.3, windup: 0.34, busy: 0.82, lasts: 0.95 }
-/// How far it jumps ahead with it, in metres.
-const LUNGE: f32 = 0.9
+/// How far it jumps ahead with it, and how far from its middle the sting then strikes, for a body that is 1 large, in metres. At nobody it jumps less far.
+const LUNGE: f32 = 1.35
+const STRIKES: f32 = 1.75
 
 /// How far it goes ahead since the second `was`. It stops before its target.
 pub fn Attack.lunges(a: Attack, was: f32, m: Crawler) -> f32 {
     let from = SPIKE_FACTS.windup - 0.14
-    let far = if a.many > 0 { std.f32.clamp(distance(a.from.middle(), a.at[0]) - 1.35 * body(m.stage).big, 0.0, LUNGE) } else { LUNGE }
+    let big = body(m.stage).big
+    let far = if a.many > 0 { std.f32.clamp(distance(a.from.middle(), a.at[0]) - 1.35 * big, 0.0, LUNGE * big) } else { 0.9 }
     far * (smooth(from, SPIKE_FACTS.windup, a.time) - smooth(from, SPIKE_FACTS.windup, was))
 }
 
@@ -20,7 +22,7 @@ pub fn Attack.spike_touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: 
     let ahead = to.dot(m.ahead)
     let big = body(m.stage).big
     let aside = std.f32.sqrt(std.f32.max(0.0, far * far - ahead * ahead))
-    if ahead > 0.0 && far < 2.4 * big + girth * 0.5 && aside < 0.70 * big + girth * 0.5 { 1.0 } else { 0.0 }
+    if ahead > 0.0 && far < STRIKES * big + girth * 0.5 && aside < 0.45 * big + girth * 0.5 { 1.0 } else { 0.0 }
 }
 
 pub fn spike_pose(mut j: [f32; 52], t: f32, big: f32) {

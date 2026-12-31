@@ -98,19 +98,6 @@ priv fn off_water(a: hoozap_moves.Attack, b: hoozap_moves.Bird, p: math.Vec3) ->
     }
 }
 
-/// How far `p` is from the block or the slabs of line `o` in `l`. The chips that fly about hurt nobody, nor does the hole he goes in by.
-priv fn off_stone(a: hoozap_moves.Attack, l: slizzle_moves.Lights, o: u64, p: math.Vec3) -> f32 {
-    let to = p.sub(math.Vec3.new(l.all[o + 4], l.all[o + 5], l.all[o + 6]))
-    let size = l.all[o + 7]
-    if l.all[o] == magmole_moves.BLOCK && a.time > a.of.windup { return std.f32.max(0.0, to.length() - 1.6 * size) }
-    if l.all[o] == magmole_moves.SPIKES && l.all[o + 1] > 0.15 && a.time > 1.0 {
-        let flat = std.f32.max(0.0, level_of_way(to) - 1.4 * size)
-        let high = over_top(to.y, 1.6)
-        return std.f32.sqrt(flat * flat + high * high)
-    }
-    99.0
-}
-
 /// The same for the lightning of a Joltlynx, by its own shader: the claws, the traces of a pounce behind it, and the burst of its ball.
 priv fn off_spark(a: hoozap_moves.Attack, q: [f64; 3]) -> f32 {
     let since = a.time - a.of.windup
@@ -143,6 +130,78 @@ priv fn off_spark(a: hoozap_moves.Attack, q: [f64; 3]) -> f32 {
     }
 }
 
+/// How far `p` is from the block or the slabs of line `o` in `l`. The chips that fly about hurt nobody, nor does the hole he goes in by.
+priv fn off_stone(a: hoozap_moves.Attack, l: slizzle_moves.Lights, o: u64, p: math.Vec3) -> f32 {
+    let to = p.sub(math.Vec3.new(l.all[o + 4], l.all[o + 5], l.all[o + 6]))
+    let size = l.all[o + 7]
+    if l.all[o] == magmole_moves.BLOCK && a.time > a.of.windup { return std.f32.max(0.0, to.length() - 1.6 * size) }
+    if l.all[o] == magmole_moves.SPIKES && l.all[o + 1] > 0.15 && a.time > 1.0 {
+        let flat = std.f32.max(0.0, level_of_way(to) - 1.4 * size)
+        let high = over_top(to.y, 1.6)
+        return std.f32.sqrt(flat * flat + high * high)
+    }
+    99.0
+}
+
+/// How far `q` is from the body of somebody on feet, who strikes with all of himself.
+priv fn off_body(b: hoozap_moves.Bird, q: [f64; 3]) -> f32 {
+    let (s, c) = std.f32.sin_cos(b.yaw)
+    let long = math.Vec3.new(s, 0.0, -c).scale(0.8 * b.body().large)
+    std.f32.max(0.0, off_line(joltlynx_moves.between([b.x, b.y, b.z], q), long.neg(), long) - 0.6 * b.body().large)
+}
+
+/// The same for the rocks of a ram, `b`: his own body in a charge, his horns, the slabs and the boulders. Chips and dust hurt nobody.
+priv fn off_rock(a: hoozap_moves.Attack, b: hoozap_moves.Bird, q: [f64; 3]) -> f32 {
+    let since = a.time - a.of.windup
+    if since < -0.05 { return 99.0 }
+    if a.kind == pebbleat_moves.CANYON_CHARGE { return if since < 0.8 { off_body(b, q) } else { 99.0f32 } }
+    let l = quarry(a).rocks
+    let best: f32 = 99.0
+    for i in 0..l.n {
+        let o = i * slizzle_moves.LIGHT
+        let to = joltlynx_moves.between([l.all[o + 4].to_f64(), l.all[o + 5].to_f64(), l.all[o + 6].to_f64()], q)
+        let size = l.all[o + 7]
+        if l.all[o] == pebbleat_moves.PILLAR && since < 0.3 { best = std.f32.min(best, std.f32.max(0.0, level_of_way(to) - a.of.reach) + over_top(to.y, 1.3)) }
+        if l.all[o] == pebbleat_moves.BOULDER { best = std.f32.min(best, std.f32.max(0.0, to.length() - 1.4 * size)) }
+        if l.all[o] == pebbleat_moves.SLABS && l.all[o + 1] > 0.15 {
+            let flat = std.f32.max(0.0, level_of_way(to) - size - 0.5)
+            let high = over_top(to.y, 1.3)
+            best = std.f32.min(best, std.f32.sqrt(flat * flat + high * high))
+        }
+    }
+    best
+}
+
+/// The same for a scorpion, `b`: its body in a dart, the beam, the star at the tip of its tail and the ring of a burst.
+priv fn off_gem(a: hoozap_moves.Attack, b: hoozap_moves.Bird, q: [f64; 3]) -> f32 {
+    let since = a.time - a.of.windup
+    if since < -0.05 { return 99.0 }
+    if a.kind == scorpyst_moves.WALL_DART { return if a.time < dart_lands(a) { off_body(b, q) } else { 99.0f32 } }
+    let l = gleam(a, b).lights
+    let best: f32 = 99.0
+    for i in 0..l.n {
+        let o = i * slizzle_moves.LIGHT
+        if l.all[o + 1] < 0.15 { continue }
+        let at = [l.all[o + 4].to_f64(), l.all[o + 5].to_f64(), l.all[o + 6].to_f64()]
+        let to = joltlynx_moves.between(at, q)
+        let size = l.all[o + 7]
+        if l.all[o] == scorpyst_moves.BEAM {
+            let way = math.Vec3.new(l.all[o + 8] - l.all[o + 4], l.all[o + 9] - l.all[o + 5], l.all[o + 10] - l.all[o + 6])
+            best = std.f32.min(best, std.f32.max(0.0, off_line(to, math.Vec3.new(0.0, 0.0, 0.0), way) - size))
+        }
+        if l.all[o] == scorpyst_moves.STAR && a.kind == scorpyst_moves.TAIL_SPIKE {
+            // The whole tail comes down over its head.
+            best = std.f32.min(best, std.f32.max(0.0, off_line(to, joltlynx_moves.between(at, [b.x, b.y, b.z]), math.Vec3.new(0.0, 0.0, 0.0)) - std.f32.max(size, 0.4)))
+        }
+        if l.all[o] == scorpyst_moves.RING {
+            let flat = std.f32.max(0.0, level_of_way(to) - size)
+            let high = over_top(to.y, 1.3)
+            best = std.f32.min(best, std.f32.sqrt(flat * flat + high * high))
+        }
+    }
+    best
+}
+
 /// How far what is drawn of attack `a` right now is from the places `body` of the other one, from `b`, who strikes.
 priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: Vec<[f64; 3]>) -> f32 {
     let best: f32 = 99.0
@@ -159,13 +218,17 @@ priv fn seen_gap(a: hoozap_moves.Attack, m: Limbs, b: hoozap_moves.Bird, body: V
         for q in body { best = std.f32.min(best, off_water(a, b, math.Vec3.new((q[0] - b.x).to_f32(), (q[1] - b.y).to_f32(), (q[2] - b.z).to_f32()))) }
         return best
     }
+    if rules.family_of_attack(a.kind) == LYNXES {
+        for q in body { best = std.f32.min(best, off_spark(a, q)) }
+        return best
+    }
     if rules.family_of_attack(a.kind) == MOLES {
         let (_, l) = rubble(a, b)
         for i in 0..l.n { for p in body { best = std.f32.min(best, off_stone(a, l, i * slizzle_moves.LIGHT, math.Vec3.new(p[0].to_f32(), p[1].to_f32(), p[2].to_f32()))) } }
         return best
     }
-    if rules.family_of_attack(a.kind) == LYNXES {
-        for q in body { best = std.f32.min(best, off_spark(a, q)) }
+    if rules.family_of_attack(a.kind) == RAMS || rules.family_of_attack(a.kind) == SCORPIONS {
+        for q in body { best = std.f32.min(best, if rules.family_of_attack(a.kind) == RAMS { off_rock(a, b, q) } else { off_gem(a, b, q) }) }
         return best
     }
     let out: Vec<f32> = Vec.filled(hoozap_moves.PARTS * hoozap_moves.SHOWN, 0.0)
@@ -224,7 +287,7 @@ priv fn look_on(mut all: Vec<Look>, a: hoozap_moves.Attack, gap: f32, dt: f32, f
     if i == all.len() { all.push(Look { mark: a.mark, kind: a.kind, aimed: a.aimed != 0, far, high, go }) }
     let l = all[i]
     // Then the next one strikes, and is put somewhere else for it.
-    if a.time > (if a.kind == slizzle_moves.METEOR || a.kind == puddrake_moves.TSUNAMI { 2.4 } else { 1.3 }) { return }
+    if a.time > (if a.kind == slizzle_moves.METEOR || a.kind == puddrake_moves.TSUNAMI || a.kind == pebbleat_moves.MOUNTAINFALL { 2.4 } else { 1.3 }) { return }
     if hid && a.time < 2.0 { l.hid = true }
     l.ever = std.f32.min(l.ever, gap)
     // The last tenth of a second.
@@ -257,7 +320,7 @@ priv fn square_up(mut b: hoozap_moves.Bird, mut o: hoozap_moves.Bird, kind: u32,
 }
 
 /// Who meets whom, by their forms: a snake or a dragon against an owl and the other way round. Any two forms can fight here.
-const MEET: [(u32, u32); 9] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8), (9, 0), (6, 9)]
+const MEET: [(u32, u32); 15] = [(8, 0), (0, 8), (6, 2), (8, 6), (5, 0), (0, 5), (3, 8), (9, 0), (6, 9), (15, 0), (6, 15), (25, 0), (0, 28), (28, 0), (24, 6)]
 
 /// The attacks with which the family of a form can hurt anybody, in the order they are tried.
 priv fn strikes_of(form: u32) -> Vec<u32> {

@@ -143,6 +143,26 @@ fn plan_rock(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     p
 }
 
+/// The way of a Burrow from `at`, where his soles are, in direction `yaw`, and how long it is, with where it ends told by how it
+/// slopes; or nothing where he can't dig. He goes under walls, but not under water nor where the land ends.
+pub fn dug_way(at: [f64; 3], yaw: f32, want: f32, mut floor: Floor, wood: Wood) -> Option<(math.Vec3, f32)> {
+    let m = magmole_moves.Mole { x: at[0], y: at[1], z: at[2], yaw: bearing(yaw) }
+    let y = at[1].to_f32() + 0.3
+    floor.near(at[0], at[2])
+    let .Some(far) = m.may_dig(m.yaw, want, { x, z => dug_up(mut floor, wood, x, y, z) }) else { return .None }
+    let (s, c) = std.f32.sin_cos(yaw)
+    let end = dug_up(mut floor, wood, at[0] + (s * far).to_f64(), y, at[2] - (c * far).to_f64())
+    let by = math.Vec3.new(s * far, end.height - at[1].to_f32(), -c * far)
+    let d = std.f32.max(by.length(), 0.01)
+    .Some((by.scale(1.0 / d), d))
+}
+
+/// The land for somebody who comes to a place from below. Where there is no ground at all, it is as if deep water were there.
+priv fn dug_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let ends = !holds_up(mut floor, wood, x, y, z).some && !holds_up(mut floor, wood, x, y + SEES_UP, z).some
+    if ends { rules.Spot { kind: rules.WATERY, depth: 9.0, height: y } } else { felt(mut floor, wood, x, y, z) }
+}
+
 /// Lets one of his attacks reach `l` in the last step, see [[strike]].
 fn crush(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 || a.before > a.of.lasts || a.of.hurt == 0 { return .Nothing }
@@ -169,6 +189,168 @@ fn crush(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.S
     l.struck = a.mark
     if l.evade >= 1.0 { return .Missed }
     l.lose(std.f32.round(a.of.hurt.to_f32() * part * a.force(l)).to_i32(), math.Vec3.new(0.0, 0.0, 0.0), 0.0)
+}
+
+// ---- How he moves ----
+
+/// From which step down on he falls, in metres.
+const FALLS_FROM: f32 = 0.8
+/// How far he leans back or forth while he flies, for each metre a second that he rises or falls.
+const LEANS: f32 = 0.06
+
+/// What moves his body in attack `a`.
+priv fn moved_by(a: hoozap_moves.Attack) -> magmole_moves.Attack { if knows(a.form, a.kind) { magmole_moves.Attack { kind: a.kind, time: a.time } } else { magmole_moves.Attack {} } }
+priv fn knows(form: u32, kind: u32) -> bool { family_of(form) == MOLES && form_of(form).can(kind) }
+
+/// Takes over where he is.
+priv fn Limbs.mole_on(mut m: Limbs, f: Feet) {
+    m.mole.x = f.x
+    m.mole.y = f.y
+    m.mole.z = f.z
+    m.mole.yaw = bearing(f.yaw)
+    m.mole.speed = f.speed
+}
+
+/// Lets a Burrow carry [[Limbs.feet]] along under the ground, here and for other players. Returns whether one does.
+priv fn Limbs.burrows(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
+    if a.kind != magmole_moves.BURROW || a.before >= magmole_moves.BURROW_FACTS.busy { return false }
+    // Until then `a.from` still goes with him.
+    let begins = magmole_moves.dug(a.of.windup)
+    let far = (a.far * hoozap_moves.sat((magmole_moves.dug(a.time) - begins) / (1.0 - begins))).to_f64()
+    // The land is asked once more where he comes out, because he goes there in a straight line.
+    m.feet = Feet { x: a.from[0] + a.way.x.to_f64() * far, y: soles_of(a) + a.way.y.to_f64() * far, z: a.from[2] + a.way.z.to_f64() * far, yaw: std.f32.atan2(a.way.x, -a.way.z) }
+    if a.time > magmole_moves.BURSTS { m.feet.y = bottom([m.feet.x, 0.0, m.feet.z], m.feet.y + 0.8) }
+    true
+}
+
+/// Moves him by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    if m.form != b.form { m = Limbs { form: b.form } }
+    let (here, w) = m.sets_out(mut b, wish, false, magmole_moves.MAGMOLE.wade, mut floor, wood, dt)
+    let had = b.stamina
+    let k = b.swift / SWIFT
+    m.aged += dt
+    m.digs = moved_by(a)
+    let busy = m.digs.busy()
+    if m.burrows(a) {
+        m.mole_on(m.feet)
+        m.thrown = false
+        m.leaps = 0
+    } else {
+        m.mole_on(m.feet)
+        if busy && !m.feet.leaps {
+            // He turns to his target before anything leaves him, and goes nowhere meanwhile.
+            w.go = 0.0
+            if a.time < a.of.windup && a.of.place != hoozap_moves.BURST {
+                let aim = around(m.feet.yaw, std.f32.atan2(a.way.x, -a.way.z))
+                m.mole.yaw = bearing(m.feet.yaw + aim * hoozap_moves.ease(13.0, dt))
+            }
+        }
+        m.walks_on(here, w, dt * k)
+    }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // Curled up he gets no strength back, or he could lie there for ever.
+    if a.kind == magmole_moves.BASALT_SHELL && busy {
+        b.stamina = std.f32.min(b.stamina, had)
+        b.rest = 0.0
+    }
+    // He may have been thrown out of something, or pushed.
+    m.mole_on(m.feet)
+}
+
+/// By his own rules while he stands, and through the air when he has leapt or the ground has ended.
+priv fn Limbs.walks_on(mut m: Limbs, here: Lie, w: rules.Wish, dt: f32) {
+    let f = m.feet
+    let top = here.top().to_f64()
+    if !f.leaps && (!here.some || top < f.y - FALLS_FROM.to_f64()) {
+        f.leaps = true
+        f.rise = 0.0
+    }
+    if f.leaps {
+        // On his way back nothing holds him up.
+        let go = std.f32.min(f.speed * dt, if m.thrown { 1000.0 } else { std.f32.max(0.0, m.ahead - 0.4) })
+        let (s, c) = std.f32.sin_cos(f.yaw)
+        f.x += (s * go).to_f64()
+        f.z -= (c * go).to_f64()
+        f.rise -= FALLS_BY * dt
+        f.y += (f.rise * dt).to_f64()
+        if here.some && f.rise <= 0.0 && f.y <= top {
+            f.y = top
+            f.leaps = false
+            f.rise = 0.0
+        }
+        m.feet = f
+        m.mole.spin = 0.0
+        m.mole.rise += (f.rise * LEANS - m.mole.rise) * hoozap_moves.ease(9.0, dt)
+        m.mole.tilt *= 1.0 - hoozap_moves.ease(9.0, dt)
+        return
+    }
+    let e = m.mole
+    let (s, c) = std.f32.sin_cos(f.yaw)
+    let near = magmole_moves.Near { ground: top.to_f32(), rise: m.tilt[0] * s - m.tilt[1] * c, tilt: -(m.tilt[0] * c + m.tilt[1] * s), free: [m.near.free[0], m.ahead, m.near.free[2]] }
+    e.step(rules.Wish { go: w.go, aim: bearing(w.aim) }, near, dt)
+    m.mole = e
+    m.feet = Feet { x: e.x, y: e.y, z: e.z, yaw: bearing(e.yaw), speed: e.speed }
+}
+
+/// Lets his body go on moving while something else says where he is, see [[Limbs.mirror]].
+fn Limbs.mirror_mole(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    if m.form != b.form { m = Limbs { form: b.form } }
+    m.aged += dt
+    m.digs = moved_by(a)
+    let e = m.mole
+    let turned = magmole_moves.round_turn(bearing(b.yaw) - e.yaw)
+    e.x = b.x
+    e.y = b.y - b.body().stand().to_f64()
+    e.z = b.z
+    e.yaw = bearing(b.yaw)
+    e.speed = if b.climb.abs() > 0.05 { 0.0 } else { b.speed / (b.swift / SWIFT) }
+    if dt > 0.0 {
+        e.spin += (std.f32.clamp(turned / dt, -magmole_moves.NIMBLE, magmole_moves.NIMBLE) - e.spin) * hoozap_moves.ease(9.0, dt)
+        e.pace += e.speed * dt / e.stride()
+        if e.speed < 0.6 { e.pace += e.spin.abs() * dt * 0.45 * (1.0 - e.speed / 0.6) }
+        // How the ground lies under him he has to look up himself.
+        m.felt -= dt
+        if m.felt <= 0.0 && b.climb.abs() <= 0.05 {
+            m.felt = FEELS
+            let (s, c) = std.f64.sin_cos(b.yaw.to_f64())
+            m.tilt = [lies_by(e, s * 0.55, -c * 0.55), lies_by(e, -c * 0.5, -s * 0.5)]
+        }
+        let rise = if b.climb.abs() > 0.05 { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) * LEANS } else { m.tilt[0] / 1.1 }
+        e.rise += (rise - e.rise) * hoozap_moves.ease(9.0, dt)
+        e.tilt += (m.tilt[1] - e.tilt) * hoozap_moves.ease(9.0, dt)
+    }
+    m.mole = e
+}
+/// How much higher the ground is on the one side of him than on the other.
+priv fn lies_by(e: magmole_moves.Mole, x: f64, z: f64) -> f32 { std.f32.clamp(under(e.x + x, e.y + 0.8, e.z + z) - under(e.x - x, e.y + 0.8, e.z - z), -1.0, 1.0) }
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    if m.form != b.form || !m.burrows(a) {
+        m.mirror_mole(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.mirror_mole(b, a, dt)
+    true
+}
+
+/// He runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_mole(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_mole(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+/// Which way an attack of his takes and how far, see [[Limbs.way_of]]. For whatever comes out of the ground he has to stand on it.
+fn Limbs.way_of_mole(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if m.feet.leaps && rules.family_of_attack(p.kind) == MOLES && p.kind != magmole_moves.BASALT_SHELL { return .None }
+    if p.kind == magmole_moves.BURROW {
+        let .Some((way, far)) = dug_way([b.x, b.y - b.body().stand().to_f64(), b.z], std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, mut floor, wood) else { return .None }
+        p.ways = [way; 4]
+        p.far = far
+        return .Some((0, far))
+    }
+    .Some(if p.of.place == hoozap_moves.SHOT { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) })
 }
 
 // ---- What the page draws ----
