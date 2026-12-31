@@ -82,6 +82,8 @@ pub struct Life {
     pub wide: f32 = 0.5
     /// How it moves, in metres a second.
     pub go: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    /// Where the rest of its body lies, as somebody whose long tail follows him has one, seen from its middle.
+    pub back: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     /// How well it evades, from 0 to 1. At 1 nothing can hit it.
     pub evade: f32 = 0.0
     /// Its number, different for everyone in a fight and never 0.
@@ -257,10 +259,26 @@ pub fn Attack.find(a: Attack, kind: u32, of: Numbers, b: Bird, lives: [Life], ke
         p.aimed = l.who
         p.chance = chance_within(of.reach, l, p.ways[0], far)
         p.missed = dice(a.mark + 1, l.who) >= p.chance
-        p.finds = 0
-        for i in 0..FEATHERS { if lot(a.mark + 1, l.who, i) < p.chance { p.finds |= 1u32 << i } }
+        // What comes in parts rolls for each. Only the feathers are so many that no room is left for the side.
+        p.finds = if kind != VOLLEY && p.missed && l.passed(p.ways[0]) < 0.0 { OTHER_SIDE } else { 0 }
+        for i in 0..(if kind == VOLLEY { FEATHERS } else { 5 }) { if lot(a.mark + 1, l.who, i) < p.chance { p.finds |= 1u32 << i } }
     }
     p
+}
+
+/// Among what an attack finds: it goes past its target on the left, seen from whoever strikes, instead of on the right.
+pub const OTHER_SIDE: u32 = 32
+
+/// The right-hand side of `way`, over the ground.
+pub fn beside(way: math.Vec3) -> math.Vec3 { math.Vec3.new(-way.z, 0.0, way.x).scale(1.0 / std.f32.max(std.f32.sqrt(way.x * way.x + way.z * way.z), 0.05)) }
+
+/// On which side something that comes along `way` and misses goes past it: 1 is to the right, -1 to the left. That is the side
+/// it comes from, but never the one where its tail lies.
+pub fn Life.passed(l: Life, way: math.Vec3) -> f32 {
+    let side = beside(way)
+    let tail = l.back.dot(side)
+    let from = if tail.abs() > 0.4 { tail } else { l.go.dot(side) }
+    if from > 0.0 { -1.0 } else { 1.0 }
 }
 
 priv fn Attack.plan_jump(a: Attack, b: Bird, wish: Wish, lives: [Life], kept: u32) -> Plan {
@@ -299,11 +317,7 @@ priv fn Plan.aim(mut p: Plan, a: Attack, b: Bird, asked: math.Vec3, bend: f32, t
         p.missed = dice(a.mark + 1, l.who) >= p.chance
         p.ways[0] = way
         if p.missed {
-            // Past it, on the side it comes from.
-            let side = math.Vec3.new(-way.z, 0.0, way.x)
-            let flat = std.f32.max(side.length(), 0.05)
-            let side = side.scale((if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 }) / flat)
-            let past = to.add(side.scale(l.wide + TOUCH + ASIDE_OF))
+            let past = to.add(beside(way).scale(l.passed(way) * (l.wide + TOUCH + ASIDE_OF)))
             p.ways[0] = past.scale(1.0 / past.length())
         }
     }
@@ -509,7 +523,14 @@ priv fn Attack.strike_down(mut a: Attack, mut l: Life) -> Struck {
 }
 
 /// Hits `l` when he came through it in the last step, or misses it. Each is told once for every attack.
-priv fn Attack.strike_through(a: Attack, mut l: Life) -> Struck {
+priv fn Attack.strike_through(mut a: Attack, mut l: Life) -> Struck {
+    let mine = l.who == a.aimed && a.aimed != 0
+    // Until he sets off he can still turn a little to where his target goes meanwhile.
+    if mine && !a.missed && a.time < APART {
+        let to = math.Vec3.new((l.x - a.now[0]).to_f32(), (l.y - a.now[1]).to_f32(), (l.z - a.now[2]).to_f32()).add(l.go.scale(APART - a.time + GONE * 0.4)).sub(a.off.scale(1.0 - a.time / APART))
+        let far = to.length()
+        if far > 0.5 && to.dot(a.way) > far * 0.85 { a.way = to.scale(1.0 / far) }
+    }
     if a.time <= APART || a.was == a.now || l.struck == a.mark || l.health <= 0 { return .Nothing }
     // The place on his way that is nearest to it.
     let wx = a.now[0] - a.was[0]
@@ -522,9 +543,8 @@ priv fn Attack.strike_through(a: Attack, mut l: Life) -> Struck {
     let dx = px - wx * t
     let dy = py - wy * t
     let dz = pz - wz * t
-    let mine = l.who == a.aimed
     // Whoever it goes past notices that as well.
-    let r = (l.wide + TOUCH + (if !mine { 0.0 } else if a.missed { NOTICED } else { 2.0 })).to_f64()
+    let r = (l.wide + TOUCH + (if !mine { 0.0 } else if a.missed { NOTICED } else { 1.0 })).to_f64()
     if dx * dx + dy * dy + dz * dz > r * r { return .Nothing }
     l.struck = a.mark
     if mine && a.missed || l.evade >= 1.0 { return .Missed }

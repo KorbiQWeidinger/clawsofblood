@@ -1,10 +1,12 @@
-/// Eruption: it strikes the ground with its head. The rock under its target cracks and glows, and half a second later lava
-/// shoots up there, as high as its target flies. Who leaves the place in time is not hit.
+/// Eruption: it strikes the ground with its head. Fire runs from there through the ground to its target, which cracks and
+/// glows, and half a second later lava shoots up there, as high as its target flies. Who leaves the place in time is not hit.
 namespace slizzle_moves
 
 pub const ERUPTION_FACTS: rules.Facts = rules.Facts { number: ERUPTION, key: "eruption", name: "Eruption", place: rules.BLOW, element: rules.FIRE, cost: 0.38, hurt: 55, reach: 16.0, windup: 0.70, busy: 0.95, lasts: 2.3 }
 /// How wide it is, in metres.
 const VENT: f32 = 1.3
+/// The second in which its head hits the ground.
+const SLAMS: f32 = 0.34
 
 /// How high the fire goes: up to whom it is meant for, and a little further.
 priv fn Attack.eruption_tall(a: Attack) -> f32 { std.f32.max(3.4, (a.at[1] - a.foot()[1]).to_f32() * 1.25 + 1.0) }
@@ -17,15 +19,28 @@ pub fn Attack.eruption_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f
 pub fn eruption_pose(t: f32) -> Posture {
     let up = hill(0.0, 0.22, 0.24, 0.34, t)
     let down = hill(0.25, 0.36, 0.62, 1.05, t)
-    Posture { high: 0.20 * up - 0.50 * down, ahead: -0.12 * up + 0.42 * down, pitch: 0.35 * up - 0.75 * down, hood: 0.20 * up, blaze: hill(0.0, 0.25, 1.0, 1.8, t), tail: 0.5 * down, mouth: 0.4 * up }
+    Posture { high: 0.42 * up - 0.55 * down, ahead: -0.20 * up + 0.46 * down, pitch: 0.55 * up - 0.75 * down, hood: 0.20 * up, blaze: hill(0.0, 0.25, 1.0, 1.8, t), tail: 0.5 * down, mouth: 0.4 * up }
 }
 
-pub fn Attack.eruption_show(a: Attack, mut l: Lights) {
+pub fn Attack.eruption_show(a: Attack, s: Snake, mut l: Lights) {
     let t = a.time
     let end = ERUPTION_FACTS.windup
     let foot = a.foot()
     let tall = a.eruption_tall()
     l.add(Light { what: SCORCH, strong: hill(0.32, end, 1.4, ERUPTION_FACTS.lasts, t), time: t, seed: a.seed(), at: foot, size: VENT * 1.5 })
+    // Where its head hits, and what runs from there to the target.
+    let f = body(s.stage)
+    let whole = flat_far(a.from, foot)
+    let near = std.f32.min(f.rest * 1.1, whole)
+    let blow = between(a.from, foot, near / std.f32.max(whole, 0.01))
+    if t > SLAMS { l.add(Light { what: SPARKS, time: t - SLAMS, seed: a.seed() + 2.0, at: blow, size: 1.6 * f.rest }) }
+    let runs = sat((t - SLAMS) / (end - SLAMS))
+    if t > SLAMS && (foot[1] - a.from[1]).abs() < 2.5 && whole > near + 0.5 {
+        let head = mix(near, whole, runs)
+        let last = mix(near, whole, sat((t - SLAMS - 0.22) / (end - SLAMS)))
+        let to = between(a.from, foot, head / whole)
+        l.add(Light { what: TRACK, strong: hill(SLAMS, SLAMS + 0.06, end + 0.05, end + 0.3, t), time: t, seed: a.seed() + 3.0, at: between(a.from, foot, last / whole), size: 0.55, way: [to[0].to_f32(), to[1].to_f32(), to[2].to_f32()] })
+    }
     let up = hill(end - 0.03, end + 0.12, end + 0.35, end + 1.0, t)
     l.add(Light { what: WALL, strong: up, time: t, seed: a.seed(), at: foot, size: VENT * 0.62, way: [0.07, 0.0, 0.0], more: tall * up })
     l.add(Light { what: WALL, strong: up, time: t, seed: a.seed() + 6.0, at: foot, size: VENT * 0.34, way: [0.03, 0.0, 0.0], more: (tall + 1.0) * up })

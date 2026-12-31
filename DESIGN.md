@@ -221,6 +221,7 @@ This replaces the wheel and switching in the middle of a fight.
 | Static Shield | Burst | 20 | 4.8 | A shell for 5 seconds. Half of the next hit goes back to whoever did it |
 | Chain Lightning | Strike | 30 | 8.4 | Up to three enemies, 40%, 26% and 16%. A miss ends the chain |
 
+- **Leaping instead of climbing walls** (Korbi, 31 December 2026): the dash of a creature that can't fly goes up into the air too and can be chained to reach any height, and then it falls. Each further leap in the air costs twice as much stamina as the one before, ×2, ×4, ×8; the ground makes it cheap again. That holds for every creature that can't fly in the biome it is in, not for birds. Built for the fire snakes: Blaze Lunge
 - Whoever is paralyzed can't attack, dash or steer, but keeps gliding. Afterwards nobody can paralyze him for 4 seconds. A shield does not stop it.
 - You choose your attacks in the menu, on the page Attacks. Those of a higher level are there too and say from which one on they can be had.
 - Wild ones, and the computer when it flies for you, only use the first four attacks.
