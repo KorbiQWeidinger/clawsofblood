@@ -10,8 +10,9 @@
  * to try things out: nothing of that is written down, it is a world of its own, and the live game does not know it. */
 const Saved = (() => {
   const own = /\/pr-preview\/[^/]+/.exec(location.pathname)?.[0] ?? '';
-  const trial = own || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? Math.min(100, Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('level')) || 0))) : 0;
-  return { own, trial, /** The number of the preview, '' for the live game. */ world: own.replace(/\D/g, '') + (trial ? '-trial' : ''), get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { if (!trial) localStorage.setItem(key + own, v); } };
+  const test = !!own || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const trial = test ? Math.min(100, Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('level')) || 0))) : 0;
+  return { own, trial, /** Not the live game. */ test, /** The number of the preview, '' for the live game. */ world: own.replace(/\D/g, '') + (trial ? '-trial' : ''), get: (key: string) => localStorage.getItem(key + own) ?? localStorage.getItem(key), set(key: string, v: string) { if (!trial) localStorage.setItem(key + own, v); } };
 })();
 
 /** The six values a point can go into, in the order of `Powers.room` in play/powers.blood. */

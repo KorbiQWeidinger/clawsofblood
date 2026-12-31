@@ -42,25 +42,22 @@ pub struct Show {
     cry: u32 = 0
 }
 
-pub fn can(which: u32) -> bool {
-    for k in ALL { if k == which { return true } }
-    which <= CRAWL
-}
+pub fn can(which: u32) -> bool { which <= CRAWL || form(0).can(which) }
 
 /// Which way the player steers in move `which`, `t` seconds into it, and the world there.
-priv fn part(which: u32, t: f32) -> (Wish, Around) {
+priv fn part(which: u32, t: f32) -> (rules.Wish, Around) {
     let sea = Around { ground: -14.0, water: 0.0 }
     match which {
-        GLIDE => (Wish { go: 0.42, aim: 0.35 * std.f32.sin(t * 0.35) }, sea),
-        SWIM => (Wish { go: 1.0, flap: if t % 7.0 > 4.0 { 1.0 } else { 0.0 }, aim: 0.3 * std.f32.sin(t * 0.4) }, sea),
-        CURVE => (Wish { go: 0.85, aim: 1.7 * std.f32.sin(t * 0.8) }, sea),
+        GLIDE => (rules.Wish { go: 0.42, aim: 0.35 * std.f32.sin(t * 0.35) }, sea),
+        SWIM => (rules.Wish { go: 1.0, flap: if t % 7.0 > 4.0 { 1.0 } else { 0.0 }, aim: 0.3 * std.f32.sin(t * 0.4) }, sea),
+        CURVE => (rules.Wish { go: 0.85, aim: 1.7 * std.f32.sin(t * 0.8) }, sea),
         DIVE => {
             let k = t % 7.0
-            (Wish { go: 0.9, dive: if k > 0.6 && k < 2.4 { 1.0 } else { 0.0 }, climb: if k > 3.2 && k < 6.0 { 0.42 } else { 0.0 } }, sea)
+            (rules.Wish { go: 0.9, dive: if k > 0.6 && k < 2.4 { 1.0 } else { 0.0 }, climb: if k > 3.2 && k < 6.0 { 0.42 } else { 0.0 } }, sea)
         }
-        SAIL => (Wish { go: 1.0, flap: if t % 5.2 > 1.6 && t % 5.2 < 1.7 { 1.0 } else { 0.0 } }, sea),
-        CRAWL => (Wish { go: if t % 6.0 < 4.0 { 1.0 } else { 0.3 }, flap: if t % 6.0 > 4.4 && t % 6.0 < 4.5 { 1.0 } else { 0.0 } }, Around { ground: 0.0, water: DRY }),
-        _ => (Wish {}, sea),
+        SAIL => (rules.Wish { go: 1.0, flap: if t % 5.2 > 1.6 && t % 5.2 < 1.7 { 1.0 } else { 0.0 } }, sea),
+        CRAWL => (rules.Wish { go: if t % 6.0 < 4.0 { 1.0 } else { 0.3 }, flap: if t % 6.0 > 4.4 && t % 6.0 < 4.5 { 1.0 } else { 0.0 } }, Around { ground: 0.0, water: DRY }),
+        _ => (rules.Wish {}, sea),
     }
 }
 /// How far its back is below the surface where a move is shown. It comes back there when it has left it.
@@ -68,7 +65,7 @@ priv fn deep(which: u32) -> f32 { match which { GLIDE | SWIM | CURVE => 5.0, _ =
 
 pub fn Show.new(which: u32) -> Show {
     let f = form(0)
-    let s = Show { which, ray: if which == CRAWL { Ray { on: .Land } } else { Ray { y: -(f.draft() + deep(which)).to_f64(), speed: match which { GLIDE => 3.0, SWIM | CURVE | DIVE | SAIL => 6.0, _ => 0.0 } } } }
+    let s = Show { which, ray: if which == CRAWL { Ray { on: .Land } } else { Ray { y: -(draft(f) + deep(which)).to_f64(), speed: match which { GLIDE => 3.0, SWIM | CURVE | DIVE | SAIL => 6.0, _ => 0.0 } } } }
     s.high = s.ray.y.to_f32()
     // A little of it is over already, so that it does not begin with a jerk, but no attack yet.
     for _ in 0..(if which > CRAWL { 40u32 } else { 90u32 }) { s.go(1.0 / 60.0) }
@@ -94,7 +91,7 @@ pub fn Show.go(mut s: Show, dt: f32) {
         let off = s.ray.yaw - s.view
         s.view += (off - std.f32.round(off / std.f32.TAU) * std.f32.TAU) * ease(if s.which == CURVE { 0.6 } else { 2.2 }, t)
         // The picture follows a dive, but neither a leap nor a breach.
-        let wanted = if s.which == CRAWL { 0.0 } else if s.which == DIVE || deep(s.which) > 0.0 { s.ray.y.to_f32() } else { -form(0).draft() }
+        let wanted = if s.which == CRAWL { 0.0 } else if s.which == DIVE || deep(s.which) > 0.0 { s.ray.y.to_f32() } else { -draft(form(0)) }
         s.high += (wanted - s.high) * ease(6.0, t)
         left -= t
     }
@@ -210,7 +207,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
 
 /// The name of an attack, copied into `out`.
 @export("coralray_moves_title")
-pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(title(kind), mut out) }
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(facts(kind).name, mut out) }
 /// Copies half `id` of a program into `out` and returns its length, or 0: up to 7 those of the water dragon, from 8 on its own.
 @export("coralray_moves_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy(if id < 8 { puddrake_moves.water_shader(id) } else { surf_shader(id - 8) }, mut out) }
