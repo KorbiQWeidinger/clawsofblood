@@ -24,6 +24,8 @@ pub struct Camera {
     spin: f32 = 0.0
     roll: f32 = 0.0
     far: f32 = 4.6
+    /// How large he is, eased, so that the picture changes softly when his form does: see `Body.large`.
+    large: f32 = 1.0
     /// The distance the player wants, and how much of it is reached.
     pub zoom: f32 = 1.0
     zoomed: f32 = 1.0
@@ -46,10 +48,14 @@ priv fn behind_him(b: Bird) -> f32 { b.climb * 0.62 - 0.20 }
 
 /// Puts the camera behind the bird at once.
 pub fn Camera.behind(b: Bird, aspect: f32) -> Camera {
-    let c = Camera { yaw: b.yaw, tilt: behind_him(b) }
+    let large = b.body().large
+    let c = Camera { yaw: b.yaw, tilt: behind_him(b), large, far: 4.6 * further(large) }
     c.follow(b, [0.0, 0.0], aspect, 0.0)
     c
 }
+
+/// A larger one fills more of the picture, but not as much more as he has grown.
+priv fn further(large: f32) -> f32 { mix(1.0, large, 0.6) }
 
 /// `look` is how far the player turns the view in this step, to the right and up, as angles.
 pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f32) {
@@ -76,7 +82,8 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.tilt = std.f32.clamp(c.tilt, STEEP[0], STEEP[1])
     c.roll += (b.bank * 0.20 * back - c.roll) * ease(2.5, dt)
     let fast = smooth(10.0, 32.0, b.own())
-    c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
+    c.large += (b.body().large - c.large) * ease(2.5, dt)
+    c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * further(b.body().large) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
     c.zoom = std.f32.clamp(c.zoom, ZOOM[0], ZOOM[1])
     c.zoomed += (c.zoom - c.zoomed) * ease(9.0, dt)
     c.wide += (mix(0.56, 0.80, fast) - c.wide) * ease(2.5, dt)
@@ -84,7 +91,7 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
 }
 
 /// He sits a little below the middle, so that the way ahead is free.
-priv fn Camera.above(c: Camera) -> f32 { mix(0.80, 0.62, c.foot) * std.f32.min(c.zoomed, 1.4) }
+priv fn Camera.above(c: Camera) -> f32 { mix(0.80, 0.62, c.foot) * std.f32.min(c.zoomed, 1.4) * further(c.large) }
 
 /// The part of the picture that no menu covers: its middle and its size, where the whole picture goes from -1 to 1.
 @derive(Copy)
@@ -93,12 +100,19 @@ pub struct Free { pub x: f32, pub y: f32, pub wide: f32, pub high: f32 }
 /// Goes round to the front of him, for the page of the menu that shows him. `k` is how much of the way, from 0, where the
 /// camera is while he flies, to 1, where he fills the `free` part of the picture.
 pub fn Camera.front(mut c: Camera, b: Bird, k: f32, free: Free, aspect: f32) {
-    let far = std.f32.clamp(std.f32.max(2.3 / (std.f32.max(free.wide, 0.2) * aspect), 1.9 / std.f32.max(free.high, 0.2)) / c.wide, 2.2, 12.0)
+    let far = c.large * std.f32.clamp(std.f32.max(2.3 / (std.f32.max(free.wide, 0.2) * aspect), 1.9 / std.f32.max(free.high, 0.2)) / c.wide, 2.2, 12.0)
     let half = far * c.wide
+    c.face(b, k, far, 0.96 * std.f32.PI - free.x * 0.6, [-free.x * half * aspect, -free.y * half])
+}
+
+/// The same while he evolves: `half` metres are seen above and below what is `over` metres above his middle.
+pub fn Camera.watch(mut c: Camera, b: Bird, k: f32, half: f32, over: f32) { c.face(b, k, half / c.wide, std.f32.PI, [0.0, over]) }
+
+priv fn Camera.face(mut c: Camera, b: Bird, k: f32, far: f32, round: f32, off: [f32; 2]) {
     // The shorter way round from where it looks now.
-    let off = b.yaw + std.f32.PI * 0.96 - free.x * 0.6 - c.yaw
-    let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
-    c.place(b, c.yaw + off * k, mix(c.tilt, -0.04, k), c.roll * (1.0 - k), mix(c.far * c.zoomed, far, k), [-free.x * half * aspect * k, mix(c.above(), -free.y * half, k)])
+    let way = b.yaw + round - c.yaw
+    let way = way - std.f32.round(way / std.f32.TAU) * std.f32.TAU
+    c.place(b, c.yaw + way * k, mix(c.tilt, -0.04, k), c.roll * (1.0 - k), mix(c.far * c.zoomed, far, k), [off[0] * k, mix(c.above(), off[1], k)])
 }
 
 fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, off: [f32; 2]) {
