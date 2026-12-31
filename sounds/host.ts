@@ -86,15 +86,39 @@
       options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
     },
     {
-      title: 'Breach', word: 'breach', kind: 'Coralray', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three plops', 'Three round plops, and a small splash for each where it lands.']],
+    },
+    {
+      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Surf', 'A wave swells up, races past and breaks.']],
+    },
+    {
+      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Stamp', 'A breath, a heavy stamp in the water, and a ring that runs off on both sides.']],
+    },
+    {
+      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 28, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Pressure', 'It draws breath, then a hard, dense jet with spray where it strikes.']],
+    },
+    {
+      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 29, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Down the drain', 'Water goes round and round, deeper all the time, and ends with a gulp.']],
+    },
+    {
+      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 30, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
+    },
+    {
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
     },
     {
-      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
     },
     {
-      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
     },
     {

@@ -19,12 +19,15 @@
     ].filter(m => !('id' in m) || m.id === undefined || x.puddrake_moves_can(which, m.id) === 1);
     const SEEN = 80, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, name), water = Water(gl, text), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
-    let now = LIST[1], id = 0n, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
+    /** What each attack sounds like. */
+    const CRIES: Record<number, string> = { 16: 'dragon.drop-shot', 17: 'dragon.wave-dash', 18: 'dragon.ring-wave', 19: 'dragon.tide-jet', 20: 'dragon.whirlpool', 21: 'dragon.tsunami' };
+    let now = LIST[1], id = 0n, heard = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
     const start = (key: string | null) => {
       now = LIST.find(m => m.key === key) ?? LIST[1];
       if (id) x.puddrake_moves_end(id);
       id = now.id === undefined ? 0n : x.puddrake_moves_start(which, now.id);
       if (now.id !== undefined && !id) throw Error('the move could not start');
+      heard = 0; if (CRIES[now.id ?? 0]) window.Sound?.prepare(CRIES[now.id ?? 0]);
     };
     const go = (dt: number) => {
       const t = dt * (slow ? .25 : 1); clock += t;
@@ -33,6 +36,8 @@
         for (let left = t; left > 0; left -= .1) x.puddrake_moves_go(id, Math.min(left, .1));
         if (!x.puddrake_moves_see(id, at, SEEN)) throw Error('the move is gone');
         seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
+        // Number 12 of an attack counts them. In slow motion the sound would run ahead of it.
+        if (seen[52] && seen[64] !== heard) { heard = seen[64]; if (!slow) window.Sound?.play(CRIES[seen[52]]); }
       } else { seen = new Float32Array(SEEN); x.puddrake_moves_see(rest, at, SEEN); seen.set(new Float32Array(x.memory.buffer, at, 1)); seen[13] = -1000; }
     };
     // Only to know how large it is while it stands as it was modelled.
@@ -51,6 +56,8 @@
       water.solid(scene); if (water.deep(scene)) water.under(scene, l); else form.sky(l); gl.enable(gl.BLEND); water.clear(scene);
       gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); form.draw(l, s, seed, clock, true, { part: view.part }); gl.depthMask(true); gl.disable(gl.BLEND);
     };
+    // Once before anything is tapped, so that the first tap already allows sound.
+    window.Sound?.prepare(CRIES[16]);
     start(new URLSearchParams(location.search).get('move')); go(0);
     // For pictures and tests: how it looks `t` seconds into a move.
     window.shot = (view: Partial<View> & { move?: string; t?: number }, w, h) => {

@@ -143,7 +143,7 @@ The manta ray of Coralmere is one package, `creatures/coralray/`, made like the 
 - **`moves/travel.blood` knows three states**: water, air and land. In the water it keeps its depth. It can't stay in the air: spread wings only let it sink slowly for a while.
 - **It shares attacks with the water dragon.** Drop Shot, Ring Wave and Whirlpool are called from `creatures/puddrake/moves/` with their numbers, rules and looks, only the gestures of the body are its own (`pose.blood`). For this both packages are members of `workspace.blood`. Whoever wants to share attacks calls `Attack.cast` with a `Caster` and an `Aim`, and keeps its own `Facts` for its own attacks.
 - **Breach, Undertow and Skip Disc have a file each.** `surf.blood` draws them; what it needs to know from the rules is marked there as mirrored.
-- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its own three attacks.
+- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its attacks, those of the dragon among them.
 
 ## A creature that slithers
 

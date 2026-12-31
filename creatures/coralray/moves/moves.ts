@@ -22,6 +22,7 @@
       if (id) x.coralray_moves_end(id);
       id = now.id === undefined ? 0n : x.coralray_moves_start(now.id);
       if (now.id !== undefined && !id) throw Error('the move could not start');
+      if (CRIES[now.id ?? 0]) window.Sound?.prepare(CRIES[now.id ?? 0]);
     };
     const go = (dt: number) => {
       const t = dt * (slow ? .25 : 1); clock += t;
@@ -34,8 +35,8 @@
     };
     // Only to know how large it is while it stands as it was modelled.
     const rest = x.coralray_moves_start(0);
-    /** What its own attacks sound like, by their number in book.blood. */
-    const CRIES: Record<number, string> = { 64: 'coralray.breach', 65: 'coralray.undertow', 66: 'coralray.disc' };
+    /** What its attacks sound like, by their number. The first three are the dragon's. */
+    const CRIES: Record<number, string> = { 16: 'dragon.drop-shot', 18: 'dragon.ring-wave', 20: 'dragon.whirlpool', 64: 'coralray.breach', 65: 'coralray.undertow', 66: 'coralray.disc' };
     const TALL = .5, home = { yaw: .75, pitch: .24, far: 6.5, focus: [0, 0, 0] as Vec3 };
     /** For moves that need room: how much further away the camera stands, and how far ahead of it it looks, in metres. */
     const STEPS_BACK: Record<number, [number, number]> = { 5: [1.5, 0], 16: [2.1, 5.6], 18: [2.0, 0], 20: [2.4, 4.6], 64: [2.0, 1], 65: [1.85, 4.8], 66: [2.3, 6.2] };
@@ -50,7 +51,7 @@
       water.solid(scene); if (water.deep(scene)) water.under(scene, l); else form.sky(l); gl.enable(gl.BLEND); water.clear(scene); surf.clear(scene);
       gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); form.draw(l, s, seed, clock, true, { part: view.part }); gl.depthMask(true); gl.disable(gl.BLEND);
     };
-    start(new URLSearchParams(location.search).get('move')); go(0); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
+    start(new URLSearchParams(location.search).get('move')); go(0);
     // For pictures and tests: how it looks `t` seconds into a move.
     window.shot = (view: Partial<View> & { move?: string; t?: number }, w, h) => {
       Inspect.held = true; if (view.move) { start(view.move); clock = 0; } for (let left = view.t ?? 0; left > 1e-6; left -= 1 / 60) go(Math.min(left, 1 / 60)); if (!view.t) go(0);
