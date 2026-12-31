@@ -1,0 +1,72 @@
+/// What makes every mantis a little different: its colours and how rare they are. Looks only, never strength.
+namespace preysicle
+
+pub const COMMON_LOOK: u64 = 0
+pub const COBALT: u64 = 1
+pub const MOSS: u64 = 2
+pub const RAVEN: u64 = 3
+pub const PEARL: u64 = 4
+
+/// One in how many has each look, and the name its chance is drawn by. All others are common.
+pub const ONE_IN: [u64; 5] = [1, 20, 20, 100, 1000]
+const NAMES: [str; 5] = ["common", "cobalt", "moss", "raven", "pearl"]
+
+/// The look of mantis `seed`: the rarest that its numbers grant. Mantis 0 is the standard one.
+pub fn kind_of(seed: u64) -> u64 {
+    if seed == 0 { return COMMON_LOOK }
+    for i in 1..ONE_IN.len() {
+        let kind = ONE_IN.len() - i
+        if feature(seed, NAMES[kind]) % ONE_IN[kind] == 0 { return kind }
+    }
+    COMMON_LOOK
+}
+
+/// How often one that looks like mantis `seed` is met, from 0 to 1.
+pub fn met(seed: u64) -> f32 {
+    let kind = kind_of(seed)
+    if kind != COMMON_LOOK { return 1.0 / ONE_IN[kind].to_f32() }
+    let rest: f32 = 1.0
+    for i in 1..ONE_IN.len() { rest -= 1.0 / ONE_IN[i].to_f32() }
+    rest
+}
+
+/// The shell, the shell where light falls on it, and what its ice is tinted by.
+@derive(Copy)
+priv struct Dye { shell: [f32; 3], light: [f32; 3], ice: [f32; 3] }
+const DYES: [Dye; 5] = [
+    Dye { shell: [0.490, 0.050, 0.072], light: [0.900, 0.270, 0.215], ice: [1.00, 1.00, 1.00] },
+    Dye { shell: [0.060, 0.150, 0.470], light: [0.270, 0.520, 0.920], ice: [0.98, 1.00, 1.02] },
+    Dye { shell: [0.070, 0.290, 0.165], light: [0.380, 0.720, 0.360], ice: [1.00, 1.03, 0.92] },
+    Dye { shell: [0.075, 0.062, 0.100], light: [0.400, 0.330, 0.520], ice: [1.06, 0.86, 1.08] },
+    Dye { shell: [0.800, 0.720, 0.640], light: [1.000, 0.960, 0.880], ice: [1.10, 0.96, 0.78] },
+]
+
+pub const TRAITS: u64 = 28
+
+/// The numbers the shaders take as `kin`: 0 the size, 1 to 3 the shell, 4 to 6 the tint of the ice, 8 the colour of the eyes, 9 to 11
+/// the shell in the light. From 12 on they are the ones of the standard Hoozap: the menus take their colours from there.
+pub fn traits_of(seed: u64) -> [f32; 28] {
+    let d = DYES[kind_of(seed)]
+    let out: [f32; 28] = [0.0; 28]
+    out[0] = 1.0 + 0.06 * trait_of(seed, "size")
+    // Every one has a tint of its own: some shells are browner, some darker, some ice is greener.
+    let tint = trait_of(seed, "tint")
+    let dark = 1.0 + 0.16 * trait_of(seed, "lightness")
+    let ice = trait_of(seed, "ice")
+    for k in 0..3 {
+        out[1 + k] = d.shell[k] * dark
+        out[4 + k] = d.ice[k]
+        out[9 + k] = d.light[k] * (0.5 + 0.5 * dark)
+    }
+    out[2] += 0.035 * tint
+    out[10] += 0.050 * tint
+    out[4] -= 0.05 * ice
+    out[6] += 0.05 * ice
+    out[8] = trait_of(seed, "eyes")
+    out[13] = 1.0
+    out[15] = 1.0
+    out[18] = 1.0
+    out[21] = 1.0
+    out[26] = 1.0
+    out
+}

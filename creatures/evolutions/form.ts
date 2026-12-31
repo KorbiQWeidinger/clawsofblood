@@ -67,7 +67,7 @@ const stageOf = (name: string) => GROWN_FROM[name]?.[1] ?? 0;
 const moduleOf = (name: string) => GROWN_FROM[name]?.[0] ?? name;
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65, coralray: .62, magmole: 0, joltlynx: 1.5, pebbleat: 0, ramolith: 0 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65, coralray: .62, magmole: 0, joltlynx: 1.5, preysicle: 2.15, pebbleat: 0, ramolith: 0 };
 
 /** Forms whose shine also holds see-through cloud, flames or water. It is laid over the picture, where the shine of the others is only added. */
 const VEILED = ['thunderhoo', 'slizzle', 'scorchiss', 'infernaconda', 'tsunagon', 'magmole', 'pebbleat', 'ramolith'];

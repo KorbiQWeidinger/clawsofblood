@@ -159,13 +159,13 @@ float mask(vec2 q){
   q+=(vec2(vn(q*.021+3.),vn(q*.021+40.))-.5)*7.*smoothstep(35.,90.,length(q));
   vec2 p=vec2(abs(q.x),q.y);
   vec2 a=p; a.y-=kin[1].x*smoothstep(10.,60.,p.x);
-  // The brow is one steep V that starts at the root of the beak and thins out below the ears.
-  float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(0.,-24.,15.),vec3(14.,8.,20.)),seg(a,vec3(14.,8.,20.),vec3(44.,52.,24.))),
-    max(seg(a,vec3(44.,52.,24.),vec3(90.,98.,22.)),seg(a,vec3(90.,98.,22.),vec3(146.,148.,0.))));
+  // The brow is one straight, heavy V that starts at the root of the beak, lies low over the eyes and thins out below the ears.
+  float b=kin[1].y*smoothstep(5.,50.,p.x)+max(max(seg(a,vec3(0.,-24.,15.),vec3(16.,6.,20.)),seg(a,vec3(16.,6.,20.),vec3(50.,40.,25.))),
+    max(seg(a,vec3(50.,40.,25.),vec3(104.,76.,25.)),seg(a,vec3(104.,76.,25.),vec3(168.,116.,0.))));
   float disc=(1.-length((p-vec2(0.,-4.))/vec2(190.,140.)))*140.;
   float patch_=(length((p-vec2(110.,8.))/vec2(88.,62.))-1.)*62.;
   float low=-8.-(p.y-max(0.,p.x-60.)*.12), gap=length(vec2(p.x-88.,q.y*1.1));
-  return max(min(b,gap-48.),min(min(min(disc,patch_),low),gap-58.));
+  return max(min(b,gap-45.),min(min(min(disc,patch_),low),gap-58.));
 }
 // A jagged line: the offset at `x`.
 float zig(float x,float id){ float i=floor(x); return mix(hash(vec2(i,id)),hash(vec2(i+1.,id)),x-i)-.5; }
@@ -220,8 +220,8 @@ void paint(){
     // Its root is ragged as well, so that it grows out of the coat instead of lying on it.
     solid*=smoothstep(0.,.05,vLeaf.x-.16*hash(vec2(i,vSeed*41.))*step(.5,float(vKind-10))+.02);
     // No feather grows into the open beak.
-    vec2 q=vec2(vRest.x,vRest.y-1.591)*327.; float jut=1.-q.x*q.x/760.;
-    if(solid<.04||(vRest.z>.5&&vRest.y>1.2&&jut>0.&&q.y+5.*(1.-jut)<-57.&&q.y>-65.-12.5*jut)) discard;
+    vec2 q=vec2(vRest.x,vRest.y-1.591)*327.; float jut=1.-q.x*q.x/922.;
+    if(solid<.04||(vRest.z>.5&&vRest.y>1.2&&jut>0.&&q.y+6.65*(1.-jut)<-54.9&&q.y>-65.3-16.15*jut)) discard;
     lone=mix(hash(vec2(vSeed*91.,3.))-.5,h-.5,step(.3,fray))*mix(.9,.10,step(.3,fray)); hair=(h-.5)*mix(.35,.55,fray)*smoothstep(.1,.5,vLeaf.x)+strands(s_*mix(26.,30.,fray)+vSeed*90.,vLeaf.x*2.5)*mix(.5,.9,fray)+(strands(s_*62.+vSeed*50.,vLeaf.x*3.)*1.6+strands(s_*120.+vSeed*20.,vLeaf.x*4.)*2.2+strands(s_*200.+vSeed*70.,vLeaf.x*5.)*1.9)*mix(1.,.8,fray)+(one-.5)*.35*part_;
   }
   vec3 V=normalize(EYE-vP), N=normalize(vN);
@@ -266,10 +266,10 @@ void paint(){
     carve=smoothstep(-.012,.012,bib)*smoothstep(.12,.02,vHead); pale=white; dye=max(1.-white,SNOW);
     if(!tuft){ float face_=smoothstep(.45,.62,p.y)*smoothstep(.0,.25,p.z), g=mix(mix(.34,.82,face_),mix(.62,.94,face_),white)+(grain-.5)*.3; dark*=g; mid*=g; light*=g; rim*=.25;
       // Behind the open beak it is dark.
-      float jut=1.-q.x*q.x/760., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-55.,-58.,q.y+5.*(1.-jut))*smoothstep(-66.-12.5*jut,-63.-12.5*jut,q.y);
+      float jut=1.-q.x*q.x/922., maw=step(.3,p.z)*smoothstep(.0,.06,jut)*smoothstep(-53.,-55.8,q.y+6.65*(1.-jut))*smoothstep(-66.3-16.15*jut,-63.4-16.15*jut,q.y);
       dark*=1.-.95*maw; mid*=1.-.95*maw; light*=1.-.95*maw; rim*=1.-maw;
       // The lids are black out to both corners of the eye.
-      vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.635)*.287,p.y-1.025)/.262; float l=max(length(e),1e-4); vec2 d=e/l;
+      vec2 e=vec2((abs(p.x)-.408)*.958-(p.z-.635)*.287,p.y-1.025)/.240; float l=max(length(e),1e-4); vec2 d=e/l;
       float near=exp(-5.*sqrt(max(0.,2.-2.*max(dot(d,vec2(.972,.235)),dot(d,vec2(-.905,-.425)))))), out_=(1./length(d/vec2(.80,d.y>0.?.60:.735))+.10*near+.06)*(1.+.30*near);
       float ink=smoothstep(.03,-.03,l-out_)*step(.3,p.z); dark=mix(dark,vec3(.012,.014,.028),ink); mid=mix(mid,vec3(.026,.030,.055),ink); light=mix(light,vec3(.06,.07,.11),ink); rim*=1.-ink; dye*=1.-ink; }
   } else if(kind==2){
@@ -340,27 +340,28 @@ void paint(){
     // Nothing of the ball shows past its lids.
     vec2 k=vec2(s.x*m*.973-s.z*.231,s.y); float l=max(length(k),1e-4), ex=k.x/l, ey=k.y/l, rim_=1./length(vec2(ex/.80,ey/(ey>0.?.60:.735)));
     if(l>rim_+.10*exp(-5.*sqrt(max(0.,2.-2.*max(ex*.972+ey*.235,-ex*.905-ey*.425))))+.035) discard;
-    // The black lids: the upper one rests a little over the iris and comes down when the eye shuts.
-    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.47,-.50,shut)+.02+.13*k.x*(1.-shut), low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
+    // The black lids: the upper one lies heavy and slanted over the iris, lowest beside the beak, and comes down when the eye shuts.
+    float bow=sqrt(max(0.,1.-k.x*k.x/.70)), shut=pulse.z, top=bow*mix(.34,-.50,shut)+.01+.34*k.x*(1.-shut), low=bow*mix(-.90,-.44,shut)-.02+.03*shut;
     float over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // The iris lies behind the clear front of the eye, so it shifts as you walk round it.
     vec2 q=s.xy-gaze-(Vw.xy/max(Vw.z,.4)-s.xy*.4)*.055*(1.-.5*dot(s.xy,s.xy));
     float r=length(q)*(1.+.12*s.z), g=atan(q.y,q.x);
     float fib=.5+.5*sin(g*47.+sin(g*13.)*2.), fine=vn(vec2(g*38.,r*7.))*.6+vn(vec2(g*90.,r*11.))*.4;
     // Light pools at the bottom of the iris, the lid shades its top.
-    float deep=smoothstep(.54,.86,r);
-    vec3 iris=mix(vec3(.50,.20,.020),vec3(1.,.70,.16),smoothstep(.50,-.62,q.y))*(.74+.18*fib*smoothstep(.56,.66,r)+.34*fine);
+    float deep=smoothstep(.44,.86,r);
+    vec3 iris=mix(vec3(.50,.20,.020),vec3(1.,.70,.16),smoothstep(.50,-.62,q.y))*(.74+.18*fib*smoothstep(.46,.58,r)+.34*fine);
     iris+=vec3(.42,.24,.03)*smoothstep(.10,.0,abs(r-.62))*smoothstep(.35,-.5,q.y);
     iris=mix(iris,vec3(.16,.06,.015),smoothstep(.76,.88,r)); iris*=mix(.72,1.,deep)*vec3(1.,1.+.10*kin[2].x,1.+.10*kin[2].x);
-    vec3 pupil=mix(vec3(.010,.016,.024),vec3(.040,.085,.110),smoothstep(.12,.52,r)*smoothstep(-.35,.6,q.y));
-    vec3 c=mix(pupil,iris,smoothstep(.515,.555,r));
+    // His pupil is smaller than a young bird's.
+    vec3 pupil=mix(vec3(.010,.016,.024),vec3(.040,.085,.110),smoothstep(.10,.42,r)*smoothstep(-.35,.6,q.y));
+    vec3 c=mix(pupil,iris,smoothstep(.405,.445,r));
     // The stormy sky and the horizon mirrored in the wet front.
     c+=vec3(.10,.20,.25)*smoothstep(.62,.10,length((s.xy-vec2(-.10,.36))/vec2(1.25,.62)))*.75*smoothstep(-.05,.12,s.y);
     c+=vec3(.16,.42,.50)*smoothstep(.10,.0,abs(length(s.xy-vec2(0.,.03))-.66))*smoothstep(-.15,-.62,s.y)*.50;
     c*=mix(.22,1.,smoothstep(.0,.34,top-k.y));
     // One clear window light, a small one across from it, and a wet line on the lower lid.
-    vec2 w=s.xy-vec2(-.05,.330); w=mat2(.95,.31,-.31,.95)*w;
-    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.135,.100))));
+    vec2 w=s.xy-vec2(-.03,.150); w=mat2(.95,.31,-.31,.95)*w;
+    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/vec2(.100,.072))));
     c+=vec3(.55,.75,.85)*smoothstep(1.2,.2,length((s.xy-vec2(.23,-.29))/vec2(.075,.055)))*.50;
     float brim=rim_-l;
     c+=vec3(.75,.85,.90)*smoothstep(.022,.006,abs(brim-.028))*smoothstep(-.25,-.55,s.y)*(.25+.55*smoothstep(.35,.0,abs(k.x+.12)));
