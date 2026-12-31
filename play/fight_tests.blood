@@ -453,3 +453,23 @@ test "steering away from a target behind him lets view and wings alone until he 
     let _ = h.help(hoozap_moves.Wish { turn: 1.0 }, b, .Some(right), 30.0, 1.0, 0.02)
     assert !h.flees
 }
+
+test "on the ground he stays in the picture himself while an enemy is high above him" {
+    for aspect in [0.5f32, 1.8] {
+        let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, speed: 0.0, on: .Ground }
+        let o = hoozap_moves.Bird { x: 0.0, y: 58.0, z: -8.0 }
+        let c = hoozap_moves.Camera.behind(b, aspect)
+        let h = Hold { who: 5 }
+        for _ in 0..300 {
+            let _ = h.help(hoozap_moves.Wish {}, b, .Some(o), 0.0, c.wide * aspect, 1.0 / 60.0)
+            c.fights = true
+            c.apart = 19.0
+            let seen = b
+            seen.climb += h.glance[1]
+            seen.speed = 1.0
+            c.follow(seen, [0.0, 0.0], aspect, 1.0 / 60.0)
+        }
+        let to = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32())
+        assert to.dot(c.up) / (-to.dot(c.back) * c.wide) > -0.75
+    }
+}
