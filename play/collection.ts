@@ -20,7 +20,7 @@ type Power = 0 | 1 | 2 | 3 | 4 | 5;
 /** How strong the player is, see `kept_state` in play/root.blood. `now` is what the game calculates with: most health, most stamina, how much of each comes back in a second, speed in percent, and how much an attack takes compared to level 1. `values` are the same six as the player sees them, `ends` the most they can become. */
 type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; values: number[]; ends: number[] };
 
-/** A creature is named by one number: its species, see beasts.blood, and its seed, from which its look follows. These are never shown to players. Blood takes the lower half of it as the seed. */
+/** A creature is named by one number: its species, see families.blood, and its seed, from which its look follows. These are never shown to players. Blood takes the lower half of it as the seed. */
 const Beast = { of: (species: number, seed: number) => species * 2 ** 32 + seed, species: (who: number) => Math.floor(who / 2 ** 32), seed: (who: number) => who % 2 ** 32 };
 
 const Collection = (() => {
@@ -33,8 +33,8 @@ const Collection = (() => {
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
   const beast = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10 * 2 ** 32;
   const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
-  /** The species a new player can begin as, one of them by chance. Mirrored in `starts` in play/beasts.blood. */
-  const STARTERS = [0, 2];
+  /** The species a new player can begin as, one of them by chance. Mirrored in `starts` in play/families.blood. */
+  const STARTERS = [0, 1, 2];
   const first = () => {
     // `?level=30&species=2` in the address of a preview begins as one of that species.
     if (trial) { const n = Number(new URLSearchParams(location.search).get('species')); if (Number.isInteger(n) && n > 0 && n < 10) return Beast.of(n, 0); }

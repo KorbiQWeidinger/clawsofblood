@@ -14,9 +14,10 @@ namespace play
 
 /// The way of writing. It changes when the meaning of the numbers does.
 const FORM: f64 = 6.0
-/// The number of the rules in `fair` below. Raise it whenever they, the note or the numbers in powers.blood change, and put the
-/// helper online again (docs/together.md): it only judges pages with the number it was built with.
-pub const RULES: u32 = 8
+/// The number of the rules in `fair` below. Raise it whenever they, the note, `starts` or the numbers in powers.blood change, and
+/// put the helper online again (docs/together.md): it only judges pages with the number it was built with. Another species in
+/// the game needs neither, see `takes_in`.
+pub const RULES: u32 = 9
 /// Numbers before those of the species, for each species, and before the creatures up to form 4.
 const HEAD: u64 = 6
 const HEAD_FIVE: u64 = 5
@@ -27,7 +28,7 @@ const WITH_SPECIES: f64 = 5.0
 /// The most creatures anybody has. Then a win only counts as experience: with more of them the note would not fit into one
 /// message any more, `NOTE_MOST` in net/keep.blood, and nobody could sign it.
 pub const HELD: u64 = 840
-/// How many species there can be, see beasts.blood.
+/// How many species there can be, see families.blood.
 pub const SPECIES: u64 = 10
 
 /// **Who goes at a death.** At 1 as often as he is met in the wild, so common ones go first and a legendary one hardly ever.
@@ -198,29 +199,36 @@ priv fn body_of(n: [f64]) -> Option<u64> {
 
 /// Whether this was written by a later version of the game: in a way of writing that is not known here, or with a creature
 /// that is not. Nobody may write over it, or whoever comes with an old page, or after an update was taken back, loses it all.
-pub fn newer(n: [f64]) -> bool {
+pub fn newer(n: [f64]) -> bool { beyond(n, false) }
+
+/// Whether somebody of this species can be in a note. Who signs for others takes `all` that will ever be, so that a new
+/// creature in the game needs no new rules, and no new helper.
+priv fn takes_in(species: u32, all: bool) -> bool { known(species) || all && species.to_u64() < SPECIES }
+
+priv fn beyond(n: [f64], all: bool) -> bool {
     if n.len() == 0 { return false }
     if n[0] > FORM { return n[0] < 1.0e6 }
     let .Some(at) = body_of(n) else { return false }
     let o = at
     while o + 2 < n.len() {
-        if whole(n[o]) is .Some(species) { if !known(species) { return true } }
+        if whole(n[o]) is .Some(species) { if !takes_in(species, all) { return true } }
         o += 3
     }
-    if n[0] >= WITH_SPECIES { for i in 0..(at - head_of(n)) / EACH { if whole(n[head_of(n) + i * EACH]) is .Some(species) { if !known(species) { return true } } } }
+    if n[0] >= WITH_SPECIES { for i in 0..(at - head_of(n)) / EACH { if whole(n[head_of(n) + i * EACH]) is .Some(species) { if !takes_in(species, all) { return true } } } }
     false
 }
 
 /// Reads it again. What makes no sense is left out, so a damaged note never stops the game. With nobody in it the player
 /// begins as `own`. Up to form 4 there were only Hoozaps, up to form 3 there was no attack, up to form 2 no speed, and a
 /// level gave one point that was worth two of today's.
-pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept {
+pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept { read(n, species, own, false) }
+priv fn read(n: [f64], species: u32, own: u32, all: bool) -> Kept {
     if n.len() >= 8 && n[0] == 2.0 || n.len() >= 9 && n[0] == 3.0 {
         let points = if n[0] == 2.0 { 4u64 } else { 5 }
         let now: Vec<f64> = [4.0, n[1], n[2], n[3]]
         for i in 0..THINGS.to_u64() { now.push(if i < points { std.f64.min(2.0 * n[4 + i], (ENDS[i] - BEGINS[i]).to_f64()) } else { 0.0 }) }
         for i in 4 + points..n.len() { now.push(n[i]) }
-        return kept_from(now, species, own)
+        return read(now, species, own, all)
     }
     let .Some(at) = body_of(n) else { return begin(species, own) }
     let k = Kept {}
@@ -229,7 +237,7 @@ pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept {
         let o = at + i * 3
         let .Some(species) = whole(n[o]) else { continue }
         let .Some(seed) = whole(n[o + 1]) else { continue }
-        if !known(species) || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
+        if !takes_in(species, all) || !(n[o + 2] >= 0.0 && n[o + 2] < 1.0e15) { continue }
         last = if n[0] == FORM { last + n[o + 2] } else { n[o + 2] / 1000.0 }
         k.add(Won { species, seed, time: last })
     }
@@ -242,7 +250,7 @@ pub fn kept_from(n: [f64], species: u32, own: u32) -> Kept {
         for i in 0..(at - head_of(n)) / EACH {
             let o = head_of(n) + i * EACH
             // A species of which nobody is left has got nowhere.
-            if whole(n[o]) is .Some(species) { if known(species) && k.lives(species) > 0 { k.lines[species.to_u64()] = line_from(n, o + 1) } }
+            if whole(n[o]) is .Some(species) { if takes_in(species, all) && k.lives(species) > 0 { k.lines[species.to_u64()] = line_from(n, o + 1) } }
         }
     }
     k
@@ -274,14 +282,14 @@ priv fn takes(from: u64, to: u64, person: bool) -> u64 {
 /// Until when the note `after` has to be paid for if it follows `before`, written at `since`, see `WIN`. Nothing when it can't
 /// follow at all. An empty `before` means a new player. The page writes it into the note that others shall sign.
 pub fn bill(before: [f64], after: [f64], since: f64) -> Option<f64> {
-    if newer(before) || newer(after) { return .None }
-    let b = kept_from(after, OWLS, 0)
+    if beyond(before, true) || beyond(after, true) { return .None }
+    let b = read(after, OWLS, 0, true)
     // Read and written again it has to be the same, so nothing in it was left out as nonsense.
     let same = b.numbers()
     if same.len() != after.len() { return .None }
     for i in 0..same.len() { if same[i] != after[i] { return .None } }
     if before.len() == 0 { return if b.deaths == 0 && starts(b.species) && same_as(b, begin(b.species, b.worn)) { .Some(0.0) } else { .None } }
-    let a = kept_from(before, OWLS, 0)
+    let a = read(before, OWLS, 0, true)
     if b.deaths < a.deaths { return .None }
     let deaths = (b.deaths - a.deaths).to_u64()
     // Who stays keeps his place and his time, and whoever is new comes behind them.
@@ -328,6 +336,10 @@ pub fn bill(before: [f64], after: [f64], since: f64) -> Option<f64> {
     if wins + deaths == 0 { return .Some(a.paid) }
     .Some(std.f64.max(a.paid, since - WIN_CREDIT) + wins.to_f64() * WIN + persons.to_f64() * (WIN_PERSON - WIN) + deaths.to_f64() * DEATH_COST)
 }
+
+/// The same for a note of the player here. A creature that this page does not know is left out when it reads a note, so what
+/// it goes on with must not take the place of that note: nothing is written after a newer one.
+pub fn my_bill(before: [f64], after: [f64], since: f64) -> Option<f64> { if newer(before) || newer(after) { .None } else { bill(before, after, since) } }
 
 /// Whether two are the same but for what is paid.
 priv fn same_as(a: Kept, b: Kept) -> bool {

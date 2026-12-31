@@ -204,7 +204,9 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
   const split = (b: InFlock) => !!b.body?.[POSE];
   /** What a snake is drawn with: how it holds itself, and for its other half also the camera as seen from there. */
   const limbs = (bird: Paint, b: InFlock, bones: Float32Array | null, twin: boolean) => {
-    if (!bones) return; gl.uniform4fv(bird.u('bones'), bones); if (!b.body) return;
+    if (!bones) return; gl.uniform4fv(bird.u('bones'), bones);
+    // Once the joints are known, the last numbers of `rig` say where up is.
+    if (!b.body) { const rig = b.numbers.slice(32, 60); rig.set([0, 1, 0], 24); gl.uniform4fv(bird.u('rig'), rig); return; }
     const pose = b.body, rig = pose.slice(0, 28); rig.set([0, 1, 0], 24);
     if (twin) {
       const U = b.numbers.slice(0, 32), by = pose.subarray(POSE + 1, POSE + 4); for (let r = 0; r < 4; r++) U[12 + r] += U[r] * by[0] + U[4 + r] * by[1] + U[8 + r] * by[2]; for (let k = 0; k < 3; k++) U[16 + k] -= by[k];
