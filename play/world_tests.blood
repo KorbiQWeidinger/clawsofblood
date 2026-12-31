@@ -125,15 +125,43 @@ test "the one world: a snake crosses every border, goes over lava, and no water 
 
 test "the one world: a snake that arrives over deep water is thrown to firm ground and stays there" {
     if !border.OPEN { return }
-    for (x, z) in [(900.0f64, 0.0f64), (960.0, 140.0), (1040.0, -220.0)] {
+    for (x, z) in [(900.0f64, 0.0f64), (960.0, 140.0), (1040.0, -220.0), (720.0, 140.0)] {
         let b = hoozap_moves.Bird { swift: SWIFT, x, y: 12.0, z }
         dress(mut b, 7)
-        let (m, floor) = (Limbs {}, Floor {})
+        let (m, floor, wood) = (Limbs {}, Floor {}, Wood {})
+        let at = (1.0e9f64, 0.0f64)
         for _ in 0..3600 {
-            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
-            let _ = Wood {}.hold(mut b)
+            if (b.x - at.0).abs() + (b.z - at.1).abs() > 10.0 {
+                at = (b.x, b.z)
+                wood = Wood {}
+                wood.beyond(b.x, b.z)
+            }
+            m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, wood, 1.0 / 60.0)
+            let _ = wood.hold(mut b)
             assert b.y < 20.0
         }
         assert !m.air && !too_deep(b.x, b.z)
+    }
+}
+
+test "the one world: no ground is higher than its biome says" {
+    if !border.OPEN { return }
+    for i in -150i64..150 {
+        for j in -150i64..150 {
+            let (x, z) = (i.to_f64() * 23.0, j.to_f64() * 23.0)
+            let biome = border.here(x, z)
+            if biome != border.VOLTWOOD { assert spot(biome, x, z).top() < summit(biome) - 1.0 }
+        }
+    }
+}
+
+test "the one world: the wild ones appear in Voltwood only" {
+    if !border.OPEN { return }
+    for (x, z) in [(900.0f64, 0.0f64), (-1100.0, 0.0), (400.0, 300.0), (-500.0, -200.0)] {
+        for k in 0..6 {
+            let f = Flock {}
+            f.gather(x, z, k.to_f64() * 700.0, true)
+            for w in f.all { assert border.here(w.bird.x, w.bird.z) == border.VOLTWOOD }
+        }
     }
 }
