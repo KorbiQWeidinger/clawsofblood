@@ -1,0 +1,137 @@
+/// A drop that shows how much there is of something: it hangs, and the blood inside it stands as high as there is left. What is
+/// lost runs out at the bottom, gathers there, tears off, falls a little and dissolves. The surface inside swings when the
+/// player turns and when a lot is lost at once. One unit is the radius of the belly, `y` goes down, and its middle is at 0.
+namespace drops
+
+/// How high its tip is, where the round belly begins below it, and how thin the tip is. Mirrored in VESSEL_F in look.blood.
+priv const TOP: f32 = -1.80
+priv const ROUND: f32 = -0.66
+priv const THIN: f32 = 0.02
+/// How many drops can fall at once, and how many numbers are written: eight and four for each of them.
+priv const FALLING: u64 = 4
+pub const VESSEL: u64 = 24
+/// How many drops fall while all of it is lost, and how thick one is.
+priv const WHOLE: f32 = 9.0
+priv const LARGE: f32 = 0.21
+/// How fast they get, and after how many seconds they have dissolved. That is a few millimetres on a phone.
+priv const HEAVY: f32 = 10.0
+priv const LASTS: f32 = 0.75
+
+/// A drop on its way down: where it is, how fast, how thick and for how many seconds.
+@derive(Copy)
+pub struct Fall {
+    pub y: f32 = 0.0
+    pub v: f32 = 0.0
+    pub r: f32 = 0.0
+    pub age: f32 = 9.0
+}
+
+pub struct Vessel {
+    /// How full it looks, 0 to 1, and how fast that changes.
+    pub full: f32
+    pub rate: f32 = 0.0
+    /// How slanted the surface is, how fast that changes, and how high its waves are.
+    pub tilt: f32 = 0.0
+    pub spin: f32 = 0.0
+    pub wave: f32 = 0.0
+    /// What has run out and not yet reached the bottom, and what hangs there: 1 is as much as one drop can carry.
+    pub leak: f32 = 0.0
+    pub hangs: f32 = 0.0
+    /// Seconds since something ran out last.
+    pub dry: f32 = 9.0
+    /// How many have fallen.
+    pub turn: u32 = 0
+    pub falls: Vec<Fall>
+}
+
+/// Half its width at the height `y`.
+pub fn wide_at(y: f32) -> f32 {
+    if y <= TOP || y >= 1.0 { return 0.0 }
+    if y > ROUND { return std.f32.sqrt(1.0 - y * y) }
+    THIN + 0.7313 * std.f32.pow((y - TOP) / (ROUND - TOP), 1.38)
+}
+
+/// How high the blood stands when `full` of its picture is covered, so that half of it also looks like half.
+pub fn level(full: f32) -> f32 {
+    if full >= 0.999 { return TOP - 0.4 }
+    if full <= 0.001 { return 1.2 }
+    let n: u64 = 96
+    let h = (1.0 - TOP) / n.to_f32()
+    let all: f32 = 0.0
+    for i in 0..n { all += wide_at(TOP + (i.to_f32() + 0.5) * h) }
+    let left = full * all
+    for i in 0..n {
+        let y = 1.0 - (i.to_f32() + 0.5) * h
+        let a = wide_at(y)
+        if a >= left { return y + h * (0.5 - left / std.f32.max(a, 0.0001)) }
+        left -= a
+    }
+    TOP
+}
+
+pub fn vessel(full: f32) -> Vessel { Vessel { full, falls: Vec.filled<Fall>(FALLING, Fall {}) } }
+
+/// Lets `dt` seconds pass. `part` is how full it is now, `push` how much the player turns.
+pub fn Vessel.step(mut d: Vessel, dt: f32, part: f32, push: f32) {
+    let h = std.f32.clamp(dt, 0.0, 0.05)
+    if h <= 0.0 { return }
+    let to = std.f32.clamp(part, 0.0, 1.0)
+    let was = d.full
+    // It runs out quickly and comes back calmly.
+    d.full += (to - d.full) * (1.0 - std.f32.exp(-h * (if to < d.full { 7.0 } else { 4.0 })))
+    if (to - d.full).abs() < 0.0005 { d.full = to }
+    let lost = std.f32.max(0.0, was - d.full)
+    d.rate += (lost / h - d.rate) * (1.0 - std.f32.exp(-h * 8.0))
+    d.leak = std.f32.min(3.0, d.leak + lost * WHOLE)
+    d.spin += (std.f32.clamp(push, -30.0, 30.0) + lost * 160.0 - 95.0 * d.tilt - 3.4 * d.spin) * h
+    d.tilt = std.f32.clamp(d.tilt + d.spin * h, -0.5, 0.5)
+    d.wave += (std.f32.min(0.12, 0.10 * d.rate + 0.02 * d.spin.abs()) - d.wave) * (1.0 - std.f32.exp(-h * 3.0))
+    // It gathers at the bottom, faster the more there is.
+    let comes = std.f32.min(d.leak, h * (1.0 + 2.2 * d.leak))
+    d.leak -= comes
+    d.hangs += comes
+    d.dry = if comes > 0.0005 { 0.0 } else { d.dry + h }
+    if d.hangs >= 1.0 || d.dry > 0.25 && d.hangs > 0.12 {
+        let much = std.f32.min(1.0, d.hangs)
+        // One is large, the next small.
+        d.turn += 1
+        let r = LARGE * std.f32.pow(much, 0.3333) * (if d.turn % 3 == 1 { 1.0 } else if d.turn % 3 == 2 { 0.72 } else { 0.86 })
+        let at: u64 = 0
+        for i in 0..FALLING { if d.falls[i].age > d.falls[at].age { at = i } }
+        d.falls[at] = Fall { y: 1.0 + low(much), v: 0.5, r, age: 0.0 }
+        d.hangs -= much
+    } else if d.dry > 0.25 { d.hangs *= std.f32.exp(-h * 5.0) }
+    for i in 0..FALLING {
+        let f = d.falls[i]
+        f.age += h
+        f.v += (HEAVY - 1.6 * f.v) * h
+        f.y += f.v * h
+        d.falls[i] = f
+    }
+}
+
+/// How far below the bottom the middle of what hangs there is.
+priv fn low(much: f32) -> f32 { LARGE * (1.7 * much * much - 0.55) }
+
+/// Writes what the shader needs: the height of the surface, its slant and its waves, how fast it runs out; what hangs at the
+/// bottom, its height and its thickness; two that stay free; then of every falling drop its height, its thickness, how far it is drawn out and how much of
+/// it has dissolved.
+pub fn Vessel.numbers(d: Vessel) -> Vec<f32> {
+    let out = Vec.filled<f32>(VESSEL, 0.0)
+    let r = LARGE * std.f32.pow(std.f32.max(d.hangs, 0.0), 0.3333)
+    out[0] = level(d.full)
+    out[1] = d.tilt
+    out[2] = d.wave
+    out[3] = d.rate
+    out[4] = 1.0 + low(d.hangs)
+    out[5] = if d.hangs > 0.004 { r } else { 0.0 }
+    for i in 0..FALLING {
+        let f = d.falls[i]
+        let o = 8 + i * 4
+        out[o] = f.y
+        out[o + 1] = f.r
+        out[o + 2] = 0.55 * std.f32.exp(-f.age * 7.0) * std.f32.cos(f.age * 24.0) + 0.05 * f.v
+        out[o + 3] = std.f32.clamp((f.age - 0.25) / (LASTS - 0.25), 0.0, 1.0)
+    }
+    out
+}

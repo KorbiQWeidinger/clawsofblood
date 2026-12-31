@@ -64,8 +64,9 @@ declare namespace Forest {
     light(clock: number): void;
     /** Adds light after water and mist. The depth of the picture is texture 4; what lies behind something has to be left out by its shader. */
     glow?(): void;
-    /** Where the finished picture goes instead of the screen, or null. Then `over` is called to draw the screen with it. */
+    /** Where the finished picture goes instead of the screen, or null. `over` draws the screen with it. */
     into?(w: number, h: number): WebGLFramebuffer | null;
+    /** Draws over the finished picture, on the screen. */
     over?(w: number, h: number): void;
     /** What to add to the readout. */
     lines(): string[];

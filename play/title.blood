@@ -1,4 +1,4 @@
-/// The title screen, where your own Hoozap looks at you, and the journey from there to the place he is born at.
+/// The home screen, where your own creature looks at you, and the way from there to the place he is born at.
 namespace play
 
 /// Where he is on the title, with what is beautiful there behind him: over the mist before a great tree and a waterfall, or on
@@ -139,7 +139,7 @@ pub const PARTING: f32 = 3.9
 pub const TURNS_AWAY: f32 = 2.3
 pub const GLOWS: f32 = 0.5
 
-/// The one who was lost, `t` seconds after he appeared in the tunnel: he faces the player, then he turns round and flies away
+/// The one who was lost, `t` seconds after he appeared before the blood: he faces the player, then he turns round and flies away
 /// into the depth. `id` is a flight of his own. Returns how much of him is there, below 0 once he is gone. `calm` is for
 /// people who asked for less motion: he only comes and goes as light.
 @export("play_parting")
@@ -177,38 +177,34 @@ pub fn parting(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> f32 {
     hoozap_moves.smooth(0.0, GLOWS, t) * (1.0 - hoozap_moves.smooth(PARTING - GLOWS, PARTING, t))
 }
 
-/// Seconds: he turns into light, the shortest journey, and how long its end takes to open onto the place.
-pub const LEAVE: f32 = 0.9
-pub const RIDE: f32 = 3.4
-pub const OPEN: f32 = 1.1
+/// Seconds: his blood covers the picture, the shortest time it stays so, and how long it takes to run off the place.
+pub const LEAVE: f32 = 0.5
+pub const RIDE: f32 = 1.1
+pub const OPEN: f32 = 0.9
 
-/// What one moment of the journey looks like.
+/// What one moment of the way from the home screen into the world looks like. The drop bursts and its blood covers the
+/// picture; behind it the world around the new place grows, and then the blood runs off.
 @derive(Copy)
 pub struct Ride {
-    /// How much of him is still there, how far the tunnel has closed in around him, how far one has come, how fast it is, and
-    /// how far its end has opened.
-    pub whole: f32, pub close: f32, pub far: f32, pub fast: f32, pub open: f32
+    /// How much of him is still there, how far the blood has spread, for how many seconds it has been flowing, and how far
+    /// it has run off.
+    pub whole: f32, pub close: f32, pub flows: f32, pub open: f32
 }
 
-/// The journey `t` seconds after the press. `open` counts the seconds since the place was ready, below 0 before that.
+/// The way `t` seconds after the press. `open` counts the seconds since the place was ready, below 0 before that.
 pub fn ride(t: f32, open: f32) -> Ride {
-    let up = hoozap_moves.sat(t / 2.6)
-    let fast = up * up * (3.0 - 2.0 * up)
-    // The way travelled is the sum of the speed, so that it never jumps.
-    let way = if t < 2.6 { 2.6 * (up * up * up - 0.5 * up * up * up * up) } else { 1.3 + (t - 2.6) }
     let k = hoozap_moves.sat(open / OPEN)
-    Ride { whole: 1.0 - hoozap_moves.smooth(0.0, LEAVE * 0.8, t), close: hoozap_moves.smooth(0.15, LEAVE + 0.2, t), far: way * 46.0 + t * 6.0, fast: fast * (1.0 - 0.5 * k), open: k * k }
+    Ride { whole: 1.0 - hoozap_moves.smooth(LEAVE * 0.6, LEAVE, t), close: hoozap_moves.smooth(0.0, LEAVE, t), flows: t, open: k * k * (3.0 - 2.0 * k) }
 }
 
-/// Writes the numbers of [[Ride]] in their order. Returns 1 as soon as the end may open, 2 when it is open.
+/// Writes the numbers of [[Ride]] in their order. Returns 1 as soon as the blood may run off, 2 when it has.
 @export("play_ride")
 pub fn ride_into(mut out: [f32], t: f32, open: f32) -> u32 {
-    if out.len() < 5 { return 0 }
+    if out.len() < 4 { return 0 }
     let r = ride(t, open)
     out[0] = r.whole
     out[1] = r.close
-    out[2] = r.far
-    out[3] = r.fast
-    out[4] = r.open
+    out[2] = r.flows
+    out[3] = r.open
     if open >= OPEN { 2 } else if t >= RIDE { 1 } else { 0 }
 }
