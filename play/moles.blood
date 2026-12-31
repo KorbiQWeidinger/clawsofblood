@@ -143,6 +143,26 @@ fn plan_rock(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     p
 }
 
+/// The way of a Burrow from `at`, where his soles are, in direction `yaw`, and how long it is, with where it ends told by how it
+/// slopes; or nothing where he can't dig. He goes under walls, but not under water nor where the land ends.
+pub fn dug_way(at: [f64; 3], yaw: f32, want: f32, mut floor: Floor, wood: Wood) -> Option<(math.Vec3, f32)> {
+    let m = magmole_moves.Mole { x: at[0], y: at[1], z: at[2], yaw: bearing(yaw) }
+    let y = at[1].to_f32() + 0.3
+    floor.near(at[0], at[2])
+    let .Some(far) = m.may_dig(m.yaw, want, { x, z => dug_up(mut floor, wood, x, y, z) }) else { return .None }
+    let (s, c) = std.f32.sin_cos(yaw)
+    let end = dug_up(mut floor, wood, at[0] + (s * far).to_f64(), y, at[2] - (c * far).to_f64())
+    let by = math.Vec3.new(s * far, end.height - at[1].to_f32(), -c * far)
+    let d = std.f32.max(by.length(), 0.01)
+    .Some((by.scale(1.0 / d), d))
+}
+
+/// The land for somebody who comes to a place from below. Where there is no ground at all, it is as if deep water were there.
+priv fn dug_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
+    let ends = !holds_up(mut floor, wood, x, y, z).some && !holds_up(mut floor, wood, x, y + SEES_UP, z).some
+    if ends { rules.Spot { kind: rules.WATERY, depth: 9.0, height: y } } else { felt(mut floor, wood, x, y, z) }
+}
+
 /// Lets one of his attacks reach `l` in the last step, see [[strike]].
 fn crush(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 || a.before > a.of.lasts || a.of.hurt == 0 { return .Nothing }

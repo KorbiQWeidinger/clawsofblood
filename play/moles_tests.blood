@@ -86,3 +86,19 @@ test "a quake runs to the three nearest on the ground, and to nobody in the air"
 test "under the ground nobody hurts him" {
     for (time, safe) in [(0.3f32, false), (0.8, true), (1.1, true), (1.4, false)] { assert hidden(hoozap_moves.Attack { kind: magmole_moves.BURROW, of: facts(magmole_moves.BURROW), time }) == safe }
 }
+
+test "he digs only to where there is firm ground to come out on, and is told how high it lies" {
+    let (b, _, floor) = snake_at(7, 0.0, 0.0)
+    let at = [b.x, b.y - b.body().stand().to_f64(), b.z]
+    let went: u32 = 0
+    let short: u32 = 0
+    for i in 0..24 {
+        let yaw = i.to_f32() * std.f32.TAU / 24.0
+        let .Some((way, far)) = dug_way(at, yaw, 12.0, mut floor, Wood {}) else { short += 1; continue }
+        let end = [at[0] + (way.x * far).to_f64(), at[1] + (way.y * far).to_f64(), at[2] + (way.z * far).to_f64()]
+        let s = floor.bears(echospire.Above {}, end[0], end[1].to_f32() + 0.3, end[2])
+        assert s.some && s.wet <= 0.06 && (s.high.to_f64() - end[1]).abs() < 0.35
+        if far > 11.5 { went += 1 } else { short += 1 }
+    }
+    assert went > 3
+}
