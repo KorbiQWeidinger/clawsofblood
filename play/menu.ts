@@ -47,7 +47,7 @@ const Menu = (() => {
   };
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
-    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') { const was = title; was.replaceWith(title = who()); }
+    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') { const was = title; title = who(); title.style.opacity = was.style.opacity; was.replaceWith(title); }
   };
   const known = () => faces.get(Collection.worn());
   /** The name under the creature. */
