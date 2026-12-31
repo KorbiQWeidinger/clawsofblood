@@ -144,6 +144,8 @@ pub struct Flock {
     pub element: u32 = hoozap_moves.STORM
     /// Seconds since somebody last fought with the player.
     pub quiet: f32 = 1000.0
+    /// Seconds for which nobody starts a fight with him, because he has just got away from one.
+    pub respite: f32 = 0.0
 }
 
 /// Somebody who has fallen: who, at what level, by whom, and where.
@@ -400,7 +402,7 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.too_strong(me) { HUNTERS } else if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.too_strong(me) || f.respite > 0.0 { HUNTERS } else if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
     }
     all
 }
@@ -445,7 +447,9 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     let thinks = beat != f.beat
     f.beat = beat
     f.quiet += TICK
-    if thinks && g.ready && g.me.alive() && f.quiet > LULL && f.hunters(g, g.me.who) == 0 { f.call(g, beat) }
+    // Whoever strikes again is no longer left alone.
+    f.respite = if g.attack.time < 1.0 { 0.0 } else { f.respite - TICK }
+    if thinks && g.ready && g.me.alive() && f.quiet > LULL && f.respite <= 0.0 && f.hunters(g, g.me.who) == 0 { f.call(g, beat) }
     for i in 0..f.all.len() {
         if !f.all[i].ghost { f.all[i].me.element = f.element }
         f.all[i].me.rest(TICK)
@@ -485,6 +489,14 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         let mind = f.all[i].mind
         let foe = f.bird_of(g, mind.foe)
         if mind.foe == g.me.who && foe is .Some(o) { if apart(b, o) < 40.0 { f.quiet = 0.0 } }
+        if g.alone { f.all[i].mind.shaken = 0.0 }
+        if foe is .Some(o) && mind.foe == g.me.who && !g.alone && !f.all[i].ghost {
+            if f.all[i].mind.loses(b, o, g.attack.time < 4.0, TICK) {
+                f.respite = RESPITE
+                f.quiet = 1000.0
+            }
+        }
+        f.all[i].bird.toll = toll(if foe is .Some(o) { apart(b, o) } else { 1.0e3 })
         if f.all[i].me.wind >= me.glows() {
             f.all[i].me.wind = -1.0
             if foe is .Some(o) {

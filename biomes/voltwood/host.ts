@@ -615,6 +615,7 @@
       const f = fall();
       window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
       window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
+      window.Sound.felt?.(own);
       if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); }
     };
     const tick = (now: number) => {

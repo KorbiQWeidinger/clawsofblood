@@ -30,7 +30,7 @@
     const host = o.host, HERE = 3, gl = host?.gl ?? o.canvas.getContext('webgl2', { antialias: false, alpha: !!o.clear, powerPreference: 'high-performance' });
     if (!gl) throw Error('It needs WebGL 2, which this browser does not offer.');
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw Error('It needs floating point render targets, which this device does not offer.');
-    const module = await WebAssembly.compile(await (await fetch(`${o.base}cinderscar.wasm?${o.mark}`)).arrayBuffer());
+    const file = `${o.base}cinderscar.wasm?${o.mark}`, module = await (host ? host.load(file) : fetch(file).then(async r => WebAssembly.compile(await r.arrayBuffer())));
     const x = (await WebAssembly.instantiate(module, {})).exports as unknown as CinderscarModule; x.__wasm_call_ctors?.();
     const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;

@@ -82,6 +82,7 @@ var Sound = (() => {
     'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.strong': { id: 43, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.weak': { id: 44, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
+    'attack.fails': { id: 52, when: 'An attack that can’t work where somebody is, such as a wave under water', level: .9, strength: 1, metres: 5, gap: .3 },
     'mantis.sickle': { id: 45, when: 'The Flying Sickle', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.decoy': { id: 46, when: 'The Decoy Step', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.decoy-breaks': { id: 47, when: 'The copy of the Decoy Step breaks', level: .9, strength: .8, metres: 5, gap: .3 },
@@ -89,6 +90,12 @@ var Sound = (() => {
     'mantis.scythes': { id: 49, when: 'The Twin Scythes', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.grip': { id: 50, when: 'The Cold Grip', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.clear': { id: 51, when: 'The Clear Ice', level: .6, strength: .8, metres: 5, gap: .3 },
+    'wolf.shard-volley': { id: 58, when: 'The Shard Volley', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.frost-lunge': { id: 59, when: 'The Frost Lunge', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.frost-howl': { id: 60, when: 'The Frost Howl', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.glacier-bite': { id: 61, when: 'The Glacier Bite', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.shard-ring': { id: 62, when: 'The Shard Ring', level: .9, strength: .8, metres: 5, gap: .3 },
+    'wolf.whiteout': { id: 63, when: 'The Whiteout', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
     'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
     'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
@@ -101,14 +108,19 @@ var Sound = (() => {
     'magmole.burrow': { id: 32, when: 'The Burrow', level: .9, strength: .8, metres: 5, gap: .3 },
     'magmole.shell': { id: 33, when: 'The Basalt Shell', level: .9, strength: .8, metres: 5, gap: .3 },
     'magmole.quake': { id: 34, when: 'The Quake', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.charge': { id: 53, when: 'The Canyon Charge', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.ring': { id: 54, when: 'The Stone Ring', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.hammer': { id: 55, when: 'The Horn Hammer', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.step': { id: 56, when: 'The Rock Step', level: .9, strength: .8, metres: 5, gap: .3 },
+    'ram.fall': { id: 57, when: 'The Mountainfall', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
   const lasting: Record<string, SoundLasting> = {
     'forest.fall': { id: 10, when: 'Near a waterfall', level: .8, strength: 1, reach: 70 },
     'forest.wind': { id: 11, when: 'Wind in the leaves, louder in a gust', level: .55, strength: 0, reach: 70 },
-    'reef.surf': { id: 52, when: 'In Coralmere', level: .5, strength: 1, reach: 70 },
-    'cinder.lava': { id: 53, when: 'In Cinderscar', level: .5, strength: 1, reach: 70 },
+    'reef.surf': { id: 64, when: 'In Coralmere', level: .5, strength: 1, reach: 70 },
+    'cinder.lava': { id: 65, when: 'In Cinderscar', level: .5, strength: 1, reach: 70 },
   };
   const scenes: Record<string, SoundScene> = {
     forest: { id: 3, when: 'Exploring the forest', level: .6, often: { event: 'forest.owl', from: 35, to: 90, metres: [50, 160] } },
@@ -258,6 +270,9 @@ var Sound = (() => {
     return { source, gain, dull, side, set: 0 };
   };
 
+  // How much of the place is felt, 0 to 1: where another one takes over, less is heard now and then.
+  let home = 1;
+  const felt = (share: number) => { home = share; };
   const scene = (name: string) => {
     begin();
     if (!scenes[name]) return complain(`there is no scene "${name}"`);
@@ -274,7 +289,7 @@ var Sound = (() => {
       const next = () => {
         timer = window.setTimeout(() => {
           const [near, far] = often.metres ?? [events[often.event].metres, events[often.event].metres];
-          play(often.event, { metres: near + Math.random() * (far - near), pan: often.metres ? Math.random() * 2 - 1 : 0 });
+          if (Math.random() < home) play(often.event, { metres: near + Math.random() * (far - near), pan: often.metres ? Math.random() * 2 - 1 : 0 });
           next();
         }, 1000 * (often.from + Math.random() * (often.to - often.from)));
       };
@@ -331,5 +346,5 @@ var Sound = (() => {
     document.addEventListener('visibilitychange', settle);
   };
 
-  return { events, lasting, scenes, play, prepare, keep, scene, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
+  return { events, lasting, scenes, play, prepare, keep, scene, felt, mute, workshop, speakers, buffer, get muted() { return muted; }, get music() { return !!music; } };
 })();

@@ -190,6 +190,50 @@
       options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
     },
     {
+      title: 'Canyon Charge', word: 'canyon-charge', kind: 'Stone ram', first: 53, about: 'The stronger, the further he runs.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Run and ram', 'Two scrapes, hooves that get faster and faster, and a hard blow.']],
+    },
+    {
+      title: 'Stone Ring', word: 'stone-ring', kind: 'Stone ram', first: 54, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Slab after slab', 'A stamp, and stones shoot up all round. Later they slide back.']],
+    },
+    {
+      title: 'Horn Hammer', word: 'horn-hammer', kind: 'Stone ram', first: 55, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Horns on rock', 'He swings up, and his horns come down like a hammer on stone.']],
+    },
+    {
+      title: 'Rock Step', word: 'rock-step', kind: 'Stone ram', first: 56, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rising pillar', 'Rock grinds up out of the ground and locks. Later it grinds back down.']],
+    },
+    {
+      title: 'Mountainfall', word: 'mountainfall', kind: 'Stone ram', first: 57, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The mountain falls', 'The sky mutters, boulders howl down, and each one bursts on the ground.']],
+    },
+    {
+      title: 'Shard Volley', word: 'shard-volley', kind: 'Ice wolf', first: 58, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shard Volley', 'Six cracks in a row, six shards that whistle away and shatter.']],
+    },
+    {
+      title: 'Frost Lunge', word: 'frost-lunge', kind: 'Ice wolf', first: 59, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Frost Lunge', 'A crack that runs ahead over a frozen lake, and paws that glide over it.']],
+    },
+    {
+      title: 'Frost Howl', word: 'frost-howl', kind: 'Ice wolf', first: 60, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Frost Howl', 'The wolf howls, others answer from far away, and the cold runs out cracking.']],
+    },
+    {
+      title: 'Glacier Bite', word: 'glacier-bite', kind: 'Ice wolf', first: 61, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Glacier Bite', 'Ice creaks, jaws snap shut, and all of it breaks.']],
+    },
+    {
+      title: 'Shard Ring', word: 'shard-ring', kind: 'Ice wolf', first: 62, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shard Ring', 'A ring of glass, and shards that pass your ears again and again.']],
+    },
+    {
+      title: 'Whiteout', word: 'whiteout', kind: 'Ice wolf', first: 63, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
@@ -198,11 +242,11 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
-      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 52, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
+      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 64, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
       options: [['Calm sea', 'Small waves run up warm sand and draw back with a little foam.']],
     },
     {
-      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 53, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
+      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 65, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
       options: [['Below the crust', 'A dark roll, thick bubbles that burst, and cooling stone that crackles.']],
     },
   ];

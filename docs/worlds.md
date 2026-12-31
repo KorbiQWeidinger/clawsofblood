@@ -6,6 +6,8 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
 - The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
 - Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
 - Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
+- Every river lies in a valley: the land comes down to it one terrace after the other, each 14 to 26 m deep, so that lava is seen from the steps above it. A flat plain hid it in trenches. Stairs take up some of the walls, or the terraces would not hang together on foot.
+- A den's way out is level: it is looked at on its own, because a wall can pass between the places where a thing's footing is tested.
 
 ## Folders
 
@@ -82,7 +84,7 @@ In the game the biomes lie beside each other, and one flies from one to the next
 - **Toward a border every biome goes over to the common ground by itself.** `border.own` is 1 from 150 m inside and 0 for the last 12 m: heights go over to `border.ground`, and water, lava and chasms end. `border.stands` thins out what stands there. Each biome has one place in its code for each of both.
 - **The ground is cut at the line for each pixel**, and near it both sides paint the same moss, sand, ash or black sand. The shaders for that are in `border/shaders.blood`: `mixed` for what is painted, `apart` for skies and grading. In a biome's own shaders everything for the one world stands inside `#ifdef OPEN`.
 - **Light, sky and haze follow the camera, not the ground**: they go over within 150 m on either side, in the brightness of Voltwood. So do the sounds.
-- **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `solid`, `sky`, `smoke`, `over`, `glow` and `stop`. A guest is loaded 700 m before its border and sent away beyond 1500 m.
+- **`biomes/lands.ts` draws.** Voltwood's `host.ts` owns the picture. The other biomes are guests: their `host.ts` or `draw.ts` gets a `host` and gives back `solid`, `sky`, `smoke`, `over`, `glow` and `stop`. A guest is loaded 700 m before its border and sent away beyond 780 m; if it cannot be had, it is tried again after 5 s. It comes out of the haze: within the last part of the 560 m up to which it is drawn it fades into the haze of the biome one is in (`bAir`).
 - **The game asks each biome** for `spot(x, z)` (the ground and the water or lava on it), `SUMMIT`, `rising` and `pillars_in` (what nobody flies through). `play/land.blood` picks the biome. Nobody walks into lava or deep water.
 - **Its tests** are in `play/world_tests.blood`; `check.sh` runs them in the copy.
 

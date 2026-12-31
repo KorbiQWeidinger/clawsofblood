@@ -6,6 +6,8 @@ declare namespace Lands {
   /** What a biome that is a guest in the picture gets. */
   interface Host {
     gl: WebGL2RenderingContext;
+    /** Gets a module, or throws. */
+    load(url: string): Promise<WebAssembly.Module>;
     /** For the shaders, see WORLD in biomes/border/shaders.blood. */
     look: Float32Array;
     /** The camera's numbers as Voltwood has them, after whoever is followed has changed them. */
@@ -42,18 +44,19 @@ declare namespace Lands {
     readonly growing: number;
   }
   /** Where the files of the biomes are. */
-  interface Files { border: string; coralmere: string; cinderscar: string; mark: string }
+  interface Files { border: string; coralmere: string; cinderscar: string; mark: string; /** A file is not there any more. */ gone(): void }
 }
 interface Window { Lands?: Lands.Files }
 
 const VOLTWOOD = 1, CORALMERE = 2, CINDERSCAR = 3;
 
 const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<Lands.World> => {
-  const x = (await WebAssembly.instantiate(await WebAssembly.compile(await (await fetch(files.border)).arrayBuffer()), {})).exports as unknown as BorderModule;
+  const load: Lands.Host['load'] = async url => { const r = await fetch(url); if (!r.ok) { if (r.status === 404) files.gone(); throw Error(`${url}: ${r.status}`); } return WebAssembly.compile(await r.arrayBuffer()); };
+  const x = (await WebAssembly.instantiate(await load(files.border), {})).exports as unknown as BorderModule;
   x.__wasm_call_ctors?.();
   const at = x.blood_alloc(96 * 4, 16) as At<Float32Array>, look = new Float32Array(112);
   // A guest is sent for when its border comes this near, seen from here on, and sent home when it is far away again.
-  const SOON = 700, SEEN = 560, GONE = 1500, MIXED = 150;
+  const SOON = 700, SEEN = 560, GONE = 780, MIXED = 150;
   // Where the sun or moon of each biome stands, and how bright it is; the same as in biomes/border/shaders.blood.
   const WAYS = [[.1896, .4190, -.8880, 1], [.6188, .3593, -.6986, .9], [-.4402, .1501, -.8853, .5]];
   const inside = [0, 0, 0], shares = [0, 0, 0];
@@ -69,8 +72,8 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
     return s;
   };
   const reach = (biome: number) => SEEN + (1000 - SEEN) * shares[biome - 1];
-  const host: Lands.Host = { gl, look, lens: () => lens, side, reach };
-  type Place = { biome: number; guest?: Lands.Guest & { stop(): void }; coming: boolean; bring(): Promise<Lands.Guest & { stop(): void }> };
+  const host: Lands.Host = { gl, load, look, lens: () => lens, side, reach };
+  type Place = { biome: number; guest?: Lands.Guest & { stop(): void }; coming: boolean; /** When to try again, after it could not be had. */ again?: number; bring(): Promise<Lands.Guest & { stop(): void }> };
   const places: Place[] = [
     { biome: CORALMERE, coming: false, bring: async () => (await Coralmere(gl.canvas as HTMLCanvasElement, files.coralmere, files.mark, false, host)).guest! },
     { biome: CINDERSCAR, coming: false, bring: async () => (await window.Cinderscar({ canvas: gl.canvas as HTMLCanvasElement, base: files.cinderscar, mark: files.mark, host })).guest! },
@@ -92,7 +95,7 @@ const Lands = async (gl: WebGL2RenderingContext, files: Lands.Files): Promise<La
       look.set(way.map(v => v / long), 108); look[111] = Math.max(inside[1], inside[2]) > -SEEN && inside[0] < 1000 ? 1 : 0;
       for (const p of places) {
         const far = -inside[p.biome - 1];
-        if (!p.guest && !p.coming && far < SOON) { p.coming = true; p.bring().then(g => { p.guest = g; p.coming = false; }, e => { console.error(e); }); }
+        if (!p.guest && !p.coming && far < SOON && performance.now() > (p.again ?? 0)) { p.coming = true; p.bring().then(g => { p.guest = g; p.coming = false; }, e => { console.error(e); p.coming = false; p.again = performance.now() + 5000; }); }
         if (p.guest && far > GONE) { p.guest.stop(); p.guest = undefined; }
         if (p.guest) { Object.assign(p.guest.cam, { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }); p.guest.clock = clock; p.guest.instant = instant; p.guest.Q.detail = detail; }
       }

@@ -8,6 +8,12 @@ const BACK: f32 = 6.0
 /// The same while he has a target, and how fast it swings after him then and otherwise.
 const SOON: [f32; 2] = [0.6, 1.6]
 const SWINGS: [f32; 2] = [4.2, 6.5]
+/// In a fight it steps back and looks through a longer lens. He stays as large as he was, and whoever is further away grows
+/// against him. It begins when the other one is so far from him, and is all there at the second distance, in metres; then it
+/// stands so many times as far away, but never further than the last number says.
+const LONG: [f32; 2] = [4.0, 16.0]
+const LONGEST: f32 = 2.1
+const FURTHEST: f32 = 11.5
 /// How far down and up one can look.
 const STEEP: [f32; 2] = [-1.35, 1.25]
 /// The closest and the farthest, in parts of the usual distance.
@@ -35,10 +41,16 @@ pub struct Camera {
     /// Whether he has a target, which the view must not lose, and how much of that is reached.
     pub fights: bool = false
     keen: f32 = 0.0
+    /// How far away that target is, how long the lens is now, and how much of the way back is free, from 0 to 1.
+    pub apart: f32 = 0.0
+    long: f32 = 1.0
+    pub free: f32 = 1.0
     /// How much he is on the ground, eased.
     pub foot: f32 = 0.0
     /// Half the height of the picture at one metre.
     pub wide: f32 = 0.60
+    /// The same without the long lens.
+    open: f32 = 0.60
     pub right: math.Vec3 = math.Vec3 { x: 1.0, y: 0.0, z: 0.0 }
     pub up: math.Vec3 = math.Vec3 { x: 0.0, y: 1.0, z: 0.0 }
     pub back: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 1.0 }
@@ -86,8 +98,14 @@ pub fn Camera.follow(mut c: Camera, b: Bird, look: [f32; 2], aspect: f32, dt: f3
     c.far += (mix(mix(4.3, 5.6, fast), 3.4, c.foot) * further(b.body().large) * std.f32.max(1.0, 1.12 / std.f32.max(aspect, 0.3)) - c.far) * ease(2.5, dt)
     c.zoom = std.f32.clamp(c.zoom, ZOOM[0], ZOOM[1])
     c.zoomed += (c.zoom - c.zoomed) * ease(9.0, dt)
-    c.wide += (mix(0.56, 0.80, fast) - c.wide) * ease(2.5, dt)
-    c.place(b, c.yaw, c.tilt, c.roll, c.far * c.zoomed, [0.0, c.above()])
+    let long = if c.fights { mix(1.0, LONGEST, smooth(LONG[0], LONG[1], c.apart)) } else { 1.0 }
+    long = std.f32.max(1.0, std.f32.min(long, FURTHEST * further(b.body().large) / std.f32.max(c.far * c.zoomed, 1.0)))
+    c.long += (long - c.long) * ease(1.8, dt)
+    // With something close behind it there is no room to step back, and he would fill the picture.
+    let lens = mix(1.0, c.long, c.free)
+    c.open += (mix(0.56, 0.80, fast) - c.open) * ease(2.5, dt)
+    c.wide = c.open / lens
+    c.place(b, c.yaw, c.tilt, c.roll, c.far * c.zoomed * c.long, [0.0, c.above()])
 }
 
 /// He sits a little below the middle, so that the way ahead is free.
@@ -112,7 +130,7 @@ priv fn Camera.face(mut c: Camera, b: Bird, k: f32, far: f32, round: f32, off: [
     // The shorter way round from where it looks now.
     let way = b.yaw + round - c.yaw
     let way = way - std.f32.round(way / std.f32.TAU) * std.f32.TAU
-    c.place(b, c.yaw + way * k, mix(c.tilt, -0.04, k), c.roll * (1.0 - k), mix(c.far * c.zoomed, far, k), [off[0] * k, mix(c.above(), off[1], k)])
+    c.place(b, c.yaw + way * k, mix(c.tilt, -0.04, k), c.roll * (1.0 - k), mix(c.far * c.zoomed * c.long, far, k), [off[0] * k, mix(c.above(), off[1], k)])
 }
 
 fn Camera.place(mut c: Camera, b: Bird, yaw: f32, up: f32, roll: f32, far: f32, off: [f32; 2]) {

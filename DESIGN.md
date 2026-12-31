@@ -20,7 +20,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 - **Creature**: Hoozap, the thunder owl. Every player's Hoozap looks a little different, and a few are rare.
 - **Biomes**: Voltwood, an endless magical forest on islands of rock above a sea of mist; Coralmere, a lagoon at first light; Cinderscar, steps of basalt with rivers of lava. They lie beside each other in one world, and ground, plants, light and sound change gradually over about 300 m (Korbi agreed, 31 December 2026).
-- **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs some stamina, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
+- **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs a little stamina, much more with an enemy near, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. In the air up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
 - **Every asset has its own page**, and one list leads to all of them.
@@ -41,6 +41,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - a wild creature for Voltwood: Joltlynx, the lightning lynx. **Decided**: its picture and which moves it has, three of its own and four shared with Hoozap. **Proposed**, to be seen on pages of its own: all numbers, its four rare looks and its sounds. It is not in the game yet
 - a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 - a creature for Rimefall: Preysicle, the ice mantis, of the type Frost. **Decided**: its picture, that it has one form, and its six moves by name and idea. **Proposed**, to be seen on pages of its own: all numbers, the levels of the two later moves, its four rare looks and its sounds. It is not in the game yet
+- an ice wolf in three forms, picked by Korbi as a picture on 31 December 2026, of the type Frost and at home in Rimefall. **Proposed**, to be seen on pages of its own: the names Flurrup, Fenrime and Howlstice, evolving at levels 15 and 40, and the numbers of its six attacks. It is not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -120,12 +121,12 @@ flowchart LR
 **Decided**:
 
 - Three circles at the top right, in this order: **level, stamina, health**.
-- Each circle has a number in it and a ring round it. The ring shows how much is there: experience towards the next level, stamina left, health left.
+- Each circle has a number in it and a ring round it, and at the ring a small sign: an arrow up for the level, a flash for stamina, a drop for health. (The signs are Claude's choice.) The ring shows how much is there: experience towards the next level, stamina left, health left.
 - The circles show the health and stamina that are left as real numbers, such as 14, never "x of y" (Korbi, 30 December 2026). The most there can be is in the menu.
 - In the menu your creature stands above bars instead of circles, and there the numbers read x/y.
 - The menu does not pause the game. While it is open the computer flies your creature by the rules of the wild ones, and in a fight it mostly loses, see [Fighting](#fighting).
 - Online a slight, steady light in the yellow of the level on a short piece of the picture's edge shows the way to the closest player. A switch in the menu turns it off.
-- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
+- A flying enemy that comes near shows its level and health in a small circle above it for about three seconds, one enemy at a time, and again when it is hit. It lights up white and red while its owner glows before a strike, and an enemy who is not your target gets a circle for that moment. The circle of the enemy you fight stays: when he is out of the picture it waits at the screen's edge on his side.
 
 This replaces the two curved particle bars.
 
@@ -201,10 +202,12 @@ This replaces the wheel and switching in the middle of a fight.
 - **The advantage is small** (Korbi, 31 December 2026): a strong hit takes 1.25 times as much, a weak one 0.8 times.
 - **A hit shows it** (Korbi, 31 December 2026): the circle of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
 - **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
+- **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Every creature always has at least one that works. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
 
 **Proposed**
 
 - A creature and all its attacks have one type, and nothing is added for an attack of one's own type.
+- A failed attack costs a quarter of its stamina. Tsunami fails deeper than 1 metre under water and from 6 metres above the ground or the water. Shots work everywhere.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:
@@ -222,12 +225,15 @@ This replaces the wheel and switching in the middle of a fight.
 - The two attack buttons are Q and E, the left and right mouse button, X and Y on a controller, and a tap and a flick up of the right thumb. Two alone is the Thunder Jump, because evading can't wait for a second press. One is Feather Volley, one-one Storm Burst, and one-one-two ends in Lightning Strike, the strongest. After the first press Hoozap raises his wings and waits 0.3 seconds for the next one, and with much speed a quarter of a second. The Thunder Jump and the Lightning Strike begin right at their press.
 - Of the 20 stamina at level 1 Feather Volley costs 3, Storm Burst 4.8, Thunder Jump 5.6 and Lightning Strike 7.6. These prices stay the same when the stamina grows.
 - The Thunder Jump goes 10.5 metres, takes 0.9 seconds from coming apart to being whole again and does 25% of the attack value as damage. It hits a still target close by 19 times out of 20, and less often the further away it is and the faster it crosses. Nothing can hit Hoozap during the jump.
+- **Both are well in the picture in a fight.** The camera then goes back and looks through a longer lens, the further away the enemy, the longer. So he looks about half again as large, and your own creature stays as large as it was. Wild creatures always have a soft light behind them, so that they stand out against dark trees.
+- **Beating the wings costs a twelfth of the usual while no enemy is near**, and about half of it with one beside you. So you come into a fight rested.
+- **Running away is a real way out.** Steer away from the enemy for a third of a second and neither view nor wings turn back to him, until you turn to him again. Whoever flies away without striking is let go after about 6 seconds, sooner with 24 metres between them, and for 30 seconds no wild one comes for him, unless he strikes. Running gives no experience.
 - Creatures the computer steers always glow before they strike, for 0.6 seconds and a third longer before the Lightning Strike. That is your cue: during the Thunder Jump nothing can hit you.
 - A little more than half of the wild Hoozaps are bold and go for strangers by themselves, other families as well as you. The others keep their distance and fight back when they are hit. Below a quarter of its health one may lose heart and flee for a few seconds.
 - **The first enemies are easy.** At level 1 a wild one has 60% of its health and never dodges or flees. Until you are level 3, those of a higher level than yours only fight back. From level 4 on a wild one has all its health, and it dodges and flees more often with each level.
-- **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its circle stays on, the camera looks toward it, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges.
-- When nobody has fought you for 12 seconds, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
-- At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes, 4 to 6 seconds, an enemy flies calmly on ahead of you, a little slower than you, so that you get your chance. They fight about 12 metres above the ground, so that nobody has to beat his wings all the time.
+- **In a fight you keep one enemy as your target**: the one you strike at, else the one that goes for you. Its circle stays on, the camera looks toward it, also up and down, Hoozap turns toward it by himself, and attacks find it further to the side. Standing on the ground he turns to face it. Your hand always wins: while you steer nothing helps, and steering away from it still dodges.
+- When nobody has fought you for 12 seconds and you have not just run away, the nearest bold one within 300 metres comes for you. Whoever has just come into the world is left alone for 7 seconds.
+- At most two go for the same one, below level 3 only one goes for a player and leaves more time between its strikes, and never do two strike at the same moment. Between its strikes, 4 to 6 seconds, an enemy flies calmly on 7 to 8 metres ahead of you, swinging from side to side, so that you get your chance. They fight about 12 metres above the ground, so that nobody has to beat his wings all the time.
 - Health comes back by itself, 10 seconds after the last hit for you and 40 seconds after it for the wild ones.
 - While the menu is open the computer fights for you. Four of five wild ones win against it, always the same ones, so opening the menu again changes nothing. Against those it flies on calmly, does not dodge, gets no health back, and the hit that could finish the other one misses. Against the fifth it is the other way round. If you only let go of the controls Hoozap never strikes, so he never wins. Fights between players have no such rule.
 - Whoever loses all health is struck by lightning and falls apart into light. The one you beat joins your collection. One beaten by another wild one is nobody's.
@@ -380,6 +386,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | Joining friends | By link | Swapping long invite codes |
 | Types | Storm, water, fire, frost and stone; each beats two and loses to two | ~~Seven: fire, ice, water, nature, storm, shadow and light~~; types for style only; none |
 | How much types matter | Little: 1.25 times and 0.8 times | 1.5 times and two thirds |
+| Attacks and places | An attack that can't work where you are fails and costs little | A bonus for each biome |
 | Defeat | Lives per species, one for each defeated enemy of it | ~~The animal that died is lost until you beat one again~~; keep only the unlocked animals; restart at half your level; respawn as the same animal; start over completely |
 | Variants | A collection of exactly those you beat; each is a life, and a death removes a random one | |
 | Switching animals | Only in the menu and only outside fights | ~~Any time, even mid-fight, for stamina~~; only after a defeat |

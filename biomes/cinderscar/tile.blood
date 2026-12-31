@@ -193,7 +193,8 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
     let mid = ring[0].add(ring[1]).add(ring[2]).add(ring[3]).add(ring[4]).add(ring[5]).scale(1.0 / 6.0)
     let cut: f32 = if fine { 0.055 + 0.05 * rnd(q, r, s + 2) } else { 0.0 }
     for k in 0..6 {
-        let g = f.shine(c, wx[k], ring[k].y, wz[k])
+        // A head is lit from the side at most: the lava lies below it.
+        let g = 0.55 * f.shine(c, wx[k], ring[k].y, wz[k])
         let one = Corner { pos: ring[k], nor: up, color, kind: TOP, sky: open, glow: g, sun: lit, u: 1.0 }
         if fine {
             let side = ring[k].sub(mid)
@@ -218,7 +219,7 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
         let lean = unit3(nor.add(v3(b.x - a.x, 0.0, b.z - a.z).scale(0.20 * (rnd(q * 6 + k.to_i64(), r, s + 3) - 0.5))))
         let deep = std.f32.max(ya, yb) - low[k]
         let foot = open * mix(0.85, 0.42, sat(deep / 5.0))
-        let one = Corner { pos: a, nor: lean, color: color.scale(0.88), kind: WALL, sky: open, sun: lit }
+        let one = Corner { pos: a, nor: lean, color: color.scale(0.80), kind: WALL, sky: open, sun: lit }
         let gt = f.shine(c, (wx[k] + wx[n]) * 0.5, a.y, (wz[k] + wz[n]) * 0.5)
         let gb = f.shine(c, (wx[k] + wx[n]) * 0.5, low[k], (wz[k] + wz[n]) * 0.5)
         let sb = if deep > 1.5 { lit * sunlit(c.x, low[k] + 0.5, c.z) } else { lit }

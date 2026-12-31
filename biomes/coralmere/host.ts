@@ -57,8 +57,8 @@ const Coralmere = async (canvas: HTMLCanvasElement, base: string, mark: string, 
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw Error('floating point render targets are needed, which this device does not offer');
   // See docs/worlds.md, Traps: without it every flat value costs dearly on Apple's chips.
   const early = gl.getExtension('WEBGL_provoking_vertex'); early?.provokingVertexWEBGL(early.FIRST_VERTEX_CONVENTION_WEBGL);
-  const reply = await fetch(`${base}coralmere.wasm?${mark}`); if (!reply.ok) throw Error(`coralmere.wasm: ${reply.status}`);
-  const compiled = await WebAssembly.compile(await reply.arrayBuffer()), x = (await WebAssembly.instantiate(compiled, {})).exports as unknown as CoralmereModule;
+  const file = `${base}coralmere.wasm?${mark}`, got = async () => { const reply = await fetch(file); if (!reply.ok) throw Error(`coralmere.wasm: ${reply.status}`); return WebAssembly.compile(await reply.arrayBuffer()); };
+  const compiled = await (host ? host.load(file) : got()), x = (await WebAssembly.instantiate(compiled, {})).exports as unknown as CoralmereModule;
   x.__wasm_call_ctors?.();
   const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;

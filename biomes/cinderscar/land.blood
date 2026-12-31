@@ -49,23 +49,35 @@ priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
     Line { far: a / std.f32.max(g, 0.42 / size.to_f32()), gx: gx / g, gz: gz / g }
 }
 
-/// How high the land is at a place, counted in terraces, before it is cut into steps.
-pub fn rise(x: f64, z: f64) -> f32 { std.f32.max(0.0, 1.25 + 3.1 * fbm(x / 210.0, z / 210.0, 3, WORLD + 1)) }
+/// How high the land is far from any river, counted in terraces, before it is cut into steps. Here and there a butte
+/// stands two terraces above the rest.
+pub fn rise(x: f64, z: f64) -> f32 {
+    let butte = 2.0 * step01(0.30, 0.34, noise2(x / 95.0, z / 95.0, WORLD + 7))
+    std.f32.max(0.0, 2.3 + 3.6 * fbm(x / 170.0, z / 170.0, 3, WORLD + 1)) + butte
+}
+
+/// Half the width of the river nearest to a place, in metres. Rivers are narrow for long stretches and widen into flats.
+priv fn half_river(x: f64, z: f64) -> f32 { 4.4 + 3.4 * step01(-0.15, 0.35, noise2(x / 120.0, z / 120.0, WORLD + 23)) }
 
 /// The land at a place. `loose` is how far this column goes its own way, from -1 to 1: it frays every edge.
 pub fn lie(x: f64, z: f64, loose: f32) -> Lie {
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
     let m = line(x, z, 170.0, WORLD + 40, 0.12)
     let road = step01(6.5, 3.6, m.far.abs())
-    let half = 5.6 + 3.4 * noise2(x / 70.0, z / 70.0, WORLD + 23)
+    let half = half_river(x, z)
     let lava = half - r.far.abs() + 0.7 * loose
-    // Terraces: the land is level, then goes up a whole step, either at once or as a long flight of stairs.
-    let c = rise(x, z)
-    let ease = step01(0.02, 0.42, noise2(x / 52.0, z / 52.0, WORLD + 3))
-    let slope = mix(mix(0.012, 0.40, ease), 0.5, road)
+    // Every river lies in a valley: the land comes down to it one terrace after the other, so that lava is seen from the
+    // steps above it. A terrace is 14 to 26 metres deep, and the first wall often stands right at the lava.
+    let deep = 20.0 + 6.0 * noise2(x / 60.0, z / 60.0, WORLD + 8)
+    let first = 0.15 + 0.6 * step01(-0.2, 0.3, noise2(x / 80.0, z / 80.0, WORLD + 9))
+    let c = std.f32.min(rise(x, z), std.f32.max(0.0, first + (r.far.abs() - half) / deep))
+    let ease = step01(-0.24, 0.12, noise2(x / 52.0, z / 52.0, WORLD + 3))
+    let slope = mix(mix(0.012, 0.34, ease), 0.5, road)
     let up = c + loose * 0.022 * (1.0 - road)
     let k = std.f32.floor(up)
     let high = BANK + STEP * (k + sat((up - k - 0.5) / (2.0 * slope) + 0.5))
+    // Low benches breaks wide flat land; one walks up their rim.
+    high += 1.5 * step01(0.02, 0.20, noise2(x / 58.0, z / 58.0, WORLD + 6)) * (1.0 - road)
     // Toward a river the columns are broken off lower and lower, sometimes over a few metres, sometimes all at once.
     let shore = 0.6 + 8.0 * step01(-0.10, 0.45, noise2(x / 34.0, z / 34.0, WORLD + 24))
     let near = sat((-lava + loose * 1.1) / shore)
@@ -97,34 +109,36 @@ pub struct Spill {
 }
 
 /// The grid on which spills are looked for, and the furthest any of one lies from its field.
-priv const SPRING: f64 = 62.0
+priv const SPRING: f64 = 44.0
 priv const COURSE: f64 = 48.0
+/// How far apart the lips of two spills are at least.
+priv const BESIDE: f64 = 16.0
 
 /// Whether [[lie]] has lava at a place, for less work.
 priv fn molten(x: f64, z: f64) -> bool {
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
-    let lava = 5.6 + 3.4 * noise2(x / 70.0, z / 70.0, WORLD + 23) - r.far.abs()
+    let lava = half_river(x, z) - r.far.abs()
     if lava <= 0.0 || lava <= 26.0 * (1.0 - border.own(border.CINDERSCAR, x, z)) { return false }
     step01(6.5, 3.6, line(x, z, 170.0, WORLD + 40, 0.12).far.abs()) <= 0.5
 }
 
 /// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it. Its pool and its lip lie
-/// within 26 metres of the place that is drawn by lot, so for a rectangle farther away than `ASIDE` there is nothing to look for.
-priv const ASIDE: f64 = 36.0
+/// within 36 metres of the place that is drawn by lot, so for a rectangle farther away than `ASIDE` there is nothing to look for.
+priv const ASIDE: f64 = 46.0
 priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Spill> {
-    if rnd(i, j, WORLD + 100) > 0.80 { return .None }
+    if rnd(i, j, WORLD + 100) > 0.96 { return .None }
     let x = (i.to_f64() + rnd(i, j, WORLD + 101).to_f64()) * SPRING
     let z = (j.to_f64() + rnd(i, j, WORLD + 102).to_f64()) * SPRING
     if x < x0 - ASIDE || x > x1 + ASIDE || z < z0 - ASIDE || z > z1 + ASIDE { return .None }
     // Down to the nearest river.
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
-    if r.far.abs() > 24.0 { return .None }
+    if r.far.abs() > 34.0 { return .None }
     let side: f32 = if r.far > 0.0 { 1.0 } else { -1.0 }
     let ox = -r.gx * side
     let oz = -r.gz * side
     let far: f64 = 0.0
     let edge: f64 = -1.0
-    while far < 26.0 {
+    while far < 36.0 {
         if molten(x + ox.to_f64() * far, z + oz.to_f64() * far) {
             edge = far
             break
@@ -134,7 +148,7 @@ priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<S
     if edge < 0.0 { return .None }
     let lx = x + ox.to_f64() * edge
     let lz = z + oz.to_f64() * edge
-    let width = 1.5 + 1.3 * rnd(i, j, WORLD + 103)
+    let width = 2.3 + 2.0 * rnd(i, j, WORLD + 103)
     let long = 9.0 + 6.0 * rnd(i, j, WORLD + 104)
     let px = lx - (ox * long).to_f64()
     let pz = lz - (oz * long).to_f64()
@@ -142,7 +156,7 @@ priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<S
     if y < 5.5 { return .None }
     // The ground around the pool and the channel is about as high as they are, so nothing is dammed up in the open.
     for q in 0..6 {
-        let a = around(q.to_f32() / 6.0 * std.f32.TAU).scale(width + 3.0)
+        let a = around(q.to_f32() / 6.0 * std.f32.TAU).scale(width * 0.5 + 3.8)
         let l = lie(px + a.x.to_f64(), pz + a.z.to_f64(), 0.0)
         if (l.high - y).abs() > 1.6 || l.road > 0.0 || l.lava > -1.0 { return .None }
     }
@@ -151,7 +165,7 @@ priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<S
     }
     // It needs a river below that is wide enough to take it.
     if lie(lx + (ox * 3.5).to_f64(), lz + (oz * 3.5).to_f64(), 0.0).lava < 1.2 { return .None }
-    .Some(Spill { x: px, z: pz, r: width * 0.5 + 1.6, y: y - 0.35, lx, lz, ox, oz, width })
+    .Some(Spill { x: px, z: pz, r: width * 0.5 + 2.3, y: y - 0.35, lx, lz, ox, oz, width })
 }
 
 /// All spills that touch a rectangle.
@@ -164,9 +178,14 @@ pub fn spills_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spill> {
                 if std.f64.max(s.x, s.lx) + m < x0 || std.f64.min(s.x, s.lx) - m > x1 || std.f64.max(s.z, s.lz) + m < z0 || std.f64.min(s.z, s.lz) - m > z1 { continue }
                 // Near another biome no lava springs up.
                 if border.OPEN && border.within(border.CINDERSCAR, s.x, s.z) < border.WHOLE + COURSE.to_f32() { continue }
-                // Two that come too close would run into each other; the first one stays.
+                // Two that come too close would run into each other; the first one stays, whatever rectangle is asked for.
                 let alone = true
-                for o in out { if (o.lx - s.lx).abs() + (o.lz - s.lz).abs() < 16.0 { alone = false } }
+                for v in std.f64.floor((s.lz - BESIDE - COURSE) / SPRING).to_i64()..=j {
+                    for u in std.f64.floor((s.lx - BESIDE - COURSE) / SPRING).to_i64()..=std.f64.floor((s.lx + BESIDE + COURSE) / SPRING).to_i64() {
+                        if !alone || v == j && u >= i { break }
+                        if spill_at(u, v, s.lx - BESIDE, s.lz - BESIDE, s.lx + BESIDE, s.lz + BESIDE) is .Some(o) { if (o.lx - s.lx).abs() + (o.lz - s.lz).abs() < BESIDE { alone = false } }
+                    }
+                }
                 if alone { out.push(s) }
             }
         }
