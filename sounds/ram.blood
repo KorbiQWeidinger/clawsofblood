@@ -1,0 +1,120 @@
+/// The ram's own five attacks. They begin with their attack and follow the times of creatures/pebbleat/moves: his run begins after
+/// 0.45 s and gets faster all the time; the slabs shoot up after 0.42 s and sink after 1.67 s; his horns come down after 0.58 s;
+/// the pillar rises from 0.32 s on, stands after 0.78 s and sinks from 3.30 s to 4.40 s; the boulders land from 0.95 s to 2.30 s.
+/// His Rock Toss and his Quake are Magmole's, see stone.blood.
+namespace sounds
+
+/// One hoof on stone: a short knock with a little weight behind it.
+priv fn Desk.hoof(mut d: Desk, mut dice: Dice, at: f32, weight: f32, gain: f32, pan: f32) {
+    d.clack(mut dice, at, 0.45 + 0.3 * weight, gain, pan)
+    d.drum(at, 170.0, 70.0, 0.13, 0.7 * weight * gain, 0.4, pan, 0.15)
+}
+
+/// Two scrapes, then hooves that follow each other faster and faster, and the blow at the end. `strength` is how far he runs.
+priv fn run_and_ram(strength: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.0, rate, false)
+    let far = mix(2.0, 14.0, strength)
+    for k in 0..2 { d.grind(mut dice, 0.06 + 0.17 * k.to_f32(), 0.13, 420.0, 210.0, 110.0, 0.9, 0.02, 0.07) }
+    // The same run as in canyon_charge.blood: 5 metres a second, and 13 more every second.
+    let gone: f32 = 0.0
+    let k: u32 = 0
+    while gone < far {
+        let t = 0.45 + (std.f32.sqrt(25.0 + 26.0 * gone) - 5.0) / 13.0
+        d.hoof(mut dice, t, 0.6 + 0.4 * gone / 14.0, 0.55 + 0.5 * gone / 14.0, if k % 2 == 0 { -0.25 } else { 0.25 })
+        gone += if k % 2 == 0 { 0.45 } else { 1.0 }
+        k += 1
+    }
+    let ends = 0.45 + (std.f32.sqrt(25.0 + 26.0 * far) - 5.0) / 13.0
+    let hits = std.f32.max(0.50, ends - 0.16)
+    let hard = mix(0.5, 1.0, strength)
+    d.rush(mut dice, 0.45, ends - 0.45 + 0.1, 160.0, 620.0, 0.7, 0.85, 1.3 * hard, 0.0, 0.0)
+    d.clack(mut dice, hits, 1.0, 1.7 * hard, 0.0)
+    d.clack(mut dice, hits + 0.012, 0.6, 1.1 * hard, 0.2)
+    d.drum(hits, 230.0, 44.0, 0.70, 1.7 * hard, 0.9, 0.0, 0.3)
+    d.rubble(mut dice, hits + 0.03, hits + 1.0, 18, 0.5, 0.8 * hard)
+    d.grind(mut dice, ends, 0.32, 260.0, 120.0, 80.0, 0.8, 0.03, 0.22)
+    d
+}
+
+/// A stamp, and stone after stone shoots up all round. Then they slide back into the ground.
+priv fn ring_of_slabs(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.2, rate, false)
+    d.rush(mut dice, 0.12, 0.30, 200.0, 520.0, 0.8, 0.85, 0.9 * force, 0.0, 0.0)
+    d.drum(0.42, 200.0, 50.0, 0.60, 1.6 * force, 0.8, 0.0, 0.3)
+    for k in 0..11 {
+        let turn = k.to_f32() * 0.571
+        let size = dice.between(0.55, 1.0)
+        d.clack(mut dice, 0.425 + 0.018 * k.to_f32(), size, 0.75 * force, 0.9 * std.f32.sin(turn))
+    }
+    d.grind(mut dice, 0.43, 0.26, 150.0, 480.0, 75.0, 1.3 * force, 0.01, 0.10)
+    d.rubble(mut dice, 0.62, 1.6, 16, 0.4, 0.55 * force)
+    d.grind(mut dice, 1.67, 0.75, 170.0, 80.0, 30.0, 0.6 * force, 0.12, 0.35)
+    d
+}
+
+/// He swings up, and his horns come down on the rock like a hammer on an anvil of stone.
+priv fn horns_come_down(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.0, rate, false)
+    d.rush(mut dice, 0.30, 0.29, 260.0, 1300.0, 0.7, 0.9, 1.6 * force, 0.0, 0.0)
+    d.clack(mut dice, 0.58, 0.75, 1.9 * force, -0.1)
+    d.clack(mut dice, 0.588, 1.0, 1.7 * force, 0.1)
+    d.drum(0.58, 280.0, 38.0, 1.10, 2.0 * force, 1.0, 0.0, 0.35)
+    // The ground bursts in a star: a few cracks, each to another side.
+    for k in 0..6 {
+        let size = dice.between(0.15, 0.5)
+        d.clack(mut dice, 0.61 + 0.022 * k.to_f32(), size, 0.85 * force, 0.36 * k.to_f32() - 0.9)
+    }
+    d.grind(mut dice, 0.60, 0.50, 130.0, 62.0, 34.0, 1.3 * force, 0.02, 0.40)
+    d.rubble(mut dice, 0.72, 2.3, 26, 0.6, 0.9 * force)
+    d
+}
+
+/// Rock grinds up out of the ground, higher and higher, and locks. It stands in silence, then it grinds back down.
+priv fn pillar_rises(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(5.0, rate, false)
+    d.drum(0.32, 160.0, 46.0, 0.50, 1.3 * force, 0.8, 0.0, 0.25)
+    d.clack(mut dice, 0.32, 0.9, 1.2 * force, 0.0)
+    d.grind(mut dice, 0.32, 0.48, 85.0, 330.0, 42.0, 2.0 * force, 0.03, 0.04)
+    d.clack(mut dice, 0.79, 1.0, 1.3 * force, 0.0)
+    d.drum(0.79, 130.0, 60.0, 0.35, 0.9 * force, 0.3, 0.0, 0.25)
+    d.rubble(mut dice, 0.45, 1.9, 22, 0.5, 0.75 * force)
+    d.grind(mut dice, 3.32, 1.08, 170.0, 62.0, 26.0, 1.1 * force, 0.30, 0.10)
+    d.drum(4.40, 110.0, 48.0, 0.40, 0.8 * force, 0.3, 0.0, 0.25)
+    d.rubble(mut dice, 4.38, 4.8, 8, 0.4, 0.4 * force)
+    d
+}
+
+/// The sky mutters, boulders howl down one after the other, and each one bursts on the ground.
+priv fn mountain_falls(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(4.8, rate, false)
+    d.grind(mut dice, 0.10, 2.2, 48.0, 66.0, 15.0, 1.4 * force, 0.60, 0.80)
+    for k in 0..9 {
+        let at = 0.95 + 0.16875 * k.to_f32()
+        // Three at a time, the first of each three the heaviest.
+        let own = if k % 3 == 0 { 1.0 } else { 0.68f32 }
+        let side = if k % 3 == 0 { 0.0 } else if k % 3 == 1 { -0.6 } else { 0.6f32 }
+        d.rush(mut dice, at - 0.42, 0.42, 1500.0, 300.0, 0.6, 0.94, 0.9 * own * force, side, 0.0)
+        d.drum(at, 220.0 + 30.0 * side, 42.0, 0.60, 1.35 * own * force, 0.9, side, 0.35)
+        let size = dice.between(0.75, 1.0)
+        d.clack(mut dice, at, size, 1.1 * own * force, side)
+        d.rubble(mut dice, at + 0.04, at + 0.9, 7, 0.55, 0.6 * own * force)
+    }
+    d.rubble(mut dice, 2.4, 4.3, 24, 0.6, 0.7 * force)
+    d
+}
+
+/// Sound `id` of the ram, in the order of his book: 0 Canyon Charge, 1 Stone Ring, 2 Horn Hammer, 3 Rock Step, 4 Mountainfall.
+pub fn ram_attack(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let force = mix(0.6, 1.1, strength)
+    let dice = Dice.new(seed)
+    let d = match id {
+        0 => run_and_ram(strength, mut dice, rate),
+        1 => ring_of_slabs(force, mut dice, rate),
+        2 => horns_come_down(force, mut dice, rate),
+        3 => pillar_rises(force, mut dice, rate),
+        _ => mountain_falls(force, mut dice, rate),
+    }
+    d.travel(metres, 160.0)
+    d.hall(if id == 4 { 2.2 } else { 1.2 }, 1.0, 3000.0)
+    d
+}
