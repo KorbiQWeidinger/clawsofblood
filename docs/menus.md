@@ -92,7 +92,8 @@ The drops of blood are `play/rings.ts`, how one fills, sways and drips is `engin
 Creatures, biomes, the assets of a biome and sounds all look the same (Korbi, 30 December 2026: "One uniform asset UI that is simple to use and understand"). Do not give a new kind of thing a page of another make.
 
 - **One page with tabs:** Creatures, Biomes, Types, Sounds. `/assets/` is the same as its first tab. The tabs are the pages right below `assets` in `site/pages.txt`. A page that is not made from the table, such as Types, writes `<!--tabs-->` where they belong and "Game" as its way back.
-- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid, three beside each other on a phone. Creatures that evolve into each other share a pane as wide as they are many (`--n`).
+- **A tile:** a live picture, a number, a name, a kind. Tiles stand in a grid, three beside each other on a phone. Creatures that evolve into each other stand beside each other, with an arrow between them (`--n`).
+- **A creature stands in a drop of its own blood** (Korbi, 31 December 2026: the index "becomes a grid of creatures in drops"). It is the game's drop, `vessel` in `engine/drops`, so a change to that drop changes every one. A canvas with `held` beside `live` gets it; `site/live.ts` draws the drop and what it holds into the same canvas, and the painter's `blood(key)` names the blood. The selected drop's rim glows.
 - **An entry:** number and kind, name, a large live picture, a sentence or two, then what there is of it, such as versions, evolution, base values and attacks, and at the end "Look closer" with its 3D pages. Only what is built is there.
 - The entry of a biome also holds the grid of its assets.
 - Back always leads one step up: 3D page, entry, index, game. Where somebody came from that very page, it returns to the same place on it (`Look`). An attack of an evolved form leads to the moves of the first form if it has no page of its own.
