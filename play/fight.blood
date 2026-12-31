@@ -71,12 +71,12 @@ pub fn Fighter.alive(f: Fighter) -> bool { f.gone < 0.0 }
 pub fn Fighter.friend(a: Fighter, b: Fighter) -> bool { a.family != 0 && a.family == b.family }
 
 /// How long he glows before the strike he has in mind. The heaviest one can be seen coming longest.
-pub fn Fighter.glows(f: Fighter) -> f32 { if f.kind == hoozap_moves.STRIKE { WIND + 0.35 } else { WIND } }
+pub fn Fighter.glows(f: Fighter) -> f32 { if facts(f.kind).place == hoozap_moves.BLOW { WIND + 0.35 } else { WIND } }
 
 /// How he looks to the attacks of others. On his jump nothing can hit him. Attacks take no more than somebody has, so behind
 /// a shield, which halves what they take, he seems to have twice as much.
 pub fn Fighter.life(f: Fighter, b: hoozap_moves.Bird, a: hoozap_moves.Attack) -> hoozap_moves.Life {
-    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if a.burst() > 0.0 { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
+    hoozap_moves.Life { x: b.x, y: b.y, z: b.z, wide: WIDE, go: b.way().scale(b.speed), evade: if hidden(a) { 1.0 } else { 0.0 }, who: f.who, health: if !f.alive() { 0 } else if f.shield.halves() { f.health * 2 } else { f.health }, struck: f.struck, element: f.element }
 }
 
 /// Lets `dt` seconds pass for his health.
@@ -124,7 +124,7 @@ pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
 }
 
 /// The hit he just suffered came from attack `a`: how it met his element shows in him. Call it right after `suffer`.
-pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) { f.met = hoozap_moves.meets(hoozap_moves.facts(a.kind).element, f.element) }
+pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) { f.met = hoozap_moves.meets(a.facts().element, f.element) }
 
 /// The same when the shell of `by` threw it back at him: `hurt` along `way`. It is no attack of its own, so his own shell
 /// does not meet it, and it says nothing about which attack hit him last.
@@ -139,6 +139,7 @@ pub fn Fighter.burst(f: Fighter, a: hoozap_moves.Attack) -> f32 { if f.alive() {
 
 /// A hit knocks him off his way: he loses speed and is thrown to the side it came from.
 pub fn jolt(mut b: hoozap_moves.Bird, way: math.Vec3) {
+    if b.frame is .Some(_) { return }
     let side = way.x * std.f32.cos(b.yaw) + way.z * std.f32.sin(b.yaw)
     b.speed = std.f32.max(b.speed * 0.80, (hoozap_moves.STALL + 1.0) * b.swift)
     b.bank += if side >= 0.0 { 0.55 } else { -0.55 }
@@ -161,6 +162,10 @@ pub fn shove(mut f: Fighter, mut b: hoozap_moves.Bird, push: math.Vec3, stun: f3
     f.stun(stun)
     if push.length() < 0.01 { return }
     f.wind = -1.0
+    if b.frame is .Some(_) {
+        b.thrown = b.thrown.add(push)
+        return
+    }
     let v = b.way().scale(b.speed).add(push)
     b.speed = std.f32.clamp(v.length(), (hoozap_moves.STALL + 1.0) * b.swift, 20.0 * b.swift)
     b.yaw = std.f32.atan2(v.x, -v.z)
@@ -175,7 +180,7 @@ const ROOMY: f32 = 6.0
 /// Which way of `plan` he takes from `b`, and how many metres of it are free. A jump goes round what stands in the way, but
 /// not when it gets to its target before that, or nobody on the ground could be hit.
 pub fn free_way(plan: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hoozap_moves.Life]) -> (u64, f32) {
-    if hoozap_moves.facts(plan.kind).place == hoozap_moves.SHOT { return (0, wood.room(b, plan.ways[0], plan.far)) }
+    if plan.facts().place == hoozap_moves.SHOT { return (0, wood.room(b, plan.ways[0], plan.far)) }
     if plan.kind == hoozap_moves.STORM_DIVE { return free_dive(plan, b, wood) }
     if plan.kind != hoozap_moves.THUNDER { return (0, plan.far) }
     let room: [f32; 4] = [plan.far; 4]
@@ -215,10 +220,10 @@ priv fn free_dive(plan: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood) -> 
 }
 
 /// Begins attack `kind`, which finds its target among `lives`. Returns whether he could.
-pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, kind: u32, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
-    let plan = a.plan(kind, b, wish, lives)
-    let (k, room) = free_way(plan, b, wood, lives)
-    a.start(mut b, plan, k, room)
+pub fn launch(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird, m: Limbs, kind: u32, mut floor: Floor, wood: Wood, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life]) -> bool {
+    let p = plan(a, kind, b, wish, lives, 0)
+    let .Some((k, room)) = m.way_of(mut p, b, mut floor, wood, lives) else { return false }
+    a.start(mut b, p, k, room)
 }
 
 /// Steers a jump at `o`. The numbers turn round what `Attack.plan` does with a wish.
@@ -335,10 +340,13 @@ const LOST_ALONE: f32 = 0.80
 pub fn loses_alone(to: u32) -> bool { hoozap_moves.dice(0x1d1e, to) < LOST_ALONE }
 
 /// Whether an attack of somebody this strong could finish off `l`. In a fight the player leaves to the computer such an
-/// attack misses when it comes from the one who is to lose. All others hit or miss as always.
-pub fn near_end(l: hoozap_moves.Life, might: f32) -> bool {
+/// attack misses when it comes from the one who is to lose, who has `form`. All others hit or miss as always.
+pub fn near_end(l: hoozap_moves.Life, form: u32, might: f32) -> bool {
     let most: i32 = 0
-    for kind in 1..hoozap_moves.KINDS + 1 { most = std.num.max(most, hoozap_moves.Attack { kind, might }.takes(l, hoozap_moves.hurt(kind))) }
+    let from = family_of(form) * rules.ATTACKS_EACH
+    for kind in from..from + rules.ATTACKS_EACH {
+        if exists(kind) && open_to(form, kind, LEVELS) { most = std.num.max(most, hoozap_moves.Attack { kind, of: facts(kind), might }.takes(l, facts(kind).hurt)) }
+    }
     l.health <= most + 1
 }
 
@@ -350,8 +358,8 @@ priv fn luck(who: u32, beat: u64, what: u32) -> f32 { hoozap_moves.dice(beat * 1
 
 /// Thinks about who is around, on beat `beat` of the forest's clock. `seeks` is false for a player's own: he fights back,
 /// but starts nothing. `watch` is how often he sees a strike coming.
-pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, all: [Seen], beat: u64, seeks: bool, watch: f32) -> Act {
-    let free = a.burst() <= 0.0 && !b.worn && b.stamina >= hoozap_moves.cost(hoozap_moves.THUNDER) / b.reserve
+pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_moves.Bird, set: [u32; 4], all: [Seen], beat: u64, seeks: bool, watch: f32) -> Act {
+    let free = !hidden(a) && !b.worn && b.stamina >= hoozap_moves.cost(hoozap_moves.THUNDER) / b.reserve
     // Somebody strikes at him right now.
     for o in all {
         if o.mark == 0 || o.aimed != me.who || o.mark == m.minded { continue }
@@ -406,8 +414,9 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     }
     let .Some(o) = foe else { return .Fly }
     if m.pause > 0.0 || m.shaken > SHAKEN[1] || me.wind >= 0.0 || !free || o.spared > 0.0 { return .Fly }
-    let kind = choose(b, o.bird, luck(me.who, beat, 6))
-    if kind == 0 || b.stamina < hoozap_moves.cost(kind) / b.reserve { return .Fly }
+    let k = luck(me.who, beat, 6)
+    let kind = if walks(b) { choose_on_foot(set, b, o.bird, k) } else { choose(b, o.bird, k) }
+    if kind == 0 || b.stamina < facts(kind).cost / b.reserve { return .Fly }
     m.pause = hoozap_moves.mix(PAUSES[0], PAUSES[1], luck(me.who, beat, 3)) + (if o.green { GREEN } else { 0.0 })
     m.side = if luck(me.who, beat, 4) < 0.5 { -1.0 } else { 1.0 }
     .Strike { kind }

@@ -15,7 +15,7 @@ const Pledge = (() => {
   /** Pledges of others by the id of this visit, and with which number of mine I have pledged to whom. */
   const held = new Map<string, Bytes>(), given = new Map<string, number>(), closed = new Set<Bytes>(), settled = new Set<number>();
   type Place = { x: number; y: number; z: number; part: number; at: number };
-  let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: Place | null = null, newest: Place | null = null, again = false, does = { lost() {}, won(_look: number, _level: number) {}, hurt: (_part: number) => false };
+  let me: Bytes | null = null, waiting: DataView<ArrayBuffer>[] = [], back: Place | null = null, newest: Place | null = null, again = false, does = { lost() {}, won(_who: number, _level: number) {}, hurt: (_part: number) => false };
   // The device remembers when he last fought, so that a page that is loaded again waits for what the others say about it.
   const KEEP = 'wildbeat.fight'; let left = false, told = -1, marked = 0; try { marked = Number(Saved.get(KEEP) ?? 0); left = Date.now() - marked < FRESH * 1000; } catch { /* Then he is not waited for. */ }
   const written = async (his: Bytes, end: Bytes) => { const sign = await Player.sign(said('end', end.slice(0, BODY))); if (!sign || closed.has(his) && end[HEAD] === GOES_ON) return null; end.set(sign, BODY); return end; };
@@ -25,7 +25,7 @@ const Pledge = (() => {
     if (!waiting.length || !Chain.settled) return; const all = waiting; waiting = [];
     for (const e of all) {
       const number = e.getUint32(2 * KEY, true); if (number < Chain.number || settled.has(number)) continue; settled.add(number); back = null;
-      if (e.getUint8(HEAD) === LOST) does.lost(); else does.won(e.getUint32(HEAD + 1, true), e.getUint16(HEAD + 5, true));
+      if (e.getUint8(HEAD) === LOST) does.lost(); else does.won(Beast.of(e.getUint8(HEAD + 6), e.getUint32(HEAD + 1, true)), e.getUint8(HEAD + 5));
     }
   }, 500);
 
@@ -45,9 +45,9 @@ const Pledge = (() => {
       if (await Player.signed(p.slice(0, KEY), said('fight', p.subarray(0, FRONT)), p.slice(FRONT))) held.set(id, p);
     },
     of: (id: string) => held.get(id),
-    /** Writes under a pledge how it stands or has ended: for a win who and which level he has beaten, else 0. */
-    async write(his: Bytes, what: number, look: number, level: number, at: ArrayLike<number>, part: number) {
-      if (closed.has(his)) return null; if (what === LOST || what === WON) closed.add(his); const end = new Uint8Array(LONG), to = new DataView(end.buffer); end.set(his); end[HEAD] = what; to.setUint32(HEAD + 1, look, true); to.setUint16(HEAD + 5, level, true); to.setUint32(HEAD + 7, now(), true);
+    /** Writes under a pledge how it stands or has ended: for a win which creature and which level he has beaten, else 0. */
+    async write(his: Bytes, what: number, who: number, level: number, at: ArrayLike<number>, part: number) {
+      if (closed.has(his)) return null; if (what === LOST || what === WON) closed.add(his); const end = new Uint8Array(LONG), to = new DataView(end.buffer); end.set(his); end[HEAD] = what; to.setUint32(HEAD + 1, Beast.seed(who), true); end[HEAD + 5] = level; end[HEAD + 6] = Beast.species(who); to.setUint32(HEAD + 7, now(), true);
       for (let i = 0; i < 3; i++) to.setInt32(HEAD + 11 + 4 * i, Math.round(at[i] * 100), true); end[HEAD + 23] = Math.max(1, Math.round(part * 255)); return written(his, end);
     },
     /** Both signatures are right. */

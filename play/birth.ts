@@ -14,7 +14,7 @@ const Births = (() => {
   /** How a species appears: the shaders of its particles and its threads of lightning (play/look.blood), how many, and its call. */
   type Way = { sparks: number; count: number; threads: number; many: number; call: string };
   // A new species adds a line here and its shaders; `birth` in birth.blood keeps the time.
-  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' } };
+  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' }, slizzle: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'snake.spit' } };
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 
@@ -27,8 +27,9 @@ const Births = (() => {
   const numbers = new Float32Array(8);
 
   const open = (gl: WebGL2RenderingContext, x: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>) => {
-    const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), none = gl.createVertexArray();
-    const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: paint(way.sparks, 1), thread: paint(way.threads, 1) }); } return w; };
+    const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), made = new Map<number, Paint>(), none = gl.createVertexArray();
+    const painted = (n: number) => { let p = made.get(n); if (!p) made.set(n, p = paint(n, 1)); return p; };
+    const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: painted(way.sparks), thread: painted(way.threads) }); } return w; };
     known('hoozap');
     const bed = room<Float32Array>(PIECES * 32), out = room<Float32Array>(16);
     const ribbons = (n: number): Ribbons => {

@@ -301,7 +301,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let d = std.f32.max(std.f32.sqrt(dx * dx + dz * dz), 0.001)
         if d < r + girth { out = out.add(math.Vec3.new(dx / d, 0.0, dz / d).scale(r + girth - d)) }
     }
-    // Eight feelers around him.
+    // Eight feelers around him. Those without wings have their own way with water and lava, see [[Limbs.step]].
     let push = math.Vec3.new(0.0, 0.0, 0.0)
     let hits: f32 = 0.0
     for i in 0..8 {
@@ -309,7 +309,7 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
         // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
-        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && too_deep(px, pz) && w.above.top(px, y, pz) is .None) { continue }
+        if !rock(px, if foot { b.y + 0.15 } else { b.y }, pz) && !(foot && !walks(b) && too_deep(px, pz) && w.above.top(px, y, pz) is .None) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }

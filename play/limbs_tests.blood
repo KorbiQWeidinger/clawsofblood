@@ -1,0 +1,163 @@
+namespace play
+
+/// A snake of form `form` on firm ground in the forest near a place, with the ground around it.
+fn snake_at(form: u32, x: f64, z: f64) -> (hoozap_moves.Bird, Limbs, Floor) {
+    let floor = Floor {}
+    for i in 0..400 {
+        let px = x + (i % 20).to_f64() * 5.0
+        let pz = z + (i / 20).to_f64() * 5.0
+        floor.near(px, pz)
+        let s = floor.at(echospire.Above {}, px, 12.0, pz)
+        if !s.some || s.wet > 0.0 { continue }
+        let b = hoozap_moves.Bird { x: px, z: pz, swift: SWIFT, on: .Ground }
+        dress(mut b, form)
+        b.y = (s.high + b.body().stand()).to_f64()
+        let m = Limbs {}
+        m.fit(b)
+        if m.free(mut floor, Wood {}, 0.0, 12.0) < 12.0 { continue }
+        return (b, m, floor)
+    }
+    assert false
+    (hoozap_moves.Bird {}, Limbs {}, floor)
+}
+
+fn wait(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, w: hoozap_moves.Wish, mut floor: Floor, seconds: f32) {
+    for _ in 0..(seconds * 60.0).to_u32() { m.step(mut b, a, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0) }
+}
+
+test "a snake runs over the ground of the forest where the stick points, faster than an owl on foot" {
+    let (b, m, floor) = snake_at(6, 0.0, 0.0)
+    let z = b.z
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.5)
+    assert !m.air && (b.z - z).abs() < 0.01
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, mut floor, 2.0)
+    assert z - b.z > 7.0 && z - b.z < 12.0 && b.on == .Ground
+    assert b.speed > hoozap_moves.RUN * SWIFT
+}
+
+test "wherever it goes for two minutes, it never gets lost and never stays in water" {
+    for form in 6..9u32 {
+        let (b, m, floor) = snake_at(form, 40.0, -60.0)
+        let landed: u32 = 0
+        let thrown: u32 = 0
+        let was = false
+        for i in 0..7200u32 {
+            let t = i.to_f32() / 60.0
+            let w = hoozap_moves.Wish { go: 1.0, aim: 0.05 * t + std.f32.sin(t * 0.4), flap: if i % 180 < 10 { 1.0 } else { 0.0 } }
+            m.step(mut b, hoozap_moves.Attack {}, w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+            if m.thrown && !was { thrown += 1 }
+            was = m.thrown
+            if !m.air { landed += 1 }
+            assert b.y > SEA.to_f64() - 1.0
+        }
+        assert landed > 2000
+    }
+}
+
+test "a spring takes it up a step it cannot climb, costs strength, and needs a new wish each time" {
+    let (b, m, floor) = snake_at(6, 0.0, 0.0)
+    let y = b.y
+    let high: f64 = 0.0
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.1)
+    for _ in 0..60 {
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 1.0 / 60.0)
+        high = std.f64.max(high, b.y - y)
+    }
+    assert high > 4.5 && high < 5.2 && b.stamina < 0.9
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 3.0)
+    assert !m.air
+}
+
+test "whoever falls into the mist is thrown back onto the ground he came from" {
+    let (b, m, floor) = snake_at(7, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let firm = [b.x, b.z]
+    // As if he had been pushed over an edge far below.
+    m.air = true
+    m.snake.y = SEA.to_f64() + 1.0
+    m.snake.x += 6.0
+    b.x += 6.0
+    b.y = m.snake.y + b.body().stand().to_f64()
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 6.0)
+    assert !m.air
+    assert (b.x - firm[0]).abs() + (b.z - firm[1]).abs() < 4.0
+}
+
+test "a lunge carries it to its target and hits it once, the breath hurts in parts" {
+    let (b, m, floor) = snake_at(6, 0.0, 0.0)
+    b.might = 1.0
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    let z = b.z
+    let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 5.0, wide: 0.6, who: 9 }
+    let a = hoozap_moves.Attack {}
+    let hits: u32 = 0
+    let lost: i32 = 0
+    for kind in [33u32, 37] {
+        // Until the dice are kind.
+        for k in 0..20u64 {
+            a = hoozap_moves.Attack { mark: k * 100 }
+            if !plan(a, kind, b, hoozap_moves.Wish {}, [l], 0).missed { break }
+        }
+        l.health = 100
+        l.z = b.z - 5.0
+        b.stamina = 1.0
+        let p = plan(a, kind, b, hoozap_moves.Wish {}, [l], 0)
+        assert p.aimed == 9 && !p.missed
+        assert a.start(mut b, p, 0, m.free(mut floor, Wood {}, 0.0, p.far))
+        for _ in 0..120 {
+            let _ = a.step(mut b, 1.0 / 60.0)
+            m.step(mut b, a, hoozap_moves.Wish {}, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, Wood {}, 1.0 / 60.0)
+            if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } {
+                hits += 1
+                lost += hurt
+            }
+        }
+        if kind == 33 { assert hits == 1 && lost == 25 && z - b.z > 4.0 } else { assert hits == 5 && lost >= 34 && lost <= 37 }
+        hits = 0
+        lost = 0
+    }
+}
+
+test "some without wings live in the forest, on dry ground, and the same ones for everybody" {
+    let found: u64 = 0
+    for k in 0..6u32 {
+        let (f, g) = (Flock { near: 20.0 }, Flock { near: 20.0 })
+        let (x, z) = (hoozap_moves.dice(k.to_u64(), 1).to_f64() * 3000.0, hoozap_moves.dice(k.to_u64(), 2).to_f64() * 3000.0)
+        f.gather(x, z, 5000.0, true)
+        g.gather(x, z, 5000.0, true)
+        for w in f.all {
+            if !walks(w.bird) { continue }
+            found += 1
+            let same = false
+            for v in g.all { if v.seed == w.seed && v.bird.x == w.bird.x && v.bird.form == w.bird.form { same = true } }
+            let stands = w.bird.y - w.bird.body().stand().to_f64()
+            assert same && w.bird.on == .Ground && stands > (SEA + 1.0).to_f64() && w.me.element == rules.FIRE && w.set[0] >= 32
+            assert w.bird.form == grown_at(SNAKES, w.level)
+        }
+        assert f.all.len() - f.owls() <= CRAWLERS && f.owls() <= MOST
+    }
+    assert found >= 4
+}
+
+test "whoever falls takes his body along, and it soon lies on the ground behind him" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    b.y += 9.0
+    let m = Limbs {}
+    m.fit(b)
+    let steps: u32 = 0
+    while m.air {
+        wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 1.0 / 60.0)
+        steps += 1
+        assert steps < 200
+        for p in m.snake.trail { assert (p[1] - m.snake.y).abs() < 9.0 }
+    }
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.7)
+    for i in 0..8 { let p = m.snake.trail[i]; assert (p[1] - floor.at(echospire.Above {}, p[0], 40.0, p[2]).high.to_f64()).abs() < 0.3 }
+}
+
+test "each form of a snake has only the attacks its record names" {
+    let most = [slizzle_moves.FLAME_BREATH, slizzle_moves.FIRE_PORTAL, 0u32, slizzle_moves.METEOR]
+    assert set_of(6, most, 40) == slizzle_moves.FIRST
+    assert set_of(7, most, 40) == [slizzle_moves.FLAME_BREATH, slizzle_moves.FIRE_PORTAL, slizzle_moves.FIRST[2], slizzle_moves.FIRST[3]]
+    assert set_of(8, most, 40)[3] == slizzle_moves.METEOR && set_of(8, most, 39)[3] == slizzle_moves.FIRST[3]
+}

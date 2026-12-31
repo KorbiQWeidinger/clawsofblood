@@ -4,13 +4,15 @@
 /**
  * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, up, side, slide.
  * Attacks and their combos are in `COMBOS`. The menu lists both, the attacks after the first three, and leaves out a move that a device has no control for.
+ * `walks` says that only those without wings have it, or only those with them.
  */
-type Move = { name: string; pad: string; touch: string; keys: string };
+type Move = { name: string; pad: string; touch: string; keys: string; walks?: boolean };
 const MOVES: Move[] = [
   { name: 'Steer, run', pad: 'Left stick', touch: '{slide} Left thumb', keys: '{W} {A} {S} {D}' },
-  { name: 'Beat wings, leap', pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
-  { name: 'Dive', pad: '{B}', touch: '{down} Right thumb down', keys: '{Shift}' },
-  { name: 'Land', pad: 'Glide low', touch: 'Glide low', keys: 'Glide low' },
+  { name: 'Beat wings, leap', walks: false, pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
+  { name: 'Leap', walks: true, pad: '{A}', touch: '{hold} Hold right thumb', keys: '{Space}' },
+  { name: 'Dive', walks: false, pad: '{B}', touch: '{down} Right thumb down', keys: '{Shift}' },
+  { name: 'Land', walks: false, pad: 'Glide low', touch: 'Glide low', keys: 'Glide low' },
   { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: 'Mouse' },
   { name: 'Zoom', pad: 'Press right stick', touch: 'Pinch on the right', keys: 'Mouse wheel' },
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },

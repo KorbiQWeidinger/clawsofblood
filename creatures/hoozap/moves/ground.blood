@@ -133,14 +133,19 @@ pub fn Bird.descend(mut b: Bird, wish: Wish, near: Around, dt: f32) {
     }
 }
 
+/// Whoever stands on the ground gets his strength back faster.
+pub fn Bird.breathe(mut b: Bird, dt: f32) {
+    b.rest += dt
+    if b.rest > PAUSE * 0.5 { b.stamina = std.f32.min(1.0, b.stamina + REST * 1.5 * dt) }
+    if b.stamina >= READY { b.worn = false }
+}
+
 /// On his feet.
 pub fn Bird.walk(mut b: Bird, wish: Wish, near: Around, dt: f32) {
-    b.rest += dt
+    b.breathe(dt)
     b.effort += (0.0 - b.effort) * ease(8.0, dt)
     b.tuck += (0.0 - b.tuck) * ease(8.0, dt)
     b.air = b.air.scale(1.0 - ease(4.0, dt))
-    if b.rest > PAUSE * 0.5 { b.stamina = std.f32.min(1.0, b.stamina + REST * 1.5 * dt) }
-    if b.stamina >= READY { b.worn = false }
 
     let go = sat(wish.go)
     let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN * b.swift, smooth(0.45, 0.95, go)) }
