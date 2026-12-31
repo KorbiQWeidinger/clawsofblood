@@ -97,11 +97,21 @@ float net(vec2 p,float t){
   for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), c=g+.5+.40*sin(t+6.2832*vec2(hash(i+g),hash(i+g+31.)))-f; float d=dot(c,c); if(d<a){ b=a; a=d; } else if(d<b) b=d; }
   return sqrt(b)-sqrt(a);
 }
-// Small scales in rows, each one over the root of the next: how bright, from -1 to 1.
-float scales(vec2 p,out float own){
-  float px=max(fwidth(p.x),fwidth(p.y)), fade=smoothstep(.60,.20,px), k=ceil(p.y-.8), r=9.; vec2 id=vec2(0.);
-  for(int j=0;j<2;j++){ float row=k+float(j), odd=.5*mod(row,2.), col=round(p.x-odd); r=length(vec2(p.x-odd-col,p.y-row)); id=vec2(col,row); if(r<.8) break; }
-  own=(hash(id)-.5)*fade; float y=p.y-id.y; return (.75*smoothstep(-.3,.75,y)-.2-1.5*smoothstep(.66,.80,r))*fade;
+// Scales in rows, each over the root of the next, its free edge at +y. How far a place is from the root of its scale to that
+// edge, from -.5 to .5. `own` is a number of the scale, `rim` the worn line along its edge, `pit` the shadow it throws on the
+// next one, and `tilt` the way its surface leans, for the light. All fade out before a scale gets smaller than a pixel.
+float scales(vec2 p,out float own,out float rim,out float pit,out vec2 tilt){
+  float px=max(fwidth(p.x),fwidth(p.y)), fade=smoothstep(.60,.20,px), k=ceil(p.y-.8), r=9., over=9.; vec2 id=vec2(0.), q=vec2(0.);
+  for(int j=0;j<2;j++){ over=r; float row=k+float(j), odd=.5*mod(row,2.), col=round(p.x-odd); q=vec2(p.x-odd-col,p.y-row); r=length(q); id=vec2(col,row); if(r<.8) break; }
+  own=(hash(id)-.5)*fade; rim=smoothstep(.60,.72,r)*smoothstep(.80,.77,r)*fade; pit=smoothstep(1.06,.80,over)*fade;
+  tilt=(vec2(-.7*q.x,.34)-q*1.2*smoothstep(.45,.80,r))*fade;
+  return (smoothstep(-.30,.78,q.y)-.5)*fade;
+}
+// Which ways the two numbers of `p` run over the skin, and how evenly: 0 where one of them is stretched far more than the other.
+float lay(vec2 p,out vec3 Tu,out vec3 Tv){
+  vec2 a=dFdx(p), b=dFdy(p); float det=a.x*b.y-a.y*b.x; Tu=Tv=vec3(0.); if(abs(det)<1e-12) return 0.;
+  vec3 X=dFdx(vP), Y=dFdy(vP); Tu=(X*b.y-Y*a.y)/det; Tv=(Y*a.x-X*b.x)/det; float u=length(Tu), v=length(Tv); Tu/=max(u,1e-6); Tv/=max(v,1e-6);
+  return smoothstep(.22,.45,min(u,v)/max(max(u,v),1e-6));
 }
 // A drop: round below, pointed above. How far inside.
 float drop(vec2 p,float s){ p/=s; float y=p.y+.28, w=y>0.?max(0.,1.-y/1.35):1.; float d=y>0.?w*sqrt(max(0.,w))*.62*1.05+.0-abs(p.x):.62-length(vec2(p.x,y)); return min(d,y>0.?1.35-y:9.)*s; }
@@ -126,102 +136,142 @@ void paint(){
   float nv=sat(dot(N,V)), f=1.-nv, x=dot(N,R), lit=smoothstep(.20,1.,dot(N,key)*.5+.5), open=vOpen;
   float cold=smoothstep(-.10,.85,x), warm=smoothstep(-.05,.85,-x)*(.50+.50*sat(dot(N,up_)+.6));
   vec3 dark, mid, light, add=vec3(0.); float rim=1., gloss=.5, dye=1.;
-  vec3 H=normalize(key+V);
+  vec3 H=normalize(key+V), M=N;
   if(vKind<=2){
-    // Skin: ocean blue, teal on the back, pearl on throat and belly.
-    float belly=0., plate=0., own=0., sc=0., back=0., ink=0., sides=0.; vec3 rest=vRest;
+    // Skin: deep ocean blue under scales, teal on the back, plates of pearl on throat and belly.
+    float belly=0., plate=0., own=0., sc=0., back=0., ink=0., sides=0., worn=0., pit=0., grain=0., big=stage==0?1.:stage==1?1.12:1.28, rough=stage==0?.45:stage==1?.72:1.; vec3 rest=vRest; vec2 tilt=vec2(0.), at=vec2(0.), slab=vec2(0.), lean=vec2(0.); vec3 Tu, Tv;
     if(vKind==1){
-      float s=(vSpot.x+1.)*3., c=vSpot.y, a=vSpot.z, wide=mix(.62,.34,smoothstep(1.6,4.2,s)); if(stage==2) wide=mix(wide,.60,smoothstep(3.9,4.8,s)); belly=smoothstep(stage==2?-.018:-.035,stage==2?.018:.035,c-wide+.05*(vn(vec2(s*5.,sign(rest.x)*3.))-.5))*smoothstep(.10,.22,vLeaf.x+.10*(vn(vec2(s*9.,a*9.))-.5));
+      float s=(vSpot.x+1.)*3., c=vSpot.y, a=vSpot.z, wide=mix(.62,.34,smoothstep(1.6,4.2,s)); if(stage==2) wide=mix(wide,.60,smoothstep(3.9,4.8,s));
+      // The free edges of the scales point to the tail, and the pearl ends along them.
+      at=vec2(a/(.088*big),-s/(.080*big)); sc=scales(at,own,worn,pit,tilt);
+      belly=smoothstep(stage==2?-.018:-.035,stage==2?.018:.035,c-wide+.05*(vn(vec2(s*5.,sign(rest.x)*3.))-.5)+.05*sc)*smoothstep(.10,.22,vLeaf.x+.10*(vn(vec2(s*9.,a*9.))-.5));
       // Broad plates, each a little over the next one, that point down in the middle.
       float per=stage==0?.215:stage==1?.200:.240, g=(s+abs(a)*.34)/per, h=fract(g), px=fwidth(g); plate=smoothstep(.10+px,.0,h)+.55*smoothstep(.06+px,.0,1.-h);
-      sides=h; back=smoothstep(.15,-.75,c)*smoothstep(.05,.8,vLeaf.x); sc=scales(vec2(a/.088,s/.080),own);
+      sides=h; back=smoothstep(.15,-.75,c)*smoothstep(.05,.8,vLeaf.x); grain=strands(a*90.,s*2.5);
+      // A plate bulges, and falls off steeply at its free edge.
+      slab=vec2(a,s); lean=vec2(sign(a)*.34,1.)*mix(-.22,1.5,smoothstep(.15,.02,h))*smoothstep(.50,.15,px);
     } else if(vKind==2){
-      float s=(vSpot.x+1.)*1.5, a=vSpot.z; bool paw=vSpot.x>1.85; sc=paw?0.:scales(vec2(a/.082,s/.076),own); back=.25*smoothstep(1.,.0,s);
-      if(paw){ sc=(vn(rest.xz*22.)-.5)*.8; belly=.0; }
+      float s=(vSpot.x+1.)*1.5, a=vSpot.z; bool paw=vSpot.x>1.85; back=.25*smoothstep(1.,.0,s);
+      // On the paws they point to the toes.
+      at=paw?rest.xz/(.070*big):vec2(a/(.082*big),s/(.076*big)); sc=scales(at,own,worn,pit,tilt);
     } else {
       vec3 q=vRest-SKULL_AT[stage], r=SKULL_R[stage], n=SNOUT_R[stage], c=SNOUT_AT[stage]; float size=r.x;
       // The line of the mouth. Mirrored in `Plan.mouth`.
-      float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=c.y+n.y*(-.42+.95*u*u*u), corner=MARK[stage].z, front=smoothstep(corner-.10*size,corner+.04*size,rest.z);
-      float low=line-max(0.,corner-rest.z)*.75-.02*size; belly=smoothstep(.020*size,-.020*size,rest.y-low-n.y*.30*front+.03*size*(vn(rest.xz*9.)-.5)*(1.-front));
+      float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=c.y+n.y*(-.42+SMILE[stage]*u*u*u), corner=MARK[stage].z, front=smoothstep(corner-.10*size,corner+.04*size,rest.z);
+      float low=line-max(0.,corner-rest.z)*.75-.02*size; belly=smoothstep(.020*size,-.020*size,rest.y-low-n.y*(stage==0?.30:stage==1?.20:.04)*front+.03*size*(vn(rest.xz*9.)-.5)*(1.-front));
       // Under the chin the pearl goes on into the throat.
-      belly=max(belly,smoothstep(-.35,-.60,q.y/r.y)*smoothstep(.75,.55,abs(q.x)/r.x)*smoothstep(-.80,-.50,q.z/r.z));
-      ink=smoothstep(.020*size,.006*size,abs(rest.y-line))*front;
+      belly=max(belly,smoothstep(-.35,-.60,q.y/r.y)*smoothstep(.75,.55,abs(q.x)/r.x)*smoothstep(-.80,-.50,q.z/r.z)*(stage==0?1.:1.-front));
+      float thin=stage==0?.020:.014; ink=smoothstep(thin*size,.006*size,abs(rest.y-line))*front;
       // The nostrils.
-      vec2 h=vec2(abs(rest.x)-n.x*.40,rest.y-c.y-n.y*(.50))/(n.x*vec2(.13,.13)); h.x+=h.y*.35; float hole=length(h*vec2(1.,1.5)); ink=max(ink,smoothstep(1.05,.75,hole)*step(c.z,rest.z)); add+=vec3(.10,.20,.26)*smoothstep(1.7,1.2,hole)*smoothstep(.9,1.2,hole)*step(c.z,rest.z)*step(h.y,.0);
-      back=smoothstep(.2,1.1,q.y/r.y); { vec2 e=vec2(abs(rest.x)-.5*rest.z,.6*rest.z-rest.y)/(.092*size+.02); sc=scales(e,own)*smoothstep(corner+.62*size,corner+.05*size,rest.z-.35*rest.y+.35*c.y); own*=.8; }
+      vec2 h=vec2(abs(rest.x)-n.x*.40,rest.y-c.y-n.y*(.50))/(n.x*vec2(.13,.13)); h.x+=h.y*.35; float hole=length(h*vec2(1.,1.5)); ink=max(ink,smoothstep(1.05,.75,hole)*step(c.z,rest.z)); add+=vec3(.06,.13,.18)*smoothstep(1.7,1.2,hole)*smoothstep(.9,1.2,hole)*step(c.z,rest.z)*step(h.y,.0);
+      // Scales in rings round the line from the throat to the mouth, their free edges pointing back. A ring is counted backward
+      // along that line and, in front of the widest place of the skull, also outward from it: so the rings are as wide on the
+      // forehead of a round head as along a long muzzle. They get finer toward the nose and fade there.
+      float ya=c.y-.42*n.y, hy=rest.y-ya, th=atan(abs(rest.x),hy), sn=sin(th), cs=cos(th), d=(ya-SKULL_AT[stage].y)/r.y, a2=sq(sn/r.x)+sq(cs/r.y), b=d*cs/r.y, widest=(-b+sqrt(max(0.,b*b-a2*(d*d-1.))))/a2;
+      back=smoothstep(.2,1.1,q.y/r.y); { at=vec2(th*1.05*size,mix(widest,length(vec2(rest.x,hy)),smoothstep(-.35*r.z,.35*r.z,q.z))-rest.z)/(.105*size*big+.02); float far=smoothstep(c.z+n.z*(stage==0?.55:.80),c.z-n.z*(stage==0?.45:.15),rest.z); sc=scales(at,own,worn,pit,tilt)*far; own*=.8*far; worn*=far; pit*=far; tilt*=far; }
       // A black line round the opening of the eye. Mirrored in `lids` and `Plan.eye_axes`.
       vec3 w=EYE_WAY[stage], e=vec3(abs(rest.x),rest.yz)-EYE_AT[stage]; float sa=sin(w.y),ca=cos(w.y),sb=sin(w.z),cb=cos(w.z); vec2 k=vec2(dot(e,vec3(ca,0.,-sa)),dot(e,vec3(-sa*sb,cb,-ca*sb)))/w.x; float z=dot(e,vec3(sa*cb,sb,ca*cb))/w.x;
       float l=length(k/vec2(.90,k.y>0.?.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82)); float on=step(.05,z); ink=max(ink,on*smoothstep(mix(1.13,1.20,smoothstep(-.3,.5,k.y)),1.04,l));
       // The lid above it catches the light, and the hollow round both is a darker blue.
-      add+=vec3(.16,.30,.40)*on*smoothstep(1.18,1.26,l)*smoothstep(1.50,1.30,l)*smoothstep(-.1,.7,k.y); back*=1.-.6*on*smoothstep(2.2,1.3,l);
+      float round_=smoothstep(-.9,.3,z)*smoothstep(2.4,1.25,l); add+=vec3(.10,.20,.28)*on*smoothstep(1.18,1.26,l)*smoothstep(1.50,1.30,l)*smoothstep(-.1,.7,k.y); back*=1.-.6*round_; pit=max(pit,.55*round_); worn*=1.-round_; sc*=1.-.7*round_;
       // Between the lips it is dark. Their edges are `LIP` in shape/skin.blood away from the line.
       float maw=smoothstep(.10,.25,vJaw)*smoothstep(.92,.75,vJaw)*step(abs(rest.y-line),.012)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.6); ink=max(ink,maw);
     }
-    float deep_=smoothstep(.2,-1.2,rest.y); vec3 teal=vec3(.055,.250,.370);
-    dark=mix(vec3(.018,.034,.095),vec3(.020,.075,.125),back); mid=mix(vec3(.048,.098,.245),teal*.82,back*.65); light=mix(vec3(.150,.285,.530),vec3(.160,.470,.600),back);
+    // A hatchling's skin is smooth, a grown dragon's is armour.
+    // Where the numbers of a place are stretched, at a hip or down the side of a toe, the scales fade. On a leg others take
+    // their place there, laid on from the side.
+    float even=lay(at,Tu,Tv); vec3 bend=(Tu*tilt.x+Tv*tilt.y)*even; sc*=even; own*=even; worn*=even; pit*=even;
+    if(vKind==2&&even<.99&&vSpot.x<=1.85){ vec2 at2=vec2(rest.z,-rest.y)/(.082*big), t2; float o2, w2, p2, s2=scales(at2,o2,w2,p2,t2), e2=lay(at2,Tu,Tv)*(1.-even); sc+=s2*e2; own+=o2*e2; worn+=w2*e2; pit+=p2*e2; bend+=(Tu*t2.x+Tv*t2.y)*e2; }
+    sc*=rough; own*=mix(rough,1.,.5); worn*=rough; pit*=rough; bend*=rough*(1.-belly);
+    float deep_=smoothstep(.2,-1.2,rest.y); vec3 trim=mix(vec3(.085,.215,.430),vec3(.090,.380,.470),back);
+    dark=mix(vec3(.008,.015,.045),vec3(.007,.030,.052),back); mid=mix(vec3(.027,.060,.160),vec3(.021,.112,.168),back*.65); light=mix(vec3(.085,.172,.360),vec3(.075,.290,.385),back);
     mid*=1.-.22*deep_; dark*=1.-.2*deep_;
-    float tone=1.+.34*sc+.42*own; mid*=tone; light*=1.+.20*sc+.25*own; dark*=1.+.2*sc;
+    // Every scale is dark at its root and light toward its edge, and lies in the shadow of the one before it.
+    float shadow=1.-.45*pit; mid*=(1.+.95*sc+.45*own)*shadow; light*=(1.+.60*sc+.30*own)*(1.-.40*pit); dark*=(1.+.40*sc)*shadow;
+    M=normalize(N-bend); if(belly>0.&&vKind==1){ float flat_=lay(slab,Tu,Tv); M=normalize(M-(Tu*lean.x+Tv*lean.y)*belly*flat_); } lit=smoothstep(.20,1.,dot(M,key)*.5+.5);
     // Spots of light on its flanks, more of them in each form.
     { vec2 g=vec2(rest.z*4.6+rest.x*1.3,rest.y*4.6-rest.x*.9); vec2 i=floor(g); float h=hash(i+7.); vec2 c=vec2(hash(i+3.),hash(i+11.))*.5+.25; float r=.05+.10*hash(i+19.), d=length((g-i-c)*vec2(1.,.85)), few=stage==0?.86:stage==1?.76:.62;
       float dot_=smoothstep(r,r*.55,d)*step(few,h)*(1.-belly)*(vKind==0?0.:1.)*smoothstep(.15,.5,abs(vRest.x)); float beat=.65+.35*sin(t*1.3+h*40.); add+=CYAN*(dot_*.70+.18*smoothstep(r*2.4,0.,d)*step(few,h)*(1.-belly)*float(vKind!=0))*beat; }
-    // Pearl.
-    vec3 pd=vec3(.270,.310,.430), pm=vec3(.690,.690,.715), pl=vec3(.955,.935,.900); float g_=.90+.14*sides; pm*=g_; dark=mix(dark,pd,belly); mid=mix(mid,pm,belly); light=mix(light,pl,belly); dye=1.-belly;
-    float groove=plate*belly; mid*=1.-.40*groove; light*=1.-.34*groove; dark*=1.-.3*groove;
-    dark=mix(dark,vec3(.008,.012,.030),ink); mid=mix(mid,vec3(.016,.022,.050),ink); light=mix(light,vec3(.05,.07,.12),ink); add*=1.-ink; rim*=1.-.8*ink; dye*=1.-ink;
-    gloss=mix(.55,.22,belly)*(1.-ink); rim*=mix(1.,.55,belly);
+    // Pearl: warm where the light falls, blue in the shade. A plate is tucked under the one before it and has a worn lip.
+    vec3 pd=vec3(.085,.100,.170), pm=vec3(.520,.500,.495), pl=vec3(.975,.925,.820); float tuck=smoothstep(.35,1.,sides), lip=smoothstep(.0,.05,sides)*smoothstep(.18,.07,sides);
+    pm*=(1.-.36*tuck)*(1.+.11*grain); pl*=(1.-.26*tuck)*(1.+.07*grain); pm+=vec3(.11,.10,.08)*lip; float seam=belly*(1.-belly)*4.;
+    dark=mix(dark,pd,belly); mid=mix(mid,pm,belly)*(1.-.55*seam); light=mix(light,pl,belly)*(1.-.45*seam); dye=1.-belly;
+    add+=dyed(trim)*worn*(.16+.84*lit)*(1.-belly)*(.4+.6*open);
+    float groove=plate*belly*(stage==0?.7:1.); mid*=1.-.50*groove; light*=1.-.45*groove; dark*=1.-.4*groove;
+    dark=mix(dark,vec3(.006,.009,.024),ink); mid=mix(mid,vec3(.012,.017,.040),ink); light=mix(light,vec3(.04,.06,.10),ink); add*=1.-ink; rim*=1.-.8*ink; dye*=1.-ink;
+    gloss=mix(.40,.14,belly)*(1.-ink); rim*=mix(1.,.6,belly);
     // The mark on its chest: a drop of light.
     if(vKind==1&&vN.z>-.2&&vRest.z>-.2){ vec2 m=vec2(vRest.x,vRest.y-MARK[stage].x); float s=MARK[stage].y, d=drop(m,s), e=drop(m,s*.56), shine=.75+.18*sin(t*1.9)+.9*surge; float line=smoothstep(-.012*s,.02*s,d)*(1.-smoothstep(-.02*s,.03*s,e));
       vec3 c=mix(CYAN,vec3(.80,.98,1.),smoothstep(.0,.10*s,min(d,.16*s-d))); float fill=smoothstep(0.,.12*s,e); vec3 paint_=mix(c*min(1.15,shine+.15),CYAN*.8,0.); mid=mix(mid,vec3(0.),line); light=mix(light,vec3(0.),line); dark=mix(dark,vec3(0.),line); add+=paint_*line+CYAN*(fill*.30+.34*smoothstep(-.60*s,0.,d)*(1.-line))*shine; }
   } else if(vKind==3){
-    // Fins: blue webbing that turns to coral at the edge, held by its rays.
+    // Fins: dark blue webbing that burns to coral at the edge, held by its rays.
     float u=(vSpot.x), ray=vLeaf.y, ear=step(abs(vSeed-.2),.004), v=vSpot.y; float c=mix(smoothstep(.36,.96,u),smoothstep(.12,.66,u),ear); c=sat(c+.10*(vn(vec2(u*7.,v*9.+vSeed*40.))-.5));
-    vec3 web=mix(vec3(.045,.140,.290),vec3(.080,.330,.450),smoothstep(0.,.6,u)), hot=mix(CORAL*vec3(.86,.80,.9),PEACH,smoothstep(.55,1.,u)); mid=mix(web,hot,c);
-    float line=strands(v*34.+vSeed*50.,u*3.)*.30+strands(v*80.,u*4.+vSeed*20.)*.22; mid*=1.+line; mid=mix(mid,mix(vec3(.035,.085,.200),vec3(.80,.30,.16),c),smoothstep(.35,.9,ray)*(1.-.75*u)*.85);
-    mid*=mix(.62,1.,smoothstep(0.,.30,u)); mid+=vec3(.30,.20,.12)*smoothstep(.93,1.,u)*.8;
-    dark=mid*.52; light=mid*1.32+.03; dye=1.-c; rim=.45; gloss=.35;
+    vec3 web=mix(vec3(.022,.070,.170),vec3(.045,.230,.340),smoothstep(0.,.6,u)), hot=mix(vec3(.78,.27,.11),vec3(1.,.66,.40),smoothstep(.50,1.,u)); mid=mix(web,hot,c);
+    float line=strands(v*34.+vSeed*50.,u*3.)*.44+strands(v*80.,u*4.+vSeed*20.)*.30; mid*=1.+line; mid=mix(mid,mix(vec3(.020,.050,.130),vec3(.60,.19,.09),c),smoothstep(.35,.9,ray)*(1.-.75*u)*.85);
+    mid*=mix(.50,1.,smoothstep(0.,.35,u)); mid+=vec3(.34,.24,.14)*smoothstep(.94,1.,u)*.8;
+    dark=mid*.40; light=mid*1.30+.02; dye=1.-c; rim=.55; gloss=.25;
     // Light shines through.
-    add+=mix(vec3(.02,.16,.20),vec3(.26,.09,.03),c)*(1.-ray)*smoothstep(.1,.7,u)*(.35+.65*f);
+    add+=mix(vec3(.01,.11,.15),vec3(.24,.08,.02),c)*(1.-ray)*smoothstep(.1,.7,u)*(.30+.70*f);
   } else if(vKind==4){
     float u=vSpot.x, v=vSpot.y*2.+2., ray=vLeaf.y, tip=smoothstep(.80,1.,u); vec2 p=vRest.xy*vec2(sign(vRest.x),1.);
     float n1=net(p*2.6+vec2(0.,t*.10),t*.7), n2=net(p*5.2+7.,t*.9), line=smoothstep(.15,.0,n1), fine=smoothstep(.13,.0,n2);
     if(stage<2){
       // Webbing with the light of shallow water on it.
-      mid=mix(vec3(.030,.120,.270),vec3(.055,.330,.480),smoothstep(.1,.75,u)); mid+=vec3(.05,.34,.40)*(line*.55+fine*.18)*smoothstep(.05,.5,u);
+      mid=mix(vec3(.018,.075,.190),vec3(.040,.250,.390),smoothstep(.1,.75,u)); mid+=vec3(.05,.34,.40)*(line*.55+fine*.18)*smoothstep(.05,.5,u);
       float c=smoothstep(.72,.98,u+.06*ray); mid=mix(mid,mix(CORAL,PEACH,smoothstep(.90,1.,u)),c); mid=mix(mid,vec3(.030,.070,.180),smoothstep(.5,1.,ray)*(1.-c)*.7); dye=1.-c;
-      dark=mid*.60; light=mid*1.25+.02; add+=vec3(.01,.12,.15)*smoothstep(.2,.7,u)*(1.-c)*(.4+.6*f); rim=.35; gloss=.5;
+      dark=mid*.45; light=mid*1.25+.02; add+=vec3(.01,.10,.13)*smoothstep(.2,.7,u)*(1.-c)*(.4+.6*f); rim=.35; gloss=.5;
     } else {
       // Flowing water: clear, with bright lines of light, foam where it breaks at the edge.
-      float flow=vn(vec2(v*7.,u*5.-t*.9))*.6+vn(vec2(v*15.,u*11.-t*1.7))*.4; vec3 deep=mix(vec3(.015,.110,.260),vec3(.030,.400,.560),smoothstep(.10,.95,u+.35*(flow-.5)));
+      float flow=vn(vec2(v*7.,u*5.-t*.9))*.6+vn(vec2(v*15.,u*11.-t*1.7))*.4; vec3 deep=mix(vec3(.010,.075,.190),vec3(.022,.310,.460),smoothstep(.10,.95,u+.35*(flow-.5)));
       mid=deep+vec3(.20,.58,.62)*(line*.62+fine*.24)*(.45+.55*smoothstep(0.,.4,u)); float foam=smoothstep(.90,.99,u+.09*(flow-.5)); mid=mix(mid,vec3(.80,.97,1.),foam*.85);
-      float c=smoothstep(.80,.97,u)*smoothstep(.35,.95,ray); mid=mix(mid,PEACH,c); solid=mix(.80,1.,max(max(line*.8,foam),max(ray,smoothstep(.22,.05,u)))); dye=1.; dark=mid*.80; light=mid*1.12; rim=.25; gloss=.9; add+=CYAN*.10*(1.-foam);
+      float c=smoothstep(.80,.97,u)*smoothstep(.35,.95,ray); mid=mix(mid,PEACH,c); solid=mix(.80,1.,max(max(line*.8,foam),max(ray,smoothstep(.22,.05,u)))); dye=1.; dark=mid*.60; light=mid*1.12; rim=.25; gloss=.9; add+=CYAN*.06*(1.-foam);
       mid=zap(mid); light=zap(light); dark=zap(dark); dye=0.;
     }
   } else if(vKind==7){
     float u=vSpot.x, c=smoothstep(.80,.97,u); mid=mix(vec3(.050,.095,.230),CORAL,c); mid*=1.+.4*(vn(vec2(vSpot.z*4.,u*40.))-.5); dark=mid*.45; light=mid*1.8+.03; dye=1.-c; gloss=.6;
   } else if(vKind==6||vKind==10){
     // Horn: pale coral, darker at the root, with fine rings.
-    float u=vSpot.x, ring=strands(u*22.+vSeed*9.,vSpot.z)*.35; bool claw=vKind==10; mid=claw?mix(vec3(.62,.36,.20),vec3(.97,.72,.44),smoothstep(0.,.8,u)):mix(vec3(.50,.36,.36),vec3(.93,.76,.62),smoothstep(0.,.5,u)); if(!claw&&abs(vSeed-.9)<.01) mid=mix(vec3(.55,.22,.14),PEACH,u);
+    float u=vSpot.x, ring=strands(u*22.+vSeed*9.,vSpot.z)*.35; bool claw=vKind==10; mid=claw?mix(vec3(.46,.24,.12),vec3(.97,.70,.42),smoothstep(0.,.8,u)):mix(vec3(.34,.24,.26),vec3(.90,.72,.58),smoothstep(0.,.55,u)); if(!claw&&abs(vSeed-.9)<.01) mid=mix(vec3(.55,.22,.14),PEACH,u);
     // The great horns of the last form grow out of the blue of its skin, are pearl in the middle, and light shines in their tips.
-    if(stage==2&&!claw&&vSeed<.5){ mid=mix(vec3(.055,.120,.270),vec3(.86,.84,.82),smoothstep(.02,.42,u+.08*(vn(vec2(vSpot.y*3.,vSpot.z*3.+u*9.))-.5))); mid=mix(mid,zap(vec3(.22,.78,.90)),smoothstep(.55,1.,u)); add+=CYAN*smoothstep(.55,1.,u)*.35; ring*=.6; }
-    mid*=1.+ring; dark=mid*.42; light=min(vec3(1.),mid*1.35+.05); dye=0.; gloss=.7; rim=.6;
+    if(stage==2&&!claw&&vSeed<.5){ mid=mix(vec3(.030,.068,.170),vec3(.76,.73,.70),smoothstep(.04,.52,u+.10*(vn(vec2(vSpot.y*3.,vSpot.z*3.+u*9.))-.5))); mid=mix(mid,zap(vec3(.22,.78,.90)),smoothstep(.55,1.,u)); add+=CYAN*smoothstep(.55,1.,u)*.35; ring*=.6; }
+    // It grew in rings, each a little over the last.
+    float grew=fract(u*(claw?5.:15.)+.25*vn(vec2(vSpot.z*3.,u*6.))); mid*=(1.+ring)*(.80+.24*smoothstep(.0,.45,grew)*smoothstep(1.,.93,grew)); dark=mid*.32; light=min(vec3(1.),mid*1.30+.04); dye=0.; gloss=.38; rim=.75;
   } else {
     // The eye. `s` is the place on the ball: outward, up, out of the head.
-    vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
+    vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z, grown=float(stage)*.5;
     float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.70,-.60,shut)-.05*k.x, low=bow*mix(-.86,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
-    // It looks straight ahead, though the ball sits on the side of the head.
-    vec2 g=vec2(gaze.x*m-.15,gaze.y+.02), q=k-g; float r=length(q*vec2(1.06,1.)), an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
-    vec3 iris=mix(vec3(.62,.24,.020),vec3(1.,.74,.16),smoothstep(.40,-.55,q.y))*(.80+.18*fib+.22*fine); iris=mix(iris,vec3(.17,.06,.01),smoothstep(.60,.72,r)); iris+=vec3(.45,.26,.03)*smoothstep(.09,.0,abs(r-.52))*smoothstep(.3,-.5,q.y); iris*=vec3(1.,1.+.12*kin[2].x,1.+.10*kin[2].x);
-    vec3 c=mix(vec3(.010,.012,.022)+vec3(.02,.06,.09)*smoothstep(-.4,.4,q.y)*smoothstep(.1,.35,r),iris,smoothstep(.375,.415,r)); c=mix(c,vec3(.80,.84,.88),smoothstep(.71,.75,r));
-    c*=mix(.35,1.,smoothstep(0.,.36,top-k.y));
-    vec3 l3=vec3(k,s.z); c=mix(c,vec3(.98,.99,1.),smoothstep(1.12,.88,length((q-vec2(-.17*m*sign(1.),.20))/vec2(.135,.115)))); c+=vec3(.5,.72,.85)*smoothstep(1.2,.2,length((q-vec2(.17*m,-.22))/vec2(.085,.060)))*.55;
-    c+=vec3(.12,.40,.50)*smoothstep(.14,.0,abs(length(k)-.80))*smoothstep(-.1,-.7,k.y)*.5;
-    c*=mix(.35,1.,smoothstep(1.0,.80,length(k/vec2(.90,k.y>0.?.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82))));
-    vec3 lid=dyed(mix(vec3(.085,.175,.370),vec3(.175,.350,.600),lit)); lid=mix(vec3(.012,.016,.035),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
+    // How far inside the opening between the lids of the skin: 1 on its edge. Mirrored in `lids`.
+    float roof=.80*(1.-BROW[stage]*(1.-.75*clamp(k.x/.90,-1.,1.))), l=length(k/vec2(.90,k.y>0.?roof:.82));
+    // It looks straight ahead, though the ball sits on the side of the head. The iris is larger in a grown dragon, and its pupil narrow.
+    vec2 g=vec2(gaze.x*m-.15,gaze.y+.02), q=k-g, way=q/max(length(q),1e-4); float wide=mix(.74,.82,grown), r=length(q*vec2(1.06,1.))/wide;
+    float fib=vn(way*13.+r*1.5), fine=vn(way*31.+7.)*.6+vn(way*64.+r*3.)*.4;
+    // Light pools at the bottom of the iris, the lid shades its top.
+    vec3 iris=mix(vec3(.50,.19,.018),vec3(1.,.72,.16),smoothstep(.55,-.70,q.y/wide))*(.66+.26*fib+.34*fine);
+    iris+=vec3(.45,.26,.03)*smoothstep(.13,.0,abs(r-.74))*smoothstep(.3,-.5,q.y); iris=mix(iris,vec3(.15,.055,.012),smoothstep(.84,.98,r)); iris*=vec3(1.,1.+.12*kin[2].x,1.+.10*kin[2].x);
+    // The pupil: round in the hatchling, a standing slit in the last form.
+    float hole=length(q/mix(vec2(.360,.360),vec2(.105,.400),grown)), bright=smoothstep(.12,.50,length(q))*smoothstep(-.35,.5,q.y);
+    vec3 c=mix(vec3(.008,.012,.020)+vec3(.030,.070,.095)*bright,iris*mix(.62,1.,smoothstep(1.,1.5,hole)),smoothstep(.93,1.07,hole));
+    // What is left of the white is in the shade of the lids.
+    c=mix(c,mix(vec3(.30,.35,.43),vec3(.56,.61,.67),smoothstep(-.5,.3,k.y))*mix(1.,.6,grown),smoothstep(.97,1.03,r));
+    // The sky and the line of the sea, mirrored in its wet front.
+    c+=vec3(.10,.20,.26)*smoothstep(.70,.10,length((k-vec2(-.08*m,.34))/vec2(1.25,.60)))*.6*smoothstep(-.05,.14,k.y);
+    c+=vec3(.12,.40,.50)*smoothstep(.12,.0,abs(length(k)-.76))*smoothstep(-.1,-.7,k.y)*.45;
+    // It lies deep between the lids: the upper one throws its shadow far down, the others a little.
+    c*=mix(.20,1.,smoothstep(.0,.42+.2*grown,min(top,roof*bow)-k.y))*mix(.30,1.,smoothstep(1.,.74,l));
+    // One clear window light, a small one across from it, and a wet line on the lower lid.
+    vec2 w=q-vec2(-.19*m,.20); w=vec2(w.x+.30*m*w.y,w.y-.30*m*w.x); float pane=mix(1.,.72,grown);
+    c=mix(c,vec3(.97,.99,1.),smoothstep(1.14,.90,length(w/(vec2(.135,.100)*pane)))); c+=vec3(.50,.72,.85)*smoothstep(1.2,.2,length((q-vec2(.19*m,-.24))/vec2(.080,.058)))*.5;
+    c+=vec3(.70,.82,.90)*smoothstep(.035,.0,abs(l-.90))*smoothstep(-.30,-.62,k.y)*.40;
+    // The lid that comes down when it blinks: skin with a dark, fine edge.
+    vec3 lid=dyed(mix(vec3(.027,.060,.160),vec3(.095,.200,.420),lit)); lid=mix(vec3(.008,.011,.026),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
   }
   dark=mix(dark,dyed(dark),dye); mid=mix(mid,dyed(mid),dye); light=mix(light,dyed(light),dye);
-  float shade=mix(.45,1.,open); vec3 c=mix(dark,mid,smoothstep(.0,.52,lit*shade)); c=mix(c,light,smoothstep(.45,1.,lit)*shade*.85); c*=mix(.62,1.,open);
-  // Warm light from one side, the glow of the water from the other, and wet highlights.
-  float edge=f*f*(.35+.65*open); c+=(CYAN*cold*edge*.62+WARM*warm*edge*.42)*rim; c+=vec3(.75,.92,1.)*pow(sat(dot(N,H)),46.)*gloss*open; c+=vec3(.10,.24,.32)*pow(sat(dot(N,H)),9.)*gloss*open*.7;
+  float shade=mix(.45,1.,open); vec3 c=mix(dark,mid,smoothstep(.0,.52,lit*shade)); c=mix(c,light,smoothstep(.45,1.,lit)*shade*.85);
+  // What the big masses hide from the sky is deep and blue, never grey.
+  c*=mix(vec3(.36,.42,.60),vec3(1.),open);
+  // Warm light along one edge, the glow of the water along the other, and a wet shine that every scale breaks.
+  float edge=f*f*sqrt(f), glow=f*(.4+.6*open); c+=(CYAN*cold*(edge*1.25+glow*.10)+WARM*warm*(edge*.80+glow*.07))*rim*mix(.4,1.,open);
+  float nh=sat(dot(M,H)), nh2=nh*nh, nh8=nh2*nh2*nh2*nh2; c+=(vec3(.70,.90,1.)*nh8*nh8*nh8*nh8*nh8*nh8*.9+vec3(.10,.24,.32)*nh8*nh2*.5)*gloss*open;
   // Light comes up from the water below it.
   c+=CYAN*.055*smoothstep(.1,-.9,dot(N,up_))*(1.-.5*f);
   c+=CYAN*pulse.y*(.10+.25*f)*(vKind<=5?1.:0.);
