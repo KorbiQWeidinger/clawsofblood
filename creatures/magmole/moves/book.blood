@@ -1,0 +1,43 @@
+/// The book of his attacks: what there is, and the plain facts of each. The four types and the buttons are the same for every
+/// creature: a shot, a dash, a burst and a strike. Heat Wave and Eruption are the fire snakes' own, taken from their package.
+/// Each of the others has a file of its own with its facts, its rules, its pose and its light.
+namespace magmole_moves
+
+/// The attacks by number. Numbers are told to other players and written down, so they never change. 80 to 95 belong to him.
+pub const ROCK_TOSS: u32 = 80
+pub const BURROW: u32 = 81
+pub const BASALT_SHELL: u32 = 82
+pub const QUAKE: u32 = 83
+/// The fire snakes' own numbers. They stand here once more because a `match` takes only a written number; a test compares them.
+pub const HEAT_WAVE: u32 = 34
+pub const ERUPTION: u32 = 35
+
+/// All he can learn, in the order of the types: first the four he begins with, then what comes later.
+pub const KNOWN: [u32; 6] = [ROCK_TOSS, BURROW, HEAT_WAVE, ERUPTION, BASALT_SHELL, QUAKE]
+
+pub fn facts(kind: u32) -> slizzle_moves.Facts {
+    match kind {
+        ROCK_TOSS => TOSS_FACTS,
+        BURROW => BURROW_FACTS,
+        BASALT_SHELL => SHELL_FACTS,
+        QUAKE => QUAKE_FACTS,
+        _ => slizzle_moves.facts(kind),
+    }
+}
+/// Whether it is one he shares with the fire snakes.
+pub fn shared(kind: u32) -> bool { kind == HEAT_WAVE || kind == ERUPTION }
+
+/// Its name, and its key in the addresses of pages.
+pub fn title(kind: u32) -> str {
+    match kind { ROCK_TOSS => "Rock Toss", BURROW => "Burrow", BASALT_SHELL => "Basalt Shell", QUAKE => "Quake", _ => slizzle_moves.title(kind) }
+}
+pub fn key(kind: u32) -> str {
+    match kind { ROCK_TOSS => "rock-toss", BURROW => "burrow", BASALT_SHELL => "basalt-shell", QUAKE => "quake", _ => slizzle_moves.key(kind) }
+}
+
+/// When its sound begins, in seconds since the attack began. How each sounds is in sounds/stone.blood.
+pub fn heard_at(kind: u32) -> f32 { if shared(kind) { slizzle_moves.heard_at(kind) } else { 0.0 } }
+pub fn known(kind: u32) -> bool {
+    for k in KNOWN { if k == kind { return true } }
+    false
+}

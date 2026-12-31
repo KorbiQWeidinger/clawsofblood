@@ -1,5 +1,7 @@
 /// The ground under Hoozap's feet, exactly as the forest draws it up close, and whether he can come down on it.
 ///
+/// In Voltwood it follows the drawing closely; the other biomes answer for a place by themselves, see [[spot]].
+///
 /// The forest draws the ground as squares of half a metre with a height at each corner. Those corners are calculated here with
 /// the forest's own functions and kept, so that walking over them costs next to nothing.
 namespace play
@@ -65,6 +67,12 @@ priv fn Floor.corner(mut g: Floor, k: u64, i: i64, j: i64) -> Corner {
 /// The highest ground at a place that somebody can step on whose feet are at height `y`.
 pub fn Floor.at(mut g: Floor, x: f64, y: f32, z: f64) -> Step {
     let best = Step {}
+    let biome = border.biome_at(x, z)
+    if biome != border.VOLTWOOD {
+        let s = spot(biome, x, z)
+        let high = std.f32.max(s.height, s.top() - WADE)
+        return if bars(s) || high >= y + 0.8 { best } else { Step { high, wet: std.f32.min(s.depth, WADE), some: true } }
+    }
     if g.shards.len() == 0 { return best }
     let fx = x / PAVING
     let fz = z / PAVING

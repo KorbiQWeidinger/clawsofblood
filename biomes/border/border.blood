@@ -76,6 +76,7 @@ priv fn around(x: f64, z: f64) -> [Field; 25] {
 
 /// The biome of a place.
 pub fn biome_at(x: f64, z: f64) -> u32 {
+    if !OPEN || x.abs() < 400.0 && (z + 45.0).abs() < 400.0 { return VOLTWOOD }
     let (px, pz) = wobbled(x, z)
     let best: f64 = 1.0e18
     let out = VOLTWOOD
@@ -132,6 +133,11 @@ pub fn stands(biome: u32, x: f64, z: f64, luck: f32) -> bool {
     let w = within(biome, x, z)
     w > 7.0 && luck < sat(0.12 + (w - 7.0) / 110.0)
 }
+
+/// Something upright that nobody gets through: its middle, the height of its foot, how far up from there it reaches, and how thick
+/// it is at the foot and at the top. Every biome tells the game its own.
+@derive(Copy)
+pub struct Pillar { pub x: f64, pub z: f64, pub foot: f32, pub tall: f32, pub wide: f32, pub top: f32 }
 
 /// The height of the common ground: low, soft hills, always above the sea.
 pub fn ground(x: f64, z: f64) -> f32 {

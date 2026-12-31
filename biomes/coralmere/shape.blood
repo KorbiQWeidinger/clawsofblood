@@ -738,6 +738,34 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
     }
 }
 
+/// A piece of something solid, as an upright pillar: the middle of its foot, how tall it is, and how wide below and above.
+@derive(Copy)
+pub struct Block { pub at: math.Vec3, pub tall: f32, pub wide: f32, pub top: f32 }
+
+/// Something solid in upright pieces, a little rounder than [[inside]] has it, for whoever flies past.
+pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
+    match kind {
+        TREE | SMALL_TREE => {
+            let t = tree_of(number, kind == TREE)
+            [Block { at: v3(0.0, 0.0, 0.0), tall: t.tall * 0.12, wide: t.trunk * 1.75, top: t.trunk }, Block { at: v3(0.0, 0.0, 0.0), tall: t.tall * 0.4, wide: t.trunk, top: t.trunk * 0.9 }]
+        },
+        SPIRAL => [Block { at: v3(-0.5, 0.0, -0.7), tall: 3.2, wide: 1.4, top: 1.0 }],
+        BOULDER => {
+            let size = stone_size(number, false)
+            [Block { at: v3(0.0, 0.0, 0.0), tall: size * (0.3 + 0.9 * squat(number)), wide: size * 0.9, top: size * 0.6 }]
+        },
+        STACK => [stack_of(number).block()],
+        ARCH => {
+            let (one, two, l) = arch_of(number)
+            let out = [one.block(), two.block()]
+            for i in 1..8 { out.push(Block { at: l.at[i].sub(v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
+            out
+        },
+        _ => [],
+    }
+}
+priv fn Tower.block(t: Tower) -> Block { Block { at: v3(t.x, 0.0, 0.0), tall: t.tall, wide: t.wide * 1.02, top: t.wide * 0.6 } }
+
 /// Whether a point, measured from its foot, lies inside something solid. Plants give way and are never solid.
 pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
     match kind {
