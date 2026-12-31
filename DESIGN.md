@@ -318,7 +318,7 @@ How it is built, what it prevents and what not: `docs/together.md`.
 **Decided**
 
 - All sounds are calculated in Blood, without recordings.
-- Korbi picks each sound from three options, when the thing it belongs to is built.
+- Claude makes and picks each sound itself, when the thing it belongs to is built (Korbi, 31 December 2026).
 
 **Proposed**: the world has a heartbeat you can hear and see. It is strong when many people play and faint when few are left.
 
