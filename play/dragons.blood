@@ -148,7 +148,7 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
         m.mark = a.mark
         if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
     }
-    if !m.flows(a, b.worn) {
+    if !m.flows(a, b.worn, true, mut floor, wood.above) {
         m.go(mut b, f, w, near, dt)
         if m.dragon.on != .Leap { m.leaps = 0 }
     }
@@ -161,17 +161,32 @@ fn Limbs.step_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
     m.posture.follow(m.dragon, w, wave(a), dt)
 }
 
-/// The deep water at a place, how high its ground and its top are, or nothing where `f` can stand.
-priv fn deep_at(f: rules.Form, x: f64, z: f64) -> Option<(f32, f32)> {
+/// The ground at a place and the top of the water there, for somebody whose soles are at height `y`. Only where `known` it is asked
+/// of `floor`, which also knows bridges and hanging rocks: nobody tells where those stand around another player.
+priv fn ground_for(known: bool, mut floor: Floor, above: echospire.Above, x: f64, y: f32, z: f64) -> (f32, f32) {
+    if known {
+        let l = floor.lies(above, x, y + 0.2, z, SWIMS)
+        return if l.some { (l.ground, l.water) } else { (-1000.0, -1000.0) }
+    }
     let biome = border.here(x, z)
-    if biome == border.VOLTWOOD { return .None }
+    if biome == border.VOLTWOOD { return (under(x, (y + 1.0).to_f64(), z), -1000.0) }
     let s = spot(biome, x, z)
-    if s.kind == rules.WATERY && s.depth > puddrake_moves.draft(f) { .Some((s.height, s.top())) } else { .None }
+    if s.kind == rules.WATERY && s.depth > 0.0 { (s.height, s.top()) } else { (s.top(), -1000.0) }
+}
+
+/// Whether a dash of a dragon goes in an arc: over the ground and the water, but not through the air, nor where it began far below the surface.
+pub fn bows(a: hoozap_moves.Attack) -> bool {
+    if leaps_with(a) { return false }
+    let biome = border.here(a.from[0], a.from[2])
+    if biome == border.VOLTWOOD { return true }
+    let s = spot(biome, a.from[0], a.from[2])
+    let f = puddrake_moves.form(stage_of(a.form))
+    s.kind != rules.WATERY || a.from[1].to_f32() - f.unit * f.soles > s.top() - puddrake_moves.draft(f) - 0.8
 }
 
 /// Lets a dash carry it, here and for other players: a leap where it aims, else over the ground and the water. Who swims goes on
 /// as deep as he is, and who has wings goes on flying unless he is `worn`. Returns whether a dash does.
-priv fn Limbs.flows(mut m: Limbs, a: hoozap_moves.Attack, worn: bool) -> bool {
+priv fn Limbs.flows(mut m: Limbs, a: hoozap_moves.Attack, worn: bool, known: bool, mut floor: Floor, above: echospire.Above) -> bool {
     let .Some(dash) = dash_of(a.kind) else { return false }
     let was = m.dragon
     m.feet = was.feet()
@@ -192,48 +207,35 @@ priv fn Limbs.flows(mut m: Limbs, a: hoozap_moves.Attack, worn: bool) -> bool {
         d.x = was.x + (a.from[0] - was.x) * on.to_f64()
         d.z = was.z + (a.from[2] - was.z) * on.to_f64()
         d.speed = was.speed
-        if was.on == .Leap || was.on == .Air { d.y = std.f64.max(was.y + (a.from[1] - (f.unit * f.soles).to_f64() - was.y) * on.to_f64(), under(d.x, was.y + 1.0, d.z).to_f64()) } else {
+        let (ground, _) = ground_for(known, mut floor, above, d.x, was.y.to_f32(), d.z)
+        if was.on == .Leap || was.on == .Air { d.y = std.f64.max(was.y + (a.from[1] - (f.unit * f.soles).to_f64() - was.y) * on.to_f64(), ground.to_f64()) } else {
             d.speed *= std.f32.exp(-9.0 * dt)
-            let high = under(d.x, was.y + 1.0, d.z)
-            if was.on == .Ground && (high - was.y.to_f32()).abs() < STAIR { d.y = high.to_f64() }
+            if was.on == .Ground && (ground - was.y.to_f32()).abs() < STAIR { d.y = ground.to_f64() }
         }
         m.dragon = d
         return true
     }
-    let deep = deep_at(f, d.x, d.z)
+    let arc = dash.over(a, a.time)
+    let base = if leaps_with(a) { a.from[1].to_f32() - f.unit * f.soles + dash.at(a, a.time).y } else { was.y.to_f32() - dash.over(a, a.before) }
+    let (ground, water) = ground_for(known, mut floor, above, d.x, base, d.z)
+    let deep = water - ground > puddrake_moves.draft(f)
+    let floats = water - puddrake_moves.draft(f)
     if leaps_with(a) {
-        let y = a.from[1].to_f32() - f.unit * f.soles + dash.at(a, a.time).y
-        let high = under(d.x, (y + 1.0).to_f64(), d.z)
         d.on = if was.on == .Air || done && f.fly > 0.0 && !worn { .Air } else { .Leap }
-        if deep is .Some((ground, top)) {
-            // Into the water it goes, but not through what stands in it.
-            if high <= top + 0.02 {
-                high = ground
-                if y < top - puddrake_moves.draft(f) * 0.5 { d.on = .Water }
-            }
-        }
-        d.y = std.f32.max(y, high).to_f64()
+        // Into the water it goes, but not into the ground below.
+        if deep && base < water - puddrake_moves.draft(f) * 0.5 { d.on = .Water }
+        d.y = std.f32.max(base, ground).to_f64()
         d.rise = m.feet.rise
         d.climb = if d.on == .Leap { 0.0 } else { std.f32.asin(std.f32.clamp(a.way.y, -0.9, 0.9)) }
         if d.on != .Leap { d.speed = std.f32.max(was.speed, if d.on == .Air { f.fly } else { f.swim }) }
     } else {
-        // Who began far below the surface stays there.
-        let sunk = if deep_at(f, a.from[0], a.from[2]) is .Some((_, top)) { a.from[1].to_f32() - f.unit * f.soles < top - puddrake_moves.draft(f) - 0.8 } else { false }
-        let lift: f32 = if sunk { 0.0 } else { 1.0 }
-        let base = was.y.to_f32() - dash.over(a, a.before) * lift
-        let high = under(d.x, (base + 1.0).to_f64(), d.z)
         d.on = .Ground
-        if deep is .Some((ground, top)) {
-            if high <= top + 0.02 {
-                let floats = top - puddrake_moves.draft(f)
-                base = if base > floats { base + (floats - base) * hoozap_moves.ease(14.0, dt) } else { std.f32.max(base, ground) }
-                d.on = if done && base > floats + 0.05 { .Leap } else { .Water }
-                d.speed = f.swim
-                high = base
-            }
-        }
-        if (high - base).abs() < STAIR { base = high }
-        d.y = (base + dash.over(a, a.time) * lift).to_f64()
+        if deep {
+            base = if base > floats { base + (floats - base) * hoozap_moves.ease(14.0, dt) } else { std.f32.max(base, ground) }
+            d.on = if done && base > floats + 0.05 { .Leap } else { .Water }
+            d.speed = f.swim
+        } else if (ground - base).abs() < STAIR { base = ground }
+        d.y = (base + arc).to_f64()
         d.rise = 0.0
         d.climb = 0.0
     }
@@ -320,7 +322,8 @@ fn Limbs.follow_dragon(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.A
     let on = m.dragon.on
     m.mount(b)
     if m.dragon.on != .Air && on != .Air { m.dragon.on = on }
-    if !m.flows(a, false) {
+    let none = Floor {}
+    if !m.flows(a, b.worn, false, mut none, echospire.Above {}) {
         m = was
         m.mirror(b, a, dt)
         return false
@@ -460,7 +463,10 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
         time: a.time, before: a.before, from: d.mouth(), ground: soles, way: a.way, far: a.far, aimed: a.aimed, finds: a.finds & 7, unit: f.unit
     }
     match a.kind {
-        puddrake_moves.WAVE_DASH => { out.from = a.from },
+        puddrake_moves.WAVE_DASH => {
+            out.from = a.from
+            out.high = if bows(a) { puddrake_moves.WAVE_HIGH } else { 0.0 }
+        },
         puddrake_moves.RING_WAVE => { out.far = k.reach },
         puddrake_moves.TSUNAMI => {
             out.way = over
@@ -572,14 +578,32 @@ fn poured(a: hoozap_moves.Attack, b: hoozap_moves.Bird) -> puddrake_moves.Attack
     wave(now)
 }
 
+/// How much higher or lower than planned the ground has led a dash of `b`. Afterwards its owner may be anywhere, so then the place where it has ended says it.
+priv fn hoozap_moves.Attack.led(a: hoozap_moves.Attack, b: hoozap_moves.Bird) -> f32 {
+    let .Some(d) = dash_of(a.kind) else { return 0.0 }
+    let to = d.at(a, a.time)
+    let off = (b.y - a.from[1]).to_f32() - to.y
+    if a.time >= d.ends(a) {
+        let f = puddrake_moves.form(stage_of(a.form))
+        let soles = a.from[1].to_f32() - f.unit * f.soles
+        let none = Floor {}
+        let (ground, water) = ground_for(false, mut none, echospire.Above {}, a.from[0] + to.x.to_f64(), soles, a.from[2] + to.z.to_f64())
+        let on = std.f32.max(ground, water - puddrake_moves.draft(f))
+        off = if bows(a) && (on - soles).abs() < STAIR { on - soles } else { 0.0 }
+    }
+    std.f32.clamp(off, -STAIR, STAIR)
+}
+
 priv fn pouring(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
     if rules.family_of_attack(a.kind) != DRAGONS || a.time > a.of.lasts { return }
     let y = b.y - b.body().stand().to_f64()
     let one: [f32; 16] = [0.0; 16]
     poured(a, b).show(b.x, y, b.z, mut one, 0)
     if one[0] == 0.0 { return }
-    // How much higher or lower than planned the ground has led a dash.
-    if a.kind == puddrake_moves.WAVE_DASH && !leaps_with(a) { if dash_of(a.kind) is .Some(d) { one[6] = std.f32.clamp((b.y - a.from[1]).to_f32() - d.at(a, a.time).y, -STAIR, STAIR) } else {} } else if a.kind == puddrake_moves.WAVE_DASH { one[6] = 0.0 }
+    if a.kind == puddrake_moves.WAVE_DASH {
+        // In the air its drops fall on and on. Over the ground it counts how much higher or lower than planned that has led it.
+        if leaps_with(a) { one[10] = -1000.0 } else { one[6] = a.led(b) }
+    }
     for v in one { all.push(v) }
     all.push((b.x - c.x).to_f32())
     all.push((y - c.y).to_f32())

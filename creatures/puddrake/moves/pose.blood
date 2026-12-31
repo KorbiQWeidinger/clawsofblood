@@ -35,6 +35,8 @@ pub struct Pose {
     /// How far the eyes are shut, and how bright the light in it is.
     pub blink: f32 = 0.0
     pub charge: f32 = 0.0
+    /// How much of it is water. A dash that follows another one goes on from there.
+    melt: f32 = 0.0
     pub joints: [f32; 36] = [0.0; 36]
 }
 
@@ -52,6 +54,9 @@ pub fn Pose.follow(mut p: Pose, d: Dragon, wish: rules.Wish, a: Attack, dt: f32)
         left -= t
     }
     p.set(d)
+    let melts = a.melts()
+    p.melt = if a.kind == WAVE_DASH && a.time < WAVE_DASH_FACTS.windup { std.f32.max(p.melt, melts) } else { std.f32.max(melts, p.melt - 6.0 * dt) }
+    p.joints[12] = p.melt
     p.act(d, a)
 }
 
@@ -167,7 +172,7 @@ priv fn Pose.act(mut p: Pose, d: Dragon, a: Attack) {
     if a.over() { return }
     match a.kind {
         DROP_SHOT => drop_shot_pose(mut p.joints, a.time),
-        WAVE_DASH => wave_dash_pose(mut p.joints, a, p.foot),
+        WAVE_DASH => wave_dash_pose(mut p.joints, a, p.foot, p.melt),
         RING_WAVE => ring_wave_pose(mut p.joints, a.time, p.foot),
         TIDE_JET => tide_jet_pose(mut p.joints, a.time, p.foot),
         WHIRLPOOL => whirlpool_pose(mut p.joints, a.time, p.foot),
