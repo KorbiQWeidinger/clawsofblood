@@ -486,7 +486,11 @@ test "the one world: Magmole finds his way through Cinderscar, walks on lava, an
             m.step(mut b, a, w, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
             let _ = Wood {}.hold(mut b)
             assert (b.x - px).abs() + (b.z - pz).abs() < 3.0
-            if !m.feet.leaps && spot(border.here(b.x, b.z), b.x, b.z).kind == rules.MOLTEN { lava += 1 }
+            if !m.feet.leaps && spot(border.here(b.x, b.z), b.x, b.z).kind == rules.MOLTEN {
+                lava += 1
+                // On top of it, not on its bed.
+                assert b.y.to_f32() - b.body().stand() > spot(border.here(b.x, b.z), b.x, b.z).top() - 0.7
+            }
             went += std.f64.sqrt((b.x - px) * (b.x - px) + (b.z - pz) * (b.z - pz))
         }
         if went < 45.0 { assert "from $x $z only $went m" == "" }
@@ -499,7 +503,7 @@ test "the one world: Magmole digs while he walks, in hills and on bridges, comes
     let (n, up, steep): (u32, u32, u32) = (0, 0, 0)
     for k in 0..1800u64 {
         let there = k % 2 == 0
-        if !there && n - up >= 16 { continue }
+        if !there && n - up >= 90 { continue }
         let j = k / 2
         let (x, z) = if there { (-1100.0 - (j % 30).to_f64() * 14.0, (j / 30).to_f64() * 14.0 - 200.0) } else { ((j % 26).to_f64() * 23.0 - 1383.0, (j / 26).to_f64() * 23.0 - 935.0) }
         if there && border.here(x, z) != border.ECHOSPIRE { continue }
@@ -517,7 +521,7 @@ test "the one world: Magmole digs while he walks, in hills and on bridges, comes
         let from = [b.x, b.y, b.z]
         if !launch(mut a, mut b, m, magmole_moves.BURROW, mut floor, wood, w, []) { continue }
         assert heard_attack(7, 15, 40, told_attack(a)) is .Some(_)
-        let ends = [from[0] + (a.way.x * a.far).to_f64(), from[1] + (a.way.y * a.far).to_f64(), from[2] + (a.way.z * a.far).to_f64()]
+        let ends = [from[0] + (a.way.x * a.far).to_f64(), from[2] + (a.way.z * a.far).to_f64()]
         let had = b.stamina
         while a.time < a.of.busy - 0.02 {
             let (px, py, pz) = (b.x, b.y, b.z)
@@ -526,12 +530,14 @@ test "the one world: Magmole digs while he walks, in hills and on bridges, comes
             m.step(mut b, a, hoozap_moves.Wish { go: 1.0, aim: k.to_f32(), flap: if a.time % 0.2 < 0.1 { 1.0 } else { 0.0 } }, AIRLESS, mut floor, wood, 1.0 / 60.0)
             assert (b.x - px).abs() + (b.z - pz).abs() + (b.y - py).abs() < 0.9 && b.stamina >= had && !m.feet.leaps
         }
-        let off = (b.x - ends[0]).abs() + (b.z - ends[2]).abs()
-        if off > 0.1 || (b.y - ends[1]).abs() > 0.7 { assert "at $x $z: $off m aside, ${b.y - ends[1]} m too high" == "" }
+        let off = (b.x - ends[0]).abs() + (b.z - ends[1]).abs()
+        // He stands on what is there, neither above nor in it.
+        let over = b.y.to_f32() - b.body().stand() - floor.lies(wood.above, b.x, b.y.to_f32(), b.z, 0.3).top()
+        if off > 0.1 || over.abs() > 0.15 { assert "at $x $z: $off m aside, $over m too high" == "" }
         n += 1
         if there { up += 1 }
         if (a.way.y * a.far).abs() > 1.6 { steep += 1 }
-        if n >= 22 && up >= 6 && steep >= 4 { return }
+        if n >= 96 && up >= 6 && steep >= 4 { return }
     }
     assert "only $n, $up up there, $steep steep" == ""
 }

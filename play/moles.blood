@@ -161,7 +161,9 @@ pub fn dug_way(at: [f64; 3], yaw: f32, want: f32, mut floor: Floor, wood: Wood) 
     let .Some(far) = m.may_dig(m.yaw, want, { x, z => dug_up(mut floor, wood, x, y, z) }) else { return .None }
     let (s, c) = std.f32.sin_cos(yaw)
     let end = dug_up(mut floor, wood, at[0] + (s * far).to_f64(), y, at[2] - (c * far).to_f64())
-    let by = math.Vec3.new(s * far, end.height - at[1].to_f32(), -c * far)
+    // His soles may still be on their way to the ground here. Until he goes under, they get there.
+    let here = floor.lies(wood.above, at[0], at[1].to_f32(), at[2], magmole_moves.MAGMOLE.wade)
+    let by = math.Vec3.new(s * far, end.height - here.top(), -c * far)
     let d = std.f32.max(by.length(), 0.01)
     .Some((by.scale(1.0 / d), d))
 }
@@ -171,8 +173,9 @@ priv fn dug_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Sp
     let ends = !holds_up(mut floor, wood, x, y, z).some && !holds_up(mut floor, wood, x, y + SEES_UP, z).some
     if ends { return rules.Spot { kind: rules.WATERY, depth: 9.0, height: y } }
     let s = felt(mut floor, wood, x, y, z)
-    // On a stump or a low pillar he can't stand.
+    // On a stump, a low pillar or a root he can't stand.
     if wood.seat(x, y + SEES_UP, z) is .Some(high) { if high > s.height - 0.1 { s.solid = true } }
+    if wood.root(x, y + SEES_UP, z) is .Some(high) { if (high - s.height).abs() < 0.1 { s.solid = true } }
     s
 }
 
@@ -241,8 +244,10 @@ fn Limbs.step_mole(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
     m.digs = moved_by(a)
     let busy = m.digs.busy()
     // While he throws, digs or lies curled up he does not leap.
-    let wish = if busy && rules.family_of_attack(a.kind) == MOLES { hoozap_moves.Wish { flap: 0.0, ..wish } } else { wish }
-    let (here, w) = m.sets_out(mut b, wish, false, magmole_moves.MAGMOLE.wade, mut floor, wood, dt)
+    let still = busy && rules.family_of_attack(a.kind) == MOLES
+    let (here, w) = m.sets_out(mut b, if still { hoozap_moves.Wish { flap: 0.0, ..wish } } else { wish }, false, magmole_moves.MAGMOLE.wade, mut floor, wood, dt)
+    // A button held down all the while does not count as pressed afterwards.
+    if still && wish.flap > 0.05 { m.ready = false }
     let had = b.stamina
     let k = b.swift / SWIFT
     m.aged += dt
