@@ -561,3 +561,41 @@ test "the one world: rams and scorpions find their way through Echospire, and th
     }
     if border.OPEN { assert leaps > 20 && stood > 200 && n == 8 }
 }
+
+test "the one world: Magmole digs while he walks, in hills and on bridges, comes out where he meant to, and others hear of it" {
+    if !border.OPEN { return }
+    let (n, up, steep): (u32, u32, u32) = (0, 0, 0)
+    for k in 0..700u64 {
+        let there = k % 2 == 0
+        let (x, z) = if there { (-1100.0 - (k % 30).to_f64() * 14.0, (k / 30).to_f64() * 17.0 - 200.0) } else { ((k % 26).to_f64() * 23.0 - 1383.0, (k / 26).to_f64() * 23.0 - 935.0) }
+        let wood = Wood {}
+        wood.beyond(x, z)
+        let high = if there { wood.above.top(x, 1.0e3, z) ?? -1.0e3 } else { under(x, 90.0, z) }
+        if there && high < spot(border.ECHOSPIRE, x, z).top() + 6.0 || high < SEA + 1.0 { continue }
+        let b = hoozap_moves.Bird { swift: SWIFT, speed: 0.0, x, z, on: .Ground }
+        dress(mut b, 15)
+        b.y = (high + b.body().stand() + 0.2).to_f64()
+        let (m, floor, a) = (Limbs {}, Floor {}, hoozap_moves.Attack {})
+        let w = hoozap_moves.Wish { go: 1.0, aim: k.to_f32() }
+        for _ in 0..50 { m.step(mut b, a, w, AIRLESS, mut floor, wood, 1.0 / 60.0) }
+        if m.feet.leaps || m.thrown { continue }
+        let from = [b.x, b.y, b.z]
+        if !launch(mut a, mut b, m, magmole_moves.BURROW, mut floor, wood, w, []) { continue }
+        assert heard_attack(7, 15, 40, told_attack(a)) is .Some(_)
+        let ends = [from[0] + (a.way.x * a.far).to_f64(), from[1] + (a.way.y * a.far).to_f64(), from[2] + (a.way.z * a.far).to_f64()]
+        let had = b.stamina
+        while a.time < a.of.busy - 0.02 {
+            let (px, py, pz) = (b.x, b.y, b.z)
+            let _ = a.step(mut b, 1.0 / 60.0)
+            // The button for leaping does nothing now, and costs nothing.
+            m.step(mut b, a, hoozap_moves.Wish { go: 1.0, aim: k.to_f32(), flap: if a.time % 0.2 < 0.1 { 1.0 } else { 0.0 } }, AIRLESS, mut floor, wood, 1.0 / 60.0)
+            assert (b.x - px).abs() + (b.z - pz).abs() + (b.y - py).abs() < 0.9 && b.stamina >= had && !m.feet.leaps
+        }
+        let off = (b.x - ends[0]).abs() + (b.z - ends[2]).abs()
+        if off > 0.1 || (b.y - ends[1]).abs() > 0.7 { assert "at $x $z: $off m aside, ${b.y - ends[1]} m too high" == "" }
+        n += 1
+        if there { up += 1 }
+        if (a.way.y * a.far).abs() > 1.6 { steep += 1 }
+    }
+    if n < 40 || up < 10 || steep < 5 { assert "only $n, $up up there, $steep steep" == "" }
+}
