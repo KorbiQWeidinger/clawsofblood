@@ -16,18 +16,18 @@ declare const LYNX_MOVES: string;
     const LIST: { key: string; name: string; id?: number }[] = [{ key: 'rest', name: 'Rest pose' }, { key: 'stand', name: 'Stand', id: 0 }, { key: 'walk', name: 'Walk', id: 1 }, { key: 'run', name: 'Run', id: 2 }, { key: 'leap', name: 'Leap', id: 3 }, { key: 'climb', name: 'Climb', id: 4 }];
     for (let i = 0, kind; (kind = x.joltlynx_moves_attack(i)); i++) { const name = read((at, n) => x.joltlynx_moves_title(kind, at, n)); LIST.push({ key: name.toLowerCase().replaceAll(' ', '-'), name, id: 100 + kind }); }
     // Mirrored in show.blood.
-    const [POSED, OWN, TREE, COUNTS, LENT, GEMS, SEEN] = [16, 52, 104, 108, 110, 390, 417], at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+    const [POSED, OWN, TREE, COUNTS, LENT, GEMS, SEEN] = [16, 52, 124, 128, 130, 410, 437], at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, 'joltlynx'), spark = Spark(gl, text), bolt = Bolt(gl, programOf(gl, text(10), text(11)).p), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
-    /** What its own attacks sound like, by their number in book.blood, and the ball when it goes off. The ones it shares with Hoozap are in bolt.ts. */
-    const OWN_CRIES: Record<number, string> = { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' }, BURST = 'lynx.orb-burst';
-    let now = LIST[1], id = 0n, begun = 0, bursts = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
+    /** What its own attacks sound like, by their number in book.blood, a pounce that lands and the ball when it goes off. The ones it shares with Hoozap are in bolt.ts. */
+    const OWN_CRIES: Record<number, string> = { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' }, LANDS = 'lynx.landing', BURST = 'lynx.orb-burst';
+    let now = LIST[1], id = 0n, begun = 0, bursts = 0, lands = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
     const start = (key: string | null) => {
       now = LIST.find(m => m.key === key) ?? LIST[1];
       if (id) x.joltlynx_moves_end(id);
       id = now.id === undefined ? 0n : x.joltlynx_moves_start(now.id);
       if (now.id !== undefined && !id) throw Error('the move could not start');
-      begun = bursts = 0;
-      const kind = (now.id ?? 0) - 100, name = OWN_CRIES[kind] ?? CRIES[kind]; if (name) window.Sound?.prepare(name); if (kind === 50) window.Sound?.prepare(BURST);
+      begun = bursts = lands = 0;
+      const kind = (now.id ?? 0) - 100, name = OWN_CRIES[kind] ?? CRIES[kind]; if (name) window.Sound?.prepare(name); if (kind === 49) window.Sound?.prepare(LANDS); if (kind === 50) window.Sound?.prepare(BURST);
     };
     const go = (dt: number) => {
       const t = dt * (slow ? .25 : 1); clock += t; if (!id) { seen = new Float32Array(SEEN); seen[0] = .3; return; }
@@ -38,6 +38,7 @@ declare const LYNX_MOVES: string;
       // In slow motion a sound would run ahead of what is seen.
       const quiet = slow || Inspect.held, kind = (now.id ?? 0) - 100;
       if (seen[13] !== begun) { begun = seen[13]; if (!quiet) { if (OWN_CRIES[kind]) window.Sound?.play(OWN_CRIES[kind]); else cry(kind); } }
+      if (seen[15] !== lands) { lands = seen[15]; if (!quiet && kind === 49) window.Sound?.play(LANDS); }
       if (seen[14] !== bursts) { bursts = seen[14]; if (!quiet) window.Sound?.play(BURST); }
     };
     const home = { yaw: .75, pitch: .16, far: 5.4, focus: [0, 0, 0] as Vec3 };

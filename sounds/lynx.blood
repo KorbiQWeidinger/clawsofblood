@@ -1,6 +1,6 @@
 /// The attacks only Joltlynx has. They follow the times of creatures/joltlynx/moves: the claws leave at 0.12 s, 0.21 s and 0.30 s
-/// and land about 0.2 s later; the pounce leaves the ground at 0.16 s and lands at about 0.5 s; the ball leaves the tail at 0.26 s
-/// and settles at 0.71 s. When it goes off is a sound of its own, because nobody knows when that will be.
+/// and snap 0.2 s later, as from 7 m away; the pounce leaves the ground at 0.16 s; the ball leaves the tail at 0.26 s and settles at
+/// 0.71 s. When a pounce comes down and when the ball goes off are sounds of their own, because that is not known before.
 namespace sounds
 
 /// Three quick rips of lightning, from left to right, and a snap where each lands.
@@ -20,16 +20,24 @@ priv fn claws_of_sparks(force: f32, mut dice: Dice, rate: f32) -> Desk {
     d
 }
 
-/// A short snarl, the push off the ground, air that rushes past, and heavy paws that land in a ring of sparks.
-priv fn paws(force: f32, mut dice: Dice, rate: f32) -> Desk {
-    let d = Desk.new(2.0, rate, false)
+/// A short snarl, the push off the ground and air that rushes past.
+priv fn leaps_off(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.4, rate, false)
     d.wire(0.0, 0.30, 92.0, 150.0, 3.2, 31.0, 0.55 * force, 0.0, 0.1)
     d.drum(0.16, 190.0, 75.0, 0.16, 0.7 * force, 0.4, 0.0, 0.1)
-    d.rush(mut dice, 0.16, 0.38, 260.0, 1900.0, 0.8, 0.75, 1.9 * force, -0.3, 0.2)
-    d.drum(0.50, 230.0, 52.0, 0.55, 1.2 * force, 0.8, -0.15, 0.25)
-    d.drum(0.545, 260.0, 66.0, 0.35, 0.7 * force, 0.7, 0.2, 0.25)
-    for _ in 0..16 { d.spark(0.50 + dice.white().abs() * 0.05, dice.between(700.0, 4200.0), dice.between(0.005, 0.014), 1.7 * force, dice.white() * 0.8, 0.3, dice.state) }
-    d.sizzle(mut dice, 0.56, 1.25, 0.012, 0.09, 1600.0, 5200.0, 1.2 * force, 0.2)
+    for _ in 0..8 { d.spark(0.16 + dice.white().abs() * 0.03, dice.between(900.0, 4200.0), dice.between(0.005, 0.012), 1.2 * force, dice.white() * 0.6, 0.3, dice.state) }
+    d.rush(mut dice, 0.16, 0.46, 260.0, 1900.0, 0.8, 0.55, 1.9 * force, -0.3, 0.2)
+    d.sizzle(mut dice, 0.20, 0.75, 0.012, 0.05, 1600.0, 5200.0, 0.8 * force, 0.3)
+    d
+}
+
+/// Heavy paws that land, first the front ones, in a ring of sparks.
+priv fn paws(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(1.5, rate, false)
+    d.drum(0.0, 230.0, 52.0, 0.55, 1.2 * force, 0.8, -0.15, 0.25)
+    d.drum(0.045, 260.0, 66.0, 0.35, 0.7 * force, 0.7, 0.2, 0.25)
+    for _ in 0..16 { d.spark(dice.white().abs() * 0.05, dice.between(700.0, 4200.0), dice.between(0.005, 0.014), 1.7 * force, dice.white() * 0.8, 0.3, dice.state) }
+    d.sizzle(mut dice, 0.06, 0.75, 0.012, 0.09, 1600.0, 5200.0, 1.2 * force, 0.2)
     d
 }
 
@@ -58,17 +66,18 @@ priv fn burst_ball(force: f32, mut dice: Dice, rate: f32) -> Desk {
     d
 }
 
-/// Sound `id` of Joltlynx: 0 the Spark Claws, 1 the Branch Pounce, 2 the Tail Orb, 3 the ball that goes off.
+/// Sound `id` of Joltlynx: 0 the Spark Claws, 1 the Branch Pounce, 2 its landing, 3 the Tail Orb, 4 the ball that goes off.
 pub fn lynx_attack(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
     let force = mix(0.6, 1.1, strength)
     let dice = Dice.new(seed)
     let d = match id {
         0 => claws_of_sparks(force, mut dice, rate),
-        1 => paws(force, mut dice, rate),
-        2 => thrown_ball(force, mut dice, rate),
+        1 => leaps_off(force, mut dice, rate),
+        2 => paws(force, mut dice, rate),
+        3 => thrown_ball(force, mut dice, rate),
         _ => burst_ball(force, mut dice, rate),
     }
     d.travel(metres, 160.0)
-    d.hall(if id == 3 { 1.9 } else { 1.1 }, 1.0, 3600.0)
+    d.hall(if id == 4 { 1.9 } else { 1.1 }, 1.0, 3600.0)
     d
 }

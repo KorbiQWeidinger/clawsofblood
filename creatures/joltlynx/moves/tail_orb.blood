@@ -16,8 +16,8 @@ const ORB_FADES: f32 = 0.7
 /// Who comes this close sets it off, and who is this close then is hit. Both from the edge of whoever it is.
 pub const ORB_NEAR: f32 = 1.8
 pub const ORB_WIDE: f32 = 2.8
-const ORB_STUN: f32 = 1.0
-pub const ORB_FACTS: hoozap_moves.Facts = hoozap_moves.Facts { place: hoozap_moves.SHOT, level: 5, cost: 0.20, hurt: 24, reach: 9.0, windup: 0.26, busy: 0.50, lasts: 1.2 }
+const ORB_STUN: f32 = 0.8
+pub const ORB_FACTS: hoozap_moves.Facts = hoozap_moves.Facts { place: hoozap_moves.SHOT, level: 5, cost: 0.20, hurt: 14, reach: 9.0, windup: 0.26, busy: 1.0, lasts: 1.2 }
 
 @derive(Copy)
 pub struct Orb {
@@ -29,16 +29,14 @@ pub struct Orb {
     pub at: [f64; 3] = [0.0; 3]
     might: f32 = 1.0
     /// Whom it has hit already.
-    told: [u32; 6] = [0; 6]
+    told: [u32; 12] = [0; 12]
 }
 
 fn throw(base: Attack, l: Lynx, lives: [hoozap_moves.Life], room: f32) -> Attack {
     let a = base
-    // On a trunk it falls behind it.
-    let ahead = if l.on == .Trunk { a.way.scale(-1.0) } else { a.way }
+    let ahead = a.way
     a.far = std.f32.min(ORB_AHEAD, std.f32.max(room - 0.5, 0.5))
     a.now = [l.x + (ahead.x * a.far).to_f64(), l.y + ORB_HIGH.to_f64(), l.z + (ahead.z * a.far).to_f64()]
-    a.way = ahead
     if nearest(lives, a.from, ahead, std.f32.min(ORB_FACTS.reach, room), SIGHT) is .Some(i) {
         a.aimed = lives[i].who
         a.now = [lives[i].x, lives[i].y, lives[i].z]
@@ -51,7 +49,12 @@ pub fn Lynx.ball(l: Lynx) -> [f64; 3] {
     [l.x - (way.x * 0.55).to_f64(), l.y + 0.95, l.z - (way.z * 0.55).to_f64()]
 }
 /// The ball leaves the tail.
-fn Attack.let_go(a: Attack, l: Lynx) -> Orb { Orb { mark: a.mark, time: a.time - ORB_FACTS.windup, from: l.ball(), at: a.now, might: a.might } }
+fn Attack.let_go(a: Attack, l: Lynx, near: Around) -> Orb {
+    let at = a.now
+    // Aimed at nobody it comes to lie above the ground, as far as that is known from here.
+    if a.aimed == 0 { at[1] = (near.ground + ORB_HIGH + (near.tilt[0] * a.way.x + near.tilt[1] * a.way.z) * a.far).to_f64() }
+    Orb { mark: a.mark, time: a.time - ORB_FACTS.windup, from: l.ball(), at, might: a.might }
+}
 
 fn Orb.wait(mut o: Orb, dt: f32) { o.time = std.f32.min(o.time + dt, 1000.0) }
 /// Whether it lies there and can be set off.
@@ -95,7 +98,7 @@ fn orb_pose(mut j: [f32; 36], t: f32, foot: f32) {
     let w = ORB_FACTS.windup
     let back = swell(0.0, w * 0.65, w, t)
     let whip = swell(w * 0.75, w + 0.05, w + 0.40, t)
-    j[14] += -1.0 * back + 2.0 * whip
+    j[14] += -1.0 * back + 1.35 * whip
     j[1] += (0.10 * back - 0.16 * whip) * foot
     j[0] -= 0.12 * back * foot
     j[9] += 0.16 * whip

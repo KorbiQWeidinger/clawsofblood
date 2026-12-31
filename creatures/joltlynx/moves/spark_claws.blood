@@ -37,8 +37,11 @@ fn claws(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
 
 pub fn Attack.flies(a: Attack) -> f32 { std.f32.max(a.far / CLAW_FLIES, 0.16) }
 priv fn Attack.lands(a: Attack, i: u32) -> f32 { CLAWS_FACTS.windup + CLAW_AFTER * i.to_f32() + a.flies() }
-/// What the first `n` claws take together, so that all of them come out right though each takes whole numbers.
-priv fn Attack.rakes(a: Attack, n: u32) -> i32 { std.f32.floor((n.to_i32() * CLAW_HURT).to_f32() * a.might + 0.01).to_i32() }
+/// Until the claws leave, they go with the lynx. Each later one leaves from where it will be then.
+fn Attack.carry(mut a: Attack, l: Lynx) {
+    a.from = l.middle()
+    a.go = l.way().scale(l.speed)
+}
 
 fn Attack.strike_claws(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     let last = a.lands(CLAWS - 1)
@@ -49,7 +52,7 @@ fn Attack.strike_claws(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.
         let t = a.lands(i)
         if a.before >= t || a.time < t { continue }
         if l.evade >= 1.0 || l.health <= hurt { a.finds &= ~(1u32 << i) }
-        if (a.finds >> i) & 1 == 1 { hurt += a.rakes(i + 1) - a.rakes(i) }
+        if (a.finds >> i) & 1 == 1 { hurt += std.f32.round((i.to_i32() + 1).to_f32() * CLAW_HURT.to_f32() * a.might).to_i32() - std.f32.round(i.to_f32() * CLAW_HURT.to_f32() * a.might).to_i32() }
     }
     if hurt > 0 { return lose(mut l, hurt, STILL, 0.0, a.mark) }
     if a.finds == 0 && a.before < last && a.time >= last { .Missed } else { .Nothing }
@@ -69,10 +72,10 @@ fn claws_pose(mut j: [f32; 36], t: f32, foot: f32) {
         // The left paw, the right one and the left one again: drawn back high, then down and forward.
         let k = (i % 2).to_u64()
         let at = CLAWS_FACTS.windup + CLAW_AFTER * i.to_f32()
-        let up = swell(at - 0.14, at - 0.03, at + 0.07, t)
-        let hit = swell(at - 0.03, at + 0.04, at + 0.18, t)
-        j[FEET + k * 2] += 0.25 * up + 0.95 * hit
-        j[FEET + k * 2 + 1] += 1.10 * up + 0.55 * hit
+        let up = swell(at - 0.16, at - 0.05, at + 0.05, t)
+        let hit = swell(at - 0.05, at + 0.01, at + 0.18, t)
+        j[FEET + k * 2] += 0.10 * up + 1.05 * hit
+        j[FEET + k * 2 + 1] += 1.45 * up + 1.30 * hit
         j[6] += (if k == 0 { -0.22 } else { 0.22 }) * hit
         j[2] += (if k == 0 { 0.10 } else { -0.10 }) * hit
     }

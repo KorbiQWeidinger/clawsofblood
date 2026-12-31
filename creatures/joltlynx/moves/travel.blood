@@ -24,6 +24,8 @@ const INSIDE: f32 = 0.135
 /// How high its middle is when it begins to climb, and how far below the top of the trunk it stays.
 const FOOTHOLD: f32 = 0.42
 const BELOW_TOP: f32 = 0.7
+/// The thinnest trunk it can climb, as a radius.
+const THIN: f32 = 0.2
 /// The longest step that is calculated at once.
 const STEP: f32 = 1.0 / 120.0
 
@@ -66,8 +68,8 @@ pub struct Lynx {
     pub tip: f32 = 0.0
     /// Where it is in a step, from 0 to 1.
     pub pace: f32 = 0.0
-    /// Stamina, in parts of all it can have. How much that is, how fast it is and how much its attacks take are parts of what
-    /// everybody begins with, as Hoozap's; levels raise them.
+    /// Stamina, in parts of all it can have. How much that is and how much its attacks take are parts of what everybody begins
+    /// with, as Hoozap's; levels raise them.
     pub stamina: f32 = 1.0
     pub reserve: f32 = 1.0
     pub might: f32 = 1.0
@@ -126,7 +128,7 @@ pub fn Lynx.calm(mut l: Lynx, dt: f32) {
     l.slips -= dt
     if l.rest > PAUSE { l.stamina = std.f32.min(1.0, l.stamina + REST * dt) }
     l.twist -= l.twist * ease(9.0, dt)
-    l.tip += ((if l.on == .Trunk { 1.0 } else { 0.0 }) - l.tip) * ease(if l.on == .Trunk { 11.0 } else { 7.0 }, dt)
+    l.tip += ((if l.on == .Trunk { 1.0 } else { 0.0 }) - l.tip) * ease(if l.on == .Trunk { 8.0 } else { 7.0 }, dt)
 }
 
 /// Turns it toward `aim`, at most `most` radians a second. Returns how far that still is.
@@ -196,7 +198,7 @@ priv fn Lynx.walk(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
     }
     l.y -= (high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
     if go > 0.05 && l.grips(near.trunk) { return }
-    if wish.leap > 0.05 && l.ready { l.off(LEAP) }
+    if wish.leap > 0.05 && l.ready { l.off(LEAP + std.f32.max(slope * l.speed, 0.0)) }
 }
 
 /// Up into the air.
@@ -217,8 +219,10 @@ priv fn Lynx.fly(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
     l.z += (way.z * l.speed * dt).to_f64()
     l.y += (l.rise * dt).to_f64()
     if l.grips(near.trunk) { return }
-    if l.rise < 0.0 && l.y.to_f32() <= near.ground {
-        l.fell = -l.rise
+    // Uphill the ground can come up faster than it falls.
+    let meets = std.f32.max((near.tilt[0] * way.x + near.tilt[1] * way.z) * l.speed, 0.0)
+    if l.rise < meets && l.y.to_f32() <= near.ground {
+        l.fell = std.f32.max(meets - l.rise, 0.0)
         l.landed = 0.0
         l.rise = 0.0
         l.on = .Ground
@@ -227,8 +231,10 @@ priv fn Lynx.fly(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
 }
 
 /// Takes hold of a trunk that it goes against. Returns whether it did.
-priv fn Lynx.grips(mut l: Lynx, t: Trunk) -> bool {
+fn Lynx.grips(mut l: Lynx, t: Trunk) -> bool {
     if t.wide <= 0.0 || l.slips > 0.0 || l.y.to_f32() > t.top - BELOW_TOP { return false }
+    // Neither a sapling nor a stump.
+    if t.wide < THIN || l.on == .Ground && t.top - BELOW_TOP < l.y.to_f32() + 2.0 * FOOTHOLD { return false }
     let to = v3((t.x - l.x).to_f32(), 0.0, (t.z - l.z).to_f32())
     let far = to.length()
     if far > t.wide + GRIP || far < 0.01 || to.dot(l.way()) < far * 0.7 { return false }
@@ -252,7 +258,7 @@ priv fn Lynx.climb(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
     let top = t.top - BELOW_TOP
     l.rise += (CLIMB * std.f32.clamp(wish.climb, -1.0, 1.0) - l.rise) * ease(7.0, dt)
     // Up from the ground onto the bark first.
-    if l.y.to_f32() < floor { l.rise = std.f32.max(l.rise, 1.6) }
+    if l.y.to_f32() < floor { l.rise = std.f32.max(l.rise, 3.0) }
     l.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - l.lean) * ease(7.0, dt)
     l.bank -= l.bank * ease(6.0, dt)
     l.slope -= l.slope * ease(8.0, dt)

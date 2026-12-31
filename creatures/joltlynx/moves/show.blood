@@ -6,14 +6,14 @@ namespace joltlynx_moves
 ///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
 ///     5 speed   6 metres above the ground   7 how fast it rises   8 on: 0 ground, 1 leaping, 2 a trunk   9, 10 where it is
 ///     11 which way the picture looks   12 the height of the ground
-///     13 how many attacks have begun   14 how often a ball went off   15 free
+///     13 how many attacks have begun   14 how often a ball went off   15 how often a pounce came down
 /// From `POSED` on the pose, then its own attacks and the ball, see `Strikes.show`; the trunk, its middle, radius and top; how many
 /// parts the shared attacks have and how many crystals there are; the parts, as `Attack.show` of Hoozap's moves writes them; and the
 /// crystals, as his `Target.show` does. Heights are seen from the middle of the picture's ground, places from below the lynx, turned so
 /// that the picture looks along +z. All of this is mirrored in moves.ts.
 const POSED: u64 = 16
 const OWN: u64 = 52
-const TREE: u64 = OWN + 2 * SHOWN + ORB_SHOWN
+const TREE: u64 = OWN + 3 * SHOWN + ORB_SHOWN
 const COUNTS: u64 = TREE + 4
 const LENT: u64 = COUNTS + 2
 const GEMS: u64 = LENT + hoozap_moves.RECORDS * hoozap_moves.SHOWN
@@ -41,6 +41,7 @@ pub struct Show {
     rounds: u32 = 0
     begun: u32 = 0
     bursts: u32 = 0
+    lands: u32 = 0
     view: f32 = 0.0
     high: f32 = 0.0
 }
@@ -183,8 +184,10 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
         let (_, back) = s.strikes.shield.meet(s.strikes.count + 4096, 20, 1, hoozap_moves.Bird { x: g.x, y: g.y, z: g.z })
         s.gems[0].lose(back)
     }
+    let up = s.lynx.on == .Leap
     let left = s.strikes.step(mut s.lynx, near, dt)
     s.lynx.step(Wish {}, near, left)
+    if up && s.lynx.on == .Ground { s.lands += 1 }
     let quiet = s.strikes.orb.burst < 0.0
     for i in 0..s.many {
         s.gems[i].step(dt)
@@ -205,7 +208,7 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     let sees: [f32; 16] = [
         UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32() - s.high, s.pose.blink, s.pose.charge, if l.on == .Trunk { l.rise.abs() } else { l.speed },
         l.y.to_f32(), l.rise, match l.on { .Ground => 0.0, .Leap => 1.0, .Trunk => 2.0 }, (l.x % 4096.0).to_f32(), (l.z % 4096.0).to_f32(), s.view,
-        -s.high, s.begun.to_f32(), s.bursts.to_f32(), 0.0,
+        -s.high, s.begun.to_f32(), s.bursts.to_f32(), s.lands.to_f32(),
     ]
     for i in 0..16 { out[i] = sees[i] }
     for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
@@ -236,7 +239,9 @@ pub fn Show.write(s: Show, mut out: [f32]) {
         s.gems[i].show(l.x, h, l.z, mut out, o)
         turn.at(mut out, o, o + 2)
     }
-    for at in [OWN + 4, OWN + 7, OWN + 10, OWN + SHOWN + 4, OWN + SHOWN + 7, OWN + SHOWN + 10, OWN + 2 * SHOWN + 4, OWN + 2 * SHOWN + 7] { turn.at(mut out, at, at + 2) }
+    for at in [OWN + 4, OWN + 7, OWN + 10, OWN + SHOWN + 4, OWN + SHOWN + 7, OWN + SHOWN + 10, OWN + 2 * SHOWN + 4, OWN + 2 * SHOWN + 7, OWN + 2 * SHOWN + 10, OWN + 3 * SHOWN + 4, OWN + 3 * SHOWN + 7] { turn.at(mut out, at, at + 2) }
+    // How the lynx moved belongs to the claws alone.
+    for i in 0..3 { if out[OWN + i * SHOWN] == SPARK_CLAWS.to_f32() { turn.at(mut out, OWN + i * SHOWN + 16, OWN + i * SHOWN + 18) } }
     turn.at(mut out, TREE, TREE + 1)
 }
 /// Turns places of the world into the picture.

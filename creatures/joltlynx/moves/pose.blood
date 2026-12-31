@@ -37,14 +37,15 @@ pub fn Pose.follow(mut p: Pose, l: Lynx, s: Strikes, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let t = std.f32.min(left, 1.0 / 90.0)
-        p.tick(l, t)
+        p.tick(l, if s.kind == 0 { 1.0 } else { smooth(0.9, 1.6, s.time) }, t)
         left -= t
     }
     p.set(l)
     p.act(s)
 }
 
-priv fn Pose.tick(mut p: Pose, l: Lynx, dt: f32) {
+/// `calm` is 0 while it attacks: then it keeps its eyes on what is ahead.
+priv fn Pose.tick(mut p: Pose, l: Lynx, calm: f32, dt: f32) {
     p.clock += dt
     if l.on != p.was {
         if l.on == .Ground { p.knee.v += 0.8 + 0.5 * l.fell }
@@ -64,7 +65,7 @@ priv fn Pose.tick(mut p: Pose, l: Lynx, dt: f32) {
     p.roll.go(l.bank, 11.0, 0.85, dt)
     p.side.go(l.lean, 6.5, 0.7, dt)
     // Standing still it looks about: to one side, back, to the other side.
-    let idle = (1.0 - smooth(0.1, 0.6, l.speed)) * p.foot
+    let idle = (1.0 - smooth(0.1, 0.6, l.speed)) * p.foot * calm
     let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
     p.look.go(-l.lean * 0.45 + idle * 0.55 * about, 7.0, 0.9, dt)
     p.nod.go(idle * 0.08 * std.f32.sin(p.clock * 0.53) - 0.05 * run, 8.0, 0.95, dt)
@@ -99,11 +100,12 @@ priv fn Pose.set(mut p: Pose, l: Lynx) {
     j[11] = -0.12 * p.look.at - 0.45 * p.roll.at
     j[12] = if l.rise > 0.0 { mix(0.55, 0.10, smooth(1.0, 4.0, l.rise)) } else { mix(0.55, 0.05, smooth(0.0, -3.0, l.rise)) }
     // The tail goes low and straight behind when it runs, and swings against the turns.
-    j[14] = -0.70 * run * foot - 0.65 * hop - 0.55 * hang
+    j[14] = -0.70 * run * foot - 0.65 * hop - 0.55 * hang + 5.0 * l.tip * (1.0 - l.tip)
     j[15] = -0.85 * p.side.at + 0.5 * hang * std.f32.sin(p.clock * 1.6)
     j[16] = 0.16 * run * foot + 0.03
     j[17] = if l.speed > 0.1 && l.on == .Ground { step } else { p.clock * 1.8 }
     j[18] = 0.10 * goes * (1.0 - run) + 0.06 * (1.0 - goes)
+    j[20] = hang
     j[23] = 1.0
     j[24] = 0.95 * hop
     j[27] = 0.25 * foot * (1.0 - run) + 0.15 * foot * std.f32.sin(p.clock * 0.7) - 0.45 * run * foot - 0.55 * hop

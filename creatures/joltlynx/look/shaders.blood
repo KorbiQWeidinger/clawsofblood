@@ -42,7 +42,7 @@ vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.; for(int i=0;i<3;i++){ fl
 void main(){
   int id=int(aRig.x*65535.+.5), a=id%64, b=id/64; float k=aRig.y, t=pulse.x;
   vec3 p=aPos, n=aNor; vSpot=(aSpot*2.-1.)*2.; vLeaf=aLeaf;
-  if(aKind.x==1u){ float chest=exp(-sq((aPos.z-.05)/.55)); p.xy+=n.xy*chest*.012*(.5+.5*sin(t*1.75)); }
+  if(aKind.x==1u){ float chest=exp(-sq((aPos.z-.05)/.55))*smoothstep(.15,.7,aLeaf.x); p.xy+=n.xy*chest*.012*(.5+.5*sin(t*1.75)); }
   // Locks give a little in the wind, most at their tips.
   if(aKind.x==3u) p.x+=aLeaf.x*.014*sin(t*1.9+aMore.x*20.+aPos.y*3.);
   if(aKind.x==9u||aKind.x==15u){ float size=1.-rig[4].w; p=BALL.xyz+vec3(0.,.018*sin(t*2.3),0.)+(p-BALL.xyz)*size*(1.+.05*sin(t*11.)+.10*pulse.y); }
@@ -84,13 +84,12 @@ const vec3 WARM=vec3(1.,.72,.42), INK=vec3(.062,.046,.066);
 // A line of straight pieces that goes to and fro between -1 and 1.
 float zig(float x){ return abs(fract(x)*2.-1.)*2.-1.; }
 // Short soft fur: strokes along `y`, faded out before they get smaller than a pixel.
-float fur(vec2 p){ float px=max(fwidth(p.x),fwidth(p.y)); return ((vn(p*vec2(46.,13.))-.5)*.8*smoothstep(.040,.014,px)+(vn(p*vec2(96.,27.)+9.)-.5)*.8*smoothstep(.018,.006,px)); }
+float fur(vec2 p){ float px=max(fwidth(p.x),fwidth(p.y)); return ((vn(p*vec2(46.,13.))-.5)*.62*smoothstep(.040,.014,px)+(vn(p*vec2(96.,27.)+9.)-.5)*.6*smoothstep(.018,.006,px)); }
 // Jagged stripes. `s` runs along the body and `d` round it, away from the back. Gives how much of a stripe is here, and how near the bolt in it.
 vec2 stripes(float s,float d,float per,float own,float thin,float side){
   float bend=.23*zig(d*1.55+.18+own*.13)+.10*zig(d*3.7+own), g=s/per+bend, i=floor(g), f=g-i, h=hash(vec2(i+own*7.,3.+side)), h2=hash(vec2(i+own*7.,11.+side));
   float wide=(.225+.085*h)*thin*smoothstep(1.02+.35*h2,.30,d), e=abs(f-.5-(h2-.5)*.10), px=fwidth(g)+.002;
-  // Its ends are pointed, and here and there it is broken.
-  float cut=smoothstep(.0,.05,abs(d-.52-.30*h)-.030*(1.-h2)*2.), on=smoothstep(px,-px,e-wide)*cut;
+  float on=smoothstep(px,-px,e-wide);
   float bolt=step(.38,h)*smoothstep(.10,.20,d)*smoothstep(.80,.62,d); return vec2(on,bolt*max(0.,1.-e/max(wide,.01)));
 }
 void paint(){
@@ -109,11 +108,11 @@ void paint(){
   vec3 key=normalize(-.45*R+.74*up_+.72*L);
   float nv=sat(dot(N,V)), f=1.-nv, x=dot(N,R), lit=smoothstep(.15,1.,dot(N,key)*.5+.5), open=vOpen;
   float cold=smoothstep(-.10,.85,x), warm=smoothstep(-.05,.85,-x)*(.50+.50*sat(dot(N,up_)+.6));
-  vec3 mid=vec3(.680,.460,.215), add=vec3(0.); float rim=1., gloss=.12, dye=1., cream=0., ink=0., volt=0., soft=0.;
+  vec3 mid=vec3(.680,.460,.215), add=vec3(0.); float rim=1., gloss=.12, dye=1., cream=0., ink=0., volt=0., soft=0., maw=0.; vec3 throat=vec3(0.);
   vec3 H=normalize(key+V), rest=vRest;
   if(vKind==1){
     // The trunk, neck and tail. `s` runs from the tip of the tail to the head, `c` from the back at -1 to the belly at 1.
-    float s=(vSpot.x+1.)*3., c=vSpot.y, a=vSpot.z; soft=fur(vec2(a,s)*1.1);
+    float s=(vSpot.x+1.)*3., c=vSpot.y, a=vSpot.z; soft=fur(vec2(a,s)*1.1)*smoothstep(-.1,.45,vLeaf.x);
     float ends=.05*(vn(vec2(s*9.,sign(rest.x)*5.))-.5)+.05*soft, neck=smoothstep(4.0,4.7,s), onTail=smoothstep(1.62,1.40,s);
     cream=smoothstep(-.06,.10,c-mix(.55,.10,neck)+ends*2.)*mix(1.,.0,onTail)*mix(smoothstep(.10,.55,vLeaf.x+ends),1.,onTail); float d=(c+1.)*.5*1.18;
     vec2 z=stripes(s,d,mix(.54,.37,onTail),1.,1.12,step(0.,rest.x)); ink=z.x*(1.-cream)*mix(1.,.85,onTail)*mix(smoothstep(.10,.30,vLeaf.x),1.,onTail); volt=z.y*ink*(1.-onTail)*(1.-neck);
@@ -125,30 +124,32 @@ void paint(){
     if(rest.z>.1&&vN.z>-.3){
       vec2 m=(vec2(rest.x,rest.y-MARK[0].x))/MARK[0].y; float far=9.; vec2 v[7]=vec2[7](vec2(.10,1.05),vec2(-.42,-.02),vec2(-.06,.04),vec2(-.24,-1.05),vec2(.42,.22),vec2(.06,.16),vec2(.34,.95)); float w=1.; far=dot(m-v[0],m-v[0]);
       for(int i=0,j=6;i<7;j=i,i++){ vec2 e=v[j]-v[i], q=m-v[i], b=q-e*clamp(dot(q,e)/dot(e,e),0.,1.); far=min(far,dot(b,b)); bvec3 k=bvec3(m.y>=v[i].y,m.y<v[j].y,e.x*q.y>e.y*q.x); if(all(k)||all(not(k))) w=-w; }
-      float r=w*sqrt(far), px=fwidth(m.y)+.01, shine=.92+.10*sin(t*2.1)+.7*surge; add+=mix(CYAN,WHITE,smoothstep(.02,-.10,r)*.75)*smoothstep(px,-px,r)*shine+CYAN*exp(-max(r,0.)*5.5)*.34*shine; float on=smoothstep(px,-px,r); mid*=1.-on; cream*=1.-on; ink*=1.-on; rim*=1.-on; }
+      float r=w*sqrt(far), px=fwidth(m.y)+.01, shine=.92+.10*sin(t*2.1)+.7*surge; add+=mix(CYAN,WHITE,smoothstep(.02,-.10,r)*.75)*smoothstep(px,-px,r)*shine+CYAN*exp(-max(r,0.)*5.5)*.34*shine; float on=smoothstep(px,-px,r); cream*=mix(.72,1.,smoothstep(0.,.30,r)); mid*=1.-on; cream*=1.-on; ink*=1.-on; rim*=1.-on; }
   } else if(vKind==2){
-    float s=(vSpot.x+1.)*1.5, c=vSpot.y, a=vSpot.z; bool front=rest.z>-.45; soft=fur(vec2(a,s)*1.1);
-    float low=-SOLES, paw=smoothstep(low+.30,low+.17,rest.y+.03*zig(a*5.)+.04*(vn(rest.xz*9.)-.5)); if(vSpot.x>1.85) paw=1.*smoothstep(low+.34,low+.24,rest.y);
+    float s=(vSpot.x+1.)*1.5, c=vSpot.y, a=vSpot.z; bool front=rest.z>-.45; soft=fur(vec2(a,s)*1.1)*smoothstep(-.05,.55,s);
+    float low=-SOLES, paw=smoothstep(low+.43,low+.34,rest.y+.03*(vn(rest.xz*9.)-.5));
     // Cream on the inside of the leg, stripes across the outside.
     cream=smoothstep(.02,-.30,c+.10*soft)*smoothstep(.10,.34,s)*(1.-paw); float d=(1.-c)*.62;
-    vec2 z=stripes(s,d+.12,front?.345:.365,front?3.:5.,smoothstep(-.05,.30,s)*smoothstep(low+.18,low+.42,rest.y)*1.02,step(0.,rest.x)); ink=z.x*(1.-cream*.75)*(1.-paw); volt=z.y*ink;
+    vec2 z=stripes(s,d+.12,front?.345:.365,front?3.:5.,smoothstep(-.05,.30,s)*smoothstep(low+.18,low+.42,rest.y)*1.02,step(0.,rest.x)); ink=z.x*smoothstep(.45,.0,cream)*(1.-paw); volt=z.y*ink;
     // Dark paws, with a line between the toes.
     mid=mix(mid,vec3(.150,.108,.105),paw); dye=1.-.85*paw; gloss=mix(gloss,.28,paw);
-    if(paw>.5){ vec2 q=vec2(abs(rest.x)-.44,rest.z-(front?.18:-1.30)); float an=atan(q.x,q.y), e=min(abs(an),min(abs(an-.42),abs(an+.42))); ink=max(ink,smoothstep(.075,.03,e)*smoothstep(.20,.30,length(q))*smoothstep(-.1,.4,N.y+.3)*.85); }
+    // The toes part from each other in dark creases, and below are four small pads and a large one.
+    if(paw>.5){ vec2 q=vec2(abs(rest.x)-(front?.50:.45),rest.z-(front?.30:-1.16)); float an=atan(q.x,q.y), e=min(abs(an),abs(abs(an)-.58)), l=length(q); soft=fur(rest.xz*.8)*.5; ink=max(ink,smoothstep(.10,.02,e*l*4.)*smoothstep(.17,.27,l)*.9);
+      float under=smoothstep(.55,.85,-normalize(vN).y), t1=abs(abs(an)-.29)<.29?.29:.88, toe=length((vec2(abs(an)-t1,1.)*l-vec2(0.,.27))*vec2(1.,.75)), heel=length((q+vec2(0.,.02))*vec2(1.,1.25)), pad=max(smoothstep(.070,.055,toe),smoothstep(.150,.130,heel))*under; mid=mix(mid,vec3(.420,.255,.250),pad); ink*=1.-pad; soft*=1.-pad; }
   } else if(vKind==0){
-    vec3 q=rest-SKULL_AT[0], r=SKULL_R[0], n=SNOUT_R[0], c=SNOUT_AT[0]; float ax=abs(rest.x); vec2 fp=vec2(rest.x,rest.y); soft=fur(normalize(vec2(q.x,q.y+.25)+1e-4).yx*vec2(.8,.5)*.9+q.z*.3);
+    vec3 q=rest-SKULL_AT[0], r=SKULL_R[0], n=SNOUT_R[0], c=SNOUT_AT[0]; float ax=abs(rest.x); vec2 fp=vec2(rest.x,rest.y); soft=fur(normalize(vec2(q.x,q.y+.25)+1e-4).yx*vec2(.8,.5)*.9+q.z*.3); soft=mix(fur(vec2(rest.x,rest.y*.7-rest.z*.7)),soft,smoothstep(.50,.80,rest.z));
     // The line of the mouth. Mirrored in `Plan.mouth`. It curls up at its corners into a small smile.
-    float u=sat((c.z+n.z-rest.z)/(n.z*1.9)), line=c.y+n.y*(-.42+1.35*u*u*u), corner=MARK[0].z, front=smoothstep(corner-.06,corner+.02,rest.z), wob=.02*(vn(rest.xy*14.)-.5)+.03*soft;
+    float u=sat((c.z+n.z-rest.z)/(n.z*1.15)), line=c.y+n.y*(-.46+.80*u*u*u), corner=MARK[0].z, front=smoothstep(corner-.06,corner+.02,rest.z), wob=.02*(vn(rest.xy*14.)-.5)+.03*soft;
     // Cream: muzzle, chin, cheeks and a spot over each eye.
-    vec3 e0=EYE_AT[0]; float muzzle=smoothstep(.02,-.03,length(vec2(ax*.92,rest.y-c.y+.02)*vec2(1.,1.28))-.300+wob)*step(c.z-.24,rest.z), jaw=smoothstep(.03,-.03,rest.y-(c.y-.02+.34*sq(ax/.6))+wob*2.);
-    float spot=smoothstep(.02,-.02,length(vec2((ax-e0.x*.62)*1.15+(rest.y-e0.y-.24)*.25,(rest.y-e0.y-.235)*.62))-.070+wob)*step(.9,rest.z), under=smoothstep(.02,-.03,length(vec2(ax-e0.x*.98,(rest.y-e0.y+.20)*1.3))-.150+wob)*step(.7,rest.z);
-    cream=max(max(muzzle,jaw),max(spot,under)); cream=max(cream,smoothstep(-.42,-.62,q.y/r.y))*smoothstep(.40,.62,rest.z+wob*2.);
+    vec3 e0=EYE_AT[0]; float muzzle=smoothstep(.02,-.03,length(vec2(ax*.92,rest.y-c.y+.02)*vec2(1.,1.28))-.300+wob)*step(c.z-.34,rest.z), jaw=smoothstep(.03,-.03,rest.y-(c.y-.02+.34*sq(ax/.6))+wob*2.);
+    float spot=smoothstep(.015,-.015,length(vec2((ax-e0.x*.66)*1.15+(rest.y-e0.y-.24)*-.35,(rest.y-e0.y-.250)*.50))-.062+wob*.6)*step(1.0,rest.z), under=smoothstep(.02,-.03,length(vec2(ax-e0.x*.98,(rest.y-e0.y+.20)*1.3))-.150+wob)*step(.84,rest.z);
+    cream=max(max(muzzle,jaw),max(spot,under)); cream=max(cream,smoothstep(-.42,-.62,q.y/r.y))*smoothstep(.54,.76,rest.z+wob*2.);
     // Stripes: three up its forehead, one from the outer corner of each eye, two on the cheek.
-    float top=rest.y-e0.y, brow=smoothstep(.10,.20,top)*step(.0,rest.z-.35); float mid_=smoothstep(.034,.018,abs(rest.x)+.010*zig(top*5.)-.018*smoothstep(.15,.5,top)), next=smoothstep(.034,.018,abs(ax-.125-.13*top)+.012*zig(top*6.+.4)-.014)*smoothstep(.24,.30,top);
+    float top=rest.y-e0.y, brow=smoothstep(.10,.20,top)*step(.0,rest.z-.62); float mid_=smoothstep(.034,.018,abs(rest.x)+.010*zig(top*5.)-.018*smoothstep(.15,.5,top)), next=smoothstep(.034,.018,abs(ax-.125-.13*top)+.012*zig(top*6.+.4)-.014)*smoothstep(.24,.30,top);
     ink=max(brow*mid_,brow*next); vec2 k2=vec2(ax-e0.x,rest.y-e0.y); float a1=k2.y+.06-.30*(k2.x-.16)+.025*zig(k2.x*7.), a2=k2.y+.235+.10*(k2.x-.1)+.022*zig(k2.x*6.+.3);
     ink=max(ink,smoothstep(.034,.016,abs(a1))*smoothstep(.155,.20,k2.x)); ink=max(ink,smoothstep(.030,.012,abs(a2))*smoothstep(.10,.17,k2.x)*(1.-muzzle));
     // Behind the face the stripes of the neck go on.
-    { float g=rest.z*3.1+.24*zig(ax*2.6+top*1.2), w=smoothstep(.56,.40,rest.z)*smoothstep(-.32,.0,top); ink=max(ink,smoothstep(.03,-.03,abs(fract(g)-.5)-.20)*w); }
+    { float g=atan(q.y+.10,q.z+.05)*1.55+.20*zig(ax*3.1), w=smoothstep(.72,.60,rest.z)*smoothstep(.62,.45,ax); ink=max(ink,smoothstep(.03,-.03,abs(fract(g)-.5)-.20)*w); }
     // The nose, the groove below it and the mouth.
     vec2 h=vec2(ax,rest.y-c.y-n.y*.70); float nose=max(h.x*.86+h.y*-.62-.045,h.y-.052), on=step(c.z+n.z*.42,rest.z), px=fwidth(rest.y)+.002; nose=smoothstep(px,-px,nose)*on*smoothstep(-.12,-.08,h.y);
     float groove=smoothstep(.010,.004,ax)*step(line,rest.y)*step(h.y,-.04)*on, lips=smoothstep(.016,.005,abs(rest.y-line))*front;
@@ -158,8 +159,10 @@ void paint(){
     vec3 w=EYE_WAY[0], e=vec3(ax,rest.yz)-e0; float sa=sin(w.y),ca=cos(w.y),sb=sin(w.z),cb=cos(w.z); vec2 k=vec2(dot(e,vec3(ca,0.,-sa)),dot(e,vec3(-sa*sb,cb,-ca*sb)))/w.x; float z=dot(e,vec3(sa*cb,sb,ca*cb))/w.x;
     float l=length(k/vec2(.90,k.y>0.?.80*(1.-BROW[0]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82)), eyeOn=step(.05,z), wing=max(smoothstep(.13,.05,abs(k.y-.30-.45*(k.x-.8)))*smoothstep(.70,.85,k.x)*smoothstep(1.5,1.15,k.x),smoothstep(.10,.04,abs(k.y+.34-.55*(k.x+.9)))*smoothstep(-.75,-.9,k.x)*smoothstep(-1.35,-1.1,k.x));
     float liner=eyeOn*max(smoothstep(mix(1.13,1.30,smoothstep(-.2,.6,k.y)),1.05,l),wing); ink=max(ink,liner); cream*=1.-liner; add+=vec3(.20,.13,.05)*eyeOn*smoothstep(1.30,1.38,l)*smoothstep(1.62,1.42,l)*smoothstep(0.,.7,k.y)*(1.-ink);
-    float maw=smoothstep(.10,.25,vJaw)*smoothstep(.92,.75,vJaw)*step(abs(rest.y-line),.012)*smoothstep(.0,.02,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5)-1.6);
-    ink=max(max(ink,maw),max(lips,max(groove*.8,dots*.7))); mid=mix(mid,vec3(.250,.110,.110),nose); dye=1.-nose; cream*=1.-nose; ink*=1.-nose; gloss=mix(gloss,.75,nose); add*=1.-nose;
+    // What is seen between the lips when they part: dark red, a tongue, and a fang on each side.
+    maw=smoothstep(.03,.08,vJaw)*smoothstep(.985,.94,vJaw)*step(abs(rest.y-line),.012)*smoothstep(1.08,1.16,length(fwidth(vP))/max(length(fwidth(vRest)),1e-5));
+    float tongue=smoothstep(.44,.62,vJaw+.9*ax)*smoothstep(.15,.11,ax), fang=smoothstep(.006,-.006,abs(ax-.125)-.034*(1.-vJaw/.52)); throat=mix(mix(vec3(.050,.012,.022),vec3(.150,.030,.045),vJaw),vec3(.640,.215,.235)*(.7+.5*vJaw),tongue); throat=mix(throat,vec3(.95,.90,.78),fang);
+    ink=max(ink,max(lips,max(groove*.8,dots*.7))); mid=mix(mid,vec3(.250,.110,.110),nose); dye=1.-nose; cream*=1.-nose; ink*=1.-nose; gloss=mix(gloss,.75,nose); add*=1.-nose;
   } else if(vKind==3){
     float u=vSpot.x, ac=vSpot.y; soft=fur(vec2(ac*.13+vSeed*3.,u*.5)); float dark_=smoothstep(.25,.45,vLeaf.y)*smoothstep(.75,.55,vLeaf.y); cream=smoothstep(.75,.95,vLeaf.y);
     // A gold lock turns pale toward its tip and has one dark stripe, a dark one is ink all through.
@@ -168,7 +171,7 @@ void paint(){
   } else if(vKind==4){
     // Outside gold with a dark edge that grows toward the tip, inside pale and shaded.
     float u=vSpot.x, ac=vSpot.y, in_=step(0.,vSpot.z); soft=fur(vec2(ac*.25,u*.8)); float edge=smoothstep(.12,.0,(1.-abs(ac))-.13-.95*smoothstep(.46,.88,u)+.04*zig(u*9.)); ink=edge*mix(1.,smoothstep(.02,.16,u+.1),in_);
-    vec3 inner=mix(vec3(.300,.150,.105),vec3(.640,.450,.330),smoothstep(.0,.75,abs(ac))*.7+.3*u); mid=mix(mid,inner,in_); dye=1.-in_; ink=max(ink,(1.-in_)*smoothstep(.06,.0,abs(u-.34-.05*zig(ac*2.))-.035)); open=mix(1.,mix(.55,1.,smoothstep(0.,.5,u)+.3*abs(ac)),in_);
+    vec3 inner=mix(vec3(.300,.150,.105),vec3(.640,.450,.330),smoothstep(.0,.75,abs(ac))*.7+.3*u); { float pale=smoothstep(.03,-.03,u-.60+.42*(ac+.75)+.09*zig(ac*5.+.3)+.05*zig(ac*11.)); inner=mix(inner,vec3(.900,.800,.665),pale*(.8+.3*soft)); } mid=mix(mid,inner,in_); dye=1.-in_; ink=max(ink,(1.-in_)*smoothstep(.06,.0,abs(u-.34-.05*zig(ac*2.))-.035)); open=mix(1.,mix(.55,1.,smoothstep(0.,.5,u)+.3*abs(ac)),in_);
   } else if(vKind==6){
     float u=vSpot.x, hot=smoothstep(vSeed>.5?.35:.52,vSeed>.5?.75:.86,u+.05*zig(vSpot.z*.7+u*4.)); ink=1.; add+=mix(CYAN,WHITE,smoothstep(.75,1.,u))*hot*1.05; rim=1.-hot*.6; soft=fur(vec2(vSpot.z*.2,u));
   } else if(vKind==10){
@@ -197,9 +200,9 @@ void paint(){
   float edge=f*f*(.35+.65*open)*(1.+.8*soft); c+=(CYAN*cold*edge*.60+WARM*warm*edge*.44)*rim; c+=vec3(.95,.92,.85)*pow(sat(dot(N,H)),40.)*gloss*open;
   // The light of its own bolts from below, and of the ball on the back of it.
   c+=CYAN*(.055*smoothstep(-SOLES+.75,-SOLES,rest.y)*(.6+.4*sin(t*9.+rest.x*4.))+.17*exp(-sq(length(rest-BALL.xyz)/.62))*(1.-rig[4].w));
-  float line=smoothstep(.56,.72,volt), halo=smoothstep(.05,.75,volt), beat=.80+.20*sin(t*3.1+rest.z*4.)+.9*pulse.y; c=mix(c,mix(CYAN,WHITE,smoothstep(.72,.95,volt)*.8)*beat,line*.95); c+=CYAN*halo*.10*beat;
+  float line=smoothstep(.70,.82,volt), halo=smoothstep(.05,.80,volt), beat=.80+.20*sin(t*3.1+rest.z*4.)+.9*pulse.y; c=mix(c,mix(CYAN,WHITE,smoothstep(.80,.97,volt)*.9)*beat,line*.95); c+=CYAN*halo*.10*beat;
   c+=CYAN*pulse.y*(.06+.22*f);
-  o=vec4(c+add,1.);
+  c=mix(c,throat,maw); o=vec4(c+add*(1.-maw),1.);
 }
 void main(){
   paint();

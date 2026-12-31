@@ -128,6 +128,12 @@ test "somebody it can't hit loses nothing, and does not set off the ball" {
         let (lost, _, _) = fight(kind, 3, Lynx {}, [hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -4.0) }], 60.0, 3.0)
         assert lost[0] == 0
     }
+    let l = Lynx {}
+    let s = Strikes {}
+    let _ = s.begin(TAIL_ORB, mut l, Wish {}, [], 100.0)
+    for _ in 0..90 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
+    let ghost = hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -6.0) }
+    assert s.strike(mut ghost) is .Nothing && s.orb.waits()
 }
 
 test "a pounce goes further off a trunk, finds who is behind it, and ends on the ground" {
@@ -169,7 +175,7 @@ test "the ball waits, goes off when somebody comes close, hits everybody around 
     far.z = -7.5
     let first = s.strike(mut far)
     let second = s.strike(mut other)
-    if first is .Hit { hurt, push: _, stun } { assert hurt == 24 && stun == 1.0 } else { assert first is .Missed }
+    if first is .Hit { hurt, push: _, stun } { assert hurt == 14 && stun == 0.8 } else { assert first is .Missed }
     assert !(second is .Nothing)
     for _ in 0..20 {
         let _ = s.step(mut l, FLAT, 1.0 / 60.0)
@@ -226,4 +232,129 @@ test "every move of the page keeps running and never gives a number that is none
             assert out[2].abs() < 6.0
         }
     }
+}
+
+test "a pounce ends at a wall and takes hold of a trunk in its way, whatever way it was asked to go" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        let l = Lynx {}
+        let s = Strikes {}
+        assert s.begin(BRANCH_POUNCE, mut l, Wish { go: 1.0, aim: std.f32.PI }, [], 100.0)
+        for _ in 0..(2.0 * fps).to_u64() {
+            let near = Around { free: 4.0 - l.z.to_f32() }
+            let left = s.step(mut l, near, 1.0 / fps)
+            l.step(Wish {}, near, left)
+        }
+        assert l.z > 3.0 && l.z < 4.7 && l.on == .Ground
+        let l = Lynx {}
+        let s = Strikes {}
+        assert s.begin(BRANCH_POUNCE, mut l, Wish {}, [], 100.0)
+        for _ in 0..(2.0 * fps).to_u64() {
+            let left = s.step(mut l, TREE_AHEAD, 1.0 / fps)
+            l.step(Wish {}, TREE_AHEAD, left)
+        }
+        assert l.on == .Trunk && l.z > -5.0
+    }
+    let l = Lynx {}
+    let s = Strikes {}
+    assert !s.begin(BRANCH_POUNCE, mut l, Wish {}, [], 1.0) && l.stamina == 1.0
+}
+
+test "from a trunk every attack goes out into the world, and nothing is hit through the trunk" {
+    let perched = Lynx { y: 1.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }
+    for kind in ALL {
+        if kind == hoozap_moves.STATIC_SHIELD || kind == hoozap_moves.SHOCK { continue }
+        let hits: i32 = 0
+        for count in 0..20u64 {
+            let (lost, _, _) = fight(kind, count, perched, [life(1, 0.0, -5.0), life(2, 0.0, 6.0)], 60.0, 3.0)
+            if lost[0] > 0 { hits += 1 }
+            assert lost[1] == 0 || kind == hoozap_moves.CHAIN_LIGHTNING
+        }
+        assert hits > 10
+    }
+}
+
+test "nothing is hit before a pounce leaves, and one that begins in a run, in a leap or half up a trunk does not jump" {
+    let run = after(Lynx {}, Wish { go: 1.0 }, FLAT, 1.0, 60.0)
+    let leap = after(run, Wish { go: 1.0, leap: 1.0 }, FLAT, 0.2, 60.0)
+    let half = Lynx { y: 1.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 0.4 }
+    for start in [run, leap, half] {
+        let l = start
+        let s = Strikes {}
+        let g = life(1, l.x, l.z - 3.0)
+        let beside = life(2, l.x + 1.0, l.z + 0.3)
+        assert s.begin(BRANCH_POUNCE, mut l, Wish {}, [g], 100.0)
+        for i in 0..200 {
+            let before = l
+            let left = s.step(mut l, FLAT, 1.0 / 240.0)
+            l.step(Wish {}, FLAT, left)
+            assert between(before.middle(), l.middle()).length() < 0.16
+            if i < 36 { assert s.strike(mut g) is .Nothing && s.strike(mut beside) is .Nothing }
+            if start.speed > 6.0 && i < 30 { assert l.z < before.z - 0.004 }
+        }
+    }
+}
+
+test "attacks in quick succession take as much as the same ones one by one" {
+    for far in [10.0f64, 24.0] {
+        let sums: [i32; 2] = [0; 2]
+        for slow in 0..2 {
+            let l = Lynx {}
+            let s = Strikes {}
+            let g = hoozap_moves.Life { health: 10000, ..life(1, 0.0, -far) }
+            for i in 0..1800 {
+                l.stamina = 1.0
+                if i < 138 * (1 + 9 * slow) && i % (23 * (1 + 9 * slow)) == 0 { assert s.begin(SPARK_CLAWS, mut l, Wish {}, [g], 100.0) }
+                let _ = s.step(mut l, FLAT, 1.0 / 60.0)
+                let _ = s.strike(mut g)
+            }
+            sums[slow] = 10000 - g.health
+        }
+        assert sums[0] == sums[1] && sums[0] > 0
+    }
+}
+
+test "what stands in the way stops the claws, and they leave from a lynx that runs" {
+    let l = Lynx { speed: 7.0 }
+    let s = Strikes {}
+    let g = life(1, 0.0, -12.0)
+    assert s.begin(SPARK_CLAWS, mut l, Wish {}, [g], 5.0)
+    for _ in 0..90 {
+        let left = s.step(mut l, FLAT, 1.0 / 60.0)
+        l.step(Wish { go: 1.0 }, FLAT, left)
+        assert s.strike(mut g) is .Nothing
+    }
+    assert s.now.from[2] < -0.5 && s.now.go.z < -5.0
+}
+
+test "uphill a leap never goes below the ground" {
+    for steep in [0.4f32, 0.8] {
+        let l = Lynx {}
+        for i in 0..240 {
+            let near = Around { ground: -l.z.to_f32() * steep, tilt: [0.0, -steep] }
+            l.step(Wish { go: 1.0, leap: if i == 90 { 1.0 } else { 0.0 } }, near, 1.0 / 60.0)
+            assert l.y.to_f32() > -l.z.to_f32() * steep - 0.25
+            if i == 92 { assert l.on == .Leap }
+        }
+        assert l.on == .Ground
+    }
+}
+
+test "it leaves saplings and stumps alone" {
+    for t in [Trunk { z: -5.0, wide: 0.1, top: 8.0 }, Trunk { z: -5.0, wide: 0.75, top: 0.8 }] {
+        let l = Lynx {}
+        for _ in 0..120 {
+            l.step(Wish { go: 1.0 }, Around { trunk: t }, 1.0 / 60.0)
+            assert l.on == .Ground
+        }
+    }
+}
+
+test "the shield it shares stands" {
+    let (_, _, s) = fight(hoozap_moves.STATIC_SHIELD, 0, Lynx {}, [], 60.0, 1.0)
+    assert s.shield.stands()
+}
+
+test "a ball thrown from high up a trunk comes to lie on the ground" {
+    let (_, _, s) = fight(TAIL_ORB, 0, Lynx { y: 8.0, z: 0.615, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }, [], 60.0, 2.0)
+    assert s.orb.waits() && s.orb.at[1] < 0.6 && s.orb.at[2] < -4.0
 }

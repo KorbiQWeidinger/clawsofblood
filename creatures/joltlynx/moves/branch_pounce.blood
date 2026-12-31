@@ -22,7 +22,7 @@ fn pounce(base: Attack, l: Lynx, wish: Wish, lives: [hoozap_moves.Life], room: f
     a.perched = l.on == .Trunk
     let most = if a.perched { POUNCE_OFF_TRUNK } else { POUNCE }
     // Where the player steers. From a trunk everything but the trunk is in front of it.
-    let ahead = if a.perched { a.way.scale(-1.0) } else { a.way }
+    let ahead = a.way
     if wish.go > 0.05 {
         let (sy, cy) = std.f32.sin_cos(wish.aim)
         let asked = v3(sy, 0.0, -cy)
@@ -45,8 +45,11 @@ fn pounce(base: Attack, l: Lynx, wish: Wish, lives: [hoozap_moves.Life], room: f
             let side = v3(-way.z / flat, 0.0, way.x / flat)
             to = to.add(side.scale((if g.go.dot(side) > 0.0 { -1.0 } else { 1.0 }) * (g.wide + POUNCE_WIDE + 0.6)))
         }
+        a.finds = if a.missed { 0 } else { 1 }
         let level = std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.01)
-        to = v3(to.x * (1.0 + POUNCE_PAST / level), to.y, to.z * (1.0 + POUNCE_PAST / level))
+        // Down onto its target, not over it: the arc is still high where the target is.
+        let still = 2.5 * (level + POUNCE_PAST) * POUNCE_HIGH * level / (level + POUNCE_PAST) * (1.0 - level / (level + POUNCE_PAST))
+        to = v3(to.x * (1.0 + POUNCE_PAST / level), to.y - still, to.z * (1.0 + POUNCE_PAST / level))
     }
     let level = std.f32.sqrt(to.x * to.x + to.z * to.z)
     if level < 0.3 || room < POUNCE_SHORT { return Attack {} }
@@ -60,47 +63,70 @@ fn pounce(base: Attack, l: Lynx, wish: Wish, lives: [hoozap_moves.Life], room: f
 pub fn Attack.lasts_leap(a: Attack) -> f32 { std.f32.clamp(a.far / POUNCE_FAST, 0.24, 0.80) }
 pub fn Attack.arc(a: Attack) -> f32 { a.far * POUNCE_HIGH }
 /// Whether it still crouches or flies.
-pub fn Attack.leaps(a: Attack) -> bool { a.time < POUNCE_FACTS.windup + a.lasts_leap() }
+pub fn Attack.leaps(a: Attack) -> bool { !a.ended && a.time < POUNCE_FACTS.windup + a.lasts_leap() }
 
 /// Moves the lynx while the pounce holds it. Returns the seconds that are left after it.
 fn Attack.spring(mut a: Attack, mut l: Lynx, near: Around, dt: f32) -> f32 {
     let w = POUNCE_FACTS.windup
-    let end = w + a.lasts_leap()
-    let next = std.f32.min(a.time + dt, end)
-    let left = a.time + dt - next
-    if a.time < w && next >= w {
-        l.head_for(std.f32.atan2(a.way.x, -a.way.z))
-        l.off(0.0)
-        l.slips = a.lasts_leap() * 0.5
+    let left = dt
+    a.before = a.time
+    a.was = a.now
+    while left > 1.0e-6 && a.leaps() {
+        let end = w + a.lasts_leap()
+        let t = std.f32.min(std.f32.min(left, STEP), (if a.time < w { w } else { end }) - a.time)
+        left -= t
+        if a.time < w {
+            // While it crouches it goes on as it was, and slows down.
+            l.step(Wish {}, near, t)
+            a.time = if w - a.time - t < 1.0e-6 { w } else { a.time + t }
+            a.was = l.middle()
+            a.now = a.was
+            if a.time >= w { a.leave(mut l) }
+            continue
+        }
+        a.time = if end - a.time - t < 1.0e-6 { end } else { a.time + t }
         l.speed = a.far / a.lasts_leap()
-    }
-    if a.time < w { l.speed -= l.speed * ease(14.0, std.f32.min(dt, w - a.time)) }
-    if next > w {
-        l.speed = a.far / a.lasts_leap()
-        let s = (next - w) / a.lasts_leap()
+        let s = (a.time - w) / a.lasts_leap()
+        let y = a.from[1] - mix(a.sole, STAND, smooth(0.0, 0.3, s)).to_f64() + (a.climbs * s + 4.0 * a.arc() * s * (1.0 - s)).to_f64()
         l.x = a.from[0] + (a.way.x * a.far * s).to_f64()
         l.z = a.from[2] + (a.way.z * a.far * s).to_f64()
-        // From the middle of its body to its soles.
-        let start = if a.perched { 0.0 } else { STAND }
-        let y = a.from[1] - mix(start, STAND, smooth(0.0, 0.3, s)).to_f64() + (a.climbs * s + 4.0 * a.arc() * s * (1.0 - s)).to_f64()
         l.y = std.f64.max(y, near.ground.to_f64())
         l.rise = (a.climbs + 4.0 * a.arc() * (1.0 - 2.0 * s)) / a.lasts_leap()
+        l.calm(t)
+        a.now = l.middle()
+        // The ground, a wall or water, or another trunk, which it takes hold of.
+        if s > 0.5 && y < near.ground.to_f64() { a.ended = true }
+        if near.free < 0.4 {
+            a.ended = true
+            l.speed = 0.0
+        }
+        if l.grips(near.trunk) { a.ended = true }
     }
-    l.calm(next - a.time)
-    a.time = next
-    a.was = a.now
-    a.now = l.middle()
-    if next >= end {
-        l.speed = POUNCE_ON
+    if !a.leaps() && l.on == .Leap {
+        l.speed = std.f32.min(l.speed, POUNCE_ON)
         l.rise = std.f32.clamp(l.rise, -5.0, 2.0)
         l.slips = 0.0
     }
     left
 }
+/// It leaves the ground, from where it is by now, for the place it chose when it began.
+priv fn Attack.leave(mut a: Attack, mut l: Lynx) {
+    let goal = beyond(a.from, a.way.scale(a.far).add(v3(0.0, a.climbs, 0.0)))
+    a.from = l.middle()
+    let to = between(a.from, goal)
+    let level = std.f32.sqrt(to.x * to.x + to.z * to.z)
+    if to.dot(a.way) > 0.5 { a.way = v3(to.x / level, 0.0, to.z / level) }
+    a.far = std.f32.max(level, 0.5)
+    a.climbs = to.y
+    a.sole = (a.from[1] - l.y).to_f32()
+    l.head_for(std.f32.atan2(a.way.x, -a.way.z))
+    l.off(0.0)
+    l.slips = a.lasts_leap() * 0.5
+}
 
 /// Hits `l` when it came through it in the last step, or misses it. Each is told once.
 fn Attack.strike_pounce(a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if a.was == a.now || a.before > POUNCE_FACTS.windup + a.lasts_leap() || l.struck == a.mark || l.health <= 0 { return .Nothing }
+    if a.time <= POUNCE_FACTS.windup || a.was == a.now || a.before > POUNCE_FACTS.windup + a.lasts_leap() || l.struck == a.mark || l.health <= 0 { return .Nothing }
     // The place on its way that is nearest to it.
     let went = between(a.was, a.now)
     let to = between(a.was, [l.x, l.y, l.z])
