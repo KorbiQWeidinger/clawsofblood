@@ -56,7 +56,7 @@ priv fn whole_from(x: f64) -> u32 { if x >= 0.0 && x < 4294967296.0 { x.to_u32()
 pub fn rejoin(id: u64, flock: u64, note: [f64]) -> u32 {
     if note.len() < SELF { return 0 }
     for x in note { if !(x.abs() < 1.0e12) { return 0 } }
-    let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+    let ok = std.hot.try_with_box_mut<Flight, f32>(id) { f =>
         let b = bird_from(note, 0)
         f.bird = hoozap_moves.Bird { x: b.x, y: b.y, z: b.z, yaw: b.yaw, climb: b.climb, speed: b.speed * f.bird.swift, stamina: b.stamina, on: if note[9] == 1.0 { .Ground } else { .Air }, ..f.bird }
         f.me.health = std.num.max(1, std.f64.ceil(std.f64.clamp(note[7], 0.0, 1.0) * f.me.most.to_f64()).to_i32())
@@ -66,9 +66,9 @@ pub fn rejoin(id: u64, flock: u64, note: [f64]) -> u32 {
         f.pose.follow(f.bird, hoozap_moves.Wish {}, 0.1)
         f.camera = hoozap_moves.Camera { zoom: f.camera.zoom, ..hoozap_moves.Camera.behind(f.bird, f.aspect) }
         f.sky.near(f.bird.x, f.bird.z)
-        true
+        f.me.level.to_f32()
     }
-    if ok is .None { return 0 }
+    let .Some(own) = ok else { return 0 }
     let back: Vec<Wild> = []
     for k in 0..(note.len() - SELF) / FOE {
         let o = SELF + k * FOE
@@ -78,6 +78,7 @@ pub fn rejoin(id: u64, flock: u64, note: [f64]) -> u32 {
         w.bird = hoozap_moves.Bird { x: b.x, y: b.y, z: b.z, yaw: b.yaw, climb: b.climb, speed: std.f32.max(b.speed, 8.0) * w.bird.swift, stamina: b.stamina, ..w.bird }
         w.pilot.keep = b.y.to_f32()
         w.ghost = note[o + 3] >= 1.0
+        if !w.ghost { w.big = stature(level, own) }
         // Nobody has a form that his level does not open.
         let form = whole_from(note[o + 3].abs()) - (if w.ghost { 1 } else { 0u32 })
         w.take(if known(family_of(form)) { std.num.min(form, grown_at(family_of(form), level)) } else { 0 })

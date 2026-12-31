@@ -148,7 +148,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
             for i in std.f64.floor(x0 / apart).to_i64()..=std.f64.floor(x1 / apart).to_i64() {
                 let k = hash(i, j, s + 3)
                 let p = Stand { shape: kind * 10000 + 1 + k % 4, x: (i.to_f64() + 0.15 + 0.7 * rnd(i, j, s).to_f64()) * apart, y: 0.0, z: (j.to_f64() + 0.15 + 0.7 * rnd(i, j, s + 1).to_f64()) * apart, turn: (k >> 8 & 1023).to_f32() / 163.0, size: 0.85 + 0.3 * rnd(i, j, s + 4), tint: (k >> 18 & 255).to_f32() / 255.0 }
-                if !p.lies_in(x0, z0, x1, z1) || rnd(i, j, s + 5) > own(p.x, p.z) { continue }
+                if !p.lies_in(x0, z0, x1, z1) || !border.stands(border.RIMEFALL, p.x, p.z, rnd(i, j, s + 5)) { continue }
                 // Trees keep out of the wind: by the shore and in the hollows, in small groves.
                 if kind == TREE && noise2(p.x / 52.0, p.z / 52.0, s + 6) < 0.14 + 0.3 * rnd(i, j, s + 7) { continue }
                 let q = l.shore(p.x, p.z)
@@ -216,7 +216,7 @@ priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
                 let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
                 if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
                 let roll = rnd(i, j, s + 2)
-                if !colony(kind, x, z, roll) || rnd(i, j, s + 5) > own(x, z) { continue }
+                if !colony(kind, x, z, roll) || !border.stands(border.RIMEFALL, x, z, rnd(i, j, s + 5)) { continue }
                 let g = l.ground(x, z)
                 if !l.wants(kind, g, x, z, rnd(i, j, s + 3)) { continue }
                 let blocked = false
@@ -271,3 +271,47 @@ pub fn air(x: f64, y: f64, z: f64, t: f64) -> math.Vec3 {
     let lift = q.steep * step01(-26.0, -4.0, q.s) * step01(34.0, 14.0, q.s) * step01(1.0, 8.0, h) * step01(q.high + 30.0, q.high, h)
     v3(1.9 * gust, 5.2 * lift, 1.1 * gust)
 }
+
+/// The ground at a place, or the water there. Ice is firm; it carries everybody.
+pub fn spot(x: f64, z: f64) -> rules.Spot {
+    let (h, kind, depth) = footing(x, z)
+    if kind == WATER { rules.Spot { height: h, kind: rules.WATERY, depth } } else { rules.Spot { height: h } }
+}
+
+/// The highest that ground lies anywhere.
+pub const SUMMIT: f32 = 120.0
+
+/// What nobody flies through in a rectangle: trunks, needles, arches, dens, boulders, blocks of ice and frozen falls.
+pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {
+    let out: Vec<border.Pillar> = []
+    let all = large_in(x0, z0, x1, z1)
+    for p in chosen(x0, z0, x1, z1, true) { all.push(p) }
+    for p in all {
+        let (sn, cs) = std.f32.sin_cos(p.turn)
+        for q in blocks(p.shape / 10000, p.shape % 10000) {
+            let (a, b) = (q.at.x * p.size, q.at.z * p.size)
+            out.push(border.Pillar { x: p.x + (a * cs + b * sn).to_f64(), z: p.z + (b * cs - a * sn).to_f64(), foot: p.y + q.at.y * p.size, tall: q.tall * p.size, wide: q.wide * p.size, top: q.top * p.size })
+        }
+    }
+    let l = Land.near(x0, z0, x1, z1)
+    for f in l.falls(x0, z0, x1, z1) {
+        // The ice before the upper and the lower wall of the cliff.
+        let n = std.f32.ceil(f.wide / 3.0).to_i64()
+        for k in 0..n {
+            let u = ((k.to_f32() + 0.5) / n.to_f32() - 0.5) * f.wide
+            for t in [4.5f32, 16.5] {
+                let x = f.x + (f.ox * t + f.oz * u).to_f64()
+                let z = f.z + (f.oz * t - f.ox * u).to_f64()
+                let bx = x - (f.ox * 3.0).to_f64()
+                let bz = z - (f.oz * 3.0).to_f64()
+                let foot = std.f32.max(l.ground(x, z).y, 0.0)
+                let tall = lie(l.shore(bx, bz), bx, bz) - foot
+                if tall > 1.0 { out.push(border.Pillar { x, z, foot, tall, wide: 1.9, top: 1.4 }) }
+            }
+        }
+    }
+    out
+}
+
+/// How fast the air rises at a place, in metres a second: where the wind meets a cliff.
+pub fn rising(x: f64, y: f64, z: f64) -> f32 { air(x, y, z, 0.0).y * own(x, z) }

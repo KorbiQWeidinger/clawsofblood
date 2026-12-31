@@ -447,7 +447,7 @@
       drawn.triangles = drawn.particles = drawn.calls = 0;
       size(w, h); look(w, h);
       frustum(uni()); plan();
-      own();
+      lands?.prepare(w, h); own();
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.ms); gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
       gl.clearDepth(1); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -468,7 +468,7 @@
       if (parts.mist) {
         fog.fill(mistAt, x.voltwood_mist(mistAt, 40000, cam.x, cam.y, cam.z, clock, small ? 130 : 260));
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.mist.f); gl.viewport(0, 0, T.mist.w, T.mist.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); if (fog.n) { gl.bindVertexArray(fog.va); strip(4, fog.n); } if (lands) { lands.smoke(w, h, T.mist); own(); bind(4, T.depth); } gl.disable(gl.BLEND);
+        use(mist); gl.uniform2f(mist.u('uScale'), w / T.mist.w, h / T.mist.h); if (fog.n) { gl.bindVertexArray(fog.va); strip(4, fog.n); } if (lands) { lands.smoke(w, h, T.mist, T.depth); own(); bind(4, T.depth); } gl.disable(gl.BLEND);
       }
       // Water mirrors a half-size copy of the picture so far.
       const c = T.tex[1], wet = parts.water && list.some(t => t.water);
@@ -616,7 +616,7 @@
       window.Sound.keep?.('forest.fall', f && { metres: f.metres, pan: f.pan, strength: Math.min(1, .5 + f.width / 3) * own });
       window.Sound.keep?.('forest.wind', { strength: wind() / 1.3 * own });
       window.Sound.felt?.(own);
-      if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); }
+      if (lands) { const far = (b: number) => { const s = lands.share(b); return s > .01 ? { strength: s } : null; }; window.Sound.keep?.('reef.surf', far(CORALMERE)); window.Sound.keep?.('cinder.lava', far(CINDERSCAR)); window.Sound.keep?.('fjord.wind', far(RIMEFALL)); window.Sound.keep?.('canyon.wind', far(ECHOSPIRE)); window.Sound.keep?.('canyon.crystals', lands.hear(ECHOSPIRE)); }
     };
     const tick = (now: number) => {
       requestAnimationFrame(tick);

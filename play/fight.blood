@@ -233,6 +233,9 @@ pub fn at_foe(b: hoozap_moves.Bird, o: hoozap_moves.Bird) -> hoozap_moves.Wish {
     hoozap_moves.Wish { turn: around(b.yaw, std.f32.atan2(to.x, -to.z)) / 1.25, climb: (up - b.climb * 0.5) / 0.70 }
 }
 
+/// An attack that hits gives so much of its stamina back.
+pub const BACK: f32 = 0.5
+
 /// The most that go for the same one at once, and the seconds between two strikes at him.
 pub const HUNTERS: u32 = 2
 pub const TURNS: f32 = 2.5
@@ -253,7 +256,9 @@ const WELL_OFF: f32 = 24.0
 pub const RESPITE: f32 = 30.0
 /// What beating the wings costs, in parts of the full cost: while nobody fights him, and in a fight. It begins to count as one
 /// when the enemy is closer than the first distance, and all of it below the second.
-const TOLLS: [f32; 2] = [0.08, 0.55]
+/// Whoever is hit strikes back after so many seconds at the latest, at level 1 and from level 2 on.
+const ANSWERS: [f32; 2] = [3.0, 1.7]
+const TOLLS: [f32; 2] = [0.08, 0.35]
 const COUNTS: [f32; 2] = [34.0, 20.0]
 /// The seconds between two strikes of the same one.
 const PAUSES: [f32; 2] = [4.2, 6.0]
@@ -372,6 +377,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     // Whoever hit him becomes his foe, unless he has lost heart.
     if me.since < 0.15 {
         m.dull = 0.0
+        m.pause = std.f32.min(m.pause, if me.level < 2 { ANSWERS[0] } else { ANSWERS[1] })
         if !m.lost_heart && me.health.to_f32() < FAINT * me.most.to_f32() {
             m.lost_heart = true
             if luck(me.who, beat, 1) < flees(me.level) {
@@ -540,7 +546,7 @@ pub fn Mind.chase(m: Mind, b: hoozap_moves.Bird, o: hoozap_moves.Bird, low: f32,
     }
     // He does not catch up with somebody who is getting away.
     if m.shaken > SHAKEN[1] { want = std.f32.min(want, 9.5) }
-    let want = std.f32.clamp(want + (if m.shaken > SHAKEN[1] { 0.0 } else { 5.0 }) * hoozap_moves.smooth(30.0, 60.0, far), 7.8, hoozap_moves.mix(13.0, 22.0, hoozap_moves.smooth(30.0, 60.0, far)))
+    let want = std.f32.clamp(want + (if m.shaken > SHAKEN[1] { 0.0 } else { 5.0 }) * hoozap_moves.smooth(30.0, 60.0, far) + 4.0 * hoozap_moves.smooth(60.0, 100.0, far), 7.8, hoozap_moves.mix(13.0, 22.0, hoozap_moves.smooth(30.0, 60.0, far)) + 4.0 * hoozap_moves.smooth(60.0, 100.0, far))
     // Too fast to come round or to let him by: he pulls up, which brakes, and swoops down on him afterwards.
     let brake = if b.y < o.y + 6.0 && turn != 0.0 { hoozap_moves.smooth(want + 0.6, want + 3.0, b.own()) } else { 0.0 }
     if side.abs() < 0.9 { brake *= 0.4 }

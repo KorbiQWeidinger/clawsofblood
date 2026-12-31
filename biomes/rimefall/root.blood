@@ -9,32 +9,23 @@ pub fn square_into(mut out: [u32], mut index: [u32], mut counts: [u32], tx: i32,
     m.bake(mut out, mut index, mut counts, lean)
 }
 
-/// One place of the world, as every biome answers it.
-@derive(Copy)
-pub struct Spot {
-    /// How high the ground is, and how much it rises for a metre along x and z.
-    pub height: f32 = 0.0
-    pub tilt: [f32; 2] = [0.0, 0.0]
-    /// What lies on the ground, and how deep. 0 on firm ground.
-    pub kind: u32 = FIRM
-    pub depth: f32 = 0.0
-}
-/// Rimefall has one ground everywhere, so it does not matter from how high somebody looks. Ice is firm; it carries everybody.
-pub fn spot(x: f64, _y: f64, z: f64) -> Spot {
-    let (h, kind, depth) = footing(x, z)
-    if kind == FROZEN { return Spot { height: h } }
+/// How much the ground rises for a metre along x and z.
+priv fn tilt(x: f64, z: f64) -> [f32; 2] {
+    let (_, kind, _) = footing(x, z)
+    if kind == FROZEN { return [0.0, 0.0] }
     let e: f64 = 0.35
     let l = Land.at(x, z)
     let tx = (l.ground(x + e, z).y - l.ground(x - e, z).y) / 0.7
     let tz = (l.ground(x, z + e).y - l.ground(x, z - e).y) / 0.7
-    Spot { height: h, tilt: [tx, tz], kind, depth }
+    [tx, tz]
 }
 
-/// Writes height, tilt along x and z, what lies there (0 firm, 1 water) and how deep it is.
+/// Writes height, tilt along x and z, what lies there (0 firm, 1 water) and how deep it is. It is the same from every height.
 @export("rimefall_spot")
-pub fn spot_at(mut out: [f64], x: f64, y: f64, z: f64) {
-    let s = spot(x, y, z)
-    let v: [f64; 5] = [s.height.to_f64(), s.tilt[0].to_f64(), s.tilt[1].to_f64(), s.kind.to_f64(), s.depth.to_f64()]
+pub fn spot_at(mut out: [f64], x: f64, _y: f64, z: f64) {
+    let s = spot(x, z)
+    let t = tilt(x, z)
+    let v: [f64; 5] = [s.height.to_f64(), t[0].to_f64(), t[1].to_f64(), s.kind.to_f64(), s.depth.to_f64()]
     for k in 0..5 { if k < out.len() { out[k] = v[k] } }
 }
 

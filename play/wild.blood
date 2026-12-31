@@ -42,8 +42,10 @@ const PACE: f32 = 9.5
 const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
+/// Whoever can't fly is only sent to the player from so near: further on there may be mist between them.
+const STROLLS: f32 = 60.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
-const LULL: f32 = 12.0
+const LULL: f32 = 9.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
 const EASY: f32 = 3.0
 /// How high above the ground they fight, so that nobody has to beat his wings all the time.
@@ -112,6 +114,8 @@ pub struct Wild {
     place: u64 = 0
     round: f64 = 0.0
     pub level: u32 = 1
+    /// See [[stature]].
+    big: f32 = 1.0
     /// What he is in a fight, what he is about to do there, and his attack.
     pub me: Fighter = Fighter {}
     pub mind: Mind = Mind {}
@@ -153,6 +157,8 @@ pub struct Flock {
     beat: u64 = 0
     /// Those the player has beaten. They do not come back.
     pub won: Vec<u32> = []
+    /// The last ones who have fallen here, whoever beat them, so that no light stands over a home without them.
+    pub dead: Vec<u32> = []
     sky: Sky = Sky {}
     /// Who has fallen and is not yet told of.
     pub fallen: Vec<Fall> = []
@@ -210,9 +216,14 @@ pub fn settle(seed: u32, home: (f64, f64), wide: f32, level: u32) -> Wild {
     Wild { seed, bird, level, me, attack: first_attack(seed, 0.0), pilot: Pilot { home: [home.0, home.1], high, keep, time: part[6] * 100.0, lands: true, stay: FLIES[1] * part[5] } }
 }
 
-/// Gives him another form than a Hoozap's, with the attacks and the element that belong to it.
+/// Gives him another form than a Hoozap's, with the attacks and the element that belong to it, and what it adds to his values.
 pub fn Wild.take(mut w: Wild, form: u32) {
     dress(mut w.bird, form)
+    let powers = powers_of(w.seed, w.level).formed(form)
+    powers.arm(mut w.bird)
+    let part = w.me.health.to_f32() / w.me.most.to_f32()
+    w.me.most = (powers.most_health() * frail(w.level)).to_i32()
+    w.me.health = (part * w.me.most.to_f32()).to_i32()
     w.me.element = element_of(family_of(form))
     w.set = wild_set(form, w.seed, w.level)
     w.limbs.fit(w.bird)
@@ -232,7 +243,7 @@ pub fn settle_on_foot(form: u32, seed: u32, home: (f64, f64), wide: f32, level: 
         // The mist and the rim of an island are no home.
         if high < SEA + 2.0 { continue }
         floor.near(x, z)
-        let here = floor.bears(x, high + 0.6, z)
+        let here = floor.bears(echospire.Above {}, x, high + 0.6, z)
         if !here.some || here.wet > 0.02 { continue }
         let w = settle(seed, home, wide, level)
         w.bird.x = x
@@ -260,7 +271,13 @@ priv fn hatch(n: Nest, k: u64, p: Place, level: u32) -> Wild {
 }
 
 /// How large he is, in parts of a grown one.
-pub fn Wild.size(w: Wild) -> f32 { hoozap_moves.mix(0.45, 1.0, hoozap_moves.smooth(CRADLE, GROWN, w.age)) }
+pub fn Wild.size(w: Wild) -> f32 { w.big * hoozap_moves.mix(0.45, 1.0, hoozap_moves.smooth(CRADLE, GROWN, w.age)) }
+
+/// How he looks to the attacks of others: as big as he is drawn, so that what looks like a hit is one.
+pub fn Wild.life(w: Wild) -> hoozap_moves.Life {
+    let l = w.me.life(w.bird, w.attack)
+    hoozap_moves.Life { wide: l.wide * w.size(), ..l }
+}
 
 /// Tells it of a nest tree. The same one twice changes nothing.
 pub fn Flock.nest(mut f: Flock, p: voltwood.Prop) {
@@ -286,6 +303,7 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             if !young && !first && away < 110.0 { continue }
             if f.full(if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
+            f.dead.retain({ s => s != p.seed })
             if f.won.contains(p.seed) { continue }
             // He has come back out of a fight: he only gets his place in the nest again.
             let there = false
@@ -296,9 +314,14 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
                 there = true
             }
             if there { continue }
-            let level = level_of(p.seed, f.near)
+            let level = level_of(p.seed, n.family(), f.near)
             let w = if young { hatch(n, k, p, level) } else { settle(p.seed, (n.x, n.z), ROAM_NEST, level) }
-            if !young { w.age = p.age.to_f32() }
+            w.big = stature(level, f.near)
+            if !young {
+                w.age = p.age.to_f32()
+                // Those from the egg keep their first form until they are as large as the others.
+                if w.age >= GROWN { w.take(grown_at(OWLS, level)) }
+            }
             w.family = n.family()
             w.me.family = w.family
             w.pilot.roam = ROAM_NEST
@@ -342,7 +365,12 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
     while i < f.all.len() {
         let b = f.all[i].bird
         let away = gap(b.x, b.z, x, z)
-        if away > GOES || away > 120.0 && f.old(f.all[i]) { let _ = try f.all.swap_remove(i) } else { i += 1 }
+        if away > GOES || away > 120.0 && f.old(f.all[i]) { let _ = try f.all.swap_remove(i) } else {
+            // Whoever has grown up since he left the egg gets his form out of sight.
+            let w = f.all[i]
+            if away > 120.0 && w.round != 0.0 && w.age >= GROWN && w.mind.foe == 0 && w.bird.form != grown_at(OWLS, w.level) { f.all[i].take(grown_at(OWLS, w.level)) }
+            i += 1
+        }
     }
     f.breed(x, z, first)
     for a in -3i64..=3 {
@@ -357,11 +385,12 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             f.squares.push(q)
             if !first && off(q, x, z) < 110.0 { continue }
             if crawler != 0 && !f.won.contains(crawler) && !f.crowded() {
-                let level = level_of(crawler, f.near)
+                let level = level_of(crawler, crawler, f.near)
                 let near = false
                 for w in f.all { if w.seed == crawler { near = true } }
                 if !near {
                     if settle_on_foot(grown_at(SNAKES, level), crawler, home, 60.0, level) is .Some(w) {
+                        w.big = stature(level, f.near)
                         if at_home(SNAKES, w.bird.x, w.bird.z) { f.all.push(w) }
                     }
                 }
@@ -371,7 +400,10 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }
-            let w = settle(seed, home, 40.0, level_of(seed, f.near))
+            let level = level_of(seed, seed, f.near)
+            let w = settle(seed, home, 40.0, level)
+            w.take(grown_at(OWLS, level))
+            w.big = stature(level, f.near)
             if at_home(OWLS, w.bird.x, w.bird.z) { f.all.push(w) }
             if !first { return }
         }
@@ -488,8 +520,13 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     all
 }
 
-/// Whether he leaves a beginner alone, because he is of a higher level. Hit first he fights back all the same.
-priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool { f.near < EASY && me.level.to_f32() > f.near + 0.5 }
+/// Whether he leaves the player alone: a beginner because he is of a higher level, and everybody else because he is of a young
+/// family or an ancient one. Hit first he fights back all the same.
+priv fn Flock.too_strong(f: Flock, me: Fighter) -> bool {
+    if f.near < EASY { return me.level.to_f32() > f.near + 0.5 }
+    let kind = rank(if me.family != 0 { me.family } else { me.who })
+    kind == 0 || kind == 3
+}
 
 /// How many go for `who`.
 priv fn Flock.hunters(f: Flock, g: Guest, who: u32) -> u32 {
@@ -504,7 +541,7 @@ pub fn Wild.stands(w: Wild) -> bool { w.age > CRADLE + 2.0 && w.me.alive() }
 /// Everyone who can be hit by `me`: all but his friends and himself.
 pub fn Flock.lives(f: Flock, me: Fighter) -> Vec<hoozap_moves.Life> {
     let all: Vec<hoozap_moves.Life> = []
-    for w in f.all { if w.stands() && w.seed != me.who && !me.friend(w.me) { all.push(w.me.life(w.bird, w.attack)) } }
+    for w in f.all { if w.stands() && w.seed != me.who && !me.friend(w.me) { all.push(w.life()) } }
     all
 }
 
@@ -631,16 +668,26 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
     }
 }
 
-/// Sends the nearest bold one who has nothing else to do to the player.
+/// Sends the nearest bold one who has nothing else to do to the player, and where none is, after a longer quiet the nearest one.
 priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
     let best = CALLS
     let next: Option<u64> = .None
     for i in 0..f.all.len() {
         let w = f.all[i]
         let far = apart(w.bird, g.bird)
-        if far < best && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+        if far < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
             best = far
             next = .Some(i)
+        }
+    }
+    if next is .None && f.quiet > 2.0 * LULL {
+        for i in 0..f.all.len() {
+            let w = f.all[i]
+            let far = apart(w.bird, g.bird)
+            if far < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+                best = far
+                next = .Some(i)
+            }
         }
     }
     if next is .Some(i) { f.all[i].mind.come(g.me.who, luck(f.all[i].seed, beat, 5)) }
@@ -688,7 +735,7 @@ priv fn Flock.meet(mut f: Flock, i: u64, mut g: Guest) {
     let hit = false
     for k in 0..f.all.len() {
         if k == i || !f.all[k].stands() || me.friend(f.all[k].me) { continue }
-        let l = f.all[k].me.life(f.all[k].bird, f.all[k].attack)
+        let l = f.all[k].life()
         match strike(mut a, mut l) {
             .Nothing => {}
             .Missed => { let _ = f.all[k].me.suffer(me.who, a.mark, 0) }
@@ -875,6 +922,8 @@ pub fn Flock.win(mut f: Flock, who: u32) -> u32 {
 
 priv fn Flock.bury(mut f: Flock, i: u64) -> u32 {
     let .Ok(w) = try f.all.swap_remove(i) else { return 0 }
+    f.dead.push(w.seed)
+    if f.dead.len() > 60 { let _ = f.dead.try_remove(0) }
     f.fallen.push(Fall { seed: w.seed, form: w.bird.form, level: w.level, by: w.me.by, x: w.bird.x, y: w.bird.y, z: w.bird.z })
     w.seed
 }

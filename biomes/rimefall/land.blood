@@ -23,9 +23,7 @@ pub const ICE: f32 = 0.28
 pub const LIP: f32 = 25.0
 
 /// How much of a place belongs to Rimefall: 1 well inside, 0 at the border to another biome. Everything passes through here.
-pub fn own(_x: f64, _z: f64) -> f32 { 1.0 }
-/// The ground all biomes share where they meet.
-const COMMON_GROUND: f32 = 1.2
+pub fn own(x: f64, z: f64) -> f32 { border.own(border.RIMEFALL, x, z) }
 
 /// One mass of land: the point it lies around.
 @derive(Copy)
@@ -230,8 +228,9 @@ pub fn Land.ground(l: Land, x: f64, z: f64) -> Ground {
     let rock: f32 = -1.0e3
     if q.s > -4.0 && fall < 0.98 { rock = l.block(x, z) - 60.0 * fall }
     let e = own(x, z)
-    if rock > snow { Ground { y: mix(COMMON_GROUND, rock, e), rock: 1.0, s: q.s, steep: q.steep, mid: q.mid, fall } }
-    else { Ground { y: mix(COMMON_GROUND, mix(snow, y - 1.4, fall), e), rock: sat(1.0 - (snow - rock) * 1.2) * 0.8, s: q.s, steep: q.steep, mid: q.mid, fall } }
+    let plain = if e < 1.0 { border.ground(x, z) } else { 0.0 }
+    if rock > snow { Ground { y: mix(plain, rock, e), rock: 1.0, s: q.s, steep: q.steep, mid: q.mid, fall } }
+    else { Ground { y: mix(plain, mix(snow, y - 1.4, fall), e), rock: sat(1.0 - (snow - rock) * 1.2) * 0.8, s: q.s, steep: q.steep, mid: q.mid, fall } }
 }
 
 /// The point a plate of ice froze around.
