@@ -74,7 +74,8 @@ priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoo
     let far = widen(w[4] & 0xffff, 0.0, 65.535, 65535.0)
     // A burst goes nowhere, so its way means nothing.
     // What is thrown lands on the ground below, so only downward it goes further.
-    if !of.stays() && far * (if of.thrown && su < 0.0 { cu } else { 1.0 }) > of.reach + 0.1 && !(of.hurt == 0 && far <= of.reach + CLIMBS) || of.thrown && far > of.reach + DROPS { return .None }
+    // A Burrow is as long as it says over the ground, however much that rises or falls.
+    if !of.stays() && far * (if of.thrown && su < 0.0 || kind == magmole_moves.BURROW { cu } else { 1.0 }) > of.reach + 0.1 && !(of.hurt == 0 && far <= of.reach + CLIMBS) || of.thrown && far > of.reach + DROPS || kind == magmole_moves.BURROW && far > of.reach + CLIMBS { return .None }
     let way = math.Vec3.new(sy * cu, su, -cy * cu)
     // A dive hits as hard as its way leads down. A step more, because the way was rounded.
     let finds = (w[0] >> 24) & 0x3f

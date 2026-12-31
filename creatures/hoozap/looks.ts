@@ -26,15 +26,11 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
       for (const [i, t] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
         const n = x[`${from}_shader`](i, textAt, 65536), s = gl.createShader(t)!; gl.shaderSource(s, new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n))); gl.compileShader(s); gl.attachShader(p, s);
       }
-      gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link'); gl.useProgram(p);
+      gl.transformFeedbackVaryings(p, ['vP'], gl.SEPARATE_ATTRIBS); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link'); gl.useProgram(p);
       const u = (n: string) => gl.getUniformLocation(p, n), size = canvas.width;
       if (`${from}_frame` in x) { new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x[`${from}_frame`](frameAt, 32, viewAt, 8); gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); }
       else {
-        // A snake lies along z and is measured in metres. Its face is seen a little from the side: `at` is its middle, `far` the way to it.
-        const yaw = .5, far = 3.1, at = [.02, .56, .28], tan = .13, s = Math.sin(yaw), c = Math.cos(yaw), eye = [at[0] + s * far, at[1] + .25, at[2] + c * far], near = .5, end = 20;
-        const l = Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]), Z = eye.map((v, i) => (v - at[i]) / l), X = [c, 0, -s], Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]], lens: number[] = [];
-        const row = (e: number[]) => [...e, -(e[0] * eye[0] + e[1] * eye[1] + e[2] * eye[2])], [rx, ry, rz] = [X, Y, Z].map(row); for (let k = 0; k < 4; k++) lens.push(rx[k] / tan, ry[k] / tan, (end + near) / (near - end) * rz[k] + (k === 3 ? 2 * end * near / (near - end) : 0), -rz[k]);
-        gl.uniform4fv(u('U'), [...lens, ...eye, tan, ...X, tan, ...Y, size, ...Z, 0]); gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
+        gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
         const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](0, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
       }
       gl.uniform1f(u('life'), 1); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
@@ -43,11 +39,26 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
       part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
       gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); part(5, 2, gl.UNSIGNED_BYTE, true, 26); part(6, 2, gl.UNSIGNED_SHORT, true, 28);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.viewport(0, 0, size, size);
+      // Whoever has no camera of its own is seen a little from the side, and whole: its own shader first says where every corner
+      // of it stands, and the camera steps back until all of them are in the picture. So this fits creatures of any size and shape.
+      const yaw = .5, pitch = .08, tan = .13, Z = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], X = [Math.cos(yaw), 0, -Math.sin(yaw)], Y = [Z[1] * X[2], Z[2] * X[0] - Z[0] * X[2], -Z[1] * X[0]];
+      const places = gl.createBuffer(), aim = (nv: number, ni: number) => {
+        gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, places); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, nv * 12, gl.STREAM_READ); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, places);
+        gl.enable(gl.RASTERIZER_DISCARD); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, nv); gl.endTransformFeedback(); gl.disable(gl.RASTERIZER_DISCARD);
+        const at = new Float32Array(nv * 3); gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, at); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+        // Only what is solid counts, not its sparks and drops.
+        const solid = new Set(new Uint32Array(x.memory.buffer, meshAt + nv * WORDS * 4, ni)), along = (e: number[], v: number) => at[v * 3] * e[0] + at[v * 3 + 1] * e[1] + at[v * 3 + 2] * e[2];
+        const [mx, my, mz] = [X, Y, Z].map(e => { let low = Infinity, high = -Infinity; for (const v of solid) { const d = along(e, v); low = Math.min(low, d); high = Math.max(high, d); } return [(low + high) / 2, (high - low) / 2]; });
+        let far = 0; for (const v of solid) far = Math.max(far, along(Z, v) - mz[0] + Math.max(Math.abs(along(X, v) - mx[0]), Math.abs(along(Y, v) - my[0])) * 1.04 / tan);
+        const eye = [0, 1, 2].map(i => X[i] * mx[0] + Y[i] * my[0] + Z[i] * (mz[0] + far)), near = Math.max(far * .1, far - mz[1] * 1.5), end = far + mz[1] * 1.5, lens: number[] = [];
+        const row = (e: number[]) => [...e, -(e[0] * eye[0] + e[1] * eye[1] + e[2] * eye[2])], [rx, ry, rz] = [X, Y, Z].map(row); for (let k = 0; k < 4; k++) lens.push(rx[k] / tan, ry[k] / tan, (end + near) / (near - end) * rz[k] + (k === 3 ? 2 * end * near / (near - end) : 0), -rz[k]);
+        gl.uniform4fv(u('U'), [...lens, ...eye, tan, ...X, tan, ...Y, size, ...Z, 0]);
+      };
       return (seed: number) => {
         if (!x[`${from}_build_form`](seed, 0, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
         const [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), memory = x.memory.buffer as ArrayBuffer;
         gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(memory, meshAt, nv * WORDS), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(memory, meshAt + nv * WORDS * 4, ni + nh), gl.STREAM_DRAW);
-        gl.uniform4fv(u('kin'), traits(seed)); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform4fv(u('kin'), traits(seed)); if (!(`${from}_frame` in x)) aim(nv, ni); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         // The shine is added over him, but not into what is see-through.
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.drawElements(gl.TRIANGLES, nh, gl.UNSIGNED_INT, ni * 4);
@@ -82,9 +93,9 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
   const know = async (seeds: number[]) => { const some = [...new Set(seeds)].filter(s => !known.has(s)); if (some.length) (await send<Known[]>({ know: some })).forEach((k, i) => known.set(some[i], k)); };
   /** Puts the face of a number into a picture, as soon as it is drawn. */
   const into = (img: HTMLImageElement, seed: number) => {
-    if (img.dataset.seed === String(seed)) return; img.dataset.seed = String(seed);
+    const who = `${from} ${seed}`; if (img.dataset.who === who) return; img.dataset.who = who;
     let f = drawn.get(seed); if (!f) drawn.set(seed, f = send<Blob>({ face: seed }).then(b => URL.createObjectURL(b)));
-    f.then(url => { if (img.dataset.seed === String(seed)) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
+    f.then(url => { if (img.dataset.who === who) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
   };
   /** An empty picture for a face. */
   const face = () => { const i = document.createElement('img'); i.className = 'face none'; i.alt = ''; i.draggable = false; i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; return i; };
