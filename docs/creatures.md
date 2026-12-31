@@ -35,7 +35,7 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 - **An attack of another family is borrowed by its number**, never copied.
 - Each creature has a test with `assert rules.wrong(all its forms, its own attacks) == ""`. It finds wrong numbers, missing names and times that don't fit.
 
-Hoozap, the dragon and the snake were built before and still have records of their own.
+Hoozap was built before them and still has records of its own.
 
 ## Shape
 
@@ -144,22 +144,43 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **`shape/skin.blood` is a field**: every point of space knows how far it is from the body, and the net of the skin is found where that is 0. Limbs melt into the body without seams. Points beside the mouth are moved onto its two lips, or it would open in teeth.
 - **`shape/streams.blood` is the water round Tsunagon.** The net only knows the middle line of each limb and its joints, so the water follows every move; the shader winds it round and lets it flow.
 - **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
-- **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `Wish`) and says where the dragon is. `creature.blood` holds the facts of each form as data: speeds, ceiling, points. Wavern flies up to 25 m above whatever is below it.
+- **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `rules.Wish`) and says where the dragon is. `creature.blood` holds the `rules.Form` of each form. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
+
+## Coralray
+
+The manta ray of Coralmere is one package, `creatures/coralray/`, made like the water dragon and with the same doors. It has one form. A later one would be another `Plan` in `shape/plan.blood` and another record in `moves/creature.blood`.
+
+- **The body is one skin.** `shape/plan.blood` lists the ribs of a wing from the body to its tip: where each begins and ends, how thick and how high it is. `shape/skin.blood` puts its net closer together where the wings are thin.
+- **Each wing has five joints in a row.** `rig/rig.blood` sends a wave through them, so the tip follows late. The top of that file lists the numbers of a pose.
+- **`moves/travel.blood` knows three states**: water, air and land. In the water it keeps its depth. It can't stay in the air: spread wings only let it sink slowly for a while.
+- **It shares attacks with the water dragon.** Drop Shot, Ring Wave and Whirlpool are called from `creatures/puddrake/moves/` with their numbers, rules and looks, only the gestures of the body are its own (`pose.blood`). For this both packages are members of `workspace.blood`. Whoever wants to share attacks calls `Attack.cast` with a `Caster` and an `Aim`, and keeps its own `Facts` for its own attacks.
+- **Breach, Undertow and Skip Disc have a file each.** `surf.blood` draws them; what it needs to know from the rules is marked there as mirrored.
+- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its attacks, those of the dragon among them.
 
 ## A creature that slithers
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
 
-- **`creature.blood`** holds the plain facts of each form: how fast it is, how high it may fly (not at all), where it may not go (water) and how far its portal reaches.
+- **`creature.blood`** holds the `rules.Form` of each form: how fast it is, that it cannot fly, and that it may not go into water. `Body` beside it says what only a snake has: its length, how fast it turns and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
-- **What the land is like, it asks.** `Around` answers for any place: how high, what it stands on (`FIRM`, `WATER`), and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
+- **What the land is like, it asks.** It gets a `rules.Spot` for any place: how high, what lies there how deep, and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
 - **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
+## A creature that climbs
+
+Joltlynx (`creatures/joltlynx/`) is not in the game yet. Its `moves/` know no biome: `Around` tells them the ground, the free way and the nearest trunk.
+
+- **Fur is skin, not hair.** The coat is painted on the skin in fine strokes. Only the ruff, the ear tufts and the locks at the tail are flat locks of triangles that lie close to the body, so nothing looks like loose strands.
+- **`travel.blood`** has three ways to be: on the ground, in a leap, on a trunk. Running into a trunk grips it, a leap lets go of it. In a leap it can be steered only a little.
+- **A paw that stands never slides.** The steps follow from the way the lynx has gone, not from time.
+- **Shared attacks are taken, not copied.** `Strikes` in `attack.blood` holds the three of its own and one `Strikes` of Hoozap's moves for the rest; `Lynx.as_bird` hands the lynx over to it. `book.blood` lists all seven.
+- **The ball of the Tail Orb outlives its attack** and lies in the world on its own (`Orb`). Whoever comes near sets it off.
 
 ## Magmole
 
@@ -191,7 +212,7 @@ The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in 
 
 - **In what order.** `Attack.plan(kind, …)` finds a target or a way, `Attack.start` pays for it and begins, `Attack.step` lets time pass, and `Attack.strike` is asked once for every other creature after each step: it says what was taken, how they are pushed and for how long they are stunned. What an attack costs, takes, how far it reaches and how long it can be seen coming stand in `facts` in `book.blood`.
 - **Taking over and giving back.** While `Attack.holds`, which only the jump and the dive do, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`. What the body does for an attack is laid on top by `Pose.act` in `gesture.blood`.
-- **A new attack** gets the next number in `book.blood` and a file of its own with its facts, rules, pose, light and tests, such as `static_feather.blood`. Then it needs an arm in `Attack.plan`, `strike` and `show` (`attack.blood`, `bolt.blood`), in `Pose.act` (`gesture.blood`) and in `bolt_shader`, its draw calls and its sound (`CRIES`) in `bolt.ts`, a line in `LIST` in `moves.ts` and in `ALL` in `play/attacks.ts`. All attacks are one program on the graphics card, so names in GLSL carry the attack's name, and each has its own ten kinds.
+- **A new attack** gets the next number in `book.blood` and a file of its own with its facts, rules, pose, light and tests, such as `static_feather.blood`. Then it needs an arm in `Attack.plan`, `strike` and `show` (`attack.blood`, `bolt.blood`), in `Pose.act` (`gesture.blood`) and in `bolt_shader`, its draw calls and its sound (`CRIES`) in `bolt.ts`, a line in `LIST` in `moves.ts` and in `ALL` in `play/attacks.ts`. Its element is `element` in its `Facts`, storm if nothing is said; whatever it takes from somebody goes through `Attack.takes`, which asks `meets` in `elements.blood` how strong the one element is against the other. A creature's own element is `Fighter.element`. A new element is one line in `element`, and `ELEMENTS` one more. All attacks are one program on the graphics card, so names in GLSL carry the attack's name, and each has its own ten kinds.
 - **The same result everywhere.** Places follow from the time since the attack began, a hit is searched along the whole way of a step, damage is a whole number, and the dice are a hash of the attack's number and the target's. A test runs each fight at 20, 30, 60 and 144 frames a second.
 - **The shield is not part of its attack.** The attack only raises it; it then belongs to the `Fighter` (`Shield` in `static_shield.blood`), so it stands whatever else he does. Wherever a hit is taken, `Shield.meet` splits it into what is left for him and what goes back.
 - **Aiming.** The jump aims at whoever is near the way he is steered, the others at the closest one in front of him, friends included. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.

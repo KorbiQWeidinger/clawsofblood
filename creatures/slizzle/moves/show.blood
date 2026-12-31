@@ -26,34 +26,34 @@ priv struct Stone { at: [f64; 3] = [0.0; 3], there: bool = false, hurt: f32 = 0.
 priv struct Show { which: u32 = 0, time: f32 = 0.0, snake: Snake = Snake {}, attack: Attack = Attack {}, stone: Stone = Stone {}, next: f32 = 1.0, focus: [f64; 3] = [0.0; 3], recoil: f32 = 0.0, cry: u32 = 0 }
 
 /// The land each move is shown in. Mirrored in LAND_V and LAND_F in fire.blood.
-priv fn ground_of(which: u32, x: f64, z: f64) -> Spot {
+priv fn ground_of(which: u32, x: f64, z: f64) -> rules.Spot {
     let x = x.to_f32()
     let z = z.to_f32()
     match which {
-        HILL => Spot { height: 0.5 * (1.0 - std.f32.cos(z * 0.55)) },
-        SHORE => Spot { kind: if z > 5.0 + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0) { WATER } else { FIRM } },
-        _ => Spot {},
+        HILL => rules.Spot { height: 0.5 * (1.0 - std.f32.cos(z * 0.55)) },
+        SHORE => rules.Spot { depth: 1.0, kind: if z > 5.0 + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0) { rules.WATERY } else { rules.FIRM } },
+        _ => rules.Spot {},
     }
 }
 
 /// Where the player wants to go in move `which`, `t` seconds into it.
-priv fn asked(s: Show) -> Wish {
+priv fn asked(s: Show) -> rules.Wish {
     let t = s.time
     match s.which {
         // Slithering in long bends, then a rest, in which it coils up.
-        SLITHER => { let k = t % 12.0; Wish { aim: 0.95 * std.f32.sin(t * 0.75), go: if k < 8.0 { 1.0 } else { 0.0 } } }
-        HILL => Wish { aim: 0.35 * std.f32.sin(t * 0.8), go: 0.9 },
+        SLITHER => { let k = t % 12.0; rules.Wish { aim: 0.95 * std.f32.sin(t * 0.75), go: if k < 8.0 { 1.0 } else { 0.0 } } }
+        HILL => rules.Wish { aim: 0.35 * std.f32.sin(t * 0.8), go: 0.9 },
         // It is sent straight into the water, and away again.
-        SHORE => { let k = t % 9.0; if k < 5.5 { Wish { aim: 0.0, go: 0.9 } } else { Wish { aim: std.f32.PI * 0.92, go: 0.9 } } }
+        SHORE => { let k = t % 9.0; if k < 5.5 { rules.Wish { aim: 0.0, go: 0.9 } } else { rules.Wish { aim: std.f32.PI * 0.92, go: 0.9 } } }
         // After a portal it turns round for the next one.
-        FIRE_PORTAL => if s.attack.kind != 0 && !s.attack.busy() && s.next < 3.4 && s.next > 1.4 { Wish { aim: s.attack.yaw + 3.0, go: 0.55 } } else { Wish {} },
-        _ => Wish {},
+        FIRE_PORTAL => if s.attack.kind != 0 && !s.attack.busy() && s.next < 3.4 && s.next > 1.4 { rules.Wish { aim: s.attack.yaw + 3.0, go: 0.55 } } else { rules.Wish {} },
+        _ => rules.Wish {},
     }
 }
 
 /// How far away the stone is for an attack, how far aside, and how many metres the picture has to be wide.
 priv fn setting(which: u32, stage: u64) -> (f32, f32, f32) {
-    let f = form(stage)
+    let f = body(stage)
     let (away, aside): (f32, f32) = match which {
         EMBER_SPIT => (6.5, 0.0),
         BLAZE_LUNGE => (4.8, 0.70),
@@ -117,7 +117,7 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     s.next = facts(s.which).lasts + (if portal { 3.2 } else { 1.7f32 })
     let which = s.which
     if portal {
-        let far = form(s.snake.stage).portal
+        let far = body(s.snake.stage).portal
         if s.snake.may_pass(s.snake.yaw, far, { x, z => ground_of(which, x, z) }) is .Some(high) { s.attack = s.attack.open(s.snake, s.snake.yaw, far, high) }
         return
     }
@@ -173,7 +173,7 @@ pub fn pose_of(s: Snake, a: Attack) -> [f32; 108] {
 /// Starts to show move `which` of form `stage`. Returns a handle, 0 when there is no room or this form has no such move.
 @export("slizzle_moves_start")
 pub fn start(stage: u32, which: u32) -> u64 {
-    if stage.to_u64() >= FORMS || (which > SHORE && !knows(stage.to_u64(), which)) { return 0 }
+    if stage.to_u64() >= FORMS || (which > SHORE && !form(stage.to_u64()).can(which)) { return 0 }
     match std.hot.try_box_new(begun(stage.to_u64(), which)) {
         .Ok(h) => h,
         .Err(_) => 0,
@@ -221,9 +221,9 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
 
 /// Copies the name, the key, or the type and the level of attack `kind` into `out` and returns the length, or 0.
 @export("slizzle_moves_book")
-pub fn book(kind: u32, what: u32, mut out: [u8]) -> u32 { say(match what { 0 => title(kind), _ => key(kind) }, mut out) }
+pub fn book(kind: u32, what: u32, mut out: [u8]) -> u32 { say(match what { 0 => facts(kind).name, _ => facts(kind).key }, mut out) }
 @export("slizzle_moves_knows")
-pub fn has(stage: u32, kind: u32) -> u32 { if knows(stage.to_u64(), kind) { 1 } else { 0 } }
+pub fn has(stage: u32, kind: u32) -> u32 { if form(stage.to_u64()).can(kind) { 1 } else { 0 } }
 
 /// Copies shader `id` into `out` and returns its length, or 0.
 @export("slizzle_moves_shader")

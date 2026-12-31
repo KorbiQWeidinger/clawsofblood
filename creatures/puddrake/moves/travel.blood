@@ -30,11 +30,6 @@ const STEP: f32 = 1.0 / 120.0
 @derive(Copy, Eq)
 pub enum Mode { Ground, Water, Leap, Air }
 
-/// What the player asks for: turn right and climb from -1 to 1, beat the wings or leap, and dive, from 0 to 1. On the ground and in
-/// the water `go` says how fast, from 0 to 1, and `aim` which way, as a yaw.
-@derive(Copy)
-pub struct Wish { pub turn: f32 = 0.0, pub climb: f32 = 0.0, pub flap: f32 = 0.0, pub dive: f32 = 0.0, pub go: f32 = 0.0, pub aim: f32 = 0.0 }
-
 /// The world where it is: the ground, how much that rises for a metre along x and z, and the surface of the water, far below
 /// where there is none. All heights in metres.
 @derive(Copy)
@@ -95,7 +90,7 @@ pub fn Dragon.way(d: Dragon) -> math.Vec3 {
 }
 
 /// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
-pub fn Dragon.step(mut d: Dragon, wish: Wish, near: Around, dt: f32) {
+pub fn Dragon.step(mut d: Dragon, wish: rules.Wish, near: Around, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let t = std.f32.min(left, STEP)
@@ -143,7 +138,7 @@ priv fn Dragon.calm(mut d: Dragon, dt: f32) {
 
 /// Steps a second of one foot and the part of a step it stands on the ground, at `speed`. With both, a foot that stands stays
 /// where it is: see `Dragon.foot`.
-pub fn gait(f: Form, speed: f32) -> (f32, f32) {
+pub fn gait(f: rules.Form, speed: f32) -> (f32, f32) {
     let run = smooth(f.walk, f.run * 0.8, speed)
     (mix(mix(1.1, 1.75, sat(speed / f.walk)), 2.9, run) * std.f32.sqrt(0.30 / f.unit), mix(0.66, 0.36, run))
 }
@@ -162,7 +157,7 @@ pub fn Dragon.foot(d: Dragon, k: u64) -> (f32, f32) {
 }
 
 /// Up into the air: whoever has wings flies, the others come down again.
-priv fn Dragon.off(mut d: Dragon, f: Form, rise: f32) {
+priv fn Dragon.off(mut d: Dragon, f: rules.Form, rise: f32) {
     d.rise = rise
     d.ready = false
     d.on = .Leap
@@ -180,12 +175,12 @@ priv fn Dragon.off(mut d: Dragon, f: Form, rise: f32) {
     }
 }
 /// Onto the ground or into the water.
-priv fn Dragon.arrive(mut d: Dragon, f: Form, near: Around, fell: f32) {
+priv fn Dragon.arrive(mut d: Dragon, f: rules.Form, near: Around, fell: f32) {
     let over = d.speed * std.f32.cos(d.climb)
     d.fell = fell
     d.landed = 0.0
     d.rise = 0.0
-    if near.water - near.ground > f.draft() {
+    if near.water - near.ground > draft(f) {
         d.on = .Water
         d.speed = over
         d.climb = -std.f32.min(0.7, fell * 0.12)
@@ -198,17 +193,17 @@ priv fn Dragon.arrive(mut d: Dragon, f: Form, near: Around, fell: f32) {
 }
 
 /// On its feet.
-priv fn Dragon.walk(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+priv fn Dragon.walk(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around, dt: f32) {
     d.calm(dt)
     let deep = near.water - near.ground
-    if deep > f.draft() {
+    if deep > draft(f) {
         d.on = .Water
         return
     }
     let go = sat(wish.go)
     let asked = if go <= 0.05 { 0.0 } else { mix(f.walk * sat(go / 0.45), f.run, smooth(0.45, 0.95, go)) }
     // Uphill is slower, and so is wading.
-    asked *= mix(1.0, 0.65, sat(d.slope * 1.2)) * (1.0 - 0.35 * sat(deep / f.draft()))
+    asked *= mix(1.0, 0.65, sat(d.slope * 1.2)) * (1.0 - 0.35 * sat(deep / draft(f)))
     let off = d.face(if go > 0.05 { wish.aim } else { d.yaw }, mix(6.5, 3.6, sat(d.speed / f.run)), dt)
     asked *= smooth(2.4, 0.9, off.abs())
     d.speed += std.f32.clamp(asked - d.speed, -15.0 * dt, 11.0 * dt)
@@ -231,9 +226,9 @@ priv fn Dragon.walk(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
 }
 
 /// In the water. Left alone it floats with its back above the surface. `Wish.dive` takes it down, `Wish.climb` up or down.
-priv fn Dragon.swim(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+priv fn Dragon.swim(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around, dt: f32) {
     d.calm(dt)
-    let floats = near.water - f.draft()
+    let floats = near.water - draft(f)
     if near.ground > floats - 0.02 {
         d.on = .Ground
         d.y = std.f64.max(d.y, near.ground.to_f64())
@@ -270,7 +265,7 @@ priv fn Dragon.swim(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
 }
 
 /// Through the air without wings.
-priv fn Dragon.leap(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+priv fn Dragon.leap(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around, dt: f32) {
     d.calm(dt)
     d.rise -= GRAVITY * dt
     let _ = d.face(if wish.go > 0.05 { wish.aim } else { d.yaw }, 1.6, dt)
@@ -279,12 +274,12 @@ priv fn Dragon.leap(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
     d.z -= (cy * d.speed * dt).to_f64()
     d.y += (d.rise * dt).to_f64()
     d.climb = 0.0
-    let wet = near.water - near.ground > f.draft()
-    if d.rise < 0.0 && d.y.to_f32() <= (if wet { near.water - f.draft() * 0.6 } else { near.ground }) { d.arrive(f, near, -d.rise) }
+    let wet = near.water - near.ground > draft(f)
+    if d.rise < 0.0 && d.y.to_f32() <= (if wet { near.water - draft(f) * 0.6 } else { near.ground }) { d.arrive(f, near, -d.rise) }
 }
 
 /// On its wings.
-priv fn Dragon.fly(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+priv fn Dragon.fly(mut d: Dragon, f: rules.Form, wish: rules.Wish, near: Around, dt: f32) {
     let ask = sat(wish.flap)
     let dive = sat(wish.dive)
     // In its own measure, so that a large one flies like a small one, only wider and faster.
@@ -300,7 +295,7 @@ priv fn Dragon.fly(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
     let push: f32 = 0.0
     if d.beating {
         if can { d.effort += (mix(0.45, 1.0, ask) - d.effort) * ease(8.0, dt) }
-        d.beat += dt * f.beats * mix(0.85, 1.0, d.effort) * mix(1.25, 0.95, smooth(0.6, 1.4, own))
+        d.beat += dt * beats(d.form) * mix(0.85, 1.0, d.effort) * mix(1.25, 0.95, smooth(0.6, 1.4, own))
         // Only the stroke down pushes. It takes a little more than half of a beat.
         if d.beat < DOWN {
             let s = std.f32.sin(d.beat / DOWN * std.f32.PI)
@@ -354,8 +349,8 @@ priv fn Dragon.fly(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
     d.x += (v.x * dt).to_f64()
     d.y += (v.y * dt).to_f64()
     d.z += (v.z * dt).to_f64()
-    let wet = near.water - near.ground > f.draft()
-    let floor = if wet { near.water - f.draft() * 0.6 } else { near.ground }
+    let wet = near.water - near.ground > draft(f)
+    let floor = if wet { near.water - draft(f) * 0.6 } else { near.ground }
     if d.y.to_f32() <= floor && d.launch <= 0.4 { d.arrive(f, near, std.f32.max(-v.y, 0.0)) } else if d.y.to_f32() < floor { d.y = floor.to_f64() }
 }
 /// The part of a beat that goes down.
