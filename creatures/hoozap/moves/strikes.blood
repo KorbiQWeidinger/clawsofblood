@@ -1,7 +1,7 @@
 /// The attacks of one fighter. A new one may begin while the last is still under way: feathers fly on while the shock
 /// bursts. Whoever steers him, a player or a computer, presses one of two buttons, and short combinations of them pick the
 /// attack: one is the volley, one-one the shock, one-one-two the strike, and two alone the jump. A combination is always
-/// one attack: after button one he raises his wings and waits a moment for the next press. The jump and the strike can't
+/// one attack. Which one of its type each of them is can be chosen, see book.blood: after button one he raises his wings and waits a moment for the next press. The jump and the strike can't
 /// go on, so they begin at once.
 namespace hoozap_moves
 
@@ -14,6 +14,8 @@ const PATIENCE: f32 = 0.45
 @derive(Copy)
 pub struct Strikes {
     pub now: Attack = Attack {}
+    /// The attack he has of each type.
+    pub set: [u32; 4] = FIRST
     /// The ones before, as long as something of them is under way.
     past: [Attack; 2] = [Attack {}; 2]
     /// What he wants to do, and for how long he still tries it.
@@ -29,14 +31,19 @@ pub struct Strikes {
 /// Presses button 1 or 2.
 pub fn Strikes.press(mut s: Strikes, button: u32) {
     if button != 1 {
-        s.ask(if s.chain == 2 { STRIKE } else { THUNDER })
+        s.ask(s.set[(if s.chain == 2 { BLOW } else { DASH }).to_u64()])
     } else if s.chain == 2 {
         // Nothing begins with three: whoever presses on and on gets his shocks.
-        s.ask(SHOCK)
+        s.ask(s.set[BURST.to_u64()])
     } else {
         s.chain += 1
         s.since = 0.0
     }
+}
+
+/// Gives him the attacks he would like to have, one of each type, as far as they are open at this level.
+pub fn Strikes.choose(mut s: Strikes, wish: [u32; 4], level: u32) {
+    for place in 0..4u32 { s.set[place.to_u64()] = chosen(place, wish[place.to_u64()], level) }
 }
 
 /// Asks for attack `kind`, which ends the combination.
@@ -74,7 +81,7 @@ pub fn Strikes.step(mut s: Strikes, mut b: Bird, dt: f32) -> f32 {
     s.tries -= dt
     if s.tries <= 0.0 { s.asked = 0 }
     s.since += dt
-    if s.chain != 0 && s.since >= WAITS / b.swift { s.ask(if s.chain == 1 { VOLLEY } else { SHOCK }) }
+    if s.chain != 0 && s.since >= WAITS / b.swift { s.ask(s.set[(if s.chain == 1 { SHOT } else { BURST }).to_u64()]) }
     s.ready += ((if s.chain != 0 { 1.0 } else { 0.0 }) - s.ready) * ease(18.0, dt)
     for i in 0..2 {
         let still = b
@@ -100,13 +107,12 @@ pub fn Strikes.strike(mut s: Strikes, mut l: Life) -> Struck {
     all
 }
 
-/// Writes all that can be seen of them, `SHOWN` numbers each, and returns how many there are. `out` has room for three.
+/// Writes all that can be seen of them, `SHOWN` numbers each, and returns how many there are. `out` has room for `RECORDS`.
 pub fn Strikes.show(s: Strikes, b: Bird, mut out: [f32], at: u64) -> u32 {
     let n: u32 = 0
     for a in [s.past[0], s.past[1], s.now] {
         if a.over() { continue }
-        a.show(b, mut out, at + n.to_u64() * SHOWN)
-        n += 1
+        n += a.show_all(b, mut out, at + n.to_u64() * SHOWN).to_u32()
     }
     n
 }

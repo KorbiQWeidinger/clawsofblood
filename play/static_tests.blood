@@ -1,0 +1,164 @@
+/// Static Feather in the game: what somebody paralyzed cannot do, and that the others see it.
+namespace play
+
+const AIR: hoozap_moves.Around = hoozap_moves.Around { air: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, ground: 0.0, ahead: [0.0; 6] }
+
+/// What the network brings of somebody.
+priv fn news(half: f64, b: hoozap_moves.Bird, s: Stand, stamp: f64) -> Vec<f64> {
+    let w = pack(b, s, Coming {})
+    [half, 5.0, 24.0, b.x, b.y, b.z, w[0].to_f64(), w[1].to_f64(), w[2].to_f64(), w[3].to_f64(), stamp]
+}
+
+/// A bold wild one, 9 metres ahead of a player who is ready to fight.
+priv fn faced() -> (Flock, Guest) {
+    let seed: u32 = 1
+    while !bold(seed) { seed += 1 }
+    let f = Flock { near: 5.0 }
+    let w = settle(seed, (0.0, 34.0), 1.0, 5)
+    w.bird = hoozap_moves.Bird { x: 0.0, y: 90.0, z: 25.0, yaw: 3.1, stamina: 1.0, speed: w.bird.speed, swift: w.bird.swift }
+    w.mind.come(PLAYER, 0.0)
+    w.mind.pause = 0.0
+    f.all.push(w)
+    (f, Guest { bird: hoozap_moves.Bird { x: 0.0, y: 90.0, z: 34.0, speed: 6.0, swift: 0.6 }, me: Fighter { who: PLAYER, most: 1000, health: 1000 } })
+}
+
+/// Lets them fight for `seconds`. Returns whether the wild one glowed or struck, and how far he fell at the most.
+priv fn fought(mut f: Flock, mut g: Guest, from: f64, seconds: f32) -> (bool, f64) {
+    let mark = f.all[0].attack.mark
+    let high = f.all[0].bird.y
+    let deep = 0.0f64
+    let acts = false
+    for i in 0..(seconds * 60.0).to_u64() {
+        let t = from + i.to_f64() / 60.0
+        f.clock = t
+        f.step(mut g, 1.0 / 60.0, t)
+        g.bird.x = f.all[0].bird.x
+        g.bird.z = f.all[0].bird.z + 9.0
+        g.bird.y = f.all[0].bird.y
+        if f.all[0].me.wind >= 0.0 || f.all[0].attack.mark != mark { acts = true }
+        deep = std.f64.max(deep, high - f.all[0].bird.y)
+        assert f.all[0].bird.speed > 3.0
+    }
+    (acts, deep)
+}
+
+test "a paralyzed wild one does not strike for two seconds and glides on without falling" {
+    let (f, g) = faced()
+    assert fought(mut f, mut g, 100.0, 1.9).0
+    let (f, g) = faced()
+    f.hurt(f.all[0].seed, PLAYER, 5, 6, g.bird.way(), math.Vec3.new(0.0, 0.0, 0.0), hoozap_moves.PARALYZES)
+    assert f.all[0].me.crackles() == 1.0
+    let (acts, deep) = fought(mut f, mut g, 100.0, 1.9)
+    assert !acts && deep < 6.0 && f.all[0].me.stunned > 0.0
+    // Then he is after him again, and nothing can paralyze him yet.
+    assert fought(mut f, mut g, 102.0, 4.0).0 && f.all[0].me.stunned <= 0.0
+    f.all[0].me.stun(2.0)
+    assert f.all[0].me.stunned <= 0.0
+}
+
+test "a paralyzed player cannot begin an attack, steer or beat his wings, and can again afterwards" {
+    for button in [1u32, 2] {
+        let id = start(0.0, 90.0, 34.0, 0.0, 1.6)
+        let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
+            f.me.stun(hoozap_moves.PARALYZES)
+            true
+        }
+        let flock = wild_open()
+        let now: [f32; 8] = [0.0; 8]
+        assert state(id, flock, 0, mut now) == 1 && now[7] == 1.0
+        let began: Option<u64> = .None
+        for i in 0..180u64 {
+            if i % 20 == 0 { attack(id, button) }
+            fly(id, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 / 60.0, i.to_f64() / 60.0, 1.6)
+            let .Some((kind, b, stiff)) = std.hot.try_with_box<Flight, (u32, hoozap_moves.Bird, bool)>(id) { f => (f.strikes.now.kind, f.bird, f.me.stunned > 0.0) } else { assert false; return }
+            if stiff { assert kind == 0 && !b.beating && b.speed > 3.0 && b.y > 85.0 }
+            if kind != 0 && began is .None { began = .Some(i) }
+        }
+        let .Some(i) = began else { assert false; return }
+        assert i >= 119 && i < 165
+        end(id)
+    }
+}
+
+test "everybody hears who is paralyzed, and whoever did it sees it at once and is put right" {
+    let b = hoozap_moves.Bird { y: 60.0 }
+    let (_, _, s) = unpack(pack(b, Stand { level: LEVELS, most: 500, stunned: true }, Coming {}), 0.0, 60.0, 0.0)
+    assert s.stunned && !s.calm && s.level == LEVELS && s.most == 500
+    // Numbers that are too large don't reach the signs next to them.
+    let (_, _, t) = unpack(pack(b, Stand { level: 4095, most: 5115 }, Coming {}), 0.0, 60.0, 0.0)
+    assert !t.stunned && !t.calm
+    // Somebody who only watches hears it from him, for as long as it lasts.
+    let q = Others {}
+    q.step(news(7.0, b, Stand { stunned: true }, 1.0), 0.016)
+    for i in 0..60u64 { q.step(news(7.0, b, Stand { stunned: true }, 2.0 + (i / 12).to_f64()), 0.016) }
+    assert q.all[0].me.crackles() == 1.0
+    q.step(news(7.0, b, Stand { stunned: false }, 20.0), 0.016)
+    assert q.all[0].me.crackles() == 0.0
+    // He is immune now, and whoever strikes him knows it.
+    let _ = q.hurt(q.all[0].me.who, 9, 6, b)
+    q.stun(q.all[0].me.who, 2.0)
+    assert q.all[0].me.crackles() == 0.0
+    // Seen by the one who hit him, before any news. If he got away on his own screen it ends soon.
+    let q = Others {}
+    q.step(news(7.0, b, Stand { stunned: false }, 1.0), 0.016)
+    let _ = q.hurt(q.all[0].me.who, 9, 6, b)
+    q.stun(q.all[0].me.who, 2.0)
+    assert q.all[0].me.crackles() == 1.0
+    q.step(news(7.0, b, Stand { stunned: false }, 2.0), 0.016)
+    assert q.all[0].me.crackles() == 1.0
+    for i in 0..60u64 { q.step(news(7.0, b, Stand { stunned: false }, 3.0 + i.to_f64()), 0.016) }
+    assert q.all[0].me.crackles() == 0.0
+}
+
+test "a static feather that hits on one screen hits and paralyzes on the other's too" {
+    let hits: u32 = 0
+    let same: u32 = 0
+    for k in 0..40u64 {
+        // Between two players who fly the same way, news take a tenth of a second.
+        let a = hoozap_moves.Bird { y: 60.0, speed: 7.0, swift: 0.6 }
+        let b = hoozap_moves.Bird { y: 60.0, z: -8.0, speed: 7.0, swift: 0.6 }
+        let mine = first_attack(number(77), 3.0)
+        mine.mark += k
+        let me = Fighter { who: PLAYER }
+        let at_a = Others {}
+        let at_b = Others {}
+        at_a.step(news(99.0, b, Stand { level: 9 }, 0.0), 0.016)
+        at_b.step(news(77.0, a, Stand { level: 9 }, 0.0), 0.016)
+        let lives = at_a.lives()
+        assert mine.start(mut a, mine.plan(hoozap_moves.STATIC_FEATHER, a, hoozap_moves.Wish {}, lives), 0, 100.0) && mine.aimed == number(99)
+        let words = told_attack(mine)
+        let hit = false
+        for i in 0..150u64 {
+            let d: f32 = 1.0 / 60.0
+            a.step(hoozap_moves.Wish { flap: 0.4 }, AIR, mine.step(mut a, d))
+            me.rest(d)
+            b.step(if me.stunned > 0.0 { hoozap_moves.Wish {} } else { hoozap_moves.Wish { flap: 0.4 } }, AIR, d)
+            let stamp = (i / 6).to_f64() + 1.0
+            if i % 6 == 0 {
+                at_a.step(news(99.0, b, Stand { level: 9, part: me.health.to_f32() / 100.0, stunned: me.stunned > 0.0 }, stamp), d)
+                at_b.step(news(77.0, a, Stand { level: 9 }, stamp), d)
+            } else {
+                at_a.step(news(99.0, b, Stand { level: 9 }, stamp), d)
+                at_b.step(news(77.0, a, Stand { level: 9 }, stamp), d)
+            }
+            if i == 6 { let _ = at_b.deed([77.0, 5.0], words, number(99), b) }
+            for l in at_a.lives() {
+                let there = l
+                match mine.strike(mut there) {
+                    .Hit { hurt, push: _, stun } => {
+                        hit = true
+                        let _ = at_a.hurt(l.who, mine.mark, hurt, a)
+                        at_a.stun(l.who, stun)
+                    }
+                    _ => {}
+                }
+            }
+            let _ = at_b.strike(mut me, mut b, hoozap_moves.Attack {}, number(99), true)
+            // Half a second after it landed both see the same.
+            if i == 80 { assert !hit || at_a.all[0].me.crackles() == 1.0 && me.crackles() == 1.0 }
+        }
+        if hit { hits += 1 }
+        if hit == (me.health == 94) && hit == (me.proof > 0.0) { same += 1 }
+    }
+    assert hits > 28 && hits < 40 && same == 40
+}

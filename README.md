@@ -64,14 +64,14 @@ never `/tab.png`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
   ahead (`Around`). `pose.blood` turns the flight into joints, `camera.blood` follows him.
-  `attack.blood` holds the rules of his attacks, `bolt.blood` and `bolt.ts` their light, `target.blood` the crystals to practise on.
+  `book.blood` lists his attacks with their type, level and numbers. `attack.blood` holds what all of them share and the rules of the first four, each later one has its own file; `bolt.blood` and `bolt.ts` their light, `target.blood` the crystals to practise on.
   A new move for the page needs one arm in `part` in `show.blood` and one line in `LIST` in `moves.ts`.
 - `biomes/<name>/`: one package per biome and the page of its endless land, drawn by its `host.ts`. `biomes/voltwood/parts/` shows each plant, tree and
   rock alone or six versions side by side. A version is a number: `?fern=4821` always grows the same fern with the forest's own code.
   What there is to see is listed in `gallery.blood`; a new plant needs one line in `ASSETS` and one in `grow` there, and then also stands in the index. `island/` is a small piece of the land.
 - `play/`: the game, at `/`, and the same page again to test him in the empty forest. `land.blood` is where creature and biome meet: it fills `Around`
   from Voltwood and keeps him out of rock and trees. `controls.ts` reads controller, touch, keyboard and mouse and lists every move for the menu;
-  attack combos go into its `COMBOS`. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
+  attack combos go into its `COMBOS`, and `attacks.ts` holds which attack of each type the player has chosen. The forest's own host draws the picture and asks `window.Flyer`, made in `host.ts`, for the camera and the bird.
   `wild.blood` steers the wild Hoozaps. Most live in families at the nests: `nests.blood` says from the nest and the time of day who hatches when, so
   every player sees the same. Its `Pilot` also flies the player's bird while the menu is open. `friends` tells who belongs together, and `Flock.beaten` is the one place that
   says how one is won. `hold.blood` keeps the player's target in a fight and helps him toward it. `fight.blood` holds the rules of a fight for everybody in it, player or not: health, whom somebody
@@ -83,7 +83,7 @@ never `/tab.png`.
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `facts.blood` prints the base values, attacks and assets that the index shows.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
-  `?practise` puts crystals ahead of him to try attacks on.
+  `?practise` puts crystals ahead of him to try attacks on. `?level=30` begins as somebody of level 30 with all attacks: only in previews and on your own computer, in a world of its own, and nothing of it is kept.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
   `left.ts` and `again.blood` write down where the player is, so that loading the page again leads back into the game and into a fight. `news.ts` is the button for a newer version; `build.sh` writes its number into `version.txt` and puts its files into `v/<number>/`.
 - `net/`: the rules of the network between players, and a simulation of thousands of them. It knows nothing of creatures or worlds.

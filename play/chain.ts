@@ -39,7 +39,7 @@ const Chain = (() => {
   };
 
   let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0, begun = Infinity;
-  const real = WILD && location.hash !== '#hold';
+  const real = WILD && location.hash !== '#hold' && !Collection.trial;
   const keep = (s: Stone) => { last = s; laid = null; try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
   // What the device has from last time counts right away, also without anybody else.
   const had = (async () => {

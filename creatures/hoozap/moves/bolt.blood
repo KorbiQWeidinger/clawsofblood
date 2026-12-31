@@ -51,10 +51,13 @@ vec3 dart(int i,float x,vec3 u,vec3 v){
   vec3 bulge=min(len*.13,unit*2.6)*(u*side*(.45+.45*k)+v*(.85-.42*k));
   return mix(a,b,s)+sin(3.14159*s)*bulge+(normalize(b-a)*len*1.35-3.14159*bulge*.6)*max(0.,x-fly)/fly;
 }
+"""
+const BOLT_V2: str = """
 void main(){
   int c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vK=k; vKind=kind; vN=vec3(0.); vP=vec3(0.); vA=0.;
   gl_Position=vec4(2.,2.,2.,1.);
   vec3 u=normalize(cross(way,abs(way.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), v=cross(u,way);
+  if(kind>=20){ if(kind<30) staticV(k,u,v); else if(kind<40) diveV(k,u,v); else if(kind<50) shieldV(k,u,v); else chainV(k,u,v); return; }
   if(kind==0){
     int id=gl_VertexID/6, n=id/PIECES, i=id%PIECES; float len=length(to-from);
     if(n<16&&len<.3*unit) return;
@@ -163,8 +166,11 @@ uniform vec4 dye[2]; uniform float snow;
 uniform float level;
 void give(vec3 c){ o=vec4(level<1.?min(c*level,vec3(level*1.15)):c,1.); }
 vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*dye[0].xyz+(c.b-w)*dye[1].xyz); }
+"""
+const BOLT_F2: str = """
 void main(){
   if(vA<=.002) discard;
+  if(vKind>=20){ if(vKind<30) staticF(); else if(vKind<40) diveF(); else if(vKind<50) shieldF(); else chainF(); return; }
   float a=abs(vK.x);
   if(vKind==0){ float g=1.-a; give((mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow)*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA); return; }
   if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); give((zap(vec3(.10,.70,.95))+mix(vec3(.7),vec3(.6,.4,.1),snow)*g*g)*g*vA*1.4); return; }
@@ -187,11 +193,13 @@ void main(){
 }
 """
 
-/// The complete source of half `id` of the program, 0 for the vertices and 1 for the pixels.
+/// The complete source of half `id` of the program, 0 for the vertices and 1 for the pixels. The attacks that come with
+/// higher levels bring their own pieces: a function for the vertices that sets what `main` sets, called for their own kinds,
+/// and one for the pixels.
 pub fn bolt_shader(id: u32) -> str {
     match id {
-        0 => BOLT_V,
-        1 => BOLT_F,
+        0 => "$BOLT_V$STATIC_V$DIVE_V$SHIELD_V$CHAIN_V$BOLT_V2",
+        1 => "$BOLT_F$STATIC_F$DIVE_F$SHIELD_F$CHAIN_F$BOLT_F2",
         _ => "",
     }
 }
@@ -202,6 +210,16 @@ pub fn bolt_shader(id: u32) -> str {
 /// each, how long they fly, how far, how much of a charge can be seen in him, how far
 /// the shell of a shock has grown and two free numbers, and last the place of his body and a free number.
 pub const SHOWN: u64 = 28
+/// One attack takes at most so many times as much, one time for each place it goes to, and all attacks of one fighter this
+/// many, with one more for the shell around him, see `Shield.show`.
+pub const PARTS: u64 = 3
+pub const RECORDS: u64 = 10
+
+/// Writes all that can be seen of an attack, `SHOWN` numbers for each part, and returns how many parts there are.
+pub fn Attack.show_all(a: Attack, b: Bird, mut out: [f32], at: u64) -> u64 {
+    a.show(b, mut out, at)
+    if a.kind == CHAIN_LIGHTNING { 1 + a.show_links(b, mut out, at + SHOWN) } else { 1 }
+}
 
 pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     for i in 0..3 {
@@ -229,7 +247,7 @@ pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
     out[at + 14] = a.ahead.y
     out[at + 15] = a.ahead.z
     out[at + 16] = a.kind.to_f32()
-    out[at + 17] = (if a.walled { (1u32 << FEATHERS) - 1 } else { a.finds }).to_f32()
+    out[at + 17] = (if a.kind == STATIC_FEATHER { if a.sticks() { 1u32 } else { 0u32 } } else if a.walled { (1u32 << FEATHERS) - 1 } else { a.finds }).to_f32()
     out[at + 18] = a.flies()
     out[at + 19] = a.far
     out[at + 20] = a.charge()
@@ -241,4 +259,16 @@ pub fn Attack.show(a: Attack, b: Bird, mut out: [f32], at: u64) {
         out[at + 7] = -1.0
         out[at + 8] = 0.0
     }
+    if a.kind == STORM_DIVE { a.show_dive(b, mut out, at) }
+}
+
+test "each attack draws with names of its own" {
+    // They are one program, so a second `#define` of a name would keep all of them from being drawn.
+    let names: Vec<str> = []
+    for part in bolt_shader(0).split("#define ") {
+        let name = part.split(" ")[0].split("(")[0]
+        assert !names.contains(name)
+        names.push(name.clone())
+    }
+    assert names.len() > 2
 }

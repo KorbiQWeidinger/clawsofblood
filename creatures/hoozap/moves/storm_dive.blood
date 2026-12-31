@@ -1,0 +1,306 @@
+/// Storm Dive, a dash from level 10 on, in the place of the Thunder Jump: he raises his wings for a blink, folds them and
+/// plunges along a straight line in a cone of storm light, at whoever is below him in front. Where he ends the storm bursts,
+/// and it flings him back up into his flight.
+///
+/// The deeper he falls, the harder he hits. Against somebody level with him or above him it is a weak, short dash. Unlike on
+/// the jump he can be hit all the while.
+///
+/// How hard it hits is fixed when he begins, from how far down his way leads, and is told to the others with the attack, in
+/// `finds`. So it is the same on every device, though none of them sees him start at quite the same place.
+namespace hoozap_moves
+
+/// What it takes at most, from `DEEP` metres above and more, and what it takes without any height, in percent.
+const MOST: i32 = 60
+const LEAST: i32 = 15
+const DEEP: f32 = 15.0
+/// In how many steps it grows from the one to the other. They have to fit into the six bits of `finds`.
+const STEPS: u32 = 63
+
+/// `busy` is as long as the longest dive holds him, so that nothing breaks one off.
+pub const DIVE_FACTS: Facts = Facts { place: DASH, level: 10, cost: 0.30, hurt: MOST, reach: 24.0, windup: CURL, busy: 1.05, lasts: 1.9 }
+
+/// He gathers himself, falls, and is flung up again. In seconds; how long he falls depends on how far.
+const CURL: f32 = 0.22
+const FLUNG: f32 = 0.24
+/// How high he rises in the blink before he falls, in metres.
+const HOP: f32 = 0.35
+/// How steeply he falls when nobody is there and nobody steers, as an angle, and how steeply he is flung up.
+const SLOPE: f32 = -0.85
+const RISE: f32 = 0.55
+/// How far he goes when nobody is there, and at most when his way does not lead down.
+const ALONE: f32 = 15.0
+const LEVEL: f32 = 9.0
+/// The same to somebody who is not below him. It is more, because he may be flying away.
+const AFTER_HIM: f32 = 13.0
+/// He ends this far before whom he hits, and this far behind whom he misses.
+pub const SHORTLY: f32 = 0.4
+const PAST: f32 = 2.5
+/// The shortest way that is worth it.
+pub const DIVES: f32 = 1.0
+/// The storm reaches this much further around where he ends than his body does.
+const CLAP: f32 = 2.0
+/// How fast he flies on, after a weak one and after the hardest.
+const ON: [f32; 2] = [13.0, 19.0]
+/// How fast the camera comes after him.
+const COMES: f32 = 34.0
+
+/// How long he falls for `far` metres.
+fn falls(far: f32) -> f32 { 0.20 + 0.016 * far }
+/// When the storm bursts, in seconds since he began.
+pub fn dive_lands(far: f32) -> f32 { CURL + falls(far) }
+/// How far he goes at most along `way`: the more it leads down, the further.
+pub fn dive_reach(way: math.Vec3) -> f32 { mix(LEVEL, reach(STORM_DIVE), sat(-way.y / 0.5)) }
+/// How hard it hits after `far` metres along `way`, from 0 to `STEPS`.
+pub fn dive_force(way: math.Vec3, far: f32) -> u32 { std.f32.round(sat(-way.y * (far + SHORTLY) / DEEP) * STEPS.to_f32()).to_u32() }
+/// What that takes, in percent.
+fn dive_hurt(force: u32) -> i32 { LEAST + ((MOST - LEAST) * force.to_i32() + STEPS.to_i32() / 2) / STEPS.to_i32() }
+
+/// Whether it moves him right now, as `Attack.holds`.
+pub fn Attack.dives(a: Attack) -> bool { a.time < dive_lands(a.far) + FLUNG }
+
+/// How far along his way he is after `t` seconds, in metres. He falls faster and faster.
+fn Attack.fallen(a: Attack, t: f32) -> f32 {
+    let u = sat((t - CURL) / falls(a.far))
+    a.far * u * (0.35 + 0.65 * u)
+}
+/// The way he is flung up.
+fn Attack.up_again(a: Attack) -> math.Vec3 { toward(std.f32.atan2(a.way.x, -a.way.z), RISE) }
+/// How fast he flies on, in parts of the full speed.
+fn Attack.flies_on(a: Attack) -> f32 { mix(ON[0], ON[1], a.finds.to_f32() / STEPS.to_f32()) }
+/// Where he is after `t` seconds, from where he began.
+fn Attack.dive_at(a: Attack, t: f32, swift: f32) -> math.Vec3 {
+    let k = 1.0 - sat(t / CURL)
+    let v = a.off.scale(1.0 - k * k).add(a.way.scale(a.fallen(t)))
+    v.y += HOP * std.f32.sin(std.f32.PI * k)
+    let u = sat((t - dive_lands(a.far)) / FLUNG)
+    v.add(a.up_again().scale(a.flies_on() * swift * FLUNG * 0.5 * u * u))
+}
+
+/// Plans it, see `Attack.plan_at`. The first way is the one he is asked for or the one to his target, the others are flatter
+/// and flatter, for when there is no room below him.
+pub fn Attack.plan_dive(a: Attack, b: Bird, wish: Wish, lives: [Life], kept: u32) -> Plan {
+    let yaw = b.yaw + std.f32.clamp(wish.turn, -1.0, 1.0) * ASIDE
+    let c = std.f32.clamp(wish.climb, -1.0, 1.0)
+    let down = SLOPE + c * (if c > 0.0 { 0.95 } else { 0.40 })
+    let p = Plan { kind: STORM_DIVE, ways: [toward(yaw, down), toward(yaw, std.f32.max(down, -0.35)), toward(yaw, std.f32.max(down, 0.0)), toward(yaw, 0.45)], far: ALONE }
+    p.far = std.f32.min(ALONE, dive_reach(p.ways[0]))
+    if !p.dive_on(a, b, yaw, BEND, 0.0, lives, 0) { let _ = p.dive_on(a, b, b.yaw, FRONT, wish.turn, lives, kept) }
+    p
+}
+
+/// Aims at the best of `lives` within `bend` of the direction `yaw`, as `Plan.aim` does for the jump. How far below him
+/// somebody is does not count against anybody, and right below him every direction is as good.
+fn Plan.dive_on(mut p: Plan, a: Attack, b: Bird, yaw: f32, bend: f32, turn: f32, lives: [Life], kept: u32) -> bool {
+    let most = std.f32.cos(bend)
+    let like: f32 = -10.0
+    let start = sets_off(b)
+    let ahead = toward(yaw, 0.0)
+    for l in lives {
+        if l.health <= 0 { continue }
+        let at = math.Vec3.new((l.x - b.x).to_f32(), (l.y - b.y).to_f32(), (l.z - b.z).to_f32()).sub(start)
+        // Where it will be when he comes down. The longer the way the longer he takes, so it is asked twice.
+        let to = at.add(l.go.scale(dive_lands(at.length())))
+        to = at.add(l.go.scale(dive_lands(to.length())))
+        let far = to.length()
+        if far < 0.3 { continue }
+        let way = to.scale(1.0 / far)
+        if far > mix(AFTER_HIM, reach(STORM_DIVE), sat(-way.y / 0.5)) { continue }
+        let near = way.y * way.y + way.dot(ahead) * std.f32.sqrt(std.f32.max(0.0, 1.0 - way.y * way.y))
+        // The closest one counts, one straight ahead counts more, and so does one he can fall on.
+        let worth = near - 0.25 * far / reach(STORM_DIVE) + 0.20 * sat(-way.y / 0.5)
+        if near < (if l.who == kept { KEPT } else { most }) || worth <= like { continue }
+        // How far to his right it is.
+        let right = way.z * std.f32.sin(b.yaw) + way.x * std.f32.cos(b.yaw)
+        if right * turn < -0.2 { continue }
+        like = worth
+        p.aimed = l.who
+        p.chance = chance(STORM_DIVE, l, way, far)
+        p.missed = dice(a.mark + 1, l.who) >= p.chance
+        p.ways[0] = way
+        p.meets = std.f32.max(far - SHORTLY, DIVES)
+        p.far = p.meets
+        if p.missed {
+            // Past it, on the side it comes from.
+            let side = math.Vec3.new(-way.z, 0.0, way.x)
+            let flat = side.length()
+            let side = if flat > 0.05 { side.scale(1.0 / flat) } else { toward(b.yaw + 0.5 * std.f32.PI, 0.0) }
+            let past = to.add(side.scale((l.wide + TOUCH + 0.7) * (if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 })))
+            p.meets = past.length()
+            p.ways[0] = past.scale(1.0 / p.meets)
+            p.far = std.f32.min(p.meets + PAST, reach(STORM_DIVE))
+        }
+    }
+    like > -10.0
+}
+
+/// Moves him while it holds him, see `Attack.step`. Returns the seconds that are left for his flight.
+pub fn Attack.step_dive(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
+    let lands = dive_lands(a.far)
+    let next = std.f32.min(a.time + dt, lands + FLUNG)
+    let left = a.time + dt - next
+    let d = next - a.time
+    let here = a.dive_at(next, b.swift)
+    let v = here.sub(a.dive_at(a.time, b.swift))
+    a.was = [b.x, b.y, b.z]
+    b.x += v.x.to_f64()
+    b.y += v.y.to_f64()
+    b.z += v.z.to_f64()
+    a.now = [b.x, b.y, b.z]
+    // The camera sees him fall away from it, but never loses him.
+    if next > CURL { a.ahead = a.ahead.add(here.sub(a.dive_at(std.f32.max(a.time, CURL), b.swift))) }
+    a.ahead = a.ahead.scale(std.f32.exp(-COMES * d))
+    a.time = next
+    if left > 0.0 || next >= lands + FLUNG {
+        b.fly_on(a.up_again())
+        b.speed = a.flies_on() * b.swift
+        b.climb = RISE
+        return left
+    }
+    // He turns head down and folds his wings, and at the end opens them again.
+    let falling = next < lands
+    let yaw = std.f32.atan2(a.way.x, -a.way.z)
+    let off = yaw - b.yaw
+    let climb = if falling { std.f32.clamp(std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)), -1.45, 1.3) } else { RISE }
+    b.yaw += (off - std.f32.round(off / std.f32.TAU) * std.f32.TAU) * ease(16.0, d)
+    b.climb += (climb - b.climb) * ease(16.0, d)
+    b.bank -= b.bank * ease(12.0, d)
+    b.tuck += ((if falling { 1.0 } else { 0.0 }) - b.tuck) * ease(16.0, d)
+    b.beating = false
+    b.beat = 0.0
+    b.effort = 0.0
+    b.stalled = false
+    // As fast as he falls, for all who ask where he will be next.
+    let u = sat((next - CURL) / falls(a.far))
+    if falling && next > CURL { b.speed = std.f32.min(a.far / falls(a.far) * (0.35 + 1.3 * u), 40.0) }
+    if !falling { b.speed = a.flies_on() * b.swift }
+    left
+}
+
+/// Lets him reach `l` in the last step, if he does, see `Attack.strike`. Whom he is aimed at he hits where he ends, whoever is
+/// in his way before that.
+pub fn Attack.strike_diving(mut a: Attack, mut l: Life) -> Struck {
+    let lands = dive_lands(a.far)
+    if a.before >= lands || a.time <= CURL || l.struck == a.mark || l.health <= 0 { return .Nothing }
+    let mine = l.who == a.aimed && a.aimed != 0
+    if mine && !a.missed && a.time < lands { return .Nothing }
+    let to = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32()).sub(a.off)
+    // The place on his way that is nearest to it, among those he has come by.
+    let along = to.dot(a.way)
+    let place = if mine && !a.missed { a.far } else { std.f32.clamp(along, a.fallen(a.before), a.fallen(a.time)) }
+    let near = to.sub(a.way.scale(place)).length() < l.wide + TOUCH + (if mine { CLAP } else { 0.0 })
+    // Whom he was aimed at has got away.
+    if !near && !(mine && !a.missed) { return .Nothing }
+    l.struck = a.mark
+    let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(STORM_DIVE, l, a.way, a.far * 0.5) }
+    if !near || missed || l.evade >= 1.0 { return .Missed }
+    // Somebody on the way is hit as hard as he has fallen until there.
+    let force = if mine { a.finds } else { dive_force(a.way, std.f32.clamp(along, 0.0, a.far)) }
+    l.lose(std.f32.round(dive_hurt(force).to_f32() * a.might).to_i32(), STILL, 0.0)
+}
+
+/// What his body does for it, see `Pose.act`: his wings go up, fold, and are flung open where the storm bursts. On a long way
+/// he turns once about himself.
+pub fn Pose.act_dive(mut p: Pose, a: Attack) {
+    let t = a.time
+    let lands = dive_lands(a.far)
+    p.wings(hump(t, 0.0, 0.08, 0.11, 0.20), 1.00, 0.35, 0.0, -0.2)
+    p.wings(hump(t, 0.11, 0.22, lands, lands + 0.05), -0.05, -0.25, 1.0, 0.0)
+    p.wings(hump(t, lands, lands + 0.08, lands + 0.20, lands + 0.60), 0.45, 0.25, 0.0, -0.5)
+    p.joints[17] = mix(p.joints[17], -0.12, hump(t, 0.10, 0.22, lands, lands + 0.05)) + 0.45 * hump(t, lands, lands + 0.08, lands + 0.20, lands + 0.60)
+    if a.far < 7.0 || t <= CURL || t >= lands { return }
+    let round = smooth(CURL, lands - 0.04, t) * std.f32.TAU * (if a.mark % 2 == 0 { 1.0 } else { -1.0 })
+    p.crown = turned(p.crown, a.way, round)
+    p.chest = turned(p.chest, a.way, round)
+    p.left = p.crown.cross(p.chest)
+    p.joints[24] = p.left.y
+    p.joints[25] = p.crown.y
+    p.joints[26] = p.chest.y
+}
+
+/// How bright its light is: it grows as he folds his wings and lasts a moment after the burst.
+pub fn Attack.dive_glow(a: Attack) -> f32 {
+    let lands = dive_lands(a.far)
+    smooth(CURL * 0.5, CURL + 0.08, a.time) * sat(1.0 - (a.time - lands - 0.06) / 0.60)
+}
+
+/// What the shaders below want to know beside what every attack writes, see `Attack.show`: the straight line he falls along,
+/// how long that takes, how far the burst has grown, and the seconds since it.
+pub fn Attack.show_dive(a: Attack, b: Bird, mut out: [f32], at: u64) {
+    let since = a.time - dive_lands(a.far)
+    let end = a.off.add(a.way.scale(a.far))
+    let from = [a.off.x, a.off.y, a.off.z]
+    let to = [end.x, end.y, end.z]
+    let here = [b.x, b.y, b.z]
+    for i in 0..3 {
+        out[at + i] = (a.from[i] - here[i]).to_f32() + from[i]
+        out[at + 3 + i] = (a.from[i] - here[i]).to_f32() + to[i]
+    }
+    out[at + 18] = falls(a.far)
+    out[at + 21] = mix(2.2, 4.2, a.finds.to_f32() / STEPS.to_f32()) * (1.0 - std.f32.exp(-11.0 * std.f32.max(since, 0.0)))
+    out[at + 22] = since
+}
+
+/// How it looks, see `bolt_shader` in bolt.blood. Kinds 30 to 39 are its own: 30 the cone around him, 31 what he leaves along
+/// his way, 32 the crown of bolts and the sparks where he ends. bolt.ts gives them in `gem` the place of his body and the seconds
+/// since the burst, and in `state` how hard he hits, from 0 to 1, and how long he falls.
+pub const DIVE_V: str = """
+void diveV(vec2 k,vec3 u,vec3 v){
+  int id=gl_VertexID/6; vec3 body=gem.xyz; float since_=gem.w, hard=state.x, fall=clamp((since_+state.y)/state.y,0.,1.);
+  if(kind==30){
+    // 40 by 12 pieces of a bowl: its tip runs ahead of his beak, and it opens behind him, wider the faster he falls.
+    float w=6.2832*(float(id%40)+k.x*.5+.5)/40., t=(float(id/40)+k.y*.5+.5)/12.; vec3 out_=u*cos(w)+v*sin(w);
+    float r=mix(.85,1.10,hard)*mix(.8,1.,fall)*pow(t,.5), l=mix(1.4,3.4,fall)*mix(.8,1.15,hard);
+    // Its edge frays.
+    l*=1.+.22*step(.99,t)*(hash(vec2(float((id%40+(k.x>0.?1:0))%40),floor(now.x*24.)))*2.-1.);
+    vec3 p=body+unit*(way*(1.05-l*t)+out_*r); vN=normalize(out_*l+way*r*.55/max(t,.04)); vP=p-eye; vK=vec2(w,t);
+    vA=now.y*smoothstep(0.,.25,fall)*smoothstep(.09,0.,since_)*(1.-t*t); gl_Position=lens*vec4(p,1.); return;
+  }
+  if(kind==31){
+    // A band of light as wide as he is, a bolt in it, four strands that wind round it, 40 pieces each, and ten straight streaks
+    // of 8 beside it. They fade from where he began.
+    bool line=id>=240; int n=line?(id-240)/8:id/40, i=line?(id-240)%8:id%40; float m=line?8.:40., t=(float(i)+k.y*.5+.5)/m, f=float(n), gone=max(since_,0.), len=length(to-from)/unit;
+    if(fall<=0.) return; float done=fall*(.35+.65*fall), s=now.z+floor(now.x*18.)*3.; vec3 a,b; float wide, late=smoothstep(.55,.0,gone);
+    if(line){
+      float at=hash(vec2(f,now.z))*.8, run=mix(.12,.30,hash(vec2(f,now.z+2.))), w=6.2832*hash(vec2(f,now.z+4.)), r=mix(.5,1.5,hash(vec2(f,now.z+6.)));
+      if(at>done) return; a=mix(from,to,min(at+run*t,done))+unit*r*(u*cos(w)+v*sin(w)); b=way; wide=.010*(1.-abs(2.*t-1.)); vA=.7*late*smoothstep(.45,.10,done-at-run);
+    } else {
+      if(n==0){ a=mix(from,to,t*done); b=way; wide=mix(.25,.62,t)*(1.+.7*gone)*.25; }
+      else {
+        #define WIND(T) (mix(from,to,(T)*done)+unit*((n==1?.05:mix(.35,.75,hash(vec2(f,3.)))*(1.+.8*gone))*smoothstep(0.,.12,(T))*(u*cos((T)*done*len*.55+f*1.57)+v*sin((T)*done*len*.55+f*1.57))+(n==1?.16:.10)*smoothstep(0.,.1,(T))*jag((T)*done*len*1.1,s+f*23.)))
+        a=WIND(t); b=WIND(t+.012)-WIND(t-.012); wide=(n==1?.034:.013)*(.35+.65*t);
+      }
+      float back=(1.-t)*done*len;
+      vA=late*(n==0?.75:n==1?1.:.75)*mix(exp(-back*.20),1.,.10)*(n==0?1.:step(gone*1.6,.2+hash(vec2(floor(t*13.),f+now.z))));
+    }
+    vA*=now.y; vec3 p=a-eye; float d=length(p); wide=clamp(wide*unit*mix(.8,1.25,hard),d*now.w,n==0&&!line?d:d*.008); vKind=n==0&&!line?31:0; vK=vec2(k.x,t*done*len);
+    gl_Position=lens*vec4(a+normalize(cross(b,p)+1e-6)*k.x*wide*4.,1.); return;
+  }
+  // The burst: 18 bolts of 14 pieces that open like a crown around the way he came, then 80 sparks.
+  if(since_<=0.) return; float size=mix(.75,1.35,hard);
+  if(id<252){
+    int n=id/14; float f=float(n), t=(float(id%14)+k.y*.5+.5)/14., s=now.z+floor(now.x*20.)*3., w=6.2832*(f+.7*hash(vec2(f,now.z)))/18.;
+    vec3 dir=normalize(u*cos(w)+v*sin(w)-way*mix(.15,.95,hash(vec2(f,now.z+1.)))); float r=size*mix(2.2,4.4,hash(vec2(f,now.z+2.)))*(1.-exp(-since_*14.));
+    #define SPIKE(T) (to+unit*(dir*r*(T)+.34*jag((T)*5.,s+f*11.)*smoothstep(0.,.25,(T))*min(1.,r*.4)))
+    vec3 a=SPIKE(t), b=SPIKE(t+.03)-SPIKE(t-.03), p=a-eye; float d=length(p), wide=clamp(.034*size*unit*(1.-.85*t),d*now.w,d*.010);
+    vA=now.y*now.y*(1.-.5*t)*step(.15,hash(vec2(f,s))); vKind=0; vK=vec2(k.x,0.); gl_Position=lens*vec4(a+normalize(cross(b,p)+1e-6)*k.x*wide*4.,1.); return;
+  }
+  float n=float(id-252), live=.30+.50*hash(vec2(n,now.z)); if(since_>live) return;
+  vec3 dir=normalize(rnd3(n,now.z+5.)-way*.8), g=dir*size*mix(5.,15.,hash(vec2(n,now.z+7.)));
+  vec3 p=to+unit*(g*(1.-exp(-since_*5.))/5.+vec3(0.,-3.2,0.)*since_*since_), fly=normalize(g*exp(-since_*5.)+vec3(0.,-6.4,0.)*since_);
+  float d=length(p-eye), w=max(.018*unit,d*now.w), l=max(.24*unit*(1.-since_/live),w*1.5);
+  vKind=1; vA=1.-since_/live; p+=normalize(cross(fly,p-eye))*k.x*w+fly*k.y*l; gl_Position=lens*vec4(p,1.);
+}
+"""
+pub const DIVE_F: str = """
+void diveF(){
+  if(vKind==31){
+    // The band: soft at its edges, with threads that run along it.
+    float g=1.-abs(vK.x), thread=.75+.25*sin(vK.x*19.+sin(vK.y*1.7+now.x*20.)*1.5); give(zap(vec3(.05,.50,.82))*g*g*thread*vA*1.1); return;
+  }
+  // Thin where one looks through it and bright at its outline, with streaks that wind back along it.
+  float t=vK.y, rim=1.-abs(dot(normalize(vN),normalize(vP))), w=vK.x, q=t*7.-now.x*26.;
+  float a=abs(sin(w*2.5+q*.55+.8*sin(q*.9+w))), b=abs(sin(w*4.-q*.8+1.1*sin(q*.6-w*2.))), streak=smoothstep(.20,.0,a)+.6*smoothstep(.14,.0,b), tip=smoothstep(.22,.0,t);
+  vec3 white=mix(zap(vec3(.80,.97,1.)),vec3(1.,.74,.24),snow);
+  give((zap(vec3(.05,.55,.88))*(rim*rim*1.5+.14+.6*tip)+white*(streak*(.45+.6*rim)*(1.-.4*t)+tip*tip*.6+.9*pow(rim,4.)))*vA);
+}
+"""
