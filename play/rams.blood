@@ -1,0 +1,212 @@
+/// The attacks of the stone rams in the game. Their own rules are in creatures/pebbleat/moves; Rock Toss and Quake are
+/// Magmole's. What an attack looks like and whom it hits both follow from [[stone]] in every step, so nobody is hit by what he
+/// can't see.
+///
+/// The blow of the horns and the slabs have no dice: they hit whoever stands there when they come, and whoever has moved out of
+/// the way is not hit. The dice say where the charge and the boulders go.
+namespace play
+
+/// How high the middle of a ram's body is, by his form, in metres.
+const CHEST: [f32; 2] = [0.35, 0.85]
+/// How long before they come down it is settled where the next boulders of a mountainfall go, in seconds: then the first glow is seen.
+const SETTLES: f32 = 0.72
+/// How far beside somebody they come down when they miss, in metres: the others come down as far round them.
+const WIDE_OF: f32 = 6.0
+/// Boulders burst on somebody who is so high above the ground, instead of on the ground, in metres.
+const ALOFT_BY: f32 = 2.2
+
+/// Plans one of their attacks where that differs from others, see [[plan]].
+fn plan_rocks(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    if kind == pebbleat_moves.CANYON_CHARGE { return dash_over(a, kind, b, wish, lives, kept) }
+    let of = facts(kind)
+    if kind == pebbleat_moves.ROCK_STEP {
+        // The pillar comes up under him and leads nowhere.
+        let (s, c) = std.f32.sin_cos(b.yaw)
+        return hoozap_moves.Plan { kind, of, ways: [math.Vec3.new(s, 0.0, -c); 4], far: 1.0 }
+    }
+    let p = a.find(kind, of, b, lives, kept)
+    if kind == pebbleat_moves.HORN_HAMMER { p.missed = false }
+    p
+}
+
+/// How far a dash has led `t` seconds after it began, in metres, and the second in which it ends.
+pub fn charged(a: hoozap_moves.Attack, t: f32) -> f32 { pebbleat_moves.Attack { far: a.far }.charged(t) }
+pub fn charge_ends(a: hoozap_moves.Attack) -> f32 { pebbleat_moves.Attack { far: a.far }.charge_ends() }
+/// How far the hammer has led him ahead after `t` seconds: he leaps at whom he strikes.
+pub fn hammer_goes(a: hoozap_moves.Attack, t: f32) -> f32 { stone(a).hammer_goes(t) }
+
+/// The attack as the rams' own book knows it. It follows from `a` alone, on every device and in every step. How the ground lies
+/// is not in it, see [[on_land]].
+pub fn stone(a: hoozap_moves.Attack) -> pebbleat_moves.Attack {
+    if rules.family_of_attack(a.kind) != RAMS { return pebbleat_moves.Attack {} }
+    let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
+    let from = [a.from[0], a.from[1] - stand, a.from[2]]
+    let out = pebbleat_moves.Attack { kind: a.kind, time: a.time, mark: (a.mark % 65536).to_u32(), stage: stage_of(a.form).to_u64(), from, yaw: std.f32.atan2(a.way.x, a.way.z), place: from, last: from, blow: from }
+    // Another line that has the Rock Step has it the way a grown ram does.
+    if family_of(a.form) != RAMS { out.stage = 1 }
+    match a.kind {
+        pebbleat_moves.CANYON_CHARGE => {
+            out.far = a.far
+            out.climb = if a.way.y == 0.0 { 0.0 } else { std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)) }
+            out.place = on_way(from, a.way, out.charged(a.time))
+            out.last = on_way(from, a.way, out.charged(a.before))
+            out.at[0] = a.now
+            out.many = if a.aimed != 0 && !a.missed && a.now != a.from { 1 } else { 0 }
+        },
+        pebbleat_moves.HORN_HAMMER => {
+            let to = [(a.now[0] - from[0]).to_f32(), (a.now[2] - from[2]).to_f32()]
+            if to[0] * to[0] + to[1] * to[1] > 0.04 { out.yaw = std.f32.atan2(to[0], to[1]) }
+            out.at[0] = a.now
+            out.many = if a.aimed != 0 { 1 } else { 0 }
+            out.far = out.hammer_goal(pebbleat_moves.flat(from, a.now))
+            out.place = pebbleat_moves.place(from, out.yaw, 0.0, 0.0, out.hammer_goes(a.time))
+        },
+        pebbleat_moves.MOUNTAINFALL => {
+            // All three times it is the same one, wherever he has got to by then.
+            out.again = true
+            out.many = 3
+            for i in 0..3 {
+                let p = if i > 0 && a.known[i - 1] { a.spots[i - 1] } else { a.now }
+                if a.missed && a.aimed != 0 {
+                    p[0] += (std.f32.cos(out.yaw) * WIDE_OF).to_f64()
+                    p[2] -= (std.f32.sin(out.yaw) * WIDE_OF).to_f64()
+                }
+                out.at[i] = p
+            }
+        },
+        _ => {},
+    }
+    out
+}
+fn on_way(from: [f64; 3], way: math.Vec3, far: f32) -> [f64; 3] { [from[0] + (way.x * far).to_f64(), from[1] + (way.y * far).to_f64(), from[2] + (way.z * far).to_f64()] }
+
+/// The second from which it is settled where the boulders of round `k` come down.
+priv fn settled(k: u64) -> f32 { pebbleat_moves.lands_at(k * 3) - SETTLES }
+
+/// How the ground rises ahead of `p` and to his left, for whoever looks to `yaw`, in metres a metre.
+fn leans(p: [f64; 3], yaw: f32) -> (f32, f32) {
+    let (s, c) = std.f64.sin_cos(yaw.to_f64())
+    (slope(p, s * 0.8, c * 0.8), slope(p, c * 0.8, -s * 0.8))
+}
+priv fn slope(p: [f64; 3], x: f64, z: f64) -> f32 { std.f32.clamp((under(p[0] + x, p[1] + 1.2, p[2] + z) - under(p[0] - x, p[1] + 1.2, p[2] - z)) / 1.6, -1.2, 1.2) }
+
+/// The same with the ground as it lies there. Asking takes a while, so it is asked only when somebody may be hit, and once for
+/// each picture. `from` is the first boulder that matters and `many` how many of them do.
+priv fn on_land(a: hoozap_moves.Attack, from: u64, many: u64) -> pebbleat_moves.Attack {
+    let out = stone(a)
+    match a.kind {
+        pebbleat_moves.STONE_RING | pebbleat_moves.HORN_HAMMER => {
+            let (rise, tilt) = leans(out.from, out.yaw)
+            out.rise = rise
+            out.tilt = tilt
+            if a.kind == pebbleat_moves.HORN_HAMMER {
+                out.place = pebbleat_moves.place(out.from, out.yaw, 0.0, 0.0, out.far)
+                out.place[1] = under(out.place[0], out.place[1] + 1.5, out.place[2]).to_f64()
+                if out.place[1] < out.from[1] - 2.0 { out.place[1] = out.from[1] }
+                out.strike(pebbleat_moves.Near { rise, tilt })
+            }
+        },
+        pebbleat_moves.MOUNTAINFALL => {
+            for i in from..from + many {
+                let (p, _) = out.boulder(i)
+                let y = out.at[i / 3][1]
+                let low = under(p[0], y + 0.5, p[2]).to_f64()
+                // Those meant for somebody in the air burst on him.
+                out.rain[i] = if i % 3 == 0 && y - low > ALOFT_BY.to_f64() { y - 0.6 } else { low }
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+/// Lets one of their attacks reach `l` in the last step, see [[strike]].
+fn pelt(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if l.health <= 0 || a.before > a.of.lasts { return .Nothing }
+    let mine = a.aimed != 0 && l.who == a.aimed
+    let here = [l.x, l.y, l.z]
+    let girth = l.wide * 2.0
+    let falls = a.kind == pebbleat_moves.MOUNTAINFALL
+    if falls {
+        // Each time the boulders go to where he will be if he runs on like that.
+        if mine {
+            let soon = [l.x + (l.go.x * SETTLES).to_f64(), l.y + (l.go.y * SETTLES * 0.5).to_f64(), l.z + (l.go.z * SETTLES).to_f64()]
+            if a.before < settled(0) { a.now = soon }
+            for k in 1..3 {
+                if a.before < settled(k) {
+                    a.spots[k - 1] = soon
+                    a.known[k - 1] = true
+                }
+            }
+        }
+        for i in 0..9u64 {
+            if !pebbleat_moves.just(a.before, a.time, pebbleat_moves.lands_at(i)) { continue }
+            // Of every three only the first that reaches him hurts him, so all three are asked for.
+            let part = on_land(a, i / 3 * 3, 3).fall_touch(a.before, here, girth)
+            if part > 0.0 {
+                if l.evade >= 1.0 { return .Missed }
+                return l.lose(std.f32.round(a.of.hurt.to_f32() * part * a.force(l)).to_i32(), STILL, 0.0)
+            }
+            if mine && i % 3 == 0 { return .Missed }
+        }
+        return .Nothing
+    }
+    let charge = a.kind == pebbleat_moves.CANYON_CHARGE
+    // He follows him with his eyes until he leaps, and a charge meets him wherever he is by then.
+    if mine && (if charge { l.struck != a.mark } else { a.before < pebbleat_moves.LEAPS }) { a.now = here }
+    if l.struck == a.mark || a.time < a.of.windup || !charge && a.before > a.of.windup + 0.2 { return .Nothing }
+    let s = if charge { stone(a) } else { on_land(a, 0, 0) }
+    let was = here
+    if charge {
+        let dt = a.time - a.before
+        was = [l.x - (l.go.x * dt).to_f64(), l.y - (l.go.y * dt).to_f64(), l.z - (l.go.z * dt).to_f64()]
+        if s.climb == 0.0 && pebbleat_moves.flat(s.place, here) < 4.0 {
+            // Over the ground he goes up and down with it.
+            s.place[1] = under(s.place[0], l.y + 1.0, s.place[2]).to_f64()
+            s.last[1] = s.place[1]
+        }
+    }
+    // Whom he goes past notices that. So close he would not if he had aimed at him.
+    let past = mine && a.missed
+    let part = s.touch(a.before, was, here, if past { girth + 4.4 } else { girth })
+    if part <= 0.0 {
+        // The blow came down, and he was no longer there.
+        if mine && a.kind == pebbleat_moves.HORN_HAMMER && pebbleat_moves.just(a.before, a.time, a.of.windup) {
+            l.struck = a.mark
+            return .Missed
+        }
+        return .Nothing
+    }
+    l.struck = a.mark
+    if past || l.evade >= 1.0 { return .Missed }
+    l.lose(std.f32.round(a.of.hurt.to_f32() * part * a.force(l)).to_i32(), STILL, 0.0)
+}
+const STILL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+// ---- What the page draws ----
+
+/// All there is to see of it, places in the world.
+pub fn rubble(a: hoozap_moves.Attack) -> pebbleat_moves.Seen {
+    let seen = pebbleat_moves.Seen {}
+    if rules.family_of_attack(a.kind) != RAMS || a.time > a.of.lasts { return seen }
+    let s = on_land(a, 0, 9)
+    if a.kind == pebbleat_moves.CANYON_CHARGE && s.climb == 0.0 {
+        s.place[1] = under(s.place[0], s.from[1] + 3.0, s.place[2]).to_f64()
+        for i in 0..9 {
+            if pebbleat_moves.struck_at(i) > s.charged(a.time) { break }
+            let p = on_way(s.from, a.way, pebbleat_moves.struck_at(i))
+            s.path[i] = under(p[0], p[1] + 3.0, p[2]).to_f64()
+        }
+        s.feet[0] = a.now[1] - 0.6
+    }
+    s.show(mut seen)
+    if a.kind == pebbleat_moves.MOUNTAINFALL {
+        // In the air there is no ground that could glow.
+        for i in 0..seen.lights.n {
+            let o = i * slizzle_moves.LIGHT
+            if seen.lights.all[o] != slizzle_moves.SCORCH { continue }
+            for k in [0u64, 3, 6] { if (seen.lights.all[o + 5] - s.rain[k].to_f32()).abs() < 0.01 && s.rain[k] == s.at[k / 3][1] - 0.6 { seen.lights.all[o + 1] = 0.0 } }
+        }
+    }
+    seen
+}

@@ -1,0 +1,230 @@
+/// The attacks of Scorpyst and Scorpeak in the game. Their own rules are in creatures/scorpyst/moves; Rock Step is the rams' and
+/// Quake Magmole's. What an attack looks like and whom it hits both follow from [[gem]] in every step, so nobody is hit by what
+/// he can't see.
+///
+/// The spike and the crystals have no dice: they hit whoever is there when they come. The dice say where the beam and the dart go.
+///
+/// Here it walks over the ground as others do and not up walls: nobody crawls on walls in the game (Korbi, 31 December 2026).
+namespace play
+
+/// How far beside somebody a beam goes that misses him, and how far on behind him, in metres.
+const RAY_ASIDE: f32 = 2.2
+const RAY_ON: f32 = 6.0
+/// A dart at nobody goes this far over the ground, in metres.
+const SKIMS: f32 = 6.5
+/// How steeply it strikes up or down with its tail, as a sine.
+const TAIL_UP: f32 = 0.55
+/// A crystal grows only where the ground is no more than this above or below the scorpion, in metres.
+const ROOTS: f32 = 1.6
+
+/// Plans one of their attacks where that differs from others, see [[plan]].
+fn plan_gems(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    if kind == scorpyst_moves.WALL_DART {
+        let p = dash_over(a, kind, b, wish, lives, kept)
+        if p.aimed == 0 { p.far = std.f32.min(p.far, SKIMS) }
+        return p
+    }
+    let p = a.find(kind, facts(kind), b, lives, kept)
+    if kind == scorpyst_moves.TAIL_SPIKE { p.missed = false }
+    p
+}
+
+/// How far a dart has led `t` seconds after it began, in metres, and the second in which it lands.
+pub fn darted(a: hoozap_moves.Attack, t: f32) -> f32 {
+    let begins = a.of.windup
+    a.far * scorpyst_moves.sat((t - begins) / (dart_lands(a) - begins))
+}
+pub fn dart_lands(a: hoozap_moves.Attack) -> f32 { scorpyst_moves.Attack { far: a.far }.lands() }
+/// How far the spike has led it ahead after `t` seconds.
+pub fn spike_goes(a: hoozap_moves.Attack, t: f32) -> f32 {
+    let (s, m) = gem(a)
+    s.time = t
+    s.lunges(0.0, m)
+}
+
+/// The attack as the scorpions' own book knows it, and the scorpion as it stands meanwhile. Both follow from `a` alone, on every
+/// device and in every step.
+pub fn gem(a: hoozap_moves.Attack) -> (scorpyst_moves.Attack, scorpyst_moves.Crawler) {
+    if rules.family_of_attack(a.kind) != SCORPIONS { return (scorpyst_moves.Attack {}, scorpyst_moves.Crawler {}) }
+    let stand: f64 = if frame_of(a.form) is .Some(f) { f.stand().to_f64() } else { 0.0 }
+    let m = scorpyst_moves.Crawler.standing(stage_of(a.form).to_u64(), [a.from[0], a.from[1] - stand, a.from[2]], std.f32.atan2(a.way.x, a.way.z))
+    let s = scorpyst_moves.Attack { kind: a.kind, time: a.time, mark: (a.mark % 65536).to_u32(), many: if a.aimed != 0 { 1 } else { 0 } }
+    s.at[0] = a.now
+    if a.kind == scorpyst_moves.PRISM_BEAM || a.kind == scorpyst_moves.TAIL_SPIKE {
+        let to = scorpyst_moves.from_to(m.at, a.now)
+        let flat = std.f32.sqrt(to.x * to.x + to.z * to.z)
+        if flat > 0.2 { m.ahead = math.Vec3.new(to.x / flat, 0.0, to.z / flat) }
+    }
+    s.from = m
+    s.last = m.middle()
+    match a.kind {
+        scorpyst_moves.PRISM_BEAM => {
+            s.path[0] = m.sting({ _ => 99.0 })
+            s.knots = 1
+            for i in 0..2 {
+                if !a.known[i] { continue }
+                s.path[s.knots] = a.spots[i]
+                s.knots += 1
+            }
+            let end = a.now
+            if a.missed && !a.walled && a.aimed != 0 {
+                // Past him where everybody can see it, and on.
+                let before = s.path[s.knots - 1]
+                let side = if a.finds & hoozap_moves.OTHER_SIDE != 0 { RAY_ASIDE } else { -RAY_ASIDE }
+                end = [a.now[0] + (m.ahead.z * side).to_f64(), a.now[1] + 0.6, a.now[2] - (m.ahead.x * side).to_f64()]
+                end = on_way(end, scorpyst_moves.unit(scorpyst_moves.from_to(before, end)), RAY_ON)
+            }
+            s.path[s.knots] = end
+            s.knots += 1
+        },
+        scorpyst_moves.WALL_DART => {
+            s.far = a.far
+            let home = m.at
+            s.last = scorpyst_moves.plus(m.middle(), a.way.scale(darted(a, a.before)))
+            m.at = on_way(home, a.way, darted(a, a.time))
+        },
+        scorpyst_moves.TAIL_SPIKE => {
+            m.at = on_way(m.at, m.ahead, s.lunges(0.0, m))
+            // Its tail strikes up or down at him.
+            let to = scorpyst_moves.from_to(m.middle(), a.now)
+            if a.aimed != 0 && to.length() > 0.2 {
+                let up = std.f32.clamp(to.y / to.length(), -TAIL_UP, TAIL_UP)
+                m.ahead = scorpyst_moves.unit(math.Vec3.new(m.ahead.x, up / std.f32.sqrt(1.0 - up * up), m.ahead.z))
+            }
+        },
+        _ => {},
+    }
+    (s, m)
+}
+
+/// Which way is up on the ground at `p`.
+priv fn upright(p: [f64; 3]) -> math.Vec3 {
+    let (rise, tilt) = leans(p, 0.0)
+    scorpyst_moves.unit(math.Vec3.new(-tilt, 1.0, -rise))
+}
+
+/// The crystals that a Geode Burst leaves behind, and how many there are.
+pub fn sprouts(a: hoozap_moves.Attack) -> ([scorpyst_moves.Crystal; 5], u64) {
+    let (s, m) = gem(a)
+    let all = s.grows
+    let n: u64 = 0
+    for i in 0u64..5 {
+        let own = scorpyst_moves.strewn(s.mark.to_f32() * 2.3 + i.to_f32() * 1.7)
+        let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.45 * own) / 5.0 * std.f32.TAU + 0.35 + s.mark.to_f32() * 0.9)
+        let way = m.ahead.scale(cs).add(m.left().scale(sn))
+        let p = scorpyst_moves.plus(m.at, way.scale(a.of.reach * (0.62 + 0.22 * own)))
+        let y = under(p[0], p[1] + ROOTS.to_f64(), p[2])
+        if (y.to_f64() - p[1]).abs() > ROOTS.to_f64() || y <= SEA + 0.1 || wet_at(p[0], p[2]) { continue }
+        p[1] = y.to_f64()
+        let up = upright(p)
+        all[n] = scorpyst_moves.Crystal { at: scorpyst_moves.plus(p, up.scale(-0.04)), up: scorpyst_moves.unit(up.add(way.scale(0.22))), big: 0.85 + 0.30 * own, seed: s.mark.to_f32() % 17.0 + i.to_f32() * 3.0 }
+        n += 1
+    }
+    (all, n)
+}
+priv fn wet_at(x: f64, z: f64) -> bool {
+    let biome = border.here(x, z)
+    biome != border.VOLTWOOD && spot(biome, x, z).kind != rules.FIRM
+}
+
+/// Leads a beam that has just begun through one or two of its own crystals on its way: the shortest way that has the most of
+/// them. It comes out of each stronger.
+pub fn bend(mut a: hoozap_moves.Attack, garden: scorpyst_moves.Garden) {
+    a.known = [false; 2]
+    if a.kind != scorpyst_moves.PRISM_BEAM || a.aimed == 0 || a.walled { return }
+    let (s, _) = gem(a)
+    let (from, end) = (s.path[0], a.now)
+    let reach = a.of.reach
+    let near: Vec<[f64; 3]> = []
+    for c in garden.all {
+        if !c.whole() { continue }
+        let p = c.heart()
+        let d = scorpyst_moves.distance(from, p)
+        if d > 0.8 && d < reach && scorpyst_moves.distance(p, end) < reach && open_between(from, p) && open_between(p, end) { near.push(p) }
+    }
+    let best: f32 = 99.0
+    for p in near {
+        let one = scorpyst_moves.distance(from, p) + scorpyst_moves.distance(p, end)
+        if !a.known[1] && one < best {
+            best = one
+            a.spots[0] = p
+            a.known[0] = true
+        }
+        for q in near {
+            let step = scorpyst_moves.distance(p, q)
+            let two = scorpyst_moves.distance(from, p) + step + scorpyst_moves.distance(q, end)
+            if step < 0.8 || two > 30.0 || a.known[1] && two >= best || !open_between(p, q) { continue }
+            best = two
+            a.spots = [p, q]
+            a.known = [true, true]
+        }
+    }
+}
+/// Whether no ground stands between two places.
+priv fn open_between(a: [f64; 3], b: [f64; 3]) -> bool {
+    for i in 1..8u64 {
+        let t = i.to_f64() / 8.0
+        if rock(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t) { return false }
+    }
+    true
+}
+
+/// Lets one of their attacks reach `l` in the last step, see [[strike]].
+fn sting(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if l.health <= 0 || a.before > a.of.lasts || a.of.hurt == 0 { return .Nothing }
+    let mine = a.aimed != 0 && l.who == a.aimed
+    // The beam goes where he is when it leaves the sting. From the tail he can still get away.
+    if mine && a.before < a.of.windup * (if a.kind == scorpyst_moves.TAIL_SPIKE { 0.5 } else { 1.0 }) { a.now = [l.x, l.y, l.z] }
+    let dart = a.kind == scorpyst_moves.WALL_DART
+    if l.struck == a.mark || a.time < a.of.windup || a.before > a.of.windup + 0.5 { return .Nothing }
+    let (s, m) = gem(a)
+    if dart && a.way.y == 0.0 && scorpyst_moves.distance(m.at, [l.x, m.at[1], l.z]) < 4.0 {
+        // Over the ground it goes up and down with it.
+        let y = under(m.at[0], l.y + 1.0, m.at[2]).to_f64()
+        s.last[1] += y - m.at[1]
+        m.at[1] = y
+    }
+    if a.kind == scorpyst_moves.GEODE_BURST {
+        m.up = upright(m.at)
+        s.from.up = m.up
+    }
+    let past = mine && a.missed
+    let now = scorpyst_moves.just(a.before, a.time, a.of.windup)
+    let girth = l.wide * 2.0
+    let part = if past && !dart { if now { 1.0 } else { 0.0 } } else { s.touch(m, a.before, [l.x, l.y, l.z], if past { girth + 4.4 } else { girth }) }
+    if part <= 0.0 {
+        // The tail came down, and he was no longer there.
+        if mine && now && a.kind == scorpyst_moves.TAIL_SPIKE {
+            l.struck = a.mark
+            return .Missed
+        }
+        return .Nothing
+    }
+    l.struck = a.mark
+    if past || l.evade >= 1.0 { return .Missed }
+    l.lose(std.f32.round(a.of.hurt.to_f32() * part * a.force(l)).to_i32(), STILL, 0.0)
+}
+
+// ---- What the page draws ----
+
+/// The lights and the crystals of an attack, places in the world.
+pub struct Gleam { pub lights: slizzle_moves.Lights = slizzle_moves.Lights {}, pub gems: slizzle_moves.Lights = slizzle_moves.Lights {} }
+
+/// All there is to see of it while `b` makes it.
+pub fn gleam(a: hoozap_moves.Attack, b: hoozap_moves.Bird) -> Gleam {
+    let seen = Gleam {}
+    if rules.family_of_attack(a.kind) != SCORPIONS || a.time > a.of.lasts { return seen }
+    let (s, m) = gem(a)
+    let (fires, stones, rocks) = (slizzle_moves.Lights {}, slizzle_moves.Lights {}, slizzle_moves.Lights {})
+    match a.kind {
+        scorpyst_moves.WALL_DART => if a.way.y == 0.0 { m.at[1] = under(m.at[0], m.at[1] + 3.0, m.at[2]).to_f64() },
+        scorpyst_moves.GEODE_BURST => {
+            m.up = upright(m.at)
+            s.from.up = m.up
+        },
+        scorpyst_moves.GEODE_GUARD => { m = scorpyst_moves.Crawler.standing(m.stage, [b.x, b.y - b.body().stand().to_f64(), b.z], bearing(b.yaw)) },
+        _ => {},
+    }
+    s.show(m, mut seen.lights, mut seen.gems, mut fires, mut stones, mut rocks)
+    seen
+}

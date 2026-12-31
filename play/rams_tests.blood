@@ -1,0 +1,135 @@
+namespace play
+
+/// A place where the ground is firm and nearly level for some metres around, and its height: the one with the number `n`.
+fn plateau(n: u64) -> [f64; 3] {
+    let seen: u64 = 0
+    for i in 0..4000u64 {
+        let x = -200.0 + (i % 40).to_f64() * 11.0
+        let z = -200.0 + (i / 40).to_f64() * 11.0
+        let y = under(x, 14.0, z)
+        let level = y > SEA + 3.0
+        for q in 0..24u64 {
+            if !level { break }
+            let (s, c) = std.f64.sin_cos(q.to_f64() * std.f64.TAU / 8.0)
+            let r = [3.0f64, 6.0, 9.0][q / 8]
+            level = (under(x + s * r, 14.0, z + c * r) - y).abs() < 0.8
+        }
+        if !level { continue }
+        if seen == n { return [x, y.to_f64(), z] }
+        seen += 1
+    }
+    assert false
+    [0.0; 3]
+}
+
+/// Somebody of form `form` who stands there and looks to -z.
+fn stands_at(form: u32, p: [f64; 3]) -> hoozap_moves.Bird {
+    let b = hoozap_moves.Bird { x: p[0], z: p[2], swift: SWIFT, on: .Ground }
+    dress(mut b, form)
+    b.y = p[1] + b.body().stand().to_f64()
+    b
+}
+
+/// Lets `b` strike at `l`, who moves on as he does, and returns what that takes from him, how often, and whether he was missed. The dice
+/// are thrown again until they say `misses`.
+fn struck_by(b: hoozap_moves.Bird, kind: u32, l: hoozap_moves.Life, misses: bool) -> (i32, u32, bool) {
+    let b = b
+    let l = l
+    let a = hoozap_moves.Attack {}
+    let p = plan(a, kind, b, hoozap_moves.Wish {}, [l], 0)
+    for k in 0..200u64 {
+        a = hoozap_moves.Attack { mark: k * 100 }
+        p = plan(a, kind, b, hoozap_moves.Wish {}, [l], 0)
+        if p.missed == misses { break }
+    }
+    b.stamina = 1.0
+    assert a.start(mut b, p, 0, 99.0)
+    let whole = l.health
+    let hits: u32 = 0
+    let missed = false
+    for _ in 0..(a.of.lasts * 60.0).to_u32() + 10 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        l.x += (l.go.x / 60.0).to_f64()
+        l.y += (l.go.y / 60.0).to_f64()
+        l.z += (l.go.z / 60.0).to_f64()
+        match strike(mut a, mut l) {
+            .Hit { hurt: _, push: _, stun: _ } => { hits += 1 },
+            .Missed => { missed = true },
+            .Nothing => {},
+        }
+    }
+    (whole - l.health, hits, missed)
+}
+fn victim(p: [f64; 3], far: f64, up: f64) -> hoozap_moves.Life { hoozap_moves.Life { x: p[0], y: p[1] + 0.6 + up, z: p[2] - far, wide: 0.6, who: 9, health: 1000, seen: true } }
+
+test "each attack of the rams hurts whom it is aimed at once, and those who are far from it not at all" {
+    for form in 24..26u32 {
+        let p = plateau(form.to_u64())
+        let b = stands_at(form, p)
+        for (kind, far, hits) in [(pebbleat_moves.CANYON_CHARGE, 6.0f64, 1u32), (pebbleat_moves.STONE_RING, 2.6, 1), (pebbleat_moves.HORN_HAMMER, 3.0, 1), (pebbleat_moves.ROCK_STEP, 1.8, 1), (pebbleat_moves.MOUNTAINFALL, 8.0, 3)] {
+            let of = facts(kind)
+            let (lost, n, _) = struck_by(b, kind, victim(p, far, 0.0), false)
+            let least = if kind == pebbleat_moves.CANYON_CHARGE { of.hurt / 2 } else { of.hurt - 2 }
+            if n != hits || lost < least || lost > of.hurt + 2 { assert "$form $kind: $lost in $n" == "" }
+            assert struck_by(b, kind, victim(p, 30.0, 0.0), false).1 == 0
+        }
+    }
+}
+
+test "the hammer and the boulders miss whoever leaves in time, and the boulders meet whoever runs straight on" {
+    let p = plateau(3)
+    let b = stands_at(25, p)
+    let l = victim(p, 3.0, 0.0)
+    l.go = math.Vec3.new(9.0, 0.0, 0.0)
+    let (lost, _, missed) = struck_by(b, pebbleat_moves.HORN_HAMMER, l, false)
+    assert lost < 20 && (missed || lost > 0)
+    let l = victim(p, 8.0, 0.0)
+    l.go = math.Vec3.new(1.0, 0.0, 0.0)
+    assert struck_by(b, pebbleat_moves.MOUNTAINFALL, l, false).1 == 3
+    let (lost, _, missed) = struck_by(b, pebbleat_moves.MOUNTAINFALL, victim(p, 8.0, 0.0), true)
+    assert lost == 0 && missed
+}
+
+test "the boulders burst on somebody in the air, and slabs and horns do not reach him" {
+    let p = plateau(4)
+    let b = stands_at(25, p)
+    assert struck_by(b, pebbleat_moves.MOUNTAINFALL, victim(p, 8.0, 6.0), false).1 == 3
+    assert struck_by(b, pebbleat_moves.STONE_RING, victim(p, 1.0, 5.0), false).1 == 0
+}
+
+test "a charge that misses goes past him, and one through the air meets whom it leads to" {
+    let p = plateau(5)
+    for form in 24..26u32 {
+        let b = stands_at(form, p)
+        for far in [4.0f64, 7.0, 10.0] {
+            let (lost, _, missed) = struck_by(b, pebbleat_moves.CANYON_CHARGE, victim(p, far, 0.0), true)
+            assert lost == 0 && missed
+        }
+        for up in [0.5f32, 0.9, 1.3, -0.4] {
+            let (s, c) = std.f32.sin_cos(up)
+            let a = hoozap_moves.Attack { kind: pebbleat_moves.CANYON_CHARGE, of: facts(pebbleat_moves.CANYON_CHARGE), form, mark: 7, time: 0.0, before: 0.0, way: math.Vec3.new(0.0, s, -c), far: 9.0, from: [b.x, b.y + 30.0, b.z], aimed: 9 }
+            let l = hoozap_moves.Life { x: b.x + 0.3, y: b.y + 30.0 + (s * 6.0).to_f64(), z: b.z - (c * 6.0).to_f64(), wide: 0.6, who: 9, health: 1000 }
+            let hits: u32 = 0
+            for _ in 0..150 {
+                a.before = a.time
+                a.time += 1.0 / 60.0
+                if strike(mut a, mut l) is .Hit { hurt: _, push: _, stun: _ } { hits += 1 }
+            }
+            assert hits == 1
+        }
+    }
+}
+
+test "what is drawn of the slabs and boulders lies on the ground, wherever that is" {
+    let p = plateau(6)
+    let b = stands_at(25, p)
+    for (kind, time) in [(pebbleat_moves.STONE_RING, 0.8f32), (pebbleat_moves.HORN_HAMMER, 0.9), (pebbleat_moves.MOUNTAINFALL, 2.4), (pebbleat_moves.CANYON_CHARGE, 1.0), (pebbleat_moves.ROCK_STEP, 1.0)] {
+        let a = hoozap_moves.Attack { kind, of: facts(kind), form: 25, mark: 7, time, before: time, way: math.Vec3.new(0.0, 0.0, -1.0), far: 6.0, from: [b.x, b.y, b.z], now: [p[0], p[1] + 0.6, p[2] - 6.0], aimed: 9 }
+        let seen = rubble(a)
+        assert seen.rubble.n + seen.rocks.n > 0
+        for i in 0..seen.rubble.n {
+            let o = i * slizzle_moves.LIGHT
+            assert (seen.rubble.all[o + 5] - under(seen.rubble.all[o + 4].to_f64(), p[1] + 2.0, seen.rubble.all[o + 6].to_f64())).abs() < 1.2
+        }
+    }
+}

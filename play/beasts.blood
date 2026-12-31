@@ -11,12 +11,17 @@ priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
         let f = puddrake_moves.form(stage_of(form))
         return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
     }
+    if family_of(form) == RAMS { return .Some(built(form, CHEST[stage_of(form).to_u64() % 2])) }
+    if family_of(form) == SCORPIONS { return .Some(built(form, scorpyst_moves.body(stage_of(form).to_u64()).high)) }
     if family_of(form) != SNAKES { return .None }
     let f = slizzle_moves.body(stage_of(form).to_u64())
     // Its middle is halfway up its neck.
     let stands = f.middle()
     .Some(hoozap_moves.Body { unit: 1.0, ankle: stands, sole: 0.0, stands, large: f.rest * 1.5 + 0.2 })
 }
+
+/// Somebody on legs whose mesh is in metres, with his middle so high.
+priv fn built(form: u32, stands: f32) -> hoozap_moves.Body { hoozap_moves.Body { unit: 1.0, ankle: stands, sole: 0.0, stands, large: form_of(form).large } }
 
 /// Gives him the body of form `which`, where he is.
 pub fn dress(mut b: hoozap_moves.Bird, which: u32) {
@@ -65,6 +70,8 @@ priv fn book(kind: u32) -> rules.Facts {
     match rules.family_of_attack(kind) {
         DRAGONS => puddrake_moves.facts(kind),
         SNAKES => slizzle_moves.facts(kind),
+        RAMS => pebbleat_moves.facts(kind),
+        SCORPIONS => scorpyst_moves.facts(kind),
         _ => hoozap_moves.facts(kind),
     }
 }
@@ -114,6 +121,8 @@ const DEEPEST: f64 = 16.0
 /// Plans attack `kind` of any family, see `Attack.plan_at`.
 pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == RAMS { return plan_rocks(a, kind, b, wish, lives, kept) }
+    if rules.family_of_attack(kind) == SCORPIONS { return plan_gems(a, kind, b, wish, lives, kept) }
     if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
     let of = facts(kind)
     if of.place != hoozap_moves.DASH {
@@ -231,7 +240,12 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if rules.family_of_attack(a.kind) == OWLS { return a.strike(mut l) }
-    let done = if rules.family_of_attack(a.kind) == DRAGONS { soak(mut a, mut l) } else { burn(mut a, mut l) }
+    let done = match rules.family_of_attack(a.kind) {
+        DRAGONS => soak(mut a, mut l),
+        RAMS => pelt(mut a, mut l),
+        SCORPIONS => sting(mut a, mut l),
+        _ => burn(mut a, mut l),
+    }
     if done is .Hit { hurt: _, push: _, stun: _ } { l.last = a.mark }
     done
 }

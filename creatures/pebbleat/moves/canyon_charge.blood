@@ -12,7 +12,7 @@ const LEAST: f32 = 0.45
 /// He runs a little past his target.
 pub fn Attack.charge_goal(a: Attack, target: f32) -> f32 { std.f32.min(CHARGE_FACTS.reach, target + 1.6 * build(a.stage).might) }
 /// How far he has run at the second `t`.
-priv fn Attack.charged(a: Attack, t: f32) -> f32 {
+pub fn Attack.charged(a: Attack, t: f32) -> f32 {
     let s = std.f32.max(0.0, t - CHARGE_FACTS.windup)
     std.f32.min(a.far, STARTS * s + GAINS * 0.5 * s * s)
 }
@@ -34,7 +34,7 @@ pub fn Attack.charge_step(mut a: Attack, mut m: Ram, near: Near, was: f32) -> f3
     climbed
 }
 /// After how many metres his hooves break the ground, and the second in which he has run `d` metres.
-priv fn struck_at(i: u64) -> f32 { 0.6 + 1.55 * i.to_f32() }
+pub fn struck_at(i: u64) -> f32 { 0.6 + 1.55 * i.to_f32() }
 priv fn comes_to(d: f32) -> f32 { CHARGE_FACTS.windup + (std.f32.sqrt(STARTS * STARTS + 2.0 * GAINS * std.f32.max(0.0, d)) - STARTS) / GAINS }
 
 /// Somebody is hit when his horns come past, wherever both of them have gone meanwhile. His horns are faster than anybody who
@@ -44,11 +44,18 @@ pub fn Attack.charge_touch(a: Attack, was: f32, before: [f64; 3], at: [f64; 3], 
     if a.time <= start || was >= a.charge_ends() { return 0.0 }
     let b = build(a.stage)
     let horns = b.shy * 0.9 + girth * 0.5
-    let now = a.ahead(a.place, at)
+    let (now, high) = a.along(a.place, at)
     // Whoever already stands at his horns when he sets off is hit at once.
-    if now > horns || a.ahead(a.last, before) <= horns && (was > start || now < -b.shy - girth) { return 0.0 }
-    if a.aside(a.place, at).abs() > 0.62 * b.might + girth * 0.5 || (at[1] - a.place[1]).to_f32().abs() > 2.2 * b.might + girth { return 0.0 }
+    if now > horns || a.along(a.last, before).0 <= horns && (was > start || now < -b.shy - girth) { return 0.0 }
+    if a.aside(a.place, at).abs() > 0.62 * b.might + girth * 0.5 || high.abs() > 2.2 * b.might + girth { return 0.0 }
     LEAST + (1.0 - LEAST) * sat((a.charged(a.time) - std.f32.min(horns - now, a.charged(a.time) - a.charged(was))) / (CHARGE_FACTS.reach - 2.0))
+}
+
+/// How far `p` lies before `from` on the way he charges, and how far above that way.
+priv fn Attack.along(a: Attack, from: [f64; 3], p: [f64; 3]) -> (f32, f32) {
+    let (sn, cs) = std.f32.sin_cos(a.climb)
+    let (on, up) = (a.ahead(from, p), (p[1] - from[1]).to_f32())
+    (on * cs + up * sn, up * cs - on * sn)
 }
 
 pub fn Attack.charge_pose(a: Attack, mut j: [f32; 36]) {
@@ -96,7 +103,7 @@ pub fn Attack.charge_show(a: Attack, mut out: Seen) {
     }
     if t < start { return }
     // Broken ground flies up where his hooves have struck it: little at first, a wall of it in the end.
-    for i in 0..9 {
+    for i in 0..(if a.climb == 0.0 { 9 } else { 0u64 }) {
         let d = struck_at(i)
         if d > a.far { break }
         let s = t - comes_to(d)
@@ -109,9 +116,12 @@ pub fn Attack.charge_show(a: Attack, mut out: Seen) {
     let force = sat(run / 9.0)
     let back = std.f32.max(0.0, run - mix(1.5, 6.5, force))
     let tail = place(a.from, a.yaw, 0.0, 0.0, back)
-    if back > struck_at(0) { tail[1] = a.path[std.num.min(((back - 0.6) / 1.55).to_u64(), 8)] }
+    if a.climb != 0.0 {
+        let (sn, cs) = std.f32.sin_cos(a.climb)
+        tail = place(a.from, a.yaw, 0.0, back * sn + 0.5 * b.might, back * cs)
+    } else if back > struck_at(0) { tail[1] = a.path[std.num.min(((back - 0.6) / 1.55).to_u64(), 8)] }
     let head = place(a.from, a.yaw, 0.0, 0.0, std.f32.max(0.05, run - 0.2 * b.might))
-    head[1] = a.place[1]
+    head[1] = a.place[1] + (if a.climb == 0.0 { 0.0 } else { 0.5 * b.might }).to_f64()
     out.lights.add(slizzle_moves.Light { what: slizzle_moves.TRACK, strong: mix(0.30, 1.0, force) * gone * sat(run / 1.0), time: t, seed: a.seed(), at: tail, size: mix(0.16, 0.52, force) * b.might, way: [head[0].to_f32(), head[1].to_f32(), head[2].to_f32()] })
     if a.many > 0 {
         // Where he meets his target.

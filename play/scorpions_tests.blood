@@ -1,0 +1,56 @@
+namespace play
+
+test "each attack of the scorpions hurts whom it is aimed at once, and those who are far from it not at all" {
+    for form in 27..29u32 {
+        let p = plateau(form.to_u64())
+        let b = stands_at(form, p)
+        for (kind, far, part) in [(scorpyst_moves.PRISM_BEAM, 9.0f64, 0.6f32), (scorpyst_moves.WALL_DART, 5.0, 1.0), (scorpyst_moves.GEODE_BURST, 3.0, 1.0), (scorpyst_moves.TAIL_SPIKE, 2.6, 1.0)] {
+            let whole = std.f32.round(facts(kind).hurt.to_f32() * part).to_i32()
+            let (lost, n, _) = struck_by(b, kind, victim(p, far, 0.0), false)
+            if n != 1 || (lost - whole).abs() > 1 { assert "$form $kind: $lost in $n" == "" }
+            assert struck_by(b, kind, victim(p, 30.0, 0.0), false).1 == 0
+        }
+        assert struck_by(b, scorpyst_moves.GEODE_GUARD, victim(p, 1.0, 0.0), false).1 == 0
+    }
+}
+
+test "a beam and a tail reach somebody in the air, and a beam or a dart that misses goes past him" {
+    let p = plateau(3)
+    let b = stands_at(27, p)
+    assert struck_by(b, scorpyst_moves.PRISM_BEAM, victim(p, 6.0, 7.0), false).1 == 1
+    assert struck_by(b, scorpyst_moves.TAIL_SPIKE, victim(p, 1.6, 1.0), false).1 == 1
+    for kind in [scorpyst_moves.PRISM_BEAM, scorpyst_moves.WALL_DART] {
+        let (lost, _, missed) = struck_by(b, kind, victim(p, 6.0, 0.0), true)
+        assert lost == 0 && missed
+    }
+    let l = victim(p, 2.6, 0.0)
+    l.go = math.Vec3.new(11.0, 0.0, 0.0)
+    let (lost, _, missed) = struck_by(b, scorpyst_moves.TAIL_SPIKE, l, false)
+    assert lost == 0 && missed
+}
+
+test "a beam goes through crystals of the burst before it, and hurts more for each" {
+    let p = plateau(5)
+    let b = stands_at(27, p)
+    let burst = hoozap_moves.Attack { kind: scorpyst_moves.GEODE_BURST, of: facts(scorpyst_moves.GEODE_BURST), form: 27, mark: 3, time: 0.5, before: 0.5, way: math.Vec3.new(0.0, 0.0, -1.0), from: [b.x, b.y, b.z] }
+    let (all, n) = sprouts(burst)
+    assert n >= 3
+    for c in all[0..n] { assert (c.at[1] - under(c.at[0], c.at[1] + 1.0, c.at[2]).to_f64()).abs() < 0.2 }
+    let last: i32 = 0
+    for many in 0..3u64 {
+        let garden = scorpyst_moves.Garden {}
+        for i in 0..many { garden.plant(scorpyst_moves.Crystal { at: [p[0] + 1.2 * (i.to_f64() * 2.0 - 1.0), p[1], p[2] - 2.0 - i.to_f64()] }) }
+        garden.step(1.0)
+        let l = victim(p, 9.0, 0.0)
+        let a = hoozap_moves.Attack { kind: scorpyst_moves.PRISM_BEAM, of: facts(scorpyst_moves.PRISM_BEAM), form: 27, mark: 7, time: 0.0, before: 0.0, way: math.Vec3.new(0.0, 0.0, -1.0), far: 9.0, from: [b.x, b.y, b.z], now: [l.x, l.y, l.z], aimed: 9 }
+        bend(mut a, garden)
+        for _ in 0..60 {
+            a.before = a.time
+            a.time += 1.0 / 60.0
+            let _ = strike(mut a, mut l)
+        }
+        assert 1000 - l.health > last
+        last = 1000 - l.health
+    }
+    assert last == facts(scorpyst_moves.PRISM_BEAM).hurt
+}

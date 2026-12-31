@@ -6,24 +6,25 @@ pub const FALL_FACTS: rules.Facts = rules.Facts { number: MOUNTAINFALL, key: "mo
 const ROCKS: u64 = 9
 /// How long after the first the last one lands, how long one falls, and from how high.
 const RAINS: f32 = 1.35
-const FALLS: f32 = 0.70
+pub const FALLS: f32 = 0.70
 const SKY_HIGH: f32 = 13.0
 /// How far round the place where it lands a boulder still hits.
 const BROKEN: f32 = 1.0
 
-priv fn lands_at(i: u64) -> f32 { FALL_FACTS.windup + RAINS * i.to_f32() / (ROCKS - 1).to_f32() }
+pub fn lands_at(i: u64) -> f32 { FALL_FACTS.windup + RAINS * i.to_f32() / (ROCKS - 1).to_f32() }
 /// Where boulder `i` lands and how large it is.
 pub fn Attack.boulder(a: Attack, i: u64) -> ([f64; 3], f32) {
     let n = i.to_f32() + a.seed() * 2.7
     let turn = n * 2.39996
     let slot = i % 3
-    if slot < a.many {
+    let goal = if a.again { a.at[i / 3] } else if slot < a.many { a.at[slot] } else { a.at[0] }
+    if slot < (if a.again { 1 } else { a.many }) {
         let (sn, cs) = std.f32.sin_cos(turn)
-        return ([a.at[slot][0] + (0.22 * sn).to_f64(), a.rain[i], a.at[slot][2] + (0.22 * cs).to_f64()], 0.62)
+        return ([goal[0] + (0.22 * sn).to_f64(), a.rain[i], goal[2] + (0.22 * cs).to_f64()], 0.62)
     }
     let r = 2.0 + 1.3 * (0.5 + 0.5 * std.f32.sin(n * 5.3))
     let (sn, cs) = std.f32.sin_cos(turn)
-    ([a.at[0][0] + (r * sn).to_f64(), a.rain[i], a.at[0][2] + (r * cs).to_f64()], 0.34 + 0.16 * (0.5 + 0.5 * std.f32.sin(n * 3.1)))
+    ([goal[0] + (r * sn).to_f64(), a.rain[i], goal[2] + (r * cs).to_f64()], 0.34 + 0.16 * (0.5 + 0.5 * std.f32.sin(n * 3.1)))
 }
 
 priv fn Attack.reached(a: Attack, i: u64, at: [f64; 3], girth: f32) -> bool {
