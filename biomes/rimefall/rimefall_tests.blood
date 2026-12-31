@@ -94,32 +94,31 @@ test "nothing small floats, and nothing is buried" {
     assert seen > 600
 }
 
-test "whoever flies past a frozen wave meets ice where ice is, and nowhere else" {
+test "whoever flies past a ring of stones meets stone where stone is, and its gate and its middle are open" {
     for number in 1..4u32 {
-        let all = blocks(WAVE, number)
-        let (ice, holes, shut): (u64, u64, u64) = (0, 0, 0)
-        for i in 0..40 {
-            for j in 0..20 {
-                for k in 0..50 {
-                    let p = v3((i.to_f32() - 19.5) * 0.65, 0.3 + j.to_f32() * 0.5, (k.to_f32() - 34.0) * 0.5)
+        let all = blocks(RING, number)
+        let (stone, holes, shut): (u64, u64, u64) = (0, 0, 0)
+        for i in 0..60 {
+            for j in 0..14 {
+                for k in 0..60 {
+                    let p = v3((i.to_f32() - 29.5) * 0.35, 0.3 + j.to_f32() * 0.5, (k.to_f32() - 29.5) * 0.35)
                     // He is about a metre wide and high himself.
                     let near: f32 = 99.0
-                    for q in all { if p.y >= q.at.y - 0.95 && p.y <= q.at.y + q.tall + 0.95 { near = std.f32.min(near, std.f32.sqrt((p.x - q.at.x) * (p.x - q.at.x) + (p.z - q.at.z) * (p.z - q.at.z)) - q.wide) } }
-                    if inside(WAVE, number, p) { ice += 1 }
-                    if inside(WAVE, number, p) && near >= 0.95 { holes += 1 }
-                    // The hollow stays free.
-                    if p.x.abs() < 2.5 && p.y < 2.0 && p.z > 0.8 && near <= 0.0 { shut += 1 }
+                    for q in all { if p.y >= q.at.y - 0.5 && p.y <= q.at.y + q.tall + 0.5 { near = std.f32.min(near, std.f32.sqrt((p.x - q.at.x) * (p.x - q.at.x) + (p.z - q.at.z) * (p.z - q.at.z)) - q.wide) } }
+                    if inside(RING, number, p) { stone += 1 }
+                    if inside(RING, number, p) && near >= 0.5 { holes += 1 }
+                    // From the middle out through the gate.
+                    if p.x.abs() < 0.6 && p.y < 3.5 && p.z > -1.5 && near < 0.95 { shut += 1 }
                 }
             }
         }
-        assert ice > 1000
-        // Only the outermost tip of its lip may give way.
-        assert holes * 1000 < ice
+        assert stone > 200
+        assert holes == 0
         assert shut == 0
     }
 }
 
-test "below every frozen wave is room, and the way to the water is free" {
+test "in the middle of every ring of stones is room, the way to the water is free, and every stone stands in the ground" {
     let seen: u64 = 0
     for k in 0..40i64 {
         let (x, z) = place(k)
@@ -127,13 +126,21 @@ test "below every frozen wave is room, and the way to the water is free" {
             seen += 1
             let dx = std.f32.sin(p.turn).to_f64()
             let dz = std.f32.cos(p.turn).to_f64()
-            assert !within(p.x, p.y.to_f64() + 1.0, p.z)
-            for s in 0..11 {
+            for s in 0..20 {
                 let t = s.to_f64() * 0.5
                 let px = p.x + dx * t
                 let pz = p.z + dz * t
                 let (y, _, _) = footing(px, pz)
                 assert !within(px, std.f32.max(y, p.y).to_f64() + 1.0, pz)
+            }
+            for s in 0..16 {
+                let d = around(s.to_f32() * 0.3927).scale(8.0)
+                let (y, _, _) = footing(p.x + d.x.to_f64(), p.z + d.z.to_f64())
+                assert y > p.y - 1.9 && y < p.y + 1.8
+            }
+            for q in ring_rests(p.shape % 10000) {
+                let (y, _, _) = footing(p.x + q.x.to_f64() * dz + q.z.to_f64() * dx, p.z + q.z.to_f64() * dz - q.x.to_f64() * dx)
+                assert y > p.y - 0.65 && y < p.y + 1.35
             }
         }
     }
@@ -177,7 +184,7 @@ test "a frozen fall stands where it stands, whichever square asks for it" {
 }
 
 test "what carries snow is not wound inside out" {
-    for kind in [ARCH, BOULDER, BLOCK_OF_ICE, WAVE] {
+    for kind in [ARCH, BOULDER, BLOCK_OF_ICE, RING] {
         for number in 1..4u32 {
             let m = grow(kind, number, 0)
             // The sum of these over a closed shape is six times its volume.
@@ -195,13 +202,13 @@ test "everything there is stands within a short way of the start" {
     let had: [u32; 12] = [0u32; 12]
     for p in large_in(x - 300.0, z - 300.0, x + 300.0, z + 300.0) { had[(p.shape / 10000).to_u64()] += 1 }
     for p in small_in(x - 90.0, z - 90.0, x + 90.0, z + 90.0) { had[(p.shape / 10000).to_u64()] += 1 }
-    for k in [GREAT_TREE, TREE, BUSH, CRYSTALS, WAVE, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
+    for k in [GREAT_TREE, TREE, BUSH, CRYSTALS, RING, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
         assert had[k.to_u64()] > 0
     }
 }
 
 test "a thing keeps its outline over every distance" {
-    for kind in [GREAT_TREE, TREE, BUSH, CRYSTALS, WAVE, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
+    for kind in [GREAT_TREE, TREE, BUSH, CRYSTALS, RING, ARCH, NEEDLE, BOULDER, PEBBLE, BLOCK_OF_ICE, GRASS] {
         for number in 1..4u32 {
             let near = reach(grow(kind, number, 0))
             for lod in 1..3u32 {

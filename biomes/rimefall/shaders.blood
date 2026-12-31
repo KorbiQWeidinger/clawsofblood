@@ -29,6 +29,17 @@ uniform sampler3D uGrain;
 uniform sampler2D uSky;
 uniform sampler2D uLights;
 float sat(float x){ return clamp(x,0.,1.); }
+// How far a point is from the lines of one of the signs on the old stones. They are made up: no real runes, some of which stand for things that don't belong here.
+float line(vec2 p,vec2 a,vec2 b){ p-=a; b-=a; return length(p-b*clamp(dot(p,b)/dot(b,b),0.,1.)); }
+float sign_(vec2 p,float seed){
+  float k=fract(sin(seed*12.9898)*4375.5453)*6.; vec2 m=vec2(abs(p.x),p.y); if(fract(k*7.)>.5) p.x=-p.x; if(fract(k*13.)>.5){ p.y=-p.y; m.y=-m.y; }
+  if(k<1.) return min(abs(length(p)-.62)+max(0.,p.y-.38)*.9,min(length(p-vec2(0.,.62))-.07,length(p+vec2(0.,.12))-.07));
+  if(k<2.) return min(abs(length(p+vec2(0.,.35))-.42),min(line(m,vec2(0.,.42),vec2(.50,.80)),length(p-vec2(0.,.86))-.07));
+  if(k<3.) return min(line(m,vec2(0.,.75),vec2(.65,.1)),line(m,vec2(0.,.15),vec2(.65,-.5)));
+  if(k<4.) return min(abs(length(p-vec2(0.,.2))-.5)+step(p.y,.2)*max(0.,.2-p.y),line(p,vec2(0.,.2),vec2(0.,-.9)));
+  if(k<5.) return min(line(p,vec2(-.10,.80),vec2(-.55,0.)),min(line(p,vec2(-.55,0.),vec2(0.,-.85)),min(line(p,vec2(.22,.62),vec2(.55,0.)),length(p-vec2(0.,.05))-.08)));
+  float b=.13*sin(p.x*5.2); return min(abs(p.y-.34-b),min(abs(p.y+.04-b),abs(p.y+.42-b)))*.85+max(0.,abs(p.x)-.62);
+}
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float depthOf(float z){ return 2.*NEAR*FAR/(FAR+NEAR-(z*2.-1.)*(FAR-NEAR)); }
 vec2 onSky(vec3 d){ return vec2(atan(d.x,-d.z)*.15915494+.5,sqrt(asin(min(max(d.y,0.),1.))*.63661977)); }
@@ -169,13 +180,6 @@ void main(){
   vec4 g=texture(uGrain,w*.125), h=texture(uGrain,w.zxy*.4375+.3);
   float close=smoothstep(34.,8.,dist);
   vec4 f=close>0.?mix(vec4(.5),texture(uGrain,w.yzx*1.625),close):vec4(.5);
-  if(vKind==9u){
-    // The bed below a frozen wave: everything there takes its light from the moss.
-    vec3 to=vec3(0.,.45,.2)-vO; float d2=dot(to,to), fire=.86+.14*sin(TIME*1.3+vI.x*20.)*sin(TIME*.7);
-    if(vMisc.z>.55){ o=vec4(ink(through(vec3(2.6,1.15,.30)*(.35+.9*smoothstep(.6,1.,vMisc.z))*fire,vP)),1.); return; }
-    float facing=.45+.55*sat(dot(normalize(vO*vec3(-1.,-.6,-1.)+vec3(0.,.8,0.)),normalize(to)));
-    vec3 c=alb*(.6+.8*h.a)*mix(1.,.6+.8*f.a,.7)*(vec3(3.4,1.70,.62)*fire*facing/(1.+d2*.75)+dome(n)*.16); o=vec4(ink(through(c,vP)),1.); return;
-  }
   if(vKind==6u){
     // The ice on the water, its own colour. What it mirrors comes later.
     if(vCol.b>.5){ vec3 c=mix(vec3(.018,.15,.21),vec3(.38,.60,.72),smoothstep(-.5,.36,w.y+(h.a-.5)*.35))*(.55+.5*open)*(.8+.5*h.a)*bLevel(); if(UNDER>.5&&n.y<-.5) c=vec3(.05,.24,.28)*(.6+.9*g.a); o=vec4(ink(through(c,vP)),1.); return; }
@@ -189,14 +193,14 @@ void main(){
     vec3 c=mix(body*(.8+1.1*open)*bLevel(),white*vec3(.78,.98,1.02),k.x*.72); c=mix(c,white*(.86+.28*fine),k.y);
     o=vec4(ink(through(c,vP)),1.); return;
   }
-  if(vKind==0u||vKind==1u||vKind==7u){
+  if(vKind==0u||vKind==1u||vKind==7u||vKind==9u){
     vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face;
     float ground=vKind==0u?1.:0.;
     vec3 flat_=normalize(mix(n,face,vKind==7u?0.:.55));
     // Snow lies wherever it can: on what is level, less on steep rock, and it hangs over edges.
     float hold=n.y+(g.a-.5)*.34+(h.a-.5)*.16;
     float bare=vKind==0u?sqrt(vCol.r):1.;
-    if(vKind==7u) snowy=1.; else if(vKind==0u) snowy=smoothstep(mix(.28,.66,bare),mix(.42,.80,bare),hold); else snowy=smoothstep(.62,.78,hold);
+    if(vKind==7u) snowy=1.; else if(vKind==9u&&vCol.g<.01) snowy=smoothstep(.55,.8,g.a+.35*(h.a-.5))*smoothstep(1.3,2.3,length(vO.xz)); else if(vKind==0u) snowy=smoothstep(mix(.28,.66,bare),mix(.42,.80,bare),hold); else snowy=smoothstep(.62,.78,hold);
     // The shore is washed bare, and under water nothing is white.
     snowy*=smoothstep(.02,.30,w.y+(g.a-.5)*.3);
     vec3 crack=texture(uGrain,vec3(w.x*.28125,w.y*.0625,w.z*.28125)).rgb; float streak=texture(uGrain,vec3(w.x*.34375,w.y*.046875,w.z*.34375)).a, layer=texture(uGrain,vec3(w.x*.03125,w.y*.3125,w.z*.03125)).a;
@@ -207,6 +211,16 @@ void main(){
     float cleft=1.-smoothstep(.0,.05,abs(streak-.47)); stone*=1.-.75*cleft*smoothstep(.40,.60,h.a);
     // And it broke along level lines.
     stone*=1.-.45*(1.-smoothstep(.0,.035,abs(layer-.50)))*smoothstep(.35,.6,g.a);
+    // What was raised here came from elsewhere: a colder stone without a grain, old and spotted. Wind blew snow against one side of it.
+    if(vKind==9u){
+      vec4 grit=texture(uGrain,w*2.75), fleck=texture(uGrain,w*.75+.37);
+      stone=vec3(.110,.120,.148)*(.50+.95*smoothstep(.28,.72,h.a*.45+fleck.a*.55))*(.55+.9*smoothstep(.25,.75,grit.a))*(.72+.56*e.a);
+      stone=mix(stone,vec3(.20,.215,.21)*(.7+.6*grit.a),smoothstep(.60,.68,fleck.r*.7+grit.g*.3)*.75);
+      // Cracks run through it.
+      stone*=1.-.75*(1.-smoothstep(.0,.022,abs(fleck.b-.5+.10*(grit.a-.5))))*smoothstep(.46,.60,g.a);
+      crack=mix(vec3(.5),grit.rgb,.8);
+      if(vCol.g>.01) snowy=max(snowy,smoothstep(.74,.80,dot(n,normalize(vec3(-.6,.25,.8)))*.56+h.a*.18+fleck.a*.18+grit.a*.18)*.92);
+    }
     // Rime dusts the rock.
     stone=mix(stone,vec3(.30,.34,.46),smoothstep(.52,.95,h.a*.35+g.a*.35+f.a*.15+max(n.y,0.)*.75)*.6);
     vec3 rn=normalize(flat_+(crack-.5)*1.5+(h.rgb-.5)*.8+(f.rgb-.5)*.8+(e.rgb-.5)*.7);
@@ -218,8 +232,28 @@ void main(){
     float wet=smoothstep(.5,.0,w.y)*(1.-snowy); alb*=mix(1.,.55,wet); gloss+=.5*wet;
     // Behind a frozen fall the rock is glazed.
     if(vKind==0u) alb=mix(alb,vec3(.18,.42,.50),vCol.g*.6*(1.-snowy));
-    // And in a hollow the snow is lit by the moss.
-    if(vKind==7u&&vCol.g<.5) glow+=snow*vec3(1.25,.55,.17)*vCol.r*(.86+.14*sin(TIME*1.3+vI.x*20.)*sin(TIME*.7));
+    if(vKind==9u){
+      // Signs, cut into the stone and lit from within, brighter and darker like breath.
+      float breath=.72+.28*sin(TIME*.9+vI.x*30.+vO.x*.35+vO.z*.2), cut=0., shine=0.;
+      if(vCol.g<.01){
+        // The round slab: three rings, a star of lines and small signs between them.
+        float a=atan(vO.z,vO.x), l=length(vO.xz), d=min(abs(l-2.04),min(abs(l-1.42),abs(l-.46)));
+        float k=floor(a*12./6.28318+.5), b=(a-k*6.28318/12.)*1.73; d=min(d,sign_(vec2(b,l-1.73)/.21,k+31.)*.21);
+        float q=a-floor(a*7./6.28318+.5)*6.28318/7.; if(l>.46&&l<1.42) d=min(d,abs(sin(q)*l));
+        cut=smoothstep(.034,.016,d)*vCol.r; shine=exp(-d*11.)*vCol.r;
+      } else {
+        float tenth=floor(vCol.b*32.), quarter=floor(vCol.g*64.), wide=tenth*.1, long_=quarter*.25, x=vMisc.y*wide*.5, y=vMisc.z*long_, step_=wide*.62, k=floor(y/step_);
+        float seed=k*3.7+floor(vI.x*64.)+quarter*5.3+tenth*2.9, d=sign_(vec2(x,(fract(y/step_)-.5)*step_)/(wide*.30),seed)*wide*.30;
+        float on=smoothstep(.03,.12,vCol.r)*step(.30,hash(vec2(seed,4.)))*(.45+.55*hash(vec2(seed,9.)))*smoothstep(.96,.88,vMisc.z);
+        float lit=min(1.,vCol.r*1.2);
+        cut=smoothstep(.042,.012,d+.018*(f.a-.5))*on; shine=exp(-d*9.)*on*lit; breath*=lit;
+      }
+      // Time has worn them: here and there a line is gone.
+      float worn=smoothstep(.36,.56,h.a*.6+f.a*.4+.06*(e.a-.5)); cut*=mix(.12,1.,worn); shine*=mix(.35,1.,worn);
+      cut*=1.-snowy*.85; shine*=1.-snowy*.6;
+      vec3 light=mix(vec3(.10,1.55,1.02),vec3(.75,.55,1.7),smoothstep(.35,.85,g.a+.25*sin(TIME*.3+vO.y)));
+      alb*=1.-.7*cut; glow+=light*(cut*1.25+shine*.20)*breath;
+    }
     // Single flakes catch the light.
     if(snowy>.5&&close>0.){ vec3 c=floor(w*38.); float s=hash(c.xz+c.y*7.1); if(s>.9965&&length(fract(w.xz*38.)-.5)<.22) glow+=vec3(.8,.9,1.)*pow(sat(.5+.5*sin(s*9000.+dot(v,vec3(31.,17.,23.)))),12.)*close*open*smoothstep(1.2,3.,dist); }
   } else if(vKind==2u){
@@ -237,8 +271,6 @@ void main(){
     n=normalize(n+(texture(uGrain,vec3(w.x*.5,w.y*.03125,w.z*.5)).rgb-.5)*1.1+(h.rgb-.5)*.35);
     vec3 c=oldIce(n,v,w,open,vCol.r,dot(n,SUN)*sun);
     vec3 r=reflect(-v,n); float fr=.04+.5*pow(1.-sat(dot(n,v)),4.); c+=sky(vec3(r.x,abs(r.y),r.z),3.)*fr*open+SUNLIGHT*pow(sat(dot(r,SUN)),40.)*.5*sun;
-    // Moss that glows in a hollow shines into the ice around it.
-    c+=vec3(1.5,.62,.17)*vCol.b*(.55+.9*h.a)*(.35+.65*sat(dot(n,normalize(vec3(0.,.45,.2)-vO))))*(.86+.14*sin(TIME*1.3+vI.x*20.)*sin(TIME*.7));
     snowy=smoothstep(mix(.68,.42,vCol.g),mix(.86,.62,vCol.g),normalize(vN).y+(g.a-.5)*.3)*smoothstep(-.1,.4,w.y); vec3 up=normalize(normalize(vN)+(h.rgb-.5)*.16), s=SNOW*(SUNLIGHT*sun*(sat(dot(up,SUN))*.9+.12)*1.25+dome(up)*open*1.02+vec3(.030,.055,.125)*bLevel()*(1.-sat(dot(up,SUN)*sun*2.))*open);
     o=vec4(ink(through(mix(c,s,snowy),vP)),1.); return;
   } else if(vKind==8u){ alb*=.7+.5*vMisc.z; thin=.6; n=normalize(n+vec3(0.,.7,0.)); }
