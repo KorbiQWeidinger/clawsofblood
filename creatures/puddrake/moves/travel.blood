@@ -1,0 +1,362 @@
+/// How the water dragon gets about: on its feet, in the water and through the air. This file knows nothing of the world. Whoever
+/// calls it says how high the ground is, how it slopes and where the water stands, so the same moves work in every biome.
+///
+/// On land it goes where it is asked to. Where the water is deep enough it swims, at the surface or below it, and it is
+/// faster there than on its feet. Whoever has wings is held up by moving through the air, as in Hoozap's flight: gliding
+/// trades height for speed, beating the wings costs stamina and gives both. How high it can climb is a number of its form.
+///
+/// Metres, seconds and radians. At yaw 0 it looks along -z, a positive yaw turns right, a positive climb goes up.
+namespace puddrake_moves
+
+const GRAVITY: f32 = 9.8
+/// Stamina a second: what beating the wings costs, and what comes back after a short rest.
+const COST: f32 = 0.105
+const REST: f32 = 0.085
+const PAUSE: f32 = 0.6
+/// Once worn out it has to recover this much before it can beat its wings again.
+const READY: f32 = 0.22
+/// Speeds in parts of the one at which the wings carry best: slower than the first it sinks, and leaving the ground it gets the second.
+const STALL: f32 = 0.60
+const OFF: f32 = 0.85
+/// From this height it lands when it glides over ground or water.
+const NEAR: f32 = 2.6
+/// How fast it leaves the ground when it leaps.
+const LEAP: f32 = 4.4
+/// A step down deeper than this is a fall.
+const DROP: f32 = 0.5
+/// The longest step that is calculated at once.
+const STEP: f32 = 1.0 / 120.0
+
+@derive(Copy, Eq)
+pub enum Mode { Ground, Water, Leap, Air }
+
+/// What the player asks for: turn right and climb from -1 to 1, beat the wings or leap, and dive, from 0 to 1. On the ground and in
+/// the water `go` says how fast, from 0 to 1, and `aim` which way, as a yaw.
+@derive(Copy)
+pub struct Wish { pub turn: f32 = 0.0, pub climb: f32 = 0.0, pub flap: f32 = 0.0, pub dive: f32 = 0.0, pub go: f32 = 0.0, pub aim: f32 = 0.0 }
+
+/// The world where it is: the ground, how much that rises for a metre along x and z, and the surface of the water, far below
+/// where there is none. All heights in metres.
+@derive(Copy)
+pub struct Around { pub ground: f32 = 0.0, pub tilt: [f32; 2] = [0.0, 0.0], pub water: f32 = -1000.0 }
+/// What it would come down on.
+pub fn Around.below(near: Around) -> f32 { std.f32.max(near.ground, near.water) }
+
+@derive(Copy)
+pub struct Dragon {
+    pub form: u32 = 0
+    /// Where its soles are.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub climb: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub on: Mode = .Ground
+    /// How far it leans into a turn, to the right; how far it is asked to turn, eased; how fast it turns on its feet.
+    pub bank: f32 = 0.0
+    pub lean: f32 = 0.0
+    pub spin: f32 = 0.0
+    pub slope: f32 = 0.0
+    /// How fast it rises while it leaps.
+    pub rise: f32 = 0.0
+    /// Where it is in a step, in a stroke of its tail and in a beat of its wings, from 0 to 1.
+    pub pace: f32 = 0.0
+    pub stroke: f32 = 0.0
+    pub beat: f32 = 0.0
+    pub beating: bool = false
+    /// How hard the wings beat, and how far they are drawn in for a dive, both eased.
+    pub effort: f32 = 0.0
+    pub tuck: f32 = 0.0
+    pub stamina: f32 = 1.0
+    pub worn: bool = false
+    rest: f32 = 0.0
+    /// Counts down from 1 while the first strokes carry it.
+    launch: f32 = 0.0
+    /// Seconds since it touched ground or water, and how fast it came down.
+    pub landed: f32 = 100.0
+    pub fell: f32 = 0.0
+    /// Whether it has let go of its wings since then.
+    ready: bool = false
+}
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+/// The direction it moves in.
+pub fn Dragon.way(d: Dragon) -> math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(d.yaw)
+    let (sc, cc) = std.f32.sin_cos(d.climb)
+    v3(sy * cc, sc, -cy * cc)
+}
+
+/// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
+pub fn Dragon.step(mut d: Dragon, wish: Wish, near: Around, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, STEP)
+        let f = form(d.form)
+        d.landed += t
+        d.rest += t
+        if d.rest > PAUSE { d.stamina = std.f32.min(1.0, d.stamina + REST * t) }
+        if d.stamina >= READY { d.worn = false }
+        // Nobody leaps by holding on from before: the wish has to be new.
+        if wish.flap <= 0.05 && d.on != .Leap { d.ready = true }
+        match d.on {
+            .Ground => d.walk(f, wish, near, t),
+            .Water => d.swim(f, wish, near, t),
+            .Leap => d.leap(f, wish, near, t),
+            .Air => d.fly(f, wish, near, t),
+        }
+        left -= t
+    }
+}
+
+pub fn Dragon.veer(mut d: Dragon, by: f32) {
+    d.yaw += by
+    if d.yaw > std.f32.PI { d.yaw -= std.f32.TAU }
+    if d.yaw < -std.f32.PI { d.yaw += std.f32.TAU }
+}
+/// Turns it toward `aim`, at most `most` radians a second. Returns how far that still is.
+priv fn Dragon.face(mut d: Dragon, aim: f32, most: f32, dt: f32) -> f32 {
+    let off = aim - d.yaw
+    let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
+    d.spin += (std.f32.clamp(off * 7.0, -most, most) - d.spin) * ease(12.0, dt)
+    d.veer(d.spin * dt)
+    d.lean += (std.f32.clamp(d.spin / 2.6, -1.0, 1.0) - d.lean) * ease(7.0, dt)
+    off
+}
+priv fn Dragon.calm(mut d: Dragon, dt: f32) {
+    // A beat that has begun is finished.
+    if d.beating { d.beat += 2.0 * dt }
+    if d.beat >= 1.0 {
+        d.beating = false
+        d.beat = 0.0
+    }
+    d.effort += (0.0 - d.effort) * ease(7.0, dt)
+    d.tuck += (0.0 - d.tuck) * ease(7.0, dt)
+}
+
+/// Steps a second of one foot and the part of a step it stands on the ground, at `speed`. With both, a foot that stands stays
+/// where it is: see `Dragon.foot`.
+pub fn gait(f: Form, speed: f32) -> (f32, f32) {
+    let run = smooth(f.walk, f.run * 0.8, speed)
+    (mix(mix(1.1, 1.75, sat(speed / f.walk)), 2.9, run) * std.f32.sqrt(0.30 / f.unit), mix(0.66, 0.36, run))
+}
+/// Where foot `k` is, the front left one first, then the front right one and those behind: how far in front of where it rests and how high above
+/// the ground, in metres. In a walk and a trot the feet that lie across from each other go together.
+pub fn Dragon.foot(d: Dragon, k: u64) -> (f32, f32) {
+    let f = form(d.form)
+    let (rate, stands) = gait(f, d.speed)
+    let long = d.speed * stands / rate
+    let u = d.pace + (if k == 1 || k == 2 { 0.5 } else { 0.0 }) + (if k >= 2 { -0.07 * smooth(f.walk, 0.0, d.speed) } else { 0.0 })
+    let u = u - std.f32.floor(u)
+    if u < stands { return (long * (0.5 - u / stands), 0.0) }
+    let t = (u - stands) / (1.0 - stands)
+    let high = f.unit * mix(0.24, 0.46, smooth(f.walk, f.run, d.speed)) * std.f32.max(smooth(0.05, 0.5, d.speed), smooth(0.4, 2.0, d.spin.abs()))
+    (long * (smooth(0.0, 1.0, t) - 0.5), high * std.f32.sin(t * std.f32.PI))
+}
+
+/// Up into the air: whoever has wings flies, the others come down again.
+priv fn Dragon.off(mut d: Dragon, f: Form, rise: f32) {
+    d.rise = rise
+    d.ready = false
+    d.on = .Leap
+    if f.fly > 0.0 && !d.worn {
+        d.on = .Air
+        let over = std.f32.max(d.speed, 2.0)
+        d.speed = std.f32.sqrt(over * over + rise * rise)
+        d.climb = std.f32.atan2(rise, over)
+        d.launch = 1.0
+        if rise > 0.0 {
+            d.beating = true
+            d.beat = 0.0
+            d.effort = 1.0
+        }
+    }
+}
+/// Onto the ground or into the water.
+priv fn Dragon.arrive(mut d: Dragon, f: Form, near: Around, fell: f32) {
+    let over = d.speed * std.f32.cos(d.climb)
+    d.fell = fell
+    d.landed = 0.0
+    d.rise = 0.0
+    if near.water - near.ground > f.draft() {
+        d.on = .Water
+        d.speed = over
+        d.climb = -std.f32.min(0.7, fell * 0.12)
+        return
+    }
+    d.on = .Ground
+    d.speed = over
+    d.climb = 0.0
+    d.y = near.ground.to_f64()
+}
+
+/// On its feet.
+priv fn Dragon.walk(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+    d.calm(dt)
+    let deep = near.water - near.ground
+    if deep > f.draft() {
+        d.on = .Water
+        return
+    }
+    let go = sat(wish.go)
+    let asked = if go <= 0.05 { 0.0 } else { mix(f.walk * sat(go / 0.45), f.run, smooth(0.45, 0.95, go)) }
+    // Uphill is slower, and so is wading.
+    asked *= mix(1.0, 0.65, sat(d.slope * 1.2)) * (1.0 - 0.35 * sat(deep / f.draft()))
+    let off = d.face(if go > 0.05 { wish.aim } else { d.yaw }, mix(6.5, 3.6, sat(d.speed / f.run)), dt)
+    asked *= smooth(2.4, 0.9, off.abs())
+    d.speed += std.f32.clamp(asked - d.speed, -15.0 * dt, 11.0 * dt)
+    d.bank += (std.f32.clamp(d.spin * d.speed / GRAVITY * 0.45, -0.32, 0.32) - d.bank) * ease(8.0, dt)
+    let (sy, cy) = std.f32.sin_cos(d.yaw)
+    let slope = std.f32.clamp(near.tilt[0] * sy - near.tilt[1] * cy, -0.8, 0.8)
+    d.slope += (slope - d.slope) * ease(10.0, dt)
+    let (rate, _) = gait(f, d.speed)
+    d.pace += rate * std.f32.max(smooth(0.0, 0.25, d.speed), smooth(0.5, 2.0, d.spin.abs())) * dt
+    d.pace -= std.f32.floor(d.pace)
+    d.x += (sy * d.speed * dt).to_f64()
+    d.z -= (cy * d.speed * dt).to_f64()
+    let high = d.y.to_f32() - near.ground
+    if high > DROP {
+        d.off(f, 0.0)
+        return
+    }
+    d.y -= (high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
+    if wish.flap > 0.05 && d.ready { d.off(f, LEAP) }
+}
+
+/// In the water. Left alone it floats with its back above the surface. `Wish.dive` takes it down, `Wish.climb` up or down.
+priv fn Dragon.swim(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+    d.calm(dt)
+    let floats = near.water - f.draft()
+    if near.ground > floats - 0.02 {
+        d.on = .Ground
+        d.y = std.f64.max(d.y, near.ground.to_f64())
+        d.climb = 0.0
+        return
+    }
+    let go = sat(wish.go)
+    let under = floats - d.y.to_f32()
+    let down = std.f32.max(sat(wish.dive), sat(-wish.climb))
+    let _ = d.face(if go > 0.05 { wish.aim } else { d.yaw }, mix(3.4, 2.4, sat(d.speed / f.swim)), dt)
+    d.speed += (f.swim * go * (1.0 - 0.12 * smooth(0.0, 0.6, under)) - d.speed) * ease(if go > 0.05 { 1.9 } else { 1.1 }, dt)
+    d.bank += (std.f32.clamp(d.spin * 0.30, -0.6, 0.6) - d.bank) * ease(4.0, dt)
+    // Up again by itself, softly at the surface.
+    let up = std.f32.clamp(under * 0.7, 0.0, 0.55)
+    let goal = if down > 0.05 { -0.85 * down } else { std.f32.max(up, 0.9 * sat(wish.climb) * smooth(0.0, 0.8, under)) }
+    // It turns up before it meets the ground.
+    let room = d.y.to_f32() - near.ground
+    goal = std.f32.max(goal, -0.5 * room)
+    d.climb += (goal - d.climb) * ease(3.2, dt)
+    d.stroke += (0.40 + 1.15 * d.speed / f.swim) * std.f32.sqrt(0.30 / f.unit) * dt
+    d.stroke -= std.f32.floor(d.stroke)
+    let v = d.way().scale(d.speed)
+    // Slow or not, the water lifts it.
+    let lift = if down > 0.05 { -1.2 * down } else { std.f32.min(under * 1.6, 1.4) }
+    d.x += (v.x * dt).to_f64()
+    d.z += (v.z * dt).to_f64()
+    d.y += ((v.y + lift * (1.0 - 0.6 * sat(d.speed / f.swim))) * dt).to_f64()
+    if d.y.to_f32() > floats {
+        d.y = floats.to_f64()
+        d.climb = std.f32.min(d.climb, 0.0)
+    }
+    if d.y.to_f32() < near.ground { d.y = near.ground.to_f64() }
+    if wish.flap > 0.05 && d.ready && under < 0.5 { d.off(f, LEAP * 1.1) }
+}
+
+/// Through the air without wings.
+priv fn Dragon.leap(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+    d.calm(dt)
+    d.rise -= GRAVITY * dt
+    let _ = d.face(if wish.go > 0.05 { wish.aim } else { d.yaw }, 1.6, dt)
+    let (sy, cy) = std.f32.sin_cos(d.yaw)
+    d.x += (sy * d.speed * dt).to_f64()
+    d.z -= (cy * d.speed * dt).to_f64()
+    d.y += (d.rise * dt).to_f64()
+    d.climb = 0.0
+    let wet = near.water - near.ground > f.draft()
+    if d.rise < 0.0 && d.y.to_f32() <= (if wet { near.water - f.draft() * 0.6 } else { near.ground }) { d.arrive(f, near, -d.rise) }
+}
+
+/// On its wings.
+priv fn Dragon.fly(mut d: Dragon, f: Form, wish: Wish, near: Around, dt: f32) {
+    let ask = sat(wish.flap)
+    let dive = sat(wish.dive)
+    // In its own measure, so that a large one flies like a small one, only wider and faster.
+    let own = d.speed / f.fly
+    d.launch = std.f32.max(0.0, d.launch - dt / 1.0)
+    d.lean += (std.f32.clamp(wish.turn, -1.0, 1.0) - d.lean) * ease(5.0, dt)
+    if d.stamina <= 0.0 { d.worn = true }
+    let can = ask > 0.05 && !d.worn && dive < 0.5
+    if can && !d.beating {
+        d.beating = true
+        d.beat = 0.0
+    }
+    let push: f32 = 0.0
+    if d.beating {
+        if can { d.effort += (mix(0.45, 1.0, ask) - d.effort) * ease(8.0, dt) }
+        d.beat += dt * f.beats * mix(0.85, 1.0, d.effort) * mix(1.25, 0.95, smooth(0.6, 1.4, own))
+        // Only the stroke down pushes. It takes a little more than half of a beat.
+        if d.beat < DOWN {
+            let s = std.f32.sin(d.beat / DOWN * std.f32.PI)
+            push = d.effort * s * s * 2.0 / DOWN
+        }
+        d.stamina = std.f32.max(0.0, d.stamina - COST * d.effort * dt)
+        d.rest = 0.0
+        if d.beat >= 1.0 {
+            d.beat -= 1.0
+            if !can {
+                d.beating = false
+                d.beat = 0.0
+            }
+        }
+    } else { d.effort += (0.0 - d.effort) * ease(5.0, dt) }
+    d.tuck += (dive - d.tuck) * ease(if dive > d.tuck { 6.0 } else { 4.0 }, dt)
+
+    // Where it wants to go. Left alone it glides, and climbs a little while it beats its wings.
+    let up = std.f32.clamp(wish.climb, -1.0, 1.0)
+    let rest = mix(-0.085, 0.16, sat(d.effort * 1.2))
+    let goal = if up > 0.0 { mix(rest, 0.75, up) } else { mix(rest, -0.95, -up) }
+    if goal > 0.0 { goal *= smooth(0.64, 0.92, own) }
+    goal = mix(goal, -1.15, d.tuck)
+    if own < STALL && d.launch <= 0.0 { goal = std.f32.min(goal, -0.55) }
+    if d.launch > 0.0 { goal = std.f32.max(goal, 0.50 * d.launch - 0.10) }
+    // Toward its ceiling it climbs less and less. Above it, where the ground has fallen away, it sinks back slowly.
+    let high = d.y.to_f32() - near.below()
+    let room = f.ceiling - high
+    if f.ceiling > 0.0 { goal = std.f32.min(goal, std.f32.max(room * 0.16, -0.22)) }
+    let lands = high < NEAR && ask <= 0.05 && up < 0.3 && d.launch <= 0.0 && !d.beating
+    if lands {
+        // It comes down more and more softly, and brakes with its wings.
+        goal = std.f32.min(goal, -std.f32.atan2(0.7 + 1.1 * high, std.f32.max(d.speed, 3.0)))
+    } else if high < NEAR * 0.8 { goal = std.f32.max(goal, (NEAR * 0.8 - high) * 0.4) }
+
+    d.bank += (d.lean * mix(0.82, 0.60, d.tuck) - d.bank) * ease(3.6, dt)
+    let (sb, cb) = std.f32.sin_cos(d.bank)
+    d.climb += std.f32.clamp((goal - d.climb) * 3.0, -1.5, 1.5) * dt
+    d.veer(sb / std.f32.max(cb, 0.4) * GRAVITY / std.f32.max(d.speed, f.fly * 0.6) * dt)
+
+    let drag = 0.046 * mix(1.0, 0.6, d.tuck) * own * own * (1.0 + 0.06 * own * own) + 0.040 / (cb * cb) / std.f32.max(own * own, 0.2) * (1.0 - 0.7 * d.tuck)
+    let thin = std.f32.min(1.0, std.f32.pow(1.0 / std.f32.max(own, 0.1), 1.5))
+    d.speed += (0.80 * push * thin - drag - std.f32.sin(d.climb)) * GRAVITY * dt
+    if d.launch > 0.0 && own < OFF { d.speed += (OFF * f.fly - d.speed) * ease(3.6, dt) }
+    if lands { d.speed += (std.f32.min(d.speed, f.run * 0.75) - d.speed) * ease(3.0, dt) }
+    d.speed = std.f32.clamp(d.speed, if lands { 2.0 } else { f.fly * 0.45 }, f.fly * 3.6)
+
+    let v = d.way().scale(d.speed)
+    // Its ceiling holds, whatever happens.
+    if f.ceiling > 0.0 { v.y = std.f32.min(v.y, std.f32.max(room, 0.0) * 3.0) }
+    d.x += (v.x * dt).to_f64()
+    d.y += (v.y * dt).to_f64()
+    d.z += (v.z * dt).to_f64()
+    let wet = near.water - near.ground > f.draft()
+    let floor = if wet { near.water - f.draft() * 0.6 } else { near.ground }
+    if d.y.to_f32() <= floor && d.launch <= 0.4 { d.arrive(f, near, std.f32.max(-v.y, 0.0)) } else if d.y.to_f32() < floor { d.y = floor.to_f64() }
+}
+/// The part of a beat that goes down.
+pub const DOWN: f32 = 0.52

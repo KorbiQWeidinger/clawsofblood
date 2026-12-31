@@ -1,0 +1,46 @@
+/// Tsunami: it throws up its wings, and behind it a wall of water rises that rolls over everything ahead.
+namespace puddrake_moves
+
+/// How wide and high the wall is, how fast it runs, and how far behind the dragon it rises, in metres.
+pub const WALL_WIDE: f32 = 15.0
+pub const WALL_HIGH: f32 = 5.2
+const WALL_FAST: f32 = 17.0
+const WALL_BEHIND: f32 = 4.0
+const TSUNAMI_FACTS: Facts = Facts { place: BLOW, level: 40, cost: 0.55, hurt: 75, reach: 24.0, windup: 0.95, busy: 1.70, lasts: 3.4 }
+
+/// How far ahead of where it began the wall is after `t` seconds.
+pub fn wall(t: f32) -> f32 { -WALL_BEHIND + WALL_FAST * std.f32.max(0.0, t - TSUNAMI_FACTS.windup) }
+
+pub fn Attack.tsunami(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
+    let to = a.to(l)
+    let ahead = to.dot(a.way)
+    let aside = (to.x * a.way.z - to.z * a.way.x).abs()
+    if ahead <= wall(a.before) || ahead > wall(a.time) || ahead > a.far || aside > WALL_WIDE * 0.5 + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
+    // Whoever is above it is safe.
+    if (l.y - a.ground).to_f32() - l.wide > WALL_HIGH { return (0, false, math.Vec3.ZERO, 0.0) }
+    if dice(a.mark, l.who, 0) >= chance(TSUNAMI, l, a.way, std.f32.max(ahead, 0.0)) { return (0, true, math.Vec3.ZERO, 0.0) }
+    (1, false, a.way.add(v3(0.0, 0.3, 0.0)).scale(15.0), 1.0)
+}
+
+/// It rears up with its wings thrown high, holds that, and brings both down as the wall comes past.
+pub fn tsunami_pose(mut j: [f32], t: f32, foot: f32) {
+    let w = TSUNAMI_FACTS.windup
+    let up = smooth(0.0, 0.45, t) * smooth(w + 0.16, w - 0.04, t)
+    let down = swell(w - 0.02, w + 0.14, w + 0.75, t)
+    let open = smooth(0.05, 0.35, t) * smooth(w + 0.85, w + 0.35, t)
+    j[1] += 0.55 * up - 0.12 * down
+    j[0] += 0.10 * up - 0.22 * down * foot
+    j[7] += 0.25 * up - 0.45 * down
+    j[9] += -0.30 * up + 0.35 * down
+    j[13] = std.f32.max(j[13], std.f32.max(0.30 * up, 0.9 * down))
+    j[27] += 0.8 * up
+    j[14] -= 0.40 * up * foot
+    j[22] *= 1.0 - open
+    j[19] = mix(j[19], mix(0.30, 1.0, down), open)
+    j[20] = mix(j[20], 0.75 * up - 0.75 * down, open)
+    j[21] = mix(j[21], 0.25 * up - 0.10 * down, open)
+    for k in 0..2 {
+        j[FEET + k * 2] += 0.35 * up * foot
+        j[FEET + k * 2 + 1] += 0.95 * up * foot
+    }
+}

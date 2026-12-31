@@ -1,18 +1,20 @@
 // The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
-// ?step=all puts all forms of a line side by side (&line=slizzle for another line than Hoozap's), as large as they are.
+// ?step=all puts all forms of a line side by side (&line=puddrake for another line than Hoozap's), as large as they are.
 // What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
 
 /** The steps. `id` is the number of the step in evolutions.blood. */
 const STEPS: { id: number; key: string; line: string; name: string; from: string; to: string }[] = [
   { id: 0, key: 'hoovolt', line: 'hoozap', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
   { id: 1, key: 'thunderhoo', line: 'hoozap', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
+  { id: 2, key: 'wavern', line: 'puddrake', name: 'Puddrake to Wavern', from: 'puddrake', to: 'wavern' },
+  { id: 3, key: 'tsunagon', line: 'puddrake', name: 'Wavern to Tsunagon', from: 'wavern', to: 'tsunagon' },
   { id: 4, key: 'scorchiss', line: 'slizzle', name: 'Slizzle to Scorchiss', from: 'slizzle', to: 'scorchiss' },
   { id: 5, key: 'infernaconda', line: 'slizzle', name: 'Scorchiss to Infernaconda', from: 'scorchiss', to: 'infernaconda' },
 ];
 /** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
-const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], slizzle: [-1.95, -.75, 1.20] };
+const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], puddrake: [-2.05, -.80, 1.15], slizzle: [-1.95, -.75, 1.20] };
 /** How much further away the camera is for a line that needs more room. */
-const WIDER: Record<string, number> = { slizzle: 1.30 };
+const WIDER: Record<string, number> = { puddrake: 1.35, slizzle: 1.30 };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -131,6 +133,8 @@ const WIDER: Record<string, number> = { slizzle: 1.30 };
       wish = i; line = s.line; row = null; if (i === now.step) { tell(); return play(); }
       tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
     }));
+    // Only the steps of this line: there is no room for more on a phone, and the page of each creature leads to its own steps.
+    tabs.forEach((b, i) => { if (STEPS[i].line !== line) b.style.display = 'none'; });
     tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
     const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
     button(again, 'Again', play);
