@@ -35,15 +35,19 @@ addEventListener('DOMContentLoaded', () => {
   // ---- the drops: one graphics context for all of them, as with the painters
 
   /** How full a drop is that only holds something, and its blood while nobody has named one. */
-  const LITTLE = .1, PLAIN: Blood = { clears: [.95, .14, .12], body: [.46, .010, .018], metal: 0 };
+  const LITTLE = .1, PLAIN: Blood = { clears: [.42, .44, .50], body: [.07, .07, .09], metal: 0 };
   const glass = document.createElement('canvas'); let drops: ReturnType<typeof Drops> | undefined;
   if (all.some(s => s.held)) (async () => {
     const gl = glass.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true }); if (!gl) throw Error('WebGL 2 is needed, which this browser does not offer');
-    const x = (await WebAssembly.instantiate(await (await fetch(new URL(`drops.wasm${LIVE.search}`, LIVE))).arrayBuffer(), {})).instance.exports as unknown as DropsModule; x.__wasm_call_ctors?.();
-    const begin = () => { for (const s of all) s.drop = undefined; drops = Drops(gl, x); wake(); };
+    const x = (await WebAssembly.instantiate(await fetch(new URL(`drops.wasm${LIVE.search}`, LIVE)).then(r => { if (!r.ok) throw Error(`${r.status}`); return r.arrayBuffer(); }), {})).instance.exports as unknown as DropsModule; x.__wasm_call_ctors?.();
+    const begin = () => { for (const s of all) { s.drop?.close(); s.drop = undefined; } drops = Drops(gl, x); wake(); };
     // A phone may take the graphics away while the page is in the background.
     glass.addEventListener('webglcontextlost', e => { e.preventDefault(); drops = undefined; }); glass.addEventListener('webglcontextrestored', begin); begin();
-  })().catch(e => console.error('the drops could not be drawn', e));
+    // Without motion a drop is only drawn anew when something changes, such as which one is selected.
+    const marks = new MutationObserver(es => { for (const e of es) for (const s of all) if (s.held && e.target.contains(s.canvas)) s.stale = true; wake(); });
+    for (const s of all) { const a = s.held && s.canvas.closest('a'); if (a) marks.observe(a, { attributes: true, attributeFilter: ['class'] }); }
+    // Without the drops everything is shown as it is.
+  })().catch(e => { console.error('the drops could not be drawn', e); for (const s of all) s.held = false; renew(); });
   /** Draws the drop of `s` and returns where in it the thing is seen: left, top and the side of that square. */
   const hold = (s: Shown, w: number, h: number, time: number): [number, number, number] => {
     const gl = glass.getContext('webgl2')!, unit = Math.min(w / 3, h / 3.6), x = w / 2, y = h - 1.5 * unit, side = Math.round(1.7 * unit);
