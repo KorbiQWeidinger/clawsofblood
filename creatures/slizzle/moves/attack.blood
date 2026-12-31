@@ -23,6 +23,8 @@ pub struct Attack {
     /// The portal: how far away the snake comes out, and whether it stands on that side already.
     pub by: [f64; 3] = [0.0; 3]
     pub through: bool = false
+    /// Whether it goes past its target, so that `at` is a place beside him.
+    pub past: bool = false
 }
 
 /// How the snake holds itself, on top of how it moves. The numbers of rig/spine.blood by name.
@@ -57,6 +59,9 @@ pub fn Snake.mouth(s: Snake) -> [f64; 3] {
     let ahead = high * mix(0.10, 0.62, s.out) + 0.30
     [s.x + (way.x * ahead).to_f64(), s.y + high.to_f64(), s.z + (way.z * ahead).to_f64()]
 }
+
+/// Where the ground under its target is taken to be: as high as the snake stands, unless the target is far below that.
+pub fn Attack.foot(a: Attack) -> [f64; 3] { [a.at[0], if a.at[1] < a.from[1] - 1.0 { a.at[1] - 0.6 } else { a.from[1] }, a.at[2]] }
 
 /// Begins attack `kind` at a target in the middle `at`. `free` is how far the way toward it is free: only the lunge needs it.
 pub fn Attack.begin(before: Attack, kind: u32, s: Snake, at: [f64; 3], free: f32) -> Attack {
