@@ -17,6 +17,7 @@ const Attacks = (() => {
     { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15, form: 7 },
     { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
     { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
+    { kind: 48, name: 'Spark Claws', place: 0, level: 1 }, { kind: 50, name: 'Tail Orb', place: 0, level: 5 }, { kind: 49, name: 'Branch Pounce', place: 1, level: 1 },
     { kind: 80, name: 'Rock Toss', place: 0, level: 1 }, { kind: 81, name: 'Burrow', place: 1, level: 1 },
     { kind: 82, name: 'Basalt Shell', place: 2, level: 10 }, { kind: 83, name: 'Quake', place: 3, level: 25 },
     { kind: 128, name: 'Canyon Charge', place: 1, level: 1 }, { kind: 131, name: 'Rock Step', place: 1, level: 12 },
@@ -27,7 +28,7 @@ const Attacks = (() => {
     { kind: 147, name: 'Tail Spike', place: 3, level: 1 },
   ], listeners: (() => void)[] = [];
   /** What a species has from the book of another one. Together with its own, the first of each type is what it begins with. */
-  const BORROWS: Record<number, number[]> = { 5: [34, 35], 8: [80, 83], 9: [83, 131] }, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
+  const BORROWS: Record<number, number[]> = { 3: [3, 4, 7, 8], 5: [34, 35], 8: [80, 83], 9: [83, 131] }, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.
   let wish: number[] = []; try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w)) wish = w.map(v => Number(v) || 0); } catch { /* Damaged: the first ones. */ }
   const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && has(mine(), m.kind)).sort((a, b) => a.level - b.level);

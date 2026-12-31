@@ -46,7 +46,7 @@ priv fn Side.frame(mut s: Side, from: [Side], at: u64, late: u64) {
     }
     let lives = s.others.lives()
     for i in 0..lives.len() {
-        match s.strikes.strike(mut lives[i]) {
+        match strike_all(mut s.strikes, mut lives[i]) {
             .Nothing => {}
             .Missed => { let _ = s.others.hurt(lives[i].who, lives[i].struck, 0, s.bird) }
             .Hit { hurt, push, stun } => { thrown_back(mut s.me, mut s.bird, lives[i].who, s.others.hurt(lives[i].who, lives[i].last, hurt, s.bird), s.strikes.now.way.neg()) }
@@ -161,6 +161,34 @@ test "what Magmole hits is hit on the other's screen too, and his shell stands o
                 if shell { assert lost < 12 }
             }
             if same < 11 || hits < 6 { assert "$kind late $late: $hits hits, $same the same" == "" }
+        }
+    }
+}
+
+test "what a lynx hits is hit on the other's screen too, on the ground and up in the air" {
+    for kind in [joltlynx_moves.SPARK_CLAWS, joltlynx_moves.BRANCH_POUNCE] {
+        for up in [0.0f64, 3.0] {
+            let (same, hits): (u32, u32) = (0, 0)
+            for k in 0..12u64 {
+                let two = sides(if kind == joltlynx_moves.BRANCH_POUNCE { 5.0 } else { 7.0 })
+                for i in 0..2 {
+                    two[i].level = 40
+                    dress(mut two[i].bird, 9)
+                }
+                two[1].bird.y += if kind == joltlynx_moves.BRANCH_POUNCE { up * 0.5 } else { up }
+                run(mut two, 0, 40, 6)
+                two[0].strikes.now.mark += k
+                assert two[0].asks(kind, 40, 6, hoozap_moves.Wish {})
+                let guess: i32 = 100
+                for t in 0..150u64 {
+                    run(mut two, 40 + t, 1, 6)
+                    guess = std.num.min(guess, two[0].others.all[0].me.health)
+                }
+                if two[1].me.health < 100 { hits += 1 }
+                if (guess < 100) == (two[1].me.health < 100) { same += 1 }
+            }
+            let said = "${kind} ${up}: same ${same}, hits ${hits}"
+            assert same >= 10 && hits >= 6 || said == ""
         }
     }
 }

@@ -246,6 +246,12 @@ pub fn lunges(kind: u32) -> bool { kind == slizzle_moves.BLAZE_LUNGE || dash_of(
 
 /// Seconds from when it sets off until it has led `far` metres.
 pub fn Dash.reaches(d: Dash, far: f32) -> f32 { if d.gains > 0.0 { (std.f32.sqrt(d.fast * d.fast + 2.0 * d.gains * far) - d.fast) / d.gains } else { far / d.fast } }
+/// How long it takes to catch up with somebody `far` away who goes away with `away` metres a second, also before it sets off.
+pub fn Dash.meets(d: Dash, far: f32, away: f32, windup: f32) -> f32 {
+    let (way, more) = (std.f32.max(0.0, far + away * windup), d.fast - away)
+    if d.gains > 0.0 { return (std.f32.sqrt(more * more + 2.0 * d.gains * way) - more) / d.gains }
+    way / std.f32.max(more, d.fast * 0.4)
+}
 /// How long it is under way, and when it is over.
 pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { if d.gains > 0.0 { std.f32.max(d.reaches(a.far), 0.05) } else { std.f32.clamp(a.far / d.fast, if a.kind == scorpyst_moves.WALL_DART { 0.14 } else { 0.20 }, 0.80) } }
 pub fn Dash.ends(d: Dash, a: hoozap_moves.Attack) -> f32 { d.starts + d.takes(a) }
@@ -273,10 +279,12 @@ fn Limbs.rides(mut m: Limbs, a: hoozap_moves.Attack) -> bool {
     let f = m.feet
     let to = d.at(a, a.time)
     f.yaw = std.f32.atan2(a.way.x, -a.way.z)
-    f.x = a.from[0] + to.x.to_f64()
-    f.z = a.from[2] + to.z.to_f64()
+    // It begins ahead of where he was, as far as he moves meanwhile: until it starts he drifts there.
+    let part = (if a.time < d.starts { hoozap_moves.sat((a.time - a.before) / (d.starts - a.before)) } else { 1.0 }).to_f64()
+    f.x += (a.from[0] + to.x.to_f64() - f.x) * part
+    f.z += (a.from[2] + to.z.to_f64() - f.z) * part
     if leaps_with(a) {
-        f.y = a.from[1] - m.stand().to_f64() + to.y.to_f64()
+        f.y += (a.from[1] - m.stand().to_f64() + to.y.to_f64() - f.y) * part
         f.leaps = true
         f.rise = a.way.y * slizzle_moves.LEAP_ON
         f.speed = if a.time < d.starts { 0.0 } else { std.f32.max(slizzle_moves.LEAP_ON * level(a.way), 0.2) }

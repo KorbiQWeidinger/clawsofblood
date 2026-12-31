@@ -138,6 +138,23 @@ test "a pounce that misses goes past, and in the air it goes up at twice the pri
     assert b.y - y > 15.0
 }
 
+test "on a trunk it strikes away from the trunk, also with the stick held up" {
+    let (b, m, floor) = lynx_at()
+    let wood = Wood { all: [Trunk { x: b.x, z: b.z - 4.0, foot: (b.y - 1.5).to_f32(), size: 1.0, shape: PILLAR, tall: 14.0, wide: 0.9, top: 0.8 }] }
+    climb_on(mut m, mut b, mut floor, wood, hoozap_moves.Wish { go: 1.0, aim: 0.0 }, 150)
+    assert hangs(b)
+    let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z + 6.0, wide: 0.6, who: 9 }
+    for kind in [joltlynx_moves.SPARK_CLAWS, joltlynx_moves.TAIL_ORB, joltlynx_moves.BRANCH_POUNCE, hoozap_moves.STRIKE] {
+        for there in [true, false] {
+            let lives: Vec<hoozap_moves.Life> = if there { [l] } else { [] }
+            let p = plan(hoozap_moves.Attack {}, kind, b, hoozap_moves.Wish { go: 1.0, aim: b.yaw }, lives, 0)
+            let .Some((k, room)) = m.way_of(mut p, b, mut floor, wood, lives) else { assert false }
+            let said = "${kind} ${there}: ${room} of ${p.far}, ${p.ways[k].z}, ${p.aimed}"
+            assert (if there { p.aimed == 9 } else { p.aimed == 0 }) && room > 2.0 && p.ways[k].z > -0.1 || said == ""
+        }
+    }
+}
+
 test "its ball waits until somebody comes close, and then hurts him once" {
     let (b, _, _) = lynx_at()
     let a = hoozap_moves.Attack { kind: joltlynx_moves.TAIL_ORB, of: facts(joltlynx_moves.TAIL_ORB), form: 9, mark: 5, time: 0.0, before: 0.0, from: [b.x, b.y, b.z], now: [b.x, b.y, b.z - 6.0] }
@@ -149,6 +166,8 @@ test "its ball waits until somebody comes close, and then hurts him once" {
         if strike(mut a, mut l) is .Hit { hurt, push: _, stun } {
             assert i > 210 && stun > 0.5
             lost += hurt
+            // A newer attack has hit him in between.
+            l.struck = 77
         }
     }
     assert lost == joltlynx_moves.ORB_FACTS.hurt
