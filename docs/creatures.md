@@ -133,6 +133,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
+- **In the game** each form is a row of numbers in `creatures/hoozap/moves/creature.blood`: its level, what it adds, the size of its body and where its feet are. Flight, steps, camera and fights ask there and know no form by name. `play/forms.ts` holds the names and what the player chose, `play/flock.ts` draws all forms, each loaded only when somebody near wears it, and `play/evolve.ts` plays the steps from here in the middle of the forest. The forest makes bright things shine, so it weakens their light.
 - At most one flash, and brightness that rises softly: some people get ill from flicker. With reduced motion the page does not start by itself.
 
 ## Puddrake, Wavern and Tsunagon
@@ -146,6 +147,17 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `Wish`) and says where the dragon is. `creature.blood` holds the facts of each form as data: speeds, ceiling, points. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
+
+## Coralray
+
+The manta ray of Coralmere is one package, `creatures/coralray/`, made like the water dragon and with the same doors. It has one form. A later one would be another `Plan` in `shape/plan.blood` and another record in `moves/creature.blood`.
+
+- **The body is one skin.** `shape/plan.blood` lists the ribs of a wing from the body to its tip: where each begins and ends, how thick and how high it is. `shape/skin.blood` puts its net closer together where the wings are thin.
+- **Each wing has five joints in a row.** `rig/rig.blood` sends a wave through them, so the tip follows late. The top of that file lists the numbers of a pose.
+- **`moves/travel.blood` knows three states**: water, air and land. In the water it keeps its depth. It can't stay in the air: spread wings only let it sink slowly for a while.
+- **It shares attacks with the water dragon.** Drop Shot, Ring Wave and Whirlpool are called from `creatures/puddrake/moves/` with their numbers, rules and looks, only the gestures of the body are its own (`pose.blood`). For this both packages are members of `workspace.blood`. Whoever wants to share attacks calls `Attack.cast` with a `Caster` and an `Aim`, and keeps its own `Facts` for its own attacks.
+- **Breach, Undertow and Skip Disc have a file each.** `surf.blood` draws them; what it needs to know from the rules is marked there as mirrored.
+- **Its page of moves** draws the same sea as the dragon's (`creatures/puddrake/moves/water.ts`), then its own water over it (`surf.ts`), and plays the sounds of its attacks, those of the dragon among them.
 
 ## A creature that slithers
 

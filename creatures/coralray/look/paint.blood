@@ -1,0 +1,19 @@
+/// The numbers of the plan that the shaders need, written as GLSL.
+namespace coralray
+
+/// A number the way GLSL wants it.
+priv fn num(x: f32) -> str {
+    let n = std.f32.round(x.abs() * 10000.0).to_u64()
+    let low = n % 10000
+    let zeros = if low < 10 { "000" } else if low < 100 { "00" } else if low < 1000 { "0" } else { "" }
+    let sign = if x < 0.0 && n > 0 { "-" } else { "" }
+    "$sign${n / 10000}.$zeros$low"
+}
+
+pub fn numbers() -> str {
+    let p = plan(0)
+    let e = p.eye
+    let m = p.mouth
+    let eye = "const vec3 EYE_AT=vec3(${num(e[0])},${num(e[1])},${num(e[2])}), EYE_WAY=vec3(${num(e[3])},${num(p.eye_way[0])},${num(p.eye_way[1])});\n"
+    "${eye}const vec4 MOUTH=vec4(${num(m[0])},${num(m[1])},${num(m[2])},${num(m[3])});\n"
+}

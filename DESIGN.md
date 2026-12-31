@@ -36,9 +36,10 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - the [attacks](#fighting), one after the other, the Thunder Jump first, and four more that come with levels
 - [fighting](#fighting) wild Hoozaps, with health for both sides
 - collecting wild Hoozaps: you get the one you beat. Wild ones live in families at the nests. Those of one nest are friends, different nests are not, and players are never friends with anyone. Eggs lie in the nests and hatch, and every wild one has a random level close to those of the players around.
-- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo. They can be seen and tried on a page of their own, not in the game yet
+- [evolutions](#levelling-up): Hoozap becomes Hoovolt, then Thunderhoo, and you choose the form to play in
 - a second creature to start with, asked for by Korbi on 30 December 2026: a water dragon in three forms. The first cannot fly, the second flies up to about 25 metres, the last flies like a bird. **Proposed**: the names Puddrake, Wavern and Tsunagon, their looks and their six attacks. Not in the game yet
 - a second starter: a fire snake in three forms. **Decided**: it can't fly and can't go into water. **Proposed**, to be seen on pages of its own: the names Slizzle, Scorchiss and Infernaconda, a fire portal of 25 metres from the second form on and of 40 metres for the third, and the other six attacks. It is not in the game yet
+- a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 
@@ -148,7 +149,8 @@ This replaces the wheel and switching in the middle of a fight.
 - **Attack is a value like the others, and each attack does a fixed percentage of it** (Korbi, 30 December 2026: "attack is also something one should be able to increase"). Points pile up until you spend them in the menu, whenever you like.
 - **Beating higher levels gives a multiplier on the experience, and level 100 takes about 1,000 fights** (Korbi, 30 December 2026).
 - An animal evolves at a few big milestones.
-- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first.
+- Hoozap evolves into Hoovolt and then Thunderhoo. Their design is approved. Korbi had them built on 30 December 2026, on a page of their own first, then in the game.
+- **You can change into any form you have reached, whenever you like. What a form adds is lost with it, so whoever stays in the base form does without** (Korbi, 30 December 2026).
 
 **Proposed**
 
@@ -161,7 +163,10 @@ This replaces the wheel and switching in the middle of a fight.
 - Wild creatures have the points of their level too, spread at random.
 - New attacks come with levels, next to the six values: Static Feather at level 5, Storm Dive at 10, Static Shield at 20 and Chain Lightning at 30, see [Fighting](#fighting).
 - You choose on the first screen of the menu, when you are ready. The game's screen shows nothing but the new level in its circle, so a fight is never interrupted.
-- An animal evolves at levels 15 and 40.
+- An animal evolves at levels 15 and 40. It happens by itself in the world, as soon as a fight is over, and takes about ten seconds in which nobody can attack you and you cannot steer.
+- Whoever is past these levels already evolves soon after coming into the world, one step after the other.
+- The second form adds 5 to health, stamina and attack and the third 10, still at most 100 each. Speed and recovery stay as they are.
+- The switch between the forms is in the menu, under the name, and not in a fight. Whoever stays in an earlier form keeps it at the next level too.
 
 ## Fighting
 
@@ -335,7 +340,7 @@ None of these blocks what is being built now.
 | 4 | How many lives does the species you start with have? | One |
 | 5 | At which levels do further attacks come? | Those at 5, 10, 20 and 30 are built; each later one is designed when its attack is |
 | 6 | Which element beats which? | The table under [Fighting](#fighting) |
-| 7 | How do evolutions and abilities appear in the menu? | Designed together with the menus |
+| 7 | How do evolutions appear in the menu? | As a switch under the name, from the second form on |
 | 8 | What must the starting area guarantee? Korbi's sentence "we must ensure" was cut off. | A few creatures nearby, all at your level or below |
 | 9 | What do swimmers such as Zapray do on land? | They glide just above the ground, slower than in water |
 | 10 | What happens to a legendary while its player is offline? | After 10 minutes away it roams free again |

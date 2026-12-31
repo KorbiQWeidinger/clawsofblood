@@ -7,7 +7,7 @@ namespace play
 /// Numbers for the player: place, yaw, climb, speed in his own measure, stamina, the part of his health that is left, the
 /// seconds he is still left alone, 1 when he stands on the ground, and 1 when he is beaten.
 pub const SELF: u64 = 11
-/// Numbers for each of the others: his number, level and family, 1 when he stands for a player who has left, place, yaw,
+/// Numbers for each of the others: his number, level and family, 1 and his form when he stands for a player who has left, place, yaw,
 /// climb, speed, stamina, health and full health, and 1 when the player was the last to hit him.
 pub const FOE: u64 = 14
 /// Whoever was hit by the player so many seconds ago still fights with him.
@@ -35,7 +35,7 @@ pub fn leave(id: u64, flock: u64, mut out: [f64]) -> u32 {
     for w in foes {
         if n + FOE > out.len() { break }
         let c = w.bird
-        let his = [w.seed.to_f64(), w.level.to_f64(), w.family.to_f64(), if w.ghost { 1.0 } else { 0.0 }, c.x, c.y, c.z, c.yaw.to_f64(), c.climb.to_f64(), c.own().to_f64(), c.stamina.to_f64(), w.me.health.to_f64(), w.me.most.to_f64(), if w.me.by == g.me.who { 1.0 } else { 0.0 }]
+        let his = [w.seed.to_f64(), w.level.to_f64(), w.family.to_f64(), if w.ghost { 1.0 + c.form.to_f64() } else { 0.0 }, c.x, c.y, c.z, c.yaw.to_f64(), c.climb.to_f64(), c.own().to_f64(), c.stamina.to_f64(), w.me.health.to_f64(), w.me.most.to_f64(), if w.me.by == g.me.who { 1.0 } else { 0.0 }]
         for i in 0..FOE { out[n + i] = his[i] }
         n += FOE
     }
@@ -75,12 +75,12 @@ pub fn rejoin(id: u64, flock: u64, note: [f64]) -> u32 {
         let (seed, level) = (whole_from(note[o]), std.num.clamp(whole_from(note[o + 1]), 1, 1000))
         let b = bird_from(note, o + 4)
         let w = settle(seed, (b.x, b.z), 1.0, level)
-        w.bird = hoozap_moves.Bird { x: b.x, y: b.y, z: b.z, yaw: b.yaw, climb: b.climb, speed: std.f32.max(b.speed, 8.0) * w.bird.swift, stamina: b.stamina, ..w.bird }
+        w.bird = hoozap_moves.Bird { x: b.x, y: b.y, z: b.z, yaw: b.yaw, climb: b.climb, speed: std.f32.max(b.speed, 8.0) * w.bird.swift, stamina: b.stamina, form: if note[o + 3] >= 1.0 { std.num.min(whole_from(note[o + 3]) - 1, hoozap_moves.grown_at(level)) } else { 0 }, ..w.bird }
         w.pilot.keep = b.y.to_f32()
         w.pose.follow(w.bird, hoozap_moves.Wish {}, 0.1)
         w.family = whole_from(note[o + 2])
         w.me.family = w.family
-        w.ghost = note[o + 3] == 1.0
+        w.ghost = note[o + 3] >= 1.0
         w.mind.careful = w.ghost
         w.me.most = std.num.clamp(whole_from(note[o + 12]), 1, 100000).to_i32()
         w.me.health = std.num.clamp(std.num.min(whole_from(note[o + 11]), 100000).to_i32(), 1, w.me.most)

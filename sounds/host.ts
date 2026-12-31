@@ -126,27 +126,39 @@
       options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
     },
     {
-      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Breach', word: 'breach', kind: 'Coralray', first: 35, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Great leap', 'Out of the water with a rush, a moment in the air, and down flat like a falling wall.']],
+    },
+    {
+      title: 'Undertow', word: 'undertow', kind: 'Coralray', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Deep breath', 'A deep current that pulls five times, each time a little higher, with bubbles drawn along.']],
+    },
+    {
+      title: 'Skip Disc', word: 'skip-disc', kind: 'Coralray', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Skipping stone', 'A whir, three touches on the water, each higher than the last, and a slap at the end.']],
+    },
+    {
+      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Light gathers and leaves', 'Chime after chime in its sting, then one bright ray.']],
     },
     {
-      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 36, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Off the rock', 'Its feet scratch over the rock, and it is gone through the air.']],
     },
     {
-      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 37, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Holds on', 'A hard knock, and claws that bite into the rock.']],
     },
     {
-      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 41, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Glass out of rock', 'A hum that grows, a crash of glass, and crystals that ring as they grow.']],
     },
     {
-      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 39, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 42, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Chisel into glass', 'The tail whips over its back, and the sting goes in.']],
     },
     {
-      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 40, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 43, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Panes of light', 'Pane after pane swings open, the shield hums, and at the end it rings out.']],
     },
     {
