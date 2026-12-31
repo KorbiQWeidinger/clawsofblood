@@ -1,0 +1,67 @@
+/// The lightning it always carries: the ball over its tail, the arc between its ears and the small bolts round its paws.
+///
+/// The ball is a solid sphere. A bolt is a ribbon between two places, each of which hangs on its own joint, so the arc between the
+/// ears follows both of them. The vertex shader bends it into a new zigzag again and again and lets most bolts come and go.
+namespace joltlynx
+
+pub fn Mesh.ball(mut c: Mesh, s: Skin) {
+    let b = s.plan.ball
+    let mid = v3(b[0], b[1], b[2])
+    let on = Pull { a: TAILS + 4, b: TAILS + 4 }
+    let rows = c.pick(14, 8, 5)
+    let wide = c.pick(24, 14, 8)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let (sa, ca) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * std.f32.PI)
+        for k in 0..=wide {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let n = v3(sa * cs, ca, sa * sn)
+            let _ = c.vertex(Vertex { pos: mid.add(n.scale(b[3])), normal: n, spot: n, kind: BALL, part: TAIL, pull: on })
+        }
+    }
+    c.net(first, rows, wide)
+    // Its glow faces the camera. All four corners are its middle, `spot` tells them apart.
+    let first = c.verts.len().to_u32()
+    for q in 0..4 { let _ = c.vertex(Vertex { pos: mid, normal: math.Vec3.Y, spot: v3(if q % 2 == 0 { -1.0 } else { 1.0 }, if q < 2 { -1.0 } else { 1.0 }, 0.0), kind: GLOW, part: TAIL, pull: on }) }
+    for q in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + q) }
+}
+
+/// A bolt from `a` to `b`. `seed` above 0.5 means that it is there all the time, and the rest comes and goes.
+priv fn Mesh.arc(mut c: Mesh, part: u8, a: math.Vec3, b: math.Vec3, on: [u64; 2], pieces: u64, seed: f32) {
+    let first = c.verts.len().to_u32()
+    let way = b.sub(a)
+    for i in 0..=pieces {
+        let t = i.to_f32() / pieces.to_f32()
+        for k in 0..2 { let _ = c.vertex(Vertex { pos: a.add(way.scale(t)), normal: unit3(way), spot: way, kind: ARC, part, seed, leaf: [t, k.to_f32()], pull: Pull { a: on[0], b: on[1], k: t } }) }
+    }
+    for i in 0..pieces.to_u32() { for q in [0u32, 1, 2, 1, 3, 2] { c.halo.push(first + i * 2 + q) } }
+}
+
+pub fn Mesh.arcs(mut c: Mesh, s: Skin) {
+    if c.detail == 2 { return }
+    let p = s.plan
+    let e = vec(p.ear).add(v3(0.42, p.ear_long + 0.06, -0.10))
+    for i in 0..2 { c.arc(HEAD, mirrored(e, -1.0), e, [EAR + 1, EAR], c.pick(26, 14, 0), if i == 0 { 0.9 } else { 0.35 }) }
+    // Over the ball, from prong to prong and out of it.
+    let b = v3(p.ball[0], p.ball[1], p.ball[2])
+    for i in 0..5 {
+        let a = i.to_f32() * 1.257 + 0.4
+        let (sn, cs) = std.f32.sin_cos(a)
+        let tail = TAILS + 4
+        c.arc(TAIL, b.add(v3(cs, sn, 0.5).scale(p.ball[3] * 0.8)), b.add(v3(cs, sn, 0.3 * std.f32.sin(a * 3.0)).scale(p.ball[3] * 2.1)), [tail, tail], c.pick(8, 5, 0), 0.05 + 0.09 * i.to_f32())
+    }
+    // From each leg down to the ground beside the paw.
+    for leg in 0..4 {
+        let hind = leg >= 2
+        let m: f32 = if leg % 2 == 0 { 1.0 } else { -1.0 }
+        let joint = (if hind { HINDLEG } else { FORELEG }) + 2 + (leg % 2) * 3
+        let ankle = along(if hind { p.hind } else { p.fore }, 4.0).0
+        for i in 0..4 {
+            let a = 0.6 + 1.45 * i.to_f32() + 0.4 * leg.to_f32()
+            let (sn, cs) = std.f32.sin_cos(a)
+            let from = ankle.add(v3(cs * 0.13, 0.30 + 0.10 * dice(leg * 4 + i, 3), sn * 0.13))
+            let to = v3(ankle.x + cs * 0.38, -p.soles + 0.02, ankle.z + 0.12 + sn * 0.44)
+            c.arc(FEET, mirrored(from, m), mirrored(to, m), [joint, joint], c.pick(12, 7, 0), 0.03 + 0.45 * dice(leg * 4 + i, 1))
+        }
+    }
+}
