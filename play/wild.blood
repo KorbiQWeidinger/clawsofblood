@@ -10,20 +10,15 @@
 /// home without a word between them. Only where nobody can come for a player somebody new does, for him alone. Where each one flies after that is calculated on every device by itself for now.
 namespace play
 
-/// The side of a square in metres, and how many of a hundred squares are home to a loner.
+/// The side of a square in metres. How many of a hundred squares are home to somebody is told for each biome, see [[habitat]].
 const SQUARE: f64 = 165.0
-const LIVED_IN: u32 = 7
 /// How long the same ones live there, in seconds.
 pub const STRETCH: f64 = 900.0
 /// They are there from the near distance on, and forgotten beyond the far one.
 const COMES: f64 = 280.0
 const GOES: f64 = 370.0
-/// The most owls at the same time, the most without wings, and the most of all together.
-pub const MOST: u64 = 14
-const CRAWLERS: u64 = 6
+/// The most of all together. How many of them may be owls and how many others is told for each biome, see [[habitat]].
 const TOGETHER: u64 = 17
-/// How many of a hundred squares are home to one without wings.
-const CRAWLED_IN: u32 = 35
 /// The last ones of these are kept free for those who hatch.
 const SPARE: u64 = 3
 /// How far a loner strays from home, and one who has a nest.
@@ -65,16 +60,17 @@ const FORGETS: f32 = 110.0
 pub fn lives_in(i: i64, j: i64, stretch: u64) -> u32 {
     let time = (stretch % 1000003).to_u32()
     let s = voltwood.WORLD + 7001 + time * 8
-    if voltwood.hash(i, j, s) % 100 >= LIVED_IN { return 0 }
+    if voltwood.hash(i, j, s) % 100 >= habitat_at(middle(i), middle(j)).share(OWLS) { return 0 }
     voltwood.hash(i, j, s + 1) % 2147483646 + 1
 }
 
 /// The same for those without wings.
 pub fn crawls_in(i: i64, j: i64, stretch: u64) -> u32 {
     let s = voltwood.WORLD + 7001 + (stretch % 1000003).to_u32() * 8
-    if voltwood.hash(i, j, s + 2) % 100 >= CRAWLED_IN { return 0 }
+    if voltwood.hash(i, j, s + 2) % 100 >= habitat_at(middle(i), middle(j)).walked() { return 0 }
     voltwood.hash(i, j, s + 3) % 2147483646 + 1
 }
+priv fn middle(i: i64) -> f64 { (i.to_f64() + 0.5) * SQUARE }
 
 /// Flies a Hoozap when no player does: all the wild ones, and the player's own while the menu is open. It has the same four
 /// wishes a player has.
@@ -170,6 +166,8 @@ pub struct Flock {
     /// The last ones who have fallen here, whoever beat them, so that no light stands over a home without them.
     pub dead: Vec<u32> = []
     sky: Sky = Sky {}
+    /// How many may be around the player where he is now: owls, and others.
+    room: [u64; 2] = [14, 6]
     /// Who has fallen and is not yet told of.
     pub fallen: Vec<Fall> = []
     /// What the wild ones are made of, 0 for what they are. Only a preview changes it, to try the types.
@@ -255,7 +253,7 @@ pub fn settle_on_foot(form: u32, seed: u32, home: (f64, f64), wide: f32, level: 
         floor.near(x, z)
         let here = floor.bears(echospire.Above {}, x, high + 0.6, z)
         // Who swims may live in the water too.
-        let swims = family_of(form) == DRAGONS
+        let swims = form_of(form).swim > 0.0
         if !here.some || here.wet > 0.02 && !swims { continue }
         let w = settle(seed, home, wide, level)
         w.bird.x = x
@@ -313,7 +311,7 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             let young = p.age < CRADLE.to_f64()
             // Nobody appears before one's eyes, unless he hatches.
             if !young && !first && away < 110.0 { continue }
-            if f.full(if young { MOST } else { MOST - SPARE }) { continue }
+            if f.full(if young { 0 } else { SPARE }) { continue }
             f.nests[i].flown[k] = p.round
             f.dead.retain({ s => s != p.seed })
             if f.won.contains(p.seed) { continue }
@@ -350,11 +348,11 @@ priv fn Flock.old(f: Flock, w: Wild) -> bool {
     false
 }
 
-/// Whether there is no room for another owl when there may be `most` of them.
-priv fn Flock.full(f: Flock, most: u64) -> bool { f.owls() >= most || f.all.len() >= TOGETHER }
+/// Whether there is no room for another owl when `spare` places are kept free.
+priv fn Flock.full(f: Flock, spare: u64) -> bool { f.owls() + spare >= f.room[0] || f.all.len() >= TOGETHER }
 
 /// The same for those without wings.
-priv fn Flock.crowded(f: Flock) -> bool { f.all.len() - f.owls() >= CRAWLERS || f.all.len() >= TOGETHER }
+priv fn Flock.crowded(f: Flock) -> bool { f.all.len() - f.owls() >= f.room[1] || f.all.len() >= TOGETHER }
 
 /// How many of them have wings.
 pub fn Flock.owls(f: Flock) -> u64 {
@@ -368,6 +366,8 @@ priv fn gap(a: f64, b: f64, x: f64, z: f64) -> f64 { std.f64.sqrt((a - x) * (a -
 /// Lets those come into the world whose home is near, one square at a time, and forgets those far away.
 pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
     f.clock = clock
+    let land = habitat_at(x, z)
+    f.room = [land.flyers, land.others]
     let stretch = (clock / STRETCH).to_u64()
     let here = (std.f64.floor(x / SQUARE).to_i64(), std.f64.floor(z / SQUARE).to_i64())
     let kept: Vec<(i64, i64)> = []
@@ -394,7 +394,7 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
             let kin = dweller(crawler, home.0, home.1)
             if kin is .None { crawler = 0 }
             // Where there is no room now somebody can still come later.
-            if crawler != 0 && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(MOST - SPARE) { continue }
+            if crawler != 0 && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(SPARE) { continue }
             // Nobody appears before one's eyes, except when the world begins.
             f.squares.push(q)
             if !first && off(q, x, z) < 110.0 { continue }
@@ -410,7 +410,7 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
                 }
             }
             let seed = lives_in(q.0, q.1, stretch)
-            if seed == 0 || f.won.contains(seed) || f.full(MOST) { continue }
+            if seed == 0 || f.won.contains(seed) || f.full(0) { continue }
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }
@@ -741,7 +741,7 @@ priv fn Flock.newcomer(mut f: Flock, g: Guest, beat: u64) -> bool {
         let level = level_of(seed, seed, f.near)
         if !bold(seed) || f.won.contains(seed) || f.too_strong(Fighter { who: seed, level }) { continue }
         for foot in 0..2u64 {
-            if if foot == 0 { f.full(MOST - SPARE) } else { f.crowded() } { continue }
+            if if foot == 0 { f.full(SPARE) } else { f.crowded() } { continue }
             // Who has no wings can't follow a bird, so he waits right on its way.
             let to = g.bird.yaw + (if foot == 0 { 1.6 } else { 0.5 }) * (hoozap_moves.dice(1, seed) - 0.5)
             if foot == 1 && g.bird.on != .Air { to += std.f32.PI }
