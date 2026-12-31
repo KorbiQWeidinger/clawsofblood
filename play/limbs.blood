@@ -41,10 +41,12 @@ pub struct Limbs {
 pub fn bearing(yaw: f32) -> f32 { slizzle_moves.round_turn(std.f32.PI - yaw) }
 
 /// What the forest is like at a place, for somebody whose feet are at height `y`.
-priv fn spot(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> slizzle_moves.Spot {
+priv fn spot(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Spot {
     let s = floor.at(x, y, z)
-    if !s.some { return slizzle_moves.Spot { height: y, solid: true } }
-    slizzle_moves.Spot { height: s.high, kind: if s.wet > 0.06 { slizzle_moves.WATER } else { slizzle_moves.FIRM }, solid: wood.taken(x, s.high + 0.35, z, 0.75, 0.30) }
+    if !s.some { return rules.Spot { height: y, solid: true } }
+    // The brooks throw him out as soon as they touch him, so all of them count as deep.
+    let wet = s.wet > 0.06
+    rules.Spot { height: s.high, kind: if wet { rules.WATERY } else { rules.FIRM }, depth: if wet { 1.0 } else { 0.0 }, solid: wood.taken(x, s.high + 0.35, z, 0.75, 0.30) }
 }
 
 /// Whether `a` is the attack that moves him now.
@@ -59,7 +61,7 @@ pub fn Limbs.free(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) ->
 /// Where the fire portal can lead: the way and how far, as near to what `yaw` asks for as there is room. The other side may
 /// be higher or lower than this one.
 pub fn Limbs.gate(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32) -> Option<(math.Vec3, f32)> {
-    let far = slizzle_moves.form(stage_of(m.form).to_u64()).portal
+    let far = slizzle_moves.body(stage_of(m.form).to_u64()).portal
     for part in [1.0f32, 0.8, 0.62, 0.45] {
         for aside in [0.0f32, 0.22, -0.22, 0.5, -0.5] {
             let aim = bearing(yaw) + aside
@@ -236,14 +238,14 @@ priv fn Limbs.crawl(mut m: Limbs, wish: hoozap_moves.Wish, busy: bool, mut floor
         m.felt = FEELS
     }
     m.near.ground = here.high
-    m.near.kind = slizzle_moves.FIRM
+    m.near.kind = rules.FIRM
     let was = m.snake.gone
     let through = m.act.through
     m.act.step(mut m.snake, m.near, dt)
     if m.act.through != through { m.felt = 0.0 }
     if !busy {
         let go = wish.go * (if wish.dive > 0.5 { 0.4 } else { 1.0 })
-        m.snake.step(slizzle_moves.Wish { aim: bearing(wish.aim), go }, m.near, dt * quick)
+        m.snake.step(rules.Wish { aim: bearing(wish.aim), go }, m.near, dt * quick)
     }
     // Until he feels again he remembers how much of the free way he has used up.
     for i in 0..3 { m.near.free[i] = std.f32.max(0.0, m.near.free[i] - (m.snake.gone - was)) }
@@ -254,7 +256,7 @@ priv fn Limbs.fall(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.Wi
     let f = slizzle_moves.form(m.snake.stage)
     let aim = bearing(wish.aim)
     let go = slizzle_moves.sat(wish.go)
-    let most = f.speed * 1.15
+    let most = f.run * 1.15
     let back = [m.firm[0] - m.snake.x, m.firm[2] - m.snake.z]
     let left = std.f64.sqrt(back[0] * back[0] + back[1] * back[1]).to_f32()
     if m.thrown && go < 0.1 && left > 0.5 {

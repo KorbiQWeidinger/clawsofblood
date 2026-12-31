@@ -96,6 +96,17 @@ pub fn Strikes.strike(mut s: Strikes, mut l: Life) -> Struck {
     for i in 0..3 { all = all.and(if i < 2 { s.past[i].strike(mut l) } else { s.now.strike(mut l) }) }
     all
 }
+/// What two attacks did in the same step, as one.
+pub fn Struck.and(all: Struck, one: Struck) -> Struck {
+    match one {
+        .Nothing => all,
+        .Missed => match all { .Nothing => one, _ => all },
+        .Hit { hurt, push, stun } => match all {
+            .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
+            _ => one,
+        },
+    }
+}
 
 /// Writes all that can be seen of them, `SHOWN` numbers each, and returns how many there are. `out` has room for `RECORDS`.
 pub fn Strikes.show(s: Strikes, b: Bird, mut out: [f32], at: u64) -> u32 {

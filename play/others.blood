@@ -7,25 +7,25 @@ namespace play
 /// a: yaw in the low 16 bits, climb in the high ones. b: lean, speed, effort, tuck, 8 bits each from the lowest.
 /// c: where in the beat he is, what his wings carry, how far he is asked to turn, then the flags.
 ///
-/// The highest five bits of c hold his form: the number of the creature he is, counted from 0.
-///
 /// While he is being born and hangs in the air, `BORN` is set, a holds the number of his birth in place of the climb, and
 /// b how long ago it began, in hundredths of a second.
 ///
 /// On the ground, with `GROUND`, the place in a step stands in c instead of the beat and how steep his way is in b instead
 /// of the tuck.
 ///
-/// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 12 bits; `SPARED` while nobody may
-/// fight him yet; `STUNNED` while he is paralyzed; and his full health in fives in the highest 10.
+/// d: what is left of his health in 255 parts, and 0 only when he is beaten; his level in 7 bits; `SPARED` while nobody may
+/// fight him yet; `STUNNED` while he is paralyzed; his full health in fives in 7 bits; and in the highest 8 his form: the
+/// number of the creature he is, counted from 0. What a, b and c mean may follow from that number.
 const BEATING: u32 = 1
 /// How he is: 0 in the air, or one of these three.
 const HOW: u32 = 6
 const BORN: u32 = 2
 const LANDS: u32 = 4
 const GROUND: u32 = 6
-const WHICH: u32 = 27
-const SPARED: u32 = 1 << 20
-const STUNNED: u32 = 1 << 21
+const SPARED: u32 = 1 << 15
+const STUNNED: u32 = 1 << 16
+const HEALTH_AT: u32 = 17
+const WHICH: u32 = 24
 
 fn narrow(x: f32, from: f32, to: f32, steps: f32) -> u32 { std.f32.round(std.f32.clamp((x - from) / (to - from), 0.0, 1.0) * steps).to_u32() }
 fn widen(n: u32, from: f32, to: f32, steps: f32) -> f32 { from + (to - from) * n.to_f32() / steps }
@@ -41,27 +41,27 @@ const ABOUT: f32 = (SWIFT + SWIFTEST) * 0.5
 @derive(Copy)
 pub struct Stand { pub part: f32 = 1.0, pub level: u32 = 1, pub calm: bool = false, pub most: i32 = 100, pub stunned: bool = false }
 
-priv fn Stand.word(s: Stand) -> u32 {
+priv fn Stand.word(s: Stand, form: u32) -> u32 {
     let part = if s.part <= 0.0 { 0u32 } else { std.num.max(1, narrow(s.part, 0.0, 1.0, 255.0)) }
-    part | (std.num.min(s.level, 4095) << 8) | (if s.calm { SPARED } else { 0u32 }) | (if s.stunned { STUNNED } else { 0u32 }) | (std.num.clamp(s.most / 5, 1, 1023).to_u32() << 22)
+    part | (std.num.min(s.level, LEVELS) << 8) | (if s.calm { SPARED } else { 0u32 }) | (if s.stunned { STUNNED } else { 0u32 }) | (std.num.clamp(s.most / 5, 1, 127).to_u32() << HEALTH_AT) | (form << WHICH)
 }
 /// Nobody can have a higher level than there is, or more health than all the points of his level make of it.
 priv fn stand_of(d: u32) -> Stand {
-    let level = std.num.clamp((d >> 8) & 0xfff, 1, LEVELS)
+    let level = std.num.clamp((d >> 8) & 0x7f, 1, LEVELS)
     let most = Powers { health: all_in(level, 0) }.most_health().to_i32()
-    Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level, calm: d & SPARED != 0, stunned: d & STUNNED != 0, most: std.num.min(std.num.max(1, d >> 22).to_i32() * 5, most) }
+    Stand { part: widen(d & 0xff, 0.0, 1.0, 255.0), level, calm: d & SPARED != 0, stunned: d & STUNNED != 0, most: std.num.min(std.num.max(1, (d >> HEALTH_AT) & 0x7f).to_i32() * 5, most) }
 }
 
 pub fn pack(b: hoozap_moves.Bird, s: Stand, birth: Coming) -> [u32; 4] {
     let yaw = narrow(b.yaw, -std.f32.PI, std.f32.PI, 65535.0)
-    if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), (BORN << 24) | (b.form << WHICH), s.word()] }
+    if birth.age >= 0.0 { return [yaw | ((birth.seed & 0xffff) << 16), narrow(birth.age, 0.0, 655.35, 65535.0), BORN << 24, s.word(b.form)] }
     let foot = b.on == .Ground
     let flags = (if b.beating { BEATING } else { 0u32 }) | (if foot { GROUND } else if b.on == .Landing { LANDS } else { 0u32 })
     [
         yaw | (narrow(b.climb, -1.6, 1.6, 65535.0) << 16),
         narrow(b.bank, -1.6, 1.6, 255.0) | (narrow(b.speed, 0.0, 42.5, 255.0) << 8) | (narrow(b.effort, 0.0, 1.0, 255.0) << 16) | (if foot { narrow(b.slope, -1.0, 1.0, 255.0) } else { narrow(b.tuck, 0.0, 1.0, 255.0) } << 24),
-        narrow(if foot { b.pace } else { b.beat }, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24) | (b.form << WHICH),
-        s.word(),
+        narrow(if foot { b.pace } else { b.beat }, 0.0, 1.0, 255.0) | (narrow(b.load, -0.5, 3.6, 255.0) << 8) | (narrow(b.lean, -1.0, 1.0, 255.0) << 16) | (flags << 24),
+        s.word(b.form),
     ]
 }
 
@@ -70,7 +70,7 @@ pub fn unpack(form: [u32; 4], x: f64, y: f64, z: f64) -> (hoozap_moves.Bird, Com
     let (a, b, c) = (form[0], form[1], form[2])
     let yaw = widen(a & 0xffff, -std.f32.PI, std.f32.PI, 65535.0)
     // Nobody has a form that his level does not open.
-    let which = c >> WHICH
+    let which = form[3] >> WHICH
     if !known(family_of(which)) { which = 0 }
     which = std.num.min(which, grown_at(family_of(which), stand.level))
     let how = (c >> 24) & HOW
