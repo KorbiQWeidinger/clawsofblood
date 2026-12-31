@@ -23,7 +23,6 @@ type Strength = { level: number; experience: number; needed: number; points: num
 /** A creature is named by one number: its species, see beasts.blood, and its seed, from which its look follows. These are never shown to players. Blood takes the lower half of it as the seed. */
 const Beast = { of: (species: number, seed: number) => species * 2 ** 32 + seed, species: (who: number) => Math.floor(who / 2 ** 32), seed: (who: number) => who % 2 ** 32 };
 
-
 const Collection = (() => {
   const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
   /** Which of his forms he has right now: what it gives is in his values, see forms.ts. */
@@ -34,6 +33,8 @@ const Collection = (() => {
   const beast = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10 * 2 ** 32;
   const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
   const first = () => {
+    // `?level=30&species=2` in the address of a preview begins as one of that species.
+    if (trial) { const n = Number(new URLSearchParams(location.search).get('species')); if (Number.isInteger(n) && n > 0 && n < 10) return Beast.of(n, 0); }
     if (hold) return 0;
     try { const n = Saved.get(FIRST); if (n && beast(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
     const n = crypto.getRandomValues(new Uint32Array(1))[0]; remember(n); return n;

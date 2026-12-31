@@ -1,4 +1,4 @@
-// The looks of Hoozaps as a menu shows them: small faces drawn by his own shaders, and the choice by rarity that the game's
+// The looks of a creature as a menu shows them: small faces drawn by its own shaders, and the choice by rarity that the game's
 // menu and his own page share. Which look a number has is decided in shape/looks.blood.
 
 /** What a page needs to know about a number: its look and the numbers for the shaders, see `hoozap_traits`. */
@@ -10,33 +10,41 @@ const RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
 /** The rarity of a look: one in 20 is rare, one in 100 epic, one in 1,000 legendary. Mirrored in `ONE_IN` in shape/looks.blood. */
 const rarityOf = (kind: number) => kind === 0 ? 0 : kind < 3 ? 1 : kind < 5 ? 2 : 3;
 
-/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. */
-const Faces = (module: Promise<ArrayBuffer>) => {
+/** Draws faces with a module and a graphics context of its own, in a worker, so that nothing on the page waits for it. `from` is the package of the creature, which its doors are named after. */
+const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
   // Runs in a worker, so it can only use what is inside it.
-  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement) => {
-    const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as HoozapModule; x.__wasm_call_ctors?.();
+  const craft = async (bytes: ArrayBuffer, canvas: OffscreenCanvas | HTMLCanvasElement, from: string) => {
+    const x = (await WebAssembly.instantiate(bytes, {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>; x.__wasm_call_ctors?.();
     const room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
     const CAP = 1500000, WORDS = 8, kinAt = room<Float32Array>(112);
-    const traits = (seed: number) => { x.hoozap_traits(seed, -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
-    const know = (seeds: number[]): Known[] => seeds.map(s => ({ kind: x.hoozap_kind(s), traits: [...traits(s)] }));
+    const traits = (seed: number) => { x[`${from}_traits`](seed, -1, kinAt, 28); return new Float32Array(x.memory.buffer, kinAt, 28).slice(); };
+    const know = (seeds: number[]): Known[] => seeds.map(s => ({ kind: x[`${from}_kind`](s), traits: [...traits(s)] }));
     let ready: ((seed: number) => void) | null = null;
     const open = () => {
       const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null; if (!gl) throw Error('no WebGL 2 for the faces');
       const meshAt = room<Uint32Array>(CAP * 4), countAt = room<Uint32Array>(12), textAt = room<Uint8Array>(65536), frameAt = room<Float32Array>(128), viewAt = room<Float32Array>(32), p = gl.createProgram();
       for (const [i, t] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
-        const n = x.hoozap_shader(i, textAt, 65536), s = gl.createShader(t)!; gl.shaderSource(s, new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n))); gl.compileShader(s); gl.attachShader(p, s);
+        const n = x[`${from}_shader`](i, textAt, 65536), s = gl.createShader(t)!; gl.shaderSource(s, new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n))); gl.compileShader(s); gl.attachShader(p, s);
       }
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? 'link'); gl.useProgram(p);
       const u = (n: string) => gl.getUniformLocation(p, n), size = canvas.width;
-      new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x.hoozap_frame(frameAt, 32, viewAt, 8);
-      gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
+      if (`${from}_frame` in x) { new Float32Array(x.memory.buffer, viewAt, 8).set([0, 0, 4.7, 0, 1.12, 0, size, size]); x[`${from}_frame`](frameAt, 32, viewAt, 8); gl.uniform4fv(u('U'), new Float32Array(x.memory.buffer, frameAt, 32)); }
+      else {
+        // A snake lies along z and is measured in metres. Its face is seen a little from the side: `at` is its middle, `far` the way to it.
+        const yaw = .5, far = 3.1, at = [.02, .56, .28], tan = .13, s = Math.sin(yaw), c = Math.cos(yaw), eye = [at[0] + s * far, at[1] + .25, at[2] + c * far], near = .5, end = 20;
+        const l = Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]), Z = eye.map((v, i) => (v - at[i]) / l), X = [c, 0, -s], Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]], lens: number[] = [];
+        const row = (e: number[]) => [...e, -(e[0] * eye[0] + e[1] * eye[1] + e[2] * eye[2])], [rx, ry, rz] = [X, Y, Z].map(row); for (let k = 0; k < 4; k++) lens.push(rx[k] / tan, ry[k] / tan, (end + near) / (near - end) * rz[k] + (k === 3 ? 2 * end * near / (near - end) : 0), -rz[k]);
+        gl.uniform4fv(u('U'), [...lens, ...eye, tan, ...X, tan, ...Y, size, ...Z, 0]); gl.uniform4fv(u('rig'), [...Array(25).fill(0), 1, 0, 0]);
+        const poseAt = room<Float32Array>(144), bonesAt = room<Float32Array>(8192); new Float32Array(x.memory.buffer, poseAt, 36).fill(0); const n = x[`${from}_bones`](0, poseAt, 36, .6, bonesAt, 2048); gl.uniform4fv(u('bones'), new Float32Array(x.memory.buffer, bonesAt, n * 4));
+      }
+      gl.uniform1f(u('life'), 1); gl.uniform1i(u('only'), -1); gl.uniform3f(u('pulse'), .2, 0, 0);
       const [mesh, index] = [gl.createBuffer(), gl.createBuffer()]; gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
       const part = (i: number, n: number, t: number, norm: boolean, off: number) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, norm, WORDS * 4, off); };
       part(0, 3, gl.FLOAT, false, 0); part(1, 3, gl.BYTE, true, 12); part(2, 3, gl.UNSIGNED_SHORT, true, 16); part(3, 2, gl.UNSIGNED_BYTE, true, 22);
       gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); part(5, 2, gl.UNSIGNED_BYTE, true, 26); part(6, 2, gl.UNSIGNED_SHORT, true, 28);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.viewport(0, 0, size, size);
       return (seed: number) => {
-        if (!x.hoozap_build(seed, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+        if (!x[`${from}_build_form`](seed, 0, meshAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
         const [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), memory = x.memory.buffer as ArrayBuffer;
         gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(memory, meshAt, nv * WORDS), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(memory, meshAt + nv * WORDS * 4, ni + nh), gl.STREAM_DRAW);
         gl.uniform4fv(u('kin'), traits(seed)); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -57,10 +65,10 @@ const Faces = (module: Promise<ArrayBuffer>) => {
   const begin = () => {
     // Without a canvas for workers the page draws the faces itself.
     if (typeof OffscreenCanvas === 'undefined') {
-      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c));
+      const c = document.createElement('canvas'); c.width = c.height = SIZE; const own = module.then(m => craft(m, c, from));
       return async (w: Wish) => 'know' in w ? (await own).know(w.know) : (await own).face(w.face);
     }
-    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}));return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
+    const code = `const craft=${craft};let own;onmessage=async e=>{const {n,w,bytes}=e.data;try{if(bytes){own=craft(bytes,new OffscreenCanvas(${SIZE},${SIZE}),${JSON.stringify(from)});return}const r=w.know?(await own).know(w.know):await(await own).face(w.face);postMessage({n,r})}catch(e){postMessage({n,error:String(e&&e.message||e)})}}`;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), worker = new Worker(url), waiting = new Map<number, { done(r: unknown): void; no(e: Error): void }>(); let count = 0;
     const sent = module.then(m => worker.postMessage({ bytes: m }));
     worker.onmessage = e => { const f = waiting.get(e.data.n); waiting.delete(e.data.n); if (e.data.error) f?.no(Error(e.data.error)); else f?.done(e.data.r); };
@@ -87,7 +95,7 @@ const Faces = (module: Promise<ArrayBuffer>) => {
  * The choice of a look: one tile for each rarity, and below it the faces of the chosen one. The first press on a tile picks
  * it, every further one goes on to the next Hoozap of that rarity and round again. Moving over a tile changes nothing.
  */
-const Looks = (faces: ReturnType<typeof Faces>, on: { wear(seed: number): boolean | void; counts: boolean }) => {
+const Looks = (faces: Pick<ReturnType<typeof Faces>, 'face' | 'into'>, on: { wear(seed: number): boolean | void; counts: boolean }) => {
   const box = document.createElement('div'), tiles = document.createElement('div'), row = document.createElement('div'); box.className = 'glass looks'; tiles.className = 'kinds'; row.className = 'faces';
   tiles.setAttribute('role', 'group'); tiles.setAttribute('aria-label', 'Rarity'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Looks'); box.append(tiles, row);
   let groups: number[][] = [[], [], [], []], counts = [0, 0, 0, 0], type = -1; const places = [0, 0, 0, 0];

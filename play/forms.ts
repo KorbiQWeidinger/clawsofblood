@@ -35,6 +35,8 @@ const Forms = (() => {
   const top = (level: number) => [0, 1, 2].reduce((n, i) => ALL[i]!.level <= level ? i : n, 0), highest = () => top(Collection.strength().level);
   return {
     SPECIES, of,
+    /** The first form of the package a form comes from: they share a module and its shaders. */
+    base: (which: number) => ALL.findIndex(f => f?.from === of(which).from),
     /** The species of a form. */
     species: (which: number) => Math.floor(which / EACH),
     /** The looks of a species. */

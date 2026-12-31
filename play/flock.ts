@@ -46,6 +46,8 @@ type Flock = {
   kin(seed: number, form?: number): Float32Array;
   /** The colour of his lightning or his fire, from 0 to 1. */
   tint(seed: number, form?: number): [r: number, g: number, b: number];
+  /** Which look he has, by its number, and how often one like that is met. */
+  look(seed: number, form: number): { kind: number; met: number };
   /** For pictures: draws all, the player too, in this detail; -1 chooses again. */
   only(detail: number): void;
   /** For pictures: waits for every mesh that was asked for. */
@@ -87,8 +89,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
   type Use = 'full' | 'half' | 'mask' | 'turn';
   type Kind = { x: Doors; textAt: At<Uint8Array>; kinAt: At<Float32Array>; /** Where a pose goes in and its joints come out. */ poseAt: At<Float32Array>; bonesAt: At<Float32Array>; kins: Map<number, Float32Array>; sets: Partial<Record<Use, Paint>>; /** Being made, and made but not drawn with yet. */ made: Partial<Record<Use, Paint>>; asked: Set<Use> };
   const POSE = 108, BONES = 2048;
-  /** The first form of the package a form comes from: they share a module and its shaders. */
-  const base = (form: number) => Forms.ALL.findIndex(f => f?.from === Forms.of(form).from);
+  const { base } = Forms;
   const kinds: (Kind | undefined)[] = [], loading = new Map<number, Promise<void>>();
   const kindOf = (module: BloodModule): Kind => { const x = module as Doors, textAt = x.blood_alloc(65536, 16) >>> 0 as At<Uint8Array>, kinAt = x.blood_alloc(112, 16) >>> 0 as At<Float32Array>; const poseAt = x.blood_alloc(POSE * 4, 16) >>> 0 as At<Float32Array>, bonesAt = x.blood_alloc(BONES * 4, 16) >>> 0 as At<Float32Array>; if (!textAt || !kinAt || !poseAt || !bonesAt) throw Error('out of memory'); return { x, textAt, kinAt, poseAt, bonesAt, kins: new Map(), sets: {}, made: {}, asked: new Set() }; };
   const programs = Programs(gl); let wrap: readonly [string, string] = ['', ''];
@@ -237,6 +238,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     kin, tint, ready: async (seed, form = 0) => { await open(form); await grow(seed, 0, form); },
     has(seed, form) { const ok = drawable(form); return !!kinds[base(form)] && !!find(seed, 0, form) && ok; },
     evolves(forms, by) { wrap = by; let ok = true; for (const f of forms.map(base)) { if (!kinds[f]) { void open(f).catch(() => {}); ok = false; continue; } ask(f, 'turn'); ok &&= !!kinds[f].sets.turn; } return ok; },
+    look(seed, form) { const x = kinds[base(form)]?.x, from = Forms.of(form).from; return x ? { kind: x[`${from}_kind`](seed), met: x[`${from}_met`](seed) } : { kind: 0, met: 1 }; },
     only(detail) { only = detail; },
     async settled() { await Promise.all(asked.values()); },
     solid(all, clock) {

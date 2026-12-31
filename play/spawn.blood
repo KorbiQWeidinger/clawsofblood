@@ -143,3 +143,18 @@ pub fn beside(mut out: [f64], x: f64, y: f64, z: f64, seed: u32) -> u32 {
     let _ = y
     put_spot(mut out, ring(x, z, FRIEND[0], FRIEND[1], [], 0.0, 8.0, mut c) ?? HOME)
 }
+
+/// Moves a place of the two above to dry ground nearby and just above it, for form `which` if it has no wings. Returns 1 if it did.
+@export("play_land")
+pub fn land(which: u32, mut out: [f64], seed: u32) -> u32 {
+    if family_of(which) == OWLS || out.len() < 4 { return 0 }
+    // As the wild ones look for their home, farther away each time.
+    for wide in [6.0f32, 20.0, 45.0, 90.0] {
+        let .Some(w) = settle_on_foot(which, seed, (out[0], out[2]), wide, 1) else { continue }
+        out[0] = w.bird.x
+        out[1] = w.bird.y + 0.8
+        out[2] = w.bird.z
+        return 1
+    }
+    0
+}
