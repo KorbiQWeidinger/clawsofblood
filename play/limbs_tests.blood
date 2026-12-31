@@ -327,3 +327,48 @@ test "a root is solid up to its top, and nothing is above it" {
     }
     assert up >= 8 && up < 100
 }
+
+/// Where a great tree has even ground all around it, and how high that lies.
+priv fn even_place() -> (f64, f32, f64) {
+    for i in 0..4000u32 {
+        let x = (i % 60).to_f64() * 6.0 - 180.0
+        let z = (i / 60).to_f64() * 6.0 - 180.0
+        let y = voltwood.floor_under(x, 60.0, z)
+        let even = true
+        for k in 0..16 {
+            let (s, c) = std.f64.sin_cos(k.to_f64() * 0.3927)
+            for r in [6.0f64, 12.0, 17.0] { if even && (voltwood.floor_under(x + s * r, 60.0, z + c * r) - y).abs() > 1.3 { even = false } }
+        }
+        if even { return (x, y, z) }
+    }
+    assert false
+    (0.0, 0.0, 0.0)
+}
+
+test "whoever runs into the roots of a tree comes out again, and only snakes lie on them" {
+    let floor = Floor {}
+    let (tx, ground, tz) = even_place()
+    let on: u32 = 0
+    for form in 3..9u32 {
+        for way in 0..8u32 {
+            let w = Wood { roots: [voltwood.roots(0)] }
+            w.plant(voltwood.Prop { x: tx, y: ground, z: tz, shape: 0, turn: way.to_f32() * 0.785, size: 1.0, beat: 0.0 })
+            let b = hoozap_moves.Bird { x: tx, z: tz + 12.0, swift: SWIFT, on: .Ground }
+            dress(mut b, form)
+            b.y = (voltwood.floor_under(b.x, 60.0, b.z) + b.body().stand()).to_f64()
+            let m = Limbs {}
+            for i in 0..720u32 {
+                let to = std.f64.atan2(tx - b.x, b.z - tz).to_f32()
+                // Three seconds toward it, five around it, and away.
+                let go = hoozap_moves.Wish { go: 1.0, aim: if i < 180 { to } else if i < 480 { to + 1.2 } else { to + std.f32.PI } }
+                m.step(mut b, hoozap_moves.Attack {}, go, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, mut floor, w, 1.0 / 60.0)
+                let _ = w.hold(mut b)
+                let top = w.root(b.x, b.y.to_f32(), b.z) ?? -99.0
+                if family_of(form) == SNAKES && !m.air && (b.y.to_f32() - b.body().stand() - top).abs() < 0.2 { on += 1 }
+                assert top < b.y.to_f32() + 0.9
+            }
+            assert std.f64.sqrt((b.x - tx) * (b.x - tx) + (b.z - tz) * (b.z - tz)) > 8.0
+        }
+    }
+    assert on > 60
+}
