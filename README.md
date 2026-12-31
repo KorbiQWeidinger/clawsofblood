@@ -4,7 +4,7 @@ A 3D action game in the browser, written in [Blood](https://github.com/anomalyco
 `DESIGN.md` describes the game it is meant to become, and what of it is built now. How creatures, worlds and everything else are
 made is in `docs/`; `CLAUDE.md` and `.claude/skills/` turn that into steps for Claude.
 
-The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome, Voltwood, and flying.
+The game is being rebuilt in small steps. Right now there is one creature, Hoozap, one biome in the game, Voltwood, and flying. A second biome, Coralmere, can be looked at on its own pages.
 The first version, with its world, nine creatures and menus, is on the branch
 [`existing-game`](https://github.com/KorbiQWeidinger/clawsofblood/tree/existing-game).
 
@@ -60,6 +60,7 @@ never `/tab.png`.
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
 - `creatures/hoovolt/`: what Hoozap becomes. `creatures/evolutions/`: how one form turns into the next, one file for each step, and the pages of the later forms, see `docs/creatures.md`.
+- `creatures/slizzle/`: the fire snake, all three forms from one package. `creatures/scorchiss/` and `creatures/infernaconda/` hold only their pages.
 - `site/live.ts` with `creatures/live.ts` and `biomes/voltwood/parts/tiles.ts`: draws everything in the index live, see `docs/menus.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies

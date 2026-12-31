@@ -1,0 +1,148 @@
+/// The rules for what stands in Coralmere, over far-apart places.
+namespace coralmere
+
+priv fn place(k: i64) -> (f64, f64) { if k == 0 { (24.0, 24.0) } else { ((hash(k, 3, 78) % 40001).to_f64() - 20000.0, (hash(k, 4, 78) % 40001).to_f64() - 20000.0) } }
+
+test "whoever walks over the sand never runs into anything" {
+    for k in 0..30i64 {
+        let (i, j) = if k < 2 { (0i64, 0i64) } else { ((hash(k, 1, 77) % 4001).to_i64() - 2000, (hash(k, 2, 77) % 4001).to_i64() - 2000) }
+        let b = bar(i, j, k % 2)
+        if !b.there { continue }
+        for q in 0..=60 {
+            let (x, z) = b.at(q.to_f32() / 60.0)
+            assert !within(x, height(x, z).to_f64() + 0.9, z)
+        }
+    }
+}
+
+test "nothing small floats, and nothing is buried" {
+    let seen: u64 = 0
+    for k in 0..12i64 {
+        let (x, z) = place(k)
+        for p in small_in(x, z, x + 72.0, z + 72.0) {
+            let y = height(p.x, p.z)
+            assert p.y <= y + 0.001
+            assert p.y > y - 1.5
+            seen += 1
+        }
+    }
+    assert seen > 2000
+}
+
+test "corals stand in water or where a pool splashes, grass of the dunes stays dry" {
+    for k in 0..12i64 {
+        let (x, z) = place(k)
+        for p in small_in(x, z, x + 72.0, z + 72.0) {
+            let g = Land.at(p.x, p.z).ground(p.x, p.z)
+            let kind = p.shape / 10000
+            let swims = kind == TABLE || kind == BRAIN_CORAL || kind == FAN || kind == SPONGES || kind == SEA_GRASS || kind == CLAM
+            assert !swims || g.y < -0.5
+            assert kind != ANTLERS || g.y < -0.5 || g.rock > 0.9
+            assert kind != DUNE_GRASS || g.y > 0.4
+        }
+    }
+}
+
+test "the same things stand there however the world is cut into squares" {
+    for k in 0..4i64 {
+        let (x, z) = place(k)
+        let whole = small_in(x, z, x + 48.0, z + 48.0)
+        let parts: u64 = 0
+        for q in 0..4 { parts += small_in(x + (q % 2).to_f64() * 24.0, z + (q / 2).to_f64() * 24.0, x + (q % 2).to_f64() * 24.0 + 24.0, z + (q / 2).to_f64() * 24.0 + 24.0).len() }
+        assert whole.len() == parts
+        let large = large_in(x - 100.0, z - 100.0, x + 100.0, z + 100.0).len()
+        assert large == large_in(x - 100.0, z - 100.0, x, z + 100.0).len() + large_in(x, z - 100.0, x + 100.0, z + 100.0).len()
+    }
+}
+
+test "most of the ground stays free" {
+    let free: f32 = 0.0
+    let all: f32 = 0.0
+    for k in 0..10i64 {
+        let (x, z) = place(k)
+        let things = small_in(x - 2.0, z - 2.0, x + 62.0, z + 62.0)
+        for q in 0..400i64 {
+            let px = x + 60.0 * rnd(q, k, 12).to_f64()
+            let pz = z + 60.0 * rnd(q, k, 13).to_f64()
+            all += 1.0
+            let taken = false
+            for p in things {
+                let r = 0.7 * p.size
+                let dx = (p.x - px).to_f32()
+                let dz = (p.z - pz).to_f32()
+                if dx * dx + dz * dz < r * r { taken = true }
+            }
+            if !taken { free += 1.0 }
+        }
+    }
+    let share = free / all
+    assert share > 0.60 && share < 0.95
+}
+
+test "every asset can be found within a short flight of the start" {
+    let there: [u32; 16] = [0; 16]
+    for p in large_in(-240.0, -240.0, 360.0, 360.0) { there[(p.shape / 10000).to_u64()] += 1 }
+    for p in small_in(-60.0, -60.0, 180.0, 180.0) { there[(p.shape / 10000).to_u64()] += 1 }
+    for k in 1..16 {
+        assert there[k] > 0
+    }
+}
+
+test "a thing keeps its outline over distance and gets simpler" {
+    for kind in 1..16u32 {
+        for number in [1u32, 2, 3, 4821] {
+            let last: u64 = 1000000
+            let tall: f32 = 0.0
+            let wide: f32 = 0.0
+            for lod in 0..3u32 {
+                let m = grow(kind, number, lod)
+                let n = m.faces.len() / 3
+                assert n > 5 && n < last && m.dots.len() < 60000
+                last = n
+                let hi: f32 = 0.0
+                let far: f32 = 0.0
+                for d in m.dots {
+                    assert d.pos.length_sq() < 4000.0
+                    hi = std.f32.max(hi, d.pos.y)
+                    far = std.f32.max(far, d.pos.x * d.pos.x + d.pos.z * d.pos.z)
+                }
+                far = std.f32.sqrt(far)
+                if lod == 0 {
+                    tall = hi
+                    wide = far
+                }
+                assert (hi / tall - 1.0).abs() < 0.25 && (far / wide - 1.0).abs() < 0.25
+            }
+        }
+    }
+}
+
+test "a boulder, a tower and a tree stop whoever flies into them, the air beside them does not" {
+    let met: [u32; 16] = [0; 16]
+    for p in large_in(-400.0, -400.0, 400.0, 400.0) {
+        let kind = p.shape / 10000
+        if kind == SPIRAL || kind == ARCH { continue }
+        met[kind.to_u64()] += 1
+        assert within(p.x, p.y.to_f64() + 1.5, p.z)
+        assert !within(p.x, p.y.to_f64() + 60.0, p.z)
+    }
+    assert met[TREE.to_u64()] > 3 && met[SMALL_TREE.to_u64()] > 3 && met[STACK.to_u64()] > 3
+}
+
+test "whoever lives in a shell gets out on foot and to the water" {
+    let found = homes(-600.0, -600.0, 600.0, 600.0)
+    assert found.len() > 5
+    for p in found {
+        let door = v3(std.f32.sin(p.turn), 0.0, std.f32.cos(p.turn))
+        let x = p.x + (door.x * 3.2).to_f64()
+        let z = p.z + (door.z * 3.2).to_f64()
+        assert !within(x, height(x, z).to_f64() + 0.6, z)
+        assert depth(x, z) < 1.0
+        let deep: f32 = 0.0
+        for k in 0..16 {
+            let d = around(k.to_f32() * 0.3927).scale(22.0)
+            deep = std.f32.max(deep, depth(p.x + d.x.to_f64(), p.z + d.z.to_f64()))
+        }
+        assert deep > 1.5
+    }
+}

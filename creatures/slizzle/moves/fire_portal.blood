@@ -1,0 +1,101 @@
+/// Fire Portal: a ring of fire opens before the snake, and another one far away. It slithers into the first and comes out of
+/// the second, still whole. Its tail is still here while its head is already there.
+///
+/// The caller is asked first: `Snake.gate` says where the snake would come out, and the caller answers whether that place is
+/// free and firm, and how high it lies. Scorchiss gets 25 metres far, Infernaconda 40.
+namespace slizzle_moves
+
+pub const PORTAL_FACTS: Facts = Facts { place: DASH, level: 15, cost: 0.34, hurt: 0, reach: 40.0, windup: 0.50, busy: 1.45, lasts: 2.0 }
+/// How far before the snake the ring opens, against how high it carries its head, and how long it takes to go through.
+const GATE_AHEAD: f32 = 1.5
+const PASSES: f32 = 0.95
+
+/// How wide the ring is, in metres.
+pub fn gate_wide(stage: u64) -> f32 { form(stage).rest * 0.74 }
+priv fn gate_ahead(stage: u64) -> f32 { form(stage).rest * GATE_AHEAD }
+
+/// How far the snake goes until its tail is through as well.
+priv fn whole_way(stage: u64) -> f32 { gate_ahead(stage) + form(stage).long * 0.92 }
+/// How much of that it has made.
+priv fn passed(t: f32) -> f32 { let k = sat((t - PORTAL_FACTS.windup) / PASSES); k * k * (1.6 - 0.6 * k) }
+
+/// Where the snake would come out if it went `far` metres in direction `yaw`, before the world has said how high it is there.
+/// It needs the ground from there on for its own length.
+pub fn Snake.gate(s: Snake, yaw: f32, far: f32) -> [f64; 3] {
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    let d = std.f32.min(far, form(s.stage).portal)
+    [s.x + (sn * d).to_f64(), s.y, s.z + (cs * d).to_f64()]
+}
+
+/// Whether the snake can come out there in the world `ask`: firm and free where it comes out and as far as it then slithers.
+/// Gives how high the ground is there.
+pub fn Snake.may_pass(s: Snake, yaw: f32, far: f32, ask: (f64, f64) -> Spot) -> Option<f32> {
+    let f = form(s.stage)
+    if f.portal <= 0.0 || clear(Snake { yaw, ..s }, yaw, gate_ahead(s.stage) + 0.3, ask) < gate_ahead(s.stage) { return .None }
+    let to = s.gate(yaw, far)
+    let spot = ask(to[0], to[2])
+    if spot.solid || !f.may_enter(spot.kind) { return .None }
+    let there = Snake { x: to[0], y: spot.height.to_f64(), z: to[2], yaw, ..s }
+    if clear(there, yaw, whole_way(s.stage) + SHY, ask) < whole_way(s.stage) + SHY { return .None }
+    .Some(spot.height)
+}
+
+/// Begins the portal. `height` is what `may_pass` said.
+pub fn Attack.open(before: Attack, s: Snake, yaw: f32, far: f32, height: f32) -> Attack {
+    let to = s.gate(yaw, far)
+    Attack { kind: FIRE_PORTAL, mark: before.mark + 1, from: [s.x, s.y, s.z], mouth: s.mouth(), yaw, at: to, far: whole_way(s.stage), by: [to[0] - s.x, height.to_f64() - s.y, to[2] - s.z] }
+}
+
+pub fn Attack.portal_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
+    let d = a.far * (passed(a.time) - passed(was))
+    s.slide(d, near.ground)
+    s.speed = if a.time < PORTAL_FACTS.windup { 0.0 } else { form(s.stage).speed * smooth(PORTAL_FACTS.windup, PORTAL_FACTS.windup + 0.2, a.time) }
+    s.wind = mix(s.wind, 0.30, 0.15)
+    // The foot of its neck goes through: from now on the snake stands on the other side, and its tail still lies on this one.
+    if !a.through && a.far * passed(a.time) >= gate_ahead(s.stage) {
+        a.through = true
+        s.shift(a.by)
+    }
+}
+
+/// Where the ring stands, on the side where the snake went in.
+pub fn Attack.ring(a: Attack, stage: u64) -> [f64; 3] {
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    let d = gate_ahead(stage)
+    [a.from[0] + (sn * d).to_f64(), a.from[1], a.from[2] + (cs * d).to_f64()]
+}
+
+/// The plane of the ring as rig/spine.blood wants it: nothing of the snake is drawn beyond it. `twin` is for the second
+/// picture of the snake, the part of it on the other side.
+pub fn Attack.plane(a: Attack, s: Snake, twin: bool) -> [f32; 4] {
+    if a.kind != FIRE_PORTAL || !a.on() { return [0.0; 4] }
+    let ring = a.ring(s.stage)
+    if a.through { for k in 0..3 { ring[k] += a.by[k] } }
+    let d = s.seen(ring).z
+    // Before the ring on the side where it goes in, behind it on the other one.
+    let side: f32 = if a.through == twin { 1.0 } else { -1.0 }
+    [0.0, 0.0, side, side * d]
+}
+
+pub fn portal_pose(t: f32) -> Posture {
+    let back = hill(0.05, 0.40, 0.48, 0.66, t)
+    let go = hill(0.48, 0.66, 1.30, 1.75, t)
+    Posture { high: 0.06 * back, ahead: -0.22 * back + 0.10 * go, pitch: 0.12 * back, hood: 0.15 * back - 0.45 * go, blaze: hill(0.0, 0.35, 1.3, 1.9, t), mouth: 0.4 * hill(0.1, 0.3, 0.4, 0.5, t) }
+}
+
+pub fn Attack.portal_show(a: Attack, s: Snake, mut l: Lights) {
+    let t = a.time
+    let wide = gate_wide(s.stage)
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    let ring = a.ring(s.stage)
+    // The first ring opens before the second one, and closes before it.
+    for k in 0..2 {
+        let late = k.to_f32() * 0.12
+        let open = smooth(0.06 + late, 0.42 + late, t) * (1.0 - smooth(1.42 + late, 1.72 + late, t))
+        let p = if k == 0 { ring } else { [ring[0] + a.by[0], ring[1] + a.by[1], ring[2] + a.by[2]] }
+        let mid = [p[0], p[1] + (wide * 0.92).to_f64(), p[2]]
+        l.add(Light { what: GATE, strong: open, time: t, seed: a.seed() + k.to_f32() * 3.0, at: mid, size: wide * open, way: [sn, 0.0, cs], more: wide * 0.42 })
+        l.add(Light { what: SCORCH, strong: open, time: t, seed: a.seed(), at: p, size: wide * 1.5 })
+        l.add(Light { what: SPARKS, strong: if t > 0.4 + late { 0.8 } else { 0.0 }, time: t - 0.4 - late, seed: a.seed() + k.to_f32(), at: mid, size: wide * 1.6 })
+    }
+}

@@ -1,0 +1,78 @@
+/// Its fire: strips on which the shader draws flames. They are see-through and come last.
+namespace slizzle
+
+/// One strip of flames along `line`, from its first to its last point. `way` says where the flames point at a place.
+/// `heat` is told to the shader: how the flames look, see `FLAME` in look/shaders.blood.
+priv fn Mesh.flames(mut c: Mesh, part: u8, heat: f32, pieces: u64, around: f32, line: f32 -> math.Vec3, way: f32 -> math.Vec3, low: f32, high: f32 -> f32, rise: f32 -> f32) {
+    let first = c.verts.len().to_u32()
+    let across: u64 = 6
+    for i in 0..=pieces {
+        let u = i.to_f32() / pieces.to_f32()
+        let p = line(u)
+        let d = unit3(way(u))
+        let h = high(u)
+        let ahead = line(std.f32.min(1.0, u + 0.01)).sub(line(std.f32.max(0.0, u - 0.01)))
+        let n = d.cross(ahead)
+        for k in 0..=across {
+            let v = k.to_f32() / across.to_f32()
+            // `around` is how long the strip is against the height of its flames, so that they are equally wide everywhere.
+            let _ = c.vertex(Vertex { pos: p.add(d.scale(mix(low, h, v))), normal: n, kind: FLAME, part, seed: heat, spot: v3(u * around / 8.0 - 1.0, v, h), leaf: [v, rise(u) / 0.6] })
+        }
+    }
+    let w = (across + 1).to_u32()
+    for i in 0..pieces.to_u32() {
+        for k in 0..across.to_u32() {
+            let a = first + i * w + k
+            c.tri(a, a + 1, a + w)
+            c.tri(a + 1, a + w + 1, a + w)
+        }
+    }
+}
+
+/// The middle of the ring of fire is the origin of its own part; the joints say where it floats.
+pub const HALO: f32 = 0.72
+
+/// The rim of the hood, from its top to its foot.
+priv fn Build.rim(b: Build, u: f32) -> math.Vec3 { b.skin(b.rim_at(u), std.f32.PI * 0.5) }
+priv fn Build.rim_at(b: Build, u: f32) -> f32 { mix(b.hood_from + 0.04, b.hood_to - 0.12, u) }
+priv fn ring(u: f32, r: f32) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(u * std.f32.TAU); v3(sn * r, cs * r, 0.0) }
+
+pub fn Mesh.fire(mut c: Mesh, b: Build, stage: u64) {
+    let tip = b.long
+    if stage == 0 {
+        // The coal at the tip of the tail burns: one drop of fire that always faces the viewer.
+        let first = c.verts.len().to_u32()
+        for i in 0..=8 { for e in [-1.0f32, 1.0] { let _ = c.vertex(Vertex { pos: v3(0.0, 0.0, -tip), normal: v3(0.0, 0.0, 1.0), kind: FLAME, part: BODY, seed: 1.0, spot: v3(e, i.to_f32() / 8.0, 0.2), leaf: [i.to_f32() / 8.0, 0.0] }) } }
+        for i in 0..8u32 { c.tri(first + i * 2, first + i * 2 + 1, first + i * 2 + 2); c.tri(first + i * 2 + 1, first + i * 2 + 3, first + i * 2 + 2) }
+        c.embers(5, 0.0, v3(0.0, 0.0, -tip - 0.02), 0.03)
+    }
+    if stage == 2 {
+        // Flames grow out of the rim of the hood.
+        for m in [1.0f32, -1.0] {
+            for back in [0.0f32, 0.022] {
+                c.flames(BODY, 0.0, 44, 6.4, { u => let p = b.rim(u); v3((p.x - 0.045) * m, p.y + back, p.z) }, { u => v3(m, 0.05, mix(0.75, -0.95, u)) }, 0.0, { u => 0.26 * (0.45 + 0.55 * std.f32.sin(std.f32.PI * sat(u * 0.9 + 0.06))) }, { u => b.rise(b.rim_at(u)) })
+            }
+        }
+        // And from the last part of the tail, on four sides.
+        for k in 0..4 {
+            let (sn, cs) = std.f32.sin_cos((k.to_f32() + 0.5) * std.f32.PI * 0.5)
+            c.flames(BODY, 0.0, 30, 6.0, { u => let s = mix(b.long * 0.86, b.long, u); let r = b.radius(s) * 0.86; v3(sn * r, cs * r, -s) }, { u => v3(sn, cs, -mix(0.9, 2.2, u)) }, 0.0, { u => mix(0.10, 0.26, step01(0.0, 0.5, u)) }, { _ => 0.0 })
+        }
+        // The ring: flames outward, and shorter ones inward.
+        c.flames(RING, 0.5, 96, 14.0, { u => ring(u, HALO) }, { u => ring(u, 1.0) }, -0.035, { _ => 0.215 }, { _ => 0.0 })
+        c.flames(RING, 0.5, 96, 14.0, { u => ring(u, HALO) }, { u => ring(u, -1.0) }, -0.035, { _ => 0.090 }, { _ => 0.0 })
+        c.embers(14, 1.0, v3(0.0, 0.0, 0.0), HALO)
+    }
+}
+
+/// Sparks: round a place on the tail, or all round the ring.
+priv fn Mesh.embers(mut c: Mesh, many: u64, ring: f32, at: math.Vec3, far: f32) {
+    for i in 0..many {
+        let (sn, cs) = std.f32.sin_cos(piece(i, 5) * std.f32.TAU)
+        let p = at.add(v3(sn * far, cs * far, 0.0))
+        let first = c.verts.len().to_u32()
+        for k in 0..4 { let _ = c.vertex(Vertex { pos: p, normal: v3(0.0, 0.0, 1.0), kind: EMBER, part: if ring > 0.5 { RING } else { BODY }, seed: piece(i, 6), leaf: [(k % 2).to_f32(), (k / 2).to_f32()] }) }
+        c.tri(first, first + 1, first + 2)
+        c.tri(first + 1, first + 3, first + 2)
+    }
+}

@@ -1,0 +1,173 @@
+// The page that shows an asset of Cinderscar from all sides: which versions, where they stand and where the camera is.
+// pieces.ts has them carved; what there is to see comes from biomes/cinderscar/gallery.blood.
+//
+//   ?ember-tree=4821            one version alone
+//   ?ember-tree=4821,77,1203    several side by side
+//   nothing                     leads to the biome's page, where all assets are
+
+(async () => {
+  const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+  const canvas = $<HTMLCanvasElement>('view'), field = $<HTMLInputElement>('number'), tags = $('tags'), note = $('note');
+  const /* Metres above the land, so that only sky is around. */ HIGH = 60, MOST = 9999, clamp = (a: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, a));
+  // Seen from here the sun stands behind the camera's left shoulder.
+  const START = { yaw: 2.0, tilt: .24, zoom: 1 }, eye = { ...START };
+  let made: Cinder.Workshop;
+  try { made = await window.CinderscarPieces({ canvas, base: './', mark: document.documentElement.dataset.mark! }); } catch (e) { console.error(e); note.textContent = 'This could not be drawn. ' + (e as Error).message; return; }
+  const { world } = made, { cam, Q, small } = world; window.cinderscar = world; cam.yaw = START.yaw;
+  let asset: Cinder.Asset, numbers: number[] = [], pieces: Cinder.Piece[] = [], many = false;
+
+  // Where everything stands. Seen from the camera, versions side by side keep their places when it turns, so each turns where it is.
+
+  const spots: { p: Cinder.Piece; x: number; y: number; z: number; low: number }[] = [], box = { r: 1, lo: 0, hi: 1, cols: 1, rows: 1, wide: 1, high: 1 };
+  const below = (p: Cinder.Piece) => p.asset.how === 'land' ? 5 : p.asset.how === 'tile' ? p.r * 1.3 : Math.max(p.r * .12, -p.lo);
+  const arrange = () => {
+    const wide = canvas.clientWidth > canvas.clientHeight, n = pieces.length;
+    box.r = Math.max(...pieces.map(p => p.r * (p.asset.how === 'tile' ? 1.5 : 1))); box.hi = Math.max(...pieces.map(p => p.hi)); box.lo = Math.max(...pieces.map(below));
+    box.cols = n === 1 ? 1 : canvas.clientWidth > canvas.clientHeight * 1.8 ? 6 : wide ? 3 : 2; box.rows = Math.ceil(n / box.cols);
+    const t = eye.tilt, sn = Math.sin(t), cs = Math.cos(t), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    box.wide = box.r * 2.15; box.high = (box.hi + box.lo) * cs + 2 * box.r * Math.abs(sn) + (n > 1 ? .3 * box.r : 0); spots.length = 0;
+    pieces.forEach((p, i) => {
+      // Rows climb away from the camera, square to its view.
+      const row = Math.floor(i / box.cols), inRow = Math.min(box.cols, n - row * box.cols), a = (i % box.cols - (inRow - 1) / 2) * box.wide, b = ((box.rows - 1) / 2 - row) * box.high;
+      spots.push({ p, x: cy * a + sy * sn * b, y: HIGH + cs * b, z: sy * a - cy * sn * b, low: below(p) });
+    });
+  };
+  const step = () => {
+    if (!pieces.length) return; keysTurn(); arrange();
+    const W = canvas.clientWidth, H = canvas.clientHeight, top = document.querySelector('header')!.getBoundingClientRect().bottom, bottom = document.querySelector('footer')!.getBoundingClientRect().top, free = Math.max(80, bottom - top);
+    // The camera's own opening angle, as `look` in view.blood has it for this shape of window.
+    const tan = world.uni()[23] || .6, high = box.rows * box.high, wide = box.cols * box.wide;
+    const fit = Math.max(high / 2 / (tan * free / H), wide / 2 / (tan * W / H)) * 1.06 + box.r * .6, d = Math.max(.2, fit * eye.zoom), shift = ((top + bottom) / 2 - H / 2) / (H / 2) * tan * d;
+    const cs = Math.cos(eye.tilt), sn = Math.sin(eye.tilt), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), mid = (box.hi - box.lo) / 2; cam.pitch = -eye.tilt;
+    // Back along the view, then up by what the buttons cover.
+    cam.x = -sy * cs * d + sy * sn * shift; cam.y = HIGH + mid + sn * d + cs * shift; cam.z = cy * cs * d - cy * sn * shift;
+    made.shown.splice(0, 9, ...spots);
+  };
+
+  // Words and numbers
+
+  const count = (n: number) => Math.round(n).toLocaleString('en');
+  const metres = (m: number) => m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(m < 10 ? 1 : 0)} m`;
+  let gaps: number[] = [], last = 0, renewed = 0;
+  const tell = () => {
+    const now = performance.now(); if (last && now - last < 1000) gaps.push(now - last); last = now;
+    if (now - renewed < 500 || !gaps.length) return;
+    renewed = now;
+    const fps = 1000 * gaps.length / gaps.reduce((a, b) => a + b, 0); gaps = [];
+    const facts = [`${fps.toFixed(0)} fps`, `${count(world.drawn.triangles)} triangles in view`];
+    const p = pieces[0];
+    if (pieces.length === 1 && p.there) facts.push(`${count(p.forms.find(f => f.state === 2)!.triangles)} for it alone${p.asset.how === 'shape' ? ', up close' : ''}`, `${metres(p.hi)} tall`);
+    const sharp = canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 3); if (sharp < .98) facts.push(`${Math.round(sharp * 100)}% resolution`);
+    if (world.growing) facts.push('growing');
+    $('facts').textContent = facts.join(' · ');
+  };
+  const label = () => {
+    if (!tags.childElementCount) return;
+    const m = world.uni(), W = canvas.clientWidth, H = canvas.clientHeight;
+    spots.forEach((s, i) => {
+      const x = s.x - cam.x, y = s.y - s.low * 1.25 - cam.y, z = s.z - cam.z, w = m[3] * x + m[7] * y + m[11] * z + m[15], tag = tags.children[i] as HTMLElement; if (!tag) return;
+      const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W, py = (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * H;
+      tag.hidden = w <= 0; tag.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%)`;
+    });
+  };
+
+  // Choosing
+
+  const random = () => 1 + Math.floor(Math.random() * MOST);
+  const some = (n: number) => { const s = new Set<number>(); while (s.size < n) s.add(random()); return [...s]; };
+  const address = () => `?${asset.word}=${numbers.join(',')}`;
+  const show = (a: Cinder.Asset, list: number[], push = true) => {
+    const other = a !== asset;
+    asset = a; numbers = list; many = list.length > 1; 
+    if (push) history.pushState({ deep: (history.state?.deep ?? 0) + 1 }, '', address() + location.hash);
+    pieces = list.map(n => made.grow(a, n));
+    if (other) Object.assign(eye, START, { tilt: a.how === 'land' ? .42 : START.tilt });
+    eye.zoom = 1; cam.yaw = other ? START.yaw : cam.yaw;
+    document.title = `${name()} · Cinderscar · Claws of Blood`; $('title').textContent = name();
+    tags.replaceChildren(...(pieces.length > 1 ? pieces.map(p => {
+      const b = document.createElement('button'); b.textContent = String(p.number); b.onclick = () => show(p.asset, [p.number]); return b;
+    }) : []));
+    field.value = many ? '' : String(list[0] ?? ''); field.placeholder = 'Number';
+    $('many').setAttribute('aria-pressed', String(many)); $('random').setAttribute('aria-label', many ? 'Six random versions' : 'A random version');
+    ($('back') as HTMLButtonElement).disabled = !history.state?.deep;
+    const own = $('own'); own.hidden = !a.own.length; own.replaceChildren();
+    if (!own.hidden) {
+      own.append('In the land:');
+      for (const n of a.own) { const b = document.createElement('button'); b.textContent = String(n); b.setAttribute('aria-pressed', String(!many && list[0] === n)); b.onclick = () => show(a, [n]); own.append(b); }
+    }
+    $<HTMLAnchorElement>('back-to').href = `../${a.word}/`;
+  };
+  const name = () => many ? `${asset.name}, ${numbers.length} versions` : `${asset.name} ${numbers[0]}`;
+  const read = () => {
+    for (const [word, value] of new URLSearchParams(location.search)) {
+      const a = made.assets.find(q => q.word === word); if (!a) continue;
+      const list = [...new Set(value.split(',').map(v => parseInt(v, 10)).filter(v => v >= 1 && v <= MOST))].slice(0, 6);
+      return show(a, list.length ? list : [a.own[0] ?? random()], false);
+    }
+    location.replace('../');
+  };
+  const open = () => {
+    $('random').onclick = () => show(asset, some(many ? 6 : 1));
+    $('many').onclick = () => many ? show(asset, [numbers[0]]) : show(asset, [numbers[0], ...some(6).filter(n => n !== numbers[0]).slice(0, 5)]);
+    $('back').onclick = () => history.back();
+    const typed = () => { const n = parseInt(field.value, 10); if (n >= 1 && n <= MOST) { if (many || n !== numbers[0]) show(asset, [n]); } else field.value = many ? '' : String(numbers[0]); };
+    field.onfocus = () => field.select();
+    field.onchange = typed; field.onkeydown = e => { if (e.key === 'Enter') field.blur(); };
+    let quiet = 0;
+    $('copy').onclick = async () => {
+      const b = $('copy'); clearTimeout(quiet);
+      try { await navigator.clipboard.writeText(`${name()}: ${new URL(address(), location.href)}`); b.textContent = 'Copied'; } catch { b.textContent = 'Not allowed'; }
+      quiet = setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+    };
+    addEventListener('popstate', read);
+    read();
+  };
+
+  // Touch, mouse and keys
+
+  const fingers = new Map<number, { x: number; y: number }>(); let apart = 0, went = 0;
+  const turn = (dx: number, dy: number) => { cam.yaw -= dx * .008; if (pieces.length === 1) eye.tilt = clamp(eye.tilt + dy * .006, -.5, 1.45); };
+  const zoom = (k: number) => { eye.zoom = clamp(eye.zoom * k, .12, 3); };
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); if (!fingers.size) went = 0; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) apart = spread(); if (document.activeElement === field) field.blur(); });
+  canvas.addEventListener('pointermove', e => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; went += Math.hypot(dx, dy);
+    if (fingers.size === 1) turn(dx, dy); else if (fingers.size === 2) { const now = spread(); zoom(apart / Math.max(1, now)); apart = now; went = 99; }
+  });
+  const lift = (e: PointerEvent) => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (fingers.size === 2) apart = spread();
+    if (e.type !== 'pointerup' || fingers.size || went > 8 || pieces.length < 2) return;
+    // A tap beside a number opens it as well.
+    let best = 90, hit = -1;
+    [...tags.children].forEach((t, i) => { const r = t.getBoundingClientRect(), d = Math.hypot(r.x + r.width / 2 - e.clientX, (r.y - 40 - e.clientY) * .7); if (d < best) { best = d; hit = i; } });
+    if (hit >= 0) show(pieces[hit].asset, [pieces[hit].number]);
+  };
+  canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .0015))); }, { passive: false });
+  const held = new Set<string>();
+  canvas.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code.startsWith('Arrow') || e.key === '+' || e.key === '-') { held.add(e.key); e.preventDefault(); }
+    else if (e.code === 'Space' && !e.repeat) { e.preventDefault(); show(asset, some(many ? 6 : 1)); }
+  });
+  addEventListener('keyup', e => held.delete(e.key)); addEventListener('blur', () => held.clear());
+  function keysTurn() {
+    if (!held.size) return;
+    const on = (k: string) => held.has(k) ? 1 : 0;
+    turn((on('ArrowRight') - on('ArrowLeft')) * 4, (on('ArrowDown') - on('ArrowUp')) * 4); zoom(1 - .02 * (on('+') - on('-')));
+  }
+
+  open(); step(); world.ready = true; if (location.hash === '#hold') { note.remove(); Object.assign(world, { step }); return; }
+  let before = 0, slow = 0;
+  const tick = (now: number) => {
+    requestAnimationFrame(tick); const gap = before ? now - before : 16; before = now; world.clock += Math.min(.1, gap / 1000);
+    // Fewer pixels when pictures keep coming late.
+    if (gap < 250) slow = slow * .96 + gap * .04; if (slow > 26 && Q.scale > .6) { Q.scale *= .85; slow = 16; }
+    const r = Math.min(small ? 1.76 : 2, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    step(); world.draw(w, h); label(); tell(); note.hidden = pieces.some(p => p.there);
+  };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); note.hidden = false; note.textContent = 'The graphics driver reset. Reload the page to come back.'; });
+  requestAnimationFrame(tick);
+})();

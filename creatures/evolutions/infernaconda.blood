@@ -1,0 +1,43 @@
+/// Scorchiss becomes Infernaconda. It lowers its head and shuts its eyes. A circle burns into the rock round it, then a pillar
+/// of fire breaks out of the ground and swallows it. In the pillar something far larger rises. The pillar sinks, a last ring
+/// of it stays and floats behind its horns, the hood spreads, and it opens its mouth for a first roar without a sound.
+namespace evolutions
+
+const INFERNACONDA_SECONDS: f32 = 8.8
+/// How much taller Infernaconda carries its head than Scorchiss.
+const TOWERS: f32 = 1.353
+/// When the pillar breaks out, when it sinks, and when the ring lights behind the head.
+const ERUPTS: f32 = 2.3
+const SINKS: f32 = 5.0
+const CROWNED: f32 = 5.7
+
+priv fn infernaconda(t: f32) -> Moment {
+    let grown = ramp(3.3, 5.0, t)
+    let size = mix(1.0, TOWERS, grown)
+    let heat = ramp(2.3, 3.2, t) * (1.0 - ramp(5.1, 6.4, t))
+    let there = ramp(3.4, 4.8, t)
+    let low = ramp(0.5, 1.8, t) * (1.0 - ramp(3.6, 5.6, t))
+    let roar = ramp(6.0, 6.35, t) * (1.0 - ramp(7.2, 7.9, t))
+    let held = Held {
+        high: -0.30 * low + 0.06 * roar, ahead: 0.10 * low + 0.05 * roar
+        pitch: -0.50 * low + 0.24 * roar, lean: 0.05 * roar * std.f32.sin(t * 9.0)
+        blaze: ramp(0.6, 2.0, t) * (1.0 - ramp(6.6, 8.2, t)), mouth: 0.95 * roar
+        ring: -1.0 + spring(t - CROWNED, 7.0, 4.5)
+    }
+    let blink = ramp(0.9, 1.4, t) * (1.0 - ramp(5.5, 5.9, t))
+    let old = Stance { there: 1.0 - there, heat, size, charge: held.blaze, blink, rig: posture(Held { hood: -0.80 * ramp(0.6, 1.8, t), ..held }) }
+    let new = Stance { there, heat, size: size / TOWERS, charge: held.blaze, blink, rig: posture(Held { hood: -0.90 + 0.90 * spring(t - CROWNED, 7.0, 3.6), ..held }) }
+    // The circle, then the pillar: three walls of fire, one inside the other.
+    let up = ramp(ERUPTS, ERUPTS + 0.45, t) * (1.0 - ramp(SINKS, SINKS + 1.0, t))
+    let lit = ramp(1.1, 1.9, t) * (1.0 - ramp(SINKS + 0.4, SINKS + 1.3, t))
+    let wall = Blaze { at: -0.04, wide: mix(1.45, 1.12, ramp(1.2, ERUPTS, t)) * mix(1.0, 1.10, grown), tall: 0.22 + 2.9 * up, strong: lit, lean: mix(0.35, -0.16, up) }
+    let inner = Blaze { wide: wall.wide * 0.90, tall: 0.14 + 3.3 * up, ..wall }
+    let core = Blaze { wide: wall.wide * 1.10, tall: 0.10 + 1.6 * up, strong: up, lean: mix(0.35, 0.10, up), ..wall }
+    let shake = if t < ERUPTS { 0.0 } else { std.f32.exp((ERUPTS - t) * 4.0) * std.f32.sin((t - ERUPTS) * 45.0) * ramp(ERUPTS, ERUPTS + 0.06, t) }
+    Moment {
+        old, new
+        far: mix(5.9, 9.4, ramp(1.6, 4.6, t)), high: mix(0.70, 1.16, ramp(1.8, 4.8, t)) + 0.030 * shake, round: 0.40 * std.f32.sin(std.f32.PI * ramp(0.0, 7.6, t)), above: 0.06
+        glow: 0.25 * held.blaze + 0.75 * std.f32.max(heat, up)
+        fx: burning(ramp(0.4, 1.2, t) * (1.0 - ramp(2.4, 3.2, t)), t - CROWNED, 0.72 * size, 0.95 * size, mix(0.72, 1.15, grown), [wall, inner, core])
+    }
+}

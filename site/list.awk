@@ -1,7 +1,7 @@
 # Writes the pages that are made from tables alone: the index of everything below the address `here`, or the entry of one
 # creature, biome or asset. Used by build.sh. Their look is site/look.css. FACTS is what `play.facts.main` prints. `mark` and
-# `forest` change with the files that draw the creatures and the biome, so that no old one is taken from the cache.
-#   awk -v here=assets -v mark=1 -v forest=1 -f site/list.awk FACTS PAGES
+# those in `marks`, one for each biome, change with the files that draw them, so that no old one is taken from the cache.
+#   awk -v here=assets -v mark=1 -v marks="voltwood=1 other=1" -f site/list.awk FACTS PAGES
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 function safe(s) { gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/"/, "\\&quot;", s); return s }
 function up(n,  s) { s = ""; while (n-- > 0) s = s "../"; return s }
@@ -16,7 +16,7 @@ function row(address, words, more) { return "<a class=\"row on-to\" href=\"" saf
 # What draws an entry, for site/live.ts: a creature by its folder, a biome by the asset that stands for it, an asset by its first number.
 function shows(i, number,  biome) {
   if (from[i] == "creature") { painter["creature"] = 1; return "creature:" last_part(at[i]) }
-  biome = from[i] == "biome" ? at[i] : above(at[i]); painter["biome"] = biome
+  biome = from[i] == "biome" ? at[i] : above(at[i]); biomes[biome] = 1
   return last_part(biome) ":" (from[i] == "biome" ? more[i] : last_part(at[i]) ":" (number == "" ? first(i) : number))
 }
 function first(i,  n) { split(more[i], n, ","); return n[1] }
@@ -35,16 +35,18 @@ function begin() {
   print "<link rel=\"apple-touch-icon\" href=\"" up(depth) "apple-touch-icon.png\">\n<meta name=\"theme-color\" content=\"#050d26\">"
   print "<link rel=\"stylesheet\" href=\"" up(depth) "look.css\">\n</head>\n<body class=\"list\">\n<main>"
 }
-function end(  from) {
+function end(  from, key, i) {
   print "</main>\n<script src=\"" up(depth) "look.js\"></script>\n<script>Look.page(document.querySelector('main'));</script>"
   print "<script src=\"" up(depth) "live.js?" mark "\"></script>"
   if ("creature" in painter) {
     from = up(depth) "assets/creatures/live/"
     print "<script>const FORMS = {};</script>\n<script src=\"" from "form.js?" mark "\"></script>\n<script src=\"" from "live.js?" mark "\"></script>"
   }
-  if ("biome" in painter) {
-    from = up(depth) painter["biome"] "/parts/"
-    print "<script>const SHOW = 'assets', BASE = '" from "', MARK = '" forest "';</script>\n<script src=\"" from "pieces.js?" forest "\"></script>\n<script src=\"" from "tiles.js?" forest "\"></script>"
+  # Only the biomes this page shows. The scripts of Voltwood still ask the page where they are; those of others find it out themselves.
+  for (i = 1; i <= rows; i++) if (at[i] in biomes) {
+    key = last_part(at[i]); from = up(depth) at[i] "/parts/"
+    if (key == "voltwood") print "<script>const SHOW = 'assets', BASE = '" from "', MARK = '" mark_of[key] "';</script>"
+    print "<script src=\"" from "pieces.js?" mark_of[key] "\"></script>\n<script src=\"" from "tiles.js?" mark_of[key] "\"></script>"
   }
   print "</body>\n</html>"
 }
@@ -105,7 +107,7 @@ function entry(  key, b, i, n, steps, numbers, look) {
   end()
 }
 
-BEGIN { FS = "|"; depth = split(here, _, "/") }
+BEGIN { FS = "|"; depth = split(here, _, "/"); for (n = split(marks, _, " "); n > 0; n--) { split(_[n], pair, "="); mark_of[pair[1]] = pair[2] } }
 /^[ \t]*(#|$)/ { next }
 FNR == NR {
   key = trim($1); what = trim($3)

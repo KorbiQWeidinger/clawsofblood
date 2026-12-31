@@ -2,6 +2,11 @@
 
 How a biome is made, using Voltwood as the example. The steps to follow are in the skill `build-biome`.
 
+Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` with its own package, pages and assets. It is not in the game yet. Its rules are in `land_tests.blood`:
+- The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
+- Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
+- Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
+
 ## Folders
 
     biomes/voltwood/          one Blood package and the page of the endless forest
@@ -20,7 +25,7 @@ How a biome is made, using Voltwood as the example. The steps to follow are in t
     biomes/voltwood/parts/    the page that shows one asset, and the live tiles of the index
     biomes/voltwood/island/   one small island, to look at things closely
 
-A second biome gets the same folders. Its addresses are lines in `site/pages.txt`:
+A new biome gets the same folders. Its addresses are lines in `site/pages.txt`:
 
     assets/biomes/y | biome | Y | A sentence or two about it. | | 2 | Its kind | the asset that stands for it, such as island:4
     assets/biomes/y/3d | biomes/y | Y in 3D | What it shows. |
@@ -95,3 +100,24 @@ A biome never knows which creature is in it. `play/land.blood` puts the two toge
 - If the camera's rock differs from the drawn rock, there are invisible walls.
 - Draw calls slow the phone down like triangles do. Shapes share a few large blocks of memory, and one call draws many.
 - Several pages load the same module. After a change, look at all of them.
+
+## Coralmere
+
+The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture is `inspiration.png`, picked by Korbi on 30 December 2026. It is a package of its own and takes nothing from Voltwood; `kit.blood` and the form of `Mesh` began as copies.
+
+| Rule | Where it lives |
+|---|---|
+| The sea stands at height 0, the ground has one height everywhere, and what stands over open space is a thing, not ground. | `land.blood` |
+| Four ways over the sand lead away from the start, and most islands are linked. They are dry, never steep, and nothing solid stands on them, so that somebody who can't enter water gets around. | `bar`, `groves`, tests |
+| A pool is closed in by its rim, because rims follow lines of equal height. Water runs over it only as a fall. | `Rise.cut`, test |
+| A tree gets dry ground around it, between the ways. | `groves` |
+| Corals need rock, water and light; sponges live deeper; sea fans stand at the edge of blue holes; antler coral also grows where a pool splashes. | `wants`, test |
+| 60 to 95% of the ground has nothing standing on it. | test |
+| A thing keeps its outline over distance. | test |
+
+What a creature can ask: `coralmere_floor`, `_water`, `_depth`, `_within`, `_rising`, `_homes` (the empty shells) and `_stands`, all in `root.blood`. Rocks and trunks are tested with the function that also shapes them (`inside`).
+
+How it is drawn (`host.ts`): solid things and the sky first, then a copy of that picture. The water looks at the copy to bend and mirror it, so there is no second drawing of the world. Under water the same surface is drawn from below, and light sinks into blue in `through`. The page of the endless sea (`world.ts`), the page of one asset and the tiles all call the same `Coralmere(canvas, …)`; nothing in it knows the page. One thing alone, or one island cut out of the sea, is a `Scene`.
+
+- A sheet of water has no thickness: when the camera is within 22 cm of it, it is moved above or below.
+- Shares of land and sea are tested. After a change to `land.blood` that makes one island steeper, the ways are the first test to fail.
