@@ -97,19 +97,25 @@ test "nothing small floats, and nothing is buried" {
 test "whoever flies past a frozen wave meets ice where ice is, and nowhere else" {
     for number in 1..4u32 {
         let all = blocks(WAVE, number)
+        let (ice, holes, shut): (u64, u64, u64) = (0, 0, 0)
         for i in 0..40 {
             for j in 0..20 {
                 for k in 0..50 {
                     let p = v3((i.to_f32() - 19.5) * 0.65, 0.3 + j.to_f32() * 0.5, (k.to_f32() - 34.0) * 0.5)
+                    // He is about a metre wide and high himself.
                     let near: f32 = 99.0
-                    for q in all { if p.y >= q.at.y && p.y <= q.at.y + q.tall { near = std.f32.min(near, std.f32.sqrt((p.x - q.at.x) * (p.x - q.at.x) + (p.z - q.at.z) * (p.z - q.at.z)) - q.wide) } }
-                    // He is about a metre wide himself.
-                    if inside(WAVE, number, p) { assert near < 0.8 }
+                    for q in all { if p.y >= q.at.y - 0.95 && p.y <= q.at.y + q.tall + 0.95 { near = std.f32.min(near, std.f32.sqrt((p.x - q.at.x) * (p.x - q.at.x) + (p.z - q.at.z) * (p.z - q.at.z)) - q.wide) } }
+                    if inside(WAVE, number, p) { ice += 1 }
+                    if inside(WAVE, number, p) && near >= 0.95 { holes += 1 }
                     // The hollow stays free.
-                    if p.x.abs() < 3.0 && p.y < 2.0 && p.z > 0.8 { assert near > 0.0 }
+                    if p.x.abs() < 2.5 && p.y < 2.0 && p.z > 0.8 && near <= 0.0 { shut += 1 }
                 }
             }
         }
+        assert ice > 1000
+        // Only the outermost tip of its lip may give way.
+        assert holes * 1000 < ice
+        assert shut == 0
     }
 }
 

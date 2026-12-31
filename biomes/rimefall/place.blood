@@ -208,12 +208,15 @@ priv fn Land.wants(l: Land, kind: u32, g: Ground, x: f64, z: f64, roll: f32) -> 
 }
 
 /// Everything smaller whose middle lies in a rectangle.
-pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false) }
+pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false, large_in(x0 - KEEP, z0 - KEEP, x1 + KEEP, z1 + KEEP)) }
 
-priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
+/// How far a large thing can keep smaller ones away.
+const KEEP: f64 = 17.0
+
+/// Those smaller things, or only the firm ones. `tall` are the large ones in the rectangle and at least [[KEEP]] around it.
+priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool, tall: Vec<Stand>) -> Vec<Stand> {
     let out: Vec<Stand> = []
     let l = Land.near(x0 - 4.0, z0 - 4.0, x1 + 4.0, z1 + 4.0)
-    let tall = large_in(x0 - 17.0, z0 - 17.0, x1 + 17.0, z1 + 17.0)
     for (kind, apart) in LOTS {
         if firm && kind != BOULDER && kind != BLOCK_OF_ICE { continue }
         let s = WORLD + 900 + kind * 11
@@ -259,8 +262,9 @@ pub fn within(x: f64, y: f64, z: f64) -> bool {
     if y > -0.75 && y < ICE.to_f64() && l.ice(x, z) { return true }
     if l.in_fall(x, y, z) { return true }
     let h = y.to_f32()
-    for p in large_in(x - 22.0, z - 22.0, x + 22.0, z + 22.0) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
-    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    let tall = large_in(x - 22.0, z - 22.0, x + 22.0, z + 22.0)
+    for p in tall { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
+    for p in chosen(x - 3.0, z - 3.0, x + 3.0, z + 3.0, true, tall) { if inside(p.shape / 10000, p.shape % 10000, p.from(x, h, z)) { return true } }
     false
 }
 
@@ -292,8 +296,9 @@ pub const SUMMIT: f32 = 120.0
 /// What nobody flies through in a rectangle: trunks, needles, arches, frozen waves, boulders, blocks of ice and frozen falls.
 pub fn pillars_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<border.Pillar> {
     let out: Vec<border.Pillar> = []
-    let all = large_in(x0, z0, x1, z1)
-    for p in chosen(x0, z0, x1, z1, true) { all.push(p) }
+    let tall = large_in(x0 - KEEP, z0 - KEEP, x1 + KEEP, z1 + KEEP)
+    let all = chosen(x0, z0, x1, z1, true, tall)
+    for p in tall { if p.lies_in(x0, z0, x1, z1) { all.push(p) } }
     for p in all {
         let (sn, cs) = std.f32.sin_cos(p.turn)
         for q in blocks(p.shape / 10000, p.shape % 10000) {

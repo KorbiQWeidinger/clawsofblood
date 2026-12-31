@@ -866,17 +866,21 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
         WAVE => {
             // Slice by slice from one end to the other and from the ground up, wherever there is ice.
             let w = wave_of(number)
-            let high: f32 = 1.5
-            for i in 0..15 {
-                let u = (i.to_f32() - 7.0) / 7.6
-                for j in 0..8 {
+            let high: f32 = 1.0
+            for i in 0..17 {
+                let u = (i.to_f32() - 8.0) / 8.4
+                for j in 0..13 {
                     let y = j.to_f32() * high
                     let z = w.cut(u, y + high * 0.5)
+                    // The tip of the lip may end within a slice.
+                    let low = w.cut(u, y + high * 0.95)
+                    if low.len() > z.len() { z = low }
                     for k in 0..z.len() / 2 {
                         let long = z[2 * k + 1] - z[2 * k]
                         let r = std.f32.clamp(long * 0.5, 0.9, 1.8)
-                        let n = std.f32.ceil(long / (r * 1.7)).to_i64()
-                        for q in 0..n { out.push(Block { at: v3(u * w.wide, y, z[2 * k] + long * (q.to_f32() + 0.5) / n.to_f32()), tall: high, wide: r, top: r }) }
+                        let room = std.f32.max(0.0, long - 2.0 * r)
+                        let n = std.f32.ceil(room / (r * 1.6)).to_i64()
+                        for q in 0..=n { out.push(Block { at: v3(u * w.wide, y, z[2 * k] + long * 0.5 + room * (if n == 0 { 0.0 } else { q.to_f32() / n.to_f32() - 0.5 })), tall: high, wide: r, top: r }) }
                     }
                 }
             }
