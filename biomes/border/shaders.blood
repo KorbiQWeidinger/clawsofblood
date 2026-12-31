@@ -6,7 +6,7 @@ namespace border
 /// How bright a biome paints, measured in Voltwood's numbers: what its film multiplies with, by Voltwood's 2.1.
 const UNITS: [str; 5] = ["1.", ".438", "1.048", ".533", ".295"]
 /// How much of its `dome` a biome gives its surfaces.
-const FILLS: [str; 5] = ["2.1", ".92", "1.75", "1.02", "1.12"]
+const FILLS: [str; 5] = ["2.1", ".92", "1.75", "1.02", "1.42"]
 /// What the light from the sun or moon is called in the shaders of a biome, and where it comes from.
 const LIGHTS: [str; 5] = ["MOONLIGHT", "SUNLIGHT", "SUNLIGHT", "SUNLIGHT", "SUNLIGHT"]
 const WAYS: [str; 5] = ["MOON", "SUN", "SUN", "SUN", "SUN"]
@@ -39,7 +39,7 @@ vec3 fill1(vec3 n){ return mix(vec3(.005,.007,.009),vec3(.062,.099,.120),smooths
 vec3 fill2(vec3 n){ return (mix(vec3(.20,.18,.17),vec3(.27,.36,.49),smoothstep(-.6,1.,n.y))+vec3(.20,.12,.06)*sat(dot(n,normalize(vec3(WAY2.x,0.,WAY2.z)))))*.403; }
 vec3 fill3(vec3 n){ float side=dot(normalize(n.xz+1e-4),normalize(WAY3.xz))*(1.-abs(n.y)); return (mix(vec3(.016,.010,.014),vec3(.125,.085,.130),smoothstep(-.8,1.,n.y))+vec3(.085,.028,.016)*sat(side*.5+.3)*smoothstep(-.6,.3,n.y))*1.834; }
 vec3 fill4(vec3 n){ vec3 c=mix(vec3(.096,.114,.215),vec3(.185,.235,.420),smoothstep(-.7,1.,n.y)); return (c+vec3(.130,.060,.075)*pow(sat(dot(n,normalize(vec3(WAY4.x,0.,WAY4.z)))*.6+.4),2.)+vec3(.005,.050,.045)*sat(n.y))*.544; }
-vec3 fill5(vec3 n){ return mix(vec3(.42,.27,.19),vec3(.44,.57,.82),smoothstep(-.75,.9,n.y))*.330; }
+vec3 fill5(vec3 n){ return mix(vec3(.42,.27,.19),vec3(.44,.57,.82),smoothstep(-.75,.9,n.y))*.419; }
 vec3 bFill(vec3 n){ vec3 c=vec3(0.); if(S1>0.) c+=S1*fill1(n); if(S2>0.) c+=S2*fill2(n); if(S3>0.) c+=S3*fill3(n); if(S4>0.) c+=S4*fill4(n); if(S5>0.) c+=S5*fill5(n); return c; }
 // The sky of each biome without its clouds, as far as haze and water need it.
 vec3 far1(vec3 d){ float m=sat(dot(d,WAY1)); return vec3(.013,.024,.031)*(1.+.35*d.y)+vec3(.040,.060,.070)*pow(m,4.)+B[26].w*vec3(.10,.15,.20)*(.35+.65*sat(dot(d,B[26].xyz))); }
@@ -72,14 +72,20 @@ vec4 air3(vec3 rel,float dist,vec3 d){
 float haze4(vec3 rel,float dist){ float mean=exp(-max(EYE.y+rel.y*.5,0.)*.030); return max(1.-exp(-max(dist-30.,0.)*(.00045+.00135*mean)),smoothstep(560.,850.,dist)); }
 vec4 air5(vec3 rel,float dist,vec3 d){
   float a=max(EYE.y,0.)/26., b=max(EYE.y+rel.y,0.)/26., dy=b-a, m=abs(dy)>.01?(exp(-a)-exp(-b))/dy:exp(-a);
-  return vec4(haze5(d),max(1.-exp(-max(dist-14.,0.)*(.0011+.0024*m)),smoothstep(760.,1080.,dist)));
+  return vec4(haze5(d),max(1.-exp(-max(dist-45.,0.)*(.0009+.0019*m)),smoothstep(760.,1080.,dist)));
 }
-#ifndef HAZE4
-#define HAZE4(d) far4(d)
-#endif
 #ifndef HAZE2
 #define HAZE2(d) far2(d)
 #endif
+// Where every land ends in haze: the one colour that land, water and sky all fade into at the horizon.
+vec3 end4(vec3 d){ vec2 q=normalize(vec2(-d.z,d.x)+1e-5); float x=q.x, y=q.y; return vec3(0.1706,0.1230,0.1900)+vec3(0.0798,0.0321,0.0028)*x+vec3(0.0352,0.0129,-0.0003)*y+vec3(0.0257,0.0097,-0.0007)*(x*x-y*y)+vec3(0.0343,0.0145,0.0015)*2.*x*y; }
+vec3 bEnd(vec3 d){
+  d=normalize(vec3(d.x,0.,d.z)+vec3(1e-5,0.,0.)); vec3 c=vec3(0.);
+  if(S1>0.) c+=S1*air1(d*900.,900.,d).rgb; if(S2>0.) c+=S2*far2(vec3(d.x,.015,d.z)); if(S3>0.) c+=S3*air3(d*900.,900.,d).rgb; if(S4>0.) c+=S4*end4(d); if(S5>0.) c+=S5*haze5(d); return c;
+}
+"""
+
+const MIXTURE: str = """
 // How bright a day it is, measured by what the biome that is drawing has alone.
 float bLevel(){ vec3 up=vec3(0.,1.,0.); return dot(bFill(up)+.35*bLight(),vec3(1.))/dot(MYFILL(up)+.35*MYLIGHT,vec3(1.)); }
 vec4 bAir(vec3 rel){
@@ -90,10 +96,12 @@ vec4 bAir(vec3 rel){
   if(S1>0.){ f=air1(rel,dist,d); f.a*=S1; c+=f.rgb*f.a; a+=f.a; }
   if(S2>0.){ f=vec4(HAZE2(vec3(d.x,max(d.y,.015),d.z)),haze2(rel,dist)*S2); c+=f.rgb*f.a; a+=f.a; }
   if(S3>0.){ f=air3(rel,dist,d); f.a*=S3; c+=f.rgb*f.a; a+=f.a; }
-  if(S4>0.){ f=vec4(HAZE4(vec3(d.x,max(d.y,.02),d.z)),haze4(rel,dist)*S4); c+=f.rgb*f.a; a+=f.a; }
+  if(S4>0.){ f=vec4(mix(end4(d),far4(d),smoothstep(.03,.20,d.y)),haze4(rel,dist)*S4); c+=f.rgb*f.a; a+=f.a; }
   if(S5>0.){ f=air5(rel,dist,d); f.a*=S5; c+=f.rgb*f.a; a+=f.a; }
   // Another biome comes out of the haze and does not end in a line: it is brought no further than this, see biomes/lands.ts.
-  float edge=560.+440.*OWN; return vec4(c/max(a,1e-5),mix(a,1.,smoothstep(edge*.62,edge,dist)*(1.-OWN)));
+  float edge=560.+440.*OWN, k=smoothstep(edge*.62,edge,dist)*(1.-OWN); c/=max(a,1e-5); if(k<=0.) return vec4(c,a);
+  // What is seen against the sky keeps the colour of the sky up there.
+  float b=1.-(1.-a)*(1.-k); return vec4(mix(c,mix(bEnd(d),c,smoothstep(.01,.08,d.y)),k/b),b);
 }
 """
 
@@ -140,6 +148,8 @@ vec3 bGround(vec3 rel,vec3 n,float lit,float ao,out float k){
 
 /// What stands in for the mixture where a biome is alone.
 const ALONE: str = "#define OWN 1.\n#define UNIT 1.\n#define ink(c) (c)\n#define seenAt(p) textureLod(uScene,p,0.).rgb\n#define bLevel() 1.\n"
+/// A sky sinks into the haze that all biomes share, and so do the mountains and table lands painted on it.
+const ENDS: str = "vec3 bEnds(vec3 c,vec3 d){ return mix(c,bEnd(d)/UNIT,smoothstep(.030,-.004,d.y)); }\n"
 /// Coralmere and Rimefall hand over their colours as they are, all others squeeze them.
 const INK: str = "vec3 ink(vec3 c){ return bSqueeze(c*UNIT); }\n#define seenAt(p) loose(textureLod(uScene,p,0.).rgb)\nvec3 loose(vec3 c){ return c/max(.02,1.-max(c.r,max(c.g,c.b)))/UNIT; }\n"
 
@@ -152,8 +162,6 @@ pub fn mixed(biome: u32, paints: bool) -> str {
     // Whoever has painted its haze into its sky takes it from there.
     let own = if biome == CORALMERE {
         "#define HAZE2(d) (sky(normalize(d),4.)*.438)\n"
-    } else if biome == RIMEFALL {
-        "#define HAZE4(d) ((textureLod(uSky,onSky(normalize(d)),4.5).rgb*1.02+lights(vec3(d.x,.12,d.z),4.)*.25)*.533)\n"
     } else { "" }
     let haze = if biome == CORALMERE || biome == RIMEFALL {
         "vec3 bThrough(vec3 c,vec3 rel){ if(UNDER>.5) return through(c,rel); vec4 a=bAir(rel); return mix(c,a.rgb/UNIT,a.a); }\n#define through bThrough\n${skies(biome)}"
@@ -162,7 +170,7 @@ pub fn mixed(biome: u32, paints: bool) -> str {
     } else {
         "vec4 bHaze(vec3 rel){ vec4 a=bAir(rel); a.rgb/=UNIT; return a; }\n#define air bHaze\n#define squeeze(c) bSqueeze((c)*UNIT)\n"
     }
-    "#define OPEN\n#define ME $k\n#define OWN S$biome\n#define MYFILL fill$biome\n#define MYLIGHT LIGHT$biome\nconst float UNIT=$unit;\n$WORLD$INK$own$LIGHT$PLACE$ground${haze}vec3 bDome(vec3 n){ return bFill(n)/(UNIT*$fill); }\n#define dome bDome\nvec3 bLit(){ return bLight()/UNIT; }\n#undef $way\n#define $way B[27].xyz\n#define $light bLit()\n"
+    "#define OPEN\n#define ME $k\n#define OWN S$biome\n#define MYFILL fill$biome\n#define MYLIGHT LIGHT$biome\nconst float UNIT=$unit;\n$WORLD$INK$own$LIGHT$MIXTURE$PLACE$ground${haze}vec3 bDome(vec3 n){ return bFill(n)/(UNIT*$fill); }\n#define dome bDome\nvec3 bLit(){ return bLight()/UNIT; }\n#undef $way\n#define $way B[27].xyz\n#define $light bLit()\n"
 }
 
 /// What water and crystals mirror, behind the `sky` of a biome that has painted its sky once: as much of it as the biome is felt.
@@ -177,3 +185,6 @@ pub fn apart(biome: u32) -> str {
     let unit = UNITS[(biome - 1).to_u64()]
     "#define OPEN\n#define OWN S$biome\nconst float UNIT=$unit;\n$WORLD$INK"
 }
+
+/// For a sky, behind [[apart]] and the common part of its biome: `bEnds` lets it sink into the haze that all share.
+pub fn ends() -> str { if OPEN { "$LIGHT$ENDS" } else { "#define bEnds(c,d) (c)\n" } }
