@@ -20,12 +20,20 @@
     if (slow > 500 && Q.scale > .56) { cut = { from: Q.scale, at: time, was: ema }; Q.scale = Math.max(.55, Q.scale * .8); }
     else if (calm > 9000 && Q.scale < 1) { Q.scale = Math.min(1, Q.scale / .9); calm = 0; }
   };
+  // Sounds that never stop: they only change with the wind and with where you are.
+  const air = (x.blood_alloc(12, 16) >>> 0) as At<Float32Array>;
+  const hear = () => {
+    if (!window.Sound) return;
+    x.echospire_air(air, 3, cam.x, cam.y, cam.z, world.clock); const [a, b] = new Float32Array(x.memory.buffer, air, 2);
+    window.Sound.keep('canyon.wind', { strength: Math.min(1, .15 + Math.hypot(a, b) / 3.4) });
+    window.Sound.keep('canyon.crystals', world.closest('crystals')); window.Sound.keep('forest.fall', world.closest('spring'));
+  };
   let last = 0, shown = false, renewed = 0, gaps: number[] = [];
   const tick = (now: number) => {
     requestAnimationFrame(tick); const gap = last ? now - last : 16, dt = Math.min(.1, gap / 1000); last = now; world.clock += dt; fly.step(dt); Object.assign(cam, { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch });
     const r = Math.min(small ? 1.76 : 2, devicePixelRatio || 1) * Q.scale, w = Math.max(2, Math.round(canvas.clientWidth * r)), h = Math.max(2, Math.round(canvas.clientHeight * r)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     world.draw(w, h);
-    if (shown) judge(gap); else if (world.growing) note.textContent = `Growing Echospire ${Math.floor(100 * world.grown)}%`; else { shown = world.ready = true; note.textContent = ''; }
+    if (shown) { judge(gap); hear(); } else if (world.growing) note.textContent = `Growing Echospire ${Math.floor(100 * world.grown)}%`; else { shown = world.ready = true; note.textContent = ''; }
     gaps.push(gap); if (now - renewed < 500) return;
     readout.textContent = `${Math.round(1000 * gaps.length / gaps.reduce((a, b) => a + b, 0))} fps\ntriangles  ${Math.round(drawn.triangles).toLocaleString('en')}\ndraw calls ${drawn.calls}\nresolution ${w} x ${h}\nplace      ${cam.x.toFixed(0)}, ${cam.y.toFixed(0)}, ${cam.z.toFixed(0)}`; gaps = []; renewed = now;
   };

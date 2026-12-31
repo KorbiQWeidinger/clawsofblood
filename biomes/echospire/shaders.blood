@@ -270,7 +270,7 @@ void main(){
       vec2 q=p*.0234375+(wide.rg-.5)*.02; float e=.0028, h0=smoothstep(.0,.34,s1.r), hx=smoothstep(.0,.34,textureGrad(uPlates,q+vec2(e,0.),dFdx(q),dFdy(q)).r), hz=smoothstep(.0,.34,textureGrad(uPlates,q+vec2(0.,e),dFdx(q),dFdy(q)).r);
       tilt-=vec3(hx-h0,0.,hz-h0)*1.5*(1.-sandy)*paved*smoothstep(60.,25.,dist);
     }
-    n=normalize(n+up*tilt+((g.rgb-.5)*.75+(h.rgb-.5)*.65+(f.rgb-.5)*.7)*mix(1.15,.45,up)*(.35+.65*soft)+vec3(0.,(bed-.5)*.9*(1.-up)*soft,0.));
+    n=normalize(n+up*tilt+((g.rgb-.5)*.75+(h.rgb-.5)*.65+(f.rgb-.5)*.7)*mix(.72,.45,up)*(.35+.65*soft)+vec3(0.,(bed-.5)*.9*(1.-up)*soft,0.));
     ao*=1.-.35*gap*up*paved; ao*=mix(1.,.72+.5*fine,(1.-up)*.6); sheen=.05;
   } else if(vKind==2u){
     // Smooth pale bark with rings and wrinkles.
@@ -289,10 +289,11 @@ void main(){
     if(vKind==1u){ float bed=texture(uGrain,vec3(vW.x*.046875,vW.y*1.09375,vW.z*.046875)).a; alb*=.74+.52*bed; } sheen=.05; tight=16.;
   }
 #endif
-  float ndl=dot(n,SUN), sun=ndl>-.2||thin>0.?sunny(vP,normalize(vN),vMisc.y):0.;
+  // Where the sun only grazes a wall, small bumps must not cut hard dark patches into it.
+  float flat_=dot(normalize(vN),SUN), ndl=thin>0.?dot(n,SUN):mix(flat_,dot(n,SUN),.35+.65*smoothstep(.0,.5,flat_)), sun=ndl>-.2||thin>0.?sunny(vP,normalize(vN),vMisc.y):0.;
   vec3 e=SUNLIGHT*sun*(sat(ndl)*(1.-thin*.35)+thin*(.20+.55*pow(sat(dot(-v,SUN)),3.)));
   // Sunlit ground lights up the walls around it.
-  e+=dome(n)*ao*.92+vec3(.34,.185,.10)*ao*ao*(.30+.45*sat(.5-n.y*.6));
+  e+=dome(n)*ao*1.12+vec3(.34,.185,.10)*ao*ao*(.30+.45*sat(.5-n.y*.6));
   // Violet light on red stone stays violet.
   vec3 c=alb*e+mix(alb,vec3(dot(alb,vec3(.3,.5,.2))),.75)*VIOLET*(glow*glow*1.9+glow*.35)+self;
   if(sheen>0.){ vec3 mid=normalize(v+SUN); c+=SUNLIGHT*sun*pow(sat(dot(n,mid)),tight)*sheen*.5; }

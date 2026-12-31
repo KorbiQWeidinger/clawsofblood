@@ -1,7 +1,7 @@
 // Draws Echospire with WebGL2. The shapes, the camera's numbers, the spray and the shaders come from the Blood module; workers
 // carve, so that moving never waits. A page calls `Echospire({ canvas, base, mark })` and then `draw(w, h)` for each picture.
 {
-  const CORNER = 28, TILE = 32, ROOT = 4, CHUNK = 64, FOOT = 100, FLOATER = 21, LIGHT = 25, SHAPES = 26;
+  const CORNER = 28, TILE = 32, ROOT = 4, CHUNK = 64, CRYSTALS = 11, FOOT = 100, FLOATER = 21, LIGHT = 25, SHAPES = 26;
   const ROWS = 72, SLOTS = 2048, DOTS = 1 << 18, EDGES = DOTS * 3;
   // How far a shape reaches sideways and up at size 1, and the distance at which its first simpler form takes over.
   const REACH = [...Array(6).fill([10, 36, 40]), ...Array(2).fill([8, 11, 24]), ...Array(3).fill([4, 4, 13]), ...Array(4).fill([5, 6.5, 17]), ...Array(3).fill([8, 10, 24]), ...Array(2).fill([4, 4.5, 15]), [6, 4, 20], [12, 4, 55], [17, 4, 75], [22, 4, 95], [27, 4, 115], [1, 60, 90]];
@@ -327,6 +327,14 @@
       get clock() { return clock; }, set clock(v) { clock = v; },
       get growing() { return errands.length + groves.length + hire - idle.length; }, get grown() { return wanted ? Math.min(1, have / wanted) : 0; },
       async settle(w, h) { instant = true; for (let i = 0; i < 40000; i++) { look(w, h); plan(); if (!world.growing && i > 12) break; await new Promise(r => setTimeout(r, 5)); } },
+      closest(what) {
+        let best = 80, pan = 0; const ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK);
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const p of chunks.get(`${ci + i}/${cj + j}`)?.list ?? []) {
+          if (what === 'spring' ? p.shape < FOOT : p.shape < CRYSTALS || p.shape >= CRYSTALS + 4) continue;
+          const a = p.x - cam.x, c = p.z - cam.z, d = Math.hypot(a, p.y - cam.y, c); if (d < best) { best = d; pan = (a * Math.cos(cam.yaw) + c * Math.sin(cam.yaw)) / Math.max(1, d); }
+        }
+        return best < 80 ? { metres: best, pan } : null;
+      },
       async shot(w, h) { await world.settle(w, h); o.canvas.width = w; o.canvas.height = h; draw(w, h); const url = o.canvas.toDataURL('image/png'); instant = false; return url; },
     };
     return world;

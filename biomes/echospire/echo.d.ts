@@ -52,6 +52,8 @@ declare namespace Echo {
     /** The numbers of the last picture's camera, see `look` in view.blood. */
     uni(): Float32Array;
     draw(w: number, h: number): void;
+    /** How far away the closest large crystals or the closest spring are, and on which side, or null when none is near. */
+    closest(what: 'crystals' | 'spring'): { metres: number; pan: number } | null;
     /** How much is still being carved, and how much of it there is already, 0 to 1. */
     readonly growing: number; readonly grown: number;
     /** For pictures: carves everything the camera needs, then draws it and returns it. */
