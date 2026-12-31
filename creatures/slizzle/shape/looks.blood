@@ -1,0 +1,75 @@
+/// What makes every snake a little different: its looks, how rare they are, and its colours. Looks only, never strength.
+/// A seed means the same in all three forms, so snake 4821 is still recognised after it evolved.
+namespace slizzle
+
+/// The looks, from common to legendary.
+pub const COMMON_LOOK: u64 = 0
+pub const AMBER: u64 = 1
+pub const VIOLET: u64 = 2
+pub const BLUE_FIRE: u64 = 3
+pub const WHITE_GOLD: u64 = 4
+
+/// One in how many snakes has each look, and the name its chance is drawn by. All others are common.
+pub const ONE_IN: [u64; 5] = [1, 20, 20, 100, 1000]
+const NAMES: [str; 5] = ["common", "amber", "violet", "black with blue fire", "white with golden fire"]
+
+/// The look of snake `seed`: the rarest that its numbers grant. Snake 0 is the standard one.
+pub fn kind_of(seed: u64) -> u64 {
+    if seed == 0 { return COMMON_LOOK }
+    for i in 1..ONE_IN.len() {
+        let kind = ONE_IN.len() - i
+        if feature(seed, NAMES[kind]) % ONE_IN[kind] == 0 { return kind }
+    }
+    COMMON_LOOK
+}
+
+/// How often a snake that looks like snake `seed` is met, from 0 to 1.
+pub fn met(seed: u64) -> f32 {
+    let kind = kind_of(seed)
+    if kind != COMMON_LOOK { return 1.0 / ONE_IN[kind].to_f32() }
+    let rest: f32 = 1.0
+    for i in 1..ONE_IN.len() { rest -= 1.0 / ONE_IN[i].to_f32() }
+    rest
+}
+
+/// Colours of one look. A red of the scales is taken apart into its grey, what red has over the grey and what green has.
+/// `coat` is how much grey stays and the colours that stand for red and for green. `fire` holds the two colours every flame
+/// is mixed from: the light of its heart and the deep one of its edge.
+@derive(Copy)
+priv struct Dye { grey: f32 = 1.0, coat: [[f32; 3]; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], fire: [[f32; 3]; 2] = [[1.0, 0.60, 0.10], [0.78, 0.10, 0.0]] }
+
+priv fn dye(kind: u64) -> Dye {
+    match kind {
+        AMBER => Dye { grey: 1.0, coat: [[1.02, 0.50, 0.02], [0.10, 0.80, 0.0]] },
+        VIOLET => Dye { grey: 1.0, coat: [[0.55, 0.04, 0.72], [0.30, 0.60, 0.45]], fire: [[1.0, 0.45, 0.45], [0.75, 0.02, 0.42]] },
+        BLUE_FIRE => Dye { grey: 0.62, coat: [[0.10, 0.12, 0.20], [0.20, 0.45, 0.60]], fire: [[0.30, 0.95, 1.0], [0.0, 0.22, 0.85]] },
+        WHITE_GOLD => Dye { grey: 3.2, coat: [[1.02, 0.92, 0.82], [0.80, 0.62, 0.30]], fire: [[1.0, 0.78, 0.25], [0.80, 0.34, 0.02]] },
+        _ => Dye {},
+    }
+}
+
+pub const TRAITS: u64 = 28
+
+/// The size, the tone and the lightness of the scales, the warmth of the belly; how large the marks are, how fast its flames
+/// lick; two free places; the colour of the eyes and the pattern of the lava. From 12 on the dyes, as Hoozap's shaders have
+/// them too: the page takes its own colour from there.
+pub fn traits_of(seed: u64) -> [f32; 28] {
+    let d = dye(kind_of(seed))
+    let out: [f32; 28] = [0.0; 28]
+    out[0] = 1.0 + 0.05 * trait_of(seed, "size")
+    out[1] = trait_of(seed, "tone")
+    out[2] = trait_of(seed, "lightness")
+    out[3] = trait_of(seed, "belly")
+    out[4] = 1.0 + 0.10 * trait_of(seed, "marks")
+    out[5] = 1.0 + 0.12 * trait_of(seed, "flames")
+    out[8] = trait_of(seed, "eyes")
+    out[9] = (if seed == 0 { 0 } else { feature(seed, "lava") } % 97).to_f32()
+    for n in 0..2 {
+        for k in 0..3 {
+            out[12 + n * 4 + k] = d.coat[n][k]
+            out[20 + n * 4 + k] = d.fire[n][k]
+        }
+    }
+    out[15] = d.grey
+    out
+}

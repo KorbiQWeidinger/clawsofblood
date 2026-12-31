@@ -1,0 +1,57 @@
+/// Blaze Lunge: it draws itself together and shoots forward over the ground, wrapped in fire. The ground burns where it has
+/// been. It never leaves the ground, so water stops it.
+namespace slizzle_moves
+
+pub const LUNGE_FACTS: Facts = Facts { place: DASH, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.24, busy: 0.80, lasts: 2.1 }
+/// How long it is on its way, in seconds.
+const LUNGE_LASTS: f32 = 0.34
+
+/// How much of its way it has made: it leaves at once and slows down at the end.
+priv fn lunged(t: f32) -> f32 { let k = sat((t - LUNGE_FACTS.windup) / LUNGE_LASTS); k * (1.75 - 0.75 * k * k) }
+
+pub fn Attack.lunge_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
+    let d = std.f32.max(0.0, a.far - SHY) * (lunged(a.time) - lunged(was))
+    s.slide(d, near.ground)
+    s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { form(s.stage).speed * 0.5 * (1.0 - smooth(0.5, 0.8, a.time)) }
+    s.wind = mix(s.wind, 0.35, 0.2)
+}
+
+/// It hits whoever its head passes.
+pub fn Attack.lunge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    let x = (at[0] - a.from[0]).to_f32()
+    let z = (at[2] - a.from[2]).to_f32()
+    let along = x * sn + z * cs - 0.6
+    let aside = (x * cs - z * sn).abs()
+    let whole = std.f32.max(0.0, a.far - SHY)
+    let y = (at[1] - a.from[1]).to_f32().abs()
+    if aside < girth + 0.45 && y < girth + 1.2 && along > -girth && just(whole * lunged(was) - 0.0001, whole * lunged(a.time), std.f32.max(along - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
+}
+
+pub fn lunge_pose(t: f32) -> Posture {
+    let back = hill(0.0, 0.20, 0.22, 0.30, t)
+    let out = hill(0.22, 0.30, 0.52, 0.85, t)
+    Posture { ahead: -0.50 * back + 0.55 * out, high: -0.25 * back - 0.30 * out, pitch: 0.10 * back, mouth: 0.9 * hill(0.24, 0.32, 0.50, 0.72, t), hood: -0.35 * back - 0.45 * out, blaze: hill(0.0, 0.20, 0.7, 1.5, t), tail: 0.5 * back }
+}
+
+pub fn Attack.lunge_show(a: Attack, s: Snake, mut l: Lights) {
+    let t = a.time
+    let size = mix(0.55, 1.15, form(s.stage).rest - 0.6)
+    let whole = std.f32.max(0.0, a.far - SHY)
+    let gone = whole * lunged(t)
+    if gone < 0.05 { return }
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    // Where it burns: from where it left to where it is, and the oldest flames go out first.
+    let first = whole * 0.75 * smooth(1.0, LUNGE_FACTS.lasts, t)
+    let end = [a.from[0] + (sn * gone).to_f64(), s.y, a.from[2] + (cs * gone).to_f64()]
+    let start = [a.from[0] + (sn * first).to_f64(), a.from[1], a.from[2] + (cs * first).to_f64()]
+    let strong = 1.0 - smooth(1.1, LUNGE_FACTS.lasts, t)
+    for k in 0..2 {
+        let off = (k.to_f32() * 2.0 - 1.0) * 0.20 * size
+        l.add(Light { what: TRACK, strong, time: t, seed: a.seed() + k.to_f32() * 5.0, at: [start[0] + (cs * off).to_f64(), start[1], start[2] - (sn * off).to_f64()], size: 0.62 * size * strong, way: [(end[0]).to_f32() + cs * off, end[1].to_f32(), end[2].to_f32() - sn * off] })
+    }
+    // A cap of fire before its head while it is fast.
+    let head = s.mouth()
+    l.add(Light { what: BALL, strong: hill(0.24, 0.30, 0.50, 0.66, t) * 0.8, time: t, seed: a.seed(), at: [head[0] + (sn * 0.35).to_f64(), head[1] - 0.12, head[2] + (cs * 0.35).to_f64()], size: 0.42 * size, way: [sn, 0.0, cs], more: 2.2 * size })
+    l.add(Light { what: SPARKS, time: t - LUNGE_FACTS.windup - LUNGE_LASTS * 0.8, strong: if t > LUNGE_FACTS.windup + LUNGE_LASTS * 0.8 { 1.0 } else { 0.0 }, seed: a.seed(), at: end, size: 1.2 * size })
+}

@@ -60,6 +60,7 @@ never `/tab.png`.
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
 - `creatures/hoovolt/`: what Hoozap becomes. `creatures/evolutions/`: how one form turns into the next, one file for each step, and the pages of the later forms, see `docs/creatures.md`.
+- `creatures/slizzle/`: the fire snake, all three forms from one package. `creatures/scorchiss/` and `creatures/infernaconda/` hold only their pages.
 - `site/live.ts` with `creatures/live.ts` and `biomes/voltwood/parts/tiles.ts`: draws everything in the index live, see `docs/menus.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies

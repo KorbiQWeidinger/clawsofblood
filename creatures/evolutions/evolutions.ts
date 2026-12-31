@@ -1,14 +1,18 @@
 // The page of all evolutions: watch one, stop it anywhere and turn round it. ?step=hoovolt picks it, ?seed=4821 another bird.
-// ?step=all puts all forms side by side, as large as they are.
+// ?step=all puts all forms of a line side by side (&line=slizzle for another line than Hoozap's), as large as they are.
 // What happens when is calculated in Blood, one file for each step; this file only draws the moment it is given.
 
-/** The steps, in the order of evolutions.blood. */
-const STEPS: { key: string; name: string; from: string; to: string }[] = [
-  { key: 'hoovolt', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
-  { key: 'thunderhoo', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
+/** The steps. `id` is the number of the step in evolutions.blood. */
+const STEPS: { id: number; key: string; line: string; name: string; from: string; to: string }[] = [
+  { id: 0, key: 'hoovolt', line: 'hoozap', name: 'Hoozap to Hoovolt', from: 'hoozap', to: 'hoovolt' },
+  { id: 1, key: 'thunderhoo', line: 'hoozap', name: 'Hoovolt to Thunderhoo', from: 'hoovolt', to: 'thunderhoo' },
+  { id: 4, key: 'scorchiss', line: 'slizzle', name: 'Slizzle to Scorchiss', from: 'slizzle', to: 'scorchiss' },
+  { id: 5, key: 'infernaconda', line: 'slizzle', name: 'Scorchiss to Infernaconda', from: 'scorchiss', to: 'infernaconda' },
 ];
-/** How far each form stands to the side when all are shown, in metres. */
-const PLACES = [-1.56, -.72, .80];
+/** When all forms of a line are shown: how far each stands to the side, in metres. A line is named after its first form. */
+const PLACES: Record<string, Vec3> = { hoozap: [-1.56, -.72, .80], slizzle: [-1.95, -.75, 1.20] };
+/** How much further away the camera is for a line that needs more room. */
+const WIDER: Record<string, number> = { slizzle: 1.30 };
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
@@ -16,7 +20,7 @@ const PLACES = [-1.56, -.72, .80];
   try {
     const x = (await WebAssembly.instantiate(bytesOf(WASM), {})).instance.exports as unknown as EvolutionsModule; x.__wasm_call_ctors?.();
     const MOMENT = 136, GROUND = 27648, at = (x.blood_alloc(MOMENT * 4, 16) >>> 0) as At<Float32Array>, read = reader(x), text = (id: number) => read((at, n) => x.evolutions_shader(id, at, n));
-    const see = (step: number, t: number) => { if (!x.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); return new Float32Array(x.memory.buffer, at, MOMENT).slice(); };
+    const see = (step: number, t: number) => { if (!x.evolutions_see(STEPS[step].id, t, at, MOMENT)) throw Error('no such moment'); return new Float32Array(x.memory.buffer, at, MOMENT).slice(); };
     const wrap: [string, string] = [text(0), text(1)], forms = new Map<string, Promise<Form>>(), ground = programOf(gl, text(2), text(3)), none = gl.createVertexArray();
     const form = (name: string) => { let f = forms.get(name); if (!f) forms.set(name, f = Form(gl, name, wrap)); return f; };
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0);
@@ -24,34 +28,36 @@ const PLACES = [-1.56, -.72, .80];
     type Ready = { warm: boolean; step: number; seconds: number; old: Form; new: Form; passes: { p: Program; corners: number; pass: number }[] };
     const ready = async (step: number): Promise<Ready> => {
       const [a, b] = await Promise.all([form(STEPS[step].from), form(STEPS[step].to)]); a.grow(seed); b.grow(seed);
-      const passes = [0, 1, 2].filter(pass => x.evolutions_corners(step, pass)).map(pass => ({ pass, corners: x.evolutions_corners(step, pass), p: programOf(gl, text(10 + 10 * step + 2 * pass), text(11 + 10 * step + 2 * pass)) }));
-      return { warm: false, step, seconds: x.evolutions_seconds(step), old: a, new: b, passes };
+      const { id } = STEPS[step], passes = [0, 1, 2].filter(pass => x.evolutions_corners(id, pass)).map(pass => ({ pass, corners: x.evolutions_corners(id, pass), p: programOf(gl, text(10 + 10 * id + 2 * pass), text(11 + 10 * id + 2 * pass)) }));
+      return { warm: false, step, seconds: x.evolutions_seconds(id), old: a, new: b, passes };
     };
     // All forms side by side, each as the steps leave him, with his wings drawn in: his place across, and how he stands.
     type Beside = { form: Form; x: number; s: Stance };
-    const beside = async (): Promise<Beside[]> => {
-      const all = [{ name: STEPS[0].from, s: see(0, 0).subarray(0, 48) }, ...STEPS.map((e, i) => ({ name: e.to, s: see(i, x.evolutions_seconds(i)).subarray(48, 96) }))];
+    const beside = async (line: string): Promise<Beside[]> => {
+      const own = STEPS.map((e, i) => ({ ...e, i })).filter(e => e.line === line);
+      const all = [{ name: own[0].from, s: see(own[0].i, 0).subarray(0, 48) }, ...own.map(e => ({ name: e.to, s: see(e.i, x.evolutions_seconds(e.id)).subarray(48, 96) }))];
       return Promise.all(all.map(async ({ name, s }, i) => {
         // Who uses his joints folds his wings by them, the others by one number.
         if (s[Stance.rig + 23]) { s[Stance.rig + 4] = s[Stance.rig + 12] = s[Stance.rig + 22] = 1; } else s[Stance.fold] = 1;
-        const it = await form(name); it.grow(seed); return { form: it, x: PLACES[i], s };
+        const it = await form(name); it.grow(seed); return { form: it, x: PLACES[line][i], s };
       }));
     };
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // `t` is the moment shown, `after` the seconds since the end was reached: he goes on breathing there.
     // Who asks a device for less motion gets the first moment, and starts it by hand.
-    let now = await ready(Math.max(0, STEPS.findIndex(s => s.key === q.get('step')))), row: Beside[] | null = q.get('step') === 'all' ? await beside() : null, t = 0, after = 0, running = !still;
+    const picked = STEPS.findIndex(s => q.get('step') === 'all' ? s.line === q.get('line') : s.key === q.get('step'));
+    let now = await ready(Math.max(0, picked)), row: Beside[] | null = q.get('step') === 'all' ? await beside(STEPS[now.step].line) : null, t = 0, after = 0, running = !still;
 
     let last = 0;
     const FAR = 10, home = { yaw: .35, pitch: 0, far: FAR, focus: [0, 0, 0] as Vec3 };
     const drawRow = (all: Beside[], view: View, w: number, h: number, free: number) => {
-      const l = lensAt(view.yaw - home.yaw, Math.max(-.02, view.pitch + .03), 7.1 * view.far / FAR / Math.max(.75, free), [0, 1.02, 0], w, h, 1 - free), kin = all[0].form.kin(seed), clock = 2 + after;
+      const l = lensAt(view.yaw - home.yaw, Math.max(-.02, view.pitch + .03), 7.1 * (WIDER[line] ?? 1) * view.far / FAR / Math.max(.75, free), [0, 1.02, 0], w, h, 1 - free), kin = all[0].form.kin(seed), clock = 2 + after;
       // The same camera for one who stands `x` metres aside.
       const aside = (x: number): Lens => { const lens = l.lens.slice(); for (let r = 0; r < 4; r++) lens[12 + r] += lens[r] * x; return { ...l, lens, eye: [l.eye[0] - x, l.eye[1], l.eye[2]] }; };
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, false); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // The rock, wide enough for all of them.
-      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8;
+      const wide = l.lens.slice(), fx = new Float32Array(32); for (let r = 0; r < 4; r++) wide[r] *= 1.9; fx[5] = .8; fx[31] = Number(line === 'slizzle');
       gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.u('lens'), false, wide); gl.uniform3f(ground.u('eye'), l.eye[0] / 1.9, l.eye[1], l.eye[2]); gl.uniform3f(ground.u('now'), 0, 0, h); gl.uniform4fv(ground.u('kin'), kin); gl.uniform4fv(ground.u('fx'), fx); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, GROUND);
       all[0].form.sky(l);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); for (const e of all) e.form.draw(aside(e.x), e.s, seed, clock, true); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -120,13 +126,13 @@ const PLACES = [-1.56, -.72, .80];
     };
     // Which one, and again. The last one picked wins, however long the others take to load.
     const ALL = STEPS.length;
-    let wish = row ? ALL : now.step;
+    let wish = row ? ALL : now.step, line = STEPS[now.step].line;
     const which = box('tabs', 'Evolutions'), tabs = STEPS.map((s, i) => button(which, s.name, () => {
-      wish = i; row = null; if (i === now.step) { tell(); return play(); }
+      wish = i; line = s.line; row = null; if (i === now.step) { tell(); return play(); }
       tell(); ready(i).then(r => { if (wish === i) { now = r; play(); Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`${s.name} could not be drawn: ${(e as Error).message}`); });
     }));
-    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside().then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
-    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? 'all'}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
+    tabs.push(button(which, 'All three', () => { wish = ALL; tell(); beside(line).then(r => { if (wish === ALL) { row = r; Inspect.renew?.(); } }, e => { console.error(e); Inspect.fail(`All three could not be drawn: ${(e as Error).message}`); }); }));
+    const tell = () => { tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === wish))); time.style.display = again.style.display = wish === ALL ? 'none' : ''; history.replaceState(null, '', `${location.pathname}?step=${STEPS[wish]?.key ?? `all&line=${line}`}${seed ? `&seed=${seed}` : ''}${location.hash}`); };
     button(again, 'Again', play);
     tell(); bar.prepend(time, which, again); Look.one(which);
 

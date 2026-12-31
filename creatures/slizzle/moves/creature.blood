@@ -1,0 +1,49 @@
+/// The plain facts of the fire snakes, one record for each form. Nothing is calculated here: rules, pages and menus read it.
+namespace slizzle_moves
+
+pub const FORMS: u64 = 3
+
+/// The kinds of ground there are.
+pub const FIRM: u32 = 0
+pub const WATER: u32 = 1
+pub const LAVA: u32 = 2
+
+@derive(Copy)
+pub struct Form {
+    /// Its number in the index of creatures.
+    pub number: u32
+    /// The number of the form it comes from, 0 for none, and the level at which that one evolves.
+    pub from: u32 = 0
+    pub level: u32 = 1
+    /// How it moves: how fast it slithers in metres a second, how fast it can turn in radians a second, how high it can fly
+    /// (0: not at all) and which kinds of ground it can't enter.
+    pub speed: f32
+    pub nimble: f32
+    pub ceiling: f32 = 0.0
+    pub shuns: [u32; 1] = [WATER]
+    /// Its size, as shape/build.blood has it: how long it is, how high it carries its head at rest and on its way.
+    pub long: f32
+    pub rest: f32
+    pub going: f32
+    /// How far its fire portal takes it, in metres. 0: it has none.
+    pub portal: f32 = 0.0
+}
+
+pub fn form(stage: u64) -> Form {
+    match stage {
+        0 => Form { number: 7, speed: 5.6, nimble: 5.0, long: 2.45, rest: 0.60, going: 0.34 },
+        1 => Form { number: 8, from: 7, level: 15, speed: 7.0, nimble: 3.8, long: 4.70, rest: 1.02, going: 0.50, portal: 25.0 },
+        _ => Form { number: 9, from: 8, level: 40, speed: 7.8, nimble: 2.8, long: 7.80, rest: 1.38, going: 0.80, portal: 40.0 },
+    }
+}
+
+/// Its key in addresses and its name. All of them are of fire.
+pub fn key_of(stage: u64) -> str { match stage { 0 => "slizzle", 1 => "scorchiss", _ => "infernaconda" } }
+pub fn name_of(stage: u64) -> str { match stage { 0 => "Slizzle", 1 => "Scorchiss", _ => "Infernaconda" } }
+pub const ELEMENT: str = "fire"
+
+/// Whether a form may go onto a kind of ground.
+pub fn Form.may_enter(f: Form, kind: u32) -> bool {
+    for k in f.shuns { if k == kind { return false } }
+    true
+}

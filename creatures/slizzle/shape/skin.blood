@@ -1,0 +1,153 @@
+/// The skin: one closed net from the snout over the hood to the tip of the tail, and the lower jaw, which opens.
+namespace slizzle
+
+/// Half the width of the head, how high it is and how low it reaches, from the snout to the back of the skull. In parts of
+/// `wide`, `high` and `deep`. Behind the skull the numbers melt into the neck.
+const SIDE: [f32; 9] = [0.02, 0.47, 0.60, 0.73, 0.88, 0.99, 1.0, 0.90, 0.70]
+const TOP: [f32; 9] = [0.03, 0.36, 0.50, 0.68, 0.88, 0.99, 1.0, 0.92, 0.80]
+const CHIN: [f32; 9] = [0.05, 0.50, 0.66, 0.78, 0.90, 1.0, 1.05, 1.0, 0.95]
+/// The corner of the mouth, in parts of the skull.
+const CORNER: f32 = 0.66
+
+/// The snout is round: near its tip the size grows like a circle does.
+priv fn round_tip(xs: [f32], t: f32) -> f32 { let k = sat(t / 0.125); if k < 1.0 { xs[1] * std.f32.sqrt(std.f32.max(0.0, 1.0 - (1.0 - k) * (1.0 - k))) + xs[0] * (1.0 - k) } else { table(xs, t) } }
+
+/// How high the line of the mouth is over the middle of the neck. It climbs to its corner, so that it smiles.
+pub fn Build.lip(b: Build, s: f32) -> f32 {
+    let t = sat(s / b.skull)
+    let k = t / CORNER
+    -b.high * 0.20 + b.high * (0.17 * std.f32.min(k, 1.2) * std.f32.min(k, 1.2) - 0.08 * std.f32.sin(sat(k) * std.f32.PI))
+}
+
+/// How far a brow stands out at this place of the head: a ridge that runs down toward the snout.
+priv fn Build.brow_at(b: Build, s: f32, x: f32, y: f32) -> f32 {
+    if s > b.skull { return 0.0 }
+    let along = (s - b.eye[0]) / b.ball
+    // The ridge is low in front and high behind.
+    let ridge = b.eye[2] + b.ball * (0.80 + 0.26 * along)
+    b.brow * bell((y - ridge) / (b.ball * 0.42)) * step01(-1.55, -0.75, along) * step01(1.9, 0.9, along) * step01(0.25, 0.60, x.abs() / b.eye[1])
+}
+
+/// The point of the skin `s` metres behind the snout, turned by `a` from the middle of the belly round over the right side.
+pub fn Build.skin(b: Build, s: f32, a: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(a)
+    let up = -cs
+    let r = b.radius(s)
+    let t = s / b.skull
+    let head = step01(1.45, 0.92, t)
+    let half = r
+    let top = r
+    let low = r * 0.90
+    // The upper jaw is flat below, so that both jaws meet all along the lips.
+    let flat: f32 = 1.0
+    if head > 0.0 {
+        half = mix(r, b.wide * round_tip(SIDE, t), head)
+        top = mix(r, b.high * round_tip(TOP, t), head)
+        // In front the head ends at the mouth: what is below belongs to the jaw.
+        let open = step01(CORNER + 0.30, CORNER - 0.06, t)
+        flat = mix(1.0, 0.22, open * step01(0.0, 0.10, t))
+        low = mix(mix(r * 0.90, b.deep * 1.1 + b.high * 0.10, head), -b.lip(s), open)
+        if t < 0.125 { low = low * round_tip([0.0, 1.0], t * 1.0) }
+    }
+    // Toward the hood's rim the body runs out into a thin sheet that bends forward like a spoon.
+    let flare = b.flare(s)
+    let k = std.f32.pow(sn.abs(), 2.6)
+    let side = if sn < 0.0 { -1.0 } else { 1.0f32 }
+    let soft = if head > 0.0 { mix(1.0, 0.86, head) } else { 1.0 }
+    let x = side * (half * std.f32.pow(sn.abs(), soft) + flare * k)
+    let thin = 1.0 - 0.80 * k * sat(flare / (b.hood * 0.5 + 0.001))
+    let y = (if up > 0.0 { top * std.f32.pow(up, soft) } else { -low * std.f32.pow(-up, flat) }) * thin
+    // The flat of the hood lies toward the back, its rim comes forward.
+    y += flare * (0.16 * k - 0.52 * k * k)
+    let p = v3(x, y, -s)
+    if t < 1.0 {
+        let e = b.brow_at(s, x, y)
+        if e > 0.0 { p = p.add(unit3(v3(x * 0.55, y.abs(), 0.0)).scale(e)) }
+    }
+    p
+}
+
+/// How far a point is from the border of the pale belly, in radii of the body: below 0 is belly.
+priv fn Build.bib(b: Build, s: f32, a: f32, x: f32) -> f32 {
+    let r = b.radius(s)
+    let t = s / b.skull
+    // Under the chin all is pale, further back the plates cover the front of the neck.
+    let wide = mix(0.80, 0.98, step01(0.8, 1.5, t)) * r
+    if std.f32.cos(a) < -0.02 { return 2.0 }
+    std.f32.min(2.0, (x.abs() - wide) / r + (if std.f32.cos(a) < 0.12 { (0.12 - std.f32.cos(a)) * 4.0 } else { 0.0 }))
+}
+
+/// From rows of the net to places along the body: close together on the head, wider apart on the way to the tail.
+priv fn Build.row(b: Build, u: f32) -> f32 {
+    let cut: f32 = 0.24
+    if u < cut { let k = u / cut; b.skull * 1.25 * (0.35 * k * k + 0.65 * k) } else { let k = (u - cut) / (1.0 - cut); b.skull * 1.25 + (b.long - b.skull * 1.25) * k }
+}
+
+/// How far the place `s` goes along with the head.
+pub fn Build.on_head(b: Build, s: f32) -> f32 { 1.0 - step01(b.skull * 0.86, b.skull * 1.42, s) }
+
+pub fn Mesh.skin(mut c: Mesh, b: Build) {
+    c.net(300, 56, { u, v => b.skin(b.row(u), turned(v)) }, { u => v3(0.0, 0.0, -b.row(u)) }, { u, v, pos, normal =>
+        let s = b.row(u)
+        let a = turned(v)
+        let sn = std.f32.sin(a).abs()
+        let flare = b.flare(s)
+        let whole = pos.x.abs()
+        Vertex {
+            pos, normal, kind: SKIN, part: BODY
+            // Round the body, the border of the belly, how far out on the hood.
+            spot: v3(a / std.f32.PI - 1.0, b.bib(s, a, pos.x), if flare > 0.0 { std.f32.pow(sn, 2.6) * sat(flare / (b.hood * 0.4)) } else { 0.0 })
+            // How wide it is with a closed hood, and how far the rim rises.
+            leaf: [if whole > 0.0001 { sat((whole - flare * std.f32.pow(sn, 2.6)) / whole) } else { 1.0 }, b.rise(s) / 0.6 * std.f32.pow(sn, 2.6)]
+            pull: [b.on_head(s), b.scaled(s) / PATTERN]
+        }
+    })
+}
+/// The places round the body are closer together at the sides, where the hood's rim is.
+priv fn turned(v: f32) -> f32 { v * std.f32.TAU + 0.16 * std.f32.sin(v * std.f32.TAU * 2.0) }
+
+/// The lower jaw, a shallow spoon under the mouth. At its corner it goes on inside the head.
+pub fn Mesh.jaw(mut c: Mesh, b: Build) {
+    let long = b.skull * 0.86
+    let from = b.skull * 0.02
+    c.net(36, 32, { u, v =>
+        let s = from + (long - from) * u
+        let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
+        let half = b.wide * round_tip(SIDE, s / b.skull) * 0.965
+        let lip = b.lip(s) - 0.002
+        let y = if cs > 0.0 { lip - cs * b.deep * round_tip(CHIN, s / b.skull) } else { lip }
+        v3(half * (if sn < 0.0 { -1.0 } else { 1.0f32 }) * std.f32.pow(sn.abs(), 0.80), y, -s)
+    }, { u => let s = from + (long - from) * u; v3(0.0, b.lip(s) - b.deep * 0.4, -s) }, { u, v, pos, normal =>
+        let cs = std.f32.cos(v * std.f32.TAU)
+        Vertex { pos, normal: if cs < -0.05 { v3(0.0, 1.0, 0.0) } else { normal }, kind: JAW, part: HEAD, spot: v3(v * 2.0 - 1.0, if cs < -0.05 { 1.0 } else { -1.0 }, u), pull: [1.0, b.scaled(from + (long - from) * u) / PATTERN] }
+    })
+}
+
+/// The eyes, the fangs and the tongue.
+pub fn Mesh.face(mut c: Mesh, b: Build) {
+    for m in [1.0f32, -1.0] {
+        let at = v3(b.eye[1] * m, b.eye[2], -b.eye[0])
+        c.net(26, 30, { u, v => at.add(ball(u, v).scale(b.ball)) }, { _ => at }, { _, _, pos, normal => Vertex { pos, normal, kind: EYE, part: HEAD, spot: normal, seed: if m > 0.0 { 1.0 } else { 0.0 }, pull: [1.0, 0.0] } })
+        let s = b.skull * 0.13
+        let root = v3(b.wide * 0.30 * m, b.lip(s) + 0.012, -s)
+        c.limb(HEAD, FANG, 0.0, root, root.add(v3(0.0, -b.deep * 0.45, 0.004)), root.add(v3(0.0, -b.deep * 0.85, -b.deep * 0.35)), [0.13 * b.deep, 0.11 * b.deep, 0.07 * b.deep, 0.0], 6, 8)
+    }
+    // The tongue: two flat strips that part at their end. `spot` holds how far out it is and which tip.
+    for m in [1.0f32, -1.0] {
+        let first = c.verts.len().to_u32()
+        for i in 0..=10 {
+            let u = i.to_f32() / 10.0
+            for e in [-1.0f32, 1.0] {
+                let half = b.wide * 0.055 * (1.0 - 0.75 * step01(0.6, 1.0, u))
+                let x = m * step01(0.55, 1.0, u) * b.wide * 0.20 + e * half
+                let _ = c.vertex(Vertex { pos: v3(x, b.lip(0.01) - 0.004, -b.skull * 0.25 + u * b.skull * 0.62), normal: v3(0.0, 1.0, 0.0), kind: TONGUE, part: HEAD, spot: v3(u, e, m), pull: [1.0, 0.0] })
+            }
+        }
+        for i in 0..10u32 { c.tri(first + i * 2, first + i * 2 + 1, first + i * 2 + 2); c.tri(first + i * 2 + 1, first + i * 2 + 3, first + i * 2 + 2) }
+    }
+}
+priv fn ball(u: f32, v: f32) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(u * std.f32.PI)
+    let (sv, cv) = std.f32.sin_cos(v * std.f32.TAU)
+    v3(sn * cv, sn * sv, cs)
+}
