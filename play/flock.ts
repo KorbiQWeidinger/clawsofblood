@@ -73,7 +73,7 @@ const Programs = (gl: WebGL2RenderingContext) => {
 /** A module of one form. All of them have the same doors behind their own name. */
 type Doors = BloodModule & Record<string, (...a: number[]) => number>;
 
-const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, load: (file: string) => Promise<BloodModule>, /** What lets somebody appear who has no shader for that, see `FADE_F` in flames.blood. */ fade: string): Flock => {
+const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, load: (file: string) => Promise<BloodModule>, /** What lets somebody appear who has no shader for that, see `FADE_F` in flames.blood. */ fade: string, /** What brings colours into the forest's light, see `SCENE_F` there. */ graded: string): Flock => {
   const WORDS = 8, DETAILS = 3, LONG_EARS = 2, /** From this form on it is no owl. */ OWLS = 3;
   /** Triangles for all but the player's own, and up to which distance in metres each detail is used. */
   const LIMIT = small ? 60000 : 420000, REACH = small ? [0, 16] : [9, 42];
@@ -98,6 +98,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     const { x, textAt } = kinds[form]!, half = (i: 0 | 1) => {
       // Making the text may move the memory, so its buffer is only looked up afterwards.
       const n = x[`${Forms.of(form).from}_shader`](i, textAt, 65536); let code = new TextDecoder().decode(new Uint8Array(x.memory.buffer, textAt, n));
+      if (i && !code.includes('uniform float scene')) code = code.replace('void main(){', 'void bare_(){') + graded;
       if (set === 'half' && i) code = code.includes('BORN') ? code.replace(/(#version.*\n)/, '$1#define BORN\n') : code.replace('void main(){', 'void body_(){') + fade; if (set === 'mask' && i) code = '#version 300 es\nprecision highp float;\nvoid main(){}'; if (set === 'turn') code = code.replace('void main(){', 'void body_(){') + wrap[i]; return code;
     };
     return programs.make(half(0), half(1));

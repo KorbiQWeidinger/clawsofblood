@@ -338,6 +338,12 @@ priv fn Flight.left_behind(f: Flight) -> hoozap_moves.Bird {
     b.x -= f.strikes.now.ahead.x.to_f64()
     b.y -= f.strikes.now.ahead.y.to_f64()
     b.z -= f.strikes.now.ahead.z.to_f64()
+    if walks(b) {
+        // Somebody long is looked at in his middle, not at his head.
+        let back = f.limbs.trails()
+        b.x -= back.x.to_f64()
+        b.z -= back.z.to_f64()
+    }
     b
 }
 
@@ -346,6 +352,8 @@ priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
     let b = f.left_behind()
     b.yaw += f.hold.glance[0]
     b.climb += f.hold.glance[1]
+    // From a little higher up, so that he does not hide his own way.
+    if walks(b) { b.climb -= 0.16 }
     // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
     if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
     b

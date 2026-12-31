@@ -355,14 +355,14 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13)), OWNS = 16, CORNERS = 4608;
+    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
 
     // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
     const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
-    Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14)); evolution = Evolve(gl, birds, load, () => seen[1] + v[33]);
+    Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => seen[1] + v[33]);
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
     me = asked || Collection.worn();
-    if (!HELD) { shape = asked ? 0 : Forms.want(); try { await birds.ready(seedOf(me), shape); } catch (e) { console.error(e); shape = kindOf(me) * 3; } Collection.grow(shape); }
+    if (!HELD || kindOf(me)) { shape = asked ? 0 : Forms.want(); try { await birds.ready(seedOf(me), shape); } catch (e) { console.error(e); shape = kindOf(me) * 3; } Collection.grow(shape); }
     // One of another species is put on together with its form, see `suit`.
     const dress = async (who: number) => { if (kindOf(who) !== kindOf(me)) { await ready(who); return; } await birds.ready(seedOf(who), shape); if (kindOf(who) === Forms.species(shape) && (who === Collection.worn() || who === asked)) me = who; };
     await birds.ready(seedOf(me), shape);
@@ -519,7 +519,7 @@ interface Window {
       const fires = x.play_fires(id, flock, others, seedOf(me), fireAt, FIRES * FIRE, burnAt, FIRES);
       if (fires) {
         const all = new Float32Array(x.memory.buffer as ArrayBuffer, fireAt, fires * FIRE).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, fires).slice();
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform1f(burn.u('scene'), .8); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
         for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
