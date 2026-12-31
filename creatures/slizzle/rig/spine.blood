@@ -162,7 +162,7 @@ pub fn joints(stage: u64, pose: [f32], time: f32) -> Vec<Joint> {
         let wag = 0.10 * b.rest * end * end * std.f32.sin(time * 1.6 * slow + 1.0) * calm
         let y = here.y * go + b.radius(s) * 0.90 + lift
         let climb = y - line[line.len() - 1].y
-        let flat = std.f32.sqrt(std.f32.max(STEP * STEP - climb * climb, STEP * STEP * 0.1))
+        let flat = std.f32.sqrt(std.f32.max(STEP * STEP - climb * climb, STEP * STEP * 0.02))
         last = v3(last.x + ts * flat, 0.0, last.z - tc * flat)
         far.push(neck + d)
         line.push(v3(last.x + wag, y, last.z))
@@ -179,7 +179,8 @@ pub fn joints(stage: u64, pose: [f32], time: f32) -> Vec<Joint> {
         let z = unit3(find(line, far, d - e).sub(find(line, far, d + e)))
         // On the ground its back is up. In the neck the back turns with it, away from where it looks.
         let raised = up.scale(z.dot(ahead)).sub(ahead.scale(z.y))
-        let back = up.lerp(raised, step01(neck * 1.10, neck * 0.80, d))
+        // So does whatever hangs straight down while it is in the air.
+        let back = up.lerp(raised, std.f32.max(step01(neck * 1.10, neck * 0.80, d), step01(0.30, 0.10, std.f32.sqrt(z.x * z.x + z.z * z.z))))
         let y = unit3(back.sub(z.scale(back.dot(z))))
         let q = turn_of(y.cross(z), y, z)
         if q[0] * was[0] + q[1] * was[1] + q[2] * was[2] + q[3] * was[3] < 0.0 { q = [-q[0], -q[1], -q[2], -q[3]] }
