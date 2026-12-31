@@ -2,7 +2,7 @@
 
 A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the architect and makes the game decisions; Claude proposes and builds.
 
-**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online with accounts and kept progress, collecting wild Hoozaps, and a second biome, Coralmere, that is not in the game yet. **Nothing else until Korbi says so.**
+**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online with accounts and kept progress, collecting wild Hoozaps, evolving into Hoovolt and Thunderhoo, and a second biome, Coralmere, that is not in the game yet. **Nothing else until Korbi says so.**
 `DESIGN.md` separates that from the ideas for later. An idea written down there is not a task.
 
 ## Read before you start

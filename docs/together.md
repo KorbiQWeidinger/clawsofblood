@@ -23,7 +23,7 @@ Players see each other fly in Voltwood, fight each other, and keep each other's 
 | Progress: writing, signing and checking it | `play/chain.ts`, what a step may contain: `fair` in `play/kept.blood` |
 | Name and level, metres to the closest | `net/tag.blood` |
 | Who keeps whose progress, and how it is found again | `net/keep.blood` |
-| The others' flight, steps, health and level, packed into 16 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
+| The others' flight, steps, form, health and level, packed into 16 bytes and smoothed | `play/others.blood`, drawn by `play/flock.ts` |
 | What players do to each other | `play/rivals.blood`; the messages are carried by `net/deed.blood` and `play/duels.ts` |
 | Who leaves a fight: pledges, the computer in his place, how it ended | `play/pledge.ts`, `play/duels.ts`, `Flock.haunt` in `play/wild.blood`, `net/end.blood` |
 
@@ -40,7 +40,7 @@ Korbi, 30 December 2026: players are never friends with anyone; whoever leaves o
 
 - **Who is hit is decided on his own device.** Only there is it known whether he was just jumping aside. The attacker tells an attack once, when it begins: whom it is aimed at, whether it misses, and how many feathers find him. Both sides throw the same dice from the attacker's number, so in most cases what one sees hit is hit. The attacker sees his hit at once; if after 0.6 s the other one says he has more health, that counts.
 - **A shield** stands on both screens from the news of its attack. What it throws back is taken on the attacker's own device, when he sees his hit.
-- **How he stands** (health, level, whether he is paralyzed) travels with his flight, 10 times a second. More health than his level allows, or a level above the highest, is cut off (`stand_of` in `play/others.blood`). Attacks and defeats are sent so that they arrive (`Node.did`), directly or through one player in between.
+- **How he stands** (health, level, whether he is paralyzed) travels with his flight, 10 times a second. More health than his level and its highest form allow, a level above the highest, or a form his level does not open is cut off (`stand_of` in `play/others.blood`). Attacks and defeats are sent so that they arrive (`Node.did`), directly or through one player in between.
 - **What an attacker says is checked**: he must be able to have the stamina for it, have the level that opens it and be close enough on the other's screen, and a dive hits no harder than its way there leads down. The winner is named by the one who is beaten, and counts only if he has struck at him.
 - **For seven seconds after coming into the world** nobody can fight him, unless he strikes first.
 - **What is won:** the look the other one was wearing, as one more life, also when one has the same look already, and twice the experience of a wild one. Nobody gets experience for more than 10 levels above his own, and one win lifts by at most 3 levels.
