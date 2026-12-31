@@ -91,12 +91,12 @@ const Drop = (() => {
     kind(w: number, h: number) { const k = w / innerWidth, s = lens(); return { w, h, time: flow, murk, live: pictures[live]!.t, blood, middle: [s.middle[0] * k, s.middle[1] * k] as [number, number], seen: s.unit * k }; },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
-    /** Lets time pass; `shown` is whether the home screen is there. */
-    step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; if (!calm) flow += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); // The menu and what stands on the page have the blood of whoever he is now, also far from the title.
+    /** Lets time pass; `shown` is whether the home screen or the menu is there. In the menu it is `plain`: whoever is in it is seen at once. */
+    step(dt: number, shown: boolean, plain = false) {
+      if (!ready) return; if (plain) first = false; const was = out, moves = was > 0 && !calm; out = calm || first ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; if (!calm) flow += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; chosen += (+picked - chosen) * Math.min(1, dt * 9); // The menu and what stands on the page have the blood of whoever he is now, also far from the title.
       if (!out && (since2 += dt) > .4) { since2 = 0; blood = game.blood(); } const glow = blood.clears.map(v => Math.round(v * 255)).join(' '); if (glow !== glows) document.documentElement.style.setProperty('--blood', glows = glow);
       if (!out) { if (way) { way = null; x.drops_hold(id, 0, 0, 0); } if (was) for (const p of pictures.splice(0)) if (p) { gl.deleteTexture(p.t); gl.deleteFramebuffer(p.f); } return; }
-      if (!was) { murk = 1; full = false; waits = 0; } const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
+      if (!was) { murk = plain ? 0 : 1; full = plain; waits = 0; } const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
       first = false; const grows = game.grown(); if (!full) { waits += dt; full = grows >= 1 && (waits > .45 && game.there() || waits > 9); if (grows < 1) waits = 0; } murk = full ? Math.max(0, murk - dt / .6) : 1;
       const t = x.drops_step(id, dt, mix(SEED, FULL, grows), 1);

@@ -59,7 +59,7 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, JOLT = 32, POURS = 12, NONE = new Float32Array(0);
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Drop.step(dt, Menu.isOpen); Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); const front = Menu.front(dt); Drop.step(dt, Menu.isOpen, true); if (evolves(dt, now)) return; Menu.step(); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
@@ -95,7 +95,7 @@ interface Window {
   const evolves = (dt: number, now: number) => {
     const e = evolution; if (HELD || !e) return false; if (e.now && (Menu.isOpen || !Title.over || state[2] >= 0)) { e.stop(); calm = 0; }
     if (!e.now) {
-      const next = Forms.due(), quiet = next > 0 && started && WILD && Title.over && !Menu.isOpen && !document.hidden && !Fights.on && state[1] > 0 && state[2] < 0 && change < 0 && shape === next - 1; calm = quiet ? calm + dt : 0;
+      const next = Forms.due(), quiet = next > 0 && started && WILD && Title.over && !Menu.isOpen && !Drop.out && !document.hidden && !Fights.on && state[1] > 0 && state[2] < 0 && change < 0 && shape === next - 1; calm = quiet ? calm + dt : 0;
       if (!next || shape !== next - 1 || !Title.over) return false;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { if (quiet && birds.has(seedOf(me), next)) Forms.became(next); return false; }
       if (!e.ready(shape, seedOf(me)) || calm < WAITS) return false; e.begin(shape);

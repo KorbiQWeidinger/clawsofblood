@@ -107,7 +107,9 @@ const Rings = (() => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
     return { e, set(level: number, name: string, health: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(level, health, hit); } };
   };
-  /** The drop he looks out of himself, with a little of his own blood at its bottom. */
-  const me = (e: HTMLElement) => fill(e, own, .3);
-  return { set, step, draw, deny, struck, all, foe, person, me };
+  /** The drop he looks out of himself, with only a little of his own blood at its very bottom (Korbi, 31 December 2026). */
+  const me = (e: HTMLElement) => fill(e, own, .1);
+  /** A full small drop in the blood of something, such as a type. */
+  const full = (e: HTMLElement, blood: Kind) => fill(e, blood, 1);
+  return { set, step, draw, deny, struck, all, foe, person, me, full };
 })();

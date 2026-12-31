@@ -119,7 +119,7 @@ const Title = (() => {
     };
     ask = (at, wide) => { const n = x.play_ride(out, 4, at, wide); ride = new Float32Array(x.memory.buffer, out, 4).slice(); if (calm) ride[2] = 0; return n; };
     write = (w, h) => {
-      const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = lies();
+      const shown = Drop.out ** 3; if (!shown || kind === 'play') return; const k = w / innerWidth, at = lies();
       x.play_drips(blood, DRIP * WELLS, from, 2 * WELLS, name.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * name.wells); let low = 0; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
       film.draw({ ...Drop.kind(w, h), x: at.x * k, y: at.y * k, unit: at.unit * k, span: SPAN, margin: name.margin, shape: name.tex, rows: ROWS, shown, drips, low }); if (far < 1.5) Drop.sweep(w, h, path, far, large);
     };

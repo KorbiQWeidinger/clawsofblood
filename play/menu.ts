@@ -56,7 +56,9 @@ const Menu = (() => {
     Look.wear(faces.get(s)!.traits); portrait(); if (menu.open && now === 'home') redraw();
   };
   /** The name under the creature. */
-  const who = () => { const d = document.createElement('div'); d.className = 'name'; d.innerHTML = '<b></b>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; return d; };
+  // His type stands after the name as a drop of its own.
+  const element = document.createElement('div'); element.className = 'element'; element.innerHTML = '<div class="ring" role="img"></div><small></small>';
+  const who = () => { const d = document.createElement('div'), type = Forms.type(Beast.species(Collection.worn())); d.className = 'name'; d.innerHTML = '<b></b>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; element.lastElementChild!.textContent = type.name; Rings.full(element.firstElementChild as HTMLElement, () => Forms.type(Beast.species(Collection.worn())).blood); element.firstElementChild!.setAttribute('aria-label', `Type ${type.name}`); d.append(element); return d; };
   /** His forms, as soon as there is more than one. In a fight he stays as he is. */
   const forms = () => tabs('Form', Forms.open().map(f => ({ name: Forms.of(f).name, on: Forms.want() === f, take: () => Forms.choose(f) })));
   /** His creatures, one of each species: the one he was last, on this visit. */
@@ -65,10 +67,11 @@ const Menu = (() => {
    * Every creature there is, in the order of their numbers: those he has in colour, with how many; those he has only come
    * across grey; all others as a shadow without a name. One of his own is taken with a press, but not in a fight.
    */
+  let eye: IntersectionObserver | null = null;
   const species = () => {
     const all = Collection.list(), worn = Collection.worn(), now = Beast.species(worn), box = document.createElement('div'); lately.set(now, worn); box.className = 'glass dex'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Creatures');
     // With hundreds of them only those in sight are drawn.
-    const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const b = e.target as HTMLElement, s = Number(b.dataset.species); of(s).into(b.firstElementChild as HTMLImageElement, Number(b.dataset.seed)); eye.unobserve(b); } }, { root: body, rootMargin: '200px' });
+    eye?.disconnect(); eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const b = e.target as HTMLElement, s = Number(b.dataset.species); of(s).into(b.firstElementChild as HTMLImageElement, Number(b.dataset.seed)); eye!.unobserve(b); } }, { root: body, rootMargin: '200px' });
     for (const s of Forms.SPECIES) {
       const mine = all.filter(w => Beast.species(w) === s), one = mine.find(w => w === lately.get(s)) ?? mine[0], known = Collection.knows(s), name = known ? Forms.of(one === undefined ? s * 3 : Forms.wants(one)).name : 'Unknown';
       const b = make(mine.length ? '' : known ? 'met' : 'unknown', '<b></b><i></i>', () => { if (Fights.on) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; } Collection.wear(one!); redraw(); });
@@ -97,10 +100,11 @@ const Menu = (() => {
     if (count > 1 && count <= 6) e.children[2].append(...Array.from({ length: count }, (_, i) => { const d = document.createElement('u'); if (i === at) d.className = 'on'; return d; })); else { e.children[2].textContent = count > 1 ? `${at + 1}/${count}` : note; if (count < 2) e.classList.add('alone'); }
     e.setAttribute('aria-label', `${label}: ${value}${count > 1 ? `, ${at + 1} of ${count}, press for the next` : note ? `, ${note}` : ''}`); return e;
   };
+  let asking: Promise<void> | null = null;
   /** Which of his creatures of this species he is: first the rarity, then the one of that rarity. */
   const which = () => {
     const worn = Collection.worn(), seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(worn)), box = document.createElement('div'); box.className = 'turns';
-    if (seeds.some(s => !faces.get(s))) { void faces.know(seeds).then(redraw, e => console.error('looks', e)); return box; }
+    if (seeds.some(s => !faces.get(s))) { asking ??= faces.know(seeds).then(() => { asking = null; if (now === 'home' && seeds.every(s => faces.get(s))) redraw(); }, e => { asking = null; console.error('looks', e); }); return box; }
     const rarity = (s: number) => faces.look(s, faces.get(s)!.kind).rarity, groups = RARITIES.map((_, r) => seeds.filter(s => rarity(s) === r)), had = groups.flatMap((g, r) => g.length ? [r] : []), r = rarity(worn), mine = groups[r], i = mine.indexOf(worn);
     box.append(turn('Rarity', RARITIES[r], had.length, had.indexOf(r), () => { Collection.wear(groups[had[(had.indexOf(r) + 1) % had.length]][0]); }, '', true),
       turn('Look', faces.look(worn, faces.get(worn)!.kind).name, mine.length, i, () => { Collection.wear(mine[(i + 1) % mine.length]); }, '', true));
