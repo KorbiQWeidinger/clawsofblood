@@ -7,7 +7,8 @@
   try {
     const form = await Form(gl, name), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed);
     // A snake stands on the ground, its mesh does not say how high it carries its head. Here it is shown as large as a bird.
-    const snake = moduleOf(name) === 'slizzle', s = standing(snake ? 3.7 / it.box[2] : 1), mid = snake ? 1.85 : SOLES[name];
+    // The last one's ring of fire may reach higher, or the snake in it would be the smallest of the three.
+    const snake = moduleOf(name) === 'slizzle', s = standing(snake ? (stageOf(name) === 2 ? 4.5 : 3.7) / it.box[2] : 1), mid = snake ? 1.85 : SOLES[name];
     const home = { yaw: 0, pitch: 0, far: 14, focus: [0, 0, 0] as Vec3 };
     const draw = (view: View, w: number, h: number) => {
       const l = lensAt(view.yaw, view.pitch, view.far, [view.focus[0], view.focus[1] + mid, view.focus[2]], w, h);

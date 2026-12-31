@@ -9,14 +9,20 @@ const CHIN: [f32; 9] = [0.05, 0.50, 0.66, 0.78, 0.90, 1.0, 1.05, 1.0, 0.95]
 /// The corner of the mouth, in parts of the skull.
 const CORNER: f32 = 0.66
 
-/// The snout is round: near its tip the size grows like a circle does.
-priv fn round_tip(xs: [f32], t: f32) -> f32 { let k = sat(t / 0.125); if k < 1.0 { xs[1] * std.f32.sqrt(std.f32.max(0.0, 1.0 - (1.0 - k) * (1.0 - k))) + xs[0] * (1.0 - k) } else { table(xs, t) } }
+/// The snout is round: near its tip the size grows like a circle does. It begins in a point, so the skin is closed there,
+/// and goes over into the table without a crease.
+priv fn round_tip(xs: [f32], t: f32) -> f32 {
+    let k = sat(t / 0.125)
+    if k >= 1.0 { return table(xs, t) }
+    let on = if xs.len() > 2 { 0.5 * (xs[2] - xs[0]) * (k - 1.0) * k * k } else { 0.0 }
+    xs[1] * std.f32.sqrt(std.f32.max(0.0, 1.0 - (1.0 - k) * (1.0 - k))) + xs[0] * (1.0 - k) * sat(k * 10.0) + on
+}
 
-/// How high the line of the mouth is over the middle of the neck. It climbs to its corner, so that it smiles.
+/// How high the line of the mouth is over the middle of the neck. In the first form it climbs to its corner, so that it smiles.
 pub fn Build.lip(b: Build, s: f32) -> f32 {
     let t = sat(s / b.skull)
     let k = t / CORNER
-    -b.high * 0.20 + b.high * (0.17 * std.f32.min(k, 1.2) * std.f32.min(k, 1.2) - 0.08 * std.f32.sin(sat(k) * std.f32.PI))
+    -b.high * 0.20 + b.high * (0.17 * b.smile * std.f32.min(k, 1.2) * std.f32.min(k, 1.2) - 0.08 * std.f32.sin(sat(k) * std.f32.PI))
 }
 
 /// How far a brow stands out at this place of the head: a ridge that runs down toward the snout.
@@ -24,7 +30,7 @@ priv fn Build.brow_at(b: Build, s: f32, x: f32, y: f32) -> f32 {
     if s > b.skull { return 0.0 }
     let along = (s - b.eye[0]) / b.ball
     // The ridge is low in front and high behind.
-    let ridge = b.eye[2] + b.ball * (0.80 + 0.26 * along)
+    let ridge = b.eye[2] + b.ball * (mix(0.80, 0.60, step01(0.025, 0.055, b.brow)) + 0.26 * along)
     b.brow * bell((y - ridge) / (b.ball * 0.42)) * step01(-1.55, -0.75, along) * step01(1.9, 0.9, along) * step01(0.25, 0.60, x.abs() / b.eye[1])
 }
 
@@ -47,7 +53,8 @@ pub fn Build.skin(b: Build, s: f32, a: f32) -> math.Vec3 {
         let open = step01(CORNER + 0.30, CORNER - 0.06, t)
         flat = mix(1.0, 0.22, open * step01(0.0, 0.10, t))
         low = mix(mix(r * 0.90, b.deep * 1.1 + b.high * 0.10, head), -b.lip(s), open)
-        if t < 0.125 { low = low * round_tip([0.0, 1.0], t * 1.0) }
+        // The upper lip comes down to the line of the mouth right behind the tip, so that the jaw's top never shows.
+        if t < 0.045 { low = low * round_tip([0.0, 1.0], t * 2.8) }
     }
     // Toward the hood's rim the body runs out into a thin sheet that bends forward like a spoon.
     let flare = b.flare(s)
@@ -109,7 +116,8 @@ priv fn turned(v: f32) -> f32 { v * std.f32.TAU + 0.16 * std.f32.sin(v * std.f32
 /// The lower jaw, a shallow spoon under the mouth. At its corner it goes on inside the head.
 pub fn Mesh.jaw(mut c: Mesh, b: Build) {
     let long = b.skull * 0.86
-    let from = b.skull * 0.02
+    // It begins in a point, or one would look into it from the front.
+    let from = b.skull * 0.002
     c.net(36, 32, { u, v =>
         let s = from + (long - from) * u
         let (sn, cs) = std.f32.sin_cos(v * std.f32.TAU)
@@ -119,7 +127,8 @@ pub fn Mesh.jaw(mut c: Mesh, b: Build) {
         v3(half * (if sn < 0.0 { -1.0 } else { 1.0f32 }) * std.f32.pow(sn.abs(), 0.80), y, -s)
     }, { u => let s = from + (long - from) * u; v3(0.0, b.lip(s) - b.deep * 0.4, -s) }, { u, v, pos, normal =>
         let cs = std.f32.cos(v * std.f32.TAU)
-        Vertex { pos, normal: if cs < -0.05 { v3(0.0, 1.0, 0.0) } else { normal }, kind: JAW, part: HEAD, spot: v3(v * 2.0 - 1.0, if cs < -0.05 { 1.0 } else { -1.0 }, u), pull: [1.0, b.scaled(from + (long - from) * u) / PATTERN] }
+        // At its point the net has no direction of its own: the chin looks ahead and a little down there.
+        Vertex { pos, normal: if cs < -0.05 { v3(0.0, 1.0, 0.0) } else { normal.lerp(v3(0.0, -0.4, 1.0), step01(0.09, 0.0, u)) }, kind: JAW, part: HEAD, spot: v3(v * 2.0 - 1.0, if cs < -0.05 { 1.0 } else { -1.0 }, u), pull: [1.0, b.scaled(from + (long - from) * u) / PATTERN] }
     })
 }
 

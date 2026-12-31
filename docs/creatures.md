@@ -138,6 +138,8 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
 
+- **`shape/build.blood` is one table of sizes per form**, from the length of the body to how far the mouth smiles. Slizzle smiles; Infernaconda has a wide, flat head, heavy brows, narrow eyes and a mouth that turns down.
+- **Its scales are painted as the owl's feathers are** (`look/shaders.blood`): each a flat plate with its root deep in shade, one flank darker, a lighter keel and a worn copper rim. Hardly any gloss. The belly is horn, streaked and shaded plate by plate. The eyes lie deep between nearly black lids.
 - **`creature.blood`** holds the plain facts of each form: how fast it is, how high it may fly (not at all), where it may not go (water) and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
 - **What the land is like, it asks.** `Around` answers for any place: how high, what it stands on (`FIRM`, `WATER`), and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
