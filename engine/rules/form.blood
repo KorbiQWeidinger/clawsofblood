@@ -1,0 +1,77 @@
+/// What is known of every creature, one record for each form. The rules of moving ask here, so what an evolution unlocks is a
+/// number in a table and no special case.
+namespace rules
+
+/// Each family has room for this many forms. So its number follows from the number of any of them.
+pub const FORMS_EACH: u32 = 3
+
+/// The kinds of ground.
+pub const FIRM: u32 = 0
+pub const WATERY: u32 = 1
+pub const MOLTEN: u32 = 2
+
+pub struct Form {
+    /// Its number in the index of creatures. Never used for another one later.
+    pub number: u32
+    pub key: str
+    pub name: str
+    pub element: u32
+    /// The level from which on this form is open, and what it adds to health, stamina and attack, in points.
+    pub level: u32 = 1
+    pub gives: u32 = 0
+    /// Metres to a unit of its mesh, and how far its soles are below the middle of the mesh, in those units.
+    pub unit: f32
+    pub soles: f32
+    /// How large it looks next to Hoozap. By this the camera keeps away.
+    pub large: f32 = 1.0
+    /// Metres a second on the ground, in water and in the air. 0: it can't.
+    pub walk: f32
+    pub run: f32
+    pub swim: f32 = 0.0
+    pub fly: f32 = 0.0
+    /// How high above the ground or the water it can fly, in metres. 0: as high as it likes.
+    pub ceiling: f32 = 0.0
+    /// The kinds of ground it never enters, and the depth of water from which on it is water for it, in metres.
+    pub shuns: [bool; 3] = [false, true, true]
+    pub wade: f32 = 0.3
+    /// Its attacks when it begins, one of each type, and all it can ever have. 0 fills up.
+    pub begins: [u32; 4]
+    pub knows: [u32; 12]
+}
+
+/// The family of a creature. It is also its species in what a player keeps.
+pub fn family_of(number: u32) -> u32 { (number - 1) / FORMS_EACH }
+/// Which form of its family it is, counted from 0.
+pub fn stage_of(number: u32) -> u32 { (number - 1) % FORMS_EACH }
+
+/// How high the middle of its mesh is above its soles, in metres.
+pub fn Form.stand(f: Form) -> f32 { f.unit * f.soles }
+/// Whether it may go onto a kind of ground that is so deep.
+pub fn Form.may_enter(f: Form, kind: u32, depth: f32) -> bool { kind == FIRM || !f.shuns[kind.to_u64()] || kind == WATERY && depth < f.wade }
+
+/// What is wrong with the forms of one family, or nothing. Every family asks this in a test of its own.
+pub fn wrong(forms: [Form], attacks: [Facts]) -> str {
+    if forms.len() == 0 || forms.len() > FORMS_EACH.to_u64() { return "a family has one to three forms" }
+    let family = family_of(forms[0].number)
+    for i in 0..forms.len() {
+        let f = forms[i]
+        if f.number != family * FORMS_EACH + 1 + i.to_u32() { return "the forms are numbered one after the other" }
+        if f.key == "" || f.name == "" || element_name(f.element) == "" { return "a form has a key, a name and an element" }
+        if i == 0 && (f.level != 1 || f.gives != 0) { return "the first form is there from the beginning and adds nothing" }
+        if i > 0 && (f.level <= forms[i - 1].level || f.gives <= forms[i - 1].gives) { return "a later form comes later and adds more" }
+        if f.unit <= 0.0 || f.run < f.walk { return "a form has a size and runs faster than it walks" }
+        for p in 0..PLACES.to_u64() {
+            let there = false
+            for k in f.knows { if k != 0 && k == f.begins[p] { there = true } }
+            if !there { return "what it begins with is among what it knows" }
+        }
+    }
+    for i in 0..attacks.len() {
+        let a = attacks[i]
+        if a.key == "" || a.name == "" || element_name(a.element) == "" || a.place >= PLACES { return "an attack has a key, a name, an element and a type" }
+        if a.cost <= 0.0 || a.cost > 1.0 || a.reach <= 0.0 || a.windup > a.lasts || a.busy > a.lasts { return "an attack costs something, reaches somewhere, and strikes and lets go before it is over" }
+        for j in 0..i { if attacks[j].number == a.number { return "every attack has a number of its own" } }
+        if family_of_attack(a.number) != family { return "an attack has a number of its family; others are borrowed by their number" }
+    }
+    ""
+}
