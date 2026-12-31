@@ -1,0 +1,202 @@
+/// What all its attacks share: how one begins, goes on and ends, whom it touches, how the scorpion holds itself, and what is
+/// seen of it. Each attack answers these in a file of its own.
+///
+/// An attack knows the world only by the two questions the scorpion walks with, see crawler.blood. The caller says where the
+/// targets are, lets it hurt whoever `touch` says, each of them once and no more until the next attack begins, asks `gets_through` before anybody hurts it, and hands on the crystals of
+/// its `Garden`. Everything works the same on a wall or a ceiling, except for what needs the ground: `may_begin` says so.
+namespace scorpyst_moves
+
+/// How many targets one attack can seek at once.
+pub const SEEKS: u64 = 5
+/// The most crystals a beam goes through.
+pub const BENDS: u64 = 2
+
+@derive(Copy)
+pub struct Attack {
+    /// Its number in the book, 0 for none, and the seconds since it began.
+    pub kind: u32 = 0
+    pub time: f32 = 0.0
+    /// How many it has begun: what is seen of it looks different each time.
+    pub mark: u32 = 0
+    /// How it stood when it began.
+    pub from: Crawler = Crawler {}
+    /// Where it is aimed: the middles of its targets, the nearest first. Attacks on a single one take the first.
+    pub at: [[f64; 3]; 5] = [[0.0; 3]; 5]
+    pub many: u64 = 0
+    /// The beam: the places where it starts, bends and ends, and how many of them there are.
+    pub path: [[f64; 3]; 4] = [[0.0; 3]; 4]
+    pub knots: u64 = 0
+    /// The dart: where it lands, which way is up there, and how far that is. 0: there is nothing to land on.
+    pub goal: [f64; 3] = [0.0; 3]
+    pub goal_up: math.Vec3 = math.Vec3 { x: 0.0, y: 1.0, z: 0.0 }
+    pub far: f32 = 0.0
+    /// Where it was a moment ago, for whoever is in its way.
+    pub last: [f64; 3] = [0.0; 3]
+    /// Where the burst leaves crystals.
+    pub grows: [Crystal; 5] = [Crystal {}; 5]
+    pub seeds: u64 = 0
+    /// Magmole's Quake, if it is that one.
+    pub quake: magmole_moves.Attack = magmole_moves.Attack {}
+    /// The pillar of its last Rock Step, as the ram's own attack. It stands on while it does something else.
+    pub rock: pebbleat_moves.Attack = pebbleat_moves.Attack {}
+}
+
+pub fn distance(a: [f64; 3], b: [f64; 3]) -> f32 { from_to(a, b).length() }
+pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { slizzle_moves.between(a, b, t) }
+/// Whether the moment `at` lies in what has just passed.
+pub fn just(was: f32, now: f32, at: f32) -> bool { slizzle_moves.just(was, now, at) }
+/// How far `p` is from the straight way between `a` and `b`.
+pub fn beside(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f32 {
+    let way = from_to(a, b)
+    let t = sat(from_to(a, p).dot(way) / std.f32.max(way.length_sq(), 1.0e-6))
+    distance(p, between(a, b, t))
+}
+
+/// Whether it can begin attack `kind` where it is. A Quake runs through the ground and a Rock Step comes out of it, so
+/// it has to stand on it.
+pub fn Crawler.may_begin(m: Crawler, kind: u32) -> bool { m.falls == 0.0 && (kind != QUAKE && kind != ROCK_STEP || m.up.y > 0.80) }
+
+/// Begins attack `kind` at `targets`, the nearest first. Without a target it goes straight ahead. Under a low roof,
+/// or while the last pillar stands, there is no Rock Step: then it returns what was before.
+pub fn Attack.begin(before: Attack, kind: u32, m: Crawler, targets: [[f64; 3]], garden: Garden, off: [f64; 3] -> f32, wet: [f64; 3] -> bool) -> Attack {
+    if kind == ROCK_STEP && (before.rock.on() || !m.has_room(off)) { return before }
+    let a = Attack { kind, mark: before.mark + 1, from: m, last: m.middle(), rock: before.rock }
+    let here = m.middle()
+    let reach = reach_of(kind, m.stage)
+    for t in targets {
+        if a.many >= SEEKS { break }
+        // What is out of reach is aimed at as far as it goes. A beam bends on its way, and a Quake strikes under whoever is there.
+        let d = distance(here, t)
+        a.at[a.many] = if d > reach && reach > 0.0 && kind != PRISM_BEAM && kind != QUAKE { between(here, t, reach / d) } else { t }
+        a.many += 1
+    }
+    if a.many == 0 { a.at[0] = m.spot(0.0, body(m.stage).high, std.f32.max(reach, 3.0)) }
+    match kind {
+        PRISM_BEAM => a.beam_begin(garden, { p => before.off(p, off(p)) }),
+        WALL_DART => a.dart_begin({ p => before.off(p, off(p)) }, wet),
+        GEODE_BURST => a.burst_begin({ p => before.off(p, off(p)) }, wet),
+        QUAKE => a.quake_begin(before.mark, { p => before.off(p, off(p)) }),
+        _ => {},
+    }
+    a
+}
+
+/// Whether it still holds the scorpion, and whether there is still something to see of it.
+pub fn Attack.busy(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).busy }
+pub fn Attack.on(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).lasts }
+
+/// How much of what comes from the place `source` gets through to it, from 0 to 1.
+pub fn Attack.gets_through(a: Attack, m: Crawler, source: [f64; 3]) -> f32 { if a.guards(m, source) { GUARD_THROUGH } else { 1.0 } }
+/// Whether its strength comes back meanwhile. Behind its guard it does not, or it could stay there for ever.
+pub fn Attack.recovers(a: Attack) -> bool { a.kind != GEODE_GUARD || !a.busy() }
+
+/// Lets `dt` seconds pass, at most a twentieth of one, and moves the scorpion if the attack does. While it is busy it goes
+/// nowhere by itself. Crystals that grow meanwhile go into its garden.
+pub fn Attack.step(mut a: Attack, mut m: Crawler, mut garden: Garden, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    a.lift(mut m, dt)
+    if !a.on() { return }
+    let was = a.time
+    let held = a.busy()
+    a.time += dt
+    a.quake.time = a.time
+    a.last = m.middle()
+    if a.kind == GEODE_BURST && just(was, a.time, BURST_FACTS.windup) { for i in 0..a.seeds { garden.plant(a.grows[i]) } }
+    if !held { return }
+    let it = a
+    if m.falls > 0.0 { m.fall({ p => it.off(p, off(p)) }, dt); return }
+    // It turns to its target before anything leaves it.
+    if was < facts(a.kind).windup && a.many > 0 && a.kind != GEODE_BURST && a.kind != ROCK_STEP {
+        let to = from_to(m.at, a.at[0])
+        let turn = std.f32.atan2(to.dot(m.left()), to.dot(m.ahead))
+        if to.sub(m.up.scale(to.dot(m.up))).length() > 0.3 { m.turn(turn * ease(14.0, dt)) }
+    }
+    m.spin = 0.0
+    if a.kind == WALL_DART { a.dart_step(mut m, was, { p => it.off(p, off(p)) }, wet, dt); return }
+    if a.kind == ROCK_STEP { a.step_step(mut m, was, off, wet, dt); return }
+    m.speed *= 1.0 - ease(if a.kind == PRISM_BEAM { 24.0 } else { 9.0 }, dt)
+    let d = m.speed * dt
+    if a.kind == TAIL_SPIKE { d += a.lunges(was, m) }
+    m.slide_dry(d, { p => it.off(p, off(p)) }, wet, dt)
+    // The ray leaves the sting where it is by now.
+    if a.kind == PRISM_BEAM && was < BEAM_FACTS.windup { a.path[0] = m.sting({ p => it.off(p, off(p)) }) }
+}
+
+/// Whether somebody is where it hurts, and how much of its `hurt` that is: between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
+/// `girth` thick, from 0 to 1.
+pub fn Attack.touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    match a.kind {
+        PRISM_BEAM => a.beam_touch(was, at, girth),
+        WALL_DART => a.dart_touch(m, was, at, girth),
+        GEODE_BURST => a.burst_touch(was, at, girth),
+        TAIL_SPIKE => a.spike_touch(m, was, at, girth),
+        QUAKE => a.quake.touch(was, at, girth),
+        ROCK_STEP => a.rock.step_touch(was, at, girth),
+        _ => 0.0,
+    }
+}
+
+/// What its body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
+pub fn Attack.act(a: Attack, m: Crawler, mut j: [f32; 52]) {
+    if !a.on() { return }
+    let big = body(m.stage).big
+    match a.kind {
+        PRISM_BEAM => beam_pose(mut j, a.time, big),
+        WALL_DART => dart_pose(mut j, a.time, a.lands()),
+        GEODE_BURST => burst_pose(mut j, a.time, big),
+        TAIL_SPIKE => spike_pose(mut j, a.time, big),
+        GEODE_GUARD => guard_pose(mut j, a.time, big),
+        QUAKE => quake_pose(mut j, a.time, big),
+        ROCK_STEP => step_pose(mut j, a.time, big),
+        _ => {},
+    }
+}
+
+/// Everything there is to see of it: its light and its splinters, see lights.blood, for a Quake Magmole's fires and stones, and the
+/// pillar of a Rock Step.
+pub fn Attack.show(a: Attack, m: Crawler, mut lights: slizzle_moves.Lights, mut gems: slizzle_moves.Lights, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights, mut rocks: slizzle_moves.Lights) {
+    if a.rock.on() {
+        let seen = pebbleat_moves.Seen {}
+        a.rock.step_show(mut seen)
+        fires = seen.lights
+        stones = seen.rubble
+        rocks = seen.rocks
+    }
+    if !a.on() { return }
+    match a.kind {
+        PRISM_BEAM => a.beam_show(mut lights),
+        WALL_DART => a.dart_show(m, mut lights, mut gems),
+        GEODE_BURST => a.burst_show(mut lights, mut gems),
+        TAIL_SPIKE => a.spike_show(m, mut lights, mut gems),
+        GEODE_GUARD => a.guard_show(m, mut lights),
+        QUAKE => a.quake.show(magmole_moves.Mole {}, mut fires, mut stones),
+        _ => {},
+    }
+}
+/// The seed of what is seen of it.
+pub fn Attack.seed(a: Attack) -> f32 { (a.mark % 17).to_f32() }
+
+/// The Quake of Magmole, begun by a scorpion that stands where he would.
+priv fn Attack.quake_begin(mut a: Attack, mark: u32, off: [f64; 3] -> f32) {
+    let m = a.from
+    let him = magmole_moves.Mole { x: m.at[0], y: m.at[1], z: m.at[2], yaw: std.f32.atan2(m.ahead.x, m.ahead.z) }
+    // He asks how high the ground lies at a place: here it is what a stone would fall on.
+    let top = m.at[1] + 1.5
+    a.quake = magmole_moves.Attack { mark }.begin(QUAKE, him, a.at[0..a.many], { x, z => rules.Spot { height: top.to_f32() - cast([x, top, z], math.Vec3.new(0.0, -1.0, 0.0), 12.0, off) } })
+}
+/// It rises on its hind legs and brings both claws down.
+priv fn quake_pose(mut j: [f32; 52], t: f32, big: f32) {
+    let hits = magmole_moves.QUAKE_FACTS.windup
+    let up = hill(0.02, hits * 0.62, hits * 0.74, hits, t)
+    let down = hill(hits * 0.86, hits, hits + 0.12, hits + 0.50, t)
+    j[0] += big * (0.10 * up - 0.09 * down)
+    j[1] += 0.42 * up - 0.12 * down
+    j[4] += 0.10 * down - 0.12 * up
+    j[7] += 0.35 * up - 0.45 * down
+    for side in 0..2 {
+        j[13 + side * 4] += big * (0.30 * up - 0.16 * down)
+        j[14 + side * 4] += big * (0.04 * up + 0.10 * down)
+        j[15 + side * 4] += 0.7 * up - 0.3 * down
+    }
+    j[23] = std.f32.max(j[23], hill(0.05, hits, hits + 0.4, hits + 1.2, t))
+}

@@ -58,6 +58,13 @@ The rest pose is straight and symmetric, like a figure modelled for a rig. A pos
 
 Light is painted, not measured: soft gradients between chosen colours and strong coloured rims, all in the fragment shader. There are no textures and nothing is drawn over the finished picture. Colours are picked as they appear on the screen.
 
+**Every creature is painted by the same hand.** What the look pass of all lines found:
+
+- Each repeated piece, a feather, scale, plate or shard, has a dark root, a light free edge, a thin worn rim and the shadow of its neighbour. Flat colour with one broad highlight looks like a plastic toy. Hardly any gloss; coloured rims carry the light. Shade goes toward a deep colour, never grey, and nothing is pure white.
+- Eyes lie deep between nearly black lids, with the upper lid's shadow, light pooled low in the iris, a dark ring round it and one highlight that the lid does not cover.
+- A line grows up in its face: the first form has large round eyes, a high brow and a smile; the last has smaller eyes for its head, small or slit pupils, a low straight brow that touches the lid, a mouth that turns down and something that rises above its head. One number per form for each of these.
+- Judge a last form from straight ahead and at the size it has in the game, 200 pixels high. Nothing large lies in one plane: wings, fins and frills bend, so that the side view shows a fan.
+
 What glows does so for a reason. At rest the wings are dark; charging adds a few bolts and a subtle glow at their lower edges.
 
 ## One seed, one bird
@@ -131,9 +138,9 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
-- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake and the water dragon do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
+- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake, the water dragon, the stone ram and the ice wolf do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
 - **The face grows up with the form.** The first has a child's face: large round eyes, wide pupils, lids wide open, a high arched brow. Each later one has smaller pupils, an upper lid that lies lower and slants down toward the beak, and a brow that is lower and straighter; the last also has smaller eyes for its head, a ridge over them and ears that stand up. Most of it is a few numbers in the eye and in `mask` of `look/shaders.blood`.
-- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
+- **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. A line of only two forms may take that in one step, as the ram does. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
 - **In the game** each form is a row of numbers in `creatures/hoozap/moves/creature.blood`: its level, what it adds, the size of its body and where its feet are. Flight, steps, camera and fights ask there and know no form by name. `play/forms.ts` holds the names and what the player chose, `play/flock.ts` draws all forms, each loaded only when somebody near wears it, and `play/evolve.ts` plays the steps from here in the middle of the forest. The forest makes bright things shine, so it weakens their light.
@@ -169,6 +176,8 @@ The manta ray of Coralmere is one package, `creatures/coralray/`, made like the 
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
 
+- **`shape/build.blood` is one table of sizes per form**, from the length of the body to how far the mouth smiles. Slizzle smiles; Infernaconda has a wedge of a head, heavy brows, narrow eyes, a mouth that turns down and two fangs that always show.
+- **Its scales are painted as the owl's feathers are** (`look/shaders.blood`): each a flat plate with its root deep in shade, one flank darker, a lighter keel and a worn copper rim. Hardly any gloss. The belly is horn, streaked and shaded plate by plate. The eyes lie deep between nearly black lids.
 - **`creature.blood`** holds the `rules.Form` of each form: how fast it is, that it cannot fly, and that it may not go into water. `Body` beside it says what only a snake has: its length, how fast it turns and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
 - **What the land is like, it asks.** It gets a `rules.Spot` for any place: how high, what lies there how deep, and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
@@ -200,6 +209,20 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 - **Rock Toss and Quake can be shared** in the same way as the snakes' attacks. All cracks of a Quake arrive in the same moment, so nobody is hit twice.
 - **His stones** (`rubble.blood`) are solid and drawn with the land: one line of 12 numbers makes up to 48 of them. His cracks are lines of the same kind, laid over the picture like the fires.
 
+## Scorpyst and Scorpeak
+
+The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in metres and on the height 0. It is not in the game yet. **Proposed**, until Korbi has seen it.
+
+- **`shape/plan.blood` is one table of sizes per form.** Scorpeak is half as large again.
+- **A pose is 36 numbers, and for each of eight feet how high the rock is there and how far the foot is drawn in to hold on at an edge**, listed at the top of `rig/rig.blood`. The legs make their steps by themselves: number 28 says how many rounds they have made, 29 to 31 how far one takes it.
+- **It walks on any side of the rock** (`moves/crawler.blood`). It has no height but a place, a direction that is up for it, and one that is ahead. The world answers two questions for any point of space: `off`, how far the next rock is (below 0 inside it), and `wet`, whether water is there. A biome that only knows the height of its ground has to learn the first before Scorpyst can walk in it. Where the rock ends in the air it walks round the edge; without rock under it, it falls.
+- **A page draws it in its own directions**: the camera is turned into them, and pose 20 to 22 tell its light which way is up in the world.
+- **Prism Beam and Geode Burst belong together.** A burst leaves up to five crystals for 14 seconds (`garden.blood`). A beam finds its way through one or two of them, round corners, and takes more with each.
+- **`Attack.touch` says who is where it hurts**, as long as he is there. Each is hurt once per attack: the caller remembers whom it hit until the next one begins.
+- **Whoever wants to hurt it asks `Attack.gets_through` first.** Behind the shield of a Geode Guard it is hurt a fifth, and shots fly back.
+- **Quake is Magmole's own**, rules, cracks and sound alike. It has to stand on the ground for it. Because Magmole's moves are used by another package, their `bundle.blood` lies in `creatures/magmole/`: only a package that nobody needs may read files.
+- **Rock Step is the ram's own**, his pillar and his sound. What is different (`moves/rock_step.blood`): the pillar is rock like any other, so Scorpyst can climb down its side while it stands. It outlives the next attack, so whoever moves Scorpyst always asks `Attack.off` instead of the world's own `off`. It needs the ground and room above it, and only one stands at a time.
+
 ## A creature that hides
 
 Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
@@ -211,6 +234,32 @@ Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and 
 - **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.
 - **`Strikes.slows`** says how fast somebody still is on ground that a Frost Fan has frozen. The land has to ask for it.
 - **All ice of its attacks is solid triangles** (`moves/frost.blood`), snow and glitter are laid over at the end.
+
+## Pebbleat and Ramolith
+
+The stone ram, two forms from one package (`creatures/pebbleat/`). It is not in the game yet. **Proposed**, until Korbi has seen it.
+
+- **Its coat is stone, never hair.** `shape/plates.blood` spreads places evenly over the skin and grows a plate on each, whose edge follows the skin, so plates never cross. `shape/plan.blood` is the table of sizes for both forms.
+- **A pose is 28 numbers and four hooves**, listed at the top of `rig/rig.blood`.
+- **`moves/` is a second package**, as ignorant of the world as Magmole's: `Near` says how the ground lies. It climbs what rises no steeper than `STEEP`, 66 degrees, jumps down where the ground ends, and never goes into water.
+- **Rock Toss and Quake are Magmole's**, borrowed by their numbers: `left` and `large` in his `Attack` say where on the body they begin and how large the stones are. Only the pose is the ram's.
+- **Rock Step can be shared.** `step_height` follows only from the time. Whoever holds the world adds `Attack.lifts` to the height of the ground, for everybody, as long as the pillar stands, even if its owner has begun something else.
+- **Canyon Charge** does from 45% to all of its damage, by how far it has run.
+- **`Attack.touch` asks where a target was and where it is.** The charge hits whoever its horns pass, measured from where both really are, so somebody who runs toward it or away is hit once and never twice. It hits on slopes too.
+- **An attack begins where the ram stands when it strikes**, not where the button was pressed, because out of a gallop it still slides on. While it falls it can't begin one.
+- **Its rocks** (`rocks.blood`) are solid: the pillar, rings of slabs, boulders. Each is one line of 12 numbers, like the fires.
+
+## Flurrup, Fenrime and Howlstice
+
+The ice wolf (`creatures/flurrup/`) is built as the water dragon is: one package for all three forms, a table of sizes in `shape/plan.blood`, a skin that is found in a field, joints calculated in `rig/rig.blood`. It is not in the game yet.
+
+- **Its fur is a coat of leaves** (`shape/coat.blood`): flat, folded shapes that overlap like tiles and follow the skin. No strands.
+- **The mouth is a hole.** The skin is split along `Plan.mouth`; what stretches between the lips is left out by the shader, and tongue and fangs (`shape/eyes.blood`) lie behind it.
+- **The shards round its body are joints** like any other, one each. `Plan.rings` says how many there are and where they circle; the numbers 19 to 22 and 25 of a pose spread them, turn them, send some of them away and make them a shield.
+- **`moves/`** knows nothing of any biome. `creature.blood` holds the forms and `strikes.blood` what all its attacks share; whom an attack can hit is Hoozap's rule, and the records are those of `engine/rules`. `Around` is one `Spot` and how far the way ahead is free.
+- **Each attack is one file**: `shard_volley`, `frost_lunge`, `frost_howl`, `glacier_bite`, `shard_ring`, `whiteout`. The ring and the snow stay round it while it does other things, so `Strikes` keeps them apart from the last attack.
+- **What an attack leaves behind, others ask for**: `Strikes.slippery` for the ice on the ground, `slowed` for who was hit by the howl, `Strikes.guard` for the ring, `Strikes.hidden` for the snow.
+- **All ice is one crystal.** `piece` in `frost.blood` says where each stands, how long it is and which way it points; a new attack of ice is one more rule there.
 
 ## Attacks
 

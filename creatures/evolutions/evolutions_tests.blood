@@ -95,3 +95,54 @@ test "the second step of the snake begins where the first has ended" {
     for k in 0..48 { if k != 12 + 14 { assert (a[STANCE + k] - b[k]).abs() < 0.02 } }
     for k in 96..100 { assert (a[k] - b[k]).abs() < 0.01 }
 }
+
+test "a wolf changes inside the ice as one body: as tall, in light and in the same posture, and ends at rest and as large as its form" {
+    let m: [f32; 136] = [0.0; 136]
+    for (step, form) in [(FENRIME, 1u64), (HOWLSTICE, 2)] {
+        for i in 0..=1000 {
+            let _ = see(step, i.to_f32() / 100.0, mut m)
+            assert (m[0] + m[STANCE] - 1.0).abs() < 0.001 && (m[2] * WOLF_TALL[form - 1] - m[STANCE + 2] * WOLF_TALL[form]).abs() < 0.001 && m[1] == m[STANCE + 1]
+            if m[0] > 0.0 && m[0] < 1.0 { assert m[1] > 0.99 }
+            // All but their rings.
+            for k in 12..40 { if k != 12 + 19 && k != 12 + 21 { assert m[k] == m[STANCE + k] } }
+        }
+        assert (m[STANCE + 2] - WOLF_SIZE[form]).abs() < 0.0001 && m[STANCE + 5] < 0.01
+        for k in 12..40 { if k != 12 + 16 && k != 12 + 17 && k != 12 + 18 && k != 12 + 23 { assert m[STANCE + k].abs() < 0.02 } }
+    }
+}
+
+test "the second step of the wolf begins where the first has ended" {
+    let a: [f32; 136] = [0.0; 136]
+    let b: [f32; 136] = [0.0; 136]
+    assert see(FENRIME, 99.0, mut a) == 1 && see(HOWLSTICE, 0.0, mut b) == 1
+    for k in 0..48 { if k != 12 + 17 { assert (a[STANCE + k] - b[k]).abs() < 0.02 } }
+    for k in 96..100 { assert (a[k] - b[k]).abs() < 0.01 }
+}
+
+test "a ram changes inside the slabs: as tall, as hot and in the same pose, and it ends at rest" {
+    let m: [f32; 136] = [0.0; 136]
+    for i in 0..=840 {
+        let t = i.to_f32() / 100.0
+        let _ = see(RAMOLITH, t, mut m)
+        assert (m[0] + m[STANCE] - 1.0).abs() < 0.001 && (m[2] - m[STANCE + 2] * HEAVIER).abs() < 0.001 && m[1] == m[STANCE + 1]
+        for k in 12..48 { assert m[k] == m[STANCE + k] }
+        // Neither is seen while one gives way to the other.
+        if m[0] > 0.0 && m[0] < 1.0 { assert m[1] > 0.99 && t > CLOSED && t < BREAKS }
+    }
+    assert m[STANCE + 2] == 1.0 && m[STANCE + 5] == 0.0
+    for k in 12..48 { assert m[STANCE + k].abs() < 0.001 }
+}
+
+test "the scorpion changes inside its geode, both as large as each other, and ends at rest" {
+    let m: [f32; 136] = [0.0; 136]
+    for i in 0..=800 {
+        let t = i.to_f32() / 100.0
+        let _ = see(SCORPEAK, t, mut m)
+        assert (m[0] + m[STANCE] - 1.0).abs() < 0.001 && (m[2] - m[STANCE + 2] * BROADER).abs() < 0.001 && m[1] == m[STANCE + 1]
+        // Nobody sees how: the crystals have closed before it begins, and break after it is done.
+        if m[0] > 0.0 && m[0] < 1.0 { assert m[1] > 0.99 && t > SEALED && t < BREAK }
+        for k in 12..40 { if k != 12 && k != 24 && k != 25 && k != 28 && k != 29 { assert m[k] == m[STANCE + k] } }
+    }
+    assert m[STANCE + 2] == 1.0 && m[STANCE + 4].abs() < 0.001 && m[STANCE + 5] == 0.0
+    for k in 12..40 { assert m[STANCE + k].abs() < 0.02 }
+}

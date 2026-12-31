@@ -1,0 +1,405 @@
+/// Checks what Scorpyst's moves have to hold: it walks on every side of the rock and never loses it, it shuns water, and every
+/// attack does what the book says.
+namespace scorpyst_moves
+
+const DT: f32 = 1.0 / 60.0
+const OPEN: Room = Room {}
+
+priv fn here(stage: u64) -> Crawler { Crawler.standing(stage, [0.0; 3], 0.0) }
+/// A block that stands on the ground, 4 metres ahead and 3 high.
+priv fn block() -> Room { let r = Room { many: 1 }; r.blocks[0] = Block { low: [-6.0, -0.5, 4.0], high: [6.0, 3.0, 7.0] }; r }
+
+priv fn walk(mut m: Crawler, r: Room, aim: f32, go: f32, dt: f32) { m.step(rules.Wish { aim, go }, { p => r.off(p) }, { p => r.wet(p) }, dt) }
+
+/// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
+priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]], dt: f32) -> ([f32; 6], Crawler, Garden) {
+    let m = here(stage)
+    let g = garden
+    let a = Attack {}.begin(kind, m, targets, g, { p => r.off(p) }, { p => r.wet(p) })
+    let got: [f32; 6] = [0.0; 6]
+    while a.on() {
+        let was = a.time
+        a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, dt)
+        for i in 0..targets.len() { got[i] = std.f32.max(got[i], a.touch(m, was, targets[i], 0.4)) }
+    }
+    (got, m, g)
+}
+
+test "the shared attack has its number, all others are its own, and it begins with one of each type" {
+    assert QUAKE == magmole_moves.QUAKE && ROCK_STEP == pebbleat_moves.ROCK_STEP
+    for k in KNOWN {
+        assert facts(k).number == k
+        let f = facts(k)
+        assert f.windup < f.busy && f.busy <= f.lasts && f.cost > 0.0 && f.cost < 0.6
+    }
+    for place in 0..4u64 { assert facts(KNOWN[place]).level == 1 && facts(KNOWN[place]).place == place.to_u32() }
+}
+
+test "it and its attacks fit the shared records" {
+    assert rules.wrong([SCORPYST, SCORPEAK], [facts(PRISM_BEAM), facts(WALL_DART), facts(GEODE_BURST), facts(TAIL_SPIKE), facts(GEODE_GUARD)]) == ""
+}
+
+test "it gathers its speed, goes where it is sent, and stands still again" {
+    for stage in 0..FORMS {
+        let m = here(stage)
+        for _ in 0..240 { walk(mut m, OPEN, 1.2, 1.0, DT) }
+        assert m.speed > body(stage).run * 0.95 && m.speed <= body(stage).run && m.up.y > 0.999
+        assert (std.f32.atan2(m.ahead.x, m.ahead.z) - 1.2).abs() < 0.05 && m.at[1].abs() < 0.02
+        for _ in 0..240 { walk(mut m, OPEN, 0.0, 0.0, DT) }
+        assert m.speed == 0.0
+    }
+}
+
+test "straight ahead it goes up the wall, along the ceiling, over the roof and down again, at any frame rate" {
+    let r = arch()
+    for stage in 0..FORMS {
+        for fps in [20.0f32, 30.0, 60.0, 144.0] {
+            let m = Crawler.standing(stage, [0.0, 0.0, 0.8], std.f32.PI)
+            // On the wall, on the ceiling, on the roof, down the back, on the ground behind.
+            let next: u64 = 0
+            for _ in 0..(16.0 * fps).to_u64() {
+                walk(mut m, r, std.f32.PI, 1.0, 1.0 / fps)
+                assert m.falls == 0.0 && r.off(m.at).abs() < 0.08 && r.off(m.middle()) > 0.10
+                assert (m.up.length() - 1.0).abs() < 0.01 && m.up.dot(m.ahead).abs() < 0.01 && m.up.dot(m.north).abs() < 0.01
+                let there = match next { 0 => m.up.z > 0.95, 1 => m.up.y < -0.95, 2 => m.up.y > 0.95 && m.at[1] > 5.0, 3 => m.up.z < -0.95, 4 => m.up.y > 0.95 && m.at[2] < -6.5, _ => false }
+                if there { next += 1 }
+            }
+            assert next == 5
+        }
+    }
+}
+
+test "it does not lose the rock however it is sent about, and never gets into it" {
+    let r = arch()
+    for stage in 0..FORMS {
+        for k in 0..12 {
+            let m = Crawler.standing(stage, [0.0, 0.0, 0.0], k.to_f32())
+            for i in 0..2400 {
+                walk(mut m, r, k.to_f32() * 0.9 + 2.0 * std.f32.sin(i.to_f32() * 0.004 * (1.0 + 0.2 * k.to_f32())), 1.0, DT)
+                assert m.falls == 0.0 && r.off(m.at) > -0.08 && r.off(m.middle()) > 0.05
+            }
+        }
+    }
+}
+
+test "standing in a corner it does not tremble" {
+    let r = arch()
+    for z in [-3.2f64, -3.6, -3.9] {
+        let m = Crawler.standing(0, [0.0, 0.0, z], std.f32.PI)
+        for _ in 0..120 { walk(mut m, r, 0.0, 0.0, DT) }
+        let was = m
+        for _ in 0..120 { walk(mut m, r, 0.0, 0.0, DT) }
+        assert distance(m.at, was.at) < 0.005 && m.up.dot(was.up) > 0.9999
+    }
+}
+
+test "without rock below it falls, feet down, and holds on to the ground" {
+    let m = Crawler { at: [0.0, 6.0, 0.0], up: math.Vec3 { x: 0.0, y: -1.0, z: 0.0 }, north: math.Vec3 { x: 0.0, y: 0.0, z: 1.0 } }
+    for _ in 0..240 { walk(mut m, OPEN, 0.0, 0.0, DT) }
+    assert m.falls == 0.0 && m.at[1].abs() < 0.02 && m.up.y > 0.99
+}
+
+test "it never goes into water, however it is sent there" {
+    let r = Room { shore: 6.0 }
+    for stage in 0..FORMS {
+        for k in 0..9 {
+            let m = here(stage)
+            for i in 0..900 {
+                walk(mut m, r, -1.4 + 0.35 * k.to_f32() + (if i % 240 > 200 { 2.0 } else { 0.0f32 }), 1.0, DT)
+                assert !r.wet(plus(m.at, m.ahead.scale(0.4)))
+            }
+        }
+    }
+}
+
+test "a standing foot does not slide over the ground, also when it turns on the spot" {
+    let m = here(0)
+    for _ in 0..200 { walk(mut m, OPEN, 0.0, 1.0, DT) }
+    let was = m
+    walk(mut m, OPEN, 0.0, 1.0, DT)
+    assert ((m.pace - was.pace) * m.stride() - distance(m.at, was.at)).abs() < 0.002
+    let m = here(0)
+    for _ in 0..12 { walk(mut m, OPEN, 3.0, 0.0, DT) }
+    m.spin = 2.0
+    let turned = m.pace
+    walk(mut m, OPEN, 3.0, 0.0, DT)
+    assert ((m.pace - turned) * TURN - m.spin.abs() * DT).abs() < 0.002
+}
+
+test "Prism Beam hits straight ahead, not behind a wall, and not who has left its way" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        let (got, _, _) = done(PRISM_BEAM, 0, OPEN, Garden {}, [[0.0, 0.5, 12.0], [2.0, 0.5, 9.0]], 1.0 / fps)
+        assert got[0] == STRENGTH[0] && got[1] == 0.0
+    }
+    let (got, _, _) = done(PRISM_BEAM, 0, block(), Garden {}, [[0.0, 0.5, 9.0]], DT)
+    assert got[0] == 0.0
+}
+
+test "crystals take the beam round a corner and make it stronger" {
+    let g = Garden {}
+    g.plant(Crystal { at: [7.5, 0.0, 2.5] })
+    g.step(1.0)
+    let end: [f64; 3] = [6.0, 0.5, 10.0]
+    let (one, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
+    assert one[0] == STRENGTH[1]
+    g.plant(Crystal { at: [8.0, 0.0, 7.0] })
+    g.step(1.0)
+    let (two, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
+    assert two[0] == STRENGTH[2]
+    // Crumbled ones are of no use.
+    g.step(STANDS)
+    let (none, _, _) = done(PRISM_BEAM, 0, block(), g, [end], DT)
+    assert none[0] == 0.0
+}
+
+test "Wall Dart lands on the nearest wall or ceiling and holds on, at any frame rate" {
+    let r = arch()
+    for stage in 0..FORMS {
+        for fps in [20.0f32, 60.0, 144.0] {
+            let m = Crawler.standing(stage, [0.0, 0.0, 0.8], std.f32.PI)
+            let g = Garden {}
+            let foe: [f64; 3] = [0.0, 0.5, -1.4]
+            let got: f32 = 0.0
+            let a = Attack {}
+            // Onto the wall, and from there each time onto another side of the rock.
+            for round in 0..3u64 {
+                a = a.begin(WALL_DART, m, [], g, { p => r.off(p) }, { p => r.wet(p) })
+                assert a.far > 0.0
+                let before = m.up
+                while a.on() {
+                    let was = a.time
+                    a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, 1.0 / fps)
+                    if round == 0 { got = std.f32.max(got, a.touch(m, was, foe, 0.4)) }
+                    assert r.off(m.middle()) > 0.1
+                }
+                assert m.falls == 0.0 && r.off(m.at).abs() < 0.08
+                assert if round == 0 { m.up.z > 0.95 } else { m.up.dot(before) < 0.85 }
+            }
+            assert got == 1.0
+        }
+    }
+}
+
+test "without a wall the dart goes over the ground, and not into water" {
+    let (_, m, _) = done(WALL_DART, 0, OPEN, Garden {}, [], DT)
+    assert (m.at[2] - 6.5).abs() < 0.1 && m.up.y > 0.99
+    let shore = Room { shore: 4.0 }
+    let (_, m, _) = done(WALL_DART, 0, shore, Garden {}, [], DT)
+    assert m.at[2] > 1.0 && !shore.wet(m.spot(0.0, 0.0, 0.5))
+}
+
+test "Geode Burst hits all who stand near, each once, and leaves crystals that go again" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        let (got, m, g) = done(GEODE_BURST, 0, OPEN, Garden {}, [[0.0, 0.5, 3.0], [-3.5, 0.5, 0.5], [0.3, 0.5, 0.3], [0.0, 4.0, 1.0], [0.0, 0.5, 7.0]], 1.0 / fps)
+        assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 1.0 && got[3] == 0.0 && got[4] == 0.0
+        let there: u64 = 0
+        g.step(1.0)
+        for c in g.all { if c.whole() { there += 1; assert distance(c.at, m.at) > 2.0 && distance(c.at, m.at) < 4.6 && c.up.y > 0.9 } }
+        assert there == 5
+        g.step(STANDS)
+        for c in g.all { assert !c.whole() }
+    }
+}
+
+test "whoever moves is hit once by a burst that reaches him, wherever he goes" {
+    for fps in [20.0f32, 60.0, 144.0] {
+        for pace in [-12.0f32, -4.0, 5.0, 9.0] {
+            let m = here(0)
+            let g = Garden {}
+            let a = Attack {}.begin(GEODE_BURST, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+            let got: f32 = 0.0
+            while a.on() {
+                let was = a.time
+                a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
+                got = std.f32.max(got, a.touch(m, was, [0.0, 0.5, 2.0 + (pace * (a.time - BURST_FACTS.windup)).to_f64()], 0.4))
+            }
+            assert got == 1.0
+        }
+    }
+}
+
+test "over open ground the dart goes to its target, and at a shore it stops before the water" {
+    for stage in 0..FORMS {
+        let (got, m, _) = done(WALL_DART, stage, OPEN, Garden {}, [[4.0, 0.5, 2.0]], DT)
+        assert got[0] == 1.0 && m.at[0] > 4.0
+        // Down from a rock at whose foot the water begins.
+        let r = Room { many: 1, shore: 3.0 }
+        r.blocks[0] = Block { low: [-6.0, -0.5, -6.0], high: [6.0, 1.0, 2.0] }
+        for kind in [WALL_DART, TAIL_SPIKE] {
+            for z in [-3.0f64, -1.0, 0.5, 1.2] {
+                let m = Crawler.standing(stage, [0.0, 1.0, z], 0.0)
+                m.speed = body(stage).run
+                let g = Garden {}
+                let a = Attack {}.begin(kind, m, [], g, { p => r.off(p) }, { p => r.wet(p) })
+                while a.on() { a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, DT); assert !r.wet(m.at) }
+            }
+        }
+    }
+}
+
+test "if it ever stands in water it comes out again" {
+    let r = Room { shore: 4.0 }
+    let m = Crawler.standing(0, [0.0, 0.0, 9.0], 0.0)
+    for _ in 0..400 { walk(mut m, r, 0.0, 1.0, DT) }
+    assert !r.wet(m.at) && m.falls == 0.0
+}
+
+test "a ray close along a wall goes on, and starts at the sting of one who came running" {
+    let r = Room { many: 1 }
+    r.blocks[0] = Block { low: [-3.0, -0.5, -2.0], high: [-0.15, 6.0, 30.0] }
+    let foe: [f64; 3] = [0.0, 0.9, 16.0]
+    let m = here(0)
+    m.speed = SCORPYST.run
+    let g = Garden {}
+    let a = Attack {}.begin(PRISM_BEAM, m, [foe], g, { p => r.off(p) }, { p => r.wet(p) })
+    assert a.knots == 2 && distance(a.path[1], foe) < 0.01
+    while a.time < BEAM_FACTS.windup { a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, DT) }
+    assert distance(a.path[0], m.sting({ p => r.off(p) })) < 0.02
+}
+
+test "at an edge its feet hold on to the next side of the rock" {
+    let r = Room { many: 1 }
+    r.blocks[0] = Block { low: [-6.0, 0.0, -6.0], high: [6.0, 5.0, 0.2] }
+    for stage in 0..FORMS {
+        let f = Crawler.standing(stage, [0.0, 5.0, 0.0], 0.0).feet({ p => r.off(p) })
+        for k in 0..2 { assert f[8 + k] > 0.2 && f[k] < -0.05 }
+        for k in 4..8 { assert f[8 + k] == 0.0 && f[k].abs() < 0.02 }
+    }
+}
+
+test "beside a wall its crystals stand on the wall, and none in the water" {
+    let r = block()
+    let m = Crawler.standing(0, [0.0, 0.0, 2.6], 0.0)
+    let a = Attack {}.begin(GEODE_BURST, m, [], Garden {}, { p => r.off(p) }, { p => r.wet(p) })
+    let on: u64 = 0
+    for i in 0..a.seeds { assert r.off(a.grows[i].at).abs() < 0.1; if a.grows[i].up.z < -0.8 { on += 1 } }
+    assert a.seeds == 5 && on > 0
+    let shore = Room { shore: 2.0 }
+    let b = Attack {}.begin(GEODE_BURST, here(0), [], Garden {}, { p => shore.off(p) }, { p => shore.wet(p) })
+    for i in 0..b.seeds { assert !shore.wet(b.grows[i].at) }
+    assert b.seeds < 5 && b.seeds > 0
+}
+
+test "Tail Spike hits who stands before it, once, and nobody behind it or far away" {
+    for stage in 0..FORMS {
+        for fps in [20.0f32, 60.0, 144.0] {
+            let (got, _, _) = done(TAIL_SPIKE, stage, OPEN, Garden {}, [[0.0, 0.5, 2.6], [0.0, 0.5, -2.0], [0.0, 0.5, 6.0], [2.8, 0.5, 0.5]], 1.0 / fps)
+            assert got[0] == 1.0 && got[1] == 0.0 && got[2] == 0.0 && got[3] == 0.0
+        }
+    }
+}
+
+test "Geode Guard throws back what comes from the front, and its strength does not come back meanwhile" {
+    let m = here(0)
+    let a = Attack {}.begin(GEODE_GUARD, m, [], Garden {}, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+    assert !a.recovers() && !a.guards(m, [0.0, 0.5, 5.0])
+    a.time = 1.0
+    assert a.guards(m, [0.0, 0.5, 5.0]) && a.guards(m, [4.0, 0.5, 4.0]) && !a.guards(m, [0.0, 0.5, -5.0])
+    assert a.gets_through(m, [0.0, 0.5, 5.0]) == GUARD_THROUGH && a.gets_through(m, [0.0, 0.5, -5.0]) == 1.0
+    a.time = 2.95
+    assert !a.guards(m, [0.0, 0.5, 5.0]) && a.recovers()
+}
+
+test "Quake hits all who stand near, each once, and can only begin on the ground" {
+    let (got, _, _) = done(QUAKE, 0, OPEN, Garden {}, [[0.0, 0.5, 5.0], [4.0, 0.5, 0.0], [0.0, 4.0, 3.0]], DT)
+    assert got[0] == 1.0 && got[1] == 1.0 && got[2] == 0.0
+    assert here(0).may_begin(QUAKE) && !Crawler { up: math.Vec3.X, ahead: math.Vec3.Z, north: math.Vec3.Z }.may_begin(QUAKE)
+}
+
+test "Rock Step lifts it, hurts whoever stands beside it once, and sets it down again, or it climbs down the side" {
+    for stage in 0..FORMS {
+        for fps in [20.0f32, 60.0, 144.0] {
+            for leaves in [false, true] {
+                let m = here(stage)
+                m.speed = body(stage).run
+                let g = Garden {}
+                let a = Attack {}.begin(ROCK_STEP, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+                let got: f32 = 0.0
+                let top: f64 = 0.0
+                for _ in 0..(6.0 * fps).to_u64() {
+                    let was = a.time
+                    let held = a.busy()
+                    a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
+                    let now = a
+                    if !held { m.step(rules.Wish { go: if leaves { 1.0 } else { 0.0 } }, { p => now.off(p, OPEN.off(p)) }, { p => OPEN.wet(p) }, 1.0 / fps) }
+                    if a.on() { got = std.f32.max(got, a.touch(m, was, [1.5, 0.5, 0.5], 0.4)) }
+                    top = std.f64.max(top, m.at[1])
+                    assert m.falls == 0.0 && now.off(m.middle(), OPEN.off(m.middle())) > 0.1
+                }
+                assert (top - pebbleat_moves.STEP_TALL.to_f64()).abs() < 0.05 && got == 1.0
+                assert m.at[1].abs() < 0.05 && m.up.y > 0.98
+            }
+        }
+    }
+    // A roof, right above and a little aside.
+    for aside in [-5.0f32, 0.3] {
+        let low = Room { many: 1 }
+        low.blocks[0] = Block { low: [aside, 3.0, -5.0], high: [5.0, 4.0, 5.0] }
+        assert Attack {}.begin(ROCK_STEP, here(1), [], Garden {}, { p => low.off(p) }, { p => low.wet(p) }).kind == 0
+    }
+}
+
+test "the pillar outlives the next attack and carries it down, and only one stands at a time" {
+    for stage in 0..FORMS {
+        for next in KNOWN {
+            if next == WALL_DART { continue }
+            let m = here(stage)
+            m.at[0] = 20.0
+            let g = Garden {}
+            let a = Attack {}.begin(ROCK_STEP, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+            for i in 0..360u64 {
+                if i == 100 {
+                    a = a.begin(next, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+                    assert (a.kind == ROCK_STEP) == (next == ROCK_STEP) && a.mark == (if next == ROCK_STEP { 1u32 } else { 2 })
+                }
+                let held = a.busy()
+                let y = m.at[1]
+                a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, DT)
+                let now = a
+                if !held { m.step(rules.Wish {}, { p => now.off(p, OPEN.off(p)) }, { p => OPEN.wet(p) }, DT) }
+                assert m.falls == 0.0 && (m.at[1] - y).abs() < 0.25
+                // Its feet stay on the top while it sinks.
+                if i > 60 { assert now.off(m.at, OPEN.off(m.at)).abs() < 0.03 }
+            }
+            assert m.at[1].abs() < 0.03
+        }
+    }
+}
+
+test "every attack ends with the scorpion as it stands otherwise" {
+    for k in KNOWN {
+        for stage in 0..FORMS {
+            let m = here(stage)
+            let a = Attack { kind: k, time: facts(k).lasts - 0.001, from: m }
+            let calm = pose_of(m, Attack {}, [0.0; 16], 0.0)
+            let last = pose_of(m, a, [0.0; 16], 0.0)
+            for i in 0..36 { assert (calm[i] - last[i]).abs() < 0.06 }
+        }
+    }
+}
+
+test "every move can be shown, fits the page's lists, and stops when it is ended" {
+    for stage in 0..2u32 {
+        for which in [REST, WALK, CLIMB, SHORE, PRISM_BEAM, WALL_DART, GEODE_BURST, TAIL_SPIKE, GEODE_GUARD, ROCK_STEP, QUAKE] {
+            let id = start(which, stage)
+            assert id != 0
+            let out: [f32; 712] = [0.0; 712]
+            for _ in 0..400 {
+                assert go(id, 0.05) == 1 && see(id, mut out) == 1
+                for x in out { assert x.abs() < 1.0e5 }
+                assert out[18] <= 12.0 && out[19] <= 12.0 && out[1] > -0.1
+            }
+            end(id)
+        }
+    }
+    assert start(7, 0) == 0 && start(0, 2) == 0
+    let few: [f32; 3] = [0.0; 3]
+    let id = start(0, 0)
+    assert see(id, mut few) == 0
+    end(id)
+}
+
+test "every shader is there, and has one way in" {
+    for id in [0u32, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 20, 21, 24, 25] { assert std.text.split(shader(id), "void main(){").len() == 2 }
+    assert shader(9).len() == 0
+}

@@ -1,0 +1,225 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. The page asks for a
+/// move of a form by its number, lets time pass, and reads how the body is placed, what its joints do and where the ice is.
+namespace flurrup_moves
+
+/// What `see` writes. First how it is placed:
+///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
+///     5 speed   6 how fast it rises   7 on: 0 ground, 1 leaping, 2 water   8, 9 where it is   10 which way the picture looks
+///     11 the height of the ground   12 that of the water   13 how high its chest is   14 how many attacks it has begun   15 free
+/// From 16 on the pose, from 52 on the five attacks of `Strikes.show`, from 132 on the crystal. Heights are seen from the middle of
+/// the picture's ground, places from below the wolf, turned so that the picture looks along +z.
+const SEEN: u64 = 144
+const POSED: u64 = 16
+const THROWN: u64 = 52
+const GEM: u64 = 132
+
+/// The moves, numbered as in moves.ts. The attacks have their own numbers.
+const STAND: u32 = 0
+const WALK: u32 = 1
+const RUN: u32 = 2
+const HOP: u32 = 3
+const PADDLE: u32 = 4
+/// Where the surface of the water is drawn when there is none.
+const DRY: f32 = -1000.0
+/// Seconds before an attack in each round.
+const BEGINS: f32 = 0.9
+
+@derive(Copy)
+pub struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    pub wolf: Wolf = Wolf {}
+    pub pose: Pose = Pose {}
+    pub strikes: Strikes = Strikes {}
+    gem: hoozap_moves.Life = hoozap_moves.Life {}
+    hit: f32 = 100.0
+    missed: f32 = 100.0
+    grown: f32 = 100.0
+    /// Seconds since the cold slowed the crystal, and how far it has turned.
+    chilled: f32 = 100.0
+    /// How fast the crystal still slides after a push, in metres a second.
+    slides: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    turned: f32 = 0.0
+    begun: u32 = 0
+    /// Seconds into the round of an attack, which way the picture looks and how high it is.
+    round: f32 = 0.0
+    view: f32 = 0.0
+    high: f32 = 0.0
+}
+
+/// Whether a form can do a move at all: this is where the table of forms decides, not the page.
+pub fn can(which: u32, move_: u32) -> bool { move_ <= PADDLE || has(which, move_) }
+
+/// Which way the player steers in move `which`, `t` seconds into it, and the world there.
+priv fn part(which: u32, t: f32) -> (rules.Wish, Around) {
+    let land = Around {}
+    match which {
+        WALK => (rules.Wish { go: 0.45 }, land),
+        RUN => (rules.Wish { go: 1.0, aim: 0.35 * std.f32.sin(t * 0.9) }, land),
+        HOP => (rules.Wish { go: if t % 2.6 < 1.9 { 0.8 } else { 0.4 }, leap: if t % 2.6 > 1.2 && t % 2.6 < 1.5 { 1.0 } else { 0.0 } }, land),
+        PADDLE => (rules.Wish { go: 0.9, aim: 0.6 * std.f32.sin(t * 0.55) }, Around { spot: rules.Spot { height: -9.0, kind: rules.WATERY, depth: 9.0 } }),
+        // Hidden in the snow it walks away.
+        WHITEOUT => (rules.Wish { go: if t > BEGINS + 1.0 && t < BEGINS + 6.0 { 0.45 } else { 0.0 } }, land),
+        _ => (rules.Wish {}, land),
+    }
+}
+
+pub fn Show.new(form_: u32, which: u32) -> Show {
+    let s = Show { which, wolf: if which == PADDLE { Wolf { form: form_, y: -draft(form(form_)).to_f64(), on: .Water } } else { Wolf { form: form_ } } }
+    // A little of it is over already, so that it does not begin with a jerk.
+    if which <= PADDLE { for _ in 0..90 { s.go(1.0 / 60.0) } }
+    s.time = 0.0
+    s
+}
+
+pub fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 60.0)
+        let (wish, near) = part(s.which, if s.which >= SHARD_VOLLEY { s.round } else { s.time })
+        s.wolf.stamina = 1.0
+        let free = if s.which >= SHARD_VOLLEY { s.fight(near, t) } else { t }
+        s.wolf.step(wish, near, free)
+        s.pose.follow(s.wolf, s.strikes, t)
+        s.time += t
+        s.turned += t * 0.5 * slowed(FROST_HOWL, s.chilled)
+        s.chilled += t
+        s.view += wrapped(s.wolf.yaw - s.view) * ease(2.2, t)
+        if s.wolf.on == .Water { s.high += (s.wolf.y.to_f32() - s.high) * ease(6.0, t) }
+        left -= t
+    }
+}
+
+/// One attack again and again, at a new crystal each time.
+priv fn Show.fight(mut s: Show, near: Around, dt: f32) -> f32 {
+    let k = facts(s.which)
+    let before = s.round
+    s.round += dt
+    s.hit += dt
+    s.missed += dt
+    s.grown += dt
+    if s.round > BEGINS + k.lasts + 0.4 || s.gem.who == 0 {
+        s.round = 0.0
+        before = 0.0
+        let far: f32 = match s.which { SHARD_VOLLEY => 3.4 + 0.9 * s.wolf.form.to_f32(), FROST_LUNGE => 5.0, FROST_HOWL => 4.0, GLACIER_BITE => 4.5, _ => 2.3 }
+        let way = s.wolf.way()
+        let m = s.wolf.chest()
+        s.gem = hoozap_moves.Life { x: m[0] + (way.x * far).to_f64(), y: s.wolf.y + 0.80, z: m[2] + (way.z * far).to_f64(), wide: 0.5, who: if s.which == WHITEOUT { 2 } else { 1 } }
+        s.grown = 0.0
+        s.hit = 100.0
+        s.missed = 100.0
+        s.chilled = 100.0
+        s.slides = v3(0.0, 0.0, 0.0)
+    }
+    if before < BEGINS && s.round >= BEGINS {
+        // The page shows how it looks when it hits.
+        while s.strikes.begin(s.which, mut s.wolf, [s.gem]) {
+            if k.place == rules.BURST || s.which == WHITEOUT || s.strikes.now.finds == (1u32 << k.parts) - 1 { break }
+            s.strikes.now.time = 1000.0
+            s.wolf.stamina = 1.0
+        }
+        s.begun += 1
+    }
+    let left = s.strikes.step(mut s.wolf, near, dt)
+    if s.which == WHITEOUT { return left }
+    match s.strikes.strike(s.wolf, mut s.gem) {
+        .Hit { hurt: _, push, stun: _ } => {
+            s.hit = 0.0
+            if s.which == FROST_HOWL { s.chilled = 0.0 }
+            s.slides = s.slides.add(v3(push.x, 0.0, push.z).scale(0.3))
+        }
+        .Missed => { s.missed = 0.0 }
+        .Nothing => {}
+    }
+    // It soon stands still again, but not on smooth ice.
+    s.slides = s.slides.scale(1.0 - ease(mix(9.0, 0.6, s.strikes.slippery(s.gem.x, s.wolf.y, s.gem.z)), dt))
+    s.gem.x += (s.slides.x * dt).to_f64()
+    s.gem.z += (s.slides.z * dt).to_f64()
+    left
+}
+
+pub fn Show.write(s: Show, mut out: [f32]) {
+    let w = s.wolf
+    let f = form(w.form)
+    let (_, near) = part(s.which, s.time)
+    let up = w.y.to_f32() - s.high
+    let sees: [f32; 16] = [
+        f.unit, -wrapped(w.yaw - s.view), up, s.pose.blink, s.pose.charge, w.speed, w.rise,
+        match w.on { .Ground => 0.0, .Leap => 1.0, .Water => 2.0 }, (w.x % 4096.0).to_f32(), (w.z % 4096.0).to_f32(), s.view,
+        near.spot.height - s.high, if near.deep() > 0.0 { near.spot.top() - s.high } else { DRY }, up + f.stand(), s.begun.to_f32(), 0.0,
+    ]
+    for i in 0..16 { out[i] = sees[i] }
+    for i in 0..36 { out[POSED + i] = s.pose.joints[i] }
+    let h = s.high.to_f64()
+    s.strikes.show(w.x, h, w.z, mut out, THROWN)
+    let g = s.gem
+    let gem: [f32; 12] = [
+        (g.x - w.x).to_f32(), (g.y - h).to_f32(), (g.z - w.z).to_f32(), if g.who == 1 { g.wide } else { 0.0 }, g.health.to_f32() / 100.0, s.hit, s.missed, s.grown,
+        smooth(CHILL_LASTS, CHILL_LASTS - 0.6, s.chilled) * smooth(0.0, 0.2, s.chilled), s.turned, 0.0, 0.0,
+    ]
+    for i in 0..12 { out[GEM + i] = gem[i] }
+    // Turned into the picture.
+    let (sy, cy) = std.f32.sin_cos(s.view)
+    for at in [THROWN + 2, THROWN + 7, THROWN + 18, THROWN + 23, THROWN + 34, THROWN + 39, THROWN + 50, THROWN + 55, THROWN + 66, THROWN + 71, GEM] {
+        let x = out[at]
+        let z = out[at + 2]
+        out[at] = -(x * cy + z * sy)
+        out[at + 2] = x * sy - z * cy
+    }
+}
+
+/// Starts to show move `which` of a form. Returns a handle, 0 when that form can't do it or there is no room.
+@export("flurrup_moves_start")
+pub fn start(form_: u32, which: u32) -> u64 {
+    if form_ >= FORMS || !can(form_, which) { return 0 }
+    match std.hot.try_box_new(Show.new(form_, which)) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("flurrup_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("flurrup_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how it looks right now, see `SEEN`.
+@export("flurrup_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    s.write(mut out)
+    1
+}
+
+/// Whether a form can do a move, and the name of an attack, copied into `out`; both for the page's list.
+@export("flurrup_moves_can")
+pub fn can_it(form_: u32, which: u32) -> u32 { if form_ < FORMS && can(form_, which) { 1 } else { 0 } }
+@export("flurrup_moves_title")
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(facts(kind).name, mut out) }
+/// Copies half `id` of the programs in frost.blood into `out` and returns its length, or 0.
+@export("flurrup_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy(frost_shader(id), mut out) }
+priv fn copy(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("flurrup_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0, 0)
+    end(start(1, 1))
+    go(id, 0.0) + see(id, mut nums) + can_it(0, 0) + title_text(0, mut text) + shader_text(0, mut text)
+}

@@ -6,6 +6,8 @@ Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` wit
 - The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
 - Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
 - Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
+- Every river lies in a valley: the land comes down to it one terrace after the other, each 14 to 26 m deep, so that lava is seen from the steps above it. A flat plain hid it in trenches. Stairs take up some of the walls, or the terraces would not hang together on foot.
+- A den's way out is level: it is looked at on its own, because a wall can pass between the places where a thing's footing is tested.
 
 ## Folders
 
@@ -114,6 +116,8 @@ The second biome, the home of the water dragon: `biomes/coralmere/`. Its picture
 | A pool is closed in by its rim, because rims follow lines of equal height. Water runs over it only as a fall. | `Rise.cut`, test |
 | A tree gets dry ground around it, between the ways. | `groves` |
 | Corals need rock, water and light; sponges live deeper; sea fans stand at the edge of blue holes; antler coral also grows where a pool splashes. | `wants`, test |
+| Everything of the reef grows in shared thickets, all kinds together, with bare sand between. | `colony` |
+| Shore coral lives above the water, on the rock of the islands and never on the ways; kelp stands where the water is deeper than it is long. | `wants`, test |
 | 60 to 95% of the ground has nothing standing on it. | test |
 | A thing keeps its outline over distance. | test |
 
@@ -123,3 +127,46 @@ How it is drawn (`host.ts`): solid things and the sky first, then a copy of that
 
 - A sheet of water has no thickness: when the camera is within 22 cm of it, it is moved above or below.
 - Shares of land and sea are tested. After a change to `land.blood` that makes one island steeper, the ways are the first test to fail.
+
+## Rimefall
+
+The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspiration.png`, which Korbi said yes to on 31 December 2026. It is a package of its own; the way it is drawn, its pages and some shapes began as copies of Coralmere's.
+
+| Rule | Where it lives |
+|---|---|
+| The sea stands at height 0 and the ice at 0.28. The ground has one height everywhere; what stands over open space is a thing, not ground. | `land.blood` |
+| Each mass of land is the cell around one point, and the fjords run along the lines between the cells, so they all hang together. | `Land.shore` |
+| More than two thirds of all land and ice around a place can be walked in one piece. Every mass of land has a side where snow climbs slowly. | `lie`, test |
+| The plates of ice are drawn, stood on and cracked by the same lines. Where a plate is missing the water is open. | `plate`, `Land.ice`, `floe`, test |
+| A frozen fall hangs only where a cliff is steep and high, and its foot stands in the ice. | `Land.falls`, `curtain` |
+| A den lies on a gentle slope with its door toward the water, no snow in it and nothing before it. | `Land.shelters`, test |
+| Crystals grow where rock breaks through the snow and along the water. Boulders lie by the shore. Trees keep out of the wind. | `wants`, `large_in` |
+| A thing keeps its outline over distance. | test |
+
+What a creature can ask, all in `root.blood`: `rimefall_spot` (the shared record of every biome), `_floor`, `_within`, `_air`, `_homes` (the dens) and `_stands`. Ice carries like firm ground.
+
+How it is drawn (`host.ts`): solid things and the plates of ice, the sky, then a copy of that picture. The open water and the ice look at the copy to mirror it; the ice adds only its mirror in a pass of its own. Then come mist, snowflakes and the glow. The northern lights are painted onto a small picture of their own every third frame (`LIGHTS` in `shaders.blood`), which the sky, the ice and the water look up.
+
+- Patterns in the shaders repeat after 2048 metres, so every pattern of the ground needs a frequency that is a multiple of 1/2048. Otherwise a line runs through the snow.
+- The piece of land on the page of a frozen fall is closed at its edge by a wall of its own (`rim` in `host.ts`).
+
+## Echospire
+
+The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspiration.png`; Korbi said yes to it on 31 December 2026. It has its own package, pages and assets, and is not in the game yet.
+
+| Rule | Where it lives |
+|---|---|
+| The land is one height for every place, cut from tables of stone. Every wall follows the same row of steps (`RIVER`, `BUTTE`), so one layer of stone runs through the whole land at one height. | `land.blood` |
+| One can walk from the rivers up to the high country: dry side canyons climb gently, and what is level hangs together. | `canyon_at`, test |
+| A bridge starts and ends on its walls, and there is room below it. | `spans.blood`, test |
+| Water leaves a wall only where it comes down in a river. | `Spring`, test |
+| Rocks float only above large crystals, touch nothing, and can be stood on. The air rises in the light below them. | `place.blood`, tests |
+| What is drawn is what one stands on. | test |
+
+What the game can ask: `echospire_spot`, `_floor`, `_within`, `_air`, `_props` and `_homes`, all in `root.blood`. `floor` and `within` are asked every frame, so they look only at what can reach that place. Measure them again after a change.
+
+How it is drawn (`draw.ts`): the sun takes its own picture of the land close by and takes it anew only when the camera has gone some way. Further out the light comes from what the land knows about itself. There is one function for each part of a picture.
+
+- Far squares cut the walls at fewer steps (`RIVER_FAR`, `BUTTE_FAR`). Both lists must hold the first and the last step, or a hole opens.
+- Where the sun only grazes a wall, small bumps make hard dark patches. That is why the fine relief counts less there.
+- A test place can lie inside a table of stone. Ask `echospire_floor` first and look from above it.

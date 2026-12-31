@@ -1,6 +1,6 @@
-// The page of the fire snakes' moves: pick a form and a move, and look at it from all sides, also in slow motion. What happens
+// The page of the fire snakes' moves: pick a move, and look at it from all sides, also in slow motion. What happens
 // is calculated in show.blood; this file starts the move that is picked and draws what it is given.
-// The address keeps both: ?form=scorchiss&move=fire-portal. Without a form it is the one whose folder the page is in.
+// The address keeps it: ?move=fire-portal. It shows the form whose folder the page is in, or ?form=scorchiss.
 
 /** The module of the moves, in base64, put into the page by bundle.blood. */
 declare const SLITHER: string;
@@ -21,6 +21,7 @@ declare const SLITHER: string;
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), forms = new Map<number, Promise<Form>>();
     const formOf = (stage: number) => { let f = forms.get(stage); if (!f) forms.set(stage, f = Form(gl, NAMES[stage]).then(f => { f.grow(seed); return f; })); return f; };
     let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
+    const title = NAMES[stage][0].toUpperCase() + NAMES[stage].slice(1); document.title = `${title} moves · Claws of Blood`; document.querySelector('header h1')!.textContent = title;
     const open = (m: typeof move, s: number) => m.id < 32 || !!x.slizzle_moves_knows(s, m.id);
     const start = () => {
       if (!open(move, stage)) move = LIST[1];
@@ -68,25 +69,15 @@ declare const SLITHER: string;
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Look.wear(form.kin(seed));
 
-    const bar = document.getElementById('bar')!, box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
-    const button = (to: HTMLElement, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); to.append(b); return b; };
-    const kinds = box('Form'), moves = box('Moves'), pace = box('Pace'); moves.classList.add('long');
-    const tell = () => {
-      which.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
-      LIST.forEach((m, i) => { all[i].hidden = !open(m, stage); all[i].setAttribute('aria-pressed', String(m === move)); });
-      const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
-      history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
-    };
-    const which = NAMES.map((name, i) => button(kinds, name[0].toUpperCase() + name.slice(1), () => { formOf(i).then(f => { form = f; stage = i; start(); go(1 / 60); tell(); Inspect.renew?.(); }, e => { console.error(e); Inspect.fail(`${name} could not be drawn: ${(e as Error).message}`); }); }));
-    const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
-    const calm = button(pace, 'Slow motion', () => { slow = !slow; calm.setAttribute('aria-pressed', String(slow)); }); calm.setAttribute('aria-pressed', 'false');
-    bar.prepend(kinds, moves); tell(); Look.one(kinds); Look.one(moves);
+    const mark = Inspect.moves(LIST.filter(m => open(m, stage)).map(m => ({ ...m, attack: m.id >= 32 })), key => { move = LIST.find(m => m.key === key)!; start(); go(1 / 60); tell(); });
+    const tell = () => { mark(move.key); q.set('move', move.key); history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); }; tell();
+    const pace = document.createElement('div'), slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false'); pace.className = 'glass tabs'; pace.append(slower);
     const dock = document.getElementById('dock')!; let last = 0;
     Inspect({
-      title: 'Moves', home, near: 3.5, distant: 22,
+      title, angles: false, home, near: 3.5, distant: 22,
       draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; go(dt * (slow ? .2 : 1)); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [['km/h', Math.round(seen[10] * 3.6)]],
     });
-    bar.append(pace);
+    document.getElementById('bar')!.append(pace);
   } catch (e) { console.error(e); Inspect.fail(`The moves could not be drawn: ${(e as Error).message}`); }
 })();

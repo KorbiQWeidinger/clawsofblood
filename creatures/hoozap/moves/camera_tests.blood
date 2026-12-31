@@ -81,3 +81,19 @@ test "it knows who is in the picture" {
     assert !c.sees(0.0, 60.0, 40.0, 1.5)
     assert c.sees(8.0, 60.0, -4.0, 2.0) && !c.sees(8.0, 60.0, -4.0, 0.46)
 }
+
+test "in a fight whoever is far away looks larger, and he himself stays as large as he was" {
+    let size = [0.0f32, 0.0]
+    let own = [0.0f32, 0.0]
+    for i in 0..2u64 {
+        let b = Bird {}
+        let c = Camera.behind(b, 1.5)
+        c.fights = i == 1
+        c.apart = 18.0
+        for _ in 0..300 { c.follow(b, [0.0, 0.0], 1.5, 1.0 / 60.0) }
+        own[i] = 1.0 / (distance(c, b) * c.wide)
+        size[i] = 1.0 / ((distance(c, b) + 18.0) * c.wide)
+    }
+    assert size[1] > size[0] * 1.4
+    assert own[1] > own[0] * 0.8 && own[1] < own[0] * 1.25
+}

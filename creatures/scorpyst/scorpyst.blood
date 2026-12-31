@@ -1,0 +1,130 @@
+/// Scorpyst, the crystal scorpion of Echospire, and its later form Scorpeak: one package that grows both. This file builds
+/// one, packs it for the graphics card and holds the doors the pages may use. They are those of Hoozap, see
+/// creatures/evolutions/form.ts.
+///
+/// A page asks for form `stage` as `detail + 10 * stage`.
+namespace scorpyst
+
+/// `u32` words per packed vertex, laid out as Hoozap's.
+pub const WORDS: u64 = 8
+
+/// The shape is the same for every seed: a scorpion differs from the next in its colours and its size.
+pub fn grow(stage: u64, detail: u64) -> Mesh {
+    let c = Mesh { verts: Vec.new(), index: Vec.new(), halo: Vec.new(), detail }
+    let b = plan(stage)
+    c.body(b)
+    c.peaks(b, stage)
+    c.head(b)
+    c.geode(b, stage)
+    c.pincer(b, stage)
+    c.tail(b, stage)
+    c.legs(b)
+    c
+}
+
+priv fn snorm8(x: f32) -> u32 { ((std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0) + 256.0).to_u32()) & 0xff }
+priv fn unorm8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+/// `[-2, 2]` in 16 bits.
+priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_u32() }
+
+/// Packs the vertices into `out`, then the indices of the scorpion and of its glints. Writes the three counts and returns 1, or 0
+/// when `out` is too small. `form` is the detail, 0 to 2, plus ten times the stage.
+@export("scorpyst_build_form")
+pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u32 {
+    if (form / 10).to_u64() >= FORMS { return 0 }
+    let c = grow((form / 10).to_u64(), std.num.min((form % 10).to_u64(), 2))
+    let n = c.verts.len()
+    counts[0] = n.to_u32()
+    counts[1] = c.index.len().to_u32()
+    counts[2] = c.halo.len().to_u32()
+    if n * WORDS + c.index.len() + c.halo.len() > out.len() { return 0 }
+    for i in 0..n {
+        let v = c.verts[i]
+        let o = i * WORDS
+        out[o] = v.pos.x.to_bits()
+        out[o + 1] = v.pos.y.to_bits()
+        out[o + 2] = v.pos.z.to_bits()
+        out[o + 3] = snorm8(v.normal.x) | (snorm8(v.normal.y) << 8) | (snorm8(v.normal.z) << 16)
+        out[o + 4] = wide16(v.spot.x) | (wide16(v.spot.y) << 16)
+        out[o + 5] = wide16(v.spot.z) | (unorm8(v.seed) << 16) | (255u32 << 24)
+        out[o + 6] = v.kind.to_u32() | (v.part.to_u32() << 8) | (unorm8(v.leaf[0]) << 16) | (unorm8(v.leaf[1]) << 24)
+        out[o + 7] = v.joint.to_u32()
+    }
+    for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
+    for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
+    let _ = seed
+    1
+}
+
+/// Turns a pose into its joints, see rig/rig.blood: for each a turn and a shift, four numbers each. Returns how many vectors
+/// that are, 0 when something is too small.
+@export("scorpyst_bones")
+pub fn bones(stage: u32, from: [f32], time: f32, mut out: [f32]) -> u32 {
+    if from.len() < POSE || stage.to_u64() >= FORMS || out.len() < JOINTS * 8 { return 0 }
+    let all = pose(stage.to_u64(), from, time)
+    for i in 0..JOINTS {
+        let j = all[i]
+        let eight: [f32; 8] = [j.q.x, j.q.y, j.q.z, j.q.w, j.t.x, j.t.y, j.t.z, 0.0]
+        for k in 0..8 { out[i * 8 + k] = eight[k] }
+    }
+    (JOINTS * 2).to_u32()
+}
+
+/// Which look `seed` has, and how often one that looks like it is met, from 0 to 1.
+@export("scorpyst_kind")
+pub fn kind(seed: u32) -> u32 { kind_of(seed.to_u64()).to_u32() }
+@export("scorpyst_met")
+pub fn how_often(seed: u32) -> f32 { met(seed.to_u64()) }
+
+/// Writes what sets scorpion `seed` apart, `TRAITS` numbers that the shaders take as `kin`. `shade` is there because Hoozap's door has it.
+@export("scorpyst_traits")
+pub fn traits(seed: u32, shade: f32, mut out: [f32]) -> u32 {
+    let _ = shade
+    if out.len() < TRAITS { return 0 }
+    let all = traits_of(seed.to_u64())
+    for i in 0..TRAITS { out[i] = all[i] }
+    1
+}
+
+/// How far form `stage` reaches to the side, down and up, for the pages that show all of it. Its big claw is far in front, so it
+/// reaches further when it turns a little to its side, and looks larger because it is nearer.
+@export("scorpyst_box")
+pub fn reach_of(stage: u32, mut out: [f32]) -> u32 {
+    if out.len() < 3 || stage.to_u64() >= FORMS { return 0 }
+    let box: [f32; 3] = [0.0; 3]
+    let all = grow(stage.to_u64(), 2).verts
+    for v in all { box[2] = std.f32.max(box[2], v.pos.y) }
+    let eye = box[2] / 2.0
+    for v in all {
+        for way in [-0.45f32, 0.0, 0.45] {
+            let x = v.pos.x * std.f32.cos(way) + v.pos.z * std.f32.sin(way)
+            let z = v.pos.z * std.f32.cos(way) - v.pos.x * std.f32.sin(way)
+            box[0] = std.f32.max(box[0], x.abs() * AWAY / (AWAY - z))
+            box[1] = std.f32.min(box[1], eye + (v.pos.y - eye) * AWAY / (AWAY - z))
+        }
+    }
+    for i in 0..3 { out[i] = box[i] }
+    1
+}
+/// About how far away such a page looks at it from, in metres.
+const AWAY: f32 = 5.0
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist or does not fit.
+@export("scorpyst_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(shader(id))
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("scorpyst_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let words: [u32; 2] = [0, 0]
+    let counts: [u32; 3] = [0, 0, 0]
+    let text: [u8; 1] = [0]
+    let nums: [f32; 1] = [0.0]
+    build_form(0, 1, mut words, mut counts) + bones(0, [0.0f32], 0.0, mut nums) + traits(0, 0.0, mut nums) + kind(0) + how_often(0).to_u32() + shader_text(0, mut text)
+}

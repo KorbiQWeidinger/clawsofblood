@@ -1,0 +1,236 @@
+/// The small maths kit of Rimefall: numbers that follow from a place, noise, and meshes of triangles.
+///
+/// The hashes and the noise are the ones of Voltwood (biomes/voltwood/kit.blood), copied so that no biome needs another.
+namespace rimefall
+
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn step01(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+pub fn unit3(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.sqrt(a.length_sq() + 1.0e-12)) }
+
+/// The horizontal direction at angle `a`.
+pub fn around(a: f32) -> math.Vec3 {
+    let (s, c) = std.f32.sin_cos(a)
+    v3(c, 0.0, s)
+}
+
+/// Any unit vector at right angles to `n`.
+pub fn side_of(n: math.Vec3) -> math.Vec3 {
+    if n.y.abs() < 0.9 { unit3(n.cross(math.Vec3.Y)) } else { unit3(n.cross(math.Vec3.X)) }
+}
+
+/// A colour given the way a painter would name it, turned into light.
+pub fn paint(r: f32, g: f32, b: f32) -> math.Vec3 { v3(std.f32.pow(r, 2.2), std.f32.pow(g, 2.2), std.f32.pow(b, 2.2)) }
+
+@overflow(wrap)
+pub fn hash(x: i64, y: i64, seed: u32) -> u32 {
+    let a: u32 = (x & 0xffffffff).to_u32() * 0x27d4eb2d
+    let b: u32 = (y & 0xffffffff).to_u32() * 0x165667b1
+    let k = (a ^ (b >> 15) ^ (b << 17) ^ (seed * 0x9e3779b1)) * 0x85ebca6b
+    let m = (k ^ (k >> 13)) * 0xc2b2ae35
+    m ^ (m >> 16)
+}
+
+/// Uniform in `[0, 1)`, fixed for a lattice point.
+pub fn rnd(x: i64, y: i64, seed: u32) -> f32 { (hash(x, y, seed) >> 8).to_f32() / 16777216.0 }
+
+priv fn grad(x: i64, y: i64, seed: u32, fx: f32, fy: f32) -> f32 {
+    let h = hash(x, y, seed)
+    let u = if h & 1 == 0 { fx } else { -fx }
+    let v = if h & 2 == 0 { fy } else { -fy }
+    if h & 4 == 0 { u + 0.4142 * v } else { 0.4142 * u + v }
+}
+
+/// Gradient noise in about `[-1, 1]`.
+pub fn noise2(x: f64, y: f64, seed: u32) -> f32 {
+    let bx = std.f64.floor(x)
+    let by = std.f64.floor(y)
+    let ix = bx.to_i64()
+    let iy = by.to_i64()
+    let fx = (x - bx).to_f32()
+    let fy = (y - by).to_f32()
+    let u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    let v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    let a = grad(ix, iy, seed, fx, fy)
+    let b = grad(ix + 1, iy, seed, fx - 1.0, fy)
+    let c = grad(ix, iy + 1, seed, fx, fy - 1.0)
+    let d = grad(ix + 1, iy + 1, seed, fx - 1.0, fy - 1.0)
+    mix(mix(a, b, u), mix(c, d, u), v) * 1.4
+}
+
+@overflow(wrap)
+priv fn corner(x: i64, y: i64, z: i64, seed: u32, fx: f32, fy: f32, fz: f32) -> f32 {
+    let h = hash(x + z * 7919, y - z * 104729, seed) & 15
+    let u = if h < 8 { fx } else { fy }
+    let v = if h < 4 { fy } else if h == 12 || h == 14 { fx } else { fz }
+    (if h & 1 == 0 { u } else { -u }) + (if h & 2 == 0 { v } else { -v })
+}
+
+/// Gradient noise in space, in about `[-1, 1]`.
+pub fn noise3(p: math.Vec3, seed: u32) -> f32 {
+    let bx = std.f32.floor(p.x)
+    let by = std.f32.floor(p.y)
+    let bz = std.f32.floor(p.z)
+    let x = bx.to_i64()
+    let y = by.to_i64()
+    let z = bz.to_i64()
+    let fx = p.x - bx
+    let fy = p.y - by
+    let fz = p.z - bz
+    let u = fx * fx * (3.0 - 2.0 * fx)
+    let v = fy * fy * (3.0 - 2.0 * fy)
+    let w = fz * fz * (3.0 - 2.0 * fz)
+    let a = mix(corner(x, y, z, seed, fx, fy, fz), corner(x + 1, y, z, seed, fx - 1.0, fy, fz), u)
+    let b = mix(corner(x, y + 1, z, seed, fx, fy - 1.0, fz), corner(x + 1, y + 1, z, seed, fx - 1.0, fy - 1.0, fz), u)
+    let c = mix(corner(x, y, z + 1, seed, fx, fy, fz - 1.0), corner(x + 1, y, z + 1, seed, fx - 1.0, fy, fz - 1.0), u)
+    let d = mix(corner(x, y + 1, z + 1, seed, fx, fy - 1.0, fz - 1.0), corner(x + 1, y + 1, z + 1, seed, fx - 1.0, fy - 1.0, fz - 1.0), u)
+    mix(mix(a, b, v), mix(c, d, v), w)
+}
+
+/// What a surface is made of, read by the shaders. Mirrored in shaders.blood.
+pub const GROUND: u8 = 0
+pub const STONE: u8 = 1
+pub const WOOD: u8 = 2
+/// Hoarfrost on twigs.
+pub const FROST: u8 = 3
+/// Clear crystals, and the old blue ice of falls, arches and drifting blocks.
+pub const CRYSTAL: u8 = 4
+pub const FALL: u8 = 5
+/// The ice on the water.
+pub const PLATE: u8 = 6
+pub const SNOW: u8 = 7
+pub const BLADE: u8 = 8
+/// The inside of a den, lit by what lies in it.
+pub const NEST: u8 = 9
+
+/// A corner of the triangles.
+@derive(Copy)
+pub struct Dot {
+    pub pos: math.Vec3
+    pub color: math.Vec3 = math.Vec3.ONE
+    pub kind: u8 = 1
+    /// How open it is to the sky, and how much of the sun reaches it.
+    pub sky: f32 = 1.0
+    pub sun: f32 = 1.0
+    /// A place on the thing for the shader, from -1 to 1 and from 0 to 1, and how far it moves with wind and water.
+    pub u: f32 = 0.0
+    pub v: f32 = 0.0
+    pub sway: f32 = 0.0
+}
+
+/// A shape on its way to the graphics card, and the dice that vary it.
+pub struct Mesh {
+    pub dots: Vec<Dot>
+    /// Three dots a triangle: solid things, and the ice on the water, which also mirrors.
+    pub faces: Vec<u32>
+    pub water: Vec<u32>
+    /// How far away it is made for: 0 close, 2 at the horizon.
+    pub lod: u32
+    pub state: u32
+}
+
+pub fn Mesh.new(seed: u32, lod: u32) -> Mesh { Mesh { dots: [], faces: [], water: [], lod, state: seed | 1 } }
+
+@overflow(wrap)
+pub fn Mesh.bits(mut m: Mesh) -> u32 {
+    m.state = m.state * 1664525 + 1013904223
+    let x = m.state
+    let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737
+    (y >> 22) ^ y
+}
+/// Uniform in `[0, 1)`.
+pub fn Mesh.unit(mut m: Mesh) -> f32 { (m.bits() >> 8).to_f32() / 16777216.0 }
+/// Uniform in `[a, b)`.
+pub fn Mesh.range(mut m: Mesh, a: f32, b: f32) -> f32 { a + (b - a) * m.unit() }
+
+pub fn Mesh.dot(mut m: Mesh, d: Dot) -> u64 {
+    m.dots.push(d)
+    m.dots.len() - 1
+}
+pub fn Mesh.face(mut m: Mesh, a: u64, b: u64, c: u64) {
+    m.faces.push(a.to_u32())
+    m.faces.push(b.to_u32())
+    m.faces.push(c.to_u32())
+}
+
+/// Joins `rows` rows of `cols` dots, the first of them at `from`, across the shorter diagonal of each four.
+/// With `round`, the last of a row meets the first.
+pub fn Mesh.weave(mut m: Mesh, from: u64, cols: u64, rows: u64, round: bool) {
+    let wide = if round { cols } else { cols - 1 }
+    for j in 0..rows - 1 {
+        for i in 0..wide {
+            let k = (i + 1) % cols
+            let a = from + j * cols + i
+            let b = from + j * cols + k
+            let c = a + cols
+            let d = b + cols
+            if m.dots[a].pos.distance_sq(m.dots[d].pos) < m.dots[b].pos.distance_sq(m.dots[c].pos) {
+                m.face(a, c, d)
+                m.face(a, d, b)
+            } else {
+                m.face(a, c, b)
+                m.face(b, c, d)
+            }
+        }
+    }
+}
+
+priv fn q8(x: f32) -> u32 { std.f32.round(sat(x) * 255.0).to_u32() }
+priv fn s8(x: f32) -> u32 { (std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 127.0).to_i32().to_i64() & 0xff).to_u32() }
+
+/// Words a corner takes: place, light, colour, place on the thing.
+pub const CORNER: u64 = 6
+
+/// Writes corners and triangles: solid ones first, then the ice on the water. `counts` gets how many corners and how many
+/// indices of each kind, then the lowest and highest point as float bits. Returns 0 when a buffer is too small.
+pub fn Mesh.bake(m: Mesh, mut out: [u32], mut index: [u32], mut counts: [u32], ready: Vec<math.Vec3>) -> u32 {
+    let n = m.dots.len()
+    if n * CORNER > out.len() || m.faces.len() + m.water.len() > index.len() || counts.len() < 5 { return 0 }
+    let lean: Vec<math.Vec3> = Vec.with_capacity(n)
+    if ready.len() < n {
+        for _ in 0..n { lean.push(math.Vec3.ZERO) }
+        for f in 0..m.faces.len() / 3 {
+            let a = m.faces[f * 3].to_u64()
+            let b = m.faces[f * 3 + 1].to_u64()
+            let c = m.faces[f * 3 + 2].to_u64()
+            let x = m.dots[b].pos.sub(m.dots[a].pos).cross(m.dots[c].pos.sub(m.dots[a].pos))
+            for d in [a, b, c] { lean[d] = lean[d].add(x) }
+        }
+    }
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for i in 0..n {
+        let d = m.dots[i]
+        let at = i * CORNER
+        let raw = if ready.len() >= n { ready[i] } else { lean[i] }
+        let e = if raw.length_sq() < 1.0e-16 { math.Vec3.Y } else { raw.scale(1.0 / raw.length()) }
+        lo = std.f32.min(lo, d.pos.y)
+        hi = std.f32.max(hi, d.pos.y)
+        out[at] = std.f32.to_bits(d.pos.x)
+        out[at + 1] = std.f32.to_bits(d.pos.y)
+        out[at + 2] = std.f32.to_bits(d.pos.z)
+        out[at + 3] = s8(e.x) | (s8(e.y) << 8) | (s8(e.z) << 16) | (d.kind.to_u32() << 24)
+        // Colours are stored as square roots, so dark ones keep their steps.
+        out[at + 4] = q8(std.f32.sqrt(sat(d.color.x))) | (q8(std.f32.sqrt(sat(d.color.y))) << 8) | (q8(std.f32.sqrt(sat(d.color.z))) << 16) | (q8(d.sky) << 24)
+        out[at + 5] = q8(d.sun) | (q8(d.u * 0.5 + 0.5) << 8) | (q8(d.v) << 16) | (q8(d.sway) << 24)
+    }
+    let at: u64 = 0
+    for i in m.faces {
+        index[at] = i
+        at += 1
+    }
+    for i in m.water {
+        index[at] = i
+        at += 1
+    }
+    counts[0] = n.to_u32()
+    counts[1] = m.faces.len().to_u32()
+    counts[2] = m.water.len().to_u32()
+    counts[3] = std.f32.to_bits(lo)
+    counts[4] = std.f32.to_bits(hi)
+    1
+}

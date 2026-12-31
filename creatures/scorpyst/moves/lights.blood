@@ -1,0 +1,114 @@
+/// The light and the crystals of its attacks. One line of twelve numbers, as the fires in slizzle's attack.blood have them,
+/// makes one light or up to `PRISMS` crystals. Crystals are solid and drawn with the land; light is laid over the picture. Both
+/// take their colours from the gems of the scorpion they belong to.
+namespace scorpyst_moves
+
+/// A group of crystals that stands at `at` and points along `way`, `size` high and grown as far as `strong`; `more` is how
+/// brightly it glows.
+pub const CLUSTER: f32 = 31.0
+/// Splinters that fly up from the rock at `at`, about `size` far, where `way` is up.
+pub const SPLINTERS: f32 = 32.0
+/// A ray from `at` to `way`, `size` wide.
+pub const BEAM: f32 = 41.0
+/// The same, but it fades toward its beginning.
+pub const TRAIL: f32 = 42.0
+/// A star that flares up at `at`.
+pub const STAR: f32 = 43.0
+/// A ring round `at` on rock whose up is `way`, `size` from its middle and `more` high.
+pub const RING: f32 = 44.0
+/// A shield round `at`, `size` from it, that looks along `way` and reaches `more` radians to each side.
+pub const SHIELD: f32 = 45.0
+/// Small stars that fly out from `at`, about `size` far.
+pub const GLITTER: f32 = 46.0
+
+/// Corners of one line of crystals, and of one line of light.
+pub const GEM_CORNERS: u32 = 1080
+pub const LIGHT_CORNERS: u32 = 2304
+
+const GEMS_V: str = """
+uniform vec4 L[36]; out vec3 vW; flat out vec3 vOwn; out vec2 vK;
+const int PRISMS=20;
+vec3 h3(float n,float s){ return vec3(hash(vec2(n,s+1.)),hash(vec2(n,s+2.)),hash(vec2(n,s+3.))); }
+void main(){
+  int c=gl_VertexID%54, i=(gl_VertexID/54)%PRISMS, e=gl_VertexID/(54*PRISMS), side=c/9, k=c%9, what=int(L[e*3].x+.5); vec4 A=L[e*3], B=L[e*3+1], C=L[e*3+2]; float n=float(i)+A.w*31., t=A.z; vec3 own=h3(n,A.w), two=h3(n+400.,A.w), up=normalize(C.xyz), x=normalize(cross(up,abs(up.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), z=cross(x,up);
+  // One side: two triangles of its wall, and one of its tip.
+  float a=6.2832*(float(side)+(k==1||k==2||k==4||k==7?1.:0.))/6., h=k==0||k==1||k==3?0.:k==8?1.:.68; if(k==5) h=.68; float r=h==1.?0.:h==0.?.82:1.; vec3 p; bool none=false; vOwn=vec3(own.x,float(side)/6.,C.w);
+  vec2 q=vec2(sin(a),cos(a))*r;
+  if(what==31){
+    // One tall one in the middle, the others lean away from it.
+    none=i>=9||A.y<=.01; float f=6.2832*(float(i)+.7*own.x)/8., lean=i==0?.05:.34+.40*own.y, tall=B.w*(i==0?1.:mix(.30,.66,own.z)), fat=tall*(i==0?.17:.20); vec3 side_=x*sin(f)+z*cos(f), way=normalize(up+side_*lean), u=normalize(cross(way,side_)), v=cross(u,way);
+    float grown=clamp(A.y*1.5-.5*own.y*(i==0?0.:1.),0.,1.2); p=B.xyz+side_*(i==0?0.:B.w*.13)-up*.10+(u*q.x+v*q.y)*fat*min(1.,grown)+way*tall*h*grown;
+  } else {
+    // They fly in bends and are gone before they lie still.
+    float f=6.2832*own.x, v=2.2+2.6*own.y, s=t*(1.4+.5*own.z), life=.55+.45*two.x, size=B.w*(.05+.10*two.y*two.y)*(1.-smoothstep(life*.6,life,t)); none=t>=life||t<0.; vec3 way=x*sin(f)+z*cos(f), at=B.xyz+(way*(.25+.75*own.z)*s*1.1+up*(v*s*.42-1.6*s*s*.5)+vec3(0.,-1.1*s*s,0.))*B.w;
+    vec3 turn=two*6.28+t*(own-.5)*16.; vec3 d=normalize(vec3(sin(turn.x)*cos(turn.y),sin(turn.y),cos(turn.x)*cos(turn.y))), u=normalize(cross(d,vec3(.3,.8,.5))), w=cross(u,d); p=at+(u*q.x+w*q.y)*size*.42+d*(h-.5)*size*2.; vOwn.z=.8*(1.-t/life);
+  }
+  vW=p; vK=vec2(h,a); gl_Position=none?vec4(2.,2.,2.,1.):lens*vec4(p,1.);
+}
+"""
+/// Painted like the crystals it wears.
+const GEMS_F: str = """
+in vec3 vW; flat in vec3 vOwn; in vec2 vK; out vec4 o;
+vec3 gem(float f){ vec3 LIT=kin[5].xyz, DEEP=kin[6].xyz, c=mix(DEEP*.30,DEEP,smoothstep(0.,.30,f)); c=mix(c,mix(DEEP,LIT,.62),smoothstep(.25,.58,f)); c=mix(c,LIT,smoothstep(.50,.80,f)); return mix(c,vec3(1.),smoothstep(.78,1.05,f)*.85); }
+void main(){
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW))), V=normalize(eye-vW), key=normalize(vec3(-.45,.80,.42)); if(dot(n,V)<0.) n=-n; float face=dot(n,key)*.5+.5, vein=vn(vW.xy*7.+vW.z*5.+vOwn.x*9.), u=vK.x;
+  float f=.10+.36*face+.20*vOwn.y+.16*vein+.16*smoothstep(.1,1.,u)+.45*vOwn.z; f*=mix(.55,1.,smoothstep(-.05,.35,u)); vec3 c=gem(f); float e=abs(fract(vK.y/6.2832*6.)-.5)*2., line=smoothstep(.90,1.,e); c+=kin[5].xyz*(.30*line+.5*pow(1.-max(0.,dot(n,V)),2.5)+.7*vOwn.z*vOwn.z);
+  c+=vec3(1.)*(pow(max(0.,dot(n,normalize(key+V))),30.)*.8); o=vec4(c,1.);
+}
+"""
+
+const LIGHTS_V: str = """
+uniform vec4 L[36]; out vec2 vK; out vec3 vW; flat out vec4 vA, vC; out float vO;
+const int COLS=48, ROWS=8;
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6, e=id/(COLS*ROWS), cell=id%(COLS*ROWS); vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.); vec4 A=L[e*3], B=L[e*3+1], C=L[e*3+2]; vA=A; vC=C; vO=1.; int what=int(A.x+.5); float t=A.z; vec2 u=(vec2(cell/ROWS,cell%ROWS)+q)/vec2(COLS,ROWS); vec3 at=B.xyz, p=at, see=normalize(eye-at); bool none=A.y<=0.;
+  vec3 right=normalize(cross(vec3(0.,1.,0.),see)), high=cross(see,right);
+  if(what==41||what==42){
+    vec3 to=C.xyz-at; float far=length(to); none=none||far<.01; vec3 d=to/max(far,.01), mid=at+to*u.x, side=normalize(cross(d,eye-mid)); p=mid+side*(u.y*2.-1.)*B.w*4.; vO=far;
+  } else if(what==43){ vec2 m=u*2.-1.; p+=(right*m.x+high*m.y)*B.w*1.6+see*.25; u=m; }
+  else if(what==44){
+    vec3 up=normalize(C.xyz), x=normalize(cross(up,abs(up.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), z=cross(x,up); float a=6.2832*u.x; vec3 way=x*sin(a)+z*cos(a);
+    // The near half of it lies flat on the rock, the far half stands up.
+    float v=u.y; p+=v<.5001?way*B.w*mix(.35,1.,v*2.)+up*.04:way*(B.w+C.w*.25*(v-.5)*2.)+up*(.04+C.w*(v-.5)*2.*(.6+.8*vn(vec2(u.x*40.,A.w)))); 
+  } else if(what==45){
+    vec3 d=normalize(C.xyz), up=normalize(abs(d.y)<.95?vec3(0.,1.,0.)-d*d.y:vec3(0.,0.,1.)-d*d.z), x=cross(up,d); float a=(u.x*2.-1.)*C.w, b=(u.y*2.-1.)*.85; p+=(x*sin(a)*cos(b)+d*cos(a)*cos(b)+up*sin(b))*B.w; vO=max(abs(u.x*2.-1.),abs(u.y*2.-1.)); u=vec2(a,b)*B.w;
+  } else {
+    int i=cell; float n=float(i)+A.w*61.; none=none||i>=54; vec3 h=vec3(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.))); float f=6.2832*h.x, y=h.y*2.-1., s=max(t,0.); vec3 go=vec3(sin(f)*sqrt(1.-y*y),y*.8+.35,cos(f)*sqrt(1.-y*y))*B.w*(.35+.65*h.z); p+=go*(1.-exp(-3.2*s))-vec3(0.,.5*s*s,0.);
+    vO=(1.-smoothstep(.25,.65+.45*h.z,s))*(.6+.4*sin(t*30.+n*3.)); none=none||vO<.01; vec2 m=q*2.-1.; p+=(right*m.x+high*m.y)*.16*(.5+h.z); u=m;
+  }
+  vK=u; vW=p; gl_Position=none?vec4(2.,2.,2.,1.):lens*vec4(p,1.);
+}
+"""
+const LIGHTS_F: str = """
+in vec2 vK; in vec3 vW; flat in vec4 vA, vC; in float vO; out vec4 o;
+void main(){
+  vec3 LIT=kin[5].xyz, DEEP=kin[6].xyz; int what=int(vA.x+.5); float t=vA.z, s=vA.y;
+  if(what==41){
+    float d=abs(vK.y*2.-1.)*4., x=vK.x*vO, n=vn(vec2(x*3.-t*34.,vA.w)), core=smoothstep(.75,.2,d*(1.1-.2*n)), glow=exp(-d*1.15), run=.75+.25*sin(x*5.-t*60.); float a=s*(core+.55*glow*run); vec3 c=mix(DEEP*1.2+LIT*.25,LIT,smoothstep(.05,.6,glow)); c=mix(c,vec3(1.),core*.92); o=vec4(c*a,a*.55); return; }
+  if(what==42){
+    float d=abs(vK.y*2.-1.)*4., x=vK.x, n=vn(vec2(x*vO*1.3-t*4.,vK.y*13.+vA.w)), w=smoothstep(0.,1.,x), a=s*w*w*exp(-d*d*.7/(.15+w))*(.35+.9*n); o=vec4(mix(DEEP*1.3,mix(LIT,vec3(1.),.45),a)*a,a*.35); return; }
+  if(what==43||what==46){
+    vec2 e=abs(vK); float r=length(vK); if(r>1.) discard; float g=exp(-e.x*15.)*exp(-e.y*2.6)+exp(-e.y*15.)*exp(-e.x*2.6)+(what==43?.8*exp(-r*r*26.):.6*exp(-r*r*40.)); g*=smoothstep(1.,.45,r)*(what==43?s:s*vO); if(g<.004) discard; o=vec4(mix(DEEP*.6+LIT*.6,vec3(1.),clamp(g*g,0.,1.))*g,g*.3); return; }
+  if(what==44){
+    float v=vK.y, lies=smoothstep(.0,.5,v)*step(v,.5001), stands=step(.5001,v)*sq(1.-(v-.5)*2.), ray=.55+.75*vn(vec2(vK.x*90.,vA.w+floor(t*24.))); float a=s*(lies*lies*.65+stands*ray); if(a<.004) discard; vec3 c=mix(DEEP*1.3,LIT,smoothstep(.1,.6,a)); o=vec4(mix(c,vec3(1.),smoothstep(.75,1.25,a))*a,a*.4); return; }
+  // The shield: panes of crystal with six sides, bright at their edges.
+  vec2 p=vK*3.4, r=vec2(1.,1.732), h=r*.5, a=mod(p,r)-h, b=mod(p-h,r)-h, g=dot(a,a)<dot(b,b)?a:b, id=p-g; vec2 q=abs(g); float edge=.5-max(dot(q,normalize(r)),q.x), px=max(fwidth(p.x)+fwidth(p.y),.01), line=smoothstep(.05+px,.0,edge), own=hash(id+vA.w), wave=.5+.5*sin(t*5.-length(id)*1.6), on=smoothstep(1.02,.80,vO)*s;
+  float rim=pow(1.-abs(dot(normalize(cross(dFdx(vW),dFdy(vW))),normalize(eye-vW))),2.); float k=on*(.10+.12*own+.75*line+.18*wave*own+.45*rim); o=vec4(mix(DEEP*1.4,mix(LIT,vec3(1.),line*.5),clamp(k*1.3,0.,1.))*k,k*.5);
+}
+"""
+
+/// 0 and 1 draw the crystals, 2 and 3 the light, 4 and 5 the rock the page shows them in. From 10 on they are those of
+/// Magmole's page, which has the stones and the fires of a Quake.
+pub fn shader(id: u32) -> str {
+    match id {
+        0 => "${slizzle_moves.HEAD}\n$GEMS_V",
+        1 => "${slizzle_moves.HEAD}\n$GEMS_F",
+        2 => "${slizzle_moves.HEAD}\n$LIGHTS_V",
+        3 => "${slizzle_moves.HEAD}\n$LIGHTS_F",
+        4 => "${slizzle_moves.HEAD}\n$ROOM_V",
+        5 => "${slizzle_moves.HEAD}\n$ROOM_F",
+        6 => pebbleat_moves.shader(0),
+        7 => pebbleat_moves.shader(1),
+        _ => if id >= 10 { magmole_moves.shader(id - 10) } else { "" },
+    }
+}

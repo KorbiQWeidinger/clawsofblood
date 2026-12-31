@@ -19,6 +19,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 body:has(#online:not([hidden])) #stats{top:calc(62px + var(--safe-t))}
 #note{position:fixed;left:0;right:0;bottom:calc(26px + var(--safe-b));margin:0 auto;padding:0 24px;max-width:46em;text-align:center;text-shadow:0 1px 3px #000,0 0 10px #000;pointer-events:none;transition:opacity 1.2s}
 .foe{position:fixed;left:0;top:0;opacity:0;transition:opacity .3s}.foe.on{opacity:1}
+/* He is about to strike: his circle flares up. */
+.foe.strikes{box-shadow:0 0 0 2px #fff,0 0 14px 4px rgb(255 107 107/.9);background:rgb(200 40 48/.5)}
 body:has(#menu[open]) :is(.foe,.person){opacity:0}
 /* People have a name and a yellow level, the computer's Hoozaps a grey one. */
 .foe b{color:#aab4b8}.human b{color:rgb(255 211 92)}
@@ -32,6 +34,12 @@ body:has(#menu[open]) :is(.foe,.person){opacity:0}
 .cover .toward{visibility:hidden}
 #hud{position:fixed;right:calc(14px + var(--safe-r));top:calc(14px + var(--safe-t));display:flex;gap:8px;transition:opacity .3s}
 #hud[hidden]{display:none}
+/* What each circle is can be told by its shape too, not only by its colour: a step up, a flash, a drop of blood. */
+#hud .ring i{position:absolute;left:50%;bottom:-8px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:rgb(var(--c-base)/.86);display:grid;place-items:center}
+#hud .ring i::after{content:"";width:14px;height:14px;background:var(--mark)}
+#level{--mark:rgb(255 211 92)}#level i::after{clip-path:polygon(50% 8%,94% 52%,94% 88%,50% 46%,6% 88%,6% 52%)}
+#stamina{--mark:rgb(104 222 142)}#stamina i::after{clip-path:polygon(62% 0,14% 58%,46% 58%,36% 100%,86% 40%,54% 40%)}
+#health{--mark:rgb(255 107 107)}#health i::after{clip-path:path("M7 0C7 0 12.2 6 12.2 9A5.2 5 0 0 1 1.8 9C1.8 6 7 0 7 0Z")}
 body:has(#menu[open]) #hud{opacity:0}
 /* Only a finger needs a button for the menu, see Menu.step. */
 #open[hidden]{display:none}
@@ -51,7 +59,7 @@ html.cover #news{top:calc(14px + var(--safe-t))}
 /* On a low screen the name reaches up there. */
 @media (max-height:480px){html.cover #news{top:auto;bottom:calc(14px + var(--safe-b))}}
 html.cover:not(.ready) #news,body:has(#menu[open]) #news{visibility:hidden}
-.code{width:100%;margin-top:4px;padding:12px 14px;border:0;border-radius:12px;background:rgb(var(--c-base)/.5);color:var(--ink);font:17px/1.4 var(--font);user-select:text;-webkit-user-select:text;resize:none}
+.code{width:100%;margin-top:4px;padding:12px 14px;border:0;border-radius:12px;background:rgb(var(--c-base)/.5);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink);font:17px/1.4 var(--font);user-select:text;-webkit-user-select:text;resize:none}
 input.code{margin:0;height:50px}
 .pane.words{padding:14px 16px}.words p{margin:0;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 /* Sound is a switch in the menu, and the M key. */
@@ -65,6 +73,9 @@ input.code{margin:0;height:50px}
 #page::-webkit-scrollbar{display:none}
 #page .dock{width:100%;max-width:440px;margin:auto auto 0}
 .pane{padding:4px}
+/* On the first screen the ways to the other pages stand beside each other, so that he is still seen above them. */
+#menu[data-page=home] .pane:not(.looks){display:flex;flex-wrap:wrap}#menu[data-page=home] .pane:not(.looks) .row{flex:1 1 30%;justify-content:center;min-height:50px;padding:0 4px}#menu[data-page=home] .row::after{display:none}#menu[data-page=home] .row b{font-size:16px;white-space:nowrap}
+@media (max-height:760px) and (max-aspect-ratio:1/1){#menu[data-page=home] .name{position:absolute;left:calc(20px + var(--safe-l));top:calc(12px + var(--safe-t));text-align:left}#menu[data-page=home] .name b{font-size:32px}#menu[data-page=home] .name span{margin-top:1px;font-size:16px}}
 /* He stands above the menu, so there the picture stays clear in the middle. */
 #menu{background:linear-gradient(rgb(var(--c-base)/var(--top)),rgb(var(--c-base)/.10) 24%,rgb(var(--c-base)/.10) 40%,rgb(var(--c-base)/var(--top)) 56%,rgb(var(--c-base)/var(--veil)))}
 .moves{padding:6px 14px}
@@ -75,7 +86,7 @@ input.code{margin:0;height:50px}
   #page .dock{max-width:420px;margin:auto 0 auto auto}
   #menu{background:linear-gradient(100deg,rgb(var(--c-base)/.10) 45%,rgb(var(--c-base)/var(--top)) 62%)}
 }
-@media (max-height:520px) and (min-aspect-ratio:1/1){#menu[data-page=home] .pane:not(.looks){display:grid;grid-template-columns:1fr 1fr}#menu[data-page=home] .pane:not(.looks)>:last-child:nth-child(odd){grid-column:1/3}#menu header{position:absolute;right:0;z-index:2}#menu #page{padding-top:12px}#menu .name{text-align:left;padding-left:6px}.row,.line{min-height:48px}}
+@media (max-height:520px) and (min-aspect-ratio:1/1){#menu header{position:absolute;right:calc(442px + var(--safe-r));z-index:2;padding-right:0}#menu #page{padding-top:12px}#menu .name{text-align:left;padding-left:6px;order:-2}#menu[data-page=home] .pane:not(.looks){order:-1}#menu .kind-of{display:flex;align-items:center}#menu .kind-of h2{width:72px;padding:0 6px}#menu .kind-of .tabs{flex:1}.row,.line{min-height:48px}}
 @media (max-height:520px){.name b{font-size:32px}.name span{margin-top:2px;font-size:16px}#page .dock{gap:8px}#menu header{padding-bottom:4px}.act{min-height:50px}.kinds button{min-height:92px}.kinds .face{width:48px;height:48px}}
 /* The title. The name stands in the forest itself (title.ts); on the page there is only the choice between offline and online. */
 #cover{position:fixed;inset:0;z-index:5;display:none}
@@ -101,9 +112,9 @@ input.code{margin:0;height:50px}
 <canvas id="view" tabindex="0" aria-label="Hoozap flying through the forest Voltwood. Steer with the arrow keys, beat the wings with space, dive with shift. Escape opens the menu."></canvas>
 <pre id="stats" hidden></pre>
 <div id="hud" hidden>
-  <div class="ring" id="level" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
-  <div class="ring" id="stamina" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
-  <div class="ring" id="health" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><b></b></div>
+  <div class="ring" id="level" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><i></i><b></b></div>
+  <div class="ring" id="stamina" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><i></i><b></b></div>
+  <div class="ring" id="health" role="img" hidden><svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21.3"/><circle cx="23" cy="23" r="21.3" pathLength="100"/></svg><i></i><b></b></div>
   <button id="open" type="button" aria-label="Menu"><svg width="22" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2h18M2 8h18M2 14h18"/></svg></button>
 </div>
 <button type="button" class="glass" id="news" hidden></button>
