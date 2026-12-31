@@ -1,0 +1,56 @@
+/// Coralray's side of the rules of attacks. They are those of the water dragon, `Attack` in creatures/puddrake/moves; this file says who
+/// begins one, and what its own three attacks do. Like the moves it knows nothing of the world; the caller asks whom an attack hits.
+namespace coralray_moves
+
+/// Where its mouth is, in metres.
+pub fn Ray.mouth(r: Ray) -> [f64; 3] {
+    let f = form(r.form)
+    let w = r.way()
+    let up = (f.soles - 0.12) * f.unit
+    let far = 1.5 * f.unit
+    [r.x + (w.x * far).to_f64(), r.y + (w.y * far + up).to_f64(), r.z + (w.z * far).to_f64()]
+}
+
+/// Begins attack `kind` if the time is right and it has the stamina. Aims at the closest one in front of it. In the air
+/// there is nothing to push against for a Breach.
+pub fn begin(mut a: puddrake_moves.Attack, kind: u32, mut r: Ray, lives: [puddrake_moves.Life]) -> bool {
+    let k = facts(kind)
+    let f = form(r.form)
+    if a.kind != 0 && a.time < a.facts.busy || r.stamina < k.cost || r.worn || kind == BREACH && r.on == .Air { return false }
+    r.stamina -= k.cost
+    // Waves run at the surface when that is near, and otherwise at the depth it is at. A Breach always goes through the surface.
+    let near = r.on != .Land && (r.depth.abs() < 3.0 || kind == BREACH)
+    let ground = if near { r.y + (r.depth + f.draft()).to_f64() } else { r.y }
+    let aim = match kind {
+        BREACH | UNDERTOW => puddrake_moves.Aim {},
+        SKIP_DISC => puddrake_moves.Aim { level: true },
+        _ => puddrake_moves.aim(kind, true),
+    }
+    // Where nobody is, it still goes straight ahead and not into the ground.
+    a.cast(kind, k, puddrake_moves.Caster { from: r.mouth(), ground, ahead: r.way(), unit: f.unit }, aim, lives)
+    if kind == BREACH { breach_begins(mut a, r) }
+    if kind == UNDERTOW && a.aimed == 0 { a.far = 8.0 }
+    true
+}
+
+/// Lets `dt` seconds pass. A breach moves the ray; what is left of the time after it is returned, for its own way of moving.
+pub fn go_on(mut a: puddrake_moves.Attack, mut r: Ray, near: Around, dt: f32) -> f32 {
+    a.before = a.time
+    a.time += dt
+    if a.kind == BREACH { return breach_flies(a, mut r, near, dt) }
+    dt
+}
+/// Whether an attack moves the ray right now.
+pub fn holds(a: puddrake_moves.Attack) -> bool { a.kind == BREACH && a.time < BREACH_FACTS.windup + ARC }
+
+/// What it did to `l` in the last step, and takes that from its health. Ask once after each step for everybody else.
+pub fn struck(a: puddrake_moves.Attack, mut l: puddrake_moves.Life) -> puddrake_moves.Hit {
+    if a.kind < BREACH { return a.strike(mut l) }
+    if l.health <= 0 || a.before > a.facts.lasts { return .Nothing }
+    let (parts, missed, push, stun) = match a.kind {
+        BREACH => breach(a, l),
+        UNDERTOW => undertow(a, l),
+        _ => skip_disc(a, l),
+    }
+    a.take(parts, missed, push, stun, mut l)
+}

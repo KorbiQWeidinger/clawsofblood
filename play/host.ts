@@ -30,6 +30,8 @@ interface Window {
     wait(seconds: number): void;
     /** The wild ones: number and metres from the camera. */
     target(): number;
+    /** Which form he has, and the seconds since he began to evolve, below 0 while he does not. */
+    forms(): { now: number; evolving: number };
     /** The other players near him. */
     rivals(): Rival[];
     wilds(): { seed: number; level: number; size: number; metres: number; health: number; charge: number; gone: number; stun: number; kind: number; age: number; numbers: Float32Array }[];
@@ -54,19 +56,49 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 46, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, NONE = new Float32Array(0);
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) return; clock = now; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 14, SHOWN = DRAWN + 47, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, NONE = new Float32Array(0);
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
   // The wild ones, and what is left of the last one caught: where, when and in which colour.
-  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; stun: number; burst: readonly [number, number, number, number]; since: number; met: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
+  let flock = 0n, wild: { seed: number; numbers: Float32Array; at: Float32Array; way: Float32Array; level: number; health: number; charge: number; stun: number; form: number; burst: readonly [number, number, number, number]; since: number; met: number; shown: Float32Array; gone: number }[] = [], eggs: { seed: number; at: Float32Array; turn: number; age: number }[] = [], caught: { at: number[]; since: number; tint: number[] } | null = null;
   // How far the clock of the nests is set ahead: only for pictures, and to try out hatching with ?hatch in the address.
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
   let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
+  // Which of his forms the player has now, and how he turns into another one when he has chosen it: he dissolves into light and
+  // comes back out of it. How he evolves is in evolve.ts.
+  const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
+  const put = (form: number) => { shape = form; x.play_become(id, form); Collection.grow(form); arm(); };
+  /** How much of him is there while he changes. */
+  const whole = () => change < 0 ? 1 : change < CHANGES ? 1 - change / CHANGES : (change - CHANGES) / CHANGES;
+  const suit = (dt: number) => {
+    if (HELD || !evolution || evolution.now) return; const want = Forms.want();
+    if (change >= 0) { const was = change; change += dt; if (was < CHANGES && change >= CHANGES) put(want); if (change >= 2 * CHANGES) change = -1; return; }
+    if (want === shape || !birds.has(me, want) || Fights.on && !Title.hidden) return; if (Title.hidden) put(want); else change = 0;
+  };
+  /** He evolves once nothing else is going on: in the world, with the menu closed and nobody fighting him. True while he does. */
+  const evolves = (dt: number, now: number) => {
+    const e = evolution; if (HELD || !e) return false; if (e.now && (Menu.isOpen || !Title.over || state[2] >= 0)) { e.stop(); calm = 0; }
+    if (!e.now) {
+      const next = Forms.due(), quiet = next > 0 && started && WILD && Title.over && !Menu.isOpen && !document.hidden && !Fights.on && state[1] > 0 && state[2] < 0 && change < 0 && shape === next - 1; calm = quiet ? calm + dt : 0;
+      if (!next || shape !== next - 1 || !Title.over) return false;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { if (quiet && birds.has(me, next)) Forms.became(next); return false; }
+      if (!e.ready(shape, me) || calm < WAITS) return false; e.begin(shape);
+    }
+    // What the player presses meanwhile is not done afterwards.
+    controls.asked(dt); const from = e.now!.step, s = e.step(dt); if (!s) { calm = 0; return false; }
+    if (s.grown && shape === from) { Forms.became(from + 1); put(from + 1); }
+    x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); around(a, c); x.play_alone(id, flock, others, 0);
+    x.play_evolve(id, s.k, s.half, s.over, dt, aspect()); hunt(dt, now); see(canvas.height); meet(dt, canvas.height); fight(dt); greet(dt); point(); return true;
+  };
+  /** His body in a form, as large as it is while he evolves. */
+  const bodyAs = (form: number, metre: number, tall: number) => { x.play_body(id, form, metre, tall, canvas.height, viewAt, DRAWN); return new Float32Array(x.memory.buffer as ArrayBuffer, viewAt, DRAWN).slice(); };
+  /** The light and the stones around him while he evolves, see `draw` in evolve.ts. */
+  const surround = (which: number) => { x.play_where(id, camAt, 5); evolution?.draw(which, v.subarray(0, 16), seen, new Float64Array(x.memory.buffer, camAt, 5)[3], canvas.height, v[87], birds.kin(me)); };
   const see = (high: number) => {
     if (!x.play_see(id, high, viewAt, VIEW, camAt, 5)) throw Error('the flight is gone');
     v.set(new Float32Array(x.memory.buffer, viewAt, VIEW)); const at = new Float64Array(x.memory.buffer, camAt, 5); [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = at;
@@ -77,7 +109,7 @@ interface Window {
   let far = 1; try { far = Number(localStorage.getItem('wildbeat.zoom')) || 1; } catch {}
   const near = (v: number) => { far = x.play_zoom(id, v); try { localStorage.setItem('wildbeat.zoom', far.toFixed(2)); } catch {} };
   // The other players, from the network to the picture.
-  const OTHERS = 24, OTHER = DRAWN + 14, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
+  const OTHERS = 24, OTHER = DRAWN + 15, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
   let friends: InFlock[] = [], rivals: Rival[] = [], duels: ReturnType<typeof Duels>, leaps: { seed: number; shown: Float32Array }[] = []; const coming = new Map<string, ReturnType<typeof Births.begin>>();
   // Above every person near stand the name and the level.
   const NAMED = 60, labels = new Map<string, ReturnType<typeof Rings.person>>(), over = (n: Float32Array, size: number) => {
@@ -86,7 +118,7 @@ interface Window {
   const name = () => {
     const near = rivals.filter(p => p.gone < 0 && Math.hypot(...p.at) < NAMED && inView(p.numbers)), shown = near.length ? Together.shown() : null;
     for (const [id, l] of labels) if (!near.some(p => p.id === id)) { l.e.remove(); labels.delete(id); }
-    for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(s.level, s.name, p.health, p); l.e.style.transform = over(p.numbers, .7); }
+    for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(s.level, s.name, p.health, p); l.e.style.transform = over(p.numbers, .7 * Forms.ALL[p.form].large); }
   };
   /** How brightly somebody crackles: before a strike of the computer, and when he is hit. */
   const charged = (glow: number, since: number) => Math.max(glow, since < .35 ? 1 - since / .35 : 0);
@@ -100,8 +132,8 @@ interface Window {
     const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 4, birthsAt, OTHERS * 7), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 4).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 7).slice();
     const now = new Set<string>(); friends = []; rivals = [];
     for (let i = 0; i < n; i++) {
-      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone, stun, met] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, player: true };
-      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, stun, met, numbers, at, place });
+      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone, stun, form, met] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, form, player: true };
+      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, stun, form, met, numbers, at, place });
       if (apart >= 1) continue; f.burst = [apart, wx, wy, wz]; f.charge = charged(charge, since);
       if (isBorn) {
         // The same words as his own page used, so everybody near sees the same birth.
@@ -254,10 +286,10 @@ interface Window {
   };
   /** What the level gives: the circle, his stamina, and how strong those are that come from now on. */
   const level = () => { const s = Collection.strength(); Rings.set('level', { part: s.experience / s.needed, shown: s.level, of: [s.experience, s.needed] }); };
-  const arm = () => { const s = Collection.strength(); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
+  const arm = () => { if (!id) return; const s = Collection.strength(); x.play_become(id, shape); x.play_reserve(id, s.now[1], s.now[3], s.now[4], s.now[5]); x.play_strength(id, s.level, s.now[0], s.now[2]); if (flock) x.play_wild_near(flock, s.level); x.play_choose(id, Attacks.now(0).kind, Attacks.now(1).kind, Attacks.now(2).kind, Attacks.now(3).kind, s.level); };
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
-    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 45], stun: all[i * SHOWN + DRAWN + 44], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
+    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 46], stun: all[i * SHOWN + DRAWN + 44], form: all[i * SHOWN + DRAWN + 45], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
     const m = x.play_wild_eggs(flock, id, eggAt, EGGS * 6, seedAt, EGGS), laid = new Float32Array(x.memory.buffer, eggAt, m * 6).slice();
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));
   };
@@ -322,8 +354,10 @@ interface Window {
 
     // Which Hoozap the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
     const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
-    Collection.open(x); birds = Flock(gl, owl, f.small);
-    const dress = async (seed: number) => { await birds.ready(seed); if (seed === Collection.worn() || seed === asked) me = seed; };
+    Collection.open(x); birds = Flock(gl, owl, f.small, load); evolution = Evolve(gl, birds, load);
+    // He begins in the form he had last. If it can't be had he begins as Hoozap.
+    if (!HELD) { shape = Forms.want(); try { await birds.ready(asked || Collection.worn(), shape); } catch (e) { console.error(e); shape = 0; } Collection.grow(shape); }
+    const dress = async (seed: number) => { await birds.ready(seed, shape); if (seed === Collection.worn() || seed === asked) me = seed; };
     await dress(asked || Collection.worn());
     let worn = Collection.worn(); level();
     Collection.changed(() => { level(); arm(); if (Collection.worn() !== worn) { worn = Collection.worn(); if (!Title.leaving) void dress(worn); } });
@@ -334,7 +368,7 @@ interface Window {
     duels = Duels(x, flock, others, bytes => room(x, bytes), { won: (seed, level, at) => win(seed, level, at, true), me: () => ({ seed: me, level: Collection.strength().level }) });
 
     // Whoever leaves the team has a flight of his own while he is seen in the tunnel.
-    let farewell = 0n; const leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
+    let farewell = 0n, left = 0; const leaver = new Float32Array(DRAWN), none = gl.createVertexArray();
     // The egg: its shell and paint come from creatures/hoozap/egg.blood.
     const egg = (() => {
       const N = 32000, textO = room<Uint8Array>(owl, TEXT), make = (i: number) => { const n = owl.hoozap_shader(i, textO, TEXT); return read(owl, textO, n); }, p = program(make(5), make(6));
@@ -369,7 +403,7 @@ interface Window {
       gone(dt) { clock += dt; if (WILD) hunt(dt, clock); see(canvas.height); },
       arrived() { x.play_swing(id, 0); shown(); },
       async back() {
-        way = 'coming'; const side = Collection.side, run = Left.take(), seed = asked || (side && await Chain.had, Collection.worn()); Title.become(comer(seed), birds.ready(seed));
+        way = 'coming'; const side = Collection.side, run = Left.take(), seed = asked || (side && await Chain.had, Collection.worn()); Title.become(comer(seed), birds.ready(seed, shape));
         const nowhere = () => { Left.over(side); way = 'new'; return null; };
         const stays = run?.side === side && run.me.length > 0; let m = stays ? run : Left.fight(side);
         if (side && (Pledge.left || Pledge.back)) {
@@ -399,7 +433,7 @@ interface Window {
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
       parting(_seed, t, dt, calm) {
-        if (!farewell) farewell = x.play_start(0, 400, 0, 0, aspect()); const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
+        if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, left); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;
         if (part < 0) { if (farewell) x.play_end(farewell); farewell = 0n; return -1; }
         x.play_see(farewell, canvas.height, viewAt, VIEW, camAt, 5); const n = new Float32Array(x.memory.buffer, viewAt, VIEW); leaver.set(n.subarray(16, 80)); leaver.set(n.subarray(132, 140), 64); return part;
       },
@@ -408,11 +442,12 @@ interface Window {
     if (HATCH) { roosts(HOME[0], HOME[2], 150); const e = nextEgg(0); if (e) start(e.x + Math.sin(e.yaw) * 40, e.y + 6, e.z - Math.cos(e.yaw) * 40, e.yaw + Math.PI); }
 
     /** Beaten while he was away. */
-    const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), birds.ready(next)); };
+    const beaten = () => { lose(); const next = Collection.worn(); Title.become(comer(next), birds.ready(next, shape)); };
     // The player was beaten: one of theirs is gone, and as the one they are now they come into the world somewhere else.
-    const lose = () => { const still = Collection.list().length - 1, gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], still, birds.ready(gone)); }, leave = (beaten: boolean) => {
+    const lose = () => { const still = Collection.list().length - 1, gone = Collection.lose(seed => owl.hoozap_met(seed)); if (gone < 0) return; const kind = owl.hoozap_kind(gone); Title.lost(gone, LOOK_NAMES[kind], RARITIES[rarityOf(kind)], still, birds.ready(gone, shape)); left = shape; Forms.fell(); }, leave = (beaten: boolean) => {
+      evolution?.stop();
       x.play_where(id, camAt, 5); const [a, , c] = new Float64Array(x.memory.buffer, camAt, 3); Menu.close(); if (Title.over) Together.enter(false);
-      const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next), beaten);
+      const next = Collection.worn(); Title.again(comer(next), { x: a, z: c }, birds.ready(next, shape), beaten);
     };
     fall = () => { lose(); Left.over(Collection.side); leave(true); };
     // How a fight ended that he had left. In the world he comes apart like anybody who is beaten.
@@ -420,23 +455,23 @@ interface Window {
     // Behind another window nothing is drawn, but the others still see him. The computer flies him on, so that nobody hides there.
     let behind = 0; setInterval(() => {
       const now = performance.now(), gone = behind ? Math.min(1.5, (now - behind) / 1000) : 0; behind = document.hidden ? now : 0; if (!document.hidden || !started || !Together.on || !Title.over || HELD) return;
-      for (let left = gone; left > .001; left -= .1) { const d = Math.min(.1, left); clock += d; move(REST, d, clock); }
+      for (let left = gone; left > .001; left -= .1) { const d = Math.min(.1, left); clock += d; if (!evolves(d, clock)) move(REST, d, clock); }
     }, 250);
     // Between offline and online he is somebody else with a world of his own. Whoever has just been beaten has lost first.
-    Collection.turn({ from() { if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
+    Collection.turn({ from() { evolution?.stop(); if (WILD && Title.over && !down && state[2] >= 0 && state[1] > 0) { lose(); Left.over(Collection.side); } else keep(); Fights.on = false; }, to() { leave(false); }, owed: lose }); Collection.settle();
     setInterval(keep, 500); addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
 
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
-      if (Title.part > 0) return birds.solid([{ seed: Title.parting, numbers: leaver, me: true, whole: Title.part, tint: birds.tint(Title.parting) }], clock);
+      if (Title.part > 0) return birds.solid([{ seed: Title.parting, numbers: leaver, form: left, me: true, whole: Title.part, tint: birds.tint(Title.parting) }], clock);
       if (eggs.length) {
         gl.useProgram(egg.p.p); gl.bindVertexArray(egg.va); gl.uniformMatrix4fv(egg.p.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(egg.p.u('clock'), clock % 1000);
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
         gl.bindVertexArray(null);
       }
-      return eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : [{ seed: me, numbers: mine(), me: true, whole: Title.whole, tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, charge: charged(b.charge, b.since) }))], clock);
+      surround(0); return eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : evolution?.now ? evolution.show(me, bodyAs) : [{ seed: me, numbers: mine(), form: shape, me: true, whole: Math.min(Title.whole, whole()), tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, charge: charged(b.charge, b.since) }))], clock);
     };
     // Light is added after the sky: the shine of their feathers and their sparks.
     if (run) Title.resume();
@@ -445,8 +480,10 @@ interface Window {
       if (Title.part > 0) { gl.blendFunc(gl.ONE, gl.ONE); birds.light(); gl.disable(gl.BLEND); return; }
       // First the shade he throws on the ground.
       if (!Title.hidden && burst()[0] < 1 && v[150] > .01) { gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.useProgram(shade.p); gl.uniformMatrix4fv(shade.u('lens'), false, v.subarray(0, 16)); gl.uniform4fv(shade.u('spot'), v.subarray(144, 148)); gl.uniform4fv(shade.u('lie'), v.subarray(148, 152)); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); surround(1); gl.blendFunc(gl.ONE, gl.ONE);
       birds.light();
+      // Of many bolts in one place only the brightest counts, or they would blind.
+      gl.blendEquation(gl.MAX); surround(2); gl.blendEquation(gl.FUNC_ADD);
       gl.useProgram(air.p); gl.uniformMatrix4fv(air.u('lens'), false, v.subarray(0, 16)); gl.uniform1f(air.u('time'), clock % 1000); gl.bindVertexArray(none);
       // Every wild one leaves sparks in the colour of his lightning, so that a rare one is known from afar. On the ground there are none.
       gl.uniform1i(air.u('kind'), 2);
@@ -484,14 +521,14 @@ interface Window {
   window.Flyer = {
     cam, open, seen,
     arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
-    view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
+    view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(me), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { window.flight.ready = true; if (Together.agreed && !Left.replaced && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },
   };
   let held = 0;
   window.flight = {
-    ready: false, fall: () => fall(),
+    ready: false, fall: () => fall(), forms: () => ({ now: shape, evolving: evolution?.now?.t ?? -1 }),
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();

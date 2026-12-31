@@ -2,7 +2,7 @@
 
 A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the architect and makes the game decisions; Claude proposes and builds.
 
-**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online with accounts and kept progress, collecting wild Hoozaps, and a second biome, Coralmere, that is not in the game yet. **Nothing else until Korbi says so.**
+**What is built now: one creature (Hoozap), one biome (Voltwood), some basic moves.** Korbi has since added the menus, the title screen with spawning, landing and running, attacks one by one, flying together online with accounts and kept progress, collecting wild Hoozaps, evolving into Hoovolt and Thunderhoo, and a second biome, Coralmere, that is not in the game yet. **Nothing else until Korbi says so.**
 `DESIGN.md` separates that from the ideas for later. An idea written down there is not a task.
 
 ## Read before you start
@@ -32,5 +32,5 @@ A 3D action game in the browser, live at https://clawsofblood.com. Korbi is the 
 - **The same number always gives the same thing**, on every device: worlds, creatures and sounds follow from seeds.
 - **Speed is judged on Korbi's iPhone.** A steady 30 fps there is Low Power Mode, not a slow page. Never cut quality without saying so.
 - **Try everything by hand before you call it ready.** Open the built page in a real browser and click, touch and press every control you changed, on every screen it appears on, and look at what happens. Passing tests are not enough. How: skill `check-look`.
-- **Korbi tests every step on its preview before it goes into the live game.** Don't merge a change to the game before Korbi's OK, even when all checks are green.
+- **Korbi tests every step on its preview before it goes into the live game.** Don't merge a change to the game before Korbi's OK, even when all checks are green. New creatures are the exception: they go live once other agents have reviewed them.
 - Before you push: `./check.sh && ./build.sh`. Every pull request gets a preview; give Korbi the link to the page, not to the pull request.
