@@ -35,7 +35,7 @@ uniform vec4 rig[7];
 // Of every joint a turn and a shift: see rig/rig.blood.
 uniform vec4 bones[50];
 vec3 spun(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
-out vec3 vP; out vec3 vN; out vec3 vRest; out vec3 vSpot; out float vOpen; out vec2 vLeaf; out float vJaw; flat out float vSeed; flat out int vKind;
+out vec3 vP; out vec3 vN; out vec3 vRest; out vec3 vSpot; out float vOpen; out vec2 vLeaf; out float vJaw; out float vGone; flat out float vSeed; flat out int vKind;
 vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
 // A jagged line: corners far apart, and smaller ones between them.
 vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.; for(int i=0;i<3;i++){ float k=floor(x); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),x-k)*a; a*=.5; x*=2.3; } return v; }
@@ -61,12 +61,14 @@ void main(){
   }
   vP=vP*kin[0].x+place; vRest=aPos; vSeed=aMore.x; vOpen=aMore.y; vKind=int(aKind.x);
   bool bare=only==9&&aKind.x>2u;
-  gl_Position=bare||only>=0&&only<9&&int(aKind.y)!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
+  // A triangle that has a corner in a part left out is left out with it: see the start of the other shader.
+  vGone=bare||only>=0&&only<9&&int(aKind.y)!=only?1.:0.;
+  gl_Position=mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
 }
 """
 
 const FRAG: str = """
-in vec3 vP; in vec3 vN; in vec3 vRest; in vec3 vSpot; in float vOpen; in vec2 vLeaf; in float vJaw; flat in float vSeed; flat in int vKind;
+in vec3 vP; in vec3 vN; in vec3 vRest; in vec3 vSpot; in float vOpen; in vec2 vLeaf; in float vJaw; in float vGone; flat in float vSeed; flat in int vKind;
 uniform vec4 rig[7];
 // Where the eyes look: right and up.
 uniform vec2 gaze;
@@ -205,6 +207,7 @@ void paint(){
   c=mix(c,throat,maw); o=vec4(c+add*(1.-maw),1.);
 }
 void main(){
+  if(vGone>0.) discard;
   paint();
   // A biome grades its colours at the end, while these are chosen for the screen. This undoes that grade, as for Hoozap.
   if(scene<=0.) return;
