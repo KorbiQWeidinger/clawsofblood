@@ -1,0 +1,19 @@
+/// Folds the modules, the inspection page and its scripts into one HTML file: `blood run scorpyst.bundle.main -- OUT.html`.
+namespace scorpyst.bundle
+
+priv fn module(name: str) -> str needs { std.sys.Host } fails { std.sys.IoError } { std.enc.base64_str(std.sys.Fs.read("../../build/$name.wasm")?, .Standard) }
+priv fn script(name: str) -> str needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text("../../build/js/$name.js")? }
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 1 {
+            std.sys.Stdio.eprintln("usage: bundle OUT.html")
+            return
+        }
+        let page = std.sys.Fs.read_text("../../engine/inspect/page.html")?
+        let style = std.sys.Fs.read_text("../../engine/inspect/inspect.css")?
+        let host = "const FORMS={scorpyst:\"${module("scorpyst")?}\"},SCORPION_MOVES=\"${module("scorpyst_moves")?}\";\n${script("creatures/evolutions/form")?}\n${script("creatures/scorpyst/moves/moves")?}"
+        std.sys.write_text(args[0], page.replace("<script>\n", "<script src=\"../../sounds/sound.js\"></script>\n<script>\n").replace("@@STYLE@@", style).replace("@@INSPECT@@", script("engine/inspect/inspect")?).replace("@@HOST@@", host).replace("@@TITLE@@", "Moves of Scorpyst").replace("@@WASM@@", ""))?
+    }
+}

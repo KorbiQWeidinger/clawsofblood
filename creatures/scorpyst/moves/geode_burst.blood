@@ -1,0 +1,81 @@
+/// Geode Burst: the light in its hollows bursts out in a ring over the rock and pushes crystals up all round it. They stay for
+/// a while, and a Prism Beam goes through them, see garden.blood.
+namespace scorpyst_moves
+
+pub const BURST_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.BURST, cost: 0.26, hurt: 26, reach: 4.6, windup: 0.44, busy: 1.00, lasts: 1.50 }
+/// How long the ring takes to its end.
+const RUNS: f32 = 0.24
+
+/// Where the crystals will stand: spread round it, on whatever rock is there.
+pub fn Attack.burst_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> bool) {
+    let m = a.from
+    let high = form(m.stage).high
+    let c = m.middle()
+    for i in 0..5 {
+        let own = strewn(a.mark.to_f32() * 2.3 + i.to_f32() * 1.7)
+        let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.45 * own) / 5.0 * std.f32.TAU + 0.35 + a.mark.to_f32() * 0.9)
+        let way = m.ahead.scale(cs).add(m.left().scale(sn))
+        let far = BURST_FACTS.reach * mix(0.62, 0.84, own)
+        // Against a wall it stands on the wall, else on what lies below.
+        let d = cast(c, way, far, off)
+        let hit = plus(c, way.scale(d))
+        let up = m.up
+        if d < far { up = away(plus(hit, way.scale(-0.2)), 0.3, off) } else {
+            let down = cast(hit, m.up.neg(), high + 1.6, off)
+            if down >= high + 1.6 { continue }
+            hit = plus(hit, m.up.scale(-down))
+            up = away(plus(hit, m.up.scale(0.2)), 0.3, off)
+        }
+        if wet(plus(hit, up.scale(0.12))) { continue }
+        // It leans outward a little.
+        a.grows[a.seeds] = Crystal { at: plus(hit, up.scale(-0.04)), up: unit(up.add(way.scale(if d < far { 0.0 } else { 0.22 }))), big: mix(0.85, 1.15, own), seed: a.mark.to_f32() % 17.0 + i.to_f32() * 3.0 }
+        a.seeds += 1
+    }
+}
+
+/// How far the ring has got at second `t`.
+priv fn ring(t: f32) -> f32 { BURST_FACTS.reach * sat((t - BURST_FACTS.windup) / RUNS) }
+
+pub fn Attack.burst_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    if a.time < BURST_FACTS.windup || was > BURST_FACTS.windup + RUNS { return 0.0 }
+    let m = a.from
+    let to = from_to(m.at, at)
+    let high = to.dot(m.up)
+    let d = std.f32.max(0.02, to.sub(m.up.scale(high)).length() - girth * 0.5)
+    let before = if was < BURST_FACTS.windup { 0.0 } else { ring(was) }
+    if d > before && d <= ring(a.time) && high > -1.2 && high < 1.6 + girth { 1.0 } else { 0.0 }
+}
+
+pub fn burst_pose(mut j: [f32; 44], t: f32, big: f32) {
+    let hit = BURST_FACTS.windup
+    let low = hill(0.0, hit * 0.7, hit * 0.85, hit + 0.04, t)
+    let out = hill(hit - 0.04, hit + 0.06, hit + 0.22, hit + 0.55, t)
+    j[0] += big * (0.06 * out - 0.15 * low)
+    j[4] += 0.14 * out - 0.12 * low
+    // Everything is drawn in, and thrown open.
+    j[7] += 0.40 * low - 0.55 * out
+    for side in 0..2 {
+        j[12 + side * 4] += big * (0.14 * out - 0.12 * low)
+        j[13 + side * 4] += big * (0.16 * out - 0.02 * low)
+        j[15 + side * 4] += 0.5 * out - 0.2 * low
+    }
+    j[27] += 1.4 * out - 0.8 * low
+    j[33] += 0.10 * out
+    j[23] = std.f32.max(j[23], hill(0.0, hit, hit + 0.25, hit + 0.8, t))
+}
+
+pub fn Attack.burst_show(a: Attack, mut lights: slizzle_moves.Lights, mut gems: slizzle_moves.Lights) {
+    let hit = BURST_FACTS.windup
+    let s = a.time - hit
+    let m = a.from
+    let big = form(m.stage).big
+    let up = [m.up.x, m.up.y, m.up.z]
+    lights.add(slizzle_moves.Light { what: STAR, strong: hill(0.05, hit, hit + 0.02, hit + 0.18, a.time), time: a.time, seed: a.seed(), at: m.spot(0.0, 0.75 * big, 0.0), size: big * mix(0.4, 1.05, sat(a.time / hit)) })
+    if s < 0.0 { return }
+    lights.add(slizzle_moves.Light { what: RING, strong: 1.0 - smooth(RUNS * 0.8, RUNS + 0.32, s), time: s, seed: a.seed(), at: m.at, size: std.f32.max(0.3, ring(a.time)) + 0.6 * std.f32.max(0.0, s - RUNS), way: up, more: 0.55 })
+    lights.add(slizzle_moves.Light { what: GLITTER, time: s, seed: a.seed(), at: m.spot(0.0, 0.6 * big, 0.0), size: 3.2 })
+    gems.add(slizzle_moves.Light { what: SPLINTERS, time: s, seed: a.seed(), at: m.spot(0.0, 0.5 * big, 0.0), size: 2.4, way: up })
+}
+
+/// A number from 0 to 1 that follows from `x`, for things that are strewn about.
+priv fn strewn(x: f32) -> f32 { 0.5 + 0.5 * std.f32.sin(x * 12.9) }

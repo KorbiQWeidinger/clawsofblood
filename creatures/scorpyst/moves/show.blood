@@ -1,0 +1,302 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. The page asks for a
+/// move, lets time pass, and reads how the scorpion stands and what is seen round it.
+namespace scorpyst_moves
+
+/// The moves that are no attack. The others go by their number in the book.
+const REST: u32 = 0
+const WALK: u32 = 1
+const CLIMB: u32 = 2
+const SHORE: u32 = 3
+
+/// What `see` writes. First 32 numbers: where it is, and its directions to its left, up and ahead; where the camera looks and how
+/// many metres wide the picture has to be; the speed; where the water begins; how many lines there are of light, crystals,
+/// fires, stones; the damage that was done; the attack whose sound begins now; how many targets and how many blocks there are.
+/// Then the targets, five numbers each: their place, the seconds since they were hit and how hard. Then the blocks, the pose and
+/// the four lists of lines.
+const SEEN: u64 = 32 + 16 + 24 + 44 + 144 * 4
+const MARKS: u64 = 32
+const WALLS: u64 = MARKS + 16
+const POSE: u64 = WALLS + 24
+const LISTS: u64 = POSE + 44
+
+/// A target: a stone that stands upright, and the seconds since it was hit.
+@derive(Copy)
+priv struct Mark { at: [f64; 3] = [0.0; 3], since: f32 = 99.0, last: f32 = 0.0 }
+
+@derive(Copy)
+priv struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    it: Crawler = Crawler {}
+    attack: Attack = Attack {}
+    garden: Garden = Garden {}
+    room: Room = Room {}
+    marks: [Mark; 3] = [Mark {}; 3]
+    many: u64 = 0
+    /// How often it has done the attack.
+    round: u64 = 0
+    /// Coals that fly at it while it is on guard, and those it has thrown back.
+    coals: [slizzle_moves.Attack; 3] = [slizzle_moves.Attack {}; 3]
+    back: [slizzle_moves.Attack; 3] = [slizzle_moves.Attack {}; 3]
+    damage: f32 = 0.0
+    cry: u32 = 0
+    next: f32 = 0.9
+    focus: [f64; 3] = [0.0; 3]
+}
+
+/// A wall, and a roof that hangs over the ground before it.
+priv fn arch() -> Room {
+    let r = Room { many: 2 }
+    r.blocks[0] = Block { low: [-4.0, -0.5, -6.2], high: [1.0, 5.4, -4.2] }
+    r.blocks[1] = Block { low: [-4.0, 4.0, -4.3], high: [1.0, 5.4, 1.4] }
+    r
+}
+priv fn room_of(which: u32) -> Room {
+    match which {
+        CLIMB | WALL_DART => arch(),
+        SHORE => Room { shore: 5.0 },
+        PRISM_BEAM => { let r = Room { many: 1 }; r.blocks[0] = Block { low: [-3.4, -0.5, 3.4], high: [1.1, 2.2, 4.6] }; r }
+        _ => Room {},
+    }
+}
+
+/// Where the player wants to go.
+priv fn asked(s: Show) -> slizzle_moves.Wish {
+    let t = s.time
+    match s.which {
+        // Walking in bends, then running, then a rest.
+        WALK => { let k = t % 13.0; slizzle_moves.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { 0.36 } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
+        // Always straight ahead: up the wall, along the ceiling, over the roof and down again.
+        CLIMB => slizzle_moves.Wish { aim: std.f32.PI, go: 0.62 },
+        // It is sent straight into the water, and away again.
+        SHORE => { let k = t % 11.0; if k < 6.5 { slizzle_moves.Wish { aim: 0.0, go: 0.8 } } else { slizzle_moves.Wish { aim: std.f32.PI * 0.92, go: 0.8 } } }
+        _ => slizzle_moves.Wish {},
+    }
+}
+/// After how many seconds or attacks it begins again where it began.
+const CLIMB_LASTS: f32 = 12.5
+const DARTS: u64 = 4
+
+/// Where the targets of an attack stand, ahead and to the left of it, how many they are, and how many metres wide the picture
+/// has to be.
+priv fn setting(which: u32, stage: u64) -> ([[f32; 2]; 3], u64, f32) {
+    let big = form(stage).big
+    match which {
+        REST => ([[0.0; 2]; 3], 0, 3.4 * big),
+        WALK | SHORE => ([[0.0; 2]; 3], 0, 5.0 * big),
+        CLIMB => ([[0.0; 2]; 3], 0, 8.6),
+        PRISM_BEAM => ([[8.4, -1.6], [0.0, 0.0], [0.0, 0.0]], 1, 12.5),
+        WALL_DART => ([[2.4, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 12.5),
+        GEODE_BURST => ([[3.0, 0.9], [-1.4, 2.8], [-0.6, -3.4]], 3, 9.0),
+        TAIL_SPIKE => ([[1.45 * big + 0.75, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 5.4 * big),
+        GEODE_GUARD => ([[0.0; 2]; 3], 0, 6.0 * big),
+        _ => ([[5.6, 0.7], [1.6, 4.4], [0.4, -4.0]], 3, 11.0),
+    }
+}
+
+priv fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let d = std.f32.min(left, 1.0 / 60.0)
+        let room = s.room
+        let was = s.attack.time
+        let held = s.attack.busy()
+        s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, d)
+        if !held { s.it.step(asked(s), { p => room.off(p) }, { p => room.wet(p) }, d) }
+        s.garden.step(d)
+        for i in 0..s.many {
+            s.marks[i].since += d
+            if !s.attack.on() { continue }
+            let part = s.attack.touch(s.it, was, [s.marks[i].at[0], s.marks[i].at[1] + 0.5, s.marks[i].at[2]], 0.40)
+            if part > 0.0 { s.hurt(i, part, part * facts(s.which).hurt.to_f32()) }
+        }
+        if s.which == GEODE_GUARD { s.under_fire(d) }
+        if s.which > SHORE { s.fight(d) }
+        s.time += d
+        if s.which == CLIMB && s.time > CLIMB_LASTS / form(s.it.stage).run * SCORPYST.run { s = begun(s.which, s.it.stage) }
+        // The camera follows softly, and looks at what lies between the scorpion and its targets.
+        let goal = s.looks_at()
+        let k = ease(5.0, d).to_f64()
+        for i in 0..3 { s.focus[i] += (goal[i] - s.focus[i]) * k }
+        left -= d
+    }
+}
+priv fn Show.hurt(mut s: Show, i: u64, part: f32, much: f32) {
+    s.damage += much
+    s.marks[i].last = std.f32.min(1.0, 0.35 + part)
+    s.marks[i].since = 0.0
+}
+priv fn Show.looks_at(s: Show) -> [f64; 3] {
+    // In the arch it goes only half of the way with it, and shows where it goes.
+    if s.which == CLIMB { return between([0.0, 2.2, -1.6], s.it.at, 0.6) }
+    if s.which == WALL_DART { return between([0.0, 2.1, -1.6], s.it.at, 0.25) }
+    if s.many > 0 { between(s.it.at, s.marks[0].at, if s.many == 1 { 0.5 } else { 0.2f32 }) } else { s.it.at }
+}
+
+/// The same attack again and again, each time at new targets.
+priv fn Show.fight(mut s: Show, dt: f32) {
+    let before = s.next
+    s.next -= dt
+    if before > 0.7 && s.next <= 0.7 {
+        if s.which == WALL_DART && s.round == DARTS { let old = s; s = begun(s.which, s.it.stage); s.next = 0.7; s.damage = old.damage }
+        s.place()
+    }
+    if s.next > 0.0 { return }
+    s.next = facts(s.which).lasts + 1.5
+    let room = s.room
+    let targets: [[f64; 3]; 3] = [[0.0; 3]; 3]
+    for i in 0..s.many { targets[i] = [s.marks[i].at[0], s.marks[i].at[1] + 0.55, s.marks[i].at[2]] }
+    if s.it.may_begin(s.which) { s.attack = s.attack.begin(s.which, s.it, targets[0..s.many], s.garden, { p => room.off(p) }, { p => room.wet(p) }) }
+    s.cry = s.which
+    s.round += 1
+}
+
+/// Coals fly at it from three sides. Its shield throws them back to where they came from.
+priv fn Show.under_fire(mut s: Show, dt: f32) {
+    let a = s.attack
+    let shield = s.it.shield()
+    let sides: [f32; 3] = [0.10, -0.55, 0.50]
+    for i in 0..3 {
+        let (sn, cs) = std.f32.sin_cos(sides[i])
+        let from = s.it.spot(9.0 * sn, 0.0, 9.0 * cs)
+        if a.on() && just(a.time - dt, a.time, 0.30 + 0.55 * i.to_f32()) {
+            s.coals[i] = s.coals[i].begin(slizzle_moves.EMBER_SPIT, slizzle_moves.Snake.at(0, from[0], from[1], from[2], sides[i] + std.f32.PI), shield, 0.0)
+            s.coals[i].mark = a.mark * 3 + i.to_u32()
+        }
+        if s.back[i].kind != 0 { s.back[i].time += dt }
+        if s.coals[i].kind == 0 { continue }
+        let was = s.coals[i].time
+        s.coals[i].time += dt
+        let hits = s.coals[i].touch(was, shield, 0.5)
+        if hits > 0.0 {
+            if a.guards(s.it, from) {
+                s.back[i] = s.back[i].begin(slizzle_moves.EMBER_SPIT, slizzle_moves.Snake.at(0, shield[0], shield[1] - 0.6, shield[2], sides[i]), [from[0], from[1] + 0.8, from[2]], 0.0)
+                s.back[i].mark = a.mark * 3 + i.to_u32() + 40
+            }
+            s.coals[i].kind = 0
+        }
+    }
+}
+
+/// Puts the targets where the attack finds them. For the beam, two crystals stand beside the wall every other time.
+priv fn Show.place(mut s: Show) {
+    let (where_, many, _) = setting(s.which, s.it.stage)
+    s.many = many
+    for i in 0..many {
+        let at = if s.which == WALL_DART { [0.0f64, 0.0, 0.6 - where_[i][0].to_f64()] } else { s.it.spot(where_[i][1], 0.0, where_[i][0]) }
+        if s.which == PRISM_BEAM { at = [where_[i][1].to_f64(), 0.0, where_[i][0].to_f64()] }
+        if distance(at, s.marks[i].at) > 0.5 { s.marks[i] = Mark { at } }
+    }
+    if s.which == PRISM_BEAM && s.round % 6 == 0 {
+        s.garden.plant(Crystal { at: [2.7, 0.0, 4.3], up: unit(math.Vec3.new(0.12, 1.0, 0.0)), big: 1.15, seed: 3.0 })
+        s.garden.plant(Crystal { at: [2.4, 0.0, 7.7], up: unit(math.Vec3.new(0.10, 1.0, 0.06)), seed: 8.0 })
+    }
+}
+
+priv fn begun(which: u32, stage: u64) -> Show {
+    let at: [f64; 3] = match which { CLIMB | WALL_DART => [0.0, 0.0, 0.8], _ => [0.0; 3] }
+    let s = Show { which, room: room_of(which), it: Crawler.standing(stage, at, if which == CLIMB || which == WALL_DART { std.f32.PI } else { 0.0 }) }
+    s.place()
+    s.focus = s.looks_at()
+    s
+}
+
+/// Starts to show move `which` of form `stage`. Returns a handle, 0 when there is no room or no such move.
+@export("scorpyst_moves_start")
+pub fn start(which: u32, stage: u32) -> u64 {
+    if stage.to_u64() >= FORMS || which > SHORE && !known(which) { return 0 }
+    match std.hot.try_box_new(begun(which, stage.to_u64())) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("scorpyst_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("scorpyst_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.cry = 0
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how everything looks right now, see `SEEN`.
+@export("scorpyst_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    let m = s.it
+    let room = s.room
+    let (_, _, wide) = setting(s.which, m.stage)
+    // In the air its legs find nothing.
+    let feet = m.feet({ p => room.off(p) })
+    if s.attack.kind == WALL_DART && s.attack.time > DART_FACTS.windup && s.attack.time < s.attack.lands() && s.attack.far > 0.0 { feet = [0.0; 8] }
+    let pose = pose_of(m, s.attack, feet, s.time)
+    let lights = slizzle_moves.Lights {}
+    let gems = slizzle_moves.Lights {}
+    let fires = slizzle_moves.Lights {}
+    let stones = slizzle_moves.Lights {}
+    s.attack.show(m, mut lights, mut gems, mut fires, mut stones)
+    s.garden.show(mut gems)
+    for i in 0..3 {
+        if s.coals[i].on() { s.coals[i].show(slizzle_moves.Snake {}, mut fires) }
+        if s.back[i].on() { s.back[i].show(slizzle_moves.Snake {}, mut fires) }
+    }
+    let l = m.left()
+    let some: [f32; 25] = [m.at[0].to_f32(), m.at[1].to_f32(), m.at[2].to_f32(), l.x, l.y, l.z, m.up.x, m.up.y, m.up.z, m.ahead.x, m.ahead.y, m.ahead.z, s.focus[0].to_f32(), s.focus[1].to_f32(), s.focus[2].to_f32(), wide
+        m.speed, room.shore, lights.n.to_f32(), gems.n.to_f32(), fires.n.to_f32(), stones.n.to_f32(), s.damage, s.cry.to_f32(), s.many.to_f32()]
+    for i in 0..25 { out[i] = some[i] }
+    out[25] = room.many.to_f32()
+    for i in 0..3 {
+        let k = s.marks[i]
+        let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]
+        for j in 0..5 { out[MARKS + i * 5 + j] = five[j] }
+        for j in 0..3 {
+            out[WALLS + i * 8 + j] = room.blocks[i].low[j]
+            out[WALLS + i * 8 + 4 + j] = room.blocks[i].high[j]
+        }
+    }
+    for i in 0..44 { out[POSE + i] = pose[i] }
+    for i in 0..144 {
+        out[LISTS + i] = lights.all[i]
+        out[LISTS + 144 + i] = gems.all[i]
+        out[LISTS + 288 + i] = fires.all[i]
+        out[LISTS + 432 + i] = stones.all[i]
+    }
+    1
+}
+
+/// Copies the name (0) or the key (1) of the attack at place `i` of `KNOWN` into `out` and returns the length, or 0.
+@export("scorpyst_moves_book")
+pub fn book(i: u32, what: u32, mut out: [u8]) -> u32 {
+    if i.to_u64() >= KNOWN.len() { return 0 }
+    let kind = KNOWN[i.to_u64()]
+    say(if what == 0 { title(kind) } else { key(kind) }, mut out)
+}
+/// The number of the attack at place `i` of `KNOWN`, 0 behind its end.
+@export("scorpyst_moves_number")
+pub fn number(i: u32) -> u32 { if i.to_u64() < KNOWN.len() { KNOWN[i.to_u64()] } else { 0 } }
+
+/// Copies shader `id` into `out` and returns its length, or 0.
+@export("scorpyst_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { say(shader(id), mut out) }
+priv fn say(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("scorpyst_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0, 0)
+    end(start(1, 1))
+    go(id, 0.0) + see(id, mut nums) + shader_text(0, mut text) + book(0, 0, mut text) + number(0)
+}

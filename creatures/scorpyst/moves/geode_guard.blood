@@ -1,0 +1,40 @@
+/// Geode Guard: it holds its big claw before its face, and light spreads from the crystals in it like a shield. Shots that meet
+/// it fly back to whoever sent them; of blows little gets through. It guards only the side it looks to.
+namespace scorpyst_moves
+
+pub const GUARD_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.BURST, level: 10, cost: 0.28, hurt: 0, reach: 0.0, windup: 0.24, busy: 2.90, lasts: 3.05 }
+/// The second in which it lets go, how much of a blow gets through, and how far to the side it guards, in radians.
+const OPENS: f32 = 2.60
+pub const GUARD_THROUGH: f32 = 0.20
+const WIDE: f32 = 1.25
+
+/// Whether the shield stands between it and the place `source`.
+pub fn Attack.guards(a: Attack, m: Crawler, source: [f64; 3]) -> bool {
+    a.kind == GEODE_GUARD && a.time > GUARD_FACTS.windup && a.time < OPENS && unit(from_to(m.middle(), source)).dot(m.ahead) > std.f32.cos(WIDE)
+}
+/// Where the middle of the shield is. A shot that is thrown back begins there.
+pub fn Crawler.shield(m: Crawler) -> [f64; 3] { let big = form(m.stage).big; m.spot(0.0, 0.50 * big, 1.05 * big) }
+
+pub fn guard_pose(mut j: [f32; 44], t: f32, big: f32) {
+    let on = hill(0.0, GUARD_FACTS.windup, OPENS, OPENS + 0.28, t)
+    j[0] -= big * 0.05 * on
+    // The big claw comes before its face and looks ahead. The small one covers the other side.
+    j[12] -= big * 0.30 * on
+    j[13] += big * 0.10 * on
+    j[14] += big * 0.26 * on
+    j[24] += -0.45 * on
+    j[15] += 0.10 * on
+    j[16] -= big * 0.14 * on
+    j[17] += big * 0.10 * on
+    j[7] += 0.25 * on
+    j[27] += 1.0 * on
+    j[33] += 0.12 * on
+    j[23] = std.f32.max(j[23], 0.85 * on)
+}
+
+pub fn Attack.guard_show(a: Attack, m: Crawler, mut lights: slizzle_moves.Lights) {
+    let big = form(m.stage).big
+    let at = m.spot(0.0, 0.50 * big, 0.10 * big)
+    lights.add(slizzle_moves.Light { what: SHIELD, strong: hill(GUARD_FACTS.windup * 0.6, GUARD_FACTS.windup + 0.12, OPENS, OPENS + 0.25, a.time), time: a.time, seed: a.seed(), at, size: 1.30 * big, way: [m.ahead.x, m.ahead.y, m.ahead.z], more: WIDE })
+    lights.add(slizzle_moves.Light { what: STAR, strong: hill(GUARD_FACTS.windup - 0.1, GUARD_FACTS.windup, GUARD_FACTS.windup + 0.05, GUARD_FACTS.windup + 0.35, a.time), time: a.time, seed: a.seed(), at: m.shield(), size: 0.7 * big })
+}

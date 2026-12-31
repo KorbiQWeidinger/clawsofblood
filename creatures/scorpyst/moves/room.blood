@@ -1,0 +1,68 @@
+/// The rock on the page of its moves: level ground, and blocks of sandstone that stand or hang over it.
+namespace scorpyst_moves
+
+pub const BLOCKS: u64 = 3
+/// A block from its lowest to its highest corner.
+@derive(Copy)
+pub struct Block { pub low: [f32; 3] = [0.0; 3], pub high: [f32; 3] = [0.0; 3] }
+
+/// `shore`: where the ground ends and water begins, along z. 99 is nowhere.
+@derive(Copy)
+pub struct Room { pub blocks: [Block; 3] = [Block {}; 3], pub many: u64 = 0, pub shore: f32 = 99.0 }
+
+/// How far a place is from the nearest rock, below 0 inside.
+pub fn Room.off(r: Room, p: [f64; 3]) -> f32 {
+    let best = p[1].to_f32()
+    for i in 0..r.many {
+        let b = r.blocks[i]
+        let out: [f32; 3] = [0.0; 3]
+        let in_: f32 = -99.0
+        for k in 0..3 {
+            let d = std.f32.max(b.low[k] - p[k].to_f32(), p[k].to_f32() - b.high[k])
+            out[k] = std.f32.max(d, 0.0)
+            in_ = std.f32.max(in_, d)
+        }
+        let d = if in_ < 0.0 { in_ } else { std.f32.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]) }
+        best = std.f32.min(best, d)
+    }
+    best
+}
+/// Whether water is there. Mirrored in the shader below.
+pub fn Room.wet(r: Room, p: [f64; 3]) -> bool {
+    let x = p[0].to_f32()
+    p[1] < 0.2 && p[2].to_f32() > r.shore + 1.1 * std.f32.sin(x * 0.35) + 0.5 * std.f32.sin(x * 0.9 + 1.0)
+}
+
+/// The blocks, 36 corners each, and then the ground.
+const ROOM_V: str = """
+uniform vec3 focus; uniform vec4 blocks[6]; uniform int only; out vec3 vW, vN;
+void main(){
+  int c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.);
+  if(gl_VertexID<108){ int i=gl_VertexID/36, f=(gl_VertexID%36)/6, a=f%3; float s=f<3?0.:1.; vec3 u; u[a]=s; u[(a+1)%3]=q.x; u[(a+2)%3]=q.y; vN=vec3(0.); vN[a]=s*2.-1.; vW=mix(blocks[i*2].xyz,blocks[i*2+1].xyz,u); if(i>=only) { gl_Position=vec4(2.,2.,2.,1.); return; } }
+  else { vec2 k=(vec2(((gl_VertexID-108)/6)%8,(gl_VertexID-108)/48)+q)/8.*2.-1.; vW=vec3(focus.x,0.,focus.z)+vec3(k.x,0.,k.y)*90.; vN=vec3(0.,1.,0.); }
+  gl_Position=lens*vec4(vW,1.);
+}
+"""
+/// Red and pale layers, as in Echospire: seen from above one layer with cracks, from the side all of them.
+const ROOM_F: str = """
+uniform vec4 shade[16]; uniform vec4 glow[4]; uniform float shore; in vec3 vW, vN; out vec4 o;
+float cells(vec2 p,out float own){ vec2 i=floor(p), f=p-i; float a=9., b=9.; own=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), q=g+.5+.42*(vec2(hash(i+g),hash(i+g+37.))*2.-1.)-f; float d=dot(q,q); if(d<a){ b=a; a=d; own=hash(i+g+11.); } else b=min(b,d); } return sqrt(b)-sqrt(a); }
+void main(){
+  vec3 e=eye-vW, V=normalize(e), n=vN; float far=length(e), own, soft=smoothstep(45.,8.,far); bool side=abs(n.y)<.5; vec2 p=side?vec2(abs(n.x)>.5?vW.z:vW.x,vW.y):vW.xz; float fine=vn(p*9.)*.6+vn(p*27.)*.4, wide=vn(p*.6+3.); vec3 c;
+  if(side){
+    float y=vW.y+.16*(vn(vec2(p.x*.8,2.))-.5)+.05*(vn(vec2(p.x*4.,7.))-.5), b=vn(vec2(y*2.3,3.))*.6+vn(vec2(y*7.1,9.))*.4, line=smoothstep(.10,.0,abs(fract(y*1.35)-.5)*2.-.0)*.0+smoothstep(.93,1.,abs(fract(y*1.35+.3*b)-.5)*2.); c=mix(vec3(.42,.185,.115),vec3(.72,.50,.36),smoothstep(.38,.66,b))*(.80+.34*fine);
+    float crack=smoothstep(.96,1.,1.-abs(vn(vec2(p.x*1.2+floor(y*1.35)*7.,y*.35))-.5)*1.6); c*=1.-.45*line*soft-.35*crack*soft; c+=vec3(.10,.06,.03)*smoothstep(.80,.92,abs(fract(y*1.35+.3*b)-.5)*2.)*soft;
+  } else {
+    float gap=cells(p*.75+.22*vec2(vn(p*1.6),vn(p*1.6+9.)),own), px=max(fwidth(gap),.001), line=smoothstep(.050+px,.01,gap); c=mix(vec3(.54,.300,.200),vec3(.76,.53,.37),own*.45+.35*wide+.25*fine)*(.86+.24*fine); c*=1.-.50*line*soft; c+=vec3(.10,.07,.04)*smoothstep(.05,.10,gap)*smoothstep(.17,.10,gap)*soft;
+  }
+  // The sun stands high on one side; below an overhang only what the ground throws back.
+  float l=dot(n,normalize(vec3(-.45,.75,.48))); c*=n.y<-.5?vec3(.52,.42,.40):mix(vec3(.50,.47,.52),vec3(1.06,1.,.94),smoothstep(-.25,.85,l));
+  // The shade of whoever stands here, on whichever side the rock is.
+  float dim=0.; for(int i=0;i<16;i++){ vec3 d=vW-shade[i].xyz; float h=dot(d,n); d-=n*h; dim=max(dim,exp(-dot(d,d)/max(.0001,sq(shade[i].w)*(1.6+1.2*abs(h))))*step(.001,shade[i].w)*smoothstep(1.7,.0,abs(h))); } c*=1.-.62*dim;
+  for(int i=0;i<4;i++){ vec3 d=glow[i].xyz-vW; c+=mix(kin[6].xyz,kin[5].xyz,.45)*glow[i].w/(1.+2.2*dot(d,d))*(.35+.65*fine)*.85; }
+  if(shore<90.&&!side){
+    float s=vW.z-(shore+1.1*sin(vW.x*.35)+.5*sin(vW.x*.9+1.)), w=smoothstep(-.02,.05,s); vec2 q=p*1.3+vec2(now*.25,0.); vec3 m=normalize(vec3((vn(q)-vn(q+vec2(.2,0.)))*.35+.10*(vn(q*4.+now*.6)-.5),1.,(vn(q+5.)-vn(q+vec2(5.,5.2)))*.35+.10*(vn(q*4.+7.-now*.5)-.5)));
+    vec3 R=reflect(-V,m), sky=mix(vec3(.62,.70,.74),vec3(.16,.34,.56),smoothstep(0.,.45,R.y)), deep=mix(vec3(.13,.48,.48),vec3(.03,.20,.30),smoothstep(0.,2.6,s)); vec3 wet=mix(deep,sky,.06+.94*pow(1.-max(0.,dot(m,V)),4.))+vec3(.8)*smoothstep(.62,.80,vn(vec2(p.x*2.2,s*5.-now*.7)))*smoothstep(.55,.05,s)*.5; c*=1.-.40*smoothstep(-.45,0.,s); c=mix(c,wet,w); }
+  o=vec4(mix(c,vec3(.52,.44,.42),smoothstep(14.,80.,far)),1.);
+}
+"""
