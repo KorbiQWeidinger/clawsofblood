@@ -35,7 +35,7 @@ const Forms = (() => {
   try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w) && !Collection.trial) kept.forEach((k, i) => { k.stays = Math.max(NEWEST, Math.min(2, Math.floor(Number(w[i * 2] ?? NEWEST)) || 0)); k.seen = Math.max(0, Math.min(2, Math.floor(Number(w[i * 2 + 1])) || 0)); }); } catch { /* Damaged: as on the first visit. */ }
   const keep = () => { try { Saved.set(KEY, JSON.stringify(kept.flatMap(k => [k.stays, k.seen]))); } catch { /* For this visit only. */ } };
   const now = () => Beast.species(Collection.worn()), at = (species: number) => kept[species * 2 + Collection.side], mine = () => at(now());
-  const top = (level: number) => [0, 1, 2].reduce((n, i) => ALL[i]!.level <= level ? i : n, 0), highest = () => top(Collection.strength().level);
+  const /** The highest form somebody of a species and level can have, counted within the species. */ top = (species: number, level: number) => [0, 1, 2].reduce((n, i) => (ALL[species * EACH + i]?.level ?? Infinity) <= level ? i : n, 0), highest = () => top(now(), Collection.strength().level);
   return {
     SPECIES, of,
     /** The first form of the package a form comes from: they share a module and its shaders. */
@@ -49,7 +49,7 @@ const Forms = (() => {
     /** The one he should have now. */
     want() { const k = mine(); return now() * EACH + Math.min(highest(), k.stays === NEWEST ? k.seen : k.stays); },
     /** The one this creature of his would have. */
-    wants(who: number) { const s = Beast.species(who), k = at(s); return s * EACH + Math.min(top(Collection.levelOf(s)), k.stays === NEWEST ? k.seen : k.stays); },
+    wants(who: number) { const s = Beast.species(who), k = at(s); return s * EACH + Math.min(top(s, Collection.levelOf(s)), k.stays === NEWEST ? k.seen : k.stays); },
     /** The next one he evolves into, or 0. Whoever stays in a form of his choice does not. */
     due() { const k = mine(); return k.stays === NEWEST && k.seen < highest() ? now() * EACH + k.seen + 1 : 0; },
     /** He has evolved into this one. */
@@ -61,6 +61,6 @@ const Forms = (() => {
     /** Somebody else plays online here from now on. */
     forget() { kept.forEach((k, i) => { if (i % 2) { k.stays = NEWEST; k.seen = 0; } }); keep(); },
     /** One is gone, and with the last one of a species its level: it begins again from the first form. */
-    fell() { for (const s of SPECIES) { const k = at(s), t = top(Collection.levelOf(s)); if (t && k.seen <= t) continue; k.seen = t; k.stays = NEWEST; } keep(); },
+    fell() { for (const s of SPECIES) { const k = at(s), t = top(s, Collection.levelOf(s)); if (t && k.seen <= t) continue; k.seen = t; k.stays = NEWEST; } keep(); },
   };
 })();

@@ -69,13 +69,13 @@ priv fn bed(x: f64, y: f64, z: f64) -> bool {
 
 /// Something upright he can't fly through: a trunk, a standing stone.
 @derive(Copy)
-pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32, tall: f32 = 0.0, wide: f32 = 0.0, top: f32 = 0.0 }
+pub struct Trunk { x: f64, z: f64, foot: f32, size: f32, shape: u32, tall: f32 = 0.0, wide: f32 = 0.0, top: f32 = 0.0, turn: f32 = 0.0 }
 
 /// The shape of a trunk that is told as a `border.Pillar`: `tall`, and as thick as `wide` below and `top` above.
 const PILLAR: u32 = 1000
 
 /// The trunks around him, and the bridges and floating rocks he can stand on.
-pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [] }
+pub struct Wood { pub all: Vec<Trunk> = [], pub above: echospire.Above = echospire.Above {}, plots: Vec<Plot> = [], roots: Vec<Vec<voltwood.Root>> = [] }
 
 /// A square of Echospire: what stands there and what hangs over it. Finding that out takes a few milliseconds, so it is kept, and
 /// new squares are looked at one after the other before he gets there, see [[Wood.ahead]].
@@ -104,6 +104,7 @@ pub fn Wood.ahead(mut w: Wood, x: f64, z: f64) {
 /// The trunks of `new`, with what is already known of Echospire.
 pub fn Wood.renew(mut w: Wood, new: Wood) {
     w.all = new.all.clone()
+    if w.roots.len() == 0 { w.roots = new.roots.clone() }
     w.above = echospire.Above {}
 }
 
@@ -155,7 +156,7 @@ pub fn Wood.plant(mut w: Wood, p: voltwood.Prop) {
         }
         return
     }
-    w.all.push(Trunk { x: p.x, z: p.z, foot: p.y, size: p.size, shape: p.shape })
+    w.all.push(Trunk { x: p.x, z: p.z, foot: p.y, size: p.size, shape: p.shape, turn: p.turn })
     if p.shape == voltwood.NEST {
         // The nest tree is split: a spire stands beside its trunk.
         let (s, c) = std.f32.sin_cos(p.turn)
@@ -221,6 +222,39 @@ pub fn Trunk.wide(t: Trunk, y: f32) -> f32 {
     r * t.size
 }
 
+/// How far from its middle and how high above its foot the roots of a tree reach at most, in its own size.
+const ROOTED: f32 = 11.5
+const ROOTS_UP: f32 = 7.5
+
+/// How high the highest root at a place reaches, for somebody at height `y`, or nothing.
+pub fn Wood.root(w: Wood, x: f64, y: f32, z: f64) -> Option<f32> {
+    let best: f32 = -1.0e6
+    for t in w.all {
+        if t.shape.to_u64() >= w.roots.len() { continue }
+        let dx = (x - t.x).to_f32() / t.size
+        let dz = (z - t.z).to_f32() / t.size
+        let high = (y - t.foot) / t.size
+        if dx * dx + dz * dz > ROOTED * ROOTED || high > ROOTS_UP || high < -9.0 { continue }
+        // The shape is turned the way the page turns it.
+        let (s, c) = std.f32.sin_cos(t.turn)
+        let px = c * dx - s * dz
+        let pz = s * dx + c * dz
+        for root in w.roots[t.shape.to_u64()] {
+            for k in 0..9 {
+                let (a, b) = (root.p[k], root.p[k + 1])
+                let (ux, uz) = (b.x - a.x, b.z - a.z)
+                let q = hoozap_moves.sat(((px - a.x) * ux + (pz - a.z) * uz) / (ux * ux + uz * uz))
+                let r = hoozap_moves.mix(root.r[k], root.r[k + 1], q)
+                let (ex, ez) = (px - a.x - ux * q, pz - a.z - uz * q)
+                let e = r * r - ex * ex - ez * ez
+                if e > 0.0 { best = std.f32.max(best, t.foot + (hoozap_moves.mix(a.y, b.y, q) + std.f32.sqrt(e)) * t.size) }
+            }
+        }
+    }
+    if best < -1.0e5 { .None } else { .Some(best) }
+}
+pub fn Wood.in_root(w: Wood, x: f64, y: f32, z: f64) -> bool { if w.root(x, y, z) is .Some(top) { top > y } else { false } }
+
 /// Whether a place at height `y` is taken by a wall or a trunk. `over` is how much higher ground he can still clear,
 /// `girth` how much room he needs.
 pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32, girth: f32) -> bool {
@@ -233,6 +267,7 @@ pub fn Wood.taken(w: Wood, x: f64, y: f32, z: f64, over: f32, girth: f32) -> boo
         let r = t.wide(y)
         if r > 0.0 && d < (r + girth) * (r + girth) { return true }
     }
+    if w.in_root(x, y, z) { return true }
     height(x, z, y + over) > y + over || border.here(x, z) == border.VOLTWOOD && rock(x, (y + over).to_f64(), z)
 }
 
@@ -345,15 +380,23 @@ pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
     // Eight feelers around him. Those without wings have their own way with water and lava, see [[Limbs.step]].
     let push = math.Vec3.new(0.0, 0.0, 0.0)
     let hits: f32 = 0.0
+    let inside: u32 = 0
     for i in 0..8 {
         let (s, c) = std.f32.sin_cos(i.to_f32() * 0.7853982)
         let px = b.x + (s * girth).to_f64()
         let pz = b.z + (c * girth).to_f64()
-        // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground.
-        if !(if walks(b) { bed(px, b.y + 0.15, pz) } else { rock(px, if foot { b.y + 0.15 } else { b.y }, pz) }) && !(foot && !walks(b) && keeps_off(px, y - b.body().stand(), pz) && w.above.top(px, y, pz) is .None) { continue }
+        // On his feet he keeps clear of the bulging foot of a cliff, but not of the next bump in the ground. A snake climbs low walls.
+        let wall = if walks(b) { bed(px, b.y + 0.15, pz) } else { rock(px, if foot { b.y + 0.15 } else { b.y }, pz) }
+        // Snakes go up low walls and over roots, for everybody else both are in the way.
+        if family_of(b.form) == SNAKES {
+            if wall { inside += 1 }
+            wall = wall && bed(px, b.y + slizzle_moves.CLIMBS.to_f64(), pz)
+        } else if !wall && w.in_root(px, y, pz) { wall = true }
+        if !wall && !(foot && !walks(b) && keeps_off(px, y - b.body().stand(), pz) && w.above.top(px, y, pz) is .None) { continue }
         push = push.add(math.Vec3.new(-s, 0.0, -c))
         hits += 1.0
     }
+    if inside == 8 { hits = 8.0 }
     if hits > 0.0 {
         // Between a cliff and a trunk or a crystal the cliff pushes gently, or he would jump to and fro.
         let give: f32 = if out.length() > 0.0 { 0.06 } else { 0.22 }
@@ -388,6 +431,7 @@ pub fn Wood.solid(w: Wood, x: f64, y: f64, z: f64) -> bool {
         let r = q.wide(low) + 0.3
         if r > 0.3 && dx * dx + dz * dz < r * r { return true }
     }
+    if w.in_root(x, low, z) { return true }
     let h = height(x, z, low)
     if border.here(x, z) != border.VOLTWOOD { return h > low }
     h > low && h < low + 1.2 || rock(x, y, z)

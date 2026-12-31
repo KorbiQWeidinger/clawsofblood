@@ -10,6 +10,16 @@ pub const SNAKES: u32 = 2
 /// The family of a form, and which one of it, counted from 0.
 pub fn family_of(form: u32) -> u32 { rules.family_of(form + 1) }
 pub fn stage_of(form: u32) -> u32 { rules.stage_of(form + 1) }
+
+/// The record of a form, from its own book. A new family adds a line here, in [[known]] and in [[home_of]].
+pub fn form_of(form: u32) -> rules.Form {
+    let stage = stage_of(form)
+    match family_of(form) {
+        DRAGONS => puddrake_moves.form(stage),
+        SNAKES => slizzle_moves.form(stage.to_u64()),
+        _ => hoozap_moves.form(stage),
+    }
+}
 /// Whether a player can be of this family and meet it. Its number is also the species in the saved note, see kept.blood.
 pub fn known(family: u32) -> bool { family == OWLS || family == DRAGONS || family == SNAKES }
 
@@ -34,19 +44,21 @@ pub fn dweller(seed: u32, x: f64, z: f64) -> Option<u32> {
     if all.is_empty() { .None } else { .Some(all[seed.to_u64() / 7 % all.len()]) }
 }
 
-/// The highest form somebody of this family and level can have.
+/// The highest form somebody of this family and level can have. Not every family has three.
 pub fn grown_at(family: u32, level: u32) -> u32 {
-    match family {
-        DRAGONS => family * rules.FORMS_EACH + (if level >= puddrake_moves.form(puddrake_moves.TSUNAGON).level { 2 } else if level >= puddrake_moves.form(puddrake_moves.WAVERN).level { 1 } else { 0u32 }),
-        SNAKES => family * rules.FORMS_EACH + (if level >= slizzle_moves.form(2).level { 2 } else if level >= slizzle_moves.form(1).level { 1 } else { 0u32 }),
-        _ => hoozap_moves.grown_at(level),
+    let first = family * rules.FORMS_EACH
+    let best = first
+    for form in first + 1..first + rules.FORMS_EACH {
+        let f = form_of(form)
+        if f.number == form + 1 && f.level <= level { best = form }
     }
+    best
 }
 /// What a form adds to health, stamina and attack, in points.
-pub fn gives(form: u32) -> u32 { hoozap_moves.gives(stage_of(form)) }
+pub fn gives(form: u32) -> u32 { form_of(form).gives }
 
 /// What a family is made of.
-pub fn element_of(family: u32) -> u32 { match family { DRAGONS => rules.WATER, SNAKES => rules.FIRE, _ => hoozap_moves.STORM } }
+pub fn element_of(family: u32) -> u32 { form_of(family * rules.FORMS_EACH).element }
 
-/// Whether it has wings.
-pub fn winged(form: u32) -> bool { family_of(form) == DRAGONS && puddrake_moves.form(stage_of(form)).fly > 0.0 }
+/// Whether somebody who is no owl has wings.
+pub fn winged(form: u32) -> bool { family_of(form) != OWLS && form_of(form).fly > 0.0 }
