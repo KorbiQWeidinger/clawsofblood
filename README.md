@@ -86,7 +86,7 @@ never `/claws.png`.
   goes for, when he strikes, dodges or flees. `fights.ts` tells the rest of the page whether the player is in one.
   `kept.blood` holds what a player keeps: collection, experience and points, what a death takes, and the note all this is written as; `powers.blood` how experience becomes levels and strength;
   `collection.ts` holds that note for the page, `chain.ts` has other players sign it and keeps it. `flock.ts` draws every Hoozap in the picture.
-  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like and where each creature is shown (`PERCHES`), `letters.ts` the brushed name as outlines, `drip.blood` the blood on it, `drop.ts` the drop of blood that is severed there, `spawn.blood` where a
+  `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like and where each creature is shown (`PERCHES`), `letters.ts` the name as outlines, `drip.blood` the blood on it, `drop.ts` the drop of blood that is severed there, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
