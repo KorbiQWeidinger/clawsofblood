@@ -20,11 +20,14 @@ function shows(i, number,  biome) {
   return last_part(biome) ":" (from[i] == "biome" ? more[i] : last_part(at[i]) ":" (number == "" ? first(i) : number))
 }
 function first(i,  n) { split(more[i], n, ","); return n[1] }
-function live(what, whole) { return "<canvas class=\"live" whole "\" data-show=\"" what "\" aria-hidden=\"true\"></canvas>" }
-# Every tile is the same: a live picture, a number, a name and its kind. A creature is seen in a drop of its blood.
+function live(what, whole, type) { return "<canvas class=\"live" whole "\" data-show=\"" what "\"" (type ? " data-type=\"" type "\"" : "") " aria-hidden=\"true\"></canvas>" }
+# The type a biome and everything in it belongs to: the types have the numbers of their biomes.
+function type_of(i,  b, k) { if (from[i] == "creature") return ""; b = from[i] == "biome" ? at[i] : above(at[i]); for (k = 1; k <= rows; k++) if (at[k] == b) return number[k] + 0 }
+# Every tile is the same: a live picture, a number, a name and its kind, seen in a drop: a creature in its own blood, a biome
+# and what stands in it in that of its type.
 function tile(i) {
-  if (from[i] == "creature") held = 1
-  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(shows(i), from[i] == "creature" ? " held" : "") \
+  held = 1
+  return (i == me ? "<div class=\"tile\" aria-current=\"page\">" : "<a class=\"tile\" href=\"" way(at[i]) "\">") live(shows(i), " held", type_of(i)) \
     "<i>" number[i] "</i><b>" name[i] "</b><span>" kind[i] "</span>" (i == me ? "</div>" : "</a>")
 }
 
@@ -57,7 +60,7 @@ function end(  from, key, i) {
 function base(i,  steps) { while (from[i] == "creature" && more[i] in creature && steps++ < 9) i = creature[more[i]]; return i }
 function line(b,  i, n, tiles) {
   for (i = 1; i <= rows; i++) if (is_entry(i) && base(i) == b) tiles = tiles (n++ ? "<i class=\"then\" aria-hidden=\"true\"></i>" : "") tile(i) "\n"
-  print "<div class=\"line" (from[b] == "creature" ? "" : " glass") "\" style=\"--n:" n "\">" tiles "</div>"
+  print "<div class=\"line\" style=\"--n:" n "\">" tiles "</div>"
 }
 function index_of(address,  i, n, order, k) {
   for (i = 1; i <= rows; i++) if (is_entry(i) && above(at[i]) == address && base(i) == i) { for (k = n++; k > 0 && number[order[k]] > number[i]; k--) order[k + 1] = order[k]; order[k + 1] = i }

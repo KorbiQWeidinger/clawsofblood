@@ -27,8 +27,8 @@ const Forms = (() => {
     slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     joltlynx: [['Gold', 0], ['Silver', 1], ['Ember', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };
-  /** The type of each species, as in play/families.blood, and the name and light of each type, as in engine/rules/elements.blood. */
-  const ELEMENT = [1, 2, 3, 1], TYPES: { name: string; light: Rgb }[] = [{ name: 'Storm', light: [.62, .52, 1] }, { name: 'Water', light: [.10, .70, 1] }, { name: 'Fire', light: [1, .42, .10] }, { name: 'Frost', light: [.62, .90, 1] }, { name: 'Stone', light: [.86, .66, .40] }];
+  /** The type of each species, as in play/families.blood. Its name and blood are `Look`'s. */
+  const ELEMENT = [1, 2, 3, 1];
   /** The species there are in the game. */
   const SPECIES = ALL.flatMap((f, i) => f && i % EACH === 0 ? [i / EACH] : []);
   const of = (which: number) => ALL[which] ?? ALL[0]!;
@@ -43,7 +43,7 @@ const Forms = (() => {
   return {
     SPECIES, of,
     /** The type of a species: its name, and blood in its light for a drop. */
-    type(species: number): { name: string; blood: Blood } { const t = TYPES[(ELEMENT[species] ?? 1) - 1], l = t.light; return { name: t.name, blood: { clears: l, body: [l[0] * .42, l[1] * .42, l[2] * .42], metal: 0 } }; },
+    type(species: number): { name: string; blood: Blood } { const n = ELEMENT[species] ?? 1; return { name: Look.typeName(n), blood: Look.typeBlood(n) }; },
     /** The first form of the package a form comes from: they share a module and its shaders. */
     base: (which: number) => ALL.findIndex(f => f?.from === of(which).from),
     /** The species of a form. */
