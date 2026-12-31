@@ -66,7 +66,7 @@ pub struct Flight {
 }
 
 @derive(Copy)
-priv struct Dealt { who: u32, mark: u64, hurt: i32, way: math.Vec3, push: math.Vec3, stun: f32, of: hoozap_moves.Attack }
+priv struct Dealt { who: u32, mark: u64, hurt: i32, way: math.Vec3, push: math.Vec3, stun: f32, of: hoozap_moves.Attack, missed: bool = false }
 
 const CRYSTALS: u64 = 4
 
@@ -142,6 +142,14 @@ priv fn Flight.hits(mut f: Flight) {
             f.bird.stamina = std.f32.min(1.0, f.bird.stamina + BACK * f.strikes.now.of.cost / f.bird.reserve)
         }
         // Whom the number belongs to, a wild one or a player, they know themselves.
+        f.dealt.push(d)
+        f.blows.push(d)
+    }
+    for who in misses_all(mut f.strikes, f.hold.who, f.foes) {
+        if who == 0 { continue }
+        f.me.astray = 0.0
+        let none = math.Vec3.new(0.0, 0.0, 0.0)
+        let d = Dealt { who, mark: 0, hurt: 0, way: none, push: none, stun: 0.0, of: f.strikes.now, missed: true }
         f.dealt.push(d)
         f.blows.push(d)
     }
@@ -259,6 +267,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             f.look -= d
             f.calm -= d
             f.me.rest(d)
+            f.bird.shakes = f.me.shakes()
             if !f.me.alive() {
                 // Beaten: nothing moves him any more, and the camera stays with him.
                 let still = f.bird
@@ -310,6 +319,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             let fly = f.strikes.step(mut f.bird, d)
             f.me.rises(f.strikes.now)
             let side = f.limbs.act.through
+            f.limbs.climbs = true
             if fly > 0.0 {
                 let quick = f.bird.swift
                 f.bird.swift *= f.me.lasting.pace(f.bird)
@@ -384,7 +394,12 @@ priv fn Flight.looked_at(f: Flight) -> hoozap_moves.Bird {
     b.yaw += f.hold.glance[0]
     b.climb += f.hold.glance[1]
     // From a little higher up, so that he does not hide his own way.
-    if afoot(b) { b.climb -= 0.16 }
+    if hangs(b) {
+        // Up a trunk it stays level, and comes round with him before the trunk stands between them.
+        b.climb = 0.0
+        b.on = .Air
+        b.speed = 8.0
+    } else if afoot(b) { b.climb -= 0.16 }
     // Behind somebody who stands the camera stays where it is. In a fight it comes round with him.
     if b.on == .Ground && f.hold.who != 0 { b.speed = std.f32.max(b.speed, 3.0) }
     b
@@ -592,7 +607,7 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
 /// how brightly static runs over him; and how the last hit met his element.
 @export("play_state")
 pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
-    if out.len() < 9 { return 0 }
+    if out.len() < 10 { return 0 }
     let .Some(g) = guest(id) else { return 0 }
     let .Some((level, quiet)) = std.hot.try_with_box<Flock, (u32, f32)>(flock) { f =>
         let level: u32 = 0
@@ -608,6 +623,7 @@ pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
     out[6] = if quiet < FIGHTS || (std.hot.try_with_box<Others, bool>(people) { q => q.fights() } ?? false) { 1.0 } else { 0.0 }
     out[7] = g.me.crackles()
     out[8] = g.me.met
+    out[9] = g.me.slipped
     1
 }
 
@@ -828,6 +844,10 @@ pub fn wild_step(flock: u64, id: u64, dt: f32, now: f64, clock: f64) -> u32 {
         f.near = near
         f.gather(g.bird.x, g.bird.z, clock, f.squares.len() == 0)
         for d in dealt {
+            if d.missed {
+                f.slips(d.who)
+                continue
+            }
             f.hurt(d.who, PLAYER, d.mark, d.hurt, d.way, d.push, d.stun)
             if d.hurt > 0 { f.feels(d.who, d.of) }
             f.quiet = 0.0
@@ -915,8 +935,8 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
 /// the way he flies and his speed, then his level, his health from 0 to 1, the glow
 /// before a strike and the seconds since he was hit, then his attack, how brightly static runs over him, his form, how the
-/// hit met his element, see `Fighter.met`, and last whether he goes for the player.
-pub const SHOWN: u64 = 120
+/// hit met his element, see `Fighter.met`, whether he goes for the player, and last the seconds since an attack at him hit nobody.
+pub const SHOWN: u64 = 121
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
@@ -956,6 +976,7 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         out[o + DRAWN + 45] = b.form.to_f32()
         out[o + DRAWN + 46] = me.met
         out[o + DRAWN + 47] = if aims { 1.0 } else { 0.0 }
+        out[o + DRAWN + 48] = me.slipped
         seeds[n] = seed
         n += 1
     }
@@ -1319,6 +1340,10 @@ pub fn others_step(people: u64, id: u64, news: [f64], dt: f32) -> u32 {
         q.step(news, std.f32.clamp(dt, 0.0, 0.1))
         let hit = false
         for d in blows {
+            if d.missed {
+                q.slips(d.who)
+                continue
+            }
             let back = q.hurt(d.who, d.mark, d.hurt, me.bird)
             if d.hurt > 0 { q.feels(d.who, d.of) }
             q.stun(d.who, d.stun)
@@ -1409,7 +1434,7 @@ const FAR_BIRD: f64 = 450.0
 /// camera, his level, the part of his health that is left, the seconds since he was hit, how much of a charge can be seen in
 /// him, the seconds since he was beaten, below 0 until then, how brightly static runs over him, his form, and how
 /// the hit met his element.
-const OTHER: u64 = DRAWN + 15
+const OTHER: u64 = DRAWN + 16
 /// Writes `OTHER` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
 /// he is being born, the number of the birth, and his number in a fight; and `births` his place x, y, z, the yaw, how long ago
 /// it began, and his id in two halves. The nearest come first. Returns how many.
@@ -1440,6 +1465,7 @@ pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u
             all[at + DRAWN + 12] = o.me.crackles()
             all[at + DRAWN + 13] = o.bird.form.to_f32()
             all[at + DRAWN + 14] = o.me.met
+            all[at + DRAWN + 15] = o.me.slipped
             for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed, o.me.who] { seeds.push(n) }
             for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64(), o.id[0], o.id[1]] { places.push(n) }
         }

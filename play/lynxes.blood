@@ -1,0 +1,341 @@
+/// How Joltlynx moves in the game, and what its attacks do. Its own rules are in creatures/joltlynx/moves; feet.blood tells it
+/// what the world is like and makes it leap, dash and come back, as all who stay on the ground.
+///
+/// What only it can do: who runs against a trunk climbs it. There the stick goes up, down and round it, and the flap button
+/// throws it off again.
+///
+/// On a trunk its body is told as [[HANGS]], steeper than any leap, so other players see it climb without another word.
+namespace play
+
+/// Water deeper than this, in metres, does not bear it.
+const WADES: f32 = 0.25
+/// The way its body points while it climbs, and from which on it counts as that.
+const HANGS: f32 = 1.5
+const HUNG: f32 = 1.3
+/// How fast it rises when it leaps off a trunk, and how fast it goes.
+const OFF_RISE: f32 = 7.0
+const OFF_FAST: f32 = 6.0
+/// From so far away it sees the trunk it goes for, in metres.
+const TRUNK_NEAR: f32 = 1.6
+/// For so many seconds its ball waits in the game.
+const LIES: f32 = 8.0
+/// So long after somebody set the ball off it hurts who is near then, in seconds.
+const BANG: f32 = 0.05
+/// Thrown at nobody it falls to the ground from no higher than this, in metres.
+const BALL_DROPS: f32 = 12.0
+/// How far off its trunk the way of an attack has to be free from, in metres.
+const OFF_BARK: f64 = 1.5
+
+/// Whether somebody hangs on a trunk, so that it does not push him away.
+pub fn hangs(b: hoozap_moves.Bird) -> bool { family_of(b.form) == LYNXES && b.on == .Ground && b.climb.abs() > HUNG }
+
+/// Whoever hangs on a trunk attacks with his back to it: here he is as one who looks away from it.
+fn turned_away(b: hoozap_moves.Bird) -> hoozap_moves.Bird { if hangs(b) { hoozap_moves.Bird { yaw: b.yaw + std.f32.PI, climb: 0.0, speed: 0.0, ..b } } else { b } }
+/// What he wants there, without the stick when that points at the trunk.
+fn wants_away(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> hoozap_moves.Wish {
+    if hangs(b) && std.f32.cos(wish.aim - b.yaw) > -0.1 { hoozap_moves.Wish { go: 0.0, ..wish } } else { wish }
+}
+
+/// The trunk before somebody at height `y`, or one with no width.
+priv fn Wood.trunk(w: Wood, f: Feet) -> joltlynx_moves.Trunk {
+    let best = joltlynx_moves.Trunk {}
+    let close = TRUNK_NEAR
+    let y = f.y.to_f32()
+    for t in w.all {
+        let r = t.wide(y + 0.4)
+        let far = std.f32.sqrt(((t.x - f.x) * (t.x - f.x) + (t.z - f.z) * (t.z - f.z)).to_f32()) - r
+        if r <= 0.0 || far > close { continue }
+        close = far
+        best = joltlynx_moves.Trunk { x: t.x, z: t.z, wide: r, top: t.high() }
+    }
+    best
+}
+
+/// Takes over from its body where it is.
+priv fn Limbs.lynx_on(mut m: Limbs, f: Feet) {
+    let l = m.lynx
+    l.x = f.x
+    l.y = f.y
+    l.z = f.z
+    l.yaw = f.yaw
+    l.speed = f.speed
+    if f.leaps {
+        l.on = .Leap
+        l.rise = f.rise
+    }
+    m.lynx = l
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    if m.form != b.form { m = Limbs { form: b.form, climbs: m.climbs } }
+    let hung = m.lynx.on == .Trunk
+    let (here, w) = m.sets_out(mut b, wish, hung, WADES, mut floor, wood, dt)
+    let k = b.swift / SWIFT
+    if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
+        m.mark = a.mark
+        if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
+    }
+    if m.rides(a) {
+        m.lynx.on = if m.feet.leaps { .Leap } else { .Ground }
+        m.lynx_on(m.feet)
+        m.lynx.calm(dt)
+    } else {
+        let trunk = if m.climbs && (hung || !m.thrown) { wood.trunk(m.feet) } else { joltlynx_moves.Trunk {} }
+        m.lynx_on(m.feet)
+        if hung && m.feet.leaps {
+            // Off the trunk, to where the stick points, but never into it.
+            let back = m.lynx.yaw + std.f32.PI
+            m.lynx.lets_go(back + (if wish.go > 0.05 { std.f32.clamp(around(back, wish.aim), -1.2, 1.2) } else { 0.0 }), OFF_FAST, OFF_RISE)
+        }
+        if hung && m.lynx.on == .Trunk {
+            // The stick goes up where it points at the trunk.
+            let off = around(m.lynx.yaw, wish.aim)
+            w.climb = wish.go * std.f32.cos(off)
+            w.turn = wish.go * std.f32.sin(off)
+        }
+        let before = std.f32.sin(m.lynx.yaw) * (trunk.x - m.lynx.x).to_f32() - std.f32.cos(m.lynx.yaw) * (trunk.z - m.lynx.z).to_f32()
+        // Nothing stops it before a trunk it can climb.
+        let free = if trunk.wide > 0.0 && before > trunk.wide * 0.7 { 1000.0 } else { m.ahead }
+        let was = m.lynx.on
+        m.lynx.step(w, joltlynx_moves.Around { ground: here.ground, tilt: m.tilt, free, trunk }, dt * k)
+        if was == .Leap && m.lynx.on == .Ground { b.fell = m.lynx.fell }
+    }
+    let l = m.lynx
+    m.feet = Feet { x: l.x, y: l.y, z: l.z, yaw: l.yaw, speed: l.speed, leaps: l.on == .Leap, rise: l.rise }
+    if l.on == .Trunk {
+        m.thrown = false
+        m.leaps = 0
+    }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // It may have been thrown out of something, or pushed.
+    m.lynx_on(m.feet)
+    m.lynx_tells(mut b)
+    m.stance.follow(m.lynx, struck(a), dt)
+}
+
+/// Writes how it holds itself into its body.
+priv fn Limbs.lynx_tells(m: Limbs, mut b: hoozap_moves.Bird) {
+    let l = m.lynx
+    b.bank = l.bank
+    b.lean = l.lean
+    b.spin = l.spin
+    b.slope = l.slope
+    b.pace = l.pace
+    if l.on == .Trunk {
+        b.climb = if l.rise < -0.1 { -HANGS } else { HANGS }
+        b.speed = l.rise.abs() * b.swift / SWIFT
+    }
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
+fn Limbs.mirror_lynx(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    if m.form != b.form { m = Limbs { form: b.form, climbs: m.climbs } }
+    let l = m.lynx
+    let k = b.swift / SWIFT
+    let was = l.on
+    l.x = b.x
+    l.y = b.y - b.body().stand().to_f64()
+    l.z = b.z
+    l.yaw = b.yaw
+    l.on = if hangs(b) { .Trunk } else if b.climb.abs() > 0.05 { .Leap } else { .Ground }
+    l.speed = if l.on == .Trunk { 0.0 } else { b.speed / k }
+    l.rise = if l.on == .Trunk { std.f32.copysign(b.speed / k, b.climb) } else if l.on == .Leap { std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0) } else { 0.0 }
+    if was == .Leap && l.on == .Ground { l.landed = 0.0 }
+    l.slope = b.slope
+    l.bank = b.bank
+    l.lean = b.lean
+    l.pace += l.gait().0 * hoozap_moves.smooth(0.0, 0.25, l.pull().abs()) * dt
+    l.pace -= std.f32.floor(l.pace)
+    l.calm(dt)
+    m.lynx = l
+    m.stance.follow(l, struck(a), dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw }
+    if m.form != b.form || !m.rides(a) {
+        m.mirror_lynx(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.lynx.on = if m.feet.leaps { .Leap } else { .Ground }
+    m.lynx_on(m.feet)
+    m.lynx.calm(dt)
+    m.stance.follow(m.lynx, struck(a), dt)
+    true
+}
+
+/// It runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_lynx(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_lynx(hoozap_moves.Bird { on: .Ground, climb: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+// ---- Its attacks ----
+
+/// The facts of its own attacks. The ball lies there for a while, so it lasts longer than its throw.
+pub fn lynx_facts(kind: u32) -> rules.Facts {
+    let f = joltlynx_moves.facts(kind)
+    match kind {
+        joltlynx_moves.TAIL_ORB => rules.Facts { lasts: f.windup + joltlynx_moves.ORB_FLIES + LIES + joltlynx_moves.ORB_FADES, ..f },
+        // The further away somebody is, the later the last claw arrives.
+        joltlynx_moves.SPARK_CLAWS => rules.Facts { lasts: f.lasts + f.reach / joltlynx_moves.CLAW_FLIES, ..f },
+        _ => f,
+    }
+}
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_lynx(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    let held = hangs(b)
+    let b = turned_away(b)
+    if held {
+        // Its own trunk is not in its way.
+        b.x += std.f32.sin(b.yaw).to_f64() * OFF_BARK
+        b.z -= std.f32.cos(b.yaw).to_f64() * OFF_BARK
+    }
+    if p.of.place != hoozap_moves.DASH { return .Some(if p.of.place == hoozap_moves.SHOT && !held { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) }) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    // From a trunk it leaps as from the air.
+    let up = m.lynx.on != .Ground
+    m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, WADES, false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]].
+fn plan_spark(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    let p = a.find(kind, of, b, lives, kept)
+    if kind == joltlynx_moves.TAIL_ORB {
+        // It lies above the ground where nobody is.
+        if p.aimed == 0 {
+            let (s, c) = std.f32.sin_cos(b.yaw)
+            let ahead = joltlynx_moves.ORB_AHEAD
+            p.goal = [b.x + (s * ahead).to_f64(), b.y, b.z - (c * ahead).to_f64()]
+        }
+        let ground = under(p.goal[0], p.goal[1] + 1.0, p.goal[2])
+        let low = (ground + joltlynx_moves.ORB_HIGH).to_f64()
+        if p.goal[1] < low || p.aimed == 0 && ground > p.goal[1].to_f32() - BALL_DROPS { p.goal[1] = low }
+        let to = math.Vec3.new((p.goal[0] - b.x).to_f32(), (p.goal[1] - b.y).to_f32(), (p.goal[2] - b.z).to_f32())
+        p.far = std.f32.max(to.length(), 0.1)
+        p.ways = [to.scale(1.0 / p.far); 4]
+    }
+    p
+}
+
+/// The attack as its own book knows it, for how it looks and when it arrives. It follows from `a` alone.
+pub fn spark(a: hoozap_moves.Attack) -> joltlynx_moves.Attack {
+    let way = a.way
+    let far = a.far
+    let missed = a.missed && a.aimed != 0
+    let climbs: f32 = 0.0
+    if a.of.place == hoozap_moves.DASH {
+        // Its book tells the way over the ground and how much higher it ends apart.
+        let flat = std.f32.max(level(way), 0.001)
+        far = a.far * flat
+        climbs = a.way.y * a.far
+        way = math.Vec3.new(way.x / flat, 0.0, way.z / flat)
+    } else {
+        let to = math.Vec3.new((a.now[0] - a.from[0]).to_f32(), (a.now[1] - a.from[1]).to_f32(), (a.now[2] - a.from[2]).to_f32())
+        far = std.f32.max(to.length(), 0.1)
+        way = to.scale(1.0 / far)
+    }
+    joltlynx_moves.Attack {
+        kind: a.kind, mark: a.mark, time: a.time, before: a.before, from: a.from, now: a.now, way, far, aimed: a.aimed, missed, walled: a.walled
+        finds: if a.of.place == hoozap_moves.DASH { if a.aimed != 0 && !a.missed { 1 } else { 0 } } else { a.finds & 7 }, climbs
+    }
+}
+/// What moves its body.
+priv fn struck(a: hoozap_moves.Attack) -> joltlynx_moves.Strikes { joltlynx_moves.Strikes { kind: a.kind, time: a.time, now: spark(a) } }
+
+/// Lets one of its own attacks reach `l` in the last step, see [[strike]].
+fn discharge(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if l.health <= 0 || a.before > a.of.lasts { return .Nothing }
+    let mine = a.aimed != 0 && l.who == a.aimed
+    match a.kind {
+        joltlynx_moves.BRANCH_POUNCE => run_into(a, mut l),
+        joltlynx_moves.SPARK_CLAWS => {
+            if !mine || a.landed >= joltlynx_moves.CLAWS { return .Nothing }
+            a.now = [l.x, l.y, l.z]
+            let s = spark(a)
+            let hits: i32 = 0
+            let missed = false
+            while a.landed < joltlynx_moves.CLAWS && a.time >= s.lands(a.landed) {
+                if (s.finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
+                a.landed += 1
+            }
+            if hits == 0 && !missed { return .Nothing }
+            if hits == 0 || l.evade >= 1.0 { return .Missed }
+            l.lose(std.f32.round((a.of.hurt * hits).to_f32() / joltlynx_moves.CLAWS.to_f32() * a.force(l)).to_i32(), math.Vec3.new(0.0, 0.0, 0.0), 0.0)
+        },
+        _ => a.ball_near(mine, mut l),
+    }
+}
+
+/// When the ball was set off, in seconds since the attack began, or below 0.
+priv fn hoozap_moves.Attack.bursts(a: hoozap_moves.Attack) -> f32 { if a.landed == 0 { -1.0 } else { a.landed.to_f32() * 0.001 } }
+
+/// The ball waits where it lies until somebody comes close, and then hurts whoever is near.
+priv fn hoozap_moves.Attack.ball_near(mut a: hoozap_moves.Attack, mine: bool, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if mine && a.time < a.of.windup { a.now = [l.x, l.y, l.z] }
+    let lies = a.of.windup + joltlynx_moves.ORB_FLIES
+    if a.time < lies { return .Nothing }
+    let to = math.Vec3.new((l.x - a.now[0]).to_f32(), (l.y - a.now[1]).to_f32(), (l.z - a.now[2]).to_f32())
+    let far = to.length() - l.wide
+    // Whoever is not there right now can't set it off.
+    if a.landed == 0 && a.time < a.of.lasts - joltlynx_moves.ORB_FADES && far < joltlynx_moves.ORB_NEAR && l.evade < 1.0 { a.landed = (a.time * 1000.0).to_u32() }
+    // It hurts all at one moment, so nobody twice, whatever else has hit him since.
+    let bang = a.bursts() + BANG
+    if a.landed == 0 || a.before >= bang || a.time < bang || far > joltlynx_moves.ORB_WIDE { return .Nothing }
+    if l.evade >= 1.0 { return .Missed }
+    l.lose(std.f32.round(a.of.hurt.to_f32() * a.force(l)).to_i32(), to.scale(4.0 / std.f32.max(to.length(), 0.1)), joltlynx_moves.ORB_STUN)
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[sparks_of_lynxes]]: what `Attack.show` and `Orb.show` in creatures/joltlynx/moves write, seen from the camera.
+pub const JOLTS: u64 = 32
+
+priv fn jolting(a: hoozap_moves.Attack, b: hoozap_moves.Bird, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != LYNXES || a.time > a.of.lasts { return }
+    let one: [f32; 32] = [0.0; 32]
+    if a.kind == joltlynx_moves.TAIL_ORB {
+        if a.time < a.of.windup { return }
+        let (s, k) = std.f32.sin_cos(b.yaw)
+        // It leaves the tail.
+        let from = [a.from[0] - (s * 0.55).to_f64(), a.from[1] + 0.5, a.from[2] + (k * 0.55).to_f64()]
+        let off = a.bursts()
+        joltlynx_moves.Orb { mark: a.mark, time: a.time - a.of.windup, burst: if off < 0.0 { -1.0 } else { off - a.of.windup }, from, at: a.now }.show(c.x, c.y, c.z, mut one, joltlynx_moves.SHOWN)
+        // It waits for a shorter time than on the page of its moves.
+        let left = a.of.lasts - joltlynx_moves.ORB_FADES - a.time
+        if one[joltlynx_moves.SHOWN] == 0.0 || off < 0.0 && left < 0.0 { return }
+        one[joltlynx_moves.SHOWN + 11] = left
+    } else {
+        spark(a).show(c.x, c.y, c.z, mut one, 0)
+        if one[0] == 0.0 { return }
+        if dash_of(a.kind) is .Some(d) { one[17] = d.takes(a) }
+    }
+    for v in one { all.push(v) }
+    whose.push(who)
+}
+
+/// Writes the lightning of every Joltlynx's own attacks, as [[waters]] does with the dragons' water.
+@export("play_jolts")
+pub fn sparks_of_lynxes(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, b, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { jolting(a, b, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { jolting(a, o.bird, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { jolting(w.attack, w.bird, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / JOLTS, whose.len()))
+    for i in 0..n * JOLTS { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}

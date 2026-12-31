@@ -171,6 +171,9 @@ priv fn Trunk.ends(t: Trunk) -> f32 {
     if t.shape == PILLAR { t.tall } else if t.shape < voltwood.PARASOL { 26.0 } else if t.shape < voltwood.STONE { 9.0 } else if t.shape < voltwood.NEST { 4.6 } else if t.shape == voltwood.NEST { 36.0 } else if t.shape < voltwood.FALLEN { 8.5 } else if t.shape < voltwood.STUMP { 1.0 } else if t.shape == voltwood.STUMP { 2.0 } else if t.shape == voltwood.CLUSTER { 1.25 } else { 19.0 }
 }
 
+/// How high its top is.
+pub fn Trunk.high(t: Trunk) -> f32 { t.foot + t.ends() * t.size }
+
 /// Thinner ones carry nobody.
 const SEAT: f32 = 0.6
 
@@ -365,6 +368,8 @@ fn bars(s: rules.Spot) -> bool { s.kind == rules.MOLTEN || s.depth > 0.6 }
 
 /// Pushes him out of walls and trunks, along which he slides. Returns whether he touched something.
 pub fn Wood.hold(w: Wood, mut b: hoozap_moves.Bird) -> bool {
+    // Whoever holds on to a trunk stays there.
+    if hangs(b) { return false }
     let y = b.y.to_f32()
     let girth = b.girth()
     let foot = b.on == .Ground
