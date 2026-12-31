@@ -645,7 +645,7 @@ priv fn Mesh.menhir(mut m: Mesh, p: Menhir) {
     if p.up.y < 0.95 { return }
     // Wind has blown snow around its foot. The ground falls toward the water, mostly by about this much.
     let foot = p.at.add(p.up.scale(SUNK))
-    let lies = -0.11 * foot.z
+    let lies = -FALLS * foot.z
     let drift = m.dots.len()
     let round: u64 = [18u64, 10, 7][m.lod.to_u64()]
     for (far, y) in [(0.35f32, 0.30f32), (1.05, 0.14), (1.9, -0.22), (3.0, -1.30)] {
@@ -687,21 +687,21 @@ pub fn stone_ring(number: u32, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), 31, WORLD), lod)
     for p in ring_of(number) { m.menhir(p) }
     let seed = hash(number.to_i64(), 31, WORLD)
-    // The slab. It rises so little above the snow that whoever comes walks over it.
+    // The slab. It lies along the slope and rises so little above the snow that whoever comes walks over it.
     let cols: u64 = [44u64, 24, 12][lod.to_u64()]
     let from = m.dots.len()
     for (far, y) in [(1.08f32, -1.4f32), (1.06, 0.03), (1.0, 0.11), (0.55, 0.12), (0.002, 0.12)] {
         for i in 0..cols {
             let d = around(i.to_f32() / cols.to_f32() * std.f32.TAU)
             let r = SLAB * far * (1.0 + (if far > 0.9 { 0.035 * noise3(d.scale(3.0), seed) } else { 0.0 }))
-            m.dots.push(Dot { pos: v3(d.x * r, y, d.z * r), color: v3(if y > 0.1 { 1.0 } else { 0.0 }, 0.0, 0.0), kind: CARVED, sky: 0.95, v: 0.0 })
+            m.dots.push(Dot { pos: v3(d.x * r, y - FALLS * d.z * r, d.z * r), color: v3(if y > 0.1 { 1.0 } else { 0.0 }, 0.0, 0.0), kind: CARVED, sky: 0.95, v: 0.0 })
         }
     }
     m.weave(from, cols, 5, true)
     for k in 0..7u32 {
         let d = around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(3.6, 9.4))
         let r = m.range(0.16, 0.42)
-        m.lump(v3(d.x, -r * 0.1, d.z), r, seed + k * 3)
+        m.lump(v3(d.x, -r * 0.4 - FALLS * d.z, d.z), r, seed + k * 3)
     }
     m
 }
@@ -718,6 +718,8 @@ pub fn ring_rests(number: u32) -> Vec<math.Vec3> {
 }
 /// How wide the slab in the middle is, from there to its edge.
 const SLAB: f32 = 2.3
+/// How much the snow under a ring usually falls toward the water, for a metre.
+const FALLS: f32 = 0.11
 
 /// A stone of a wall.
 priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
