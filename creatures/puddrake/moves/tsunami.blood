@@ -6,7 +6,7 @@ pub const WALL_WIDE: f32 = 15.0
 pub const WALL_HIGH: f32 = 5.2
 const WALL_FAST: f32 = 17.0
 const WALL_BEHIND: f32 = 4.0
-const TSUNAMI_FACTS: rules.Facts = rules.Facts { number: TSUNAMI, key: "tsunami", name: "Tsunami", place: rules.BLOW, element: rules.WATER, level: 40, cost: 0.55, hurt: 75, reach: 24.0, windup: 0.95, busy: 1.70, lasts: 3.4 }
+const TSUNAMI_FACTS: rules.Facts = rules.Facts { number: TSUNAMI, key: "tsunami", name: "Tsunami", place: rules.BLOW, element: rules.WATER, level: 40, cost: 0.55, hurt: 75, reach: 24.0, windup: 0.95, busy: 1.70, lasts: 3.4, needs: rules.SURFACE }
 
 /// How far ahead of where it began the wall is after `t` seconds.
 pub fn wall(t: f32) -> f32 { -WALL_BEHIND + WALL_FAST * std.f32.max(0.0, t - TSUNAMI_FACTS.windup) }
@@ -20,6 +20,26 @@ pub fn Attack.tsunami(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
     if (l.y - a.ground).to_f32() - l.wide > WALL_HIGH { return (0, false, math.Vec3.ZERO, 0.0) }
     if dice(a.mark, l.who, 0) >= chance(TSUNAMI, l, a.way, std.f32.max(ahead, 0.0)) { return (0, true, math.Vec3.ZERO, 0.0) }
     (1, false, a.way.add(v3(0.0, 0.3, 0.0)).scale(15.0), 1.0)
+}
+
+/// Where there is nothing to raise a wall from it pulls all the same. Nothing comes, it looks left and right for the wave, and lets
+/// its ears hang.
+pub fn tsunami_fails_pose(mut j: [f32], t: f32, foot: f32) {
+    let w = TSUNAMI_FACTS.windup
+    let up = smooth(0.0, 0.45, t) * smooth(w + 0.30, w - 0.10, t)
+    let sag = swell(w, w + 0.35, w + 1.5, t)
+    let open = smooth(0.05, 0.35, t) * smooth(w + 0.75, w + 0.10, t)
+    j[1] += 0.40 * up
+    j[7] += 0.25 * up - 0.22 * sag
+    j[9] += -0.30 * up - 0.10 * sag
+    j[10] += 0.55 * sag * std.f32.sin((t - w) * 7.0)
+    j[11] += 0.18 * sag
+    j[13] = std.f32.max(j[13], std.f32.max(0.30 * up, 0.12 * sag))
+    j[27] += 0.8 * up - 0.8 * sag
+    j[22] *= 1.0 - open
+    j[19] = mix(j[19], 0.30, open)
+    j[20] = mix(j[20], 0.75 * up + 0.10 * std.f32.sin(t * 22.0) * up, open)
+    for k in 0..2 { j[FEET + k * 2 + 1] += 0.5 * up * foot }
 }
 
 /// It rears up with its wings thrown high, holds that, and brings both down as the wall comes past.

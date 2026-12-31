@@ -30,6 +30,7 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 
 - **`Form`** (`form.blood`) is one form of a creature: number, name, element, the level that opens it, size, speeds, how high it flies, which ground it never enters, its attacks. A creature answers `form(stage)` with it. What an evolution unlocks is a number there, never an `if` in the rules. What only one creature needs stands in a record of its own beside it.
 - **`Facts`** (`attack.blood`) is one attack: number, name, type, element, level, cost, damage, reach and times.
+- **`Facts.needs`** says where an attack works (`place.blood`): `ANYWHERE`, or `SURFACE` for one that needs ground or the top of the water close below. `rules.works` answers from the height above whatever is below, never from a biome's name. Where an attack can't work it is tried and fails: it costs a quarter, hits nobody and is over sooner. A shot works anywhere, and `wrong` sees to that, so nobody is ever helpless. A creature with its own `begin` or `start` has to ask `rules.works` there once it gets an attack that needs a surface; Coralray doesn't yet.
 - **`Wish`** and **`Spot`** (`near.blood`) are what a creature is asked to do and what a biome says about a place.
 - **Numbers follow from the family** and are never used again: family f has the creatures 3f + 1 to 3f + 3 and the attacks 16f to 16f + 15. Hoozap is family 0, the water dragon 1, the fire snake 2, then Joltlynx, Coralray, Magmole, the ice wolf, Preysicle, the stone ram and Scorpyst (9). The family is also the species in what a player keeps.
 - **An attack of another family is borrowed by its number**, never copied.
@@ -150,6 +151,7 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **`rig/rig.blood` calculates its joints in Blood**, not in the shader, and gives the graphics card one turn and one shift for each. The top of the file lists the numbers of a pose.
 - **`moves/` is a second package** that knows nothing of any biome: `travel.blood` is told the ground, the water and the wish (`Around`, `rules.Wish`) and says where the dragon is. `creature.blood` holds the `rules.Form` of each form. Wavern flies up to 25 m above whatever is below it.
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
+- **Tsunami needs a surface.** `Attack.start` is told what is around him and sets `Attack.fails`. From that alone follow the price, the pose (`tsunami_fails_pose`), the water that only wobbles, its bubbles or drops (`FAILS` in `water.blood`) and the sound `attack.fails`. The page shows both as moves of their own: `?move=tsunami-under-water` and `?move=tsunami-in-the-air`.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
 ## Coralray

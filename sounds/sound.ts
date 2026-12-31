@@ -82,6 +82,7 @@ var Sound = (() => {
     'lynx.orb-burst': { id: 42, when: 'The ball of the Tail Orb goes off', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.strong': { id: 43, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
     'hit.weak': { id: 44, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
+    'attack.fails': { id: 52, when: 'An attack that can’t work where somebody is, such as a wave under water', level: .9, strength: 1, metres: 5, gap: .3 },
     'mantis.sickle': { id: 45, when: 'The Flying Sickle', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.decoy': { id: 46, when: 'The Decoy Step', level: .9, strength: .8, metres: 5, gap: .3 },
     'mantis.decoy-breaks': { id: 47, when: 'The copy of the Decoy Step breaks', level: .9, strength: .8, metres: 5, gap: .3 },
