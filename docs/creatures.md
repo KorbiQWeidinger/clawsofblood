@@ -329,6 +329,8 @@ What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri
 
 A move he has no stamina for calls `Bird.fail`. From that alone follow the failing pose, the red circle (`Rings.deny`) and the sound `hoozap.tired`, so a new move only has to call it.
 
+An attack that hits nobody needs nothing from you but the head: `strike` and `misses` in `play/beasts.blood` notice it for every line, and `Bird.shakes` goes from -1 to 1 and back while he shakes his head. **The pose of a new line adds it to the turn of the head** (owl: `pose.blood`, all on four legs: `play/limbs.blood`, snake: `play/flames.blood`).
+
 ## Tests every creature needs
 
 `hoozap_tests.blood` has them to copy:
