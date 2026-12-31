@@ -222,3 +222,38 @@ test "a big one is hit as big as he looks" {
     w.big = 1.4
     assert (w.life().wide - 1.4 * plain).abs() < 0.001 && w.size() > 1.39
 }
+
+test "wild ones come in the form their level opens, those from an egg small" {
+    let seen: [u32; 3] = [0; 3]
+    for k in 0..12u32 {
+        let f = Flock { near: 30.0 }
+        let (x, z) = (hoozap_moves.dice(k.to_u64(), 5).to_f64() * 3000.0, hoozap_moves.dice(k.to_u64(), 6).to_f64() * 3000.0)
+        for p in voltwood.props_in(x - 180.0, z - 180.0, x + 180.0, z + 180.0) { if p.shape == voltwood.NEST { f.nest(p) } }
+        f.gather(x, z, 5000.0, true)
+        for w in f.all {
+            if w.age < GROWN && w.round != 0.0 {
+                assert w.bird.form == 0
+                continue
+            }
+            let own = family_of(w.bird.form)
+            assert w.bird.form == grown_at(own, w.level) && w.me.health == w.me.most
+            seen[stage_of(w.bird.form).to_u64()] += 1
+        }
+    }
+    assert seen[1] > 5
+    // Whoever grows up while nobody is close gets his form then.
+    let f = Flock { near: 20.0 }
+    let w = settle(9, (0.0, 0.0), 1.0, 20)
+    w.round = 7.0
+    w.age = GROWN - 1.0
+    f.all = [w]
+    f.gather(0.0, 130.0, 5000.0, false)
+    assert f.all[0].bird.form == 0
+    f.all[0].age = GROWN
+    f.gather(0.0, 130.0, 5000.0, false)
+    assert f.all[0].bird.form == 1
+    // What the form gives comes on top of the points of his level.
+    let (a, b) = (settle(9, (0.0, 0.0), 1.0, 40), settle(9, (0.0, 0.0), 1.0, 40))
+    b.take(2)
+    assert b.me.most == a.me.most + (gives(2) * FIFTHS).to_i32() && b.bird.might > a.bird.might
+}
