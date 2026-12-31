@@ -57,6 +57,13 @@ The rest pose is straight and symmetric, like a figure modelled for a rig. A pos
 
 Light is painted, not measured: soft gradients between chosen colours and strong coloured rims, all in the fragment shader. There are no textures and nothing is drawn over the finished picture. Colours are picked as they appear on the screen.
 
+**Every creature is painted by the same hand.** What the look pass of all lines found:
+
+- Each repeated piece, a feather, scale, plate or shard, has a dark root, a light free edge, a thin worn rim and the shadow of its neighbour. Flat colour with one broad highlight looks like a plastic toy. Hardly any gloss; coloured rims carry the light. Shade goes toward a deep colour, never grey, and nothing is pure white.
+- Eyes lie deep between nearly black lids, with the upper lid's shadow, light pooled low in the iris, a dark ring round it and one highlight that the lid does not cover.
+- A line grows up in its face: the first form has large round eyes, a high brow and a smile; the last has smaller eyes for its head, small or slit pupils, a low straight brow that touches the lid, a mouth that turns down and something that rises above its head. One number per form for each of these.
+- Judge a last form from straight ahead and at the size it has in the game, 200 pixels high. Nothing large lies in one plane: wings, fins and frills bend, so that the side view shows a fan.
+
 What glows does so for a reason. At rest the wings are dark; charging adds a few bolts and a subtle glow at their lower edges.
 
 ## One seed, one bird
@@ -167,6 +174,8 @@ The manta ray of Coralmere is one package, `creatures/coralray/`, made like the 
 
 The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
 
+- **`shape/build.blood` is one table of sizes per form**, from the length of the body to how far the mouth smiles. Slizzle smiles; Infernaconda has a wedge of a head, heavy brows, narrow eyes, a mouth that turns down and two fangs that always show.
+- **Its scales are painted as the owl's feathers are** (`look/shaders.blood`): each a flat plate with its root deep in shade, one flank darker, a lighter keel and a worn copper rim. Hardly any gloss. The belly is horn, streaked and shaded plate by plate. The eyes lie deep between nearly black lids.
 - **`creature.blood`** holds the `rules.Form` of each form: how fast it is, that it cannot fly, and that it may not go into water. `Body` beside it says what only a snake has: its length, how fast it turns and how far its portal reaches.
 - **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
 - **What the land is like, it asks.** It gets a `rules.Spot` for any place: how high, what lies there how deep, and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
