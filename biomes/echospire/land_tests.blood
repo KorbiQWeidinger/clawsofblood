@@ -1,0 +1,162 @@
+/// The rules of the land: what a game may rely on, wherever it is.
+namespace echospire
+
+test "the land that is drawn is the land one stands on" {
+    for (tx, tz) in [(2i32, -7i32), (-1, 1), (0, 3)] {
+        let m = tile(tx, tz, 0)
+        let n: u64 = 0
+        let off: u64 = 0
+        for i in 0..m.solid.len() / 3 {
+            let a = m.corners[m.solid[i * 3].to_u64()]
+            let b = m.corners[m.solid[i * 3 + 1].to_u64()]
+            let c = m.corners[m.solid[i * 3 + 2].to_u64()]
+            // Loose stones have other kinds, and walls are too steep to compare.
+            if a.kind != LAND || a.nor.y < 0.8 || b.pos.sub(a.pos).cross(c.pos.sub(a.pos)).length() < 0.02 { continue }
+            let p = a.pos.add(b.pos).add(c.pos).scale(1.0 / 3.0)
+            // Nor is what hangs down from the sides of a square.
+            if p.x < 0.001 || p.z < 0.001 || p.x > 31.999 || p.z > 31.999 { continue }
+            let x = tx.to_f64() * TILE + p.x.to_f64()
+            let z = tz.to_f64() * TILE + p.z.to_f64()
+            n += 1
+            if (land(x, z) - p.y).abs() > 0.16 { off += 1 }
+        }
+        assert(n > 300)
+        assert(off == 0)
+    }
+}
+
+test "one can walk from the rivers up to the high country" {
+    // A field of steps two metres wide. Who climbs 1.5 metres at once and wades through a ford gets from valley to table on
+    // more than half of all ground. The rest are tables that only wings reach, and valleys one leaves over a river.
+    let n: u64 = 360
+    let high: Vec<f32> = Vec.with_capacity(n * n)
+    for j in 0..n { for i in 0..n { high.push(land(i.to_f64() * 2.0 - 360.0, j.to_f64() * 2.0 - 360.0)) } }
+    let joined: u64 = 0
+    let all: u64 = 0
+    let seen: Vec<bool> = Vec.filled(n * n, false)
+    for from in 0..n * n {
+        if seen[from] || high[from] < -0.7 { continue }
+        let todo: Vec<u64> = [from]
+        seen[from] = true
+        let size: u64 = 0
+        let up: u64 = 0
+        let down: u64 = 0
+        while todo.len() > 0 {
+            let a = todo.pop()?
+            size += 1
+            if high[a] > 36.0 { up += 1 }
+            if high[a] < 5.0 { down += 1 }
+            for k in 0..4 {
+                if k == 0 && a % n == 0 || k == 1 && a % n == n - 1 || k == 2 && a < n || k == 3 && a + n >= n * n { continue }
+                let b = match k { 0 => a - 1, 1 => a + 1, 2 => a - n, _ => a + n }
+                if seen[b] || high[b] < -0.7 || (high[a] - high[b]).abs() > 1.5 { continue }
+                seen[b] = true
+                todo.push(b)
+            }
+        }
+        // Single steps in a wall are not worth counting.
+        if size < 40 { continue }
+        all += size
+        if up > 100 && down > 100 { joined += size }
+    }
+    assert(joined * 100 > all * 55)
+}
+
+test "a bridge starts and ends on its walls, with room below it" {
+    let all = bridges_in(-700.0, -700.0, 700.0, 700.0)
+    assert(all.len() > 15)
+    for b in all {
+        for u in [0.02f32, 0.98] {
+            let (x, z) = b.at(u)
+            assert((land(x, z) - b.deck(u)).abs() < 3.0)
+        }
+        let (x, z) = b.at(0.5)
+        assert(b.deck(0.5) - b.thick(0.5) - std.f32.max(land(x, z), 0.0) > 8.0)
+        assert(height_below(x, b.deck(0.5).to_f64() + 1.0, z) > b.deck(0.5) - 0.1)
+        assert(height_below(x, b.deck(0.5).to_f64() - b.thick(0.5).to_f64() - 1.0, z) < b.deck(0.5) - 8.0)
+        assert(within_stone(x, b.deck(0.5).to_f64() - 1.0, z) == 1)
+    }
+}
+
+test "water that leaves a wall comes down in a river" {
+    let all = springs_in(-1200.0, -1200.0, 1200.0, 1200.0)
+    assert(all.len() > 15)
+    for s in all {
+        let far = s.out(s.y)
+        assert(s.y > 5.0 && land(s.x + (s.ox * far).to_f64(), s.z + (s.oz * far).to_f64()) < 0.0)
+    }
+}
+
+test "what stands in the land is the same whoever asks, and stands on firm ground" {
+    let all = props_in(-128.0, -128.0, 128.0, 128.0)
+    assert(all.len() > 60)
+    let parts: u64 = 0
+    for j in 0..4 {
+        for i in 0..4 {
+            let x = i.to_f64() * 64.0 - 128.0
+            let z = j.to_f64() * 64.0 - 128.0
+            for p in props_in(x, z, x + 64.0, z + 64.0) {
+                parts += 1
+                let same = false
+                for o in all { if o.x == p.x && o.z == p.z && o.shape == p.shape && o.y == p.y { same = true } }
+                assert(same)
+            }
+        }
+    }
+    assert(parts == all.len())
+    for p in all {
+        if p.shape >= FLOATER { continue }
+        let h = height_below(p.x, p.y.to_f64() + 1.0, p.z)
+        assert(h > 0.0 && (h - p.y).abs() < 2.6)
+    }
+}
+
+test "a floating rock touches nothing and one can stand on it" {
+    let all = floaters_in(-900.0, -900.0, 900.0, 900.0)
+    assert(all.len() > 60)
+    for p in all {
+        let reach = floater_reach(p.shape) * p.size
+        let low = p.y - floater_deep(floater_reach(p.shape)) * p.size
+        for q in 0..9 {
+            let a = around(q.to_f32() * 0.7854).scale(if q == 8 { 0.0 } else { reach * 0.4 })
+            assert(land(p.x + a.x.to_f64(), p.z + a.z.to_f64()) < low)
+        }
+        assert(height_below(p.x, p.y.to_f64() + 3.0, p.z) >= p.y)
+        assert(within_stone(p.x, p.y.to_f64() - 1.0, p.z) == 1)
+    }
+}
+
+test "homes have a way out on level ground" {
+    let n: u64 = 0
+    let out: Vec<f64> = Vec.filled(6 * 400, 0.0)
+    let count = homes(mut out, -500.0, -500.0, 500.0, 500.0).to_u64()
+    for i in 0..count {
+        let s = std.f64.sin(out[i * 6 + 3])
+        let c = std.f64.cos(out[i * 6 + 3])
+        let y = out[i * 6 + 1]
+        let h = land(out[i * 6] + s * 5.0, out[i * 6 + 2] + c * 5.0).to_f64()
+        assert(within_stone(out[i * 6] + s * 4.0, y + 1.2, out[i * 6 + 2] + c * 4.0) == 0 || h > y + 1.2)
+        if (h - y).abs() < 1.6 { n += 1 }
+    }
+    assert(count > 60)
+    assert(n * 10 > count * 8)
+}
+
+test "the air rises in the light below a floating rock and not beside it" {
+    let out: [f32; 3] = [0.0; 3]
+    for p in floaters_in(-400.0, -400.0, 400.0, 400.0) {
+        let _ = air_at(mut out, p.x, p.beat.to_f64() + 6.0, p.z, 0.0)
+        assert(out[2] > 4.0)
+        let _ = air_at(mut out, p.x, p.y.to_f64() + 40.0, p.z, 0.0)
+        assert(out[2] < 1.0)
+    }
+}
+
+test "one place answers all it is asked" {
+    let out: [f32; 5] = [0.0; 5]
+    assert(spot_at(mut out, 71.0, 80.0, -199.0) == 1 && out[3] == 0.0 && out[0] > 30.0)
+    let r = river_line(40.0, 52.0)
+    let x = 40.0 - (r.gx * r.far).to_f64()
+    let z = 52.0 - (r.gz * r.far).to_f64()
+    assert(spot_at(mut out, x, 2.0, z) == 1 && out[3] == 1.0 && out[4] > 0.4 && out[0] + out[4] == 0.0)
+}

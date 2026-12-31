@@ -1,0 +1,194 @@
+/// The module's doors: what a page or a game may ask of Echospire.
+///
+/// Everything about the land is a pure function of a place, so the server, a page and a game always agree.
+namespace echospire
+
+/// What lies on the ground, as every biome says it.
+pub const FIRM: u32 = 0
+pub const WATER_LIES: u32 = 1
+
+/// One place of the world, as every biome answers it.
+@derive(Copy)
+pub struct Spot {
+    /// How high the ground is, and how much it rises for a metre along x and z.
+    pub height: f32 = 0.0
+    pub tilt: [f32; 2] = [0.0, 0.0]
+    /// What lies on the ground, and how deep. 0 on firm ground.
+    pub kind: u32 = FIRM
+    pub depth: f32 = 0.0
+}
+/// The height at which somebody comes down there: the ground, or the surface of what lies on it.
+pub fn Spot.top(s: Spot) -> f32 { s.height + s.depth }
+
+/// The highest ground at or below a height: the land, a bridge, or the top of a floating rock.
+pub fn height_below(x: f64, y: f64, z: f64) -> f32 {
+    let h = land(x, z)
+    let from = y.to_f32() + 0.35
+    for b in bridges_in(x, z, x, z) { if b.over(x, z) is .Some((top, _)) { if top <= from { h = std.f32.max(h, top) } } }
+    if from > 30.0 {
+        for p in floaters_in(x - 27.0, z - 27.0, x + 27.0, z + 27.0) {
+            if floater_top(p.shape, (x - p.x).to_f32() / p.size, (z - p.z).to_f32() / p.size) is .Some(t) { if p.y + t * p.size <= from { h = std.f32.max(h, p.y + t * p.size) } }
+        }
+    }
+    h
+}
+
+pub fn spot(x: f64, y: f64, z: f64) -> Spot {
+    let h = height_below(x, y, z)
+    let e: f64 = 0.25
+    let s = Spot { height: h, tilt: [(height_below(x + e, y, z) - height_below(x - e, y, z)) / 0.5, (height_below(x, y, z + e) - height_below(x, y, z - e)) / 0.5] }
+    if h < 0.0 {
+        s.kind = WATER_LIES
+        s.depth = -h
+    }
+    s
+}
+
+/// The highest ground at or below a place, five numbers: its height, how much it rises for a metre along x and z, what lies on
+/// it, 0 for nothing and 1 for water, and how deep.
+@export("echospire_spot")
+pub fn spot_at(mut out: [f32], x: f64, y: f64, z: f64) -> u32 {
+    if out.len() < 5 { return 0 }
+    let s = spot(x, y, z)
+    out[0] = s.height
+    out[1] = s.tilt[0]
+    out[2] = s.tilt[1]
+    out[3] = s.kind.to_f32()
+    out[4] = s.depth
+    1
+}
+
+/// The height of the highest ground at or below a place, or of the water on it.
+@export("echospire_floor")
+pub fn floor_at(x: f64, y: f64, z: f64) -> f32 { std.f32.max(height_below(x, y, z), 0.0) }
+
+/// 1 where a place lies inside stone or wood: below the ground, in a bridge, in a floating rock or in what stands there.
+@export("echospire_within")
+pub fn within_stone(x: f64, y: f64, z: f64) -> u32 {
+    let h = y.to_f32()
+    if h < land(x, z) { return 1 }
+    for b in bridges_in(x, z, x, z) { if b.over(x, z) is .Some((top, low)) { if h < top && h > low { return 1 } } }
+    for p in floaters_in(x - 27.0, z - 27.0, x + 27.0, z + 27.0) { if floater_holds(p.shape, (x - p.x).to_f32() / p.size, (h - p.y) / p.size, (z - p.z).to_f32() / p.size) { return 1 } }
+    for p in claims_at(x, z) {
+        let dx = (x - p.x).to_f32() / p.size
+        let dz = (z - p.z).to_f32() / p.size
+        let (s, c) = std.f32.sin_cos(p.turn)
+        let at = v3(dx * c - dz * s, (h - p.y) / p.size, dz * c + dx * s)
+        // Whether it really stands there, or gave way to something else, is only asked when it matters.
+        if at.y >= -0.5 && holds(p.shape, at) {
+            for q in props_in(p.x, p.z, p.x + 0.001, p.z + 0.001) { if q.shape == p.shape { return 1 } }
+        }
+    }
+    0
+}
+
+/// The air at a place, three numbers in metres a second: where it moves along x and z, and how fast it rises. The sun warms the
+/// walls, so it rises along them, and it rises in the light below a floating rock.
+@export("echospire_air")
+pub fn air_at(mut out: [f32], x: f64, y: f64, z: f64, t: f64) -> u32 {
+    if out.len() < 3 { return 0 }
+    let g = gust(x, z, t) * 2.6
+    let h = y.to_f32()
+    let l = lie(x, z)
+    out[0] = WIND_X * g
+    out[1] = WIND_Z * g
+    out[2] = 2.4 * step01(20.0, 29.0, l.f) * step01(38.0, 33.0, l.f) * step01(l.top + 14.0, l.top, h)
+    for p in floaters_in(x - 14.0, z - 14.0, x + 14.0, z + 14.0) {
+        let dx = (x - p.x).to_f32()
+        let dz = (z - p.z).to_f32()
+        let k = std.f32.sqrt(dx * dx + dz * dz) / (floater_reach(p.shape) * p.size * 0.62)
+        if h < p.y { out[2] += 4.5 * step01(1.0, 0.5, k) }
+    }
+    1
+}
+
+/// Writes where creatures live in a rectangle, six numbers each: x, height, z, the way out as an angle around y with 0
+/// toward +z, its size, and its kind: 0 a geode for something small and hard, 1 a shelter for a herd. Returns how many.
+@export("echospire_homes")
+pub fn homes(mut out: [f64], x0: f64, z0: f64, x1: f64, z1: f64) -> u32 {
+    let n: u64 = 0
+    for p in props_in(x0, z0, x1, z1) {
+        if (p.shape < GEODE || p.shape >= CRYSTALS) && p.shape != SHELTER || n * 6 + 6 > out.len() { continue }
+        out[n * 6] = p.x
+        out[n * 6 + 1] = p.y.to_f64()
+        out[n * 6 + 2] = p.z
+        out[n * 6 + 3] = p.turn.to_f64()
+        out[n * 6 + 4] = p.size.to_f64()
+        out[n * 6 + 5] = if p.shape == SHELTER { 1.0 } else { 0.0 }
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Writes what stands in a square and where water sprays there: x, y, z, shape, turn, size and beat for each. Shapes from
+/// 100 on are only spray. Returns how many.
+@export("echospire_props")
+pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    let all = props_in(x, z, x + size, z + size)
+    for p in sprays_in(x, z, x + size, z + size) { all.push(p) }
+    for p in all {
+        let at = n * 7
+        if at + 7 > out.len() { break }
+        out[at] = p.x
+        out[at + 1] = p.y.to_f64()
+        out[at + 2] = p.z
+        out[at + 3] = p.shape.to_f64()
+        out[at + 4] = p.turn.to_f64()
+        out[at + 5] = p.size.to_f64()
+        out[at + 6] = p.beat.to_f64()
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Carves a square of land. What the three buffers get is told at [[Mesh.pack]]. Returns 0 when one is too small.
+@export("echospire_tile")
+pub fn tile_into(mut out: [u32], mut index: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 { tile(tx, tz, level).pack(mut out, mut index, mut counts) }
+
+/// Carves a shared shape of [[props]] for distance `lod`, 0 close and 3 at the horizon.
+@export("echospire_shape")
+pub fn shape_into(mut out: [u32], mut index: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { shape(id, lod.to_u64()).pack(mut out, mut index, mut counts) }
+
+/// Carves version `number` of an asset, see [[grow]].
+@export("echospire_gallery")
+pub fn gallery_into(mut out: [u32], mut index: [u32], mut counts: [u32], kind: u32, number: u32, lod: u32) -> u32 { grow(kind, number, lod.to_u64()).pack(mut out, mut index, mut counts) }
+
+/// Copies the list of assets into `out` and returns its length, or 0 if it does not fit.
+@export("echospire_assets")
+pub fn assets(mut out: [u8]) -> u32 { copy_text(ASSETS, mut out) }
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("echospire_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy_text(shader(id), mut out) }
+
+priv fn copy_text(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Fills `out`, 64 on a side with four bytes a point, with seamless noise: its slope in three bytes, then its value.
+@export("echospire_grain")
+pub fn grain(mut out: [u8]) -> u32 {
+    if out.len() < 64 * 64 * 64 * 4 { return 0 }
+    grain_into(mut out)
+    1
+}
+
+/// Fills the uniforms of one picture for a camera at a place, see [[look]].
+@export("echospire_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64, alone: f32) {
+    if out.len() >= 36 { look(mut out, x, y, z, yaw, pitch, wide, high, t, alone) }
+}
+
+/// Fills the matrix of the sun's picture around a place, see [[shade]].
+@export("echospire_shade")
+pub fn shade_into(mut out: [f32], x: f64, y: f64, z: f64, reach: f32, size: f32) { if out.len() >= 16 { shade(mut out, x, y, z, reach, size) } }
+
+/// Writes the spray of `n` falls, see [[spray_into]].
+@export("echospire_spray")
+pub fn spray(mut out: [f32], from: [f32], n: u32, t: f64) -> u32 { spray_into(mut out, from, n, t) }
+
+pub fn root() {}

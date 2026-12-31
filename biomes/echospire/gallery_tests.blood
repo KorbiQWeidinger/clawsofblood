@@ -1,0 +1,45 @@
+/// Checks the assets: each number grows one sound thing, always the same, and the land's own shapes are among them.
+namespace echospire
+
+priv fn same(a: Mesh, b: Mesh) -> bool {
+    if a.corners.len() != b.corners.len() || a.solid.len() != b.solid.len() || a.leaves.len() != b.leaves.len() { return false }
+    for i in 0..a.corners.len() { if a.corners[i].pos.distance_sq(b.corners[i].pos) > 0.0 { return false } }
+    true
+}
+
+priv fn sound(m: Mesh) -> bool {
+    let n = m.corners.len().to_u32()
+    for i in m.solid { if i >= n { return false } }
+    for i in m.leaves { if i >= n { return false } }
+    for i in m.clear { if i >= n { return false } }
+    for c in m.corners {
+        if !(c.pos.length_sq() < 1.0e6) || (c.kind < WATER && (c.nor.length() - 1.0).abs() > 0.02) { return false }
+    }
+    n > 8 && m.solid.len() % 3 == 0
+}
+
+test "a number always grows the same thing, and another number another one" {
+    for kind in 1..=16u32 {
+        for number in [1u32, 77, 4821, 9999] { assert(sound(grow(kind, number, 0))) }
+        assert(same(grow(kind, 4821, 0), grow(kind, 4821, 0)))
+        assert(!same(grow(kind, 4821, 0), grow(kind, 77, 0)))
+    }
+}
+
+test "the shapes of the land are among the numbered ones" {
+    let kind: [u32; 25] = [4, 4, 4, 4, 4, 4, 5, 5, 3, 3, 3, 2, 2, 2, 2, 7, 7, 7, 8, 8, 6, 1, 1, 1, 1]
+    for id in 0..LIGHT { assert(same(shape(id, 1), grow(kind[id.to_u64()], number_of(id), 1))) }
+}
+
+test "a shape keeps its outline in the distance and gets lighter" {
+    for id in 0..LIGHT {
+        let near = shape(id, 0)
+        let far = shape(id, 3)
+        let a: f32 = 0.0
+        let b: f32 = 0.0
+        for c in near.corners { a = std.f32.max(a, c.pos.y) }
+        for c in far.corners { b = std.f32.max(b, c.pos.y) }
+        assert(id >= FLOATER || (a - b).abs() < 0.12 * a + 0.3)
+        assert(far.solid.len() + far.leaves.len() < near.solid.len() + near.leaves.len())
+    }
+}
