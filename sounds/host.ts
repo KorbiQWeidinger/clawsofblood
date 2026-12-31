@@ -110,6 +110,22 @@
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
+      title: 'Rock Toss', word: 'rock-toss', kind: 'Magmole', first: 31, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Rip and hurl', 'The ground crunches, a block tears loose with a crack, and off it goes.']],
+    },
+    {
+      title: 'Burrow', word: 'burrow', kind: 'Magmole', first: 32, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Under the ground', 'Claws dig in, the ground mutters where he runs, and then it breaks open.']],
+    },
+    {
+      title: 'Basalt Shell', word: 'basalt-shell', kind: 'Magmole', first: 33, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Plates shut', 'Plate after plate falls shut, and the last one locks with a deep knock.']],
+    },
+    {
+      title: 'Quake', word: 'quake', kind: 'Magmole', first: 34, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['The ground splits', 'A deep blow, cracks that run off to both sides, and slabs that break through.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },

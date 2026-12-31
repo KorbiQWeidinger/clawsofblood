@@ -1,0 +1,179 @@
+/// How Magmole walks. He knows nothing of the world: `Near` says how the ground lies and how far the way is free. He is slow
+/// and heavy, he can't fly, and he can't go into water: `Near.of` counts it as the end of the way.
+///
+/// What the world answers for a place, `Spot`, and what the player wants, `Wish`, are the same as for the fire snakes.
+namespace magmole_moves
+
+/// How far ahead he feels, in metres.
+pub const FEEL: f32 = 4.0
+/// The middle of his body stops this far before water, a wall or an edge.
+pub const SHY: f32 = 1.35
+/// He gets over what rises or falls no steeper than this, in metres a metre.
+pub const STEEP: f32 = 1.1
+const ASIDE: f32 = 0.9
+/// How far it has to be free there, so that he fits between.
+const BROAD: f32 = 1.0
+/// How far his shoulders are from his middle.
+const SHOULDER: f32 = 0.45
+
+/// What he has to know of the world: the height of the ground under him, how it rises ahead and to his left in metres a metre,
+/// and how far his way is free to his left, ahead and to his right, at most `FEEL` metres.
+@derive(Copy)
+pub struct Near { pub ground: f32 = 0.0, pub rise: f32 = 0.0, pub tilt: f32 = 0.0, pub free: [f32; 3] = [FEEL; 3] }
+
+@derive(Copy)
+pub struct Mole {
+    /// Where the ground under the middle of his body is, in metres, and which way he looks: 0 along +z, growing toward +x.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub spin: f32 = 0.0
+    /// How many whole rounds his legs have made.
+    pub pace: f32 = 0.0
+    /// How the ground lies under him, followed softly.
+    pub rise: f32 = 0.0
+    pub tilt: f32 = 0.0
+    /// How much he shrinks back from water, from 0 to 1, and how long he has stood still, in seconds.
+    pub recoil: f32 = 0.0
+    pub still: f32 = 9.0
+    /// How far he goes aside from where he is sent, because something is in his way, and for how long yet.
+    pub veer: f32 = 0.0
+    pub veers: f32 = 0.0
+}
+
+/// The way he looks, over the ground.
+pub fn Mole.way(m: Mole) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(m.yaw); math.Vec3.new(sn, 0.0, cs) }
+/// The place `ahead` metres before him, `left` metres to his left and `high` above the ground he stands on.
+pub fn Mole.spot(m: Mole, left: f32, high: f32, ahead: f32) -> [f64; 3] { place([m.x, m.y, m.z], m.yaw, left, high, ahead) }
+pub fn place(from: [f64; 3], yaw: f32, left: f32, high: f32, ahead: f32) -> [f64; 3] {
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    [from[0] + (sn * ahead + cs * left).to_f64(), from[1] + high.to_f64(), from[2] + (cs * ahead - sn * left).to_f64()]
+}
+
+/// How high the ground is `ahead` metres before him and `left` metres to his left.
+priv fn Mole.high(m: Mole, left: f32, ahead: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
+    let p = m.spot(left, 0.0, ahead)
+    ask(p[0], p[2]).height
+}
+/// What he feels, in a world that answers `ask(x, z)`.
+pub fn Near.of(m: Mole, ask: (f64, f64) -> slizzle_moves.Spot) -> Near {
+    let near = Near { ground: ask(m.x, m.z).height, rise: (m.high(0.0, 0.55, ask) - m.high(0.0, -0.55, ask)) / 1.1, tilt: m.high(0.5, 0.0, ask) - m.high(-0.5, 0.0, ask) }
+    for k in 0..3 { near.free[k] = clear(m, m.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask) }
+    // Ahead his shoulders have to pass too. What is right beside them already does not stop him.
+    for side in [-SHOULDER, SHOULDER] {
+        let p = m.spot(side, 0.0, 0.0)
+        near.free[1] = std.f32.min(near.free[1], ways(Mole { x: p[0], z: p[2], ..m }, m.yaw, 0.75, FEEL, ask))
+    }
+    near
+}
+
+/// How far the way in direction `aim` is free, at most `far` metres.
+pub fn clear(m: Mole, aim: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 { ways(m, aim, 0.0, far, ask) }
+/// The same from `d` metres on.
+priv fn ways(m: Mole, aim: f32, from: f32, far: f32, ask: (f64, f64) -> slizzle_moves.Spot) -> f32 {
+    let step: f32 = 0.25
+    let d = from
+    let first = place([m.x, m.y, m.z], aim, 0.0, 0.0, d)
+    let before = ask(first[0], first[2]).height
+    while d < far {
+        let next = std.f32.min(d + step, far)
+        let p = place([m.x, m.y, m.z], aim, 0.0, 0.0, next)
+        let spot = ask(p[0], p[2])
+        if spot.solid || !MAGMOLE.may_enter(spot.kind) || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
+        before = spot.height
+        d = next
+    }
+    far
+}
+
+/// Lets `dt` seconds pass, at most a twentieth of one.
+pub fn Mole.step(mut m: Mole, wish: slizzle_moves.Wish, near: Near, dt: f32) {
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    let f = MAGMOLE
+    let aim = wish.aim
+    let go = sat(wish.go)
+    // Where his way ends he goes along the edge or round it, on the side that is free. He keeps to that side for a moment, or
+    // he would turn back at once. If there is none he stops.
+    let ends = near.free[1] < SHY + 0.5 + m.speed * 0.35 && go > 0.05 && round_turn(aim + m.veer - m.yaw).abs() < 1.2
+    if ends {
+        let off = 0.6 * std.f32.sin(aim - m.yaw)
+        if m.veers <= 0.0 { m.veer = if near.free[0] + off >= near.free[2] - off { 0.6 } else { -0.6 } }
+        if std.f32.max(near.free[0], near.free[2]) > SHY + 0.4 { m.veer = std.f32.clamp(m.veer * (1.0 + 3.0 * dt), -1.75, 1.75) }
+        m.veers = 0.6
+        go *= sat((near.free[1] - SHY) / 1.2)
+    } else {
+        m.veers -= dt
+        if m.veers <= 0.0 { m.veer = 0.0 }
+    }
+    aim += m.veer
+    m.recoil += ((if ends && near.free[1] < SHY + 0.3 { 1.0 } else { 0.0f32 }) - m.recoil) * ease(if ends { 7.0 } else { 3.0 }, dt)
+    let off = round_turn(aim - m.yaw)
+    let most = f.nimble * mix(1.0, 0.60, sat(m.speed / f.run))
+    let spin = if go > 0.05 || ends { std.f32.clamp(off * 5.0, -most, most) } else { 0.0 }
+    m.spin += (spin - m.spin) * ease(9.0, dt)
+    m.yaw = round_turn(m.yaw + m.spin * dt)
+    // He is heavy: he takes a moment to get going, and slows down before he turns sharply.
+    let want = f.run * go * mix(1.0, 0.25, sat((off.abs() - 0.4) / 1.2))
+    m.speed += (want - m.speed) * ease(if want > m.speed { 2.4 } else { 5.0 }, dt)
+    if want == 0.0 && m.speed < 0.05 { m.speed = 0.0 }
+    m.slide(std.f32.min(m.speed * dt, std.f32.max(0.0, near.free[1] - SHY)))
+    if near.free[1] - SHY <= 0.0 { m.speed = 0.0 }
+    // Along a wall or a shore he keeps his shoulders clear of it.
+    let left = std.f32.max(0.0, BROAD - near.free[0])
+    let right = std.f32.max(0.0, BROAD - near.free[2])
+    let by = std.f32.clamp(right - left, -1.2 * dt, 1.2 * dt) * sat(m.speed * 2.0)
+    if left == 0.0 || right == 0.0 {
+        let p = m.spot(by, 0.0, 0.0)
+        m.x = p[0]
+        m.z = p[2]
+    }
+    m.settle(near, dt)
+}
+
+/// Goes `d` metres ahead, and his legs go along. Turning on the spot he steps too.
+pub fn Mole.slide(mut m: Mole, d: f32) {
+    let way = m.way()
+    m.x += (way.x * d).to_f64()
+    m.z += (way.z * d).to_f64()
+    m.pace += d / m.stride()
+}
+/// How his body follows the ground.
+pub fn Mole.settle(mut m: Mole, near: Near, dt: f32) {
+    m.still = if m.speed > 0.1 || m.spin.abs() > 0.2 { 0.0 } else { m.still + dt }
+    if m.speed < 0.6 { m.pace += m.spin.abs() * dt * 0.45 * (1.0 - m.speed / 0.6) }
+    m.y += (near.ground.to_f64() - m.y) * ease(20.0, dt).to_f64()
+    m.rise += (near.rise - m.rise) * ease(9.0, dt)
+    m.tilt += (near.tilt - m.tilt) * ease(9.0, dt)
+}
+
+/// How far he gets with one whole round of his legs, in metres.
+pub fn Mole.stride(m: Mole) -> f32 { mix(0.70, 1.02, smooth(MAGMOLE.walk, MAGMOLE.run, m.speed)) }
+/// When each leg takes its step: the two at the front, his left one first, then those behind.
+const TURNS: [f32; 4] = [0.27, 0.77, 0.0, 0.5]
+/// How much of a round a paw stands on the ground.
+const STANDS: f32 = 0.62
+
+/// Where paw `k` is, against where it rests: how far ahead and how high, in metres. A standing paw goes back exactly as fast as
+/// he walks, so it never slides over the ground.
+pub fn Mole.paw(m: Mole, k: u64) -> (f32, f32) {
+    let p = m.pace + TURNS[k]
+    let p = p - std.f32.floor(p)
+    let long = m.stride() * STANDS
+    let going = sat(m.speed / 0.5)
+    let turning = sat(m.spin.abs() / 0.8)
+    if p < STANDS { return (long * (0.5 - p / STANDS) * going, 0.0) }
+    let q = (p - STANDS) / (1.0 - STANDS)
+    (long * (smooth(0.0, 1.0, q) - 0.5) * going, 0.12 * std.f32.sin(q * std.f32.PI) * std.f32.max(going, turning))
+}
+
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+/// 0 before `a`, 1 after `b`, smooth between them.
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { slizzle_moves.smooth(a, b, x) }
+/// Rises from 0 to 1 between `a` and `b` and falls back between `c` and `d`.
+pub fn hill(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { slizzle_moves.hill(a, b, c, d, t) }
+/// How much of a gap closes in `dt` seconds at `rate`, the same however the time is cut.
+pub fn ease(rate: f32, dt: f32) -> f32 { slizzle_moves.ease(rate, dt) }
+pub fn round_turn(a: f32) -> f32 { slizzle_moves.round_turn(a) }
