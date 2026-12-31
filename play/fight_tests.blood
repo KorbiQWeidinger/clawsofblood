@@ -695,3 +695,36 @@ test "every shot of every creature is aimed at the enemy and then either hits or
     }
     assert shots >= 4
 }
+
+fn continue_step(mut a: hoozap_moves.Attack, mut b: hoozap_moves.Bird) {
+    let _ = a.step(mut b, 1.0 / 60.0)
+    b.breathe(1.0 / 60.0)
+}
+
+test "nobody can attack without end: what all attacks of a minute cost is never more than what comes back in it" {
+    let tried: u32 = 0
+    for kind in 1..160u32 {
+        let of = facts(kind)
+        if !exists(kind) || of.cost <= 0.0 { continue }
+        for reserve in [1.0f32, 5.0] {
+            let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, form: (kind / 16) * rules.FORMS_EACH, reserve }
+            let a = hoozap_moves.Attack { mark: 1000 }
+            let (first, later, paid): (u32, u32, f32) = (0, 0, 0.0)
+            // He presses whenever he can, two minutes long, and rests as everybody does on the ground, in the air and in water.
+            for i in 0..7200u32 {
+                let p = plan(a, kind, b, hoozap_moves.Wish {}, [], 0)
+                let cost = p.facts().cost
+                if !a.start(mut b, p, 0, 100.0) { continue_step(mut a, mut b); continue }
+                if i < 3600 { first += 1 } else {
+                    later += 1
+                    paid += cost
+                }
+                continue_step(mut a, mut b)
+            }
+            if first > 0 { tried += 1 }
+            // The second minute begins with nothing left, so it shows what he can keep up. More of all he has changes nothing in it.
+            if paid > 60.0 * hoozap_moves.REST + of.cost { assert "attack $kind with $reserve times the stamina: $later a minute without end, for $paid of his stamina" == "" }
+        }
+    }
+    assert tried >= 20
+}

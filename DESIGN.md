@@ -180,6 +180,7 @@ This replaces the wheel and switching in the middle of a fight.
 **Decided**
 
 - Fights are real-time. You move, dodge and aim live, and stamina limits how often you can act.
+- Stamina follows the same rules for every creature (Korbi, 31 December 2026): what an attack costs and what comes back are both parts of all the stamina one has, it comes back after a short pause without spending, a little faster while standing still, and nobody can attack without end.
 - Each move costs its own amount of stamina. There is no separate counter of uses for a move.
 - Whoever is out of stamina sees and hears it: the move is tried and fails, the stamina circle turns red and shakes, and there is a sound. That counts for attacks and for beating the wings.
 - **A combination is one attack, stronger than its parts**, not several in a row (Korbi, 30 December 2026). It costs what that one attack costs.
