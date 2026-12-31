@@ -178,7 +178,7 @@ The lava mole of Cinderscar (`creatures/magmole/`), base form only. He is not in
 Preysicle (`creatures/preysicle/`) is not in the game yet. It has one form, and its `moves/` know no biome: `Around` tells them the ground and the free way.
 
 - **Two materials.** Garnet is painted from noise in the space of the mesh, ice from flat facets, each with a tone of its own (`seed`). Every piece hangs on exactly one joint, as on an insect, so nothing stretches.
-- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.8 times as much.
+- **Clear is a number of the pose** (`rig[16]`, 0 to 1). The pixels are thinned out by alpha to coverage, so it needs no sorting; the eyes stay. `Mantis.veil` follows how still it stands, `hide` and `reveal` begin and end it. From `HIDDEN` on it counts as unseen, and Twin Scythes take 1.5 times as much.
 - **The copy of the Decoy Step is the mantis drawn a second time**, with `surge` from 1.5 on as frosted ice in the pose it had. In the rules it is a `Copy` that lies in the world on its own, as fire portals do.
 - **A thrown scythe is missing on the arm** (`rig[17]`, `rig[18]`) until it is back.
 - **Its legs reach for the ground** (`reach` in `rig/rig.blood`): the pose says where the feet are, and knees follow from that.

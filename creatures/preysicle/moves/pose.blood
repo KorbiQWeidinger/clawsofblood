@@ -11,6 +11,14 @@ const RIGHT: [u64; 4] = [19, 20, 21, 24]
 /// Adds to the numbers of an arm: raised, swung in front, elbow opened, scythe opened. 0 is the left one.
 fn arm(mut j: [f32; 36], side: u64, by: [f32; 4]) { for i in 0..4 { j[if side == 0 { ARM_LEFT + i } else { RIGHT[i] }] += by[i] } }
 
+/// Takes an arm, 0 the left one, part `k` of the way to where the tip of its scythe is at a certain place.
+fn reach_for(mut j: [f32; 36], side: u64, to: [f32; 4], k: f32) {
+    for i in 0..4 {
+        let at = if side == 0 { ARM_LEFT + i } else { RIGHT[i] }
+        j[at] = mix(j[at], to[i], k)
+    }
+}
+
 /// Follows a goal like something with weight on a spring.
 @derive(Copy)
 priv struct Spring { at: f32 = 0.0, v: f32 = 0.0 }
@@ -137,5 +145,5 @@ priv fn Pose.act(mut p: Pose, s: Strikes) {
         _ => {},
     }
     // A sickle that is still on its way while the next attack has begun is still missing on its arm.
-    if s.past.kind == FLYING_SICKLE && !s.past.over() { p.joints[17] = std.f32.max(p.joints[17], 1.0 - smooth(0.0, 0.22, s.past.time - sickle_facts().windup - s.past.flies())) }
+    for a in s.past { if a.kind == FLYING_SICKLE && !a.over() { p.joints[17] = std.f32.max(p.joints[17], 1.0 - smooth(-0.06, 0.06, a.time - sickle_facts().windup - a.flies())) } }
 }

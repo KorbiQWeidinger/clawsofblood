@@ -102,16 +102,16 @@ test "each attack that is aimed hits most of the time and takes what its facts s
     }
 }
 
-test "out of hiding the scythes take nearly twice as much, and then it is seen" {
+test "out of hiding the scythes take half as much again, and then it is seen" {
     let clear = Mantis { veil: 1.0, hides: 9.0 }
     let best: i32 = 0
     for count in 0..20u64 {
         let (lost, l, _) = fight(TWIN_SCYTHES, count, clear, [life(1, 0.0, -3.0)], 60.0, 2.0)
-        assert lost[0] == 0 || lost[0] == 43 || lost[0] == 86
+        assert lost[0] == 0 || lost[0] == 36 || lost[0] == 72
         best = std.num.max(best, lost[0])
         assert l.veil < 0.05
     }
-    assert best == 86
+    assert best == 72
 }
 
 test "somebody it can't hit loses nothing, and does not break the copy" {
@@ -119,6 +119,8 @@ test "somebody it can't hit loses nothing, and does not break the copy" {
         let (lost, _, _) = fight(kind, 3, Mantis {}, [hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -1.2) }], 60.0, 3.0)
         assert lost[0] == 0
     }
+    let (_, _, s) = fight(DECOY_STEP, 3, Mantis {}, [hoozap_moves.Life { evade: 1.0, ..life(1, 0.0, -1.2) }], 60.0, 3.0)
+    assert s.copy.stands()
 }
 
 test "the decoy step goes back or where it is asked to, never further than there is room, and lands" {
@@ -236,4 +238,142 @@ test "every move of the page keeps running and never gives a number that is none
             for i in 0..SEEN { assert out[i].is_finite() && out[i].abs() < 5000.0 }
         }
     }
+}
+
+test "a player's number is as large as numbers get" {
+    for kind in ALL {
+        for who in [0xf0000001u32, 0xffffffff] {
+            let (lost, _, _) = fight(kind, 1, Mantis {}, [life(who, 0.0, -2.0)], 60.0, 3.0)
+            assert lost[0] >= 0
+        }
+    }
+}
+
+test "the blade never jumps, crosses the way at its target and comes back to the hand" {
+    for z in [-1.5f64, -5.8, -15.0] {
+        let l = Mantis {}
+        let s = Strikes {}
+        assert s.begin(FLYING_SICKLE, mut l, rules.Wish {}, [life(1, 0.4, z)], 100.0)
+        let a = s.now
+        let end = a.flies()
+        let last = a.blade_at(0.0)
+        let n: u64 = 600
+        for i in 1..=n {
+            let p = a.blade_at(end * i.to_f32() / n.to_f32())
+            assert between(last, p).length() < 55.0 * end / n.to_f32()
+            last = p
+        }
+        assert between(last, a.hand(a.home)).length() < 0.02
+        assert end + a.time + sickle_facts().windup < sickle_facts().lasts
+    }
+}
+
+test "whoever moves is hit or missed alike at any frame rate" {
+    for kind in [FLYING_SICKLE, FROST_FAN, TWIN_SCYTHES, COLD_GRIP] {
+        let first: i32 = -1
+        for fps in RATES {
+            let sum: i32 = 0
+            for count in 0..12u64 {
+                let l = Mantis {}
+                let s = Strikes { count }
+                let start = life(1, -1.0, -3.6)
+                start.go = v3(4.2, 0.0, 0.5)
+                assert s.begin(kind, mut l, rules.Wish {}, [start], 100.0)
+                let t: f32 = 0.0
+                let other = start
+                for _ in 0..std.f32.round(fps * 2.0).to_u64() {
+                    let _ = s.step(mut l, FLAT, 1.0 / fps)
+                    t += 1.0 / fps
+                    other.x = start.x + (start.go.x * t).to_f64()
+                    other.z = start.z + (start.go.z * t).to_f64()
+                    if s.strike(mut other) is .Hit { hurt, push: _, stun: _ } { sum += hurt }
+                }
+            }
+            if first < 0 { first = sum }
+            // A single hit at the very edge may fall either way.
+            assert (sum - first).abs() <= facts(kind).hurt * 2
+        }
+    }
+}
+
+test "what lies or flies goes on while two more attacks begin" {
+    let l = Mantis {}
+    let s = Strikes {}
+    assert s.begin(FROST_FAN, mut l, rules.Wish {}, [], 100.0)
+    for kind in [FLYING_SICKLE, TWIN_SCYTHES] {
+        for _ in 0..50 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
+        l.stamina = 1.0
+        assert s.begin(kind, mut l, rules.Wish {}, [], 100.0)
+    }
+    for _ in 0..30 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
+    assert s.slows(1.0, 1.0) == FAN_SLOWS
+}
+
+test "the scythes in a leap neither pull it down nor throw it up again" {
+    let l = after(after(Mantis {}, rules.Wish {}, FLAT, 0.1, 60.0), rules.Wish { leap: 1.0 }, FLAT, 0.35, 60.0)
+    let s = Strikes {}
+    let last: f64 = 100.0
+    assert l.on == .Leap && s.begin(TWIN_SCYTHES, mut l, rules.Wish {}, [life(1, 0.0, -3.0)], 100.0)
+    for i in 0..120 {
+        l.step(rules.Wish {}, FLAT, s.step(mut l, FLAT, 1.0 / 60.0))
+        if i < 25 { continue }
+        assert l.y <= last + 0.001 && l.y >= 0.0
+        last = l.y
+    }
+    assert l.on == .Ground
+}
+
+test "the scythes go as far as the way to their target is free, and uphill they still meet it" {
+    let aside = life(1, 2.6, -2.6)
+    let way = heads(TWIN_SCYTHES, Mantis {}, rules.Wish {}, [aside])
+    assert way.x > 0.6 && way.z < -0.6
+    let l = Mantis {}
+    let s = Strikes {}
+    assert s.begin(TWIN_SCYTHES, mut l, rules.Wish {}, [aside], 1.5)
+    for _ in 0..60 { let _ = s.step(mut l, FLAT, 1.0 / 60.0) }
+    assert between([0.0, 0.0, 0.0], [l.x, l.y, l.z]).length() < 1.05
+    let hits: u32 = 0
+    for count in 0..12u64 {
+        let l = Mantis {}
+        let s = Strikes { count }
+        let above = hoozap_moves.Life { y: 2.7, ..life(1, 0.0, -4.0) }
+        assert s.begin(TWIN_SCYTHES, mut l, rules.Wish {}, [above], 100.0)
+        for _ in 0..60 {
+            let _ = s.step(mut l, Around { ground: -0.5 * l.z.to_f32(), tilt: [0.0, -0.5] }, 1.0 / 60.0)
+            if s.strike(mut above) is .Hit { hurt: _, push: _, stun: _ } { hits += 1 }
+        }
+    }
+    assert hits > 12
+}
+
+test "what it does while it runs begins where it is, not where it was" {
+    for fps in RATES {
+        for kind in [FROST_FAN, FLYING_SICKLE] {
+            let l = after(Mantis {}, rules.Wish { go: 1.0 }, FLAT, 2.0, 60.0)
+            let s = Strikes {}
+            let start = l.z
+            assert s.begin(kind, mut l, rules.Wish {}, [], 100.0)
+            for _ in 0..std.f32.round(fps * 0.5).to_u64() { l.step(rules.Wish { go: 1.0 }, FLAT, s.step(mut l, FLAT, 1.0 / fps)) }
+            assert (s.now.from[2] - start + (RUN * facts(kind).windup).to_f64()).abs() < 0.06
+        }
+    }
+}
+
+test "a decoy step and clear ice end each other, and nobody hides for ever" {
+    let l = Mantis { stamina: 1.0 }
+    let s = Strikes {}
+    let seen: u32 = 0
+    for i in 0..3600 {
+        let _ = s.begin(CLEAR_ICE, mut l, rules.Wish {}, [], 100.0)
+        l.step(rules.Wish {}, FLAT, s.step(mut l, FLAT, 1.0 / 60.0))
+        if i > 60 && !l.hidden() { seen += 1 }
+    }
+    assert seen > 200
+    let l = Mantis {}
+    let s = Strikes {}
+    assert s.begin(CLEAR_ICE, mut l, rules.Wish {}, [], 100.0)
+    for _ in 0..60 { l.step(rules.Wish {}, FLAT, s.step(mut l, FLAT, 1.0 / 60.0)) }
+    assert s.begin(DECOY_STEP, mut l, rules.Wish {}, [], 100.0)
+    for _ in 0..60 { l.step(rules.Wish {}, FLAT, s.step(mut l, FLAT, 1.0 / 60.0)) }
+    assert l.hides < DECOY_HIDES
 }

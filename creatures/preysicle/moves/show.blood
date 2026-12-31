@@ -4,15 +4,14 @@ namespace preysicle_moves
 
 /// What `see` writes. First how it is placed:
 ///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
-///     5 speed   6 metres above the ground   7 how fast it rises   8 0 on the ground, 1 in the air   9, 10 where it is
-///     11 which way the picture looks   12 the height of the ground
+///     5 speed   9, 10 where it is   11 which way the picture looks   6, 7, 8, 12 free
 ///     13 how many attacks have begun   14 how often a copy broke   15 how clear it is
 /// From `POSED` on the pose, then its attacks and the copy, see `Strikes.show`; how many crystals there are and three free ones; the
 /// crystals, as `Target.show` of Hoozap's moves writes them; and the pose of the copy. Heights are seen from the ground, places from
 /// below the mantis, turned so that the picture looks along +z. All of this is mirrored in moves.ts.
 const POSED: u64 = 16
 const OWN: u64 = 52
-const COUNTS: u64 = OWN + 2 * SHOWN + COPY_SHOWN
+const COUNTS: u64 = OWN + MANY * SHOWN + COPY_SHOWN
 const GEMS: u64 = COUNTS + 4
 const TWIN: u64 = GEMS + 3 * hoozap_moves.TARGET
 const SEEN: u64 = TWIN + JOINTS
@@ -168,7 +167,7 @@ priv fn Show.fight(mut s: Show, dt: f32) {
 pub fn Show.write(s: Show, mut out: [f32]) {
     let l = s.mantis
     let sees: [f32; 16] = [
-        UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32(), s.pose.blink, s.pose.charge, l.speed, l.y.to_f32(), l.rise, if l.on == .Ground { 0.0 } else { 1.0 }
+        UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32(), s.pose.blink, s.pose.charge, l.speed, 0.0, 0.0, 0.0,
         (l.x % 4096.0).to_f32(), (l.z % 4096.0).to_f32(), s.view, 0.0, s.begun.to_f32(), s.bursts.to_f32(), l.veil,
     ]
     for i in 0..16 { out[i] = sees[i] }
@@ -185,12 +184,12 @@ pub fn Show.write(s: Show, mut out: [f32]) {
         s.gems[i].show(l.x, 0.0, l.z, mut out, o)
         turn.at(mut out, o, o + 2)
     }
-    for a in 0..2 {
+    for a in 0..MANY {
         let o = OWN + a * SHOWN
         for at in [o + 4, o + 7, o + 10] { turn.at(mut out, at, at + 2) }
         if out[o] == FLYING_SICKLE.to_f32() { turn.at(mut out, o + 16, o + 18) }
     }
-    let c = OWN + 2 * SHOWN
+    let c = OWN + MANY * SHOWN
     turn.at(mut out, c + 4, c + 6)
     out[c + 7] = -wrapped(out[c + 7] - s.view)
 }

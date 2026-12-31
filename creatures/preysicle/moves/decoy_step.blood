@@ -27,7 +27,7 @@ pub struct Copy {
     pub at: [f64; 3] = [0.0; 3]
     pub yaw: f32 = 0.0
     might: f32 = 1.0
-    told: [u32; 8] = [0; 8]
+    told: [u64; 16] = [0; 16]
 }
 
 /// Where it is asked to go, else straight back.
@@ -45,7 +45,7 @@ fn decoy(base: Attack, l: Mantis, wish: rules.Wish, room: f32) -> Attack {
     a
 }
 fn Attack.steps(a: Attack) -> bool { a.time < decoy_facts().windup + AWAY_LASTS }
-fn Attack.left_behind(a: Attack, l: Mantis) -> Copy { Copy { mark: a.mark, time: 0.0, at: a.from, yaw: l.yaw + l.twist, might: a.might } }
+fn Attack.left_behind(a: Attack, l: Mantis, near: Around) -> Copy { Copy { mark: a.mark, time: a.time - decoy_facts().windup, at: [a.from[0], (near.ground + STAND).to_f64(), a.from[2]], yaw: l.yaw + l.twist, might: a.might } }
 
 /// Moves the mantis while the leap lasts. Returns the seconds that are left after it.
 fn Attack.jump_back(a: Attack, mut l: Mantis, near: Around, dt: f32) -> f32 {
@@ -75,8 +75,6 @@ fn Copy.wait(mut c: Copy, dt: f32) {
 }
 pub fn Copy.stands(c: Copy) -> bool { c.burst < 0.0 && c.time < COPY_STANDS }
 pub fn Copy.seen(c: Copy) -> bool { if c.burst < 0.0 { c.time < COPY_STANDS } else { c.time < c.burst + COPY_FADES } }
-/// Somebody shot at it.
-pub fn Copy.breaks(mut c: Copy) { if c.stands() { c.burst = c.time } }
 
 fn Copy.strike(mut c: Copy, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if l.health <= 0 || !c.seen() { return .Nothing }

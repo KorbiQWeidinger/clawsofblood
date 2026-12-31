@@ -88,8 +88,8 @@ pub fn Mantis.head_for(mut l: Mantis, yaw: f32) {
     l.twist = wrapped(l.yaw + l.twist - yaw)
     l.yaw = wrapped(yaw)
 }
-/// Becomes clear for that many seconds. Whoever strikes or is hit is seen again.
-pub fn Mantis.hide(mut l: Mantis, seconds: f32) { l.hides = std.f32.max(l.hides, seconds) }
+/// Becomes clear for that many seconds. Whoever strikes or is hit is seen again: the attacks and whoever hits it call `reveal`.
+pub fn Mantis.hide(mut l: Mantis, seconds: f32) { l.hides = seconds }
 pub fn Mantis.reveal(mut l: Mantis) { l.hides = 0.0 }
 pub fn Mantis.hidden(l: Mantis) -> bool { l.veil >= HIDDEN }
 
@@ -109,7 +109,8 @@ pub fn Mantis.step(mut l: Mantis, wish: rules.Wish, near: Around, dt: f32) {
 pub fn Mantis.calm(mut l: Mantis, dt: f32) {
     l.landed += dt
     l.rest += dt
-    if l.rest > PAUSE { l.stamina = std.f32.min(1.0, l.stamina + REST * dt) }
+    // Hiding takes all its care. So nobody can stay hidden for ever.
+    if l.rest > PAUSE && l.hides <= 0.0 { l.stamina = std.f32.min(1.0, l.stamina + REST * dt) }
     l.twist -= l.twist * ease(9.0, dt)
     l.hides = std.f32.max(0.0, l.hides - dt)
     let goal = if l.hides <= 0.0 { 0.0 } else { mix(1.0, SHIMMER, smooth(0.2, 1.0, std.f32.max(l.speed, l.rise.abs()))) }

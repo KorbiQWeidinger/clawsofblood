@@ -32,9 +32,11 @@ pub struct Attack {
     pub ambush: bool = false
     pub found: bool = false
     /// Whom it has met already, each with a number for which part of it.
-    told: [u32; 8] = [0; 8]
+    told: [u64; 16] = [0; 16]
 }
 
+/// Seconds until nothing of it is left.
+priv fn Attack.left(a: Attack) -> f32 { if a.kind == 0 { -1.0 } else { facts(a.kind).lasts - a.time } }
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > facts(a.kind).lasts }
 /// How much of a charge can be seen in it: it grows until the attack leaves it, and is gone soon after. From 0 to 1.
 pub fn charge(kind: u32, time: f32) -> f32 {
@@ -53,6 +55,8 @@ pub fn dice(mark: u64, who: u32, i: u32) -> f32 { hoozap_moves.dice(mark + (i.to
 pub fn between(from: [f64; 3], to: [f64; 3]) -> math.Vec3 { v3((to[0] - from[0]).to_f32(), (to[1] - from[1]).to_f32(), (to[2] - from[2]).to_f32()) }
 pub fn beyond(from: [f64; 3], by: math.Vec3) -> [f64; 3] { [from[0] + by.x.to_f64(), from[1] + by.y.to_f64(), from[2] + by.z.to_f64()] }
 pub fn place(l: hoozap_moves.Life) -> [f64; 3] { [l.x, l.y, l.z] }
+/// Where it was `ago` seconds ago. What strikes between two pictures meets whoever moves where they were in that moment.
+fn was(l: hoozap_moves.Life, ago: f32) -> [f64; 3] { beyond(place(l), l.go.scale(-ago)) }
 
 /// The closest one of `lives` within `reach` in front of `from`, where `ahead` says what is in front. Returns its place in the list.
 pub fn nearest(lives: [hoozap_moves.Life], from: [f64; 3], ahead: math.Vec3, reach: f32, sight: f32) -> Option<u64> {
@@ -70,8 +74,8 @@ pub fn nearest(lives: [hoozap_moves.Life], from: [f64; 3], ahead: math.Vec3, rea
 }
 
 /// Writes down that `who` has met part `i` of an attack. Returns false when that is known already, or nobody else fits in.
-pub fn tell(mut told: [u32; 8], who: u32, i: u32) -> bool {
-    let key = who * 4 + i + 1
+pub fn tell(mut told: [u64; 16], who: u32, i: u32) -> bool {
+    let key = who.to_u64() * 4 + i.to_u64() + 1
     for j in 0..told.len() {
         if told[j] == key { return false }
         if told[j] == 0 {
@@ -90,34 +94,59 @@ pub fn lose(mut l: hoozap_moves.Life, hurt: f32, push: math.Vec3, stun: f32, mar
     .Hit { hurt: lost, push, stun }
 }
 
-/// All attacks of one mantis. What still flies goes on while the next one begins.
+/// How many attacks can still be on their way while a new one begins. When there are more, the one that is nearest its end goes.
+pub const PAST: u64 = 3
+
+/// All attacks of one mantis. What still flies or lies on the ground goes on while the next one begins.
 @derive(Copy)
 pub struct Strikes {
     pub now: Attack = Attack {}
-    pub past: Attack = Attack {}
+    pub past: [Attack; 3] = [Attack {}; 3]
     pub copy: Copy = Copy {}
     /// Counts its attacks. Give every fighter another start, such as its number shifted by 32, so that no two are the same.
     pub count: u64 = 0
 }
 
-/// Which way attack `kind` would take it, so that the caller can say how far that way is free. Only the Decoy Step goes backward.
-pub fn heads(kind: u32, l: Mantis, wish: rules.Wish) -> math.Vec3 { if kind == DECOY_STEP { decoy_way(l, wish) } else { l.way() } }
+/// Whom attack `kind` would be aimed at: the closest one in front of it.
+fn aims(kind: u32, l: Mantis, lives: [hoozap_moves.Life]) -> Option<u64> {
+    match kind {
+        FLYING_SICKLE | COLD_GRIP | TWIN_SCYTHES => nearest(lives, l.middle(), l.way(), facts(kind).reach, SIGHT),
+        _ => .None,
+    }
+}
+/// Which way attack `kind` would go, level, so that the caller can say how far that way is free.
+pub fn heads(kind: u32, l: Mantis, wish: rules.Wish, lives: [hoozap_moves.Life]) -> math.Vec3 {
+    if kind == DECOY_STEP { return decoy_way(l, wish) }
+    let .Some(i) = aims(kind, l, lives) else { return l.way() }
+    let to = between(l.middle(), place(lives[i]))
+    level(to, l.way())
+}
+/// The way of `to` without its height, or `other` when it goes straight up.
+fn level(to: math.Vec3, other: math.Vec3) -> math.Vec3 {
+    let far = std.f32.sqrt(to.x * to.x + to.z * to.z)
+    if far < 0.05 { other } else { v3(to.x / far, 0.0, to.z / far) }
+}
 
 /// Begins attack `kind`, aimed at the closest one of `lives` in front of it. The way of `heads` is free for `room` metres. Returns
 /// false, and costs nothing, when it can't: the last one still keeps it busy, it is too tired or there is no room.
 pub fn Strikes.begin(mut s: Strikes, kind: u32, mut l: Mantis, wish: rules.Wish, lives: [hoozap_moves.Life], room: f32) -> bool {
     let cost = facts(kind).cost / l.reserve
-    if s.busy() || !has(kind) || l.stamina < cost { return false }
+    if s.busy() || !has(kind) || l.stamina < cost || kind == CLEAR_ICE && l.hides > 0.0 { return false }
+    let aim = aims(kind, l, lives)
     let base = Attack { kind, mark: s.count + 1, time: 0.0, before: 0.0, from: l.middle(), goal: l.middle(), home: l.middle(), way: l.way(), might: l.might, ambush: l.hidden() }
     let next = match kind {
-        FLYING_SICKLE => sickle(base, lives, room),
+        FLYING_SICKLE => sickle(base, lives, aim, room),
         DECOY_STEP => decoy(base, l, wish, room),
-        TWIN_SCYTHES => scythes(base, lives, room),
-        COLD_GRIP => grip(base, lives, room),
+        TWIN_SCYTHES => scythes(base, lives, aim, room),
+        COLD_GRIP => grip(base, lives, aim, room),
         _ => base,
     }
     if next.kind == 0 { return false }
-    if !s.now.over() { s.past = s.now }
+    if !s.now.over() {
+        let k: u64 = 0
+        for i in 1..PAST { if s.past[i].left() < s.past[k].left() { k = i } }
+        s.past[k] = s.now
+    }
     s.now = next
     s.count += 1
     l.stamina -= cost
@@ -126,40 +155,52 @@ pub fn Strikes.begin(mut s: Strikes, kind: u32, mut l: Mantis, wish: rules.Wish,
 }
 pub fn Strikes.busy(s: Strikes) -> bool { s.now.kind != 0 && s.now.time < facts(s.now.kind).busy }
 /// Whether an attack moves it right now.
+fn Attack.holds_it(a: Attack) -> bool { a.kind == DECOY_STEP || a.kind == TWIN_SCYTHES }
 pub fn Strikes.holds(s: Strikes) -> bool { s.now.kind == DECOY_STEP && s.now.steps() || s.now.kind == TWIN_SCYTHES && s.now.lunges() }
+
+/// It could go on running while it drew back. `after` is how long it did since `l` was looked at.
+priv fn Attack.leaves(mut a: Attack, l: Mantis, near: Around, after: f32) {
+    let from = beyond(l.middle(), l.way().scale(l.speed * after))
+    // What comes out of the ground begins there.
+    if a.kind != FLYING_SICKLE { from[1] = (near.ground + STAND).to_f64() }
+    a.from = from
+    a.goal[1] = if a.kind == COLD_GRIP { from[1] } else { a.goal[1] }
+    if a.kind == FLYING_SICKLE { a.throw_from() }
+}
 
 /// Lets `dt` seconds pass. Some attacks move the mantis; what is left of the time after that is returned, for its own way of moving.
 pub fn Strikes.step(mut s: Strikes, mut l: Mantis, near: Around, dt: f32) -> f32 {
     let left = dt
     s.copy.wait(dt)
-    for i in 0..2 {
-        let a = if i == 0 { s.past } else { s.now }
+    for i in 0..=PAST {
+        let a = if i < PAST { s.past[i] } else { s.now }
         a.before = a.time
-        if i == 1 && s.holds() {
+        if i == PAST && s.holds() {
             left = if a.kind == DECOY_STEP { a.jump_back(mut l, near, dt) } else { a.lunge(mut l, near, dt) }
         }
         a.time = std.f32.min(a.before + dt, 1000.0)
         a.home = l.middle()
         let w = if a.kind == 0 { 0.0 } else { facts(a.kind).windup }
         if a.kind != 0 && a.before < w && a.time >= w {
-            // Now it leaves it. Whatever hurts gives it away.
-            if a.kind == DECOY_STEP { s.copy = a.left_behind(l) }
+            // Now it leaves it, from where the mantis is at that moment. Whatever hurts gives it away.
+            if !a.holds_it() { a.leaves(l, near, w - a.before) }
+            if a.kind == DECOY_STEP { s.copy = a.left_behind(l, near) }
             match a.kind {
-                DECOY_STEP => l.hide(DECOY_HIDES),
-                CLEAR_ICE => l.hide(CLEAR_LASTS),
+                DECOY_STEP => l.hide(DECOY_HIDES - (a.time - w)),
+                CLEAR_ICE => l.hide(CLEAR_LASTS - (a.time - w)),
                 _ => l.reveal(),
             }
         }
-        if i == 0 { s.past = a } else { s.now = a }
+        if i < PAST { s.past[i] = a } else { s.now = a }
     }
     left
 }
 
 /// What all of it did to `l` in the last step. Ask once after each step for everybody else.
 pub fn Strikes.strike(mut s: Strikes, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let all: [hoozap_moves.Struck; 3] = [s.past.strike(mut l), s.now.strike(mut l), s.copy.strike(mut l)]
+    let all: [hoozap_moves.Struck; 5] = [s.past[0].strike(mut l), s.past[1].strike(mut l), s.past[2].strike(mut l), s.now.strike(mut l), s.copy.strike(mut l)]
     let sum = all[0]
-    for i in 1..3 {
+    for i in 1..5 {
         sum = match all[i] {
             .Nothing => sum,
             .Missed => match sum { .Nothing => all[i], _ => sum },
@@ -184,13 +225,15 @@ priv fn Attack.strike(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.S
 
 /// What the page and the game draw an attack from: 20 numbers, places seen from (x, y, z).
 ///     0 kind   1 seconds since it began   2 windup   3 its number   4 to 6 where it began   7 to 9 where it goes
-///     10 to 12 the way   13 how far it goes   14 how far away its target was   15 seconds until its busiest moment is over
+///     10 to 12 the way   13 how far it goes   14 how far away its target was   15 how long a sickle flies
 ///     16 is 1 out of hiding   17 is 1 when it found somebody; of Flying Sickle 16 to 18 are the hand it comes back to   19 free
 /// Then the copy with 12, see decoy_step.blood.
 pub const SHOWN: u64 = 20
+/// How many attacks are written.
+pub const MANY: u64 = PAST + 1
 pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
-    for i in 0..2 {
-        let a = if i == 0 { s.past } else { s.now }
+    for i in 0..MANY {
+        let a = if i < PAST { s.past[i] } else { s.now }
         let o = at + i * SHOWN
         for j in 0..SHOWN { out[o + j] = 0.0 }
         if a.over() { continue }
@@ -208,5 +251,5 @@ pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64)
             out[o + 18] = hand.z
         }
     }
-    s.copy.show(x, y, z, mut out, at + 2 * SHOWN)
+    s.copy.show(x, y, z, mut out, at + MANY * SHOWN)
 }
