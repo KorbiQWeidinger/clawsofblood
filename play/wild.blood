@@ -52,7 +52,11 @@ const EASY: f32 = 3.0
 const HIGH: f32 = 12.0
 /// So near somebody on the ground they come down to him, where he sees and reaches them.
 const COMES_DOWN: f32 = 24.0
-const CALLS: f32 = 300.0
+const CALLS: f32 = 160.0
+/// So much faster than the player is who comes for him from far away.
+const HURRIES: f32 = 8.0
+/// Where nobody is who could come, somebody new does, so far ahead of the player with wings and without.
+const NEWCOMER: [f32; 2] = [125.0, 70.0]
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
 /// so the odds of the rare looks are those of shape/looks.blood.
@@ -626,7 +630,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         if g.alone { f.all[i].mind.shaken = 0.0 }
         if foe is .Some(o) && mind.foe == g.me.who && !g.alone && !f.all[i].ghost {
             if f.all[i].mind.loses(b, o, g.attack.time < 4.0, TICK) {
-                f.respite = RESPITE
+                f.respite = if f.all[i].mind.fought { RESPITE } else { PASSED }
                 f.quiet = 1000.0
             }
         }
@@ -680,9 +684,17 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         if me.stunned > 0.0 { wish = hoozap_moves.Wish {} }
         // The way to a player does not tire him, or he would never get there.
         if mind.foe == g.me.who && apart(b, g.bird) > 40.0 { f.all[i].bird.stamina = std.f32.max(f.all[i].bird.stamina, 0.6) }
+        // Somebody who flies on as fast as he can would never meet him, so whoever is still on his way there is faster.
+        if foe is .Some(o) && f.all[i].mind.comes() && b.on == .Air && b.speed < o.speed + HURRIES * b.swift { f.all[i].bird.speed += 6.0 * TICK }
         f.all[i].step(wish, near, TICK)
         f.meet(i, mut g)
     }
+}
+
+/// How far `o` seems who is `far` metres away: twice as far when `b` flies away from him, because it takes him longer to get there.
+priv fn detour(b: hoozap_moves.Bird, o: hoozap_moves.Bird, far: f32) -> f32 {
+    let to = std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32())
+    far * (1.5 - 0.5 * std.f32.cos(to - b.yaw))
 }
 
 /// Sends the nearest bold one who has nothing else to do to the player, and where none is, after a longer quiet the nearest one.
@@ -692,8 +704,9 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
     for i in 0..f.all.len() {
         let w = f.all[i]
         let far = apart(w.bird, g.bird)
-        if far < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
-            best = far
+        let way = detour(g.bird, w.bird, far)
+        if way < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+            best = way
             next = .Some(i)
         }
     }
@@ -701,13 +714,44 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
         for i in 0..f.all.len() {
             let w = f.all[i]
             let far = apart(w.bird, g.bird)
-            if far < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
-                best = far
+            let way = detour(g.bird, w.bird, far)
+            if way < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
+                best = way
                 next = .Some(i)
             }
         }
     }
+    if next is .None && f.quiet > 1.5 * LULL && f.newcomer(g, beat) { next = .Some(f.all.len() - 1) }
     if next is .Some(i) { f.all[i].mind.come(g.me.who, luck(f.all[i].seed, beat, 5)) }
+}
+
+/// Lets somebody come into the world ahead of the player who is at home there and may go for him, last of all. Returns whether there is one.
+priv fn Flock.newcomer(mut f: Flock, g: Guest, beat: u64) -> bool {
+    if f.all.len() >= TOGETHER { return false }
+    for k in 0..12u32 {
+        let seed = voltwood.hash(beat.to_i64(), k.to_i64(), voltwood.WORLD + 7711) % 2147483646 + 1
+        let level = level_of(seed, seed, f.near)
+        if !bold(seed) || f.won.contains(seed) || f.too_strong(Fighter { who: seed, level }) { continue }
+        for foot in 0..2u64 {
+            // Who has no wings can't follow a bird, so he waits right on its way.
+            let to = g.bird.yaw + (if foot == 0 { 1.6 } else { 0.5 }) * (hoozap_moves.dice(1, seed) - 0.5)
+            let x = g.bird.x + (NEWCOMER[foot] * std.f32.sin(to)).to_f64()
+            let z = g.bird.z - (NEWCOMER[foot] * std.f32.cos(to)).to_f64()
+            let come: Option<Wild> = .None
+            if foot == 0 && at_home(OWLS, x, z) {
+                let w = settle(seed, (x, z), 1.0, level)
+                w.take(grown_at(OWLS, level))
+                come = .Some(w)
+            } else if foot == 1 && dweller(seed, x, z) is .Some(family) {
+                come = settle_on_foot(grown_at(family, level), seed, (x, z), 12.0, level)
+            }
+            let .Some(w) = come else { continue }
+            w.big = stature(level, f.near)
+            f.all.push(w)
+            return true
+        }
+    }
+    false
 }
 
 /// Whoever is about to be struck is left alone by the others for a moment.

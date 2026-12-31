@@ -421,13 +421,13 @@ test "whoever flies away without striking is let go soon and then left alone, an
     for strikes in [false, true] {
         let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
         let o = hoozap_moves.Bird { x: 0.0, y: 40.0, z: -15.0 }
-        let m = Mind { foe: PLAYER }
+        let m = Mind { foe: PLAYER, met: true }
         let gone: f32 = 0.0
         for k in 1..=600u32 { if gone == 0.0 && m.loses(b, o, strikes, 1.0 / 60.0) { gone = k.to_f32() / 60.0 } }
         assert if strikes { gone == 0.0 && m.foe == PLAYER } else { (gone - SHAKEN[0]).abs() < 0.1 && m.foe == 0 }
     }
     // Coming toward him is no flight.
-    let m = Mind { foe: PLAYER }
+    let m = Mind { foe: PLAYER, met: true }
     for _ in 0..600 { assert !m.loses(hoozap_moves.Bird { y: 40.0 }, hoozap_moves.Bird { y: 40.0, z: -15.0, yaw: 3.1 }, false, 1.0 / 60.0) }
     // Neither is it one from somebody who is still on his way to him.
     let m = Mind { foe: PLAYER }
@@ -499,5 +499,57 @@ test "on the ground he stays in the picture himself while an enemy is high above
         }
         let to = math.Vec3.new((b.x - c.x).to_f32(), (b.y - c.y).to_f32(), (b.z - c.z).to_f32())
         assert to.dot(c.up) / (-to.dot(c.back) * c.wide) > -0.75
+    }
+}
+
+test "somebody comes for a player who flies on alone, and catches up with him" {
+    for k in 0..4u32 {
+        let f = Flock { squares: [(0, 0)], clock: 1.0e9 + 777.0 * k.to_f64() }
+        let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, yaw: 1.5 * k.to_f32(), speed: 7.5, swift: 0.6 }
+        let met: f32 = 0.0
+        for i in 0..1500u32 {
+            let way = b.way().scale(b.speed / 60.0)
+            b.x += way.x.to_f64()
+            b.z += way.z.to_f64()
+            f.clock += 1.0 / 60.0
+            f.step(mut Guest { bird: b }, 1.0 / 60.0, i.to_f64() / 60.0)
+            for w in f.all { if met == 0.0 && w.mind.foe == PLAYER && apart(w.bird, b) < NOTICE { met = i.to_f32() / 60.0 } }
+        }
+        assert met > 0.0 && met < 22.0
+        // Nobody of a level that is too much for a beginner.
+        for w in f.all { assert w.level == 1 }
+    }
+}
+
+test "whoever was sent and does not arrive makes room for somebody else, and flying past nobody is no escape" {
+    let me = Fighter { who: 9 }
+    let b = hoozap_moves.Bird { y: 40.0 }
+    let far = Seen { who: PLAYER, bird: hoozap_moves.Bird { y: 40.0, z: -50.0 }, far: 50.0, friend: false }
+    let m = Mind {}
+    m.come(PLAYER, 0.5)
+    let _ = m.think(me, hoozap_moves.Attack {}, b, hoozap_moves.FIRST, [far], 1, true, 0.0)
+    assert m.foe == PLAYER
+    m.wait(ARRIVES + 0.1)
+    let _ = m.think(me, hoozap_moves.Attack {}, b, hoozap_moves.FIRST, [far], 2, true, 0.0)
+    assert m.foe == 0
+    for hits in [false, true] {
+        let m = Mind { foe: PLAYER, met: true }
+        let away = hoozap_moves.Bird { x: 0.0, y: 40.0, z: -15.0 }
+        let _ = m.loses(b, away, false, 1.0 / 60.0)
+        if hits { m.cheer() }
+        for _ in 0..400 { let _ = m.loses(b, away, false, 1.0 / 60.0) }
+        assert m.foe == 0 && m.fought == hits
+    }
+}
+
+test "a dragon does not send water along the ground at somebody high above it" {
+    let set: [u32; 4] = [puddrake_moves.DROP_SHOT, puddrake_moves.WAVE_DASH, puddrake_moves.RING_WAVE, puddrake_moves.WHIRLPOOL]
+    for y in [0.0f64, 5.0] {
+        let along = false
+        for k in 0..20u32 {
+            let kind = choose_on_foot(set, hoozap_moves.Bird { x: 0.0, y: 0.0, z: 0.0, on: .Ground }, hoozap_moves.Bird { x: 0.0, y, z: -2.0 }, k.to_f32() / 20.0)
+            if kind == puddrake_moves.WHIRLPOOL || kind == puddrake_moves.RING_WAVE { along = true }
+        }
+        assert along == (y == 0.0)
     }
 }
