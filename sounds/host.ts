@@ -34,7 +34,7 @@
       ],
     },
     {
-      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 38, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Strong and weak hits', word: 'hits', kind: 'Fights', first: 43, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Strong', 'A deep blow with a hard edge, and cracks that break away from it.'], ['Weak', 'A dull pat, and a fizzle that goes out.']],
     },
     {
