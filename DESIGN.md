@@ -101,8 +101,8 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
+- The title screen shows your own creature, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist, or without wings over the ground, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.

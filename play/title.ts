@@ -34,6 +34,8 @@ type Stage = {
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
   aspect(): number;
+  /** His handle in play/root.blood. */
+  readonly flight: bigint;
 };
 
 const Title = (() => {
@@ -77,7 +79,7 @@ const Title = (() => {
   };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
-    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(56);
+    const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
     await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
     const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(4 * DRIP * WELLS);
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
@@ -85,10 +87,10 @@ const Title = (() => {
       if (kind === 'play' || kind === 'birth') return;
       gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (placed < 0 && !again) {
-        x.play_name(out, 14, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, words[2].wide, calm); const at = new Float32Array(x.memory.buffer, out, 14), tall = Math.max(0, Math.min(1, (1.25 - stage.aspect()) / .75));
+        x.play_name(stage.flight, out, 15, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, words[2].wide, calm); const at = new Float32Array(x.memory.buffer, out, 15);
         gl.useProgram(letters.p); gl.uniform1i(letters.u('uDepth'), 4); gl.uniform1i(letters.u('letters'), 9); gl.uniformMatrix4fv(letters.u('lens'), false, lens); gl.uniform3fv(letters.u('tint'), who.tint);
         gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
-        gl.uniform1f(letters.u('far'), 3 + tall); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
+        gl.uniform1f(letters.u('far'), at[14]); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
           gl.uniform1f(letters.u('shown'), (.3 + .7 * full) * shown); gl.uniform1f(letters.u('broken'), broken); gl.uniform1f(letters.u('clock'), wet); gl.uniform1f(letters.u('room'), ROOM);
           x.play_drips(blood, DRIP * WELLS, w.from, 2 * WELLS, w.wells, wet, i); const drips = new Float32Array(x.memory.buffer, blood, DRIP * w.wells); let low = 1.3; for (let k = 6; k < drips.length; k += DRIP) low = Math.max(low, drips[k] + .1);
           gl.uniform1i(letters.u('count'), broken < 0 ? w.wells : 0); gl.uniform1f(letters.u('low'), low); if (w.wells) gl.uniform4fv(letters.u('drips'), drips);
