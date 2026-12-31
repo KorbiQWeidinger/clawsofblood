@@ -19,45 +19,23 @@ pub const CHAIN_LIGHTNING: u32 = 8
 pub const KINDS: u32 = 8
 
 /// The types, in the order of the menu.
-pub const SHOT: u32 = 0
-pub const DASH: u32 = 1
-pub const BURST: u32 = 2
-pub const BLOW: u32 = 3
+pub const SHOT: u32 = rules.SHOT
+pub const DASH: u32 = rules.DASH
+pub const BURST: u32 = rules.BURST
+pub const BLOW: u32 = rules.BLOW
 /// What everybody begins with, by type.
 pub const FIRST: [u32; 4] = [VOLLEY, THUNDER, SHOCK, STRIKE]
 
-@derive(Copy)
-pub struct Facts {
-    /// Its type, and the level from which on it can be chosen.
-    pub place: u32
-    pub level: u32 = 1
-    /// What it costs, in parts of the stamina everybody begins with.
-    pub cost: f32
-    /// What it takes from whoever it hits, as a percentage of the attacker's attack value. For feathers that is all of them
-    /// together. Health is counted so that at the beginning this is also the health it takes, see `FIFTHS` in
-    /// play/powers.blood; from then on it grows with `Attack.might`.
-    pub hurt: i32
-    /// Its element, see elements.blood.
-    pub element: u32 = STORM
-    /// How far it reaches, in metres.
-    pub reach: f32
-    /// How long it can be seen coming before anything leaves him, how long he can't begin another one, and when there is
-    /// nothing more to see or to feel of it. In seconds since it began.
-    pub windup: f32
-    pub busy: f32
-    pub lasts: f32 = 1.7
-}
-
-pub fn facts(kind: u32) -> Facts {
+pub fn facts(kind: u32) -> rules.Facts {
     match kind {
-        THUNDER => Facts { place: DASH, cost: 0.28, hurt: 25, reach: JUMP, windup: APART, busy: APART + GONE + TOGETHER * 0.5 },
-        VOLLEY => Facts { place: SHOT, cost: 0.15, hurt: FEATHERS.to_i32() * FEATHER_HURT, reach: 32.0, windup: 0.10, busy: 0.24 },
-        SHOCK => Facts { place: BURST, cost: 0.24, hurt: 30, reach: 7.0, windup: 0.20, busy: 0.40 },
+        THUNDER => rules.Facts { number: THUNDER, key: "thunder-jump", name: "Thunder Jump", element: rules.STORM, place: rules.DASH, cost: 0.28, hurt: 25, reach: JUMP, windup: APART, busy: APART + GONE + TOGETHER * 0.5, lasts: 1.7 },
+        VOLLEY => rules.Facts { number: VOLLEY, key: "feather-volley", name: "Feather Volley", element: rules.STORM, place: rules.SHOT, cost: 0.15, hurt: FEATHERS.to_i32() * FEATHER_HURT, reach: 32.0, windup: 0.10, busy: 0.24, lasts: 1.7 },
+        SHOCK => rules.Facts { number: SHOCK, key: "storm-burst", name: "Storm Burst", element: rules.STORM, place: rules.BURST, cost: 0.24, hurt: 30, reach: 7.0, windup: 0.20, busy: 0.40, lasts: 1.7 },
         STATIC_FEATHER => FEATHER_FACTS,
         STORM_DIVE => DIVE_FACTS,
         STATIC_SHIELD => SHIELD_FACTS,
         CHAIN_LIGHTNING => CHAIN_FACTS,
-        _ => Facts { place: BLOW, cost: 0.38, hurt: 55, reach: 16.0, windup: 0.42, busy: 0.80 },
+        _ => rules.Facts { number: STRIKE, key: "lightning-strike", name: "Lightning Strike", element: rules.STORM, place: rules.BLOW, cost: 0.38, hurt: 55, reach: 16.0, windup: 0.42, busy: 0.80, lasts: 1.7 },
     }
 }
 pub fn cost(kind: u32) -> f32 { facts(kind).cost }
@@ -66,32 +44,8 @@ pub fn reach(kind: u32) -> f32 { facts(kind).reach }
 pub fn windup(kind: u32) -> f32 { facts(kind).windup }
 
 /// Its name, and its key in the addresses of pages.
-pub fn title(kind: u32) -> str {
-    match kind {
-        THUNDER => "Thunder Jump",
-        VOLLEY => "Feather Volley",
-        SHOCK => "Storm Burst",
-        STRIKE => "Lightning Strike",
-        STATIC_FEATHER => "Static Feather",
-        STORM_DIVE => "Storm Dive",
-        STATIC_SHIELD => "Static Shield",
-        CHAIN_LIGHTNING => "Chain Lightning",
-        _ => "",
-    }
-}
-pub fn key(kind: u32) -> str {
-    match kind {
-        THUNDER => "thunder-jump",
-        VOLLEY => "feather-volley",
-        SHOCK => "storm-burst",
-        STRIKE => "lightning-strike",
-        STATIC_FEATHER => "static-feather",
-        STORM_DIVE => "storm-dive",
-        STATIC_SHIELD => "static-shield",
-        CHAIN_LIGHTNING => "chain-lightning",
-        _ => "",
-    }
-}
+pub fn title(kind: u32) -> str { if kind >= 1 && kind <= KINDS { facts(kind).name } else { "" } }
+pub fn key(kind: u32) -> str { if kind >= 1 && kind <= KINDS { facts(kind).key } else { "" } }
 
 /// Whether somebody of this level can have it.
 pub fn open_at(kind: u32, level: u32) -> bool { kind >= 1 && kind <= KINDS && facts(kind).level <= level }
@@ -118,4 +72,12 @@ test "an attack can only be had at its level, and only in its own place" {
     assert chosen(BURST, STATIC_SHIELD, 19) == SHOCK && chosen(BURST, STATIC_SHIELD, 20) == STATIC_SHIELD
     assert chosen(BLOW, CHAIN_LIGHTNING, 29) == STRIKE && chosen(BLOW, CHAIN_LIGHTNING, 30) == CHAIN_LIGHTNING
     assert chosen(SHOT, STORM_DIVE, 100) == VOLLEY && chosen(DASH, 0, 100) == THUNDER && chosen(DASH, 77, 100) == THUNDER
+}
+
+test "the three forms and their attacks fit the shared records" {
+    let forms: Vec<rules.Form> = []
+    for which in 0..FORMS { forms.push(form(which)) }
+    let own: Vec<rules.Facts> = []
+    for kind in 1..KINDS + 1 { own.push(facts(kind)) }
+    assert rules.wrong(forms, own) == ""
 }

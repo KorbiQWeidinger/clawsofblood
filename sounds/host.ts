@@ -162,6 +162,34 @@
       options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
     },
     {
+      title: 'Flying Sickle', word: 'flying-sickle', kind: 'Preysicle', first: 45, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Spinning blade', 'A thin blade rings out, and the beat of its turns goes away and comes back.']],
+    },
+    {
+      title: 'Decoy Step', word: 'decoy-step', kind: 'Preysicle', first: 46, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sudden frost', 'A push off the ground, air that streams past, and something that freezes at once.']],
+    },
+    {
+      title: 'Decoy Step breaks', word: 'decoy-step-breaks', kind: 'Preysicle', first: 47, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shattered', 'A hard crack, and pieces that ring as they fall.']],
+    },
+    {
+      title: 'Frost Fan', word: 'frost-fan', kind: 'Preysicle', first: 48, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Breaking out', 'A shimmer, a blow, and ice that breaks out of the ground on all sides.']],
+    },
+    {
+      title: 'Twin Scythes', word: 'twin-scythes', kind: 'Preysicle', first: 49, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Two cuts', 'One from the left, one from the right, each with the ring of a thin blade.']],
+    },
+    {
+      title: 'Cold Grip', word: 'cold-grip', kind: 'Preysicle', first: 50, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Closing ice', 'A blow into the ground, a crack that runs away, and ice that closes with a groan.']],
+    },
+    {
+      title: 'Clear Ice', word: 'clear-ice', kind: 'Preysicle', first: 51, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
@@ -170,11 +198,11 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
-      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 45, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
+      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 53, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
       options: [['Singing rings', 'A low wind between walls, and in it the notes of far stone rings.']],
     },
     {
-      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 46, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
+      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 54, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
       options: [['Glass choir', 'A soft chord that beats slowly, with single grains that ring high above it.']],
     },
   ];

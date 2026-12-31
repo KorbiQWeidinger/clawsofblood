@@ -59,7 +59,9 @@ pub fn Skin.new(form: u64) -> Skin {
     // A brow that runs from the nose over the eye to the back, a bridge between both, and an edge along the jaw.
     if p.brow > 0.0 {
         let e = p.eye
-        s.skull.push(Egg { mid: v3(e[0] * 1.02, e[1] + e[3] * 0.98, e[2] - 0.02), size: v3(e[3] * 0.62, e[3] * 0.36, e[3] * 1.70) })
+        // The heavier the brow, the larger its ridge, whatever the size of the eye below it.
+        let k = r[0] * (0.5 + p.brow)
+        s.skull.push(Egg { mid: v3(e[0] * 1.02, e[1] + e[3] * 0.98, e[2] - 0.02), size: v3(k * 0.22, k * 0.13, k * 0.60) })
         s.skull.push(Egg { mid: v3(0.0, mix(p.snout[1], e[1], 0.62), e[2] + 0.18), size: v3(n[0] * 0.44, n[1] * 0.62, n[2] * 0.86) })
         s.skull.push(Egg { mid: v3(r[0] * 0.66, p.snout[1] - n[1] * 0.18, p.skull[2] + 0.02), size: v3(r[0] * 0.26, r[1] * 0.34, r[2] * 0.62) })
     }
@@ -255,7 +257,7 @@ pub fn Plan.on_spine(p: Plan, u: f32) -> Pull {
 /// How high the line of the mouth runs at a place of the head: it rises toward its corners. Mirrored in `look/shaders.blood`.
 pub fn Plan.mouth(p: Plan, z: f32) -> f32 {
     let t = sat((p.snout[2] + p.snout_r[2] - z) / (p.snout_r[2] * 1.9))
-    p.snout[1] + p.snout_r[1] * (-0.42 + 0.95 * t * t * t)
+    p.snout[1] + p.snout_r[1] * (-0.42 + p.smile * t * t * t)
 }
 /// Where the corner of the mouth is.
 pub fn Plan.corner(p: Plan) -> f32 { p.snout[2] - p.snout_r[2] * 0.62 }

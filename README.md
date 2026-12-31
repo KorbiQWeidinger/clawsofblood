@@ -64,6 +64,7 @@ never `/tab.png`.
 - `creatures/coralray/`: Coralray, the manta ray of Coralmere. Its moves are in `creatures/coralray/moves/` and share three attacks with the water dragon.
 - `creatures/slizzle/`: the fire snake, all three forms from one package. `creatures/scorchiss/` and `creatures/infernaconda/` hold only their pages.
 - `creatures/joltlynx/`: the lightning lynx of Voltwood. How it runs, climbs and fights is in `creatures/joltlynx/moves/`, which takes the attacks it shares from Hoozap's.
+- `creatures/preysicle/`: the ice mantis of Rimefall. How it walks, hides and fights is in `creatures/preysicle/moves/`.
 - `site/live.ts` with `creatures/live.ts` and `biomes/voltwood/parts/tiles.ts`: draws everything in the index live, see `docs/menus.md`.
 - `creatures/<name>/moves/`: how a creature moves, as its own package, and the page that shows every move alone. In `creatures/hoozap/moves/`, `flight.blood` holds the rules of
   flying and knows nothing of the world, so any land can use it: it is told how the air moves, how high the ground is and what lies
@@ -101,7 +102,7 @@ never `/tab.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `frost.blood` those of Preysicle, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.
