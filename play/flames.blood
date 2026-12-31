@@ -42,42 +42,34 @@ pub fn limbs(id: u64, flock: u64, people: u64, who: u32, mut out: [f32]) -> u32 
 /// Numbers for one attack in [[fires]]: how many lights it has, the form of whoever it is from, and the lights.
 pub const FIRE: u64 = 146
 
-/// Adds the lights of attack `a`, counted from the camera at `c`. `m` is what moves its owner.
-priv fn burning(a: hoozap_moves.Attack, m: Limbs, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
-    if rules.family_of_attack(a.kind) != SNAKES || a.time > a.of.lasts { return }
+/// Adds the lights of attack `a`, counted from the camera at `c`. `m` is what moves its owner `b`.
+priv fn burning(a: hoozap_moves.Attack, b: hoozap_moves.Bird, m: Limbs, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if a.time > a.of.lasts { return }
+    if rules.family_of_attack(a.kind) == MOLES {
+        let (fires, _) = rubble(a, b)
+        return piled(fires, a.form, who, c, mut all, mut whose)
+    }
+    if rules.family_of_attack(a.kind) != SNAKES { return }
     let l = slizzle_moves.Lights {}
     // The latest one moves its owner; the others have let go of it.
     if m.moves(a) { m.act.show(m.snake, mut l) } else { fire(a, 1.0).show(snake_of(a, 1.0), mut l) }
-    if l.n == 0 { return }
-    all.push(l.n.to_f32())
-    all.push(a.form.to_f32())
-    let eye = [c.x.to_f32(), c.y.to_f32(), c.z.to_f32()]
-    for i in 0..slizzle_moves.LIGHTS {
-        let o = i * slizzle_moves.LIGHT
-        for k in 0..3 {
-            l.all[o + 4 + k] -= eye[k]
-            // A track also ends somewhere.
-            if l.all[o] == slizzle_moves.TRACK { l.all[o + 8 + k] -= eye[k] }
-        }
-    }
-    for v in l.all { all.push(v) }
-    whose.push(who)
+    piled(l, a.form, who, c, mut all, mut whose)
 }
 
 /// Writes every fire that burns, `FIRE` numbers for each attack, and into `whose` the look of whoever it is from. `mine` is that of the player. Returns
 /// how many.
 @export("play_fires")
 pub fn fires(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
-    let .Some((c, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.limbs, f.strikes) } else { return 0 }
+    let .Some((c, b, m, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Bird, Limbs, hoozap_moves.Strikes)>(id) { f => (f.camera, f.bird, f.limbs, f.strikes) } else { return 0 }
     let all: Vec<f32> = []
     let looks: Vec<u32> = []
-    for a in [s.now, s.past[0], s.past[1]] { burning(a, m, c, mine, mut all, mut looks) }
+    for a in [s.now, s.past[0], s.past[1]] { burning(a, b, m, c, mine, mut all, mut looks) }
     let _ = std.hot.try_with_box<Others, bool>(people) { q =>
-        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { burning(a, o.limbs, c, o.look, mut all, mut looks) } }
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { burning(a, o.bird, o.limbs, c, o.look, mut all, mut looks) } }
         true
     }
     let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
-        for w in f.all { burning(w.attack, w.limbs, c, w.seed, mut all, mut looks) }
+        for w in f.all { burning(w.attack, w.bird, w.limbs, c, w.seed, mut all, mut looks) }
         true
     }
     let n = std.num.min(looks.len(), std.num.min(out.len() / FIRE, whose.len()))

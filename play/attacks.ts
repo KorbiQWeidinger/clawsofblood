@@ -17,9 +17,11 @@ const Attacks = (() => {
     { kind: 33, name: 'Blaze Lunge', place: 1, level: 1 }, { kind: 36, name: 'Fire Portal', place: 1, level: 15, form: 7 },
     { kind: 34, name: 'Heat Wave', place: 2, level: 1 },
     { kind: 35, name: 'Eruption', place: 3, level: 1 }, { kind: 38, name: 'Meteor', place: 3, level: 40, form: 8 },
+    { kind: 80, name: 'Rock Toss', place: 0, level: 1 }, { kind: 81, name: 'Burrow', place: 1, level: 1 },
+    { kind: 82, name: 'Basalt Shell', place: 2, level: 10 }, { kind: 83, name: 'Quake', place: 3, level: 25 },
   ], listeners: (() => void)[] = [];
   /** What a species has from the book of another one. Together with its own, the first of each type is what it begins with. */
-  const BORROWS: Record<number, number[]> = {}, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
+  const BORROWS: Record<number, number[]> = { 5: [34, 35] }, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.
   let wish: number[] = []; try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w)) wish = w.map(v => Number(v) || 0); } catch { /* Damaged: the first ones. */ }
   const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && has(mine(), m.kind));

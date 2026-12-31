@@ -17,6 +17,7 @@ module ../creatures/hoovolt hoovolt
 module ../creatures/thunderhoo thunderhoo
 module ../creatures/puddrake puddrake
 module ../creatures/slizzle slizzle
+module ../creatures/magmole magmole
 module ../creatures/evolutions evolutions
 module ../sounds sounds
 ../scripts.sh compile
@@ -29,7 +30,7 @@ cp "$js/biomes/cinderscar/draw.js" "$build/cinder.js"
 cp "$js/biomes/rimefall/host.js" "$build/fjord.js"
 cp "$js/biomes/echospire/draw.js" "$build/canyon.js"
 cp "$js/biomes/lands.js" "$build/"
-files="play.wasm net.wasm border.wasm voltwood.wasm coralmere.wasm cinderscar.wasm rimefall.wasm echospire.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm puddrake.wasm slizzle.wasm evolutions.wasm bolt.js pour.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js reef.js cinder.js fjord.js canyon.js lands.js forest.js"
+files="play.wasm net.wasm border.wasm voltwood.wasm coralmere.wasm cinderscar.wasm rimefall.wasm echospire.wasm hoozap.wasm hoovolt.wasm thunderhoo.wasm puddrake.wasm slizzle.wasm magmole.wasm evolutions.wasm bolt.js pour.js controls.js looks.js fights.js collection.js attacks.js forms.js left.js flock.js evolve.js rings.js menu.js words.js player.js chain.js pledge.js news.js helper.js together.js duels.js birth.js title.js play.js reef.js cinder.js fjord.js canyon.js lands.js forest.js"
 # The number of this version: of everything a page takes from here. `version.txt` tells pages that are already open that there
 # is a newer one, see news.ts, and whether it still meets them online.
 # Written to a file first, because a missing one stops the build only outside a pipe.

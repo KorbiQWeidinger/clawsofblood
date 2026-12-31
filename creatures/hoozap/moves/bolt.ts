@@ -18,7 +18,8 @@ type Strike = {
 /** What each attack sounds like, by its number in the book.blood of its creature. */
 const CRIES: Record<number, string> = { 1: 'hoozap.jump', 2: 'hoozap.volley', 3: 'hoozap.burst', 4: 'hoozap.bolt', 5: 'hoozap.feather', 6: 'hoozap.dive', 7: 'hoozap.shield', 8: 'hoozap.chain',
   16: 'dragon.drop-shot', 17: 'dragon.wave-dash', 18: 'dragon.ring-wave', 19: 'dragon.tide-jet', 20: 'dragon.whirlpool', 21: 'dragon.tsunami',
-  32: 'snake.spit', 33: 'snake.lunge', 34: 'snake.wave', 35: 'snake.eruption', 36: 'snake.portal', 37: 'snake.breath', 38: 'snake.meteor' };
+  32: 'snake.spit', 33: 'snake.lunge', 34: 'snake.wave', 35: 'snake.eruption', 36: 'snake.portal', 37: 'snake.breath', 38: 'snake.meteor',
+  80: 'magmole.toss', 81: 'magmole.burrow', 82: 'magmole.shell', 83: 'magmole.quake' };
 const cry = (kind: number, how?: { metres: number }) => { const name = CRIES[kind]; if (name) window.Sound?.play(name, how); };
 
 const Bolt = (gl: WebGL2RenderingContext, p: WebGLProgram) => {

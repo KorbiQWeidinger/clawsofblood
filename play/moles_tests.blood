@@ -1,0 +1,88 @@
+namespace play
+
+const MAGMOLE: u32 = 15
+
+/// A place where the ground is flat for nine metres round it.
+const PLAIN: (f64, f64) = (-1266.0, -792.0)
+/// Lets Magmole at the middle of a flat place make attack `kind` at everybody in `all`, who walk by `go`; the dice let him hit or miss. Returns what each of them lost and how close it was drawn to them.
+priv fn makes(kind: u32, missed: bool, them: Vec<hoozap_moves.Life>, runs_late: bool) -> Vec<(i32, f32)> {
+    let (ox, oz) = PLAIN
+    let all = them.clone()
+    for i in 0..all.len() { all[i] = hoozap_moves.Life { x: ox + all[i].x, y: all[i].y + under(ox + all[i].x, 60.0, oz + all[i].z).to_f64(), z: oz + all[i].z, ..all[i] } }
+    let b = hoozap_moves.Bird { form: MAGMOLE, on: .Ground, x: ox, y: (under(ox, 60.0, oz) + MIDDLE).to_f64(), z: oz }
+    let a = hoozap_moves.Attack {}
+    let p = plan(a, kind, b, hoozap_moves.Wish {}, all, 0)
+    for k in 0..400u64 {
+        a = hoozap_moves.Attack { mark: k * 100 }
+        p = plan(a, kind, b, hoozap_moves.Wish {}, all, 0)
+        if p.missed == missed && (kind != magmole_moves.QUAKE || p.finds == (if missed { 0u32 } else { (if p.more[0] != 0 { 1u32 } else { 0 }) + (if p.more[1] != 0 { 2u32 } else { 0 }) })) { break }
+    }
+    assert p.missed == missed
+    b.stamina = 1.0
+    assert a.start(mut b, p, 0, p.far)
+    let out: Vec<(i32, f32)> = []
+    for l in all { out.push((l.health, 99.0)) }
+    let health = out.clone()
+    for k in 0..240 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        for i in 0..all.len() {
+            let l = all[i]
+            l.x += (l.go.x / 60.0).to_f64()
+            l.z += (l.go.z / 60.0).to_f64()
+            // Then he turns off.
+            if runs_late && a.time > 0.7 { l.x += 0.12 }
+            let _ = strike(mut a, mut l)
+            all[i] = l
+            out[i].0 = health[i].0 - l.health
+            out[i].1 = std.f32.min(out[i].1, seen_gap(a, Limbs {}, b, [[l.x, l.y, l.z]]))
+        }
+    }
+    out
+}
+priv fn someone(who: u32, x: f64, z: f64) -> hoozap_moves.Life { hoozap_moves.Life { x, y: 0.6, z, wide: 0.6, who, health: 1000 } }
+
+test "the magmole brings four attacks of his own and two of the fire snakes" {
+    assert family_of(MAGMOLE) == MOLES && known(MOLES) && home_of(MOLES) == border.CINDERSCAR
+    for kind in [magmole_moves.ROCK_TOSS, magmole_moves.BURROW, magmole_moves.BASALT_SHELL, magmole_moves.QUAKE, slizzle_moves.HEAT_WAVE, slizzle_moves.ERUPTION] { 
+        let has = false
+        for k in form_of(MAGMOLE).knows { if k == kind { has = true } }
+        assert has && facts(kind).lasts > 0.0
+    }
+}
+
+test "his attacks hurt whom they are aimed at once, where they are seen, also while he walks" {
+    for kind in [magmole_moves.ROCK_TOSS, magmole_moves.BURROW, magmole_moves.QUAKE] {
+        for go in [0.0f32, 3.0, -2.0] {
+            let l = someone(9, 0.0, -6.0)
+            l.go = math.Vec3.new(go, 0.0, 0.0)
+            let (lost, gap) = makes(kind, false, [l], false)[0]
+            assert (lost - facts(kind).hurt).abs() <= 1 && gap < 0.7
+        }
+    }
+}
+
+test "what misses comes out of the ground or down on it well beside him" {
+    for kind in [magmole_moves.ROCK_TOSS, magmole_moves.BURROW, magmole_moves.QUAKE] {
+        for far in [2.0f64, 4.0, 8.0] {
+            let (lost, gap) = makes(kind, true, [someone(9, 0.0, -far)], false)[0]
+            if lost != 0 || gap < 0.5 { assert "$kind at $far m took $lost, $gap m away" == "" }
+        }
+    }
+}
+
+test "whoever runs off the rock is not hit, and one it does not aim at is hit too if he stands there" {
+    for kind in [magmole_moves.BURROW, magmole_moves.QUAKE] { assert makes(kind, false, [someone(9, 0.0, -6.0)], true)[0].0 == 0 }
+    for kind in [magmole_moves.BURROW, magmole_moves.QUAKE] { for (lost, _) in makes(kind, false, [someone(9, 0.0, -6.0), someone(0, 0.3, -6.1)], false) { assert lost > 0 } }
+}
+
+test "a quake runs to the three nearest on the ground, and to nobody in the air" {
+    let high = someone(8, 1.0, -3.0)
+    high.y += 6.0
+    let all = makes(magmole_moves.QUAKE, false, [someone(5, 0.0, -4.0), someone(6, 5.0, -3.0), high, someone(7, -5.0, -3.0), someone(4, 0.0, -30.0)], false)
+    let hurt = facts(magmole_moves.QUAKE).hurt
+    assert all[0].0 == hurt && all[1].0 == hurt && all[2].0 == 0 && all[3].0 == hurt && all[4].0 == 0
+}
+
+test "under the ground nobody hurts him" {
+    for (time, safe) in [(0.3f32, false), (0.8, true), (1.1, true), (1.4, false)] { assert hidden(hoozap_moves.Attack { kind: magmole_moves.BURROW, of: facts(magmole_moves.BURROW), time }) == safe }
+}

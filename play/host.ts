@@ -78,7 +78,7 @@ interface Window {
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
   const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
   /** What is heard when somebody of a species is beaten. */
-  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave'];
+  const BREAKS: Record<number, string> = { 0: 'hoozap.jump', 1: 'dragon.ring-wave', 2: 'snake.wave', 5: 'magmole.burrow' };
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
@@ -374,9 +374,9 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
+    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), stones = program(own(18), own(19).replace('void main(){', 'void bare_(){') + own(15)), cracks = program(own(20), own(21).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608, STONES = 1728, CRACKS = 576, CRACK = 25;
     // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
-    for (const p of [burn, flood]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    for (const p of [burn, flood, stones, cracks]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
     Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => { const f = Forms.of(shape); return f.soles ? f.soles * f.unit : seen[1] + v[33]; });
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
@@ -489,6 +489,16 @@ interface Window {
 
     // What flock.ts needs of him: his feet stand further back in the view.
     const body = new Float32Array(DRAWN), mine = () => { body.set(v.subarray(16, 80)); body.set(v.subarray(132, 140), 64); return body; };
+    /** Everything `play_fires` or `play_stones` wrote, and one of its programs set up for the picture. */
+    const heap = (n: number) => ({ all: new Float32Array(x.memory.buffer as ArrayBuffer, fireAt, n * FIRE).slice(), whose: new Uint32Array(x.memory.buffer, burnAt, n).slice() });
+    const lay = (q: typeof burn) => { gl.useProgram(q.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(q.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(q.u('eye'), 0, 0, 0); gl.uniform1f(q.u('now'), clock % 1000); gl.uniform1f(q.u('scene'), 1); gl.uniform3f(q.u('world'), cam.x % 512, 0, cam.z % 512); gl.uniform2f(q.u('hill'), 0, 1); };
+    /** The rocks out of the ground stand in the land like it, so what lies behind them is hidden. */
+    const rocks = () => {
+      const n = x.play_stones(id, flock, others, seedOf(me), fireAt, FIRES * FIRE, burnAt, FIRES); if (!n) return 0;
+      const { all, whose } = heap(n); let drawn = 0; lay(stones);
+      for (let i = 0; i < n; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(stones.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(stones.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, STONES * one[0]); drawn += STONES / 3 * one[0]; }
+      gl.bindVertexArray(null); return drawn;
+    };
     /** He crackles before he strikes, and for a moment when he is hit. */
     solid = clock => {
       if (Title.part > 0) { const seed = seedOf(Title.parting), form = leftAs(Title.parting); return birds.solid([{ seed, numbers: leaver, form, body: limbs(0, form, farewell), me: true, whole: Title.part, tint: birds.tint(seed, form) }], clock); }
@@ -497,7 +507,7 @@ interface Window {
         for (const e of eggs) { gl.uniform4fv(egg.p.u('at'), e.at); gl.uniform2f(egg.p.u('egg'), e.turn, e.age); gl.uniform3f(egg.p.u('tint'), ...birds.tint(e.seed)); gl.drawArrays(gl.TRIANGLES, 0, egg.n); }
         gl.bindVertexArray(null);
       }
-      surround(0); return eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : evolution?.now ? evolution.show(seedOf(me), bodyAs, limbs(0, shape)) : [{ seed: seedOf(me), numbers: mine(), form: shape, body: limbs(0, shape), me: true, whole: Math.min(Title.whole, whole()), tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, body: limbs(b.seed, b.form), charge: charged(b.charge, b.since) }))], clock);
+      surround(0); return rocks() + eggs.length * egg.n / 3 + birds.solid([...(Title.hidden || state[2] >= .55 || burst()[0] >= 1 ? [] : evolution?.now ? evolution.show(seedOf(me), bodyAs, limbs(0, shape)) : [{ seed: seedOf(me), numbers: mine(), form: shape, body: limbs(0, shape), me: true, whole: Math.min(Title.whole, whole()), tint: Title.tint, burst: state[2] >= 0 ? [state[2] / .55, 0, .5, .5] as const : sputter ? [sputter, 0, 1, 0] as const : burst(), charge: Math.max(charged(state[4], state[3]), v[124]) }]), ...friends, ...wild.filter(b => b.burst[0] < 1).map(b => ({ ...b, body: limbs(b.seed, b.form), charge: charged(b.charge, b.since) }))], clock);
     };
     // Light is added after the sky: the shine of their feathers and their sparks.
     if (run) Title.resume();
@@ -546,9 +556,12 @@ interface Window {
       // The fires of all snakes: flames lie over the picture, their light is added.
       const fires = x.play_fires(id, flock, others, seedOf(me), fireAt, FIRES * FIRE, burnAt, FIRES);
       if (fires) {
-        const all = new Float32Array(x.memory.buffer as ArrayBuffer, fireAt, fires * FIRE).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, fires).slice();
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform1f(burn.u('scene'), 1); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
-        for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
+        const { all, whose } = heap(fires), part = (i: number) => all.subarray(i * FIRE, i * FIRE + FIRE), torn = Array.from({ length: fires }, (_, i) => i).filter(i => { const one = part(i); for (let k = 2; k < 2 + one[0] * 12; k += 12) if (one[k] === CRACK) return true; return false; });
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        // Cracks lie in the ground, under the flames.
+        if (torn.length) { lay(cracks); for (const i of torn) { const one = part(i); gl.uniform4fv(cracks.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(cracks.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CRACKS * one[0]); } }
+        lay(burn);
+        for (let i = 0; i < fires; i++) { const one = part(i); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
       // The water of all dragons lies over the picture too. Its shader counts places from the soles of whoever throws it.
