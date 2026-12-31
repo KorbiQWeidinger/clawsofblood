@@ -109,6 +109,6 @@ const Collection = (() => {
     /** 0 offline, 1 online. */
     get side() { return side; }, settle,
     /** Another player goes on here. */
-    forget() { Saved.set(OWED, ''); Forms.fell(); },
+    forget() { Saved.set(OWED, ''); Forms.forget(); },
   };
 })();
