@@ -37,8 +37,9 @@ priv fn Side.frame(mut s: Side, from: [Side], at: u64, late: u64) {
     s.me.rest(d)
     if s.me.alive() {
         let fly = s.strikes.step(mut s.bird, d)
-        s.me.shield.rise(s.strikes.now)
-        if fly > 0.0 { s.bird.step(hoozap_moves.Wish { flap: 0.4 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, fly) }
+        s.me.rises(s.strikes.now)
+        // Whoever is on the ground stands still here.
+        if fly > 0.0 && s.bird.on != .Ground { s.bird.step(hoozap_moves.Wish { flap: 0.4 }, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 0.0, ahead: [0.0; 6] }, fly) }
     } else if !s.fell {
         s.fell = true
         s.mail.push((at + late, told_fall(s.me.by)))
@@ -126,6 +127,40 @@ test "what a dragon hits is hit on the other's screen too, above it and below it
             }
             // The pool lies on the ground, far below these two, and a ring passes over or under whoever is not as high as it.
             assert same >= 10 && (hits >= 8 || kind == puddrake_moves.WHIRLPOOL || kind == puddrake_moves.RING_WAVE && down != 0.0)
+        }
+    }
+}
+
+test "what Magmole hits is hit on the other's screen too, and his shell stands on both" {
+    for kind in [magmole_moves.ROCK_TOSS, magmole_moves.BURROW, magmole_moves.QUAKE] {
+        for late in [3u64, 9] {
+            let (same, hits): (u32, u32) = (0, 0)
+            for k in 0..12u64 {
+                let two = sides(5.0)
+                for i in 0..2 {
+                    two[i].level = 40
+                    dress(mut two[i].bird, 15)
+                    let (x, z) = (PLAIN.0, PLAIN.1 - (i * 5).to_f64())
+                    two[i].bird = hoozap_moves.Bird { x, y: under(x, 60.0, z).to_f64() + two[i].bird.body().stand().to_f64(), z, speed: 0.0, on: .Ground, ..two[i].bird }
+                }
+                run(mut two, 0, 40, late)
+                // The other one lies in his shell now and then.
+                let shell = k % 3 == 0
+                if shell { assert two[1].asks(magmole_moves.BASALT_SHELL, 40, late, hoozap_moves.Wish {}) }
+                run(mut two, 40, 30, late)
+                two[0].strikes.now.mark += k
+                assert two[0].asks(kind, 70, late, hoozap_moves.Wish {})
+                let guess: i32 = 100
+                for t in 0..150u64 {
+                    run(mut two, 70 + t, 1, late)
+                    guess = std.num.min(guess, two[0].others.all[0].me.health)
+                }
+                let lost = 100 - two[1].me.health
+                if lost > 0 { hits += 1 }
+                if (100 - guess - lost).abs() <= 1 { same += 1 }
+                if shell { assert lost < 12 }
+            }
+            if same < 11 || hits < 6 { assert "$kind late $late: $hits hits, $same the same" == "" }
         }
     }
 }
