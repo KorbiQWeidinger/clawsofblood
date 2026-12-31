@@ -62,8 +62,23 @@ pub struct Cut {
     pub left: f32 = 0.0
 }
 
+/// A bead of the spray: a ball that is thrown and falls. `u` and `v` are how fast it goes to the side and down.
+@derive(Copy)
+pub struct Bead {
+    pub x: f32
+    pub y: f32
+    pub u: f32
+    pub v: f32
+    pub r: f32
+}
+/// How many there can be, and how fast the spray gets heavy.
+pub const BEADS: u64 = 24
+priv const RAINS: f32 = 13.0
+
 pub struct Drop {
     pub pieces: Vec<Piece>
+    /// What a cut and a tear throw around.
+    pub spray: Vec<Bead>
     /// The radius of the claw's tip squared, how much blood should hang there and how much of it flows in every second.
     pub tip: f32
     pub want: f32
@@ -302,7 +317,7 @@ pub fn hang(tip: f32, volume: f32) -> Drop {
     let p = Piece { y, side: Vec.filled<f32>(n + 1, 0.0), down: Vec.filled<f32>(n + 1, 0.0), along: Vec.filled<f32>(n + 1, 0.0), full, held: true, age: 0.0 }
     let pieces: Vec<Piece> = []
     pieces.push(p)
-    Drop { pieces, tip: tip * tip, want: volume, flow: 0.0, hand: Hand {}, cut: Cut {}, torn: 0 }
+    Drop { pieces, spray: [], tip: tip * tip, want: volume, flow: 0.0, hand: Hand {}, cut: Cut {}, torn: 0 }
 }
 
 /// Lets `dt` seconds pass.
@@ -331,6 +346,16 @@ pub fn Drop.step(mut d: Drop, dt: f32) {
         d.cut.left = std.f32.max(0.0, d.cut.left - h * steps.to_f32())
         d.tear()
     }
+    let rain: Vec<Bead> = []
+    for i in 0..d.spray.len() {
+        let b = d.spray[i]
+        b.v += RAINS * left
+        b.u *= 1.0 - 0.9 * left
+        b.x += b.u * left
+        b.y += b.v * left
+        if b.y < GONE { rain.push(b) }
+    }
+    d.spray = rain
     // Those that are gone, and what is too little to be seen.
     let all: Vec<Piece> = []
     for i in 0..d.pieces.len() { if i == 0 || d.pieces[i].top() < GONE && d.pieces[i].volume() > NOTHING { all.push(d.pieces[i].clone()) } }
@@ -355,10 +380,47 @@ priv fn Drop.tear(mut d: Drop) {
         d.pieces[i] = settled(move above)
         d.pieces.push(settled(move below))
         if p.held {
+            // The last threads of the neck snap back as a few beads.
+            d.throw(5, p.y[at], smooth(p, at), 0.0, 0.3, 1.6)
             d.torn += 1
             d.cut.left = 0.0
             d.hand.on = false
         }
+    }
+}
+
+/// How far the middle is to the side at place `at`.
+priv fn smooth(p: Piece, at: u64) -> f32 { p.side[at] }
+
+/// A number between 0 and 1 that looks like chance and is always the same for the same `n`.
+priv fn any(n: u32) -> f32 {
+    let a = std.f32.sin(n.to_f32() * 12.9898 + 4.1) * 43758.547
+    a - std.f32.floor(a)
+}
+
+/// Throws `many` beads from a place, along a way and to all sides of it.
+priv fn Drop.throw(mut d: Drop, many: u32, y: f32, x: f32, u: f32, v: f32, wide: f32) {
+    for i in 0..many {
+        if d.spray.len() >= BEADS { return }
+        let n = i * 5 + d.torn * 97 + many * 13
+        // Most are small and fast, a few are large and slow.
+        let r = 0.016 + 0.062 * any(n) * any(n) * any(n)
+        let fast = (0.35 + 0.95 * any(n + 1)) * (1.15 - 6.0 * r)
+        d.spray.push(Bead { x: x + (any(n + 2) - 0.5) * 0.2, y: y + (any(n + 3) - 0.5) * 0.10, u: u * fast + (any(n + 4) - 0.5) * wide, v: v * fast - any(n + 2) * wide, r })
+    }
+}
+
+/// Cuts through the hanging blood at the height `y`. `u` and `v` are how fast the blade went to the side and down: it takes
+/// blood along, and pushes the drop.
+pub fn Drop.sever(mut d: Drop, y: f32, u: f32, v: f32) {
+    d.cut = Cut { y, left: CUTS }
+    let p = d.pieces[0].clone()
+    let k: u64 = 0
+    while k + 1 < p.count() && p.y[k + 1] < y { k += 1 }
+    d.throw(15, y, p.side[k] + std.f32.sqrt(p.wide(k)) * 0.7 * std.f32.clamp(u, -1.0, 1.0), u, v, 2.6)
+    for i in 1..p.along.len() {
+        let q = (p.y[i] - y) / 0.4
+        d.pieces[0].along[i] += 0.45 * u * std.f32.exp(-q * q)
     }
 }
 

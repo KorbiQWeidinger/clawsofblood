@@ -51,7 +51,7 @@ const Look = (() => {
   const blood = (traits: ArrayLike<number>) => {
     const t = traits, grey = t[15], [r, g, b] = [.10, .74, 1], [, , hue] = toLch([0, 1, 2].map(k => Math.max(0, t[20 + k] * (g - r) + t[24 + k] * (b - r))) as Rgb);
     if (grey > 2) return { clears: [1, .72, .20] as Rgb, body: [.62, .33, .05] as Rgb, metal: 1 };
-    if (grey < .7) return { clears: over([.42, .42, .46], .45, toRgb([.75, .16, hue])), body: over([.022, .020, .026], .90, toRgb([.75, .16, hue])), metal: 0 };
+    if (grey < .7) return { clears: over([.30, .27, .29], .62, toRgb([.75, .16, hue])), body: over([.012, .010, .013], .95, toRgb([.75, .16, hue])), metal: 0 };
     return { clears: toRgb([.68, .20, hue]).map(v => Math.max(.10, v)) as Rgb, body: toRgb([.33, .15, hue]), metal: 0 };
   };
 

@@ -22,7 +22,7 @@ const Menu = (() => {
   const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement, body = $('page'), back = $('back') as HTMLButtonElement;
   const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : ''); } catch { /* A page without storage forgets it. */ } };
   const pages: MenuPage[] = [], places: Record<string, string> = {}, { button: make } = Look;
-  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, heart: HTMLButtonElement;
+  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, heart: HTMLButtonElement, title: HTMLElement;
   const glide = Look.glide(menu, true);
 
   // Pieces of a page
@@ -77,7 +77,7 @@ const Menu = (() => {
       const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
       // With keys and a controller the drop is severed like a button is pressed. A finger and the mouse cut the blood itself, see drop.ts.
       heart = make('heart', ''); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); }); heart.setAttribute('aria-label', 'Another creature');
-      page.append(heart, who(), pane(
+      page.append(heart, title = who(), pane(
         ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; if (p.key === 'creature' && Collection.strength().points) b.append(Object.assign(document.createElement('em'), { textContent: String(Collection.strength().points) })); return b; }), assets,
       ));
     },
@@ -206,10 +206,11 @@ const Menu = (() => {
     /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture: in the middle of the drop. */
     front() {
       const dock = body.firstElementChild;
-      if (menu.open && dock && now === 'home') {
+      if (menu.open && dock) {
         const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3;
-        if (beside) Drop.hang(0, 0, r.left, innerHeight); else Drop.hang(0, 0, innerWidth, r.top);
-        const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` });
+        const main = now === 'home'; if (beside) Drop.hang(0, 0, r.left, innerHeight, main); else Drop.hang(0, 0, innerWidth, r.top, main);
+        // The name goes with the old one and comes with the new one.
+        if (main) title.style.opacity = String(Drop.clear); const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` });
       }
       Drop.chosen = menu.open && now === 'home' && heart.classList.contains('on'); return Drop.out ? { k: Drop.out, ...Drop.free } : null;
     },

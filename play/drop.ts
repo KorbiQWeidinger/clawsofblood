@@ -20,7 +20,7 @@ const Drop = (() => {
   type Picture = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number }; const pictures: (Picture | undefined)[] = []; let live = 0;
   let chosen = 0, picked = false, out = 0, time = 0, torn = 0, murk = 0, waits = 0, full = true, blood: Blood = { clears: [.93, .12, .1], body: [.42, .01, .02], metal: 0 };
   /** The free part of the page, and where the drop hangs in it, in points of the page. */
-  let rest = { x: 0, y: 0, unit: 100 }, before = { middle: [0, 0] as [number, number], unit: 100, blood };
+  let rest = { x: 0, y: 0, unit: 100 }, goes = rest, shade = 0, dark = 0, before = { middle: [0, 0] as [number, number], unit: 100, blood };
 
   const picture = (i: number, w: number, h: number) => {
     const old = pictures[i]; if (old && old.w === w && old.h === h) return old; if (old) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.f); }
@@ -39,18 +39,18 @@ const Drop = (() => {
   // ---- the finger
 
   /** The way of the finger: whether it came from outside, and where it is. */
-  let way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
+  let open = false, way: { id: number; holds: boolean; at: [number, number]; from: [number, number]; since: number } | null = null;
   let tugs = 0;
-  const sever = (at = -1) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) x.drops_cut(id, at); else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
+  const sever = (at = -1, u = 4.5, v = 1.2) => { if (!ready || out < .9 || murk > .3) return; if (game.free()) x.drops_cut(id, at, u, v); else { x.drops_hold(id, 1, 0, 1.3); x.drops_hold(id, 2, .5, 1.3); tugs = .16; } };
   const down = (e: PointerEvent) => {
-    if (!ready || out < .9 || way || (e.target as Element).closest('button:not(.heart),a,input,textarea,.pane')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
+    if (!ready || !open || out < .9 || way || (e.target as Element).closest('button:not(.heart),a,input,textarea,.pane')) return; const at = units(e.clientX, e.clientY), holds = drops.touches(...at);
     way = { id: e.pointerId, holds, at, from: at, since: performance.now() }; if (holds) x.drops_hold(id, 1, at[0], at[1]);
   };
   const move = (e: PointerEvent) => {
     if (!way || e.pointerId !== way.id) return; const at = units(e.clientX, e.clientY), [a, b] = way.at;
     if (way.holds) game.free() ? x.drops_hold(id, 2, at[0] - way.from[0], at[1]) : x.drops_hold(id, 2, Math.max(-.5, Math.min(.5, at[0] - way.from[0])), Math.min(at[1], way.from[1] + .1));
     // From the outside through its middle: that is a cut, at the height where it goes through.
-    else if (a * at[0] < 0 || Math.abs(at[0]) < .02) { const y = b + (at[1] - b) * (a / ((a - at[0]) || 1)); if (y > 0 && y < drops.end) sever(y); }
+    else if (a * at[0] < 0 || Math.abs(at[0]) < .02) { const y = b + (at[1] - b) * (a / ((a - at[0]) || 1)); const u = at[0] - a, v = at[1] - b, fast = 5.5 / (Math.hypot(u, v) || 1); if (y > 0 && y < drops.end) sever(y, u * fast, v * fast); }
     way.at = at;
   };
   const up = (e: PointerEvent) => {
@@ -64,22 +64,25 @@ const Drop = (() => {
       gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, FULL); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true;
       page.addEventListener('pointerdown', down); page.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel'] as const) page.addEventListener(k, up);
     },
-    /** Hangs it into the free part of the page. */
-    hang(left: number, top: number, wide: number, high: number) {
-      const unit = Math.max(40, Math.min(wide * .43, high / (CLAW + LONG))); rest = { x: left + wide / 2, y: top + (high - (CLAW + LONG) * unit) / 2 + CLAW * unit, unit };
+    /** Hangs it into the free part of the page. Without room for it, it fades into the dark behind the page. `cuts` is whether it can be severed there. */
+    hang(left: number, top: number, wide: number, high: number, cuts: boolean) {
+      open = cuts; dark = high < 200 ? 1 : 0; if (dark) return;
+      const unit = Math.max(40, Math.min(wide * .43, high / (CLAW + LONG))); goes = { x: left + wide / 2, y: top + (high - (CLAW + LONG) * unit) / 2 + CLAW * unit, unit };
     },
     /** Where it is on the page: left, top, width and height. */
-    get box() { const { x, y, unit } = rest; return [x - .9 * unit, y, 1.8 * unit, 2.6 * unit]; },
+    get box() { const { x, y, unit } = goes; return [x - .9 * unit, y, 1.8 * unit, 2.6 * unit]; },
+    /** How clearly the creature is seen, 0 to 1. */
+    get clear() { return 1 - murk; },
     /** Whether it is selected, as a button is. */
     set chosen(on: boolean) { picked = on; },
     /** The part of the picture the creature has to itself, for `Camera.front`. */
     get free() { const u = rest.unit; return { x: rest.x / innerWidth * 2 - 1, y: 1 - (rest.y + (MID + .08) * u) / innerHeight * 2, wide: 1.8 * u / innerWidth * 2, high: 1.75 * u / innerHeight * 2 }; },
     /** Lets time pass; `shown` is whether the menu is open. */
     step(dt: number, shown: boolean) {
-      if (!ready) return; const was = out; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { way = null; return; }
+      if (!ready) return; const was = out, moves = was > 0 && !calm; out = calm ? +shown : Math.max(0, Math.min(1, out + (shown ? dt / .75 : -dt / .5))); time += dt; const by = moves ? Math.min(1, dt * 9) : 1; rest = { x: mix(rest.x, goes.x, by), y: mix(rest.y, goes.y, by), unit: mix(rest.unit, goes.unit, by) }; shade = mix(shade, dark, by); chosen += (+picked - chosen) * Math.min(1, dt * 9); if (!out) { way = null; return; }
       if (!was) murk = 0; const to = game.blood(), k = was ? Math.min(1, dt * 7) : 1, near = (a: Rgb, b: Rgb) => a.map((v, i) => mix(v, b[i], k)) as Rgb; blood = { clears: near(blood.clears, to.clears), body: near(blood.body, to.body), metal: mix(blood.metal, to.metal, k) };
       // What is new is murky until somebody is there to be seen. Whoever can't be loaded is not waited for for ever.
-      if (tugs > 0 && (tugs -= dt) <= 0 && !way) x.drops_hold(id, 0, 0, 0); if (!full) { waits += dt; full = waits > .75 && game.there() || waits > 9; } murk = full ? Math.max(0, murk - dt / .9) : 1;
+      if (tugs > 0 && (tugs -= dt) <= 0 && !way) x.drops_hold(id, 0, 0, 0); if (!full) { waits += dt; full = waits > .45 && game.there() || waits > 9; } murk = full ? Math.max(0, murk - dt / .6) : 1;
       const t = x.drops_step(id, dt, FULL, 1);
       if (t !== torn) {
         const p = place(); torn = t; way = null;
@@ -95,7 +98,7 @@ const Drop = (() => {
     into(w: number, h: number) { return ready && out > 0 ? picture(live, w, h).f : null; },
     draw(w: number, h: number) {
       const k = w / innerWidth, p = place(), scale = (m: [number, number]): [number, number] => [m[0] * k, m[1] * k], old = pictures[1 - live] ?? pictures[live]!;
-      drops.draw({ w, h, time, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(p.middle), oldMiddle: scale(before.middle), oldUnit: before.unit * k });
+      drops.draw({ w, h, time, x: p.x * k, y: p.y * k, unit: p.unit * k, murk, chosen, shade, out: ease(Math.min(1, out * 1.3)), live: pictures[live]!.t, blood, old: old.t, oldBlood: before.blood, middle: scale(p.middle), oldMiddle: scale(before.middle), oldUnit: before.unit * k });
     },
   };
 })();

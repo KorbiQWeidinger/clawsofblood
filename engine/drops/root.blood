@@ -34,8 +34,6 @@ pub fn step(id: u64, dt: f32, want: f32, flow: f32) -> u32 {
 pub fn hold(id: u64, on: u32, x: f32, y: f32) -> u32 {
     std.hot.try_with_box_mut<Drop, u32>(id) { d =>
         if on == 1 {
-            let k: u64 = 0
-            let _ = k
             d.hand = Hand { on: true, at: std.f32.clamp(y, 0.1, d.pieces[0].end()), x, y }
         }
         if on == 2 && d.hand.on {
@@ -47,14 +45,32 @@ pub fn hold(id: u64, on: u32, x: f32, y: f32) -> u32 {
     } ?? 0
 }
 
-/// Cuts through it at the height `y`, or below 0 at its neck.
+/// Cuts through it at the height `y`, or below 0 at its neck. `u` and `v` are how fast the blade goes to the side and down.
 @export("drops_cut")
-pub fn cut(id: u64, y: f32) -> u32 {
+pub fn cut(id: u64, y: f32, u: f32, v: f32) -> u32 {
     std.hot.try_with_box_mut<Drop, u32>(id) { d =>
         let at = if y < 0.0 { d.neck() } else { y }
         if at > d.pieces[0].end() - 0.12 { return 0 }
-        d.cut = Cut { y: std.f32.max(0.16, at), left: CUTS }
+        d.sever(std.f32.max(0.16, at), std.f32.clamp(u, -7.0, 7.0), std.f32.clamp(v, -7.0, 7.0))
         1
+    } ?? 0
+}
+
+/// Writes the beads of the spray: where each is to the side and down, how fast it goes that way, and its radius. Returns how many.
+@export("drops_spray")
+pub fn spray(id: u64, mut out: [f32]) -> u32 {
+    std.hot.try_with_box<Drop, u32>(id) { d =>
+        let n = d.spray.len()
+        if n * 5 > out.len() { return 0 }
+        for i in 0..n {
+            let b = d.spray[i]
+            out[i * 5] = b.x
+            out[i * 5 + 1] = b.y
+            out[i * 5 + 2] = b.u
+            out[i * 5 + 3] = b.v
+            out[i * 5 + 4] = b.r
+        }
+        n.to_u32()
     } ?? 0
 }
 
