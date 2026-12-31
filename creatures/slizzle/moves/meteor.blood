@@ -1,0 +1,47 @@
+/// Meteor: it rears up and roars at the sky, and a burning rock falls on its target. It hurts everybody near the place, the
+/// further away the less.
+namespace slizzle_moves
+
+pub const METEOR_FACTS: Facts = Facts { place: BLOW, level: 40, cost: 0.50, hurt: 80, reach: 24.0, windup: 1.45, busy: 1.20, lasts: 3.2 }
+/// When it begins to fall, how high up it begins, how thick it is and how far its blow reaches, in metres.
+const FALLS: f32 = 0.55
+const SKY_HIGH: f32 = 14.0
+const SLANT: f32 = 1.1
+const ROCK: f32 = 0.80
+const CRATER: f32 = 3.8
+
+pub fn Attack.meteor_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    let d = std.f32.max(0.0, flat_far(a.at, at) - girth)
+    if just(was, a.time, METEOR_FACTS.windup) && d < CRATER && (at[1] - a.at[1]).to_f32().abs() < CRATER { 1.0 - 0.6 * d / CRATER } else { 0.0 }
+}
+
+pub fn meteor_pose(t: f32) -> Posture {
+    let up = hill(0.0, 0.45, 1.15, 1.6, t)
+    let shock = hill(1.45, 1.52, 1.6, 2.2, t)
+    Posture { high: 0.16 * up - 0.10 * shock, ahead: -0.10 * up, pitch: 0.85 * up - 0.15 * shock, mouth: hill(0.25, 0.5, 1.0, 1.35, t), hood: 0.22 * up, blaze: hill(0.0, 0.5, 1.5, 2.6, t), ring: 0.30 * up, tail: 0.6 * up, lean: 0.04 * up * std.f32.sin(t * 27.0) }
+}
+
+pub fn Attack.meteor_show(a: Attack, mut l: Lights) {
+    let t = a.time
+    let end = METEOR_FACTS.windup
+    let foot = [a.at[0], a.from[1], a.at[2]]
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    l.add(Light { what: SCORCH, strong: hill(0.5, end, 2.2, METEOR_FACTS.lasts, t), time: t, seed: a.seed(), at: foot, size: if t < end { CRATER * 0.55 } else { CRATER * mix(0.55, 1.1, smooth(end, end + 0.3, t)) } })
+    // It comes from behind the snake, over its head.
+    let slant = SKY_HIGH * SLANT
+    let k = (t - FALLS) / (end - FALLS)
+    if k > 0.0 && k < 1.0 {
+        let left = 1.0 - k * (0.55 + 0.45 * k)
+        let n = 1.0 / std.f32.sqrt(1.0 + SLANT * SLANT)
+        l.add(Light { what: BALL, strong: smooth(0.0, 0.12, k), time: t, seed: 100.0 + a.seed(), at: [foot[0] - (sn * slant * left).to_f64(), foot[1] + (SKY_HIGH * left + ROCK * 0.5).to_f64(), foot[2] - (cs * slant * left).to_f64()], size: ROCK, way: [sn * SLANT * n, -n, cs * SLANT * n], more: 6.0 })
+    }
+    if t >= end {
+        let since = t - end
+        let run = CRATER * (1.0 - std.f32.exp(-since * 5.0))
+        let fade = 1.0 - smooth(0.25, 0.95, since)
+        l.add(Light { what: WALL, strong: fade, time: t, seed: a.seed(), at: foot, size: 0.5 + run, way: [0.5, 0.0, 0.0], more: 1.7 * fade })
+        l.add(Light { what: WALL, strong: fade, time: t, seed: a.seed() + 5.0, at: foot, size: 0.3 + run * 0.45, way: [0.18, 0.0, 0.0], more: 3.4 * fade })
+        l.add(Light { what: SPARKS, time: since, seed: a.seed(), at: foot, size: 5.0 })
+        l.add(Light { what: SPARKS, time: since * 0.8, seed: a.seed() + 7.0, at: foot, size: 3.5 })
+    }
+}

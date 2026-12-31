@@ -1,0 +1,116 @@
+/// How a fire snake grows: it sheds its skin in fire, from the snout to the tip of the tail. This is what both steps share:
+/// how it holds itself, rings and pillars of flames round it, and the sparks. When what happens stands in `scorchiss.blood`
+/// and `infernaconda.blood`.
+///
+/// The snake's `rig` is its posture, see creatures/slizzle/rig/spine.blood.
+namespace evolutions
+
+/// How the snake holds itself, the same for both forms, so that they are one body while they change places.
+@derive(Copy)
+priv struct Held {
+    /// How much higher its head is, and how far it reaches forward, in parts of its height.
+    high: f32 = 0.0
+    ahead: f32 = 0.0
+    /// Which way it looks: to its left, up, and leaning.
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    lean: f32 = 0.0
+    /// How much wider than at rest the hood is open; how far the mouth is; how fiercely it burns.
+    hood: f32 = 0.0
+    mouth: f32 = 0.0
+    blaze: f32 = 0.0
+    /// How much larger than at rest the ring of fire behind the last form is. -1 is no ring.
+    ring: f32 = 0.0
+}
+priv fn posture(h: Held) -> [f32; 28] {
+    let rig: [f32; 28] = [0.0; 28]
+    let some: [f32; 11] = [h.high, h.ahead, 0.0, h.yaw, h.pitch, h.lean, h.hood, h.mouth, h.blaze, 0.0, h.ring]
+    for i in 0..11 { rig[4 + i] = some[i] }
+    rig
+}
+
+/// One ring of flames round the snake: how high its foot is, how wide it is, how high its flames are, how strongly it burns
+/// from 0 to 1, and how far the flames lean outward.
+@derive(Copy)
+priv struct Blaze { at: f32 = 0.0, wide: f32 = 1.0, tall: f32 = 0.3, strong: f32 = 0.0, lean: f32 = 0.3 }
+
+/// `fx` for `MOULT`: how strongly sparks gather, the seconds since they burst apart (below 0: not yet), how high and how far
+/// they fly; then how wide the shade under the snake is, for the ground; then three rings.
+priv fn burning(gather: f32, burst: f32, high: f32, far: f32, shade: f32, rings: [Blaze; 3]) -> [f32; 32] {
+    let fx: [f32; 32] = [0.0; 32]
+    fx[0] = gather
+    fx[1] = burst
+    fx[2] = high
+    fx[3] = far
+    fx[5] = shade
+    // No moss on this rock: it is burnt.
+    fx[31] = 1.0
+    for k in 0..3 {
+        let r = rings[k]
+        fx[8 + k * 4] = r.at
+        fx[9 + k * 4] = r.wide
+        fx[10 + k * 4] = r.tall
+        fx[11 + k * 4] = r.strong
+        fx[20 + k * 4] = r.lean
+    }
+    fx
+}
+
+priv fn moult_corners(pass: u32) -> u32 { match pass { 1 => 3 * 160 * 10 * 6, 2 => 220 * 6, _ => 0 } }
+priv fn moult_shader(half: u32) -> str { match half { 2 => FLAMES_V.clone(), 3 => FLAMES_F.clone(), 4 => SPARKS_V.clone(), 5 => SPARKS_F.clone(), _ => "" } }
+
+const FLAMES_V: str = """
+out vec2 vK; flat out vec4 vRing;
+const int ROUND=160, UP=10;
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6, wall=id/(ROUND/2*UP), cell=id%(ROUND/2*UP); ivec2 far=ivec2(cell%(ROUND/2),cell/(ROUND/2));
+  // One looks through these walls, so they are drawn from the back to the front: first the far halves, the widest one before
+  // the others, then the near halves the other way round.
+  int ring=int[6](2,0,1,1,0,2)[wall]; vec4 R=fx[2+ring]; float lean=fx[5+ring].x;
+  int first=int(round(atan(eye.x,eye.z)/6.2832*float(ROUND)))+(wall<3?ROUND/4:-ROUND/4)+2*ROUND;
+  float u=float((first+far.x)%ROUND+(c==1||c==2||c==4?1:0))/float(ROUND), v=float(far.y+(c==2||c==4||c==5?1:0))/float(UP), a=6.2832*u, t=now.x;
+  // Tall flames draw together toward their tips, low ones lean out.
+  float r=R.y+R.z*v*lean+.05*R.y*v*sin(a*3.+t*4.+float(ring)*2.);
+  vec3 p=vec3(sin(a)*r,R.x+R.z*v,cos(a)*r);
+  vK=vec2(u,v); vRing=vec4(R.y,R.z,R.w,float(ring)); gl_Position=R.w>0.?lens*vec4(p,1.):vec4(2.,2.,2.,1.);
+}
+"""
+
+const FLAMES_F: str = """
+in vec2 vK; flat in vec4 vRing; out vec4 o;
+float licks(vec2 p){ return vn(p)*.6+vn(p*2.3+7.)*.4; }
+void main(){
+  // As many tongues as fit round it, whatever its size. Where the ring closes, its end goes over into its beginning.
+  float t=now.x, v=vK.y, many=max(7.,floor(vRing.x*6.2832/max(.15,vRing.y*.17))), x=vK.x*many, own=vRing.w*31., w=smoothstep(many-2.,many,x), tall=vRing.y/max(.2,vRing.y*.22);
+  float h=mix(licks(vec2(x+own,t*1.9)),licks(vec2(x-many+own,t*1.9)),w), tear=mix(vn(vec2(x*2.+own,v*tall*1.1-t*4.2)),vn(vec2((x-many)*2.+own,v*tall*1.1-t*4.2)),w);
+  float f=(.10+1.15*h)*vRing.z-v-(tear-.5)*(.25+.45*v)*min(1.,v*4.)-.9*smoothstep(.70,1.,v), soft=max(fwidth(f),.02), a=smoothstep(-soft,soft+.05,f); if(a<.004) discard;
+  // Streaks run up in it, so that a high wall is not one flat sheet.
+  float k=x*2.6+own, run=vn(vec2(k,v*tall*.9-t*3.4))*.6+vn(vec2(k*2.7,v*tall*1.7-t*5.))*.4; f*=.42+1.05*run;
+  vec3 c=mix(zap(vec3(0.,.10,.80)),zap(vec3(0.,.72,.55)),smoothstep(.0,.20,f)); c=mix(c,zap(vec3(.22,1.10,.34)),smoothstep(.18,.50,f)); c=mix(c,zap(vec3(.74,1.,.86)),smoothstep(.55,.95,f)*.8);
+  // One can look through it a little, and its foot fades into the ground.
+  a*=.86*smoothstep(0.,.10,v)*min(1.,vRing.z*3.); o=vec4(c*a,a);
+}
+"""
+
+const SPARKS_V: str = """
+out vec2 vK; out float vA;
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); float n=float(id), t=now.x;
+  float a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), d=hash(vec2(n,3.)), e=hash(vec2(n,4.)); vec3 p; float size=.006+.012*e;
+  if(id<100){
+    // They come from all sides, winding up toward it.
+    float s=fract(t*(.35+.25*b)+a), r=mix(1.7,.25,s*s)*fx[0].w, turn=6.2832*d+s*3.5; p=vec3(sin(turn)*r,mix(.02,fx[0].z*(.4+.9*b),s*s),cos(turn)*r); vA=fx[0].x*smoothstep(0.,.2,s)*smoothstep(1.,.85,s);
+  } else {
+    // And fly apart, and fall.
+    float s=fx[0].y-.25*b*b, turn=6.2832*d; vec3 v=vec3(sin(turn)*(.6+1.5*a),.8+2.2*b,cos(turn)*(.6+1.5*a))*fx[0].w; p=vec3(0.,fx[0].z,0.)+v*(1.-exp(-1.8*max(s,0.)))/1.8*1.6-vec3(0.,.55*max(s,0.)*max(s,0.),0.);
+    vA=s>0.?exp(-1.3*s)*(.6+.4*sin(t*30.+n)):0.; size*=1.3;
+  }
+  vec3 right=normalize(vec3(lens[0][0],lens[1][0],lens[2][0])), back=normalize(eye-p), up=cross(back,right); size*=fx[0].w;
+  vK=k; gl_Position=vA>.003?lens*vec4(p+(right*k.x+up*k.y)*size,1.):vec4(2.,2.,2.,1.);
+}
+"""
+
+const SPARKS_F: str = """
+in vec2 vK; in float vA; out vec4 o;
+void main(){ float r=length(vK); if(r>1.) discard; float g=(1.-r)*(1.-r); o=vec4(mix(zap(vec3(0.,.62,.60)),zap(vec3(.6,1.05,.6)),g)*g*vA*2.2,1.); }
+"""

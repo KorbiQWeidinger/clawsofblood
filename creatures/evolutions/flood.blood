@@ -1,0 +1,175 @@
+/// How a water dragon grows: water wells up under it, closes round it, and breaks. This is what both steps share: how the
+/// dragon holds itself, the water on the ground, the globe or the spout round it, and the drops. When what happens stands in
+/// `wavern.blood` and `tsunagon.blood`.
+///
+/// The numbers of the dragon's `rig` are explained in creatures/puddrake/rig/rig.blood.
+namespace evolutions
+
+/// How the dragon holds itself, the same for both forms, so that they are one body while they change places.
+@derive(Copy)
+priv struct Swims {
+    /// Nose up, the neck up, the head up, to its left and tilted, the mouth open from 0 to 1.
+    nose: f32 = 0.0
+    neck: f32 = 0.0
+    head: f32 = 0.0
+    side: f32 = 0.0
+    tilt: f32 = 0.0
+    mouth: f32 = 0.0
+    /// The tail up, how far a wave bends it, and where the wave is.
+    tail: f32 = 0.0
+    sway: f32 = 0.0
+    phase: f32 = 0.0
+    /// The wings folded, and a stroke up; the legs drawn in; the ears spread, or laid back below 0.
+    fold: f32 = 0.0
+    stroke: f32 = 0.0
+    tuck: f32 = 0.0
+    ears: f32 = 0.0
+}
+priv fn swims(h: Swims) -> [f32; 28] {
+    let rig: [f32; 28] = [0.0; 28]
+    rig[1] = h.nose
+    rig[7] = h.neck
+    rig[9] = h.head
+    rig[10] = h.side
+    rig[11] = h.tilt
+    rig[13] = h.mouth
+    rig[14] = h.tail
+    rig[16] = h.sway * 0.6
+    rig[17] = h.phase
+    rig[18] = h.sway
+    rig[20] = h.stroke
+    rig[22] = h.fold
+    rig[23] = 1.0
+    rig[24] = h.tuck
+    rig[27] = h.ears
+    rig
+}
+
+/// The water round the dragon, in metres.
+@derive(Copy)
+priv struct Flood {
+    /// What lies on the ground: how wide it is, how much of it is there, how far it has turned, and how strongly it swirls.
+    wide: f32 = 0.0
+    there: f32 = 0.0
+    turned: f32 = 0.0
+    swirl: f32 = 0.0
+    /// A wave that runs out over it: how far it has come and how high it is.
+    crest: f32 = 0.0
+    high: f32 = 0.0
+    /// What stands round the dragon: 0 a globe, 1 a spout. How wide it is, how high its middle, or the top of the spout, is,
+    /// how far it has risen from 0 to 1, how far it has torn apart from 0 to 1, and how much it wobbles.
+    spout: f32 = 0.0
+    round: f32 = 1.0
+    top: f32 = 1.0
+    risen: f32 = 0.0
+    torn: f32 = 0.0
+    wobble: f32 = 0.0
+    /// The drops: how many climb round it, and the seconds since they flew apart (below 0: not yet).
+    climb: f32 = 0.0
+    burst: f32 = -1.0
+    /// How wide the shade under the dragon is, for the ground.
+    shade: f32 = 0.5
+}
+priv fn flooded(f: Flood) -> [f32; 32] {
+    let fx: [f32; 32] = [0.0; 32]
+    let some: [f32; 15] = [f.wide, f.there, f.turned, f.high, f.crest, f.shade, f.swirl, f.wobble, f.round, f.top, f.risen, f.torn, f.spout, f.burst, f.climb]
+    for i in 0..15 { fx[i] = some[i] }
+    fx
+}
+
+/// The water on the ground, and two walls of what stands round the dragon; then the drops.
+priv fn flood_corners(pass: u32) -> u32 { match pass { 1 => (96 * 40 + 2 * 96 * 48) * 6, 2 => 420 * 6, _ => 0 } }
+priv fn flood_shader(half: u32) -> str { match half { 2 => WATERS_V.clone(), 3 => WATERS_F.clone(), 4 => DROPS_V.clone(), 5 => DROPS_F.clone(), _ => "" } }
+
+const WATERS_V: str = """
+out vec3 vW; out vec3 vN; out vec2 vK; flat out int vWall;
+const int ROUND=96, UP=48, OUT=40;
+// How high the water on the ground is at the distance r. Behind the brim of the rock it runs down.
+float lies(vec2 p){
+  float r=length(p), k=(r-fx[1].x)/.17, wave=fx[0].w*exp(-k*k*(k>0.?2.2:.6)), a=atan(p.x,p.y);
+  return .014+wave*(.82+.18*sin(a*5.+fx[1].x*3.))+.012*sin(r*26.-now.x*7.)*fx[0].y*smoothstep(0.,.5,fx[0].x)+.05*fx[1].z*r*r*(.6+.4*sin(a*2.-fx[0].z*2.+r*6.))-1.5*pow(max(0.,r-1.42),1.6);
+}
+// What stands round it: u round it, v from its foot to its top.
+vec3 stands(float u,float v){
+  float a=6.2832*u, t=now.x, w=fx[1].w; vec3 q;
+  { float b=3.14159*v, s=sin(b), y=-cos(b), n=sin(a*2.+t*3.1)*s*.5+sin(a*3.-t*2.3+v*7.)*.35+sin(v*9.-t*4.2)*.5; float r=fx[2].x*(1.+w*.07*n)*(1.+.5*fx[2].w); q=vec3(sin(a)*s*r,fx[2].y+y*r*(1.-.05*w*sin(t*3.7)),cos(a)*s*r); q.y=max(q.y,.02); }
+  float twist=a+v*2.4-t*2.6, r=fx[2].x*(.80+.42*v*v+.34*pow(1.-v,5.))*(1.+.05*sin(twist*3.)+.04*sin(twist*5.+t*2.))*(1.+.7*fx[2].w);
+  vec3 s=vec3(sin(a)*r+.07*sin(v*4.-t*2.1)*v,v*fx[2].y*(1.-.75*fx[2].w),cos(a)*r+.07*cos(v*3.7-t*2.4)*v);
+  return mix(q,s,fx[3].x);
+}
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.);
+  vK=vec2(0.); vN=vec3(0.,1.,0.); vW=vec3(0.); gl_Position=vec4(2.,2.,2.,1.);
+  if(id<ROUND*OUT){
+    if(fx[0].y<=0.) return; vWall=0;
+    float u=(float(id%ROUND)+k.x)/float(ROUND)*6.2832, v=(float(id/ROUND)+k.y)/float(OUT); vec2 d=vec2(sin(u),cos(u)), p=d*v*fx[0].x;
+    vW=vec3(p.x,lies(p),p.y); float e=.02; vN=normalize(vec3(lies(p-vec2(e,0.))-lies(p+vec2(e,0.)),2.*e,lies(p-vec2(0.,e))-lies(p+vec2(0.,e)))); vK=vec2(v,u);
+  } else {
+    if(fx[2].z<=0.||fx[2].w>=1.) return;
+    // One looks through it, so its far side is drawn before its near one.
+    int n=id-ROUND*OUT, wall=n/(ROUND*UP), cell=n%(ROUND*UP); vWall=1+wall;
+    float u=(float(cell%ROUND)+k.x)/float(ROUND), v=(float(cell/ROUND)+k.y)/float(UP), e=.004;
+    vec3 p=stands(u,v), du=stands(u+e,v)-stands(u-e,v), dv=stands(u,min(1.,v+e))-stands(u,max(0.,v-e)), m=cross(du,dv);
+    vN=length(m)>1e-9?normalize(m):vec3(0.,v>.5?1.:-1.,0.); vec3 mid=vec3(0.,fx[3].x>.5?p.y:fx[2].y,0.); if(dot(vN,p-mid)<0.) vN=-vN;
+    vW=p; vK=vec2(u,v);
+  }
+  gl_Position=lens*vec4(vW,1.);
+}
+"""
+
+const WATERS_F: str = """
+in vec3 vW; in vec3 vN; in vec2 vK; flat in int vWall; out vec4 o;
+float ripples(vec2 p){ return vn(p)*.6+vn(p*2.2+5.)*.4; }
+void main(){
+  vec3 n=normalize(vN), v=normalize(eye-vW); float t=now.x, a, foam=0.; vec2 q;
+  if(vWall==0){
+    // It ends in lobes, with a bright rim, and its lines wind round the middle while it swirls.
+    float r=length(vW.xz), turn=atan(vW.x,vW.z)+fx[0].z-r*2.2*fx[1].z; q=vec2(sin(turn),cos(turn))*r*4.5;
+    float end=fx[0].x*(.80+.20*vn(vec2(sin(vK.y),cos(vK.y))*2.6+3.))-r; if(end<0.) discard;
+    float up=fx[0].w*exp(-pow((r-fx[1].x-.02)/.09,2.)); foam=smoothstep(.05,0.,end)*.55+smoothstep(.13,.42,up*(.25+1.1*ripples(q*3.+t)))*.85;
+    a=fx[0].y*(.62+.3*smoothstep(.04,.2,up)); n=normalize(n+vec3(ripples(q*2.+t*.6)-.5,0.,ripples(q*2.+9.-t*.5)-.5)*.5);
+  } else {
+    float side=dot(n,v); if((vWall==1)==(side>0.)) discard; n*=side<0.?-1.:1.;
+    bool spout=fx[3].x>.5; q=spout?vec2(vK.x*9.+vK.y*3.4-t*2.2,vK.y*2.2-t*1.4):vec2(vK.x*8.,vK.y*5.-t*.9);
+    // The seam where it closes is hidden by blending into its beginning.
+    float many=spout?9.:8., w=smoothstep(.85,1.,vK.x), k=mix(ripples(q*2.),ripples((q-vec2(many,0.))*2.),w), fine=mix(ripples(q*vec2(3.,5.)),ripples((q-vec2(many,0.))*vec2(3.,5.)),w);
+    // It climbs in tongues and tears into rags.
+    float edge=fx[2].z*(spout?1.10:1.25)-vK.y-.24*k; if(edge<0.) discard; float rag=k*.7+fine*.3-fx[2].w*1.15+.08; if(fx[2].w>0.&&rag<0.) discard;
+    foam=smoothstep(.09,.0,edge)*(spout?1.:1.-smoothstep(.97,1.,fx[2].z))*.9+(fx[2].w>0.?smoothstep(.10,0.,rag)*.9:0.)+smoothstep(.60,.86,k)*(spout?.75:.16)+smoothstep(.12,.0,vK.y)*(spout?.5:.0);
+    n=normalize(n+(vec3(k,fine,k)-.5)*.35); a=(spout?.34:.16)*(1.-.4*fx[2].w);
+  }
+  float face=clamp(abs(dot(n,v)),0.,1.), rim=pow(1.-face,2.6), lines=pow(1.-abs(ripples(q*1.6+vec2(0.,t*.5))*2.-1.),9.);
+  vec3 deep=zap(vec3(.010,.19,.30)), mid=zap(vec3(.05,.50,.62)), pale=vec3(.80,.97,1.);
+  vec3 c=mix(deep,mid,.30+.70*face*vn(q))+mid*lines*.55+zap(vec3(.10,.62,.86))*now.y*.45;
+  float shine=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.45,.8,.45)))),vWall==0?42.:260.);
+  foam=clamp(foam,0.,1.); c=mix(c,mix(mid,pale,.55+.45*foam),clamp(foam+rim*.55,0.,1.))+pale*shine*.9;
+  a=clamp(a+rim*.55+foam*.75+shine+lines*.16,0.,.96)*(vWall==1?.7:1.); o=vec4(c*a,a);
+}
+"""
+
+const DROPS_V: str = """
+out vec2 vK; out float vA; out float vBig;
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); float n=float(id), t=now.x;
+  float a=hash(vec2(n,1.)), b=hash(vec2(n,2.)), d=hash(vec2(n,3.)), e=hash(vec2(n,4.)), size=.006+.020*e*e*e; vec3 p, go;
+  float wide=fx[2].x, top=fx[3].x>.5?fx[2].y:fx[2].y+wide;
+  if(id<140){
+    // They come loose from the water on the ground and climb, winding round it.
+    float s=fract(t*(.28+.3*b)+a), turn=6.2832*d+s*(2.+4.*fx[3].x); float r=wide*(1.12+.35*e)*(1.-.25*s); p=vec3(sin(turn)*r,.03+s*top*(.5+.6*b),cos(turn)*r); go=vec3(cos(turn),.9,-sin(turn))*.4; vA=fx[3].z*smoothstep(0.,.1,s)*smoothstep(1.,.75,s);
+  } else {
+    // Where the water breaks they fly apart, rise a little and fall.
+    float s=fx[3].y-.12*b, turn=6.2832*d, y=mix(.1,top,b); vec3 v=vec3(sin(turn)*(1.+1.5*a),.6+2.6*e*b,cos(turn)*(1.+1.5*a)); s=max(s,0.);
+    p=vec3(sin(turn)*wide,y,cos(turn)*wide)+v*s*.9-vec3(0.,3.1*s*s,0.); go=v*.9-vec3(0.,6.2*s,0.); size*=1.25;
+    vA=fx[3].y>.12*b&&(p.y>.02||length(p.xz)>1.8)?exp(-.75*s)*smoothstep(2.6,1.6,s):0.;
+  }
+  // A quick drop is drawn long along its way.
+  vec3 right=normalize(vec3(lens[0][0],lens[1][0],lens[2][0])), back=normalize(eye-p), up=normalize(cross(back,right)); vec2 way=vec2(dot(go,right),dot(go,up)); float fast=length(way); way=fast>.01?way/fast:vec2(0.,1.);
+  vec2 off=way*k.y*(1.+min(1.6,fast*.45))+vec2(way.y,-way.x)*k.x;
+  vK=k; vBig=e; gl_Position=vA>.003?lens*vec4(p+(right*off.x+up*off.y)*size,1.):vec4(2.,2.,2.,1.);
+}
+"""
+
+const DROPS_F: str = """
+in vec2 vK; in float vA; in float vBig; out vec4 o;
+void main(){ float r=length(vK); if(r>1.) discard; float g=exp(-pow(length(vK-vec2(-.3,.35))*2.6,2.)), ring=smoothstep(.45,.9,r)*smoothstep(1.,.88,r); o=vec4((zap(vec3(.02,.24,.32))*(1.-r*.5)+zap(vec3(.10,.50,.60))*ring+vec3(.75,.95,1.)*g)*vA,1.); }
+"""

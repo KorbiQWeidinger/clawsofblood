@@ -44,7 +44,7 @@ const reader = (x: BloodModule) => { const at = (x.blood_alloc(65536, 16) >>> 0)
 /** `ni` and `nh` count the corners of the bird and of his shine. From `under` on come his long feathers and his skin, from `skin` on only his skin. */
 type Shape = { mesh: WebGLVertexArrayObject; ni: number; nh: number; nv: number; under: number; skin: number; ms: number; /** How far he reaches to the side, down and up, in units of his mesh. */ box: Vec3 };
 /** `old`: he is the one who goes. `tall`: how much taller than his mesh he is drawn. `aura`: only his glow, blown up by this much. `detail`: 0 is all of him, 1 has a quarter of the triangles, 2 a tenth. */
-type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number; detail?: number };
+type More = { old?: boolean; part?: number; surge?: number; tall?: number; aura?: number; detail?: number; /** The way a snake came, see creatures/slizzle/rig/spine.blood: more numbers behind its pose. */ way?: Float32Array };
 type Form = {
   name: string;
   grow(seed: number, detail?: number): Shape;
@@ -52,43 +52,56 @@ type Form = {
   kin(seed: number): Float32Array;
   /** Draws him solid, or only the shine that is added at the end. */
   draw(l: Lens, s: Stance, seed: number, time: number, shine: boolean, more?: More): void;
+  /** All joints of a body that has more of them than `rig` holds, two vec4 each, in metres from its feet. */
+  joints(s: Stance, time: number, way?: Float32Array): Float32Array | null;
   /** The storm sky behind everything. */
   sky(l: Lens): void;
 };
 
+/** Later forms that grow from the package of the first of their line: that package, and which of its forms they are. The doors
+ *  are the package's then: `NAME_build_form` takes ten times the form on top of `detail`, and the shaders get it as `stage`. */
+const GROWN_FROM: Record<string, [from: string, stage: number]> = { scorchiss: ['slizzle', 1], infernaconda: ['slizzle', 2], wavern: ['puddrake', 1], tsunagon: ['puddrake', 2] };
+/** Which form of its line it is, counted from 0, if the line shares a package. */
+const stageOf = (name: string) => GROWN_FROM[name]?.[1] ?? 0;
+/** The module that holds a form. */
+const moduleOf = (name: string) => GROWN_FROM[name]?.[0] ?? name;
+
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, joltlynx: 1.5 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, slizzle: 0, scorchiss: 0, infernaconda: 0, puddrake: 1.35, wavern: 1.65, tsunagon: 1.65, joltlynx: 1.5 };
 
-/** Forms whose shine also holds see-through cloud. It is laid over the picture, where the shine of the others is only added. */
-const VEILED = ['thunderhoo'];
+/** Forms whose shine also holds see-through cloud, flames or water. It is laid over the picture, where the shine of the others is only added. */
+const VEILED = ['thunderhoo', 'slizzle', 'scorchiss', 'infernaconda', 'tsunagon'];
 
-// A door a creature may have on top of Hoozap's:
+// Two doors a creature may have on top of Hoozap's:
 //   NAME_bones(stage, pose, 36, time, out, floats)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and
 //     returns how many vec4 it wrote. The shaders get them as `bones`. For bodies with more joints than fit into `rig`.
+//   NAME_box(stage, out, 3)  how far it reaches to the side, down and up when it stands, if its mesh does not say so.
 
 /** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
 const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {
-  const x = (await WebAssembly.instantiate(bytesOf(FORMS[name]), {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>;
+  const x = (await WebAssembly.instantiate(bytesOf(FORMS[moduleOf(name)]), {})).instance.exports as unknown as BloodModule & Record<string, (...a: number[]) => number>;
   x.__wasm_call_ctors?.();
+  const [from, stage] = GROWN_FROM[name] ?? [name, 0];
   const WORDS = 8, CAP = 2500000, room = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const outAt = room<Uint32Array>(CAP * 4), countAt = room<Uint32Array>(12), kinAt = room<Float32Array>(112), read = reader(x);
-  const text = (id: number) => read((at, n) => x[`${name}_shader`](id, at, n));
+  const text = (id: number) => read((at, n) => x[`${from}_shader`](id, at, n));
   const own = (half: 0 | 1) => { const t = text(half); return wrap ? t.replace('void main(){', 'void body_(){') + wrap[half] : t; };
   // `mask` only marks how near his skin is.
   const bird = programOf(gl, own(0), own(1)), mask = programOf(gl, own(0), '#version 300 es\nprecision highp float;\nvoid main(){}'), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
-  const BONES = 512, jointy = `${name}_bones` in x, poseAt = room<Float32Array>(36 * 4), bonesAt = room<Float32Array>(BONES * 4);
-  const jointed = (s: Stance, time: number) => {
+  const BONES = 512, jointy = `${from}_bones` in x, poseAt = room<Float32Array>(144 * 4), bonesAt = room<Float32Array>(BONES * 4);
+  const jointed = (s: Stance, time: number, way?: Float32Array) => {
     if (!jointy) return null;
-    new Float32Array(x.memory.buffer, poseAt, 36).set(s.subarray(Stance.rig, Stance.rig + 36));
-    const n = x[`${name}_bones`](0, poseAt, 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
+    const long = 36 + (way?.length ?? 0), pose = new Float32Array(x.memory.buffer, poseAt, long); pose.set(s.subarray(Stance.rig, Stance.rig + 36)); if (way) pose.set(way, 36);
+    const n = x[`${from}_bones`](stage, poseAt, long, time, bonesAt, BONES * 4); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
   };
   const grown = new Map<string, Shape>(), known = new Map<number, Float32Array>();
   const grow = (seed: number, detail = 0) => {
     const key = `${seed}:${detail}`; let it = grown.get(key); if (it) return it;
-    const t0 = performance.now(); if (!x[`${name}_build_form`](seed, detail, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
+    const t0 = performance.now(); if (!x[`${from}_build_form`](seed, detail + 10 * stage, outAt, CAP, countAt, 3)) throw Error('mesh buffer too small');
     const ms = performance.now() - t0, [nv, ni, nh] = new Uint32Array(x.memory.buffer, countAt, 3), mesh = gl.createVertexArray();
     const at = new Float32Array(x.memory.buffer, outAt, nv * WORDS), box: Vec3 = [0, 0, 0];
     for (let i = 0; i < at.length; i += WORDS) { box[0] = Math.max(box[0], Math.abs(at[i])); box[1] = Math.min(box[1], at[i + 1]); box[2] = Math.max(box[2], at[i + 1]); }
+    if (`${from}_box` in x) { x[`${from}_box`](stage, kinAt, 3); box.splice(0, 3, ...new Float32Array(x.memory.buffer, kinAt, 3)); }
     // What lies on top is drawn first, so that what it hides needs no paint. Kinds up to 2 are skin, up to 5 long feathers and ears.
     const all = new Uint32Array(x.memory.buffer, outAt + nv * WORDS * 4, ni + nh).slice(), kinds = new Uint8Array(x.memory.buffer, outAt, nv * WORDS * 4), order = new Uint32Array(ni + nh), ends = [0, 0]; let n = 0;
     // The tip of a small feather, 11 to 13, lies over the roots of the next ones, so the tips come first.
@@ -106,7 +119,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     gl.enableVertexAttribArray(4); gl.vertexAttribIPointer(4, 2, gl.UNSIGNED_BYTE, WORDS * 4, 24); f(5, 2, gl.UNSIGNED_BYTE, true, 26); f(6, 2, gl.UNSIGNED_SHORT, true, 28);
     gl.bindVertexArray(none); it = { mesh, ni, nh, nv, under: ends[0], skin: ends[1], ms, box }; grown.set(key, it); return it;
   };
-  const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${name}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
+  const kin = (seed: number) => { let k = known.get(seed); if (!k) { x[`${from}_traits`](seed, -1, kinAt, 28); known.set(seed, k = new Float32Array(x.memory.buffer, kinAt, 28).slice()); } return k; };
   const plain = (l: Lens) => { const U = new Float32Array(32); U.set(l.lens); U.set([...l.eye, l.tan * l.aspect, ...l.right, l.tan, ...l.up, l.high, ...l.back, .148 - Math.atan(l.raise * l.tan)], 16); return U; };
   // The same camera as he sees it, in units of his mesh and turned like him.
   const seen = (l: Lens, s: Stance, size: number, tall: number) => {
@@ -121,16 +134,18 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     if (s[Stance.there] <= 0) return;
     // What shines on him goes out while he is all light.
     if (shine && s[Stance.heat] >= 1 && !VEILED.includes(name)) return;
-    const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24); const joints = jointed(s, time);
+    const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24); const joints = jointed(s, time, more.way);
     const wear = ({ p, u }: Program) => {
-    gl.useProgram(p); if (joints) gl.uniform4fv(u('bones'), joints); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
+    gl.useProgram(p); gl.uniform1i(u('stage'), stage); if (joints) gl.uniform4fv(u('bones'), joints); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
     gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
     gl.uniform4fv(u('rig'), rig); gl.uniform4fv(u('feet'), s.subarray(Stance.feet, Stance.feet + 8)); gl.uniform3fv(u('turn'), s.subarray(Stance.head, Stance.head + 3)); gl.uniform2f(u('gaze'), 0, 0);
     gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time); gl.uniform1f(u('aura'), more.aura ?? 0); gl.uniform1f(u('soles'), SOLES[name]);
     };
     gl.bindVertexArray(it.mesh);
     // First his skin without any paint: whatever is behind it is never seen, and most of what a bird costs is paint.
-    if (!shine && !more.aura && s[Stance.there] >= 1 && (more.part ?? -1) < 0) {
+    // Not if a snake is half through its portal: this pass does not know which half to leave out.
+    const cut = jointy && rig.subarray(16, 19).some(v => v !== 0);
+    if (!shine && !cut && !more.aura && s[Stance.there] >= 1 && (more.part ?? -1) < 0) {
       wear(mask); gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
       gl.drawElements(gl.TRIANGLES, it.ni - it.skin, gl.UNSIGNED_INT, it.skin * 4); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
     }
@@ -138,7 +153,7 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   };
   let far: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number } | null = null;
   return {
-    name, grow, kin, draw,
+    name, grow, kin, draw, joints: jointed,
     // Drawn small and stretched. It lies behind everything that is there already.
     sky(l) {
       const [, , W, H] = gl.getParameter(gl.VIEWPORT) as Int32Array, w = Math.max(1, W >> 1), h = Math.max(1, H >> 1);

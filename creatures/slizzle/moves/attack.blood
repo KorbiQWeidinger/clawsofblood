@@ -1,0 +1,179 @@
+/// What all its attacks share: how one begins, goes on and ends, whom it touches, how the snake holds itself, and the lights
+/// it is drawn with. Each attack answers these in a file of its own.
+///
+/// An attack knows nothing of the world. The caller says where its target is and how far the way is free, and lets it hurt
+/// whoever `touch` says. For the portal it is told first where the snake would come out, see fire_portal.blood.
+namespace slizzle_moves
+
+@derive(Copy)
+pub struct Attack {
+    /// Its number in the book, 0 for none, and the seconds since it began.
+    pub kind: u32 = 0
+    pub time: f32 = 0.0
+    /// How many this snake has begun: its flames look different each time.
+    pub mark: u32 = 0
+    /// Where the snake stood when it began, where its mouth was, and which way it looks.
+    pub from: [f64; 3] = [0.0; 3]
+    pub mouth: [f64; 3] = [0.0; 3]
+    pub yaw: f32 = 0.0
+    /// Where it is aimed: the middle of the target.
+    pub at: [f64; 3] = [0.0; 3]
+    /// How far it carries the snake or its fire, in metres.
+    pub far: f32 = 0.0
+    /// The portal: how far away the snake comes out, and whether it stands on that side already.
+    pub by: [f64; 3] = [0.0; 3]
+    pub through: bool = false
+}
+
+/// How the snake holds itself, on top of how it moves. The numbers of rig/spine.blood by name.
+@derive(Copy)
+pub struct Posture {
+    pub high: f32 = 0.0
+    pub ahead: f32 = 0.0
+    pub aside: f32 = 0.0
+    pub yaw: f32 = 0.0
+    pub pitch: f32 = 0.0
+    pub lean: f32 = 0.0
+    pub hood: f32 = 0.0
+    pub mouth: f32 = 0.0
+    pub blaze: f32 = 0.0
+    pub tail: f32 = 0.0
+    pub ring: f32 = 0.0
+}
+
+/// Rises from 0 to 1 between `a` and `b` and falls back between `c` and `d`.
+pub fn hill(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { smooth(a, b, t) * (1.0 - smooth(c, d, t)) }
+
+pub fn flat_far(a: [f64; 3], b: [f64; 3]) -> f32 { let x = (a[0] - b[0]).to_f32(); let z = (a[2] - b[2]).to_f32(); std.f32.sqrt(x * x + z * z) }
+pub fn far(a: [f64; 3], b: [f64; 3]) -> f32 { let y = (a[1] - b[1]).to_f32(); let d = flat_far(a, b); std.f32.sqrt(d * d + y * y) }
+/// The place on the way from `a` to `b`.
+pub fn between(a: [f64; 3], b: [f64; 3], t: f32) -> [f64; 3] { let t = t.to_f64(); [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
+
+/// Where its mouth is while it stands or goes.
+pub fn Snake.mouth(s: Snake) -> [f64; 3] {
+    let f = form(s.stage)
+    let way = s.way()
+    let high = mix(f.rest, f.going, s.out)
+    let ahead = high * mix(0.10, 0.62, s.out) + 0.30
+    [s.x + (way.x * ahead).to_f64(), s.y + high.to_f64(), s.z + (way.z * ahead).to_f64()]
+}
+
+/// Begins attack `kind` at a target in the middle `at`. `free` is how far the way toward it is free: only the lunge needs it.
+pub fn Attack.begin(before: Attack, kind: u32, s: Snake, at: [f64; 3], free: f32) -> Attack {
+    let dx = (at[0] - s.x).to_f32()
+    let dz = (at[2] - s.z).to_f32()
+    let yaw = if dx * dx + dz * dz < 0.01 { s.yaw } else { std.f32.atan2(dx, dz) }
+    let here = [s.x, s.y, s.z]
+    let most = facts(kind).reach
+    let there = far(here, at)
+    // What is out of reach is aimed at as far as it goes.
+    let at = if there > most { between(here, at, most / there) } else { at }
+    Attack { kind, mark: before.mark + 1, from: here, mouth: s.mouth(), yaw, at, far: std.f32.min(most, free) }
+}
+
+/// Whether it still holds the snake, and whether there is still something to see of it.
+pub fn Attack.busy(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).busy }
+pub fn Attack.on(a: Attack) -> bool { a.kind != 0 && a.time < facts(a.kind).lasts }
+
+/// Lets `dt` seconds pass, at most a twentieth of one, and moves the snake if the attack does. While it is busy the snake
+/// goes nowhere by itself.
+pub fn Attack.step(mut a: Attack, mut s: Snake, near: Around, dt: f32) {
+    if !a.on() { return }
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    let was = a.time
+    a.time += dt
+    if !a.busy() { return }
+    // It turns to its target before anything leaves it.
+    if was < facts(a.kind).windup { s.yaw = round_turn(s.yaw + round_turn(a.yaw - s.yaw) * ease(16.0, dt)) }
+    s.spin = 0.0
+    match a.kind {
+        BLAZE_LUNGE => a.lunge_step(mut s, near, was),
+        FIRE_PORTAL => a.portal_step(mut s, near, was),
+        _ => {
+            s.speed = s.speed * (1.0 - ease(9.0, dt))
+            s.slide(std.f32.min(s.speed * dt, std.f32.max(0.0, near.free[1] - SHY)), near.ground)
+            // It stays as it lies: attacks are too short to coil up in.
+            s.still = std.f32.min(s.still, if s.out > 0.5 { 0.5 } else { 9.0 })
+        },
+    }
+    if a.kind == BLAZE_LUNGE || a.kind == FIRE_PORTAL { s.still = 0.0 }
+    s.settle(near.ground, dt)
+}
+
+/// How much of its `hurt` it does between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
+/// `girth` thick, from 0 to 1.
+pub fn Attack.touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    match a.kind {
+        EMBER_SPIT => a.spit_touch(was, at, girth),
+        BLAZE_LUNGE => a.lunge_touch(was, at, girth),
+        HEAT_WAVE => a.wave_touch(was, at, girth),
+        ERUPTION => a.eruption_touch(was, at, girth),
+        FLAME_BREATH => a.breath_touch(was, at, girth),
+        METEOR => a.meteor_touch(was, at, girth),
+        _ => 0.0,
+    }
+}
+/// Whether the moment `at` lies in what has just passed.
+pub fn just(was: f32, now: f32, at: f32) -> bool { was < at && now >= at }
+
+pub fn Attack.posture(a: Attack) -> Posture {
+    if !a.on() { return Posture {} }
+    let t = a.time
+    match a.kind {
+        EMBER_SPIT => spit_pose(t),
+        BLAZE_LUNGE => lunge_pose(t),
+        HEAT_WAVE => wave_pose(t),
+        ERUPTION => eruption_pose(t),
+        FIRE_PORTAL => portal_pose(t),
+        FLAME_BREATH => breath_pose(t),
+        METEOR => meteor_pose(t),
+        _ => Posture {},
+    }
+}
+
+/// The lights of an attack: a list of simple fires, each with twelve numbers. Mirrored in `fire.blood`, which draws them.
+pub const LIGHTS: u64 = 12
+pub const LIGHT: u64 = 12
+/// A wall of flames in a ring on the ground: how wide, how high, how far it leans out.
+pub const WALL: f32 = 1.0
+/// A ring of fire that stands upright, with a veil inside. It looks along `way`.
+pub const GATE: f32 = 2.0
+/// A ball that flies along `way`, with a tail of `more` metres. A `seed` from 100 on has a core of rock.
+pub const BALL: f32 = 3.0
+/// Flames along the ground from `at` to `way`, `size` high.
+pub const TRACK: f32 = 4.0
+/// Breath: from `at` along `way`, as far as `size` and as wide as `more` for each metre. `time` is how long it has been blown.
+pub const BREATH: f32 = 5.0
+/// Sparks that fly up from `at` and fall, as far as `size`.
+pub const SPARKS: f32 = 6.0
+/// The ground glows in cracks, `size` wide.
+pub const SCORCH: f32 = 7.0
+
+pub struct Lights { pub n: u64 = 0, pub all: [f32; 144] = [0.0; 144] }
+
+@derive(Copy)
+pub struct Light { pub what: f32, pub strong: f32 = 1.0, pub time: f32 = 0.0, pub seed: f32 = 0.0, pub at: [f64; 3], pub size: f32 = 1.0, pub way: [f32; 3] = [0.0; 3], pub more: f32 = 0.0 }
+
+pub fn Lights.add(mut l: Lights, e: Light) {
+    if e.strong <= 0.003 || l.n >= LIGHTS { return }
+    let some: [f32; 12] = [e.what, e.strong, e.time, e.seed, e.at[0].to_f32(), e.at[1].to_f32(), e.at[2].to_f32(), e.size, e.way[0], e.way[1], e.way[2], e.more]
+    for i in 0..LIGHT { l.all[l.n * LIGHT + i] = some[i] }
+    l.n += 1
+}
+
+/// Everything there is to see of it.
+pub fn Attack.show(a: Attack, s: Snake, mut l: Lights) {
+    if !a.on() { return }
+    match a.kind {
+        EMBER_SPIT => a.spit_show(mut l),
+        BLAZE_LUNGE => a.lunge_show(s, mut l),
+        HEAT_WAVE => a.wave_show(mut l),
+        ERUPTION => a.eruption_show(mut l),
+        FIRE_PORTAL => a.portal_show(s, mut l),
+        FLAME_BREATH => a.breath_show(s, mut l),
+        METEOR => a.meteor_show(mut l),
+        _ => {},
+    }
+}
+/// The seed of its flames.
+pub fn Attack.seed(a: Attack) -> f32 { (a.mark % 17).to_f32() }

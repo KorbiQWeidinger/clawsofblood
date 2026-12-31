@@ -1,0 +1,140 @@
+/// The module's doors: what a page or a game may ask of Cinderscar.
+///
+/// Everything about the land is a pure function of a place, so the server, a page and a game always agree.
+namespace cinderscar
+
+/// The ground at a place, seven numbers: the height one stands at, how steep it is along x and z in metres a metre,
+/// 1 where it is lava instead of firm ground, how many metres of lava there are to the shore, and which way that flows.
+@export("cinderscar_ground")
+pub fn ground(mut out: [f32], x: f64, z: f64) -> u32 {
+    if out.len() < 7 { return 0 }
+    let c = standing_on(x, z)
+    out[0] = if c.lava { c.y } else { c.top(x, z) }
+    out[1] = c.sx
+    out[2] = c.sz
+    out[3] = if c.lava { 1.0 } else { 0.0 }
+    out[4] = std.f32.max(c.deep, 0.0)
+    out[5] = if c.lava { c.fx } else { 0.0 }
+    out[6] = if c.lava { c.fz } else { 0.0 }
+    1
+}
+
+/// The height of the ground or of the lava at a place. There is one for each place, because nothing hangs over.
+@export("cinderscar_floor")
+pub fn floor_at(x: f64, z: f64) -> f32 {
+    let c = standing_on(x, z)
+    if c.lava { c.y } else { c.top(x, z) }
+}
+
+/// 1 where a place lies inside rock: below the ground, or in a trunk, a tower or a stone that stands there.
+@export("cinderscar_within")
+pub fn within_rock(x: f64, y: f64, z: f64) -> u32 {
+    if y < floor_at(x, z).to_f64() { return 1 }
+    for p in props_in(x - 2.6, z - 2.6, x + 2.6, z + 2.6) {
+        let h = (y - p.y.to_f64()).to_f32() / p.size
+        let r = thick(p.shape, h) * p.size
+        let dx = (x - p.x).to_f32()
+        let dz = (z - p.z).to_f32()
+        if h >= 0.0 && dx * dx + dz * dz < r * r { return 1 }
+    }
+    0
+}
+
+/// The air at a place, three numbers in metres a second: where it moves along x and z, and how fast it rises. Over lava
+/// it carries a flier up, less the higher it is.
+@export("cinderscar_air")
+pub fn air_at(mut out: [f32], x: f64, y: f64, z: f64, t: f64) -> u32 {
+    if out.len() < 3 { return 0 }
+    let g = gust(x, z, t) * 2.4
+    out[0] = WIND_X * g
+    out[1] = WIND_Z * g
+    out[2] = 3.2 * step01(-3.0, 3.0, lie(x, z, 0.0).lava) * std.f32.exp(-std.f32.max(y.to_f32(), 0.0) / 22.0)
+    1
+}
+
+/// Writes the dens of the fire snake in a rectangle, four numbers each: x, height, z, and the way out as an angle around y,
+/// 0 being toward +z. Returns how many.
+@export("cinderscar_homes")
+pub fn homes(mut out: [f64], x0: f64, z0: f64, x1: f64, z1: f64) -> u32 {
+    let n: u64 = 0
+    for p in props_in(x0, z0, x1, z1) {
+        if p.shape != DEN || n * 4 + 4 > out.len() { continue }
+        out[n * 4] = p.x
+        out[n * 4 + 1] = p.y.to_f64()
+        out[n * 4 + 2] = p.z
+        out[n * 4 + 3] = p.turn.to_f64()
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Writes what stands in a square and what smokes there: x, y, z, shape, turn, size and beat for each. Shapes from 100 on
+/// are only smoke. Returns how many.
+@export("cinderscar_props")
+pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
+    let n: u64 = 0
+    let all = props_in(x, z, x + size, z + size)
+    for p in smokes_in(x, z, x + size, z + size) { all.push(p) }
+    for p in all { n = note(mut out, n, p) }
+    n.to_u32()
+}
+
+priv fn note(mut out: [f64], n: u64, p: Prop) -> u64 {
+    let at = n * 7
+    if at + 7 > out.len() { return n }
+    out[at] = p.x
+    out[at + 1] = p.y.to_f64()
+    out[at + 2] = p.z
+    out[at + 3] = p.shape.to_f64()
+    out[at + 4] = p.turn.to_f64()
+    out[at + 5] = p.size.to_f64()
+    out[at + 6] = p.beat.to_f64()
+    n + 1
+}
+
+/// Carves a square of land. What the three buffers get is told at [[Mesh.pack]]. Returns 0 when one is too small.
+@export("cinderscar_tile")
+pub fn tile_into(mut out: [u32], mut index: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 { tile(tx, tz, level).pack(mut out, mut index, mut counts) }
+
+/// Carves a shared shape of [[props]] for distance `lod`, 0 close and 3 at the horizon.
+@export("cinderscar_shape")
+pub fn shape_into(mut out: [u32], mut index: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { shape(id, lod.to_u64()).pack(mut out, mut index, mut counts) }
+
+/// Carves version `number` of an asset, see [[grow]].
+@export("cinderscar_gallery")
+pub fn gallery_into(mut out: [u32], mut index: [u32], mut counts: [u32], kind: u32, number: u32, lod: u32) -> u32 { grow(kind, number, lod.to_u64()).pack(mut out, mut index, mut counts) }
+
+/// Copies the list of assets into `out` and returns its length, or 0 if it does not fit.
+@export("cinderscar_assets")
+pub fn assets(mut out: [u8]) -> u32 { copy_text(ASSETS, mut out) }
+
+/// Copies shader `id` into `out` and returns its length, or 0 if it does not exist.
+@export("cinderscar_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy_text(shader(id), mut out) }
+
+priv fn copy_text(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Fills `out`, 64 on a side with four bytes a point, with seamless noise: its slope in three bytes, then its value.
+@export("cinderscar_grain")
+pub fn grain(mut out: [u8]) -> u32 {
+    if out.len() < 64 * 64 * 64 * 4 { return 0 }
+    grain_into(mut out)
+    1
+}
+
+/// Fills the uniforms of one picture for a camera at a place, see [[look]].
+@export("cinderscar_view")
+pub fn view(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64, alone: f32) {
+    if out.len() >= 36 { look(mut out, x, y, z, yaw, pitch, wide, high, t, alone) }
+}
+
+/// Writes the smoke of `n` sources, see [[smoke_into]].
+@export("cinderscar_smoke")
+pub fn smoke(mut out: [f32], from: [f32], n: u32, t: f64) -> u32 { smoke_into(mut out, from, n, t) }
+
+pub fn root() {}

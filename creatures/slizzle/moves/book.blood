@@ -1,0 +1,71 @@
+/// The book of its attacks: what there is, and the plain facts of each. The four types and the buttons are the same for every
+/// creature: a shot, a dash, a burst and a strike. Each attack has a file of its own with its facts, its rules, its pose and
+/// its light; what they share is in attack.blood.
+namespace slizzle_moves
+
+/// The attacks by number. 0 is none. Numbers are told to other players and written down, so they never change. 32 to 47
+/// belong to the fire snakes.
+pub const EMBER_SPIT: u32 = 32
+pub const BLAZE_LUNGE: u32 = 33
+pub const HEAT_WAVE: u32 = 34
+pub const ERUPTION: u32 = 35
+pub const FIRE_PORTAL: u32 = 36
+pub const FLAME_BREATH: u32 = 37
+pub const METEOR: u32 = 38
+/// The first number, and how many there are.
+pub const FIRST_KIND: u32 = 32
+pub const KINDS: u32 = 7
+
+/// The types, in the order of the menu.
+pub const SHOT: u32 = 0
+pub const DASH: u32 = 1
+pub const BURST: u32 = 2
+pub const BLOW: u32 = 3
+/// What every fire snake begins with, by type.
+pub const FIRST: [u32; 4] = [EMBER_SPIT, BLAZE_LUNGE, HEAT_WAVE, ERUPTION]
+
+@derive(Copy)
+pub struct Facts {
+    /// Its type, and the level from which on it can be chosen.
+    pub place: u32
+    pub level: u32 = 1
+    /// What it costs, in parts of the stamina everybody begins with.
+    pub cost: f32
+    /// What it takes from whoever it hits in all, as a percentage of the attacker's attack value.
+    pub hurt: i32
+    /// How far it reaches, in metres.
+    pub reach: f32
+    /// How long it can be seen coming, how long the snake can't begin another one, and when there is nothing more to see or to
+    /// feel of it. In seconds since it began.
+    pub windup: f32
+    pub busy: f32
+    pub lasts: f32
+}
+
+pub fn facts(kind: u32) -> Facts {
+    match kind {
+        EMBER_SPIT => SPIT_FACTS,
+        BLAZE_LUNGE => LUNGE_FACTS,
+        HEAT_WAVE => WAVE_FACTS,
+        ERUPTION => ERUPTION_FACTS,
+        FIRE_PORTAL => PORTAL_FACTS,
+        FLAME_BREATH => BREATH_FACTS,
+        _ => METEOR_FACTS,
+    }
+}
+
+/// Its name, and its key in the addresses of pages.
+pub fn title(kind: u32) -> str {
+    match kind { EMBER_SPIT => "Ember Spit", BLAZE_LUNGE => "Blaze Lunge", HEAT_WAVE => "Heat Wave", ERUPTION => "Eruption", FIRE_PORTAL => "Fire Portal", FLAME_BREATH => "Flame Breath", METEOR => "Meteor", _ => "" }
+}
+pub fn key(kind: u32) -> str {
+    match kind { EMBER_SPIT => "ember-spit", BLAZE_LUNGE => "blaze-lunge", HEAT_WAVE => "heat-wave", ERUPTION => "eruption", FIRE_PORTAL => "fire-portal", FLAME_BREATH => "flame-breath", METEOR => "meteor", _ => "" }
+}
+
+/// Whether form `stage` can have it at all: from the level on at which it evolved, or as soon as the attack opens before the
+/// next evolution would come.
+pub fn knows(stage: u64, kind: u32) -> bool {
+    if kind < FIRST_KIND || kind >= FIRST_KIND + KINDS { return false }
+    let until: u32 = if stage + 1 < FORMS { form(stage + 1).level } else { 1000 }
+    facts(kind).level < until
+}
