@@ -11,11 +11,18 @@ type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
 type Painter = (vertex: number, fragment: number) => Paint;
 
 const Births = (() => {
-  /** How a species appears: the shaders of its particles and its threads of lightning (play/look.blood), how many, and its call. */
-  type Way = { sparks: number; count: number; threads: number; many: number; call: string };
-  // A new species adds a line here and its shaders; `birth` in birth.blood keeps the time.
-  const WAYS: Record<string, Way> = { hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' }, puddrake: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'dragon.drop-shot' }, joltlynx: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'lynx.pounce' }, slizzle: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'snake.spit' } };
-  const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7;
+  /** How a species appears: the shaders of its particles and of its ribbons (`shader` and `entrance` in play/look.blood), how many
+   *  of each, and its call. `sky: false` is for one who comes without lightning from the sky, `strike` what is heard at that
+   *  moment instead of thunder. */
+  type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string };
+  // One line for each species; its shaders stand in creatures/<name>/moves/birth.blood. `birth` in birth.blood keeps the time.
+  const WAYS: Record<string, Way> = {
+    hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello' },
+    joltlynx: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'lynx.pounce' },
+    slizzle: { sparks: 200, count: 1500, threads: 201, many: 28, call: 'snake.spit', sky: false, strike: 'snake.eruption' },
+    puddrake: { sparks: 202, count: 1400, threads: 203, many: 36, call: 'dragon.drop-shot', sky: false, strike: 'dragon.ring-wave' },
+  };
+  const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7, LEAD = .3;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 
   type Ribbons = { va: WebGLVertexArrayObject; vbo: WebGLBuffer; n: number };
@@ -30,7 +37,8 @@ const Births = (() => {
     const line = paint(0, 1), ways = new Map<string, { way: Way; spark: Paint; thread: Paint }>(), made = new Map<number, Paint>(), none = gl.createVertexArray();
     const painted = (n: number) => { let p = made.get(n); if (!p) made.set(n, p = paint(n, 1)); return p; };
     const known = (species: string) => { let w = ways.get(species); if (!w) { const way = WAYS[species]; ways.set(species, w = { way, spark: painted(way.sparks), thread: painted(way.threads) }); } return w; };
-    known('hoozap');
+    // All of them now, so that nobody's first entrance makes the picture stop.
+    for (const species in WAYS) known(species);
     const bed = room<Float32Array>(PIECES * 32), out = room<Float32Array>(16);
     const ribbons = (n: number): Ribbons => {
       const va = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -53,7 +61,7 @@ const Births = (() => {
         gl.useProgram(line.p); gl.uniform1i(line.u('uDepth'), 4); gl.uniformMatrix4fv(line.u('lens'), false, lens); gl.uniform3fv(line.u('tint'), b.tint);
         gl.uniform4f(line.u('beats'), s - STRIKE, b.veins, calm ? 0 : 1, s);
         gl.uniform4f(line.u('heart'), px, b.foot - cam.y, pz, high); gl.bindVertexArray(b.vessels.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.vessels.n);
-        if (!calm && s > STRIKE && s < STRIKE + 1.2) { gl.uniform4f(line.u('heart'), px, py, pz, high); gl.bindVertexArray(b.bolt.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.bolt.n); }
+        if (!calm && way.sky !== false && s > STRIKE && s < STRIKE + 1.2) { gl.uniform4f(line.u('heart'), px, py, pz, high); gl.bindVertexArray(b.bolt.va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.bolt.n); }
         gl.bindVertexArray(none);
         for (const [p, n] of [[spark, way.count], [thread, calm ? 0 : way.many * LONG]] as const) {
           if (!n) continue;
@@ -75,8 +83,10 @@ const Births = (() => {
     step(dt: number) {
       clock += dt; if (!shown.length) return;
       for (const b of shown) {
-        look(b); const s = clock - b.at, metres = Math.max(25, Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z));
-        if (!b.told && s >= STRIKE) { b.told = 1; window.Sound?.play('forest.thunder', { metres, wait: true }); }
+        look(b); const s = clock - b.at, near = Math.hypot(b.x - ear.x, b.y - ear.y, b.z - ear.z), metres = Math.max(25, near);
+        // Thunder comes from the sky, far away; what a line has instead is heard from its place, and begins `LEAD` before the blow.
+        const { strike } = WAYS[b.species];
+        if (!b.told && s >= STRIKE - (strike ? LEAD : 0)) { b.told = 1; window.Sound?.play(strike ?? 'forest.thunder', { metres: strike ? Math.max(5, near) : metres, wait: true }); }
         if (b.told === 1 && s >= WHOLE - .5) { b.told = 2; if (metres < 60) window.Sound?.play(WAYS[b.species].call, { wait: true }); }
       }
       shown = shown.filter(b => { if (b.phase < 3) return true; forget(b); return false; });
