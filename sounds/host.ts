@@ -234,6 +234,14 @@
       options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
     },
     {
+      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 66, loop: true,
+      options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
+    },
+    {
+      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 67, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
+      options: [['Singing ice', 'The ice splits and sings: tones that fall, and the shores that send them back.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
@@ -242,12 +250,20 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
-      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 64, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
+      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 68, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
       options: [['Calm sea', 'Small waves run up warm sand and draw back with a little foam.']],
     },
     {
-      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 65, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
+      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 69, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
       options: [['Below the crust', 'A dark roll, thick bubbles that burst, and cooling stone that crackles.']],
+    },
+    {
+      title: 'Wind in the canyons', word: 'canyon-wind', kind: 'Echospire', first: 64, loop: true, about: 'With gusts of its own. In the canyons it follows the gusts that move the plants.', as: { strength: 1, metres: 0 },
+      options: [['Singing rings', 'A low wind between walls, and in it the notes of far stone rings.']],
+    },
+    {
+      title: 'Crystals', word: 'crystals', kind: 'Echospire', first: 65, loop: true, about: 'Right beside them. In the canyons they get quieter with distance.', as: { strength: 1, metres: 0 },
+      options: [['Glass choir', 'A soft chord that beats slowly, with single grains that ring high above it.']],
     },
   ];
 
