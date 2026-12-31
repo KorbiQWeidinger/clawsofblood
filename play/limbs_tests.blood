@@ -242,3 +242,24 @@ test "over the ground a lunge stays on it, and whoever can fly pays the same for
     assert a.finds == 0 && a.way.y == 0.0 && a.far > 8.9
     assert dearer(hoozap_moves.Bird {}, 5) == 1.0 && dearer(b, 0) == 1.0 && dearer(b, 3) == 8.0
 }
+
+test "others see the same leap, and the body follows him down again" {
+    let (b, m, floor) = snake_at(8, 0.0, 0.0)
+    wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+    m.air = true
+    let a = hoozap_moves.Attack {}
+    assert lunge(m, mut b, mut a, hoozap_moves.Wish {}, mut floor, [])
+    let (c, n) = (b, Limbs {})
+    n.fit(c)
+    let seen = hoozap_moves.Attack.heard(c, hoozap_moves.Heard { kind: a.kind, of: a.of, mark: a.mark, way: a.way, far: a.far, speed: a.speed, finds: a.finds })
+    for i in 0..150 {
+        goes_on(mut m, mut b, mut a, mut floor)
+        let _ = seen.step(mut c, 1.0 / 60.0)
+        // His news come as he moves.
+        if !n.act.carries() { c.x = b.x; c.y = b.y; c.z = b.z; c.climb = b.climb; c.speed = b.speed; c.yaw = b.yaw }
+        let _ = n.follow(mut c, seen, 1.0 / 60.0)
+        assert (c.y - b.y).abs() < 1.2 && (c.x - b.x).abs() + (c.z - b.z).abs() < 1.2
+        for p in n.snake.trail { assert p[1].is_finite() && (p[1] - n.snake.y).abs() < 9.0 }
+    }
+    assert !m.air && c.climb == 0.0
+}
