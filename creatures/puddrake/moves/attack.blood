@@ -62,7 +62,7 @@ pub struct Attack {
     /// Seconds since it began, now and before the last step.
     pub time: f32 = 1000.0
     pub before: f32 = 1000.0
-    /// Where its mouth was when it began, the way the attack goes and how far; `ground` is how high its soles were.
+    /// Where its mouth was when it began, the way the attack goes and how far; `ground` is how high its soles were, or what an attack that needs a surface rises from.
     pub from: [f64; 3] = [0.0; 3]
     pub ground: f64 = 0.0
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
@@ -110,10 +110,11 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
 /// whether it can work here.
 pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
     let k = facts(kind)
-    if a.kind != 0 && a.time < a.facts.busy || d.stamina < k.cost || d.worn { return false }
     let fails = !rules.works(k.needs, d.y.to_f32() - near.below(), draft(form(d.form)))
-    d.stamina -= k.cost * (if fails { rules.TRIED } else { 1.0 })
-    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 1.6, ..k } } else { k }, Caster { from: d.mouth(), ground: d.y, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
+    if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
+    d.stamina -= cost
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: d.mouth(), ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
     a.fails = fails
     true
 }

@@ -173,9 +173,14 @@ test "under water and high in the air a Tsunami is tried, costs little and hits 
             let a = Attack { mark: 5 }
             assert a.start(kind, mut e, [l], near) && a.fails == (kind == TSUNAMI)
             if !a.fails { continue }
-            assert e.stamina > 0.8
+            assert (d.stamina - e.stamina - facts(TSUNAMI).cost * rules.TRIED).abs() < 0.001 && a.facts.busy < facts(TSUNAMI).busy
+            let poor = Dragon { stamina: facts(TSUNAMI).cost * 0.5, ..d }
+            let other = Attack {}
+            assert other.start(TSUNAMI, mut poor, [], near)
             for _ in 0..300 { let _ = a.step(mut e, 1.0 / 60.0); let _ = a.strike(mut l) }
             assert l.health == 1000 && a.over()
+            // The next one is an ordinary attack again.
+            assert a.start(DROP_SHOT, mut e, [l], near) && !a.fails
         }
     }
     // Afloat, and low over the ground or the sea, it works.
@@ -183,6 +188,15 @@ test "under water and high in the air a Tsunami is tried, costs little and hits 
         let e = d
         let a = Attack {}
         assert a.start(TSUNAMI, mut e, [], near) && !a.fails
+        // The wall rises from what is below, however high he flies.
+        assert a.ground == near.below().to_f64()
+    }
+    // The borders, with how deep he lies when he floats.
+    let deep = draft(form(TSUNAGON)) + rules.DEEP
+    for (y, fails) in [(-deep + 0.05, false), (-deep - 0.05, true), (rules.HIGH - 0.05, false), (rules.HIGH + 0.05, true)] {
+        let e = Dragon { form: TSUNAGON, y: y.to_f64(), on: if y < 0.0 { .Water } else { .Air }, speed: 12.0 }
+        let a = Attack {}
+        assert a.start(TSUNAMI, mut e, [], SEA) && a.fails == fails
     }
 }
 

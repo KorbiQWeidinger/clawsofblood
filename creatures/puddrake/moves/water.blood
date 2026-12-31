@@ -129,7 +129,7 @@ vec3 sheet(vec2 k,int n,out float lit,out float foam){
   }
   if(FAILS){
     // No wall comes: a little water bulges behind it, wobbles and comes apart.
-    float on=smoothstep(.25,.80,t)*smoothstep(WINDUP+.75,WINDUP+.10,t), e=abs(u*2.-1.), H=1.7*on*(1.-e*e)*(1.+.22*sin(u*11.+t*13.)+.16*sin(u*23.-t*19.)); vec2 q=poly(v)*H; lit=.75*smoothstep(0.,.25,on); foam=.25*smoothstep(.93,1.,v)+(1.-on)*.5;
+    float on=smoothstep(.25,.80,t)*smoothstep(WINDUP+.75,WINDUP+.10,t), e=abs(u*2.-1.), H=1.7*on*(1.-e*e)*(1.+.22*sin(u*11.+t*13.)+.16*sin(u*23.-t*19.)); vec2 q=poly(v)*H; lit=.75*smoothstep(0.,.25,on); foam=.6*smoothstep(.22,.0,v)+.5*smoothstep(.85,1.,v)+.5*smoothstep(.55,1.,e)+(1.-on)*.6;
     float down=under==1?0.:max(0.,t-WINDUP); return tried()+UP*(LAND+.2+.25*sin(t*9.+u*5.)*on-4.*down*down)+side()*(u-.5)*5.5+WAY*(q.x-2.6-e*e*.8)+UP*q.y;
   }
   // The wall of water.
@@ -152,7 +152,7 @@ vec3 dropAt(int i,out float big,out float lit){
   else if(kind==20){ float on=smoothstep(w,w+.5,t)*smoothstep(w+2.6,w+2.2,t), g=6.2832*a-t*(3.+3.*b), r=4.6*sqrt(b), y=.3+1.7*c*(1.-b)+fract(d+t*.8)*2.4; lit=on*(1.-abs(fract(d+t*.8)*2.-1.)); return vec3(FROM.x,LAND+y,FROM.z)+WAY*FAR+vec3(sin(g),0.,cos(g))*r; }
   else if(FAILS){
     // Bubbles rise under water; high in the air the drops just fall.
-    if(i>=90) return p; born=.35+a*1.1; float x=t-born; lasts=.7+.9*c; if(x<0.||x>lasts) return p; p=tried()+UP*(LAND+.3+.9*d)+S*(b-.5)*4.6-WAY*(1.4+1.6*d); lit=smoothstep(0.,.10,x)*smoothstep(lasts,lasts*.7,x); big*=1.9;
+    if(i>=90) return p; born=.35+a*1.1; float x=t-born; lasts=.7+.9*c; if(x<0.||x>lasts) return p; p=tried()+UP*(LAND+.3+.9*d)+S*(b-.5)*4.6-WAY*(1.4+1.6*d); lit=smoothstep(0.,.10,x)*smoothstep(lasts,lasts*.7,x); big*=under==1?1.9:1.1;
     return under==1?p+UP*(1.1+1.3*c)*x+S*.10*sin(x*9.+f)+WAY*.08*cos(x*8.+f*2.):p-UP*4.9*x*x+S*(c-.5)*x-WAY*3.*x;
   }
   else { born=mix(.45,w+(FAR+4.)/17.,a); float D=wallAt(born); p=vec3(FROM.x,LAND+4.3*smoothstep(.2,w,born),FROM.z)+S*(b-.5)*14.+WAY*(D+2.4*smoothstep(.2,w,born)); v=WAY*(9.*step(w,born)+3.*c)+UP*(1.+3.5*d); big*=1.7; lasts=.6+.6*c; }
@@ -184,7 +184,8 @@ void main(){
   float lit=.5+.5*dot(N,normalize(vec3(-.45,.75,.4)));
   vec3 c=mix(zap(vec3(.010,.130,.270)),zap(vec3(.025,.400,.540)),lit*.70+.15*vK.y); c+=zap(vec3(.12,.40,.44))*(line+.4*streak)*(.4+.6*lit)+cyan*f*f*.30; c+=vec3(.7,.9,.95)*pow(sat(dot(N,normalize(V+normalize(vec3(-.45,.75,.4))))),70.)*.6;
   c=mix(c,mix(zap(vec3(.30,.66,.78)),vec3(.90,.99,1.),smoothstep(.25,.70,fine*.7+churn*.3))*(.58+.46*lit),foam); float a=vA*max(mix(.78,.94,f),foam);
-  // It breaks up along its ends.
+  // It breaks up along its ends, and where a wall fails also along its foot.
+  if(FAILS) a*=smoothstep(0.,.22,min(vK.x,1.-vK.x)*(.2+1.6*churn))*smoothstep(0.,.20,vK.y*(.2+1.7*churn));
   if(what==6) a*=smoothstep(0.,.05,min(vK.x,1.-vK.x)*(.4+1.2*churn)); if(what==3) a*=smoothstep(0.,.09,min(vK.x,1.-vK.x)*(.4+1.2*churn)); o=vec4(c*a,a);
 }
 """

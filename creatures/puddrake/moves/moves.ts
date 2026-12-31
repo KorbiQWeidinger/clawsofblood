@@ -37,8 +37,10 @@
         for (let left = t; left > 0; left -= .1) x.puddrake_moves_go(id, Math.min(left, .1));
         if (!x.puddrake_moves_see(id, at, SEEN)) throw Error('the move is gone');
         seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
+        // It is heard to fail when it does.
+        const fails = seen[67] < 0;
         // Number 12 of an attack counts them. In slow motion the sound would run ahead of it.
-        if (seen[52] && seen[64] !== heard) { heard = seen[64]; if (!slow) window.Sound?.play(seen[67] < 0 ? 'attack.fails' : CRIES[seen[52]]); }
+        if (seen[52] && seen[64] !== heard && (!fails || seen[53] >= seen[65])) { heard = seen[64]; if (!slow) window.Sound?.play(fails ? 'attack.fails' : CRIES[seen[52]]); }
       } else { seen = new Float32Array(SEEN); x.puddrake_moves_see(rest, at, SEEN); seen.set(new Float32Array(x.memory.buffer, at, 1)); seen[13] = -1000; }
     };
     // Only to know how large it is while it stands as it was modelled.
