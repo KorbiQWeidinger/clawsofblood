@@ -632,6 +632,6 @@ interface Window {
     form: form => birds.only(form),
     target: () => x.play_target(id) >>> 0,
     rivals: () => rivals,
-    wilds: () => wild.map(b => ({ seed: b.seed, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
+    wilds: () => wild.map(b => ({ seed: b.seed, form: b.form, level: b.level, size: b.at[3], metres: Math.hypot(b.at[0], b.at[1], b.at[2]), away: Math.hypot(b.at[0] - seen[0], b.at[1] - seen[1], b.at[2] - seen[2]), health: b.health, charge: b.charge, gone: b.gone, stun: b.stun, kind: b.shown[16], age: b.shown[9], numbers: b.numbers })),
   };
 })();

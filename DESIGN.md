@@ -18,7 +18,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 
 **Decided** at first: one creature, one biome, some basic moves. Since then Korbi has asked for more creatures and biomes; they join the game one after the other.
 
-- **Creatures**: Hoozap, the thunder owl, Puddrake, the water dragon, and Slizzle, the fire snake, each with its evolutions. A new player begins as one of the three, by chance. Every single one looks a little different, and a few are rare.
+- **Creatures**: Hoozap, the thunder owl, Puddrake, the water dragon, and Slizzle, the fire snake, each with its evolutions, and Joltlynx, the lightning lynx of Voltwood. A new player begins as one of the first three, by chance; the others are met and won. Every single one looks a little different, and a few are rare.
 - **Biomes**: Voltwood, an endless magical forest on islands of rock above a sea of mist; Coralmere, a lagoon at first light; Cinderscar, steps of basalt with rivers of lava. They lie beside each other in one world, and ground, plants, light and sound change gradually over about 300 m (Korbi agreed, 31 December 2026).
 - **Frost biome**: Rimefall, a frozen fjord under northern lights, home of the frost creatures. Korbi said yes to its picture on 31 December 2026.
 - **Stone biome**: Echospire, canyons of banded stone where violet crystals hold rocks in the air, home of the stone creatures. Korbi said yes to its picture on 31 December 2026.
