@@ -109,18 +109,19 @@ void paint(){
     vec3 q=vRest; float ax=abs(q.x), s=vSpot.x, c=vSpot.y, w=vLeaf.y*.6, m=q.x<0.?-1.:1.;
     float horn=vLeaf.x>.499?(vLeaf.x-.5)*10.:0., tail=vLeaf.x<.495?vLeaf.x/.49:0., head=smoothstep(.62,.95,q.z)*smoothstep(1.05,.85,ax);
     // The line between back and belly wavers a little.
-    float over=vSpot.z+.10*(vn(q.xz*7.)-.5)*(1.-.6*head), side=sat(smoothstep(-.030,.030,over)+step(.05,horn)+smoothstep(.10,.34,tail+.10*(vn(q.xz*9.)-.5)));
+    // Along the thick rear edge beside the tail the dark of the back reaches round, or the belly would show from behind.
+    float over=vSpot.z+.10*(vn(q.xz*7.)-.5)*(1.-.6*head)+2.0*smoothstep(.20,.07,w)*smoothstep(.5,.25,c)*smoothstep(.56,.30,s)*(1.-head), side=sat(smoothstep(-.030,.030,over)+step(.05,horn)+smoothstep(.10,.34,tail+.10*(vn(q.xz*9.)-.5)));
     // Out on the wing the skin gets thin: first a clear blue, then coral toward the tip and the edges.
     float out_=smoothstep(.30,.74,s), edge=smoothstep(.17+.10*s,.0,w+.05*(vn(q.xz*6.)-.5)), wing=smoothstep(.26,.44,s), warm_=sat(max(smoothstep(.66,1.02,s+.10*(vn(q.xz*5.+7.)-.5)),edge*wing*(.62+.38*smoothstep(.5,.8,s))));
     // The horns are rolled fins: night blue outside, coral in the hollow of the curl and at the tip, with fine ribs across.
     float curl=0., rib=0.;
     if(horn>.05){ int i=min(int(horn),4); vec3 mid_=mix(HORN[i],HORN[i+1],horn-float(i)), way=normalize(vec3(ax,q.yz)-mid_); curl=smoothstep(-.05,.55,dot(way,normalize(vec3(-.30,-.50+.16*horn,.80-.10*horn))))*smoothstep(.5,1.7,horn); rib=sin(horn*17.+2.5*way.x); warm_=max(warm_,max(curl*.96,smoothstep(3.7,4.9,horn+.5*(vn(q.yz*9.)-.5)))); }
     // The skin of the back is the water dragon's, only finer: small scales whose free edges point to the tail. They fade on the
-    // thin of the wing, on the snout and wherever the numbers of a place are stretched; round the tail other numbers take over.
+    // thin of the wing and toward its rims, are gone on the head, a manta being smooth, and wherever the numbers of a place are stretched; round the tail other numbers take over.
     float own=0., worn=0., pit=0., sc=0.; vec2 tilt=vec2(0.), at=vec2(ax,-q.z)/.046; vec3 Tu, Tv, bend;
     { sc=scales(at,own,worn,pit,tilt); float even=lay(at,Tu,Tv); bend=(Tu*tilt.x+Tv*tilt.y)*even; sc*=even; own*=even; worn*=even; pit*=even;
       if(tail>0.&&even<.99){ vec2 at2=vec2(atan(q.x,q.y-.04)*2.2282,-q.z/.046), t2; float o2, w2, p2, s2=scales(at2,o2,w2,p2,t2), e2=lay(at2,Tu,Tv)*(1.-even)*smoothstep(0.,.06,tail); sc+=s2*e2; own+=o2*e2; worn+=w2*e2; pit+=p2*e2; bend+=(Tu*t2.x+Tv*t2.y)*e2; }
-      float snout=smoothstep(1.02,1.36,q.z)*smoothstep(.34,.12,q.y), rough=.66*side*(1.-warm_)*(1.-.80*out_)*(1.-.85*snout)*(1.-.35*head)*(1.-.6*step(.05,horn));
+      float snout=smoothstep(1.02,1.36,q.z)*smoothstep(.34,.12,q.y), rough=.33*side*(1.-warm_)*smoothstep(.62,.22,s)*smoothstep(.04,.30,max(w,step(.01,tail)))*(1.-snout)*(1.-smoothstep(.50,.80,q.z))*(1.-step(.05,horn));
       sc*=rough; own*=rough; worn*=rough; pit*=rough; bend*=rough; }
     M=normalize(N-bend); lit=smoothstep(.20,1.,dot(M,key)*.5+.5);
     // The back: night blue, a little lighter along the middle.
@@ -205,7 +206,7 @@ void paint(){
     float hole=length(q)/.345, bright=smoothstep(.12,.50,length(q))*smoothstep(-.35,.5,q.y);
     vec3 c=mix(vec3(.008,.012,.020)+vec3(.030,.070,.095)*bright,iris*mix(.62,1.,smoothstep(1.,1.5,hole)),smoothstep(.93,1.07,hole));
     // The white is pearl in the shade of the lids, never paper.
-    c=mix(c,mix(vec3(.36,.42,.52),vec3(.72,.77,.82),smoothstep(-.6,.2,k.y)),smoothstep(.97,1.03,r));
+    c=mix(c,mix(vec3(.52,.58,.68),vec3(.84,.87,.90),smoothstep(-.6,.2,k.y)),smoothstep(.97,1.03,r));
     // The sky and the line of the sea, mirrored in its wet front.
     c+=vec3(.10,.20,.26)*smoothstep(.70,.10,length((k-vec2(-.08*m,.30))/vec2(1.25,.60)))*.6*smoothstep(-.05,.14,k.y);
     c+=vec3(.12,.40,.50)*smoothstep(.12,.0,abs(length(k)-.78))*smoothstep(-.1,-.7,k.y)*.45;

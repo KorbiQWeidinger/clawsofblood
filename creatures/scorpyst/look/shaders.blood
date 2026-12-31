@@ -63,7 +63,7 @@ vec3 zap(vec3 c){ float l=dot(c,vec3(.2,.45,.35)); return mix(DEEP,LIT,min(1.,l*
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float grain(vec3 p,vec3 n,float k){ vec3 a=abs(n); return (vn(p.yz*k)*a.x+vn(p.zx*k+7.)*a.y+vn(p.xy*k+13.)*a.z)/(a.x+a.y+a.z); }
 // The colour of a crystal from its darkest 0 to its brightest 1.
-vec3 gem(float f){ vec3 c=mix(DEEP*.30,DEEP,smoothstep(0.,.30,f)); c=mix(c,mix(DEEP,LIT,.62),smoothstep(.25,.58,f)); c=mix(c,LIT,smoothstep(.50,.80,f)); return mix(c,vec3(1.),smoothstep(.78,1.05,f)*.85); }
+vec3 gem(float f){ vec3 c=mix(DEEP*.30,DEEP,smoothstep(0.,.30,f)); c=mix(c,mix(DEEP,LIT,.62),smoothstep(.25,.58,f)); c=mix(c,LIT,smoothstep(.50,.80,f)); return mix(c,mix(LIT,vec3(1.),.55),smoothstep(.78,1.05,f)*.85); }
 // Plates of stone fitted together: how far a place is from the nearest gap, and three numbers of its plate. `rise` is how high
 // it lies on its plate.
 float rise=0.;
@@ -82,9 +82,11 @@ void main(){
     // The stone: plates of moss agate, blue grey, with clouds and specks in them.
     vec4 c=plates(q+.16*vec3(grain(vAt,N,30.),grain(vAt+3.,N,30.),grain(vAt+5.,N,30.))); float free=rise, px=max(fwidth(q.x)+fwidth(q.y)+fwidth(q.z),.001), fine=smoothstep(1.4,.5,px), gap=smoothstep(.034+px*.5,.0,c.x)*fine, worn=smoothstep(.15,.055,c.x)*(1.-gap)*fine;
     float g=grain(vAt,N,34.)*.6+grain(vAt+9.,N,83.)*.4, moss=smoothstep(.52,.74,grain(vAt+4.,N,21.)), speck=smoothstep(.76,.86,grain(vAt+17.,N,120.))*fine; vec3 tilt=(c.yzw-.5)*.34*fine; W=normalize(N+spun(vTurn,tilt)-spun(vTurn,vec3(g-.5))*.05);
-    mid=mix(vec3(.074,.128,.152),vec3(.140,.212,.234),g)*mix(.72,1.26,c.y); mid=mix(mid,vec3(.225,.245,.225),moss*.38); dark=mix(vec3(.018,.032,.046),vec3(.034,.056,.070),g); light=mix(vec3(.215,.330,.365),vec3(.350,.475,.500),g)*mix(.80,1.14,c.z);
+    mid=mix(vec3(.076,.150,.158),vec3(.150,.258,.250),g)*mix(.72,1.26,c.y); mid=mix(mid,vec3(.225,.245,.225),moss*.38); dark=mix(vec3(.018,.032,.046),vec3(.034,.056,.070),g); light=mix(vec3(.205,.345,.350),vec3(.340,.495,.480),g)*mix(.80,1.14,c.z);
     // Each plate is dark at its root and light at its free edge.
-    mid*=mix(.62,1.22,free); light*=mix(.66,1.10,free);
+    mid*=mix(.56,1.24,free); light*=mix(.62,1.12,free);
+    // And its root lies in the shadow of the plate before it.
+    float lee=smoothstep(.24,.03,c.x)*(1.-free)*fine; mid*=1.-.34*lee; light*=1.-.40*lee;
     mid+=vec3(.26,.13,.05)*speck*.55; light+=vec3(.20,.10,.03)*speck; mid+=vec3(.060,.075,.080)*worn*free; light+=vec3(.12,.14,.14)*worn*free; mid*=1.-.72*gap; light*=1.-.78*gap; dark*=1.-.5*gap; gloss=.16*(1.-gap);
     if(vKind==5){ mid*=.62; dark*=.7; light*=.80; float u=vSpot.x; mid*=mix(.8,1.1,u); gloss=.3; }
     // Its own tone.
@@ -101,46 +103,64 @@ void main(){
       // The band along the edge, and the same where one plate of the shell lies on the next.
       float across_=1., on=0.; if(r>-1.){ across_=-r; on=smoothstep(-1.-e,-1.+e,r); } if(s<.50){ float o2=smoothstep(.50+e,.50-e,s); if(o2>on){ on=o2; across_=.5+s; } }
       if(on>0.){
-        float x=sat(across_), lines=.5+.5*sin(x*17.+teeth*5.), gold=max(smoothstep(.150,.095,x),smoothstep(.830,.885,x)), edge=smoothstep(.05,.0,abs(x-.125))+smoothstep(.05,.0,abs(x-.855));
+        float x=sat(across_), xs=r>-1.&&across_<=1.?sat(-vSpot.x*2.-teeth*.30):x, lines=.5+.5*sin(xs*17.+teeth*1.2), gold=max(smoothstep(.150,.095,x),smoothstep(.830,.885,x)), edge=smoothstep(.05,.0,abs(x-.125))+smoothstep(.05,.0,abs(x-.855));
         vec3 a=mix(vec3(.60,.42,.29),vec3(.88,.82,.74),smoothstep(.12,.55,lines*.75+.25*g))*kin[4].xyz, am=mix(a,vec3(.56,.29,.12),gold), al=mix(min(a*1.12,vec3(.97,.94,.89)),vec3(.86,.54,.27),gold), ad=mix(a*vec3(.46,.38,.40),vec3(.22,.10,.04),gold); am*=1.-.30*edge;
-        mid=mix(mid,am,on); light=mix(light,al,on); dark=mix(dark,ad,on); gloss=mix(gloss,mix(.12,.40,gold),on); W=normalize(mix(W,N,on)); rim*=mix(1.,.6,on);
+        mid=mix(mid,am,on); light=mix(light,al,on); dark=mix(dark,ad,on); gloss=mix(gloss,mix(.10,.24,gold),on); W=normalize(mix(W,N,on)); rim*=mix(1.,.6,on);
       } else { float shade=exp(-max(0.,-r-1.)*7.); mid*=1.-.30*shade; }
       // The soft skin below.
       float pale=sat(vSpot.z); if(pale>0.){ float fold=abs(fract(vAt.z*(stage==1?11.:16.)+.35*vn(vAt.xz*8.))-.5)*2.; vec3 s_=vec3(.70,.58,.45)*mix(.55,1.,smoothstep(0.,.25,fold)); mid=mix(mid,s_*.8,pale); light=mix(light,s_*1.1,pale); dark=mix(dark,s_*.35,pale); W=normalize(mix(W,N,pale)); gloss*=1.-.8*pale; }
     }
     if(vKind==1){
-      // The face: pale and smooth, with dark freckles that run up between the eyes into the hood.
-      float x=vSpot.y/4., y=vSpot.z/4.+.36, front=smoothstep(.35,.60,vLeaf.x), m=smoothstep(.006,-.010,hood+.030*(vn(vAt.xy*46.+kin[2].y)-.5));
-      vec3 s_=mix(vec3(.80,.66,.50),vec3(.93,.82,.65),smoothstep(.40,.29,y)); float nose=smoothstep(.055,.020,abs(x))*smoothstep(.355,.400,y)*front; s_=mix(s_,vec3(.40,.43,.38),nose*.75);
+      // The face: pale and smooth, with dark freckles that run up between the eyes into the hood. A grown one's is bone, not peach.
+      float x=vSpot.y/4., y=vSpot.z/4.+.36, front=smoothstep(.35,.60,vLeaf.x), old=BROWS[stage], smile=SMILES[stage], wedge=MUZZLES[stage], m=smoothstep(.006,-.010,hood+.030*(vn(vAt.xy*46.+kin[2].y)-.5));
+      vec3 s_=mix(vec3(.80,.66,.50),vec3(.93,.82,.65),smoothstep(.40,.29,y))*mix(vec3(1.),vec3(.74,.71,.68),old); float nose=smoothstep(.055+.02*wedge,.020,abs(x))*smoothstep(.355-.03*wedge,.400,y)*front; s_=mix(s_,vec3(.40,.43,.38)*(1.-.35*wedge),nose*.75);
       vec2 fp=vec2(x,y)*68.+kin[2].y; vec2 fi=floor(fp), ff=fp-fi-.5; float fr=smoothstep(.34,.18,length(ff-(vec2(hash(fi),hash(fi+9.))-.5)*.5))*step(.52,hash(fi+4.))*front*smoothstep(.115,.03,abs(x))*smoothstep(.325,.355,y); s_*=1.-.55*fr;
-      vec3 sm=s_*.84, sl=min(s_*1.10,vec3(1.)), sd=s_*vec3(.46,.37,.36);
+      // Warm cheeks on the child, fine grain, and the shade of the hood lying on it.
+      s_=mix(s_,vec3(.90,.52,.36),exp(-(sq(abs(x)-.150)+sq(y-.318))/.0011)*front*.30*(1.-old)); s_*=.93+.14*grain(vAt,N,70.); s_*=1.-(.34+.16*old)*smoothstep(-.050,.0,hood);
+      vec3 sm=s_*.84, sl=min(s_*1.10,vec3(.97,.95,.90)), sd=s_*vec3(.46,.37,.36);
       // Under the chin it lies in folds.
-      float under=smoothstep(.285,.262,y), fold=abs(fract((y+.15*abs(x))*26.)-.5)*2.; sm*=1.-.35*under*smoothstep(.35,0.,fold); 
-      mid=mix(mid,sm,m); light=mix(light,sl,m); dark=mix(dark,sd,m); W=normalize(mix(W,N,m)); gloss=mix(gloss,.16,m); rim*=mix(1.,.5,m);
+      float under=smoothstep(.285,.262,y), fold=abs(fract((y+.15*abs(x))*26.)-.5)*2.; sm*=1.-.35*under*smoothstep(.35,0.,fold); sm*=1.-.22*smoothstep(.31,.26,y);
+      mid=mix(mid,sm,m); light=mix(light,sl,m); dark=mix(dark,sd,m); W=normalize(mix(W,N,m)); gloss=mix(gloss,.14,m); rim*=mix(1.,.5,m);
       // The stone lies on the face with a line of worn brown.
       float hem=smoothstep(.0075,.0025,abs(hood-.004+.030*(vn(vAt.xy*46.+kin[2].y)-.5)))*(1.-nose)*(1.-front*smoothstep(.06,.03,abs(x))); mid=mix(mid,vec3(.50,.27,.12),hem*.8); light=mix(light,vec3(.82,.54,.28),hem*.8);
-      // Dark round the eyes, two nostrils, and a mouth that smiles to one side.
-      float d=length((vec3(abs(vAt.x),vAt.yz)-EYE_AT.xyz))/EYE_AT.w, ink=smoothstep(1.10,1.01,d); mid=mix(mid,vec3(.030,.040,.042),ink); light=mix(light,vec3(.11,.13,.13),ink); dark=mix(dark,vec3(.010,.014,.016),ink);
+      // Dark round the eyes, which lie deep; two nostrils; and a mouth that smiles to one side, or turns down at its corners.
+      float d=length((vec3(abs(vAt.x),vAt.yz)-EYE_AT.xyz))/(EYE_AT.w*EYES[stage]), ink=smoothstep(1.12,1.01,d), pit=smoothstep(1.75,1.05,d)*(.30+.20*old); mid*=1.-pit; light*=1.-pit;
+      mid=mix(mid,vec3(.018,.024,.026),ink); light=mix(light,vec3(.060,.075,.078),ink); dark=mix(dark,vec3(.008,.011,.013),ink);
       float hole=smoothstep(1.1,.7,length((vec2(abs(x)-.020-.12*(y-.375),y-.375))/vec2(.0062,.0085)))*front; mid*=1.-.85*hole; light*=1.-.85*hole; dark*=1.-.8*hole;
-      float line=(stage==1?.324-.75*x*x:.316+1.05*x*x)-.05*x, mouth=smoothstep(.0052,.0016,abs(y-line))*smoothstep(.108,.092,abs(x))*front; mid=mix(mid,vec3(.16,.075,.060),mouth*.92); light=mix(light,vec3(.24,.12,.09),mouth*.92); dark*=1.-.6*mouth;
-      float lipshade=smoothstep(.022,.0,line-y)*step(y,line)*smoothstep(.105,.07,abs(x))*front; mid*=1.-.14*lipshade;
+      float ax=abs(x), wide=smile>0.?.108:.122, line=.321-.005*smile+(smile>0.?1.05:1.25)*smile*x*x-.05*x*max(smile,0.)+min(smile,0.)*7.*sq(max(0.,ax-.066));
+      float thick=mix(.0052,.0030,smoothstep(.04,wide,ax))*(1.+.35*old), mouth=smoothstep(thick,thick*.3,abs(y-line))*smoothstep(wide,wide-.016,ax)*front;
+      // A dimple ends the smile.
+      mouth=max(mouth,max(smile,0.)*smoothstep(.0068,.0034,length(vec2(ax-.104,y-line-.0035)))*front);
+      mid=mix(mid,vec3(.085,.034,.030),mouth*.95); light=mix(light,vec3(.15,.07,.055),mouth*.95); dark*=1.-.7*mouth;
+      float lipshade=smoothstep(.026,.0,line-y)*step(y,line)*smoothstep(wide,wide-.035,ax)*front; mid*=1.-(.16+.10*old)*lipshade;
+      float lip=smoothstep(.0,.010,y-line)*smoothstep(.022,.010,y-line)*smoothstep(wide,wide-.035,ax)*front; mid*=1.+.07*lip;
     }
   } else if(vKind==6){
     // A crystal: each face has a light of its own, and deeper faces shine through it.
-    float u=vSpot.x, edge=1.-abs(vSpot.y), px=max(fwidth(vSpot.y),.01), own=sat(vSpot.z); vec3 r=refract(-V,N,.72), q=vAt*9.+spun(vec4(-vTurn.xyz,vTurn.w),r)*.55; vec4 in_=plates(q); float facet=in_.y, vein=smoothstep(.10,.0,in_.x);
-    float face=sat(dot(N,key)*.5+.5), f=.04+.27*face+.26*facet+.20*smoothstep(.1,1.,u)*own+.10*vSeed+.05*sin(t*1.6+vSeed*20.)+.22*SHINE; f*=mix(.62,1.,smoothstep(-.05,.35,u)); vec3 c=gem(f); c+=LIT*vein*.14;
+    float u=vSpot.x, edge=1.-abs(vSpot.y), px=max(fwidth(vSpot.y),.01), own=sat(vSpot.z); vec3 r=refract(-V,N,.72), q=vAt*6.+spun(vec4(-vTurn.xyz,vTurn.w),r)*.55; vec4 in_=plates(q); float facet=in_.y, vein=smoothstep(.10,.0,in_.x);
+    float face=sat(dot(N,key)*.5+.5), f=.04+.27*face+.26*facet+.20*smoothstep(.1,1.,u)*own+.10*vSeed+.05*sin(t*1.6+vSeed*20.)+.22*SHINE; f*=mix(.42,1.,smoothstep(-.05,.45,u)); vec3 c=gem(f); c+=LIT*vein*.06;
     float line=smoothstep(.10+px*1.5,.02,edge)*smoothstep(2.4,.5,px*4.); c=mix(c,mix(LIT,vec3(1.),.35),line*(.30+.45*face)); float nv=sat(dot(N,V)); c+=LIT*pow(1.-nv,2.4)*.55;
-    vec3 h=normalize(key+V); c+=vec3(1.,.95,1.)*(pow(sat(dot(N,h)),26.)*.75+.35*smoothstep(.86,.97,sat(dot(reflect(-V,N),key)))); c*=mix(.62,1.,low)*mix(1.,1.25,SHINE); o=vec4(c,1.); return;
+    // A face that mirrors the sun is lightest along its middle, and never white.
+    vec3 h=normalize(key+V); c+=mix(LIT,vec3(1.),.4)*(pow(sat(dot(N,h)),26.)*.50+.24*smoothstep(.86,.97,sat(dot(reflect(-V,N),key))))*(.40+.60*smoothstep(1.,.25,abs(vSpot.y))); c=min(c,mix(LIT,vec3(1.),.62)); c*=mix(.62,1.,low)*mix(1.,1.25,SHINE); o=vec4(c,1.); return;
   } else {
     vec3 q=normalize(vSpot); float m=vSeed>.5?1.:-1., a=.42; vec3 g=normalize(vec3(m*sin(a),.02,cos(a))), ax=normalize(cross(vec3(0.,1.,0.),g)), ay=cross(g,ax);
-    vec2 k=vec2(dot(q,ax)*m,dot(q,ay)); float front=dot(q,g), shut=pulse.z;
-    // The brow comes down toward the nose: bold, but with a smile.
-    float grown=stage==1?1.:0., top=mix(.60-.17*grown+(.36+.10*grown)*k.x-.20*k.x*k.x,-.42,shut), under=mix(-.80+.10*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
-    vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.15,-.06-.05*grown); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*43.+sin(ang*13.)*2.);
-    vec3 iris=mix(vec3(.17,.14,.03),vec3(.80,.72,.27),smoothstep(.42,-.55,w.y))*(.76+.28*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.93,.86,.50),smoothstep(.52,.28,r)*.35); iris=mix(iris,iris.gbr*vec3(1.,.9,1.),max(0.,kin[2].x-.6)); iris*=1.+vec3(.25,.0,-.2)*kin[2].x; iris=mix(iris,vec3(.065,.050,.018),smoothstep(.56,.70,r));
-    vec3 c=mix(vec3(.006,.012,.010),iris,smoothstep(.285,.325,r+grown*(.05+.32*abs(w.x)-.02))); c=mix(c,vec3(.92,.90,.82),smoothstep(.71,.76,r)); c*=mix(.34,1.,smoothstep(-.02,.30,top-k.y));
-    vec2 z=k-vec2(-.33,.17); c=mix(c,vec3(1.),smoothstep(1.15,.90,length(z/vec2(.130,.125)))); c+=vec3(.9,.8,.5)*smoothstep(1.2,.2,length((k-vec2(.06,-.36))/vec2(.12,.07)))*.5;
-    vec3 lid=mix(vec3(.10,.125,.145),vec3(.32,.40,.43),sat(dot(N,key)*.6+.4))*kin[3].xyz; lid=mix(vec3(.010,.014,.016),lid,smoothstep(.05,.13,over)); lid*=mix(.55,1.,smoothstep(.05,.45,front));
+    vec2 k=vec2(dot(q,ax)*m,dot(q,ay)); float front=dot(q,g), shut=pulse.z, old=BROWS[stage];
+    // The upper lid: a child's is a high arch, bold but with a smile. A grown one's lies low and straight and slants down to the nose.
+    float top=mix(mix(.62+.34*k.x-.20*k.x*k.x,.40+.50*k.x,old),-.42,shut), under=mix(-.80+.10*k.x*k.x+.16*old,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
+    // The iris fills more of a grown eye, so hardly any white is left.
+    vec2 w=(k-vec2(gaze.x*m,gaze.y)-vec2(-.15,-.06-.05*old))/mix(1.,1.17,old); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*43.+sin(ang*13.)*2.);
+    // Green, deep above and with the light pooled low.
+    vec3 iris=mix(vec3(.022,.135,.030),vec3(.52,.84,.11),smoothstep(.40,-.52,w.y))*(.78+.26*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.80,.94,.30),smoothstep(.52,.28,r)*smoothstep(.15,-.35,w.y)*.34);
+    iris=mix(iris,iris.gbr*vec3(1.,.9,1.),max(0.,kin[2].x-.6)); iris*=1.+vec3(.25,.0,-.2)*kin[2].x; iris=mix(iris,vec3(.010,.040,.018),smoothstep(.55,.70,r));
+    // The pupil: round and wide, or a standing slit.
+    float slit=PUPILS[stage], pd=slit>.99?r/.305:abs(w.x)/(.31*slit)+sq(w.y/.47);
+    vec3 c=mix(vec3(.004,.010,.008),iris,smoothstep(.94,1.07,pd)); c=mix(c,mix(vec3(.30,.33,.34),vec3(.80,.79,.70),smoothstep(-.6,.3,k.y-.4*k.x)),smoothstep(.71,.76,r));
+    // The lid's shadow, and the dark of the socket.
+    c*=mix(.26,1.,smoothstep(-.02,.30-.08*old,top-k.y))*mix(.50,1.,smoothstep(.40,.74,front));
+    // One highlight, where the lid leaves it, and the light that gathers below.
+    vec2 z=k-mix(vec2(-.33,.17),vec2(-.31,-.03),old); c=mix(c,vec3(.97,.98,.93),smoothstep(1.15,.90,length(z/(vec2(.130,.125)*mix(1.,.60,old))))); c+=vec3(.55,.80,.25)*smoothstep(1.2,.2,length((k-vec2(.06,-.36))/vec2(.12,.07)))*.40;
+    // Lids nearly black.
+    vec3 lid=mix(vec3(.016,.022,.026),vec3(.105,.135,.145),sat(dot(N,key)*.6+.4))*kin[3].xyz; lid=mix(vec3(.006,.009,.010),lid,smoothstep(.04,.16,over)); lid*=mix(.55,1.,smoothstep(.05,.45,front));
     o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;
   }
   float nv=sat(dot(W,V)), f=1.-sat(dot(N,V)), lit=smoothstep(.18,1.,dot(W,key)*.5+.5), x=dot(N,R);
@@ -197,7 +217,11 @@ priv fn numbers() -> str {
     let a = plan(0).neck
     let b = plan(1).neck
     let k = plan(1).skull
-    "\n#define JOINTS $JOINTS\nconst vec4 EYE_AT=vec4(${e[0]},${e[1]},${e[2]},$EYE_R); const vec3 NECKS[2]=vec3[2](vec3(${a[0]},${a[1]},${a[2]}),vec3(${b[0]},${b[1]},${b[2]})); const float SKULLS[2]=float[2](1.,$k);\n"
+    let y = plan(0)
+    let o = plan(1)
+    // The face of each form: the numbers the mesh was grown with.
+    let face = "const float EYES[2]=float[2](${y.eye},${o.eye}); const float PUPILS[2]=float[2](${y.pupil},${o.pupil}); const float BROWS[2]=float[2](${y.brow},${o.brow}); const float SMILES[2]=float[2](${y.smile},${o.smile}); const float MUZZLES[2]=float[2](${y.muzzle},${o.muzzle});"
+    "\n#define JOINTS $JOINTS\nconst vec4 EYE_AT=vec4(${e[0]},${e[1]},${e[2]},$EYE_R); const vec3 NECKS[2]=vec3[2](vec3(${a[0]},${a[1]},${a[2]}),vec3(${b[0]},${b[1]},${b[2]})); const float SKULLS[2]=float[2](1.,$k);\n$face\n"
 }
 
 /// The complete source of program half `id`: the scorpion, then the sky and what stretches it.
