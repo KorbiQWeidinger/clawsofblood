@@ -65,7 +65,7 @@ pub fn Attack.begin(before: Attack, kind: u32, m: Crawler, targets: [[f64; 3]], 
         a.at[a.many] = if d > reach && reach > 0.0 && kind != PRISM_BEAM && kind != QUAKE { between(here, t, reach / d) } else { t }
         a.many += 1
     }
-    if a.many == 0 { a.at[0] = m.spot(0.0, form(m.stage).high, std.f32.max(reach, 3.0)) }
+    if a.many == 0 { a.at[0] = m.spot(0.0, body(m.stage).high, std.f32.max(reach, 3.0)) }
     match kind {
         PRISM_BEAM => a.beam_begin(garden, off),
         WALL_DART => a.dart_begin(off, wet),
@@ -130,7 +130,7 @@ pub fn Attack.touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -
 /// What its body does for it, laid over whatever it does otherwise: the numbers of rig/rig.blood.
 pub fn Attack.act(a: Attack, m: Crawler, mut j: [f32; 52]) {
     if !a.on() { return }
-    let big = form(m.stage).big
+    let big = body(m.stage).big
     match a.kind {
         PRISM_BEAM => beam_pose(mut j, a.time, big),
         WALL_DART => dart_pose(mut j, a.time, a.lands()),
@@ -164,7 +164,7 @@ priv fn Attack.quake_begin(mut a: Attack, mark: u32, off: [f64; 3] -> f32) {
     let him = magmole_moves.Mole { x: m.at[0], y: m.at[1], z: m.at[2], yaw: std.f32.atan2(m.ahead.x, m.ahead.z) }
     // He asks how high the ground lies at a place: here it is what a stone would fall on.
     let top = m.at[1] + 1.5
-    a.quake = magmole_moves.Attack { mark }.begin(QUAKE, him, a.at[0..a.many], { x, z => slizzle_moves.Spot { height: top.to_f32() - cast([x, top, z], math.Vec3.new(0.0, -1.0, 0.0), 12.0, off) } })
+    a.quake = magmole_moves.Attack { mark }.begin(QUAKE, him, a.at[0..a.many], { x, z => rules.Spot { height: top.to_f32() - cast([x, top, z], math.Vec3.new(0.0, -1.0, 0.0), 12.0, off) } })
 }
 /// It rises on its hind legs and brings both claws down.
 priv fn quake_pose(mut j: [f32; 52], t: f32, big: f32) {

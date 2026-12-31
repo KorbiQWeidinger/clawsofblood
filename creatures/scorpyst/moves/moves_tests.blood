@@ -9,7 +9,7 @@ priv fn here(stage: u64) -> Crawler { Crawler.standing(stage, [0.0; 3], 0.0) }
 /// A block that stands on the ground, 4 metres ahead and 3 high.
 priv fn block() -> Room { let r = Room { many: 1 }; r.blocks[0] = Block { low: [-6.0, -0.5, 4.0], high: [6.0, 3.0, 7.0] }; r }
 
-priv fn walk(mut m: Crawler, r: Room, aim: f32, go: f32, dt: f32) { m.step(slizzle_moves.Wish { aim, go }, { p => r.off(p) }, { p => r.wet(p) }, dt) }
+priv fn walk(mut m: Crawler, r: Room, aim: f32, go: f32, dt: f32) { m.step(rules.Wish { aim, go }, { p => r.off(p) }, { p => r.wet(p) }, dt) }
 
 /// Does attack `kind` at `targets` from its beginning to its end. How much of its hurt each of them got.
 priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]], dt: f32) -> ([f32; 6], Crawler, Garden) {
@@ -28,18 +28,22 @@ priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]]
 test "the shared attack has its number, all others are its own, and it begins with one of each type" {
     assert QUAKE == magmole_moves.QUAKE
     for k in KNOWN {
-        assert title(k) != "" && key(k) != "" && (k == QUAKE || k >= 144 && k <= 159)
+        assert facts(k).number == k
         let f = facts(k)
         assert f.windup < f.busy && f.busy <= f.lasts && f.cost > 0.0 && f.cost < 0.6
     }
     for place in 0..4u64 { assert facts(KNOWN[place]).level == 1 && facts(KNOWN[place]).place == place.to_u32() }
 }
 
+test "it and its attacks fit the shared records" {
+    assert rules.wrong([SCORPYST, SCORPEAK], [facts(PRISM_BEAM), facts(WALL_DART), facts(GEODE_BURST), facts(TAIL_SPIKE), facts(GEODE_GUARD)]) == ""
+}
+
 test "it gathers its speed, goes where it is sent, and stands still again" {
     for stage in 0..FORMS {
         let m = here(stage)
         for _ in 0..240 { walk(mut m, OPEN, 1.2, 1.0, DT) }
-        assert m.speed > form(stage).run * 0.95 && m.speed <= form(stage).run && m.up.y > 0.999
+        assert m.speed > body(stage).run * 0.95 && m.speed <= body(stage).run && m.up.y > 0.999
         assert (std.f32.atan2(m.ahead.x, m.ahead.z) - 1.2).abs() < 0.05 && m.at[1].abs() < 0.02
         for _ in 0..240 { walk(mut m, OPEN, 0.0, 0.0, DT) }
         assert m.speed == 0.0
@@ -224,7 +228,7 @@ test "over open ground the dart goes to its target, and at a shore it stops befo
         for kind in [WALL_DART, TAIL_SPIKE] {
             for z in [-3.0f64, -1.0, 0.5, 1.2] {
                 let m = Crawler.standing(stage, [0.0, 1.0, z], 0.0)
-                m.speed = form(stage).run
+                m.speed = body(stage).run
                 let g = Garden {}
                 let a = Attack {}.begin(kind, m, [], g, { p => r.off(p) }, { p => r.wet(p) })
                 while a.on() { a.step(mut m, mut g, { p => r.off(p) }, { p => r.wet(p) }, DT); assert !r.wet(m.at) }

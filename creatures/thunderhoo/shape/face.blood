@@ -7,7 +7,7 @@ const HEAD_R: math.Vec3 = math.Vec3 { x: 1.000, y: 0.790, z: 0.810 }
 const EYE_X: f32 = 0.408
 const EYE_Y: f32 = -0.105
 const EYE_Z: f32 = 0.508
-const EYE_R: f32 = 0.262
+const EYE_R: f32 = 0.240
 /// The ball lies this much behind the lids.
 const EYE_DEEP: f32 = 0.024
 /// Pixels of the face drawing per unit.
@@ -40,9 +40,12 @@ priv fn eye_gap(x: f32, y: f32) -> f32 {
 priv fn relief(p: math.Vec3) -> f32 {
     let gap = eye_gap(p.x, p.y)
     let front = step01(0.0, 0.35, p.z)
-    let socket = 0.075 * bell(gap / 0.30) + 0.20 * step01(0.202, 0.155, gap)
+    let socket = 0.075 * bell(gap / 0.30) + 0.20 * step01(0.185, 0.142, gap)
     let muzzle = 0.075 * bell(p.x / 0.27) * bell((p.y + 0.34) / 0.24)
-    let brow = 0.045 * bell((p.x.abs() - 0.20 - 0.55 * (p.y - 0.12)) / 0.13) * bell((p.y - 0.22) / 0.26)
+    // A heavy brow: one ridge from the root of the beak up and out, which hangs over the eye.
+    let along = (p.x.abs() - 0.074) * 0.810 + (p.y + 0.077) * 0.586
+    let across = (p.y + 0.077) * 0.810 - (p.x.abs() - 0.074) * 0.586 + 0.020
+    let brow = 0.075 * bell(across / 0.105) * step01(-0.02, 0.22, along) * step01(0.98, 0.56, along)
     front * (muzzle + brow - socket)
 }
 
@@ -66,8 +69,9 @@ const EDGE_X: [f32; 11] = [3.0, 10.5, 15.5, 19.5, 25.0, 34.5, 23.0, 14.4, 8.6, 4
 const EDGE_Y: [f32; 11] = [0.0, -9.0, -20.0, -32.0, -41.0, -47.0, -54.0, -64.0, -77.0, -89.5, -99.0]
 const EDGE_Z: [f32; 11] = [-0.030, -0.026, -0.024, -0.026, -0.024, -0.016, 0.052, 0.088, 0.106, 0.114, 0.119]
 
-/// His beak is small for his face: it keeps its tip and its proportions.
-priv fn beak_point(x: f32, y: f32, lift: f32) -> math.Vec3 { face_point(x * 0.80, y * 0.74 - 25.0, lift * 0.86) }
+/// His beak is a little smaller for his face than Hoozap's, and sits lower: it keeps its tip and its proportions.
+/// Mirrored in `room` (shape/tufts.blood) and where look/shaders.blood keeps the open beak free.
+priv fn beak_point(x: f32, y: f32, lift: f32) -> math.Vec3 { face_point(x * 0.88, y * 0.95 - 14.0, lift) }
 
 /// How much of the way round the beak is its outside. The rest is the roof of the mouth.
 const OUTSIDE: f32 = 0.75

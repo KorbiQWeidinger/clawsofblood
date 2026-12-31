@@ -162,27 +162,55 @@
       options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
     },
     {
-      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 45, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Flying Sickle', word: 'flying-sickle', kind: 'Preysicle', first: 45, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Spinning blade', 'A thin blade rings out, and the beat of its turns goes away and comes back.']],
+    },
+    {
+      title: 'Decoy Step', word: 'decoy-step', kind: 'Preysicle', first: 46, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sudden frost', 'A push off the ground, air that streams past, and something that freezes at once.']],
+    },
+    {
+      title: 'Decoy Step breaks', word: 'decoy-step-breaks', kind: 'Preysicle', first: 47, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Shattered', 'A hard crack, and pieces that ring as they fall.']],
+    },
+    {
+      title: 'Frost Fan', word: 'frost-fan', kind: 'Preysicle', first: 48, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Breaking out', 'A shimmer, a blow, and ice that breaks out of the ground on all sides.']],
+    },
+    {
+      title: 'Twin Scythes', word: 'twin-scythes', kind: 'Preysicle', first: 49, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Two cuts', 'One from the left, one from the right, each with the ring of a thin blade.']],
+    },
+    {
+      title: 'Cold Grip', word: 'cold-grip', kind: 'Preysicle', first: 50, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Closing ice', 'A blow into the ground, a crack that runs away, and ice that closes with a groan.']],
+    },
+    {
+      title: 'Clear Ice', word: 'clear-ice', kind: 'Preysicle', first: 51, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Gone', 'A breath of cold air and glass bells that climb until nobody hears them.']],
+    },
+    {
+      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 52, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Light gathers and leaves', 'Chime after chime in its sting, then one bright ray.']],
     },
     {
-      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 46, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 53, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Off the rock', 'Its feet scratch over the rock, and it is gone through the air.']],
     },
     {
-      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 47, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 54, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Holds on', 'A hard knock, and claws that bite into the rock.']],
     },
     {
-      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 48, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 55, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Glass out of rock', 'A hum that grows, a crash of glass, and crystals that ring as they grow.']],
     },
     {
-      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 49, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 56, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Chisel into glass', 'The tail whips over its back, and the sting goes in.']],
     },
     {
-      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 50, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 57, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Panes of light', 'Pane after pane swings open, the shield hums, and at the end it rings out.']],
     },
     {

@@ -32,11 +32,6 @@ const STEP: f32 = 1.0 / 120.0
 @derive(Copy, Eq)
 pub enum Mode { Ground, Leap, Trunk }
 
-/// What the player asks for. `go` says how fast, from 0 to 1, and `aim` which way, as a yaw; `leap` is from 0 to 1. On a trunk
-/// `climb` goes up and down and `turn` round it to the right, both from -1 to 1.
-@derive(Copy)
-pub struct Wish { pub go: f32 = 0.0, pub aim: f32 = 0.0, pub leap: f32 = 0.0, pub climb: f32 = 0.0, pub turn: f32 = 0.0 }
-
 /// The trunk of a tree: its middle, how thick it is as a radius, and how high its top is. A radius of 0: there is none.
 @derive(Copy)
 pub struct Trunk { pub x: f64 = 0.0, pub z: f64 = 0.0, pub wide: f32 = 0.0, pub top: f32 = 0.0 }
@@ -106,7 +101,9 @@ pub fn Lynx.head_for(mut l: Lynx, yaw: f32) {
 }
 
 /// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
-pub fn Lynx.step(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
+///
+/// On a trunk `Wish.climb` goes up and down and `Wish.turn` round it to the right, both from -1 to 1.
+pub fn Lynx.step(mut l: Lynx, wish: rules.Wish, near: Around, dt: f32) {
     let left = std.f32.clamp(dt, 0.0, 0.1)
     while left > 1.0e-6 {
         let t = std.f32.min(left, STEP)
@@ -174,7 +171,7 @@ priv fn Lynx.tread(mut l: Lynx, dt: f32) {
 }
 
 /// On its feet.
-priv fn Lynx.walk(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
+priv fn Lynx.walk(mut l: Lynx, wish: rules.Wish, near: Around, dt: f32) {
     let go = sat(wish.go)
     let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN, smooth(0.45, 0.95, go)) }
     // Uphill is slower. Before what it can't enter it stops.
@@ -209,7 +206,7 @@ pub fn Lynx.off(mut l: Lynx, rise: f32) {
 }
 
 /// Through the air. It can be steered a little.
-priv fn Lynx.fly(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
+priv fn Lynx.fly(mut l: Lynx, wish: rules.Wish, near: Around, dt: f32) {
     l.rise -= GRAVITY * dt
     let _ = l.face(if wish.go > 0.05 { wish.aim } else { l.yaw }, 1.6, dt)
     l.bank -= l.bank * ease(4.0, dt)
@@ -248,7 +245,7 @@ fn Lynx.grips(mut l: Lynx, t: Trunk) -> bool {
 }
 
 /// On a trunk. It looks at its middle, whatever way it climbs.
-priv fn Lynx.climb(mut l: Lynx, wish: Wish, near: Around, dt: f32) {
+priv fn Lynx.climb(mut l: Lynx, wish: rules.Wish, near: Around, dt: f32) {
     let t = near.trunk
     if t.wide <= 0.0 {
         l.off(0.0)

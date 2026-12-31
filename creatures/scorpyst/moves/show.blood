@@ -66,16 +66,16 @@ priv fn room_of(which: u32) -> Room {
 }
 
 /// Where the player wants to go.
-priv fn asked(s: Show) -> slizzle_moves.Wish {
+priv fn asked(s: Show) -> rules.Wish {
     let t = s.time
     match s.which {
         // Walking in bends, then running, then a rest.
-        WALK => { let k = t % 13.0; slizzle_moves.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { 0.36 } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
+        WALK => { let k = t % 13.0; rules.Wish { aim: 0.8 * std.f32.sin(t * 0.55), go: if k < 5.0 { 0.36 } else { if k < 10.0 { 1.0 } else { 0.0f32 } } } }
         // Always straight ahead: up the wall, along the ceiling, over the roof and down again.
-        CLIMB => slizzle_moves.Wish { aim: std.f32.PI, go: 0.62 },
+        CLIMB => rules.Wish { aim: std.f32.PI, go: 0.62 },
         // It is sent straight into the water, and away again.
-        SHORE => { let k = t % 11.0; if k < 6.5 { slizzle_moves.Wish { aim: 0.0, go: 0.8 } } else { slizzle_moves.Wish { aim: std.f32.PI * 0.92, go: 0.8 } } }
-        _ => slizzle_moves.Wish {},
+        SHORE => { let k = t % 11.0; if k < 6.5 { rules.Wish { aim: 0.0, go: 0.8 } } else { rules.Wish { aim: std.f32.PI * 0.92, go: 0.8 } } }
+        _ => rules.Wish {},
     }
 }
 /// After how many seconds or attacks it begins again where it began.
@@ -85,7 +85,7 @@ const DARTS: u64 = 4
 /// Where the targets of an attack stand, ahead and to the left of it, how many they are, and how many metres wide the picture
 /// has to be.
 priv fn setting(which: u32, stage: u64) -> ([[f32; 2]; 3], u64, f32) {
-    let big = form(stage).big
+    let big = body(stage).big
     match which {
         REST => ([[0.0; 2]; 3], 0, 3.4 * big),
         WALK | SHORE => ([[0.0; 2]; 3], 0, 5.0 * big),
@@ -119,7 +119,7 @@ priv fn Show.go(mut s: Show, dt: f32) {
         if s.which == GEODE_GUARD { s.under_fire(d) }
         if s.which > SHORE { s.fight(d) }
         s.time += d
-        if s.which == CLIMB && s.time > CLIMB_LASTS / form(s.it.stage).run * SCORPYST.run { s = begun(s.which, s.it.stage) }
+        if s.which == CLIMB && s.time > CLIMB_LASTS / body(s.it.stage).run * SCORPYST.run { s = begun(s.which, s.it.stage) }
         // The camera follows softly, and looks at what lies between the scorpion and its targets.
         let goal = s.looks_at()
         let k = ease(5.0, d).to_f64()
@@ -281,7 +281,7 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
 pub fn book(i: u32, what: u32, mut out: [u8]) -> u32 {
     if i.to_u64() >= KNOWN.len() { return 0 }
     let kind = KNOWN[i.to_u64()]
-    say(if what == 0 { title(kind) } else { key(kind) }, mut out)
+    say(if what == 0 { facts(kind).name } else { facts(kind).key }, mut out)
 }
 /// The number of the attack at place `i` of `KNOWN`, 0 behind its end.
 @export("scorpyst_moves_number")

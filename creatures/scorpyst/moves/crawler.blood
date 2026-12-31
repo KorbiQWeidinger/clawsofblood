@@ -62,7 +62,7 @@ pub fn Crawler.left(m: Crawler) -> math.Vec3 { m.up.cross(m.ahead) }
 /// The place `left` metres to its left, `high` above the rock it stands on and `ahead` before it.
 pub fn Crawler.spot(m: Crawler, left: f32, high: f32, ahead: f32) -> [f64; 3] { plus(m.at, m.left().scale(left).add(m.up.scale(high)).add(m.ahead.scale(ahead))) }
 /// The middle of its body.
-pub fn Crawler.middle(m: Crawler) -> [f64; 3] { m.spot(0.0, form(m.stage).high, 0.0) }
+pub fn Crawler.middle(m: Crawler) -> [f64; 3] { m.spot(0.0, body(m.stage).high, 0.0) }
 /// The way over the rock that `aim` means.
 pub fn Crawler.toward(m: Crawler, aim: f32) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(aim); m.north.scale(cs).add(m.up.cross(m.north).scale(sn)) }
 
@@ -99,12 +99,12 @@ pub fn Crawler.tilt(mut m: Crawler, up: math.Vec3) {
 }
 
 /// Lets `dt` seconds pass, at most a twentieth of one.
-pub fn Crawler.step(mut m: Crawler, wish: slizzle_moves.Wish, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
+pub fn Crawler.step(mut m: Crawler, wish: rules.Wish, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
     let dt = std.f32.clamp(dt, 0.0, 0.05)
     if m.falls > 0.0 { m.fall(off, dt); return }
     // If it ever stands in water it goes to the nearest shore, whatever it is asked.
     let wish = if m.stands_wet(wet) { m.ashore(wish, wet) } else { wish }
-    let f = form(m.stage)
+    let f = body(m.stage)
     let go = sat(wish.go)
     let shy = SHY * f.big
     // At the water it goes along the shore, on the side that is free, and keeps to it for a moment.
@@ -163,11 +163,11 @@ pub fn Crawler.clear(m: Crawler, aside: f32, far: f32, wet: [f64; 3] -> bool) ->
 /// Whether water is where it stands.
 priv fn Crawler.stands_wet(m: Crawler, wet: [f64; 3] -> bool) -> bool { wet(plus(m.at, m.up.scale(0.12))) }
 /// The wish to go where it is dry soonest.
-priv fn Crawler.ashore(m: Crawler, wish: slizzle_moves.Wish, wet: [f64; 3] -> bool) -> slizzle_moves.Wish {
+priv fn Crawler.ashore(m: Crawler, wish: rules.Wish, wet: [f64; 3] -> bool) -> rules.Wish {
     for ring in 1..25u64 {
         for i in 0..16u64 {
             let aim = i.to_f32() / 16.0 * std.f32.TAU
-            if !wet(plus(m.at, m.toward(aim).scale(ring.to_f32() * 0.5).add(m.up.scale(0.12)))) { return slizzle_moves.Wish { aim, go: 1.0 } }
+            if !wet(plus(m.at, m.toward(aim).scale(ring.to_f32() * 0.5).add(m.up.scale(0.12)))) { return rules.Wish { aim, go: 1.0 } }
         }
     }
     wish
@@ -175,7 +175,7 @@ priv fn Crawler.ashore(m: Crawler, wish: slizzle_moves.Wish, wet: [f64; 3] -> bo
 
 /// Goes `d` metres ahead as `slide` does, but stops where the way ends in water.
 pub fn Crawler.slide_dry(mut m: Crawler, d: f32, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
-    let shy = SHY * form(m.stage).big
+    let shy = SHY * body(m.stage).big
     // In small steps, or it would lose the rock at an edge.
     let many = std.f32.ceil(d / 0.15)
     for _ in 0..many.to_u64() {
@@ -188,7 +188,7 @@ pub fn Crawler.slide_dry(mut m: Crawler, d: f32, off: [f64; 3] -> f32, wet: [f64
 
 /// Goes `d` metres ahead over the rock, whichever way that leads, and its legs go along.
 pub fn Crawler.slide(mut m: Crawler, d: f32, off: [f64; 3] -> f32, dt: f32) {
-    let high = form(m.stage).high
+    let high = body(m.stage).high
     let c = plus(m.at, m.up.scale(high).add(m.ahead.scale(d)))
     let n = away(c, high * ROUND, off)
     m.tilt(unit(m.up.lerp(n, ease(14.0, dt))))
@@ -226,7 +226,7 @@ pub fn Crawler.fall(mut m: Crawler, off: [f64; 3] -> f32, dt: f32) {
 /// How high the rock is under each of its feet, against the rock below its middle: along its own `up`, in metres. Then for each
 /// how far it is drawn in, 0 to 1: at an edge there is none below it, and it holds on to the next side of the rock.
 pub fn Crawler.feet(m: Crawler, off: [f64; 3] -> f32) -> [f32; 16] {
-    let f = form(m.stage)
+    let f = body(m.stage)
     let out: [f32; 16] = [0.0; 16]
     let most = 0.48 * f.big
     for k in 0..8 {
@@ -249,7 +249,7 @@ pub fn Crawler.feet(m: Crawler, off: [f64; 3] -> f32) -> [f32; 16] {
 }
 
 /// How far it gets with one whole round of its legs, in metres.
-pub fn Crawler.stride(m: Crawler) -> f32 { let f = form(m.stage); f.big * mix(0.62, 1.05, smooth(f.walk, f.run, m.speed)) }
+pub fn Crawler.stride(m: Crawler) -> f32 { let f = body(m.stage); f.big * mix(0.62, 1.05, smooth(f.walk, f.run, m.speed)) }
 
 pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }

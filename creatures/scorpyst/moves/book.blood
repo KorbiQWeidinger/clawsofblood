@@ -15,7 +15,7 @@ pub const QUAKE: u32 = 83
 /// All it can learn, in the order of the types: first the four it begins with, then what comes later.
 pub const KNOWN: [u32; 6] = [PRISM_BEAM, WALL_DART, GEODE_BURST, TAIL_SPIKE, GEODE_GUARD, QUAKE]
 
-pub fn facts(kind: u32) -> slizzle_moves.Facts {
+pub fn facts(kind: u32) -> rules.Facts {
     match kind {
         PRISM_BEAM => BEAM_FACTS,
         WALL_DART => DART_FACTS,
@@ -27,15 +27,8 @@ pub fn facts(kind: u32) -> slizzle_moves.Facts {
 }
 
 /// How far attack `kind` reaches when form `stage` does it, in metres. Only the spike is as long as its tail.
-pub fn reach_of(kind: u32, stage: u64) -> f32 { facts(kind).reach * (if kind == TAIL_SPIKE { form(stage).big * 0.73 + 0.27 } else { 1.0 }) }
+pub fn reach_of(kind: u32, stage: u64) -> f32 { facts(kind).reach * (if kind == TAIL_SPIKE { body(stage).big * 0.73 + 0.27 } else { 1.0 }) }
 
-/// Its name, and its key in the addresses of pages.
-pub fn title(kind: u32) -> str {
-    match kind { PRISM_BEAM => "Prism Beam", WALL_DART => "Wall Dart", GEODE_BURST => "Geode Burst", TAIL_SPIKE => "Tail Spike", GEODE_GUARD => "Geode Guard", _ => magmole_moves.title(kind) }
-}
-pub fn key(kind: u32) -> str {
-    match kind { PRISM_BEAM => "prism-beam", WALL_DART => "wall-dart", GEODE_BURST => "geode-burst", TAIL_SPIKE => "tail-spike", GEODE_GUARD => "geode-guard", _ => magmole_moves.key(kind) }
-}
 pub fn known(kind: u32) -> bool {
     for k in KNOWN { if k == kind { return true } }
     false

@@ -3,7 +3,7 @@
 /// ground, toward its target.
 namespace scorpyst_moves
 
-pub const DART_FACTS: slizzle_moves.Facts = slizzle_moves.Facts { place: slizzle_moves.DASH, cost: 0.15, hurt: 16, reach: 14.0, windup: 0.18, busy: 0.86, lasts: 1.05 }
+pub const DART_FACTS: rules.Facts = rules.Facts { number: WALL_DART, key: "wall-dart", name: "Wall Dart", place: rules.DASH, element: rules.STONE, cost: 0.15, hurt: 16, reach: 14.0, windup: 0.18, busy: 0.86, lasts: 1.05 }
 const FAST: f32 = 30.0
 /// Less than this is not worth a jump, in metres, and how far it goes over the ground.
 const NEAR: f32 = 1.6
@@ -18,16 +18,16 @@ const LOOKS: [[f32; 3]; 10] = [
 pub fn Attack.dart_begin(mut a: Attack, off: [f64; 3] -> f32, wet: [f64; 3] -> bool) {
     let m = a.from
     let c = m.middle()
-    let high = form(m.stage).high
+    let high = body(m.stage).high
     let best: f32 = 99.0
     for l in LOOKS {
         let way = unit(m.left().scale(l[0]).add(m.up.scale(l[1])).add(m.ahead.scale(l[2])))
         let d = cast(c, way, DART_FACTS.reach, off)
-        if d >= DART_FACTS.reach || d < NEAR * form(m.stage).big { continue }
+        if d >= DART_FACTS.reach || d < NEAR * body(m.stage).big { continue }
         let hit = plus(c, way.scale(d))
         // Which way is up there. The same rock it stands on already is no other place.
         let up = away(plus(hit, way.scale(-0.3 * high)), high * 0.5, off)
-        if up.dot(m.up) > 0.80 || up.dot(way) > -0.25 || shore(hit, up, 0.8 * form(m.stage).big, wet) || !m.fits(c, plus(hit, up.scale(high)), off) { continue }
+        if up.dot(m.up) > 0.80 || up.dot(way) > -0.25 || shore(hit, up, 0.8 * body(m.stage).big, wet) || !m.fits(c, plus(hit, up.scale(high)), off) { continue }
         // What lies ahead counts as nearer than what lies above or beside it.
         let as_far = d * (2.0 - way.dot(m.ahead))
         if as_far < best {
@@ -46,7 +46,7 @@ priv fn shore(p: [f64; 3], up: math.Vec3, near: f32, wet: [f64; 3] -> bool) -> b
 }
 /// Whether its body gets through between `a` and `b`.
 priv fn Crawler.fits(m: Crawler, a: [f64; 3], b: [f64; 3], off: [f64; 3] -> f32) -> bool {
-    for i in 1..24u64 { if off(between(a, b, i.to_f32() / 24.0)) < 0.45 * form(m.stage).high { return false } }
+    for i in 1..24u64 { if off(between(a, b, i.to_f32() / 24.0)) < 0.45 * body(m.stage).high { return false } }
     true
 }
 
@@ -66,7 +66,7 @@ pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -
     }
     let t = sat((a.time - hit) / (lands - hit))
     let start = a.from
-    let high = form(m.stage).high
+    let high = body(m.stage).high
     // Its middle flies straight, and it turns its feet to the rock on the way.
     let c = between(start.middle(), plus(a.goal, a.goal_up.scale(high)), t)
     let turned = smooth(0.0, 0.85, t)
@@ -87,7 +87,7 @@ pub fn Attack.dart_step(mut a: Attack, mut m: Crawler, was: f32, off: [f64; 3] -
 
 pub fn Attack.dart_touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -> f32 {
     if a.time <= DART_FACTS.windup || was >= a.lands() { return 0.0 }
-    let r = 0.50 * form(m.stage).big + girth * 0.5
+    let r = 0.50 * body(m.stage).big + girth * 0.5
     if beside(at, a.last, m.middle()) < r { 1.0 } else { 0.0 }
 }
 
@@ -112,7 +112,7 @@ pub fn Attack.dart_show(a: Attack, m: Crawler, mut lights: slizzle_moves.Lights,
     let hit = DART_FACTS.windup
     let s = a.time - hit
     if s < 0.0 { return }
-    let big = form(m.stage).big
+    let big = body(m.stage).big
     let from = a.from.middle()
     let c = m.middle()
     lights.add(slizzle_moves.Light { what: TRAIL, strong: 1.0 - smooth(a.lands() - hit, a.lands() - hit + 0.30, s), time: a.time, seed: a.seed(), at: from, size: 0.42 * big, way: [c[0].to_f32(), c[1].to_f32(), c[2].to_f32()] })
