@@ -345,7 +345,9 @@ const Account = (() => {
 
 // The dot at the top left, and the page in the menu.
 (() => {
-  const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.type = 'button'; dot.hidden = true; dot.append(count, metres); document.body.append(dot);
+  const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.className = 'ring'; dot.type = 'button'; dot.hidden = true; dot.append(metres, count); document.body.append(dot);
+  // A drop says how many players are close: grey with nobody, green once somebody is (Korbi, 31 December 2026).
+  const NOBODY: Blood = { clears: [.72, .76, .80], body: [.20, .22, .25], metal: 0 }, SOMEBODY: Blood = { clears: [.25, .95, .45], body: [.02, .34, .12], metal: 0 }; Rings.full(dot, () => Together.near ? SOMEBODY : NOBODY);
   dot.addEventListener('click', () => Menu.open('together'));
   const many = (n: number, one: string, more: string) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
   const status = () => {
@@ -396,5 +398,5 @@ const Account = (() => {
       more.append(use); page.append(pane, acts, text, more);
     },
   });
-  Together.changed(() => { dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `close, ${Together.closest} m` : 'close'; dot.classList.toggle('alone', !Together.links); dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
+  Together.changed(() => { dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `${Together.closest} m` : ''; dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
 })();
