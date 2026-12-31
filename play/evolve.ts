@@ -7,10 +7,10 @@
 type Evolving = { form: number; step: number; t: number };
 
 const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) => Promise<BloodModule>, /** How high his middle is above his soles now, in metres, for those who stand on the ground. */ stands: () => number) => {
-  const stepOf = (form: number) => Forms.species(form) * 2 + form % 3, FIRES = 4;
+  const stepOf = (form: number) => Forms.species(form) * 2 + form % 3, /** From this step on it is no owl, and from the second one on it has the numbers of `play_limbs`. */ STANDS = 2, FIRES = 4;
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
-  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood. */
-  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
+  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood. */
+  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
   // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
   // so there the same light has to be weaker, as `level` in creatures/hoozap/moves/bolt.blood.
   const dimmed = (code: string, dim: string) => `${code.replace('void main(){', 'void bright_(){')}\nvoid main(){ bright_(); ${dim} }`;
@@ -22,7 +22,7 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
   const see = (step: number, t: number) => { if (!x!.evolutions_see(step, t, at, MOMENT)) throw Error('no such moment'); m = new Float32Array(x!.memory.buffer, at, MOMENT).slice(); };
   const smooth = (v: number) => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
   /** How high his middle is above his soles there, in metres. */
-  const middle = (step: number) => step >= FIRES ? stands() : step === 0 ? m[108] - m[3] : .71;
+  const middle = (step: number) => step >= STANDS ? stands() : step === 0 ? m[108] - m[3] : .71;
   /** Draws what is around him: 0 is solid, 1 lies over the picture, 2 is added to it. His place is seen from the camera, `yaw` the way he faces. */
   const around = (step: number, which: number, t: number, lens: Float32Array, place: ArrayLike<number>, yaw: number, high: number, wide: number, kin: Float32Array) => {
     const all = passes[step]?.filter(p => p.pass === which); if (!all?.length) return;
@@ -61,7 +61,10 @@ const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) =
       if (!now) return []; const { form, t } = now, all: InFlock[] = [];
       for (const [k, tall] of [m[101], m[102]].entries()) { const o = k * STANCE, there = m[o]; if (there <= 0) continue; const numbers = body(form + k, m[o + 2], tall), lies = limbs?.slice(); lies?.set(m.subarray(o + 12, o + 48));
         // How much of Thunderhoo's storm is held back.
-        if (!lies) numbers[59] = m[o + 39]; all.push({ seed, me: true, form: form + k, numbers, body: lies, charge: m[o + 4], evolve: [there, m[o + 1], k ? 0 : 1, 2 + t] }); }
+        if (now.step < STANDS) numbers[59] = m[o + 39];
+        // The moment says how a dragon holds itself, and how high it floats.
+        else if (now.step < FIRES) { numbers.set(m.subarray(o + 12, o + 40), 32); numbers.set(m.subarray(o + 40, o + 48), 64); const up = m[o + 3] / (m[o + 2] * tall); for (let r = 0; r < 4; r++) numbers[12 + r] += numbers[4 + r] * up; numbers[17] -= up; }
+        all.push({ seed, me: true, form: form + k, numbers, body: lies, charge: m[o + 4], evolve: [there, m[o + 1], k ? 0 : 1, 2 + t] }); }
       return all;
     },
     /** What is around him, while it goes on. Before the first time each is drawn once on a single pixel. */

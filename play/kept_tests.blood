@@ -309,6 +309,27 @@ test "a note of a later version is told apart, and nobody signs what follows it"
     assert newer(other) && !follows(other, note, 60.0)
 }
 
+test "signers accept every species that will ever be, so a new creature needs no new helper" {
+    for species in OWLS..12u32 {
+        let before = begin(OWLS, 7)
+        let after = begin(OWLS, 7)
+        after.beat(Won { species, seed: 8, time: 100.0 }, 3, false)
+        let note = after.numbers()
+        note[5] = 1000.0
+        assert (bill(before.numbers(), note, 1000.0) is .Some(_)) == (species.to_u64() < SPECIES)
+        assert newer(note) == !known(species)
+        // The page that does not know it neither goes on after it nor writes over it, however often somebody dies.
+        if species.to_u64() < SPECIES && !known(species) {
+            let k = kept_from(note, OWLS, 0)
+            for _ in 0..3 {
+                k.deaths += 1
+                assert my_bill(note, k.numbers(), 5000.0) is .None
+            }
+            assert my_bill(before.numbers(), note, 1000.0) is .None
+        }
+    }
+}
+
 test "somebody to try things out with has the level that was asked for, and all its points are spent" {
     for level in [1u32, 5, 10, 20, 30, 100] {
         let k = trial(OWLS, 7, level)
