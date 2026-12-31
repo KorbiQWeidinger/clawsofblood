@@ -3,7 +3,7 @@
 
 /**
  * Every move and how to do it. What stands in {braces} is drawn as a key, or as a gesture: tap, hold, down, up, side, slide.
- * Attacks and their combos are in `COMBOS`. The menu lists both, and leaves out a move that a device has no control for.
+ * Attacks and their combos are in `COMBOS`. The menu lists both, the attacks after the first three, and leaves out a move that a device has no control for.
  */
 type Move = { name: string; pad: string; touch: string; keys: string };
 const MOVES: Move[] = [
@@ -21,9 +21,9 @@ const MOVES: Move[] = [
 // Which attack each of them is stands in attacks.ts, by its type.
 const COMBOS: (Omit<Move, 'name'> & { place: number })[] = [
   { place: 0, pad: '{X}', touch: '{tap} Tap right', keys: '{Q} or click' },
+  { place: 1, pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
   { place: 2, pad: '{X} {X}', touch: '{tap} {tap} Tap twice', keys: '{Q} {Q}' },
   { place: 3, pad: '{X} {X} {Y}', touch: '{tap} {tap} {up} Tap twice, flick up', keys: '{Q} {Q} {E}' },
-  { place: 1, pad: '{Y}', touch: '{up} Flick right thumb up', keys: '{E} or right click' },
 ];
 
 type Device = 'pad' | 'touch' | 'keys';

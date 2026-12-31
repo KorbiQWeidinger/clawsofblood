@@ -55,7 +55,7 @@ never `/tab.png`.
 ## Files
 
 - `scripts.sh`: compiles the TypeScript of all pages into `build/js/`, or checks its types
-- `site/`: the list of all pages and what the text pages are made from, see above
+- `site/`: the list of all pages and what the text pages are made from, see above. `site/facts/` prints the base values and attacks that the index shows.
 - `public/`: files copied as they are, such as the icons
 - `creatures/<name>/`: one Blood package per creature. `creatures/hoozap/` is Hoozap from triangles in a comic style: `shape/` grows one skin
   over the whole bird with feathers on it, in a mirrored rest pose; `look/` holds the shaders and `rig/` the joints, as the graphics card moves them.
@@ -89,7 +89,6 @@ never `/tab.png`.
   `title.ts` is the title screen and the journey into the world, `title.blood` what each moment of them looks like, `drip.blood` the blood on its letters, `spawn.blood` where a
   player appears. `birth.ts` and `birth.blood` draw how somebody is born at a place in the world; `Births.begin` takes only a place, a time, a
   number, a species and a colour, so it can show others too. Its light on the forest is `ARRIVAL` in the forest's shaders. `menu.ts` is the menu, `rings.ts` the circles for stamina and the like.
-  `facts.blood` prints the base values, attacks and assets that the index shows.
   `play/build.sh FOLDER BASE` writes only a page that loads the files from `BASE`. `window.flight` flies by fixed controls for pictures.
   `?practise` puts crystals ahead of him to try attacks on. `?level=30` begins as somebody of level 30 with all attacks: only in previews and on your own computer, in a world of its own, and nothing of it is kept.
   `together.ts` connects to other players and `player.ts` holds the player's key, `words.ts` its twelve words; `others.blood` moves the others smoothly. `rivals.blood` says what players do to each other in a fight, `duels.ts` carries it between them, and `pledge.ts` sees to it that nobody gets out of a fight by leaving. See `docs/together.md`.
@@ -105,7 +104,7 @@ never `/tab.png`.
   to use it. A page needs a full `./build.sh` to have it next to it; without it the page has to stay silent, not break.
 - `sounds/`: the page to try sounds on, at `/assets/sounds/`, and the code that makes them. `kit.blood` is the workshop (noise, filters,
   a voice made of harmonics, the hall), `lightning.blood`, `music.blood` and `hoot.blood` hold three sounds each,
-  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `shore.blood` the sea and the lava, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `frost.blood` those of Preysicle, `ram.blood` those of the stone ram, `wolf.blood` those of the ice wolf, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire, `fjord.blood` the wind and the ice of Rimefall. `root.blood` is the
+  `charge.blood` the one of Hoozap charging up, `water.blood` the waterfall, `leaves.blood` the wind in the leaves, `shore.blood` the sea and the lava, `jump.blood` the Thunder Jump, `attacks.blood` Hoozap's other attacks, `fire.blood` those of the fire snakes, `tide.blood` those of the water dragon, `stone.blood` those of Magmole, `manta.blood` those of Coralray, `lynx.blood` those only Joltlynx has, `frost.blood` those of Preysicle, `ram.blood` those of the stone ram, `wolf.blood` those of the ice wolf, `crystal.blood` those of Scorpyst, `hits.blood` a strong and a weak hit, `canyon.blood` the wind and the crystals of Echospire, `fjord.blood` the wind and the ice of Rimefall. `root.blood` is the
   door: one call calculates a sound for a given strength, distance and seed, so the game can ask for each strike as it happens.
   `LEVELS` there makes the options equally loud. Measured over any 0.4 s at the page's first settings, a strike peaks near -11 LUFS
   and a hoot near -16; music averages about -19. Measure again after changing how something sounds.

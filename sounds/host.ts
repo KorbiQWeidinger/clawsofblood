@@ -234,6 +234,30 @@
       options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
     },
     {
+      title: 'Prism Beam', word: 'prism-beam', kind: 'Scorpyst', first: 68, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Light gathers and leaves', 'Chime after chime in its sting, then one bright ray.']],
+    },
+    {
+      title: 'Wall Dart', word: 'wall-dart', kind: 'Scorpyst', first: 69, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Off the rock', 'Its feet scratch over the rock, and it is gone through the air.']],
+    },
+    {
+      title: 'Wall Dart lands', word: 'wall-dart-landing', kind: 'Scorpyst', first: 70, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Holds on', 'A hard knock, and claws that bite into the rock.']],
+    },
+    {
+      title: 'Geode Burst', word: 'geode-burst', kind: 'Scorpyst', first: 71, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Glass out of rock', 'A hum that grows, a crash of glass, and crystals that ring as they grow.']],
+    },
+    {
+      title: 'Tail Spike', word: 'tail-spike', kind: 'Scorpyst', first: 72, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Chisel into glass', 'The tail whips over its back, and the sting goes in.']],
+    },
+    {
+      title: 'Geode Guard', word: 'geode-guard', kind: 'Scorpyst', first: 73, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Panes of light', 'Pane after pane swings open, the shield hums, and at the end it rings out.']],
+    },
+    {
       title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 66, loop: true,
       options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
     },
@@ -250,11 +274,11 @@
       options: [['Deep breath', 'The whole wood breathes: a deep, wide rush through the crowns.']],
     },
     {
-      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 68, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
+      title: 'Waves on the beach', word: 'waves', kind: 'Coralmere', first: 74, loop: true, about: 'It comes up as you leave the forest for the lagoon.', as: { strength: 1, metres: 0 },
       options: [['Calm sea', 'Small waves run up warm sand and draw back with a little foam.']],
     },
     {
-      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 69, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
+      title: 'Lava', word: 'lava', kind: 'Cinderscar', first: 75, loop: true, about: 'It comes up as you get to the basalt steps.', as: { strength: 1, metres: 0 },
       options: [['Below the crust', 'A dark roll, thick bubbles that burst, and cooling stone that crackles.']],
     },
     {
@@ -366,18 +390,18 @@
   if (one) {
     document.title = `${one.title} · Claws of Blood`; document.querySelector('main')!.classList.add('sounds');
     document.querySelector('h1')!.textContent = one.title; document.getElementById('kind')!.textContent = `${numberOf(one)} · ${one.kind}`;
-    document.querySelector<HTMLAnchorElement>('a.back')!.href = './';
+    const back = document.querySelector<HTMLAnchorElement>('a.back')!; back.href = './'; back.textContent = 'Back'; document.querySelector('nav')?.remove();
     if (one.about) { const p = document.createElement('p'); p.textContent = one.about; page.append(p); }
     const values = startOf(one); if (one.dials) page.append(dialsOf(one, values));
     const { make } = Sound.workshop(), quiet = new Set<() => void>(), options = one.options.map((_, i) => option(one, i, make, () => values, quiet));
     page.append(...options.map(o => o.box));
     for (const o of options) { o.draw(); if (one.loop) o.ready().catch(fail); }
   } else {
-    page.className = 'grid';
+    page.className = 'grid'; const quiet = new Set<() => void>();
     const tiles = groups.map(group => {
       // The one that is heard in the game stands for the others.
       const heard = group.options.findIndex(([, , id], i) => [...Object.values(Sound.events), ...Object.values(Sound.lasting), ...Object.values(Sound.scenes)].some(e => e.id === (id ?? group.first + i) && !e.later));
-      const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, new Set());
+      const values = startOf(group), it = option(group, Math.max(0, heard), Sound.workshop().make, () => values, quiet);
       const pane = document.createElement('div'); pane.className = 'line glass';
       pane.innerHTML = '<div class="tile"><div class="wave"></div><i></i><a><b></b></a><span></span></div>';
       pane.querySelector('.wave')!.append(...it.box.querySelectorAll('canvas, button'));

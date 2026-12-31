@@ -1,0 +1,228 @@
+/// Puts the scorpion together from its shells: body, claws, tail and legs. The head has a file of its own.
+namespace scorpyst
+
+/// How far a place lies behind the nearest agate edge of the shell that covers its body, from the tail to the head.
+priv fn seam(b: Plan, p: math.Vec3) -> f32 {
+    // The edges run in broad zigzags round the body.
+    let round = std.f32.atan2(p.x, p.y - b.body[1] + b.girth[1] * 0.5).abs() * 2.1
+    let zig = ((round - std.f32.floor(round)) * 2.0 - 1.0).abs() * 2.0 - 1.0
+    let best: f32 = 1.0
+    for i in 0..4 {
+        if b.seams[i] > 8.0 { continue }
+        let line = b.body[2] + b.seams[i] - 0.45 * (p.y - b.body[1]) * (p.y - b.body[1]) / b.girth[1] + strays(p, 2.0 + i.to_f32()) * 0.012 + zig * 0.060 * b.girth[2]
+        let d = p.z - line
+        if d.abs() < best.abs() { best = d }
+    }
+    best
+}
+
+/// Its trunk. Each plate of the shell lies on the one before it.
+priv fn Plan.trunk(b: Plan, p: math.Vec3) -> f32 {
+    let mid = vec(b.body)
+    let size = vec(b.girth)
+    let q = seam(b, p)
+    let side = step01(mid.y - size.y * 0.75, mid.y - size.y * 0.25, p.y)
+    egg(p, mid, size) - 0.016 * side * (if q < 0.0 { step01(-0.16, 0.0, q) } else { step01(0.012, 0.0, q) })
+}
+/// How far a place of it lies inside the opening in its back.
+priv fn Plan.crater(b: Plan, p: math.Vec3) -> f32 {
+    if p.y < b.body[1] { return -1.0 }
+    let x = p.x / b.open[0]
+    let z = (p.z - b.open[2]) / b.open[1]
+    (1.0 - std.f32.sqrt(x * x + z * z)) * (b.open[0] + b.open[1]) * 0.45
+}
+
+pub fn Mesh.body(mut c: Mesh, b: Plan) {
+    let mid = vec(b.body)
+    let size = vec(b.girth)
+    let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: SHELL, part: BODY, joint: ROOT, seed: 0.1 }
+    let s = Piece { mid, pole: math.Vec3.Y, band: 0.062, deep: size.y * 0.42, lined: true, stray: 0.034, own: 1.0, plates: 9.5 * 0.325 / size.x, rows: 62, wide: 84 }
+    c.shell(like, s, { p => b.trunk(p) }, { p => b.crater(p) }, { p =>
+        let q = seam(b, p)
+        // Below, between the legs, it is soft.
+        [if p.y < mid.y - size.y * 0.55 { 1.0 } else { q }, step01(mid.y - size.y * 0.52, mid.y - size.y * 0.70, p.y)]
+    })
+    let stones = Vertex { kind: CRYSTAL, ..like }
+    c.druse(stones, s, { p => b.trunk(p) }, { p => b.crater(p) }, 0.085 * b.girth[0] / 0.350, 420, 1000)
+}
+
+/// The large crystals in its back: aside, ahead, how long and how thick, each in parts of the opening.
+const PEAKS: [[f32; 4]; 13] = [
+    [0.02, -0.18, 1.00, 1.00], [-0.36, 0.10, 0.80, 0.90], [0.38, 0.02, 0.82, 0.86], [0.05, 0.28, 0.74, 0.92], [-0.30, -0.42, 0.76, 0.80], [0.36, -0.46, 0.72, 0.78]
+    [0.02, -0.66, 0.70, 0.74], [-0.24, 0.52, 0.56, 0.74], [0.30, 0.50, 0.58, 0.72], [0.04, 0.72, 0.48, 0.66], [-0.62, -0.14, 0.52, 0.62], [0.64, -0.20, 0.52, 0.62], [0.00, 0.05, 0.62, 0.66],
+]
+pub fn Mesh.peaks(mut c: Mesh, b: Plan, stage: u64) {
+    let root = b.body[1] + b.girth[1] * 0.42
+    let tall = if stage == 0 { 0.370 } else { 0.84 }
+    for i in 0..PEAKS.len() {
+        let k = PEAKS[i]
+        let at = v3(k[0] * b.open[0], root - 0.05 * (k[0] * k[0] + k[1] * k[1]), b.open[2] + k[1] * b.open[1])
+        // The first form's stand like a hedgehog's spines, the obelisks of the second nearly upright.
+        let lean: f32 = if stage == 0 { 0.62 } else { 0.34 }
+        let way = v3(k[0] * lean + 0.10 * (piece(i, 81) - 0.5), 1.0, k[1] * lean + 0.10 * (piece(i, 82) - 0.5))
+        let long = if stage == 0 { tall * k[2] } else { tall * mix(k[2] * k[2], k[2], 0.45) }
+        c.crystal(Vertex { pos: at, normal: math.Vec3.Y, kind: CRYSTAL, part: BODY, joint: ROOT, spot: v3(0.0, 0.0, 0.8) }, at, way, long, (if stage == 0 { 0.086 } else { 0.122 }) * k[3], 5000 + i)
+        if i < 5 { c.glint(BODY, ROOT, at.add(unit3(way).scale(long * 0.97)), 0.05, piece(i, 83)) }
+    }
+}
+
+/// A round limb of stone from `a` to `d`. At its far end the shell is cut.
+priv fn Mesh.bone(mut c: Mesh, like: Vertex, a: math.Vec3, d: math.Vec3, fat: f32, cut: f32, own: f32, fine: u64) {
+    let way = unit3(d.sub(a))
+    let long = a.distance(d)
+    let mid = a.lerp(d, 0.5)
+    let half = long * 0.5 + fat * 0.45
+    c.shell(like, Piece { mid, pole: way, band: 0.24 * fat, deep: fat * 0.5, stray: fat * 0.16, own, plates: 1.15 / fat, rows: 12 * fine / 10, wide: 18 * fine / 10 }, { p => bean(p, mid, way, half, fat) }, { p => p.sub(mid).dot(way) - half * cut }, { p => bare(p) })
+}
+
+pub fn Mesh.legs(mut c: Mesh, b: Plan) {
+    for i in 0..4 {
+        for side in 0..2 {
+            let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let own = 10.0 + (i * 2 + side).to_f32()
+            let joint = LEG + (i * 2 + side) * 2
+            let hip = on_side(vec(b.hip[i]), m)
+            let knee = on_side(vec(b.knee[i]), m)
+            let foot = on_side(vec(b.foot[i]), m)
+            let front: f32 = if i == 0 { 1.12 } else { 1.0 }
+            let fat = 0.066 * b.leg * front
+            let like = Vertex { pos: hip, normal: math.Vec3.Y, kind: SHELL, part: FEET, joint, seed: piece(own.to_u64(), 21) }
+            c.bone(like, hip, knee, fat * 0.92, 0.66, own, 10)
+            // The shin is thick below the knee. Its shell is cut half way down, and the dark toe comes out of it.
+            let way = unit3(foot.sub(knee))
+            let long = knee.distance(foot)
+            let mid = knee.add(way.scale(long * 0.28))
+            let half = long * 0.46
+            c.shell(Vertex { joint: joint + 1, ..like }, Piece { mid, pole: way, band: fat * 0.55, deep: fat * 0.30, stray: fat * 0.46, own: own + 0.5, plates: 15.0 / b.leg, rows: 17, wide: 20 }, { p => bean(p, mid, way, half, fat * 1.12) }, { p => p.sub(mid).dot(way) - half * 0.46 }, { p => bare(p) })
+            c.spike(Vertex { kind: TOE, joint: joint + 1, ..like }, knee.add(way.scale(long * 0.40)), knee.add(way.scale(long * 0.72)).add(on_side(v3(0.012, 0.0, 0.0), m)), foot, on_side(math.Vec3.X, m), [fat * 0.98, fat * 0.95, fat * 0.84, fat * 0.62, fat * 0.34, 0.004], 0.92, c.pick(10, 7, 5), c.pick(7, 4, 3))
+        }
+    }
+}
+
+priv fn right(p: [f32; 3]) -> math.Vec3 { v3(-p[0], p[1], p[2]) }
+
+/// How far a place of the first form's big claw lies inside its opening, which is higher than it is wide.
+priv fn mouth(p: math.Vec3, mid: math.Vec3, size: math.Vec3, look: math.Vec3) -> f32 {
+    let d = unit3(p.sub(mid).div(size))
+    if d.dot(look) < 0.0 { return -1.0 }
+    let up = d.y - look.y
+    let side = d.sub(look.scale(d.dot(look))).sub(v3(0.0, up, 0.0))
+    (0.76 - std.f32.sqrt(up * up * 0.66 + side.length_sq() * 1.12)) * size.y
+}
+/// That claw. Below, the stone runs out into a lip that points at whatever it holds.
+priv fn cup(p: math.Vec3, mid: math.Vec3, size: math.Vec3) -> f32 { melt(egg(p, mid, size), egg(p, mid.add(v3(0.140, -0.225, 0.165)), v3(0.145, 0.095, 0.145)), 0.12) }
+
+/// The big claw on its right: one great hollow stone. The second form's is split, and its halves close like a gate.
+pub fn Mesh.geode(mut c: Mesh, b: Plan, stage: u64) {
+    let a = b.big
+    let like = Vertex { pos: math.Vec3.ZERO, normal: math.Vec3.Y, kind: SHELL, part: CLAWS, joint: BIG_ARM, seed: 0.6 }
+    c.bone(like, right(a.root), right(a.elbow), a.fat, 0.62, 30.0, 12)
+    c.bone(Vertex { joint: BIG_ARM + 1, ..like }, right(a.elbow), right(a.wrist), a.fat * 1.05, 0.62, 31.0, 12)
+    let mid = right(a.claw)
+    let size = vec(b.geode)
+    if stage == 0 {
+        let look = unit3(v3(0.52, 0.03, 0.85))
+        let s = Piece { mid, pole: look, band: 0.084, deep: 0.200, lined: true, stray: 0.048, own: 3.0, plates: 8.5, rows: 50, wide: 68 }
+        c.shell(Vertex { joint: GEODE, ..like }, s, { p => cup(p, mid, size) }, { p => mouth(p, mid, size, look) }, { p => bare(p) })
+        c.druse(Vertex { kind: CRYSTAL, joint: GEODE, ..like }, s, { p => cup(p, mid, size) }, { p => mouth(p, mid, size, look) }, 0.108, 460, 2000)
+        c.glint(CLAWS, GEODE, mid.add(look.scale(0.20)).add(v3(0.0, 0.08, 0.0)), 0.045, 0.3)
+    } else { c.gate(b, like, mid, size) }
+}
+
+/// One half of the second form's claw, the one on the side `m`: an egg that is cut through.
+priv fn wing(p: math.Vec3, mid: math.Vec3, size: math.Vec3, m: f32) -> f32 { std.f32.max(egg(p, mid, size), -(p.x - mid.x) * m - 0.012) }
+/// How far a place lies inside its cut face. The edge follows the outline of the stone.
+priv fn gap(p: math.Vec3, mid: math.Vec3, size: math.Vec3, m: f32) -> f32 {
+    let d = p.sub(mid)
+    if d.x * m > 0.012 { return -std.f32.max(0.02, d.x * m) }
+    (1.0 - std.f32.sqrt(d.y * d.y / (size.y * size.y) + d.z * d.z / (size.z * size.z))) * size.y - 0.052
+}
+
+/// The two halves of the second form's claw. They hang on two joints and open to the front.
+priv fn Mesh.gate(mut c: Mesh, _b: Plan, like: Vertex, mid: math.Vec3, size: math.Vec3) {
+    for half in 0..2 {
+        let m: f32 = if half == 0 { -1.0 } else { 1.0 }
+        let look = unit3(v3(-0.80 * m, 0.0, 0.62))
+        let heart = mid.add(v3(m * size.x * 0.30, 0.0, 0.0))
+        let s = Piece { mid: heart, pole: v3(-m, 0.0, 0.0), band: 0.084, deep: 0.10, lined: true, stray: 0.034, own: 3.0 + m, plates: 7.5, rows: 44, wide: 60 }
+        let joint = GEODE + half
+        c.shell(Vertex { joint, seed: 0.6 + 0.1 * m, ..like }, s, { p => wing(p, mid, size, m) }, { p => gap(p, mid, size, m) }, { p => bare(p) })
+        c.druse(Vertex { kind: CRYSTAL, joint, ..like }, s, { p => wing(p, mid, size, m) }, { p => gap(p, mid, size, m) }, 0.105, 460, 2000 + half * 1000)
+        c.glint(CLAWS, joint, heart.add(look.scale(size.x * 0.4)), 0.06, 0.3 + 0.4 * half.to_f32())
+    }
+}
+
+/// The small claw on its left: a shell from which a curved blade of crystal grows, and a thumb below it.
+pub fn Mesh.pincer(mut c: Mesh, b: Plan, stage: u64) {
+    let a = b.small
+    let like = Vertex { pos: math.Vec3.ZERO, normal: math.Vec3.Y, kind: SHELL, part: CLAWS, joint: SMALL_ARM, seed: 0.35 }
+    c.bone(like, vec(a.root), vec(a.elbow), a.fat, 0.62, 40.0, 12)
+    c.bone(Vertex { joint: SMALL_ARM + 1, ..like }, vec(a.elbow), vec(a.wrist), a.fat, 0.62, 41.0, 12)
+    let mid = vec(a.claw)
+    let way = b.pincer_way()
+    let r = b.pincer
+    let s = Piece { mid, pole: way, band: 0.040 * r / 0.118, deep: r * 0.75, lined: true, stray: 0.026 * r / 0.118, own: 5.0, rows: 40, wide: 44 }
+    c.shell(Vertex { joint: PINCER, ..like }, s, { p => bean(p, mid, way, r * 1.55, r) }, { p => p.sub(mid).dot(way) - r * 0.62 + 0.20 * (p.y - mid.y) }, { p => bare(p) })
+    let blade = Vertex { kind: CRYSTAL, joint: PINCER, spot: v3(0.0, 0.0, 1.0), ..like }
+    let side = math.Vec3.X
+    // It leaves the shell ahead and bends down to a point.
+    let root = mid.add(way.scale(r * 0.55)).add(v3(0.0, r * 0.16, 0.0))
+    let long = b.blade
+    c.spike(blade, root, root.add(way.scale(long * 0.62)).add(v3(0.0, long * 0.12, 0.0)), root.add(way.scale(long * 0.92)).add(v3(-0.02, -long * 0.44, 0.0)), side, [r * 0.56, r * 0.62, r * 0.56, r * 0.42, r * 0.24, 0.0], 0.62, 6, 5)
+    // The thumb.
+    let low = mid.add(way.scale(r * 0.55)).add(v3(0.0, -r * 0.42, 0.0))
+    let t: f32 = if stage == 0 { 0.52 } else { 0.86 }
+    c.spike(Vertex { joint: THUMB, ..blade }, low, low.add(way.scale(long * 0.40 * t)).add(v3(0.0, -long * 0.20 * t, 0.0)), low.add(way.scale(long * 0.80 * t)).add(v3(0.0, -long * 0.46 * t, 0.0)), side, [r * 0.38, r * 0.42, r * 0.36, r * 0.25, r * 0.13, 0.0], 0.62, 6, 4)
+    c.glint(CLAWS, PINCER, root.add(way.scale(long * 0.60)), 0.05, 0.7)
+}
+/// Which way the small claw points.
+pub fn Plan.pincer_way(_b: Plan) -> math.Vec3 { unit3(v3(0.05, -0.34, 0.92)) }
+
+pub fn Mesh.tail(mut c: Mesh, b: Plan, stage: u64) {
+    for i in 0..b.beads {
+        let mid = b.bead(i)
+        let way = b.along(i)
+        let fat = b.tail[i].fat
+        let last = i + 1 == b.beads
+        let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: SHELL, part: TAIL_PART, joint: TAIL + i, seed: piece(i, 22) }
+        let long = fat * (if last { 1.20 } else { 1.02 })
+        let k = fat / 0.115
+        c.shell(like, Piece { mid, pole: way, band: 0.054 * k, deep: fat * (if last { 0.55 } else { 0.22 }), lined: last, stray: 0.034 * k, own: 50.0 + i.to_f32(), rows: 21, wide: 25 }, { p => bean(p, mid, way, long, fat) }, { p => p.sub(mid).dot(way) - long * (if last { 0.50 } else { 0.56 }) }, { p => bare(p) })
+        if i == 0 { continue }
+        // Inside, a rod of crystal goes on into the bead before it. It is seen when the tail parts, and holds it together.
+        let from = b.bead(i - 1)
+        let core = Vertex { kind: CRYSTAL, spot: v3(0.0, 0.0, 1.0), ..like }
+        let back = from.sub(mid)
+        c.spike(core, mid, mid.add(back.scale(0.6)), mid.add(back.scale(1.50)), math.Vec3.X, [fat * 0.56, fat * 0.58, fat * 0.56, fat * 0.50, fat * 0.40, fat * 0.16], 1.0, 6, 4)
+    }
+    // The sting: one great crystal with a sharp bend.
+    let end = b.beads - 1
+    let root = b.sting_root().sub(b.along(end).scale(0.03))
+    let tip = b.sting_tip()
+    let like = Vertex { pos: root, normal: math.Vec3.Y, kind: CRYSTAL, part: TAIL_PART, joint: TAIL + end, spot: v3(0.0, 0.0, 1.0), seed: 0.5 }
+    let f = b.tail[end].fat
+    c.spike(like, root, root.add(b.along(end).scale(b.sting * 0.60)).add(v3(0.0, 0.03, 0.0)), tip, math.Vec3.X, [f * 0.60, f * 0.72, f * 0.64, f * 0.46, f * 0.25, 0.0], 0.86, 6, 5)
+    c.glint(TAIL_PART, TAIL + end, root.lerp(tip, 0.30).add(v3(0.0, f * 0.5, 0.0)), 0.11, 0.05)
+    if stage == 1 {
+        // Splinters that float round the sting.
+        for i in 0..6 {
+            let (sn, cs) = std.f32.sin_cos((i.to_f32() + 0.4 * piece(i, 84)) / 6.0 * std.f32.TAU)
+            let (x, y) = across(b.along(end))
+            let at = root.lerp(tip, 0.15 + 0.6 * piece(i, 85)).add(x.scale(cs).add(y.scale(sn)).scale(f * mix(1.35, 1.8, piece(i, 86))))
+            c.splinter(Vertex { pos: at, leaf: [0.0, 1.0], seed: piece(i, 87), ..like }, at, unit3(b.along(end).add(v3(0.0, -0.3, 0.0))), 0.075 * mix(0.7, 1.2, piece(i, 88)))
+        }
+    }
+}
+/// A crystal with two ends.
+priv fn Mesh.splinter(mut c: Mesh, like: Vertex, at: math.Vec3, way: math.Vec3, long: f32) {
+    let (x, y) = across(way)
+    for end in [1.0f32, -1.0] {
+        for k in 0..4 {
+            let (s0, c0) = std.f32.sin_cos(k.to_f32() / 4.0 * std.f32.TAU)
+            let (s1, c1) = std.f32.sin_cos((k + 1).to_f32() / 4.0 * std.f32.TAU)
+            let p = at.add(x.scale(c0 * long * 0.34)).add(y.scale(s0 * long * 0.34))
+            let q = at.add(x.scale(c1 * long * 0.34)).add(y.scale(s1 * long * 0.34))
+            c.facet(like, [p, q, at.add(way.scale(long * end))], [v3(0.4, -1.0, 1.0), v3(0.4, 1.0, 1.0), v3(1.0, 0.0, 1.0)], at)
+        }
+    }
+}

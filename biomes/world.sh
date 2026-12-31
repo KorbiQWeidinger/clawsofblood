@@ -9,7 +9,7 @@ mkdir -p "$world/creatures/hoozap" "$world/biomes"
 sync() { mkdir -p "$world/$1"; (cd "$1" && find . -name '*.blood' -o -name '*.lock' | sed 's|^\./||') | while IFS= read -r file; do
   mkdir -p "$world/$1/$(dirname "$file")"; cmp -s "$1/$file" "$world/$1/$file" || cp "$1/$file" "$world/$1/$file"
 done; }
-for folder in biomes creatures engine play; do sync "$folder"; done
+for folder in biomes creatures engine play site/facts; do sync "$folder"; done
 cp workspace.blood package.lock "$world/"
 sed 's/^pub const OPEN: bool = false/pub const OPEN: bool = true/' biomes/border/border.blood > "$world/border.new"
 grep -q '^pub const OPEN: bool = true' "$world/border.new"

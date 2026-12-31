@@ -1,15 +1,12 @@
-// The page of the ram's moves: pick a form and a move, and look at it from all sides, also in slow motion. What happens is
+// The page of the ram's moves: pick a move, and look at it from all sides, also in slow motion. What happens is
 // calculated in show.blood; this file starts the move that is picked and draws what it is given.
-// The address keeps both: ?form=ramolith&move=mountainfall. Without a form it is the one whose folder the page is in.
-
-/** The module of the moves, in base64, put into the page by bundle.blood. */
-declare const RAM_MOVES: string;
+// The address keeps the move: ?move=mountainfall. The form is the one whose folder the page is in, or ?form=ramolith.
 
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement, gl = contextOf(canvas);
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
-    const x = (await WebAssembly.instantiate(bytesOf(RAM_MOVES), {})).instance.exports as unknown as PebbleatMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as PebbleatMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.pebbleat_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
     const rocks = program(0), land = program(2), stones = program(10), cracks = program(12), lights = program(20), rock = program(24), NAMES = ['pebbleat', 'ramolith'], none = gl.createVertexArray();
     /** What each attack sounds like, by its number in book.blood. */
@@ -20,15 +17,16 @@ declare const RAM_MOVES: string;
     const SEEN = 500, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), forms = new Map<number, Promise<Form>>();
     const formOf = (stage: number) => { let f = forms.get(stage); if (!f) forms.set(stage, f = Form(gl, NAMES[stage]).then(f => { f.grow(seed); return f; })); return f; };
-    let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? ''));
+    const stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? ''));
     let move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
+    const title = NAMES[stage][0].toUpperCase() + NAMES[stage].slice(1); document.title = `${title} moves · Claws of Blood`; document.querySelector('header h1')!.textContent = title;
     const open = (m: typeof move, s: number) => m.id < 4 || !!x.pebbleat_moves_knows(s, m.id);
     const start = () => { if (!open(move, stage)) move = LIST[1]; if (id) x.pebbleat_moves_end(id); id = x.pebbleat_moves_start(stage, move.id); if (!id) throw Error('no such move'); };
     const go = (dt: number) => {
       for (let left = dt; left > 0; left -= .1) { x.pebbleat_moves_go(id, Math.min(left, .1)); if (!x.pebbleat_moves_see(id, at, SEEN)) throw Error('the move is gone'); }
       seen = new Float32Array(x.memory.buffer, at, SEEN).slice(); clock += dt; if (seen[15] && !Inspect.held) window.Sound?.play(CRIES[seen[15]]);
     };
-    let form = await formOf(stage), kin = form.kin(seed); start(); go(1 / 60); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
+    const form = await formOf(stage), kin = form.kin(seed); start(); go(1 / 60); for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
 
     const home = { yaw: 1.0, pitch: .16, far: 10, focus: [0, 0, 0] as Vec3 };
     /** The same camera for one who stands elsewhere. */
@@ -75,25 +73,15 @@ declare const RAM_MOVES: string;
     if (location.hash === '#hold') { Inspect.held = true; Inspect.ready = true; }
     Look.wear(kin);
 
-    const bar = document.getElementById('bar')!, box = (label: string) => { const b = document.createElement('div'); b.className = 'glass tabs'; b.setAttribute('role', 'group'); b.setAttribute('aria-label', label); return b; };
-    const button = (to: HTMLElement, text: string, act: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', act); to.append(b); return b; };
-    const kinds = box('Form'), moves = box('Moves'), pace = box('Pace'); moves.classList.add('long');
-    const tell = () => {
-      which.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
-      LIST.forEach((m, i) => { all[i].hidden = !open(m, stage); all[i].setAttribute('aria-pressed', String(m === move)); });
-      const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
-      history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
-    };
-    const which = NAMES.map((name, i) => button(kinds, name[0].toUpperCase() + name.slice(1), () => { formOf(i).then(f => { form = f; stage = i; kin = f.kin(seed); start(); go(1 / 60); tell(); Inspect.renew?.(); }, e => { console.error(e); Inspect.fail(`${name} could not be drawn: ${(e as Error).message}`); }); }));
-    const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));
-    const calm = button(pace, 'Slow motion', () => { slow = !slow; calm.setAttribute('aria-pressed', String(slow)); }); calm.setAttribute('aria-pressed', 'false');
-    bar.prepend(kinds, moves); tell(); Look.one(kinds); Look.one(moves);
+    const mark = Inspect.moves(LIST.filter(m => open(m, stage)).map(m => ({ ...m, attack: m.id >= 80 })), key => { move = LIST.find(m => m.key === key)!; start(); go(1 / 60); tell(); });
+    const tell = () => { mark(move.key); q.set('move', move.key); history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); }; tell();
     const dock = document.getElementById('dock')!; let last = 0;
     Inspect({
-      title: 'Moves', home, near: 3.5, distant: 22,
+      title, angles: false, home, near: 3.5, distant: 22,
       draw(view, w, h) { const dt = last ? Math.min(.1, view.time - last) : 0; last = view.time; go(dt * (slow ? .2 : 1)); draw(view, w, h, dock.getBoundingClientRect().top / canvas.clientHeight); },
       stats: () => [['km/h', Math.round(seen[9] * 3.6)]],
     });
-    bar.append(pace);
+    const pace = document.createElement('div'), slower = Look.button('', 'Slow motion', () => { slow = !slow; slower.setAttribute('aria-pressed', String(slow)); }); slower.setAttribute('aria-pressed', 'false');
+    pace.className = 'glass tabs'; pace.append(slower); document.getElementById('bar')!.append(pace);
   } catch (e) { console.error(e); Inspect.fail(`The moves could not be drawn: ${(e as Error).message}`); }
 })();

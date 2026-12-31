@@ -1,0 +1,68 @@
+/// The head: a hood of stone over a pale face, with two heavy brows. It is described as the first form's stands; the plan of a
+/// form says where the neck is and how large the head is.
+namespace scorpyst
+
+/// The left eye: where it is and how large.
+pub const EYE_AT: [f32; 3] = [0.116, 0.400, 0.508]
+pub const EYE_R: f32 = 0.100
+/// The neck of the head as it is described here.
+const NECK: [f32; 3] = [0.0, 0.42, 0.24]
+
+/// How far a place of the described head is from its skin.
+priv fn skull(at: math.Vec3) -> f32 {
+    let p = v3(at.x.abs(), at.y, at.z)
+    let d = egg(p, v3(0.0, 0.400, 0.385), v3(0.228, 0.158, 0.200))
+    // The cheeks, the snout and the chin.
+    d = melt(d, egg(p, v3(0.105, 0.330, 0.455), v3(0.120, 0.088, 0.118)), 0.09)
+    d = melt(d, egg(p, v3(0.0, 0.340, 0.520), v3(0.105, 0.072, 0.092)), 0.09)
+    // A brow stands out over each eye and comes down toward the nose.
+    let a = v3(0.030, 0.432, 0.572)
+    let b = v3(0.124, 0.508, 0.545)
+    let e = v3(0.224, 0.492, 0.420)
+    melt(d, std.f32.min(rod(p, a, b, 0.028, 0.046), rod(p, b, e, 0.046, 0.028)), 0.030)
+}
+priv fn rod(p: math.Vec3, a: math.Vec3, b: math.Vec3, from: f32, to: f32) -> f32 {
+    let w = b.sub(a)
+    let t = sat(p.sub(a).dot(w) / w.length_sq())
+    p.distance(a.add(w.scale(t))) - mix(from, to, t)
+}
+/// How far a place lies above the edge of the hood; below it the face is pale.
+priv fn hood(at: math.Vec3) -> f32 {
+    let x = at.x.abs()
+    let line = 0.402 + 0.35 * x - 0.55 * std.f32.max(0.0, 0.50 - at.z)
+    at.y - std.f32.max(line, 0.300)
+}
+
+/// Where a place of the described head is on this form.
+priv fn Plan.worn(b: Plan, p: math.Vec3) -> math.Vec3 { p.sub(vec(NECK)).scale(b.skull).add(vec(b.neck)) }
+
+pub fn Mesh.head(mut c: Mesh, b: Plan) {
+    let to = vec(b.neck)
+    let like = Vertex { pos: to, normal: math.Vec3.Z, kind: HEAD_SKIN, part: HEAD_PART, joint: HEAD, seed: 0.8 }
+    let s = Piece { mid: v3(0.0, 0.385, 0.42), pole: math.Vec3.Z, rows: 58, wide: 72 }
+    let rows = c.pick(s.rows, s.rows / 2, s.rows / 4)
+    let wide = c.pick(s.wide, s.wide / 2, s.wide / 4)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        for j in 0..=wide {
+            let p = leaves(s.mid, s.ray(i.to_f32() / rows.to_f32(), (j % wide).to_f32() / wide.to_f32()), { q => skull(q) })
+            let _ = c.vertex(Vertex { pos: b.worn(p), normal: slope(p, { q => skull(q) }), spot: v3(std.f32.clamp(hood(p) * 8.0, -2.0, 2.0), p.x * 4.0, (p.y - 0.36) * 4.0), leaf: [sat((p.z - 0.2) * 2.0), 0.0], ..like })
+        }
+    }
+    c.net(first, rows, wide)
+    for m in [1.0f32, -1.0] {
+        let at = on_side(vec(EYE_AT), m)
+        let first = c.verts.len().to_u32()
+        let rows = c.pick(18, 12, 8)
+        let wide = c.pick(24, 14, 9)
+        for i in 0..=rows {
+            let (sn, cs) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * std.f32.PI)
+            for j in 0..=wide {
+                let (sv, cv) = std.f32.sin_cos(j.to_f32() / wide.to_f32() * std.f32.TAU)
+                let n = v3(sn * cv, sn * sv, cs)
+                let _ = c.vertex(Vertex { pos: b.worn(at.add(n.scale(EYE_R))), normal: n, spot: n, kind: EYE, seed: if m > 0.0 { 1.0 } else { 0.0 }, ..like })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
