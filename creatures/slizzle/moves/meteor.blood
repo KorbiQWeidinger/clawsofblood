@@ -1,5 +1,5 @@
 /// Meteor: it rears up and roars at the sky, and a burning rock falls on its target. It hurts everybody near the place, the
-/// further away the less.
+/// further away the less. Whoever flies high it hits in the air, and bursts there.
 namespace slizzle_moves
 
 pub const METEOR_FACTS: rules.Facts = rules.Facts { number: METEOR, key: "meteor", name: "Meteor", place: rules.BLOW, element: rules.FIRE, level: 40, cost: 0.50, hurt: 80, reach: 24.0, windup: 1.45, busy: 1.20, lasts: 3.2 }
@@ -9,6 +9,8 @@ const SKY_HIGH: f32 = 14.0
 const SLANT: f32 = 1.1
 const ROCK: f32 = 0.80
 const CRATER: f32 = 3.8
+/// Whoever is higher than this above the snake is hit in the air.
+const ALOFT: f64 = 3.0
 
 pub fn Attack.meteor_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     let d = std.f32.max(0.0, flat_far(a.at, at) - girth)
@@ -24,9 +26,11 @@ pub fn meteor_pose(t: f32) -> Posture {
 pub fn Attack.meteor_show(a: Attack, mut l: Lights) {
     let t = a.time
     let end = METEOR_FACTS.windup
-    let foot = [a.at[0], a.from[1], a.at[2]]
+    let foot = a.foot()
+    let aloft = a.at[1] - foot[1] > ALOFT
+    if aloft { foot[1] = a.at[1] - 0.5 }
     let (sn, cs) = std.f32.sin_cos(a.yaw)
-    l.add(Light { what: SCORCH, strong: hill(0.5, end, 2.2, METEOR_FACTS.lasts, t), time: t, seed: a.seed(), at: foot, size: if t < end { CRATER * 0.55 } else { CRATER * mix(0.55, 1.1, smooth(end, end + 0.3, t)) } })
+    l.add(Light { what: SCORCH, strong: if aloft { 0.0 } else { hill(0.5, end, 2.2, METEOR_FACTS.lasts, t) }, time: t, seed: a.seed(), at: foot, size: if t < end { CRATER * 0.55 } else { CRATER * mix(0.55, 1.1, smooth(end, end + 0.3, t)) } })
     // It comes from behind the snake, over its head.
     let slant = SKY_HIGH * SLANT
     let k = (t - FALLS) / (end - FALLS)

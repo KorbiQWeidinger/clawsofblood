@@ -101,8 +101,8 @@ flowchart LR
 
 **Decided**
 
-- The title screen shows your own Hoozap, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
-- While the forest loads, only the name stands there. Then he comes flying out of the mist, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
+- The title screen shows your own creature, large and eye to eye, in front of the name, over the real Voltwood. The letters are see-through glass in the colour of his lightning, which is the colour of his blood. A very thin film of it flows around their edges, and in a few places it gathers until a drop tears off and falls. The only buttons are the choice between offline and online.
+- While the forest loads, only the name stands there. Then he comes flying out of the mist, or without wings over the ground, smashes the OF into splinters and blood and stays between CLAWS and BLOOD, on an upright phone with one above and one below him. Then two buttons appear: **Offline** and **Online**.
 - A press on one of them starts the game right away, with a touch, a mouse, the keyboard or a controller. Only then does the spawning begin.
 - A fast journey, like hyperspace but better, takes you to your place in the world. There your animal is born, slowly, low between the trees, and his light falls on everything around. Later, other players see it too.
 - The animation depends on the species, and its colour on the creature about to spawn: the one you used last, or a random one on your first visit. How rare the looks are counts there too.
@@ -187,7 +187,7 @@ This replaces the wheel and switching in the middle of a fight.
 - **Attacks are short combinations of two buttons**, common and easy to remember. Korbi's example: Q, QQ, QQE and E.
 - **A new attack only takes the place of one of its own type** (Korbi, 30 December 2026). There are four types: shot, dash, burst and strike. You have one attack of each, so the buttons never change.
 - **Four more attacks**, one of each type, among them one that paralyzes (Korbi, 30 December 2026): Static Feather, Storm Dive, Static Shield and Chain Lightning.
-- Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss.
+- Attacks aim by themselves. They can hit or miss, and evading raises the chance of a miss. A hit looks like a hit, and a miss passes clearly beside. What spreads out on all sides, Storm Burst and Heat Wave, hits everybody it reaches, and only a Thunder Jump of his own at that moment saves him.
 - Real physics: every object can be destroyed, and attacks leave marks on the ground.
 - **Leaving does not end a fight** (Korbi, 30 December 2026). Flying away from one is always allowed. Whoever reloads or closes the page while an enemy he fights is near, or while a wild one is after him, stays in the world, played by the computer. It fights on and flees only with little health. If it is beaten you lose a life; if it gets away the fight is over and nobody has won or lost. Coming back during the fight puts you back into it, with the health that is left. With no enemy near and none after you, you are simply gone. Offline nobody can play on for you, so the fight waits until you are back. Whether you won or lost counts even while you were away, and other players' devices keep the result.
 - **Teaming up should be hard: a ranged attack hits the closest enemy.** That is the closest one in your picture, wherever the beak points.

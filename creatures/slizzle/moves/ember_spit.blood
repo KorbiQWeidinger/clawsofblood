@@ -5,15 +5,24 @@ pub const SPIT_FACTS: rules.Facts = rules.Facts { number: EMBER_SPIT, key: "embe
 /// Metres a second, and how thick the ball is.
 const SPIT_SPEED: f32 = 24.0
 const SPIT_BALL: f32 = 0.20
+/// One that misses flies on for so long, in seconds, and goes out.
+const SPIT_ON: f32 = 0.60
 
 /// The second in which it arrives.
 pub fn Attack.lands(a: Attack) -> f32 { SPIT_FACTS.windup + far(a.mouth, a.at) / SPIT_SPEED }
 
-/// Where the ball is: it flies in a low arc.
+/// Where the ball is: it flies in a low arc, and straight on past whom it misses.
 priv fn Attack.ball(a: Attack, t: f32) -> [f64; 3] {
     let k = sat((t - SPIT_FACTS.windup) / std.f32.max(a.lands() - SPIT_FACTS.windup, 0.01))
+    let high = far(a.mouth, a.at) * 0.16
+    if a.past && t > a.lands() {
+        let on = (t - a.lands()) / std.f32.max(a.lands() - SPIT_FACTS.windup, 0.01)
+        let p = between(a.mouth, a.at, 1.0 + on)
+        p[1] -= (high * on).to_f64()
+        return p
+    }
     let p = between(a.mouth, a.at, k)
-    p[1] += (far(a.mouth, a.at) * 0.16 * k * (1.0 - k)).to_f64()
+    p[1] += (high * k * (1.0 - k)).to_f64()
     p
 }
 
@@ -28,16 +37,16 @@ pub fn spit_pose(t: f32) -> Posture {
 }
 
 pub fn Attack.spit_show(a: Attack, mut l: Lights) {
-    let end = a.lands()
+    let end = a.lands() + (if a.past { SPIT_ON } else { 0.0 })
     if a.time > SPIT_FACTS.windup && a.time < end {
         let p = a.ball(a.time)
         let q = a.ball(a.time + 0.02)
         let d = math.Vec3.new((q[0] - p[0]).to_f32(), (q[1] - p[1]).to_f32(), (q[2] - p[2]).to_f32())
         let n = d.scale(1.0 / std.f32.max(d.length(), 0.0001))
-        l.add(Light { what: BALL, time: a.time, seed: a.seed(), at: p, size: SPIT_BALL, way: [n.x, n.y, n.z], more: 1.1 * sat((a.time - SPIT_FACTS.windup) * 9.0) })
+        l.add(Light { what: BALL, strong: if a.past { 1.0 - smooth(end - 0.25, end, a.time) } else { 1.0 }, time: a.time, seed: a.seed(), at: p, size: SPIT_BALL, way: [n.x, n.y, n.z], more: 1.1 * sat((a.time - SPIT_FACTS.windup) * 9.0) })
     }
     l.add(Light { what: SPARKS, strong: if a.time > SPIT_FACTS.windup { 0.7 } else { 0.0 }, time: a.time - SPIT_FACTS.windup, seed: a.seed(), at: a.mouth, size: 0.5 })
-    if a.time > end {
+    if a.time > end && !a.past {
         l.add(Light { what: SPARKS, time: a.time - end, seed: a.seed() + 3.0, at: a.at, size: 1.4 })
         l.add(Light { what: BALL, strong: 1.0 - smooth(end, end + 0.28, a.time), time: a.time, seed: a.seed(), at: a.at, size: SPIT_BALL * (1.6 + 9.0 * (a.time - end)), way: [0.0, -1.0, 0.0], more: 0.3 })
     }

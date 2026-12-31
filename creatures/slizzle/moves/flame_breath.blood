@@ -10,12 +10,15 @@ const SPREAD: f32 = 0.34
 /// It sweeps to one side and back.
 priv fn sweep(t: f32) -> f32 { 0.22 * std.f32.sin((t - BREATH_FACTS.windup) / BLOWS * std.f32.TAU) * hill(BREATH_FACTS.windup, BREATH_FACTS.windup + 0.1, BREATH_FACTS.windup + BLOWS - 0.1, BREATH_FACTS.windup + BLOWS, t) }
 
+/// How much the stream rises for each metre, toward its target.
+priv fn Attack.breath_rise(a: Attack) -> f32 { std.f32.clamp((a.at[1] - a.mouth[1]).to_f32() / std.f32.max(flat_far(a.at, a.mouth), 1.0), -1.0, 1.0) }
+
 pub fn Attack.breath_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
     let x = (at[0] - a.mouth[0]).to_f32()
     let z = (at[2] - a.mouth[2]).to_f32()
     let d = std.f32.sqrt(x * x + z * z)
     let off = round_turn(std.f32.atan2(x, z) - a.yaw - sweep(a.time)).abs()
-    let y = (at[1] - a.mouth[1]).to_f32().abs()
+    let y = ((at[1] - a.mouth[1]).to_f32() - d * a.breath_rise()).abs()
     if d - girth > BREATH_FACTS.reach || y > girth + 0.4 + d * SPREAD || (d > girth && off > SPREAD + girth / d) { return 0.0 }
     let sum: f32 = 0.0
     for k in 0..TICKS { if just(was, a.time, BREATH_FACTS.windup + 0.12 + BLOWS * k.to_f32() / TICKS.to_f32()) { sum += 1.0 / TICKS.to_f32() } }
@@ -36,6 +39,6 @@ pub fn Attack.breath_show(a: Attack, s: Snake, mut l: Lights) {
     // From its mouth, which is further ahead while it blows.
     let from = [a.mouth[0] + (sn * f.rest * 0.26).to_f64(), a.mouth[1] - (0.10 * f.rest).to_f64(), a.mouth[2] + (cs * f.rest * 0.26).to_f64()]
     let on = hill(BREATH_FACTS.windup, BREATH_FACTS.windup + 0.06, BREATH_FACTS.windup + BLOWS, BREATH_FACTS.windup + BLOWS + 0.35, t)
-    l.add(Light { what: BREATH, strong: on, time: t - BREATH_FACTS.windup, seed: a.seed(), at: from, size: BREATH_FACTS.reach, way: [sn, (a.at[1] - from[1]).to_f32() / std.f32.max(flat_far(a.at, from), 1.0) * 0.8, cs], more: SPREAD })
+    l.add(Light { what: BREATH, strong: on, time: t - BREATH_FACTS.windup, seed: a.seed(), at: from, size: BREATH_FACTS.reach, way: [sn, a.breath_rise(), cs], more: SPREAD })
     l.add(Light { what: SPARKS, time: t - BREATH_FACTS.windup - 0.3, strong: if t > BREATH_FACTS.windup + 0.3 { 1.0 } else { 0.0 }, seed: a.seed(), at: [from[0] + (sn * 6.0).to_f64(), a.from[1] + 0.3, from[2] + (cs * 6.0).to_f64()], size: 2.6 })
 }

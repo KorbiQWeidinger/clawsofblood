@@ -124,7 +124,7 @@ fn Plan.dive_on(mut p: Plan, a: Attack, b: Bird, yaw: f32, bend: f32, turn: f32,
             let side = math.Vec3.new(-way.z, 0.0, way.x)
             let flat = side.length()
             let side = if flat > 0.05 { side.scale(1.0 / flat) } else { toward(b.yaw + 0.5 * std.f32.PI, 0.0) }
-            let past = to.add(side.scale((l.wide + TOUCH + 0.7) * (if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 })))
+            let past = to.add(side.scale((l.wide + TOUCH + ASIDE_OF) * (if l.go.dot(side) > 0.0 { -1.0 } else { 1.0 })))
             p.meets = past.length()
             p.ways[0] = past.scale(1.0 / p.meets)
             p.far = std.f32.min(p.meets + PAST, reach(STORM_DIVE))
@@ -187,12 +187,11 @@ pub fn Attack.strike_diving(mut a: Attack, mut l: Life) -> Struck {
     // The place on his way that is nearest to it, among those he has come by.
     let along = to.dot(a.way)
     let place = if mine && !a.missed { a.far } else { std.f32.clamp(along, a.fallen(a.before), a.fallen(a.time)) }
-    let near = to.sub(a.way.scale(place)).length() < l.wide + TOUCH + (if mine { CLAP } else { 0.0 })
+    let near = to.sub(a.way.scale(place)).length() < l.wide + TOUCH + (if !mine { 0.0 } else if a.missed { NOTICED } else { CLAP })
     // Whom he was aimed at has got away.
     if !near && !(mine && !a.missed) { return .Nothing }
     l.struck = a.mark
-    let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(STORM_DIVE, l, a.way, a.far * 0.5) }
-    if !near || missed || l.evade >= 1.0 { return .Missed }
+    if !near || mine && a.missed || l.evade >= 1.0 { return .Missed }
     // Somebody on the way is hit as hard as he has fallen until there.
     let force = if mine { a.finds } else { dive_force(a.way, std.f32.clamp(along, 0.0, a.far)) }
     l.lose(a.takes(l, dive_hurt(force)), STILL, 0.0)
