@@ -236,6 +236,28 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     made
 }
 
+/// A shot in parts, for every family that has one. Each part arrives at its own moment, `lands(i)` seconds after the attack began,
+/// and hits or goes past by its own lot. The lots were thrown when the attack was planned (`finds`, see `Attack.find`), so every
+/// device knows them and draws each part to its target or past it. Returns how many parts have hit since the last step and whether
+/// any went past. Each is counted once, however its target moves meanwhile. `together` that the rest goes past with the first
+/// one that does.
+fn volley(mut a: hoozap_moves.Attack, parts: u32, finds: u32, together: bool, lands: (u32) -> f32) -> (u32, bool) {
+    let hits: u32 = 0
+    let missed = false
+    while a.landed < parts && a.time >= lands(a.landed) {
+        if (finds >> a.landed) & 1 == 1 { hits += 1 } else { missed = true }
+        a.landed = if together && missed { parts } else { a.landed + 1 }
+    }
+    a.spent = a.landed >= parts
+    (hits, missed)
+}
+/// What comes of that for `l`, whom it is aimed at: nothing yet, a miss, or as much of its hurt as parts have hit.
+fn lands_on(a: hoozap_moves.Attack, hits: u32, missed: bool, parts: u32, push: math.Vec3, stun: f32, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if hits == 0 && !missed { return .Nothing }
+    if hits == 0 || l.evade >= 1.0 { return .Missed }
+    l.lose(std.f32.round((a.of.hurt.to_u32() * hits).to_f32() / parts.to_f32() * a.force(l)).to_i32(), push, stun)
+}
+
 /// Whether it comes in several parts, each with its own luck: then the next one can still hit when one has missed.
 priv fn in_parts(kind: u32) -> bool { kind == puddrake_moves.DROP_SHOT || kind == puddrake_moves.WHIRLPOOL || kind == slizzle_moves.FLAME_BREATH || kind == joltlynx_moves.SPARK_CLAWS }
 
@@ -248,7 +270,9 @@ pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mo
             a.fate = 1
             if !owl { l.last = a.mark }
         }
-        .Missed => { if a.fate == 0 && l.who == a.aimed && !in_parts(a.kind) { a.fate = 2 } }
+        // What comes in parts has missed when its last part has, and a breath when its one lot said so: that is told at once and not
+        // when all is over.
+        .Missed => { if a.fate == 0 && l.who == a.aimed && (!in_parts(a.kind) || a.spent || a.kind == slizzle_moves.FLAME_BREATH && a.missed) { a.fate = 2 } }
         .Nothing => {}
     }
     done
@@ -263,7 +287,8 @@ pub fn misses(mut a: hoozap_moves.Attack) -> bool {
 /// Whom of `lives` it has missed then, 0 for nobody. One that bursts all around is aimed at nobody, so there it is `foe`, his enemy,
 /// if he was near. Whoever has been beaten meanwhile, or is not known here, was not missed.
 pub fn passed_by(a: hoozap_moves.Attack, foe: u32, lives: [hoozap_moves.Life]) -> u32 {
-    let burst = a.aimed == 0 && a.facts().place == hoozap_moves.BURST
+    // A shot that a wall stopped has lost whom it was aimed at, so there it is his enemy too.
+    let burst = a.aimed == 0 && (a.facts().place == hoozap_moves.BURST || a.walled)
     let who = if burst { foe } else { a.aimed }
     if who == 0 { return 0 }
     for l in lives {

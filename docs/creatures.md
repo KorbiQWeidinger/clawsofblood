@@ -329,6 +329,8 @@ What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri
 
 A move he has no stamina for calls `Bird.fail`. From that alone follow the failing pose, the red circle (`Rings.deny`) and the sound `hoozap.tired`, so a new move only has to call it.
 
+**A shot (place `SHOT`) needs no rule of its own for hitting.** `plan` aims it at the closest one in front, the dice say at the start whether it goes past, and for one that comes in parts `finds` says which parts arrive. `volley` in `play/beasts.blood` counts the parts that have come by now, and `lands_on` turns them into one hit or one miss: both are the same for every line, a line only says when each part lands. A shot that a wall stops is told to the enemy as missed. The test "every shot of every creature is aimed at the enemy and then either hits or is told of as missed, never both" in `play/fight_tests.blood` runs over every shot in every book, so a new line's shots are tested without a line of yours.
+
 An attack that hits nobody needs nothing from you but the head: `strike` and `misses` in `play/beasts.blood` notice it for every line, and `Bird.shakes` goes from -1 to 1 and back while he shakes his head. **The pose of a new line adds it to the turn of the head** (owl: `pose.blood`, all on four legs: `play/limbs.blood`, snake: `play/flames.blood`).
 
 ## Tests every creature needs

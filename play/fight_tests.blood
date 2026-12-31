@@ -644,3 +644,54 @@ test "every attack that comes in parts or misses by the dice either hits or is t
     }
     assert passed > 0
 }
+
+test "a shot that a wall stops never hits and is told to the enemy as missed" {
+    for kind in [hoozap_moves.VOLLEY, puddrake_moves.DROP_SHOT, slizzle_moves.EMBER_SPIT] {
+        let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0 }
+        let l = hoozap_moves.Life { who: 7, x: 0.0, y: 40.0, z: -12.0, health: 1000, wide: 0.8 }
+        let a = hoozap_moves.Attack { mark: 1000 }
+        assert a.start(mut b, plan(a, kind, b, hoozap_moves.Wish {}, [l], 0), 0, 4.0)
+        assert a.walled && a.aimed == 0
+        let told: u32 = 0
+        for _ in 0..300u32 {
+            let _ = a.step(mut b, 1.0 / 60.0)
+            assert !(strike(mut a, mut l) is .Hit { hurt: _, push: _, stun: _ })
+            if misses(mut a) {
+                told += 1
+                assert passed_by(a, 7, [l]) == 7 && passed_by(a, 0, [l]) == 0
+            }
+        }
+        assert told == 1 && l.health == 1000
+    }
+}
+
+test "every shot of every creature is aimed at the enemy and then either hits or is told of as missed, never both" {
+    let shots: u32 = 0
+    for kind in 1..160u32 {
+        let of = facts(kind)
+        if !exists(kind) || of.place != hoozap_moves.SHOT || of.hurt <= 0 { continue }
+        shots += 1
+        let (hits, past): (u32, u32) = (0, 0)
+        for k in 0..60u64 {
+            let b = hoozap_moves.Bird { x: 0.0, y: 40.0, z: 0.0, form: (kind / 16) * rules.FORMS_EACH }
+            let l = hoozap_moves.Life { who: 7, x: 2.0, y: 40.0, z: -(std.f32.min(of.reach * 0.5, 12.0)).to_f64(), health: 100000, wide: 0.8 }
+            let a = hoozap_moves.Attack { mark: 1000 + k }
+            assert a.start(mut b, plan(a, kind, b, hoozap_moves.Wish {}, [l], 0), 0, 100.0)
+            if a.aimed != 7 { assert "shot $kind is not aimed at the enemy in reach" == "" }
+            let (hit, told) = (false, false)
+            for i in 0..400u32 {
+                let _ = a.step(mut b, 1.0 / 60.0)
+                if strike(mut a, mut l) is .Hit { hurt: _, push: _, stun: _ } { hit = true }
+                if misses(mut a) {
+                    told = true
+                    // Not only when all is over: he sees it go past and shakes his head then.
+                    if i.to_f32() / 60.0 > of.lasts - 0.3 { assert "shot $kind tells its miss only after ${i.to_f32() / 60.0} of ${of.lasts} seconds" == "" }
+                }
+            }
+            if hit == told { assert "shot $kind with mark $k: hit $hit, told as missed $told" == "" }
+            if hit { hits += 1 } else { past += 1 }
+        }
+        if hits == 0 { assert "shot $kind never hits" == "" }
+    }
+    assert shots >= 4
+}
