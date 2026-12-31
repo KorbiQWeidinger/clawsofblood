@@ -15,7 +15,7 @@ const LIFTS: [f32; 2] = [-0.35, 0.35]
 /// Slower than this he does not climb after anybody.
 const SLOW: f32 = 8.6
 /// How far it looks up from the ground: no further than he himself stays in the picture, see `OPENS` of the camera.
-const SKYWARD: f32 = 0.28
+const SKYWARD: f32 = 0.40
 /// How fast he turns on his feet toward his target while he stands, in radians a second.
 const FACES: f32 = 2.5
 /// How far the camera looks past his own way toward the target at most, to the side and up or down, as angles, and how far
@@ -29,6 +29,8 @@ const EVENS: [f32; 2] = [1.45, 1.05]
 const WANTS_OUT: f32 = 0.2
 /// Whoever has had his target before him for so many seconds while he gets away turns to it again.
 const FACED: f32 = 1.2
+/// Whoever steers away for so long means it: for so many seconds only a strike turns him back, wherever his target flies.
+const MEANS_IT: [f32; 2] = [0.6, 4.0]
 
 @derive(Copy)
 pub struct Hold {
@@ -44,6 +46,8 @@ pub struct Hold {
     turned: f32 = 0.0
     /// For how long the target has been before him since then.
     faced: f32 = 0.0
+    /// For how long he certainly still gets away.
+    sure: f32 = 0.0
 }
 
 /// Chooses the target of `b` among `all`: whom he strikes at, else the one he has, else the closest one who goes for him.
@@ -57,6 +61,7 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
             h.who = o.who
             h.flees = false
             h.turned = 0.0
+            h.sure = 0.0
             return
         }
         if o.who == h.who && o.far < LEAVES { has = true }
@@ -68,6 +73,8 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
     if !has {
         h.who = next
         h.flees = false
+        h.turned = 0.0
+        h.sure = 0.0
     }
 }
 
@@ -100,6 +107,9 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
         aside = [std.f32.copysign(far, side) * ahead, std.f32.clamp(high, -GLANCE[1], GLANCE[1]) * ahead]
     }
     if o is .Some(o) && b.on == .Ground {
+        h.flees = false
+        h.turned = 0.0
+        h.sure = 0.0
         // On his feet he turns round as a whole, see [[face]], so the camera only has to look up.
         let flat = std.f32.sqrt(((o.x - b.x) * (o.x - b.x) + (o.z - b.z) * (o.z - b.z)).to_f32())
         aside = [0.0, std.f32.clamp(std.f32.atan2((o.y - b.y).to_f32(), flat), 0.0, SKYWARD)]
@@ -111,6 +121,12 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
 /// Finds out whether he wants to get away from somebody `side` to his right, and when he has changed his mind.
 priv fn Hold.leaves(mut h: Hold, w: hoozap_moves.Wish, side: f32, d: f32) {
     let hand = w.turn * std.f32.copysign(1.0, side)
+    // Turning away for long brings him round to the other side, and then the same hand would seem to turn toward him.
+    h.sure -= d
+    if h.sure > 0.0 {
+        if side.abs() > 0.7 && (w.turn.abs() > HAND || w.dive > 0.1) { h.sure = std.f32.max(h.sure, 0.5 * MEANS_IT[1]) }
+        return
+    }
     if side.abs() < 0.7 {
         // Somebody who only flies past him while he gets away does not hold him up.
         h.faced = if hand < -HAND { 0.0 } else { h.faced + d }
@@ -127,6 +143,7 @@ priv fn Hold.leaves(mut h: Hold, w: hoozap_moves.Wish, side: f32, d: f32) {
         h.flees = false
     } else if hand.abs() <= HAND { h.turned = 0.0 }
     if h.turned > WANTS_OUT { h.flees = true }
+    if h.turned > MEANS_IT[0] { h.sure = MEANS_IT[1] }
 }
 
 /// On the ground, while he stands: how far he turns toward his target `o` in `d` seconds.
