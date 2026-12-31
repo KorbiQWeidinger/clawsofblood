@@ -1,0 +1,123 @@
+/// The four attacks that come with levels. They follow the times of creatures/hoozap/moves:
+/// the feather leaves after 0.16 s and lands about 0.55 s after the start, the dive tips over at 0.22 s and lands at about
+/// 0.6 s, the shell stands after 0.15 s, and lightning strikes after 0.42 s and jumps on twice, 0.1 s apart.
+namespace sounds
+
+/// Air that is cut: noise in a band that moves from `low` to `high`, `long` seconds from `at`, loudest at `peak` of its way.
+priv fn Desk.rush(mut d: Desk, mut dice: Dice, at: f32, long: f32, low: f32, high: f32, wide: f32, peak: f32, gain: f32, from: f32, to: f32) {
+    let f = Filter.new()
+    let first = d.count(at)
+    for i in 0..d.count(long) {
+        let u = i.to_f32() / d.rate / long
+        let hz = low * std.f32.pow(high / low, u)
+        d.add(first + i, f.around(dice.white(), hz, wide, d.rate) * ramp(0.0, peak, u) * ramp(1.0, peak, u) * gain / std.f32.sqrt(wide), mix(from, to, u), 0.25)
+    }
+}
+
+/// Discharges from `from` to `to`. `gap` is the time between them at the start, `later` at the end.
+priv fn Desk.sizzle(mut d: Desk, mut dice: Dice, from: f32, to: f32, gap: f32, later: f32, low: f32, high: f32, gain: f32, less: f32) {
+    let t = from
+    let i: u32 = 0
+    while t < to {
+        let u = (t - from) / (to - from)
+        d.spark(t, dice.between(low, high), dice.between(0.003, 0.010), gain * mix(1.0, less, u) * dice.between(0.4, 1.0), dice.white() * 0.8, 0.3, dice.state ^ i)
+        t += mix(gap, later, u) * dice.between(0.5, 1.5)
+        i += 1
+    }
+}
+
+/// A clap of thunder up close: many discharges at once, the push of air under them and the dust that hisses after.
+priv fn Desk.thunder(mut d: Desk, mut dice: Dice, at: f32, gain: f32, claps: u64, spread: f32, low: f32, long: f32) {
+    for _ in 0..claps { d.spark(at + dice.white().abs() * spread, dice.between(500.0, 3800.0), dice.between(0.006, 0.020), 2.3 * dice.between(0.4, 1.0) * gain, dice.white() * 0.7, 0.3, dice.state) }
+    d.drum(at, low * 5.0, low, long, gain, 0.9, 0.0, 0.25)
+    let dust = Filter.new()
+    let first = d.count(at)
+    for i in 0..d.count(long * 1.6) {
+        let t = i.to_f32() / d.rate
+        let x = dust.below(dice.white(), 110.0 + 5500.0 * std.f32.exp(-t * 11.0), d.rate)
+        d.add(first + i, std.f32.tanh(x * 2.4) * std.f32.exp(-t * 4.0 / long) * ramp(0.0, 0.0006, t) * ramp(long * 1.6, long, t) * 0.7 * gain, 0.0, 0.35)
+    }
+}
+
+/// A sung electric tone that glides from `a` to `b` hertz: a sine bent by another one, `rough` says how far.
+priv fn Desk.wire(mut d: Desk, at: f32, long: f32, a: f32, b: f32, rough: f32, tremble: f32, gain: f32, pan: f32, hall: f32) {
+    let first = d.count(at)
+    let phase: f32 = 0.0
+    let other: f32 = 0.0
+    let shake: f32 = 0.0
+    for i in 0..d.count(long) {
+        let t = i.to_f32() / d.rate
+        let u = t / long
+        let hz = a * std.f32.pow(b / a, u)
+        other = std.f32.rem_euclid(other + hz * 1.414 / d.rate, 1.0)
+        phase = std.f32.rem_euclid(phase + hz / d.rate, 1.0)
+        shake = std.f32.rem_euclid(shake + tremble / d.rate, 1.0)
+        let gate = if tremble > 0.0 { 0.62 + 0.38 * std.f32.sin(shake * TAU) } else { 1.0 }
+        d.add(first + i, std.f32.tanh(1.5 * std.f32.sin(phase * TAU + rough * std.f32.sin(other * TAU))) * gate * ramp(0.0, 0.02, t) * ramp(1.0, 0.25, u) * gain, pan, hall)
+    }
+}
+
+/// A flick, a blade through the air, and where it lands the crackle that holds him.
+priv fn blade(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.2, rate, false)
+    d.sizzle(mut dice, 0.0, 0.16, 0.030, 0.008, 1800.0, 5200.0, 0.5 * force, 1.6)
+    d.rush(mut dice, 0.13, 0.46, 900.0, 4200.0, 0.5, 0.25, 2.2 * force, -0.5, 0.4)
+    d.spark(0.16, 3200.0, 0.02, 2.0 * force, 0.0, 0.2, 7)
+    for k in 0..14 { d.spark(0.55 + dice.white().abs() * 0.02, dice.between(900.0, 4200.0), 0.012, 1.9 * force, dice.white() * 0.5, 0.3, k.to_u32() + 11) }
+    d.drum(0.55, 300.0, 120.0, 0.18, 0.6 * force, 0.6, 0.0, 0.2)
+    d.sizzle(mut dice, 0.57, 1.7, 0.010, 0.070, 1500.0, 5600.0, 2.8 * force, 0.25)
+    d
+}
+
+/// Heavy rather than loud: the air is sucked in, holds still for a moment, and a deep blow comes with a long roll.
+priv fn hammer(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.6, rate, false)
+    d.rush(mut dice, 0.0, 0.52, 180.0, 900.0, 0.7, 0.96, 2.4 * force, 0.0, 0.0)
+    d.wire(0.0, 0.54, 46.0, 138.0, 0.6, 0.0, 0.5 * force, 0.0, 0.1)
+    d.drum(0.60, 210.0, 34.0, 1.7, 1.5 * force, 0.7, 0.0, 0.3)
+    d.thunder(mut dice, 0.60, 0.7 * force, 26, 0.03, 48.0, 1.9)
+    d
+}
+
+/// A dome that closes: a rising hum that locks into a held chord with a fine crackle on it.
+priv fn dome(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(2.6, rate, false)
+    d.wire(0.0, 0.24, 73.0, 220.0, 1.6, 0.0, 0.6 * force, 0.0, 0.2)
+    d.drum(0.15, 260.0, 92.0, 0.4, 0.8 * force, 0.4, 0.0, 0.3)
+    let chord: [f32; 4] = [12.0, 19.0, 24.0, 31.0]
+    for k in 0..4 { d.wire(0.15, 2.0, note(chord[k]), note(chord[k]), 0.5, 5.0 + k.to_f32(), 0.24 * force, k.to_f32() * 0.5 - 0.75, 0.5) }
+    d.sizzle(mut dice, 0.13, 1.6, 0.010, 0.11, 2200.0, 5600.0, 1.0 * force, 0.2)
+    d
+}
+
+/// Three claps of thunder, each smaller and further to the side, and one roll for all.
+priv fn claps(force: f32, mut dice: Dice, rate: f32) -> Desk {
+    let d = Desk.new(3.2, rate, false)
+    d.sizzle(mut dice, 0.0, 0.42, 0.045, 0.007, 1500.0, 5400.0, 0.5 * force, 2.2)
+    let side: [f32; 3] = [0.0, -0.7, 0.8]
+    let low: [f32; 3] = [44.0, 62.0, 84.0]
+    for k in 0..3 {
+        let at = 0.42 + 0.1 * k.to_f32()
+        let less = 1.0 - 0.24 * k.to_f32()
+        for _ in 0..34 { d.spark(at + dice.white().abs() * 0.03, dice.between(600.0, 4400.0), dice.between(0.005, 0.016), 2.5 * less * dice.between(0.4, 1.0) * force, side[k] + dice.white() * 0.2, 0.3, dice.state) }
+        d.drum(at, low[k] * 5.0, low[k], 0.9 - 0.25 * k.to_f32(), less * force, 0.8, side[k], 0.3)
+    }
+    d.thunder(mut dice, 0.62, 0.5 * force, 0, 0.01, 40.0, 1.4)
+    d.sizzle(mut dice, 0.72, 1.7, 0.02, 0.12, 1500.0, 5600.0, 1.0 * force, 0.2)
+    d
+}
+
+/// The sound of attack `id`: 0 the feather, 1 the dive, 2 the shield, 3 the chain.
+pub fn new_attack(id: u32, strength: f32, metres: f32, seed: u32, rate: f32) -> Desk {
+    let force = mix(0.6, 1.1, strength)
+    let dice = Dice.new(seed)
+    let d = match id {
+        0 => blade(force, mut dice, rate),
+        1 => hammer(force, mut dice, rate),
+        2 => dome(force, mut dice, rate),
+        _ => claps(force, mut dice, rate),
+    }
+    d.travel(metres, 160.0)
+    d.hall(if id % 2 == 1 { 2.2 } else { 1.4 }, 1.0, 3600.0)
+    d
+}

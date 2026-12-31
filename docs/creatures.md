@@ -116,7 +116,7 @@ keeps the meaning of the seed, the joints and the materials. So bird 4821 is sti
 - **No creature knows that it evolves.** The page puts `wrap.blood` round its shaders. For that they need one `void main(){` each, `vP`, `vN`, `vRest`, `vKind`, `U` and the output `o`.
 - **The page shows the steps of one line**, the one of `?step` or `?line`. The page of each creature leads to its own steps.
 - **A new step** needs its Blood file with a number in `evolutions.blood`, a line in `STEPS` (`evolutions.ts`), its package in `build.sh` and how deep its soles are in `SOLES` (`form.ts`). A new line of creatures also needs its places in `PLACES`.
-- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The water dragon does so, see [Puddrake](#puddrake-wavern-and-tsunagon).
+- **A line of creatures can be one package** that grows all its forms, so that nothing is copied. Then the later forms stand in `GROWN_FROM` (`form.ts`), and their folders hold no package, only a `build.sh` that calls `alone.sh NAME FOLDER PACKAGE`. The fire snake and the water dragon do so, see [Puddrake](#puddrake-wavern-and-tsunagon).
 - **Each form stands 30 to 50% taller than the one before**, from the soles to the crown, without the ears, and the last one at most twice as tall as the first. `?step=all` shows all forms next to each other in true size.
 - **What is hidden is not painted.** `form.ts` first notes how near the skin is, then draws the small feathers from their tips, the long ones and the skin. That saves a third or more of the paint and changes no picture. Keep that order.
 - **Everything draws once before a step begins** (`warm` in `evolutions.ts`). A graphics card prepares a shader only at its first use, so the new form used to stop the picture for about a second just as he appeared.
@@ -134,17 +134,31 @@ The water dragon is one package, `creatures/puddrake/`, that grows all three for
 - **Each attack is one file** in `moves/`: `drop_shot`, `wave_dash`, `ring_wave`, `tide_jet`, `whirlpool`, `tsunami`. `book.blood` lists what each costs, how far it reaches and from which level on it is known.
 - **One page shows the moves of all three forms**; the form comes from its address.
 
+## A creature that slithers
+
+The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
+
+- **`creature.blood`** holds the plain facts of each form: how fast it is, how high it may fly (not at all), where it may not go (water) and how far its portal reaches.
+- **The head goes where it is sent, the body follows the way it came.** `Snake` remembers its trail, and `came` turns that into the way behind the head. The rig bends the body along it, so it never slides sideways. The less it moves, the more it coils up.
+- **What the land is like, it asks.** `Around` answers for any place: how high, what it stands on (`FIRM`, `WATER`), and whether something solid is there. Before water it slides along the shore, and sent straight into it, it rears up and stays.
+- **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
+- **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
+- **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
+- **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
+
 ## Attacks
 
-`attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. A player and a computer use it in the same way.
+`attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. `book.blood` is the book of all there are: number, type, level, cost, damage, reach and times. A player and a computer use it in the same way.
 
-- **In what order.** `Attack.plan(kind, …)` finds a target or a way, `Attack.start` pays for it and begins, `Attack.step` lets time pass, and `Attack.strike` is asked once for every other creature after each step: it says what was taken, how they are pushed and for how long they are stunned. What an attack costs, takes, how far it reaches and how long it can be seen coming stand at the top of the file.
-- **Taking over and giving back.** While `Attack.holds`, which only the jump does, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`. What the body does for an attack is laid on top by `Pose.act` in `gesture.blood`.
+- **In what order.** `Attack.plan(kind, …)` finds a target or a way, `Attack.start` pays for it and begins, `Attack.step` lets time pass, and `Attack.strike` is asked once for every other creature after each step: it says what was taken, how they are pushed and for how long they are stunned. What an attack costs, takes, how far it reaches and how long it can be seen coming stand in `facts` in `book.blood`.
+- **Taking over and giving back.** While `Attack.holds`, which only the jump and the dive do, the caller lets `Attack.step` move him instead of `Bird.step`. It returns the seconds left over, and with them he flies on. An attack writes the place and the flight of `Bird`, never the springs of `Pose`. What the body does for an attack is laid on top by `Pose.act` in `gesture.blood`.
+- **A new attack** gets the next number in `book.blood` and a file of its own with its facts, rules, pose, light and tests, such as `static_feather.blood`. Then it needs an arm in `Attack.plan`, `strike` and `show` (`attack.blood`, `bolt.blood`), in `Pose.act` (`gesture.blood`) and in `bolt_shader`, its draw calls and its sound (`CRIES`) in `bolt.ts`, a line in `LIST` in `moves.ts` and in `ALL` in `play/attacks.ts`. All attacks are one program on the graphics card, so names in GLSL carry the attack's name, and each has its own ten kinds.
 - **The same result everywhere.** Places follow from the time since the attack began, a hit is searched along the whole way of a step, damage is a whole number, and the dice are a hash of the attack's number and the target's. A test runs each fight at 20, 30, 60 and 144 frames a second.
+- **The shield is not part of its attack.** The attack only raises it; it then belongs to the `Fighter` (`Shield` in `static_shield.blood`), so it stands whatever else he does. Wherever a hit is taken, `Shield.meet` splits it into what is left for him and what goes back.
 - **Aiming.** The jump aims at whoever is near the way he is steered, the others at the closest one in front of him, friends included. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
 - **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one. What stands in the way stops the feathers; lightning comes from above.
 - **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over: `Attack.show` writes one attack, and any number of them can be drawn. In the forest `level` keeps it from bleeding into a white blot.
-- **To try it:** `?move=thunder-jump`, `feather-volley`, `thunder-shock` or `lightning-strike` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`).
+- **To try it:** `?move=thunder-jump`, `feather-volley`, `thunder-shock`, `lightning-strike`, `static-feather`, `storm-dive`, `static-shield` or `chain-lightning` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`). `?level=30` opens all attacks in a preview, see `README.md`.
 
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Gliding close to the ground lands; there he walks, runs and jumps back into the air.
 

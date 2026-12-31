@@ -138,7 +138,7 @@ interface Window {
       x.hoozap_frame(frameAt, FRAME, viewAt, 8);
       const U = new Float32Array(x.memory.buffer, frameAt, FRAME).slice();
       // An attack reaches further than the page usually sees.
-      if (view.strike) for (let c = 0; c < 4; c++) U[c * 4 + 2] *= .5;
+      if (view.strike) for (let c = 0; c < 4; c++) U[c * 4 + 2] *= .15;
       const ready = birds.map(b => ({ ...b, own: view.birds || !many ? grow(b.seed) : grown.get(b.seed), kin: kin(b.seed, b.shade) }));
       const far = backdrop(Math.max(1, w >> 1), Math.max(1, h >> 1));
       gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none);
@@ -168,7 +168,7 @@ interface Window {
       if (view.strike && strike) {
         // The places it holds are from him, in metres.
         const move = (a: Float32Array, o: number) => { for (let k = 0; k < 3; k++) a[o + k] = a[o + k] * METRE + ahead[k]; }, shown = view.strike.shown.slice(), targets = view.strike.targets.slice();
-        move(shown, 0); move(shown, 3); move(shown, 24); for (let i = 0; i < targets.length; i += 9) move(targets, i);
+        for (let i = 0; i < shown.length; i += 28) { move(shown, i); move(shown, i + 3); move(shown, i + 24); } for (let i = 0; i < targets.length; i += 9) move(targets, i);
         strike({ lens: U.subarray(0, 16), eye: [U[16], U[17], U[18]], unit: METRE, shown, targets, kin: ready[0].kin, clock: view.time ?? 0, high: h, level: 1 });
       }
       gl.disable(gl.BLEND); gl.depthMask(true);
@@ -208,7 +208,7 @@ interface Window {
       if (c && !charged) window.Sound?.play('hoozap.charge');
       if (s && !sparked) window.Sound?.play('hoozap.chest');
       charged = c; sparked = s;
-      const at = strike?.shown; if (at && at[12] !== jump) { jump = at[12]; if (at[9] < .3) window.Sound?.play('hoozap.jump'); }
+      const at = strike?.shown; if (at && at[12] !== jump) { jump = at[12]; if (at[9] < .3) cry(at[16]); }
     };
     canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
     canvas.addEventListener('pointerup', e => {
@@ -283,6 +283,6 @@ interface Window {
     });
     if (moves) { moves.controls(); tell(); } else controls();
     window.Sound?.scene('hoozap');
-    window.Sound?.play('hoozap.hello', { wait: true }); if (moves?.attacks()) window.Sound?.prepare('hoozap.jump');
+    window.Sound?.play('hoozap.hello', { wait: true }); if (moves?.attacks()) for (const name of Object.values(CRIES)) window.Sound?.prepare(name);
   } catch (e) { console.error(e); Inspect.fail(`Hoozap could not be drawn: ${(e as Error).message}`); }
 })();

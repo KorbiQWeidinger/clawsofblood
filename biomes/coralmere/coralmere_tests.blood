@@ -1,0 +1,80 @@
+/// The rules of the world, over far-apart places.
+namespace coralmere
+
+priv fn spread(k: i64) -> (i64, i64) { ((hash(k, 1, 77) % 4001).to_i64() - 2000, (hash(k, 2, 77) % 4001).to_i64() - 2000) }
+
+test "a way over the sand leads from island to island, dry and never steep" {
+    for k in 0..60i64 {
+        let (i, j) = if k < 2 { (0i64, 0i64) } else { spread(k) }
+        let b = bar(i, j, k % 2)
+        if !b.there { continue }
+        let (px, pz) = b.at(0.0)
+        let last = height(px, pz)
+        for q in 1..=400 {
+            let (x, z) = b.at(q.to_f32() / 400.0)
+            let y = height(x, z)
+            assert y > 0.12
+            let dx = x - px
+            let dz = z - pz
+            assert (y - last).abs() < 0.75 * std.f64.sqrt(dx * dx + dz * dz).to_f32() + 0.03
+            last = y
+            px = x
+            pz = z
+        }
+    }
+}
+
+test "a pool is closed in: whoever swims in it comes to a bank before the water would fall" {
+    let seen: u64 = 0
+    for k in 0..40i64 {
+        let (i, j) = if k == 0 { (0i64, 0i64) } else { spread(k) }
+        let a = island(i, j)
+        let l = Land.near(a.x - 60.0, a.z - 60.0, a.x + 60.0, a.z + 60.0)
+        for w in 0..60i64 {
+            let far = std.f32.sqrt(rnd(w, k, 5)) * a.r * 1.2
+            let d = around(rnd(w, k, 6) * std.f32.TAU).scale(far)
+            let x = a.x + d.x.to_f64()
+            let z = a.z + d.z.to_f64()
+            let g = l.ground(x, z)
+            if !g.pool || g.edge < WALL || g.y > g.level - 0.02 { continue }
+            seen += 1
+            for way in 0..16 {
+                let e = around(way.to_f32() / 16.0 * std.f32.TAU)
+                for s in 1..600 {
+                    let t = s.to_f64() * 0.1
+                    let y = l.ground(x + e.x.to_f64() * t, z + e.z.to_f64() * t).y
+                    if y >= g.level { break }
+                    assert y > g.level - 0.75
+                }
+            }
+        }
+    }
+    assert seen > 150
+}
+
+test "there is everything: land, shallows to swim in, deep water and pools" {
+    let (dry, shallow, deep, pools): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    for k in 0..6000i64 {
+        let x = (rnd(k, 1, 9).to_f64() - 0.5) * 30000.0
+        let z = (rnd(k, 2, 9).to_f64() - 0.5) * 30000.0
+        let g = Land.at(x, z).ground(x, z)
+        if g.y > 0.0 { dry += 1 } else if g.y > -8.0 { shallow += 1 } else { deep += 1 }
+        if g.pool && g.y < g.level && g.edge > WALL { pools += 1 }
+        assert g.y > DEEPEST - 3.0 && g.y < 30.0
+    }
+    assert dry > 6000 / 11 && shallow > 6000 / 4 && deep > 6000 / 12 && pools > 60
+}
+
+test "a square of ground is whole and faces up, at every distance" {
+    for (tx, tz, level) in [(2i32, 2i32, 0u32), (3, 1, 0), (4, 0, 0), (1, 1, 1), (0, 0, 2), (0, 0, 4)] {
+        let (m, lean) = square(tx, tz, level)
+        assert lean.len() == m.dots.len()
+        for q in 0..CELLS * CELLS * 2 {
+            let a = m.dots[m.faces[q * 3].to_u64()].pos
+            let b = m.dots[m.faces[q * 3 + 1].to_u64()].pos
+            let c = m.dots[m.faces[q * 3 + 2].to_u64()].pos
+            assert b.sub(a).cross(c.sub(a)).y > -0.02
+        }
+        for n in lean { assert n.y >= 0.0 }
+    }
+}

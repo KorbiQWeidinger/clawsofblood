@@ -1,0 +1,145 @@
+/// Whom a chain reaches, in which order and with how much, and that it does the same on every device.
+namespace hoozap_moves
+
+priv fn at(who: u32, x: f64, z: f64) -> Life { Life { x, y: 60.0, z, who, health: 1000 } }
+
+/// Lets a chain with number `mark` + 1 loose at `lives`, `rate` frames a second. Returns the lives, then for each what was told of
+/// it: 0 nothing, 1 a miss, more the damage; and the frame in which that was, in seconds.
+priv fn chained(lives: [Life], mark: u64, rate: f32, might: f32) -> (Vec<Life>, Vec<i32>, Vec<f32>) {
+    let b = Bird { might }
+    let a = Attack { mark }
+    let all: Vec<Life> = []
+    let told: Vec<i32> = []
+    let when: Vec<f32> = []
+    for l in lives { all.push(l); told.push(0); when.push(0.0) }
+    let p = a.plan(CHAIN_LIGHTNING, b, Wish {}, all)
+    assert a.start(mut b, p, 0, 100.0)
+    for _ in 0..(rate * 2.0).to_u64() {
+        let left = a.step(mut b, 1.0 / rate)
+        b.step(Wish {}, SKY, left)
+        for i in 0..all.len() {
+            all[i].x += (all[i].go.x / rate).to_f64()
+            match a.strike(mut all[i]) {
+                .Nothing => {}
+                .Missed => {
+                    assert told[i] == 0
+                    told[i] = 1
+                    when[i] = a.time
+                }
+                .Hit { hurt, push: _, stun } => {
+                    // Nobody is hit twice.
+                    assert told[i] == 0 && hurt > 1 && stun == 0.0
+                    told[i] = hurt
+                    when[i] = a.time
+                }
+            }
+        }
+    }
+    assert a.over()
+    (all, told, when)
+}
+
+test "a chain goes from one to the nearest other one, with less for each, a tenth of a second apart" {
+    // In another order than the one they are hit in.
+    let lives = [at(3, 1.0, -20.0), at(1, 0.0, -7.0), at(4, 2.0, -29.0), at(2, 4.0, -12.0)]
+    let whole: u32 = 0
+    for mark in 0..80u64 {
+        let (_, told, when) = chained(lives, mark, 60.0, 1.0)
+        assert told[1] == 1 || told[1] == 40
+        // Where it misses it ends.
+        assert if told[1] == 40 { told[3] == 1 || told[3] == 26 } else { told[3] == 0 }
+        assert if told[3] == 26 { told[0] == 1 || told[0] == 16 } else { told[0] == 0 }
+        // The fourth is one too many.
+        assert told[2] == 0
+        if told[0] != 16 { continue }
+        whole += 1
+        assert (when[1] - 0.42).abs() < 0.02 && (when[3] - 0.52).abs() < 0.02 && (when[0] - 0.62).abs() < 0.02
+    }
+    assert whole > 35 && whole < 72
+}
+
+test "a chain comes out the same at any frame rate, also when they fly across and with a higher attack value" {
+    let go = math.Vec3 { x: 6.0, y: 0.0, z: 0.0 }
+    let lives = [Life { go, ..at(1, -2.0, -8.0) }, at(2, 4.0, -13.0), Life { go, ..at(3, -3.0, -18.0) }]
+    for might in [1.0f32, 1.05, 3.35] {
+        for mark in 0..40u64 {
+            let first = chained(lives, mark, 60.0, might).1
+            for i in 0..3u64 { assert first[i] < 2 || (first[i].to_f32() - [40.0f32, 26.0, 16.0][i] * might).abs() <= 0.5 }
+            for rate in [20.0f32, 30.0, 144.0] {
+                let other = chained(lives, mark, rate, might).1
+                for i in 0..3u64 { assert other[i] == first[i] }
+            }
+        }
+    }
+}
+
+test "with one or two there it is a shorter chain, and nobody out of reach, dead or behind him is in it" {
+    let a = Attack { mark: 4 }
+    let near = at(1, 0.0, -7.0)
+    for m in 0..30u64 {
+        let one = chained([near], m, 60.0, 1.0).1
+        assert one[0] == 40 || one[0] == 1
+        let two = chained([near, at(2, 0.0, -7.0 - LINK.to_f64() - 0.5)], m, 60.0, 1.0).1
+        assert two[1] == 0
+        let dead = chained([near, Life { health: 0, ..at(2, 1.0, -9.0) }, at(3, 0.0, -15.0)], m, 60.0, 1.0).1
+        assert dead[1] == 0 && (dead[2] == 26 || dead[0] == 1 || dead[2] == 1)
+    }
+    assert a.plan(CHAIN_LIGHTNING, Bird {}, Wish {}, [at(1, 0.0, 6.0), at(2, 0.0, -17.0)]).aimed == 0
+    let none = a.plan(CHAIN_LIGHTNING, Bird {}, Wish {}, [])
+    assert none.aimed == 0 && none.more[0] == 0 && none.more[1] == 0
+}
+
+test "of two just as near the one with the smaller number is next, in whatever order they are asked" {
+    let (l, r) = (at(9, 5.0, -8.0), at(5, -5.0, -8.0))
+    let mark: u64 = 0
+    while { Attack { mark }.plan(CHAIN_LIGHTNING, Bird {}, Wish {}, [at(1, 0.0, -7.0)]).missed } { mark += 1 }
+    let a = Attack { mark }
+    assert a.plan(CHAIN_LIGHTNING, Bird {}, Wish {}, [at(1, 0.0, -7.0), l, r]).more[0] == 5
+    assert a.plan(CHAIN_LIGHTNING, Bird {}, Wish {}, [r, l, at(1, 0.0, -7.0)]).more[0] == 5
+}
+
+test "whoever jumps away at the last moment or falls before is not hit, but the chain goes on" {
+    let through: u32 = 0
+    for mark in 0..40u64 {
+        for dead in [false, true] {
+            let b = Bird {}
+            let a = Attack { mark }
+            let all = [at(1, 0.0, -7.0), at(2, 3.0, -12.0), at(3, 0.0, -17.0)]
+            let p = a.plan(CHAIN_LIGHTNING, b, Wish {}, all)
+            assert a.start(mut b, p, 0, 100.0)
+            for i in 0..90 {
+                let _ = a.step(mut b, 1.0 / 60.0)
+                if i == 15 { if dead { all[1].health = 0 } else { all[1].evade = 1.0 } }
+                for k in 0..3 { let _ = a.strike(mut all[k]) }
+            }
+            assert all[1].health == (if dead { 0 } else { 1000 })
+            if all[2].health == 984 { through += 1 }
+        }
+    }
+    assert through > 35
+}
+
+test "a link to somebody who isn't there is left out, and the next one starts from the last who is" {
+    let b = Bird {}
+    let a = Attack.heard(b, Heard { kind: CHAIN_LIGHTNING, mark: 77, way: math.Vec3.new(0.0, 0.0, -1.0), far: 8.0, speed: 7.0, aimed: 1, finds: 3, more: [2, 3] })
+    let l = at(3, 4.0, -14.0)
+    let hurt: i32 = 0
+    for _ in 0..42 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        if a.strike(mut l) is .Hit { hurt: h, push: _, stun: _ } { hurt += h }
+    }
+    assert hurt == SHARES[2]
+    let out: Vec<f32> = Vec.filled(SHOWN * PARTS, 0.0)
+    assert a.show_all(b, mut out, 0) == 2
+    // The first goes to where the news said, the second from there to him.
+    assert (out[5] + 8.0).abs() < 0.01 && (out[SHOWN + 2] + 8.0).abs() < 0.01 && (out[SHOWN + 3] - 4.0).abs() < 0.01 && (out[SHOWN + 5] + 14.0).abs() < 0.01
+    assert out[SHOWN + 22] == 2.0
+    // With nobody else there only the first is left.
+    let c = Attack.heard(b, Heard { kind: CHAIN_LIGHTNING, mark: 78, way: math.Vec3.new(0.0, 0.0, -1.0), far: 8.0, speed: 7.0, aimed: 1, finds: 3, more: [2, 3] })
+    let _ = c.step(mut b, 0.7)
+    assert c.show_all(b, mut out, 0) == 1
+}
+
+test "against one the strike takes more, against two the chain does" {
+    assert SHARES[0] < hurt(STRIKE) && SHARES[0] + SHARES[1] > hurt(STRIKE)
+}

@@ -1,0 +1,44 @@
+/// Ember Spit: it draws its head back and spits a ball of glowing coal at its target.
+namespace slizzle_moves
+
+pub const SPIT_FACTS: Facts = Facts { place: SHOT, cost: 0.15, hurt: 18, reach: 30.0, windup: 0.20, busy: 0.42, lasts: 2.2 }
+/// Metres a second, and how thick the ball is.
+const SPIT_SPEED: f32 = 24.0
+const SPIT_BALL: f32 = 0.20
+
+/// The second in which it arrives.
+priv fn Attack.lands(a: Attack) -> f32 { SPIT_FACTS.windup + far(a.mouth, a.at) / SPIT_SPEED }
+
+/// Where the ball is: it flies in a low arc.
+priv fn Attack.ball(a: Attack, t: f32) -> [f64; 3] {
+    let k = sat((t - SPIT_FACTS.windup) / std.f32.max(a.lands() - SPIT_FACTS.windup, 0.01))
+    let p = between(a.mouth, a.at, k)
+    p[1] += (far(a.mouth, a.at) * 0.16 * k * (1.0 - k)).to_f64()
+    p
+}
+
+pub fn Attack.spit_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
+    if just(was, a.time, a.lands()) && far(a.at, at) < girth + SPIT_BALL * 2.0 { 1.0 } else { 0.0 }
+}
+
+pub fn spit_pose(t: f32) -> Posture {
+    let back = hill(0.0, 0.16, 0.18, 0.26, t)
+    let out = hill(0.18, 0.25, 0.30, 0.65, t)
+    Posture { ahead: -0.26 * back + 0.34 * out, high: 0.05 * back - 0.05 * out, pitch: 0.30 * back - 0.10 * out, mouth: 0.25 * back + out, blaze: hill(0.0, 0.15, 0.3, 0.8, t), hood: 0.10 * back }
+}
+
+pub fn Attack.spit_show(a: Attack, mut l: Lights) {
+    let end = a.lands()
+    if a.time > SPIT_FACTS.windup && a.time < end {
+        let p = a.ball(a.time)
+        let q = a.ball(a.time + 0.02)
+        let d = math.Vec3.new((q[0] - p[0]).to_f32(), (q[1] - p[1]).to_f32(), (q[2] - p[2]).to_f32())
+        let n = d.scale(1.0 / std.f32.max(d.length(), 0.0001))
+        l.add(Light { what: BALL, time: a.time, seed: a.seed(), at: p, size: SPIT_BALL, way: [n.x, n.y, n.z], more: 1.1 * sat((a.time - SPIT_FACTS.windup) * 9.0) })
+    }
+    l.add(Light { what: SPARKS, strong: if a.time > SPIT_FACTS.windup { 0.7 } else { 0.0 }, time: a.time - SPIT_FACTS.windup, seed: a.seed(), at: a.mouth, size: 0.5 })
+    if a.time > end {
+        l.add(Light { what: SPARKS, time: a.time - end, seed: a.seed() + 3.0, at: a.at, size: 1.4 })
+        l.add(Light { what: BALL, strong: 1.0 - smooth(end, end + 0.28, a.time), time: a.time, seed: a.seed(), at: a.at, size: SPIT_BALL * (1.6 + 9.0 * (a.time - end)), way: [0.0, -1.0, 0.0], more: 0.3 })
+    }
+}

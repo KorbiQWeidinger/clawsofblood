@@ -1,0 +1,135 @@
+/// What the Storm Dive has to do, and that it does the same on every device.
+namespace hoozap_moves
+
+/// Dives at `there` as attack number `mark` and flies on, `rate` frames a second, with `room` metres of free way. Returns him,
+/// what the target has lost, how often it was told of a hit and of a miss, and the lowest he came.
+priv fn dived(there: Life, mark: u64, rate: f32, room: f32) -> (Bird, i32, u32, u32, f64) {
+    let b = Bird {}
+    let a = Attack { mark }
+    let l = there
+    let hit: u32 = 0
+    let missed: u32 = 0
+    let low = b.y
+    let p = a.plan(STORM_DIVE, b, Wish {}, [l])
+    assert a.start(mut b, p, 0, room)
+    for _ in 0..(rate * 1.5).to_u64() {
+        let left = a.step(mut b, 1.0 / rate)
+        l.x += (l.go.x / rate).to_f64()
+        l.z += (l.go.z / rate).to_f64()
+        match a.strike(mut l) {
+            .Hit { hurt: _, push: _, stun: _ } => { hit += 1 }
+            .Missed => { missed += 1 }
+            .Nothing => {}
+        }
+        if left > 0.0 { b.step(Wish {}, Around { air: STILL, ground: -500.0, ahead: [-500.0; 6] }, left) }
+        low = std.f64.min(low, b.y)
+    }
+    assert !a.holds()
+    (b, there.health - l.health, hit, missed, low)
+}
+/// Somebody `down` metres below him in front.
+priv fn below(down: f32) -> Life { Life { y: 60.0 - down.to_f64(), z: -7.0, who: 7 } }
+
+test "a dive hits just once or misses just once, with the same end and the same loss at any frame rate" {
+    let hits: u32 = 0
+    let misses: u32 = 0
+    for mark in 0..60u64 {
+        let l = Life { x: 1.5, go: math.Vec3 { x: 5.0, y: 0.0, z: -3.0 }, ..below(11.0) }
+        let first = dived(l, mark, 60.0, 100.0)
+        assert first.2 + first.3 == 1 && (first.1 > 0) == (first.2 == 1)
+        hits += first.2
+        misses += first.3
+        for rate in [20.0f32, 30.0, 144.0] {
+            let other = dived(l, mark, rate, 100.0)
+            assert other.1 == first.1 && other.2 == first.2 && other.3 == first.3
+            assert (other.0.x - first.0.x).abs() < 0.4 && (other.0.y - first.0.y).abs() < 0.6 && (other.0.z - first.0.z).abs() < 0.8
+        }
+    }
+    assert hits > 30 && misses > 5
+}
+
+test "the deeper he falls the harder he hits: from 15 percent to 60" {
+    let last: i32 = 0
+    for (down, least, most) in [(0.0f32, 15i32, 15i32), (3.0, 20, 27), (7.0, 32, 40), (11.0, 44, 52), (15.0, 58, 60), (20.0, 60, 60)] {
+        let lost: i32 = 0
+        for mark in 0..12u64 { lost = std.num.max(lost, dived(below(down), mark, 60.0, 100.0).1) }
+        assert lost >= least && lost <= most && lost >= last
+        last = lost
+    }
+    // Somebody above him is hit as well, but weakly.
+    let lost: i32 = 0
+    for mark in 0..12u64 { lost = std.num.max(lost, dived(below(-3.0), mark, 60.0, 100.0).1) }
+    assert lost == LEAST
+}
+
+test "he never goes further than the way is free, and flies on upward and fast" {
+    for room in [2.0f32, 5.0, 9.0, 100.0] {
+        for mark in 0..10u64 {
+            let b = Bird {}
+            let a = Attack { mark }
+            let p = a.plan(STORM_DIVE, b, Wish {}, [])
+            assert a.start(mut b, p, 0, room)
+            let depth = 60.0 + (p.ways[0].y * std.f32.min(room, p.far)).to_f64()
+            while a.holds() {
+                a.step(mut b, 1.0 / 60.0)
+                assert b.y > depth - 0.01
+            }
+            assert b.climb > 0.4 && b.speed >= 13.0 && !b.stalled && b.on == .Air
+        }
+        let r = dived(below(12.0), 1, 60.0, room)
+        assert r.0.speed > CRUISE && r.0.y > r.4 + 2.0
+    }
+    let b = Bird {}
+    let a = Attack {}
+    assert !a.start(mut b, a.plan(STORM_DIVE, b, Wish {}, []), 0, 0.5) && b.stamina == 1.0
+}
+
+test "he can be hit while he dives, and nothing breaks a dive off" {
+    let b = Bird {}
+    let a = Attack {}
+    assert a.start(mut b, a.plan(STORM_DIVE, b, Wish {}, [below(20.0)]), 0, 100.0)
+    while a.holds() {
+        assert a.burst() == 0.0
+        let next = a
+        assert !next.start(mut b, a.plan(VOLLEY, b, Wish {}, []), 0, 100.0)
+        a.step(mut b, 1.0 / 60.0)
+    }
+}
+
+test "he dives at whoever is below him in front, and where he is steered when nobody is there" {
+    let a = Attack { mark: 5 }
+    let under = Life { x: 0.5, y: 48.0, z: -1.5, who: 1 }
+    let level = Life { x: 0.0, y: 60.0, z: -8.0, who: 2 }
+    let behind = Life { y: 52.0, z: 9.0, who: 3 }
+    let aside = Life { x: 8.0, y: 54.0, z: -4.0, who: 4 }
+    let deep = Life { y: 20.0, z: -5.0, who: 5 }
+    let high = Life { y: 75.0, z: -8.0, who: 6 }
+    for (all, turn, who) in [([under, behind, deep], 0.0f32, 1u32), ([level, behind, deep], 0.0, 2), ([behind, deep, high], 0.0, 0), ([aside, behind, deep], 0.9, 4), ([aside, behind, deep], -0.9, 0)] {
+        assert a.plan(STORM_DIVE, Bird {}, Wish { turn }, all).aimed == who
+    }
+    let far = Life { x: 7.0, y: 55.0, z: -5.0, who: 7 }
+    assert a.plan(STORM_DIVE, Bird {}, Wish {}, [far]).aimed == 0 && a.plan_at(STORM_DIVE, Bird {}, Wish {}, [far], 7).aimed == 7
+    let r = a.plan(STORM_DIVE, Bird {}, Wish { turn: 1.0 }, [])
+    assert r.ways[0].x > 0.5 && r.ways[0].y < -0.6
+    assert a.plan(STORM_DIVE, Bird {}, Wish { climb: 1.0 }, []).ways[0].y > 0.0
+}
+
+test "whoever is in his way is hit as hard as he has fallen until there" {
+    let most: i32 = 0
+    for mark in 0..30u64 {
+        let b = Bird {}
+        let a = Attack { mark }
+        let goal = below(16.0)
+        let p = a.plan(STORM_DIVE, b, Wish {}, [goal])
+        if p.missed { continue }
+        let v = sets_off(b).add(p.ways[0].scale(p.far * 0.4))
+        let l = Life { x: v.x.to_f64(), y: 60.0 + v.y.to_f64(), z: v.z.to_f64(), who: 8 }
+        assert a.start(mut b, p, 0, 100.0)
+        while a.holds() {
+            a.step(mut b, 1.0 / 60.0)
+            let _ = a.strike(mut l)
+        }
+        most = std.num.max(most, 100 - l.health)
+    }
+    assert most > 28 && most < 42
+}

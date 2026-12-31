@@ -9,7 +9,8 @@ namespace play.facts
 
 /// The names of the values with their numbers in powers.blood, in the order of the game's menu.
 const VALUES: [(str, u64); 6] = [("Health", 0), ("Stamina", 1), ("Attack", 5), ("Speed", 4), ("Health recovery", 2), ("Stamina recovery", 3)]
-const ATTACKS: [(str, str, u32); 4] = [("Feather Volley", "feather-volley", hoozap_moves.VOLLEY), ("Thunder Shock", "thunder-shock", hoozap_moves.SHOCK), ("Lightning Strike", "lightning-strike", hoozap_moves.STRIKE), ("Thunder Jump", "thunder-jump", hoozap_moves.THUNDER)]
+/// The attacks in the order of the menu: each type with the one everybody begins with first.
+const ATTACKS: [u32; 8] = [hoozap_moves.VOLLEY, hoozap_moves.STATIC_FEATHER, hoozap_moves.THUNDER, hoozap_moves.STORM_DIVE, hoozap_moves.SHOCK, hoozap_moves.STATIC_SHIELD, hoozap_moves.STRIKE, hoozap_moves.CHAIN_LIGHTNING]
 
 /// A number with one digit after the point, if that is not 0.
 pub fn short(v: f32) -> str {
@@ -20,10 +21,10 @@ pub fn short(v: f32) -> str {
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         for (name, i) in VALUES { std.sys.Stdio.write_out("hoozap | value | $name | ${play.BEGINS[i]} | ${play.ENDS[i]}\n")? }
-        for (name, key, kind) in ATTACKS {
+        for kind in ATTACKS {
             let takes = hoozap_moves.hurt(kind).to_f32() / 100.0 * play.BEGINS[5].to_f32()
             let costs = hoozap_moves.cost(kind) * play.BEGINS[1].to_f32()
-            std.sys.Stdio.write_out("hoozap | attack | $name | $key | ${short(takes)} | ${short(costs)}\n")?
+            std.sys.Stdio.write_out("hoozap | attack | ${hoozap_moves.title(kind)} | ${hoozap_moves.key(kind)} | ${short(takes)} | ${short(costs)}\n")?
         }
         for line in voltwood.ASSETS.split("\n") { if line != "" { std.sys.Stdio.write_out("voltwood | asset | $line\n")? } }
     }

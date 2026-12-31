@@ -1,0 +1,119 @@
+/// The book of attacks: what there is, and the plain facts of each. There are four types of attack, and each has its place
+/// in the combinations of the two buttons: a shot (one), a dash (two), a burst (one-one) and a strike (one-one-two). A
+/// player has one attack of each type. A new one takes the place of one of its own type, so the controls never change.
+///
+/// The four everybody begins with are in attack.blood. Each later one has a file of its own with its facts, its rules, its
+/// pose and its light.
+namespace hoozap_moves
+
+/// The attacks by number. 0 is none. Numbers are told to other players and written down, so they never change.
+pub const THUNDER: u32 = 1
+pub const VOLLEY: u32 = 2
+pub const SHOCK: u32 = 3
+pub const STRIKE: u32 = 4
+pub const STATIC_FEATHER: u32 = 5
+pub const STORM_DIVE: u32 = 6
+pub const STATIC_SHIELD: u32 = 7
+pub const CHAIN_LIGHTNING: u32 = 8
+/// How many there are.
+pub const KINDS: u32 = 8
+
+/// The types, in the order of the menu.
+pub const SHOT: u32 = 0
+pub const DASH: u32 = 1
+pub const BURST: u32 = 2
+pub const BLOW: u32 = 3
+/// What everybody begins with, by type.
+pub const FIRST: [u32; 4] = [VOLLEY, THUNDER, SHOCK, STRIKE]
+
+@derive(Copy)
+pub struct Facts {
+    /// Its type, and the level from which on it can be chosen.
+    pub place: u32
+    pub level: u32 = 1
+    /// What it costs, in parts of the stamina everybody begins with.
+    pub cost: f32
+    /// What it takes from whoever it hits, as a percentage of the attacker's attack value. For feathers that is all of them
+    /// together. Health is counted so that at the beginning this is also the health it takes, see `FIFTHS` in
+    /// play/powers.blood; from then on it grows with `Attack.might`.
+    pub hurt: i32
+    /// How far it reaches, in metres.
+    pub reach: f32
+    /// How long it can be seen coming before anything leaves him, how long he can't begin another one, and when there is
+    /// nothing more to see or to feel of it. In seconds since it began.
+    pub windup: f32
+    pub busy: f32
+    pub lasts: f32 = 1.7
+}
+
+pub fn facts(kind: u32) -> Facts {
+    match kind {
+        THUNDER => Facts { place: DASH, cost: 0.28, hurt: 25, reach: JUMP, windup: APART, busy: APART + GONE + TOGETHER * 0.5 },
+        VOLLEY => Facts { place: SHOT, cost: 0.15, hurt: FEATHERS.to_i32() * FEATHER_HURT, reach: 32.0, windup: 0.10, busy: 0.24 },
+        SHOCK => Facts { place: BURST, cost: 0.24, hurt: 30, reach: 7.0, windup: 0.20, busy: 0.40 },
+        STATIC_FEATHER => FEATHER_FACTS,
+        STORM_DIVE => DIVE_FACTS,
+        STATIC_SHIELD => SHIELD_FACTS,
+        CHAIN_LIGHTNING => CHAIN_FACTS,
+        _ => Facts { place: BLOW, cost: 0.38, hurt: 55, reach: 16.0, windup: 0.42, busy: 0.80 },
+    }
+}
+pub fn cost(kind: u32) -> f32 { facts(kind).cost }
+pub fn hurt(kind: u32) -> i32 { facts(kind).hurt }
+pub fn reach(kind: u32) -> f32 { facts(kind).reach }
+pub fn windup(kind: u32) -> f32 { facts(kind).windup }
+
+/// Its name, and its key in the addresses of pages.
+pub fn title(kind: u32) -> str {
+    match kind {
+        THUNDER => "Thunder Jump",
+        VOLLEY => "Feather Volley",
+        SHOCK => "Thunder Shock",
+        STRIKE => "Lightning Strike",
+        STATIC_FEATHER => "Static Feather",
+        STORM_DIVE => "Storm Dive",
+        STATIC_SHIELD => "Static Shield",
+        CHAIN_LIGHTNING => "Chain Lightning",
+        _ => "",
+    }
+}
+pub fn key(kind: u32) -> str {
+    match kind {
+        THUNDER => "thunder-jump",
+        VOLLEY => "feather-volley",
+        SHOCK => "thunder-shock",
+        STRIKE => "lightning-strike",
+        STATIC_FEATHER => "static-feather",
+        STORM_DIVE => "storm-dive",
+        STATIC_SHIELD => "static-shield",
+        CHAIN_LIGHTNING => "chain-lightning",
+        _ => "",
+    }
+}
+
+/// Whether somebody of this level can have it.
+pub fn open_at(kind: u32, level: u32) -> bool { kind >= 1 && kind <= KINDS && facts(kind).level <= level }
+
+/// The attack of type `place` somebody of this level has who would like to have `wish`: that one if it is of this type and
+/// open to him, else the one everybody begins with.
+pub fn chosen(place: u32, wish: u32, level: u32) -> u32 {
+    if open_at(wish, level) && facts(wish).place == place { wish } else { FIRST[place.to_u64()] }
+}
+
+test "every attack has its place, and the first four are open to everybody" {
+    for place in 0..4u32 {
+        assert facts(FIRST[place.to_u64()]).place == place && facts(FIRST[place.to_u64()]).level == 1
+        let others: u32 = 0
+        for kind in 1..KINDS + 1 { if facts(kind).place == place && kind != FIRST[place.to_u64()] { others += 1 } }
+        assert others == 1
+    }
+    for kind in 1..KINDS + 1 { assert title(kind) != "" && key(kind) != "" && cost(kind) > 0.0 && cost(kind) < 1.0 }
+}
+
+test "an attack can only be had at its level, and only in its own place" {
+    assert chosen(SHOT, STATIC_FEATHER, 4) == VOLLEY && chosen(SHOT, STATIC_FEATHER, 5) == STATIC_FEATHER
+    assert chosen(DASH, STORM_DIVE, 9) == THUNDER && chosen(DASH, STORM_DIVE, 10) == STORM_DIVE
+    assert chosen(BURST, STATIC_SHIELD, 19) == SHOCK && chosen(BURST, STATIC_SHIELD, 20) == STATIC_SHIELD
+    assert chosen(BLOW, CHAIN_LIGHTNING, 29) == STRIKE && chosen(BLOW, CHAIN_LIGHTNING, 30) == CHAIN_LIGHTNING
+    assert chosen(SHOT, STORM_DIVE, 100) == VOLLEY && chosen(DASH, 0, 100) == THUNDER && chosen(DASH, 77, 100) == THUNDER
+}

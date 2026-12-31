@@ -10,7 +10,7 @@ type Ghost = { look: number; level: number; pledge: string };
 type Moment = { at: number; side: number; me: number[]; ghosts: Ghost[]; note: ReturnType<typeof Collection.carry> };
 
 const Left = (() => {
-  const GAME = 'wildbeat.game' + Saved.own, FIGHT = 'wildbeat.fights', real = WILD && location.hash !== '#hold';
+  const GAME = 'wildbeat.game' + Saved.own, FIGHT = 'wildbeat.fights', real = WILD && location.hash !== '#hold' && !Collection.trial;
   const read = (text: string | null): Moment | null => { try { const m = JSON.parse(text || 'null') as Moment | null; return m && typeof m.at === 'number' && Array.isArray(m.me) && Array.isArray(m.ghosts) && m.me.every(v => typeof v === 'number') ? m : null; } catch { return null; } };
   let running: Moment | null = null; if (real) try { running = read(sessionStorage.getItem(GAME)); } catch { /* Then it begins with the title. */ }
   const fights = [0, 1].map(side => { if (real) try { return read(Saved.get(`${FIGHT}.${side}`)); } catch { /* Nothing is known of one. */ } return null; });

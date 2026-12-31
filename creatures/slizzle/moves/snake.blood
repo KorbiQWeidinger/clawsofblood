@@ -1,0 +1,196 @@
+/// How a fire snake moves over the ground. It knows nothing of the world: `Around` says how high the ground is and how far
+/// the way is free. It can't fly, and it can't go into water: what form a kind of ground is closed to stands in
+/// creature.blood, and `Around.of` counts such ground as the end of the way.
+///
+/// It leaves a trail of places behind, along which its body follows, so its tail only ever lies where its head has been.
+/// The same numbers and the same wishes give the same way on every device.
+namespace slizzle_moves
+
+/// How many places of its way it remembers, one 22nd of its length apart. Mirrored in rig/spine.blood as `PATH`.
+pub const PATH: u64 = 24
+/// How far ahead it feels, in metres.
+pub const FEEL: f32 = 5.0
+/// It stops this far before water, a wall or an edge.
+pub const SHY: f32 = 0.45
+/// It gets over what rises or falls no steeper than this, in metres a metre.
+pub const STEEP: f32 = 1.1
+/// How far to the side it feels with its two outer feelers, in radians.
+const ASIDE: f32 = 0.85
+
+/// Where the player wants to go: `aim` is a direction over the ground, 0 along +z and growing toward +x; `go` from 0 to 1.
+@derive(Copy)
+pub struct Wish { pub aim: f32 = 0.0, pub go: f32 = 0.0 }
+
+/// What it has to know of the world: the height and the kind of the ground under it, and how far its way is free to its
+/// left, ahead and to its right, at most `FEEL` metres.
+@derive(Copy)
+pub struct Around { pub ground: f32 = 0.0, pub kind: u32 = FIRM, pub free: [f32; 3] = [FEEL; 3] }
+
+/// One place of the world, as the world tells it: how high the ground is, what kind it is, and whether something solid
+/// stands there.
+@derive(Copy)
+pub struct Spot { pub height: f32 = 0.0, pub kind: u32 = FIRM, pub solid: bool = false }
+
+@derive(Copy)
+pub struct Snake {
+    /// Which form it is, counted from 0.
+    pub stage: u64 = 0
+    /// Where the foot of its neck stands, in metres, and which way it looks.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub spin: f32 = 0.0
+    /// How far it is uncoiled, how strongly it winds, and how many metres it has gone.
+    pub out: f32 = 0.0
+    pub wind: f32 = 0.0
+    pub gone: f32 = 0.0
+    /// How much it recoils from water, from 0 to 1.
+    pub recoil: f32 = 0.0
+    /// How long it has stood still, in seconds.
+    pub still: f32 = 9.0
+    /// The way it came: places `pace` metres apart, the newest one `since` metres behind it.
+    pub trail: [[f64; 3]; 24] = [[0.0; 3]; 24]
+    pub since: f32 = 0.0
+}
+
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+/// 0 before `a`, 1 after `b`, smooth between them.
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// How much of a gap closes in `dt` seconds at `rate`, the same however the time is cut.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+pub fn round_turn(a: f32) -> f32 { a - std.f32.round(a / std.f32.TAU) * std.f32.TAU }
+
+pub fn Form.pace(f: Form) -> f32 { f.long / 22.0 }
+
+/// A snake at rest at this place. Its trail lies straight behind it.
+pub fn Snake.at(stage: u64, x: f64, y: f64, z: f64, yaw: f32) -> Snake {
+    let s = Snake { stage, x, y, z, yaw }
+    let (sn, cs) = std.f32.sin_cos(yaw)
+    let pace = form(stage).pace()
+    for i in 0..PATH {
+        let d = pace * (i + 1).to_f32()
+        s.trail[i] = [x - (sn * d).to_f64(), y, z - (cs * d).to_f64()]
+    }
+    s.since = pace
+    s
+}
+
+/// The way it looks, over the ground.
+pub fn Snake.way(s: Snake) -> math.Vec3 { let (sn, cs) = std.f32.sin_cos(s.yaw); math.Vec3.new(sn, 0.0, cs) }
+
+/// What the snake feels, in a world that answers `ask(x, z)`.
+pub fn Around.of(s: Snake, ask: (f64, f64) -> Spot) -> Around {
+    let here = ask(s.x, s.z)
+    let near = Around { ground: here.height, kind: here.kind }
+    for k in 0..3 { near.free[k] = clear(s, s.yaw + (k.to_f32() - 1.0) * -ASIDE, FEEL, ask) }
+    near
+}
+
+/// How far the way in direction `aim` is free, at most `far` metres.
+pub fn clear(s: Snake, aim: f32, far: f32, ask: (f64, f64) -> Spot) -> f32 {
+    let f = form(s.stage)
+    let (sn, cs) = std.f32.sin_cos(aim)
+    let step: f32 = 0.25
+    let d: f32 = 0.0
+    let before = ask(s.x, s.z).height
+    while d < far {
+        let next = std.f32.min(d + step, far)
+        let spot = ask(s.x + (sn * next).to_f64(), s.z + (cs * next).to_f64())
+        if spot.solid || !f.may_enter(spot.kind) || (spot.height - before).abs() > STEEP * (next - d) + 0.02 { return d }
+        before = spot.height
+        d = next
+    }
+    far
+}
+
+/// Lets `dt` seconds pass, at most a twentieth of one.
+pub fn Snake.step(mut s: Snake, wish: Wish, near: Around, dt: f32) {
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    let f = form(s.stage)
+    let aim = wish.aim
+    let go = sat(wish.go)
+    // Where its way ends it goes along the edge, on the side that is free. If there is none it stops.
+    let ends = near.free[1] < 1.2 + s.speed * 0.30 && go > 0.05 && round_turn(aim - s.yaw).abs() < 1.2
+    if ends {
+        let left = near.free[0] + 0.6 * std.f32.sin(aim - s.yaw)
+        let right = near.free[2] - 0.6 * std.f32.sin(aim - s.yaw)
+        if std.f32.max(near.free[0], near.free[2]) > 1.0 { aim = s.yaw + (if left >= right { 1.0 } else { -1.0f32 }) }
+        go *= sat((near.free[1] - SHY) / 1.5) * 0.75 + 0.25 * sat((near.free[1] - SHY) * 8.0)
+    }
+    s.recoil += ((if ends && near.free[1] < 1.2 { 1.0 } else { 0.0f32 }) - s.recoil) * ease(if ends { 9.0 } else { 3.0 }, dt)
+    // It turns the slower the faster it is, and standing it turns only if it wants to go somewhere.
+    let off = round_turn(aim - s.yaw)
+    let most = f.nimble * mix(1.0, 0.55, sat(s.speed / f.speed))
+    let spin = if go > 0.05 || ends { std.f32.clamp(off * 7.0, -most, most) } else { 0.0 }
+    s.spin += (spin - s.spin) * ease(12.0, dt)
+    s.yaw = round_turn(s.yaw + s.spin * dt)
+    // It gathers speed as it uncoils, and slows down before it turns sharply.
+    let want = f.speed * go * mix(1.0, 0.45, sat((off.abs() - 0.5) / 1.5))
+    s.speed += (want - s.speed) * ease(if want > s.speed { 3.4 } else { 6.0 }, dt)
+    if want == 0.0 && s.speed < 0.05 { s.speed = 0.0 }
+    s.slide(std.f32.min(s.speed * dt, std.f32.max(0.0, near.free[1] - SHY)), near.ground)
+    if near.free[1] - SHY <= 0.0 { s.speed = 0.0 }
+    s.settle(near.ground, dt)
+}
+
+/// How its body follows from what it does: it uncoils when it sets off, and coils up again after a moment's rest.
+pub fn Snake.settle(mut s: Snake, ground: f32, dt: f32) {
+    let f = form(s.stage)
+    s.still = if s.speed > 0.15 { 0.0 } else { s.still + dt }
+    let go = sat(s.speed / f.speed)
+    let out: f32 = if s.still < 0.8 { 1.0 } else { 0.0 }
+    s.out += (out - s.out) * ease(if out > s.out { 5.0 } else { 2.2 }, dt)
+    s.wind += ((if s.still > 0.0 { 0.85 } else { mix(0.8, 1.0, go) }) - s.wind) * ease(5.0, dt)
+    s.y += ((ground.to_f64()) - s.y) * ease(18.0, dt).to_f64()
+}
+
+/// Goes `d` metres ahead, and leaves its trail.
+pub fn Snake.slide(mut s: Snake, d: f32, ground: f32) {
+    if d <= 0.0 { return }
+    let way = s.way()
+    s.x += (way.x * d).to_f64()
+    s.z += (way.z * d).to_f64()
+    s.gone += d
+    s.since += d
+    let pace = form(s.stage).pace()
+    while s.since >= pace {
+        s.since -= pace
+        let i = PATH - 1
+        while i > 0 {
+            s.trail[i] = s.trail[i - 1]
+            i -= 1
+        }
+        s.trail[0] = [s.x - (way.x * s.since).to_f64(), ground.to_f64(), s.z - (way.z * s.since).to_f64()]
+    }
+}
+
+/// Puts it `by` metres further, with all of its trail: the same snake elsewhere.
+pub fn Snake.shift(mut s: Snake, by: [f64; 3]) {
+    s.x += by[0]
+    s.y += by[1]
+    s.z += by[2]
+    for i in 0..PATH { for k in 0..3 { s.trail[i][k] += by[k] } }
+}
+
+/// A place of the world as the snake sees it from the foot of its neck: to its left, up and ahead.
+pub fn Snake.seen(s: Snake, p: [f64; 3]) -> math.Vec3 {
+    let (sn, cs) = std.f32.sin_cos(s.yaw)
+    let x = (p[0] - s.x).to_f32()
+    let z = (p[2] - s.z).to_f32()
+    math.Vec3.new(x * cs - z * sn, (p[1] - s.y).to_f32(), x * sn + z * cs)
+}
+
+/// Its way for the joints: `PATH` places from the foot of its neck backward, all `pace` metres apart.
+pub fn Snake.came(s: Snake) -> [[f32; 3]; 24] {
+    let out: [[f32; 3]; 24] = [[0.0; 3]; 24]
+    let t = sat(1.0 - s.since / form(s.stage).pace())
+    for i in 1..PATH {
+        let a = s.seen(s.trail[i - 1])
+        let b = s.seen(s.trail[i])
+        out[i] = [mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t)]
+    }
+    out
+}

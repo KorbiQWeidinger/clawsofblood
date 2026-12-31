@@ -13,7 +13,7 @@ cp build/js/engine/look.js build/js/site/live.js dist/
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
 up() { [ "$1" = . ] || printf '%s\n' "$1" | sed 's|[^/][^/]*|..|g;s|$|/|'; } # the way from an address back to the start: a/b gives ../../
 
-# What the index says about creatures and assets, from the game's own numbers.
+# What the index says about creatures, from the game's own numbers.
 (cd play && blood run play.facts.main) > build/site/facts.txt
 
 # What is in earlier/ is kept as code only and gets no page.
@@ -29,8 +29,10 @@ grep -v '^#' site/pages.txt | while IFS= read -r row; do
   esac
   printf '%s\n' "$row"
   # The assets of a biome: address | asset | name | description | | number | kind | the versions to show first.
-  [ "$folder" != biome ] || awk -F'|' -v at="$(field "$row" 1)" -v biome="$(basename "$(field "$row" 1)")" '
-    $1 == biome " " && $2 == " asset " { print at "/" $4 " | asset | " $5 " | " $11 " | | " $3 " | " $10 " | " ($9 == "" ? "1,2,3,4,5,6" : $9) }' build/site/facts.txt
+  # They stand in ASSETS in its gallery.blood.
+  [ "$folder" != biome ] || awk -F'|' -v at="$(field "$row" 1)" '
+    /^pub const ASSETS/ { on = 1; next } /^"""/ { on = 0 }
+    on { print at "/" $2 " | asset | " $3 " | " $9 " | | " $1 " | " $8 " | " ($7 == "" ? "1,2,3,4,5,6" : $7) }' "biomes/$(basename "$(field "$row" 1)")/gallery.blood"
 done > "$table"
 for script in $(find play net creatures biomes sounds -name build.sh 2>/dev/null | sort); do
   folder=$(dirname "$script")
@@ -79,12 +81,15 @@ while IFS= read -r row <&3; do
 done 3< "$table"
 
 # The index and its entries. They come last, because they take the live assets of a biome from its page of parts.
-forest=$(sed -n 's/.*MARK="\([0-9]*\)".*/\1/p' dist/assets/biomes/voltwood/parts/index.html)
+marks=$(grep -E '^[^|]*\| *biome ' "$table" | cut -d'|' -f1 | while IFS= read -r address; do
+  address=$(echo $address)
+  echo "$(basename "$address")=$(cat "dist/$address/parts/"*.js "dist/$address/parts/"*.wasm | cksum | cut -d' ' -f1)"
+done | tr '\n' ' ')
 while IFS= read -r row; do
   address=$(field "$row" 1)
   case $(field "$row" 2) in list | creature | biome | asset) ;; *) continue ;; esac
   mkdir -p "dist/$address"
-  awk -v here="$address" -v mark="$mark" -v forest="$forest" -f site/list.awk build/site/facts.txt "$table" > "dist/$address/index.html"
+  awk -v here="$address" -v mark="$mark" -v marks="$marks" -f site/list.awk build/site/facts.txt "$table" > "dist/$address/index.html"
 done < "$table"
 
 # What the previews of pull requests link to.

@@ -181,8 +181,13 @@ pub fn Plan.wing_ray(p: Plan, k: u64, t: f32) -> (math.Vec3, u64) {
     (along(p.arm, 0.0).0.lerp(vec(p.flank), (t - 0.80) / 0.20), CHEST)
 }
 
-/// Joint `j` of the wing on the right, or the same one `over` joints later. The chest has only one.
-priv fn on_side(j: u64, over: u64) -> u64 { if j == CHEST { CHEST } else { j + over } }
+/// What the skin between two rays hangs on, `f` of the way from the one to the other. Where it ends at the flank it follows the arm
+/// first and the chest only close to the body, or its edge would jump out of the wing when the arm goes up.
+priv fn hung(from: u64, to: u64, f: f32, t: f32, over: u64) -> Pull {
+    if to != CHEST { return Pull { a: from + over, b: to + over, k: f } }
+    let h = mix(1.0, 0.5, sat((t - 0.80) / 0.20))
+    if f < h { Pull { a: from + over, b: ARM + over, k: f / h } } else { Pull { a: ARM + over, b: CHEST, k: (f - h) / std.f32.max(1.0 - h, 0.001) } }
+}
 
 pub fn Mesh.wings(mut c: Mesh, s: Skin) {
     let p = s.plan
@@ -197,7 +202,7 @@ pub fn Mesh.wings(mut c: Mesh, s: Skin) {
             let (b, jb) = p.wing_ray(i + 1, t)
             // The skin hangs a little behind the fingers.
             let sag = v3(0.0, 0.0, -0.22 * f * (1.0 - f) * t * a.distance(b))
-            (mirrored(a.lerp(b, f).add(sag), m), Pull { a: on_side(ja, over), b: on_side(jb, over), k: f })
+            (mirrored(a.lerp(b, f).add(sag), m), hung(ja, jb, f, t, over))
         })
         for k in 0..4 {
             let way: [[f32; 4]; 6] = [[0.0; 4]; 6]
@@ -223,7 +228,7 @@ pub fn Mesh.wings(mut c: Mesh, s: Skin) {
             let t = 1.0 - 0.22 * std.f32.pow(std.f32.sin(f * std.f32.PI), 0.75)
             let (a, ja) = p.wing_ray(i, t)
             let (b, jb) = p.wing_ray(i + 1, t)
-            c.drop(mirrored(a.lerp(b, f), m), dice(d, 4 + side), Pull { a: on_side(ja, over), b: on_side(jb, over), k: f }, WINGS)
+            c.drop(mirrored(a.lerp(b, f), m), dice(d, 4 + side), hung(ja, jb, f, t, over), WINGS)
         }
     }
 }
