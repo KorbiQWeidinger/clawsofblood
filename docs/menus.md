@@ -26,7 +26,8 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 | `row` | a line in a pane: `<button class="row"><span><b>Name</b><i>small text</i></span></button>`, with a picture in front if it has one |
 | `row` with `role="switch"` | a switch; `aria-checked` turns it on, the knob draws itself |
 | `row on-to` | a row that leads to another page, with an arrow |
-| `letters` | words to choose from that stand alone on the dark, as on the title; a claw of blood marks the selected one |
+| `letters` | words to choose from that stand alone on the dark, as on the title; a small drop of blood marks the selected one (Korbi, 31 December 2026: a drop, not a claw) |
+| `turns`, `turn` | something to turn: a press takes the next of several, dots say how many there are and which is on. With one alone it is no button and has no dots. `turn way` leads to a page |
 | `vials`, `vial` | drops of blood in a row, each with its name |
 | `dex` | every creature there is as small tiles: plain, `met` or `unknown` |
 | `act` | a large button, several of them in `acts` |
@@ -45,18 +46,18 @@ One look for the game and every page, chosen by Korbi on 30 December 2026: thin 
 
 ## The game's menu
 
-`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. Only a finger gets a button for it on the screen; with a keyboard it is Esc, with a controller Options.
+`play/menu.ts`. The game goes on while it is open: your creature flies by itself, and the camera goes round to its front. It opens with a press on the drop your creature looks out of, with Esc on a keyboard and with Options on a controller.
 
-- **It is dark, with blood in it** (Korbi, 31 December 2026: menus in the look of the title). Beside or below your creature the picture turns dark, and blood in the colour of your creature moves through the dark (`DARK_F` in `engine/drops/look.blood`, drawn by `Rings.draw`). Glass panes on it are dark too, and the selection glows in the colour of the blood (`--blood`).
-- **The first screen** has the name, then the values as drops of blood: level, stamina, rest, health, heal, attack, speed (`Rings.all`). The number is how much there can be, the blood how much is left. Then the ways to the other pages as lettering (`letters`), with the claw of the title at the selected one: Creatures, Attacks, Controls, Settings, Multiplayer and Assets. On a phone they stand in two columns.
+- **Your creature looks out of a drop at the top right** while you play, with the drops for level, stamina and health around it (`#open`, `Rings.me`). A press on it opens the menu, so a finger needs no other button.
+- **Opening it pulls the world into a large drop**, the one of the title (`Drop.step(dt, Menu.isOpen)`, hung by `Menu.front`): your creature is seen in it, live, and the rest is dark with blood in the colour of your creature (`DARK_F` in `engine/drops/look.blood`, drawn by `Rings.draw`). Glass panes on it are dark too, and the selection glows in the colour of the blood (`--blood`).
+- **The first screen is the creature** (Korbi, 31 December 2026). The name; then rarity and look, each a `turn` that goes on to the next one you have; then the values as drops of blood: level, stamina, rest, health, heal, attack, speed (`Rings.all`), where the number is how much there can be and the blood how much is left, and a press spends a point; then the four attacks, each a `turn` that goes on to the next one that is open and says when more come later ("a click on an attack switches to the next one, if there is another -> we must signal there is another"). At the bottom only Creatures and Settings.
 - **Creatures** shows every creature there is, made for hundreds: yours in colour with how many you have, those you have only come across grey, all others as a shadow called "???" (`Collection.knows`, `Collection.meet`). A press takes one of yours; in a fight it shakes and changes nothing. Below stand the forms of the one you are, from the second form on, and the looks you have won of it.
-- On Attacks one of each type is chosen (`play/attacks.ts`); those of a higher level are there but off, and say which level they need.
-- Every switch is on the page Settings and nowhere else: Sound, Show fps, Closest player (only online) and Invert up and down.
+- **Settings is one way in** (Korbi: "a single button entry point"): it leads to Controls, Multiplayer, What beats what and Assets, and has every switch: Sound, Show fps, Closest player (only online) and Invert up and down. A page added with `under: 'settings'` gets a row there.
 - The button at the top right closes it, and on a further page leads back.
 
-A script loaded after it adds a page, which gets a row:
+A script loaded after it adds a page:
 
-    Menu.add({ key: 'together', name: 'Multiplayer', build(page) { page.append(...) } });
+    Menu.add({ key: 'together', name: 'Multiplayer', under: 'settings', build(page) { page.append(...) } });
 
 With `says()` a page's row can have other words, and without words there is no row.
 

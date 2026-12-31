@@ -33,16 +33,17 @@ const Rings = (() => {
   const step = (dt: number, to: number) => {
     if (!dt) return; time += dt; const by = Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) / dt, push = Math.max(-25, Math.min(25, (by - turn) * 9)); yaw = to; turn += (by - turn) * Math.min(1, dt * 10); const covered = document.documentElement.classList.contains('cover'), open = Menu.isOpen; veil = covered ? 0 : Math.max(0, Math.min(1, veil + (open ? dt : -dt) / .4));
     for (const p of pools.values()) {
+      if (p.inside && !open && !p.shown && p.drop) { p.drop.close(); p.drop = undefined; }
       if (!p.e.isConnected) { p.drop?.close(); pools.delete(p.e); continue; }
       p.inside = !!p.e.closest('#menu'); const on = !covered && p.inside === open && !p.e.closest('[hidden]') && (!p.e.classList.contains('foe') || p.e.classList.contains('on')), near = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, dt * k);
-      p.shown = covered ? 0 : Math.max(0, Math.min(1, p.shown + (on ? dt : -dt) / .3)); p.alarm = near(p.alarm, +p.angry(), 14); p.worn = near(p.worn, +p.e.classList.contains('worn'), 6); p.chosen = near(p.chosen, +!!p.e.closest('.on'), 16); if (!p.shown) continue; if (p.anew) { p.drop?.close(); p.drop = undefined; p.anew = false; } (p.drop ??= Drop.vessel(p.part)).step(dt, p.part, push);
+      p.shown = covered ? 0 : Math.max(0, Math.min(1, p.shown + (on ? dt : -dt) / .3)); p.alarm = near(p.alarm, +p.angry(), 14); p.worn = near(p.worn, +p.e.classList.contains('worn'), 6); p.chosen = near(p.chosen, +(p.inside && !!p.e.closest('.vial.on')), 16); if (!p.shown) continue; if (p.anew) { p.drop?.close(); p.drop = undefined; p.anew = false; } (p.drop ??= Drop.vessel(p.part)).step(dt, p.part, push);
     }
   };
   /** Draws them over the game, those of the menu on the dark behind it and only as far as its page goes. */
   const draw = (w: number, h: number) => {
     const k = w / innerWidth; if (veil) Drop.dark(w, h, ...Menu.edge, veil * veil * (3 - 2 * veil)); const view = veil ? document.getElementById('page')!.getBoundingClientRect() : null;
     for (const p of pools.values()) if (p.drop && p.shown) {
-      const r = p.e.getBoundingClientRect(), unit = r.width / 2 * k; if (!unit || p.inside && view && (r.bottom < view.top || r.top > view.bottom)) continue;
+      const r = p.e.getBoundingClientRect(), unit = r.width / 2 * k; if (!unit || p.inside && view && (r.top < view.top - 2 || r.bottom > view.bottom + 2)) continue;
       p.drop.draw({ w, h, time, x: (r.left + r.width / 2) * k, y: r.top * k + 1.8 * unit, unit, blood: typeof p.blood === 'function' ? p.blood() : p.blood, shown: p.shown, alarm: p.alarm, worn: p.worn, chosen: p.chosen });
     }
   };
@@ -50,11 +51,11 @@ const Rings = (() => {
   // ---- the numbers
 
   /** The drop in the menu goes on with the game. */
-  const tell = (k: Ring) => { const v = now[k]!, e = vials.get(NAMES[k]); if (!e?.isConnected) return; hold(e, k, v, BLOODS[k]); };
+  const tell = (k: Ring) => { const v = now[k]!, e = vials.get(NAMES[k]); if (!e?.isConnected) return; hold(e, NAMES[k], v, BLOODS[k]); };
   /** In the menu the number is how much there can be, and the blood how much of it is left. */
   const hold = (e: HTMLElement, name: string, v: RingValue, blood: Kind) => {
     const ring = e.firstElementChild as HTMLElement, n = String(v.shown ?? Math.round(v.of?.[1] ?? 0)); fill(ring, blood, v.part);
-    if (ring.lastElementChild!.textContent !== n) ring.lastElementChild!.textContent = n; e.setAttribute('aria-label', `${name} ${v.shown ?? v.of?.map(Math.round).join(' of ')}`);
+    if (ring.lastElementChild!.textContent !== n) ring.lastElementChild!.textContent = n; const says = `${e instanceof HTMLButtonElement ? 'Raise ' : ''}${name} ${v.shown ?? v.of?.map(Math.round).join(' of ')}`; if (e.getAttribute('aria-label') !== says) e.setAttribute('aria-label', says); e.dataset.name = name;
   };
   /** Called in every picture; the page is only touched when a number changes. */
   const set = (k: Ring, v: RingValue) => {
@@ -73,13 +74,13 @@ const Rings = (() => {
     const box = document.createElement('div'); box.className = 'vials';
     const vial = (name: string, mark: string, more: boolean, go: () => void) => {
       let e = vials.get(name); if (!e || (e instanceof HTMLButtonElement) !== more) { e = more ? Look.button('', '', go) : document.createElement('div'); e.innerHTML = '<div class="ring"><i></i><b></b></div><span></span>'; const old = vials.get(name)?.firstElementChild; if (old) e.replaceChild(old, e.firstChild!); vials.set(name, e); }
-      e.className = `vial${more ? ' more' : ''}`; e.firstElementChild!.firstElementChild!.className = more ? 'plus' : mark; e.lastElementChild!.textContent = name; box.append(e); return e;
+      e.classList.add('vial'); e.classList.toggle('more', more); e.firstElementChild!.firstElementChild!.className = more ? 'plus' : mark; e.lastElementChild!.textContent = name; box.append(e); return e;
     };
     hold(vial('Level', 'step', false, () => {}), 'Level', now.level ?? { part: 0, shown: 1 }, GOLD);
     if (points) vials.get('Level')!.lastElementChild!.textContent = points > 1 ? `${points} points` : '1 point';
     for (const { name, on, ring, value, end } of values) {
       const more = points > 0 && value < end, e = vial(name, ring === 'stamina' || on === 3 ? 'flash' : ring === 'health' || on === 2 ? 'cross' : on === 5 ? 'claw' : 'wing', more, () => spend(on));
-      hold(e, name, ring && now[ring] ? now[ring]! : { part: value / end, of: [value, value] }, ring ? BLOODS[ring] : LIGHT[on] ?? own); if (more) e.setAttribute('aria-label', `Raise ${name}`);
+      hold(e, name, ring && now[ring] ? now[ring]! : { part: value / end, of: [value, value] }, ring ? BLOODS[ring] : LIGHT[on] ?? own); 
     }
     return box;
   };
@@ -106,5 +107,7 @@ const Rings = (() => {
     const e = document.createElement('div'), b = document.createElement('b'), ring = small('human'); e.className = 'person'; e.append(b, ring.e);
     return { e, set(level: number, name: string, health: number, hit?: Hit) { if (b.textContent !== name) b.textContent = name; ring.set(level, health, hit); } };
   };
-  return { set, step, draw, deny, struck, all, foe, person };
+  /** The drop he looks out of himself, with a little of his own blood at its bottom. */
+  const me = (e: HTMLElement) => fill(e, own, .3);
+  return { set, step, draw, deny, struck, all, foe, person, me };
 })();

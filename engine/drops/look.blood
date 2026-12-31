@@ -336,6 +336,11 @@ void main(){
     // Where it was a moment ago it still runs down the inside.
     float runs=smoothstep(.50,.72,ns(vec2(x*4.+3.,p.y*1.1-time*.8)))*smoothstep(y-1.3,y,p.y)*clamp(inside.w*3.,0.,1.);
     vec4 skin=vec4(b*.10,.26+.52*pow(rim,1.6)); over(skin,b*.85+c*.05,runs*.62);
+    // The empty glass takes a little of the colour of what is in it: most just above the surface, and along its rim.
+    float above=exp(-max(0.,y-p.y)*1.7), lit=max(0.,n.x*.55+n.y*.83);
+    skin.rgb+=(c*.62+b*.50)*(.07+.16*above+pow(rim,2.)*(.20+.55*above)); skin.a=max(skin.a,.34+.20*above);
+    // It is round: darker where it turns away from the light, with a second, softer light from the other side.
+    skin.rgb*=1.-.45*smoothstep(.35,.9,rim)*(1.-lit); skin.rgb+=(vec3(.55,.62,.75)+c*.45)*pow(max(0.,dot(n,normalize(vec3(-.62,.30,.55)))),9.)*.22;
     over(skin,b*1.15+c*.16*(1.-(p.y-y+e)/max(2.*e,.01)),pool*.96); over(skin,own,under*.97);
     // In a small drop the shine is thinner than a point of the picture, so it is looked at three times.
     vec3 aside=vec3(one*.45/max(r,.12),0.,0.), shine=(room(n)+room(normalize(n+aside))+room(normalize(n-aside)))/3.;

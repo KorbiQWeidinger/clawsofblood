@@ -27,8 +27,8 @@ const Menu = (() => {
 
   // Pieces of a page
   const pane = (...rows: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'glass pane'; d.append(...rows); return d; };
-  /** Words to choose from, as on the title: a claw points at the one that is selected. */
-  const letters = (...all: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'letters'; d.append(...all); return d; };
+  /** The ways to the other pages, in the look of what can be turned. */
+  const ways = (...all: HTMLElement[]) => { const d = document.createElement('div'); d.className = 'turns'; d.append(...all); return d; };
   const row = (name: string, go: () => void) => { const b = make('row', '<b></b>', go); b.firstElementChild!.textContent = name; return b; };
   let switches: [HTMLElement, () => boolean][] = [];
   const toggle = (name: string, get: () => boolean, set: (on: boolean) => void) => { const b = row(name, () => { set(!get()); refresh(); }); b.setAttribute('role', 'switch'); switches.push([b, get]); return b; };
@@ -48,9 +48,12 @@ const Menu = (() => {
     /** The name and the rarity of its look. */
     look: (who: number, kind: number) => Forms.looks(Beast.species(who))[kind],
   };
+  // His face in the drop at the top right, in the form he has.
+  const mirror = faces.face(); button.append(mirror); Rings.me(button);
+  const portrait = () => faces.into(mirror, Collection.worn());
   const colours = async () => {
     const s = Collection.worn(); await faces.know([s]); if (s !== Collection.worn()) return;
-    Look.wear(faces.get(s)!.traits); if (menu.open && now === 'home') redraw();
+    Look.wear(faces.get(s)!.traits); portrait(); if (menu.open && now === 'home') redraw();
   };
   /** The name under the creature. */
   const who = () => { const d = document.createElement('div'); d.className = 'name'; d.innerHTML = '<b></b>'; d.firstElementChild!.textContent = Forms.of(Collection.form).name; return d; };
@@ -116,8 +119,8 @@ const Menu = (() => {
     key: 'home', name: 'Menu',
     build(page) {
       const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
-      page.append(who(), which(), Rings.all(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), moves(), letters(
-        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = make('', '', p.go ?? (() => go(p.key))); b.textContent = p.says?.() ?? p.name; b.dataset.key = p.key; return b; }),
+      page.append(who(), which(), Rings.all(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), moves(), ways(
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = make('turn way', '<b></b>', p.go ?? (() => go(p.key))); b.firstElementChild!.textContent = p.says?.() ?? p.name; b.dataset.key = p.key; return b; }),
       ));
     },
   };
@@ -192,7 +195,7 @@ const Menu = (() => {
   // On these screens buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
     if (!menu.open) return; const was = glide.at, at = spot(), top = body.scrollTop; draw(); body.scrollTop = top; if (at < 0) return;
-    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' && now !== 'creatures' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else if (now === 'home') start();
+    const all = [...body.querySelectorAll<HTMLElement>('button,a,input,textarea')], e = now !== 'home' && now !== 'creatures' ? all[at] : all.find(e => e === was) ?? all.find(e => named(e) === named(was!)); if (e) { e.focus({ preventScroll: true }); glide.to(e, true); } else start();
   };
   /** To the next button, or along the page where there is none, as in the list of controls. */
   const move = (x: number, y: number) => { if (!glide.step(x, y) && y) body.scrollBy({ top: y * 150, behavior: 'smooth' }); };
@@ -228,7 +231,6 @@ const Menu = (() => {
     begin(c: typeof controls) { controls = c; Collection.changed(() => { counted(); void colours().catch(e => console.error('colours', e)); }); void colours().catch(e => console.error('colours', e)); },
     /** Once in every picture: with a controller, Options opens and closes, A presses and B goes back. */
     step() {
-      button.hidden = controls.now() !== 'touch';
       const pressed = Look.pad(menu.open); if (menu.open && pressed.size) using('pad');
       if (Account.pad(pressed)) return;
       if (pressed.has('menu')) { if (menu.open) close(); else { controls.used('pad'); open(); } return; }

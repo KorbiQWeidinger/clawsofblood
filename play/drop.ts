@@ -65,7 +65,7 @@ const Drop = (() => {
 
   return {
     async open(of: WebGL2RenderingContext, module: DropsModule, g: DropGame, page: HTMLElement) {
-      gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, SEED); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true;
+      gl = of; x = module; game = g; drops = Drops(gl, x); id = x.drops_open(TIP, SEED); if (!id) throw Error('no room for a drop'); drops.see(id); ready = true; document.documentElement.classList.add('bled');
       page.addEventListener('pointerdown', down); page.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel'] as const) addEventListener(k, up);
     },
     /** Hangs it into this part of the page. `cuts` is whether it can be severed now. */
@@ -80,7 +80,7 @@ const Drop = (() => {
     /** A drop that shows how much there is of something, see `vessel` in drops.ts. */
     vessel: (full: number) => drops.vessel(full),
     /** The dark behind the menu, in this blood, see `dark` in drops.ts. */
-    dark: (w: number, h: number, left: number, top: number, shown: number) => { if (ready) drops.dark(w, h, time, blood, left, top, shown); },
+    dark: (w: number, h: number, left: number, top: number, shown: number) => { if (ready) drops.dark(w, h, flow, blood, left, top, shown); },
     /** The blood of the creature one is. */
     get blood() { return blood; },
     /** Something sharp that goes from one place of the page to another. */
