@@ -106,6 +106,12 @@ pub fn Dragon.mouth(d: Dragon) -> [f64; 3] {
     [d.x + (sy * ahead * f.unit).to_f64(), d.y + (up * f.unit).to_f64(), d.z - (cy * ahead * f.unit).to_f64()]
 }
 
+/// The middle of its body, which is what a dash throws.
+priv fn Dragon.middle(d: Dragon) -> [f64; 3] {
+    let f = form(d.form)
+    [d.x, d.y + (f.unit * f.soles).to_f64(), d.z]
+}
+
 /// Begins attack `kind` if it knows the time is right and has the stamina. Aims at the closest one in front of it. `near` decides
 /// whether it can work here.
 pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
@@ -114,7 +120,7 @@ pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near
     let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
     if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
     d.stamina -= cost
-    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: d.mouth(), ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if k.needs == rules.SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
     a.fails = fails
     true
 }
@@ -196,7 +202,7 @@ pub fn Attack.touch(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
 /// How the wave dash, the ring wave and the tsunami push whom they reach, and for how many seconds they paralyze him.
 pub fn Attack.push(a: Attack, l: Life) -> (math.Vec3, f32) {
     match a.kind {
-        WAVE_DASH => (a.way.scale(8.0), 0.3),
+        WAVE_DASH => (a.way.scale(WAVE_PUSH), WAVE_STUN),
         RING_WAVE => {
             let to = a.to(l)
             let far = std.f32.max(to.length(), 0.01)

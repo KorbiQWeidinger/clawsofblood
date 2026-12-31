@@ -1,22 +1,40 @@
-/// Wave Dash: a wave rises under it and carries it straight ahead. Whoever is in the way is hit and pushed aside.
+/// Wave Dash: it turns into water and is thrown ahead in a low arc. Whoever is in the way is hit and pushed aside.
+///
+/// How fast and how high is told here once, for the page of its moves and for the game, where play/feet.blood lets every dash run
+/// that can also lead up into the air.
 namespace puddrake_moves
 
-/// How long the ride takes, and how close it has to pass to hit, in metres.
-const RIDE: f32 = 0.55
-const RIDE_WIDE: f32 = 1.4
-const WAVE_DASH_FACTS: rules.Facts = rules.Facts { number: WAVE_DASH, key: "wave-dash", name: "Wave Dash", place: rules.DASH, element: rules.WATER, cost: 0.28, hurt: 25, reach: 12.0, windup: 0.16, busy: 0.85, lasts: 1.6 }
+/// Metres a second, how high the arc is for each metre of the way, how close it has to pass to hit, in metres, how hard it pushes and
+/// for how long it stuns. The first two are mirrored in water.blood.
+pub const WAVE_FAST: f32 = 27.0
+pub const WAVE_HIGH: f32 = 0.10
+pub const WAVE_WIDE: f32 = 0.9
+pub const WAVE_PUSH: f32 = 8.0
+pub const WAVE_STUN: f32 = 0.3
+pub const WAVE_DASH_FACTS: rules.Facts = rules.Facts { number: WAVE_DASH, key: "wave-dash", name: "Wave Dash", place: rules.DASH, element: rules.WATER, cost: 0.28, hurt: 25, reach: 12.0, windup: 0.16, busy: 0.64, lasts: 1.4 }
 
-/// Whether the wave moves the dragon right now.
-pub fn Attack.holds(a: Attack) -> bool { a.kind == WAVE_DASH && a.time < WAVE_DASH_FACTS.windup + RIDE }
-/// How far it has come after `t` seconds: quick at once, softer at the end.
-pub fn ridden(t: f32) -> f32 { let u = sat((t - WAVE_DASH_FACTS.windup) / RIDE); u * (1.6 - 0.6 * u) }
+/// For how long it flies, and which part of its way it has come after `t` seconds.
+priv fn Attack.flies(a: Attack) -> f32 { std.f32.clamp(a.far / WAVE_FAST, 0.20, 0.80) }
+priv fn Attack.flown(a: Attack, t: f32) -> f32 { sat((t - WAVE_DASH_FACTS.windup) / a.flies()) }
+/// How high the arc is there.
+priv fn Attack.arc(a: Attack, t: f32) -> f32 {
+    let s = a.flown(t)
+    4.0 * WAVE_HIGH * a.far * std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z) * s * (1.0 - s)
+}
+/// How much of it is water: all of it while it flies.
+pub fn Attack.melts(a: Attack) -> f32 {
+    if a.kind != WAVE_DASH { return 0.0 }
+    let w = WAVE_DASH_FACTS.windup
+    let done = w + a.flies()
+    smooth(0.03, w, a.time) * smooth(done + 0.20, done - 0.02, a.time)
+}
 
 pub fn Attack.ride(a: Attack, mut d: Dragon, dt: f32) -> f32 {
-    let done = WAVE_DASH_FACTS.windup + RIDE
+    let done = WAVE_DASH_FACTS.windup + a.flies()
     if a.before >= done { return dt }
-    let by = (ridden(a.time) - ridden(a.before)) * a.far
+    let by = (a.flown(a.time) - a.flown(a.before)) * a.far
     d.x += (a.way.x * by).to_f64()
-    d.y += (a.way.y * by).to_f64()
+    d.y += (a.way.y * by + a.arc(a.time) - a.arc(a.before)).to_f64()
     d.z += (a.way.z * by).to_f64()
     let off = std.f32.atan2(a.way.x, -a.way.z) - d.yaw
     let off = off - std.f32.round(off / std.f32.TAU) * std.f32.TAU
@@ -31,32 +49,39 @@ pub fn Attack.ride(a: Attack, mut d: Dragon, dt: f32) -> f32 {
 }
 
 pub fn Attack.wave_dash(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
-    let from = ridden(a.before) * a.far
-    let to = ridden(a.time) * a.far
+    let from = a.flown(a.before) * a.far
+    let to = a.flown(a.time) * a.far
     if to <= from { return (0, false, math.Vec3.ZERO, 0.0) }
     // The nearest it comes on its whole way, and whether that is in this step: so it hits once.
     let q = a.to(l)
     let at = std.f32.clamp(q.dot(a.way), 0.001, a.far)
     if at <= from || at > to { return (0, false, math.Vec3.ZERO, 0.0) }
     let near = q.sub(a.way.scale(at)).length()
-    if near > RIDE_WIDE + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
+    if near > WAVE_WIDE + 0.5 + l.wide { return (0, false, math.Vec3.ZERO, 0.0) }
     if dice(a.mark, l.who, 0) >= chance(WAVE_DASH, l, a.way, at) { return (0, true, math.Vec3.ZERO, 0.0) }
     let (push, stun) = a.push(l)
     (1, false, push, stun)
 }
 
-/// It ducks, then lies flat on the wave with its legs drawn in.
-pub fn wave_dash_pose(mut j: [f32], t: f32, foot: f32) {
+/// It ducks, then shoots along its way like a jet, with its legs drawn in and its neck and tail stretched. `j[12]` makes it water.
+pub fn wave_dash_pose(mut j: [f32], a: Attack, foot: f32) {
+    let t = a.time
     let w = WAVE_DASH_FACTS.windup
-    let duck = swell(0.0, w * 0.8, w + 0.08, t)
-    let ride = smooth(w - 0.05, w + 0.08, t) * smooth(w + RIDE + 0.22, w + RIDE - 0.04, t)
-    j[0] += -0.26 * duck * foot + 1.35 * ride * foot
-    j[1] += 0.10 * ride
-    j[7] -= 0.55 * ride
-    j[9] += 0.50 * ride
-    j[14] = mix(j[14], -0.95, ride)
-    j[22] = std.f32.max(j[22], ride)
-    j[24] = mix(j[24], 0.92, ride)
-    j[27] -= 0.6 * ride
-    for k in 0..4 { j[FEET + k * 2] *= 1.0 - ride }
+    let duck = swell(0.0, w * 0.75, w + 0.06, t)
+    let melts = a.melts()
+    let s = a.flown(t)
+    let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
+    let along = std.f32.atan2(a.way.y + 4.0 * WAVE_HIGH * flat * (1.0 - 2.0 * s), std.f32.max(flat, 0.05))
+    j[0] += -0.30 * duck * foot
+    j[1] = mix(j[1], along, melts)
+    j[5] = mix(j[5], 0.0, melts)
+    j[7] = mix(j[7], -1.0, melts)
+    j[9] = mix(j[9], 0.85, melts)
+    j[12] = melts
+    j[14] = mix(j[14] + 0.5 * duck, -0.95, melts)
+    j[16] = mix(j[16], 0.16, melts)
+    j[22] = std.f32.max(j[22], melts)
+    j[24] = mix(j[24], 1.0, melts)
+    j[27] -= 0.6 * melts
+    for k in 0..8 { j[FEET + k] *= 1.0 - melts }
 }
