@@ -60,8 +60,6 @@ const Title = (() => {
 
   /** The room around the name in heights of its lower word, how large it is kept, and what drip.blood calls so, and how large the name is in that height. */
   const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, SIZE = LETTERS.blood.box[3] - LETTERS.blood.box[1], SPAN: [number, number] = [LETTERS.wide / SIZE, LETTERS.high / SIZE], ROWS = [LETTERS.claws, LETTERS.blood].map(({ box }) => (box[1] + box[3]) / 2 / SIZE) as [number, number];
-  /** The colour of the blood that the page has. */
-  let glows = '';
   /** Seconds the blood has been running. */
   let clock = calm * 20;
 
@@ -276,7 +274,6 @@ const Title = (() => {
     get home() { return home(); }, get full() { return kind === 'grow' ? full * .8 : 1; },
     /** Lays the drop into the page beside the name. */
     lay() {
-      const glow = Drop.glow; if (glow !== glows) page.style.setProperty('--blood', glows = glow);
       const r = box.getBoundingClientRect(), beside = innerWidth >= innerHeight; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
       const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
     },

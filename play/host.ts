@@ -289,7 +289,7 @@ interface Window {
     const other = warned.left > 0 && warned.seed !== foe.seed && state[2] < 0 && !Menu.isOpen ? wild.find(b => b.seed === warned.seed && b.gone < 0) : undefined;
     second.e.classList.toggle('on', !!other); if (other) { second.set(other.level, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || b.seed === comer?.seed || inside(b));
-    if (!on) foe.left = Math.min(foe.left, -FADES); else tell(b.level, b.health, b, b.seed);
+    if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.level, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
   };
