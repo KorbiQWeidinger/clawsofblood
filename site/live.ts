@@ -2,7 +2,7 @@
 // the first colon names who draws it. Each kind of thing brings one painter with one graphics context for all of its tiles, because a
 // phone allows a page only a few contexts. Only what is on the screen is drawn. Painters: creatures/live.ts, biomes/voltwood/parts/tiles.ts.
 // A canvas that is also `held` is a drop of blood with the thing inside: the same drop as in the game, `vessel` in engine/drops,
-// in the blood its painter names. The page loads engine/drops/drops.ts before this script, and drops.wasm lies beside it.
+// in the blood its painter names, or that of the type whose number stands in `data-type`. The page loads engine/drops/drops.ts before this script, and drops.wasm lies beside it.
 
 interface TilePainter {
   /** How many small ones it draws in one frame. When there are more on the screen, they take turns. */
@@ -54,7 +54,7 @@ addEventListener('DOMContentLoaded', () => {
     if (glass.width < w || glass.height < h) { glass.width = Math.max(glass.width, w); glass.height = Math.max(glass.height, h); }
     s.drop ??= drops!.vessel(LITTLE); s.drop.step(Math.min(.1, time - s.last) || 1 / 60, LITTLE, 0); s.last = time;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    s.drop.draw({ w, h, time, x, y, unit, blood: PAINTERS[s.kind].blood?.(s.key) ?? PLAIN, shown: 1, alarm: 0, worn: 0, chosen: +!!s.canvas.closest('a')?.classList.contains('on') });
+    s.drop.draw({ w, h, time, x, y, unit, blood: PAINTERS[s.kind].blood?.(s.key) ?? (s.canvas.dataset.type ? Look.typeBlood(+s.canvas.dataset.type) : PLAIN), shown: 1, alarm: 0, worn: 0, chosen: +!!s.canvas.closest('a')?.classList.contains('on') });
     return [Math.round(x - side / 2), Math.round(y - side * .5), side];
   };
 

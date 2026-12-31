@@ -55,6 +55,12 @@ const Look = (() => {
     return { clears: toRgb([.68, .20, hue]).map(v => Math.max(.10, v)) as Rgb, body: toRgb([.33, .15, hue]), metal: 0 };
   };
 
+  /** The types by their number, from 1, with the light of each, as in engine/rules/elements.blood. */
+  const TYPES: { name: string; light: Rgb }[] = [{ name: 'Storm', light: [.62, .52, 1] }, { name: 'Water', light: [.10, .70, 1] }, { name: 'Fire', light: [1, .42, .10] }, { name: 'Frost', light: [.62, .90, 1] }, { name: 'Stone', light: [.86, .66, .40] }];
+  /** The name of a type and the blood of its drop, wherever a type or what belongs to it is shown in one. */
+  const typeName = (number: number) => (TYPES[number - 1] ?? TYPES[0]).name;
+  const typeBlood = (number: number) => { const l = (TYPES[number - 1] ?? TYPES[0]).light; return { clears: l, body: l.map(v => v * .42) as Rgb, metal: 0 }; };
+
   // The last colours are kept, so that the lists of assets have them too and a page starts in them.
   const root = document.documentElement, KEPT = 'wildbeat.colours';
   const paint = (all: Record<string, string>) => {
@@ -200,5 +206,5 @@ const Look = (() => {
   };
   /** A button. `html` is the page's own, never anything from outside. */
   const button = (cls: string, html: string, act?: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (act) b.addEventListener('click', act); return b; };
-  return { theme, blood, wear, reads, glide, one, page, pad, WAYS, way, button };
+  return { theme, blood, typeName, typeBlood, wear, reads, glide, one, page, pad, WAYS, way, button };
 })();
