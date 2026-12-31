@@ -1,4 +1,4 @@
-/// Wild creatures in Voltwood: Hoozaps, and those that have no wings, see on_foot.blood. The Hoozaps fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
+/// Wild creatures, each in the biome that is its home: Hoozaps, and those that have no wings, see on_foot.blood. The Hoozaps fly by the same rules as the player (creatures/hoozap/moves/flight.blood) and are steered
 /// from here: they roam round the place they live at, keep above the ground, rest their wings, come down now and then to
 /// walk about, and make off when a stranger comes close. The bold ones go for strangers instead, and everyone fights back,
 /// see fight.blood.
@@ -18,11 +18,12 @@ pub const STRETCH: f64 = 900.0
 /// They are there from the near distance on, and forgotten beyond the far one.
 const COMES: f64 = 280.0
 const GOES: f64 = 370.0
-/// The most owls at the same time, and the most without wings beside them.
+/// The most owls at the same time, the most without wings, and the most of all together.
 pub const MOST: u64 = 14
-const CRAWLERS: u64 = 3
+const CRAWLERS: u64 = 6
+const TOGETHER: u64 = 17
 /// How many of a hundred squares are home to one without wings.
-const CRAWLED_IN: u32 = 18
+const CRAWLED_IN: u32 = 35
 /// The last ones of these are kept free for those who hatch.
 const SPARE: u64 = 3
 /// How far a loner strays from home, and one who has a nest.
@@ -283,7 +284,7 @@ priv fn Flock.breed(mut f: Flock, x: f64, z: f64, first: bool) {
             let young = p.age < CRADLE.to_f64()
             // Nobody appears before one's eyes, unless he hatches.
             if !young && !first && away < 110.0 { continue }
-            if f.owls() >= (if young { MOST } else { MOST - SPARE }) { continue }
+            if f.full(if young { MOST } else { MOST - SPARE }) { continue }
             f.nests[i].flown[k] = p.round
             if f.won.contains(p.seed) { continue }
             // He has come back out of a fight: he only gets his place in the nest again.
@@ -314,6 +315,12 @@ priv fn Flock.old(f: Flock, w: Wild) -> bool {
     false
 }
 
+/// Whether there is no room for another owl when there may be `most` of them.
+priv fn Flock.full(f: Flock, most: u64) -> bool { f.owls() >= most || f.all.len() >= TOGETHER }
+
+/// The same for those without wings.
+priv fn Flock.crowded(f: Flock) -> bool { f.all.len() - f.owls() >= CRAWLERS || f.all.len() >= TOGETHER }
+
 /// How many of them have wings.
 pub fn Flock.owls(f: Flock) -> u64 {
     let n: u64 = 0
@@ -341,30 +348,31 @@ pub fn Flock.gather(mut f: Flock, x: f64, z: f64, clock: f64, first: bool) {
     for a in -3i64..=3 {
         for b in -3i64..=3 {
             let q = (here.0 + a, here.1 + b)
-            if off(q, x, z) > COMES || f.squares.contains(q) || f.owls() >= MOST - SPARE { continue }
+            if off(q, x, z) > COMES || f.squares.contains(q) { continue }
+            let home = ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE)
+            let crawler = crawls_in(q.0, q.1, stretch)
+            // Where there is no room now somebody can still come later.
+            if crawler != 0 && at_home(SNAKES, home.0, home.1) && f.crowded() || at_home(OWLS, home.0, home.1) && f.full(MOST - SPARE) { continue }
             // Nobody appears before one's eyes, except when the world begins.
             f.squares.push(q)
             if !first && off(q, x, z) < 110.0 { continue }
-            let home = ((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE)
-            let crawler = crawls_in(q.0, q.1, stretch)
-            if crawler != 0 && !f.won.contains(crawler) && f.all.len() - f.owls() < CRAWLERS {
+            if crawler != 0 && !f.won.contains(crawler) && !f.crowded() {
                 let level = level_of(crawler, f.near)
                 let near = false
                 for w in f.all { if w.seed == crawler { near = true } }
                 if !near {
-                    // They live in Voltwood, as the others do.
                     if settle_on_foot(grown_at(SNAKES, level), crawler, home, 60.0, level) is .Some(w) {
-                        if border.here(w.bird.x, w.bird.z) == border.VOLTWOOD { f.all.push(w) }
+                        if at_home(SNAKES, w.bird.x, w.bird.z) { f.all.push(w) }
                     }
                 }
             }
             let seed = lives_in(q.0, q.1, stretch)
-            // They live in Voltwood.
-            if seed == 0 || f.won.contains(seed) || border.here((q.0.to_f64() + 0.5) * SQUARE, (q.1.to_f64() + 0.5) * SQUARE) != border.VOLTWOOD { continue }
+            if seed == 0 || f.won.contains(seed) || f.full(MOST) { continue }
             let same = false
             for w in f.all { if w.seed == seed { same = true } }
             if same { continue }
-            f.all.push(settle(seed, home, 40.0, level_of(seed, f.near)))
+            let w = settle(seed, home, 40.0, level_of(seed, f.near))
+            if at_home(OWLS, w.bird.x, w.bird.z) { f.all.push(w) }
             if !first { return }
         }
     }
@@ -842,7 +850,7 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     // First of all, so that he is drawn even when many are there.
     let all: Vec<Wild> = [w]
     for q in f.all { if q.seed != o.look { all.push(q.clone()) } }
-    all.truncate(MOST + CRAWLERS)
+    all.truncate(TOGETHER)
     f.all = all
 }
 
