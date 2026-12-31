@@ -234,6 +234,14 @@
       options: [['Whiteout', 'Snow whirls up all round and settles to a whisper.']],
     },
     {
+      title: 'Wind over the ice', word: 'ice-wind', kind: 'Rimefall', first: 66, loop: true,
+      options: [['Hollow howl', 'A low push with a thin howl in it that wanders up and down.']],
+    },
+    {
+      title: 'Cracking ice', word: 'ice-crack', kind: 'Rimefall', first: 67, about: 'Every tap is another crack.', dials: [strength, { name: 'Distance', from: 5, to: 600, start: 120, curve: 2, unit: metres }],
+      options: [['Singing ice', 'The ice splits and sings: tones that fall, and the shores that send them back.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },
