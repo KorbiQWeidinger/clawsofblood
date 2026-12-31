@@ -73,6 +73,7 @@ pub fn Hold.choose(mut h: Hold, b: hoozap_moves.Bird, all: [Seen], strikes_at: u
     if !has {
         h.who = next
         h.flees = false
+        h.turned = 0.0
         h.sure = 0.0
     }
 }
@@ -106,6 +107,9 @@ pub fn Hold.help(mut h: Hold, w: hoozap_moves.Wish, b: hoozap_moves.Bird, o: Opt
         aside = [std.f32.copysign(far, side) * ahead, std.f32.clamp(high, -GLANCE[1], GLANCE[1]) * ahead]
     }
     if o is .Some(o) && b.on == .Ground {
+        h.flees = false
+        h.turned = 0.0
+        h.sure = 0.0
         // On his feet he turns round as a whole, see [[face]], so the camera only has to look up.
         let flat = std.f32.sqrt(((o.x - b.x) * (o.x - b.x) + (o.z - b.z) * (o.z - b.z)).to_f32())
         aside = [0.0, std.f32.clamp(std.f32.atan2((o.y - b.y).to_f32(), flat), 0.0, SKYWARD)]
@@ -120,7 +124,7 @@ priv fn Hold.leaves(mut h: Hold, w: hoozap_moves.Wish, side: f32, d: f32) {
     // Turning away for long brings him round to the other side, and then the same hand would seem to turn toward him.
     h.sure -= d
     if h.sure > 0.0 {
-        if w.turn.abs() > HAND || w.dive > 0.1 { h.sure = std.f32.max(h.sure, 0.5 * MEANS_IT[1]) }
+        if side.abs() > 0.7 && (w.turn.abs() > HAND || w.dive > 0.1) { h.sure = std.f32.max(h.sure, 0.5 * MEANS_IT[1]) }
         return
     }
     if side.abs() < 0.7 {
