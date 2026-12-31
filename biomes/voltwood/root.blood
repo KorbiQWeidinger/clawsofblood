@@ -1,25 +1,6 @@
 /// The module's doors: what the page may ask of Voltwood.
 namespace voltwood
 
-/// Fills `out` with the particles of tile `(tx, tz)` at `level`, grouped as [[Cloud.pack_into]] says.
-/// Returns 0 when `out` is too small.
-@export("voltwood_tile")
-pub fn tile(mut out: [u32], mut counts: [u32], tx: i32, tz: i32, level: u32) -> u32 {
-    let c = tile_cloud(tx, tz, level)
-    c.pack_into(mut out, mut counts, false)
-}
-
-/// Fills `out` with the particles of a shared shape, such as a tree, standing at the origin.
-@export("voltwood_shape")
-pub fn shape_into(mut out: [u32], mut counts: [u32], id: u32) -> u32 {
-    let c = shape(id)
-    c.pack_into(mut out, mut counts, true)
-}
-
-/// How many shared shapes there are.
-@export("voltwood_shapes")
-pub fn shape_count() -> u32 { SHAPES }
-
 /// Writes what stands in a square chunk: x, y, z, shape, turn, size and beat for each. Returns how many.
 @export("voltwood_props")
 pub fn props(mut out: [f64], x: f64, z: f64, size: f64) -> u32 {
@@ -90,8 +71,8 @@ pub fn clouds(mut out: [f32]) -> u32 { clouds_into(mut out) }
 pub fn bolt(mut out: [f32], seed: u32) -> u32 { bolt_into(mut out, seed) }
 
 /// Carves thing `id` from triangles: corners of [[CORNER]] words into `out`, corner numbers into `index`, and its
-/// particles (lightning, water, falls) into `loose`. `counts` gets corners, surface and leaf indices, what
-/// [[Cloud.pack_into]] writes, then the lowest and highest corner as float bits. Returns 0 when a buffer is too small.
+/// particles into `loose`. `counts` gets its corners, the corner numbers of surfaces, leaves, water and falling sheets, its
+/// lightning and its spray, then the lowest and highest corner as float bits. Returns 0 when a buffer is too small.
 @export("voltwood_carve")
 pub fn carve(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32) -> u32 { hand_over(carved(id), mut out, mut index, mut loose, mut counts) }
 
@@ -104,18 +85,7 @@ pub fn land(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32
 pub fn standing(mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32], id: u32, lod: u32) -> u32 { hand_over(carved_shape(id, lod), mut out, mut index, mut loose, mut counts) }
 
 priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], mut counts: [u32]) -> u32 {
-    if counts.len() < 14 { return 0 }
-    let sums: [u32; 5] = [0, 0, 0, 0, 0]
-    if c.clay.bake(mut out, mut index, mut sums) == 0 { return 0 }
-    // The particles nothing carved uses are left behind.
-    let rest = Cloud.new(1)
-    for v in c.veins { rest.veins.push(v) }
-    for v in c.water { rest.water.push(v) }
-    for v in c.falls { rest.falls.push(v) }
-    let more: [u32; 7] = [0, 0, 0, 0, 0, 0, 0]
-    if rest.pack_into(mut loose, mut more, true) == 0 { return 0 }
-    for i in 0..3 { counts[i] = sums[i] }
-    for i in 0..7 { counts[3 + i] = more[i] }
+    if counts.len() < 9 || c.clay.bake(mut out, mut index, mut counts) == 0 || c.pack_into(mut loose) == 0 { return 0 }
     let lo: f32 = 1.0e9
     let hi: f32 = -1.0e9
     for d in c.clay.dots {
@@ -123,21 +93,21 @@ priv fn hand_over(c: Cloud, mut out: [u32], mut index: [u32], mut loose: [u32], 
         hi = std.f32.max(hi, d.pos.y)
     }
     // Who asks for more numbers is told where the crystals are, from the corner of the square: x, y, z and size as float bits.
-    if counts.len() > 14 {
-        let n = std.num.min(c.glass.len(), (counts.len() - 15) / 4)
-        counts[14] = n.to_u32()
+    if counts.len() > 9 {
+        let n = std.num.min(c.glass.len(), (counts.len() - 10) / 4)
+        counts[9] = n.to_u32()
         for i in 0..n {
             let (p, size) = c.glass[i]
-            counts[15 + i * 4] = std.f32.to_bits(p.x)
-            counts[16 + i * 4] = std.f32.to_bits(p.y)
-            counts[17 + i * 4] = std.f32.to_bits(p.z)
-            counts[18 + i * 4] = std.f32.to_bits(size)
+            counts[10 + i * 4] = std.f32.to_bits(p.x)
+            counts[11 + i * 4] = std.f32.to_bits(p.y)
+            counts[12 + i * 4] = std.f32.to_bits(p.z)
+            counts[13 + i * 4] = std.f32.to_bits(size)
         }
     }
-    counts[12] = sums[3]
-    counts[13] = sums[4]
-    counts[10] = std.f32.to_bits(lo)
-    counts[11] = std.f32.to_bits(hi)
+    counts[5] = c.veins.len().to_u32()
+    counts[6] = c.falls.len().to_u32()
+    counts[7] = std.f32.to_bits(lo)
+    counts[8] = std.f32.to_bits(hi)
     1
 }
 

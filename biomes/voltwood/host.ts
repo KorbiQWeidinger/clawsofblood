@@ -21,7 +21,7 @@
   if (x.__wasm_call_ctors) x.__wasm_call_ctors();
   const alloc = <A>(n: number) => { const p = x.blood_alloc(n, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
   const floats = (at: number, n: number) => new Float32Array(x.memory.buffer, at, n);
-  const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, CLUSTER = 17, VEINS = 2, FALLS = 4;
+  const CORNER = 28, STRIDE = 32, TILE = 16, ROOT = 4, CHUNK = 64, CLUSTER = 17, VEINS = 5, FALLS = 6;
   const small = (navigator.maxTouchPoints || 0) > 0 && matchMedia('(pointer: coarse)').matches;
 
   // The forest is carved off the main thread, so moving never waits for it.
@@ -35,11 +35,11 @@
         postMessage({ ready: 1 }); return;
       }
       if (d.grove) { const m = x.voltwood_props(props, 2800, d.i, d.j, d.size), uprights = x.memory.buffer.slice(props, props + m * 56); postMessage({ grove: d.grove, uprights }, [uprights]); return; }
-      const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 14, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 14, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 275, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 14, d.shape, d.lod);
-      const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 14)], f = new Float32Array(b, counts, 12), all = n.slice(3, 8).reduce((p, q) => p + q);
+      const ok = d.gallery ? x.voltwood_gallery(out, V * 7, index, I, loose, L * 8, counts, 9, ...d.gallery) : d.island ? x.voltwood_carve(out, V * 7, index, I, loose, L * 8, counts, 9, 0) : d.shape === undefined ? x.voltwood_land(out, V * 7, index, I, loose, L * 8, counts, 270, d.tx, d.tz, d.level) : x.voltwood_stand(out, V * 7, index, I, loose, L * 8, counts, 9, d.shape, d.lod);
+      const b = x.memory.buffer, n = [...new Uint32Array(b, counts, 9)], f = new Float32Array(b, counts, 9), all = n[5] + n[6];
       if (!ok) { postMessage({ key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, failed: 1 }); return; }
-      const count = n[1] + n[2] + n[12] + n[13], idx = b.slice(index, index + count * 4);
-      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[10], hi: f[11], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32), glass: d.level < 2 ? new Float32Array(b.slice(counts + 60, counts + 60 + new Uint32Array(b, counts, 15)[14] * 16)) : undefined };
+      const count = n[1] + n[2] + n[3] + n[4], idx = b.slice(index, index + count * 4);
+      const r = { key: d.key, gallery: d.gallery, shape: d.shape, lod: d.lod, n, lo: f[7], hi: f[8], out: b.slice(out, out + n[0] * 28), index: idx, loose: b.slice(loose, loose + all * 32), glass: d.level < 2 ? new Float32Array(b.slice(counts + 40, counts + 40 + new Uint32Array(b, counts, 10)[9] * 16)) : undefined };
       postMessage(r, [r.out, r.index, r.loose]);
     };`;
   const workers: Worker[] = [], idle: Worker[] = [], errands: Forest.Form[] = [];
@@ -136,7 +136,7 @@
     };
     const settle = (t: Forest.Form, m: Forest.Carved) => {
       gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
-      const dots = m.n[0], edges = m.n[1] + m.n[2] + m.n[12] + m.n[13], need = Math.ceil(dots / PAGE);
+      const dots = m.n[0], edges = m.n[1] + m.n[2] + m.n[3] + m.n[4], need = Math.ceil(dots / PAGE);
       let home!: Block, at = -1, from = -1;
       for (const b of [...blocks, null]) {
         if (b === null && home) break;
@@ -150,22 +150,20 @@
       gl.bindVertexArray(home.va); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx); gl.bindVertexArray(null);
       claim(home.i * 1024 + at, need, slot);
       // Its lightning lies in rows of a picture, its falling drops in a buffer of their own.
-      const skip = (g: number) => { let n = 0; for (let i = 0; i < g; i++) n += m.n[3 + i]; return n * STRIDE; }, many = m.n[3 + VEINS], tall = Math.ceil(many / ROW), line = many ? lines.take(tall) : -1;
+      const many = m.n[VEINS], tall = Math.ceil(many / ROW), line = many ? lines.take(tall) : -1;
       if (line >= 0) {
-        const px = new Uint32Array(tall * ROW * 8); px.set(new Uint32Array(m.loose, skip(VEINS), many * 8));
+        const px = new Uint32Array(tall * ROW * 8); px.set(new Uint32Array(m.loose, 0, many * 8));
         gl.bindTexture(gl.TEXTURE_2D, strokes); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, line, 1024, tall, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); claim(FIRST + line, tall, slot);
       }
-      const spray: Form['spray'] = { n: m.n[3 + FALLS] };
+      const spray: Form['spray'] = { n: m.n[FALLS] };
       if (spray.n) {
-        spray.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spray.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.loose, skip(FALLS), spray.n * STRIDE), gl.STATIC_DRAW);
+        spray.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, spray.vbo); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.loose, many * STRIDE, spray.n * STRIDE), gl.STATIC_DRAW);
         spray.a = gl.createVertexArray(); gl.bindVertexArray(spray.a);
         attr(0, 3, gl.FLOAT, false, STRIDE, 0, 1); attr(1, 3, gl.SHORT, true, STRIDE, 12, 1); attr(2, 1, gl.UNSIGNED_SHORT, true, STRIDE, 18, 1);
-        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 20, 1); attr(4, 3, gl.BYTE, true, STRIDE, 24, 1);
-        gl.enableVertexAttribArray(5); gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_BYTE, STRIDE, 27); gl.vertexAttribDivisor(5, 1);
-        attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
+        attr(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 20, 1); attr(6, 4, gl.UNSIGNED_BYTE, true, STRIDE, 28, 1); gl.bindVertexArray(null);
       }
       const size = m.out.byteLength + m.index.byteLength + m.loose.byteLength; bytes += size;
-      Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[12], sheets: m.n[13], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[12] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 } satisfies Partial<Form>);
+      Object.assign(t, { block: home, dots: [at, need], edges: [from, edges], slot, line: line < 0 ? null : [line, tall], veins: line < 0 ? 0 : many, spray, solid: m.n[1], leaves: m.n[2], water: m.n[3], sheets: m.n[4], at: { solid: from, leaves: from + m.n[1], water: from + m.n[1] + m.n[2], sheets: from + m.n[1] + m.n[2] + m.n[3] }, shown: 0, lo: m.lo, hi: m.hi, bytes: size, state: 2 } satisfies Partial<Form>);
     };
     const discard = (form: Forest.Form) => {
       const t = form as Form, b = t.block; b.dots.give(...t.dots); b.edges.give(...t.edges); slots.push(t.slot); if (t.line) lines.give(...t.line);
@@ -415,12 +413,11 @@
     };
     // The surfaces of everything in sight, or its leaves.
     const surfaces = (sure: Program, fading: Program, which: Kind) => { pour(sure, which); if (runs[which][1].some(b => b?.n)) pour(fading, which, 1); };
-    const wrap = (a: number) => (((a + 2048) % 4096) + 4096) % 4096 - 2048;
     // Drops of falling water.
     const spray = (p: Program) => {
       if (!list.some(t => t.spray.n)) return;
-      use(p); gl.uniform4f(p.u('uStand'), 1, 0, 1, -1);
-      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.uniform3f(p.u('uWorld'), wrap(t.X), 0, wrap(t.Z)); gl.bindVertexArray(t.spray.a!); strip(4, t.spray.n); }
+      use(p);
+      for (const t of list) { if (!t.spray.n || t.fade < 0) continue; gl.uniform3f(p.u('uOrigin'), t.X - cam.x, t.Y - cam.y, t.Z - cam.z); gl.bindVertexArray(t.spray.a!); strip(4, t.spray.n); }
     };
     const charges = () => {
       const s = sparks_; if (!s.n) return;

@@ -17,8 +17,6 @@ interface View {
 
 type Toggle = 'charge' | 'pose' | 'fold';
 
-interface Joint { x: number; y: number; name: string; parent: number }
-
 type Line = [name: string, value: string | number];
 
 interface Shown {
@@ -29,7 +27,6 @@ interface Shown {
   distant?: number;
   parts?: { name: string; id: number }[];
   draw(view: View, w: number, h: number): void;
-  bones?(view: View, w: number, h: number): Joint[];
   toggles?: { name: string; key: Toggle; aside?: boolean }[];
   angles?: boolean;
   panel?: HTMLElement[];
