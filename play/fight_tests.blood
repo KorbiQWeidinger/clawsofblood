@@ -553,3 +553,23 @@ test "a dragon does not send water along the ground at somebody high above it" {
         assert along == (y == 0.0)
     }
 }
+
+test "whoever is hit on his way to a player strikes back, and those who come do not crowd the place" {
+    let me = Fighter { who: 9, since: 0.0, by: PLAYER }
+    let far = Seen { who: PLAYER, bird: hoozap_moves.Bird { y: 40.0, z: -30.0 }, far: 30.0, friend: false }
+    let m = Mind {}
+    m.come(PLAYER, 0.5)
+    for k in 0..20u64 {
+        let _ = m.think(me, hoozap_moves.Attack {}, hoozap_moves.Bird { y: 40.0 }, hoozap_moves.FIRST, [far], k, true, 0.0)
+        m.wait(0.1)
+        me.since += 0.1
+    }
+    assert m.foe == PLAYER
+    // A player who can't be reached, far above, for three minutes.
+    let f = Flock { squares: [(0, 0)] }
+    for i in 0..5400u32 {
+        f.clock = i.to_f64() / 30.0
+        f.step(mut Guest { bird: hoozap_moves.Bird { x: 0.0, y: 400.0, z: 0.0 } }, 1.0 / 30.0, f.clock)
+        assert f.all.len() <= MOST
+    }
+}

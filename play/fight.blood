@@ -383,6 +383,7 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     // Whoever hit him becomes his foe, unless he has lost heart.
     if me.since < 0.15 {
         m.dull = 0.0
+        m.sent = false
         m.pause = std.f32.min(m.pause, if me.level < 2 { ANSWERS[0] } else { ANSWERS[1] })
         if !m.lost_heart && me.health.to_f32() < FAINT * me.most.to_f32() {
             m.lost_heart = true
@@ -402,8 +403,9 @@ pub fn Mind.think(mut m: Mind, me: Fighter, a: hoozap_moves.Attack, b: hoozap_mo
     if m.foe != 0 {
         let lost = if foe is .Some(o) { (o.far > LOSES || m.sent && !m.met) && m.dull > 0.0 } else { true }
         if lost || m.dull > PATIENT {
+            // Who has not got there does not try again at once: it is somebody else's turn.
+            m.calm = if m.sent && !m.met { ARRIVES } else { SULK }
             m.foe = 0
-            m.calm = SULK
         }
     }
     if m.foe == 0 {
@@ -481,17 +483,26 @@ priv fn Mind.go_for(mut m: Mind, who: u32, k: f32) {
     m.side = if k < 0.5 { -1.0 } else { 1.0 }
 }
 
-/// Whether he would come from further away for a fight.
+/// Whether he has nobody to fight, and whether he would come from further away for one.
 pub fn Mind.idle(m: Mind) -> bool { m.foe == 0 && m.fear <= 0.0 }
+pub fn Mind.rested(m: Mind) -> bool { m.idle() && m.calm <= 0.0 }
 
 /// Whether he is still on his way to his foe.
-pub fn Mind.comes(m: Mind) -> bool { m.foe != 0 && !m.met && m.fear <= 0.0 }
+pub fn Mind.comes(m: Mind) -> bool { m.foe != 0 && m.sent && !m.met && m.fear <= 0.0 }
 
 /// Sends him to `who`, who is still far away, and gives him the time to get there.
 pub fn Mind.come(mut m: Mind, who: u32, k: f32) {
     m.go_for(who, k)
     m.dull = -ARRIVES
     m.sent = true
+}
+
+/// Goes on with a fight against `who` that was broken off.
+pub fn Mind.goes_on(mut m: Mind, who: u32) {
+    m.come(who, 0.5)
+    m.sent = false
+    m.met = true
+    m.fought = true
 }
 
 /// Lets `dt` seconds pass. `hit` tells that his foe was hit.
