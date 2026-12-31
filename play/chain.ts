@@ -38,9 +38,9 @@ const Chain = (() => {
     return true;
   };
 
-  let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0, begun = Infinity;
+  let net: Net | null = null, me: Bytes | null = null, login = 0, last: Stone | null = null, laid: { print: Bytes; at: number; ask: Bytes } | null = null, first: number[] | null = null, give = false, since = 0, waiting = 0, begun = Infinity;
   const real = WILD && location.hash !== '#hold' && !Collection.trial;
-  const keep = (s: Stone) => { last = s; laid = null; try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
+  const keep = (s: Stone) => { last = s; laid = null; Helper.keep(s.whole, Together.total < FEW); try { Saved.set(KEEP, btoa(String.fromCharCode(...s.whole))); } catch { /* The others have it. */ } };
   // What the device has from last time counts right away, also without anybody else.
   const had = (async () => {
     me = await Player.open(); if (!me || !real) { const c = Collection.carried(0); if (c) Collection.take(c.note); return; }
@@ -69,12 +69,15 @@ const Chain = (() => {
     if (!bytes || old && !Collection.fair(old.note, next, Math.min(time - old.time, LONGEST))) return;
     since = SETTLED - PAUSE; const body = join([1], me, u32((old?.number ?? 0) + 1), u32(time), old ? (await print(old)).subarray(0, MARK) : new Uint8Array(MARK), [bytes.length & 255, bytes.length >> 8], bytes), sign = await Player.sign(said('stone', body)); if (!sign) return;
     const fresh = open(join(body, sign, [0]))!, p = await print(fresh); if (net !== n || last !== old || laid) return;
-    laid = { print: p, at: performance.now() }; n.lay(old?.whole ?? NONE, fresh.whole, p.slice(0, MARK));
+    const long = old?.whole.length ?? 0; laid = { print: p, at: performance.now(), ask: join([VOUCH, long & 255, long >> 8], old?.whole ?? NONE, fresh.whole) }; n.lay(old?.whole ?? NONE, fresh.whole, p.slice(0, MARK));
   };
+  /** Whoever is nearly alone has nobody else to sign, and whoever has waited too long gets nothing from the others. */
+  const FEW = 5, LATE = 20;
   if (real) setInterval(() => {
+    if (laid && Helper.up && (Together.total < FEW || performance.now() - laid.at > LATE * 1000)) Helper.vouch(laid.ask);
     if (give && last) { give = false; Collection.take(last.note); return; }
     const note = Collection.note(); if (!note.length) return; first ??= note;
-    since = net?.links() ? since + 1 : Math.min(since, 0); if (laid && performance.now() - laid.at > GIVEN_UP * 1000) laid = null; void lay();
+    since = net?.links() || Helper.up ? since + 1 : Math.min(since, 0); if (laid && performance.now() - laid.at > GIVEN_UP * 1000) laid = null; void lay();
   }, 1000);
 
   return {
@@ -91,6 +94,11 @@ const Chain = (() => {
       const oath = await Player.sign(said('login', b)); if (!oath) return; net = n; begun = performance.now(); since = 0; laid = null; n.name(me, login, oath); if (last) n.own(last.whole);
     },
     end() { net = null; laid = null; },
+    /** What the helper says: that it signs the new stone, or his newest one that it knows. */
+    async helped(b: Bytes) {
+      const n = net; if (!n || !me) return; if (b[0] === VOUCH) { if (await check(b) && net === n) n.trust(0n, b, NONE); return; }
+      const s = open(b); if (s && equal(s.key, me) && s.number > (last?.number ?? 0) && await good(s) && net === n && s.number > (last?.number ?? 0)) { keep(s); give = true; n.own(s.whole); }
+    },
     /** A task of the network that needs a key. False if it is none. */
     task(kind: number, to: bigint, b: Bytes) {
       const n = net; if (kind < CHECK || kind > ENDED) return false; if (!n) return true;

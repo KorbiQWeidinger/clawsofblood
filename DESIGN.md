@@ -274,7 +274,7 @@ Every player's device grows the same world from the same starting number, so no 
 
 **Decided**
 
-- Multiplayer works without a game server. A first version is being built now; it no longer waits for a finished single-player game.
+- Multiplayer works without a game server. One small helper is always online: it introduces players, keeps their newest progress and signs it while hardly anybody is there. The game goes on without it. A first version is being built now; it no longer waits for a finished single-player game.
 - There is one connected world for everyone. Players connect directly to each other, and only when they are close.
 - A free public service introduces players to each other.
 - A friend's link brings you together.
@@ -360,7 +360,7 @@ All decisions were made by Korbi on 29 and 30 December 2026. A struck-out line w
 | New attacks | Come with levels; each only replaces one of its own type | Any attack on any button |
 | Hitting | Aims by itself, can miss, evading helps | |
 | Fights | Real-time action | Turn-based; real-time with slow motion |
-| Players | Multiplayer without a server, first version now | ~~Single-player first~~; single-player only |
+| Players | Multiplayer without a game server, with one small helper that is always online | ~~Without any server~~; ~~single-player first~~; single-player only |
 | Start in the world | Close to others but at least about 500 m away, about 50 m with a friend's link | |
 | Player count | Players close in the game, the total only on the title screen | ~~Total in the game~~ |
 | Accounts | One account on several devices, never logged in twice | |
