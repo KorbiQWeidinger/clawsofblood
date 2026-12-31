@@ -1,0 +1,165 @@
+/// What the body does while it moves and attacks: from how the wolf gets about to the 36 numbers of a pose, whose meaning is
+/// explained at the top of creatures/flurrup/rig/rig.blood.
+namespace flurrup_moves
+
+pub const JOINTS: u64 = 36
+const FEET: u64 = 28
+
+/// Follows a goal like something with weight on a spring.
+@derive(Copy)
+priv struct Spring { at: f32 = 0.0, v: f32 = 0.0 }
+priv fn Spring.go(mut s: Spring, goal: f32, stiff: f32, damp: f32, dt: f32) {
+    s.v += ((goal - s.at) * stiff * stiff - s.v * 2.0 * damp * stiff) * dt
+    s.at += s.v * dt
+}
+
+@derive(Copy)
+pub struct Pose {
+    pitch: Spring = Spring {}
+    roll: Spring = Spring {}
+    side: Spring = Spring {}
+    look: Spring = Spring {}
+    nod: Spring = Spring {}
+    knee: Spring = Spring {}
+    /// How far the legs are drawn together while they are off the ground: 0 stretched, 1 gathered.
+    legs: f32 = 0.5
+    /// How far it is on its feet, in the air and in the water: together 1.
+    foot: f32 = 1.0
+    hop: f32 = 0.0
+    wet: f32 = 0.0
+    clock: f32 = 0.0
+    /// How far its attacks have turned the rings of shards.
+    turned: f32 = 0.0
+    was: Mode = .Ground
+    /// How far the eyes are shut, and how bright the light in it is.
+    pub blink: f32 = 0.0
+    pub charge: f32 = 0.0
+    pub joints: [f32; 36] = [0.0; 36]
+}
+
+pub fn Pose.follow(mut p: Pose, w: Wolf, s: Strikes, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 90.0)
+        p.tick(w, t)
+        p.turned += whirls(s) * t
+        left -= t
+    }
+    p.set(w)
+    p.act(s)
+}
+
+priv fn Pose.tick(mut p: Pose, w: Wolf, dt: f32) {
+    p.clock += dt
+    if w.on != p.was {
+        if w.on == .Ground { p.knee.v += 0.8 + 0.5 * w.fell }
+        if p.was == .Ground { p.knee.v -= 2.2 }
+    }
+    p.was = w.on
+    p.foot += ((if w.on == .Ground { 1.0 } else { 0.0 }) - p.foot) * ease(if w.on == .Ground { 20.0 } else { 12.0 }, dt)
+    p.hop += ((if w.on == .Leap { 1.0 } else { 0.0 }) - p.hop) * ease(12.0, dt)
+    p.wet += ((if w.on == .Water { 1.0 } else { 0.0 }) - p.wet) * ease(9.0, dt)
+    let f = form(w.form)
+    let run = if w.on == .Water { 0.0 } else { smooth(f.walk, f.run, w.speed) }
+    let tilt = match w.on {
+        .Ground => std.f32.atan(w.slope),
+        .Leap => std.f32.clamp(std.f32.atan2(w.rise, std.f32.max(w.speed, 3.0)) * 0.7, -0.7, 0.7),
+        .Water => 0.0,
+    }
+    p.pitch.go(tilt, 10.0, 0.9, dt)
+    p.roll.go(w.bank, 11.0, 0.85, dt)
+    p.side.go(w.lean, 6.5, 0.7, dt)
+    // Standing still it looks about: to one side, back, to the other side.
+    let idle = (1.0 - smooth(0.1, 0.6, w.speed)) * p.foot
+    let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
+    p.look.go(-w.lean * 0.45 + idle * 0.55 * about, 7.0, 0.9, dt)
+    p.nod.go(idle * 0.08 * std.f32.sin(p.clock * 0.53) - 0.05 * run, 8.0, 0.95, dt)
+    let legs = if w.rise > 0.0 { mix(0.55, 0.10, smooth(1.0, 4.0, w.rise)) } else { mix(0.55, 0.05, smooth(0.0, -3.0, w.rise)) }
+    p.legs += (legs - p.legs) * ease(18.0, dt)
+    p.knee.go(0.0, 14.0, 0.55, dt)
+    let blinks = p.clock * 0.27 - std.f32.floor(p.clock * 0.27)
+    p.blink = smooth(0.030, 0.012, (blinks - 0.5).abs())
+}
+
+priv fn Pose.set(mut p: Pose, w: Wolf) {
+    let j: [f32; 36] = [0.0; 36]
+    let (foot, hop, wet) = (p.foot, p.hop, p.wet)
+    let f = form(w.form)
+    let run = if w.on == .Water { 0.0 } else { smooth(f.walk, f.run, w.speed) }
+    let goes = smooth(0.1, 0.8, w.speed) * foot
+    let step = w.pace * std.f32.TAU
+    // In a walk the body rises and sinks twice in a step. In a run it bounds once: the back bends and stretches. The pup hops
+    // more, the large one keeps its back stiller.
+    let play: f32 = match w.form { FLURRUP => 1.25, FENRIME => 1.0, _ => 0.75 }
+    let bob = mix(0.026 * std.f32.cos(step * 2.0 - 0.9), 0.10 * play * std.f32.sin(step - 2.2), run) * goes
+    let bend = play * std.f32.sin(step - 0.5)
+    j[0] = bob - std.f32.clamp(p.knee.at, -0.10, 0.36) * foot - 0.12 * run * foot + 0.03 * wet * std.f32.sin(step)
+    j[1] = p.pitch.at + 0.13 * play * run * foot * std.f32.sin(step - 0.9) + 0.16 * wet
+    j[2] = p.roll.at + 0.030 * goes * (1.0 - run) * std.f32.sin(step) + 0.05 * wet * std.f32.sin(step)
+    j[3] = 0.04 * goes * (1.0 - run) * std.f32.cos(step)
+    j[5] = -0.22 * run * foot * bend + 0.10 * hop
+    j[6] = -0.08 * goes * (1.0 - run) * std.f32.cos(step) - 0.18 * p.side.at * foot
+    // Running and in the air the neck reaches forward, and the head stays level. Swimming it holds its head up.
+    let far = 0.60 * run * foot + 0.55 * hop - 0.12 * wet
+    j[7] = -far
+    j[8] = 0.35 * p.look.at
+    j[9] = 0.86 * far + p.nod.at - 0.55 * p.pitch.at - 0.10 * run * foot * std.f32.sin(step - 0.9) + 0.18 * run * foot * bend - 0.10 * wet
+    j[10] = 0.65 * p.look.at
+    j[11] = -0.12 * p.look.at - 0.45 * p.roll.at + (if w.form == FLURRUP { 0.16 * (1.0 - goes) * std.f32.sin(p.clock * 0.41) } else { 0.0 })
+    j[12] = mix(p.legs, 0.75, wet)
+    // The tail streams behind when it runs, and swings against the turns. A pup's wags.
+    let wag: f32 = if w.form == FLURRUP { 1.0 } else { 0.0 }
+    j[14] = mix(0.0, if w.form == HOWLSTICE { 0.55 } else { -0.35 }, std.f32.min(1.0, run * foot + hop)) + 0.25 * wet
+    j[15] = -0.85 * p.side.at
+    j[16] = 0.14 * run * foot + 0.03
+    j[17] = if w.speed > 0.1 && w.on == .Ground { step } else { p.clock * mix(1.8, 11.0, wag) }
+    j[18] = 0.10 * goes * (1.0 - run) + mix(0.06, 0.15, wag) * (1.0 - goes)
+    // The rings lag behind when it is fast.
+    j[19] = -0.06 * run * foot
+    j[23] = 1.0
+    j[24] = 0.95 * hop + 0.55 * wet
+    j[27] = 0.25 * foot * (1.0 - run) + 0.15 * foot * std.f32.sin(p.clock * 0.7) - 0.45 * run * foot - 0.55 * hop
+    // The feet go to their places on the ground, whatever the body above them does. In the water they paddle.
+    for k in 0..4 {
+        let (ahead, high) = w.foot(k)
+        let rest: f32 = if k < 2 { 0.18 } else { -1.30 }
+        j[FEET + k * 2] = (foot + wet) * ahead / f.unit
+        j[FEET + k * 2 + 1] = foot * (high / f.unit + w.slope * (rest + ahead / f.unit)) + wet * (0.25 + high / f.unit * 0.8)
+    }
+    p.joints = j
+}
+
+/// How much of a gesture is to be seen that begins at `a`, is at its height at `b` and is over at `c`.
+pub fn swell(a: f32, b: f32, c: f32, t: f32) -> f32 { if t < b { smooth(a, b, t) } else { smooth(c, b, t) } }
+
+/// How fast the rings turn because of an attack, in radians a second. They never turn back.
+priv fn whirls(s: Strikes) -> f32 {
+    let t = s.now.time
+    let now: f32 = match s.now.kind {
+        SHARD_VOLLEY => 11.0 * swell(0.0, 0.20, 0.75, t),
+        FROST_HOWL => 3.2 * swell(0.40, 0.70, 1.5, t),
+        WHITEOUT => 4.0 * swell(0.0, 0.40, 1.0, t),
+        _ => 0.0,
+    }
+    std.f32.max(now, 5.2 * s.guard())
+}
+
+/// What an attack does to the body is laid over whatever it does otherwise.
+priv fn Pose.act(mut p: Pose, s: Strikes) {
+    p.charge = s.now.charge()
+    let t = s.now.time
+    let foot = p.foot
+    let spread = s.guard()
+    p.joints[25] = spread
+    p.joints[20] = p.turned
+    p.joints[22] = s.hidden()
+    match s.now.kind {
+        SHARD_VOLLEY => volley_pose(mut p.joints, t, foot),
+        FROST_LUNGE => lunge_pose(mut p.joints, t, foot),
+        FROST_HOWL => howl_pose(mut p.joints, t, foot),
+        GLACIER_BITE => bite_pose(mut p.joints, t, foot),
+        SHARD_RING => ring_pose(mut p.joints, t, foot),
+        WHITEOUT => whiteout_pose(mut p.joints, t, foot),
+        _ => {},
+    }
+}

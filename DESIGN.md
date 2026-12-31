@@ -21,6 +21,8 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - **Creatures**: Hoozap, the thunder owl, and Slizzle, the fire snake, each with its evolutions. A new player begins as one of the two, by chance. Every single one looks a little different, and a few are rare.
 - **Biome**: Voltwood, an endless magical forest on islands of rock above a sea of mist.
 - **Second biome, not in the game yet**: Coralmere (a working name), white islands with pools in a warm shallow sea at first light, home of the water dragon. Korbi asked for it and picked its picture on 30 December 2026.
+- **Frost biome, not in the game yet**: Rimefall, a frozen fjord under northern lights, home of the frost creatures. Korbi said yes to its picture on 31 December 2026.
+- **Echospire, not in the game yet**: canyons of banded stone where violet crystals hold rocks in the air, home of the stone creatures. Korbi said yes to its picture on 31 December 2026.
 - **Moves**: flying, landing, walking, running and jumping back into the air. No hovering in place. Beating the wings costs a little stamina, much more with an enemy near, gliding sinks slowly, and rising wind lifts. Gliding close to the ground lands.
 - **Controls**: controller, touch, keyboard and mouse, with as few keys as possible. The screen stays as free as possible and never explains the controls. They are in the menu, for the device last used. In the air up and down work as in a plane: pushing forward dives, pulling back climbs, on every device. A switch in the menu turns that round. Touch controls are invisible.
 - **One look for all menus and buttons**: thin see-through glass over the living world, in the colours of your creature. How it is built stands in `docs/menus.md`.
@@ -42,6 +44,7 @@ Last updated: 30 December 2026. How things are built is in `docs/`, not here.
 - a wild creature for Voltwood: Joltlynx, the lightning lynx. **Decided**: its picture and which moves it has, three of its own and four shared with Hoozap. **Proposed**, to be seen on pages of its own: all numbers, its four rare looks and its sounds. It is not in the game yet
 - a creature for Coralmere: Coralray, a manta ray. Korbi liked its picture and its moves on 31 December 2026. It glides under water and sails through the air for a moment. **Proposed**: all its numbers. Not in the game yet
 - a creature for Rimefall: Preysicle, the ice mantis, of the type Frost. **Decided**: its picture, that it has one form, and its six moves by name and idea. **Proposed**, to be seen on pages of its own: all numbers, the levels of the two later moves, its four rare looks and its sounds. It is not in the game yet
+- an ice wolf in three forms, picked by Korbi as a picture on 31 December 2026, of the type Frost and at home in Rimefall. **Proposed**, to be seen on pages of its own: the names Flurrup, Fenrime and Howlstice, evolving at levels 15 and 40, and the numbers of its six attacks. It is not in the game yet
 
 Korbi tests each step on a preview before it goes live, one at a time. **Proposed** order: flying (done), title screen with spawning and menu, landing and running, attacks, collecting, the whole fight with health and levels, flying together, accounts.
 

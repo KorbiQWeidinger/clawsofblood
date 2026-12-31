@@ -1,0 +1,122 @@
+/// Everything that stands and grows in Echospire, one thing at a time and in as many versions as there are numbers.
+///
+/// The index and the page of one asset show what [[ASSETS]] lists. The same number always grows the same thing, with the same
+/// code as in the land: a shape's seed is [[WORLD]] plus its number, so the shapes the land itself uses have numbers too.
+/// To show something new, add a line to [[ASSETS]] and an arm to [[grow]].
+namespace echospire
+
+/// One line an asset: its number, its word in links, its name, its rough width and height in metres, then how it is
+/// drawn: `shape` for what stands as a shared shape, `tile` for what is part of the ground, or `land` for a piece of the
+/// land itself. Then come the numbers the land uses, where they are only a few, and last what the index says about it: its
+/// kind and a sentence. Its number in the index is its number here, so a new one gets the next that is free.
+pub const ASSETS: str = """
+1|floating-rock|Floating rock|36|30|shape|247,254,261,268|Stone|Violet crystals on its underside hold it in the air. Trees grow on its top.
+2|crystals|Crystals|6|6|shape|177,184,191,198|Crystal|They grow at the foot of walls, and largest below the rocks they carry.
+3|geode|Geode|5|3.5|shape|156,163,170|Shelter|A boulder that broke open. Its hollow is safe from every side but one.
+4|spire|Spire|11|30|shape|100,107,114,121,128,135|Stone|What is left of an old wall. Hard layers stand out, soft ones are worn back.
+5|stone-ring|Stone ring|12|10|shape|142,149|Stone|The wind sings in it.
+6|shelter|Slab shelter|10|4|shape|240|Shelter|A great slab that came to rest on others. There is room for a herd below it.
+7|dragon-tree|Dragon tree|13|8|shape|205,212,219|Tree|Its fat trunk stores water for years, and its flat roof keeps the ground cool.
+8|small-dragon-tree|Small dragon tree|6|4|shape|226,233|Tree|A young tree. It also grows on floating rocks.
+9|sage|Sage|1.2|0.6|tile||Plant|It grows in colonies where a ledge holds back the rain. Some turn golden.
+10|canyon-grass|Canyon grass|1|0.8|tile||Plant|Green near the river, the colour of straw everywhere else.
+11|shard|Crystal shard|0.7|0.9|tile||Crystal|A young crystal, never far from a large one.
+12|loose-slab|Loose slab|2|0.5|tile||Stone|It slid off a ledge and lies below it.
+13|boulder|Boulder|1.6|1.2|tile||Stone|A piece of a wall, worn round.
+14|canyon|Canyon|40|50|land||Land|A river and the walls it has cut, layer by layer.
+15|stone-bridge|Stone bridge|90|40|land||Land|The wind left it standing between two walls. One can walk over it and under it.
+16|spring|Spring|34|34|land||Land|Water breaks out of a crack in the wall and falls into the river.
+"""
+const BRIDGE: u32 = 15
+const SPRING: u32 = 16
+
+/// Version `number` of an asset, standing at the origin. Kind 0 is the ground below the small ones, `number` centimetres wide.
+pub fn grow(kind: u32, number: u32, lod: u64) -> Mesh {
+    let seed = WORLD + number
+    let small = seed % 9999 + 1
+    match kind {
+        0 => clod(number.to_f32() / 100.0),
+        1 => floater(seed, lod, reach_of(number)),
+        2 => crystals(seed, lod),
+        3 => geode(seed, lod),
+        4 => spire(seed, lod),
+        5 => ring(seed, lod),
+        6 => shelter(seed, lod),
+        7 => dragon_tree(seed, lod, tall_of(seed, false)),
+        8 => dragon_tree(seed, lod, tall_of(seed, true)),
+        9 => sage(small, 0),
+        10 => grass(small, 0),
+        11 => shard(small, 0),
+        12 => loose_slab(small, 0),
+        13 => boulder(small, 0, 0.35 + 0.5 * rnd(number.to_i64(), 2, WORLD)),
+        _ => piece(kind, number, lod),
+    }
+}
+
+/// The land's own rocks have fixed sizes, the others follow from their number.
+priv fn reach_of(number: u32) -> f32 {
+    for id in FLOATER..LIGHT { if number_of(id) == number { return floater_reach(id) } }
+    8.0 + 11.0 * rnd(number.to_i64(), 6, WORLD)
+}
+
+/// A flat stone, for what is part of the ground to stand on.
+priv fn clod(r: f32) -> Mesh {
+    let m = Mesh.new(0)
+    let wide = std.f32.max(0.7, r * 1.15)
+    m.join(loose_slab(4, 0), v3(0.0, -0.34 * wide, 0.0), 0.5, wide * 1.35, 1.0, 0.0, 1.0)
+    // Darker than what lies on it.
+    for i in 0..m.corners.len() { m.corners[i].color = m.corners[i].color.lerp(paint(0.50, 0.30, 0.22), 0.7) }
+    m
+}
+
+/// The place of a piece of land with a number and its reach: among places thrown at random over the land, the first that shows
+/// what is wanted, with its good side to those who look.
+pub fn place_of(kind: u32, number: u32) -> (f64, f64, f64) {
+    let h = number.to_i64()
+    for t in 0..400i64 {
+        let x = std.f64.floor((rnd(h, t, WORLD + 51).to_f64() - 0.5) * 8000.0)
+        let z = std.f64.floor((rnd(h, t, WORLD + 52).to_f64() - 0.5) * 8000.0)
+        if kind == BRIDGE {
+            for b in bridges_in(x - 60.0, z - 60.0, x + 60.0, z + 60.0) {
+                let (mx, mz) = b.at(0.5)
+                // Seen from its side.
+                let across = ((b.bx - b.ax) * 0.25 - (b.bz - b.az) * 0.97).abs() / b.long().to_f64()
+                if across > 0.55 || b.long() > 66.0 { continue }
+                return (mx, mz, b.long().to_f64() * 0.5 + 8.0)
+            }
+            continue
+        }
+        if kind == SPRING {
+            for s in springs_in(x - 60.0, z - 60.0, x + 60.0, z + 60.0) {
+                if s.oz * 0.97 - s.ox * 0.25 < 0.70 { continue }
+                return (s.x + (s.ox * 5.0).to_f64(), s.z + (s.oz * 5.0).to_f64(), 15.0)
+            }
+            continue
+        }
+        let d = shore(x, z)
+        if d < 1.0 || d > 6.0 || floor_width(x, z) > 12.0 { continue }
+        let r = river_line(x, z)
+        let side: f32 = if r.far > 0.0 { 1.0 } else { -1.0 }
+        if (r.gz * 0.97 - r.gx * 0.25) * side > -0.6 || lie(x + (r.gx * side * 14.0).to_f64(), z + (r.gz * side * 14.0).to_f64()).ramp > 0.0 { continue }
+        return (x, z, 19.0)
+    }
+    (0.0, 0.0, 16.0)
+}
+
+priv fn piece(kind: u32, number: u32, lod: u64) -> Mesh {
+    let (x, z, r) = place_of(kind, number)
+    let level: u32 = if lod == 0 { 0 } else { 1 }
+    let m = carve(x - r, z - r, 2.0 * r, std.f64.ceil(2.0 * r / (if lod == 0 { CELL } else { CELL * 1.6 })).to_u64(), level, r)
+    for p in props_in(x - r, z - r, x + r, z + r) {
+        let dx = p.x - x
+        let dz = p.z - z
+        let q = r - needs(p.shape).to_f64()
+        if dx * dx + dz * dz > q * q || p.shape >= FLOATER || p.y > 60.0 { continue }
+        m.join(shape(p.shape, lod), v3((dx + r).to_f32(), p.y, (dz + r).to_f32()), p.turn, p.size, 1.0, 0.0, 1.0)
+    }
+    for i in 0..m.corners.len() {
+        let p = m.corners[i].pos
+        m.corners[i].pos = v3(p.x - r.to_f32(), p.y, p.z - r.to_f32())
+    }
+    m
+}

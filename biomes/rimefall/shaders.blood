@@ -1,0 +1,497 @@
+/// The GLSL programs. They live here so that the page holds no artwork of its own.
+///
+/// Order of a picture: solid things, sky, a copy of both, the open water and what the ice mirrors (both look at that copy), mist
+/// and snow, and last the glow. The northern lights are painted onto a small picture of their own, which the sky, the ice
+/// and the water all look up. What a thing is made of stands in kit.blood.
+namespace rimefall
+
+const COMMON: str = """
+precision highp float;
+precision highp int;
+precision highp sampler3D;
+// Filled by `look` in sky.blood. Used only by these names.
+uniform vec4 U[10];
+#define VP mat4(U[0],U[1],U[2],U[3])
+#define EYE U[4].xyz
+#define TIME U[4].w
+#define RIGHT U[5].xyz
+#define UP U[6].xyz
+#define FWD U[7].xyz
+#define PX U[7].w
+#define OPEN vec2(U[5].w,U[6].w)
+#define SUN U[8].xyz
+#define UNDER U[8].w
+#define SIZE U[9].xy
+const float NEAR=.12, FAR=3000.;
+// The last light of the day, from low over the end of the fjord.
+const vec3 SUNLIGHT=vec3(1.,.60,.42)*1.25;
+uniform sampler3D uGrain;
+uniform sampler2D uSky;
+uniform sampler2D uLights;
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float depthOf(float z){ return 2.*NEAR*FAR/(FAR+NEAR-(z*2.-1.)*(FAR-NEAR)); }
+vec2 onSky(vec3 d){ return vec2(atan(d.x,-d.z)*.15915494+.5,sqrt(asin(min(max(d.y,0.),1.))*.63661977)); }
+// The northern lights by direction.
+vec3 lights(vec3 d,float blur){ return textureLod(uLights,onSky(d),blur).rgb; }
+// The sky by direction, with its lights.
+vec3 sky(vec3 d,float blur){ return textureLod(uSky,onSky(d),blur).rgb+lights(d,max(blur*.6,.8)); }
+// Light from everywhere but the sun, by the way a surface faces: violet from the dusk, green from above.
+vec3 dome(vec3 n){
+  vec3 c=mix(vec3(.096,.114,.215),vec3(.185,.235,.420),smoothstep(-.7,1.,n.y));
+  vec3 far=normalize(vec3(SUN.x,0.,SUN.z));
+  return c+vec3(.130,.060,.075)*pow(sat(dot(n,far)*.6+.4),2.)+vec3(.005,.050,.045)*sat(n.y);
+}
+// What the water takes from light on its way, and what it gives instead.
+const vec3 TAKES=vec3(.200,.060,.050);
+vec3 gives(float up){ return mix(vec3(.002,.020,.040),vec3(.012,.115,.140),sat(up*.5+.5)); }
+// The air: clear close by, violet haze far away that lies low over the ice. Under water everything sinks into the dark soon.
+vec3 through(vec3 c,vec3 rel){
+  float dist=length(rel); vec3 d=rel/max(dist,1e-3);
+  if(UNDER>.5){
+    float wet=EYE.y+rel.y>0.?dist*sat(-EYE.y/max(rel.y,1e-3)):dist;
+    return c*exp(-TAKES*wet)+gives(d.y*1.3+.1)*exp(EYE.y*.05)*(1.-exp(-.045*wet));
+  }
+  float mean=exp(-max(EYE.y+rel.y*.5,0.)*.030);
+  float f=1.-exp(-max(dist-30.,0.)*(.00045+.00135*mean)); f=max(f,smoothstep(560.,850.,dist));
+  return mix(c,textureLod(uSky,onSky(normalize(vec3(d.x,max(d.y,.02),d.z))),4.5).rgb*1.02+lights(vec3(d.x,.12,d.z),4.)*.25,f);
+}
+// Points along the horizon, `n` places for them all around.
+float peak(float a,float n,float s){ float x=a*.15915494*n, i=floor(x), f=x-i; f=f*f*(3.-2.*f); float g=1.-abs(mix(hash(vec2(mod(i,n),s)),hash(vec2(mod(i+1.,n),s)),f)*2.-1.); return g*sqrt(g); }
+// Mountains at the end of the world, drawn onto the sky: colour, and how much of them is there.
+vec4 mountains(vec3 d){
+  float a=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.)); vec4 o=vec4(0.); vec2 round=vec2(cos(a),sin(a));
+  float side=sat(dot(normalize(d.xz+1e-5),normalize(SUN.xz))*.5+.5);
+  float sunward=dot(vec2(-round.y,round.x),normalize(vec2(-SUN.z,SUN.x)))>0.?1.:-1.;
+  for(int i=0;i<3;i++){
+    float k=float(i), high=mix(.115,.050,k*.5), s=k*7.3+1.;
+    float r=0., tilt=0., amp=.55, n=9.+k*4.;
+    for(int j=0;j<6;j++){
+      float at=s+float(j)*17., g=peak(a,n,at); r+=amp*g;
+      // Whether the ridge falls toward the sun here.
+      if(j<4) tilt+=amp*(peak(a+.035*sunward/(1.+float(j)),n,at)-g);
+      n=n*2.+1.; amp*=.5;
+    }
+    // A few peaks stand out.
+    high*=.55+1.5*peak(a,5.+k*2.,s+3.);
+    float top=high*max(r-.10,.05)*mix(1.25,.62,pow(side,5.));
+    if(el<top&&o.a<.5){
+      float q=el/top; vec3 g=texture(uGrain,vec3(round*(6.+k*3.),el*9.+s)).rgb-.5, g2=texture(uGrain,vec3(round*(19.+k*7.),el*31.+s)).rgb-.5;
+      // Their lit sides look toward the sun, snow lies where they are not too steep.
+      float lit=smoothstep(.10,-.10,tilt+g.x*.30+g2.y*.25), rock=smoothstep(.02,.16,abs(g.y)*.5+abs(g2.x)*.4-.05);
+      vec3 snow=mix(vec3(.17,.20,.38),vec3(.62,.36,.42),lit*(.25+.75*side)), stone=mix(vec3(.065,.065,.12),vec3(.17,.12,.17),lit);
+      vec3 c=mix(snow,stone,rock*.75), air=mix(vec3(.20,.17,.33),vec3(.80,.40,.32),pow(side,6.));
+      o=vec4(mix(air,c,mix(.75,.30,k*.5)*smoothstep(-.1,.9,q)),1.);
+    }
+  }
+  return o;
+}
+"""
+
+const SOLID_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in uint aKind;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
+// Place from the camera and size; then cosine and sine of its turn, its tint with the shade it stands in (see `stands`), and how much of it is shown while it changes its form.
+layout(location=5) in vec4 iAt;
+layout(location=6) in vec4 iTurn;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vCol; out vec4 vMisc; flat out uint vKind; flat out vec2 vI;
+vec3 turned(vec3 v){ return vec3(v.x*iTurn.x+v.z*iTurn.y,v.y,v.z*iTurn.x-v.x*iTurn.y); }
+void main(){
+  vec3 p=turned(aPos)*iAt.w+iAt.xyz;
+  if(aMisc.w>0.){ vec3 w=p+EYE; float a=dot(w.xz,vec2(.31,.22)); vec3 push=vec3(.13,0.,.08)*(sin(TIME*1.5+a*2.)+.5*sin(TIME*3.3+a*6.)+.6*sin(TIME*.31+a*.2)); p+=push*aMisc.w*iAt.w; p.y-=dot(push,push)*aMisc.w*.5; }
+  vP=p; vN=turned(aNor); vO=aPos; vCol=vec4(aCol.rgb*aCol.rgb,aCol.a); vMisc=vec4(aMisc.x*(1.-floor(iTurn.z)*.125),aMisc.y*2.-1.,aMisc.z,aMisc.w); vKind=aKind; vI=vec2(fract(iTurn.z),iTurn.w);
+  gl_Position=VP*vec4(p,1.);
+}
+"""
+
+// The cracks in the ice, the same for what lies in it and for what it mirrors.
+const CRACKS: str = """
+uint mixed(ivec2 p,uint s){ uint a=uint(p.x)*0x27d4eb2du, b=uint(p.y)*0x165667b1u, k=(a^(b>>15)^(b<<17)^(s*0x9e3779b1u))*0x85ebca6bu, m=(k^(k>>13))*0xc2b2ae35u; return m^(m>>16); }
+// Metres to the nearest line of a net of cells `size` wide. Everything repeats after 2048 metres, as EYE does.
+float netted(vec2 w,float size,uint s){
+  vec2 p=w/size; ivec2 at=ivec2(floor(p)); int round=int(2048./size); vec2 f=fract(p), near=vec2(0.); float best=9.; ivec2 own=ivec2(0);
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 c=at+ivec2(i,j); uint h=mixed(((c%round)+round)%round,s); vec2 q=vec2(i,j)+vec2(float(h&1023u),float(h>>10&1023u))/1023.*.86+.07-f; float d=dot(q,q); if(d<best){ best=d; near=q; own=ivec2(i,j); } }
+  float e=9.; for(int j=-2;j<=2;j++) for(int i=-2;i<=2;i++){ ivec2 c=ivec2(i,j)+own; if(i==0&&j==0) continue; ivec2 g=at+c; uint h=mixed(((g%round)+round)%round,s); vec2 q=vec2(c)+vec2(float(h&1023u),float(h>>10&1023u))/1023.*.86+.07-f; e=min(e,dot((q+near)*.5,normalize(q-near))); }
+  return e*size;
+}
+// How white the ice is at a place: x lines, y snow blown over it.
+vec2 frosted(vec2 w,float rim,float free,float dist){
+  float wide=PX>0.?dist/PX:0.; vec2 bend=(texture(uGrain,vec3(w*.0625,.2)).rg-.5)*2.4+(texture(uGrain,vec3(w*.375,.7)).rg-.5)*.45;
+  float big=netted(w+bend,8.,71u), a=smoothstep(.10+wide,.02,big)*.85+smoothstep(.55,.0,big)*.16;
+  if(dist<110.){ float small=netted(w+bend*1.4,2.,72u), some=smoothstep(.50,.62,texture(uGrain,vec3(w*.03125,.4)).a); a+=smoothstep(.035+wide,.006,small)*.45*some*smoothstep(110.,40.,dist); }
+  float seam=smoothstep(.72,1.,rim)*mix(.75,1.,free); a=max(a,seam);
+  float g=texture(uGrain,vec3(w*.015625,.9)).a, h=texture(uGrain,vec3(w.x*.09375+w.y*.03125,w.y*.28125-w.x*.0625,.1)).a;
+  float far=texture(uGrain,vec3(w*.00390625,.55)).a; h=mix(h,.5,smoothstep(60.,220.,dist)*.7);
+  float snow=smoothstep(.49,.74,g*.75+h*.26+(far-.5)*.40)*.92; a*=mix(1.,.6,smoothstep(80.,260.,dist)); snow=max(snow,free*smoothstep(.35,1.,rim)*.8*smoothstep(.25,.55,h+free*.1));
+  return vec2(sat(a),sat(snow));
+}
+"""
+
+const SOLID_FS: str = """
+in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vCol; in vec4 vMisc; flat in uint vKind; flat in vec2 vI;
+out vec4 o;
+uniform vec4 uCut;
+const vec3 SLATE=vec3(.085,.088,.112), SNOW=vec3(.62,.67,.80);
+// Old ice seen from outside: light goes in, wanders and comes out blue.
+vec3 oldIce(vec3 n,vec3 v,vec3 w,float open,float much,float ndl){
+  float streak=texture(uGrain,vec3(w.x*.5,w.y*.015625,w.z*.5)).a, vein=texture(uGrain,w*vec3(1.125,.03125,1.125)+.4).a, rim=pow(1.-sat(dot(n,v)),2.);
+  vec3 deep=mix(vec3(.022,.125,.225),vec3(.110,.310,.440),smoothstep(.25,.70,streak*.35+vein*.25+much*.4));
+  deep=mix(deep,vec3(.48,.70,.86),smoothstep(.40,.86,vein*.22+streak*.18+much*.60));
+  vec3 c=deep*(.40+.62*open)+vec3(.30,.55,.62)*rim*.30*open;
+  return c+vec3(.9,.42,.30)*sat(ndl)*.22;
+}
+void main(){
+#ifdef FADE
+  float grey=hash(gl_FragCoord.xy); if(vI.y>0.?grey>vI.y:grey<-vI.y) discard;
+#endif
+  vec3 w=vP+EYE;
+  // A piece of the land on the page of assets ends in a circle, and where it is cut one sees what it is made of.
+  if(uCut.w>0.){ if(distance(w.xz,uCut.xy)>uCut.w+.05||w.y<-6.) discard; }
+  float dist=length(vP); vec3 v=-vP/dist, n=normalize(vN); if(dot(n,v)<0.&&vKind!=0u&&vKind!=6u) n=-n;
+  if(uCut.w>0.&&vKind==0u&&!gl_FrontFacing){ float layer=texture(uGrain,vec3(w.x*.02,w.y*.21,w.z*.02)).a; o=vec4(SLATE*(.45+1.1*layer),1.); return; }
+  vec3 alb=vCol.rgb, glow=vec3(0.); float gloss=0., thin=0., snowy=0., sun=vMisc.x, open=vCol.a;
+  vec4 g=texture(uGrain,w*.125), h=texture(uGrain,w.zxy*.4375+.3);
+  float close=smoothstep(34.,8.,dist);
+  vec4 f=close>0.?mix(vec4(.5),texture(uGrain,w.yzx*1.625),close):vec4(.5);
+  if(vKind==9u){
+    // The inside of a den: everything there takes its light from the moss.
+    vec3 to=vec3(0.,.45,-1.1)-vO; float d2=dot(to,to), fire=.86+.14*sin(TIME*1.3+vI.x*20.)*sin(TIME*.7);
+    if(vMisc.z>.55){ o=vec4(through(vec3(2.6,1.15,.30)*(.35+.9*smoothstep(.6,1.,vMisc.z))*fire,vP),1.); return; }
+    float facing=.45+.55*sat(dot(normalize(vO*vec3(-1.,-.6,-1.)+vec3(0.,.8,0.)),normalize(to)));
+    vec3 c=alb*(.6+.8*h.a)*mix(1.,.6+.8*f.a,.7)*(vec3(3.4,1.70,.62)*fire*facing/(1.+d2*.75)+dome(n)*.16); o=vec4(through(c,vP),1.); return;
+  }
+  if(vKind==6u){
+    // The ice on the water, its own colour. What it mirrors comes later.
+    if(vCol.b>.5){ vec3 c=mix(vec3(.018,.15,.21),vec3(.38,.60,.72),smoothstep(-.5,.36,w.y+(h.a-.5)*.35))*(.55+.5*open)*(.8+.5*h.a); if(UNDER>.5&&n.y<-.5) c=vec3(.05,.24,.28)*(.6+.9*g.a); o=vec4(through(c,vP),1.); return; }
+    vec2 k=frosted(w.xz,vMisc.z,vCol.r,dist); float cloud=texture(uGrain,vec3(w.xz*.0234375,.3)).a, fine=texture(uGrain,vec3(w.xz*.21875,.6)).a;
+    // Dark where it is clear and deep, green where air is frozen into it.
+    vec3 body=mix(vec3(.006,.038,.062),vec3(.026,.135,.165),smoothstep(.30,.72,cloud*.62+fine*.24+vCol.g*.22));
+    float up=sat(dot(v,n)); body*=mix(.75,1.15,up);
+    // Bubbles, layer below layer.
+    if(close>0.){ vec2 under=w.xz-v.xz/max(v.y,.25)*.22; float b=texture(uGrain,vec3(under*1.5,.2)).a*texture(uGrain,vec3(under*.6,.8)).a; body+=vec3(.16,.30,.32)*smoothstep(.40,.52,b)*close; }
+    vec3 lit=dome(vec3(0.,1.,0.))*open+SUNLIGHT*SUN.y*1.2; vec3 white=SNOW*lit;
+    vec3 c=mix(body*(.8+1.1*open),white*vec3(.78,.98,1.02),k.x*.72); c=mix(c,white*(.86+.28*fine),k.y);
+    o=vec4(through(c,vP),1.); return;
+  }
+  if(vKind==0u||vKind==1u||vKind==7u){
+    vec3 face=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(face,v)<0.) face=-face;
+    float ground=vKind==0u?1.:0.;
+    vec3 flat_=normalize(mix(n,face,vKind==7u?0.:.55));
+    // Snow lies wherever it can: on what is level, less on steep rock, and it hangs over edges.
+    float hold=n.y+(g.a-.5)*.34+(h.a-.5)*.16;
+    float bare=vKind==0u?sqrt(vCol.r):1.;
+    if(vKind==7u) snowy=1.; else if(vKind==0u) snowy=smoothstep(mix(.28,.66,bare),mix(.42,.80,bare),hold); else snowy=smoothstep(.62,.78,hold);
+    // The shore is washed bare, and under water nothing is white.
+    snowy*=smoothstep(.02,.30,w.y+(g.a-.5)*.3);
+    vec3 crack=texture(uGrain,vec3(w.x*.28125,w.y*.0625,w.z*.28125)).rgb; float streak=texture(uGrain,vec3(w.x*.34375,w.y*.046875,w.z*.34375)).a, layer=texture(uGrain,vec3(w.x*.03125,w.y*.3125,w.z*.03125)).a;
+    vec3 stone=SLATE*mix(.75,1.45,smoothstep(.25,.75,streak*.7+h.a*.3)); stone=mix(stone,stone*vec3(1.30,1.12,.95),smoothstep(.40,.75,layer)*.5); stone*=mix(1.,.6+.8*f.a,close);
+    // Its grain, for whoever stands right before it.
+    float by=smoothstep(13.,4.,dist); vec4 e=by>0.?mix(vec4(.5),texture(uGrain,w.xzy*6.5),by):vec4(.5); stone*=.68+.64*e.a;
+    // Dark clefts run down it.
+    float cleft=1.-smoothstep(.0,.05,abs(streak-.47)); stone*=1.-.75*cleft*smoothstep(.40,.60,h.a);
+    // And it broke along level lines.
+    stone*=1.-.45*(1.-smoothstep(.0,.035,abs(layer-.50)))*smoothstep(.35,.6,g.a);
+    // Rime dusts the rock.
+    stone=mix(stone,vec3(.30,.34,.46),smoothstep(.52,.95,h.a*.35+g.a*.35+f.a*.15+max(n.y,0.)*.75)*.6);
+    vec3 rn=normalize(flat_+(crack-.5)*1.5+(h.rgb-.5)*.8+(f.rgb-.5)*.8+(e.rgb-.5)*.7);
+    // Wind draws fine ridges into the snow.
+    vec3 rip3=texture(uGrain,vec3(dot(w.xz,vec2(104.,78.))/2048.,dot(w.xz,vec2(-422.,564.))/2048.,.3)).rga; float rip=rip3.z;
+    vec3 sn=normalize(n+vec3(-.6,0.,.8)*(rip3.y-.5)*.55*smoothstep(150.,20.,dist)+(h.rgb-.5)*.16+(f.rgb-.5)*.10);
+    vec3 snow=SNOW*(.93+.12*rip);
+    alb=mix(stone,snow,snowy); n=normalize(mix(rn,sn,snowy)); gloss=mix(.10,.05,snowy); thin=.22*snowy;
+    float wet=smoothstep(.5,.0,w.y)*(1.-snowy); alb*=mix(1.,.55,wet); gloss+=.5*wet;
+    // Behind a frozen fall the rock is glazed.
+    if(vKind==0u) alb=mix(alb,vec3(.18,.42,.50),vCol.g*.6*(1.-snowy));
+    // Single flakes catch the light.
+    if(snowy>.5&&close>0.){ vec3 c=floor(w*38.); float s=hash(c.xz+c.y*7.1); if(s>.9965&&length(fract(w.xz*38.)-.5)<.22) glow+=vec3(.8,.9,1.)*pow(sat(.5+.5*sin(s*9000.+dot(v,vec3(31.,17.,23.)))),12.)*close*open*smoothstep(1.2,3.,dist); }
+  } else if(vKind==2u){
+    float r=texture(uGrain,vec3(atan(vO.z,vO.x)*.8,vO.y*.125,.3)).a; alb*=.50+1.05*r; alb*=.8+.4*h.a;
+    snowy=smoothstep(.22,.60,n.y+(h.a-.5)*.4)*.9; alb=mix(alb,SNOW,snowy); n=normalize(n+((h.rgb-.5)*1.1+(f.rgb-.5)*.6)*(1.-.6*snowy)); gloss=.05;
+  } else if(vKind==3u){
+    alb*=mix(vec3(1.),mix(vec3(.84,.94,1.12),vec3(.80,.97,1.12),vI.x),.95); alb*=.86+.26*f.a; open*=1.35; thin=.62; n=normalize(n+vec3(0.,1.2,0.));
+  } else if(vKind==4u){
+    // Clear crystal: dark within, bright at its edges, and it bends what is behind it.
+    float edge=smoothstep(.72,1.,abs(vMisc.y)), fr=pow(1.-sat(dot(n,v)),3.); vec3 r=reflect(-v,n), t=refract(-v,n,.76);
+    float flaw=texture(uGrain,vO*vec3(1.5,.5,1.5)+vI.x).a; vec3 in_=sky(normalize(vec3(t.x,abs(t.y)+.12,t.z)),3.5);
+    vec3 c=alb*(.26+.60*in_+dome(n)*.9)*(.50+.75*vMisc.z)*(.72+.6*flaw)+sky(vec3(r.x,abs(r.y),r.z),1.5)*(.10+.75*fr)+vec3(.55,.80,.90)*edge*.24*(.4+vMisc.z);
+    c+=SUNLIGHT*pow(sat(dot(r,SUN)),60.)*1.6*sun; o=vec4(through(c*mix(.6,1.,open),vP),1.); return;
+  } else if(vKind==5u){
+    n=normalize(n+(texture(uGrain,vec3(w.x*.5,w.y*.03125,w.z*.5)).rgb-.5)*1.1+(h.rgb-.5)*.35);
+    vec3 c=oldIce(n,v,w,open,vCol.r,dot(n,SUN)*sun);
+    vec3 r=reflect(-v,n); float fr=.04+.5*pow(1.-sat(dot(n,v)),4.); c+=sky(vec3(r.x,abs(r.y),r.z),3.)*fr*open+SUNLIGHT*pow(sat(dot(r,SUN)),40.)*.5*sun;
+    snowy=smoothstep(mix(.68,.42,vCol.g),mix(.86,.62,vCol.g),normalize(vN).y+(g.a-.5)*.3)*smoothstep(-.1,.4,w.y); vec3 up=normalize(normalize(vN)+(h.rgb-.5)*.16), s=SNOW*(SUNLIGHT*sun*(sat(dot(up,SUN))*.9+.12)*1.25+dome(up)*open*1.02+vec3(.030,.055,.125)*(1.-sat(dot(up,SUN)*sun*2.))*open);
+    o=vec4(through(mix(c,s,snowy),vP),1.); return;
+  } else if(vKind==8u){ alb*=.7+.5*vMisc.z; thin=.6; n=normalize(n+vec3(0.,.7,0.)); }
+  float ndl=dot(n,SUN), lit=sat(ndl)*(1.-thin*.5)+thin*sat(ndl*.5+.5)*.55+thin*pow(sat(dot(-v,SUN)),3.)*.7;
+  vec3 warm=SUNLIGHT*sun, cool=dome(n)*open; float deep=max(-w.y,0.);
+  if(deep>0.){ warm*=exp(-TAKES*deep*2.); cool=cool*exp(-TAKES*deep)*vec3(.5,.9,1.); }
+  // Snow shines a little blue where it lies in shadow.
+  vec3 c=alb*(warm*lit*1.25+cool*1.02+vec3(.030,.055,.125)*snowy*(1.-sat(lit*sun*2.))*open);
+  if(gloss>0.&&deep<=0.){ vec3 r=reflect(-v,n); float fr=pow(1.-sat(dot(n,v)),5.); c+=sky(vec3(r.x,abs(r.y),r.z),4.)*gloss*(.05+.6*fr)*open+warm*pow(sat(dot(r,SUN)),mix(14.,80.,gloss))*gloss*.7; }
+  o=vec4(through(c+glow,vP),1.);
+}
+"""
+
+const FULL_VS: str = """
+out vec2 uv;
+void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); uv=p*.5+.5; gl_Position=vec4(p,1.,1.); }
+"""
+
+// The sky at the end of a short day, painted once onto a picture: along it goes the direction, up it the height.
+const SKY: str = """
+in vec2 uv; out vec4 o;
+float cloud(vec2 p){ float a=0., k=.5; for(int i=0;i<5;i++){ a+=k*(texture(uGrain,vec3(p,.13*float(i)+.2)).a); p=mat2(1.6,1.2,-1.2,1.6)*p+.17; k*=.5; } return a; }
+void main(){
+  float az=(uv.x-.5)*6.2831853, el=uv.y*uv.y*1.5707963;
+  vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
+  float side=sat(dot(normalize(d.xz+1e-5),normalize(SUN.xz))*.5+.5), s3=side*side*side;
+  vec3 low=mix(vec3(.105,.105,.240),vec3(.86,.34,.19),s3*side*side), mid=mix(vec3(.050,.055,.155),vec3(.130,.082,.200),s3), high=vec3(.010,.015,.058);
+  vec3 c=mix(low,mid,smoothstep(0.,.15,el)); c=mix(c,high,smoothstep(.09,.52,el));
+  vec3 glow=normalize(vec3(SUN.x,.05,SUN.z)); float s=sat(dot(d,glow)); c+=vec3(.95,.38,.14)*pow(s,34.)*.42+vec3(1.4,.80,.34)*pow(s,260.)*1.1;
+  // Long banks over the horizon, lit from below.
+  vec2 p=d.xz/(d.y+.10); float a=cloud(vec2(p.x*.05+p.y*.02,p.y*.085)), b=cloud(p*.16+.5), cover=smoothstep(.50,.64,a*.76+b*.26)*smoothstep(.02,.09,el)*smoothstep(.62,.20,el);
+  vec3 bank=mix(vec3(.060,.058,.130),vec3(.52,.19,.21),pow(side,4.)*(.35+.9*smoothstep(.40,.62,b))); c=mix(c,bank,cover*.80);
+  vec4 m=mountains(d); c=mix(c,m.rgb,m.a);
+  o=vec4(c,1.);
+}
+"""
+
+// The northern lights: curtains of light that stand high over the land, seen along each direction layer by layer. The same
+// kind of picture as the sky, painted anew all the time.
+const LIGHTS: str = """
+in vec2 uv; out vec4 o;
+#ifndef LAYERS
+#define LAYERS 26
+#endif
+// The evening begins where green bands stand over the end of the fjord.
+#define LATE (TIME+2600.)
+void main(){
+  float az=(uv.x-.5)*6.2831853, el=uv.y*uv.y*1.5707963; vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
+  if(el<.035){ o=vec4(0.,0.,0.,1.); return; }
+  vec3 sum=vec3(0.); float shift=hash(gl_FragCoord.xy)*.7;
+  for(int i=0;i<LAYERS;i++){
+    float k=(float(i)+shift)/float(LAYERS), high=1.+1.5*k*k+.25*k; vec2 p=d.xz/(d.y+.055)*high;
+    // Each curtain is a line on the map that winds like a river.
+    vec2 q=p*.034+vec2(.31+LATE*.00055,.12-LATE*.0004); vec2 bend=(texture(uGrain,vec3(q*1.3,LATE*.0011)).rg-.5)*.62;
+    float n=texture(uGrain,vec3(q*vec2(.60,1.)+bend*.55,.37+LATE*.0006)).a-.5, m=texture(uGrain,vec3(q.yx*vec2(.8,.55)+bend*.4+.3,.81-LATE*.0005)).a-.5;
+    float one=exp(-abs(n)*(84.+70.*k)), two=exp(-abs(m)*(120.+70.*k))*.62;
+    // Rays stand in it side by side and run along it; some reach much higher than others.
+    float ray=texture(uGrain,vec3(p*.34+bend*2.,LATE*.006)).a*.6+texture(uGrain,vec3(p*.85-bend,LATE*.009+.4)).a*.4, part=smoothstep(.40,.62,texture(uGrain,vec3(q*.9+.6,LATE*.0008)).a);
+    float fade=exp(-k*mix(4.6,1.5,smoothstep(.36,.62,ray)))*smoothstep(0.,.05,k)*(.35+1.3*smoothstep(.36,.66,ray));
+    vec3 a=mix(vec3(.08,1.,.42),vec3(.52,.16,.80),smoothstep(.22,.80,k)), b=mix(vec3(.50,.40,.85),vec3(.95,.14,.60),smoothstep(.03,.4,k));
+    sum+=(a*one*(.55+.7*part)+b*two*(1.1-part*.8))*fade;
+  }
+  sum*=8.4/float(LAYERS)*smoothstep(.035,.20,el)*mix(1.,.72,smoothstep(.5,1.3,el));
+  sum/=1.+.30*max(sum.r,max(sum.g,sum.b)); o=vec4(sum,1.);
+}
+"""
+
+const SKY_FS: str = """
+in vec2 uv; out vec4 o;
+uniform float uClear;
+void main(){
+  vec2 q=uv*2.-1.; vec3 d=normalize(FWD+RIGHT*q.x*OPEN.x+UP*q.y*OPEN.y);
+  if(uClear>.5){ o=vec4(0.); return; }
+  if(UNDER>.5){ o=vec4(through(vec3(0.),d*2000.),1.); return; }
+  vec3 c; vec4 m=d.y<.2?mountains(d):vec4(0.);
+  if(m.a>.5){ float haze=smoothstep(.035,-.01,d.y); c=mix(m.rgb,textureLod(uSky,onSky(vec3(d.x,.02,d.z)),4.5).rgb,haze*.8)+lights(vec3(d.x,.12,d.z),4.)*.12; }
+  else {
+    c=sky(d,0.);
+    if(d.y>.03){ // Stars, each in a cell of its own.
+      vec3 a=abs(d); vec2 p=a.x>a.y&&a.x>a.z?d.yz/a.x:a.y>a.z?d.xz/a.y:d.xy/a.z; p*=130.; vec2 at=floor(p); float r=hash(at+17.);
+      if(r>.93){ vec2 e=fract(p)-.5-(vec2(hash(at+3.),hash(at+9.))-.5)*.6; float k=(r-.93)*14.3; c+=vec3(.85,.92,1.)*smoothstep(.13,.0,length(e))*k*k*1.5*smoothstep(.06,.5,d.y)*(.75+.25*sin(TIME*2.3+r*900.)); }
+    }
+  }
+  o=vec4(c,1.);
+}
+"""
+
+// The surface of the sea, a fan of rings around the camera.
+const WATER_VS: str = """
+uniform vec4 uCut;
+out vec3 vP; out float vWall;
+float swell(vec2 p){ return .014*sin(dot(p,vec2(.2607,.1503))+TIME*.7)+.010*sin(dot(p,vec2(-.1779,.3528))+TIME*.9); }
+void main(){
+  int q=gl_VertexID/6, k=gl_VertexID%6, ring=q/96, side=q%96;
+  ring+=(k==1||k==2||k==4)?1:0; side+=(k==2||k==4||k==5)?1:0;
+  float r=ring==0?0.:.5*pow(1.17,float(ring)), a=float(side)/96.*6.2831853;
+  // Around a piece of the land the rings end at its edge, and the last one hangs down from there as a wall.
+  vWall=uCut.w>0.?max(r/1.17-uCut.w,0.):0.; if(uCut.w>0.) r=min(r,uCut.w);
+  vP=vec3(cos(a)*r,-EYE.y,sin(a)*r); if(uCut.w>0.) vP.xz+=uCut.xy-EYE.xz; vP.y+=swell(vP.xz+EYE.xz)*smoothstep(160.,40.,uCut.w>0.?0.:r)-min(vWall,6.);
+  gl_Position=VP*vec4(vP,1.);
+}
+"""
+
+// What a level surface mirrors: things in the picture, else the sky.
+const MIRROR: str = """
+uniform sampler2D uScene;
+uniform highp sampler2D uDepth;
+#ifndef STEPS
+#define STEPS 15
+#endif
+float far(vec2 uv,vec3 d){ return depthOf(textureLod(uDepth,uv,0.).r)/max(dot(d,FWD),1e-3); }
+vec3 mirrored(vec3 at_,vec3 r,float blur,float dist){
+  vec3 seen=sky(r,blur); vec4 m=r.y<.2?mountains(r):vec4(0.); if(m.a>.5) seen=m.rgb+lights(vec3(r.x,.12,r.z),4.)*.12;
+  float t=.7+dist*.01, before=0.;
+  for(int i=0;i<STEPS;i++){
+    vec3 p=at_+r*t; vec4 q=VP*vec4(p,1.); if(q.w<.1) break; vec2 at=q.xy/q.w*.5+.5; if(at.x<0.||at.x>1.||at.y>1.||at.y<0.) break;
+    float there=depthOf(textureLod(uDepth,at,0.).r); if(there<q.w-.05&&q.w-there<1.5+t*.55){
+      // Between this step and the last one it is looked for once more, finer each time.
+      float a=before, b=t; for(int k=0;k<4;k++){ float h=(a+b)*.5; vec4 z=VP*vec4(at_+r*h,1.); vec2 y=z.xy/z.w*.5+.5; if(depthOf(textureLod(uDepth,y,0.).r)<z.w-.02){ b=h; at=y; } else a=h; }
+      vec2 e=smoothstep(vec2(0.),vec2(.10),at)*smoothstep(vec2(1.),vec2(.92),at); seen=mix(seen,textureLod(uScene,at,0.).rgb,e.x*e.y); break; }
+    before=t; t*=1.52;
+  }
+  return min(seen,vec3(4.));
+}
+"""
+
+const WATER_FS: str = """
+in vec3 vP; in float vWall; out vec4 o;
+uniform vec4 uCut;
+vec3 ripple(vec2 p,float dist){
+  vec2 a=texture(uGrain,vec3(p*.03125+TIME*vec2(.006,.004),TIME*.010)).rg-.5, b=texture(uGrain,vec3(p.yx*.109375-TIME*vec2(.014,.009),.3+TIME*.013)).rg-.5, c=texture(uGrain,vec3(p*.4375+TIME*vec2(-.03,.04),.6)).rg-.5;
+  vec2 s=a*.045+b*.055/(1.+dist*.012)+c*.045/(1.+dist*.06); return normalize(vec3(-s.x,1.,-s.y));
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/SIZE; float dist=length(vP); vec3 d=vP/dist, w=vP+EYE;
+  if(uCut.w>0.){ float at=distance(w.xz,uCut.xy); if(at>uCut.w+.1) discard; if(vWall>0.&&dot(d.xz,w.xz-uCut.xy)>0.) discard; }
+  float thick=far(uv,d)-dist; if(thick<0.) discard;
+  vec3 n=ripple(w.xz,dist), c;
+  if(vWall>.01){ c=mix(vec3(.02,.16,.20),vec3(.002,.022,.05),smoothstep(0.,5.,vWall+(texture(uGrain,w*.125).a-.5))); o=vec4(c,1.); return; }
+  if(UNDER>.5){
+    n=-n; vec3 out_=refract(d,n,1.33); float up=-dot(d,n), k=length(out_)>0.?1.-pow(1.-sat((up-.66)*2.94),4.):0.;
+    c=mix(gives(-.2),min(sky(vec3(out_.x,abs(out_.y)+.05,out_.z),2.)*1.4,vec3(3.)),k); o=vec4(through(c,vP),1.); return;
+  }
+  vec2 off=vec2(dot(n-vec3(0.,1.,0.),RIGHT),dot(n-vec3(0.,1.,0.),UP))*sat(thick*.4)*.6/(1.+dist*.02);
+  float t2=far(uv+off,d)-dist; if(t2<=0.){ off=vec2(0.); t2=thick; }
+  float path=min(t2,60.); if(uCut.w>0.) path=min(path,14.);
+  // Very clear, very cold and nearly black where it is deep.
+  c=textureLod(uScene,uv+off,0.).rgb*exp(-vec3(.55,.22,.19)*path)+vec3(.004,.042,.062)*(1.-exp(-path*.25));
+  float fr=.03+.97*pow(1.-sat(dot(-d,n)),5.); fr=min(fr*.92,.86);
+  vec3 r=reflect(d,n); r.y=max(r.y,.012); r=normalize(r);
+  c=mix(c,mirrored(vP,r,1.2,dist)*vec3(.86,.93,1.),fr);
+  vec3 hv=normalize(normalize(vec3(SUN.x,.05,SUN.z))-d); c+=vec3(1.,.55,.30)*pow(sat(dot(n,hv)),420.)*1.8;
+  o=vec4(through(c,vP),smoothstep(0.,.04+dist*.0012,thick));
+}
+"""
+
+const GLAZE_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMisc;
+layout(location=5) in vec4 iAt;
+out vec3 vP; out vec3 vF; out float vRim;
+void main(){ vP=aPos+iAt.xyz; vF=aCol.rgb*aCol.rgb; vRim=aMisc.z; gl_Position=VP*vec4(vP,1.); }
+"""
+// What the ice mirrors, laid over it.
+const GLAZE_FS: str = """
+in vec3 vP; in vec3 vF; in float vRim; out vec4 o;
+uniform vec4 uCut;
+void main(){
+  if(UNDER>.5||vF.b>.5) discard;
+  vec2 uv=gl_FragCoord.xy/SIZE; float dist=length(vP); vec3 d=vP/dist, w=vP+EYE; if(uCut.w>0.&&distance(w.xz,uCut.xy)>uCut.w) discard;
+  // Only where the ice itself is what one sees.
+  if(far(uv,d)-dist<-.05-dist*.004) discard;
+  vec2 k=frosted(w.xz,vRim,vF.r,dist); float clear=(1.-k.y)*(1.-k.x*.75); if(clear<.02) discard;
+  vec2 a=texture(uGrain,vec3(w.xz*.046875,.2)).rg-.5, b=texture(uGrain,vec3(w.xz*.28125,.7)).rg-.5; vec2 s=a*.030+b*.026/(1.+dist*.02);
+  vec3 n=normalize(vec3(-s.x,1.,-s.y)), r=reflect(d,n); r.y=max(r.y,.012); r=normalize(r);
+  float fr=min(.05+.95*pow(1.-sat(dot(-d,n)),4.2),.72)*clear;
+  o=vec4(through(mirrored(vP,r,2.,dist)*vec3(.80,.97,1.),vP)*fr,fr);
+}
+"""
+
+// Mist at the feet of the falls and low over the ice, as soft discs that face the camera.
+const MIST_VS: str = """
+layout(location=0) in vec4 aAt;
+layout(location=1) in vec4 aHow;
+out vec3 vP; out vec2 vQ; out float vThick; out float vSeed;
+void main(){
+  vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; float a=aHow.y*40.+TIME*.02; vQ=q; vec2 e=vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
+  vP=aAt.xyz+(RIGHT*e.x+UP*e.y*.62)*aAt.w; vThick=aHow.x; vSeed=aHow.y; gl_Position=VP*vec4(vP,1.);
+}
+"""
+const MIST_FS: str = """
+in vec3 vP; in vec2 vQ; in float vThick; in float vSeed; out vec4 o;
+uniform highp sampler2D uDepth;
+void main(){
+  float r=dot(vQ,vQ); if(r>1.||UNDER>.5) discard; float dist=length(vP);
+  float behind=depthOf(textureLod(uDepth,gl_FragCoord.xy/SIZE,0.).r)/max(dot(vP/dist,FWD),1e-3), soft=sat((behind-dist)*.22)*smoothstep(3.,14.,dist);
+  float a=texture(uGrain,vec3(vQ*.23+vSeed,vSeed*3.+TIME*.012)).a, b=texture(uGrain,vec3(vQ*.55-vSeed,vSeed+TIME*.02)).a;
+  float much=smoothstep(.30,.75,a*.7+b*.35)*(1.-r)*(1.-r)*vThick*soft; if(much<.004) discard;
+  vec3 c=mix(vec3(.34,.42,.62),vec3(.74,.46,.46),pow(sat(dot(normalize(vP.xz),normalize(SUN.xz))),3.)*.7);
+  o=vec4(through(c,vP),1.)*much;
+}
+"""
+
+// Snow in the air: flakes in a box that travels with the camera.
+const FLAKE_VS: str = """
+out vec2 vQ; out float vMuch;
+float h1(float n){ return fract(sin(n*12.9898)*43758.547); }
+void main(){
+  float id=float(gl_InstanceID); vec3 seed=vec3(h1(id+.1),h1(id+.37),h1(id+.71)), box=vec3(26.,15.,26.);
+  vec3 fall=vec3(.75,-.62-.35*seed.x,.42)*TIME+vec3(sin(TIME*.8+id),0.,cos(TIME*.7+id*1.3))*.28;
+  vec3 p=mod(seed*box+fall-EYE,box)-box*.5; float d=length(p), wide=max(.011+.013*seed.y,d/PX*.75);
+  vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vQ=q; vMuch=smoothstep(13.,8.,d)*smoothstep(.5,1.6,d)*min(1.,(.011+.013*seed.y)/(d/PX*.75)*1.2)*(UNDER>.5?0.:1.);
+  gl_Position=VP*vec4(p+(RIGHT*q.x+UP*q.y)*wide,1.);
+}
+"""
+const FLAKE_FS: str = """
+in vec2 vQ; in float vMuch; out vec4 o;
+void main(){ float r=dot(vQ,vQ); if(r>1.) discard; o=vec4(.78,.84,1.,1.)*(1.-r)*vMuch*.85; }
+"""
+
+const COPY_FS: str = """
+in vec2 uv; out vec4 o; uniform sampler2D uScene;
+void main(){ vec2 p=1.5/SIZE; vec3 c=vec3(0.); for(int i=0;i<4;i++) c+=min(textureLod(uScene,uv+vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*p,0.).rgb,vec3(6.)); o=vec4(c*.25,1.); }
+"""
+
+const GRADE_FS: str = """
+in vec2 uv; out vec4 o;
+uniform sampler2D uScene;
+uniform sampler2D uGlow;
+uniform highp sampler2D uDepth;
+uniform float uClear;
+// How the picture is developed, in numbers: exposure, contrast, strength of the glow, how much the darks are tinted; their tint; and
+// how dark the corners are.
+const vec4 GRADE=vec4(1.12,1.05,.42,1.);
+const vec3 TINT=vec3(.002,.004,.014);
+const float VEIL=.34;
+void main(){
+  vec4 had=textureLod(uScene,uv,0.); vec3 c=had.rgb;
+  vec3 g=(textureLod(uGlow,uv,1.).rgb+textureLod(uGlow,uv,2.5).rgb+textureLod(uGlow,uv,4.).rgb)*.3333;
+  c+=max(g-vec3(.60),0.)*GRADE.z;
+  c*=GRADE.x; c=mix(c,c+TINT*exp(-dot(c,vec3(9.))),GRADE.w); c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
+  c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.06); c=mix(vec3(.45),c,GRADE.y);
+  vec2 e=uv-.5; c*=1.-dot(e,e)*VEIL*(1.-uClear);
+  c+=(hash(gl_FragCoord.xy+TIME)-.5)/255.;
+  float a=uClear>.5?had.a:1.; o=vec4(clamp(c,0.,1.)*a,a);
+}
+"""
+
+/// The text of a shader by its number, as host.ts asks for them.
+pub fn shader(id: u32) -> str {
+    let head = "#version 300 es\n"
+    match id {
+        0 => "$head$COMMON\n$SOLID_VS",
+        1 => "$head$COMMON\n$CRACKS\n$SOLID_FS",
+        2 => "$head#define FADE\n$COMMON\n$CRACKS\n$SOLID_FS",
+        3 => "$head$COMMON\n$FULL_VS",
+        4 => "$head$COMMON\n$SKY",
+        5 => "$head$COMMON\n$SKY_FS",
+        6 => "$head$COMMON\n$WATER_VS",
+        7 => "$head$COMMON\n$MIRROR\n$WATER_FS",
+        8 => "$head$COMMON\n$GLAZE_VS",
+        9 => "$head$COMMON\n$CRACKS\n$MIRROR\n$GLAZE_FS",
+        10 => "$head$COMMON\n$MIST_VS",
+        11 => "$head$COMMON\n$MIST_FS",
+        12 => "$head$COMMON\n$COPY_FS",
+        13 => "$head$COMMON\n$GRADE_FS",
+        14 => "$head$COMMON\n$LIGHTS",
+        15 => "$head$COMMON\n$FLAKE_VS",
+        16 => "$head$COMMON\n$FLAKE_FS",
+        _ => "",
+    }
+}

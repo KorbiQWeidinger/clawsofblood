@@ -7,4 +7,4 @@ mkdir -p "$out" ../../../build
 ../../../scripts.sh compile
 blood build joltlynx_moves.root -o ../../../build/joltlynx_moves.wasm --emit cdylib --target wasm32-unknown-unknown
 (cd .. && blood build joltlynx.root -o ../../build/joltlynx.wasm --emit cdylib --target wasm32-unknown-unknown)
-blood run joltlynx_moves.bundle.main -- "$out/index.html"
+cd ../../evolutions && blood run evolutions.bundle.main -- moves "$out/index.html" Joltlynx joltlynx hoozap/moves/bolt joltlynx/moves/spark joltlynx/moves/moves

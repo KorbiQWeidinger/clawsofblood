@@ -119,7 +119,7 @@ pub fn large_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> {
 }
 
 /// One line for each small thing: its asset, and how many metres lie between two chances for it to stand somewhere.
-priv const LOTS: [(u32, f64); 10] = [(BOULDER, 7.0), (CLAM, 15.0), (TABLE, 4.4), (BRAIN_CORAL, 3.6), (SPONGES, 3.4), (FAN, 3.0), (ANTLERS, 2.5), (SEA_GRASS, 1.35), (DUNE_GRASS, 1.25), (PEBBLE, 3.2)]
+priv const LOTS: [(u32, f64); 12] = [(BOULDER, BOULDERS), (CLAM, 15.0), (TABLE, 4.0), (BRAIN_CORAL, 3.3), (SPONGES, 3.2), (FAN, 2.9), (ANTLERS, 2.4), (KELP, 3.1), (SHORE_CORAL, 2.0), (SEA_GRASS, 1.35), (DUNE_GRASS, 1.25), (PEBBLE, 3.2)]
 
 /// Before the ground is looked at: whether a colony of this kind is here at all. `roll` is the lot of this chance, 0 to 1.
 priv fn colony(kind: u32, x: f64, z: f64, roll: f32) -> bool {
@@ -130,7 +130,15 @@ priv fn colony(kind: u32, x: f64, z: f64, roll: f32) -> bool {
         SEA_GRASS => n > 0.12 + 0.5 * roll * roll,
         DUNE_GRASS => n > 0.05 + 0.5 * roll,
         PEBBLE => roll < 0.35 + 0.8 * n,
-        _ => roll < 0.42 + 0.9 * n,
+        // Above water it grows in clumps of its own, at wet rock.
+        SHORE_CORAL => n > 0.10 && roll < 0.30 + 1.5 * n,
+        // Kelp is a fringe: where the ground suits it, it stands in a row.
+        KELP => roll < 0.8,
+        // Everything of the reef shares its thickets: a patch of all kinds together, then bare sand.
+        _ => {
+            let reef = noise2(x / 15.0, z / 15.0, WORLD + 800)
+            reef > 0.04 && roll < 0.30 + 1.5 * reef + 0.4 * n
+        },
     }
 }
 
@@ -150,6 +158,10 @@ priv fn wants(kind: u32, g: Ground, off: f32, roll: f32) -> bool {
         // Deeper down live those that eat what drifts by.
         SPONGES => wet && g.y > -26.0 && g.y < -4.5 && g.rock > 0.25,
         FAN => wet && g.y < -2.4 && g.y > -24.0 && (g.hole > -3.5 && g.hole < 2.0 || g.y < -5.5 && g.rock > 0.5),
+        // Kelp needs depth for its length and a current: the lower reef and the rims of the holes.
+        KELP => wet && g.y < -5.6 && g.y > -20.0 && (g.rock > 0.4 && roll < 0.22 || g.hole > -4.0 && g.hole < 1.5),
+        // Rock that spray keeps wet: the flanks and rims of the islands and the stones of the shore, never the ways.
+        SHORE_CORAL => !g.pool && off > 4.5 && (g.rock > 0.6 && g.y > 0.25 && g.y < 11.0 || splashed),
         SEA_GRASS => wet && g.y > -7.5 && g.y < -1.4 && g.rock < 0.25,
         // Dry sand, beside the way and not on it.
         DUNE_GRASS => g.y > 0.45 && g.rock < 0.25 && off > 1.9 && off < 9.0,
@@ -161,47 +173,73 @@ priv fn wants(kind: u32, g: Ground, off: f32, roll: f32) -> bool {
 /// Everything smaller whose middle lies in a rectangle.
 pub fn small_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Stand> { chosen(x0, z0, x1, z1, false) }
 
+/// What the lot of one field of a kind's grid gives, before trees and rocks claim their room.
+priv fn Land.lot(l: Land, kind: u32, apart: f64, i: i64, j: i64) -> Option<Stand> {
+    let s = WORLD + 900 + kind * 11
+    let x = (i.to_f64() + rnd(i, j, s).to_f64()) * apart
+    let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
+    let roll = rnd(i, j, s + 2)
+    if !colony(kind, x, z, roll) { return .None }
+    let g = l.ground(x, z)
+    if !wants(kind, g, l.way(x, z), roll) { return .None }
+    let k = hash(i, j, s + 3)
+    let size = if kind == SHORE_CORAL { 0.55 + 1.0 * rnd(i, j, s + 4) * rnd(i, j, s + 5) } else { 0.7 + 0.6 * rnd(i, j, s + 4) }
+    let foot = match kind {
+        BOULDER => 0.8,
+        TABLE | BRAIN_CORAL | CLAM => 0.45,
+        _ => 0.15,
+    }
+    // On a wall there is no footing.
+    let y = l.footing(x, z, foot * size)
+    if g.y - y > 0.9 * foot * size + 0.25 && kind != FAN { return .None }
+    // A sea fan may stand on the wall of a hole, but its foot has to show.
+    if g.y - y > 1.4 { return .None }
+    .Some(Stand { shape: kind * 10000 + 1 + (k & 1023) % versions(kind), x, y, z, turn: (k >> 10 & 1023).to_f32() / 163.0, size, tint: (k >> 20 & 255).to_f32() / 255.0 })
+}
+
+/// How many metres lie between two chances for a boulder.
+priv const BOULDERS: f64 = 5.6
+
 priv fn chosen(x0: f64, z0: f64, x1: f64, z1: f64, firm: bool) -> Vec<Stand> {
     let out: Vec<Stand> = []
-    let l = Land.near(x0 - 4.0, z0 - 4.0, x1 + 4.0, z1 + 4.0)
+    let l = Land.near(x0 - 12.0, z0 - 12.0, x1 + 12.0, z1 + 12.0)
     let tall = large_in(x0 - 14.0, z0 - 14.0, x1 + 14.0, z1 + 14.0)
     for (kind, apart) in LOTS {
         if firm && kind != BOULDER && kind != BRAIN_CORAL && kind != CLAM { continue }
-        let s = WORLD + 900 + kind * 11
-        let many = versions(kind)
         for j in std.f64.floor(z0 / apart).to_i64()..=std.f64.floor(z1 / apart).to_i64() {
             for i in std.f64.floor(x0 / apart).to_i64()..=std.f64.floor(x1 / apart).to_i64() {
-                let x = (i.to_f64() + rnd(i, j, s).to_f64()) * apart
-                let z = (j.to_f64() + rnd(i, j, s + 1).to_f64()) * apart
-                if x < x0 || x >= x1 || z < z0 || z >= z1 { continue }
-                let roll = rnd(i, j, s + 2)
-                if !colony(kind, x, z, roll) { continue }
-                let g = l.ground(x, z)
-                if !wants(kind, g, l.way(x, z), roll) { continue }
-                let free = true
-                for t in tall {
-                    let dx = (t.x - x).to_f32()
-                    let dz = (t.z - z).to_f32()
-                    let keep = match t.shape / 10000 {
-                        TREE => 5.0,
-                        SMALL_TREE => 1.8,
-                        SPIRAL => 3.6,
-                        _ => breadth(t.shape / 10000, t.shape % 10000) * 1.3,
+                if l.lot(kind, apart, i, j) is .Some(p) {
+                    if p.x < x0 || p.x >= x1 || p.z < z0 || p.z >= z1 { continue }
+                    let free = true
+                    for t in tall {
+                        let dx = (t.x - p.x).to_f32()
+                        let dz = (t.z - p.z).to_f32()
+                        let keep = match t.shape / 10000 {
+                            TREE => 5.0,
+                            SMALL_TREE => 1.8,
+                            SPIRAL => 3.6,
+                            _ => breadth(t.shape / 10000, t.shape % 10000) * 1.3,
+                        }
+                        if dx * dx + dz * dz < keep * keep { free = false }
                     }
-                    if dx * dx + dz * dz < keep * keep { free = false }
+                    // Coral of the shore does not grow through a boulder. It asks the boulders' own lots, so the answer
+                    // is the same however the world is cut.
+                    if kind == SHORE_CORAL && free {
+                        let bi = std.f64.floor(p.x / BOULDERS).to_i64()
+                        let bj = std.f64.floor(p.z / BOULDERS).to_i64()
+                        for dj in -1..=1i64 {
+                            for di in -1..=1i64 {
+                                if l.lot(BOULDER, BOULDERS, bi + di, bj + dj) is .Some(b) {
+                                    let dx = (b.x - p.x).to_f32()
+                                    let dz = (b.z - p.z).to_f32()
+                                    let keep = 1.5 * b.size + 0.4
+                                    if dx * dx + dz * dz < keep * keep { free = false }
+                                }
+                            }
+                        }
+                    }
+                    if free { out.push(p) }
                 }
-                if !free { continue }
-                let k = hash(i, j, s + 3)
-                let size = 0.7 + 0.6 * rnd(i, j, s + 4)
-                let foot = match kind {
-                    BOULDER => 0.8,
-                    TABLE | BRAIN_CORAL | CLAM => 0.45,
-                    _ => 0.15,
-                }
-                // On a wall there is no footing.
-                let y = l.footing(x, z, foot * size)
-                if g.y - y > 0.9 * foot * size + 0.25 && kind != FAN { continue }
-                out.push(Stand { shape: kind * 10000 + 1 + (k & 1023) % many, x, y, z, turn: (k >> 10 & 1023).to_f32() / 163.0, size, tint: (k >> 20 & 255).to_f32() / 255.0 })
             }
         }
     }
