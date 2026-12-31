@@ -5,7 +5,8 @@ namespace joltlynx_moves
 /// What `see` writes. First how it is placed:
 ///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
 ///     5 speed   6 metres above the ground   7 how fast it rises   8 on: 0 ground, 1 leaping, 2 a trunk   9, 10 where it is
-///     11 which way the picture looks   12 the height of the ground   13 to 15 free
+///     11 which way the picture looks   12 the height of the ground
+///     13 how many attacks have begun   14 how often a ball went off   15 free
 /// From `POSED` on the pose, then its own attacks and the ball, see `Strikes.show`; the trunk, its middle, radius and top; how many
 /// parts the shared attacks have and how many crystals there are; the parts, as `Attack.show` of Hoozap's moves writes them; and the
 /// crystals, as his `Target.show` does. Heights are seen from the middle of the picture's ground, places from below the lynx, turned so
@@ -38,6 +39,8 @@ pub struct Show {
     many: u64 = 0
     /// Counts the rounds of an attack.
     rounds: u32 = 0
+    begun: u32 = 0
+    bursts: u32 = 0
     view: f32 = 0.0
     high: f32 = 0.0
 }
@@ -166,6 +169,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
             if good {
                 s.strikes = k
                 s.lynx = l
+                s.begun += 1
                 break
             }
             s.strikes.count += 1
@@ -181,6 +185,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
     }
     let left = s.strikes.step(mut s.lynx, near, dt)
     s.lynx.step(Wish {}, near, left)
+    let quiet = s.strikes.orb.burst < 0.0
     for i in 0..s.many {
         s.gems[i].step(dt)
         match s.strikes.strike(mut s.gems[i].life) {
@@ -192,6 +197,7 @@ priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
             .Nothing => {}
         }
     }
+    if quiet && s.strikes.orb.burst >= 0.0 { s.bursts += 1 }
 }
 
 pub fn Show.write(s: Show, mut out: [f32]) {
@@ -199,7 +205,7 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     let sees: [f32; 16] = [
         UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32() - s.high, s.pose.blink, s.pose.charge, if l.on == .Trunk { l.rise.abs() } else { l.speed },
         l.y.to_f32(), l.rise, match l.on { .Ground => 0.0, .Leap => 1.0, .Trunk => 2.0 }, (l.x % 4096.0).to_f32(), (l.z % 4096.0).to_f32(), s.view,
-        -s.high, 0.0, 0.0, 0.0,
+        -s.high, s.begun.to_f32(), s.bursts.to_f32(), 0.0,
     ]
     for i in 0..16 { out[i] = sees[i] }
     for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }

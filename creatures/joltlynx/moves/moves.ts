@@ -18,12 +18,16 @@ declare const LYNX_MOVES: string;
     // Mirrored in show.blood.
     const [POSED, OWN, TREE, COUNTS, LENT, GEMS, SEEN] = [16, 52, 104, 108, 110, 390, 417], at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const form = await Form(gl, 'joltlynx'), spark = Spark(gl, text), bolt = Bolt(gl, programOf(gl, text(10), text(11)).p), seed = Number(/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('seed') ?? '')?.[0] ?? 0), it = form.grow(seed), kin = form.kin(seed);
-    let now = LIST[1], id = 0n, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
+    /** What its own attacks sound like, by their number in book.blood, and the ball when it goes off. The ones it shares with Hoozap are in bolt.ts. */
+    const OWN_CRIES: Record<number, string> = { 48: 'lynx.claws', 49: 'lynx.pounce', 50: 'lynx.orb' }, BURST = 'lynx.orb-burst';
+    let now = LIST[1], id = 0n, begun = 0, bursts = 0, slow = false, last = 0, clock = 0, seen: Float32Array = new Float32Array(SEEN);
     const start = (key: string | null) => {
       now = LIST.find(m => m.key === key) ?? LIST[1];
       if (id) x.joltlynx_moves_end(id);
       id = now.id === undefined ? 0n : x.joltlynx_moves_start(now.id);
       if (now.id !== undefined && !id) throw Error('the move could not start');
+      begun = bursts = 0;
+      const kind = (now.id ?? 0) - 100, name = OWN_CRIES[kind] ?? CRIES[kind]; if (name) window.Sound?.prepare(name); if (kind === 50) window.Sound?.prepare(BURST);
     };
     const go = (dt: number) => {
       const t = dt * (slow ? .25 : 1); clock += t; if (!id) { seen = new Float32Array(SEEN); seen[0] = .3; return; }
@@ -31,13 +35,18 @@ declare const LYNX_MOVES: string;
       for (let left = t; left > 0; left -= .1) x.joltlynx_moves_go(id, Math.min(left, .1));
       if (!x.joltlynx_moves_see(id, at, SEEN)) throw Error('the move is gone');
       seen = new Float32Array(x.memory.buffer, at, SEEN).slice();
+      // In slow motion a sound would run ahead of what is seen.
+      const quiet = slow || Inspect.held, kind = (now.id ?? 0) - 100;
+      if (seen[13] !== begun) { begun = seen[13]; if (!quiet) { if (OWN_CRIES[kind]) window.Sound?.play(OWN_CRIES[kind]); else cry(kind); } }
+      if (seen[14] !== bursts) { bursts = seen[14]; if (!quiet) window.Sound?.play(BURST); }
     };
     const home = { yaw: .75, pitch: .16, far: 5.4, focus: [0, 0, 0] as Vec3 };
-    /** For what needs more room: how much further away the camera stands, how far ahead of the lynx it looks, in metres, and how far round it goes. */
-    const STEPS_BACK: Record<string, [far: number, ahead: number, round?: number]> = { climb: [1.6, 0, 1.75], 'spark-claws': [2.2, 2.9, .4], 'branch-pounce': [2, 1, .3], 'tail-orb': [2.3, 2.9, .4], 'storm-burst': [2, 0], 'lightning-strike': [2.1, 2.5, .4], 'static-shield': [1.9, 2.1, .3], 'chain-lightning': [2.6, 3.7, .4] };
+    /** For what needs more room: how much further away the camera stands, how far ahead of the lynx it looks, in metres, and how far round it goes.
+     *  In an upright picture it stands behind the lynx, so that whoever is ahead of it is seen too. */
+    const STEPS_BACK: Record<string, [far: number, ahead: number, round?: number]> = { leap: [1.4, 0], climb: [1.6, 0, 1.75], 'spark-claws': [2.2, 3.1, .5], 'branch-pounce': [2.2, 1.2, .4], 'tail-orb': [2.5, 3.6, .5], 'storm-burst': [2.2, 0], 'lightning-strike': [2.3, 2.6, .5], 'static-shield': [2.1, 2.3, .5], 'chain-lightning': [2.8, 3.8, .5] };
     // `free` is the part of the picture above the buttons, in whose middle it moves.
     const draw = (view: View, w: number, h: number, free = 1) => {
-      const [wide, ahead, round = 0] = STEPS_BACK[now.key] ?? [1, 0], far = view.far * wide / Math.max(.75, free);
+      const [wide, ahead, side = 0] = STEPS_BACK[now.key] ?? [1, 0], round = side && w < h ? 1.75 : side, far = view.far * wide * (side && w < h ? .82 : 1) / Math.max(.75, free);
       const l = lensAt(view.yaw + round, Math.max(.02, view.pitch), far, [view.focus[0], view.focus[1] + .52 + seen[2] * .5, view.focus[2] + ahead], w, h, 1 - free);
       const s = standing(seen[0]); s[Stance.lift] = seen[2]; s[Stance.yaw] = seen[1]; s[Stance.blink] = seen[3]; s[Stance.charge] = view.charge || seen[4]; s.set(seen.subarray(POSED, POSED + 36), Stance.rig);
       const scene: Glade = { lens: l.lens, eye: l.eye, kin, clock, high: h, ground: seen[12], at: [seen[9], seen[10], seen[11]], tree: seen.subarray(TREE, COUNTS), own: seen.subarray(OWN, TREE) };

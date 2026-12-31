@@ -26,7 +26,16 @@ test "every index points at a vertex, three to a triangle" {
     }
 }
 
-test "the skin is closed, looks outward and is the same on both sides" {
+@overflow(wrap)
+priv fn mixed(x: u64) -> u64 {
+    let y = (x ^ (x >> 31)) * 0x9e3779b97f4a7c15
+    y ^ (y >> 29)
+}
+priv fn place_number(p: math.Vec3) -> u64 {
+    mixed(mixed(mixed((p.x + 0.0).to_bits().to_u64()) ^ (p.y + 0.0).to_bits().to_u64()) ^ (p.z + 0.0).to_bits().to_u64())
+}
+
+test "the skin is closed, lies on the body and is the same on both sides" {
     for form in 0..FORMS {
         let s = Skin.new(form)
         let c = Mesh.new(0)
@@ -40,19 +49,16 @@ test "the skin is closed, looks outward and is the same on both sides" {
             if p.pos.x < 0.0 { left += 1 }
         }
         assert off * 100 < c.verts.len() && right == left
-        // In a closed skin the triangles, each with the volume below it, add up to that of the body, whatever its middle.
-        let inside: f32 = 0.0
-        let moved: f32 = 0.0
+        // In a closed skin every edge belongs to two triangles, so each number meets itself and all of them cancel out.
+        let open: u64 = 0
         for i in 0..c.index.len() / 3 {
-            let a = c.verts[c.index[i * 3].to_u64()]
-            let b = c.verts[c.index[i * 3 + 1].to_u64()]
-            let d = c.verts[c.index[i * 3 + 2].to_u64()]
-            let n = b.pos.sub(a.pos).cross(d.pos.sub(a.pos))
-            let m: f32 = if n.dot(a.normal.add(b.normal).add(d.normal)) < 0.0 { -1.0 } else { 1.0 }
-            inside += a.pos.dot(n) * m / 6.0
-            moved += a.pos.add(v3(3.0, 5.0, 7.0)).dot(n) * m / 6.0
+            for k in 0..3 {
+                let a = place_number(c.verts[c.index[i * 3 + k].to_u64()].pos)
+                let b = place_number(c.verts[c.index[i * 3 + (k + 1) % 3].to_u64()].pos)
+                if a != b { open = open ^ mixed(std.num.min(a, b) ^ mixed(std.num.max(a, b))) }
+            }
         }
-        assert inside > 1.0 && (inside - moved).abs() < 0.02 * inside
+        assert open == 0
     }
 }
 

@@ -58,6 +58,22 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
+      title: 'Spark Claws', word: 'spark-claws', kind: 'Joltlynx', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Three rips', 'Three quick rips of lightning from left to right, and a snap where each lands.']],
+    },
+    {
+      title: 'Branch Pounce', word: 'branch-pounce', kind: 'Joltlynx', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Heavy paws', 'A short snarl, air that rushes past, and paws that land in a ring of sparks.']],
+    },
+    {
+      title: 'Tail Orb', word: 'tail-orb', kind: 'Joltlynx', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Waiting hum', 'The ball sings on its way, touches down like a small bell and then hums.']],
+    },
+    {
+      title: 'Tail Orb goes off', word: 'tail-orb-burst', kind: 'Joltlynx', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Snap', 'A hard snap, a tone that falls away, and a crackle that runs outward.']],
+    },
+    {
       title: 'Waterfall', word: 'waterfall', kind: 'Voltwood', first: 10, loop: true, about: 'Right beside it. In the forest it gets quieter and duller with distance.', as: { strength: 1, metres: 0 },
       options: [['Silver thread', 'A thin, bright rush with single drops that land in the pool.']],
     },

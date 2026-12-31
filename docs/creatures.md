@@ -146,6 +146,16 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
+## A creature that climbs
+
+Joltlynx (`creatures/joltlynx/`) is not in the game yet. Its `moves/` know no biome: `Around` tells them the ground, the free way and the nearest trunk.
+
+- **Fur is skin, not hair.** The coat is painted on the skin in fine strokes. Only the ruff, the ear tufts and the locks at the tail are flat locks of triangles that lie close to the body, so nothing looks like loose strands.
+- **`travel.blood`** has three ways to be: on the ground, in a leap, on a trunk. Running into a trunk grips it, a leap lets go of it. In a leap it can be steered only a little.
+- **A paw that stands never slides.** The steps follow from the way the lynx has gone, not from time.
+- **Shared attacks are taken, not copied.** `Strikes` in `attack.blood` holds the three of its own and one `Strikes` of Hoozap's moves for the rest; `Lynx.as_bird` hands the lynx over to it. `book.blood` lists all seven.
+- **The ball of the Tail Orb outlives its attack** and lies in the world on its own (`Orb`). Whoever comes near sets it off.
+
 ## Attacks
 
 `attack.blood` holds the rules of one attack, next to the flight and as ignorant of the world. `strikes.blood` holds all attacks of one fighter, and turns two buttons into four attacks. `book.blood` is the book of all there are: number, type, level, cost, damage, reach and times. A player and a computer use it in the same way.
