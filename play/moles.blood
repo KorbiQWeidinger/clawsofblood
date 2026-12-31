@@ -163,6 +163,8 @@ pub fn dug_way(at: [f64; 3], yaw: f32, want: f32, mut floor: Floor, wood: Wood) 
     let end = dug_up(mut floor, wood, at[0] + (s * far).to_f64(), y, at[2] - (c * far).to_f64())
     // His soles may still be on their way to the ground here. Until he goes under, they get there.
     let here = floor.lies(wood.above, at[0], at[1].to_f32(), at[2], magmole_moves.MAGMOLE.wade)
+    // He has just stepped over an edge and is about to fall.
+    if !here.some || here.top() < at[1].to_f32() - FALLS_FROM { return .None }
     let by = math.Vec3.new(s * far, end.height - here.top(), -c * far)
     let d = std.f32.max(by.length(), 0.01)
     .Some((by.scale(1.0 / d), d))
@@ -175,7 +177,8 @@ priv fn dug_up(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.Sp
     let s = felt(mut floor, wood, x, y, z)
     // On a stump, a low pillar or a root he can't stand.
     if wood.seat(x, y + SEES_UP, z) is .Some(high) { if high > s.height - 0.1 { s.solid = true } }
-    if wood.root(x, y + SEES_UP, z) is .Some(high) { if (high - s.height).abs() < 0.1 { s.solid = true } }
+    // From too high up a root is not found.
+    for from in [y, y + SEES_UP] { if wood.root(x, from, z) is .Some(high) { if (high - s.height).abs() < 0.1 { s.solid = true } } }
     s
 }
 
