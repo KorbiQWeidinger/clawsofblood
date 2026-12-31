@@ -105,7 +105,10 @@ pub fn hang(id: u64, dt: f32, aspect: f32) -> u32 {
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         f.aspect = aspect
         f.bird.speed = 8.0 * f.bird.swift
-        f.pose.follow(f.bird, hoozap_moves.Wish { turn: 0.0, climb: 0.0, flap: 0.0, dive: 0.0 }, std.f32.clamp(dt, 0.0, 0.05))
+        if walks(f.bird) {
+            f.limbs.hover(f.bird, 0.7, std.f32.clamp(dt, 0.0, 0.05))
+            f.limbs.pose(mut f.pose, f.bird)
+        } else { f.pose.follow(f.bird, hoozap_moves.Wish { turn: 0.0, climb: 0.0, flap: 0.0, dive: 0.0 }, std.f32.clamp(dt, 0.0, 0.05)) }
         f.camera.follow(f.bird, [0.0, 0.0], aspect, 0.0)
         swung(mut f.camera, f.bird, f.swing)
         keep_clear(mut f, dt)

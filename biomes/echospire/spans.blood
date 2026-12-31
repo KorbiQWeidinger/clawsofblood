@@ -49,20 +49,31 @@ priv fn grown(mx: f64, mz: f64, c: Line, seed: u32) -> Option<Bridge> {
     for rim in (if seed % 5 < 3 { [42.6f32, 33.2] } else { [33.2f32, 42.6] }) {
         let far: [f32; 2] = [0.0; 2]
         let y: [f32; 2] = [0.0; 2]
+        let walls: u32 = 0
         for k in 0..2u64 {
             let side: f32 = if k == 0 { -1.0 } else { 1.0 }
             let d: f32 = 6.0
-            while d < 50.0 && lie_of(mx + (c.gx * side * d).to_f64(), mz + (c.gz * side * d).to_f64(), []).f < rim { d += 0.9 }
-            far[k] = d + 1.5
+            // Not on a rib that stands out from the wall, but where the wall itself is.
+            let held: u32 = 0
+            while d < 50.0 && held < 3 {
+                held = if lie_of(mx + (c.gx * side * d).to_f64(), mz + (c.gz * side * d).to_f64(), []).f < rim { 0 } else { held + 1 }
+                d += 0.9
+            }
+            if held == 3 { walls += 1 }
+            far[k] = d - 0.3
             y[k] = land(mx + (c.gx * side * far[k]).to_f64(), mz + (c.gz * side * far[k]).to_f64())
         }
-        if (y[0] - y[1]).abs() > 6.0 || far[0] > 51.0 || far[1] > 51.0 || far[0] + far[1] > 86.0 { continue }
+        if (y[0] - y[1]).abs() > 6.0 || walls < 2 || far[0] + far[1] > 86.0 { continue }
         let b = Bridge {
             ax: mx - (c.gx * far[0]).to_f64(), az: mz - (c.gz * far[0]).to_f64(), bx: mx + (c.gx * far[1]).to_f64(), bz: mz + (c.gz * far[1]).to_f64(),
             ya: y[0], yb: y[1], wide: 2.3 + 1.6 * (seed % 101).to_f32() / 101.0, seed,
         }
-        // Nothing stands in its way.
+        // Its ends lie on the ground, and nothing stands in its way.
         let fits = true
+        for u in [0.02f32, 0.98] {
+            let (px, pz) = b.at(u)
+            if (land(px, pz) - b.deck(u)).abs() > 2.5 { fits = false }
+        }
         for k in 2..9 {
             let u = k.to_f32() / 10.0
             let (px, pz) = b.at(u)
@@ -125,7 +136,7 @@ pub fn Bridge.over(b: Bridge, x: f64, z: f64) -> Option<(f32, f32)> {
     let k = v.abs() / b.half(u)
     if k > 1.0 { return .None }
     let y = b.deck(u)
-    .Some((y - 0.9 * std.f32.pow(k, 6.0), y - b.thick(u) * std.f32.sqrt(1.0 - k * k * 0.9)))
+    .Some((y - 0.35 * std.f32.pow(k, 10.0), y - b.thick(u) * std.f32.sqrt(1.0 - k * k * 0.9)))
 }
 
 /// A spring: water breaks out of a crack in a wall and falls into the river below.
@@ -166,7 +177,7 @@ priv fn spring_at(i: i64, j: i64) -> Option<Spring> {
         }
         // It has to reach the water, even though it only falls and never runs.
         if d > 23.0 { continue }
-        let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 1.0 + 1.3 * rnd(i, j, s + 31) }
+        let one = Spring { x: mx + (r.gx * side * d).to_f64(), y, z: mz + (r.gz * side * d).to_f64(), ox: -r.gx * side, oz: -r.gz * side, wide: 2.0 + 1.8 * rnd(i, j, s + 31) }
         let far = d - one.out(y)
         if lie_near(mx + (r.gx * side * far).to_f64(), mz + (r.gz * side * far).to_f64(), near).high() < -0.4 { return .Some(one) }
     }

@@ -121,9 +121,11 @@ pub fn Mesh.blades(mut c: Mesh, s: Skin) {
         let up = ahead.cross(math.Vec3.X)
         let (sn, cs) = std.f32.sin_cos(round_)
         let (root, n) = s.land(at.add(math.Vec3.X.scale(sn * fat)).add(up.scale(cs * fat)))
-        let long = mix(0.78, 1.08, dice(i, 82)) * (1.0 - 0.10 * k.abs())
+        // The middle ones of the top row are a crest that stands higher than the head.
+        let crest: f32 = if row == 0 { 1.0 - 0.45 * k.abs() } else { 0.0 }
+        let long = mix(0.78, 1.08, dice(i, 82)) * (1.0 - 0.10 * k.abs()) * (1.0 + 0.85 * crest)
         // Up and back, and away from the body.
-        let way = unit3(v3(0.55 * sn + 0.16, 0.62 - 0.30 * row.to_f32(), -0.62).add(n.scale(0.30)))
+        let way = unit3(v3((0.55 * sn + 0.16) * (1.0 - 0.55 * crest), 0.62 - 0.30 * row.to_f32() + 0.75 * crest, -0.62 + 0.20 * crest).add(n.scale(0.30)))
         let tip = root.add(way.scale(long))
         for side in 0..2 {
             let on = s.hang(ON_SPINE, root)

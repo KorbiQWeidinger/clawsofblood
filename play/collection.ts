@@ -1,4 +1,4 @@
-// What the player has: the Hoozaps that are theirs, the one worn, and the level. The rules and the way all this is written
+// What the player has: the creatures that are theirs, the one worn, and the level. The rules and the way all this is written
 // down are in play/kept.blood; this file holds it for the page and tells everyone who listens when it changes.
 //
 // All of this is there twice, and nothing goes from one to the other. What happens offline stays on this device, where
@@ -20,25 +20,34 @@ type Power = 0 | 1 | 2 | 3 | 4 | 5;
 /** How strong the player is, see `kept_state` in play/root.blood. `now` is what the game calculates with: most health, most stamina, how much of each comes back in a second, speed in percent, and how much an attack takes compared to level 1. `values` are the same six as the player sees them, `ends` the most they can become. */
 type Strength = { level: number; experience: number; needed: number; points: number; now: number[]; values: number[]; ends: number[] };
 
-/** Hoozaps are named by their numbers. These are never shown to players. */
+/** A creature is named by one number: its species, see beasts.blood, and its seed, from which its look follows. These are never shown to players. Blood takes the lower half of it as the seed. */
+const Beast = { of: (species: number, seed: number) => species * 2 ** 32 + seed, species: (who: number) => Math.floor(who / 2 ** 32), seed: (who: number) => who % 2 ** 32 };
+
 const Collection = (() => {
   const FIRST = 'wildbeat.hoozap', ALONE = 'wildbeat.offline', STATE = 22, listeners: (() => void)[] = [], hold = location.hash === '#hold', trial = Saved.trial, real = WILD && !hold && !trial;
   /** Which of his forms he has right now: what it gives is in his values, see forms.ts. */
   let form = 0;
+  const dressed = new Set<number>(); let ready: (who: number) => Promise<unknown> = async () => {};
   let m: PlayModule | null = null, id = 0n, list: number[] = [], state: Strength = { level: 1, experience: 0, needed: 1, points: 0, now: [], values: [], ends: [] };
   // Who the player is has to be known at once, for the title, long before the rules are there: drawn by chance on the first
   // visit. The device remembers it, because it is a look and no progress. Pictures and tests always begin as the plain one.
-  const seed = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 2 ** 32;
+  const beast = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10 * 2 ** 32;
   const remember = (n: number) => { if (!hold) try { Saved.set(FIRST, String(n)); } catch { /* A page without storage begins as somebody else each time. */ } };
+  /** The species a new player can begin as, one of them by chance. Mirrored in `starts` in play/beasts.blood. */
+  const STARTERS = [0, 2];
   const first = () => {
+    // `?level=30&species=2` in the address of a preview begins as one of that species.
+    if (trial) { const n = Number(new URLSearchParams(location.search).get('species')); if (Number.isInteger(n) && n > 0 && n < 10) return Beast.of(n, 0); }
     if (hold) return 0;
-    try { const n = Saved.get(FIRST); if (n && seed(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
-    const n = crypto.getRandomValues(new Uint32Array(1))[0]; remember(n); return n;
+    try { const n = Saved.get(FIRST); if (n && beast(Number(n))) return Number(n); } catch { /* As on the first visit. */ }
+    const [seed, some] = crypto.getRandomValues(new Uint32Array(2)), n = Beast.of(STARTERS[some % STARTERS.length], seed); remember(n); return n;
   };
   // What each of the two has, written down: offline, online. Empty as long as nothing has happened there.
   const saved = (): number[] => { if (real) try { const n: unknown = JSON.parse(Saved.get(ALONE) ?? '[]'); if (Array.isArray(n) && n.every(v => typeof v === 'number')) return n; } catch { /* Damaged: he begins again. */ } return []; };
   const own = first(), notes = [saved(), [] as number[]]; let side = 0, sealed = false, turning = { from() {}, to() {}, owed() {} }, carried: { number: number; first: number[] | null; note: number[] } | null = null;
-  const wears = () => { const n = notes[side][1]; return seed(n) ? n : own; }; let worn = wears();
+  /** The one worn in a note. Before form 5 all were Hoozaps. */
+  const wornIn = (n: number[]) => { const who = n[0] >= 5 ? Beast.of(n[3], n[1]) : n[1]; return beast(who) ? who : -1; };
+  const wears = () => { const n = wornIn(notes[side]); return n < 0 ? own : n; }; let worn = wears();
   /** Room for `bytes` during one call. */
   const lent = <A, R>(m: PlayModule, bytes: number, use: (at: At<A>) => R) => {
     const size = Math.max(16, bytes), at = (m.blood_alloc(size, 16) >>> 0) as At<A>; if (!at) throw Error('out of memory');
@@ -47,7 +56,7 @@ const Collection = (() => {
   const read = (m: PlayModule) => {
     const n = lent<Float64Array, number>(m, 0, at => m.play_kept_note(id, at, 0));
     const note = notes[side] = lent<Float64Array, number[]>(m, n * 8, at => { m.play_kept_note(id, at, n); return Array.from(new Float64Array(m.memory.buffer, at, n)); });
-    worn = note[1]; list = []; for (let i = 11; i < note.length; i += 3) list.push(note[i]);
+    worn = wornIn(note); list = []; for (let i = 5 + 8 * note[4]; i + 2 < note.length; i += 3) list.push(Beast.of(note[i], note[i + 1]));
     const s = lent<Float32Array, number[]>(m, STATE * 4, at => { m.play_kept_state(id, form, at, STATE); return Array.from(new Float32Array(m.memory.buffer, at, STATE)); });
     state = { level: s[0], experience: s[1], needed: s[2], points: s[3], now: s.slice(4, 10), values: s.slice(10, 16), ends: s.slice(16, 22) };
   };
@@ -56,7 +65,7 @@ const Collection = (() => {
     const old = id, note = notes[side];
     // Written by a later version of the game: it stays as it is, and what happens here now is not kept.
     sealed = lent<Float64Array, boolean>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_newer(at, note.length) === 1; });
-    id = trial && !note.length ? module.play_kept_try(worn, trial) : lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, worn); });
+    id = trial && !note.length ? module.play_kept_try(Beast.species(worn), Beast.seed(worn), trial) : lent<Float64Array, bigint>(module, note.length * 8, at => { new Float64Array(module.memory.buffer, at, note.length).set(note); return module.play_kept_open(at, note.length, Beast.species(worn), Beast.seed(worn)); });
     if (!id) { id = old; throw Error('no room for the collection'); } if (old) module.play_kept_close(old);
     m = module; keep();
   };
@@ -68,13 +77,17 @@ const Collection = (() => {
   return {
     /** All that are there, the first one first. */
     list: () => [...list], worn: () => worn, strength: () => state,
-    /** Changes to the look of one of them. False when he is not there, or in a fight. */
-    wear(seed: number) { if (Fights.on || !m || !m.play_kept_wear(id, seed)) return false; keep(); return true; },
-    /** The player has beaten a wild one, or another player: that Hoozap is theirs now, and it counts as experience. */
-    beat(seed: number, level: number, person = false) { if (!m) return; m.play_kept_beat(id, seed, level, person ? 1 : 0, Date.now()); keep(); },
-    /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. Who the player is from now on is `worn`. Returns the one who is gone, below 0 if nobody. */
-    lose(met: (seed: number) => number) {
-      if (!m) return -1; const n = list.length, left = list, gone = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, Date.now()); });
+    /** What has to be there before he can be one of another species: he has its strength and its attacks at once. */
+    dresses(f: typeof ready) { ready = f; },
+    /** Changes to another one of them. False when it is not there, or in a fight. */
+    wear(who: number): boolean { if (Beast.species(who) !== Beast.species(worn) && !dressed.has(Beast.species(who))) { if (!Fights.on) void ready(who).then(() => { dressed.add(Beast.species(who)); this.wear(who); }, e => console.error('not loaded', e)); return false; } if (Fights.on || !m || !m.play_kept_wear(id, Beast.species(who), Beast.seed(who))) return false; keep(); remember(who); return true; },
+    /** The level he has with a species. */
+    levelOf: (species: number) => m ? m.play_kept_level(id, species) : 1,
+    /** The player has beaten a wild one, or another player: that one is theirs now, and it counts as experience. */
+    beat(who: number, level: number, person = false) { if (!m) return; m.play_kept_beat(id, Beast.species(who), Beast.seed(who), level, person ? 1 : 0, Date.now()); keep(); },
+    /** The player has died and loses one, by chance. `met` says how often one that looks like this is met. It is one of the species he is. Who the player is from now on is `worn`. Returns the one who is gone, below 0 if nobody. */
+    lose(met: (who: number) => number) {
+      if (!m) return -1; const n = list.length, left = list, species = Beast.species(worn), seed = lent<Float32Array, number>(m, n * 4, at => { new Float32Array(m!.memory.buffer, at, n).set(left.map(met)); return m!.play_kept_lose(id, at, n, Date.now()); }), gone = seed < 0 ? -1 : Beast.of(species, seed);
       keep(); if (side && !sealed && !left.includes(worn)) remember(worn);
       if (side && real && !sealed && (Together.links || Helper.up)) try { Saved.set(OWED, `${notes[1][2]} ${n}`); } catch { /* As above. */ }
       return gone;
@@ -83,7 +96,7 @@ const Collection = (() => {
     spend(on: Power) { if (!m || !m.play_kept_spend(id, on)) return false; keep(); return true; },
     /** Everything he has online, as others keep it, and back again. */
     note: () => [...notes[1]], take(note: number[]) {
-      notes[1] = [...note]; if (seed(note[1])) remember(note[1]); if (!side) return; worn = wears(); if (!m) return; begin(m); settle();
+      notes[1] = [...note]; if (wornIn(note) >= 0) remember(wornIn(note)); if (!side) return; worn = wears(); if (!m) return; begin(m); settle();
     },
     /** The same for when the page is loaded again: also what nobody has signed yet, on top of which stone that is, and what
      * a new player began with. With an argument it is what the page before had. */

@@ -39,6 +39,16 @@ Older versions, such as the particle Hoozap, are in `earlier/`. Nothing builds o
 
 All creatures use these records. Hoozap still has a `Wish` of his own, and `creatures/hoozap/moves/elements.blood` keeps the old names of the elements until `play/` uses the new ones.
 
+## Into the game
+
+Everybody in the game is a `Bird` of `creatures/hoozap/moves/`: that is the body all rules know, with place, speed, stamina and `form`, the number of the creature counted from 0. What a family does differently stands in `play/`:
+
+- **`beasts.blood`** is the list of families: which exist, what a form gives, the facts of any attack, which attacks somebody of a level has, who can begin as it.
+- **`limbs.blood`** moves everybody without wings: it asks the family's own body what it does, tells it what the land is like, and writes the result into the `Bird`. It also lets the family's own attacks begin and hit. A creature that can't get out of the mist by itself is thrown back onto land.
+- **`flames.blood`** hands the drawing the joints of a snake and its fires. Its shader puts the fire into the forest's light.
+- **`forms.ts`** has a line for every form: the package that draws it, its size, its triangles and its looks. **`attacks.ts`** has one for every attack.
+- **Kept and sent**: a creature a player owns is a species and a seed, and each species has a level of its own (`kept.blood`). Messages between players hold 8 bits for the creature and 10 for the attack, enough for 64 families.
+
 ## Shape
 
 The bird is a mesh of about 100,000 triangles, grown in Blood in this order:
@@ -174,7 +184,7 @@ The manta ray of Coralmere is one package, `creatures/coralray/`, made like the 
 
 ## A creature that slithers
 
-The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game yet. **Proposed**, until Korbi has seen them.
+The fire snakes (`creatures/slizzle/`) are one package for all three forms, and `creatures/slizzle/moves/` is one package for how all three move and fight. Neither knows a biome or the game; how they come into it stands under [Into the game](#into-the-game).
 
 - **`shape/build.blood` is one table of sizes per form**, from the length of the body to how far the mouth smiles. Slizzle smiles; Infernaconda has a wedge of a head, heavy brows, narrow eyes, a mouth that turns down and two fangs that always show.
 - **Its scales are painted as the owl's feathers are** (`look/shaders.blood`): each a flat plate with its root deep in shade, one flank darker, a lighter keel and a worn copper rim. Hardly any gloss. The belly is horn, streaked and shaded plate by plate. The eyes lie deep between nearly black lids.
