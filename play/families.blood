@@ -12,7 +12,7 @@ pub const LYNXES: u32 = 3
 pub fn family_of(form: u32) -> u32 { rules.family_of(form + 1) }
 pub fn stage_of(form: u32) -> u32 { rules.stage_of(form + 1) }
 
-/// The record of a form, from its own book. A new family adds a line here, in [[known]] and in [[home_of]].
+/// The record of a form, from its own book. A new family adds a line here, in [[known]] and in [[habitat]].
 pub fn form_of(form: u32) -> rules.Form {
     let stage = stage_of(form)
     match family_of(form) {
@@ -28,22 +28,67 @@ pub fn known(family: u32) -> bool { family == OWLS || family == DRAGONS || famil
 /// Whether a new player can begin as this family.
 pub fn starts(family: u32) -> bool { family <= SNAKES && known(family) }
 
-/// The biome that is the home of a family's wild ones. A biome can be home to several families.
-pub fn home_of(family: u32) -> u32 {
-    match family {
-        DRAGONS => border.CORALMERE,
-        SNAKES => border.CINDERSCAR,
-        _ => border.VOLTWOOD,
+/// A family that lives in a biome, and how many of a hundred squares of the land are home to one of it. Those with a nest come
+/// from there besides.
+@derive(Copy)
+pub struct Dweller { pub family: u32, pub of_hundred: u32 }
+/// Who lives in a biome, and how many may be around a player there at the same time: of those that fly as the owls do, and of
+/// the others.
+pub struct Habitat { pub lives: Vec<Dweller> = [], pub flyers: u64 = 14, pub others: u64 = 6 }
+
+/// The wild creatures of every biome. A new family adds its line to its home, and a new biome a row. A biome can be home to
+/// several families, and a family has one home.
+pub fn habitat(biome: u32) -> Habitat {
+    match biome {
+        border.VOLTWOOD => Habitat { lives: [Dweller { family: OWLS, of_hundred: 7 }, Dweller { family: LYNXES, of_hundred: 35 }] },
+        border.CORALMERE => Habitat { lives: [Dweller { family: DRAGONS, of_hundred: 35 }] },
+        border.CINDERSCAR => Habitat { lives: [Dweller { family: SNAKES, of_hundred: 35 }] },
+        _ => Habitat {},
     }
 }
-/// Whether wild ones of a family live at a place. As long as there is one biome only, they all live there.
-pub fn at_home(family: u32, x: f64, z: f64) -> bool { !border.OPEN || border.here(x, z) == home_of(family) }
+/// The wild ones at a place. As long as there is one biome only, they all live there.
+pub fn habitat_at(x: f64, z: f64) -> Habitat {
+    if border.OPEN { return habitat(border.here(x, z)) }
+    let all = Habitat {}
+    let homes: u32 = 0
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { if habitat(biome).walked() > 0 { homes += 1 } }
+    // So that the one land is not more crowded than each of them alone.
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { all.lives.push(if d.family == OWLS { d } else { Dweller { family: d.family, of_hundred: d.of_hundred / homes } }) } }
+    all
+}
 
-/// Who of those that are no owls is at home there, by the number `seed`.
+/// The biome that is the home of a family's wild ones.
+pub fn home_of(family: u32) -> u32 {
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { if d.family == family { return biome } } }
+    border.VOLTWOOD
+}
+/// Whether wild ones of a family live at a place.
+pub fn at_home(family: u32, x: f64, z: f64) -> bool { habitat_at(x, z).share(family) > 0 }
+/// How many of a hundred squares are home to one of a family.
+pub fn Habitat.share(h: Habitat, family: u32) -> u32 {
+    for d in h.lives { if d.family == family && known(family) { return d.of_hundred } }
+    0
+}
+/// How many of a hundred squares are home to somebody who is no owl.
+pub fn Habitat.walked(h: Habitat) -> u32 {
+    let sum: u32 = 0
+    for d in h.lives { if d.family != OWLS { sum += h.share(d.family) } }
+    std.num.min(sum, 100)
+}
+
+/// Who of those that are no owls is at home there, by the number `seed`: each as often as its share.
 pub fn dweller(seed: u32, x: f64, z: f64) -> Option<u32> {
-    let all: Vec<u32> = []
-    for family in OWLS + 1..10u32 { if known(family) && at_home(family, x, z) { all.push(family) } }
-    if all.is_empty() { .None } else { .Some(all[seed.to_u64() / 7 % all.len()]) }
+    let h = habitat_at(x, z)
+    let sum = h.walked()
+    if sum == 0 { return .None }
+    let k = seed / 7 % sum
+    for d in h.lives {
+        if d.family == OWLS { continue }
+        let share = h.share(d.family)
+        if k < share { return .Some(d.family) }
+        k -= share
+    }
+    .None
 }
 
 /// The highest form somebody of this family and level can have. Not every family has three.

@@ -257,3 +257,24 @@ test "wild ones come in the form their level opens, those from an egg small" {
     b.take(2)
     assert b.me.most == a.me.most + (gives(2) * FIFTHS).to_i32() && b.bird.might > a.bird.might
 }
+
+test "every family that can be met has one home, and lives there as often as its biome says" {
+    for family in 0..10u32 {
+        if !known(family) { continue }
+        let homes: u32 = 0
+        for biome in border.VOLTWOOD..=border.ECHOSPIRE { if habitat(biome).share(family) > 0 { homes += 1 } }
+        assert homes == 1 && habitat(home_of(family)).share(family) > 0
+    }
+    for biome in border.VOLTWOOD..=border.ECHOSPIRE {
+        let h = habitat(biome)
+        let sum: u32 = 0
+        for i in 0..h.lives.len() {
+            if h.lives[i].family != OWLS { sum += h.lives[i].of_hundred }
+            for j in 0..i { assert h.lives[j].family != h.lives[i].family }
+        }
+        assert sum <= 100 && h.flyers + h.others >= 1
+    }
+    // Two who share a biome are met as often as their shares say.
+    let h = Habitat { lives: [Dweller { family: DRAGONS, of_hundred: 30 }, Dweller { family: SNAKES, of_hundred: 10 }, Dweller { family: OWLS, of_hundred: 7 }] }
+    assert h.walked() == 40 && h.share(OWLS) == 7 && h.share(9) == 0
+}
