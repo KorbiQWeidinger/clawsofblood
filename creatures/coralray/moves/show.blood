@@ -6,6 +6,7 @@ namespace coralray_moves
 ///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its belly is   3 eyes shut   4 charge
 ///     5 speed   6 metres above ground or water, below 0 under water   7 how fast it rises   8 on: 0 ground, 1 water, 2 air
 ///     9, 10 where it is   11 which way the picture looks   12 the height of the ground   13 that of the water
+///     14 the attack that begins right now, 0 if none does
 /// From 16 on the pose, from 52 on the attack, from 68 on the crystal.
 const SEEN: u64 = 80
 const POSED: u64 = 16
@@ -38,6 +39,7 @@ pub struct Show {
     round: f32 = 0.0
     view: f32 = 0.0
     high: f32 = 0.0
+    cry: u32 = 0
 }
 
 pub fn can(which: u32) -> bool {
@@ -126,6 +128,7 @@ priv fn Show.fight(mut s: Show, dt: f32) -> f32 {
             s.attack.time = 1000.0
             s.ray.stamina = 1.0
         }
+        s.cry = s.which
     }
     let left = go_on(mut s.attack, mut s.ray, dt)
     match struck(s.attack, mut s.gem) {
@@ -156,7 +159,7 @@ pub fn Show.write(s: Show, mut out: [f32]) {
         f.unit, -(r.yaw - s.view), r.y.to_f32() - s.high, s.pose.blink, s.pose.charge, r.speed,
         if near.water > near.ground { -r.depth } else { r.y.to_f32() - near.ground }, if r.on == .Air { r.rise } else { r.way().y * r.speed },
         match r.on { .Land => 0.0, .Water => 1.0, .Air => 2.0 }, (r.x % 4096.0).to_f32(), (r.z % 4096.0).to_f32(), s.view,
-        near.ground - s.high, near.water - s.high, 0.0, 0.0,
+        near.ground - s.high, near.water - s.high, s.cry.to_f32(), 0.0,
     ]
     for i in 0..16 { out[i] = sees[i] }
     for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
@@ -190,6 +193,7 @@ pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
 @export("coralray_moves_go")
 pub fn go(id: u64, dt: f32) -> u32 {
     std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.cry = 0
         s.go(dt)
         1u32
     } ?? 0
