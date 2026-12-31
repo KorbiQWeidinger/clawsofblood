@@ -8,7 +8,7 @@
   try {
     const NAMES = ['puddrake', 'wavern', 'tsunagon'], which = Math.max(0, NAMES.findIndex(n => location.pathname.split('/').includes(n))), name = NAMES[which], title = name[0].toUpperCase() + name.slice(1);
     document.title = `${title} moves · Claws of Blood`; document.querySelector('header h1')!.textContent = title;
-    const x = (await WebAssembly.instantiate(bytesOf(MOVES), {})).instance.exports as unknown as PuddrakeMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as PuddrakeMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.puddrake_moves_shader(id, at, n));
     // `id` is the number in show.blood. Without one it stands as it was modelled. The numbers of attacks begin at 16.
     const LIST: { key: string; name: string; id?: number }[] = [

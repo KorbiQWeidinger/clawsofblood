@@ -6,7 +6,7 @@
   if (!gl) return Inspect.fail('This page needs WebGL 2, which this browser does not offer.');
   try {
     const name = 'coralray', title = 'Coralray';
-    const x = (await WebAssembly.instantiate(bytesOf(MOVES), {})).instance.exports as unknown as CoralrayMovesModule; x.__wasm_call_ctors?.();
+    const x = (await WebAssembly.instantiate(bytesOf(MOVES_MODULE), {})).instance.exports as unknown as CoralrayMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.coralray_moves_shader(id, at, n));
     // `id` is the number in show.blood. Without one it stands as it was modelled. The numbers of attacks are those of its book.
     const LIST: { key: string; name: string; id?: number }[] = [

@@ -2,7 +2,7 @@
 // Used by the page of its moves. Water lies over the picture, so it is drawn last.
 
 /** The module of the moves on this page, in base64, put into it by creatures/evolutions/bundle.blood. */
-declare const MOVES: string;
+declare const MOVES_MODULE: string;
 
 /** Everything for one picture. Places are in metres, seen from below the dragon. */
 type Shore = {
