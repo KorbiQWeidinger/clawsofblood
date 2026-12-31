@@ -1,0 +1,77 @@
+/// What is hard or wet: the eyes, the claws and the horns.
+namespace puddrake
+
+/// The balls of the eyes. The skin leaves an opening for each, the paint does the rest.
+pub fn Mesh.eyes(mut c: Mesh, s: Skin) {
+    let e = s.plan.eye
+    let (out, right, up) = s.plan.eye_axes()
+    let rows = c.pick(12, 7, 4)
+    let wide = c.pick(24, 14, 8)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let (sa, ca) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * 1.42)
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                let q = v3(sa * cs, sa * sn, ca)
+                let n = right.scale(q.x).add(up.scale(q.y)).add(out.scale(q.z))
+                let p = v3(e[0], e[1], e[2]).add(n.scale(e[3]))
+                let _ = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: q, kind: EYE, part: HEAD, pull: Pull { a: SKULL, b: SKULL } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
+
+/// A claw grows out of the end of every toe.
+pub fn Mesh.claws(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    for hind in 0..2 {
+        let joint = (if hind == 0 { FORELEG } else { HINDLEG }) + 2
+        for k in 0..TOES.len() {
+            let e = s.paws[hind * 4 + 1 + k]
+            let (sn, cs) = std.f32.sin_cos(TOES[k][0])
+            let r = p.paw[1]
+            let from = e.mid.add(v3(sn, 0.0, cs).scale(e.size.z * 0.62))
+            let low = -p.soles
+            for side in 0..2 {
+                let pull = Pull { a: joint + side * 3, b: joint + side * 3 }
+                c.tube(FEET, CLAW, [
+                    [from.x, low + r * 0.80, from.z, r * 0.44], [from.x + sn * r * 0.7, low + r * 0.86, from.z + cs * r * 0.7, r * 0.40],
+                    [from.x + sn * r * 1.35, low + r * 0.46, from.z + cs * r * 1.35, r * 0.24], [from.x + sn * r * 1.75, low + r * 0.06, from.z + cs * r * 1.75, 0.003],
+                ], if side == 0 { 1.0 } else { -1.0 }, 0.3 * k.to_f32(), pull)
+            }
+        }
+    }
+}
+
+/// Two short horns in the second form. In the third they sweep back and curl up at the end like a breaking wave, with a smaller pair
+/// below them, and dark spines run over the head between them.
+pub fn Mesh.horns(mut c: Mesh, s: Skin) {
+    if s.form == PUDDRAKE { return }
+    let y = s.plan.skull[1]
+    let z = s.plan.skull[2]
+    let on = Pull { a: SKULL, b: SKULL }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        if s.form == WAVERN {
+            c.tube(HEAD, HORN, [[0.27, y + 0.36, z + 0.02, 0.105], [0.35, y + 0.55, z - 0.12, 0.088], [0.42, y + 0.68, z - 0.36, 0.062], [0.44, y + 0.82, z - 0.60, 0.004]], m, 0.1, on)
+        } else {
+            c.tube(HEAD, HORN, [[0.20, y + 0.24, z + 0.02, 0.150], [0.37, y + 0.48, z - 0.18, 0.140], [0.60, y + 0.68, z - 0.48, 0.120], [0.82, y + 0.78, z - 0.84, 0.092], [0.95, y + 0.96, z - 1.16, 0.058], [0.90, y + 1.26, z - 1.32, 0.004]], m, 0.1, on)
+            c.tube(HEAD, HORN, [[0.36, y + 0.06, z - 0.16, 0.090], [0.55, y + 0.14, z - 0.40, 0.082], [0.72, y + 0.14, z - 0.68, 0.060], [0.84, y + 0.22, z - 0.92, 0.036], [0.86, y + 0.40, z - 1.06, 0.004]], m, 0.2, on)
+            // Spines at the end of the brow and at the corner of the jaw.
+            c.tube(HEAD, FINGER, [[0.32, y + 0.20, z + 0.12, 0.070], [0.42, y + 0.29, z - 0.04, 0.052], [0.52, y + 0.42, z - 0.20, 0.003]], m, 0.3, on)
+            c.tube(HEAD, FINGER, [[0.34, y - 0.27, z + 0.02, 0.070], [0.45, y - 0.31, z - 0.16, 0.052], [0.56, y - 0.29, z - 0.38, 0.003]], m, 0.4, on)
+        }
+    }
+    if s.form != TSUNAGON { return }
+    for k in 0..3 {
+        let a = 0.36 - 0.46 * k.to_f32()
+        let (sn, cs) = std.f32.sin_cos(a)
+        let r = s.plan.skull_r
+        let long = [0.26f32, 0.42, 0.46][k]
+        let from = v3(0.0, y + r[1] * cs * 0.92, z + r[2] * sn * 0.92)
+        c.tube(HEAD, FINGER, [[0.0, from.y, from.z, 0.088], [0.0, from.y + long * 0.52, from.z - long * 0.42, 0.058], [0.0, from.y + long * 0.80, from.z - long * 1.05, 0.003]], 1.0, 0.5, on)
+    }
+}

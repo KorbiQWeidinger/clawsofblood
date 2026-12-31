@@ -1,0 +1,66 @@
+/// What makes every dragon a little different: its colours and how rare they are. Looks only, never strength.
+namespace puddrake
+
+pub const COMMON_LOOK: u64 = 0
+pub const JADE: u64 = 1
+pub const LILAC: u64 = 2
+pub const ABYSS: u64 = 3
+pub const PEARL: u64 = 4
+
+/// One in how many dragons has each look, and the name its chance is drawn by. All others are common.
+pub const ONE_IN: [u64; 5] = [1, 20, 20, 100, 1000]
+const NAMES: [str; 5] = ["common", "jade", "lilac", "abyss", "pearl"]
+
+/// The look of dragon `seed`: the rarest that its numbers grant. Dragon 0 is the standard one.
+pub fn kind_of(seed: u64) -> u64 {
+    if seed == 0 { return COMMON_LOOK }
+    for i in 1..ONE_IN.len() {
+        let kind = ONE_IN.len() - i
+        if feature(seed, NAMES[kind]) % ONE_IN[kind] == 0 { return kind }
+    }
+    COMMON_LOOK
+}
+
+/// How often one that looks like dragon `seed` is met, from 0 to 1.
+pub fn met(seed: u64) -> f32 {
+    let kind = kind_of(seed)
+    if kind != COMMON_LOOK { return 1.0 / ONE_IN[kind].to_f32() }
+    let rest: f32 = 1.0
+    for i in 1..ONE_IN.len() { rest -= 1.0 / ONE_IN[i].to_f32() }
+    rest
+}
+
+/// A blue of the skin is taken apart into its grey, what green has over the grey, and what blue has. `coat` says what becomes
+/// of them: how much grey stays, then the colour that stands for green and the one for blue. `water` does the same for its light.
+@derive(Copy)
+priv struct Dye { grey: f32, coat: [[f32; 3]; 2], water: [[f32; 3]; 2] }
+const DYES: [Dye; 5] = [
+    Dye { grey: 1.00, coat: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], water: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] },
+    Dye { grey: 1.00, coat: [[0.0, 1.05, 0.25], [0.02, 0.62, 0.42]], water: [[0.0, 1.0, 0.1], [0.1, 0.20, 0.55]] },
+    Dye { grey: 1.10, coat: [[0.45, 0.35, 0.40], [0.42, 0.10, 1.0]], water: [[0.30, 0.60, 0.20], [0.30, 0.0, 1.0]] },
+    Dye { grey: 0.55, coat: [[0.05, 0.20, 0.25], [0.02, 0.03, 0.20]], water: [[0.0, 0.85, 0.65], [0.0, 0.25, 0.45]] },
+    Dye { grey: 3.40, coat: [[0.75, 1.05, 1.0], [1.10, 1.12, 1.30]], water: [[0.55, 0.62, 0.35], [0.45, 0.32, 0.65]] },
+]
+
+pub const TRAITS: u64 = 28
+
+/// The numbers the shaders take as `kin`. Their places are those of Hoozap: 0 the size, 8 the colour of the eyes, 12 to 14 and 16
+/// to 18 the dyes of the skin, 15 its grey, 20 to 22 and 24 to 26 those of the water.
+pub fn traits_of(seed: u64) -> [f32; 28] {
+    let d = DYES[kind_of(seed)]
+    let out: [f32; 28] = [0.0; 28]
+    out[0] = 1.0 + 0.06 * trait_of(seed, "size")
+    out[8] = trait_of(seed, "eyes")
+    // Every one has a tint of its own: some lean toward green, some toward violet.
+    let tint = trait_of(seed, "tint")
+    for n in 0..2 {
+        for k in 0..3 {
+            out[12 + n * 4 + k] = d.coat[n][k]
+            out[20 + n * 4 + k] = d.water[n][k]
+        }
+    }
+    out[13] += 0.16 * tint
+    out[16] += 0.12 * std.f32.max(0.0, -tint)
+    out[15] = d.grey * (1.0 + 0.10 * trait_of(seed, "lightness"))
+    out
+}

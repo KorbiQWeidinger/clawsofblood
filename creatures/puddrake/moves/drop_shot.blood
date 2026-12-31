@@ -1,0 +1,37 @@
+/// Drop Shot: three balls of water leave its mouth one after the other. Each finds or misses its target by itself.
+namespace puddrake_moves
+
+pub const BALLS: u32 = 3
+const BALL_FAST: f32 = 27.0
+const BALL_EACH: f32 = 0.13
+const DROP_SHOT_FACTS: Facts = Facts { place: SHOT, cost: 0.15, hurt: 18, parts: 3, reach: 30.0, windup: 0.16, busy: 0.46, lasts: 2.2 }
+
+/// When ball `i` leaves the mouth, and when it arrives.
+pub fn ball_leaves(i: u32) -> f32 { DROP_SHOT_FACTS.windup + BALL_EACH * i.to_f32() }
+pub fn Attack.ball_lands(a: Attack, i: u32) -> f32 { ball_leaves(i) + std.f32.max(a.far / BALL_FAST, 0.12) }
+
+pub fn Attack.drop_shot(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
+    if l.who != a.aimed { return (0, false, math.Vec3.ZERO, 0.0) }
+    let hits: u32 = 0
+    let missed = false
+    for i in 0..BALLS {
+        if !a.now(a.ball_lands(i)) { continue }
+        if a.finds >> i & 1 == 1 { hits += 1 } else { missed = true }
+    }
+    (hits, missed, a.way.scale(1.5), 0.0)
+}
+
+/// The head snaps forward for every ball.
+pub fn drop_shot_pose(mut j: [f32], t: f32) {
+    let back = swell(0.0, 0.13, 0.20, t)
+    j[7] += 0.22 * back
+    j[9] += 0.20 * back
+    for i in 0..BALLS {
+        let at = ball_leaves(i)
+        let spit = swell(at - 0.05, at + 0.02, at + 0.13, t)
+        j[7] -= 0.24 * spit
+        j[9] += 0.10 * spit
+        j[13] = std.f32.max(j[13], 0.75 * spit)
+        j[27] += 0.25 * spit
+    }
+}

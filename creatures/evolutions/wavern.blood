@@ -1,0 +1,52 @@
+/// Puddrake becomes Wavern. A puddle spreads under it and climbs round it, until it floats in a globe of water with its eyes
+/// shut. There it turns to light and grows, and the globe swells with it. Then it opens its new wings, the globe bursts, and
+/// a wave runs out over the rock.
+namespace evolutions
+
+const WAVERN_SECONDS: f32 = 8.0
+/// When the globe bursts.
+const BURSTS: f32 = 5.0
+/// Metres to a unit of the mesh: Puddrake, and as tall as Wavern; then Wavern, and as tall as Tsunagon; then Tsunagon.
+const PUDDRAKE_SIZE: f32 = 0.30
+const PUDDRAKE_TALL: f32 = PUDDRAKE_SIZE * 1.40 / 0.98
+const WAVERN_SIZE: f32 = 0.37
+const WAVERN_TALL: f32 = WAVERN_SIZE * 1.96 / 1.40
+const TSUNAGON_SIZE: f32 = 0.478
+
+priv fn wavern(t: f32) -> Moment {
+    let grown = 0.4 * ramp(3.3, 3.9, t) + 0.6 * ramp(4.1, 4.9, t)
+    let there = ramp(3.35, 4.65, t)
+    let heat = ramp(2.5, 3.25, t) * (1.0 - ramp(5.0, 6.2, t))
+    let floats = ramp(1.7, 3.0, t) * (1.0 - ramp(BURSTS, BURSTS + 0.42, t))
+    let curled = ramp(1.5, 2.7, t) * (1.0 - ramp(4.5, 5.3, t))
+    let down = ramp(0.3, 0.9, t) * (1.0 - ramp(1.4, 2.0, t))
+    let open = spring(t - BURSTS + 0.08, 8.0, 4.6)
+    let cry = ramp(5.35, 5.6, t) * (1.0 - ramp(6.2, 6.8, t))
+    let lands = swell(t, BURSTS + 0.50, 0.14)
+    let held = Swims {
+        nose: 0.10 * floats * std.f32.sin(t * 1.7) + 0.10 * cry
+        neck: -0.30 * down - 0.48 * curled + 0.10 * cry - 0.10 * lands, head: -0.42 * down - 0.45 * curled + 0.24 * cry, side: 0.22 * down * std.f32.sin(t * 2.4)
+        tail: 0.30 * curled, sway: 0.22 * floats + 0.05 * ramp(0.0, 1.0, t) * (1.0 - ramp(6.8, 7.8, t)), phase: t * 2.6
+        tuck: 0.85 * floats, mouth: 0.8 * cry, ears: -0.4 * curled + 0.35 * cry
+    }
+    let blink = ramp(2.0, 2.4, t) * (1.0 - ramp(5.1, 5.35, t))
+    let lift = floats * (0.24 + 0.03 * std.f32.sin(t * 2.1))
+    let size = mix(PUDDRAKE_SIZE, PUDDRAKE_TALL, grown)
+    let old = Stance { there: 1.0 - there, heat, size, lift, charge: 0.6 * ramp(1.2, 2.4, t), blink, rig: swims(held) }
+    let new = Stance { there, heat, size: size * WAVERN_SIZE / PUDDRAKE_TALL, lift, charge: 0.6 * (1.0 - ramp(5.6, 7.4, t)), blink, rig: swims(Swims { fold: std.f32.clamp(1.0 - open, 0.0, 1.0), stroke: 0.30 * cry, ..held }) }
+    let run = ramp(BURSTS - 0.1, BURSTS + 1.5, t)
+    let water = Flood {
+        wide: mix(1.05 * ramp(0.2, 1.7, t), 2.3, run), there: ramp(0.2, 0.6, t) * (1.0 - ramp(6.3, 7.8, t))
+        crest: 0.35 + 1.9 * run, high: 0.30 * ramp(BURSTS, BURSTS + 0.2, t) * (1.0 - ramp(5.7, 6.5, t))
+        round: mix(0.74, 1.10, grown), top: mix(0.72, 1.06, grown), risen: ramp(1.1, 2.9, t), torn: std.f32.clamp((t - BURSTS) / 0.42, 0.0, 1.0)
+        wobble: 0.5 + 0.8 * swell(t, 3.7, 0.4) + 1.1 * swell(t, 4.8, 0.45), climb: ramp(0.9, 1.6, t) * (1.0 - ramp(4.2, 4.9, t)), burst: t - BURSTS
+        shade: mix(0.42, 0.62, grown)
+    }
+    Moment {
+        old, new
+        far: mix(mix(3.3, 4.3, ramp(0.6, 2.8, t)), 5.6, ramp(4.4, 6.0, t)), high: mix(mix(0.44, 0.60, ramp(0.6, 2.8, t)), 0.82, ramp(4.4, 6.0, t))
+        round: -0.55 * (1.0 - ramp(0.4, 6.6, t)), above: mix(0.16, 0.08, ramp(4.6, 7.0, t))
+        glow: 0.18 * ramp(0.6, 2.0, t) * (1.0 - ramp(5.4, 7.4, t)) + 0.62 * heat
+        fx: flooded(water)
+    }
+}

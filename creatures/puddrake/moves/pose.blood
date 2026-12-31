@@ -1,0 +1,166 @@
+/// What the body does while it moves and attacks: from how the dragon gets about to the 36 numbers of a pose, whose meaning is
+/// explained at the top of creatures/puddrake/rig/rig.blood.
+namespace puddrake_moves
+
+pub const JOINTS: u64 = 36
+const FEET: u64 = 28
+
+/// Follows a goal like something with weight on a spring.
+@derive(Copy)
+priv struct Spring { at: f32 = 0.0, v: f32 = 0.0 }
+priv fn Spring.go(mut s: Spring, goal: f32, stiff: f32, damp: f32, dt: f32) -> f32 {
+    s.v += ((goal - s.at) * stiff * stiff - s.v * 2.0 * damp * stiff) * dt
+    s.at += s.v * dt
+    s.at
+}
+
+@derive(Copy)
+pub struct Pose {
+    pitch: Spring = Spring {}
+    roll: Spring = Spring {}
+    side: Spring = Spring {}
+    look: Spring = Spring {}
+    nod: Spring = Spring {}
+    knee: Spring = Spring {}
+    /// How far it is on its feet, in the water, leaping and on its wings: together 1.
+    foot: f32 = 1.0
+    wet: f32 = 0.0
+    hop: f32 = 0.0
+    air: f32 = 0.0
+    /// How far the wings are folded, and how deep they beat.
+    wing: f32 = 1.0
+    deep: f32 = 0.0
+    clock: f32 = 0.0
+    was: Mode = .Ground
+    /// How far the eyes are shut, and how bright the light in it is.
+    pub blink: f32 = 0.0
+    pub charge: f32 = 0.0
+    pub joints: [f32; 36] = [0.0; 36]
+}
+
+/// Where the wings are in a beat: 1 is up, -1 is down. They go down a little slower than up.
+priv fn stroke(beat: f32) -> f32 {
+    let p = beat - std.f32.floor(beat)
+    std.f32.cos(if p < DOWN { p / DOWN } else { 1.0 + (p - DOWN) / (1.0 - DOWN) } * std.f32.PI)
+}
+
+pub fn Pose.follow(mut p: Pose, d: Dragon, wish: Wish, a: Attack, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 90.0)
+        p.tick(d, wish, t)
+        left -= t
+    }
+    p.set(d)
+    p.act(d, a)
+}
+
+priv fn Pose.tick(mut p: Pose, d: Dragon, wish: Wish, dt: f32) {
+    let f = form(d.form)
+    p.clock += dt
+    if d.on != p.was {
+        if d.on == .Ground { p.knee.v += 0.9 + 0.55 * d.fell }
+        if p.was == .Ground && (d.on == .Air || d.on == .Leap) { p.knee.v -= 2.4 }
+    }
+    p.was = d.on
+    let quick = ease(9.0, dt)
+    p.foot += ((if d.on == .Ground { 1.0 } else { 0.0 }) - p.foot) * ease(if d.on == .Ground { 16.0 } else { 9.0 }, dt)
+    p.wet += ((if d.on == .Water { 1.0 } else { 0.0 }) - p.wet) * ease(6.0, dt)
+    p.hop += ((if d.on == .Leap { 1.0 } else { 0.0 }) - p.hop) * quick
+    p.air += ((if d.on == .Air { 1.0 } else { 0.0 }) - p.air) * quick
+    // Folding takes a moment, opening does not.
+    p.wing = std.f32.clamp(p.wing + (if d.on == .Air { -5.0 } else { 2.4 }) * dt, 0.0, 1.0)
+    p.deep += ((if d.beating { d.effort } else { 0.0 }) - p.deep) * ease(if d.beating { 12.0 } else { 6.0 }, dt)
+    let run = smooth(f.walk, f.run, d.speed)
+    let tilt = match d.on {
+        .Ground => std.f32.atan(d.slope),
+        .Water => d.climb,
+        .Leap => std.f32.clamp(std.f32.atan2(d.rise, std.f32.max(d.speed, 3.0)) * 0.55, -0.6, 0.6),
+        .Air => d.climb * (1.0 - 0.15 * d.tuck) + 0.16 * (1.0 - smooth(0.55, 1.1, d.speed / std.f32.max(f.fly, 1.0))),
+    }
+    let _ = p.pitch.go(tilt, if d.on == .Air { 7.0 } else { 10.0 }, 0.9, dt)
+    let _ = p.roll.go(d.bank, 11.0, 0.85, dt)
+    let _ = p.side.go(d.lean, 6.5, 0.7, dt)
+    // Standing still it looks about: to one side, back, to the other side.
+    let idle = 1.0 - smooth(0.1, 0.6, d.speed)
+    let about = smooth(0.35, 0.75, std.f32.sin(p.clock * 0.9)) - smooth(0.45, 0.8, std.f32.sin(p.clock * 0.67 + 2.0))
+    let _ = p.look.go(-d.lean * 0.45 + idle * 0.55 * about, 7.0, 0.9, dt)
+    let _ = p.nod.go(idle * 0.10 * std.f32.sin(p.clock * 0.53) - 0.05 * run + 0.25 * std.f32.clamp(wish.climb, -1.0, 1.0) * (1.0 - p.foot), 8.0, 0.95, dt)
+    let _ = p.knee.go(0.0, 13.0, 0.55, dt)
+    let blinks = p.clock * 0.27 - std.f32.floor(p.clock * 0.27)
+    p.blink = smooth(0.030, 0.012, (blinks - 0.5).abs())
+}
+
+priv fn Pose.set(mut p: Pose, d: Dragon) {
+    let f = form(d.form)
+    let j: [f32; 36] = [0.0; 36]
+    let (foot, wet, hop, air) = (p.foot, p.wet, p.hop, p.air)
+    let run = smooth(f.walk, f.run, d.speed)
+    let goes = smooth(0.1, 0.8, d.speed) * foot
+    let step = d.pace * std.f32.TAU
+    // On the ground the body rises and sinks twice in a step and sways once.
+    let bob = std.f32.cos(step * 2.0 - 0.9) * mix(0.030, 0.075, run) * goes
+    let swim = d.stroke * std.f32.TAU
+    let pull = wet * mix(0.25, 1.0, smooth(0.2, 3.0, d.speed))
+    j[0] = bob - std.f32.clamp(p.knee.at, -0.10, 0.34) * foot - 0.10 * run * foot + p.deep * air * -0.12 * stroke(d.beat - 0.28)
+    j[1] = p.pitch.at + 0.045 * run * foot * std.f32.sin(step * 2.0) + 0.05 * pull * std.f32.sin(swim + 0.6)
+    j[2] = p.roll.at + 0.035 * goes * std.f32.sin(step)
+    j[3] = 0.05 * goes * std.f32.cos(step)
+    j[5] = 0.06 * pull * std.f32.sin(swim - 0.4) + 0.12 * hop - 0.16 * air
+    j[6] = -0.10 * goes * std.f32.cos(step) - 0.16 * p.side.at * (foot + wet)
+    // In the water and in the air neck and head reach forward, and the head stays level.
+    let far = mix(0.0, if d.form == PUDDRAKE { 0.35 } else { 0.62 }, wet * smooth(0.5, 4.0, d.speed)) + 1.12 * air + 0.20 * hop + 0.18 * run * foot
+    j[7] = -far
+    j[8] = 0.35 * p.look.at
+    j[9] = 0.86 * far + p.nod.at - 0.60 * p.pitch.at * (1.0 - 0.6 * wet) - 0.04 * goes * std.f32.cos(step * 2.0 - 0.4)
+    j[10] = 0.65 * p.look.at
+    j[11] = -0.12 * p.look.at - 0.45 * p.roll.at
+    // The tail: carried high on land, straight behind in the water and in the air.
+    let straight = std.f32.max(wet, std.f32.max(air, hop))
+    j[14] = -1.05 * straight * (if d.form == PUDDRAKE { 0.9 } else { 1.0 }) - 0.18 * run * foot + 0.25 * air * d.climb * -1.0
+    j[15] = -0.75 * p.side.at * (0.5 + 0.5 * straight)
+    j[16] = 0.42 * pull + 0.06 * air
+    j[17] = if d.on == .Ground { step } else if d.on == .Air { p.clock * 2.6 } else { swim }
+    j[18] = 0.13 * goes
+    // The wings.
+    let s = stroke(d.beat)
+    let late = stroke(d.beat - 0.12)
+    let rising = if d.beat > DOWN { std.f32.sin((d.beat - DOWN) / (1.0 - DOWN) * std.f32.PI) } else { 0.0 }
+    j[19] = 1.0 - 0.10 * air * (1.0 - smooth(0.5, 1.0, d.speed / std.f32.max(f.fly, 1.0)))
+    j[20] = -0.42 + 0.16 * (1.0 - p.deep) + p.deep * (0.16 + 0.68 * s) + 0.020 * std.f32.sin(p.clock * 1.8)
+    j[21] = p.deep * (0.62 * (late - s) - 0.20 * rising) + 0.05 * std.f32.sin(p.clock * 2.3) * (1.0 - p.deep)
+    j[22] = std.f32.max(smooth(0.0, 1.0, p.wing), 0.40 * d.tuck * air)
+    j[25] = 0.12 * p.deep * rising + 0.55 * d.tuck * air + 0.05
+    j[23] = 1.0
+    j[24] = sat(wet * mix(0.45, 0.85, smooth(1.0, 5.0, d.speed)) + air + 0.75 * hop)
+    j[27] = -0.55 * run * foot - 0.7 * pull * smooth(2.0, 6.0, d.speed) - 0.75 * air + 0.10 * std.f32.sin(p.clock * 0.7) * foot
+    // The feet go to their places on the ground, whatever the body above them does. In the water they paddle.
+    let sinks = std.f32.sin(swim)
+    for k in 0..4 {
+        let (ahead, high) = d.foot(k)
+        let rest = if k < 2 { 0.17 } else { -0.76 }
+        let m: f32 = if k == 0 || k == 3 { 1.0 } else { -1.0 }
+        let paddle = wet * mix(0.26, 0.05, smooth(2.0, 6.0, d.speed))
+        j[FEET + k * 2] = foot * ahead / f.unit + paddle * m * std.f32.cos(swim) + 0.05 * wet * sinks
+        j[FEET + k * 2 + 1] = foot * (high / f.unit + d.slope * (rest + ahead / f.unit)) + paddle * 0.6 * (1.0 + m * std.f32.sin(swim))
+    }
+    p.joints = j
+}
+
+/// How much of a gesture is to be seen that begins at `a`, is at its height at `b` and is over at `c`.
+pub fn swell(a: f32, b: f32, c: f32, t: f32) -> f32 { if t < b { smooth(a, b, t) } else { smooth(c, b, t) } }
+
+/// What an attack does to the body is laid over whatever it does otherwise. Each attack has its own part of it in its own file.
+priv fn Pose.act(mut p: Pose, d: Dragon, a: Attack) {
+    p.charge = a.charge()
+    if a.over() { return }
+    match a.kind {
+        DROP_SHOT => drop_shot_pose(mut p.joints, a.time),
+        WAVE_DASH => wave_dash_pose(mut p.joints, a.time, p.foot),
+        RING_WAVE => ring_wave_pose(mut p.joints, a.time, p.foot),
+        TIDE_JET => tide_jet_pose(mut p.joints, a.time, p.foot),
+        WHIRLPOOL => whirlpool_pose(mut p.joints, a.time, p.foot),
+        TSUNAMI => tsunami_pose(mut p.joints, a.time, p.foot),
+        _ => {},
+    }
+}
