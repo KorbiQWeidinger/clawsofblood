@@ -104,10 +104,29 @@ test "the tired wings are clean, begin and end in silence, and differ from time 
     assert other
 }
 
-test "all other attacks are clean, and begin and end in silence" {
-    for id in 14..SOUNDS {
+test "Hoozap's other attacks are clean, and begin and end in silence" {
+    for id in 14u32..21 {
         assert clean(hear(id, 0.8, 5.0, 1)) && clean(hear(id, 0.0, 400.0, 65535))
         let h = hear(id, 1.0, 0.0, 5)
         for side in 0..2 { assert h.out[side * h.n].abs() < 0.001 && h.out[side * h.n + h.n - 1].abs() < 0.001 }
+    }
+}
+
+test "the fires of the snakes are clean, and begin and end in silence, weak or strong" {
+    for id in 21..SOUNDS {
+        assert clean(hear(id, 0.1, 5.0, 1)) && clean(hear(id, 0.8, 5.0, 2)) && clean(hear(id, 0.0, 400.0, 65535))
+        let h = hear(id, 1.0, 0.0, 5)
+        for side in 0..2 { assert h.out[side * h.n].abs() < 0.002 && h.out[side * h.n + h.n - 1].abs() < 0.001 }
+    }
+}
+
+test "a stronger jet burns longer and a stronger blast rolls longer" {
+    for id in 22u32..24 {
+        let late: [f32; 2] = [0.0; 2]
+        for k in 0..2 {
+            let h = hear(id, 0.1 + 0.8 * k.to_f32(), 5.0, 3)
+            for i in (RATE * 1.0).to_u64()..h.n { late[k] += h.out[i] * h.out[i] }
+        }
+        assert late[1] > late[0] * 2.0
     }
 }

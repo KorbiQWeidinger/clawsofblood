@@ -66,9 +66,16 @@ var Sound = (() => {
     'hoozap.volley': { id: 18, when: 'The Feather Volley', level: .8, strength: .8, metres: 5, gap: .2 },
     'hoozap.burst': { id: 19, when: 'The Storm Burst', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.bolt': { id: 20, when: 'The Lightning Strike', level: 1, strength: .8, metres: 5, gap: .3 },
-    'hit.strong': { id: 21, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
-    'hit.weak': { id: 22, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
+    'hit.strong': { id: 25, when: 'An attack that is strong against the other one’s type', level: .9, strength: .8, metres: 5, gap: .3 },
+    'hit.weak': { id: 26, when: 'An attack that is weak against the other one’s type', level: .8, strength: .8, metres: 5, gap: .3 },
     'hoozap.tired': { id: 13, when: 'He is too tired for a move', level: .7, strength: .8, metres: 5, gap: .25 },
+    'snake.spit': { id: 21, when: 'The Ember Spit', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.lunge': { id: 22, when: 'The Blaze Lunge', level: .9, strength: .1, metres: 5, gap: .3 },
+    'snake.breath': { id: 22, when: 'The Flame Breath', level: .9, strength: .8, metres: 5, gap: .3 },
+    'snake.wave': { id: 23, when: 'The Heat Wave', level: .9, strength: .15, metres: 5, gap: .3 },
+    'snake.eruption': { id: 23, when: 'The Eruption', level: .9, strength: .5, metres: 5, gap: .3 },
+    'snake.meteor': { id: 23, when: 'The Meteor', level: .9, strength: 1, metres: 5, gap: .3 },
+    'snake.portal': { id: 24, when: 'The Fire Portal', level: .9, strength: .8, metres: 5, gap: .3 },
     'hoozap.gather': { id: 8, when: 'Hoozap gathers his power before the big strike', level: .8, strength: .9, metres: 5, gap: 4, later: true },
     'hoozap.strike': { id: 2, when: 'The big lightning strike attack', level: 1, strength: 1, metres: 20, gap: 1, later: true },
   };
@@ -173,7 +180,7 @@ var Sound = (() => {
     if (!open) return;
     for (const name of wanted) stock[name] ??= craftOne(events[name], {}).catch(e => { wanted.delete(name); throw e; });
   };
-  const prepare = (name: string) => { if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
+  const prepare = (name: string) => { begin(); if (!events[name]) return complain(`there is no event "${name}"`); wanted.add(name); stockUp(); };
   const sound = async (name: string, how: SoundHow) => {
     const it = events[name], { audio, out } = speakers(), ready = stock[name], far = wanted.has(name) ? away(how.metres ?? it.metres) : null;
     if (ready) { stock[name] = undefined; stockUp(); }
