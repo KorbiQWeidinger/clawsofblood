@@ -144,6 +144,7 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **The fire portal.** `Snake.may_pass` looks along the way for the end of the portal, and refuses water, walls and steps that are too high there. What lies between does not matter. While it passes there are two pictures of the snake, one at each end, each cut off at the plane of its portal (`Attack.plane`).
 - **`book.blood`** lists the attacks with what they cost, take and reach, and from which level they are known. Each attack is one file: when it hurts whom, the posture of the body, and the fires it lights.
 - **Every fire is one line of 12 numbers** (`Light`), and `fire.blood` holds the one shader for all of them.
+- **Its seven attacks share four sounds** (`sounds/fire.blood`). `heard_at` in `book.blood` says when each begins, and `CRIES` in `moves.ts` which one it is.
 - **To show another move**, add its number to `show.blood` and a line to `LIST` in `moves.ts`.
 
 ## Attacks
@@ -158,7 +159,7 @@ The fire snakes (`creatures/slizzle/`) are one package for all three forms, and 
 - **Aiming.** The jump aims at whoever is near the way he is steered, the others at the closest one in front of him, friends included. The chance to hit falls with the distance, with how fast the target crosses, and with how well it evades. A miss goes past the target, so it is seen.
 - **The way.** `Attack.plan` gives several ways, `Wood.room` in `play/land.blood` says how far each is free, `best` picks one. What stands in the way stops the feathers; lightning comes from above.
 - **The look.** `burst` in `look/shaders.blood` takes the body apart; at 0 every pixel is as before. `bolt.blood` draws what is outside the body, `bolt.ts` hands it over: `Attack.show` writes one attack, and any number of them can be drawn. In the forest `level` keeps it from bleeding into a white blot.
-- **To try it:** `?move=thunder-jump`, `feather-volley`, `thunder-shock`, `lightning-strike`, `static-feather`, `storm-dive`, `static-shield` or `chain-lightning` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`). `?level=30` opens all attacks in a preview, see `README.md`.
+- **To try it:** `?move=thunder-jump`, `feather-volley`, `storm-burst`, `lightning-strike`, `static-feather`, `storm-dive`, `static-shield` or `chain-lightning` on the page of moves, and `?practise` in the game, where crystals to hit grow ahead of him (`target.blood`). `?level=30` opens all attacks in a preview, see `README.md`.
 
 What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri". Flapping costs some stamina. Gliding sinks slowly and rises with the wind. Gliding close to the ground lands; there he walks, runs and jumps back into the air.
 

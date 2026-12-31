@@ -197,6 +197,7 @@ test "a posture begins and ends at rest, and never jumps" {
 
 test "every move of every form can be shown, and never more lights than there is room for" {
     let out: [f32; 284] = [0.0; 284]
+    let cries: u32 = 0
     for stage in 0..3u32 {
         for which in [0u32, 1, 2, 3, 32, 33, 34, 35, 36, 37, 38] {
             let id = start(stage, which)
@@ -205,12 +206,15 @@ test "every move of every form can be shown, and never more lights than there is
             for _ in 0..90 {
                 assert go(id, 0.1) == 1 && see(id, mut out) == 1
                 for x in out { assert x.abs() < 100000.0 }
-                assert out[23] <= 12.0
+                assert out[23] <= 12.0 && (out[25] == 0.0 || out[25] == which.to_f32())
+                if out[25] != 0.0 { cries += 1 }
             }
             // Whatever hits is seen to hit.
             if which >= 32 && which != FIRE_PORTAL { assert out[24] > 0.0 }
             end(id)
         }
     }
+    // Every attack is heard, and only as itself: four, six and seven of them can be shown, each at least once.
+    assert cries >= 4 + 6 + 7
     assert start(3, 0) == 0 && see(0, mut out) == 0
 }

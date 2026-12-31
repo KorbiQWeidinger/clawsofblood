@@ -10,7 +10,7 @@ What building the first creature and the first biome taught us. `docs/creatures.
 - **Try it by hand first.** Menu buttons that could not be clicked once reached Korbi, although every test had passed. The skill `check-look` says how to try a page.
 - **Judge it yourself first.** Compare close-ups with the target picture before showing anything (skill `check-look`). Korbi looks where things meet: neck, eye, wing joint, roots, shores, cliff edges, branch forks.
 - **Minimal.** Build what was asked and nothing beside it. A menu once came with an "invert up and down" switch, a "start over" button and the name of the game, and Korbi had asked for none of them. Before showing something, go through every button, option and line of text on it: who asked for this? If nobody did, take it out and suggest it in words.
-- **Offer choices where taste decides.** A few for a menu or a look; Korbi picks before it is built in. Sounds you pick yourself. Say what you chose yourself, so that it can be overruled.
+- **Offer choices where taste decides.** A few for a menu or a look. Korbi picks before it is built in. Sounds are the exception: Claude makes and picks them. Say what you chose yourself, so that it can be overruled.
 - **Name single things.** Every random version has a number, so feedback can be "fern 4821" or "Hoozap 24".
 - **Say what got worse.** Fewer triangles, a lower resolution, something left out on phones: say it with the result.
 - **Try big changes small.** Triangles were first tried on one bird and one small island, next to the old version, before anything was rebuilt.

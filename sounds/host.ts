@@ -42,6 +42,18 @@
       options: [['Thunder crack', 'A tearing crack when he bursts, then a dry thunderclap where he lands, with a short roll.']],
     },
     {
+      title: 'Feather Volley', word: 'feather-volley', kind: 'Hoozap', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Flurry', 'Six quick cuts through the air and six small ticks where they land.']],
+    },
+    {
+      title: 'Storm Burst', word: 'storm-burst', kind: 'Hoozap', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Outburst', 'The air is drawn in, then a deep push and a ring of wind that runs away.']],
+    },
+    {
+      title: 'Lightning Strike', word: 'lightning-strike', kind: 'Hoozap', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Sky crack', 'A charge that tightens, a breath of silence, and one crack with a long roll.']],
+    },
+    {
       title: 'Static Feather', word: 'static-feather', kind: 'Hoozap', first: 14, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Blade', 'A flick and a blade through the air, then the crackle that holds whoever it hits.']],
     },
@@ -58,27 +70,43 @@
       options: [['Three claps', 'Three claps of thunder, each smaller and further to the side.']],
     },
     {
-      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 18, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Ember Spit', word: 'ember-spit', kind: 'Fire snakes', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Hiss and spit', 'A breath hisses in, the tongue snaps, and the coal flies off with a rush.']],
+    },
+    {
+      title: 'Fire breath', word: 'fire-breath', kind: 'Fire snakes', first: 22, about: 'The stronger, the longer it burns.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Growling fire', 'A growl from the snake’s throat, with the flames over it.']],
+    },
+    {
+      title: 'Fire blast', word: 'fire-blast', kind: 'Fire snakes', first: 23, about: 'The stronger, the larger: from the Heat Wave to the Meteor.', dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Volcano', 'The ground growls, a deep blow rolls on, and stones rain down.']],
+    },
+    {
+      title: 'Fire Portal', word: 'fire-portal', kind: 'Fire snakes', first: 24, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      options: [['Wheel of fire', 'Flames race round you in a ring, and it falls shut with a soft burst.']],
+    },
+    {
+      title: 'Drop Shot', word: 'drop-shot', kind: 'Water dragon', first: 25, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Three plops', 'Three round plops, and a small splash for each where it lands.']],
     },
     {
-      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 19, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Wave Dash', word: 'wave-dash', kind: 'Water dragon', first: 26, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Surf', 'A wave swells up, races past and breaks.']],
     },
     {
-      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 20, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Ring Wave', word: 'ring-wave', kind: 'Water dragon', first: 27, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Stamp', 'A breath, a heavy stamp in the water, and a ring that runs off on both sides.']],
     },
     {
-      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 21, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tide Jet', word: 'tide-jet', kind: 'Water dragon', first: 28, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Pressure', 'It draws breath, then a hard, dense jet with spray where it strikes.']],
     },
     {
-      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 22, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Whirlpool', word: 'whirlpool', kind: 'Water dragon', first: 29, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Down the drain', 'Water goes round and round, deeper all the time, and ends with a gulp.']],
     },
     {
-      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 23, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
+      title: 'Tsunami', word: 'tsunami', kind: 'Water dragon', first: 30, dials: [strength, { name: 'Distance', from: 1, to: 300, start: 5, curve: 2.5, unit: metres }],
       options: [['Wall of water', 'A hum in the ground, then a wall of water that rolls over everything and runs out in foam.']],
     },
     {
