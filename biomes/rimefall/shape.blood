@@ -1,4 +1,4 @@
-/// The shapes that stand in Rimefall: trees of hoarfrost, crystals, dens, arches of ice and needles of rock. Each stands at the
+/// The shapes that stand in Rimefall: trees of hoarfrost, crystals, frozen waves, arches of ice and needles of rock. Each stands at the
 /// origin and comes in three forms, for close by, some way off and the horizon, all with the same outline.
 ///
 /// Limbs, their skin, tufts and the clefts of a boulder began as copies of Coralmere's.
@@ -512,7 +512,7 @@ pub fn ice_arch(number: u32, lod: u32) -> Mesh {
 priv fn Mesh.icicle(mut m: Mesh, top: math.Vec3, long: f32, r: f32) {
     let sides: u64 = [6u64, 4, 3][m.lod.to_u64()]
     let from = m.dots.len()
-    let rows: [(f32, f32); 4] = [(-0.15, 1.15), (0.15, 0.85), (0.5, 0.48), (0.8, 0.2)]
+    let rows: [(f32, f32); 4] = [(-0.10, 0.10), (0.06, 1.0), (0.5, 0.48), (0.8, 0.2)]
     for (y, wide) in rows {
         for k in 0..sides {
             let d = around(-k.to_f32() / sides.to_f32() * std.f32.TAU)
@@ -524,114 +524,173 @@ priv fn Mesh.icicle(mut m: Mesh, top: math.Vec3, long: f32, r: f32) {
     for k in 0..sides { m.face(from + 3 * sides + k, tip, from + 3 * sides + (k + 1) % sides) }
 }
 
-/// How wide a den is, how high, and how wide and high its door.
+/// How high a frozen wave stands, how far it reaches to each side, and how far its highest place lies off its middle.
 @derive(Copy)
-priv struct Den {
-    r: f32
+priv struct Wave {
     tall: f32
-    door: f32
-    high: f32
+    wide: f32
+    skew: f32
+    seed: u32
 }
-priv fn den_of(number: u32) -> Den {
+priv fn wave_of(number: u32) -> Wave {
     let k = rnd(number.to_i64(), 11, WORLD)
-    Den { r: 3.9 + 0.8 * k, tall: 3.3 + 0.6 * k, door: 1.65 + 0.35 * k, high: 1.95 + 0.35 * k }
+    Wave { tall: 8.6 + 2.2 * k, wide: 11.5 + 2.5 * rnd(number.to_i64(), 12, WORLD), skew: (0.36 + 0.12 * rnd(number.to_i64(), 14, WORLD)) * (if number % 2 == 0 { 1.0 } else { -1.0 }), seed: hash(number.to_i64(), 18, WORLD) }
 }
-/// A place on the snow of a den: `a` is the way from its middle, 0 toward the door, and `q` runs from its top to its foot.
-priv fn Den.snow(n: Den, a: f32, q: f32, seed: u32) -> math.Vec3 {
-    let d = v3(std.f32.sin(a), 0.0, std.f32.cos(a))
-    // Behind it runs out into the slope, in front it stands upright over the door.
-    let back = 0.5 - 0.5 * d.z
-    let far = n.r * (1.0 + 0.75 * back * q) * std.f32.sin(std.f32.min(q * 1.25, 1.0) * 1.5708) * (1.0 + 0.45 * back * std.f32.max(0.0, q - 0.75) * 4.0) * (if d.z > 0.0 { 1.0 - 0.24 * d.z * d.z } else { 1.0 })
-    let y = n.tall * std.f32.pow(std.f32.max(0.0, std.f32.cos(sat(q) * 1.5708)), 0.72) - 0.55 * q * q
-    let lump = 0.50 * noise3(v3(d.x * 1.3, q * 1.6, d.z * 1.3), seed) * q
-    // Its rim reaches down into the ground.
-    v3(d.x * far, y + lump - 0.9 * std.f32.pow(q, 9.0), d.z * far)
-}
+/// Its outline from the side, z and y as shares of its height: from the foot of its back over the crest to the lip, and below it back
+/// down to the ground. First where it curls over, then where it only swells.
+const CURL: [(f32, f32); 15] = [(-1.55, -0.35), (-1.15, 0.03), (-0.80, 0.27), (-0.44, 0.63), (-0.02, 0.98), (0.48, 1.04), (0.92, 0.90), (1.16, 0.58), (0.90, 0.76), (0.56, 0.86), (0.16, 0.79), (-0.14, 0.53), (-0.22, 0.22), (-0.10, -0.03), (0.22, -0.35)]
+const SWELL: [(f32, f32); 15] = [(-1.60, -0.35), (-1.20, 0.02), (-0.84, 0.26), (-0.52, 0.58), (-0.22, 0.90), (0.02, 1.00), (0.20, 0.93), (0.31, 0.79), (0.24, 0.76), (0.14, 0.68), (0.06, 0.55), (0.02, 0.38), (0.04, 0.18), (0.14, 0.00), (0.35, -0.35)]
+/// Where its lip lies in these lists.
+const LIP_AT: f32 = 7.0
 
-/// A den in a drift of snow: a door between stones, and a warm bed inside. It looks toward +z.
-pub fn snow_den(number: u32, lod: u32) -> Mesh {
+/// How high it is at a share of its way to the side, -1 to 1, against its highest place.
+priv fn Wave.swell(w: Wave, u: f32) -> f32 {
+    let at = u + w.skew * (1.0 - u * u)
+    // Steep on one side, with a long tail on the other.
+    std.f32.pow(std.f32.max(0.0, 1.0 - std.f32.pow(at.abs(), 2.1)), if at * w.skew > 0.0 { 1.8 } else { 0.95 }) * (1.0 + 0.12 * noise3(v3(u * 3.1, 0.0, 4.0), w.seed) + 0.09 * noise3(v3(u * 8.0, 0.0, 8.0), w.seed))
+}
+/// A corner of its outline there, with `s` for how high it swells, before anything uneven.
+priv fn Wave.corner(w: Wave, u: f32, s: f32, k: u64) -> (f32, f32) {
+    let curl = step01(0.42, 0.86, s)
+    let (az, ay) = SWELL[k]
+    let (bz, by) = CURL[k]
+    // Its ends come forward around the hollow and run out into the ground.
+    ((mix(az, bz, curl) * s + 0.34 * u * u) * w.tall, mix(ay, by, curl) * s * w.tall - 1.1 * (1.0 - s))
+}
+/// A place on that outline, with `t` running through the corners, round between them.
+priv fn Wave.at(w: Wave, u: f32, s: f32, t: f32) -> (f32, f32) {
+    let k = std.num.min(std.f32.max(t, 0.0).to_u64(), 13)
+    let f = t - k.to_f32()
+    let a = w.corner(u, s, if k == 0 { 0 } else { k - 1 })
+    let b = w.corner(u, s, k)
+    let c = w.corner(u, s, k + 1)
+    let d = w.corner(u, s, std.num.min(k + 2, 14))
+    (round4(a.0, b.0, c.0, d.0, f), round4(a.1, b.1, c.1, d.1, f))
+}
+/// A curve through `b` and `c` that takes its direction from the points around them.
+priv fn round4(a: f32, b: f32, c: f32, d: f32, f: f32) -> f32 { b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a))) }
+
+/// A great wave of the fjord that froze while it broke. Below its lip lies a hollow, open toward +z, and in it moss that glows.
+pub fn frozen_wave(number: u32, lod: u32) -> Mesh {
     let m = Mesh.new(hash(number.to_i64(), 18, WORLD), lod)
-    let n = den_of(number)
-    let seed = m.bits()
-    let cols: u64 = [56u64, 30, 18][lod.to_u64()]
-    let rows: u64 = [20u64, 12, 8][lod.to_u64()]
+    let w = wave_of(number)
+    let cols: u64 = [104u64, 44, 17][lod.to_u64()]
+    let rows: u64 = [44u64, 23, 15][lod.to_u64()]
+    let moss = v3(0.0, 0.45, 0.2)
     let from = m.dots.len()
     for j in 0..rows {
-        let q = 0.02 + 0.98 * j.to_f32() / (rows - 1).to_f32()
+        let t = j.to_f32() / (rows - 1).to_f32() * 14.0
+        let near_lip = std.f32.exp(-0.9 * (t - LIP_AT) * (t - LIP_AT))
         for i in 0..cols {
-            let p = n.snow(i.to_f32() / cols.to_f32() * std.f32.TAU, q, seed)
-            m.dots.push(Dot { pos: p, color: math.Vec3.ONE, kind: SNOW, sky: 1.0 - 0.25 * q, v: 1.0 - q })
+            let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
+            let s = w.swell(u)
+            let x = u * w.wide
+            let (z, y) = w.at(u, s, t)
+            let (z0, y0) = w.at(u, s, std.f32.max(t - 0.2, 0.0))
+            let (z1, y1) = w.at(u, s, std.f32.min(t + 0.2, 14.0))
+            let long = std.f32.sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0)) + 1.0e-4
+            // The water ran up its face in cords, and they froze.
+            let cord = noise3(v3(x * 0.85, t * 0.16, 1.0), w.seed)
+            let thin = noise3(v3(x * 2.3, t * 0.30, 5.0), w.seed + 1)
+            let lump = noise3(v3(x * 0.5, t * 0.8, 9.0), w.seed + 2)
+            let out = (0.40 * cord + 0.17 * thin + 0.26 * lump) * sat(s * 1.4)
+            // Its lip is torn into fingers.
+            let finger = (1.3 * noise3(v3(x * 0.75, 0.0, 3.0), w.seed + 3) + 0.8 * noise3(v3(x * 1.9, 0.0, 6.0), w.seed + 4)) * near_lip * step01(0.35, 0.8, s)
+            let pos = v3(x, y + out * (z1 - z0) / long * -1.0 - 0.9 * finger, z + out * (y1 - y0) / long + 0.45 * finger)
+            let below = step01(LIP_AT, LIP_AT + 1.5, t)
+            let d = pos.sub(moss)
+            let warm = below * std.f32.exp(-d.length_sq() / 20.0)
+            m.dots.push(Dot { pos, color: v3(sat(0.46 + 0.34 * cord + 0.34 * near_lip - 0.10 * below), mix(1.0, 0.45, step01(2.2, 4.6, t)), warm), kind: FALL, sky: mix(1.0, 0.50, below * step01(0.4, 0.8, s)), sun: 1.0 - 0.6 * below, u, v: t / 14.0 })
         }
     }
-    for j in 0..rows - 1 {
-        for i in 0..cols {
-            let a = from + j * cols + i
-            let b = from + j * cols + (i + 1) % cols
-            // The door stays open.
-            let mid = m.dots[a].pos.add(m.dots[b + cols].pos).scale(0.5)
-            let w = mid.x / n.door
-            let h = mid.y / n.high
-            if mid.z > 0.0 && w * w + (if h > 0.0 { h * h } else { 0.0 }) < 1.0 { continue }
-            m.face(a, a + cols, b)
-            m.face(b, a + cols, b + cols)
+    m.weave(from, cols, rows, false)
+    // What dripped from its lip.
+    let many: u64 = 34
+    for k in 0..many {
+        let u = m.range(-0.62, 0.62)
+        let long = m.range(0.35, 1.0) * m.range(0.5, 1.9) * w.swell(u)
+        let i = ((u + 1.0) * 0.5 * (cols - 1).to_f32() + 0.5).to_u64()
+        if k % [1u64, 2, 5][lod.to_u64()] != 0 || w.swell(u) < 0.6 { continue }
+        let j = ((LIP_AT + m.range(0.0, 0.45)) / 14.0 * (rows - 1).to_f32() + 0.5).to_u64()
+        m.icicle(m.dots[from + j * cols + i].pos, long, 0.06 + 0.055 * long)
+    }
+    // Its hollow: snow blew in and lies level, and on it grows moss on dry grass, between a few stones.
+    let sc: u64 = [30u64, 18, 10][lod.to_u64()]
+    let drift = m.dots.len()
+    for j in 0..7 {
+        for i in 0..sc {
+            let d = around(-i.to_f32() / sc.to_f32() * std.f32.TAU)
+            let far = [0.002f32, 1.6, 2.4, 3.2, 4.0, 4.8, 5.8][j]
+            let r = far * (1.0 + 0.22 * noise3(d.scale(1.3), w.seed + 7))
+            let pos = v3(d.x * r * 1.25, drift_at(far), d.z * r * 0.8 + 0.5)
+            m.dots.push(Dot { pos, color: v3(std.f32.exp(-pos.sub(moss).length_sq() / 3.4), 0.0, 0.0), kind: SNOW, sky: 0.8, sun: 0.7, v: 0.5 })
         }
     }
-    // Stones around the door, one beside the other.
-    let stones: u64 = [13u64, 13, 9][lod.to_u64()]
-    let front = n.r * 0.80
-    for k in 0..stones {
-        let a = k.to_f32() / (stones - 1).to_f32() * std.f32.PI
-        let (sn, cs) = std.f32.sin_cos(a)
-        let x = cs * (n.door + 0.12)
-        let y = sn * (n.high + 0.10) - 0.05
-        // The front of the snow leans back with its height.
-        let z = front - 0.85 * sat(y / n.tall) * sat(y / n.tall) * n.r * 0.55 - 0.10 * (x * x) + 0.05
-        let r = m.range(0.28, 0.66) * [1.0f32, 1.0, 1.35][lod.to_u64()]
-        m.lump(v3(x, y - 0.10 * r, z), r, seed + k.to_u32() * 3)
-    }
-    // Inside: a hollow of rock around a bed.
+    m.weave(drift, sc, 7, true)
     let hc: u64 = [22u64, 12, 8][lod.to_u64()]
-    let hr: u64 = [8u64, 6, 4][lod.to_u64()]
-    let hollow = m.dots.len()
-    for j in 0..hr {
-        let q = j.to_f32() / (hr - 1).to_f32()
-        for i in 0..hc {
-            // From one side of the door around the back to the other side.
-            let a = mix(0.42, std.f32.TAU - 0.42, i.to_f32() / (hc - 1).to_f32())
-            let r = n.r * 0.74 * std.f32.sin(mix(0.005, 1.5708, q)) * (1.0 + 0.16 * noise3(v3(a * 2.0, q * 3.0, 1.0), seed) + 0.09 * noise3(v3(a * 5.0, q * 7.0, 1.0), seed + 1))
-            m.dots.push(Dot { pos: v3(std.f32.sin(a) * r, n.tall * 0.82 * std.f32.cos(q * 1.5708) - 0.1, std.f32.cos(a) * r), color: v3(0.24, 0.18, 0.15), kind: NEST, sky: 0.12, sun: 0.0, v: 0.0 })
-        }
-    }
-    for j in 0..hr - 1 {
-        for i in 0..hc - 1 {
-            let a = hollow + j * hc + i
-            m.face(a, a + 1, a + hc)
-            m.face(a + 1, a + hc + 1, a + hc)
-        }
-    }
     let bed = m.dots.len()
     for j in 0..4 {
         for i in 0..hc {
             let d = around(-i.to_f32() / hc.to_f32() * std.f32.TAU)
-            let r = n.r * 0.92 * [0.002f32, 0.35, 0.86, 1.0][j]
-            m.dots.push(Dot { pos: v3(d.x * r, [0.10f32, 0.16, 0.10, -0.90][j], d.z * r * 0.93 - 0.05), color: v3(0.42, 0.26, 0.13), kind: NEST, sky: 0.15, sun: 0.0, v: 0.5 })
+            let r = 2.2 * [0.002f32, 0.35, 0.80, 1.12][j] * (1.0 + 0.45 * noise3(d.scale(1.6), w.seed))
+            m.dots.push(Dot { pos: v3(d.x * r, [0.10f32, 0.12, 0.07, -0.12][j], d.z * r * 0.8 + 0.5), color: v3(0.17, 0.13, 0.08), kind: NEST, sky: 0.15, sun: 0.0, v: 0.5 })
         }
     }
     m.weave(bed, hc, 4, true)
-    // Glowing moss at the back keeps it warm.
-    let many: u64 = [130u64, 40, 12][lod.to_u64()]
-    for k in 0..many {
-        let d = around(k.to_f32() * 2.39996).scale(0.95 * std.f32.sqrt(k.to_f32() / many.to_f32()))
-        let foot = v3(d.x, 0.10, d.z - 1.1)
-        let r = 0.06 * [1.0f32, 1.5, 3.0][lod.to_u64()]
+    let blades: u64 = [260u64, 90, 20][lod.to_u64()]
+    for k in 0..blades {
+        // It grows in cushions.
+        let c = (k % 5).to_f32()
+        let d = around(k.to_f32() * 2.39996).scale((0.72 - 0.08 * c) * std.f32.sqrt(k.to_f32() / blades.to_f32())).add(around(c * 2.39996 + 0.7).scale(0.42 * c))
+        let foot = v3(d.x, 0.10, d.z + moss.z)
+        let r = 0.05 * [1.0f32, 1.6, 3.4][lod.to_u64()]
         let e = around(k.to_f32() * 1.7)
         let at = m.dots.len()
-        let h = m.range(0.12, 0.34)
-        for (p, v) in [(foot.add(e.scale(r)), 0.6f32), (foot.sub(e.scale(r)), 0.6), (foot.add(v3(d.x * 0.1, h, d.z * 0.1)), 1.0)] { m.dots.push(Dot { pos: p, color: v3(1.0, 0.62, 0.22), kind: NEST, sky: 0.3, sun: 0.0, v }) }
+        let h = m.range(0.10, 0.32)
+        for (p, v) in [(foot.add(e.scale(r)), 0.6f32), (foot.sub(e.scale(r)), 0.6), (foot.add(v3(e.z * 0.5 * h, h, e.x * 0.5 * h)), 1.0)] { m.dots.push(Dot { pos: p, color: v3(1.0, 0.62, 0.22), kind: NEST, sky: 0.3, sun: 0.0, v }) }
         m.face(at, at + 1, at + 2)
+    }
+    for k in 0..4u32 {
+        let d = around(k.to_f32() * 2.39996 + m.range(-0.4, 0.4)).scale(m.range(2.3, 3.4))
+        let r = m.range(0.22, 0.62)
+        m.lump(v3(d.x, drift_at(d.length()) - r * 0.1, d.z * 0.7 + 0.8), r, w.seed + k * 3)
     }
     m
 }
+/// How high the snow in its hollow lies, by the way from the middle.
+priv fn drift_at(r: f32) -> f32 { 0.02 - 1.35 * step01(1.6, 6.6, r) }
+/// Where a level line at height `y` goes into its ice and out of it again, from the back to the front.
+priv fn Wave.cut(w: Wave, u: f32, y: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let s = w.swell(u)
+    let (z0, y0) = w.corner(u, s, 14)
+    for k in 0..15 {
+        let (z1, y1) = w.corner(u, s, k)
+        if (y0 > y) != (y1 > y) {
+            let z = z0 + (z1 - z0) * (y - y0) / (y1 - y0)
+            let at = out.len()
+            out.push(z)
+            while at > 0 && out[at - 1] > z {
+                out[at] = out[at - 1]
+                at -= 1
+            }
+            out[at] = z
+        }
+        z0 = z1
+        y0 = y1
+    }
+    out
+}
+/// Whether a point lies in its ice.
+priv fn Wave.holds(w: Wave, p: math.Vec3) -> bool {
+    let u = p.x / w.wide
+    if u.abs() >= 1.0 || p.y > w.tall * 1.2 || p.y < -1.5 || p.z.abs() > w.tall * 2.0 { return false }
+    // It lies within when an odd number of edges lies behind it.
+    let behind: u64 = 0
+    for z in w.cut(u, p.y) { if z < p.z { behind += 1 } }
+    behind % 2 == 1
+}
+
 /// A stone of a wall.
 priv fn Mesh.lump(mut m: Mesh, mid: math.Vec3, r: f32, seed: u32) {
     let cuts = clefts(seed)
@@ -655,7 +714,7 @@ pub fn half(kind: u32) -> f32 {
         GREAT_TREE => 7.0,
         TREE | ARCH => 3.0,
         NEEDLE => 9.0,
-        DEN => 0.9,
+        WAVE => 5.0,
         _ => 0.5,
     }
 }
@@ -665,7 +724,7 @@ pub fn breadth(kind: u32, number: u32) -> f32 {
         GREAT_TREE | TREE => tree_of(number, kind == GREAT_TREE).crown,
         NEEDLE => splinters(number)[0].wide * 2.6,
         ARCH => 10.0,
-        DEN => den_of(number).r * 1.35,
+        WAVE => wave_of(number).wide * 1.1,
         _ => 1.0,
     }
 }
@@ -675,7 +734,8 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
     // How far away it is along the shadow, and how far to the side.
     let along = (-p.x * s.x - p.z * s.z) / flat
     let off = ((p.x * s.z - p.z * s.x) / flat).abs()
-    if along < 0.0 { return 1.0 }
+    // A wave reaches far to all sides of its middle.
+    if along < (if kind == WAVE { -18.0 } else { 0.0 }) { return 1.0 }
     let y = p.y + along * s.y / flat
     let soft = 0.4 + along * 0.05
     match kind {
@@ -690,9 +750,20 @@ pub fn shade(kind: u32, number: u32, p: math.Vec3, s: math.Vec3) -> f32 {
             let q = splinters(number)[0]
             1.0 - sat((q.wide * 1.7 * (1.0 - 0.7 * sat(y / q.tall)) - off) / soft) * sat((q.tall * 0.95 - y) / soft)
         },
-        DEN => {
-            let n = den_of(number)
-            1.0 - sat((n.r - off) / soft) * sat((n.tall * 0.85 - y) / soft) * sat((along - n.r) / 1.5)
+        WAVE => {
+            let w = wave_of(number)
+            let long = s.length()
+            // Only where the way to the sun comes past it.
+            if off > w.wide * 1.2 + 2.0 { return 1.0 }
+            let from = std.f32.max(along - 18.0, 0.0) / flat * long
+            if p.y + from * s.y / long > w.tall * 1.2 { return 1.0 }
+            let step = 36.0 / flat * long / 22.0
+            let hit: f32 = 0.0
+            for k in 0..22 {
+                if w.holds(p.add(s.scale((from + 0.6 + k.to_f32() * step) / long))) { hit += 1.0 }
+                if hit > 1.5 { break }
+            }
+            1.0 - 0.85 * sat(hit * 0.7)
         },
         ARCH => {
             let l = bow(number)
@@ -758,26 +829,7 @@ pub fn inside(kind: u32, number: u32, p: math.Vec3) -> bool {
             }
             false
         },
-        DEN => {
-            // A shell of snow with a door; inside one can lie.
-            let n = den_of(number)
-            let off = std.f32.sqrt(p.x * p.x + p.z * p.z)
-            if p.y > n.tall || p.y < -0.6 || off > n.r * 2.2 { return false }
-            // How far its snow reaches at this height.
-            let a = std.f32.atan2(p.x, p.z)
-            let (low, high): (f32, f32) = (0.0, 1.0)
-            for _ in 0..8 {
-                let q = (low + high) * 0.5
-                if n.snow(a, q, 0).y > p.y { low = q } else { high = q }
-            }
-            let edge = n.snow(a, low, 0)
-            if off * off > edge.x * edge.x + edge.z * edge.z { return false }
-            let w = p.x / n.door
-            let h = std.f32.max(0.0, p.y) / n.high
-            if p.z > 0.0 && w * w + h * h < 0.9 { return false }
-            let y = (p.y + 0.1) / (n.tall * 0.82)
-            y > 1.0 || off > n.r * 0.74 * std.f32.sqrt(1.0 - std.f32.max(0.0, y) * std.f32.max(0.0, y))
-        },
+        WAVE => wave_of(number).holds(p),
         _ => false,
     }
 }
@@ -812,14 +864,27 @@ pub fn blocks(kind: u32, number: u32) -> Vec<Block> {
             let l = bow(number)
             for i in 0..=10 { out.push(Block { at: l.at[i].sub(v3(0.0, l.r[i], 0.0)), tall: l.r[i] * 2.0, wide: l.r[i], top: l.r[i] }) }
         },
-        DEN => {
-            // Its walls without the door, and its roof.
-            let n = den_of(number)
-            for k in 2..=12 {
-                let e = around(std.f32.PI * 0.5 - k.to_f32() / 14.0 * std.f32.TAU).scale(n.r * 0.86)
-                out.push(Block { at: v3(e.x, 0.0, e.z), tall: n.tall * 0.62, wide: n.r * 0.22, top: n.r * 0.2 })
+        WAVE => {
+            // Slice by slice from one end to the other and from the ground up, wherever there is ice.
+            let w = wave_of(number)
+            let high: f32 = 1.0
+            for i in 0..17 {
+                let u = (i.to_f32() - 8.0) / 8.4
+                for j in 0..13 {
+                    let y = j.to_f32() * high
+                    let z = w.cut(u, y + high * 0.5)
+                    // The tip of the lip may end within a slice.
+                    let low = w.cut(u, y + high * 0.95)
+                    if low.len() > z.len() { z = low }
+                    for k in 0..z.len() / 2 {
+                        let long = z[2 * k + 1] - z[2 * k]
+                        let r = std.f32.clamp(long * 0.5, 0.9, 1.8)
+                        let room = std.f32.max(0.0, long - 2.0 * r)
+                        let n = std.f32.ceil(room / (r * 1.6)).to_i64()
+                        for q in 0..=n { out.push(Block { at: v3(u * w.wide, y, z[2 * k] + long * 0.5 + room * (if n == 0 { 0.0 } else { q.to_f32() / n.to_f32() - 0.5 })), tall: high, wide: r, top: r }) }
+                    }
+                }
             }
-            out.push(Block { at: v3(0.0, n.tall * 0.82, 0.0), tall: n.tall * 0.16, wide: n.r * 0.7, top: n.r * 0.4 })
         },
         _ => {},
     }

@@ -7,7 +7,7 @@
 /// player is always one. A few live alone: the world is cut into squares, and now and then one is the home of a loner.
 ///
 /// Who lives where follows from the place and the time of day alone, so everyone who is nearby finds the same Hoozaps at
-/// home without a word between them. Where each one flies after that is calculated on every device by itself for now.
+/// home without a word between them. Only where nobody can come for a player somebody new does, for him alone. Where each one flies after that is calculated on every device by itself for now.
 namespace play
 
 /// The side of a square in metres, and how many of a hundred squares are home to a loner.
@@ -43,7 +43,7 @@ const HASTE: f32 = 11.0
 /// They are calculated in steps of this many seconds, whatever the picture does, so that every device gets the same.
 const TICK: f32 = 1.0 / 60.0
 /// Whoever can't fly is only sent to the player from so near: further on there may be mist between them.
-const STROLLS: f32 = 60.0
+const STROLLS: f32 = 95.0
 /// When nobody has fought the player for this long, the nearest bold one within `CALLS` metres comes for him.
 const LULL: f32 = 9.0
 /// Below this level only one at a time goes for a player, and leaves him more time.
@@ -52,7 +52,13 @@ const EASY: f32 = 3.0
 const HIGH: f32 = 12.0
 /// So near somebody on the ground they come down to him, where he sees and reaches them.
 const COMES_DOWN: f32 = 24.0
-const CALLS: f32 = 300.0
+const CALLS: f32 = 160.0
+/// So much faster than the player is who comes for him from far away.
+const HURRIES: f32 = 8.0
+/// Where nobody is who could come, somebody new does, so far ahead of the player with wings and without.
+const NEWCOMER: [f32; 2] = [125.0, 80.0]
+/// Further away than this he is forgotten when the next one has to come.
+const FORGETS: f32 = 110.0
 
 /// The number of the Hoozap that lives in square `(i, j)` in a stretch of time, 0 when nobody does. It decides how he looks,
 /// so the odds of the rare looks are those of shape/looks.blood.
@@ -142,6 +148,8 @@ pub struct Wild {
     look: f32 = 0.0
     /// He stands for a player who has left a fight, and for so many seconds he has had nobody to fight.
     pub ghost: bool = false
+    /// He belongs to no place: he came because nobody was near the player.
+    came: bool = false
     pub idle: f32 = 0.0
 }
 
@@ -517,11 +525,11 @@ pub fn Flock.others(f: Flock, g: Guest, me: Fighter, b: hoozap_moves.Bird) -> Ve
     for w in f.all {
         if w.seed == me.who { continue }
         let new = w.attack.time < hoozap_moves.APART
-        all.push(Seen { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed, wins: g.alone && me.who == g.me.who && w.wins() })
+        all.push(Seen { who: w.seed, bird: w.bird, far: apart(b, w.bird), friend: me.friend(w.me), foe: w.mind.foe, ready: w.stands(), hid: w.me.lasting.hides(), hunted: f.hunters(g, w.seed), spared: w.me.spared, mark: if new { w.attack.mark } else { 0 }, aimed: w.attack.aimed, wins: g.alone && me.who == g.me.who && w.wins() })
     }
     if me.who != g.me.who {
         let new = g.attack.time < hoozap_moves.APART
-        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hunted: f.hunters(g, g.me.who) + (if f.too_strong(me) || f.respite > 0.0 { HUNTERS } else if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
+        all.push(Seen { who: g.me.who, bird: g.bird, far: apart(b, g.bird), friend: false, foe: g.foe, ready: g.ready && g.me.alive(), hid: g.me.lasting.hides(), hunted: f.hunters(g, g.me.who) + (if f.too_strong(me) || f.respite > 0.0 { HUNTERS } else if f.near < EASY { 1 } else { 0 }), spared: g.me.spared, mark: if new { g.attack.mark } else { 0 }, aimed: g.attack.aimed, green: f.near < EASY })
     }
     all
 }
@@ -626,7 +634,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         if g.alone { f.all[i].mind.shaken = 0.0 }
         if foe is .Some(o) && mind.foe == g.me.who && !g.alone && !f.all[i].ghost {
             if f.all[i].mind.loses(b, o, g.attack.time < 4.0, TICK) {
-                f.respite = RESPITE
+                f.respite = std.f32.max(f.respite, if f.all[i].mind.fought { RESPITE } else { PASSED })
                 f.quiet = 1000.0
             }
         }
@@ -638,7 +646,7 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
                 if g.ready { lives.push(f.guest_life(i, g)) }
                 let wood = f.all[i].wood.clone()
                 let m = f.all[i].limbs
-                let _ = launch(mut f.all[i].attack, mut f.all[i].bird, m, me.kind, mut f.all[i].floor, wood, if walks(b) { foot_at(b, o) } else { at_foe(b, o) }, lives)
+                if launch(mut f.all[i].attack, mut f.all[i].bird, m, me.kind, mut f.all[i].floor, wood, if walks(b) { foot_at(b, o) } else { at_foe(b, o) }, lives) { f.all[i].attack.might *= me.lasting.ambush(me.kind) }
             }
         }
         let near = f.all[i].feel(f.sky, now)
@@ -680,20 +688,30 @@ priv fn Flock.tick(mut f: Flock, mut g: Guest, now: f64, clock: f64) {
         if me.stunned > 0.0 { wish = hoozap_moves.Wish {} }
         // The way to a player does not tire him, or he would never get there.
         if mind.foe == g.me.who && apart(b, g.bird) > 40.0 { f.all[i].bird.stamina = std.f32.max(f.all[i].bird.stamina, 0.6) }
+        // Somebody who flies on as fast as he can would never meet him, so whoever is still on his way there is faster.
+        if foe is .Some(o) && f.all[i].mind.comes() && b.on == .Air && b.speed < o.speed + HURRIES * b.swift { f.all[i].bird.speed += 6.0 * TICK }
         f.all[i].step(wish, near, TICK)
         f.meet(i, mut g)
     }
 }
 
+/// How far `o` seems who is `far` metres away: twice as far when `b` flies away from him, because it takes him longer to get there.
+priv fn detour(b: hoozap_moves.Bird, o: hoozap_moves.Bird, far: f32) -> f32 {
+    let to = std.f32.atan2((o.x - b.x).to_f32(), (b.z - o.z).to_f32())
+    far * (1.5 - 0.5 * std.f32.cos(to - b.yaw))
+}
+
 /// Sends the nearest bold one who has nothing else to do to the player, and where none is, after a longer quiet the nearest one.
 priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
+    if g.me.lasting.hides() { return }
     let best = CALLS
     let next: Option<u64> = .None
     for i in 0..f.all.len() {
         let w = f.all[i]
         let far = apart(w.bird, g.bird)
-        if far < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
-            best = far
+        let way = detour(g.bird, w.bird, far)
+        if way < best && (far < STROLLS || !walks(w.bird)) && bold(w.seed) && !f.too_strong(w.me) && w.stands() && w.mind.rested() && w.me.health * 2 > w.me.most {
+            best = way
             next = .Some(i)
         }
     }
@@ -701,13 +719,53 @@ priv fn Flock.call(mut f: Flock, g: Guest, beat: u64) {
         for i in 0..f.all.len() {
             let w = f.all[i]
             let far = apart(w.bird, g.bird)
-            if far < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.idle() && w.me.health * 2 > w.me.most {
-                best = far
+            let way = detour(g.bird, w.bird, far)
+            if way < best && (far < STROLLS || !walks(w.bird)) && !f.too_strong(w.me) && w.stands() && w.mind.rested() && w.me.health * 2 > w.me.most {
+                best = way
                 next = .Some(i)
             }
         }
     }
+    if next is .None && f.quiet > 1.5 * LULL && f.newcomer(g, beat) { next = .Some(f.all.len() - 1) }
     if next is .Some(i) { f.all[i].mind.come(g.me.who, luck(f.all[i].seed, beat, 5)) }
+}
+
+/// Lets somebody come into the world who is at home near the player and may go for him, last of all. Returns whether there is one.
+/// Whoever has wings, or meets a player in the air, comes from ahead; else he comes from behind, where nobody sees him appear.
+priv fn Flock.newcomer(mut f: Flock, g: Guest, beat: u64) -> bool {
+    // Others who came like this and are of no use any more make room.
+    let i: u64 = 0
+    while i < f.all.len() { if f.all[i].came && f.all[i].mind.idle() && apart(f.all[i].bird, g.bird) > FORGETS { let _ = try f.all.swap_remove(i) } else { i += 1 } }
+    for k in 0..12u32 {
+        let seed = voltwood.hash(beat.to_i64(), k.to_i64(), voltwood.WORLD + 7711) % 2147483646 + 1
+        let level = level_of(seed, seed, f.near)
+        if !bold(seed) || f.won.contains(seed) || f.too_strong(Fighter { who: seed, level }) { continue }
+        for foot in 0..2u64 {
+            if if foot == 0 { f.full(MOST - SPARE) } else { f.crowded() } { continue }
+            // Who has no wings can't follow a bird, so he waits right on its way.
+            let to = g.bird.yaw + (if foot == 0 { 1.6 } else { 0.5 }) * (hoozap_moves.dice(1, seed) - 0.5)
+            if foot == 1 && g.bird.on != .Air { to += std.f32.PI }
+            let x = g.bird.x + (NEWCOMER[foot] * std.f32.sin(to)).to_f64()
+            let z = g.bird.z - (NEWCOMER[foot] * std.f32.cos(to)).to_f64()
+            let come: Option<Wild> = .None
+            let family = OWLS
+            if foot == 0 {
+                let w = settle(seed, (x, z), 1.0, level)
+                w.take(grown_at(OWLS, level))
+                come = .Some(w)
+            } else if dweller(seed, x, z) is .Some(k) {
+                family = k
+                come = settle_on_foot(grown_at(family, level), seed, (x, z), 12.0, level)
+            }
+            let .Some(w) = come else { continue }
+            if !at_home(family, w.bird.x, w.bird.z) { continue }
+            w.big = stature(level, f.near)
+            w.came = true
+            f.all.push(w)
+            return true
+        }
+    }
+    false
 }
 
 /// Whoever is about to be struck is left alone by the others for a moment.
@@ -730,7 +788,7 @@ priv fn Wild.wins(w: Wild) -> bool { !w.ghost && loses_alone(w.seed) }
 priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
     let l = g.me.life(g.bird, g.attack)
     let w = f.all[i]
-    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.form, w.bird.might) { l.evade = 1.0 }
+    if g.alone && !w.ghost && !loses_alone(w.seed) && near_end(l, w.bird.form, std.f32.max(w.bird.might, w.attack.might)) { l.evade = 1.0 }
     l
 }
 
@@ -738,7 +796,7 @@ priv fn Flock.guest_life(f: Flock, i: u64, g: Guest) -> hoozap_moves.Life {
 pub fn Flock.lives_alone(f: Flock, g: Guest) -> Vec<hoozap_moves.Life> {
     let all = f.lives(g.me)
     for i in 0..all.len() {
-        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.form, g.bird.might) { all[i].evade = 1.0 } }
+        for w in f.all { if w.seed == all[i].who && w.wins() && near_end(all[i], g.bird.form, std.f32.max(g.bird.might, g.attack.might)) { all[i].evade = 1.0 } }
     }
     all
 }
@@ -879,14 +937,19 @@ priv fn Wild.step(mut w: Wild, wish: hoozap_moves.Wish, near: hoozap_moves.Aroun
     let wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wish.turn, std.f32.copysign(1.0, w.swerve), std.f32.min(1.0, w.swerve.abs() * 1.3)), ..wish }
     // While an attack holds him it moves him. What is left of the time he flies.
     let fly = w.attack.step(mut w.bird, d)
+    w.me.lasting.rise(w.attack)
+    let quick = w.bird.swift
+    w.bird.swift *= w.me.lasting.pace(w.bird)
     if walks(w.bird) {
         w.limbs.step(mut w.bird, w.attack, wish, near, mut w.floor, w.wood, d)
+        w.bird.swift = quick
         // A snake's own rules stop it at what stands in its way, a dragon's do not.
         if family_of(w.bird.form) != SNAKES && w.wood.hold(mut w.bird) { w.pilot.aim += 2.5 * d }
         w.limbs.pose(mut w.pose, w.bird)
         return
     }
     if fly > 0.0 { w.bird.step(wish, near, fly) }
+    w.bird.swift = quick
     // Something stands in his way: he turns off.
     if w.wood.hold(mut w.bird) && w.bird.on == .Ground { w.pilot.aim += 2.5 * d }
     w.pose.follow(w.bird, wish, d)
@@ -910,9 +973,11 @@ pub fn Flock.haunt(mut f: Flock, o: Other) {
     w.me.stunned = o.me.stunned
     w.me.proof = o.me.proof
     w.me.shield = o.me.shield
+    // His own attacks are counted from the beginning again.
+    w.me.lasting = Lasting { by: 0, ..o.me.lasting }
     w.ghost = true
     w.mind.careful = true
-    w.mind.come(PLAYER, 0.5)
+    w.mind.goes_on(PLAYER)
     // First of all, so that he is drawn even when many are there.
     let all: Vec<Wild> = [w]
     for q in f.all { if q.seed != o.look { all.push(q.clone()) } }
