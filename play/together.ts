@@ -169,7 +169,7 @@ var Together = (() => {
     // For tests: `?door=local` finds tabs of the same browser only, `?door=9001` a service on this computer.
     const test = /[?&]door=(local|\d+)/.exec(location.search)?.[1], mine = [topic('all'), topic(hex(me))];
     if (test === 'local') { local = new BroadcastChannel('wildbeat'); local.onmessage = e => { if (x && mine.includes(e.data?.to) && e.data.data instanceof Uint8Array) knock(e.data.data); }; x!.net_call(id); return; }
-    doors = (test ? [`ws://localhost:${test}`] : DOORS).map(url => DoorTo(url, { up: () => { x?.net_call(id); }, heard: (t, data) => { if (x && mine.includes(t)) knock(data); } }));
+    doors = [...Helper.at ? [Helper.at] : [], ...test ? [`ws://localhost:${test}`] : DOORS].map(url => DoorTo(url, { up: () => { x?.net_call(id); }, heard: (t, data) => { if (x && mine.includes(t)) knock(data); } }));
     for (const d of doors) d.listen(mine);
   };
 
@@ -220,6 +220,7 @@ var Together = (() => {
     const mind = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { if (mine !== visit) return; f(...a); work(); };
     // Several pieces of bytes for one call lie one after the other.
     const beside = (...all: Uint8Array[]) => { let at = bytesAt as number; return all.map(b => { const here = at as At<Uint8Array>; new Uint8Array(m.memory.buffer, here, b.length).set(b); at += b.length; return here; }); };
+    Helper.begin();
     void Chain.begin({
       name: mind((key, login, oath) => { const [a, b] = beside(key, oath); m.net_name(id, a, key.length, BigInt(login), b, oath.length); }),
       own: mind(stone => { m.net_own(id, bytesAt, put(stone)); }),
@@ -229,7 +230,7 @@ var Together = (() => {
     });
   };
   const end = () => {
-    visit++; clearInterval(timer); busy = null; Chain.end(); if (!x) return;
+    visit++; clearInterval(timer); busy = null; Helper.end(); Chain.end(); if (!x) return;
     Pledge.away(); x.net_leave(id); work(); for (const who of [...lines.keys()]) drop(who, false); door(false); x.net_end(id); x = null; total = near = links = 0; closest = -1; nearest = null; state = ''; heard.clear(); for (const f of listeners) f();
   };
   addEventListener('pagehide', () => { if (x) { x.net_leave(id); work(); } });
@@ -239,7 +240,7 @@ var Together = (() => {
 
   return {
     /** What a player has to know before he says yes. */
-    words: 'Your browser connects directly to other players. They, and the public service that introduces you, can see your internet address.',
+    words: 'Your browser connects directly to other players. They, and the services that introduce you, can see your internet address.',
     /** He has said yes, now or on an earlier visit. */
     get agreed() { return agreed; },
     /** There is a place to go to: the address holds a friend's invite, or he has left a fight that goes on. */
