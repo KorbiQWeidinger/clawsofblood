@@ -30,7 +30,7 @@ const Attacks = (() => {
   const BORROWS: Record<number, number[]> = { 5: [34, 35], 8: [80, 83], 9: [83, 131] }, has = (species: number, kind: number) => Math.floor(kind / EACH) === species || !!BORROWS[species]?.includes(kind);
   // The device remembers it, for each species. Whoever falls back to a lower level has the first ones again until he is back up.
   let wish: number[] = []; try { const w: unknown = JSON.parse(Saved.get(KEY) ?? '[]'); if (Array.isArray(w)) wish = w.map(v => Number(v) || 0); } catch { /* Damaged: the first ones. */ }
-  const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && has(mine(), m.kind));
+  const open = (m: AttackMove) => m.level <= Collection.strength().level && (m.form ?? 0) <= Collection.form, mine = () => Beast.species(Collection.worn()), of = (place: number) => ALL.filter(m => m.place === place && has(mine(), m.kind)).sort((a, b) => a.level - b.level);
   /** The one he has of this type. */
   const now = (place: number) => of(place).find(m => m.kind === wish[mine() * TYPES.length + place] && open(m)) ?? of(place)[0];
   return {

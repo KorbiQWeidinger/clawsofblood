@@ -157,11 +157,11 @@ The biome of the type Frost: `biomes/rimefall/`, number 4. Its picture is `inspi
 | More than two thirds of all land and ice around a place can be walked in one piece. Every mass of land has a side where snow climbs slowly. | `lie`, test |
 | The plates of ice are drawn, stood on and cracked by the same lines. Where a plate is missing the water is open. | `plate`, `Land.ice`, `floe`, test |
 | A frozen fall hangs only where a cliff is steep and high and not yet lowered toward another biome, and its foot stands in the ice. | `Land.falls`, `curtain`, test |
-| A den lies on a gentle slope with its door toward the water, no snow in it and nothing before it. | `Land.shelters`, test |
+| A frozen wave, the home of creatures, stands on a gentle slope and breaks toward the water. No hill hides its hollow, nothing stands before it, and whoever flies past meets ice wherever ice is. | `Land.shelters`, `blocks`, tests |
 | Crystals grow where rock breaks through the snow and along the water. Boulders lie by the shore. Trees keep out of the wind. | `wants`, `large_in` |
 | A thing keeps its outline over distance. | test |
 
-What a creature can ask, all in `root.blood`: `rimefall_spot` (the shared record of every biome), `_floor`, `_within`, `_air`, `_homes` (the dens) and `_stands`. Ice carries like firm ground.
+What a creature can ask, all in `root.blood`: `rimefall_spot` (the shared record of every biome), `_floor`, `_within`, `_air`, `_homes` (the hollows of the frozen waves) and `_stands`. Ice carries like firm ground.
 
 How it is drawn (`host.ts`): solid things and the plates of ice, the sky, then a copy of that picture. The open water and the ice look at the copy to mirror it; the ice adds only its mirror in a pass of its own. Then come mist, snowflakes and the glow. The northern lights are painted onto a small picture of their own every third frame (`LIGHTS` in `shaders.blood`), which the sky, the ice and the water look up.
 
