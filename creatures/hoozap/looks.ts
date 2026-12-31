@@ -93,9 +93,9 @@ const Faces = (module: Promise<ArrayBuffer>, from = 'hoozap') => {
   const know = async (seeds: number[]) => { const some = [...new Set(seeds)].filter(s => !known.has(s)); if (some.length) (await send<Known[]>({ know: some })).forEach((k, i) => known.set(some[i], k)); };
   /** Puts the face of a number into a picture, as soon as it is drawn. */
   const into = (img: HTMLImageElement, seed: number) => {
-    if (img.dataset.seed === String(seed)) return; img.dataset.seed = String(seed);
+    const who = `${from} ${seed}`; if (img.dataset.who === who) return; img.dataset.who = who;
     let f = drawn.get(seed); if (!f) drawn.set(seed, f = send<Blob>({ face: seed }).then(b => URL.createObjectURL(b)));
-    f.then(url => { if (img.dataset.seed === String(seed)) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
+    f.then(url => { if (img.dataset.who === who) { img.src = url; img.classList.remove('none'); } }, e => { drawn.delete(seed); console.error('face', e); });
   };
   /** An empty picture for a face. */
   const face = () => { const i = document.createElement('img'); i.className = 'face none'; i.alt = ''; i.draggable = false; i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; return i; };
