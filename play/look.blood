@@ -118,47 +118,23 @@ void main(){
 }
 """
 
-/// The name on the title: letters of glass in the forest behind him, stained in the colour of the blood that flows around their edges.
-/// He comes through the OF and breaks it.
+/// The name on the home screen, in brushed letters: a rectangle of the picture with the field of distances to their edge.
 const NAME_V: str = """
 #version 300 es
 precision highp float;
-// The camera's lens and its three directions; where the word stands, as `play_name` says; how far away; and the seconds since it
-// broke, below 0 for a whole word. A whole one is a strip of 4 corners, a broken one 10 x 5 fields of two splinters each.
-uniform mat4 lens; uniform vec3 right, up, back; uniform vec4 word; uniform float far, broken, low;
-// The point on the word in heights of a letter, y down from the top of the letters.
-out vec2 vP; out float vZ, vGlint, vDrop; out vec3 vSide;
-float dice(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-const vec2 MANY=vec2(10.,5.);
-vec2 crack(vec2 g){ vec2 inside=step(.5,g)*step(g,MANY-.5); return (g+inside*.8*(vec2(dice(g),dice(g+31.))-.5))/MANY; }
-vec3 stand(vec2 k){ return far*(right*(word.x+(k.x-.5)*word.z)+up*(word.y+(k.y-.5)*word.w)-back); }
-void main(){
-  // Around a whole word there is room for its edge, and below it as far as the lowest drop, `low`.
-  float wide=word.z/word.w; vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); k=mix(vec2(-.10/wide,1.-low),vec2(1.+.10/wide,1.10),k); vec3 p=stand(k); vSide=vec3(1.); vGlint=vDrop=0.;
-  if(broken>=0.){
-    int tri=gl_VertexID/3, field=tri/2, one=gl_VertexID%3; vec2 g=vec2(field%10,field/10), n=vec2(tri,7.);
-    vec2 a=tri%2==0?vec2(0.):vec2(1.), b=vec2(1.,0.), c=vec2(0.,1.); if(dice(g+5.)<.5){ a.x=1.-a.x; b.x=0.; c.x=1.; }
-    a=crack(g+a); b=crack(g+b); c=crack(g+c); vec2 m=(a+b+c)/3.; k=one==0?a:one==1?b:c; vSide=vec3(one==0,one==1,one==2);
-    // Away from the middle and toward the camera, as he flies; the air slows it, and it falls.
-    vec2 off=(m-.5)*vec2(word.z,word.w)*far; float r=dice(n), slow=(1.-exp(-2.2*broken))/2.2;
-    vec3 way=right*(off.x*5.+2.4*(dice(n+1.)-.5))+up*(off.y*6.+2.2*(dice(n+2.)-.3))+back*(.4+2.6*r*r);
-    vec3 axis=normalize(vec3(dice(n+3.),dice(n+4.),dice(n+5.))-.5+1e-4), d=stand(k)-stand(m); float turn=broken*(3.+9.*dice(n+6.));
-    d=d*cos(turn)+cross(axis,d)*sin(turn)+axis*dot(axis,d)*(1.-cos(turn)); vec3 face=back*cos(turn)+cross(axis,back)*sin(turn)+axis*dot(axis,back)*(1.-cos(turn));
-    p=stand(m)+d+way*slow-up*2.2*broken*broken; vGlint=pow(abs(dot(face,normalize(up+back))),12.);
-    // A third of it is blood.
-    vDrop=step(dice(n+8.),.34);
-  }
-  vP=vec2(k.x*wide,1.-k.y); gl_Position=lens*vec4(p,1.); vZ=gl_Position.w;
-}
+// The middle and half the size of the word in the picture, from -1 to 1; how wide it is for its height; how low its drops reach.
+uniform vec4 word; uniform float wide, low;
+out vec2 vP;
+void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); vP=mix(vec2(-.10,-.10),vec2(wide+.10,low),k); gl_Position=vec4(word.xy+(vec2(vP.x/wide,1.-vP.y)*2.-1.)*word.zw,0.,1.); }
 """
 
 const NAME_F: str = """
 #version 300 es
 precision highp float;
-// The letters are a field of distances to their edge, `room` around them. The drops are described in drip.blood, three times four
-// numbers each. Everything that comes out is light, not colour, because the picture is developed afterwards.
-uniform highp sampler2D uDepth, letters; uniform vec3 tint; uniform float shown, broken, clock, room; uniform vec4 drips[36]; uniform int count, stain;
-in vec2 vP; in float vZ, vGlint, vDrop; in vec3 vSide; out vec4 o;
+// The letters are a field of distances to their edge, `room` around them. `ink` is their colour, `wet` whether they are blood or
+// dry. The drops are described in drip.blood, three times four numbers each.
+uniform highp sampler2D letters; uniform vec3 ink; uniform float shown, clock, room, wet_; uniform vec4 drips[36]; uniform int count;
+in vec2 vP; out vec4 o;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 // Every shape is a distance to its edge, above 0 inside, and the direction in which it grows.
@@ -170,47 +146,34 @@ vec3 letter(vec2 p){
 vec3 melt(vec3 a,vec3 b,float k){ float h=clamp(.5+.5*(a.x-b.x)/k,0.,1.); vec3 m=mix(b,a,h); m.x+=k*h*(1.-h); return m; }
 vec3 ball(vec2 p,float r){ float l=length(p); return vec3(r-l,-p/max(l,1e-4)); }
 void main(){
-  float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r, back=2.*.12*3000./(3000.+.12-(z*2.-1.)*(3000.-.12)), free=smoothstep(-.05,.10,back-vZ);
   vec2 p=vP; float px=length(vec2(dFdx(p.x),dFdy(p.y)))*.75;
-  vec3 body=letter(p); body.x+=.012; vec2 in_=body.yz/max(length(body.yz),.2);
-  vec3 dye=max(vec3(.012),mix(vec3(dot(tint,vec3(.3,.5,.2))),tint,1.22)); dye=pow(dye,vec3(1.25));
-  // First the glass takes from what is behind it all light but its own colour, by multiplying.
-  if(stain==1){ float s=1.-clamp(body.x/.060,0.,1.); vec3 left=mix(vec3(mix(.36,.10,s)),vec3(1.3),dye/max(dye.r,max(dye.g,dye.b)))*(1.10-.22*clamp(p.y,0.,1.))*(1.-.50*s*s); o=vec4(mix(vec3(1.),left,smoothstep(-px,px,body.x)*free*shown*step(broken,0.)),1.); return; }
-  // The film on the edge. It runs down, in waves, and is thickest where it cannot run any further.
-  float wave=noise(vec2(p.x*7.,p.y*4.-clock*.60))*noise(vec2(p.x*19.+7.,p.y*11.-clock*1.1)), under=smoothstep(.1,1.,-in_.y), run=noise(vec2(p.x*3.1+4.,p.y*1.7-clock*.40)), here=clamp(smoothstep(.30,.62,run)+.7*under,0.,1.), thin=max((.0022+.034*wave*wave+.0045*under)*(.35+.65*here),px*.62), side=body.x-.002;
-  vec3 wet=vec3(thin-abs(side),body.yz*(side>0.?-1.:1.)); float shine=0.;
-  for(int i=0;i<count;i++){
-    vec4 a=drips[i*3], b=drips[i*3+1], c=drips[i*3+2]; vec2 q=p-a.xy; if(abs(q.x)>.12) continue;
-    // The hanging drop with its neck, melted into the film.
-    vec3 hang=ball(q-vec2(0.,a.z),a.w); float n=clamp(q.y/max(a.z,1e-3),0.,1.);
-    if(a.z>0.) hang=melt(hang,vec3(mix(b.x*1.25,b.x,smoothstep(0.,.5,n))-length(q-vec2(0.,n*a.z)),-normalize(q-vec2(0.,n*a.z)+1e-5)),.024);
-    hang.x-=max(0.,body.x-.006)*3.; if(a.w>.0) wet=melt(wet,hang,.010+.042*b.y);
-    // The sky stands in the shoulder of every drop.
-    vec2 sky=vec2(-.32,-.36); shine+=smoothstep(.2,.9,a.z/max(a.w,1e-3)+.4)*smoothstep(.40,.0,length(q-vec2(0.,a.z)-sky*a.w)/max(a.w,1e-3));
-    if(b.w>0.){ vec2 f=(p-vec2(a.x,b.z))*vec2(1.+c.x*.5,1.-c.x*.8); vec3 d=ball(f,b.w), e=ball(p-vec2(a.x,c.y),c.z); wet=wet.x>d.x?wet:d; wet=wet.x>e.x?wet:e; shine+=smoothstep(.40,.0,length(f-sky*b.w)/b.w); }
+  vec3 body=letter(p); float solid=smoothstep(-px,px,body.x), far=-body.x; if(count==0&&far>.10) discard;
+  // The brush went from the lower left to the upper right, and its hairs are still to be seen.
+  vec2 s=vec2(dot(p,vec2(.83,-.56)),dot(p,vec2(.56,.83))); float hair=noise(vec2(s.x*2.2,s.y*46.))*.6+noise(vec2(s.x*5.+9.,s.y*110.))*.4, cloud=noise(p*3.1+4.);
+  vec2 in_=body.yz/max(length(body.yz),.2); float bend=1.-clamp(body.x/.034,0.,1.); vec3 n=normalize(vec3(-in_*bend*bend*.9+(hair-.5)*.16,1.)), sun=normalize(vec3(-.45,-.65,.62));
+  float lit=max(0.,dot(n,sun)), gloss=pow(max(0.,dot(n,normalize(sun+vec3(0.,0.,1.)))),mix(22.,70.,wet_));
+  vec3 dry=ink*(.42+.62*lit)*(.80+.34*hair)*(.90+.18*cloud)+vec3(1.,.96,.9)*gloss*.10;
+  vec3 c=dry; float a=solid;
+  if(wet_>0.){
+    vec3 wet=vec3(-1.,0.,0.); float shine=0.;
+    for(int i=0;i<count;i++){
+      vec4 a=drips[i*3], b=drips[i*3+1], c=drips[i*3+2]; vec2 q=p-a.xy; if(abs(q.x)>.12) continue;
+      // The hanging drop with its neck, melted into the film.
+      vec3 hang=ball(q-vec2(0.,a.z),a.w); float n=clamp(q.y/max(a.z,1e-3),0.,1.);
+      if(a.z>0.) hang=melt(hang,vec3(mix(b.x*1.25,b.x,smoothstep(0.,.5,n))-length(q-vec2(0.,n*a.z)),-normalize(q-vec2(0.,n*a.z)+1e-5)),.024);
+      hang.x-=max(0.,body.x-.006)*3.; if(a.w>.0) wet=melt(wet,hang,.010+.042*b.y);
+      // The sky stands in the shoulder of every drop.
+      vec2 sky=vec2(-.32,-.36); shine+=smoothstep(.2,.9,a.z/max(a.w,1e-3)+.4)*smoothstep(.40,.0,length(q-vec2(0.,a.z)-sky*a.w)/max(a.w,1e-3));
+      if(b.w>0.){ vec2 f=(p-vec2(a.x,b.z))*vec2(1.+c.x*.5,1.-c.x*.8); vec3 d=ball(f,b.w), e=ball(p-vec2(a.x,c.y),c.z); wet=wet.x>d.x?wet:d; wet=wet.x>e.x?wet:e; shine+=smoothstep(.40,.0,length(f-sky*b.w)/b.w); }
+    }
+    // Blood that is thick in the middle of a stroke and thin and bright at its edge.
+    vec3 deep=ink*(.30+.55*lit)*(.86+.20*cloud)*(.94+.10*hair)+ink*.55*bend*max(0.,dot(in_,vec2(-.4,-.8)))+vec3(1.,.95,.92)*gloss*.55*smoothstep(.0,.012,body.x);
+    float w=1.-clamp(wet.x/max(.013,px),0.,1.); vec2 f=wet.yz/max(length(wet.yz),.2); vec3 m=normalize(vec3(-f*w,sqrt(max(.03,1.-w*w*.97)))); float thick=smoothstep(.004,.024,wet.x), over=smoothstep(-px*.8,px*.8,wet.x);
+    vec3 drop=ink*mix(.72,.42,thick)*(.55+.6*max(0.,dot(m,sun)))+ink*.75*thick*smoothstep(.35,.95,m.y)+mix(ink,vec3(1.),.8)*.8*min(shine,1.);
+    c=mix(deep,drop,over*(1.-solid*smoothstep(.0,.02,body.x))); a=max(solid,over);
   }
-  if(broken<0.&&max(body.x,wet.x)<-.16){ o=vec4(0.); return; }
-  // ---- the letter: clear glass, stained in the colour of the blood. It glows a little at its edges.
-  float solid=smoothstep(-px,px,body.x), s=1.-clamp(body.x/.060,0.,1.), h=clamp(p.y,0.,1.);
-  float sweep=p.x*1.1+p.y*.6-clock*.42, band=pow(.5+.5*sin(sweep*2.1),14.), silk=noise(vec2(p.x*2.4+p.y*1.4-clock*.16,p.y*3.+clock*.07));
-  vec3 glass=dye*(.013+.022*silk*silk+.065*s*s+.055*band*(.4+.6*silk)); float veil=.22*s*s;
-  // The sky in its polished edge, a fine line just inside.
-  float line=exp(-pow((body.x-.026)/max(.006,px*.7),2.)); glass+=mix(dye,vec3(.8,.92,1.),.55)*line*(.006+.11*pow(max(0.,dot(in_,normalize(vec2(.45,.9)))),3.)+.03*band);
-  // ---- the blood
-  float w=1.-clamp(wet.x/max(.013,px),0.,1.); vec2 f=wet.yz/max(length(wet.yz),.2); vec3 m=normalize(vec3(-f*w,sqrt(max(.03,1.-w*w*.97))));
-  float thick=smoothstep(.004,.024,wet.x), over=smoothstep(-px*.8,px*.8,wet.x)*mix(mix(.22,1.,here),1.,smoothstep(.006,.012,wet.x));
-  vec3 blood=dye*mix(.18,.085,thick)*(.65+.5*clamp(dot(m,normalize(vec3(-.4,-.7,.6))),0.,1.));
-  // Light falls through a drop and gathers at its foot.
-  blood+=dye*.20*thick*smoothstep(.35,.95,m.y);
-  // On the thicker parts of the film glints run down with it.
-  float ran=noise(vec2(p.x*9.+3.,p.y*8.-clock*1.1)); shine+=.7*smoothstep(.50,.95,wet.x/thin)*smoothstep(2.2,4.5,thin/px)*smoothstep(.45,.75,ran)*step(wet.x,thin*1.05); blood+=mix(dye,vec3(1.),.75)*.34*min(shine,1.);
-  vec3 c=mix(glass,blood,over); float a=mix(solid*veil,.93,over);
-  vec3 light=c*max(solid,over)+dye*.007*exp(-max(0.,-max(body.x,wet.x))*22.)*(1.-max(solid,over));
-  if(broken>=0.){
-    vec3 e=vSide/max(fwidth(vSide),1e-4); light=(c+mix(dye,vec3(1.),.4)*(.09*(1.-smoothstep(.4,1.6,min(e.x,min(e.y,e.z))))+.06*vGlint))*solid;
-    float drop=27.*vSide.x*vSide.y*vSide.z; if(vDrop>.5){ a=smoothstep(.40,.50,drop); light=a*(dye*mix(.17,.06,drop)+.25*smoothstep(.05,.02,length(vSide.xy-vec2(.42,.36)))); }
-  }
-  o=vec4(light,a)*free*shown;
+  // A breath of its colour lies on the dark around it.
+  float glow=.10*wet_*exp(-max(0.,far)*16.)*(1.-a); o=vec4(c*a+ink*glow,a)*shown;
 }
 """
 

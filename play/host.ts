@@ -59,7 +59,7 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 48, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, POUR = 21, POURS = 12, NONE = new Float32Array(0);
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); Drop.step(dt, false); return; } clock = now; suit(dt); if (evolves(dt, now)) return; if (Menu.isOpen && !Drop.out) Menu.front(); Drop.step(dt, Menu.isOpen); Menu.step(); const front = Menu.front(); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Drop.step(dt, false); Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
@@ -421,17 +421,18 @@ interface Window {
     await Drop.open(gl, await blood, {
       blood: () => Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
       there: () => goal < 0 && me === Collection.worn() && shape === Forms.want() && change < 0,
-      free: () => !Fights.on,
+      grown: () => Title.full,
       next() {
         const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
         // First which kind, so that the many of one do not hide the few of another; then one of them, as far grown as it can be.
         const kinds = [...new Set(all.map(kindOf))].filter(k => k !== own), kind = kinds.length ? any(kinds) : own, one = any(all.filter(w => kindOf(w) === kind && w !== Collection.worn()));
-        Forms.grown(kind); if (one === undefined) return; goal = one; Collection.wear(one);
+        Forms.grown(kind); if (one === undefined) return; goal = one; Collection.wear(one); Title.become(comer(one), ready(one));
       },
-    }, $('menu'));
+    }, $('cover'));
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
       start, aspect, get flight() { return id; }, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
+      called() { const w = Collection.worn(), form = Forms.want(), { name, rarity } = Forms.looks(kindOf(w))[birds.look(seedOf(w), form).kind]; return { name: Forms.of(form).name, look: name, rarity: RARITIES[rarity] }; },
       title(t, dt, calm) { x.play_title(id, t, dt, aspect(), calm); see(canvas.height); },
       born(phase, swing, dt) {
         x.play_swing(id, swing); if (!phase) { x.play_hang(id, dt, aspect()); if (WILD) hunt(dt, clock); see(canvas.height); meet(dt, canvas.height); return; }
@@ -589,9 +590,9 @@ interface Window {
   const sign = (a: number) => `${a < -.05 ? '−' : '+'}${Math.abs(a).toFixed(1)}`;
   window.Flyer = {
     cam, open, seen,
-    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
+    arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(seedOf(me), shape), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
-    into: (w, h) => Drop.into(w, h), over: (w, h) => Drop.draw(w, h),
+    into: (w, h) => Drop.into(w, h), over(w, h) { Drop.draw(w, h); Title.write(w, h); },
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { window.flight.ready = true; if (Together.agreed && !Left.replaced && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },
@@ -608,12 +609,12 @@ interface Window {
     },
     async title(w, h, stage, t, at) {
       canvas.width = w; canvas.height = h;
-      Title.pose(stage, t, at ?? [-52.08, 13.39, -256.22, 2.45]); see(h);
+      Title.pose(stage, t, at ?? [-52.08, 13.39, -256.22, 2.45]); if (Title.home) Title.lay(); for (let i = 0; i < 240; i++) Drop.step(1 / 60, Title.home); see(h);
       const forest = window.voltwood!; await forest.settle(w, h); return forest.shot(w, h);
     },
     async picture(w, h, a) {
       Title.skip();
-      canvas.width = w; canvas.height = h; if (!a && Menu.isOpen && Drop.out < 1) { Menu.front(); for (let i = 0; i < 120; i++) Drop.step(1 / 60, true); } const f = a ? null : Menu.front(); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
+      canvas.width = w; canvas.height = h; const f = a ? null : Menu.front(9); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
       x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
       see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);

@@ -1,5 +1,5 @@
-// The title screen and the journey into the world. The name stands in the forest while it grows. Then your own Hoozap comes
-// out of the mist and smashes the OF in its middle, and one chooses to play offline or online. He turns into light, one rides through a
+// The home screen and the journey into the world. A drop of blood hangs there with your creature in it (drop.ts), beside the name
+// of the game, and one chooses to play offline or online. Then one falls into the drop, he turns into light, one rides through a
 // tunnel of lightning, which also hides that the forest around the new place grows, and he is born there (birth.ts).
 // What each moment looks like is calculated in title.blood, where the player appears in spawn.blood. This file keeps the
 // stages in order and draws the name and the tunnel.
@@ -34,6 +34,8 @@ type Stage = {
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
   land(at: number[]): number[];
   aspect(): number;
+  /** What the one who is worn is called, and his look. */
+  called(): { name: string; look: string; rarity: string };
   /** His handle in play/root.blood. */
   readonly flight: bigint;
 };
@@ -54,49 +56,48 @@ const Title = (() => {
   let returns = false, grown = false, trip = 0;
   /** Those who have left the team and were not seen leaving yet: who, what stands below him, how many stayed, and whether he can be drawn in full. */
   let parted: { seed: number; look: string; rarity: string; still: number; there: boolean }[] = [], leaves = 0, part = 0;
-  let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array, _axes: Float32Array) => {};
+  let ask = (_t: number, _open: number) => 0, draw = (_lens: Float32Array) => {}, write = (_w: number, _h: number) => {};
 
   // ---- what is drawn
 
-  /** How much higher the letters are than the font has them, the room around them in their own heights, and what drip.blood calls so. */
-  const HIGH = 1.3, ROOM = .16, WELLS = 12, DRIP = 12;
+  /** The room around the letters in their own heights, how large they are kept, and what drip.blood calls so. */
+  const ROOM = .16, LARGE = 1.6, WELLS = 12, DRIP = 12, BONE = [.84, .79, .71];
   /** Seconds the blood has been running. */
-  let wet = calm * 20;
+  let clock = calm * 20, ink = [.7, .05, .05];
 
   const become = (comer: Comer) => { who = comer; page.style.setProperty('--tint', who.tint.map(v => Math.round(255 * v ** (1 / 2.2))).join(' ')); };
-  /** A word as the distances to the edge of its letters, with some room around them, and the places its blood wells up at. */
-  const word = (gl: WebGL2RenderingContext, room: <A>(bytes: number) => At<A>, text: string, i: number) => {
-    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, big = 250, font = `600 ${big}px Geist, system-ui, sans-serif`, set = () => { g.font = font; g.letterSpacing = `${.02 * big}px`; };
-    // Higher than the font draws them, which makes them heavy and narrow.
-    set(); const box = g.measureText(text), high = Math.round(box.actualBoundingBoxAscent * HIGH), pad = Math.round(high * ROOM), wide = Math.ceil(box.actualBoundingBoxLeft + box.actualBoundingBoxRight);
-    c.width = wide + 2 * pad; c.height = high + 2 * pad; set(); g.setTransform(1, 0, 0, HIGH, 0, 0); g.fillText(text, pad + box.actualBoundingBoxLeft, (pad + high) / HIGH);
+  /** A part of the name as the distances to the edge of its letters, with some room around them, and the places its blood wells up at. */
+  const word = (gl: WebGL2RenderingContext, room: <A>(bytes: number) => At<A>, { box: [l, t, r, b], path }: { box: number[]; path: string }, bleeds: boolean) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, high = Math.round((b - t) * LARGE), pad = Math.round(high * ROOM), wide = Math.round((r - l) * LARGE);
+    c.width = wide + 2 * pad; c.height = high + 2 * pad; g.setTransform(LARGE, 0, 0, LARGE, pad - l * LARGE, pad - t * LARGE); g.fill(new Path2D(path));
     const n = c.width * c.height, seen = g.getImageData(0, 0, c.width, c.height).data, at = x.blood_alloc(n * 4, 16) as At<Float32Array>, from = room<Float32Array>(8 * WELLS); if (!at) throw Error('out of memory');
     const near = new Float32Array(x.memory.buffer, at >>> 0, n); for (let k = 0; k < n; k++) near[k] = seen[k * 4 + 3] / 255;
-    x.play_field(at, n, c.width, c.height, high); const wells = x.play_wells(from, 2 * WELLS, at, n, c.width, c.height, pad, i);
+    x.play_field(at, n, c.width, c.height, high); const wells = bleeds ? x.play_wells(from, 2 * WELLS, at, n, c.width, c.height, pad) : 0;
     const tex = gl.createTexture()!; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, c.width, c.height, 0, gl.RED, gl.FLOAT, new Float32Array(x.memory.buffer, at >>> 0, n));
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0);
-    x.blood_free(at as At<unknown>, n * 4); return { tex, from, wells, wide: wide / high };
+    x.blood_free(at as At<unknown>, n * 4); return { tex, from, wells, wide: wide / high, box: [l, t, r, b] };
   };
   const open = async (gl: WebGL2RenderingContext, module: PlayModule, paint: Painter, room: <A>(bytes: number) => At<A>, on: Stage, comer: Comer) => {
     x = module; stage = on; become(comer);
     const letters = paint(4, 5), tunnel = paint(6, 7), none = gl.createVertexArray(), out = room<Float32Array>(60);
-    await document.fonts.load('600 100px Geist', 'CLAWS OF BLOOD').catch(() => []);
-    const words = ['CLAWS', 'OF', 'BLOOD'].map((text, i) => word(gl, room, text, i)), blood = room<Float32Array>(4 * DRIP * WELLS);
+    const words = [word(gl, room, LETTERS.claws, false), word(gl, room, LETTERS.blood, true)], blood = room<Float32Array>(4 * DRIP * WELLS);
     ask = (at, wide) => { const n = x.play_ride(out, 5, at, wide); ride = new Float32Array(x.memory.buffer, out, 5).slice(); if (calm) { ride[2] *= .1; ride[3] = 0; } return n; };
-    draw = (lens, axes) => {
-      if (kind === 'play' || kind === 'birth') return;
-      gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      if (placed < 0 && !again) {
-        x.play_name(stage.flight, out, 15, kind === 'grow' ? -9 : since, stage.aspect(), words[0].wide, words[1].wide, words[2].wide, calm); const at = new Float32Array(x.memory.buffer, out, 15);
-        gl.useProgram(letters.p); gl.uniform1i(letters.u('uDepth'), 4); gl.uniform1i(letters.u('letters'), 9); gl.uniformMatrix4fv(letters.u('lens'), false, lens); gl.uniform3fv(letters.u('tint'), who.tint);
-        gl.uniform3fv(letters.u('right'), axes.subarray(0, 3)); gl.uniform3fv(letters.u('up'), axes.subarray(4, 7)); gl.uniform3fv(letters.u('back'), axes.subarray(8, 11));
-        gl.uniform1f(letters.u('far'), at[14]); words.forEach((w, i) => { const broken = i === 1 ? at[12] : -1, shown = i === 1 ? at[13] : 1; if (shown <= 0) return;
-          gl.uniform1f(letters.u('shown'), (.3 + .7 * full) * shown); gl.uniform1f(letters.u('broken'), broken); gl.uniform1f(letters.u('clock'), wet); gl.uniform1f(letters.u('room'), ROOM);
-          x.play_drips(blood, DRIP * WELLS, w.from, 2 * WELLS, w.wells, wet, i); const drips = new Float32Array(x.memory.buffer, blood, DRIP * w.wells); let low = 1.3; for (let k = 6; k < drips.length; k += DRIP) low = Math.max(low, drips[k] + .1);
-          gl.uniform1i(letters.u('count'), broken < 0 ? w.wells : 0); gl.uniform1f(letters.u('low'), low); if (w.wells) gl.uniform4fv(letters.u('drips'), drips);
-          gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, w.tex); gl.activeTexture(gl.TEXTURE0); gl.uniform4fv(letters.u('word'), at.subarray(i * 4, i * 4 + 4)); if (broken < 0) { gl.uniform1i(letters.u('stain'), 1); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(letters.u('stain'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } else gl.drawArrays(gl.TRIANGLES, 0, 300); });
+    write = (w, h) => {
+      const shown = Drop.out ** 3; if (!shown) return; const k = w / innerWidth, at = logo.getBoundingClientRect(), one = at.width / LETTERS.wide;
+      gl.bindVertexArray(none); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(letters.p); gl.uniform1i(letters.u('letters'), 0); gl.activeTexture(gl.TEXTURE0);
+      for (const p of words) {
+        const [l, t, r, b] = p.box, wet = p.wells > 0, half = [(r - l) / 2 * one, (b - t) / 2 * one], mid = [at.left + (l + r) / 2 * one, at.top + (t + b) / 2 * one];
+        x.play_drips(blood, DRIP * WELLS, p.from, 2 * WELLS, p.wells, clock, 0); const drips = new Float32Array(x.memory.buffer, blood, DRIP * p.wells); let low = 1.1; for (let i = 6; i < drips.length; i += DRIP) low = Math.max(low, drips[i] + .1);
+        gl.bindTexture(gl.TEXTURE_2D, p.tex); gl.uniform4f(letters.u('word'), mid[0] * k / w * 2 - 1, 1 - mid[1] * k / h * 2, half[0] * k / w * 2, half[1] * k / h * 2); gl.uniform1f(letters.u('wide'), p.wide); gl.uniform1f(letters.u('low'), low);
+        gl.uniform3fv(letters.u('ink'), wet ? ink : BONE); gl.uniform1f(letters.u('wet_'), +wet); gl.uniform1f(letters.u('shown'), shown); gl.uniform1f(letters.u('clock'), clock); gl.uniform1f(letters.u('room'), ROOM); gl.uniform1i(letters.u('count'), p.wells); if (wet) gl.uniform4fv(letters.u('drips'), drips);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
-      if (kind === 'ride' && ride[1] > 0) {
+      gl.disable(gl.BLEND); gl.bindVertexArray(null);
+    };
+    draw = lens => {
+      if (kind !== 'ride') return;
+      gl.bindVertexArray(none); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (ride[1] > 0) {
         gl.useProgram(tunnel.p); gl.uniform2f(tunnel.u('size'), gl.drawingBufferWidth, gl.drawingBufferHeight); gl.uniform4f(tunnel.u('ride'), ride[1], ride[2], ride[3], ride[4]); gl.uniform3fv(tunnel.u('tint'), who.tint); gl.uniform1i(tunnel.u('uDepth'), 4); gl.uniform1f(tunnel.u('around'), part > 0 ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -156,7 +157,7 @@ const Title = (() => {
 
   // Two buttons, and with a press on one of them it begins. "Online" is the player's yes to being connected, "Offline" takes
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
-  const box = $('choose'), told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
+  const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, whose = box.querySelector('.whose')!, told = $('told'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
   const tell = () => { const f = friends(); told.textContent = Collection.sealed ? 'This page is older than your progress. Nothing is lost, but nothing new is kept.' : !f ? '' : !f.agreed ? `Online: ${f.words}` : f.total ? `${f.total.toLocaleString('en')} online` : ''; };
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
@@ -167,7 +168,7 @@ const Title = (() => {
     page.classList.remove('ready'); (document.activeElement as HTMLElement | null)?.blur();
     arrive();
   };
-  online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false));
+  online.addEventListener('click', () => { if (ready()) Account.first(() => go(true)); }); offline.addEventListener('click', () => go(false)); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
   // Only one window or device plays an account online. The older one comes back to the title and says so.
   if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.
@@ -187,7 +188,7 @@ const Title = (() => {
   /** Moves the title on. Returns false once the game has taken over. */
   const step = (dt: number) => {
     Births.step(dt); if (kind === 'play') return false;
-    pad(); t += dt; wet += calm ? 0 : dt;
+    pad(); t += dt; clock += calm ? 0 : dt;
     if (kind === 'grow') { stage.title(-1, dt, calm); full = Math.max(full, Math.min(.9, window.voltwood?.grown ?? 0)); return true; }
     if (kind === 'title') { const was = ready(); since += dt; full += (1 - full) * Math.min(1, dt * 3); stage.title(since, dt, calm); if (!was && ready()) offer(); return true; }
     if (kind === 'ride') {
@@ -235,7 +236,17 @@ const Title = (() => {
     get begun() { return kind !== 'grow' && kind !== 'title'; }, get returns() { return returns; },
     /** On the way, and not seen any more or soon not: the new look is put on at the new place. */
     get leaving() { return kind === 'ride' && placed < 0; },
-    glow(lens: Float32Array, axes: Float32Array) { draw(lens, axes); },
+    glow(lens: Float32Array) { draw(lens); },
+    /** Writes the name of the game over the finished picture. */
+    write(w: number, h: number) { write(w, h); },
+    /** Whether the home screen is there, and how far its world has grown. */
+    get home() { return kind === 'grow' || kind === 'title'; }, get full() { return kind === 'grow' ? full * .8 : 1; },
+    /** Lays the drop into the page beside the name, and the name of who is in it below that. */
+    lay() {
+      const r = box.getBoundingClientRect(), beside = r.right < innerWidth * .7; if (beside) Drop.hang(r.right, 0, innerWidth - r.right, innerHeight, ready()); else Drop.hang(0, 0, innerWidth, r.top, ready());
+      const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` }); Drop.chosen = ready() && heart.classList.contains('on');
+      const { name, look, rarity } = stage.called(); [name, look, rarity].forEach((t, i) => { const e = whose.children[i]; if (e.textContent !== t) e.textContent = t; }); (whose as HTMLElement).style.opacity = page.classList.contains('ready') ? String(Drop.clear) : '';
+    },
     /** The forest behind the title has grown. */
     grown() { grown = true; if (kind !== 'grow') return; kind = 'title'; t = since = 0; friends()?.changed(tell); },
     /** How much of him is there, from 0 to 1, and the light he turns into or comes from. */
@@ -245,7 +256,7 @@ const Title = (() => {
     get hidden() { return this.whole <= 0; }, get over() { return kind === 'play'; },
     /** For pictures: a moment of a stage. 0 is the title, 1 the ride, 2 the birth at a place. */
     pose(k: number, at: number, place: number[]) {
-      full = 1; wet = 6 + at; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
+      full = 1; clock = 6 + at; page.classList.remove('ready'); if (!k && at >= RESTED) offer(); page.classList.toggle('cover', k < 2); born = null; placed = k ? 0 : -1;
       if (!k) { kind = at < 0 ? 'grow' : 'title'; since = at; for (let i = Math.min(90, Math.max(1, Math.round(at * 60))); i--;) stage.title(at < 0 ? at : at - i / 60, 1 / 60, calm); return; }
       const over = at - 3.4; if (k === 1) { kind = 'ride'; ask(at, over); if (ride[1] < 1) { placed = -1; since = 5 + at; for (let i = 60; i--;) stage.title(since - i / 60, 1 / 60, calm); return; } } else kind = 'birth';
       stage.start(place[0], place[1], place[2], place[3]);

@@ -68,40 +68,26 @@ priv fn chance(word: u32, i: u64, what: i64) -> f32 {
 }
 
 /// Finds where blood gathers on a word, from its field with `pad` points of room around the letters: at the lowest point of
-/// everything that ends at the foot of the line, somewhere along it where that is flat. Written as x and y. Returns how many.
+/// every stroke that ends in the lower half. Written as x and y. Returns how many.
 @export("play_wells")
-pub fn wells(mut out: [f32], a: [f32], wide: u32, high: u32, pad: u32, word: u32) -> u32 {
+pub fn wells(mut out: [f32], a: [f32], wide: u32, high: u32, pad: u32) -> u32 {
     let (w, h, p) = (wide.to_u64(), high.to_u64(), pad.to_u64())
     if h <= 2 * p || w <= 2 * p || a.len() < w * h { return 0 }
     let (tall, pads) = ((h - 2 * p).to_f32(), p.to_f32())
-    let low = Vec.filled<u64>(w + 1, 0)
-    for x in 0..w { for y in 0..h { if a[y * w + x] > 0.0 { low[x] = y } } }
-    let foot = p + ((h - 2 * p) * 93) / 100
+    let low = Vec.filled<u64>(w, 0)
+    // Only strokes that are wide enough to carry a drop, not the splashes around them.
+    for x in 0..w { for y in 0..h { if a[y * w + x] > 0.010 { low[x] = y } } }
+    let near = (0.075 * tall).to_u64() + 1
+    let half = p + (h - 2 * p) / 2
     let count: u64 = 0
-    let x: u64 = 0
-    while x < w {
-        if low[x] < foot {
-            x += 1
-            continue
-        }
-        let first = x
-        let most: u64 = 0
-        while x < w && low[x] >= foot {
-            if low[x] > most { most = low[x] }
-            x += 1
-        }
-        if (x - first).to_f32() < 0.05 * tall || (count + 1) * 2 > out.len() || count >= WELLS { continue }
-        // Where it is as low as it gets, give or take a point.
-        let (from, to) = (x, first)
-        for q in first..x {
-            if low[q] + 1 >= most {
-                if q < from { from = q }
-                if q > to { to = q }
-            }
-        }
-        let at = from + ((to - from).to_f32() * (0.12 + 0.76 * chance(word, count, 1))).to_u64()
-        out[count * 2] = (at.to_f32() - pads) / tall
-        out[count * 2 + 1] = (low[at].to_f32() - pads) / tall
+    for x in near..w - near {
+        if low[x] < half || (count + 1) * 2 > out.len() || count >= WELLS { continue }
+        let lowest = true
+        for q in x - near..x { if low[q] >= low[x] { lowest = false } }
+        for q in x + 1..x + near { if low[q] > low[x] { lowest = false } }
+        if !lowest { continue }
+        out[count * 2] = (x.to_f32() - pads) / tall
+        out[count * 2 + 1] = (low[x].to_f32() - pads) / tall + 0.010
         count += 1
     }
     count.to_u32()

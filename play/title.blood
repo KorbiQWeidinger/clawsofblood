@@ -4,9 +4,8 @@ namespace play
 /// Where he is on the title: over the mist at the edge of the glade a visit starts in, or on the ground below, if he has no wings.
 pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
 
-/// Seconds: his way in from the mist, and when he is so close that he breaks through the name.
+/// Seconds: his way in from the mist.
 pub const SWOOP: f32 = 1.9
-pub const PUSH: f32 = 1.45
 
 /// The camera keeps further away from a larger form.
 priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().large } ?? 1.0 }
@@ -14,10 +13,15 @@ priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.b
 /// For somebody without wings, in metres: how far ahead the rim of the glade is looked for, and how far below it he begins.
 const RIM: f64 = 24.0
 const BELOW: f64 = 3.5
-/// How far away the camera is and how far below his middle it looks, so that the buttons stay free, both for each metre his
-/// middle is above the ground.
-const FRONT: f32 = 4.9
-const LOWER: f32 = 0.50
+/// How far away the camera is and how far below his middle it looks, so that he lies in the middle of the drop, both for each
+/// metre his middle is above the ground.
+const FRONT: f32 = 6.4
+const LOWER: f32 = -0.10
+/// How much is seen up and down one metre ahead, in the square around him that is seen in the drop.
+const SEEN: f32 = 0.50
+
+/// The same for the whole picture: an upright one shows more above and below.
+priv fn seen(aspect: f32) -> f32 { SEEN / std.f32.clamp(aspect, 0.3, 1.0) }
 
 /// Somebody without wings on the title: he comes over the rim of the glade, crawls up to the camera and stays there on the
 /// ground. `left` is how much of his way is still ahead of him, from 1 to 0.
@@ -52,19 +56,18 @@ priv fn Flight.enters(mut f: Flight, left: f32, lower: f32, dt: f32) {
 pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     let still = calm != 0
     let sway = if still { 0.0 } else { 1.0 }
-    let tall = hoozap_moves.smooth(1.25, 0.5, aspect)
     let u = if still { 1.0 } else { hoozap_moves.sat(t / SWOOP) }
     let left = 1.0 - u
     let on_foot = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
         if !walks(f.bird) { return false }
         f.aspect = aspect
         f.swing = 0.0
-        f.enters(left * left, LOWER * (1.0 - tall), std.f32.clamp(dt, 0.0, 0.05))
+        f.enters(left * left, LOWER, std.f32.clamp(dt, 0.0, 0.05))
         true
     }
     if on_foot is .Some(true) {
         let stand = std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().stand() } ?? 1.0
-        turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), LOWER * (1.0 - tall) / FRONT, FRONT * (1.0 + 0.35 * tall) * stand, 0.50 + 0.16 * tall)
+        turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), LOWER / FRONT, FRONT * stand, seen(aspect))
         let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
             f.bird.x = f.limbs.snake.x
             f.bird.y = f.limbs.snake.y + f.bird.body().stand().to_f64()
@@ -93,7 +96,7 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     }
     if ok is .None { return 0 }
     hang(id, dt, aspect)
-    turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), -0.02, (1.75 + 0.75 * tall) * large(id), 0.50 + 0.16 * tall)
+    turn_camera(id, std.f32.PI + 0.10 * sway * std.f32.sin(t * 0.33) * hoozap_moves.smooth(SWOOP, SWOOP + 3.0, t), -0.02, 2.55 * large(id), seen(aspect))
     // The camera is set by the place he comes to; only now is he moved back along his way.
     let near = 0.45 * brake
     let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
@@ -103,58 +106,6 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
         true
     }
     1
-}
-
-/// Where the three words of the name stand, `t` as in [[title]], as x, y, width and height of each, seen from the camera one
-/// metre ahead. `claws`, `of` and `blood` are how wide the words are for their height. The name is whole until he comes; then he
-/// smashes OF and stays in its place, and the others give way to the sides, or where the screen is too narrow for that, up and
-/// down. Behind the places stand the seconds since OF broke, below 0 while it is whole, how much of it is still seen, and how
-/// many metres ahead the words are: where they are above and below somebody who stands on the ground, close enough that it
-/// does not hide the lower one.
-@export("play_name")
-pub fn name(id: u64, mut out: [f32], t: f32, aspect: f32, claws: f32, of: f32, blood: f32, calm: u32) -> u32 {
-    if out.len() < 15 { return 0 }
-    let tall = hoozap_moves.smooth(1.25, 0.5, aspect)
-    let half = 0.50 + 0.16 * tall
-    let s = t - PUSH
-    // Struck, they swing a little too far and come to rest.
-    let apart = if calm != 0 { hoozap_moves.smooth(0.0, 0.4, t) } else if s <= 0.0 { 0.0 } else { 1.0 - std.f32.exp(-s * 5.5) * std.f32.cos(s * 9.0) }
-    // Who asked for less motion sees it fade instead of break.
-    out[12] = if calm != 0 { -1.0 } else { s }
-    out[13] = if calm != 0 { 1.0 - apart } else { 1.0 - hoozap_moves.smooth(0.5, 1.5, s) }
-    out[14] = 3.0 + tall
-    if aspect < 1.05 {
-        let stand = std.hot.try_with_box<Flight, f32>(id) { f => if walks(f.bird) { f.bird.body().stand() } else { 0.0 } } ?? 0.0
-        if stand > 0.0 { out[14] = 1.7 * stand }
-        let w = 1.70 * aspect
-        let (a, c) = (w / claws, w / blood)
-        let step = 1.18 * a
-        write_word(mut out, 0, half, 0.0, hoozap_moves.mix(step, 0.66, apart), w, a)
-        write_word(mut out, 4, half, 0.0, 0.0, a * of, a)
-        write_word(mut out, 8, half, 0.0, hoozap_moves.mix(-step, -0.40, apart), w, c)
-        return 1
-    }
-    // The room beside his head, and before he comes one line across the picture.
-    let head = 0.47
-    let rest = std.f32.min((aspect - head - 0.09) / std.f32.max(claws, blood), 0.62)
-    let gap = 0.36
-    let long = claws + of + blood + 2.0 * gap
-    let line = std.f32.min((2.0 * aspect - 0.20) / long, rest)
-    let h = hoozap_moves.mix(line, rest, apart)
-    let left = -0.5 * line * long
-    // Up over his wings, so that they do not hide it.
-    let y = hoozap_moves.mix(0.10, 0.52, apart)
-    write_word(mut out, 0, half, hoozap_moves.mix(left + 0.5 * line * claws, -head - 0.5 * rest * claws, apart), y, h * claws, h)
-    write_word(mut out, 4, half, left + line * (claws + gap + 0.5 * of), 0.10, line * of, line)
-    write_word(mut out, 8, half, hoozap_moves.mix(-left - 0.5 * line * blood, head + 0.5 * rest * blood, apart), y, h * blood, h)
-    1
-}
-
-priv fn write_word(mut out: [f32], at: u64, half: f32, x: f32, y: f32, w: f32, h: f32) {
-    out[at] = x * half
-    out[at + 1] = y * half
-    out[at + 2] = w * half
-    out[at + 3] = h * half
 }
 
 /// He stays where he is and only his body lives, as on the title and while he is born.

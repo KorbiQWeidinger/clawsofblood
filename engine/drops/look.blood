@@ -58,7 +58,7 @@ uniform int sprayed; uniform vec4 beads[24]; uniform float sizes[24];
 // middle of the drop lies in the living picture.
 // Where it is being cut, how slanted, and whether that is still to be seen.
 uniform vec2 slash;
-uniform float time, murk, chosen, shade, out_; uniform vec4 lens;
+uniform float time, murk, chosen, out_; uniform vec4 lens;
 uniform vec4 oldLens; uniform vec3 oldClears, oldBody;
 
 // Thickness squared, how fast it changes and the middle, at height `y` of piece `i`. A smooth line through the table.
@@ -81,6 +81,10 @@ vec3 behind(vec2 p){
   vec3 k=vec3(.0125,.0105,.0115)+(body+clears*.12)*.085*exp(-.62*d);
   // A little smoke, so that the dark is a place and not a colour.
   float s=fbm(p*.55+vec2(time*.018,-time*.03)); k*=.55+.9*s; k+=(body+clears*.1)*.05*smoothstep(.42,.85,s)*exp(-.30*d);
+  // Light that has gone through the drop lies on the ground behind it, in a net of bright lines.
+  vec2 q=p-vec2(1.55,2.95); q=vec2(q.x*.94+q.y*.34,q.y*.94-q.x*.34)/vec2(1.30,.42); float r=length(q);
+  if(r<1.6){ vec2 f=vec2(q.x*2.1,q.y*1.2)+vec2(0.,time*.05); f+=.7*vec2(fbm(f*1.3+time*.06),fbm(f*1.3+7.-time*.05)); float net=pow(1.-abs(2.*ns(f*2.3)-1.),9.)+.6*pow(1.-abs(2.*ns(f*4.1+3.)-1.),12.);
+    k+=(body*.55+clears*.18)*(smoothstep(1.5,.1,r)*.34+net*smoothstep(1.3,.2,r)*.55+.5*exp(-r*r*14.))*(1.-.6*murk); }
   return k;
 }
 
@@ -88,10 +92,10 @@ vec3 behind(vec2 p){
 // At the very tip the blood climbs up on it a little.
 // How soon it does so follows from how the blood goes on below, so that both are one line.
 float climbs=4.;
-vec2 claw(float y){ float u=max(0.,.34-y); return vec2(.20*u*u+.05*u*u*u-.0251, .3477*pow(u,.56)+.075*u*u+.1013*exp(min(y,0.)*climbs)); }
+vec2 claw(float y){ float u=max(0.,.34-y); return vec2(.0251-.20*u*u-.05*u*u*u, .3477*pow(u,.56)+.075*u*u+.1013*exp(min(y,0.)*climbs)); }
 
 // Its point goes on inside the blood: half as wide as the drop there, sharp at the end.
-float point_(vec2 p){ float u=clamp(1.-p.y/.62,0.,1.); return .235*pow(u,.8)-abs(p.x+.16*p.y*u); }
+float point_(vec2 p){ float u=clamp(1.-p.y/.62,0.,1.); return .235*pow(u,.8)-abs(p.x-.16*p.y*u); }
 
 // The world seen through the blood.
 vec3 inside(sampler2D tex, vec2 p, vec2 mid, vec3 n, vec4 l, float turned){
@@ -144,7 +148,7 @@ void main(){
     float cloudy=clamp(1.-exp(-way*.62),0.,1.), solid=max(smoothstep(.26,.56,rim),dark), root=held?smoothstep(.42,.0,p.y):0.;
     seen=mix(seen,1.-pow(1.-min(seen,1.),vec3(2.9)),out_); vec3 in_=mix(seen*pass,own,mix(cloudy*.80*smoothstep(0.,.4,way),1.,max(root,solid*.96)*out_));
     if(held){
-      float w=.235*pow(clamp(1.-p.y/.62,0.,1.),.8), e=point_(p), z2=clamp((p.x+.16*p.y)/max(w,.01),-1.,1.);
+      float w=.235*pow(clamp(1.-p.y/.62,0.,1.),.8), e=point_(p), z2=clamp((p.x-.16*p.y)/max(w,.01),-1.,1.);
       vec3 horn=own*.22+vec3(.15,.125,.115)*(.12+1.0*max(0.,.55-.75*z2))*exp(-(1.-c)*1.6)*(.35+.65*smoothstep(.0,.35,p.y));
       in_=mix(in_,horn,smoothstep(-.012,.022,e)*out_*.9*smoothstep(.62,.45,p.y)*smoothstep(.0,.26,p.y)*(1.-murk*.6));
     }
@@ -168,8 +172,6 @@ void main(){
     vec2 e=d/max(w,1e-4); e/=max(1.,length(e)); vec3 n=vec3(e,sqrt(max(0.,1.-dot(e,e)))); bool was=murk>0.;
     vec3 c=was?oldClears:clears, b=was?oldBody:body; float edge=1.-n.z; k=mix(k,thick(n,.25,b,c)*1.4*(1.-.45*smoothstep(.25,.6,edge))+room(n)*.9+(b+c*.30)*pow(max(0.,dot(n.xy,vec2(.55,.83))),2.)*.8,smoothstep(-one,one,far)*out_);
   }
-  // Outside of the drop is the dark; while the menu comes, the drop is still larger than the screen.
-  k*=1.-.80*shade*out_;
   float g=h1(gl_FragCoord.xy+fract(time)*61.); k+=(g-.5)/170.;
   o=vec4(max(k,0.),1.);
 }
