@@ -87,11 +87,31 @@ const vec3 WARM=vec3(1.,.72,.42), INK=vec3(.062,.046,.066);
 float zig(float x){ return abs(fract(x)*2.-1.)*2.-1.; }
 // Short soft fur: strokes along `y`, faded out before they get smaller than a pixel.
 float fur(vec2 p){ float px=max(fwidth(p.x),fwidth(p.y)); return ((vn(p*vec2(46.,13.))-.5)*.62*smoothstep(.040,.014,px)+(vn(p*vec2(96.,27.)+9.)-.5)*.6*smoothstep(.018,.006,px)); }
+// The coat: short flat tufts that lie over each other like roof tiles, never strands. `p` counts them, across and the way they lie.
+// Each is dark at its root, under the one before it, pale at the worn edge of its free end, and throws a shadow on the next.
+// Gives how light a place is, how far along its tuft from 0 to 1, and how much of all that is left at this distance.
+vec3 coat(vec2 p){
+  float far=smoothstep(.50,.18,max(fwidth(p.x),fwidth(p.y))); if(far<=0.) return vec3(0.,.5,0.);
+  // Where the skin is stretched, at a hip, the tufts fade instead of smearing.
+  far*=smoothstep(6.,10.,length(fwidth(p))/max(length(fwidth(vRest)),1e-5));
+  // No two rows are alike: the coat is combed a little differently everywhere.
+  p+=(vec2(vn(p*.31),vn(p*.27+7.))-.5)*vec2(1.5,1.1);
+  float j=floor(p.y)-1., x=p.x+.5*j+.37*hash(vec2(j,7.)), i=floor(x), h=hash(vec2(i,j)), t=(p.y-j)*.5, end_=1.-.25*h, fx=x-i-.5+(h-.5)*.2;
+  // The tuft of the row before reaches over this one's root.
+  float e=.60*sat((end_-t)/(end_-.5))-abs(fx), tone, strokes=(vn(p*vec2(5.,.6))-.5)*.22;
+  if(e>0.) tone=mix(-.06,.30,smoothstep(.5,end_,t))+.16*smoothstep(.12,.0,e)+.12*(h-.5);
+  else {
+    float gap=t>end_?length(vec2(fx,(t-end_)*2.)):-e; j+=1.; x=p.x+.5*j+.37*hash(vec2(j,7.)); i=floor(x); h=hash(vec2(i,j)); t=(p.y-j)*.5;
+    tone=mix(-.34,-.06,smoothstep(0.,.5,t))-.22*smoothstep(.25,.0,gap)+.12*(h-.5);
+  }
+  return vec3((tone+strokes)*far,t,far);
+}
 // Jagged stripes. `s` runs along the body and `d` round it, away from the back. Gives how much of a stripe is here, and how near the bolt in it.
-vec2 stripes(float s,float d,float per,float own,float thin,float side){
-  float bend=.23*zig(d*1.55+.18+own*.13)+.10*zig(d*3.7+own), g=s/per+bend, i=floor(g), f=g-i, h=hash(vec2(i+own*7.,3.+side)), h2=hash(vec2(i+own*7.,11.+side));
-  float wide=(.225+.085*h)*thin*smoothstep(1.02+.35*h2,.30,d), e=abs(f-.5-(h2-.5)*.10), px=fwidth(g)+.002;
-  float on=smoothstep(px,-px,e-wide);
+// `snap` moves a place to the middle of its tuft, so that a tuft is dark or gold as a whole and the edge of a stripe is a row of points.
+vec2 stripes(float s,float d,float per,float own,float thin,float side,float snap){
+  float bend=.23*zig(d*1.55+.18+own*.13)+.10*zig(d*3.7+own), g=s/per+bend, px=fwidth(g)+.002, i=floor(g), f=g-i, h=hash(vec2(i+own*7.,3.+side)), h2=hash(vec2(i+own*7.,11.+side));
+  float wide=(.225+.085*h)*thin*smoothstep(1.02+.35*h2,.30,d), e=abs(f-.5-(h2-.5)*.10);
+  float on=smoothstep(px,-px,abs(f+snap/per-.5-(h2-.5)*.10)-wide);
   float bolt=step(.38,h)*smoothstep(.10,.20,d)*smoothstep(.80,.62,d); return vec2(on,bolt*max(0.,1.-e/max(wide,.01)));
 }
 void paint(){
@@ -110,16 +130,16 @@ void paint(){
   vec3 key=normalize(-.45*R+.74*up_+.72*L);
   float nv=sat(dot(N,V)), f=1.-nv, x=dot(N,R), lit=smoothstep(.15,1.,dot(N,key)*.5+.5), open=vOpen;
   float cold=smoothstep(-.10,.85,x), warm=smoothstep(-.05,.85,-x)*(.50+.50*sat(dot(N,up_)+.6));
-  vec3 mid=vec3(.680,.460,.215), add=vec3(0.); float rim=1., gloss=.12, dye=1., cream=0., ink=0., volt=0., soft=0., maw=0.; vec3 throat=vec3(0.);
+  vec3 mid=vec3(.640,.405,.160), add=vec3(0.); float rim=1., gloss=.12, dye=1., cream=0., ink=0., volt=0., soft=0., maw=0.; vec3 throat=vec3(0.);
   vec3 H=normalize(key+V), rest=vRest;
   if(vKind==1){
     // The trunk, neck and tail. `s` runs from the tip of the tail to the head, `c` from the back at -1 to the belly at 1.
-    float s=(vSpot.x+1.)*3., c=vSpot.y, a=vSpot.z; soft=fur(vec2(a,s)*1.1)*smoothstep(-.1,.45,vLeaf.x);
-    float ends=.05*(vn(vec2(s*9.,sign(rest.x)*5.))-.5)+.05*soft, neck=smoothstep(4.0,4.7,s), onTail=smoothstep(1.62,1.40,s);
+    float s=(vSpot.x+1.)*3., c=vSpot.y, a=abs(vSpot.z); vec3 tf=coat(vec2(a*22.,a*3.-s*10.)); soft=tf.x; float snap=(tf.y-.5)*tf.z*.13;
+    float ends=.05*(vn(vec2(s*9.,sign(rest.x)*5.))-.5)+.09*soft, neck=smoothstep(4.0,4.7,s), onTail=smoothstep(1.62,1.40,s);
     cream=smoothstep(-.06,.10,c-mix(.55,.10,neck)+ends*2.)*mix(1.,.0,onTail)*mix(smoothstep(.10,.55,vLeaf.x+ends),1.,onTail); float d=(c+1.)*.5*1.18;
-    vec2 z=stripes(s,d,mix(.54,.37,onTail),1.,1.12,step(0.,rest.x)); ink=z.x*(1.-cream)*mix(1.,.85,onTail)*mix(smoothstep(.10,.30,vLeaf.x),1.,onTail); volt=z.y*ink*(1.-onTail)*(1.-neck);
+    vec2 z=stripes(s,d,mix(.54,.37,onTail),1.,1.12,step(0.,rest.x),snap); ink=z.x*(1.-cream)*mix(1.,.85,onTail)*mix(smoothstep(.10,.30,vLeaf.x),1.,onTail); volt=z.y*ink*(1.-onTail)*(1.-neck);
     // Round the tail they are rings, and toward its end it is dark.
-    if(onTail>0.){ float g=s/.30+.16*zig(a*2.3), e=abs(fract(g)-.5); float ring=smoothstep(.02,-.02,e-.20); ink=mix(ink,ring,onTail); cream=mix(cream,smoothstep(.15,.55,c)*(1.-ring),onTail); }
+    if(onTail>0.){ float g=(s+snap)/.30+.16*zig(a*2.3), e=abs(fract(g)-.5); float ring=smoothstep(.02,-.02,e-.20); ink=mix(ink,ring,onTail); cream=mix(cream,smoothstep(.15,.55,c)*(1.-ring),onTail); }
     // A dark line runs down the whole back.
     ink=max(ink,smoothstep(-.955,-.985,c+.012*zig(s*5.))*(1.-onTail));
     // The bolt on its chest.
@@ -128,18 +148,21 @@ void paint(){
       for(int i=0,j=6;i<7;j=i,i++){ vec2 e=v[j]-v[i], q=m-v[i], b=q-e*clamp(dot(q,e)/dot(e,e),0.,1.); far=min(far,dot(b,b)); bvec3 k=bvec3(m.y>=v[i].y,m.y<v[j].y,e.x*q.y>e.y*q.x); if(all(k)||all(not(k))) w=-w; }
       float r=w*sqrt(far), px=fwidth(m.y)+.01, shine=.92+.10*sin(t*2.1)+.7*surge; add+=mix(CYAN,WHITE,smoothstep(.02,-.10,r)*.75)*smoothstep(px,-px,r)*shine+CYAN*exp(-max(r,0.)*5.5)*.34*shine; float on=smoothstep(px,-px,r); cream*=mix(.72,1.,smoothstep(0.,.30,r)); mid*=1.-on; cream*=1.-on; ink*=1.-on; rim*=1.-on; }
   } else if(vKind==2){
-    float s=(vSpot.x+1.)*1.5, c=vSpot.y, a=vSpot.z; bool front=rest.z>-.45; soft=fur(vec2(a,s)*1.1)*smoothstep(-.05,.55,s);
-    float low=-SOLES, paw=smoothstep(low+.43,low+.34,rest.y+.03*(vn(rest.xz*9.)-.5));
+    float s=(vSpot.x+1.)*1.5, c=vSpot.y, a=abs(vSpot.z); bool front=rest.z>-.45; vec3 tf=coat(vec2(a*22.,s*10.)); soft=tf.x; float snap=(.5-tf.y)*tf.z*.13;
+    // The fur of the leg ends over the paw in a row of points.
+    float low=-SOLES, paw=smoothstep(low+.43,low+.34,rest.y+.03*(vn(rest.xz*9.)-.5)-snap*.6);
     // Cream on the inside of the leg, stripes across the outside.
     cream=smoothstep(.02,-.30,c+.10*soft)*smoothstep(.10,.34,s)*(1.-paw); float d=(1.-c)*.62;
-    vec2 z=stripes(s,d+.12,front?.345:.365,front?3.:5.,smoothstep(-.05,.30,s)*smoothstep(low+.18,low+.42,rest.y)*1.02,step(0.,rest.x)); ink=z.x*smoothstep(.45,.0,cream)*(1.-paw); volt=z.y*ink;
+    vec2 z=stripes(s,d+.12,front?.345:.365,front?3.:5.,smoothstep(-.05,.30,s)*smoothstep(low+.18,low+.42,rest.y)*1.02,step(0.,rest.x),snap); ink=z.x*smoothstep(.45,.0,cream)*(1.-paw); volt=z.y*ink;
     // Dark paws, with a line between the toes.
-    mid=mix(mid,vec3(.150,.108,.105),paw); dye=1.-.85*paw; gloss=mix(gloss,.28,paw);
+    mid=mix(mid,vec3(.185,.120,.105),paw); dye=1.-.85*paw; gloss=mix(gloss,.28,paw);
     // The toes part from each other in dark creases, and below are four small pads and a large one.
-    if(paw>.5){ vec2 q=vec2(abs(rest.x)-(front?.50:.45),rest.z-(front?.30:-1.16)); float an=atan(q.x,q.y), e=min(abs(an),abs(abs(an)-.58)), l=length(q); soft=fur(rest.xz*.8)*.5; ink=max(ink,smoothstep(.10,.02,e*l*4.)*smoothstep(.17,.27,l)*.9);
+    if(paw>.5){ vec2 q=vec2(abs(rest.x)-(front?.50:.45),rest.z-(front?.30:-1.16)); float an=atan(q.x,q.y), e=min(abs(an),abs(abs(an)-.58)), l=length(q); soft=coat(vec2(abs(rest.x)*26.,rest.z*12.-rest.y*16.)).x*.4; ink=max(ink,smoothstep(.10,.02,e*l*4.)*smoothstep(.17,.27,l)*.9);
       float under=smoothstep(.55,.85,-normalize(vN).y), t1=abs(abs(an)-.29)<.29?.29:.88, toe=length((vec2(abs(an)-t1,1.)*l-vec2(0.,.27))*vec2(1.,.75)), heel=length((q+vec2(0.,.02))*vec2(1.,1.25)), pad=max(smoothstep(.070,.055,toe),smoothstep(.150,.130,heel))*under; mid=mix(mid,vec3(.420,.255,.250),pad); ink*=1.-pad; soft*=1.-pad; }
   } else if(vKind==0){
-    vec3 q=rest-SKULL_AT[0], r=SKULL_R[0], n=SNOUT_R[0], c=SNOUT_AT[0]; float ax=abs(rest.x); vec2 fp=vec2(rest.x,rest.y); soft=fur(normalize(vec2(q.x,q.y+.25)+1e-4).yx*vec2(.8,.5)*.9+q.z*.3); soft=mix(fur(vec2(rest.x,rest.y*.7-rest.z*.7)),soft,smoothstep(.50,.80,rest.z));
+    vec3 q=rest-SKULL_AT[0], r=SKULL_R[0], n=SNOUT_R[0], c=SNOUT_AT[0]; float ax=abs(rest.x); vec2 fp=vec2(rest.x,rest.y); 
+    // The tufts of the head lie away from the nose. On the muzzle the fur is too short to show them.
+    { vec3 v=vec3(ax,rest.y-c.y-.04,rest.z-c.z-n.z); float far=length(v); vec3 tf=coat(vec2(atan(v.x,v.y)*(13.+9.*smoothstep(.3,1.1,far)),far*15.)); soft=tf.x*smoothstep(.16,.42,far)*.62; }
     // The line of the mouth. Mirrored in `Plan.mouth`. It curls up at its corners into a small smile.
     float u=sat((c.z+n.z-rest.z)/(n.z*1.15)), line=c.y+n.y*(-.46+.80*u*u*u), corner=MARK[0].z, front=smoothstep(corner-.06,corner+.02,rest.z), wob=.02*(vn(rest.xy*14.)-.5)+.03*soft;
     // Cream: muzzle, chin, cheeks and a spot over each eye.
@@ -166,40 +189,63 @@ void paint(){
     float tongue=smoothstep(.44,.62,vJaw+.9*ax)*smoothstep(.15,.11,ax), fang=smoothstep(.006,-.006,abs(ax-.125)-.034*(1.-vJaw/.52)); throat=mix(mix(vec3(.050,.012,.022),vec3(.150,.030,.045),vJaw),vec3(.640,.215,.235)*(.7+.5*vJaw),tongue); throat=mix(throat,vec3(.95,.90,.78),fang);
     ink=max(ink,max(lips,max(groove*.8,dots*.7))); mid=mix(mid,vec3(.250,.110,.110),nose); dye=1.-nose; cream*=1.-nose; ink*=1.-nose; gloss=mix(gloss,.75,nose); add*=1.-nose;
   } else if(vKind==3){
-    float u=vSpot.x, ac=vSpot.y; soft=fur(vec2(ac*.13+vSeed*3.,u*.5)); float dark_=smoothstep(.25,.45,vLeaf.y)*smoothstep(.75,.55,vLeaf.y); cream=smoothstep(.75,.95,vLeaf.y);
+    float u=vSpot.x, ac=vSpot.y; soft=fur(vec2(ac*.13+vSeed*3.,u*.5))*.7; float dark_=smoothstep(.25,.45,vLeaf.y)*smoothstep(.75,.55,vLeaf.y); cream=smoothstep(.75,.95,vLeaf.y);
     // A gold lock turns pale toward its tip and has one dark stripe, a dark one is ink all through.
-    float gold=1.-dark_-cream; float band=smoothstep(.11,.07,abs(u-.60-.10*zig(ac*.8+vSeed*3.)))*gold; cream=max(cream,gold*smoothstep(.62,.95,u)*.8); ink=max(dark_,band); mid*=1.-.18*(1.-u)*gold;
-    open=mix(.60,1.,smoothstep(0.,.35,u))*open; mid*=mix(.86,1.,smoothstep(1.,.2,abs(ac)));
+    float gold=1.-dark_-cream; float band=smoothstep(.11,.07,abs(u-.60-.10*zig(ac*.8+vSeed*3.)))*gold; cream=max(cream,gold*smoothstep(.62,.95,u)*.8); ink=max(dark_,band);
+    // A cream lock ends in a dark point, as the ruff of a lynx does.
+    ink=max(ink,smoothstep(.75,.95,vLeaf.y)*smoothstep(-.04,.04,u-.70-.07*zig(ac*1.5+vSeed*30.))); mid*=1.-.18*(1.-u)*gold;
+    // Each lock is dark where it grows out of the coat and light toward its tip, a little vault with one flank in the shade of the next one and a thin worn rim.
+    float flank=ac*(vSeed*10.-floor(vSeed*10.)>.45?1.:-1.), edge_=smoothstep(.72,1.,abs(ac))*smoothstep(.10,.45,u);
+    open=mix(.42,1.,smoothstep(0.,.42,u))*open; soft+=mix(-.42,.20,smoothstep(.05,.85,u))-.20*smoothstep(-.2,1.,flank)+.10*exp(-sq((ac+.15)/.4))+.34*edge_*(1.-.5*dark_); rim=.6+.6*u;
   } else if(vKind==4){
     // Outside gold with a dark edge that grows toward the tip, inside pale and shaded.
-    float u=vSpot.x, ac=vSpot.y, in_=step(0.,vSpot.z); soft=fur(vec2(ac*.25,u*.8)); float edge=smoothstep(.12,.0,(1.-abs(ac))-.13-.95*smoothstep(.46,.88,u)+.04*zig(u*9.)); ink=edge*mix(1.,smoothstep(.02,.16,u+.1),in_);
-    vec3 inner=mix(vec3(.300,.150,.105),vec3(.640,.450,.330),smoothstep(.0,.75,abs(ac))*.7+.3*u); { float pale=smoothstep(.03,-.03,u-.60+.42*(ac+.75)+.09*zig(ac*5.+.3)+.05*zig(ac*11.)); inner=mix(inner,vec3(.900,.800,.665),pale*(.8+.3*soft)); } mid=mix(mid,inner,in_); dye=1.-in_; ink=max(ink,(1.-in_)*smoothstep(.06,.0,abs(u-.34-.05*zig(ac*2.))-.035)); open=mix(1.,mix(.55,1.,smoothstep(0.,.5,u)+.3*abs(ac)),in_);
+    float u=vSpot.x, ac=vSpot.y, in_=step(0.,vSpot.z); vec3 tf=coat(vec2(ac*mix(9.,6.,in_)+u*2.,u*mix(13.,9.,in_)-abs(ac)*2.)); soft=tf.x*.5; float edge=smoothstep(.12,.0,(1.-abs(ac))-.13-.95*smoothstep(.46,.88,u)+.04*zig(u*9.)); ink=edge*mix(1.,smoothstep(.02,.16,u+.1),in_);
+    // Inside it is a dark hollow, deepest at the root, and pale tufts grow into it from its inner edge.
+    vec3 inner=mix(vec3(.150,.060,.060),vec3(.520,.300,.210),sat(smoothstep(.0,.85,abs(ac))*.6+.55*u)); { float pale=smoothstep(.05,-.05,u-.62+.42*(ac+.75)+.09*zig(ac*5.+.3)-(tf.y-.5)*tf.z*.16); inner=mix(inner,vec3(.850,.745,.600)*(1.-.22*smoothstep(.35,.0,u)),pale); } mid=mix(mid,inner,in_); dye=1.-in_; ink=max(ink,(1.-in_)*smoothstep(.06,.0,abs(u-.34-.05*zig(ac*2.))-.035)); open=mix(1.,mix(.55,1.,smoothstep(0.,.5,u)+.3*abs(ac)),in_);
   } else if(vKind==6){
     float u=vSpot.x, hot=smoothstep(vSeed>.5?.35:.52,vSeed>.5?.75:.86,u+.05*zig(vSpot.z*.7+u*4.)); ink=1.; add+=mix(CYAN,WHITE,smoothstep(.75,1.,u))*hot*1.05; rim=1.-hot*.6; soft=fur(vec2(vSpot.z*.2,u));
   } else if(vKind==10){
-    float u=vSpot.x; mid=mix(vec3(.50,.26,.07),vec3(1.,.74,.34),smoothstep(.0,.85,u)); dye=0.; gloss=.8; rim=.7;
+    // Horn: dark where it grows out of the toe, amber along its length and pale at the worn point, with fine grooves along it.
+    float u=vSpot.x, ar=atan(vSpot.z,vSpot.y); mid=mix(vec3(.110,.055,.035),vec3(.700,.430,.140),smoothstep(.22,.62,u)); mid=mix(mid,vec3(.930,.760,.480),smoothstep(.62,1.,u));
+    mid*=1.+.16*sin(ar*9.+vSeed*20.)*smoothstep(.95,.3,u)-.10*smoothstep(.03,.0,abs(fract(u*5.+.1*sin(ar*3.))-.5)-.44); dye=0.; gloss=.38; rim=.9;
   } else {
     // The eye. `s` is the place on the ball: outward, up, out of the head.
     vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
-    float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.70,-.60,shut)-.05*k.x, low=bow*mix(-.86,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
+    float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.66,-.60,shut)-.05*k.x, low=bow*mix(-.86,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
     // It looks straight ahead, though the ball sits on the side of the head.
-    vec2 g=vec2(gaze.x*m-.15,gaze.y+.02), q=k-g; float r=length(q*vec2(1.06,1.)), an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
-    vec3 iris=mix(vec3(.20,.07,.42),vec3(.62,.36,.98),smoothstep(.42,-.55,q.y))*(.78+.20*fib+.22*fine); iris=mix(iris,vec3(.07,.02,.16),smoothstep(.60,.72,r)); iris+=vec3(.34,.22,.55)*smoothstep(.10,.0,abs(r-.50))*smoothstep(.3,-.5,q.y); iris.rg*=1.+.14*kin[2].x;
-    vec3 c=mix(vec3(.010,.012,.022)+vec3(.02,.06,.09)*smoothstep(-.4,.4,q.y)*smoothstep(.1,.35,r),iris,smoothstep(.375,.415,r)); c=mix(c,vec3(.80,.84,.88),smoothstep(.71,.75,r));
-    c*=mix(.35,1.,smoothstep(0.,.36,top-k.y));
-    vec3 l3=vec3(k,s.z); c=mix(c,vec3(.98,.99,1.),smoothstep(1.12,.88,length((q-vec2(-.17*m*sign(1.),.20))/vec2(.135,.115)))); c+=vec3(.5,.72,.85)*smoothstep(1.2,.2,length((q-vec2(.17*m,-.22))/vec2(.085,.060)))*.55;
-    c+=vec3(.22,.20,.60)*smoothstep(.14,.0,abs(length(k)-.80))*smoothstep(-.1,-.7,k.y)*.5;
-    c*=mix(.35,1.,smoothstep(1.0,.80,length(k/vec2(.90,k.y>0.?.80*(1.-BROW[0]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82))));
-    vec3 lid=dyed(mix(vec3(.42,.23,.07),vec3(.86,.55,.19),lit)); lid=mix(vec3(.012,.016,.035),lid,smoothstep(.03,.10,over)); c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
+    vec2 g=vec2(gaze.x*m-.13,gaze.y+.0), q=k-g; float r=length(q*vec2(1.04,1.))*.90, an=atan(q.y,q.x), fib=.5+.5*sin(an*41.+sin(an*11.)*2.), fine=vn(vec2(an*30.,r*8.));
+    // Light pools at the bottom of the iris, the lid shades its top, and a dark ring closes it.
+    vec3 iris=mix(vec3(.13,.04,.30),vec3(.60,.34,.98),smoothstep(.38,-.58,q.y))*(.70+.22*fib*smoothstep(.42,.56,r)+.30*fine);
+    iris+=vec3(.36,.26,.50)*smoothstep(.12,.0,abs(r-.54))*smoothstep(.25,-.5,q.y); iris=mix(iris,vec3(.045,.012,.11),smoothstep(.60,.74,r)); iris.rg*=1.+.14*kin[2].x;
+    vec3 c=mix(vec3(.010,.012,.022)+vec3(.03,.05,.10)*smoothstep(-.4,.4,q.y)*smoothstep(.1,.33,r),iris,smoothstep(.345,.385,r));
+    // What shows of the ball past the iris is never white: it lies in the shade of the lids.
+    c=mix(c,vec3(.50,.46,.58),smoothstep(.745,.785,r));
+    // The stormy sky mirrored in the wet front.
+    c+=vec3(.10,.14,.26)*smoothstep(.62,.10,length((k-vec2(-.10,.36))/vec2(1.25,.62)))*.6;
+    c*=mix(.20,1.,smoothstep(0.,.34,top-k.y));
+    // One clear window light that the lid does not hide, a small one across from it, and a wet line on the lower lid.
+    c=mix(c,vec3(.97,.98,1.),smoothstep(1.12,.88,length((q-vec2(-.17*m,.17))/vec2(.130,.105)))); c+=vec3(.55,.62,.95)*smoothstep(1.2,.2,length((q-vec2(.19*m,-.24))/vec2(.080,.055)))*.50;
+    float l=length(k/vec2(.90,k.y>0.?.80*(1.-BROW[0]*(1.-.75*clamp(k.x/.90,-1.,1.))):.82));
+    c+=vec3(.50,.50,.80)*smoothstep(.05,.0,abs(l-.86))*smoothstep(-.2,-.6,k.y)*.35;
+    // It lies deep between the lids, which shade it all round.
+    c*=mix(.22,1.,smoothstep(1.0,.76,l));
+    // The lids are near black, with a fine bright edge. Further from the eye they turn into the coat, so a shut eye is a dark line and no black disc.
+    vec3 lid=vec3(.016,.014,.030)+vec3(.060,.050,.090)*lit+vec3(.14,.13,.22)*smoothstep(.035,.0,over); lid=mix(lid,dyed(mix(vec3(.20,.10,.04),vec3(.46,.28,.10),lit)*(1.+.8*shut)),smoothstep(mix(.30,.05,shut),mix(.75,.20,shut),over));
+    c=mix(c,lid,smoothstep(-px,px,over)); o=vec4(c,1.); return;
   }
-  // Cream, ink, and the light that runs in the ink.
-  float shadeCream=.92+.08*sin(rest.y*3.); mid*=1.+.42*soft; mid=mix(mid,vec3(.900,.800,.665)*shadeCream*(1.+.20*soft),cream*.96); vec3 inked=INK*(1.+.9*soft);
-  vec3 dark=mix(mid*vec3(.40,.34,.40),mid*vec3(.56,.50,.56),cream), light=min(mid*vec3(1.42,1.40,1.42)+vec3(.05,.045,.03),vec3(1.05));
+  // Cream, ink, and the light that runs in the ink. A root is not only darker but deeper in colour, a tip paler.
+  float shadeCream=.92+.08*sin(rest.y*3.), root=sat(-soft*2.2), tip=sat(soft*2.2);
+  mid=mix(mid*(1.+.30*soft),mid*vec3(.60,.44,.36),root*.75)+vec3(.20,.15,.07)*tip*mid.r; vec3 pale=vec3(.850,.745,.600)*shadeCream;
+  mid=mix(mid,mix(pale*(1.+.14*soft),pale*vec3(.70,.56,.52),root*.5)+vec3(.07,.07,.06)*tip,cream*.96); vec3 inked=INK*(1.+1.3*soft+.6*tip);
+  // The shade is a deep red brown under the gold and a dusky violet under the cream, never grey.
+  vec3 dark=mix(mid*vec3(.36,.25,.27),mid*vec3(.50,.40,.50),cream), light=min(mid*vec3(1.36,1.34,1.30)+vec3(.06,.05,.02),vec3(.98,.95,.88));
   dark=mix(dark,dyed(dark),dye*(1.-cream)); mid=mix(mid,dyed(mid),dye*(1.-cream)); light=mix(light,dyed(light),dye*(1.-cream));
-  dark=mix(dark,inked*.45,ink); mid=mix(mid,inked,ink); light=mix(light,vec3(.150,.135,.185)*(1.+.8*soft),ink);
-  float shade=mix(.40,1.,open); vec3 c=mix(dark,mid,smoothstep(.0,.55,lit*shade)); c=mix(c,light,smoothstep(.50,1.,lit)*shade*.75); c*=mix(.58,1.,open);
-  // Moonlight and warm light at the edges, softened by the fur.
-  float edge=f*f*(.35+.65*open)*(1.+.8*soft); c+=(CYAN*cold*edge*.60+WARM*warm*edge*.44)*rim; c+=vec3(.95,.92,.85)*pow(sat(dot(N,H)),40.)*gloss*open;
+  dark=mix(dark,inked*.45,ink); mid=mix(mid,inked,ink); light=mix(light,vec3(.130,.115,.175)*(1.+1.2*soft+.8*tip),ink);
+  lit*=mix(.40,1.,open); vec3 c=lit<.5?mix(dark,mid,lit*2.):mix(mid,light,lit*2.-1.); c*=mix(vec3(.50,.36,.42),vec3(1.),open);
+  // Cool light from the sky keeps the shade alive.
+  c+=CYAN*vec3(.030,.034,.040)*(1.-lit);
+  // Moonlight and warm light at the edges, caught by the tips of the fur.
+  float edge=f*f*f*(.35+.65*open)*(1.+1.6*soft), glow=f*(.4+.6*open); c+=(CYAN*cold*(edge*1.20+glow*.10)+WARM*warm*(edge*.80+glow*.08))*rim*(1.-.45*cream); c+=vec3(.95,.92,.85)*pow(sat(dot(N,H)),40.)*gloss*open;
   // The light of its own bolts from below, and of the ball on the back of it.
   c+=CYAN*(.055*smoothstep(-SOLES+.75,-SOLES,rest.y)*(.6+.4*sin(t*9.+rest.x*4.))+.17*exp(-sq(length(rest-BALL.xyz)/.62))*(1.-rig[4].w));
   float line=smoothstep(.70,.82,volt), halo=smoothstep(.05,.80,volt), beat=.80+.20*sin(t*3.1+rest.z*4.)+.9*pulse.y; c=mix(c,mix(CYAN,WHITE,smoothstep(.80,.97,volt)*.9)*beat,line*.95); c+=CYAN*halo*.10*beat;
