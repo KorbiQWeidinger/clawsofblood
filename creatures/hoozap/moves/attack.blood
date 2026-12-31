@@ -83,6 +83,8 @@ pub struct Life {
     /// Its number, different for everyone in a fight and never 0.
     pub who: u32 = 0
     pub health: i32 = 100
+    /// Its element, see elements.blood.
+    pub element: u32 = NO_ELEMENT
     /// The attack that hit it last. One attack hits only once.
     pub struck: u64 = 0
     /// The attack that took something from it last. Feathers count here too.
@@ -408,7 +410,7 @@ pub enum Struck { Nothing, Missed, Hit { hurt: i32, push: math.Vec3, stun: f32 }
 
 const STILL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
 
-fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
+pub fn Life.lose(mut l: Life, most: i32, push: math.Vec3, stun: f32) -> Struck {
     let hurt = std.num.min(most, l.health)
     l.health -= hurt
     .Hit { hurt, push, stun }
@@ -432,10 +434,12 @@ pub fn Attack.strike(mut a: Attack, mut l: Life) -> Struck {
     done
 }
 
-/// What it takes with the strength of whoever began it.
-fn Attack.takes(a: Attack, kind: u32) -> i32 { std.f32.round(hurt(kind).to_f32() * a.might).to_i32() }
-/// What the first `n` feathers take together. So all six together come out right, though each takes whole numbers.
-priv fn Attack.pierces(a: Attack, n: u32) -> i32 { std.f32.floor((n.to_i32() * FEATHER_HURT).to_f32() * a.might + 0.01).to_i32() }
+/// How hard it hits `l`: the strength of whoever began it, and how the two elements meet.
+priv fn Attack.force(a: Attack, l: Life) -> f32 { a.might * meets(facts(a.kind).element, l.element) }
+/// What it takes from `l` when it does `hurt` percent.
+pub fn Attack.takes(a: Attack, l: Life, hurt: i32) -> i32 { std.f32.round(hurt.to_f32() * a.force(l)).to_i32() }
+/// What the first `n` feathers take from `l` together. So all six together come out right, though each takes whole numbers.
+priv fn Attack.pierces(a: Attack, l: Life, n: u32) -> i32 { std.f32.floor((n.to_i32() * FEATHER_HURT).to_f32() * a.force(l) + 0.01).to_i32() }
 
 priv fn Attack.strike_feathers(mut a: Attack, mut l: Life) -> Struck {
     if l.who != a.aimed || a.aimed == 0 || a.before > a.lands(FEATHERS) { return .Nothing }
@@ -446,7 +450,7 @@ priv fn Attack.strike_feathers(mut a: Attack, mut l: Life) -> Struck {
         if a.before >= t || a.time < t { continue }
         // Whoever has turned into lightning, or fell before, lets it pass.
         if l.evade >= 1.0 || l.health <= lost { a.finds &= ~(1u32 << i) }
-        if (a.finds >> i) & 1 == 1 { lost += a.pierces(i + 1) - a.pierces(i) }
+        if (a.finds >> i) & 1 == 1 { lost += a.pierces(l, i + 1) - a.pierces(l, i) }
     }
     let last = a.lands(FEATHERS - 1)
     if lost > 0 { return l.lose(lost, STILL, 0.0) }
@@ -462,7 +466,7 @@ priv fn Attack.strike_around(a: Attack, mut l: Life) -> Struck {
     l.struck = a.mark
     let out = if far > 0.01 { to.scale(1.0 / far) } else { a.way }
     if l.evade >= 1.0 || dice(a.mark, l.who) >= chance(SHOCK, Life { go: STILL, ..l }, out, far) { return .Missed }
-    l.lose(a.takes(SHOCK), out.scale(SHOVE), 0.0)
+    l.lose(a.takes(l, hurt(SHOCK)), out.scale(SHOVE), 0.0)
 }
 
 priv fn Attack.strike_down(mut a: Attack, mut l: Life) -> Struck {
@@ -480,7 +484,7 @@ priv fn Attack.strike_down(mut a: Attack, mut l: Life) -> Struck {
         a.missed = true
         return .Missed
     }
-    l.lose(a.takes(STRIKE), STILL, 0.0)
+    l.lose(a.takes(l, hurt(STRIKE)), STILL, 0.0)
 }
 
 /// Hits `l` when he came through it in the last step, or misses it. Each is told once for every attack.
@@ -504,5 +508,5 @@ priv fn Attack.strike_through(a: Attack, mut l: Life) -> Struck {
     l.struck = a.mark
     let missed = if mine { a.missed } else { dice(a.mark, l.who) >= chance(THUNDER, l, a.way, a.far * 0.5) }
     if missed || l.evade >= 1.0 { return .Missed }
-    l.lose(a.takes(THUNDER), STILL, 0.0)
+    l.lose(a.takes(l, hurt(THUNDER)), STILL, 0.0)
 }

@@ -54,7 +54,7 @@ Points of a level are spent on the first screen (Korbi, 30 December 2026: a page
 
 The circles are `play/rings.ts`: `Rings.set('health', { part: .88, of: [176, 200] })`. A circle appears with its first value. `Rings.foe()` gives a small one to put beside somebody else: the number is the level, the ring the health. The number inside is what is left, the first of `of`, and for the level it is the level; the menu shows both numbers of `of`.
 
-`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have.
+`creatures/hoozap/looks.ts` has the rarity tiles and draws the small faces in a worker. In the game the tiles appear once a Hoozap has been won, and only those of rarities you have. The switch between the forms stands under the name from the second form on; in a fight it shakes and changes nothing.
 
 ## A 3D page
 
@@ -78,6 +78,7 @@ What is in `earlier/` gets no page.
 | creature or biome | `site/pages.txt`, with `creature` or `biome` in place of the folder, and a line for each of its pages below that address |
 | asset of a biome | `ASSETS` in the biome's `gallery.blood` |
 | sound | `groups` in `sounds/host.ts` |
+| type | `element` in `creatures/hoozap/moves/elements.blood`; it then stands on the page `types/`. A picture of its own inside the ball is one more branch in `play/types.blood` |
 
 `site/list.awk` writes the pages. The evolution page is linked by itself. Values and attacks are not written down: `play/facts.blood` prints them from the numbers the game calculates with, at level 1. The assets of a biome are read from its `gallery.blood`.
 

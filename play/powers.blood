@@ -50,8 +50,22 @@ pub fn Powers.plus(p: Powers, which: u32) -> Powers {
     powers(n)
 }
 
-/// The points that value `which` has when somebody of this level puts all of his into it.
-pub fn all_in(level: u32, which: u32) -> u32 { std.num.min((std.num.clamp(level, 1, LEVELS) - 1) * POINTS, ENDS[which.to_u64()] - BEGINS[which.to_u64()]) }
+/// The points that value `which` has when somebody of this level puts all of his into it and has the highest form it opens.
+/// Nobody can have more.
+pub fn all_in(level: u32, which: u32) -> u32 {
+    let form = if GROWS[which.to_u64()] { hoozap_moves.gives(hoozap_moves.grown_at(level)) } else { 0 }
+    std.num.min((std.num.clamp(level, 1, LEVELS) - 1) * POINTS + form, ENDS[which.to_u64()] - BEGINS[which.to_u64()])
+}
+
+/// The values an evolved form raises: health, stamina and attack.
+const GROWS: [bool; 6] = [true, true, false, false, false, true]
+
+/// The same points in form `which`. What a form gives is lost with it, so it is never written down as spent.
+pub fn Powers.formed(p: Powers, which: u32) -> Powers {
+    let n = p.each()
+    for i in 0..6u64 { if GROWS[i] { n[i] = std.num.min(n[i] + hoozap_moves.gives(which), ENDS[i] - BEGINS[i]) } }
+    powers(n)
+}
 
 /// The values, as the player sees them.
 pub fn Powers.values(p: Powers) -> [u32; 6] {

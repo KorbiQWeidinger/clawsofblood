@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(pwd)/build/helper
 rm -rf "$out" && mkdir -p "$out/rules/play" "$out/rules/biomes" "$out/rules/creatures/hoozap"
-cp workspace.blood package.lock "$out/rules/"
+cp package.lock "$out/rules/"
+sed "s|members: .*|members: [\"biomes/voltwood\", \"creatures/hoozap/moves\", \"play\"]|" workspace.blood > "$out/rules/workspace.blood"
 cp -r biomes/voltwood "$out/rules/biomes/"
 cp -r creatures/hoozap/moves "$out/rules/creatures/hoozap/"
 cp play/package.blood play/kept.blood play/powers.blood "$out/rules/play/"

@@ -1,0 +1,145 @@
+/// The joints. A pose is 28 numbers and four feet; from it every joint gets a turn and a shift, which the graphics card
+/// applies to the points that hang on it. With all numbers at 0 nothing moves, except for his breath.
+///
+/// The numbers, in radians where nothing else is said:
+///
+///     0 how far the body is lifted, in metres   1 nose up   2 leaning to his right   3 turned to his left
+///     4, 5 the chest against the hips: up, to his left    6, 7, 8 the head up, to his left, tilted
+///     9, 10 the tail up and to his left    11 curled up into a ball, 0 to 1
+///     12, 13 the claws of the forepaws gripped, or spread below 0   14 how fiercely his lava glows, 0 to 1
+///     15, 16 the forepaws tipped up    17, 18 the forepaws moved outward, in metres
+///     19 how far the legs go along with the body instead of standing on the ground, 0 to 1    20 to 27 are free
+///
+/// A paw is a place, not an angle: how far it is in front of where it rests and how far above, in metres. The leg follows. The
+/// paws are those at the front, the one on +x first, which is his left one, then those behind.
+namespace magmole
+
+pub const POSE: u64 = 36
+
+pub const ROOT: u64 = 0
+pub const CHEST: u64 = 1
+pub const HEAD: u64 = 2
+/// The tail and its club.
+pub const TAIL: u64 = 3
+/// Three joints for each leg: shoulder, elbow, wrist. First the one on +x.
+pub const FORELEG: u64 = 5
+pub const HINDLEG: u64 = 11
+/// All claws of one forepaw.
+pub const CLAW_JOINT: u64 = 17
+/// Mirrored in `look/shaders.blood`.
+pub const JOINTS: u64 = 19
+
+@derive(Copy)
+pub struct Turn { pub q: math.Quat, pub t: math.Vec3 }
+pub fn Turn.of(o: Turn, p: math.Vec3) -> math.Vec3 { o.q.mul_vec3(p).add(o.t) }
+/// `turn` round the joint that rests at `from`, which is now at `to`.
+priv fn round_joint(turn: math.Quat, from: math.Vec3, to: math.Vec3) -> Turn { Turn { q: turn, t: to.sub(turn.mul_vec3(from)) } }
+
+priv fn qx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+priv fn qy(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+priv fn qz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+
+/// The turn that takes direction `d` with the side `n` to `d2` with `n2`.
+priv fn swing(d: math.Vec3, n: math.Vec3, d2: math.Vec3, n2: math.Vec3) -> math.Quat {
+    let a = unit3(d)
+    let b = unit3(n.sub(a.scale(n.dot(a))))
+    let e = unit3(d2)
+    let f = unit3(n2.sub(e.scale(n2.dot(e))))
+    let first = math.Quat.from_rotation_arc(a, e)
+    let g = first.mul_vec3(b)
+    math.Quat.from_axis_angle(e, std.f32.atan2(g.cross(f).dot(e), g.dot(f))).mul(first)
+}
+
+/// Bends a leg so that its wrist comes to `goal`: turns of its upper and lower part, where the elbow is and where the wrist
+/// gets to. `root` is where its root is now, `body` how the body is turned.
+priv fn reach(rest: [math.Vec3; 3], root: math.Vec3, body: math.Quat, goal: math.Vec3) -> (math.Quat, math.Quat, math.Vec3, math.Vec3) {
+    let a = rest[1].distance(rest[0])
+    let b = rest[2].distance(rest[1])
+    let to = goal.sub(root)
+    let far = std.f32.clamp(to.length(), (a - b).abs() + 0.05, (a + b) * 0.998)
+    let way = unit3(to)
+    let wrist = root.add(way.scale(far))
+    // The elbow stays on the side where it is at rest.
+    let line = unit3(rest[2].sub(rest[0]))
+    let bow = rest[1].sub(rest[0])
+    let out = body.mul_vec3(unit3(bow.sub(line.scale(bow.dot(line)))))
+    let side = unit3(out.sub(way.scale(out.dot(way))))
+    let x = (a * a - b * b + far * far) / (2.0 * far)
+    let elbow = root.add(way.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(0.0, a * a - x * x))))
+    // Both parts keep the plane of the bend.
+    let n = unit3(rest[1].sub(rest[0]).cross(rest[2].sub(rest[1])))
+    let n2 = unit3(elbow.sub(root).cross(wrist.sub(elbow)))
+    (swing(rest[1].sub(rest[0]), n, elbow.sub(root), n2), swing(rest[2].sub(rest[1]), n, wrist.sub(elbow), n2), elbow, wrist)
+}
+
+/// Where the paws are when he is curled up, against where they rest, in metres: aside, up, ahead. In the turned body.
+const TUCKED: [[f32; 3]; 2] = [[-0.34, 0.52, 0.02], [-0.17, 0.16, 0.16]]
+
+pub fn joint_places() -> [math.Vec3; 19] {
+    let out: [math.Vec3; 19] = [math.Vec3.ZERO; 19]
+    out[ROOT] = v3(0.0, 0.42, -0.42)
+    out[CHEST] = v3(0.0, 0.84, -0.06)
+    out[HEAD] = v3(0.0, 0.62, 0.36)
+    out[TAIL] = vec(TAIL_ROOT)
+    out[TAIL + 1] = v3(0.0, 0.36, -0.90)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for k in 0..3 {
+            out[FORELEG + side * 3 + k] = on_side(vec(FORE[k]), m)
+            out[HINDLEG + side * 3 + k] = on_side(vec(HIND[k]), m)
+        }
+        out[CLAW_JOINT + side] = v3(PAW[0] * m, 0.15, PAW[2] + 0.14)
+    }
+    out
+}
+
+pub fn pose(r: [f32], time: f32) -> [Turn; 19] {
+    let at = joint_places()
+    let out: [Turn; 19] = [Turn { q: math.Quat.IDENTITY, t: math.Vec3.ZERO }; 19]
+    let breath = std.f32.sin(time * 1.55)
+    let slow = std.f32.sin(time * 0.62)
+    let curl = step01(0.0, 1.0, r[11])
+    let calm = 1.0 - curl
+    // Curled up, hips and chest close toward the belly, and the whole ball lies on its feet.
+    let hips = at[ROOT]
+    let root = round_joint(qy(r[3]).mul(qz(-r[2])).mul(qx(-r[1] - 0.10 * curl)), hips, hips.add(v3(0.0, r[0] + 0.004 * breath * calm - 0.05 * curl, 0.0)))
+    out[ROOT] = root
+    let chest = root.q.mul(qy(r[5])).mul(qx(-r[4] - 0.012 * breath * calm + 0.95 * curl))
+    out[CHEST] = round_joint(chest, at[CHEST], root.of(at[CHEST]))
+    let skull = chest.mul(qy(r[7] - 0.020 * slow * calm)).mul(qx(-r[6] + 0.020 * breath * calm + 0.92 * curl)).mul(qz(r[8]))
+    out[HEAD] = round_joint(skull, at[HEAD], out[CHEST].of(at[HEAD]).add(chest.mul_vec3(v3(0.0, 0.08, -0.22)).scale(curl)))
+    let q = root.q
+    let before = ROOT
+    for j in TAIL..TAIL + 2 {
+        q = q.mul(qy(-r[10] * 0.5 - 0.09 * std.f32.sin(time * 1.1 - j.to_f32()) * calm)).mul(qx(r[9] * 0.5 + 0.03 * slow * calm - 0.80 * curl))
+        out[j] = round_joint(q, at[j], out[before].of(at[j]))
+        before = j
+    }
+    for leg in 0..4 {
+        let hind = leg >= 2
+        let side = leg % 2
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = (if hind { HINDLEG } else { FORELEG }) + side * 3
+        let home = if hind { root } else { out[CHEST] }
+        let rest: [math.Vec3; 3] = [at[first], at[first + 1], at[first + 2]]
+        let ahead = r[28 + leg * 2]
+        let high = r[29 + leg * 2]
+        let aside: f32 = if hind { 0.0 } else { r[17 + side] }
+        let by = v3(aside * m, high, ahead)
+        let tucked = TUCKED[if hind { 1 } else { 0 }]
+        let goal = rest[2].add(by).lerp(home.of(rest[2].add(by)), r[19]).lerp(home.of(rest[2].add(v3(tucked[0] * m, tucked[1], tucked[2]))), curl)
+        let (upper, lower, elbow, wrist) = reach(rest, home.of(rest[0]), home.q, goal)
+        out[first] = round_joint(upper, rest[0], home.of(rest[0]))
+        out[first + 1] = round_joint(lower, rest[1], elbow)
+        // A standing paw stays flat, a lifted one hangs down a little.
+        let tip: f32 = if hind { 0.0 } else { r[15 + side] }
+        let flat = qy(r[3]).mul(qx(std.f32.min(0.7, std.f32.max(0.0, high) * 1.4) - tip))
+        let hand = flat.slerp(home.q.mul(qx((if hind { 0.0 } else { 0.60 * curl }) - tip)), std.f32.max(r[19], curl))
+        out[first + 2] = round_joint(hand, rest[2], wrist)
+        if !hind {
+            let j = CLAW_JOINT + side
+            out[j] = round_joint(hand.mul(qx(r[12 + side] * 0.75 + 1.1 * curl)), at[j], out[first + 2].of(at[j]))
+        }
+    }
+    out
+}
