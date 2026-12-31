@@ -1,0 +1,54 @@
+/// Cold Grip, a shot of higher levels: it strikes the ground, and fingers of ice close around whoever stands in front of it. He is held
+/// for a while. Who moves on in time gets away.
+namespace preysicle_moves
+
+/// How long the ice needs under the ground, how close to the place he must be, how high it reaches and how long it holds.
+const GRIP_RISES: f32 = 0.16
+const GRIP_WIDE: f32 = 0.7
+const GRIP_HIGH: f32 = 2.6
+pub const GRIP_HOLDS: f32 = 1.8
+
+pub fn grip_facts() -> Facts { Facts { number: COLD_GRIP, key: "cold-grip", name: "Cold Grip", place: SHOT, level: 10, cost: 0.24, hurt: 12, reach: 13.0, windup: 0.34, busy: 0.62, lasts: 0.34 + GRIP_RISES + GRIP_HOLDS + 0.6 } }
+
+fn grip(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
+    let a = base
+    a.far = std.f32.min(6.0, std.f32.max(room - 0.5, 1.0))
+    a.goal = beyond(a.from, a.way.scale(a.far))
+    if nearest(lives, a.from, a.way, std.f32.min(grip_facts().reach, room), SIGHT) is .Some(i) {
+        a.aimed = lives[i].who
+        let to = between(a.from, place(lives[i]))
+        a.far = to.length()
+        a.goal = [lives[i].x, a.from[1], lives[i].z]
+        a.way = unit(v3(to.x, 0.0, to.z))
+    }
+    a
+}
+
+fn Attack.strike_grip(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let w = grip_facts().windup
+    // Until it strikes the ground, the place goes along with whom it is aimed at.
+    if l.who == a.aimed && a.aimed != 0 && a.time < w {
+        a.goal = [l.x, a.from[1], l.z]
+        a.far = between(a.from, a.goal).length()
+    }
+    if a.before >= w + GRIP_RISES || a.time < w + GRIP_RISES { return .Nothing }
+    let to = between(a.goal, place(l))
+    if std.f32.sqrt(to.x * to.x + to.z * to.z) > GRIP_WIDE + l.wide || to.y + STAND - l.wide > GRIP_HIGH || to.y < -2.0 || !tell(mut a.told, l.who, 0) { return .Nothing }
+    if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(COLD_GRIP, hoozap_moves.Life { go: STILL, ..l }, a.way, a.far) { return .Missed }
+    a.found = true
+    lose(mut l, grip_facts().hurt.to_f32() * a.might, STILL, GRIP_HOLDS, a.mark)
+}
+
+/// The body: both scythes go up together and drive into the ground. They stay there while the ice holds.
+fn grip_pose(mut j: [f32; 36], a: Attack, foot: f32) {
+    let t = a.time
+    let w = grip_facts().windup
+    let up = swell(0.0, w * 0.70, w, t)
+    let down = swell(w - 0.08, w + 0.02, w + 0.85, t)
+    j[0] += (0.25 * up - 0.62 * down) * foot
+    j[1] -= 0.18 * down * foot
+    j[4] += 0.32 * up - 0.62 * down
+    j[6] += 0.05 * up + 0.55 * down
+    j[9] += -0.20 * up + 0.45 * down
+    for m in 0..2 { arm(mut j, m, [1.05 * up - 0.60 * down, 0.55 * up + 1.10 * down, 0.45 * up + 0.95 * down, 0.65 * up + 0.35 * down]) }
+}

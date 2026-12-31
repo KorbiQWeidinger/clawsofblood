@@ -1,0 +1,86 @@
+/// Twin Scythes, its strike: it darts forward and both scythes close on whoever is in front of it, one after the other. Out of hiding
+/// they take nearly twice as much.
+namespace preysicle_moves
+
+/// When the scythes cut, how far they reach from the middle of its body, and how wide in front of it, as the cosine of the angle.
+const CUTS: [f32; 2] = [0.34, 0.50]
+const ARMS: f32 = 2.1
+const FRONT: f32 = 0.35
+/// What each takes, and how many times that out of hiding.
+const SCYTHE_HURT: f32 = 24.0
+pub const AMBUSH: f32 = 1.8
+/// How far it darts at most, how close it comes to its target, and how far when nobody is there. From when until when.
+const DART_FAR: f32 = 3.8
+const DART_CLOSE: f32 = 1.25
+const DART_NOBODY: f32 = 1.5
+const DART_FROM: f32 = 0.16
+const DART_TO: f32 = 0.32
+
+pub fn scythes_facts() -> Facts { Facts { number: TWIN_SCYTHES, key: "twin-scythes", name: "Twin Scythes", place: BLOW, cost: 0.36, hurt: 48, parts: 2, reach: DART_FAR + DART_CLOSE, windup: 0.30, busy: 0.85, lasts: 1.3 } }
+
+fn scythes(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
+    let a = base
+    a.far = DART_NOBODY
+    if nearest(lives, a.from, a.way, scythes_facts().reach + 0.5, SIGHT) is .Some(i) {
+        let to = between(a.from, place(lives[i])).add(lives[i].go.scale(CUTS[0]))
+        let level = std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z), 0.05)
+        a.way = v3(to.x / level, 0.0, to.z / level)
+        a.far = std.f32.clamp(level - DART_CLOSE, 0.0, DART_FAR)
+        a.aimed = lives[i].who
+    }
+    a.far = std.f32.min(a.far, std.f32.max(room - 0.5, 0.0))
+    a.goal = beyond(a.from, a.way.scale(a.far))
+    a
+}
+fn Attack.lunges(a: Attack) -> bool { a.time < DART_TO }
+
+/// Moves the mantis while it darts. Returns the seconds that are left after it.
+fn Attack.lunge(a: Attack, mut l: Mantis, near: Around, dt: f32) -> f32 {
+    let next = std.f32.min(a.before + dt, DART_TO)
+    l.calm(next - a.before)
+    l.head_for(std.f32.atan2(a.way.x, -a.way.z))
+    l.speed = 0.0
+    let more = (smooth(DART_FROM, DART_TO, next) - smooth(DART_FROM, DART_TO, a.before)) * a.far
+    l.x += (a.way.x * more).to_f64()
+    l.z += (a.way.z * more).to_f64()
+    l.y += ((near.ground - l.y.to_f32()) * ease(14.0, next - a.before)).to_f64()
+    std.f32.max(a.before + dt - next, 0.0)
+}
+
+fn Attack.strike_scythes(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let result: hoozap_moves.Struck = .Nothing
+    for i in 0..2 {
+        if a.before >= CUTS[i] || a.time < CUTS[i] { continue }
+        let to = between(a.goal, place(l))
+        let far = to.length()
+        if far > ARMS + l.wide || (far > l.wide + 0.4 && to.dot(a.way) < far * FRONT) { continue }
+        if l.evade >= 1.0 || dice(a.mark, l.who, i.to_u32()) >= chance(TWIN_SCYTHES, l, a.way, far * 0.5) {
+            if result is .Nothing { result = .Missed }
+            continue
+        }
+        a.found = true
+        let hit = lose(mut l, SCYTHE_HURT * a.might * (if a.ambush { AMBUSH } else { 1.0 }), a.way.scale(if i == 0 { 0.5 } else { 5.0 }), if i == 1 { 0.25 } else { 0.0 }, a.mark)
+        result = match hit { .Hit { hurt, push, stun } => match result { .Hit { hurt: h, push: p, stun: _ } => .Hit { hurt: hurt + h, push: push.add(p), stun }, _ => hit }, _ => hit }
+    }
+    result
+}
+
+/// The body: it draws both scythes wide apart, darts, and brings them together, first the left one, then the right one.
+fn scythes_pose(mut j: [f32; 36], a: Attack, foot: f32) {
+    let t = a.time
+    let ready = swell(0.0, 0.18, 0.36, t)
+    let dart = swell(DART_FROM - 0.04, 0.26, 0.90, t)
+    j[0] -= (0.22 * ready + 0.34 * dart) * foot
+    j[1] -= 0.14 * dart * foot
+    j[4] += 0.20 * ready - 0.50 * dart
+    j[6] += 0.10 * ready + 0.32 * dart
+    j[9] += 0.40 * dart
+    j[22] = std.f32.max(j[22], 0.30 * dart)
+    for m in 0..2 {
+        let at = CUTS[m]
+        let open = swell(0.0, at - 0.12, at + 0.02, t)
+        let cut = swell(at - 0.09, at + 0.03, at + 0.36, t)
+        arm(mut j, m, [0.75 * open - 0.20 * cut, -0.65 * open + 1.50 * cut, 0.35 * open + 1.15 * cut, 0.80 * open - 0.15 * cut])
+        j[5] += (if m == 0 { -0.30 } else { 0.30 }) * cut
+    }
+}

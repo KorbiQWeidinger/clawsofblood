@@ -1,0 +1,102 @@
+/// Flying Sickle, its shot: it throws the blade of one arm. It spins through its target, turns behind it and cuts it a second time on
+/// the way back to the arm, where it grows together again.
+namespace preysicle_moves
+
+/// What each cut takes, how far behind its target the blade turns, how far it flies when nobody is there, and how fast.
+const CUT: f32 = 13.0
+const BEHIND: f32 = 3.0
+const NOBODY: f32 = 11.0
+const SPINS: f32 = 21.0
+/// How far it swings out to the side, and how close it has to pass.
+const BOW: f32 = 1.5
+const BLADE_WIDE: f32 = 0.75
+
+pub fn sickle_facts() -> Facts { Facts { number: FLYING_SICKLE, key: "flying-sickle", name: "Flying Sickle", place: SHOT, cost: 0.17, hurt: 26, parts: 2, reach: 16.0, windup: 0.24, busy: 0.60, lasts: 2.6 } }
+
+fn sickle(base: Attack, lives: [hoozap_moves.Life], room: f32) -> Attack {
+    let a = base
+    a.far = NOBODY
+    a.meets = NOBODY
+    if nearest(lives, a.from, a.way, sickle_facts().reach, SIGHT) is .Some(i) {
+        let to = between(a.from, place(lives[i]))
+        // Where it will be when the blade comes by.
+        to = to.add(lives[i].go.scale(sickle_facts().windup + to.length() / SPINS * 0.8))
+        a.meets = to.length()
+        a.way = to.scale(1.0 / a.meets)
+        a.far = a.meets + BEHIND
+        a.aimed = lives[i].who
+    }
+    // Before a wall it turns early.
+    if room < a.far {
+        a.far = std.f32.max(room - 0.4, 0.6)
+        a.meets = std.f32.min(a.meets, a.far)
+    }
+    a.goal = beyond(a.from, a.way.scale(a.far))
+    a
+}
+
+/// Seconds until the blade is back.
+pub fn Attack.flies(a: Attack) -> f32 { if a.kind == FLYING_SICKLE { std.f32.max(2.0 * a.far / SPINS, 0.55) } else { 0.0 } }
+/// The hand it comes back to: the wrist of the arm at its left.
+pub fn Attack.hand(a: Attack) -> [f64; 3] { beyond(a.home, v3(a.way.z, 0.0, -a.way.x).scale(0.35).add(v3(0.0, 0.25, 0.0))) }
+/// Where the blade is `t` seconds after it left. It crosses the way at its target, once out and once back. Mirrored in frost.blood.
+pub fn Attack.blade_at(a: Attack, t: f32) -> [f64; 3] {
+    let u = sat(t / a.flies()) * 2.0
+    let out = std.f32.sin(u * std.f32.PI * 0.5)
+    let q = out * a.far
+    let side = v3(-a.way.z, 0.0, a.way.x)
+    let m = std.f32.max(a.meets, 0.5)
+    let bow = 4.0 * BOW * q / m * (1.0 - q / m) * (if q > m { 0.7 } else { 1.0 }) * (if u > 1.0 { -1.0 } else { 1.0 })
+    // Out along the line from where it was thrown, back to where the hand is now.
+    let on = beyond(if u > 1.0 { a.hand() } else { a.from }, STILL)
+    let line = between(on, a.goal).scale(out)
+    beyond(on, line.add(side.scale(bow)))
+}
+
+fn Attack.strike_sickle(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let w = sickle_facts().windup
+    let end = a.flies()
+    let from = std.f32.max(a.before - w, 0.0)
+    let to = std.f32.min(a.time - w, end)
+    let result: hoozap_moves.Struck = .Nothing
+    // Along its way in small steps that are the same on every device.
+    let i = std.f32.ceil(from * 240.0)
+    while i <= to * 240.0 && to > 0.0 && from < end {
+        let t = i / 240.0
+        i += 1.0
+        let off = between(a.blade_at(t), place(l))
+        if off.length() > l.wide + BLADE_WIDE { continue }
+        let part: u32 = if t * 2.0 < end { 0 } else { 1 }
+        if !tell(mut a.told, l.who, part) { continue }
+        if l.evade >= 1.0 || dice(a.mark, l.who, part) >= chance(FLYING_SICKLE, l, a.way, a.meets) {
+            if result is .Nothing { result = .Missed }
+            continue
+        }
+        a.found = true
+        let hit = lose(mut l, CUT * a.might, a.way.scale(if part == 0 { 1.5 } else { -2.5 }), 0.0, a.mark)
+        result = match hit { .Hit { hurt, push, stun } => match result { .Hit { hurt: h, push: p, stun: _ } => .Hit { hurt: hurt + h, push: push.add(p), stun }, _ => hit }, _ => hit }
+    }
+    result
+}
+
+/// The body: the arm draws back over its shoulder, and whips across.
+fn sickle_pose(mut j: [f32; 36], a: Attack, foot: f32) {
+    let t = a.time
+    let w = sickle_facts().windup
+    let back = swell(0.0, w * 0.70, w + 0.04, t)
+    let whip = swell(w - 0.07, w + 0.06, w + 0.42, t)
+    j[ARM_LEFT] += 0.95 * back + 0.10 * whip
+    j[ARM_LEFT + 1] += -0.55 * back + 1.55 * whip
+    j[ARM_LEFT + 2] += -0.30 * back + 0.95 * whip
+    j[ARM_LEFT + 3] += 0.50 * back - 0.35 * whip
+    j[5] += 0.45 * back - 0.55 * whip
+    j[4] += 0.10 * back - 0.16 * whip
+    j[3] += (0.10 * back - 0.14 * whip) * foot
+    j[7] += -0.40 * back + 0.45 * whip
+    // The scythe is gone until it comes back.
+    let home = w + a.flies()
+    j[17] = if t < w { 0.0 } else { 1.0 - smooth(home - 0.02, home + 0.22, t) }
+    let catch_ = swell(home - 0.18, home, home + 0.35, t)
+    j[ARM_LEFT] += 0.30 * catch_
+    j[ARM_LEFT + 2] += 0.50 * catch_
+}

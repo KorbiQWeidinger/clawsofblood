@@ -1,0 +1,54 @@
+/// Frost Fan, its burst: it spreads its wings and beats them down. Ice shoots out of the ground in a ring around it, and whoever stands
+/// there freezes for a moment. The ground stays slippery for a while.
+namespace preysicle_moves
+
+/// How far the ice reaches, how fast it spreads, how high it catches somebody above the ground, and how long he can't move.
+pub const FAN_WIDE: f32 = 5.5
+const FAN_FAST: f32 = 6.0
+const FAN_HIGH: f32 = 1.7
+const FAN_STUN: f32 = 0.9
+/// How fast somebody still is on that ground.
+pub const FAN_SLOWS: f32 = 0.55
+
+pub fn fan_facts() -> Facts { Facts { number: FROST_FAN, key: "frost-fan", name: "Frost Fan", place: BURST, cost: 0.25, hurt: 27, reach: FAN_WIDE, windup: 0.36, busy: 0.72, lasts: 4.6 } }
+
+/// How far the ice has come `t` seconds after it broke out. Mirrored in frost.blood.
+fn spread(t: f32) -> f32 { FAN_WIDE * (1.0 - std.f32.exp(-std.f32.max(t, 0.0) * FAN_FAST)) * 1.03 }
+
+fn Attack.strike_fan(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let w = fan_facts().windup
+    if a.time < w || a.before > w + 0.65 { return .Nothing }
+    let to = between(a.from, place(l))
+    let far = std.f32.max(std.f32.sqrt(to.x * to.x + to.z * to.z) - l.wide, 0.0)
+    if far > spread(std.f32.min(a.time - w, 0.65)) || far > FAN_WIDE || to.y + STAND - l.wide > FAN_HIGH || to.y < -2.0 || !tell(mut a.told, l.who, 0) { return .Nothing }
+    if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(FROST_FAN, hoozap_moves.Life { go: STILL, ..l }, a.way, far * 0.5) { return .Missed }
+    a.found = true
+    let out = v3(to.x, 0.0, to.z)
+    lose(mut l, fan_facts().hurt.to_f32() * a.might, unit(out).scale(2.0).add(v3(0.0, 1.5, 0.0)), FAN_STUN, a.mark)
+}
+/// How fast somebody else still is at a place on the ground: 1 is as always. The caller asks for everybody but the mantis.
+pub fn Strikes.slows(s: Strikes, x: f64, z: f64) -> f32 {
+    for a in [s.past, s.now] {
+        if a.kind != FROST_FAN || a.time < fan_facts().windup || a.over() { continue }
+        let to = between(a.from, [x, a.from[1], z])
+        if to.length() < spread(a.time - fan_facts().windup) { return FAN_SLOWS }
+    }
+    1.0
+}
+pub fn unit(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.max(a.length(), 1.0e-4)) }
+
+/// The body: it rises, throws its wings and arms open, and beats down.
+fn fan_pose(mut j: [f32; 36], a: Attack, foot: f32) {
+    let t = a.time
+    let w = fan_facts().windup
+    let up = swell(0.0, w * 0.72, w + 0.02, t)
+    let down = swell(w - 0.06, w + 0.05, w + 0.55, t)
+    j[0] += (0.42 * up - 0.50 * down) * foot
+    j[1] += 0.10 * up - 0.10 * down
+    j[4] += 0.38 * up - 0.42 * down
+    j[6] += 0.18 * up - 0.10 * down
+    j[9] += -0.45 * up + 0.35 * down
+    j[22] = std.f32.max(j[22], swell(0.0, w * 0.6, w + 0.85, t))
+    j[25] = std.f32.max(j[25], up)
+    for m in 0..2 { arm(mut j, m, [0.70 * up - 0.45 * down, -0.35 * up + 0.35 * down, 0.55 * up + 0.35 * down, 0.75 * up + 0.10 * down]) }
+}

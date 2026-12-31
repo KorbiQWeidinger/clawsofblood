@@ -1,0 +1,205 @@
+/// How Preysicle gets about: it walks, runs and leaps, and it can become clear. This file knows nothing of the world. Whoever calls
+/// it says how high the ground is, how it slopes and how far the way ahead is free, so the same moves work in every biome.
+///
+/// Metres, seconds and radians. At yaw 0 it looks along -z, a positive yaw turns right.
+namespace preysicle_moves
+
+const GRAVITY: f32 = 9.8
+/// Stamina that comes back a second, after a short rest.
+const REST: f32 = 0.085
+const PAUSE: f32 = 0.6
+/// How fast it leaves the ground when it leaps.
+const LEAP: f32 = 5.6
+/// A step down deeper than this is a fall.
+const DROP: f32 = 0.5
+/// How clear it is while it moves. Standing still it is wholly clear.
+const SHIMMER: f32 = 0.45
+/// From here on it is hidden: nobody sees it who does not know where it is.
+pub const HIDDEN: f32 = 0.6
+/// The longest step that is calculated at once.
+const STEP: f32 = 1.0 / 120.0
+
+@derive(Copy, Eq)
+pub enum Mode { Ground, Leap }
+
+/// The world where it is: the ground, how much that rises for a metre along x and z, and for how many metres the way ahead is free
+/// of walls, deep water and lava.
+@derive(Copy)
+pub struct Around { pub ground: f32 = 0.0, pub tilt: [f32; 2] = [0.0, 0.0], pub free: f32 = 1000.0 }
+
+@derive(Copy)
+pub struct Mantis {
+    /// Where its soles are.
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    /// Where it goes, and how far its body still has to turn to look there.
+    pub yaw: f32 = 0.0
+    pub twist: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub on: Mode = .Ground
+    /// How far it leans into a turn, to the right; how far it is asked to turn, eased; how fast it turns on its feet.
+    pub bank: f32 = 0.0
+    pub lean: f32 = 0.0
+    pub spin: f32 = 0.0
+    pub slope: f32 = 0.0
+    /// How fast it rises while it leaps.
+    pub rise: f32 = 0.0
+    /// Where it is in a step, from 0 to 1.
+    pub pace: f32 = 0.0
+    /// Stamina, in parts of all it can have. How much that is, how fast it is and how much its attacks take are parts of what
+    /// everybody begins with, as Hoozap's; levels raise them.
+    pub stamina: f32 = 1.0
+    pub reserve: f32 = 1.0
+    pub swift: f32 = 1.0
+    pub might: f32 = 1.0
+    pub rest: f32 = 0.0
+    /// How clear it is, from 0 to 1, and how many seconds it can still be.
+    pub veil: f32 = 0.0
+    pub hides: f32 = 0.0
+    /// Seconds since it touched the ground, and how fast it came down.
+    pub landed: f32 = 100.0
+    pub fell: f32 = 0.0
+    /// Whether it has let go of the leap since then.
+    ready: bool = false
+}
+
+pub fn sat(x: f32) -> f32 { std.f32.clamp(x, 0.0, 1.0) }
+pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+/// How much of the way to its goal something goes in `dt` when it closes `rate` of it a second.
+pub fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(-rate * dt) }
+pub fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+/// The same angle, between half a turn to the left and half a turn to the right.
+pub fn wrapped(a: f32) -> f32 { a - std.f32.round(a / std.f32.TAU) * std.f32.TAU }
+
+/// The direction it moves in, level.
+pub fn Mantis.way(l: Mantis) -> math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(l.yaw)
+    v3(sy, 0.0, -cy)
+}
+/// The middle of its body.
+pub fn Mantis.middle(l: Mantis) -> [f64; 3] { [l.x, l.y + STAND.to_f64(), l.z] }
+/// Turns where it goes to `yaw` at once. Its body follows.
+pub fn Mantis.head_for(mut l: Mantis, yaw: f32) {
+    l.twist = wrapped(l.yaw + l.twist - yaw)
+    l.yaw = wrapped(yaw)
+}
+/// Becomes clear for that many seconds. Whoever strikes or is hit is seen again.
+pub fn Mantis.hide(mut l: Mantis, seconds: f32) { l.hides = std.f32.max(l.hides, seconds) }
+pub fn Mantis.reveal(mut l: Mantis) { l.hides = 0.0 }
+pub fn Mantis.hidden(l: Mantis) -> bool { l.veil >= HIDDEN }
+
+/// Moves it by `dt` seconds. The result hardly depends on how many frames the time is cut into.
+pub fn Mantis.step(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, STEP)
+        l.calm(t)
+        // Nobody leaps by holding on from before: the wish has to be new.
+        if wish.leap <= 0.05 && l.on == .Ground { l.ready = true }
+        if l.on == .Ground { l.walk(wish, near, t) } else { l.soar(wish, near, t) }
+        left -= t
+    }
+}
+/// What goes on whatever it does, also while an attack moves it.
+pub fn Mantis.calm(mut l: Mantis, dt: f32) {
+    l.landed += dt
+    l.rest += dt
+    if l.rest > PAUSE { l.stamina = std.f32.min(1.0, l.stamina + REST * dt) }
+    l.twist -= l.twist * ease(9.0, dt)
+    l.hides = std.f32.max(0.0, l.hides - dt)
+    let goal = if l.hides <= 0.0 { 0.0 } else { mix(1.0, SHIMMER, smooth(0.2, 1.0, std.f32.max(l.speed, l.rise.abs()))) }
+    l.veil += (goal - l.veil) * ease(if goal > l.veil { 5.0 } else { 7.0 }, dt)
+}
+
+/// Turns it toward `aim`, at most `most` radians a second. Returns how far that still is.
+priv fn Mantis.face(mut l: Mantis, aim: f32, most: f32, dt: f32) -> f32 {
+    let off = wrapped(aim - l.yaw)
+    l.spin += (std.f32.clamp(off * 7.0, -most, most) - l.spin) * ease(12.0, dt)
+    l.yaw = wrapped(l.yaw + l.spin * dt)
+    l.lean += (std.f32.clamp(l.spin / 2.6, -1.0, 1.0) - l.lean) * ease(7.0, dt)
+    off
+}
+
+/// Steps a second of one foot and the part of a step it stands on the ground. With both, a foot that stands stays where it is: see
+/// `Mantis.foot`.
+pub fn Mantis.gait(l: Mantis) -> (f32, f32) {
+    let run = smooth(WALK, RUN * 0.8, l.speed)
+    (mix(mix(1.2, 2.1, sat(l.speed / WALK)), 4.6, run), mix(0.66, 0.34, run))
+}
+/// Where foot `k` is, the front left one first, then the front right one and those behind: how far in front of where it rests and
+/// how high above the ground, in metres. The feet that lie across from each other go together, however fast it is.
+pub fn Mantis.foot(l: Mantis, k: u64) -> (f32, f32) {
+    let (rate, stands) = l.gait()
+    let long = l.speed * stands / rate
+    let late: [f32; 4] = [0.0, 0.5, 0.54, 0.04]
+    let u = l.pace + late[k]
+    let u = u - std.f32.floor(u)
+    if u < stands { return (long * (0.5 - u / stands), 0.0) }
+    let t = (u - stands) / (1.0 - stands)
+    let high = UNIT * mix(0.34, 0.60, smooth(WALK, RUN, l.speed)) * std.f32.max(smooth(0.05, 0.5, l.speed), smooth(0.4, 2.0, l.spin.abs()))
+    (long * (smooth(0.0, 1.0, t) - 0.5), high * std.f32.sin(t * std.f32.PI))
+}
+
+/// On its feet.
+priv fn Mantis.walk(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+    let go = sat(wish.go)
+    let asked = if go <= 0.05 { 0.0 } else { mix(WALK * sat(go / 0.45), RUN * l.swift, smooth(0.45, 0.95, go)) }
+    // Uphill is slower. Before what it can't enter it stops.
+    asked *= mix(1.0, 0.65, sat(l.slope * 1.2))
+    let off = l.face(if go > 0.05 { wish.aim } else { l.yaw }, mix(6.5, 4.0, sat(l.speed / RUN)), dt)
+    asked *= smooth(2.4, 0.9, off.abs())
+    asked = std.f32.min(asked, std.f32.sqrt(std.f32.max(0.0, near.free - 0.5) * 2.0 * 12.0))
+    l.speed += std.f32.clamp(asked - l.speed, -18.0 * dt, 14.0 * dt)
+    if near.free < 0.5 { l.speed = 0.0 }
+    l.bank += (std.f32.clamp(l.spin * l.speed / GRAVITY * 0.40, -0.30, 0.30) - l.bank) * ease(8.0, dt)
+    let way = l.way()
+    let slope = std.f32.clamp(near.tilt[0] * way.x + near.tilt[1] * way.z, -0.8, 0.8)
+    l.slope += (slope - l.slope) * ease(10.0, dt)
+    let (rate, _) = l.gait()
+    l.pace += rate * std.f32.max(smooth(0.0, 0.25, l.speed), smooth(0.5, 2.0, l.spin.abs())) * dt
+    l.pace -= std.f32.floor(l.pace)
+    l.x += (way.x * l.speed * dt).to_f64()
+    l.z += (way.z * l.speed * dt).to_f64()
+    let high = l.y.to_f32() - near.ground
+    if high > DROP {
+        l.off(0.0)
+        return
+    }
+    l.y -= (high * ease(if high < 0.0 { 26.0 } else { 18.0 }, dt)).to_f64()
+    if wish.leap > 0.05 && l.ready { l.off(LEAP) }
+}
+
+/// Up into the air.
+pub fn Mantis.off(mut l: Mantis, rise: f32) {
+    l.rise = rise
+    l.ready = false
+    l.on = .Leap
+}
+
+/// Through the air. It can be steered a little. Its wings of ice are too heavy to fly with, but they slow its fall.
+priv fn Mantis.soar(mut l: Mantis, wish: Wish, near: Around, dt: f32) {
+    l.rise -= GRAVITY * (if l.rise > 0.0 { 1.0 } else { 0.62 }) * dt
+    let _ = l.face(if wish.go > 0.05 { wish.aim } else { l.yaw }, 1.6, dt)
+    l.bank -= l.bank * ease(4.0, dt)
+    l.slope -= l.slope * ease(4.0, dt)
+    if near.free < 0.5 { l.speed = 0.0 }
+    let way = l.way()
+    l.x += (way.x * l.speed * dt).to_f64()
+    l.z += (way.z * l.speed * dt).to_f64()
+    l.y += (l.rise * dt).to_f64()
+    if l.rise < 0.0 && l.y.to_f32() <= near.ground {
+        l.lands(near.ground)
+    }
+}
+pub fn Mantis.lands(mut l: Mantis, ground: f32) {
+    l.fell = std.f32.max(-l.rise, 0.0)
+    l.landed = 0.0
+    l.rise = 0.0
+    l.on = .Ground
+    l.y = ground.to_f64()
+}
