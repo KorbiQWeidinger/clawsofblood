@@ -1,0 +1,140 @@
+/// The joints. A pose is 28 numbers and four feet; from it every joint gets a turn and a shift, which the graphics card
+/// applies to the pieces that hang on it. With all numbers at 0 nothing moves, except for its breath.
+///
+/// The numbers, in radians where nothing else is said:
+///
+///     0 how far the body is lifted, in units of the mesh   1 nose up   2 leaning to its right   3 turned to its left
+///     4, 5 the chest against the hips: back, to its left   6, 7, 8 the head up, to its left, tilted
+///     9, 10 the rear up and to its left   11 the legs off the ground, 0 to 1   23 how far they are drawn in then, 0 to 1
+///     12 to 15 the arm at +x: raised, swung in front of it, elbow opened, scythe opened   19 to 21 and 24 the same for the arm at -x
+///     16 how clear it has become, 0 to 1   17, 18 how much of the scythes at +x and -x is missing, 0 to 1
+///     22 the wings spread, 0 to 1   25 how much they tremble, 0 to 1   26, 27 are free
+///
+/// A foot is a place, not an angle: how far it is in front of where it rests and how far above. The leg follows. The feet
+/// are those at the front, +x first, then those behind.
+namespace preysicle
+
+pub const POSE: u64 = 36
+
+@derive(Copy)
+pub struct Turn { pub q: math.Quat, pub t: math.Vec3 }
+pub fn Turn.of(o: Turn, p: math.Vec3) -> math.Vec3 { o.q.mul_vec3(p).add(o.t) }
+/// `turn` round the joint that rests at `from`, which is now at `to`.
+priv fn round_joint(turn: math.Quat, from: math.Vec3, to: math.Vec3) -> Turn { Turn { q: turn, t: to.sub(turn.mul_vec3(from)) } }
+
+priv fn qx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+priv fn qy(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+priv fn qz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+/// A turn of the limb at +x round `axis`, or its mirror image for `m` = -1.
+priv fn round_axis(axis: math.Vec3, a: f32, m: f32) -> math.Quat { math.Quat.from_axis_angle(unit3(v3(axis.x, axis.y * m, axis.z * m)), a) }
+
+/// The turn that takes direction `d` with the side `n` to `d2` with `n2`.
+priv fn swing(d: math.Vec3, n: math.Vec3, d2: math.Vec3, n2: math.Vec3) -> math.Quat {
+    let a = unit3(d)
+    let b = unit3(n.sub(a.scale(n.dot(a))))
+    let e = unit3(d2)
+    let f = unit3(n2.sub(e.scale(n2.dot(e))))
+    let first = math.Quat.from_rotation_arc(a, e)
+    // Then round the new direction until the sides agree.
+    let g = first.mul_vec3(b)
+    math.Quat.from_axis_angle(e, std.f32.atan2(g.cross(f).dot(e), g.dot(f))).mul(first)
+}
+
+/// Bends a leg so that its ankle comes to `goal`: turns of its thigh and shin and where the knee and the ankle are. `hip` is where the
+/// hip is now, `body` how the body is turned. The knee stays on the side of the line from the hip to the ankle where it rests.
+priv fn reach(rest: [math.Vec3; 3], hip: math.Vec3, body: math.Quat, goal: math.Vec3) -> (math.Quat, math.Quat, math.Vec3, math.Vec3) {
+    let a = rest[1].distance(rest[0])
+    let b = rest[2].distance(rest[1])
+    let to = goal.sub(hip)
+    let far = std.f32.clamp(to.length(), (a - b).abs() + 0.02, (a + b) * 0.998)
+    let way = unit3(to)
+    let ankle = hip.add(way.scale(far))
+    let up = body.mul_vec3(rest[1].sub(rest[0]))
+    let side = unit3(up.sub(way.scale(up.dot(way))))
+    let x = (a * a - b * b + far * far) / (2.0 * far)
+    let knee = hip.add(way.scale(x)).add(side.scale(std.f32.sqrt(std.f32.max(0.0, a * a - x * x))))
+    let before = rest[1].sub(rest[0]).cross(rest[2].sub(rest[1]))
+    let after = knee.sub(hip).cross(ankle.sub(knee))
+    (swing(rest[1].sub(rest[0]), before, knee.sub(hip), after), swing(rest[2].sub(rest[1]), before, ankle.sub(knee), after), knee, ankle)
+}
+
+/// Where an ankle is held in the air, seen from its hip: legs trailing wide, then drawn in. For the front and the back.
+const TRAILS: [[f32; 3]; 2] = [[1.05, -0.95, 0.75], [0.95, -0.85, -1.15]]
+const DRAWN: [[f32; 3]; 2] = [[0.95, -0.62, 0.55], [0.85, -0.62, -0.60]]
+
+/// Which way the panes point when they are spread.
+const FANNED: [[f32; 3]; 3] = [[0.55, 0.92, -0.30], [0.92, 0.52, -0.30], [1.00, 0.04, -0.30]]
+
+pub fn pose(r: [f32], time: f32) -> [Turn; 34] {
+    let at = joints()
+    let out: [Turn; 34] = [Turn { q: math.Quat.IDENTITY, t: math.Vec3.ZERO }; 34]
+    let breath = std.f32.sin(time * 1.6)
+    let slow = std.f32.sin(time * 0.57)
+
+    let hips = at[ROOT]
+    let root = round_joint(qy(r[3]).mul(qz(-r[2])).mul(qx(-r[1])), hips, hips.add(v3(0.0, r[0], 0.0)))
+    out[ROOT] = root
+    // Even at rest it sways a little, like a twig in the wind.
+    let chest = root.q.mul(qy(r[5])).mul(qx(-r[4] - 0.014 * breath)).mul(qz(0.012 * slow))
+    out[CHEST] = round_joint(chest, at[CHEST], root.of(at[CHEST]))
+    let neck = chest.mul(qy(r[7] * 0.4)).mul(qx(-r[6] * 0.4 + 0.010 * breath))
+    out[NECK] = round_joint(neck, at[NECK], out[CHEST].of(at[NECK]))
+    let head = neck.mul(qy(r[7] * 0.6)).mul(qx(-r[6] * 0.6)).mul(qz(r[8] - 0.020 * slow))
+    out[SKULL] = round_joint(head, at[SKULL], out[NECK].of(at[SKULL]))
+
+    // The rear bends a little at each of its rings.
+    let q = root.q
+    let before = ROOT
+    for i in 0..4 {
+        let j = TAILS + i
+        q = q.mul(qy(-r[10] * 0.25)).mul(qx(r[9] * 0.25 + 0.010 * std.f32.sin(time * 1.6 - i.to_f32() * 0.8)))
+        out[j] = round_joint(q, at[j], out[before].of(at[j]))
+        before = j
+    }
+
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let late = side.to_f32() * 2.1
+        // Now and then a horn twitches.
+        let twitch = std.f32.max(0.0, std.f32.sin(time * 0.8 + late) - 0.92) * 2.2 * std.f32.sin(time * 17.0)
+        out[HORN + side] = round_joint(head.mul(qz(m * (0.030 * std.f32.sin(time * 1.1 + late) + 0.10 * twitch))).mul(qx(0.025 * breath)), at[HORN + side], out[SKULL].of(at[HORN + side]))
+
+        let a: [f32; 4] = if side == 0 { [r[12], r[13], r[14], r[15]] } else { [r[19], r[20], r[21], r[24]] }
+        let first = ARM + side * 3
+        let (s, e, w) = (vec(SHOULDER), vec(ELBOW), vec(WRIST))
+        let upper = chest.mul(qy(-m * a[1])).mul(qz(m * (a[0] + 0.020 * std.f32.sin(time * 1.6 + 0.6 + late * 0.2))))
+        out[first] = round_joint(upper, at[first], out[CHEST].of(at[first]))
+        // The elbow bends in the plane of the arm. Opened, the forearm goes on the way of the upper arm.
+        let fore = upper.mul(round_axis(e.sub(s).cross(w.sub(e)), -a[2] + 0.018 * breath, m))
+        out[first + 1] = round_joint(fore, at[first + 1], out[first].of(at[first + 1]))
+        let blade = fore.mul(round_axis(vec(SCYTHE_FACE), a[3] + 0.020 * std.f32.sin(time * 1.1 + late), m))
+        out[first + 2] = round_joint(blade, at[first + 2], out[first + 1].of(at[first + 2]))
+
+        for i in 0..3 {
+            let k = i.to_f32()
+            // Spread, the panes stand beside it like a fan, their flat sides to the front, the longest one highest.
+            let open = sat(r[22] * 1.25 - 0.12 * k)
+            let (go, up) = pane_axes(i)
+            let turn = swing(mirrored(go, m), mirrored(up, m), mirrored(vec(FANNED[i]), m), v3(0.12 * m, 0.10, 1.0))
+            let shake = r[25] * 0.06 * std.f32.sin(time * 47.0 + k * 1.3) + 0.008 * std.f32.sin(time * 1.6 - k)
+            let j = WING + side * 3 + i
+            out[j] = round_joint(root.q.mul(qx(shake)).mul(math.Quat.IDENTITY.slerp(turn, open)), at[j], root.of(at[j]))
+        }
+    }
+
+    for leg in 0..4 {
+        let first = LEG + leg * 3
+        let m: f32 = if leg % 2 == 0 { 1.0 } else { -1.0 }
+        let rest: [math.Vec3; 3] = [at[first], at[first + 1], at[first + 2]]
+        let hip = root.of(rest[0])
+        let stands = rest[2].add(v3(0.0, r[29 + leg * 2], r[28 + leg * 2]))
+        let held = root.of(rest[0].add(mirrored(vec(TRAILS[leg / 2]).lerp(vec(DRAWN[leg / 2]), r[23]), m)))
+        let (thigh, shin, knee, ankle) = reach(rest, hip, root.q, stands.lerp(held, r[11]))
+        out[first] = round_joint(thigh, rest[0], hip)
+        out[first + 1] = round_joint(shin, rest[1], knee)
+        // The foot of a leg that stands keeps its point on the ground. Lifted, it goes on the way of the shin.
+        let lifted = std.f32.max(sat(r[29 + leg * 2] * 1.5), r[11])
+        out[first + 2] = round_joint(math.Quat.IDENTITY.slerp(shin, lifted), rest[2], ankle)
+    }
+    out
+}

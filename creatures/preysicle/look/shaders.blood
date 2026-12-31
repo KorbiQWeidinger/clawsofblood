@@ -1,0 +1,239 @@
+/// The GLSL. Light is painted: soft gradients between chosen colours and strong coloured rims, not measured physics.
+/// All colours are picked as they appear on screen, most of them from the picture.
+namespace preysicle
+
+const COMMON: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform vec4 U[8];
+// Seconds on the clock, how far an attack is charged and how far the eyes are shut, both from 0 to 1.
+uniform vec3 pulse;
+// What sets this mantis apart: see `traits_of` in shape/looks.blood. And where it stands.
+uniform vec4 kin[7]; uniform vec3 place;
+#define EYE U[4].xyz
+float sat(float x){ return clamp(x,0.,1.); }
+float sq(float x){ return x*x; }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+float vn3(vec3 p){ vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); float a=i.z*57.+3., b=a+57.; vec2 e=vec2(0.,1.); vec4 l=vec4(hash(i.xy+a),hash(i.xy+e.yx+a),hash(i.xy+e+a),hash(i.xy+1.+a)), h=vec4(hash(i.xy+b),hash(i.xy+e.yx+b),hash(i.xy+e+b),hash(i.xy+1.+b)); l=mix(l,h,f.z); return mix(mix(l.x,l.y,f.x),mix(l.z,l.w,f.x),f.y); }
+float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.7; a*=.5; } return s; }
+// The northern lights in direction (x to the right, y up): curtains with a sharp lower edge that fade upward.
+vec3 aurora(float x,float y,float t){
+  vec3 c=vec3(0.);
+  for(int i=0;i<2;i++){
+    float k=float(i), low=.17+.10*k+.055*sin(x*2.3+k*2.+t*.05)+.035*sin(x*5.7-t*.08+k), h=y-low, ray=.45+.55*vn(vec2(x*(17.+6.*k)+t*.13,k*7.))*vn(vec2(x*5.-t*.07,3.+k));
+    float a=smoothstep(-.015,.02,h)*exp(-max(h,0.)*(5.5-1.5*k))*ray*(.35+.65*vn(vec2(x*2.1+t*.03,k*9.+2.)));
+    c+=mix(vec3(.10,.78,.48),mix(vec3(.16,.62,.60),vec3(.72,.24,.66),smoothstep(.10,.42,h)),smoothstep(.02,.22,h+.12*k))*a;
+  }
+  return c;
+}
+"""
+
+const VERT: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aSpot;
+layout(location=3) in vec2 aMore;
+layout(location=4) in uvec2 aKind;
+layout(location=5) in vec2 aLeaf;
+layout(location=6) in vec2 aRig;
+uniform int only;
+// The pose: `rig[4]` says how clear it is and how much of its scythes is missing.
+uniform vec4 rig[7];
+// Of every joint a turn and a shift: see rig/rig.blood.
+uniform vec4 bones[68];
+vec3 spun(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
+out vec3 vP; out vec3 vN; out vec3 vRest; out vec3 vSpot; out float vOpen; out vec2 vLeaf; flat out float vSeed; flat out int vKind;
+void main(){
+  int j=int(aRig.x*65535.+.5); vec3 p=aPos; vSpot=(aSpot*2.-1.)*2.; vLeaf=aLeaf;
+  // A scythe that was thrown grows again out of its wrist.
+  if((j==10||j==13)&&(aKind.x==4u||aKind.x==14u)){ vec3 w=WRIST_AT; if(j==13) w.x=-w.x; p=w+(p-w)*(1.-(j==10?rig[4].y:rig[4].z)); }
+  vP=spun(bones[j*2],p)+bones[j*2+1].xyz; vN=spun(bones[j*2],aNor);
+  if(aKind.x==14u){ float beat=pulse.x*.45+aMore.x*7.; float on=pow(sat(sin(beat*6.2832/2.)),14.); vec2 c=vSpot.xy; float size=vSpot.z*(.4+.6*on)*(1.+.6*pulse.y); vP+=normalize(EYE-vP)*.12+(U[5].xyz*c.x+U[6].xyz*c.y)*size; vN=vec3(0.,0.,1.); vSpot.z=on*(1.-rig[4].x); }
+  vP=vP*kin[0].x+place; vRest=aPos; vSeed=aMore.x; vOpen=aMore.y; vKind=int(aKind.x);
+  gl_Position=only>=0&&int(aKind.y)!=only?vec4(2.,2.,2.,1.):mat4(U[0],U[1],U[2],U[3])*vec4(vP,1.);
+}
+"""
+
+const FRAG: str = """
+in vec3 vP; in vec3 vN; in vec3 vRest; in vec3 vSpot; in float vOpen; in vec2 vLeaf; flat in float vSeed; flat in int vKind;
+uniform vec4 rig[7];
+// Where the eyes look: right and up.
+uniform vec2 gaze;
+// From 1.5 on it is no mantis but a copy of ice, and the rest up to 2.5 says how far that has cracked.
+uniform float surge;
+// Above 0 it stands in a biome, whose colours are graded at the end: see the end of `main`.
+uniform float scene;
+out vec4 o;
+#define SHELL kin[0].yzw
+#define SHELL_LIGHT kin[2].yzw
+#define TINT kin[1].xyz
+const vec3 COLD=vec3(.52,.90,1.), WARM=vec3(1.,.58,.46), LILAC=vec3(.80,.64,1.);
+// What the ice mirrors and lets through, seen from the picture: x to the right, y up, z toward the eye.
+vec3 around(vec3 d){
+  vec3 c=mix(vec3(.10,.20,.30),vec3(.035,.075,.17),smoothstep(0.,.7,d.y)); c+=vec3(.70,.32,.34)*exp(-abs(d.y-.02)*9.)*(.5+.5*d.x);
+  c+=aurora(d.x*1.6+d.z*.5,d.y*.8,pulse.x)*1.25; return mix(c,vec3(.13,.27,.36)*(.7+.5*vn(d.xz*5.)),smoothstep(0.,-.12,d.y));
+}
+void paint(){
+  float t=pulse.x, clear=rig[4].x; bool copy=surge>1.4;
+  if(vKind==14){ if(copy) discard; vec2 a=abs(vSpot.xy); float r=length(a); if(r>1.) discard; float star=smoothstep(.10,.0,min(a.x,a.y))*sq(1.-r)+pow(1.-r,5.)*1.2; o=vec4(mix(COLD,vec3(1.),.6)*star*vSpot.z,0.); return; }
+  vec3 V=normalize(EYE-vP), N=normalize(vN), R=U[5].xyz, up_=dot(rig[6].xyz,rig[6].xyz)>.5?rig[6].xyz:vec3(0.,1.,0.), L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_));
+  if(dot(N,V)<0.) N=-N;
+  // The lights ride with the camera, so every angle keeps its warm and its cold side.
+  vec3 key=normalize(-.45*R+.74*up_+.62*L), H=normalize(key+V), rest=vRest;
+  float nv=sat(dot(N,V)), f=1.-nv, x=dot(N,R), lit=smoothstep(.10,1.,dot(N,key)*.5+.5), open=vOpen, cold=smoothstep(-.10,.85,x), warm=smoothstep(-.05,.85,-x)*(.45+.55*sat(dot(N,up_)+.6));
+  if(vKind==8){
+    // The eye. `s` is the place on the ball: outward, up, out of the head.
+    vec3 s=normalize(vSpot); float m=vRest.x<0.?-1.:1.; vec2 k=s.xy; float shut=pulse.z;
+    // An almond that rises outward: at rest it looks a little stern.
+    float round_=pow(max(1.-sq((k.x+.02)/.97),0.),.62), line_=.24*k.x, top=mix(line_+.62*round_,-.60,shut), low=mix(line_-.80*round_,-.62,shut), over=max(k.y-top,low-k.y), px=max(fwidth(k.y),1e-4);
+    vec2 g=vec2(gaze.x*m-.30,gaze.y-.02), q=k-g; float r=length(q), an=atan(q.y,q.x), fib=.5+.5*sin(an*37.+sin(an*9.)*2.5), fine=vn(vec2(an*22.,r*9.));
+    vec3 amber=mix(vec3(.93,.40,.035),vec3(1.,.80,.20),smoothstep(.45,-.65,q.y))*(.80+.16*fib+.20*fine); amber.g*=1.+.16*kin[2].x; amber=mix(amber,vec3(.42,.10,.02),smoothstep(.62,.98,r)*.85); amber+=vec3(.45,.30,.05)*smoothstep(.10,.0,abs(r-.42))*smoothstep(.4,-.6,q.y);
+    vec3 c=mix(vec3(.030,.010,.012),amber,smoothstep(.255,.300,length(q*vec2(1.12,.92))));
+    c*=mix(.42,1.,smoothstep(0.,.34,top-k.y)); c*=.70+.35*s.z;
+    c=mix(c,vec3(1.,.99,.95),smoothstep(1.15,.80,length((q-vec2(-.15*m,.24))/vec2(.120,.100)))); c+=vec3(.55,.60,.62)*smoothstep(1.2,.2,length((q-vec2(.20*m,-.26))/vec2(.085,.055)))*.5;
+    c+=around(reflect(-V,N)*vec3(1.))*.10+COLD*f*f*.25;
+    vec3 lid=mix(SHELL*.45,SHELL_LIGHT*.8,lit); lid=mix(vec3(.03,.006,.012),lid,smoothstep(.02,.12,over)); c=mix(c,lid,smoothstep(-px,px,over));
+    if(copy) c=mix(vec3(.30,.60,.68),vec3(.86,.96,.98),lit)+f*f*.3;
+    o=vec4(c,1.); return;
+  }
+    float cut=0.;
+  bool icy=vKind==2||vKind==4||vKind==5; vec3 mirror=reflect(-V,N), c; float a=1.;
+  float ice=icy||copy?1.:smoothstep(.0,.55,clear);
+  vec3 seen=vec3(dot(mirror,R),dot(mirror,up_),dot(mirror,L)), glass=around(seen);
+  vec3 cIce=vec3(0.), cRed=vec3(0.);
+  if(ice>0.){
+    // Some sides of a facet catch the light, others hardly show.
+    if(icy){ vec3 b=vec3(vLeaf,1.-vLeaf.x-vLeaf.y), w=fwidth(b)+1e-4; for(int i=0;i<3;i++) cut=max(cut,smoothstep(max(.022,w[i]*1.3),0.,b[i])*(.12+.88*smoothstep(.45,.95,hash(vec2(floor(vSeed*255.+.5),float(i)*3.+1.))))); }
+    // Looking into it: cracks and clouds lie at two depths, so they move against the surface as it turns.
+    vec3 bent=refract(-V,N,.76); vec3 in1=rest+bent*.10, in2=rest+bent*.24;
+    float veil=fbm(in1.xy*3.1+in1.z*2.3), w1=abs(vn(in1.yx*5.2+in1.z*4.)-.5), w2=abs(vn(in2.xz*6.4+in2.y*5.)-.5), crack=smoothstep(.030,.0,w1)*smoothstep(.35,.7,veil)+.6*smoothstep(.022,.0,w2);
+    vec3 through=around(normalize(vec3(dot(bent,R),dot(bent,up_)*.9+.10,dot(bent,L))));
+    float tone=-.04+.56*lit+.58*(vSeed-.5)+.75*(veil-.5)+.12*f;
+    vec3 deep=vec3(.040,.205,.300), mid=vec3(.245,.560,.660), pale=vec3(.800,.945,.975);
+    c=mix(mix(deep,mid,smoothstep(.0,.42,tone)),pale,smoothstep(.36,.98,tone))*TINT; c=mix(c,through*1.35+vec3(.05,.11,.13),.42*nv);
+    // Thin ice breaks light into colours toward its edges.
+    if(vKind==4||vKind==5){ float e=abs(vSpot.y), hue=vSpot.x*1.3+vSeed*.5+dot(N,V)*.9; vec3 film=.5+.5*cos(6.2832*(hue+vec3(.0,.36,.62))); c=mix(c,mix(LILAC,vec3(.72,.94,1.),film.g)*(.72+.35*lit),(.20+.42*e)*(vKind==4?.80:.50)); }
+    c+=vec3(.55,.72,.76)*crack*.38; c=mix(c,glass*1.15,.10+.55*f*f*f); c+=vec3(.78,.93,1.)*cut*(.07+.27*lit);
+    c+=(COLD*cold*.55+WARM*warm*.34)*f*f; c+=vec3(1.)*(pow(sat(dot(N,H)),60.)*.85+pow(sat(dot(N,H)),9.)*.10);
+    c*=mix(.62,1.,open); c+=COLD*pulse.y*(vKind==4?.30:.10)*(.5+f);
+    if(vKind==5){
+      // Veins run along a pane and branch toward its edge.
+      float e=vSpot.y, vein=min(abs(e),min(abs(abs(e)-.42+.25*vSpot.x),abs(fract(vSpot.x*7.+abs(e)*1.6)-.5)*.35)); c+=vec3(.45,.62,.68)*smoothstep(.030,.0,vein)*.55; a=mix(.70,.97,max(max(cut,smoothstep(.035,.0,vein)),max(f*f,smoothstep(.75,1.,abs(e)))));
+    }
+    cIce=c;
+  }
+  if(ice<1.){
+    // Polished garnet: dark and speckled like granite, with a sharp gloss.
+    vec3 q=rest*1.; float fine=smoothstep(.030,.010,length(fwidth(q))), g1=vn3(q*24.), grain=mix(.5,g1*.5+vn3(q*55.)*.5,fine), spark=smoothstep(.72,.86,vn3(q*47.+9.))*fine, fleck=smoothstep(.58,.80,g1)*fine, cloud=vn3(q*3.1)*.65+vn3(q*7.3)*.35;
+    float crease=vKind==0&&vLeaf.y>.1?smoothstep(max(.050,fwidth(vLeaf.x)*1.2),0.,min(vLeaf.x,1.-vLeaf.x)):0.;
+    // Cut and polished: the light finds flat sides. On a pale shell the grain would look like dirt.
+    vec3 flat_=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(flat_,V)<0.) flat_=-flat_; N=normalize(mix(N,flat_,.55)); nv=sat(dot(N,V)); f=1.-nv; lit=smoothstep(.10,1.,dot(N,key)*.5+.5);
+    float pearly=smoothstep(.35,.7,SHELL.g); fleck*=.45*(1.-pearly); grain=mix(grain,.52,.45+.5*pearly);
+    vec3 dark=SHELL*vec3(.24,.20,.30), midR=SHELL*(.58+.60*cloud), light=mix(SHELL*1.5,SHELL_LIGHT,.62);
+    float pale=0., line=0., soft=0.;
+    if(vKind==1){
+      // The mask. `h` is the height from the middle of the skull, `w` how far from the middle of the face.
+      float h=rest.y-SKULL_Y, w=abs(rest.x); bool front=rest.z>SKULL_Z-.02;
+      if(front){
+        // Pale ice covers the jaw up to a line that rises to both sides, and a thin smile runs across it.
+        float jaw=h+.315-.95*w*w-.30*w, p2=fwidth(h)+.002; pale=smoothstep(p2,-p2,jaw+.006*sin(w*60.)); line=smoothstep(.013,.004,abs(jaw));
+        // A ridge down its nose.
+        soft=smoothstep(.045,.0,w)*smoothstep(-.26,-.05,h)*smoothstep(.36,.10,h)*.45;
+        // The dark ring the eye lies in.
+        vec2 e=vec2(w-EYE_X,h-EYE_Y); float ring=length((e-vec2(0.,.24*e.x))*vec2(.90,1.25)); line=max(line,smoothstep(.245,.215,ring)*.85);
+      }
+    }
+    midR*=(.70+.55*grain)*(1.-.45*fleck); c=mix(dark,midR,smoothstep(.0,.58,lit*mix(.5,1.,open))); c=mix(c,light,smoothstep(.62,1.,lit)*.42*open); c+=SHELL_LIGHT*(spark*.16+soft*.5+crease*(.16+.24*lit));
+    vec3 bone=mix(mix(vec3(.26,.42,.50),vec3(.66,.86,.90),smoothstep(0.,.6,lit)),vec3(.95,.99,1.),smoothstep(.5,1.,lit))*(.90+.14*cloud); c=mix(c,bone,pale); c=mix(c,vec3(.050,.008,.016),line);
+    c+=pearly*.10*(.5+.5*cos(6.2832*(nv*1.1+cloud*.6+vec3(.0,.36,.62))))*(1.-line); c=mix(c,glass*1.05,(.05+.42*f*f*f)*(1.-line)); c+=(COLD*cold*.42+WARM*warm*.50)*f*f*(1.-line*.6); c+=vec3(1.,.95,.92)*(pow(sat(dot(N,H)),90.)*.95+pow(sat(dot(N,H)),14.)*.13)*open*(1.-line);
+    c*=mix(.50,1.,open); c+=COLD*pulse.y*.10*f; cRed=c;
+  }
+  c=mix(cRed,cIce,ice);
+  if(copy){
+    // The copy is one block of cloudy ice, white where frost lies on it, and it cracks before it bursts.
+    float k=surge-1.5, frost=fbm(rest.xy*4.+rest.z*3.), split=abs(vn(rest.xy*4.3+rest.z*3.7)-.5); c=mix(c,vec3(.80,.94,.97)*(.55+.5*lit),.30+.35*smoothstep(.4,.7,frost)); c=mix(c,vec3(1.),smoothstep(.02+.05*k,.0,split)*smoothstep(.0,.25,k)*.9); a=1.;
+  }
+  if(clear>0.&&!copy){
+    // Clear, only its edges and a shimmer are left of it. The eyes stay: whoever looks closely finds it.
+    float rim=f*f*.85+cut*.30+.035, thin=mix(a,rim,smoothstep(.15,1.,clear)); a=thin; c=mix(c,c*.6+vec3(.34,.50,.54),clear*.7);
+  }
+  if(a<1.){ float d=hash(gl_FragCoord.xy+vSeed*61.)-.5; a=clamp(a+d*.24,0.,1.); if(a<.06) discard; }
+  o=vec4(c,a);
+}
+void main(){
+  paint();
+  // A biome grades its colours at the end, while these are chosen for the screen. This undoes that grade, as for Hoozap.
+  if(scene<=0.) return;
+  vec3 c=max(o.rgb,0.)*scene, hot=max(c-.93,0.); c=min(c,.93);
+  for(int i=0;i<2;i++) c+=(min(o.rgb*scene,.93)-mix(c,c*c*(3.-2.*c),.30))*.85;
+  float l=dot(c,vec3(.2126,.7152,.0722)); c-=vec3(-.012,.004,.014)*(1.-l)*(1.-l)+vec3(.016,.006,-.016)*l*l;
+  c=pow(clamp(c,0.,.985),vec3(2.2)); vec3 a=2.51-2.43*c, b=.03-.59*c; c=(sqrt(b*b+.56*a*c)-b)/(2.*a)/2.1+hot*1.6;
+  o.rgb=c/(1.+max(c.r,max(c.g,c.b)));
+}
+"""
+
+const FULL: str = """
+#version 300 es
+precision highp float;
+out vec2 uv;
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,1.,1.); }
+"""
+
+/// Rimefall at dusk: dark rock teeth before a red horizon, northern lights, and the frozen fjord.
+const SKY: str = """
+in vec2 uv; out vec4 o;
+float teeth(float x,float s){ float h=0.,a=1.; for(int i=0;i<5;i++){ float k=floor(x+s), u=x+s-k; h+=a*mix(hash(vec2(k,s)),hash(vec2(k+1.,s)),u)*.62; x=x*2.13+1.3; a*=.48; } return h; }
+vec3 heaven(float x,float y){
+  vec3 c=mix(vec3(.115,.165,.265),vec3(.022,.042,.098),smoothstep(.0,.55,y)); c+=vec3(.52,.22,.22)*exp(-max(y,0.)*13.)*(.55+.45*sin(x*1.3+.6)); c+=aurora(x,y,pulse.x)*.62;
+  vec2 g=vec2(x*.5,y)*90., i=floor(g), e=g-i-.5-(vec2(hash(i),hash(i+7.))-.5)*.6; c+=vec3(.75,.85,1.)*step(.955,hash(i+3.))*smoothstep(.16,.0,length(e))*smoothstep(.10,.35,y)*.9; return c;
+}
+void main(){
+  vec2 p=uv*2.-1.;
+  vec3 d=normalize(-U[7].xyz+U[5].xyz*p.x*U[4].w+U[6].xyz*p.y*U[5].w);
+  // Tip the view up, so that the horizon lies low.
+  d=d*cos(U[7].w)+cross(U[5].xyz,d)*sin(U[7].w); float y=d.y, a=atan(d.x,-d.z), x=abs(a)*2.2-2.;
+  // Both halves of the round are mirror images, so it closes behind it.
+  x+=.25*sin(a); vec3 c=heaven(x,abs(y));
+  float far=.012+.13*sq(teeth(x*2.6,2.)), near=.006+.20*sq(teeth(x*1.7,7.))*smoothstep(.10,.8,abs(sin(a*1.5+.4))), px=fwidth(y)+.001;
+  c=mix(c,vec3(.155,.140,.205)+vec3(.12,.05,.05)*exp(-abs(y)*30.),smoothstep(px,-px,abs(y)-far)); float snow=smoothstep(.44,.56,fbm(vec2(x*16.+y*40.,y*46.)))*smoothstep(-.005,.03,abs(y)-near*.25); c=mix(c,mix(vec3(.040,.050,.078),vec3(.30,.37,.47),snow*.75),smoothstep(px,-px,abs(y)-near));
+  if(y<0.){
+    // The ice: it mirrors the sky, with snow blown across and long cracks.
+    float r=.62/max(-y,.004); vec2 w=vec2(x*r*1.6,r*1.2); float drift=smoothstep(.46,.72,fbm(w*vec2(.7,1.7))), cr=abs(fbm(w*.55+4.)-.47), crack=smoothstep(.006+fwidth(cr)*1.5,.0,cr)*smoothstep(-.05,-.20,y)*.7;
+    vec3 ice=mix(vec3(.030,.078,.115),c,.42*smoothstep(-.5,.0,y)+.10); ice=mix(ice,vec3(.30,.40,.50),drift*.55*smoothstep(-.02,-.10,y)); ice+=vec3(.10,.20,.24)*crack; ice*=mix(1.,.55,smoothstep(-.10,-.55,y)); c=mix(c,ice,smoothstep(0.,-.010,y));
+  }
+  c*=1.-.35*smoothstep(.75,1.45,length(p)); o=vec4(c,1.);
+}
+"""
+
+const STRETCH: str = """
+#version 300 es
+precision highp float;
+in vec2 uv; out vec4 o; uniform sampler2D tex;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
+"""
+
+/// A number the way GLSL wants it.
+priv fn num(x: f32) -> str {
+    let n = std.f32.round(x.abs() * 10000.0).to_u64()
+    let low = n % 10000
+    let zeros = if low < 10 { "000" } else if low < 100 { "00" } else if low < 1000 { "0" } else { "" }
+    let sign = if x < 0.0 && n > 0 { "-" } else { "" }
+    "$sign${n / 10000}.$zeros$low"
+}
+/// The numbers of the plan that the shaders need.
+priv fn numbers() -> str { "const vec3 WRIST_AT=vec3(${num(WRIST[0])},${num(WRIST[1])},${num(WRIST[2])}); const float SKULL_Y=${num(SKULL_AT[1])}, SKULL_Z=${num(SKULL_AT[2])}, EYE_X=${num(EYE_AT[0])}, EYE_Y=${num(EYE_AT[1])};\n" }
+
+/// The complete source of program half `id`.
+pub fn shader(id: u32) -> str {
+    match id {
+        0 => "$COMMON\n${numbers()}$VERT",
+        1 => "$COMMON\n${numbers()}$FRAG",
+        2 => FULL.clone(),
+        3 => "$COMMON\n$SKY",
+        4 => STRETCH.clone(),
+        _ => "",
+    }
+}
