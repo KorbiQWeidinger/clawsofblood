@@ -22,7 +22,7 @@ const Menu = (() => {
   const $ = (id: string) => document.getElementById(id)!, menu = $('menu') as HTMLDialogElement, button = $('open') as HTMLButtonElement, body = $('page'), back = $('back') as HTMLButtonElement;
   const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } }, keep = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : ''); } catch { /* A page without storage forgets it. */ } };
   const pages: MenuPage[] = [], places: Record<string, string> = {}, { button: make } = Look;
-  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, front = 0, free = { x: 0, y: 0, wide: 2, high: 2 };
+  let controls: ReturnType<typeof Controls>, now = 'home', closed = 0, heart: HTMLButtonElement;
   const glide = Look.glide(menu, true);
 
   // Pieces of a page
@@ -68,19 +68,27 @@ const Menu = (() => {
   const VALUES: [name: string, on: Power, ring?: Ring][] = [['Stamina', 1, 'stamina'], ['Health', 0, 'health'], ['Attack', 5], ['Speed', 4], ['Stamina recovery', 3], ['Health recovery', 2]];
   let points = 0, formed = 0, worn = 0;
   /** A point was spent or won, or he has another form: the first screen is built again. */
-  const counted = () => { if (!menu.open || now !== 'home' || Collection.strength().points === points && Collection.form === formed && Beast.species(Collection.worn()) === Beast.species(worn)) return; redraw(); };
+  const counted = () => { if (!menu.open || now !== 'home' && now !== 'creature' || Collection.strength().points === points && Collection.form === formed && Beast.species(Collection.worn()) === Beast.species(worn)) return; redraw(); };
   let looks: ReturnType<typeof Looks> | null = null, asked = 0;
   const home: MenuPage = {
     key: 'home', name: 'Menu',
     build(page) {
-      looks ??= Looks(faces, { counts: true, wear: who => Collection.wear(who) });
-      // With only one there is nothing to choose from.
-      const mine = ++asked, seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(Collection.worn())), won = seeds.length > 1; looks.box.hidden = !won;
       const assets = document.createElement('a'); assets.className = 'row on-to'; assets.href = `${ROOT}assets/${WILD ? '' : 'creatures/hoozap/'}`; assets.innerHTML = '<b>Assets</b>';
       const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
-      page.append(who(), species(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box, pane(
-        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; return b; }), assets,
+      // With keys and a controller the drop is severed like a button is pressed. A finger and the mouse cut the blood itself, see drop.ts.
+      heart = make('heart', ''); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); }); heart.setAttribute('aria-label', 'Another creature');
+      page.append(heart, who(), pane(
+        ...pages.filter(p => !p.under && p.says?.() !== '').map(p => { const b = row(p.says?.() ?? p.name, p.go ?? (() => go(p.key))); if (!p.go) b.classList.add('on-to'); b.dataset.key = p.key; if (p.key === 'creature' && Collection.strength().points) b.append(Object.assign(document.createElement('em'), { textContent: String(Collection.strength().points) })); return b; }), assets,
       ));
+    },
+  };
+  const creature: MenuPage = {
+    key: 'creature', name: 'Creature',
+    build(page) {
+      looks ??= Looks(faces, { counts: true, wear: who => Collection.wear(who) });
+      const mine = ++asked, seeds = Collection.list().filter(w => Beast.species(w) === Beast.species(Collection.worn())), won = seeds.length > 1; looks.box.hidden = !won;
+      const s = Collection.strength(); points = s.points; formed = Collection.form; worn = Collection.worn();
+      page.append(species(), forms(), Rings.bars(VALUES.map(([name, on, ring]) => ({ name, on, ring, value: s.values[on], end: s.ends[on] })), points, on => { Collection.spend(on); }), looks.box);
       if (won) void faces.know(seeds).then(() => {
         if (mine !== asked || !looks) return;
         const groups: number[][] = RARITIES.map(() => []); for (const s of seeds) groups[faces.look(s, faces.get(s)!.kind).rarity].push(s);
@@ -138,7 +146,7 @@ const Menu = (() => {
       ));
     },
   };
-  pages.push(attacks, guide, settings);
+  pages.push(creature, attacks, guide, settings);
   const page = (key: string) => key === 'home' ? home : pages.find(p => p.key === key) ?? home;
 
   const draw = () => {
@@ -148,7 +156,7 @@ const Menu = (() => {
   /** The things of a page by their order, so that the selection stays where it was when the page is built again. */
   const spot = () => { const e = glide.at; return e && body.contains(e) ? [...body.querySelectorAll('button,a,input,textarea')].indexOf(e) : -1; };
   // It begins on the look that is worn, if that is on the screen.
-  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? (now === 'home' && looks && !looks.box.hidden && looks.box.getBoundingClientRect().bottom <= innerHeight ? looks.first : null) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
+  const start = () => { const first = body.querySelector<HTMLElement>(`[data-key="${places[now]}"]`) ?? [...body.querySelectorAll<HTMLElement>('button,a')].find(e => e.offsetParent) ?? back; first.focus({ preventScroll: true }); if (first.dataset.key) first.scrollIntoView({ block: 'nearest' }); glide.to(first, true); };
   const named = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent;
   // On the first screen buttons come and go, so there the selection stays on what it was on by its name.
   const redraw = () => {
@@ -195,16 +203,15 @@ const Menu = (() => {
       for (const k of pressed) if (Look.WAYS[k]) move(...Look.WAYS[k]);
       if (pressed.has('do')) glide.press(); else if (pressed.has('back')) up();
     },
-    /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture. */
-    front(dt: number) {
-      const to = menu.open ? 1 : 0, dock = body.firstElementChild;
-      front = matchMedia('(prefers-reduced-motion: reduce)').matches ? to : front + Math.sign(to - front) * Math.min(Math.abs(to - front), dt / .55);
-      if (!front) return null;
-      if (to && dock && (now === 'home' || front < .1)) {
-        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3, x = r.left / innerWidth, y = r.top / innerHeight;
-        free = beside ? { x: x - 1, y: 0, wide: 2 * x, high: 1.8 } : { x: 0, y: 1 - y - .04, wide: 1.9, high: 2 * y - .1 };
+    /** How far the camera has gone round to his front, 0 to 1, and where he should stand in the picture: in the middle of the drop. */
+    front() {
+      const dock = body.firstElementChild;
+      if (menu.open && dock && now === 'home') {
+        const r = dock.getBoundingClientRect(), beside = r.left > innerWidth * .3;
+        if (beside) Drop.hang(0, 0, r.left, innerHeight); else Drop.hang(0, 0, innerWidth, r.top);
+        const [a, b, c, d] = Drop.box; Object.assign(heart.style, { left: `${a}px`, top: `${b}px`, width: `${c}px`, height: `${d}px` });
       }
-      return { k: front * front * (3 - 2 * front), ...free };
+      Drop.chosen = menu.open && now === 'home' && heart.classList.contains('on'); return Drop.out ? { k: Drop.out, ...Drop.free } : null;
     },
   };
 })();

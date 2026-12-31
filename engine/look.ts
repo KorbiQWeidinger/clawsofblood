@@ -37,11 +37,22 @@ const Look = (() => {
    * what stands for green and for blue in his coat, and the same for his lightning.
    */
   const theme = (traits: ArrayLike<number>): Colours => {
-    const t = traits, grey = t[15], white = t[19] > .5;
+    const t = traits, grey = t[15];
     const dyed = ([r, g, b]: Rgb, at: number, left: number) => [0, 1, 2].map(k => Math.max(0, r * left + t[at + k] * (g - r) + t[at + 4 + k] * (b - r))) as Rgb;
     const bolt = toLch(dyed([.10, .74, 1], 20, 0)), coat = toLch(dyed([.10, .18, .40], 12, grey)), h = bolt[2];
-    const accent = toRgb([Math.min(.85, Math.max(.70, bolt[0] + .07)), Math.min(bolt[1], .17), h]), base = toRgb([.17, coat[0] > .6 ? .022 : .052, grey < .5 || white ? h : coat[2]]);
+    const accent = toRgb([Math.min(.85, Math.max(.70, bolt[0] + .07)), Math.min(bolt[1], .17), h]), base = toRgb([.17, coat[0] > .6 ? .022 : .052, h]);
     return { accent, base, ink: toRgb([.985, .006, h]), soft: toRgb([.90, .02, h]), deep: toRgb([.20, .05, h]), pane: over(accent, .20, base) };
+  };
+
+  /**
+   * The blood of a creature, from the same numbers: gold for those that are white and gold, black for the dark ones, and for all
+   * others the colour of their lightning or fire.
+   */
+  const blood = (traits: ArrayLike<number>) => {
+    const t = traits, grey = t[15], [r, g, b] = [.10, .74, 1], [, , hue] = toLch([0, 1, 2].map(k => Math.max(0, t[20 + k] * (g - r) + t[24 + k] * (b - r))) as Rgb);
+    if (grey > 2) return { clears: [1, .72, .20] as Rgb, body: [.62, .33, .05] as Rgb, metal: 1 };
+    if (grey < .7) return { clears: over([.42, .42, .46], .45, toRgb([.75, .16, hue])), body: over([.022, .020, .026], .90, toRgb([.75, .16, hue])), metal: 0 };
+    return { clears: toRgb([.68, .20, hue]).map(v => Math.max(.10, v)) as Rgb, body: toRgb([.33, .15, hue]), metal: 0 };
   };
 
   // The last colours are kept, so that the lists of assets have them too and a page starts in them.
@@ -189,5 +200,5 @@ const Look = (() => {
   };
   /** A button. `html` is the page's own, never anything from outside. */
   const button = (cls: string, html: string, act?: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (act) b.addEventListener('click', act); return b; };
-  return { theme, wear, reads, glide, one, page, pad, WAYS, way, button };
+  return { theme, blood, wear, reads, glide, one, page, pad, WAYS, way, button };
 })();

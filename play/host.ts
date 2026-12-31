@@ -47,7 +47,7 @@ interface Window {
     x.__wasm_call_ctors?.(); return x;
   };
   const room = <A>(m: BloodModule, bytes: number) => { const p = m.blood_alloc(bytes, 16) >>> 0; if (!p) throw Error('out of memory'); return p as At<A>; };
-  const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]);
+  const modules = Promise.all([load<PlayModule>('play.wasm'), load<HoozapModule>('hoozap.wasm')]), blood = load<DropsModule>('drops.wasm');
 
   // Nothing on the screen explains the controls. They stand in the menu.
   let started = false, clock = 0;
@@ -59,7 +59,7 @@ interface Window {
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 48, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 117, FIRE = 146, FIRES = 12, NONE = new Float32Array(0);
-  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); const front = Menu.front(dt); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
+  const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { if (Title.step(dt)) { suit(dt); return; } clock = now; suit(dt); if (evolves(dt, now)) return; Menu.step(); Drop.step(dt, Menu.isOpen); const front = Menu.front(); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
   let v = new Float32Array(VIEW), beating = false, jump = 0, fails = 0, spent = -9, sputter = 0, wood = [1e9, 1e9];
@@ -416,6 +416,18 @@ interface Window {
       return Math.max(0, own + (gold[k] - own) * kin[19]);
     }), full = Math.max(...shine); return { species: 'hoozap', tint: shine.map(v => v / full) as [number, number, number] }; };
     const paint: Painter = (a, b) => program(own(a), own(b)), space = <A>(bytes: number) => room<A>(x, bytes);
+    let goal = 0;
+    await Drop.open(gl, await blood, {
+      blood: () => Look.blood(birds.kin(seedOf(Collection.worn()), Forms.want())),
+      there: () => goal === Collection.worn() && me === goal && shape === Forms.want() && change < 0,
+      free: () => !Fights.on,
+      next() {
+        const all = Collection.list(), own = kindOf(Collection.worn()), any = <T>(of: T[]) => of[Math.floor(Math.random() * of.length)];
+        // First which kind, so that the many of one do not hide the few of another; then one of them, as far grown as it can be.
+        const kinds = [...new Set(all.map(kindOf))].filter(k => k !== own), kind = kinds.length ? any(kinds) : own, one = any(all.filter(w => kindOf(w) === kind && w !== Collection.worn()));
+        Forms.grown(kind); goal = one ?? Collection.worn(); if (one !== undefined) Collection.wear(one);
+      },
+    }, $('menu'));
     Births.open(gl, x, paint, space); for (const name of [...Object.values(CRIES), 'hit.strong', 'hit.weak']) window.Sound?.prepare(name);
     await Title.open(gl, x, paint, space, {
       start, aspect, get flight() { return id; }, land(at) { const place = room<Float64Array>(x, 32); new Float64Array(x.memory.buffer, place, 4).set(at); x.play_land(Forms.wants(Collection.worn()), place, 4, Math.floor(Math.random() * 1e6)); const found = [...new Float64Array(x.memory.buffer, place, 4)]; x.blood_free(place, 32); return found; },
@@ -567,6 +579,7 @@ interface Window {
     cam, open, seen,
     arrival: Births.numbers, glow() { const lens = v.subarray(0, 16); if (!Title.part) Births.glow(lens, v[91], cam); Title.glow(lens, v.subarray(80, 92)); },
     view(U, w, h) { if (Title.over) x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, 0, w / h); see(h); Births.feel(cam); if (evolution?.glow) Births.numbers.set([seen[0], seen[1], seen[2], evolution.glow, ...birds.tint(seedOf(me), shape), 0]); U.set(v.subarray(0, 16), 0); U.set(v.subarray(80, 92), 20); },
+    into: (w, h) => Drop.into(w, h), over: (w, h) => Drop.draw(w, h),
     solid: clock => solid(clock), light: clock => light(clock),
     lines: () => [`flight     ${Math.round(v[92] * 3.6)} km/h, ${v[140] > 1.5 ? 'on his feet' : `${v[99].toFixed(0)} m high`}`, `           ${sign(v[93])} m/s${v[94] > .8 ? ' in rising air' : ''}`],
     ready() { window.flight.ready = true; if (Together.agreed && !Left.replaced && !TRY && !HELD) void Together.join(); if (TRY || HATCH) shown(); else Title.grown(); },
@@ -588,7 +601,7 @@ interface Window {
     },
     async picture(w, h, a) {
       Title.skip();
-      canvas.width = w; canvas.height = h; const f = a ? null : Menu.front(9); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
+      canvas.width = w; canvas.height = h; if (!a && Menu.isOpen && Drop.out < 1) for (let i = 0; i < 120; i++) Drop.step(1 / 60, true); const f = a ? null : Menu.front(); x.play_front(id, f?.k ?? 0, f?.x ?? 0, f?.y ?? 0, f?.wide ?? 2, f?.high ?? 2);
       x.play_fly(id, 0, 0, 0, 0, 0, 0, 0, held, w / h); if (a) x.play_turn_camera(id, a.yaw, a.up, a.far, a.wide ?? .35);
       see(h);
       const forest = window.voltwood!; await forest.settle(w, h); forest.draw(w, h); await birds.settled(); return forest.shot(w, h);

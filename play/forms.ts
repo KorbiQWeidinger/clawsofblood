@@ -53,6 +53,8 @@ const Forms = (() => {
     became(which: number) { const k = mine(); k.seen = Math.max(k.seen, which % EACH); keep(); },
     /** Whoever chooses the highest one takes the next one too as soon as it opens. */
     choose(which: number) { const k = mine(), i = which % EACH; if (i > highest()) return; k.stays = i === highest() ? NEWEST : i; k.seen = Math.max(k.seen, i); keep(); },
+    /** A species is taken in the highest form that is open to it, also before he is one of them. */
+    grown(species: number) { const k = at(species); k.stays = NEWEST; k.seen = Math.max(k.seen, top(Collection.levelOf(species))); keep(); },
     /** Somebody else plays online here from now on. */
     forget() { kept.forEach((k, i) => { if (i % 2) { k.stays = NEWEST; k.seen = 0; } }); keep(); },
     /** One is gone, and with the last one of a species its level: it begins again from the first form. */
