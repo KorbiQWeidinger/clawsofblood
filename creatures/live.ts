@@ -7,7 +7,7 @@
   const blink = (t: number) => { const n = Math.floor(t / 4.4), d = t - n * 4.4 - .4 - 3 * chance(n + 1), k = d < 0 || d > .3 ? 0 : d < .08 ? d / .08 : d < .13 ? 1 : 1 - (d - .13) / .17; return k * k * (3 - 2 * k); };
 
   // Only who comes near the screen is loaded, one after the other, with a pause between them, so that the page can be used meanwhile.
-  const ready = new Map<string, boolean>(); let queue = Promise.resolve();
+  const ready = new Map<string, boolean>(), bloods: Record<string, Blood> = {}; let queue = Promise.resolve();
   const make = async (name: string, detail: number) => {
     try {
       FORMS[moduleOf(name)] ??= await fetch(new URL(`${moduleOf(name)}.wasm${source.search}`, source)).then(r => { if (!r.ok) throw Error(`${r.status}`); return r.arrayBuffer(); });
@@ -41,5 +41,6 @@
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.DST_ALPHA, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); form.draw(l, stance, 0, t, true, { detail });
       return canvas;
     },
+    blood(name) { const form = forms.get(name); return form && (bloods[name] ??= Look.blood(form.kin(0))); },
   };
 }
