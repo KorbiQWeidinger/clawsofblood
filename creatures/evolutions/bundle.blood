@@ -1,7 +1,9 @@
 /// Folds the modules, the inspection page and its scripts into one HTML file.
 ///
 /// `blood run evolutions.bundle.main -- evolutions OUT.html PACKAGE...` makes the page of all evolutions,
-/// `blood run evolutions.bundle.main -- alone OUT.html FORM PACKAGE` the page of one form from the package that holds it.
+/// `blood run evolutions.bundle.main -- alone OUT.html FORM PACKAGE` the page of one form from the package that holds it,
+/// `blood run evolutions.bundle.main -- moves OUT.html TITLE PACKAGE SCRIPT...` the page of the moves of a creature, from its package and
+/// PACKAGE_moves, with the scripts that draw them. It is here because packages of the workspace can't bundle themselves.
 namespace evolutions.bundle
 
 priv fn module(name: str) -> str needs { std.sys.Host } fails { std.sys.IoError } {
@@ -12,7 +14,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() < 3 {
-            std.sys.Stdio.eprintln("usage: bundle evolutions OUT.html PACKAGE... | alone OUT.html FORM PACKAGE")
+            std.sys.Stdio.eprintln("usage: bundle evolutions OUT.html PACKAGE... | alone OUT.html FORM PACKAGE | moves OUT.html TITLE PACKAGE SCRIPT...")
             return
         }
         let all = args[0] == "evolutions"
@@ -20,13 +22,17 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let style = std.sys.Fs.read_text("../../engine/inspect/inspect.css")?
         let inspect = std.sys.Fs.read_text("../../build/js/engine/inspect/inspect.js")?
         let form = std.sys.Fs.read_text("../../build/js/creatures/evolutions/form.js")?
-        let host = std.sys.Fs.read_text("../../build/js/creatures/evolutions/${args[0]}.js")?
+        let moves = args[0] == "moves"
+        let host = ""
+        for i in 0..args.len() {
+            if moves && i > 3 || !moves && i == 0 { host = "$host${std.sys.Fs.read_text("../../build/js/creatures/${if moves { args[i] } else { "evolutions/${args[0]}" }}.js")?}\n" }
+        }
         let modules = ""
         let first: u64 = if all { 2 } else { 3 }
-        for i in first..args.len() { modules = "$modules${args[i]}:\"${module(args[i])?}\"," }
-        let title = if all { "Evolutions" } else { "${args[2][0..1].upper()}${args[2][1..args[2].len()]}" }
+        for i in first..(if moves { 4 } else { args.len() }) { modules = "$modules${args[i]}:\"${module(args[i])?}\"," }
+        let title = if all { "Evolutions" } else if moves { args[2].clone() } else { "${args[2][0..1].upper()}${args[2][1..args[2].len()]}" }
         let own = if all { module("evolutions")? } else { "" }
-        let host = "const FORMS={$modules};\n$form\n$host"
+        let host = "const FORMS={$modules};\n${if moves { "const MOVES_MODULE=\"${module("${args[3]}_moves")?}\";\n" } else { "" }}$form\n$host"
         std.sys.write_text(args[1], page.replace("<script>\n", "<script src=\"../../sounds/sound.js\"></script>\n<script>\n").replace("@@STYLE@@", style).replace("@@INSPECT@@", inspect).replace("@@HOST@@", host).replace("@@TITLE@@", title).replace("@@WASM@@", own))?
     }
 }
