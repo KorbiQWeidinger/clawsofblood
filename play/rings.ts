@@ -107,7 +107,7 @@ const Rings = (() => {
   };
   /** The drop he looks out of himself, with only a little of his own blood at its very bottom (Korbi, 31 December 2026). */
   const me = (e: HTMLElement) => fill(e, own, .1);
-  /** A full small drop in the blood of something, such as a type. */
-  const full = (e: HTMLElement, blood: Kind) => fill(e, blood, 1);
+  /** A small drop in the blood of something, such as a type: full, or as full as `part` says. */
+  const full = (e: HTMLElement, blood: Kind, part = 1) => fill(e, blood, part);
   return { set, step, draw, deny, struck, all, foe, person, me, full };
 })();

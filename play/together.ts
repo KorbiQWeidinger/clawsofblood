@@ -347,7 +347,9 @@ const Account = (() => {
 (() => {
   const dot = document.createElement('button'), count = document.createElement('b'), metres = document.createElement('span'); dot.id = 'online'; dot.className = 'ring'; dot.type = 'button'; dot.hidden = true; const sign = document.createElement('i'); sign.className = 'people'; dot.append(metres, sign, count); document.body.append(dot);
   // A drop says how many players are close: grey with nobody, green once somebody is (Korbi, 31 December 2026).
-  const NOBODY: Blood = { clears: [.72, .76, .80], body: [.20, .22, .25], metal: 0 }, SOMEBODY: Blood = { clears: [.25, .95, .45], body: [.02, .34, .12], metal: 0 }; Rings.full(dot, () => Together.near ? SOMEBODY : NOBODY);
+  const NOBODY: Blood = { clears: [.72, .76, .80], body: [.20, .22, .25], metal: 0 }, SOMEBODY: Blood = { clears: [.25, .95, .45], body: [.02, .34, .12], metal: 0 }; const blood = () => Together.near ? SOMEBODY : NOBODY;
+  // It is the fuller the nearer the closest one is (Korbi, 31 December 2026: "fill by distance"): a little at a kilometre, full within 50 m. With nobody it is full of grey.
+  const fills = () => Rings.full(dot, blood, !Together.near ? 1 : Together.closest < 0 ? .12 : Math.max(.12, Math.min(1, 1 - (Together.closest - 50) / 950 * .88))); fills();
   dot.addEventListener('click', () => Menu.open('together'));
   const many = (n: number, one: string, more: string) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
   const status = () => {
@@ -398,5 +400,5 @@ const Account = (() => {
       more.append(use); page.append(pane, acts, text, more);
     },
   });
-  Together.changed(() => { dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `${Together.closest} m` : ''; dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
+  Together.changed(() => { fills(); dot.hidden = !Together.on; count.textContent = String(Together.near); metres.textContent = Together.near && Together.closest >= 0 ? `${Together.closest} m` : ''; dot.setAttribute('aria-label', status()); if (!note && !document.activeElement?.matches('textarea,input')) Menu.redraw(); });
 })();
