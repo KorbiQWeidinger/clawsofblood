@@ -55,6 +55,8 @@ priv fn scorpeak(t: f32) -> Moment {
     fx[9] = t - BREAK
     fx[10] = std.f32.min(1.0, 0.35 * ramp(2.6, 4.4, t) + 0.75 * beat)
     fx[11] = beat
+    // It stands on the red stone of its home.
+    fx[31] = 2.0
     Moment {
         old, new
         far: mix(4.4, 6.4, back), high: mix(0.45, 0.78, back), round: mix(-0.60, 0.0, ramp(0.0, 6.6, t)), above: mix(0.16, 0.08, grown)
@@ -65,15 +67,15 @@ priv fn scorpeak(t: f32) -> Moment {
 
 /// How many crystals close round it.
 const WALLS: u32 = 52
-priv fn geode_corners(pass: u32) -> u32 { match pass { 0 => WALLS * 54, 2 => 220 * 6, _ => 0 } }
+priv fn geode_corners(pass: u32) -> u32 { match pass { 0 => WALLS * 72, 2 => 220 * 6, _ => 0 } }
 priv fn geode_shader(half: u32) -> str { match half { 0 => SHELL_V.clone(), 1 => SHELL_F.clone(), 4 => SPARKS_V.clone(), 5 => SPARKS_F.clone(), _ => "" } }
 
 const SHELL_V: str = """
 out vec3 vW; flat out vec3 vOwn; out vec2 vK;
 void main(){
-  int c=gl_VertexID%54, i=gl_VertexID/54, side=c/9, k=c%9; float n=float(i), s=fx[2].y; vec3 own=vec3(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.))), two=vec3(hash(vec2(n,4.)),hash(vec2(n,5.)),hash(vec2(n,6.)));
-  // One side: two triangles of its wall, and one of its tip.
-  float a=6.2832*(float(side)+(k==1||k==2||k==4||k==7?1.:0.))/6., h=k==0||k==1||k==3?0.:k==8?1.:.72, r=k==8?0.:h==0.?.72:1.;
+  int c=gl_VertexID%72, i=gl_VertexID/72, side=c/12, k=c%12; float n=float(i), s=fx[2].y; vec3 own=vec3(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.))), two=vec3(hash(vec2(n,4.)),hash(vec2(n,5.)),hash(vec2(n,6.)));
+  // One side: two triangles of its wall, one of its tip, and one that closes it below.
+  float a=6.2832*(float(side)+(k==1||k==2||k==4||k==7||k==10?1.:0.))/6., h=k==0||k==1||k==3||k==9||k==10?0.:k==8?1.:k==11?-.06:.72, r=k==8||k==11?0.:h==0.?.72:1.;
   // Three rings: tall ones that meet above it, broad ones that close the gaps, and small ones that lean out.
   int ring=i<16?0:i<34?1:2; float many=ring==0?16.:18., f=6.2832*(n+(ring==1?.5:0.)+.5*(own.x-.5))/many;
   float from=ring==0?1.22:ring==1?1.32:1.42, tall=ring==0?mix(1.75,2.05,own.y):ring==1?mix(1.05,1.50,own.y):mix(.35,.75,own.y), lean=ring==0?-.62:ring==1?-.42:.50+.3*own.z, fat=ring==0?.21:ring==1?.24:.12;
@@ -83,7 +85,7 @@ void main(){
   // It breaks: every crystal goes its own way, turns, falls, and is gone.
   if(s>0.){
     float q=s*(1.+.4*two.x), ax=q*(3.+5.*two.y)*(two.z<.5?-1.:1.); vec3 mid=up*tall*.5, d=normalize(vec3(two.x-.5,.3*(two.y-.5),two.z-.5)); p-=mid; p=p*cos(ax)+cross(d,p)*sin(ax)+d*dot(d,p)*(1.-cos(ax));
-    p*=1.-smoothstep(.35+.5*own.x,.8+.6*own.x,s); p+=mid+(out_*(1.5+1.8*two.y)+vec3(0.,1.6+1.6*own.y,0.))*q-vec3(0.,3.6*q*q,0.);
+    p*=1.-smoothstep(.06+.22*own.x,.36+.34*own.x,s); p+=mid+(out_*(2.6+2.2*two.y)+vec3(0.,1.6+1.6*own.y,0.))*q-vec3(0.,3.6*q*q,0.);
   }
   vW=foot+p; vOwn=vec3(own.x,float(side)/6.,fx[2].z); vK=vec2(h,a); gl_Position=g<=.002||s>1.5?vec4(2.,2.,2.,1.):lens*vec4(vW,1.);
 }

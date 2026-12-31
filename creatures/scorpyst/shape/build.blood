@@ -3,10 +3,13 @@ namespace scorpyst
 
 /// How far a place lies behind the nearest agate edge of the shell that covers its body, from the tail to the head.
 priv fn seam(b: Plan, p: math.Vec3) -> f32 {
+    // The edges run in broad zigzags round the body.
+    let round = std.f32.atan2(p.x, p.y - b.body[1] + b.girth[1] * 0.5).abs() * 2.1
+    let zig = ((round - std.f32.floor(round)) * 2.0 - 1.0).abs() * 2.0 - 1.0
     let best: f32 = 1.0
     for i in 0..4 {
         if b.seams[i] > 8.0 { continue }
-        let line = b.body[2] + b.seams[i] - 0.45 * (p.y - b.body[1]) * (p.y - b.body[1]) / b.girth[1] + strays(p, 2.0 + i.to_f32()) * 0.022
+        let line = b.body[2] + b.seams[i] - 0.45 * (p.y - b.body[1]) * (p.y - b.body[1]) / b.girth[1] + strays(p, 2.0 + i.to_f32()) * 0.012 + zig * 0.060 * b.girth[2]
         let d = p.z - line
         if d.abs() < best.abs() { best = d }
     }
@@ -33,7 +36,7 @@ pub fn Mesh.body(mut c: Mesh, b: Plan) {
     let mid = vec(b.body)
     let size = vec(b.girth)
     let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: SHELL, part: BODY, joint: ROOT, seed: 0.1 }
-    let s = Piece { mid, pole: math.Vec3.Y, band: 0.050, deep: size.y * 0.42, lined: true, stray: 0.034, own: 1.0, plates: 9.5 * 0.325 / size.x, rows: 62, wide: 84 }
+    let s = Piece { mid, pole: math.Vec3.Y, band: 0.062, deep: size.y * 0.42, lined: true, stray: 0.034, own: 1.0, plates: 9.5 * 0.325 / size.x, rows: 62, wide: 84 }
     c.shell(like, s, { p => b.trunk(p) }, { p => b.crater(p) }, { p =>
         let q = seam(b, p)
         // Below, between the legs, it is soft.
@@ -119,7 +122,7 @@ pub fn Mesh.geode(mut c: Mesh, b: Plan, stage: u64) {
     let size = vec(b.geode)
     if stage == 0 {
         let look = unit3(v3(0.52, 0.03, 0.85))
-        let s = Piece { mid, pole: look, band: 0.060, deep: 0.200, lined: true, stray: 0.048, own: 3.0, plates: 8.5, rows: 50, wide: 68 }
+        let s = Piece { mid, pole: look, band: 0.084, deep: 0.200, lined: true, stray: 0.048, own: 3.0, plates: 8.5, rows: 50, wide: 68 }
         c.shell(Vertex { joint: GEODE, ..like }, s, { p => cup(p, mid, size) }, { p => mouth(p, mid, size, look) }, { p => bare(p) })
         c.druse(Vertex { kind: CRYSTAL, joint: GEODE, ..like }, s, { p => cup(p, mid, size) }, { p => mouth(p, mid, size, look) }, 0.108, 460, 2000)
         c.glint(CLAWS, GEODE, mid.add(look.scale(0.20)).add(v3(0.0, 0.08, 0.0)), 0.045, 0.3)
@@ -141,7 +144,7 @@ priv fn Mesh.gate(mut c: Mesh, _b: Plan, like: Vertex, mid: math.Vec3, size: mat
         let m: f32 = if half == 0 { -1.0 } else { 1.0 }
         let look = unit3(v3(-0.80 * m, 0.0, 0.62))
         let heart = mid.add(v3(m * size.x * 0.30, 0.0, 0.0))
-        let s = Piece { mid: heart, pole: v3(-m, 0.0, 0.0), band: 0.062, deep: 0.10, lined: true, stray: 0.034, own: 3.0 + m, plates: 7.5, rows: 44, wide: 60 }
+        let s = Piece { mid: heart, pole: v3(-m, 0.0, 0.0), band: 0.084, deep: 0.10, lined: true, stray: 0.034, own: 3.0 + m, plates: 7.5, rows: 44, wide: 60 }
         let joint = GEODE + half
         c.shell(Vertex { joint, seed: 0.6 + 0.1 * m, ..like }, s, { p => wing(p, mid, size, m) }, { p => gap(p, mid, size, m) }, { p => bare(p) })
         c.druse(Vertex { kind: CRYSTAL, joint, ..like }, s, { p => wing(p, mid, size, m) }, { p => gap(p, mid, size, m) }, 0.105, 460, 2000 + half * 1000)
@@ -184,7 +187,13 @@ pub fn Mesh.tail(mut c: Mesh, b: Plan, stage: u64) {
         let like = Vertex { pos: mid, normal: math.Vec3.Y, kind: SHELL, part: TAIL_PART, joint: TAIL + i, seed: piece(i, 22) }
         let long = fat * (if last { 1.20 } else { 1.02 })
         let k = fat / 0.115
-        c.shell(like, Piece { mid, pole: way, band: 0.042 * k, deep: fat * (if last { 0.55 } else { 0.22 }), lined: last, stray: 0.034 * k, own: 50.0 + i.to_f32(), rows: 21, wide: 25 }, { p => bean(p, mid, way, long, fat) }, { p => p.sub(mid).dot(way) - long * (if last { 0.50 } else { 0.56 }) }, { p => bare(p) })
+        c.shell(like, Piece { mid, pole: way, band: 0.054 * k, deep: fat * (if last { 0.55 } else { 0.22 }), lined: last, stray: 0.034 * k, own: 50.0 + i.to_f32(), rows: 21, wide: 25 }, { p => bean(p, mid, way, long, fat) }, { p => p.sub(mid).dot(way) - long * (if last { 0.50 } else { 0.56 }) }, { p => bare(p) })
+        if i == 0 { continue }
+        // Inside, a rod of crystal goes on into the bead before it. It is seen when the tail parts, and holds it together.
+        let from = b.bead(i - 1)
+        let core = Vertex { kind: CRYSTAL, spot: v3(0.0, 0.0, 1.0), ..like }
+        let back = from.sub(mid)
+        c.spike(core, mid, mid.add(back.scale(0.6)), mid.add(back.scale(1.50)), math.Vec3.X, [fat * 0.56, fat * 0.58, fat * 0.56, fat * 0.50, fat * 0.40, fat * 0.16], 1.0, 6, 4)
     }
     // The sting: one great crystal with a sharp bend.
     let end = b.beads - 1

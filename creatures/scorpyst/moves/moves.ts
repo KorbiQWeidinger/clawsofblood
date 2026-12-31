@@ -79,6 +79,7 @@ declare const SCORPION_MOVES: string;
     const tell = () => {
       LIST.forEach((m, i) => all[i].setAttribute('aria-pressed', String(m === move))); both.forEach((b, i) => b.setAttribute('aria-pressed', String(i === stage)));
       const b = all[LIST.indexOf(move)]; moves.scrollTo({ left: b.offsetLeft - (moves.clientWidth - b.offsetWidth) / 2 });
+      document.querySelector('header h1')!.textContent = `Moves of ${['Scorpyst', 'Scorpeak'][stage]}`;
       history.replaceState(null, '', `${location.pathname}?form=${NAMES[stage]}&move=${move.key}${seed ? `&seed=${seed}` : ''}${location.hash}`);
     };
     const all = LIST.map(m => button(moves, m.name, () => { move = m; start(); go(1 / 60); tell(); }));

@@ -64,11 +64,13 @@ vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); ret
 float grain(vec3 p,vec3 n,float k){ vec3 a=abs(n); return (vn(p.yz*k)*a.x+vn(p.zx*k+7.)*a.y+vn(p.xy*k+13.)*a.z)/(a.x+a.y+a.z); }
 // The colour of a crystal from its darkest 0 to its brightest 1.
 vec3 gem(float f){ vec3 c=mix(DEEP*.30,DEEP,smoothstep(0.,.30,f)); c=mix(c,mix(DEEP,LIT,.62),smoothstep(.25,.58,f)); c=mix(c,LIT,smoothstep(.50,.80,f)); return mix(c,vec3(1.),smoothstep(.78,1.05,f)*.85); }
-// Plates of stone fitted together: how far a place is from the nearest gap, and three numbers of its plate.
+// Plates of stone fitted together: how far a place is from the nearest gap, and three numbers of its plate. `rise` is how high
+// it lies on its plate.
+float rise=0.;
 vec4 plates(vec3 p){
   vec3 i=floor(p-.5), f=p-i, own=vec3(0.); float a=9., b=9.; vec3 at=vec3(0.), near=vec3(0.);
   for(int k=0;k<8;k++){ vec3 g=vec3(k&1,(k>>1)&1,k>>2), h=h33(i+g+kin[1].y), q=g+.5+(h-.5)*.62-f; float d=dot(q,q); if(d<a){ b=a; at=near; a=d; own=h; near=q; } else if(d<b){ b=d; at=q; } }
-  return vec4(dot(.5*(near+at),normalize(at-near)),own);
+  rise=smoothstep(.55,-.45,near.y); return vec4(dot(.5*(near+at),normalize(at-near)),own);
 }
 void main(){
   if(vKind==15){ vec2 e=abs(vLeaf); float r=length(e), g=(exp(-e.x*22.)*exp(-e.y*3.2)+exp(-e.y*22.)*exp(-e.x*3.2)+.8*exp(-r*r*40.))*smoothstep(1.,.5,r)*(.25+.75*vSpot.x+.5*SHINE); if(g<.004) discard; o=vec4(mix(LIT,vec3(1.),sat(g))*g*1.15,0.); return; }
@@ -77,29 +79,31 @@ void main(){
   float t=pulse.x*kin[1].x, low=smoothstep(.0,.40,vP.y/kin[0].x), gloss=.0, rim=1., hollow=1.; vec3 dark, mid, light, add=vec3(0.), W=N;
   if(vKind==0||vKind==5||vKind==1){
     float hood=vKind==1?vSpot.x/8.:1., k=vKind==0?vLeaf.y*32.:vKind==1?17.:26.; vec3 q=vAt*k*vec3(1.,1.,.94);
-    // The stone: plates of moss agate, blue green, with clouds and specks in them.
-    vec4 c=plates(q+.16*vec3(grain(vAt,N,30.),grain(vAt+3.,N,30.),grain(vAt+5.,N,30.))); float px=max(fwidth(q.x)+fwidth(q.y)+fwidth(q.z),.001), fine=smoothstep(1.4,.5,px), gap=smoothstep(.034+px*.5,.0,c.x)*fine, worn=smoothstep(.15,.055,c.x)*(1.-gap)*fine;
+    // The stone: plates of moss agate, blue grey, with clouds and specks in them.
+    vec4 c=plates(q+.16*vec3(grain(vAt,N,30.),grain(vAt+3.,N,30.),grain(vAt+5.,N,30.))); float free=rise, px=max(fwidth(q.x)+fwidth(q.y)+fwidth(q.z),.001), fine=smoothstep(1.4,.5,px), gap=smoothstep(.034+px*.5,.0,c.x)*fine, worn=smoothstep(.15,.055,c.x)*(1.-gap)*fine;
     float g=grain(vAt,N,34.)*.6+grain(vAt+9.,N,83.)*.4, moss=smoothstep(.52,.74,grain(vAt+4.,N,21.)), speck=smoothstep(.76,.86,grain(vAt+17.,N,120.))*fine; vec3 tilt=(c.yzw-.5)*.34*fine; W=normalize(N+spun(vTurn,tilt)-spun(vTurn,vec3(g-.5))*.05);
-    mid=mix(vec3(.070,.180,.175),vec3(.130,.275,.245),g)*mix(.74,1.24,c.y); mid=mix(mid,vec3(.270,.340,.270),moss*.38); dark=mix(vec3(.022,.046,.056),vec3(.040,.075,.082),g); light=mix(vec3(.28,.45,.42),vec3(.46,.64,.56),g)*mix(.86,1.12,c.z);
-    mid+=vec3(.20,.17,.10)*speck*.55; light+=vec3(.16,.12,.05)*speck; mid+=.055*worn; light+=.10*worn; mid*=1.-.72*gap; light*=1.-.78*gap; dark*=1.-.5*gap; gloss=.55*(1.-gap);
-    if(vKind==5){ mid*=.62; dark*=.7; light*=.80; float u=vSpot.x; mid*=mix(.8,1.1,u); gloss=.8; }
+    mid=mix(vec3(.074,.128,.152),vec3(.140,.212,.234),g)*mix(.72,1.26,c.y); mid=mix(mid,vec3(.225,.245,.225),moss*.38); dark=mix(vec3(.018,.032,.046),vec3(.034,.056,.070),g); light=mix(vec3(.215,.330,.365),vec3(.350,.475,.500),g)*mix(.80,1.14,c.z);
+    // Each plate is dark at its root and light at its free edge.
+    mid*=mix(.62,1.22,free); light*=mix(.66,1.10,free);
+    mid+=vec3(.26,.13,.05)*speck*.55; light+=vec3(.20,.10,.03)*speck; mid+=vec3(.060,.075,.080)*worn*free; light+=vec3(.12,.14,.14)*worn*free; mid*=1.-.72*gap; light*=1.-.78*gap; dark*=1.-.5*gap; gloss=.16*(1.-gap);
+    if(vKind==5){ mid*=.62; dark*=.7; light*=.80; float u=vSpot.x; mid*=mix(.8,1.1,u); gloss=.3; }
     // Its own tone.
     vec3 own_=(1.+.16*kin[0].z)*(1.+vec3(-.10,.04,.10)*kin[0].y); float w=dot(mid,vec3(.33)); vec3 dye=kin[3].xyz*own_; mid=mix(vec3(w),mid,kin[3].w)*dye; light=mix(vec3(dot(light,vec3(.33))),light,kin[3].w)*dye; dark=mix(vec3(dot(dark,vec3(.33))),dark,kin[3].w)*dye;
     if(kin[3].x>1.8){ mid=mid/(.42+mid); light=light/(.35+light); }
     if(vKind==0){
-      float teeth=(grain(vAt,N,44.)-.5)*.34+(grain(vAt+2.,N,95.)-.5)*.14, r=vSpot.x*2.+teeth, s=abs(vSpot.y*2.+teeth*.5), e=max(fwidth(vSpot.x)*2.,.004);
-      // Inside: a hollow full of tiny crystals, or only dark.
+      float teeth=(abs(grain(vAt,N,26.)-.5)*2.-.22)*.62+(grain(vAt+2.,N,95.)-.5)*.14, r=vSpot.x*2.+teeth, s=abs(vSpot.y*2.+teeth*.35), e=max(fwidth(vSpot.x)*2.,.004);
+      // Inside: a hollow full of tiny crystals, or the worn stone of a joint.
       if(r>0.){
         vec4 d=plates(vAt*62.); vec3 n=normalize(N+spun(vTurn,d.yzw-.5)*1.7); float in_=sat(r*.5); hollow=mix(.95,.62,in_);
         if(vLeaf.x>.5){ float f=.16+.34*sat(dot(n,key))+.26*d.y+.16*SHINE; vec3 h=normalize(key+V); o=vec4((gem(f)*mix(1.,.55,in_)+LIT*pow(sat(dot(n,h)),18.)*.7)*mix(.6,1.,low),1.); vec3 lip=mix(vec3(.50,.30,.10),vec3(1.,.80,.42),sat(dot(N,key)*.5+.5)); o.rgb=mix(lip,o.rgb,smoothstep(.10-e,.10+e,r)); return; }
-        o=vec4(mix(vec3(.10,.075,.05),vec3(.030,.045,.048),smoothstep(0.,.5,r)),1.); return;
+        o=vec4(mix(vec3(.30,.175,.095),vec3(.085,.088,.092),smoothstep(0.,.5,r))*(.45+.75*sat(dot(N,key)*.5+.5))*mix(.55,1.,low),1.); return;
       }
       // The band along the edge, and the same where one plate of the shell lies on the next.
-      float across_=1., on=0.; if(r>-1.){ across_=-r; on=smoothstep(-1.-e,-1.+e,r); } if(vSpot.y<1.&&s<.42&&length(vec2(dFdx(vSpot.y),dFdy(vSpot.y)))<40.*(length(dFdx(vAt))+length(dFdy(vAt)))){ float o2=smoothstep(.42+e,.42-e,s); if(o2>on){ on=o2; across_=.5+vSpot.y*2.*1.19; } }
+      float across_=1., on=0.; if(r>-1.){ across_=-r; on=smoothstep(-1.-e,-1.+e,r); } if(s<.50){ float o2=smoothstep(.50+e,.50-e,s); if(o2>on){ on=o2; across_=.5+s; } }
       if(on>0.){
-        float x=sat(across_), lines=.5+.5*sin(x*21.+teeth*9.), gold=max(smoothstep(.150,.095,x),smoothstep(.830,.885,x)), edge=smoothstep(.05,.0,abs(x-.125))+smoothstep(.05,.0,abs(x-.855));
-        vec3 a=mix(vec3(.80,.72,.66),vec3(.96,.92,.86),lines*.55+.45*g)*kin[4].xyz, am=mix(a,vec3(.93,.60,.20),gold), al=mix(min(a*1.14,vec3(1.)),vec3(1.,.86,.50),gold), ad=mix(a*vec3(.50,.42,.44),vec3(.36,.18,.05),gold); am*=1.-.30*edge;
-        mid=mix(mid,am,on); light=mix(light,al,on); dark=mix(dark,ad,on); gloss=mix(gloss,mix(.45,1.1,gold),on); W=normalize(mix(W,N,on)); rim*=mix(1.,.6,on);
+        float x=sat(across_), lines=.5+.5*sin(x*17.+teeth*5.), gold=max(smoothstep(.150,.095,x),smoothstep(.830,.885,x)), edge=smoothstep(.05,.0,abs(x-.125))+smoothstep(.05,.0,abs(x-.855));
+        vec3 a=mix(vec3(.60,.42,.29),vec3(.88,.82,.74),smoothstep(.12,.55,lines*.75+.25*g))*kin[4].xyz, am=mix(a,vec3(.56,.29,.12),gold), al=mix(min(a*1.12,vec3(.97,.94,.89)),vec3(.86,.54,.27),gold), ad=mix(a*vec3(.46,.38,.40),vec3(.22,.10,.04),gold); am*=1.-.30*edge;
+        mid=mix(mid,am,on); light=mix(light,al,on); dark=mix(dark,ad,on); gloss=mix(gloss,mix(.12,.40,gold),on); W=normalize(mix(W,N,on)); rim*=mix(1.,.6,on);
       } else { float shade=exp(-max(0.,-r-1.)*7.); mid*=1.-.30*shade; }
       // The soft skin below.
       float pale=sat(vSpot.z); if(pale>0.){ float fold=abs(fract(vAt.z*(stage==1?11.:16.)+.35*vn(vAt.xz*8.))-.5)*2.; vec3 s_=vec3(.70,.58,.45)*mix(.55,1.,smoothstep(0.,.25,fold)); mid=mix(mid,s_*.8,pale); light=mix(light,s_*1.1,pale); dark=mix(dark,s_*.35,pale); W=normalize(mix(W,N,pale)); gloss*=1.-.8*pale; }
@@ -113,12 +117,12 @@ void main(){
       // Under the chin it lies in folds.
       float under=smoothstep(.285,.262,y), fold=abs(fract((y+.15*abs(x))*26.)-.5)*2.; sm*=1.-.35*under*smoothstep(.35,0.,fold); 
       mid=mix(mid,sm,m); light=mix(light,sl,m); dark=mix(dark,sd,m); W=normalize(mix(W,N,m)); gloss=mix(gloss,.16,m); rim*=mix(1.,.5,m);
-      // A line of gold where stone and face meet.
-      float hem=smoothstep(.0075,.0025,abs(hood-.004+.030*(vn(vAt.xy*46.+kin[2].y)-.5)))*(1.-nose)*(1.-front*smoothstep(.06,.03,abs(x))); mid=mix(mid,vec3(.80,.50,.17),hem*.8); light=mix(light,vec3(1.,.83,.47),hem*.8);
+      // The stone lies on the face with a line of worn brown.
+      float hem=smoothstep(.0075,.0025,abs(hood-.004+.030*(vn(vAt.xy*46.+kin[2].y)-.5)))*(1.-nose)*(1.-front*smoothstep(.06,.03,abs(x))); mid=mix(mid,vec3(.50,.27,.12),hem*.8); light=mix(light,vec3(.82,.54,.28),hem*.8);
       // Dark round the eyes, two nostrils, and a mouth that smiles to one side.
       float d=length((vec3(abs(vAt.x),vAt.yz)-EYE_AT.xyz))/EYE_AT.w, ink=smoothstep(1.10,1.01,d); mid=mix(mid,vec3(.030,.040,.042),ink); light=mix(light,vec3(.11,.13,.13),ink); dark=mix(dark,vec3(.010,.014,.016),ink);
       float hole=smoothstep(1.1,.7,length((vec2(abs(x)-.020-.12*(y-.375),y-.375))/vec2(.0062,.0085)))*front; mid*=1.-.85*hole; light*=1.-.85*hole; dark*=1.-.8*hole;
-      float line=.316+1.05*x*x-.05*x, mouth=smoothstep(.0052,.0016,abs(y-line))*smoothstep(.108,.092,abs(x))*front; mid=mix(mid,vec3(.16,.075,.060),mouth*.92); light=mix(light,vec3(.24,.12,.09),mouth*.92); dark*=1.-.6*mouth;
+      float line=(stage==1?.324-.75*x*x:.316+1.05*x*x)-.05*x, mouth=smoothstep(.0052,.0016,abs(y-line))*smoothstep(.108,.092,abs(x))*front; mid=mix(mid,vec3(.16,.075,.060),mouth*.92); light=mix(light,vec3(.24,.12,.09),mouth*.92); dark*=1.-.6*mouth;
       float lipshade=smoothstep(.022,.0,line-y)*step(y,line)*smoothstep(.105,.07,abs(x))*front; mid*=1.-.14*lipshade;
     }
   } else if(vKind==6){
@@ -131,12 +135,12 @@ void main(){
     vec3 q=normalize(vSpot); float m=vSeed>.5?1.:-1., a=.42; vec3 g=normalize(vec3(m*sin(a),.02,cos(a))), ax=normalize(cross(vec3(0.,1.,0.),g)), ay=cross(g,ax);
     vec2 k=vec2(dot(q,ax)*m,dot(q,ay)); float front=dot(q,g), shut=pulse.z;
     // The brow comes down toward the nose: bold, but with a smile.
-    float top=mix(.60+.36*k.x-.20*k.x*k.x,-.42,shut), under=mix(-.80+.10*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
-    vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.15,-.06); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*43.+sin(ang*13.)*2.);
-    vec3 iris=mix(vec3(.06,.36,.02),vec3(.52,.95,.10),smoothstep(.42,-.55,w.y))*(.76+.28*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.86,1.,.40),smoothstep(.52,.28,r)*.35); iris=mix(iris,iris.gbr*vec3(1.,.9,1.),max(0.,kin[2].x-.6)); iris*=1.+vec3(.25,.0,-.2)*kin[2].x; iris=mix(iris,vec3(.02,.12,.02),smoothstep(.56,.70,r));
-    vec3 c=mix(vec3(.006,.012,.010),iris,smoothstep(.285,.325,r)); c=mix(c,vec3(.92,.90,.82),smoothstep(.71,.76,r)); c*=mix(.34,1.,smoothstep(-.02,.30,top-k.y));
-    vec2 z=k-vec2(-.33,.17); c=mix(c,vec3(1.),smoothstep(1.15,.90,length(z/vec2(.130,.125)))); c+=vec3(.8,.9,.7)*smoothstep(1.2,.2,length((k-vec2(.06,-.36))/vec2(.12,.07)))*.5;
-    vec3 lid=mix(vec3(.05,.08,.085),vec3(.27,.37,.36),sat(dot(N,key)*.6+.4))*kin[3].xyz; lid=mix(vec3(.010,.014,.016),lid,smoothstep(.05,.13,over)); lid=mix(lid,vec3(.012,.018,.020),smoothstep(.35,.05,front));
+    float grown=stage==1?1.:0., top=mix(.60-.17*grown+(.36+.10*grown)*k.x-.20*k.x*k.x,-.42,shut), under=mix(-.80+.10*k.x*k.x,-.40,shut), over=max(k.y-top,under-k.y), px=max(fwidth(k.y),1e-4);
+    vec2 w=k-vec2(gaze.x*m,gaze.y)-vec2(-.15,-.06-.05*grown); float r=length(w), ang=atan(w.y,w.x), fib=.5+.5*sin(ang*43.+sin(ang*13.)*2.);
+    vec3 iris=mix(vec3(.17,.14,.03),vec3(.80,.72,.27),smoothstep(.42,-.55,w.y))*(.76+.28*fib*smoothstep(.2,.6,r)); iris=mix(iris,vec3(.93,.86,.50),smoothstep(.52,.28,r)*.35); iris=mix(iris,iris.gbr*vec3(1.,.9,1.),max(0.,kin[2].x-.6)); iris*=1.+vec3(.25,.0,-.2)*kin[2].x; iris=mix(iris,vec3(.065,.050,.018),smoothstep(.56,.70,r));
+    vec3 c=mix(vec3(.006,.012,.010),iris,smoothstep(.285,.325,r+grown*(.05+.32*abs(w.x)-.02))); c=mix(c,vec3(.92,.90,.82),smoothstep(.71,.76,r)); c*=mix(.34,1.,smoothstep(-.02,.30,top-k.y));
+    vec2 z=k-vec2(-.33,.17); c=mix(c,vec3(1.),smoothstep(1.15,.90,length(z/vec2(.130,.125)))); c+=vec3(.9,.8,.5)*smoothstep(1.2,.2,length((k-vec2(.06,-.36))/vec2(.12,.07)))*.5;
+    vec3 lid=mix(vec3(.10,.125,.145),vec3(.32,.40,.43),sat(dot(N,key)*.6+.4))*kin[3].xyz; lid=mix(vec3(.010,.014,.016),lid,smoothstep(.05,.13,over)); lid*=mix(.55,1.,smoothstep(.05,.45,front));
     o=vec4(mix(c,lid,smoothstep(-px,px,over)),1.); return;
   }
   float nv=sat(dot(W,V)), f=1.-sat(dot(N,V)), lit=smoothstep(.18,1.,dot(W,key)*.5+.5), x=dot(N,R);
