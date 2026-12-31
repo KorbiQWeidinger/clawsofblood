@@ -105,6 +105,8 @@ const Look = (() => {
       sel.classList.toggle('locked', e.getAttribute('aria-disabled') === 'true'); sel.classList.toggle('quick', quick || hidden); place(); void sel.offsetWidth; if (!quick) sel.classList.add('lit');
     };
     const of = (t: EventTarget | null) => { const e = t instanceof Element ? t.closest<HTMLElement>(CAN) : null; return e && box.contains(e) ? e : null; };
+    // What scrolls inside the box takes the selection along.
+    box.addEventListener('scroll', () => place(true), { capture: true, passive: true });
     const down = (on: boolean) => { if (!at || at.getAttribute('aria-disabled') === 'true') on = false; at?.classList.toggle('down', on); sel.classList.toggle('down', on); };
     // Safari does not focus a button that is tapped, so that is done here.
     box.addEventListener('pointerdown', e => { const b = of(e.target); if (!b) return; to(b); if (b !== document.activeElement && !b.closest('.faces')) b.focus({ preventScroll: true }); if (!b.closest('.faces')) down(true); });
@@ -162,14 +164,24 @@ const Look = (() => {
   /** Moves a selection by a direction's name, as `pad` and the arrow keys have it. */
   const WAYS: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+  /** Where a key moves the selection. Up and down also leave a field, and Enter goes on from one that has a single line. */
+  const way = (e: KeyboardEvent): [number, number] | null => {
+    const w = WAYS[e.key], t = e.target as HTMLElement; if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return null;
+    if (t.matches?.('input')) return e.key === 'Enter' ? [0, 1] : w && w[1] ? w : null;
+    if (w && t instanceof HTMLTextAreaElement) return w[1] && t.selectionStart === t.selectionEnd && t.selectionStart === (w[1] < 0 ? 0 : t.value.length) ? w : null;
+    return w ?? null;
+  };
+  // On every page of an asset Escape goes back. The game has its menu there.
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog') && !(e.target as HTMLElement).matches?.('input,textarea')) document.querySelector<HTMLElement>('a.back')?.click(); });
+
   /** A whole page of buttons and links: the arrow keys and a controller move the selection, B goes back. */
   const page = (box: HTMLElement) => {
     const g = glide(box);
-    addEventListener('keydown', e => { const w = WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.('input')) return; e.preventDefault(); g.step(...w); });
+    addEventListener('keydown', e => { const w = way(e); if (!w) return; e.preventDefault(); g.step(...w); });
     const see = () => { for (const k of pad()) if (WAYS[k]) g.step(...WAYS[k]); else if (k === 'do') g.press(); else if (k === 'back') box.querySelector<HTMLElement>('.back')?.click(); requestAnimationFrame(see); };
     addEventListener('gamepadconnected', see, { once: true }); return g;
   };
   /** A button. `html` is the page's own, never anything from outside. */
   const button = (cls: string, html: string, act?: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (act) b.addEventListener('click', act); return b; };
-  return { theme, wear, reads, glide, one, page, pad, WAYS, button };
+  return { theme, wear, reads, glide, one, page, pad, WAYS, way, button };
 })();

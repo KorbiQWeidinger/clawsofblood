@@ -327,12 +327,12 @@ const Account = (() => {
   const other = (then: () => void) => {
     const text = document.createElement('textarea'); text.className = 'code'; text.rows = 3; text.placeholder = 'Your twelve words'; text.setAttribute('aria-label', 'Your twelve words'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false;
     // One stray tap must not cost him what he has here.
-    let sure = !Chain.any; const NAME = 'Use them', wrong = (b: HTMLElement) => { b.textContent = 'Not a code'; };
+    let sure = !Chain.any; const NAME = 'Use them', wrong = (b: HTMLElement) => { b.textContent = 'These words are wrong'; };
     const use = button(NAME, b => { void Twelve.read(text.value).then(bits => { if (!bits) wrong(b); else if (!sure) { sure = true; b.textContent = 'Give up this player?'; } else void Chain.become(text.value).catch(() => wrong(b)); }, () => wrong(b)); });
     text.addEventListener('input', () => { sure = !Chain.any; use.textContent = NAME; });
     show('Your account', text, text, acts(button('Back', () => { void mine(then); }), use));
   };
-  box.addEventListener('keydown', e => { const w = Look.WAYS[e.key]; if (!w || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches('textarea')) return; e.preventDefault(); glide?.step(...w); });
+  box.addEventListener('keydown', e => { const w = Look.way(e); if (!w) return; e.preventDefault(); glide?.step(...w); });
   return {
     /** Does it at once if he has been asked before, else as soon as he has stored his words. */
     first(then: () => void) { if (held || asked()) then(); else void mine(then); },
@@ -371,28 +371,28 @@ const Account = (() => {
       const pane = document.createElement('div'), p = document.createElement('p'), acts = document.createElement('div'); pane.className = 'glass pane words'; acts.className = 'acts'; p.setAttribute('role', 'status');
       p.textContent = Together.on ? note || `${status()}.` : Together.words; pane.append(p);
       const name = document.createElement('input'); name.className = 'code'; name.placeholder = 'Your name'; name.setAttribute('aria-label', 'Your name'); name.value = Player.name; name.maxLength = 16; name.setAttribute('autocorrect', 'off'); name.autocomplete = 'off'; name.spellcheck = false;
-      name.addEventListener('input', () => { Player.name = name.value; tell(); }); name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-      if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); }), button('Invite', () => { void share(); }));
-      else acts.append(button('Play together', () => Account.first(() => { void Together.join().then(() => Menu.redraw()); })));
-      const code = button('Your code', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); page.append(pane, name, acts);
+      name.addEventListener('input', () => { Player.name = name.value; tell(); });
+      if (Together.on) acts.append(button('Invite', () => { void share(); }));
+      else acts.append(button('Go online', () => Account.first(() => { void Together.join().then(() => Menu.redraw()); })));
+      const code = button('Your words', () => Menu.open('code')); code.dataset.key = 'code'; acts.append(code); if (Together.on) acts.append(button('Leave', () => { Together.leave(); Menu.redraw(); })); page.append(pane, name, acts);
     },
   });
   // His twelve words, and the way to go on as the player of other ones.
   let words: string[] = [];
   Menu.add({
-    key: 'code', name: 'Your code', under: 'together', left: () => { note = other = ''; sure = false; },
+    key: 'code', name: 'Your words', under: 'together', left: () => { note = other = ''; sure = false; },
     build(page) {
       if (!words.length) void Player.words().then(w => { words = w; Menu.redraw(); });
       const pane = document.createElement('div'), p = document.createElement('p'), acts = document.createElement('div'), text = document.createElement('textarea'), more = document.createElement('div'); pane.className = 'glass pane words'; acts.className = more.className = 'acts';
       p.textContent = words.join(' ') || ' '; pane.append(p);
       const copy = button(note || 'Copy', () => { void navigator.clipboard.writeText(words.join(' ')).then(() => { note = 'Copied'; Menu.redraw(); }, () => {}); }); acts.append(copy);
-      text.className = 'code'; text.rows = 2; text.placeholder = 'Another code'; text.setAttribute('aria-label', 'Another code'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false; text.value = other;
-      const use = button('Use this code', () => {
+      text.className = 'code'; text.rows = 2; text.placeholder = 'Other words'; text.setAttribute('aria-label', 'Other words'); text.autocapitalize = 'off'; text.setAttribute('autocorrect', 'off'); text.setAttribute('autocomplete', 'off'); text.spellcheck = false; text.value = other;
+      const use = button('Use these words', () => {
         // One stray tap must not cost him what he has.
         if (sure || !Chain.any) { void Chain.become(other).then(ok => { if (!ok) wrong(); }, wrong); return; }
         void Twelve.read(other).then(bits => { if (!bits) { wrong(); return; } sure = true; use.textContent = 'Give up this player?'; });
-      }), wrong = () => { sure = false; use.textContent = 'Not a code'; };
-      text.addEventListener('input', () => { other = text.value; sure = false; use.textContent = 'Use this code'; use.disabled = !other.trim(); }); use.disabled = !other.trim(); if (sure) use.textContent = 'Give up this player?';
+      }), wrong = () => { sure = false; use.textContent = 'These words are wrong'; };
+      text.addEventListener('input', () => { other = text.value; sure = false; use.textContent = 'Use these words'; use.disabled = !other.trim(); }); use.disabled = !other.trim(); if (sure) use.textContent = 'Give up this player?';
       more.append(use); page.append(pane, acts, text, more);
     },
   });
