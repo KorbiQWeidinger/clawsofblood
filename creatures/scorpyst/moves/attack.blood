@@ -37,6 +37,8 @@ pub struct Attack {
     pub seeds: u64 = 0
     /// Magmole's Quake, if it is that one.
     pub quake: magmole_moves.Attack = magmole_moves.Attack {}
+    /// The pillar of its last Rock Step, as the ram's own attack. It stands on while it does something else.
+    pub rock: pebbleat_moves.Attack = pebbleat_moves.Attack {}
 }
 
 pub fn distance(a: [f64; 3], b: [f64; 3]) -> f32 { from_to(a, b).length() }
@@ -50,12 +52,15 @@ pub fn beside(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f32 {
     distance(p, between(a, b, t))
 }
 
-/// Whether it can begin attack `kind` where it is. A Quake runs through the ground, so it has to stand on it.
-pub fn Crawler.may_begin(m: Crawler, kind: u32) -> bool { m.falls == 0.0 && (kind != QUAKE || m.up.y > 0.80) }
+/// Whether it can begin attack `kind` where it is. A Quake runs through the ground and a Rock Step comes out of it, so
+/// it has to stand on it.
+pub fn Crawler.may_begin(m: Crawler, kind: u32) -> bool { m.falls == 0.0 && (kind != QUAKE && kind != ROCK_STEP || m.up.y > 0.80) }
 
-/// Begins attack `kind` at `targets`, the nearest first. Without a target it goes straight ahead.
+/// Begins attack `kind` at `targets`, the nearest first. Without a target it goes straight ahead. Under a low roof,
+/// or while the last pillar stands, there is no Rock Step: then it returns what was before.
 pub fn Attack.begin(before: Attack, kind: u32, m: Crawler, targets: [[f64; 3]], garden: Garden, off: [f64; 3] -> f32, wet: [f64; 3] -> bool) -> Attack {
-    let a = Attack { kind, mark: before.mark + 1, from: m, last: m.middle() }
+    if kind == ROCK_STEP && (before.rock.on() || !m.has_room(off)) { return before }
+    let a = Attack { kind, mark: before.mark + 1, from: m, last: m.middle(), rock: before.rock }
     let here = m.middle()
     let reach = reach_of(kind, m.stage)
     for t in targets {
@@ -67,10 +72,10 @@ pub fn Attack.begin(before: Attack, kind: u32, m: Crawler, targets: [[f64; 3]], 
     }
     if a.many == 0 { a.at[0] = m.spot(0.0, body(m.stage).high, std.f32.max(reach, 3.0)) }
     match kind {
-        PRISM_BEAM => a.beam_begin(garden, off),
-        WALL_DART => a.dart_begin(off, wet),
-        GEODE_BURST => a.burst_begin(off, wet),
-        QUAKE => a.quake_begin(before.mark, off),
+        PRISM_BEAM => a.beam_begin(garden, { p => before.off(p, off(p)) }),
+        WALL_DART => a.dart_begin({ p => before.off(p, off(p)) }, wet),
+        GEODE_BURST => a.burst_begin({ p => before.off(p, off(p)) }, wet),
+        QUAKE => a.quake_begin(before.mark, { p => before.off(p, off(p)) }),
         _ => {},
     }
     a
@@ -88,8 +93,9 @@ pub fn Attack.recovers(a: Attack) -> bool { a.kind != GEODE_GUARD || !a.busy() }
 /// Lets `dt` seconds pass, at most a twentieth of one, and moves the scorpion if the attack does. While it is busy it goes
 /// nowhere by itself. Crystals that grow meanwhile go into its garden.
 pub fn Attack.step(mut a: Attack, mut m: Crawler, mut garden: Garden, off: [f64; 3] -> f32, wet: [f64; 3] -> bool, dt: f32) {
-    if !a.on() { return }
     let dt = std.f32.clamp(dt, 0.0, 0.05)
+    a.lift(mut m, dt)
+    if !a.on() { return }
     let was = a.time
     let held = a.busy()
     a.time += dt
@@ -97,21 +103,23 @@ pub fn Attack.step(mut a: Attack, mut m: Crawler, mut garden: Garden, off: [f64;
     a.last = m.middle()
     if a.kind == GEODE_BURST && just(was, a.time, BURST_FACTS.windup) { for i in 0..a.seeds { garden.plant(a.grows[i]) } }
     if !held { return }
-    if m.falls > 0.0 { m.fall(off, dt); return }
+    let it = a
+    if m.falls > 0.0 { m.fall({ p => it.off(p, off(p)) }, dt); return }
     // It turns to its target before anything leaves it.
-    if was < facts(a.kind).windup && a.many > 0 && a.kind != GEODE_BURST {
+    if was < facts(a.kind).windup && a.many > 0 && a.kind != GEODE_BURST && a.kind != ROCK_STEP {
         let to = from_to(m.at, a.at[0])
         let turn = std.f32.atan2(to.dot(m.left()), to.dot(m.ahead))
         if to.sub(m.up.scale(to.dot(m.up))).length() > 0.3 { m.turn(turn * ease(14.0, dt)) }
     }
     m.spin = 0.0
-    if a.kind == WALL_DART { a.dart_step(mut m, was, off, wet, dt); return }
+    if a.kind == WALL_DART { a.dart_step(mut m, was, { p => it.off(p, off(p)) }, wet, dt); return }
+    if a.kind == ROCK_STEP { a.step_step(mut m, was, off, wet, dt); return }
     m.speed *= 1.0 - ease(if a.kind == PRISM_BEAM { 24.0 } else { 9.0 }, dt)
     let d = m.speed * dt
     if a.kind == TAIL_SPIKE { d += a.lunges(was, m) }
-    m.slide_dry(d, off, wet, dt)
+    m.slide_dry(d, { p => it.off(p, off(p)) }, wet, dt)
     // The ray leaves the sting where it is by now.
-    if a.kind == PRISM_BEAM && was < BEAM_FACTS.windup { a.path[0] = m.sting(off) }
+    if a.kind == PRISM_BEAM && was < BEAM_FACTS.windup { a.path[0] = m.sting({ p => it.off(p, off(p)) }) }
 }
 
 /// Whether somebody is where it hurts, and how much of its `hurt` that is: between the seconds `was` and `a.time` to somebody whose middle is at `at` and who is
@@ -123,6 +131,7 @@ pub fn Attack.touch(a: Attack, m: Crawler, was: f32, at: [f64; 3], girth: f32) -
         GEODE_BURST => a.burst_touch(was, at, girth),
         TAIL_SPIKE => a.spike_touch(m, was, at, girth),
         QUAKE => a.quake.touch(was, at, girth),
+        ROCK_STEP => a.rock.step_touch(was, at, girth),
         _ => 0.0,
     }
 }
@@ -138,12 +147,21 @@ pub fn Attack.act(a: Attack, m: Crawler, mut j: [f32; 52]) {
         TAIL_SPIKE => spike_pose(mut j, a.time, big),
         GEODE_GUARD => guard_pose(mut j, a.time, big),
         QUAKE => quake_pose(mut j, a.time, big),
+        ROCK_STEP => step_pose(mut j, a.time, big),
         _ => {},
     }
 }
 
-/// Everything there is to see of it: its light and its splinters, see lights.blood, and for a Quake Magmole's fires and stones.
-pub fn Attack.show(a: Attack, m: Crawler, mut lights: slizzle_moves.Lights, mut gems: slizzle_moves.Lights, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights) {
+/// Everything there is to see of it: its light and its splinters, see lights.blood, for a Quake Magmole's fires and stones, and the
+/// pillar of a Rock Step.
+pub fn Attack.show(a: Attack, m: Crawler, mut lights: slizzle_moves.Lights, mut gems: slizzle_moves.Lights, mut fires: slizzle_moves.Lights, mut stones: slizzle_moves.Lights, mut rocks: slizzle_moves.Lights) {
+    if a.rock.on() {
+        let seen = pebbleat_moves.Seen {}
+        a.rock.step_show(mut seen)
+        fires = seen.lights
+        stones = seen.rubble
+        rocks = seen.rocks
+    }
     if !a.on() { return }
     match a.kind {
         PRISM_BEAM => a.beam_show(mut lights),

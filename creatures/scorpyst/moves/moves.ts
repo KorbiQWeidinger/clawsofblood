@@ -10,14 +10,14 @@ declare const SCORPION_MOVES: string;
   try {
     const x = (await WebAssembly.instantiate(bytesOf(SCORPION_MOVES), {})).instance.exports as unknown as ScorpystMovesModule; x.__wasm_call_ctors?.();
     const read = reader(x as unknown as BloodModule), text = (id: number) => read((at, n) => x.scorpyst_moves_shader(id, at, n)), program = (id: number) => programOf(gl, text(id), text(id + 1));
-    const gems = program(0), lights = program(2), room = program(4), stones = program(10), cracks = program(12), fires = program(20), rock = program(24), none = gl.createVertexArray();
+    const gems = program(0), lights = program(2), room = program(4), stones = program(10), cracks = program(12), fires = program(20), rocks = program(6), rock = program(24), none = gl.createVertexArray();
     /** What each attack sounds like, by its number in book.blood. 1 is the moment when a Wall Dart lands. */
-    const CRIES: Record<number, string> = { 1: 'scorpyst.land', 83: 'magmole.quake', 144: 'scorpyst.beam', 145: 'scorpyst.dart', 146: 'scorpyst.burst', 147: 'scorpyst.spike', 148: 'scorpyst.guard' };
+    const CRIES: Record<number, string> = { 1: 'scorpyst.land', 83: 'magmole.quake', 131: 'ram.step', 144: 'scorpyst.beam', 145: 'scorpyst.dart', 146: 'scorpyst.burst', 147: 'scorpyst.spike', 148: 'scorpyst.guard' };
     // `id` is the number in show.blood, for attacks the one in the book.
     const LIST = [{ id: 0, key: 'rest', name: 'Rest' }, { id: 1, key: 'walk', name: 'Walk and run' }, { id: 2, key: 'climb', name: 'Walls and ceilings' }, { id: 3, key: 'water', name: 'At the water' }];
     for (let i = 0, id = 0; (id = x.scorpyst_moves_number(i)); i++) LIST.push({ id, key: read((at, n) => x.scorpyst_moves_book(i, 1, at, n)), name: read((at, n) => x.scorpyst_moves_book(i, 0, at, n)) });
     // Where `see` puts what, see SEEN in show.blood.
-    const SEEN = 700, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 124, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
+    const SEEN = 712, MARKS = 32, WALLS = 48, POSE = 72, LISTS = 124, at = (x.blood_alloc(SEEN * 4, 16) >>> 0) as At<Float32Array>; if (!at) throw Error('out of memory');
     const q = new URLSearchParams(location.search), seed = Number(/^\d{1,9}$/.exec(q.get('seed') ?? '')?.[0] ?? 0), NAMES = ['scorpyst', 'scorpeak'], FORMS_ = await Promise.all(NAMES.map(n => Form(gl, n))), kin = FORMS_[0].kin(seed);
     let stage = Math.max(0, NAMES.indexOf(q.get('form') ?? location.pathname.split('/').at(-3) ?? '')), form = FORMS_[stage]; form.grow(seed);
     let move = LIST.find(m => m.key === q.get('move')) ?? LIST[1], id = 0n, slow = false, clock = 0, seen = new Float32Array(SEEN);
@@ -49,6 +49,7 @@ declare const SCORPION_MOVES: string;
       if (m[24]) world(rock);
       for (let i = 0; i < m[24]; i++) { const [a, b, c, since, last] = m.subarray(MARKS + i * 5); gl.uniform4f(rock.u('stone'), a, b, c, .8); gl.uniform2f(rock.u('hit'), since, last); gl.drawArrays(gl.TRIANGLES, 0, 2304); }
       list(gems, 1, 1080); list(stones, 3, 1728);
+      if (m[26]) { world(rocks); gl.uniform4fv(rocks.u('L'), m.subarray(LISTS + 576, LISTS + 588)); gl.drawArrays(gl.TRIANGLES, 0, 1728); }
       // The rock, dark below it and lit by its attacks.
       const shade = new Float32Array(64), glow = new Float32Array(16), joints = form.joints(s, clock, way)!, big = stage ? 1.5 : 1;
       SHADES.forEach(([j, a_, b_, c_, r], i) => {

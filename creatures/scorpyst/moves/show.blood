@@ -13,10 +13,10 @@ const LANDS: u32 = 1
 
 /// What `see` writes. First 32 numbers: where it is, and its directions to its left, up and ahead; where the camera looks and how
 /// many metres wide the picture has to be; the speed; where the water begins; how many lines there are of light, crystals,
-/// fires, stones; the damage that was done; the attack whose sound begins now, or `LANDS`; how many targets and how many blocks there are.
+/// fires, stones; the damage that was done; the attack whose sound begins now, or `LANDS`; how many targets and how many blocks there are, and whether a pillar stands.
 /// Then the targets, five numbers each: their place, the seconds since they were hit and how hard. Then the blocks, the pose and
-/// the four lists of lines.
-const SEEN: u64 = 32 + 16 + 24 + 52 + 144 * 4
+/// the four lists of lines, and the line of the pillar.
+const SEEN: u64 = 32 + 16 + 24 + 52 + 144 * 4 + 12
 const MARKS: u64 = 32
 const WALLS: u64 = MARKS + 16
 const POSE: u64 = WALLS + 24
@@ -95,6 +95,7 @@ priv fn setting(which: u32, stage: u64) -> ([[f32; 2]; 3], u64, f32) {
         GEODE_BURST => ([[3.0, 0.9], [-1.4, 2.8], [-0.6, -3.4]], 3, 9.0),
         TAIL_SPIKE => ([[1.45 * big + 0.75, 0.0], [0.0, 0.0], [0.0, 0.0]], 1, 5.4 * big),
         GEODE_GUARD => ([[0.0; 2]; 3], 0, 6.0 * big),
+        ROCK_STEP => ([[1.4, 1.5], [0.0, 0.0], [0.0, 0.0]], 1, 8.5),
         _ => ([[5.6, 0.7], [1.6, 4.4], [0.4, -4.0]], 3, 9.0),
     }
 }
@@ -108,7 +109,9 @@ priv fn Show.go(mut s: Show, dt: f32) {
         let held = s.attack.busy()
         s.attack.step(mut s.it, mut s.garden, { p => room.off(p) }, { p => room.wet(p) }, d)
         if s.attack.kind == WALL_DART && just(was, s.attack.time, s.attack.lands()) { s.cry = LANDS }
-        if !held { s.it.step(asked(s), { p => room.off(p) }, { p => room.wet(p) }, d) }
+        // The pillar of a Rock Step is rock too.
+        let now = s.attack
+        if !held { s.it.step(asked(s), { p => now.off(p, room.off(p)) }, { p => room.wet(p) }, d) }
         s.garden.step(d)
         for i in 0..s.many {
             s.marks[i].since += d
@@ -239,14 +242,16 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     let room = s.room
     let (_, _, wide) = setting(s.which, m.stage)
     // In the air its legs find nothing.
-    let feet = m.feet({ p => room.off(p) })
+    let now = s.attack
+    let feet = m.feet({ p => now.off(p, room.off(p)) })
     if s.attack.kind == WALL_DART && s.attack.time > DART_FACTS.windup && s.attack.time < s.attack.lands() && s.attack.far > 0.0 { feet = [0.0; 16] }
     let pose = pose_of(m, s.attack, feet, s.time)
     let lights = slizzle_moves.Lights {}
     let gems = slizzle_moves.Lights {}
     let fires = slizzle_moves.Lights {}
     let stones = slizzle_moves.Lights {}
-    s.attack.show(m, mut lights, mut gems, mut fires, mut stones)
+    let rocks = slizzle_moves.Lights {}
+    s.attack.show(m, mut lights, mut gems, mut fires, mut stones, mut rocks)
     s.garden.show(mut gems)
     for i in 0..3 {
         if s.coals[i].on() { s.coals[i].show(slizzle_moves.Snake {}, mut fires) }
@@ -257,6 +262,8 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
         m.speed, room.shore, lights.n.to_f32(), gems.n.to_f32(), fires.n.to_f32(), stones.n.to_f32(), s.damage, s.cry.to_f32(), s.many.to_f32()]
     for i in 0..25 { out[i] = some[i] }
     out[25] = room.many.to_f32()
+    out[26] = rocks.n.to_f32()
+    for i in 0..12 { out[LISTS + 576 + i] = rocks.all[i] }
     for i in 0..3 {
         let k = s.marks[i]
         let five: [f32; 5] = [k.at[0].to_f32(), k.at[1].to_f32(), k.at[2].to_f32(), k.since, k.last]

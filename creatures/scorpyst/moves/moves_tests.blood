@@ -26,7 +26,7 @@ priv fn done(kind: u32, stage: u64, r: Room, garden: Garden, targets: [[f64; 3]]
 }
 
 test "the shared attack has its number, all others are its own, and it begins with one of each type" {
-    assert QUAKE == magmole_moves.QUAKE
+    assert QUAKE == magmole_moves.QUAKE && ROCK_STEP == pebbleat_moves.ROCK_STEP
     for k in KNOWN {
         assert facts(k).number == k
         let f = facts(k)
@@ -306,6 +306,66 @@ test "Quake hits all who stand near, each once, and can only begin on the ground
     assert here(0).may_begin(QUAKE) && !Crawler { up: math.Vec3.X, ahead: math.Vec3.Z, north: math.Vec3.Z }.may_begin(QUAKE)
 }
 
+test "Rock Step lifts it, hurts whoever stands beside it once, and sets it down again, or it climbs down the side" {
+    for stage in 0..FORMS {
+        for fps in [20.0f32, 60.0, 144.0] {
+            for leaves in [false, true] {
+                let m = here(stage)
+                m.speed = body(stage).run
+                let g = Garden {}
+                let a = Attack {}.begin(ROCK_STEP, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+                let got: f32 = 0.0
+                let top: f64 = 0.0
+                for _ in 0..(6.0 * fps).to_u64() {
+                    let was = a.time
+                    let held = a.busy()
+                    a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, 1.0 / fps)
+                    let now = a
+                    if !held { m.step(rules.Wish { go: if leaves { 1.0 } else { 0.0 } }, { p => now.off(p, OPEN.off(p)) }, { p => OPEN.wet(p) }, 1.0 / fps) }
+                    if a.on() { got = std.f32.max(got, a.touch(m, was, [1.5, 0.5, 0.5], 0.4)) }
+                    top = std.f64.max(top, m.at[1])
+                    assert m.falls == 0.0 && now.off(m.middle(), OPEN.off(m.middle())) > 0.1
+                }
+                assert (top - pebbleat_moves.STEP_TALL.to_f64()).abs() < 0.05 && got == 1.0
+                assert m.at[1].abs() < 0.05 && m.up.y > 0.98
+            }
+        }
+    }
+    // A roof, right above and a little aside.
+    for aside in [-5.0f32, 0.3] {
+        let low = Room { many: 1 }
+        low.blocks[0] = Block { low: [aside, 3.0, -5.0], high: [5.0, 4.0, 5.0] }
+        assert Attack {}.begin(ROCK_STEP, here(1), [], Garden {}, { p => low.off(p) }, { p => low.wet(p) }).kind == 0
+    }
+}
+
+test "the pillar outlives the next attack and carries it down, and only one stands at a time" {
+    for stage in 0..FORMS {
+        for next in KNOWN {
+            if next == WALL_DART { continue }
+            let m = here(stage)
+            m.at[0] = 20.0
+            let g = Garden {}
+            let a = Attack {}.begin(ROCK_STEP, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+            for i in 0..360u64 {
+                if i == 100 {
+                    a = a.begin(next, m, [], g, { p => OPEN.off(p) }, { p => OPEN.wet(p) })
+                    assert (a.kind == ROCK_STEP) == (next == ROCK_STEP) && a.mark == (if next == ROCK_STEP { 1u32 } else { 2 })
+                }
+                let held = a.busy()
+                let y = m.at[1]
+                a.step(mut m, mut g, { p => OPEN.off(p) }, { p => OPEN.wet(p) }, DT)
+                let now = a
+                if !held { m.step(rules.Wish {}, { p => now.off(p, OPEN.off(p)) }, { p => OPEN.wet(p) }, DT) }
+                assert m.falls == 0.0 && (m.at[1] - y).abs() < 0.25
+                // Its feet stay on the top while it sinks.
+                if i > 60 { assert now.off(m.at, OPEN.off(m.at)).abs() < 0.03 }
+            }
+            assert m.at[1].abs() < 0.03
+        }
+    }
+}
+
 test "every attack ends with the scorpion as it stands otherwise" {
     for k in KNOWN {
         for stage in 0..FORMS {
@@ -320,10 +380,10 @@ test "every attack ends with the scorpion as it stands otherwise" {
 
 test "every move can be shown, fits the page's lists, and stops when it is ended" {
     for stage in 0..2u32 {
-        for which in [REST, WALK, CLIMB, SHORE, PRISM_BEAM, WALL_DART, GEODE_BURST, TAIL_SPIKE, GEODE_GUARD, QUAKE] {
+        for which in [REST, WALK, CLIMB, SHORE, PRISM_BEAM, WALL_DART, GEODE_BURST, TAIL_SPIKE, GEODE_GUARD, ROCK_STEP, QUAKE] {
             let id = start(which, stage)
             assert id != 0
-            let out: [f32; 700] = [0.0; 700]
+            let out: [f32; 712] = [0.0; 712]
             for _ in 0..400 {
                 assert go(id, 0.05) == 1 && see(id, mut out) == 1
                 for x in out { assert x.abs() < 1.0e5 }
@@ -340,6 +400,6 @@ test "every move can be shown, fits the page's lists, and stops when it is ended
 }
 
 test "every shader is there, and has one way in" {
-    for id in [0u32, 1, 2, 3, 4, 5, 10, 11, 12, 13, 20, 21, 24, 25] { assert std.text.split(shader(id), "void main(){").len() == 2 }
+    for id in [0u32, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 20, 21, 24, 25] { assert std.text.split(shader(id), "void main(){").len() == 2 }
     assert shader(9).len() == 0
 }

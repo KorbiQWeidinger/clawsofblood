@@ -212,6 +212,7 @@ The crystal scorpion (`creatures/scorpyst/`) is one package for both forms, in m
 - **`Attack.touch` says who is where it hurts**, as long as he is there. Each is hurt once per attack: the caller remembers whom it hit until the next one begins.
 - **Whoever wants to hurt it asks `Attack.gets_through` first.** Behind the shield of a Geode Guard it is hurt a fifth, and shots fly back.
 - **Quake is Magmole's own**, rules, cracks and sound alike. It has to stand on the ground for it. Because Magmole's moves are used by another package, their `bundle.blood` lies in `creatures/magmole/`: only a package that nobody needs may read files.
+- **Rock Step is the ram's own**, his pillar and his sound. What is different (`moves/rock_step.blood`): the pillar is rock like any other, so Scorpyst can climb down its side while it stands. It outlives the next attack, so whoever moves Scorpyst always asks `Attack.off` instead of the world's own `off`. It needs the ground and room above it, and only one stands at a time.
 
 ## A creature that hides
 
