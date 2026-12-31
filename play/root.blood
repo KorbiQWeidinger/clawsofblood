@@ -23,6 +23,8 @@ pub struct Flight {
     look: f32 = 0.0
     /// How far back the camera stands, in parts of where it would like to be.
     room: f32 = 1.0
+    /// How far the camera is under water with a diver, from 0 to 1.
+    wet: f32 = 0.0
     /// How far from the middle of the picture he may be now, see `Camera.keeps`.
     lowest: f32 = hoozap_moves.LOWEST
     touched: bool = false
@@ -294,7 +296,7 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             if f.alone <= 0.0 && f.me.stunned <= 0.0 {
                 let foe: Option<hoozap_moves.Bird> = .None
                 for o in f.others { if o.who == f.hold.who { foe = .Some(o.bird) } }
-                if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 { f.bird.yaw += face(f.bird, o, d) }
+                if foe is .Some(o) && f.bird.on == .Ground && go < 0.1 && !f.limbs.dived { f.bird.yaw += face(f.bird, o, d) }
                 wants = f.hold.help(wants, f.bird, foe, f.bird.y.to_f32() - near.ground, f.camera.wide * aspect, d)
             } else { f.hold.look([0.0, 0.0], d) }
             f.camera.fights = f.alone <= 0.0 && f.hold.who != 0 && !f.hold.flees
@@ -313,8 +315,9 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 f.look = 0.05
             }
             f.swerve += (f.steer - f.swerve) * hoozap_moves.ease(9.0, d)
-            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), ..wants }
-            f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, flap: wants.flap, dive: wants.dive, go, aim })
+            f.wish = hoozap_moves.Wish { turn: hoozap_moves.mix(wants.turn, std.f32.copysign(1.0, f.swerve), std.f32.min(1.0, f.swerve.abs() * 1.3)), free: f.alone <= 0.0 && f.me.stunned <= 0.0, ..wants }
+            // Under water the stick turns him, so a dash goes where he swims.
+            f.fight(hoozap_moves.Wish { turn: wants.turn, climb: wants.climb, flap: wants.flap, dive: wants.dive, go: if f.limbs.dived { 0.0 } else { go }, aim })
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
             f.me.rises(f.strikes.now)
@@ -653,17 +656,22 @@ fn keep_clear(mut f: Flight, dt: f32) {
     // On the ground it looks over his head, not along the ground.
     let over = 0.55 * c.foot.to_f64()
     let head = seat.y + over
-    let room = f.wood.sight(seat, over, c.x, c.y, c.z, f.limbs.dived)
+    // Behind a diver the camera goes under water with him, and comes up again softly.
+    f.wet += ((if f.limbs.dived { 1.0 } else { 0.0 }) - f.wet) * hoozap_moves.ease(4.0, dt)
+    let wet = f.wet > 0.02
+    let room = f.wood.sight(seat, over, c.x, c.y, c.z, wet)
     f.room += (room - f.room) * hoozap_moves.ease(if room < f.room { 16.0 } else { 2.0 }, dt)
     let to = [c.x - seat.x, c.y - head, c.z - seat.z]
     // While it still comes closer it may pass behind something, but never through the inside of it.
-    while f.room > room && f.wood.dense(seat.x + to[0] * f.room.to_f64(), head + to[1] * f.room.to_f64(), seat.z + to[2] * f.room.to_f64(), f.limbs.dived) { f.room = std.f32.max(room, f.room - 0.04) }
+    while f.room > room && f.wood.dense(seat.x + to[0] * f.room.to_f64(), head + to[1] * f.room.to_f64(), seat.z + to[2] * f.room.to_f64(), wet) { f.room = std.f32.max(room, f.room - 0.04) }
     f.camera.x = seat.x + to[0] * f.room.to_f64()
     f.camera.y = head + to[1] * f.room.to_f64()
     f.camera.z = seat.z + to[2] * f.room.to_f64()
     f.camera.free = hoozap_moves.smooth(0.35, 0.9, f.room)
-    // The camera stays above the ground and the water. Behind a diver it goes under water with him, down to the bottom.
-    let bottom = if f.limbs.dived { f.floor.lies_there(f.wood.above, f.camera.x, f.camera.y.to_f32(), f.camera.z).ground } else { under(f.camera.x, f.camera.y, f.camera.z) }
+    // The camera stays above the ground and the water, and behind a diver above the bottom of the water.
+    let top = under(f.camera.x, f.camera.y, f.camera.z)
+    let bed = f.floor.lies_there(f.wood.above, f.camera.x, f.camera.y.to_f32(), f.camera.z)
+    let bottom = if wet && bed.some { hoozap_moves.mix(top, std.f32.min(top, bed.ground), f.wet) } else { top }
     let low = (std.f32.max(SEA + 0.6, bottom) + 0.6).to_f64()
     if f.camera.y < low { f.camera.y = low }
     f.lowest += ((if f.limbs.swims() { DIVES_LOW } else { hoozap_moves.LOWEST }) - f.lowest) * hoozap_moves.ease(3.0, dt)
