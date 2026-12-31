@@ -228,8 +228,9 @@ interface Window {
   const fight = (dt: number) => {
     x.play_state(id, flock, others, stateAt, STATE); state = new Float32Array(x.memory.buffer, stateAt, STATE).slice(); const [health, most, gone, , , , on] = state;
     Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number] }); Rings.struck({ since: state[3], met: state[8], slipped: state[9] }); beat(); Fights.on = on > 0;
-    falls = falls.filter(f => (f.since += dt) < 1.4);
-    const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); window.Sound?.play(BREAKS[Forms.species(form)], { metres: Math.hypot(at[0], at[1], at[2]) }); } };
+    // Kept longer than they are seen, so that somebody who stays listed as beaten does not leave twice.
+    falls = falls.filter(f => (f.since += dt) < 6);
+    const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); Births.part({ ...comer(Beast.of(Forms.species(form), seed)), seed: seed % 65536, x: at[0] + cam.x, y: at[1] + cam.y, z: at[2] + cam.z }); window.Sound?.play(BREAKS[Forms.species(form)], { metres: Math.hypot(at[0], at[1], at[2]) }); } };
     for (const b of wild) {
       if (b.gone >= 0) begin(b.seed, b.seed, b.form, b.at);
       const last = struck.get(b.seed); if (last !== b.shown[12]) { struck.set(b.seed, b.shown[12]); if (last !== undefined && b.shown[9] < .3) cry(b.shown[16], { metres: Math.hypot(b.at[0], b.at[1], b.at[2]) }); }

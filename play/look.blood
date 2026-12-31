@@ -290,10 +290,21 @@ pub fn entrance(id: u32) -> str {
     }
 }
 
-/// Copies shader `id`, from 100 on those that draw attacks and from 200 on those of [[entrance]], into `out` and returns its length, or 0 if it does not exist or does not fit.
+/// How each line leaves the world when it is beaten, see `WAYS` in birth.ts: one vertex shader of particles a line, kept in
+/// the line's own package.
+pub fn departure(id: u32) -> str {
+    match id {
+        0 => hoozap_moves.death_shader(),
+        1 => slizzle_moves.death_shader(),
+        2 => puddrake_moves.death_shader(),
+        _ => "",
+    }
+}
+
+/// Copies shader `id`, from 100 on those that draw attacks, from 200 on those of [[entrance]] and from 300 on those of [[departure]], into `out` and returns its length, or 0 if it does not exist or does not fit.
 @export("play_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
-    let b = std.bytes.of_str(if id >= 200 { entrance(id - 200) } else if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
+    let b = std.bytes.of_str(if id >= 300 { departure(id - 300) } else if id >= 200 { entrance(id - 200) } else if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
     if b.len() > out.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
     b.len().to_u32()

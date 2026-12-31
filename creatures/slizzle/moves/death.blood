@@ -1,0 +1,44 @@
+/// How a fire snake leaves the world when he is beaten: he burns down. Where his body lay the fire flares once, embers go up
+/// in the heat and go out, and what is left sinks to the ground as glowing ash and dies there. Drawn like his entrance
+/// (birth.blood) with the ribbons of play/look.blood.
+namespace slizzle_moves
+
+/// The embers and the ash. Each is a short streak along its way.
+const ASH_V: str = """
+#version 300 es
+precision highp float;
+uniform mat4 lens;
+// Where he was, from the camera, and how high the picture is at one metre; the seconds since he was beaten; how high he was
+// above the ground; his number.
+uniform vec4 heart, when; uniform vec3 tint;
+out float vK; out float vA; out float vZ; flat out float vHot; flat out vec3 vC;
+float n0(vec4 h){ return h.x*40.; }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 at(float s,vec4 h){
+  // They begin all over where he lay: a flat heap as wide as his coils.
+  float a=h.x*6.2832, r=.75*sqrt(h.y); vec3 p=vec3(cos(a)*r,-when.z+.08+.5*h.z*(1.-h.y),sin(a)*r);
+  if(h.w>.45){
+    // Embers: the heat lifts them and turns them, and the air slows them.
+    float slow=(1.-exp(-1.4*s))/1.4, turn=a+s*(1.5+2.*h.z); p.xz+=vec2(cos(turn),sin(turn))*(.25+.9*h.z)*slow; p.y+=mix(1.2,5.5,h.z*h.z)*slow+.08*sin(s*6.+n0(h));
+  } else {
+    // Ash: thrown out a little, it sinks and stays on the ground.
+    float out_=(1.-exp(-3.*s))*(.5+1.6*h.z); p.xz+=vec2(cos(a),sin(a))*out_; p.y=max(-when.z+.03,p.y+1.2*h.z*s-1.6*s*s);
+  }
+  return p;
+}
+void main(){
+  int c=gl_VertexID; vec2 k=vec2(c==1||c==3?1.:-1.,c>1?1.:0.); vK=k.x; float n=float(gl_InstanceID)+when.w; vec4 h=vec4(hash(vec2(n,1.)),hash(vec2(n,2.)),hash(vec2(n,3.)),hash(vec2(n,4.)));
+  float s=when.x, back=.07*(1.-k.y);
+  // One that lies still is a short upright streak, so that it is seen until it has gone out.
+  vec3 now=at(s,h), was=at(max(0.,s-.03),h), p=at(max(0.,s-back),h); if(distance(now,was)<.002){ p=now+vec3(0.,.05*k.y,0.); was=now-vec3(0.,.05,0.); }
+  vec3 way=now-was; p+=heart.xyz; float d=length(p);
+  float life=smoothstep(0.,.08+.25*h.y,s)*exp(-s*mix(.9,2.2,h.y))*(1.-smoothstep(1.9,2.4,s))*(.7+.3*sin(s*(6.+9.*h.z)+n));
+  float wide=mix(.014,.04,h.z), w=max(wide,1.4*d/heart.w); vA=life*min(1.,wide/w*2.)*(.5+.5*k.y);
+  // Yellow while the fire flares, his own colour after, and dark red before they go out.
+  float young=exp(-s*2.2); vHot=.05+.25*young; vC=mix(mix(mix(tint,vec3(1.,.30,.05),.5),vec3(1.,.6,.15),young),vec3(.7,.09,.02),smoothstep(.5,1.8,s)*(h.w>.45?h.x:1.));
+  p+=normalize(cross(way,p)+1e-5)*k.x*w*.5; gl_Position=lens*vec4(p,1.); vZ=gl_Position.w; if(life<.01) gl_Position=vec4(2.,2.,2.,1.);
+}
+"""
+
+/// The vertex shader of his departure.
+pub fn death_shader() -> str { ASH_V }
