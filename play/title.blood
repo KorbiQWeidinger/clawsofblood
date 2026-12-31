@@ -1,8 +1,22 @@
 /// The title screen, where your own Hoozap looks at you, and the journey from there to the place he is born at.
 namespace play
 
-/// Where he is on the title: over the mist at the edge of the glade a visit starts in, or on the ground below, if he has no wings.
-pub const STAGE_AT: [f64; 3] = [0.0, 9.4, 24.0]
+/// Where he is on the title, with what is beautiful there behind him: over the mist before a great tree and a waterfall, or on
+/// the ground of his own biome, if he has no wings.
+const PERCHES: [Spot; 4] = [
+    Spot { x: 66.1, y: 12.5, z: -37.0, yaw: 3.14159 },
+    Spot { x: 66.1, y: 9.0, z: -56.0, yaw: 3.14159 },
+    Spot { x: 1208.57, y: 2.05, z: -168.69, yaw: 4.24 },
+    Spot { x: -139.0, y: 18.78, z: 1278.55, yaw: 3.32 },
+]
+pub fn stage(b: hoozap_moves.Bird) -> Spot {
+    if !walks(b) { return PERCHES[0] }
+    match if border.OPEN { home_of(family_of(b.form)) } else { border.VOLTWOOD } {
+        border.CORALMERE => PERCHES[2],
+        border.CINDERSCAR => PERCHES[3],
+        _ => PERCHES[1],
+    }
+}
 
 /// Seconds: his way in from the mist.
 pub const SWOOP: f32 = 1.9
@@ -10,9 +24,6 @@ pub const SWOOP: f32 = 1.9
 /// The camera keeps further away from a larger form.
 priv fn large(id: u64) -> f32 { std.hot.try_with_box<Flight, f32>(id) { f => f.bird.body().large } ?? 1.0 }
 
-/// For somebody without wings, in metres: how far ahead the rim of the glade is looked for, and how far below it he begins.
-const RIM: f64 = 24.0
-const BELOW: f64 = 3.5
 /// How far away the camera is and how far below his middle it looks, so that he lies in the middle of the drop, both for each
 /// metre his middle is above the ground.
 const FRONT: f32 = 6.4
@@ -23,34 +34,26 @@ const SEEN: f32 = 0.50
 /// The same for the whole picture: an upright one shows more above and below.
 priv fn seen(aspect: f32) -> f32 { SEEN / std.f32.clamp(aspect, 0.3, 1.0) }
 
-/// Somebody without wings on the title: he comes over the rim of the glade, crawls up to the camera and stays there on the
-/// ground. `left` is how much of his way is still ahead of him, from 1 to 0.
-priv fn Flight.enters(mut f: Flight, left: f32, lower: f32, dt: f32) {
+/// Somebody without wings on the title: he rests on the ground.
+priv fn Flight.rests(mut f: Flight, dt: f32) {
+    let at = stage(f.bird)
     let stand = f.bird.body().stand().to_f64()
-    let (x, z) = (STAGE_AT[0], STAGE_AT[2])
-    f.floor.near(x, z)
-    let firm = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z).high.to_f64()
-    let rim = 4.0
-    while rim < RIM && f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + rim).some { rim += 0.5 }
-    let way = (rim + 1.5) * left.to_f64()
-    let here = f.floor.at(f.wood.above, x, STAGE_AT[1].to_f32(), z + way)
-    let over = hoozap_moves.smooth((rim - 1.5).to_f32(), (rim + 1.5).to_f32(), way.to_f32()).to_f64()
-    let was = f.bird.z
-    f.bird.x = x
-    f.bird.y = (if here.some { here.high.to_f64() } else { firm }) + stand - BELOW * over
-    f.bird.z = z + way
-    f.below = [if here.some { here.high } else { firm.to_f32() }, 0.0, 0.0]
-    f.bird.yaw = 0.0
-    f.bird.speed = if dt > 0.0 { std.f32.min((was - f.bird.z).abs().to_f32() / dt, 9.0) } else { 0.0 }
+    f.floor.near(at.x, at.z)
+    let here = f.floor.at(f.wood.above, at.x, at.y.to_f32(), at.z)
+    let firm = if here.some { here.high.to_f64() } else { at.y - stand }
+    f.bird.x = at.x
+    f.bird.y = firm + stand
+    f.bird.z = at.z
+    f.below = [firm.to_f32(), 0.0, 0.0]
+    f.bird.yaw = at.yaw
+    f.bird.speed = 0.0
     f.limbs.trail(mut f.bird, dt)
     f.limbs.pose(mut f.pose, f.bird)
-    // The camera looks at where he will be.
-    f.bird.y = firm + stand * (1.0 - lower).to_f64()
-    f.bird.z = z
+    f.bird.y = firm + stand * (1.0 - LOWER).to_f64()
 }
 
 /// Your creature on the title, `t` seconds after he set out: he comes out of the mist with great beats of his wings, brakes in
-/// front of the camera and stays. Who has no wings comes over the ground. Below 0 there is nobody yet. `calm` is for people
+/// front of the camera and stays. Who has no wings rests on the ground. Below 0 there is nobody yet. `calm` is for people
 /// who asked for less motion.
 @export("play_title")
 pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
@@ -62,7 +65,7 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
         if !walks(f.bird) { return false }
         f.aspect = aspect
         f.swing = 0.0
-        f.enters(left * left, LOWER, std.f32.clamp(dt, 0.0, 0.05))
+        f.rests(std.f32.clamp(dt, 0.0, 0.05))
         true
     }
     if on_foot is .Some(true) {
@@ -80,10 +83,11 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     }
     let brake = hoozap_moves.smooth(0.55, 0.85, u) * (1.0 - hoozap_moves.smooth(SWOOP * 0.9, SWOOP + 0.9, t))
     let ok = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        f.bird.x = STAGE_AT[0]
-        f.bird.y = STAGE_AT[1]
-        f.bird.z = STAGE_AT[2]
-        f.bird.yaw = 0.0
+        let at = stage(f.bird)
+        f.bird.x = at.x
+        f.bird.y = at.y
+        f.bird.z = at.z
+        f.bird.yaw = at.yaw
         f.bird.speed = hoozap_moves.mix(8.0, 20.0, left) * f.bird.swift
         f.bird.bank = -0.9 * left * std.f32.sin(u * 5.5)
         f.bird.climb = -0.25 * left * (1.0 - brake) + 0.42 * brake
@@ -102,9 +106,11 @@ pub fn title(id: u64, t: f32, dt: f32, aspect: f32, calm: u32) -> u32 {
     // The camera is set by the place he comes to; only now is he moved back along his way.
     let near = 0.45 * brake
     let _ = std.hot.try_with_box_mut<Flight, bool>(id) { f =>
-        f.bird.x += (9.0 * left * left * std.f32.sin(u * 4.2)).to_f64()
+        let (s, c) = std.f32.sin_cos(f.bird.yaw)
+        let (side, back) = (9.0 * left * left * std.f32.sin(u * 4.2), 95.0 * left * left * left + 6.0 * left - near)
+        f.bird.x += (c * side - s * back).to_f64()
         f.bird.y += (7.0 * left * left - 0.35 * brake).to_f64()
-        f.bird.z += (95.0 * left * left * left + 6.0 * left - near).to_f64()
+        f.bird.z += (s * side + c * back).to_f64()
         true
     }
     1

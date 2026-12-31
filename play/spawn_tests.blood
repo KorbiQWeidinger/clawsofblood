@@ -60,23 +60,17 @@ test "the journey never goes backward and ends open" {
     assert ride(RIDE + OPEN, OPEN).open > 0.999
 }
 
-test "on the title whoever has no wings crawls up to the camera and rests on the ground" {
+test "on the title whoever has no wings rests on the ground" {
     for form in [6u32, 7, 8] {
         let id = start(0.0, 17.0, 34.0, 0.0, 1.6)
         become(id, form)
-        let last: f64 = 1.0e9
-        for i in 0..300u32 {
-            title(id, i.to_f32() / 60.0, 1.0 / 60.0, 1.6, 0)
-            let z = std.hot.try_with_box<Flight, f64>(id) { f => f.bird.z } ?? 0.0
-            assert z <= last && (i == 0 || last - z < 0.6)
-            last = z
-        }
+        for i in 0..300u32 { title(id, i.to_f32() / 60.0, 1.0 / 60.0, 1.6, 0) }
         let (feet, high, out) = std.hot.try_with_box_mut<Flight, (f32, f32, f32)>(id) { f =>
             ((f.bird.y - f.bird.body().stand().to_f64()).to_f32(), f.floor.at(f.wood.above, f.bird.x, f.bird.y.to_f32(), f.bird.z).high, f.limbs.snake.out)
         } ?? (9.0, 0.0, 9.0)
         end(id)
         // On the ground, and coiled up.
-        assert last == STAGE_AT[2] && (feet - high).abs() < 0.02 && out < 0.05
+        assert (feet - high).abs() < 0.02 && out < 0.05
     }
 }
 

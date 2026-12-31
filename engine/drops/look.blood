@@ -82,9 +82,9 @@ vec3 behind(vec2 p){
   // A little smoke, so that the dark is a place and not a colour.
   float s=fbm(p*.55+vec2(time*.018,-time*.03)); k*=.55+.9*s; k+=(body+clears*.1)*.05*smoothstep(.42,.85,s)*exp(-.30*d);
   // Light that has gone through the drop lies on the ground behind it, in a net of bright lines.
-  vec2 q=p-vec2(1.55,2.95); q=vec2(q.x*.94+q.y*.34,q.y*.94-q.x*.34)/vec2(1.30,.42); float r=length(q);
+  vec2 q=p-vec2(1.05,2.72); q=vec2(q.x*.94+q.y*.34,q.y*.94-q.x*.34)/vec2(1.45,.40); float r=length(q);
   if(r<1.6){ vec2 f=vec2(q.x*2.1,q.y*1.2)+vec2(0.,time*.05); f+=.7*vec2(fbm(f*1.3+time*.06),fbm(f*1.3+7.-time*.05)); float net=pow(1.-abs(2.*ns(f*2.3)-1.),9.)+.6*pow(1.-abs(2.*ns(f*4.1+3.)-1.),12.);
-    k+=(body*.55+clears*.18)*(smoothstep(1.5,.1,r)*.34+net*smoothstep(1.3,.2,r)*.55+.5*exp(-r*r*14.))*(1.-.6*murk); }
+    k+=(body*.75+clears*.25)*(smoothstep(1.5,.1,r)*.34+net*smoothstep(1.3,.2,r)*.95+.5*exp(-r*r*14.))*(1.-.6*murk); }
   return k;
 }
 
@@ -104,6 +104,12 @@ vec3 inside(sampler2D tex, vec2 p, vec2 mid, vec3 n, vec4 l, float turned){
   vec2 q=(p-mid)*mix(1.,.94,turned)+n.xy*turned*(.30*rim+1.5*pow(rim,3.));
   vec2 u=l.xy+q*l.zw; u=abs(u); u=1.-abs(1.-u);
   return texture(tex,clamp(u,.001,.999)).rgb;
+}
+
+// How far the eye opens: wide for a forest at night, hardly for a sea in the sun.
+float eye(){
+  float sum=0.; for(int i=0;i<9;i++) sum+=dot(texture(live,clamp(lens.xy+vec2(i%3-1,i/3-1)*.55*lens.zw,.01,.99)).rgb,vec3(.3,.5,.2));
+  return mix(2.9,1.25,smoothstep(.10,.42,sum/9.));
 }
 
 void main(){
@@ -146,7 +152,7 @@ void main(){
     way+=dark*(6.+3.*swirl); way+=(1.-big)*3.;
     vec3 pass=exp(-(1.-c)*way*2.3); vec3 own=thick(normalize(mix(n,normalize(vec3(d/max(r,.01),-.55,sqrt(max(0.,1.-d*d/max(t.x,1e-4)))+.02)),held?smoothstep(.35,0.,p.y):0.)),.45,b,c);
     float cloudy=clamp(1.-exp(-way*.62),0.,1.), solid=max(smoothstep(.26,.56,rim),dark), root=held?smoothstep(.42,.0,p.y):0.;
-    seen=mix(seen,1.-pow(1.-min(seen,1.),vec3(2.9)),out_); vec3 in_=mix(seen*pass,own,mix(cloudy*.80*smoothstep(0.,.4,way),1.,max(root,solid*.96)*out_));
+    seen=mix(seen,1.-pow(1.-min(seen,1.),vec3(eye())),out_); vec3 in_=mix(seen*pass,own,mix(cloudy*.80*smoothstep(0.,.4,way),1.,max(root,solid*.96)*out_));
     if(held){
       float w=.235*pow(clamp(1.-p.y/.62,0.,1.),.8), e=point_(p), z2=clamp((p.x-.16*p.y)/max(w,.01),-1.,1.);
       vec3 horn=own*.22+vec3(.15,.125,.115)*(.12+1.0*max(0.,.55-.75*z2))*exp(-(1.-c)*1.6)*(.35+.65*smoothstep(.0,.35,p.y));
