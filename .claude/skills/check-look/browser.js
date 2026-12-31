@@ -20,7 +20,7 @@ exports.site = async (dist = 'dist') => {
     const reply = await page.goto(`http://127.0.0.1:${server.address().port}/${way && way.replace(/\/*$/, '/')}${query ? '?' + query : ''}#hold`);
     if (!reply.ok()) throw Error(`no page at /${way} in ${root}`);
     // Every page that can be held says so in its own hook.
-    const ready = `(typeof Inspect !== 'undefined' && Inspect.ready) || ['voltwood', 'flight'].some(k => window[k]?.ready)`;
+    const ready = `(typeof Inspect !== 'undefined' && Inspect.ready) || ['voltwood', 'coralmere', 'flight'].some(k => window[k]?.ready)`;
     await page.waitForFunction(ready, null, { timeout: 120000 }).catch(async () => { throw Error(`/${way} never got ready: ${await page.evaluate(() => document.getElementById('note')?.textContent)}`); });
     return page;
   };
