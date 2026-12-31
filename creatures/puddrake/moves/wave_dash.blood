@@ -65,15 +65,18 @@ pub fn Attack.wave_dash(a: Attack, l: Life) -> (u32, bool, math.Vec3, f32) {
     (1, false, push, stun)
 }
 
+/// How steeply its way leads up there.
+pub fn Attack.steep(a: Attack) -> f32 {
+    let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
+    std.f32.atan2(a.way.y + 4.0 * a.high * flat * (1.0 - 2.0 * a.flown(a.time)), std.f32.max(flat, 0.05))
+}
+
 /// It ducks, then shoots along its way like a jet, with its legs drawn in and its neck and tail stretched. `j[12]` makes it water.
-/// `melts` is how much of it is water, which may be left from the dash before.
-pub fn wave_dash_pose(mut j: [f32], a: Attack, foot: f32, melts: f32) {
+/// `melts` is how much of it is water, which may be left from the dash before, and `along` how steeply it points up.
+pub fn wave_dash_pose(mut j: [f32], a: Attack, foot: f32, melts: f32, along: f32) {
     let t = a.time
     let w = WAVE_DASH_FACTS.windup
     let duck = swell(0.0, w * 0.75, w + 0.06, t)
-    let s = a.flown(t)
-    let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
-    let along = std.f32.atan2(a.way.y + 4.0 * a.high * flat * (1.0 - 2.0 * s), std.f32.max(flat, 0.05))
     j[0] += -0.30 * duck * foot
     j[1] = mix(j[1], along, melts)
     j[5] = mix(j[5], 0.0, melts)
