@@ -174,7 +174,7 @@ The canyons of the stone creatures: `biomes/echospire/`. Its picture is `inspira
 | The land is one height for every place, cut from tables of stone. Every wall follows the same row of steps (`RIVER`, `BUTTE`), so one layer of stone runs through the whole land at one height. | `land.blood` |
 | One can walk from the rivers up to the high country: dry side canyons climb gently, and what is level hangs together. | `canyon_at`, test |
 | A bridge rests on the wall itself at both ends, and there is room below it. | `spans.blood`, test |
-| Geodes and shelters keep a free way out. | `place.blood`, test |
+| Geodes and shelters keep a free way out. | `place.blood` |
 | Water leaves a wall only where it comes down in a river. | `Spring`, test |
 | Rocks float only above large crystals, touch nothing, and can be stood on. The air rises in the light below them. | `place.blood`, tests |
 | What is drawn is what one stands on. | test |
@@ -186,6 +186,7 @@ How it is drawn (`draw.ts`): the sun takes its own picture of the land close by 
 - Far squares cut the walls at fewer steps (`RIVER_FAR`, `BUTTE_FAR`). Both lists must hold the first and the last step, or a hole opens.
 - The layers dip and change their tint from region to region (`region` in `shaders.blood`). The shape of the walls does not: its steps stay at one height.
 - Slopes take their light from the grid of the land (`Lean` in `tile.blood`), walls from their own faces. With one normal for each triangle, slopes looked like panes of glass.
+- The camera's place wraps every 4096 m. How often a picture repeats per metre, sideways, must be a whole number divided by 4096, or it jumps there.
 - The cracks of a wall are read only where they can be seen (`clear` and `worn`). Keep these two checks, they save most of the cost.
 - Only front faces are drawn. A tube woven the wrong way round shows its far inside and still looks like stone, as the bridges once did. A test looks after them.
 - Where the sun only grazes a wall, small bumps make hard dark patches. That is why the fine relief counts less there.

@@ -251,7 +251,7 @@ void main(){
     float stain=texture(uGrain,vec3(vW.x*.296875,vW.y*.0234375,vW.z*.296875)).a; rock=mix(rock,rock*vec3(.50,.42,.42),smoothstep(.55,.80,stain)*.55);
     // It breaks into upright blocks: large ones, and smaller ones where it is worn.
     vec3 flat0=normalize(vN), dx=dFdx(vW), dy=dFdy(vW); bool side=abs(flat0.x)>abs(flat0.z); vec2 at=side?vW.zy:vW.xy, ax=side?dx.zy:dx.xy, ay=side?dy.zy:dy.xy, bend=(wide.rg-.5)*.03+(side?.4:0.);
-    const vec2 LARGE=vec2(.0293,.0068), SMALL=vec2(.0410,.0742); vec2 p1=at*LARGE+bend, p2=at*SMALL+bend;
+    const vec2 LARGE=vec2(.029296875,.0068), SMALL=vec2(.041015625,.0742); vec2 p1=at*LARGE+bend, p2=at*SMALL+bend;
     float clear=smoothstep(330.,60.,dist)*smoothstep(.80,.50,flat0.y)*step(up,.99), worn=smoothstep(.40,.62,wide.b+(h.b-.5)*.2)*soft*step(up,.99);
     vec4 b1=vec4(.5), b2=b1; if(clear>0.) b1=textureGrad(uPlates,p1,ax*LARGE,ay*LARGE); if(worn>0.) b2=textureGrad(uPlates,p2,ax*SMALL,ay*SMALL);
     float split=max((1.-smoothstep(.0,mix(.012,.055,smoothstep(2.,16.,dist)),b1.r+(h.a-.5)*.016))*clear*(1.-.35*hand),(1.-smoothstep(.0,mix(.09,.035,hand),b2.r+(h.a-.5)*.03))*.6*worn);
@@ -313,7 +313,7 @@ void main(){
     if(vKind==1u){
       // It is cracked into blocks, each worn a little differently.
       vec3 dx=dFdx(vW), dy=dFdy(vW), m=abs(vN); vec2 p=vW.xy, ax=dx.xy, ay=dy.xy; if(m.y>max(m.x,m.z)){ p=vW.xz; ax=dx.xz; ay=dy.xz; } else if(m.x>m.z){ p=vW.zy; ax=dx.zy; ay=dy.zy; }
-      const vec2 K=vec2(.031,.036); vec4 b=textureGrad(uPlates,p*K+(g.rg-.5)*.02,ax*K,ay*K); float split=(1.-smoothstep(.0,.09,b.r+(h.a-.5)*.05))*soft;
+      const vec2 K=vec2(.031005859375,.035888671875); vec4 b=textureGrad(uPlates,p*K+(g.rg-.5)*.02,ax*K,ay*K); float split=(1.-smoothstep(.0,.09,b.r+(h.a-.5)*.05))*soft;
       alb*=(.80+.40*b.g)*(1.-.55*split); ao*=1.-.4*split; n=normalize(n+vec3(b.b-.5,0.,b.a-.5)*.45);
     }
     alb*=.62+.75*sat(.5+dab); alb=mix(alb,alb*vec3(.66,.52,.48),smoothstep(.55,.8,h.a)*.6);
