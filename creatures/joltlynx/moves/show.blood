@@ -1,0 +1,304 @@
+/// The moves one by one, for the page that shows them: each is done again and again by a fixed player. The page asks for a
+/// move by its number, lets time pass, and reads how the body is placed, what its joints do and where the lightning is.
+namespace joltlynx_moves
+
+/// What `see` writes. First how it is placed:
+///     0 metres to a unit of the mesh   1 turned to its left, seen from the picture   2 how high its soles are   3 eyes shut   4 charge
+///     5 speed   6 metres above the ground   7 how fast it rises   8 on: 0 ground, 1 leaping, 2 a trunk   9, 10 where it is
+///     11 which way the picture looks   12 the height of the ground   13 to 15 free
+/// From `POSED` on the pose, then its own attacks and the ball, see `Strikes.show`; the trunk, its middle, radius and top; how many
+/// parts the shared attacks have and how many crystals there are; the parts, as `Attack.show` of Hoozap's moves writes them; and the
+/// crystals, as his `Target.show` does. Heights are seen from the middle of the picture's ground, places from below the lynx, turned so
+/// that the picture looks along +z. All of this is mirrored in moves.ts.
+const POSED: u64 = 16
+const OWN: u64 = 52
+const TREE: u64 = OWN + 2 * SHOWN + ORB_SHOWN
+const COUNTS: u64 = TREE + 4
+const LENT: u64 = COUNTS + 2
+const GEMS: u64 = LENT + hoozap_moves.RECORDS * hoozap_moves.SHOWN
+const SEEN: u64 = GEMS + 3 * hoozap_moves.TARGET
+
+/// The moves, numbered as in moves.ts. An attack is its own number and `ATTACKS`.
+const STAND_STILL: u32 = 0
+const WALKS: u32 = 1
+const RUNS: u32 = 2
+const LEAPS: u32 = 3
+const CLIMBS: u32 = 4
+const ATTACKS: u32 = 100
+
+@derive(Copy)
+pub struct Show {
+    which: u32 = 0
+    time: f32 = 0.0
+    pub lynx: Lynx = Lynx {}
+    pub pose: Pose = Pose {}
+    pub strikes: Strikes = Strikes {}
+    tree: Trunk = Trunk {}
+    gems: [hoozap_moves.Target; 3] = [hoozap_moves.Target {}; 3]
+    many: u64 = 0
+    /// Counts the rounds of an attack.
+    rounds: u32 = 0
+    view: f32 = 0.0
+    high: f32 = 0.0
+}
+
+/// What the player does in move `which`, `t` seconds into it.
+priv fn part(which: u32, t: f32) -> Wish {
+    match which {
+        WALKS => Wish { go: 0.45, aim: 0.3 * std.f32.sin(t * 0.5) },
+        RUNS => Wish { go: 1.0, aim: 0.45 * std.f32.sin(t * 0.8) },
+        LEAPS => Wish { go: 0.85, leap: if t % 2.2 > 1.1 && t % 2.2 < 1.2 { 1.0 } else { 0.0 } },
+        CLIMBS => if t < 1.0 { Wish { go: 0.9 } } else if t < 2.9 { Wish { climb: 1.0 } } else if t < 3.9 { Wish { climb: 0.3, turn: 0.7 } } else if t < 4.7 { Wish { climb: -0.8 } } else if t < 4.9 { Wish {} } else { Wish { leap: if t < 5.0 { 1.0 } else { 0.0 }, go: if t < 6.8 { 0.6 } else { 0.0 }, aim: 2.2 } },
+        _ => Wish {},
+    }
+}
+/// How long a round of a move lasts that begins anew at its first place, and how long an attack waits in it.
+priv fn round_of(which: u32) -> f32 {
+    if which < ATTACKS { return if which == CLIMBS { 7.6 } else { 1.0e9 } }
+    match which - ATTACKS {
+        TAIL_ORB => 6.5,
+        BRANCH_POUNCE => 3.0,
+        hoozap_moves.STATIC_SHIELD => 6.0,
+        _ => 2.9,
+    }
+}
+const BEGINS: f32 = 0.8
+
+pub fn Show.new(which: u32) -> Show {
+    let s = Show { which }
+    s.set()
+    if which < ATTACKS && which != CLIMBS { for _ in 0..90 { s.go(1.0 / 60.0) } }
+    s.time = 0.0
+    s
+}
+
+/// Puts everything where a round begins.
+priv fn Show.set(mut s: Show) {
+    s.time = 0.0
+    if s.which < CLIMBS { return }
+    let old = s.pose.clock
+    s.lynx = Lynx {}
+    s.pose = Pose { clock: old }
+    s.strikes = Strikes { count: s.strikes.count }
+    s.view = 0.0
+    s.many = 0
+    if s.which == CLIMBS {
+        s.tree = Trunk { x: 0.0, z: -5.4, wide: 0.75, top: 14.0 }
+        s.high = 0.0
+        return
+    }
+    let kind = s.which - ATTACKS
+    // The second pounce comes from a tree.
+    let perched = kind == BRANCH_POUNCE && s.rounds % 2 == 1
+    if kind == BRANCH_POUNCE { s.tree = Trunk { x: 0.0, z: if perched { 0.615 } else { 3.2 }, wide: 0.75, top: 14.0 } }
+    if perched {
+        s.lynx = Lynx { y: 3.2, yaw: std.f32.PI, on: .Trunk, tip: 1.0 }
+        s.pose = Pose { clock: old, foot: 0.0, hang: 1.0, was: .Trunk }
+    }
+    s.high = s.wanted()
+    match kind {
+        hoozap_moves.SHOCK => {
+            s.gem(2.4, -2.6)
+            s.gem(-3.4, -0.6)
+        }
+        hoozap_moves.CHAIN_LIGHTNING => {
+            s.gem(-0.4, -4.4)
+            s.gem(1.9, -6.2)
+            s.gem(-1.0, -8.0)
+        }
+        SPARK_CLAWS => s.gem(0.5, -6.6),
+        BRANCH_POUNCE => s.gem(0.0, if perched { -8.5 } else { -6.0 }),
+        TAIL_ORB => s.gem(0.4, -13.0),
+        hoozap_moves.STATIC_SHIELD => s.gem(1.0, -5.0),
+        _ => s.gem(0.4, -5.6),
+    }
+}
+priv fn Show.gem(mut s: Show, x: f64, z: f64) {
+    let t = hoozap_moves.Target.at((s.many + 1).to_u32(), [x, 0.95, z], math.Vec3.X, 0.0, 0.0)
+    t.life.wide = 0.5
+    s.gems[s.many] = t
+    s.many += 1
+}
+
+/// The height the picture looks at: it follows a climb, but not a leap.
+priv fn Show.wanted(s: Show) -> f32 { if s.which == LEAPS { 0.0 } else { s.lynx.y.to_f32() * 0.8 } }
+
+pub fn Show.go(mut s: Show, dt: f32) {
+    let left = std.f32.clamp(dt, 0.0, 0.1)
+    while left > 1.0e-6 {
+        let t = std.f32.min(left, 1.0 / 60.0)
+        let wish = part(s.which, s.time)
+        let near = Around { trunk: s.tree }
+        // It never tires here.
+        s.lynx.stamina = 1.0
+        if s.which >= ATTACKS { s.fight(near, t) } else { s.lynx.step(wish, near, t) }
+        s.pose.follow(s.lynx, s.strikes, t)
+        s.time += t
+        if s.time > round_of(s.which) {
+            s.rounds += 1
+            s.set()
+        }
+        if s.which < CLIMBS { s.view += wrapped(s.lynx.yaw - s.view) * ease(1.6, t) }
+        s.high += (s.wanted() - s.high) * ease(6.0, t)
+        left -= t
+    }
+}
+
+/// One attack in each round.
+priv fn Show.fight(mut s: Show, near: Around, dt: f32) {
+    let kind = s.which - ATTACKS
+    let before = s.time
+    let lives = [s.gems[0].life, s.gems[1].life, s.gems[2].life]
+    if before < BEGINS && before + dt >= BEGINS {
+        // The page shows how it looks when it hits.
+        for _ in 0..200 {
+            let l = s.lynx
+            let k = s.strikes
+            if !k.begin(kind, mut l, Wish {}, lives[0..s.many], 100.0) { break }
+            let good = match kind {
+                SPARK_CLAWS => k.now.finds == (1u32 << CLAWS) - 1,
+                BRANCH_POUNCE => !k.now.missed,
+                TAIL_ORB => dice(k.now.mark, 1, 0) < 0.9,
+                hoozap_moves.SHOCK => hoozap_moves.dice(k.shared.now.mark, 1) < 0.7 && hoozap_moves.dice(k.shared.now.mark, 2) < 0.7,
+                hoozap_moves.CHAIN_LIGHTNING => !k.shared.now.missed && k.shared.now.finds == 3,
+                _ => !k.shared.now.missed,
+            }
+            if good {
+                s.strikes = k
+                s.lynx = l
+                break
+            }
+            s.strikes.count += 1
+        }
+    }
+    // Somebody walks toward the ball that waits.
+    if kind == TAIL_ORB && before > 2.6 && s.strikes.orb.waits() { s.gems[0].carry(0.0, 0.0, (3.2 * dt).to_f64()) }
+    // Somebody attacks the shield.
+    if kind == hoozap_moves.STATIC_SHIELD && before < 3.0 && before + dt >= 3.0 {
+        let g = s.gems[0].life
+        let (_, back) = s.strikes.shield.meet(s.strikes.count + 4096, 20, 1, hoozap_moves.Bird { x: g.x, y: g.y, z: g.z })
+        s.gems[0].lose(back)
+    }
+    let left = s.strikes.step(mut s.lynx, near, dt)
+    s.lynx.step(Wish {}, near, left)
+    for i in 0..s.many {
+        s.gems[i].step(dt)
+        match s.strikes.strike(mut s.gems[i].life) {
+            .Hit { hurt, push: _, stun: _ } => {
+                s.gems[i].lost = hurt
+                s.gems[i].hit = 0.0
+            }
+            .Missed => { s.gems[i].missed = 0.0 }
+            .Nothing => {}
+        }
+    }
+}
+
+pub fn Show.write(s: Show, mut out: [f32]) {
+    let l = s.lynx
+    let sees: [f32; 16] = [
+        UNIT, -wrapped(l.yaw + l.twist - s.view), l.y.to_f32() - s.high, s.pose.blink, s.pose.charge, if l.on == .Trunk { l.rise.abs() } else { l.speed },
+        l.y.to_f32(), l.rise, match l.on { .Ground => 0.0, .Leap => 1.0, .Trunk => 2.0 }, (l.x % 4096.0).to_f32(), (l.z % 4096.0).to_f32(), s.view,
+        -s.high, 0.0, 0.0, 0.0,
+    ]
+    for i in 0..16 { out[i] = sees[i] }
+    for i in 0..JOINTS { out[POSED + i] = s.pose.joints[i] }
+    let h = s.high.to_f64()
+    s.strikes.show(l.x, h, l.z, mut out, OWN)
+    let tree: [f32; 4] = [(s.tree.x - l.x).to_f32(), (s.tree.z - l.z).to_f32(), s.tree.wide, s.tree.top - s.high]
+    for i in 0..4 { out[TREE + i] = tree[i] }
+    // Hoozap's attacks are seen from the middle of whoever uses them.
+    let b = l.as_bird()
+    let n = s.strikes.shared.show(b, mut out, LENT).to_u64()
+    if s.strikes.shield.seen() {
+        s.strikes.shield.show(b, 0.0, mut out, LENT + n * hoozap_moves.SHOWN)
+        n += 1
+    }
+    let up = (b.y - h).to_f32()
+    let turn = Turning.new(s.view)
+    for i in 0..n {
+        let o = LENT + i * hoozap_moves.SHOWN
+        out[o + 1] += up
+        out[o + 4] += up
+        for k in 0..3 { out[o + 24 + k] = if k == 1 { up } else { 0.0 } }
+        for at in [o, o + 3, o + 6, o + 13] { turn.at(mut out, at, at + 2) }
+    }
+    out[COUNTS] = n.to_f32()
+    out[COUNTS + 1] = s.many.to_f32()
+    for i in 0..s.many {
+        let o = GEMS + i * hoozap_moves.TARGET
+        s.gems[i].show(l.x, h, l.z, mut out, o)
+        turn.at(mut out, o, o + 2)
+    }
+    for at in [OWN + 4, OWN + 7, OWN + 10, OWN + SHOWN + 4, OWN + SHOWN + 7, OWN + SHOWN + 10, OWN + 2 * SHOWN + 4, OWN + 2 * SHOWN + 7] { turn.at(mut out, at, at + 2) }
+    turn.at(mut out, TREE, TREE + 1)
+}
+/// Turns places of the world into the picture.
+@derive(Copy)
+priv struct Turning { sin: f32, cos: f32 }
+priv fn Turning.new(view: f32) -> Turning {
+    let (sin, cos) = std.f32.sin_cos(view)
+    Turning { sin, cos }
+}
+priv fn Turning.at(t: Turning, mut out: [f32], i: u64, k: u64) {
+    let x = out[i]
+    let z = out[k]
+    out[i] = -(x * t.cos + z * t.sin)
+    out[k] = x * t.sin - z * t.cos
+}
+
+/// Starts to show move `which`. Returns a handle, 0 when there is no such move or no room.
+@export("joltlynx_moves_start")
+pub fn start(which: u32) -> u64 {
+    if which > CLIMBS && (which < ATTACKS || !has(which - ATTACKS)) { return 0 }
+    match std.hot.try_box_new(Show.new(which)) {
+        .Ok(h) => h,
+        .Err(_) => 0,
+    }
+}
+@export("joltlynx_moves_end")
+pub fn end(id: u64) { std.hot.box_drop<Show>(id) }
+
+/// Lets `dt` seconds pass, at most a tenth of one.
+@export("joltlynx_moves_go")
+pub fn go(id: u64, dt: f32) -> u32 {
+    std.hot.try_with_box_mut<Show, u32>(id) { s =>
+        s.go(dt)
+        1u32
+    } ?? 0
+}
+
+/// Writes how it looks right now, see `POSED`.
+@export("joltlynx_moves_see")
+pub fn see(id: u64, mut out: [f32]) -> u32 {
+    if out.len() < SEEN { return 0 }
+    let .Some(s) = std.hot.try_with_box<Show, Show>(id) { s => s } else { return 0 }
+    s.write(mut out)
+    1
+}
+
+/// The attack at place `i` of its book, 0 behind the last one, and the name of an attack, copied into `out`: for the page's list.
+@export("joltlynx_moves_attack")
+pub fn attack(i: u32) -> u32 { if i.to_u64() < ALL.len() { ALL[i.to_u64()] } else { 0 } }
+@export("joltlynx_moves_title")
+pub fn title_text(kind: u32, mut out: [u8]) -> u32 { copy(title(kind), mut out) }
+/// Copies half `id` of the programs in spark.blood into `out` and returns its length, or 0. From 10 on it is Hoozap's lightning.
+@export("joltlynx_moves_shader")
+pub fn shader_text(id: u32, mut out: [u8]) -> u32 { copy(if id >= 10 { hoozap_moves.bolt_shader(id - 10) } else { spark_shader(id) }, mut out) }
+priv fn copy(text: str, mut out: [u8]) -> u32 {
+    let b = std.bytes.of_str(text)
+    if b.len() > out.len() { return 0 }
+    for i in 0..b.len() { out[i] = b[i] }
+    b.len().to_u32()
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("joltlynx_moves_root")
+pub fn root(flag: u32) -> u32 {
+    if flag != 0x0b1d { return 0 }
+    let nums: [f32; 1] = [0.0]
+    let text: [u8; 1] = [0]
+    let id = start(0)
+    end(start(1))
+    go(id, 0.0) + see(id, mut nums) + attack(0) + title_text(0, mut text) + shader_text(0, mut text)
+}

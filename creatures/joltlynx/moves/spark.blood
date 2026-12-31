@@ -1,0 +1,182 @@
+/// The lightning of its own attacks, and the piece of forest that its moves are shown on, as GLSL.
+///
+/// All of it is made in the vertex shader from the corner's number and the seconds since the attack began; nothing is kept
+/// between two pictures. spark.ts says what is drawn when. Places are in metres, seen from below the lynx, which looks along +z.
+/// The attacks it shares with Hoozap are drawn by his creatures/hoozap/moves/bolt.blood.
+namespace joltlynx_moves
+
+const HEAD: str = """
+#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 lens; uniform vec3 eye; uniform float clock;
+// Its own light: what becomes of green and of blue in it.
+uniform vec4 dye[2];
+float sat(float x){ return clamp(x,0.,1.); }
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+vec3 zap(vec3 c){ float w=min(c.r,min(c.g,c.b)); return max(vec3(0.),w+vec3(c.r-w,0.,0.)+(c.g-w)*dye[0].xyz+(c.b-w)*dye[1].xyz); }
+"""
+
+const PLACE_V: str = """
+// `what` 0 is a round piece of the forest's floor at the height `high`, 1 the trunk `tree`: its middle, radius and top. `at` is where
+// the lynx is and which way the picture is turned.
+uniform int what; uniform float high; uniform vec4 at, tree;
+out vec3 vW; out vec2 vG; out float vFar;
+const int AROUND=96, RINGS=56, UPS=48;
+vec2 ground(vec2 p){ return at.xy+vec2(-p.x*at.w+p.y*at.z,-p.x*at.z-p.y*at.w); }
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; ivec2 k=ivec2(id%AROUND,id/AROUND)+ivec2(c==1||c==2||c==4?1:0,c==2||c==4||c==5?1:0); float a=6.2832*float(k.x%AROUND)/float(AROUND);
+  if(what==0){
+    float t=float(k.y)/float(RINGS), r=(26.-9.*min(high,0.))*t*(.30+.70*t); vec2 p=vec2(sin(a),cos(a))*r; vG=ground(p); vFar=t;
+    // Under its feet the floor is level, between them and the edge a little uneven.
+    float y=-(.05*vn(vG*2.3)+.12*(1.-smoothstep(.30,.60,vn(vG*.6))))*smoothstep(.7,3.,r); vW=vec3(p.x,high+y,p.y);
+  } else {
+    float t=float(k.y)/float(UPS), y=mix(high-.15,tree.w,t), up=y-high, root=exp(-max(up,0.)*2.6), rib=sin(a*7.+1.3*sin(a*3.)+up*.35)*.5+.5;
+    float r=tree.z*(1.-.018*up)-.050*rib*(1.-root)+root*tree.z*(.28+.30*pow(sin(a*3.+.6)*.5+.5,2.))*step(0.,up+1.)-.02*vn(vec2(a*9.,up*2.));
+    vG=vec2(a,up); vFar=t; vW=vec3(tree.x+sin(a)*r,y,tree.y+cos(a)*r);
+  }
+  gl_Position=lens*vec4(vW,1.);
+}
+"""
+
+const PLACE_F: str = """
+uniform int what; uniform float high; uniform vec4 tree;
+// The light on the ground of the ball that waits or of a burst: its place, and how bright.
+uniform vec4 lamp;
+in vec3 vW; in vec2 vG; in float vFar; out vec4 o;
+void main(){
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW))), V=normalize(eye-vW); if(dot(n,V)<0.) n=-n; vec3 c; float fade=1.;
+  const vec3 KEY=vec3(-.45,.80,.38);
+  if(what==0){
+    // Moss in soft cushions, with dark earth and a few pale leaves between them.
+    float moss=smoothstep(.22,.52,vn(vG*2.1)*.55+vn(vG*5.3)*.45), fine=vn(vG*19.)*.6+vn(vG*43.)*.4; n=normalize(n+vec3(vn(vG*11.)-.5,0.,vn(vG*11.+7.)-.5)*.7);
+    float lit=.5+.5*dot(n,normalize(KEY)); c=mix(vec3(.085,.075,.070),mix(vec3(.050,.105,.090),vec3(.185,.285,.170),lit*lit),moss)*(.55+.80*fine);
+    vec2 i=floor(vG*2.6), f=fract(vG*2.6)-.5; float h=hash(i), w=h*6.28; vec2 q=mat2(cos(w),sin(w),-sin(w),cos(w))*(f-(vec2(hash(i+3.),hash(i+9.))-.5)*.5); float leaf=step(.72,h)*smoothstep(.02,-.02,length(q*vec2(1.,2.6))-.17); c=mix(c,vec3(.300,.215,.085)*(.6+.6*fine),leaf*.8);
+    float s=.42; vec2 body=vec2(vW.x,vW.z+.15); c*=1.-.55*exp(-(body.x*body.x*2.2+body.y*body.y*.8)/(s*s))*exp(-max(0.,-high)*1.6);
+    if(tree.z>0.) c*=1.-.6*exp(-max(length(vW.xz-tree.xy)-tree.z*1.2,0.)*2.2);
+    fade=smoothstep(1.,.50,vFar);
+  } else {
+    float grain=vn(vec2(vG.x*15.,vG.y*1.1))*.55+vn(vec2(vG.x*38.,vG.y*3.2))*.45, moss=smoothstep(.58,.80,vn(vec2(vG.x*2.5,vG.y*.9))+.35*exp(-vG.y*.8)); n=normalize(n+vec3(grain-.5)*.35);
+    float lit=.5+.5*dot(n,normalize(KEY)); c=mix(vec3(.040,.036,.042),vec3(.205,.160,.130),lit*lit)*(.45+1.0*grain); c=mix(c,vec3(.085,.135,.085)*(.5+lit),moss*.75);
+    // Lightning has marked it: thin lines run up the bark, as on the trees of Voltwood.
+    float line=abs(fract(vG.x*.4775+.16*sin(vG.y*1.1)+.05*sin(vG.y*4.3))-.5); c+=zap(vec3(.06,.42,.55))*smoothstep(.012,.0,line)*(.55+.35*sin(clock*1.3-vG.y*1.7));
+    c+=vec3(.10,.20,.23)*pow(1.-sat(dot(n,V)),3.); fade=smoothstep(1.,.72,vFar);
+  }
+  if(lamp.w>0.){ vec3 d=lamp.xyz-vW; float l=length(d); c+=zap(vec3(.10,.55,.75))*lamp.w*sat(dot(n,d/l)*.7+.3)/(1.+l*l*1.6); }
+  o=vec4(c*fade,fade);
+}
+"""
+
+const SPARK_V: str = """
+// An attack, see `Strikes.show`: two of its own with 20 numbers each, and the ball with 12. `what` says what is drawn: 0 the claws,
+// 1 a pounce, 2 the ball, 3 what is around it and its burst.
+uniform float S[20]; uniform float O[12]; uniform int what; uniform float thin;
+out vec2 vK; out float vA; out vec3 vN; out vec3 vP; flat out int vKind;
+#define TIME S[1]
+#define WINDUP S[2]
+#define MARK S[3]
+#define FROM vec3(S[4],S[5],S[6])
+#define NOW vec3(S[7],S[8],S[9])
+#define WAY vec3(S[10],S[11],S[12])
+#define FLIES S[13]
+#define FAR S[15]
+#define LEAPS S[17]
+const float PI=3.14159;
+vec3 rnd3(float a,float b){ return vec3(hash(vec2(a,b)),hash(vec2(a+17.,b+3.)),hash(vec2(a+5.,b+29.)))*2.-1.; }
+vec3 jag(float x,float s){ vec3 v=vec3(0.); float a=1.; for(int i=0;i<3;i++){ float k=floor(x); v+=mix(rnd3(k,s+float(i)*7.),rnd3(k+1.,s+float(i)*7.),x-k)*a; a*=.5; x*=2.4; } return v; }
+// Sets this corner of a ribbon that runs through `p` along `go`, `wide` metres of white core.
+void ribbon(vec3 p,vec3 go,float wide,float side,float bright){
+  vec3 q=p-eye; float d=length(q); wide=max(wide,d*thin); vKind=0; vK=vec2(side,0.); vA=bright; gl_Position=lens*vec4(p+normalize(cross(go,q)+1e-6)*side*wide*4.,1.);
+}
+// A spark that flies off from `p` along `g`, `age` seconds old and `live` long.
+void spark(vec3 p,vec3 g,float age,float live,vec2 k){
+  if(age<0.||age>live){ vA=0.; return; }
+  p+=g*(1.-exp(-age*5.))/5.+vec3(0.,-3.2,0.)*age*age; float d=length(p-eye), w=max(.012,d*thin), l=max(.14*(1.-age/live),w*1.5); vec3 fly=normalize(g*exp(-age*5.)+vec3(0.,-6.4,0.)*age);
+  vKind=1; vK=k; vA=1.-age/live; gl_Position=lens*vec4(p+normalize(cross(fly,p-eye))*k.x*w+fly*k.y*l,1.);
+}
+// Mirrored in spark_claws.blood: claw `i`, `x` seconds after it left. Each flies its own bow, and one that misses goes past.
+bool finds(int i){ return (int(S[14]+.5)>>i&1)==1; }
+vec3 claw(int i,float x,vec3 u,vec3 v){
+  float side=i==1?1.:-1., s=min(x/FLIES,1.), more=max(0.,x-FLIES)/FLIES, w=6.2832*hash(vec2(float(i),MARK)); vec3 a=FROM+WAY*.35+u*side*.16+v*(.22-.06*float(i)), b=NOW+(finds(i)||S[19]>.5?vec3(0.):(u*cos(w)+v*abs(sin(w)))*1.3), bow=(u*side*(i==2?.25:.55)+v*(i==2?.70:.22))*min(FAR*.10,1.2);
+  return mix(a,b,s)+bow*sin(PI*s)+(b-a-bow*PI)*more;
+}
+// Mirrored in branch_pounce.blood: the way of the middle of its body, `s` from 0 to 1.
+vec3 leap(float s){ return FROM+WAY*FAR*s+vec3(0.,S[16]*s+4.*S[18]*s*(1.-s),0.); }
+void main(){
+  int id=gl_VertexID/6, c=gl_VertexID%6; vec2 k=vec2(c==1||c==2||c==4?1.:-1.,c==2||c==4||c==5?1.:-1.); vec3 UP=vec3(0.,1.,0.); vK=k; vA=0.; vN=vec3(0.); vP=vec3(0.); vKind=0; gl_Position=vec4(2.,2.,2.,1.);
+  if(what==0){
+    // For each of three claws: 14 pieces of a bent blade, a second and a third one beside it, 2 trails of 22 pieces, and 26 sparks.
+    vec3 u=normalize(cross(WAY,UP)+vec3(1e-5,0.,0.)), v=cross(u,WAY); int i=id/112, j=id%112; float x=TIME-WINDUP-.09*float(i); bool ends=finds(i)||S[19]>.5; if(x<0.) return;
+    float late=ends?0.:.22, gone=smoothstep(FLIES+late*.3,FLIES+late+.03,x), side=i==1?1.:-1.;
+    vec3 p=claw(i,x,u,v), go=normalize(claw(i,x+.01,u,v)-claw(i,x-.01+.01*step(x,.01),u,v));
+    // The blade stands askew, as a paw strikes from above to the other side.
+    float tilt=i==2?.15:.62*side; vec3 a=normalize(v*cos(tilt)+u*sin(tilt)), b=normalize(cross(go,a)); a=cross(b,go);
+    if(j<42){ if(gone>=1.) return; int n=j/14; float t=(float(j%14)+k.y*.5+.5)/14.*2.-1., off=(float(n)-1.)*.15, size=(n==1?.46:.34)*smoothstep(0.,.08,x);
+      #define BLADE(T) (p+a*(T)*size+b*off-go*((T)*(T)*size*.85+abs(off)*.9))
+      ribbon(BLADE(t),BLADE(t+.05)-BLADE(t-.05),.040*(1.-t*t)*(n==1?1.2:.8)+.002,k.x,(1.-gone)*(1.-.5*t*t)); return; }
+    if(j<86){ int n=(j-42)/22; float t=(float((j-42)%22)+k.y*.5+.5)/22., back=.16, s=MARK+float(i)*9.+float(n)*31.+floor(TIME*22.)*3.; if(x-back>FLIES+late) return;
+      #define TRAIL(T) (claw(i,clamp(x-back*(T),0.,FLIES+late),u,v)+jag((T)*7.,s)*.10*smoothstep(0.,.25,(T))+a*(n==0?.18:-.18)*(1.-(T)))
+      ribbon(TRAIL(t),TRAIL(t+.03)-TRAIL(t-.03),.012*(1.-.6*t),k.x,(1.-t)*(1.-t)*.9*(1.-smoothstep(FLIES+late,FLIES+late+back,x))); return; }
+    if(!ends) return; float f=float(j); vec3 dir=normalize(rnd3(f,MARK+float(i)*5.)-go*.6+UP*.3); spark(claw(i,FLIES,u,v),dir*mix(3.,9.,hash(vec2(f,MARK))),x-FLIES,.20+.30*hash(vec2(f,MARK+2.)),k); return;
+  }
+  if(what==1){
+    // Six bolts of 60 pieces along its way, a ring of 48 where it leaves, and 90 sparks at both ends.
+    float x=TIME-WINDUP, s=sat(x/LEAPS); if(x<0.) return; float fade=1.-smoothstep(LEAPS*.6,LEAPS+.42,x);
+    if(id<360){ if(fade<=0.) return; int n=id/60; float t=(float(id%60)+k.y*.5+.5)/60., q=MARK+float(n)*17.+floor(TIME*17.)*5., f=float(n), w=f*1.047+t*4.; vec3 u=normalize(cross(WAY,UP)), off=(u*cos(w)*.30+UP*(sin(w)*.24-.05));
+      #define TRACE(T) (leap((T)*s)+off*smoothstep(0.,.10,(T))*(1.-.45*(T))+jag((T)*FAR*s*1.5,q)*.17*smoothstep(0.,.05,(T))*smoothstep(1.02,.9,(T)))
+      // As it dies it breaks into pieces, first where it began.
+      float there=step(1.-fade,.15+.6*hash(vec2(floor(t*16.),f+MARK))+.35*t)*step(n<2?.0:.35,hash(vec2(f,floor(TIME*17.)))); ribbon(TRACE(t),TRACE(t+.012)-TRACE(t-.012),(n<2?.022:.012),k.x,fade*there*mix(.30,1.,t)*(n<2?1.:.8)); return; }
+    if(id<408){ float a=6.2832*(float(id-360)+k.y*.5+.5)/48., r=.25+1.5*(1.-exp(-x*8.)), q=MARK+floor(TIME*20.)*3.; bool bark=S[19]>.5; vec3 m=FROM-(bark?WAY*.12:vec3(0.,.38,0.)), u=normalize(cross(WAY,UP)), v=bark?UP:WAY;
+      #define RING(A) (m+(u*cos(A)+v*sin(A))*(r+.10*jag(fract((A)/6.2832)*20.,q).x))
+      ribbon(RING(a),RING(a+.05)-RING(a-.05),.016,k.x,exp(-x*7.)*.9); return; }
+    float f=float(id), last=step(.55,hash(vec2(f,MARK+1.))); vec3 g=normalize(rnd3(f,MARK+5.)*vec3(1.,.6,1.)+UP*.5-WAY*(last>.5?-.6:.5))*mix(2.,6.,hash(vec2(f,MARK+7.))); spark((last>.5?leap(1.):FROM)-vec3(0.,.35,0.),g,x-last*LEAPS,.22+.35*hash(vec2(f,MARK)),k); return;
+  }
+  // The ball: it flies in an arc and then hangs there, breathing.
+  float t=O[1], fly=sat(t/O[2]), boom=O[10]; vec3 at=vec3(O[4],O[5],O[6]), m=mix(vec3(O[7],O[8],O[9]),at,fly)+UP*(1.3*4.*fly*(1.-fly)+.05*sin(clock*2.3)*step(1.,fly)); float r=(.15+.012*sin(clock*9.)+.03*sat((.6-O[11])/.6))*smoothstep(0.,.35,O[11]+.1);
+  if(what==2){
+    // A solid ball of 32 by 16 pieces.
+    if(boom>=0.||id>=512) return; float w=6.2832*(float(id%32)+k.x*.5+.5)/32., h=PI*(float(id/32)+k.y*.5+.5)/16.; vec3 n=vec3(sin(h)*cos(w),cos(h),sin(h)*sin(w)); vN=n; vP=m+n*r-eye; vKind=3; vA=1.; gl_Position=lens*vec4(m+n*r,1.); return;
+  }
+  // Its glow, 8 bolts of 14 pieces from it to the ground and round it, a ring of 96 as far as it reaches, and what bursts out of it: a shell of 512 pieces, 14 rays of 16 and 60 sparks.
+  if(id<1){ if(boom>=0.) return; vec3 z=normalize(eye-m), X=normalize(cross(UP,z)), Y=cross(z,X); vKind=4; vA=.9; vK=k; gl_Position=lens*vec4(m+(X*k.x+Y*k.y)*r*4.6,1.); return; }
+  if(id<113){ if(boom>=0.||fly<.2) return; int n=(id-1)/14; float f=float(n), T=(float((id-1)%14)+k.y*.5+.5)/14., beat=floor(clock*13.+f*.37), q=f*13.+beat*5.+O[3]; if(hash(vec2(f,beat))>.55) return; vec3 d=normalize(rnd3(f,q)); bool down=n<4&&fly>=1.; vec3 e=down?vec3(m.x+d.x*.9,m.y-.50,m.z+d.z*.9):m+d*r*2.6;
+    #define ARC(T) (mix(m+d*r*.9,e,(T))+jag((T)*4.,q)*.09*smoothstep(0.,.2,(T))*smoothstep(1.1,.8,(T)))
+    ribbon(ARC(T),ARC(T+.04)-ARC(T-.04),.010,k.x,.95-.4*T); return; }
+  if(id<209){ if(fly<1.||boom>=0.) return; float a=6.2832*(float(id-113)+k.y*.5+.5)/96., R=1.8*(1.-exp(-(t-O[2])*5.)); vec3 g=vec3(at.x,at.y-.50,at.z);
+    #define ROUND(A) (g+vec3(cos(A),0.,sin(A))*(R+.03*sin((A)*9.+clock*3.)))
+    float dash=smoothstep(-.2,.5,sin(a*12.+clock*2.)); ribbon(ROUND(a),ROUND(a+.05)-ROUND(a-.05),.009,k.x,(.20+.35*dash)*smoothstep(0.,1.2,O[11])); return; }
+  if(boom<0.) return; float R=2.8*(1.-exp(-boom*13.)), live=exp(-boom*6.5);
+  if(id<721){ int j=id-209; float w=6.2832*(float(j%32)+k.x*.5+.5)/32., h=PI*(float(j/32)+k.y*.5+.5)/16.; vec3 n=vec3(sin(h)*cos(w),cos(h),sin(h)*sin(w)); vN=n; vP=at+n*R-eye; vKind=2; vA=live*smoothstep(.0,.03,boom); gl_Position=lens*vec4(at+n*R,1.); return; }
+  if(id<945){ int j=id-721; float f=float(j/16), T=(float(j%16)+k.y*.5+.5)/16., q=f*7.+floor(clock*19.)*3.+O[3]; if(hash(vec2(f,q))<.25) return; vec3 d=normalize(rnd3(f,O[3]+3.)*vec3(1.,.8,1.));
+    #define RAY(T) (at+d*R*1.12*(T)+jag((T)*5.,q)*.24*smoothstep(0.,.25,(T)))
+    ribbon(RAY(T),RAY(T+.03)-RAY(T-.03),.024*(1.-.7*T),k.x,live*1.1); return; }
+  float f=float(id); spark(at,normalize(rnd3(f,O[3]+9.)+UP*.25)*mix(4.,12.,hash(vec2(f,O[3]))),boom,.25+.45*hash(vec2(f,O[3]+1.)),k);
+}
+"""
+
+const SPARK_F: str = """
+in vec2 vK; in float vA; in vec3 vN; in vec3 vP; flat in int vKind; out vec4 o;
+void main(){
+  if(vA<=.002) discard; float a=abs(vK.x);
+  if(vKind==0){ float g=1.-a; o=vec4((zap(vec3(.80,.97,1.))*smoothstep(.27,.13,a)*1.5+zap(vec3(.05,.60,.90))*g*g*g*.95)*vA,1.); return; }
+  if(vKind==1){ float g=(1.-a)*(1.-vK.y*vK.y); o=vec4((zap(vec3(.10,.70,.95))+.7*g*g)*g*vA*1.4,1.); return; }
+  if(vKind==4){ float r=length(vK); if(r>1.) discard; float g=1.-r; o=vec4(zap(vec3(.10,.72,1.))*g*g*g*.8*vA,1.); return; }
+  float nv=abs(dot(normalize(vN),normalize(vP)));
+  if(vKind==2){ vec3 q=vN*5.; float n=abs(sin(q.x*2.1+sin(q.y*3.+clock*9.)*1.3)+sin(q.z*2.7+sin(q.x*2.3-clock*7.)*1.4)), vein=smoothstep(.16,.0,n), rim=1.-nv; o=vec4((zap(vec3(.04,.42,.70))*(rim*rim*rim*.9+.05)+zap(vec3(.25,.85,1.))*vein*.35*(.3+rim))*vA,1.); return; }
+  // The same ball as in its tail, see creatures/joltlynx/look/shaders.blood: a net of bright cells that wander over it.
+  vec3 q=normalize(vN)*2.6; float x=9.,y=9.; vec3 i=floor(q); for(int c=0;c<27;c++){ vec3 g=i+vec3(c%3-1,c/3%3-1,c/9-1), e=g+.5+.38*sin(clock*2.1+6.2832*vec3(hash(g.xy+g.z*7.),hash(g.yz+g.x*5.+31.),hash(g.zx+g.y*3.+57.)))-q; float d=dot(e,e); if(d<x){ y=x; x=d; } else if(d<y) y=d; }
+  float line=smoothstep(.20,.02,sqrt(y)-sqrt(x)); o=vec4(mix(zap(vec3(.09,.61,.85)),zap(vec3(.25,.80,1.)),nv)+zap(vec3(.80,.98,1.))*line*.65+zap(vec3(.05,.36,.5))*(1.-nv)*(1.-nv),1.);
+}
+"""
+
+/// The complete source of program half `id`: the place, then the lightning, each vertices first.
+pub fn spark_shader(id: u32) -> str {
+    match id {
+        0 => "$HEAD$PLACE_V",
+        1 => "$HEAD$PLACE_F",
+        2 => "$HEAD$SPARK_V",
+        3 => "$HEAD$SPARK_F",
+        _ => "",
+    }
+}

@@ -1,0 +1,104 @@
+/// Checks the built lynx and its packed form, which the shaders trust blindly.
+namespace joltlynx
+
+test "every vertex is finite, of a known material and part, has a direction and hangs on joints that exist" {
+    for form in 0..FORMS {
+        for detail in 0..3 {
+            let c = grow(form, detail)
+            for p in c.verts {
+                assert p.pos.x.abs() < 6.0 && p.pos.y.abs() < 6.0 && p.pos.z.abs() < 6.0
+                assert p.kind <= GLOW && p.part <= FEET
+                assert (p.normal.length_sq() - 1.0).abs() < 0.01
+                assert p.spot.x.abs() <= 2.0 && p.spot.y.abs() <= 2.0 && p.spot.z.abs() <= 2.0
+                assert p.pull.a < JOINTS && p.pull.b < JOINTS && p.pull.k >= 0.0 && p.pull.k <= 1.0
+            }
+        }
+    }
+}
+
+test "every index points at a vertex, three to a triangle" {
+    for form in 0..FORMS {
+        let c = grow(form, 0)
+        assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.index.len() / 3 < 90000
+        for i in c.index { assert c.verts[i.to_u64()].kind < ARC }
+        assert c.halo.len() % 3 == 0
+        for i in c.halo { assert c.verts[i.to_u64()].kind >= ARC }
+    }
+}
+
+test "the skin is closed, looks outward and is the same on both sides" {
+    for form in 0..FORMS {
+        let s = Skin.new(form)
+        let c = Mesh.new(0)
+        c.skin(s, 0.040)
+        let right: u64 = 0
+        let left: u64 = 0
+        let off: u64 = 0
+        for p in c.verts {
+            if s.off(p.pos).abs() > 0.04 { off += 1 }
+            if p.pos.x > 0.0 { right += 1 }
+            if p.pos.x < 0.0 { left += 1 }
+        }
+        assert off * 100 < c.verts.len() && right == left
+        // In a closed skin the triangles, each with the volume below it, add up to that of the body, whatever its middle.
+        let inside: f32 = 0.0
+        let moved: f32 = 0.0
+        for i in 0..c.index.len() / 3 {
+            let a = c.verts[c.index[i * 3].to_u64()]
+            let b = c.verts[c.index[i * 3 + 1].to_u64()]
+            let d = c.verts[c.index[i * 3 + 2].to_u64()]
+            let n = b.pos.sub(a.pos).cross(d.pos.sub(a.pos))
+            let m: f32 = if n.dot(a.normal.add(b.normal).add(d.normal)) < 0.0 { -1.0 } else { 1.0 }
+            inside += a.pos.dot(n) * m / 6.0
+            moved += a.pos.add(v3(3.0, 5.0, 7.0)).dot(n) * m / 6.0
+        }
+        assert inside > 1.0 && (inside - moved).abs() < 0.02 * inside
+    }
+}
+
+test "at rest nothing moves" {
+    let still: [f32; 36] = [0.0; 36]
+    for form in 0..FORMS {
+        let at = plan(form).joints()
+        let all = pose(form, still, 0.0)
+        for i in 0..JOINTS {
+            let d = all[i].of(at[i]).distance(at[i])
+            assert d < 0.08
+            assert all[i].q.w.abs() > 0.998
+        }
+    }
+}
+
+test "a lynx that breathes and turns its head keeps its feet where they are" {
+    let r: [f32; 36] = [0.0; 36]
+    r[0] = -0.12
+    r[1] = 0.10
+    r[10] = 0.5
+    r[14] = 0.3
+    for form in 0..FORMS {
+        let at = plan(form).joints()
+        for i in 0..20 {
+            let all = pose(form, r, i.to_f32() * 0.37)
+            for foot in [FORELEG + 2, FORELEG + 5, HINDLEG + 2, HINDLEG + 5] { assert all[foot].of(at[foot]).distance(at[foot]) < 0.03 }
+        }
+    }
+}
+
+test "looks are as rare as the table says, and colours follow from the number" {
+    let seen: [u64; 5] = [0; 5]
+    for seed in 1..200001 { seen[kind_of(seed)] += 1 }
+    for k in 1..5 {
+        let want = 200000.0 / ONE_IN[k].to_f32()
+        assert (seen[k].to_f32() - want).abs() < 0.25 * want
+    }
+    assert traits_of(4821) == traits_of(4821) && traits_of(4821) != traits_of(0) && traits_of(0)[0] == 1.0
+}
+
+test "a buffer that is too small is refused, and every shader is there" {
+    let words: [u32; 8] = [0; 8]
+    let counts: [u32; 3] = [0; 3]
+    assert build_form(0, 2, mut words, mut counts) == 0 && counts[0] > 0
+    let text: Vec<u8> = Vec.filled(65536, 0u8)
+    for id in 0u32..5 { assert shader_text(id, mut text) > 100 }
+    assert shader_text(9, mut text) == 0
+}

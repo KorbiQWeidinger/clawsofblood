@@ -1,0 +1,104 @@
+/// Tail Orb, a shot of higher levels: it flicks the ball of lightning out of its tail. The ball flies to the closest one in front of
+/// it, or a few steps ahead, and waits there. Whoever comes close sets it off: it hurts and paralyzes everybody around.
+///
+/// A new ball grows in the tail at once. Only one waits at a time: a new one takes the place of the old one.
+namespace joltlynx_moves
+
+/// How far ahead it lies when nobody is there, and how high above the soles, in metres.
+const ORB_AHEAD: f32 = 6.0
+const ORB_HIGH: f32 = 0.55
+/// How long it flies and how high its arc is, how long it waits, and how long it bursts. In seconds and metres.
+const ORB_FLIES: f32 = 0.45
+const ORB_ARC: f32 = 1.3
+pub const ORB_WAITS: f32 = 12.0
+const ORB_BURSTS: f32 = 0.12
+const ORB_FADES: f32 = 0.7
+/// Who comes this close sets it off, and who is this close then is hit. Both from the edge of whoever it is.
+pub const ORB_NEAR: f32 = 1.8
+pub const ORB_WIDE: f32 = 2.8
+const ORB_STUN: f32 = 1.0
+pub const ORB_FACTS: hoozap_moves.Facts = hoozap_moves.Facts { place: hoozap_moves.SHOT, level: 5, cost: 0.20, hurt: 24, reach: 9.0, windup: 0.26, busy: 0.50, lasts: 1.2 }
+
+@derive(Copy)
+pub struct Orb {
+    pub mark: u64 = 0
+    /// Seconds since it left the tail, and when it was set off, below 0 when it was not.
+    pub time: f32 = 1000.0
+    pub burst: f32 = -1.0
+    from: [f64; 3] = [0.0; 3]
+    pub at: [f64; 3] = [0.0; 3]
+    might: f32 = 1.0
+    /// Whom it has hit already.
+    told: [u32; 6] = [0; 6]
+}
+
+fn throw(base: Attack, l: Lynx, lives: [hoozap_moves.Life], room: f32) -> Attack {
+    let a = base
+    // On a trunk it falls behind it.
+    let ahead = if l.on == .Trunk { a.way.scale(-1.0) } else { a.way }
+    a.far = std.f32.min(ORB_AHEAD, std.f32.max(room - 0.5, 0.5))
+    a.now = [l.x + (ahead.x * a.far).to_f64(), l.y + ORB_HIGH.to_f64(), l.z + (ahead.z * a.far).to_f64()]
+    a.way = ahead
+    if nearest(lives, a.from, ahead, std.f32.min(ORB_FACTS.reach, room), SIGHT) is .Some(i) {
+        a.aimed = lives[i].who
+        a.now = [lives[i].x, lives[i].y, lives[i].z]
+    }
+    a
+}
+/// Where the ball in its tail is.
+pub fn Lynx.ball(l: Lynx) -> [f64; 3] {
+    let way = l.way()
+    [l.x - (way.x * 0.55).to_f64(), l.y + 0.95, l.z - (way.z * 0.55).to_f64()]
+}
+/// The ball leaves the tail.
+fn Attack.let_go(a: Attack, l: Lynx) -> Orb { Orb { mark: a.mark, time: a.time - ORB_FACTS.windup, from: l.ball(), at: a.now, might: a.might } }
+
+fn Orb.wait(mut o: Orb, dt: f32) { o.time = std.f32.min(o.time + dt, 1000.0) }
+/// Whether it lies there and can be set off.
+pub fn Orb.waits(o: Orb) -> bool { o.burst < 0.0 && o.time >= ORB_FLIES && o.time < ORB_FLIES + ORB_WAITS }
+pub fn Orb.seen(o: Orb) -> bool { if o.burst < 0.0 { o.time < ORB_FLIES + ORB_WAITS } else { o.time < o.burst + ORB_FADES } }
+
+fn Orb.strike(mut o: Orb, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    if l.health <= 0 || !o.seen() { return .Nothing }
+    let to = between(o.at, [l.x, l.y, l.z])
+    let far = to.length() - l.wide
+    // Whoever is not there right now, as Hoozap in his jump, can't set it off.
+    if o.waits() && far < ORB_NEAR && l.evade < 1.0 { o.burst = o.time }
+    if o.burst < 0.0 || o.time > o.burst + ORB_BURSTS || far > ORB_WIDE { return .Nothing }
+    let free: Option<u64> = .None
+    for i in 0..o.told.len() {
+        if o.told[i] == l.who { return .Nothing }
+        if o.told[i] == 0 && free is .None { free = .Some(i) }
+    }
+    let .Some(i) = free else { return .Nothing }
+    o.told[i] = l.who
+    let way = if to.length() > 0.05 { to.scale(1.0 / to.length()) } else { math.Vec3.Y }
+    if l.evade >= 1.0 || dice(o.mark, l.who, 0) >= chance(TAIL_ORB, hoozap_moves.Life { go: STILL, ..l }, way, 0.0) { return .Missed }
+    lose(mut l, std.f32.round(ORB_FACTS.hurt.to_f32() * o.might).to_i32(), way.scale(4.0), ORB_STUN, o.mark)
+}
+
+/// 12 numbers, places seen from (x, y, z): 0 whether it is there   1 seconds since it left the tail   2 how long it flies   3 its number
+///     4 to 6 where it lies   7 to 9 where it left   10 seconds since it was set off, below 0 when it was not   11 seconds it still waits
+pub const ORB_SHOWN: u64 = 12
+fn Orb.show(o: Orb, x: f64, y: f64, z: f64, mut out: [f32], i: u64) {
+    let at = between([x, y, z], o.at)
+    let from = between([x, y, z], o.from)
+    let all: [f32; 12] = [
+        if o.seen() { 1.0 } else { 0.0 }, o.time, ORB_FLIES, (o.mark % 97).to_f32(), at.x, at.y, at.z, from.x, from.y, from.z,
+        if o.burst < 0.0 { -1.0 } else { o.time - o.burst }, ORB_FLIES + ORB_WAITS - o.time,
+    ]
+    for j in 0..ORB_SHOWN { out[i + j] = all[j] }
+}
+
+/// The body: the tail goes back and whips forward over it. How far the ball is out of it, is number 19: a new one grows at once.
+fn orb_pose(mut j: [f32; 36], t: f32, foot: f32) {
+    let w = ORB_FACTS.windup
+    let back = swell(0.0, w * 0.65, w, t)
+    let whip = swell(w * 0.75, w + 0.05, w + 0.40, t)
+    j[14] += -1.0 * back + 2.0 * whip
+    j[1] += (0.10 * back - 0.16 * whip) * foot
+    j[0] -= 0.12 * back * foot
+    j[9] += 0.16 * whip
+    j[27] = mix(j[27], 0.9, std.f32.max(back, whip))
+    j[19] = if t < w { 0.0 } else { 1.0 - smooth(w + 0.25, w + 0.85, t) }
+}

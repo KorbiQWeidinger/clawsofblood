@@ -57,10 +57,14 @@ type Form = {
 };
 
 /** Metres from the middle of the mesh down to the soles, in units of the mesh, by the name of the form. */
-const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29 };
+const SOLES: Record<string, number> = { hoozap: 1.36, hoovolt: 2.06, thunderhoo: 1.29, joltlynx: 1.5 };
 
 /** Forms whose shine also holds see-through cloud. It is laid over the picture, where the shine of the others is only added. */
 const VEILED = ['thunderhoo'];
+
+// A door a creature may have on top of Hoozap's:
+//   NAME_bones(stage, pose, 36, time, out, floats)  turns the pose, 28 numbers of `rig` and 8 of `feet`, into all of its joints and
+//     returns how many vec4 it wrote. The shaders get them as `bones`. For bodies with more joints than fit into `rig`.
 
 /** Makes a form ready. `wrap` is put behind the two halves of its program, see wrap.blood. */
 const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, string]): Promise<Form> => {
@@ -72,6 +76,12 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
   const own = (half: 0 | 1) => { const t = text(half); return wrap ? t.replace('void main(){', 'void body_(){') + wrap[half] : t; };
   // `mask` only marks how near his skin is.
   const bird = programOf(gl, own(0), own(1)), mask = programOf(gl, own(0), '#version 300 es\nprecision highp float;\nvoid main(){}'), sky = programOf(gl, text(2), text(3)), stretch = programOf(gl, text(2), text(4)), none = gl.createVertexArray();
+  const BONES = 512, jointy = `${name}_bones` in x, poseAt = room<Float32Array>(36 * 4), bonesAt = room<Float32Array>(BONES * 4);
+  const jointed = (s: Stance, time: number) => {
+    if (!jointy) return null;
+    new Float32Array(x.memory.buffer, poseAt, 36).set(s.subarray(Stance.rig, Stance.rig + 36));
+    const n = x[`${name}_bones`](0, poseAt, 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
+  };
   const grown = new Map<string, Shape>(), known = new Map<number, Float32Array>();
   const grow = (seed: number, detail = 0) => {
     const key = `${seed}:${detail}`; let it = grown.get(key); if (it) return it;
@@ -111,9 +121,9 @@ const Form = async (gl: WebGL2RenderingContext, name: string, wrap?: [string, st
     if (s[Stance.there] <= 0) return;
     // What shines on him goes out while he is all light.
     if (shine && s[Stance.heat] >= 1 && !VEILED.includes(name)) return;
-    const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24);
+    const it = grow(seed, more.detail), k = kin(seed), { U, up } = seen(l, s, k[0], more.tall ?? 1), rig = s.slice(Stance.rig, Stance.rig + 28); rig.set(up, 24); const joints = jointed(s, time);
     const wear = ({ p, u }: Program) => {
-    gl.useProgram(p); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
+    gl.useProgram(p); if (joints) gl.uniform4fv(u('bones'), joints); gl.uniform4fv(u('U'), U); gl.uniform4fv(u('kin'), k); gl.uniform3f(u('place'), 0, 0, 0); gl.uniform4f(u('burst'), 0, 0, 0, 0);
     gl.uniform1i(u('only'), more.part ?? -1); gl.uniform1f(u('pose'), 0); gl.uniform1f(u('life'), 1); gl.uniform1f(u('fold'), s[Stance.fold]);
     gl.uniform4fv(u('rig'), rig); gl.uniform4fv(u('feet'), s.subarray(Stance.feet, Stance.feet + 8)); gl.uniform3fv(u('turn'), s.subarray(Stance.head, Stance.head + 3)); gl.uniform2f(u('gaze'), 0, 0);
     gl.uniform3f(u('pulse'), time, s[Stance.charge], s[Stance.blink]); gl.uniform1f(u('surge'), more.surge ?? s[Stance.charge]); gl.uniform4f(u('evolve'), s[Stance.there], s[Stance.heat], more.old ? 1 : 0, time); gl.uniform1f(u('aura'), more.aura ?? 0); gl.uniform1f(u('soles'), SOLES[name]);

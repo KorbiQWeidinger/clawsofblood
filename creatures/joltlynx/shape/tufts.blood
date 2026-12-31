@@ -1,0 +1,189 @@
+/// What stands out from the skin: the ruff, the locks on chest, elbows and tail, the ears with their tufts, and the two prongs of
+/// the tail.
+///
+/// Fur is never drawn as strands. The skin itself has a soft painted coat, and only where the outline should be rough stand
+/// a few broad locks: solid leaves that are wide at the root and pointed at the end.
+namespace joltlynx
+
+/// What colour a lock has: the gold of the back, dark like its stripes, or cream like the belly. Mirrored in `look/shaders.blood`.
+const GOLD: f32 = 0.0
+const DARK: f32 = 0.5
+const CREAM: f32 = 1.0
+
+/// A lock bends from `a` past `b` to its tip `d`. `face` is the side one looks at, `wide` half its width, `thick` half its thickness.
+@derive(Copy)
+priv struct Lock { a: math.Vec3, b: math.Vec3, d: math.Vec3, wide: f32, thick: f32, face: math.Vec3 }
+
+priv fn Mesh.lock(mut c: Mesh, part: u8, l: Lock, m: f32, colour: f32, seed: f32, pull: Pull) {
+    let rows = c.pick(9, 5, 3)
+    let wide = c.pick(10, 6, 4)
+    let first = c.verts.len().to_u32()
+    for i in 0..=rows {
+        let t = i.to_f32() / rows.to_f32()
+        let p = bezier(l.a, l.b, l.d, t)
+        let ahead = unit3(bezier(l.a, l.b, l.d, std.f32.min(1.0, t + 0.05)).sub(bezier(l.a, l.b, l.d, std.f32.max(0.0, t - 0.05))))
+        let side = unit3(ahead.cross(l.face))
+        let up = side.cross(ahead)
+        // Broadest a little way out, then a long point.
+        let w = (0.72 + 0.28 * step01(0.0, 0.32, t)) * std.f32.pow(1.0 - t, 0.72) + 0.004
+        for k in 0..=wide {
+            let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+            let at = p.add(side.scale(cs * w * l.wide)).add(up.scale(sn * w * l.thick))
+            let n = side.scale(cs * l.thick / l.wide).add(up.scale(sn))
+            let _ = c.vertex(Vertex { pos: mirrored(at, m), normal: mirrored(n, m), spot: v3(t, cs, sn), kind: LOCK, part, seed, leaf: [t * t, colour], pull })
+        }
+    }
+    c.net(first, rows, wide)
+}
+
+/// The ruff that frames the face, longest at the corners of the jaw: root and tip, how wide, and its colour.
+const RUFF: [[f32; 8]; 9] = [
+    // The back row, dark and a little longer, and the front row over it.
+    [0.44, 1.32, 0.58, 0.95, 1.11, 0.36, 0.168, 0.5], [0.44, 1.14, 0.60, 0.90, 0.77, 0.43, 0.179, 0.5], [0.38, 0.98, 0.66, 0.70, 0.49, 0.56, 0.168, 0.5],
+    [0.46, 1.38, 0.66, 0.87, 1.31, 0.49, 0.134, 0.0], [0.48, 1.25, 0.72, 0.94, 1.02, 0.55, 0.162, 0.0], [0.45, 1.11, 0.77, 0.84, 0.72, 0.62, 0.168, 0.0],
+    [0.38, 1.00, 0.84, 0.60, 0.55, 0.75, 0.162, 1.0], [0.26, 0.93, 0.92, 0.37, 0.54, 0.88, 0.140, 1.0], [0.10, 0.90, 0.96, 0.13, 0.58, 0.93, 0.118, 1.0],
+]
+/// Locks that lie on the chest, points down: x, height and how long.
+const BIB: [[f32; 3]; 3] = [[0.32, 0.56, 0.36], [0.17, 0.62, 0.34], [0.0, 0.66, 0.28]]
+
+pub fn Mesh.tufts(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let head = Pull { a: SKULL, b: SKULL }
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for i in 0..RUFF.len() {
+            let r = RUFF[i]
+            let a = v3(r[0], r[1], r[2])
+            let d = v3(r[3], r[4], r[5])
+            // Out first, then down.
+            let b = v3(mix(a.x, d.x, 0.72), mix(a.y, d.y, 0.36), mix(a.z, d.z, 0.40))
+            c.lock(HEAD, Lock { a, b, d, wide: r[6], thick: 0.055, face: unit3(v3(0.38, 0.10, 1.0)) }, m, r[7], 0.1 * i.to_f32(), head)
+        }
+        // Behind the elbow, and at the bend of the hind leg.
+        let e = along(p.fore, 1.9).0
+        c.lock(FEET, Lock { a: e.add(v3(0.0, 0.10, -0.08)), b: e.add(v3(0.01, 0.02, -0.25)), d: e.add(v3(0.0, -0.20, -0.34)), wide: 0.10, thick: 0.07, face: math.Vec3.X }, m, GOLD, 0.3, Pull { a: FORELEG + side * 3, b: FORELEG + 1 + side * 3, k: 0.5 })
+        let h = along(p.hind, 3.0).0
+        c.lock(FEET, Lock { a: h.add(v3(0.0, 0.10, -0.03)), b: h.add(v3(0.01, 0.06, -0.19)), d: h.add(v3(0.0, -0.10, -0.30)), wide: 0.085, thick: 0.06, face: math.Vec3.X }, m, GOLD, 0.4, Pull { a: HINDLEG + 1 + side * 3, b: HINDLEG + 1 + side * 3 })
+        // The sides of the tail, below the prongs.
+        for i in 0..3 {
+            let u = 1.9 - 0.62 * i.to_f32()
+            let (at, fat) = along(p.spine, u)
+            let ahead = unit3(along(p.spine, u - 0.1).0.sub(along(p.spine, u + 0.1).0))
+            let out = unit3(v3(0.9, 0.0, 0.0).add(ahead.cross(math.Vec3.X).scale(0.5 - 0.5 * i.to_f32())))
+            let a = at.add(out.scale(fat * 0.55))
+            c.lock(TAIL, Lock { a, b: a.add(out.scale(0.12)).add(ahead.scale(0.15)), d: a.add(out.scale(0.17)).add(ahead.scale(0.40)), wide: 0.125, thick: 0.06, face: unit3(ahead.cross(out)) }, m, if i == 1 { DARK } else { GOLD }, 0.2 * i.to_f32(), p.on_spine(u))
+        }
+    }
+    for i in 0..BIB.len() {
+        let x = BIB[i][0]
+        let y = BIB[i][1]
+        let long = BIB[i][2]
+        let (a, n) = s.land(v3(x, y, 1.0 - x * 0.6))
+        let (d, _) = s.land(v3(x * 1.15, y - long, 0.95 - x * 0.6))
+        for side in 0..(if x == 0.0 { 1u64 } else { 2 }) {
+            c.lock(BODY, Lock { a: a.sub(n.scale(0.03)), b: a.lerp(d, 0.55).add(n.scale(0.085)), d: d.add(n.scale(0.055)), wide: 0.130, thick: 0.045, face: n }, if side == 0 { 1.0 } else { -1.0 }, CREAM, 0.7, Pull { a: NECK_LOW, b: CHEST, k: 0.5 })
+        }
+    }
+    // Along the back of the tail, points up its way, so that its outline is not a pipe.
+    for i in 0..3 {
+        let u = 3.1 - 0.75 * i.to_f32()
+        let (at, fat) = along(p.spine, u)
+        let ahead = unit3(along(p.spine, u - 0.1).0.sub(along(p.spine, u + 0.1).0))
+        let out = math.Vec3.X.cross(ahead)
+        for flip in 0..2 {
+            let o = out.scale(if flip == 0 { 1.0 } else { -1.0 })
+            let a = at.add(o.scale(fat * 0.50))
+            c.lock(TAIL, Lock { a, b: a.add(o.scale(0.11)).add(ahead.scale(0.14)), d: a.add(o.scale(0.14)).add(ahead.scale(0.42)), wide: 0.135, thick: 0.06, face: math.Vec3.X }, 1.0, GOLD, 0.15 * i.to_f32() + 0.4, p.on_spine(u))
+        }
+    }
+}
+
+/// The right ear: the way up, to its outer edge, and the way it is open to.
+priv fn ear_axes() -> (math.Vec3, math.Vec3, math.Vec3) {
+    let up = unit3(v3(0.30, 1.0, -0.10))
+    let open = v3(0.30, 0.0, 1.0)
+    let open = unit3(open.sub(up.scale(open.dot(up))))
+    (up, up.cross(open), open)
+}
+
+/// A place on the ear: `t` from the root to the tip, `x` across it from -1 to 1, `f` 1 on the inner face and -1 on the outer one.
+priv fn ear_place(p: Plan, f: f32, t: f32, x: f32) -> math.Vec3 {
+    let (up, out, open) = ear_axes()
+    // Full below, pointed above.
+    let half = p.ear_wide * std.f32.pow(sat(1.0 - t), 0.62) * (0.86 + 0.30 * std.f32.sin(std.f32.min(t * 1.5, 1.0) * std.f32.PI))
+    let deep = half * 0.78 * (1.0 - x * x)
+    let shell = 0.030 * std.f32.sqrt(sat(1.0 - x * x)) + 0.006
+    vec(p.ear).add(up.scale(p.ear_long * t - 0.16)).add(out.scale(x * half + 0.10 * t * t)).add(open.scale(0.10 - deep + (if f > 0.0 { shell } else { -shell * 1.6 }) - 0.10 * t * t))
+}
+
+/// Large pointed ears like shells, open to the front, with pale fur inside. A dark tuft stands on the tip of each, and light on that.
+pub fn Mesh.ears(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    let root = vec(p.ear)
+    let (up, out, open) = ear_axes()
+    let long = p.ear_long
+    let rows = c.pick(14, 8, 5)
+    let wide = c.pick(16, 10, 6)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let ear = EAR + side
+        for face in 0..2 {
+            let f: f32 = if face == 0 { 1.0 } else { -1.0 }
+            let first = c.verts.len().to_u32()
+            for i in 0..=rows {
+                let t = i.to_f32() / rows.to_f32()
+                for k in 0..=wide {
+                    let x = k.to_f32() / wide.to_f32() * 2.0 - 1.0
+                    let e: f32 = 0.02
+                    let t_ = std.f32.clamp(t, e, 1.0 - e * 2.0)
+                    let x_ = std.f32.clamp(x, -1.0 + e, 1.0 - e)
+                    let n = ear_place(p, f, t_, x_ + e).sub(ear_place(p, f, t_, x_ - e)).cross(ear_place(p, f, t_ + e, x_).sub(ear_place(p, f, t_ - e, x_))).scale(f)
+                    let _ = c.vertex(Vertex { pos: mirrored(ear_place(p, f, t, x), m), normal: mirrored(n, m), spot: v3(t, x, f), kind: EAR_SHELL, part: HEAD, seed: 0.5, pull: Pull { a: SKULL, b: ear, k: step01(0.05, 0.40, t) } })
+                }
+            }
+            c.net(first, rows, wide)
+        }
+        let on = Pull { a: ear, b: ear }
+        // Pale fur in the shell: three locks from its inner edge.
+        for i in 0..3 {
+            let k = i.to_f32()
+            let a = root.add(up.scale(-0.02 + 0.05 * k)).add(out.scale(-0.13 + 0.09 * k)).add(open.scale(-0.02))
+            c.lock(HEAD, Lock { a, b: a.add(up.scale(0.22)).add(out.scale(0.03 * k)).add(open.scale(0.10)), d: a.add(up.scale(0.48 - 0.07 * k)).add(out.scale(0.07 + 0.03 * k)).add(open.scale(0.01)), wide: 0.075, thick: 0.03, face: open }, m, CREAM, 0.6, Pull { a: SKULL, b: ear, k: 0.6 })
+        }
+        // The tuft: two dark locks that part a little.
+        let tip = root.add(up.scale(long - 0.16)).add(out.scale(0.10)).add(open.scale(-0.02))
+        for i in 0..2 {
+            let k: f32 = if i == 0 { -1.0 } else { 1.0 }
+            let a = tip.sub(up.scale(0.24))
+            let d = tip.add(up.scale(0.17)).add(out.scale(k * 0.055))
+            c.lock(HEAD, Lock { a, b: a.add(up.scale(0.18)).add(out.scale(k * 0.045)), d, wide: 0.080, thick: 0.05, face: open }, m, DARK, 0.8, on)
+            // A zigzag of light: across, up, and half its width.
+            let high = 0.40 - 0.08 * i.to_f32()
+            let from = tip.add(up.scale(0.02)).add(out.scale(k * 0.050))
+            let zig: [[f32; 3]; 5] = [[0.0, 0.0, 0.040], [0.055, 0.34, 0.060], [-0.030, 0.42, 0.055], [0.035, 0.72, 0.034], [0.012, 1.0, 0.002]]
+            let first = c.verts.len().to_u32()
+            for z in zig {
+                let mid = from.add(up.scale(z[1] * high)).add(out.scale(z[0] + k * 0.030 * z[1]))
+                for q in 0..5 {
+                    let (sn, cs) = std.f32.sin_cos(q.to_f32() * std.f32.PI * 0.5)
+                    let n = out.scale(cs).add(open.scale(sn))
+                    let _ = c.vertex(Vertex { pos: mirrored(mid.add(out.scale(cs * z[2])).add(open.scale(sn * z[2] * 0.6)), m), normal: mirrored(n, m), spot: v3(z[1], cs, sn), kind: SPARK, part: HEAD, seed: 0.3 * i.to_f32(), pull: on })
+                }
+            }
+            c.net(first, 4, 4)
+        }
+    }
+}
+
+/// The tail parts in two prongs that hold the ball of lightning between them.
+pub fn Mesh.prongs(mut c: Mesh, s: Skin) {
+    let y = s.plan.ball[1]
+    let z = s.plan.ball[2]
+    let r = s.plan.ball[3]
+    let on = Pull { a: TAILS + 4, b: TAILS + 4 }
+    for side in 0..2 {
+        c.tube(TAIL, PRONG, [[0.02, y - 0.52, z - 0.03, 0.135], [r + 0.02, y - 0.27, z, 0.120], [r + 0.13, y + 0.04, z, 0.085], [r + 0.06, y + 0.36, z + 0.01, 0.003]], if side == 0 { 1.0 } else { -1.0 }, 0.2, on)
+        // A thorn on the outside of each.
+        c.tube(TAIL, PRONG, [[r + 0.05, y - 0.18, z, 0.070], [r + 0.18, y - 0.10, z, 0.050], [r + 0.27, y + 0.06, z, 0.003]], if side == 0 { 1.0 } else { -1.0 }, 0.6, on)
+    }
+}

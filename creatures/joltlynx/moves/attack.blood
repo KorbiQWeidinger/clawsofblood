@@ -1,0 +1,208 @@
+/// The rules its own attacks share, and how all of its attacks go together. Whom an attack finds, what chance it has and how the
+/// dice fall is Hoozap's, from creatures/hoozap/moves, so everybody in a fight goes by the same rules.
+///
+/// Every device has to come to the same result, however many frames it draws. So places follow from the time since the attack
+/// began, what is hit is found along the whole way and not at single places, and damage is in whole numbers.
+namespace joltlynx_moves
+
+/// How far to the side it finds a target, as the cosine of the angle.
+const SIGHT: f32 = 0.60
+const STILL: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+
+@derive(Copy)
+pub struct Attack {
+    /// Which one it is, 0 before the first, and a number that counts them.
+    pub kind: u32 = 0
+    pub mark: u64 = 0
+    /// Seconds since it began, now and before the last step.
+    pub time: f32 = 1000.0
+    before: f32 = 1000.0
+    /// Where it began, where it goes or has come to, and where that was before the last step.
+    pub from: [f64; 3] = [0.0; 3]
+    pub now: [f64; 3] = [0.0; 3]
+    was: [f64; 3] = [0.0; 3]
+    pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
+    pub far: f32 = 0.0
+    /// Whom it is aimed at, 0 for nobody, whether it goes past, and which of its claws find their target, one bit each.
+    pub aimed: u32 = 0
+    pub missed: bool = false
+    pub finds: u32 = 0
+    /// Whether something stands in the way of the claws.
+    pub walled: bool = false
+    pub might: f32 = 1.0
+    /// How much higher a pounce ends than it begins, and whether it begins on a trunk.
+    pub climbs: f32 = 0.0
+    pub perched: bool = false
+}
+
+pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > facts(a.kind).lasts + (if a.kind == SPARK_CLAWS { a.flies() } else { 0.0 }) }
+/// How much of a charge can be seen in it: it grows until the attack leaves it, and is gone soon after. From 0 to 1.
+pub fn charge(kind: u32, time: f32) -> f32 {
+    if kind == 0 { return 0.0 }
+    let w = facts(kind).windup
+    if time < w { sat(time / w) } else { sat(1.0 - (time - w) / 0.30) }
+}
+
+/// The chance to hit `l` with attack `kind` from `far` metres away: Hoozap's, with the reach of this one.
+pub fn chance(kind: u32, l: hoozap_moves.Life, way: math.Vec3, far: f32) -> f32 {
+    hoozap_moves.chance(hoozap_moves.VOLLEY, l, way, far / facts(kind).reach * hoozap_moves.reach(hoozap_moves.VOLLEY))
+}
+/// Part `i` of an attack rolls its own dice.
+pub fn dice(mark: u64, who: u32, i: u32) -> f32 { hoozap_moves.dice(mark + (i.to_u64() << 40), who) }
+
+pub fn between(from: [f64; 3], to: [f64; 3]) -> math.Vec3 { v3((to[0] - from[0]).to_f32(), (to[1] - from[1]).to_f32(), (to[2] - from[2]).to_f32()) }
+pub fn beyond(from: [f64; 3], by: math.Vec3) -> [f64; 3] { [from[0] + by.x.to_f64(), from[1] + by.y.to_f64(), from[2] + by.z.to_f64()] }
+
+/// The middle of its body.
+pub fn Lynx.middle(l: Lynx) -> [f64; 3] { [l.x, l.y + STAND.to_f64() * (1.0 - l.tip).to_f64(), l.z] }
+
+/// The closest one of `lives` within `reach` in front of it, where `ahead` says what is in front. Returns its place in the list.
+pub fn nearest(lives: [hoozap_moves.Life], from: [f64; 3], ahead: math.Vec3, reach: f32, sight: f32) -> Option<u64> {
+    let close = reach
+    let found: Option<u64> = .None
+    for i in 0..lives.len() {
+        let l = lives[i]
+        let to = between(from, [l.x, l.y, l.z])
+        let far = to.length()
+        if l.health <= 0 || far < 0.3 || far > close || to.dot(ahead) < far * sight { continue }
+        close = far
+        found = .Some(i)
+    }
+    found
+}
+
+/// Takes `hurt` from somebody, or what is left.
+pub fn lose(mut l: hoozap_moves.Life, hurt: i32, push: math.Vec3, stun: f32, mark: u64) -> hoozap_moves.Struck {
+    let lost = std.num.min(hurt, l.health)
+    l.health -= lost
+    l.last = mark
+    .Hit { hurt: lost, push, stun }
+}
+
+/// All attacks of one lynx. What still flies goes on while the next one begins.
+@derive(Copy)
+pub struct Strikes {
+    pub now: Attack = Attack {}
+    past: Attack = Attack {}
+    pub orb: Orb = Orb {}
+    /// The ones it shares with Hoozap run by his rules.
+    pub shared: hoozap_moves.Strikes = hoozap_moves.Strikes {}
+    pub shield: hoozap_moves.Shield = hoozap_moves.Shield {}
+    /// Counts its attacks. Give every fighter another start, such as its number shifted by 32, so that no two are the same.
+    pub count: u64 = 0
+    /// The last one, and the seconds since it began.
+    pub kind: u32 = 0
+    pub time: f32 = 1000.0
+}
+
+/// What Hoozap's attacks need to know of whoever uses them.
+pub fn Lynx.as_bird(l: Lynx) -> hoozap_moves.Bird {
+    let m = l.middle()
+    hoozap_moves.Bird { x: m[0], y: m[1], z: m[2], yaw: l.yaw, speed: l.speed, stamina: l.stamina, reserve: l.reserve, might: l.might, on: .Ground }
+}
+
+/// Begins attack `kind`, aimed at the closest one of `lives` in front of it. The way ahead is free for `room` metres. Returns
+/// false, and costs nothing, when it can't: the last one still keeps it busy, it is too tired or there is no room.
+pub fn Strikes.begin(mut s: Strikes, kind: u32, mut l: Lynx, wish: Wish, lives: [hoozap_moves.Life], room: f32) -> bool {
+    let cost = facts(kind).cost / l.reserve
+    if s.kind != 0 && s.time < facts(s.kind).busy || s.holds() || l.stamina < cost { return false }
+    if shared(kind) {
+        s.shared.now.mark = s.count
+        let b = l.as_bird()
+        let p = s.shared.now.plan(kind, b, hoozap_moves.Wish {}, lives)
+        if !s.shared.begin(mut b, p, 0, room) { return false }
+        l.stamina = b.stamina
+    } else {
+        let base = Attack { kind, mark: s.count + 1, time: 0.0, before: 0.0, from: l.middle(), was: l.middle(), now: l.middle(), way: l.way(), might: l.might }
+        let next = match kind {
+            SPARK_CLAWS => claws(base, lives, room),
+            BRANCH_POUNCE => pounce(base, l, wish, lives, room),
+            _ => throw(base, l, lives, room),
+        }
+        if next.kind == 0 { return false }
+        if !s.now.over() { s.past = s.now }
+        s.now = next
+        l.stamina -= cost
+    }
+    l.rest = 0.0
+    s.count += 1
+    s.kind = kind
+    s.time = 0.0
+    true
+}
+
+/// Whether an attack moves it right now.
+pub fn Strikes.holds(s: Strikes) -> bool { s.now.kind == BRANCH_POUNCE && s.now.leaps() }
+
+/// Lets `dt` seconds pass. A pounce moves the lynx; what is left of the time after it is returned, for its own way of moving.
+pub fn Strikes.step(mut s: Strikes, mut l: Lynx, near: Around, dt: f32) -> f32 {
+    s.time = std.f32.min(s.time + dt, 1000.0)
+    let left = dt
+    for i in 0..2 {
+        let a = if i == 0 { s.past } else { s.now }
+        a.before = a.time
+        if a.kind == BRANCH_POUNCE && a.leaps() { left = a.spring(mut l, near, dt) } else {
+            a.time = std.f32.min(a.time + dt, 1000.0)
+            a.was = a.now
+        }
+        if a.kind == TAIL_ORB && a.before < ORB_FACTS.windup && a.time >= ORB_FACTS.windup { s.orb = a.let_go(l) } else if i == 1 { s.orb.wait(dt) }
+        if i == 0 { s.past = a } else { s.now = a }
+    }
+    let b = l.as_bird()
+    let _ = s.shared.step(mut b, dt)
+    s.shield.wait(dt)
+    s.shield.rise(s.shared.now)
+    left
+}
+
+/// What all of it did to `l` in the last step. Ask once after each step for everybody else.
+pub fn Strikes.strike(mut s: Strikes, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    let all: [hoozap_moves.Struck; 4] = [s.past.strike(mut l), s.now.strike(mut l), s.orb.strike(mut l), s.shared.strike(mut l)]
+    let sum = all[0]
+    for i in 1..4 {
+        sum = match all[i] {
+            .Nothing => sum,
+            .Missed => match sum { .Nothing => all[i], _ => sum },
+            .Hit { hurt, push, stun } => match sum {
+                .Hit { hurt: h, push: p, stun: t } => .Hit { hurt: hurt + h, push: push.add(p), stun: std.f32.max(stun, t) },
+                _ => all[i],
+            },
+        }
+    }
+    sum
+}
+priv fn Attack.strike(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+    match a.kind {
+        SPARK_CLAWS => a.strike_claws(mut l),
+        BRANCH_POUNCE => a.strike_pounce(mut l),
+        TAIL_ORB => {
+            // Until the ball leaves, it is thrown to where the target is now.
+            if l.who == a.aimed && a.aimed != 0 && a.time < ORB_FACTS.windup { a.now = [l.x, l.y, l.z] }
+            .Nothing
+        }
+        _ => .Nothing,
+    }
+}
+
+/// What the page and the game draw an attack from: 20 numbers, places seen from (x, y, z).
+///     0 kind   1 seconds since it began   2 windup   3 its number   4 to 6 where it began   7 to 9 where it goes or has come to
+///     10 to 12 the way   13 how long its claws fly   14 which of them find their target   15 how far   16 how much higher a pounce ends
+///     17 how long a pounce lasts   18 how high its arc is   19 is 1 when the claws meet a wall or a pounce
+///     begins on a trunk
+pub const SHOWN: u64 = 20
+pub fn Strikes.show(s: Strikes, x: f64, y: f64, z: f64, mut out: [f32], at: u64) {
+    for i in 0..2 {
+        let a = if i == 0 { s.past } else { s.now }
+        let o = at + i * SHOWN
+        for j in 0..SHOWN { out[o + j] = 0.0 }
+        if a.over() || a.kind == TAIL_ORB { continue }
+        let from = between([x, y, z], a.from)
+        let now = between([x, y, z], a.now)
+        let all: [f32; 20] = [
+            a.kind.to_f32(), a.time, facts(a.kind).windup, (a.mark % 97).to_f32(), from.x, from.y, from.z, now.x, now.y, now.z,
+            a.way.x, a.way.y, a.way.z, a.flies(), a.finds.to_f32(), a.far, a.climbs, a.lasts_leap(), a.arc(), if a.walled || a.perched { 1.0 } else { 0.0 },
+        ]
+        for j in 0..SHOWN { out[o + j] = all[j] }
+    }
+    s.orb.show(x, y, z, mut out, at + 2 * SHOWN)
+}

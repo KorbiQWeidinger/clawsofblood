@@ -1,0 +1,47 @@
+/// What is hard or wet: the eyes and the claws.
+namespace joltlynx
+
+/// The balls of the eyes. The skin leaves an opening for each, the paint does the rest.
+pub fn Mesh.eyes(mut c: Mesh, s: Skin) {
+    let e = s.plan.eye
+    let (out, right, up) = s.plan.eye_axes()
+    let rows = c.pick(12, 7, 4)
+    let wide = c.pick(24, 14, 8)
+    for side in 0..2 {
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let first = c.verts.len().to_u32()
+        for i in 0..=rows {
+            let (sa, ca) = std.f32.sin_cos(i.to_f32() / rows.to_f32() * 1.42)
+            for k in 0..=wide {
+                let (sn, cs) = std.f32.sin_cos(k.to_f32() / wide.to_f32() * std.f32.TAU)
+                let q = v3(sa * cs, sa * sn, ca)
+                let n = right.scale(q.x).add(up.scale(q.y)).add(out.scale(q.z))
+                let p = v3(e[0], e[1], e[2]).add(n.scale(e[3]))
+                let _ = c.vertex(Vertex { pos: mirrored(p, m), normal: mirrored(n, m), spot: q, kind: EYE, part: HEAD, pull: Pull { a: SKULL, b: SKULL } })
+            }
+        }
+        c.net(first, rows, wide)
+    }
+}
+
+/// A claw grows out of the end of every toe.
+pub fn Mesh.claws(mut c: Mesh, s: Skin) {
+    let p = s.plan
+    for hind in 0..2 {
+        let joint = (if hind == 0 { FORELEG } else { HINDLEG }) + 2
+        for k in 0..TOES.len() {
+            let e = s.paws[hind * PAW + 1 + k]
+            let (sn, cs) = std.f32.sin_cos(TOES[k][0])
+            let r = p.paw[1]
+            let from = e.mid.add(v3(sn, 0.0, cs).scale(e.size.z * 0.62))
+            let low = -p.soles
+            for side in 0..2 {
+                let pull = Pull { a: joint + side * 3, b: joint + side * 3 }
+                c.tube(FEET, CLAW, [
+                    [from.x, low + r * 0.72, from.z, r * 0.30], [from.x + sn * r * 0.55, low + r * 0.74, from.z + cs * r * 0.55, r * 0.27],
+                    [from.x + sn * r * 1.05, low + r * 0.46, from.z + cs * r * 1.05, r * 0.17], [from.x + sn * r * 1.30, low + r * 0.05, from.z + cs * r * 1.30, 0.003],
+                ], if side == 0 { 1.0 } else { -1.0 }, 0.3 * k.to_f32(), pull)
+            }
+        }
+    }
+}
