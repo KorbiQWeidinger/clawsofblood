@@ -155,16 +155,18 @@ test "on a trunk it strikes away from the trunk, also with the stick held up" {
     }
 }
 
-test "its ball waits until somebody comes close, and then hurts him once" {
+test "its ball is a shot: it flies to whom it is aimed at, hurts and stuns him once, and nobody else" {
     let (b, _, _) = lynx_at()
-    let a = hoozap_moves.Attack { kind: joltlynx_moves.TAIL_ORB, of: facts(joltlynx_moves.TAIL_ORB), form: 9, mark: 5, time: 0.0, before: 0.0, from: [b.x, b.y, b.z], now: [b.x, b.y, b.z - 6.0] }
-    let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 14.0, wide: 0.6, who: 9 }
+    let a = hoozap_moves.Attack { kind: joltlynx_moves.TAIL_ORB, of: facts(joltlynx_moves.TAIL_ORB), form: 9, mark: 5, time: 0.0, before: 0.0, from: [b.x, b.y, b.z], now: [b.x, b.y, b.z - 6.0], aimed: 9 }
+    let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 6.0, wide: 0.6, who: 9 }
+    let other = hoozap_moves.Life { x: b.x + 1.0, y: b.y, z: b.z - 6.0, wide: 0.6, who: 10 }
     let lost: i32 = 0
-    for i in 0..400u32 {
+    for _ in 0..120u32 {
         let _ = a.step(mut b, 1.0 / 60.0)
-        if i > 200 { l.z += 0.05 }
+        l.z -= 0.02
+        assert strike(mut a, mut other) is .Nothing
         if strike(mut a, mut l) is .Hit { hurt, push: _, stun } {
-            assert i > 210 && stun > 0.5
+            assert a.time >= lands(a, 0) && a.time < lands(a, 0) + 0.05 && stun > 0.5
             lost += hurt
             // A newer attack has hit him in between.
             l.struck = 77
