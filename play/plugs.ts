@@ -1,13 +1,13 @@
 // The creatures that are plugged into the game, on the side of the browser. A plugged creature has one folder,
 // play/creatures/<name>/: `game.blood` is its side of the rules (see play/kin.blood) and `plug.ts` says here what the page has to
-// know of it. Nothing else on the page names it: forms.ts, attacks.ts, birth.ts, host.ts and the sounds of attacks ask this list.
+// know of it. Nothing else on the page names it: forms.ts, attacks.ts, birth.ts, evolve.ts, host.ts and the sounds of attacks ask this list.
 // play/build.sh finds every such folder by itself, builds the creature's module and puts its `plug.ts` into plugs.js, with the
 // scripts it names in a `/// <reference path>` line before it.
 
 /** How a species appears: the shaders of its particles and of its ribbons (`play_shader`), how many of each, and its call.
  *  `sky: false` is for one who comes without lightning from the sky, `strike` what is heard at that moment instead of thunder,
  *  `lead: 0` when that sound begins with its blow. `gone` is the shader of its departure when it is beaten and `dust` how many
- *  particles that has. */
+ *  particles that has: 300 is the Hoozap's, its own would be one of `Plugs.shader`. */
 type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string; lead?: 0; gone: number; dust: number };
 /** What the page gives a plugged creature to draw with: `shader` is the text of one of its own, by its own count, `room`
  *  memory in the game's module, and `dye` the numbers of somebody's colours in one of the forms. */
@@ -38,7 +38,7 @@ const Plugs = (() => {
   return {
     all,
     /** The number `play_shader` knows one of a family's own shaders by, see `PLUGGED` in play/look.blood. */
-    shader: (family: number, n: number) => 1000 + 16 * family + n,
+    shader: (family: number, n: number) => { if (n < 0 || n > 15) throw Error('a plug has sixteen shaders'); return 1000 + 16 * family + n; },
     add(p: Plug) { all.push(p); Object.assign(CRIES, p.cries); },
   };
 })();

@@ -21,16 +21,22 @@ module ../creatures/slizzle slizzle
 module ../creatures/evolutions evolutions
 module ../sounds sounds
 # The plugged creatures: every folder in creatures/ here is one, named as its folder in ../creatures, see plugs.ts.
-plugs=$(cd creatures && ls)
+plugs=$(ls creatures 2>/dev/null || true)
 for name in $plugs; do module "../creatures/$name" "$name"; done
 ../scripts.sh compile
 js=../build/js
 cp "$js/play/controls.js" "$js/play/fights.js" "$js/play/collection.js" "$js/play/attacks.js" "$js/play/forms.js" "$js/play/left.js" "$js/play/flock.js" "$js/play/evolve.js" "$js/play/rings.js" "$js/engine/drops/drops.js" "$js/play/drop.js" "$js/play/menu.js" "$js/play/words.js" "$js/play/player.js" "$js/play/chain.js" "$js/play/pledge.js" "$js/play/news.js" "$js/play/helper.js" "$js/play/together.js" "$js/play/duels.js" "$js/play/birth.js" "$js/play/letters.js" "$js/play/title.js" "$js/creatures/hoozap/looks.js" "$js/creatures/hoozap/moves/bolt.js" "$js/creatures/puddrake/moves/pour.js" "$build/"
 cp "$js/play/host.js" "$build/play.js"
 # One script for all plugged creatures: the list, then for each the scripts its plug.ts names in a reference line and the plug.
+# A script the page loads by itself, such as bolt.js or pour.js, must not be named there.
 cp "$js/play/plugs.js" "$build/plugs.js"
+bundled=
 for name in $plugs; do
-  for used in $(sed -n 's|^/// <reference path="\(.*\)\.ts" />.*|\1|p' "creatures/$name/plug.ts"); do cat "$js/play/creatures/$name/$used.js" >> "$build/plugs.js"; done
+  for used in $(sed -n 's|^/// <reference path="\(.*\)\.ts" />.*|\1|p' "creatures/$name/plug.ts"); do
+    # Each script once, whoever names it: twice the same names would stop the page.
+    script=$(cd "$js/play/creatures/$name" && realpath "$used.js")
+    case " $bundled " in *" $script "*) ;; *) bundled="$bundled $script"; cat "$script" >> "$build/plugs.js" ;; esac
+  done
   cat "$js/play/creatures/$name/plug.js" >> "$build/plugs.js"
 done
 cp "$js/biomes/voltwood/host.js" "$build/forest.js"

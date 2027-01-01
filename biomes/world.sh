@@ -8,7 +8,9 @@ world=$(pwd)/build/world
 mkdir -p "$world/creatures/hoozap" "$world/biomes"
 sync() { mkdir -p "$world/$1"; (cd "$1" && find . -name '*.blood' -o -name '*.lock' | sed 's|^\./||') | while IFS= read -r file; do
   mkdir -p "$world/$1/$(dirname "$file")"; cmp -s "$1/$file" "$world/$1/$file" || cp "$1/$file" "$world/$1/$file"
-done; }
+done
+# What is gone here goes there too: a file that was moved would be there twice.
+(cd "$world/$1" && find . -name '*.blood' | sed 's|^\./||') | while IFS= read -r file; do [ -f "$1/$file" ] || rm "$world/$1/$file"; done; }
 for folder in biomes creatures engine play site/facts; do sync "$folder"; done
 cp workspace.blood package.lock "$world/"
 sed 's/^pub const OPEN: bool = false/pub const OPEN: bool = true/' biomes/border/border.blood > "$world/border.new"
