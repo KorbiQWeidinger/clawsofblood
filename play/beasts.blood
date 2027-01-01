@@ -262,21 +262,17 @@ fn lands_on(a: hoozap_moves.Attack, hits: u32, missed: bool, parts: u32, push: m
     l.lose(std.f32.round((a.of.hurt.to_u32() * hits).to_f32() / parts.to_f32() * a.force(l)).to_i32(), push, stun)
 }
 
-/// Whether it comes in several parts, each with its own luck: then the next one can still hit when one has missed.
-priv fn in_parts(kind: u32) -> bool { kind == puddrake_moves.DROP_SHOT || kind == puddrake_moves.WHIRLPOOL || kind == slizzle_moves.FLAME_BREATH || kind == joltlynx_moves.SPARK_CLAWS }
-
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
 pub fn strike(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let owl = rules.family_of_attack(a.kind) == OWLS
-    let done = if owl { a.strike(mut l) } else { match rules.family_of_attack(a.kind) { DRAGONS => if fails(a.kind, a.form, a.far) { .Nothing } else { deal(mut a, mut l) }, _ => deal(mut a, mut l) } }
+    // Where an attack can't work it is tried in vain.
+    let done = if fails(a.kind, a.form, a.far) { hoozap_moves.Struck.Nothing } else { deal(mut a, mut l) }
     match done {
         .Hit { hurt: _, push: _, stun: _ } => {
             a.fate = 1
-            if !owl { l.last = a.mark }
+            l.last = a.mark
         }
-        // What comes in parts has missed when its last part has, and a breath when its one lot said so: that is told at once and not
-        // when all is over.
-        .Missed => { if a.fate == 0 && l.who == a.aimed && (!in_parts(a.kind) || a.spent || a.kind == slizzle_moves.FLAME_BREATH && a.missed) { a.fate = 2 } }
+        // A shot in parts has missed when its last part has. That is told at once and not when all is over.
+        .Missed => { if a.fate == 0 && l.who == a.aimed && (a.of.place != hoozap_moves.SHOT || a.spent) { a.fate = 2 } }
         .Nothing => {}
     }
     done

@@ -162,6 +162,12 @@ pub struct Attack {
 
 /// Whether the attack moves him right now.
 pub fn Attack.holds(a: Attack) -> bool { a.kind == THUNDER && a.time < APART + GONE || a.kind == STORM_DIVE && a.dives() }
+/// Where a dash took him in the last step, from where to where, or nothing when it did not move him then. A dive is told as
+/// it was planned, so that it is the same on every device, however late the news of where he is are.
+pub fn Attack.went(a: Attack) -> Option<([f64; 3], [f64; 3])> {
+    if a.kind == STORM_DIVE { return a.dived() }
+    if a.time <= a.facts().windup || a.was == a.now { .None } else { .Some((a.was, a.now)) }
+}
 /// Whether there is nothing more to see or to feel of it.
 pub fn Attack.over(a: Attack) -> bool { a.kind == 0 || a.time > (if a.kind == VOLLEY { a.lands(FEATHERS) + 0.6 } else { a.facts().lasts }) }
 /// The plain facts of it, whichever family it is from.
@@ -176,12 +182,11 @@ pub fn Attack.charge(a: Attack) -> f32 {
 }
 /// When feather `i` leaves him, how long it flies, and when it arrives.
 priv fn leaves(i: u32) -> f32 { windup(VOLLEY) + AFTER_EACH * i.to_f32() }
-pub fn Attack.flies(a: Attack) -> f32 { if a.kind == STATIC_FEATHER { std.f32.max(a.far / GLIDES, 0.24) } else { std.f32.max(a.far / DART, 0.16) } }
+pub fn Attack.flies(a: Attack) -> f32 { if a.kind == STATIC_FEATHER { a.far / GLIDES } else { a.far / DART } }
 priv fn Attack.lands(a: Attack, i: u32) -> f32 { leaves(i) + a.flies() }
-/// How far the shell of a shock has grown after `t` seconds, in metres: fast at first.
+/// How far the shell of a shock has grown after `t` seconds, in metres.
 pub fn shell(t: f32) -> f32 {
-    let u = 1.0 - sat((t - windup(SHOCK)) / BURSTS)
-    reach(SHOCK) * (1.0 - u * u)
+    reach(SHOCK) * sat((t - windup(SHOCK)) / BURSTS)
 }
 /// How far he has turned into lightning: 0 is a bird, 1 is gone. Whoever writes his `Life` for the attacks of others sets
 /// `evade` to 1 while this is above 0.
@@ -420,6 +425,8 @@ pub fn Attack.step(mut a: Attack, mut b: Bird, dt: f32) -> f32 {
             }
             a.time = std.f32.min(a.time + dt, 1000.0)
             a.ahead = a.ahead.scale(std.f32.exp(-7.0 * dt))
+            // A dash that is over has come by nobody in this step.
+            if of.place == DASH { a.was = a.now }
             return dt
         }
         a.time = std.f32.min(a.time + dt, 1000.0)
