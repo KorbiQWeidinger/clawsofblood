@@ -1,0 +1,68 @@
+/// Bake one seamless patch for the hatchling. The tile repeats every eight scales along either axis.
+/// RG holds the two slopes, B the relief and shadow of each overlapping edge, A scattered luminous flecks.
+namespace bake
+
+priv const SIDE: u64 = 256
+priv fn byte(x: f32) -> u8 { std.f32.round(std.f32.clamp(x, 0.0, 1.0) * 255.0).to_u8() }
+
+priv fn texel(x: f32, y: f32) -> [u8; 4] {
+    // Look under the lip of the preceding row. Adjacent rows are offset by half a scale.
+    let row = std.f32.ceil(y - 0.8)
+    let id: u64 = 0
+    let u: f32 = 0.0
+    let v: f32 = 0.0
+    let r: f32 = 0.0
+    let above: f32 = 2.0
+    for j in 0..2 {
+        let i = (row + 8.0).to_u64()
+        let at = x - (i % 2).to_f32() * 0.5
+        let col = std.f32.floor(at + 0.5)
+        id = i % 8 * 8 + col.to_u64() % 8
+        u = at - col
+        v = y - row
+        r = std.f32.sqrt(u * u + v * v)
+        if r < 0.8 { break }
+        above = r
+        row += 1.0
+    }
+    let roll = std.f32.clamp((r - 0.55) * 4.0, 0.0, 1.0)
+    let shade = std.f32.clamp((1.04 - above) * 4.0, 0.0, 1.0)
+    let salt = ((id * id * 37 + id * 13 + 19) % 103).to_f32() / 103.0
+    let light = 0.47 + 0.26 * (v - 0.3) + 0.16 * roll - 0.38 * shade + 0.24 * (salt - 0.5)
+    let d = v - 0.43
+    let fleck = if salt > 0.86 { std.f32.max(0.0, 1.0 - (u * u + d * d) * 27.0) } else { 0.0 }
+    [byte(0.5 - u * (0.33 + 0.55 * roll)), byte(0.57 - 0.53 * roll), byte(light), byte(fleck)]
+}
+
+priv fn tile() -> Vec<u8> {
+    let pixels = Vec.with_capacity<u8>(SIDE * SIDE * 4)
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let rgba = texel((x.to_f32() + 0.5) / 32.0, (y.to_f32() + 0.5) / 32.0)
+            for k in 0..4 { pixels.push(rgba[k]) }
+        }
+    }
+    pixels
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: blood run bake.main -- OUTPUT.rgba")
+            return
+        }
+        std.sys.Fs.write(args[0], tile())?
+    }
+}
+
+test "the mipmapped patch wraps on both axes with all four channels intact" {
+    assert tile().len() == SIDE * SIDE * 4
+    for i in 0..SIDE {
+        let t = (i.to_f32() + 0.5) / 32.0
+        for k in 0..4 {
+            assert texel(t, 0.125)[k] == texel(t, 8.125)[k]
+            assert texel(0.25, t)[k] == texel(8.25, t)[k]
+        }
+    }
+}

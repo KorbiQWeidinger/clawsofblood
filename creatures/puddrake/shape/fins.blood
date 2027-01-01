@@ -8,8 +8,10 @@ namespace puddrake
 /// `t` from the root to the tip, and what it hangs on. `cut` is how deep the edge curves in between two tips, `thick` how thick it
 /// is at the root, `calm` how little it gives way to wind and water.
 pub fn Mesh.web(mut c: Mesh, part: u8, kind: u8, rays: u64, cut: f32, thick: f32, calm: f32, seed: f32, fine: u64, at: (f32, f32) -> (math.Vec3, Pull)) {
-    let per = std.num.max(2, fine / c.pick(1, 2, 3))
-    let long = std.num.max(3, fine * 3 / 2 / c.pick(1, 2, 3))
+    // Keep more points across the scalloped outline of the fans and fluke than along their gently bent rays.
+    let fan = rays >= 5
+    let per = if !c.showcase { std.num.max(2, fine / c.pick(1, 2, 3)) } else if fan { c.pick(6, 4, 2) } else { c.pick(3, 2, 1) }
+    let long = if !c.showcase { std.num.max(3, fine * 3 / 2 / c.pick(1, 2, 3)) } else if fan { c.pick(5, 3, 2) } else { c.pick(3, 2, 1) }
     let wide = (rays - 1) * per
     let last = (rays - 1).to_f32()
     for face in 0..2 {

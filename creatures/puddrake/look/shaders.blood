@@ -59,9 +59,15 @@ void wind(inout vec3 p,inout vec3 n){
 void main(){
   int id=int(aRig.x*65535.+.5), a=id%64, b=id/64; float k=aRig.y, t=pulse.x;
   vec3 p=aPos, n=aNor; vSpot=(aSpot*2.-1.)*2.; vLeaf=aLeaf;
+"""
+
+const WEB: str = """
   if(aKind.x==1u){ float chest=exp(-sq((aPos.z-.05)/.55)); p.xy+=n.xy*chest*.012*(.5+.5*sin(t*1.75)); }
   // Thin skins give a little in wind and water, most at their edge.
   if(aKind.x==3u) p+=n*vSpot.z*aLeaf.x*.030*(sin(t*2.1+aMore.x*20.+vSpot.y*2.)+.4*sin(t*4.7+vSpot.y*5.));
+"""
+
+const POSED: str = """
   if(aKind.x==4u) p.z+=aLeaf.x*.050*sin(t*1.7+vSpot.y*4.+vSpot.x*3.);
   if(aKind.x>=15u) wind(p,n);
   vP=mix(spun(bones[a*2],p)+bones[a*2+1].xyz,spun(bones[b*2],p)+bones[b*2+1].xyz,k);
@@ -108,6 +114,9 @@ float net(vec2 p,float t){
   for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y), c=g+.5+.40*sin(t+6.2832*vec2(hash(i+g),hash(i+g+31.)))-f; float d=dot(c,c); if(d<a){ b=a; a=d; } else if(d<b) b=d; }
   return sqrt(b)-sqrt(a);
 }
+"""
+
+const SCALES: str = """
 // Scales in rows, each over the root of the next, its free edge at +y. How far a place is from the root of its scale to that
 // edge, from -.5 to .5. `own` is a number of the scale, `rim` the worn line along its edge, `pit` the shadow it throws on the
 // next one, and `tilt` the way its surface leans, for the light. All fade out before a scale gets smaller than a pixel.
@@ -118,6 +127,9 @@ float scales(vec2 p,out float own,out float rim,out float pit,out vec2 tilt){
   tilt=(vec2(-.7*q.x,.34)-q*1.2*smoothstep(.45,.80,r))*fade;
   return (smoothstep(-.30,.78,q.y)-.5)*fade;
 }
+"""
+
+const LAY: str = """
 // Which ways the two numbers of `p` run over the skin, and how evenly: 0 where one of them is stretched far more than the other.
 float lay(vec2 p,out vec3 Tu,out vec3 Tv){
   vec2 a=dFdx(p), b=dFdy(p); float det=a.x*b.y-a.y*b.x; Tu=Tv=vec3(0.); if(abs(det)<1e-12) return 0.;
@@ -126,6 +138,9 @@ float lay(vec2 p,out vec3 Tu,out vec3 Tv){
 }
 // A drop: round below, pointed above. How far inside.
 float drop(vec2 p,float s){ p/=s; float y=p.y+.28, w=y>0.?max(0.,1.-y/1.35):1.; float d=y>0.?w*sqrt(max(0.,w))*.62*1.05+.0-abs(p.x):.62-length(vec2(p.x,y)); return min(d,y>0.?1.35-y:9.)*s; }
+"""
+
+const PAINT: str = """
 void paint(){
   float solid=1., t=pulse.x;
   vec3 V=normalize(EYE-vP), N=normalize(vN), R=U[5].xyz, up_=dot(rig[6].xyz,rig[6].xyz)>.5?rig[6].xyz:vec3(0.,1.,0.), L=normalize(U[7].xyz-up_*dot(U[7].xyz,up_));
@@ -292,6 +307,9 @@ void paint(){
   c+=CYAN*pulse.y*(.10+.25*f)*(vKind<=5?1.:0.);
   o=vec4(c+add,solid);
 }
+"""
+
+const FLOOD: str = """
 // What it is painted with while it is water: one looks into it, light runs back over it, and its rim is white.
 void flood(){
   vec3 V=normalize(EYE-vP), N=normalize(vN), W=STREAM, d=(vP-place)/kin[0].x-HEART; if(dot(N,V)<0.) N=-N; float t=pulse.x, l=dot(d,W); vec3 off=d-W*l; float a=atan(off.x,dot(off,cross(W,vec3(1.,0.,0.)))+1e-5), f=1.-sat(dot(N,V));
@@ -355,11 +373,13 @@ void main(){ o=vec4(texture(tex,uv).rgb+(hash(gl_FragCoord.xy)-.5)*.010,1.); }
 /// The complete source of program half `id`.
 pub fn shader(id: u32) -> str {
     match id {
-        0 => "$COMMON\n${numbers()}$VERT",
-        1 => "$COMMON\n${numbers()}$FRAG",
-        2 => FULL.clone(),
-        3 => "$COMMON\n$SKY",
-        4 => STRETCH.clone(),
+        0 => "$COMMON\n${numbers()}$VERT\n$WEB\n$POSED",
+        1 => "$COMMON\n${numbers()}$FRAG\n$SCALES\n$LAY\n$PAINT\n$FLOOD",
+        100 => "$COMMON\n${numbers()}$VERT\n$FAN\n$POSED",
+        101 => "$COMMON\n${numbers()}$FRAG\n$LAY\n$COAT\n$FLOOD",
+        2 | 102 => FULL.clone(),
+        3 | 103 => "$COMMON\n$SKY",
+        4 | 104 => STRETCH.clone(),
         _ => "",
     }
 }

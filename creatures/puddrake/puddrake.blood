@@ -8,11 +8,19 @@ pub const WORDS: u64 = 8
 
 /// `detail` 1 and 2 are the same dragon from fewer triangles.
 pub fn grow(form: u64, detail: u64) -> Mesh {
+    model(form, detail, false)
+}
+
+/// The showcase shares the rig, measurements and paint coordinates. Keep the full eye mesh up close and spend
+/// fewer samples on the skin, fin interiors and claws. At a distance the claws are smaller than a pixel.
+priv fn model(form: u64, detail: u64, showcase: bool) -> Mesh {
     let c = Mesh.new(detail)
+    c.showcase = showcase
     let s = Skin.new(form)
-    c.skin(s, if detail == 0 { 0.044 } else if detail == 1 { 0.080 } else { 0.125 })
+    let cells: [f32; 3] = if showcase { [0.059, 0.103, 0.175] } else { [0.044, 0.080, 0.125] }
+    c.skin(s, cells[std.num.min(detail, 2)])
     c.eyes(s)
-    c.claws(s)
+    if !showcase || detail < 2 { c.claws(s) }
     c.horns(s)
     c.ears(s)
     c.crest(s)
@@ -46,11 +54,13 @@ priv fn wide16(x: f32) -> u32 { std.f32.round(sat(x * 0.25 + 0.5) * 65535.0).to_
 
 /// Packs the vertices into `out`, then the indices of the dragon and of its drops. Writes the three counts and returns 1, or 0 when
 /// `out` is too small. `form` is the detail, plus ten times the form. All dragons of a form have the same shape; a seed only
-/// changes its colours and its size, see `traits`.
+/// changes its colours and its size, see `traits`. Codes 100–102 select the showcase meshes of Puddrake only.
 @export("puddrake_build_form")
 pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u32 {
-    let which = std.num.min((form / 10).to_u64(), FORMS - 1)
-    let c = grow(which, std.num.min((form % 10).to_u64(), 2))
+    let showcase = form >= 100 && form <= 102
+    let which = if showcase { PUDDRAKE } else { std.num.min((form / 10).to_u64(), FORMS - 1) }
+    let detail = std.num.min((form % 10).to_u64(), 2)
+    let c = if showcase { model(PUDDRAKE, detail, true) } else { grow(which, detail) }
     let p = plan(which)
     let n = c.verts.len()
     counts[0] = n.to_u32()
@@ -72,6 +82,19 @@ pub fn build_form(seed: u32, form: u32, mut out: [u32], mut counts: [u32]) -> u3
     for i in 0..c.index.len() { out[n * WORDS + i] = c.index[i] }
     for i in 0..c.halo.len() { out[n * WORDS + c.index.len() + i] = c.halo[i] }
     1
+}
+
+/// Rest pivots for the showcase skeleton, in the order of the joint transforms from `bones`.
+@export("puddrake_pivots")
+pub fn pivots(mut out: [f32]) -> u32 {
+    if out.len() < JOINTS * 3 { return 0 }
+    let at = plan(PUDDRAKE).joints()
+    for i in 0..JOINTS {
+        out[i * 3] = at[i].x
+        out[i * 3 + 1] = at[i].y
+        out[i * 3 + 2] = at[i].z
+    }
+    JOINTS.to_u32()
 }
 
 /// Turns a pose into its joints, see rig/rig.blood: for each a turn and a shift, four numbers each. Returns how many vectors that are.
@@ -119,5 +142,5 @@ pub fn root(flag: u32) -> u32 {
     let counts: [u32; 3] = [0, 0, 0]
     let text: [u8; 1] = [0]
     let nums: [f32; 1] = [0.0]
-    build_form(0, 0, mut words, mut counts) + bones(0, [0.0f32], 0.0, mut nums) + traits(0, 0.0, mut nums) + kind(0) + how_often(0).to_u32() + shader_text(0, mut text)
+    build_form(0, 0, mut words, mut counts) + bones(0, [0.0f32], 0.0, mut nums) + pivots(mut nums) + traits(0, 0.0, mut nums) + kind(0) + how_often(0).to_u32() + shader_text(0, mut text)
 }

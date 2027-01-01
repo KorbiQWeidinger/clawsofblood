@@ -361,21 +361,27 @@ const LIP: f32 = 0.006
 
 /// The grid the skin is found on. Its first row of cells holds the middle of the body.
 @derive(Copy)
-priv struct Grid { cell: f32, low: math.Vec3, nx: u64, ny: u64, nz: u64 }
-priv fn Grid.corner(g: Grid, i: u64, j: u64, k: u64) -> math.Vec3 { v3((i.to_f32() - 0.5) * g.cell, g.low.y + j.to_f32() * g.cell, g.low.z + k.to_f32() * g.cell) }
+priv struct Grid { cell: f32, low: math.Vec3, nx: u64, ny: u64, nz: u64, center: f32 }
+priv fn Grid.corner(g: Grid, i: u64, j: u64, k: u64) -> math.Vec3 {
+    let x = (i.to_f32() - 0.5) * (if i < 2 { g.center } else { g.cell })
+    v3(x, g.low.y + j.to_f32() * g.cell, g.low.z + k.to_f32() * g.cell)
+}
 
-priv fn Skin.grid(s: Skin, cell: f32) -> Grid {
+priv fn Skin.grid(s: Skin, cell: f32, showcase: bool) -> Grid {
     let p = s.plan
     let wide = std.f32.max(p.arm[2][0] + 0.2, p.skull_r[0] + 0.25)
-    let low = v3(0.0, -p.soles - 0.1, p.spine[0][2] - 0.35)
+    // Coarse showcase meshes need a complete row below the soles for the last squares. Align a column
+    // with the tail and keep its centre samples inside the narrow tip, even when a cell is wider than it.
+    let coarse = showcase && cell > 0.09
+    let low = v3(0.0, -p.soles - 0.1 - (if coarse { cell } else { 0.0 }), p.spine[0][2] - (if coarse { cell * 3.0 } else { 0.35 }))
     let top = p.skull[1] + p.skull_r[1] + 0.25
     let front = p.snout[2] + p.snout_r[2] + 0.2
-    Grid { cell, low, nx: (wide / cell).to_u64() + 1, ny: ((top - low.y) / cell).to_u64() + 1, nz: ((front - low.z) / cell).to_u64() + 1 }
+    Grid { cell, low, center: if coarse { 0.070 } else { cell }, nx: (wide / cell).to_u64() + 1, ny: ((top - low.y) / cell).to_u64() + 1, nz: ((front - low.z) / cell).to_u64() + 1 }
 }
 
 /// Adds the whole skin, from squares of about `cell`.
 pub fn Mesh.skin(mut c: Mesh, s: Skin, cell: f32) {
-    let g = s.grid(cell)
+    let g = s.grid(cell, c.showcase)
     let stride_y = g.nx + 1
     let stride_z = stride_y * (g.ny + 1)
     let total = stride_z * (g.nz + 1)

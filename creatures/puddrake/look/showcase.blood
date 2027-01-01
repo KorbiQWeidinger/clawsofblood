@@ -1,0 +1,160 @@
+/// Variant for the hatchling alone. Its body, scale coordinates and the pose that opens the jaw
+/// follow the same plan as the three dragons. It has no horns, wings or orbiting water.
+namespace puddrake
+
+/// Both surfaces of a fin must follow the same displacement. Its two sides carry opposite signs in vSpot.z.
+const FAN: str = """
+  // All copies of a point on the skin breathe together, including along the neck and shoulders.
+  if(aKind.x<=2u){
+    float chest=exp(-sq((aPos.z-.05)/.55)-sq(aPos.y/.48));
+    p.xy+=n.xy*chest*.013*(.5+.5*sin(t*1.75));
+  }
+  if(aKind.x==3u){
+    float phase=t*2.7+aMore.x*21.-vSpot.x*2.8+vSpot.y*1.9;
+    float wave=.085*sin(phase)+.029*sin(t*5.1-vSpot.x*4.+vSpot.y*5.);
+    p+=n*vSpot.z*aLeaf.x*(wave-.095*pulse.y);
+  }
+"""
+
+/// The scale patch is made by showcase/bake. Only the light and the colour of the scales change during play.
+const COAT: str = """
+uniform highp sampler2D scaleTile;
+
+// Long holds, a quick glance, then the pupil tightens when it charges an attack.
+vec3 amber(vec3 N,vec3 V){
+  vec2 k=normalize(vSpot).xy;
+  float m=sign(vRest.x), t=pulse.x, charge=pulse.y;
+  vec2 look=gaze+vec2(.085,.052)*clamp(7.*sin(vec2(.96,1.37)*t+vec2(0.,2.1)),-1.,1.);
+  vec2 q=k-vec2(-.11,.008)-look*vec2(m,1.)*(1.-charge);
+  float r=length(q), px=max(fwidth(k.y),.002);
+  float pupil=.453+.014*sin(t*2.1)-charge*.105;
+  float spoke=vn(q/max(r,.03)*30.+r*5.);
+  vec3 iris=mix(vec3(.50,.115,.008),vec3(1.,.80,.26),smoothstep(-.2,.46,-q.y));
+  iris*=vec3(1.,1.+.12*kin[2].x,1.)*(.79+.41*spoke);
+  iris+=vec3(.27,.12,.02)*(1.-smoothstep(.0,.08,abs(r-pupil-.045)));
+  vec3 c=mix(vec3(.012,.008,.026),iris,smoothstep(pupil-px,pupil+px,r));
+  c=mix(c,vec3(.185,.067,.017),smoothstep(.608,.706,r));
+  c=mix(c,vec3(.82,.698,.507),smoothstep(.706-px,.706+px,r));
+  float bow=sqrt(max(0.,1.-k.x*k.x*.9)), top=bow*mix(.755,-.62,pulse.z)-.04*k.x-.15*charge*(1.-k.x);
+  float low=bow*mix(-.86,-.60,pulse.z), gap=min(top-k.y,k.y-low);
+  c*=mix(vec3(.16,.12,.21),vec3(1.),smoothstep(0.,.39,top-k.y));
+  c*=.47+.53*smoothstep(0.,.16,gap);
+  // Cornea. The two softboxes stay above the pupil as it turns under them.
+  vec2 offset=vec2(dot(N-V,U[5].xyz)*m,dot(N-V,U[6].xyz));
+  vec2 glass=k+offset*.17;
+  c+=vec3(.13,.25,.36)*smoothstep(.02,.45,glass.y)*(1.-smoothstep(.32,.68,length(glass)));
+  vec2 lamp=(glass-vec2(-.22*m,.25))*vec2(.82,1.);
+  c+=vec3(.35,.52,.76)*(1.-smoothstep(.0,.25,length(lamp)));
+  c=mix(c,vec3(1.),1.-smoothstep(.085-px,.107+px,length(lamp)));
+  c+=vec3(.83,.94,1.)*(1.-smoothstep(.028,.062+px,length(glass-vec2(.06*m,.28))));
+  c+=vec3(.21,.41,.53)*(1.-smoothstep(0.,.035+px,abs(length(k)-.745)))*smoothstep(.40,.73,-k.y);
+  vec3 lid=dyed(mix(vec3(.011,.013,.044),vec3(.060,.21,.38),smoothstep(.025,.16,-gap)));
+  return mix(lid,c,smoothstep(-px,px,gap));
+}
+
+// The orange light comes through the thin membrane. Each ray stays dark all the way to its tip.
+vec3 fan(float lit,float edge){
+  float u=vSpot.x, v=vSpot.y, tail=step(.79,vSeed);
+  float spoke=abs(fract((v+1.)*mix(1.5,2.,tail)+.5)-.5);
+  float ray=mix(vLeaf.y,1.-smoothstep(.01,.17,spoke),tail);
+  float fiber=strands(v*52.+vSeed*13.,u*2.)+.5*strands(v*101.,u*4.);
+  vec3 base=dyed(mix(vec3(.019,.046,.16),vec3(.02,.59,.78),u));
+  float heat=smoothstep(.15+.50*tail,.74+.16*tail,u+.085*fiber-.25*ray);
+  vec3 hot=mix(vec3(.89,.185,.092),vec3(1.,.77,.37),smoothstep(.37,.95,u));
+  vec3 c=mix(base,hot,heat)*(.78+.29*lit+.25*fiber);
+  c=mix(c,base*.65,ray*(1.-smoothstep(.49,1.,u)));
+  c+=vec3(.31,.14,.08)*heat*(1.-ray)*(.5+edge);
+  return c+vec3(.61,.43,.28)*smoothstep(.915,1.,u);
+}
+
+void paint(){
+  vec3 V=normalize(EYE-vP), N=normalize(vN), R=U[5].xyz;
+  if(dot(N,V)<0.) N=-N;
+  vec3 up=rig[6].xyz, L=normalize(U[7].xyz-up*dot(U[7].xyz,up));
+  vec3 key=normalize(-.58*R+.80*up+.60*L);
+  float edge=1.-sat(dot(N,V)), lit=smoothstep(-.45,.95,dot(N,key));
+  if(vKind==8){ o=vec4(amber(N,V),1.); return; }
+  if(vKind==3){ o=vec4(fan(lit,edge),1.); return; }
+  if(vKind==10){
+    vec3 ivory=mix(vec3(.44,.18,.09),vec3(1.,.85,.60),smoothstep(.0,.98,vSpot.x));
+    o=vec4(ivory*(.53+.58*lit)+vec3(.20,.15,.07)*edge,1.); return;
+  }
+  vec2 uv;
+  float crest=0., pearl=0., groove=0., ink=0., back=0., details=1., brow=0.;
+  vec3 glow=vec3(0.);
+  if(vKind==0){
+    vec3 p=vec3(abs(vRest.x),vRest.yz), c=SNOUT_AT[0], radius=SNOUT_R[0];
+    float u=sat((c.z+radius.z-p.z)/(radius.z*1.9));
+    float line=c.y+radius.y*(-.42+SMILE[0]*u*u*u), corner=MARK[0].z;
+    float front=smoothstep(corner-.065,corner+.03,p.z);
+    float cheek=p.y-line+max(0.,corner-p.z)*.74;
+    pearl=1.-smoothstep(.050,.144,cheek);
+    pearl=max(pearl,smoothstep(.26,.5,SKULL_AT[0].y-p.y)*(1.-smoothstep(.45,.7,p.x)));
+    float aa=.6*fwidth(cheek);
+    ink=(1.-smoothstep(.008-aa,.013+aa,abs(p.y-line)))*front;
+    ink=max(ink,smoothstep(.14,.28,vJaw)*(1.-smoothstep(.76,.95,vJaw))*front*(1.-smoothstep(.0,.032,abs(p.y-line))));
+    vec2 h=(p.xy-c.xy-radius.xy*vec2(.4,.50))/vec2(.066,.041);
+    h.x+=h.y*.23;
+    ink=max(ink,(1.-smoothstep(.65,1.15,length(h)))*step(c.z,p.z));
+    vec3 e=p-EYE_AT[0], w=EYE_WAY[0];
+    float a=sin(w.y), b=cos(w.y), z=dot(e,vec3(a,0.,b));
+    vec2 k=vec2(dot(e,vec3(b,0.,-a)),e.y-.04*z)/w.x;
+    float ring=length(k/vec2(.90,.82));
+    ink=max(ink,(1.-smoothstep(1.03,1.18,ring))*step(.0,z));
+    brow=smoothstep(1.13,1.3,ring)*(1.-smoothstep(1.31,1.53,ring))*smoothstep(.3,.96,k.y)*step(.0,z);
+    back=smoothstep(.94,1.24,p.z)*(1.-smoothstep(.86,1.17,p.y));
+    details=.91*smoothstep(1.16,1.53,ring)*(1.-.84*back);
+    uv=vec2(atan(p.x,p.y-.72),length(vec2(p.x,p.y-.72))*.29-p.z)*11.;
+  }else if(vKind==1){
+    float s=(vSpot.x+1.)*3., a=vSpot.z;
+    uv=vec2(a,-s)*10.;
+    float width=mix(.62,.34,smoothstep(1.6,4.2,s));
+    pearl=smoothstep(width-.075,width+.065,vSpot.y)*smoothstep(.08,.27,vLeaf.x);
+    back=smoothstep(.05,.88,-vSpot.y);
+    float g=(s+abs(a)*.38)/.246;
+    groove=(1.-smoothstep(.01,.05+fwidth(g),abs(fract(g+.5)-.5)))*(1.-smoothstep(.12,.52,fwidth(g)));
+    if(vN.z>-.2&&vRest.z>-.2){
+      vec2 m=vec2(vRest.x,vRest.y-MARK[0].x);
+      float d=drop(m,MARK[0].y), hole=drop(m,MARK[0].y*.58);
+      float light=.92+.10*sin(pulse.x*2.)+.75*surge;
+      crest=smoothstep(-.047,.005,d);
+      glow=CYAN*(.29*smoothstep(-.110,.00,d)+.64*crest)*light;
+      glow+=vec3(.89,.97,1.)*smoothstep(-.006,.013,min(d,-hole))*light;
+    }
+  }else{
+    uv=(vSpot.x>1.85?vRest.xz:vec2(vSpot.z,(vSpot.x+1.)*1.5))*11.;
+  }
+  vec3 Tu,Tv;
+  float weight=lay(uv,Tu,Tv)*details*(1.-pearl)*(1.-ink);
+  vec4 tile=texture(scaleTile,uv*.125);
+  vec3 M=normalize(N-(Tu*(tile.r-.5)+Tv*(tile.g-.5))*.66*weight);
+  lit=smoothstep(-.58,.99,dot(M,key));
+  float sky=sat(dot(M,up)*.5+.5), open=vOpen;
+  vec3 blue=mix(vec3(.012,.029,.104),vec3(.046,.167,.36),lit);
+  blue+=vec3(.01,.115,.120)*back;
+  blue*=1.+weight*(tile.b-.5)*1.12;
+  blue+=vec3(.021,.043,.059)*sky;
+  vec3 cream=mix(vec3(.36,.29,.34),vec3(1.,.893,.736),lit);
+  vec3 c=mix(dyed(blue),cream*(1.-.225*groove),pearl);
+  c=mix(c,vec3(.61,.74,.85)*(.53+.38*lit),brow);
+  c*=mix(vec3(.36,.46,.59),vec3(1.),open);
+  c=mix(c,vec3(.019,.012,.038),ink);
+  // A cool softbox across the crown, peach and cyan strip lights along the contours.
+  float nh=sat(dot(M,normalize(key+V))), n4=sq(sq(nh)), n16=sq(sq(n4));
+  float wet=(1.-.72*pearl)*(1.-ink)*open*(1.+weight*(tile.b-.5));
+  c+=vec3(.53,.86,.99)*(.105*n16+.225*sq(sq(n16)))*wet;
+  float side=dot(N,R);
+  vec3 rim=mix(vec3(1.,.68,.37),CYAN,smoothstep(-.52,.46,side));
+  c+=rim*(sq(edge)*.80+.20*edge)*(.3+.70*open)*(1.-.65*ink)*(1.-.35*pearl);
+  c+=CYAN*(.087*(1.-sky)+pulse.y*(.10+.28*edge));
+  c+=CYAN*tile.a*weight*(vKind==0?.30:.69)*(.90+.28*sin(pulse.x*1.7+vRest.z*4.));
+  o=vec4(c*(1.-.97*crest)+glow,1.);
+}
+"""
+
+test "only the showcase surface samples the scale tile" {
+    assert !shader(1).contains("scaleTile")
+    assert shader(101).contains("texture(scaleTile")
+    assert shader(101).len() < 65536
+    for i in 2u32..5 { assert shader(100 + i) == shader(i) }
+}

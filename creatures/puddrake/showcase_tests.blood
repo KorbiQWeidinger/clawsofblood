@@ -1,0 +1,37 @@
+namespace puddrake
+
+test "the three showcase meshes keep the eyes, tail and rig within their budgets" {
+    let limits: [u64; 3] = [28000, 10000, 3000]
+    let out: Vec<u32> = Vec.filled(200000, 0u32)
+    let counts: [u32; 3] = [0; 3]
+    for detail in 0..3 {
+        let c = model(PUDDRAKE, detail, true)
+        assert build_form(0, 100 + detail.to_u32(), mut out, mut counts) == 1
+        assert counts[0].to_u64() == c.verts.len() && counts[1].to_u64() == c.index.len() && counts[2] == 0
+        assert c.index.len() > 0 && c.index.len() % 3 == 0 && c.index.len() / 3 <= limits[detail]
+        let eyes: u64 = 0
+        let fins: u64 = 0
+        let tip = false
+        for i in c.index {
+            let v = c.verts[i.to_u64()]
+            assert v.pull.a < JOINTS && v.pull.b < JOINTS && v.pull.k >= 0.0 && v.pull.k <= 1.0
+            assert (v.normal.length_sq() - 1.0).abs() < 0.01
+            if v.kind == EYE { eyes += 1 }
+            if v.kind == FIN { fins += 1 }
+            if v.kind == HIDE && v.pos.z < -2.52 && v.pos.y > 0.50 { tip = true }
+        }
+        assert tip && eyes > 0 && fins > 0 && fins / 3 <= 4000
+        if detail == 0 { assert eyes / 3 == 1104 }
+    }
+}
+
+test "the skeleton overlay reads Puddrake's rest joints in rig order" {
+    let short: [f32; 1] = [0.0]
+    assert pivots(mut short) == 0
+    let out: Vec<f32> = Vec.filled(JOINTS * 3, 0.0f32)
+    assert pivots(mut out).to_u64() == JOINTS
+    let rest = plan(PUDDRAKE).joints()
+    for i in 0..JOINTS {
+        assert out[i * 3] == rest[i].x && out[i * 3 + 1] == rest[i].y && out[i * 3 + 2] == rest[i].z
+    }
+}
