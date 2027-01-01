@@ -2,7 +2,7 @@
 /// aim at him, and being slower. It belongs to the fighter and not to the attack, so it goes on while he does other things.
 ///
 /// Nothing of it is told to other players. Every device works it out from the attacks it hears of anyway, by the seconds since
-/// they began. A new line adds its attacks to [[guard_of]], [[veil_of]] and [[slows]], nothing else.
+/// they began. Which attack leaves what stands in its facts, see `After` in engine/rules/attack.blood.
 namespace play
 
 /// So many seconds before its end he gets faster again.
@@ -17,9 +17,11 @@ pub struct Lasting {
     guards: f32 = 0.0
     through: f32 = 1.0
     open: f32 = -1.0
-    /// Seconds he is still hidden, and by which attack.
+    /// Seconds he is still hidden, and how many times as much the next attack takes that he comes out with: any, or only the one
+    /// with number `with`.
     veil: f32 = 0.0
-    kind: u32 = 0
+    more: f32 = 1.0
+    with: u32 = 0
     /// The number of the attack that hid him last.
     by: u64 = 0
     /// Seconds he is still slower, and how fast he is then, in parts.
@@ -27,67 +29,27 @@ pub struct Lasting {
     part: f32 = 1.0
 }
 
-/// A guard: from when until when it stands, in seconds since its attack began, how much gets through, and how far to each side it
-/// covers him, as a cosine.
-@derive(Copy)
-priv struct Guard { from: f32, to: f32, through: f32, open: f32 = -1.0 }
-priv fn guard_of(kind: u32) -> Option<Guard> {
-    match kind {
-        flurrup_moves.SHARD_RING => {
-            let w = flurrup_moves.facts(kind).windup
-            .Some(Guard { from: w, to: w + flurrup_moves.RING_STANDS, through: 0.5 })
-        },
-        _ => .None,
-    }
-}
-
-/// From when until when an attack hides whoever makes it, and how much more the next one takes that he comes out with: all of them,
-/// or only the one with number `with`.
-@derive(Copy)
-priv struct Veil { from: f32, to: f32, more: f32, with: u32 = 0 }
-priv fn veil_of(kind: u32) -> Option<Veil> {
-    match kind {
-        flurrup_moves.WHITEOUT => {
-            let w = flurrup_moves.facts(kind).windup
-            .Some(Veil { from: w, to: w + flurrup_moves.SNOW_STANDS, more: flurrup_moves.OUT_OF_SNOW })
-        },
-        preysicle_moves.DECOY_STEP | preysicle_moves.CLEAR_ICE => {
-            let w = preysicle_moves.facts(kind).windup
-            .Some(Veil { from: w, to: w + (if kind == preysicle_moves.CLEAR_ICE { preysicle_moves.CLEAR_LASTS } else { preysicle_moves.DECOY_HIDES }), more: preysicle_moves.AMBUSH, with: preysicle_moves.TWIN_SCYTHES })
-        },
-        _ => .None,
-    }
-}
-
-/// How fast somebody still is whom an attack has hit, in parts, and for how many seconds.
-priv fn slows(kind: u32) -> (f32, f32) {
-    match kind {
-        flurrup_moves.FROST_HOWL => (flurrup_moves.CHILLED, flurrup_moves.CHILL_LASTS),
-        preysicle_moves.FROST_FAN => (preysicle_moves.FAN_SLOWS, 3.0),
-        _ => (1.0, 0.0),
-    }
-}
-
 /// What his own attack `a` does for him. Ask after every step, as often as you like.
 pub fn Lasting.rise(mut s: Lasting, a: hoozap_moves.Attack) {
     if a.kind == 0 { return }
-    if guard_of(a.kind) is .Some(g) {
-        if a.time >= g.from && a.time < g.to {
-            s.guards = g.to - a.time
-            s.through = g.through
-            s.open = g.open
-        }
+    let of = a.facts()
+    let left = of.after
+    if left.guards > 0.0 && a.time >= of.windup && a.time < of.windup + left.guards {
+        s.guards = of.windup + left.guards - a.time
+        s.through = left.through
+        s.open = left.open
     }
     if !hoozap_moves.newer(a.mark, s.by) { return }
-    let .Some(v) = veil_of(a.kind) else {
+    if left.hides <= 0.0 {
         // Whoever strikes is seen again.
         s.veil = 0.0
         return
     }
-    if a.time < v.from { return }
+    if a.time < of.windup { return }
     s.by = a.mark
-    s.kind = a.kind
-    s.veil = v.to - a.time
+    s.veil = of.windup + left.hides - a.time
+    s.more = left.more
+    s.with = left.with
 }
 
 pub fn Lasting.wait(mut s: Lasting, dt: f32) {
@@ -102,19 +64,17 @@ pub fn Lasting.hides(s: Lasting) -> bool { s.veil > 0.0 }
 pub fn Lasting.shows(mut s: Lasting) { s.veil = 0.0 }
 /// He is beaten or has become somebody else: nothing of it stays.
 pub fn Lasting.end(mut s: Lasting) { s = Lasting { by: s.by } }
-/// How many times as much attack `kind` takes when it begins now.
-pub fn Lasting.ambush(s: Lasting, kind: u32) -> f32 {
-    if s.veil <= 0.0 || veil_of(kind) is .Some(_) { return 1.0 }
-    let .Some(v) = veil_of(s.kind) else { return 1.0 }
-    if v.with == 0 || v.with == kind { v.more } else { 1.0 }
+/// How many times as much attack `a` takes when it begins now.
+pub fn Lasting.ambush(s: Lasting, a: hoozap_moves.Attack) -> f32 {
+    if s.veil > 0.0 && a.facts().after.hides <= 0.0 && (s.with == 0 || s.with == a.kind) { s.more } else { 1.0 }
 }
 
-/// Attack `kind` has hit him.
-pub fn Lasting.chill(mut s: Lasting, kind: u32) {
-    let (part, lasts) = slows(kind)
-    if lasts <= 0.0 { return }
-    s.part = part
-    s.slow = lasts
+/// Attack `a` has hit him.
+pub fn Lasting.chill(mut s: Lasting, a: hoozap_moves.Attack) {
+    let left = a.facts().after
+    if left.slows <= 0.0 { return }
+    s.part = left.pace
+    s.slow = left.slows
 }
 /// How fast he is now, in parts of his own speed.
 pub fn Lasting.pace(s: Lasting, b: hoozap_moves.Bird) -> f32 {

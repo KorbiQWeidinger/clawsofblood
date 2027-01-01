@@ -11,6 +11,25 @@ pub const PLACES: u32 = 4
 /// Numbers for attacks in each family.
 pub const ATTACKS_EACH: u32 = 16
 
+/// What an attack leaves with somebody for a while, whatever he does next. All times are seconds, 0 for one that leaves nothing of
+/// the kind.
+@derive(Copy)
+pub struct After {
+    /// For how long its owner has a guard from its windup on, how much of each hit gets through it, and up to which angle to each
+    /// side it covers him, as a cosine. At -1 that is all around.
+    pub guards: f32 = 0.0
+    pub through: f32 = 1.0
+    pub open: f32 = -1.0
+    /// For how long its owner is hidden from its windup on, and how many times as much the next attack takes that he comes out
+    /// with: any, or only the one with number `with`.
+    pub hides: f32 = 0.0
+    pub more: f32 = 1.0
+    pub with: u32 = 0
+    /// For how long whoever it hits is slower, and how fast he is then, in parts of his own speed.
+    pub slows: f32 = 0.0
+    pub pace: f32 = 1.0
+}
+
 pub struct Facts {
     /// Its number: online, in what a device remembers, and in the list of a creature. Never used for another one later.
     pub number: u32
@@ -67,6 +86,8 @@ pub struct Facts {
     /// Whether a dash takes its owner out of the world from when it sets off until it is over: nothing hits him there, and no
     /// edge and no water on the way makes him fall.
     pub vanishes: bool = false
+    /// What stays of it with its owner and with whom it hits.
+    pub after: After = After {}
 }
 
 /// The family an attack comes from.
@@ -82,6 +103,7 @@ priv fn Span.holds(s: Span, v: f32) -> bool { v >= s.least && v <= s.most }
 pub struct Limits {
     pub cost: Span, pub hurt: Span, pub parts: Span, pub reach: Span, pub windup: Span
     pub fast: Span, pub wide: Span, pub tall: Span, pub gap: Span, pub push: Span, pub stun: Span, pub arc: Span, pub jumps: Span
+    pub guards: Span, pub through: Span, pub open: Span, pub hides: Span, pub more: Span, pub slows: Span, pub pace: Span
     pub needs_fast: bool, pub needs_wide: bool
 }
 
@@ -92,6 +114,7 @@ pub fn limits(place: u32) -> Limits {
     let all = Limits {
         cost: Span { least: 0.10, most: 0.60 }, hurt: Span { least: 0.0, most: 40.0 }, parts: Span { least: 1.0, most: 6.0 }, reach: Span { least: 1.0, most: 40.0 }, windup: Span { least: 0.08, most: 1.5 }
         fast: NONE, wide: NONE, tall: NONE, gap: Span { least: 0.03, most: 1.0 }, push: Span { least: -6.0, most: 15.0 }, stun: Span { least: 0.0, most: 2.0 }, arc: NONE, jumps: NONE
+        guards: Span { least: 0.5, most: 8.0 }, through: Span { least: 0.2, most: 0.9 }, open: Span { least: -1.0, most: 0.9 }, hides: Span { least: 0.5, most: 12.0 }, more: Span { least: 1.0, most: 1.5 }, slows: Span { least: 0.5, most: 4.0 }, pace: Span { least: 0.5, most: 0.9 }
         needs_fast: false, needs_wide: false
     }
     if place == SHOT { return Limits { fast: Span { least: 15.0, most: 80.0 }, wide: Span { least: 0.0, most: 3.0 }, needs_fast: true, ..all } }
@@ -121,5 +144,9 @@ pub fn unfit(a: Facts) -> str {
     if !l.jumps.holds(a.jumps.to_f32()) { return "how often it jumps on is out of bounds" }
     if a.jumps > 0 && (a.share <= 0.0 || a.share > 1.0) { return "what it shares with the next one is out of bounds" }
     if a.weak < 0 || a.weak > a.hurt { return "what it takes at its weakest is out of bounds" }
+    let s = a.after
+    if s.guards != 0.0 && (!l.guards.holds(s.guards) || !l.through.holds(s.through) || !l.open.holds(s.open)) { return "the guard it leaves is out of bounds" }
+    if s.hides != 0.0 && (!l.hides.holds(s.hides) || !l.more.holds(s.more)) { return "how it hides its owner is out of bounds" }
+    if s.slows != 0.0 && (!l.slows.holds(s.slows) || !l.pace.holds(s.pace)) { return "how it slows whom it hits is out of bounds" }
     ""
 }
