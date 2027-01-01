@@ -417,7 +417,6 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
         },
         puddrake_moves.TSUNAMI => {
             p.far = std.f32.clamp(LEVEL + above_all(b), 0.0, of.reach)
-            p.of.cost = price(kind, b.form, p.far)
         },
         _ => {},
     }
@@ -433,9 +432,6 @@ pub fn honest(b: hoozap_moves.Bird, far: f32) -> f32 {
     if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, facts(puddrake_moves.TSUNAMI).reach) }
 }
 
-/// What an attack costs that was told with this `far`: little where it can't work.
-pub fn price(kind: u32, form: u32, far: f32) -> f32 { facts(kind).cost * (if fails(kind, form, far) { rules.TRIED } else { 1.0 }) }
-priv fn fails(kind: u32, form: u32, far: f32) -> bool { kind == puddrake_moves.TSUNAMI && !rules.works(rules.SURFACE, far - LEVEL, puddrake_moves.draft(puddrake_moves.form(stage_of(form)))) }
 
 /// The attack as the dragons' own book knows it. It follows from `a` alone, on every device and in every step.
 pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
@@ -463,7 +459,7 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
             let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), 0.0, (at[2] - a.from[2]).to_f32())
             out.way = if to.length() > 0.5 { to.scale(1.0 / to.length()) } else { over }
             out.far = k.reach
-            if fails(a.kind, a.form, a.far) {
+            if a.fails() {
                 out.fails = true
                 out.facts.busy = k.windup + 0.45
                 out.facts.lasts = k.windup + 2.1

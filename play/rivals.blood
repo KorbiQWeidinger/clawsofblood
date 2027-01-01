@@ -50,7 +50,7 @@ const FALLS_NOW: u32 = 2
 /// how fast he was, and whom it goes on to.
 pub fn told_attack(a: hoozap_moves.Attack) -> [u32; 7] {
     [
-        ATTACKS | ((a.kind & 0xf) << 8) | (((a.kind >> 4) & 3) << 14) | ((a.kind >> 6) << 30) | (if a.missed { 0x1000u32 } else { 0u32 }) | (if a.walled { 0x2000u32 } else { 0u32 }) | (std.f32.round(a.might * BEGINS[5].to_f32()).to_u32() << 16) | (a.finds << 24),
+        ATTACKS | (a.site << 4) | ((a.kind & 0xf) << 8) | (((a.kind >> 4) & 3) << 14) | ((a.kind >> 6) << 30) | (if a.missed { 0x1000u32 } else { 0u32 }) | (if a.walled { 0x2000u32 } else { 0u32 }) | (std.f32.round(a.might * BEGINS[5].to_f32()).to_u32() << 16) | (a.finds << 24),
         (a.mark & 0xffffffff).to_u32(),
         a.aimed,
         narrow(std.f32.atan2(a.way.x, -a.way.z), -std.f32.PI, std.f32.PI, 65535.0) | (narrow(std.f32.asin(std.f32.clamp(a.way.y, -1.0, 1.0)), -1.6, 1.6, 65535.0) << 16),
@@ -80,7 +80,7 @@ priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoo
     let finds = (w[0] >> 24) & 0x3f
     if kind == hoozap_moves.STORM_DIVE { finds = std.num.min(finds, hoozap_moves.dive_force(way, far) + 1) }
     let value = std.num.clamp((w[0] >> 16) & 0x7f, BEGINS[5], BEGINS[5] + all_in(level, 5))
-    .Some(hoozap_moves.Heard { kind, of, mark: who.to_u64() * 4294967296 + w[1].to_u64(), way, far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds })
+    .Some(hoozap_moves.Heard { kind, of, site: std.num.min((w[0] >> 4) & 7, rules.SITES - 1), mark: who.to_u64() * 4294967296 + w[1].to_u64(), way, far, speed: widen(w[4] >> 16, 0.0, 65.535, 65535.0), aimed: w[2], might: value.to_f32() / BEGINS[5].to_f32(), missed: w[0] & 0x1000 != 0, walled: w[0] & 0x2000 != 0, more: [w[5], w[6]], finds })
 }
 
 // ---- One of the others ----
@@ -143,7 +143,7 @@ priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_mov
     if h.mark == o.attack.mark || !o.me.alive() { return }
     let h = h
     if h.kind == puddrake_moves.TSUNAMI { h.far = honest(o.bird, h.far) }
-    let price = price(h.kind, o.bird.form, h.far)
+    let price = h.of.price(h.site)
     if o.purse + CREDIT < price { return }
     // Whom it hit is known only there, so it counts as if it had hit.
     o.purse -= price * (1.0 - BACK)
@@ -189,8 +189,8 @@ fn Other.ready(o: Other) -> bool { !o.calm && o.birth.age < 0.0 && o.me.alive() 
 pub fn Others.deed(mut q: Others, id: [f64; 2], w: [u32; 7], me: u32, b: hoozap_moves.Bird) -> bool {
     for i in 0..q.all.len() {
         if q.all[i].id[0] != id[0] || q.all[i].id[1] != id[1] { continue }
-        if w[0] & 0xff == ATTACKS { if heard_attack(q.all[i].me.who, q.all[i].bird.form, q.all[i].me.level, w) is .Some(h) { q.all[i].begins(h, me, b) } }
-        if w[0] & 0xff == FALLS_NOW && q.all[i].me.alive() {
+        if w[0] & 0xf == ATTACKS { if heard_attack(q.all[i].me.who, q.all[i].bird.form, q.all[i].me.level, w) is .Some(h) { q.all[i].begins(h, me, b) } }
+        if w[0] & 0xf == FALLS_NOW && q.all[i].me.alive() {
             q.all[i].me.gone = 0.0
             q.all[i].me.health = 0
             q.all[i].me.shield.end()

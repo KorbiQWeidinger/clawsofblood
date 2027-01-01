@@ -1,12 +1,26 @@
 /// Where an attack works. It depends on where somebody is right now, never on the biome's name: under water is under water
-/// everywhere. An attack that can't work there is not forbidden. It is tried and fails for all to see, and costs little.
-///
-/// Every shot works anywhere (`wrong` in form.blood sees to that). Everybody has a shot, so nobody is ever helpless.
+/// everywhere. An attack says for each place whether it works there, works but looks different, or fails. One that can't
+/// work there is not forbidden. It is tried and fails for all to see, and costs little. (Korbi, 1 January 2027: "Not all attacks
+/// must work everywhere and we should be able to register an alternate animation.")
 namespace rules
 
-/// What an attack needs. `SURFACE` is ground to stand on or the top of water, close below: whoever raises a wave has to raise it from something.
-pub const ANYWHERE: u32 = 0
-pub const SURFACE: u32 = 1
+/// The places somebody can be in: standing on land, on top of the water, in the air close above either, high in the air, and
+/// under water.
+pub const ON_LAND: u32 = 0
+pub const ON_WATER: u32 = 1
+pub const LOW: u32 = 2
+pub const ALOFT: u32 = 3
+pub const UNDER: u32 = 4
+pub const SITES: u32 = 5
+/// One bit for a place, to add up in `Facts.fails_at` and `Facts.changes_at`.
+pub fn at(site: u32) -> u32 { 1u32 << site }
+/// The places of an attack that needs ground to stand on or the top of water close below: whoever raises a wave has to raise it from something.
+pub const OFF_SURFACE: u32 = 24
+
+/// What becomes of an attack in a place.
+pub const WORKS: u32 = 0
+pub const CHANGED: u32 = 1
+pub const FAILS: u32 = 2
 
 /// From this height above the ground or the water nothing below can be used any more, in metres. And from this far under water it is under water.
 pub const HIGH: f32 = 6.0
@@ -14,12 +28,25 @@ pub const DEEP: f32 = 1.0
 /// What a failed attack costs, in parts of its price.
 pub const TRIED: f32 = 0.25
 
-/// Whether an attack that needs `needs` works for somebody whose soles are `above` metres over whatever is below him, ground or
-/// the top of the water, below 0 under water. `draft` is how deep he lies in the water when he floats.
-pub fn works(needs: u32, above: f32, draft: f32) -> bool { needs != SURFACE || above < HIGH && above > -draft - DEEP }
+/// So close to the ground or the top of the water somebody stands on it, in metres.
+pub const TOUCHES: f32 = 0.3
+
+/// The place of somebody whose soles are `above` metres over whatever is below him, ground or the top of the water, below 0
+/// under water. `draft` is how deep he lies in the water when he floats, `wet` whether it is water below him.
+pub fn site_of(above: f32, draft: f32, wet: bool) -> u32 {
+    if above >= HIGH { return ALOFT }
+    if above <= -draft - DEEP { return UNDER }
+    if above > TOUCHES { return LOW }
+    if wet { ON_WATER } else { ON_LAND }
+}
+/// What becomes of an attack with these settings in place `site`.
+pub fn how(fails_at: u32, changes_at: u32, site: u32) -> u32 { if fails_at & at(site) != 0 { FAILS } else if changes_at & at(site) != 0 { CHANGED } else { WORKS } }
 
 test "a wave needs something to rise from, and most attacks need nothing" {
-    for above in [-20.0f32, -2.0, 0.0, 3.0, 40.0] { assert works(ANYWHERE, above, 0.5) }
-    assert works(SURFACE, 0.0, 0.5) && works(SURFACE, -0.5, 0.5) && works(SURFACE, 5.0, 0.5)
-    assert !works(SURFACE, -2.0, 0.5) && !works(SURFACE, 9.0, 0.5)
+    for above in [-20.0f32, -2.0, 0.0, 3.0, 40.0] { assert how(0, 0, site_of(above, 0.5, true)) == WORKS }
+    for above in [0.0f32, -0.5, 5.0] { assert how(OFF_SURFACE, 0, site_of(above, 0.5, true)) == WORKS }
+    for above in [-2.0f32, 9.0] { assert how(OFF_SURFACE, 0, site_of(above, 0.5, false)) == FAILS }
+    assert OFF_SURFACE == at(ALOFT) | at(UNDER)
+    assert site_of(0.0, 0.5, false) == ON_LAND && site_of(0.1, 0.5, true) == ON_WATER && site_of(2.0, 0.5, false) == LOW
+    assert how(at(UNDER), at(LOW), LOW) == CHANGED && how(at(UNDER), at(LOW), UNDER) == FAILS
 }
