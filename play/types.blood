@@ -132,9 +132,12 @@ priv fn blow(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     l.lose(std.f32.round((of.hurt * n.to_i32()).to_f32() / of.parts.to_f32() * a.force(l)).to_i32(), pushes(a, at, l), of.stun)
 }
 
+/// Whether it is a wave: a blow in one part that travels over the ground or the water and is as tall as its numbers say. It tells in
+/// `Attack.far` how high above that it began, counted from `LEVEL`.
+pub fn rolls(of: hoozap_moves.Numbers) -> bool { of.place == hoozap_moves.BLOW && of.fast > 0.0 && of.parts == 1 && of.tall > 0.0 }
+
 /// Whether the front of a blow that travels toward `at` has come by `l` in the last step: it is `wide` broad to each side, runs
-/// as far as it reaches, and is as tall as its numbers say above the ground or the water below its owner. One that is tall
-/// tells in `Attack.far` how high above that it began, counted from `LEVEL`.
+/// as far as it reaches, and is as tall as its numbers say above the ground or the water below its owner, see [[rolls]].
 priv fn passed(a: hoozap_moves.Attack, at: [f64; 3], l: hoozap_moves.Life) -> bool {
     let of = a.of
     let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), if of.tall > 0.0 { 0.0 } else { (at[1] - a.from[1]).to_f32() }, (at[2] - a.from[2]).to_f32())

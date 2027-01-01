@@ -162,16 +162,6 @@ priv fn ground_for(known: bool, mut floor: Floor, above: echospire.Above, x: f64
     if s.kind == rules.WATERY && s.depth > 0.0 { (s.height, s.top()) } else { (s.top(), -1000.0) }
 }
 
-/// Whether a dash of a dragon goes in an arc: over the ground and the water, but not through the air, nor where it began far below the surface.
-pub fn bows(a: hoozap_moves.Attack) -> bool {
-    if leaps_with(a) { return false }
-    let biome = border.here(a.from[0], a.from[2])
-    if biome == border.VOLTWOOD { return true }
-    let s = spot(biome, a.from[0], a.from[2])
-    let f = puddrake_moves.form(stage_of(a.form))
-    s.kind != rules.WATERY || a.from[1].to_f32() - f.unit * f.soles > s.top() - puddrake_moves.draft(f) - 0.8
-}
-
 /// Lets a dash carry it, here and for other players: a leap where it aims, else over the ground and the water. Who swims goes on
 /// as deep as he is, and who has wings goes on flying unless he is `worn`. Returns whether a dash does.
 priv fn Limbs.flows(mut m: Limbs, a: hoozap_moves.Attack, worn: bool, known: bool, mut floor: Floor, above: echospire.Above) -> bool {
@@ -425,10 +415,10 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
 /// How high the soles of `b` are above the ground or the water.
 priv fn above_all(b: hoozap_moves.Bird) -> f32 { (b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(under(b.x, b.y + 0.5, b.z), SEA) }
 
-/// The `far` that `b` can tell of a tsunami on this device. News are late, so it may be off by some metres.
-pub fn honest(b: hoozap_moves.Bird, far: f32) -> f32 {
+/// The `far` that `b` can tell on this device of a wave that reaches `reach` metres, see [[rolls]]. News are late, so it may be off by some metres.
+pub fn honest(b: hoozap_moves.Bird, far: f32, reach: f32) -> f32 {
     let mine = LEVEL + above_all(b)
-    if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, facts(puddrake_moves.TSUNAMI).reach) }
+    if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, reach) }
 }
 
 
