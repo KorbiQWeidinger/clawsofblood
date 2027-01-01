@@ -1,5 +1,5 @@
 /// Checks what Korbi asked of the fire snake: it slithers, it can't fly, it can't go into water, and from its second form on
-/// a fire portal takes it about 25 metres. And what the rules of every attack have to hold.
+/// a fire portal takes it 25 metres. And what the rules of every attack have to hold.
 namespace slizzle_moves
 
 const DT: f32 = 1.0 / 60.0
@@ -86,44 +86,71 @@ test "however the time is cut, it comes to nearly the same place" {
     assert (far[0] - far[1]).abs() < 0.6
 }
 
-test "the portal opens to the second form: about 25 metres, 40 for the last one, and none for the first" {
-    let one = Snake.at(0, 0.0, 0.0, 0.0, 0.0)
-    assert one.may_pass(0.0, 25.0, { x, z => rock(x, z) }).is_none() && !form(0).can(FIRE_PORTAL) && form(1).can(FIRE_PORTAL)
-    for (stage, far) in [(1u64, 25.0f32), (2, 40.0)] {
-        let s = Snake.at(stage, 3.0, 0.0, 0.0, 0.0)
-        assert s.may_pass(0.0, 99.0, { x, z => rock(x, z) }) == .Some(0.0)
-        let a = Attack {}.open(s, 0.0, 99.0, 0.0)
-        while a.on() { a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT) }
-        assert a.through && (s.x - 3.0).abs() < 0.01
-        // The portal itself takes it exactly as far as it says; the rest it has slithered.
-        assert (s.z.to_f32() - far - s.gone).abs() < 0.05
-        for p in s.trail { assert p[2] > far.to_f64() }
+test "the portal opens to the second form, and takes it 25 metres by the numbers of a dash, over the ground and through the air" {
+    assert !form(0).can(FIRE_PORTAL) && form(1).can(FIRE_PORTAL) && form(2).can(FIRE_PORTAL)
+    let of = facts(FIRE_PORTAL)
+    for stage in 1..FORMS {
+        for (leaps, x, y, z) in [(false, 0.0f32, 0.0f32, 1.0f32), (true, 0.0, 0.0, 1.0), (true, 0.6, 0.8, 0.0)] {
+            let s = Snake.at(stage, 3.0, 0.0, 0.0, if leaps { std.f32.atan2(x, z) } else { 0.0 })
+            let free = clear(s, 0.0, of.reach, { x, z => rock(x, z) })
+            let a = if leaps { Attack {}.leap(FIRE_PORTAL, s, math.Vec3.new(x, y, z), of.reach) } else { Attack {}.begin(FIRE_PORTAL, s, [3.0, 0.0, 9.0], free) }
+            assert free == 25.0 && (a.ends() - 1.125).abs() < 0.001
+            let gone: f32 = 0.0
+            while a.on() {
+                if a.gone() { gone += DT }
+                a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT)
+                let part = sat((a.time - of.windup) * of.fast / 25.0) * (if leaps { 25.0 } else { 25.0 - SHY })
+                if a.time < a.ends() { assert (far([3.0, 0.0, 0.0], [s.x, s.y, s.z]) - part).abs() < 0.02 }
+            }
+            assert (gone - 0.625).abs() < 0.02
+        }
     }
 }
 
-test "a portal never leads into water or a wall, but over water it does" {
+test "a portal stops before water and walls like every dash" {
     let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
-    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 20.0 { rules.WATERY } else { rules.FIRM } } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 27.0 { rules.WATERY } else { rules.FIRM } } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { solid: z > 24.0 } }).is_none()
-    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { depth: 1.0, kind: if z > 6.0 && z < 20.0 { rules.WATERY } else { rules.FIRM } } }) == .Some(0.0)
-    assert s.may_pass(0.0, 25.0, { _, z => rules.Spot { height: if z > 15.0 { 3.0 } else { 0.0 } } }) == .Some(3.0)
+    let a = Attack {}.begin(FIRE_PORTAL, s, [0.0, 0.0, 9.0], clear(s, 0.0, facts(FIRE_PORTAL).reach, { x, z => shore(x, z) }))
+    while a.on() { a.step(mut s, Around.of(s, EASY, { x, z => shore(x, z) }), DT) }
+    assert s.z < 6.0 && s.z > 4.5
 }
 
-test "of the two pictures of a snake in a portal each shows what the other leaves out" {
-    let s = Snake.at(1, 0.0, 0.0, 0.0, 0.0)
-    let a = Attack {}.open(s, 0.0, 25.0, 0.0)
-    let good: u32 = 0
-    let frames: u32 = 0
-    while a.on() {
-        let p = a.plane(s, false)
-        let q = a.plane(s, true)
-        if p[2] == -q[2] && p[3] == -q[3] && p[2].abs() == 1.0 { good += 1 }
-        frames += 1
-        a.step(mut s, Around.of(s, EASY, { x, z => rock(x, z) }), DT)
+test "a snake goes into the one ring and comes out of the other, whole at both ends of its way, and nothing of it is seen between them" {
+    for stage in 1..FORMS {
+        for long in [1.5f32, 4.0, 9.0, 25.0] {
+            for (leaps, x, y, z) in [(false, 0.0f32, 0.0f32, 1.0f32), (true, 0.0, 0.0, 1.0), (true, 0.6, 0.8, 0.0), (true, 0.0, -0.8, 0.6)] {
+                let s = Snake.at(stage, 0.0, 0.0, 0.0, std.f32.atan2(x, z))
+                let way = math.Vec3.new(x, y, z)
+                let a = if leaps { Attack {}.leap(FIRE_PORTAL, s, way, long) } else { Attack {}.begin(FIRE_PORTAL, s, [0.0, 0.0, 9.0], long) }
+                let (one, two) = (a.rings(stage)[0], a.rings(stage)[1])
+                assert one > 0.0 && two >= one && two <= a.whole()
+                let empty: u32 = 0
+                while a.on() {
+                    a.step(mut s, Around {}, DT)
+                    let (p, q) = (a.plane(s, false), a.plane(s, true))
+                    if !a.gone() {
+                        assert p == [0.0; 4] && q == [0.0; 4]
+                        continue
+                    }
+                    let seen: u32 = 0
+                    for c in s.came() {
+                        // How far along its way this part of the body is.
+                        let at = s.seen([0.0, 0.0, 0.0])
+                        let on = s.seen([s.x + x.to_f64(), s.y + y.to_f64(), s.z + z.to_f64()]).dot(math.Vec3.new(c[0], c[1], c[2]).sub(at))
+                        let first = c[0] * p[0] + c[1] * p[1] + c[2] * p[2] <= p[3]
+                        let second = c[0] * q[0] + c[1] * q[1] + c[2] * q[2] <= q[3]
+                        if (on - one).abs() > 0.01 { assert first == (on < one) }
+                        if (on - two).abs() > 0.01 { assert second == (on > two) }
+                        if first || second { seen += 1 }
+                    }
+                    if seen == 0 { empty += 1 }
+                }
+                // Over a long way there are moments when nobody sees anything of it.
+                assert (empty > 3) == (long > 20.0)
+                // Its tail is out as well when it is over, or never went in.
+                if !leaps { for t in s.trail { assert t[2] < one.to_f64() + 0.1 || t[2] > two.to_f64() - body(stage).long.to_f64() * 0.17 } }
+            }
+        }
     }
-    assert good == frames && frames > 60
-    assert a.plane(s, false) == [0.0; 4]
 }
 
 test "every attack has its place and its facts, and all begin with the same four" {

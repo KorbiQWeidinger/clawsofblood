@@ -4,7 +4,7 @@ How a biome is made, using Voltwood as the example. The steps to follow are in t
 
 Another biome, **Cinderscar** (working name), stands in `biomes/cinderscar/` with its own package, pages and assets. Its rules are in `land_tests.blood`:
 - The land is one endless field of six-sided basalt columns, so ground, walls and collisions all ask the same `column`.
-- Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses.
+- Firm ground hangs together on foot, and lava is narrower than 25 m somewhere near every place on it, so a fire portal of that length crosses it.
 - Lava lies in beds of higher stone and leaves them only over an edge, down into a river.
 - Every river lies in a valley: the land comes down to it one terrace after the other, each 14 to 26 m deep, so that lava is seen from the steps above it. A flat plain hid it in trenches. Stairs take up some of the walls, or the terraces would not hang together on foot.
 - A den's way out is level: it is looked at on its own, because a wall can pass between the places where a thing's footing is tested.

@@ -200,18 +200,15 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     const pose = new Float32Array(x.memory.buffer, poseAt, POSE); if (b.body) pose.set(b.body.subarray(0, POSE)); else { pose.fill(0); pose.set(b.numbers.subarray(32, 60)); pose.set(b.numbers.subarray(64, 72), 28); }
     const n = x[bones](Forms.of(form).stage, poseAt, b.body ? POSE : 36, time, bonesAt, BONES); return new Float32Array(x.memory.buffer, bonesAt, n * 4).slice();
   };
-  /** Whether it is half through its portal, so that both halves are drawn, each cut off where the other begins. */
+  /** Whether it is on its way through its portal and so drawn twice: what has not gone in yet, and what has come out. */
   const split = (b: InFlock) => !!b.body?.[POSE];
-  /** What a snake is drawn with: how it holds itself, and for its other half also the camera as seen from there. */
+  /** What a snake is drawn with: how it holds itself, and for the second picture what is cut off there. */
   const limbs = (bird: Paint, b: InFlock, bones: Float32Array | null, twin: boolean) => {
     if (!bones) return; gl.uniform4fv(bird.u('bones'), bones);
     // Once the joints are known, the last numbers of `rig` say where up is.
     if (!b.body) { const rig = b.numbers.slice(32, 60); rig.set([0, 1, 0], 24); gl.uniform4fv(bird.u('rig'), rig); return; }
     const pose = b.body, rig = pose.slice(0, 28); rig.set([0, 1, 0], 24);
-    if (twin) {
-      const U = b.numbers.slice(0, 32), by = pose.subarray(POSE + 1, POSE + 4); for (let r = 0; r < 4; r++) U[12 + r] += U[r] * by[0] + U[4 + r] * by[1] + U[8 + r] * by[2]; for (let k = 0; k < 3; k++) U[16 + k] -= by[k];
-      gl.uniform4fv(bird.u('U'), U); rig.set(pose.subarray(POSE + 4, POSE + 8), 16);
-    }
+    if (twin) rig.set(pose.subarray(POSE + 1, POSE + 5), 16);
     gl.uniform4fv(bird.u('rig'), rig); gl.uniform4fv(bird.u('feet'), pose.subarray(28, 36));
   };
   const wear = (bird: Paint, b: InFlock, aura: number, bones: Float32Array | null = null, twin = false) => {
@@ -220,7 +217,7 @@ const Flock = (gl: WebGL2RenderingContext, owl: HoozapModule, small: boolean, lo
     gl.uniform4f(bird.u('burst'), ...(form < OWLS && b.burst || NONE));
     const n = b.numbers, t = time + (b.me ? 0 : b.seed % 97 * 1.37);
     gl.uniform4fv(bird.u('U'), n.subarray(0, 32)); gl.uniform4fv(bird.u('rig'), n.subarray(32, 60)); gl.uniform3fv(bird.u('turn'), n.subarray(60, 63)); gl.uniform4fv(bird.u('feet'), n.subarray(64, 72)); gl.uniform4fv(bird.u('kin'), kinIn(b.seed, form));
-    gl.uniform3f(bird.u('pulse'), t, Math.max(b.charge ?? 0, b.body?.[POSE + 8] ?? 0), blink(t)); gl.uniform1f(bird.u('surge'), Math.max(surge(t), b.charge ?? 0));
+    gl.uniform3f(bird.u('pulse'), t, Math.max(b.charge ?? 0, b.body?.[POSE + 5] ?? 0), blink(t)); gl.uniform1f(bird.u('surge'), Math.max(surge(t), b.charge ?? 0));
     gl.uniform1f(bird.u('scene'), .86); gl.uniform3f(bird.u('place'), 0, 0, 0); gl.uniform1i(bird.u('only'), -1);
     gl.uniform1f(bird.u('pose'), 0); gl.uniform1f(bird.u('fold'), 0); gl.uniform1f(bird.u('life'), form < OWLS ? .35 : 1); gl.uniform2f(bird.u('gaze'), 0, 0); limbs(bird, b, bones, twin);
   };

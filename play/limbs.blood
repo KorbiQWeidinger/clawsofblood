@@ -6,7 +6,7 @@
 /// the next step of a cliff, and in the air he steers with the stick. Whoever falls into the mist or into water he can't bear
 /// is thrown out of it again, back toward the last firm ground, so nobody is ever lost.
 ///
-/// The lunge of the snakes goes up too: from the air always, and from the ground when somebody is up there or a wall stands in
+/// A dash of the snakes goes up too: from the air always, and from the ground when somebody is up there or a wall stands in
 /// the way. One after the other they carry him to any height, but each costs twice as much as the last until he lies on
 /// something again, see [[dearer]].
 namespace play
@@ -24,6 +24,8 @@ const LASTS_LEVEL: f32 = 0.12
 const FEELS: f32 = 0.05
 /// How high over the ground his way has to be free for what he spits, in metres.
 const ARC: f32 = 1.6
+/// So much higher the land can be a metre further on, in metres.
+const RISES: f64 = 2.4
 /// A step down deeper than this he falls.
 const EDGE: f32 = 0.8
 /// What a climb costs for each metre beyond the easy ones, in parts of the stamina at the beginning.
@@ -131,6 +133,24 @@ priv fn felt_at(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64) -> rules.S
     rules.Spot { height: s.high, kind: if wet { rules.WATERY } else { rules.FIRM }, depth: if wet { 1.0 } else { 0.0 }, solid: wood.taken(x, s.high + 0.35, z, 0.75, 0.30) }
 }
 
+/// How high the land lies at a place, for somebody who came over it from close by, where he was at height `y`. Where it falls
+/// away too deep he stays as high as he was.
+priv fn goes_over(x: f64, y: f64, z: f64) -> f64 {
+    let high = under(x, y + RISES, z).to_f64()
+    if (high - y).abs() > slizzle_moves.DROPS.to_f64() { y } else { high }
+}
+/// How high the land lies where a dash over it comes to `to`, from `from` at the height of his soles.
+fn comes_out(from: [f64; 3], to: [f64; 3]) -> f64 {
+    let (dx, dz) = (to[0] - from[0], to[2] - from[2])
+    let n = std.f64.ceil(std.f64.sqrt(dx * dx + dz * dz)).to_u64()
+    let y = from[1]
+    for i in 1..=n {
+        let t = i.to_f64() / n.to_f64()
+        y = goes_over(from[0] + dx * t, y, from[2] + dz * t)
+    }
+    y
+}
+
 /// Whether `a` is the attack that moves him now.
 pub fn Limbs.moves(m: Limbs, a: hoozap_moves.Attack) -> bool { a.mark == m.mark && m.act.kind == a.kind }
 
@@ -139,33 +159,6 @@ pub fn Limbs.free(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32, far: f32) ->
     let y = m.snake.y.to_f32()
     slizzle_moves.clear(m.snake, bearing(yaw), far, { x, z => felt(mut floor, wood, x, y, z) })
 }
-
-/// Where the fire portal can lead: the way and how far, as near to what `yaw` asks for as there is room. The other side may
-/// be higher or lower than this one.
-pub fn Limbs.gate(m: Limbs, mut floor: Floor, wood: Wood, yaw: f32) -> Option<(math.Vec3, f32)> {
-    let far = slizzle_moves.body(stage_of(m.form).to_u64()).portal
-    // The ground there is further away than the one he moves on knows its brooks.
-    let there = Floor { props: floor.props.clone() }
-    let mid = m.snake.gate(bearing(yaw), far * 0.75)
-    there.near(mid[0], mid[2])
-    for part in [1.0f32, 0.8, 0.62, 0.45] {
-        for aside in [0.0f32, 0.22, -0.22, 0.5, -0.5] {
-            let aim = bearing(yaw) + aside
-            // From high up he sees ground on every layer below, and a little above.
-            for y in [m.snake.y.to_f32() + 0.6, m.snake.y.to_f32() + 9.0] {
-                let high = m.snake.may_pass(aim, far * part, { x, z => if near_to(m.snake, x, z, far * part * 0.5) { felt(mut floor, wood, x, m.snake.y.to_f32() + 0.6, z) } else { felt(mut there, wood, x, y, z) } })
-                if high is .Some(h) {
-                    let to = m.snake.gate(aim, far * part)
-                    let by = math.Vec3.new((to[0] - m.snake.x).to_f32(), h - m.snake.y.to_f32(), (to[2] - m.snake.z).to_f32())
-                    let d = by.length()
-                    return .Some((by.scale(1.0 / d), d))
-                }
-            }
-        }
-    }
-    .None
-}
-priv fn near_to(s: slizzle_moves.Snake, x: f64, z: f64, far: f32) -> bool { (x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (far * far).to_f64() }
 
 /// Which way of plan `p` he takes from `b`, and how many metres of it are free, or nothing when he can't begin it here. The
 /// dashes of those without wings lead over the ground, or up from it.
@@ -179,14 +172,7 @@ fn Limbs.way_of_snake(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, 
     }
     if p.of.place != hoozap_moves.DASH { return .Some(free_way(p, b, wood, lives)) }
     let yaw = std.f32.atan2(p.ways[0].x, -p.ways[0].z)
-    if p.kind == slizzle_moves.BLAZE_LUNGE {
-        return m.lunge(mut p, b, if m.air { .None } else { .Some(m.free(mut floor, wood, yaw, p.far)) }, wood)
-    }
-    if m.air { return .None }
-    let .Some((way, far)) = m.gate(mut floor, wood, yaw) else { return .None }
-    p.ways = [way; 4]
-    p.far = far
-    .Some((0, far))
+    m.lunge(mut p, b, if m.air { .None } else { .Some(m.free(mut floor, wood, yaw, p.far)) }, wood)
 }
 
 /// Makes them those of `b` where he is, if they are somebody else's or he was put somewhere else.
@@ -362,6 +348,8 @@ fn Limbs.follow_snake(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.At
         m.takes(a, dt)
     }
     m.keep_aim(a)
+    // Out of the world he comes along at the height of the land, as on his own screen.
+    if m.act.gone() && !m.act.leaps { m.snake.y = goes_over(m.snake.x, m.snake.y, m.snake.z) }
     let open = slizzle_moves.Around { ground: m.snake.y.to_f32() }
     if m.act.busy() && facts(m.act.kind).place == hoozap_moves.DASH {
         let leaps = m.act.leaps
@@ -441,6 +429,14 @@ priv fn Limbs.crawl(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.W
     let here = holds_up(mut floor, wood, m.snake.x, y + slizzle_moves.EASY - EDGE, m.snake.z)
     // A quick lunge uphill may have brought him under the ground.
     if !here.some { here = holds_up(mut floor, wood, m.snake.x, y + slizzle_moves.CLIMBS, m.snake.z) }
+    // Whoever a dash has taken out of the world passes over edges and water: he comes along at the height of the land.
+    let gone = m.act.gone()
+    let lost = gone && (!here.some || here.wet > 0.06)
+    if gone {
+        here = Step { high: if here.some { here.high } else { y }, some: true }
+        y = here.high
+        m.snake.y = y.to_f64()
+    }
     let keeps = slizzle_moves.body(m.snake.stage).keeps()
     let wants = !busy && wish.go > 0.05 && slizzle_moves.round_turn(bearing(wish.aim) - m.snake.yaw).abs() < 1.3
     let fast = slizzle_moves.form(m.snake.stage).run * CLIMB_SPEED * quick * dt
@@ -468,7 +464,7 @@ priv fn Limbs.crawl(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.W
         return
     }
     m.leaps = 0
-    if !m.act.on() || m.act.kind != slizzle_moves.FIRE_PORTAL {
+    if !lost {
         m.firm = [m.snake.x, m.snake.y, m.snake.z]
         m.stood = true
     }
@@ -512,12 +508,7 @@ priv fn Limbs.crawl(mut m: Limbs, mut b: hoozap_moves.Bird, wish: hoozap_moves.W
     }
     m.near.kind = rules.FIRM
     let was = m.snake.gone
-    let through = m.act.through
     m.act.step(mut m.snake, m.near, dt)
-    if m.act.through != through {
-        m.felt = 0.0
-        m.near.ground = m.snake.y.to_f32()
-    }
     if !busy {
         let go = wish.go * (if wish.dive > 0.5 { 0.4 } else { 1.0 })
         m.snake.step(rules.Wish { aim: bearing(wish.aim), go }, m.near, dt * quick)

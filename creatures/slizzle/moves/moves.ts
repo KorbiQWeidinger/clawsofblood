@@ -40,8 +40,8 @@ declare const SLITHER: string;
       const l = lensAt(view.yaw, Math.max(.02, view.pitch), far, [m[6], m[7] + high, m[8]], w, h, 1 - free), place: Vec3 = [m[0], m[1], m[2]], kin = form.kin(seed);
       const s = standing(1); s[Stance.yaw] = m[3]; s[Stance.charge] = m[4]; s[Stance.blink] = blink(clock); s.set(m.subarray(28, 64), Stance.rig);
       const way = m.subarray(64, 136), all: { l: Lens; s: Stance; p: Vec3 }[] = [{ l: from(l, place), s, p: place }];
-      // Half through a portal it is drawn twice, each time only the part on that side.
-      if (m[11]) { const t = s.slice(), p: Vec3 = [m[0] + m[12], m[1] + m[13], m[2] + m[14]]; t.set(m.subarray(136, 140), Stance.rig + 16); all.push({ l: from(l, p), s: t, p }); }
+      // On its way through a portal it is drawn twice: what has not gone in yet, and what has come out.
+      if (m[11]) { const t = s.slice(); t.set(m.subarray(136, 140), Stance.rig + 16); all.push({ l: from(l, place), s: t, p: place }); }
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const e of all) form.draw(e.l, e.s, seed, clock, false, { way }); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       const world = (p: Program) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('lens'), false, l.lens); gl.uniform3fv(p.u('eye'), l.eye); gl.uniform1f(p.u('now'), clock); gl.uniform4fv(p.u('kin'), kin); gl.bindVertexArray(none); };

@@ -79,7 +79,7 @@ pub fn set_of(form: u32, wish: [u32; 4], level: u32) -> [u32; 4] {
 
 /// Whether the attack has taken him out of the world for a moment, so that nothing can hit him.
 pub fn hidden(a: hoozap_moves.Attack) -> bool {
-    a.burst() > 0.0 || a.kind == slizzle_moves.FIRE_PORTAL && a.time > a.of.windup && a.time < a.of.busy
+    a.burst() > 0.0 || away(a)
 }
 
 /// How far to the side somebody may be to be aimed at by a dash over the ground, as a cosine; `KEEPS` is for his target.
@@ -140,7 +140,7 @@ fn plan_fire(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     dash_over(a, kind, b, wish, lives, kept)
 }
 
-/// A dash: where the stick points, or to whoever is there. The first way is the one over the ground, the others of a lunge lead
+/// A dash: where the stick points, or to whoever is there. The first way is the one over the ground, the others lead
 /// up, see [[Limbs.way_of]].
 fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     let of = facts(kind)
@@ -202,39 +202,38 @@ pub fn snake_of(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Snake {
     slizzle_moves.Snake { stage: stage_of(a.form).to_u64(), x: a.from[0], y: a.from[1] - stand, z: a.from[2], yaw: std.f32.atan2(a.way.x, a.way.z), out }
 }
 
-/// Whether the attack is a lunge that leaves the ground. That is told to other players in `finds`.
+/// Whether the attack is a dash that leaves the ground. That is told to other players in `finds`.
 pub fn leaps_with(a: hoozap_moves.Attack) -> bool { lunges(a.kind) && a.finds == 1 }
 
 /// The attack as the snakes' own book knows it. `out` is how far its owner was uncoiled.
 pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
     let s = snake_of(a, out)
     let yaw = s.yaw
-    let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
     // What a wall stops ends there.
     let past = a.missed && !a.walled
-    let made = if a.kind == slizzle_moves.FIRE_PORTAL { slizzle_moves.Attack {}.open(s, yaw, a.far * flat, (s.y + (a.way.y * a.far).to_f64()).to_f32()) } else {
-        let at = a.now
-        // One that goes past does so where everybody can see it.
-        if past && a.of.place == hoozap_moves.BLOW { at = struck_at(a) } else if past && a.of.place != hoozap_moves.DASH {
-            let by = CLEARS * 0.5 * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
-            at[0] += (std.f32.cos(yaw) * by).to_f64()
-            at[2] -= (std.f32.sin(yaw) * by).to_f64()
-            if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
-            if a.kind == slizzle_moves.FLAME_BREATH {
-                let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
-                let off = ASTRAY.to_f64() + std.f64.atan2(1.2, std.f64.sqrt(dx * dx + dz * dz))
-                let (si, co) = std.f64.sin_cos(if a.finds == 1 { off } else { -off })
-                at = [s.x + dx * co - dz * si, a.now[1], s.z + dz * co + dx * si]
-            }
+    let at = a.now
+    // One that goes past does so where everybody can see it.
+    if past && a.of.place == hoozap_moves.BLOW { at = struck_at(a) } else if past && a.of.place != hoozap_moves.DASH {
+        let by = CLEARS * 0.5 * (if a.finds & hoozap_moves.OTHER_SIDE != 0 { 1.0 } else { -1.0 })
+        at[0] += (std.f32.cos(yaw) * by).to_f64()
+        at[2] -= (std.f32.sin(yaw) * by).to_f64()
+        if a.kind == slizzle_moves.EMBER_SPIT { at[1] += CLEARS.to_f64() }
+        if a.kind == slizzle_moves.FLAME_BREATH {
+            let (dx, dz) = (a.now[0] - s.x, a.now[2] - s.z)
+            let off = ASTRAY.to_f64() + std.f64.atan2(1.2, std.f64.sqrt(dx * dx + dz * dz))
+            let (si, co) = std.f64.sin_cos(if a.finds == 1 { off } else { -off })
+            at = [s.x + dx * co - dz * si, a.now[1], s.z + dz * co + dx * si]
         }
-        if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
-        if leaps_with(a) { slizzle_moves.Attack {}.leap(s, math.Vec3.new(a.way.x, a.way.y, a.way.z), a.far) } else { slizzle_moves.Attack {}.begin(a.kind, s, at, a.far) }
     }
+    if a.of.place == hoozap_moves.BURST || a.of.place == hoozap_moves.DASH { at = [s.x + (a.way.x * 9.0).to_f64(), s.y + (a.way.y * 9.0).to_f64() + 0.5, s.z + (a.way.z * 9.0).to_f64()] }
+    let made = if leaps_with(a) { slizzle_moves.Attack {}.leap(a.kind, s, math.Vec3.new(a.way.x, a.way.y, a.way.z), a.far) } else { slizzle_moves.Attack {}.begin(a.kind, s, at, a.far) }
     // Fire that comes out of the ground comes out of the real one.
     if a.kind == slizzle_moves.ERUPTION || a.kind == slizzle_moves.METEOR {
         let high = under(made.at[0], made.at[1], made.at[2])
         if made.at[1] - high.to_f64() < DEEPEST { made.ground = .Some(high.to_f64()) }
     }
+    // Whoever vanishes comes out where the land is.
+    if a.of.vanishes && !made.leaps { made.ground = .Some(comes_out([s.x, s.y, s.z], made.ring(s.stage, 1))) }
     made.past = past
     // When a shot arrives the rules of its type say, so what is seen arrives then.
     if a.of.place == hoozap_moves.SHOT && a.of.parts == 1 { made.due = lands(a, 0) }
