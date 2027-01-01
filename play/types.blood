@@ -42,7 +42,7 @@ pub fn struck_at(a: hoozap_moves.Attack) -> [f64; 3] {
 /// Where a shot or a blow leaves its owner: his mouth, if his family tells where that is.
 pub fn leaves(a: hoozap_moves.Attack) -> [f64; 3] {
     match rules.family_of_attack(a.kind) {
-        DRAGONS => wave(hoozap_moves.Attack { way: a.way, ..a }).from,
+        DRAGONS => wave(a).from,
         SNAKES => snake_of(a, 1.0).mouth(),
         _ => a.from,
     }
@@ -89,8 +89,8 @@ priv fn shot(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     // Its way is as long as it is to him now.
     a.far = flight(a)
     let now = a
-    let (hits, missed) = volley(mut a, a.of.parts, lots(a), a.of.together, { i => lands(now, i) })
-    lands_on(a, hits, missed, a.of.parts, pushes(a, a.now, l), a.of.stun, mut l)
+    let (had, hits, missed) = volley(mut a, a.of.parts, lots(a), a.of.together, { i => lands(now, i) })
+    lands_on(a, had, hits, missed, a.of.parts, pushes(a, a.now, l), a.of.stun, mut l)
 }
 
 priv fn blow(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
@@ -136,15 +136,16 @@ priv fn blow(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     l.lose(std.f32.round((of.hurt * n.to_i32()).to_f32() / of.parts.to_f32() * a.force(l)).to_i32(), pushes(a, at, l), of.stun)
 }
 
-/// Whether the front of a blow that travels to `at` has come by `l` in the last step: it is `wide` broad to each side, and as
-/// tall as its numbers say above the ground its owner stands on.
+/// Whether the front of a blow that travels toward `at` has come by `l` in the last step: it is `wide` broad to each side, runs
+/// as far as it reaches, and is as tall as its numbers say above the ground or the water below its owner. One that is tall
+/// tells in `Attack.far` how high above that it began, counted from `LEVEL`.
 priv fn passed(a: hoozap_moves.Attack, at: [f64; 3], l: hoozap_moves.Life) -> bool {
     let of = a.of
     let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), if of.tall > 0.0 { 0.0 } else { (at[1] - a.from[1]).to_f32() }, (at[2] - a.from[2]).to_f32())
     let far = std.f32.max(to.length(), 0.1)
     let way = to.scale(1.0 / far)
     let him = math.Vec3.new((l.x - a.from[0]).to_f32(), (l.y - a.from[1]).to_f32(), (l.z - a.from[2]).to_f32())
-    let up = him.y + (if frame_of(a.form) is .Some(f) { f.stand() } else { 0.0 })
+    let up = him.y + (if frame_of(a.form) is .Some(f) { f.stand() } else { 0.0 }) + (if of.tall > 0.0 { a.far - LEVEL } else { 0.0 })
     if of.tall > 0.0 {
         if up - l.wide > of.tall || up + l.wide < -UNDER_IT { return false }
         him.y = 0.0
@@ -153,11 +154,8 @@ priv fn passed(a: hoozap_moves.Attack, at: [f64; 3], l: hoozap_moves.Life) -> bo
     let off = him.sub(way.scale(ahead)).length()
     let front = of.fast * (a.time - of.windup)
     let was = of.fast * (a.before - DELAY - of.windup)
-    off <= of.wide + l.wide && ahead <= far + l.wide && ahead > was && ahead <= front
+    off <= of.wide + l.wide && ahead <= of.reach + l.wide && ahead > was && ahead <= front
 }
-
-/// How deep the edge of a burst is, in metres.
-const EDGE_DEEP: f32 = 0.0
 
 /// How far a burst has spread at `time`.
 pub fn spread(of: hoozap_moves.Numbers, time: f32) -> f32 {
@@ -180,7 +178,9 @@ priv fn burst(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mo
     } else {
         // Only where it just arrives: behind its edge nothing is left of it. It may come a moment late, or whoever comes toward
         // it would slip through between two steps.
-        if l.struck == a.mark || a.time < of.windup || !within(of, at, spread(of, a.time), l) || within(of, at, spread(of, a.before - DELAY) - EDGE_DEEP, l) { return .Nothing }
+        // Whoever stands in its middle is reached as it begins.
+        let inner = spread(of, a.before - DELAY)
+        if l.struck == a.mark || a.time < of.windup || !within(of, at, spread(of, a.time), l) || inner > 0.0 && within(of, at, inner, l) { return .Nothing }
         l.struck = a.mark
         n = 1
     }
@@ -208,7 +208,9 @@ priv fn flown_into(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hooz
     if to.sub(went.scale(along)).length() > l.wide + of.wide + (if !mine { 0.0 } else if a.missed { NOTICES } else { FINDS }) { return .Nothing }
     l.struck = a.mark
     if mine && a.missed || l.evade >= 1.0 { return .Missed }
-    l.lose(std.f32.round(of.hurt.to_f32() * a.force(l)).to_i32(), pushes(a, now, l), of.stun)
+    // One that plunges hits as hard as its way led down.
+    let hurt = if of.weak > 0 { of.weak + ((of.hurt - of.weak) * std.num.min(a.finds, 63).to_i32() + 31) / 63 } else { of.hurt }
+    l.lose(std.f32.round(hurt.to_f32() * a.force(l)).to_i32(), pushes(a, now, l), of.stun)
 }
 /// From how much further away somebody notices a dash in flight that goes past him, in metres.
 const NOTICES: f32 = 2.5

@@ -31,6 +31,9 @@ pub struct Facts {
     pub windup: f32
     pub busy: f32
     pub lasts: f32
+    /// For a dash that plunges: what it takes when its way does not lead down at all. The deeper it leads, the closer it comes
+    /// to `hurt`, in the 63 steps its owner tells in `Attack.finds`. 0 for a dash that always takes the same.
+    pub weak: i32 = 0
     /// Its rules for where it works, works but looks different, or fails, see place.blood: its own, which are asked first, and a
     /// set it shares with others, such as `NEEDS_SURFACE`. Without any it just works everywhere.
     pub rules: [Rule; 4] = NO_RULES
@@ -89,7 +92,7 @@ pub fn limits(place: u32) -> Limits {
         needs_fast: false, needs_wide: false
     }
     if place == SHOT { return Limits { fast: Span { least: 15.0, most: 80.0 }, wide: Span { least: 0.0, most: 3.0 }, needs_fast: true, ..all } }
-    if place == DASH { return Limits { fast: Span { least: 15.0, most: 60.0 }, wide: Span { least: 0.3, most: 2.5 }, arc: Span { least: 0.0, most: 0.3 }, needs_wide: true, ..all } }
+    if place == DASH { return Limits { hurt: Span { least: 0.0, most: 60.0 }, fast: Span { least: 15.0, most: 60.0 }, wide: Span { least: 0.3, most: 2.5 }, arc: Span { least: 0.0, most: 0.3 }, needs_wide: true, ..all } }
     if place == BURST { return Limits { hurt: Span { least: 0.0, most: 45.0 }, fast: Span { least: 5.0, most: 30.0 }, wide: Span { least: 1.0, most: 8.0 }, tall: Span { least: 0.5, most: 4.0 }, needs_wide: true, ..all } }
     Limits { hurt: Span { least: 0.0, most: 80.0 }, fast: Span { least: 10.0, most: 60.0 }, wide: Span { least: 0.3, most: 8.0 }, tall: Span { least: 0.5, most: 6.0 }, jumps: Span { least: 0.0, most: 2.0 }, needs_wide: true, ..all }
 }
@@ -112,5 +115,7 @@ pub fn unfit(a: Facts) -> str {
     if !l.stun.holds(a.stun) { return "its stun is out of bounds" }
     if a.arc != 0.0 && !l.arc.holds(a.arc) { return "its arc is out of bounds" }
     if !l.jumps.holds(a.jumps.to_f32()) { return "how often it jumps on is out of bounds" }
+    if a.jumps > 0 && (a.share <= 0.0 || a.share > 1.0) { return "what it shares with the next one is out of bounds" }
+    if a.weak < 0 || a.weak > a.hurt { return "what it takes at its weakest is out of bounds" }
     ""
 }

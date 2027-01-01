@@ -210,12 +210,12 @@ This replaces the wheel and switching in the middle of a fight.
 - **A hit shows it** (Korbi, 31 December 2026): the drop of whoever was hit has `1.25×` or `0.8×` in place of the level for a moment, green when it is good for you and red when it is bad. An ordinary hit shows nothing.
 - **A miss shows too** (Korbi, 31 December 2026): whoever strikes at somebody and hits nobody shakes his head, and the drop of the one he missed has a small `miss` in place of the level for a moment, green when it is good for you and red when it is bad. It counts for every creature and every attack.
 - **A page shows what beats what** (Korbi, 31 December 2026): pick a type, and light flows between it and those it is strong or weak against.
-- **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Every creature always has at least one that works. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
+- **Attacks depend on where you are** (Korbi, 31 December 2026): on the place right now, such as under water or high in the air, not on the biome's name. An attack that can't work there is tried and fails for all to see, and costs only a little stamina. Each attack has rules for that which can be put together (Korbi, 1 January 2027: "Not all attacks must work everywhere and we should be able to register an alternate animation"): in a place it works, works with another look, or fails. It is no longer a rule that every creature always has one that works: a fire creature under water may have none. A biome gives no bonus of its own. The first is Tsunami: under water he pulls, the water only wobbles and a few bubbles rise.
 
 **Proposed**
 
 - A creature and all its attacks have one type, and nothing is added for an attack of one's own type.
-- A failed attack costs a quarter of its stamina. Tsunami fails deeper than 1 metre under water and from 6 metres above the ground or the water. Shots work everywhere.
+- A failed attack costs a quarter of its stamina. Tsunami fails deeper than 1 metre under water and from 6 metres above the ground or the water. Every other attack works everywhere today.
 - Players can fight each other online, and a friend beside you counts as an enemy too. Beating a player gives you the Hoozap they were wearing as one more life, and twice the experience of a wild one. How it works between two devices: `docs/together.md`.
 - Next to the Thunder Jump: Feather Volley from a distance, Lightning Strike as the direct hit, and Storm Burst, a ring that pushes.
 - The four that come with levels. Damage is in percent of the attack value, stamina out of the 20 at level 1:

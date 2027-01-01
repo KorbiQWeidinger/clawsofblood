@@ -375,15 +375,16 @@ pub fn Plan.facts(p: Plan) -> Numbers {
     Numbers { cost: n.price(p.scene), ..n.there(p.scene) }
 }
 
-/// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false, and costs nothing, when
-/// he can't: the last one still keeps him busy, he is too tired, or walled in.
+/// Begins the attack of plan `p` along its way `k`, which is free for `room` metres. Returns false when
+/// he can't: the last one still keeps him busy, he is too tired, or walled in. Those cost nothing. Where it can't work and he
+/// only shakes it off, it costs what a failed one costs and returns false as well.
 pub fn Attack.start(mut a: Attack, mut b: Bird, p: Plan, k: u64, room: f32) -> bool {
     let of = p.facts()
     if a.time < a.facts().busy || b.too_tired(of.cost) { return false }
     if p.kind == THUNDER && std.f32.min(room, JUMP) < SHORT || p.kind == STORM_DIVE && room < DIVES { return false }
     b.spend(of.cost)
     // Where it can't work and has no look of its own for that, he only shakes it off.
-    if of.how(p.scene) == rules.FAILS && !of.fizzles {
+    if of.shrugged(p.scene) {
         b.fail(true)
         return false
     }

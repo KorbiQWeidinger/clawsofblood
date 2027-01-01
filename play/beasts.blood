@@ -123,9 +123,17 @@ pub fn plan(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooza
     hoozap_moves.Plan { scene: rules.Scene { site: site(b) }, ..planned(a, kind, b, wish, lives, kept) }
 }
 /// The place `b` is in, for what his attacks do there.
-pub fn site(b: hoozap_moves.Bird) -> u32 {
+pub fn site(b: hoozap_moves.Bird) -> u32 { site_near(b, 0.0) }
+/// The same if he were `higher` metres further up.
+priv fn site_near(b: hoozap_moves.Bird, higher: f32) -> u32 {
     let ground = under(b.x, b.y + 0.5, b.z)
-    rules.site_of((b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(ground, SEA), 0.5, ground < SEA)
+    rules.site_of((b.y - b.body().stand().to_f64()).to_f32() + higher - std.f32.max(ground, SEA), 0.5, ground < SEA)
+}
+/// The place that `b` can tell of an attack on this device. News are late, so he may be some metres higher or lower than seen
+/// here; what he can't be in even then is not believed.
+pub fn honest_site(b: hoozap_moves.Bird, told: u32) -> u32 {
+    for i in 0..17 { if site_near(b, i.to_f32() - 8.0) == told { return told } }
+    site(b)
 }
 priv fn planned(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     let wish = wants_away(b, wish)
@@ -157,7 +165,7 @@ fn dash_over(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     let p = hoozap_moves.Plan { kind, of, ways: [way; 4], far: of.reach, up: wish.flap > 0.5 }
     if lunges(kind) {
         for i in 1..4 {
-            // The further the stick is pushed, the flatter; with the flap button it is steep all the same.
+            // Before a wall: the further the stick is pushed, the flatter; with the flap button it is steep all the same.
             let far = if wish.flap > 0.5 { 0.0 } else { hoozap_moves.sat(wish.go) }
             let (up, on) = std.f32.sin_cos(if i == 1 { hoozap_moves.mix(STEEP[1], STEEP[0], far) } else { STEEP[i - 1] })
             p.ways[i] = math.Vec3.new(s * on, up, -c * on)
@@ -254,7 +262,10 @@ pub fn fire(a: hoozap_moves.Attack, out: f32) -> slizzle_moves.Attack {
 /// device knows them and draws each part to its target or past it. Returns how many parts have hit since the last step and whether
 /// any went past. Each is counted once, however its target moves meanwhile. `together` that the rest goes past with the first
 /// one that does.
-fn volley(mut a: hoozap_moves.Attack, parts: u32, finds: u32, together: bool, lands: (u32) -> f32) -> (u32, bool) {
+fn volley(mut a: hoozap_moves.Attack, parts: u32, finds: u32, together: bool, lands: (u32) -> f32) -> (u32, u32, bool) {
+    // Those that hit before this step.
+    let had: u32 = 0
+    for i in 0..a.landed { if (finds >> i) & 1 == 1 { had += 1 } }
     let hits: u32 = 0
     let missed = false
     while a.landed < parts && a.time >= lands(a.landed) {
@@ -262,13 +273,15 @@ fn volley(mut a: hoozap_moves.Attack, parts: u32, finds: u32, together: bool, la
         a.landed = if together && missed { parts } else { a.landed + 1 }
     }
     a.spent = a.landed >= parts
-    (hits, missed)
+    (had, hits, missed)
 }
-/// What comes of that for `l`, whom it is aimed at: nothing yet, a miss, or as much of its hurt as parts have hit.
-fn lands_on(a: hoozap_moves.Attack, hits: u32, missed: bool, parts: u32, push: math.Vec3, stun: f32, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
+/// What comes of that for `l`, whom it is aimed at: nothing yet, a miss, or as much of its hurt as parts have hit. `had` of them
+/// hit before: all of them together take what they should, at every frame rate, though each takes whole numbers.
+fn lands_on(a: hoozap_moves.Attack, had: u32, hits: u32, missed: bool, parts: u32, push: math.Vec3, stun: f32, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
     if hits == 0 && !missed { return .Nothing }
     if hits == 0 || l.evade >= 1.0 { return .Missed }
-    l.lose(std.f32.round((a.of.hurt.to_u32() * hits).to_f32() / parts.to_f32() * a.force(l)).to_i32(), push, stun)
+    let each = a.of.hurt.to_f32() / parts.to_f32() * a.force(l)
+    l.lose((std.f32.floor((had + hits).to_f32() * each + 0.01) - std.f32.floor(had.to_f32() * each + 0.01)).to_i32(), push, stun)
 }
 
 /// Lets attack `a` of any family reach `l` in the last step, see `Attack.strike`.
