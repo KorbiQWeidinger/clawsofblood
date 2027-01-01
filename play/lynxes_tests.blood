@@ -122,13 +122,14 @@ test "a pounce that misses goes past, and in the air it goes up with the flap bu
     b.reserve = 100.0
     let y = b.y
     let paid: f32 = 0.0
+    let first: f32 = 0.0
     wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
     let a = hoozap_moves.Attack {}
     for i in 0..3 {
         let had = b.stamina
         assert launch(mut a, mut b, m, joltlynx_moves.BRANCH_POUNCE, mut floor, Wood {}, hoozap_moves.Wish { flap: 1.0 }, [])
         let cost = had - b.stamina
-        if i > 0 { assert (cost / paid - 2.0).abs() < 0.1 }
+        if i > 0 { assert (cost / paid - 2.0).abs() < 0.1 } else { first = cost }
         paid = cost
         for _ in 0..45 {
             let _ = a.step(mut b, 1.0 / 60.0)
@@ -136,6 +137,16 @@ test "a pounce that misses goes past, and in the air it goes up with the flap bu
         }
     }
     assert b.y - y > 15.0
+    // Back on the ground the next one costs what the first did.
+    for _ in 0..600 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        m.step(mut b, a, hoozap_moves.Wish {}, AIRLESS, mut floor, Wood {}, 1.0 / 60.0)
+    }
+    assert m.lynx.on == .Ground
+    wait(mut m, mut b, a, hoozap_moves.Wish { flap: 1.0 }, mut floor, 0.2)
+    let had = b.stamina
+    assert launch(mut a, mut b, m, joltlynx_moves.BRANCH_POUNCE, mut floor, Wood {}, hoozap_moves.Wish { flap: 1.0 }, [])
+    assert ((had - b.stamina) / first - 1.0).abs() < 0.1
 }
 
 test "on a trunk it strikes away from the trunk, also with the stick held up" {
