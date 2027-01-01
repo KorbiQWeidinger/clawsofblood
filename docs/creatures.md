@@ -331,7 +331,16 @@ What Korbi decided about Hoozap: flying comes first. No hovering, "not a colibri
 
 A move he has no stamina for calls `Bird.fail`. From that alone follow the failing pose, the stamina drop turning red (`Rings.deny`) and the sound `hoozap.tired`, so a new move only has to call it.
 
-**A shot (place `SHOT`) needs no rule of its own for hitting.** `plan` aims it at the closest one in front, the dice say at the start whether it goes past, and for one that comes in parts `finds` says which parts arrive. `volley` in `play/beasts.blood` counts the parts that have come by now, and a line only says when each part lands. A shot that a wall stops is told to the enemy as missed. The test "every shot of every creature is aimed at the enemy and then either hits or is told of as missed, never both" in `play/fight_tests.blood` runs over every shot in every book, so a new line's shots are tested without a line of yours.
+**No attack has a rule of its own for hitting. Every attack is one of four types, set by numbers** (Korbi, 31 December 2026 and 1 January 2027). `Facts.place` says which, the other numbers of `Facts` in `engine/rules/attack.blood` say how, and `deal` in `play/types.blood` is the only place that decides whom an attack hurts:
+
+| Type | What it does | Its numbers |
+|---|---|---|
+| shot | flies to whom it is aimed at and follows him as far as it reaches; each part hits or goes past by its lot; hurts nobody else | `fast`, `parts`, `gap`, `together`, `push`, `stun` |
+| dash | takes its owner along a way and hits everybody it passes, each once | `fast`, `wide`, `arc`, `push`, `stun` |
+| burst | spreads from its owner (or from where it is `thrown`) and hits everybody its edge reaches, each once; in parts it hurts whoever is inside when one comes | `wide`, `fast`, `tall`, `parts`, `gap`, `push`, `stun` |
+| blow | strikes the place where whom it is aimed at stands, and everybody within `wide`; one with `fast` travels there and takes along whom its front passes; one with `jumps` goes on to others near him | `wide`, `fast`, `tall`, `parts`, `gap`, `jumps`, `share`, `push`, `stun` |
+
+The lot only says where an attack goes: one that misses is sent beside its target (`struck_at`), and what is drawn asks the same functions (`lands`, `struck_at`, `spread`) for when and where, so that what looks like a hit is one. **Every number has a least and a most**, in `limits` in `engine/rules/attack.blood`; change a bound there and it holds for all. The test "every attack in the game keeps to the limits of its type" in `play/fight_tests.blood` fails for an attack outside them. So a new attack is a line of facts, a pose and what is seen of it. What the attacks gave up for this is in the pull request that brought it (1 January 2027).
 
 An attack that hits nobody needs nothing from you but the head: `strike` and `misses` in `play/beasts.blood` notice it for every line, and `Bird.shakes` goes from -1 to 1 and back while he shakes his head. **The pose of a new line adds it to the turn of the head** (owl: `pose.blood`, all on four legs: `play/limbs.blood`, snake: `play/flames.blood`).
 
