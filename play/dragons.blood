@@ -23,9 +23,6 @@ const LEVEL: f32 = 10.0
 /// So many metres somebody else's height may differ from what he tells.
 const OFFSET: f32 = 8.0
 
-/// Whether it is in deep water.
-pub fn Limbs.swims(m: Limbs) -> bool { family_of(m.form) == DRAGONS && m.dragon.on == .Water }
-
 /// How much faster it is than at the beginning, on its feet and in the water, or on its wings.
 priv fn Limbs.haste(m: Limbs, b: hoozap_moves.Bird) -> f32 { if m.dragon.on == .Air { b.swift / SWIFT * GLIDES } else { m.quick(b) } }
 
@@ -53,8 +50,9 @@ priv fn Limbs.mount(mut m: Limbs, b: hoozap_moves.Bird) {
 }
 
 /// Writes where it is and how it moves into its body.
-priv fn Limbs.carry(m: Limbs, mut b: hoozap_moves.Bird) {
+priv fn Limbs.carry(mut m: Limbs, mut b: hoozap_moves.Bird) {
     let d = m.dragon
+    m.feet.floats = d.on == .Water
     let air = d.on == .Air
     b.on = if air { .Air } else { .Ground }
     b.x = d.x
@@ -302,6 +300,7 @@ fn Limbs.mirror(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: 
     }
     d.lean = b.lean
     m.dragon = d
+    m.feet.floats = d.on == .Water
     m.posture.follow(d, rules.Wish {}, wave(a), dt)
 }
 
