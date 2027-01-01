@@ -274,19 +274,16 @@ pub fn shader(id: u32) -> str {
         15 => SCENE_F,
         16 => puddrake_moves.water_shader(2),
         17 => puddrake_moves.water_shader(3),
-        18 => joltlynx_moves.spark_shader(2),
-        19 => joltlynx_moves.spark_shader(3),
         _ => "",
     }
 }
 
 /// How each line comes into the world, see `WAYS` in birth.ts: two vertex shaders a line, its particles and its ribbons, kept
-/// in the line's own package. Hoozap's are SPARK_V and THREAD_V above; 0 is the snake, 1 the dragon, 2 the Joltlynx.
+/// in the line's own package. Hoozap's are SPARK_V and THREAD_V above; 0 is the snake, 1 the dragon. A plugged creature brings its own, see [[Kin.shader]].
 pub fn entrance(id: u32) -> str {
     match id / 2 {
         0 => slizzle_moves.birth_shader(id % 2),
         1 => puddrake_moves.birth_shader(id % 2),
-        2 => joltlynx_moves.birth_shader(id % 2),
         _ => "",
     }
 }
@@ -302,10 +299,12 @@ pub fn departure(id: u32) -> str {
     }
 }
 
-/// Copies shader `id`, from 100 on those that draw attacks, from 200 on those of [[entrance]] and from 300 on those of [[departure]], into `out` and returns its length, or 0 if it does not exist or does not fit.
+/// From here on the shaders of the plugged creatures: sixteen for each family, by its own count.
+pub const PLUGGED: u32 = 1000
+/// Copies shader `id`, from 100 on those that draw attacks, from 200 on those of [[entrance]] and from 300 on those of [[departure]] and from [[PLUGGED]] on those of the plugged creatures, into `out` and returns its length, or 0 if it does not exist or does not fit.
 @export("play_shader")
 pub fn shader_text(id: u32, mut out: [u8]) -> u32 {
-    let b = std.bytes.of_str(if id >= 300 { departure(id - 300) } else if id >= 200 { entrance(id - 200) } else if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
+    let b = std.bytes.of_str(if id >= PLUGGED { (kin((id - PLUGGED) / 16).shader)((id - PLUGGED) % 16) } else if id >= 300 { departure(id - 300) } else if id >= 200 { entrance(id - 200) } else if id >= 100 { hoozap_moves.bolt_shader(id - 100) } else { shader(id) })
     if b.len() > out.len() { return 0 }
     for i in 0..b.len() { out[i] = b[i] }
     b.len().to_u32()

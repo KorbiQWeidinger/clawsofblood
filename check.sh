@@ -18,6 +18,13 @@ done
 echo "== the one world"
 biomes/world.sh copy
 (cd build/world/play && blood test --release -k 'the one world:')
+# A plugged creature is named only in its own folder and where it is registered, see play/kin.blood and play/plugs.ts.
+echo "== plugged creatures"
+for name in $(ls play/creatures); do
+  named=$(grep -il "$name" play/*.blood play/*.ts play/*.sh play/page.html | grep -v -e '_tests\.blood$' -e '^play/kin\.blood$' -e '^play/families\.blood$' -e '^play/package\.blood$' || true)
+  if [ -n "$named" ]; then echo "a shared file of the game names the plugged creature $name:" $named >&2; exit 1; fi
+  for file in game.blood plug.ts; do [ -f "play/creatures/$name/$file" ] || { echo "play/creatures/$name has no $file" >&2; exit 1; }; done
+done
 echo "== TypeScript"
 ./scripts.sh check
 # The helper judges by rules it takes out of the game, see helper/build.sh. It has to go on fitting together.

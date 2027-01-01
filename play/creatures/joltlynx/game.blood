@@ -18,14 +18,30 @@ const TRUNK_NEAR: f32 = 1.6
 /// How far off its trunk the way of an attack has to be free from, in metres.
 const OFF_BARK: f64 = 1.5
 
-/// Whether somebody hangs on a trunk, so that it does not push him away.
-pub fn hangs(b: hoozap_moves.Bird) -> bool { family_of(b.form) == LYNXES && b.on == .Ground && b.climb.abs() > HUNG }
+/// Its own state in the limbs of the game: its body and how it holds itself.
+@derive(Copy)
+pub struct Joltlynx { body: joltlynx_moves.Lynx = joltlynx_moves.Lynx {}, pose: joltlynx_moves.Pose = joltlynx_moves.Pose {} }
+
+/// Its row in the one list, see kin.blood.
+pub fn joltlynx() -> Kin {
+    Kin {
+        facts: lynx_facts, frame: on_legs, plan: plan_spark, holds: hangs, poised: turned_away, shader: lynx_shader
+        gait: .Some(Gait { way_of: Limbs.way_of_lynx, mirror: Limbs.mirror_lynx, hover: Limbs.hover_lynx, step: Limbs.step_lynx, follow: Limbs.follow_lynx, legs: true, joints: lynx_joints })
+        ..plain(LYNXES)
+    }
+}
+
+/// Its shaders: the two halves its attacks are drawn with, then the two it comes into the world with.
+fn lynx_shader(n: u32) -> str { if n < 2 { joltlynx_moves.spark_shader(n + 2) } else if n < 4 { joltlynx_moves.birth_shader(n - 2) } else { "" } }
+
+/// Whether it hangs on a trunk, so that it does not push it away.
+fn hangs(b: hoozap_moves.Bird) -> bool { b.on == .Ground && b.climb.abs() > HUNG }
 
 /// Whoever hangs on a trunk attacks with his back to it: here he is as one who looks away from it.
-fn turned_away(b: hoozap_moves.Bird) -> hoozap_moves.Bird { if hangs(b) { hoozap_moves.Bird { yaw: b.yaw + std.f32.PI, climb: 0.0, speed: 0.0, ..b } } else { b } }
-/// What he wants there, without the stick when that points at the trunk.
-fn wants_away(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> hoozap_moves.Wish {
-    if hangs(b) && std.f32.cos(wish.aim - b.yaw) > -0.1 { hoozap_moves.Wish { go: 0.0, ..wish } } else { wish }
+/// And what he wants there is without the stick when that points at the trunk.
+fn turned_away(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> (hoozap_moves.Bird, hoozap_moves.Wish) {
+    if !hangs(b) { return (b, wish) }
+    (hoozap_moves.Bird { yaw: b.yaw + std.f32.PI, climb: 0.0, speed: 0.0, ..b }, if std.f32.cos(wish.aim - b.yaw) > -0.1 { hoozap_moves.Wish { go: 0.0, ..wish } } else { wish })
 }
 
 /// The trunk before somebody at height `y`, or one with no width.
@@ -45,7 +61,7 @@ priv fn Wood.trunk(w: Wood, f: Feet) -> joltlynx_moves.Trunk {
 
 /// Takes over from its body where it is.
 priv fn Limbs.lynx_on(mut m: Limbs, f: Feet) {
-    let l = m.lynx
+    let l = m.own.joltlynx.body
     l.x = f.x
     l.y = f.y
     l.z = f.z
@@ -55,13 +71,13 @@ priv fn Limbs.lynx_on(mut m: Limbs, f: Feet) {
         l.on = .Leap
         l.rise = f.rise
     }
-    m.lynx = l
+    m.own.joltlynx.body = l
 }
 
 /// Moves it by `dt` seconds, see [[Limbs.step]].
 fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
     if m.form != b.form { m = Limbs { form: b.form, climbs: m.climbs } }
-    let hung = m.lynx.on == .Trunk
+    let hung = m.own.joltlynx.body.on == .Trunk
     let (here, w) = m.sets_out(mut b, wish, hung, mut floor, wood, dt)
     let k = m.quick(b)
     if a.mark != m.mark && dash_of(a.kind) is .Some(_) && a.time < a.of.busy {
@@ -69,31 +85,31 @@ fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
         if leaps_with(a) && a.way.y >= 0.0 { m.leaps += 1 }
     }
     if m.rides(a) {
-        m.lynx.on = if m.feet.leaps { .Leap } else { .Ground }
+        m.own.joltlynx.body.on = if m.feet.leaps { .Leap } else { .Ground }
         m.lynx_on(m.feet)
-        m.lynx.calm(dt)
+        m.own.joltlynx.body.calm(dt)
     } else {
         let trunk = if m.climbs && (hung || !m.thrown) { wood.trunk(m.feet) } else { joltlynx_moves.Trunk {} }
         m.lynx_on(m.feet)
         if hung && m.feet.leaps {
             // Off the trunk, to where the stick points, but never into it.
-            let back = m.lynx.yaw + std.f32.PI
-            m.lynx.lets_go(back + (if wish.go > 0.05 { std.f32.clamp(around(back, wish.aim), -1.2, 1.2) } else { 0.0 }), OFF_FAST, OFF_RISE)
+            let back = m.own.joltlynx.body.yaw + std.f32.PI
+            m.own.joltlynx.body.lets_go(back + (if wish.go > 0.05 { std.f32.clamp(around(back, wish.aim), -1.2, 1.2) } else { 0.0 }), OFF_FAST, OFF_RISE)
         }
-        if hung && m.lynx.on == .Trunk {
+        if hung && m.own.joltlynx.body.on == .Trunk {
             // The stick goes up where it points at the trunk.
-            let off = around(m.lynx.yaw, wish.aim)
+            let off = around(m.own.joltlynx.body.yaw, wish.aim)
             w.climb = wish.go * std.f32.cos(off)
             w.turn = wish.go * std.f32.sin(off)
         }
-        let before = std.f32.sin(m.lynx.yaw) * (trunk.x - m.lynx.x).to_f32() - std.f32.cos(m.lynx.yaw) * (trunk.z - m.lynx.z).to_f32()
+        let before = std.f32.sin(m.own.joltlynx.body.yaw) * (trunk.x - m.own.joltlynx.body.x).to_f32() - std.f32.cos(m.own.joltlynx.body.yaw) * (trunk.z - m.own.joltlynx.body.z).to_f32()
         // Nothing stops it before a trunk it can climb.
         let free = if trunk.wide > 0.0 && before > trunk.wide * 0.7 { 1000.0 } else { m.ahead }
-        let was = m.lynx.on
-        m.lynx.step(w, joltlynx_moves.Around { ground: here.ground, tilt: m.tilt, free, trunk }, dt * k)
-        if was == .Leap && m.lynx.on == .Ground { b.fell = m.lynx.fell }
+        let was = m.own.joltlynx.body.on
+        m.own.joltlynx.body.step(w, joltlynx_moves.Around { ground: here.ground, tilt: m.tilt, free, trunk }, dt * k)
+        if was == .Leap && m.own.joltlynx.body.on == .Ground { b.fell = m.own.joltlynx.body.fell }
     }
-    let l = m.lynx
+    let l = m.own.joltlynx.body
     m.feet = Feet { x: l.x, y: l.y, z: l.z, yaw: l.yaw, speed: l.speed, leaps: l.on == .Leap, rise: l.rise }
     if l.on == .Trunk { m.thrown = false }
     // The ground and a trunk make its leaps cheap again.
@@ -102,12 +118,12 @@ fn Limbs.step_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attac
     // It may have been thrown out of something, or pushed.
     m.lynx_on(m.feet)
     m.lynx_tells(mut b)
-    m.stance.follow(m.lynx, struck(a), dt)
+    m.own.joltlynx.pose.follow(m.own.joltlynx.body, struck(a), dt)
 }
 
 /// Writes how it holds itself into its body.
 priv fn Limbs.lynx_tells(m: Limbs, mut b: hoozap_moves.Bird) {
-    let l = m.lynx
+    let l = m.own.joltlynx.body
     b.bank = l.bank
     b.lean = l.lean
     b.spin = l.spin
@@ -122,7 +138,7 @@ priv fn Limbs.lynx_tells(m: Limbs, mut b: hoozap_moves.Bird) {
 /// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
 fn Limbs.mirror_lynx(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
     if m.form != b.form { m = Limbs { form: b.form, climbs: m.climbs } }
-    let l = m.lynx
+    let l = m.own.joltlynx.body
     let k = b.swift / SWIFT
     let was = l.on
     l.x = b.x
@@ -139,8 +155,8 @@ fn Limbs.mirror_lynx(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack,
     l.pace += l.gait().0 * hoozap_moves.smooth(0.0, 0.25, l.pull().abs()) * dt
     l.pace -= std.f32.floor(l.pace)
     l.calm(dt)
-    m.lynx = l
-    m.stance.follow(l, struck(a), dt)
+    m.own.joltlynx.body = l
+    m.own.joltlynx.pose.follow(l, struck(a), dt)
 }
 
 /// Somebody else's, see [[Limbs.follow]].
@@ -151,10 +167,10 @@ fn Limbs.follow_lynx(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Att
         return false
     }
     m.stands(mut b)
-    m.lynx.on = if m.feet.leaps { .Leap } else { .Ground }
+    m.own.joltlynx.body.on = if m.feet.leaps { .Leap } else { .Ground }
     m.lynx_on(m.feet)
-    m.lynx.calm(dt)
-    m.stance.follow(m.lynx, struck(a), dt)
+    m.own.joltlynx.body.calm(dt)
+    m.own.joltlynx.pose.follow(m.own.joltlynx.body, struck(a), dt)
     true
 }
 
@@ -178,7 +194,7 @@ pub fn lynx_facts(kind: u32) -> rules.Facts {
 /// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
 fn Limbs.way_of_lynx(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
     let held = hangs(b)
-    let b = turned_away(b)
+    let b = turned_away(b, hoozap_moves.Wish {}).0
     if held {
         // Its own trunk is not in its way.
         b.x += std.f32.sin(b.yaw).to_f64() * OFF_BARK
@@ -187,7 +203,7 @@ fn Limbs.way_of_lynx(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, m
     if p.of.place != hoozap_moves.DASH { return .Some(if p.of.place == hoozap_moves.SHOT && !held { low_way(p, b, wood, lives) } else { free_way(p, b, wood, lives) }) }
     let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
     // From a trunk it leaps as from the air.
-    let up = m.lynx.on != .Ground
+    let up = m.own.joltlynx.body.on != .Ground
     m.lunge(mut p, b, if up { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
 }
 
@@ -272,4 +288,4 @@ pub fn sparks_of_lynxes(id: u64, flock: u64, people: u64, mine: u32, mut out: [f
     n.to_u32()
 }
 
-fn lynx_joints(m: Limbs) -> [f32; 36] { m.stance.joints }
+fn lynx_joints(m: Limbs) -> [f32; 36] { m.own.joltlynx.pose.joints }

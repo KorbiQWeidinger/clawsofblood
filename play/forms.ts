@@ -19,16 +19,17 @@ const Forms = (() => {
     { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true, walks: true },
     { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
     { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
-    { key: 'joltlynx', name: 'Joltlynx', level: 1, unit: .30, large: 1, from: 'joltlynx', stage: 0, soles: 1.5, sizes: [59400, 18000, 7100], walks: true }, undefined, undefined,
   ];
   const LOOKS: Record<string, SpeciesLooks> = {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
     puddrake: [['Blue', 0], ['Jade', 1], ['Lilac', 1], ['Abyss', 2], ['Pearl', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
     slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
-    joltlynx: [['Gold', 0], ['Silver', 1], ['Ember', 1], ['Night', 2], ['Snow', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };
   /** The type of each species, as in play/families.blood. Its name and blood are `Look`'s. */
-  const ELEMENT = [1, 2, 3, 1];
+  const ELEMENT = [1, 2, 3];
+  // The plugged creatures bring their own, see plugs.ts. A family that is not in the game leaves three empty places.
+  for (const p of Plugs.all) { for (let i = 0; i < EACH; i++) ALL[p.family * EACH + i] = p.forms[i]; LOOKS[p.forms[0].key] = p.looks; ELEMENT[p.family] = p.element; }
+  for (let i = 0; i < ALL.length; i++) ALL[i] ??= undefined;
   /** The species there are in the game. */
   const SPECIES = ALL.flatMap((f, i) => f && i % EACH === 0 ? [i / EACH] : []);
   const of = (which: number) => ALL[which] ?? ALL[0]!;
