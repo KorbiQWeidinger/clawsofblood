@@ -208,10 +208,13 @@ const Title = (() => {
   // The small drops of the title are the game's own drop (Korbi, 31 December 2026): one before the number online, and one in
   // the colour of the creature's type, with its sign, beside the choice. It is half full; the press to enter fills it fast.
   const type = () => Forms.type(Beast.species(Collection.worn())), bead = (sign: boolean) => { const r = document.createElement('div'); r.className = 'ring lead'; r.hidden = true; if (sign) r.innerHTML = '<i></i>'; return r; };
-  const count = bead(false), picks = [offline, online].map(b => { const r = bead(true); b.prepend(r); return r; }); let poured = false;
-  const beads = () => { const on = page.classList.contains('ready') || poured; count.hidden = !on; Rings.full(count, () => type().blood); picks.forEach(r => { const b = r.parentElement!; r.hidden = !on || !b.classList.contains('on'); r.firstElementChild!.className = type().name.toLowerCase(); Rings.full(r, () => type().blood, poured ? 1 : .5); }); };
-  /** The drop beside the choice fills up, then `then` happens. */
-  const pour = (then: () => void) => { if (!ready() || poured) return; if (calm) return then(); poured = true; beads(); setTimeout(() => { then(); poured = false; }, 300); };
+  const count = bead(false), picks = [offline, online].map(b => { const r = bead(true); b.prepend(r); return r; }); let poured: HTMLElement | null = null;
+  const beads = () => {
+    if (!page.classList.contains('cover')) return; const on = page.classList.contains('ready') || !!poured, t = type(); count.hidden = !on; if (count.isConnected) Rings.full(count, t.blood);
+    picks.forEach(r => { r.hidden = !on || (poured ? r !== poured : !r.parentElement!.classList.contains('on')); r.firstElementChild!.className = t.name.toLowerCase(); Rings.full(r, t.blood, r === poured ? 1 : .5); });
+  };
+  /** The drop beside the choice `b` fills up, then `then` happens. */
+  const pour = (b: HTMLElement, then: () => void) => { if (!ready() || poured) return; if (calm) return then(); poured = b.firstElementChild as HTMLElement; beads(); setTimeout(() => { try { then(); } finally { poured = null; } }, 480); };
   const offer = () => { const f = friends(), e = f?.agreed || f?.invited ? online : offline; page.classList.add('ready'); tell(); e.focus({ preventScroll: true }); glide.to(e, true); };
   const go = (together: boolean) => {
     if (!ready()) return;
@@ -222,7 +225,7 @@ const Title = (() => {
     if (!calm) { const [a, b, c, d] = Drop.box; for (let i = 0; i < BEADS; i++) { const turn = (i + Math.random()) / BEADS * 2 * Math.PI, fast = c * (2 + 3 * Math.random()); Drop.spatter(a + c / 2 + Math.cos(turn) * c * .3, b + d * .6 + Math.sin(turn) * c * .3, Math.cos(turn) * fast, Math.sin(turn) * fast - c); } }
     arrive(grave, !!grave); grave = undefined;
   };
-  online.addEventListener('click', () => { if (ready()) Account.first(() => pour(() => go(true))); }); offline.addEventListener('click', () => pour(() => go(false))); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
+  online.addEventListener('click', () => { if (ready() && !poured) Account.first(() => pour(online, () => go(true))); }); offline.addEventListener('click', () => pour(offline, () => go(false))); heart.addEventListener('click', e => { if (!e.detail) Drop.sever(); });
   // Only one window or device plays an account online. The older one comes back to the title and says so.
   if (Left.replaced) { const d = $('else') as HTMLDialogElement; d.querySelector('button')!.addEventListener('click', () => { d.close(); if (ready()) offer(); }); d.showModal(); }
   // Before anything else on the page hears of a key.
