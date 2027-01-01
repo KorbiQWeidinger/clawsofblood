@@ -11,18 +11,13 @@ type Paint = { p: WebGLProgram; u(n: string): WebGLUniformLocation | null };
 type Painter = (vertex: number, fragment: number) => Paint;
 
 const Births = (() => {
-  /** How a species appears: the shaders of its particles and of its ribbons (`shader` and `entrance` in play/look.blood), how many
-   *  of each, and its call. `sky: false` is for one who comes without lightning from the sky, `strike` what is heard at that
-   *  moment instead of thunder, `lead: 0` when that sound begins with its blow. `gone` is the shader of its departure when it is beaten (`departure` in play/look.blood) and
-   *  `dust` how many particles that has. */
-  type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string; lead?: 0; gone: number; dust: number };
-  // One line for each species; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
+  // One line for each species that is not plugged in, `Way` is told in plugs.ts; its shaders stand in creatures/<name>/moves/birth.blood and death.blood. `birth` in birth.blood keeps the time.
   const WAYS: Record<string, Way> = {
     hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello', gone: 300, dust: 500 },
-    joltlynx: { sparks: 204, count: 1300, threads: 205, many: 40, call: 'lynx.pounce', sky: false, strike: 'lynx.landing', lead: 0, gone: 300, dust: 500 },
     slizzle: { sparks: 200, count: 1500, threads: 201, many: 28, call: 'snake.spit', sky: false, strike: 'snake.eruption', gone: 301, dust: 900 },
     puddrake: { sparks: 202, count: 1400, threads: 203, many: 36, call: 'dragon.drop-shot', sky: false, strike: 'dragon.ring-wave', gone: 302, dust: 800 },
   };
+  for (const p of Plugs.all) WAYS[p.forms[0].key] = p.way;
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7, LEAD = .3, PARTS = 2.4;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
 

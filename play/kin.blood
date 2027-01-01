@@ -1,10 +1,13 @@
 /// The one list of the families in the game: each has one row here, with everything the game asks a family for. Where the
-/// shared files (beasts.blood, limbs.blood, types.blood) ask a family for its rules, they ask this list. What a row points to
-/// stands in the family's own file, such as lynxes.blood. A few places still name the snakes for their long body (`trail`,
-/// `trails`, `tail_of`).
+/// shared files (beasts.blood, limbs.blood, types.blood, look.blood) ask a family for its rules, they ask this list.
+///
+/// A plugged creature has its row and everything the row points to in its own folder, play/creatures/<name>/game.blood, and no
+/// shared file names it: here it has one line in `kin` and one entry in `Bodies`. The dragons and the snakes are older than
+/// that; their rows stand here and a few places still name the snakes for their long body (`trail`, `trails`, `tail_of`).
 ///
 /// A new family: its number, `form_of`, `known` and its home in families.blood (the helper reads that file, which may not know
-/// the land), and one row here. The test "every family of the game has a complete row in the one list" fails until both agree.
+/// the land), and its line and entry here. The test "every family of the game has a complete row in the one list" fails until
+/// both agree.
 namespace play
 
 /// How a family without an owl's wings moves: each of these stands in for the owl's own flight.
@@ -36,25 +39,47 @@ pub struct Kin {
     pub leaves: fn(hoozap_moves.Attack) -> [f64; 3]
     /// How it moves, nothing for the owls.
     pub gait: Option<Gait> = .None
+    /// Whether it holds on to something, so that nothing pushes it away and others see it turn at once.
+    pub holds: fn(hoozap_moves.Bird) -> bool
+    /// The shaders it brings along, by its own count from 0: the page asks `play_shader` for 1000 + 16 * family + that.
+    pub shader: fn(u32) -> str
+    /// Where it is and what it wants as an attack of its sees it.
+    pub poised: fn(hoozap_moves.Bird, hoozap_moves.Wish) -> (hoozap_moves.Bird, hoozap_moves.Wish)
 }
+
+/// What each plugged creature keeps of its own in the limbs of the game: one entry each, of a type from its own folder.
+@derive(Copy)
+pub struct Bodies {
+    joltlynx: Joltlynx = Joltlynx {}
+}
+
+/// Whether somebody holds on to something, see [[Kin.holds]].
+pub fn hangs_on(b: hoozap_moves.Bird) -> bool { (kin(family_of(b.form)).holds)(b) }
+fn no_shader(_n: u32) -> str { "" }
+fn holds_nothing(_b: hoozap_moves.Bird) -> bool { false }
+fn as_it_is(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> (hoozap_moves.Bird, hoozap_moves.Wish) { (b, wish) }
 
 /// The row of a family. A family that is not in the game gets the owls' row; none such comes into the game, see `known`.
 pub fn kin(family: u32) -> Kin {
     match family {
         DRAGONS => Kin {
-            family: DRAGONS, facts: puddrake_moves.facts, frame: on_legs, plan: plan_wave, leaves: leaves_dragon
+            facts: puddrake_moves.facts, frame: on_legs, plan: plan_wave, leaves: leaves_dragon
             gait: .Some(Gait { way_of: Limbs.way_of_dragon, mirror: Limbs.mirror, hover: Limbs.hover_dragon, step: Limbs.step_dragon, follow: Limbs.follow_dragon, legs: true, joints: dragon_joints })
+            ..plain(DRAGONS)
         },
         SNAKES => Kin {
-            family: SNAKES, facts: slizzle_moves.facts, frame: snake_frame, plan: plan_fire, leaves: leaves_snake
+            facts: slizzle_moves.facts, frame: snake_frame, plan: plan_fire, leaves: leaves_snake
             gait: .Some(Gait { way_of: Limbs.way_of_snake, mirror: Limbs.mirror_snake, hover: Limbs.hover_snake, step: Limbs.step_snake, follow: Limbs.follow_snake, legs: false, joints: no_joints })
+            ..plain(SNAKES)
         },
-        LYNXES => Kin {
-            family: LYNXES, facts: lynx_facts, frame: on_legs, plan: plan_spark, leaves: leaves_there
-            gait: .Some(Gait { way_of: Limbs.way_of_lynx, mirror: Limbs.mirror_lynx, hover: Limbs.hover_lynx, step: Limbs.step_lynx, follow: Limbs.follow_lynx, legs: true, joints: lynx_joints })
-        },
-        _ => Kin { family: OWLS, facts: hoozap_moves.facts, frame: no_frame, plan: plan_owl, leaves: leaves_there },
+        LYNXES => joltlynx(),
+        _ => plain(OWLS),
     }
+}
+
+/// What a family is when it says nothing else: an owl. Every row starts from this one and replaces what is its own.
+pub fn plain(family: u32) -> Kin {
+    Kin { family, facts: hoozap_moves.facts, frame: no_frame, plan: plan_owl, leaves: leaves_there, gait: .None, holds: holds_nothing, poised: as_it_is, shader: no_shader }
 }
 
 /// The body of a form that goes on legs: its mesh stands on its soles.
