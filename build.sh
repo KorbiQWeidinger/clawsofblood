@@ -8,8 +8,9 @@ mkdir -p build/pages build/site dist
 cp -R public/. dist/
 cp -R site/look.css site/404.html site/fonts dist/
 ./scripts.sh compile
-cp build/js/engine/look.js build/js/site/live.js build/js/engine/drops/drops.js dist/
-# The drops of blood that the index holds its creatures in, see site/live.ts.
+cp build/js/engine/look.js build/js/site/live.js dist/
+# The night of the asset pages with its drops of blood and the name of the game, see site/night.ts.
+cat build/js/engine/drops/drops.js build/js/play/letters.js build/js/site/night.js > dist/night.js
 (cd engine/drops && blood build drops.root -o ../../dist/drops.wasm --emit cdylib --target wasm32-unknown-unknown)
 
 field() { printf '%s\n' "$1" | cut -d'|' -f"$2" | sed 's/^ *//;s/ *$//'; }
@@ -50,7 +51,7 @@ for name in $(grep -E '^[^|]*\| *creature ' "$table" | cut -d'|' -f1); do
   [ -e "creatures/$name/package.blood" ] || continue
   (cd "creatures/$name" && blood build "$name.root" -o "../../$live/$name.wasm" --emit cdylib --target wasm32-unknown-unknown)
 done
-mark=$(cat "$live"/* dist/live.js dist/look.js dist/drops.js dist/drops.wasm | cksum | cut -d' ' -f1)
+mark=$(cat "$live"/* dist/live.js dist/look.js dist/night.js dist/drops.wasm | cksum | cut -d' ' -f1)
 
 # A page's build.sh gets the folder to write its index.html into. For the second address of a folder it also gets the way
 # from there to the first one, to load the files from there instead of having them twice; it may ignore that.
@@ -70,7 +71,7 @@ while IFS= read -r row <&3; do
   (cd "$out" && find . -name index.html) | sed 's|^\./||;s|/*index\.html$||' | while IFS= read -r below; do
     here=$address${below:+/$below} file=$out${below:+/$below}/index.html
     root=$(up "$here")
-    sed -E -e "s#(\.\./)+(claws\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
+    sed -E -e "s#(\.\./)+(claws\.png|apple-touch-icon\.png|manifest\.webmanifest|look\.css|look\.js|night\.js)#$root\2#g" -e "s#(\.\./)+sounds/sound\.js#${root}assets/sounds/sound.js#g" "$file" > "$file.new"
     mv "$file.new" "$file"
     if grep -q '<!--tabs-->' "$file"; then
       awk -v here="$address" -v only=tabs -f site/list.awk build/site/facts.txt "$table" > build/site/tabs
