@@ -382,3 +382,21 @@ test "with a higher attack value every attack takes that much more, and the feat
         }
     }
 }
+
+test "an attack that can't work where he is costs little and does nothing, with its own look or shaken off" {
+    let shot = Numbers { place: SHOT, level: 1, cost: 0.2, hurt: 10, element: rules.STORM, reach: 20.0, windup: 0.2, busy: 0.4, lasts: 5.0, fast: 30.0, rules: [rules.Rule { when: rules.AT, what: rules.at(rules.UNDER), then: rules.FAILS }, rules.Rule { when: rules.AT, what: rules.at(rules.LOW), then: rules.CHANGED }, rules.Rule {}, rules.Rule {}] }
+    // Where it works, all is as ever, and where it only looks different too.
+    for site in [rules.ON_LAND, rules.LOW] {
+        let (a, b) = (Attack {}, Bird {})
+        assert a.start(mut b, Plan { kind: KINDS + 1, of: shot, scene: rules.Scene { site }, ways: [math.Vec3.new(0.0, 0.0, -1.0); 4] }, 0, 100.0)
+        assert !a.fails() && a.changed() == (site == rules.LOW) && (1.0 - b.stamina - shot.cost).abs() < 0.001
+    }
+    // Without a look of its own for failing he shakes it off and no attack begins.
+    let (a, b) = (Attack {}, Bird {})
+    assert !a.start(mut b, Plan { kind: KINDS + 1, of: shot, scene: rules.Scene { site: rules.UNDER }, ways: [math.Vec3.new(0.0, 0.0, -1.0); 4] }, 0, 100.0)
+    assert a.kind == 0 && b.fails == 1 && (1.0 - b.stamina - shot.cost * rules.TRIED).abs() < 0.001
+    // With one it begins, is over sooner and fails for all to see.
+    let (a, b) = (Attack {}, Bird {})
+    assert a.start(mut b, Plan { kind: KINDS + 1, of: Numbers { fizzles: true, ..shot }, scene: rules.Scene { site: rules.UNDER }, ways: [math.Vec3.new(0.0, 0.0, -1.0); 4] }, 0, 100.0)
+    assert a.fails() && a.facts().lasts < shot.lasts && (1.0 - b.stamina - shot.cost * rules.TRIED).abs() < 0.001
+}

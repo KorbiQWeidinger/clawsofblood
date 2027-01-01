@@ -17,7 +17,7 @@ const DEEP: f32 = 15.0
 const STEPS: u32 = 63
 
 /// `busy` is as long as the longest dive holds him, so that nothing breaks one off.
-pub const DIVE_FACTS: rules.Facts = rules.Facts { number: STORM_DIVE, key: "storm-dive", name: "Storm Dive", element: rules.STORM, place: rules.DASH, level: 10, cost: 0.30, hurt: MOST, reach: 24.0, windup: CURL, busy: 1.05, lasts: 1.9 }
+pub const DIVE_FACTS: rules.Facts = rules.Facts { number: STORM_DIVE, key: "storm-dive", name: "Storm Dive", element: rules.STORM, place: rules.DASH, level: 10, cost: 0.30, hurt: MOST, weak: LEAST, wide: 1.5, reach: 24.0, windup: CURL, busy: 1.05, lasts: 1.9 }
 
 /// He gathers himself, falls, and is flung up again. In seconds; how long he falls depends on how far.
 const CURL: f32 = 0.22
@@ -62,6 +62,12 @@ pub fn Attack.dives(a: Attack) -> bool { a.time < dive_lands(a.far) + FLUNG }
 fn Attack.fallen(a: Attack, t: f32) -> f32 {
     let u = sat((t - CURL) / falls(a.far))
     a.far * u * (0.35 + 0.65 * u)
+}
+/// Where the dive took him in the last step, see `Attack.went`.
+fn Attack.dived(a: Attack) -> Option<([f64; 3], [f64; 3])> {
+    if a.before >= dive_lands(a.far) || a.time <= CURL { return .None }
+    let (p, q) = (a.off.add(a.way.scale(a.fallen(a.before))), a.off.add(a.way.scale(a.fallen(a.time))))
+    .Some(([a.from[0] + p.x.to_f64(), a.from[1] + p.y.to_f64(), a.from[2] + p.z.to_f64()], [a.from[0] + q.x.to_f64(), a.from[1] + q.y.to_f64(), a.from[2] + q.z.to_f64()]))
 }
 /// The way he is flung up.
 fn Attack.up_again(a: Attack) -> math.Vec3 { toward(std.f32.atan2(a.way.x, -a.way.z), RISE) }

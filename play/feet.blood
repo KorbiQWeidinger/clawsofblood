@@ -270,14 +270,11 @@ fn Limbs.stands(m: Limbs, mut b: hoozap_moves.Bird) {
 @derive(Copy)
 pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
 
-/// The dash of an attack, or nothing when it is moved by its own book. A new family adds a line here. All of these go over the
-/// ground, or up when somebody is up there, a wall stands in the way or their owner is in the air, as the lunge of the snakes does.
+/// The dash of an attack by the numbers of its type, or nothing when its owner is moved by his own book, as the owls are. All of
+/// these go over the ground, or up when somebody is up there, a wall stands in the way or their owner is in the air.
 pub fn dash_of(kind: u32) -> Option<Dash> {
-    match kind {
-        joltlynx_moves.BRANCH_POUNCE => .Some(Dash { starts: joltlynx_moves.POUNCE_FACTS.windup, fast: joltlynx_moves.POUNCE_FAST, arc: joltlynx_moves.POUNCE_HIGH, wide: joltlynx_moves.POUNCE_WIDE, push: joltlynx_moves.POUNCE_PUSH }),
-        puddrake_moves.WAVE_DASH => .Some(Dash { starts: puddrake_moves.WAVE_DASH_FACTS.windup, fast: puddrake_moves.WAVE_FAST, arc: puddrake_moves.WAVE_HIGH, wide: puddrake_moves.WAVE_WIDE, push: puddrake_moves.WAVE_PUSH, stun: puddrake_moves.WAVE_STUN }),
-        _ => .None,
-    }
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH && of.fast > 0.0 { .Some(Dash { starts: of.windup, fast: of.fast, arc: of.arc, wide: of.wide, push: of.push, stun: of.stun }) } else { .None }
 }
 /// Whether a dash can leave the ground. Whoever can't fly makes his way up with it, and each one costs twice as much as the last.
 pub fn lunges(kind: u32) -> bool { kind == slizzle_moves.BLAZE_LUNGE || dash_of(kind) is .Some(_) }
@@ -371,8 +368,8 @@ fn Limbs.lunge(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, flat: O
             return .Some((0, free))
         }
     }
-    // Down to somebody, or to where he wants to; else up.
-    let k: u64 = if p.aimed != 0 || p.ways[0].y < 0.0 && flat is .None { 0 } else { 1 }
+    // To somebody; in the air on where the stick points, or down with the dive button; up with the flap button or before a wall.
+    let k: u64 = if p.aimed != 0 || flat is .None && !p.up { 0 } else { 1 }
     let room = open(at, wood, p.ways[k], p.far)
     if p.aimed == 0 && k > 0 {
         for i in 2..4 {

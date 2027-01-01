@@ -31,13 +31,91 @@ pub struct Facts {
     pub windup: f32
     pub busy: f32
     pub lasts: f32
-    /// Where it works, see place.blood. Where it doesn't, it is tried and fails.
-    pub needs: u32 = ANYWHERE
+    /// For a dash that plunges: what it takes when its way does not lead down at all. The deeper it leads, the closer it comes
+    /// to `hurt`, in the 63 steps its owner tells in `Attack.finds`. 0 for a dash that always takes the same.
+    pub weak: i32 = 0
+    /// Its rules for where it works, works but looks different, or fails, see place.blood: its own, which are asked first, and a
+    /// set it shares with others, such as `NEEDS_SURFACE`. Without any it just works everywhere.
+    pub rules: [Rule; 4] = NO_RULES
+    pub shared: [Rule; 4] = NO_RULES
+    /// Whether it has a look of its own for failing. Without one its owner shakes it off as he does when he is too tired.
+    pub fizzles: bool = false
     /// Whether it breaks out where its target is and not around its owner, though it is a burst.
     pub thrown: bool = false
     /// Whether a burst goes along with its owner as long as it lasts. Otherwise it stays where it broke out.
     pub follows: bool = false
+    /// The numbers of its type, see "The four types" in docs/creatures.md. All lengths are metres, all times seconds.
+    /// How fast it goes: a shot or a blow to its target (0 for one that is there at once), a dash with its owner, a burst outward.
+    pub fast: f32 = 0.0
+    /// How wide it is: how close a dash has to pass, how far a burst reaches, how far around its place a blow strikes.
+    pub wide: f32 = 0.0
+    /// How far up a burst or a blow over the ground reaches. 0 for one that is as high as it is wide, all around its middle.
+    pub tall: f32 = 0.0
+    /// Seconds between two of its parts.
+    pub gap: f32 = 0.0
+    /// Whether all of its parts hit or go past together, by one lot. Otherwise each has its own.
+    pub together: bool = false
+    /// How hard it pushes whom it hits, in metres a second, and for how long it stuns him.
+    pub push: f32 = 0.0
+    pub stun: f32 = 0.0
+    /// To how many others near its target a blow goes on, one after the other, `gap` apart, and which part of the hurt of the
+    /// one before each of them gets.
+    pub jumps: u32 = 0
+    pub share: f32 = 0.65
+    /// How high the arc of a dash is over the ground, for each metre of its way.
+    pub arc: f32 = 0.0
 }
 
 /// The family an attack comes from.
 pub fn family_of_attack(number: u32) -> u32 { number / ATTACKS_EACH }
+
+/// The least and the most a number of an attack may be, so that no attack gets out of hand. Change them here, for all.
+@derive(Copy)
+pub struct Span { pub least: f32, pub most: f32 }
+priv fn Span.holds(s: Span, v: f32) -> bool { v >= s.least && v <= s.most }
+
+/// What every attack of a type has to keep to. A number that a type does not use, or an attack does not need, is 0; `needs`
+/// says which ones an attack that hurts has to give.
+pub struct Limits {
+    pub cost: Span, pub hurt: Span, pub parts: Span, pub reach: Span, pub windup: Span
+    pub fast: Span, pub wide: Span, pub tall: Span, pub gap: Span, pub push: Span, pub stun: Span, pub arc: Span, pub jumps: Span
+    pub needs_fast: bool, pub needs_wide: bool
+}
+
+const NONE: Span = Span { least: 0.0, most: 0.0 }
+
+/// The limits of a type. The more an attack can do, the more it may cost and the longer it takes to begin.
+pub fn limits(place: u32) -> Limits {
+    let all = Limits {
+        cost: Span { least: 0.10, most: 0.60 }, hurt: Span { least: 0.0, most: 40.0 }, parts: Span { least: 1.0, most: 6.0 }, reach: Span { least: 1.0, most: 40.0 }, windup: Span { least: 0.08, most: 1.5 }
+        fast: NONE, wide: NONE, tall: NONE, gap: Span { least: 0.03, most: 1.0 }, push: Span { least: -6.0, most: 15.0 }, stun: Span { least: 0.0, most: 2.0 }, arc: NONE, jumps: NONE
+        needs_fast: false, needs_wide: false
+    }
+    if place == SHOT { return Limits { fast: Span { least: 15.0, most: 80.0 }, wide: Span { least: 0.0, most: 3.0 }, needs_fast: true, ..all } }
+    if place == DASH { return Limits { hurt: Span { least: 0.0, most: 60.0 }, fast: Span { least: 15.0, most: 60.0 }, wide: Span { least: 0.3, most: 2.5 }, arc: Span { least: 0.0, most: 0.3 }, needs_wide: true, ..all } }
+    if place == BURST { return Limits { hurt: Span { least: 0.0, most: 45.0 }, fast: Span { least: 5.0, most: 30.0 }, wide: Span { least: 1.0, most: 8.0 }, tall: Span { least: 0.5, most: 4.0 }, needs_wide: true, ..all } }
+    Limits { hurt: Span { least: 0.0, most: 80.0 }, fast: Span { least: 10.0, most: 60.0 }, wide: Span { least: 0.3, most: 8.0 }, tall: Span { least: 0.5, most: 6.0 }, jumps: Span { least: 0.0, most: 2.0 }, needs_wide: true, ..all }
+}
+
+/// What is wrong with the numbers of attack `a`, or nothing when it keeps to the limits of its type.
+pub fn unfit(a: Facts) -> str {
+    let l = limits(a.place)
+    if !l.cost.holds(a.cost) { return "its cost is out of bounds" }
+    if !l.hurt.holds(a.hurt.to_f32()) { return "its hurt is out of bounds" }
+    if !l.parts.holds(a.parts.to_f32()) { return "its parts are out of bounds" }
+    if !l.reach.holds(a.reach) { return "its reach is out of bounds" }
+    if !l.windup.holds(a.windup) { return "its windup is out of bounds" }
+    if a.hurt > 0 && l.needs_fast && a.fast == 0.0 { return "one of its type that hurts has to say how fast it is" }
+    if a.hurt > 0 && l.needs_wide && a.wide == 0.0 { return "one of its type that hurts has to say how wide it is" }
+    if a.fast != 0.0 && !l.fast.holds(a.fast) { return "how fast it is is out of bounds" }
+    if a.wide != 0.0 && !l.wide.holds(a.wide) { return "how wide it is is out of bounds" }
+    if a.tall != 0.0 && !l.tall.holds(a.tall) { return "how tall it is is out of bounds" }
+    if a.parts > 1 && !l.gap.holds(a.gap) { return "the gap between its parts is out of bounds" }
+    if !l.push.holds(a.push) { return "its push is out of bounds" }
+    if !l.stun.holds(a.stun) { return "its stun is out of bounds" }
+    if a.arc != 0.0 && !l.arc.holds(a.arc) { return "its arc is out of bounds" }
+    if !l.jumps.holds(a.jumps.to_f32()) { return "how often it jumps on is out of bounds" }
+    if a.jumps > 0 && (a.share <= 0.0 || a.share > 1.0) { return "what it shares with the next one is out of bounds" }
+    if a.weak < 0 || a.weak > a.hurt { return "what it takes at its weakest is out of bounds" }
+    ""
+}

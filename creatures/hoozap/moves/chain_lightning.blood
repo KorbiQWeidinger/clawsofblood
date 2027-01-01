@@ -9,7 +9,7 @@
 namespace hoozap_moves
 
 /// Alone against one it does less than the Lightning Strike with its 55, against two or three more.
-pub const CHAIN_FACTS: rules.Facts = rules.Facts { number: CHAIN_LIGHTNING, key: "chain-lightning", name: "Chain Lightning", element: rules.STORM, place: rules.BLOW, level: 30, cost: 0.42, hurt: 40, reach: 16.0, windup: 0.42, busy: 0.80, lasts: 1.5 }
+pub const CHAIN_FACTS: rules.Facts = rules.Facts { number: CHAIN_LIGHTNING, key: "chain-lightning", name: "Chain Lightning", element: rules.STORM, place: rules.BLOW, level: 30, cost: 0.42, hurt: 40, reach: 16.0, windup: 0.42, busy: 0.80, lasts: 1.5, wide: 0.6, gap: NEXT, jumps: 2, share: 0.64 }
 /// What it takes from the first, the second and the third, as `Facts.hurt`.
 pub const SHARES: [i32; 3] = [CHAIN_FACTS.hurt, 26, 16]
 /// How far it goes on from one to the next, in metres, and how long after each other they are hit.
@@ -51,9 +51,16 @@ priv fn between(a: [f64; 3], b: [f64; 3]) -> math.Vec3 { math.Vec3.new((b[0] - a
 
 /// Which place in the chain `who` has, 0 for the first, or 3 for none.
 pub fn Attack.linked(a: Attack, who: u32) -> u64 {
-    if a.kind != CHAIN_LIGHTNING || who == 0 { 3 } else if who == a.aimed { 0 } else if who == a.more[0] { 1 } else if who == a.more[1] { 2 } else { 3 }
+    if who == 0 { 3 } else if who == a.aimed { 0 } else if who == a.more[0] { 1 } else if who == a.more[1] { 2 } else { 3 }
 }
 
+/// Keeps the chain at `l`, who is number `i` in it: whoever jumps away leaves the end of the lightning behind.
+pub fn Attack.hold_link(mut a: Attack, i: u64, l: Life) {
+    if i == 0 { if l.evade < 1.0 { a.now = [l.x, l.y, l.z] } } else if i < 3 && (l.evade < 1.0 || !a.known[i - 1]) {
+        a.spots[i - 1] = [l.x, l.y, l.z]
+        a.known[i - 1] = true
+    }
+}
 /// Lets it reach `l` in the last step, if it does, see `Attack.strike`. It also keeps the chain at the places of those in it.
 pub fn Attack.strike_chain(mut a: Attack, mut l: Life) -> Struck {
     let i = a.linked(l.who)

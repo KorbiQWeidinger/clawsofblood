@@ -139,7 +139,7 @@ test "a tsunami needs the ground or water close by, and one that fails costs lit
     high.y += 9.0
     high.on = .Air
     let q = plan(hoozap_moves.Attack {}, puddrake_moves.TSUNAMI, high, hoozap_moves.Wish {}, [], 0)
-    assert (q.of.cost - p.of.cost * rules.TRIED).abs() < 0.001 && q.of.cost > 0.0
+    assert (q.facts().cost - p.facts().cost * rules.TRIED).abs() < 0.001 && q.facts().cost > 0.0
     let l = hoozap_moves.Life { x: b.x, y: high.y, z: b.z - 4.0, wide: 0.6, who: 9 }
     let a = hoozap_moves.Attack {}
     assert launch(mut a, mut high, m, puddrake_moves.TSUNAMI, mut floor, Wood {}, hoozap_moves.Wish {}, [l]) && wave(a).fails
@@ -227,4 +227,45 @@ test "a dash goes where the stick points, over the ground and on its wings, and 
         assert p.aimed == 0 && p.finds == 1 && p.ways[0].x > 0.5 && p.ways[0].y > 0.5
         assert plan(hoozap_moves.Attack {}, puddrake_moves.WAVE_DASH, c, hoozap_moves.Wish {}, [hoozap_moves.Life { x: c.x, y: c.y, z: c.z - 6.0, who: 7 }], 0).aimed == 7
     }
+}
+
+/// A tsunami of a dragon whose middle is at the height 50, begun `above` metres over the surface, aimed at `first`. Returns what
+/// it took from `first` and from `other`.
+fn rolled(above: f32, first: hoozap_moves.Life, other: hoozap_moves.Life) -> (i32, i32) {
+    let b = hoozap_moves.Bird { x: 0.0, y: 50.0, z: 0.0, speed: 0.0 }
+    let a = hoozap_moves.Attack { kind: puddrake_moves.TSUNAMI, of: facts(puddrake_moves.TSUNAMI), form: 5, mark: 5, time: 0.0, before: 0.0, from: [0.0, 50.0, 0.0], was: [0.0, 50.0, 0.0], now: [first.x, first.y, first.z], aimed: first.who, far: LEVEL + above, way: math.Vec3.new(0.0, 0.0, -1.0) }
+    let (l, o) = (first, other)
+    let lost: [i32; 2] = [0, 0]
+    for _ in 0..300 {
+        let _ = a.step(mut b, 1.0 / 60.0)
+        if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost[0] += hurt }
+        if strike(mut a, mut o) is .Hit { hurt, push: _, stun: _ } { lost[1] += hurt }
+    }
+    (lost[0], lost[1])
+}
+
+test "a tsunami begun four metres above the water hits whoever is on the water ahead, and nobody well above its wall" {
+    let stand = if frame_of(5) is .Some(f) { f.stand() } else { 0.0 }
+    let surface = 50.0 - stand.to_f64() - 4.0
+    let hurt = facts(puddrake_moves.TSUNAMI).hurt
+    let swims = hoozap_moves.Life { x: 0.0, y: surface + 0.5, z: -8.0, wide: 0.6, who: 9, health: 1000 }
+    // Ten metres over the water: as high as the dragon's head, and far above a wall of 5.2 metres.
+    let flies = hoozap_moves.Life { x: 2.0, y: surface + 10.0, z: -8.0, wide: 0.6, who: 10, health: 1000 }
+    let (low, high) = rolled(4.0, swims, flies)
+    assert low == hurt && high == 0
+    // Aimed at the one up there it still only hits the one on the water.
+    let (high, low) = rolled(4.0, flies, swims)
+    assert low == hurt && high == 0
+}
+
+test "a tsunami aimed at somebody near rolls on and hits a second one further along, as far as it reaches" {
+    let stand = if frame_of(5) is .Some(f) { f.stand() } else { 0.0 }
+    let ground = 50.0 - stand.to_f64()
+    let of = facts(puddrake_moves.TSUNAMI)
+    let near = hoozap_moves.Life { x: 0.0, y: ground + 0.5, z: -6.0, wide: 0.6, who: 9, health: 1000 }
+    let (first, second) = rolled(0.0, near, hoozap_moves.Life { z: -14.0, who: 10, ..near })
+    assert first == of.hurt && second == of.hurt
+    // Beyond its reach nobody is hit.
+    let (first, beyond) = rolled(0.0, near, hoozap_moves.Life { z: -(of.reach + 3.0).to_f64(), who: 10, ..near })
+    assert first == of.hurt && beyond == 0
 }

@@ -94,7 +94,8 @@ priv fn bout(first: u32, many: u32, watch: f32, active: bool) -> Bout {
         for w in f.all { r.sum += w.bird.z + w.me.health.to_f64() }
         r.health = last
         let busy: u32 = 0
-        for w in f.all { if w.me.wind >= 0.0 { busy += 1 } }
+        // Two who have fallen out with each other don't wait for one another.
+        for w in f.all { if w.me.wind >= 0.0 && w.mind.foe == g.me.who { busy += 1 } }
         r.close = std.num.max(r.close, busy)
         if !g.me.alive() {
             r.lost = true
@@ -754,5 +755,54 @@ test "the player's own shots, as the game deals them: each is told to the wild o
             if hurts > 0 { hit += 1 } else { past += 1 }
         }
         assert hit > 0
+    }
+}
+
+test "every attack in the game keeps to the limits of its type" {
+    let text = ""
+    for kind in 1..160u32 {
+        if !exists(kind) { continue }
+        let f = match rules.family_of_attack(kind) { OWLS => hoozap_moves.facts(kind), DRAGONS => puddrake_moves.facts(kind), SNAKES => slizzle_moves.facts(kind), LYNXES => lynx_facts(kind), _ => rules.Facts { number: kind, key: "", name: "an attack of a family this test does not know", place: rules.SHOT, element: rules.STORM, level: 1, cost: 0.0, hurt: 0, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 } }
+        let said = rules.unfit(f)
+        if said != "" { text.push("${f.name}: $said; ") }
+    }
+    assert text == ""
+}
+
+test "a ring that spreads from its owner hits whoever stands in its middle, once" {
+    for (kind, form) in [(hoozap_moves.SHOCK, 0u32), (puddrake_moves.RING_WAVE, 3u32), (slizzle_moves.HEAT_WAVE, 6u32)] {
+        let stand = if frame_of(form) is .Some(f) { f.stand() } else { 0.0 }
+        for far in [0.0f64, 0.3, 2.0] {
+            let b = hoozap_moves.Bird { x: 0.0, y: 50.0, z: 0.0, speed: 0.0 }
+            let a = hoozap_moves.Attack { kind, of: facts(kind), form, mark: 5, time: 0.0, before: 0.0, from: [0.0, 50.0, 0.0], was: [0.0, 50.0, 0.0], now: [0.0, 50.0, 0.0], way: math.Vec3.new(0.0, 0.0, -1.0) }
+            // The owl's ring is a ball around him, the others run over the ground he stands on.
+            let l = hoozap_moves.Life { x: 0.0, y: if kind == hoozap_moves.SHOCK { 50.0 } else { 50.0 - stand.to_f64() + 0.5 }, z: -far, wide: 0.6, who: 9, health: 1000 }
+            let (lost, times): (i32, u32) = (0, 0)
+            for _ in 0..200 {
+                let _ = a.step(mut b, 1.0 / 60.0)
+                if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt; times += 1 }
+            }
+            assert lost == facts(kind).hurt && times == 1
+        }
+    }
+}
+
+test "a feather volley of a strong owl takes the same from its target at 20, 30, 60 and 144 frames a second" {
+    let of = facts(hoozap_moves.VOLLEY)
+    for might in [1.0f32, 1.1, 1.2, 1.3] {
+        // All six together, rounded down once, as the owl's own book does it.
+        let whole = std.f32.floor(of.hurt.to_f32() * might + 0.01).to_i32()
+        for fps in [20.0f32, 30.0, 60.0, 144.0] {
+            let b = hoozap_moves.Bird { x: 0.0, y: 50.0, z: 0.0, speed: 0.0 }
+            let a = hoozap_moves.Attack { kind: hoozap_moves.VOLLEY, of, form: 0, mark: 5, time: 0.0, before: 0.0, from: [0.0, 50.0, 0.0], was: [0.0, 50.0, 0.0], now: [0.0, 50.0, -8.0], aimed: 9, far: 8.0, might, finds: 63, way: math.Vec3.new(0.0, 0.0, -1.0) }
+            let l = hoozap_moves.Life { x: 0.0, y: 50.0, z: -8.0, wide: 0.6, who: 9, health: 1000 }
+            let (lost, t): (i32, f32) = (0, 0.0)
+            while t < 3.0 {
+                let _ = a.step(mut b, 1.0 / fps)
+                t += 1.0 / fps
+                if strike(mut a, mut l) is .Hit { hurt, push: _, stun: _ } { lost += hurt }
+            }
+            assert lost == whole
+        }
     }
 }
