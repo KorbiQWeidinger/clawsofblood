@@ -116,11 +116,11 @@ priv fn Dragon.middle(d: Dragon) -> [f64; 3] {
 /// whether it can work here.
 pub fn Attack.start(mut a: Attack, kind: u32, mut d: Dragon, lives: [Life], near: Around) -> bool {
     let k = facts(kind)
-    let fails = rules.how(k.fails_at, k.changes_at, rules.site_of(d.y.to_f32() - near.below(), draft(form(d.form)), false)) == rules.FAILS
+    let fails = rules.judge(k.rules, k.shared, rules.Scene { site: rules.site_of(d.y.to_f32() - near.below(), draft(form(d.form)), false) }) == rules.FAILS
     let cost = k.cost * (if fails { rules.TRIED } else { 1.0 })
     if a.kind != 0 && a.time < a.facts.busy || d.stamina < cost || d.worn { return false }
     d.stamina -= cost
-    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if k.fails_at == rules.OFF_SURFACE && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
+    a.cast(kind, if fails { rules.Facts { busy: k.windup + 0.45, lasts: k.windup + 2.1, ..k } } else { k }, Caster { from: if kind == WAVE_DASH { d.middle() } else { d.mouth() }, ground: if kind == TSUNAMI && !fails { near.below().to_f64() } else { d.y }, ahead: d.way(), unit: form(d.form).unit }, aim(kind, d.on != .Air), lives)
     a.fails = fails
     if kind == WAVE_DASH { a.high = WAVE_HIGH }
     true

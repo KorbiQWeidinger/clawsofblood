@@ -29,18 +29,20 @@ pub const FIRST: [u32; 4] = [VOLLEY, THUNDER, SHOCK, STRIKE]
 /// The numbers of an attack without its names: what an attack under way takes along. Whichever family it is from, the rules
 /// in attack.blood ask these.
 @derive(Copy)
-pub struct Numbers { pub place: u32, pub level: u32, pub cost: f32, pub hurt: i32, pub element: u32, pub reach: f32, pub windup: f32, pub busy: f32, pub lasts: f32, pub thrown: bool = false, pub follows: bool = false, pub parts: u32 = 1, pub fails_at: u32 = 0, pub changes_at: u32 = 0, pub fizzles: bool = false, pub fast: f32 = 0.0, pub wide: f32 = 0.0, pub tall: f32 = 0.0, pub gap: f32 = 0.0, pub together: bool = false, pub push: f32 = 0.0, pub stun: f32 = 0.0, pub arc: f32 = 0.0, pub jumps: u32 = 0, pub share: f32 = 0.65 }
+pub struct Numbers { pub place: u32, pub level: u32, pub cost: f32, pub hurt: i32, pub element: u32, pub reach: f32, pub windup: f32, pub busy: f32, pub lasts: f32, pub thrown: bool = false, pub follows: bool = false, pub parts: u32 = 1, pub rules: [rules.Rule; 4] = rules.NO_RULES, pub shared: [rules.Rule; 4] = rules.NO_RULES, pub fizzles: bool = false, pub fast: f32 = 0.0, pub wide: f32 = 0.0, pub tall: f32 = 0.0, pub gap: f32 = 0.0, pub together: bool = false, pub push: f32 = 0.0, pub stun: f32 = 0.0, pub arc: f32 = 0.0, pub jumps: u32 = 0, pub share: f32 = 0.65 }
 
 /// Whether it is a burst around its owner. Everything else goes somewhere.
 pub fn Numbers.stays(n: Numbers) -> bool { n.place == BURST && !n.thrown }
-/// The same in place `site`: what fails there is over soon.
-pub fn Numbers.there(n: Numbers, site: u32) -> Numbers { if rules.how(n.fails_at, n.changes_at, site) == rules.FAILS { Numbers { busy: n.windup + 0.45, lasts: n.windup + 2.1, ..n } } else { n } }
-/// What it costs in place `site`: little where it fails.
-pub fn Numbers.price(n: Numbers, site: u32) -> f32 { n.cost * (if rules.how(n.fails_at, n.changes_at, site) == rules.FAILS { rules.TRIED } else { 1.0 }) }
+/// What becomes of it in scene `s`, see `rules.judge`.
+pub fn Numbers.how(n: Numbers, s: rules.Scene) -> u32 { rules.judge(n.rules, n.shared, s) }
+/// The same numbers there: what fails is over soon.
+pub fn Numbers.there(n: Numbers, s: rules.Scene) -> Numbers { if n.how(s) == rules.FAILS { Numbers { busy: n.windup + 0.45, lasts: n.windup + 2.1, ..n } } else { n } }
+/// What it costs there: little where it fails.
+pub fn Numbers.price(n: Numbers, s: rules.Scene) -> f32 { n.cost * (if n.how(s) == rules.FAILS { rules.TRIED } else { 1.0 }) }
 /// Those of no attack at all.
 pub const NO_NUMBERS: Numbers = Numbers { place: SHOT, level: 1, cost: 0.0, hurt: 0, element: rules.NO_ELEMENT, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 }
 /// Those of `f`.
-pub fn numbers(f: rules.Facts) -> Numbers { Numbers { place: f.place, level: f.level, cost: f.cost, hurt: f.hurt, element: f.element, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts, thrown: f.thrown, follows: f.follows, parts: f.parts, fails_at: f.fails_at, changes_at: f.changes_at, fizzles: f.fizzles, fast: f.fast, wide: f.wide, tall: f.tall, gap: f.gap, together: f.together, push: f.push, stun: f.stun, arc: f.arc, jumps: f.jumps, share: f.share } }
+pub fn numbers(f: rules.Facts) -> Numbers { Numbers { place: f.place, level: f.level, cost: f.cost, hurt: f.hurt, element: f.element, reach: f.reach, windup: f.windup, busy: f.busy, lasts: f.lasts, thrown: f.thrown, follows: f.follows, parts: f.parts, rules: f.rules, shared: f.shared, fizzles: f.fizzles, fast: f.fast, wide: f.wide, tall: f.tall, gap: f.gap, together: f.together, push: f.push, stun: f.stun, arc: f.arc, jumps: f.jumps, share: f.share } }
 
 pub fn facts(kind: u32) -> rules.Facts {
     match kind {
