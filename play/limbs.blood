@@ -170,9 +170,10 @@ priv fn near_to(s: slizzle_moves.Snake, x: f64, z: f64, far: f32) -> bool { (x -
 /// Which way of plan `p` he takes from `b`, and how many metres of it are free, or nothing when he can't begin it here. The
 /// dashes of those without wings lead over the ground, or up from it.
 pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
-    if !walks(b) { return .Some(free_way(p, b, wood, lives)) }
-    if family_of(b.form) == DRAGONS { return m.way_of_dragon(mut p, b, mut floor, wood, lives) }
-    if family_of(b.form) == LYNXES { return m.way_of_lynx(mut p, b, mut floor, wood, lives) }
+    let .Some(g) = kin(family_of(b.form)).gait else { return .Some(free_way(p, b, wood, lives)) }
+    (g.way_of)(m, mut p, b, mut floor, wood, lives)
+}
+fn Limbs.way_of_snake(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
     if p.of.place == hoozap_moves.SHOT {
         return .Some(low_way(p, b, wood, lives))
     }
@@ -190,8 +191,10 @@ pub fn Limbs.way_of(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mu
 
 /// Makes them those of `b` where he is, if they are somebody else's or he was put somewhere else.
 pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
-    if family_of(b.form) == DRAGONS { return m.mirror(b, hoozap_moves.Attack {}, 0.0) }
-    if family_of(b.form) == LYNXES { return m.mirror_lynx(b, hoozap_moves.Attack {}, 0.0) }
+    // An owl has no limbs of its own: what was somebody else's is put away.
+    if kin(family_of(b.form)).gait is .Some(g) { (g.mirror)(mut m, b, hoozap_moves.Attack {}, 0.0) } else if m.form != b.form { m = Limbs { form: b.form } }
+}
+fn Limbs.mirror_snake(mut m: Limbs, b: hoozap_moves.Bird, _a: hoozap_moves.Attack, _dt: f32) {
     let y = b.y - b.body().stand().to_f64()
     let s = m.snake
     let dx = b.x - s.x
@@ -209,9 +212,9 @@ pub fn Limbs.fit(mut m: Limbs, b: hoozap_moves.Bird) {
 /// He moves his body as if he went on, while something else holds `b` in its place: behind the blood of the drop and at his birth. `go` is
 /// how fast, from 0 to 1.
 pub fn Limbs.hover(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
-    if !walks(b) { return }
-    if family_of(b.form) == DRAGONS { return m.hover_dragon(b, go, dt) }
-    if family_of(b.form) == LYNXES { return m.hover_lynx(b, go, dt) }
+    if kin(family_of(b.form)).gait is .Some(g) { (g.hover)(mut m, b, go, dt) }
+}
+fn Limbs.hover_snake(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
     m.fit(b)
     let y = b.y - b.body().stand().to_f64()
     m.snake.step(rules.Wish { aim: bearing(b.yaw), go }, slizzle_moves.Around { ground: y.to_f32() }, dt)
@@ -268,12 +271,14 @@ priv fn Limbs.keep_aim(mut m: Limbs, a: hoozap_moves.Attack) {
 
 /// Moves him by `dt` seconds. `a` is his latest attack. An owl flies by its own rules.
 pub fn Limbs.step(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, near: hoozap_moves.Around, mut floor: Floor, wood: Wood, dt: f32) {
-    if !walks(b) {
+    let .Some(g) = kin(family_of(b.form)).gait else {
         b.step(wish, near, dt)
         return
     }
-    if family_of(b.form) == DRAGONS { return m.step_dragon(mut b, a, wish, mut floor, wood, dt) }
-    if family_of(b.form) == LYNXES { return m.step_lynx(mut b, a, wish, mut floor, wood, dt) }
+    (g.step)(mut m, mut b, a, wish, mut floor, wood, dt)
+}
+/// Over the ground and through the air, by the snakes' own rules.
+fn Limbs.step_snake(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
     m.fit(b)
     b.failed += dt
     floor.near(m.snake.x, m.snake.z)
@@ -344,9 +349,10 @@ priv fn Limbs.leap(mut m: Limbs, mut floor: Floor, wood: Wood, dt: f32) {
 /// The same for somebody who is moved from elsewhere, another player: his body follows where `b` goes. Only his own dashes
 /// move him here as they do there, and then `b` follows. Returns whether one does.
 pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
-    if !walks(b) { return false }
-    if family_of(b.form) == DRAGONS { return m.follow_dragon(mut b, a, dt) }
-    if family_of(b.form) == LYNXES { return m.follow_lynx(mut b, a, dt) }
+    let .Some(g) = kin(family_of(b.form)).gait else { return false }
+    (g.follow)(mut m, mut b, a, dt)
+}
+fn Limbs.follow_snake(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
     let y = b.y - b.body().stand().to_f64()
     let dx = (b.x - m.snake.x).to_f32()
     let dz = (b.z - m.snake.z).to_f32()
@@ -412,7 +418,7 @@ pub fn Limbs.follow(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Atta
 /// How he holds himself: what the drawing of an owl gets from [[hoozap_moves.Pose]], here only which way he looks and that his
 /// place is where he touches the ground.
 pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
-    let four = family_of(b.form) != SNAKES
+    let (four, joints) = if kin(family_of(b.form)).gait is .Some(g) { (g.legs, (g.joints)(m)) } else { (true, [0.0f32; 36]) }
     let (s, c) = std.f32.sin_cos(b.yaw)
     let (way, up) = if four { (math.Vec3.new(s, 0.0, -c), math.Vec3.new(0.0, 1.0, 0.0)) } else { m.snake.frame() }
     p.crown = up
@@ -420,7 +426,7 @@ pub fn Limbs.pose(m: Limbs, mut p: hoozap_moves.Pose, b: hoozap_moves.Bird) {
     p.left = p.crown.cross(way)
     if four {
         p.heave = 0.0
-        holds_itself(mut p, if family_of(b.form) == LYNXES { m.stance.joints } else { m.posture.joints })
+        holds_itself(mut p, joints)
         // Neck and head turn aside, in the rigs of all who go on four legs.
         p.joints[8] += 0.25 * b.shakes
         p.joints[10] += 0.50 * b.shakes

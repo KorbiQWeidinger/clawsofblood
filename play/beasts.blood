@@ -5,17 +5,10 @@
 /// those move who are no birds is in limbs.blood.
 namespace play
 
-/// The body of a form that is no owl. A snake's mesh is in metres.
-priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> {
-    if family_of(form) == DRAGONS {
-        let f = puddrake_moves.form(stage_of(form))
-        return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
-    }
-    if family_of(form) == LYNXES {
-        let f = form_of(form)
-        return .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
-    }
-    if family_of(form) != SNAKES { return .None }
+/// The body of a form that is no owl, as its family tells it.
+priv fn frame_of(form: u32) -> Option<hoozap_moves.Body> { (kin(family_of(form)).frame)(form) }
+/// A snake's mesh is in metres.
+fn snake_frame(form: u32) -> Option<hoozap_moves.Body> {
     let f = slizzle_moves.body(stage_of(form).to_u64())
     // Its middle is halfway up its neck.
     let stands = f.middle()
@@ -64,15 +57,8 @@ pub fn walks(b: hoozap_moves.Bird) -> bool { family_of(b.form) != OWLS }
 /// Whether he goes where the stick points, by those rules: on the ground, in the water and in a leap.
 pub fn afoot(b: hoozap_moves.Bird) -> bool { walks(b) && b.on != .Air }
 
-/// The facts of an attack from the book it stands in. A new family adds a line here.
-priv fn book(kind: u32) -> rules.Facts {
-    match rules.family_of_attack(kind) {
-        DRAGONS => puddrake_moves.facts(kind),
-        SNAKES => slizzle_moves.facts(kind),
-        LYNXES => lynx_facts(kind),
-        _ => hoozap_moves.facts(kind),
-    }
-}
+/// The facts of an attack from the book it stands in.
+priv fn book(kind: u32) -> rules.Facts { (kin(rules.family_of_attack(kind)).facts)(kind) }
 pub fn facts(kind: u32) -> hoozap_moves.Numbers { hoozap_moves.numbers(book(kind)) }
 
 /// Whether the attack stands in a book at all, so that nothing invented comes in from another device.
@@ -138,9 +124,10 @@ pub fn honest_site(b: hoozap_moves.Bird, told: u32) -> u32 {
 priv fn planned(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     let wish = wants_away(b, wish)
     let b = turned_away(b)
-    if rules.family_of_attack(kind) == OWLS { return a.plan_at(kind, b, wish, lives, kept) }
-    if rules.family_of_attack(kind) == DRAGONS { return plan_wave(a, kind, b, wish, lives, kept) }
-    if rules.family_of_attack(kind) == LYNXES { return plan_spark(a, kind, b, wish, lives, kept) }
+    (kin(rules.family_of_attack(kind)).plan)(a, kind, b, wish, lives, kept)
+}
+/// The snakes' own: a shot or a blow at the closest one in front, a dash where the stick points.
+fn plan_fire(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
     let of = facts(kind)
     if of.place != hoozap_moves.DASH {
         let p = a.find(kind, of, b, lives, kept)

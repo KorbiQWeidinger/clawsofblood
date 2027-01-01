@@ -1,0 +1,68 @@
+/// The one list of the families in the game: each has one row here, with everything the game asks a family for. Where the
+/// shared files (beasts.blood, limbs.blood, types.blood) ask a family for its rules, they ask this list. What a row points to
+/// stands in the family's own file, such as lynxes.blood. A few places still name the snakes for their long body (`trail`,
+/// `trails`, `tail_of`).
+///
+/// A new family: its number, `form_of`, `known` and its home in families.blood (the helper reads that file, which may not know
+/// the land), and one row here. The test "every family of the game has a complete row in the one list" fails until both agree.
+namespace play
+
+/// How a family without an owl's wings moves: each of these stands in for the owl's own flight.
+pub struct Gait {
+    /// Which way of a plan he takes and how far it is free, see [[Limbs.way_of]].
+    pub way_of: fn(Limbs, mut hoozap_moves.Plan, hoozap_moves.Bird, mut Floor, Wood, [hoozap_moves.Life]) -> Option<(u64, f32)>
+    /// Makes the limbs those of a body where it is, and lets its attack show on them, see [[Limbs.fit]].
+    pub mirror: fn(mut Limbs, hoozap_moves.Bird, hoozap_moves.Attack, f32)
+    /// Moves on the spot, see [[Limbs.hover]].
+    pub hover: fn(mut Limbs, hoozap_moves.Bird, f32, f32)
+    /// Moves him, see [[Limbs.step]], and follows another player, see [[Limbs.follow]].
+    pub step: fn(mut Limbs, mut hoozap_moves.Bird, hoozap_moves.Attack, hoozap_moves.Wish, mut Floor, Wood, f32)
+    pub follow: fn(mut Limbs, mut hoozap_moves.Bird, hoozap_moves.Attack, f32) -> bool
+    /// Whether it goes on legs, and then the joints of its pose.
+    pub legs: bool
+    pub joints: fn(Limbs) -> [f32; 36]
+}
+
+/// One family and what the game asks it for.
+pub struct Kin {
+    pub family: u32
+    /// The facts of one of its attacks, from its own book.
+    pub facts: fn(u32) -> rules.Facts
+    /// The body of one of its forms, for whoever is no owl.
+    pub frame: fn(u32) -> Option<hoozap_moves.Body>
+    /// Whom one of its attacks is aimed at and where it goes.
+    pub plan: fn(hoozap_moves.Attack, u32, hoozap_moves.Bird, hoozap_moves.Wish, [hoozap_moves.Life], u32) -> hoozap_moves.Plan
+    /// Where its shots and blows leave it: its mouth.
+    pub leaves: fn(hoozap_moves.Attack) -> [f64; 3]
+    /// How it moves, nothing for the owls.
+    pub gait: Option<Gait> = .None
+}
+
+/// The row of a family. A family that is not in the game gets the owls' row; none such comes into the game, see `known`.
+pub fn kin(family: u32) -> Kin {
+    match family {
+        DRAGONS => Kin {
+            family: DRAGONS, facts: puddrake_moves.facts, frame: on_legs, plan: plan_wave, leaves: leaves_dragon
+            gait: .Some(Gait { way_of: Limbs.way_of_dragon, mirror: Limbs.mirror, hover: Limbs.hover_dragon, step: Limbs.step_dragon, follow: Limbs.follow_dragon, legs: true, joints: dragon_joints })
+        },
+        SNAKES => Kin {
+            family: SNAKES, facts: slizzle_moves.facts, frame: snake_frame, plan: plan_fire, leaves: leaves_snake
+            gait: .Some(Gait { way_of: Limbs.way_of_snake, mirror: Limbs.mirror_snake, hover: Limbs.hover_snake, step: Limbs.step_snake, follow: Limbs.follow_snake, legs: false, joints: no_joints })
+        },
+        LYNXES => Kin {
+            family: LYNXES, facts: lynx_facts, frame: on_legs, plan: plan_spark, leaves: leaves_there
+            gait: .Some(Gait { way_of: Limbs.way_of_lynx, mirror: Limbs.mirror_lynx, hover: Limbs.hover_lynx, step: Limbs.step_lynx, follow: Limbs.follow_lynx, legs: true, joints: lynx_joints })
+        },
+        _ => Kin { family: OWLS, facts: hoozap_moves.facts, frame: no_frame, plan: plan_owl, leaves: leaves_there },
+    }
+}
+
+/// The body of a form that goes on legs: its mesh stands on its soles.
+fn on_legs(form: u32) -> Option<hoozap_moves.Body> {
+    let f = form_of(form)
+    .Some(hoozap_moves.Body { unit: f.unit, ankle: f.soles, sole: 0.0, stands: f.soles, large: f.large })
+}
+fn no_frame(_form: u32) -> Option<hoozap_moves.Body> { .None }
+fn leaves_there(a: hoozap_moves.Attack) -> [f64; 3] { a.from }
+fn plan_owl(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan { a.plan_at(kind, b, wish, lives, kept) }
+fn no_joints(_m: Limbs) -> [f32; 36] { [0.0; 36] }
