@@ -762,7 +762,7 @@ test "every attack in the game keeps to the limits of its type" {
     let text = ""
     for kind in 1..160u32 {
         if !exists(kind) { continue }
-        let f = match rules.family_of_attack(kind) { OWLS => hoozap_moves.facts(kind), DRAGONS => puddrake_moves.facts(kind), SNAKES => slizzle_moves.facts(kind), LYNXES => lynx_facts(kind), _ => rules.Facts { number: kind, key: "", name: "an attack of a family this test does not know", place: rules.SHOT, element: rules.STORM, level: 1, cost: 0.0, hurt: 0, reach: 0.0, windup: 0.0, busy: 0.0, lasts: 0.0 } }
+        let f = (kin(rules.family_of_attack(kind)).facts)(kind)
         let said = rules.unfit(f)
         if said != "" { text.push("${f.name}: $said; ") }
     }
@@ -805,4 +805,34 @@ test "a feather volley of a strong owl takes the same from its target at 20, 30,
             assert lost == whole
         }
     }
+}
+
+test "every family of the game has a complete row in the one list" {
+    let said = ""
+    for family in 0..64u32 {
+        let row = kin(family)
+        if !known(family) {
+            // Whoever is not in the game is not in the list either.
+            if row.family != OWLS { said.push("family $family has a row but is not known in families.blood; ") }
+            continue
+        }
+        if row.family != family { said.push("family $family is known in families.blood but has no row in kin.blood; "); continue }
+        let first = family * 3
+        let b = hoozap_moves.Bird { form: first }
+        // Whoever walks says how, and has a body of its own; an owl has neither.
+        if walks(b) != (row.gait is .Some(_)) { said.push("family $family walks but its row says nothing of how, or the other way round; ") }
+        if ((row.frame)(first) is .Some(_)) != walks(b) { said.push("family $family needs a body in its row exactly if it is no owl; ") }
+        // Its book answers for its own attacks, with numbers that fit a type.
+        let of = form_of(first)
+        for kind in of.knows {
+            if kind == 0 { continue }
+            let f = (kin(rules.family_of_attack(kind)).facts)(kind)
+            if f.number != kind { said.push("attack $kind of family $family is not in the book its row names; ") }
+        }
+        // It lives somewhere.
+        let lives = false
+        for biome in border.VOLTWOOD..=border.ECHOSPIRE { for d in habitat(biome).lives { if d.family == family { lives = true } } }
+        if !lives { said.push("family $family has no home in habitat; ") }
+    }
+    assert said == ""
 }
