@@ -68,7 +68,7 @@ test "the mist throws a dragon back to firm ground" {
         b.y = SEA.to_f64() + 1.0
         // Whoever has wings glides over it first.
         for _ in 0..2400 {
-            if m.thrown && m.dragon.on == .Ground { break }
+            if m.thrown && m.own.puddrake.body.on == .Ground { break }
             wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.017)
         }
         assert b.on == .Ground && (b.x - x).abs() < 4.0 && (b.z - z).abs() < 4.0 && (b.y - y).abs() < 3.0
@@ -190,13 +190,13 @@ test "a dragon's dash can be chained upward: twice the price each time without w
                 m.step(mut b, a, hoozap_moves.Wish {}, still, mut floor, Wood {}, 1.0 / 60.0)
                 // Never faster than thrown, so never a jump.
                 let went = std.f64.sqrt((b.x - before.x) * (b.x - before.x) + (b.y - before.y) * (b.y - before.y) + (b.z - before.z) * (b.z - before.z))
-                if went > 0.75 { assert "$form $n ${a.time} ${before.y} ${b.y} ${b.x-before.x} ${a.way.y} ${a.far} ${m.dragon.speed} ${under(b.x, b.y, b.z)}" == "" }
+                if went > 0.75 { assert "$form $n ${a.time} ${before.y} ${b.y} ${b.x-before.x} ${a.way.y} ${a.far} ${m.own.puddrake.body.speed} ${under(b.x, b.y, b.z)}" == "" }
                 before = b
             }
             assert b.y > top + 1.5
             top = b.y
         }
-        assert top - y > 8.0 && (form == 3) == (m.dragon.on == .Leap)
+        assert top - y > 8.0 && (form == 3) == (m.own.puddrake.body.on == .Leap)
         if form > 3 { continue }
         for _ in 0..400 { m.step(mut b, a, hoozap_moves.Wish {}, still, mut floor, Wood {}, 1.0 / 60.0) }
         assert b.on == .Ground && m.leaps == 0
@@ -218,7 +218,7 @@ test "a dash goes where the stick points, over the ground and on its wings, and 
             let _ = a.step(mut b, 1.0 / 60.0)
             m.step(mut b, a, hoozap_moves.Wish {}, still, mut floor, Wood {}, 1.0 / 60.0)
             assert o.follow(mut theirs, a, 1.0 / 60.0) == (a.before < dash.ends(a))
-            if a.time < 0.5 { assert (theirs.x - b.x).abs() < 0.05 && (theirs.y - b.y).abs() < 0.3 && (m.posture.joints[12] > 0.9) == (a.time > 0.14) }
+            if a.time < 0.5 { assert (theirs.x - b.x).abs() < 0.05 && (theirs.y - b.y).abs() < 0.3 && (m.own.puddrake.pose.joints[12] > 0.9) == (a.time > 0.14) }
         }
         assert (b.x - at.x).to_f32() > a.far * 0.5 && (at.z - b.z).to_f32() > a.far * 0.5
         if form == 3 { continue }

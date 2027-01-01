@@ -15,7 +15,6 @@ const Births = (() => {
   const WAYS: Record<string, Way> = {
     hoozap: { sparks: 2, count: 1300, threads: 3, many: 44, call: 'hoozap.hello', gone: 300, dust: 500 },
     slizzle: { sparks: 200, count: 1500, threads: 201, many: 28, call: 'snake.spit', sky: false, strike: 'snake.eruption', gone: 301, dust: 900 },
-    puddrake: { sparks: 202, count: 1400, threads: 203, many: 36, call: 'dragon.drop-shot', sky: false, strike: 'dragon.ring-wave', gone: 302, dust: 800 },
   };
   for (const p of Plugs.all) WAYS[p.forms[0].key] = p.way;
   const PIECES = 6000, LONG = 16, STRIKE = 2.4, WHOLE = 4.7, LEAD = .3, PARTS = 2.4;

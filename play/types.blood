@@ -41,7 +41,6 @@ pub fn struck_at(a: hoozap_moves.Attack) -> [f64; 3] {
 
 /// Where a shot or a blow leaves its owner: his mouth, if his family tells where that is.
 pub fn leaves(a: hoozap_moves.Attack) -> [f64; 3] { (kin(rules.family_of_attack(a.kind)).leaves)(a) }
-fn leaves_dragon(a: hoozap_moves.Attack) -> [f64; 3] { wave(a).from }
 fn leaves_snake(a: hoozap_moves.Attack) -> [f64; 3] { snake_of(a, 1.0).mouth() }
 
 /// Whether `l` is within `wide` of the place `at`: all around it, or over the ground up to `tall` above it.
@@ -226,3 +225,19 @@ pub fn deal(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_move
 }
 /// Whether the moment `at` lies in what has just passed.
 priv fn came(was: f32, now: f32, at: f32) -> bool { was < at && now >= at }
+
+// ---- A wave that rolls, told between players ----
+
+/// A wave that rolls (see [[rolls]]) tells in `Attack.far` how high above the ground or the water it began, counted from this.
+const LEVEL: f32 = 10.0
+/// So many metres somebody else's height may differ from what he tells.
+const OFFSET: f32 = 8.0
+
+/// How high the soles of `b` are above the ground or the water.
+fn above_all(b: hoozap_moves.Bird) -> f32 { (b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(under(b.x, b.y + 0.5, b.z), SEA) }
+
+/// The `far` that `b` can tell on this device of a wave that reaches `reach` metres, see [[rolls]]. News are late, so it may be off by some metres.
+pub fn honest(b: hoozap_moves.Bird, far: f32, reach: f32) -> f32 {
+    let mine = LEVEL + above_all(b)
+    if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, reach) }
+}

@@ -388,7 +388,7 @@ test "the one world: diving follows like flying: the stick turns a dragon under 
         // The dive button takes it under.
         dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish { dive: 1.0 }, 80)
         if !m.dived { let s = spot(border.CORALMERE, b.x, b.z)
- assert "form $form: soles ${b.y.to_f32() - b.body().stand()} top ${s.top()} ground ${s.height} dragon y ${m.dragon.y} on water ${m.swims()} climbs ${m.climbs}" == "" }
+ assert "form $form: soles ${b.y.to_f32() - b.body().stand()} top ${s.top()} ground ${s.height} dragon y ${m.own.puddrake.body.y} on water ${m.swims()} climbs ${m.climbs}" == "" }
         // Left alone it keeps its depth and swims on, as a bird glides on.
         dived_on(mut m, mut b, mut wild, mut other, mut floor, hoozap_moves.Wish {}, 90)
         let (x, y, z) = (b.x, b.y, b.z)
@@ -552,7 +552,7 @@ test "the one world: from the sea a dragon's dash skims the surface and it swims
                 assert (b.y - before.y).abs() < 0.6 && (b.x - before.x).abs() < 0.6
                 before = b
             }
-            if up { assert top - y > 3.0 && !m.swims() && (m.dragon.on == .Air) == (form > 3) } else { assert m.swims() && b.x > 908.0 && top - y > 0.8 && top - y < 1.6 && (b.y - y).abs() < 0.1 }
+            if up { assert top - y > 3.0 && !m.swims() && (m.own.puddrake.body.on == .Air) == (form > 3) } else { assert m.swims() && b.x > 908.0 && top - y > 0.8 && top - y < 1.6 && (b.y - y).abs() < 0.1 }
         }
     }
 }
@@ -574,17 +574,17 @@ test "the one world: a dragon's dash follows bridges and hanging rocks, and neve
             dress(mut b, 3)
             let (m, floor) = (Limbs {}, Floor {})
             for _ in 0..30 { m.step(mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, still, mut floor, wood, 1.0 / 60.0) }
-            if m.dragon.on != .Ground { continue }
+            if m.own.puddrake.body.on != .Ground { continue }
             let a = hoozap_moves.Attack {}
             if !launch(mut a, mut b, m, puddrake_moves.WAVE_DASH, mut floor, wood, hoozap_moves.Wish { go: 1.0, aim: q.to_f32() * 1.57 }, []) || leaps_with(a) || a.far < 3.0 { continue }
             for _ in 0..37 {
                 let _ = a.step(mut b, 1.0 / 60.0)
                 m.step(mut b, a, hoozap_moves.Wish {}, still, mut floor, wood, 1.0 / 60.0)
             }
-            let l = floor.lies(wood.above, m.dragon.x, m.dragon.y.to_f32() + 1.5, m.dragon.z, puddrake_moves.form(0))
+            let l = floor.lies(wood.above, m.own.puddrake.body.x, m.own.puddrake.body.y.to_f32() + 1.5, m.own.puddrake.body.z, puddrake_moves.form(0))
             // It is on the rock, or it has shot out over its edge.
-            assert l.ground - m.dragon.y.to_f32() < 0.4
-            if (l.ground - m.dragon.y.to_f32()).abs() < 0.4 { done += 1 }
+            assert l.ground - m.own.puddrake.body.y.to_f32() < 0.4
+            if (l.ground - m.own.puddrake.body.y.to_f32()).abs() < 0.4 { done += 1 }
         }
     }
     assert done >= 10

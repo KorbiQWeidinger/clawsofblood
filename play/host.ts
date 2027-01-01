@@ -58,7 +58,7 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 114, FIRE = 146, FIRES = 12, POUR = 21, POURS = 12, NONE = new Float32Array(0);
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 114, FIRE = 146, FIRES = 12, NONE = new Float32Array(0);
   const cam = { x: 0, y: 17, z: 38, yaw: 0, pitch: 0, step: (dt: number, now: number) => { Rings.step(dt, cam.yaw); if (Title.step(dt)) { suit(dt); if (Title.home) Title.lay(); Drop.step(dt, Title.home); return; } clock = now; suit(dt); const front = Menu.front(dt); Drop.step(dt, Menu.isOpen, true); if (evolves(dt, now)) return; Menu.step(); move(!started ? null : Menu.isOpen ? REST : controls.asked(dt), dt, now, front); } };
   let x: PlayModule, id = 0n, start: (a: number, b: number, c: number, yaw: number) => void = () => {}, forest: Forest.Ground;
   const seen = new Float32Array(4);
@@ -69,7 +69,7 @@ interface Window {
   let ahead = 0, turns = 0, leap = 0, nested = [1e9, 1e9]; const HATCH = new URLSearchParams(location.search).has('hatch');
   let showAt: At<Float32Array>, seedAt: At<Uint32Array>, eggAt: At<Float32Array>, /** The creature the player is, see `Beast`. */ me = 0, birds: Flock, owl: HoozapModule;
   const HELD = location.hash === '#hold';
-  let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, limbsAt: At<Float32Array>, fireAt: At<Float32Array>, pourAt: At<Float32Array>, burnAt: At<Uint32Array>;
+  let viewAt: At<Float32Array>, strikesAt: At<Float32Array>, camAt: At<Float64Array>, woodAt: At<Float64Array>, limbsAt: At<Float32Array>, fireAt: At<Float32Array>, burnAt: At<Uint32Array>;
   const aspect = () => canvas.width / Math.max(1, canvas.height);
   // Which creature the player is: the one worn, or for a visit the one in the address. A new look is put on once it has grown.
   const asked = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('hoozap')) || 0));
@@ -78,7 +78,7 @@ interface Window {
   const CHANGES = .3, WAITS = 1.5; let shape = 0, change = -1, calm = 0, evolution: ReturnType<typeof Evolve> | null = null;
   const { seed: seedOf, species: kindOf } = Beast, OWLS = 3, SNAKES = 2;
   /** What is heard when somebody of a species is beaten. */
-  const BREAKS = ['hoozap.jump', 'dragon.ring-wave', 'snake.wave']; for (const p of Plugs.all) BREAKS[p.family] = p.breaks;
+  const BREAKS: Record<number, string> = { 0: 'hoozap.jump', 2: 'snake.wave' }; for (const p of Plugs.all) BREAKS[p.family] = p.breaks;
   /** Gets a creature of his ready in the form it would have. */
   const ready = (who: number) => birds.ready(seedOf(who), Forms.wants(who));
   /** How somebody without wings holds himself, see `play_limbs`: the player with 0, anybody else by his number in a fight. */
@@ -357,7 +357,7 @@ interface Window {
   let fall = () => {}, solid = (_clock: number) => 0, light = (_clock: number) => {};
   const open = async (f: Forest.Ground) => {
     forest = f; const gl = f.gl; [x, owl] = await modules;
-    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); pourAt = room(x, POURS * POUR * 4); burnAt = room(x, FIRES * 4); stateAt = room(x, STATE * 4); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
+    viewAt = room(x, VIEW * 4); strikesAt = room(x, 1120); camAt = room(x, 48); limbsAt = room(x, LIMBS * 4); fireAt = room(x, FIRES * FIRE * 4); burnAt = room(x, FIRES * 4); stateAt = room(x, STATE * 4); woodAt = room(x, WOODS * 56); showAt = room(x, WILDS * SHOWN * 4); seedAt = room(x, Math.max(WILDS, EGGS) * 4); eggAt = room(x, EGGS * 24);
     others = x.play_others(); noteAt = room(x, NOTE * 8); newsAt = room(x, 64 * 88); bodyAt = room(x, OTHERS * OTHER * 4); looksAt = room(x, OTHERS * 16); flashAt = room(x, FLASHES * 112); birthsAt = room(x, OTHERS * 56);
     // He costs about a hundred thousand triangles, so on a phone the forest gives up some of its own.
     if (f.small) f.Q.detail = .5;
@@ -375,11 +375,11 @@ interface Window {
     // Making the text may move the memory, so its buffer is only looked up afterwards.
     const read = (m: BloodModule, at: number, n: number) => new TextDecoder().decode(new Uint8Array(m.memory.buffer, at, n));
     const own = (i: number) => { const n = x.play_shader(i, textX, TEXT); return read(x, textX, n); };
-    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), burn = program(own(12), own(13).replace('void main(){', 'void bare_(){') + own(15)), flood = program(own(16), own(17).replace('void main(){', 'void bare_(){') + own(15)), OWNS = 16, CORNERS = 4608;
+    const air = program(own(8), own(9)), shade = program(own(10), own(11)), strike = Bolt(gl, program(own(100), own(101)).p), scene = (fragment: string) => fragment.replace('void main(){', 'void bare_(){') + own(15), burn = program(own(12), scene(own(13))), OWNS = 16, CORNERS = 4608;
     // Drawn once with nothing in it, so that the first fire of a fight does not hold up the picture.
-    for (const p of [burn, flood]) { gl.useProgram(p.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.useProgram(burn.p); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Every plugged creature gets ready what it draws its own attacks with, see plugs.ts.
-    const plugged = Plugs.all.flatMap(p => p.attacks ? [p.attacks({ gl, x, program, shader: n => own(Plugs.shader(p.family, n)), room: bytes => room(x, bytes), dye: (seed, form) => birds.kin(seed, form) })] : []);
+    const plugged = Plugs.all.flatMap(p => p.attacks ? [p.attacks({ gl, x, program, shader: n => own(Plugs.shader(p.family, n)), scene, room: bytes => room(x, bytes), dye: (seed, form) => birds.kin(seed, form) })] : []);
 
     Collection.open(x); birds = Flock(gl, owl, f.small, load, own(14), own(15)); evolution = Evolve(gl, birds, load, () => { const f = Forms.of(shape); return f.soles ? f.soles * f.unit : seen[1] + v[33]; });
     // He begins in the form he had last. If it can't be had he begins as Hoozap.
@@ -570,17 +570,6 @@ interface Window {
         const all = new Float32Array(x.memory.buffer as ArrayBuffer, fireAt, fires * FIRE).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, fires).slice();
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(burn.p); gl.bindVertexArray(none); gl.uniformMatrix4fv(burn.u('lens'), false, v.subarray(0, 16)); gl.uniform3f(burn.u('eye'), 0, 0, 0); gl.uniform1f(burn.u('now'), clock % 1000); gl.uniform1f(burn.u('scene'), 1); gl.uniform3f(burn.u('world'), cam.x % 512, 0, cam.z % 512);
         for (let i = 0; i < fires; i++) { const one = all.subarray(i * FIRE, i * FIRE + FIRE); gl.uniform4fv(burn.u('kin'), birds.kin(whose[i], one[1])); gl.uniform4fv(burn.u('L'), one.subarray(2)); gl.drawArrays(gl.TRIANGLES, 0, CORNERS * one[0]); }
-        gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
-      }
-      // The water of all dragons lies over the picture too. Its shader counts places from the soles of whoever throws it.
-      const waters = x.play_waters(id, flock, others, seedOf(me), pourAt, POURS * POUR, burnAt, POURS);
-      if (waters) {
-        const all = new Float32Array(x.memory.buffer as ArrayBuffer, pourAt, waters * POUR).slice(), whose = new Uint32Array(x.memory.buffer, burnAt, waters).slice(), lens = v.slice(0, 16);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(flood.p); gl.bindVertexArray(none); gl.uniform1f(flood.u('clock'), clock % 1000); gl.uniform1f(flood.u('scene'), 1);
-        for (let i = 0; i < waters; i++) {
-          const one = all.subarray(i * POUR, i * POUR + POUR), [px, py, pz, form, under] = one.subarray(16); for (let r = 0; r < 4; r++) lens[12 + r] = v[r] * px + v[4 + r] * py + v[8 + r] * pz + v[12 + r];
-          gl.uniformMatrix4fv(flood.u('lens'), false, lens); gl.uniform3f(flood.u('eye'), -px, -py, -pz); gl.uniform4fv(flood.u('kin'), birds.kin(whose[i], form)); pour(gl, flood.u, one.subarray(0, 16), under > 0, false);
-        }
         gl.bindVertexArray(null); gl.blendFunc(gl.ONE, gl.ONE);
       }
       // What the plugged creatures draw of their own attacks.

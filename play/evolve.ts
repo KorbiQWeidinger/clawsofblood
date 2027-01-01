@@ -8,12 +8,12 @@ type Evolving = { form: number; step: number; t: number };
 
 const Evolve = (gl: WebGL2RenderingContext, birds: Flock, load: (file: string) => Promise<BloodModule>, /** How high his middle is above his soles now, in metres, for those who stand on the ground. */ stands: () => number) => {
   /** The step in creatures/evolutions/evolutions.blood with which a form becomes the next one. */
-  const STEPS: Record<number, number> = { 0: 0, 1: 1, 3: 2, 4: 3, 6: 4, 7: 5, 18: 7, 19: 8, 24: 6, 27: 9 }, stepOf = (form: number) => STEPS[form];
+  const STEPS: Record<number, number> = { 0: 0, 1: 1, 6: 4, 7: 5, 18: 7, 19: 8, 24: 6, 27: 9 }, stepOf = (form: number) => STEPS[form];
   /** From this step on it is no owl. A snake has the numbers of `play_limbs`. */
   const STANDS = 2, snake = (step: number) => step === 4 || step === 5;
   const MOMENT = 136, STANCE = 48, COMES = .9, GOES = .8, TAN = .21333, NONE = gl.createVertexArray();
-  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood, `BURSTS` in wavern.blood, `FALLS` in tsunagon.blood. */
-  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 2: [5, 'dragon.ring-wave'], 3: [5.3, 'dragon.tsunami'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
+  /** When it is heard, in seconds, by step: `STRIKE` in creatures/evolutions/hoovolt.blood, `STRUCK` in thunderhoo.blood, `DOWN` in scorchiss.blood, `ERUPTS` in infernaconda.blood. */
+  const STRIKES: Record<number, readonly [number, string]> = { 0: [5.55, 'forest.thunder'], 1: [3.2, 'forest.thunder'], 4: [2.9, 'snake.portal'], 5: [2.3, 'snake.eruption'] };
   // The plugged creatures bring their own, see plugs.ts.
   for (const p of Plugs.all) for (const [form, e] of Object.entries(p.evolves ?? {})) { STEPS[Number(form)] = e.step; STRIKES[e.step] = e.strike; }
   // The page of the evolutions shows light as it comes out of the shaders. In the forest what is bright shines beyond its edge,
