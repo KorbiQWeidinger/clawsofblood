@@ -273,7 +273,10 @@ interface Window {
     for (const seed of met.keys()) { const b = rival(seed); if (!b || far(b) > PART) met.delete(seed); }
     foe.left -= dt;
     // The one the player has as his target keeps it.
-    const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined, locked = held !== 0 && x.play_locked(id) > 0; Sticks.lit(locked); for (const r of rivals) labels.get(r.id)?.lock(locked && r.who === held);
+    const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined, locked = held !== 0 && x.play_locked(id) > 0; Sticks.lit(locked);
+    // Without the eye a thumb could not let go of him.
+    if (locked && !Sticks.on && controls.now() === 'touch') x.play_lock(id);
+    for (const r of rivals) labels.get(r.id)?.lock(locked && r.who === held);
     // Whoever is on his way to the player shows from afar on which side he comes.
     const comer = held || Menu.isOpen || state[2] >= 0 ? undefined : wild.filter(b => b.aims && b.gone < 0 && far(b) < COMES).sort((a, b) => far(a) - far(b))[0];
     // Whoever just fell keeps it while he falls apart, so that one sees what the last hit took.
