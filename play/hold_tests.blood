@@ -1,0 +1,89 @@
+/// Locking on to an enemy: who it is, how long it lasts, where he goes then and what the picture shows.
+namespace play
+
+priv fn there(who: u32, x: f64, z: f64, foe: u32) -> Seen {
+    Seen { who, bird: hoozap_moves.Bird { x, y: 55.0, z, on: .Ground }, far: std.f32.sqrt((x * x + z * z).to_f32()), friend: false, foe }
+}
+
+test "he locks on to the one nearest to the middle of the picture, keeps him whatever he strikes at, and lets go" {
+    let b = hoozap_moves.Bird { y: 55.0, on: .Ground }
+    let c = hoozap_moves.Camera.behind(b, 1.8)
+    let all = [there(1, 9.0, -12.0, PLAYER), there(2, 1.0, -25.0, 0), there(3, 0.0, 6.0, PLAYER)]
+    let h = Hold {}
+    h.lock(c, 1.8, all)
+    assert h.locked && h.who == 2
+    h.choose(b, all, 1)
+    assert h.locked && h.who == 2
+    h.lock(c, 1.8, all)
+    assert !h.locked && h.who == 0
+    // Nobody in the picture: the closest one who goes for him. And nobody at all.
+    h.lock(c, 1.8, [all[2]])
+    assert h.locked && h.who == 3
+    h = Hold {}
+    h.lock(c, 1.8, [there(4, 0.0, 6.0, 0), there(5, 0.0, -75.0, 0)])
+    assert !h.locked && h.who == 0
+}
+
+test "when the one he has locked on to is gone, the next one who goes for him follows, or it is over" {
+    let b = hoozap_moves.Bird { y: 55.0, on: .Ground }
+    let gone = Seen { ready: false, ..there(2, 0.0, -10.0, PLAYER) }
+    let h = Hold { who: 2, locked: true }
+    h.choose(b, [gone, there(7, 20.0, 0.0, PLAYER), there(8, 3.0, 0.0, 0)], 0)
+    assert h.locked && h.who == 7
+    h.choose(b, [there(7, 90.0, 0.0, PLAYER)], 0)
+    assert !h.locked && h.who == 0
+}
+
+/// Goes on for `seconds` locked on to somebody who stands at [0, 55, -14], with the stick at `turn`. Returns the least and the
+/// most he was away from him, and how much of the time after the first second the picture showed him.
+priv fn rounds(b: hoozap_moves.Bird, turn: f32, climb: f32, aspect: f32, seconds: f32) -> (f32, f32, f32) {
+    let b = b
+    let o = hoozap_moves.Bird { x: 0.0, y: 55.0, z: -14.0, speed: 0.0, on: .Ground }
+    let c = hoozap_moves.Camera.behind(b, aspect)
+    let flies = b.on == .Air
+    if !flies { c.foot = 1.0 }
+    let h = Hold { who: 2, locked: true }
+    let least: f32 = 1.0e9
+    let most: f32 = 0.0
+    let seen: u32 = 0
+    let n = (seconds * 60.0).to_i32()
+    for i in 0..n {
+        let d: f32 = 1.0 / 60.0
+        let w = h.round(hoozap_moves.Wish { turn, climb, go: 1.0, aim: c.ahead() + std.f32.atan2(turn, climb) }, b, o, flies, 40.0, d)
+        if flies { b.step(w, hoozap_moves.Around { air: math.Vec3.new(0.0, 0.0, 0.0), ground: 15.0, ahead: [-900.0; 6] }, d) } else {
+            b.yaw = w.aim
+            b.x += (b.way().x * b.speed * d).to_f64()
+            b.z += (b.way().z * b.speed * d).to_f64()
+        }
+        let (x, z) = ((o.x - b.x).to_f32(), (o.z - b.z).to_f32())
+        let far = std.f32.sqrt(x * x + z * z)
+        c.fights = true
+        c.apart = far
+        c.toward = std.f32.atan2(x, -z)
+        c.locks = hoozap_moves.smooth(1.0, 3.0, far)
+        let was = c.ahead()
+        let looked = b
+        looked.yaw += h.glance[0]
+        looked.climb += h.glance[1]
+        c.follow(looked, [0.0, 0.0], aspect, d)
+        assert around(was, c.ahead()).abs() < 3.2 * d
+        least = std.f32.min(least, far)
+        most = std.f32.max(most, far)
+        if i >= 60 && c.sees(o.x, o.y, o.z, aspect) { seen += 1 }
+    }
+    (least, most, seen.to_f32() / (n - 60).to_f32())
+}
+
+test "locked on, the stick to the side leads round him, on foot and in the air, and the picture keeps him" {
+    for aspect in [0.5f32, 1.8] {
+        for turn in [-1.0f32, 1.0] {
+            let (least, most, seen) = rounds(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, turn, 0.0, aspect, 8.0)
+            assert least > 8.0 && most < 25.0 && seen > 0.99
+            let (least, most, seen) = rounds(hoozap_moves.Bird { y: 58.0, z: 12.0, speed: 11.0, on: .Air }, turn, 0.0, aspect, 8.0)
+            assert least > 6.0 && most < 40.0 && seen > 0.95
+        }
+        // On foot back leads away from him and he stays in the picture.
+        let (least, _, seen) = rounds(hoozap_moves.Bird { y: 55.0, speed: 5.0, on: .Ground }, 0.0, -1.0, aspect, 5.0)
+        assert least > 13.0 && seen > 0.99
+    }
+}

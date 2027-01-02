@@ -15,6 +15,7 @@ const MOVES: Move[] = [
   { name: 'Land', walks: false, pad: 'Glide low', touch: 'Glide low', keys: 'Glide low' },
   { name: 'Look around', pad: 'Right stick', touch: '{side} Right thumb', keys: 'Mouse' },
   { name: 'Zoom', pad: 'Press right stick', touch: 'Pinch on the right', keys: 'Mouse wheel' },
+  { name: 'Lock on, let go', pad: '{LT}', touch: '', keys: '{Tab}' },
   { name: 'Menu', pad: 'Options', touch: 'Top right', keys: '{Esc}' },
 ];
 // All attacks lie on two buttons: Q and E, the left and right mouse button, X and Y, a tap and a flick up. The second one
@@ -29,7 +30,7 @@ const COMBOS: (Omit<Move, 'name'> & { place: number })[] = [
 ];
 
 type Device = 'pad' | 'touch' | 'keys';
-type Asked = { turn: number; climb: number; flap: number; dive: number; /** How far to turn the view, to the right and up, as angles. */ lookX: number; lookY: number; /** How much farther away the camera goes, 1 for no change. */ zoom: number; /** The attack button that was just pressed, 1 or 2, or 0 for none. */ attack: number };
+type Asked = { turn: number; climb: number; flap: number; dive: number; /** How far to turn the view, to the right and up, as angles. */ lookX: number; lookY: number; /** How much farther away the camera goes, 1 for no change. */ zoom: number; /** The attack button that was just pressed, 1 or 2, or 0 for none. */ attack: number; /** The button that locks on to an enemy, or lets go of him, was just pressed. */ lock?: boolean };
 
 const Controls = (canvas: HTMLCanvasElement) => {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -47,9 +48,11 @@ const Controls = (canvas: HTMLCanvasElement) => {
   addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Meta') keys.clear(); });
 
   // An attack is asked for once, however long the button is held.
-  let zooms = false, step = 0;
+  let zooms = false, step = 0, locks = false, lockHeld = false;
   const pressed: number[] = [], padHeld = [false, false], STEPS = [1, 1.8, .6], attack = (button: number) => { if (pressed.length < 3) pressed.push(button); };
   addEventListener('keydown', e => { if (me.held || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.code !== 'KeyQ' && e.code !== 'KeyE')) return; attack(e.code === 'KeyQ' ? 1 : 2); used('keys'); e.preventDefault(); });
+
+  addEventListener('keydown', e => { if (me.held || e.code !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { locks = true; used('keys'); } });
 
   // Mouse: a click takes the pointer. From then on it turns the view, its wheel zooms, and both buttons attack, also in a
   // browser that does not give the pointer away.
@@ -100,7 +103,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     }
   };
   canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
-  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; };
+  const release = () => { keys.clear(); thumbs.clear(); stick.x = stick.y = look.x = look.y = pressed.length = 0; look.zoom = 1; locks = false; };
   addEventListener('blur', release);
 
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
@@ -113,7 +116,7 @@ const Controls = (canvas: HTMLCanvasElement) => {
     /** Up and down the other way round, a switch in the menu. */
     invert(on: boolean) { me.inverted = on; try { localStorage.setItem(TURNED, on ? '1' : ''); } catch {} },
     asked(dt: number): Asked {
-      const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0 };
+      const w = { turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), flap: on('Space'), dive: on('ShiftLeft', 'ShiftRight'), lookX: look.x, lookY: look.y, zoom: look.zoom, attack: 0, lock: false };
       look.x = look.y = 0; look.zoom = 1;
       w.turn += bent(stick.x); w.climb += bent(stick.y);
       for (const t of thumbs.values()) if (!t.left) {
@@ -129,12 +132,13 @@ const Controls = (canvas: HTMLCanvasElement) => {
         const one = b(2) > .5, two = b(3) > .5; if (one && !padHeld[0]) attack(1); if (two && !padHeld[1]) attack(2); padHeld[0] = one; padHeld[1] = two;
         if (a.some(Boolean) || flap || dive || one || two) used('pad');
         w.turn += a[0]; w.climb -= a[1]; w.flap = Math.max(w.flap, flap); w.dive = Math.max(w.dive, dive); w.lookX += a[2] * 2.6 * dt; w.lookY -= a[3] * 1.9 * dt;
+        const lock = b(6) > .5; if (lock && !lockHeld) { used('pad'); locks = true; } lockHeld = lock;
         // A press on the right stick goes on to the next of three distances.
         const press = b(11) > .5; if (press && !zooms) { used('pad'); w.zoom *= STEPS[step = (step + 1) % 3] / STEPS[(step + 2) % 3]; } zooms = press;
       }
       // As in a plane: forward goes down, back goes up. The switch in the menu turns it round. On foot forward is always ahead.
       if (!me.inverted && !me.afoot) w.climb = -w.climb;
-      w.attack = pressed.shift() ?? 0;
+      w.attack = pressed.shift() ?? 0; w.lock = locks; locks = false;
       w.turn = clamp(w.turn, -1, 1); w.climb = clamp(w.climb, -1, 1);
       return w;
     },

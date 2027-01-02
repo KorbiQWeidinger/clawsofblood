@@ -298,7 +298,7 @@ interface Window {
     second.e.classList.toggle('on', !!other); if (other) { second.set(other.points, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b === fallen || b.seed === held || b.seed === comer?.seed || inside(b));
     if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.points, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
-    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
+    ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('locked', b.seed === held && x.play_locked(id) > 0); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
   };
   // A yellow light on a short piece of the picture's edge shows the way to the closest player, as on a compass: at the top he is
@@ -328,7 +328,7 @@ interface Window {
   const move = (w: Asked | null, dt: number, now: number, front: ReturnType<typeof Menu.front> = null) => {
     const d = cam.still ? 0 : dt; x.play_where(id, camAt, 5); const [bx, by, bz] = new Float64Array(x.memory.buffer, camAt, 5);
     around(bx, bz);
-    if (w?.attack) x.play_attack(id, w.attack);
+    if (w?.attack) x.play_attack(id, w.attack); if (w?.lock) x.play_lock(id);
     // While the menu is open the camera is at his front, and in multiplayer the computer flies him.
     x.play_front(id, front?.k ?? 0, front?.x ?? 0, front?.y ?? 0, front?.wide ?? 2, front?.high ?? 2, cam.still ? dt : 0); x.play_alone(id, flock, others, cam.still ? 0 : document.hidden ? 1 : front?.k ?? 0);
     if (w && w.zoom !== 1) near(far * w.zoom);
@@ -594,7 +594,7 @@ interface Window {
     start(...a) { Title.skip(); start(...a); },
     fly(seconds, w = {}) {
       Title.skip();
-      for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0, ...w, ...(i ? { attack: 0, zoom: 1 } : {}) }, 1 / 60, held); }
+      for (let i = 0; i < Math.round(seconds * 60); i++) { held += 1 / 60; move({ turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0, ...w, ...(i ? { attack: 0, zoom: 1, lock: false } : {}) }, 1 / 60, held); }
       window.voltwood!.clock = held; x.play_where(id, camAt, 5); const [a, b, c, yaw] = new Float64Array(x.memory.buffer, camAt, 5);
       return { x: a, y: b, z: c, yaw, speed: v[92], rise: v[93], air: v[94], stamina: v[95], height: v[99], touched: v[101], swerve: v[102], on: v[140], attacking: v[113], attack: v[120], charge: v[124], crystals: v[131], crystalX: v[152], crystalY: v[153], crystalZ: v[154] };
     },
