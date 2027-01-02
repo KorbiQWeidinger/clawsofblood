@@ -1,5 +1,6 @@
-/// The book of his attacks. Rock Toss and Quake are Magmole's, taken from his package; Rock Step is shared with Scorpyst. Each of
-/// his own has a file with its facts, its rules, its pose and what is seen of it.
+/// The book of his attacks. Rock Toss and Quake are made from Magmole's, whose package draws their stones and cracks, but they
+/// are stone, not fire, and so they have numbers of their own. Rock Step is shared with Scorpyst. Each of his own has a file
+/// with its facts, its rules, its pose and what is seen of it.
 namespace pebbleat_moves
 
 /// The attacks by number. Numbers are told to other players and written down, so they never change. 128 to 143 are his.
@@ -8,9 +9,8 @@ pub const STONE_RING: u32 = 129
 pub const HORN_HAMMER: u32 = 130
 pub const ROCK_STEP: u32 = 131
 pub const MOUNTAINFALL: u32 = 132
-/// Magmole's own numbers. They stand here once more because a `match` takes only a written number; a test compares them.
-pub const ROCK_TOSS: u32 = 80
-pub const QUAKE: u32 = 83
+pub const ROCK_TOSS: u32 = 133
+pub const QUAKE: u32 = 134
 
 /// All a ram can ever have: first the four he begins with, then what comes later.
 pub const KNOWN: [u32; 7] = [ROCK_TOSS, CANYON_CHARGE, STONE_RING, HORN_HAMMER, ROCK_STEP, QUAKE, MOUNTAINFALL]
@@ -22,10 +22,13 @@ pub fn facts(number: u32) -> rules.Facts {
         HORN_HAMMER => HAMMER_FACTS,
         ROCK_STEP => STEP_FACTS,
         MOUNTAINFALL => FALL_FACTS,
+        ROCK_TOSS => rules.Facts { number: ROCK_TOSS, place: rules.SHOT, element: rules.STONE, fast: 19.0, wide: 0.0, push: 3.0, stun: 0.0, ..magmole_moves.facts(magmole_moves.ROCK_TOSS) },
+        // It strikes all around him when the cracks arrive, which is later than when his hooves come down.
+        QUAKE => rules.Facts { number: QUAKE, place: rules.BLOW, element: rules.STONE, windup: 1.0, parts: 1, fast: 0.0, wide: 8.0, tall: 1.4, push: 5.0, stun: 0.3, ..magmole_moves.facts(magmole_moves.QUAKE) },
         _ => magmole_moves.facts(number),
     }
 }
-/// Whether it is one he shares with Magmole.
+/// Whether it is one whose stones and cracks are Magmole's.
 pub fn shared(number: u32) -> bool { number == ROCK_TOSS || number == QUAKE }
 /// Whether a ram of this form can ever have it.
 pub fn knows(stage: u64, number: u32) -> bool {

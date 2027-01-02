@@ -1,0 +1,433 @@
+/// How the stone rams (Pebbleat and Ramolith) move in the game, and what their attacks do. Their own rules are in
+/// creatures/pebbleat/moves: a [[pebbleat_moves.Ram]] gallops, climbs what is steep and jumps down where the ground ends.
+/// Here it is told what the land is like where it is; feet.blood lets it leap, dash and come back, as all who stay on the
+/// ground. It wades, but never walks into deep water.
+///
+/// Their attacks are the four types by numbers, which stand in their book: nothing here hurts anybody. Two things are only
+/// theirs, and both are movement: they leap with the Horn Hammer, and the pillar of their Rock Step carries them up. Nobody
+/// else stands on that pillar.
+namespace play
+
+/// So far from the Quake the five cracks that are seen of it end, in metres.
+const CRACKS_END: f32 = 7.0
+/// Where the block of a Rock Toss is when it is thrown: how far ahead and how high above the ground, for a might of 1.
+/// Mirrored in creatures/magmole/moves/rock_toss.blood, see `held`.
+const THROWN: [f32; 2] = [1.25, 0.61]
+/// So far ahead the horns come down and the boulders fall where nobody is, in metres.
+const HAMMERS_AHEAD: f32 = 2.3
+const FALLS_AHEAD: f32 = 8.0
+
+/// Where the pillar of its Rock Step stands, and for how long already.
+@derive(Copy)
+pub struct Pillar { at: [f64; 3] = [0.0; 3], time: f32 = 99.0 }
+
+/// Its own state in the limbs of the game: its body, how it holds itself, what it knows of the ground around it, its latest
+/// attack, how far it leaps with its hammer, and its pillar.
+@derive(Copy)
+pub struct Pebbleat {
+    body: pebbleat_moves.Ram = pebbleat_moves.Ram {}
+    joints: [f32; 36] = [0.0; 36]
+    near: pebbleat_moves.Near = pebbleat_moves.Near {}
+    felt: f32 = 0.0
+    clock: f32 = 0.0
+    seen: u64 = 0
+    leap: f32 = 0.0
+    pillar: Pillar = Pillar {}
+}
+
+/// Its row in the one list, see kin.blood.
+pub fn pebbleat() -> Kin {
+    Kin {
+        facts: pebbleat_moves.facts, frame: on_legs, plan: plan_stone, shader: ram_shader, way_of: Limbs.way_of_ram, reaches: reaches_ram, leaves: leaves_ram, grounded: true
+        gait: .Some(Gait { mirror: Limbs.mirror_ram, hover: Limbs.hover_ram, step: Limbs.step_ram, follow: Limbs.follow_ram, joints: ram_joints })
+        ..plain(RAMS)
+    }
+}
+
+/// Its shaders: its rocks, the stones, cracks and lights its attacks share with Magmole, then the two it comes into the world
+/// with and the one it leaves it with, which are the owls'.
+fn ram_shader(n: u32) -> str {
+    if n < 2 { pebbleat_moves.shader(n) } else if n < 6 { magmole_moves.shader(n - 2) } else if n < 8 { magmole_moves.shader(n + 4) } else if n < 10 { hoozap_moves.birth_shader(n - 8) } else if n == 10 { hoozap_moves.death_shader() } else { "" }
+}
+
+/// What stays on the ground reaches nobody above it, see [[Kin.reaches]].
+fn reaches_ram(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { low || kind != pebbleat_moves.QUAKE && kind != pebbleat_moves.STONE_RING && kind != pebbleat_moves.ROCK_STEP }
+
+/// A yaw of the game as the ram's own book counts it, and the other way round.
+priv fn ram_turn(yaw: f32) -> f32 { pebbleat_moves.round_turn(std.f32.PI - yaw) }
+priv fn ram_build(form: u32) -> pebbleat_moves.Build { pebbleat_moves.build(std.num.min(stage_of(form), 1).to_u64()) }
+
+// ---- How it moves ----
+
+/// The body of form `which`, as it is before it has moved.
+priv fn Limbs.ram_is(mut m: Limbs, which: u32) {
+    if m.form == which { return }
+    m = Limbs { form: which, climbs: m.climbs }
+    m.own.pebbleat.body.stage = stage_of(which).to_u64()
+}
+/// Takes over from its feet where it is.
+priv fn Limbs.ram_on(mut m: Limbs) {
+    let f = m.feet
+    m.own.pebbleat.body.x = f.x
+    m.own.pebbleat.body.y = f.y
+    m.own.pebbleat.body.z = f.z
+    m.own.pebbleat.body.yaw = ram_turn(f.yaw)
+    m.own.pebbleat.body.speed = f.speed
+}
+
+/// How high the ground is there with its pillar in it.
+priv fn Pillar.lifts(p: Pillar, x: f64, z: f64, ground: f32) -> f32 {
+    if p.time >= pebbleat_moves.GONE || pebbleat_moves.flat(p.at, [x, 0.0, z]) >= pebbleat_moves.STEP_WIDE { return ground }
+    std.f32.max(ground, p.at[1].to_f32() + pebbleat_moves.step_height(p.time))
+}
+/// What the land is like at a place, for a ram whose hooves are at height `y`.
+priv fn ram_felt(mut floor: Floor, wood: Wood, x: f64, y: f32, z: f64, of: rules.Form, pillar: Pillar) -> rules.Spot {
+    // From a little higher up, or a step that leads up would not be found.
+    let l = floor.lies(wood.above, x, y + 2.5, z, of)
+    let s = if l.some { rules.Spot { height: l.ground, kind: if l.water > l.ground { rules.WATERY } else { l.kind }, depth: std.f32.max(0.0, l.water - l.ground) } }
+        // Rock that is higher than that is a wall.
+        else if l.deadly <= SEA && rock(x, (y + 2.5).to_f64(), z) { rules.Spot { height: y + 10.0 } }
+        else if l.deadly <= SEA { rules.Spot { height: SEA - 20.0 } }
+        else { rules.Spot { height: l.deadly, kind: rules.WATERY, depth: 20.0 } }
+    rules.Spot { height: pillar.lifts(x, z, s.height), ..s }
+}
+
+/// What a new attack of its does to its legs: a dash is one more leap in the air, the hammer makes it leap at its target and the
+/// Rock Step raises its pillar.
+priv fn Limbs.ram_begins(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.own.pebbleat.pillar.time = std.f32.min(m.own.pebbleat.pillar.time + dt, 99.0)
+    if rules.family_of_attack(a.kind) != RAMS || a.mark == m.own.pebbleat.seen || a.time >= a.of.busy { return }
+    m.own.pebbleat.seen = a.mark
+    if dash_of(a.kind) is .Some(_) { m.leapt(a) }
+    if a.kind == pebbleat_moves.HORN_HAMMER { m.own.pebbleat.leap = hammers(a) }
+    if a.kind == pebbleat_moves.ROCK_STEP {
+        let f = form_of(a.form)
+        m.own.pebbleat.pillar = Pillar { at: [a.from[0], a.from[1] - (f.unit * f.soles).to_f64(), a.from[2]], time: a.time }
+    }
+}
+/// How far it leaps with its hammer: its horns are to come down on its target.
+priv fn hammers(a: hoozap_moves.Attack) -> f32 {
+    let like = pebbleat_moves.Attack { stage: std.num.min(stage_of(a.form), 1).to_u64(), many: if a.aimed != 0 { 1 } else { 0 } }
+    like.hammer_goal(pebbleat_moves.flat(a.from, a.now))
+}
+
+/// Over the ground, by the ram's own rules.
+priv fn Limbs.ram_walks(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, w: rules.Wish, here: Lie, mut floor: Floor, wood: Wood, dt: f32) {
+    let of = form_of(b.form)
+    let pillar = m.own.pebbleat.pillar
+    let r = m.own.pebbleat.body
+    r.fall = if r.fall > 0.0 { r.fall } else { 0.0 }
+    let y = r.y.to_f32()
+    m.own.pebbleat.felt -= dt
+    if m.own.pebbleat.felt <= 0.0 {
+        m.own.pebbleat.near = pebbleat_moves.Near.of(r, { x, z => ram_felt(mut floor, wood, x, y, z, of, pillar) }, { x, h, z => wood.taken(x, h.to_f32(), z, 0.6, 0.35) })
+        m.own.pebbleat.felt = FEELS
+    }
+    let near = m.own.pebbleat.near
+    near.ground = pillar.lifts(r.x, r.z, here.ground)
+    // While it strikes it goes nowhere by itself, and turns to its target before anything leaves it.
+    let busy = rules.family_of_attack(a.kind) == RAMS && a.time < a.of.busy && dash_of(a.kind) is .None
+    if busy && a.time < a.of.windup && a.aimed != 0 {
+        let off = pebbleat_moves.round_turn(ram_turn(std.f32.atan2(a.way.x, -a.way.z)) - r.yaw)
+        r.yaw = pebbleat_moves.round_turn(r.yaw + off * pebbleat_moves.ease(13.0, dt))
+    }
+    let before = [r.x, r.y, r.z]
+    r.step(rules.Wish { go: if busy { 0.0 } else { w.go }, aim: ram_turn(w.aim) }, near, dt * m.quick(b))
+    if busy && a.kind == pebbleat_moves.HORN_HAMMER {
+        let like = pebbleat_moves.Attack { far: m.own.pebbleat.leap }
+        let by = std.f32.min(like.hammer_goes(a.time) - like.hammer_goes(a.before), std.f32.max(0.0, near.free[1] - ram_build(b.form).shy))
+        if by > 0.0 {
+            let p = r.spot(0.0, 0.0, by)
+            r.x = p[0]
+            r.z = p[2]
+            r.y += (near.rise * by).to_f64()
+        }
+    }
+    // Until it feels again it remembers how much of the free way it has used up.
+    let gone = pebbleat_moves.flat(before, [r.x, r.y, r.z])
+    for i in 0..3 { m.own.pebbleat.near.free[i] = std.f32.max(0.0, m.own.pebbleat.near.free[i] - gone) }
+    m.own.pebbleat.body = r
+    m.feet = Feet { x: r.x, y: r.y, z: r.z, yaw: ram_turn(r.yaw), speed: r.speed }
+}
+
+/// Through the air after a leap: it keeps its way and comes down on what is there.
+priv fn Limbs.ram_flies(mut m: Limbs, mut b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, dt: f32) {
+    let of = form_of(b.form)
+    let pillar = m.own.pebbleat.pillar
+    let f = m.feet
+    let (s, c) = std.f32.sin_cos(f.yaw)
+    let d = f.speed * m.quick(b) * dt
+    let y = f.y.to_f32()
+    let (x, z) = (f.x + (s * d).to_f64(), f.z - (c * d).to_f64())
+    // Against a wall it only rises or falls.
+    if ram_felt(mut floor, wood, x, y, z, of, pillar).height > y + 0.6 || wood.taken(x, y + 0.35, z, 0.6, 0.35) { f.speed = 0.0 } else {
+        f.x = x
+        f.z = z
+    }
+    f.rise -= FALLS_BY * dt
+    f.y += (f.rise * dt).to_f64()
+    let l = floor.lies(wood.above, f.x, y + 0.2, f.z, of)
+    let ground = pillar.lifts(f.x, f.z, if l.some { l.ground } else { SEA - 20.0 })
+    m.own.pebbleat.body.fall = std.f32.max(0.4, -f.rise)
+    if f.rise <= 0.0 && f.y <= ground.to_f64() {
+        b.fell = -f.rise
+        m.own.pebbleat.body.lands = hoozap_moves.sat(-f.rise / 9.0)
+        m.own.pebbleat.body.fall = 0.0
+        f.y = ground.to_f64()
+        f.leaps = false
+        f.rise = 0.0
+    }
+    m.feet = f
+}
+
+/// Lets time pass for what is left of its body: how hard it has landed, how the ground lay, and how it holds itself.
+priv fn Limbs.ram_holds(mut m: Limbs, a: hoozap_moves.Attack, dt: f32) {
+    m.own.pebbleat.clock += dt
+    let r = m.own.pebbleat.body
+    r.pace -= std.f32.floor(r.pace)
+    m.own.pebbleat.body = r
+    let like = if rules.family_of_attack(a.kind) == RAMS { stone_of(a) } else { pebbleat_moves.Attack {} }
+    if a.kind == pebbleat_moves.HORN_HAMMER { like.far = m.own.pebbleat.leap }
+    m.own.pebbleat.joints = pebbleat_moves.pose_of(r, like, m.own.pebbleat.clock)
+}
+
+/// Moves it by `dt` seconds, see [[Limbs.step]].
+fn Limbs.step_ram(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, wish: hoozap_moves.Wish, mut floor: Floor, wood: Wood, dt: f32) {
+    m.ram_is(b.form)
+    let (here, w) = m.sets_out(mut b, wish, false, mut floor, wood, dt)
+    m.ram_begins(a, dt)
+    let was = [m.feet.x, m.feet.y, m.feet.z]
+    let rides = m.rides(a)
+    if rides {
+        m.ram_on()
+        let r = m.own.pebbleat.body
+        r.fall = if m.feet.leaps { 0.4 } else { 0.0 }
+        if !m.feet.leaps { r.pace += pebbleat_moves.flat(was, [r.x, r.y, r.z]) / r.stride() }
+        r.lands *= 1.0 - pebbleat_moves.ease(6.0, dt)
+        m.own.pebbleat.body = r
+        m.own.pebbleat.felt = 0.0
+    } else {
+        m.ram_on()
+        if m.feet.leaps {
+            m.ram_flies(mut b, mut floor, wood, dt)
+            m.own.pebbleat.felt = 0.0
+        } else {
+            m.ram_walks(b, a, w, here, mut floor, wood, dt)
+        }
+    }
+    // The ground makes its leaps cheap again.
+    if !m.feet.leaps && !rides { m.leaps = 0 }
+    m.arrives(mut b, here, mut floor, wood, dt)
+    // It may have been thrown out of something, or pushed.
+    m.ram_on()
+    let r = m.own.pebbleat.body
+    b.bank = 0.0
+    b.lean = 0.0
+    b.spin = -r.spin
+    b.slope = r.rise
+    b.pace = r.pace
+    m.ram_holds(a, dt)
+}
+
+/// Lets its body go on moving while something else says where it is, see [[Limbs.mirror]].
+fn Limbs.mirror_ram(mut m: Limbs, b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) {
+    m.ram_is(b.form)
+    let r = m.own.pebbleat.body
+    r.x = b.x
+    r.y = b.y - b.body().stand().to_f64()
+    r.z = b.z
+    r.yaw = ram_turn(b.yaw)
+    r.speed = b.speed / (b.swift / SWIFT)
+    r.spin = -b.spin
+    r.rise = b.slope
+    let leaps = b.climb.abs() > 0.05
+    if !leaps && r.fall > 0.0 { r.lands = 0.6 }
+    r.lands *= 1.0 - pebbleat_moves.ease(6.0, dt)
+    r.fall = if leaps { std.f32.max(0.4, -std.f32.tan(b.climb) * std.f32.max(b.speed, 3.0)) } else { 0.0 }
+    if !leaps { r.pace += r.speed * dt / r.stride() }
+    m.own.pebbleat.body = r
+    m.ram_holds(a, dt)
+}
+
+/// Somebody else's, see [[Limbs.follow]].
+fn Limbs.follow_ram(mut m: Limbs, mut b: hoozap_moves.Bird, a: hoozap_moves.Attack, dt: f32) -> bool {
+    m.feet = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z, yaw: b.yaw }
+    if m.form != b.form || !m.rides(a) {
+        m.mirror_ram(b, a, dt)
+        return false
+    }
+    m.stands(mut b)
+    m.ram_on()
+    m.own.pebbleat.body.fall = if m.feet.leaps { 0.4 } else { 0.0 }
+    m.ram_holds(a, dt)
+    true
+}
+
+/// It runs on the spot, see [[Limbs.hover]].
+fn Limbs.hover_ram(mut m: Limbs, b: hoozap_moves.Bird, go: f32, dt: f32) {
+    m.mirror_ram(hoozap_moves.Bird { on: .Ground, climb: 0.0, slope: 0.0, spin: 0.0, swift: SWIFT, speed: form_of(b.form).run * go, ..b }, hoozap_moves.Attack {}, dt)
+}
+
+fn ram_joints(m: Limbs) -> [f32; 36] { m.own.pebbleat.joints }
+
+// ---- Its attacks ----
+
+/// Which way a dash of its takes and how far, or which part of a shot's way is free, see [[Limbs.way_of]].
+fn Limbs.way_of_ram(m: Limbs, mut p: hoozap_moves.Plan, b: hoozap_moves.Bird, mut floor: Floor, wood: Wood, lives: [hoozap_moves.Life]) -> Option<(u64, f32)> {
+    if p.of.place == hoozap_moves.SHOT { return .Some(low_way(p, b, wood, lives)) }
+    if !lunges(p.kind) { return .Some((0, p.far)) }
+    let f = Feet { x: b.x, y: b.y - b.body().stand().to_f64(), z: b.z }
+    m.lunge(mut p, b, if m.feet.leaps { .None } else { .Some(m.open_way(f, mut floor, wood, std.f32.atan2(p.ways[0].x, -p.ways[0].z), p.far, form_of(b.form), false)) }, wood)
+}
+
+/// Plans one of its own attacks, see [[plan]].
+fn plan_stone(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoozap_moves.Wish, lives: [hoozap_moves.Life], kept: u32) -> hoozap_moves.Plan {
+    let of = facts(kind)
+    if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
+    let soles = b.y - b.body().stand().to_f64()
+    // The Quake strikes all around where it stands.
+    if kind == pebbleat_moves.QUAKE { return hoozap_moves.Plan { kind, of, ways: [b.way(); 4], far: 0.5, goal: [b.x, soles, b.z] } }
+    let p = a.find(kind, of, b, lives, kept)
+    if p.aimed == 0 && of.place == hoozap_moves.BLOW {
+        // Where nobody is, it strikes the ground ahead.
+        let (s, c) = std.f32.sin_cos(b.yaw)
+        p.far = if kind == pebbleat_moves.HORN_HAMMER { HAMMERS_AHEAD } else { FALLS_AHEAD }
+        let (x, z) = (b.x + (s * p.far).to_f64(), b.z - (c * p.far).to_f64())
+        p.goal = [x, under(x, soles + 1.5, z).to_f64() + 0.5, z]
+    }
+    p
+}
+
+/// Where a Rock Toss leaves it: over its head, where its horns butt the block away.
+fn leaves_ram(a: hoozap_moves.Attack) -> [f64; 3] {
+    if a.kind != pebbleat_moves.ROCK_TOSS { return a.from }
+    let f = form_of(a.form)
+    let might = ram_build(a.form).might
+    let flat = std.f32.max(std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.001)
+    let ahead = THROWN[0] * might / flat
+    [a.from[0] + (a.way.x * ahead).to_f64(), a.from[1] - (f.unit * f.soles - THROWN[1] * might).to_f64(), a.from[2] + (a.way.z * ahead).to_f64()]
+}
+
+/// Seconds since an attack began, as its own book counts them. Its book has the charge gather speed; in the game it is a dash
+/// like any other, so here it is the moment at which the book has it as far.
+priv fn stone_time(a: hoozap_moves.Attack) -> f32 {
+    if a.kind != pebbleat_moves.CANYON_CHARGE { return a.time }
+    let .Some(d) = dash_of(a.kind) else { return a.time }
+    if a.time <= d.starts { return a.time }
+    let part = hoozap_moves.sat((a.time - d.starts) / d.takes(a))
+    let run = a.far * std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
+    // Five metres a second at first and thirteen more each second, see canyon_charge.blood.
+    d.starts + (std.f32.sqrt(25.0 + 26.0 * run * part) - 5.0) / 13.0 + std.f32.max(0.0, a.time - d.ends(a))
+}
+
+/// The attack as its own book knows it, for how it looks and how the ram holds itself. It follows from `a` alone.
+pub fn stone_of(a: hoozap_moves.Attack) -> pebbleat_moves.Attack {
+    let f = form_of(a.form)
+    let stage = std.num.min(stage_of(a.form), 1).to_u64()
+    let stand = (f.unit * f.soles).to_f64()
+    let from = [a.from[0], a.from[1] - stand, a.from[2]]
+    let yaw = ram_turn(std.f32.atan2(a.way.x, -a.way.z))
+    let s = pebbleat_moves.Attack { kind: a.kind, mark: (a.mark % 100000).to_u32(), time: stone_time(a), stage, from, place: from, last: from, yaw }
+    let at = if a.kind == pebbleat_moves.ROCK_TOSS || a.kind == pebbleat_moves.HORN_HAMMER || a.kind == pebbleat_moves.MOUNTAINFALL { struck_at(a) } else { a.now }
+    let low = under(at[0], at[1] + 0.5, at[2]).to_f64()
+    s.at[0] = at
+    s.feet[0] = low
+    s.many = if a.aimed != 0 { 1 } else { 0 }
+    s.blow = [at[0], low, at[2]]
+    if a.kind == pebbleat_moves.CANYON_CHARGE {
+        let flat = std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z)
+        s.far = a.far * flat
+        for i in 0..9 {
+            // Where its hooves break the ground, see canyon_charge.blood.
+            let p = s.on_hill(from, pebbleat_moves.place(from, yaw, 0.0, 0.0, 0.6 + 1.55 * i.to_f32()))
+            s.path[i] = under(p[0], from[1] + 1.5, p[2]).to_f64()
+        }
+        let p = pebbleat_moves.place(from, yaw, 0.0, 0.0, s.far)
+        s.place = [p[0], under(p[0], from[1] + 1.5, p[2]).to_f64(), p[2]]
+    }
+    if a.kind == pebbleat_moves.MOUNTAINFALL {
+        for i in 0..9 {
+            let (p, _) = s.boulder(i)
+            s.rain[i] = under(p[0], at[1] + 1.0, p[2]).to_f64()
+        }
+    }
+    let might = pebbleat_moves.build(stage).might
+    if a.kind == pebbleat_moves.ROCK_TOSS {
+        s.rock = magmole_moves.Attack { kind: magmole_moves.ROCK_TOSS, mark: s.mark, time: s.time, from, yaw, high: from[1], at: s.at, many: 1, feet: s.feet, left: 0.0, large: might }
+    }
+    if a.kind == pebbleat_moves.QUAKE {
+        // It strikes all around, so five cracks run out all around.
+        let ends: [[f64; 3]; 5] = [[0.0; 3]; 5]
+        let lows: [f64; 5] = [0.0; 5]
+        for i in 0..5 {
+            let p = pebbleat_moves.place(from, yaw + i.to_f32() * std.f32.TAU / 5.0, 0.0, 0.5, CRACKS_END)
+            ends[i] = p
+            lows[i] = under(p[0], from[1] + 1.5, p[2]).to_f64()
+        }
+        s.rock = magmole_moves.Attack { kind: magmole_moves.QUAKE, mark: s.mark, time: s.time, from, yaw, high: from[1], at: ends, many: 5, feet: lows, left: 0.30, large: might }
+    }
+    s
+}
+
+// ---- What the page draws ----
+
+/// Numbers of one attack in [[stones_of_rams]]: how many lines of lights, of rubble and of rocks, its form, then the lines,
+/// twelve numbers each, twelve of each kind, see `Seen` in creatures/pebbleat/moves.
+pub const STONES: u64 = 4 + 144 * 3
+
+/// `p` seen from the camera.
+priv fn from_eye(p: [f64; 3], c: hoozap_moves.Camera) -> [f64; 3] { [p[0] - c.x, p[1] - c.y, p[2] - c.z] }
+
+priv fn stoning(a: hoozap_moves.Attack, c: hoozap_moves.Camera, who: u32, mut all: Vec<f32>, mut whose: Vec<u32>) {
+    if rules.family_of_attack(a.kind) != RAMS || a.time > a.of.lasts { return }
+    let s = stone_of(a)
+    // A leap leaves no broken ground behind it.
+    if a.kind == pebbleat_moves.CANYON_CHARGE && leaps_with(a) { s.far = 0.0 }
+    s.from = from_eye(s.from, c)
+    s.place = from_eye(s.place, c)
+    s.blow = from_eye(s.blow, c)
+    for i in 0..5 {
+        s.at[i] = from_eye(s.at[i], c)
+        s.feet[i] -= c.y
+        s.rock.at[i] = from_eye(s.rock.at[i], c)
+        s.rock.feet[i] -= c.y
+    }
+    for i in 0..9 {
+        s.path[i] -= c.y
+        s.rain[i] -= c.y
+    }
+    s.rock.from = from_eye(s.rock.from, c)
+    s.rock.high -= c.y
+    let seen = pebbleat_moves.Seen {}
+    s.show(mut seen)
+    if seen.lights.n + seen.rubble.n + seen.rocks.n == 0 { return }
+    all.push(seen.lights.n.to_f32())
+    all.push(seen.rubble.n.to_f32())
+    all.push(seen.rocks.n.to_f32())
+    all.push(a.form.to_f32())
+    for i in 0..144 { all.push(seen.lights.all[i]) }
+    for i in 0..144 { all.push(seen.rubble.all[i]) }
+    for i in 0..144 { all.push(seen.rocks.all[i]) }
+    whose.push(who)
+}
+
+/// Writes the stones of every ram's own attacks, as [[waters]] does with the dragons' water.
+@export("play_stones")
+pub fn stones_of_rams(id: u64, flock: u64, people: u64, mine: u32, mut out: [f32], mut whose: [u32]) -> u32 {
+    let .Some((c, s)) = std.hot.try_with_box<Flight, (hoozap_moves.Camera, hoozap_moves.Strikes)>(id) { f => (f.camera, f.strikes) } else { return 0 }
+    let all: Vec<f32> = []
+    let looks: Vec<u32> = []
+    for a in [s.now, s.past[0], s.past[1]] { stoning(a, c, mine, mut all, mut looks) }
+    let _ = std.hot.try_with_box<Others, bool>(people) { q =>
+        for o in q.all { for a in [o.attack, o.past[0], o.past[1]] { stoning(a, c, o.look, mut all, mut looks) } }
+        true
+    }
+    let _ = std.hot.try_with_box<Flock, bool>(flock) { f =>
+        for w in f.all { stoning(w.attack, c, w.seed, mut all, mut looks) }
+        true
+    }
+    let n = std.num.min(looks.len(), std.num.min(out.len() / STONES, whose.len()))
+    for i in 0..n * STONES { out[i] = all[i] }
+    for i in 0..n { whose[i] = looks[i] }
+    n.to_u32()
+}
