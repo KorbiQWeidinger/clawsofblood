@@ -35,7 +35,7 @@ pub struct Mass {
 }
 pub fn mass(i: i64, j: i64) -> Mass {
     let s = WORLD + 100
-    Mass { i, j, x: (i.to_f64() + 0.5 + 0.56 * (rnd(i, j, s).to_f64() - 0.5)) * CELL, z: (j.to_f64() + 0.5 + 0.56 * (rnd(i, j, s + 1).to_f64() - 0.5)) * CELL }
+    Mass { i, j, x: (i.to_f64() + 0.5 + 0.56 * (kit.rnd(i, j, s).to_f64() - 0.5)) * CELL, z: (j.to_f64() + 0.5 + 0.56 * (kit.rnd(i, j, s + 1).to_f64() - 0.5)) * CELL }
 }
 
 /// A frozen waterfall: the way it looks from the middle of its land, and how wide it is.
@@ -50,9 +50,9 @@ pub struct Chute {
 /// How many ways water once ran down from one mass of land.
 pub const CHUTES: i64 = 9
 pub fn chute(m: Mass, k: i64) -> Chute {
-    let s = WORLD + 200 + (hash(m.i, m.j, 5) & 1023)
-    let d = around((k.to_f32() + 0.7 * rnd(k, 1, s)) / CHUTES.to_f32() * std.f32.TAU)
-    Chute { mass: m, number: k, dx: d.x, dz: d.z, wide: 8.0 + 12.0 * std.f32.pow(rnd(k, 2, s), 1.6) }
+    let s = WORLD + 200 + (kit.hash(m.i, m.j, 5) & 1023)
+    let d = kit.around((k.to_f32() + 0.7 * kit.rnd(k, 1, s)) / CHUTES.to_f32() * std.f32.TAU)
+    Chute { mass: m, number: k, dx: d.x, dz: d.z, wide: 8.0 + 12.0 * std.f32.pow(kit.rnd(k, 2, s), 1.6) }
 }
 /// Metres to the side of the middle of a chute, far too many behind it.
 pub fn Chute.off(c: Chute, x: f64, z: f64) -> f32 {
@@ -96,8 +96,8 @@ pub struct Shore {
 
 pub fn Land.shore(l: Land, x: f64, z: f64) -> Shore {
     // The lines between the cells are bent, or the fjords would run straight.
-    let px = x + 46.0 * noise2(x / 190.0, z / 190.0, WORLD + 1).to_f64() + 12.0 * noise2(x / 47.0, z / 47.0, WORLD + 2).to_f64() + 3.0 * noise2(x / 15.0, z / 15.0, WORLD + 3).to_f64()
-    let pz = z + 46.0 * noise2(x / 190.0, z / 190.0, WORLD + 4).to_f64() + 12.0 * noise2(x / 47.0, z / 47.0, WORLD + 5).to_f64() + 3.0 * noise2(x / 15.0, z / 15.0, WORLD + 6).to_f64()
+    let px = x + 46.0 * kit.noise2(x / 190.0, z / 190.0, WORLD + 1).to_f64() + 12.0 * kit.noise2(x / 47.0, z / 47.0, WORLD + 2).to_f64() + 3.0 * kit.noise2(x / 15.0, z / 15.0, WORLD + 3).to_f64()
+    let pz = z + 46.0 * kit.noise2(x / 190.0, z / 190.0, WORLD + 4).to_f64() + 12.0 * kit.noise2(x / 47.0, z / 47.0, WORLD + 5).to_f64() + 3.0 * kit.noise2(x / 15.0, z / 15.0, WORLD + 6).to_f64()
     let best: f64 = 1.0e18
     let at: u64 = 0
     for k in 0..l.masses.len() {
@@ -119,33 +119,33 @@ pub fn Land.shore(l: Land, x: f64, z: f64) -> Shore {
         let d = (((a.x + b.x) * 0.5 - px) * dx + ((a.z + b.z) * 0.5 - pz) * dz) / std.f64.sqrt(dx * dx + dz * dz)
         // Where two fjords meet, the headland between them is round.
         let e = d.to_f32()
-        let h = sat(0.5 + 0.5 * (mid - e) / 30.0)
-        mid = mix(mid, e, h) - 30.0 * h * (1.0 - h)
+        let h = kit.sat(0.5 + 0.5 * (mid - e) / 30.0)
+        mid = kit.mix(mid, e, h) - 30.0 * h * (1.0 - h)
     }
-    let half = 66.0 + 34.0 * noise2(x / 330.0, z / 330.0, WORLD + 7)
-    let steep = step01(-0.16, 0.10, noise2(x / 165.0, z / 165.0, WORLD + 8) + 0.25 * noise2(x / 60.0, z / 60.0, WORLD + 9))
-    let high = 33.0 + 20.0 * noise2(x / 150.0, z / 150.0, WORLD + 10)
+    let half = 66.0 + 34.0 * kit.noise2(x / 330.0, z / 330.0, WORLD + 7)
+    let steep = kit.step01(-0.16, 0.10, kit.noise2(x / 165.0, z / 165.0, WORLD + 8) + 0.25 * kit.noise2(x / 60.0, z / 60.0, WORLD + 9))
+    let high = 33.0 + 20.0 * kit.noise2(x / 150.0, z / 150.0, WORLD + 10)
     Shore { s: mid - half, mid, steep, high, mass: at }
 }
 
 /// The even height of the land at a shore, before rock breaks and snow drifts.
 pub fn lie(q: Shore, x: f64, z: f64) -> f32 {
-    if q.s < 0.0 { return std.f32.max(DEEPEST, 0.30 + q.s * mix(0.22, 0.9, q.steep)) }
+    if q.s < 0.0 { return std.f32.max(DEEPEST, 0.30 + q.s * kit.mix(0.22, 0.9, q.steep)) }
     // Snow climbs slowly from the beach to the heights.
-    let soft = 0.30 + 0.05 * q.s + 0.72 * q.high * step01(4.0, 125.0, q.s)
+    let soft = 0.30 + 0.05 * q.s + 0.72 * q.high * kit.step01(4.0, 125.0, q.s)
     // A cliff has a foot, two tiers with a ledge between them, and an edge.
-    let wall = 0.30 + 0.10 * std.f32.min(q.s, 7.0) + (q.high * (0.44 * step01(7.0, 11.5, q.s) + 0.56 * step01(16.5, 23.0, q.s))) + 0.05 * std.f32.max(0.0, q.s - 23.0)
+    let wall = 0.30 + 0.10 * std.f32.min(q.s, 7.0) + (q.high * (0.44 * kit.step01(7.0, 11.5, q.s) + 0.56 * kit.step01(16.5, 23.0, q.s))) + 0.05 * std.f32.max(0.0, q.s - 23.0)
     // Behind it horns of rock stand against the sky.
-    let r = 1.0 - noise2(x / 74.0, z / 74.0, WORLD + 11).abs()
-    let horn = 44.0 * std.f32.pow(r, 5.0) * step01(34.0, 80.0, q.s) * step01(0.02, 0.45, noise2(x / 230.0, z / 230.0, WORLD + 12) + 0.35 * q.steep)
-    mix(soft, wall, q.steep) + horn
+    let r = 1.0 - kit.noise2(x / 74.0, z / 74.0, WORLD + 11).abs()
+    let horn = 44.0 * std.f32.pow(r, 5.0) * kit.step01(34.0, 80.0, q.s) * kit.step01(0.02, 0.45, kit.noise2(x / 230.0, z / 230.0, WORLD + 12) + 0.35 * q.steep)
+    kit.mix(soft, wall, q.steep) + horn
 }
 
 /// How far rock stands out of the snow at a place, 0 to 1.
 priv fn bare(q: Shore, x: f64, z: f64) -> f32 {
-    let wall = q.steep * step01(5.0, 9.0, q.s) * step01(42.0, 25.0, q.s)
-    let horn = step01(38.0, 70.0, q.s) * step01(0.80, 0.93, 1.0 - noise2(x / 74.0, z / 74.0, WORLD + 11).abs()) * step01(0.02, 0.3, noise2(x / 230.0, z / 230.0, WORLD + 12) + 0.35 * q.steep)
-    let crop = 0.75 * step01(0.24, 0.42, noise2(x / 31.0, z / 31.0, WORLD + 13)) * step01(1.0, 9.0, q.s)
+    let wall = q.steep * kit.step01(5.0, 9.0, q.s) * kit.step01(42.0, 25.0, q.s)
+    let horn = kit.step01(38.0, 70.0, q.s) * kit.step01(0.80, 0.93, 1.0 - kit.noise2(x / 74.0, z / 74.0, WORLD + 11).abs()) * kit.step01(0.02, 0.3, kit.noise2(x / 230.0, z / 230.0, WORLD + 12) + 0.35 * q.steep)
+    let crop = 0.75 * kit.step01(0.24, 0.42, kit.noise2(x / 31.0, z / 31.0, WORLD + 13)) * kit.step01(1.0, 9.0, q.s)
     std.f32.max(std.f32.max(wall, horn), crop)
 }
 
@@ -170,15 +170,15 @@ pub fn Land.chuted(l: Land, q: Shore, x: f64, z: f64) -> f32 {
     for k in 0..CHUTES.to_u64() {
         let c = l.chutes[from + k]
         let off = c.off(x, z).abs()
-        if off < c.wide { most = std.f32.max(most, step01(c.wide * 0.5 + 3.5, c.wide * 0.5 + 0.5, off)) }
+        if off < c.wide { most = std.f32.max(most, kit.step01(c.wide * 0.5 + 3.5, c.wide * 0.5 + 0.5, off)) }
     }
-    most * step01(0.75, 0.85, q.steep) * step01(60.0, 40.0, q.s)
+    most * kit.step01(0.75, 0.85, q.steep) * kit.step01(60.0, 40.0, q.s)
 }
 
 /// The block of rock at a place: its top there. Neighbours stand at different heights, so their sides show.
 priv fn Land.block(l: Land, x: f64, z: f64) -> f32 {
-    let px = x / BLOCK + 0.22 * noise2(x / 4.1, z / 4.1, WORLD + 20).to_f64()
-    let pz = z / BLOCK + 0.22 * noise2(x / 4.1, z / 4.1, WORLD + 21).to_f64()
+    let px = x / BLOCK + 0.22 * kit.noise2(x / 4.1, z / 4.1, WORLD + 20).to_f64()
+    let pz = z / BLOCK + 0.22 * kit.noise2(x / 4.1, z / 4.1, WORLD + 21).to_f64()
     let i = std.f64.floor(px).to_i64()
     let j = std.f64.floor(pz).to_i64()
     let first: f32 = 9.0
@@ -186,8 +186,8 @@ priv fn Land.block(l: Land, x: f64, z: f64) -> f32 {
     let (bi, bj, bx, bz): (i64, i64, f64, f64) = (0, 0, 0.0, 0.0)
     for b in j - 1..=j + 1 {
         for a in i - 1..=i + 1 {
-            let cx = a.to_f64() + 0.12 + 0.76 * rnd(a, b, WORLD + 22).to_f64()
-            let cz = b.to_f64() + 0.12 + 0.76 * rnd(a, b, WORLD + 23).to_f64()
+            let cx = a.to_f64() + 0.12 + 0.76 * kit.rnd(a, b, WORLD + 22).to_f64()
+            let cz = b.to_f64() + 0.12 + 0.76 * kit.rnd(a, b, WORLD + 23).to_f64()
             let dx = (cx - px).to_f32()
             let dz = (cz - pz).to_f32()
             let d = std.f32.sqrt(dx * dx + dz * dz)
@@ -206,14 +206,14 @@ priv fn Land.block(l: Land, x: f64, z: f64) -> f32 {
     let q = l.shore(cx, cz)
     let much = bare(q, cx, cz)
     if much <= 0.0 { return -1.0e3 }
-    let k = rnd(bi, bj, WORLD + 24)
+    let k = kit.rnd(bi, bj, WORLD + 24)
     // Broken off at a slant.
-    let tx = 0.5 * (rnd(bi, bj, WORLD + 25) - 0.5)
-    let tz = 0.5 * (rnd(bi, bj, WORLD + 26) - 0.5)
-    let amp = mix(2.4, 9.5, sat(much * step01(4.0, 30.0, q.high) * (if q.s < 45.0 { q.steep } else { 1.0 })))
+    let tx = 0.5 * (kit.rnd(bi, bj, WORLD + 25) - 0.5)
+    let tz = 0.5 * (kit.rnd(bi, bj, WORLD + 26) - 0.5)
+    let amp = kit.mix(2.4, 9.5, kit.sat(much * kit.step01(4.0, 30.0, q.high) * (if q.s < 45.0 { q.steep } else { 1.0 })))
     let top = lie(q, cx, cz) + (k * k * 1.25 - 0.32) * amp - 4.5 * (1.0 - much)
     let edge = (second - first) * BLOCK.to_f32() * 0.5
-    top + tx * (x - cx).to_f32() + tz * (z - cz).to_f32() - 0.9 * step01(1.0, 0.0, edge) + 0.35 * noise2(x / 2.1, z / 2.1, WORLD + 27)
+    top + tx * (x - cx).to_f32() + tz * (z - cz).to_f32() - 0.9 * kit.step01(1.0, 0.0, edge) + 0.35 * kit.noise2(x / 2.1, z / 2.1, WORLD + 27)
 }
 
 /// The land at a place, without the ice on the water.
@@ -223,27 +223,27 @@ pub fn Land.ground(l: Land, x: f64, z: f64) -> Ground {
     let fall = l.chuted(q, x, z)
     let much = bare(q, x, z)
     // Dunes of snow, long and low, that the wind drew all in one direction.
-    let dune = 1.5 * noise2((x * 0.8 + z * 0.6) / 34.0, (z * 0.8 - x * 0.6) / 17.0, WORLD + 14) + 0.45 * noise2((x * 0.8 + z * 0.6) / 13.0, (z * 0.8 - x * 0.6) / 6.0, WORLD + 15)
-    let snow = y + dune * step01(1.0, 14.0, q.s) * (1.0 - 0.6 * much) - (if q.s > 0.0 { 3.4 * much * step01(0.75, 1.0, much) } else { 0.0 })
+    let dune = 1.5 * kit.noise2((x * 0.8 + z * 0.6) / 34.0, (z * 0.8 - x * 0.6) / 17.0, WORLD + 14) + 0.45 * kit.noise2((x * 0.8 + z * 0.6) / 13.0, (z * 0.8 - x * 0.6) / 6.0, WORLD + 15)
+    let snow = y + dune * kit.step01(1.0, 14.0, q.s) * (1.0 - 0.6 * much) - (if q.s > 0.0 { 3.4 * much * kit.step01(0.75, 1.0, much) } else { 0.0 })
     let rock: f32 = -1.0e3
     if q.s > -4.0 && fall < 0.98 { rock = l.block(x, z) - 60.0 * fall }
     let e = own(x, z)
     let plain = if e < 1.0 { border.ground(x, z) } else { 0.0 }
-    if rock > snow { Ground { y: mix(plain, rock, e), rock: 1.0, s: q.s, steep: q.steep, mid: q.mid, fall } }
-    else { Ground { y: mix(plain, mix(snow, y - 1.4, fall), e), rock: sat(1.0 - (snow - rock) * 1.2) * 0.8, s: q.s, steep: q.steep, mid: q.mid, fall } }
+    if rock > snow { Ground { y: kit.mix(plain, rock, e), rock: 1.0, s: q.s, steep: q.steep, mid: q.mid, fall } }
+    else { Ground { y: kit.mix(plain, kit.mix(snow, y - 1.4, fall), e), rock: kit.sat(1.0 - (snow - rock) * 1.2) * 0.8, s: q.s, steep: q.steep, mid: q.mid, fall } }
 }
 
 /// The point a plate of ice froze around.
 pub fn plate(i: i64, j: i64) -> (f64, f64) {
-    ((i.to_f64() + 0.10 + 0.80 * rnd(i, j, WORLD + 30).to_f64()) * SPAN, (j.to_f64() + 0.10 + 0.80 * rnd(i, j, WORLD + 31).to_f64()) * SPAN)
+    ((i.to_f64() + 0.10 + 0.80 * kit.rnd(i, j, WORLD + 30).to_f64()) * SPAN, (j.to_f64() + 0.10 + 0.80 * kit.rnd(i, j, WORLD + 31).to_f64()) * SPAN)
 }
 
 /// Whether the water is open at a place: along the middle of the fjords, in stretches, with ice across it between them.
 priv fn open(q: Shore, x: f64, z: f64) -> bool {
-    let bridge = noise2(x / 88.0, z / 88.0, WORLD + 32)
-    let wander = 15.0 * noise2(x / 60.0, z / 60.0, WORLD + 33)
-    let lead = q.mid - 4.0 + wander < 9.0 + 26.0 * noise2(x / 140.0, z / 140.0, WORLD + 34)
-    let hole = noise2(x / 41.0, z / 41.0, WORLD + 35) > 0.50 && q.s < -22.0
+    let bridge = kit.noise2(x / 88.0, z / 88.0, WORLD + 32)
+    let wander = 15.0 * kit.noise2(x / 60.0, z / 60.0, WORLD + 33)
+    let lead = q.mid - 4.0 + wander < 9.0 + 26.0 * kit.noise2(x / 140.0, z / 140.0, WORLD + 34)
+    let hole = kit.noise2(x / 41.0, z / 41.0, WORLD + 35) > 0.50 && q.s < -22.0
     (lead && bridge < 0.24) || hole
 }
 
@@ -254,14 +254,14 @@ pub fn Land.frozen(l: Land, i: i64, j: i64) -> bool {
     let q = l.shore(x, z)
     if q.s > 14.0 { return false }
     // A few have drifted out into the lead.
-    !open(q, x, z) || rnd(i, j, WORLD + 36) < 0.16
+    !open(q, x, z) || kit.rnd(i, j, WORLD + 36) < 0.16
 }
 
 /// How far a plate stays behind the line to a neighbour that is not there.
-pub fn melted(i: i64, j: i64, a: i64, b: i64) -> f32 { 0.6 + 1.9 * rnd(i * 5 + a, j * 5 + b, WORLD + 37) }
+pub fn melted(i: i64, j: i64, a: i64, b: i64) -> f32 { 0.6 + 1.9 * kit.rnd(i * 5 + a, j * 5 + b, WORLD + 37) }
 
 /// What is left of the way from the middle of a plate to its edge where open water has gnawed at it.
-pub fn bitten(x: f64, z: f64) -> f32 { 1.0 - 0.15 * (0.5 + 0.35 * noise2(x / 1.7, z / 1.7, WORLD + 39) + 0.45 * noise2(x / 4.6, z / 4.6, WORLD + 40)) }
+pub fn bitten(x: f64, z: f64) -> f32 { 1.0 - 0.15 * (0.5 + 0.35 * kit.noise2(x / 1.7, z / 1.7, WORLD + 39) + 0.45 * kit.noise2(x / 4.6, z / 4.6, WORLD + 40)) }
 
 /// Whether ice carries somebody at a place.
 pub fn Land.ice(l: Land, x: f64, z: f64) -> bool {

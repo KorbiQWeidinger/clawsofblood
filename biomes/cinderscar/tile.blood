@@ -11,7 +11,7 @@ pub const LEVELS: u32 = 5
 pub fn pitch(level: u32) -> f64 { match level { 0 => 1.0, 1 => 1.45, 2 => 2.6, 3 => 6.0, _ => 13.0 } }
 
 /// Where the sun stands. Mirrored nowhere: the shaders get it from [[look]].
-pub fn sun() -> math.Vec3 { unit3(v3(-0.44, 0.150, -0.885)) }
+pub fn sun() -> math.Vec3 { kit.unit3(kit.v3(-0.44, 0.150, -0.885)) }
 
 /// How much of the sun a place gets past the land in its way.
 pub fn sunlit(x: f64, y: f32, z: f64) -> f32 {
@@ -19,7 +19,7 @@ pub fn sunlit(x: f64, y: f32, z: f64) -> f32 {
     let lit: f32 = 1.0
     for far in [5.0f32, 12.0, 26.0, 50.0] {
         let l = lie(x + (s.x * far).to_f64(), z + (s.z * far).to_f64(), 0.0)
-        lit = std.f32.min(lit, step01(1.6, -0.8, l.high - y - s.y * far))
+        lit = std.f32.min(lit, kit.step01(1.6, -0.8, l.high - y - s.y * far))
     }
     lit
 }
@@ -75,7 +75,7 @@ pub fn Field.shine(f: Field, c: Column, x: f64, y: f32, z: f64) -> f32 {
         let w = s.wet(x, z)
         if w > -6.0 && y > s.y - 1.5 { g += 0.75 * std.f32.exp(std.f32.min(w, 0.0) / 1.3) }
     }
-    sat(g)
+    kit.sat(g)
 }
 
 /// Lava at a place: which way it flows, how hot it is and how far it is to the shore, packed as a corner.
@@ -85,8 +85,8 @@ priv fn Field.molten(f: Field, c: Column, x: f64, z: f64, pos: math.Vec3) -> Cor
             if s.wet(x, z) > -1.6 {
                 // It speeds up toward the lip.
                 let ahead = ((x - s.lx) * s.ox.to_f64() + (z - s.lz) * s.oz.to_f64()).to_f32()
-                let k = mix(0.25, 1.0, step01(-8.0, 0.0, ahead))
-                return Corner { pos, kind: MELT, color: v3(0.5 + 0.5 * s.ox * k, 0.5 + 0.5 * s.oz * k, 0.78), sky: sat(s.wet(x, z) * 0.5 + 0.2) }
+                let k = kit.mix(0.25, 1.0, kit.step01(-8.0, 0.0, ahead))
+                return Corner { pos, kind: MELT, color: kit.v3(0.5 + 0.5 * s.ox * k, 0.5 + 0.5 * s.oz * k, 0.78), sky: kit.sat(s.wet(x, z) * 0.5 + 0.2) }
             }
         }
     }
@@ -97,7 +97,7 @@ priv fn Field.molten(f: Field, c: Column, x: f64, z: f64, pos: math.Vec3) -> Cor
         let dz = (z - s.lz).to_f32() - s.oz * 2.2
         heat = std.f32.max(heat, std.f32.exp(-std.f32.sqrt(dx * dx + dz * dz) / 4.5))
     }
-    Corner { pos, kind: MELT, color: v3(0.5 + 0.35 * l.fx, 0.5 + 0.35 * l.fz, heat), sky: sat(l.lava * 0.5) }
+    Corner { pos, kind: MELT, color: kit.v3(0.5 + 0.35 * l.fx, 0.5 + 0.35 * l.fz, heat), sky: kit.sat(l.lava * 0.5) }
 }
 
 /// What a square is cut from. `keep` says which columns belong to it, so that a single piece of land can be taken out of the world.
@@ -134,7 +134,7 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
         let (x, z) = corner_of(q, r, k, f.size)
         wx[k] = x
         wz[k] = z
-        ring[k] = v3((x - x0).to_f32(), (if c.lava { c.y } else { c.top(x, z) }) - sunk, (z - z0).to_f32())
+        ring[k] = kit.v3((x - x0).to_f32(), (if c.lava { c.y } else { c.top(x, z) }) - sunk, (z - z0).to_f32())
     }
     if c.lava {
         let n: [u64; 6] = [0; 6]
@@ -153,12 +153,12 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
                 if !ends && o.y > c.y - 0.2 { continue }
                 let p = ring[k]
                 let e = ring[(k + 1) % 6]
-                let one = Corner { pos: p, nor: unit3(v3(-(e.z - p.z), 0.0, e.x - p.x)), color: basalt(0.4), kind: WALL, sky: 0.9 }
-                let y = if ends { -3.0 - 2.5 * rnd(q, r, 7) } else { o.y - 0.5 }
+                let one = Corner { pos: p, nor: kit.unit3(kit.v3(-(e.z - p.z), 0.0, e.x - p.x)), color: basalt(0.4), kind: WALL, sky: 0.9 }
+                let y = if ends { -3.0 - 2.5 * kit.rnd(q, r, 7) } else { o.y - 0.5 }
                 let p0 = m.dot(Corner { pos: p, glow: 0.9, u: -1.0, v: 1.0, ..one })
                 let p1 = m.dot(Corner { pos: e, glow: 0.9, u: 1.0, v: 1.0, ..one })
-                let p2 = m.dot(Corner { pos: v3(p.x, y, p.z), u: -1.0, ..one })
-                let p3 = m.dot(Corner { pos: v3(e.x, y, e.z), u: 1.0, ..one })
+                let p2 = m.dot(Corner { pos: kit.v3(p.x, y, p.z), u: -1.0, ..one })
+                let p3 = m.dot(Corner { pos: kit.v3(e.x, y, e.z), u: 1.0, ..one })
                 m.tri(p0, p2, p3)
                 m.tri(p0, p3, p1)
             }
@@ -177,21 +177,21 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
         let n = (k + 1) % 6
         skip[k] = !o.lava && o.top(wx[k], wz[k]) >= c.top(wx[k], wz[k]) && o.top(wx[n], wz[n]) >= c.top(wx[n], wz[n])
         if !o.lava { above += std.f32.max(0.0, o.y - c.y) }
-        if round > 0.0 && (o.x - cx) * (o.x - cx) + (o.z - cz) * (o.z - cz) > round * round { low[k] = std.f32.min(low[k], -3.0 - 2.5 * rnd(q, r, 7)) }
+        if round > 0.0 && (o.x - cx) * (o.x - cx) + (o.z - cz) * (o.z - cz) > round * round { low[k] = std.f32.min(low[k], -3.0 - 2.5 * kit.rnd(q, r, 7)) }
         else if sunk > 0.0 { low[k] -= 2.2 * f.size.to_f32() }
     }
     let open = 1.0 / (1.0 + above * 0.16 / f.size.to_f32())
     let lit = sunlit(c.x, c.y, c.z)
     let s = WORLD + 230
     // Neighbours are of one stone, with a different one here and there; ash lies where it is flat and high.
-    let tone = sat(0.42 + 0.5 * noise2(c.x / 11.0, c.z / 11.0, s) + 0.45 * (rnd(q, r, s + 1) - 0.5))
+    let tone = kit.sat(0.42 + 0.5 * kit.noise2(c.x / 11.0, c.z / 11.0, s) + 0.45 * (kit.rnd(q, r, s + 1) - 0.5))
     let color = basalt(tone)
-    let up = unit3(v3(-c.sx, 1.0, -c.sz))
+    let up = kit.unit3(kit.v3(-c.sx, 1.0, -c.sz))
     let fine = level == 0
     let head: [u64; 6] = [0; 6]
     let rim: [u64; 6] = [0; 6]
     let mid = ring[0].add(ring[1]).add(ring[2]).add(ring[3]).add(ring[4]).add(ring[5]).scale(1.0 / 6.0)
-    let cut: f32 = if fine { 0.055 + 0.05 * rnd(q, r, s + 2) } else { 0.0 }
+    let cut: f32 = if fine { 0.055 + 0.05 * kit.rnd(q, r, s + 2) } else { 0.0 }
     for k in 0..6 {
         // A head is lit from the side at most: the lava lies below it.
         let g = 0.55 * f.shine(c, wx[k], ring[k].y, wz[k])
@@ -199,7 +199,7 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
         if fine {
             let side = ring[k].sub(mid)
             head[k] = m.dot(Corner { pos: ring[k].sub(side.scale(0.09)), u: 0.72, ..one })
-            rim[k] = m.dot(Corner { pos: v3(ring[k].x, ring[k].y - cut, ring[k].z), nor: unit3(up.add(unit3(side).scale(0.9))), color: color.scale(1.35), ..one })
+            rim[k] = m.dot(Corner { pos: kit.v3(ring[k].x, ring[k].y - cut, ring[k].z), nor: kit.unit3(up.add(kit.unit3(side).scale(0.9))), color: color.scale(1.35), ..one })
         } else { head[k] = m.dot(one) }
     }
     for k in 1..5 { m.tri(head[0], head[k], head[k + 1]) }
@@ -214,34 +214,34 @@ priv fn Field.pave(f: Field, mut m: Mesh, q: i64, r: i64, c: Column, x0: f64, z0
         let ya = a.y - cut
         let yb = b.y - cut
         if skip[k] && sunk == 0.0 || low[k] > std.f32.min(ya, yb) - 0.01 { continue }
-        let nor = unit3(v3(-(b.z - a.z), 0.0, b.x - a.x))
+        let nor = kit.unit3(kit.v3(-(b.z - a.z), 0.0, b.x - a.x))
         // Each wall is tilted a hair, or a row of columns would catch the light as one plane.
-        let lean = unit3(nor.add(v3(b.x - a.x, 0.0, b.z - a.z).scale(0.20 * (rnd(q * 6 + k.to_i64(), r, s + 3) - 0.5))))
+        let lean = kit.unit3(nor.add(kit.v3(b.x - a.x, 0.0, b.z - a.z).scale(0.20 * (kit.rnd(q * 6 + k.to_i64(), r, s + 3) - 0.5))))
         let deep = std.f32.max(ya, yb) - low[k]
-        let foot = open * mix(0.85, 0.42, sat(deep / 5.0))
+        let foot = open * kit.mix(0.85, 0.42, kit.sat(deep / 5.0))
         let one = Corner { pos: a, nor: lean, color: color.scale(0.80), kind: WALL, sky: open, sun: lit }
         let gt = f.shine(c, (wx[k] + wx[n]) * 0.5, a.y, (wz[k] + wz[n]) * 0.5)
         let gb = f.shine(c, (wx[k] + wx[n]) * 0.5, low[k], (wz[k] + wz[n]) * 0.5)
         let sb = if deep > 1.5 { lit * sunlit(c.x, low[k] + 0.5, c.z) } else { lit }
-        let p0 = m.dot(Corner { pos: v3(a.x, ya, a.z), glow: gt, u: -1.0, v: 1.0, ..one })
-        let p1 = m.dot(Corner { pos: v3(b.x, yb, b.z), glow: gt, u: 1.0, v: 1.0, ..one })
+        let p0 = m.dot(Corner { pos: kit.v3(a.x, ya, a.z), glow: gt, u: -1.0, v: 1.0, ..one })
+        let p1 = m.dot(Corner { pos: kit.v3(b.x, yb, b.z), glow: gt, u: 1.0, v: 1.0, ..one })
         // A high wall gets one more row, or the light of the lava at its foot would reach its head.
         if deep > 3.0 && level < 3 {
             let y = low[k] + std.f32.min(2.6, deep * 0.5)
             let gm = f.shine(c, (wx[k] + wx[n]) * 0.5, y, (wz[k] + wz[n]) * 0.5)
-            let e0 = m.dot(Corner { pos: v3(a.x, y, a.z), glow: gm, u: -1.0, v: 0.5, sky: mix(open, foot, 0.6), sun: mix(lit, sb, 0.6), ..one })
-            let e1 = m.dot(Corner { pos: v3(b.x, y, b.z), glow: gm, u: 1.0, v: 0.5, sky: mix(open, foot, 0.6), sun: mix(lit, sb, 0.6), ..one })
+            let e0 = m.dot(Corner { pos: kit.v3(a.x, y, a.z), glow: gm, u: -1.0, v: 0.5, sky: kit.mix(open, foot, 0.6), sun: kit.mix(lit, sb, 0.6), ..one })
+            let e1 = m.dot(Corner { pos: kit.v3(b.x, y, b.z), glow: gm, u: 1.0, v: 0.5, sky: kit.mix(open, foot, 0.6), sun: kit.mix(lit, sb, 0.6), ..one })
             m.tri(p0, e0, e1)
             m.tri(p0, e1, p1)
             p0 = e0
             p1 = e1
         }
-        let p2 = m.dot(Corner { pos: v3(a.x, low[k], a.z), glow: gb, u: -1.0, sky: foot, sun: sb, ..one })
-        let p3 = m.dot(Corner { pos: v3(b.x, low[k], b.z), glow: gb, u: 1.0, sky: foot, sun: sb, ..one })
+        let p2 = m.dot(Corner { pos: kit.v3(a.x, low[k], a.z), glow: gb, u: -1.0, sky: foot, sun: sb, ..one })
+        let p3 = m.dot(Corner { pos: kit.v3(b.x, low[k], b.z), glow: gb, u: 1.0, sky: foot, sun: sb, ..one })
         m.tri(p0, p2, p3)
         m.tri(p0, p3, p1)
     }
-    if level < 2 && sunk == 0.0 && c.road < 0.95 && border.stands(border.CINDERSCAR, c.x, c.z, rnd(q, r, WORLD + 429)) { f.sprout(mut m, q, r, c, x0, z0, level, above, open, lit) }
+    if level < 2 && sunk == 0.0 && c.road < 0.95 && border.stands(border.CINDERSCAR, c.x, c.z, kit.rnd(q, r, WORLD + 429)) { f.sprout(mut m, q, r, c, x0, z0, level, above, open, lit) }
 }
 
 /// Seconds lava falls for before it is `drop` metres down. It is thick, and falls slowly. Mirrored in SHEET_VS of shaders.blood.
@@ -249,8 +249,8 @@ pub fn fall_time(drop: f32) -> f32 { std.f32.sqrt(drop / 2.2) }
 
 /// Falling lava: a thick rope of two skins that leaves the lip and comes down in the river.
 priv fn pour(mut m: Mesh, s: Spill, x0: f64, z0: f64, level: u32) {
-    let side = v3(-s.oz, 0.0, s.ox)
-    let lip = v3((s.lx - x0).to_f32(), s.y, (s.lz - z0).to_f32())
+    let side = kit.v3(-s.oz, 0.0, s.ox)
+    let lip = kit.v3((s.lx - x0).to_f32(), s.y, (s.lz - z0).to_f32())
     let cols: u64 = if level < 2 { 7 } else { 4 }
     let rows: u64 = if level < 2 { 11 } else { 6 }
     for layer in 0..(if level < 2 { 2u64 } else { 1u64 }) {
@@ -259,14 +259,14 @@ priv fn pour(mut m: Mesh, s: Spill, x0: f64, z0: f64, level: u32) {
             // From a little before the lip down into the river.
             let t = -0.22 + j.to_f32() / (rows - 1).to_f32() * 1.24
             let sec = fall_time(s.y + 0.4) * std.f32.max(t, 0.0)
-            let wide = s.width * 0.5 * (0.98 - 0.16 * step01(0.0, 0.5, t) + 0.22 * step01(0.6, 1.0, t)) * (if layer == 0 { 1.0 } else { 0.62 })
+            let wide = s.width * 0.5 * (0.98 - 0.16 * kit.step01(0.0, 0.5, t) + 0.22 * kit.step01(0.6, 1.0, t)) * (if layer == 0 { 1.0 } else { 0.62 })
             let far = 0.25 + (if t < 0.0 { t * 5.0 } else { 0.85 * sec }) + 0.16 * layer.to_f32()
             for i in 0..cols {
                 let u = i.to_f32() / (cols - 1).to_f32() * 2.0 - 1.0
                 let bulge = std.f32.sqrt(std.f32.max(0.0, 1.0 - u * u))
-                let pos = lip.add(side.scale(u * wide)).add(v3(s.ox, 0.0, s.oz).scale(far + 0.32 * bulge * step01(-0.1, 0.25, t))).add(v3(0.0, 0.05 - 2.2 * sec * sec + 0.05 * bulge, 0.0))
-                let nor = unit3(side.scale(u * 1.1).add(v3(s.ox, 0.25, s.oz).scale(bulge + 0.15)))
-                let _ = m.dot(Corner { pos, nor, kind: SHEET, color: v3(rnd(std.f64.floor(s.x).to_i64(), 3, 5), 0.35 * layer.to_f32(), sat(sec / 4.0)), sky: 1.0, u, v: sat(t) })
+                let pos = lip.add(side.scale(u * wide)).add(kit.v3(s.ox, 0.0, s.oz).scale(far + 0.32 * bulge * kit.step01(-0.1, 0.25, t))).add(kit.v3(0.0, 0.05 - 2.2 * sec * sec + 0.05 * bulge, 0.0))
+                let nor = kit.unit3(side.scale(u * 1.1).add(kit.v3(s.ox, 0.25, s.oz).scale(bulge + 0.15)))
+                let _ = m.dot(Corner { pos, nor, kind: SHEET, color: kit.v3(kit.rnd(std.f64.floor(s.x).to_i64(), 3, 5), 0.35 * layer.to_f32(), kit.sat(sec / 4.0)), sky: 1.0, u, v: kit.sat(t) })
             }
         }
         for j in 0..rows - 1 {

@@ -2,7 +2,7 @@
 namespace coralmere
 
 /// Low in the morning: high enough to reach the sea floor, low enough for long shadows. Mirrored in shaders.blood through U[8].
-pub fn sun() -> math.Vec3 { unit3(v3(0.62, 0.36, -0.70)) }
+pub fn sun() -> math.Vec3 { kit.unit3(kit.v3(0.62, 0.36, -0.70)) }
 
 pub const NEAR: f32 = 0.12
 pub const FAR: f32 = 3000.0
@@ -14,8 +14,8 @@ pub const ROUND_TRIP: f64 = 2048.0
 pub fn look(mut out: [f32], x: f64, y: f64, z: f64, yaw: f32, pitch: f32, wide: f32, high: f32, t: f64) {
     let (sy, cy) = std.f32.sin_cos(yaw)
     let (sp, cp) = std.f32.sin_cos(pitch)
-    let f = v3(sy * cp, sp, -cy * cp)
-    let r = v3(cy, 0.0, sy)
+    let f = kit.v3(sy * cp, sp, -cy * cp)
+    let r = kit.v3(cy, 0.0, sy)
     let u = r.cross(f)
     let aspect = wide / high
     // An upright phone sees higher, a wide window further to the sides.
@@ -57,7 +57,7 @@ priv fn tiled(p: math.Vec3, period: i64, seed: u32) -> f32 {
         let ix = (k & 1).to_i64()
         let iy = ((k >> 1) & 1).to_i64()
         let iz = ((k >> 2) & 1).to_i64()
-        let h = hash((bx.to_i64() + ix) % period + ((bz.to_i64() + iz) % period) * 131, (by.to_i64() + iy) % period * 17 + (bz.to_i64() + iz) % period, seed)
+        let h = kit.hash((bx.to_i64() + ix) % period + ((bz.to_i64() + iz) % period) * 131, (by.to_i64() + iy) % period * 17 + (bz.to_i64() + iz) % period, seed)
         let a = (h & 1023).to_f32() / 511.5 - 1.0
         let b = ((h >> 10) & 1023).to_f32() / 511.5 - 1.0
         let c = ((h >> 20) & 1023).to_f32() / 511.5 - 1.0
@@ -77,7 +77,7 @@ pub fn grain_into(mut out: [u8]) {
     for z in 0..n {
         for y in 0..n {
             for x in 0..n {
-                let p = v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
+                let p = kit.v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(1.0 / n.to_f32())
                 v.push(tiled(p.scale(4.0), 4, 61) + 0.5 * tiled(p.scale(8.0), 8, 62))
             }
         }
@@ -87,7 +87,7 @@ pub fn grain_into(mut out: [u8]) {
             for x in 0..n {
                 let o = (z * n * n + y * n + x) * 4
                 let here = [v[z * n * n + y * n + (x + 1) % n] - v[z * n * n + y * n + (x + n - 1) % n], v[z * n * n + (y + 1) % n * n + x] - v[z * n * n + (y + n - 1) % n * n + x], v[(z + 1) % n * n * n + y * n + x] - v[(z + n - 1) % n * n * n + y * n + x], v[z * n * n + y * n + x] * 1.4]
-                for k in 0..4 { out[o + k] = std.f32.round(sat(here[k] * 0.5 + 0.5) * 255.0).to_u8() }
+                for k in 0..4 { out[o + k] = std.f32.round(kit.sat(here[k] * 0.5 + 0.5) * 255.0).to_u8() }
             }
         }
     }

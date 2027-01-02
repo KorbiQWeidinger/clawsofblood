@@ -1,11 +1,11 @@
 /// The rules for what stands in Coralmere, over far-apart places.
 namespace coralmere
 
-priv fn place(k: i64) -> (f64, f64) { if k == 0 { (24.0, 24.0) } else { ((hash(k, 3, 78) % 40001).to_f64() - 20000.0, (hash(k, 4, 78) % 40001).to_f64() - 20000.0) } }
+priv fn place(k: i64) -> (f64, f64) { if k == 0 { (24.0, 24.0) } else { ((kit.hash(k, 3, 78) % 40001).to_f64() - 20000.0, (kit.hash(k, 4, 78) % 40001).to_f64() - 20000.0) } }
 
 test "whoever walks over the sand never runs into anything" {
     for k in 0..30i64 {
-        let (i, j) = if k < 2 { (0i64, 0i64) } else { ((hash(k, 1, 77) % 4001).to_i64() - 2000, (hash(k, 2, 77) % 4001).to_i64() - 2000) }
+        let (i, j) = if k < 2 { (0i64, 0i64) } else { ((kit.hash(k, 1, 77) % 4001).to_i64() - 2000, (kit.hash(k, 2, 77) % 4001).to_i64() - 2000) }
         let b = bar(i, j, k % 2)
         if !b.there { continue }
         for q in 0..=60 {
@@ -62,8 +62,8 @@ test "most of the ground stays free" {
         let (x, z) = place(k)
         let things = small_in(x - 2.0, z - 2.0, x + 62.0, z + 62.0)
         for q in 0..400i64 {
-            let px = x + 60.0 * rnd(q, k, 12).to_f64()
-            let pz = z + 60.0 * rnd(q, k, 13).to_f64()
+            let px = x + 60.0 * kit.rnd(q, k, 12).to_f64()
+            let pz = z + 60.0 * kit.rnd(q, k, 13).to_f64()
             all += 1.0
             let taken = false
             for p in things {
@@ -136,14 +136,14 @@ test "whoever lives in a shell gets out on foot and to the water" {
     let found = homes(-600.0, -600.0, 600.0, 600.0)
     assert found.len() > 5
     for p in found {
-        let door = v3(std.f32.sin(p.turn), 0.0, std.f32.cos(p.turn))
+        let door = kit.v3(std.f32.sin(p.turn), 0.0, std.f32.cos(p.turn))
         let x = p.x + (door.x * 3.2).to_f64()
         let z = p.z + (door.z * 3.2).to_f64()
         assert !within(x, height(x, z).to_f64() + 0.6, z)
         assert depth(x, z) < 1.0
         let deep: f32 = 0.0
         for k in 0..16 {
-            let d = around(k.to_f32() * 0.3927).scale(22.0)
+            let d = kit.around(k.to_f32() * 0.3927).scale(22.0)
             deep = std.f32.max(deep, depth(p.x + d.x.to_f64(), p.z + d.z.to_f64()))
         }
         assert deep > 1.5

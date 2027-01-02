@@ -18,11 +18,11 @@ priv fn cap(mut c: Cloud, foot: math.Vec3, tall: f32, wide: f32, lean: math.Vec3
         let (r, h, g, part) = ring
         for i in 0..sides {
             let t = i.to_f32() / sides.to_f32()
-            let d = around(t * std.f32.TAU)
+            let d = kit.around(t * std.f32.TAU)
             // No cap is a perfect circle, and its rim rises and falls.
             let odd = if part > 0.3 { 1.0 + 0.09 * std.f32.sin(t * std.f32.TAU * 2.0 + wave) + 0.05 * std.f32.sin(t * std.f32.TAU * 5.0 + wave * 2.0) } else { 1.0 }
             let rim = if part > 0.3 { 0.05 * r * std.f32.sin(t * std.f32.TAU * 3.0 + wave) * wide } else { 0.0 }
-            c.clay.dots.push(Dot { pos: foot.add(v3(0.0, tall * h + rim, 0.0)).add(lean.scale(h * h)).add(d.scale(wide * r * odd)), color: if part > 0.7 { skin } else { flesh }, kind: CAP, moss: 1.0 - (t * 2.0 - 1.0).abs(), gold: g, sway: 0.22 * sat(h), v: part })
+            c.clay.dots.push(Dot { pos: foot.add(kit.v3(0.0, tall * h + rim, 0.0)).add(lean.scale(h * h)).add(d.scale(wide * r * odd)), color: if part > 0.7 { skin } else { flesh }, kind: CAP, moss: 1.0 - (t * 2.0 - 1.0).abs(), gold: g, sway: 0.22 * kit.sat(h), v: part })
         }
     }
     c.clay.weave(from, sides, rings.len(), true)
@@ -38,18 +38,18 @@ pub fn caps(mut c: Cloud, at: math.Vec3, size: f32, sides: u64) {
 /// Mushrooms of one kind: `style` from 0 to 1 chooses their shape, `cold` ones glow blue.
 pub fn kin(mut c: Cloud, at: math.Vec3, size: f32, sides: u64, style: f32, cold: bool) {
     let count: u64 = if style > 0.72 { 6 + (c.unit() * 4.0).to_u64() } else { 3 + (c.unit() * 3.0).to_u64() }
-    let skin = if cold { paint(0.16, 0.36, 0.52) } else { paint(0.62, 0.33, 0.17).lerp(paint(0.72, 0.50, 0.26), c.unit()) }
-    let flesh = if cold { paint(0.45, 0.80, 0.95) } else { paint(0.95, 0.78, 0.52) }
+    let skin = if cold { kit.paint(0.16, 0.36, 0.52) } else { kit.paint(0.62, 0.33, 0.17).lerp(kit.paint(0.72, 0.50, 0.26), c.unit()) }
+    let flesh = if cold { kit.paint(0.45, 0.80, 0.95) } else { kit.paint(0.95, 0.78, 0.52) }
     for m in 0..count {
         // From afar the largest of them stand for all.
         if m >= [99u64, 3, 2, 2][c.lod.to_u64()] { break }
         let far = std.f32.sqrt(m.to_f32())
-        let foot = at.add(around(m.to_f32() * 2.4 + c.unit()).scale(size * (if style > 0.72 { 0.26 } else { 0.46 }) * far)).add(v3(0.0, -0.10, 0.0))
+        let foot = at.add(kit.around(m.to_f32() * 2.4 + c.unit()).scale(size * (if style > 0.72 { 0.26 } else { 0.46 }) * far)).add(kit.v3(0.0, -0.10, 0.0))
         // The oldest stands in the middle; the young ones around it are small and still closed.
-        let young = sat(far / 2.6) * c.range(0.6, 1.0)
-        let tall = size * mix(1.25, 0.45, young) * c.range(0.85, 1.15) + 0.10
-        let wide = size * c.range(0.36, 0.46) * mix(1.15, 0.55, young)
-        let lean = unit3(foot.sub(at).add(v3(0.001, 0.10, 0.0))).mul(v3(1.0, 0.0, 1.0)).scale(tall * 0.13)
+        let young = kit.sat(far / 2.6) * c.range(0.6, 1.0)
+        let tall = size * kit.mix(1.25, 0.45, young) * c.range(0.85, 1.15) + 0.10
+        let wide = size * c.range(0.36, 0.46) * kit.mix(1.15, 0.55, young)
+        let lean = kit.unit3(foot.sub(at).add(kit.v3(0.001, 0.10, 0.0))).mul(kit.v3(1.0, 0.0, 1.0)).scale(tall * 0.13)
         let rings: Vec<(f32, f32, f32, f32)> = []
         let near = c.lod == 0
         if style < 0.42 {
@@ -74,14 +74,14 @@ pub fn kin(mut c: Cloud, at: math.Vec3, size: f32, sides: u64, style: f32, cold:
 /// Mushrooms that grow out of dead wood like shelves. `out` points away from the wood.
 pub fn shelves(mut c: Cloud, at: math.Vec3, out: math.Vec3, size: f32) {
     if c.lod > 1 { return }
-    let side = unit3(out.cross(math.Vec3.Y).add(v3(0.001, 0.0, 0.0)))
+    let side = kit.unit3(out.cross(math.Vec3.Y).add(kit.v3(0.001, 0.0, 0.0)))
     let count = 3 + (c.unit() * 3.0).to_u64()
     for i in 0..count {
-        let p = at.add(side.scale(size * c.range(-0.9, 0.9))).add(v3(0.0, size * 0.62 * (i.to_f32() - 1.0), 0.0))
+        let p = at.add(side.scale(size * c.range(-0.9, 0.9))).add(kit.v3(0.0, size * 0.62 * (i.to_f32() - 1.0), 0.0))
         let wide = size * c.range(0.55, 1.0)
         let thick = wide * 0.30
         let rings: Vec<(f32, f32, f32, f32)> = [(0.10, 0.0, 0.5, GILL), (0.92, 0.35, 0.75, GILL), (1.0, 0.55, 0.30, TOP), (0.65, 0.95, 0.10, TOP), (0.0, 1.1, 0.08, TOP)]
-        cap(mut c, p, thick, wide, math.Vec3.ZERO, if c.lod == 0 { 10 } else { 5 }, rings, paint(0.55, 0.30, 0.18).scale(c.range(0.7, 1.2)), paint(0.95, 0.74, 0.46))
+        cap(mut c, p, thick, wide, math.Vec3.ZERO, if c.lod == 0 { 10 } else { 5 }, rings, kit.paint(0.55, 0.30, 0.18).scale(c.range(0.7, 1.2)), kit.paint(0.95, 0.74, 0.46))
     }
 }
 
@@ -93,18 +93,18 @@ priv fn frond(mut c: Cloud, at: math.Vec3, way: math.Vec3, long: f32, wide: f32,
     let half: f32 = if c.lod < 1 { 1.0 } else { 2.0 }
     let across: u64 = if c.lod < 1 { 3 } else { 2 }
     let p = at
-    let go = unit3(way)
+    let go = kit.unit3(way)
     let last: u64 = 0
     for i in 0..=fine {
         let t = i.to_f32() / fine.to_f32()
         if i % every == 0 {
-            let side = unit3(go.cross(math.Vec3.Y).add(v3(0.0001, 0.0, 0.0)))
+            let side = kit.unit3(go.cross(math.Vec3.Y).add(kit.v3(0.0001, 0.0, 0.0)))
             let up = side.cross(go)
-            let w = wide * sat(0.25 + 3.2 * t) * std.f32.pow(1.0 - 0.96 * t, 0.75)
+            let w = wide * kit.sat(0.25 + 3.2 * t) * std.f32.pow(1.0 - 0.96 * t, 0.75)
             let from = c.clay.dots.len()
             for k in 0..across {
                 let u = k.to_f32() * half - 1.0
-                c.clay.dots.push(Dot { pos: p.add(side.scale(u * w)).add(up.scale(0.32 * w * u.abs())), color: d.color.scale(mix(0.45, 1.25, t)), kind: d.kind, sky: d.sky * mix(0.45, 1.0, sat(t * 2.0)), volt: d.volt, gold: d.gold, sway: d.sway * t, u, v: t })
+                c.clay.dots.push(Dot { pos: p.add(side.scale(u * w)).add(up.scale(0.32 * w * u.abs())), color: d.color.scale(kit.mix(0.45, 1.25, t)), kind: d.kind, sky: d.sky * kit.mix(0.45, 1.0, kit.sat(t * 2.0)), volt: d.volt, gold: d.gold, sway: d.sway * t, u, v: t })
             }
             if i > 0 {
                 for k in 0..across - 1 {
@@ -115,7 +115,7 @@ priv fn frond(mut c: Cloud, at: math.Vec3, way: math.Vec3, long: f32, wide: f32,
             last = from
         }
         // It bends little at first and most toward its tip.
-        go = unit3(go.add(v3(0.0, -droop / fine.to_f32() * (0.4 + 1.6 * t), 0.0)))
+        go = kit.unit3(go.add(kit.v3(0.0, -droop / fine.to_f32() * (0.4 + 1.6 * t), 0.0)))
         p = p.add(go.scale(long / fine.to_f32()))
     }
 }
@@ -126,13 +126,13 @@ pub fn fern_carved(mut c: Cloud, at: math.Vec3, size: f32) {
     let many: u64 = 8 + (had * 4.0).to_u64()
     let turn = c.unit() * std.f32.TAU
     let tint = c.unit()
-    let color = if tint < 0.60 { paint(0.13, 0.40, 0.60) } else if tint < 0.86 { paint(0.12, 0.46, 0.46) } else { paint(0.33, 0.28, 0.62) }
+    let color = if tint < 0.60 { kit.paint(0.13, 0.40, 0.60) } else if tint < 0.86 { kit.paint(0.12, 0.46, 0.46) } else { kit.paint(0.33, 0.28, 0.62) }
     let slim = c.range(0.15, 0.23)
     let high = c.range(1.1, 2.0)
     for i in 0..many {
-        let out = around(turn + (i.to_f32() + c.range(-0.3, 0.3)) / many.to_f32() * std.f32.TAU)
+        let out = kit.around(turn + (i.to_f32() + c.range(-0.3, 0.3)) / many.to_f32() * std.f32.TAU)
         let long = size * c.range(0.80, 1.30)
-        let way = out.scale(0.8).add(v3(0.0, high * c.range(0.75, 1.25), 0.0))
+        let way = out.scale(0.8).add(kit.v3(0.0, high * c.range(0.75, 1.25), 0.0))
         let bend = c.range(1.7, 2.5)
         // From afar every second one is enough, a little wider.
         if c.lod > 0 && i % 2 == 1 { continue }
@@ -140,23 +140,23 @@ pub fn fern_carved(mut c: Cloud, at: math.Vec3, size: f32) {
     }
     if c.lod > 0 { return }
     for i in 0..3 {
-        let out = around(turn + 1.0 + i.to_f32() * 2.1)
-        frond(mut c, at, out.scale(0.22).add(v3(0.0, 1.0, 0.0)), size * c.range(0.45, 0.75), size * slim * 0.55, c.range(0.4, 1.0), Dot { pos: at, color: color.scale(1.25), kind: FERN, volt: 0.3, sway: 0.4 })
+        let out = kit.around(turn + 1.0 + i.to_f32() * 2.1)
+        frond(mut c, at, out.scale(0.22).add(kit.v3(0.0, 1.0, 0.0)), size * c.range(0.45, 0.75), size * slim * 0.55, c.range(0.4, 1.0), Dot { pos: at, color: color.scale(1.25), kind: FERN, volt: 0.3, sway: 0.4 })
     }
 }
 
 /// Crystals that have grown out of the rock where lightning went in: leaning six-sided shards with light in their feet.
 pub fn crystals(mut c: Cloud, at: math.Vec3, size: f32) {
     let count = 4 + (c.unit() * 4.0).to_u64()
-    let hue = paint(0.22, 0.44, 0.66).lerp(paint(0.36, 0.30, 0.66), c.unit())
+    let hue = kit.paint(0.22, 0.44, 0.66).lerp(kit.paint(0.36, 0.30, 0.66), c.unit())
     let sides: u64 = if c.lod < 1 { 6 } else { 4 }
     for i in 0..count {
         let far = if i == 0 { 0.0 } else { c.range(0.5, 1.0) }
-        let out = around(i.to_f32() * 2.39996 + c.unit())
-        let tall = size * mix(1.0, 0.38, far) * c.range(0.85, 1.2)
+        let out = kit.around(i.to_f32() * 2.39996 + c.unit())
+        let tall = size * kit.mix(1.0, 0.38, far) * c.range(0.85, 1.2)
         let r = tall * c.range(0.13, 0.19)
-        let way = unit3(out.scale(far * c.range(0.35, 0.8)).add(math.Vec3.Y))
-        let u = side_of(way)
+        let way = kit.unit3(out.scale(far * c.range(0.35, 0.8)).add(math.Vec3.Y))
+        let u = kit.side_of(way)
         let w = way.cross(u)
         let foot = at.add(out.scale(size * 0.24 * far))
         let slant = c.range(0.0, std.f32.TAU)
@@ -168,7 +168,7 @@ pub fn crystals(mut c: Cloud, at: math.Vec3, size: f32) {
                 let (sn, cs) = std.f32.sin_cos(-a)
                 // Its shoulders are cut at a slant.
                 let cut = if h > 0.5 && h < 0.9 { 0.10 * std.f32.cos(a + slant) } else { 0.0 }
-                c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * (h + cut))).add(u.scale(cs).add(w.scale(sn)).scale(r * wide)), color: hue.scale(mix(1.0, 0.6, light)), kind: GLASS, volt: 0.62 * light, sky: 0.9, sway: CRYSTAL })
+                c.clay.dots.push(Dot { pos: foot.add(way.scale(tall * (h + cut))).add(u.scale(cs).add(w.scale(sn)).scale(r * wide)), color: hue.scale(kit.mix(1.0, 0.6, light)), kind: GLASS, volt: 0.62 * light, sky: 0.9, sway: CRYSTAL })
             }
         }
         c.clay.weave(from, sides, 3, true)
@@ -183,26 +183,26 @@ pub fn reeds(mut c: Cloud, at: math.Vec3, size: f32) {
     if c.lod > 1 { return }
     let count: u64 = if c.lod == 0 { 9 } else { 4 }
     for i in 0..count {
-        let foot = at.add(around(i.to_f32() * 2.39996 + c.unit()).scale(size * 0.13 * std.f32.sqrt(i.to_f32())))
+        let foot = at.add(kit.around(i.to_f32() * 2.39996 + c.unit()).scale(size * 0.13 * std.f32.sqrt(i.to_f32())))
         let tall = size * c.range(0.65, 1.2)
-        let lean = around(c.range(0.0, std.f32.TAU)).scale(tall * c.range(0.08, 0.30))
-        let side = unit3(v3(-lean.z, 0.0, lean.x))
+        let lean = kit.around(c.range(0.0, std.f32.TAU)).scale(tall * c.range(0.08, 0.30))
+        let side = kit.unit3(kit.v3(-lean.z, 0.0, lean.x))
         let wide = 0.014 + 0.012 * tall
         let from = c.clay.dots.len()
-        let color = paint(0.15, 0.27, 0.22).scale(c.range(0.7, 1.4))
+        let color = kit.paint(0.15, 0.27, 0.22).scale(c.range(0.7, 1.4))
         for q in 0..4 {
             let t = q.to_f32() / 3.0
-            let p = foot.add(v3(0.0, tall * t - 0.05, 0.0)).add(lean.scale(t * t))
+            let p = foot.add(kit.v3(0.0, tall * t - 0.05, 0.0)).add(lean.scale(t * t))
             let w = wide * (1.0 - 0.92 * t)
-            for s in [-1.0f32, 1.0] { c.clay.dots.push(Dot { pos: p.add(side.scale(s * w)), color: color.scale(mix(0.5, 1.4, t)), kind: GRASS, sky: mix(0.5, 1.0, t), sway: 0.8 * t, u: s, v: t }) }
+            for s in [-1.0f32, 1.0] { c.clay.dots.push(Dot { pos: p.add(side.scale(s * w)), color: color.scale(kit.mix(0.5, 1.4, t)), kind: GRASS, sky: kit.mix(0.5, 1.0, t), sway: 0.8 * t, u: s, v: t }) }
         }
         for q in 0..3 { for e in [0u64, 2, 3, 0, 3, 1] { c.clay.leaves.push((from + q * 2 + e).to_u32()) } }
         if i % 3 == 0 && c.lod == 0 {
             // The head sits below the tip, on its own thin stalk.
-            let top = foot.add(v3(0.0, tall * 1.02, 0.0)).add(lean.scale(0.75))
-            stick(mut c, [foot, foot.add(v3(0.0, tall * 0.55, 0.0)).add(lean.scale(0.22)), top], 0.012, 3, Dot { pos: foot, color: color, kind: WICKER, sky: 0.8 })
+            let top = foot.add(kit.v3(0.0, tall * 1.02, 0.0)).add(lean.scale(0.75))
+            stick(mut c, [foot, foot.add(kit.v3(0.0, tall * 0.55, 0.0)).add(lean.scale(0.22)), top], 0.012, 3, Dot { pos: foot, color: color, kind: WICKER, sky: 0.8 })
             let rings: Vec<(f32, f32, f32, f32)> = [(0.0, 0.0, 0.8, STEM), (1.0, 0.2, 0.9, STEM), (0.9, 0.8, 0.9, STEM), (0.0, 1.0, 0.7, STEM)]
-            cap(mut c, top.add(v3(0.0, -0.02, 0.0)), 0.13 * size + 0.05, 0.024, math.Vec3.ZERO, 5, rings, paint(0.5, 0.8, 0.95), paint(0.45, 0.80, 0.95))
+            cap(mut c, top.add(kit.v3(0.0, -0.02, 0.0)), 0.13 * size + 0.05, 0.024, math.Vec3.ZERO, 5, rings, kit.paint(0.5, 0.8, 0.95), kit.paint(0.45, 0.80, 0.95))
         }
     }
 }
@@ -211,37 +211,37 @@ pub fn reeds(mut c: Cloud, at: math.Vec3, size: f32) {
 pub fn bells(mut c: Cloud, at: math.Vec3, size: f32) {
     if c.lod > 1 { return }
     let stalks = 1 + (c.unit() * 2.6).to_u64()
-    let hue = if c.unit() < 0.6 { paint(0.56, 0.44, 0.95) } else { paint(0.40, 0.70, 0.98) }
+    let hue = if c.unit() < 0.6 { kit.paint(0.56, 0.44, 0.95) } else { kit.paint(0.40, 0.70, 0.98) }
     for s in 0..stalks {
-        let out = around(s.to_f32() * 2.3 + c.unit() * 6.0)
+        let out = kit.around(s.to_f32() * 2.3 + c.unit() * 6.0)
         let tall = size * c.range(0.8, 1.2)
         let p: Vec<math.Vec3> = []
         for i in 0..7 {
             let t = i.to_f32() / 6.0
-            p.push(at.add(out.scale(tall * (0.10 * t + 0.62 * t * t * t))).add(v3(0.0, tall * (1.25 * t - 0.42 * t * t * t * t) - 0.05, 0.0)))
+            p.push(at.add(out.scale(tall * (0.10 * t + 0.62 * t * t * t))).add(kit.v3(0.0, tall * (1.25 * t - 0.42 * t * t * t * t) - 0.05, 0.0)))
         }
         let stalk: Vec<math.Vec3> = if c.lod == 0 { p.clone() } else { [p[0], p[4], p[6]] }
-        stick(mut c, stalk, 0.018 * size + 0.006, if c.lod == 0 { 5 } else { 3 }, Dot { pos: at, color: paint(0.12, 0.22, 0.24), kind: WICKER, sky: 0.8 })
+        stick(mut c, stalk, 0.018 * size + 0.006, if c.lod == 0 { 5 } else { 3 }, Dot { pos: at, color: kit.paint(0.12, 0.22, 0.24), kind: WICKER, sky: 0.8 })
         for b in 0..4 {
             let from = p[3 + std.num.min(b, 3)]
             let r = size * 0.085 * (1.15 - 0.14 * b.to_f32())
-            let hang = from.add(around(b.to_f32() * 2.2).scale(r * 0.7)).add(v3(0.0, -r * 2.7, 0.0))
+            let hang = from.add(kit.around(b.to_f32() * 2.2).scale(r * 0.7)).add(kit.v3(0.0, -r * 2.7, 0.0))
             // Laid from the rim up: the light inside, then the outside.
             let rings: Vec<(f32, f32, f32, f32)> = [(0.0, 0.75, 1.0, STEM), (0.88, 0.05, 0.9, STEM), (1.12, 0.0, 0.55, STEM), (0.80, 0.35, 0.40, STEM), (0.62, 0.75, 0.30, STEM), (0.0, 1.05, 0.15, STEM)]
             if c.lod > 0 { rings = [rings[0], rings[2], rings[5]] }
             cap(mut c, hang, r * 2.3, r, math.Vec3.ZERO, if c.lod == 0 { 8 } else { 4 }, rings, hue, hue)
         }
-        if c.lod == 0 { for k in 0..3 { leaf(mut c, at, around(k.to_f32() * 2.1 + c.unit()).add(v3(0.0, 0.7, 0.0)), size * 0.5, size * 0.06, 1.6, 4, Dot { pos: at, color: paint(0.10, 0.26, 0.26), kind: GRASS, sky: 0.7, sway: 0.4 }) } }
+        if c.lod == 0 { for k in 0..3 { leaf(mut c, at, kit.around(k.to_f32() * 2.1 + c.unit()).add(kit.v3(0.0, 0.7, 0.0)), size * 0.5, size * 0.06, 1.6, 4, Dot { pos: at, color: kit.paint(0.10, 0.26, 0.26), kind: GRASS, sky: 0.7, sway: 0.4 }) } }
     }
 }
 
 /// One vine that hangs down from `at`. `out` points into the open.
 pub fn vine(mut c: Cloud, at: math.Vec3, out: math.Vec3, size: f32, long: f32) {
-    leaf(mut c, at, out.scale(0.35).add(v3(0.0, -0.55, 0.0)), long, 0.06 + 0.025 * size * (if c.lod > 0 { 1.6 } else { 1.0 }), 5.0, if c.lod == 0 { 4 } else { 2 }, Dot { pos: at, color: paint(0.08, 0.17, 0.13).scale(c.range(0.7, 1.4)), kind: FERN, sky: 0.8, sway: 0.7 })
+    leaf(mut c, at, out.scale(0.35).add(kit.v3(0.0, -0.55, 0.0)), long, 0.06 + 0.025 * size * (if c.lod > 0 { 1.6 } else { 1.0 }), 5.0, if c.lod == 0 { 4 } else { 2 }, Dot { pos: at, color: kit.paint(0.08, 0.17, 0.13).scale(c.range(0.7, 1.4)), kind: FERN, sky: 0.8, sway: 0.7 })
 }
 
 /// A few vines side by side, as they hang over an edge. `out` points into the open.
 pub fn vines(mut c: Cloud, at: math.Vec3, out: math.Vec3, size: f32) {
-    let side = v3(-out.z, 0.0, out.x)
+    let side = kit.v3(-out.z, 0.0, out.x)
     for i in 0..5 { vine(mut c, at.add(side.scale(size * 0.35 * (i.to_f32() - 2.0) * c.range(0.7, 1.2))), out, size, size * c.range(0.5, 1.3)) }
 }

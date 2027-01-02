@@ -37,7 +37,7 @@ priv struct Line {
     gz: f32
 }
 
-priv fn wave(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> f32 { noise2(x / size, z / size, seed) + wild * noise2(x / size * 2.9, z / size * 2.9, seed + 1) }
+priv fn wave(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> f32 { kit.noise2(x / size, z / size, seed) + wild * kit.noise2(x / size * 2.9, z / size * 2.9, seed + 1) }
 
 /// `size` is the wavelength in metres. Where the noise is flat the distance is only estimated, so that no line grows into a sea.
 priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
@@ -52,44 +52,44 @@ priv fn line(x: f64, z: f64, size: f64, seed: u32, wild: f32) -> Line {
 /// How high the land is far from any river, counted in terraces, before it is cut into steps. Here and there a butte
 /// stands two terraces above the rest.
 pub fn rise(x: f64, z: f64) -> f32 {
-    let butte = 2.0 * step01(0.30, 0.34, noise2(x / 95.0, z / 95.0, WORLD + 7))
-    std.f32.max(0.0, 2.3 + 3.6 * fbm(x / 170.0, z / 170.0, 3, WORLD + 1)) + butte
+    let butte = 2.0 * kit.step01(0.30, 0.34, kit.noise2(x / 95.0, z / 95.0, WORLD + 7))
+    std.f32.max(0.0, 2.3 + 3.6 * kit.fbm(x / 170.0, z / 170.0, 3, WORLD + 1)) + butte
 }
 
 /// Half the width of the river nearest to a place, in metres. Rivers are narrow for long stretches and widen into flats.
-priv fn half_river(x: f64, z: f64) -> f32 { 4.4 + 3.4 * step01(-0.15, 0.35, noise2(x / 120.0, z / 120.0, WORLD + 23)) }
+priv fn half_river(x: f64, z: f64) -> f32 { 4.4 + 3.4 * kit.step01(-0.15, 0.35, kit.noise2(x / 120.0, z / 120.0, WORLD + 23)) }
 
 /// The land at a place. `loose` is how far this column goes its own way, from -1 to 1: it frays every edge.
 pub fn lie(x: f64, z: f64, loose: f32) -> Lie {
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
     let m = line(x, z, 170.0, WORLD + 40, 0.12)
-    let road = step01(6.5, 3.6, m.far.abs())
+    let road = kit.step01(6.5, 3.6, m.far.abs())
     let half = half_river(x, z)
     let lava = half - r.far.abs() + 0.7 * loose
     // Every river lies in a valley: the land comes down to it one terrace after the other, so that lava is seen from the
     // steps above it. A terrace is 14 to 26 metres deep, and the first wall often stands right at the lava.
-    let deep = 20.0 + 6.0 * noise2(x / 60.0, z / 60.0, WORLD + 8)
-    let first = 0.15 + 0.6 * step01(-0.2, 0.3, noise2(x / 80.0, z / 80.0, WORLD + 9))
+    let deep = 20.0 + 6.0 * kit.noise2(x / 60.0, z / 60.0, WORLD + 8)
+    let first = 0.15 + 0.6 * kit.step01(-0.2, 0.3, kit.noise2(x / 80.0, z / 80.0, WORLD + 9))
     let c = std.f32.min(rise(x, z), std.f32.max(0.0, first + (r.far.abs() - half) / deep))
-    let ease = step01(-0.24, 0.12, noise2(x / 52.0, z / 52.0, WORLD + 3))
-    let slope = mix(mix(0.012, 0.34, ease), 0.5, road)
+    let ease = kit.step01(-0.24, 0.12, kit.noise2(x / 52.0, z / 52.0, WORLD + 3))
+    let slope = kit.mix(kit.mix(0.012, 0.34, ease), 0.5, road)
     let up = c + loose * 0.022 * (1.0 - road)
     let k = std.f32.floor(up)
-    let high = BANK + STEP * (k + sat((up - k - 0.5) / (2.0 * slope) + 0.5))
+    let high = BANK + STEP * (k + kit.sat((up - k - 0.5) / (2.0 * slope) + 0.5))
     // Low benches breaks wide flat land; one walks up their rim.
-    high += 1.5 * step01(0.02, 0.20, noise2(x / 58.0, z / 58.0, WORLD + 6)) * (1.0 - road)
+    high += 1.5 * kit.step01(0.02, 0.20, kit.noise2(x / 58.0, z / 58.0, WORLD + 6)) * (1.0 - road)
     // Toward a river the columns are broken off lower and lower, sometimes over a few metres, sometimes all at once.
-    let shore = 0.6 + 8.0 * step01(-0.10, 0.45, noise2(x / 34.0, z / 34.0, WORLD + 24))
-    let near = sat((-lava + loose * 1.1) / shore)
-    let bank = std.f32.min(high, mix(0.75, high, near) + 0.25 * loose * (1.0 - near))
-    let flat = noise2(x / 13.0, z / 13.0, WORLD + 5) * 0.22 * (1.0 - 0.5 * road)
+    let shore = 0.6 + 8.0 * kit.step01(-0.10, 0.45, kit.noise2(x / 34.0, z / 34.0, WORLD + 24))
+    let near = kit.sat((-lava + loose * 1.1) / shore)
+    let bank = std.f32.min(high, kit.mix(0.75, high, near) + 0.25 * loose * (1.0 - near))
+    let flat = kit.noise2(x / 13.0, z / 13.0, WORLD + 5) * 0.22 * (1.0 - 0.5 * road)
     // Toward another biome the steps lead down to the common ground, and no lava gets there.
     let own = border.own(border.CINDERSCAR, x, z)
     if own < 1.0 {
-        let level = mix(border.ground(x, z) + 0.10 * loose * own, std.f32.max(0.55, mix(bank, high, road) + flat), own)
+        let level = kit.mix(border.ground(x, z) + 0.10 * loose * own, std.f32.max(0.55, kit.mix(bank, high, road) + flat), own)
         return Lie { high: level, lava: std.f32.min(lava, if road > 0.5 { -0.5 } else { lava }) - 26.0 * (1.0 - own), fx: -r.gz, fz: r.gx, road }
     }
-    Lie { high: std.f32.max(0.55, mix(bank, high, road) + flat), lava: if road > 0.5 { std.f32.min(lava, -0.5) } else { lava }, fx: -r.gz, fz: r.gx, road }
+    Lie { high: std.f32.max(0.55, kit.mix(bank, high, road) + flat), lava: if road > 0.5 { std.f32.min(lava, -0.5) } else { lava }, fx: -r.gz, fz: r.gx, road }
 }
 
 /// Lava on its way down: a pool on a terrace, a channel from it to the edge, and the fall into the river below.
@@ -119,16 +119,16 @@ priv fn molten(x: f64, z: f64) -> bool {
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
     let lava = half_river(x, z) - r.far.abs()
     if lava <= 0.0 || lava <= 26.0 * (1.0 - border.own(border.CINDERSCAR, x, z)) { return false }
-    step01(6.5, 3.6, line(x, z, 170.0, WORLD + 40, 0.12).far.abs()) <= 0.5
+    kit.step01(6.5, 3.6, line(x, z, 170.0, WORLD + 40, 0.12).far.abs()) <= 0.5
 }
 
 /// Looks for a spill in one field of the grid: a high bank over a river, with room for a pool behind it. Its pool and its lip lie
 /// within 36 metres of the place that is drawn by lot, so for a rectangle farther away than `ASIDE` there is nothing to look for.
 priv const ASIDE: f64 = 46.0
 priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<Spill> {
-    if rnd(i, j, WORLD + 100) > 0.96 { return .None }
-    let x = (i.to_f64() + rnd(i, j, WORLD + 101).to_f64()) * SPRING
-    let z = (j.to_f64() + rnd(i, j, WORLD + 102).to_f64()) * SPRING
+    if kit.rnd(i, j, WORLD + 100) > 0.96 { return .None }
+    let x = (i.to_f64() + kit.rnd(i, j, WORLD + 101).to_f64()) * SPRING
+    let z = (j.to_f64() + kit.rnd(i, j, WORLD + 102).to_f64()) * SPRING
     if x < x0 - ASIDE || x > x1 + ASIDE || z < z0 - ASIDE || z > z1 + ASIDE { return .None }
     // Down to the nearest river.
     let r = line(x, z, 150.0, WORLD + 20, 0.22)
@@ -148,15 +148,15 @@ priv fn spill_at(i: i64, j: i64, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<S
     if edge < 0.0 { return .None }
     let lx = x + ox.to_f64() * edge
     let lz = z + oz.to_f64() * edge
-    let width = 2.3 + 2.0 * rnd(i, j, WORLD + 103)
-    let long = 9.0 + 6.0 * rnd(i, j, WORLD + 104)
+    let width = 2.3 + 2.0 * kit.rnd(i, j, WORLD + 103)
+    let long = 9.0 + 6.0 * kit.rnd(i, j, WORLD + 104)
     let px = lx - (ox * long).to_f64()
     let pz = lz - (oz * long).to_f64()
     let y = lie(px, pz, 0.0).high
     if y < 5.5 { return .None }
     // The ground around the pool and the channel is about as high as they are, so nothing is dammed up in the open.
     for q in 0..6 {
-        let a = around(q.to_f32() / 6.0 * std.f32.TAU).scale(width * 0.5 + 3.8)
+        let a = kit.around(q.to_f32() / 6.0 * std.f32.TAU).scale(width * 0.5 + 3.8)
         let l = lie(px + a.x.to_f64(), pz + a.z.to_f64(), 0.0)
         if (l.high - y).abs() > 1.6 || l.road > 0.0 || l.lava > -1.0 { return .None }
     }
@@ -197,7 +197,7 @@ pub fn spills_in(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Spill> {
 pub fn Spill.wet(s: Spill, x: f64, z: f64) -> f32 {
     let dx = (x - s.x).to_f32()
     let dz = (z - s.z).to_f32()
-    let pool = s.r * (1.0 + 0.2 * noise2(x / 2.6, z / 2.6, WORLD + 120)) - std.f32.sqrt(dx * dx + dz * dz)
+    let pool = s.r * (1.0 + 0.2 * kit.noise2(x / 2.6, z / 2.6, WORLD + 120)) - std.f32.sqrt(dx * dx + dz * dz)
     let long = ((s.lx - s.x) * s.ox.to_f64() + (s.lz - s.z) * s.oz.to_f64()).to_f32()
     let along = std.f32.clamp(dx * s.ox + dz * s.oz, 0.0, long)
     let qx = dx - s.ox * along
@@ -231,7 +231,7 @@ pub fn column(q: i64, r: i64, size: f64, spills: Vec<Spill>) -> Column {
     let x = (q.to_f64() + r.to_f64() * 0.5) * 2.0 * S60 * size
     let z = r.to_f64() * 1.5 * size
     let s = WORLD + 200 + size.to_u32() * 7
-    let loose = rnd(q, r, s) * 2.0 - 1.0
+    let loose = kit.rnd(q, r, s) * 2.0 - 1.0
     let l = lie(x, z, loose)
     let c = Column { x, z, y: l.high, lava: l.lava > 0.0, sx: 0.0, sz: 0.0, fx: l.fx, fz: l.fz, heat: 0.0, deep: l.lava, road: l.road }
     if c.lava { c.y = 0.0 }
@@ -256,13 +256,13 @@ pub fn column(q: i64, r: i64, size: f64, spills: Vec<Spill>) -> Column {
             c.fz = if ahead > -2.0 || w < p.r { p.oz } else { 0.0 }
             return c
         }
-        let close = step01(-5.0, -1.8, w)
-        c.y = mix(c.y, p.y + 0.42 + 0.22 * (loose + 1.0), close)
+        let close = kit.step01(-5.0, -1.8, w)
+        c.y = kit.mix(c.y, p.y + 0.42 + 0.22 * (loose + 1.0), close)
     }
     if !c.lava {
-        c.y += (rnd(q, r, s + 1) - 0.5) * mix(0.30, 0.16, c.road)
-        c.sx = (rnd(q, r, s + 2) - 0.5) * 0.10
-        c.sz = (rnd(q, r, s + 3) - 0.5) * 0.10
+        c.y += (kit.rnd(q, r, s + 1) - 0.5) * kit.mix(0.30, 0.16, c.road)
+        c.sx = (kit.rnd(q, r, s + 2) - 0.5) * 0.10
+        c.sz = (kit.rnd(q, r, s + 3) - 0.5) * 0.10
     }
     c
 }
@@ -283,7 +283,7 @@ pub fn corner_of(q: i64, r: i64, k: u64, size: f64) -> (f64, f64) {
     let i = 2 * q + r + a
     let j = 3 * r + b
     let s = WORLD + 210 + size.to_u32() * 7
-    ((i.to_f64() + (rnd(i, j, s).to_f64() - 0.5) * 0.46) * S60 * size, (j.to_f64() + (rnd(i, j, s + 1).to_f64() - 0.5) * 0.80) * 0.5 * size)
+    ((i.to_f64() + (kit.rnd(i, j, s).to_f64() - 0.5) * 0.46) * S60 * size, (j.to_f64() + (kit.rnd(i, j, s + 1).to_f64() - 0.5) * 0.80) * 0.5 * size)
 }
 
 /// The column beside `(q, r)` across the side from corner `k` to the next one.

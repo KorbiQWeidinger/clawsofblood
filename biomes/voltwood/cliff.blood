@@ -22,7 +22,7 @@ pub fn facet(x: f64, z: f64, w: f64, seed: u32) -> f32 {
     let sum: f32 = 0.0
     for c in corners_of(x, z, w) {
         let (i, j, much) = c
-        sum += much * rnd(i, j, seed)
+        sum += much * kit.rnd(i, j, seed)
     }
     sum
 }
@@ -101,7 +101,7 @@ priv fn Shards.wide_at(mut m: Shards, i: i64, j: i64) -> f32 {
 
 /// What a corner loses to the rule of width.
 priv fn Shards.loss(mut m: Shards, i: i64, j: i64) -> f32 {
-    m.raw_at(i, j) - m.cover_at(i, j) + 4.5 * step01(1.5, 0.8, m.wide_at(i, j))
+    m.raw_at(i, j) - m.cover_at(i, j) + 4.5 * kit.step01(1.5, 0.8, m.wide_at(i, j))
 }
 
 /// How far inside land a place is once the rule of width holds, where [[inside]] says `f`.
@@ -129,7 +129,7 @@ pub fn Shards.room(mut m: Shards, x: f64, z: f64, f: f32) -> f32 {
 
 /// How far inside a layer a corner of the wider grid lies: the outline of an island as straight breaks, each a little off.
 priv fn Shards.stake(mut m: Shards, i: i64, j: i64) -> f32 {
-    m.raw_at(i * 2, j * 2) - m.loss(i * 2, j * 2) + 1.1 * (rnd(i, j, WORLD + 650 + m.k.to_u32()) - 0.5)
+    m.raw_at(i * 2, j * 2) - m.loss(i * 2, j * 2) + 1.1 * (kit.rnd(i, j, WORLD + 650 + m.k.to_u32()) - 0.5)
 }
 
 /// How far inside its layer a place is once its edge has broken into straight faces and sharp corners.
@@ -142,11 +142,11 @@ pub fn Shards.cut(mut m: Shards, x: f64, z: f64, f: f32, brooks: Vec<Brook>) -> 
         let (i, j, much) = c
         if much > 0.0 { flat += much * m.stake(i, j) }
     }
-    broken(g, flat, step01(-0.6, -2.4, wetness(brooks, m.k, x, z)))
+    broken(g, flat, kit.step01(-0.6, -2.4, wetness(brooks, m.k, x, z)))
 }
 
 priv fn broken(f: f32, flat: f32, calm: f32) -> f32 {
-    mix(f, std.f32.clamp(flat, f - 0.95, f + 0.50), calm * step01(-2.2, -1.4, f) * step01(3.0, 2.0, f))
+    kit.mix(f, std.f32.clamp(flat, f - 0.95, f + 0.50), calm * kit.step01(-2.2, -1.4, f) * kit.step01(3.0, 2.0, f))
 }
 
 /// How far inside the solid ground of its layer a place is, exactly as the land is drawn: for whoever walks or flies there.
@@ -166,7 +166,7 @@ pub fn row_depth(k: u64, r: u64) -> f32 {
 }
 
 /// How deep the ledges of layer `k` lie at a place, compared to [[row_depth]]: the rock dips and rises gently.
-pub fn dip(k: u64, x: f64, z: f64) -> f32 { 1.0 + 0.42 * noise2(x / 13.0, z / 13.0, WORLD + 641 + k.to_u32() * 11) }
+pub fn dip(k: u64, x: f64, z: f64) -> f32 { 1.0 + 0.42 * kit.noise2(x / 13.0, z / 13.0, WORLD + 641 + k.to_u32() * 11) }
 
 /// How far the rock lies behind the edge at every row of depth of layer `k`, below zero in front of it, for a mesh of
 /// cells `step` wide. `room` is the furthest it may step back.
@@ -176,25 +176,25 @@ pub fn dip(k: u64, x: f64, z: f64) -> f32 { 1.0 + 0.42 * noise2(x / 13.0, z / 13
 /// corner that all faces around it share, so the wall never comes apart. Only here and there a long ledge breaks it.
 pub fn wall_back(x: f64, z: f64, k: u64, s: u32, step: f32, room: f32) -> [f32; 13] {
     let out: [f32; 13] = [0.0; 13]
-    let clear = step01(8.0, 3.4, step)
+    let clear = kit.step01(8.0, 3.4, step)
     // A ledge runs out where the rock around it is whole.
     let long = facet(x, z, 17.0, s + 900)
-    let high = step01(0.48, 0.80, long)
-    let low = step01(0.52, 0.20, long)
+    let high = kit.step01(0.48, 0.80, long)
+    let low = kit.step01(0.52, 0.20, long)
     for r in 1..13 {
         let y = row_depth(k, r)
         let at = y / 7.0
         let n = std.f32.floor(at)
-        let big = mix(facet(x, z, 9.0, s + n.to_u32() * 7), facet(x, z, 9.0, s + n.to_u32() * 7 + 7), at - n)
+        let big = kit.mix(facet(x, z, 9.0, s + n.to_u32() * 7), facet(x, z, 9.0, s + n.to_u32() * 7 + 7), at - n)
         let fine: f32 = 0.5
         if clear > 0.0 {
             let q = y / 3.1
             let m = std.f32.floor(q)
-            fine = mix(0.5, mix(facet(x, z, 3.6, s + 300 + m.to_u32() * 5), facet(x, z, 3.6, s + 305 + m.to_u32() * 5), q - m), clear)
+            fine = kit.mix(0.5, kit.mix(facet(x, z, 3.6, s + 300 + m.to_u32() * 5), facet(x, z, 3.6, s + 305 + m.to_u32() * 5), q - m), clear)
         }
-        let shape = 1.15 * (big - 0.5) + 0.55 * (fine - 0.5) + 0.45 * high * step01(5.35, 5.0, y) + 0.40 * low * step01(2.9, 2.6, y) - 0.40 * high * step01(8.8, 9.2, y) + 0.5
-        let front = -0.62 * fall_out(fall_time(y)) * step01(3.5, 7.5, y) - 0.03 * std.f32.max(0.0, y - 12.0)
-        let back = mix(front, room, sat(shape)) * step01(-0.6, 4.2, y)
+        let shape = 1.15 * (big - 0.5) + 0.55 * (fine - 0.5) + 0.45 * high * kit.step01(5.35, 5.0, y) + 0.40 * low * kit.step01(2.9, 2.6, y) - 0.40 * high * kit.step01(8.8, 9.2, y) + 0.5
+        let front = -0.62 * fall_out(fall_time(y)) * kit.step01(3.5, 7.5, y) - 0.03 * std.f32.max(0.0, y - 12.0)
+        let back = kit.mix(front, room, kit.sat(shape)) * kit.step01(-0.6, 4.2, y)
         out[r] = if r > 5 { std.f32.min(back, out[r - 1]) } else { std.f32.max(back, 0.0) }
     }
     out
