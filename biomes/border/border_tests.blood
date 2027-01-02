@@ -52,7 +52,19 @@ test "every biome has its share, and the common ground lies above the sea" {
         let (x, z) = spread(k)
         n[biome_at(x, z).to_u64()] += 1
         let g = ground(x, z)
-        assert g > 0.6 && g < 1.9
+        assert g > 0.6 && g < 7.6
     }
     for a in ALL { assert n[a.to_u64()] > 800 }
+}
+
+test "the common ground is no plate: it has knolls and flat country, and nowhere is it steep" {
+    let (high, low): (u32, u32) = (0, 0)
+    for k in 0..6000i64 {
+        let (x, z) = spread(k)
+        let g = ground(x, z)
+        if g > 4.0 { high += 1 }
+        if g < 2.2 { low += 1 }
+        assert (ground(x + 1.0, z) - g).abs() < 0.14 && (ground(x, z + 1.0) - g).abs() < 0.14
+    }
+    assert high > 300 && low > 2400
 }

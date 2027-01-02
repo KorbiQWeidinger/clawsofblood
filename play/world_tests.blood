@@ -34,13 +34,21 @@ test "the one world: at a border the ground of both sides is equally high, and d
         assert (ground_of(a, x, z) - ground_of(b, x, z)).abs() < 0.45
         for d in [-9.0f64, -4.0, 0.0, 4.0, 9.0] {
             assert !too_deep(x + d, z)
-            assert under(x + d, 60.0, z) > 0.2 && under(x + d, 60.0, z) < 2.6
+            assert under(x + d, 60.0, z) > 0.2 && under(x + d, 60.0, z) < 8.0
         }
         if !met.contains((std.num.min(a, b), std.num.max(a, b))) { met.push((std.num.min(a, b), std.num.max(a, b))) }
     }
     // Every biome meets every other.
     let n = border.ALL.len()
     if border.OPEN { assert met.len() == n * (n - 1) / 2 }
+}
+
+test "the one world: brooks run and air rises in the forest around the start" {
+    if !border.OPEN { return }
+    assert voltwood.brooks_in(-120.0, -160.0, 120.0, 60.0).len() > 0
+    let lifts: u32 = 0
+    for j in -3..3i64 { for i in -3..3i64 { if lift_in(i, j) is .Some(_) { lifts += 1 } } }
+    assert lifts > 0
 }
 
 test "the one world: nothing stands on a border" {
