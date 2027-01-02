@@ -58,7 +58,7 @@ interface Window {
   // How he leaves the place he was born at: up and ahead, where spawn.blood has found the way free.
   const LEAVE: Asked = { turn: 0, climb: .7, flap: 1, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
   const REST: Asked = { turn: 0, climb: 0, flap: 0, dive: 0, lookX: 0, lookY: 0, zoom: 1, attack: 0 };
-  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 49, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 114;
+  const HOME = [0, 17, 34, 0] as const, VIEW = 188, DRAWN = 72, REACH = 44, WILDS = 17, SHOWN = DRAWN + 51, EGGS = 24, SPARKS = 34, BURST = 150, GATHER = 46, STATIC = 336, LIMBS = 114;
   // In the campaign the world stands still from the press that opens the menu until the camera is behind him again. `stood` is how long
   // it has in all, in seconds: the nests there wait too. In multiplayer nothing ever stops, because the others go on.
   let stood = 0, stopped = 0;
@@ -122,7 +122,7 @@ interface Window {
   let far = 1; try { far = Number(localStorage.getItem('wildbeat.zoom')) || 1; } catch {}
   const near = (v: number) => { far = x.play_zoom(id, v); try { localStorage.setItem('wildbeat.zoom', far.toFixed(2)); } catch {} };
   // The other players, from the network to the picture.
-  const OTHERS = 24, OTHER = DRAWN + 16, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
+  const OTHERS = 24, OTHER = DRAWN + 18, FLASHES = 24; let others = 0n, newsAt: At<Float64Array>, bodyAt: At<Float32Array>, flashAt: At<Float32Array>, looksAt: At<Uint32Array>, birthsAt: At<Float64Array>;
   let friends: InFlock[] = [], rivals: Rival[] = [], duels: ReturnType<typeof Duels>, comer: (who: number) => Comer = () => { throw Error('not open yet'); }, leaps: { seed: number; shown: Float32Array }[] = []; const coming = new Map<string, ReturnType<typeof Births.begin>>();
   // Above every person near stand the name and the level.
   const NAMED = 60, labels = new Map<string, ReturnType<typeof Rings.person>>(), over = (n: Float32Array, size: number) => {
@@ -131,7 +131,7 @@ interface Window {
   const name = () => {
     const near = rivals.filter(p => p.gone < 0 && Math.hypot(...p.at) < NAMED && inView(p.numbers)), shown = near.length ? Together.shown() : null;
     for (const [id, l] of labels) if (!near.some(p => p.id === id)) { l.e.remove(); labels.delete(id); }
-    for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(s.level, s.name, p.health, p); l.e.style.transform = over(p.numbers, .7 * Forms.of(p.form).large); }
+    for (const p of near) { const s = shown!.get(p.id); if (!s) continue; let l = labels.get(p.id); if (!l) { labels.set(p.id, l = Rings.person()); document.body.append(l.e); } l.set(p.points, s.name, p.health, p); l.e.style.transform = over(p.numbers, .7 * Forms.of(p.form).large); }
   };
   /** Nobody else is seen any more. */
   const alone = () => { friends = []; rivals = []; leaps = []; name(); };
@@ -147,8 +147,8 @@ interface Window {
     const n = x.play_others_see(others, id, high, bodyAt, OTHERS * OTHER, looksAt, OTHERS * 4, birthsAt, OTHERS * 7), all = new Float32Array(x.memory.buffer as ArrayBuffer, bodyAt, n * OTHER).slice(), looks = new Uint32Array(x.memory.buffer, looksAt, n * 4).slice(), births = new Float64Array(x.memory.buffer, birthsAt, n * 7).slice();
     const now = new Set<string>(); friends = []; rivals = [];
     for (let i = 0; i < n; i++) {
-      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone, stun, form, met, slipped] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, form, body: limbs(who, form), player: true };
-      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, stun, form, met, slipped, numbers, at, place });
+      const [seed, isBorn, birth, who] = looks.subarray(i * 4, i * 4 + 4), numbers = all.subarray(i * OTHER, i * OTHER + DRAWN), at = all.subarray(i * OTHER + DRAWN + 4, i * OTHER + DRAWN + 7), [wx, wy, wz, apart, , , , level, health, since, charge, gone, stun, form, met, slipped, points, took] = all.subarray(i * OTHER + DRAWN, (i + 1) * OTHER), f: InFlock = { seed, numbers, form, body: limbs(who, form), player: true };
+      const place = births.subarray(i * 7, i * 7 + 3); if (!isBorn) rivals.push({ id: (BigInt(births[i * 7 + 5]) | BigInt(births[i * 7 + 6]) << 32n).toString(16).padStart(16, '0'), who, seed, level, health, since, charge, gone, stun, form, met, slipped, points, took, numbers, at, place });
       if (apart >= 1) continue; f.burst = [apart, wx, wy, wz]; f.charge = charged(charge, since);
       if (isBorn) {
         // The same words as his own page used, so everybody near sees the same birth.
@@ -221,7 +221,7 @@ interface Window {
     }
   };
   // How the player stands, and those who are falling apart: where, for how long, and who it is.
-  const FALLEN = 2.2, PLACED = 16; const STATE = 11; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
+  const FALLEN = 2.2, PLACED = 16; const STATE = 12; let stateAt: At<Float32Array>, state = new Float32Array(STATE), down = false, falls: { who: number; at: number[]; since: number; seed: number; form: number }[] = []; const struck = new Map<number, number>();
   /** A strong and a weak hit are heard, whoever is hit: once each time the seconds since somebody's last hit begin again. */
   const hits = new Map<number, number>();
   const beat = () => {
@@ -231,7 +231,7 @@ interface Window {
   };
   const fight = (dt: number) => {
     x.play_state(id, flock, others, stateAt, STATE); state = new Float32Array(x.memory.buffer, stateAt, STATE).slice(); const [health, most, gone, , , , on] = state;
-    Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number], stopped: state[10] > 0 }); Rings.struck({ since: state[3], met: state[8], slipped: state[9] }); beat(); Fights.on = on > 0;
+    Rings.set('health', { part: health / most, of: [health, most].map(v => Math.ceil(v / most * Collection.strength().values[0])) as [number, number], stopped: state[10] > 0 }); Rings.struck({ since: state[3], took: state[11], slipped: state[9] }); beat(); Fights.on = on > 0;
     // Kept longer than they are seen, so that somebody who stays listed as beaten does not leave twice.
     falls = falls.filter(f => (f.since += dt) < 6);
     const begin = (who: number, seed: number, form: number, at: ArrayLike<number>) => { if (!falls.some(f => f.who === who)) { falls.push({ who, seed, form, at: [at[0] + cam.x, at[1] + cam.y, at[2] + cam.z], since: 0 }); Births.part({ ...comer(Beast.of(Forms.species(form), seed)), seed: seed % 65536, x: at[0] + cam.x, y: at[1] + cam.y, z: at[2] + cam.z }); window.Sound?.play(Forms.plug(form).breaks, { metres: Math.hypot(at[0], at[1], at[2]) }); } };
@@ -246,7 +246,7 @@ interface Window {
     // Beaten. Once the lightning has died away the next one comes into the world.
     if (gone > FALLEN && !down) { down = true; Fights.on = false; fall(); }
   };
-  // Whoever comes near shows his level and his health for a moment, and again when he is hit. One at a time, so that no
+  // Whoever comes near shows his health for a moment, and again when he is hit. One at a time, so that no
   // drop covers another.
   const MEET = 40, COMES = 130, PART = 60, SHOWS = 3, FADES = .3, met = new Map<number, number>(), foe = { seed: -1, left: 0 }, { e: ring, set: tell } = Rings.foe(), second = Rings.foe(); let warned = { seed: 0, left: 0 }, aim = 0; document.body.append(ring, second.e);
   // Its drop stays inside the picture and beside what stands at the top. When he is out of the picture it waits at the
@@ -267,7 +267,7 @@ interface Window {
   /** Who has this number, wherever he is. */
   const rival = (who: number) => wild.find(b => b.seed === who) ?? persons().find(r => r.seed === who);
   /** The players without their name above them, by their number in a fight. */
-  const persons = () => rivals.filter(r => r.gone < 0 && !labels.has(r.id)).map(r => ({ seed: r.who, level: r.level, health: r.health, since: r.since, met: r.met, slipped: r.slipped, numbers: r.numbers, at: [...r.at, 1], person: true }));
+  const persons = () => rivals.filter(r => r.gone < 0 && !labels.has(r.id)).map(r => ({ seed: r.who, health: r.health, since: r.since, slipped: r.slipped, points: r.points, took: r.took, numbers: r.numbers, at: [...r.at, 1], person: true }));
   const greet = (dt: number) => {
     type Near = NonNullable<ReturnType<typeof rival>>; const far = (b: Near) => Math.hypot(b.at[0], b.at[1], b.at[2]), inside = (b: Near) => inView(b.numbers);
     for (const seed of met.keys()) { const b = rival(seed); if (!b || far(b) > PART) met.delete(seed); }
@@ -276,8 +276,8 @@ interface Window {
     const held = aim = Menu.isOpen ? 0 : x.play_target(id) >>> 0; const mine = held ? rival(held) : undefined;
     // Whoever is on his way to the player shows from afar on which side he comes.
     const comer = held || Menu.isOpen || state[2] >= 0 ? undefined : wild.filter(b => b.aims && b.gone < 0 && far(b) < COMES).sort((a, b) => far(a) - far(b))[0];
-    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.level, mine.health, mine, held); }
-    else if (comer) { foe.seed = comer.seed; foe.left = SHOWS; met.set(comer.seed, comer.health); tell(comer.level, comer.health, comer, comer.seed); }
+    if (mine) { foe.seed = held; foe.left = SHOWS; met.set(held, mine.health); tell(mine.points, mine.health, mine, held); }
+    else if (comer) { foe.seed = comer.seed; foe.left = SHOWS; met.set(comer.seed, comer.health); tell(comer.points, comer.health, comer, comer.seed); }
     else if (!Menu.isOpen && state[2] < 0) {
       let next: typeof wild[number] | null = null, first = Infinity;
       for (const b of wild) {
@@ -286,15 +286,15 @@ interface Window {
         if (d - (hit ? 1000 : 0) < first) { first = d - (hit ? 1000 : 0); next = b; }
       }
       if (next) {
-        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.level, next.health, next, next.seed);
+        met.set(next.seed, next.health); foe.seed = next.seed; foe.left = SHOWS; tell(next.points, next.health, next, next.seed);
       }
     }
     // Whoever else is about to strike nearby has a drop of his own for that moment.
     warned.left -= dt; if (!Menu.isOpen && state[2] < 0 && warned.left <= 0) { const o = wild.find(b => b.aims && b.charge > 0 && b.gone < 0 && b.seed !== foe.seed && far(b) < MEET); if (o) warned = { seed: o.seed, left: 1.2 }; }
     const other = warned.left > 0 && warned.seed !== foe.seed && state[2] < 0 && !Menu.isOpen ? wild.find(b => b.seed === warned.seed && b.gone < 0) : undefined;
-    second.e.classList.toggle('on', !!other); if (other) { second.set(other.level, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
+    second.e.classList.toggle('on', !!other); if (other) { second.set(other.points, other.health, undefined, other.seed); second.e.classList.toggle('strikes', other.charge > 0); second.e.style.transform = place(other.numbers, other.at, other.seed); }
     const b = foe.left > -FADES && state[2] < 0 ? rival(foe.seed) : undefined, on = !!b && (b.seed === held || b.seed === comer?.seed || inside(b));
-    if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.level, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
+    if (!on) foe.left = Math.min(foe.left, -FADES); else { tell(b.points, b.health, b, b.seed); if ('form' in b) Collection.meet(Forms.species(b.form)); }
     ring.classList.toggle('on', on && foe.left > 0); if (!on) return; ring.classList.toggle('human', 'person' in b); ring.classList.toggle('strikes', !('person' in b) && b.aims && b.charge > 0);
     ring.style.transform = place(b.numbers, b.at, b.seed);
   };
@@ -317,7 +317,7 @@ interface Window {
   let homes: { seed: number; at: Float32Array }[] = [], homely = 1;
   const seeWild = (high: number) => {
     const n = x.play_wild_see(flock, id, high, showAt, WILDS * SHOWN, seedAt, WILDS), all = new Float32Array(x.memory.buffer, showAt, n * SHOWN).slice();
-    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], aims: all[i * SHOWN + DRAWN + 47] > 0, since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 46], slipped: all[i * SHOWN + DRAWN + 48], stun: all[i * SHOWN + DRAWN + 44], form: all[i * SHOWN + DRAWN + 45], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
+    wild = [...new Uint32Array(x.memory.buffer, seedAt, n)].map((seed, i) => ({ seed, numbers: all.subarray(i * SHOWN, i * SHOWN + DRAWN), at: all.subarray(i * SHOWN + DRAWN, i * SHOWN + DRAWN + 4), way: all.subarray(i * SHOWN + DRAWN + 4, i * SHOWN + DRAWN + 8), level: all[i * SHOWN + DRAWN + 8], health: all[i * SHOWN + DRAWN + 9], charge: all[i * SHOWN + DRAWN + 10], aims: all[i * SHOWN + DRAWN + 47] > 0, since: all[i * SHOWN + DRAWN + 11], met: all[i * SHOWN + DRAWN + 46], slipped: all[i * SHOWN + DRAWN + 48], points: all[i * SHOWN + DRAWN + 49], took: all[i * SHOWN + DRAWN + 50], stun: all[i * SHOWN + DRAWN + 44], form: all[i * SHOWN + DRAWN + 45], shown: all.subarray(i * SHOWN + DRAWN + 12, i * SHOWN + DRAWN + 40), burst: [...all.subarray(i * SHOWN + DRAWN + 23, i * SHOWN + DRAWN + 24), ...all.subarray(i * SHOWN + DRAWN + 40, i * SHOWN + DRAWN + 43)] as unknown as readonly [number, number, number, number], gone: all[i * SHOWN + DRAWN + 43] }));
     const at = x.play_wild_homes(flock, id, eggAt, EGGS * 6, seedAt, EGGS), stand = new Float32Array(x.memory.buffer, eggAt, at * 4).slice(); homes = [...new Uint32Array(x.memory.buffer, seedAt, at)].map((seed, i) => ({ seed, at: stand.subarray(i * 4, i * 4 + 4) }));
     const m = x.play_wild_eggs(flock, id, eggAt, EGGS * 6, seedAt, EGGS), laid = new Float32Array(x.memory.buffer, eggAt, m * 6).slice();
     eggs = [...new Uint32Array(x.memory.buffer, seedAt, m)].map((seed, i) => ({ seed, at: laid.subarray(i * 6, i * 6 + 4), turn: laid[i * 6 + 4], age: laid[i * 6 + 5] }));

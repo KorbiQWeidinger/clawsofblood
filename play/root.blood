@@ -622,11 +622,11 @@ pub fn body(id: u64, which: u32, metre: f32, tall: f32, high: f32, mut out: [f32
 /// How the player stands in his fights. Writes his health and his full health; the seconds since he was beaten, below zero
 /// until then, and since he was hit; how far the glow before a strike of the computer has come, from 0 to 1; the level of
 /// whoever hit him last, 0 when nobody did; 1 while he is in a fight, with wild ones or with players;
-/// how brightly static runs over him; how the last hit met his element; the seconds since an attack at him hit nobody; and 1 while
-/// his health can't come back where he is.
+/// how brightly static runs over him; how the last hit met his element; the seconds since an attack at him hit nobody; 1 while
+/// his health can't come back where he is; and what the last attack took from him, see `Fighter.took`.
 @export("play_state")
 pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
-    if out.len() < 11 { return 0 }
+    if out.len() < 12 { return 0 }
     let .Some(g) = guest(id) else { return 0 }
     let .Some((level, quiet)) = std.hot.try_with_box<Flock, (u32, f32)>(flock) { f =>
         let level: u32 = 0
@@ -644,6 +644,7 @@ pub fn state(id: u64, flock: u64, people: u64, mut out: [f32]) -> u32 {
     out[8] = g.me.met
     out[9] = g.me.slipped
     out[10] = if g.me.fare.heals <= 0.0 { 1.0 } else { 0.0 }
+    out[11] = g.me.took().to_f32()
     1
 }
 
@@ -964,8 +965,9 @@ pub fn wild_wood(flock: u64, which: u32, props: [f64]) -> u32 {
 /// How many numbers [[wild_see]] writes for each: those of [[drawn]], then his place from the camera and his size, then
 /// the way he flies and his speed, then his level, his health from 0 to 1, the glow
 /// before a strike and the seconds since he was hit, then his attack, how brightly static runs over him, his form, how the
-/// hit met his element, see `Fighter.met`, whether he goes for the player, and last the seconds since an attack at him hit nobody.
-pub const SHOWN: u64 = 121
+/// hit met his element, see `Fighter.met`, whether he goes for the player, the seconds since an attack at him hit nobody, and
+/// last his health and what the last attack took from it, as the player sees them.
+pub const SHOWN: u64 = 123
 
 /// Writes all of them as the player of flight `id` sees them. Returns how many. A seed has more digits than an `f32`
 /// keeps, so the numbers go into `seeds`.
@@ -1006,6 +1008,8 @@ pub fn wild_see(flock: u64, id: u64, high: f32, mut out: [f32], mut seeds: [u32]
         out[o + DRAWN + 46] = me.met
         out[o + DRAWN + 47] = if aims { 1.0 } else { 0.0 }
         out[o + DRAWN + 48] = me.slipped
+        out[o + DRAWN + 49] = me.points().to_f32()
+        out[o + DRAWN + 50] = me.took().to_f32()
         seeds[n] = seed
         n += 1
     }
@@ -1471,8 +1475,9 @@ const FAR_BIRD: f64 = 450.0
 /// Numbers for each of the others: `DRAWN`, how far he has come apart with its way in his own axes, his place from the
 /// camera, his level, the part of his health that is left, the seconds since he was hit, how much of a charge can be seen in
 /// him, the seconds since he was beaten, below 0 until then, how brightly static runs over him, his form, and how
-/// the hit met his element.
-const OTHER: u64 = DRAWN + 16
+/// the hit met his element; then the seconds since an attack at him hit nobody, his health and what the last attack took from it,
+/// as the player sees them.
+const OTHER: u64 = DRAWN + 18
 /// Writes `OTHER` numbers for each of the others as the camera of `flight` sees him. For each, `looks` gets his look, 1 if
 /// he is being born, the number of the birth, and his number in a fight; and `births` his place x, y, z, the yaw, how long ago
 /// it began, and his id in two halves. The nearest come first. Returns how many.
@@ -1504,6 +1509,8 @@ pub fn others_see(id: u64, flight: u64, high: f32, mut out: [f32], mut looks: [u
             all[at + DRAWN + 13] = o.bird.form.to_f32()
             all[at + DRAWN + 14] = o.me.met
             all[at + DRAWN + 15] = o.me.slipped
+            all[at + DRAWN + 16] = o.me.points().to_f32()
+            all[at + DRAWN + 17] = o.me.took().to_f32()
             for n in [o.look, if o.birth.age < 0.0 { 0u32 } else { 1u32 }, o.birth.seed, o.me.who] { seeds.push(n) }
             for n in [o.bird.x, o.bird.y, o.bird.z, o.bird.yaw.to_f64(), o.birth.age.to_f64(), o.id[0], o.id[1]] { places.push(n) }
         }

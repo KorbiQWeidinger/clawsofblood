@@ -96,7 +96,7 @@ fn Other.stands(mut o: Other, s: Stand) {
     if o.guess <= 0.0 || health < o.me.health {
         // Blows of others are seen too.
         if health < o.me.health - 1 && o.guess <= 0.0 && fares(o.bird).hurts <= 0.0 {
-            o.me.since = 0.0
+            o.me.loses(0, health)
             o.me.met = o.meets
             o.meets = 1.0
             // It was used up by somebody I don't see, such as a wild one of his.
@@ -235,7 +235,7 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
                         let (kept, back) = me.shield.meet(a.mark, hurt, q.all[i].me.who, q.all[i].bird)
                         let _ = me.suffer(q.all[i].me.who, a.mark, kept)
                         me.feels(a)
-                        if back > 0 { q.all[i].seems_hit(back) }
+                        if back > 0 { q.all[i].seems_hit(0, back) }
                         jolt(mut b, a.way)
                         shove(mut me, mut b, push, stun)
                         q.all[i].angry = 0.0
@@ -262,10 +262,8 @@ pub fn Others.strike(mut q: Others, mut me: Fighter, mut b: hoozap_moves.Bird, m
 }
 
 /// What I see him lose until he tells it himself. Whether it was the last of it only he can tell.
-priv fn Other.seems_hit(mut o: Other, hurt: i32) {
-    o.me.health = std.num.max(1, o.me.health - hurt)
-    o.me.since = 0.0
-    o.me.met = 1.0
+priv fn Other.seems_hit(mut o: Other, mark: u64, hurt: i32) {
+    o.me.loses(mark, std.num.max(1, o.me.health - hurt))
     o.guess = GUESS
     o.me.lasting.shows()
 }
@@ -280,7 +278,7 @@ pub fn Others.hurt(mut q: Others, who: u32, mark: u64, hurt: i32, b: hoozap_move
         if hurt <= 0 { continue }
         let (kept, back) = q.all[i].me.shield.meet(mark, hurt, PLAYER, b)
         q.all[i].me.by = PLAYER
-        q.all[i].seems_hit(kept)
+        q.all[i].seems_hit(mark, kept)
         thrown += back
     }
     thrown

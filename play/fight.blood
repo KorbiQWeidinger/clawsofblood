@@ -41,6 +41,9 @@ pub struct Fighter {
     /// Seconds since he was hit, and the attack that did it.
     pub since: f32 = 1000.0
     struck: u64 = 0
+    /// What that attack has taken from him so far, all its parts together, and its number.
+    lost: i32 = 0
+    wound: u64 = 0
     /// Seconds since an attack of his hit nobody, and since one at him did.
     pub astray: f32 = 100.0
     pub slipped: f32 = 100.0
@@ -139,14 +142,31 @@ pub fn Fighter.crackles(f: Fighter) -> f32 { if f.alive() { hoozap_moves.smooth(
 /// Keeps his health from coming back for now.
 pub fn Fighter.wear(mut f: Fighter) { f.mended = 0.0 }
 
+/// Attack `mark` leaves him with `health`. What it took in several parts counts together. 0 is a hit whose attack is not known.
+pub fn Fighter.loses(mut f: Fighter, mark: u64, health: i32) {
+    if mark == 0 || mark != f.wound { f.lost = 0 }
+    f.wound = mark
+    f.lost += f.health - health
+    f.health = health
+    f.since = 0.0
+    f.met = 1.0
+}
+
+/// So many fifths of health as the player sees them: whole points, and whoever lives has at least one.
+fn points(health: i32) -> i32 { (health + FIFTHS.to_i32() - 1) / FIFTHS.to_i32() }
+
+/// His health as the player sees it.
+pub fn Fighter.points(f: Fighter) -> i32 { points(f.health) }
+
+/// What the last attack took from him as the player sees it: by how much the number of his health went down, and never nothing.
+pub fn Fighter.took(f: Fighter) -> i32 { if f.lost <= 0 { 0 } else { std.num.max(1, points(f.health + f.lost) - points(f.health)) } }
+
 /// What attack `mark` of `by` did to him: `hurt` is 0 when it missed. Returns whether it defeated him just now.
 pub fn Fighter.suffer(mut f: Fighter, by: u32, mark: u64, hurt: i32) -> bool {
     // Two attacks of the same one can overlap. The later one counts, or it could hit twice.
     if mark >> 32 != f.struck >> 32 || mark > f.struck { f.struck = mark }
     if hurt <= 0 || !f.alive() { return false }
-    f.health = std.num.max(0, f.health - hurt)
-    f.since = 0.0
-    f.met = 1.0
+    f.loses(mark, std.num.max(0, f.health - hurt))
     f.by = by
     f.lasting.shows()
     if f.health > 0 { return false }
@@ -167,7 +187,9 @@ pub fn Fighter.feels(mut f: Fighter, a: hoozap_moves.Attack) {
 /// does not meet it, and it says nothing about which attack hit him last.
 pub fn thrown_back(mut f: Fighter, mut b: hoozap_moves.Bird, by: u32, hurt: i32, way: math.Vec3) {
     if hurt <= 0 || !f.alive() { return }
+    f.lost = 0
     let _ = f.suffer(by, f.struck, hurt)
+    f.wound = 0
     jolt(mut b, way)
 }
 
