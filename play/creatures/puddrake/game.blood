@@ -413,12 +413,14 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
             }
         },
         puddrake_moves.WHIRLPOOL => {
-            // The pool lies on the ground or on the water below him.
+            // The pool lies on the ground or on the water below him, or hangs in the air where he flies, see [[lies_under]].
             if p.aimed == 0 {
                 let flat = std.f32.max(std.f32.sqrt(p.ways[0].x * p.ways[0].x + p.ways[0].z * p.ways[0].z), 0.05)
                 p.goal = [b.x + (p.ways[0].x / flat * 8.0).to_f64(), b.y, b.z + (p.ways[0].z / flat * 8.0).to_f64()]
             }
-            p.goal[1] = under(p.goal[0], p.goal[1] + 0.5, p.goal[2]).to_f64()
+            let low = under(p.goal[0], p.goal[1] + 0.5, p.goal[2]).to_f64() + 1.0
+            // Where nobody is, it lies on the ground, unless that is far below.
+            if p.aimed == 0 && (p.goal[1] - low).abs() < puddrake_moves.POOL_WIDE.to_f64() { p.goal[1] = low }
             let to = math.Vec3.new((p.goal[0] - b.x).to_f32(), (p.goal[1] - b.y).to_f32(), (p.goal[2] - b.z).to_f32())
             p.far = std.f32.max(to.length(), 0.1)
             p.ways = [to.scale(1.0 / p.far); 4]
@@ -431,10 +433,8 @@ fn plan_wave(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hooz
     p
 }
 
-/// What lies on the ground or in the water reaches nobody above it, and in the air nothing is there to break a wave from, see [[Kin.reaches]].
-fn reaches_dragon(kind: u32, b: hoozap_moves.Bird, low: bool) -> bool {
-    !((kind == puddrake_moves.TSUNAMI || kind == puddrake_moves.WHIRLPOOL) && (!low || kind == puddrake_moves.TSUNAMI && b.on == .Air))
-}
+/// A wave rolls below whoever is above it, and in the air nothing is there to break one from, see [[Kin.reaches]].
+fn reaches_dragon(kind: u32, b: hoozap_moves.Bird, low: bool) -> bool { kind != puddrake_moves.TSUNAMI || low && b.on != .Air }
 /// Its mouth.
 fn leaves_dragon(a: hoozap_moves.Attack) -> [f64; 3] { wave(a).from }
 
@@ -478,7 +478,7 @@ pub fn wave(a: hoozap_moves.Attack) -> puddrake_moves.Attack {
             let at = if a.of.place == hoozap_moves.SHOT { a.now } else { struck_at(a) }
             let to = math.Vec3.new((at[0] - out.from[0]).to_f32(), (at[1] - out.from[1]).to_f32(), (at[2] - out.from[2]).to_f32())
             if a.kind == puddrake_moves.WHIRLPOOL {
-                out.ground = at[1]
+                out.ground = lies_under(at)
                 to.y = 0.0
             } else if a.kind == puddrake_moves.TIDE_JET {
                 out.finds = if a.aimed != 0 && !a.missed { 31 } else { 0 }

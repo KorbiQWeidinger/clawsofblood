@@ -71,8 +71,7 @@ priv fn heard_attack(who: u32, form: u32, level: u32, w: [u32; 7]) -> Option<hoo
     let (su, cu) = std.f32.sin_cos(up)
     let far = widen(w[4] & 0xffff, 0.0, 65.535, 65535.0)
     // A burst goes nowhere, so its way means nothing.
-    // What is thrown lands on the ground below, so only downward it goes further.
-    if !of.stays() && far * (if of.thrown && su < 0.0 { cu } else { 1.0 }) > of.reach + 0.1 || of.thrown && far > of.reach + DROPS { return .None }
+    if !of.stays() && far > of.reach + 0.1 { return .None }
     let way = math.Vec3.new(sy * cu, su, -cy * cu)
     // A dive hits as hard as its way leads down. A step more, because the way was rounded.
     let finds = (w[0] >> 24) & 0x3f
@@ -132,9 +131,6 @@ fn Other.passes(mut o: Other, dt: f32) {
 
 /// How much harder a dive may be than it looks here, see `dive_force`: about three metres of fall.
 const FALLS_MORE: u32 = 12
-
-/// How much further away the ground may be below whoever a thrown burst is aimed at.
-const DROPS: f32 = 30.0
 
 /// He begins an attack. `me` is who I am, and `b` where.
 priv fn Other.begins(mut o: Other, h: hoozap_moves.Heard, me: u32, b: hoozap_moves.Bird) {

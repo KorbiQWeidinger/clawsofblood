@@ -38,7 +38,7 @@ pub struct Pebbleat {
 /// Its row in the one list, see kin.blood.
 pub fn pebbleat() -> Kin {
     Kin {
-        facts: pebbleat_moves.facts, frame: on_legs, plan: plan_stone, shader: ram_shader, way_of: Limbs.way_of_ram, reaches: reaches_ram, leaves: leaves_ram, grounded: true
+        facts: pebbleat_moves.facts, frame: on_legs, plan: plan_stone, shader: ram_shader, way_of: Limbs.way_of_ram, leaves: leaves_ram, grounded: true
         gait: .Some(Gait { mirror: Limbs.mirror_ram, hover: Limbs.hover_ram, step: Limbs.step_ram, follow: Limbs.follow_ram, joints: ram_joints })
         ..plain(RAMS)
     }
@@ -49,9 +49,6 @@ pub fn pebbleat() -> Kin {
 fn ram_shader(n: u32) -> str {
     if n < 2 { pebbleat_moves.shader(n) } else if n < 6 { magmole_moves.shader(n - 2) } else if n < 8 { magmole_moves.shader(n + 4) } else if n < 10 { hoozap_moves.birth_shader(n - 8) } else if n == 10 { hoozap_moves.death_shader() } else { "" }
 }
-
-/// What stays on the ground reaches nobody above it, see [[Kin.reaches]].
-fn reaches_ram(kind: u32, _b: hoozap_moves.Bird, low: bool) -> bool { low || kind != pebbleat_moves.QUAKE && kind != pebbleat_moves.STONE_RING && kind != pebbleat_moves.ROCK_STEP }
 
 /// A yaw of the game as the ram's own book counts it, and the other way round.
 priv fn ram_turn(yaw: f32) -> f32 { pebbleat_moves.round_turn(std.f32.PI - yaw) }
@@ -284,7 +281,7 @@ fn plan_stone(a: hoozap_moves.Attack, kind: u32, b: hoozap_moves.Bird, wish: hoo
     if of.place == hoozap_moves.DASH { return dash_over(a, kind, b, wish, lives, kept) }
     let soles = b.y - b.body().stand().to_f64()
     // The Quake strikes all around where it stands.
-    if kind == pebbleat_moves.QUAKE { return hoozap_moves.Plan { kind, of, ways: [b.way(); 4], far: 0.5, goal: [b.x, soles, b.z] } }
+    if kind == pebbleat_moves.QUAKE { return hoozap_moves.Plan { kind, of, ways: [b.way(); 4], far: 0.5, goal: [b.x, b.y, b.z] } }
     let p = a.find(kind, of, b, lives, kept)
     if p.aimed == 0 && of.place == hoozap_moves.BLOW {
         // Where nobody is, it strikes the ground ahead.
@@ -357,10 +354,12 @@ pub fn stone_of(a: hoozap_moves.Attack) -> pebbleat_moves.Attack {
         // It strikes all around, so five cracks run out all around.
         let ends: [[f64; 3]; 5] = [[0.0; 3]; 5]
         let lows: [f64; 5] = [0.0; 5]
+        // In the air they run out at the height of its soles.
+        let high = from[1] - under(from[0], from[1] + 0.5, from[2]).to_f64() > OFF_GROUND
         for i in 0..5 {
             let p = pebbleat_moves.place(from, yaw + i.to_f32() * std.f32.TAU / 5.0, 0.0, 0.5, CRACKS_END)
             ends[i] = p
-            lows[i] = under(p[0], from[1] + 1.5, p[2]).to_f64()
+            lows[i] = if high { from[1] } else { under(p[0], from[1] + 1.5, p[2]).to_f64() }
         }
         s.rock = magmole_moves.Attack { kind: magmole_moves.QUAKE, mark: s.mark, time: s.time, from, yaw, high: from[1], at: ends, many: 5, feet: lows, left: 0.30, large: might }
     }
