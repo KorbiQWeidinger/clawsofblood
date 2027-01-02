@@ -1,5 +1,5 @@
-/// Decoy Step, its dash: it leaps away and leaves a copy of ice where it stood. For a moment it is hard to see itself, and out of
-/// hiding its Twin Scythes strike hardest. Whoever touches the copy breaks it, and the splinters fly.
+/// Decoy Step, its dash: it leaps away, hits whoever it passes, and leaves a copy of ice where it stood. For a moment it is hard to see
+/// itself, and out of hiding its Twin Scythes strike hardest. The copy hurts nobody; after a while it breaks, and the splinters fly.
 namespace preysicle_moves
 
 /// How far it goes at most and at least, how long it is in the air and how high.
@@ -9,25 +9,20 @@ const AWAY_LASTS: f32 = 0.42
 const AWAY_HIGH: f32 = 1.0
 /// How long it is clear afterwards.
 pub const DECOY_HIDES: f32 = 2.6
-/// How long the copy stands, how close somebody has to come to break it, and how far its splinters fly. From the edge of whoever it is.
+/// How long the copy stands, and how long its splinters can be seen.
 pub const COPY_STANDS: f32 = 5.0
-const COPY_NEAR: f32 = 0.9
-pub const COPY_WIDE: f32 = 2.4
 const COPY_FADES: f32 = 1.3
 
-pub fn decoy_facts() -> rules.Facts { rules.Facts { number: DECOY_STEP, key: "decoy-step", name: "Decoy Step", place: rules.DASH, cost: 0.28, hurt: 22, reach: AWAY_FAR, windup: 0.09, busy: 0.52, lasts: 1.2, element: rules.FROST, after: rules.After { hides: DECOY_HIDES, more: AMBUSH, with: TWIN_SCYTHES } } }
+pub fn decoy_facts() -> rules.Facts { rules.Facts { number: DECOY_STEP, key: "decoy-step", name: "Decoy Step", place: rules.DASH, cost: 0.28, hurt: 22, reach: AWAY_FAR, windup: 0.09, busy: 0.52, lasts: 1.2, element: rules.FROST, fast: AWAY_FAR / AWAY_LASTS, wide: 0.9, arc: AWAY_HIGH / AWAY_FAR, push: 4.0, stun: 0.4, after: rules.After { hides: DECOY_HIDES, more: AMBUSH, with: TWIN_SCYTHES } } }
 
 @derive(Copy)
 pub struct Copy {
     pub mark: u64 = 0
-    /// Seconds since it was left, and when it broke, below 0 when it has not.
+    /// Seconds since it was left.
     pub time: f32 = 1000.0
-    pub burst: f32 = -1.0
     /// Where its middle is, and where it looks.
     pub at: [f64; 3] = [0.0; 3]
     pub yaw: f32 = 0.0
-    might: f32 = 1.0
-    told: [u64; 16] = [0; 16]
 }
 
 /// Where it is asked to go, else straight back.
@@ -45,7 +40,7 @@ fn decoy(base: Attack, l: Mantis, wish: rules.Wish, room: f32) -> Attack {
     a
 }
 fn Attack.steps(a: Attack) -> bool { a.time < decoy_facts().windup + AWAY_LASTS }
-fn Attack.left_behind(a: Attack, l: Mantis, near: Around) -> Copy { Copy { mark: a.mark, time: a.time - decoy_facts().windup, at: [a.from[0], (near.ground + STAND).to_f64(), a.from[2]], yaw: l.yaw + l.twist, might: a.might } }
+fn Attack.left_behind(a: Attack, l: Mantis, near: Around) -> Copy { Copy { mark: a.mark, time: a.time - decoy_facts().windup, at: [a.from[0], (near.ground + STAND).to_f64(), a.from[2]], yaw: l.yaw + l.twist } }
 
 /// Moves the mantis while the leap lasts. Returns the seconds that are left after it.
 fn Attack.jump_back(a: Attack, mut l: Mantis, near: Around, dt: f32) -> f32 {
@@ -65,34 +60,17 @@ fn Attack.jump_back(a: Attack, mut l: Mantis, near: Around, dt: f32) -> f32 {
     std.f32.max(a.before + dt - next, 0.0)
 }
 
-fn Copy.wait(mut c: Copy, dt: f32) {
-    c.time = std.f32.min(c.time + dt, 1000.0)
-    // When nobody comes, it breaks by itself and hurts nobody.
-    if c.burst < 0.0 && c.time >= COPY_STANDS && c.time < 900.0 {
-        c.burst = COPY_STANDS
-        c.might = 0.0
-    }
-}
-pub fn Copy.stands(c: Copy) -> bool { c.burst < 0.0 && c.time < COPY_STANDS }
-pub fn Copy.seen(c: Copy) -> bool { if c.burst < 0.0 { c.time < COPY_STANDS } else { c.time < c.burst + COPY_FADES } }
-
-fn Copy.strike(mut c: Copy, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    if l.health <= 0 || !c.seen() { return .Nothing }
-    let to = between(c.at, place(l))
-    let far = to.length() - l.wide
-    if c.stands() && c.time > 0.25 && far < COPY_NEAR && l.evade < 1.0 { c.burst = c.time }
-    if c.burst < 0.0 || c.might <= 0.0 || c.time > c.burst + 0.12 || far > COPY_WIDE || !tell(mut c.told, l.who, 0) { return .Nothing }
-    let way = if to.length() > 0.05 { to.scale(1.0 / to.length()) } else { math.Vec3.Y }
-    if l.evade >= 1.0 || dice(c.mark, l.who, 0) >= chance(DECOY_STEP, hoozap_moves.Life { go: STILL, ..l }, way, 0.0) { return .Missed }
-    lose(mut l, decoy_facts().hurt.to_f32() * c.might, way.scale(4.0), 0.4, c.mark)
-}
+fn Copy.wait(mut c: Copy, dt: f32) { c.time = std.f32.min(c.time + dt, 1000.0) }
+/// Whether it is still whole, and whether anything of it can be seen.
+pub fn Copy.stands(c: Copy) -> bool { c.time < COPY_STANDS }
+pub fn Copy.seen(c: Copy) -> bool { c.time < COPY_STANDS + COPY_FADES }
 
 /// 12 numbers, places seen from (x, y, z): 0 whether it is there   1 seconds since it was left   2 seconds since it broke, below 0 when it
 ///     has not   3 its number   4 to 6 where its middle is   7 where it looks   8 how far it has cracked, 0 to 1   9 to 11 free
 pub const COPY_SHOWN: u64 = 12
 fn Copy.show(c: Copy, x: f64, y: f64, z: f64, mut out: [f32], i: u64) {
     let at = between([x, y, z], c.at)
-    let all: [f32; 12] = [if c.seen() { 1.0 } else { 0.0 }, c.time, if c.burst < 0.0 { -1.0 } else { c.time - c.burst }, (c.mark % 97).to_f32(), at.x, at.y, at.z, c.yaw, smooth(COPY_STANDS - 1.6, COPY_STANDS, c.time), 0.0, 0.0, 0.0]
+    let all: [f32; 12] = [if c.seen() { 1.0 } else { 0.0 }, c.time, if c.stands() { -1.0 } else { c.time - COPY_STANDS }, (c.mark % 97).to_f32(), at.x, at.y, at.z, c.yaw, smooth(COPY_STANDS - 1.6, COPY_STANDS, c.time), 0.0, 0.0, 0.0]
     for j in 0..COPY_SHOWN { out[i + j] = all[j] }
 }
 

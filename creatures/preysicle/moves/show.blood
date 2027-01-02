@@ -7,8 +7,8 @@ namespace preysicle_moves
 ///     5 speed   9, 10 where it is   11 which way the picture looks   6, 7, 8, 12 free
 ///     13 how many attacks have begun   14 how often a copy broke   15 how clear it is
 /// From `POSED` on the pose, then its attacks and the copy, see `Strikes.show`; how many crystals there are and three free ones; the
-/// crystals, as `Target.show` of Hoozap's moves writes them; and the pose of the copy. Heights are seen from the ground, places from
-/// below the mantis, turned so that the picture looks along +z. All of this is mirrored in moves.ts.
+/// crystals, each with 9 numbers as `Target.show` of Hoozap's moves writes them; and the pose of the copy. Heights are seen from the
+/// ground, places from below the mantis, turned so that the picture looks along +z. All of this is mirrored in moves.ts.
 const POSED: u64 = 16
 const OWN: u64 = 52
 const COUNTS: u64 = OWN + MANY * SHOWN + COPY_SHOWN
@@ -29,7 +29,9 @@ pub struct Show {
     pub mantis: Mantis = Mantis {}
     pub pose: Pose = Pose {}
     pub strikes: Strikes = Strikes {}
-    gems: [hoozap_moves.Target; 3] = [hoozap_moves.Target {}; 3]
+    /// The crystals it strikes at, the first one is the one it aims at, and its attack as it goes at them.
+    gems: [fight.Dummy; 3] = [fight.Dummy {}; 3]
+    strike: fight.Strike = fight.Strike {}
     many: u64 = 0
     /// Counts the rounds of an attack.
     rounds: u32 = 0
@@ -52,7 +54,7 @@ priv fn part(which: u32, t: f32) -> rules.Wish {
 /// How long a round of an attack lasts, and how long it waits in it.
 priv fn round_of(which: u32) -> f32 {
     match which {
-        DECOY_STEP => 5.4,
+        DECOY_STEP => 7.6,
         CLEAR_ICE => 8.4,
         FROST_FAN => 5.8,
         COLD_GRIP => 4.4,
@@ -80,9 +82,12 @@ priv fn Show.set(mut s: Show) {
     s.strikes = Strikes { count: s.strikes.count }
     s.view = 0.0
     s.many = 0
+    s.gems = [fight.Dummy {}; 3]
+    s.strike = fight.Strike {}
     match s.which {
         FLYING_SICKLE => s.gem(0.4, -5.8),
-        DECOY_STEP => s.gem(0.3, -5.6),
+        // It leaps backward, past the crystal behind it.
+        DECOY_STEP => s.gem(0.7, 3.5),
         FROST_FAN => {
             s.gem(2.1, -2.8)
             s.gem(-3.2, -1.2)
@@ -100,9 +105,7 @@ priv fn Show.set(mut s: Show) {
     }
 }
 priv fn Show.gem(mut s: Show, x: f64, z: f64) {
-    let t = hoozap_moves.Target.at((s.many + 1).to_u32(), [x, 0.95, z], math.Vec3.X, 0.0, 0.0)
-    t.life.wide = 0.5
-    s.gems[s.many] = t
+    s.gems[s.many] = fight.Dummy { who: (s.many + 1).to_u32(), at: [x, 0.0, z], high: 0.95, wide: 0.5 }
     s.many += 1
 }
 
@@ -127,41 +130,19 @@ pub fn Show.go(mut s: Show, dt: f32) {
 /// One attack in each round.
 priv fn Show.fight(mut s: Show, dt: f32) {
     let before = s.time
-    let lives = [s.gems[0].life, s.gems[1].life, s.gems[2].life]
-    if before < BEGINS && before + dt >= BEGINS {
-        // The page shows how it looks when it hits.
-        for _ in 0..200 {
-            let l = s.mantis
-            let k = s.strikes
-            if !k.begin(s.which, mut l, rules.Wish {}, lives[0..s.many], 100.0) { break }
-            if s.many == 0 || dice(k.now.mark, 1, 0) < 0.6 && dice(k.now.mark, 1, 1) < 0.6 && dice(k.now.mark, 2, 0) < 0.6 {
-                s.strikes = k
-                s.mantis = l
-                s.begun += 1
-                break
-            }
-            s.strikes.count += 1
-        }
+    if before < BEGINS && before + dt >= BEGINS && s.strikes.begin(s.which, mut s.mantis, rules.Wish {}, if s.many > 0 { .Some(s.gems[0].middle()) } else { .None }, 100.0) {
+        s.strike = s.strikes.now.hits(s.mantis, mut s.gems)
+        s.begun += 1
     }
-    // Somebody walks up to the copy.
-    if s.which == DECOY_STEP && before > 1.9 && s.strikes.copy.stands() { s.gems[0].carry(0.0, 0.0, (3.0 * dt).to_f64()) }
     // At the end it shows itself again.
     if s.which == CLEAR_ICE && before > 7.0 { s.mantis.reveal() }
-    let whole = s.strikes.copy.burst < 0.0
+    let whole = s.strikes.copy.stands()
+    let was = s.mantis.middle()
     let left = s.strikes.step(mut s.mantis, Around {}, dt)
     s.mantis.step(part(s.which, before), Around {}, left)
-    for i in 0..s.many {
-        s.gems[i].step(dt)
-        match s.strikes.strike(mut s.gems[i].life) {
-            .Hit { hurt, push: _, stun: _ } => {
-                s.gems[i].lost = hurt
-                s.gems[i].hit = 0.0
-            }
-            .Missed => { s.gems[i].missed = 0.0 }
-            .Nothing => {}
-        }
-    }
-    if whole && s.strikes.copy.burst >= 0.0 { s.bursts += 1 }
+    for i in 0..s.many { s.gems[i].since += dt }
+    s.strike.pass(dt, was, s.mantis.middle(), mut s.gems)
+    if whole && !s.strikes.copy.stands() { s.bursts += 1 }
 }
 
 pub fn Show.write(s: Show, mut out: [f32]) {
@@ -181,7 +162,10 @@ pub fn Show.write(s: Show, mut out: [f32]) {
     for i in 1..4 { out[COUNTS + i] = 0.0 }
     for i in 0..s.many {
         let o = GEMS + i * hoozap_moves.TARGET
-        s.gems[i].show(l.x, 0.0, l.z, mut out, o)
+        let g = s.gems[i]
+        let at = between([l.x, 0.0, l.z], g.middle())
+        let nine: [f32; 9] = [at.x, at.y, at.z, g.wide, 1.0 - g.took.to_f32() / 100.0, g.since, 99.0, s.time, g.part * s.strike.of.hurt.to_f32()]
+        for j in 0..9 { out[o + j] = nine[j] }
         turn.at(mut out, o, o + 2)
     }
     for a in 0..MANY {

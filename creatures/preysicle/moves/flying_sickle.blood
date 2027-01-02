@@ -2,38 +2,33 @@
 /// the way back to the arm, where it grows together again.
 namespace preysicle_moves
 
-/// What each cut takes, how far behind its target the blade turns, how far it flies when nobody is there, and how fast.
-const CUT: f32 = 13.0
+/// How far behind its target the blade turns, and how far away that is when nobody is there.
 const BEHIND: f32 = 3.0
 const NOBODY: f32 = 11.0
-const SPINS: f32 = 21.0
-/// How far it swings out to the side, and how close it has to pass.
+/// How far it swings out to the side on its way, and how wide the loop is behind its target.
 const BOW: f32 = 1.5
-/// How wide the loop is behind its target.
 const LOOP: f32 = 3.2
-const BLADE_WIDE: f32 = 0.75
 
-pub fn sickle_facts() -> rules.Facts { rules.Facts { number: FLYING_SICKLE, key: "flying-sickle", name: "Flying Sickle", place: rules.SHOT, cost: 0.17, hurt: 26, parts: 2, reach: 16.0, windup: 0.24, busy: 0.60, lasts: 2.6, element: rules.FROST } }
+/// The `gap` is how long the blade needs for the loop behind its target.
+pub fn sickle_facts() -> rules.Facts { rules.Facts { number: FLYING_SICKLE, key: "flying-sickle", name: "Flying Sickle", place: rules.SHOT, cost: 0.17, hurt: 26, parts: 2, reach: 16.0, windup: 0.24, busy: 0.60, lasts: 2.6, element: rules.FROST, fast: 21.0, gap: 0.45, push: 1.5 } }
 
-fn sickle(base: Attack, lives: [hoozap_moves.Life], aim: Option<u64>, room: f32) -> Attack {
+fn sickle(base: Attack, aim: Option<[f64; 3]>, room: f32) -> Attack {
     let a = base
-    a.far = NOBODY
-    a.meets = NOBODY
-    if aim is .Some(i) {
-        let to = between(a.from, place(lives[i]))
-        // Where it will be when the blade comes by.
-        to = to.add(lives[i].go.scale(sickle_facts().windup + to.length() / SPINS * 0.8))
-        a.way = unit(to)
-        a.meets = std.f32.min(to.length(), sickle_facts().reach)
-        a.far = a.meets + BEHIND
-        a.aimed = lives[i].who
+    a.meets = NOBODY - BEHIND
+    let on = a.way
+    if aim is .Some(at) {
+        a.way = unit(between(a.from, at))
+        on = between(a.hand(a.from), at)
+        a.meets = std.f32.max(on.length(), 0.5)
+        a.found = true
     }
+    a.far = a.meets + BEHIND
     // Before a wall it turns early.
     if room < a.far {
         a.far = std.f32.max(room - 0.4, 0.6)
         a.meets = std.f32.min(a.meets, a.far)
     }
-    a.goal = beyond(a.from, a.way.scale(a.far))
+    a.goal = beyond(a.hand(a.from), unit(on).scale(a.far))
     a
 }
 
@@ -41,56 +36,34 @@ fn sickle(base: Attack, lives: [hoozap_moves.Life], aim: Option<u64>, room: f32)
 fn Attack.throw_from(mut a: Attack) {
     let to = between(a.from, a.goal)
     let behind = a.far - a.meets
-    a.far = std.f32.clamp(to.length(), 0.6, sickle_facts().reach + BEHIND)
+    let on = a.way
     // Somebody who ran past that place throws ahead.
-    if to.dot(a.way) > 0.3 { a.way = unit(to) }
-    a.meets = std.f32.max(a.far - behind, 0.5)
-    a.goal = beyond(a.from, a.way.scale(a.far))
+    if to.dot(a.way) > 0.3 {
+        a.way = unit(to)
+        on = between(a.hand(a.from), a.goal)
+    }
+    a.far = std.f32.clamp(on.length(), behind + 0.5, sickle_facts().reach + BEHIND)
+    a.meets = a.far - behind
+    a.goal = beyond(a.hand(a.from), unit(on).scale(a.far))
 }
+fn unit(a: math.Vec3) -> math.Vec3 { a.scale(1.0 / std.f32.max(a.length(), 1.0e-4)) }
 
-/// Seconds until the blade is back.
-pub fn Attack.flies(a: Attack) -> f32 { if a.kind == FLYING_SICKLE { std.f32.max(2.0 * a.far / SPINS, 0.55) } else { 0.0 } }
 /// The hand it leaves and comes back to, when the middle of the body is at `body`: the wrist of its left arm.
 pub fn Attack.hand(a: Attack, body: [f64; 3]) -> [f64; 3] { beyond(body, unit(v3(a.way.z, 0.0, -a.way.x)).scale(0.36).add(level(a.way, a.way).scale(0.22)).add(v3(0.0, 0.30, 0.0))) }
-/// Where the blade is `t` seconds after it left. It crosses the way at its target, once out and
-/// once back, and between them flies a loop. Mirrored in frost.blood.
+/// Where the blade is `t` seconds after it left. It crosses the way at its target, once out and once back, a `gap` apart, and between
+/// them flies a loop. Mirrored in frost.blood.
 pub fn Attack.blade_at(a: Attack, t: f32) -> [f64; 3] {
-    let u = sat(t / a.flies()) * 2.0
-    let out = std.f32.sin(u * std.f32.PI * 0.5)
-    let q = out * a.far
-    let side = v3(-a.way.z, 0.0, a.way.x)
-    let m = std.f32.max(a.meets, 0.5)
-    let bow = if q > m { -LOOP * (q - m) / (a.far - m) * std.f32.cos(u * std.f32.PI * 0.5) } else { 4.0 * std.f32.min(BOW, m * 0.3) * q / m * (1.0 - q / m) * (if u > 1.0 { -1.0 } else { 1.0 }) }
-    // Out from where the hand was, back to where it is now.
-    let on = a.hand(if u > 1.0 { a.home } else { a.from })
-    let line = between(on, a.goal).scale(out)
-    beyond(on, line.add(side.scale(bow)))
-}
-
-fn Attack.strike_sickle(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let w = sickle_facts().windup
     let end = a.flies()
-    let from = std.f32.max(a.before - w, 0.0)
-    let to = std.f32.min(a.time - w, end)
-    let result: hoozap_moves.Struck = .Nothing
-    // Along its way in small steps that are the same on every device.
-    let i = std.f32.ceil(from * 240.0)
-    while i <= to * 240.0 && to > 0.0 && from < end {
-        let t = i / 240.0
-        i += 1.0
-        let off = between(a.blade_at(t), was(l, a.time - w - t))
-        if off.length() > l.wide + BLADE_WIDE { continue }
-        let part: u32 = if t * 2.0 < end { 0 } else { 1 }
-        if !tell(mut a.told, l.who, part) { continue }
-        if l.evade >= 1.0 || dice(a.mark, l.who, part) >= chance(FLYING_SICKLE, l, a.way, a.meets) {
-            if result is .Nothing { result = .Missed }
-            continue
-        }
-        a.found = true
-        let hit = lose(mut l, CUT * a.might, a.way.scale(if part == 0 { 1.5 } else { -2.5 }), 0.0, a.mark)
-        result = match hit { .Hit { hurt, push, stun } => match result { .Hit { hurt: h, push: p, stun: _ } => .Hit { hurt: hurt + h, push: push.add(p), stun }, _ => hit }, _ => hit }
-    }
-    result
+    let meets = a.meets / sickle_facts().fast
+    let back = t > end * 0.5
+    // How far it is on its way to the target, and how far round the loop.
+    let k = sat(std.f32.min(t, end - t) / meets)
+    let (round, turned) = std.f32.sin_cos(sat((t - meets) / sickle_facts().gap) * std.f32.PI)
+    let behind = a.far - a.meets
+    let bow = 4.0 * std.f32.min(BOW, a.meets * 0.3) * k * (1.0 - k) * (if back { -1.0 } else { 1.0 }) - LOOP * behind / BEHIND * round * turned
+    // Out from where the hand was, back to where it is now.
+    let on = a.hand(if back { a.home } else { a.from })
+    beyond(on, between(on, a.goal).scale((a.meets * k + behind * round) / a.far).add(v3(-a.way.z, 0.0, a.way.x).scale(bow)))
 }
 
 /// The body: the arm draws back over its shoulder, and whips across.

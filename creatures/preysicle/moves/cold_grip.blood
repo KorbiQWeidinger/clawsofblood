@@ -1,44 +1,21 @@
-/// Cold Grip, a shot of higher levels: it strikes the ground, and fingers of ice close around whoever stands in front of it. He is held
-/// for a while. Who moves on in time gets away.
+/// Cold Grip, a shot of higher levels: it strikes the ground, ice runs to whoever stands in front of it, and its fingers close around
+/// him. He is held for a while.
 namespace preysicle_moves
 
-/// How long the ice needs under the ground, how close to the place he must be, how high it reaches and how long it holds.
-const GRIP_RISES: f32 = 0.16
-const GRIP_WIDE: f32 = 0.7
-const GRIP_HIGH: f32 = 2.6
-pub const GRIP_HOLDS: f32 = 1.8
+pub fn grip_facts() -> rules.Facts { rules.Facts { number: COLD_GRIP, key: "cold-grip", name: "Cold Grip", place: rules.SHOT, level: 10, cost: 0.24, hurt: 12, reach: 13.0, windup: 0.34, busy: 0.62, lasts: 3.2, element: rules.FROST, fast: 30.0, stun: 1.8 } }
 
-pub fn grip_facts() -> rules.Facts { rules.Facts { number: COLD_GRIP, key: "cold-grip", name: "Cold Grip", place: rules.SHOT, level: 10, cost: 0.24, hurt: 12, reach: 13.0, windup: 0.34, busy: 0.62, lasts: 0.34 + GRIP_RISES + GRIP_HOLDS + 0.6, element: rules.FROST } }
-
-fn grip(base: Attack, lives: [hoozap_moves.Life], aim: Option<u64>, room: f32) -> Attack {
+fn grip(base: Attack, aim: Option<[f64; 3]>, room: f32) -> Attack {
     let a = base
     a.far = std.f32.min(6.0, std.f32.max(room - 0.5, 1.0))
     a.goal = beyond(a.from, a.way.scale(a.far))
-    if aim is .Some(i) && between(a.from, place(lives[i])).length() < room {
-        a.aimed = lives[i].who
-        let to = between(a.from, place(lives[i]))
+    if aim is .Some(at) && between(a.from, at).length() < room {
+        let to = between(a.from, at)
+        a.found = true
         a.far = to.length()
-        a.goal = [lives[i].x, a.from[1], lives[i].z]
+        a.goal = [at[0], a.from[1], at[2]]
         a.way = level(to, a.way)
     }
     a
-}
-
-fn Attack.strike_grip(mut a: Attack, mut l: hoozap_moves.Life) -> hoozap_moves.Struck {
-    let w = grip_facts().windup
-    // Until it strikes the ground, the place goes along with whom it is aimed at.
-    if l.who == a.aimed && a.aimed != 0 && a.before < w {
-        // The strike may fall between two pictures: then it counts where he was in that moment.
-        let at = was(l, std.f32.max(a.time - w, 0.0))
-        a.goal = [at[0], a.from[1], at[2]]
-        a.far = between(a.from, a.goal).length()
-    }
-    if a.before >= w + GRIP_RISES || a.time < w + GRIP_RISES { return .Nothing }
-    let to = between(a.goal, was(l, a.time - w - GRIP_RISES))
-    if std.f32.sqrt(to.x * to.x + to.z * to.z) > GRIP_WIDE + l.wide || to.y + STAND - l.wide > GRIP_HIGH || to.y < -2.0 || !tell(mut a.told, l.who, 0) { return .Nothing }
-    if l.evade >= 1.0 || dice(a.mark, l.who, 0) >= chance(COLD_GRIP, hoozap_moves.Life { go: STILL, ..l }, a.way, a.far) { return .Missed }
-    a.found = true
-    lose(mut l, grip_facts().hurt.to_f32() * a.might, STILL, GRIP_HOLDS, a.mark)
 }
 
 /// Where an arm is when its scythe is high above the head, and when the tip is in the ground.
