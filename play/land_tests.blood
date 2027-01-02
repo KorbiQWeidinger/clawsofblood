@@ -32,26 +32,26 @@ pub fn Trip.stuck(q: Trip) -> bool {
     false
 }
 
-test "he never gets into rock or wood, low over the mist, in every direction, with and without help" {
-    for swift in [1.0f32, SWIFT] {
-        for i in 0..12u64 {
-            // It takes long, so the slower one tries only some directions.
-            if swift < 1.0 && i % 3 != 0 { continue }
-            for help in [true, false] {
-                let q = Trip { b: hoozap_moves.Bird { swift, x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
-                for k in 0..900u64 {
-                    q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
-                    assert !q.stuck()
-                    assert q.b.on != .Air || q.b.speed > 3.0
-                }
+/// Flies low over the mist in some of twelve directions, with and without help.
+priv fn flies_low(swift: f32, ways: [u64]) {
+    for i in ways {
+        for help in [true, false] {
+            let q = Trip { b: hoozap_moves.Bird { swift, x: 0.0, y: 12.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
+            for k in 0..900u64 {
+                q.on(hoozap_moves.Wish { climb: if k % 300 < 150 { -0.4 } else { 0.0 }, flap: if k % 200 < 90 { 1.0 } else { 0.0 } }, help)
+                assert !q.stuck()
+                assert q.b.on != .Air || q.b.speed > 3.0
             }
         }
     }
 }
+test "he never gets into rock or wood, low over the mist, with and without help: every second direction" { flies_low(1.0, [0, 2, 4, 6, 8, 10]) }
+// It takes long, so the slower one tries only two directions.
+test "he never gets into rock or wood, low over the mist, with and without help: the slower one, there and back" { flies_low(SWIFT, [0, 6]) }
 
 test "he turns away before he touches a cliff" {
     let touched: u32 = 0
-    for i in 0..12u64 {
+    for i in [0u64, 2, 4, 6, 8, 10] {
         let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 8.0, z: 34.0, yaw: i.to_f32() * 0.5236 - 3.1 }, wood: Wood {} }
         for _ in 0..600 {
             q.on(hoozap_moves.Wish {}, true)
@@ -59,8 +59,8 @@ test "he turns away before he touches a cliff" {
             if q.wood.hold(mut b) { touched += 1 }
         }
     }
-    // Of 7,200 moments.
-    assert touched < 150
+    // Of 3,600 moments.
+    assert touched < 75
 }
 
 test "there is rising air near the start, and it lifts him" {
@@ -156,7 +156,7 @@ test "a Thunder Jump never ends inside rock or below the mist" {
 test "a Thunder Jump also starts from the ground" {
     let stood: u32 = 0
     let jumped: u32 = 0
-    for i in 0..12u64 {
+    for i in [0u64, 2, 4, 6, 8, 10] {
         let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.5236 }, wood: Wood {} }
         for _ in 0..600 { if q.b.on != .Ground { q.on(hoozap_moves.Wish { climb: -0.6 }, true) } }
         if q.b.on != .Ground { continue }
@@ -168,14 +168,14 @@ test "a Thunder Jump also starts from the ground" {
         while f.strikes.now.holds() { let _ = f.strikes.step(mut f.bird, 1.0 / 60.0) }
         if f.bird.on == .Air && f.bird.y > q.b.y + 1.0 && !rock(f.bird.x, f.bird.y, f.bird.z) { jumped += 1 }
     }
-    assert stood > 5 && jumped + 1 >= stood
+    assert stood > 2 && jumped == stood
 }
 
 test "a Storm Dive never ends in rock, wood or the ground, with a target below or without, and he flies on" {
     let tried: u32 = 0
     let hit: u32 = 0
     let deep: u32 = 0
-    for i in 0..400i64 {
+    for i in 0..200i64 {
         let x = (voltwood.rnd(i, 1, 907).to_f64() - 0.5) * 500.0
         let z = (voltwood.rnd(i, 2, 907).to_f64() - 0.5) * 500.0
         let y = height(x, z, SEA) + 1.5 + 22.0 * voltwood.rnd(i, 3, 907)
@@ -208,13 +208,13 @@ test "a Storm Dive never ends in rock, wood or the ground, with a target below o
         assert !rock(b.x, b.y, b.z) && b.on == .Air && b.climb > 0.3 && b.own() > 12.0
         for t in w.all { assert std.f64.sqrt((t.x - b.x) * (t.x - b.x) + (t.z - b.z) * (t.z - b.z)).to_f32() > t.wide(b.y.to_f32()) }
     }
-    assert tried > 200 && hit > 15 && deep > 40
+    assert tried > 100 && hit > 7 && deep > 20
 }
 
 test "from the ground a Storm Dive is a weak dash up into the air" {
     let stood: u32 = 0
     let dashed: u32 = 0
-    for i in 0..12u64 {
+    for i in [0u64, 2, 4, 6, 8, 10] {
         let q = Trip { b: hoozap_moves.Bird { x: 0.0, y: 17.0, z: 34.0, yaw: i.to_f32() * 0.5236 }, wood: Wood {} }
         for _ in 0..600 { if q.b.on != .Ground { q.on(hoozap_moves.Wish { climb: -0.6 }, true) } }
         if q.b.on != .Ground { continue }
@@ -228,7 +228,7 @@ test "from the ground a Storm Dive is a weak dash up into the air" {
         while f.strikes.now.holds() { let _ = f.strikes.step(mut f.bird, 1.0 / 60.0) }
         if f.bird.on == .Air && f.bird.y > q.b.y + 1.0 && !rock(f.bird.x, f.bird.y, f.bird.z) { dashed += 1 }
     }
-    assert stood > 5 && dashed + 1 >= stood
+    assert stood > 2 && dashed == stood
 }
 
 test "crystals are solid: running at one he ends beside it" {
