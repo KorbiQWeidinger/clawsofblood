@@ -164,9 +164,7 @@ test "each form of a snake has only the attacks its record names" {
 
 /// Asks for a lunge as the game does, and returns whether it began. `lives` are who can be hit.
 fn lunge(m: Limbs, mut b: hoozap_moves.Bird, mut a: hoozap_moves.Attack, w: hoozap_moves.Wish, mut floor: Floor, lives: [hoozap_moves.Life]) -> bool {
-    let p = plan(a, slizzle_moves.BLAZE_LUNGE, b, w, lives, 0)
-    let .Some((k, room)) = m.way_of(mut p, b, mut floor, Wood {}, lives) else { return false }
-    a.start(mut b, p, k, room)
+    launch(mut a, mut b, m, slizzle_moves.BLAZE_LUNGE, mut floor, Wood {}, w, lives)
 }
 fn goes_on(mut m: Limbs, mut b: hoozap_moves.Bird, mut a: hoozap_moves.Attack, mut floor: Floor) {
     let _ = a.step(mut b, 1.0 / 60.0)
@@ -386,6 +384,53 @@ test "in the air a dash goes on where the stick points, up with the flap button 
             let up = std.f32.asin(a.way.y)
             assert up > low && up < high
             assert go < 0.1 || std.f32.cos(std.f32.atan2(a.way.x, -a.way.z) - aim) > 0.999
+        }
+    }
+}
+
+test "a fire portal is a dash like every other: its way, its price and its leaps follow the numbers, it hurts nobody, and nothing hits him inside" {
+    let of = facts(slizzle_moves.FIRE_PORTAL)
+    for form in 7..9u32 {
+        // Over the ground, then from the air: level, up with the flap button and down with the dive button.
+        for (air, flap, dive) in [(false, 0.0f32, 0.0f32), (true, 0.0, 0.0), (true, 1.0, 0.0), (true, 0.0, 1.0)] {
+            let (b, m, floor) = snake_at(form, 0.0, 0.0)
+            wait(mut m, mut b, hoozap_moves.Attack {}, hoozap_moves.Wish {}, mut floor, 0.2)
+            if air {
+                let high: f64 = if dive > 0.0 { 40.0 } else { 14.0 }
+                m.air = true
+                m.leaps = 1
+                m.snake.y += high
+                b.y += high
+            }
+            b.reserve = 100.0
+            b.stamina = 1.0
+            let a = hoozap_moves.Attack {}
+            let l = hoozap_moves.Life { x: b.x, y: b.y, z: b.z - 4.0, wide: 0.6, who: 9 }
+            let w = hoozap_moves.Wish { go: 1.0, aim: 0.0, flap, dive }
+            let free = m.free(mut floor, Wood {}, 0.0, of.reach)
+            assert launch(mut a, mut b, m, slizzle_moves.FIRE_PORTAL, mut floor, Wood {}, w, [l])
+            assert a.aimed == 0 && leaps_with(a) == air && a.far == (if air { of.reach } else { free })
+            assert if flap > 0.0 { a.way.y > 0.9 } else if dive > 0.0 { a.way.y < -0.7 } else { a.way.y == 0.0 }
+            // What leads up or goes on level in the air costs twice as much each further time.
+            assert ((1.0 - b.stamina) * 100.0 - of.cost * (if air && dive == 0.0 { 2.0 } else { 1.0 })).abs() < 0.001
+            let from = [b.x, b.y, b.z]
+            let (c, n) = (b, Limbs {})
+            n.fit(c)
+            let seen = hoozap_moves.Attack.heard(c, hoozap_moves.Heard { kind: a.kind, of: a.of, mark: a.mark, way: a.way, far: a.far, speed: a.speed, finds: a.finds })
+            let inside: u32 = 0
+            while a.time < of.windup + a.far / of.fast {
+                goes_on(mut m, mut b, mut a, mut floor)
+                let _ = seen.step(mut c, 1.0 / 60.0)
+                let _ = n.follow(mut c, seen, 1.0 / 60.0)
+                assert strike(mut a, mut l) is .Nothing && m.act.gone() == away(a)
+                if away(a) {
+                    inside += 1
+                    assert hidden(a) && m.air == air && (c.x - b.x).abs() + (c.y - b.y).abs() + (c.z - b.z).abs() < 1.5
+                }
+            }
+            assert !hidden(a) && inside >= 11
+            let gone = math.Vec3.new((b.x - from[0]).to_f32(), if air { (b.y - from[1]).to_f32() } else { 0.0 }, (b.z - from[2]).to_f32()).length()
+            assert (gone - (if air { a.far } else { a.far - slizzle_moves.SHY })).abs() < 0.3
         }
     }
 }

@@ -3,8 +3,8 @@
 /// the last firm ground. How a creature walks, climbs or swims itself is told by its own book.
 ///
 /// In every step a creature that stays on the ground first asks [[Limbs.sets_out]] what is under it and what it is to do, then
-/// moves [[Limbs.feet]] by its own rules, and then lets [[Limbs.arrives]] write what came of it into its body. The water dragons,
-/// which also swim and fly, use the single parts.
+/// moves [[Limbs.feet]] by its own rules, and then lets [[Limbs.arrives]] write what came of it into its body. Who also swims
+/// and flies uses the single parts.
 namespace play
 
 const FALLS_BY: f32 = 9.8
@@ -166,6 +166,9 @@ fn low_way(p: hoozap_moves.Plan, b: hoozap_moves.Bird, wood: Wood, lives: [hooza
 /// So far under the top of the water somebody dives, in metres, and so far he has to come up again to swim on it.
 const DIVES: [f32; 2] = [0.6, 0.25]
 
+/// Whether he swims right now, for the camera and the picture: he can by his record, and his own rules say that he is in the water.
+pub fn Limbs.swims(m: Limbs) -> bool { form_of(m.form).swim > 0.0 && m.feet.floats }
+
 /// Diving follows like flying, for everybody who swims (Korbi, 31 December 2026): under water the stick turns him and takes
 /// him up and down, he keeps swimming ahead, and nothing lifts him by itself. `under` is how deep he is below where he
 /// floats. Only who is steered by a player's stick right now dives so (`steered`, see `Wish.free`); the others, and he while the menu is open or he is paralyzed, keep saying where they want to go and float up. Returns the wish
@@ -266,18 +269,18 @@ fn Limbs.stands(m: Limbs, mut b: hoozap_moves.Bird) {
 // ---- Their dashes ----
 
 /// How a dash runs whose owner leaps along a way: when it sets off, in seconds, how fast it is, in metres a second, how high its
-/// arc is over the ground for each metre, how close it has to pass to hit, in metres, and how hard it pushes.
+/// arc is over the ground for each metre and whether it only has one there (`skims`), how close it has to pass to hit, in metres, and how hard it pushes.
 @derive(Copy)
-pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
+pub struct Dash { pub starts: f32, pub fast: f32, pub arc: f32 = 0.0, pub skims: bool = false, pub wide: f32, pub push: f32 = 0.0, pub stun: f32 = 0.0 }
 
 /// The dash of an attack by the numbers of its type, or nothing when its owner is moved by his own book, as the owls are. All of
 /// these go over the ground, or up when somebody is up there, a wall stands in the way or their owner is in the air.
 pub fn dash_of(kind: u32) -> Option<Dash> {
     let of = facts(kind)
-    if of.place == hoozap_moves.DASH && of.fast > 0.0 { .Some(Dash { starts: of.windup, fast: of.fast, arc: of.arc, wide: of.wide, push: of.push, stun: of.stun }) } else { .None }
+    if of.place == hoozap_moves.DASH && of.fast > 0.0 { .Some(Dash { starts: of.windup, fast: of.fast, arc: of.arc, skims: of.skims, wide: of.wide, push: of.push, stun: of.stun }) } else { .None }
 }
 /// Whether a dash can leave the ground. Whoever can't fly makes his way up with it, and each one costs twice as much as the last.
-pub fn lunges(kind: u32) -> bool { kind == slizzle_moves.BLAZE_LUNGE || dash_of(kind) is .Some(_) }
+pub fn lunges(kind: u32) -> bool { dash_of(kind) is .Some(_) }
 
 /// How long it takes to catch up with somebody `far` away who goes away with `away` metres a second, also before it sets off.
 fn Dash.meets(d: Dash, far: f32, away: f32, windup: f32) -> f32 {
@@ -286,10 +289,29 @@ fn Dash.meets(d: Dash, far: f32, away: f32, windup: f32) -> f32 {
 /// How long it is under way, and when it is over.
 pub fn Dash.takes(d: Dash, a: hoozap_moves.Attack) -> f32 { std.f32.clamp(a.far / d.fast, 0.20, 0.80) }
 pub fn Dash.ends(d: Dash, a: hoozap_moves.Attack) -> f32 { d.starts + d.takes(a) }
+/// Whether the attack has taken its owner out of the world right now: on his way in a dash whose facts say so.
+pub fn away(a: hoozap_moves.Attack) -> bool {
+    if !a.of.vanishes { return false }
+    let .Some(d) = dash_of(a.kind) else { return false }
+    a.time >= d.starts && a.time < d.ends(a)
+}
 priv fn Dash.part(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 { hoozap_moves.sat((time - d.starts) / d.takes(a)) }
+/// Whoever swims floats with so much of himself above the water, in units of his mesh.
+const DRY: f32 = 0.14
+/// A dash that begins deeper under water than this has no arc, in metres below where its owner floats.
+const SUNK: f32 = 0.8
+/// Whether a dash that skims goes in an arc: over the ground and the water, but not through the air, nor where it began far below the surface.
+pub fn bows(a: hoozap_moves.Attack) -> bool {
+    if leaps_with(a) { return false }
+    let biome = border.here(a.from[0], a.from[2])
+    if biome == border.VOLTWOOD { return true }
+    let s = spot(biome, a.from[0], a.from[2])
+    let f = form_of(a.form)
+    s.kind != rules.WATERY || a.from[1].to_f32() - f.unit * f.soles > s.top() - f.unit * (f.soles - DRY) - SUNK
+}
 /// How high the arc is there. The steeper it leads up, the less of one it has.
 fn Dash.over(d: Dash, a: hoozap_moves.Attack, time: f32) -> f32 {
-    if a.kind == puddrake_moves.WAVE_DASH && !bows(a) { return 0.0 }
+    if d.skims && !bows(a) { return 0.0 }
     let s = d.part(a, time)
     4.0 * d.arc * a.far * level(a.way) * s * (1.0 - s)
 }

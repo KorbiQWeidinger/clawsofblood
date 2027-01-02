@@ -9,9 +9,10 @@
  *  `lead: 0` when that sound begins with its blow. `gone` is the shader of its departure when it is beaten and `dust` how many
  *  particles that has: 300 is the Hoozap's, its own would be one of `Plugs.shader`. */
 type Way = { sparks: number; count: number; threads: number; many: number; call: string; sky?: false; strike?: string; lead?: 0; gone: number; dust: number };
-/** What the page gives a plugged creature to draw with: `shader` is the text of one of its own, by its own count, `room`
- *  memory in the game's module, and `dye` the numbers of somebody's colours in one of the forms. */
-type PlugTools = { gl: WebGL2RenderingContext; x: PlayModule; program(vertex: string, fragment: string): Paint; shader(n: number): string; room<A>(bytes: number): At<A>; dye(seed: number, form: number): Float32Array };
+/** What the page gives a plugged creature to draw with: `shader` is the text of one of its own, by its own count, `scene`
+ *  makes a fragment shader whose colours are painted fit the game's picture (`SCENE_F` in play/flames.blood; its uniform `scene` is 1),
+ *  `room` memory in the game's module, and `dye` the numbers of somebody's colours in one of the forms. */
+type PlugTools = { gl: WebGL2RenderingContext; x: PlayModule; program(vertex: string, fragment: string): Paint; shader(n: number): string; scene(fragment: string): string; room<A>(bytes: number): At<A>; dye(seed: number, form: number): Float32Array };
 /** One picture: the flight, the wild ones and the other players to ask the game about, the player's number, the lens from
  *  the camera on, the clock and the height of the picture in points. */
 type PlugFrame = { id: bigint; flock: bigint; others: bigint; me: number; lens: Float32Array; clock: number; high: number };
@@ -36,9 +37,10 @@ type Plug = {
 const Plugs = (() => {
   const all: Plug[] = [];
   return {
+    /** In the order of their numbers: so they are drawn, whatever their folders are called. */
     all,
     /** The number `play_shader` knows one of a family's own shaders by, see `PLUGGED` in play/look.blood. */
     shader: (family: number, n: number) => { if (n < 0 || n > 15) throw Error('a plug has sixteen shaders'); return 1000 + 16 * family + n; },
-    add(p: Plug) { all.push(p); Object.assign(CRIES, p.cries); },
+    add(p: Plug) { all.push(p); all.sort((a, b) => a.family - b.family); Object.assign(CRIES, p.cries); },
   };
 })();

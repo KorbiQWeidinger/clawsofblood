@@ -1,0 +1,52 @@
+/// How a dash moves the snake, whichever one it is: the numbers of its type in `rules.Facts` say how fast, how far and when, and
+/// this file is the only one that reads them for that. What a dash looks like stands in its own file.
+///
+/// Over the ground water and walls stop it. It can also leap: up at somebody in the air, down at somebody below, or simply up, and
+/// again from the air. How far, and what each further leap costs, the caller sees to. After a leap the snake falls.
+namespace slizzle_moves
+
+/// How fast it still is at the end of a leap, in metres a second.
+pub const LEAP_ON: f32 = 7.0
+
+/// Begins dash `kind` as a leap of `far` metres along `way`.
+pub fn Attack.leap(before: Attack, kind: u32, s: Snake, way: math.Vec3, far: f32) -> Attack {
+    Attack { kind, mark: before.mark + 1, from: [s.x, s.y, s.z], mouth: s.mouth(), yaw: std.f32.atan2(way.x, way.z), far, leaps: true, way, middle: body(s.stage).middle(), at: [s.x + (way.x * far).to_f64(), s.y + (way.y * far).to_f64(), s.z + (way.z * far).to_f64()] }
+}
+
+/// When it is over, in seconds since it began: the further, the later.
+pub fn Attack.ends(a: Attack) -> f32 { let f = facts(a.kind); f.windup + std.f32.clamp(a.far / f.fast, 0.20, 0.80) }
+/// How much of its way it has made `t` seconds after it began.
+fn Attack.dashed(a: Attack, t: f32) -> f32 { let f = facts(a.kind); sat((t - f.windup) / std.f32.clamp(a.far / f.fast, 0.20, 0.80)) }
+/// How long its way is: over the ground it stops a little before whatever ends it.
+fn Attack.whole(a: Attack) -> f32 { if a.leaps { a.far } else { std.f32.max(0.0, a.far - SHY) } }
+/// Which way it goes, one metre long.
+fn Attack.line(a: Attack) -> math.Vec3 {
+    if a.leaps { return a.way }
+    let (sn, cs) = std.f32.sin_cos(a.yaw)
+    math.Vec3.new(sn, 0.0, cs)
+}
+
+/// Whether a leap still carries it.
+pub fn Attack.carries(a: Attack) -> bool { a.leaps && a.time < a.ends() }
+/// Whether it is out of the world right now: on its way in a dash that says so in its facts.
+pub fn Attack.gone(a: Attack) -> bool { a.kind != 0 && facts(a.kind).vanishes && a.time >= facts(a.kind).windup && a.time < a.ends() }
+
+fn Attack.dash_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
+    let f = facts(a.kind)
+    if a.leaps && was >= a.ends() {
+        s.speed *= 1.0 - ease(9.0, a.time - was)
+        return
+    }
+    s.wind = mix(s.wind, 0.35, 0.2)
+    if !a.leaps {
+        s.slide(a.whole() * (a.dashed(a.time) - a.dashed(was)), near.ground)
+        s.speed = if a.time < f.windup { 0.0 } else { form(s.stage).run * 0.5 * (1.0 - smooth(f.busy - 0.30, f.busy, a.time)) }
+        return
+    }
+    let on = (a.dashed(a.time) - a.dashed(was)) * a.far
+    // Even whoever lay coiled up is stretched out by it.
+    s.out += (1.0 - s.out) * ease(12.0, a.time - was)
+    s.pitch = mix(s.pitch, std.f32.asin(std.f32.clamp(a.way.y, -0.99, 0.99)), ease(15.0, a.time - was))
+    if on > 0.0 { s.fly(a.way.scale(on), 0.0, [-1.0e6; 24]) }
+    s.speed = if a.time < f.windup { 0.0 } else { std.f32.max(LEAP_ON * std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.2) }
+}

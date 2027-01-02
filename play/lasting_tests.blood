@@ -7,6 +7,13 @@ priv fn after(kind: u32, time: f32, n: u64) -> hoozap_moves.Attack {
 }
 const HERE: hoozap_moves.Bird = hoozap_moves.Bird { x: 0.0, y: 60.0, z: 0.0 }
 
+/// The creatures of these attacks are not in the game yet, so the test of all attacks in the game does not find them.
+test "what the attacks of the ice wolf and the mantis leave keeps to its limits" {
+    for kind in [flurrup_moves.SHARD_RING, flurrup_moves.WHITEOUT, flurrup_moves.FROST_HOWL, preysicle_moves.DECOY_STEP, preysicle_moves.CLEAR_ICE, preysicle_moves.FROST_FAN] {
+        assert rules.unfit(rules.Facts { after: after(kind, 0.0, 1).of.after, ..hoozap_moves.facts(hoozap_moves.SHOCK) }) == ""
+    }
+}
+
 test "a guard halves every hit as long as it stands, at any frame rate and whatever he does meanwhile" {
     for rate in [20.0f32, 60.0, 144.0] {
         let f = Fighter { who: 3 }
@@ -83,9 +90,9 @@ test "hiding ends by itself, and what comes out of it takes more" {
             if (t - w).abs() > 0.02 && (t - w - lasts).abs() > 0.02 { assert f.lasting.hides() == (t > w && t < w + lasts) }
             let wolf = kind == flurrup_moves.WHITEOUT
             let on = f.lasting.hides()
-            assert f.lasting.ambush(kind) == 1.0
-            assert f.lasting.ambush(preysicle_moves.TWIN_SCYTHES) == (if !on { 1.0 } else if wolf { 1.4 } else { 1.5f32 })
-            assert f.lasting.ambush(hoozap_moves.VOLLEY) == (if on && wolf { 1.4 } else { 1.0f32 })
+            assert f.lasting.ambush(after(kind, 0.0, 2)) == 1.0
+            assert f.lasting.ambush(after(preysicle_moves.TWIN_SCYTHES, 0.0, 2)) == (if !on { 1.0 } else if wolf { 1.4 } else { 1.5f32 })
+            assert f.lasting.ambush(after(hoozap_moves.VOLLEY, 0.0, 2)) == (if on && wolf { 1.4 } else { 1.0f32 })
         }
     }
 }

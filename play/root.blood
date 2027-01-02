@@ -129,7 +129,7 @@ priv fn Flight.begin(mut f: Flight, kind: u32, wish: hoozap_moves.Wish) {
         f.calm = std.f32.min(f.calm, 0.0)
         f.deeds.push(told_attack(f.strikes.now))
         // The others work this out by themselves.
-        f.strikes.now.might *= f.me.lasting.ambush(kind)
+        f.strikes.now.might *= f.me.lasting.ambush(f.strikes.now)
         // Without others nobody asks for them.
         if f.deeds.len() > 20 { let _ = f.deeds.try_remove(0) }
     }
@@ -328,7 +328,6 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
             // While an attack holds him it moves him. What is left of the time he flies.
             let fly = f.strikes.step(mut f.bird, d)
             f.me.rises(f.strikes.now)
-            let side = f.limbs.act.through
             f.limbs.climbs = true
             if fly > 0.0 {
                 let quick = f.bird.swift
@@ -336,8 +335,6 @@ pub fn fly(id: u64, turn: f32, climb: f32, flap: f32, dive: f32, look_x: f32, lo
                 f.limbs.step(mut f.bird, f.strikes.now, f.wish, near, mut f.floor, f.wood, fly)
                 f.bird.swift = quick
             }
-            // Through the portal the camera comes a moment later.
-            if f.limbs.act.through && !side { f.strikes.now.ahead = f.strikes.now.way.scale(f.strikes.now.far) }
             for i in 0..f.crystals.len() {
                 f.crystals[i].step(d)
                 let done = strike_all(mut f.strikes, mut f.crystals[i].life)
@@ -1541,7 +1538,7 @@ pub fn root(flag: u32) -> u32 {
     let f = wild_open()
     let k = kept_open(wide, 0, 0)
     let wild = wild_step(f, 0, 0.0, 0.0, 0.0) + wild_clear(f, seeds) + wild_asks(f, mut wide) + wild_wood(f, 0, wide) + wild_see(f, 0, 1.0, mut nums, mut seeds) + wild_fallen(f, mut wide) + wild_nests(f, wide) + wild_nesting(0.0, 0.0, 1.0) + wild_eggs(f, 0, mut nums, mut seeds) + wild_homes(f, 0, mut nums, mut seeds) + wild_nest(f, 0, 0.0, mut wide)
-    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0, 0.0) + kept_bill(wide, wide, 0.0).to_u32() + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide) + limbs(0, 0, 0, 0, mut nums) + fires(0, 0, 0, 0, mut nums, mut seeds) + waters(0, 0, 0, 0, mut nums, mut seeds)
+    let kept = wild_put(f, 0, 1, 1, 0.0, 0.0, 0.0, 0.0) + kept_beat(k, 0, 1, 1, 0, 0.0) + kept_lose(k, nums, 0.0).to_u32() + kept_spend(k, 0) + kept_fair(wide, wide, 0.0, 0.0) + kept_bill(wide, wide, 0.0).to_u32() + kept_state(k, 0, mut nums) + reserve(0, 100.0, 8.0, 60.0, 1.0) + wild_near(f, 1.0) + kept_wear(k, 0, 1) + kept_level(k, 0) + kept_note(k, mut wide) + limbs(0, 0, 0, 0, mut nums) + fires(0, 0, 0, 0, mut nums, mut seeds)
     let id = start(0.0, 0.0, 0.0, 0.0, 1.0)
     let three: [u32; 1] = [0]
     let all = others()

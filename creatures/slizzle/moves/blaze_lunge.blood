@@ -1,49 +1,13 @@
-/// Blaze Lunge: it draws itself together and shoots forward, wrapped in fire. Over the ground water stops it, and the ground
-/// burns where it has been. It can also leap: up at somebody in the air, down at somebody below, or simply up, and again from
-/// the air. How far, and what each further leap costs, the caller sees to. After a leap it falls.
+/// Blaze Lunge: it draws itself together and shoots forward, wrapped in fire, and the ground burns where it has been. How it
+/// moves is in dash.blood, as for every dash.
 namespace slizzle_moves
 
 pub const LUNGE_FACTS: rules.Facts = rules.Facts { number: BLAZE_LUNGE, key: "blaze-lunge", name: "Blaze Lunge", place: rules.DASH, element: rules.FIRE, cost: 0.28, hurt: 25, reach: 9.0, windup: 0.24, busy: 0.80, lasts: 2.1, fast: 26.0, wide: 0.45 }
 /// How long it is on its way, in seconds.
 const LUNGE_LASTS: f32 = 0.34
 
-/// How much of its way it has made: it leaves at once and slows down at the end.
-/// How long it is under way, as every dash: the further, the longer. And how much of its way it has made.
-priv fn Attack.lunge_takes(a: Attack) -> f32 { std.f32.clamp(a.far / LUNGE_FACTS.fast, 0.20, 0.80) }
-priv fn Attack.lunged(a: Attack, t: f32) -> f32 { sat((t - LUNGE_FACTS.windup) / a.lunge_takes()) }
-
-/// The same through the air, where it keeps some of its speed for the time after that.
+/// A leap is lit for so long, in seconds.
 const LEAP_LASTS: f32 = 0.36
-/// How fast it still is at the end of a leap, in metres a second.
-pub const LEAP_ON: f32 = 7.0
-
-/// Begins a leap of `far` metres along `way`.
-pub fn Attack.leap(before: Attack, s: Snake, way: math.Vec3, far: f32) -> Attack {
-    Attack { kind: BLAZE_LUNGE, mark: before.mark + 1, from: [s.x, s.y, s.z], mouth: s.mouth(), yaw: std.f32.atan2(way.x, way.z), far, leaps: true, way, middle: body(s.stage).middle(), at: [s.x + (way.x * far).to_f64(), s.y + (way.y * far).to_f64(), s.z + (way.z * far).to_f64()] }
-}
-/// Whether the leap still carries it.
-pub fn Attack.carries(a: Attack) -> bool { a.leaps && a.kind == BLAZE_LUNGE && a.time < LUNGE_FACTS.windup + a.lunge_takes() }
-
-pub fn Attack.lunge_step(mut a: Attack, mut s: Snake, near: Around, was: f32) {
-    if a.leaps {
-        if !a.carries() && was >= LUNGE_FACTS.windup + a.lunge_takes() {
-            s.speed *= 1.0 - ease(9.0, a.time - was)
-            return
-        }
-        let on = std.f32.max(0.0, a.lunged(a.time) - a.lunged(was)) * a.far
-        // Even whoever lay coiled up is stretched out by it.
-        s.out += (1.0 - s.out) * ease(12.0, a.time - was)
-        s.pitch = mix(s.pitch, std.f32.asin(std.f32.clamp(a.way.y, -0.99, 0.99)), ease(15.0, a.time - was))
-        if on > 0.0 { s.fly(a.way.scale(on), 0.0, [-1.0e6; 24]) }
-        s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { std.f32.max(LEAP_ON * std.f32.sqrt(a.way.x * a.way.x + a.way.z * a.way.z), 0.2) }
-        s.wind = mix(s.wind, 0.35, 0.2)
-        return
-    }
-    let d = std.f32.max(0.0, a.far - SHY) * (a.lunged(a.time) - a.lunged(was))
-    s.slide(d, near.ground)
-    s.speed = if a.time < LUNGE_FACTS.windup { 0.0 } else { form(s.stage).run * 0.5 * (1.0 - smooth(0.5, 0.8, a.time)) }
-    s.wind = mix(s.wind, 0.35, 0.2)
-}
 
 /// It hits whoever its head passes.
 pub fn Attack.lunge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 {
@@ -52,16 +16,16 @@ pub fn Attack.lunge_touch(a: Attack, was: f32, at: [f64; 3], girth: f32) -> f32 
         let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), (at[1] - a.from[1]).to_f32() - a.middle, (at[2] - a.from[2]).to_f32())
         let on = to.dot(a.way)
         let off = to.sub(a.way.scale(on)).length()
-        return if off < girth + 0.55 && on > -girth && just(a.far * a.lunged(was) - 0.0001, a.far * a.lunged(a.time), std.f32.max(on - 0.6 - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
+        return if off < girth + 0.55 && on > -girth && just(a.far * a.dashed(was) - 0.0001, a.far * a.dashed(a.time), std.f32.max(on - 0.6 - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
     }
     let (sn, cs) = std.f32.sin_cos(a.yaw)
     let x = (at[0] - a.from[0]).to_f32()
     let z = (at[2] - a.from[2]).to_f32()
     let along = x * sn + z * cs - 0.6
     let aside = (x * cs - z * sn).abs()
-    let whole = std.f32.max(0.0, a.far - SHY)
+    let whole = a.whole()
     let y = (at[1] - a.from[1]).to_f32().abs()
-    if aside < girth + 0.45 && y < girth + 1.2 && along > -girth && just(whole * a.lunged(was) - 0.0001, whole * a.lunged(a.time), std.f32.max(along - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
+    if aside < girth + 0.45 && y < girth + 1.2 && along > -girth && just(whole * a.dashed(was) - 0.0001, whole * a.dashed(a.time), std.f32.max(along - girth, 0.0)) && a.time > LUNGE_FACTS.windup { 1.0 } else { 0.0 }
 }
 
 pub fn lunge_pose(t: f32) -> Posture {
@@ -74,8 +38,8 @@ pub fn Attack.lunge_show(a: Attack, s: Snake, mut l: Lights) {
     let t = a.time
     let size = mix(0.55, 1.15, body(s.stage).rest - 0.6)
     if a.leaps { return a.leap_show(s, size, mut l) }
-    let whole = std.f32.max(0.0, a.far - SHY)
-    let gone = whole * a.lunged(t)
+    let whole = a.whole()
+    let gone = whole * a.dashed(t)
     if gone < 0.05 { return }
     let (sn, cs) = std.f32.sin_cos(a.yaw)
     // Where it burns: from where it left to where it is, and the oldest flames go out first.

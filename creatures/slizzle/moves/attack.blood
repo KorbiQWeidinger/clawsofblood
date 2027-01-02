@@ -2,7 +2,7 @@
 /// it is drawn with. Each attack answers these in a file of its own.
 ///
 /// An attack knows nothing of the world. The caller says where its target is and how far the way is free, and lets it hurt
-/// whoever `touch` says. For the portal it is told first where the snake would come out, see fire_portal.blood.
+/// whoever `touch` says. How a dash moves the snake is in dash.blood.
 namespace slizzle_moves
 
 @derive(Copy)
@@ -20,19 +20,16 @@ pub struct Attack {
     pub at: [f64; 3] = [0.0; 3]
     /// How far it carries the snake or its fire, in metres.
     pub far: f32 = 0.0
-    /// The portal: how far away the snake comes out, and whether it stands on that side already.
-    pub by: [f64; 3] = [0.0; 3]
-    pub through: bool = false
     /// Whether it goes past its target, so that `at` is a place beside him.
     pub past: bool = false
     /// When it arrives, in seconds since it began, if whoever began it knows: the game tells it by the rules of its type.
     pub due: f32 = -1.0
-    /// The lunge: whether it leaves the ground, and then its way through the air, one metre long.
+    /// A dash: whether it leaves the ground, and then its way through the air, one metre long.
     pub leaps: bool = false
     pub way: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 1.0 }
     /// How far above its feet the middle of the snake is, which goes along that way.
     pub middle: f32 = 0.0
-    /// How high the ground under its target is, if the caller knows.
+    /// How high the ground is under its target, or where a dash comes out, if the caller knows.
     pub ground: Option<f64> = .None
 }
 
@@ -77,7 +74,7 @@ pub fn Attack.foot(a: Attack) -> [f64; 3] {
     [a.at[0], if a.at[1] < a.from[1] - 1.0 { a.at[1] - 0.6 } else { a.from[1] }, a.at[2]]
 }
 
-/// Begins attack `kind` at a target in the middle `at`. `free` is how far the way toward it is free: only the lunge needs it.
+/// Begins attack `kind` at a target in the middle `at`. `free` is how far the way toward it is free: only a dash needs it.
 pub fn Attack.begin(before: Attack, kind: u32, s: Snake, at: [f64; 3], free: f32) -> Attack {
     let dx = (at[0] - s.x).to_f32()
     let dz = (at[2] - s.z).to_f32()
@@ -106,17 +103,15 @@ pub fn Attack.step(mut a: Attack, mut s: Snake, near: Around, dt: f32) {
     // It turns to its target before anything leaves it.
     if was < facts(a.kind).windup { s.yaw = round_turn(s.yaw + round_turn(a.yaw - s.yaw) * ease(16.0, dt)) }
     s.spin = 0.0
-    match a.kind {
-        BLAZE_LUNGE => a.lunge_step(mut s, near, was),
-        FIRE_PORTAL => a.portal_step(mut s, near, was),
-        _ => {
-            s.speed = s.speed * (1.0 - ease(9.0, dt))
-            s.slide(std.f32.min(s.speed * dt, std.f32.max(0.0, near.free[1] - SHY)), near.ground)
-            // It stays as it lies: attacks are too short to coil up in.
-            s.still = std.f32.min(s.still, if s.out > 0.5 { 0.5 } else { 9.0 })
-        },
+    if facts(a.kind).place == rules.DASH {
+        a.dash_step(mut s, near, was)
+        s.still = 0.0
+    } else {
+        s.speed = s.speed * (1.0 - ease(9.0, dt))
+        s.slide(std.f32.min(s.speed * dt, std.f32.max(0.0, near.free[1] - SHY)), near.ground)
+        // It stays as it lies: attacks are too short to coil up in.
+        s.still = std.f32.min(s.still, if s.out > 0.5 { 0.5 } else { 9.0 })
     }
-    if a.kind == BLAZE_LUNGE || a.kind == FIRE_PORTAL { s.still = 0.0 }
     if !flies { s.settle(near.ground, dt) }
 }
 

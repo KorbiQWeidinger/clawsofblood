@@ -10,7 +10,7 @@ const SHORE: u32 = 3
 
 /// What `see` writes: where the snake is and which way it looks; how its veins glow and how far its eyes are shut; where the
 /// camera looks and how many metres wide the picture has to be; the speed; whether there is a second picture of the
-/// snake and how far away; the stone and how it was hit; how hilly the land is and whether there is water; how many lights;
+/// snake, and three zeros; the stone and how it was hit; how hilly the land is and whether there is water; how many lights;
 /// how much the stone was hurt, and the attack whose sound begins now.
 /// Then the pose, the plane for the second picture, and the lights.
 const SEEN: u64 = 28 + 108 + 4 + 144
@@ -116,16 +116,11 @@ priv fn Show.fight(mut s: Show, dt: f32) {
     if s.next > 0.0 { return }
     s.next = facts(s.which).lasts + (if portal { 3.2 } else { 1.7f32 })
     let which = s.which
-    if portal {
-        let far = body(s.snake.stage).portal
-        if s.snake.may_pass(s.snake.yaw, far, { x, z => ground_of(which, x, z) }) is .Some(high) { s.attack = s.attack.open(s.snake, s.snake.yaw, far, high) }
-        return
-    }
     let free = clear(s.snake, s.snake.yaw, facts(which).reach, { x, z => ground_of(which, x, z) })
-    // The lunge goes past the stone, everything else straight at it.
+    // A dash goes past the stone, everything else straight at it.
     let (away, _, _) = setting(which, s.snake.stage)
     let way = s.snake.way()
-    let at = if which == BLAZE_LUNGE { [s.snake.x + (way.x * away).to_f64(), s.snake.y + 0.6, s.snake.z + (way.z * away).to_f64()] } else { [s.stone.at[0], s.stone.at[1] + 0.40 + 0.25 * s.snake.stage.to_f64(), s.stone.at[2]] }
+    let at = if facts(which).place == rules.DASH { [s.snake.x + (way.x * away).to_f64(), s.snake.y + 0.6, s.snake.z + (way.z * away).to_f64()] } else { [s.stone.at[0], s.stone.at[1] + 0.40 + 0.25 * s.snake.stage.to_f64(), s.stone.at[2]] }
     s.attack = s.attack.begin(which, s.snake, at, free)
 }
 
@@ -202,11 +197,9 @@ pub fn see(id: u64, mut out: [f32]) -> u32 {
     let n = s.snake
     let (_, _, wide) = setting(s.which, n.stage)
     let a = s.attack
-    let twin = a.kind == FIRE_PORTAL && a.on() && a.time > PORTAL_FACTS.windup
-    let side: f64 = if a.through { -1.0 } else { 1.0 }
     let blaze = a.posture().blaze
     let some: [f32; 28] = [n.x.to_f32(), n.y.to_f32(), n.z.to_f32(), n.yaw, blaze, 0.0, s.focus[0].to_f32(), s.focus[1].to_f32(), s.focus[2].to_f32(), wide, n.speed
-        if twin { 1.0 } else { 0.0 }, (a.by[0] * side).to_f32(), (a.by[1] * side).to_f32(), (a.by[2] * side).to_f32()
+        if a.gone() { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0
         if s.stone.there { 1.0 } else { 0.0 }, s.stone.at[0].to_f32(), s.stone.at[1].to_f32(), s.stone.at[2].to_f32(), s.stone.since, s.stone.last
         if s.which == HILL { 1.0 } else { 0.0 }, if s.which == SHORE { 1.0 } else { 0.0 }, 0.0, s.stone.hurt, s.cry.to_f32(), 0.0, 0.0]
     for i in 0..28 { out[i] = some[i] }

@@ -2,9 +2,9 @@
 /// fire of its attacks. Both come from the snakes' own rules in creatures/slizzle/moves.
 namespace play
 
-/// Numbers of [[limbs]]: the pose of all joints; then 1 while it is half through its portal, how far away the other half is in
-/// its own axes, and the plane where that one begins; and how brightly its own fire burns.
-pub const LIMBS: u64 = 117
+/// Numbers of [[limbs]]: the pose of all joints; then 1 while it is on its way through its portal and so drawn
+/// twice, and the plane that cuts off the second picture; and how brightly its own fire burns.
+pub const LIMBS: u64 = 114
 const POSE: u64 = 108
 
 /// Those of the player with `who` 0, of wild one `who`, or of the other player who has this number in a fight. Returns 0 when
@@ -33,12 +33,9 @@ pub fn limbs(id: u64, flock: u64, people: u64, who: u32, mut out: [f32]) -> u32 
     pose[6] += 0.45 * shakes
     pose[7] += 1.0 * shakes
     for i in 0..POSE { out[i] = pose[i] }
-    let twin = a.kind == slizzle_moves.FIRE_PORTAL && a.on() && a.time > slizzle_moves.PORTAL_FACTS.windup
-    let side: f64 = if a.through { -1.0 } else { 1.0 }
-    let by = s.seen([s.x + a.by[0] * side, s.y + a.by[1] * side, s.z + a.by[2] * side])
     let plane = a.plane(s, true)
-    let more = [if twin { 1.0 } else { 0.0f32 }, by.x, by.y, by.z, plane[0], plane[1], plane[2], plane[3], a.posture().blaze]
-    for i in 0..9 { out[POSE + i] = more[i] }
+    let more = [if a.gone() { 1.0 } else { 0.0f32 }, plane[0], plane[1], plane[2], plane[3], a.posture().blaze]
+    for i in 0..6 { out[POSE + i] = more[i] }
     1
 }
 

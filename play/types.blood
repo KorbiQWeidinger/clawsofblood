@@ -41,7 +41,6 @@ pub fn struck_at(a: hoozap_moves.Attack) -> [f64; 3] {
 
 /// Where a shot or a blow leaves its owner: his mouth, if his family tells where that is.
 pub fn leaves(a: hoozap_moves.Attack) -> [f64; 3] { (kin(rules.family_of_attack(a.kind)).leaves)(a) }
-fn leaves_dragon(a: hoozap_moves.Attack) -> [f64; 3] { wave(a).from }
 fn leaves_snake(a: hoozap_moves.Attack) -> [f64; 3] { snake_of(a, 1.0).mouth() }
 
 /// Whether `l` is within `wide` of the place `at`: all around it, or over the ground up to `tall` above it.
@@ -132,9 +131,12 @@ priv fn blow(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_mov
     l.lose(std.f32.round((of.hurt * n.to_i32()).to_f32() / of.parts.to_f32() * a.force(l)).to_i32(), pushes(a, at, l), of.stun)
 }
 
+/// Whether it is a wave: a blow in one part that travels over the ground or the water and is as tall as its numbers say. It tells in
+/// `Attack.far` how high above that it began, counted from `LEVEL`.
+pub fn rolls(of: hoozap_moves.Numbers) -> bool { of.place == hoozap_moves.BLOW && of.fast > 0.0 && of.parts == 1 && of.tall > 0.0 }
+
 /// Whether the front of a blow that travels toward `at` has come by `l` in the last step: it is `wide` broad to each side, runs
-/// as far as it reaches, and is as tall as its numbers say above the ground or the water below its owner. One that is tall
-/// tells in `Attack.far` how high above that it began, counted from `LEVEL`.
+/// as far as it reaches, and is as tall as its numbers say above the ground or the water below its owner, see [[rolls]].
 priv fn passed(a: hoozap_moves.Attack, at: [f64; 3], l: hoozap_moves.Life) -> bool {
     let of = a.of
     let to = math.Vec3.new((at[0] - a.from[0]).to_f32(), if of.tall > 0.0 { 0.0 } else { (at[1] - a.from[1]).to_f32() }, (at[2] - a.from[2]).to_f32())
@@ -223,3 +225,19 @@ pub fn deal(mut a: hoozap_moves.Attack, mut l: hoozap_moves.Life) -> hoozap_move
 }
 /// Whether the moment `at` lies in what has just passed.
 priv fn came(was: f32, now: f32, at: f32) -> bool { was < at && now >= at }
+
+// ---- A wave that rolls, told between players ----
+
+/// A wave that rolls (see [[rolls]]) tells in `Attack.far` how high above the ground or the water it began, counted from this.
+const LEVEL: f32 = 10.0
+/// So many metres somebody else's height may differ from what he tells.
+const OFFSET: f32 = 8.0
+
+/// How high the soles of `b` are above the ground or the water.
+fn above_all(b: hoozap_moves.Bird) -> f32 { (b.y - b.body().stand().to_f64()).to_f32() - std.f32.max(under(b.x, b.y + 0.5, b.z), SEA) }
+
+/// The `far` that `b` can tell on this device of a wave that reaches `reach` metres, see [[rolls]]. News are late, so it may be off by some metres.
+pub fn honest(b: hoozap_moves.Bird, far: f32, reach: f32) -> f32 {
+    let mine = LEVEL + above_all(b)
+    if (mine - far).abs() < OFFSET { far } else { std.f32.clamp(mine, 0.0, reach) }
+}
