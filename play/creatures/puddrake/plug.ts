@@ -20,6 +20,8 @@ Plugs.add({
   breaks: 'dragon.ring-wave',
   // `BURSTS` in creatures/evolutions/wavern.blood and `FALLS` in tsunagon.blood.
   evolves: { 3: { step: 2, strike: [5, 'dragon.ring-wave'] }, 4: { step: 3, strike: [5.3, 'dragon.tsunami'] } },
+  // Over the fire and below the lightning.
+  layer: 1,
   // The water of all dragons lies over the picture. Its shader counts places from the soles of whoever throws it.
   attacks({ gl, x, program, shader, scene, room, dye }) {
     const POUR = 21, MOST = 12, at = room<Float32Array>(MOST * POUR * 4), whoseAt = room<Uint32Array>(MOST * 4), none = gl.createVertexArray();

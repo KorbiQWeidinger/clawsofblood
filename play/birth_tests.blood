@@ -2,25 +2,23 @@
 namespace play
 
 test "every line in the game has its entrance, and there are no others" {
-    let text: [u8; 8192] = [0; 8192]
-    for id in 200u32..202 { assert shader_text(id, mut text) > 500 }
-    assert shader_text(202, mut text) == 0
-    // A plugged creature brings its own, by its own count.
+    // Plugged creatures bring their own, by their own count: after the last one there is nothing.
     let long: [u8; 65536] = [0; 65536]
-    for n in 0u32..4 { assert shader_text(PLUGGED + 16 * LYNXES + n, mut long) > 500 }
-    assert shader_text(PLUGGED + 16 * LYNXES + 4, mut long) == 0
-    for n in 0u32..5 { assert shader_text(PLUGGED + 16 * DRAGONS + n, mut long) > 500 }
-    assert shader_text(PLUGGED + 16 * DRAGONS + 5, mut long) == 0
-    for n in 0u32..2 {
-        let (dragon, lynx) = ((kin(DRAGONS).shader)(n + 2), (kin(LYNXES).shader)(n + 2))
-        assert entrance(n) != dragon && entrance(n) != lynx && dragon != lynx
+    for (family, many) in [(DRAGONS, 5u32), (SNAKES, 5), (LYNXES, 4)] {
+        for n in 0..many { assert shader_text(PLUGGED + 16 * family + n, mut long) > 500 }
+        assert shader_text(PLUGGED + 16 * family + many, mut long) == 0
     }
+    for n in 0u32..2 {
+        let (dragon, snake, lynx) = ((kin(DRAGONS).shader)(n + 2), (kin(SNAKES).shader)(n + 2), (kin(LYNXES).shader)(n + 2))
+        assert snake != dragon && snake != lynx && dragon != lynx
+    }
+    assert shader_text(200, mut long) == 0
 }
 
 test "every line in the game has its departure, and they differ" {
     let text: [u8; 8192] = [0; 8192]
-    for id in 300u32..302 { assert shader_text(id, mut text) > 500 }
-    assert shader_text(302, mut text) == 0
-    let dragon = (kin(DRAGONS).shader)(4)
-    assert departure(0) != departure(1) && departure(0) != dragon && departure(1) != dragon
+    assert shader_text(300, mut text) > 500
+    assert shader_text(301, mut text) == 0
+    let (dragon, snake) = ((kin(DRAGONS).shader)(4), (kin(SNAKES).shader)(4))
+    assert departure(0) != snake && departure(0) != dragon && snake != dragon
 }

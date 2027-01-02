@@ -13,17 +13,12 @@ const Forms = (() => {
     { key: 'hoozap', name: 'Hoozap', level: 1, unit: .30, large: 1, from: 'hoozap', stage: 0, soles: 1.36, sizes: [98000, 25000, 9000] },
     { key: 'hoovolt', name: 'Hoovolt', level: 15, unit: .34, large: 1.33, from: 'hoovolt', stage: 0, soles: 2.06, sizes: [105000, 27000, 10700] },
     { key: 'thunderhoo', name: 'Thunderhoo', level: 40, unit: .56, large: 1.96, from: 'thunderhoo', stage: 0, soles: 1.29, sizes: [128000, 39500, 15800], veil: true },
-    undefined, undefined, undefined, // Family 1 is plugged in.
-    { key: 'slizzle', name: 'Slizzle', level: 1, unit: 1, large: .95, from: 'slizzle', stage: 0, soles: 0, sizes: [39000, 10000, 4000], veil: true, walks: true },
-    { key: 'scorchiss', name: 'Scorchiss', level: 15, unit: 1, large: 1.26, from: 'slizzle', stage: 1, soles: 0, sizes: [41000, 10500, 4200], veil: true, walks: true },
-    { key: 'infernaconda', name: 'Infernaconda', level: 40, unit: 1, large: 1.86, from: 'slizzle', stage: 2, soles: 0, sizes: [50000, 12500, 5000], veil: true, walks: true },
   ];
   const LOOKS: Record<string, SpeciesLooks> = {
     hoozap: LOOK_NAMES.map((name, i) => ({ name, rarity: rarityOf(i) })),
-    slizzle: [['Ember', 0], ['Amber', 1], ['Violet', 1], ['Black with blue fire', 2], ['White and gold', 3]].map(([name, rarity]) => ({ name: String(name), rarity: Number(rarity) })),
   };
   /** The type of each species, as in play/families.blood. Its name and blood are `Look`'s. */
-  const ELEMENT: Record<number, number> = { 0: 1, 2: 3 };
+  const ELEMENT: Record<number, number> = { 0: 1 };
   // The plugged creatures bring their own, see plugs.ts. A family that is not in the game leaves three empty places.
   for (const p of Plugs.all) { for (let i = 0; i < EACH; i++) ALL[p.family * EACH + i] = p.forms[i]; LOOKS[p.forms[0].key] = p.looks; ELEMENT[p.family] = p.element; }
   for (let i = 0; i < ALL.length; i++) ALL[i] ??= undefined;

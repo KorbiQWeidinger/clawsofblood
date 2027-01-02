@@ -3,8 +3,7 @@
 ///
 /// A plugged creature has its row and what is its own of what the row points to in its folder, play/creatures/<name>/game.blood.
 /// It is named only where it is registered: in package.blood, in families.blood, and here by one line in `kin` and one entry
-/// in `Bodies`. The snakes are older than that;
-/// their row stands here and a few places still name them for their long body (`trail`, `trails`, `tail_of`).
+/// in `Bodies`.
 ///
 /// A new family: its number, `form_of`, `known` and its home in families.blood (the helper reads that file, which may not know
 /// the land), and its line and entry here. The test "every family of the game has a complete row in the one list" fails until
@@ -22,10 +21,29 @@ pub struct Gait {
     /// Moves him, see [[Limbs.step]], and follows another player, see [[Limbs.follow]].
     pub step: fn(mut Limbs, mut hoozap_moves.Bird, hoozap_moves.Attack, hoozap_moves.Wish, mut Floor, Wood, f32)
     pub follow: fn(mut Limbs, mut hoozap_moves.Bird, hoozap_moves.Attack, f32) -> bool
-    /// Whether it goes on legs, and then the joints of its pose.
-    pub legs: bool
+    /// The joints of its pose, for whoever goes on legs.
     pub joints: fn(Limbs) -> [f32; 36]
+    /// What else the game asks a creature with a long body, nothing for whoever goes on legs.
+    pub long: Option<Long> = .None
 }
+
+/// A body that is longer than its place: it lies along the way it came, and the place of its [[hoozap_moves.Bird]] is that of its
+/// head. It feels its own way, so its own rules have to stop it at what stands there. How long it is and how high it climbs are
+/// numbers of its `rules.Form`.
+pub struct Long {
+    /// Where its head is, at the height of the ground it lies on.
+    pub at: fn(Limbs) -> [f64; 3]
+    /// Lays it out anew where somebody is set down, see [[Limbs.trail]].
+    pub lays: fn(hoozap_moves.Bird) -> Limbs
+    /// How far its head is ahead of the middle of its body as it lies there, in metres: the camera looks at the middle.
+    pub trails: fn(Limbs) -> math.Vec3
+    /// Which way its head looks, and what is up for it.
+    pub frame: fn(Limbs) -> (math.Vec3, math.Vec3)
+    /// How it holds itself, for the drawing, see [[limbs]]. The second number is how far he shakes his head.
+    pub numbers: fn(Limbs, f32) -> [f32; 114]
+}
+/// What a form with a long body answers, nothing for all others.
+pub fn long_of(form: u32) -> Option<Long> { if kin(family_of(form)).gait is .Some(g) { g.long } else { .None } }
 
 /// One family and what the game asks it for.
 pub struct Kin {
@@ -54,6 +72,7 @@ pub struct Kin {
 @derive(Copy)
 pub struct Bodies {
     puddrake: Puddrake = Puddrake {}
+    pub slizzle: Slizzle = Slizzle {}
     joltlynx: Joltlynx = Joltlynx {}
 }
 
@@ -68,11 +87,7 @@ fn as_it_is(b: hoozap_moves.Bird, wish: hoozap_moves.Wish) -> (hoozap_moves.Bird
 pub fn kin(family: u32) -> Kin {
     match family {
         DRAGONS => puddrake(),
-        SNAKES => Kin {
-            facts: slizzle_moves.facts, frame: snake_frame, plan: plan_fire, leaves: leaves_snake
-            gait: .Some(Gait { way_of: Limbs.way_of_snake, mirror: Limbs.mirror_snake, hover: Limbs.hover_snake, step: Limbs.step_snake, follow: Limbs.follow_snake, legs: false, joints: no_joints })
-            ..plain(SNAKES)
-        },
+        SNAKES => slizzle(),
         LYNXES => joltlynx(),
         _ => plain(OWLS),
     }
