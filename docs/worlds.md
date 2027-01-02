@@ -102,6 +102,16 @@ To add a biome: a number in `border.blood` (at the end of `ALL`), its hooks, its
 - **Four forms for the distance.** Leaving something out must use up the same random numbers as drawing it (save and restore `c.state`), or the outline changes. One form fades into the next over half a second.
 - Each thing is also in `gallery.blood`: one line in `ASSETS` and one arm in `grow`. The index then shows it with a tile and an entry, and the page of parts in numbered versions, made by the same code as in the forest.
 
+## Moving code without changing a shape
+
+The same number always gives the same thing, so "fern 4821" stays that fern when its code moves into a shared place. `biomes/sums.js` proves it:
+
+    ./build.sh && node biomes/sums.js > /tmp/before.txt
+    # move the code
+    ./build.sh && node biomes/sums.js > /tmp/after.txt && cmp /tmp/before.txt /tmp/after.txt
+
+It prints a checksum for every shader, for every asset of the index at its listed numbers and twenty more at every distance, and for squares of land near and far at every level of detail, alone and in the one world: about 15,000 lines in six minutes, or one biome when it is named. They are the bytes the graphics card gets. The order in which a shape asks for random numbers and adds its floats must stay as it was, or the sums differ. Nothing runs it by itself, because a look that is changed on purpose changes the sums.
+
 ## Look
 
 - Water needs depth, movement and a shore. Flat water was the first thing Korbi called lifeless.
