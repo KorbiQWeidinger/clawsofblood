@@ -464,6 +464,8 @@ interface Window {
         keep(); return 'on';
       },
       wait(dt) { clock += dt; see(canvas.height); meet(dt, canvas.height); },
+      // As if he had closed the page: a fight waits for him, and with others the computer plays on for him.
+      leaves() { evolution?.stop(); keep(); way = 'new'; Menu.close(); Fights.on = false; Together.enter(false); if (Collection.side) { Together.stop(); void Together.join(); } },
       home() { start(...HOME); state = new Float32Array(STATE); state[2] = -1; down = false; see(canvas.height); },
       parting(seed, t, dt, calm) {
         if (!farewell) { farewell = x.play_start(0, 400, 0, 0, aspect()); if (farewell) x.play_become(farewell, leftAs(seed)); } const part = farewell ? x.play_parting(farewell, t, dt, aspect(), calm) : -1;

@@ -114,10 +114,9 @@ const Chain = (() => {
       } else if (kind === ENDED) Pledge.ended(b); else { const s = open(b); if (s && s.number > (last?.number ?? 0)) { keep(s); if (kind === MINE) give = true; } }
       return true;
     },
-    /** Goes on as the player of these twelve words. False if they are not right. */
-    async become(words: string) {
-      const bits = await Twelve.read(words); if (!bits) return false;
-      Player.become(bits); Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(); Left.over(1); Account.known(); sessionStorage.clear(); location.reload(); return true;
+    /** Goes on as the player whose twelve words these bits are, or as somebody new who has not seen his words yet. */
+    become(bits: Uint8Array | null) {
+      Player.become(bits ?? crypto.getRandomValues(new Uint8Array(16))); if (!bits) Player.name = ''; Saved.set(KEEP, ''); Saved.set(LOGIN, ''); Collection.forget(!bits); Account.known(!!bits); Left.become();
     },
   };
 })();

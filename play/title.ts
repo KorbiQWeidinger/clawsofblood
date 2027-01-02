@@ -32,6 +32,8 @@ type Stage = {
   wait(dt: number): void;
   /** The one who left the team, `t` seconds after he appeared before the blood: how much of him is there, below 0 once he is gone. */
   parting(seed: number, t: number, dt: number, calm: number): number;
+  /** He leaves the game for the home screen. */
+  leaves(): void;
   /** After the farewell he is whole again and back where the home screen is. */
   home(): void;
   /** A place to be born at, moved to the ground nearby for somebody without wings. */
@@ -200,7 +202,7 @@ const Title = (() => {
 
   // ---- the page around it
 
-  // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Solo" takes
+  // Two buttons, and with a press on one of them it begins. "Multiplayer" is the player's yes to being connected, "Campaign" takes
   // an earlier yes back. Whoever was online last time is connected while the forest loads, so the number is known here.
   const box = $('choose'), logo = box.querySelector('.logo') as HTMLElement, heart = box.querySelector('.heart') as HTMLElement, told = $('told'), many = $('many'), online = $('go-online') as HTMLButtonElement, offline = $('go-offline') as HTMLButtonElement, glide = Look.glide(box, true);
   const ready = () => kind === 'title' && since >= RESTED;
@@ -274,6 +276,8 @@ const Title = (() => {
     },
     /** The page was loaded again while the game ran: straight back into it, without the title. */
     resume() { const f = friends(); f?.changed(tell); if (f?.agreed) void f.join(); kind = 'ride'; again = true; t = 0; placed = opened = -1; spot = null; burst = Math.random(); dye = who.tint; arrive(); },
+    /** The world shrinks into the drop of the home screen, where he chooses again. */
+    quit() { if (kind !== 'play') return; stage.leaves(); mourn(undefined, false); },
     /** He goes on as somebody else, because he has lost on the way. */
     become(comer: Comer, ready: Promise<unknown>) { become(comer); next = ready; },
     /** It turns out that he was beaten while he was away, at this place: the new one appears in the same kind of biome. */
